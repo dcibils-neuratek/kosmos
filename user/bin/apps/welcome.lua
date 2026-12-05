@@ -338,7 +338,7 @@ function view:draw(g)
   -- Cards first, so rows draw over them.
   for _, it in ipairs(self.items) do
     if it.kind == "card" then
-      g:fill_round(PAD_X + (it.x or 0), it.y + oy, it.w or w, it.h, theme.raised, 10)
+      g:fill_round(PAD_X + (it.x or 0), it.y + oy, it.w or w, it.h, theme.raised, theme.radius.card)
     end
   end
 
@@ -361,7 +361,7 @@ function view:draw(g)
       if r.picture then
         g:icon(x, y + (ROW_H - ICON_BOX) // 2, r.picture .. ".png", ICON_BOX)
       elseif r.icon and r.icon ~= "" then
-        g:fill_round(x, y + (ROW_H - ICON_BOX) // 2, ICON_BOX, ICON_BOX, theme.mix(theme.raised, theme.accent, 140), 8)
+        g:fill_round(x, y + (ROW_H - ICON_BOX) // 2, ICON_BOX, ICON_BOX, theme.mix(theme.raised, theme.accent, 140), theme.radius.control)
         g:line_icon(x + (ICON_BOX - 15) // 2, y + (ROW_H - 15) // 2, r.icon, theme.accent, 15)
       end
 

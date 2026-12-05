@@ -1371,8 +1371,8 @@ function banner:draw(g)
   local x, y, w, h = 12, 8, self.w - 24, self.h - 12
 
   g:fill(0, 0, self.w, self.h, theme.sunken)
-  g:fill_round(x, y, w, h, ground, 12)
-  g:frame_round(x, y, w, h, theme.mix(ground, warn, 350), 12)
+  g:fill_round(x, y, w, h, ground, theme.radius.card)
+  g:frame_round(x, y, w, h, theme.mix(ground, warn, 350), theme.radius.card)
   g:line_icon(x + 14, y + (h - 15) // 2, "warning", warn)
 
   local room = try_now.x - x - 44 - 12
@@ -1503,7 +1503,7 @@ function seen_card:draw(g)
   local cx = (self.w - CARD_W) // 2
   local cy = math.max(16, (self.h - card_h) // 2)
 
-  g:fill_round(cx, cy, CARD_W, card_h, theme.raised, 18)
+  g:fill_round(cx, cy, CARD_W, card_h, theme.raised, theme.radius.card)
   g:line_icon(cx + (CARD_W - 30) // 2, cy + 20, "server", theme.text_dim, 30)
 
   local title = s.name or s.address
@@ -1524,7 +1524,7 @@ function seen_card:draw(g)
   local fh = #facts * 28 + 8
   local ground = theme.mix(theme.raised, theme.sunken, 500)
 
-  g:fill_round(cx + 20, fy, CARD_W - 40, fh, ground, 12)
+  g:fill_round(cx + 20, fy, CARD_W - 40, fh, ground, theme.radius.card)
 
   for i, f in ipairs(facts) do
     local ry = fy + 4 + (i - 1) * 28
@@ -1613,8 +1613,8 @@ function machines:draw(g)
       local cx, cy = 24 + col * (MCARD_W + MGAP), y + row * (MCARD_H + MGAP)
       local chosen = machines.chosen == c.s.address
 
-      g:fill_round(cx, cy, MCARD_W, MCARD_H, chosen and theme.raised or theme.window, 10)
-      g:frame_round(cx, cy, MCARD_W, MCARD_H, chosen and theme.accent or theme.line_soft, 10)
+      g:fill_round(cx, cy, MCARD_W, MCARD_H, chosen and theme.raised or theme.window, theme.radius.card)
+      g:frame_round(cx, cy, MCARD_W, MCARD_H, chosen and theme.accent or theme.line_soft, theme.radius.card)
       g:line_icon(cx + (MCARD_W - 30) // 2, cy + 16,
                   c.kind == "Server" and "server" or "display",
                   c.signed_in and theme.accent or theme.text_dim, 30)

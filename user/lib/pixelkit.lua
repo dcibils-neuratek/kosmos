@@ -277,7 +277,7 @@ function pixelkit.new(ui)
     b.h = b.h or 48
     b.w = b.w or pk.tool_width(b.text)
 
-    if b.on then s:fill_round(b.x, b.y, b.w, b.h, theme.raised, 10) end
+    if b.on then s:fill_round(b.x, b.y, b.w, b.h, theme.raised, theme.radius.control) end
 
     local ink = b.disabled and theme.mix(theme.window, theme.text_dim, 400)
                 or (b.on and theme.accent or theme.text)
@@ -301,7 +301,7 @@ function pixelkit.new(ui)
     local n = #b.items
     local cell = (b.w - 6) / n
 
-    s:fill_round(b.x, b.y, b.w, b.h, theme.raised, 9)
+    s:fill_round(b.x, b.y, b.w, b.h, theme.raised, theme.radius.control)
 
     for i, item in ipairs(b.items) do
       local cx = math.floor(b.x + 3 + (i - 1) * cell)
@@ -336,7 +336,7 @@ function pixelkit.new(ui)
   function pk.chooser(s, b)
     b.h = b.h or 30
 
-    s:fill_round(b.x, b.y, b.w, b.h, theme.raised, 8)
+    s:fill_round(b.x, b.y, b.w, b.h, theme.raised, theme.radius.control)
 
     local text = ui.fitted(b.text, b.w - 34, b.face)
 
@@ -354,7 +354,7 @@ function pixelkit.new(ui)
   function pk.stepper(s, b)
     b.h = b.h or 30
 
-    s:fill_round(b.x, b.y, b.w, b.h, theme.raised, 8)
+    s:fill_round(b.x, b.y, b.w, b.h, theme.raised, theme.radius.control)
     s:text(b.x + 10, b.y + (b.h - gfx.height()) // 2, tostring(b.text or ""),
            theme.text, nil, "ui")
 
@@ -421,9 +421,9 @@ function pixelkit.new(ui)
   function pk.menu(s, b)
     b.h = #b.items * ROW + 8
 
-    s:fill_round(b.x + 3, b.y + 4, b.w, b.h, theme.edge_dark or 0xff000000, 10)
-    s:fill_round(b.x, b.y, b.w, b.h, theme.raised, 10)
-    s:frame_round(b.x, b.y, b.w, b.h, theme.line, 10)
+    s:fill_round(b.x + 3, b.y + 4, b.w, b.h, theme.edge_dark or 0xff000000, theme.radius.window)
+    s:fill_round(b.x, b.y, b.w, b.h, theme.raised, theme.radius.window)
+    s:frame_round(b.x, b.y, b.w, b.h, theme.line, theme.radius.window)
 
     for i, item in ipairs(b.items) do
       local text = type(item) == "table" and item.text or tostring(item)

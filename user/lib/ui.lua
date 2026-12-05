@@ -3130,8 +3130,8 @@ function ui.suggestions(spec)
   end
 
   function v:draw(g)
-    g:fill_round(0, 0, self.w, self.h, theme.line, 10)
-    g:fill_round(1, 1, self.w - 2, self.h - 2, theme.window, 9)
+    g:fill_round(0, 0, self.w, self.h, theme.line, theme.radius.window)
+    g:fill_round(1, 1, self.w - 2, self.h - 2, theme.window, theme.radius.window - 1)
 
     for _, h in ipairs(self.heads or {}) do
       g:text(PAD + 10, h.y + (HEADING - gfx.height("label")) // 2 + 2,
@@ -3659,7 +3659,7 @@ function ui.sidebar(spec)
           local bw = math.max(18, nw + 10)
           local by = r.y + (r.h - 18) // 2
 
-          g:fill_round(right - bw, by, bw, 18, theme.accent, 9)
+          g:fill_round(right - bw, by, bw, 18, theme.accent, 18 // 2)
           g:text(right - bw + (bw - nw) // 2, by + (18 - gfx.height(small())) // 2,
                  words, theme.text_on, nil, small())
           right = right - bw - 6
@@ -4022,16 +4022,16 @@ function ui.picks(spec)
       local it, on = self.items[i], i == self.on
       local x, y = sp.x + 1, sp.y + 1
 
-      g:fill_round(x, y, sp.w - 2, TALL, theme.window, 9)
+      g:fill_round(x, y, sp.w - 2, TALL, theme.window, theme.radius.card - 1)
 
       if on then
-        g:frame_round(x - 1, y - 1, sp.w, TALL + 2, theme.mix(theme.window, theme.accent, 90), 10)
+        g:frame_round(x - 1, y - 1, sp.w, TALL + 2, theme.mix(theme.window, theme.accent, 90), theme.radius.card)
       end
 
       g:frame_round(x, y, sp.w - 2, TALL,
                     on and theme.accent
                     or ((self.focused and self.keyed and i == math.max(1, self.on)) and theme.ring
-                        or theme.line_soft), 9)
+                        or theme.line_soft), theme.radius.card - 1)
 
       local lh = gfx.height("label")
       local top = y + (TALL - lh - 2 - gfx.height("ui")) // 2
@@ -4091,11 +4091,11 @@ function ui.tool(spec)
     local face = small()
 
     if (self.on or self.pressed) and not self.disabled then
-      g:fill_round(0, 0, self.w, self.h, theme.raised or theme.line_soft, 10)
+      g:fill_round(0, 0, self.w, self.h, theme.raised or theme.line_soft, theme.radius.card)
     end
 
     if self.focused and self.keyed then
-      g:frame_round(0, 0, self.w, self.h, theme.ring, 10)
+      g:frame_round(0, 0, self.w, self.h, theme.ring, theme.radius.card)
     end
 
     local ink = self.disabled and theme.line
@@ -4378,7 +4378,7 @@ function ui.tabs(spec)
         local colours = ui.code_colours()
 
         g:fill_round(tx + 6, (self.h - 1 - 18) // 2, cw, 18,
-                     colours.error_ground, 9)
+                     colours.error_ground, 18 // 2)
         g:text(tx + 12, ty, n, colours.error, nil, "ui")
         tx = tx + 6 + cw
       end
@@ -4784,8 +4784,8 @@ function ui.sheet(spec)
   end
 
   function panel:draw(g)
-    g:fill_round(0, 0, self.w, self.h, theme.line, 12)
-    g:fill_round(1, 1, self.w - 2, self.h - 2, theme.raised, 11)
+    g:fill_round(0, 0, self.w, self.h, theme.line, theme.radius.window)
+    g:fill_round(1, 1, self.w - 2, self.h - 2, theme.raised, theme.radius.window - 1)
 
     if v.title then
       local tx = 18
@@ -4807,11 +4807,11 @@ function ui.sheet(spec)
     end
 
     for _, c in ipairs(cards) do
-      if on_page(c) then g:frame_round(c.x, c.y, c.w, c.h, theme.line_soft, 10) end
+      if on_page(c) then g:frame_round(c.x, c.y, c.w, c.h, theme.line_soft, theme.radius.card) end
     end
 
     for _, b in ipairs(boxes) do
-      if on_page(b) then g:fill_round(b.x, b.y, b.w, b.h, theme.window, 8) end
+      if on_page(b) then g:fill_round(b.x, b.y, b.w, b.h, theme.window, theme.radius.card) end
     end
 
     for _, r in ipairs(rules) do
@@ -4819,7 +4819,7 @@ function ui.sheet(spec)
     end
 
     if foot_y then
-      g:fill_round(1, foot_y, self.w - 2, self.h - foot_y - 1, theme.window, 11)
+      g:fill_round(1, foot_y, self.w - 2, self.h - foot_y - 1, theme.window, theme.radius.window - 1)
       g:fill(1, foot_y, self.w - 2, 12, theme.window)
       g:fill(1, foot_y, self.w - 2, 1, theme.line_soft)
     end
@@ -6998,10 +6998,10 @@ function ui.list(spec)
         g:frame_round(0, 0, self.w, self.h, theme.ring, 7)
       end
     elseif flat then
-      g:fill_round(0, 0, self.w, self.h, theme.sunken, 10)
+      g:fill_round(0, 0, self.w, self.h, theme.sunken, theme.radius.card)
       g:frame_round(0, 0, self.w, self.h,
                     self.focused and self.keyed and theme.ring
-                    or theme.line_soft, 10)
+                    or theme.line_soft, theme.radius.card)
     else
       -- A well: content lives in here, and the bevel says so. The focus
       -- ring goes inside it rather than over it, so a focused field is
@@ -7975,8 +7975,8 @@ function ui.carousel(spec)
         end
 
         if card.add then
-          g:fill_round(x, y, CW, CH, theme.sunken, 8)
-          g:frame_round(x, y, CW, CH, theme.line, 8)
+          g:fill_round(x, y, CW, CH, theme.sunken, theme.radius.card)
+          g:frame_round(x, y, CW, CH, theme.line, theme.radius.card)
           g:frame_round(x + 1, y + 1, CW - 2, CH - 2, theme.line, 7)
           g:text(x + (CW - gfx.measure("+", "title")) // 2, y + (CH - gfx.height("title")) // 2,
                  "+", theme.text_dim, nil, "title")
@@ -7984,24 +7984,24 @@ function ui.carousel(spec)
           -- A card its owner draws - Preferences' looks, each a little
           -- desktop in its own colours - inside the card's rectangle.
           card.draw(g, x, y, CW, CH)
-          g:frame_round(x, y, CW, CH, theme.line_soft, 8)
+          g:frame_round(x, y, CW, CH, theme.line_soft, theme.radius.card)
         elseif card.picture then
           local t = thumb_of(card)
 
           if self.ready[t] then
             picture(self, g, t, x, y)
           else
-            g:fill_round(x, y, CW, CH, theme.track, 8)
+            g:fill_round(x, y, CW, CH, theme.track, theme.radius.card)
           end
 
-          g:frame_round(x, y, CW, CH, theme.line_soft, 8)
+          g:frame_round(x, y, CW, CH, theme.line_soft, theme.radius.card)
         else
-          g:fill_round(x, y, CW, CH, card.colour or theme.desktop, 8)
-          g:frame_round(x, y, CW, CH, theme.line_soft, 8)
+          g:fill_round(x, y, CW, CH, card.colour or theme.desktop, theme.radius.card)
+          g:frame_round(x, y, CW, CH, theme.line_soft, theme.radius.card)
         end
 
         if on then
-          g:fill_round(x + CW - 26, y + CH - 26, 20, 20, theme.accent, 10)
+          g:fill_round(x + CW - 26, y + CH - 26, 20, 20, theme.accent, 20 // 2)
           g:line_icon(x + CW - 16 - 7, y + CH - 16 - 7, "check", theme.text_on)
         end
 
@@ -11962,7 +11962,7 @@ function window:paint_menu(m)
   local function band_to(last)
     if band_from and last and last.y + last.h > band_from then
       g:fill_round(MENU_PAD - 4, band_from - 2, m.w - (MENU_PAD - 4) * 2,
-                   last.y + last.h - band_from + 4, menu_band(), 8)
+                   last.y + last.h - band_from + 4, menu_band(), theme.radius.control)
     end
 
     band_from = nil
@@ -12006,9 +12006,9 @@ function window:paint_menu(m)
         -- name; lit like a row when the pointer is on it.
         --
         if hot then
-          g:fill_round(c.x, y, c.w, line.h, "accent", 10)
+          g:fill_round(c.x, y, c.w, line.h, "accent", theme.radius.card)
         else
-          g:frame_round(c.x, y, c.w, line.h, theme.line_soft, 10)
+          g:frame_round(c.x, y, c.w, line.h, theme.line_soft, theme.radius.card)
         end
 
         local name = tostring(it.text or "")

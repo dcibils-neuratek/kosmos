@@ -589,7 +589,7 @@ local function look_card(name)
   local look = theme.palettes[name] or {}
 
   return function(g, x, y, w, h)
-    g:fill_round(x, y, w, h, look.desktop or theme.desktop, 8)
+    g:fill_round(x, y, w, h, look.desktop or theme.desktop, theme.radius.card)
 
     local wx, wy, ww, wh = x + 14, y + 10, w - 28, h - 30
     local hh = 12
@@ -796,13 +796,13 @@ local function rendering_list(it)
       local ty = r.y + M.pad
 
       if chosen then
-        g:fill_round(-6, r.y + 2, self.w + 12, r.h - 4, theme.selection or theme.raised, 8)
+        g:fill_round(-6, r.y + 2, self.w + 12, r.h - 4, theme.selection or theme.raised, theme.radius.control)
       end
 
       -- The radio, its name, its tag, and its memory at the right.
       local ry = ty + (M.line - 16) // 2
 
-      g:frame_round(2, ry, 16, 16, chosen and theme.accent or theme.text_dim, 8)
+      g:frame_round(2, ry, 16, 16, chosen and theme.accent or theme.text_dim, 16 // 2)
       if chosen then g:fill_round(6, ry + 4, 8, 8, theme.accent, 4) end
 
       g:text(26, ty + (M.line - gfx.height("heading")) // 2, r.mode.name, ink, nil, "heading")
@@ -957,8 +957,8 @@ local function rendering_now()
       local x = ((i - 1) % 2) * (cw + 8)
       local y = ((i - 1) // 2) * (tile_h + 8)
 
-      g:fill_round(x, y, cw, tile_h, theme.raised, 8)
-      g:frame_round(x, y, cw, tile_h, theme.line_soft, 8)
+      g:fill_round(x, y, cw, tile_h, theme.raised, theme.radius.card)
+      g:frame_round(x, y, cw, tile_h, theme.line_soft, theme.radius.card)
       g:text(x + 12, y + 8, ui.fitted(c[1], cw - 20, "label"), theme.text_dim, theme.raised, "label")
       g:text(x + 12, y + 10 + gfx.height("label"), ui.fitted(c[2], cw - 20, "heading"),
              theme.text, theme.raised, "heading")
@@ -2194,7 +2194,7 @@ local function thumb_view(sh, x, y)
 
   function v:draw(g)
     if sh.thumb == "kosmos" then
-      g:fill_round(0, 0, THUMB, THUMB, theme.accent, 8)
+      g:fill_round(0, 0, THUMB, THUMB, theme.accent, theme.radius.card)
 
       local face = ui.sized("title", 15)
 
@@ -2818,8 +2818,8 @@ do
     local left = math.max(0, (ends - sys.ticks() + HZ - 1) // HZ)
     local words = ("Keeping %s in %d s"):format(rendering.name(mode), left)
 
-    g:fill_round(0, 0, self.w, self.h, theme.raised, 10)
-    g:frame_round(0, 0, self.w, self.h, theme.accent, 10)
+    g:fill_round(0, 0, self.w, self.h, theme.raised, theme.radius.card)
+    g:frame_round(0, 0, self.w, self.h, theme.accent, theme.radius.card)
     g:text(14, (self.h - gfx.height()) // 2, words, theme.text, theme.raised, "ui")
 
     g:fill_round(self.w - 170, 8, 92, self.h - 16, theme.accent, 7)

@@ -69,8 +69,8 @@ return function(J)
   end
 
   function panel:draw(g)
-    g:fill_round(0, 0, self.w, self.h, theme.line, 9)
-    g:fill_round(1, 1, self.w - 2, self.h - 2, theme.window, 8)
+    g:fill_round(0, 0, self.w, self.h, theme.line, theme.radius.window)
+    g:fill_round(1, 1, self.w - 2, self.h - 2, theme.window, theme.radius.window - 1)
     g:line_icon(14, 14, "downloads", theme.accent)
     g:text(38, 12, "Downloads", theme.text, nil, "ui")
     local into = "into " .. DL_FOLDER

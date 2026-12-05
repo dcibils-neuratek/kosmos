@@ -173,17 +173,9 @@ local function strip(key)
     g:text(fw + L.row_in + VALUE_W - gfx.measure(pct),
            (self.h - gfx.height()) // 2, pct, theme.text_dim, nil, "ui")
 
-    do
-      local sx = self.w - SWITCH_W
-      local sy = (self.h - 23) // 2
-      local heard = not r.muted
-      local kx = heard and (SWITCH_W - 18 - 3) or 3
-
-      g:fill_round(sx, sy, SWITCH_W, 23, heard and theme.accent or theme.track,
-                   11)
-      g:fill_round(sx + kx, sy + 3, 18, 18, 0x38000000, 9)
-      g:fill_round(sx + kx, sy + 2, 18, 18, 0xffffffff, 9)
-    end
+    -- Heard or muted: the kit's switch, drawn as a picture in a row the
+    -- view paints whole (`ui.paint_switch`).
+    ui.paint_switch(g, self.w - SWITCH_W, (self.h - 23) // 2, not r.muted)
   end
 
   function v:key(c)

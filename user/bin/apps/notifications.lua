@@ -221,8 +221,8 @@ local function draw_card(g, x, y, e, p, back)
   end
 
   -- The cross at its top left corner, half over the edge, as the drawing.
-  g:fill_round(x - 7, y - 7, 22, 22, p.line, 11)
-  g:fill_round(x - 6, y - 6, 20, 20, p.x, 10)
+  g:fill_round(x - 7, y - 7, 22, 22, p.line, 22 // 2)
+  g:fill_round(x - 6, y - 6, 20, 20, p.x, 20 // 2)
   g:line_icon(x - 6 + 2, y - 6 + 2, "close", p.ink, 15)
 
   return h
@@ -542,8 +542,8 @@ local function history()
     local dy = P + 36
     local dh = 8 + gfx.height(TITLE) + gfx.height(SMALL) + 8
 
-    g:fill_round(P, dy, self.w - 2 * P, dh, p.card, 18)
-    g:fill_round(P + 12, dy + (dh - 30) // 2, 30, 30, r.dnd and theme.accent or theme.text_dim, 15)
+    g:fill_round(P, dy, self.w - 2 * P, dh, p.card, theme.radius.float)
+    g:fill_round(P + 12, dy + (dh - 30) // 2, 30, 30, r.dnd and theme.accent or theme.text_dim, 30 // 2)
     g:line_icon(P + 12 + 6, dy + (dh - 30) // 2 + 6, "moon", 0xffffffff, 19)
     g:text(P + 54, dy + 8, "Do Not Disturb", p.ink, p.card, TITLE)
     g:text(P + 54, dy + 8 + gfx.height(TITLE),
@@ -577,7 +577,7 @@ local function history()
       h = h + 6
 
       if y + h > 0 and y < bottom then
-        g:fill_round(P, y, self.w - 2 * P, h, p.card, 18)
+        g:fill_round(P, y, self.w - 2 * P, h, p.card, theme.radius.float)
         g:icon(P + 12, y + 10, gr.who.icon .. ".png", 20)
         g:text(P + 40, y + 12, gr.who.name, p.muted, p.card, SMALL)
 

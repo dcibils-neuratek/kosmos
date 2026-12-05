@@ -58,7 +58,7 @@ function body:draw(g)
   local face = theme.window
 
   g:fill(0, 0, self.w, self.h, face)
-  g:fill_round(24, 22, 56, 56, theme.raised, 28)
+  g:fill_round(24, 22, 56, 56, theme.raised, 56 // 2)
   g:line_icon(24 + (56 - 30) // 2, 22 + (56 - 30) // 2, w.icon, theme.accent, 30)
   g:text(96, 24, w.ask, theme.text, face, "heading")
   g:text(96, 24 + gfx.height("heading") + 6,

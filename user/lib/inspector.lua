@@ -479,7 +479,7 @@ function inspector.new(ui, pk, o)
   --
   function ins:text(s, x0, w0, y, look, layout, style, styles, compact, part, on)
     local sbox = { x = x0, y = y, w = w0, h = compact and 40 or 46 }
-    s:fill_round(sbox.x, sbox.y, sbox.w, sbox.h, theme.raised, 12)
+    s:fill_round(sbox.x, sbox.y, sbox.w, sbox.h, theme.raised, theme.radius.card)
     s:text(sbox.x + 12, sbox.y + (sbox.h - gfx.height("title")) // 2, style,
            theme.text, nil, "title")
     pk.icon(s, "descending", sbox.x + sbox.w - 26, sbox.y + 15, theme.text_dim)

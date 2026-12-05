@@ -154,8 +154,8 @@ local function panel(surface)
   local px, py = (W - pw) // 2, L.head + math.max(20, (H - L.head - ph) // 2)
   local th = gfx.height()
 
-  surface:fill_round(px - 1, py - 1, pw + 2, ph + 2, 0xff3a3f4a, 13)
-  surface:fill_round(px, py, pw, ph, 0xfff7f8fa, 12)
+  surface:fill_round(px - 1, py - 1, pw + 2, ph + 2, 0xff3a3f4a, ui.theme.radius.card + 1)
+  surface:fill_round(px, py, pw, ph, 0xfff7f8fa, ui.theme.radius.card)
   surface:text(px + 22, py + 18, "Setting up Linux", 0xff1b1d22, 0xfff7f8fa, "heading")
 
   for i, step in ipairs(steps) do

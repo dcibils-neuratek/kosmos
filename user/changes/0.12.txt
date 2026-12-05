@@ -1,3 +1,7 @@
+0.12.260
+Every window: corners rounded in three sizes, one for controls, one for cards and windows, one for what floats over the desktop.
+Mixer: the same switch as everywhere else.
+
 0.12.259
 Notifications: the Do Not Disturb switch is the same as the one in Preferences.
 

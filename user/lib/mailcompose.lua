@@ -804,8 +804,8 @@ function C:draw_later(s)
   local cy = L.head + math.max(10, (self.H - L.head - SHEET_H) // 3)
   local gh, boxes = gfx.height(), {}
 
-  s:fill_round(cx, cy, SHEET_W, SHEET_H, theme.window, 12)
-  s:frame_round(cx, cy, SHEET_W, SHEET_H, theme.line_soft, 12)
+  s:fill_round(cx, cy, SHEET_W, SHEET_H, theme.window, theme.radius.window)
+  s:frame_round(cx, cy, SHEET_W, SHEET_H, theme.line_soft, theme.radius.window)
   s:text(cx + 22, cy + 16, "Send Later", theme.text, nil, "title")
 
   local at = self:later_moment()
@@ -1129,8 +1129,8 @@ function C:draw()
 
   -- The files: each a chip, its name and size, an x to take it off.
   for _, chip in ipairs(self.file_chips or {}) do
-    s:fill_round(chip.x, chip.y, chip.w, chip.h, theme.raised, 9)
-    s:frame_round(chip.x, chip.y, chip.w, chip.h, theme.line_soft, 9)
+    s:fill_round(chip.x, chip.y, chip.w, chip.h, theme.raised, theme.radius.control)
+    s:frame_round(chip.x, chip.y, chip.w, chip.h, theme.line_soft, theme.radius.control)
     pk.icon(s, "attachment", chip.x + 10, chip.y + (chip.h - 15) // 2, theme.text_dim)
     s:text(chip.x + 30, chip.y + (chip.h - gh) // 2, ui.fitted(chip.label, chip.w - 58, "ui"),
            theme.text, nil, "ui")
@@ -1150,7 +1150,7 @@ function C:draw()
     local w = gfx.measure(self.said) + 24
     local x, y = (self.W - w) // 2, self.H - 44
 
-    s:fill_round(x, y, w, 30, theme.mix(theme.window, 0xffd04040, 200), 8)
+    s:fill_round(x, y, w, 30, theme.mix(theme.window, 0xffd04040, 200), theme.radius.control)
     s:text(x + 12, y + (30 - gh) // 2, self.said, theme.text, nil, "ui")
   end
 
@@ -1174,9 +1174,9 @@ function C:draw_suggestions(s)
   local h = #list * SUGGEST_ROW + 8
   local gh = gfx.height()
 
-  s:fill_round(x + 2, y + 3, SUGGEST_W, h, theme.mix(theme.window, 0xff000000, 60), 10)
-  s:fill_round(x, y, SUGGEST_W, h, theme.raised or theme.sunken, 10)
-  s:frame_round(x, y, SUGGEST_W, h, theme.line_soft, 10)
+  s:fill_round(x + 2, y + 3, SUGGEST_W, h, theme.mix(theme.window, 0xff000000, 60), theme.radius.window)
+  s:fill_round(x, y, SUGGEST_W, h, theme.raised or theme.sunken, theme.radius.window)
+  s:frame_round(x, y, SUGGEST_W, h, theme.line_soft, theme.radius.window)
 
   for i, e in ipairs(list) do
     local ry = y + 4 + (i - 1) * SUGGEST_ROW

@@ -1523,7 +1523,7 @@ function suggest:draw(g)
   local h = suggest_height(#self.items)
   local fh = gfx.height("ui")
 
-  g:fill_round(0, 0, self.w, h, theme.line, 8)
+  g:fill_round(0, 0, self.w, h, theme.line, theme.radius.card)
   g:fill_round(1, 1, self.w - 2, h - 2, theme.sunken, 7)
   g:fill(LIST_W, 1, DOC_W - 1, h - 2, theme.window)
   g:fill(LIST_W, 1, 1, h - 2, theme.line_soft)
@@ -2018,7 +2018,7 @@ function found:draw(g)
   local foot_y = self.h - FIND_ROW
   local typed = #find.text
 
-  g:fill_round(0, 0, self.w, self.h, theme.line, 8)
+  g:fill_round(0, 0, self.w, self.h, theme.line, theme.radius.card)
   g:fill_round(1, 1, self.w - 2, self.h - 2, theme.sunken, 7)
 
   if n == 0 then

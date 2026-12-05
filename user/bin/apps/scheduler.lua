@@ -324,8 +324,8 @@ local page = ui.view{ x = 0, y = L.head, w = W, h = H - L.head }
 local spots = {}                    -- what a click lands on, made as it is drawn
 
 local function pane(g, x, y, w, h)
-  g:fill_round(x, y, w, h, theme.sunken, 10)
-  g:frame_round(x, y, w, h, theme.line_soft, 10)
+  g:fill_round(x, y, w, h, theme.sunken, theme.radius.card)
+  g:frame_round(x, y, w, h, theme.line_soft, theme.radius.card)
 end
 
 local function pane_title(g, x, y, w, title, note)
@@ -345,9 +345,9 @@ local function draw_modes(g)
     local tag = m.game and game.state.pid and ui.fitted(tostring(game.state.title), MODE_W // 3, LBL)
     local title = on and ("\u{2713} " .. m.title) or m.title
 
-    g:fill_round(x, y, MODE_W, mode_h, on and theme.mix(theme.raised, SELECT, 150) or theme.raised, 11)
-    g:frame_round(x, y, MODE_W, mode_h, on and SELECT or theme.line_soft, 11)
-    if on then g:frame_round(x + 1, y + 1, MODE_W - 2, mode_h - 2, SELECT, 10) end
+    g:fill_round(x, y, MODE_W, mode_h, on and theme.mix(theme.raised, SELECT, 150) or theme.raised, theme.radius.card)
+    g:frame_round(x, y, MODE_W, mode_h, on and SELECT or theme.line_soft, theme.radius.card)
+    if on then g:frame_round(x + 1, y + 1, MODE_W - 2, mode_h - 2, SELECT, theme.radius.card - 1) end
 
     g:text(x + 12, y + 10, title, theme.text, nil, "ui")
     if tag then g:text(x + MODE_W - 12 - gfx.measure(tag, LBL), y + 11, tag, theme.text_dim, nil, LBL) end
@@ -386,8 +386,8 @@ local function draw_tiles(g, x, y, w)
   for i, t in ipairs(tiles) do
     local tx = x + (i - 1) * (tw + 8)
 
-    g:fill_round(tx, y, tw, TILE_H, theme.raised, 9)
-    g:frame_round(tx, y, tw, TILE_H, theme.line_soft, 9)
+    g:fill_round(tx, y, tw, TILE_H, theme.raised, theme.radius.card)
+    g:frame_round(tx, y, tw, TILE_H, theme.line_soft, theme.radius.card)
     g:text(tx + 10, y + 8, t[1], theme.text, nil, "title")
     g:text(tx + 10, y + 8 + gfx.height("title"), ui.fitted(t[2], tw - 20, LBL), theme.text_dim, nil, LBL)
   end

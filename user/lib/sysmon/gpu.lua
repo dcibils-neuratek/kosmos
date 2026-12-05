@@ -169,7 +169,7 @@ function M.new(spec)
 
   -- A sentence in the middle of an empty graph.
   local function note(g, x, y, w, h, text)
-    g:fill_round(x, y, w, h, GROUND, 8)
+    g:fill_round(x, y, w, h, GROUND, theme.radius.card)
     g:text(x + (w - gfx.measure(text)) // 2, y + (h - gfx.height()) // 2, text, FAINT, GROUND, "ui")
   end
 

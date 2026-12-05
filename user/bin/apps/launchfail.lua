@@ -100,7 +100,7 @@ function body:draw(g)
               or (said.said or ""):find("no such file", 1, true)
   local bx, by = PAD + ICON - 16, PAD + ICON - 16
 
-  g:fill_round(bx, by, 22, 22, bad and theme.bad or 0xfff2b233, 11)
+  g:fill_round(bx, by, 22, 22, bad and theme.bad or 0xfff2b233, 22 // 2)
   g:text(bx + (22 - gfx.measure(bad and "x" or "!", "heading")) // 2, by + 1,
          bad and "x" or "!", 0xffffffff, bad and theme.bad or 0xfff2b233, "heading")
 

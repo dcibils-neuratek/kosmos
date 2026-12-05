@@ -294,14 +294,14 @@ function chat:draw(g)
       local bh = lines_height(laid.you_lines) + 20
 
       -- Yours on the right, in the accent.
-      g:fill_round(self.w - 24 - bw, y, bw, bh, theme.accent, 10)
+      g:fill_round(self.w - 24 - bw, y, bw, bh, theme.accent, theme.radius.card)
       draw_lines(g, self.w - 24 - bw + 12, y + 10, laid.you_lines, theme.text_on,
                  theme.lift(theme.accent, -20), bw - 24)
 
       -- Xavier's on the left, beside its mark, and what it cost under it.
       local ay = y + bh + GAP
 
-      g:fill_round(24, ay, 26, 26, theme.mix(theme.accent, theme.window, 400), 13)
+      g:fill_round(24, ay, 26, 26, theme.mix(theme.accent, theme.window, 400), 26 // 2)
       g:text(24 + (26 - gfx.measure("X", "ui")) // 2, ay + (26 - UI_LH) // 2, "X",
              theme.text, nil, "ui")
 
@@ -1560,7 +1560,7 @@ function page:draw(g)
   if page_said ~= "" then
     local w = gfx.measure(page_said, "ui") + 24
 
-    g:fill_round((self.w - w) // 2, self.h - 40, w, 28, theme.mix(theme.window, theme.accent, 160), 14)
+    g:fill_round((self.w - w) // 2, self.h - 40, w, 28, theme.mix(theme.window, theme.accent, 160), 28 // 2)
     g:text((self.w - w) // 2 + 12, self.h - 40 + (28 - UI_LH) // 2, page_said, theme.text, nil, "ui")
   end
 end

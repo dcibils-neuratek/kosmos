@@ -48321,3 +48321,26 @@ same knob. Looked at: Do Not Disturb on in the history, the kit's pill.
 The whole gate: 1 of 167 failed, x86-film-load, its input dry once; it
 passes alone. x86-usb-3 failed its first try and passed the gate's
 second.
+
+## 18.1165 Every corner on the sheet
+
+The applications' radii (`astra.md` 3.1): every literal from 8 up in a
+`fill_round` or `frame_round` became `theme.radius.control`, `.card`,
+`.window` or `.float` - chosen rows, buttons and chips a control; panels,
+tiles and grounds a card; sheets, popovers and tips a window; the
+notification centre's cards float - or half its size where it is a
+circle or a pill. About 150 in 41 files, the kit's 23 among them; the
+sheet goes from 12 to 10, cards of 8, 9, 12 and 14 to 10, Tracker's
+sign-in card from 18 to 10. Flight keeps its cockpit's seven, listed.
+`tools/test_typescale.lua` holds it (27 checks), reading a call whole
+across its lines - a radius alone on a call's second line had slipped
+past a first version, five of them. The Mixer drew its own switch too;
+it draws `ui.paint_switch`. Looked at: the dated gallery, every window
+drawn and nothing cut.
+
+
+The whole gate: 2 of 167 failed. arm-sandboxwin, shell1's prompt late
+in the Console tab, passes alone. x86-wifi failed in the gate and again
+beside it, each answer arriving just after its check gave up, and
+passes alone with the machine quieter (25 checks). x86-usb-3 failed its
+first try and passed the gate's second.

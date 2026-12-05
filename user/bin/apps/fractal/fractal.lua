@@ -218,8 +218,8 @@ function picture_view:draw(g)
   local bw = math.max(gfx.measure(line, big), gfx.measure(note, "label")) + 24
   local bh = gfx.height(big) + gfx.height("label") + 14
 
-  g:fill_round(12, 12, bw, bh, 0xd0141820, 9)
-  g:frame_round(12, 12, bw, bh, theme.line_soft, 9)
+  g:fill_round(12, 12, bw, bh, 0xd0141820, theme.radius.card)
+  g:frame_round(12, 12, bw, bh, theme.line_soft, theme.radius.card)
   g:text(24, 18, line, mode == "gpu" and GPU_C or CPU_C, nil, big)
   g:text(24, 18 + gfx.height(big), note, theme.text_dim, nil, "label")
 end

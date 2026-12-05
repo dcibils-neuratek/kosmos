@@ -1021,7 +1021,7 @@ local function draw_cards(g, list, y, w, size, sub)
       end
 
       if now.song and opened ~= a and a.id and now.song.album_id == a.id then
-        g:frame_round(x - 3, cy - 3, size + 6, size + 6, theme.accent, 9)
+        g:frame_round(x - 3, cy - 3, size + 6, size + 6, theme.accent, theme.radius.card)
       end
 
       g:text(x, cy + size + 6, ui.fitted(a.title or "", size, "ui"), theme.text, nil, "ui")

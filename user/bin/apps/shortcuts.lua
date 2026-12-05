@@ -671,7 +671,7 @@ function open_sheet()
   local keys_box = ui.view{ x = 18, y = 72, w = 384, h = 44 }
 
   function keys_box:draw(g)
-    g:fill_round(0, 0, self.w, self.h, theme.accent, 8)
+    g:fill_round(0, 0, self.w, self.h, theme.accent, theme.radius.control + 1)
     g:fill_round(2, 2, self.w - 4, self.h - 4, theme.sunken, 7)
 
     if chord then

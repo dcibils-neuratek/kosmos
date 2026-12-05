@@ -108,7 +108,7 @@ function box.run(tokens)
     g:fill(0, 0, self.w, self.h, theme.window)
 
     -- The question being typed, beside Xavier's mark.
-    g:fill_round(20, 18, 30, 30, theme.mix(theme.accent, theme.window, 400), 15)
+    g:fill_round(20, 18, 30, 30, theme.mix(theme.accent, theme.window, 400), 30 // 2)
     g:text(20 + (30 - gfx.measure("X", "ui")) // 2, 18 + (30 - UI_LH) // 2, "X", theme.text, nil, "ui")
 
     local tx, ty = 64, 18 + (30 - TITLE_LH) // 2

@@ -864,8 +864,8 @@ return out
     local ch = 16 + gfx.height("title") + 12 + 30 + 10 + math.max(1, shown_n) * 30 + 14
     local cx, cy = (W - cw) // 2, L.head + 60
 
-    s:fill_round(cx, cy, cw, ch, theme.window, 12)
-    s:frame_round(cx, cy, cw, ch, theme.line_soft, 12)
+    s:fill_round(cx, cy, cw, ch, theme.window, theme.radius.window)
+    s:frame_round(cx, cy, cw, ch, theme.line_soft, theme.radius.window)
     s:text(cx + 18, cy + 16, ("Move %s To"):format(several() and picked:count() .. " Messages" or "Message"),
            theme.text, nil, "title")
 

@@ -510,7 +510,7 @@ function preview.new(spec)
       local badge = ("%d / %d"):format(at, of)
       local bw = gfx.measure(badge) + 16
 
-      g:fill_round(self.w - bw - 12, 10, bw, gfx.font.h + 6, theme.raised, 9)
+      g:fill_round(self.w - bw - 12, 10, bw, gfx.font.h + 6, theme.raised, theme.radius.control)
       g:text(self.w - bw - 4, 13, badge, theme.text)
       return
     end
@@ -523,7 +523,7 @@ function preview.new(spec)
       if song.cover then
         g:picture(L.x, L.y, L.cover, L.cover, song.cover)
       else
-        g:fill_round(L.x, L.y, L.cover, L.cover, theme.raised, 8)
+        g:fill_round(L.x, L.y, L.cover, L.cover, theme.raised, theme.radius.card)
         files.icon(g, L.x + (L.cover - 96) // 2, L.y + (L.cover - 96) // 2,
                    { name = name_of(self.path), kind = "file", attrs = self.attrs or {} },
                    self.path, 96)

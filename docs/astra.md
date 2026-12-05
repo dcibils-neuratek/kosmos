@@ -694,6 +694,10 @@ fourth step, `float`, because the drawings round the dock and the
 banners at 18 and the guidelines say apps follow their drawings. The
 applications' own literals - about 330 in 50 files, most of them inside
 pictures - are the next step, each against its drawing, with the check.
+**Done in 0.12.260**: every radius from 8 up is a token or half a
+circle's size (`22 // 2`), about 150 of them in 41 files; Flight's
+cockpit keeps its seven. `tools/test_typescale.lua` fails on a new one,
+reading a call across its lines.
 
 ### 3.2 Type: one size in every role, so every application makes its own
 

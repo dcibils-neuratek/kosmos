@@ -431,7 +431,7 @@ return function(J)
       if not (d and d.i == i) then
         HP.paint_tile(g, tx, ty, r, i)
       else
-        g:frame_round(tx + (TILE_W - SQ) // 2, ty, SQ, SQ, theme.line, 14)
+        g:frame_round(tx + (TILE_W - SQ) // 2, ty, SQ, SQ, theme.line, theme.radius.card)
       end
     end
     if d then
@@ -444,16 +444,16 @@ return function(J)
     local e = r.entry
     local sx = tx + (TILE_W - SQ) // 2
     if i == HP.hot or i == HP.chosen then
-      g:fill_round(tx - 4, ty - 4, TILE_W + 8, TILE_H + 6, theme.line_soft, 10)
+      g:fill_round(tx - 4, ty - 4, TILE_W + 8, TILE_H + 6, theme.line_soft, theme.radius.card)
     end
     if not e then
-      g:frame_round(sx, ty, SQ, SQ, theme.line, 14)
+      g:frame_round(sx, ty, SQ, SQ, theme.line, theme.radius.card)
       local plus = "+"
       g:text(sx + (SQ - gfx.measure(plus, BIG)) // 2, ty + (SQ - gfx.height(BIG)) // 2, plus,
              theme.text_dim, nil, BIG)
     elseif e.folder then
-      g:fill_round(sx, ty, SQ, SQ, theme.sunken, 14)
-      g:frame_round(sx, ty, SQ, SQ, theme.line_soft, 14)
+      g:fill_round(sx, ty, SQ, SQ, theme.sunken, theme.radius.card)
+      g:frame_round(sx, ty, SQ, SQ, theme.line_soft, theme.radius.card)
       local inner = r.inner or {}
       for k = 1, 4 do
         local cx, cy = sx + 8 + ((k - 1) % 2) * 26, ty + 8 + ((k - 1) // 2) * 26
@@ -462,7 +462,7 @@ return function(J)
       end
     else
       local ch, colour = letter(e.address)
-      g:fill_round(sx, ty, SQ, SQ, colour, 14)
+      g:fill_round(sx, ty, SQ, SQ, colour, theme.radius.card)
       g:text(sx + (SQ - gfx.measure(ch, BIG)) // 2, ty + (SQ - gfx.height(BIG)) // 2, ch,
              0xffffffff, nil, BIG)
     end
@@ -471,7 +471,7 @@ return function(J)
     g:text(tx + (TILE_W - gfx.measure(shown)) // 2, ty + SQ + 8, shown,
            e and theme.text or theme.text_dim)
     if HP.edit and e then
-      g:fill_round(tx + TILE_W - 22, ty - 4, 20, 20, theme.text_dim, 10)
+      g:fill_round(tx + TILE_W - 22, ty - 4, 20, 20, theme.text_dim, 20 // 2)
       g:text(tx + TILE_W - 22 + (20 - gfx.measure("x")) // 2, ty - 4 + (20 - gfx.height()) // 2,
              "x", theme.window)
     end
@@ -551,8 +551,8 @@ return function(J)
       local kind, e = HP.ask.kind, HP.ask.entry
       local strip = ui.view{ x = left, y = 74 - view.scroll, w = right - left, h = 40 }
       function strip:draw(g)
-        g:fill_round(0, 0, self.w, self.h, theme.sunken, 8)
-        g:frame_round(0, 0, self.w, self.h, theme.line_soft, 8)
+        g:fill_round(0, 0, self.w, self.h, theme.sunken, theme.radius.control)
+        g:frame_round(0, 0, self.w, self.h, theme.line_soft, theme.radius.control)
       end
       local words = kind == "add" and "Address" or kind == "rename" and "Name" or "Address"
       local label = ui.label{ x = 12, y = (40 - gfx.height()) // 2, w = 64, text = words }

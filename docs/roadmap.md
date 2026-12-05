@@ -430,9 +430,9 @@ it as the basis for all UX". So:
   10, float 18 (`hig.md` 2.3, and the dock and banners as drawn) - with
   the kit's constants reading it; and A2's first piece, the notification
   centre's Do Not Disturb drawn by the kit's switch (`ui.paint_switch`).
-  The menu's lit row was already inset. **Next**: the applications'
-  literal radii against their drawings and a check on them; then A2's
-  sidebars (Sandboxes, the launcher pad, Packages, Mail), one section
+  The menu's lit row was already inset. **The applications' radii in
+  0.12.260** (18.1165), with the check, and the Mixer's switch on the
+  kit's. **Next**: A2's sidebars (Sandboxes, the launcher pad, Packages, Mail), one section
   heading, `ui.empty`.
 - **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149), and
   **D4b, Send Later, in 0.12.245** (18.1150), and **D4c, the signature,

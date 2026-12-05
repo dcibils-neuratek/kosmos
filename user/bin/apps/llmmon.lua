@@ -786,7 +786,7 @@ function inside_view:draw(g)
   local pill = r.reading and "reading" or "writing"
   local pw = gfx.measure(pill, "mono") + 18
 
-  g:fill_round(x, IN.phase, pw, 20, r.reading and 0xff193a42 or 0xff2c2850, 10)
+  g:fill_round(x, IN.phase, pw, 20, r.reading and 0xff193a42 or 0xff2c2850, 20 // 2)
   g:text(x + 9, IN.phase + (20 - gfx.height("mono")) // 2, pill, r.reading and READ or VIOLET, nil, "mono")
   g:text(x + pw + 12, IN.phase + (20 - gfx.height("ui")) // 2,
          r.reading and ("the question: token %d, read with %d at once"):format(r.pos, r.batch)

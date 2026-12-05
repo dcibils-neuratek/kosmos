@@ -391,7 +391,7 @@ side.rows = {}
 
 -- A switch as the kit draws one: a pill, its knob to the right when on.
 local function draw_switch(g, x, y, on)
-  g:fill_round(x, y, 30, 18, on and theme.accent or theme.line, 9)
+  g:fill_round(x, y, 30, 18, on and theme.accent or theme.line, 18 // 2)
   g:fill_round(on and (x + 14) or (x + 2), y + 2, 14, 14, 0xffffffff, 7)
 end
 
@@ -420,7 +420,7 @@ function side:draw(g)
         local on = e.a and e.a.on ~= false
         local here = e.name == chosen
 
-        if here then g:fill_round(8, y, self.w - 16, ROW_H - 6, theme.mix(theme.sunken, theme.accent, 140), 8) end
+        if here then g:fill_round(8, y, self.w - 16, ROW_H - 6, theme.mix(theme.sunken, theme.accent, 140), theme.radius.control) end
 
         g:fill_round(18, y + 14, 28, 28, theme.raised, 7)
         g:line_icon(25, y + 21, e.a and KIND_ICON[e.a.when.kind] or "warning",
@@ -574,9 +574,9 @@ function main:draw(g)
   -- When.
   g:text(PAD, y, "When", theme.text_dim, nil, "label")
   y = y + 22
-  g:fill_round(PAD, y, cw, 64, theme.raised, 10)
-  g:frame_round(PAD, y, cw, 64, theme.mix(theme.raised, theme.accent, 450), 10)
-  g:fill_round(PAD + 14, y + 14, 36, 36, theme.mix(theme.raised, theme.accent, 220), 8)
+  g:fill_round(PAD, y, cw, 64, theme.raised, theme.radius.card)
+  g:frame_round(PAD, y, cw, 64, theme.mix(theme.raised, theme.accent, 450), theme.radius.card)
+  g:fill_round(PAD + 14, y + 14, 36, 36, theme.mix(theme.raised, theme.accent, 220), theme.radius.control)
   g:line_icon(PAD + 24, y + 24, KIND_ICON[a.when.kind], theme.text, 15)
 
   local w = a.when
@@ -627,10 +627,10 @@ function main:draw(g)
     local now_on = lit == i
     local fill = now_on and theme.mix(theme.raised, theme.accent, 140) or theme.raised
 
-    g:fill_round(PAD, y, cw, 62, fill, 10)
-    g:frame_round(PAD, y, cw, 62, now_on and theme.accent or theme.line_soft, 10)
+    g:fill_round(PAD, y, cw, 62, fill, theme.radius.card)
+    g:frame_round(PAD, y, cw, 62, now_on and theme.accent or theme.line_soft, theme.radius.card)
     g:text(PAD + 16, y + 22, tostring(i), theme.text_dim, nil, "ui")
-    g:fill_round(PAD + 40, y + 13, 36, 36, theme.mix(theme.raised, theme.accent, 180), 8)
+    g:fill_round(PAD + 40, y + 13, 36, 36, theme.mix(theme.raised, theme.accent, 180), theme.radius.control)
     g:line_icon(PAD + 50, y + 23, VERB_ICON[s.verb] or "run", theme.text, 15)
     sentence(g, PAD + 88, y + 12, parts_of(s))
     g:text(PAD + 88, y + 36, ui.fitted(note_of(s), cw - 200, "label"), theme.text_dim, nil, "label")
@@ -654,7 +654,7 @@ function main:draw(g)
   -- Add a step.
   local add_words = "+ Add a step"
 
-  g:frame_round(PAD, y, cw, 44, theme.line, 10)
+  g:frame_round(PAD, y, cw, 44, theme.line, theme.radius.card)
   g:text(PAD + 16, y + 13, ui.fitted(add_words, cw - 32, "ui"), theme.text_dim, nil, "ui")
   link(PAD, y, cw, 44, function() add_step() end)
   y = y + 60
@@ -1021,7 +1021,7 @@ function open_picker(app_name, chose)
   end
 
   function box:draw(g)
-    g:fill_round(0, 0, self.w, self.h, theme.sunken, 8)
+    g:fill_round(0, 0, self.w, self.h, theme.sunken, theme.radius.card)
 
     local y = 8
 

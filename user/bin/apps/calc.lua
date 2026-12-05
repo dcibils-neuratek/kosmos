@@ -224,10 +224,10 @@ local function key(x, y, w, label)
 
     if self.pressed then fill = theme.lift(fill, -16) end
 
-    g:fill_round(0, 0, self.w, self.h, fill, 8)
+    g:fill_round(0, 0, self.w, self.h, fill, theme.radius.control)
 
     if not eq then
-      g:frame_round(0, 0, self.w, self.h, theme.line_soft, 8)
+      g:frame_round(0, 0, self.w, self.h, theme.line_soft, theme.radius.control)
     end
 
     local word = SIGN[label] or label

@@ -195,8 +195,8 @@ local function mono_face() return ui.sized("mono", 15) end
 local function draw_card(g, x, y, w, rows)
   local h = #rows * ROW_H
 
-  g:fill_round(x, y, w, h, theme.sunken, 10)
-  g:frame_round(x, y, w, h, theme.line_soft, 10)
+  g:fill_round(x, y, w, h, theme.sunken, theme.radius.card)
+  g:frame_round(x, y, w, h, theme.line_soft, theme.radius.card)
 
   for i, row in ipairs(rows) do
     local ry = y + (i - 1) * ROW_H
@@ -394,7 +394,7 @@ local function hosts_main()
   end
 
   local function hero(g, x, y, w, icon, title, sub, sub_face)
-    g:fill_round(x, y, 48, 48, ui.tile_colour(), 12)
+    g:fill_round(x, y, 48, 48, ui.tile_colour(), theme.radius.card)
     g:line_icon(x + 9, y + 9, icon, theme.accent, 30)
 
     local tw = w - 62 - 200
@@ -1265,8 +1265,8 @@ local function sessions_main()
     local sess = current()
     local words = sess and sess.line or ""
 
-    g:fill_round(0, 0, self.w, self.h, 0xff3a3f49, 10)
-    g:fill_round(1, 1, self.w - 2, self.h - 2, 0xff2a2e36, 9)
+    g:fill_round(0, 0, self.w, self.h, 0xff3a3f49, theme.radius.window)
+    g:fill_round(1, 1, self.w - 2, self.h - 2, 0xff2a2e36, theme.radius.window - 1)
     g:fill_round(16, (self.h - 8) // 2, 8, 8, 0xff8a8f99, 4)
     g:text(32, (self.h - gfx.height("ui")) // 2,
            ui.fitted(words, self.w - 32 - 16 - reconnect.w - 6, "ui"), 0xffe7e9ed, nil, "ui")

@@ -574,8 +574,8 @@ function M.new(spec)
 
     for _, t in ipairs({ { words.switches, "Context switches/s" }, { words.keys, "Input latency (max)" },
                          { words.game, "Game mode" } }) do
-      g:fill_round(m.mini_x, my, m.mini_w, MINI_H, theme.raised, 9)
-      g:frame_round(m.mini_x, my, m.mini_w, MINI_H, theme.line_soft, 9)
+      g:fill_round(m.mini_x, my, m.mini_w, MINI_H, theme.raised, theme.radius.card)
+      g:frame_round(m.mini_x, my, m.mini_w, MINI_H, theme.line_soft, theme.radius.card)
       g:text(m.mini_x + 10, my + 8, ui.fitted(t[1], m.mini_w - 20, "title"), theme.text, theme.raised, "title")
       g:text(m.mini_x + 10, my + 8 + gfx.height("title"), ui.fitted(t[2], m.mini_w - 20, "label"),
              theme.text_dim, theme.raised, "label")

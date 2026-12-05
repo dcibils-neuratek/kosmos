@@ -647,7 +647,7 @@ local rows = {}                         -- the sidebar's pressable rows
 local function place_row(s, y, p, lit)
   local h = 44
 
-  if lit then s:fill_round(8, y, SIDE_W - 16, h, theme.sunken, 9) end
+  if lit then s:fill_round(8, y, SIDE_W - 16, h, theme.sunken, theme.radius.control) end
 
   s:disc(8 + 10 + 15, y + h // 2, 15, theme.raised)
   s:disc(8 + 10 + 15, y + h // 2, 6, p.layer == "poi" and dot_of(p) or theme.text_dim)
@@ -739,8 +739,8 @@ end
 
 -- A glass panel over the map: the window's colour, its edge.
 local function glass(s, x, y, w, h)
-  s:fill_round(x, y, w, h, theme.window, 12)
-  s:frame_round(x, y, w, h, theme.line_soft, 12)
+  s:fill_round(x, y, w, h, theme.window, theme.radius.card)
+  s:frame_round(x, y, w, h, theme.line_soft, theme.radius.card)
 end
 
 local save_button, pin_button, close_button = {}, {}, { icon = "close" }

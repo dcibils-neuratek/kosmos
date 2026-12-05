@@ -520,7 +520,7 @@ local function tab_view(i)
     local t = tabs[i]
     if not t then return end
     local fill = t.shown and theme.window or strip_ground()
-    g:fill_round(0, 0, self.w, self.h + 8, fill, 8)
+    g:fill_round(0, 0, self.w, self.h + 8, fill, theme.radius.control)
     if not t.shown then g:fill(self.w - 1, 7, 1, self.h - 14, theme.line) end
     -- On a private window's violet, what is not the shown tab is light.
     local dim = (PRIVATE.on and not t.shown) and PRIVATE.ink_dim or theme.text_dim
@@ -1068,8 +1068,8 @@ function lockpanel:draw(g)
   local head, under, rows = lock_words()
   local kind = how_came()
   local ink = came_ink(kind)
-  g:fill_round(0, 0, self.w, self.h, theme.line, 9)
-  g:fill_round(1, 1, self.w - 2, self.h - 2, theme.window, 8)
+  g:fill_round(0, 0, self.w, self.h, theme.line, theme.radius.window)
+  g:fill_round(1, 1, self.w - 2, self.h - 2, theme.window, theme.radius.window - 1)
   if kind then g:line_icon(14, 16, kind, ink) end
   g:text(38, 14, ui.fitted(head, self.w - 52, "ui"), theme.text, nil, "ui")
   g:text(38, 36, ui.fitted(under, self.w - 52), theme.text_dim)
@@ -1274,8 +1274,8 @@ end
 
 function shieldpanel:draw(g)
   local site, here, list, all, month = shield_words()
-  g:fill_round(0, 0, self.w, self.h, theme.line, 9)
-  g:fill_round(1, 1, self.w - 2, self.h - 2, theme.window, 8)
+  g:fill_round(0, 0, self.w, self.h, theme.line, theme.radius.window)
+  g:fill_round(1, 1, self.w - 2, self.h - 2, theme.window, theme.radius.window - 1)
   g:line_icon(14, 16, shield.off and "unshielded" or "shield", shield.off and theme.text_dim or theme.accent)
   g:text(38, 14, "Privacy and Ad Blocking", theme.text, nil, "ui")
   g:text(38, 36, ui.fitted(list_names(), self.w - 52), theme.text_dim)

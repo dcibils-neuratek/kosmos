@@ -149,8 +149,8 @@ return function(J)
       g:text(mid - tw // 2, at, text, color, theme.window, role, px)
     end
 
-    g:fill_round(mid - 16, y, 32, 32, theme.line_soft, 16)
-    g:fill_round(mid - 12, y + 4, 24, 24, theme.window, 12)
+    g:fill_round(mid - 16, y, 32, 32, theme.line_soft, 32 // 2)
+    g:fill_round(mid - 12, y + 4, 24, 24, theme.window, 24 // 2)
     y = y + 40
     centred("This page stopped working", theme.text, "ui", 18, y)
   end

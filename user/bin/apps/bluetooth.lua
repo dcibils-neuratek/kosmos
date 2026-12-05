@@ -403,8 +403,8 @@ local function digits_view(s)
         local x = (i - 1) * 46 + (i > 3 and 22 or 0)
         local on = i <= typed
 
-        g:fill_round(x, 0, 38, 48, "window", 8)
-        g:frame_round(x, 0, 38, 48, on and "accent" or "line", 8)
+        g:fill_round(x, 0, 38, 48, "window", ui.theme.radius.card)
+        g:frame_round(x, 0, 38, 48, on and "accent" or "line", ui.theme.radius.card)
         g:text(x + (38 - gfx.measure(passkey:sub(i, i), "title")) // 2,
                (48 - gfx.height("title")) // 2, passkey:sub(i, i),
                on and "text" or "text_dim", nil, "title")

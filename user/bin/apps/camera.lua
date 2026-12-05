@@ -358,7 +358,7 @@ local function draw_picture(s)
     local t = clock.duration(secs)
     local bw = 10 + 8 + gfx.measure(t) + 20
 
-    s:fill_round(x + 12, y + 12, bw, 28, 0xff1b1c20, 14)
+    s:fill_round(x + 12, y + 12, bw, 28, 0xff1b1c20, 28 // 2)
     s:fill_round(x + 22, y + 12 + 9, 10, 10, 0xffff453a, 5)
     s:text(x + 22 + 10 + 8, y + 12 + (28 - gfx.height()) // 2, t, 0xffffffff,
            0xff1b1c20, "ui")

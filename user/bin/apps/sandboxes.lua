@@ -337,7 +337,7 @@ function head_icon:draw(g) g:icon(0, 0, ICON_SANDBOX, 26) end
 local help_button = ui.view{ w = 24, h = 24 }
 
 function help_button:draw(g)
-  g:frame_round(0, 0, 24, 24, theme.line, 12)
+  g:frame_round(0, 0, 24, 24, theme.line, 24 // 2)
   g:text((24 - gfx.measure("?", "ui")) // 2, (24 - gfx.height("ui")) // 2, "?", theme.text_dim, nil, "ui")
 end
 
@@ -644,10 +644,10 @@ local function draw_card(g, s, x, y, w)
   local st = state_of(s)
   local on = s.name == chosen
 
-  g:fill_round(x, y, w, CARD_H, theme.raised, 12)
-  g:frame_round(x, y, w, CARD_H, on and theme.accent or theme.line_soft, 12)
+  g:fill_round(x, y, w, CARD_H, theme.raised, theme.radius.card)
+  g:frame_round(x, y, w, CARD_H, on and theme.accent or theme.line_soft, theme.radius.card)
 
-  if on then g:frame_round(x + 1, y + 1, w - 2, CARD_H - 2, theme.accent, 11) end
+  if on then g:frame_round(x + 1, y + 1, w - 2, CARD_H - 2, theme.accent, theme.radius.card - 1) end
 
   local ix = x + 18
 
@@ -809,8 +809,8 @@ local function last_lines(text, n)
 end
 
 local function panel(g, x, y, w, h, title)
-  g:fill_round(x, y, w, h, theme.raised, 10)
-  g:frame_round(x, y, w, h, theme.line_soft, 10)
+  g:fill_round(x, y, w, h, theme.raised, theme.radius.card)
+  g:frame_round(x, y, w, h, theme.line_soft, theme.radius.card)
   g:text(x + 14, y + 12, title, theme.text_dim, nil, "label")
 end
 
@@ -819,7 +819,7 @@ local function terminal(g, x, y, w, h, text, cursor)
   local mono = "mono"
   local lh = gfx.height(mono) + 2
 
-  g:fill_round(x, y, w, h, ground, 8)
+  g:fill_round(x, y, w, h, ground, theme.radius.card)
 
   local lines = last_lines(text, math.max(1, (h - 16) // lh))
   local ty = y + 8
@@ -1178,12 +1178,12 @@ local function help_card(g, card, x, y, w)
   local h = cy - y + 8
 
   if g then
-    g:fill_round(x, y, w, h, theme.raised, 10)
-    g:frame_round(x, y, w, h, theme.line_soft, 10)
+    g:fill_round(x, y, w, h, theme.raised, theme.radius.card)
+    g:frame_round(x, y, w, h, theme.line_soft, theme.radius.card)
     g:text(tx, y + 12, card[1], theme.text, nil, "heading")
 
     if body.mono then
-      g:fill_round(tx - 4, y + 12 + gfx.height("heading") + 2, room + 8, h - gfx.height("heading") - 22, 0xff0f141c, 8)
+      g:fill_round(tx - 4, y + 12 + gfx.height("heading") + 2, room + 8, h - gfx.height("heading") - 22, 0xff0f141c, theme.radius.card)
     end
 
     for _, op in ipairs(ops) do

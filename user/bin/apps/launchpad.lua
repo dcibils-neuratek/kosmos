@@ -320,7 +320,7 @@ local function grid_mode(ax, ay)
       local back = on and lit or column
 
       if on then
-        g:fill_round(RI, r.y, grid.SIDE_W - 2 * RI, r.h, lit, 12)
+        g:fill_round(RI, r.y, grid.SIDE_W - 2 * RI, r.h, lit, theme.radius.control)
         g:fill_round(RI - 6, r.y + 12, 3, r.h - 24, theme.accent, 1)
       end
 
@@ -363,7 +363,7 @@ local function grid_mode(ax, ay)
       local behind = face
 
       if i == sel then
-        g:fill_round(cx + 2, cy, cw - 4, ch - 4, chosen, 14)
+        g:fill_round(cx + 2, cy, cw - 4, ch - 4, chosen, theme.radius.card)
         behind = chosen
       end
 
@@ -437,7 +437,7 @@ local function grid_mode(ax, ay)
 
       if b.name == lit_power then
         back = lit
-        g:fill_round(b.x, b.y, b.w, b.h, lit, 10)
+        g:fill_round(b.x, b.y, b.w, b.h, lit, theme.radius.control)
       end
 
       local tw = 19 + 8 + gfx.measure(b.text, row_face)

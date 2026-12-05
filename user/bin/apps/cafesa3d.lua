@@ -1042,8 +1042,8 @@ function KEYS.draw(s)
   local x0 = VX + math.max(8, (VW - w) // 2)
   local y0 = VY + math.max(8, (VH - h) // 2)
 
-  s:fill_round(x0, y0, w, h, theme.window, 10)
-  s:frame_round(x0, y0, w, h, theme.line_soft, 10)
+  s:fill_round(x0, y0, w, h, theme.window, theme.radius.card)
+  s:frame_round(x0, y0, w, h, theme.line_soft, theme.radius.card)
   s:text(x0 + PAD, y0 + PAD - 4, "Keys", theme.text, nil, "ui")
 
   for c, col in ipairs(place) do
@@ -1102,9 +1102,9 @@ local function draw_tools(s)
       local b = control("tool:" .. t.name, 6, y, 34, 34)
 
       if on then
-        s:fill_round(6, y, 34, 34, theme.accent, 8)
+        s:fill_round(6, y, 34, 34, theme.accent, theme.radius.control)
       elseif b.pressed then
-        s:fill_round(6, y, 34, 34, theme.line_soft, 8)
+        s:fill_round(6, y, 34, 34, theme.line_soft, theme.radius.control)
       end
 
       GLYPH[t.glyph](s, 6 + 8, y + 8, c)
@@ -1809,8 +1809,8 @@ function chip.row(s, x, y, w, items)
       local tx = cx + 10
 
       s:fill_round(cx, y, cw, 26, it.on and theme.mix(theme.sunken, theme.accent, 110)
-                   or held and theme.line_soft or theme.sunken, 13)
-      s:frame_round(cx, y, cw, 26, it.on and theme.accent or theme.line_soft, 13)
+                   or held and theme.line_soft or theme.sunken, 26 // 2)
+      s:frame_round(cx, y, cw, 26, it.on and theme.accent or theme.line_soft, 26 // 2)
 
       if it.dot then
         s:disc(cx + 12, y + 13, 5, it.dot, true)

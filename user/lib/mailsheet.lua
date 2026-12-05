@@ -423,8 +423,8 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
     local cx, cy = (W - cw) // 2, L.head + math.max(10, (H - L.head - tallest) // 2)
     local inner = cw - 44
 
-    s:fill_round(cx, cy, cw, ch, theme.window, 12)
-    s:frame_round(cx, cy, cw, ch, theme.line_soft, 12)
+    s:fill_round(cx, cy, cw, ch, theme.window, theme.radius.window)
+    s:frame_round(cx, cy, cw, ch, theme.line_soft, theme.radius.window)
     s:text(cx + 22, cy + 16, "Add Account", theme.text, nil, "title")
 
     -- The five kinds, each a tile with its icon over its name; the chosen
@@ -437,11 +437,11 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
       local on = sheet.kind == kind.id
 
       if on then
-        s:fill_round(kx - 3, ky - 3, kw + 6, 62 + 6, theme.mix(theme.window, theme.accent, 220), 11)
+        s:fill_round(kx - 3, ky - 3, kw + 6, 62 + 6, theme.mix(theme.window, theme.accent, 220), theme.radius.card + 3)
       end
 
-      s:fill_round(kx, ky, kw, 62, theme.raised, 8)
-      s:frame_round(kx, ky, kw, 62, on and theme.accent or theme.line_soft, 8)
+      s:fill_round(kx, ky, kw, 62, theme.raised, theme.radius.card)
+      s:frame_round(kx, ky, kw, 62, on and theme.accent or theme.line_soft, theme.radius.card)
       pk.icon(s, kind.icon, kx + (kw - 19) // 2, ky + 11, on and theme.accent or theme.text_dim, 19)
       s:text(kx + (kw - gfx.measure(kind.t)) // 2, ky + 36, kind.t, theme.text, nil, "ui")
 
@@ -458,8 +458,8 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
       local tw = 16 + 8 + gfx.measure(k.button, "label")
       local tx = b.x + (b.w - tw) // 2
 
-      s:fill_round(b.x, b.y, b.w, b.h, b.pressed and theme.line_soft or theme.raised, 8)
-      s:frame_round(b.x, b.y, b.w, b.h, theme.line_soft, 8)
+      s:fill_round(b.x, b.y, b.w, b.h, b.pressed and theme.line_soft or theme.raised, theme.radius.control)
+      s:frame_round(b.x, b.y, b.w, b.h, theme.line_soft, theme.radius.control)
       -- The provider's mark: a ring in the accent, as the page draws it.
       s:disc(tx + 8, b.y + 18, 8, busy and theme.text_dim or theme.accent)
       s:disc(tx + 8, b.y + 18, 6, theme.raised)
