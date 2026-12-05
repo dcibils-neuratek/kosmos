@@ -7,11 +7,40 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-04, at 0.12.257; pushed to 0.12.247, 0.12.248 to 0.12.257 not yet.
+Last updated: 2026-12-05, at 0.12.269; pushed to 0.12.247, 0.12.248 to 0.12.269 not yet.
 
 ---
 
 ## Where it is
+
+**5 December 2026: Astra's plan, A1 to A6 but motion** (`astra.md` 6).
+Since 0.12.257, in order:
+
+- **A1's token sheet finished**: one overlay (0.12.258), the radii and
+  one switch (0.12.259), every corner on the sheet (0.12.260).
+- **A2**: one sidebar and one empty state (0.12.261). **A3**: two
+  shadows, a soft wide one and a tight one (0.12.262); still off by
+  default until `frames` has measured a drag on the M700.
+- **A6, quick settings** - designed (0.12.262), agreed by Diego with all
+  five decisions as recommended, and built Q1-Q4 (0.12.263-0.12.266,
+  `quicksettings.md`): a panel under the strip opened by any indicator
+  and Super A, its tiles turning Wi-Fi's radio (`WIFI_OP_RADIO`, new in
+  `wifid`), Bluetooth, Do Not Disturb and a VPN, Servers and Screenshot,
+  the volume and brightness, the power buttons.
+- **A4, wallpaper glass** (0.12.267-0.12.269): Appearance's
+  *Transparency* as four choices - Off, Tinted, Wallpaper glass (the
+  default), Glass - replacing the dock's slider, its glass switch and
+  live glass's switch; the strip, dock, menus and banners on the
+  wallpaper's glass in every look; popups (the launcher pad, quick
+  settings) and the switcher too.
+
+**Next**: A5, motion - the minimise outline, windows opening and closing,
+*Reduce motion* (`astra.md` 4.4). Waiting on Diego: whether Servers'
+tile is a switch or opens the window (`quicksettings.md`, *A question
+from Q3*); the sidebar's chosen-row style and the radius departures
+(`astra.md`); the launcher pad; the two Write questions and the Kosmos
+menu's icons (`hig.md` 16); and a push - `make prepush` first. The M700:
+measure the shadows' drag with `frames` when it is up.
 
 **4 December 2026: the guidelines, Mail, Welcome and the Astra review.**
 Since 0.12.218, in order:
