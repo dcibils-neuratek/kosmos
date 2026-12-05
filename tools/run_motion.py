@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+#  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+"""Motion (`docs/astra.md` 4.4, A5), driven and read back over Telnet.
+
+A5a, the minimise outline:
+
+  1. **Tracker, put away** as the Deskbar's button asks, and an outline runs from where the
+     window was to its button in the bar - a rectangle the bar sent
+     (`places`), inside the bar's window, and not the bottom-middle the
+     window manager falls back to - and finishes, having drawn frames.
+  2. **Raising it** runs the outline back, from the button to the window.
+  3. **Reduce motion**, told to the window manager as Appearance tells it,
+     makes the next minimise a cut: the window goes, and no outline runs.
+
+Usage: run_motion.py IMAGE
+"""
+
+import os
+import random
+import re
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import scratch                                              # noqa: E402
+
+WORK = scratch.directory("motion")
+_DISK = os.path.join(WORK, "disk.img")
+subprocess.run([os.path.join(os.path.dirname(HERE), "build", "host", "lua"),
+                os.path.join(HERE, "kfs.lua"), "create", _DISK, "16"],
+               check=True, capture_output=True, cwd=os.path.dirname(HERE))
+os.environ["KOSMOS_DISK"] = _DISK
+
+import run_screenshot as R                                  # noqa: E402
+import run_servers as S                                     # noqa: E402
+
+# Tracker, which the boot opens, put away or raised again by its handle from
+# the window manager's list - the requests the Deskbar's button sends.
+def ask(what):
+    return ('local r = fs.send("/Running/wm", { type = "windows" }) or {}\n'
+            'for _, w in ipairs(r.windows or {}) do\n'
+            '  if w.title == "Tracker" then\n'
+            '    local a, why = fs.send("/Running/wm", { type = "%s", window = w.handle })\n'
+            '    print("%s " .. tostring(a and a.ok) .. " " .. tostring(a and a.error or why))\n'
+            '  end\n'
+            'end\n') % (what, what.upper())
+
+REDUCE = ('print("REDUCE " .. tostring(fs.send("/Running/wm", '
+          '{ type = "theme", reduce_motion = true }).ok))\n')
+
+RECT = r"(-?\d+),(-?\d+) (\d+)x(\d+)"
+
+
+def main():
+    image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
+    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    guest = S.boot(image, telnet, web)
+    checks, fails, said = 0, [], {}
+
+    def check(ok, complaint):
+        nonlocal checks
+
+        if ok:
+            checks += 1
+        else:
+            fails.append(complaint)
+
+    def line(pattern, mark, seconds=20):
+        end = time.time() + seconds
+        while time.time() < end:
+            guest._read_available()
+            text = guest.seen[mark:]
+            m = re.search(pattern, text[:text.rfind("\n") + 1])
+            if m:
+                return m
+            time.sleep(0.2)
+        return None
+
+    def rect(m, at=0):
+        return tuple(int(v) for v in m.groups()[at:at + 4])
+
+    def inside(r, box):
+        return (r[0] >= box[0] and r[1] >= box[1]
+                and r[0] + r[2] <= box[0] + box[2] and r[1] + r[3] <= box[1] + box[3])
+
+    try:
+        guest.wait_for("wm: window Deskbar at ", "the bar")
+        guest.wait_for("telnetd: on port ", "telnetd listening")
+        bar = line(r"wm: window Deskbar at " + RECT, 0, 10)
+        session = S.connect(telnet)
+
+        for name, text in (("raise", ask("raise")), ("minimise", ask("minimise")),
+                           ("reduce", REDUCE)):
+            session.put(text.encode(), "/Temporary/%s.lua" % name)
+
+        width, height, _ = R.parse_ppm(guest.screendump())
+        fallback = (width // 2 - 24, height - 48, 48, 48)
+
+        # Tracker's window, which is not the desktop: the desktop is called
+        # Tracker too, and covers the screen below the bar.
+        line(r"wm: window Tracker at " + RECT, 0, 30)
+        time.sleep(3)
+        guest._read_available()
+        opened = None
+        for m in re.finditer(r"wm: window Tracker at " + RECT, guest.seen):
+            if int(m.group(3)) < width:
+                opened = m
+        check(opened is not None, "the boot opened no Tracker window")
+
+        # ---- 1: minimised, and the outline into the bar ----
+        mark = len(guest.seen)
+        said["minimised"] = session.run("/Temporary/minimise.lua").decode(errors="replace").strip()
+        gone = line(r"wm: minimised Tracker", mark, 10)
+        run = line(r"wm: motion minimise from " + RECT + " to " + RECT + r"\r?\n", mark, 10)
+        done = line(r"wm: motion minimise done, (\d+) frames in (\d+) ms", mark, 10)
+        said["minimise"] = run.group(0).strip() if run else None
+        said["minimise done"] = done.group(0).strip() if done else None
+
+        check(gone is not None, f"Tracker was not minimised: {said['minimised']}")
+        check(run is not None, "no outline ran on minimise")
+
+        if run and opened:
+            check(rect(run) == rect(opened),
+                  f"the outline started at {rect(run)}, the window was at {rect(opened)}")
+        if run and bar:
+            to = rect(run, 4)
+            check(to != fallback,
+                  f"the outline went to the fallback {fallback}: the bar never said "
+                  f"where Tracker's button is")
+            check(inside(to, rect(bar)),
+                  f"the outline's end {to} is not inside the bar {rect(bar)}")
+        check(done is not None and int(done.group(1)) >= 2,
+              f"the outline did not run frames: {said['minimise done']}")
+
+        # ---- 2: raised, and the outline back ----
+        mark = len(guest.seen)
+        said["raise"] = session.run("/Temporary/raise.lua").decode(errors="replace").strip()
+        back = line(r"wm: motion restore from " + RECT + " to " + RECT + r"\r?\n", mark, 10)
+        said["restore"] = back.group(0).strip() if back else None
+
+        check(back is not None, f"no outline ran on restore: {said['raise']}")
+        if back and run and opened:
+            check(rect(back) == rect(run, 4) and rect(back, 4) == rect(opened),
+                  f"the restore ran {said['restore']}, the minimise {said['minimise']}")
+        line(r"wm: motion restore done", mark, 10)
+        time.sleep(1)
+
+        # ---- 3: Reduce motion makes it a cut ----
+        mark = len(guest.seen)
+        said["reduce"] = session.run("/Temporary/reduce.lua").decode(errors="replace").strip()
+        check(line(r"wm: reduce motion true", mark, 10) is not None,
+              f"the window manager did not take Reduce motion: {said['reduce']}")
+
+        mark = len(guest.seen)
+        session.run("/Temporary/minimise.lua")
+        cut = line(r"wm: minimised Tracker", mark, 10)
+        time.sleep(1.5)
+        guest._read_available()
+        check(cut is not None, "Tracker was not minimised under Reduce motion")
+        check("wm: motion minimise" not in guest.seen[mark:],
+              "an outline ran under Reduce motion")
+    finally:
+        guest._read_available()
+        with open("build/x86_64/motion-guest.log", "w") as f:
+            f.write(guest.seen)
+        guest.close()
+
+    for k, v in said.items():
+        print(f"  {k}: {v}")
+
+    if fails:
+        print(f"FAIL: {len(fails)} of {checks + len(fails)} checks on motion:")
+        for f in fails:
+            print("  - " + f)
+        sys.exit(1)
+
+    print(f"PASS: {checks} checks on motion (A5)")
+
+
+if __name__ == "__main__":
+    main()

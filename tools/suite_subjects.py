@@ -272,6 +272,8 @@ suite("x86-welcome", "app", ["app:welcome", "lib:changes.lua", "lib:deskbarmenu.
 suite("x86-quick", "app", ["app:quick", "lib:kosmosmenu.lua", "lib:audio.lua", "lib:backlight.lua",
                            "lib:prefs.lua", "program:screenshot"],
       "run_quick.py: quick settings - Super A, Do Not Disturb, the volume and mute, Screenshot")
+suite("x86-motion", "core", [WM, "app:deskbar", "app:tracker", "lib:prefs.lua"],
+      "run_motion.py: motion (A5) - the minimise outline into the bar's button, back, and Reduce motion")
 suite("x86-shortcuts", "core", [WM, "lib:prefs.lua", "app:terminal", "app:calc", "app:shortcuts"],
       "run_shortcuts.py: the person's global keys from /Home/Preferences/shortcuts, listening windows")
 suite("x86-mediakeys", "core", [WM, "app:terminal", "lib:ui.lua"],

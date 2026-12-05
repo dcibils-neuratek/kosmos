@@ -523,6 +523,9 @@ local function load_appearance()
   -- the look is worked out at it (`theme.transparent`).
   OUT.want_live_glass = theme.transparent(theme.transparency_of(saved)) == "glass"
 
+  -- Appearance's Reduce motion (A5): every animation a cut.
+  OUT.want_reduce_motion = saved.reduce_motion == true
+
   -- The rendering mode (`docs/rendering.md`), applied once the window
   -- server and the pointer are set up.
   OUT.saved_rendering = saved.rendering
@@ -2449,6 +2452,16 @@ local osd = use("/Kosmos/Libraries/wm/osd.lua"){
   reserved_top = function() return reserved_top end,
 }
 
+-- Motion (`/Kosmos/Libraries/wm/motion.lua`, `docs/astra.md` A5): the
+-- minimise outline first. In `OUT` because the main chunk is at Lua's
+-- limit of locals.
+OUT.motion = use("/Kosmos/Libraries/wm/motion.lua"){
+  hz = COUNTER_HZ,
+  add_damage = add_damage,
+  size = function() return W, H end,
+}
+OUT.motion.reduce = OUT.want_reduce_motion or false
+
 --------------------------------------------------------------------------
 -- The screen, for somebody watching it (`vncd`; `roadmap.md` remote 7a).
 --
@@ -2818,7 +2831,7 @@ function OUT.describe()
                (m.blend and OUT.wall_glass and theme.glassy()) and (4096 | 8192) or 0)
   end
 
-  local o = PT.outline
+  local o = PT.outline or OUT.motion.rect()
   local alpha = osd.shown and osd.alpha(sys.ticks()) or 0
   local badge, bx, by = OUT.badge_now()
   local panel, panel_x, panel_y = nil, 0, 0
@@ -3166,6 +3179,10 @@ local function minimise(win)
   win.hidden = true
   damage_window(win)
 
+  -- Gone at once; an outline travels to its button (`motion.lua`).
+  OUT.motion.outline({ x = win.x, y = win.y, w = win.w, h = win.h },
+                     OUT.motion.target(win), "minimise")
+
   -- Said, since nothing else on the screen but its absence says it.
   print(("wm: minimised %s"):format(tostring(win.title)))
 
@@ -3363,6 +3380,10 @@ local function raise(win)
   if win.hidden then
     win.hidden = false
     damage_window(win)
+
+    -- Up at once; the outline grows out of its button (`motion.lua`).
+    OUT.motion.outline(OUT.motion.target(win),
+                       { x = win.x, y = win.y, w = win.w, h = win.h }, "restore")
   end
 
   if windows[#windows] == win then return end
@@ -5544,6 +5565,25 @@ handlers.game = function(req)
   return { ok = true, state = OUT.game.state(), apps = apps }
 end
 
+--
+-- **Where each window's button is**, from the bar (`motion.lua`):
+-- `handle x y w h` in the bar's own window, a comma between, sent when its
+-- buttons move. Only a strip's own process may say it.
+--
+handlers.places = function(req)
+  local bar = by_handle[tonumber(req.window) or -1]
+  local from = sys.sender and sys.sender() or nil
+
+  if not bar or not bar.strip or (from and from.id ~= bar.pid) then
+    return { ok = false, error = "only the bar says where its buttons are" }
+  end
+
+  local n = OUT.motion.take_places(bar, req.list)
+
+  if TRACE then print(("wm: places, %d buttons"):format(n)) end
+  return { ok = true }
+end
+
 handlers.minimise = function(req)
   local win = by_handle[tonumber(req.window) or -1]
 
@@ -7295,6 +7335,13 @@ handlers.theme = function(req)
     add_damage(0, 0, W, H)
   end
 
+  -- Appearance's Reduce motion (A5): an outline under way finishes, and
+  -- the next is a cut.
+  if req.reduce_motion ~= nil then
+    OUT.motion.reduce = req.reduce_motion and true or false
+    print("wm: reduce motion " .. tostring(OUT.motion.reduce))
+  end
+
   if req.shadow ~= nil then
     OUT.want_shadow = req.shadow and true or false
     scale.outside()
@@ -8929,6 +8976,7 @@ while OUT.running do
 
   step("compose")
   osd.tick()
+  OUT.motion.tick()
   OUT.lock.tick()
 
   for number, watcher in pairs(watchers) do

@@ -48594,3 +48594,36 @@ panel's middle and the control sees it at 6 per cent; it bites.
 The whole gate at 0.12.269: 192 of 195 in 1060 s; `x86-player`,
 `x86-film-load` (sound under the gate's load) and `arm-sandbox-linuxwin`
 (its key meter) failed and passed alone, in 148 s together.
+
+## 18.1175 The minimise outline (A5a)
+
+`astra.md` 4.4 and A5. A window put away is gone from the first frame, as
+it was, and now a thin rectangle travels from where it was to its button
+in the dock or the Deskbar in 200 ms, eased (a cubic out); raising it runs
+the same rectangle back with the window already up. It is the scene's
+outline - the layer a resize drag draws - so a pass damages four edges of
+two pixels where it was and where it is, and composes nothing else.
+`user/lib/wm/motion.lua` holds the timing, a part of `wm.lua` in a file
+of its own as the level bar is, in `OUT` because the main chunk is at
+Lua's limit of locals.
+
+Where a window's button is, only the bar knows. It sends `places` from
+its frame hook when the list changes - `handle x y w h` in its own
+window, a comma between, text so forty buttons fit a message - and the
+window manager takes it only from a strip's own process. A window the
+bar has no button for shrinks to the middle of the bottom edge.
+*Reduce motion*, a switch in Appearance's Windows group, makes it a cut.
+
+`x86-motion` (12 checks, new) boots the desktop, puts Tracker's window
+away with the request the Deskbar's button sends, and reads the outline:
+from the window's rectangle to 305,0 190x32, the bar's button, inside the
+bar and not the fallback; 20 frames in 212 ms under TCG; back again on
+raise; and no outline under Reduce motion. The control - the bar never
+sending - fails two checks, the outline going to 936,1032 48x48. The
+desktop is called Tracker as well and refuses to minimise; the suite
+takes the Tracker window narrower than the screen.
+
+The gate at 0.12.270, its plan for the window manager and the settings:
+174 of 177 in 1054 s; `x86-irc`, `x86-mail-6` (its mail server closed
+a connection) and `x86-player` failed under the load and passed alone,
+in 138 s together.

@@ -767,6 +767,8 @@ SUITES = [
     Suite("x86-shortcuts", ["python3", "tools/run_shortcuts.py", X86], x86=True),
     Suite("x86-welcome", ["python3", "tools/run_welcome.py", X86], x86=True),
     Suite("x86-quick", ["python3", "tools/run_quick.py", X86], x86=True),
+    # Motion (`docs/astra.md` A5): the minimise outline into the bar's button.
+    Suite("x86-motion", ["python3", "tools/run_motion.py", X86], x86=True),
     # A keyboard's play, next and stop sent to the window making sound, or
     # called Music (`docs/usb.md` 9d).
     Suite("x86-mediakeys", ["python3", "tools/run_mediakeys.py", X86], x86=True),

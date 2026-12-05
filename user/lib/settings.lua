@@ -310,6 +310,16 @@ settings.ITEMS = {
                     { "wallpaper", "Wallpaper glass" }, { "glass", "Glass" } } },
 
   --
+  -- **Reduce motion** (`docs/astra.md` 4.4, A5): every animation the
+  -- window manager makes - the minimise outline first - a cut. What
+  -- accessibility asks for, and what a slow machine may want.
+  --
+  item{ category = "appearance", group = "Windows",
+        label = "Reduce motion",
+        kind = "switch", file = settings.APPEARANCE, key = "reduce_motion",
+        default = false },
+
+  --
   -- **Focus follows the pointer** (`roadmap.md`, agreed 7 October; Diego:
   -- "once you hover an app with the mouse for 1 second (configurable in
   -- preferences) the window becomes active (as if you clicked it)"). Off

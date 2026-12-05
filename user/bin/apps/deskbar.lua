@@ -1815,6 +1815,7 @@ end
 --------------------------------------------------------------------------
 
 local dock_frame = nil        -- the dock's own work each pass, below
+local dock_places = nil       -- the dock's buttons, for `send_places`
 local dock_tip_hide = nil     -- the name over an icon, taken away
 local dock_lens_frame = nil   -- the magnified icons' pass
 
@@ -1934,6 +1935,19 @@ if DOCKED then
     -- Not while an icon is dragged: the dock would grow or shrink and move
     -- under the pointer.
     wanted_w = (FLOATING and not (drag and drag.at)) and width or nil
+  end
+
+  -- Each window's cell, for the window manager's minimise outline.
+  function dock_places(list)
+    for _, it in ipairs(items) do
+      if it.kind == "app" and it.x then
+        for _, row in ipairs(it.windows or {}) do
+          if row.handle then
+            list[#list + 1] = { row.handle, (bar.offset or 0) + it.x, 0, it.w, bar.h }
+          end
+        end
+      end
+    end
   end
 
   --
@@ -2968,7 +2982,45 @@ end
 -- And the dock's own work (`dock_frame`, above), and a new place for the bar
 -- once the write that asked for it has been answered.
 --
+--
+-- **Where each window's button is, told to the window manager** - which
+-- draws the minimise outline into it (`docs/astra.md` A5, `wm/motion.lua`)
+-- and has no other way to know. `handle x y w h` in this window, a comma
+-- between buttons - text, so forty of them fit a message - sent when it
+-- changes and not otherwise.
+--
+local places_sent = nil
+
+local function send_places()
+  local list = {}
+
+  if dock_places then
+    dock_places(list)
+  else
+    for _, s in ipairs(task_spans()) do
+      for _, row in ipairs(s.w_.group and s.w_.windows or { s.w_ }) do
+        if row.handle then list[#list + 1] = { row.handle, s.x, 0, s.w, bar.h } end
+      end
+    end
+  end
+
+  while #list > 48 do list[#list] = nil end
+
+  local said = {}
+
+  for i, e in ipairs(list) do said[i] = table.concat(e, " ") end
+
+  local key = table.concat(said, ",")
+
+  if key == places_sent then return end
+
+  places_sent = key
+  fs.send("/Running/wm", { type = "places", window = win.handle, list = key })
+end
+
 win.on_frame = function(self)
+  send_places()
+
   if leaving then
     local to = leaving
 

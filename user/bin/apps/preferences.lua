@@ -458,6 +458,11 @@ local APPLY = {
     return fs.send("/Running/wm", { type = "theme", transparency = kind })
   end,
 
+  -- Reduce motion (A5): every animation the window manager makes a cut.
+  reduce_motion = function(on)
+    return fs.send("/Running/wm", { type = "theme", reduce_motion = on })
+  end,
+
   -- Where the bar is, and how wide the dock: told to the Deskbar, which
   -- starts itself again there. A machine with no Deskbar running keeps the
   -- setting all the same, for the next one to read.

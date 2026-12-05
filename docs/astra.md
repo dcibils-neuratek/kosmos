@@ -1126,9 +1126,18 @@ scene or the window manager, which every application stands on.
    reference, natively and through Rosetta), `x86-dock` reading a pixel of
    the dock as the blurred wallpaper's, tinted.
 5. **A5 - the minimise outline and window open and close** (4.4), with
-   *Reduce motion*. *Test*: a suite that opens and minimises with motion
-   on and checks the first frame already takes keys; `frames` during an
-   open, under one frame's time.
+   *Reduce motion*. **A5a built in 0.12.270** (`testing.md` 18.1175): the
+   minimise outline, from the window to its button in the dock or the
+   Deskbar in 200 ms, eased, and back on restore - `user/lib/wm/motion.lua`;
+   the bar tells the window manager where each window's button is
+   (`places`, text, when it changes), and a window it has no button for
+   goes to the middle of the bottom edge; *Reduce motion* in Appearance,
+   which makes it a cut. Next: windows opening and closing (A5b), then
+   menus and panels fading (A5c). *Test*: `x86-motion`, the outline into
+   the button the bar sent and back, and none under Reduce motion; to
+   come, a suite that opens a window with motion on and checks the first
+   frame already takes keys, and `frames` during an open, under one
+   frame's time.
 6. **A6 - quick settings** (agreed), on glass. Drawn already in
    `dock.html`; a feature list, architecture and diagram before code, as
    every new window gets - **designed on 5 December 2026**:
