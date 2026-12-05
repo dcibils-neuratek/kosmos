@@ -79,6 +79,18 @@
 #define CON_OP_SIZE     10u
 #define CON_OP_GRID     11u
 
+/*
+ * **The keyboard's layout** (`docs/keys.md` K3). A region travels with the
+ * message, and `length` says how many of its bytes are a `struct keymap` -
+ * which the caller made with the Keymap Kit from a `.keys` file, so the
+ * parser runs where a fault is the caller's. The console copies the struct
+ * out before it looks at it, holds the copy to its bounds (`keymap_check`),
+ * and types with it from the next key; one that fails is refused with
+ * `CON_ERR_LAYOUT` and the layout before it stays. The caller keeps its
+ * region and the console drops its own name for it.
+ */
+#define CON_OP_LAYOUT   12u
+
 #define CON_OK              0u
 #define CON_ERR_BUSY        1u   /* the console already has a reader */
 #define CON_ERR_NO_POINTER  2u
@@ -104,6 +116,10 @@
  * from "read all of it".
  */
 #define CON_ERR_END         5u
+
+/* `CON_OP_LAYOUT` came with no region, a short one, or a struct that is not
+ * a layout. */
+#define CON_ERR_LAYOUT      6u
 
 /*
  * A write is capped rather than chunked here.

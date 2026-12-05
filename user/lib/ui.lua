@@ -2921,7 +2921,7 @@ function ui.field(spec)
         changed(self)
         return true
       end
-    elseif c >= 32 and c < 127 then
+    elseif keys.printable(c) then
       cut_selection(self)
     elseif c ~= 10 and c ~= 13 then
       self.anchor = nil
@@ -2955,10 +2955,13 @@ function ui.field(spec)
       return true
     end
 
-    if c >= 32 and c < 127 then
-      self.text = self.text:sub(1, self.caret - 1) .. string.char(c)
-                  .. self.text:sub(self.caret)
-      self.caret = self.caret + 1
+    -- Any character, as its UTF-8 (`docs/keys.md` K3): ñ typed is two
+    -- bytes in the field and the caret goes past both.
+    if keys.printable(c) then
+      local ch = keys.text(c)
+
+      self.text = self.text:sub(1, self.caret - 1) .. ch .. self.text:sub(self.caret)
+      self.caret = self.caret + #ch
       changed(self)
       return true
     end
@@ -9108,8 +9111,8 @@ function ui.editor(spec)
       if shift then buf:outdent() else buf:tab() end
     elseif k == 47 and ctrl and self.code then                -- Ctrl+/
       buf:toggle_comment(self.code == "c" and "//" or "--")
-    elseif c >= 32 and c < 127 then
-      buf:insert(string.char(c), "type")
+    elseif keys.printable(c) then
+      buf:insert(keys.text(c), "type")
     else
       done = false
     end

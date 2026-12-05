@@ -237,10 +237,14 @@ function termview:key(c)
     b = t:key(name, mods & (keys.SHIFT | keys.ALT | keys.CTRL))
   elseif (c == 8 or c == 127) and self.backspace then
     b = self.backspace == "control-h" and "\8" or "\127"
-  elseif c >= 0 and c <= 255 then
+  elseif c >= 0 and c <= 127 then
     b = string.char(c)
-  elseif k >= 0 and k <= 255 then
-    b = mods & keys.ALT ~= 0 and ("\27" .. string.char(k)) or string.char(k)
+  elseif keys.printable(c) then
+    b = keys.text(c)                -- past ASCII, its UTF-8 (`keys.md` K3)
+  elseif k >= 0 and k <= keys.LAST then
+    local ch = k <= 127 and string.char(k) or keys.text(k)
+
+    b = mods & keys.ALT ~= 0 and ("\27" .. ch) or ch
   end
 
   if b then

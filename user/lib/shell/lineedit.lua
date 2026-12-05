@@ -49,6 +49,33 @@ M.__index = M
 local function backs(n) return string.rep("\b", math.max(0, n)) end
 
 --
+-- **A character is a cell, whatever it is in bytes** (`docs/keys.md` K3):
+-- the cursor is a byte offset that only ever sits between characters, and
+-- every move, deletion and walk back on the screen counts characters - ñ is
+-- two bytes and one `\b`.
+--
+local function cells(s) return utf8.len(s) or #s end
+
+local function continuation(s, i)
+  local b = s:byte(i)
+
+  return b ~= nil and b >= 0x80 and b <= 0xBF
+end
+
+-- The character boundary before `pos`, and after it.
+local function before(s, pos)
+  pos = pos - 1
+  while pos > 0 and continuation(s, pos + 1) do pos = pos - 1 end
+  return math.max(pos, 0)
+end
+
+local function after(s, pos)
+  pos = pos + 1
+  while pos < #s and continuation(s, pos + 1) do pos = pos + 1 end
+  return math.min(pos, #s)
+end
+
+--
 -- opts.history   a `history.lua` list, or nil
 -- opts.complete  function(line, cursor) -> what `complete.lua` returns
 -- opts.columns   function(names) -> lines, for the second Tab's listing
@@ -89,11 +116,16 @@ function M:show(acts, new, new_pos)
     same = same + 1
   end
 
-  local s = { backs(old_pos - same), new:sub(same + 1) }
-  local pad = #old - #new
+  -- Back to where a character starts: two characters can share a first byte.
+  while same > 0 and (continuation(new, same + 1) or continuation(old, same + 1)) do
+    same = same - 1
+  end
+
+  local s = { backs(cells(old:sub(same + 1, old_pos))), new:sub(same + 1) }
+  local pad = cells(old) - cells(new)
 
   if pad > 0 then s[#s + 1] = string.rep(" ", pad) end
-  s[#s + 1] = backs((#new + math.max(pad, 0)) - new_pos)
+  s[#s + 1] = backs(cells(new:sub(new_pos + 1)) + math.max(pad, 0))
 
   local text = table.concat(s)
 
@@ -283,20 +315,20 @@ function M:sequence(acts, final, params)
     if ctrl then
       self:set(acts, self.buf, self:word_forward(self.pos))
     elseif self.pos < #self.buf then
-      self:set(acts, self.buf, self.pos + 1)
+      self:set(acts, self.buf, after(self.buf, self.pos))
     end
   elseif final == "D" then
     if ctrl then
       self:set(acts, self.buf, self:word_back(self.pos))
     elseif self.pos > 0 then
-      self:set(acts, self.buf, self.pos - 1)
+      self:set(acts, self.buf, before(self.buf, self.pos))
     end
   elseif final == "H" or (final == "~" and (first == 1 or first == 7)) then
     self:set(acts, self.buf, 0)
   elseif final == "F" or (final == "~" and (first == 4 or first == 8)) then
     self:set(acts, self.buf, #self.buf)
   elseif final == "~" and first == 3 then
-    self:kill(acts, self.pos, self.pos + 1)
+    self:kill(acts, self.pos, after(self.buf, self.pos))
     self.killed = nil
   end
 end
@@ -306,6 +338,41 @@ end
 -- "cancel" when it ends.
 --
 function M:byte(acts, c)
+  --
+  -- **A character's UTF-8, gathered whole** and then typed as one: a lead
+  -- byte says how many follow. A byte that fits none is dropped, as a byte
+  -- past 127 always was.
+  --
+  if c >= 0x80 and not self.esc then
+    if c >= 0xC2 and c <= 0xF4 then
+      self.u8, self.u8_need = string.char(c), (c >= 0xF0 and 4 or (c >= 0xE0 and 3 or 2))
+    elseif c <= 0xBF and self.u8 then
+      self.u8 = self.u8 .. string.char(c)
+    else
+      self.u8 = nil
+    end
+
+    if self.u8 and #self.u8 == self.u8_need then
+      local ch = self.u8
+
+      self.u8 = nil
+
+      if utf8.len(ch) then
+        if self.search then
+          self.search.query = self.search.query .. ch
+          self.search.at, self.search.failed = nil, false
+          self:search_again(acts, false)
+        else
+          self:insert(acts, ch)
+        end
+      end
+    end
+
+    return
+  end
+
+  self.u8 = nil
+
   -- Inside an escape sequence: parameters, then one final byte.
   if self.esc == "esc" then
     if c == 91 then self.esc, self.params = "csi", "" return end   -- [
@@ -357,7 +424,7 @@ function M:byte(acts, c)
       self:search_cancel(acts)
       return
     elseif c == 8 or c == 127 then
-      s.query = s.query:sub(1, -2)
+      s.query = s.query:sub(1, before(s.query, #s.query))
       s.at, s.failed = nil, false
       self:search_again(acts, false)
       return
@@ -385,20 +452,21 @@ function M:byte(acts, c)
     return "cancel"
   elseif c == 4 then
     if self.buf == "" then return "eof" end
-    self:kill(acts, self.pos, self.pos + 1)
+    self:kill(acts, self.pos, after(self.buf, self.pos))
     self.killed = nil
   elseif c == 1 then
     self:set(acts, self.buf, 0)
   elseif c == 5 then
     self:set(acts, self.buf, #self.buf)
   elseif c == 2 then
-    if self.pos > 0 then self:set(acts, self.buf, self.pos - 1) end
+    if self.pos > 0 then self:set(acts, self.buf, before(self.buf, self.pos)) end
   elseif c == 6 then
-    if self.pos < #self.buf then self:set(acts, self.buf, self.pos + 1) end
+    if self.pos < #self.buf then self:set(acts, self.buf, after(self.buf, self.pos)) end
   elseif c == 8 or c == 127 then
     if self.pos > 0 then
-      self:set(acts, self.buf:sub(1, self.pos - 1) .. self.buf:sub(self.pos + 1),
-               self.pos - 1)
+      local at = before(self.buf, self.pos)
+
+      self:set(acts, self.buf:sub(1, at) .. self.buf:sub(self.pos + 1), at)
     end
   elseif c == 11 then
     self:kill(acts, self.pos, #self.buf)

@@ -2207,8 +2207,8 @@ local function sheet_input(w)
       elseif c == 8 or c == 127 then
         SHEET.text = SHEET.text:gsub("[%z\1-\127\194-\244][\128-\191]*$", "")
         SHEET.focus = 1
-      elseif c >= 32 and c < 256 and #SHEET.text < 60 then
-        SHEET.text, SHEET.focus = SHEET.text .. string.char(c), 1
+      elseif keys.printable(c) and #SHEET.text < 60 then
+        SHEET.text, SHEET.focus = SHEET.text .. keys.text(c), 1
       end
     end
     for i = 1, #typed + 1 do

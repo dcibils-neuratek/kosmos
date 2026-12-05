@@ -215,9 +215,12 @@ suite("x86-usb-2", "core",
 suite("x86-keys", "core",
       ["core", "server:console", "kit:keymap", "files:user/kits/console/*", "files:hal/pc/i8042*",
        "files:hal/keys.c", "files:hal/pc/input_bind.c", "files:user/include/conproto.h",
-       "files:tools/xkb2keys.py", "files:assets/xkb/*"],
-      "run_x86.py part keys_ps2: keys typed on the PS/2 keyboard made into text by the console's "
-      "Keymap Kit (Shift, Control, the LSGT key), and a held key repeated by the console (K2)")
+       "files:tools/xkb2keys.py", "files:assets/xkb/*", "program:keyboard",
+       "files:user/lib/keyboard.lua", "files:user/lib/shell/lineedit.lua"],
+      "run_x86.py parts keys_ps2 and keys_latam: keys typed on the PS/2 keyboard made into text by "
+      "the console's Keymap Kit (Shift, Control, the LSGT key), a held key repeated by the console "
+      "(K2); Latin American chosen with `keyboard latam` and typed at the prompt, dead keys, AltGr "
+      "and every character, then US again (K3)")
 suite("x86-usb-3", "core",
       [USB, "driver:usb/uac", AUDIO_X86, "program:beep", "app:mixer", "app:deskbar"],
       "run_x86.py parts usb_audio_tone, _play, _choose, _mixer, _format (USB speaker, the mix "

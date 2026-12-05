@@ -13539,7 +13539,8 @@ your recommendations"; `docs/keys.md`, `docs/search.md`) - but for which
 caps his key left of 1 prints, asked again; **keys' K1 done** (5 December,
 the Keymap Kit on the Mac, `testing.md` 18.1180), **K2 done** (the same
 day, 0.12.276: the characters out of Nebula, the console making them,
-18.1181) - and JetSki's History list
+18.1181), **K3 done** (0.12.277: Latin American chosen with `keyboard`, every
+character typed, 18.1182) - and JetSki's History list
 agreed as drawn (`docs/jetskihistory.html`). Write R1, Mail N1 and the web platform after;
 the laptop's Wi-Fi, touchpad and sleep a season of their own.
 **Three of them next, after the VPN** (Diego, 28 November 2026: "After

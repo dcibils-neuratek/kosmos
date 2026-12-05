@@ -207,6 +207,11 @@ static unsigned extended_code(uint8_t scan)
     case 0x51: return KEY_PAGEDOWN;
     case 0x53: return KEY_DELETE;
     case 0x1d: return KEY_RIGHTCTRL;
+    /* Right Alt, which a Latin American or Spanish layout makes AltGr - @
+     * on AltGr Q. It had no entry, and was said once and dropped, for as
+     * long as the kernel's one US table had no third level to give it
+     * (`docs/keys.md` K3). */
+    case 0x38: return KEY_RIGHTALT;
     /* Windows on this keyboard, Command on an Apple one. See `keys.h`. */
     case 0x5b: return KEY_LEFTMETA;
     case 0x5c: return KEY_RIGHTMETA;

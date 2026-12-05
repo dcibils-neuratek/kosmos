@@ -111,8 +111,6 @@ function textedit.new(o)
     undo_steps = {}, redo_steps = {},   -- what undo and redo put back, newest last
   }
 
-  local utf8_pending = ""
-
   function ed:selected()
     local a, c = self.anchor, self.caret
     return a and (a.para ~= c.para or a.at ~= c.at or a.row ~= c.row or a.col ~= c.col)
@@ -728,19 +726,10 @@ function textedit.new(o)
       self:format({ underline = not self:look().underline })
     elseif c == 26 then self:undo()                        -- Control-Z
     elseif c == 25 then self:redo()                        -- Control-Y
-    elseif c >= 32 and c < 127 then
-      utf8_pending = ""
-      self:type(string.char(c))
-    elseif c >= 128 and c < 256 then
-      utf8_pending = utf8_pending .. string.char(c)
-
-      if utf8.len(utf8_pending) then
-        local text = utf8_pending
-        utf8_pending = ""
-        self:type(text)
-      elseif #utf8_pending >= 4 then
-        utf8_pending = ""
-      end
+    elseif keys.printable(c) then
+      -- A character, whatever it is in bytes: the window's decoder has
+      -- gathered its UTF-8 already (`keys.decoder`, `docs/keys.md` K3).
+      self:type(keys.text(c))
     else
       return false
     end

@@ -2479,9 +2479,11 @@ static int keyInto(int id, int c)
     if (!page)
         return 0;
 
-    // `keys.parts`: the key, and its modifiers in steps of 1024 below it.
-    unsigned mods = (255 - c) / 1024;
-    int key = c + 1024 * (int)mods;
+    // `keys.parts`: the key, and its modifiers in steps of 2^21 below it -
+    // past every code point since `docs/keys.md` K3, when a character
+    // stopped being a byte.
+    unsigned mods = (unsigned)((0x10ffff - c) / 0x200000);
+    int key = c + 0x200000 * (int)mods;
 
     for (auto& named : namedKeys) {
         if (named.code == key) {
@@ -2500,7 +2502,7 @@ static int keyInto(int id, int c)
         send(page, name, name, nullptr, 0x6f + n, mods);
         return 1;
     }
-    if (key < 0 || key > 255)
+    if (key < 0 || key > 0x10ffff || (key >= 0xd800 && key <= 0xdfff))
         return 0;
 
     switch (key) {
@@ -2528,13 +2530,23 @@ static int keyInto(int id, int c)
     if (key < 32)
         return 0;
 
-    // A character: what it types, in UTF-8 - a byte above 127 is Latin-1's.
-    char text[3] = { 0, 0, 0 };
-    if (key < 128)
+    // A character: what it types, in UTF-8 - any code point, ñ and € and
+    // the rest, as the layout made them.
+    char text[5] = { 0, 0, 0, 0, 0 };
+    if (key < 0x80)
         text[0] = (char)key;
-    else {
+    else if (key < 0x800) {
         text[0] = (char)(0xc0 | (key >> 6));
         text[1] = (char)(0x80 | (key & 0x3f));
+    } else if (key < 0x10000) {
+        text[0] = (char)(0xe0 | (key >> 12));
+        text[1] = (char)(0x80 | ((key >> 6) & 0x3f));
+        text[2] = (char)(0x80 | (key & 0x3f));
+    } else {
+        text[0] = (char)(0xf0 | (key >> 18));
+        text[1] = (char)(0x80 | ((key >> 12) & 0x3f));
+        text[2] = (char)(0x80 | ((key >> 6) & 0x3f));
+        text[3] = (char)(0x80 | (key & 0x3f));
     }
 
     char dom[16] = "";
@@ -2553,7 +2565,7 @@ static int keyInto(int id, int c)
         strcpy(dom, "Digit0");
         dom[5] = (char)key;
         virtualKey = key;
-    } else if (const char* at = strchr(shiftedDigits, key); at && key) {
+    } else if (const char* at = key < 0x80 ? strchr(shiftedDigits, key) : nullptr; at && key) {
         strcpy(dom, "Digit0");
         dom[5] = (char)('0' + (at - shiftedDigits));
         virtualKey = dom[5];

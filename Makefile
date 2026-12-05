@@ -4147,6 +4147,10 @@ DESKTOPS := $(wildcard user/desktops/*.desktop)
 # lists them.
 PAGES := $(wildcard user/pages/*.page)
 
+# **The keyboards' layouts** (`docs/keys.md` K3): the `.keys` files
+# `xkb2keys.py` makes from xkeyboard-config, under `keyboards/`, shown as
+# `/Kosmos/Keyboards` for the window manager and init to hand the console.
+
 # **The IDE's templates** (`docs/tinycc.md`, C6): a folder each, read only in
 # `/Kosmos/Templates`, copied whole into a new project.
 TEMPLATES := $(wildcard user/templates/*/*)
@@ -4157,10 +4161,11 @@ TEMPLATES := $(wildcard user/templates/*/*)
 EXAMPLE_INPUTS := tools/examples.py $(wildcard user/examples/*/*) \
                   $(wildcard runtime/upstream/tinygl/examples/*) user/bin/apps/cube3d.lua
 
-$(GEN)/programs.c: $(BIN_LUA) $(THEMES) $(DESKTOPS) $(PAGES) $(TEMPLATES) $(LESSONS) $(EXAMPLE_INPUTS) tools/progs2c.py $(HOSTDIR)/lua.ok
+$(GEN)/programs.c: $(BIN_LUA) $(THEMES) $(DESKTOPS) $(PAGES) $(TEMPLATES) $(LESSONS) $(EXAMPLE_INPUTS) $(KEYMAP_KEYS) tools/progs2c.py $(HOSTDIR)/lua.ok
 	@mkdir -p $(dir $@)
 	python3 tools/progs2c.py programs_lua $@ $(BIN_LUA) \
 	    --rooted user/themes themes/ $(THEMES) \
+	    --rooted build/keys keyboards/ $(KEYMAP_KEYS) \
 	    --rooted user/desktops desktops/ $(DESKTOPS) \
 	    --rooted user/pages pages/ $(PAGES) \
 	    --rooted user/templates templates/ $(TEMPLATES) \
@@ -5310,6 +5315,7 @@ $(UBUILD)/user/kits/tcc/stamp.c.o: UCFLAGS += -Iuser/kits/tcc
 # The console's Keymap Kit (docs/keys.md, K2): its header beside it, and
 # the US layout carried in the image as the `.keys` file xkb2keys.py made.
 $(UBUILD)/user/servers/console.c.o: UCFLAGS += -Iuser/kits/keymap
+$(UBUILD)/user/kits/console/con_kosmos.c.o: UCFLAGS += -Iuser/kits/keymap
 $(UBUILD)/user/kits/keymap/layout_us.c.o: UCFLAGS += -DKEYMAP_US_FILE='"build/keys/us.keys"'
 $(UBUILD)/user/kits/keymap/layout_us.c.o: build/keys/us.keys
 # The XML Kit's core speaks to expat by its own header.

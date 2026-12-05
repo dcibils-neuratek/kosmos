@@ -2,20 +2,24 @@
 --
 -- Keys, from the bytes a window is sent.
 --
--- The board turns a key that is not a character into the escape sequence a
--- terminal would have sent (`hal/keys.c`), with Shift and Control inside it
--- where they were held - xterm's shapes, `ESC [ 1 ; 2 A` for Shift+Up. The
--- window manager forwards the bytes; this turns them back into one number
--- per key, which is what a widget's `key` is handed.
+-- The console turns a key that is not a character into the escape sequence
+-- a terminal would have sent (the Keymap Kit's `keymap_bytes`), with Shift
+-- and Control inside it where they were held - xterm's shapes, `ESC [ 1 ; 2
+-- A` for Shift+Up - and a character into its UTF-8. The window manager
+-- forwards the bytes; this turns them back into one number per key, which
+-- is what a widget's `key` is handed.
 --
--- **One number, and what it is made of.** A character is itself, 0 to 255.
--- A key that is not one is a small negative number: the arrows -1 to -4,
--- which is what they have always been, and Home, End, the page keys, Insert,
--- Delete and the function keys after them. A key held with Shift, Alt or
--- Control is that number less 1024 for each step of the modifiers - so it
--- is always negative, and no widget that types what it is given can take
--- Ctrl+/ for a slash. `keys.parts` takes one apart and `keys.with` puts one
--- together; nothing else should do the arithmetic.
+-- **One number, and what it is made of.** A character is its code point, 0
+-- to 0x10FFFF - ñ is 241 and € is 8364 (`docs/keys.md` K3; it was a byte, 0
+-- to 255, while the kernel's one US table made the characters). A key that
+-- is not one is a small negative number: the arrows -1 to -4, which is what
+-- they have always been, and Home, End, the page keys, Insert, Delete and
+-- the function keys after them. A key held with Shift, Alt or Control is
+-- that number less 2^21 for each step of the modifiers - so it is always
+-- negative, and no widget that types what it is given can take Ctrl+/ for a
+-- slash. `keys.parts` takes one apart and `keys.with` puts one together;
+-- nothing else should do the arithmetic. `keys.printable` says whether a
+-- number is a character a field types, and `keys.text` is its UTF-8.
 --
 -- **Every sequence is read whole**, parameters and all, and one this does
 -- not know is dropped rather than typed. The reader this replaced took a
@@ -41,7 +45,12 @@ keys.SHIFT, keys.ALT, keys.CTRL, keys.SUPER = 1, 2, 4, 8
 
 keys.TAB, keys.ENTER, keys.ESCAPE, keys.SPACE = 9, 13, 27, 32
 
-local STEP = 1024
+-- Past every code point, so a character with no modifier is itself and one
+-- with any is negative.
+local STEP = 0x200000
+local LAST = 0x10FFFF
+
+keys.LAST = LAST
 
 -- A key and its modifiers as one number. Modifiers of 0 leave it as it is.
 function keys.with(key, mods)
@@ -50,9 +59,21 @@ end
 
 -- A number back into its key and its modifiers.
 function keys.parts(c)
-  local mods = (255 - c) // STEP
+  local mods = (LAST - c) // STEP
 
   return c + STEP * mods, mods
+end
+
+-- A character a field types: not a control, not a key, not a surrogate.
+function keys.printable(c)
+  return math.type(c) == "integer"
+         and ((c >= 32 and c < 127) or (c >= 160 and c <= LAST))
+         and not (c >= 0xD800 and c <= 0xDFFF)
+end
+
+-- A character as the UTF-8 a field holds.
+function keys.text(c)
+  return utf8.char(c)
 end
 
 --
@@ -114,7 +135,7 @@ local function csi(params, final)
     if p[1] == 27 then
       local c = p[3]
 
-      if not c or c < 0 or c > 255 then return nil end
+      if not c or c < 0 or c > LAST then return nil end
 
       return keys.with(c, mods)
     end
@@ -128,7 +149,7 @@ local function csi(params, final)
     local c = p[1] or 0
 
     if c == 10 then c = keys.ENTER end
-    if c < 0 or c > 255 then return nil end
+    if c < 0 or c > LAST then return nil end
 
     return keys.with(c, mods)
   end
@@ -169,12 +190,26 @@ end
 -- its keys back only once another key came.
 --
 function keys.decoder()
-  local state = nil          -- nil, "escape", "csi" or "ss3"
+  local state = nil          -- nil, "escape", "csi", "ss3" or "utf8"
   local params = ""
+  local point, more = 0, 0   -- a UTF-8 character so far, and bytes to come
 
+  --
+  -- **A character's UTF-8 is one key** (`docs/keys.md` K3): a lead byte
+  -- says how many follow, and the code point comes out with the last. A
+  -- byte that fits no sequence - a continuation with no lead, 0xC0, 0xC1
+  -- or past 0xF4 - is taken as itself, as every byte past 127 was before.
+  --
   local function begin(c)
     if c == 27 then
       state = "escape"
+      return nil
+    end
+
+    if c >= 0xC2 and c <= 0xF4 then
+      state = "utf8"
+      more = c >= 0xF0 and 3 or (c >= 0xE0 and 2 or 1)
+      point = c & (0x3F >> more)
       return nil
     end
 
@@ -188,7 +223,32 @@ function keys.decoder()
         return 27
       end
 
+      -- A character cut short at the batch's end was never one.
+      if state == "utf8" then state = nil end
+
       return nil
+    end
+
+    if state == "utf8" then
+      if c >= 0x80 and c <= 0xBF then
+        point = (point << 6) | (c & 0x3F)
+        more = more - 1
+
+        if more > 0 then return nil end
+
+        state = nil
+
+        if point > LAST or (point >= 0xD800 and point <= 0xDFFF) then
+          return nil
+        end
+
+        return point
+      end
+
+      -- Cut short by a byte that is not its: the character is dropped and
+      -- the byte is a key of its own.
+      state = nil
+      return begin(c)
     end
 
     if state == "escape" then
@@ -211,7 +271,7 @@ function keys.decoder()
         return 27
       end
 
-      return 27, c
+      return 27, begin(c)
     end
 
     if state == "ss3" then

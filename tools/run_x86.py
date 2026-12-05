@@ -6466,6 +6466,89 @@ def keys_ps2(image, check):
           "`devices` typed on the PS/2 keyboard did not run")
 
 
+def keys_latam(image, check):
+    """**Latin American typed on the PS/2 keyboard, and every character**
+    (`docs/keys.md` K3).
+
+    `keyboard latam` at the prompt hands the console the layout
+    (`keyboard.lua`, `CON_OP_LAYOUT`), and the keys a Latin American
+    keyboard has for "¿Qué año? ¡Pingüino! <a@b.com> {x}" - the dead acute
+    right of P, ñ right of L, ¿ and ¡ left of Backspace, AltGr Q for @ -
+    have to come back as that line, through the shell's line editor, which
+    steps a character at a time. Then the dead key's two other rules: ´
+    Space is ´, ´ x is ´x. Then `keyboard us` and the same keys, but AltGr
+    Q, give the US text. Control-C ends each line, which the editor echoes
+    as `^C`: the shell would take `<` and `>` as its own.
+    """
+    import socket
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+
+    extra = ("-monitor", "tcp:127.0.0.1:%d,server,nowait" % port)
+
+    def word(text):
+        return [("spc" if ch == " " else ch) for ch in text]
+
+    line_keys = ["equal", "shift-q", "u", "bracket_left", "e", "spc",
+                 "a", "semicolon", "o", "shift-minus", "spc",
+                 "shift-equal", "shift-p", "i", "n", "g", "shift-bracket_left", "u",
+                 "i", "n", "o", "shift-1", "spc",
+                 "less", "a", "alt_r-q", "b", "dot", "c", "o", "m", "shift-less", "spc",
+                 "apostrophe", "x", "backslash"]
+    dead_keys = ["spc", "bracket_left", "spc", "bracket_left", "x"]
+    us_keys = [k for k in line_keys if k != "alt_r-q"]
+
+    script = (word("keyboard latam") + ["ret", 1.5] + line_keys + dead_keys
+              + ["ctrl-c", 0.6] + word("keyboard us") + ["ret", 1.5] + us_keys
+              + ["ctrl-c", 0.6] + word("devices") + ["ret"])
+
+    def typed():
+        try:
+            line = socket.create_connection(("127.0.0.1", port), 10)
+        except OSError as why:
+            print("keys_latam: no monitor at %d: %s" % (port, why))
+            return
+
+        time.sleep(0.5)
+
+        for key in script:
+            if isinstance(key, float):
+                time.sleep(key)
+                continue
+
+            line.sendall(("sendkey " + key + "\n").encode())
+            time.sleep(0.15)
+
+        line.close()
+
+    out = boot(image, None, 120.0, extra=extra,
+               poke=("in its first five seconds", typed),
+               until="Devices found on this machine")
+
+    if out is None:
+        check(False, "the machine would not boot for the Latin American keys")
+        return
+
+    lines = [l.strip() for l in out.replace("\r", "").splitlines()]
+    shown = "\n    ".join(l for l in lines if "keyboard" in l or "^C" in l)[-900:]
+
+    check(any("keyboard: Spanish (Latin American)" in l for l in lines),
+          "`keyboard latam` did not say it took Spanish (Latin American):\n    " + shown)
+
+    check(any(l.endswith("¿Qué año? ¡Pingüino! <a@b.com> {x} ´´x^C") for l in lines),
+          "the Latin American keys for \"¿Qué año? ¡Pingüino! <a@b.com> {x}\", "
+          "then ´ Space and ´ x, did not come back as that line and ´´x:\n    " + shown)
+
+    check(any(l.endswith("=Qu[e a;o_ +Ping{uino! <ab.com> 'x\\^C") for l in lines),
+          "after `keyboard us` the same keys did not give the US text "
+          "\"=Qu[e a;o_ +Ping{uino! <ab.com> 'x\\\":\n    " + shown)
+
+    check("Devices found on this machine" in out,
+          "`devices` typed after going back to US did not run")
+
+
 def usb_stack(image, check):
     """**The machine on the network through a USB Ethernet adapter** -
     `usb.md` 7d, `roadmap.md` 5m-d.
@@ -7451,7 +7534,7 @@ def memory(image, check):
           "range is being counted and not adopted: %r" % said)
 
 
-PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'audio_restart', 'audio_clock', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_keyboard', 'keys_ps2', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
+PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'audio_restart', 'audio_clock', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_keyboard', 'keys_ps2', 'keys_latam', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
     'memory', 'memory_home', 'restart', 'notifications', 'settings_text', 'identity', 'firmware', 'machine_report', 'pointer', 'power_button', 'battery']
 
 
@@ -7564,6 +7647,8 @@ def main():
         usb_keyboard(image, check)
     if 'keys_ps2' in wanted:
         keys_ps2(image, check)
+    if 'keys_latam' in wanted:
+        keys_latam(image, check)
 
     # And every USB device listed to a program, driven or not (M1).
     if 'usb_list' in wanted:

@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-05, at 0.12.276; pushed to 0.12.247, 0.12.248 to 0.12.276 not yet.
+Last updated: 2026-12-05, at 0.12.277; pushed to 0.12.247, 0.12.248 to 0.12.277 not yet.
 
 ---
 
@@ -59,8 +59,15 @@ Since 0.12.257, in order:
   `x86-skia` hang with `host`: each runs a reference program under
   Rosetta, and Rosetta is wedged until the Mac restarts.
 
-**Next**: Release 1 (`release1.md` 6) - keys K3 (Latin American, every
-character, the layout chosen),
+- **Keys K3** (0.12.277, `testing.md` 18.1182): layouts in
+  `/Kosmos/Keyboards`, chosen with `keyboard latam` and handed to the
+  console (`CON_OP_LAYOUT`), init applying the kept one at boot; a
+  character is its code point in `keys.lua`, and the kit's fields, the
+  Terminal and both line editors take any; the PS/2 driver's missing
+  Right Alt found and mapped.
+
+**Next**: Release 1 (`release1.md` 6) - keys K4 (Preferences' Keyboard
+page),
 time T2-T5 and the clipboard C1-C4, then Wi-Fi's W2, W7 and W8 and
 Bluetooth's B6 and B3. Waiting on Diego: whether Servers'
 tile is a switch or opens the window (`quicksettings.md`, *A question

@@ -402,6 +402,24 @@ static void remember(const char *text, unsigned len)
  * idea it is one - and it is what makes this work identically on the serial
  * line and on a framebuffer that has never heard of a cursor address.
  */
+/*
+ * Characters in `len` bytes of UTF-8: a continuation byte is not one
+ * (`docs/keys.md` K3). The cells a line takes, so erasing it is a `\b \b`
+ * a character, not a byte - ñ is two bytes and one cell.
+ */
+static unsigned cells_in(const char *text, unsigned len)
+{
+    unsigned i, n = 0;
+
+    for (i = 0; i < len; i++) {
+        if (((uint8_t)text[i] & 0xc0u) != 0x80u) {
+            n++;
+        }
+    }
+
+    return n;
+}
+
 static void recall_to(unsigned k)
 {
     const char *text;
@@ -413,7 +431,7 @@ static void recall_to(unsigned k)
 
     text = nth_past(k, &len);
 
-    for (i = 0; i < line_len; i++) {
+    for (i = cells_in(line, line_len); i > 0; i--) {
         put("\b \b", 3, 0);
     }
 
@@ -606,6 +624,13 @@ static void edit(void)
 
         if (c == 8 || c == 127) {
             if (line_len > 0) {
+                /* A character, whatever it is in bytes: its continuation
+                 * bytes, then the one it starts with (`docs/keys.md` K3). */
+                while (line_len > 1
+                       && ((uint8_t)line[line_len - 1] & 0xc0u) == 0x80u) {
+                    line_len--;
+                }
+
                 line_len--;
                 /* Back over it, paint a space, back again: the only way to
                  * unprint a character on a terminal that has no idea it is
@@ -616,10 +641,12 @@ static void edit(void)
             continue;
         }
 
-        /* Printable only. A stray control byte used to be echoed and put in
-         * the line, where it was invisible in the picture and present in the
-         * string. */
-        if (c >= 32 && c < 127 && line_len < CON_TEXT_MAX) {
+        /* Printable only, and a character past ASCII as its UTF-8 bytes,
+         * which both sinks draw as one (`kernel/console.c` decodes it). A
+         * stray control byte used to be echoed and put in the line, where it
+         * was invisible in the picture and present in the string. */
+        if (((c >= 32 && c < 127) || (c >= 0x80 && c <= 0xf4))
+            && line_len < CON_TEXT_MAX) {
             char ch = (char)c;
 
             line[line_len++] = ch;
@@ -828,6 +855,49 @@ static size_t add_dec(char *line, size_t size, size_t at, unsigned long n)
  * so the slot does not stay taken by something that no longer exists.
  */
 static long watched = -1;
+
+/*
+ * A layout handed over with `CON_OP_LAYOUT` (`docs/keys.md` K3): copied out
+ * of the caller's region first, so nothing the caller writes afterwards can
+ * change what was checked, then held to its bounds. True if it is the
+ * layout now. The region is the caller's; this process's name for it is
+ * dropped either way.
+ */
+static bool take_layout(const struct message *msg, uint32_t length)
+{
+    static struct keymap incoming;
+    unsigned long pages = (sizeof(incoming) + 4095u) / 4096u;
+    long cap, at, size;
+    bool ok = false;
+
+    if (msg->cap_plus_one == 0) {
+        return false;
+    }
+
+    cap = (long)msg->cap_plus_one - 1;
+    size = kosmos_mem_size(cap);
+
+    /* The region held to its size before a byte is read: one page sent
+     * with the length of five would fault this process on the second. */
+    if (length == sizeof(incoming) && size >= (long)pages) {
+        at = kosmos_mem_map(cap);
+
+        if (at >= 0) {
+            memcpy(&incoming, (const void *)(uintptr_t)at, sizeof(incoming));
+            (void)kosmos_share_unmap((unsigned long)at, (unsigned long)size);
+            ok = keymap_check(&incoming) == 0;
+        }
+    }
+
+    (void)kosmos_cap_drop(cap);
+
+    if (ok) {
+        layout = incoming;
+        keymap_cancel(&keys);
+    }
+
+    return ok;
+}
 
 static void answer(const struct message *msg, uint64_t sender)
 {
@@ -1043,6 +1113,14 @@ static void answer(const struct message *msg, uint64_t sender)
             } else {
                 stash((uint8_t)c);
             }
+        }
+
+        break;
+
+    case CON_OP_LAYOUT:
+        if (!take_layout(msg, req.length)) {
+            fail(sender, CON_ERR_LAYOUT);
+            return;
         }
 
         break;

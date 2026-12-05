@@ -102,8 +102,8 @@ return function(J)
       F.state.chosen = false
       look(true, false)
       return true
-    elseif c >= 32 and c < 256 then
-      F.state.words = (chosen and "" or F.state.words) .. string.char(c)
+    elseif keys.printable(c) then
+      F.state.words = (chosen and "" or F.state.words) .. keys.text(c)
       F.state.chosen = false
       -- A character of several bytes is looked for once it is whole.
       if utf8.len(F.state.words) then look(true, false) end

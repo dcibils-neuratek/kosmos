@@ -48824,3 +48824,45 @@ so it never filled. The bound is 1000 now. `x86-formats`, `x86-mediakit`
 and `x86-skia` hung at 180 s and `x86-glass` missed its prompt, with ten
 suites running side by side; they were run again alone. `host` hangs at
 `test_llmdot_x86` behind the wedged Rosetta, as at 0.12.275.
+
+## 18.1182 Latin American, and every character (K3)
+
+`docs/keys.md` K3. The four layouts `xkb2keys.py` makes are carried as
+`/Kosmos/Keyboards/*.keys`. `keyboard latam` at the prompt reads one, the
+console kit parses it with the Keymap Kit into a region, and
+`CON_OP_LAYOUT` hands that to the console, which checks the region's size
+before it maps it, copies the struct out and holds the copy to
+`keymap_check` before it types with it; a refused one leaves the layout
+before it. The choice is kept in `/Home/Preferences/keyboard`, and init
+hands it over at boot.
+
+A character is its code point in `keys.lua` - ñ 241, € 8364 - and a
+modifier steps by 2^21, past every code point. Each window's decoder
+gathers UTF-8 into one character; a byte that starts none is itself, and
+one cut short is dropped. `test_keys.lua` has 89 checks: Super with €, an
+emoji, a surrogate dropped, `keys.parts` undoing `keys.with` at 0x10FFFF.
+The shell's line editor steps, erases and walks back a character at a
+time, and `test_shell.lua`'s screen counts cells: ñ typed, inserted,
+erased, ¿ and é walked over, € deleted under the cursor, an emoji (805
+checks). The kit's field and text area, Write, the find fields of JetSki
+and the PDF viewer, Flight's sheet and WebKit's door take any character;
+the Terminal sends its program UTF-8.
+
+`x86-keys` gained `keys_latam`: through QEMU's monitor on the PS/2
+keyboard, `keyboard latam`, then the Latin American keys for "¿Qué año?
+¡Pingüino! <a@b.com> {x}" and the dead acute's two other rules, ´ Space
+and ´ x, have to come back as that line and "´´x"; then `keyboard us` and
+the same keys give "=Qu[e a;o_ +Ping{uino! <ab.com> 'x\". 7 checks, 44 s.
+
+Its first run found the PS/2 driver had no entry for Right Alt, `e0 38`:
+AltGr was said once and dropped, and AltGr Q typed q. It is `KEY_RIGHTALT`.
+
+Control: the console refusing every layout (`take_layout` never true)
+fails two - `keyboard latam` ends with code 1 and says no name, and the
+line does not come back.
+
+The whole gate (201 suites, 1334 s): `x86-queries` listed `/Kosmos`
+without the new `Keyboards`, corrected; `x86-mail-10` (Shift-Down read as
+one under load, as its comment records) and `x86-usb-3` passed run again
+alone; `host`, `x86-formats`, `x86-mediakit` and `x86-skia` hang behind
+the wedged Rosetta.

@@ -36,6 +36,7 @@
 
 #include "kosmos.h"
 #include "conproto.h"
+#include "keymap.h"
 
 /*
  * Reading a field out of a Lua table, with a default.
@@ -639,6 +640,81 @@ static int l_watch(lua_State *L)
     return 1;
 }
 
+/*
+ * con.layout(console, text) - the layout's name, or nil and a sentence.
+ *
+ * `text` is a `.keys` file (`docs/keys.md`). The Keymap Kit reads it here,
+ * in the caller's process, into a region of its own, and the region goes to
+ * the console with `CON_OP_LAYOUT`; the console checks it and types with it
+ * from the next key. A file that does not parse says which line and why,
+ * and is never sent.
+ */
+static int l_layout(lua_State *L)
+{
+    long cap = (long)luaL_checkinteger(L, 1);
+    size_t len;
+    const char *text = luaL_checklstring(L, 2, &len);
+    unsigned long pages = (sizeof(struct keymap) + 4095u) / 4096u;
+    struct message msg, rep;
+    struct con_request *req = (struct con_request *)msg.data;
+    struct con_reply *r = (struct con_reply *)rep.data;
+    struct keymap_error err;
+    struct keymap *km;
+    char name[KEYMAP_NAME];
+    long region, at, status;
+
+    region = kosmos_mem_create(pages);
+    at = region >= 0 ? kosmos_mem_map(region) : -1;
+
+    if (at < 0) {
+        if (region >= 0) {
+            (void)kosmos_cap_drop(region);
+        }
+
+        lua_pushnil(L);
+        lua_pushliteral(L, "no memory for a layout");
+        return 2;
+    }
+
+    km = (struct keymap *)(uintptr_t)at;
+
+    if (keymap_parse(text, len, km, &err) != 0) {
+        (void)kosmos_share_unmap((unsigned long)at, pages);
+        (void)kosmos_cap_drop(region);
+        lua_pushnil(L);
+
+        if (err.line > 0) {
+            lua_pushfstring(L, "line %d: %s", (int)err.line, err.message);
+        } else {
+            lua_pushstring(L, err.message);
+        }
+
+        return 2;
+    }
+
+    memcpy(name, km->name, sizeof(name));
+    name[sizeof(name) - 1] = 0;
+    (void)kosmos_share_unmap((unsigned long)at, pages);
+
+    memset(&msg, 0, sizeof(msg));
+    msg.length = sizeof(*req);
+    msg.cap_plus_one = (uint32_t)(region + 1);
+    req->op = CON_OP_LAYOUT;
+    req->length = (uint32_t)sizeof(struct keymap);
+
+    status = kosmos_call(cap, &msg, &rep);
+    (void)kosmos_cap_drop(region);
+
+    if (status != 0 || rep.length < sizeof(*r) || r->error != CON_OK) {
+        lua_pushnil(L);
+        lua_pushliteral(L, "the console would not take the layout");
+        return 2;
+    }
+
+    lua_pushstring(L, name);
+    return 1;
+}
+
 void kosmos_console_kit(lua_State *L)
 {
     static const luaL_Reg api[] = {
@@ -649,6 +725,7 @@ void kosmos_console_kit(lua_State *L)
         { "message",        l_message },
         { "wait",           l_wait },
         { "watch",          l_watch },
+        { "layout",         l_layout },
         { NULL, NULL }
     };
 
@@ -666,6 +743,7 @@ void kosmos_console_kit(lua_State *L)
     set_int(L, "RAW",     CON_OP_RAW);
     set_int(L, "SIZE",    CON_OP_SIZE);
     set_int(L, "GRID",    CON_OP_GRID);
+    set_int(L, "LAYOUT",  CON_OP_LAYOUT);
 
     set_int(L, "OK",             CON_OK);
     set_int(L, "ERR_BUSY",       CON_ERR_BUSY);
@@ -673,6 +751,7 @@ void kosmos_console_kit(lua_State *L)
     set_int(L, "ERR_BAD_OP",     CON_ERR_BAD_OP);
     set_int(L, "ERR_NO_READER",  CON_ERR_NO_READER);
     set_int(L, "ERR_END",        CON_ERR_END);
+    set_int(L, "ERR_LAYOUT",     CON_ERR_LAYOUT);
 
     /* What a `write` may carry, so a caller can split to it rather than
      * discovering the limit by having its text truncated. */

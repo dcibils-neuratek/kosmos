@@ -145,8 +145,43 @@ check(same(decode("\27[1;9C\27[27;9;67~\27[27;9;99~"),
 check(same(decode("\27[1;11A\27[1;10B"),
            { keys.with(keys.UP, SUPER | ALT), keys.with(keys.DOWN, SUPER | keys.SHIFT) }),
       "Super+Alt+Up and Super+Shift+Down: " .. show(decode("\27[1;11A\27[1;10B")))
-check(same(decode("a\27[27;9;999~b"), { 97, 98 }),
-      "a character past 255 with Super was not dropped: " .. show(decode("a\27[27;9;999~b")))
+-- Past 255 since K3 (`docs/keys.md`): Super+€ is a key; past Unicode is not.
+check(same(decode("a\27[27;9;8364~b"), { 97, keys.with(8364, SUPER), 98 }),
+      "Super+€ is not one key: " .. show(decode("a\27[27;9;8364~b")))
+check(same(decode("a\27[27;9;1114112~b"), { 97, 98 }),
+      "a character past Unicode with Super was not dropped: "
+      .. show(decode("a\27[27;9;1114112~b")))
+
+-- UTF-8, one key a character (K3): ñ, €, an emoji, then cut short, then
+-- bytes that start nothing, taken as themselves.
+check(same(decode("\195\177\226\130\172\240\159\152\128"), { 241, 8364, 0x1F600 }),
+      "ñ € and an emoji are not three keys: "
+      .. show(decode("\195\177\226\130\172\240\159\152\128")))
+check(same(decode("\195a"), { 97 }),
+      "a character cut short by a: " .. show(decode("\195a")))
+check(same(decode("\128\193z"), { 128, 193, 122 }),
+      "bytes that start no character are not themselves: " .. show(decode("\128\193z")))
+check(same(decode("\27\195\177"), { 27, 241 }),
+      "Escape then ñ: " .. show(decode("\27\195\177")))
+check(same(decode("\237\160\128x"), { 120 }),
+      "a surrogate was not dropped: " .. show(decode("\237\160\128x")))
+
+-- The number: a code point with modifiers comes apart into itself.
+do
+  local k, m = keys.parts(keys.with(0x10FFFF, keys.CTRL | keys.SHIFT))
+  local k2, m2 = keys.parts(keys.with(keys.F[12], 15))
+  local k3, m3 = keys.parts(8364)
+
+  check(k == 0x10FFFF and m == (keys.CTRL | keys.SHIFT) and k2 == keys.F[12] and m2 == 15
+        and k3 == 8364 and m3 == 0,
+        "keys.parts does not undo keys.with past 255")
+  check(keys.printable(241) and keys.printable(0x1F600) and keys.printable(97)
+        and not keys.printable(127) and not keys.printable(150)
+        and not keys.printable(0xD800) and not keys.printable(keys.LEFT)
+        and not keys.printable(keys.with(97, keys.CTRL)),
+        "keys.printable is wrong about a character")
+  check(keys.text(241) == "\195\177", "keys.text(241) is not ñ's UTF-8")
+end
 local super_t = decode("\27[27;9;116~")[1]
 
 check(super_t and super_t < 0 and select(2, keys.parts(super_t)) == SUPER,

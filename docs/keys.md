@@ -12,7 +12,7 @@ Keyboard page and the Super keys as they would look, and
 `keys-architecture.png` is the picture of what it stands on. Written on 29
 November 2026; agreed 30 November 2026, every decision as recommended but
 the keyboard question (decision 3), asked again. K1 built on 5 December
-2026 (`testing.md` 18.1180), K2 the same day (18.1181); K3 onward to be.
+2026 (`testing.md` 18.1180), K2 and K3 the same day (18.1181, 18.1182); K4 onward to be.
 
 The review before 0.12.0 named the cause (`review.md`, *Rethink*, *How a
 key reaches an application*): one decision, a key turned into a character
@@ -534,6 +534,34 @@ Each leaves a permanent test, and each suite names its subjects in
   scancode give that text in Text Editor, the Terminal and at the prompt;
   ´ Space gives ´, ´ x gives ´x; the same keys on `us` give the US text. On
   the M700, Diego types the line on his keyboard and it matches.
+
+  **Built** (5 December 2026, 0.12.277, `testing.md` 18.1182). The layouts
+  are carried in the image as `/Kosmos/Keyboards/*.keys`. `keyboard.lua`
+  is the one door: it reads the file, the console kit's `con.layout`
+  parses it with the Keymap Kit in the caller's process into a region,
+  and `CON_OP_LAYOUT` hands that to the console, which holds the region
+  to its size, copies the struct out and checks it before it types with
+  it. `keyboard latam` at the prompt chooses one and keeps it in
+  `/Home/Preferences/keyboard`; init hands the console the kept one at
+  boot. A character is its code point in `keys.lua` - modifiers step by
+  2^21, past every code point - and each window's decoder gathers UTF-8
+  into one; the kit's field and text area, Write, the find fields of
+  JetSki and the PDF viewer, Flight's sheet and WebKit's door take any
+  character; the Terminal sends UTF-8 to its program; the shell's line
+  editor and the console's own step and erase a character at a time.
+
+  What building it found: **the PS/2 driver had no entry for Right
+  Alt** (`e0 38`), so AltGr was said once and dropped - on the T14's own
+  keyboard too - and AltGr Q typed q. It is `KEY_RIGHTALT` now.
+
+  Where it departs from the step: **the window manager does not read the
+  layout yet**. Init hands it over at boot and `keyboard` at the prompt,
+  and the console keeps it while a desktop comes and goes, so nothing in
+  K3 needed it; Preferences' page (K4) is what will ask the window manager
+  to change it. And the line was typed at the prompt only, not in Text
+  Editor or the Terminal's window: the window manager forwards the bytes
+  and the kit's decoder and fields are held by `test_keys.lua` and
+  `test_shell.lua` on the Mac. Diego typing it on the M700 is still to do.
 - **K4 - Preferences' Keyboard page.** The layout chosen, the keyboard
   drawn from the layout's file with the dead keys marked, a field to try
   it in with a dead key shown waiting, the dead keys' list, repeat's delay

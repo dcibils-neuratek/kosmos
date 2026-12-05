@@ -4699,6 +4699,24 @@ local function new_namespace()
     return con.watch(capability, endpoint)
   end
 
+  --
+  -- **The keyboard's layout** (`docs/keys.md` K3): `text`, a `.keys` file,
+  -- read by the Keymap Kit here, in the caller, and handed to the console
+  -- in a region. The layout's name back, or nil and why - a line of the
+  -- file, or a console that would not take it. Only the console types, so
+  -- anything else mounted at `path` is told so.
+  --
+  function ns.keyboard_layout(path, text)
+    local con = console_kit()
+    local capability, _, _, proto = resolve(path)
+
+    if not (con and capability and proto == "console") then
+      return nil, "only the console has a keyboard layout"
+    end
+
+    return con.layout(capability, text)
+  end
+
   function ns.pointer(path)
     local r, e = request("pointer", path)
     if not r then return nil, e end
@@ -5125,6 +5143,7 @@ local BIN_FOLDERS = {
   { "/Kosmos/Programs",  "/programs" },   -- and the rest
   { "/Kosmos/Themes",    "/themes" },     -- the looks that ship
   { "/Kosmos/Desktops",  "/desktops" },
+  { "/Kosmos/Keyboards", "/keyboards" }, -- the layouts (`keys.md`)
   { "/Kosmos/Templates", "/templates" },
   -- Write's templates (`office.md` O4), over the IDE's: longest prefix wins,
   -- so the IDE's list of project templates does not grow a `write`.
@@ -6588,6 +6607,20 @@ query. `find` and `watch` are built on exactly these two calls.
   -- for, since what it asks `wgd` is answered at once and the stack is held
   -- from that answer. Only on a machine that keeps a VPN.
   --
+  --
+  -- **The keyboard's layout, before anybody types** (`docs/keys.md` K3): the
+  -- one chosen in `/Home/Preferences/keyboard`, handed to the console, so
+  -- the machine's own prompt types it as the desktop will. A machine where
+  -- none was chosen types US, which the console starts with.
+  --
+  if type(ns.read("/Home/Preferences/keyboard")) == "table" then
+    local ok, why = run_program("keyboard", "apply", false)
+
+    if not ok then
+      out("boot: keyboard: " .. tostring(why) .. "\n")
+    end
+  end
+
   if (ns.list("/Home/Preferences/VPN") or {})[1] then
     local ok, why = run_program("vpn", "boot", false)
 

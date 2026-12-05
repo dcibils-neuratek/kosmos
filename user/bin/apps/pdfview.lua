@@ -1634,11 +1634,11 @@ local function field_key(c)
     return true
   end
 
-  if c >= 32 and c < 256 and mods == 0 then
+  if keys.printable(c) and mods == 0 then
     if focus == "page" then
       if c >= 48 and c <= 57 and #page_typed < 6 then page_typed = page_typed .. string.char(c) end
     else
-      act.find_set(find.query .. string.char(c))
+      act.find_set(find.query .. keys.text(c))
     end
 
     return true

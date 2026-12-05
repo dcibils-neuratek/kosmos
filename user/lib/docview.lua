@@ -1305,8 +1305,8 @@ function docview.new(ui, spec)
           buf:delete_forward()
         end
       end
-    elseif c >= 32 and c < 127 then
-      buf:insert(string.char(c), "type")
+    elseif keys.printable(c) then
+      buf:insert(keys.text(c), "type")
     else
       done = false
     end

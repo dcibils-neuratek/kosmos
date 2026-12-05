@@ -1,3 +1,6 @@
+0.12.277
+Keyboard: Latin American, Spanish and US international can be chosen with `keyboard` at the prompt, and ñ, accents and every other character type everywhere, AltGr included.
+
 0.12.276
 Keyboard: keys become characters in the console instead of the kernel, through the Keymap Kit, and key repeat works the same on every keyboard.
 

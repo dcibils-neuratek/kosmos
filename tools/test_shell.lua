@@ -797,9 +797,11 @@ same(select(2, rendered("%(?..%F{bad}%? %f)> ", { status = 2 })), "<bad>2 > ")
 local function screen()
   local s = { rows = { "" }, col = 0 }
 
+  -- A cell a character, whatever it is in bytes, as both sinks draw
+  -- (`docs/keys.md` K3): ñ is one cell and one `\b`.
   function s.write(text)
-    for i = 1, #text do
-      local c = text:sub(i, i)
+    for _, code in utf8.codes(text) do
+      local c = utf8.char(code)
 
       if c == "\b" then
         if s.col > 0 then s.col = s.col - 1 end
@@ -807,10 +809,12 @@ local function screen()
         s.rows[#s.rows + 1] = ""
         s.col = 0
       else
-        local row = s.rows[#s.rows]
+        local cellsof = {}
 
-        row = row .. string.rep(" ", math.max(0, s.col - #row))
-        s.rows[#s.rows] = row:sub(1, s.col) .. c .. row:sub(s.col + 2)
+        for _, k in utf8.codes(s.rows[#s.rows]) do cellsof[#cellsof + 1] = utf8.char(k) end
+        while #cellsof < s.col do cellsof[#cellsof + 1] = " " end
+        cellsof[s.col + 1] = c
+        s.rows[#s.rows] = table.concat(cellsof)
         s.col = s.col + 1
       end
     end
@@ -872,6 +876,19 @@ edits("a" .. ESC .. "[1;2A" .. "b", "ab", nil, "Shift-Up is taken whole")
 edits("abc\8\8", "a", nil, "backspace as Control-H")
 edits("long line here" .. HOME .. "\11short", "short", "> short", "a shorter line blanks the rest")
 edits("a\9b", "ab", nil, "Tab with nothing to complete does nothing")
+
+-- Characters past ASCII, a cell each (`docs/keys.md` K3).
+edits("año", "año", nil, "typing ñ")
+edits("ao" .. LEFT .. "ñ", "año", nil, "ñ inserted in the middle")
+edits("añb\127o", "año", nil, "backspace takes ñ's two bytes as one")
+edits("¿Qué año?" .. HOME .. RIGHT .. RIGHT .. RIGHT .. DEL .. "e",
+      "¿Que año?", nil, "moving over ¿, and deleting é whole")
+edits("€uro" .. HOME .. DEL, "uro", nil, "delete under the cursor takes € whole")
+edits("pingüino" .. LEFT .. LEFT .. LEFT .. "\127u", "pinguino", nil,
+      "backspace over ü in the middle")
+edits("a\195b", "ab", nil, "a character cut short is dropped")
+edits("a\128b", "ab", nil, "a byte that starts nothing is dropped")
+edits("x\240\159\152\128y", "x\240\159\152\128y", nil, "an emoji, four bytes, one cell")
 
 local r1 = typed("abc\3")
 check(r1 and r1.cancel and r1.line == "", "Control-C abandons the line")

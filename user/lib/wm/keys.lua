@@ -196,7 +196,7 @@ return function(ctx)
 
     mods = mods - keys.SUPER
 
-    if final == 126 and p[1] == 27 and p[3] and p[3] > 0 and p[3] < 256 then
+    if final == 126 and p[1] == 27 and p[3] and p[3] > 0 and p[3] <= keys.LAST then
       return keys.with(p[3], mods & keys.ALT)    -- Shift is in the character
     end
 

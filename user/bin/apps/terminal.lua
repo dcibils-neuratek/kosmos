@@ -1049,14 +1049,18 @@ local SEQUENCE = {
 }
 
 local function bytes_of(c)
-  if c >= 0 and c <= 255 then return string.char(c) end
+  -- A character past ASCII as its UTF-8 (`docs/keys.md` K3).
+  if c >= 0 and c <= 127 then return string.char(c) end
+  if keys.printable(c) then return keys.text(c) end
 
   local key, mods = keys.parts(c)
 
-  if key >= 0 and key <= 255 then
+  if key >= 0 and key <= keys.LAST then
+    local ch = key <= 127 and string.char(key) or keys.text(key)
+
     -- Alt with a character is ESC and the character, as readline reads it.
-    if mods & keys.ALT ~= 0 then return "\27" .. string.char(key) end
-    return string.char(key)
+    if mods & keys.ALT ~= 0 then return "\27" .. ch end
+    return ch
   end
 
   if key == keys.DELETE then return "\27[3~" end

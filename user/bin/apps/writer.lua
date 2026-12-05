@@ -2153,9 +2153,8 @@ local function find_key(c)
     elseif #t > 0 then find[field] = t:sub(1, (utf8.offset(t, 0, #t) or #t) - 1) end
 
     if field == "needle" then search(find.origin) else frame() end
-  elseif c >= 32 and c < 256 then
-    -- A character of several bytes is looked for once it is whole.
-    find[field] = (chosen and "" or find[field]) .. string.char(c)
+  elseif keys.printable(c) then
+    find[field] = (chosen and "" or find[field]) .. keys.text(c)
 
     if field == "needle" and utf8.len(find.needle) then search(find.origin) else frame() end
   end
@@ -2728,8 +2727,8 @@ function sink:key(c)
       if #words.text > 0 then
         words.text = words.text:sub(1, utf8.offset(words.text, 0, #words.text) - 1)
       end
-    elseif c >= 32 and c < 127 then
-      words.text = words.text .. string.char(c)
+    elseif keys.printable(c) then
+      words.text = words.text .. keys.text(c)
     else
       return true
     end
@@ -2751,9 +2750,9 @@ function sink:key(c)
         doc_edit("header_text", { header = { on = doc.header.on, from_top_mm = doc.header.from_top_mm,
                                              text = text:sub(1, utf8.offset(text, 0, #text) - 1) } })
       end
-    elseif c >= 32 and c < 127 then
+    elseif keys.printable(c) then
       doc_edit("header_text", { header = { on = doc.header.on, from_top_mm = doc.header.from_top_mm,
-                                           text = text .. string.char(c) } })
+                                           text = text .. keys.text(c) } })
     end
 
     return true
