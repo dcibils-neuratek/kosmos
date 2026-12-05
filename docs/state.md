@@ -7,11 +7,46 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-03, at 0.12.218, pushed.
+Last updated: 2026-12-04, at 0.12.257; pushed to 0.12.247, 0.12.248 to 0.12.257 not yet.
 
 ---
 
 ## Where it is
+
+**4 December 2026: the guidelines, Mail, Welcome and the Astra review.**
+Since 0.12.218, in order:
+
+- **Every application as its drawing has it** (0.12.219-0.12.224:
+  Transfer, Chat, Remote Terminal, Mail's three windows), and **no
+  password unless one is chosen** (0.12.225, `login.md` D1 amended).
+- **The Kosmos Human Interface Guidelines** (`docs/hig.md`, agreed with
+  seven decisions): every command in the three dots, drawn by the kit
+  (0.12.226), and H3 - every application held to it, 0.12.227-0.12.242.
+- **Mail's D4 and D5**: Undo Send, Send Later, signatures, Mail Settings,
+  the account sheets (0.12.244-0.12.248).
+- **Welcome**, W1-W5 (0.12.249-0.12.250, `docs/welcome.md`): its window,
+  What's new from `user/changes/`, every application's `kosmos: about`
+  line carried by /bin, and Welcome opening by itself on a new /Home and
+  after an update.
+- **The Astra review** (`hig.md` 16): every piece of the desktop beside
+  its drawing - the launcher pad and dock as drawn, notifications moved
+  to the kit's sizes (0.12.251), the bar at the top grouped by
+  application (0.12.252), the Kosmos menu, the desktop's right click and
+  the chrome (0.12.253). Two questions on the Kosmos menu's icons wait
+  for Diego there.
+- **The type scale, `astra.md` A1** (0.12.254-0.12.256, `hig.md` 11a):
+  caption 13, small 15, page 22, display 28, on the roles' faces through
+  `ui.type`; the group heading kept at 18 by Diego's choice that day. In
+  every window now; `tools/test_typescale.lua` fails on a new literal
+  size. 0.12.257 fixed two cut words found on the way.
+
+**Next**: the rest of A1's token sheet - `overlay` and the motion
+durations (radius and glass exist); then A2 (sidebars to `ui.sidebar`,
+one section heading, an `ui.empty`), A3 (shadows in two layers) and A6
+(quick settings), all agreed (`astra.md` 6). Still Diego's: the two Write
+questions, the Kosmos menu's icons (`hig.md` 16), and a push - `make
+prepush` first. The M700 waits for Diego to say it is up before its
+packages are updated.
 
 **2 December 2026, evening: the four network applications, a step each**
 (Diego: "complete all 4 apps tonight", `testing.md` 18.1116, roadmap's
