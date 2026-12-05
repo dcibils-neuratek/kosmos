@@ -1141,8 +1141,13 @@ scene or the window manager, which every application stands on.
    **A5c built in 0.12.272** (18.1177): a window closing, from its last
    picture to 96% and transparent in 120 ms - out of the window list at
    once, its picture kept above the others as a ghost until it has
-   faded, then its memory let go (`OUT.let_go`). Next: menus and panels
-   fading (A5d). *Test*: `x86-motion`, the outline into the button
+   faded, then its memory let go (`OUT.let_go`). **A5d built in
+   0.12.273** (18.1178): a menu fading in in 80 ms, and a popup - the
+   launcher pad, quick settings - and the switcher fading in and rising
+   8 px in 120 ms, without glass until they are all there
+   (`sc_menu.opacity`, the panel's alpha, both on the wire). Left of
+   4.4's table: Magnet's preview and a banner sliding in, and `frames`
+   on the M700. *Test*: `x86-motion`, the outline into the button
    the bar sent and back, none under Reduce motion, and a window opening
    in frames with a key pressed as it starts reaching it while it opens;
    `test_draw`'s faded window; to come, `frames` during an open on the

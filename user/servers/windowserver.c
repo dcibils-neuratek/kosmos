@@ -321,6 +321,7 @@ static bool read_scene(const struct ws_rect **rects, uint32_t *nrect)
     sc->panel_x = h.panel_x;
     sc->panel_y = h.panel_y;
     sc->panel_flags = h.panel_flags & SC_GLASS;
+    sc->panel_alpha = h.panel_alpha > 0 && h.panel_alpha < 255 ? h.panel_alpha : 255;
 
     win = (const struct ws_scene_window *)(head + 1);
     menu = (const struct ws_scene_menu *)(win + h.nwin);
@@ -384,6 +385,7 @@ static bool read_scene(const struct ws_rect **rects, uint32_t *nrect)
         m->picture = picture(in.picture);
         m->picture_slot = in.picture;
         m->flags = in.flags & (SC_GLASS | SC_LIVE);
+        m->opacity = in.opacity > 0 && in.opacity < 255 ? in.opacity : 255;
     }
 
     *rects = (const struct ws_rect *)(menu + h.nmenu);

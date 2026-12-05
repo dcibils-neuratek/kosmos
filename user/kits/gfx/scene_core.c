@@ -1352,6 +1352,15 @@ long scene_compose(struct scene *sc, long rx, long ry, long rw, long rh)
         nkept = corners(sc, m->x, m->y, m->w, m->h, &r, kept, sc->corner);
         keep_corners(sc, kept, nkept);
 
+        /* Fading in (A5): its picture at its opacity, the glass coming
+         * with it once it is all there. */
+        if (m->opacity > 0 && m->opacity < 255) {
+            blend_on(sc->back, m->picture, x0 - m->x, y0 - m->y, x1 - x0, y1 - y0,
+                     x0, y0, (uint32_t)m->opacity);
+            put_back(sc, kept, nkept, m->x, m->y, m->w, m->h);
+            continue;
+        }
+
         /* Under a glass look, a menu is glass as the dock is (LG4): the
          * wallpaper's glass where it draws, its tint blended over that. */
         if ((m->flags & SC_GLASS) && sc->glass != NULL && sc->glass->pixels != NULL
@@ -1405,16 +1414,19 @@ long scene_compose(struct scene *sc, long rx, long ry, long rw, long rh)
         long x1 = r.x + r.w < sc->panel_x + pw ? r.x + r.w : sc->panel_x + pw;
         long y1 = r.y + r.h < sc->panel_y + ph ? r.y + r.h : sc->panel_y + ph;
 
+        bool fading = sc->panel_alpha > 0 && sc->panel_alpha < 255;
+
         if (x1 > x0 && y1 > y0) {
             /* Glass where it draws, unbent: its corner is its own, and the
-             * lens is made for a window's. */
-            if ((sc->panel_flags & SC_GLASS) && sc->glass != NULL && sc->glass->pixels != NULL) {
+             * lens is made for a window's - and not while it fades in (A5). */
+            if (!fading && (sc->panel_flags & SC_GLASS) && sc->glass != NULL
+                && sc->glass->pixels != NULL) {
                 struct rim_shape shape = { NULL, sc->panel_x, sc->panel_y, pw, ph };
 
                 glass_under(sc, sc->panel, sc->panel_x, sc->panel_y, &shape, x0, y0, x1, y1);
             }
             blend_on(sc->back, sc->panel, x0 - sc->panel_x, y0 - sc->panel_y, x1 - x0, y1 - y0,
-                     x0, y0, 255);
+                     x0, y0, fading ? (uint32_t)sc->panel_alpha : 255);
         }
     }
 

@@ -103,6 +103,8 @@ struct sc_menu {
     struct surface *picture;
     int picture_slot;
     unsigned flags;             /* SC_GLASS, or 0: copied as it always was */
+    long opacity;               /* 1 to 254 while it fades in (A5), blended
+                                   at that with no glass; 0 or 255 as it is */
 };
 
 struct sc_rect {
@@ -198,6 +200,8 @@ struct scene {
     struct surface *panel;
     long panel_x, panel_y;
     unsigned panel_flags;
+    long panel_alpha;           /* 1 to 254 while it fades in (A5), with no
+                                   glass; 0 or 255 by its own alpha alone */
 
     /* The pictures above, by slot, when described for the window server. */
     int wallpaper_slot, stamp_slot, osd_slot, cursor_slot, badge_slot, panel_slot;

@@ -2460,6 +2460,17 @@ function OUT.opens(win)
               or win.fullscreen or win.kind == "menu")
 end
 
+-- A window first shown, with its motion (A5): an ordinary one opens, a
+-- popup - the launcher pad, quick settings - fades in and rises.
+function OUT.arrives(win)
+  if OUT.opens(win) then
+    OUT.motion.open(win)
+  elseif win.popup and not win.blend then
+    OUT.motion.fade_in(win, OUT.motion.PANEL_S, OUT.motion.RISE,
+                       { x = win.x, y = win.y, w = win.w, h = win.h }, win.title)
+  end
+end
+
 -- Motion (`/Kosmos/Libraries/wm/motion.lua`, `docs/astra.md` A5): the
 -- minimise outline first. In `OUT` because the main chunk is at Lua's
 -- limit of locals.
@@ -2820,8 +2831,15 @@ function OUT.describe()
     local shown = win.shared and win.shared[win.shared.live] or win.surface
     local lower = bar and (win.h - bar.h) or win.h
 
-    -- Opening (A5): smaller and see-through, its picture stretched to it.
+    -- Opening (A5): smaller and see-through, its picture stretched to it;
+    -- or a popup fading in, lower by what it has still to rise.
     local ox, oy, ow, oh, alpha = OUT.motion.look(win)
+
+    if not ox then
+      local a, dy = OUT.motion.faded(win)
+
+      if a then ox, oy, ow, oh, alpha = win.x, win.y + dy, win.w, win.h, a end
+    end
 
     if ox then
       scene:window(k, ox, oy, ow, oh, flags, pic(shown),
@@ -2863,7 +2881,8 @@ function OUT.describe()
 
   for k, m in ipairs(menus) do
     scene:menu(k, m.x, m.y, m.w, m.h, pic(m.shared and m.shared[m.shared.live] or m.surface),
-               (m.blend and OUT.wall_glass and theme.glassy()) and (4096 | 8192) or 0)
+               (m.blend and OUT.wall_glass and theme.glassy()) and (4096 | 8192) or 0,
+               OUT.motion.faded(m) or 255)
   end
 
   local o = PT.outline or OUT.motion.rect()
@@ -2873,6 +2892,25 @@ function OUT.describe()
 
   if OUT.switcher then panel, panel_x, panel_y = OUT.switcher.picture() end
 
+  -- The switcher fading in and rising (A5), from the pass it appears.
+  local panel_alpha = 255
+
+  if panel then
+    if not OUT.panel_shown then
+      local pw, ph = panel:size()
+
+      OUT.panel_shown = {}
+      OUT.motion.fade_in(OUT.panel_shown, OUT.motion.PANEL_S, OUT.motion.RISE,
+                         { x = panel_x, y = panel_y, w = pw, h = ph }, "switcher")
+    end
+
+    local a, dy = OUT.motion.faded(OUT.panel_shown)
+
+    if a then panel_alpha, panel_y = a, panel_y + dy end
+  else
+    OUT.panel_shown = nil
+  end
+
   -- The switcher's panel over the wallpaper's glass, as a menu is, when
   -- the look or the Transparency is glass (`docs/astra.md` A4c).
   local panel_flags = (panel and OUT.panel_glass()) and 4096 or 0
@@ -2881,12 +2919,12 @@ function OUT.describe()
     scene:above(o.x, o.y, o.w, o.h, focused_colour(),
                 pic(alpha > 0 and osd.surface or nil), osd.x, osd.y, alpha,
                 pic(OUT.cursor_picture), PT.x, PT.y, pic(badge), bx, by,
-                pic(panel), panel_x, panel_y, panel_flags)
+                pic(panel), panel_x, panel_y, panel_flags, panel_alpha)
   else
     scene:above(nil, 0, 0, 0, 0,
                 pic(alpha > 0 and osd.surface or nil), osd.x, osd.y, alpha,
                 pic(OUT.cursor_picture), PT.x, PT.y, pic(badge), bx, by,
-                pic(panel), panel_x, panel_y, panel_flags)
+                pic(panel), panel_x, panel_y, panel_flags, panel_alpha)
   end
 end
 
@@ -4425,6 +4463,10 @@ handlers.open = function(req, who, cap)
     --
     menus[#menus + 1] = win
     damage_window(win)
+
+    -- Fading in (A5).
+    OUT.motion.fade_in(win, OUT.motion.MENU_S, 0,
+                       { x = win.x, y = win.y, w = win.w, h = win.h }, "menu")
   elseif win.backdrop then
     -- At the bottom, and it does not take the focus: `focused_window` is
     -- `windows[#windows]`, and the backdrop is never last.
@@ -4444,7 +4486,7 @@ handlers.open = function(req, who, cap)
 
     -- Opening (A5), from now - or from its first frame, for one held back
     -- until it has drawn (`handlers.commit`).
-    if win.drawn ~= false and OUT.opens(win) then OUT.motion.open(win) end
+    if win.drawn ~= false then OUT.arrives(win) end
   end
 
   -- The appearance in force, in the reply that creates the window.
@@ -5731,7 +5773,7 @@ handlers.commit = function(req)
   if win.drawn == false then
     win.drawn = true
     damage_window(win)
-    if OUT.opens(win) then OUT.motion.open(win) end
+    OUT.arrives(win)
     print(("wm: %s drawn, shown after %d ms"):format(tostring(win.title),
           (sys.ticks() - (win.born or sys.ticks())) * 1000 // COUNTER_HZ))
   end
@@ -8768,7 +8810,7 @@ while OUT.running do
     if win.drawn == false and sys.ticks() - win.born > COUNTER_HZ // 2 then
       win.drawn = true
       damage_window(win)
-      if OUT.opens(win) then OUT.motion.open(win) end
+      OUT.arrives(win)
       print(("wm: %s shown before it had drawn, after half a second"):format(
             tostring(win.title)))
     end

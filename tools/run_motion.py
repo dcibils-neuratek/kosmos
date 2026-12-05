@@ -26,6 +26,11 @@ A5c, a window closing:
      frames, after it has left the window list; under Reduce motion the
      second one closes as a cut.
 
+A5d, menus and panels:
+
+  7. **The Kosmos menu** fades in; **quick settings** (Super A) and **the
+     switcher** (Super Tab) fade in and rise, each in frames.
+
 Usage: run_motion.py IMAGE
 """
 
@@ -95,6 +100,18 @@ def main():
                 return m
             time.sleep(0.2)
         return None
+
+    def keys(down, *names):
+        guest._qmp("input-send-event", {"events": [
+            {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": n}}}
+            for n in names]})
+        time.sleep(0.25)
+
+    def faded(what, mark):
+        m = line(r"wm: motion fade %s done, (\d+) frames in (\d+) ms" % re.escape(what), mark, 10)
+        said["fade " + what] = m.group(0).strip() if m else None
+        check(m is not None and int(m.group(1)) >= 2,
+              f"{what} did not fade in, in frames: {said['fade ' + what]}")
 
     def rect(m, at=0):
         return tuple(int(v) for v in m.groups()[at:at + 4])
@@ -201,6 +218,36 @@ def main():
         check(closing is not None, "Calculator closed with no motion")
         check(close_done is not None and int(close_done.group(1)) >= 2,
               f"the closing drew no frames: {said['close done']}")
+        time.sleep(1)
+
+        # ---- 7: a menu, quick settings and the switcher ----
+        mark = len(guest.seen)
+        guest.mouse_to(*R._to_tablet(12, 12, width, height))
+        time.sleep(0.3)
+        guest.mouse_button(True)
+        time.sleep(0.2)
+        guest.mouse_button(False)
+        faded("menu", mark)
+        keys(True, "esc")
+        keys(False, "esc")
+        time.sleep(1)
+
+        mark = len(guest.seen)
+        keys(True, "meta_l")
+        keys(True, "a")
+        keys(False, "a")
+        keys(False, "meta_l")
+        faded("Quick Settings", mark)
+        keys(True, "esc")
+        keys(False, "esc")
+        time.sleep(1)
+
+        mark = len(guest.seen)
+        keys(True, "meta_l")
+        keys(True, "tab")
+        keys(False, "tab")
+        faded("switcher", mark)
+        keys(False, "meta_l")
         time.sleep(1)
 
         # ---- 3: Reduce motion makes it a cut ----

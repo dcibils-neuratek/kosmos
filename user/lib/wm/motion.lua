@@ -27,6 +27,12 @@
 -- picture is kept, drawn above the other windows, until it has faded;
 -- then what it held is let go.
 --
+-- **A menu fades in** in 80 ms; **a popup - the launcher pad, quick
+-- settings - and the switcher fade in and rise 8 px** in 120 ms. Drawn at
+-- the opacity with no glass until they are all there (`sc_menu.opacity`,
+-- the panel's alpha, a window's `sc:fade`), and like everything here
+-- they take a press from the first frame.
+--
 -- **Reduce motion** (Appearance) makes every one of them a cut: nothing
 -- starts, and the window is simply gone or back.
 --
@@ -41,6 +47,9 @@ return function(ctx)
     OPEN_S = 0.150,            -- a window opening
     OPEN_FROM = 0.96,          -- the size it opens from
     CLOSE_S = 0.120,           -- a window closing
+    MENU_S = 0.080,            -- a menu fading in
+    PANEL_S = 0.120,           -- a popup or the switcher: fading and rising
+    RISE = 8,                  -- how far they rise, in pixels
     EDGE = 2,                  -- the outline's thickness, as a drag's
 
     reduce = false,            -- Appearance's Reduce motion
@@ -54,6 +63,10 @@ return function(ctx)
     -- Windows closing: { win, at, x, y, w, h, frames, done }, drawn above
     -- the rest until they have faded, then let go.
     ghosts = {},
+
+    -- Menus, popups and the switcher's panel fading in: key -> { at, s,
+    -- rise, rect, frames, why }. Weak, as `opening` is.
+    fades = setmetatable({}, { __mode = "k" }),
   }
 
   local function damage(o)
@@ -132,6 +145,7 @@ return function(ctx)
   -- Whether a pass should come soon: something is moving.
   function motion.busy()
     return motion.run ~= nil or next(motion.opening) ~= nil or #motion.ghosts > 0
+           or next(motion.fades) ~= nil
   end
 
   -- A window first shown: it opens, unless motion is reduced.
@@ -141,6 +155,37 @@ return function(ctx)
     motion.opening[win] = { at = sys.ticks(), frames = 0, keys = 0 }
     print(("wm: motion open %s"):format(tostring(win.title)))
     return true
+  end
+
+  --
+  -- Something fading in: `key` a table it is known by - a menu, a popup's
+  -- window, the switcher - over `rect`, which the pass repaints with
+  -- `rise` pixels below it.
+  --
+  function motion.fade_in(key, s, rise, rect, why)
+    if motion.reduce then return false end
+
+    motion.fades[key] = { at = sys.ticks(), s = s, rise = rise or 0, rect = rect,
+                          frames = 0, why = why }
+    print(("wm: motion fade %s"):format(tostring(why)))
+    return true
+  end
+
+  -- How it is drawn now: its opacity and how far below its place, or nil.
+  function motion.faded(key)
+    local f = motion.fades[key]
+
+    if not f then return nil end
+
+    local t = (sys.ticks() - f.at) / (f.s * motion.HZ)
+
+    if t >= 1 then return nil end
+
+    local k = ease(math.max(0, t))
+
+    f.frames = f.frames + 1
+    return math.max(1, math.min(254, math.floor(255 * k))),
+           math.floor(f.rise * (1 - k) + 0.5)
   end
 
   -- A key delivered to a window while it opens, counted.
@@ -211,6 +256,18 @@ return function(ctx)
         motion.opening[win] = nil
         print(("wm: motion open %s done, %d frames in %d ms, %d keys"):format(
               tostring(win.title), o.frames, (now - o.at) * 1000 // motion.HZ, o.keys))
+      end
+    end
+
+    for key, f in pairs(motion.fades) do
+      local r = f.rect
+
+      ctx.add_damage(r.x, r.y, r.w, r.h + f.rise)
+
+      if now - f.at >= f.s * motion.HZ then
+        motion.fades[key] = nil
+        print(("wm: motion fade %s done, %d frames in %d ms"):format(tostring(f.why),
+              f.frames, (now - f.at) * 1000 // motion.HZ))
       end
     end
 

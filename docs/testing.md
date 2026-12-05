@@ -48686,3 +48686,27 @@ The gate at 0.12.272, its plan for the window manager: 173 of 176 in
 1055 s; `x86-ssh` (an scp short), `x86-dock-1` (the Preferences resize
 check) and `x86-usb-3` (QEMU starving the speaker's TDs) failed under
 the load and passed alone, in 280 s.
+
+## 18.1178 Menus and panels fading in (A5d)
+
+`astra.md` 4.4. A menu fades in in 80 ms; a popup - the launcher pad,
+quick settings - and the switcher's panel fade in and rise 8 px in
+120 ms. All three take a press from their first frame. One mechanism in
+`motion.lua`, `fade_in(key, seconds, rise, rect)` and `faded(key)`,
+repainting the rectangle and the rise below it each pass. A popup is a
+window, so it uses the window's opacity (`sc:fade`) at its own size,
+lower by what it has still to rise; a menu has its own opacity now
+(`sc_menu.opacity`, `sc:menu`'s ninth argument, `ws_scene_menu`'s
+seventh word) and the panel an alpha (`scene:above`'s twenty-first,
+`ws_scene_head.panel_alpha`). While they fade they are blended at it
+with no glass, which comes once they are all there.
+
+`test_draw` (106 checks, 6 new): a menu and the panel at half opacity
+over a window, and as they are at 0 and 255; the control - both fades
+off - fails the two half-opacity checks. `x86-motion` (25 checks, 3
+new): the Kosmos menu in 7 frames over 84 ms, quick settings in 11 over
+125, the switcher in 8 over 124.
+
+The gate at 0.12.273, its plan for the scene and the window manager:
+197 of 200 in 1133 s; `x86-film-load`, `x86-wifi` (a join under the
+load) and `x86-display-4` failed and passed alone, in 178 s.

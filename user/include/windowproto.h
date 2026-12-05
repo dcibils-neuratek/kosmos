@@ -132,6 +132,7 @@ struct ws_scene_head {
     int32_t  badge, badge_x, badge_y;
     int32_t  panel, panel_x, panel_y;
     uint32_t panel_flags;       /* SC_GLASS: over the wallpaper's glass (A4c) */
+    int32_t  panel_alpha;       /* 1 to 254 while it fades in (A5); else its own */
 };
 
 struct ws_scene_window {
@@ -153,6 +154,7 @@ struct ws_scene_menu {
     int32_t  x, y, w, h;
     int32_t  picture;
     uint32_t flags;             /* SC_GLASS (1 << 12), or 0 */
+    int32_t  opacity;           /* 1 to 254 while it fades in (A5); else as it is */
 };
 
 struct ws_rect {
@@ -160,6 +162,6 @@ struct ws_rect {
 };
 
 _Static_assert(sizeof(struct ws_scene_window) == 96, "a window on the wire is 24 words");
-_Static_assert(sizeof(struct ws_scene_menu) == 24, "a menu on the wire is six words");
+_Static_assert(sizeof(struct ws_scene_menu) == 28, "a menu on the wire is seven words");
 
 #endif /* KOSMOS_WINDOWPROTO_H */

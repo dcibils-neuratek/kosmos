@@ -131,7 +131,7 @@ static void scene(void)
     sc->win[0] = (struct sc_window){ 10, 10, 100, 60, SC_ROUNDED, &w1, 100, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
     sc->win[1] = (struct sc_window){ 60, 40, 100, 60, SC_ROUNDED, &w2, 100, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
     sc->win[2] = (struct sc_window){ 150, 5, 40, 40, SC_HIDDEN, &w1, 100, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
-    sc->menu[0] = (struct sc_menu){ 140, 80, 40, 30, &menu, -1, 0 };
+    sc->menu[0] = (struct sc_menu){ 140, 80, 40, 30, &menu, -1, 0, 0 };
 
     drawn = scene_compose(sc, 0, 0, 200, 120);
     check(drawn > 0, "the scene composed");
@@ -243,7 +243,7 @@ static void glass(void)
     /* A menu, on the scene's own list, glass the same way: the strip as a
      * menu's picture, where the strip was, and the strip itself gone. */
     check(scene_set_windows(sc, 1) && scene_set_menus(sc, 1), "room for a window and a menu");
-    sc->menu[0] = (struct sc_menu){ 50, 20, 60, 20, &strip, -1, SC_GLASS };
+    sc->menu[0] = (struct sc_menu){ 50, 20, 60, 20, &strip, -1, SC_GLASS, 0 };
     (void)scene_compose(sc, 0, 0, 120, 60);
     p = at(&back, 80, 30);
     check(((p >> 8) & 0xff) > 0xb0 && (p & 0xff) < 0x90 && (p & 0xff) > 0x70,
@@ -428,7 +428,7 @@ static void live(void)
 
     /* A glass menu, live the same way. */
     check(scene_set_windows(sc, 1) && scene_set_menus(sc, 1), "room for the window and a menu");
-    sc->menu[0] = (struct sc_menu){ SX, SY, SW, SH, &strip, -1, SC_GLASS | SC_LIVE };
+    sc->menu[0] = (struct sc_menu){ SX, SY, SW, SH, &strip, -1, SC_GLASS | SC_LIVE, 0 };
     sc->live_blur = R;
     off = 0;
     (void)scene_compose(sc, 0, 0, W, H);
@@ -726,7 +726,7 @@ static void horizon_row(void)
 
     /* A glass menu's first row. */
     check(scene_set_windows(sc, 0) && scene_set_menus(sc, 1), "room for a menu");
-    sc->menu[0] = (struct sc_menu){ 40, 50, 30, 12, &menu, -1, SC_GLASS };
+    sc->menu[0] = (struct sc_menu){ 40, 50, 30, 12, &menu, -1, SC_GLASS, 0 };
     (void)scene_compose(sc, 0, 0, 120, 80);
     check(at(&back, 55, 50) == amber, "a glass menu's top row, amber");
     check(at(&back, 55, 51) != amber, "a glass menu's second row, its own");
@@ -835,6 +835,30 @@ static void fade(void)
     (void)scene_compose(sc, 0, 0, 120, 60);
     check(at(&back, 80, 30) == 0xffffffffu, "at 255, the window as it is");
 
+    /* A menu fading in, and the panel: half white over the blue window. */
+    check(scene_set_windows(sc, 1) && scene_set_menus(sc, 1), "room for a window and a menu");
+    sc->menu[0] = (struct sc_menu){ 50, 20, 60, 20, &top, -1, 0, 128 };
+    (void)scene_compose(sc, 0, 0, 120, 60);
+    p = at(&back, 80, 30);
+    check(((p >> 16) & 0xff) > 0x70 && ((p >> 16) & 0xff) < 0x90 && (p & 0xff) > 0xf0,
+          "a menu fading in, half white over the window under it");
+    sc->menu[0].opacity = 0;
+    (void)scene_compose(sc, 0, 0, 120, 60);
+    check(at(&back, 80, 30) == 0xffffffffu, "a menu said of nothing, copied as it is");
+    check(scene_set_menus(sc, 0), "no menu");
+    sc->panel = &top;
+    sc->panel_x = 50;
+    sc->panel_y = 20;
+    sc->panel_alpha = 128;
+    (void)scene_compose(sc, 0, 0, 120, 60);
+    p = at(&back, 80, 30);
+    check(((p >> 16) & 0xff) > 0x70 && ((p >> 16) & 0xff) < 0x90 && (p & 0xff) > 0xf0,
+          "the switcher's panel fading in, half white over the window under it");
+    sc->panel_alpha = 255;
+    (void)scene_compose(sc, 0, 0, 120, 60);
+    check(at(&back, 80, 30) == 0xffffffffu, "and at 255, by its own alpha");
+    sc->panel = NULL;
+
     scene_free(sc);
     free(sc);
     free(back.pixels);
@@ -863,6 +887,6 @@ int main(void)
 
     printf("PASS: %d checks on the primitives and the scene (fills, copies, a blend, a stretch "
            "and a triangle; two windows, a menu and a hidden one composed, a corner rounded, a "
-           "drag's label, a panel by its own alpha, and the same again; a glass strip, menu and window frosted with the wallpaper's glass where they draw and not where they do not, a glass window stretched or stale in a resize still glass, and one that is not copied; live glass - a strip and a menu over what is under them, blurred as gfx_blur blurs it, clear glass sharp, and the damage widened to hold the reach; a glass window's rim bent inward and lit toward the light - warm in front, white behind - its colours split amber from indigo, and flat without one; a glass strip's rim bent and lit inside its shape, at its own radius, and flat outside it; a picture from before a resize shown at its size, its edges drawn on; a window fading in, blended over what is under it and stretched, and opaque at 0 and 255)\n", passed);
+           "drag's label, a panel by its own alpha, and the same again; a glass strip, menu and window frosted with the wallpaper's glass where they draw and not where they do not, a glass window stretched or stale in a resize still glass, and one that is not copied; live glass - a strip and a menu over what is under them, blurred as gfx_blur blurs it, clear glass sharp, and the damage widened to hold the reach; a glass window's rim bent inward and lit toward the light - warm in front, white behind - its colours split amber from indigo, and flat without one; a glass strip's rim bent and lit inside its shape, at its own radius, and flat outside it; a picture from before a resize shown at its size, its edges drawn on; a window, a menu and the switcher's panel fading in, blended over what is under them, and opaque at 0 and 255)\n", passed);
     return 0;
 }

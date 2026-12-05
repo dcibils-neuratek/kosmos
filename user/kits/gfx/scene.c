@@ -451,6 +451,7 @@ static int l_scene_menu(lua_State *L)
     m->h = (long)luaL_checkinteger(L, 6);
     m->picture = opt_picture(L, 7, &m->picture_slot);
     m->flags = (unsigned)luaL_optinteger(L, 8, 0) & (SC_GLASS | SC_LIVE);
+    m->opacity = (long)luaL_optinteger(L, 9, 255);
     hold(L, UV_MENUS, k, 7);
     return 0;
 }
@@ -488,6 +489,7 @@ static int l_scene_above(lua_State *L)
     sc->panel_x = (long)luaL_optinteger(L, 18, 0);
     sc->panel_y = (long)luaL_optinteger(L, 19, 0);
     sc->panel_flags = (unsigned)luaL_optinteger(L, 20, 0) & SC_GLASS;
+    sc->panel_alpha = (long)luaL_optinteger(L, 21, 255);
 
     hold(L, UV_MISC, MISC_OSD, 7);
     hold(L, UV_MISC, MISC_CURSOR, 11);
@@ -623,6 +625,7 @@ static int l_scene_wire(lua_State *L)
     head->panel_x = (int32_t)sc->panel_x;
     head->panel_y = (int32_t)sc->panel_y;
     head->panel_flags = sc->panel_flags;
+    head->panel_alpha = (int32_t)sc->panel_alpha;
 
     for (k = 0; k < sc->nwin; k++) {
         const struct sc_window *w = &sc->win[k];
@@ -644,7 +647,7 @@ static int l_scene_wire(lua_State *L)
 
         menu[k] = (struct ws_scene_menu){
             (int32_t)m->x, (int32_t)m->y, (int32_t)m->w, (int32_t)m->h,
-            (int32_t)m->picture_slot, (uint32_t)m->flags
+            (int32_t)m->picture_slot, (uint32_t)m->flags, (int32_t)m->opacity
         };
     }
 
