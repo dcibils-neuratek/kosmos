@@ -31,7 +31,7 @@ dock.SEP      = 13      -- a separator's room
 dock.KOSMOS_H = 42      -- the Kosmos button, a pill
 dock.KOSMOS_IN = 16     -- inside it, either side
 dock.MARK     = 22      -- the Kosmos button's picture
-dock.RADIUS   = 18      -- the dock's own corners, floating: a window's (`theme.CORNER`)
+dock.RADIUS   = 18      -- the dock's own corners: `theme.radius.float`
 
 --
 -- **What is pinned, until somebody pins something else**: the drawing's
@@ -46,10 +46,12 @@ dock.RADIUS   = 18      -- the dock's own corners, floating: a window's (`theme.
 -- for; 64 was the drawing's.
 --
 --
--- **Its corners are a window's at every size** (Diego, 8 October:
--- "rounded corners should always stay the same regardless of the color
--- theme, use the dark one as the default"): 18, `theme.CORNER`, so the dock
--- and the windows over it are rounded alike.
+-- **Its corners are the same at every size and in every look** (Diego, 8
+-- October: "rounded corners should always stay the same regardless of the
+-- color theme, use the dark one as the default"): 18, `theme.radius.float`,
+-- what floats over the desktop, as `docs/dock.html` draws it. This said
+-- "a window's (`theme.CORNER`)", which was true for one morning on 8
+-- October while the corner was 18; it went back to 10 that afternoon.
 --
 dock.SIZES = {
   small  = { H = 52, ICON = 30, CELL = 42, KOSMOS_H = 36, MARK = 20, RADIUS = 18 },

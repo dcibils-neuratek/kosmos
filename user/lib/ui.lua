@@ -849,7 +849,7 @@ local DOUBLE_MIN = 16
 -- primitive clamps it to half the shorter side, so a control too small to
 -- take it comes out square rather than wrong.
 --
-local CONTROL_R = 7
+local CONTROL_R = theme.radius.control
 
 --
 -- **A flat look draws a hairline where a dimensional one draws a bevel.**
@@ -2175,10 +2175,41 @@ end
 local KNOB_WHITE  = 0xffffffff
 local KNOB_SHADOW = 0x38000000
 
+--
+-- **The switch's picture, for a window that draws its rows by hand** - the
+-- notification centre's Do Not Disturb, which is one view with spans
+-- rather than a tree of controls. The same pill and knob as `ui.switch`,
+-- from the same lines, so the two switches for one setting cannot drift
+-- apart again (`docs/astra.md` 3.4). `x`, `y` are the pill's top left.
+--
+local SW_W, SW_H, SW_KNOB = 40, 23, 18
+
+function ui.paint_switch(g, x, y, on, disabled, ringed)
+  local W, H, KNOB = SW_W, SW_H, SW_KNOB
+  local kx = x + (on and (W - KNOB - 3) or 3)
+  local ky = y + (H - KNOB) // 2
+  local rail = on and theme.accent or theme.track
+
+  if disabled then rail = theme.mix(rail, theme.sunken, 500) end
+
+  g:fill_round(x, y, W, H, rail, H // 2)
+
+  if ringed then
+    g:frame_round(x - 2, y - 2, W + 4, H + 4, theme.ring, H // 2 + 2)
+  end
+
+  -- The shadow is the same disc one pixel lower, drawn first: `0 1px 2px`
+  -- in the drawing, which at this size is a one-pixel crescent.
+  g:fill_round(kx, ky + 1, KNOB, KNOB, KNOB_SHADOW, KNOB // 2)
+  g:fill_round(kx, ky, KNOB, KNOB,
+               disabled and theme.mix(KNOB_WHITE, theme.sunken, 400)
+               or KNOB_WHITE, KNOB // 2)
+end
+
 function ui.switch(spec)
   local v = ui.view(spec)
   v.control = v.control or "switch"     -- published by name (`window:controls`)
-  local W, H, KNOB = 40, 23, 18
+  local W, H = SW_W, SW_H
 
   --
   -- **As tall as the pill and its ring**, not a row: a switch sits in a
@@ -2204,25 +2235,8 @@ function ui.switch(spec)
   end
 
   function v:draw(g)
-    local y = (self.h - H) // 2
-    local kx = self.on and (W - KNOB - 3) or 3
-    local ky = y + (H - KNOB) // 2
-    local rail = self.on and theme.accent or theme.track
-
-    if self.disabled then rail = theme.mix(rail, theme.sunken, 500) end
-
-    g:fill_round(0, y, W, H, rail, H // 2)
-
-    if self.focused and self.keyed then
-      g:frame_round(-2, y - 2, W + 4, H + 4, theme.ring, H // 2 + 2)
-    end
-
-    -- The shadow is the same disc one pixel lower, drawn first: `0 1px 2px`
-    -- in the drawing, which at this size is a one-pixel crescent.
-    g:fill_round(kx, ky + 1, KNOB, KNOB, KNOB_SHADOW, KNOB // 2)
-    g:fill_round(kx, ky, KNOB, KNOB,
-                 self.disabled and theme.mix(KNOB_WHITE, theme.sunken, 400)
-                 or KNOB_WHITE, KNOB // 2)
+    ui.paint_switch(g, 0, (self.h - H) // 2, self.on, self.disabled,
+                    self.focused and self.keyed)
   end
 
   --
@@ -3285,7 +3299,7 @@ end
 -- The background is the window's own, drawn by whoever holds this: a
 -- sidebar is a column of a window rather than a box inside one.
 --
-local SIDE_PITCH, SIDE_INSET, SIDE_GAP, SIDE_R = 35, 8, 12, 7
+local SIDE_PITCH, SIDE_INSET, SIDE_GAP, SIDE_R = 35, 8, 12, theme.radius.control
 local SIDE_ICON, SIDE_WORD = 10, 35
 
 function ui.sidebar(spec)

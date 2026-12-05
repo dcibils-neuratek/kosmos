@@ -48306,3 +48306,18 @@ hands the switcher its `theme`, read as it draws. The Deskbar's three
 The whole gate: 1 of 174 failed, x86-glass, whose guest never reached
 its prompt in 150 s; it passes its 18 checks alone. x86-usb-3 failed
 its first try and passed the gate's second.
+
+## 18.1164 The radii, and one switch
+
+`theme.radius` (`astra.md` 3.1, decision 5, `hig.md` 2.3): a control 7,
+a card 10, a window `CORNER`, and what floats over the desktop 18. The
+kit's `CONTROL_R` and `SIDE_R` read it; `tools/test_typescale.lua` holds
+the four (25 checks). **The notification centre's switch** (`astra.md`
+3.4) was two `fill_round`s, 44 by 24 with a grey fallback; it and
+`ui.switch` now draw `ui.paint_switch`, the same pill 40 by 23 and the
+same knob. Looked at: Do Not Disturb on in the history, the kit's pill.
+
+
+The whole gate: 1 of 167 failed, x86-film-load, its input dry once; it
+passes alone. x86-usb-3 failed its first try and passed the gate's
+second.

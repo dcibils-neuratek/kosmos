@@ -374,6 +374,18 @@ theme.GRAIN_MOST = 32
 -- desktop's shadow may be: past that a window is a capsule.
 theme.CORNER, theme.SHADOW, theme.METRIC_MOST = 10, 14, 40
 
+--
+-- **How round a thing is, by what kind of thing it is** (`docs/hig.md` 2.3
+-- and 3, `docs/astra.md` 3.1, decision 5). A control - a button, a field,
+-- a sidebar's chosen row, a menu's lit row - is 7; a card of rows is 10,
+-- as a window is; and what floats over the desktop without being a window -
+-- the dock, a banner, the notification centre's cards - is 18, as
+-- `docs/dock.html` and `docs/notifications.html` draw it. Every look's,
+-- as `CORNER` is: a look chooses colours, never shapes. A pill is none of
+-- these - it is half its own height, worked out where it is drawn.
+--
+theme.radius = { control = 7, card = 10, window = theme.CORNER, float = 18 }
+
 local known = {}
 
 for _, k in ipairs(theme.tokens) do known[k] = true end
@@ -418,7 +430,8 @@ local STYLED = {}
 -- **The drawings' numbers since 24 September** (`roadmap.md` 5zp), measured
 -- off `docs/tracker2.html` and `docs/preferences.html` at one pixel to one:
 -- a list's row 32 (it was 24), a button and a field the dropdown's 31 (they
--- were 28 and 26), a window's corner 12 (it was 8). Diego: "The spacing of
+-- were 28 and 26), a window's corner 12 (it was 8; it is 10 since 8 October,
+-- `CORNER` below). Diego: "The spacing of
 -- elements in the ui is key to a nice design... Make sure all widgets are
 -- spaced and have the correct margin as the mockups."
 --

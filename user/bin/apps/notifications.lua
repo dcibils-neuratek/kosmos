@@ -543,18 +543,15 @@ local function history()
     local dh = 8 + gfx.height(TITLE) + gfx.height(SMALL) + 8
 
     g:fill_round(P, dy, self.w - 2 * P, dh, p.card, 18)
-    g:fill_round(P + 12, dy + (dh - 30) // 2, 30, 30, r.dnd and theme.accent or 0xff4a5468, 15)
+    g:fill_round(P + 12, dy + (dh - 30) // 2, 30, 30, r.dnd and theme.accent or theme.text_dim, 15)
     g:line_icon(P + 12 + 6, dy + (dh - 30) // 2 + 6, "moon", 0xffffffff, 19)
     g:text(P + 54, dy + 8, "Do Not Disturb", p.ink, p.card, TITLE)
     g:text(P + 54, dy + 8 + gfx.height(TITLE),
            r.dnd and "Banners hidden" or "Banners shown",
            p.muted, p.card, SMALL)
 
-    local tw, th = 44, 24
-    local tx, ty = self.w - P - 12 - tw, dy + (dh - th) // 2
-
-    g:fill_round(tx, ty, tw, th, r.dnd and theme.accent or (theme.track or 0xff4a5468), th // 2)
-    g:fill_round(r.dnd and (tx + tw - th + 2) or (tx + 2), ty + 2, th - 4, th - 4, 0xffffffff, (th - 4) // 2)
+    -- The kit's switch, as Preferences' Do Not Disturb draws it.
+    ui.paint_switch(g, self.w - P - 12 - 40, dy + (dh - 23) // 2, r.dnd)
     spans[#spans + 1] = { x = P, y = dy, w = self.w - 2 * P, h = dh, what = "dnd" }
 
     -- Everything kept, by who said it.

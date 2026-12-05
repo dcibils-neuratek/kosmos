@@ -54,6 +54,20 @@ for name, step in pairs(theme.scale) do
 end
 
 check(n == 4, ("%d steps besides body and title, not 4"):format(n))
+-- The radii beside the sizes (`theme.radius`, `docs/hig.md` 2.3): a
+-- control 7, a card 10 as a window is, and what floats 18.
+local R = theme.radius
+check(type(R) == "table", "theme.radius is missing")
+if type(R) == "table" then
+  check(R.control == 7, "a control's radius is " .. tostring(R.control) .. ", not 7")
+  check(R.card == 10, "a card's radius is " .. tostring(R.card) .. ", not 10")
+  check(R.window == theme.CORNER, "a window's radius is not theme.CORNER")
+  check(R.float == 18, "a floating surface's radius is " .. tostring(R.float) .. ", not 18")
+  local k = 0
+  for _ in pairs(R) do k = k + 1 end
+  check(k == 4, ("%d radii, not 4"):format(k))
+end
+
 check(theme.fonts.text.px == 18 and theme.fonts.title.px == 18 and theme.fonts.heading.px == 18,
       "body, title and the group heading are not all 18")
 

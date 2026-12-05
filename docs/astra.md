@@ -685,7 +685,15 @@ Each with where it is. Ordered by how much the eye notices it.
 
 There is no radius token for anything but a window. **Fix**: a scale of
 three - control 7, card 12, window and dock 12 or 10 - in `theme.metrics`,
-and the literals replaced.
+and the literals replaced. **The tokens are in, 0.12.259**: `theme.radius`
+is control 7, card 10, window `CORNER` (10) and float 18, the kit's
+`CONTROL_R` and `SIDE_R` read it, and the stale comments in `theme.lua`
+and `dock.lua` are corrected. Two departures from the line above, for
+Diego: a card is 10, which `hig.md` 2.3 (agreed after this) says; and a
+fourth step, `float`, because the drawings round the dock and the
+banners at 18 and the guidelines say apps follow their drawings. The
+applications' own literals - about 330 in 50 files, most of them inside
+pictures - are the next step, each against its drawing, with the check.
 
 ### 3.2 Type: one size in every role, so every application makes its own
 
@@ -739,7 +747,9 @@ sidebars moved to the kit's, which is what 16.21 already wrote down.
   `fill_round`s (`notifications.lua` 530-531), with a literal grey
   `0xff4a5468` as its fallback track and a fixed white knob, instead of
   `ui.switch` - which Preferences' own Do Not Disturb uses. The two
-  switches for the same setting look different.
+  switches for the same setting look different. **Built in 0.12.259**:
+  both draw `ui.paint_switch`, the kit's switch as a picture for a window
+  that draws its rows by hand, and the moon's disc is `text_dim` when off.
 - **Two copies of the header and the controls**: `ui.lua` (`ui.header`,
   `ui.button`, `ui.iconbutton`) and `pixelkit.lua` (`pk.header`,
   `pk.button`, `pk.iconbutton`), "the same header and the same controls, at
@@ -752,7 +762,9 @@ sidebars moved to the kit's, which is what 16.21 already wrote down.
   (`window:paint_menu`, `ui.lua` about 9497, `g:fill(2, y, m.w - 4, ...)`),
   inside a menu the compositor rounds at 10. Every other lit thing - the
   sidebar's row, a launcher tile, a list's selection - is an inset rounded
-  shape.
+  shape. **Already so when this was checked on 4 December**: the lit row is
+  `fill_round(MENU_PAD - 2, ...)` at a radius of 7, inset and rounded; the
+  square bar was an older `paint_menu`.
 
 ### 3.5 Colours outside the look
 

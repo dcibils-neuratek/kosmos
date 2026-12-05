@@ -426,6 +426,14 @@ it as the basis for all UX". So:
   durations (decision 3: open 150, close 120, minimise 200, menus 80
   ms) go in with A5, the step that first reads them; a token nothing
   draws with would be a guess at its shape.
+- **0.12.259** (18.1164): `theme.radius` - control 7, card 10, window
+  10, float 18 (`hig.md` 2.3, and the dock and banners as drawn) - with
+  the kit's constants reading it; and A2's first piece, the notification
+  centre's Do Not Disturb drawn by the kit's switch (`ui.paint_switch`).
+  The menu's lit row was already inset. **Next**: the applications'
+  literal radii against their drawings and a check on them; then A2's
+  sidebars (Sandboxes, the launcher pad, Packages, Mail), one section
+  heading, `ui.empty`.
 - **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149), and
   **D4b, Send Later, in 0.12.245** (18.1150), and **D4c, the signature,
   in 0.12.246** (18.1151), and **D5a, Mail Settings, in 0.12.247**

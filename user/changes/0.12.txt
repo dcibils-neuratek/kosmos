@@ -1,3 +1,6 @@
+0.12.259
+Notifications: the Do Not Disturb switch is the same as the one in Preferences.
+
 0.12.258
 Deskbar: its tips in the same dark as the window switcher, which every look shares.
 
