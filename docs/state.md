@@ -44,8 +44,14 @@ Since 0.12.257, in order:
   `x86-motion` (26 checks) and `test_draw`'s fades. Magnet's preview is
   still an outline, with no fade.
 
-**Next**: Release 1 (`release1.md` 6) - phase 1's keys K1-K3, time
-T2-T5 and the clipboard C1-C4, then Wi-Fi's W2, W7 and W8 and
+- **Keys K1** (0.12.275, `keys.md`, `testing.md` 18.1180): the Keymap
+  Kit on the Mac - four layouts from xkeyboard-config's own files, held
+  key by key to a second reading of them. The gate's `host` suite is
+  stuck behind a wedged Rosetta (`test_llmdot_x86` in state U) until the
+  Mac restarts.
+
+**Next**: Release 1 (`release1.md` 6) - keys K2 (out of Nebula) and K3,
+time T2-T5 and the clipboard C1-C4, then Wi-Fi's W2, W7 and W8 and
 Bluetooth's B6 and B3. Waiting on Diego: whether Servers'
 tile is a switch or opens the window (`quicksettings.md`, *A question
 from Q3*); the sidebar's chosen-row style and the radius departures
