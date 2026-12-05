@@ -16,6 +16,12 @@
 -- as text. A window the bar has no button for goes to the middle of the
 -- bottom edge of the screen.
 --
+-- **A window opening: from 96% and transparent to 100% and opaque**, in
+-- 150 ms, from the moment it is first shown. It has the keys from that
+-- moment: only its picture catches up. The scene draws it stretched to
+-- the smaller rectangle at the opacity (`sc:fade`), letting what is under
+-- it show; its shadow, lights and inset come once it is all there.
+--
 -- **Reduce motion** (Appearance) makes every one of them a cut: nothing
 -- starts, and the window is simply gone or back.
 --
@@ -27,11 +33,17 @@ return function(ctx)
   local motion = {
     HZ = ctx.hz,
     OUTLINE_S = 0.200,         -- minimise and restore
+    OPEN_S = 0.150,            -- a window opening
+    OPEN_FROM = 0.96,          -- the size it opens from
     EDGE = 2,                  -- the outline's thickness, as a drag's
 
     reduce = false,            -- Appearance's Reduce motion
     places = {},               -- handle -> { bar, x, y, w, h }, from the bar
     run = nil,                 -- { from, to, at, s, last }
+
+    -- Windows opening: win -> { at, frames }. Weak, so a window that goes
+    -- while it opens takes its entry with it.
+    opening = setmetatable({}, { __mode = "k" }),
   }
 
   local function damage(o)
@@ -109,11 +121,62 @@ return function(ctx)
 
   -- Whether a pass should come soon: something is moving.
   function motion.busy()
-    return motion.run ~= nil
+    return motion.run ~= nil or next(motion.opening) ~= nil
   end
 
-  -- Each pass: the outline moved on, the old place and the new damaged.
+  -- A window first shown: it opens, unless motion is reduced.
+  function motion.open(win)
+    if motion.reduce then return false end
+
+    motion.opening[win] = { at = sys.ticks(), frames = 0, keys = 0 }
+    print(("wm: motion open %s"):format(tostring(win.title)))
+    return true
+  end
+
+  -- A key delivered to a window while it opens, counted.
+  function motion.keyed(win)
+    local o = motion.opening[win]
+
+    if o then o.keys = o.keys + 1 end
+  end
+
+  --
+  -- How a window opening is drawn now: its rectangle and opacity, or nil
+  -- when it is not opening. Counted as a frame, since the scene asks once
+  -- a pass.
+  --
+  function motion.look(win)
+    local o = motion.opening[win]
+
+    if not o then return nil end
+
+    local t = (sys.ticks() - o.at) / (motion.OPEN_S * motion.HZ)
+
+    if t >= 1 then return nil end
+
+    local k = ease(math.max(0, t))
+    local s = motion.OPEN_FROM + (1 - motion.OPEN_FROM) * k
+    local w, h = math.floor(win.w * s + 0.5), math.floor(win.h * s + 0.5)
+
+    o.frames = o.frames + 1
+    return win.x + (win.w - w) // 2, win.y + (win.h - h) // 2, w, h,
+           math.max(1, math.min(254, math.floor(255 * k)))
+  end
+
+  -- Each pass: the windows opening repainted, and the outline moved on.
   function motion.tick()
+    local now = sys.ticks()
+
+    for win, o in pairs(motion.opening) do
+      ctx.damage_window(win)
+
+      if now - o.at >= motion.OPEN_S * motion.HZ then
+        motion.opening[win] = nil
+        print(("wm: motion open %s done, %d frames in %d ms, %d keys"):format(
+              tostring(win.title), o.frames, (now - o.at) * 1000 // motion.HZ, o.keys))
+      end
+    end
+
     local r = motion.run
 
     if not r then return end

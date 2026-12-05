@@ -1132,12 +1132,18 @@ scene or the window manager, which every application stands on.
    the bar tells the window manager where each window's button is
    (`places`, text, when it changes), and a window it has no button for
    goes to the middle of the bottom edge; *Reduce motion* in Appearance,
-   which makes it a cut. Next: windows opening and closing (A5b), then
-   menus and panels fading (A5c). *Test*: `x86-motion`, the outline into
-   the button the bar sent and back, and none under Reduce motion; to
-   come, a suite that opens a window with motion on and checks the first
-   frame already takes keys, and `frames` during an open, under one
-   frame's time.
+   which makes it a cut. **A5b built in 0.12.271** (18.1176): a window
+   opening, from 96% and see-through to 100% and opaque in 150 ms from
+   the moment it is first shown - the scene's per-window opacity
+   (`sc_window.opacity`, `sc:fade`, on the wire in `ws_scene_window`),
+   its picture stretched to the smaller rectangle at it, letting what is
+   under it show, with no shadow, lights or inset until it is all there.
+   Next: windows closing (A5c), from their last picture, then menus and
+   panels fading (A5d). *Test*: `x86-motion`, the outline into the button
+   the bar sent and back, none under Reduce motion, and a window opening
+   in frames with a key pressed as it starts reaching it while it opens;
+   `test_draw`'s faded window; to come, `frames` during an open on the
+   M700, under one frame's time.
 6. **A6 - quick settings** (agreed), on glass. Drawn already in
    `dock.html`; a feature list, architecture and diagram before code, as
    every new window gets - **designed on 5 December 2026**:

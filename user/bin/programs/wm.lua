@@ -2452,12 +2452,21 @@ local osd = use("/Kosmos/Libraries/wm/osd.lua"){
   reserved_top = function() return reserved_top end,
 }
 
+-- Whether a window opens with motion (A5): an ordinary one - not the
+-- desktop, a strip, a tip, a popup, a blended surface or a full-screen
+-- game, each of which has its own way of arriving or none.
+function OUT.opens(win)
+  return not (win.backdrop or win.strip or win.tip or win.popup or win.blend
+              or win.fullscreen or win.kind == "menu")
+end
+
 -- Motion (`/Kosmos/Libraries/wm/motion.lua`, `docs/astra.md` A5): the
 -- minimise outline first. In `OUT` because the main chunk is at Lua's
 -- limit of locals.
 OUT.motion = use("/Kosmos/Libraries/wm/motion.lua"){
   hz = COUNTER_HZ,
   add_damage = add_damage,
+  damage_window = function(win) add_damage(OUT.shadowed(win)) end,
   size = function() return W, H end,
 }
 OUT.motion.reduce = OUT.want_reduce_motion or false
@@ -2808,9 +2817,19 @@ function OUT.describe()
     local shown = win.shared and win.shared[win.shared.live] or win.surface
     local lower = bar and (win.h - bar.h) or win.h
 
-    scene:window(k, win.x, win.y, win.w, win.h, flags, pic(shown),
-                 win.src_w or win.w, win.src_h or lower,
-                 pic(bar and bar.surface or nil), bar and bar.h or 0, bx, by, held)
+    -- Opening (A5): smaller and see-through, its picture stretched to it.
+    local ox, oy, ow, oh, alpha = OUT.motion.look(win)
+
+    if ox then
+      scene:window(k, ox, oy, ow, oh, flags, pic(shown),
+                   win.src_w or win.w, win.src_h or lower,
+                   pic(bar and bar.surface or nil), bar and bar.h or 0, bx, by, held)
+      scene:fade(k, alpha)
+    else
+      scene:window(k, win.x, win.y, win.w, win.h, flags, pic(shown),
+                   win.src_w or win.w, win.src_h or lower,
+                   pic(bar and bar.surface or nil), bar and bar.h or 0, bx, by, held)
+    end
 
     local inset = win.inset
 
@@ -4406,6 +4425,10 @@ handlers.open = function(req, who, cap)
     if losing then
       damage_window(losing)
     end
+
+    -- Opening (A5), from now - or from its first frame, for one held back
+    -- until it has drawn (`handlers.commit`).
+    if win.drawn ~= false and OUT.opens(win) then OUT.motion.open(win) end
   end
 
   -- The appearance in force, in the reply that creates the window.
@@ -5692,6 +5715,7 @@ handlers.commit = function(req)
   if win.drawn == false then
     win.drawn = true
     damage_window(win)
+    if OUT.opens(win) then OUT.motion.open(win) end
     print(("wm: %s drawn, shown after %d ms"):format(tostring(win.title),
           (sys.ticks() - (win.born or sys.ticks())) * 1000 // COUNTER_HZ))
   end
@@ -7460,7 +7484,13 @@ function resize_window(win, w, h)
 end
 
 local function to_focused(c)
-  post(focused_window(), { type = "key", code = c })
+  local win = focused_window()
+
+  post(win, { type = "key", code = c })
+
+  -- A key to a window still opening (A5) is counted, for the test that
+  -- it went straight to the window rather than waiting for the motion.
+  if win then OUT.motion.keyed(win) end
 end
 
 --
@@ -8702,6 +8732,7 @@ while OUT.running do
     if win.drawn == false and sys.ticks() - win.born > COUNTER_HZ // 2 then
       win.drawn = true
       damage_window(win)
+      if OUT.opens(win) then OUT.motion.open(win) end
       print(("wm: %s shown before it had drawn, after half a second"):format(
             tostring(win.title)))
     end

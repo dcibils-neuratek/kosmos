@@ -81,7 +81,22 @@ struct sc_window {
      * is flat glass as before.
      */
     long rx, ry, rw, rh, rr;
+
+    /*
+     * **Its opacity while it opens or closes** (`docs/astra.md` 4.4, A5):
+     * 1 to 254 draws its picture stretched to its rectangle at that alpha,
+     * with no shadow, lights or inset, and lets what is under it show; 0
+     * and 255 are the window as it is (0 so that a window described with
+     * nothing said of it, zeroed, is opaque).
+     */
+    long opacity;
 };
+
+/* Whether a window is fading in or out (`sc_window.opacity`). */
+static inline bool sc_faded(const struct sc_window *w)
+{
+    return w->opacity > 0 && w->opacity < 255;
+}
 
 struct sc_menu {
     long x, y, w, h;

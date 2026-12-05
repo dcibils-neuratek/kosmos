@@ -363,6 +363,10 @@ static bool read_scene(const struct ws_rect **rects, uint32_t *nrect)
         w->rh = in.rim_h;
         w->rr = in.rim_r;
 
+        /* Its opacity while it fades (A5): anything outside 1 to 254 is
+         * the window as it is. */
+        w->opacity = in.opacity > 0 && in.opacity < 255 ? in.opacity : 255;
+
         /* What is stretched from is never more than the picture holds. */
         w->src_w = w->picture ? clamp(in.src_w, (long)w->picture->width) : 0;
         w->src_h = w->picture ? clamp(in.src_h, (long)w->picture->height) : 0;

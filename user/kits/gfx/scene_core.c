@@ -1005,6 +1005,21 @@ static void draw_window(struct scene *sc, const struct sc_window *w, const struc
     x1 = w->x + w->w < r->x + r->w ? w->x + w->w : r->x + r->w;
     y1 = w->y + w->h < r->y + r->h ? w->y + w->h : r->y + r->h;
 
+    /* Fading in or out (A5): its picture stretched to its rectangle at its
+     * opacity, and nothing else - the lights, the grip and an inset come
+     * with the window once it is all there. */
+    if (sc_faded(w)) {
+        if (x1 > x0 && y1 > y0 && w->picture != NULL && w->src_w > 0 && w->src_h > 0) {
+            stretch_into(sc->back, w->picture, 0, 0, w->src_w, w->src_h,
+                         w->x, w->y, w->w, w->h, w->opacity, false, x0, y0, x1, y1);
+        }
+
+        if (nkept > 0) {
+            put_back(sc, kept, nkept, w->x, w->y, w->w, w->h);
+        }
+        return;
+    }
+
     if (x1 > x0 && y1 > y0 && w->picture != NULL) {
         if (w->flags & SC_BLEND) {
             if ((w->flags & SC_GLASS) && sc->glass != NULL && sc->glass->pixels != NULL
@@ -1160,7 +1175,7 @@ static void cast_shadow(struct scene *sc, const struct sc_window *w, const struc
     long sx, sy, sw, sh, reach, drop;
     long clip[4];
 
-    if (s <= 0 || !(w->flags & SC_SHADOW) || (w->flags & SC_HIDDEN)) {
+    if (s <= 0 || !(w->flags & SC_SHADOW) || (w->flags & SC_HIDDEN) || sc_faded(w)) {
         return;
     }
 
@@ -1285,7 +1300,7 @@ long scene_compose(struct scene *sc, long rx, long ry, long rw, long rh)
                     mine = true;
                 }
 
-                if (w->flags & SC_BLEND) {
+                if ((w->flags & SC_BLEND) || sc_faded(w)) {
                     keep[nkeep++] = *piece;
                 } else {
                     subtract_into(keep, &nkeep, piece, x0, y0, x1, y1);

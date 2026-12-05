@@ -336,6 +336,7 @@ static int l_scene_window(lua_State *L)
     w->inset_slot = WS_NONE;
     w->ix = w->iy = w->iw = w->ih = 0;
     w->rx = w->ry = w->rw = w->rh = w->rr = 0;
+    w->opacity = 255;
 
     hold(L, UV_WINDOWS, k, 8);
     hold(L, UV_BARS, k, 11);
@@ -364,6 +365,22 @@ static int l_scene_shape(lua_State *L)
     w->rw = (long)luaL_checkinteger(L, 5);
     w->rh = (long)luaL_checkinteger(L, 6);
     w->rr = (long)luaL_checkinteger(L, 7);
+    return 0;
+}
+
+/*
+ * `sc:fade(k, opacity)`: the k-th window drawn at `opacity`, 1 to 254,
+ * while it opens or closes (`sc_window.opacity`, A5). Said after
+ * `sc:window(k, ...)`, which makes it opaque again, on every pass it fades.
+ */
+static int l_scene_fade(lua_State *L)
+{
+    struct scene *sc = check_scene(L);
+    int k = (int)luaL_checkinteger(L, 2);
+    long a = (long)luaL_checkinteger(L, 3);
+
+    luaL_argcheck(L, k >= 1 && k <= sc->nwin, 2, "no such window in the scene");
+    sc->win[k - 1].opacity = a < 1 ? 1 : a > 255 ? 255 : a;
     return 0;
 }
 
@@ -618,7 +635,7 @@ static int l_scene_wire(lua_State *L)
             (int32_t)w->inset_slot, (int32_t)w->ix, (int32_t)w->iy,
             (int32_t)w->iw, (int32_t)w->ih,
             (int32_t)w->rx, (int32_t)w->ry, (int32_t)w->rw, (int32_t)w->rh,
-            (int32_t)w->rr
+            (int32_t)w->rr, (int32_t)w->opacity
         };
     }
 
@@ -659,6 +676,7 @@ static const luaL_Reg scene_methods[] = {
     { "window",   l_scene_window },
     { "inset",    l_scene_inset },
     { "shape",    l_scene_shape },
+    { "fade",     l_scene_fade },
     { "menus",    l_scene_menus },
     { "menu",     l_scene_menu },
     { "above",    l_scene_above },

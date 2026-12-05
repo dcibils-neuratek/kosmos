@@ -12,6 +12,14 @@ A5a, the minimise outline:
   3. **Reduce motion**, told to the window manager as Appearance tells it,
      makes the next minimise a cut: the window goes, and no outline runs.
 
+A5b, a window opening:
+
+  4. **Calculator opens** from 96% and see-through, in frames, and a key
+     pressed the moment it starts reaches it while it is still opening -
+     the window has the keys from the first frame, and only its picture
+     catches up.
+  5. Under Reduce motion, a window opens as a cut.
+
 Usage: run_motion.py IMAGE
 """
 
@@ -47,6 +55,9 @@ def ask(what):
             '    print("%s " .. tostring(a and a.ok) .. " " .. tostring(a and a.error or why))\n'
             '  end\n'
             'end\n') % (what, what.upper())
+
+LAUNCH = ('print("LAUNCH " .. tostring(fs.send("/Running/wm", '
+          '{ type = "launch", program = "/Kosmos/Apps/calc.lua" }).ok))\n')
 
 REDUCE = ('print("REDUCE " .. tostring(fs.send("/Running/wm", '
           '{ type = "theme", reduce_motion = true }).ok))\n')
@@ -93,7 +104,7 @@ def main():
         session = S.connect(telnet)
 
         for name, text in (("raise", ask("raise")), ("minimise", ask("minimise")),
-                           ("reduce", REDUCE)):
+                           ("reduce", REDUCE), ("launch", LAUNCH)):
             session.put(text.encode(), "/Temporary/%s.lua" % name)
 
         width, height, _ = R.parse_ppm(guest.screendump())
@@ -148,6 +159,30 @@ def main():
         line(r"wm: motion restore done", mark, 10)
         time.sleep(1)
 
+        # ---- 4: a window opening, and a key to it at once ----
+        mark = len(guest.seen)
+        session.run("/Temporary/launch.lua")
+        end = time.time() + 30
+        started = None
+        while time.time() < end and not started:
+            guest._read_available()
+            started = re.search(r"wm: motion open Calculator\r?\n", guest.seen[mark:])
+        if started:
+            guest._qmp("input-send-event", {"events": [
+                {"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": "5"}}}]})
+            guest._qmp("input-send-event", {"events": [
+                {"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": "5"}}}]})
+        opened_done = line(r"wm: motion open Calculator done, (\d+) frames in (\d+) ms, "
+                           r"(\d+) keys", mark, 10)
+        said["open"] = opened_done.group(0).strip() if opened_done else None
+
+        check(started is not None, "Calculator opened with no motion")
+        check(opened_done is not None and int(opened_done.group(1)) >= 2,
+              f"the opening drew no frames: {said['open']}")
+        check(opened_done is not None and int(opened_done.group(3)) >= 1,
+              f"a key pressed as it opened did not reach it while it opened: {said['open']}")
+        time.sleep(1)
+
         # ---- 3: Reduce motion makes it a cut ----
         mark = len(guest.seen)
         said["reduce"] = session.run("/Temporary/reduce.lua").decode(errors="replace").strip()
@@ -162,6 +197,16 @@ def main():
         check(cut is not None, "Tracker was not minimised under Reduce motion")
         check("wm: motion minimise" not in guest.seen[mark:],
               "an outline ran under Reduce motion")
+
+        # ---- 5: and a window opens as a cut ----
+        mark = len(guest.seen)
+        session.run("/Temporary/launch.lua")
+        cut_open = line(r"wm: window Calculator at ", mark, 30)
+        time.sleep(1.5)
+        guest._read_available()
+        check(cut_open is not None, "Calculator did not open under Reduce motion")
+        check("wm: motion open" not in guest.seen[mark:],
+              "a window opened with motion under Reduce motion")
     finally:
         guest._read_available()
         with open("build/x86_64/motion-guest.log", "w") as f:

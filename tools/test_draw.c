@@ -128,9 +128,9 @@ static void scene(void)
     sc->corner = 8;
     check(scene_set_windows(sc, 3) && scene_set_menus(sc, 1), "room for three windows and a menu");
 
-    sc->win[0] = (struct sc_window){ 10, 10, 100, 60, SC_ROUNDED, &w1, 100, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
-    sc->win[1] = (struct sc_window){ 60, 40, 100, 60, SC_ROUNDED, &w2, 100, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
-    sc->win[2] = (struct sc_window){ 150, 5, 40, 40, SC_HIDDEN, &w1, 100, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[0] = (struct sc_window){ 10, 10, 100, 60, SC_ROUNDED, &w1, 100, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
+    sc->win[1] = (struct sc_window){ 60, 40, 100, 60, SC_ROUNDED, &w2, 100, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
+    sc->win[2] = (struct sc_window){ 150, 5, 40, 40, SC_HIDDEN, &w1, 100, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
     sc->menu[0] = (struct sc_menu){ 140, 80, 40, 30, &menu, -1, 0 };
 
     drawn = scene_compose(sc, 0, 0, 200, 120);
@@ -222,8 +222,8 @@ static void glass(void)
     sc->glass = &frost;
     sc->wx = sc->wy = 0;
     check(scene_set_windows(sc, 2), "room for a window and a strip");
-    sc->win[0] = (struct sc_window){ 0, 0, 120, 60, 0, &win, 120, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
-    sc->win[1] = (struct sc_window){ 50, 20, 60, 20, SC_BLEND | SC_GLASS, &strip, 60, 20, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[0] = (struct sc_window){ 0, 0, 120, 60, 0, &win, 120, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
+    sc->win[1] = (struct sc_window){ 50, 20, 60, 20, SC_BLEND | SC_GLASS, &strip, 60, 20, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
 
     (void)scene_compose(sc, 0, 0, 120, 60);
     p = at(&back, 80, 30);
@@ -262,7 +262,7 @@ static void glass(void)
      * frame and its picture blended over that, still glass (LG4) - and a
      * window that is not glass, stretched, copied as it always was. */
     check(scene_set_windows(sc, 2) && scene_set_menus(sc, 0), "room for two windows");
-    sc->win[1] = (struct sc_window){ 50, 20, 60, 20, SC_GLASS, &strip, 60, 20, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[1] = (struct sc_window){ 50, 20, 60, 20, SC_GLASS, &strip, 60, 20, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
     (void)scene_compose(sc, 0, 0, 120, 60);
     p = at(&back, 80, 30);
     check(((p >> 8) & 0xff) > 0xb0 && (p & 0xff) < 0x90 && (p & 0xff) > 0x70,
@@ -343,7 +343,7 @@ static void live(void)
     sc->glass = &frost;
     sc->wx = sc->wy = 0;
     check(scene_set_windows(sc, 1), "room for the window under live glass");
-    sc->win[0] = (struct sc_window){ 0, 0, W, H, 0, &win, W, H, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[0] = (struct sc_window){ 0, 0, W, H, 0, &win, W, H, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
 
     /* The reference: the back buffer without the strip, its reach blurred. */
     (void)scene_compose(sc, 0, 0, W, H);
@@ -353,7 +353,7 @@ static void live(void)
     gfx_blur(ref, ref, (size_t)ew, (unsigned)ew, (unsigned)eh, R, 3, tmp, sums);
 
     check(scene_set_windows(sc, 2), "room for the window and a strip");
-    sc->win[1] = (struct sc_window){ SX, SY, SW, SH, SC_BLEND | SC_GLASS | SC_LIVE, &strip, SW, SH, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[1] = (struct sc_window){ SX, SY, SW, SH, SC_BLEND | SC_GLASS | SC_LIVE, &strip, SW, SH, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
     sc->live_blur = R;
     sc->live_made = 0;
     (void)scene_compose(sc, 0, 0, W, H);
@@ -482,7 +482,7 @@ static void beads(void)
         sc->ring[s] = 0xff803020u;
     }
     check(scene_set_windows(sc, 1) && scene_set_menus(sc, 0), "room for a window with buttons");
-    sc->win[0] = (struct sc_window){ 10, 10, 100, 40, SC_LIGHTS | SC_FOCUSED | SC_MAXIMISE, &pic, 100, 40, NULL, 0, 20, 12, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[0] = (struct sc_window){ 10, 10, 100, 40, SC_LIGHTS | SC_FOCUSED | SC_MAXIMISE, &pic, 100, 40, NULL, 0, 20, 12, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
 
     sc->rim_bevel = 4;
     (void)scene_compose(sc, 0, 0, 120, 60);
@@ -524,7 +524,7 @@ static void rim(void)
     sc->rim_refraction = 60;
     sc->rim_specular = 0;
     check(scene_set_windows(sc, 1) && scene_set_menus(sc, 0), "room for a window");
-    sc->win[0] = (struct sc_window){ 20, 20, 80, 40, SC_GLASS | SC_ROUNDED, &pic, 80, 40, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[0] = (struct sc_window){ 20, 20, 80, 40, SC_GLASS | SC_ROUNDED, &pic, 80, 40, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
 
     (void)scene_compose(sc, 0, 0, 120, 80);
     check(sc->lens_ok, "the lens was made for a corner of 8 and a bevel of 4");
@@ -633,7 +633,7 @@ static void strip_rim(void)
     sc->rim_refraction = 60;
     sc->rim_specular = 0;
     check(scene_set_windows(sc, 1) && scene_set_menus(sc, 0), "room for a strip");
-    sc->win[0] = (struct sc_window){ 20, 20, 80, 40, SC_BLEND | SC_GLASS, &pic, 80, 40, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 8, 2, 60, 36, 12 };
+    sc->win[0] = (struct sc_window){ 20, 20, 80, 40, SC_BLEND | SC_GLASS, &pic, 80, 40, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 8, 2, 60, 36, 12, 0 };
 
     (void)scene_compose(sc, 0, 0, 120, 80);
     for (i = 0; i < sizeof sc->rims / sizeof sc->rims[0]; i++) {
@@ -697,7 +697,7 @@ static void horizon_row(void)
     sc->glass = &frost;
     sc->corner = 8;
     check(scene_set_windows(sc, 1) && scene_set_menus(sc, 0), "room for a strip");
-    sc->win[0] = (struct sc_window){ 20, 20, 80, 40, SC_BLEND | SC_GLASS, &pic, 80, 40, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 8, 2, 60, 36, 0 };
+    sc->win[0] = (struct sc_window){ 20, 20, 80, 40, SC_BLEND | SC_GLASS, &pic, 80, 40, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 8, 2, 60, 36, 0, 0 };
 
     (void)scene_compose(sc, 0, 0, 120, 80);
     plain_top = at(&back, 50, 22);
@@ -763,7 +763,7 @@ static void stale(void)
     scene_init(sc, &back);
     sc->desktop = 0xff808080u;
     check(scene_set_windows(sc, 1) && scene_set_menus(sc, 0), "room for one window");
-    sc->win[0] = (struct sc_window){ 10, 10, 60, 50, SC_STALE, &pic, 40, 30, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[0] = (struct sc_window){ 10, 10, 60, 50, SC_STALE, &pic, 40, 30, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
     (void)scene_compose(sc, 0, 0, 100, 80);
 
     for (y = 0; y < 30; y++) {
@@ -792,6 +792,56 @@ static void stale(void)
     free(pic.pixels);
 }
 
+/*
+ * **A window fading in or out** (`sc_window.opacity`, A5): a white window
+ * at half opacity over a blue one is half white over blue - the blue one
+ * still drawn under it, where an opaque window would have hidden it - and
+ * stretched to its rectangle; at 0 or 255 it is copied as it is.
+ */
+static void fade(void)
+{
+    struct surface back = make(120, 60, 0xff000000u);
+    struct surface win = make(120, 60, 0xff0000ffu);      /* blue, under it */
+    struct surface top = make(60, 20, 0xffffffffu);       /* white */
+    struct scene *sc = malloc(sizeof(*sc));
+    uint32_t p;
+
+    scene_init(sc, &back);
+    sc->desktop = 0xff000000u;
+    check(scene_set_windows(sc, 2), "room for two windows to fade");
+    sc->win[0] = (struct sc_window){ 0, 0, 120, 60, 0, &win, 120, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
+    sc->win[1] = (struct sc_window){ 50, 20, 60, 20, 0, &top, 60, 20, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
+
+    sc->win[1].opacity = 128;
+    (void)scene_compose(sc, 0, 0, 120, 60);
+    p = at(&back, 80, 30);
+    check(((p >> 16) & 0xff) > 0x70 && ((p >> 16) & 0xff) < 0x90 && (p & 0xff) > 0xf0,
+          "a window at half opacity, half white over the blue window under it");
+    check(at(&back, 20, 30) == 0xff0000ffu, "beside it, the window under it as it is");
+
+    /* Stretched to a smaller rectangle, as it opens from 96 per cent. */
+    sc->win[1].w = 40;
+    sc->win[1].opacity = 254;
+    (void)scene_compose(sc, 0, 0, 120, 60);
+    p = at(&back, 70, 30);
+    check(((p >> 16) & 0xff) > 0xf0, "a fading window drawn across its smaller rectangle");
+    check(at(&back, 100, 30) == 0xff0000ffu, "and past it, the window under it");
+
+    sc->win[1].w = 60;
+    sc->win[1].opacity = 0;
+    (void)scene_compose(sc, 0, 0, 120, 60);
+    check(at(&back, 80, 30) == 0xffffffffu, "at opacity 0, said of nothing, the window as it is");
+    sc->win[1].opacity = 255;
+    (void)scene_compose(sc, 0, 0, 120, 60);
+    check(at(&back, 80, 30) == 0xffffffffu, "at 255, the window as it is");
+
+    scene_free(sc);
+    free(sc);
+    free(back.pixels);
+    free(win.pixels);
+    free(top.pixels);
+}
+
 int main(void)
 {
     primitives();
@@ -803,6 +853,7 @@ int main(void)
     horizon_row();
     beads();
     stale();
+    fade();
 
     if (failed) {
         printf("FAIL: %d of %d checks on the primitives and the scene\n", failed,
@@ -812,6 +863,6 @@ int main(void)
 
     printf("PASS: %d checks on the primitives and the scene (fills, copies, a blend, a stretch "
            "and a triangle; two windows, a menu and a hidden one composed, a corner rounded, a "
-           "drag's label, a panel by its own alpha, and the same again; a glass strip, menu and window frosted with the wallpaper's glass where they draw and not where they do not, a glass window stretched or stale in a resize still glass, and one that is not copied; live glass - a strip and a menu over what is under them, blurred as gfx_blur blurs it, clear glass sharp, and the damage widened to hold the reach; a glass window's rim bent inward and lit toward the light - warm in front, white behind - its colours split amber from indigo, and flat without one; a glass strip's rim bent and lit inside its shape, at its own radius, and flat outside it; a picture from before a resize shown at its size, its edges drawn on)\n", passed);
+           "drag's label, a panel by its own alpha, and the same again; a glass strip, menu and window frosted with the wallpaper's glass where they draw and not where they do not, a glass window stretched or stale in a resize still glass, and one that is not copied; live glass - a strip and a menu over what is under them, blurred as gfx_blur blurs it, clear glass sharp, and the damage widened to hold the reach; a glass window's rim bent inward and lit toward the light - warm in front, white behind - its colours split amber from indigo, and flat without one; a glass strip's rim bent and lit inside its shape, at its own radius, and flat outside it; a picture from before a resize shown at its size, its edges drawn on; a window fading in, blended over what is under it and stretched, and opaque at 0 and 255)\n", passed);
     return 0;
 }

@@ -1,3 +1,6 @@
+0.12.271
+Opening a window: it grows into place from slightly smaller and fades in, and takes your typing from the first moment.
+
 0.12.270
 Minimising a window: an outline shrinks into its button in the dock or the Deskbar, and grows back out when you restore it.
 Appearance: Reduce motion, which turns that off.

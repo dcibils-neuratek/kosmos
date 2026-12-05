@@ -48627,3 +48627,39 @@ The gate at 0.12.270, its plan for the window manager and the settings:
 174 of 177 in 1054 s; `x86-irc`, `x86-mail-6` (its mail server closed
 a connection) and `x86-player` failed under the load and passed alone,
 in 138 s together.
+
+## 18.1176 A window opening (A5b)
+
+`astra.md` 4.4. A window opens from 96 per cent and transparent to 100
+and opaque in 150 ms, eased, from the moment it is first shown - at
+`open` for most, at its first commit for one held back until it has
+drawn, or when the half second runs out. It has the keys from that
+moment; only its picture catches up. Ordinary windows only (`OUT.opens`):
+the desktop, a strip, a tip, a popup, a blended surface, a menu and a
+full-screen game arrive their own way or none.
+
+The scene has a per-window opacity now (`sc_window.opacity`): 1 to 254
+draws the picture stretched to the window's rectangle at that alpha
+(`stretch_into`'s global) and lets what is under it show - the cull
+treats it as `SC_BLEND` does - with no shadow, lights, grip or inset
+until it is all there; 0 and 255 are the window as it is, 0 so that a
+zeroed description is opaque. `sc:fade(k, opacity)` sets it after
+`sc:window`, which resets it, and it crosses to the window server as
+`ws_scene_window`'s twenty-fourth word. The window manager describes the
+window at the smaller rectangle, centred, with its source size kept, so
+the scene's stretch does the scaling.
+
+`test_draw` (100 checks, 7 new): a white window at half opacity over a
+blue one is half white over blue, the blue one still drawn beside it;
+stretched to a smaller rectangle and blue past it; opaque at 0 and 255.
+The control, `sc_faded` false, fails the half-opacity check.
+`x86-motion` (17 checks, 5 new) launches Calculator and, the moment the
+window manager says it is opening, presses 5 over QMP: it opened in 15
+frames over 163 ms and counted the key while it opened
+(`motion.keyed`); under Reduce motion a second Calculator opens with no
+motion. The boot's own windows open the same way - Log, Tracker and
+System Monitor in 6 or 7 frames each under TCG.
+
+The gate at 0.12.271, its plan for the scene, the window server and the
+window manager: 198 of 200 in 1291 s; `x86-glass` (its boot) and
+`x86-ntfs` (hung) failed under the load and passed alone, in 78 s.
