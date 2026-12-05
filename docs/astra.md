@@ -702,6 +702,16 @@ semibold, heading 22, display 28 - five sizes that cover what the
 applications already chose, as named roles, held to the fixed layout by
 `tools/test_theme.lua` as the faces are today.
 
+**Built in 0.12.254, with one change** (Diego, 4 December 2026, asked
+whether "heading 22" meant the group label every window draws: "New size
+for page headings"). The `heading` role stays the group label, 18
+semibold, as the mockups draw it; the 22 is a step called `page`. The
+steps are caption 13 (on the label face), small 15 (text), page 22
+(heading) and display 28 (title), in `theme.scale`, each a size on a
+role's face rather than a face of its own, drawn through `ui.type` and
+made only when a window asks. `tools/test_typescale.lua` holds them and
+fails on a size written into a `ui.sized` call outside its list.
+
 ### 3.3 The chosen row in a sidebar, three ways
 
 - **The kit's** (`ui.sidebar`, `ui.lua` 2988-3005, and `ui.md` 16.21): a

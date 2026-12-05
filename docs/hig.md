@@ -385,6 +385,28 @@ A disabled control is faded, takes no focus and answers nothing.
 
 And: count from one ("Core 1"), active voice, no "X, not Y".
 
+### 11a. Type sizes
+
+Every role is 18 (mono 16), and a group heading is set apart by weight.
+Text that needs to be larger or smaller takes a step of the type scale
+(`theme.scale`, `astra.md` 3.2), never a number of its own:
+
+| Step | Size | Face | For |
+|---|---|---|---|
+| caption | 13 | label | a card's small line, a panel's title |
+| small | 15 | text | who and when, a note under a row |
+| body | 18 | text | words, controls, lists (`text`, `ui`) |
+| title | 18 | title, semibold | a window's subject |
+| heading | 18 | heading, semibold | the label above a group |
+| page | 22 | heading, semibold | a page's own heading |
+| display | 28 | title, semibold | one large figure or name |
+
+Drawn with `ui.type("small")`. A step follows the look's face for its
+role, and its size is the same in every look. The monospace face keeps
+the sizes a person chooses in the terminal and Log View.
+`tools/test_typescale.lua` fails on a size written into a `ui.sized` call
+outside the few still to be moved (`roadmap.md`, A1).
+
 ---
 
 ## 12. Icons
@@ -483,9 +505,8 @@ beside its drawing in QEMU at 1920 by 1080):
   document): as drawn - no tab and no border, the header the title bar,
   the controls in 3.1's order with ⋮ last, and the three buttons at the
   right end in the drawing's order, green, amber, red.
-- A type scale every one of these draws from is `astra.md` A1, agreed on
-  17 November and not built: until it is, a size of a window's own is
-  found by looking, as the notifications' was.
+- The type scale they draw from is section 11a, built in 0.12.254
+  (`astra.md` A1); the notifications' small words are its `small`.
 
 ---
 

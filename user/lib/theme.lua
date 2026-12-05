@@ -990,6 +990,38 @@ end
 theme.roles = { "ui", "title", "text", "mono", "heading", "label" }
 
 --
+-- **The type scale** (`docs/astra.md` 3.2 and decision 5, A1; `hig.md`
+-- 11a). Applications that wanted a hierarchy each picked their own size -
+-- 12, 13, 14, 15, 19, 21, 22, 24 across sixteen files - because every role
+-- is 18 and a heading differs from text by weight alone, as the mockups
+-- draw it. So the steps above and below are named here, once:
+--
+--   caption   13   the label face   a card's small line, a panel's title
+--   small     15   the text face    who and when, a note under a row
+--   body      18   = `text`         and `ui`, the roles themselves
+--   title     18   = `title`        semibold
+--   page      22   the heading face a page's own heading
+--   display   28   the title face   one large figure or name
+--
+-- **A step is a size on a role's face, not a face of its own.** It follows
+-- whatever face the role has in the look, and its size is the same in
+-- every look, since no look changes the layout (`hig.md` 13). Drawn
+-- through `ui.type(name)`, which is `ui.sized(role, px)`: made the first
+-- time a window asks, so a process that draws no caption loads none.
+--
+-- **The group heading stays 18.** `heading` is the label above a group -
+-- the mockups' 12.5, the size of the words beside it - and Diego chose,
+-- on 4 December 2026, to keep it so and give a page's heading a step of
+-- its own: "New size for page headings".
+--
+theme.scale = {
+  caption = { role = "label",   px = 13 },
+  small   = { role = "text",    px = 15 },
+  page    = { role = "heading", px = 22 },
+  display = { role = "title",   px = 28 },
+}
+
+--
 -- **The sizes are the mockups', through the one number that converts
 -- them** (`roadmap.md` 5zp). Diego, 24 September 2026, with the mockups
 -- beside the machine: "I prefer the mockups size", "make the screen match

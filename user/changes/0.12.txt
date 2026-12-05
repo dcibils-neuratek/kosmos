@@ -1,3 +1,6 @@
+0.12.254
+Appearance: one scale of type sizes, so small words and large figures match in every window.
+
 0.12.253
 Kosmos menu: Lock Screen shows its key, Super L.
 Desktop: Small Icons, Medium Icons and Large Icons, named as every command is.

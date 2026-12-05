@@ -727,7 +727,7 @@ cards = ui.view{ x = 0, y = TOP, w = W, h = H - TOP,
                  follow = { left = true, right = true, top = true, bottom = true } }
 cards.top = 0
 
-local small = ui.sized("label", 13)
+local small = ui.type("caption")
 local kind_face = ui.sized("label", 12, "semibold")
 
 -- A card is as tall as what is in it: the name, the place, the driver and

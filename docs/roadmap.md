@@ -399,7 +399,14 @@ it as the basis for all UX". So:
   Case, the chrome as drawn. **The review's every piece is beside its
   drawing**; what is left is `astra.md` A1 (the type scale) and A6 (quick
   settings), agreed and not built, and the two questions in `hig.md` 16
-  on the Kosmos menu's icons.
+  on the Kosmos menu's icons. **A1's type scale in 0.12.254** (18.1159,
+  `hig.md` 11a): caption 13, small 15, page 22, display 28, the group
+  heading kept at 18 by Diego's choice that day; the exact matches moved
+  onto it, and `tools/test_typescale.lua` failing on a new literal size.
+  **Next**: the seven files its list still allows - System Monitor's
+  overview and processor pages, This Machine's cards, LLM Monitor,
+  Preferences' scale preview, `ui.models`, JetSki's start page - each put
+  beside its window and moved to a step, the list shrinking with each.
 - **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149), and
   **D4b, Send Later, in 0.12.245** (18.1150), and **D4c, the signature,
   in 0.12.246** (18.1151), and **D5a, Mail Settings, in 0.12.247**

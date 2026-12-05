@@ -1,0 +1,130 @@
+-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- The type scale held on the host (`docs/astra.md` 3.2, decision 5, A1;
+-- `hig.md` 11a): `theme.scale` is the steps agreed, each a size on a role
+-- every look names, and no application or library picks a size of its own
+-- with a number written into a `ui.sized` call - but those listed below,
+-- each with why.
+--
+--   build/host/lua tools/test_typescale.lua
+--
+-- What it does not see: a size kept in a named constant (`ui.sized("ui",
+-- NUMBER_PX)`) or worked out (Text Editor's headings, a fraction of the
+-- body). Those are an application's own drawing - Calculator's keys, the
+-- launcher pad's search - and a check that chased them would be reading
+-- intentions. A literal is the one kind that is plainly a choice made in
+-- passing.
+
+local theme = dofile("user/lib/theme.lua")
+
+local checks, fails = 0, 0
+
+local function check(ok, what)
+  checks = checks + 1
+
+  if not ok then
+    fails = fails + 1
+    print("  FAIL: " .. what)
+  end
+end
+
+-- The steps, as agreed.
+local WANT = {
+  caption = { role = "label",   px = 13 },
+  small   = { role = "text",    px = 15 },
+  page    = { role = "heading", px = 22 },
+  display = { role = "title",   px = 28 },
+}
+
+local roles = {}
+
+for _, r in ipairs(theme.roles) do roles[r] = true end
+
+local n = 0
+
+for name, step in pairs(theme.scale) do
+  n = n + 1
+  check(WANT[name] ~= nil, "a step nobody agreed: " .. name)
+  check(roles[step.role], name .. " is on " .. tostring(step.role) .. ", which is no role")
+
+  if WANT[name] then
+    check(step.role == WANT[name].role and step.px == WANT[name].px,
+          ("%s is %s %s, not %s %d"):format(name, tostring(step.role), tostring(step.px),
+                                            WANT[name].role, WANT[name].px))
+  end
+end
+
+check(n == 4, ("%d steps besides body and title, not 4"):format(n))
+check(theme.fonts.text.px == 18 and theme.fonts.title.px == 18 and theme.fonts.heading.px == 18,
+      "body, title and the group heading are not all 18")
+
+-- Every literal size, held to the list. Each entry is a file and how many
+-- literal calls it may have, and why.
+local ALLOWED = {
+  -- Still to be put beside their windows and moved onto a step
+  -- (`roadmap.md`, A1): their sizes sit between two steps, so moving them
+  -- changes what is drawn.
+  ["user/bin/apps/machine.lua"]        = { 2, "title 24, a card's figure; label 12 semibold, a kind" },
+  ["user/bin/apps/llmmon.lua"]         = { 1, "title 24, the model's figure" },
+  ["user/bin/apps/preferences.lua"]    = { 2, "title 15 and 25, the scale's preview" },
+  ["user/lib/ui.lua"]                  = { 1, "title 24, the model face of ui.models" },
+  ["user/lib/sysmon/overview.lua"]     = { 2, "title 17 and 20, a gauge's name and figure" },
+  ["user/lib/sysmon/cpu.lua"]          = { 1, "title 21, the processor's name" },
+  ["user/installed/JetSki/startpage.lua"] = { 1, "title 26, the start page's clock" },
+}
+
+-- The monospace face is outside the scale: the terminal, Log View and a
+-- fingerprint each have a size of their own, which a person changes.
+local function mono(line) return line:match('ui%.sized%(%s*"mono"') ~= nil end
+
+-- The files, handed over by `make host-check`: every Lua file under
+-- user/bin, user/lib, user/installed and user/desktops.
+local seen = {}
+
+check(#arg > 100, ("%d files handed over; the check reads nothing without them"):format(#arg))
+
+for _, path in ipairs(arg) do
+  do
+    local f = io.open(path)
+    local count, at = 0, {}
+    local i = 0
+
+    for line in f:lines() do
+      i = i + 1
+
+      if line:match('ui%.sized%(%s*"[%w_]+"%s*,%s*%d+') and not mono(line)
+         and not line:match("^%s*%-%-") then
+        count = count + 1
+        at[#at + 1] = i
+      end
+    end
+
+    f:close()
+
+    if count > 0 then
+      local allowed = ALLOWED[path]
+
+      seen[path] = true
+      check(allowed and count <= allowed[1],
+            ("%s picks %d size%s of its own (line %s); draw in a step of the scale, "
+             .. "ui.type(\"caption\"|\"small\"|\"page\"|\"display\")")
+              :format(path, count, count == 1 and "" or "s", table.concat(at, ", ")))
+    end
+  end
+end
+
+-- A file on the list that no longer needs to be: the list shrinks with it.
+for path, allowed in pairs(ALLOWED) do
+  check(seen[path], path .. " is on the list and picks no size of its own now; take it off")
+end
+
+if fails > 0 then
+  print(("FAIL: %d of %d checks on the type scale"):format(fails, checks))
+  os.exit(1)
+end
+
+print(("PASS: %d checks on the type scale (caption 13, small 15, page 22, display 28 on "
+       .. "their roles; no literal size outside the %d files listed)"):format(checks, (function()
+         local k = 0
+         for _ in pairs(ALLOWED) do k = k + 1 end
+         return k
+       end)()))

@@ -3342,8 +3342,8 @@ function ui.sidebar(spec)
   local TALL = 46
   local TILE = 26
 
-  -- The drawing's 11.5 and 12: the text role at 15 here, a face of its own.
-  local function small() return ui.sized("text", 15) end
+  -- The drawing's 11.5 and 12: the type scale's small (`theme.scale`).
+  local function small() return ui.type("small") end
 
   local function height(it)
     return (it.heading or it.link) and HEAD or it.sub and TALL or PITCH
@@ -4636,7 +4636,7 @@ function ui.sheet(spec)
     end
     if line ~= "" then lines[#lines + 1] = line end
 
-    local small = ui.sized("ui", 16)
+    local small = ui.type("small")
     local y = next_y + 9
 
     add(ui.label{ x = SIDE + 12, y = y, w = room, h = gfx.height(small), text = label,
@@ -9844,6 +9844,21 @@ function ui.sized(role, px, variant)
   if not got and variant then return ui.sized(role, px) end
 
   return got or role
+end
+
+--
+-- **A step of the type scale** (`theme.scale`, `hig.md` 11a): `caption`,
+-- `small`, `page` or `display`, its role's face at its size; `body` and
+-- `title` are the roles themselves. A name that is none of these is taken
+-- as a role, so `ui.type("text")` is the text role.
+--
+function ui.type(name, variant)
+  local step = theme.scale[name]
+
+  if step then return ui.sized(step.role, step.px, variant) end
+  if name == "body" then return ui.sized("text", nil, variant) end
+
+  return ui.sized(name, nil, variant)
 end
 
 --

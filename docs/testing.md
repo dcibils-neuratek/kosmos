@@ -48219,3 +48219,27 @@ breaking 4.09 s in; x86-film-load, its input dry once; x86-usb-2, an
 86 ms gap in the mouse's requests as a keyboard was plugged in. All three
 pass alone. x86-display-1, -4 and x86-virtio-gpu, 18.1157's three
 flakes, passed in it, so all five of that gate are now seen passing.
+
+## 18.1159 The type scale
+
+`astra.md` A1, `hig.md` 11a. `theme.scale` names caption 13 (the label
+face), small 15 (text), page 22 (heading) and display 28 (title); each is
+a size on a role's face, drawn through `ui.type`, so a process makes one
+only when it draws in it. The group heading stays 18, Diego's choice on 4
+December. Moved onto it, the calls whose size was already a step: the
+kit's two small labels, Cafesa3D's overlay and panel titles, This
+Machine's small line, Fractal's figure (the title role itself), and the
+notifications' who and when, 16 to 15.
+
+`tools/test_typescale.lua`, in `make host-check`: the four steps as
+agreed, on roles every look names; no number written into a `ui.sized`
+call outside the monospace face and a list of seven files, each with why;
+a file on the list that no longer needs to be fails too. 29 checks. Its
+controls: `ui.sized("ui", 16)` put back in the notifications fails it,
+naming the file and line; run with no files, it fails rather than
+passing on nothing.
+
+
+The whole gate: 3 of 168 failed - x86-glass, its guest no prompt in 150 s;
+x86-wifi, the open network not joined; x86-film-load, its input dry once.
+All three pass alone.

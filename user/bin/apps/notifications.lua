@@ -137,10 +137,10 @@ local function act(e)
 end
 
 -- The kit's sizes (the Astra review, `hig.md` 16): a title in the title
--- face, its words in the row's, and who said it and when at the kit's
--- small size, 16. They were 15, 14 and 13, a size of this window's own
--- smaller than every window beside it.
-local SMALL = ui.sized("ui", 16)
+-- face, its words in the row's, and who said it and when in the type
+-- scale's small (`theme.scale`). They were 15, 14 and 13, a size of this
+-- window's own smaller than every window beside it.
+local SMALL = ui.type("small")
 local BODY  = "ui"
 local TITLE = "title"
 

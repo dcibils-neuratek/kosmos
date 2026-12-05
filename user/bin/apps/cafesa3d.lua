@@ -107,8 +107,8 @@ if not view then
   return
 end
 
-local small = ui.sized("ui", 15)            -- the view's overlay, 11.5 in CSS
-local tiny = ui.sized("label", 13)          -- a panel's title, 11 in CSS
+local small = ui.type("small")             -- the view's overlay, 11.5 in CSS
+local tiny = ui.type("caption")            -- a panel's title, 11 in CSS
 
 --------------------------------------------------------------------------
 -- The scene: every object with its name, and for a shape its id in the

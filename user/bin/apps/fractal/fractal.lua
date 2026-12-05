@@ -212,7 +212,7 @@ function picture_view:draw(g)
   g:lent(0, 0, VW, VH, name, VW, VH)
 
   local ms = times[mode]
-  local big = ui.sized("title", 18)
+  local big = ui.type("title")
   local line = ms and ("%.1f ms"):format(ms) or "\u{2014}"
   local note = mode == "gpu" and "a frame, on the GPU" or "a frame, on the processor"
   local bw = math.max(gfx.measure(line, big), gfx.measure(note, "label")) + 24

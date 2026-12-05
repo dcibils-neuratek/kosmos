@@ -7318,6 +7318,11 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	@# no complaint, every face one the image embeds - which is why it is
 	@# handed FONT_FILES - and Plex as docs/plex.html lists it.
 	$(HOSTDIR)/lua tools/test_theme.lua $(FONT_FILES)
+	@# The type scale (`docs/astra.md` A1, `hig.md` 11a): its steps as
+	@# agreed, and no size written into a `ui.sized` call outside the
+	@# files it lists, each with why.
+	$(HOSTDIR)/lua tools/test_typescale.lua $(sort $(shell find user/bin user/lib \
+	    user/installed user/desktops -name '*.lua' -type f))
 	@# The dock's arithmetic (roadmap, a dock at the bottom): its cells for
 	@# what is pinned and what runs, where each goes, what a press does.
 	$(HOSTDIR)/lua tools/test_dock.lua
