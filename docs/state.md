@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-05, at 0.12.269; pushed to 0.12.247, 0.12.248 to 0.12.269 not yet.
+Last updated: 2026-12-05, at 0.12.276; pushed to 0.12.247, 0.12.248 to 0.12.276 not yet.
 
 ---
 
@@ -50,7 +50,17 @@ Since 0.12.257, in order:
   stuck behind a wedged Rosetta (`test_llmdot_x86` in state U) until the
   Mac restarts.
 
-**Next**: Release 1 (`release1.md` 6) - keys K2 (out of Nebula) and K3,
+- **Keys K2** (0.12.276, `keys.md`, `testing.md` 18.1181): Nebula's
+  keyboards report transitions alone and `hal_getchar` is the serial line;
+  the console server carries the kit with the US layout, makes repeat for
+  every keyboard, and makes the same bytes the kernel made
+  (`keymap_bytes`), so the window manager is unchanged until K5. New
+  suite `x86-keys` types on PS/2. `x86-formats`, `x86-mediakit` and
+  `x86-skia` hang with `host`: each runs a reference program under
+  Rosetta, and Rosetta is wedged until the Mac restarts.
+
+**Next**: Release 1 (`release1.md` 6) - keys K3 (Latin American, every
+character, the layout chosen),
 time T2-T5 and the clipboard C1-C4, then Wi-Fi's W2, W7 and W8 and
 Bluetooth's B6 and B3. Waiting on Diego: whether Servers'
 tile is a switch or opens the window (`quicksettings.md`, *A question
