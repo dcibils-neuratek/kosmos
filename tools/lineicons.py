@@ -234,6 +234,14 @@ ICONS = {
     "moveto":     ("folder-input", None),
     "cloud":      ("cloud", None),
     "idcard":     ("id-card", None),
+
+    # Quick settings (`docs/quicksettings.html`): Bluetooth's tile, the
+    # brightness slider's sun, the screenshot's camera, and Restart beside
+    # Lock (`secure`) and Shut Down (`power`).
+    "bluetooth":  ("bluetooth", None),
+    "brightness": ("sun", None),
+    "camera":     ("camera", None),
+    "restart":    ("rotate-ccw", None),
 }
 
 # The ones drawn filled as well as stroked - Lucide's shapes are outlines,

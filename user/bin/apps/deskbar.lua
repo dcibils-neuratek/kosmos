@@ -1649,6 +1649,13 @@ local function open_overview()
   print("deskbar: System Monitor asked for, the Overview")
 end
 
+-- Quick settings (`docs/quicksettings.md`), under the strip's indicators:
+-- a program of its own, so a slow server holds its panel and not this bar.
+local function open_quick()
+  fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/quick.lua" })
+  print("deskbar: quick settings asked for")
+end
+
 -- This Machine, showing the devices on the USB ports alone.
 local function open_usb()
   fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/machine.lua", args = "usb" })
@@ -1681,6 +1688,10 @@ local function bar_target(self, x)
 
   if self.usb_x and x >= self.usb_x - 4 and x < self.usb_x + LINE + 18 then
     return "usb", open_usb
+  end
+
+  if self.battery_x and x >= self.battery_x - 4 and x < self.battery_x + LINE + 4 then
+    return "battery", open_quick
   end
 
   local reach, reach_act = reach_at(self, x)
@@ -2820,6 +2831,7 @@ if DOCKED then
     if near(strip.network_x) then return "network", opens("/Kosmos/Apps/network.lua") end
     if near(strip.vpn_x) then return "vpn", function() vpn_menu(strip.vpn_x) end end
     if strip.usb_x and x >= strip.usb_x - 6 and x < strip.usb_x + LINE + 20 then return "usb", open_usb end
+    if near(strip.battery_x) then return "battery", open_quick end
     if x < (strip.clock_w or 0) + 16 then return "clock", open_history end
 
     return nil

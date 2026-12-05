@@ -1,3 +1,6 @@
+0.12.263
+Quick Settings: the volume, the brightness, Do Not Disturb, a screenshot, and Lock, Restart and Shut Down, in a panel under the strip. Super A opens it.
+
 0.12.262
 Every window: with Drop shadows on, a window casts two shadows, a soft wide one and a tight one under its edge, as drawn.
 

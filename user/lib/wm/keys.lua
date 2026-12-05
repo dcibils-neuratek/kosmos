@@ -364,6 +364,14 @@ return function(ctx)
       what = "Ask Xavier",
       run = function() handlers.launch{ program = "assistant", args = "--ask" } end },
 
+    --
+    -- **Quick settings** (`docs/quicksettings.md`, decision 5): the panel
+    -- under the strip's indicators, as a press on them opens it.
+    --
+    { key = 97, shown = "Super+A", action = "quick", group = "desktop",
+      what = "Open Quick Settings",
+      run = function() handlers.launch{ program = "/Kosmos/Apps/quick.lua" } end },
+
     { key = 47, shown = "Super+/", action = "shortcuts", group = "desktop",
       what = "Show Shortcuts",
       run = function() handlers.launch{ program = "shortcuts" } end },

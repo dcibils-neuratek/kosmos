@@ -4194,21 +4194,34 @@ function ui.iconbutton(spec)
   v.h = v.h > 0 and v.h or 26
   v.focusable = not v.disabled
 
+  --
+  -- `glyph`: the icon's size, 15 unless said - quick settings' buttons are
+  -- 34 square with a 19 in them. `ground`: a quiet fill always under it,
+  -- rounded as a control is, the pressed one a shade darker
+  -- (`docs/quicksettings.html`'s `.top button`).
+  --
   function v:draw(g)
-    if self.pressed and not self.disabled then
-      g:fill_round(0, 0, self.w, self.h, theme.line_soft, 6)
+    local glyph = self.glyph or 15
+    local r = self.ground and theme.radius.control or 6
+
+    if self.ground then
+      g:fill_round(0, 0, self.w, self.h,
+                   self.pressed and not self.disabled and theme.lift(self.ground, -14)
+                   or self.ground, r)
+    elseif self.pressed and not self.disabled then
+      g:fill_round(0, 0, self.w, self.h, theme.line_soft, r)
     end
 
     if self.focused and self.keyed then
-      g:frame_round(0, 0, self.w, self.h, theme.ring, 6)
+      g:frame_round(0, 0, self.w, self.h, theme.ring, r)
     end
 
     -- `disabled`, as a button's: shown, so a person can see it will be
     -- there, and fainter, and answering nothing - the IDE's Debug.
     -- `ink`: its own colour, for a header drawn dark whatever the look.
-    g:line_icon((self.w - 15) // 2, (self.h - 15) // 2, self.icon or "more",
+    g:line_icon((self.w - glyph) // 2, (self.h - glyph) // 2, self.icon or "more",
                 self.disabled and theme.line
-                or (self.pressed and theme.text or self.ink or theme.text_dim))
+                or (self.pressed and theme.text or self.ink or theme.text_dim), glyph)
   end
 
   function v:key(c)
@@ -5183,6 +5196,132 @@ function ui.slider(spec)
   function v:mouse(action, x)
     if action == "press" or action == "move" then
       set(self, (x - KNOB // 2) * self.max // math.max(1, span(self)))
+    end
+
+    return true
+  end
+
+  return v
+end
+
+--
+-- **A tile** (`docs/quicksettings.md`, `docs/quicksettings.html`'s
+-- `.tile`): a card 64 high, rounded as a card is, with a line icon, a name,
+-- and one line under the name saying what it is now; on, it takes the
+-- accent ground and the accent's words, off the quiet ground. It is a
+-- switch with more to say than a switch: Wi-Fi on and which network.
+--
+--   ui.tile{ icon = "wifi", name = "Wi-Fi", state = "Home", on = true,
+--            more = true, on_press = function(self) ... end,
+--            on_more = function(self) ... end }
+--
+-- `more` puts a › at its right end, a way into the window behind it, and
+-- a press there is `on_more` while a press anywhere else is `on_press`.
+-- `once`: an action rather than a state (Screenshot) - never drawn on.
+-- The tile does not turn itself on: `on_press` says what the press did,
+-- by setting `on` and `state`, so a tile whose server refuses stays as it
+-- was. Space presses it and Return goes in by the ›, as a keyboard does on
+-- every other control (`hig.md` 14).
+--
+-- The kit's because Preferences' Sound, Network and Bluetooth pages want
+-- the same tile, and Linux, Sandboxes and Packages each draw a card with a
+-- picture, a name and a state line of their own.
+--
+local TILE_H, TILE_MORE = 64, 26
+
+function ui.tile(spec)
+  local v = ui.view(spec)
+  v.control = v.control or "tile"       -- published by name (`window:controls`)
+
+  v.w = v.w > 0 and v.w or 175
+  v.h = v.h > 0 and v.h or TILE_H
+  v.focusable = not v.disabled
+  v.on = v.on or false
+
+  local function on_more_part(self, x)
+    return self.more and x >= self.w - 6 - TILE_MORE
+  end
+
+  function v:draw(g)
+    local lit = self.on and not self.once
+    local ground = lit and theme.accent or ui.quiet_ground()
+    local ink = lit and theme.text_on or theme.text
+    local dim = lit and theme.mix(theme.text_on, theme.accent, 220) or theme.text_dim
+
+    if self.pressed then ground = theme.lift(ground, -14) end
+
+    g:fill_round(0, 0, self.w, self.h, ground, theme.radius.card)
+
+    if self.focused and self.keyed then
+      g:frame_round(0, 0, self.w, self.h, theme.ring, theme.radius.card)
+    end
+
+    g:line_icon(12, (self.h - 19) // 2, self.icon or "app", ink, 19)
+
+    local tx = 12 + 19 + 11
+    local room = self.w - tx - (self.more and (TILE_MORE + 10) or 10)
+    local nh, sh = gfx.height("title"), gfx.height(ui.type("small"))
+    local ty = (self.h - nh - sh) // 2
+
+    g:text(tx, ty, ui.fitted(self.name or "", room, "title"), ink, nil, "title")
+    g:text(tx, ty + nh, ui.fitted(self.state or "", room, ui.type("small")), dim, nil,
+           ui.type("small"))
+
+    if self.more then
+      local mx = self.w - 6 - TILE_MORE
+
+      if self.pressed_more then
+        g:fill_round(mx, (self.h - 46) // 2, TILE_MORE, 46,
+                     lit and 0x28ffffff or 0x14000000, theme.radius.control)
+      end
+
+      g:line_icon(mx + (TILE_MORE - 15) // 2, (self.h - 15) // 2, "forward", ink, 15)
+    end
+  end
+
+  function v:key(c)
+    if self.disabled then return false end
+
+    if c == 32 then
+      if self.on_press then self.on_press(self) end
+      return true
+    end
+
+    if (c == 10 or c == 13) and self.more then
+      if self.on_more then self.on_more(self) end
+      return true
+    end
+
+    return false
+  end
+
+  function v:mouse(action, x, y)
+    if self.disabled then return true end
+
+    local inside = x >= 0 and x < self.w and y >= 0 and y < self.h
+
+    if action == "press" then
+      self.held_more = on_more_part(self, x)
+      self.pressed = not self.held_more
+      self.pressed_more = self.held_more
+    elseif action == "move" then
+      local here = inside and (on_more_part(self, x) == self.held_more)
+
+      self.pressed = here and not self.held_more
+      self.pressed_more = here and self.held_more
+    elseif action == "release" then
+      local fire = inside and (on_more_part(self, x) == self.held_more)
+      local more = self.held_more
+
+      self.pressed, self.pressed_more, self.held_more = false, false, nil
+
+      if fire then
+        if more then
+          if self.on_more then self.on_more(self) end
+        elseif self.on_press then
+          self.on_press(self)
+        end
+      end
     end
 
     return true
@@ -8269,6 +8408,16 @@ ui.code_colours = code_colours
 -- accent, faint, over the sunken colour, worked out from the look.
 function ui.tile_colour()
   return theme.mix(theme.sunken or 0xffffffff, theme.accent or 0xff2d5faf, 120)
+end
+
+--
+-- **The quiet ground** a tile or a button sits on inside a panel - a shade
+-- off the window's own, towards its soft line: `docs/quicksettings.html`'s
+-- `--quiet`, #ebe8e4 on a window of #f6f5f4 with lines of #dedad5, which
+-- is 460 thousandths of the way, and the same in Night to within a unit.
+--
+function ui.quiet_ground()
+  return theme.mix(theme.window, theme.line_soft, 460)
 end
 
 --

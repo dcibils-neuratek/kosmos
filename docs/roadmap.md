@@ -437,7 +437,7 @@ it as the basis for all UX". So:
   Mail with its rework (`astra.md` 3.3), and Diego asked which chosen row
   every sidebar wears. **A3 in 0.12.262** (18.1167): the two-layer
   shadow, built and held to its reference; on by default waits for
-  `frames` on the M700. **A6 designed on 5 December** (`quicksettings.md`, its page and diagram): a Lua program of its own under the strip, the kit's new `ui.tile`, `WIFI_OP_RADIO`; Q1 to Q4 once Diego agrees its five decisions. **Next**: A4, wallpaper glass, while A6 waits. Earlier: A2's sidebars (Sandboxes, the launcher pad, Packages, Mail), one section
+  `frames` on the M700. **A6 designed and agreed on 5 December** (`quicksettings.md`, its page and diagram; every decision as recommended): a Lua program of its own under the strip, the kit's new `ui.tile`, `WIFI_OP_RADIO`. **Q1 built in 0.12.263** (`testing.md` 18.1168): the panel, the tile, the volume and brightness, Do Not Disturb, Screenshot, the power buttons from `kosmosmenu.power_items`, Super A. **Next**: Q2, Wi-Fi and Bluetooth with `WIFI_OP_RADIO`; then Q3, Q4, and A4, wallpaper glass. Earlier: A2's sidebars (Sandboxes, the launcher pad, Packages, Mail), one section
   heading, `ui.empty`.
 - **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149), and
   **D4b, Send Later, in 0.12.245** (18.1150), and **D4c, the signature,

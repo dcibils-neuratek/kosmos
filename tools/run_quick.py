@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+#  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+"""Quick settings (`docs/quicksettings.md`, Q1; drawn in
+`docs/quicksettings.html`).
+
+One boot of the desktop with a sound card and a /Home, driven by QEMU's
+keys and pointer and read back over Telnet:
+
+  1. **Super A opens it**, under the strip at the right, 380 wide, with
+     the volume the audio server holds and Do Not Disturb as the
+     preference has it, and no brightness row on a machine without a
+     backlight.
+  2. **Do Not Disturb's tile** turns it on, in the preference the
+     notification history's switch writes.
+  3. **The volume slider**, pressed at a quarter, sets the audio server's
+     master to a quarter; **the speaker** mutes it.
+  4. **Escape** closes it; opened again it says Do Not Disturb is on, read
+     from the one preference.
+  5. **A press outside** closes it.
+  6. **Screenshot's tile** closes the panel and takes the screen into
+     /Home/Captures, as Print Screen does.
+
+`KEEP_SHOT=path.png` keeps the panel's picture, to be held beside
+`docs/quicksettings.html`.
+
+Usage: run_quick.py IMAGE
+"""
+
+import os
+import random
+import re
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import scratch                                              # noqa: E402
+
+WORK = scratch.directory("quick")
+_DISK = os.path.join(WORK, "disk.img")
+subprocess.run([os.path.join(os.path.dirname(HERE), "build", "host", "lua"),
+                os.path.join(HERE, "kfs.lua"), "create", _DISK, "16"],
+               check=True, capture_output=True, cwd=os.path.dirname(HERE))
+os.environ["KOSMOS_DISK"] = _DISK
+
+import run_screenshot as R                                  # noqa: E402
+import run_servers as S                                     # noqa: E402
+
+# `quick.lua`'s layout: the panel's width and padding, the button and row
+# heights, the gap, a tile's height, and the slider's knob.
+W, PAD, GAP, ROW, BUTTON, TILE_H, KNOB = 380, 14, 12, 40, 34, 64, 16
+
+SOUND = ('local a = use("/Kosmos/Libraries/audio.lua")\n'
+         'local s = a.stats() or {}\n'
+         'print(("SOUND %s %s"):format(tostring(s.master), tostring(s.master_muted)))\n')
+
+RULES = ('local r = fs.read("/Home/Preferences/notifications")\n'
+         'print("RULES dnd=" .. tostring(type(r) == "table" and r.dnd))\n')
+
+CAPTURES = ('for _, e in ipairs(fs.list("/Home/Captures") or {}) do\n'
+            '  print("CAPTURE " .. tostring(e.name or e))\n'
+            'end\n')
+
+
+def main():
+    image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
+    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    sound = ("-audiodev", "wav,id=snd0,path=%s" % os.path.join(WORK, "heard.wav"))
+
+    if R.machine(image) == "x86_64":
+        sound += ("-device", "ich9-intel-hda", "-device", "hda-output,audiodev=snd0")
+    else:
+        sound += ("-device", "virtio-sound-device,audiodev=snd0")
+
+    guest = S.boot(image, telnet, web, extra=sound)
+    checks, fails, said = 0, [], {}
+    keep = os.environ.get("KEEP_SHOT")
+
+    def check(ok, complaint):
+        nonlocal checks
+
+        if ok:
+            checks += 1
+        else:
+            fails.append(complaint)
+
+    def line(pattern, mark, seconds=20):
+        end = time.time() + seconds
+        while time.time() < end:
+            guest._read_available()
+            text = guest.seen[mark:]
+            m = re.search(pattern, text[:text.rfind("\n") + 1])
+            if m:
+                return m
+            time.sleep(0.2)
+        return None
+
+    def keys(down, *names):
+        guest._qmp("input-send-event", {"events": [
+            {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": n}}}
+            for n in names]})
+        time.sleep(0.25)
+
+    def super_a():
+        keys(True, "meta_l")
+        keys(True, "a")
+        keys(False, "a")
+        keys(False, "meta_l")
+
+    def click(x, y):
+        guest.mouse_to(*R._to_tablet(x, y, width, height))
+        time.sleep(0.3)
+        guest.mouse_button(True)
+        time.sleep(0.2)
+        guest.mouse_button(False)
+        time.sleep(0.5)
+
+    def opened(mark):
+        m = line(r"quick: open at (\d+),(\d+) (\d+)x(\d+), volume (\S+), "
+                 r"brightness (\S+), Do Not Disturb (\S+)\r?\n", mark, 40)
+        return m.groups() if m else None
+
+    try:
+        guest.wait_for("wm: window Deskbar at ", "the bar")
+        guest.wait_for("telnetd: on port ", "telnetd listening")
+        session = S.connect(telnet)
+
+        for name, text in (("sound", SOUND), ("rules", RULES), ("captures", CAPTURES)):
+            session.put(text.encode(), "/Temporary/%s.lua" % name)
+
+        width, height, _ = R.parse_ppm(guest.screendump())
+        said["sound before"] = session.run("/Temporary/sound.lua").decode(errors="replace")
+
+        # ---- 1: Super A opens it ----
+        mark = len(guest.seen)
+        super_a()
+        first = opened(mark)
+        said["first"] = first
+        said["window"] = line(r"wm: window Quick Settings at (\S+)", mark, 10)
+
+        if not first:
+            print("Super A, and what the machine said:\n" + guest.seen[mark:][-2500:])
+
+        if first:
+            x, y = int(first[0]), int(first[1])
+            vy = y + PAD + BUTTON + GAP
+            ty = y + PAD + BUTTON + GAP + ROW + GAP
+            tile_w = (W - 2 * PAD - 8) // 2
+            time.sleep(1.0)
+
+            if keep:
+                R.write_png(keep, guest.screendump())
+
+            # ---- 2: Do Not Disturb's tile ----
+            mark = len(guest.seen)
+            click(x + PAD + tile_w // 2, ty + TILE_H // 2)
+            said["dnd"] = line(r"quick: Do Not Disturb (on|off)\r?\n", mark, 10)
+            said["rules"] = session.run("/Temporary/rules.lua").decode(errors="replace")
+
+            # ---- 3: the volume at a quarter, then muted ----
+            slider_x = x + PAD + BUTTON + 8
+            slider_w = W - 2 * PAD - BUTTON - 8 - 50
+            click(slider_x + KNOB // 2 + (slider_w - KNOB) // 4, vy + ROW // 2)
+            time.sleep(1.0)
+            said["sound quarter"] = session.run("/Temporary/sound.lua").decode(errors="replace")
+
+            mark = len(guest.seen)
+            click(x + PAD + BUTTON // 2, vy + ROW // 2)
+            said["mute"] = line(r"quick: muted (on|off)\r?\n", mark, 10)
+            said["sound muted"] = session.run("/Temporary/sound.lua").decode(errors="replace")
+
+            # ---- 4: Escape closes it; opened again, Do Not Disturb is on ----
+            mark = len(guest.seen)
+            keys(True, "esc")
+            keys(False, "esc")
+            said["escaped"] = line(r"wm: closed Quick Settings", mark, 10)
+
+            mark = len(guest.seen)
+            super_a()
+            said["again"] = opened(mark)
+
+            # ---- 5: a press outside closes it ----
+            mark = len(guest.seen)
+            click(width // 3, height // 2)
+            said["outside"] = line(r"wm: closed Quick Settings", mark, 10)
+
+            # ---- 6: Screenshot's tile ----
+            mark = len(guest.seen)
+            super_a()
+            third = opened(mark)
+
+            if third:
+                x, y = int(third[0]), int(third[1])
+                ty = y + PAD + BUTTON + GAP + ROW + GAP
+                mark = len(guest.seen)
+                click(x + PAD + tile_w + 8 + tile_w // 2, ty + TILE_H // 2)
+                said["shot asked"] = line(r"quick: a screenshot asked for", mark, 10)
+                said["shot closed"] = line(r"wm: closed Quick Settings", mark, 10)
+                said["shot"] = line(r"screenshot: (/Home/Captures/\S+), (\d+)x(\d+)", mark, 40)
+                said["captures"] = session.run("/Temporary/captures.lua").decode(errors="replace")
+    finally:
+        guest.close()
+
+    def sound_of(text):
+        m = re.search(r"SOUND (\d+) (\w+)", text or "")
+        return (int(m.group(1)), m.group(2)) if m else None
+
+    first = said.get("first")
+    check(first is not None, "Super A did not open quick settings")
+
+    if first:
+        x, y, w = int(first[0]), int(first[1]), int(first[2])
+        check(w == W and x + w == width - 8,
+              "quick settings were not 380 wide with their right edge 8 in from the "
+              "screen's: %r" % (first[:3],))
+        check(30 <= y <= 80, "quick settings were not just under the strip: y %d" % y)
+        before = sound_of(said.get("sound before"))
+        check(before is not None and first[4] == str((before[0] * 100 + 128) // 256),
+              "the volume did not start at the audio server's master: %r against %r"
+              % (first[4], said.get("sound before")))
+        check(first[5] == "none", "a brightness row on a machine with no backlight: %r" % first[5])
+        check(first[6] == "off", "Do Not Disturb did not start off: %r" % first[6])
+
+    check(said.get("window") is not None, "the window manager did not show the panel")
+    check(said.get("dnd") is not None and said["dnd"].group(1) == "on",
+          "Do Not Disturb's tile did not turn it on")
+    check("RULES dnd=true" in (said.get("rules") or ""),
+          "Do Not Disturb was not kept in the notifications' preference: %r" % said.get("rules"))
+
+    quarter = sound_of(said.get("sound quarter"))
+    check(quarter is not None and 56 <= quarter[0] <= 72,
+          "the slider at a quarter did not set the master to about 64: %r"
+          % said.get("sound quarter"))
+    muted = sound_of(said.get("sound muted"))
+    check(said.get("mute") is not None and muted is not None and muted[1] == "true",
+          "the speaker did not mute the master: %r" % said.get("sound muted"))
+
+    check(said.get("escaped") is not None, "Escape did not close quick settings")
+    again = said.get("again")
+    check(again is not None and again[6] == "on",
+          "opened again, quick settings did not say Do Not Disturb was on: %r" % (again,))
+    check(said.get("outside") is not None, "a press outside did not close quick settings")
+
+    check(said.get("shot asked") is not None and said.get("shot closed") is not None,
+          "Screenshot's tile did not close the panel and ask for a screenshot")
+    shot = said.get("shot")
+    check(shot is not None and int(shot.group(2)) == width
+          and os.path.basename(shot.group(1)) in (said.get("captures") or ""),
+          "the screenshot was not taken into /Home/Captures: %r" % (said.get("captures"),))
+
+    if fails:
+        print("FAIL: %d of %d checks on quick settings:" % (len(fails), checks + len(fails)))
+        for f in fails:
+            print("  " + f)
+        return 1
+
+    print("PASS: %d checks on quick settings - Super A opens them under the strip, "
+          "Do Not Disturb kept in its one preference, the volume set and muted in the "
+          "audio server, Escape and a press outside close them, and Screenshot takes "
+          "the screen into /Home/Captures." % checks)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

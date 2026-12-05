@@ -1113,7 +1113,8 @@ scene or the window manager, which every application stands on.
 6. **A6 - quick settings** (agreed), on glass. Drawn already in
    `dock.html`; a feature list, architecture and diagram before code, as
    every new window gets - **designed on 5 December 2026**:
-   `quicksettings.md` (Q1 to Q4, five decisions for Diego),
+   `quicksettings.md` (Q1 to Q4; its five decisions agreed as
+   recommended on 5 December; **Q1 built in 0.12.263**),
    `quicksettings.html`, `quicksettings-architecture.png`. *Test*: `x86-quick`, every tile turned and read
    back.
 7. **A7 - backdrop glass (G2).** *Test*: `x86-scene` composing with and

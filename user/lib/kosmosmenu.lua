@@ -124,6 +124,49 @@ function M.offered()
   return menudata.offered(use("/Kosmos/Libraries/packages.lua").offered_apps(fs))
 end
 
+--
+-- **Lock Screen, Restart and Shut Down**, as rows: the menu's last three,
+-- and quick settings' three buttons at its top right
+-- (`docs/quicksettings.md`), which call this rather than copy it. Each
+-- has `text`, `icon` (a picture for a menu row), `button_icon` (a line icon for
+-- a button), `hint` and `on_choose`; `how.say` is told what is happening.
+--
+function M.power_items(how)
+  return {
+    {
+      -- The lock (`docs/login.md` L3), as Super+L: the window manager's to
+      -- show, since only it owns every key. Its key beside it, as every
+      -- menu row with one has (`hig.md` 4.3).
+      text = "Lock Screen",
+      icon = "passwords",
+      button_icon = "secure",
+      hint = "Super L",
+      on_choose = function()
+        how.say("locking")
+        fs.send("/Running/wm", { type = "lock" })
+      end,
+    },
+    {
+      text = "Restart",
+      icon = "power",
+      button_icon = "restart",
+      on_choose = function()
+        how.say("restarting")
+        fs.send("/Running/wm", { type = "power", action = "restart" })
+      end,
+    },
+    {
+      text = "Shut Down",
+      icon = "power",
+      button_icon = "power",
+      on_choose = function()
+        how.say("shutting down")
+        fs.send("/Running/wm", { type = "power", action = "off" })
+      end,
+    },
+  }
+end
+
 function M.items(sections, how)
   local items = {}
 
@@ -148,36 +191,7 @@ function M.items(sections, how)
   --
   items[#items + 1] = { separator = true }
 
-  -- The lock (`docs/login.md` L3), as Super+L: the window manager's to
-  -- show, since only it owns every key. Its key beside it, as every
-  -- menu row with one has (`hig.md` 4.3).
-  items[#items + 1] = {
-    text = "Lock Screen",
-    icon = "passwords",
-    hint = "Super L",
-    on_choose = function()
-      how.say("locking")
-      fs.send("/Running/wm", { type = "lock" })
-    end,
-  }
-
-  items[#items + 1] = {
-    text = "Restart",
-    icon = "power",
-    on_choose = function()
-      how.say("restarting")
-      fs.send("/Running/wm", { type = "power", action = "restart" })
-    end,
-  }
-
-  items[#items + 1] = {
-    text = "Shut Down",
-    icon = "power",
-    on_choose = function()
-      how.say("shutting down")
-      fs.send("/Running/wm", { type = "power", action = "off" })
-    end,
-  }
+  for _, item in ipairs(M.power_items(how)) do items[#items + 1] = item end
 
   return items
 end

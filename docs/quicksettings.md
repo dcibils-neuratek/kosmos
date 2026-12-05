@@ -11,8 +11,10 @@ only in the Kosmos menu and the launcher pad.
 
 Drawn in `docs/quicksettings.html`; what it stands on in
 `docs/quicksettings-architecture.png`, from
-`docs/quicksettings-architecture.html`. **Designed for Diego to agree; not
-built.**
+`docs/quicksettings-architecture.html`. **Agreed on 5 December 2026**,
+every decision as recommended (Diego: "Yes go ahead with your
+recommendations"). **Q1 built in 0.12.263** (`testing.md` 18.1168); Q2 to
+Q4 to be.
 
 ---
 
@@ -158,7 +160,7 @@ an off one the quiet ground. Sliders are the kit's, 40 high rows.
 
 ## Part 3. Steps
 
-1. **Q1, the tile and the panel**: `ui.tile`; `quick.lua` with the volume,
+1. **Q1, the tile and the panel** - **built in 0.12.263**: `ui.tile`; `quick.lua` with the volume,
    the brightness, Do Not Disturb, the screenshot and the top row; the
    strip's press and Super A. *Test*: `x86-quick` - opens on a press,
    every tile pressed and read back (Do Not Disturb in its preference, the
@@ -175,23 +177,27 @@ an off one the quiet ground. Sliders are the kit's, 40 high rows.
 
 ---
 
-## Decisions for Diego
+## Decisions
 
-1. **What opens it.** *Recommended: any press on the indicators, and
+All five taken as recommended on 5 December 2026: "Yes go ahead with your
+recommendations". Super A was free among the window manager's keys
+(`wm/keys.lua`) and is bound.
+
+1. **What opens it.** *Agreed: any press on the indicators, and
    Super A*, as the drawing has the status button. The clock keeps
    opening the notification history. Today the speaker opens Mixer and
    the network Network; Mixer stays in the Kosmos menu.
-2. **The tiles, and their order.** *Recommended: Wi-Fi, Bluetooth, Do Not
+2. **The tiles, and their order.** *Agreed: Wi-Fi, Bluetooth, Do Not
    Disturb, VPN, Servers, Screenshot* - two to a row, VPN only on a
    machine with one kept. The drawing had six tiles without names; these
    are its six with Do Not Disturb added and the network tile split into
    Wi-Fi.
-3. **Wi-Fi's tile when there is no Wi-Fi.** *Recommended: the tile is the
+3. **Wi-Fi's tile when there is no Wi-Fi.** *Agreed: the tile is the
    network then* - "Wired, 192.168.1.40" - pressing it does nothing, and
    its › opens Network. A machine with neither has no tile.
-4. **Restart and Shut Down, asked or not.** *Recommended: not asked*, as
+4. **Restart and Shut Down, asked or not.** *Agreed: not asked*, as
    the Kosmos menu does today; Shut Down from quick settings is a press
    people make on purpose. (The menu and the pad would change together.)
-5. **Super A.** *Recommended: yes* (`docs/keys.md` puts the desktop's keys
+5. **Super A.** *Agreed: yes* (`docs/keys.md` puts the desktop's keys
    on Super), checked against the window manager's Super keys in Q1; if A
    is taken, the next free letter, said here first.

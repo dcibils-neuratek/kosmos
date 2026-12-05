@@ -269,6 +269,9 @@ suite("x86-switcher", "core", [WM, "app:calc", "app:preferences"],
       "run_switcher.py: Super+Tab panel (lib/wm/switcher.lua) and Alt+Tab, with Calculator/Preferences")
 suite("x86-welcome", "app", ["app:welcome", "lib:changes.lua", "lib:deskbarmenu.lua", "lib:prefs.lua"],
       "run_welcome.py: Welcome's five pages - its files, the menu's applications, What's new")
+suite("x86-quick", "app", ["app:quick", "lib:kosmosmenu.lua", "lib:audio.lua", "lib:backlight.lua",
+                           "lib:prefs.lua", "program:screenshot"],
+      "run_quick.py: quick settings - Super A, Do Not Disturb, the volume and mute, Screenshot")
 suite("x86-shortcuts", "core", [WM, "lib:prefs.lua", "app:terminal", "app:calc", "app:shortcuts"],
       "run_shortcuts.py: the person's global keys from /Home/Preferences/shortcuts, listening windows")
 suite("x86-mediakeys", "core", [WM, "app:terminal", "lib:ui.lua"],

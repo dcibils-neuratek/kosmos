@@ -48390,3 +48390,42 @@ desktop's own number and so proved nothing. x86-player and x86-film-load
 are known flakes, rerun alone with the two; x86-usb-3 failed in the
 whole gate and once more alone, on the speaker's beeps, and passed its 77
 checks the third time.
+
+## 18.1168 Quick settings, Q1
+
+`quicksettings.md` Q1, `astra.md` A6, its five decisions taken as
+recommended on 5 December. `quick.lua` is the panel under the strip:
+the version, the battery on a machine with one, Preferences, and Lock
+Screen, Restart and Shut Down from `kosmosmenu.power_items` - the Kosmos
+menu's own three rows, moved into one function both call; the volume
+slider and its speaker; the brightness on a machine with a backlight;
+and the kit's new `ui.tile` for Do Not Disturb and Screenshot. Super A
+opens it (`wm/keys.lua`, A was free), and so does a press on the
+battery; the speaker and the network move to it in Q4. Four line icons
+were rendered from Lucide for it - `bluetooth`, `brightness`, `camera`,
+`restart` - and only those four kept: this Mac's Chrome draws a few of
+the old ones a pixel apart, and those were left as they were.
+
+`x86-quick` (`tools/run_quick.py`), one boot with a sound card and a
+/Home: Super A opens the panel 380 wide with its right edge 8 in from
+the screen's, under the strip, at the audio server's volume, with no
+brightness row in QEMU; Do Not Disturb's tile writes the one preference
+the notification history's switch writes; the slider pressed at a
+quarter sets the master to about 64 of 256, and the speaker mutes it;
+Escape closes it, and opened again it says Do Not Disturb is on; a
+press outside closes it; Screenshot's tile closes the panel first and
+the screen lands in /Home/Captures. 16 checks. Held beside
+`quicksettings.html`: the tiles and buttons on the drawing's quiet
+ground, a shade darker than the panel (`ui.quiet_ground`, 460
+thousandths from the window towards its soft line), where the first
+picture had them lighter on `raised`.
+
+Seen and left: the Deskbar shows the panel as a program starting for
+the moment before its window, as it does the notification history.
+
+
+The whole gate: 5 of 171 failed, none of them this change's. x86-glass,
+x86-film-load and x86-wifi passed alone; x86-cafesa3d-2 had read a
+screendump short (an empty picture, a `ValueError` in the harness) and
+passed alone; x86-player heard its tone at 993.33 Hz alone once, and its
+25 checks the next time.
