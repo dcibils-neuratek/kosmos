@@ -66,9 +66,9 @@ Since 0.12.257, in order:
   Terminal and both line editors take any; the PS/2 driver's missing
   Right Alt found and mapped.
 
-**Next**: Release 1 (`release1.md` 6) - keys K4 (Preferences' Keyboard
-page),
-time T2-T5 and the clipboard C1-C4, then Wi-Fi's W2, W7 and W8 and
+**Next**: Release 1 (`release1.md` 6) - the clipboard C1-C4 (time T2-T5
+waits on question 16, the ten time decisions; keys K4, Preferences'
+Keyboard page, after phase 1), then Wi-Fi's W2, W7 and W8 and
 Bluetooth's B6 and B3. Waiting on Diego: whether Servers'
 tile is a switch or opens the window (`quicksettings.md`, *A question
 from Q3*); the sidebar's chosen-row style and the radius departures
