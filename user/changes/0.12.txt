@@ -1,3 +1,7 @@
+0.12.256
+This Machine: the machine's name in the large size of its drawing, and so in Preferences' System page.
+LLM Monitor: its figures in the large size every monitor uses.
+
 0.12.255
 System Monitor: the figures and the processor's name in the large sizes of its drawing.
 

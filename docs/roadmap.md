@@ -407,11 +407,16 @@ it as the basis for all UX". So:
   window and moved to a step, the list shrinking with each. **System
   Monitor's two in 0.12.255** (18.1160): a tile's kind in the title face,
   its figures and the processor's model in `display`, the drawing's 22
-  and 21. Five left: This Machine's cards, LLM Monitor, Preferences'
-  scale preview, `ui.models`, JetSki's start page.
-- **Found on the way**: System Monitor's CPU page cuts the last word of
-  Activity by core's legend ("Id" for idle) in a window of its opening
-  width - `hig.md` 11, rule 6.
+  and 21. **The rest in 0.12.256** (18.1161): This Machine's name and
+  Preferences' System page's in `display`, as the drawing's 24; LLM
+  Monitor's figures and `ui.meter_card`'s model in `display`; This
+  Machine's group names in `caption`. **The type scale is in every
+  window**; the list keeps two letters drawn as pictures, the look's
+  thumbnail and JetSki's letter tiles.
+- **Found on the way**, both `hig.md` 11, rule 6 (never cut a word):
+  System Monitor's CPU page cuts the last word of Activity by core's
+  legend ("Id" for idle) in a window of its opening width; and
+  Preferences' sidebar shows "Wallpaper & Screensa..." at its width.
 - **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149), and
   **D4b, Send Later, in 0.12.245** (18.1150), and **D4c, the signature,
   in 0.12.246** (18.1151), and **D5a, Mail Settings, in 0.12.247**

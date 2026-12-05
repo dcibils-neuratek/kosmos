@@ -2254,7 +2254,7 @@ local function bare_row(it, cx, y, width)
   end
 
   local m = machine or {}
-  local face = ui.sized("title", 25)
+  local face = ui.type("display")   -- the machine's name, as This Machine draws it
   local h = 4 + HERO_PIC + 8 + gfx.height(face) + gfx.height() + 18
   local v = ui.view{ x = cx, y = y, w = width, h = h }
 

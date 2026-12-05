@@ -270,7 +270,7 @@ local function heading(g, x, y, left, right, colour)
   ui.group_heading(g, x, y, M.inner, L.group, left, right, colour)
 end
 
-local BIG = ui.sized("title", 24)
+local BIG = ui.type("display")   -- a tile's number (`hig.md` 11a)
 
 -- A tile: what it is small at the top, the number large, a line under it.
 local function tile(g, x, y, w, key, value, unit, line)

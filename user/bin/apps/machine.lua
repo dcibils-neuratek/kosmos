@@ -642,7 +642,8 @@ function hero:draw(g)
 
   local facts = ("%s%s"):format(other ~= "" and (other .. " \u{b7} ") or "", cpu.arch or "?")
   local room = self.w - tx - L.page_side
-  local face = ui.sized("title", 24)
+  -- The drawing's 24 (`docs/machine.html`), the type scale's `display`.
+  local face = ui.type("display")
   local y = (self.h - gfx.height(face) - gfx.height()) // 2
 
   g:text(tx, y, ui.fitted(model, room, face), theme.text, theme.raised, face)
@@ -728,7 +729,7 @@ cards = ui.view{ x = 0, y = TOP, w = W, h = H - TOP,
 cards.top = 0
 
 local small = ui.type("caption")
-local kind_face = ui.sized("label", 12, "semibold")
+local kind_face = ui.type("caption")   -- a group's name over its cards
 
 -- A card is as tall as what is in it: the name, the place, the driver and
 -- the line of what it is doing.

@@ -60,14 +60,10 @@ check(theme.fonts.text.px == 18 and theme.fonts.title.px == 18 and theme.fonts.h
 -- Every literal size, held to the list. Each entry is a file and how many
 -- literal calls it may have, and why.
 local ALLOWED = {
-  -- Still to be put beside their windows and moved onto a step
-  -- (`roadmap.md`, A1): their sizes sit between two steps, so moving them
-  -- changes what is drawn.
-  ["user/bin/apps/machine.lua"]        = { 2, "title 24, a card's figure; label 12 semibold, a kind" },
-  ["user/bin/apps/llmmon.lua"]         = { 1, "title 24, the model's figure" },
-  ["user/bin/apps/preferences.lua"]    = { 2, "title 15 and 25, the scale's preview" },
-  ["user/lib/ui.lua"]                  = { 1, "title 24, the model face of ui.models" },
-  ["user/installed/JetSki/startpage.lua"] = { 1, "title 26, the start page's clock" },
+  -- A letter drawn as a picture, its size the picture's: the look's
+  -- thumbnail in Preferences, and JetSki's start page's letter tiles.
+  ["user/bin/apps/preferences.lua"]    = { 1, "title 15, the K on the Kosmos look's thumbnail" },
+  ["user/installed/JetSki/startpage.lua"] = { 1, "title 26, a site's letter on its tile" },
 }
 
 -- The monospace face is outside the scale: the terminal, Log View and a

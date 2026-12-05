@@ -6263,11 +6263,11 @@ end
 --   rates     or, in their place, columns side by side, each `{ value,
 --             caption, colour }` - the value large in its colour and the
 --             caption small under it: Network Monitor's in and out
---   model_face  the model's face (the title's at 24)
+--   model_face  the model's face (the type scale's `display`)
 --
 function ui.meter_card(g, x, y, w, h, spec)
   local size = spec.size or 56
-  local big = spec.model_face or ui.sized("title", 24)
+  local big = spec.model_face or ui.type("display")
   local pad, gap = spec.inline and 14 or 20, spec.inline and 12 or 20
 
   g:fill_round(x, y, w, h, theme.raised, ui.layout.card_r)

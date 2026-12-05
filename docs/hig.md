@@ -405,7 +405,7 @@ Drawn with `ui.type("small")`. A step follows the look's face for its
 role, and its size is the same in every look. The monospace face keeps
 the sizes a person chooses in the terminal and Log View.
 `tools/test_typescale.lua` fails on a size written into a `ui.sized` call
-outside the few still to be moved (`roadmap.md`, A1).
+outside two letters drawn as pictures, at their picture's size.
 
 ---
 

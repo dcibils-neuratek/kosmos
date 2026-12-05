@@ -48257,3 +48257,16 @@ themselves out from `gfx.height`, and looked at after: the overview's
 "4%" stands above its "busy", and the processor's name heads its page.
 The list is five files.
 
+## 18.1161 The type scale in every window
+
+The last sizes of their own moved onto `hig.md` 11a, each looked at in
+QEMU after. This Machine's name, the drawing's 24 (`docs/machine.html`),
+and the same name on Preferences' System page are `display`; LLM
+Monitor's tile figures and `ui.meter_card`'s model face, which System
+Monitor's GPU, Disks and Network pages take by default, are `display`;
+This Machine's group names, label 12 asked for in a semibold the label
+face has no file for, are `caption`. Nothing cut, the rows under each
+following its height. `tools/test_typescale.lua`'s list keeps two: the K
+on the Kosmos look's thumbnail and JetSki's letter tiles, letters drawn
+as pictures at the picture's size.
+
