@@ -48479,3 +48479,18 @@ Servers. The VPN is never turned on: a tunnel to an endpoint that
 answers nothing would take the Telnet session with it. Held beside the
 drawing: the six tiles, three lit, as `quicksettings.html` has them.
 
+## 18.1171 Quick settings, Q4
+
+`quicksettings.md` Q4. A press on the strip's speaker or network opens
+quick settings, as one on the battery has since Q1, on the bar and on the
+dock's strip; Mixer and Network were what they opened, and Mixer stays in
+the Kosmos menu. `opens`, the Deskbar's helper for launching a program
+from an indicator, had no caller left and went. The Deskbar now says
+where it drew the speaker (`deskbar: the speaker at X`), once each time
+it moves, as it does the bell's.
+
+`x86-quick` (25 checks) presses the speaker at that place, in the bar the
+window manager placed, finds the panel open and closes it with Escape.
+The first run found the harness's desktop draws the bar rather than the
+strip, which had the only line saying where the speaker was; both say it
+now.

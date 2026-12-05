@@ -1365,6 +1365,12 @@ function bar:draw(g)
     x = x - PAD - LINE
     g:line_icon(x, ly, muted and "muted" or "sound", (theme.strip_text or theme.tab_text), LINE)
     self.volume_x = x
+
+    -- Said when it moves, as the strip's is, so a suite can press it.
+    if self.speaker_said ~= x then
+      self.speaker_said = x
+      print(("deskbar: the speaker at %d"):format(x))
+    end
   else
     self.volume_x = nil
   end
@@ -1633,10 +1639,6 @@ end
 --
 local bar_task
 
-local function opens(program)
-  return function() fs.send("/Running/wm", { type = "launch", program = program }) end
-end
-
 --
 -- **System Monitor on its Overview** (`docs/sysmonitor.md` S3, inventory
 -- row 103): the meters say how busy the machine is from the corner of an
@@ -1675,11 +1677,11 @@ end
 
 local function bar_target(self, x)
   if self.volume_x and x >= self.volume_x - 4 and x < self.volume_x + LINE + 4 then
-    return "volume", opens("/Kosmos/Apps/mixer.lua")
+    return "volume", open_quick
   end
 
   if self.network_x and x >= self.network_x - 4 and x < self.network_x + LINE + 4 then
-    return "network", opens("/Kosmos/Apps/network.lua")
+    return "network", open_quick
   end
 
   if self.vpn_x and x >= self.vpn_x - 4 and x < self.vpn_x + LINE + 4 then
@@ -2760,6 +2762,12 @@ if DOCKED then
       x = x - LINE
       g:line_icon(x, ly, heard.muted and "muted" or "sound", ink, LINE)
       self.volume_x = x
+
+      -- Said when it moves, as the bell is, so a suite can press it.
+      if self.speaker_said ~= x then
+        self.speaker_said = x
+        print(("deskbar: the speaker at %d"):format(x))
+      end
       x = x - 14
     end
 
@@ -2827,8 +2835,8 @@ if DOCKED then
     local reach, reach_act = reach_at(strip, x)
 
     if reach then return reach, reach_act end
-    if near(strip.volume_x) then return "volume", opens("/Kosmos/Apps/mixer.lua") end
-    if near(strip.network_x) then return "network", opens("/Kosmos/Apps/network.lua") end
+    if near(strip.volume_x) then return "volume", open_quick end
+    if near(strip.network_x) then return "network", open_quick end
     if near(strip.vpn_x) then return "vpn", function() vpn_menu(strip.vpn_x) end end
     if strip.usb_x and x >= strip.usb_x - 6 and x < strip.usb_x + LINE + 20 then return "usb", open_usb end
     if near(strip.battery_x) then return "battery", open_quick end

@@ -29,6 +29,8 @@ Q3, with a VPN kept on the disk: its tile names it, off, and its › opens
 Network on the VPN page; Servers counts the Telnet server the harness
 runs, and its tile opens Servers.
 
+Q4: a press on the strip's speaker opens them too.
+
 `KEEP_SHOT=path.png` keeps the panel's picture, to be held beside
 `docs/quicksettings.html`.
 
@@ -243,6 +245,21 @@ def main():
             click(width // 3, height // 2)
             said["outside"] = line(r"wm: closed Quick Settings", mark, 10)
 
+            # ---- Q4: the strip's speaker opens them ----
+            bars = re.findall(r"wm: window Deskbar(?: strip)? at (\d+),(\d+) (\d+)x(\d+)", guest.seen)
+            speakers = re.findall(r"deskbar: the speaker at (\d+)", guest.seen)
+
+            if bars and speakers:
+                bx, by, _, bh = (int(v) for v in bars[-1])
+                mark = len(guest.seen)
+                click(bx + int(speakers[-1]) + 9, by + bh // 2)
+                said["speaker"] = opened(mark)
+                keys(True, "esc")
+                keys(False, "esc")
+                line(r"wm: closed Quick Settings", mark, 10)
+            else:
+                print("no bar or no speaker said: %r %r" % (bars[-1:], speakers[-1:]))
+
             # ---- 6: Screenshot's tile ----
             mark = len(guest.seen)
             super_a()
@@ -359,6 +376,8 @@ def main():
     check(again is not None and again[6] == "on",
           "opened again, quick settings did not say Do Not Disturb was on: %r" % (again,))
     check(said.get("outside") is not None, "a press outside did not close quick settings")
+    check(said.get("speaker") is not None,
+          "a press on the strip's speaker did not open quick settings")
 
     check(said.get("shot asked") is not None and said.get("shot closed") is not None,
           "Screenshot's tile did not close the panel and ask for a screenshot")

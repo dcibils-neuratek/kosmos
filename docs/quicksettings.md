@@ -14,7 +14,7 @@ Drawn in `docs/quicksettings.html`; what it stands on in
 `docs/quicksettings-architecture.html`. **Agreed on 5 December 2026**,
 every decision as recommended (Diego: "Yes go ahead with your
 recommendations"). **Q1 built in 0.12.263** (`testing.md` 18.1168), **Q2 in
-0.12.264** (18.1169), **Q3 in 0.12.265** (18.1170); Q4 to be.
+0.12.264** (18.1169), **Q3 in 0.12.265** (18.1170), **Q4 in 0.12.266** (18.1171).
 
 ---
 
@@ -171,10 +171,13 @@ an off one the quiet ground. Sliders are the kit's, 40 high rows.
    simulated radio off and on and reads the state; `x86-quick` the tiles.
 3. **Q3, VPN and Servers** - **built in 0.12.265**, and Network and Servers opened on a page.
    *Test*: `x86-quick` with a VPN kept and with one server on.
-4. **Q4, the other places drop what moved**: the strip's speaker and
-   network open quick settings rather than Mixer and Network (Mixer stays
-   in the menu and behind Sound's ›). *Test*: `x86-display` presses the
-   speaker and finds the panel.
+4. **Q4, the other places drop what moved** - **built in 0.12.266**: the strip's speaker and
+   network open quick settings rather than Mixer and Network, on the bar
+   and on the dock's strip alike. Mixer stays in the Kosmos menu, under
+   Media & Graphics; the sound row has no › in the drawing, so none was
+   added. *Test*: `x86-quick` presses the speaker where the Deskbar says
+   it drew it, and finds the panel (the design named `x86-display`; the
+   quick settings' own suite already boots with a sound card).
 
 ---
 
@@ -197,8 +200,8 @@ recommendations". Super A was free among the window manager's keys
 
 1. **What opens it.** *Agreed: any press on the indicators, and
    Super A*, as the drawing has the status button. The clock keeps
-   opening the notification history. Today the speaker opens Mixer and
-   the network Network; Mixer stays in the Kosmos menu.
+   opening the notification history. The speaker opened Mixer and the
+   network Network until Q4; Mixer stays in the Kosmos menu.
 2. **The tiles, and their order.** *Agreed: Wi-Fi, Bluetooth, Do Not
    Disturb, VPN, Servers, Screenshot* - two to a row, VPN only on a
    machine with one kept. The drawing had six tiles without names; these
