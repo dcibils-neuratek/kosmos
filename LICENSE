@@ -127,6 +127,14 @@ Vendored third-party code keeps its own licence, which travels beside it:
       as word graphs tools/dic2kd.py makes, and where they came from and
       their sums are in README.kosmos.md
 
+  Keyboard layouts from xkeyboard-config, libX11 and xorgproto
+      assets/xkb/: xkeyboard-config 2.48's symbols and keycodes, under the
+      MIT-style terms in COPYING; libX11 1.8.14's Compose.pre, under
+      compose/COPYING; and xorgproto 2026.1's keysymdef.h, under
+      keysyms/COPYING. tools/xkb2keys.py makes the layouts' .keys files
+      from them, and where they came from and their sums are in
+      README.kosmos.md
+
   Lucide's icons, by Lucide Icons and Contributors, ISC
       assets/icons/lucide/, under the LICENSE beside them, which also
       gives the MIT terms of the icons derived from Feather, by Cole

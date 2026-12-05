@@ -255,8 +255,9 @@ in whichever order question 2 says.
 - **Why**: a stranger outside the US types the wrong characters from the
   first key, and today every keyboard is turned into characters by one US
   table inside the kernel.
-- **State**: agreed 30 November, not built. Diego still has to say which
-  three characters his key left of 1 prints.
+- **State**: agreed 30 November. K1, the Keymap Kit on the Mac, built 5
+  December (`testing.md` 18.1180); K2 and K3 next. Diego still has to say
+  which three characters his key left of 1 prints.
 - **Size**: L. **Depends on**: nothing.
 
 ### R1-6. Date, time and zone

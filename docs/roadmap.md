@@ -13536,7 +13536,8 @@ Media Kit format, GIF, WebP (built, 0.12.160, `docs/pictures.md`), HEIC (route 1
 build, then the lock screen. **(1) keys and (4) search AGREED on 30
 November 2026**, every decision as recommended (Diego: "Go ahead with
 your recommendations"; `docs/keys.md`, `docs/search.md`) - but for which
-caps his key left of 1 prints, asked again - and JetSki's History list
+caps his key left of 1 prints, asked again; **keys' K1 done** (5 December,
+the Keymap Kit on the Mac, `testing.md` 18.1180) - and JetSki's History list
 agreed as drawn (`docs/jetskihistory.html`). Write R1, Mail N1 and the web platform after;
 the laptop's Wi-Fi, touchpad and sleep a season of their own.
 **Three of them next, after the VPN** (Diego, 28 November 2026: "After

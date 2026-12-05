@@ -11,7 +11,8 @@ architecture, the steps and the decisions. `keys.html` is Preferences'
 Keyboard page and the Super keys as they would look, and
 `keys-architecture.png` is the picture of what it stands on. Written on 29
 November 2026; agreed 30 November 2026, every decision as recommended but
-the keyboard question (decision 3), asked again; not built.
+the keyboard question (decision 3), asked again. K1 built on 5 December
+2026 (`testing.md` 18.1180); K2 onward to be.
 
 The review before 0.12.0 named the cause (`review.md`, *Rethink*, *How a
 key reaches an application*): one decision, a key turned into a character
@@ -275,7 +276,10 @@ The rules, which the kit holds and the tests check, as Windows and X both
 do them:
 
 - a dead key then a letter it combines with: the combined letter (´ e → é);
-- a dead key then Space: the accent by itself (´ Space → ´);
+- a dead key then Space: the accent by itself (´ Space → ´) - what
+  Compose.pre gives for the dead key twice, since for Space it gives an
+  apostrophe after dead_acute and a quotation mark after dead_diaeresis,
+  where Windows types ´ and ¨;
 - a dead key twice: the accent by itself (´ ´ → ´);
 - a dead key then a letter it does not combine with: the accent, then the
   letter (´ x → ´x);
@@ -449,7 +453,16 @@ watch, outside it.
 Each leaves a permanent test, and each suite names its subjects in
 `tools/suite_subjects.py`.
 
-- **K1 - The Keymap Kit, on the Mac.** `user/kits/keymap/`: the `.keys`
+- **K1 - The Keymap Kit, on the Mac. Built** (5 December 2026, `testing.md`
+  18.1180): `test_keymap`, 3191 checks, in the `host` suite. What building
+  it found: xkb's rules put `pc(pc105)` under every layout, and that is
+  where Escape, Tab, Backspace, Return, Delete, Space and the Spanish
+  keyboard's `<` key come from, so `symbols/pc` is vendored too and its
+  character keys read; a key with one level types it with any modifier
+  (xkb's ONE_LEVEL); two keysyms can be one character in Compose.pre
+  (`plus` and `KP_Add`), and the first is kept. AddressSanitizer hangs on
+  this Mac, so the fuzzed files end where an unmapped page begins.
+  The step as agreed: `user/kits/keymap/`: the `.keys`
   parser, `struct keymap`, the state (Shift, Caps Lock, AltGr, Control,
   Alt, Super), the dead keys, repeat as a function of time handed in.
   `tools/xkb2keys.py` and `assets/xkb/` (xkeyboard-config's `symbols/latam`,

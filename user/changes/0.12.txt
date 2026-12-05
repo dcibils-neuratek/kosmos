@@ -1,3 +1,6 @@
+0.12.275
+Keyboard: the Keymap Kit types Latin American, Spanish, US and US international from xkeyboard-config's own files, dead keys included; not yet used by the system.
+
 0.12.274
 Banners: a notification slides in from the right.
 

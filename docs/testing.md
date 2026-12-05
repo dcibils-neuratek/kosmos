@@ -48730,3 +48730,54 @@ The whole gate at 0.12.274: 176 suites in 1066 s, two failed - `x86-irc`
 (1 of 28 checks on `chatd`) and `x86-player` (1 of 25 on an album), both
 known flakes that passed run alone (138 s); `x86-usb-3` failed once and
 passed on its retry.
+
+## 18.1180 The Keymap Kit, on the Mac (K1)
+
+`docs/keys.md` K1. A key's place and whether it went down or up, in; what
+it typed, out - in C, freestanding, so the console server can carry it in
+K2. A layout is a `.keys` file a person can read, made at build time from
+xkeyboard-config 2.48's own files by `tools/xkb2keys.py` (`assets/xkb/`,
+vendored unmodified with libX11's `Compose.pre` and xorgproto's
+`keysymdef.h`, each tarball's signature checked). Four layouts: `latam`,
+`es`, `us`, `us-intl` - 54 keys each, and 325, 408, 0 and 489 dead-key
+combinations.
+
+`test_keymap` (3191 checks, in `host`, 0.2 s) holds the kit to a second
+reading of the same files, `tools/xkbref.py`, which shares no code with
+`xkb2keys.py`: it finds keys in xkb's `keycodes/evdev` rather than the
+kit's table and decides levels from xkb's key types as a table, where the
+kit flips Shift. Every key of the four layouts at four levels with Caps
+Lock off and on - 1512 - types what xkb says, and all 1242 combinations
+make what Compose says. Then the kit's 55 names held to `keycodes/evdev`;
+the five dead-key rules on Latin American, Shift not ending a dead key,
+and a second dead key typing the first; K3's line "¿Qué año? ¡Pingüino!
+<a@b.com> {x}" typed by key; chords (Control, Super, Right Alt as AltGr on
+Latin American and as Alt on US); repeat as a function of time - none
+before 500 ms, one at 500, the next 33 ms on, one rather than a burst for
+a caller seconds late, none for a dead key or a modifier; a layout handed
+over whole and checked by its bounds, six damaged copies refused;
+eighteen bad files refused at the right line; and 20,000 mangled files.
+
+The fuzz cannot use AddressSanitizer, which hangs before `main` on this
+Mac (the tree's tests use UBSan alone): each file is copied to end where
+a page mapped with no access begins, so a read one byte past it faults.
+
+Building it found three things xkb does that the plan did not say. The
+rules put `pc(pc105)` under every layout, and Escape, Tab, Backspace,
+Return, Delete, Space and the Spanish keyboard's `<` key come from it, so
+`symbols/pc` is vendored and its keys that type a character are read. A
+key with one level types it with any modifier (ONE_LEVEL; Shift Space was
+nothing). And `plus` and `KP_Add` are one character to Compose, which made
+two combinations with one key and the file out of order.
+
+Controls, each from a scratch copy: Caps Lock ignored fails 288 checks;
+`word()` reading one byte past its line dies on the guard page (a BUS
+fault on a read); AD05 numbered as AD06 fails 2395; a `.keys` file giving
+AltGr e as ¢ where xkb says € fails 4.
+
+The whole gate at 0.12.275: 163 suites in 976 s, 161 passed. `x86-film-load`
+is a known flake; `host` hung twice at `test_llmdot_x86`, which runs under
+Rosetta and sat in state U beyond any signal - the Rosetta wedge only a
+restart of the Mac clears - before it reached `test_keymap`. Run outside
+the suite, `test_keymap` passes its 3191 checks and `test_licences` its 89.
+`host` runs whole again after the restart.
