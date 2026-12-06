@@ -49233,3 +49233,23 @@ had filled (ENOSPC on a screendump; twelve leftover suite folders of
 - **`x86-player`, `x86-irc`, `x86-glass`, `x86-usb-3`**: passed when run
   again - a tone a few hertz off under load, replayed lines read a moment
   early, a boot that did not reach its prompt in 150 s.
+
+## 18.1191 Wi-Fi joined over the real radio, and Terminal's menu as drawn (0.12.287)
+
+Two lanes folded in. **W7's join over the dongle**: one ring between
+`wifid` and xhci for frames and the radio's requests in order (TUNE, KEY,
+JOIN, LEAVE, FRAME in `wifiring.h`), so message 4 of the handshake leaves
+before the pairwise key is installed; keys in the RTL8188EU's CAM, CCMP
+done by the chip; the radio the network stack's USB wire while joined.
+`test_rtl8xxxu` holds the join, leave and key sequences to Linux's writes
+(379 checks; three mutations each fail two). Not yet run on the M700.
+**Terminal's ⋮ menu** to `hig.html`: New Window and Clear as tiles, Copy
+and Paste with Control-Shift's keys, Text Size stepped in place
+(`textsize.lua`'s `row()`), Help and Shortcuts at the foot (`test_shell`
+827 checks, `test_textsize` 26).
+
+The gate failed four suites with three lanes compiling on the Mac beside
+it - `x86-usb-3` (QEMU handed the speaker's transfers back up to 110 ms
+late), `x86-player` (a tone at 979 Hz), `x86-clipboard-4` (keys to a
+window opening as the check pressed them) and `x86-display-4` - and all
+four passed run again on their own, 134 to 156 s each.

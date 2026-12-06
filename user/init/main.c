@@ -81,7 +81,8 @@ void intelgpu_server(long console, long endpoint);
 bool amdgpu_server(long console, long endpoint);   /* false: no AMD GPU */
 void xhci_server(long console, long blocks, long writes, long frames,
                  long camera, long midi, long notify, long usb, long hci,
-                 long bluetooth, long pads, long audio, long audio_ring);
+                 long bluetooth, long pads, long audio, long audio_ring,
+                 long wifi_radio, long wifi_station);
 
 /* The Bluetooth host stack (`bluetooth.md` B2): the console's endpoint,
  * its own - `/Devices/bluetooth`, which its transport pulses too - and the
@@ -89,7 +90,11 @@ void xhci_server(long console, long blocks, long writes, long frames,
  * door, where a paired device's link key is kept (B7), or -1. */
 void bluetooth_server(long console, long endpoint, long transport, long keyring);
 void e1000_server(long console, long frames);
-void wifid_server(long console, long control, long frames);
+/* The Wi-Fi station (`docs/wifi.md`): the console's endpoint, its own -
+ * `/Devices/wifi`, which a real radio's driver pulses too - the simulated
+ * radio's frames, and the real radio's door in the USB driver
+ * (`wifiring.h`), or -1. */
+void wifid_server(long console, long control, long frames, long radio);
 bool iwx_server(long console);
 bool tg3_server(long console, long frames);        /* false: no Broadcom 57765 class */
 void ahci_server(long console, long disks, long writes);
@@ -1926,7 +1931,11 @@ int main(unsigned long arg)
 
     if (arg == ROLE_XHCI) {
         named("xhci");
-        xhci_server(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+        /* The last two, the Wi-Fi radio's door and the station's
+         * `/Devices/wifi` (`wifiring.h`), only where init handed them. */
+        xhci_server(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+                    kosmos_cap_check(13) == 0 ? 13 : -1,
+                    kosmos_cap_check(14) == 0 ? 14 : -1);
     }
 
     if (arg == ROLE_BLUETOOTH) {
@@ -1937,7 +1946,7 @@ int main(unsigned long arg)
 
     if (arg == ROLE_WIFI) {
         named("wifid");
-        wifid_server(0, 1, 2);
+        wifid_server(0, 1, 2, kosmos_cap_check(3) == 0 ? 3 : -1);
         kosmos_exit(0);             /* never into init's chunk below */
     }
 

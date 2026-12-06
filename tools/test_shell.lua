@@ -1990,7 +1990,22 @@ do
   function fui.window()
     twin = { origin_x = 0, origin_y = 0 }
     function twin.add() end
-    function twin.open_menu() end
+    function twin.open_menu(_, x, y, items) twin.context = items end
+    function twin.open_app_menu(_, button, items) twin.dots = { button = button, items = items } end
+    -- The kit's Edit rows (`ui.EDIT_ROWS`), dimmed as the window answers.
+    function twin.edit_items(self)
+      local out = {}
+
+      for _, r in ipairs({ { "cut", "Cut", "Ctrl X" }, { "copy", "Copy", "Ctrl C" },
+                           { "paste", "Paste", "Ctrl V" }, { "selectall", "Select All", "Ctrl A" } }) do
+        out[#out + 1] = { edit = r[1], text = r[2], hint = r[3],
+                          disabled = (self.edit_can and not self.edit_can(self, r[1])) or nil }
+      end
+
+      return out
+    end
+    -- The kit's merge, as a window that never calls it would see it.
+    function twin.with_edit_items(_, items) return items end
     function twin.run() end
     function twin.close(self) self.closed = true end
     return twin
@@ -1999,6 +2014,7 @@ do
   function fui.view(o) tview = o return o end
   function fui.iconbutton(o) return o end
   function fui.header(o) theader = o return o end
+  function fui.shortcuts_foot() return { foot = "right", text = "Shortcuts", line = "keyboard" } end
   -- The kit's selection (clipboard C4), as an empty one: this suite holds
   -- the shell, and the selection is held by `x86-select` in a real window.
   function fui.selection()
@@ -2016,7 +2032,9 @@ do
 
   local ftextsize = { new = function()
     return { face = function() return "mono" end, size = function() return 16 end,
-             items = function() return {} end }
+             items = function() return {} end,
+             row = function() return { text = "Text Size", value = function() return "16" end,
+                                       from_textsize = true } end }
   end }
 
   local saved_use = use
@@ -2142,6 +2160,106 @@ do
 
   type_keys("upper <<EOF\rsea\rEOF\r")
   shows("> sea\n> EOF\nSEA", "a here-document typed line by line, PS2 and all, into a program")
+
+  --
+  -- **⋮, as `docs/hig.html` draws the Terminal's** (`hig.md` 4.2): two
+  -- tiles, Copy and Paste with the Terminal's Control-Shift keys under
+  -- Edit and no Cut, Text Size stepped in place under View, and Help and
+  -- Shortcuts in the footer.
+  --
+  local function dots()
+    twin.dots = nil
+    theader.right[1].on_click()
+    return twin.dots and twin.dots.items or {}
+  end
+
+  local function find_item(items, text, kind)
+    for i, it in ipairs(items) do
+      if it.text == text and (kind == nil or it[kind]) then return it, i end
+    end
+  end
+
+  local m = dots()
+  same(twin.dots and twin.dots.button, theader.right[1], "⋮ opens from the header's last control")
+  same({ m[1] and m[1].tile and m[1].text, m[2] and m[2].tile and m[2].text, m[3] and m[3].tile },
+       { "New Window", "Clear", nil }, "⋮'s tiles are New Window and Clear, and only those")
+
+  local _, edit_at = find_item(m, "Edit", "heading")
+  local copy, copy_at = find_item(m, "Copy")
+  local paste_row, paste_at = find_item(m, "Paste")
+  local _, view_at = find_item(m, "View", "heading")
+  local tsize, tsize_at = find_item(m, "Text Size")
+
+  check(edit_at and copy_at and paste_at and view_at and tsize_at
+        and edit_at < copy_at and copy_at < paste_at and paste_at < view_at and view_at < tsize_at,
+        "Edit holds Copy then Paste, and View holds Text Size after it")
+  same({ copy and copy.hint, paste_row and paste_row.hint }, { "Ctrl Shift C", "Ctrl Shift V" },
+       "Copy and Paste carry the Terminal's own keys")
+  check(find_item(m, "Cut") == nil, "there is no Cut: the scrollback cannot be cut")
+  check(copy and copy.disabled == true, "Copy is dimmed with nothing selected")
+  check(m.edit_merged == true, "the kit is told its Edit rows are in already")
+  check(tsize and tsize.from_textsize == true and tsize.value and tsize.value() == "16"
+        and not tsize.submenu, "Text Size is the size kit's stepped row, not a submenu")
+  check(find_item(m, "Colours") and find_item(m, "Colours").submenu ~= nil, "the colour schemes stay, under View")
+
+  local help_row = find_item(m, "Help")
+  local shortcuts = find_item(m, "Shortcuts")
+  local count = #m
+
+  check(help_row and help_row.foot == "left" and not help_row.disabled,
+        "Help is the footer's left link, live at an empty prompt")
+  check(shortcuts and shortcuts.foot == "right", "Shortcuts is the footer's right link")
+  check(m[count] == shortcuts and m[count - 1] == help_row, "the footer is the panel's last line")
+
+  -- `clear` typed and Clear chosen are one thing.
+  type_keys("echo by-command\r")
+  type_keys("clear\r")
+  check(not screen():find("by-command", 1, true), "clear typed clears the lines")
+
+  -- Clear, from its tile: the lines gone, the prompt kept.
+  type_keys("echo to-clear\r")
+  shows("to-clear", "a line to clear")
+  local clear_tile = find_item(dots(), "Clear", "tile")
+  if clear_tile then clear_tile.on_choose() end
+  frames(2)
+  check(not screen():find("to-clear", 1, true), "the Clear tile clears the lines:\n" .. screen())
+  shows("kosmos> ", "and the prompt stays")
+
+  -- Help, at an empty prompt: `help` typed, and the programs it lists.
+  nodes["/Kosmos/Programs"] = { dir = true }
+  nodes["/Kosmos/Programs/greet.lua"] = { text = "" }
+  nodes["/Kosmos/Programs/upper.lua"] = { text = "" }
+
+  local before = #launched
+  local help_now = find_item(dots(), "Help")
+  if help_now then help_now.on_choose() end
+  frames()
+  shows("kosmos> help\ngreet  upper\nkosmos> ", "Help types help, and the programs are listed under it")
+  check(#launched == before, "help is the Terminal's own command, and starts nothing")
+
+  nodes["/Kosmos/Programs"], nodes["/Kosmos/Programs/greet.lua"] = nil, nil
+  nodes["/Kosmos/Programs/upper.lua"] = nil
+
+  -- With a line half typed, Help is dimmed and does nothing.
+  for _, b in ipairs({ 101, 99 }) do twin:on_key(b) end
+  frames(2)
+  local typed_help = find_item(dots(), "Help")
+  check(typed_help and typed_help.disabled == true, "Help is dimmed with a line half typed")
+  before = #launched
+  if typed_help then typed_help.on_choose() end
+  frames()
+  check(#launched == before, "and choosing it anyway runs nothing")
+  twin:on_key(3)                              -- the half line abandoned
+  frames(2)
+
+  -- A right click: the same Edit rows, and Clear.
+  twin.context = nil
+  tview:on_context(10, 10)
+  local ctx = twin.context or {}
+
+  check(find_item(ctx, "Copy") and find_item(ctx, "Paste") and not find_item(ctx, "Cut"),
+        "a right click offers Copy and Paste, and no Cut")
+  check(find_item(ctx, "Clear") ~= nil, "and Clear")
 
   type_keys("exit\r")
   check(twin.closed == true, "exit closes the window")

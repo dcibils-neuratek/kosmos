@@ -1,0 +1,168 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Photo Viewer, reworked: the application over develop.lua and Paint's
+  shared Lua pieces, the Canvas and Picture kits Paint brings, and the
+  Graphics Kit's grade, effect, scope and resampling primitives, with one
+  new EXIF reader beside them. The busiest path - a slider dragged on a
+  24-megapixel photograph (D) - and opening and stepping through a folder
+  (O) drawn through it. Drawn on 6 December 2026, before any of it is
+  built; docs/photos.md is the argument and docs/photos.html the window.
+  Template and styles are docs/photoedit-architecture.html's.
+
+  Rendered to docs/photos-architecture.png by headless Chrome at twice its
+  size, as docs/photoedit-architecture.png is:
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+      --disable-gpu --screenshot=docs/photos-architecture.png \
+      --window-size=1400,H --hide-scrollbars --force-device-scale-factor=2 \
+      file://$PWD/docs/photos-architecture.html
+  where H is the number the page appends to its title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Photo Viewer architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --shared: #b0368a; --grows: #b7791f; --later: #8a8578; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 390px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 12px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .shared { border-color: var(--shared) !important; box-shadow: 0 0 0 2px rgba(176,54,138,.15); }
+  .grows { border-color: var(--grows) !important; box-shadow: 0 0 0 2px rgba(183,121,31,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.sh { background: var(--shared); }
+  .tag.gr { background: var(--grows); }
+  .tag.later { background: var(--later); }
+  .tag + .tag { right: auto; left: 10px; }
+  .later-box { border-style: dashed !important; opacity: .85; }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 7px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; padding-right: 8px; }
+  .side .total { font-size: 13.5px; color: var(--dim); margin-top: 6px; }
+</style>
+</head>
+<body>
+<h1>Photo Viewer - what it stands on</h1>
+<p class="sub">A viewer that edits, without a second copy of Kosmos Paint's Develop view. Its edit <i>is</i> Paint's Develop layer: the same recipe, declared once, on the same kits. What Paint brings and its lane is building now is marked <b style="color:var(--shared)">Paint's</b>; what the viewer adds is <b style="color:var(--new)">new</b> and each piece is shared; what it asks an existing piece to learn is marked <b style="color:var(--grows)">grows</b>. No pixel passes through Lua on either path.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new, shared</span>
+  <span><i style="border-color:var(--shared);background:#fff"></i>Paint's, P0 to P2</span>
+  <span><i style="border-color:var(--grows);background:#fff"></i>grows</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>kits, in <code>media.elf</code></span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">D</span><span>a drag</span><span class="f">O</span><span>open, step</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr 1fr">
+        <div class="box new"><span class="tag">REWORKED</span><b>Photo Viewer - <code>user/installed/PhotoViewer/</code></b><p>the HIG window: browse a folder, filmstrip, zoom, full screen, slideshow, Info; quick edits in a mode with Save Copy. Says what is shown and what the recipe is; turns a slider into a field <span class="f">D1</span>; lends the newest view <span class="f">D8</span>; asks for the neighbours <span class="f">O4</span></p></div>
+        <div class="box shared"><span class="tag sh">PAINT'S</span><b>Kosmos Paint</b><p><i>Edit in Paint</i> opens the photo with the recipe as its live Develop layer</p></div>
+        <div class="box"><b>Tracker, the Open window</b><p>open a picture in the viewer; Quick Look stays theirs</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries (in the viewer's process)</h2>
+      <div class="row" style="grid-template-columns:1.25fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>develop.lua</code> - the recipe</b><p>Develop's parameters declared once, for the viewer and Paint's Simple view; clamped <span class="f">D1</span>; to and from <code>photo:edit:*</code> attributes; Auto from scopes' bins; <code>struct()</code> into <code>canvas.h</code> <span class="f">D2</span></p></div>
+        <div class="box shared"><span class="tag sh">PAINT'S P0</span><b>params, undo, exportsheet</b><p><code>params.lua</code>: the slider rows; <code>undo.lua</code>: a drag is one step; <code>exportsheet.lua</code>: the one Export sheet. <code>paintdoc.lua</code> grows <code>from_picture</code></p></div>
+        <div class="box grows"><span class="tag gr">GROWS</span><b><code>library.lua</code></b><p>picture kinds: <code>photo:taken</code>, <code>photo:camera</code> as attributes, read once, for Sort by Date Taken; Tracker and Search read them too</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:12px">
+        <div class="box"><b>ui.lua, panel.lua</b><p>header, ⋮, sheets, cards, sliders; <code>ui.lend_picture</code>; <code>thumb:</code> names for the filmstrip <span class="f">O2</span>; Open and Save As</p></div>
+        <div class="box"><b>files, filemenu, filetypes</b><p>the folder's entries; <code>files.to_trash</code>; Open With's list; which kinds are pictures</p></div>
+        <div class="box"><b>wmproto, notify, regions</b><p>Copy as a picture in a region; the Put Back banner; a file read into pages <span class="f">O1</span></p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Kits (C, in <code>media.elf</code>, beside Music and Video)</h2>
+      <div class="row" style="grid-template-columns:1.4fr 1fr">
+        <div class="box shared"><span class="tag sh">PAINT'S P1</span><b>The Canvas Kit</b><p>the photo as a one-layer document with a Develop layer above it; the preview pyramid (levels 0 to 3); the view's base kept at window size until zoom, pan or crop change <span class="f">D4</span>; a ring of three slots <span class="f">D8</span>; level 0 made behind when zoomed or saved; neighbours held at one level <span class="f">O4</span> <b style="display:inline;font-size:13px;color:var(--grows)">grows</b></p></div>
+        <div class="box shared"><span class="tag sh">PAINT'S P2</span><b>The Picture Kit - <code>picture.h</code></b><p><code>picture_probe</code> <span class="f">O1</span>; decode at 1/8, 1/4, whole <span class="f">O2 O3</span> <b style="display:inline;font-size:13px;color:var(--grows)">grows</b>; encode through <code>picture_io</code>; skcms profiles; <code>set_orientation</code>, two bytes, lossless <b style="display:inline;font-size:13px;color:var(--grows)">grows</b></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1.6fr 1fr;margin-top:12px">
+        <div class="box shared"><span class="tag sh">PAINT'S P0</span><b>The Graphics Kit - gfx</b><p><code>grade.c</code>: tables and the matrix <span class="f">D3</span>, the grade over the base <span class="f">D4</span>; <code>effects.c</code>: sharpness, noise, vignette <span class="f">D5 D6</span>; <code>scopes.c</code>: the histogram into a surface <span class="f">D7</span>; <code>resample.c</code>: fit, zoom steps, straighten. As now: <code>picture_decode</code> for thumbnails</p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>exif.c</code>, in the Graphics Kit</b><p>one EXIF reader for everyone: orientation, camera, exposure, date, place, the embedded thumbnail. Used by <code>picture_probe</code>, Tracker's previews, the Library kit, Camera</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr">
+        <div class="box"><b>/Home - diskfs</b><p>pictures read into pages; a save written at offsets; attributes for the recipe; the folder watch</p></div>
+        <div class="box"><b>the window manager</b><p>⋮ and every menu; the wallpaper; the clipboard</p></div>
+        <div class="box"><b>notifications</b><p>"Moved to the Trash", with Put Back</p></div>
+        <div class="box grows"><span class="tag gr">GROWS</span><b>Maps</b><p>takes a place, <code>--at lat,lon</code>, for Show in Maps</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box"><b>regions</b><p>the file's pages, the view's ring of three, Copy's picture</p></div>
+        <div class="box"><b>threads and bands</b><p>the render thread and workers at NORMAL; decoding ahead and saving at LOW</p></div>
+        <div class="box"><b>pulses</b><p>"a slot is in the ring"; a folder changed</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>D - a slider dragged, 24 megapixels</h3>
+      <ol><li><b>D1</b> The knob paints at once; <code>params.lua</code> names the field, <code>develop.lua</code> clamps it.</li>
+          <li><b>D2</b> The Develop struct, a few hundred bytes, copied whole.</li>
+          <li><b>D3</b> <code>grade.c</code>'s tables and matrix. Under 0.1 ms.</li>
+          <li><b>D4</b> The grade over the kept base: level 2 fitted to 1080 by 720, 0.8 of 24 megapixels. 1-2 ms.</li>
+          <li><b>D5</b> Sharpness and noise at the view's scale. 1.5-3 ms, nothing when both are zero.</li>
+          <li><b>D6</b> Vignette. Under 0.5 ms.</li>
+          <li><b>D7</b> The histogram from the same slot. 0.5-1 ms.</li>
+          <li><b>D8</b> Into the ring, lent, composed. 2-3 ms.</li></ol>
+      <p class="total">About 6-10 ms of a 16.7 ms frame, <i>estimated</i>; the M700 measures it at V5.</p></div>
+    <div class="card"><h3>O - opening, and the next picture</h3>
+      <ol><li><b>O1</b> The file into pages; <code>picture_probe</code> and <code>exif.c</code>: size, orientation, the thumbnail. About 1 ms.</li>
+          <li><b>O2</b> The embedded thumbnail or a 1/8 decode shows first. 15-30 ms.</li>
+          <li><b>O3</b> A 1/4 decode for level 2, then level 0 on a worker. 150-250 ms.</li>
+          <li><b>O4</b> The next and previous made ahead at the view's level, so Right shows in the next frame.</li></ol></div>
+    <div class="card"><h3>Reused from Paint, and new</h3>
+      <table>
+        <tr><td>From Paint's P0</td><td><code>grade.c</code>, <code>effects.c</code>, <code>scopes.c</code>, <code>resample.c</code>, <code>params.lua</code>, <code>undo.lua</code>, <code>exportsheet.lua</code>, Looks</td></tr>
+        <tr><td>From Paint's P1, P2</td><td>the Canvas Kit, the Picture Kit</td></tr>
+        <tr><td>New, shared</td><td><code>develop.lua</code> (Paint's Develop layer stands on it), <code>exif.c</code></td></tr>
+        <tr><td>Grows</td><td><code>library.lua</code> picture kinds, <code>picture_decode</code> scale, <code>set_orientation</code>, Canvas neighbours, <code>paintdoc.from_picture</code>, Maps <code>--at</code>, <code>thumb:</code> from EXIF</td></tr>
+        <tr><td>The viewer's own</td><td>browsing, filmstrip, modes, the crop frame's handles, full screen, slideshow: Lua, structure only</td></tr>
+      </table></div>
+  </div>
+</div>
+<script>document.title = document.title + " - " + document.body.scrollHeight;</script>
+</body>
+</html>

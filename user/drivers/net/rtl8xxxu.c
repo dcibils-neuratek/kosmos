@@ -1688,6 +1688,47 @@ void rtl_stepper_tune(struct rtl_stepper *s, struct rtl_dev *d,
     s_begin(s, d, journal, cap, now_us);
 }
 
+void rtl_stepper_join(struct rtl_stepper *s, struct rtl_dev *d,
+                      const uint8_t bssid[6], uint16_t aid,
+                      struct rtl_journal *journal, unsigned cap, uint64_t now_us)
+{
+    memset(s, 0, sizeof(*s));
+    s->bus = d->bus;
+    s->task = RTL_TASK_JOIN;
+    memcpy(s->addr, bssid, 6);
+    s->aid = aid;
+    s_begin(s, d, journal, cap, now_us);
+}
+
+void rtl_stepper_leave(struct rtl_stepper *s, struct rtl_dev *d,
+                       struct rtl_journal *journal, unsigned cap, uint64_t now_us)
+{
+    memset(s, 0, sizeof(*s));
+    s->bus = d->bus;
+    s->task = RTL_TASK_LEAVE;
+    s_begin(s, d, journal, cap, now_us);
+}
+
+void rtl_stepper_key(struct rtl_stepper *s, struct rtl_dev *d, bool pairwise,
+                     unsigned key_index, const uint8_t addr[6], unsigned cipher,
+                     const uint8_t *key, unsigned key_bytes,
+                     struct rtl_journal *journal, unsigned cap, uint64_t now_us)
+{
+    memset(s, 0, sizeof(*s));
+    s->bus = d->bus;
+    s->task = RTL_TASK_KEY;
+    s->pairwise = pairwise;
+    s->key_index = key_index;
+    memcpy(s->addr, addr, 6);
+    s->cipher = cipher;
+    /* A key too long is refused by `rtl_dev_set_key` as it would be whole;
+     * only what fits is kept to be refused with. */
+    s->key_bytes = key_bytes;
+    memcpy(s->key, key, key_bytes < sizeof(s->key) ? key_bytes : sizeof(s->key));
+    s->slot = -1;
+    s_begin(s, d, journal, cap, now_us);
+}
+
 int rtl_stepper_step(struct rtl_stepper *s, uint64_t now_us, uint64_t *wake_us)
 {
     struct rtl_bus through = { s, s_read, s_write, s_pause, NULL };
@@ -1713,6 +1754,13 @@ int rtl_stepper_step(struct rtl_stepper *s, uint64_t now_us, uint64_t *wake_us)
 
     if (s->task == RTL_TASK_TUNE) {
         r = rtl_dev_tune(d, s->channel);
+    } else if (s->task == RTL_TASK_JOIN) {
+        r = rtl_dev_join(d, s->addr, s->aid);
+    } else if (s->task == RTL_TASK_LEAVE) {
+        r = rtl_dev_leave(d);
+    } else if (s->task == RTL_TASK_KEY) {
+        r = rtl_dev_set_key(d, s->pairwise, s->key_index, s->addr, s->cipher,
+                            s->key, s->key_bytes);
     } else {
         r = probe(d, &through, s->vendor, s->product, s->out_eps);
         if (r == RTL_OK && s->fw != NULL)
@@ -1732,6 +1780,16 @@ int rtl_stepper_step(struct rtl_stepper *s, uint64_t now_us, uint64_t *wake_us)
     else if (s->suspended) {
         *wake_us = s->wake;
         return RTL_MORE;
+    }
+
+    /* A key's answer is the slot it took, which is not RTL_MORE's 1 or any
+     * other step's answer: kept beside it, and the task ends RTL_OK. */
+    if (s->task == RTL_TASK_KEY) {
+        if (r >= 0) {
+            s->slot = r;
+            r = RTL_OK;
+        }
+        memset(s->key, 0, sizeof(s->key));
     }
 
     /* Ended. A probe that ended RTL_OK keeps its journal, and

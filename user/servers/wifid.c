@@ -15,16 +15,22 @@
  *     again while none has answered, takes the radio when there is a
  *     network and a cable first when there is one.
  *
- * **The radio is wifisim for now**, in this process where a driver's ring
- * will be (W7): `opt/kosmos/wifi=simulated`. It is tuned, handed frames
- * and asked for what it heard, and it does CCMP the way a real radio's
- * hardware does, so this file sees plain frames either way.
+ * **Two radios, on the boot word.** `opt/kosmos/wifi=simulated` is
+ * wifisim, in this process: tuned, handed frames and asked for what it
+ * heard, doing CCMP the way a real radio's hardware does, so this file
+ * sees plain frames either way. `opt/kosmos/wifi=usb` is a real one (W7):
+ * a Realtek dongle the USB driver holds, reached through a region this
+ * process makes and hands over once (`wifiring.h`) - what the station
+ * asks for goes down it in order, kinds beside frames, and what the radio
+ * heard that is the station's comes up it. The driver pulses
+ * `/Devices/wifi` when the radio comes or goes and when there is
+ * something to read, so nothing here ever waits on it after the attach.
  *
- * **Data frames go through here** while the radio is in this process:
- * the stack's Ethernet frame becomes an 802.11 one on the way out and back
- * on the way in. With a real radio that moves into its driver and this
- * process sees only management and EAPOL frames (`docs/wifi.md`, *Data: a
- * region or a message*).
+ * **Data frames go through here** only while the radio is in this
+ * process: the stack's Ethernet frame becomes an 802.11 one on the way out
+ * and back on the way in. With a real radio that is the driver's, on the
+ * stack's own USB wire, and this process sees only management and EAPOL
+ * frames (`docs/wifi.md`, *Data: a region or a message*).
  *
  * One thread. It waits on both endpoints at once, and with a deadline
  * while something is under way - a scan, a join, a link up - because
@@ -41,6 +47,7 @@
 #include "ethproto.h"
 #include "ethring.h"
 #include "wifiproto.h"
+#include "wifiring.h"
 #include "../init/say.h"
 #include "../kits/crypto/wpa.h"
 #include "../drivers/net/wifisim.h"
@@ -55,6 +62,10 @@
 static long console = -1;
 static long control = -1;           /* /Devices/wifi */
 static long frames = -1;            /* the stack's wire */
+static long radio = -1;             /* a real radio's door (`wifiring.h`) */
+
+/* Which radio, on the boot word. */
+enum wifid_mode { MODE_NONE, MODE_SIMULATED, MODE_USB };
 
 static struct wifisim sim;
 static struct station station;
@@ -83,6 +94,19 @@ static struct {
     struct eth_ring *ring;
     long     ring_cap;
     unsigned in, out, dropped;      /* data frames, for a log line */
+
+    /* A real radio's (MODE_USB). */
+    enum wifid_mode mode;
+    struct wifi_ring *wring;        /* made here, handed to the driver */
+    long     wring_cap;
+    bool     attached;              /* the driver took it */
+    bool     said_attach;           /* a refused attach said once */
+    bool     ready;                 /* the ring says a radio is there */
+    uint32_t generation;            /* the radio's we set the station up for */
+    uint32_t failed_seen;           /* the driver's `failed`, as last read */
+    bool     kick;                  /* requests pushed since the last pulse */
+    unsigned full;                  /* requests the ring had no room for */
+    uint8_t  address[6];
 } w;
 
 /* Frames are built and read here, never on the stack. */
@@ -206,10 +230,252 @@ static bool to_air(const uint8_t *frame, unsigned length)
     return n != 0 && wifisim_send(&sim, air, n) == WIFISIM_OK;
 }
 
+/*------------------------------------------------------- a real radio */
+
+/*
+ * One request into the ring's `down`, in the order the station asked
+ * (`wifiring.h`). A ring with no room drops it and counts it: thirty-two
+ * slots against a step's eight actions at most, with the driver taking
+ * them on every pass, so a full ring is a driver that has stopped.
+ */
+static void radio_push(unsigned kind, const void *bytes, unsigned length)
+{
+    struct wifi_slot *slot;
+    uint32_t write, read;
+
+    if (w.wring == NULL || !w.attached || length > WIFI_RING_SLOT) {
+        return;
+    }
+
+    write = w.wring->down_write;
+    read = wifi_ring_acquire(&w.wring->down_read);
+
+    if (wifi_ring_space(write, read) == 0) {
+        if (w.full++ == 0) {
+            say(console, "wifid: the radio's ring is full; what the station "
+                         "asks for is dropped until the driver takes it");
+        }
+        return;
+    }
+
+    if (length != 0) {
+        memcpy(wifi_ring_down(w.wring, write), bytes, length);
+    }
+    slot = &w.wring->down_slot[write % WIFI_RING_SLOTS];
+    slot->length = length;
+    slot->kind = (uint8_t)kind;
+    slot->channel = 0;
+    slot->rssi = 0;
+    slot->reserved = 0;
+    wifi_ring_publish(&w.wring->down_write, write + 1u);
+    w.kick = true;
+}
+
+/* The driver told there is something in `down`: a pulse, never a wait. */
+static void radio_kick(void)
+{
+    if (w.kick && radio >= 0) {
+        w.kick = false;
+        (void)kosmos_pulse(radio, WIFI_PULSE_KICK, 0);
+    }
+}
+
+static void radio_tune(unsigned channel)
+{
+    struct wifi_tune t;
+
+    memset(&t, 0, sizeof(t));
+    t.channel = channel;
+    radio_push(WIFI_DOWN_TUNE, &t, sizeof(t));
+}
+
+/* A key for the chip (`wifiring.h`): CCMP's 16 bytes, the suite's type in
+ * `cipher` - the driver refuses another, and says so. Wiped after. */
+static void radio_key(const struct station_action *a, bool pairwise)
+{
+    struct wifi_key k;
+    unsigned n = a->key_length < sizeof(k.key) ? a->key_length : sizeof(k.key);
+
+    memset(&k, 0, sizeof(k));
+    k.pairwise = pairwise ? 1u : 0u;
+    k.index = pairwise ? 0u : a->key_index;
+    k.cipher = (uint8_t)(a->cipher & 0xFFu);
+    k.length = (uint8_t)a->key_length;
+    memcpy(k.addr, a->addr, 6);
+    memcpy(k.key, a->key, n);
+    memcpy(k.rsc, a->rsc, sizeof(k.rsc));
+    radio_push(WIFI_DOWN_KEY, &k, sizeof(k));
+    memset(&k, 0, sizeof(k));
+}
+
+static void radio_join(const uint8_t bssid[6], uint16_t aid)
+{
+    struct wifi_join j;
+
+    memset(&j, 0, sizeof(j));
+    memcpy(j.bssid, bssid, 6);
+    j.aid = aid;
+    radio_push(WIFI_DOWN_JOIN, &j, sizeof(j));
+}
+
+/*
+ * What a real radio's station is set up with: its own address from the
+ * ring, and a scan's dwell long enough for the stepped tune before it -
+ * the tune and the probe after it are taken in order, so the dwell starts
+ * a tune early. Channels 1 to 11, which every regulatory domain allows.
+ */
+static void station_setup(const uint8_t addr[6], bool simulated);
+static void step(const struct station_event *e);
+
+/*
+ * **What the ring says the radio is**, read when the driver pulses and
+ * after the attach: a radio of a new generation is a station started
+ * again on its address; a radio gone ends any connection; a request the
+ * driver could not do is said, and a key or a join that failed leaves the
+ * network rather than seeming joined.
+ */
+static void radio_look(void)
+{
+    struct say_line line;
+    uint32_t state, failed;
+    unsigned i;
+
+    if (w.wring == NULL || !w.attached) {
+        return;
+    }
+
+    state = wifi_ring_acquire(&w.wring->radio);
+
+    if (state == WIFI_RADIO_READY
+        && (!w.ready || w.wring->generation != w.generation)) {
+        w.ready = true;
+        w.generation = w.wring->generation;
+        w.joined = false;
+        w.timer = 0;
+        w.failed_seen = w.wring->failed;
+
+        for (i = 0; i < 6u; i++) {
+            w.address[i] = w.wring->address[i];
+        }
+
+        station_setup(w.address, false);
+
+        say_begin(&line);
+        say_text(&line, "wifid: a USB radio, ");
+        say_hex(&line, w.wring->vendor, 4);
+        say_text(&line, ":");
+        say_hex(&line, w.wring->product, 4);
+        say_text(&line, ", ");
+        put_mac(&line, w.address);
+        say_text(&line, "; /Devices/wifi answers with it");
+        say_send(console, &line);
+    } else if (state != WIFI_RADIO_READY && w.ready) {
+        w.ready = false;
+        w.joined = false;
+        w.timer = 0;
+        station_setup(w.address, false);   /* idle, its results gone */
+        say(console, "wifid: the USB radio is gone");
+    }
+
+    failed = wifi_ring_acquire(&w.wring->failed);
+
+    if (failed != w.failed_seen) {
+        unsigned kind = w.wring->failed_kind;
+        int result = w.wring->failed_result;
+
+        w.failed_seen = failed;
+        say_begin(&line);
+        say_text(&line, "wifid: the radio could not ");
+        say_text(&line, kind == WIFI_DOWN_TUNE ? "tune"
+                        : kind == WIFI_DOWN_KEY ? "take a key"
+                        : kind == WIFI_DOWN_JOIN ? "join"
+                        : kind == WIFI_DOWN_LEAVE ? "leave" : "do what it was asked");
+        say_text(&line, " (");
+        if (result < 0) {
+            say_text(&line, "-");
+            say_dec(&line, (unsigned long)-result);
+        } else {
+            say_dec(&line, (unsigned long)result);
+        }
+        say_text(&line, ")");
+        say_send(console, &line);
+
+        if ((kind == WIFI_DOWN_KEY || kind == WIFI_DOWN_JOIN)
+            && station.state != STATION_IDLE) {
+            struct station_event e;
+
+            /* From the loop or a request, never from inside a step. */
+            memset(&e, 0, sizeof(e));
+            e.kind = STATION_EV_DISCONNECT;
+            e.now = now_ms();
+            step(&e);
+        }
+    }
+}
+
+/*
+ * **The attach**, the one call this process makes to the driver: the
+ * region handed over, and the answer read from the ring after it. Made
+ * when the driver first pulses, and again if a scan or a join finds it
+ * not made - the driver answers on its next pass.
+ */
+static void radio_attach(void)
+{
+    struct wifi_radio_request req;
+    struct wifi_radio_reply rep;
+    struct message msg, ans;
+    struct say_line line;
+
+    if (w.mode != MODE_USB || w.attached || w.wring == NULL || radio < 0) {
+        return;
+    }
+
+    memset(&req, 0, sizeof(req));
+    req.op = WIFI_RADIO_OP_ATTACH;
+    memset(&msg, 0, sizeof(msg));
+    msg.length = sizeof(req);
+    msg.cap_plus_one = (uint32_t)(w.wring_cap + 1);
+    memcpy(msg.data, &req, sizeof(req));
+    memset(&ans, 0, sizeof(ans));
+    memset(&rep, 0, sizeof(rep));
+
+    if (kosmos_call(radio, &msg, &ans) != 0 || ans.length < sizeof(rep)) {
+        rep.error = 0xFFFFFFFFu;
+    } else {
+        memcpy(&rep, ans.data, sizeof(rep));
+    }
+
+    if (rep.error != WIFI_RADIO_OK) {
+        if (!w.said_attach) {
+            w.said_attach = true;
+            say_begin(&line);
+            say_text(&line, "wifid: the USB driver would not take the "
+                            "radio's ring (");
+            say_dec(&line, rep.error);
+            say_text(&line, ")");
+            say_send(console, &line);
+        }
+        return;
+    }
+
+    w.attached = true;
+    radio_look();
+}
+
+/* Whether a real radio is there to scan or join with, attaching first if
+ * the driver has not been handed the ring yet. */
+static bool radio_there(void)
+{
+    radio_attach();
+    return w.ready;
+}
+
 /*
  * What the station asked for, in order. A send only queues the answer in
  * the radio; `pump` hands those to the station after every action here
  * has been done, so the station is never stepped from inside its own step.
+ * A real radio is handed each in its ring, in the same order, and kicked
+ * once at the end.
  */
 static void act(void)
 {
@@ -221,11 +487,18 @@ static void act(void)
 
         switch (a->kind) {
         case STATION_ACT_TUNE:
-            wifisim_tune(&sim, a->channel);
+            if (w.mode == MODE_USB) {
+                radio_tune(a->channel);
+            } else {
+                wifisim_tune(&sim, a->channel);
+            }
             break;
 
         case STATION_ACT_SEND_MGMT:
-            if (a->slot < out.frames) {
+            if (a->slot < out.frames && w.mode == MODE_USB) {
+                radio_push(WIFI_DOWN_FRAME, out.frame[a->slot],
+                           out.frame_length[a->slot]);
+            } else if (a->slot < out.frames) {
                 (void)wifisim_send(&sim, out.frame[a->slot],
                                    out.frame_length[a->slot]);
             }
@@ -238,7 +511,9 @@ static void act(void)
                     out.frame_length[a->slot], station.bss.bssid,
                     w.sequence++);
 
-                if (n != 0) {
+                if (n != 0 && w.mode == MODE_USB) {
+                    radio_push(WIFI_DOWN_FRAME, air, n);
+                } else if (n != 0) {
                     (void)wifisim_send(&sim, air, n);
                 }
             }
@@ -249,17 +524,32 @@ static void act(void)
             break;
 
         case STATION_ACT_INSTALL_PAIRWISE:
-            (void)wifisim_install_pairwise(&sim, a->key);
+            if (w.mode == MODE_USB) {
+                radio_key(a, true);
+            } else {
+                (void)wifisim_install_pairwise(&sim, a->key);
+            }
             break;
 
         case STATION_ACT_INSTALL_GROUP:
-            (void)wifisim_install_group(&sim, a->key_index, a->key,
-                                        a->key_length, a->rsc);
+            if (w.mode == MODE_USB) {
+                radio_key(a, false);
+            } else {
+                (void)wifisim_install_group(&sim, a->key_index, a->key,
+                                            a->key_length, a->rsc);
+            }
             break;
 
         case STATION_ACT_LINK_UP:
             w.joined = true;
             memcpy(w.bssid, a->addr, 6);
+
+            /* A real radio told after the keys, in the ring's order: the
+             * BSSID, the firmware's connect report, the filter narrowed;
+             * and its driver brings the stack's USB wire up. */
+            if (w.mode == MODE_USB) {
+                radio_join(a->addr, station.aid);
+            }
 
             if (w.ring != NULL) {
                 w.ring->link = ETH_LINK_UP;
@@ -278,7 +568,12 @@ static void act(void)
 
         case STATION_ACT_LINK_DOWN:
             w.joined = false;
-            wifisim_clear_keys(&sim);
+
+            if (w.mode == MODE_USB) {
+                radio_push(WIFI_DOWN_LEAVE, NULL, 0);
+            } else {
+                wifisim_clear_keys(&sim);
+            }
 
             if (w.ring != NULL) {
                 w.ring->link = ETH_LINK_DOWN;
@@ -320,6 +615,7 @@ static void act(void)
 
     out.count = 0;
     out.frames = 0;
+    radio_kick();
 }
 
 static void step(const struct station_event *e)
@@ -330,60 +626,102 @@ static void step(const struct station_event *e)
 }
 
 /*
- * Everything the radio heard, each to whoever it is for: management to the
+ * One frame the radio heard, to whoever it is for: management to the
  * station, EAPOL to the station as a supplicant's frame, every other data
- * frame to the stack as Ethernet.
+ * frame to the stack as Ethernet - which only wifisim's are; a real
+ * radio's driver gives the stack those itself.
  */
+static void deliver(const uint8_t *frame, unsigned length, int rssi,
+                    unsigned channel)
+{
+    struct ieee80211_hdr h;
+    unsigned eth_length = 0;
+
+    if (ieee80211_parse_header(frame, length, &h) != 0) {
+        return;
+    }
+
+    if (h.type == 0u) {
+        struct station_event e;
+
+        memset(&e, 0, sizeof(e));
+        e.kind = STATION_EV_FRAME;
+        e.now = now_ms();
+        e.data = frame;
+        e.length = length;
+        e.rssi = rssi;
+        e.channel = (uint8_t)channel;
+        step(&e);
+        return;
+    }
+
+    if (h.type != 2u
+        || ieee80211_to_ethernet(ether, sizeof(ether), frame, length,
+                                 &eth_length) != 0
+        || eth_length < 14u) {
+        return;
+    }
+
+    if (((unsigned)ether[12] << 8 | ether[13]) == ETHERTYPE_EAPOL) {
+        struct station_event e;
+
+        memset(&e, 0, sizeof(e));
+        e.kind = STATION_EV_EAPOL;
+        e.now = now_ms();
+        e.data = ether + 14;
+        e.length = eth_length - 14u;
+        memcpy(e.from, ether + 6, 6);
+        (void)kosmos_entropy(e.snonce, sizeof(e.snonce));
+        step(&e);
+        return;
+    }
+
+    if (w.joined && w.mode != MODE_USB) {
+        to_stack(ether, eth_length);
+    }
+}
+
+/* Everything the radio heard since the last look. A real radio's frames
+ * are copied out of the ring before the slot is given back, since a
+ * step may push into `down` and the driver may write `up` meanwhile. */
 static void pump(void)
 {
     unsigned length;
     int rssi = 0;
 
-    while ((length = wifisim_take(&sim, heard, sizeof(heard), &rssi)) != 0) {
-        struct ieee80211_hdr h;
-        unsigned eth_length = 0;
+    if (w.mode != MODE_USB) {
+        while ((length = wifisim_take(&sim, heard, sizeof(heard), &rssi)) != 0) {
+            deliver(heard, length, rssi, sim.channel);
+        }
+        return;
+    }
 
-        if (ieee80211_parse_header(heard, length, &h) != 0) {
-            continue;
+    while (w.wring != NULL && w.attached) {
+        uint32_t read = w.wring->up_read;
+        uint32_t write = wifi_ring_acquire(&w.wring->up_write);
+        const struct wifi_slot *slot;
+        unsigned channel;
+
+        if (read == write) {
+            break;
         }
 
-        if (h.type == 0u) {
-            struct station_event e;
+        slot = &w.wring->up_slot[read % WIFI_RING_SLOTS];
+        length = slot->length;
+        rssi = slot->rssi;
+        channel = slot->channel;
 
-            memset(&e, 0, sizeof(e));
-            e.kind = STATION_EV_FRAME;
-            e.now = now_ms();
-            e.data = heard;
-            e.length = length;
-            e.rssi = rssi;
-            e.channel = sim.channel;
-            step(&e);
-            continue;
+        if (slot->kind == WIFI_UP_FRAME && length != 0
+            && length <= sizeof(heard) && length <= WIFI_RING_SLOT) {
+            memcpy(heard, wifi_ring_up(w.wring, read), length);
+        } else {
+            length = 0;
         }
 
-        if (h.type != 2u
-            || ieee80211_to_ethernet(ether, sizeof(ether), heard, length,
-                                     &eth_length) != 0
-            || eth_length < 14u) {
-            continue;
-        }
+        wifi_ring_publish(&w.wring->up_read, read + 1u);
 
-        if (((unsigned)ether[12] << 8 | ether[13]) == ETHERTYPE_EAPOL) {
-            struct station_event e;
-
-            memset(&e, 0, sizeof(e));
-            e.kind = STATION_EV_EAPOL;
-            e.now = now_ms();
-            e.data = ether + 14;
-            e.length = eth_length - 14u;
-            memcpy(e.from, ether + 6, 6);
-            (void)kosmos_entropy(e.snonce, sizeof(e.snonce));
-            step(&e);
-            continue;
-        }
-
-        if (w.joined) {
-            to_stack(ether, eth_length);
+        if (length != 0 && w.ready) {
+            deliver(heard, length, rssi, channel);
         }
     }
 }
@@ -393,7 +731,9 @@ static void tick(void)
 {
     uint64_t now = now_ms();
 
-    wifisim_tick(&sim, now);
+    if (w.mode != MODE_USB) {
+        wifisim_tick(&sim, now);
+    }
     pump();
 
     if (w.timer != 0 && now >= w.timer) {
@@ -471,7 +811,7 @@ static void state_into(struct wifi_reply *r)
     /* Simulated when it was asked for, until W7; otherwise none, so a
      * window does not offer Wi-Fi on a machine without it (quick settings'
      * tile). The station still answers, as it always has. */
-    r->radio = w.radio ? 1u : 0u;
+    r->radio = w.mode == MODE_USB ? (w.ready ? 2u : 0u) : w.radio ? 1u : 0u;
     r->state = w.off ? WIFI_STATE_OFF : (uint32_t)station.state;
     r->reason = (uint32_t)station.reason;
     r->code = station.code;
@@ -482,7 +822,11 @@ static void state_into(struct wifi_reply *r)
         network_of(&station.bss, &r->joined);
     }
 
-    wifisim_address(r->address);
+    if (w.mode == MODE_USB) {
+        memcpy(r->address, w.address, 6);
+    } else {
+        wifisim_address(r->address);
+    }
 }
 
 static void join(const struct wifi_request *q, struct wifi_reply *r)
@@ -515,12 +859,41 @@ static void join(const struct wifi_request *q, struct wifi_reply *r)
     pump();
 }
 
+/*
+ * **A pulse on `/Devices/wifi`**, from a real radio's driver (`wifiring.h`):
+ * the radio came or went, or there is something in `up`. Nobody to answer;
+ * the first one is also when the ring is handed over.
+ */
+static void pulsed(const struct message *msg)
+{
+    struct kosmos_pulse p;
+
+    if (w.mode != MODE_USB || msg->length < sizeof(p)) {
+        return;
+    }
+
+    memcpy(&p, msg->data, sizeof(p));
+
+    if (!w.attached) {
+        radio_attach();
+    } else if (p.code == WIFI_PULSE_RADIO || p.code == WIFI_PULSE_MORE) {
+        radio_look();
+    }
+
+    pump();
+}
+
 static void answer_control(const struct message *msg, uint64_t sender)
 {
     static struct wifi_reply r;
     struct wifi_request q;
     struct message rep;
     unsigned listed = 0;
+
+    if (msg->tag == KOSMOS_PULSE_TAG) {
+        pulsed(msg);
+        return;
+    }
 
     memset(&r, 0, sizeof(r));
     memset(&q, 0, sizeof(q));
@@ -545,6 +918,11 @@ static void answer_control(const struct message *msg, uint64_t sender)
                 break;
             }
 
+            if (w.mode == MODE_USB && !radio_there()) {
+                r.error = WIFI_ERR_NO_RADIO;
+                break;
+            }
+
             memset(&e, 0, sizeof(e));
             e.kind = STATION_EV_SCAN;
             e.now = now_ms();
@@ -566,6 +944,8 @@ static void answer_control(const struct message *msg, uint64_t sender)
         case WIFI_OP_JOIN:
             if (w.off) {
                 r.error = WIFI_ERR_OFF;
+            } else if (w.mode == MODE_USB && !radio_there()) {
+                r.error = WIFI_ERR_NO_RADIO;
             } else {
                 join(&q, &r);
             }
@@ -677,6 +1057,12 @@ static void answer_frames(const struct message *msg, uint64_t sender, long cap)
         rep.error = ETH_ERR_BAD_OP;
     }
 
+    /* A real radio's data frames are its driver's, on the stack's USB
+     * wire; this door has no adapter behind it then. */
+    if (rep.error == ETH_OK && w.mode == MODE_USB) {
+        rep.error = ETH_ERR_NO_ADAPTER;
+    }
+
     /* **The radio is an adapter whether or not it is joined** (W2): its
      * link, in the ring, says which, and the stack holds the ring either
      * way - so a cable unplugged can hand over to a network joined, and
@@ -752,26 +1138,82 @@ static void answer_frames(const struct message *msg, uint64_t sender, long cap)
 static bool busy(void)
 {
     return station.state != STATION_IDLE || w.timer != 0
-           || sim.client.state != WIFISIM_CLIENT_NONE;
+           || (w.mode != MODE_USB && sim.client.state != WIFISIM_CLIENT_NONE);
 }
 
-void wifid_server(long console_cap, long control_cap, long frames_cap)
+/*
+ * The station, on an address: wifisim's timings for the simulated radio,
+ * and for a real one a dwell that covers the stepped tune before it, and
+ * the time a real access point takes to answer over the air.
+ */
+static void station_setup(const uint8_t addr[6], bool simulated)
 {
+    static const uint8_t rates[] = { 0x82, 0x84, 0x8B, 0x96,
+                                     0x0C, 0x12, 0x18, 0x24 };
     struct station_config config;
+    unsigned i;
+
+    memset(&config, 0, sizeof(config));
+    memcpy(config.addr, addr, 6);
+    memcpy(config.rates, rates, sizeof(rates));
+    config.rate_count = sizeof(rates);
+
+    for (i = 0; i < 11u; i++) {
+        config.channels[i] = (uint8_t)(i + 1u);
+    }
+
+    config.channel_count = 11u;
+    config.dwell = simulated ? 40u : 200u;
+    config.auth_timeout = simulated ? 300u : 500u;
+    config.assoc_timeout = simulated ? 300u : 500u;
+    /* Longer than wifisim's three tries of message 1 a second apart, so a
+     * wrong password ends in its deauthentication and is called that. */
+    config.handshake_timeout = 5000u;
+    config.tries = 3u;
+    station_init(&station, &config, &crypto);
+}
+
+/* The region a real radio's driver is handed, made and stamped here. */
+static bool radio_ring(void)
+{
+    long at;
+
+    w.wring_cap = kosmos_mem_create(WIFI_RING_PAGES);
+    at = w.wring_cap < 0 ? w.wring_cap : kosmos_mem_map(w.wring_cap);
+
+    if (at < 0) {
+        if (w.wring_cap >= 0) {
+            (void)kosmos_cap_drop(w.wring_cap);
+        }
+        w.wring_cap = -1;
+        return false;
+    }
+
+    w.wring = (struct wifi_ring *)(uintptr_t)at;
+    memset(w.wring, 0, sizeof(*w.wring));
+    w.wring->magic = WIFI_RING_MAGIC;
+    w.wring->slots = WIFI_RING_SLOTS;
+    w.wring->slot_bytes = WIFI_RING_SLOT;
+    return true;
+}
+
+void wifid_server(long console_cap, long control_cap, long frames_cap,
+                  long radio_cap)
+{
     struct sysinfo info;
     struct say_line line;
     uint8_t seed[32];
+    uint8_t addr[6];
     char word[16];
     long n;
-    static const uint8_t rates[] = { 0x82, 0x84, 0x8B, 0x96,
-                                     0x0C, 0x12, 0x18, 0x24 };
-    unsigned i;
 
     console = console_cap;
     control = control_cap;
     frames = frames_cap;
+    radio = radio_cap;
     memset(&w, 0, sizeof(w));
     w.ring_cap = -1;
+    w.wring_cap = -1;
 
     if (kosmos_sysinfo(&info) == 0) {
         w.hz = info.counter_hz;
@@ -786,15 +1228,24 @@ void wifid_server(long console_cap, long control_cap, long frames_cap)
         w.tick_hz = 250u;
     }
 
-    /* The only radio before W7 is the simulated one, and it is asked for. */
+    /* Which radio: `simulated`, or `usb` for a real one through the USB
+     * driver's door - which init hands only to a station it starts. */
     memset(word, 0, sizeof(word));
     n = kosmos_boot_option("opt/kosmos/wifi", word, sizeof(word) - 1);
 
-    if (n <= 0 || strcmp(word, "simulated") != 0) {
-        say(console, "wifid: no radio: opt/kosmos/wifi=simulated is the one "
-                     "there is");
-    } else {
+    if (n > 0 && strcmp(word, "simulated") == 0) {
+        w.mode = MODE_SIMULATED;
         w.radio = true;
+    } else if (n > 0 && strcmp(word, "usb") == 0 && radio >= 0
+               && radio_ring()) {
+        w.mode = MODE_USB;
+    } else {
+        w.mode = MODE_NONE;
+        say(console, n > 0 && strcmp(word, "usb") == 0
+                     ? "wifid: no radio: no door to the USB driver, or no "
+                       "memory for its ring"
+                     : "wifid: no radio: opt/kosmos/wifi=simulated or =usb "
+                       "is one there is");
     }
 
     if (kosmos_entropy(seed, sizeof(seed)) != (long)sizeof(seed)) {
@@ -804,29 +1255,19 @@ void wifid_server(long console_cap, long control_cap, long frames_cap)
     wifisim_start(&sim, seed);
     memset(seed, 0, sizeof(seed));
 
-    memset(&config, 0, sizeof(config));
-    wifisim_address(config.addr);
-    memcpy(config.rates, rates, sizeof(rates));
-    config.rate_count = sizeof(rates);
-
-    for (i = 0; i < 11u; i++) {
-        config.channels[i] = (uint8_t)(i + 1u);
-    }
-
-    config.channel_count = 11u;
-    config.dwell = 40u;
-    config.auth_timeout = 300u;
-    config.assoc_timeout = 300u;
-    /* Longer than wifisim's three tries of message 1 a second apart, so a
-     * wrong password ends in its deauthentication and is called that. */
-    config.handshake_timeout = 5000u;
-    config.tries = 3u;
-    station_init(&station, &config, &crypto);
+    wifisim_address(addr);
+    station_setup(addr, w.mode != MODE_USB);
 
     say_begin(&line);
-    say_text(&line, "wifid: a simulated radio, ");
-    put_mac(&line, config.addr);
-    say_text(&line, "; /Devices/wifi answers");
+    if (w.mode == MODE_USB) {
+        say_text(&line, "wifid: a USB radio is asked for; /Devices/wifi "
+                        "answers, and the station starts when the driver "
+                        "offers the radio");
+    } else {
+        say_text(&line, "wifid: a simulated radio, ");
+        put_mac(&line, addr);
+        say_text(&line, "; /Devices/wifi answers");
+    }
     say_send(console, &line);
 
     for (;;) {
@@ -836,7 +1277,9 @@ void wifid_server(long console_cap, long control_cap, long frames_cap)
         uint64_t sender = 0;
         long woke;
 
-        if (busy() || w.joined) {
+        /* A real radio pulses when it has something; only the station's
+         * own timers want the deadline then. */
+        if (busy() || (w.joined && w.mode != MODE_USB)) {
             wait = (unsigned long)(w.tick_hz * BUSY_MS / 1000u);
 
             if (wait == 0) {

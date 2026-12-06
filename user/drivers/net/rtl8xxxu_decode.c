@@ -312,6 +312,90 @@ int rtl_build_tx_desc(enum rtl_chip chip, const uint8_t *frame, size_t frame_byt
     return (int)info.tx_desc_bytes;
 }
 
+/*------------------------------------------------- CCMP, as this family wants it */
+
+unsigned rtl_80211_hdrlen(const uint8_t *frame, size_t bytes)
+{
+    unsigned type, subtype, n = 24;
+
+    if (bytes < 24)
+        return 0;
+    type = (frame[0] >> 2) & 3u;
+    subtype = frame[0] >> 4;
+    if (type == 1 || type == 3)
+        return 0;
+    if (type == 2) {
+        if ((frame[1] & 0x03u) == 0x03u)        /* To DS and From DS: addr4 */
+            n += 6;
+        if (subtype & 8u) {                     /* ieee80211_is_data_qos */
+            n += 2;
+            if (frame[1] & 0x80u)               /* Order: HT Control */
+                n += 4;
+        }
+    } else if (frame[1] & 0x80u) {
+        n += 4;                                 /* a management frame's +HTC */
+    }
+    return bytes < n ? 0 : n;
+}
+
+int rtl_ccmp_wrap(uint8_t *out, size_t room, const uint8_t *frame, size_t bytes,
+                  uint64_t pn, unsigned key_index)
+{
+    unsigned hdr = rtl_80211_hdrlen(frame, bytes);
+    uint8_t *iv;
+
+    if (hdr == 0)
+        return RTL_ERR_SHORT;
+    if (pn == 0 || pn > RTL_PN_MAX || key_index > 3)
+        return RTL_ERR_MALFORMED;
+    if (room < bytes + RTL_CCMP_HDR)
+        return RTL_ERR_TOO_BIG;
+
+    memcpy(out, frame, hdr);
+    out[1] |= 0x40u;                            /* Protected */
+    /* ccmp_pn2hdr: PN0 PN1, a reserved byte, the key id with ExtIV, then
+     * PN2 to PN5 - the least significant first (802.11-2020 12.5.3.2). */
+    iv = out + hdr;
+    iv[0] = (uint8_t)pn;
+    iv[1] = (uint8_t)(pn >> 8);
+    iv[2] = 0;
+    iv[3] = (uint8_t)(0x20u | key_index << 6);
+    iv[4] = (uint8_t)(pn >> 16);
+    iv[5] = (uint8_t)(pn >> 24);
+    iv[6] = (uint8_t)(pn >> 32);
+    iv[7] = (uint8_t)(pn >> 40);
+    memcpy(out + hdr + RTL_CCMP_HDR, frame + hdr, bytes - hdr);
+    return (int)(bytes + RTL_CCMP_HDR);
+}
+
+int rtl_ccmp_unwrap(uint8_t *frame, size_t bytes, size_t *start, size_t *out_bytes,
+                    uint64_t *pn, unsigned *key_index)
+{
+    unsigned hdr = rtl_80211_hdrlen(frame, bytes);
+    const uint8_t *iv;
+
+    *start = 0;
+    *out_bytes = 0;
+    if (hdr == 0 || bytes < hdr + RTL_CCMP_HDR + RTL_CCMP_MIC)
+        return RTL_ERR_SHORT;
+    if (!(frame[1] & 0x40u))
+        return RTL_ERR_FRAME;
+    iv = frame + hdr;
+    if (!(iv[3] & 0x20u))                       /* ExtIV: CCMP always sets it */
+        return RTL_ERR_FRAME;
+
+    /* ccmp_hdr2pn */
+    *pn = (uint64_t)iv[0] | (uint64_t)iv[1] << 8 | (uint64_t)iv[4] << 16
+          | (uint64_t)iv[5] << 24 | (uint64_t)iv[6] << 32 | (uint64_t)iv[7] << 40;
+    *key_index = iv[3] >> 6;
+
+    frame[1] &= (uint8_t)~0x40u;
+    memmove(frame + RTL_CCMP_HDR, frame, hdr);
+    *start = RTL_CCMP_HDR;
+    *out_bytes = bytes - RTL_CCMP_HDR - RTL_CCMP_MIC;
+    return RTL_OK;
+}
+
 /*-------------------------------------------------------- receiving a frame */
 
 /*

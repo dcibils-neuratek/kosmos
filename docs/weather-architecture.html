@@ -1,0 +1,190 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Weather, and what it stands on, as one picture: the application, the bar
+  and the other readers on top; the Weather library and weatherd marked new;
+  the Lua libraries and C kits it uses as they are; the files on /Home that
+  join them; the servers as they are, Nebula at the bottom, and Open-Meteo
+  outside. Its busiest path - a place pressed - drawn through it (P), and
+  weatherd's half-hourly round (R). Drawn on 6 December 2026, before any of
+  it is built; `docs/weather.md` is the argument and `docs/weather.html`
+  the window.
+
+  Rendered to docs/weather-architecture.png by headless Chrome at twice its
+  size, as docs/stack.png is:
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+      --disable-gpu --screenshot=docs/weather-architecture.png \
+      --window-size=1400,H --hide-scrollbars --force-device-scale-factor=2 \
+      file:///Users/diego/Code/kosmos/docs/weather-architecture.html
+
+  where H is the page's height, which the script at the end puts in the
+  title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kosmos Weather architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 980px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.later { background: var(--later); }
+  .later-box { border-style: dashed !important; opacity: .85; }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font-weight: 600; font: 600 13px "Plex Mono", monospace; }
+  .o { color: #1f7a4a; font: 600 13px "Plex Mono", monospace; }
+  .files { background: #f4f2ec; border-color: #d6d0c0; } .files h2 { color: #5e5640; } .files .box { border-color: #d6d0c0; }
+  .ext { background: #f2f0f7; border-color: #c9c3dc; border-style: dashed; } .ext h2 { color: #4f4777; } .ext .box { border-color: #c9c3dc; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style>
+</head>
+<body>
+<h1>Weather - what it stands on</h1>
+<p class="sub">The forecast is read by a new Weather library that the window, the bar, Automations, Flight and Xavier all ask; a new background program, weatherd, keeps it fresh and says the warnings. Everything new is Lua, and everything under it exists: HTTPS, JSON, the window kit, notifications, folder watches. No server, no C and no protocol header are added.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new</span>
+  <span><i style="border-color:var(--later);border-style:dashed;background:#fff"></i>later</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>C kits</span>
+  <span><i style="border-color:#d6d0c0;background:#f4f2ec"></i>files on /Home</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">P</span><span>a place pressed</span>
+  <span class="o">R</span><span>weatherd's round</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications and readers</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Weather - <code>weather.lua</code></b><p>The places, now, 48 hours, 10 days, the details' cards, search, units, &#8942;. Draws what it has <span class="f">P1</span>; asks its worker <span class="f">P2</span>.</p></div>
+        <div class="box new"><span class="tag">NEW</span><b>weatherd</b><p>A background program, as <code>maild</code> is: every 30 min each place fetched <span class="o">R1</span>, warnings posted <span class="o">R3</span>.</p></div>
+        <div class="box"><b>Deskbar and dock</b><p><code>indicators.lua</code> gains the weather: picture, temperature, popup <span class="f">P5</span></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:repeat(3,1fr);margin-top:10px">
+        <div class="box later-box"><span class="tag later">LATER</span><b>Automations - autod</b><p>"stop unless the forecast&hellip;", "when a warning comes"</p></div>
+        <div class="box later-box"><span class="tag later">LATER</span><b>Flight</b><p>Real Weather: cloud, visibility, wind at the airport</p></div>
+        <div class="box later-box"><span class="tag later">LATER</span><b>Xavier</b><p>"will it rain tomorrow?"</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries (in each reader's process)</h2>
+      <div class="row" style="grid-template-columns:1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Weather library - <code>/Kosmos/Libraries/weather.lua</code></b>
+          <p><code>places</code>, <code>forecast(place)</code> the cached forecast decoded <span class="f">P3</span>, <code>fetch(place)</code> <span class="o">R1</span>, <code>find(words)</code>, <code>warnings(f)</code> <span class="o">R3</span>, <code>condition(code)</code>, <code>show(value, units)</code>. One door: every reader means the same thing by "the temperature now".</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:repeat(5,1fr);margin-top:10px">
+        <div class="box"><b>ui.lua</b><p>window, cards, <code>gc:polyline</code>, <code>window:ask</code></p></div>
+        <div class="box"><b>http.lua</b><p>one GET over TLS, <code>http.agent()</code></p></div>
+        <div class="box"><b>json.lua</b><p>strict, bounded, Lua</p></div>
+        <div class="box"><b>prefs.lua</b><p><code>weather</code>: places, units, warnings said</p></div>
+        <div class="box"><b>notify.lua</b><p>the banner</p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>C kits (as they are)</h2>
+      <div class="row" style="grid-template-columns:repeat(4,1fr)">
+        <div class="box"><b>TLS Kit</b><p>BearSSL, Mozilla's roots</p></div>
+        <div class="box"><b>Network Kit</b><p>connections on the network server's rings</p></div>
+        <div class="box"><b>compress</b><p>a gzipped reply inflated</p></div>
+        <div class="box"><b>gfx</b><p>text, line icons, paths</p></div>
+      </div>
+    </div>
+    <div class="layer files"><h2>Files on /Home - what joins them</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>/Home/Cache/Weather/</code></b><p><code>&lt;lat,lon&gt;.json</code> the source's answer as it came, about 8 KB, written beside and renamed <span class="o">R2</span>; <code>.air.json</code> for air quality. The last good one stays when a fetch fails.</p></div>
+        <div class="box"><b><code>/Home/Preferences/weather</code></b><p>the places in order, the units, the switches</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers (as they are)</h2>
+      <div class="row" style="grid-template-columns:repeat(5,1fr)">
+        <div class="box"><b>diskfs</b><p><code>/Home</code>; a folder watch pulses the readers <span class="o">R2</span> <span class="f">P4</span></p></div>
+        <div class="box"><b>network</b><p>TCP, DNS</p></div>
+        <div class="box"><b>tiles</b><p><code>FIND</code>: places by name (decision 2)</p></div>
+        <div class="box"><b>notify</b><p>banners; Do Not Disturb</p></div>
+        <div class="box"><b>window manager</b><p>composes; draws &#8942;</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr"><div class="box"><b>threads, address spaces, IPC, capabilities</b><p>the window's worker thread; pulses</p></div></div>
+    </div>
+    <div class="layer ext"><h2>Outside</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box"><b>Open-Meteo</b><p><code>api.open-meteo.com/v1/forecast</code>: a place to two decimals, metric, unixtime; CC BY 4.0, no key</p></div>
+        <div class="box"><b>Nominatim</b><p>the words typed, on Return, through <code>tiles</code></p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>P - a place pressed</h3>
+      <ol>
+        <li><b>P1</b> The window paints at once from what it holds - the last forecast for the place, or empty cards.</li>
+        <li><b>P2</b> <code>window:ask</code> hands <code>weather.forecast(place)</code> to the window's worker.</li>
+        <li><b>P3</b> The worker reads the 8 KB file and decodes it; the answer arrives as an event and the page paints.</li>
+        <li><b>P4</b> Older than 15 minutes: the worker fetches, writes, and the folder's pulse repaints.</li>
+        <li><b>P5</b> The bar, told by the same pulse, reads the first place once and draws from then on.</li>
+      </ol>
+      <p style="font-size:13px;color:var(--dim);margin-top:6px">The window's own thread never reads the disk or the network.</p>
+    </div>
+    <div class="card"><h3>R - weatherd's round</h3>
+      <ol>
+        <li><b>R1</b> Every 30 minutes, give or take two, each place: <code>weather.fetch</code>, one HTTPS GET.</li>
+        <li><b>R2</b> The answer written whole into the cache; the folder pulses whoever watches.</li>
+        <li><b>R3</b> <code>weather.warnings</code> over the next 24 hours; a new one is a banner, said once a place, kind and day.</li>
+      </ol>
+    </div>
+    <div class="card"><h3>What crosses where</h3>
+      <table>
+        <tr><td>A forecast</td><td>8 KB, twice an hour: a file on /Home</td></tr>
+        <tr><td>"It changed"</td><td>a folder watch's pulse</td></tr>
+        <tr><td>Units</td><td>applied when drawn; the cache is metric</td></tr>
+        <tr><td>Streams</td><td>none</td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>C or Lua</h3>
+      <table>
+        <tr><td>Everything new</td><td>Lua: no loop over bytes, no deadline, JSON from outside</td></tr>
+        <tr><td>TLS, TCP, gzip</td><td>C, as they are</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+<script>document.title = document.title + " - " + document.body.scrollHeight;</script>
+</body>
+</html>

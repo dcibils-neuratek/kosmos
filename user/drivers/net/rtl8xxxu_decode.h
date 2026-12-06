@@ -191,6 +191,54 @@ int rtl_build_tx_desc(enum rtl_chip chip, const uint8_t *frame, size_t frame_byt
  * words of the first 32 bytes XORed, with the field itself counted as 0. */
 uint16_t rtl_tx_desc_csum(const uint8_t desc[32]);
 
+/*------------------------------------------------- CCMP, as this family wants it */
+
+/*
+ * **The chip encrypts and decrypts CCMP; the CCMP header is the driver's.**
+ * `rtl8xxxu_set_key` sets IEEE80211_KEY_FLAG_GENERATE_IV on every key it
+ * takes, so mac80211's `ccmp_encrypt_skb` (`net/mac80211/wpa.c`) puts the
+ * eight-byte CCMP header after the 802.11 header in software, with the
+ * next packet number, and leaves no room for the MIC: the chip, told
+ * TXDESC_SEC_AES, encrypts the body and appends the MIC itself.
+ * `ieee80211_tx_set_protected` sets the Protected bit.
+ *
+ * Coming in, a frame the chip decrypted (`rtl_rx.decrypted`) still has the
+ * CCMP header after its 802.11 header and the eight-byte MIC at its end -
+ * RCR_APPEND_MIC is set at start (`rtl8xxxu_init_device`), and Linux tells
+ * mac80211 only RX_FLAG_DECRYPTED, so `ieee80211_crypto_ccmp_decrypt`
+ * reads the packet number from the header and takes both off.
+ */
+#define RTL_CCMP_HDR        8u
+#define RTL_CCMP_MIC        8u
+#define RTL_PN_MAX          0xFFFFFFFFFFFFull   /* 48 bits */
+
+/* An 802.11 data or management frame's header length, from its frame
+ * control (`ieee80211_hdrlen`): 24, the fourth address when both DS bits
+ * are set, QoS Control on a QoS data frame, HT Control when Order is set
+ * on one. 0 for a control frame or one shorter than its header. */
+unsigned rtl_80211_hdrlen(const uint8_t *frame, size_t bytes);
+
+/*
+ * The frame put into `out` with a CCMP header after its 802.11 header -
+ * packet number `pn` (1 for the first; 0 and past 48 bits refused), key
+ * id `key_index`, the ExtIV bit - and the Protected bit set: what goes
+ * after a descriptor that says TXDESC_SEC_AES. Returns the bytes written,
+ * `bytes` + 8, or an error.
+ */
+int rtl_ccmp_wrap(uint8_t *out, size_t room, const uint8_t *frame, size_t bytes,
+                  uint64_t pn, unsigned key_index);
+
+/*
+ * A frame the chip decrypted, in place: its packet number and key id read
+ * from the CCMP header, the 802.11 header moved up over it, the MIC off
+ * its end and the Protected bit cleared. The frame then starts at
+ * `frame + *start` and is `*out_bytes` long. RTL_ERR_FRAME for a frame
+ * without the Protected bit or the ExtIV bit, RTL_ERR_SHORT for one too
+ * short to hold a header, a CCMP header and a MIC.
+ */
+int rtl_ccmp_unwrap(uint8_t *frame, size_t bytes, size_t *start, size_t *out_bytes,
+                    uint64_t *pn, unsigned *key_index);
+
 /*-------------------------------------------------------- receiving a frame */
 
 enum rtl_rx_kind {

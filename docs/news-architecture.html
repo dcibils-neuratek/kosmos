@@ -1,0 +1,179 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  News and what it stands on: the window, newsd its background half, the
+  feed library and the Article Kit that are new and shared, and the kits,
+  servers and Nebula pieces already there. Two paths drawn through it: T,
+  opening Today with 200 stories and their pictures, and R, a look at the
+  feeds in the background. Drawn on 6 December 2026, before any of it is
+  built; docs/news.md is the argument and docs/news.html the windows.
+
+  Rendered to docs/news-architecture.png by headless Chrome at twice its
+  size, as docs/irc-architecture.png is, at --window-size=1400,H where H
+  is the page's height, which the script at the end puts in the title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>News architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --net: #f2f2f0; --net-line: #c9c6bd; --net-ink: #4a4740;
+    --new: #2a55c9; --later: #8a8578; --path-t: #d81b60; --path-r: #00897b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1040px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .later { border-style: dashed !important; }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.l { background: var(--later); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .net { background: var(--net); border-color: var(--net-line); } .net h2 { color: var(--net-ink); } .net .box { border-color: var(--net-line); }
+  .t { color: var(--path-t); font: 600 13px "Plex Mono", monospace; }
+  .r { color: var(--path-r); font: 600 13px "Plex Mono", monospace; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 38%; }
+  .side .note { font-size: 13.5px; color: var(--dim); margin-top: 6px; }
+</style>
+<body>
+<h1>News - what it stands on</h1>
+<p class="sub">The day's stories from the publications a person follows. <b>News</b> is the window; <b><code>newsd</code></b>, its background half, reads every feed on its own clock, as <code>maild</code> does for Mail, so the window draws Today from the disk and never waits on the network. Two pieces are new and belong to the system: <b>the feed library</b>, which podcasts, Automations and Xavier want too, and <b>the Article Kit</b>, in C, which takes an article out of a web page. No Kosmos server is in the path; each publisher learns only what was fetched from it.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
+  <span><i style="border-color:var(--later);background:#fff;border-style:dashed"></i>later users</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications and programs</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span><i style="border-color:var(--net-line);background:var(--net)"></i>on the internet</span>
+  <span class="t">T</span><span>opening Today</span>
+  <span class="r">R</span><span>a look at the feeds</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications and programs</h2>
+      <div class="row" style="grid-template-columns:1.2fr 1.2fr">
+        <div class="box new"><span class="tag">NEW</span><b>News</b><p>the window: Today's cards from <code>/Home/News/Today</code> <span class="t">T1</span>, pictures decoded on its own thread <span class="t">T3</span>; the reader sets an article's Markdown with Write's engine, as Mail sets plain text. Every file read through <code>win:ask</code>; never fetches a feed</p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>newsd</code></b><p>News's background half, LOW band: one <code>fs.poll</code> loop, a coroutine a fetch, every wait here <span class="r">R1</span>. Merges, makes card pictures <span class="r">R3</span>, ranks Today <span class="r">R4</span>, fetches the top articles ahead <span class="r">R5</span>, pulses the window <span class="r">R6</span>. <code>/Running/newsd</code> in tables</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr;margin-top:10px">
+        <div class="box new"><span class="tag">CHANGED</span><b>JetSki</b><p>Follow in News on a page with a feed; opens links and Continue in JetSki</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>Automations</b><p>a trigger, <i>a channel or topic has a new story</i>; a step, <i>save a page as an article</i></p></div>
+        <div class="box later"><span class="tag l">LATER</span><b>Music's podcasts</b><p>follow a podcast's feed through the feed library; <code>newsd</code> becomes <code>feedd</code> then</p></div>
+        <div class="box later"><span class="tag l">LATER</span><b>Xavier</b><p>today's headlines from the store; a link's article from the Article Kit</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries</h2>
+      <div class="row" style="grid-template-columns:1.5fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>feeds.lua</code> - the feed library</b><p>RSS 2.0, RSS 1.0, Atom and JSON Feed into one shape; a site's feed found from its address; OPML read and written; <code>If-None-Match</code> and <code>If-Modified-Since</code>; merging by guid; when to look next. No I/O, no clock, so the Mac tests it <span class="r">R2</span></p></div>
+        <div class="box new"><span class="tag">GROWS</span><b><code>http.lua</code></b><p>there: <code>get_many</code>, eight at once. Gains <code>opts.headers</code> and hands back <code>ETag</code> <span class="r">R1</span></p></div>
+        <div class="box new"><span class="tag">GROWS</span><b><code>mdstyle.lua</code>, <code>markdown.lua</code></b><p>links and pictures, for the reader and for Reader</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr;margin-top:10px">
+        <div class="box"><b><code>pageset</code>, <code>pagedraw</code>, <code>richtext</code></b><p>there: Write's engine, a page as tall as its text (<code>endless</code>), pictures, drop caps, hyphenation</p></div>
+        <div class="box new"><span class="tag">GROWS</span><b><code>filters.lua</code></b><p>JetSki's EasyPrivacy rules; gains one call: is this address blocked</p></div>
+        <div class="box"><b><code>json.lua</code>, <code>notify.lua</code>, <code>weblink.lua</code></b><p>there: JSON Feed and JSON-LD; topic banners; links into JetSki</p></div>
+        <div class="box"><b><code>regions.lua</code>, <code>textof.lua</code></b><p>there, and <code>textof</code> as Search lands: a file's bytes in pages; a saved story's words for Search</p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Kits (C, in the program's own process)</h2>
+      <div class="row" style="grid-template-columns:1.5fr 1fr">
+        <div class="box new"><span class="tag">NEW KIT</span><b>the Article Kit - <code>user/kits/article/</code></b><p>a page's article found Readability's way over hubbub's tree: navigation and clutter removed, paragraphs scored, the best block and its neighbours kept, pictures with captions, <code>srcset</code> and late pictures. Facts from JSON-LD, Open Graph and <code>&lt;time&gt;</code>. Out comes Markdown, so nothing in an article can run. Bounded: 5 MB, 200,000 nodes. <code>tools/test_article.c</code> on the Mac <span class="r">R5</span></p></div>
+        <div class="box"><b>the XML Kit</b><p>there: expat, names by namespace URI, no external entities, the billion-laughs limits <span class="r">R2</span></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr;margin-top:10px">
+        <div class="box"><b>hubbub, libdom</b><p>there, NetSurf's, in the image for the Web Kit; kept for this kit when Mail moves to WebKit</p></div>
+        <div class="box new"><span class="tag">ONE DOOR</span><b>gfx</b><p>decode PNG, JPEG, GIF, WebP on any thread <span class="t">T3</span>; scale; <code>surface:jpeg</code> new, on the stb writer already compiled <span class="r">R3</span></p></div>
+        <div class="box"><b>the Network Kit</b><p>there: <code>net.download</code> into a region, so a picture's or page's bytes never become a Lua string <span class="r">R3</span></p></div>
+        <div class="box"><b>the TLS Kit, the Thread Kit</b><p>there: BearSSL; a picture thread for the window <span class="t">T3</span></p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr">
+        <div class="box"><b><code>diskfs</code></b><p>there: <code>/Home/News</code> - Today, one 80 KB file <span class="t">T1</span>; the person's catalogue and region - and <code>/Home/Cache/News</code></p></div>
+        <div class="box"><b><code>net.c</code></b><p>there: connections in rings shared with the stack</p></div>
+        <div class="box"><b><code>/Notifications</code></b><p>there: a topic's banner, at most one an hour</p></div>
+        <div class="box"><b>window manager</b><p>there: starts <code>newsd</code>; draws ⋮ and the menus</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box"><b>pulses</b><p>there: <code>newsd</code> tells the window Today changed, sixteen bytes, nobody waits <span class="r">R6</span></p></div>
+        <div class="box"><b>capabilities</b><p><code>newsd</code> is handed the network and its two folders, nothing else of <code>/Home</code></p></div>
+      </div>
+    </div>
+    <div class="layer net"><h2>On the internet</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box"><b>publishers' feeds</b><p>RSS, Atom, JSON Feed; mostly a 304 on each look <span class="r">R1</span>. Uruguay's papers and broadcasters first on Diego's machine; AFP, Reuters, AP and EFE publish none (<code>news-sources.md</code>)</p></div>
+        <div class="box"><b>their pages</b><p>fetched for an article opened, or fetched ahead for about 20 a look; no cookies, no scripts</p></div>
+        <div class="box"><b>their picture hosts</b><p>no <code>Referer</code>; trackers' pictures never fetched</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>T - opening Today</h3>
+      <ol><li><b>T1</b> The window's worker reads <code>/Home/News/Today</code>, about 200 rows in one 80 KB file. <i>About 5 ms.</i></li>
+          <li><b>T2</b> It lays out the 17 visible cards, measures and draws the headlines, and fills each picture's box with its colour. <i>About 15 ms.</i> The first frame is up.</li>
+          <li><b>T3</b> The visible cards' JPEGs, already the card's size, are decoded on two threads and drawn as each is ready. <i>About 4 ms each, 35 ms in all.</i></li>
+          <li><b>T4</b> Scrolling decodes a screen ahead and lets go two screens behind: about 60 pictures held, never 200.</li></ol>
+      <p class="note">No network on this path. Where the time goes is decoding pictures, which is why <code>newsd</code> writes them at the size they are drawn. Estimates for the M700, to be measured at N3.</p></div>
+    <div class="card"><h3>R - a look at the feeds</h3>
+      <ol><li><b>R1</b> Each channel due is asked again with its ETag, eight at once; most answer 304.</li>
+          <li><b>R2</b> A changed feed goes to the XML Kit once, and <code>feeds.lua</code> maps it to items.</li>
+          <li><b>R3</b> A new item's picture: downloaded into a region, decoded, scaled to 720 by 405, written as a 35 KB JPEG with its colour noted.</li>
+          <li><b>R4</b> About 1,200 recent stories ranked: newness, how many channels carried it, the person's region, what they did.</li>
+          <li><b>R5</b> About 20 top articles fetched and run through the Article Kit, kept as Markdown: only where the catalogue's <code>reader</code> field says the publisher allows it.</li>
+          <li><b>R6</b> A pulse to the window, which reads Today again on its next pass.</li></ol></div>
+    <div class="card"><h3>Region or message</h3>
+      <table>
+        <tr><td>Feed bodies</td><td>one string to the XML Kit, every half hour at most</td></tr>
+        <tr><td>Pictures, pages</td><td>a region and a file; never a Lua string</td></tr>
+        <tr><td>newsd to window</td><td>a pulse, and files</td></tr>
+        <tr><td>An article</td><td>Markdown, once, into the reader</td></tr>
+      </table></div>
+    <div class="card"><h3>What sees what</h3>
+      <table>
+        <tr><td>A feed's server</td><td>that this machine follows it, and how often it looks</td></tr>
+        <tr><td>A page's server</td><td>that its story was fetched; no cookies</td></tr>
+        <tr><td>Picture hosts</td><td>the picture, without the page it was for</td></tr>
+        <tr><td>Kosmos</td><td>nothing; no server of ours</td></tr>
+        <tr><td>Stays here</td><td>follows, reads, thumbs, topics, history</td></tr>
+      </table></div>
+  </div>
+</div>
+<script>document.title = "H=" + document.documentElement.scrollHeight;</script>
+</body>
+</html>

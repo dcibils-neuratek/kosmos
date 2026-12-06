@@ -105,9 +105,18 @@ Ethernet frame and puts it in its `ethring.h` ring to `net.c`, exactly as
 `e1000.c` does. **The stack never sees 802.11, and no data frame crosses a
 third process.** Management and EAPOL frames are a handful a second during
 a join and a beacon now and then: they go to `wifid` on a ring of their
-own, `wifiring.h`, the same shape with a frame kind beside each slot. What
-`wifid` tells the driver - tune to a channel, install a key, send this
-frame - is a message.
+own, `wifiring.h`, the same shape with a frame kind beside each slot.
+
+What `wifid` tells the driver - tune to a channel, install a key, join,
+leave, send this frame - goes **down the same ring, each a fixed struct in
+its slot**, and the only message is the doorbell, a pulse. This said those
+were messages beside a ring of frames. What decides it is order: the
+station sends message 4 of the handshake and then installs the pairwise
+key, and a key that overtakes message 4 has the frame sent encrypted,
+which the access point cannot read; a probe queued before a tune goes out
+on the wrong channel. Two channels lose that order and one ring keeps it,
+and with a pulse for a doorbell `wifid` never waits on the driver after
+the one call that hands the ring over (W7, 6 December 2026).
 
 ### What is C and what is Lua
 
@@ -239,6 +248,41 @@ dongle; then W9.
   "simulated", on every machine, `opt/kosmos/wifi` or not; it is 0 now
   where no radio was asked for, so quick settings show no Wi-Fi tile on a
   machine without it.
+- **W7, joining over the real radio** (6 December 2026, not yet proved on
+  the M700): `opt/kosmos/wifi=usb`.
+  - **The door**: `wifiring.h`. `wifid` makes the region and hands it to
+    the USB driver once, on `WIFI_RADIO_OP_ATTACH` through a door init
+    gives both; after that it pushes requests down the ring and pulses
+    `WIFI_PULSE_KICK`, and the driver pulses `/Devices/wifi` with
+    `WIFI_PULSE_RADIO` (a radio came or went: its address and generation
+    in the ring) and `WIFI_PULSE_MORE` (frames in `up`, a request done).
+    The driver is on its eighth endpoint for this, the most a thread may
+    wait on; the radio's data needs none more.
+  - **The data**: the stack's existing USB wire, `FRAMES_EP`. With no
+    Ethernet adapter in a socket, the radio is the adapter there,
+    802.11 made Ethernet and back inside `xhci.c` (`ieee80211.c`'s
+    `to_ethernet` and `from_ethernet`, linked there), its link up only
+    while joined. So `WIRES_MAX` stays 3, and `wifid` offers the stack no
+    wire of its own under `usb`. An adapter plugged in while the radio
+    has the wire waits until the radio is unplugged.
+  - **The radio is the station's once the bring-up's sweep is over**:
+    then frames heard go to whoever they are for - management and EAPOL
+    up the ring, other data to the stack while joined - and nothing is
+    swept again.
+  - **Joining, leaving and keys are stepped** in `rtl8xxxu.c`, as the
+    bring-up and a tune are: `rtl_stepper_join`, `_leave` and `_key`.
+    The driver takes nothing more from the ring while one runs.
+  - **Keys in the chip's CAM**, as Linux's `rtl8xxxu` puts them, with the
+    CCMP header written by the driver (mac80211's GENERATE_IV) and the
+    chip encrypting and adding the MIC on the way out, decrypting on the
+    way in; the driver takes off the header and MIC and checks the packet
+    number per TID, as mac80211 does for a frame the hardware decrypted.
+    CCMP only: a network whose group cipher is TKIP is refused with a
+    line in the log.
+  - **Left for later**: rate adaptation (data at a fixed 24 Mbit/s;
+    Linux runs the 8188E's in software), TKIP, protected management
+    frames, the radio told to power down by `WIFI_OP_RADIO`, and
+    `rtl_dev_stop` stepped.
 
 ## W8: Intel's AX200 to AX211, on `iwx`'s model
 
@@ -304,9 +348,11 @@ the driver translates, so `station.c` does not change:
   received frames off the multi-queue RX ring, scan complete. Proved on the
   T14 by `log iwx` naming the networks around it.
 - **W8e. The radio's door** (M), shared with W7: `wifiring.h`, a ring of
-  management and EAPOL frames between a driver process and `wifid`, and
-  messages to tune and install keys - so `wifid` drives a real radio in
-  another process as it drives wifisim in its own.
+  management and EAPOL frames between a driver process and `wifid`, with
+  the station's requests - tune, key, join, leave - in the same ring
+  (*Data: a region or a message*) - so `wifid` drives a real radio in
+  another process as it drives wifisim in its own. Built for W7; `iwx`
+  takes the same door.
 - **W8f. Joining** (L). The translation above, then data on an `ethring.h`
   ring to `net.c`, WPA2's keys in the chip. Proved on the T14 by an
   address from the router and a page in JetSki.

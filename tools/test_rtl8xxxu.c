@@ -397,6 +397,124 @@ static void test_tx(void)
           == RTL_ERR_TOO_BIG, "65496 bytes refused on an 8192F");
     check(rtl_build_tx_desc(RTL_CHIP_NONE, probe, 64, &o, d, sizeof(d)) == RTL_ERR_CHIP,
           "no chip, no descriptor");
+
+    /*
+     * **What the joined station sends** (`xhci.c`, `wifi_send`): a plain
+     * data frame to the access point on an 8188E, CCMP in the chip - FC
+     * 08h 41h (data; To DS, Protected), addr3 a unicast DA, sequence 42
+     * (seq_ctrl 0x02A0), 60 bytes with its CCMP header, best effort, at a
+     * fixed 24 Mb/s (DESC_RATE_24M 08h) and stage 0: `rtl8xxxu_tx` and
+     * `_fill_txdesc_v3` with `ra->decision_rate` 08h.
+     *   3c 00 20 8c (OWN|FS|LS, unicast).
+     *   word 1: BE 0 << 8 | TXDESC_SEC_AES 0x00C00000 = 0x00C00000.
+     *   word 2: AGG_BREAK | ANTENNA_SELECT_A | _B = 0x03010000.
+     *   word 3: 42 << 16 = 0x002A0000.
+     *   word 4: USE_DRIVER_RATE 0x100, PT stage 0 = 0x00000100.
+     *   word 5: 08h | 0x0001FF00 = 0x0001FF08.  txdw7 0x2000.
+     *   checksum: 003C ^ 8C20 ^ 00C0 ^ 0301 ^ 002A ^ 0100 ^ FF08 ^ 0001 ^
+     *     2000 = 51FE.
+     */
+    static const uint8_t want_8188e_ccmp[32] = {
+        0x3c, 0x00, 0x20, 0x8c,  0x00, 0x00, 0xc0, 0x00,
+        0x00, 0x00, 0x01, 0x03,  0x00, 0x00, 0x2a, 0x00,
+        0x00, 0x01, 0x00, 0x00,  0x08, 0xff, 0x01, 0x00,
+        0x00, 0x00, 0x00, 0x00,  0xfe, 0x51, 0x00, 0x20,
+    };
+    static const uint8_t ccmp_head[24] = {
+        0x08, 0x41, 0x00, 0x00,
+        0x02, 0x4b, 0x4f, 0x53, 0x57, 0x01,
+        0x00, 0xe0, 0x4c, 0x81, 0x88, 0x01,
+        0x02, 0x00, 0x00, 0x00, 0x00, 0x09,
+        0xa0, 0x02,
+    };
+    memset(frame, 0, sizeof(frame));
+    memcpy(frame, ccmp_head, 24);
+    memset(&o, 0, sizeof(o));
+    o.ac_queue = RTL_QUEUE_BE;
+    o.rate = RTL_RATE_24M;
+    o.security = RTL_SEC_AES;
+    memset(d, 0xAA, sizeof(d));
+    check(rtl_build_tx_desc(RTL_CHIP_8188E, frame, 60, &o, d, sizeof(d)) == 32,
+          "8188E CCMP data frame: 32 bytes");
+    check_bytes(d, want_8188e_ccmp, 32, "8188E CCMP data frame descriptor, as Linux lays it");
+    /* The negative control: the same frame with the cipher left out must
+     * not pass for it - word 1's bits 22-23 are what the chip encrypts by. */
+    o.security = RTL_SEC_NONE;
+    rtl_build_tx_desc(RTL_CHIP_8188E, frame, 60, &o, d, sizeof(d));
+    check(memcmp(d, want_8188e_ccmp, 32) != 0 && d[6] == 0x00,
+          "control: without TXDESC_SEC_AES the descriptor differs, and is caught");
+}
+
+/*------------------------------------------------------------------- CCMP */
+
+/*
+ * The CCMP header as mac80211 builds it for this family (`ccmp_pn2hdr`,
+ * `net/mac80211/wpa.c`): PN0 PN1 00 (keyid << 6 | ExtIV 20h) PN2 PN3 PN4
+ * PN5, after the 802.11 header, the Protected bit set; and a frame the
+ * chip decrypted put back as it was sent, its packet number read.
+ */
+static void test_ccmp(void)
+{
+    static const uint8_t head[24] = {
+        0x08, 0x01, 0x00, 0x00,
+        0x02, 0x4b, 0x4f, 0x53, 0x57, 0x01,
+        0x00, 0xe0, 0x4c, 0x81, 0x88, 0x01,
+        0x02, 0x00, 0x00, 0x00, 0x00, 0x09,
+        0x10, 0x00,
+    };
+    static const uint8_t iv_1[8] = { 0x01, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00 };
+    static const uint8_t iv_big[8] = { 0xbc, 0x9a, 0x00, 0xa0, 0x78, 0x56, 0x34, 0x12 };
+    uint8_t plain[40], out[64], back[64];
+    size_t start = 0, n = 0;
+    uint64_t pn = 0;
+    unsigned key = 9;
+
+    memcpy(plain, head, 24);
+    for (unsigned i = 24; i < 40; i++)
+        plain[i] = (uint8_t)i;
+
+    check(rtl_80211_hdrlen(plain, 40) == 24, "a plain data header is 24 bytes");
+    plain[0] = 0x88;
+    check(rtl_80211_hdrlen(plain, 40) == 26, "a QoS data header is 26");
+    plain[1] = 0x83;
+    check(rtl_80211_hdrlen(plain, 40) == 36, "four addresses, QoS, HT Control: 36");
+    plain[0] = 0xB4;
+    check(rtl_80211_hdrlen(plain, 40) == 0, "a control frame has none here");
+    memcpy(plain, head, 24);
+
+    check(rtl_ccmp_wrap(out, sizeof(out), plain, 40, 1, 0) == 48, "wrapped: 8 bytes more");
+    check(out[1] == 0x41 && memcmp(out, plain, 1) == 0 && memcmp(out + 2, plain + 2, 22) == 0,
+          "the header kept, the Protected bit set");
+    check_bytes(out + 24, iv_1, 8, "PN 1, key 0: 01 00 00 20 00 00 00 00");
+    check(memcmp(out + 32, plain + 24, 16) == 0, "the body after the CCMP header");
+    check(rtl_ccmp_wrap(out, sizeof(out), plain, 40, 0x123456789ABCull, 2) == 48,
+          "a 48-bit PN, key 2");
+    check_bytes(out + 24, iv_big, 8, "PN 123456789ABC, key 2: bc 9a 00 a0 78 56 34 12");
+    check(rtl_ccmp_wrap(out, sizeof(out), plain, 40, 0, 0) == RTL_ERR_MALFORMED
+          && rtl_ccmp_wrap(out, sizeof(out), plain, 40, RTL_PN_MAX + 1, 0) == RTL_ERR_MALFORMED
+          && rtl_ccmp_wrap(out, sizeof(out), plain, 40, 1, 4) == RTL_ERR_MALFORMED,
+          "PN 0, PN past 48 bits and key 4 refused");
+    check(rtl_ccmp_wrap(out, 47, plain, 40, 1, 0) == RTL_ERR_TOO_BIG, "no room refused");
+
+    /* What the chip hands up: the wrapped frame, the MIC on its end. */
+    memcpy(back, out, 48);
+    memset(back + 48, 0xEE, 8);
+    check(rtl_ccmp_unwrap(back, 56, &start, &n, &pn, &key) == RTL_OK
+          && start == 8 && n == 40, "unwrapped: 16 bytes fewer, starting 8 in");
+    check(memcmp(back + start, plain, 40) == 0, "the frame as it was sent, Protected cleared");
+    check(pn == 0x123456789ABCull && key == 2, "its packet number and key id read");
+
+    memcpy(back, plain, 40);
+    check(rtl_ccmp_unwrap(back, 40, &start, &n, &pn, &key) == RTL_ERR_FRAME,
+          "an unprotected frame is not unwrapped");
+    memcpy(back, out, 48);
+    memset(back + 48, 0, 8);
+    back[27] &= (uint8_t)~0x20u;
+    check(rtl_ccmp_unwrap(back, 56, &start, &n, &pn, &key) == RTL_ERR_FRAME,
+          "a header without ExtIV is not CCMP's");
+    memcpy(back, out, 48);
+    check(rtl_ccmp_unwrap(back, 24 + 8 + 7, &start, &n, &pn, &key) == RTL_ERR_SHORT,
+          "too short for a header, a CCMP header and a MIC");
 }
 
 /*----------------------------------------------------------------- receive */
@@ -1693,6 +1811,193 @@ static void test_steps(void)
           "steps: a journal too small stops it (RTL_ERR_TOO_BIG)");
 }
 
+/*
+ * **Joining, a key and leaving in steps**, as `xhci.c` drives them from
+ * the station's ring: each one's writes the whole call's, register for
+ * register, and the join's and the key's held to the order Linux writes
+ * them in - `rtl8xxxu_set_bssid`, then BSS_CHANGED_ASSOC in
+ * `rtl8xxxu_bss_info_changed` (`rtl8xxxu_set_linktype`, BCN_MAX_ERR,
+ * `rtl8xxxu_stop_tx_beacon`, the joinbss word, `rtl8xxxu_gen2_report_
+ * connect`), then `rtl8xxxu_configure_filter` without
+ * FIF_BCN_PRBRESP_PROMISC; and `rtl8xxxu_set_key`'s CR and SECURITY_CFG
+ * before `rtl8xxxu_cam_write`'s six pairs, j from 5 down to 0.
+ */
+struct want {
+    uint16_t addr;
+    uint8_t  len;
+    uint32_t val;
+};
+
+/* The writes from `at` against `w`, entry for entry; the first that
+ * differs, or `n` when all match. */
+static unsigned writes_match(unsigned at, const struct want *w, unsigned n)
+{
+    for (unsigned i = 0; i < n; i++)
+        if (at + i >= chip.log_count || chip.log[at + i].addr != w[i].addr
+            || chip.log[at + i].len != w[i].len || chip.log[at + i].val != w[i].val)
+            return i;
+    return n;
+}
+
+static int task_steps(void)
+{
+    most_per_step = early_sent = 0;
+    return run_steps();
+}
+
+static bool same_writes(unsigned a, unsigned b, unsigned n)
+{
+    for (unsigned k = 0; k < n; k++)
+        if (chip.log[a + k].addr != chip.log[b + k].addr
+            || chip.log[a + k].len != chip.log[b + k].len
+            || chip.log[a + k].val != chip.log[b + k].val)
+            return false;
+    return n > 0;
+}
+
+static void test_join_steps(void)
+{
+    static const uint8_t bssid[6] = { 0x02, 0x4b, 0x4f, 0x53, 0x57, 0x01 };
+    struct rtl_dev d, whole;
+    uint8_t tk[16], gtk[16];
+    unsigned mark, n_whole, n_step, i;
+    uint8_t msr, txq, tbtt;
+    uint32_t rcr;
+
+    if (!load_firmware())
+        return;
+    probe_chip(&d, 2);
+    check(start_chip(&d, fw_real, fw_real_bytes) == RTL_OK, "join steps: a radio up");
+    check(tune_steps(&d, 6) == RTL_OK, "join steps: tuned to 6");
+    for (i = 0; i < 16; i++) {
+        tk[i] = (uint8_t)(0x10 + i);
+        gtk[i] = (uint8_t)(0x80 + i);
+    }
+
+    /* The join, in steps, against Linux's order. The read-modify-writes
+     * take what the chip held, so those are read from the model first. */
+    msr = chip.reg[0x102];
+    txq = chip.reg[0x422];
+    tbtt = chip.reg[0x542];
+    rcr = d.rcr;
+    {
+        const struct want join[] = {
+            { 0x618, 1, 0x02 }, { 0x619, 1, 0x4b }, { 0x61A, 1, 0x4f },
+            { 0x61B, 1, 0x53 }, { 0x61C, 1, 0x57 }, { 0x61D, 1, 0x01 },
+            { 0x102, 1, (uint32_t)((msr & 0x0C) | 0x02) },   /* MSR: station */
+            { 0x55D, 1, 0xFF },                              /* BCN_MAX_ERR */
+            { 0x422, 1, (uint32_t)(txq & ~0x40u) },          /* stop_tx_beacon */
+            { 0x541, 1, 0x64 },
+            { 0x542, 1, (uint32_t)(tbtt & ~0x01u) },
+            { 0x6A8, 2, 0xC000u | 3u },                      /* joinbss, AID 3 */
+            { 0x1D0, 4, 0x00002101u },                       /* H2C mailbox 0 */
+            { 0x608, 4, rcr | 0xC0u },                       /* RCR: the BSS */
+        };
+        const unsigned n = sizeof(join) / sizeof(join[0]);
+        struct want broken[sizeof(join) / sizeof(join[0])];
+
+        mark = chip.log_count;
+        rtl_stepper_join(&stepper, &d, bssid, 3, journal, JOURNAL_MAX, chip.clock);
+        check(task_steps() == RTL_OK && d.joined, "join steps: joined");
+        check(most_per_step <= RTL_STEP_TRANSFERS && early_sent == 0 && chip.paused == 0,
+              "join steps: within a step's bound, nothing paused through the bus");
+        check(chip.log_count - mark == n && writes_match(mark, join, n) == n,
+              "join steps: BSSID, MSR, BCN_MAX_ERR, beacons stopped, joinbss, "
+              "media status, RCR - Linux's writes in Linux's order");
+
+        /* The control: one field broken - the AID's bits in the joinbss
+         * word - and the comparison says where. */
+        memcpy(broken, join, sizeof(join));
+        broken[11].val = 0xC000u | 4u;
+        check(writes_match(mark, broken, n) == 11,
+              "control: a joinbss word with the wrong AID is caught at its write");
+
+        /* The same join as a whole call writes the same. */
+        whole = d;
+        whole.joined = false;
+        whole.next_mbox = 0;
+        mark = chip.log_count;
+        check(rtl_dev_join(&whole, bssid, 3) == RTL_OK, "join steps: and a whole join");
+        n_whole = chip.log_count - mark;
+        check(n_whole == n && same_writes(mark - n, mark, n),
+              "join steps: the stepped join's writes are the whole join's");
+    }
+
+    /* The pairwise key, then the group key, in steps. */
+    {
+        const uint32_t ctrl_pair = (4u << 2) | 0u | 0x8000u;          /* CCMP, id 0, valid */
+        const uint32_t ctrl_group = (4u << 2) | 1u | 0x8000u | 0x40u; /* id 1, group */
+        const uint16_t cr = (uint16_t)(chip.reg[0x100] | chip.reg[0x101] << 8);
+        const struct want pair[] = {
+            { 0x100, 2, (uint32_t)(cr | 0x200u) },          /* CR_SECURITY_ENABLE */
+            { 0x680, 1, 0xCF },                             /* SECURITY_CFG */
+            { 0x674, 4, 0x1F1E1D1Cu }, { 0x670, 4, 0x80010005u },   /* j 5: key 12-15 */
+            { 0x674, 4, 0x1B1A1918u }, { 0x670, 4, 0x80010004u },
+            { 0x674, 4, 0x17161514u }, { 0x670, 4, 0x80010003u },
+            { 0x674, 4, 0x13121110u }, { 0x670, 4, 0x80010002u },   /* j 2: key 0-3 */
+            { 0x674, 4, 0x0157534Fu }, { 0x670, 4, 0x80010001u },  /* j 1: mac 2-5 */
+            { 0x674, 4, ctrl_pair | 0x02u << 16 | 0x4bu << 24 },
+            { 0x670, 4, 0x80010000u },                      /* j 0, the valid word last */
+        };
+        const unsigned n = sizeof(pair) / sizeof(pair[0]);
+
+        mark = chip.log_count;
+        rtl_stepper_key(&stepper, &d, true, 0, bssid, RTL_CIPHER_CCMP, tk, 16,
+                        journal, JOURNAL_MAX, chip.clock);
+        check(task_steps() == RTL_OK && stepper.slot == 0 && (d.cam_used & 1u),
+              "key steps: the pairwise key in CAM slot 0");
+        check(chip.log_count - mark == n && writes_match(mark, pair, n) == n,
+              "key steps: CR, SECURITY_CFG, then the CAM's six pairs from j 5 to 0");
+        check(chip.paused == 0 && early_sent == 0, "key steps: each 100 us a wake time");
+        {
+            bool wiped = true;
+            for (i = 0; i < sizeof(stepper.key); i++)
+                wiped = wiped && stepper.key[i] == 0;
+            check(wiped, "key steps: the key wiped from the stepper once ended");
+        }
+
+        mark = chip.log_count;
+        rtl_stepper_key(&stepper, &d, false, 1, bssid, RTL_CIPHER_CCMP, gtk, 16,
+                        journal, JOURNAL_MAX, chip.clock);
+        check(task_steps() == RTL_OK && stepper.slot == 1 && d.cam_used == 3u,
+              "key steps: the group key in slot 1");
+        check(last_write(0x670, 4) == 0x80010008u
+              && last_write(0x674, 4) == (ctrl_group | 0x02u << 16 | 0x4bu << 24),
+              "key steps: slot 1's valid word, group bit and key id 1, last");
+        check(find_write(mark, 0x674, 4, 0x8F8E8D8Cu) != ~0u, "key steps: the group key's words");
+
+        rtl_stepper_key(&stepper, &d, true, 0, bssid, RTL_CIPHER_CCMP, tk, 17,
+                        journal, JOURNAL_MAX, chip.clock);
+        check(task_steps() == RTL_ERR_TOO_BIG && stepper.slot == -1,
+              "key steps: a key too long refused, as whole");
+    }
+
+    /* Leaving, in steps: the firmware told, every key out, the filter open. */
+    mark = chip.log_count;
+    rtl_stepper_leave(&stepper, &d, journal, JOURNAL_MAX, chip.clock);
+    check(task_steps() == RTL_OK && !d.joined && d.cam_used == 0, "leave steps: left");
+    n_step = chip.log_count - mark;
+    check(last_write(0x1D4, 4) == 0x00002001u && reg32(0x608) == rcr,
+          "leave steps: media status disconnected, RCR as it was");
+    check(find_write(mark, 0x674, 4, 0) != ~0u && last_write(0x670, 4) == 0x80010008u,
+          "leave steps: both slots' first words zeroed");
+
+    /* A leave on a joined radio as a whole call writes as the stepped one
+     * did, from the same state. */
+    {
+        struct rtl_dev again = d;
+
+        again.joined = true;
+        again.cam_used = 3u;
+        again.next_mbox = 1;
+        mark = chip.log_count;
+        check(rtl_dev_leave(&again) == RTL_OK, "leave steps: and a whole leave");
+        n_whole = chip.log_count - mark;
+        check(n_whole == n_step && same_writes(mark - n_step, mark, n_step),
+              "leave steps: the stepped leave's writes are the whole leave's");
+    }
+}
+
 /* Each stage, made to fail, stops the bring-up there and says it. */
 static void test_failures(void)
 {
@@ -1779,6 +2084,8 @@ int main(void)
     test_pieces();
     test_bringup();
     test_steps();
+    test_join_steps();
+    test_ccmp();
     test_failures();
 
     if (fails) {
@@ -1786,6 +2093,7 @@ int main(void)
         return 1;
     }
     printf("PASS: %d checks (rtl8xxxu: USB table, firmware, descriptors, efuse, tables, "
-           "queues, keys, and the 8188E brought up in steps over a model of its registers)\n", checks);
+           "queues, keys, CCMP, and the 8188E brought up, joined and keyed in steps over "
+           "a model of its registers)\n", checks);
     return 0;
 }

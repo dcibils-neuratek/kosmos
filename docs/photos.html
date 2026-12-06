@@ -1,0 +1,858 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Photo Viewer, reworked, before it is built: drawn on 6 December 2026 from
+  Diego's "we need to rework and recreate photo viewer with the new UX
+  guidelines, added features like rotation, coloring, sharpness, color
+  histogram, etc". Drawn to docs/hig.md: one header row, the three dots
+  last, the window buttons at the right. Night look, with hig.html's
+  tokens. docs/photos.md has the feature set, the architecture and the
+  decisions; docs/photos-architecture.png what it stands on.
+
+  The photographs are drawn by the script at the bottom of this page; the
+  places, cameras and numbers are made up. The Adjust panel's sliders and
+  its histogram work, roughly as the real ones will: the histogram is
+  counted from the picture's pixels after every move.
+-->
+<title>Photo Viewer, reworked</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ground: #f3f4f7; --ink: #1b2330; --muted: #5b6677; --rule: #dde2ea;
+    --accent: #2a55c9; --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    /* Astra's Night look, as hig.html draws it. */
+    --d-wall: #070b14;
+    --d-surface: rgba(30, 38, 54, 0.96);
+    --d-surface-solid: #1e2636;
+    --d-raised: #2a3446;
+    --d-raised-2: #343f53;
+    --d-line: rgba(255, 255, 255, 0.08);
+    --d-ink: #e6eaf2;
+    --d-muted: #a3adbf;
+    --d-faint: #6f7a8e;
+    --d-accent: #a8c7fa;
+    --d-accent-ink: #0a1b38;
+    --d-well: #10151f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --ground: #0f141b; --ink: #e6edf3; --muted: #97a3b4; --rule: #283241; --accent: #85a8ff; --card: #171e28; }
+  }
+  :root[data-theme="dark"] { --ground: #0f141b; --ink: #e6edf3; --muted: #97a3b4; --rule: #283241; --accent: #85a8ff; --card: #171e28; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.6 var(--body); }
+  main { max-width: 1320px; margin: 0 auto; padding: 44px 16px 72px; }
+  .text { max-width: 1100px; margin: 0 auto; }
+  h1 { font: 600 clamp(30px, 5vw, 42px)/1.1 var(--display); margin: 0 0 12px; text-wrap: balance; }
+  h2 { font: 600 24px/1.2 var(--display); margin: 52px 0 10px; text-wrap: balance; }
+  p, li { max-width: 74ch; }
+  p { margin: 0 0 12px; }
+  .lede { font-size: 19px; color: var(--muted); }
+  code { font: 0.88em var(--mono); background: var(--card); border: 1px solid var(--rule); padding: 1px 5px; border-radius: 4px; }
+  .said { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; color: var(--muted); font-style: italic; margin: 16px 0; }
+  .hint { font: 500 13px var(--mono); color: var(--muted); margin: 12px auto 0; max-width: 1180px; }
+  .q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 860px; }
+  .q b { font-family: var(--display); }
+
+  /* ---- a screen with one window on it ---- */
+  .stage { overflow-x: auto; padding-bottom: 6px; }
+  .screen { position: relative; width: 1240px; margin: 0 auto; padding: 26px 30px; border-radius: 14px;
+            background: radial-gradient(1100px 600px at 18% 8%, #1b2a4a 0, transparent 60%), var(--d-wall);
+            color: var(--d-ink); font: 13px/1.4 var(--body); }
+  .win { position: relative; width: 1180px; background: var(--d-surface-solid); border-radius: 16px; overflow: hidden;
+         box-shadow: 0 24px 60px rgba(0,0,0,.55), 0 0 0 1px var(--d-line); }
+
+  /* the header row: hig.md 3 */
+  .hrow { height: 46px; display: flex; align-items: center; gap: 4px; padding: 0 10px; border-bottom: 1px solid var(--d-line); position: relative; }
+  .subj { font-weight: 600; font-size: 14px; margin: 0 6px 0 8px; white-space: nowrap; }
+  .subj span { font-weight: 400; color: var(--d-muted); font-size: 12.5px; margin-left: 8px; }
+  .band { flex: 1; align-self: stretch; }
+  .ib { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--d-muted); flex: none; }
+  .ib svg { width: 15px; height: 15px; }
+  .ib.on { background: rgba(255,255,255,.09); color: var(--d-ink); }
+  .ib.off { opacity: .35; }
+  .grp { width: 1px; height: 20px; background: var(--d-line); margin: 0 4px; flex: none; }
+  .wbtn { height: 31px; border-radius: 7px; padding: 0 13px; display: flex; align-items: center; gap: 7px; background: var(--d-raised); flex: none; white-space: nowrap; color: var(--d-ink); border: 0; font: 500 13px var(--body); }
+  .wbtn svg { width: 14px; height: 14px; }
+  .wbtn.go { background: var(--d-accent); color: var(--d-accent-ink); font-weight: 600; }
+  .lights3 { display: flex; gap: 4px; margin-left: 10px; flex: none; }
+  .lights3 i { width: 18px; height: 18px; border-radius: 50%; display: block; }
+
+  /* the content: the picture on a dark ground */
+  .content { display: grid; grid-template-columns: minmax(0, 1fr); height: 600px; }
+  .content.withpanel { grid-template-columns: minmax(0, 1fr) 300px; }
+  .well { background: var(--d-well); position: relative; display: grid; place-items: center; overflow: hidden; }
+  .well canvas { display: block; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
+  .zoomtag { position: absolute; right: 12px; top: 10px; font: 11.5px var(--mono); color: var(--d-muted); background: rgba(0,0,0,.45); padding: 1px 7px; border-radius: 4px; }
+
+  /* the filmstrip, along the bottom: the content's own, as a transport is (hig.md 3.6) */
+  .strip { height: 84px; border-top: 1px solid var(--d-line); background: var(--d-surface-solid); display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; overflow: hidden; }
+  .strip canvas { width: 88px; height: 60px; border-radius: 5px; flex: none; opacity: .72; outline: 1px solid rgba(255,255,255,.08); }
+  .strip canvas.cur { opacity: 1; outline: 2px solid var(--d-accent); outline-offset: 2px; }
+
+  /* the panel on the right */
+  .panel { border-left: 1px solid var(--d-line); background: var(--d-surface-solid); overflow-y: auto; padding: 14px 16px 18px; }
+  .panel::-webkit-scrollbar { width: 6px; } .panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 3px; }
+  .hist { position: relative; background: #0b1019; border-radius: 9px; padding: 8px 8px 6px; }
+  .hist canvas { display: block; width: 252px; height: 96px; }
+  .clip { position: absolute; bottom: 7px; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 8px solid #3a4456; }
+  .clip.l { left: 6px; } .clip.r { right: 6px; }
+  .clip.lit.l { border-bottom-color: #6aa8ff; } .clip.lit.r { border-bottom-color: #ff7a6a; }
+  .histfacts { display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--d-faint); margin: 5px 2px 0; }
+  .prow2 { display: flex; gap: 6px; margin: 10px 0 4px; }
+  .prow2 .wbtn { flex: 1; justify-content: center; height: 29px; }
+  .sec { border-top: 1px solid var(--d-line); margin-top: 12px; padding-top: 10px; }
+  .sech { display: flex; align-items: center; justify-content: space-between; font: 600 13.5px var(--body); color: var(--d-ink); margin-bottom: 6px; }
+  .sech span { font: 400 12px var(--body); color: var(--d-accent); }
+  .sl { display: grid; grid-template-columns: 1fr 40px; gap: 2px 8px; align-items: center; margin-bottom: 4px; }
+  .sl label { font-size: 12.5px; color: var(--d-muted); }
+  .sl output { font: 11.5px var(--mono); color: var(--d-ink); text-align: right; font-variant-numeric: tabular-nums; }
+  .sl input { grid-column: 1 / -1; width: 100%; margin: 0 0 3px; height: 16px; accent-color: var(--d-accent); background: transparent; -webkit-appearance: none; appearance: none; }
+  .sl input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--d-raised-2); }
+  .sl input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--d-ink); margin-top: -6px; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+  .sl input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--d-raised-2); }
+  .sl input::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--d-ink); border: 0; }
+  .sl.temp input::-webkit-slider-runnable-track { background: linear-gradient(90deg, #4f7fd8, #c9c9c9, #e3a046); }
+  .sl.tint input::-webkit-slider-runnable-track { background: linear-gradient(90deg, #4fb36a, #c9c9c9, #c35bc0); }
+  .sl.sat input::-webkit-slider-runnable-track { background: linear-gradient(90deg, #8a8a8a, #e0574a); }
+  .looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+  .looks div { text-align: center; font-size: 11px; color: var(--d-muted); cursor: pointer; }
+  .looks canvas { width: 100%; height: 40px; border-radius: 5px; display: block; margin-bottom: 2px; outline: 1px solid rgba(255,255,255,.08); }
+  .looks div.on canvas { outline: 2px solid var(--d-accent); outline-offset: 1px; }
+  .looks div.on { color: var(--d-ink); }
+
+  /* crop mode */
+  .cropwrap { position: relative; }
+  .cropbox { position: absolute; border: 1px solid rgba(255,255,255,.9); box-shadow: 0 0 0 9999px rgba(6,9,15,.72); pointer-events: none; }
+  .cropbox .g { position: absolute; background: rgba(255,255,255,.35); }
+  .cropbox .h { position: absolute; width: 18px; height: 18px; border: 3px solid #fff; }
+  .cropbox .h.tl { left: -3px; top: -3px; border-right: 0; border-bottom: 0; }
+  .cropbox .h.tr { right: -3px; top: -3px; border-left: 0; border-bottom: 0; }
+  .cropbox .h.bl { left: -3px; bottom: -3px; border-right: 0; border-top: 0; }
+  .cropbox .h.br { right: -3px; bottom: -3px; border-left: 0; border-top: 0; }
+  .cropbox .e { position: absolute; background: #fff; }
+  .dial { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: 460px; text-align: center; }
+  .dial .ticks { height: 22px; background:
+      repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 1px, transparent 1px 10px) 0 12px / 100% 10px no-repeat,
+      repeating-linear-gradient(90deg, rgba(255,255,255,.9) 0 1px, transparent 1px 50px) 0 6px / 100% 16px no-repeat; position: relative; }
+  .dial .ticks::after { content: ""; position: absolute; left: 50%; top: 0; width: 2px; height: 22px; background: var(--d-accent); transform: translateX(-1px); }
+  .dial input { width: 100%; margin: 4px 0 0; accent-color: var(--d-accent); }
+  .dial .deg { font: 500 13px var(--mono); color: var(--d-ink); background: rgba(0,0,0,.5); padding: 1px 8px; border-radius: 4px; }
+  .ratios { display: grid; grid-template-columns: 1fr; gap: 2px; margin-bottom: 6px; }
+  .ratios span { height: 32px; display: grid; grid-template-columns: 22px 1fr auto; align-items: center; padding: 0 8px; border-radius: 7px; color: var(--d-ink); }
+  .ratios span.on { background: var(--d-accent); color: var(--d-accent-ink); }
+  .ratios span i { width: 14px; border: 1.5px solid currentColor; border-radius: 2px; opacity: .8; display: block; }
+  .ratios small { color: inherit; opacity: .7; font-size: 11.5px; }
+  .btn4 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .btn4 .wbtn { justify-content: center; }
+
+  /* info */
+  .card { background: rgba(255,255,255,.035); border-radius: 10px; padding: 4px 12px; margin-bottom: 12px; }
+  .cardh { font: 600 13.5px var(--body); margin: 14px 2px 8px; color: var(--d-ink); }
+  .cardh:first-child { margin-top: 2px; }
+  .kv { display: grid; grid-template-columns: 88px 1fr; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--d-line); font-size: 12.5px; }
+  .kv:last-child { border-bottom: 0; }
+  .kv b { font-weight: 400; color: var(--d-muted); }
+  .kv span { color: var(--d-ink); }
+  .exp { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; padding: 10px 0 8px; }
+  .exp b { display: block; font: 600 15px var(--body); }
+  .exp small { color: var(--d-muted); font-size: 11px; }
+  .minimap { height: 92px; border-radius: 8px; margin: 8px 0 6px; position: relative; overflow: hidden;
+             background: linear-gradient(160deg, #2b4f6e 0 38%, #3a5a45 38% 60%, #4b6a4c 60%); }
+  .minimap::before { content: ""; position: absolute; inset: 0; background:
+      linear-gradient(90deg, transparent 0 30%, rgba(255,255,255,.25) 30% 31%, transparent 31%),
+      linear-gradient(20deg, transparent 0 55%, rgba(255,230,160,.45) 55% 56.5%, transparent 56.5%); }
+  .minimap i { position: absolute; left: 46%; top: 30%; width: 14px; height: 14px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #ff6b5b; box-shadow: 0 0 0 2px #fff; }
+
+  /* the menu: hig.html's, unchanged */
+  .menu { position: absolute; right: 86px; top: 50px; width: 318px; z-index: 5; background: var(--d-surface); border-radius: 14px; padding: 10px;
+          box-shadow: 0 18px 44px rgba(0,0,0,.55), 0 0 0 1px var(--d-line); backdrop-filter: blur(18px); }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+  .tile { height: 58px; border-radius: 11px; border: 1px solid rgba(255,255,255,.14); display: grid; place-items: center; align-content: center; gap: 4px; font-size: 12px; color: var(--d-ink); }
+  .tile svg { width: 18px; height: 18px; color: var(--d-accent); }
+  .heading { font: 600 13.5px var(--body); color: var(--d-ink); padding: 8px 8px 4px; }
+  .group { background: rgba(255,255,255,.035); border-radius: 11px; padding: 4px; margin-bottom: 4px; }
+  .row { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; height: 30px; padding: 0 10px 0 8px; border-radius: 8px; color: var(--d-ink); }
+  .row svg.i { width: 15px; height: 15px; color: var(--d-muted); }
+  .row .key { font: 11.5px var(--mono); color: var(--d-muted); }
+  .row .more { color: var(--d-muted); font-size: 15px; line-height: 1; }
+  .row.lit { background: var(--d-accent); color: var(--d-accent-ink); }
+  .row.lit svg.i, .row.lit .key { color: var(--d-accent-ink); }
+  .row.off { color: rgba(230,234,242,.38); }
+  .row.off svg.i, .row.off .key { opacity: .5; }
+  .row .tick { width: 15px; height: 15px; color: var(--d-accent); }
+  .stepper { display: flex; align-items: center; gap: 6px; }
+  .stepper b { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--d-raised); font-weight: 500; font-size: 15px; }
+  .stepper span { width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
+  .mfoot { display: flex; justify-content: flex-end; padding: 6px 8px 0; font-size: 13px; }
+  .mfoot span { color: var(--d-accent); display: flex; align-items: center; gap: 6px; }
+  .mfoot svg { width: 14px; height: 14px; }
+
+  /* full screen */
+  .full { position: relative; width: 1180px; height: 664px; margin: 0 auto; background: #000; border-radius: 10px; overflow: hidden; display: grid; place-items: center; color: var(--d-ink); font: 13px var(--body); }
+  .fsbar { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 14px;
+           background: rgba(24,30,42,.78); backdrop-filter: blur(16px); box-shadow: 0 10px 30px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.08); }
+  .fsbar .ib { width: 34px; height: 34px; color: var(--d-ink); }
+  .fsbar .ib svg { width: 18px; height: 18px; }
+  .fsbar .ct { color: var(--d-muted); padding: 0 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .fsbar .ivl { height: 28px; border-radius: 7px; background: var(--d-raised); padding: 0 10px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+
+  /* small pieces: the sheet and the banner */
+  .pieces { display: flex; gap: 28px; flex-wrap: wrap; justify-content: center; }
+  .sheetpic { width: 560px; height: 280px; border-radius: 14px; position: relative; overflow: hidden; background: var(--d-well); color: var(--d-ink); font: 13px var(--body); }
+  .sheetpic .dim { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+  .sheet { position: absolute; left: 50%; top: 36px; transform: translateX(-50%); width: 380px; background: var(--d-surface-solid); border-radius: 14px; padding: 20px 20px 16px; box-shadow: 0 18px 44px rgba(0,0,0,.6), 0 0 0 1px var(--d-line); }
+  .sheet b { font-size: 15px; display: block; margin-bottom: 6px; }
+  .sheet p { color: var(--d-muted); margin: 0 0 18px; font-size: 13px; }
+  .sheet .btns { display: flex; justify-content: flex-end; gap: 8px; }
+  .bannerpic { width: 560px; height: 280px; border-radius: 14px; position: relative; overflow: hidden; background: radial-gradient(600px 300px at 30% 10%, #1b2a4a 0, transparent 60%), var(--d-wall); color: var(--d-ink); font: 13px var(--body); }
+  .banner { position: absolute; right: 18px; top: 18px; width: 340px; display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--d-surface); box-shadow: 0 14px 34px rgba(0,0,0,.5), 0 0 0 1px var(--d-line); }
+  .banner .icon { width: 40px; height: 40px; border-radius: 9px; display: grid; place-items: center; background: var(--d-raised); color: var(--d-muted); }
+  .banner .icon svg { width: 20px; height: 20px; }
+  .banner b { display: block; font-size: 13.5px; }
+  .banner small { color: var(--d-muted); font-size: 12px; }
+  .cappic { font: 600 13px var(--body); color: var(--muted); margin: 0 0 8px 4px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="dots" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></symbol>
+    <symbol id="prev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="zoom" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M8 10.5h5M10.5 8v5"/></symbol>
+    <symbol id="rotl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v5h5"/><path d="M4.6 14a8 8 0 1 0 1.9-8.3L4 9"/></symbol>
+    <symbol id="rotr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v5h-5"/><path d="M19.4 14a8 8 0 1 1-1.9-8.3L20 9"/></symbol>
+    <symbol id="crop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></symbol>
+    <symbol id="adjust" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/></symbol>
+    <symbol id="full" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="exitfull" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></symbol>
+    <symbol id="undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="redo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+    <symbol id="fliph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 7L3 17h6zM15 7l6 10h-6z"/></symbol>
+    <symbol id="flipv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18" stroke-dasharray="2 2"/><path d="M7 9L17 3v6zM7 15l10 6v-6z"/></symbol>
+    <symbol id="wand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20L15 9M13 7l4 4"/><path d="M18 3v3M16.5 4.5h3M20 10v2M19 11h2M10 3v2M9 4h2"/></symbol>
+    <symbol id="compare" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M12 3v18"/><path d="M12 5h7.5a1.5 1.5 0 0 1 1.5 1.5v11a1.5 1.5 0 0 1-1.5 1.5H12z" fill="currentColor" opacity=".35"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+    <symbol id="open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="paint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18.5 3.5l2 2L11 15l-3-.5-.5-3z"/><path d="M7 15.5c-2 0-3 1.5-3 3.5 0 .8-.5 1.5-1 2 3 0 6-1 6-4"/></symbol>
+    <symbol id="wallpaper" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4M5 14l4-4 3 3 2-2 5 5"/></symbol>
+    <symbol id="with" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 9h18M7 7h.01M10 7h.01" stroke-linecap="round"/></symbol>
+    <symbol id="export" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></symbol>
+    <symbol id="savecopy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7h9l3 3v9a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1z"/><path d="M5 16V5a1 1 0 0 1 1-1h9M11 7v3h5"/></symbol>
+    <symbol id="replace" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a7 7 0 0 1 12.5-3.5L19 8M19 3v5h-5M20 15a7 7 0 0 1-12.5 3.5L5 16M5 21v-5h5"/></symbol>
+    <symbol id="revert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 8v4l3 2"/></symbol>
+    <symbol id="actual" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M8 9v6M15 9v6M11.5 10.5h.01M11.5 13.5h.01"/></symbol>
+    <symbol id="fit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M8 9l-2 3 2 3M16 9l2 3-2 3"/></symbol>
+    <symbol id="film" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="14" width="5" height="6" rx="1"/><rect x="9.5" y="14" width="5" height="6" rx="1"/><rect x="16" y="14" width="5" height="6" rx="1"/><rect x="5" y="3" width="14" height="9" rx="1"/></symbol>
+    <symbol id="sort" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M4 17l3 3 3-3M13 6h8M13 11h6M13 16h4"/></symbol>
+    <symbol id="slides" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="13" rx="1.5"/><path d="M10 9l5 2.5-5 2.5z" fill="currentColor"/><path d="M9 21h6" stroke-linecap="round"/></symbol>
+    <symbol id="keys" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+    <symbol id="pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol>
+    <symbol id="picture" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="1.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></symbol>
+  </defs>
+</svg>
+
+<main>
+<div class="text">
+  <h1>Photo Viewer, reworked</h1>
+  <p class="lede">The pictures for <code>docs/photos.md</code>: looking through a folder, the three dots, quick edits with a live histogram, crop and straighten, the picture's facts, and full screen. Drawn to the Kosmos HIG, for Diego to agree. Nothing here is built.</p>
+  <p class="said">"we need to rework and recreate photo viewer with the new UX guidelines, added features like rotation, coloring, sharpness, color histogram, etc" - Diego, 6 December 2026</p>
+
+  <h2>1. Looking through a folder</h2>
+  <p>A Document window (<code>hig.md</code> 2.1). The header holds previous and next on the left, since the window moves through a folder; the picture's name with where it is in the folder; then the tools used while looking: zoom, rotate, crop, adjust, info and full screen; and the three dots last. The picture gets the rest. The filmstrip along the bottom is the folder, and F hides it.</p>
+</div>
+<div class="stage"><div class="screen">
+  <div class="win">
+    <div class="hrow">
+      <span class="ib"><svg><use href="#prev"/></svg></span><span class="ib"><svg><use href="#next"/></svg></span>
+      <span class="subj">Harbour at dusk.jpg<span>12 of 48 · 6000 × 4000</span></span>
+      <span class="band"></span>
+      <span class="ib"><svg><use href="#zoom"/></svg></span>
+      <span class="grp"></span>
+      <span class="ib"><svg><use href="#rotl"/></svg></span><span class="ib"><svg><use href="#crop"/></svg></span><span class="ib"><svg><use href="#adjust"/></svg></span>
+      <span class="grp"></span>
+      <span class="ib"><svg><use href="#info"/></svg></span><span class="ib"><svg><use href="#full"/></svg></span>
+      <span class="ib"><svg><use href="#dots"/></svg></span>
+      <div class="lights3"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></div>
+    </div>
+    <div class="content" style="height:560px">
+      <div class="well"><canvas data-scene="harbour" width="780" height="520"></canvas></div>
+    </div>
+    <div class="strip" data-strip="6"></div>
+  </div>
+</div></div>
+<p class="hint">header 46 · tools 26, 4 apart, 12 between groups · filmstrip 84 with thumbnails 88 × 60 · Right and Left step, Ctrl 0 actual size, Ctrl 9 fit, F11 full screen, Delete to the Trash</p>
+
+<div class="text">
+  <h2>2. The three dots</h2>
+  <p>Every command the viewer has, in one menu the window manager draws (<code>hig.md</code> 4). Three tiles for what is used most; then Picture, File and View. Zoom is a value changed in place. A command that cannot run now is dimmed: this picture has no edit yet, so Save Copy and Revert to Original wait. Edit in Paint is shown once Paint is built.</p>
+</div>
+<div class="stage"><div class="screen">
+  <div class="win" style="height:910px">
+    <div class="hrow">
+      <span class="ib"><svg><use href="#prev"/></svg></span><span class="ib"><svg><use href="#next"/></svg></span>
+      <span class="subj">Harbour at dusk.jpg<span>12 of 48 · 6000 × 4000</span></span>
+      <span class="band"></span>
+      <span class="ib"><svg><use href="#zoom"/></svg></span>
+      <span class="grp"></span>
+      <span class="ib"><svg><use href="#rotl"/></svg></span><span class="ib"><svg><use href="#crop"/></svg></span><span class="ib"><svg><use href="#adjust"/></svg></span>
+      <span class="grp"></span>
+      <span class="ib"><svg><use href="#info"/></svg></span><span class="ib"><svg><use href="#full"/></svg></span>
+      <span class="ib on"><svg><use href="#dots"/></svg></span>
+      <div class="lights3"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></div>
+    </div>
+    <div class="content" style="height:780px">
+      <div class="well"><canvas data-scene="harbour" width="780" height="520" style="opacity:.85"></canvas></div>
+    </div>
+    <div class="strip" data-strip="6"></div>
+
+    <div class="menu">
+      <div class="tiles">
+        <div class="tile"><svg><use href="#open"/></svg>Open…</div>
+        <div class="tile"><svg><use href="#slides"/></svg>Slideshow</div>
+        <div class="tile"><svg><use href="#full"/></svg>Full Screen</div>
+      </div>
+      <div class="heading">Picture</div>
+      <div class="group">
+        <div class="row"><svg class="i"><use href="#rotl"/></svg>Rotate Left<span class="key">Ctrl [</span></div>
+        <div class="row"><svg class="i"><use href="#rotr"/></svg>Rotate Right<span class="key">Ctrl ]</span></div>
+        <div class="row"><svg class="i"><use href="#fliph"/></svg>Flip Horizontal<span></span></div>
+        <div class="row"><svg class="i"><use href="#flipv"/></svg>Flip Vertical<span></span></div>
+        <div class="row"><svg class="i"><use href="#crop"/></svg>Crop<span class="key">C</span></div>
+        <div class="row"><svg class="i"><use href="#adjust"/></svg>Adjust<span class="key">A</span></div>
+      </div>
+      <div class="heading">File</div>
+      <div class="group">
+        <div class="row off"><svg class="i"><use href="#savecopy"/></svg>Save Copy<span class="key">Ctrl S</span></div>
+        <div class="row"><svg class="i"><use href="#export"/></svg>Export…<span class="key">Ctrl Shift E</span></div>
+        <div class="row lit"><svg class="i"><use href="#paint"/></svg>Edit in Paint<span class="key">Ctrl E</span></div>
+        <div class="row"><svg class="i"><use href="#with"/></svg>Open With<span class="more">›</span></div>
+        <div class="row"><svg class="i"><use href="#wallpaper"/></svg>Set as Wallpaper<span></span></div>
+        <div class="row"><svg class="i"><use href="#copy"/></svg>Copy<span class="key">Ctrl C</span></div>
+        <div class="row"><svg class="i"><use href="#trash"/></svg>Move to Trash<span class="key">Delete</span></div>
+        <div class="row off"><svg class="i"><use href="#revert"/></svg>Revert to Original<span></span></div>
+      </div>
+      <div class="heading">View</div>
+      <div class="group">
+        <div class="row"><svg class="i"><use href="#zoom"/></svg>Zoom<span class="stepper"><b>−</b><span>22%</span><b>+</b></span></div>
+        <div class="row"><svg class="i"><use href="#actual"/></svg>Actual Size<span class="key">Ctrl 0</span></div>
+        <div class="row"><svg class="i"><use href="#fit"/></svg>Zoom to Fit<svg class="tick"><use href="#tick"/></svg></div>
+        <div class="row"><svg class="i"><use href="#film"/></svg>Filmstrip<svg class="tick"><use href="#tick"/></svg></div>
+        <div class="row"><svg class="i"><use href="#info"/></svg>Info<span class="key">I</span></div>
+        <div class="row"><svg class="i"><use href="#sort"/></svg>Sort By<span class="more">›</span></div>
+      </div>
+      <div class="mfoot"><span><svg><use href="#keys"/></svg>Shortcuts</span></div>
+    </div>
+  </div>
+</div></div>
+<p class="hint">rows 30 here to fit the page (32 in the kit) · the lit row is the accent the moment the pointer arrives · Sort By offers Name and Date Taken (decision 9)</p>
+
+<div class="text">
+  <h2>3. Adjust, with the live histogram</h2>
+  <p>Pressing Adjust puts the window into editing: the filmstrip steps aside, the panel opens on the right, and the go button is <b>Save Copy</b>. Undo and redo join the header while editing. The histogram follows every slider; the triangles light when shadows or highlights clip, and holding one marks those pixels. Hold Before, or \, to see the original. <b>The sliders on this page work</b>: try Exposure, Temperature or a Look.</p>
+</div>
+<div class="stage"><div class="screen">
+  <div class="win">
+    <div class="hrow">
+      <span class="ib"><svg><use href="#prev"/></svg></span><span class="ib"><svg><use href="#next"/></svg></span>
+      <span class="subj">Harbour at dusk.jpg<span id="adj-sub">Editing</span></span>
+      <span class="band"></span>
+      <span class="ib" id="undo-btn"><svg><use href="#undo"/></svg></span><span class="ib off"><svg><use href="#redo"/></svg></span>
+      <span class="grp"></span>
+      <span class="ib"><svg><use href="#rotl"/></svg></span><span class="ib"><svg><use href="#crop"/></svg></span><span class="ib on"><svg><use href="#adjust"/></svg></span>
+      <span class="grp"></span>
+      <button class="wbtn go"><svg><use href="#savecopy"/></svg>Save Copy</button>
+      <span class="ib"><svg><use href="#dots"/></svg></span>
+      <div class="lights3"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></div>
+    </div>
+    <div class="content withpanel" style="height:644px">
+      <div class="well"><canvas id="adj-canvas" width="810" height="540"></canvas></div>
+      <div class="panel" id="adj-panel">
+        <div class="hist"><canvas id="hist" width="504" height="192"></canvas><i class="clip l" id="clip-l"></i><i class="clip r" id="clip-r"></i></div>
+        <div class="histfacts"><span id="hist-l">Shadows</span><span>RGB · luminance</span><span id="hist-r">Highlights</span></div>
+        <div class="prow2">
+          <button class="wbtn" id="auto"><svg><use href="#wand"/></svg>Auto</button>
+          <button class="wbtn" id="before"><svg><use href="#compare"/></svg>Before</button>
+        </div>
+        <div class="sec"><div class="sech">Light<span data-reset="light">Reset</span></div>
+          <div class="sl"><label>Exposure</label><output></output><input type="range" data-k="exposure" min="-3" max="3" step="0.05" value="0"></div>
+          <div class="sl"><label>Contrast</label><output></output><input type="range" data-k="contrast" min="-100" max="100" step="1" value="0"></div>
+          <div class="sl"><label>Highlights</label><output></output><input type="range" data-k="highlights" min="-100" max="100" step="1" value="0"></div>
+          <div class="sl"><label>Shadows</label><output></output><input type="range" data-k="shadows" min="-100" max="100" step="1" value="0"></div>
+          <div class="sl"><label>Whites</label><output></output><input type="range" data-k="whites" min="-100" max="100" step="1" value="0"></div>
+          <div class="sl"><label>Blacks</label><output></output><input type="range" data-k="blacks" min="-100" max="100" step="1" value="0"></div>
+        </div>
+        <div class="sec"><div class="sech">Colour<span data-reset="colour">Reset</span></div>
+          <div class="sl temp"><label>Temperature</label><output></output><input type="range" data-k="temp" min="-100" max="100" step="1" value="0"></div>
+          <div class="sl tint"><label>Tint</label><output></output><input type="range" data-k="tint" min="-100" max="100" step="1" value="0"></div>
+          <div class="sl sat"><label>Vibrance</label><output></output><input type="range" data-k="vibrance" min="-100" max="100" step="1" value="0"></div>
+          <div class="sl sat"><label>Saturation</label><output></output><input type="range" data-k="saturation" min="-100" max="100" step="1" value="0"></div>
+        </div>
+        <div class="sec"><div class="sech">Look<span data-reset="look">Reset</span></div>
+          <div class="looks" id="looks"></div>
+          <div class="sl"><label>Strength</label><output></output><input type="range" data-k="strength" min="0" max="100" step="1" value="80"></div>
+        </div>
+        <div class="sec"><div class="sech">Detail<span data-reset="detail">Reset</span></div>
+          <div class="sl"><label>Sharpness</label><output></output><input type="range" data-k="sharpness" min="0" max="100" step="1" value="0"></div>
+          <div class="sl"><label>Noise reduction</label><output></output><input type="range" data-k="noise" min="0" max="100" step="1" value="0"></div>
+        </div>
+        <div class="sec"><div class="sech">Vignette<span data-reset="vignette">Reset</span></div>
+          <div class="sl"><label>Amount</label><output></output><input type="range" data-k="vignette" min="-100" max="100" step="1" value="0"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div></div>
+<p class="hint">panel 300 · sliders: track 4, knob 16 · a double-click on a slider resets it · each section folds · the histogram is 256 bins a channel, counted from what is shown</p>
+
+<div class="text">
+  <h2>4. Crop and straighten</h2>
+  <p>The crop frame over the picture, the rule of thirds while it moves, and the straighten dial under it; the frame stays inside the turned picture. The panel holds the ratios, the two rotations and the two flips. Straighten on this page turns the picture.</p>
+</div>
+<div class="stage"><div class="screen">
+  <div class="win">
+    <div class="hrow">
+      <span class="ib"><svg><use href="#prev"/></svg></span><span class="ib"><svg><use href="#next"/></svg></span>
+      <span class="subj">Harbour at dusk.jpg<span>Editing · 5120 × 3413</span></span>
+      <span class="band"></span>
+      <span class="ib"><svg><use href="#undo"/></svg></span><span class="ib off"><svg><use href="#redo"/></svg></span>
+      <span class="grp"></span>
+      <span class="ib"><svg><use href="#rotl"/></svg></span><span class="ib on"><svg><use href="#crop"/></svg></span><span class="ib"><svg><use href="#adjust"/></svg></span>
+      <span class="grp"></span>
+      <button class="wbtn go"><svg><use href="#savecopy"/></svg>Save Copy</button>
+      <span class="ib"><svg><use href="#dots"/></svg></span>
+      <div class="lights3"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></div>
+    </div>
+    <div class="content withpanel" style="height:600px">
+      <div class="well">
+        <div class="cropwrap" style="width:720px;height:480px;margin-top:-64px">
+          <canvas id="crop-canvas" width="720" height="480" style="box-shadow:none"></canvas>
+          <div class="cropbox" style="left:60px;top:40px;width:600px;height:400px">
+            <i class="g" style="left:33.33%;top:0;bottom:0;width:1px"></i><i class="g" style="left:66.66%;top:0;bottom:0;width:1px"></i>
+            <i class="g" style="top:33.33%;left:0;right:0;height:1px"></i><i class="g" style="top:66.66%;left:0;right:0;height:1px"></i>
+            <i class="h tl"></i><i class="h tr"></i><i class="h bl"></i><i class="h br"></i>
+            <i class="e" style="left:50%;top:-3px;width:22px;height:3px;transform:translateX(-50%)"></i>
+            <i class="e" style="left:50%;bottom:-3px;width:22px;height:3px;transform:translateX(-50%)"></i>
+            <i class="e" style="top:50%;left:-3px;height:22px;width:3px;transform:translateY(-50%)"></i>
+            <i class="e" style="top:50%;right:-3px;height:22px;width:3px;transform:translateY(-50%)"></i>
+          </div>
+        </div>
+        <div class="dial">
+          <span class="deg" id="deg">-2.4°</span>
+          <div class="ticks" style="margin-top:6px"></div>
+          <input type="range" id="straighten" min="-45" max="45" step="0.1" value="-2.4" aria-label="Straighten">
+        </div>
+      </div>
+      <div class="panel">
+        <div class="cardh">Ratio</div>
+        <div class="ratios">
+          <span><i style="height:10px;border-style:dashed"></i>Free<small></small></span>
+          <span class="on"><i style="height:9px"></i>Original<small>3:2</small></span>
+          <span><i style="height:14px"></i>Square<small>1:1</small></span>
+          <span><i style="height:17px;width:13px"></i>Portrait<small>4:5</small></span>
+          <span><i style="height:8px"></i>Wide<small>16:9</small></span>
+        </div>
+        <div class="row" style="padding:0 8px;height:32px"><span></span>Turn the ratio<span class="key" style="font:11.5px var(--mono);color:var(--d-muted)">X</span></div>
+        <div class="cardh">Rotate and flip</div>
+        <div class="btn4">
+          <button class="wbtn"><svg><use href="#rotl"/></svg>Left</button>
+          <button class="wbtn"><svg><use href="#rotr"/></svg>Right</button>
+          <button class="wbtn"><svg><use href="#fliph"/></svg>Horizontal</button>
+          <button class="wbtn"><svg><use href="#flipv"/></svg>Vertical</button>
+        </div>
+        <div class="cardh">Straighten</div>
+        <div class="card" style="margin-bottom:10px"><div class="kv"><b>Angle</b><span id="deg2">-2.4°</span></div></div>
+        <button class="wbtn" style="width:100%;justify-content:center">Reset Crop</button>
+      </div>
+    </div>
+  </div>
+</div></div>
+<p class="hint">handles at the corners and edges · the frame keeps its ratio unless Free · the dial runs from -45 to 45 degrees, 0.1 a step with the arrows</p>
+
+<div class="text">
+  <h2>5. The picture's facts</h2>
+  <p>Info, the ⓘ tool or I, opens a panel of cards beside the picture while looking. The facts come from the picture's EXIF, read by one reader the whole system shares. Where it was taken is shown here and nowhere else; Export leaves it out unless asked.</p>
+</div>
+<div class="stage"><div class="screen">
+  <div class="win">
+    <div class="hrow">
+      <span class="ib"><svg><use href="#prev"/></svg></span><span class="ib"><svg><use href="#next"/></svg></span>
+      <span class="subj">Harbour at dusk.jpg<span>12 of 48 · 6000 × 4000</span></span>
+      <span class="band"></span>
+      <span class="ib"><svg><use href="#zoom"/></svg></span>
+      <span class="grp"></span>
+      <span class="ib"><svg><use href="#rotl"/></svg></span><span class="ib"><svg><use href="#crop"/></svg></span><span class="ib"><svg><use href="#adjust"/></svg></span>
+      <span class="grp"></span>
+      <span class="ib on"><svg><use href="#info"/></svg></span><span class="ib"><svg><use href="#full"/></svg></span>
+      <span class="ib"><svg><use href="#dots"/></svg></span>
+      <div class="lights3"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></div>
+    </div>
+    <div class="content withpanel" style="height:560px">
+      <div class="well"><canvas data-scene="harbour" width="780" height="520"></canvas></div>
+      <div class="panel">
+        <div class="cardh">File</div>
+        <div class="card">
+          <div class="kv"><b>Kind</b><span>JPEG picture</span></div>
+          <div class="kv"><b>Size</b><span>8.4 MB</span></div>
+          <div class="kv"><b>Dimensions</b><span>6000 × 4000</span></div>
+          <div class="kv"><b>Megapixels</b><span>24</span></div>
+          <div class="kv"><b>Colour</b><span>Display P3</span></div>
+          <div class="kv"><b>Folder</b><span>Photos › Port Alder</span></div>
+        </div>
+        <div class="cardh">Camera</div>
+        <div class="card">
+          <div class="kv"><b>Camera</b><span>Fujifilm X-T5</span></div>
+          <div class="kv"><b>Lens</b><span>XF 23 mm F1.4</span></div>
+          <div class="exp"><div><b>f/5.6</b><small>aperture</small></div><div><b>1/250</b><small>shutter</small></div><div><b>200</b><small>ISO</small></div><div><b>23 mm</b><small>focal</small></div></div>
+        </div>
+        <div class="cardh">Taken</div>
+        <div class="card">
+          <div class="kv"><b>When</b><span>14 November 2026, 18:42</span></div>
+          <div class="kv"><b>Modified</b><span>Today, 09:10</span></div>
+        </div>
+        <div class="cardh">Place</div>
+        <div class="card" style="padding-bottom:10px">
+          <div class="minimap"><i></i></div>
+          <div class="kv" style="border:0"><b>Coordinates</b><span>48.4211° N, 4.4925° W</span></div>
+          <button class="wbtn" style="width:100%;justify-content:center"><svg><use href="#pin"/></svg>Show in Maps</button>
+        </div>
+      </div>
+    </div>
+    <div class="strip" data-strip="6"></div>
+  </div>
+</div></div>
+<p class="hint">cards: radius 10, rows with their names on the left · Show in Maps opens Maps at the place, which Maps learns to take on its command line (photos.md, V2)</p>
+
+<div class="text">
+  <h2>6. Full screen, and the slideshow</h2>
+  <p>F11, or the tool: the picture on black and nothing else. A move of the pointer brings up the bar at the bottom, which fades after two seconds still. The slideshow is the same screen with play pressed, each picture shown for the chosen time with a short cross-fade.</p>
+</div>
+<div class="stage"><div class="screen" style="padding:22px 30px">
+  <div class="full">
+    <canvas data-scene="cliffs" width="996" height="664" style="box-shadow:none"></canvas>
+    <div class="fsbar">
+      <span class="ib"><svg><use href="#prev"/></svg></span>
+      <span class="ib"><svg><use href="#pause"/></svg></span>
+      <span class="ib"><svg><use href="#next"/></svg></span>
+      <span class="ct">13 of 48</span>
+      <span class="ivl">Every 5 seconds<svg style="width:12px;height:12px;color:var(--d-muted)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 10l5 5 5-5"/></svg></span>
+      <span class="grp" style="background:rgba(255,255,255,.14)"></span>
+      <span class="ib"><svg><use href="#exitfull"/></svg></span>
+    </div>
+  </div>
+</div></div>
+<p class="hint">Space pauses · the arrows step · Escape leaves · 3, 5 or 10 seconds · a 3:2 picture on a 16:9 screen keeps its shape on black</p>
+
+<div class="text">
+  <h2>7. Leaving an edit, and a picture moved to the Trash</h2>
+  <p>Two small pieces, both the kit's. Leaving with an unsaved edit asks once: Cancel, then Discard as the go button (<code>hig.md</code> 9), so Escape keeps editing. Delete moves the picture at once and says so in a banner with Put Back (decision 10).</p>
+</div>
+<div class="pieces">
+  <div>
+    <p class="cappic">The sheet, on Escape with changes</p>
+    <div class="sheetpic"><canvas data-scene="harbour" width="560" height="280" style="position:absolute;inset:0;filter:blur(1px)"></canvas><div class="dim"></div>
+      <div class="sheet"><b>Discard your changes to Harbour at dusk.jpg?</b><p>Exposure, Temperature and a crop. The picture on disk is as it was.</p>
+        <div class="btns"><button class="wbtn">Cancel</button><button class="wbtn go">Discard</button></div></div>
+    </div>
+  </div>
+  <div>
+    <p class="cappic">The banner, on Delete</p>
+    <div class="bannerpic">
+      <div class="banner"><span class="icon"><svg><use href="#trash"/></svg></span><span><b>Moved to the Trash</b><small>Harbour at dusk.jpg</small></span><button class="wbtn">Put Back</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="text">
+  <h2>Questions for Diego</h2>
+  <p>The full list, with the other options, is section 5 of <code>photos.md</code>. Each recommendation is drawn on this page.</p>
+  <div class="q"><b>1. The name.</b> Recommended: Photo Viewer, as today, which leaves Photos free for a library. Or Photos.</div>
+  <div class="q"><b>2. What happens to the file.</b> Recommended: Save Copy writes the edit beside the original and keeps the edit with it, so it reopens editable; Replace Original is in the three dots and puts the original in the Trash. Or keep only the recipe and write pixels on Export. Or overwrite on Save, as Preview does.</div>
+  <div class="q"><b>3. Rotation.</b> Recommended: a turn while looking is written to the file at once, a JPEG by its orientation tag, losslessly. Or a turn is an edit like the others.</div>
+  <div class="q"><b>4. Which image it runs in.</b> Recommended: <code>media.elf</code>, beside Music and Video, with the Picture Kit as its one door. Or the system image, with a second JPEG encoder.</div>
+  <div class="q"><b>5. The edit is Paint's Develop layer.</b> Recommended: one recipe for both, so Edit in Paint opens the photo with the edit still live. Or the viewer keeps its own.</div>
+  <div class="q"><b>6. Which sliders.</b> Recommended: as drawn in section 3: Light, Colour, a Look, Detail, Vignette and Auto. Curves, levels and HSL stay Paint's.</div>
+  <div class="q"><b>7. The histogram.</b> Recommended: red, green and blue overlaid with luminance as a line, and the clipping triangles. Or luminance alone, or a parade.</div>
+  <div class="q"><b>8. Working depth.</b> Recommended: the picture's own depth, with 16-bit arithmetic inside. Or always 16 bits, at twice the memory.</div>
+  <div class="q"><b>9. The order.</b> Recommended: by name, with Sort by Date Taken from an attribute the Library kit writes and Tracker and Search share.</div>
+  <div class="q"><b>10. Delete.</b> Recommended: at once, to the Trash, with Put Back in a banner. Or a sheet asks every time.</div>
+  <div class="q"><b>11. When.</b> Recommended: V1 to V3 now, which need nothing of Paint's; the editing from V4 after Paint's P0 to P2.</div>
+</div>
+</main>
+
+<script>
+/*
+ * The photographs are drawn here, so the page carries no picture files.
+ * scene() paints one of a few made-up places at any size; the Adjust panel
+ * grades a copy of the harbour per pixel and counts its histogram, which is
+ * what grade.c and scopes.c will do in C.
+ */
+function rnd(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+
+function scene(ctx, w, h, kind) {
+  const r = rnd(kind.length * 977 + 13);
+  const g = (y0, y1, stops) => { const gr = ctx.createLinearGradient(0, y0, 0, y1); stops.forEach(([o, c]) => gr.addColorStop(o, c)); return gr; };
+  const hills = (base, amp, col, seed) => {
+    const rr = rnd(seed); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, h);
+    let y = base; for (let x = 0; x <= w; x += w / 40) { y += (rr() - 0.5) * amp; y = Math.max(base - amp * 2, Math.min(base + amp, y)); ctx.lineTo(x, y); }
+    ctx.lineTo(w, h); ctx.fill();
+  };
+  if (kind === "harbour" || kind === "harbour2") {
+    const hz = h * 0.58;
+    ctx.fillStyle = g(0, hz, [[0, "#1d2b5a"], [0.45, "#6b4a7a"], [0.78, "#e2836a"], [1, "#f7c58a"]]); ctx.fillRect(0, 0, w, hz);
+    const sx = w * 0.62, sy = hz - h * 0.06;
+    const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, w * 0.32); glow.addColorStop(0, "rgba(255,226,170,.95)"); glow.addColorStop(0.08, "rgba(255,200,140,.7)"); glow.addColorStop(1, "rgba(255,160,120,0)");
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, w, hz);
+    ctx.fillStyle = "#fff3d6"; ctx.beginPath(); ctx.arc(sx, sy, w * 0.022, 0, 7); ctx.fill();
+    for (let i = 0; i < 5; i++) { ctx.fillStyle = `rgba(120,70,110,${0.18 + r() * 0.15})`; const cy = h * (0.12 + r() * 0.3); ctx.beginPath(); ctx.ellipse(w * r(), cy, w * (0.12 + r() * 0.15), h * 0.018, 0, 0, 7); ctx.fill(); }
+    hills(hz - h * 0.05, h * 0.03, "#4a3555", 7); hills(hz - h * 0.015, h * 0.012, "#2f2340", 11);
+    ctx.fillStyle = g(hz, h, [[0, "#c9806e"], [0.25, "#5a4061"], [1, "#151b33"]]); ctx.fillRect(0, hz, w, h - hz);
+    for (let i = 0; i < 70; i++) { const y = hz + (h - hz) * Math.pow(r(), 1.6); const ww = (w * 0.02 + r() * w * 0.06) * (1 + (y - hz) / h); ctx.fillStyle = `rgba(255,${200 + r() * 40 | 0},150,${0.25 + r() * 0.5})`; ctx.fillRect(sx - ww / 2 + (r() - 0.5) * w * 0.08, y, ww, Math.max(1, h * 0.003)); }
+    ctx.fillStyle = "#120e1c";
+    ctx.fillRect(0, hz + h * 0.07, w * 0.34, h * 0.022);
+    for (let i = 0; i < 9; i++) ctx.fillRect(w * 0.02 + i * w * 0.037, hz + h * 0.07, w * 0.006, h * 0.06);
+    ctx.fillRect(w * 0.08, hz - h * 0.2, w * 0.024, h * 0.27); ctx.fillRect(w * 0.074, hz - h * 0.215, w * 0.036, h * 0.02);
+    ctx.fillStyle = "#ffe9a8"; ctx.fillRect(w * 0.085, hz - h * 0.205, w * 0.014, h * 0.014);
+    const boat = (bx, by, s) => { ctx.fillStyle = "#120e1c"; ctx.beginPath(); ctx.moveTo(bx - s, by); ctx.lineTo(bx + s, by); ctx.lineTo(bx + s * 0.7, by + s * 0.28); ctx.lineTo(bx - s * 0.7, by + s * 0.28); ctx.fill(); ctx.fillRect(bx - s * 0.04, by - s * 1.5, s * 0.06, s * 1.5); ctx.beginPath(); ctx.moveTo(bx + s * 0.02, by - s * 1.4); ctx.lineTo(bx + s * 0.8, by - s * 0.1); ctx.lineTo(bx + s * 0.02, by - s * 0.1); ctx.fill(); };
+    boat(w * 0.45, hz + h * 0.1, w * 0.04); boat(w * 0.78, hz + h * 0.16, w * 0.06); boat(w * 0.3, hz + h * 0.22, w * 0.03);
+    if (kind === "harbour2") { ctx.fillStyle = "rgba(20,30,70,.25)"; ctx.fillRect(0, 0, w, h); }
+  } else if (kind === "cliffs") {
+    const hz = h * 0.5;
+    ctx.fillStyle = g(0, hz, [[0, "#3f7fc8"], [1, "#bfe0f2"]]); ctx.fillRect(0, 0, w, hz);
+    for (let i = 0; i < 6; i++) { ctx.fillStyle = "rgba(255,255,255,.75)"; const cx = w * r(), cy = h * (0.08 + r() * 0.25); for (let j = 0; j < 5; j++) { ctx.beginPath(); ctx.arc(cx + j * w * 0.02, cy + Math.sin(j) * h * 0.01, w * (0.02 + r() * 0.02), 0, 7); ctx.fill(); } }
+    ctx.fillStyle = g(hz, h, [[0, "#2e8aa8"], [1, "#0f3f5c"]]); ctx.fillRect(0, hz, w, h - hz);
+    ctx.fillStyle = "#e9dcc0"; ctx.beginPath(); ctx.moveTo(w * 0.55, h); ctx.lineTo(w * 0.62, hz - h * 0.12); ctx.lineTo(w * 0.8, hz - h * 0.2); ctx.lineTo(w, hz - h * 0.24); ctx.lineTo(w, h); ctx.fill();
+    ctx.fillStyle = "#5f8f3e"; ctx.beginPath(); ctx.moveTo(w * 0.62, hz - h * 0.12); ctx.lineTo(w * 0.8, hz - h * 0.2); ctx.lineTo(w, hz - h * 0.24); ctx.lineTo(w, hz - h * 0.2); ctx.lineTo(w * 0.8, hz - h * 0.15); ctx.lineTo(w * 0.64, hz - h * 0.07); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.6)"; for (let i = 0; i < 40; i++) ctx.fillRect(w * (0.45 + r() * 0.15), hz + (h - hz) * r(), w * 0.03 * r(), 2);
+  } else if (kind === "forest") {
+    ctx.fillStyle = g(0, h, [[0, "#c8e0d0"], [0.5, "#6f9c78"], [1, "#22402c"]]); ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) { const x = w * r(), th = h * (0.5 + r() * 0.5); ctx.fillStyle = `rgba(${20 + r() * 30 | 0},${50 + r() * 40 | 0},${30 + r() * 20 | 0},.9)`; ctx.beginPath(); ctx.moveTo(x, h - th); ctx.lineTo(x + w * 0.05, h); ctx.lineTo(x - w * 0.05, h); ctx.fill(); }
+    ctx.fillStyle = "rgba(255,250,220,.25)"; ctx.beginPath(); ctx.moveTo(w * 0.7, 0); ctx.lineTo(w * 0.9, 0); ctx.lineTo(w * 0.5, h); ctx.lineTo(w * 0.3, h); ctx.fill();
+  } else if (kind === "city") {
+    ctx.fillStyle = g(0, h, [[0, "#0b1030"], [0.7, "#2b2350"], [1, "#4a2b48"]]); ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 18; i++) { const bw = w * (0.04 + r() * 0.06), bh = h * (0.25 + r() * 0.55), bx = w * r(); ctx.fillStyle = "#11142a"; ctx.fillRect(bx, h - bh, bw, bh);
+      for (let k = 0; k < 30; k++) if (r() > 0.4) { ctx.fillStyle = r() > 0.5 ? "#ffd27a" : "#9fd0ff"; ctx.fillRect(bx + bw * r(), h - bh * r(), 2, 2); } }
+  } else if (kind === "snow") {
+    ctx.fillStyle = g(0, h, [[0, "#7fa8d8"], [0.6, "#dfe9f5"], [1, "#f5f8fc"]]); ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#8d9db8"; ctx.beginPath(); ctx.moveTo(0, h * 0.7); ctx.lineTo(w * 0.3, h * 0.25); ctx.lineTo(w * 0.5, h * 0.5); ctx.lineTo(w * 0.72, h * 0.18); ctx.lineTo(w, h * 0.6); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.fill();
+    ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.moveTo(w * 0.3, h * 0.25); ctx.lineTo(w * 0.36, h * 0.34); ctx.lineTo(w * 0.24, h * 0.33); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(w * 0.72, h * 0.18); ctx.lineTo(w * 0.8, h * 0.3); ctx.lineTo(w * 0.64, h * 0.29); ctx.fill();
+    ctx.fillStyle = "#f2f6fb"; ctx.fillRect(0, h * 0.8, w, h * 0.2);
+  } else if (kind === "flowers") {
+    ctx.fillStyle = g(0, h, [[0, "#9fd0f0"], [0.4, "#d9eef8"], [0.41, "#6aa84f"], [1, "#2f6b2a"]]); ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) { const y = h * (0.42 + Math.pow(r(), 0.8) * 0.58); ctx.fillStyle = ["#e94f6a", "#f6c445", "#ffffff", "#b05fd0"][i % 4]; ctx.beginPath(); ctx.arc(w * r(), y, (1 + (y / h) * 4) * (w / 400), 0, 7); ctx.fill(); }
+  } else if (kind === "desert") {
+    ctx.fillStyle = g(0, h, [[0, "#f0b27a"], [0.5, "#f7d9a8"], [0.51, "#d9934e"], [1, "#8a4f22"]]); ctx.fillRect(0, 0, w, h);
+    hills(h * 0.6, h * 0.04, "#c27a3c", 3); hills(h * 0.75, h * 0.03, "#a86330", 5);
+  } else if (kind === "portrait") {
+    ctx.fillStyle = g(0, h, [[0, "#3a3f4a"], [1, "#1a1d24"]]); ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#c98f6e"; ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.42, w * 0.13, h * 0.22, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#2a1c16"; ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.3, w * 0.15, h * 0.16, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = "#3d5a8a"; ctx.beginPath(); ctx.ellipse(w * 0.5, h * 1.02, w * 0.32, h * 0.38, 0, Math.PI, 0); ctx.fill();
+  }
+  // A camera's grain, so the flat fills read as a photograph and its histogram as one.
+  const id = ctx.getImageData(0, 0, w, h), d = id.data, gr = rnd(w * 31 + h);
+  for (let i = 0; i < d.length; i += 4) { const n = (gr() + gr() - 1) * 9; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  ctx.putImageData(id, 0, 0);
+}
+
+const STRIP = ["portrait", "forest", "snow", "city", "flowers", "harbour2", "harbour", "cliffs", "desert", "forest", "snow", "city"];
+
+function drawAll() {
+  document.querySelectorAll("canvas[data-scene]").forEach(c => scene(c.getContext("2d"), c.width, c.height, c.dataset.scene));
+  document.querySelectorAll("[data-strip]").forEach(s => {
+    const cur = +s.dataset.strip;
+    STRIP.forEach((k, i) => { const c = document.createElement("canvas"); c.width = 176; c.height = 120; scene(c.getContext("2d"), 176, 120, k); if (i === cur) c.className = "cur"; s.appendChild(c); });
+  });
+}
+
+/* ---- Adjust: a rough grade, per pixel, and the histogram counted from it ---- */
+const LOOKS = [
+  { name: "None", m: null },
+  { name: "Warm", m: [1.08, 1.0, 0.88, 0.02] },
+  { name: "Cool", m: [0.9, 1.0, 1.1, 0] },
+  { name: "Faded", m: [1, 1, 1, 0.1, 0.8] },
+  { name: "Vivid", m: [1, 1, 1, 0, 1, 1.35] },
+  { name: "Mono", m: [1, 1, 1, 0, 1, 0] },
+  { name: "Sepia", m: [1.12, 0.98, 0.78, 0.02, 1, 0.15] },
+  { name: "Night", m: [0.82, 0.92, 1.12, -0.03, 1.05, 0.8] },
+];
+const P = { exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, temp: 0, tint: 0, vibrance: 0, saturation: 0, strength: 80, sharpness: 0, noise: 0, vignette: 0, look: 0 };
+const DEFAULTS = Object.assign({}, P);
+const SECTIONS = { light: ["exposure", "contrast", "highlights", "shadows", "whites", "blacks"], colour: ["temp", "tint", "vibrance", "saturation"], look: ["look", "strength"], detail: ["sharpness", "noise"], vignette: ["vignette"] };
+
+const adj = document.getElementById("adj-canvas"), actx = adj.getContext("2d");
+const W = adj.width, H = adj.height;
+scene(actx, W, H, "harbour");
+const base = actx.getImageData(0, 0, W, H);
+const out = actx.createImageData(W, H);
+const hc = document.getElementById("hist"), hctx = hc.getContext("2d");
+let showBefore = false, pending = false, steps = 0;
+
+function grade() {
+  const s = base.data, d = out.data;
+  const ev = Math.pow(2, P.exposure), con = 1 + P.contrast / 100, hi = P.highlights / 100, sh = P.shadows / 100;
+  const wh = 1 + P.whites / 250, bl = P.blacks / 400;
+  const tR = 1 + P.temp / 450, tB = 1 - P.temp / 450, tG = 1 - P.tint / 600, tRB = 1 + P.tint / 1200;
+  const sat = 1 + P.saturation / 100, vib = P.vibrance / 100;
+  const L = LOOKS[P.look].m, ls = P.strength / 100;
+  const vig = P.vignette / 100, cx = W / 2, cy = H / 2, rmax = cx * cx + cy * cy;
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
+    let r = s[i] / 255, g = s[i + 1] / 255, b = s[i + 2] / 255;
+    r *= ev * tR * tRB; g *= ev * tG; b *= ev * tB * tRB;
+    let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const lift = sh * (1 - l) * (1 - l) * 0.35 + hi * l * l * 0.35;
+    r += lift; g += lift; b += lift;
+    r = (r - 0.5) * con + 0.5; g = (g - 0.5) * con + 0.5; b = (b - 0.5) * con + 0.5;
+    r = r * wh + bl; g = g * wh + bl; b = b * wh + bl;
+    l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), cs = mx - mn;
+    const k = sat + vib * (1 - Math.min(1, cs * 2));
+    r = l + (r - l) * k; g = l + (g - l) * k; b = l + (b - l) * k;
+    if (L) {
+      let lr = r * L[0] + (L[3] || 0), lg = g * L[1] + (L[3] || 0), lb = b * L[2] + (L[3] || 0);
+      if (L[4] !== undefined) { lr = 0.5 + (lr - 0.5) * L[4]; lg = 0.5 + (lg - 0.5) * L[4]; lb = 0.5 + (lb - 0.5) * L[4]; }
+      if (L[5] !== undefined) { const ll = 0.2126 * lr + 0.7152 * lg + 0.0722 * lb; lr = ll + (lr - ll) * L[5]; lg = ll + (lg - ll) * L[5]; lb = ll + (lb - ll) * L[5]; if (L[5] < 0.5 && L[0] > 1.05) { lr = ll * 1.12; lg = ll * 0.98; lb = ll * 0.78; } }
+      r += (lr - r) * ls; g += (lg - g) * ls; b += (lb - b) * ls;
+    }
+    if (vig) { const dx = x - cx, dy = y - cy, f = 1 - vig * 0.75 * ((dx * dx + dy * dy) / rmax); r *= f; g *= f; b *= f; }
+    d[i] = r * 255; d[i + 1] = g * 255; d[i + 2] = b * 255; d[i + 3] = 255;
+  }
+  if (P.sharpness > 0 || P.noise > 0) detail(d);
+}
+
+function detail(d) {
+  const a = P.sharpness / 60 - P.noise / 140, src = new Uint8ClampedArray(d), row = W * 4;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const i = (y * W + x) * 4;
+    for (let c = 0; c < 3; c++) {
+      const v = src[i + c], n = (src[i + c - 4] + src[i + c + 4] + src[i + c - row] + src[i + c + row]) / 4;
+      d[i + c] = v + (v - n) * a;
+    }
+  }
+}
+
+function histogram(img) {
+  const d = img.data, R = new Uint32Array(256), G = new Uint32Array(256), B = new Uint32Array(256), Lh = new Uint32Array(256);
+  for (let i = 0; i < d.length; i += 8) { R[d[i]]++; G[d[i + 1]]++; B[d[i + 2]]++; Lh[(0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) | 0]++; }
+  const w = hc.width, h = hc.height; hctx.clearRect(0, 0, w, h);
+  let peak = 1; for (let i = 2; i < 254; i++) peak = Math.max(peak, R[i], G[i], B[i]);
+  hctx.globalCompositeOperation = "lighter";
+  [[R, "rgba(235,80,70,.75)"], [G, "rgba(80,200,110,.7)"], [B, "rgba(80,140,250,.8)"]].forEach(([bins, col]) => {
+    hctx.fillStyle = col; hctx.beginPath(); hctx.moveTo(0, h);
+    for (let i = 0; i < 256; i++) hctx.lineTo(i / 255 * w, h - Math.min(1, bins[i] / peak) * (h - 4));
+    hctx.lineTo(w, h); hctx.fill();
+  });
+  hctx.globalCompositeOperation = "source-over";
+  hctx.strokeStyle = "rgba(240,244,250,.85)"; hctx.lineWidth = 2; hctx.beginPath();
+  for (let i = 0; i < 256; i++) { const y = h - Math.min(1, Lh[i] / peak) * (h - 4); i ? hctx.lineTo(i / 255 * w, y) : hctx.moveTo(0, y); }
+  hctx.stroke();
+  const n = d.length / 8, lo = (R[0] + G[0] + B[0]) / 3 / n, hiC = (R[255] + G[255] + B[255]) / 3 / n;
+  document.getElementById("clip-l").classList.toggle("lit", lo > 0.004);
+  document.getElementById("clip-r").classList.toggle("lit", hiC > 0.004);
+  document.getElementById("hist-l").textContent = lo > 0.004 ? (lo * 100).toFixed(1) + "% clipped" : "Shadows";
+  document.getElementById("hist-r").textContent = hiC > 0.004 ? (hiC * 100).toFixed(1) + "% clipped" : "Highlights";
+  return { R, G, B, Lh };
+}
+
+function render() {
+  pending = false;
+  if (showBefore) { actx.putImageData(base, 0, 0); histogram(base); return; }
+  grade(); actx.putImageData(out, 0, 0); histogram(out);
+}
+function later() { if (!pending) { pending = true; requestAnimationFrame(render); } }
+
+function fmt(k, v) {
+  if (k === "exposure") return (v > 0 ? "+" : "") + v.toFixed(2);
+  if (k === "strength" || k === "sharpness" || k === "noise") return String(v);
+  return (v > 0 ? "+" : "") + v;
+}
+function changed() {
+  const any = Object.keys(DEFAULTS).some(k => P[k] !== DEFAULTS[k]);
+  document.getElementById("adj-sub").textContent = any ? "Editing · " + steps + " change" + (steps === 1 ? "" : "s") : "Editing";
+}
+document.querySelectorAll("#adj-panel input[type=range]").forEach(inp => {
+  const o = inp.parentElement.querySelector("output"), k = inp.dataset.k;
+  const show = () => { o.textContent = fmt(k, +inp.value); };
+  show();
+  inp.addEventListener("input", () => { P[k] = +inp.value; show(); later(); });
+  inp.addEventListener("change", () => { steps++; changed(); });
+  inp.addEventListener("dblclick", () => { inp.value = DEFAULTS[k]; P[k] = DEFAULTS[k]; show(); later(); });
+});
+document.querySelectorAll("[data-reset]").forEach(b => { b.style.cursor = "pointer"; b.addEventListener("click", () => {
+  SECTIONS[b.dataset.reset].forEach(k => { P[k] = DEFAULTS[k]; const inp = document.querySelector(`#adj-panel input[data-k=${k}]`); if (inp) { inp.value = DEFAULTS[k]; inp.dispatchEvent(new Event("input")); } });
+  if (b.dataset.reset === "look") pickLook(0); later(); }); });
+
+const looksEl = document.getElementById("looks");
+function pickLook(i) { P.look = i; [...looksEl.children].forEach((el, j) => el.classList.toggle("on", j === i)); later(); }
+LOOKS.forEach((lk, i) => {
+  const div = document.createElement("div"), c = document.createElement("canvas"); c.width = 120; c.height = 80;
+  const cx = c.getContext("2d"); cx.drawImage(adj, 0, 0, 120, 80);
+  if (lk.m) { const id = cx.getImageData(0, 0, 120, 80), dd = id.data; for (let j = 0; j < dd.length; j += 4) {
+      let r = dd[j] / 255 * lk.m[0] + (lk.m[3] || 0), g = dd[j + 1] / 255 * lk.m[1] + (lk.m[3] || 0), b = dd[j + 2] / 255 * lk.m[2] + (lk.m[3] || 0);
+      if (lk.m[4] !== undefined) { r = .5 + (r - .5) * lk.m[4]; g = .5 + (g - .5) * lk.m[4]; b = .5 + (b - .5) * lk.m[4]; }
+      if (lk.m[5] !== undefined) { const l = .2126 * r + .7152 * g + .0722 * b; r = l + (r - l) * lk.m[5]; g = l + (g - l) * lk.m[5]; b = l + (b - l) * lk.m[5]; if (lk.m[5] < .5 && lk.m[0] > 1.05) { r = l * 1.12; g = l * .98; b = l * .78; } }
+      dd[j] = r * 255; dd[j + 1] = g * 255; dd[j + 2] = b * 255; } cx.putImageData(id, 0, 0); }
+  div.appendChild(c); div.appendChild(document.createTextNode(lk.name));
+  div.addEventListener("click", () => { pickLook(i); steps++; changed(); });
+  looksEl.appendChild(div);
+});
+
+const before = document.getElementById("before");
+const hold = on => { showBefore = on; before.style.background = on ? "var(--d-raised-2)" : ""; later(); };
+before.addEventListener("pointerdown", () => hold(true));
+["pointerup", "pointerleave"].forEach(e => before.addEventListener(e, () => hold(false)));
+document.addEventListener("keydown", e => { if (e.key === "\\") hold(true); });
+document.addEventListener("keyup", e => { if (e.key === "\\") hold(false); });
+
+/* Auto: exposure from the luminance median, contrast from the spread - what develop.lua's auto will do from scopes' bins. */
+document.getElementById("auto").addEventListener("click", () => {
+  const bins = new Uint32Array(256), d = base.data; let n = 0;
+  for (let i = 0; i < d.length; i += 16) { bins[(0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) | 0]++; n++; }
+  const at = p => { let c = 0; for (let i = 0; i < 256; i++) { c += bins[i]; if (c >= n * p) return i; } return 255; };
+  const med = at(0.5), lo = at(0.01), hi = at(0.99);
+  const set = (k, v) => { const inp = document.querySelector(`#adj-panel input[data-k=${k}]`); inp.value = v; inp.dispatchEvent(new Event("input")); };
+  set("exposure", Math.max(-3, Math.min(3, Math.log2(118 / Math.max(8, med)), Math.log2(235 / Math.max(8, hi)))).toFixed(2));
+  set("contrast", Math.round(Math.max(-30, Math.min(40, (200 - (hi - lo)) / 4))));
+  set("shadows", 25); set("highlights", -20); set("vibrance", 15);
+  steps++; changed();
+});
+
+/* ---- Crop: the straighten dial turns the picture under the frame ---- */
+const cc = document.getElementById("crop-canvas"), cctx = cc.getContext("2d");
+// The photograph as taken, its horizon 2.4 degrees off: straightening by -2.4 levels it.
+const shot = document.createElement("canvas"); shot.width = 720; shot.height = 480; scene(shot.getContext("2d"), 720, 480, "harbour");
+const src = document.createElement("canvas"); src.width = 720; src.height = 480;
+{ const x = src.getContext("2d"); x.translate(360, 240); x.rotate(2.4 * Math.PI / 180); x.scale(1.09, 1.09); x.drawImage(shot, -360, -240); }
+function drawCrop(deg) {
+  const a = deg * Math.PI / 180, cw = cc.width, ch = cc.height;
+  const s = Math.abs(Math.cos(a)) + Math.abs(Math.sin(a)) * Math.max(cw / ch, ch / cw);
+  cctx.fillStyle = "#10151f"; cctx.fillRect(0, 0, cw, ch);
+  cctx.save(); cctx.translate(cw / 2, ch / 2); cctx.rotate(a); cctx.scale(s, s); cctx.drawImage(src, -cw / 2, -ch / 2); cctx.restore();
+  const t = (deg > 0 ? "+" : "") + deg.toFixed(1) + "°";
+  document.getElementById("deg").textContent = t; document.getElementById("deg2").textContent = t;
+}
+const st = document.getElementById("straighten");
+st.addEventListener("input", () => drawCrop(+st.value));
+
+drawAll();
+drawCrop(+st.value);
+render();
+</script>
+</body>
+</html>

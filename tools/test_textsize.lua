@@ -141,10 +141,34 @@ do
         "Actual size left it at " .. size:size())
 end
 
+-- 7. The ⋮ panel's row (`hig.md` 4.4): Text Size, the size in force between
+-- a - and a +, each a step, written down like the menu's.
+do
+  files["/Home/Preferences/terminal"] = nil
+
+  local size = textsize.new(ui, "terminal")
+  local row = size:row()
+
+  check(row.text == "Text Size", "the row is called " .. tostring(row.text))
+  check(type(row.value) == "function" and row.value() == "16",
+        "the row's value is " .. tostring(row.value and row.value()))
+
+  row.more()
+  check(size:size() == 18 and row.value() == "18", "its + gave " .. size:size())
+  check(files["/Home/Preferences/terminal"] ~= nil, "its + was not written down")
+
+  row.less()
+  row.less()
+  check(size:size() == 14 and row.value() == "14", "its - twice gave " .. size:size())
+
+  for _ = 1, 10 do row.less() end
+  check(size:size() == 12, "its - went past the smallest, to " .. size:size())
+end
+
 if fails == 0 then
   print(("PASS: %d checks on a window's own text size (the desktop's size "
          .. "when nothing is saved, a step each way, the ends, a hand-edited "
-         .. "size, a desktop between steps, and the menu)."):format(checks))
+         .. "size, a desktop between steps, the menu, and its row in a ⋮ panel)."):format(checks))
   os.exit(0)
 end
 

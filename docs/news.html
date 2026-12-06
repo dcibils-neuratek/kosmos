@@ -1,0 +1,722 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  News, drawn on 6 December 2026 before any of it is built. Diego: "we need
+  a news app like the apple news app", with Apple News' Today page and an
+  article in its reader as the picture. docs/news.md is the feature set,
+  the architecture and the decisions; this is how its windows would look,
+  to docs/hig.md: the header row is the title bar, the window's buttons at
+  its right end, every command behind the three dots, a sidebar with a
+  head of its own.
+
+  Every publication, person, headline and picture here is invented, and so
+  are the numbers. The pictures are CSS gradients and SVG; nothing is
+  fetched, and the fonts are the ones in assets/fonts.
+-->
+<title>News</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Italic.ttf"); font-weight: 400; font-style: italic; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Bold.ttf"); font-weight: 700; }
+  @font-face { font-family: "Plex Serif"; src: url("../assets/fonts/IBMPlexSerif-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex Serif"; src: url("../assets/fonts/IBMPlexSerif-Italic.ttf"); font-weight: 400; font-style: italic; }
+  @font-face { font-family: "Plex Serif"; src: url("../assets/fonts/IBMPlexSerif-Bold.ttf"); font-weight: 700; }
+  @font-face { font-family: "Plex Serif"; src: url("../assets/fonts/IBMPlexSerif-BoldItalic.ttf"); font-weight: 700; font-style: italic; }
+  @font-face { font-family: "Plex Cond"; src: url("../assets/fonts/IBMPlexSansCondensed-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+
+  :root {
+    --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6; --card: #ffffff; --accent: #2f6bdc;
+    --display: "Plex Cond", "Arial Narrow", system-ui, sans-serif;
+    --body: "Plex", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --serif: "Plex Serif", Georgia, serif;
+    --mono: "Plex Mono", ui-monospace, Menlo, monospace;
+    /* The window, as Astra draws one in its light look. */
+    --w-bg: #ffffff; --w-side: #f4f5f8; --w-line: #e3e6eb; --w-ink: #1b2330; --w-dim: #6b7484;
+    --w-accent: #2f6bdc; --w-accent-ink: #ffffff; --w-on: #e7efff; --w-raised: #eef0f4;
+    --w-desk: #3d63b8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; --accent: #85a8ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+  .wrap { max-width: 1340px; margin: 0 auto; padding: 40px 16px 80px; }
+  h1 { font-family: var(--display); font-weight: 600; font-size: 34px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 22px; max-width: 80ch; }
+  h2 { font-family: var(--display); font-weight: 600; font-size: 21px; margin: 48px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); }
+  p, li { max-width: 80ch; }
+  code { font-family: var(--mono); font-size: 13px; }
+  .cap { color: var(--muted); font-size: 13.5px; margin: 12px 0 0; max-width: 92ch; }
+  .scroller { overflow-x: auto; max-width: 100%; padding-bottom: 8px; }
+  .stage { background: radial-gradient(120% 90% at 30% 10%, #5679cc 0%, #3d63b8 45%, #2f4e99 100%);
+           padding: 28px; border-radius: 14px; display: flex; gap: 24px; align-items: flex-start; min-width: min-content; position: relative; }
+
+  /* ---- a window ---- */
+  .win { background: var(--w-bg); color: var(--w-ink); border-radius: 10px; overflow: hidden; font-size: 13px; line-height: 1.4;
+         box-shadow: 0 20px 48px rgba(0,0,0,.30), 0 2px 6px rgba(0,0,0,.18); flex: none; position: relative; }
+  .browser { display: grid; grid-template-columns: 232px 1fr; grid-template-rows: 100%; }
+  .side { background: var(--w-side); border-right: 1px solid var(--w-line); }
+  .shead { height: 46px; display: flex; align-items: center; padding: 0 10px 0 18px; border-bottom: 1px solid var(--w-line); gap: 6px; }
+  .shead b { font-weight: 600; font-size: 14px; flex: 1; }
+  .slist { padding: 8px 8px 14px; }
+  .sh { height: 24px; display: flex; align-items: flex-end; justify-content: space-between; color: var(--w-dim); font-size: 12px; padding: 0 10px 3px; margin-top: 10px; }
+  .sh a { color: var(--w-accent); text-decoration: none; font-weight: 500; }
+  .sr { height: 32px; border-radius: 7px; display: flex; align-items: center; gap: 9px; padding: 0 10px; color: #2a3240; white-space: nowrap; }
+  .sr svg { width: 15px; height: 15px; color: var(--w-dim); flex: none; }
+  .sr .n { margin-left: auto; color: var(--w-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .sr.on { background: var(--w-accent); color: #fff; }
+  .sr.on svg, .sr.on .n { color: #fff; }
+  .sr.muted { color: #a0a6b0; }
+
+  .main { display: grid; grid-template-rows: 46px 1fr; min-width: 0; min-height: 0; }
+  .hdr { height: 46px; display: flex; align-items: center; gap: 4px; padding: 0 10px; border-bottom: 1px solid var(--w-line); background: var(--w-bg); position: relative; }
+  .hdr .subj { font-weight: 600; font-size: 14px; margin: 0 4px 0 8px; white-space: nowrap; }
+  .hdr .subj span { font-weight: 400; color: var(--w-dim); font-size: 12.5px; margin-left: 8px; }
+  .hdr .band { flex: 1; align-self: stretch; }
+  .ib { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--w-dim); flex: none; }
+  .ib svg { width: 15px; height: 15px; }
+  .ib.on { background: var(--w-raised); color: var(--w-ink); }
+  .ib.lit { color: var(--w-accent); }
+  .grp { width: 1px; height: 20px; background: var(--w-line); margin: 0 6px; flex: none; }
+  .fld { height: 31px; width: 210px; border-radius: 8px; background: var(--w-raised); color: var(--w-dim); display: flex; align-items: center; gap: 8px; padding: 0 10px; flex: none; margin-right: 6px; }
+  .fld svg { width: 14px; height: 14px; }
+  .fld.typed { color: var(--w-ink); box-shadow: 0 0 0 2px rgba(47,107,220,.35); background: #fff; }
+  .lights { display: flex; gap: 4px; margin-left: 10px; flex: none; }
+  .lights i { width: 18px; height: 18px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1) { background: #f5c04a; } .lights i:nth-child(2) { background: #5fc46f; } .lights i:nth-child(3) { background: #ee6a5f; }
+  .lights.grey i { background: #d4d6db; }
+  .btn { height: 31px; border-radius: 7px; padding: 0 13px; display: inline-flex; align-items: center; gap: 7px; background: var(--w-raised); color: var(--w-ink); font: 500 13px var(--body); white-space: nowrap; flex: none; border: 0; }
+  .btn svg { width: 14px; height: 14px; }
+  .btn.go { background: var(--w-accent); color: #fff; font-weight: 600; }
+  .btn.small { height: 26px; padding: 0 10px; font-size: 12.5px; }
+  .btn.ok { background: var(--w-on); color: #143a8c; }
+  .content { background: #fafbfc; overflow: hidden; position: relative; min-height: 0; }
+  .foot { height: 26px; border-top: 1px solid var(--w-line); display: flex; align-items: center; padding: 0 14px; color: var(--w-dim); font-size: 12px; gap: 8px; background: #fff; }
+
+  /* ---- Today ---- */
+  .page { padding: 20px 26px 26px; }
+  .ph { display: flex; align-items: baseline; gap: 12px; margin: 0 0 12px; }
+  .ph h3 { font: 600 22px var(--body); margin: 0; }
+  .ph span { color: var(--w-dim); font-size: 13px; }
+  .ph.sec { margin-top: 26px; }
+  .ph.sec h3 { font-size: 18px; }
+  .ph.sec a { margin-left: auto; color: var(--w-accent); font-size: 13px; text-decoration: none; }
+  .top { display: grid; grid-template-columns: 1.55fr 1fr 1fr; grid-template-rows: auto auto; gap: 16px; }
+  .card { background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(20,30,50,.06), 0 0 0 1px rgba(20,30,50,.06); position: relative; display: flex; flex-direction: column; }
+  .card.lead { grid-row: span 2; }
+  .card .pic { aspect-ratio: 16 / 9; }
+  .card.lead .pic { aspect-ratio: 16 / 10.5; }
+  .card .tx { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 5px; flex: 1; }
+  .mark { font: 700 11px var(--body); letter-spacing: .02em; display: flex; align-items: center; gap: 6px; }
+  .mark i { width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; color: #fff; font: 700 9.5px var(--serif); font-style: normal; }
+  .hl { font: 600 15px/1.3 var(--body); color: var(--w-ink); }
+  .card.lead .hl { font: 700 24px/1.2 var(--serif); }
+  .card.lead .dek { color: #3d4553; font-size: 14px; line-height: 1.45; }
+  .meta { color: var(--w-dim); font-size: 12px; margin-top: auto; display: flex; align-items: center; gap: 6px; }
+  .more { position: absolute; right: 8px; bottom: 9px; width: 24px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: var(--w-dim); }
+  .more svg { width: 15px; height: 15px; }
+  .more.on { background: var(--w-raised); color: var(--w-ink); }
+  .card.read .hl { color: #7d8592; }
+  .also { color: var(--w-accent); font-size: 12px; font-weight: 500; }
+
+  .covered { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 26px; background: #fff; border-radius: 10px; padding: 6px 18px; box-shadow: 0 0 0 1px rgba(20,30,50,.06); }
+  .cv { display: grid; grid-template-columns: 30px 1fr; gap: 4px; padding: 11px 0; border-bottom: 1px solid #eef0f3; }
+  .cv:nth-last-child(-n+3) { border-bottom: 0; }
+  .cv b.num { font: 700 22px/1 var(--serif); color: var(--w-accent); }
+  .cv .hl { font-size: 14px; }
+  .cv .meta { margin-top: 3px; }
+  .row4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .row4 .hl { font-size: 14px; }
+  .end { text-align: center; color: var(--w-dim); padding: 26px 0 6px; font-size: 13.5px; }
+  .end b { color: var(--w-ink); font-weight: 600; display: block; font-size: 15px; }
+
+  /* the pictures: invented scenes, painted */
+  .pic { position: relative; overflow: hidden; background: #c9d3e0; }
+  .pic svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .p-harbour { background: linear-gradient(180deg, #f6c58b 0%, #f1a37c 32%, #b97d8d 52%, #3e5f86 53%, #2b4a6e 100%); }
+  .p-lab     { background: radial-gradient(60% 70% at 70% 40%, #8ff0ff 0%, #2aa7c9 30%, #0f3e66 70%, #071a33 100%); }
+  .p-chip    { background: repeating-linear-gradient(90deg, rgba(255,255,255,.08) 0 2px, transparent 2px 14px), repeating-linear-gradient(0deg, rgba(255,255,255,.08) 0 2px, transparent 2px 14px), linear-gradient(135deg, #1e4d3a, #0d2a20); }
+  .p-field   { background: linear-gradient(180deg, #a9d3f2 0%, #d9ecf7 45%, #9cc46a 46%, #6f9a3e 100%); }
+  .p-market  { background: linear-gradient(160deg, #2b2d42 0%, #4d4f6b 40%, #e8a33d 41%, #c2621b 100%); }
+  .p-mount   { background: linear-gradient(180deg, #dfe9f3 0%, #b9cde3 60%, #8aa6c4 100%); }
+  .p-space   { background: radial-gradient(20% 30% at 70% 35%, #fff6d6 0%, #f3c96b 30%, transparent 31%), radial-gradient(120% 120% at 30% 80%, #2a1f55 0%, #0c0b1f 70%); }
+  .p-stadium { background: radial-gradient(80% 50% at 50% 100%, #3f8f3a 0%, #2c6b2a 60%, #163b16 100%); }
+  .p-kitchen { background: linear-gradient(135deg, #f4e3c8 0%, #e9c99a 50%, #b9843f 100%); }
+  .p-rain    { background: repeating-linear-gradient(105deg, rgba(255,255,255,.18) 0 1px, transparent 1px 9px), linear-gradient(180deg, #5d6b7c 0%, #8d99a6 100%); }
+  .p-wait    { background: #b8c4cf; }
+  .p-wait2   { background: #d5b98c; }
+
+  /* ---- the reader ---- */
+  .reader { padding: 34px 0 40px; display: flex; justify-content: center; background: #fff; }
+  .col { width: 640px; }
+  .col .mast { font: 700 13px var(--serif); letter-spacing: .14em; text-transform: uppercase; color: #20543f; display: flex; align-items: center; gap: 8px; margin-bottom: 18px; }
+  .col .mast i { width: 22px; height: 22px; border-radius: 5px; background: #20543f; color: #fff; display: grid; place-items: center; font: 700 12px var(--serif); font-style: normal; letter-spacing: 0; }
+  .col h4 { font: 700 34px/1.15 var(--serif); margin: 0 0 12px; color: #14181f; letter-spacing: -.005em; }
+  .col .dk { font: 400 18px/1.45 var(--body); color: #3d4553; margin: 0 0 14px; }
+  .col .dl { display: flex; align-items: center; gap: 12px; color: var(--w-dim); font-size: 13px; margin-bottom: 18px; }
+  .col .dl .btn { margin-left: auto; }
+  .col figure { margin: 0 0 18px; }
+  .col figure .pic { aspect-ratio: 16 / 9; border-radius: 4px; }
+  .col figcaption { color: var(--w-dim); font-size: 12.5px; margin-top: 7px; line-height: 1.45; }
+  .col figcaption span { color: #9aa1ab; }
+  .col .by { font: 600 13px var(--body); margin: 0 0 16px; color: #2a3240; }
+  .col .by span { font-weight: 400; color: var(--w-dim); }
+  .col p { font: 400 18px/1.62 var(--serif); color: #1c2028; margin: 0 0 16px; max-width: none; }
+  .col p.first::first-letter { float: left; font: 700 56px/0.9 var(--serif); padding: 6px 8px 0 0; color: #20543f; }
+  .col h5 { font: 700 20px/1.3 var(--serif); margin: 26px 0 10px; }
+  .col blockquote { margin: 22px 0; padding: 2px 0 2px 18px; border-left: 3px solid #20543f; font: italic 400 21px/1.45 var(--serif); color: #2f3a33; }
+  .col a.lk { color: #1d4fb8; text-decoration: underline; text-decoration-color: rgba(29,79,184,.35); text-underline-offset: 3px; }
+  .col a.lk.hover { background: #e7efff; }
+
+  /* ---- menus and sheets ---- */
+  .menu { position: absolute; width: 300px; background: #fff; border-radius: 12px; padding: 8px; z-index: 5;
+          box-shadow: 0 16px 40px rgba(10,20,40,.22), 0 0 0 1px rgba(10,20,40,.08); font-size: 13px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
+  .tile { height: 56px; border-radius: 10px; border: 1px solid var(--w-line); display: grid; place-items: center; align-content: center; gap: 3px; font-size: 12px; }
+  .tile svg { width: 17px; height: 17px; color: var(--w-accent); }
+  .mh { font-weight: 600; padding: 8px 8px 4px; }
+  .mg { background: #f4f5f7; border-radius: 9px; padding: 3px; margin-bottom: 4px; }
+  .mr { height: 32px; border-radius: 7px; display: grid; grid-template-columns: 24px 1fr auto; align-items: center; padding: 0 9px 0 8px; }
+  .mr svg { width: 15px; height: 15px; color: var(--w-dim); }
+  .mr .k { font: 11.5px var(--mono); color: var(--w-dim); }
+  .mr.lit { background: var(--w-accent); color: #fff; }
+  .mr.lit svg, .mr.lit .k { color: #fff; }
+  .mfoot { display: flex; justify-content: space-between; padding: 8px 8px 2px; color: var(--w-accent); font-size: 12.5px; }
+  .mfoot span { display: flex; align-items: center; gap: 6px; }
+  .mfoot svg { width: 14px; height: 14px; }
+
+  .dim { position: absolute; inset: 0; background: rgba(20,28,40,.28); z-index: 3; }
+  .sheet { position: absolute; z-index: 4; left: 50%; top: 70px; transform: translateX(-50%); width: 640px; background: #fff; border-radius: 12px;
+           box-shadow: 0 24px 60px rgba(10,20,40,.35), 0 0 0 1px rgba(10,20,40,.08); overflow: hidden; }
+  .sheet .sb { padding: 18px 20px 8px; }
+  .sheet h4 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+  .sheet .sfoot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--w-line); background: #fafbfc; align-items: center; }
+  .sheet .sfoot .l { margin-right: auto; color: var(--w-dim); font-size: 12.5px; display: flex; gap: 14px; }
+  .sheet .sfoot .l a { color: var(--w-accent); text-decoration: none; }
+  .fld.wide { width: 100%; margin: 0; }
+  .found { margin: 12px 0 6px; border: 1px solid var(--w-line); border-radius: 10px; padding: 12px 14px; display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: start; }
+  .found .bigmark { width: 44px; height: 44px; border-radius: 9px; display: grid; place-items: center; color: #fff; font: 700 20px var(--serif); }
+  .found b { font-size: 14px; }
+  .found .d { color: var(--w-dim); font-size: 12.5px; margin: 2px 0 6px; }
+  .found ul { margin: 0; padding: 0 0 0 16px; color: #3a4250; font-size: 12.5px; }
+  .found .acts { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  .drop { height: 31px; border-radius: 7px; padding: 0 10px; display: inline-flex; align-items: center; gap: 8px; background: var(--w-raised); font-size: 12.5px; white-space: nowrap; }
+  .drop svg { width: 10px; height: 10px; color: var(--w-dim); }
+  .segs { display: inline-flex; background: var(--w-raised); border-radius: 8px; padding: 3px; gap: 2px; height: 31px; align-items: center; }
+  .segs span { padding: 3px 10px; border-radius: 6px; color: var(--w-dim); font-size: 12.5px; }
+  .segs span.on { background: #fff; color: var(--w-ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .catbar { display: flex; gap: 10px; align-items: center; margin: 14px 0 8px; }
+  .catbar .drop { margin-left: auto; }
+  .ch { display: grid; grid-template-columns: 32px 1fr auto; gap: 12px; align-items: center; min-height: 52px; padding: 6px 2px; border-bottom: 1px solid #eef0f3; }
+  .ch:last-child { border-bottom: 0; }
+  .ch i { width: 32px; height: 32px; border-radius: 7px; display: grid; place-items: center; color: #fff; font: 700 14px var(--serif); font-style: normal; }
+  .ch b { font-weight: 600; font-size: 13.5px; display: block; }
+  .ch span { color: var(--w-dim); font-size: 12px; }
+
+  /* ---- search results ---- */
+  .res { padding: 18px 26px; }
+  .res .g { color: var(--w-dim); font-size: 12px; margin: 14px 0 6px; }
+  .res .g:first-child { margin-top: 0; }
+  .rrow { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; min-height: 48px; padding: 6px 10px; border-radius: 8px; }
+  .rrow.sel { background: var(--w-on); }
+  .rrow .thumb { width: 40px; height: 40px; border-radius: 6px; }
+  .rrow b { font-weight: 600; display: block; font-size: 13.5px; }
+  .rrow .s { color: var(--w-dim); font-size: 12px; }
+  .rrow mark { background: #fde9a8; color: inherit; border-radius: 2px; padding: 0 1px; }
+  .rrow i.m { width: 32px; height: 32px; border-radius: 7px; display: grid; place-items: center; color: #fff; font: 700 14px var(--serif); font-style: normal; margin-left: 4px; }
+
+  /* ---- the banner ---- */
+  .banner { width: 360px; background: rgba(255,255,255,.96); border-radius: 12px; padding: 12px 14px; display: grid; grid-template-columns: 36px 1fr; gap: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.25); font-size: 13px; color: var(--w-ink); }
+  .banner .ic { width: 36px; height: 36px; border-radius: 9px; background: linear-gradient(135deg, #e5484d, #b81f3a); display: grid; place-items: center; color: #fff; font: 700 15px var(--serif); }
+  .banner b { display: block; }
+  .banner span { color: var(--w-dim); }
+
+  .q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 900px; }
+  .q b { font-family: var(--display); font-weight: 600; }
+  .note { display: inline-block; font: 12px var(--mono); color: #fff; background: rgba(0,0,0,.35); padding: 2px 8px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="dots" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></symbol>
+    <symbol id="hdots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="19" cy="12" r="1.9" fill="currentColor"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></symbol>
+    <symbol id="sidebar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9 4.5v15"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v10H4V10zM7 10l4-7a2 2 0 0 1 2 2v4h5.5a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.3 20H7"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 14V4h3v10zM17 14l-4 7a2 2 0 0 1-2-2v-4H5.5a2 2 0 0 1-2-2.3l1.2-7A2 2 0 0 1 6.7 4H17"/></symbol>
+    <symbol id="textsize" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l4-11 4 11M4.5 14h5M14 18l3-8 3 8M15 15.5h4"/></symbol>
+    <symbol id="bookmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3.5h12v17l-6-4-6 4z"/></symbol>
+    <symbol id="share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></symbol>
+    <symbol id="globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+    <symbol id="today" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17M8 13h3v3H8z"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5M3.5 4v4.5H8"/><path d="M12 8v4l3 2"/></symbol>
+    <symbol id="hash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 9h15M4 15h15M10 4L8 20M16 4l-2 16"/></symbol>
+    <symbol id="world" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M4 9h16M4 15h16M12 3.5c-3 3-3 14 0 17M12 3.5c3 3 3 14 0 17"/></symbol>
+    <symbol id="biz" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20h16M7 17v-5M12 17V7M17 17v-8"/></symbol>
+    <symbol id="chip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" stroke-linecap="round"/></symbol>
+    <symbol id="flask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 18.5A1.6 1.6 0 0 0 6 21h12a1.6 1.6 0 0 0 1.5-2.5L14 9V3"/><path d="M7 15h10"/></symbol>
+    <symbol id="heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10z"/></symbol>
+    <symbol id="ball" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5l4 3-1.5 4.5h-5L8 10.5z"/></symbol>
+    <symbol id="masks" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h11v6a5.5 5.5 0 0 1-11 0z"/><path d="M9 14.5c.8.6 1.7.6 2.5 0" stroke-linecap="round"/></symbol>
+    <symbol id="fork" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 3v7a2 2 0 0 0 2 2v9M11 3v7a2 2 0 0 1-2 2M17 3c-2 2-2 6 0 8v10"/></symbol>
+    <symbol id="plane" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M10 13l-6-2.5V9l7 1 3-6h2l-1 7 5 1v2l-5 .5 1 6h-2l-3-5.5z"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+    <symbol id="mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3.5 6l8.5 7 8.5-7"/></symbol>
+    <symbol id="mute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></symbol>
+    <symbol id="less" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14"/></symbol>
+    <symbol id="why" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></symbol>
+    <symbol id="import" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 17v3h14v-3"/></symbol>
+    <symbol id="export" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 17v3h14v-3"/></symbol>
+    <symbol id="clear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h7M16 15l5 5M21 15l-5 5"/></symbol>
+    <symbol id="help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4M12 17h.01"/></symbol>
+    <symbol id="settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></symbol>
+    <symbol id="caret" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5l3 3 3-3"/></symbol>
+    <symbol id="pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol>
+    <symbol id="landmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 21h18M5 18h14M6 18v-7M10 18v-7M14 18v-7M18 18v-7M3 11h18L12 4z"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+<h1>News</h1>
+<p class="sub">The day's stories from the publications you follow, in Apple News' shape and Kosmos's look: Today, a reader, what you follow, and search. The stories come from each publication's own feed, ranked on this machine. <code>docs/news.md</code> is the feature set, the architecture and the decisions; this page is the windows. Every publication, person, headline and picture on it is invented.</p>
+
+<!-- =============================== TODAY =============================== -->
+<h2>Today</h2>
+<div class="scroller"><div class="stage">
+<div class="win browser" style="width:1260px;height:1660px">
+  <div class="side">
+    <div class="shead"><b>News</b><span class="ib on"><svg><use href="#sidebar"/></svg></span></div>
+    <div class="slist">
+      <div class="sr on"><svg><use href="#today"/></svg>Today</div>
+      <div class="sh">Library</div>
+      <div class="sr"><svg><use href="#bookmark"/></svg>Saved Stories<span class="n">12</span></div>
+      <div class="sr"><svg><use href="#history"/></svg>History</div>
+      <div class="sh">Sections</div>
+      <div class="sr"><svg><use href="#pin"/></svg>Uruguay</div>
+      <div class="sr"><svg><use href="#world"/></svg>World</div>
+      <div class="sr"><svg><use href="#landmark"/></svg>Politics</div>
+      <div class="sr"><svg><use href="#biz"/></svg>Business</div>
+      <div class="sr"><svg><use href="#chip"/></svg>Technology</div>
+      <div class="sr"><svg><use href="#flask"/></svg>Science</div>
+      <div class="sr"><svg><use href="#heart"/></svg>Health</div>
+      <div class="sr"><svg><use href="#ball"/></svg>Sports</div>
+      <div class="sr"><svg><use href="#masks"/></svg>Culture</div>
+      <div class="sr"><svg><use href="#fork"/></svg>Food</div>
+      <div class="sh">Topics</div>
+      <div class="sr"><svg><use href="#hash"/></svg>Fusion</div>
+      <div class="sr"><svg><use href="#hash"/></svg>Raspberry Pi</div>
+      <div class="sr"><svg><use href="#hash"/></svg>Montevideo</div>
+      <div class="sh">Following <a href="#add">Add…</a></div>
+      <div class="sr"><span class="mark"><i style="background:#1f4e79">H</i></span>The Harbour Light</div>
+      <div class="sr"><span class="mark"><i style="background:#8a2b2b">M</i></span>Meridian Post</div>
+      <div class="sr"><span class="mark"><i style="background:#2d6a4f">C</i></span>Circuit Weekly</div>
+      <div class="sr"><span class="mark"><i style="background:#20543f">N</i></span>Northwind Science</div>
+      <div class="sr"><span class="mark"><i style="background:#b0731b">L</i></span>Lantern Business</div>
+      <div class="sr"><span class="mark"><i style="background:#5b3a8c">A</i></span>Atlas Review</div>
+      <div class="sr muted"><span class="mark"><i style="background:#9aa1ab">R</i></span>Ruta Deportiva</div>
+    </div>
+  </div>
+  <div class="main" style="grid-template-rows:46px 1fr 26px">
+    <div class="hdr">
+      <div class="subj">Today<span>Sunday 6 December · looked 8 minutes ago</span></div>
+      <div class="band"></div>
+      <div class="fld"><svg><use href="#search"/></svg>Search</div>
+      <span class="ib"><svg><use href="#refresh"/></svg></span>
+      <span class="ib"><svg><use href="#dots"/></svg></span>
+      <div class="lights"><i></i><i></i><i></i></div>
+    </div>
+    <div class="content"><div class="page">
+      <div class="ph"><h3>Top Stories</h3></div>
+      <div class="top">
+        <div class="card lead">
+          <div class="pic p-harbour"><svg viewBox="0 0 160 105" preserveAspectRatio="none"><path d="M0 58 L22 52 L30 46 L44 50 L58 40 L70 47 L92 44 L110 49 L132 42 L160 50 L160 60 L0 60Z" fill="#2c3e57" opacity=".85"/><g fill="#1b2a3e"><rect x="96" y="30" width="2.2" height="24"/><rect x="104" y="26" width="2.2" height="28"/><path d="M98 32 L122 38 L98 38Z" opacity=".8"/></g><g stroke="#f7d9a8" stroke-width=".6" opacity=".55"><path d="M8 70 H40M50 76 H96M20 84 H70M100 90 H150"/></g></svg></div>
+          <div class="tx">
+            <div class="mark" style="color:#1f4e79"><i style="background:#1f4e79">H</i>THE HARBOUR LIGHT</div>
+            <div class="hl">The port that runs on tide power: a year inside the harbour that switched off its diesel cranes</div>
+            <div class="dek">Twelve months after the last generator was towed away, the cranes still lift, the ferries still leave on time, and the town's bill has halved.</div>
+            <div class="meta">2 h ago · Inés Varela <span class="also">· and 2 more</span></div>
+          </div>
+          <span class="more"><svg><use href="#hdots"/></svg></span>
+        </div>
+        <div class="card">
+          <div class="pic p-lab"><svg viewBox="0 0 160 90" preserveAspectRatio="none"><circle cx="112" cy="36" r="20" fill="none" stroke="#c8fbff" stroke-width="1.4" opacity=".7"/><circle cx="112" cy="36" r="9" fill="#e8feff" opacity=".8"/><path d="M0 78 H160" stroke="#0a2440" stroke-width="18"/></svg></div>
+          <div class="tx"><div class="mark" style="color:#20543f"><i style="background:#20543f">N</i>NORTHWIND SCIENCE</div>
+            <div class="hl">A small fusion device held its plasma for eleven minutes</div>
+            <div class="meta">1 h ago · Tomás Reyes</div></div>
+          <span class="more on"><svg><use href="#hdots"/></svg></span>
+        </div>
+        <div class="card">
+          <div class="pic p-chip"><svg viewBox="0 0 160 90" preserveAspectRatio="none"><rect x="58" y="24" width="44" height="44" rx="3" fill="#0b1f18" stroke="#7fd0a8" stroke-width="1"/><rect x="70" y="36" width="20" height="20" fill="#163d2f"/></svg></div>
+          <div class="tx"><div class="mark" style="color:#2d6a4f"><i style="background:#2d6a4f">C</i>CIRCUIT WEEKLY</div>
+            <div class="hl">The single-board computer that boots a desktop in four seconds</div>
+            <div class="meta">3 h ago · Priya Natarajan</div></div>
+          <span class="more"><svg><use href="#hdots"/></svg></span>
+        </div>
+        <div class="card read">
+          <div class="pic p-market"><svg viewBox="0 0 160 90" preserveAspectRatio="none"><g fill="#f5e6c8" opacity=".85"><rect x="14" y="44" width="10" height="34"/><rect x="30" y="34" width="10" height="44"/><rect x="46" y="50" width="10" height="28"/><rect x="62" y="28" width="10" height="50"/></g></svg></div>
+          <div class="tx"><div class="mark" style="color:#b0731b"><i style="background:#b0731b">L</i>LANTERN BUSINESS</div>
+            <div class="hl">Coffee prices fall for the first time in three years</div>
+            <div class="meta">5 h ago · Read</div></div>
+          <span class="more"><svg><use href="#hdots"/></svg></span>
+        </div>
+        <div class="card">
+          <div class="pic p-wait2"></div>
+          <div class="tx"><div class="mark" style="color:#8a2b2b"><i style="background:#8a2b2b">M</i>MERIDIAN POST</div>
+            <div class="hl">Rail line between the two capitals reopens after the floods</div>
+            <div class="meta">4 h ago · Daniel Okafor</div></div>
+          <span class="more"><svg><use href="#hdots"/></svg></span>
+        </div>
+      </div>
+
+      <div class="ph sec"><h3>Most Covered</h3><span>by the channels you follow, in the last 12 hours</span></div>
+      <div class="covered">
+        <div class="cv"><b class="num">1</b><div><div class="hl">Tide-powered port marks its first year without diesel</div><div class="meta">4 channels · The Harbour Light</div></div></div>
+        <div class="cv"><b class="num">4</b><div><div class="hl">Central banks hold rates, and say why in one sentence</div><div class="meta">3 channels · Lantern Business</div></div></div>
+        <div class="cv"><b class="num">7</b><div><div class="hl">The comet that will be seen by day next week</div><div class="meta">2 channels · Northwind Science</div></div></div>
+        <div class="cv"><b class="num">2</b><div><div class="hl">Eleven minutes of plasma: what the fusion record means</div><div class="meta">4 channels · Northwind Science</div></div></div>
+        <div class="cv"><b class="num">5</b><div><div class="hl">A library in the south lends tools, seeds and telescopes</div><div class="meta">2 channels · Atlas Review</div></div></div>
+        <div class="cv"><b class="num">8</b><div><div class="hl">Second-hand laptops outsell new ones for a month</div><div class="meta">2 channels · Circuit Weekly</div></div></div>
+        <div class="cv"><b class="num">3</b><div><div class="hl">Rail line reopens; first train full by six in the morning</div><div class="meta">3 channels · Meridian Post</div></div></div>
+        <div class="cv"><b class="num">6</b><div><div class="hl">Why the winter rains came a month early this year</div><div class="meta">2 channels · Meridian Post</div></div></div>
+        <div class="cv"><b class="num">9</b><div><div class="hl">The cooks who grow their own wheat</div><div class="meta">2 channels · Atlas Review</div></div></div>
+      </div>
+
+      <div class="ph sec"><h3>Uruguay</h3><span>your region</span><a>Show All</a></div>
+      <div class="row4">
+        <div class="card"><div class="pic p-rain"></div><div class="tx"><div class="mark" style="color:#0e5a8a"><i style="background:#0e5a8a">R</i>LA RAMBLA</div><div class="hl">Storms on the way after the hottest week of the spring</div><div class="meta">40 min ago</div></div></div>
+        <div class="card"><div class="pic p-stadium"></div><div class="tx"><div class="mark" style="color:#7a1f2b"><i style="background:#7a1f2b">D</i>DIARIO DEL CERRO</div><div class="hl">The fixture for next season's opening tournament is out</div><div class="meta">1 h ago</div></div></div>
+        <div class="card"><div class="pic p-field"></div><div class="tx"><div class="mark" style="color:#3c6e47"><i style="background:#3c6e47">S</i>SEMANARIO DEL SUR</div><div class="hl">Wheat growers in Colonia expect their best harvest in a decade</div><div class="meta">3 h ago</div></div></div>
+        <div class="card"><div class="pic p-harbour"></div><div class="tx"><div class="mark" style="color:#5b4a8c"><i style="background:#5b4a8c">8</i>CANAL OCHO</div><div class="hl">Montevideo's port opens a new terminal for ferries to Buenos Aires</div><div class="meta">4 h ago</div></div></div>
+      </div>
+
+      <div class="ph sec"><h3>Technology</h3><span>you read it most</span><a>Show All</a></div>
+      <div class="row4">
+        <div class="card"><div class="pic p-chip"></div><div class="tx"><div class="mark" style="color:#2d6a4f"><i style="background:#2d6a4f">C</i>CIRCUIT WEEKLY</div><div class="hl">How a microkernel draws a window in a millisecond</div><div class="meta">6 h ago</div></div></div>
+        <div class="card"><div class="pic p-rain"></div><div class="tx"><div class="mark" style="color:#1f4e79"><i style="background:#1f4e79">H</i>THE HARBOUR LIGHT</div><div class="hl">The town that put its weather station on the internet</div><div class="meta">7 h ago</div></div></div>
+        <div class="card"><div class="pic p-wait"></div><div class="tx"><div class="mark" style="color:#5b3a8c"><i style="background:#5b3a8c">A</i>ATLAS REVIEW</div><div class="hl">A keyboard built to last forty years</div><div class="meta">9 h ago</div></div></div>
+        <div class="card"><div class="pic p-space"></div><div class="tx"><div class="mark" style="color:#20543f"><i style="background:#20543f">N</i>NORTHWIND SCIENCE</div><div class="hl">Radio telescopes share one clock across a continent</div><div class="meta">11 h ago</div></div></div>
+      </div>
+      <div class="end"><b>You're up to date</b>That is everything since 7:40.</div>
+    </div>
+
+      <!-- a card's menu -->
+      <div class="menu" style="left:612px;top:262px;width:262px">
+        <div class="mg">
+          <div class="mr lit"><svg><use href="#bookmark"/></svg>Save Story<span class="k">Ctrl-S</span></div>
+          <div class="mr"><svg><use href="#share"/></svg>Share…<span></span></div>
+          <div class="mr"><svg><use href="#globe"/></svg>Open in JetSki<span></span></div>
+        </div>
+        <div class="mg">
+          <div class="mr"><svg><use href="#next"/></svg>Show Channel<span></span></div>
+          <div class="mr"><svg><use href="#why"/></svg>Why This Story<span></span></div>
+          <div class="mr"><svg><use href="#less"/></svg>Less From This Channel<span></span></div>
+          <div class="mr"><svg><use href="#mute"/></svg>Mute Channel<span></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="foot">243 stories from 31 channels · 12 pictures waiting</div>
+  </div>
+</div>
+</div></div>
+<p class="cap">The window opens on this from the disk: <code>newsd</code> fetched the feeds and the pictures in the background, each picture already the size of its card. A picture still coming is a box of its final size in its own average colour (Meridian Post's, the keyboard's), so nothing moves when it lands. The read story is dimmed. The ⋯ on a card, and a right-click, open the menu shown on Northwind Science's. Most Covered numbers down the columns. The page ends: there is a last line, and it says so. Ruta Deportiva is muted, so it is dimmed in the sidebar and absent from Today. The region, Uruguay here, is the first section in the sidebar and its row comes straight after Most Covered; two of the five Top Stories are regional when there are two worth showing.</p>
+
+<!-- =============================== THE READER =============================== -->
+<h2>A story in the reader</h2>
+<div class="scroller"><div class="stage">
+<div class="win browser" style="width:1260px;height:1580px;grid-template-columns:0 1fr">
+  <div class="side" style="border:0"></div>
+  <div class="main" style="grid-template-rows:46px 1fr 26px">
+    <div class="hdr">
+      <span class="ib"><svg><use href="#sidebar"/></svg></span>
+      <span class="ib"><svg><use href="#back"/></svg></span>
+      <div class="subj">Northwind Science<span>7 min read · 2 of 5 in Top Stories</span></div>
+      <div class="band"></div>
+      <span class="ib lit"><svg><use href="#up"/></svg></span>
+      <span class="ib"><svg><use href="#down"/></svg></span>
+      <span class="grp"></span>
+      <span class="ib"><svg><use href="#textsize"/></svg></span>
+      <span class="grp"></span>
+      <span class="ib"><svg><use href="#bookmark"/></svg></span>
+      <span class="ib"><svg><use href="#share"/></svg></span>
+      <span class="ib"><svg><use href="#globe"/></svg></span>
+      <span class="ib"><svg><use href="#dots"/></svg></span>
+      <div class="lights"><i></i><i></i><i></i></div>
+    </div>
+    <div class="content reader"><div class="col">
+      <div class="mast"><i>N</i>Northwind Science</div>
+      <h4>A small fusion device held its plasma for eleven minutes</h4>
+      <p class="dk">The machine fits in a university basement. Its builders say the record matters less than how little power it took to keep.</p>
+      <div class="dl">Sunday 6 December 2026, 08:14 <span class="btn small ok"><svg><use href="#check"/></svg>Following</span></div>
+      <figure>
+        <div class="pic p-lab"><svg viewBox="0 0 160 90" preserveAspectRatio="none"><circle cx="100" cy="40" r="26" fill="none" stroke="#c8fbff" stroke-width="1.2" opacity=".6"/><circle cx="100" cy="40" r="16" fill="none" stroke="#c8fbff" stroke-width="1" opacity=".5"/><circle cx="100" cy="40" r="7" fill="#f0feff" opacity=".85"/><path d="M0 80 H160" stroke="#0a2440" stroke-width="20"/><g fill="#0d2d4f"><rect x="20" y="40" width="8" height="34"/><rect x="34" y="50" width="6" height="24"/></g></svg></div>
+        <figcaption>The chamber during the eleven-minute run, seen through its viewing port. <span>Photograph: Northwind Science</span></figcaption>
+      </figure>
+      <p class="by">By Tomás Reyes <span>· Science correspondent</span></p>
+      <p class="first">The run began a little after midnight and nobody in the control room said anything for the first three minutes. By the sixth, someone had started a clock on the wall. By the eleventh, when the plasma finally cooled and the chamber went dark, the team had broken a record held by machines a hundred times the size of theirs.</p>
+      <p>The device is a stellarator, a twisted ring of magnets that holds the hot gas in place without driving a current through it. Larger stellarators have done this before. What is new, says the group's leader, Dr Amara Lindqvist, is <a class="lk hover">how little power it needed to keep going</a> once it had started.</p>
+      <blockquote>"We were not trying for a record. We were trying to find out how cheap it could be, and the record came with it."</blockquote>
+      <h5>Why eleven minutes matters</h5>
+      <p>A plasma that lasts seconds tells you how to start one. A plasma that lasts minutes tells you whether the walls, the magnets and the cooling can live with it, which is the question a power station would have to answer every day.</p>
+      <figure>
+        <div class="pic p-wait" style="aspect-ratio:16/8"></div>
+        <figcaption>The team's chart of the run, minute by minute. <span>Chart: Northwind Science</span></figcaption>
+      </figure>
+    </div></div>
+    <div class="foot">https://northwind.example/2026/12/stellarator-power-budget</div>
+  </div>
+</div>
+</div></div>
+<p class="cap">The article is taken out of the publisher's page by the Article Kit and set by Kosmos's own text engine in IBM Plex Serif, a column about 66 characters wide, the way Mail sets a plain message. The headline block - the publication's mark, the headline, the summary, the date, Following - scrolls with the text. The sidebar is hidden here with its button; it stays where the person left it. Thumbs up is lit: it lifts this channel and Science in Today. The second picture has not arrived; its box is already its size. The pointer is on a link, and the foot shows where it goes; pressing it opens JetSki. Apple puts the thumbs at the left; the HIG puts every tool at the right, in groups, so they are here.</p>
+
+<div class="scroller" style="margin-top:22px"><div class="stage">
+<div class="win" style="width:760px;height:430px">
+  <div class="hdr">
+    <span class="ib"><svg><use href="#back"/></svg></span>
+    <div class="subj">Meridian Post<span>4 min read</span></div>
+    <div class="band"></div>
+    <span class="ib"><svg><use href="#bookmark"/></svg></span>
+    <span class="ib"><svg><use href="#share"/></svg></span>
+    <span class="ib"><svg><use href="#globe"/></svg></span>
+    <span class="ib"><svg><use href="#dots"/></svg></span>
+    <div class="lights"><i></i><i></i><i></i></div>
+  </div>
+  <div class="reader" style="padding-top:26px"><div class="col" style="width:560px">
+    <div class="mast" style="color:#8a2b2b"><i style="background:#8a2b2b">M</i>Meridian Post</div>
+    <h4 style="font-size:26px">Rail line between the two capitals reopens after the floods</h4>
+    <p class="dk" style="font-size:16px">Engineers rebuilt four bridges in nine weeks. The first train left at 05:40 and was full.</p>
+    <div style="margin-top:22px;text-align:center;color:var(--w-dim);font-size:13.5px">This story's page could not be read here.<br><br><span class="btn go"><svg><use href="#globe"/></svg>Continue in JetSki</span></div>
+  </div></div>
+</div>
+</div></div>
+<p class="cap">When the Article Kit cannot find the article - a page drawn by scripts, a paywall, a video - the reader shows what the feed gave and one button. News never works around a paywall; a subscriber reads in JetSki, which keeps the sign-in.</p>
+
+<!-- =============================== FIRST START =============================== -->
+<h2>The first start</h2>
+<div class="scroller"><div class="stage">
+<div class="win browser" style="width:1260px;height:760px">
+  <div class="side"><div class="shead"><b>News</b><span class="ib on"><svg><use href="#sidebar"/></svg></span></div><div class="slist"><div class="sr on"><svg><use href="#today"/></svg>Today</div></div></div>
+  <div class="main">
+    <div class="hdr"><div class="subj">Today</div><div class="band"></div><div class="fld"><svg><use href="#search"/></svg>Search</div><span class="ib"><svg><use href="#dots"/></svg></span><div class="lights grey"><i></i><i></i><i></i></div></div>
+    <div class="content"></div>
+  </div>
+  <div class="dim"></div>
+  <div class="sheet" style="top:34px;width:700px">
+    <div class="sb">
+      <h4>Choose what News shows first</h4>
+      <div style="display:grid;grid-template-columns:110px 1fr;gap:12px 14px;align-items:center;margin-bottom:14px">
+        <span style="color:var(--w-dim)">Region</span><span><span class="drop"><svg style="width:13px;height:13px"><use href="#pin"/></svg>Uruguay <svg><use href="#caret"/></svg></span> <span style="color:var(--w-dim);font-size:12px;margin-left:8px">from this machine's time zone</span></span>
+        <span style="color:var(--w-dim)">Languages</span><span class="segs" style="width:max-content"><span>Spanish</span><span>English</span><span class="on">Both</span></span>
+        <span style="color:var(--w-dim)">Sections</span><span style="display:flex;gap:6px;flex-wrap:wrap"><span class="btn small ok"><svg><use href="#check"/></svg>World</span><span class="btn small ok"><svg><use href="#check"/></svg>Politics</span><span class="btn small">Business</span><span class="btn small ok"><svg><use href="#check"/></svg>Technology</span><span class="btn small ok"><svg><use href="#check"/></svg>Science</span><span class="btn small">Health</span><span class="btn small ok"><svg><use href="#check"/></svg>Sports</span><span class="btn small">Culture</span><span class="btn small">Food</span></span>
+      </div>
+      <div style="color:var(--w-dim);font-size:12px;margin:4px 0 4px">Uruguay</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 20px">
+        <div class="ch" style="min-height:40px"><i style="background:#9aa1ab;width:26px;height:26px;font-size:12px">E</i><div><b>El País</b><span>Latest, politics, world</span></div><svg style="width:16px;height:16px;color:var(--w-accent)"><use href="#check"/></svg></div>
+        <div class="ch" style="min-height:40px"><i style="background:#9aa1ab;width:26px;height:26px;font-size:12px">E</i><div><b>El Observador</b><span>News and Referí</span></div><svg style="width:16px;height:16px;color:var(--w-accent)"><use href="#check"/></svg></div>
+        <div class="ch" style="min-height:40px"><i style="background:#9aa1ab;width:26px;height:26px;font-size:12px">l</i><div><b>la diaria</b><span>Every article</span></div><svg style="width:16px;height:16px;color:var(--w-accent)"><use href="#check"/></svg></div>
+        <div class="ch" style="min-height:40px"><i style="background:#9aa1ab;width:26px;height:26px;font-size:12px">M</i><div><b>Montevideo Portal</b><span>News and highlights</span></div><svg style="width:16px;height:16px;color:var(--w-accent)"><use href="#check"/></svg></div>
+        <div class="ch" style="min-height:40px"><i style="background:#9aa1ab;width:26px;height:26px;font-size:12px">S</i><div><b>Subrayado</b><span>Canal 10</span></div><svg style="width:16px;height:16px;color:var(--w-accent)"><use href="#check"/></svg></div>
+        <div class="ch" style="min-height:40px"><i style="background:#9aa1ab;width:26px;height:26px;font-size:12px">T</i><div><b>Telenoche</b><span>Canal 4</span></div><svg style="width:16px;height:16px;color:var(--w-accent)"><use href="#check"/></svg></div>
+        <div class="ch" style="min-height:40px"><i style="background:#9aa1ab;width:26px;height:26px;font-size:12px">O</i><div><b>Ovación</b><span>Sports, from El País</span></div><svg style="width:16px;height:16px;color:var(--w-accent)"><use href="#check"/></svg></div>
+        <div class="ch" style="min-height:40px"><i style="background:#9aa1ab;width:26px;height:26px;font-size:12px">T</i><div><b>Tenfield</b><span>Football, whole articles</span></div><svg style="width:16px;height:16px;color:var(--w-accent)"><use href="#check"/></svg></div>
+      </div>
+      <div style="color:var(--w-dim);font-size:12px;margin:10px 0 4px">For the sections you chose</div>
+      <div style="color:#3a4250;font-size:12.5px;line-height:1.6">BBC Mundo, France 24 Español, DW Español, El País América, La Nación, BBC News, The Guardian, Ars Technica, Xataka, Quanta Magazine, NASA, BBC Sport <a style="color:var(--w-accent)">and 6 more</a></div>
+    </div>
+    <div class="sfoot"><span class="l">20 channels</span><span class="btn">Skip</span><span class="btn go">Start Reading</span></div>
+  </div>
+</div>
+</div></div>
+<p class="cap">The first start asks for a region and languages. The region is preselected from the machine's own time zone setting; nothing asks the network where the machine is. The region's channels come ticked, then the international ones for the sections chosen, in the languages chosen. These are real names from the checked catalogue (<code>docs/news-sources.md</code>), drawn with plain letters: no publication's mark is copied here. Region and languages change later in Settings, and only change the order of things.</p>
+
+<!-- =============================== FOLLOWING =============================== -->
+<h2 id="add">Following a channel</h2>
+<div class="scroller"><div class="stage">
+<div class="win browser" style="width:1260px;height:700px">
+  <div class="side">
+    <div class="shead"><b>News</b><span class="ib on"><svg><use href="#sidebar"/></svg></span></div>
+    <div class="slist">
+      <div class="sr"><svg><use href="#today"/></svg>Today</div>
+      <div class="sh">Library</div>
+      <div class="sr"><svg><use href="#bookmark"/></svg>Saved Stories<span class="n">12</span></div>
+      <div class="sr"><svg><use href="#history"/></svg>History</div>
+      <div class="sh">Sections</div>
+      <div class="sr"><svg><use href="#world"/></svg>World</div>
+      <div class="sr"><svg><use href="#biz"/></svg>Business</div>
+      <div class="sr"><svg><use href="#chip"/></svg>Technology</div>
+      <div class="sr"><svg><use href="#flask"/></svg>Science</div>
+      <div class="sh">Following <a>Add…</a></div>
+      <div class="sr"><span class="mark"><i style="background:#1f4e79">H</i></span>The Harbour Light</div>
+      <div class="sr"><span class="mark"><i style="background:#8a2b2b">M</i></span>Meridian Post</div>
+    </div>
+  </div>
+  <div class="main">
+    <div class="hdr">
+      <div class="subj">Today<span>Sunday 6 December</span></div>
+      <div class="band"></div>
+      <div class="fld"><svg><use href="#search"/></svg>Search</div>
+      <span class="ib"><svg><use href="#refresh"/></svg></span>
+      <span class="ib"><svg><use href="#dots"/></svg></span>
+      <div class="lights grey"><i></i><i></i><i></i></div>
+    </div>
+    <div class="content"></div>
+  </div>
+  <div class="dim"></div>
+  <div class="sheet" style="top:40px;width:680px">
+    <div class="sb">
+      <h4>Add Channel</h4>
+      <div class="fld wide typed"><svg><use href="#search"/></svg>pampascourier.example</div>
+      <div class="found">
+        <div class="bigmark" style="background:#a0522d">P</div>
+        <div>
+          <b>The Pampas Courier</b>
+          <div class="d">Found at pampascourier.example/feed · Atom · news from the river towns, daily</div>
+          <ul><li>Ferry fares frozen until March</li><li>The bakery that opens at four</li><li>A new bridge, voted on tonight</li></ul>
+        </div>
+        <div class="acts"><span class="drop">World <svg><use href="#caret"/></svg></span><span class="btn go"><svg><use href="#plus"/></svg>Follow</span></div>
+      </div>
+      <div class="catbar">
+        <div class="segs"><span>All</span><span class="on">Science</span><span>Technology</span><span>World</span><span>Business</span><span>Culture</span><span>More…</span></div>
+        <span class="drop">English and Spanish <svg><use href="#caret"/></svg></span>
+      </div>
+      <div class="ch"><i style="background:#20543f">N</i><div><b>Northwind Science</b><span>Research news from the north, written for anyone</span></div><span class="btn small ok"><svg><use href="#check"/></svg>Following</span></div>
+      <div class="ch"><i style="background:#3b6fa0">O</i><div><b>Orbit &amp; Ocean</b><span>Space, the sea and the climate between them</span></div><span class="btn small"><svg><use href="#plus"/></svg>Follow</span></div>
+      <div class="ch"><i style="background:#7a3e6e">C</i><div><b>Ciencia del Sur</b><span>Ciencia desde el Río de la Plata · Spanish</span></div><span class="btn small"><svg><use href="#plus"/></svg>Follow</span></div>
+      <div class="ch"><i style="background:#4b6b2a">F</i><div><b>Field Notes Weekly</b><span>Ecology, birds and the people who count them</span></div><span class="btn small"><svg><use href="#plus"/></svg>Follow</span></div>
+    </div>
+    <div class="sfoot"><span class="l"><a>Import Channels…</a><a>Export Channels…</a></span><span class="btn">Done</span></div>
+  </div>
+</div>
+</div></div>
+<p class="cap">Add Channel opens on the starter catalogue, by section and language. Typing a site's address finds its feed - in the page's <code>&lt;link rel="alternate"&gt;</code>, or at <code>/feed</code>, <code>/rss</code>, <code>/atom.xml</code> - and shows the channel and its newest stories before it is followed, filed under the section its feed's categories suggest, which the person can change. Import and Export read and write OPML, which every feed reader uses. Apple's Suggested list with its + buttons is this sheet; the sidebar keeps to what you follow.</p>
+
+<div class="scroller" style="margin-top:22px"><div class="stage">
+<div class="win" style="width:880px;height:430px">
+  <div class="hdr">
+    <span class="ib"><svg><use href="#back"/></svg></span>
+    <div class="subj">Circuit Weekly<span>Technology · 14 new today</span></div>
+    <div class="band"></div>
+    <span class="btn small ok"><svg><use href="#check"/></svg>Following</span>
+    <span class="ib"><svg><use href="#dots"/></svg></span>
+    <div class="lights"><i></i><i></i><i></i></div>
+  </div>
+  <div class="page" style="background:#fafbfc;height:384px">
+    <div style="display:flex;gap:14px;align-items:center;margin-bottom:16px">
+      <div class="found" style="all:unset"><div class="bigmark" style="background:#2d6a4f;width:44px;height:44px;border-radius:9px;display:grid;place-items:center;color:#fff;font:700 20px var(--serif)">C</div></div>
+      <div><b style="font-size:15px">Circuit Weekly</b><div style="color:var(--w-dim);font-size:12.5px">Computers small and large, and the people who build them · circuitweekly.example</div></div>
+      <span class="drop" style="margin-left:auto">Filed under Technology <svg><use href="#caret"/></svg></span>
+    </div>
+    <div class="row4" style="grid-template-columns:repeat(3,1fr)">
+      <div class="card"><div class="pic p-chip"></div><div class="tx"><div class="hl">The single-board computer that boots a desktop in four seconds</div><div class="meta">3 h ago · Priya Natarajan</div></div></div>
+      <div class="card"><div class="pic p-mount"></div><div class="tx"><div class="hl">How a microkernel draws a window in a millisecond</div><div class="meta">6 h ago · Leo Brandt</div></div></div>
+      <div class="card read"><div class="pic p-kitchen"></div><div class="tx"><div class="hl">Second-hand laptops outsell new ones for a month</div><div class="meta">Yesterday · Read</div></div></div>
+    </div>
+  </div>
+</div>
+</div></div>
+<p class="cap">A channel's page: its stories newest first, its section (changeable), Following to unfollow, and ⋮ with Mute Channel, Less From This Channel, Copy Feed Address and Open Site in JetSki.</p>
+
+<!-- =============================== SEARCH =============================== -->
+<h2>Search</h2>
+<div class="scroller"><div class="stage">
+<div class="win" style="width:1000px;height:480px">
+  <div class="hdr">
+    <span class="ib"><svg><use href="#sidebar"/></svg></span>
+    <div class="subj">Search<span>“fusion”</span></div>
+    <div class="band"></div>
+    <div class="fld typed"><svg><use href="#search"/></svg>fusion</div>
+    <span class="ib"><svg><use href="#refresh"/></svg></span>
+    <span class="ib"><svg><use href="#dots"/></svg></span>
+    <div class="lights"><i></i><i></i><i></i></div>
+  </div>
+  <div class="res" style="background:#fafbfc;height:514px">
+    <div class="g">Topics</div>
+    <div class="rrow"><i class="m" style="background:#4a5568">#</i><div><b>Fusion</b><span class="s">Following · 9 stories this week from 4 channels</span></div><span class="btn small ok"><svg><use href="#check"/></svg>Following</span></div>
+    <div class="g">Channels</div>
+    <div class="rrow"><i class="m" style="background:#3b6fa0">O</i><div><b>Orbit &amp; Ocean</b><span class="s">In the catalogue · wrote about <mark>fusion</mark> twice this week</span></div><span class="btn small"><svg><use href="#plus"/></svg>Follow</span></div>
+    <div class="g">Stories</div>
+    <div class="rrow sel"><div class="thumb pic p-lab"></div><div><b>A small <mark>fusion</mark> device held its plasma for eleven minutes</b><span class="s">Northwind Science · 1 h ago</span></div><span></span></div>
+    <div class="rrow"><div class="thumb pic p-space"></div><div><b>Eleven minutes of plasma: what the record means</b><span class="s">Meridian Post · 2 h ago · “…the first <mark>fusion</mark> machine small enough to…”</span></div><span></span></div>
+    <div class="rrow"><div class="thumb pic p-mount"></div><div><b>Where the money for <mark>fusión</mark> comes from</b><span class="s">Ciencia del Sur · Thursday · found without its accent</span></div><span></span></div>
+    <div class="rrow"><div class="thumb pic p-harbour"></div><div><b>The port that runs on tide power</b><span class="s">The Harbour Light · 2 h ago · in the article: “…cheaper than <mark>fusion</mark> will be for decades…”</span></div><span></span></div>
+  </div>
+</div>
+</div></div>
+<p class="cap">The header's search finds as the letters are typed, grouped into topics, channels and stories. Stories are matched in their headlines, summaries and the text of every article fetched, with case and accents ignored by Search's one rule (<code>docs/search.md</code>). A search can be followed as a topic. A web address typed here offers to follow its feed. Return opens the chosen row.</p>
+
+<!-- =============================== THE MENU =============================== -->
+<h2>The three dots</h2>
+<div class="scroller"><div class="stage" style="min-height:700px">
+<div class="win" style="width:760px;height:640px">
+  <div class="hdr">
+    <span class="ib"><svg><use href="#sidebar"/></svg></span>
+    <div class="subj">Today<span>Sunday 6 December</span></div>
+    <div class="band"></div>
+    <div class="fld" style="width:170px"><svg><use href="#search"/></svg>Search</div>
+    <span class="ib"><svg><use href="#refresh"/></svg></span>
+    <span class="ib on"><svg><use href="#dots"/></svg></span>
+    <div class="lights"><i></i><i></i><i></i></div>
+  </div>
+  <div class="content" style="height:594px"></div>
+  <div class="menu" style="right:72px;top:44px">
+    <div class="tiles">
+      <div class="tile"><svg><use href="#plus"/></svg>Add Channel</div>
+      <div class="tile"><svg><use href="#refresh"/></svg>Look Now</div>
+      <div class="tile"><svg><use href="#bookmark"/></svg>Save Story</div>
+    </div>
+    <div class="mh">Story</div>
+    <div class="mg">
+      <div class="mr"><svg><use href="#share"/></svg>Share…<span></span></div>
+      <div class="mr"><svg><use href="#globe"/></svg>Open in JetSki<span class="k">Ctrl-O</span></div>
+      <div class="mr"><svg><use href="#why"/></svg>Why This Story<span></span></div>
+    </div>
+    <div class="mh">View</div>
+    <div class="mg">
+      <div class="mr lit"><svg><use href="#textsize"/></svg>Larger Text<span class="k">Ctrl-+</span></div>
+      <div class="mr"><svg><use href="#textsize"/></svg>Smaller Text<span class="k">Ctrl--</span></div>
+      <div class="mr"><svg><use href="#sidebar"/></svg>Hide Sidebar<span class="k">Ctrl-\</span></div>
+    </div>
+    <div class="mh">Channels</div>
+    <div class="mg">
+      <div class="mr"><svg><use href="#import"/></svg>Import Channels…<span></span></div>
+      <div class="mr"><svg><use href="#export"/></svg>Export Channels…<span></span></div>
+    </div>
+    <div class="mh">Library</div>
+    <div class="mg">
+      <div class="mr"><svg><use href="#clear"/></svg>Clear History…<span></span></div>
+    </div>
+    <div class="mfoot"><span><svg><use href="#help"/></svg>Help</span><span><svg><use href="#settings"/></svg>Settings</span></div>
+  </div>
+</div>
+<div style="display:flex;flex-direction:column;gap:14px">
+  <div class="banner"><div class="ic">N</div><div><b>Three new stories about Fusion</b><span>Northwind Science, Meridian Post and Orbit &amp; Ocean</span></div></div>
+  <p class="note">A banner, only for a topic that asked for them</p>
+</div>
+</div></div>
+<p class="cap">Every command is in ⋮, the tools in the header among them. Settings holds how often News looks (30 minutes), whether the top articles are fetched ahead, how long stories are kept, and the cache's size with Clear Cache. A banner comes only for a topic the person asked banners for, at most one an hour.</p>
+
+<!-- =============================== QUESTIONS =============================== -->
+<h2>Questions for Diego</h2>
+<p>All eleven are in <code>docs/news.md</code>, <i>Decisions for Diego</i>, with what each choice costs. The ones that change these pictures:</p>
+<div class="q"><b>1. Where the stories come from.</b> Recommended: the publications' own feeds, followed by you, with a starter catalogue in the image. No Kosmos server.</div>
+<div class="q"><b>2. The catalogue and the region.</b> Recommended: the checked list in <code>docs/news-sources.md</code>, Spanish and English, Uruguay first on your machine. AFP, Reuters, AP and EFE publish no public feed, so their stories come through the papers that carry them.</div>
+<div class="q"><b>3. How an article is drawn.</b> Recommended: Kosmos's own text engine, as above. The other way is a WebKit view with the publisher's layout, at WebKit's cost for every story.</div>
+<div class="q"><b>6. Fetching articles ahead.</b> Recommended: on, for about 20 stories a look, so they open at once and read offline.</div>
+<div class="q"><b>7. The list under Top Stories.</b> Recommended: Most Covered, as drawn. Apple's Trending counts what its readers read, which Kosmos does not know.</div>
+<div class="q"><b>10. When to build it.</b> Recommended: after the agreed queue, the design agreed now.</div>
+</div>
+</body>
+</html>

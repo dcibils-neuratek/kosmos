@@ -7319,10 +7319,16 @@ if role == ROLE_INIT then
   -- keyring door (`docs/bluetooth.md` B7): a paired device's link key,
   -- kept sealed beside every other secret, for the Bluetooth stack alone.
   --
+  -- And a real radio's door in the USB driver (`wifiring.h`, W7): the
+  -- station hands its ring over through it once, and kicks it after; the
+  -- driver pulses the station's door back. With `opt/kosmos/wifi=usb`
+  -- the radio's data frames are the driver's, on `FRAMES_EP`, so the
+  -- station offers the stack no wire of its own.
+  --
   -- One table, since this chunk is at Lua's limit of 200 locals.
   local RADIO = { wifi = sys.boot and sys.boot("opt/kosmos/wifi"),
                   wifi_door = sys.endpoint(), wifi_frames = sys.endpoint(),
-                  bt_keys = sys.endpoint() }
+                  wifi_radio = sys.endpoint(), bt_keys = sys.endpoint() }
 
   --
   -- **`/Notifications`** (`roadmap.md`, *Notifications*): what applications
@@ -7629,7 +7635,8 @@ if role == ROLE_INIT then
                              { CONSOLE_EP, BLOCKS_EP, BLOCKS_WRITE_EP,
                                FRAMES_EP, CAMERA_EP, MIDI_EP, NOTIFY_EP, USB_EP,
                                HCI_EP, BLUETOOTH_EP, PAD_REGION,
-                               AUDIO_EP, USB_AUDIO_REGION },
+                               AUDIO_EP, USB_AUDIO_REGION,
+                               RADIO.wifi_radio, RADIO.wifi_door },
                              SPAWN_DEVICES)
 
     if err then
@@ -7659,12 +7666,14 @@ if role == ROLE_INIT then
 
   --
   -- **The Wi-Fi station**, on its word: `simulated` gives it wifisim's
-  -- radio in its own process; a real radio's driver comes with W7. Only
-  -- `SPAWN_WIRE` (1024), to wake the stack for a frame in its ring.
+  -- radio in its own process, `usb` a Realtek dongle through the USB
+  -- driver's door (W7). Only `SPAWN_WIRE` (1024), to wake the stack for a
+  -- frame in its ring.
   --
   if RADIO.wifi then
     local _, err = spawned("the Wi-Fi station", 40, -- ROLE_WIFI in main.c
-                           { CONSOLE_EP, RADIO.wifi_door, RADIO.wifi_frames }, 1024)
+                           { CONSOLE_EP, RADIO.wifi_door, RADIO.wifi_frames,
+                             RADIO.wifi_radio }, 1024)
 
     if err then line("init: no Wi-Fi station: " .. tostring(err)); RADIO.wifi = nil end
   end
@@ -7714,7 +7723,8 @@ if role == ROLE_INIT then
   if ether_driver then wires[#wires + 1] = PCI_FRAMES_EP end
   if usb_driver then wires[#wires + 1] = FRAMES_EP end
   -- The radio last: wired is preferred, and the first wire present wins.
-  if RADIO.wifi then wires[#wires + 1] = RADIO.wifi_frames end
+  -- Only wifisim's: a real radio is the USB driver's, on `FRAMES_EP`.
+  if RADIO.wifi == "simulated" then wires[#wires + 1] = RADIO.wifi_frames end
 
   local net = start("the network stack", ROLE_NET, wires, SPAWN_NET, true)
 

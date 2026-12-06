@@ -43,8 +43,11 @@
  * for ends the step with the time to come back - so the caller's loop is
  * never held by the chip (CLAUDE.md, *Nothing waits on hardware*). The
  * longest pauses are the radio table's four of 50 ms and the 100 ms LC
- * calibration. The calls after the bring-up - join, keys, stop - are
- * still whole calls, and pause through `pause_us`.
+ * calibration. Joining, leaving and a key are stepped the same way
+ * (`rtl_stepper_join`, `_leave`, `_key`): a join is some twenty transfers
+ * and a key fifteen with six pauses, a step's worth or two each, which a
+ * whole call would have held the caller's loop for. `rtl_dev_stop` is
+ * still a whole call, pausing through `pause_us`; nothing calls it yet.
  */
 
 #include <stdbool.h>
@@ -170,6 +173,9 @@ struct rtl_journal {
 enum rtl_task {
     RTL_TASK_BRINGUP = 1,           /* probe, then start if there is firmware */
     RTL_TASK_TUNE,                  /* `rtl_dev_tune` */
+    RTL_TASK_JOIN,                  /* `rtl_dev_join` */
+    RTL_TASK_LEAVE,                 /* `rtl_dev_leave` */
+    RTL_TASK_KEY,                   /* `rtl_dev_set_key` */
 };
 
 struct rtl_stepper {
@@ -182,6 +188,14 @@ struct rtl_stepper {
     const uint8_t     *fw;          /* NULL: probe only */
     size_t             fw_bytes;
     unsigned           channel;
+    uint8_t            addr[6];     /* JOIN: the BSSID; KEY: the address */
+    uint16_t           aid;         /* JOIN */
+    bool               pairwise;    /* KEY, and the rest of its arguments */
+    unsigned           key_index;
+    unsigned           cipher;
+    unsigned           key_bytes;
+    uint8_t            key[16];     /* wiped when the task ends */
+    int                slot;        /* KEY: the CAM slot it took, or -1 */
     struct rtl_journal *journal;
     unsigned           cap;
     unsigned           done;        /* entries in the journal */
@@ -230,6 +244,20 @@ void rtl_stepper_firmware(struct rtl_stepper *s, const uint8_t *fw,
 void rtl_stepper_tune(struct rtl_stepper *s, struct rtl_dev *d,
                       unsigned channel, struct rtl_journal *journal,
                       unsigned cap, uint64_t now_us);
+
+/* Joining, leaving and a key, in steps: `rtl_dev_join`, `rtl_dev_leave`
+ * and `rtl_dev_set_key` on a radio that is up. A key's slot is
+ * `s->slot` once the task has ended RTL_OK; its bytes are copied in here
+ * and wiped from the stepper when it ends, however it ends. */
+void rtl_stepper_join(struct rtl_stepper *s, struct rtl_dev *d,
+                      const uint8_t bssid[6], uint16_t aid,
+                      struct rtl_journal *journal, unsigned cap, uint64_t now_us);
+void rtl_stepper_leave(struct rtl_stepper *s, struct rtl_dev *d,
+                       struct rtl_journal *journal, unsigned cap, uint64_t now_us);
+void rtl_stepper_key(struct rtl_stepper *s, struct rtl_dev *d, bool pairwise,
+                     unsigned key_index, const uint8_t addr[6], unsigned cipher,
+                     const uint8_t *key, unsigned key_bytes,
+                     struct rtl_journal *journal, unsigned cap, uint64_t now_us);
 
 /*
  * One step at `now_us`: RTL_MORE with `*wake_us` the time to come back -

@@ -304,7 +304,9 @@ local view = ui.view{ x = 0, y = L.head, w = W, h = H - L.head,
 --
 local textsize = use("/Kosmos/Libraries/textsize.lua")
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
-local size = textsize.new(ui, "terminal")
+-- Stepped from ⋮'s Text Size row, the menu stays open and nothing else
+-- tells the window, so a step marks it to be drawn again at once.
+local size = textsize.new(ui, "terminal", function() win.dirty = true end)
 
 --
 -- **Its colours**, from the same menu: the desktop's look ("System"), or
@@ -372,7 +374,7 @@ local header = ui.header{ x = 0, y = 0, w = W, title = "Terminal", sub = "/Home"
                           right = { more },
                           title_bar = true }
 
-local more_items                -- New Window, Clear, Text Size, Colours; below
+local more_items                -- New Window, Clear, Edit, View, Help; below
 
 --
 -- **The console is the window**, from the header's rule to the window's
@@ -895,6 +897,8 @@ local function program_names()
   return out
 end
 
+local clear                     -- the lines gone, the typed line kept; below
+
 local sh = shell.new{
   fs = fs,
   files = files,
@@ -940,9 +944,7 @@ local sh = shell.new{
 
   commands = {
     clear = function()
-      lines, back = { {} }, 0
-      sel:clear()
-      touch()
+      clear()
       return 0
     end,
     help = function(_, ctx)
@@ -1471,6 +1473,30 @@ local function paste()
   return put_text(text)
 end
 
+--
+-- **Clear**, from Control-L and from ⋮'s tile: the lines above the prompt
+-- gone and the line being typed kept. In a grid it is the grid's
+-- scrollback, as Remote Terminal's Clear Scrollback is: the screen belongs
+-- to the program drawing it, and a Control-L sent as its key is how a
+-- person asks that program to draw it again.
+--
+clear = function()
+  if grid then
+    grid.t:clear_scrollback()
+    tv.offset, tv.sel = 0, nil
+    tv:settle()
+  else
+    lines = { {} }
+    back = 0
+    sel:clear()
+  end
+
+  touch()
+  win.dirty = true
+  print("terminal: cleared")
+  return true
+end
+
 local CTRL_SHIFT = keys.CTRL | keys.SHIFT
 
 local function key(c)
@@ -1529,11 +1555,7 @@ local function key(c)
   if c == 3 then return interrupt_foreground() end
 
   -- Control-L: the window cleared, the line kept.
-  if c == 12 then
-    lines = { {} }
-    touch()
-    return true
-  end
+  if c == 12 then return clear() end
 
   if (c == 8 or c == 127) and #held > 0 and editor.pos == 0 and not editor.search then
     return join_back()
@@ -1679,45 +1701,100 @@ end
 -- Control-A is the start of the line, Control-C with nothing selected an
 -- interrupt - so a row chosen from a menu does exactly what it is called.
 --
-local function rows_as_said(items)
-  for _, it in ipairs(items) do
+--
+-- Their keys are the Terminal's own, Control-Shift, as `docs/hig.html`
+-- draws them: Control-C alone copies only while something is selected, and
+-- a row's key is the one that always does what the row says. There is no
+-- Cut: nothing in the scrollback can be taken out of it.
+--
+local EDIT_KEYS = { copy = "Ctrl Shift C", paste = "Ctrl Shift V", selectall = "Ctrl Shift A" }
+
+local function edit_rows()
+  local out = {}
+
+  for _, it in ipairs(win:edit_items()) do
     local kind = it.edit
 
-    if kind == "copy" then
-      it.hint = "Ctrl C"
-      it.on_choose = function() copy_selection() end
-    elseif kind == "selectall" then
-      it.hint = "Ctrl Shift A"
-      it.on_choose = function() select_all() end
-    elseif kind == "paste" then
-      it.on_choose = function() paste() end
+    if kind ~= "cut" then
+      it.hint = EDIT_KEYS[kind] or it.hint
+
+      if kind == "copy" then
+        it.on_choose = function() copy_selection() end
+      elseif kind == "selectall" then
+        it.on_choose = function() select_all() end
+      elseif kind == "paste" then
+        it.on_choose = function() paste() end
+      end
+
+      out[#out + 1] = it
     end
   end
 
+  return out
+end
+
+--
+-- **Help** types `help` at the prompt, which lists the programs - what the
+-- first line of the window says to type. Only at a prompt with nothing on
+-- it: with a program running, or a line half typed, the line would be a
+-- command somebody else was writing, so the row is dimmed (`hig.md` 4.3).
+--
+local function can_help()
+  return not job and not grid and not console_raw and #held == 0 and editor.buf == ""
+end
+
+local function help()
+  if not can_help() then return false end
+
+  back = 0
+  sel:clear()
+  print("terminal: help")
+  return feed("help\r")
+end
+
+--
+-- **⋮, as `docs/hig.html` draws the Terminal's** (`hig.md` 4.2): New
+-- Window and Clear as the two tiles, Copy and Paste under Edit with Select
+-- All, Text Size stepped in place under View with the colour schemes
+-- beside it, and Help and Shortcuts in the footer.
+--
+more_items = function()
+  local items = {
+    { tile = true, text = "New Window", line = "terminal", on_choose = function()
+        fs.send("/Running/wm", { type = "launch", program = "terminal" })
+      end },
+    { tile = true, text = "Clear", line = "close", on_choose = function() clear() end },
+
+    { heading = true, text = "Edit" },
+  }
+
+  for _, it in ipairs(edit_rows()) do items[#items + 1] = it end
+
+  items[#items + 1] = { heading = true, text = "View" }
+  items[#items + 1] = size:row()
+  items[#items + 1] = { text = "Colours", line = "appearance", submenu = colour_items() }
+
+  items[#items + 1] = { foot = "left", text = "Help", line = "document",
+                        disabled = (not can_help()) or nil, on_choose = help }
+  items[#items + 1] = ui.shortcuts_foot()
+
+  -- The kit's Edit rows are in already, under their heading.
+  items.edit_merged = true
   return items
 end
 
-more_items = function()
-  return {
-    { text = "New Window", on_choose = function()
-        fs.send("/Running/wm", { type = "launch", program = "terminal" })
-      end },
-    { separator = true },
-    { text = "Clear", hint = "Ctrl L", on_choose = function() key(12) end },
-    { separator = true },
-    { text = "Text Size", submenu = size:items() },
-    { text = "Colours", submenu = colour_items() },
-  }
-end
-
 more.on_click = function()
-  win:open_app_menu(more, rows_as_said(win:with_edit_items(more_items())))
+  win:open_app_menu(more, more_items())
 end
 
--- A right click on the lines: the same rows, at the pointer.
+-- A right click on the lines: the Edit rows, at the pointer, and Clear.
 function view:on_context(x, y)
-  win:open_menu(win.origin_x + self.x + x, win.origin_y + self.y + y,
-                rows_as_said(win:edit_items()))
+  local items = edit_rows()
+
+  items[#items + 1] = { separator = true }
+  items[#items + 1] = { text = "Clear", hint = "Ctrl L", on_choose = function() clear() end }
+
+  win:open_menu(win.origin_x + self.x + x, win.origin_y + self.y + y, items)
   return true
 end
 

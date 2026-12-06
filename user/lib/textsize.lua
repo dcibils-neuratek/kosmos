@@ -10,6 +10,7 @@
 --   size:face()                   -- the face to measure and draw with
 --   size:size()                   -- its size, to hand `g:text`
 --   size:items()                  -- the menu, built at the press
+--   size:row()                    -- Text Size - 16 +, one row of a ⋮ panel
 --
 -- Diego, 22 September 2026, on the ThinkPad: "the monospace font in terminal
 -- and log view needs to be 16px at least", and then "a way to increase font
@@ -168,6 +169,19 @@ function methods:items()
     { separator = true },
     { text = "Actual size",  on_choose = function() self:set(self:default()) end },
   }
+end
+
+--
+-- **The same, as one row of a ⋮ panel** (`hig.md` 4.4, "Text Size the
+-- same"): the size in force between a - and a +, stepped in place with the
+-- menu left open. `docs/hig.html` draws it in the Terminal's View group.
+-- A window that wants Actual size as well keeps `items` for it.
+--
+function methods:row()
+  return { text = "Text Size", line = "zoom",
+           value = function() return tostring(self:size()) end,
+           less = function() self:step(-1) end,
+           more = function() self:step(1) end }
 end
 
 return textsize

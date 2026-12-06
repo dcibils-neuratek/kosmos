@@ -1030,6 +1030,14 @@ Kit, the UI kit or `media.elf`'s kits change, since others stand on them.
 
 ## 8. Decisions - agreed
 
+**Clipping as Photoshop composites it - agreed 6 December 2026** (Diego: "Yes
+to all your recommendations", to the question P1's lane raised). A layer
+clipped to a base, in a mode other than Normal, blends with what lies under
+the base as well, as Photoshop does, so a PSD read at P12 looks the same here.
+P1's lane built the simpler way - the base and its clipped layers composited
+on their own and blended as one - and `canvas_core.c` changes to this before
+P3, with `test_canvas.c`'s reference compositor changed with it.
+
 **Agreed on 22 November 2026, every recommendation taken** (Diego: "Agreed
 with your recomendations"). Each decision below stands as recommended: the
 first option of each, marked *(recommended)*.

@@ -1,0 +1,202 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Call: the application over the new RTC Kit (ICE, DTLS-SRTP, RTP, jitter
+  buffers, congestion control, SDP, on libjuice, mbedTLS and libsrtp), the
+  Record Kit's H.264 encoder and the Media Kit's decoders and libopus, with
+  calld beside it for being reachable and ringing. The busiest paths - a
+  camera frame glass to glass (V) and a voice mouth to ear (A) - drawn
+  through it. Drawn on 6 December 2026, before any of it is built;
+  docs/call.md is the argument and docs/call.html the window. Template and
+  styles are docs/photos-architecture.html's.
+
+  Rendered to docs/call-architecture.png by headless Chrome at twice its
+  size, as docs/photos-architecture.png is:
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+      --disable-gpu --screenshot=docs/call-architecture.png \
+      --window-size=1400,H --hide-scrollbars --force-device-scale-factor=2 \
+      file://$PWD/docs/call-architecture.html
+  where H is the number the page appends to its title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Call architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --drv: #f3eefb; --drv-line: #c9b6ea; --drv-ink: #4f2f8a;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --out: #eef1f4; --out-line: #b7c0cc; --out-ink: #3a4656;
+    --new: #2a55c9; --port: #b0368a; --grows: #b7791f; --later: #8a8578; --path-v: #d81b60; --path-a: #0b7d5a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1040px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 400px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 12px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code, td code, li code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .port { border-color: var(--port) !important; box-shadow: 0 0 0 2px rgba(176,54,138,.15); }
+  .grows { border-color: var(--grows) !important; box-shadow: 0 0 0 2px rgba(183,121,31,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.po { background: var(--port); }
+  .tag.gr { background: var(--grows); }
+  .tag.later { background: var(--later); }
+  .later-box { border-style: dashed !important; opacity: .85; }
+  .inner { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 9px; }
+  .inner div { border: 1.5px solid var(--c-line); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; color: var(--dim); background: #fffaf5; }
+  .inner div b { font-size: 13px; color: var(--ink); }
+  .inner div.po { border-color: var(--port); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .drv { background: var(--drv); border-color: var(--drv-line); } .drv h2 { color: var(--drv-ink); } .drv .box { border-color: var(--drv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .out { background: var(--out); border-color: var(--out-line); border-style: dashed; } .out h2 { color: var(--out-ink); } .out .box { border-color: var(--out-line); }
+  .v { color: var(--path-v); font: 600 13px "Plex Mono", monospace; }
+  .a { color: var(--path-a); font: 600 13px "Plex Mono", monospace; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 6px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 34%; padding-right: 8px; }
+  .side .total { font-size: 13.5px; color: var(--dim); margin-top: 6px; }
+</style>
+</head>
+<body>
+<h1>Call - what it stands on</h1>
+<p class="sub">Video calls on WebRTC's standards, Kosmos to Kosmos first. The media is the same ICE, DTLS-SRTP, RTP, Opus and H.264 a browser speaks, so phase 2 (browsers by link, Jitsi, SIP) adds signalling and nothing else. What is <b style="color:var(--new)">new</b> is the RTC Kit, <code>calld</code> and the window; the libraries <b style="color:var(--port)">ported</b> are four, all C; what an existing piece learns is marked <b style="color:var(--grows)">grows</b>. No packet, sample or pixel passes through Lua.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new</span>
+  <span><i style="border-color:var(--port);background:#fff"></i>ported library</span>
+  <span><i style="border-color:var(--grows);background:#fff"></i>grows</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>kits, C, in <code>media.elf</code></span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers</span>
+  <span><i style="border-color:var(--drv-line);background:var(--drv)"></i>drivers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="v">V</span><span>a frame, glass to glass</span><span class="a">A</span><span>a voice, mouth to ear</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Call - <code>-- kosmos: image media</code></b><p>start, join by code, the pre-call check, gallery and speaker views, the controls, screen share, chat, picture in picture, Call details. Says what is sent and where it is drawn; calls <code>track:draw</code> per frame <span class="v">V8</span>; asks <code>pc:stats()</code> twice a second</p></div>
+        <div class="box"><b>Chat, Mail</b><p>next users of <code>contacts.lua</code>; a room's link pasted into either</p></div>
+        <div class="box later-box"><span class="tag later">LATER</span><b>Remote Screen, Xavier, JetSki</b><p>the RTC Kit's next users: sound with a screen, a voice from another machine, WebRTC in pages</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries (in Call's process)</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr">
+        <div class="box"><b>ui.lua</b><p>the header, ⋮, sheets, the sidebar, the controls bar as a transport (HIG 3.6)</p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>contacts.lua</code></b><p>a card per person: name, picture, call key, mail, Chat nickname, in <code>/Home/Contacts</code></p></div>
+        <div class="box"><b>camera, audio, mdns</b><p>which cameras, inputs and outputs; device choice; the meter</p></div>
+        <div class="box"><b>notify, settings</b><p>missed calls; recent calls in <code>/Home/Settings/Call</code></p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Kits (C, in <code>media.elf</code>)</h2>
+      <div class="box new"><span class="tag">NEW</span><b>The RTC Kit - <code>user/kits/rtc/</code>, <code>/Kosmos/Kits/rtc</code>, <code>rtc.h</code></b>
+        <p>a peer connection: offer and answer, tracks in and out, stats. Its own threads: network (NORMAL), audio (AUDIO), encode and decode (NORMAL)</p>
+        <div class="inner">
+          <div class="po"><b>ICE, STUN, TURN</b>libjuice, with <code>conn_kosmos.c</code> on the datagram rings <span class="v">V5</span></div>
+          <div class="po"><b>DTLS 1.2, use_srtp</b>mbedTLS; fingerprints signed by the person's key</div>
+          <div class="po"><b>SRTP, SRTCP</b>libsrtp, its AES on mbedTLS <span class="v">V4</span> <span class="a">A4</span></div>
+          <div><b>RTP, RTCP</b>H.264 (6184), Opus (7587); SR, RR, NACK, PLI, RTX, TWCC</div>
+          <div><b>Jitter buffers</b>audio, adaptive, with concealment <span class="a">A5</span>; video frames <span class="v">V6</span></div>
+          <div><b>Congestion control</b>loss-based first; GCC on transport-wide feedback</div>
+          <div><b>SDP, JSEP</b>BUNDLE, rtcp-mux, codecs, candidates</div>
+          <div><b>Test doors</b>a tone source; <code>rtc_stamp_read</code>; <code>--echo</code></div>
+        </div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:12px">
+        <div class="box grows"><span class="tag gr">GROWS</span><b>The Record Kit</b><p><code>h264enc.h</code>: a frame in, NAL units out; key and long-term frames, size per frame and per NAL unit. <code>minih264e</code>, as the camera records. YUY2 and BGRA to I420 <span class="v">V2 V3</span></p></div>
+        <div class="box grows"><span class="tag gr">GROWS</span><b>The Media Kit</b><p><code>media_decoder_open_codec</code>: H.264 with no container <span class="v">V7</span>; <b style="display:inline;font-size:13px;color:var(--port)">libopus</b>, FFmpeg built on it, one Opus <span class="a">A3 A6</span></p></div>
+        <div class="box"><b>Crypto, TLS, Network Kits</b><p>ChaCha20-Poly1305 seals the chat; TLS for signalling; <b style="display:inline;font-size:13px;color:var(--grows)">a WebSocket client</b> for the relay</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers</h2>
+      <div class="row" style="grid-template-columns:1.2fr 1.2fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>calld</code> - <code>callproto.h</code></b><p>this machine reachable: mDNS <code>_kosmos-call._tcp</code>, TLS to other <code>calld</code>s, a WebSocket to the relay; invite, ring, accept; SDP in a lent page. Owns no media</p></div>
+        <div class="box grows"><span class="tag gr">GROWS</span><b>The audio server</b><p>inputs and <code>needs microphone</code> (G4) <span class="a">A1</span>; <b style="display:inline;font-size:13px">a voice node</b>: AEC3, noise, gain, AUDIO band <span class="a">A2</span>; Call's stream out <span class="a">A7</span></p></div>
+        <div class="box grows"><span class="tag gr">GROWS</span><b>notify, keyring</b><p>banners with buttons: Accept, Decline; a kind <code>call</code>: the person's Ed25519 key</p></div>
+        <div class="box"><b><code>net.c</code>, <code>mdnsd</code>, wm</b><p><code>NET_OP_UDP_BIND</code> rings; found by name; surfaces composed <span class="v">V9</span>; watchers as a list (Screen Recorder's)</p></div>
+      </div>
+    </div>
+    <div class="row" style="grid-template-columns:1fr 1fr;gap:14px">
+      <div class="layer drv" style="margin-bottom:14px"><h2>Drivers</h2>
+        <div class="row" style="grid-template-columns:1fr 1fr">
+          <div class="box grows"><span class="tag gr">GROWS</span><b>xHCI: the camera</b><p>frames in a triple-buffered region <span class="v">V1</span>; the pattern's <b style="display:inline;font-size:13px">stamp</b> mode for tests</p></div>
+          <div class="box"><b>HD Audio, USB audio</b><p>capture streams and the isochronous IN endpoint (G4)</p></div>
+        </div>
+      </div>
+      <div class="layer kern" style="margin-bottom:14px"><h2>Nebula</h2>
+        <div class="row" style="grid-template-columns:1fr 1fr">
+          <div class="box"><b>regions, pulses</b><p>frames, periods, datagram rings; "a frame is ready"</p></div>
+          <div class="box grows"><span class="tag gr">TO CHECK</span><b>threads and bands</b><p>AUDIO for the audio thread; a thread lowering itself to NORMAL</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="layer out"><h2>Outside Kosmos</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>The relay, <code>call.&lt;domain&gt;</code></b><p>on the rented machine beside Ergo: WebSocket, rooms, keys online; a few hundred lines</p></div>
+        <div class="box"><b>coturn</b><p>STUN and TURN; relays sealed packets when no direct path works</p></div>
+        <div class="box later-box"><span class="tag later">PHASE 2</span><b>Browsers, Jitsi, SIP, Matrix</b><p>a page on the relay; XMPP and Jingle; SIP; LiveKit. Same media</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3><span class="v">V</span> - a frame, glass to glass, LAN</h3>
+      <ol><li><b>V1</b> Exposure and readout into the camera's region. 20-35 ms.</li>
+          <li><b>V2</b> YUY2 to I420, SIMD. 0.5 ms.</li>
+          <li><b>V3</b> Encode, <code>minih264e</code>, one thread. 4-8 ms.</li>
+          <li><b>V4</b> Packetize, SRTP, into the ring. 0.2 ms.</li>
+          <li><b>V5</b> The network, card to card. 1-2 ms.</li>
+          <li><b>V6</b> Video jitter buffer. 5-20 ms.</li>
+          <li><b>V7</b> Decode, FFmpeg. 2-4 ms.</li>
+          <li><b>V8</b> Into the tile's surface, scaled. 1 ms.</li>
+          <li><b>V9</b> Composed, scanned out. 0-33 ms, 16 typical.</li></ol>
+      <p class="total">About 50-115 ms, near 90 typical, <i>estimated</i>; target under 150. Measured from C4 by a stamp drawn in the frame and echoed back.</p></div>
+    <div class="card"><h3><span class="a">A</span> - a voice, mouth to ear, LAN</h3>
+      <ol><li><b>A1</b> A period into the input ring. 5-11 ms.</li>
+          <li><b>A2</b> The voice node, 10 ms blocks. 10 ms.</li>
+          <li><b>A3</b> Opus, a 20 ms frame and its look-ahead. 26.5 ms.</li>
+          <li><b>A4</b> SRTP, the network. 1-2 ms.</li>
+          <li><b>A5</b> Audio jitter buffer, adaptive. About 20 ms.</li>
+          <li><b>A6</b> Decode or conceal. 0.2 ms.</li>
+          <li><b>A7</b> Mixed and played. 5-23 ms.</li></ol>
+      <p class="total">About 70-110 ms, near 85 typical; target under 100. Lip sync on the clock page (G1).</p></div>
+    <div class="card"><h3>Reused, and new</h3>
+      <table>
+        <tr><td>Reused as is</td><td>the camera, the audio server's rings and clock, UDP rings, <code>mdnsd</code>, the TLS and Crypto Kits, the keyring, FFmpeg's H.264</td></tr>
+        <tr><td>Ported</td><td>libjuice, mbedTLS, libsrtp, libopus; AEC3 for the voice node</td></tr>
+        <tr><td>New</td><td>the RTC Kit, <code>calld</code>, <code>contacts.lua</code>, Call, the relay</td></tr>
+        <tr><td>Grows</td><td><code>h264enc.h</code>, <code>media_decoder_open_codec</code>, a WebSocket client, notify's buttons, a keyring kind, the pattern's stamp, a voice node</td></tr>
+        <tr><td>Needs first</td><td>G4, the microphone</td></tr>
+      </table></div>
+  </div>
+</div>
+<script>document.title = document.title + " - " + document.body.scrollHeight;</script>
+</body>
+</html>

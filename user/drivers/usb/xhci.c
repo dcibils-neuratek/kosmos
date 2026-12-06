@@ -101,6 +101,7 @@
 #include "padring.h"
 #include "../net/rtl8xxxu.h"
 #include "servers/wifi/ieee80211.h"
+#include "wifiring.h"
 
 /* Capability registers, from the start of the BAR: Table 5-9. */
 #define CAP_LENGTH_VERSION  0x00u   /* CAPLENGTH 7:0, HCIVERSION 31:16 (BCD) */
@@ -793,6 +794,7 @@ static struct eth_ring *frames_ring;    /* the stack's region, mapped here */
 static long frames_ring_cap = -1;
 static struct controller *frames_on;    /* whose adapter the stack has */
 static unsigned frames_slot;
+static bool frames_wifi;                /* ...or the Wi-Fi radio (`docs/wifi.md` W7) */
 
 struct say_line;
 static void serve_frames(struct say_line *line);
@@ -8312,9 +8314,60 @@ struct wifi_usb {
     uint8_t           heard[WIFI_HEARD_MAX][IEEE80211_ADDR];
     unsigned          nheard;
     unsigned long     frames, mgmt, beacons, crc_errors, walk_errors;
+
+    /* **The station's, once the sweep is over** (`wifiring.h`). */
+    bool              ready;            /* the radio is the station's */
+    uint8_t           task_kind;        /* WIFI_DOWN_* a stepped task is for */
+    long              tx_cap;           /* what is sent: its own page */
+    uint8_t          *tx;
+    uint64_t          tx_bus;
+    uint16_t          seq;              /* every frame's sequence number */
+    bool              joined;           /* data frames carry */
+    uint8_t           bssid[6];
+    uint16_t          aid;
+    bool              pairwise, group;  /* keys in the chip */
+    uint8_t           pairwise_index, group_index;
+    bool              pending_pairwise; /* the key a KEY task is putting in */
+    uint8_t           pending_index;
+    uint64_t          pending_rsc;
+    uint64_t          tx_pn;            /* CCMP: the last packet number sent */
+    uint64_t          rx_pn[2][17];     /* and received: pairwise, group;
+                                         * by TID, 16 for non-QoS frames */
+    unsigned long     sent, send_failed, up_frames, to_stack, undecrypted,
+                      replays, unprotected;
 };
 
 static struct wifi_usb wifi;
+
+/*
+ * **The station's side** (`wifiring.h`, `docs/wifi.md` W7): `wifid` attaches
+ * its ring through `radio_endpoint` once, pulses it when there is something
+ * in `down`, and is pulsed on `/Devices/wifi` when the radio comes or goes
+ * or there is something in `up`. The ring belongs to the station and
+ * outlives a dongle: unplugged and plugged in again, the same ring carries
+ * on with a new generation.
+ *
+ * **Data frames are the stack's**, on `FRAMES_EP`, the USB wire the stack
+ * already holds: with no Ethernet adapter in a socket, the radio is the
+ * adapter there (`eth_answer`), its link up only while joined. So the
+ * stack's three wires stay three, and a cable on the card still wins.
+ */
+static long radio_endpoint = -1;        /* the station attaches through this */
+static long station_endpoint = -1;      /* /Devices/wifi, pulsed */
+static struct wifi_ring *station;       /* its ring, once attached */
+static long station_cap = -1;
+static uint32_t station_pid;
+static uint32_t radio_generation;       /* one more for each radio offered */
+static bool station_more;               /* news for it since the last pulse */
+
+#define WIFI_FRAME_MAX       2304u      /* the largest MSDU 802.11 carries */
+#define WIFI_DATA_RATE       RTL_RATE_24M   /* no rate adaptation yet */
+#define WIFI_SENDS_A_PASS    8u         /* frames from `down`, then the watch */
+
+/* Frames built here, never on the stack. */
+static uint8_t wifi_frame[WIFI_FRAME_MAX];
+static uint8_t wifi_air[WIFI_FRAME_MAX + RTL_CCMP_HDR];
+static uint8_t wifi_ether[ETH_RING_SLOT];
 
 static bool is_wifi(const struct controller *c, const uint32_t *event)
 {
@@ -8526,6 +8579,201 @@ static void wifi_heard(const uint8_t *frame, unsigned length, int rssi)
     say_send(console, &line);
 }
 
+/*----------------------------------------------- the station's, heard */
+
+/* The radio's words in the station's ring: what it is, written before
+ * READY is published; NONE needs no order, nothing is behind it. */
+static void station_publish(void)
+{
+    unsigned i;
+
+    if (station == NULL) {
+        return;
+    }
+
+    if (!wifi.ready) {
+        station->radio = WIFI_RADIO_NONE;
+        station->channel = 0;
+        return;
+    }
+
+    for (i = 0; i < 6u; i++) {
+        station->address[i] = wifi.rtl.mac[i];
+    }
+    station->vendor = wifi.vendor;
+    station->product = wifi.product;
+    station->channel = wifi.rtl.channel;
+    station->generation = radio_generation;
+    wifi_ring_publish(&station->radio, WIFI_RADIO_READY);
+}
+
+static void station_pulse(uint32_t code)
+{
+    if (station_endpoint >= 0) {
+        (void)kosmos_pulse(station_endpoint, code, radio_generation);
+    }
+}
+
+/* One frame into the station's `up`, with the channel it was heard on;
+ * none when it has no ring, and counted when it has no room. */
+static void station_up(const uint8_t *frame, unsigned length, int rssi)
+{
+    struct wifi_slot *slot;
+    uint32_t write, read;
+
+    if (station == NULL) {
+        return;
+    }
+
+    write = station->up_write;
+    read = wifi_ring_acquire(&station->up_read);
+
+    if (length == 0 || length > WIFI_RING_SLOT
+        || wifi_ring_space(write, read) == 0) {
+        station->up_dropped++;
+        return;
+    }
+
+    memcpy(wifi_ring_up(station, write), frame, length);
+    slot = &station->up_slot[write % WIFI_RING_SLOTS];
+    slot->length = length;
+    slot->kind = WIFI_UP_FRAME;
+    slot->channel = (uint8_t)wifi.rtl.channel;
+    slot->rssi = (int8_t)(rssi < -128 ? -128 : rssi > 0 ? 0 : rssi);
+    wifi_ring_publish(&station->up_write, write + 1u);
+    wifi.up_frames++;
+    station_more = true;
+}
+
+/*
+ * **A packet number newer than the last**, the replay check
+ * `ieee80211_crypto_ccmp_decrypt` makes when the chip did the rest: one
+ * counter for each TID and one for frames without QoS, for the pairwise
+ * key on frames to this station and the group key on frames to a group.
+ * A frame for a key that is not in the chip is not taken.
+ */
+static bool wifi_fresh(const uint8_t *frame, unsigned length, uint64_t pn)
+{
+    unsigned key = (frame[4] & 0x01u) ? 1u : 0u;
+    unsigned tid = 16u;
+    unsigned hdr = rtl_80211_hdrlen(frame, length);
+
+    if (key == 0 ? !wifi.pairwise : !wifi.group) {
+        return false;
+    }
+
+    /* QoS data: the TID is QoS Control's low four bits, the field's
+     * first byte - two before the end of a header without HT Control. */
+    if ((frame[0] & 0x80u) && hdr >= 26u) {
+        tid = frame[(frame[1] & 0x80u) ? hdr - 6u : hdr - 2u] & 0x0Fu;
+    }
+
+    if (pn <= wifi.rx_pn[key][tid]) {
+        return false;
+    }
+
+    wifi.rx_pn[key][tid] = pn;
+    return true;
+}
+
+/* A data frame for the stack, as Ethernet, into its ring and a wake. */
+static void wifi_to_stack(const uint8_t *frame, unsigned length)
+{
+    unsigned n = 0;
+    uint32_t write, read;
+
+    if (frames_ring == NULL || !frames_wifi
+        || ieee80211_to_ethernet(wifi_ether, sizeof(wifi_ether), frame, length,
+                                 &n) != IEEE80211_OK
+        || n < 14u || n > ETH_RING_SLOT) {
+        return;
+    }
+
+    write = frames_ring->in_write;
+    read = eth_ring_acquire(&frames_ring->in_read);
+
+    if (eth_ring_space(write, read) == 0) {
+        return;
+    }
+
+    memcpy(eth_ring_in(frames_ring, write), wifi_ether, n);
+    frames_ring->in_length[write % ETH_RING_SLOTS] = n;
+    eth_ring_publish(&frames_ring->in_write, write + 1u);
+    wifi.to_stack++;
+    (void)kosmos_net_wake();
+}
+
+/* LLC and SNAP with EAPOL's ethertype, 888Eh (802.1X-2020 11.3). */
+static const uint8_t LLC_EAPOL[8] = { 0xAA, 0xAA, 0x03, 0x00, 0x00, 0x00,
+                                      0x88, 0x8E };
+
+/*
+ * **A frame heard once the radio is the station's**, to whoever it is for:
+ * management frames and EAPOL to the station, every other data frame to
+ * the stack while joined. A frame the chip decrypted has its CCMP header
+ * and MIC taken off and its packet number checked first, as mac80211 does
+ * after `rtl8xxxu_parse_rxdesc16`; one it could not decrypt is dropped,
+ * and so is a plain data frame other than EAPOL once there is a key - a
+ * network that encrypts does not send in the clear.
+ */
+static void wifi_route(uint8_t *frame, unsigned length, const struct rtl_rx *rx)
+{
+    int rssi = rx->has_rssi ? rx->rssi : 0;
+    bool plain = true;
+    size_t start = 0, n = 0;
+    uint64_t pn = 0;
+    unsigned key = 0, hdr;
+
+    if (length < 24u) {
+        return;
+    }
+
+    switch ((frame[0] >> 2) & 3u) {
+    case 0u:
+        station_up(frame, length, rssi);
+        return;
+    case 2u:
+        break;
+    default:
+        return;
+    }
+
+    if (frame[1] & 0x40u) {
+        if (!rx->decrypted || rx->icv_error
+            || rtl_ccmp_unwrap(frame, length, &start, &n, &pn, &key) != RTL_OK) {
+            wifi.undecrypted++;
+            return;
+        }
+
+        frame += start;
+        length = (unsigned)n;
+
+        if (!wifi_fresh(frame, length, pn)) {
+            wifi.replays++;
+            return;
+        }
+
+        plain = false;
+    }
+
+    hdr = rtl_80211_hdrlen(frame, length);
+
+    if (hdr != 0 && length >= hdr + sizeof(LLC_EAPOL)
+        && memcmp(frame + hdr, LLC_EAPOL, sizeof(LLC_EAPOL)) == 0) {
+        station_up(frame, length, rssi);
+        return;
+    }
+
+    if (plain && (wifi.pairwise || wifi.group)) {
+        wifi.unprotected++;
+        return;
+    }
+
+    if (wifi.joined) {
+        wifi_to_stack(frame, length);
+    }
+}
+
 /*
  * **What the chip heard**, a bulk IN completion walked packet by packet
  * (`rtl_rx_next`), and the next read out. A frame with a bad CRC is
@@ -8569,6 +8817,7 @@ static void take_wifi(struct controller *c, const uint32_t *event)
     while ((r = rtl_rx_next(&wifi.rx_ctx, wifi.rx, got, &walk, &rx)) == 1) {
         const uint8_t *frame = wifi.rx + rx.payload_at;
 
+
         if (rx.kind != RTL_RX_FRAME || rx.report != 0) {
             continue;
         }
@@ -8577,6 +8826,12 @@ static void take_wifi(struct controller *c, const uint32_t *event)
 
         if (rx.crc_error) {
             wifi.crc_errors++;
+            continue;
+        }
+
+        /* The station's radio: every frame to whoever it is for. */
+        if (wifi.ready) {
+            wifi_route(wifi.rx + rx.payload_at, rx.length, &rx);
             continue;
         }
 
@@ -8895,6 +9150,12 @@ static unsigned long wifi_wait_ms(unsigned long otherwise)
 {
     unsigned long ms;
 
+    /* Requests in the station's ring are taken on the next pass. */
+    if (station != NULL && !wifi.stepping
+        && station->down_write != station->down_read) {
+        return 1u;
+    }
+
     if (!wifi.on) {
         return otherwise;
     }
@@ -8923,12 +9184,458 @@ static unsigned long wifi_wait_ms(unsigned long otherwise)
     return ms < otherwise ? ms : otherwise;
 }
 
+/*------------------------------------------------- the station's, asked */
+
+/* The page frames go out of: the transmit descriptor and the frame after
+ * it, one transfer at a time. Its own region, as the read's is. */
+static bool wifi_tx_page(void)
+{
+    long region, mapped, bus;
+
+    if (wifi.tx != NULL) {
+        return true;
+    }
+
+    region = kosmos_mem_create_flags(1, MEM_CONTIGUOUS);
+    mapped = region < 0 ? region : kosmos_mem_map(region);
+    bus = mapped < 0 ? mapped : kosmos_mem_phys(region);
+
+    if (region < 0 || mapped < 0 || bus <= 0
+        || (!wifi.c->ac64 && (uint64_t)bus + PAGE > 0x100000000ull)) {
+        if (mapped >= 0 && region >= 0) {
+            (void)kosmos_share_unmap((unsigned long)mapped, 1);
+        }
+        if (region >= 0) {
+            (void)kosmos_cap_drop(region);
+        }
+        return false;
+    }
+
+    wifi.tx_cap = region;
+    wifi.tx = (uint8_t *)(uintptr_t)mapped;
+    wifi.tx_bus = (uint64_t)bus;
+    return true;
+}
+
+/* The stack's wire says whether the radio carries anything (`ethring.h`). */
+static void wifi_link(void)
+{
+    if (frames_ring != NULL && frames_wifi) {
+        frames_ring->link = wifi.ready && wifi.joined ? ETH_LINK_UP
+                                                      : ETH_LINK_DOWN;
+    }
+}
+
+/*
+ * **One 802.11 frame onto the air**, as `rtl8xxxu_tx` sends what mac80211
+ * hands it: a sequence number of its own (`ieee80211_tx_h_sequence`, one
+ * counter, since nothing here sends QoS data), and - a data frame once the
+ * pairwise key is in the chip - the CCMP header mac80211 writes for a key
+ * with IEEE80211_KEY_FLAG_GENERATE_IV, the next packet number in it and
+ * TXDESC_SEC_AES in the descriptor, so the chip encrypts and adds the MIC.
+ * Then the descriptor (`rtl_dev_frame_out`) and one bulk OUT down the
+ * endpoint its queue goes to. A transfer is bounded by the bus, as an
+ * Ethernet frame's is (`ether_send`); a frame that will not go is counted
+ * and the station's timeouts do the rest.
+ */
+static bool wifi_send(uint8_t *frame, unsigned length)
+{
+    struct rtl_tx_opts opts;
+    const uint8_t *air = frame;
+    size_t bytes = 0;
+    unsigned ep = 0, moved = 0;
+    int r;
+
+    if (!wifi.ready || wifi.tx == NULL || length < 24u
+        || length > WIFI_FRAME_MAX) {
+        wifi.send_failed++;
+        return false;
+    }
+
+    frame[22] = (uint8_t)((wifi.seq << 4) & 0xF0u);
+    frame[23] = (uint8_t)(wifi.seq >> 4);
+    wifi.seq = (uint16_t)((wifi.seq + 1u) & 0x0FFFu);
+
+    memset(&opts, 0, sizeof(opts));
+    opts.ac_queue = RTL_QUEUE_BE;
+    opts.rate = WIFI_DATA_RATE;
+    opts.security = RTL_SEC_NONE;
+
+    if (((frame[0] >> 2) & 3u) == 2u && wifi.pairwise) {
+        if (wifi.tx_pn >= RTL_PN_MAX) {
+            wifi.send_failed++;         /* a key worn out: rekeyed first */
+            return false;
+        }
+
+        r = rtl_ccmp_wrap(wifi_air, sizeof(wifi_air), frame, length,
+                          wifi.tx_pn + 1u, wifi.pairwise_index);
+
+        if (r < 0) {
+            wifi.send_failed++;
+            return false;
+        }
+
+        wifi.tx_pn++;
+        air = wifi_air;
+        length = (unsigned)r;
+        opts.security = RTL_SEC_AES;
+    }
+
+    r = rtl_dev_frame_out(&wifi.rtl, air, length, &opts, wifi.tx, PAGE,
+                          &bytes, &ep);
+
+    if (r != RTL_OK || ep >= wifi.outs
+        || !bulk(wifi.c, wifi.slot, wifi.out_dci[ep], &wifi.out[ep],
+                 wifi.tx_bus, (unsigned)bytes, &moved, ANSWER_MS)
+        || moved != bytes) {
+        wifi.send_failed++;
+        return false;
+    }
+
+    wifi.sent++;
+    return true;
+}
+
+/* A request finished: counted in the ring, and a failure said there and
+ * in the log. The failure's words go before `failed` is published. */
+static void station_finished(unsigned kind, int r, struct say_line *line)
+{
+    if (station == NULL) {
+        return;
+    }
+
+    if (r != RTL_OK) {
+        station->failed_kind = kind;
+        station->failed_result = r;
+        wifi_ring_publish(&station->failed, station->failed + 1u);
+
+        wifi_about(line);
+        say_text(line, kind == WIFI_DOWN_TUNE ? "a tune"
+                       : kind == WIFI_DOWN_KEY ? "a key"
+                       : kind == WIFI_DOWN_JOIN ? "a join"
+                       : kind == WIFI_DOWN_LEAVE ? "a leave" : "a request");
+        say_text(line, " the station asked for failed (");
+        if (r < 0) {
+            say_text(line, "-");
+            say_dec(line, (unsigned long)-r);
+        } else {
+            say_dec(line, (unsigned long)r);
+        }
+        say_text(line, wifi.rtl.io_failed ? ", a transfer failed)" : ")");
+        say_send(console, line);
+    }
+
+    wifi_ring_publish(&station->done, station->done + 1u);
+    station_more = true;
+}
+
+/* A stepped task begun for the station; false when there is no journal. */
+static bool station_task(unsigned kind)
+{
+    if (!wifi_journal()) {
+        return false;
+    }
+
+    wifi.task_kind = (uint8_t)kind;
+    wifi.wake_us = 0;
+    wifi.stepping = true;
+    return true;
+}
+
+/* What a task the station asked for came to, once its last step is taken. */
+static void station_task_done(int r, struct say_line *line)
+{
+    unsigned t;
+
+    switch (wifi.task_kind) {
+    case WIFI_DOWN_TUNE:
+        if (r == RTL_OK && station != NULL) {
+            station->channel = wifi.rtl.channel;
+        }
+        break;
+
+    case WIFI_DOWN_KEY:
+        if (r != RTL_OK) {
+            break;
+        }
+
+        wifi_about(line);
+
+        if (wifi.pending_pairwise) {
+            wifi.pairwise = true;
+            wifi.pairwise_index = wifi.pending_index;
+            wifi.tx_pn = 0;
+            for (t = 0; t < 17u; t++) {
+                wifi.rx_pn[0][t] = 0;
+            }
+            say_text(line, "a pairwise key in CAM slot ");
+        } else {
+            wifi.group = true;
+            wifi.group_index = wifi.pending_index;
+            for (t = 0; t < 17u; t++) {
+                wifi.rx_pn[1][t] = wifi.pending_rsc;
+            }
+            say_text(line, "a group key in CAM slot ");
+        }
+
+        say_dec(line, (unsigned long)(wifi.stepper.slot < 0
+                                      ? 0 : wifi.stepper.slot));
+        say_text(line, ", key id ");
+        say_dec(line, wifi.pending_index);
+        say_text(line, "; CCMP in the chip");
+        say_send(console, line);
+        break;
+
+    case WIFI_DOWN_JOIN:
+        if (r != RTL_OK) {
+            break;
+        }
+
+        wifi.joined = true;
+        wifi_link();
+        wifi_about(line);
+        say_text(line, "joined ");
+        wifi_mac(line, wifi.bssid);
+        say_text(line, " in the chip, association ");
+        say_dec(line, wifi.aid);
+        say_text(line, frames_wifi ? "; the stack's wire is up"
+                                   : "; the stack's wire is not the radio's");
+        say_send(console, line);
+        break;
+
+    default:
+        break;
+    }
+
+    station_finished(wifi.task_kind, r, line);
+    wifi.task_kind = 0;
+}
+
+/*
+ * **What the station asked for, in the order it asked** (`wifiring.h`):
+ * frames sent, up to WIFI_SENDS_A_PASS a pass so the watch goes round; a
+ * tune, a key, a join or a leave begun as a stepped task, and nothing
+ * after it taken until that task has ended - which is what keeps message
+ * 4 of the handshake ahead of the key it asks for. With no radio, every
+ * request is taken and fails, so the station hears at once.
+ */
+static void serve_station(struct say_line *line)
+{
+    unsigned sends = 0;
+
+    if (station == NULL) {
+        return;
+    }
+
+    while (!wifi.stepping) {
+        uint32_t read = station->down_read;
+        uint32_t write = wifi_ring_acquire(&station->down_write);
+        struct wifi_slot *slot;
+        uint8_t *at;
+        uint32_t length;
+        unsigned kind;
+        bool begun = false;
+        int r = RTL_OK;
+
+        if (write == read) {
+            break;
+        }
+
+        slot = &station->down_slot[read % WIFI_RING_SLOTS];
+        at = wifi_ring_down(station, read);
+        length = slot->length;
+        kind = slot->kind;
+
+        if (kind == WIFI_DOWN_FRAME && sends == WIFI_SENDS_A_PASS) {
+            break;                      /* the rest on the next pass */
+        }
+
+        if (!wifi.ready || length > WIFI_RING_SLOT) {
+            r = !wifi.ready ? RTL_ERR_CHIP : RTL_ERR_MALFORMED;
+        } else {
+            switch (kind) {
+            case WIFI_DOWN_FRAME:
+                sends++;
+                if (length > WIFI_FRAME_MAX) {
+                    wifi.send_failed++;
+                    break;
+                }
+                memcpy(wifi_frame, at, length);
+                (void)wifi_send(wifi_frame, length);
+                break;
+
+            case WIFI_DOWN_TUNE: {
+                struct wifi_tune tune;
+
+                if (length < sizeof(tune)) {
+                    r = RTL_ERR_MALFORMED;
+                    break;
+                }
+                memcpy(&tune, at, sizeof(tune));
+
+                if (tune.channel < 1u || tune.channel > WIFI_CHANNELS) {
+                    r = RTL_ERR_MALFORMED;
+                } else if (tune.channel != wifi.rtl.channel) {
+                    if (!station_task(kind)) {
+                        r = RTL_ERR_TOO_BIG;
+                        break;
+                    }
+                    rtl_stepper_tune(&wifi.stepper, &wifi.rtl, tune.channel,
+                                     wifi.journal, WIFI_JOURNAL_ENTRIES,
+                                     wifi_now_us(NULL));
+                    begun = true;
+                } else {
+                    station->channel = wifi.rtl.channel;
+                }
+                break;
+            }
+
+            case WIFI_DOWN_KEY: {
+                struct wifi_key key;
+                unsigned i;
+
+                memset(&key, 0, sizeof(key));
+                if (length >= sizeof(key)) {
+                    memcpy(&key, at, sizeof(key));
+                }
+                /* The key is between the station and this driver: its
+                 * slot is wiped as soon as it is read. */
+                memset(at, 0, length < WIFI_RING_SLOT ? length : WIFI_RING_SLOT);
+
+                if (length < sizeof(key) || key.cipher != RTL_CIPHER_CCMP
+                    || key.length != 16u || key.index > 3u) {
+                    r = RTL_ERR_MALFORMED;
+                } else if (!station_task(kind)) {
+                    r = RTL_ERR_TOO_BIG;
+                } else {
+                    wifi.pending_pairwise = key.pairwise != 0;
+                    wifi.pending_index = key.index;
+                    wifi.pending_rsc = 0;
+                    for (i = 0; i < 6u; i++) {
+                        wifi.pending_rsc |= (uint64_t)key.rsc[i] << (8u * i);
+                    }
+                    rtl_stepper_key(&wifi.stepper, &wifi.rtl,
+                                    key.pairwise != 0, key.index, key.addr,
+                                    RTL_CIPHER_CCMP, key.key, 16u,
+                                    wifi.journal, WIFI_JOURNAL_ENTRIES,
+                                    wifi_now_us(NULL));
+                    begun = true;
+                }
+                memset(&key, 0, sizeof(key));
+                break;
+            }
+
+            case WIFI_DOWN_JOIN: {
+                struct wifi_join join;
+
+                if (length < sizeof(join)) {
+                    r = RTL_ERR_MALFORMED;
+                    break;
+                }
+                memcpy(&join, at, sizeof(join));
+
+                if (join.aid == 0 || join.aid > 2007u
+                    || !station_task(kind)) {
+                    r = join.aid == 0 || join.aid > 2007u ? RTL_ERR_MALFORMED
+                                                          : RTL_ERR_TOO_BIG;
+                    break;
+                }
+                memcpy(wifi.bssid, join.bssid, sizeof(wifi.bssid));
+                wifi.aid = join.aid;
+                rtl_stepper_join(&wifi.stepper, &wifi.rtl, join.bssid,
+                                 join.aid, wifi.journal, WIFI_JOURNAL_ENTRIES,
+                                 wifi_now_us(NULL));
+                begun = true;
+                break;
+            }
+
+            case WIFI_DOWN_LEAVE:
+                /* Nothing carries from here, whatever the chip says. */
+                wifi.joined = false;
+                wifi.pairwise = false;
+                wifi.group = false;
+                wifi_link();
+
+                if (!station_task(kind)) {
+                    r = RTL_ERR_TOO_BIG;
+                    break;
+                }
+                rtl_stepper_leave(&wifi.stepper, &wifi.rtl, wifi.journal,
+                                  WIFI_JOURNAL_ENTRIES, wifi_now_us(NULL));
+                begun = true;
+                break;
+
+            default:
+                r = RTL_ERR_MALFORMED;
+                break;
+            }
+        }
+
+        wifi_ring_publish(&station->down_read, read + 1u);
+
+        if (!begun) {
+            if (kind == WIFI_DOWN_FRAME && r == RTL_OK) {
+                wifi_ring_publish(&station->done, station->done + 1u);
+            } else {
+                station_finished(kind, r, line);
+            }
+        }
+    }
+}
+
+/* News for the station since the last look, in one pulse. */
+static void station_flush(void)
+{
+    if (station_more) {
+        station_more = false;
+        station_pulse(WIFI_PULSE_MORE);
+    }
+}
+
+/*
+ * **The radio handed to the station**, once the sweep is over: its page
+ * for sending, a generation of its own, the ring's words written and the
+ * station pulsed. A station that attaches later reads the same words.
+ */
+static void wifi_offer(struct say_line *line)
+{
+    wifi_about(line);
+
+    if (!wifi_tx_page()) {
+        say_text(line, "no page to send from; the station does not get it");
+        say_send(console, line);
+        return;
+    }
+
+    wifi.ready = true;
+    radio_generation++;
+    station_publish();
+    station_pulse(WIFI_PULSE_RADIO);
+
+    say_text(line, "the radio is the station's");
+    say_text(line, station != NULL ? " (attached)" : " (none attached yet)");
+    say_text(line, frames_ring == NULL ? "; the stack's USB wire is free"
+                   : frames_wifi ? "; the stack's USB wire is the radio's"
+                   : "; the stack's USB wire is an adapter's");
+    say_send(console, line);
+}
+
 /*
  * **The watch's turn for the chip**: one step of the bring-up or of a
  * tune when its time has come, or the sweep moved on a channel when the
  * dwell on this one is over - never more than one step a pass.
  */
+static void serve_wifi_chip(struct say_line *line);
+
 static void serve_wifi(struct say_line *line)
+{
+    serve_station(line);
+    serve_wifi_chip(line);
+    serve_station(line);                /* what a task's end let through */
+    station_flush();
+}
+
+static void serve_wifi_chip(struct say_line *line)
 {
     uint64_t wake = 0;
     unsigned next;
@@ -8951,6 +9658,8 @@ static void serve_wifi(struct say_line *line)
 
         if (wifi.stepper.task == RTL_TASK_BRINGUP) {
             wifi_brought_up(r, line);
+        } else if (wifi.ready) {
+            station_task_done(r, line);
         } else if (r != RTL_OK) {
             wifi_about(line);
             say_text(line, "channel ");
@@ -8964,7 +9673,7 @@ static void serve_wifi(struct say_line *line)
         return;
     }
 
-    if (!wifi.up || wifi.channel > WIFI_CHANNELS
+    if (!wifi.up || wifi.ready || wifi.channel > WIFI_CHANNELS
         || (wifi.channel != 0u
             && kosmos_ticks() - wifi.dwell_from < counter_for(WIFI_DWELL_MS))) {
         return;
@@ -8989,6 +9698,7 @@ static void serve_wifi(struct say_line *line)
         say_dec(line, wifi.walk_errors);
         say_text(line, " reads that would not walk)");
         say_send(console, line);
+        wifi_offer(line);
         return;
     }
 
@@ -9028,8 +9738,34 @@ static void wifi_gone(struct controller *c, unsigned slot,
         (void)kosmos_cap_drop(wifi.rx_cap);
     }
 
+    if (wifi.tx != NULL) {
+        (void)kosmos_share_unmap((unsigned long)(uintptr_t)wifi.tx, 1);
+        (void)kosmos_cap_drop(wifi.tx_cap);
+    }
+
+    /* A task under way for the station ends with the chip. */
+    if (wifi.stepping && wifi.ready && wifi.task_kind != 0) {
+        station_finished(wifi.task_kind, RTL_ERR_CHIP, line);
+    }
+
     wifi_journal_free();
     memset(&wifi, 0, sizeof(wifi));
+
+    /* The station told, and the stack's wire let go: its next SEND finds
+     * no ring, and it attaches to whatever adapter there is then. */
+    station_publish();
+    station_pulse(WIFI_PULSE_RADIO);
+    station_flush();
+
+    if (frames_wifi && frames_ring != NULL) {
+        frames_ring->link = ETH_LINK_DOWN;
+        (void)kosmos_share_unmap((unsigned long)(uintptr_t)frames_ring,
+                                 (ETH_RING_REGION + 4095u) / 4096u);
+        (void)kosmos_cap_drop(frames_ring_cap);
+        frames_ring = NULL;
+        frames_ring_cap = -1;
+    }
+    frames_wifi = false;
 }
 
 /* Whether a configuration holds something `use_device` goes on to use. */
@@ -10720,6 +11456,7 @@ static long camera_endpoint_now(void);
 static void serve_midi(struct say_line *line);
 static void serve_usb(void);
 static long midi_endpoint_now(void);
+static void serve_radio(struct say_line *line);
 
 static void serve_without_controllers(int code)
 {
@@ -10729,14 +11466,15 @@ static void serve_without_controllers(int code)
     /* And the device list's (`/Devices/usb`): asked on a machine with no
      * controller as on any other, and a call to an endpoint not on this
      * wait waits for ever - `lsusb` did, and This Machine with it. */
-    const long ends[6] = { blocks_endpoint, frames_endpoint,
+    const long ends[7] = { blocks_endpoint, frames_endpoint,
                            camera_endpoint_now(), midi_endpoint_now(),
-                           usb_endpoint, hci_endpoint };
+                           usb_endpoint, hci_endpoint, radio_endpoint };
 
     say_begin(&line);
 
     if (blocks_endpoint < 0 && frames_endpoint < 0 && ends[2] < 0
-        && ends[3] < 0 && usb_endpoint < 0 && hci_endpoint < 0) {
+        && ends[3] < 0 && usb_endpoint < 0 && hci_endpoint < 0
+        && radio_endpoint < 0) {
         kosmos_exit(code);
     }
 
@@ -10753,7 +11491,7 @@ static void serve_without_controllers(int code)
         /* Forever, unless a stream wants looking at: the test pattern's
          * frames, and a lease, come round on the clock (`/Devices/camera`). */
         long woke = kosmos_irq_wait_any(NULL, 0, ticks_for(camera_wait_ms(0)),
-                                        ends, 6u);
+                                        ends, 7u);
 
         if (woke < 0 && woke != SYS_NO_INTERRUPT) {
             kosmos_exit(code);
@@ -10771,6 +11509,7 @@ static void serve_without_controllers(int code)
         serve_midi(&line);
         serve_usb();
         serve_hci();
+        serve_radio(&line);             /* the station hears: no radio */
     }
 }
 
@@ -10849,6 +11588,111 @@ static void eth_drain_out(struct controller *c, unsigned slot,
 }
 
 /*
+ * **The radio as the stack's adapter** (`docs/wifi.md` W7): what the stack
+ * put in `out`, each Ethernet frame made a data frame to the access point
+ * (`ieee80211_from_ethernet`) and sent - only while joined; before, a
+ * frame has nowhere to go and is stepped over as a refused one is.
+ */
+static void wifi_drain_out(void)
+{
+    uint32_t read = frames_ring->out_read;
+    uint32_t write = eth_ring_acquire(&frames_ring->out_write);
+
+    while (eth_ring_ready(write, read) > 0) {
+        uint32_t length = frames_ring->out_length[read % ETH_RING_SLOTS];
+
+        if (wifi.ready && wifi.joined && length >= 14u
+            && length <= ETH_RING_SLOT) {
+            unsigned n = ieee80211_from_ethernet(wifi_frame, sizeof(wifi_frame),
+                                                 eth_ring_out(frames_ring, read),
+                                                 length, wifi.bssid, 0);
+
+            if (n != 0) {
+                (void)wifi_send(wifi_frame, n);
+            }
+
+            /* A send waits on the bus, and the dongle may be pulled out
+             * meanwhile - which lets the stack's ring go (`wifi_gone`). */
+            if (frames_ring == NULL || !frames_wifi) {
+                return;
+            }
+        }
+
+        read++;
+        eth_ring_publish(&frames_ring->out_read, read);
+    }
+}
+
+static void wifi_eth_about(struct eth_reply *rep)
+{
+    rep->present = 1;
+    rep->mtu = 1514u;                   /* Ethernet's, as an ECM adapter says */
+    memcpy(rep->mac, wifi.rtl.mac, sizeof(rep->mac));
+}
+
+/*
+ * The stack's request when the radio is its adapter on this wire: an
+ * attach takes the ring - letting go of one held before, the radio's own
+ * from a stack that started again or an adapter's that was unplugged - and
+ * a send drains it. The link is the radio's joined or not.
+ */
+static void wifi_eth_answer(const struct eth_request *req,
+                            struct eth_reply *rep, long cap,
+                            struct say_line *line)
+{
+    long at;
+
+    switch (req->op) {
+    case ETH_OP_ATTACH:
+        at = cap < 0 ? -1 : kosmos_mem_map(cap);
+
+        if (at < 0 || !eth_ring_valid((struct eth_ring *)(uintptr_t)at)) {
+            if (at >= 0) {
+                (void)kosmos_share_unmap((unsigned long)at,
+                                         (ETH_RING_REGION + 4095u) / 4096u);
+            }
+            rep->error = ETH_ERR_NO_RING;
+            break;
+        }
+
+        if (frames_ring != NULL) {
+            (void)kosmos_share_unmap((unsigned long)(uintptr_t)frames_ring,
+                                     (ETH_RING_REGION + 4095u) / 4096u);
+            if (frames_ring_cap >= 0) {
+                (void)kosmos_cap_drop(frames_ring_cap);
+            }
+        }
+
+        frames_ring = (struct eth_ring *)(uintptr_t)at;
+        frames_ring_cap = cap;
+        frames_on = NULL;               /* no adapter's frames go in it */
+        frames_slot = 0;
+        frames_wifi = true;
+        wifi_link();
+        wifi_eth_about(rep);
+
+        wifi_about(line);
+        say_text(line, "the network stack has the radio as its USB wire, ");
+        say_text(line, wifi.joined ? "joined" : "not joined yet");
+        say_send(console, line);
+        break;
+
+    case ETH_OP_SEND:
+        if (frames_ring == NULL || !frames_wifi) {
+            rep->error = ETH_ERR_NO_RING;
+            break;
+        }
+        wifi_drain_out();
+        wifi_eth_about(rep);
+        break;
+
+    default:
+        rep->error = ETH_ERR_BAD_OP;
+        break;
+    }
+}
+
+/*
  * One request from the network stack, answered - `ethproto.h`.
  *
  * **Attach takes the region and keeps it**, mapped here for as long as this
@@ -10878,11 +11722,13 @@ static void eth_answer(const struct message *msg, uint64_t sender, long cap,
 
     e = attached_adapter(&c, &slot);
 
-    if (rep.error == ETH_OK && e == NULL) {
+    /* The radio, once it is the station's, is the adapter on this wire
+     * when no Ethernet adapter is - and stays it until it is unplugged. */
+    if (rep.error == ETH_OK && wifi.ready && (frames_wifi || e == NULL)) {
+        wifi_eth_answer(&req, &rep, cap, line);
+    } else if (rep.error == ETH_OK && e == NULL) {
         rep.error = ETH_ERR_NO_ADAPTER;
-    }
-
-    if (rep.error == ETH_OK) {
+    } else if (rep.error == ETH_OK) {
         switch (req.op) {
         case ETH_OP_ATTACH: {
             long at;
@@ -10958,6 +11804,118 @@ static void serve_frames(struct say_line *line)
         eth_answer(&msg, sender,
                    msg.cap_plus_one > 0 ? (long)msg.cap_plus_one - 1 : -1,
                    line);
+    }
+}
+
+/*------------------------------------------------------- the radio's door */
+
+/*
+ * **The station's attach** (`wifiring.h`): its region mapped and kept, the
+ * radio's words written into it, and the answer saying what the radio is.
+ * One station; a second is refused while the first's process lives, and
+ * given the radio when it has ended, as the Bluetooth transport is. A pulse
+ * - the station's kick - has nobody to answer: the watch takes `down` on
+ * every pass, and the kick only woke it.
+ */
+static void radio_answer(const struct message *msg, uint64_t sender, long cap,
+                         struct say_line *line)
+{
+    struct wifi_radio_request req;
+    struct wifi_radio_reply rep;
+    struct message out;
+
+    if (msg->tag == KOSMOS_PULSE_TAG) {
+        return;
+    }
+
+    memset(&req, 0, sizeof(req));
+    memset(&rep, 0, sizeof(rep));
+
+    if (msg->length >= sizeof(req)) {
+        memcpy(&req, msg->data, sizeof(req));
+    }
+
+    switch (msg->length >= sizeof(req) ? req.op : 0u) {
+    case WIFI_RADIO_OP_ATTACH: {
+        long at;
+
+        if (station != NULL) {
+            if (!kosmos_process_ended(station_pid)) {
+                rep.error = WIFI_RADIO_ERR_TAKEN;
+                break;
+            }
+
+            (void)kosmos_share_unmap((unsigned long)(uintptr_t)station,
+                                     WIFI_RING_PAGES);
+            if (station_cap >= 0) {
+                (void)kosmos_cap_drop(station_cap);
+            }
+            station = NULL;
+            station_cap = -1;
+
+            /* What the station before it set up is not this one's. */
+            wifi.joined = false;
+            wifi.pairwise = false;
+            wifi.group = false;
+            wifi_link();
+        }
+
+        at = cap < 0 ? -1 : kosmos_mem_map(cap);
+
+        if (at < 0 || !wifi_ring_valid((struct wifi_ring *)(uintptr_t)at)) {
+            if (at >= 0) {
+                (void)kosmos_share_unmap((unsigned long)at, WIFI_RING_PAGES);
+            }
+            rep.error = WIFI_RADIO_ERR_NO_RING;
+            break;
+        }
+
+        station = (struct wifi_ring *)(uintptr_t)at;
+        station_cap = cap;
+
+        {
+            struct sender_info who;
+
+            station_pid = kosmos_sender(&who) == 0 ? who.id : 0;
+        }
+
+        station_publish();
+        rep.radio = station->radio;
+        rep.generation = radio_generation;
+
+        say_begin(line);
+        say_text(line, "xhci: the Wi-Fi station attached; ");
+        say_text(line, wifi.ready ? "the radio is its" : "no radio yet");
+        say_send(console, line);
+        break;
+    }
+
+    default:
+        rep.error = WIFI_RADIO_ERR_BAD_OP;
+        break;
+    }
+
+    memset(&out, 0, sizeof(out));
+    out.tag = msg->tag;
+    out.length = sizeof(rep);
+    memcpy(out.data, &rep, sizeof(rep));
+    (void)kosmos_reply(sender, &out);
+}
+
+static void serve_radio(struct say_line *line)
+{
+    struct message msg;
+    uint64_t sender = 0;
+
+    while (radio_endpoint >= 0
+           && kosmos_receive(radio_endpoint, &msg, &sender, 1, 0) == 0) {
+        long cap = msg.cap_plus_one > 0 ? (long)msg.cap_plus_one - 1 : -1;
+
+        radio_answer(&msg, sender, cap, line);
+
+        if (cap >= 0 && cap != station_cap) {
+            (void)kosmos_cap_drop(cap);         /* a share not taken */
+        }
     }
 }
 
@@ -12131,15 +13089,19 @@ static void watch(struct controller *list, unsigned count,
          * which is what watching one cost and is why the kernel now watches
          * three. A caller answers IRQ_WAIT_CALLER + its place, a line with
          * an interrupt first; all three are served after every wake. */
-        const long ends[7] = { writes_endpoint, blocks_endpoint,
+        /* And the radio's door (`wifiring.h`), the eighth: the most a
+         * thread may watch (IRQ_WAIT_ENDPOINTS_MAX). The radio's data
+         * rides `frames_endpoint`, so nothing more is wanted. */
+        const long ends[8] = { writes_endpoint, blocks_endpoint,
                                frames_endpoint, camera_endpoint,
-                               midi_endpoint, usb_endpoint, hci_endpoint };
+                               midi_endpoint, usb_endpoint, hci_endpoint,
+                               radio_endpoint };
 
         if (waited > 0) {
             woke = kosmos_irq_wait_any(lines, waited,
                                        ticks_for(wifi_wait_ms(
                                            camera_wait_ms(WATCH_MS))),
-                                       ends, 7u);
+                                       ends, 8u);
         }
 
         /* Nothing to wait on, or a wait refused: slept instead, never spun.
@@ -12178,6 +13140,7 @@ static void watch(struct controller *list, unsigned count,
         serve_usb();
         serve_hci();
         serve_speakers(line);
+        serve_radio(line);
         serve_wifi(line);
     }
 }
@@ -12191,7 +13154,8 @@ void xhci_server(long console_cap, long blocks_cap, long writes_cap,
                  long frames_cap, long camera_cap, long midi_cap,
                  long notify_cap, long usb_cap, long hci_cap,
                  long bluetooth_cap, long pads_cap, long audio_cap,
-                 long audio_ring_cap)
+                 long audio_ring_cap, long wifi_radio_cap,
+                 long wifi_station_cap)
 {
     struct sysinfo info = { 0 };
     struct dev_info dev;
@@ -12215,6 +13179,8 @@ void xhci_server(long console_cap, long blocks_cap, long writes_cap,
     hci_options();
     pads_map(pads_cap);
     usb_ring_map(audio_cap, audio_ring_cap);
+    radio_endpoint = wifi_radio_cap;
+    station_endpoint = wifi_station_cap;
 
     if (kosmos_sysinfo(&info) == 0) {
         tick_hz = info.tick_hz != 0 ? info.tick_hz : tick_hz;

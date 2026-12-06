@@ -1,3 +1,7 @@
+0.12.287
+Wi-Fi: joining a real network with a USB Wi-Fi dongle (Realtek RTL8188EU) - WPA2 keys in the chip, the network stack's wire while joined.
+Terminal: the ⋮ menu as drawn - New Window and Clear as tiles, Copy and Paste with their keys, Text Size stepped in place, Help and Shortcuts at the foot.
+
 0.12.286
 Network: a Wi-Fi page - the networks around, strongest first, joined with a password asked in a sheet and kept in the keyring, and forgotten again.
 Deskbar: Wi-Fi's arcs show the signal, and a click lists the networks and joins one.
