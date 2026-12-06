@@ -1,3 +1,6 @@
+0.12.288
+System Monitor: every graph shows the last minute, with no 1 min / 10 min / 1 hour switch, and the header no longer names User and Kernel.
+
 0.12.287
 Wi-Fi: joining a real network with a USB Wi-Fi dongle (Realtek RTL8188EU) - WPA2 keys in the chip, the network stack's wire while joined.
 Terminal: the ⋮ menu as drawn - New Window and Clear as tiles, Copy and Paste with their keys, Text Size stepped in place, Help and Shortcuts at the foot.

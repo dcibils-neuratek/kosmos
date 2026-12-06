@@ -60,14 +60,11 @@
 -- every half second, second or two seconds, for every page at once, and a
 -- history's sixty columns are that many of them.
 --
--- **How far back every graph looks is chosen in the header** (S7): 1
--- minute, 10 minutes or 1 hour, for every page at once. The minute is the
--- pace's sixty columns; ten minutes and an hour are the Series Kit's
--- coarser steps, sixty columns of ten seconds and of a minute, each its
--- mean as the bar and its busiest second as a tick over it. They are kept
--- from the moment the window opens - an hour fills in an hour - and begun
--- again with the minute when the pace changes. The pointer over a column
--- says its time and its numbers.
+-- **Every graph looks back one minute**, the pace's sixty columns. The
+-- header's 1 min / 10 min / 1 hour choice (S7) was taken out on 6 December
+-- 2026 (Diego: "get rid of the 1 min, 10 min, 1 hour switched on system
+-- monitor app"); the Series Kit still keeps its coarser steps, and nothing
+-- draws them. The pointer over a column says its time and its numbers.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local files = use("/Kosmos/Libraries/files.lua")
@@ -311,8 +308,10 @@ side.h = height() - 2
 -- The header: the page's name, what the two colours mean, and the dots.
 --------------------------------------------------------------------------
 
--- What a page's two colours mean: the processors' user and kernel, a
--- drive's reading and writing, the network's in and out.
+-- What a page's two colours mean: a drive's reading and writing, the
+-- network's in and out. The processors' User and Kernel were taken out of
+-- the header on 6 December 2026 (Diego: "remove the user and kernel titles
+-- on the window bar"); the pointer over a column still names them.
 local function make_legend(parts)
   local v = ui.view{ w = 2 * (10 + 6) + 14 + gfx.measure(parts[1][2]) + gfx.measure(parts[2][2]), h = 26 }
 
@@ -332,20 +331,16 @@ local function make_legend(parts)
   return v
 end
 
-local legend = make_legend({ { cpu_page.USER_COL, "User" }, { cpu_page.KERNEL_COL, "Kernel" } })
 local legend_io = make_legend({ { theme.io_in, "Read" }, { theme.io_out, "Write" } })
 local legend_net = make_legend({ { theme.io_in, "In" }, { theme.io_out, "Out" } })
 
 -- Declared here and defined with the sampling, which is what they change.
-local set_pace, set_bars, set_per_core, set_bits, set_span, show, refresh
+local set_pace, set_bars, set_per_core, set_bits, show, refresh
 local paced_at = sys.ticks()
 local told_ticks = 0                  -- how long `--tell` has taken since `paced_at`
 
 local more = ui.iconbutton{ icon = "more" }
 
--- The history's window, beside the dots, for every page (S7).
-local spans = ui.segments{ items = { SPANS[1].word, SPANS[2].word, SPANS[3].word }, on = span,
-                           name = "History", on_change = function(_, i) set_span(i) end }
 
 -- The Processes page's one action, in the header while it shows: the
 -- process chosen ended, said in the header's line at once.
@@ -398,7 +393,7 @@ more.on_click = function()
 end
 
 local header = ui.header{ x = SIDE, y = 0, w = pages[showing].w, title = pages[showing].title,
-                          right = { legend, legend_io, legend_net, end_button, spans, more },
+                          right = { legend_io, legend_net, end_button, more },
                           title_bar = true }
 
 -- What the header holds on each page: the processors' colours where there
@@ -406,7 +401,6 @@ local header = ui.header{ x = SIDE, y = 0, w = pages[showing].w, title = pages[s
 -- machine's line on Processes. How long the machine has been up (row 85)
 -- is the Overview's own last line.
 local function header_for(id)
-  legend.hidden = (id ~= "overview" and id ~= "cpu") or nil
   legend_io.hidden = (id ~= "disks") or nil
   legend_net.hidden = (id ~= "network") or nil
   end_button.hidden = (id ~= "processes") or nil
@@ -461,10 +455,6 @@ local function say_where()
   print(("sysmon: window at %d,%d; more at %d,%d"):format(
         win.origin_x or 0, win.origin_y or 0, mx + more.w // 2, my + more.h // 2))
 
-  local sx, sy = spans:in_window()
-
-  print(("sysmon: history at %d,%d, %d wide, %d segments"):format(sx, sy + spans.h // 2,
-        spans.w, #spans.items))
 end
 
 -- The sidebar's rows, said again whenever the set of them changes: a
@@ -727,10 +717,6 @@ function relayout(why)
   -- moves them: said again, for a suite that clicks them after a page.
   local mx, my = more:in_window()
   print(("sysmon: the dots at %d,%d"):format(mx + more.w // 2, my + more.h // 2))
-
-  local sx, sy = spans:in_window()
-  print(("sysmon: history at %d,%d, %d wide, %d segments"):format(sx, sy + spans.h // 2,
-        spans.w, #spans.items))
 end
 
 -- A page shown: the header's name, the sidebar's choice and the page, all
@@ -863,17 +849,6 @@ end
 function set_bits(on)
   bits = on
   print("sysmon: rates in " .. (on and "bits" or "bytes") .. " a second")
-  win:paint()
-end
-
--- A window of history chosen: every page's graphs at once, from the
--- columns already kept, painted in the click that chose it.
-function set_span(i)
-  span = i
-  S.span = i - 1
-  spans.on = i
-  hover = nil
-  print(("sysmon: history %s, %s"):format(SPANS[i].word, the_pace().heading:lower()))
   win:paint()
 end
 

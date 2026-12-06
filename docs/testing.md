@@ -49253,3 +49253,14 @@ it - `x86-usb-3` (QEMU handed the speaker's transfers back up to 110 ms
 late), `x86-player` (a tone at 979 Hz), `x86-clipboard-4` (keys to a
 window opening as the check pressed them) and `x86-display-4` - and all
 four passed run again on their own, 134 to 156 s each.
+
+## 18.1192 System Monitor without its history switch (0.12.288)
+
+Diego, 6 December 2026: "get rid of the 1 min, 10 min, 1 hour switched on
+system monitor app", "remove the user and kernel titles on the window
+bar". Every graph shows the last minute; the header holds Read and Write
+on Disks and In and Out on Network, and nothing on the processors' pages.
+`x86-sysmon`'s S7 check is now the minute's column under the pointer -
+its time, kernel and user - and no history switch said anywhere; its
+controls bite on a column said as a span, nothing said, and a switch
+still said. `x86-sysmon`, `x86-sysmon-io` and `host` pass.

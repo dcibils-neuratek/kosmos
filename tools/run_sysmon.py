@@ -771,33 +771,17 @@ def grip_controls(before, got, tiles_before, tiles_after, cpu):
 # mean, with the stack's busiest moment if it stood above them. `spans` is
 # what the window said as each was chosen.
 HOVER_ONE = re.compile(r"^(\d\d):(\d\d):(\d\d) \u00b7 kernel \d+%, user \d+%$")
-HOVER_TEN = re.compile(r"^(\d\d):(\d\d):(\d\d) to (\d\d):(\d\d):(\d\d) \u00b7 kernel \d+%, "
-                       r"user \d+%( \u00b7 busiest \d+%)?$")
 
-
-def history_wrong(one, ten, spans):
+def history_wrong(one, switch_said):
     wrong = []
 
     if not HOVER_ONE.match(one or ""):
         wrong.append("the minute's column under the pointer said %r, not its time and "
                      "kernel and user" % one)
 
-    m = HOVER_TEN.match(ten or "")
-
-    if not m:
-        wrong.append("ten minutes' column under the pointer said %r, not its ten seconds, "
-                     "kernel and user" % ten)
-    else:
-        a = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
-        b = int(m.group(4)) * 3600 + int(m.group(5)) * 60 + int(m.group(6))
-
-        if (b - a) % 86400 != 10:
-            wrong.append("ten minutes' column spans %d s, not 10: %r" % ((b - a) % 86400, ten))
-
-    want = ["10 min, last 10 minutes", "1 hour, last hour", "1 min, last minute"]
-
-    if spans != want:
-        wrong.append("the history's choices said %r, not %r" % (spans, want))
+    if switch_said:
+        wrong.append("the window still says where a history switch is: the 1 min / 10 min / "
+                     "1 hour choice was taken out")
 
     return wrong
 
@@ -1055,18 +1039,13 @@ def selftest():
     failed += grip_wrong(*GRIP)
     bitten += grip_controls(*GRIP)
 
-    # S7: a readout in the window's shape passes, and each way of being
-    # wrong is seen - the minute's said as a span, a span of a minute, a
-    # number missing, a choice the window never said.
+    # The minute's column in the window's shape passes; a column said as a
+    # span, nothing said, or a history switch still said are each seen.
     one = "14:02:31 \u00b7 kernel 3%, user 21%"
-    ten = "14:02:30 to 14:02:40 \u00b7 kernel 4%, user 18% \u00b7 busiest 92%"
-    spans = ["10 min, last 10 minutes", "1 hour, last hour", "1 min, last minute"]
-    failed += history_wrong(one, ten, spans)
-    for bad in ((ten, ten, spans),
-                (one, "14:02:00 to 14:03:00 \u00b7 kernel 4%, user 18%", spans),
-                (one, "14:02:30 to 14:02:40 \u00b7 kernel 4%", spans),
-                (one, ten, spans[:2]),
-                (None, ten, spans)):
+    failed += history_wrong(one, False)
+    for bad in (("14:02:30 to 14:02:40 \u00b7 kernel 4%, user 18% \u00b7 busiest 92%", False),
+                (None, False),
+                (one, True)):
         if not history_wrong(*bad):
             bitten.append("history_wrong passed %r" % (bad,))
 
@@ -1601,39 +1580,26 @@ def main():
             check(False, "System Monitor's grip was not tried: moved %r, the sidebar %r"
                   % (moved and moved.group(0), sorted(side)))
 
-        # ---- The history's window and the pointer over a column (S7) ----
-        # After the grip the CPU page shows. The newest column of its graph
-        # is hovered at the minute, then at ten minutes - the window has
-        # run longer than ten seconds, so a ten-second column is written -
-        # then an hour is chosen and the minute again, each said.
-        one = ten = None
-        spans = []
-        hist = (re.findall(r"sysmon: history at (\d+),(\d+), (\d+) wide", guest.seen[start:]) or [None])[-1]
+        # ---- The pointer over a column, and no history switch ----
+        # Diego, 6 December 2026: "get rid of the 1 min, 10 min, 1 hour
+        # switched on system monitor app", "remove the user and kernel
+        # titles on the window bar". The newest column of the CPU graph is
+        # hovered and says its time, kernel and user; the window says no
+        # history switch is anywhere, and the header holds no User/Kernel.
+        one = None
         box = (re.findall(r"sysmon: cpu graph at (\d+),(\d+), (\d+)x(\d+)", guest.seen[start:]) or [None])[-1]
 
-        if moved is not None and hist and box:
+        if moved is not None and box:
             wx, wy = int(moved.group(1)), int(moved.group(2))
-            hx, hy, hw = (int(v) for v in hist)
             gx, gy, gw, gh = (int(v) for v in box)
+            guest.mouse_to(*R._to_tablet(wx + gx + gw // 2, wy + gy - 30, width, height))
+            time.sleep(0.4)
+            mark_ = len(guest.seen)
+            guest.mouse_to(*R._to_tablet(wx + gx + gw - 6, wy + gy + gh // 2, width, height))
+            one = said("sysmon: hover ", mark_, 10)
 
-            def hover_newest():
-                guest.mouse_to(*R._to_tablet(wx + gx + gw // 2, wy + gy - 30, width, height))
-                time.sleep(0.4)
-                mark_ = len(guest.seen)
-                guest.mouse_to(*R._to_tablet(wx + gx + gw - 6, wy + gy + gh // 2, width, height))
-                return said("sysmon: hover ", mark_, 10)
-
-            def choose(at):
-                mark_ = len(guest.seen)
-                click(wx + hx + at, wy + hy)
-                spans.append(said("sysmon: history ", mark_, 10))
-
-            one = hover_newest()
-            choose(hw // 2)
-            ten = hover_newest()
-            choose(hw - 12)
-            choose(12)
-        holds(history_wrong(one, ten, spans), "the history's window (S7)")
+        holds(history_wrong(one, "sysmon: history" in guest.seen[start:]),
+              "the minute's column, and no history switch")
 
         # ---- No LLM: System Monitor is the machine's parts ----
         # Diego, 24 November 2026: "remove the llm monitor entry from the
