@@ -780,6 +780,10 @@ SUITES = [
     # **The three dots in twelve windows** (`docs/dots.html`): each one's
     # own row and Shortcuts read through `automate.lua`, and a row pressed.
     Suite("x86-dots", ["python3", "tools/run_dots.py", X86], x86=True),
+    Suite("x86-clipboard-1", ["python3", "tools/run_clipboard.py", "1", X86], x86=True),
+    Suite("x86-clipboard-2", ["python3", "tools/run_clipboard.py", "2", X86], x86=True),
+    Suite("x86-clipboard-3", ["python3", "tools/run_clipboard.py", "3", X86], x86=True),
+    Suite("x86-clipboard-4", ["python3", "tools/run_clipboard.py", "4", X86], x86=True),
     Suite("x86-deskdrive", ["python3", "tools/run_deskdrive.py", X86], x86=True),
     Suite("x86-tracker", ["python3", "tools/run_tracker.py", X86], x86=True),
     Suite("x86-ask", ["python3", "tools/run_ask.py", X86], x86=True),

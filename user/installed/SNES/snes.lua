@@ -1,6 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- The Super Nintendo.
 -- kosmos: application
+-- kosmos: copies keys
 -- kosmos: icon snes
 -- kosmos: name Super Nintendo
 -- kosmos: section Games

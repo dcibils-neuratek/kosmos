@@ -67,7 +67,8 @@
  * sixteen words rather than eight (8 October), 1632 and 25 until it took
  * twenty (30 November: the window manager hands on `login` as well), and
  * 1568 and 24 until an application's line about itself took eighty
- * (4 December, `docs/welcome.md` W3).
+ * (4 December, `docs/welcome.md` W3), and 1488 and 23 until what it copies
+ * and pastes took twenty-four each (5 December, `docs/clipboard.md` C2).
  */
 #define BIN_NAME_MAX    64u
 #define BIN_WORD_MAX    16u       /* a kind, a section, one `needs` word */
@@ -76,7 +77,8 @@
 #define BIN_OPENS_MAX   40u       /* `kosmos: opens`, a line of types */
 #define BIN_TITLE_MAX   32u       /* `kosmos: name`, "This Machine" */
 #define BIN_ABOUT_MAX   80u       /* `kosmos: about`, one line */
-#define BIN_CHUNK     1488u       /* source bytes, or 23 names, per reply */
+#define BIN_EDIT_MAX    24u       /* `kosmos: copies` / `pastes`, a line of kinds */
+#define BIN_CHUNK     1440u       /* source bytes, or 22 names, per reply */
 
 struct bin_request {
     uint32_t op;
@@ -123,6 +125,14 @@ struct bin_reply {
      * opened, moved and found` - which Welcome's Applications page shows
      * under its name (`docs/welcome.md` W3). Blank when none is declared. */
     char     about[BIN_ABOUT_MAX];
+
+    /* What it gives and takes on the clipboard - `kosmos: copies text
+     * files`, `kosmos: copies nothing`, `kosmos: pastes text` - as the lines
+     * say them (`docs/clipboard.md` C2). The window manager answers Cut,
+     * Copy and Paste itself for a window that copies nothing. Blank when
+     * none is declared. */
+    char     copies[BIN_EDIT_MAX];
+    char     pastes[BIN_EDIT_MAX];
 
     uint8_t  data[BIN_CHUNK];
 };

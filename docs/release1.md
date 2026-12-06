@@ -284,7 +284,9 @@ in whichever order question 2 says.
   all. Copied text is cut at 1900 bytes.
 - **State**: agreed. **C1 built** (0.12.278): the clipboard in a region with
   no cap, the `clipboard` event, and a read only on a paste a person made.
-  C2 to C4 next.
+  **C2 built** (0.12.279): every window answers Control-A, C, X and V - the
+  kit's Edit items and notice, `copies` and `pastes` in all 71 headers,
+  held by `clipcheck.py`, and `copies keys` for the games. C3 and C4 next.
 - **Size**: L. **Depends on**: nothing.
 
 ### R1-8. Closing a window does not lose work

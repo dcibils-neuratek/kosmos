@@ -1,6 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- Quake III Arena.
 -- kosmos: application
+-- kosmos: copies keys
 -- kosmos: icon quake3
 -- kosmos: name Quake III Arena
 -- kosmos: section Games

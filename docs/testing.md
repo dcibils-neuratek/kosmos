@@ -48905,3 +48905,53 @@ script's copy, and showed `wmproto` dropping the window manager's why
 with `x86-display-4` and `x86-jetski` (396 Hz heard against 440 under load)
 run again; `host`, `x86-formats`, `x86-mediakit` and `x86-skia` hang behind
 the wedged Rosetta.
+
+## 18.1184 Every window answers (clipboard C2)
+
+`docs/clipboard.md` C2. Control-A, C, X and V are answered in every window,
+with the action or with a notice saying why nothing happened. Every
+application's header says what it gives the clipboard - `copies text`,
+`picture`, `files`, `nothing` or `keys` - and what it takes, `pastes`; the
+window manager reads it at launch, from `binfs` for the image and from the
+opening comment for a program on the disk. `copies nothing` is answered by
+the window manager with a plate in the window (`osd.plate`, 1.5 s);
+`copies keys` - Doom, Quake, Quake III, the Super Nintendo, Flight, Linux -
+gets the key as a key; the rest are sent the intent, and the kit answers it
+(`edit_command`: done, or `edit_refusal`'s sentence through
+`window:notice`). A window with its own loop is answered by the kit for the
+intents it does not name in `win.takes_edits`, and its plate is drawn by the
+window manager on `clip_notice`, for a window sent an intent or pressed in
+within the second. The Text Editor's hand-made right-click menu is the
+kit's Edit items.
+
+`tools/clipcheck.py` runs in the host's `lua.ok` beside `luaglobals.py`: an
+application with no `copies` line, an unknown word, `copies text` with
+nothing to answer, `copies nothing` building a field, or Cut, Copy and Paste
+rows written by hand (Tracker, the Terminal, Remote Terminal, Chat and the
+PDF viewer excepted, each with its step) fail it. It found Drives, the
+Scheduler and System Monitor claiming text they had no way to give.
+
+`x86-clipboard-1` to `-4` (`tools/run_clipboard.py`) open 52 applications in
+turn from a startup script and press the four keys through QEMU's keyboard,
+and each has to be answered in the log: the window manager's `wm: edit` line,
+and for a window it was sent to, the kit's, PDF Viewer's or Mail's line. 208
+checks. Eleven applications are left out, each with why. A key that lands on
+the window manager's Loading window is pressed again; the four have to reach
+one window. The first run found PDF Viewer silent on Control-A with no
+document, fixed; part 3's heavy applications ran past a fixed 240 s, and the
+limit is now counted from the part.
+
+Control: the kit's notice taken out of `edit_command` fails part 4 - "connect:
+ctrl-a sent to 'Connect to Server', and nothing answered", Sandboxes and
+Automations likewise. The same run showed a key reaching the next
+application's window once a check had waited out its 12 s, which is what the
+one-window rule now fails.
+
+The host suite, running again after the Mac's restart, found
+`wmproto.copy_kinds` declaring `why` twice - left by C1, whose gate had the
+host suite hung behind Rosetta.
+
+The whole gate (212 suites, 1227 s): the type scale caught the two notice
+plates rounding their corners by 8 of their own, now `theme.radius.float`;
+`x86-film-load` heard its input run dry once under the gate's load. Both
+passed run again with the four clipboard parts.

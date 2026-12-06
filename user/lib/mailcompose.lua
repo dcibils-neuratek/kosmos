@@ -191,6 +191,9 @@ function compose.open(spec)
     return nil
   end
 
+  -- The composer answers the four edits itself (its `page`, below).
+  c.win.takes_edits = { copy = true, cut = true, paste = true, selectall = true }
+
   c.page = docview.new(ui, { x = 0, y = 0, w = W, h = H, text = body, wrap = true,
                              takes_tab = false,   -- Tab moves between the fields, as it did
                              column = 400, ground = theme.window,
@@ -1517,7 +1520,13 @@ function C:tend()
 
       self.dirty = true
     elseif ev.type == "selectall" or ev.type == "copy" or ev.type == "cut" then
-      if self.focus == "body" and self.page:edit(ev.type) then self.dirty = true end
+      if self.focus == "body" and self.page:edit(ev.type) then
+        self.dirty = true
+        print(("mail: edit %s in the message: done"):format(ev.type))
+      else
+        print(("mail: edit %s: nothing selected"):format(ev.type))
+        self.win:notice(ev.type == "selectall" and "Nothing to select here" or "Nothing selected")
+      end
     elseif ev.type == "wheel" then
       if (ev.y or 0) >= self.body_at.y then self.page:wheel(ev.n or 0) end
       self.dirty = true

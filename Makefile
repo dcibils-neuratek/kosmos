@@ -1915,11 +1915,13 @@ $(GEN)/font_8x16.c: assets/fonts/spleen-8x16.bdf tools/bdf2c.py
 # broken line. Those are expensive, because a dead process cannot say why it
 # died - it prints by asking the console server.
 #
-# Two checks, built from lua/upstream/ with the host compiler so the parser
-# is exactly the one that will run the code:
+# Three checks, the first two built from lua/upstream/ with the host
+# compiler so the parser is exactly the one that will run the code:
 #
 #   luaparse    it parses
 #   luaglobals  every global it reads will actually be there
+#   clipcheck   every application says what it copies, and it is true
+#               (docs/clipboard.md)
 #
 # `luaparse` was `luacheck` until 27 September, when the real luacheck
 # arrived for the IDE (runtime/upstream/luacheck/) and the name had to be
@@ -3723,9 +3725,11 @@ $(HOSTDIR)/lua: $(HOSTDIR)/kfs.o $(HOSTDIR)/host_lua.o $(HOSTDIR)/packflat.o \
 
 # A stamp rather than a phony target: the generated sources depend on this,
 # and a phony one would rebuild them on every make.
-$(HOSTDIR)/lua.ok: $(LUA_FILES) $(HOSTDIR)/luaparse $(HOSTDIR)/luac tools/luaglobals.py
+$(HOSTDIR)/lua.ok: $(LUA_FILES) $(HOSTDIR)/luaparse $(HOSTDIR)/luac tools/luaglobals.py \
+                  tools/clipcheck.py
 	@$(HOSTDIR)/luaparse $(LUA_FILES)
 	@python3 tools/luaglobals.py $(HOSTDIR)/luac $(LUA_FILES)
+	@python3 tools/clipcheck.py $(LUA_FILES)
 	@touch $@
 
 .PHONY: check-lua

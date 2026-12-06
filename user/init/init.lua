@@ -1425,13 +1425,14 @@ local function new_namespace()
   local BIN_NAME_MAX = 64                 -- has to match binproto.h
   local BIN_REQUEST  = "<I4I4c" .. BIN_NAME_MAX   -- op, offset, name
   local BIN_NEEDS_MAX = 20                -- has to match binproto.h
-  local BIN_HEAD     = "<I4I4I4I4I4I4c16c16" .. string.rep("c16", BIN_NEEDS_MAX) .. "c32c40c32c80"
+  local BIN_HEAD     = "<I4I4I4I4I4I4c16c16" .. string.rep("c16", BIN_NEEDS_MAX) .. "c32c40c32c80c24c24"
 
   assert(#string.pack(BIN_REQUEST, 0, 0, "") == 8 + BIN_NAME_MAX,
          "namespace: the /bin request layout does not match binproto.h")
 
-  -- Past the header, the icon, what it opens and its name, 1-based.
-  local BIN_DATA = 24 + 32 + 16 * BIN_NEEDS_MAX + 32 + 40 + 32 + 80 + 1
+  -- Past the header, the icon, what it opens, its name, its line and what
+  -- it copies and pastes, 1-based.
+  local BIN_DATA = 24 + 32 + 16 * BIN_NEEDS_MAX + 32 + 40 + 32 + 80 + 24 + 24 + 1
   local BIN_OPS = { list = 1, read = 2, getattr = 3 }
   local BIN_ERRORS = {
     [1] = "no such program",
@@ -1460,7 +1461,8 @@ local function new_namespace()
     local head = { string.unpack(BIN_HEAD, reply) }
     local err, count, size, length, more, windowed, kind, section =
       table.unpack(head, 1, 8)
-    local icon, opens, title, about = table.unpack(head, 9 + BIN_NEEDS_MAX, 12 + BIN_NEEDS_MAX)
+    local icon, opens, title, about, copies, pastes =
+      table.unpack(head, 9 + BIN_NEEDS_MAX, 14 + BIN_NEEDS_MAX)
 
     if err ~= 0 then
       return nil, BIN_ERRORS[err] or ("bin error " .. tostring(err))
@@ -1531,6 +1533,10 @@ local function new_namespace()
         title = (trim(title) ~= "") and trim(title) or nil,
         -- What it is, in one line (`kosmos: about`), nil when none.
         about = (trim(about) ~= "") and trim(about) or nil,
+        -- What it copies and pastes (`kosmos: copies`, `pastes`), the
+        -- line's words, nil when none (`docs/clipboard.md` C2).
+        copies = (trim(copies) ~= "") and trim(copies) or nil,
+        pastes = (trim(pastes) ~= "") and trim(pastes) or nil,
         type = launcher and "launcher" or nil,
         program = launcher and ("/Kosmos/Apps/" .. starts) or nil,
         args = launcher and (page or "") or nil,

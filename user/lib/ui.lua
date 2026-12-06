@@ -1283,6 +1283,16 @@ function ui.tree(spec)
   end
   v.chosen = nil
 
+  -- Copy is the chosen node's words (`docs/clipboard.md` C2); the rest is
+  -- the window's.
+  function v:edit(kind)
+    if kind ~= "copy" or not self.chosen then return false end
+
+    return wmproto.copy(ui.row_text(self, self.chosen)) and true or false
+  end
+
+  function v:can_edit(kind) return kind == "copy" and self.chosen ~= nil end
+
   --
   -- **Which row a height in the tree is**, and the node on it - or nil.
   --
@@ -2973,11 +2983,16 @@ function ui.field(spec)
   -- Select-all, copy, cut and paste - the whole field, except for a paste,
   -- which goes in at the caret like a typed character does.
   --
-  -- A pasted newline is dropped rather than honoured. This widget is one
-  -- line by construction and there is nowhere for a second one to go;
-  -- taking the first line is what every single-line field does with a
-  -- multi-line paste, and it is better than refusing.
+  -- A pasted line break becomes a space: this widget is one line by
+  -- construction, and keeping only the first line lost the rest of an
+  -- address that had wrapped.
   --
+  function v:can_edit(kind)
+    if kind == "copy" or kind == "cut" then return self.text ~= "" and not self.secret end
+    if kind == "selectall" then return self.text ~= "" end
+    return not self.read_only
+  end
+
   function v:edit(kind)
     if kind == "selectall" then
       if self.text == "" then return false end
@@ -3006,7 +3021,10 @@ function ui.field(spec)
 
       cut_selection(self)
 
-      text = text:match("^[^\n]*") or ""
+      -- Several lines come in as one: each break a space, the ends trimmed
+      -- (`docs/clipboard.md`, decision 5). The first line alone lost an
+      -- address that had wrapped.
+      text = text:gsub("\r?\n", " "):gsub("^%s+", ""):gsub("%s+$", "")
       self.text = self.text:sub(1, self.caret - 1) .. text
                   .. self.text:sub(self.caret)
       self.caret = self.caret + #text
@@ -4265,7 +4283,14 @@ end
 -- moment; it is published as `menu/more/<item>` (`window:controls`).
 --
 function ui.dots(items)
-  local b = ui.iconbutton{ icon = "more", name = "more", menu = items }
+  local b = ui.iconbutton{ icon = "more", name = "more" }
+
+  -- Published with the kit's Edit rows in it, as it opens (`with_edit_items`).
+  b.menu = function()
+    local _, _, win = b:in_window()
+
+    return win and win:with_edit_items(items()) or items()
+  end
 
   -- Its window by walking up (`view:in_window`): in a header it is the
   -- header's child, and only a window's own children are handed `window`.
@@ -7105,8 +7130,37 @@ function ui.list(spec)
 
   -- Control-A arrives as the desktop's Select All (`wm/keys.lua`), handed
   -- to whatever has the keyboard: every row, in a list that takes several.
+  --
+  -- **Copy is the chosen rows' words** (`docs/clipboard.md` C2), a line a
+  -- row, a table's columns separated by tabs (`ui.row_text`). A list whose
+  -- rows are more than words - files - is handed them by `rows_copied` and
+  -- copies what it likes. Cut and Paste are the window's (`on_edit`): only
+  -- the application knows what a row pasted into its list would mean.
   function v:edit(kind)
     if kind == "selectall" then return self:choose_all() end
+
+    if kind == "copy" then
+      local chosen = self:chosen_items()
+
+      if #chosen == 0 then return false end
+
+      local lines = {}
+
+      for i, it in ipairs(chosen) do lines[i] = ui.row_text(self, it) end
+
+      local text = table.concat(lines, "\n")
+
+      if self.rows_copied then return self.rows_copied(self, chosen, text) and true or false end
+
+      return wmproto.copy(text) and true or false
+    end
+
+    return false
+  end
+
+  function v:can_edit(kind)
+    if kind == "copy" then return #self:chosen_items() > 0 end
+    if kind == "selectall" then return self.many and #(self.items or {}) > 0 end
     return false
   end
 
@@ -8633,6 +8687,16 @@ function ui.editor(spec)
   -- pretending means the window falls back to its own `on_edit` and can do
   -- something else with the keystroke if it wants to.
   --
+  function v:can_edit(kind)
+    if kind == "copy" or kind == "cut" then
+      return buf:selected() ~= nil and (kind == "copy" or not self.read_only)
+    end
+
+    if kind == "paste" then return not self.read_only end
+
+    return true
+  end
+
   function v:edit(kind)
     if kind == "selectall" then
       buf:select_all()
@@ -12421,6 +12485,19 @@ function window:direct_event(ev)
     self.input_at = tonumber(ev.at) or sys.ticks()
   end
 
+  --
+  -- **An edit intent its application does not take** (`docs/clipboard.md`,
+  -- C2): answered by the kit - a widget of its with the focus, or the
+  -- notice - so a window with a loop of its own is never silent on
+  -- Control-C. `takes_edits` names the kinds the application answers
+  -- itself, as PDF Viewer's copy and Mail's select-all; those are left to
+  -- it, as before.
+  --
+  if ui.EDIT_INTENTS[ev.type] and not (self.takes_edits and self.takes_edits[ev.type]) then
+    self:edit_command(ev.type)
+    return true
+  end
+
   if ev.type == "menubar" then
     local m = self.direct_menus and self.direct_menus[ev.index]
 
@@ -12901,6 +12978,8 @@ end
 -- the kit's, so it is the same in every window.
 --
 function window:open_app_menu(button, items)
+  items = self:with_edit_items(items)
+
   local bx, by = button_place(button)
   local w = menu_metrics(items)
   local L = ui.layout
@@ -13196,6 +13275,7 @@ function window:paint()
     end
 
     self.frame:paint(g)
+    self:paint_notice(g)
     glass_ground = nil
     ui.paint_ops(self:surface(), g.ops, self.pct)
 
@@ -13297,6 +13377,211 @@ end
 local EDITS = {
   selectall = true, copy = true, cut = true, paste = true,
 }
+ui.EDIT_INTENTS = EDITS     -- the same four, for `direct_event` above
+
+--------------------------------------------------------------------------
+-- **The Edit items, from one list** (`docs/clipboard.md` C2, decision 1).
+-- Cut, Copy, Paste and Select All, put by the kit into every window's ⋮
+-- menu - after its Edit heading, or as an Edit group before the foot - and
+-- offered on a right click that nothing else answered. An application never
+-- writes them; `tools/clipcheck.py` fails one that does.
+--
+-- Each is greyed when it cannot act: from the focused widget's `can_edit`
+-- (a field with nothing selected cannot copy), the window's `edit_can`, and
+-- for Paste what the clipboard holds, as the `clipboard` event last said
+-- (`win.clipboard`) - asked once of the window manager if this window has
+-- not heard yet. `win.pastes` says what the window takes, "text" unless it
+-- says more.
+--------------------------------------------------------------------------
+
+--
+-- **A row as words**: the list's `row_words(item)` when it has one, its
+-- `columns` (`ui.columns`) when it was given them, each shown column's value
+-- with a tab between, else the row's label or text, as a script reads it.
+--
+function ui.row_text(list, item)
+  if list.row_words then return tostring(list.row_words(item) or "") end
+
+  if list.columns and type(item) == "table" then
+    local cells = {}
+
+    for _, col in ipairs(list.columns.all or {}) do
+      if col.shown then cells[#cells + 1] = tostring(item[col.key] or "") end
+    end
+
+    return table.concat(cells, "\t")
+  end
+
+  if type(item) == "table" then
+    return tostring(item.label or item.text or item.name or item[2] or item[1] or "")
+  end
+
+  return tostring(item or "")
+end
+
+ui.EDIT_ROWS = {
+  { kind = "cut",       text = "Cut",        line = "cut",   hint = "Ctrl X" },
+  { kind = "copy",      text = "Copy",       line = "copy",  hint = "Ctrl C" },
+  { kind = "paste",     text = "Paste",      line = "paste", hint = "Ctrl V" },
+  { kind = "selectall", text = "Select All",                 hint = "Ctrl A" },
+}
+
+-- Whether the clipboard holds something this window takes.
+function window:clipboard_holds()
+  if not self.clipboard then
+    self.clipboard = wmproto.clip_kinds() or { kinds = "" }
+  end
+
+  local held = " " .. tostring(self.clipboard.kinds or "") .. " "
+
+  for word in tostring(self.pastes or "text"):gmatch("%S+") do
+    if held:find(" " .. word .. " ", 1, true) then return true end
+  end
+
+  return false
+end
+
+-- Whether `kind` can act now, in the focused widget or the window.
+function window:can_edit(kind)
+  local list = apply_focus(self)
+  local target = list[self.focus]
+  local can = false
+
+  if target and target.edit then
+    can = (not target.can_edit) or target:can_edit(kind) and true or false
+  end
+
+  if not can and self.on_edit then
+    can = (not self.edit_can) or self.edit_can(self, kind) and true or false
+  end
+
+  if can and kind == "paste" then can = self:clipboard_holds() end
+
+  return can
+end
+
+-- The four rows as menu items, greyed as they are now.
+function window:edit_items()
+  local out = {}
+
+  for _, r in ipairs(ui.EDIT_ROWS) do
+    out[#out + 1] = { text = r.text, line = r.line, hint = r.hint, edit = r.kind,
+                      disabled = (not self:can_edit(r.kind)) or nil,
+                      on_choose = function() self:edit_command(r.kind) end }
+  end
+
+  return out
+end
+
+-- An application's ⋮ items with the kit's Edit rows in them.
+function window:with_edit_items(items)
+  if items.edit_merged then return items end
+
+  local rows, out, at = self:edit_items(), {}, nil
+
+  for i, it in ipairs(items) do
+    if it.heading and it.text == "Edit" then at = i break end
+  end
+
+  local function put(it) out[#out + 1] = it end
+
+  if at then
+    for i = 1, at do put(items[i]) end
+    for _, r in ipairs(rows) do put(r) end
+    for i = at + 1, #items do put(items[i]) end
+  else
+    local foot = #items + 1
+
+    for i, it in ipairs(items) do
+      if it.foot then foot = i break end
+    end
+
+    for i = 1, foot - 1 do put(items[i]) end
+    put({ heading = true, text = "Edit" })
+    for _, r in ipairs(rows) do put(r) end
+    for i = foot, #items do put(items[i]) end
+  end
+
+  for k, v in pairs(items) do
+    if math.type(k) ~= "integer" then out[k] = v end
+  end
+
+  out.edit_merged = true
+  return out
+end
+
+--
+-- **The notice** (decision 2): a plate under the header for a second and a
+-- half, in the look's sunken colour, saying why nothing happened - painted
+-- on the next pass, from what this window already knows.
+--
+function window:notice(text)
+  -- A window that runs its own loop paints nothing of the kit's after its
+  -- own picture, so the window manager draws the plate over it, from the
+  -- same words (`docs/clipboard.md`, *Every window answers*).
+  if not self.in_run then
+    pcall(wmproto.notice, self.handle, text)
+    return
+  end
+
+  ui_again()
+  self.notice_text = text
+  self.notice_until = sys.ticks() + cached_counter_hz * 3 // 2
+  self.dirty = true
+end
+
+function window:paint_notice(g)
+  if not self.notice_text then return end
+
+  local L = ui.layout
+  local w = math.max(80, self.frame.w - 48)
+  local th = gfx.height("ui")
+  local h = th + 16
+  local y = (self.header_drawn == false and 12) or (L.head + 12)
+  local tw = gfx.measure(self.notice_text, "ui")
+
+  g:fill_round(24, y, w, h, theme.sunken, theme.radius.float)
+  g:text(24 + math.max(8, (w - tw) // 2), y + 8, self.notice_text, theme.text,
+         theme.sunken, "ui")
+end
+
+-- What the notice says when `kind` found nothing to act on.
+function window:edit_refusal(kind)
+  local list = apply_focus(self)
+  local target = list[self.focus]
+  local gives = (target and target.edit) or self.on_edit
+  local title = tostring(self.title or "This window")
+
+  if kind == "paste" then
+    if not gives then return title .. " does not take text" end
+    if not self:clipboard_holds() then return "Nothing to paste" end
+    return "Nothing here takes what was copied"
+  end
+
+  if not gives then
+    return kind == "selectall" and "Nothing to select here" or "Nothing to copy here"
+  end
+
+  return "Nothing selected"
+end
+
+--
+-- An Edit item chosen, or the window manager's intent: done, or the notice.
+-- One line said either way, which `tools/run_clipboard.py` reads: silence
+-- is never an answer.
+--
+function window:edit_command(kind)
+  if self:dispatch_edit(kind) then
+    print(("ui: edit %s in %s: done"):format(kind, tostring(self.title)))
+    return true
+  end
+
+  local why = self:edit_refusal(kind)
+
+  print(("ui: edit %s in %s: notice %s"):format(kind, tostring(self.title), why))
+  self:notice(why)
+  return false
+end
 
 --
 -- Hand one of them to whatever has the focus.
@@ -13349,8 +13634,18 @@ local function dispatch_context(self, ev)
     return target.on_context(target, lx, ly) and true or false
   end
 
-  if self.on_context then
-    return self.on_context(self, ev.x, ev.y) and true or false
+  if self.on_context and self.on_context(self, ev.x, ev.y) then return true end
+
+  --
+  -- **Nothing else answered: the Edit items** (`docs/clipboard.md` C2), on
+  -- any text or row that has them, or a window that answers edits. A widget
+  -- that edits takes the focus first, so its items act on what was clicked.
+  --
+  if target and target.edit then self:focus_on(target) end
+
+  if (target and target.edit) or self.on_edit then
+    self:open_menu(self.origin_x + ev.x, self.origin_y + ev.y, self:edit_items())
+    return true
   end
 
   return false
@@ -13583,6 +13878,7 @@ end
 function window:run()
   local decode_key = ui.key_decoder()
 
+  self.in_run = true     -- painted here, so its notice is painted here too
   self:paint()
 
   while self.running do
@@ -13642,6 +13938,9 @@ function window:run()
     -- Something to do on the next pass (`window:soon`): a tick's wait at
     -- most, so it is done promptly and still never inside a paint.
     if self.soon_list and #self.soon_list > 0 then wait = 1 end
+
+    -- A notice showing is taken down on time, an eighth of a second late at most.
+    if self.notice_until then wait = math.min(wait, math.max(1, ui_tick_hz() // 8)) end
 
     local reply = wmproto.poll(self.handle, wait)
 
@@ -13834,7 +14133,8 @@ function window:run()
         -- machine has no Control-C to spare - and what arrives here is the
         -- intent it decided on. So a widget implements `edit`, and never
         -- has to know which keys a board happens to have.
-        if self:dispatch_edit(ev.type) then changed = true end
+        self:edit_command(ev.type)
+        changed = true
       elseif self.on_event then
         --
         -- **Anything else, handed to the application.**
@@ -13868,6 +14168,12 @@ function window:run()
       end
 
       if held and dispatch(self, held) then changed = true end
+    end
+
+    -- The notice's second and a half over (`window:notice`).
+    if self.notice_until and sys.ticks() >= self.notice_until then
+      self.notice_text, self.notice_until = nil, nil
+      changed = true
     end
 
     -- What was asked to be done on this pass (`window:soon`), each once.

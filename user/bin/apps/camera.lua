@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
+-- kosmos: copies nothing
 -- kosmos: icon camera
 -- kosmos: name Camera
 -- kosmos: section Media & Graphics

@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
+-- kosmos: copies nothing
 -- kosmos: icon groove
 -- kosmos: name Groove
 -- kosmos: section Media & Graphics

@@ -3,6 +3,7 @@
 -- and its streets from satellite imagery, drawn by Vulkan (`docs/flight.md`).
 --
 -- kosmos: application
+-- kosmos: copies keys
 -- kosmos: name Flight
 -- kosmos: icon flight
 -- kosmos: section Games

@@ -103,11 +103,15 @@ return function(ctx)
   -- Muted keeps the level and greys the fill, as `levels.html` draws it.
   --
   function osd.show(which, level, muted)
-    if not osd.surface then
-      osd.surface = gfx.surface{ w = osd.W, h = osd.H, shared = true }
+    if not osd.level then
+      osd.level = gfx.surface{ w = osd.W, h = osd.H, shared = true }
 
-      if not osd.surface then return end
+      if not osd.level then return end
     end
+
+    if osd.shown then ctx.add_damage(osd.x, osd.y, osd.w or osd.W, osd.h or osd.H) end
+
+    osd.surface, osd.w, osd.h = osd.level, osd.W, osd.H
 
     local s, w, h = osd.surface, osd.W, osd.H
 
@@ -141,14 +145,50 @@ return function(ctx)
 
     -- Top right, under the bar: where macOS puts it, and where the drawing
     -- does.
-    if osd.shown then ctx.add_damage(osd.x, osd.y, w, h) end
-
     osd.x = ctx.width - w - 14
     osd.y = ctx.reserved_top() + 10
     osd.until_at = sys.ticks() + math.floor(osd.HOLD * osd.HZ)
     osd.shown = true
 
     ctx.add_damage(osd.x, osd.y, w, h)
+  end
+
+  --
+  -- **The clipboard's notice over a window that copies nothing**
+  -- (`docs/clipboard.md`, *Every window answers*): the plate the kit paints
+  -- in its own windows - the window's width less 48, the look's sunken
+  -- colour, 12 px under the header, a second and a half - drawn here for a
+  -- window that has no kit to paint it. The same slot as the level bar,
+  -- since a key shows one or the other: the last one asked for is shown.
+  --
+  function osd.plate(text, x, y, w, fill, ink, radius)
+    local th = gfx.font.h
+    local h = th + 16
+
+    w = math.max(80, w)
+
+    if not osd.board or osd.board_w ~= w or osd.board_h ~= h then
+      osd.board = gfx.surface{ w = w, h = h, shared = true }
+      osd.board_w, osd.board_h = w, h
+
+      if not osd.board then return end
+    end
+
+    if osd.shown then ctx.add_damage(osd.x, osd.y, osd.w or osd.W, osd.h or osd.H) end
+
+    local s = osd.board
+    local tw = gfx.measure(text)
+
+    s:fill(0, 0, w, h, 0x00000000)
+    s:fill_round(0, 0, w, h, fill, radius)
+    s:text(math.max(8, (w - tw) // 2), 8, text, ink, fill)
+
+    osd.surface, osd.w, osd.h = s, w, h
+    osd.x, osd.y = x, y
+    osd.until_at = sys.ticks() + math.floor(1.5 * osd.HZ)
+    osd.shown = true
+
+    ctx.add_damage(x, y, w, h)
   end
 
   -- How opaque it is now: whole until its time is up, then fading to nothing.
@@ -173,7 +213,7 @@ return function(ctx)
     local now = sys.ticks()
 
     if now >= osd.until_at then
-      ctx.add_damage(osd.x, osd.y, osd.W, osd.H)
+      ctx.add_damage(osd.x, osd.y, osd.w or osd.W, osd.h or osd.H)
 
       if osd.alpha(now) == 0 then osd.shown = false end
     end

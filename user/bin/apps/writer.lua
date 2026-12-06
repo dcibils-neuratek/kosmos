@@ -1,4 +1,6 @@
 -- kosmos: application
+-- kosmos: copies text
+-- kosmos: pastes text
 -- kosmos: icon writer
 -- kosmos: name Kosmos Write
 -- kosmos: section Work

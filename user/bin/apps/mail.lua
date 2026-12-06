@@ -1,5 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
+-- kosmos: copies text
+-- kosmos: pastes text
 -- kosmos: icon mail
 -- kosmos: name Mail
 -- kosmos: section Internet
@@ -123,6 +125,10 @@ if not win or not win:surface() then
   print("mail: no window")
   return
 end
+
+-- Select-all is Mail's (every message, or the search's text); the kit
+-- answers the other three with its notice until the list copies (N-series).
+win.takes_edits = { selectall = true }
 
 -- The pointer's moves with no button held, while Mail has focus: a link's
 -- address goes in the status bar before it is pressed (D2).
@@ -1420,6 +1426,9 @@ while win.running do
       if not sheet and not search_focused then
         choose_every()
         dirty = true
+        print("mail: edit selectall: every message chosen")
+      else
+        print("mail: edit selectall: left to the search")
       end
     elseif ev.type == "drop" then
       -- Messages dragged onto a mailbox in the column.

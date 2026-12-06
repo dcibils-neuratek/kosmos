@@ -2,6 +2,7 @@
 -- Bluetooth: turn it on, see what is near, add a keyboard or a mouse, and
 -- look after the ones that are yours.
 -- kosmos: application
+-- kosmos: copies nothing
 -- kosmos: icon app
 -- kosmos: name Bluetooth
 -- kosmos: section System

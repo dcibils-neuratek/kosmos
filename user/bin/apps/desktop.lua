@@ -2,6 +2,7 @@
 -- The desktop: your files, behind everything else.
 --
 -- kosmos: application
+-- kosmos: copies nothing
 -- kosmos: icon desktop
 -- kosmos: name Desktop
 -- kosmos: section none

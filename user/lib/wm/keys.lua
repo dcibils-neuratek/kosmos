@@ -14,8 +14,8 @@ return function(ctx)
     ctx.KEY_TAB, ctx.OUT, ctx.focused_window, ctx.handlers
   local move_window, post, raise, to_focused =
     ctx.move_window, ctx.post, ctx.raise, ctx.to_focused
-  local windows =
-    ctx.windows
+  local windows, edit_key =
+    ctx.windows, ctx.edit_key
 
   local keys = use("/Kosmos/Libraries/keys.lua")
   local prefs = use("/Kosmos/Libraries/prefs.lua")
@@ -972,7 +972,7 @@ return function(ctx)
     local edit = EDIT_KEYS[c]
 
     if edit then
-      post(focused_window(), { type = edit })
+      edit_key(focused_window(), edit, c)
       return
     end
 

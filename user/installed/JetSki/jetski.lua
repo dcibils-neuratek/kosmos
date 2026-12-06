@@ -1,6 +1,8 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- JetSki.
 -- kosmos: application
+-- kosmos: copies text
+-- kosmos: pastes text
 -- kosmos: icon jetski
 -- kosmos: name JetSki
 -- kosmos: section Internet

@@ -1278,6 +1278,8 @@ local CLIP = {
   ep = sys.endpoint(),  -- `/Running/wm/clipboard`, lent to `needs clipboard`
   handlers = {},
   test = sys.boot and sys.boot("opt/kosmos/cliptest") == "1",
+  copies_of = {},       -- a program's path -> its header's `copies` words
+  edited = {},          -- window handle -> when it was last sent an edit intent
 }
 
 local pending_pid = nil
@@ -4997,6 +4999,27 @@ handlers.launch = function(req, who)
   local shares = { ["/Running/wm"] = ep }
   local attrs = remote.ep and fs.getattr(path)
 
+  -- What it copies, as its header says (`docs/clipboard.md`), kept by its
+  -- path so the keys can answer for it without asking anybody (below).
+  -- An application installed on the disk is not in the image, so nobody
+  -- read its header for it: its opening comment read here, as init reads
+  -- its `needs` (`init.lua`), at the launch and never on a key.
+  if type(attrs) == "table" then
+    local copies = attrs.copies
+
+    if copies == nil and attrs.kind ~= "program" then
+      local source = fs.read(path)
+
+      for line in (type(source) == "string" and source:sub(1, 4096) .. "\n" or ""):gmatch("(.-)\n") do
+        if line ~= "" and not line:match("^%-%-") then break end
+
+        copies = copies or line:match("^%-%-%s*kosmos:%s*copies%s+(.-)%s*$")
+      end
+    end
+
+    CLIP.copies_of[path] = copies
+  end
+
   for _, word in ipairs(type(attrs) == "table" and attrs.needs or {}) do
     if word == "desktop" then
       shares["/Running/wm/remote"] = remote.ep
@@ -6700,6 +6723,25 @@ function CLIP.get(req, cap, trusted)
 end
 
 handlers.clip_put = function(req, _, cap) return CLIP.put(req, cap, false) end
+
+-- A window with a loop of its own saying why an edit did nothing
+-- (`wmproto.notice`): drawn only over one just sent the intent or pressed
+-- in, within the second, so no process writes over another's window.
+handlers.clip_notice = function(req)
+  local win = by_handle[tonumber(req.window) or -1]
+  local text = type(req.text) == "string" and req.text:sub(1, 80) or nil
+
+  if not (win and text) then return { ok = false, error = "no such window" } end
+
+  local now = sys.ticks()
+  local at = math.max(CLIP.edited[win.handle] or 0, CLIP.acted[win.handle] or 0)
+
+  if now - at > CLIP.LAPSE then return { ok = false, error = "not asked" } end
+
+  CLIP.plate(win, text)
+  print(("wm: edit notice -> %s: %q"):format(tostring(win.title or win.program), text))
+  return { ok = true }
+end
 handlers.clip_get = function(req, _, cap) return CLIP.get(req, cap, false) end
 handlers.clip_size = function(req) return CLIP.size(req) end
 handlers.clip_kinds = function() local n = CLIP.news() n.ok = true return n end
@@ -8668,8 +8710,61 @@ OUT.lock = use("/Kosmos/Libraries/wm/lock.lua"){
   end,
 }
 
+--
+-- **Control-C, X, V and A for a window that copies nothing**
+-- (`docs/clipboard.md`, decision 6): its header said so, so the intent is
+-- never sent. `copies keys` - Doom, Quake, the Super Nintendo - has the
+-- key as a key, since a game's keys are its own; `copies nothing` has the
+-- kit's notice, drawn here because that window has no kit to draw it. One
+-- line in the log for every intent, which is what `run_clipboard.py`
+-- reads. Answered from a table filled at launch: nothing is asked here.
+--
+function CLIP.edit_key(win, kind, c)
+  local title = win and tostring(win.title or win.program or "?") or "nothing"
+  local copies = win and CLIP.copies_of[win.program or ""]
+  local word = type(copies) == "string" and copies:match("^%s*(%S+)") or nil
+
+  if not win then
+    print(("wm: edit %s -> nothing: no window"):format(kind))
+    return
+  end
+
+  if word == "keys" then
+    print(("wm: edit %s -> %s: a key"):format(kind, title))
+    to_focused(c)
+    return
+  end
+
+  if word == "nothing" then
+    local text = kind == "paste" and (title .. " does not take text")
+                 or kind == "selectall" and "Nothing to select here"
+                 or "Nothing to copy here"
+    CLIP.plate(win, text)
+    print(("wm: edit %s -> %s: nothing, %q"):format(kind, title, text))
+    return
+  end
+
+  post(win, { type = kind })
+  CLIP.edited[win.handle] = sys.ticks()
+  print(("wm: edit %s -> %s: sent"):format(kind, title))
+end
+
+-- The plate over `win`, as `copies nothing` has it above.
+function CLIP.plate(win, text)
+  local top = 0
+
+  if win.headed then
+    local at = OUT.lights_at(win)
+
+    top = at.y * 2 + OUT.BOX
+  end
+
+  osd.plate(text, win.x + 24, win.y + top + 12, win.w - 48, theme.sunken, theme.text, theme.radius.float)
+end
+
 local key = use("/Kosmos/Libraries/wm/keys.lua"){
   EDIT_KEYS = EDIT_KEYS, EDIT_BINDINGS = EDIT_BINDINGS,
+  edit_key = CLIP.edit_key,
   KEY_CTRL_C = KEY_CTRL_C,
   KEY_ESC = KEY_ESC,
   KEY_PREFIX = KEY_PREFIX,

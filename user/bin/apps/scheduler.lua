@@ -1,4 +1,5 @@
 -- kosmos: application
+-- kosmos: copies nothing
 -- kosmos: icon scheduler
 -- kosmos: name Scheduler
 -- kosmos: section System

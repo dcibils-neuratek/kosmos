@@ -268,13 +268,13 @@ function wmproto.copy_kinds(what)
   -- The capability goes with the message and is the window manager's from
   -- there; this process's own is given back either way.
   -- `fs.send` answers a refusal with nil and the window manager's why.
-  local ok, reply, why = pcall(fs.send, clip_door(),
+  local ok, reply, refused = pcall(fs.send, clip_door(),
                                { type = "clip_put", kinds = kinds, windows = mine }, r.cap)
 
   R.free(r)
 
   if not ok then return nil, tostring(reply) end
-  if not reply then return nil, why or "the window manager did not answer" end
+  if not reply then return nil, refused or "the window manager did not answer" end
 
   return reply.bytes
 end
@@ -384,6 +384,18 @@ wmproto.REMOTE = "/Running/wm/remote"
 -- add about where it must be started from. The window manager says the
 -- size first, and the region is made to it.
 --
+--
+-- **The clipboard's notice over a window that runs its own loop**
+-- (`docs/clipboard.md`): the window manager draws the kit's plate over
+-- `handle`, saying `text`, for a second and a half. Taken only for a window
+-- just sent an edit intent, or pressed in, within the second - so nobody
+-- writes over another program's window.
+--
+function wmproto.notice(handle, text)
+  return fs.send(wmproto.WM, { type = "clip_notice", window = handle,
+                               text = tostring(text):sub(1, 80) })
+end
+
 function wmproto.screen()
   local size = fs.send(wmproto.REMOTE, { type = "watch" })
 

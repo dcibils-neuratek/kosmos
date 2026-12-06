@@ -1,5 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
+-- kosmos: copies text
+-- kosmos: pastes text
 -- kosmos: icon remoteterm
 -- kosmos: name Remote Terminal
 -- kosmos: section Internet

@@ -635,6 +635,14 @@ static void fill_attrs(const struct source_entry *e, struct bin_reply *rep)
     copy_word(rep->about, BIN_ABOUT_MAX, (s != NULL) ? s : "",
               (s != NULL) ? n : 0);
 
+    /* What it copies and pastes, as the lines say them (`clipboard.md`). */
+    s = declared(e->text, e->length, "copies", &n);
+    copy_word(rep->copies, BIN_EDIT_MAX, (s != NULL) ? s : "",
+              (s != NULL) ? n : 0);
+    s = declared(e->text, e->length, "pastes", &n);
+    copy_word(rep->pastes, BIN_EDIT_MAX, (s != NULL) ? s : "",
+              (s != NULL) ? n : 0);
+
     /*
      * `needs` is a line of words, and each becomes one entry. A program that
      * declares more than `BIN_NEEDS_MAX` gets the first few, which is the

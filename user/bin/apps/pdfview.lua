@@ -1,4 +1,6 @@
 -- kosmos: application
+-- kosmos: copies text
+-- kosmos: pastes nothing
 -- kosmos: icon pdfview
 -- kosmos: name PDF Viewer
 -- kosmos: section Work
@@ -248,6 +250,10 @@ if not win:surface() then
   print("pdfview: this window did not get a shared surface")
   return
 end
+
+-- Copy and select-all are this window's own selection's; the kit answers
+-- cut and paste with its notice.
+win.takes_edits = { copy = true, selectall = true }
 
 W, H = win.w, win.h
 
@@ -1512,7 +1518,11 @@ end
 function act.copy()
   local text = selected_text()
 
-  if text == "" then return end
+  if text == "" then
+    print("pdfview: copy: nothing selected")
+    win:notice("Nothing selected")
+    return
+  end
 
   local taken = wmproto.copy(text)
 
@@ -1521,7 +1531,11 @@ function act.copy()
 end
 
 function act.select_page()
-  if not doc then return end
+  if not doc then
+    print("pdfview: selected nothing: no document")
+    win:notice("Nothing to select here")
+    return
+  end
 
   local t = text_of(current)
 

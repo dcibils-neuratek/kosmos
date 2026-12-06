@@ -1,6 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- Drives: every drive this machine found, how it is split, and what is on it.
 -- kosmos: application
+-- kosmos: copies nothing
 -- kosmos: icon drives
 -- kosmos: name Drives
 -- kosmos: section System

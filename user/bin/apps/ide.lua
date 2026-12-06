@@ -1,5 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
+-- kosmos: copies text
+-- kosmos: pastes text
 -- kosmos: icon ide
 -- kosmos: name Kosmos IDE
 -- kosmos: section Development

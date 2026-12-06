@@ -73,7 +73,17 @@ Since 0.12.257, in order:
   clipboard` lending `/Running/wm/clipboard`. Suites that copy or read from
   a script boot with `opt/kosmos/cliptest`.
 
-**Next**: Release 1 (`release1.md` 6) - the clipboard C2-C4 (time T2-T5
+- **Clipboard C2** (0.12.279, `testing.md` 18.1184): every window answers
+  Control-A, C, X and V - with the action, or a notice saying why nothing
+  happened. `copies` and `pastes` in all 71 application headers, held by
+  `tools/clipcheck.py` in the host's `lua.ok`; `copies nothing` answered by
+  the window manager's plate, `copies keys` (Doom, Quake, Quake III, the
+  Super Nintendo, Flight, Linux) left as keys; a window with its own loop
+  answered by the kit unless it names the intent in `win.takes_edits`; the
+  Text Editor's hand-made menu gone. `x86-clipboard-1` to `-4` press the
+  four keys in 52 applications.
+
+**Next**: Release 1 (`release1.md` 6) - the clipboard C3-C4 (time T2-T5
 waits on question 16, the ten time decisions; keys K4, Preferences'
 Keyboard page, after phase 1), then Wi-Fi's W2, W7 and W8 and
 Bluetooth's B6 and B3. Waiting on Diego: whether Servers'

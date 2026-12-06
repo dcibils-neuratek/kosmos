@@ -1,5 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
+-- kosmos: copies text
+-- kosmos: pastes text
 -- kosmos: icon texteditor
 -- kosmos: name Text Editor
 -- kosmos: section Work
@@ -538,20 +540,16 @@ local function format_items()
 end
 
 function page:on_context(x, y)
-  local items = {
-    { text = "Cut",        hint = "Ctrl X", on_choose = function() page:edit("cut") end },
-    { text = "Copy",       hint = "Ctrl C", on_choose = function() page:edit("copy") end },
-    { text = "Paste",      hint = "Ctrl V", on_choose = function() page:edit("paste") end },
-    { separator = true },
-  }
+  -- The kit's four Edit rows (`docs/clipboard.md`, C2), greyed as they
+  -- are now, and Format after them where there is something to format.
+  win:focus_on(page)
 
-  -- Format only where there is something to format: plain text has none.
+  local items = win:edit_items()
+
   if markdown then
+    items[#items + 1] = { separator = true }
     items[#items + 1] = { text = "Format", submenu = format_items() }
   end
-
-  items[#items + 1] = { text = "Select All", hint = "Ctrl A",
-                        on_choose = function() page:edit("selectall") end }
 
   win:open_menu(win.origin_x + self.x + x, win.origin_y + self.y + y, items)
   return true

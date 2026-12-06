@@ -857,6 +857,43 @@ moved onto it.
   - The Text Editor's hand-made menu removed.
 
   **Test**: `run_clipboard.py` check 1 over every application.
+
+  **Built** (0.12.279, `testing.md` 18.1184). What was built differs from
+  the plan in these places:
+  - **A fourth header word, `copies keys`**, for decision 6. The window
+    manager posts `rawkey` to every window in front, so it cannot tell a
+    game from what it reads; the header says it instead. Doom, Quake,
+    Quake III, the Super Nintendo, Flight and Linux declare it, and get
+    Control-C, X, V and A as keys with no notice.
+  - **The plate is `window:notice(text)`**, a method. `ui.notice` was
+    already the kit's dialog with a title and a sentence.
+  - **A window with its own loop is answered by the kit too.**
+    `direct_event` takes the intents the application does not name in
+    `win.takes_edits` - PDF Viewer names copy and select-all, Mail
+    select-all, the composer all four - and answers them as `win:run`
+    does. Its plate is drawn by the window manager (`wmproto.notice`,
+    `clip_notice`), which takes it only for a window sent an intent or
+    pressed in within the second, so nobody writes over another program's
+    window.
+  - **The window manager reads `copies` when it launches a program**: from
+    `binfs` for the image, from the file's opening comment for an
+    application installed on the disk. A window started some other way has
+    no entry, and is sent the intent; the kit answers.
+  - **`ui.cards` has no `edit`.** Its children answer. `ui.columns` answers
+    through its list.
+  - **Hand-written rows stay in five files**, each until the step that
+    gives the kit what they copy: Tracker (C5, files), the Terminal, Remote
+    Terminal and Chat (C4, a grid's selection), and PDF Viewer (C6). They
+    are `clipcheck.py`'s `BY_HAND`. Pewter's Edit menu went with Pewter.
+  - **A right click no application answers opens the Edit rows** at the
+    pointer, the field or editor under it given the focus first.
+  - **Drives, Scheduler and System Monitor say `copies nothing`** until C3:
+    their rows are drawn by tables of their own, which have no `edit` yet.
+  - **Check 1 runs over the 52 applications in the image**, in four parts
+    side by side (`x86-clipboard-1` to `-4`). Eleven are left out, each with
+    its reason in `run_clipboard.py` (the strip, the backdrop, the window
+    that never answers on purpose, Shut Down). The eight installed on the
+    disk are held by `clipcheck.py` alone.
 - **C3. A selection on every text.** `ui.selection` lifted out of
   `ui.editor`, the editor its first user, then:
   - `ui.text` and `ui.wrapped`;

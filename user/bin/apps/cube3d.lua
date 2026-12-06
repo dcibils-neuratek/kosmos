@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
+-- kosmos: copies nothing
 -- kosmos: icon cafesa3d
 -- kosmos: name 3D Cube
 -- kosmos: section Demos

@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
+-- kosmos: copies nothing
 -- kosmos: icon bug
 -- kosmos: name Stuck Window
 -- kosmos: section none

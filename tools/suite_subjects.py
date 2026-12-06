@@ -612,6 +612,18 @@ suite("x86-scheduler", "app", ["app:scheduler", "lib:scheduling.lua", "files:ker
 suite("x86-gpu", "core", ["program:gpustat", "program:gpu", "lib:gpu.lua",
                             "program:rendering", "lib:rendering.lua", "driver:display/intelgpu"],
       "run_gpu.py: gpustat, the gpu programs, contexts, the desktop's label and rendering modes with no Intel GPU")
+suite("x86-clipboard-1", "app", ["program:wm", "lib:ui.lua", "lib:wmproto.lua", "lib:wm/keys.lua",
+                                   "lib:wm/osd.lua", "lib:automate.lua"],
+      "run_clipboard.py 1: Control-A, C, X and V answered in a quarter of the applications (clipboard C2)")
+suite("x86-clipboard-2", "app", ["program:wm", "lib:ui.lua", "lib:wmproto.lua", "lib:wm/keys.lua",
+                                   "lib:wm/osd.lua", "lib:automate.lua"],
+      "run_clipboard.py 2: Control-A, C, X and V answered in a quarter of the applications (clipboard C2)")
+suite("x86-clipboard-3", "app", ["program:wm", "lib:ui.lua", "lib:wmproto.lua", "lib:wm/keys.lua",
+                                   "lib:wm/osd.lua", "lib:automate.lua"],
+      "run_clipboard.py 3: Control-A, C, X and V answered in a quarter of the applications (clipboard C2)")
+suite("x86-clipboard-4", "app", ["program:wm", "lib:ui.lua", "lib:wmproto.lua", "lib:wm/keys.lua",
+                                   "lib:wm/osd.lua", "lib:automate.lua"],
+      "run_clipboard.py 4: Control-A, C, X and V answered in a quarter of the applications (clipboard C2)")
 suite("x86-dots", "app", ["app:passwords", "app:shortcuts", "app:bluetooth", "app:launcheredit",
                           "app:reader", "app:machine", "app:mixer", "app:scheduler",
                           "app:sandboxes", "app:preferences", "app:servers", "app:fractal",
