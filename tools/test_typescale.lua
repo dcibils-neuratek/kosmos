@@ -33,6 +33,7 @@ local WANT = {
   small   = { role = "text",    px = 15 },
   page    = { role = "heading", px = 22 },
   display = { role = "title",   px = 28 },
+  figure  = { role = "title",   px = 72 },     -- Weather's temperature (weather.md decision 6)
 }
 
 local roles = {}
@@ -53,7 +54,7 @@ for name, step in pairs(theme.scale) do
   end
 end
 
-check(n == 4, ("%d steps besides body and title, not 4"):format(n))
+check(n == 5, ("%d steps besides body and title, not 5"):format(n))
 -- The radii beside the sizes (`theme.radius`, `docs/hig.md` 2.3): a
 -- control 7, a card 10 as a window is, and what floats 18.
 local R = theme.radius
@@ -188,7 +189,7 @@ if fails > 0 then
   os.exit(1)
 end
 
-print(("PASS: %d checks on the type scale (caption 13, small 15, page 22, display 28 on "
+print(("PASS: %d checks on the type scale (caption 13, small 15, page 22, display 28, figure 72 on "
        .. "their roles; no literal size outside the %d files listed)"):format(checks, (function()
          local k = 0
          for _ in pairs(ALLOWED) do k = k + 1 end

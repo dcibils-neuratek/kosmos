@@ -49321,3 +49321,43 @@ The rest of the gate's ten failures passed again (`test_llmdot_x86` had
 wedged under Rosetta) but for `x86-player` - the tone 993 Hz, not 997 -
 and `x86-film-load`, both sound under a host loaded by six lanes, both
 failing so since 0.12.285 and 0.12.272 (18.1193).
+
+## 18.1195 Weather, the Partition Kit, News' first pieces and Mail's addresses (0.12.291)
+
+Four lanes folded at once. **Weather** (`docs/weather.md` W1-W4): the
+application, `weather.lua` over Open-Meteo, `forecast` at the prompt, the
+line icons, the type scale's 72-point figure, `tiles.poll()` for a find
+that does not wait, and `/Kosmos/Examples/Weather` put together by
+`tools/examples.py` from the app's own files. `x86-weather`, new, boots
+against `weatherpeer.py`: a place found, kept and fetched, a 500 and half
+an answer refused with the last good forecast read, Delete's sheet, and
+the IDE example copied into a project and opened. It first failed for
+two real reasons: the sheet listened for Return as 13 only, and a key
+can arrive as 10, which every other sheet takes; and the check named the
+example's files in another order than the listing gives them. Both
+fixed; 15 of 15. Adding the example also broke `x86-tcc-2`: the eleven
+names' regex refused the guest's carriage return, and its 640 MB disk
+ran full building Mandelbrot after the examples - now 800.
+
+**The Partition Kit** (`user/kits/partition/`): one MBR and GPT reader
+for `drives_decode`, `storage_decode`, `drives`, `diskfs` and `xhci`,
+stricter about a damaged table, and a writer for the installer's I1;
+`test_partition` (host) holds both to hand-built tables, sgdisk's and
+damaged ones. **News N1-N2** (`docs/news.md`): `feeds.lua` reads RSS,
+Atom and JSON Feed, `newsd` keeps the followed feeds eight at a time with
+conditional GETs; `test_feeds.lua` and `x86-news` against `newspeer.py`.
+**Mail R0's address book** (`addresses.lua`, `gather_book`): a new
+message opens at once, its completions gathered behind the window;
+`x86-mail-11` at 10,000 messages and `test_addresses.lua`. That lane
+also changed `run_mail.py` part 3's disk to a `megabytes` it does not
+have, which failed `x86-mail-3` before it booted; put back.
+
+Fixed while folding: Weather's clipboard header said it copies nothing
+though it has a search field (clipcheck), and the installer's Makefile
+diff dropped `intelgpu_aux.c` from the userland list, which failed
+AArch64's link.
+
+The rerun's only other failure was `x86-clipboard-4`, twice, Control-X
+and V landing in Solar System while it opened - the same race as
+0.12.279 and 0.12.287, which nothing here touches. `x86-display-1`, 3 and
+4 passed again.

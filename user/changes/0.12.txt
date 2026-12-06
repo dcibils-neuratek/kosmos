@@ -1,3 +1,10 @@
+0.12.291
+Weather: a new application - the places you keep in the sidebar, each with its sky and temperature; now, the next 48 hours with sunrise and sunset at their minute, the next ten days on one range, and the details in cards; places found by name, added, moved and removed; °C or °F and the other units in the ⋮ menu. The forecast is Open-Meteo's, and `forecast` prints it at the prompt.
+IDE: Weather among the examples - the application and its library as a project, with a README on how it is put together.
+News: the first pieces of the News app, nothing on screen yet - feeds read in RSS, Atom and JSON Feed, and newsd keeping the channels you follow up to date in the background, eight at a time, asking each publisher only for what changed.
+Mail: a new message opens at once however much mail is kept - the addresses it completes are gathered behind the window and arrive as you type.
+Drives: one reader for partition tables everywhere (the Partition Kit), stricter about a damaged table, and ready to write a new one for the installer.
+
 0.12.290
 Appearance: Endeavour, the light look, is the default, and windows cast drop shadows from the start. A machine that already chose a look or the shadows keeps its choice.
 Displays: `gpu edid` reads the monitor's own description on an Intel GPU and lists every resolution and refresh rate it offers - the first step towards choosing them.

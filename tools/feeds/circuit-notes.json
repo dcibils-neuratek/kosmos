@@ -1,0 +1,16 @@
+{
+ "version": "https://jsonfeed.org/version/1",
+ "title": "Circuit Notes",
+ "home_page_url": "https://notes.circuitweekly.example/",
+ "author": {
+  "name": "Ada Mbeki"
+ },
+ "items": [
+  {
+   "id": 42,
+   "url": "https://notes.circuitweekly.example/42",
+   "content_html": "<p>A note with a picture <img src=\"https://notes.circuitweekly.example/p.jpg\"></p>",
+   "date_published": "2026-12-01T12:00:00.250+01:00"
+  }
+ ]
+}

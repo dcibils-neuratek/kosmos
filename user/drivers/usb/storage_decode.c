@@ -18,7 +18,6 @@
 /* `user/include/bytes.h`, by its path from here: the host test compiles this
  * file with nothing on its include path. */
 #include "../../include/bytes.h"
-#include "miniz.h"
 
 #define CBW_SIGNATURE   0x43425355u
 #define CSW_SIGNATURE   0x53425355u
@@ -246,38 +245,4 @@ bool scsi_not_supported(const struct scsi_sense *sense)
     return sense->coded && sense->key == SCSI_KEY_ILLEGAL_REQUEST
            && sense->ascq == 0x00u
            && (sense->asc == 0x20u || sense->asc == 0x24u);
-}
-
-/* miniz's, which the Compress Kit already carries into the same image:
- * a table where this was a bit at a time, and one copy of the checksum. */
-uint32_t storage_crc32(uint32_t crc, const uint8_t *bytes, unsigned n)
-{
-    return (uint32_t)mz_crc32(crc, bytes, n);
-}
-
-/*
- * The CRC is over the header's own size, with its field counted as four zero
- * bytes - carried across the field rather than written into the block, which
- * is the caller's.
- */
-bool gpt_header_at(const uint8_t *block, unsigned size, uint64_t lba)
-{
-    static const uint8_t zero[4];
-    uint32_t length, crc;
-
-    if (size < GPT_HEADER_LEAST || memcmp(block, "EFI PART", 8u) != 0) {
-        return false;
-    }
-
-    length = get_le32(block + 12);
-
-    if (length < GPT_HEADER_LEAST || length > size) {
-        return false;
-    }
-
-    crc = storage_crc32(0, block, 16u);
-    crc = storage_crc32(crc, zero, 4u);
-    crc = storage_crc32(crc, block + 20, length - 20u);
-
-    return crc == get_le32(block + 16) && get_le64(block + 24) == lba;
 }

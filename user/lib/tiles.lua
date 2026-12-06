@@ -16,6 +16,7 @@
 --   local n = tiles.find(words)             a search's number
 --   tiles.found()                           the last search answered, and
 --                                           its HTTP status (0: not asked)
+--   tiles.poll()                            the same, asked of the server now
 --   tiles.places(n, status)                 that search's places: { { name,
 --                                           where, class, rank, lat, lon } },
 --                                           or nil and why
@@ -164,6 +165,16 @@ end
 -- The last search answered, and how: as the last answer to anything said.
 function tiles.found()
   return finding.found, finding.status
+end
+
+-- The same, asked now: for a program that searches and fetches no tiles,
+-- so has no source whose arrivals would say it (Weather).
+function tiles.poll()
+  local said, why = ask(string.pack(REQUEST, OP_ARRIVED, 0, 0, 0, "", table.unpack(ZEROS)))
+
+  if not said then return nil, why end
+
+  return said.found, said.found_status
 end
 
 -- A search's places, once `found` says it was answered, read from where the

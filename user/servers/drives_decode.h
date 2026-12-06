@@ -22,6 +22,7 @@
 #include <stdint.h>
 
 #include "fat_decode.h"
+#include "kits/partition/partition.h"
 
 /*
  * A shown name: 63 bytes and a terminator.
@@ -37,10 +38,11 @@
  * rather than being a reason to refuse the drive. */
 #define DRIVES_PARTS_MAX        32u
 
-/* MBR: the table's first entry, each entry's length, and the signature. */
-#define MBR_TABLE_AT            446u
-#define MBR_ENTRY_BYTES         16u
-#define MBR_ENTRIES             4u
+/* MBR: the table's first entry and each entry's length - the Partition
+ * Kit's, which reads the table (`kits/partition/partition.h`). */
+#define MBR_TABLE_AT            PART_MBR_TABLE_AT
+#define MBR_ENTRY_BYTES         PART_MBR_RECORD_BYTES
+#define MBR_ENTRIES             PART_MBR_RECORDS
 
 /*
  * The partition types that hold a FAT this reads. Microsoft's list; the two
@@ -59,7 +61,7 @@
 #define MBR_TYPE_FAT16_LBA      0x0Eu
 #define MBR_TYPE_EXTENDED       0x05u
 #define MBR_TYPE_EXTENDED_LBA   0x0Fu
-#define MBR_TYPE_GPT_PROTECTIVE 0xEEu
+#define MBR_TYPE_GPT_PROTECTIVE PART_MBR_TYPE_PROTECTIVE
 
 /* Which filesystem a volume holds, as far as this can tell from its first
  * sectors. `FS_KIND_OTHER` is a partition that exists and holds something
@@ -138,33 +140,31 @@ struct drives_part {
  * and `identify` in `drives.c` calls them `FS_KIND_OTHER`, as it does any
  * volume it cannot read. Following the chain is more sectors to
  * read and no drive Diego owns needs it.
+ *
+ * The table is read by the Partition Kit's `part_mbr_read`; this turns its
+ * records into the drive server's partitions.
  */
 unsigned mbr_partitions(const uint8_t *sector, unsigned size,
                         struct drives_part *out, unsigned most);
 
 /* Whether an MBR's table is only a protective entry, which means the drive's
- * real table is the GPT. */
+ * real table is the GPT: `part_mbr_read`'s PART_MBR_PROTECTIVE. */
 bool mbr_is_protective(const uint8_t *sector, unsigned size);
 
 /*
  * The partitions a GPT's entry array names. `entries` is `bytes` of it,
- * `entry_size` and `count` from the header - both are the header's word and
- * are held to something sane here. An entry whose type GUID is all zeroes is
- * unused and skipped; the others carry it, so a caller looking for one kind
- * of partition - `diskfs` for Kosmos's own - reads the table here rather
- * than a second time.
+ * `entry_size` and `count` from the header, which `part_header_check` has
+ * held to the specification. Each slot is the Partition Kit's
+ * `part_entry_decode`: an unused or backwards entry is skipped, and no slot
+ * past `bytes` is read. The others carry both GUIDs, so a caller looking
+ * for one kind of partition - `diskfs` for Kosmos's own - reads the table
+ * here rather than a second time.
  */
 unsigned gpt_partitions(const uint8_t *entries, unsigned bytes,
                         unsigned entry_size, unsigned count,
                         struct drives_part *out, unsigned most);
 
-/*
- * A GUID as it is written out - `8A9DC8A8-83CF-4F7F-962B-43157A68F14A` - from
- * its sixteen bytes as a GPT keeps them: the first three fields
- * little-endian, the last two as they are, upper-case hex. `out` holds 36
- * characters and a terminator.
- */
-void drives_guid_text(const uint8_t guid[16], char out[37]);
+/* A GUID as it is written out is the Partition Kit's `part_guid_text`. */
 
 /*
  * **Whether a partition on a computer's own disk is where a person keeps
@@ -183,13 +183,10 @@ void drives_guid_text(const uint8_t guid[16], char out[37]);
 bool drives_part_is_data(const struct drives_part *p);
 
 /*
- * Where a GPT header says its entry array is, and how it is shaped. False for
- * a header `gpt_header_at` would refuse, or one whose array is too large to
- * be read in one go by the caller's standards - which the caller says with
- * `most_bytes`.
+ * Where a GPT header says its entry array is, and how it is shaped, is the
+ * Partition Kit's: `part_header_check` fills a `struct part_header` and
+ * `part_array_bytes` says how large the array is.
  */
-bool gpt_entry_array(const uint8_t *header, unsigned size, unsigned most_bytes,
-                     uint64_t *at, unsigned *entry_size, unsigned *count);
 
 /*
  * A Kosmos volume is read with `kfs.c`'s own `kfs_super_decode` and

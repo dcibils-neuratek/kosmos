@@ -665,6 +665,10 @@ SUITES = [
     Suite("x86-irc", ["python3", "tools/run_chat.py", X86], x86=True),
     Suite("x86-irc-window", ["python3", "tools/run_chat.py", X86, "--window"], x86=True),
     Suite("x86-irc-login", ["python3", "tools/run_chat.py", X86, "--login"], x86=True),
+    # News's background half (`docs/news.md` N2): `newsd` against feeds
+    # served from this Mac by `newspeer.py` - eight at a time, a 301, the
+    # second look all 304, a new item, a failure moving the next look out.
+    Suite("x86-news", ["python3", "tools/run_news.py", X86], x86=True),
     Suite("x86-transfer", ["python3", "tools/run_transfer.py", X86], x86=True),
     Suite("x86-transfer-window", ["python3", "tools/run_transfer.py", X86, "--window"], x86=True),
     Suite("x86-mail", ["python3", "tools/run_mail.py", X86], x86=True),
@@ -697,6 +701,9 @@ SUITES = [
     Suite("x86-mail-8", ["python3", "tools/run_mail.py", X86, "--part", "8"], x86=True),
     Suite("x86-mail-9", ["python3", "tools/run_mail.py", X86, "--part", "9"], x86=True),
     Suite("x86-mail-10", ["python3", "tools/run_mail.py", X86, "--part", "10"], x86=True),
+    # R0 against the server (`docs/mailrework.md`): 10,000 messages served,
+    # the window over them, and a composer's addresses from the worker.
+    Suite("x86-mail-11", ["python3", "tools/run_mail.py", X86, "--part", "11"], x86=True),
 
     # **smbfs connects, signed and sealed** (`docs/sharing.md` N2 and N4),
     # in one machine on ten Samba peers run as the user on this Mac: 3.1.1
@@ -834,6 +841,7 @@ SUITES = [
     # carried in the image, opened, a tile decoded, drawn and labelled (M3) -
     # and the window as it grows. x86-64 only, for now (`CLAUDE.md`).
     Suite("x86-maps", ["python3", "tools/run_maps.py", X86], x86=True),
+    Suite("x86-weather", ["python3", "tools/run_weather.py", X86], x86=True),
     # **Photo Viewer** (`docs/photos.md` V1-V3): a folder of pictures
     # opened, stepped through, zoomed and shown full screen, its EXIF in the Info panel.
     Suite("x86-photos", ["python3", "tools/run_photos.py", X86], x86=True),

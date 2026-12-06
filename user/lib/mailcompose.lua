@@ -198,7 +198,7 @@ function compose.open(spec)
                              takes_tab = false,   -- Tab moves between the fields, as it did
                              column = 400, ground = theme.window,
                              on_change = function() c:edited() end })
-  c.book = addresses.gather({ c.account and c.account.address })
+  c:gather_book()
   c.send_b = { text = "Send", go = true }
   c.later_b = {}                  -- Send's arrow: Send Later (D4b)
   c.attach_b = { icon = "attachment" }
@@ -210,6 +210,57 @@ function compose.open(spec)
   print(("mail: composer %s open, %s"):format(c.id, c.title))
   c:save()
   return c
+end
+
+--
+-- **The address book, gathered where waiting costs nothing**
+-- (`docs/mailrework.md` R2): `addresses.gather` reads every message's
+-- attributes, which for a mailbox of 10,000 is seconds, and done here it
+-- held the composer's first frame - and Mail's window, whose loop this is -
+-- until it was over. So it is asked of the worker of the window
+-- `compose.asker` names, Mail's own (`win:ask`), and the composer opens
+-- at once with the book the last composer was given, or none; the new one
+-- replaces it when it comes, and what is being typed is completed again.
+-- With no window to ask, it is gathered here, as before.
+--
+compose.asker = nil
+local last_books = {}       -- account's address -> the newest book gathered for it
+
+local GATHER = [[
+local own = ...
+return use("/Kosmos/Libraries/addresses.lua").gather(own).list
+]]
+
+function C:gather_book()
+  local own = { self.account and self.account.address }
+  local w = compose.asker
+
+  if not (w and w.ask and not w.closed) then
+    self.book = addresses.gather(own)
+    return
+  end
+
+  local key = tostring(own[1] or "")
+
+  self.book = last_books[key] or { by = {}, list = {} }
+
+  w:ask(GATHER, own, function(list, why)
+    if not list then
+      print(("mail: composer %s: the addresses were not gathered: %s"):format(self.id, tostring(why)))
+      return
+    end
+
+    -- Kept by the account, since `gather` leaves out the account's own
+    -- address and another account's composer would complete it.
+    last_books[key] = addresses.book(list)
+
+    if self.closed then return end
+
+    self.book = last_books[key]
+    if self.rows[self.focus] and self.rows[self.focus].chips then self:suggest() end
+    self.dirty = true
+    print(("mail: composer %s has %d addresses"):format(self.id, #list))
+  end, "addresses")
 end
 
 --

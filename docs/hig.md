@@ -400,7 +400,7 @@ Text that needs to be larger or smaller takes a step of the type scale
 | heading | 18 | heading, semibold | the label above a group |
 | page | 22 | heading, semibold | a page's own heading |
 | display | 28 | title, semibold | one large figure or name |
-| figure | 56 | title, light | the one reading a window exists to show - Weather's temperature (agreed 6 December 2026, `weather.md` decision 6; to be added to `theme.scale` with Weather's W1) |
+| figure | 56 (72 on the machine) | title, semibold | the one reading a window exists to show - Weather's temperature (agreed 6 December 2026, `weather.md` decision 6; in `theme.scale` since Weather's W3). The drawings' 56, carried by the 1.30 every size crosses with (`theme.lua`), as the table's other sizes are the machine's |
 
 Drawn with `ui.type("small")`. A step follows the look's face for its
 role, and its size is the same in every look. The monospace face keeps

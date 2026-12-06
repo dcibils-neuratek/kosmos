@@ -36,8 +36,6 @@
 #define SCSI_SENSE_LENGTH       18u     /* fixed format, bytes 0 to 17 */
 #define SCSI_CAPACITY_10_LENGTH 8u
 
-#define GPT_HEADER_LEAST        92u
-
 /*
  * **A command block wrapper** around `cdb` (Bulk-Only 1.0 5.1): its signature,
  * `tag`, the `length` of data expected, the direction, the LUN and the command
@@ -119,20 +117,10 @@ const char *scsi_sense_key_name(unsigned key);
 bool scsi_not_supported(const struct scsi_sense *sense);
 
 /*
- * CRC-32 as zlib computes it - reflected, polynomial EDB88320h - carried on
- * from `crc`, which is 0 to start.
+ * A GPT header at block 1 or at the end is the Partition Kit's to read:
+ * `part_header_check` (`kits/partition/partition.h`). It was here, as
+ * `gpt_header_at` with a CRC-32 of its own beside it, until the kit became
+ * the one reader of a partition table (`docs/installer.md` I1).
  */
-uint32_t storage_crc32(uint32_t crc, const uint8_t *bytes, unsigned n);
-
-/*
- * Whether `block`, `size` bytes read from block `lba`, holds a GUID partition
- * table's header by the checks the UEFI specification gives: its signature, a
- * header size from 92 bytes to the block's, its CRC-32 over that size with the
- * field itself taken as zero, and MyLBA the block it was read from. The
- * partition entries' CRC is not checked here, because they are not in this
- * block. Those are the checks as `tools/mkusb_image.py` already writes to
- * them; a copy of the specification was not read for this.
- */
-bool gpt_header_at(const uint8_t *block, unsigned size, uint64_t lba);
 
 #endif

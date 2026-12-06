@@ -9,62 +9,33 @@
  * Two tables, and they are not the same kind of thing. An MBR is four fixed
  * entries in the drive's first sector, written before anyone expected a drive
  * over 2 TB. A GPT is a header naming an array somewhere else, with a CRC
- * over both. `storage_decode.c` already holds a GPT header to the UEFI
- * specification's checks; this reads the array it points at.
+ * over both. Both are read by the Partition Kit (`kits/partition/`), the
+ * one reader of either in the system; this turns what it found into the
+ * drive server's partitions.
  */
 
 #include <string.h>
 #include <strings.h>
 
 #include "drives_decode.h"
-#include "drivers/usb/storage_decode.h"
 
 /* `user/include/bytes.h`, by its path from here, which the host test's
  * include path reaches as well as the image's. */
 #include "../include/bytes.h"
 
-/*
- * The MBR's signature, which is the same two bytes a FAT boot sector ends
- * with - so this says "there is a table here", never "this is not a FAT
- * volume". A volume with no partition table at all has 0x55 0xAA too, and
- * `tools/test_fat.py` builds exactly that case.
- */
-static bool mbr_signed(const uint8_t *sector, unsigned size)
-{
-    return size >= 512u && sector[510] == 0x55u && sector[511] == 0xAAu;
-}
-
 bool mbr_is_protective(const uint8_t *sector, unsigned size)
 {
-    unsigned i, live = 0, protective = 0;
-
-    if (!mbr_signed(sector, size)) {
-        return false;
-    }
-
-    for (i = 0; i < MBR_ENTRIES; i++) {
-        const uint8_t *e = sector + MBR_TABLE_AT + i * MBR_ENTRY_BYTES;
-
-        if (get_le32(e + 12) == 0u) {
-            continue;           /* no sectors: an empty slot */
-        }
-
-        live++;
-
-        if (e[4] == MBR_TYPE_GPT_PROTECTIVE) {
-            protective++;
-        }
-    }
-
-    return live > 0 && live == protective;
+    return part_mbr_read(sector, size, NULL) == PART_MBR_PROTECTIVE;
 }
 
 unsigned mbr_partitions(const uint8_t *sector, unsigned size,
                         struct drives_part *out, unsigned most)
 {
+    struct part_mbr mbr;
     unsigned i, found = 0;
+    int kind = part_mbr_read(sector, size, &mbr);
 
-    if (!mbr_signed(sector, size) || out == NULL || most == 0) {
+    if (out == NULL || most == 0) {
         return 0;
     }
 
@@ -74,71 +45,38 @@ unsigned mbr_partitions(const uint8_t *sector, unsigned size,
      * as a volume would put the entire drive in `/Drives` beside the real
      * partitions on it.
      */
-    if (mbr_is_protective(sector, size)) {
+    if (kind == PART_MBR_NONE || kind == PART_MBR_PROTECTIVE) {
         return 0;
     }
 
     for (i = 0; i < MBR_ENTRIES && found < most; i++) {
-        const uint8_t *e = sector + MBR_TABLE_AT + i * MBR_ENTRY_BYTES;
-        uint32_t first = get_le32(e + 8);
-        uint32_t sectors = get_le32(e + 12);
+        const struct part_mbr_record *r = &mbr.record[i];
 
-        /* An entry of no sectors is an empty slot however its other fields
-         * read, which is the one thing every partition table agrees on. */
-        if (sectors == 0u) {
-            continue;
+        if (r->blocks == 0u) {
+            continue;           /* an empty slot */
         }
 
-        out[found].first = first;
-        out[found].sectors = sectors;
-        out[found].type = e[4];
+        out[found].first = r->first;
+        out[found].sectors = r->blocks;
+        out[found].type = r->type;
         out[found].gpt = false;
         out[found].has_guid = false;
-
-        for (unsigned b = 0; b < 16u; b++) {
-            out[found].guid[b] = 0u;
-            out[found].type_guid[b] = 0u;
-        }
+        memset(out[found].guid, 0, 16u);
+        memset(out[found].type_guid, 0, 16u);
         found++;
     }
 
     return found;
 }
 
-void drives_guid_text(const uint8_t guid[16], char out[37])
-{
-    static const char hex[] = "0123456789ABCDEF";
-    static const unsigned order[16] = { 3, 2, 1, 0, 5, 4, 7, 6,
-                                        8, 9, 10, 11, 12, 13, 14, 15 };
-    unsigned i, at = 0;
-
-    for (i = 0; i < 16u; i++) {
-        if (i == 4u || i == 6u || i == 8u || i == 10u) {
-            out[at++] = '-';
-        }
-
-        out[at++] = hex[guid[order[i]] >> 4];
-        out[at++] = hex[guid[order[i]] & 15u];
-    }
-
-    out[at] = '\0';
-}
-
 bool drives_part_is_data(const struct drives_part *p)
 {
-    /* EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, as a GPT keeps it: the first
-     * three fields little-endian, the last two as written. */
-    static const uint8_t basic_data[16] = {
-        0xA2, 0xA0, 0xD0, 0xEB, 0xE5, 0xB9, 0x33, 0x44,
-        0x87, 0xC0, 0x68, 0xB6, 0xB7, 0x26, 0x99, 0xC7,
-    };
-
     if (p == NULL) {
         return false;
     }
 
     if (p->gpt) {
-        return memcmp(p->type_guid, basic_data, 16) == 0;
+        return memcmp(p->type_guid, PART_TYPE_BASIC_DATA, 16) == 0;
     }
 
     switch (p->type) {
@@ -150,113 +88,29 @@ bool drives_part_is_data(const struct drives_part *p)
     }
 }
 
-bool gpt_entry_array(const uint8_t *header, unsigned size, unsigned most_bytes,
-                     uint64_t *at, unsigned *entry_size, unsigned *count)
-{
-    uint64_t where;
-    uint32_t entries, each;
-
-    if (header == NULL || size < GPT_HEADER_LEAST) {
-        return false;
-    }
-
-    /* PartitionEntryLBA at 72, NumberOfPartitionEntries at 80,
-     * SizeOfPartitionEntry at 84 - the same fields the Lua walk in
-     * `user/bin/programs/sticks.lua` reads at 73, 81 and 85, one-based. */
-    where = get_le64(header + 72);
-    entries = get_le32(header + 80);
-    each = get_le32(header + 84);
-
-    /*
-     * Held to something sane before it becomes a length to read. A header is
-     * bytes from a drive somebody else formatted, and every one of these is
-     * used to size a read: 128 is the specification's minimum entry, and an
-     * array larger than the caller will read in one go is refused rather than
-     * half-read, because half an array is a drive with partitions missing and
-     * nothing to say so.
-     */
-    if (where == 0u || entries == 0u || each < 128u || each > 4096u) {
-        return false;
-    }
-
-    if ((uint64_t)entries * (uint64_t)each > (uint64_t)most_bytes) {
-        return false;
-    }
-
-    if (at != NULL) {
-        *at = where;
-    }
-
-    if (entry_size != NULL) {
-        *entry_size = each;
-    }
-
-    if (count != NULL) {
-        *count = entries;
-    }
-
-    return true;
-}
-
-/* An entry whose type GUID is sixteen zero bytes is unused (UEFI 5.3.3). */
-static bool gpt_entry_used(const uint8_t *e)
-{
-    unsigned i;
-
-    for (i = 0; i < 16u; i++) {
-        if (e[i] != 0u) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
 unsigned gpt_partitions(const uint8_t *entries, unsigned bytes,
                         unsigned entry_size, unsigned count,
                         struct drives_part *out, unsigned most)
 {
     unsigned i, found = 0;
 
-    if (entries == NULL || out == NULL || most == 0
-        || entry_size < 128u || count == 0u) {
+    if (entries == NULL || out == NULL || most == 0) {
         return 0;
     }
 
     for (i = 0; i < count && found < most; i++) {
-        const uint8_t *e = entries + (uint64_t)i * entry_size;
-        uint64_t first, last;
+        struct part_entry e;
 
-        /* Only as far as the bytes really given, whatever the header claimed
-         * the array holds. */
-        if ((uint64_t)(i + 1u) * entry_size > (uint64_t)bytes) {
-            break;
-        }
-
-        if (!gpt_entry_used(e)) {
+        if (!part_entry_decode(entries, bytes, entry_size, i, &e)) {
             continue;
         }
 
-        /* StartingLBA at 32, EndingLBA at 40, and the end is inclusive. */
-        first = get_le64(e + 32);
-        last = get_le64(e + 40);
-
-        if (last < first) {
-            continue;           /* a backwards partition is not one */
-        }
-
-        out[found].first = first;
-        out[found].sectors = last - first + 1u;
+        out[found].first = e.first;
+        out[found].sectors = e.last - e.first + 1u;
         out[found].type = 0u;
         out[found].gpt = true;
-
-        /* PartitionTypeGUID at 0 and UniquePartitionGUID at 16 (UEFI
-         * 5.3.3). */
-        for (unsigned b = 0; b < 16u; b++) {
-            out[found].type_guid[b] = e[b];
-            out[found].guid[b] = e[16 + b];
-        }
-
+        memcpy(out[found].type_guid, e.type, 16u);
+        memcpy(out[found].guid, e.guid, 16u);
         out[found].has_guid = true;
         found++;
     }

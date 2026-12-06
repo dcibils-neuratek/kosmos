@@ -157,36 +157,13 @@ static const unsigned char kosmos_type[16] = {
 
 static void test_gpt(void)
 {
-    unsigned char header[512];
     unsigned char entries[512];
     struct drives_part parts[DRIVES_PARTS_MAX];
-    uint64_t at = 0;
-    unsigned each = 0, count = 0, n;
+    unsigned n;
     char text[37];
 
-    memset(header, 0, sizeof(header));
-    memcpy(header, "EFI PART", 8);
-    put64(header + 72, 2u);             /* PartitionEntryLBA */
-    put32(header + 80, 4u);             /* NumberOfPartitionEntries */
-    put32(header + 84, 128u);           /* SizeOfPartitionEntry */
-
-    check(gpt_entry_array(header, sizeof(header), 65536u, &at, &each, &count),
-          "a GPT header names its entry array");
-    check(at == 2u && each == 128u && count == 4u,
-          "the array's place, entry size and count are read");
-
-    /* An array larger than the caller will read is refused whole, rather
-     * than half-read into a drive with partitions missing. */
-    put32(header + 80, 1000000u);
-    check(!gpt_entry_array(header, sizeof(header), 65536u, &at, &each, &count),
-          "an entry array too large to read in one go is refused");
-    put32(header + 80, 4u);
-
-    /* An entry smaller than the specification's minimum is not one. */
-    put32(header + 84, 64u);
-    check(!gpt_entry_array(header, sizeof(header), 65536u, &at, &each, &count),
-          "an entry size below 128 bytes is refused");
-    put32(header + 84, 128u);
+    /* Where the header says the array is, and the header's own checks, are
+     * the Partition Kit's: `tools/test_partition.c`. */
 
     memset(entries, 0, sizeof(entries));
 
@@ -231,10 +208,10 @@ static void test_gpt(void)
 
     /* Written out as a person and `diskfs` read one: the first three
      * fields turned round, upper-case, the dashes where they go. */
-    drives_guid_text(parts[0].type_guid, text);
+    part_guid_text(parts[0].type_guid, text);
     check(strcmp(text, "8A9DC8A8-83CF-4F7F-962B-43157A68F14A") == 0,
           "a type GUID is written out as the specification spells it");
-    drives_guid_text(unique_guid, text);
+    part_guid_text(unique_guid, text);
     check(strcmp(text, "BA231D95-9576-4349-A359-1D3FD2B045D8") == 0,
           "a unique GUID is written out the same way");
 
@@ -437,7 +414,7 @@ static void test_names(void)
  * (`drives_part_is_data`): only Windows' own volume is a person's, and the
  * rest - the firmware's, Microsoft's reserved, recovery, Kosmos's `/Home` -
  * are the machine's. The type GUIDs as the specification spells them, put
- * into a GPT's byte order here by reading them back with `drives_guid_text`.
+ * into a GPT's byte order here by reading them back with `part_guid_text`.
  */
 static void put_type(struct drives_part *p, const char *text)
 {
@@ -458,7 +435,7 @@ static void put_type(struct drives_part *p, const char *text)
         at += 2;
     }
 
-    drives_guid_text(p->type_guid, back);
+    part_guid_text(p->type_guid, back);
     check(strcmp(back, text) == 0, "a type GUID put in the GPT's byte order reads back");
 }
 

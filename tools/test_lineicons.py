@@ -126,6 +126,17 @@ def main():
 
     named = {"%s-%d.png" % (n, s) for n in icons for s in lineicons.SIZES}
 
+    # And the sky large, for Weather's Now card: each at its own four sizes.
+    for name in lineicons.BIG:
+        check(name in icons, "%s is drawn large and is not in the list" % name)
+
+        for size in lineicons.BIG_SIZES:
+            got = os.path.exists(os.path.join(out, "%s-%d.png" % (name, size))) \
+                and picture(os.path.join(out, "%s-%d.png" % (name, size)))
+            check(bool(got) and got[:4] == (size, size, 8, 6),
+                  "%s: no %d-pixel picture - run tools/lineicons.py" % (name, size))
+            named.add("%s-%d.png" % (name, size))
+
     for path in sorted(glob.glob(os.path.join(out, "*.png"))):
         check(os.path.basename(path) in named,
               "%s is in assets/icons/line/ and the list does not name it"

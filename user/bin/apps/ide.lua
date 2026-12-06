@@ -2808,8 +2808,9 @@ local KINDS = {
   -- cube3d to show how it can be done in Lua vS C code"), from
   -- `/Kosmos/Examples` (`tools/examples.py`).
   { id = "examples", name = "Examples", root = "/Kosmos/Examples",
-    what = "To learn from: TinyGL's own demos in C, and one cube in Lua and in C to compare.",
+    what = "To learn from: a whole application, TinyGL's own demos in C, and one cube in Lua and in C to compare.",
     templates = {
+      { "Weather",   "Weather",     "The Weather application and its library: HTTP, the place finder, a window of cards." },
       { "CubeLua",   "Cube in Lua", "The maths in Lua, the triangle fill in C: look at its time a frame." },
       { "CubeC",     "Cube in C",   "The same cube with all of it in C - the same time, measured beside it." },
       { "GLGears",   "GL Gears",    "Brian Paul's gears, the oldest OpenGL demo there is: TinyGL, in C." },

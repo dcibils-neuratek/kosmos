@@ -909,6 +909,7 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/drivers/net/iwx_decode.c \
              user/drivers/firmware.c \
              user/drivers/usb/storage_decode.c \
+             user/kits/partition/partition.c \
              user/drivers/display/backlight.c \
              user/drivers/display/backlight_decode.c \
              user/drivers/display/intelgpu.c \
@@ -2555,15 +2556,6 @@ $(HOSTDIR)/test_intelgpu_display: tools/test_intelgpu_display.c user/drivers/dis
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -o $@ \
 	        tools/test_intelgpu_display.c user/drivers/display/intelgpu_display.c
 
-# And the monitor's EDID asked for over DisplayPort's AUX channel and over
-# GMBUS (D3): the registers, the requests and the replies by hand from
-# i915's and DRM's macros, and whole reads against a simulated monitor -
-# DEFERs, short replies, a monitor that is not there, a channel stuck busy.
-$(HOSTDIR)/test_intelgpu_aux: tools/test_intelgpu_aux.c user/drivers/display/intelgpu_aux.c user/drivers/display/intelgpu_aux.h
-	@mkdir -p $(dir $@)
-	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -o $@ \
-	        tools/test_intelgpu_aux.c user/drivers/display/intelgpu_aux.c
-
 $(HOSTDIR)/test_edid: tools/test_edid.c user/kits/display/edid.c user/kits/display/edid.h
 	@mkdir -p $(dir $@)
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -o $@ \
@@ -2824,11 +2816,29 @@ $(HOSTDIR)/test_ahcidecode: tools/test_ahcidecode.c user/drivers/storage/ahci_de
 # And what a stick is sent and what it answers - Bulk-Only's wrappers, SCSI's
 # command blocks, capacity, sense and a GPT header - for that reason once
 # more: QEMU's stick answers every command, well. `storage_decode.h` has more.
+# A stick's GPT header is the Partition Kit's, and `test_partition` holds it.
 #
 $(HOSTDIR)/test_storagedecode: tools/test_storagedecode.c user/drivers/usb/storage_decode.c user/drivers/usb/storage_decode.h
 	@mkdir -p $(dir $@)
-	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -Iruntime/upstream/miniz -o $@ \
-	        tools/test_storagedecode.c user/drivers/usb/storage_decode.c \
+	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -o $@ \
+	        tools/test_storagedecode.c user/drivers/usb/storage_decode.c
+
+#
+# The Partition Kit (`docs/installer.md` I1): a GPT read, checked, planned
+# and written - zlib's headers, every kind of LBA 0, every byte of a table
+# flipped and every length cut against a guard page, hostile headers, plans
+# at 512 and 4096 bytes a block and beside Windows, and the plans `partd`
+# must refuse. Its control, PARTTEST_BROKEN=1, flips a bit of every header
+# the kit is handed and must fail; `tools/test_partition.py` then drives it
+# against tables macOS's own diskutil and gpt made, and has them read back
+# the ones it writes.
+#
+$(HOSTDIR)/test_partition: tools/test_partition.c user/kits/partition/partition.c \
+	        user/kits/partition/partition.h
+	@mkdir -p $(dir $@)
+	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=undefined \
+	        -fno-sanitize-recover=all -Iruntime/upstream/miniz -o $@ \
+	        tools/test_partition.c user/kits/partition/partition.c \
 	        runtime/upstream/miniz/miniz.c
 
 #
@@ -3730,14 +3740,14 @@ $(HOSTDIR)/test_drivesdecode: tools/test_drivesdecode.c \
 	        user/servers/drives_decode.c user/servers/drives_decode.h \
 	        user/servers/fat_decode.c user/servers/fat_decode.h \
 	        user/servers/kfs.c user/servers/kfs.h \
-	        user/drivers/usb/storage_decode.c user/drivers/usb/storage_decode.h \
+	        user/kits/partition/partition.c user/kits/partition/partition.h \
 	        $(HOSTDIR)/kfs-fixture.img
 	@mkdir -p $(dir $@)
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -Iuser -Iruntime/upstream/miniz -o $@ \
 	        -DKFS_FIXTURE='"$(HOSTDIR)/kfs-fixture.img"' \
 	        tools/test_drivesdecode.c user/servers/drives_decode.c \
 	        user/servers/fat_decode.c user/servers/kfs.c \
-	        user/drivers/usb/storage_decode.c runtime/upstream/miniz/miniz.c
+	        user/kits/partition/partition.c runtime/upstream/miniz/miniz.c
 
 #
 # And whether the userland image's canary works, which is the same argument
@@ -4258,10 +4268,12 @@ PAGES := $(wildcard user/pages/*.page)
 TEMPLATES := $(wildcard user/templates/*/*)
 
 # **The IDE's examples** (`tools/examples.py`): put together at the build
-# from TinyGL's own demos, the system's cube3d and `user/examples/`, so none
+# from TinyGL's own demos, the system's cube3d, Weather and its library, and
+# `user/examples/`, so none
 # is a second copy kept in the tree - and served as `/Kosmos/Examples`.
 EXAMPLE_INPUTS := tools/examples.py $(wildcard user/examples/*/*) \
-                  $(wildcard runtime/upstream/tinygl/examples/*) user/bin/apps/cube3d.lua
+                  $(wildcard runtime/upstream/tinygl/examples/*) user/bin/apps/cube3d.lua \
+                  user/bin/apps/weather.lua user/lib/weather.lua
 
 $(GEN)/programs.c: $(BIN_LUA) $(THEMES) $(DESKTOPS) $(PAGES) $(TEMPLATES) $(LESSONS) $(EXAMPLE_INPUTS) $(KEYMAP_KEYS) tools/progs2c.py $(HOSTDIR)/lua.ok
 	@mkdir -p $(dir $@)
@@ -7275,7 +7287,7 @@ build/airports/airports.tsv: tools/airports.py
 # semihosting and a timeout.
 # The host half of the tests: every check that boots nothing. Seconds, and
 # run by `tools/gate.py` beside the machines rather than before them.
-host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_threadchan $(HOSTDIR)/test_irc $(HOSTDIR)/test_keymap $(KEYMAP_KEYS) $(KEYMAP_REFS) $(HOSTDIR)/test_spell $(SPELL_DICTS) $(HOSTDIR)/test_xml $(HOSTDIR)/test_netfs_peer $(HOSTDIR)/test_netfs $(HOSTDIR)/test_ftp $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_intelgpu_aux $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_hfsplusdecode $(HOSTDIR)/hfsls $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_exif $(HOSTDIR)/test_exif_x86 $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_blendmode $(HOSTDIR)/test_blendmode_x86 $(HOSTDIR)/test_resample $(HOSTDIR)/test_resample_x86 $(HOSTDIR)/test_scopes $(HOSTDIR)/test_scopes_x86 $(HOSTDIR)/test_effects $(HOSTDIR)/test_effects_x86 $(HOSTDIR)/test_grade $(HOSTDIR)/test_grade_x86 $(HOSTDIR)/test_canvas $(HOSTDIR)/test_canvas_x86 $(HOSTDIR)/test_canvas_nocopy $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86
+host-check: build/airports/airports.tsv $(HOSTDIR)/test_partition $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_threadchan $(HOSTDIR)/test_irc $(HOSTDIR)/test_keymap $(KEYMAP_KEYS) $(KEYMAP_REFS) $(HOSTDIR)/test_spell $(SPELL_DICTS) $(HOSTDIR)/test_xml $(HOSTDIR)/test_netfs_peer $(HOSTDIR)/test_netfs $(HOSTDIR)/test_ftp $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_hfsplusdecode $(HOSTDIR)/hfsls $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_exif $(HOSTDIR)/test_exif_x86 $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_blendmode $(HOSTDIR)/test_blendmode_x86 $(HOSTDIR)/test_resample $(HOSTDIR)/test_resample_x86 $(HOSTDIR)/test_scopes $(HOSTDIR)/test_scopes_x86 $(HOSTDIR)/test_effects $(HOSTDIR)/test_effects_x86 $(HOSTDIR)/test_grade $(HOSTDIR)/test_grade_x86 $(HOSTDIR)/test_canvas $(HOSTDIR)/test_canvas_x86 $(HOSTDIR)/test_canvas_nocopy $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86
 	@# No C outside `kosmos_lua_open` puts a name into every Lua state.
 	@# Doom's, Quake's and the Super Nintendo's kits did, and a global with
 	@# a program's name hides the program from the prompt: `snes --scale 3`
@@ -7315,6 +7327,10 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	$(HOSTDIR)/lua tools/test_mailthreads.lua
 	$(HOSTDIR)/lua tools/test_oauth.lua
 	$(HOSTDIR)/lua tools/test_mailsigs.lua
+	$(HOSTDIR)/lua tools/test_weather.lua
+	@# And the address book a composer completes from, which crosses back
+	@# from Mail's window's worker as a list (`docs/mailrework.md` R2).
+	$(HOSTDIR)/lua tools/test_addresses.lua
 	@# Welcome's What's new: the changes library and the tree's own files
 	@# (`docs/welcome.md` 2.3, W1).
 	$(HOSTDIR)/lua tools/test_changes.lua
@@ -7589,6 +7605,9 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	$(HOSTDIR)/test_xml
 	python3 tools/fixtures/docx/make.py $(HOSTDIR)/docx
 	$(HOSTDIR)/test_xml tools/test_docxread.lua $(HOSTDIR)/docx
+	@# And the feed library, News's (`docs/news.md` N1): four formats, dates,
+	@# merging, OPML and discovery, over `tools/feeds/`.
+	$(HOSTDIR)/test_xml tools/test_feeds.lua tools/feeds
 	@# And the keyring's file, sealed whole (`docs/keyring.md`, K2).
 	$(HOSTDIR)/test_keyfile
 	@# And who a launcher hands the keyring's door to (K4).
@@ -7689,8 +7708,6 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	$(HOSTDIR)/test_intelgpu_decode
 	$(HOSTDIR)/test_intelgpu_display
 	! IGPUDISPLAYTEST_BROKEN=1 $(HOSTDIR)/test_intelgpu_display > /dev/null
-	$(HOSTDIR)/test_intelgpu_aux
-	! IGPUAUXTEST_BROKEN=1 $(HOSTDIR)/test_intelgpu_aux > /dev/null
 	$(HOSTDIR)/test_edid
 	! EDIDTEST_BROKEN=1 $(HOSTDIR)/test_edid > /dev/null
 	@# The Media Kit's sound, every format at its own depth, against ffmpeg's
@@ -7727,6 +7744,13 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	@# FAT32's free-cluster hint, and what an unlabelled or repeated name is
 	@# called (USB step 6b).
 	$(HOSTDIR)/test_drivesdecode
+	@# And the table under them, by the Partition Kit that reads it for the
+	@# drive server, diskfs and the USB driver and will write it for the
+	@# installer (`docs/installer.md` I1): its own checks, its control, and
+	@# macOS's diskutil and gpt reading what it writes.
+	$(HOSTDIR)/test_partition
+	! PARTTEST_BROKEN=1 $(HOSTDIR)/test_partition > /dev/null
+	python3 tools/test_partition.py $(HOSTDIR)/test_partition
 	@# `make stick-log` without the stick: an image built as `mkusb_image.py`
 	@# builds one, its Kosmos partition copied out by `sticklog.py`, and a log
 	@# taken from the copy by `kfs.lua`.

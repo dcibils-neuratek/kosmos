@@ -3801,10 +3801,12 @@ static void first_blocks(struct controller *c, struct device *d,
     failed = read_block(c, d, s, 1u, capacity.block_size, &status, line);
 
     if (failed == NULL && status == BOT_PASSED) {
-        primary = gpt_header_at(stick_block, capacity.block_size, 1u);
+        primary = part_header_check(stick_block, capacity.block_size, 1u,
+                                    capacity.blocks, NULL) == PART_OK;
         failed = read_block(c, d, s, end, capacity.block_size, &status, line);
         backup = failed == NULL && status == BOT_PASSED
-                 && gpt_header_at(stick_block, capacity.block_size, end);
+                 && part_header_check(stick_block, capacity.block_size, end,
+                                      capacity.blocks, NULL) == PART_OK;
     }
 
     if (failed == NULL && status != BOT_PASSED) {

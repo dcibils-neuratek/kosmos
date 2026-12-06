@@ -9,9 +9,8 @@
  * it prefers, and can lose count. So those are built here a byte at a time.
  * The wrappers are laid out from Bulk-Only 1.0's Tables 5.1 and 5.2; the
  * command blocks and answers from Seagate's SCSI Commands Reference Manual,
- * Rev. J; QEMU's own answers from `hw/scsi/scsi-disk.c`. The two GPT headers
- * were written by Python's `zlib` and `struct`, as `tools/mkusb_image.py`
- * writes them, so the CRC they carry is not this project's C.
+ * Rev. J; QEMU's own answers from `hw/scsi/scsi-disk.c`. A stick's GPT
+ * header is the Partition Kit's, and `tools/test_partition.c` holds it.
  *
  * Same split as `tools/test_usbdecode.c`, for the same reason.
  */
@@ -57,15 +56,6 @@ static void csw(uint8_t *b, uint32_t signature, uint32_t tag, uint32_t residue,
     b[12] = status;
 }
 
-/* A header's size set to `length`, and its CRC computed again with the field
- * zero - so a check on the size is not also a check on the CRC. */
-static void reseal(uint8_t *block, uint32_t length)
-{
-    put32le(block + 12, length);
-    put32le(block + 16, 0);
-    put32le(block + 16, storage_crc32(0, block, length));
-}
-
 /* INQUIRY for 36 bytes with tag 12345678h, LUN 0, from Table 5.1 by hand. */
 static const uint8_t inquiry_cbw[BOT_CBW_LENGTH] = {
     0x55, 0x53, 0x42, 0x43,             /* dCBWSignature, 43425355h */
@@ -78,35 +68,10 @@ static const uint8_t inquiry_cbw[BOT_CBW_LENGTH] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
-/* A primary header at block 1 of a 32768-block disk, its backup at 32767:
- * first usable 34, last usable 32734, a disk GUID of 00h to 0Fh, and 128
- * empty entries of 128 bytes. */
-static const uint8_t gpt_primary[GPT_HEADER_LEAST] = {
-    0x45, 0x46, 0x49, 0x20, 0x50, 0x41, 0x52, 0x54, 0x00, 0x00, 0x01, 0x00,
-    0x5c, 0x00, 0x00, 0x00, 0xe7, 0xdc, 0x4b, 0xb8, 0x00, 0x00, 0x00, 0x00,
-    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x7f, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x22, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0xde, 0x7f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03,
-    0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
-    0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00,
-    0x80, 0x00, 0x00, 0x00, 0x86, 0xd2, 0x54, 0xab,
-};
-
-static const uint8_t gpt_backup[GPT_HEADER_LEAST] = {
-    0x45, 0x46, 0x49, 0x20, 0x50, 0x41, 0x52, 0x54, 0x00, 0x00, 0x01, 0x00,
-    0x5c, 0x00, 0x00, 0x00, 0x59, 0x8d, 0xbd, 0x41, 0x00, 0x00, 0x00, 0x00,
-    0xff, 0x7f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x22, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0xde, 0x7f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03,
-    0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
-    0xdf, 0x7f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00,
-    0x80, 0x00, 0x00, 0x00, 0x86, 0xd2, 0x54, 0xab,
-};
-
 int main(void)
 {
     uint8_t cdb[16], cbw[BOT_CBW_LENGTH], status[BOT_CSW_LENGTH];
-    uint8_t untouched[BOT_CBW_LENGTH], block[512];
+    uint8_t untouched[BOT_CBW_LENGTH];
     struct scsi_capacity cap;
     struct scsi_sense sense;
     uint32_t residue;
@@ -359,57 +324,8 @@ int main(void)
           "ILLEGAL REQUEST with no additional sense code sent was taken as a "
           "command the stick does not do");
 
-    /* ---- CRC-32 and a GPT header ---- */
-
-    check(storage_crc32(0, (const uint8_t *)"123456789", 9) == 0xCBF43926u,
-          "CRC-32 of \"123456789\" is not CBF43926h, its check value");
-
-    check(storage_crc32(storage_crc32(0, (const uint8_t *)"1234", 4),
-                        (const uint8_t *)"56789", 5) == 0xCBF43926u,
-          "CRC-32 carried across two calls is not the CRC of both");
-
-    memset(block, 0, sizeof(block));
-    memcpy(block, gpt_primary, sizeof(gpt_primary));
-    check(gpt_header_at(block, 512, 1),
-          "the primary header zlib wrote is not a header at block 1");
-
-    check(!gpt_header_at(block, 512, 32767),
-          "the primary header was taken for the one at block 32767: MyLBA was "
-          "not checked");
-
-    memset(block, 0, sizeof(block));
-    memcpy(block, gpt_backup, sizeof(gpt_backup));
-    check(gpt_header_at(block, 512, 32767) && !gpt_header_at(block, 512, 1),
-          "the backup header is not a header at block 32767, and only there");
-
-    block[40] ^= 1;
-    check(!gpt_header_at(block, 512, 32767),
-          "a header with its first usable block changed passed its CRC");
-
-    memset(block, 0, sizeof(block));
-    memcpy(block, gpt_primary, sizeof(gpt_primary));
-    reseal(block, 512);
-    check(gpt_header_at(block, 512, 1),
-          "a header whose size is the whole block was refused: the size is "
-          "the header's to say, from 92 up");
-
-    reseal(block, 91);
-    check(!gpt_header_at(block, 512, 1),
-          "a header of 91 bytes was taken, with a CRC over those 91");
-
-    put32le(block + 12, 513);
-    check(!gpt_header_at(block, 512, 1),
-          "a header larger than its block was taken");
-
-    reseal(block, 92);
-    block[0] = 'e';
-    reseal(block, 92);
-    check(!gpt_header_at(block, 512, 1),
-          "\"eFI PART\" was taken for the signature");
-
-    memset(block, 0, sizeof(block));
-    check(!gpt_header_at(block, 512, 0) && !gpt_header_at(block, 91, 1),
-          "an empty block, or 91 bytes, was taken for a header");
+    /* CRC-32 and a GPT header were read here; they are the Partition
+     * Kit's now, and `tools/test_partition.c` holds them. */
 
     all = 1;
 
@@ -424,8 +340,7 @@ int main(void)
     if (fails == 0) {
         printf("PASS: %d checks on what a stick is sent and answers (Bulk-Only "
                "wrappers, SCSI command blocks, capacity, sense in both formats, "
-               "a command the stick does not do, and a GPT header's CRC and "
-               "place).\n", checks);
+               "and a command the stick does not do).\n", checks);
         return 0;
     }
 

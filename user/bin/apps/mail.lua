@@ -130,6 +130,10 @@ end
 -- answers the other three with its notice until the list copies (N-series).
 win.takes_edits = { selectall = true }
 
+-- A composer's address book is gathered on this window's worker, never in
+-- this loop (`docs/mailrework.md` R2, `mailcompose.lua`'s `gather_book`).
+compose.asker = win
+
 -- The pointer's moves with no button held, while Mail has focus: a link's
 -- address goes in the status bar before it is pressed (D2).
 wmproto.track(win.handle, true)

@@ -256,7 +256,53 @@ ICONS = {
     "openwith":   ("app-window", None),
     "pin":        ("map-pin", None),
     "exitfull":   ("minimize", None),
+
+    # Weather (`docs/weather.html`, `weather.md` 3.3): the sky by WMO's
+    # codes, day and night - clear is `brightness`'s sun and `moon` above,
+    # overcast `cloudy` - and the details' cards: wind and its arrow,
+    # humidity, pressure, sunrise and sunset, visibility, rain, the feel of
+    # it, air quality; Show in Maps, Units, and Refresh's two arrows.
+    "sun":            ("sun", None),
+    "cloud-sun":      ("cloud-sun", None),
+    "cloud-moon":     ("cloud-moon", None),
+    "cloudy":         ("cloudy", None),
+    "cloud-drizzle":  ("cloud-drizzle", None),
+    "cloud-rain":     ("cloud-rain", None),
+    "cloud-snow":     ("cloud-snow", None),
+    "cloud-lightning": ("cloud-lightning", None),
+    "cloud-fog":      ("cloud-fog", None),
+    "cloud-hail":     ("cloud-hail", None),
+    "cloud-sun-rain": ("cloud-sun-rain", None),
+    "cloud-moon-rain": ("cloud-moon-rain", None),
+    "wind":           ("wind", None),
+    "droplet":        ("droplet", None),
+    "gauge":          ("gauge", None),
+    "sunrise":        ("sunrise", None),
+    "sunset":         ("sunset", None),
+    "eye":            ("eye", None),
+    "thermometer":    ("thermometer", None),
+    "umbrella":       ("umbrella", None),
+    "leaf":           ("leaf", None),
+    "map":            ("map", None),
+    "ruler":          ("ruler", None),
+    "refresh":        ("refresh-cw", None),
+    "moveup":         ("arrow-up", None),
+    "movedown":       ("arrow-down", None),
 }
+
+#
+# **And the sky large**, for Weather's Now card: its one picture is 64 in
+# the drawing, and a line drawn at 15 and blown up is a smear - so these
+# are drawn again at 64 and at what 64 points comes to at 125, 150 and 200
+# per cent, each from its vectors with a finer line (Lucide's 2 would be a
+# heavy stroke at 64; the drawing's is 1.6). `gc:line_icon` asks for a
+# size by name, and the paint path finds the scaled one as it does for 15.
+#
+BIG = ("sun", "moon", "cloud", "cloud-sun", "cloud-moon", "cloudy", "cloud-drizzle",
+       "cloud-rain", "cloud-snow", "cloud-lightning", "cloud-fog", "cloud-hail",
+       "cloud-sun-rain", "cloud-moon-rain")
+BIG_SIZES = (64, 80, 96, 128)
+BIG_WIDTH = "1.6"
 
 # The ones drawn filled as well as stroked - Lucide's shapes are outlines,
 # and a star that says yes is a solid one.
@@ -278,19 +324,27 @@ def body(lucide):
 STEP = 40          # one cell per icon on the sheet, wider than the largest
 
 
-def sheet(size):
+def step(size):
+    """A cell on the sheet: 40, or wider for the large ones."""
+    return max(STEP, size + 8)
+
+
+def sheet(size, names=None, line=None):
     """One page with every icon at `size`, in a row, black on nothing."""
     cells = []
+    chosen = sorted(names or ICONS)
 
     # Lucide's own attributes - a 24 box, lines of 2 with round ends and
     # joins - in black, since only the coverage is kept.
-    for i, (name, (lucide, width)) in enumerate(sorted(ICONS.items())):
+    for i, name in enumerate(chosen):
+        lucide, width = ICONS[name]
+        width = line or width
         cells.append(
             '<svg style="position:absolute;left:%dpx;top:0" width="%d" '
             'height="%d" viewBox="0 0 24 24" fill="%s" stroke="#000" '
             'stroke-width="%s" stroke-linecap="round" '
             'stroke-linejoin="round">%s</svg>'
-            % (i * STEP, size, size, "#000" if name in FILLED else "none",
+            % (i * step(size), size, size, "#000" if name in FILLED else "none",
                width or "2", body(lucide)))
 
     return ('<!doctype html><html><head><style>html,body{margin:0;'
@@ -386,18 +440,21 @@ def main():
     # the one place that removes them when the tool is done.
     tmp = scratch.directory("lineicons")
 
-    for size in SIZES:
+    runs = [(size, names, None) for size in SIZES]
+    runs += [(size, sorted(BIG), BIG_WIDTH) for size in BIG_SIZES]
+
+    for size, names, line in runs:
         page = os.path.join(tmp, "sheet%d.html" % size)
         shot = os.path.join(tmp, "sheet%d.png" % size)
 
         with open(page, "w") as f:
-            f.write(sheet(size))
+            f.write(sheet(size, names, line))
 
         subprocess.run([CHROME, "--headless=new", "--disable-gpu",
                         "--hide-scrollbars",
                         "--force-device-scale-factor=1",
                         "--default-background-color=00000000",
-                        "--window-size=%d,%d" % (len(names) * STEP, size),
+                        "--window-size=%d,%d" % (len(names) * step(size), size),
                         "--screenshot=" + shot, "file://" + page],
                        stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=True)
@@ -406,11 +463,11 @@ def main():
 
         for i, name in enumerate(names):
             write_mask(os.path.join(OUT, "%s-%d.png" % (name, size)),
-                       size, rows, i * STEP)
+                       size, rows, i * step(size))
             written += 1
 
     print("lineicons: %d icons at %s pixels into %s"
-          % (len(names), ", ".join(map(str, SIZES)),
+          % (len(ICONS), ", ".join(map(str, SIZES + BIG_SIZES)),
              os.path.relpath(OUT, ROOT)))
     return 0 if written else 1
 

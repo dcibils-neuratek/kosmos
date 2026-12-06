@@ -1126,6 +1126,13 @@ theme.roles = { "ui", "title", "text", "mono", "heading", "label" }
 --   title     18   = `title`        semibold
 --   page      22   the heading face a page's own heading
 --   display   28   the title face   one large figure or name
+--   figure    72   the title face   the one reading a window exists to show
+--
+-- **Figure is the drawing's 56**, Weather's temperature now (`weather.md`
+-- decision 6, agreed 6 December 2026), carried across by the one number
+-- that converts a drawing's size into this one (1.30, below) - as `text`
+-- is the drawings' 13.85 at 18. Written as 56 here it would be a third
+-- smaller than the page it was agreed on.
 --
 -- **A step is a size on a role's face, not a face of its own.** It follows
 -- whatever face the role has in the look, and its size is the same in
@@ -1143,6 +1150,7 @@ theme.scale = {
   small   = { role = "text",    px = 15 },
   page    = { role = "heading", px = 22 },
   display = { role = "title",   px = 28 },
+  figure  = { role = "title",   px = 72 },
 }
 
 --

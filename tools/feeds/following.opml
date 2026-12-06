@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="1.0">
+<head><title>Exported from another reader</title></head>
+<body>
+  <outline text="Technology" title="Technology">
+    <outline type="rss" text="Circuit Weekly" title="Circuit Weekly" xmlUrl="https://circuitweekly.example/rss/index.xml" htmlUrl="https://circuitweekly.example"/>
+    <outline type="rss" text="Circuit Notes" xmlUrl="https://notes.circuitweekly.example/feed.json"/>
+  </outline>
+  <outline text="Uruguay">
+    <outline type="rss" text="Meridian Post" xmlUrl="https://meridianpost.example/feeds/articles/" category="/Uruguay/Montevideo"/>
+    <outline type="rss" text="The Harbour Light" xmlUrl="https://harbour-light.example/rss/" category="World"/>
+    <outline type="rss" text="Meridian Post again" xmlUrl="https://meridianpost.example/feeds/articles/"/>
+  </outline>
+  <outline type="rss" text="Not a web address" xmlUrl="file:///etc/passwd"/>
+</body>
+</opml>

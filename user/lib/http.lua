@@ -94,6 +94,38 @@ function http.split(text)
            port = tonumber(port) or (scheme == "https" and 443 or 80) }
 end
 
+--
+-- **A caller's headers as lines of the head**, in the order of their names
+-- so the same table writes the same bytes. Only a name of token characters
+-- (RFC 9110 5.6.2) and a value with no control character in it, and none
+-- of the head this file writes itself, so a value from somewhere else - an
+-- ETag a server sent - cannot end the head early or say a second thing.
+--
+local OWN = { host = true, ["user-agent"] = true, accept = true, ["accept-encoding"] = true,
+              ["content-type"] = true, ["content-length"] = true, ["transfer-encoding"] = true,
+              connection = true }
+
+function http.headers(t)
+  if type(t) ~= "table" then return "" end
+
+  local names = {}
+
+  for k, v in pairs(t) do
+    if type(k) == "string" and k:match("^[%w!#$%%&'*+%-.^_`|~]+$") and not OWN[k:lower()]
+       and type(v) == "string" and #v <= 1024 and not v:find("[%c]") then
+      names[#names + 1] = k
+    end
+  end
+
+  table.sort(names)
+
+  local out = {}
+
+  for _, k in ipairs(names) do out[#out + 1] = k .. ": " .. t[k] .. "\r\n" end
+
+  return table.concat(out)
+end
+
 -- Four numbers under 256, as the four bytes the Network Kit takes; nil for
 -- a name, and nil and why for four numbers that are not an address.
 local numbers = netstream.numbers
@@ -294,6 +326,11 @@ end
 --   opts.anchors     certificates in DER to trust besides the others
 --   opts.name        the name to hold the certificate to and send, for an
 --                    address given by number (`fetch --name`)
+--   opts.headers     more of the request's head, `{ ["If-None-Match"] = etag }`:
+--                    a feed asked for again only if it changed (`feeds.lua`).
+--                    A name that is not a token, or a value with a line break
+--                    in it, is left out, so nothing handed here can add a
+--                    line of its own (`http.headers`)
 --   opts.pause       called with the connection where this would wait for it;
 --                    `http.get_many` passes one that yields to its scheduler,
 --                    and takes one itself, called where it would wait for
@@ -335,9 +372,10 @@ local function exchange(parts, opts, conn, stream, key, was_kept, how)
                       opts.type or "application/x-www-form-urlencoded", #sending)
                 or ""
   local request = ("%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\n"
-                   .. "Accept: text/html, */*\r\nAccept-Encoding: gzip\r\n%s\r\n")
+                   .. "Accept: text/html, */*\r\nAccept-Encoding: gzip\r\n%s%s\r\n")
                   :format(opts.method or "GET", parts.path, opts.name or parts.hostport,
-                          http.agent(), extra) .. (opts.method == "POST" and sending or "")
+                          http.agent(), extra, http.headers(opts.headers))
+                  .. (opts.method == "POST" and sending or "")
   local sent, moved = 0, sys.ticks()
 
   while sent < #request and not quiet_for(moved) do
@@ -636,7 +674,10 @@ end
 
 --
 -- **Several at once** (`roadmap.md` 6zz g): `http.get_many(addresses [,
--- opts])` -> a list of `{ reply, why, how }` in the same order.
+-- opts])` -> a list of `{ reply, why, how }` in the same order. An address
+-- may be `{ address = "...", headers = { ... } }`, its own headers in
+-- place of `opts.headers`: each feed asked for again with what its own
+-- server said last time (`newsd`).
 --
 -- gnu.org's page waited, it did not work: twelve pictures in a row, each a
 -- lookup, a connection and a handshake to a server across an ocean, and the
@@ -679,7 +720,15 @@ function http.get_many(addresses, opts)
       for k, v in pairs(opts or {}) do mine[k] = v end
 
       mine.pause = function(conn) coroutine.yield(conn) end
-      job.co = coroutine.create(function() return http.get(job.address, mine) end)
+
+      local address = job.address
+
+      if type(address) == "table" and address.address then
+        mine.headers = address.headers or mine.headers
+        address = address.address
+      end
+
+      job.co = coroutine.create(function() return http.get(address, mine) end)
       step(job)
     end
   end

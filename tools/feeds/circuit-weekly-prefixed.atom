@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?><a:feed
+	xmlns:a="http://www.w3.org/2005/Atom"
+	xmlns:thr="http://purl.org/syndication/thread/1.0"
+	xml:lang="en-US"
+	>
+	<a:title type="text">Circuit Weekly</a:title>
+	<a:subtitle type="text">Circuit Weekly is about technology and how it makes us feel.</a:subtitle>
+	<a:updated>2026-12-06T19:11:59+00:00</a:updated>
+	<a:link rel="alternate" type="text/html" href="https://circuitweekly.example" />
+	<a:id>https://circuitweekly.example/rss/index.xml</a:id>
+	<a:link rel="self" type="application/atom+xml" href="https://circuitweekly.example/rss/index.xml" />
+	<a:icon>https://platform.circuitweekly.example/rss-large.png?w=150&amp;h=150&amp;crop=1</a:icon>
+		<a:entry>
+			<a:author>
+				<a:name>Terrence O’Byrne</a:name>
+			</a:author>
+			<a:title type="html"><![CDATA[A shop for assistants, inside the phone&#8217;s store]]></a:title>
+			<a:link rel="alternate" type="text/html" href="https://circuitweekly.example/ai/1051081/assistant-store" />
+			<a:id>https://circuitweekly.example/?p=1051081</a:id>
+			<a:updated>2026-12-06T14:11:59-05:00</a:updated>
+			<a:published>2026-12-06T14:11:59-05:00</a:published>
+			<a:category scheme="https://circuitweekly.example" term="AI" /><a:category scheme="https://circuitweekly.example" term="Phones" /><a:category scheme="https://circuitweekly.example" term="AI" />
+			<a:summary type="html"><![CDATA[The latest suggests the company might go further, essentially bundling [&#8230;]]]></a:summary>
+			<a:content type="html">
+				<![CDATA[
+<figure>
+<img alt="" data-caption="" src="https://platform.circuitweekly.example/uploads/store.jpg?quality=90&amp;strip=all" />
+<figcaption>Photo: Circuit Weekly</figcaption></figure>
+<p>We know the company is racing to turn its assistant into something that acts.</p>
+				]]>
+			</a:content>
+		</a:entry>
+		<a:entry>
+			<a:author><a:name>Ada Mbeki</a:name></a:author>
+			<a:title type="text">Why 2 &lt; 3 matters for chips</a:title>
+			<a:link href="/chips/1051070/two-less-than-three" />
+			<a:id>tag:circuitweekly.example,2026:1051070</a:id>
+			<a:updated>2026-12-06T10:00:00Z</a:updated>
+			<a:content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Smaller <em>is</em> faster.</p><img src="pictures/die.png" width="640"/></div></a:content>
+		</a:entry>
+		<a:entry>
+			<a:title>Third entry, no date that reads</a:title>
+			<a:link rel="alternate" href="https://circuitweekly.example/third" />
+			<a:id>https://circuitweekly.example/third</a:id>
+			<a:updated>yesterday-ish</a:updated>
+		</a:entry>
+</a:feed>

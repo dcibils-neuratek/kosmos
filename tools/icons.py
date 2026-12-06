@@ -626,6 +626,23 @@ icon("clock", "Clock", SHADOW
      '<circle cx="12" cy="12" r="9" fill="%s"/><circle cx="12" cy="12" r="6.5" fill="%s" stroke-width="1"/>'
      '<path d="M12 12V7.5M12 12l3 2" fill="none" stroke-width="1.5"/>' % (AMBER[1], PAPER))
 
+# Weather (`docs/weather.md`): the sun half behind a cloud, the forecast's
+# commonest sky - its rays in the sun's darker tone, the cloud lit from
+# the upper left like every other shape here.
+CLOUD = "M14 38h20.5a8.5 8.5 0 0 0 1.2-16.9A11 11 0 0 0 14.6 23.5 7.3 7.3 0 0 0 14 38z"
+icon("weather", "Weather", SHADOW
+     + "".join('<path d="M%.2f %.2fL%.2f %.2f" stroke="%s" stroke-width="2.2" fill="none"/>'
+               % (18 + 12 * math.cos(a), 17 + 12 * math.sin(a), 18 + 15.5 * math.cos(a),
+                  17 + 15.5 * math.sin(a), AMBER[2])
+               for a in (math.pi * (0.75 + k / 4.0) for k in range(5)))
+     + '<circle cx="18" cy="17" r="9" fill="%s"/>' % YELLOW
+     + '<path d="M12.5 14a6 6 0 0 1 5-4" stroke="#fff" stroke-width="1.6" fill="none"/>'
+     + '<path d="%s" fill="%s"/>' % (CLOUD, PAPER)
+     + '<path d="M16 36.2h18.5a6.6 6.6 0 0 0 6.6-6.6" stroke="%s" stroke-width="2.2" fill="none"/>' % PAPER_SHADE
+     + '<path d="M19.5 22.5a8.6 8.6 0 0 1 7.5-3.6" stroke="#fff" stroke-width="1.6" fill="none"/>',
+     '<circle cx="9" cy="8.5" r="5" fill="%s"/>' % YELLOW
+     + '<path d="M7 19.5h10.5a4.3 4.3 0 0 0 .5-8.5A5.6 5.6 0 0 0 7.3 12 3.8 3.8 0 0 0 7 19.5z" fill="%s"/>' % PAPER)
+
 GAUGE_ARC = "M8 33a16 16 0 1 1 32 0"
 icon("sysbench", "System Benchmark", SHADOW
      + '<path d="M4 33a20 20 0 1 1 40 0v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" fill="%s"/>' % DARK[1]

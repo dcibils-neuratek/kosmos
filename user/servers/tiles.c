@@ -918,6 +918,8 @@ static void answer(const struct message *in, struct message *out)
     case TILES_OP_ARRIVED: {
         uint32_t from = rq->since;
 
+        if (rq->source == 0) break;             /* a search's state alone */
+
         if ((s = named(rq, rp)) == NULL) return;
 
         if (s->arrived_seq - from > ARRIVED_KEPT) from = s->arrived_seq - ARRIVED_KEPT;

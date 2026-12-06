@@ -41,7 +41,7 @@
 #include "ntfsproto.h"
 #include "kfs.h"
 #include "progcount.h"
-#include "drivers/usb/storage_decode.h"
+#include "kits/partition/partition.h"
 #include "init/say.h"
 
 /* The two halves of the volume list must agree about how long a name is, and
@@ -443,23 +443,37 @@ static unsigned partitions_of(uint32_t unit, uint64_t drive_blocks,
     }
 
     if (mbr_is_protective(region, SECTOR)) {
-        uint64_t at = 0;
-        unsigned each = 0, count = 0, need;
+        struct part_header h;
+        uint64_t bytes;
+        unsigned need;
 
+        /*
+         * The header held to the specification by the Partition Kit. The
+         * drive's size is not handed to it: a stick image written to a
+         * larger stick keeps its backup where the image ended, and is read.
+         * An array larger than one transfer is refused whole rather than
+         * half read.
+         */
         if (!read_sectors(unit, 1u, 1u)
-            || !gpt_header_at(region, SECTOR, 1u)
-            || !gpt_entry_array(region, SECTOR, BLOCK_TRANSFER_MOST,
-                                &at, &each, &count)) {
+            || part_header_check(region, SECTOR, 1u, 0u, &h) != PART_OK) {
             return 0;
         }
 
-        need = (unsigned)(((uint64_t)each * count + SECTOR - 1u) / SECTOR);
+        bytes = part_array_bytes(&h);
 
-        if (need == 0u || need > REGION_SECTORS || !read_sectors(unit, at, need)) {
+        if (bytes > BLOCK_TRANSFER_MOST) {
             return 0;
         }
 
-        found = gpt_partitions(region, need * SECTOR, each, count, out, most);
+        need = (unsigned)((bytes + SECTOR - 1u) / SECTOR);
+
+        if (need == 0u || need > REGION_SECTORS
+            || !read_sectors(unit, h.array_lba, need)) {
+            return 0;
+        }
+
+        found = gpt_partitions(region, need * SECTOR, h.entry_size, h.slots,
+                               out, most);
     } else {
         found = mbr_partitions(region, SECTOR, out, most);
     }

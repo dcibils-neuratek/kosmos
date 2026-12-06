@@ -4,6 +4,7 @@
 --
 --   local addresses = use("/Kosmos/Libraries/addresses.lua")
 --   local book = addresses.gather()            every account's kept mail
+--   addresses.book(book.list)                  the book again from its list alone
 --   addresses.match(book, "pri", 6)            -> { { name =, address =, count = }, ... }
 --
 -- **Read from the mail itself**, not kept beside it: each message `maild`
@@ -88,6 +89,28 @@ function addresses.gather(own)
     if e then
       e.count = -1
       book.by[e.address] = nil
+    end
+  end
+
+  return book
+end
+
+--
+-- **A book from its list**: what `gather` returns, made again from the
+-- list a worker sent back - a copy across states does not keep `by` and
+-- `list` pointing at the same entries, so `by` is made here. An entry
+-- left out (the account's own, `count` -1) stays left out.
+--
+function addresses.book(list)
+  local book = { by = {}, list = {} }
+
+  for _, e in ipairs(type(list) == "table" and list or {}) do
+    if type(e) == "table" and type(e.address) == "string" then
+      local entry = { name = tostring(e.name or ""), address = e.address,
+                      count = tonumber(e.count) or 0 }
+
+      book.list[#book.list + 1] = entry
+      if entry.count >= 0 then book.by[entry.address] = entry end
     end
   end
 

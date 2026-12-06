@@ -36,7 +36,9 @@
 #define TILES_OP_WANT     2u
 
 /* Which tiles of `source` have come since `since` - each written to the
- * cache, or known not to exist (a 404: the sea, beyond the world's data). */
+ * cache, or known not to exist (a 404: the sea, beyond the world's data).
+ * With `source` 0, no tiles: only `found`, for a program that searches for
+ * places and fetches no tiles (Weather, `docs/weather.md` W4). */
 #define TILES_OP_ARRIVED  3u
 
 /* A place looked up by name (`docs/maps.md` M6e): `u.url` the words, as a

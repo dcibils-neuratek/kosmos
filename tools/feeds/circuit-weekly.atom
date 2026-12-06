@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?><feed
+	xmlns="http://www.w3.org/2005/Atom"
+	xmlns:thr="http://purl.org/syndication/thread/1.0"
+	xml:lang="en-US"
+	>
+	<title type="text">Circuit Weekly</title>
+	<subtitle type="text">Circuit Weekly is about technology and how it makes us feel.</subtitle>
+	<updated>2026-12-06T19:11:59+00:00</updated>
+	<link rel="alternate" type="text/html" href="https://circuitweekly.example" />
+	<id>https://circuitweekly.example/rss/index.xml</id>
+	<link rel="self" type="application/atom+xml" href="https://circuitweekly.example/rss/index.xml" />
+	<icon>https://platform.circuitweekly.example/rss-large.png?w=150&amp;h=150&amp;crop=1</icon>
+		<entry>
+			<author>
+				<name>Terrence O’Byrne</name>
+			</author>
+			<title type="html"><![CDATA[A shop for assistants, inside the phone&#8217;s store]]></title>
+			<link rel="alternate" type="text/html" href="https://circuitweekly.example/ai/1051081/assistant-store" />
+			<id>https://circuitweekly.example/?p=1051081</id>
+			<updated>2026-12-06T14:11:59-05:00</updated>
+			<published>2026-12-06T14:11:59-05:00</published>
+			<category scheme="https://circuitweekly.example" term="AI" /><category scheme="https://circuitweekly.example" term="Phones" /><category scheme="https://circuitweekly.example" term="AI" />
+			<summary type="html"><![CDATA[The latest suggests the company might go further, essentially bundling [&#8230;]]]></summary>
+			<content type="html">
+				<![CDATA[
+<figure>
+<img alt="" data-caption="" src="https://platform.circuitweekly.example/uploads/store.jpg?quality=90&amp;strip=all" />
+<figcaption>Photo: Circuit Weekly</figcaption></figure>
+<p>We know the company is racing to turn its assistant into something that acts.</p>
+				]]>
+			</content>
+		</entry>
+		<entry>
+			<author><name>Ada Mbeki</name></author>
+			<title type="text">Why 2 &lt; 3 matters for chips</title>
+			<link href="/chips/1051070/two-less-than-three" />
+			<id>tag:circuitweekly.example,2026:1051070</id>
+			<updated>2026-12-06T10:00:00Z</updated>
+			<content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Smaller <em>is</em> faster.</p><img src="pictures/die.png" width="640"/></div></content>
+		</entry>
+		<entry>
+			<title>Third entry, no date that reads</title>
+			<link rel="alternate" href="https://circuitweekly.example/third" />
+			<id>https://circuitweekly.example/third</id>
+			<updated>yesterday-ish</updated>
+		</entry>
+</feed>

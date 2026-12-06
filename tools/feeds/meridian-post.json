@@ -1,0 +1,40 @@
+{
+ "version": "https://jsonfeed.org/version/1.1",
+ "title": "Meridian Post - JSON",
+ "home_page_url": "https://meridianpost.example/",
+ "feed_url": "https://meridianpost.example/feed.json",
+ "icon": "https://meridianpost.example/icon.png",
+ "language": "es-UY",
+ "authors": [
+  {
+   "name": "Redacción"
+  }
+ ],
+ "items": [
+  {
+   "id": "mp-2001",
+   "url": "https://meridianpost.example/2026/12/rambla/",
+   "title": "La rambla tendrá ciclovía en 2027",
+   "summary": "Doce kilómetros, de punta a punta.",
+   "content_html": "<p>Doce kilómetros, de punta a punta, separados del tránsito.</p>",
+   "image": "/media/rambla.jpg",
+   "date_published": "2026-12-06T09:12:00-03:00",
+   "tags": [
+    "Ciudad",
+    "Movilidad"
+   ],
+   "authors": [
+    {
+     "name": "Martín Sosa"
+    }
+   ]
+  },
+  {
+   "id": "mp-2002",
+   "url": "https://meridianpost.example/2026/12/lluvia/",
+   "title": "Alerta amarilla por lluvias",
+   "content_text": "Inumet emitió una alerta <amarilla> para el sur.",
+   "date_modified": "2026-12-06T08:00:00Z"
+  }
+ ]
+}

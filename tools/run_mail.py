@@ -1119,12 +1119,15 @@ PICTURE_WIDE = ("From: Picture Post <pictures@example.net>\r\n"
                 "<img width=\"1456\" height=\"819\" src=\"http://10.0.2.2:9/biggest.png\"></td></tr></table>\r\n").encode()
 
 
-def mail_window(image, deliver, kept, said, prepare=None):
+def mail_window(image, deliver, kept, said, prepare=None, megabytes=32, times=None, seconds=None):
     """Mail on the desktop against the peer on this Mac, an account added
     through Add Account as a person adds one - a telnet session is not
     handed Mail's passwords, rightly - and `deliver` in its Inbox first,
     oldest first. What parts 4 and 5 stand on; on a failure the machine and
-    the peer are stopped before it is raised."""
+    the peer are stopped before it is raised. `megabytes` is the disk's
+    size; `times`, a table to put when the account was added and when its
+    Inbox was kept, by this Mac's clock, and `seconds` how long any one
+    wait may take (part 11)."""
     import importlib
     import random
     import re
@@ -1147,7 +1150,7 @@ def mail_window(image, deliver, kept, said, prepare=None):
 
     disk = os.path.join(work, "disk.img")
     subprocess.run([os.path.join(ROOT, "build", "host", "lua"),
-                    os.path.join(HERE, "kfs.lua"), "create", disk, "32",
+                    os.path.join(HERE, "kfs.lua"), "create", disk, str(megabytes),
                     os.path.join(work, "ca.der") + ":/Home/Preferences/Authorities/test.der",
                     undo_off(work)],
                    check=True, capture_output=True, cwd=ROOT)
@@ -1159,6 +1162,8 @@ def mail_window(image, deliver, kept, said, prepare=None):
 
     telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
     guest = S.boot(image, telnet, web)
+    if seconds:
+        guest.timeout = seconds
     who = mailpeer.USER
     w = types.SimpleNamespace(guest=guest, peer=peer, who=who, R=R, imap_port=imap_port,
                               smtp_port=smtp_port)
@@ -1207,8 +1212,14 @@ def mail_window(image, deliver, kept, said, prepare=None):
 
         w.at, w.click, w.typed, w.key, w.composer = at, click, typed, key, composer
 
+        if times is not None:
+            times["adding"] = time.time()
         said["setup"] = add_account(w, sheet, "Lena Moreau", who, mailpeer.PASSWORD, imap_port, smtp_port)
+        if times is not None:
+            times["added"] = time.time()
         guest.wait_for("maild: %s: %d messages kept" % (who, kept), "the Inbox kept")
+        if times is not None:
+            times["kept"] = time.time()
         w.places = guest.wait_for_line("mail: places ", "the window's places", 0)
         w.lx, w.ly = at("list", w.places)
         w.rh = int(re.search(r"rows (\d+)", w.places).group(1))
@@ -2735,6 +2746,215 @@ def part8(image):
     return 0
 
 
+# R0 against the server (`docs/mailrework.md` R0): the mailbox `mailpeer.py`
+# serves, 10,000 messages, kept by `maild` as a person would keep it - the
+# newest hundred on the first look, then Load Older until all of it is kept
+# - and today's window opened over it. What is timed, in the guest, over the
+# mailbox `maild` kept: the folder listed, every message's attributes asked
+# (as the window read a mailbox before R4, and as `maild`'s `redo_facts`
+# still does on every look), the index read, and the rows gathered into
+# conversations.
+R0S = r"""
+local index = use("/Kosmos/Libraries/mailindex.lua")
+local threads = use("/Kosmos/Libraries/mailthreads.lua")
+local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 1
+local function ms(t0) return (sys.ticks() - t0) * 1000 // hz end
+local dir = "/Home/Mail/USER/INBOX"
+
+local t0 = sys.ticks()
+local names = fs.list(dir) or {}
+local t_list = ms(t0)
+
+t0 = sys.ticks()
+local n, newest = 0, 0
+for _, name in ipairs(names) do
+  local uid = tonumber(name:match("^(%d+)%.eml$"))
+  if uid then
+    n = n + 1
+    if uid > newest then newest = uid end
+    fs.getattr(dir .. "/" .. name)
+  end
+end
+local t_attr = ms(t0)
+
+t0 = sys.ticks()
+local got = index.read(dir) or {}
+local t_index = ms(t0)
+
+t0 = sys.ticks()
+local rows = {}
+for _, e in ipairs(got) do rows[#rows + 1] = { uid = e.uid, facts = e } end
+table.sort(rows, function(x, y) return x.uid > y.uid end)
+local c = threads.group(rows, function(r) return r.facts.thread end,
+                        function(r) return not r.facts.seen end)
+local t_group = ms(t0)
+
+print(("R0S files %d newest %d list %d attr %d index %d lines %d group %d conversations %d")
+      :format(n, newest, t_list, t_attr, t_index, #got, t_group, #c))
+print("R0S" .. " END")
+"""
+
+
+def part11(image):
+    """R0 against the server: 10,000 messages served by mailpeer, kept by
+    maild - the newest hundred, then Load Older to the end - and today's
+    Mail window opened over them, timed."""
+    import math
+    import re
+    import time
+
+    count = int(os.environ.get("MAIL_R0_COUNT", "10000"))
+    # Load Older keeps 500 a press. Once in the gate, about a minute under
+    # TCG; MAIL_R0_ROUNDS=all keeps the whole mailbox, which took 39
+    # minutes under TCG on 6 December 2026 (`docs/mailrework.md` R0).
+    want = os.environ.get("MAIL_R0_ROUNDS", "1")
+    rounds = math.ceil((count - 100) / 500) if want == "all" else int(want)
+    said, error, w, times = {}, None, None, {}
+    who = mailpeer.USER
+    older, opens, steps = [], [], []
+
+    def prepare(peer):
+        # The three every peer holds, and the rest made up.
+        peer.fill("INBOX", count - 3)
+
+    def press(verb, *addresses):
+        out = w.session.run("/Temporary/press.lua %s|%s" % (verb, "|".join(addresses)))
+        return out.decode(errors="replace")
+
+    def open_window(label):
+        """Mail started, and how long until its Inbox's rows and its newest
+        message were there, by this Mac's clock from the `open`."""
+        guest = w.guest
+        said["kill_" + label] = w.session.run("kill mail").decode(errors="replace")
+        time.sleep(3)
+        mark = len(guest.seen)
+        t0 = time.time()
+        w.session.run("open mail")
+        guest.wait_for_line("wm: window Mail at ", "the Mail window", mark)
+        t_window = time.time() - t0
+        line = guest.wait_for_line("mail: opened ", "the Inbox opened", mark)
+        t_opened = time.time() - t0
+        showing = guest.wait_for_line("mail: showing ", "the newest shown", mark)
+        t_showing = time.time() - t0
+        opens.append({"label": label, "window": t_window, "opened": t_opened,
+                      "showing": t_showing, "line": line, "newest": showing})
+
+    try:
+        # A message kept by its head is about 64 KB of the disk (part 8).
+        w = mail_window(image, [], 100, said, prepare, megabytes=max(256, count // 8),
+                        times=times, seconds=900)
+        guest = w.guest
+        w.session.put(PRESS.encode(), "/Temporary/press.lua")
+        w.session.put(fill(R0S, w.imap_port, w.smtp_port).encode(), "/Temporary/r0s.lua")
+        open_window("open, 100 kept")
+
+        # Load Older, pressed until every message is kept or the rounds run
+        # out; each round timed from the press to maild's line.
+        left = count - 100
+        for i in range(rounds):
+            if left <= 0:
+                break
+            mark = len(guest.seen)
+            t0 = time.time()
+            for _ in range(30):
+                if " ok " in press("press", "menu/more/Load Older Messages"):
+                    break
+                time.sleep(1)
+            line = guest.wait_for_line("INBOX: ", "Load Older %d" % (i + 1), mark)
+            while "older kept" not in line:
+                mark = guest.seen.find(line, mark) + len(line)
+                line = guest.wait_for_line("INBOX: ", "Load Older %d" % (i + 1), mark)
+            m = re.match(r"(\d+) older kept, (\d+) older on the server", line)
+            older.append((time.time() - t0, line))
+            if not m:
+                break
+            left = int(m.group(2))
+
+        # The breakdown, in the guest, over what maild kept.
+        out = w.session.run("/Temporary/r0s.lua").decode(errors="replace")
+        said["r0s"] = next((l for l in out.splitlines() if l.startswith("R0S files")), out[-400:])
+
+        # The window a second time: the process ended and started again,
+        # so it knows nothing and reads the mailbox as a person's first
+        # open after a boot would.
+        open_window("open again, after Load Older")
+
+        # The window over all of it: Down, and the next message shown.
+        time.sleep(2)
+        for _ in range(3):
+            mark = len(guest.seen)
+            t0 = time.time()
+            w.guest.sendkey("down")
+            line = guest.wait_for_line("mail: showing ", "the next one shown", mark)
+            steps.append((time.time() - t0, line))
+            time.sleep(1)
+
+        # A new message: its composer completes addresses from every
+        # message kept (`addresses.gather`).
+        mark = len(guest.seen)
+        t0 = time.time()
+        w.guest.sendkey("ctrl-n")
+        said["composer"] = guest.wait_for_line("mail: composer ", "a composer", mark)
+        said["composer_s"] = time.time() - t0
+        # Its addresses, gathered on the window's worker, come after it
+        # opened (R2): said as a line of their own.
+        cid = said["composer"].split()[0]
+        said["book"] = guest.wait_for_line("mail: composer %s has " % cid, "its addresses", mark)
+        said["book_s"] = time.time() - t0
+        said["book_after"] = (guest.seen.find("mail: composer %s open" % cid, mark)
+                              < guest.seen.find("mail: composer %s has " % cid, mark))
+    except Exception as e:                  # noqa: BLE001 - said below
+        error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
+    finally:
+        if w:
+            said["all"] = w.guest.seen.replace("\r", "")
+            w.guest.close()
+            w.peer.stop()
+
+    fails = []
+    if error:
+        fails.append("the machine stopped: " + error + " ... " + said.get("all", "")[-800:])
+
+    print("R0 against the server, %d messages in its Inbox:" % count)
+    if "added" in times and "kept" in times:
+        print("  first look: the newest 100 kept %.1f s after Add Account" % (times["kept"] - times["added"]))
+    for i, (secs, line) in enumerate(older):
+        print("  Load Older %2d: %5.1f s  (%s)" % (i + 1, secs, line))
+    for secs, line in steps:
+        print("  Down pressed: the next shown in %.2f s (%s)" % (secs, line))
+    if "r0s" in said:
+        print("  in the guest: " + said["r0s"])
+    if "composer_s" in said:
+        print("  New Message: the composer open in %.1f s (%s)" % (said["composer_s"], said["composer"]))
+    if "book_s" in said:
+        print("  its addresses, from the worker, %.1f s after the key (%s)" % (said["book_s"], said["book"]))
+    for o in opens:
+        print("  %s: window %.1f s, opened %.1f s (%s), newest shown %.1f s (%s)"
+              % (o["label"], o["window"], o["opened"], o["line"], o["showing"], o["newest"]))
+
+    m = re.search(r"files (\d+) newest (\d+)", said.get("r0s", ""))
+    if not m or int(m.group(1)) < min(count, 100 + 500 * rounds):
+        fails.append("maild did not keep what Load Older asked for: %r" % said.get("r0s"))
+    if m and opens and not opens[-1]["newest"].startswith(m.group(2) + ","):
+        fails.append("the window did not show the newest message, %s: %r" % (m.group(2), opens[-1]["newest"]))
+    if not said.get("book_after"):
+        fails.append("the composer's addresses did not come from the worker after it opened: %r"
+                     % said.get("book"))
+    if " died: " in said.get("all", ""):
+        s_all = said["all"]
+        fails.append("something died: " + s_all[s_all.find(" died: ") - 80:][:300])
+
+    checks = 4
+    if fails:
+        print("FAIL: %d of %d checks on R0 against the server:" % (len(fails), checks))
+        for f in fails:
+            print("  " + f)
+        return 1
+    print("PASS: %d checks on R0 against the server (%d messages served, kept by Load Older, "
+          "the window showing the newest, a composer's addresses from the worker)." % (checks, count))
+    return 0
+
+
 # R6: OAuth 2 against mailpeer's own provider. The browser is stood in for
 # by a GET of the provider's page, whose answer's Location is the address
 # the browser would have come back to. And by the script itself on the
@@ -3267,5 +3487,5 @@ ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
 if __name__ == "__main__":
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "1"
-    sys.exit(part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
+    sys.exit(part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
              else part2(image) if part == "2" else part1(image))

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+	<title>Plaza Portal - News</title>
+	<link>https://www.plaza.example</link>
+	<description>Plaza Portal - News</description>
+	<image>
+		<url>http://services.plaza.example/rss.gif</url>
+		<title>Plaza Portal</title>
+		<link>https://www.plaza.example</link>
+	</image>
+ 	<item>
+		<title><![CDATA[Investigan un incendio en el puerto]]></title>
+		<link>https://www.plaza.example/auc.aspx?984654</link>
+		<description><![CDATA[<a href="https://www.plaza.example/auc.aspx?984654"><img border="0" src="https://images.plaza.example/news/_W620/905778.jpg" alt="Foto: archivo" /></a><br /><br/>Un llamado al 911 llevó a los bomberos hasta el depósito.<br/> Un llamado al 911 llevó a los bomberos hasta el depósito. <img src="https://track.example/p.gif" width="1" height="1">]]></description>
+		<pubDate>Sun, 06 Dec 2026 13:50:00 -0300</pubDate>
+		<dc:creator>Plaza Portal</dc:creator>
+		<category>Policiales</category>
+		<guid isPermaLink="true">https://www.plaza.example/auc.aspx?984654</guid>
+	</item>	<item>
+		<title><![CDATA[Sin enlace: el guid es la dirección]]></title>
+		<description><![CDATA[<img src="https://track.example/p.gif" width="1" height="1">Texto.]]></description>
+		<pubDate>06 Dec 26 08:00 UYT</pubDate>
+		<guid>https://www.plaza.example/auc.aspx?984392</guid>
+		<author>redaccion@plaza.example (Redacción Plaza)</author>
+	</item>
+</channel>
+</rss>

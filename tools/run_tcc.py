@@ -99,10 +99,10 @@ def main():
         if os.path.exists(path):
             os.remove(path)
 
-        # 640 MB: every image a C project builds carries the runtime, about
+        # 800 MB: every image a C project builds carries the runtime, about
         # 20 MB, and the examples are ten (dynamic linking is the cure, and
         # waits for the optimisation phase - `roadmap.md`).
-        subprocess.run([LUA, os.path.join(HERE, "kfs.lua"), "create", path, "640"]
+        subprocess.run([LUA, os.path.join(HERE, "kfs.lua"), "create", path, "800"]
                        + pairs + ["%s:/Home/t/%s" % (os.path.join(work, n), n)
                                   for n in ("apptest.c", "make.lua", "run.lua", "broken.c",
                                             "twice.lua")]
@@ -415,12 +415,13 @@ def main():
     check(re.search(r"^78498 primes below 1000000", said, re.M) is not None,
           "Primes did not count the 78,498 primes below a million:\n" + said[-400:])
 
-    # **The examples** (7 October): /Kosmos/Examples holding the ten, and the
+    # **The examples** (7 October): /Kosmos/Examples holding the eleven -
+    # Weather, the application and its library, since 6 December - and the
     # nine with C - TinyGL's eight demos unchanged and Cube in C - built by
     # TinyCC inside the machine with their projects' defines.
     check(re.search(r"^EXAMPLES CubeC CubeLua GLBounce GLCube GLGears GLMech GLMorph3D "
-                    r"GLSpin GLTeapot GLTexObj", said, re.M) is not None,
-          "/Kosmos/Examples does not hold the ten examples:\n"
+                    r"GLSpin GLTeapot GLTexObj Weather\r?$", said, re.M) is not None,
+          "/Kosmos/Examples does not hold the eleven examples:\n"
           + "\n".join(l for l in said.splitlines() if l.startswith("EXAMPLE")))
     for name in ("CubeC", "GLBounce", "GLCube", "GLGears", "GLMech", "GLMorph3D",
                  "GLSpin", "GLTeapot", "GLTexObj"):
@@ -509,7 +510,7 @@ def main():
     print("PASS: %d checks on C built inside Kosmos (apptest.c compiled and linked by "
           "the C Kit into build/apptest.elf, %s bytes in %s ms; a program in it answered "
           "42; a build after a refused image; a broken file one error on line 3; the same at the prompt with tcc; the "
-          "IDE's F6 and F5; the five templates, built and run; the ten examples, nine built and three running; Plasma's window from C, animating and closed; C coloured in the IDE and suggested as it is typed; its frames allocating nothing in Lua and bad ones refused; New Project making, "
+          "IDE's F6 and F5; the five templates, built and run; the eleven examples, nine built and three running; Plasma's window from C, animating and closed; C coloured in the IDE and suggested as it is typed; its frames allocating nothing in Lua and bad ones refused; New Project making, "
           "building and running Mandelbrot; a pack from another build refused)"
           % (checks, built.group(1), built.group(2)))
     return 0

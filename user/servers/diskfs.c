@@ -61,7 +61,7 @@
 #include "folderwatch.h"
 #include "progcount.h"
 #include "drives_decode.h"
-#include "drivers/usb/storage_decode.h"
+#include "kits/partition/partition.h"
 #include "kfs.h"
 #include "packflat.h"
 
@@ -365,11 +365,11 @@ static bool ask(long endpoint, uint32_t op, uint32_t unit, uint64_t lba,
 /*
  * The first Kosmos partition on a ready stick; how far each look got.
  *
- * The stick's GPT is read by the decoders the drive server reads every
- * drive's with - `gpt_header_at` holds the header to its CRC and its place,
- * `gpt_entry_array` says where the entries are and refuses an array too
- * large to read at once, and `gpt_partitions` names each used entry with
- * both its GUIDs - rather than by a third reading of the same bytes here.
+ * The stick's GPT is read by the Partition Kit, as the drive server reads
+ * every drive's - `part_header_check` holds the header to the
+ * specification, its array is refused when too large to read at once, and
+ * `gpt_partitions` names each used entry with both its GUIDs - rather than
+ * by a third reading of the same bytes here.
  */
 static bool look(void)
 {
@@ -447,8 +447,8 @@ static bool look(void)
     for (uint32_t u = 0; u < units; u++) {
         struct block_reply info;
         struct drives_part parts[DRIVES_PARTS_MAX];
-        uint64_t entries_at = 0;
-        unsigned count = 0, size = 0, found;
+        struct part_header h;
+        unsigned found;
         uint32_t need;
 
         if (!ask(srv->rd, BLOCK_OP_INFO, u, 0, 0, -1, &info, &error)) {
@@ -466,16 +466,15 @@ static bool look(void)
             continue;
         }
 
-        if (!gpt_header_at(stick.at, SECTOR, 1u)
-            || !gpt_entry_array(stick.at, SECTOR, STICK_MOST, &entries_at,
-                                &size, &count)) {
+        if (part_header_check(stick.at, SECTOR, 1u, 0u, &h) != PART_OK
+            || part_array_bytes(&h) > STICK_MOST) {
             REACHED(7);
             continue;
         }
 
-        need = (uint32_t)(((uint64_t)count * size + SECTOR - 1) / SECTOR);
+        need = (uint32_t)((part_array_bytes(&h) + SECTOR - 1) / SECTOR);
 
-        if (!ask(srv->rd, BLOCK_OP_READ, u, entries_at, need, -1, &r, &error)) {
+        if (!ask(srv->rd, BLOCK_OP_READ, u, h.array_lba, need, -1, &r, &error)) {
             REACHED(8);
             continue;
         }
@@ -483,16 +482,16 @@ static bool look(void)
         REACHED(9);
 
         /* Used entries only, each ending where it starts or after. */
-        found = gpt_partitions(stick.at, need * SECTOR, size, count, parts,
-                               DRIVES_PARTS_MAX);
+        found = gpt_partitions(stick.at, need * SECTOR, h.entry_size, h.slots,
+                               parts, DRIVES_PARTS_MAX);
 
         for (unsigned i = 0; i < found; i++) {
             char type[37], own[37];
             uint64_t lo = parts[i].first;
             uint64_t hi = parts[i].first + parts[i].sectors - 1u;
 
-            drives_guid_text(parts[i].type_guid, type);
-            drives_guid_text(parts[i].guid, own);
+            part_guid_text(parts[i].type_guid, type);
+            part_guid_text(parts[i].guid, own);
 
             /*
              * Kosmos's own partitions, unless one is named by its own GUID:

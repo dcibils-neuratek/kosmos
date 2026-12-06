@@ -119,7 +119,7 @@ def suite(names, tier, subjects, why):
 # The machine itself: boots, processors, memory, the tests inside the kernel.
 # ---------------------------------------------------------------------------
 
-suite("host", "core", ["core", "files:tools/test_templates.lua", "lib:templates.lua", "files:tools/test_netfs*", "files:user/servers/sftpfs*", "kit:ftp", "files:tools/test_ftp.c", "files:user/servers/ftpfs*", "files:tools/ftppeer.py", "files:tools/test_mailthreads.lua", "files:tools/test_oauth.lua", "lib:mailthreads.lua", "lib:oauth.lua", "kit:irc", "files:tools/test_irc.c", "kit:spell", "files:tools/test_spell.c", "kit:keymap", "files:tools/test_keymap.c", "files:tools/xkb2keys.py", "files:tools/xkbref.py", "files:assets/xkb/*", "kit:xml", "files:tools/test_xml.c", "files:tools/test_docxread.lua", "files:tools/fixtures/docx/*", "lib:ooxml.lua", "lib:docxread.lua", "files:runtime/upstream/expat/*", "files:runtime/config/expat_config.h", "files:tools/test_spellmarks.lua", "files:tools/dic2kd.py", "files:assets/dictionaries/*", "lib:spelling.lua", "kit:thread", "files:tools/test_threadchan.c", "kit:dsp", "files:tools/test_picture_formats.c", "files:runtime/upstream/libwebp/*", "files:tools/test_dsp.c", "files:tools/test_audiograph.c", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_crypto.c",
+suite("host", "core", ["core", "files:tools/test_addresses.lua", "lib:addresses.lua", "files:tools/test_templates.lua", "lib:templates.lua", "files:tools/test_netfs*", "files:user/servers/sftpfs*", "kit:ftp", "files:tools/test_ftp.c", "files:user/servers/ftpfs*", "files:tools/ftppeer.py", "files:tools/test_mailthreads.lua", "files:tools/test_oauth.lua", "lib:mailthreads.lua", "lib:oauth.lua", "kit:irc", "files:tools/test_irc.c", "kit:spell", "files:tools/test_spell.c", "kit:keymap", "files:tools/test_keymap.c", "files:tools/xkb2keys.py", "files:tools/xkbref.py", "files:assets/xkb/*", "kit:xml", "files:tools/test_xml.c", "files:tools/test_docxread.lua", "lib:feeds.lua", "files:tools/test_feeds.lua", "files:tools/feeds/*", "files:tools/fixtures/docx/*", "lib:ooxml.lua", "lib:docxread.lua", "files:runtime/upstream/expat/*", "files:runtime/config/expat_config.h", "files:tools/test_spellmarks.lua", "files:tools/dic2kd.py", "files:assets/dictionaries/*", "lib:spelling.lua", "kit:thread", "files:tools/test_threadchan.c", "kit:dsp", "files:tools/test_picture_formats.c", "files:runtime/upstream/libwebp/*", "files:tools/test_dsp.c", "files:tools/test_audiograph.c", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_crypto.c",
                        "files:tools/test_ntfs.py", "files:tools/ntfs*", "files:runtime/ports/ntfs-3g/*",
                        "files:tools/test_wireguard.c", "files:tools/wgpeer/*", "files:tools/test_iwx.c",
                        "files:tools/vectors/wycheproof/*", "files:user/kits/wireguard/*"],
@@ -565,11 +565,19 @@ suite("x86-mail-9", "app", [MAIL, "lib:http.lua"],
       "run_mail.py --part 9: OAuth 2, XOAUTH2, a token refreshed")
 suite("x86-mail-10", "app", [MAIL, "lib:ui.lua"],
       "run_mail.py --part 10: several chosen, Junk, 200 moved in one UID MOVE")
+suite("x86-mail-11", "app", [MAIL, "lib:addresses.lua"],
+      "run_mail.py --part 11: R0 against the server - 10,000 served, Load Older, the window, addresses on the worker")
 suite("arm-mail-7 x86-mail-7", "app", [MAIL],
       "run_mail.py --part 7: POP3 over TLS and STLS, and maild keeping a POP3 account")
 suite("x86-maps", "app", ["app:maps", "kit:map", "lib:mapstyle.lua", "lib:tiles.lua", "server:tiles",
                           "program:tiles", "lib:themes.lua"],
       "run_maps.py: Maps' window, search and places, the world from a tile server, a stalled host")
+suite("x86-weather", "app", ["app:weather", "lib:weather.lua", "lib:tiles.lua", "server:tiles",
+                             "program:forecast", "files:tools/run_weather.py",
+                             "files:tools/weatherpeer.py", "files:tools/weatherfixtures.py",
+                             "files:tools/examples.py"],
+      "run_weather.py: forecast at the prompt, Weather's window, places found, added and "
+      "removed, Offline, the IDE's example")
 suite("x86-photos", "app", ["app:photo", "lib:photos.lua", "lib:library.lua", "lib:pictures.lua",
                             "files:user/kits/gfx/exif.*", "files:tools/run_photos.py"],
       "run_photos.py: Photo Viewer - a folder stepped through, zoom, full screen, the EXIF Info panel")
@@ -577,6 +585,8 @@ suite("x86-transfer", "core", [SMB, "kit:ssh", "kit:ftp", "program:cp", "lib:net
       "run_transfer.py: SFTP, FTP and FTPS under /Network - a write, a folder, a rename, a delete, copy jobs both ways, a cut copy resumed from its .part, an FTPS key pinned")
 suite("x86-transfer-window", "app", ["app:transfer", "app:connect", "program:cp", SMB, "kit:ftp", "files:user/servers/ftpfs*", "lib:remotehosts.lua", "lib:knownhosts.lua", "files:tools/run_transfer.py", "files:tools/ftppeer.py"],
       "run_transfer.py --window: Transfer's window - an FTP server without TLS said so, connected and saved, a download, an upload, Keep Both")
+suite("x86-news", "app", ["program:newsd", "lib:feeds.lua", "lib:http.lua", "lib:json.lua", "kit:xml", "files:tools/run_news.py", "files:tools/newspeer.py"],
+      "run_news.py: newsd against newspeer - nine channels in four formats eight at a time, a 301 moving the address, the second look all 304 with no body, a new item kept, a failure moving the next look out, follow and unfollow, a pulse")
 suite("x86-irc", "app", ["kit:irc", "program:chatd", "app:chat", KEYRING, "files:tools/run_chat.py", "files:tools/ircpeer.py"],
       "run_chat.py: chatd against ircpeer - TLS, CAP 302, SASL, joins, a long line split, a mention, coming back after a drop, the history file")
 suite("x86-irc-window", "app", ["app:chat", "program:chatd", "kit:irc", KEYRING, "files:tools/run_chat.py", "files:tools/ircpeer.py"],
