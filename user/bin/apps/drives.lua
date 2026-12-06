@@ -41,7 +41,19 @@ local MAP_Y = DRIVES_Y + L.to_card + DRIVES_H + L.between
 local MAP_H = 54
 local PARTS_Y = MAP_Y + L.to_card + MAP_H + 14
 local PARTS_H = ROW * 5 + 2
-local STATUS_Y = PARTS_Y + PARTS_H + 10
+
+--
+-- **Details** (6 December 2026: "as much info as possible from the
+-- hardware device, partitions, filesystems"): the chosen drive and the
+-- chosen partition, every fact `drivelist.details` has, in two columns of
+-- label and value - the drive and its partition on the left, the
+-- filesystem on the right.
+--
+local LINE = gfx.height() + 6
+local DETAIL_ROWS = 14
+local DETAILS_Y = PARTS_Y + PARTS_H + L.between
+local DETAILS_H = LINE * DETAIL_ROWS + 20
+local STATUS_Y = DETAILS_Y + L.to_card + DETAILS_H + 10
 local H = STATUS_Y + gfx.height() + L.page_foot
 
 local win, err = ui.window{ title = "Drives", w = W, h = H, x = 180, y = 90,
@@ -57,8 +69,8 @@ local chosen, part = 1, 1
 
 -- The columns, as the drawing has them.
 local DRIVE_COLS = { { "Drive", 14 }, { "Type", 330 }, { "Size", 470 } }
-local PART_COLS = { { "#", 14 }, { "Name", 40 }, { "Filesystem", 210 },
-                    { "Size", 320 }, { "Used", 400 }, { "In Tracker", 470 } }
+local PART_COLS = { { "#", 14 }, { "Name", 40 }, { "Filesystem", 190 },
+                    { "Size", 300 }, { "Used", 380 }, { "In Tracker", 460 } }
 
 --
 -- A table's card and its column head: the drawings' `.th`, 32 tall, in the
@@ -220,7 +232,7 @@ local part_rows = ui.view{
     end
 
     if #d.volumes == 0 then
-      cell(g, 14, ROW + 1, "No filesystem Kosmos reads on this drive.",
+      cell(g, 14, ROW + 1, "No partition or filesystem was found on this drive.",
            "text_dim")
       return
     end
@@ -237,7 +249,7 @@ local part_rows = ui.view{
       cell(g, PART_COLS[4][2], y, files.size(v.bytes))
       cell(g, PART_COLS[5][2], y, v.free_exact and files.size(used) or "-")
       cell(g, PART_COLS[6][2], y,
-           drivelist.opens(v) and drivelist.path(v) or "not opened",
+           drivelist.opens(v) and drivelist.path(v) or "not read yet",
            drivelist.opens(v) and "text" or "text_dim")
     end
   end,
@@ -255,6 +267,48 @@ local part_rows = ui.view{
     end
 
     return true
+  end,
+}
+
+--
+-- The details: label in the dim face, value beside it, a group's name above
+-- its rows. A value too wide for its column is shortened with `ui.fitted`.
+--
+local details = ui.view{
+  x = L.page_side, y = DETAILS_Y + L.to_card, w = W - 2 * L.page_side,
+  h = DETAILS_H,
+
+  draw = function(self, g)
+    g:fill_round(0, 0, self.w, self.h, "sunken", L.card_r)
+    g:frame_round(0, 0, self.w, self.h, "line_soft", L.card_r)
+
+    local d = drive_of()
+
+    if not d then return end
+
+    local rows = drivelist.details(d, d.volumes[part])
+    local half = self.w // 2
+    local columns = { Drive = 0, Partition = 0, Filesystem = 1 }
+    local y = { [0] = 10, [1] = 10 }
+    local last = {}
+
+    for _, r in ipairs(rows) do
+      local c = columns[r.group] or 1
+      local x = 14 + c * half
+
+      if last[c] ~= r.group then
+        if last[c] then y[c] = y[c] + 4 end
+        g:text(x, y[c], r.group, "text", nil, "label")
+        y[c] = y[c] + LINE
+        last[c] = r.group
+      end
+
+      if y[c] + LINE <= self.h then
+        g:text(x, y[c], r.label, "text_dim")
+        g:text(x + 116, y[c], ui.fitted(r.value, half - 140), "text")
+        y[c] = y[c] + LINE
+      end
+    end
   end,
 }
 
@@ -316,6 +370,8 @@ win:add(drive_rows)
 heading(MAP_Y, "Partitions")
 win:add(map)
 win:add(part_rows)
+heading(DETAILS_Y, "Details")
+win:add(details)
 win:add(status)
 
 --

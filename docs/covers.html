@@ -1,0 +1,284 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Covers found on the network, in Music. Drawn on 6 December 2026 from
+  Diego's ask: "can you add to the music app a way to grab album and music
+  covert art so it shows the actual art of the album and song instead of a
+  colroed square". The window is Music as it is on the M700 today, in the
+  light look; what is new is marked. Every album here is made up, and the
+  "covers" are drawn gradients standing in for pictures.
+-->
+<title>Music covers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6; --card: #ffffff; --new: #c2410c;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  /* Music's window as the M700 shows it: Astra's light look. */
+  --w-main: #f5f6f2; --w-side: #eceee9; --w-head: #fbfbf9; --w-line: #dde0d9; --w-ink: #1d2320;
+  --w-dim: #636b66; --w-faint: #8c938e; --w-sel: #e1e5df; --w-go: #2f7a4a; --w-track: #d4d8d1;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; --new: #fb923c; }
+}
+:root[data-theme="dark"] { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; --new: #fb923c; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 28px; max-width: 76ch; }
+h2 { font-family: var(--display); font-size: 20px; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); text-wrap: balance; }
+p, li { max-width: 78ch; }
+code { font-family: var(--mono); font-size: 13px; }
+.cap { color: var(--muted); font-size: 13.5px; margin: 10px 0 0; max-width: 86ch; }
+.cap b.n, .tag { color: var(--new); }
+.tag { font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: .04em; }
+.q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 840px; }
+.q b { font-family: var(--display); }
+.scroller { overflow-x: auto; max-width: 100%; padding-bottom: 8px; }
+
+/* ---- The window ---- */
+.win { width: 1080px; height: 640px; background: var(--w-main); color: var(--w-ink); border: 1px solid var(--w-line);
+       border-radius: 12px; box-shadow: 0 16px 44px rgba(0,0,0,.18); position: relative; font-size: 13px; overflow: hidden;
+       display: grid; grid-template-columns: 206px 1fr; grid-template-rows: 46px 1fr 96px; }
+.head { grid-column: 1 / 3; display: grid; grid-template-columns: 206px 1fr auto; align-items: center; border-bottom: 1px solid var(--w-line); background: var(--w-head); }
+.head .t { font-weight: 600; font-size: 14px; padding-left: 18px; background: var(--w-side); height: 100%; display: flex; align-items: center; border-right: 1px solid var(--w-line); }
+.head .mid { display: flex; align-items: center; gap: 10px; padding: 0 16px; }
+.head .mid b { font-size: 14px; } .head .mid span { color: var(--w-dim); }
+.search { margin-left: auto; width: 230px; height: 28px; border-radius: 7px; background: #fff; border: 1px solid var(--w-line); color: var(--w-faint); display: flex; align-items: center; padding: 0 10px; }
+.head .right { display: flex; align-items: center; gap: 14px; padding-right: 14px; }
+.dots { color: var(--w-dim); font-weight: 700; letter-spacing: 1px; position: relative; }
+.dots.open { background: var(--w-sel); border-radius: 6px; padding: 0 6px; }
+.lights { display: flex; gap: 7px; } .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+
+.side { background: var(--w-side); border-right: 1px solid var(--w-line); padding: 10px; position: relative; }
+.side h5 { margin: 10px 8px 3px; font-size: 11px; color: var(--w-faint); font-weight: 500; }
+.side div { padding: 5px 10px; border-radius: 7px; color: var(--w-ink); }
+.side div.on { background: var(--w-sel); font-weight: 500; }
+.side .foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 9px 18px; color: var(--w-faint); font-size: 11.5px; border-top: 1px solid var(--w-line); }
+.main { position: relative; overflow: hidden; }
+
+/* The progress line, new. */
+.finding { display: flex; align-items: center; gap: 12px; padding: 8px 20px; border-bottom: 1px solid var(--w-line); background: #f0f3ee; color: var(--w-dim); font-size: 12.5px; }
+.finding .bar { width: 160px; height: 4px; border-radius: 2px; background: var(--w-track); position: relative; }
+.finding .bar i { position: absolute; inset: 0 auto 0 0; width: 30%; border-radius: 2px; background: var(--w-go); }
+.finding .stop { margin-left: auto; border: 1px solid var(--w-line); background: #fff; border-radius: 6px; padding: 1px 10px; color: var(--w-ink); }
+
+.grid { display: grid; grid-template-columns: repeat(5, 150px); gap: 22px 24px; padding: 18px 22px; }
+.al .pic { width: 150px; height: 150px; border-radius: 6px; position: relative; overflow: hidden; display: grid; place-items: center; color: #fff; font-weight: 600; font-size: 20px; }
+.al .pic.made { box-shadow: 0 3px 10px rgba(0,0,0,.18); }
+.al .pic.made::after { content: ""; position: absolute; inset: 0; background: linear-gradient(160deg, rgba(255,255,255,.22), transparent 45%); }
+.al .pic.square { background: #6f9a8e; }
+.al .pic.wait::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(110deg, rgba(255,255,255,0) 0 18px, rgba(255,255,255,.18) 18px 36px); }
+.al .pic .spin { position: absolute; bottom: 8px; right: 8px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.5); border-top-color: #fff; }
+.al .pic .none { position: absolute; bottom: 7px; left: 8px; right: 8px; font-size: 11px; font-weight: 500; color: rgba(255,255,255,.92); }
+.al .n { margin-top: 7px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al .a { color: var(--w-dim); font-size: 12px; }
+
+/* The dots' menu. */
+.menu { position: absolute; right: 64px; top: 40px; width: 240px; background: #fff; border: 1px solid var(--w-line); border-radius: 9px; box-shadow: 0 10px 30px rgba(0,0,0,.16); padding: 5px; z-index: 3; }
+.menu div { padding: 5px 10px; border-radius: 6px; display: flex; justify-content: space-between; }
+.menu div span { color: var(--w-faint); }
+.menu div.hi { background: var(--w-sel); }
+.menu hr { border: 0; border-top: 1px solid var(--w-line); margin: 4px 6px; }
+.menu .new::after { content: "new"; font-family: var(--mono); font-size: 10px; color: var(--new); margin-left: 8px; align-self: center; }
+
+/* The strip. */
+.strip { grid-column: 1 / 3; border-top: 1px solid var(--w-line); display: grid; grid-template-columns: 68px 1fr 300px; gap: 14px; align-items: center; padding: 0 16px; background: var(--w-head); }
+.strip .pic { width: 68px; height: 68px; border-radius: 5px; }
+.strip .l1 b { font-weight: 500; } .strip .l1 span { color: var(--w-dim); margin-left: 8px; }
+.strip .seek { display: flex; gap: 10px; align-items: center; margin-top: 10px; color: var(--w-dim); font-size: 12px; }
+.strip .seek .bar { flex: 1; max-width: 300px; height: 4px; background: var(--w-track); border-radius: 2px; position: relative; }
+.strip .seek .bar i { position: absolute; inset: 0 auto 0 0; width: 55%; background: var(--w-ink); border-radius: 2px; }
+.strip .spec { display: flex; gap: 3px; align-items: flex-end; height: 64px; }
+.strip .spec i { flex: 1; background: var(--w-track); height: 100%; border-radius: 1px; }
+
+/* An album opened. */
+.album { display: grid; grid-template-columns: 240px 1fr; gap: 26px; padding: 20px 24px; }
+.album .pic { width: 240px; height: 240px; font-size: 30px; }
+.findbtn { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(255,255,255,.95); color: var(--w-ink); border-radius: 8px; padding: 6px 14px; font-size: 13px; font-weight: 500; box-shadow: 0 4px 14px rgba(0,0,0,.2); white-space: nowrap; }
+.findbtn::before { content: ""; display: inline-block; width: 9px; height: 9px; border: 1.6px solid var(--w-ink); border-radius: 50%; margin-right: 8px; vertical-align: -1px; }
+.album .back { color: var(--w-dim); font-size: 12.5px; }
+.album h3 { margin: 2px 0 0; font-size: 22px; font-weight: 600; }
+.album .facts { color: var(--w-dim); margin-top: 4px; }
+.album .btns { display: flex; gap: 10px; margin-top: 16px; }
+.btn { border: 1px solid var(--w-line); background: #fff; border-radius: 7px; padding: 4px 14px; display: inline-flex; align-items: center; gap: 7px; }
+.btn.go { background: var(--w-go); color: #fff; border-color: var(--w-go); }
+.btn.go::before { content: ""; border-left: 8px solid #fff; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+.album .rows { margin-top: 18px; }
+.album .rows div { display: grid; grid-template-columns: 30px 1fr 50px; padding: 6px 10px; border-radius: 6px; }
+.album .rows div.on { background: var(--w-go); color: #fff; }
+.album .rows div span:first-child { color: var(--w-faint); } .album .rows div.on span:first-child { color: #d9eadf; }
+.album .rows div span:last-child { text-align: right; color: var(--w-dim); } .album .rows div.on span:last-child { color: #fff; }
+
+/* The candidates sheet. */
+.veil { position: absolute; inset: 0; background: rgba(20,24,22,.28); z-index: 4; }
+.sheet { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); width: 640px; background: #fff; border: 1px solid var(--w-line); border-top: 0;
+         border-radius: 0 0 12px 12px; box-shadow: 0 18px 40px rgba(0,0,0,.25); padding: 20px 22px 18px; z-index: 5; }
+.sheet h4 { margin: 0; font-size: 15px; font-weight: 600; }
+.sheet .why { color: var(--w-dim); margin: 4px 0 14px; }
+.cands { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.cand { border: 1px solid var(--w-line); border-radius: 8px; padding: 8px; }
+.cand.on { border-color: var(--w-go); box-shadow: 0 0 0 2px rgba(47,122,74,.25); }
+.cand .pic { width: 100%; aspect-ratio: 1; border-radius: 5px; }
+.cand .n { margin-top: 6px; font-weight: 500; font-size: 12.5px; }
+.cand .a { color: var(--w-dim); font-size: 11.5px; }
+.sheet .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+.sheet .foot .src { color: var(--w-faint); font-size: 11.5px; }
+
+/* Stand-ins for pictures. */
+.c1 { background: linear-gradient(135deg, #f4c542, #e2572b 60%, #5b1d47); }
+.c2 { background: radial-gradient(circle at 30% 30%, #a7d8f0, #1e5a8a 70%); }
+.c3 { background: linear-gradient(200deg, #1a1a1a, #3d3d3d 50%, #c9b37e); }
+.c4 { background: conic-gradient(from 40deg, #7fc8a9, #2e6f62, #f2e2b8, #7fc8a9); }
+.c5 { background: linear-gradient(160deg, #ffd1dc, #b7489b 55%, #2a1046); }
+.c6 { background: repeating-linear-gradient(45deg, #ece1c9 0 14px, #d6c39b 14px 28px); }
+.c7 { background: radial-gradient(circle at 70% 60%, #fff07a, #59b04b 50%, #1b3d2a); }
+.c8 { background: linear-gradient(90deg, #233041, #4a6fa5 50%, #e9e3d3); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Music covers</h1>
+<p class="sub">An album with no picture in its files gets one from the network, when you ask. MusicBrainz says which release it is and the Cover Art Archive has its front cover. The window is Music as the M700 shows it today; the pieces marked <span class="tag">new</span> are what this adds. <code>covers.md</code> has the feature set and the architecture.</p>
+
+<h2>Find covers, for the whole library</h2>
+<div class="scroller">
+<div class="win">
+  <div class="head">
+    <div class="t">Music</div>
+    <div class="mid"><b>Albums</b><span>40 albums</span><div class="search">Search the library</div></div>
+    <div class="right"><span class="dots open">&middot;&middot;&middot;</span><div class="lights"><i style="background:#34c759"></i><i style="background:#ffbd2e"></i><i style="background:#ff5f57"></i></div></div>
+  </div>
+  <div class="menu">
+    <div>Show songs<span>Ctrl 1</span></div>
+    <div>Show albums<span>Ctrl 2</span></div>
+    <hr>
+    <div class="hi new">Find covers</div>
+    <div>Equaliser...<span>Ctrl E</span></div>
+    <div>Read the library again</div>
+  </div>
+  <div class="side">
+    <h5>Library</h5>
+    <div>Songs</div><div class="on">Albums</div><div>Artists</div><div>Recently added</div>
+    <h5>Places</h5><div>/Home/Music</div>
+    <div class="foot">412 songs &middot; 27 h &middot; 9.8 GB</div>
+  </div>
+  <div class="main">
+    <div class="finding">Finding covers: 12 of 40 <div class="bar"><i></i></div> Dookie, Green Day <button class="stop">Stop</button></div>
+    <div class="grid">
+      <div class="al"><div class="pic made c1"></div><div class="n">Morning Fires</div><div class="a">The Lanterns</div></div>
+      <div class="al"><div class="pic made c2"></div><div class="n">Low Tide</div><div class="a">Marisol</div></div>
+      <div class="al"><div class="pic made c3"></div><div class="n">Black Quartet</div><div class="a">Ensemble Nord</div></div>
+      <div class="al"><div class="pic square wait">D<span class="spin"></span></div><div class="n">Dookie</div><div class="a">Green Day</div></div>
+      <div class="al"><div class="pic square" style="background:#8a7fb0">S<span class="none"></span></div><div class="n">Second Light</div><div class="a">Ada Wren</div></div>
+      <div class="al"><div class="pic made c4"></div><div class="n">Greenhouse</div><div class="a">Polar Office</div></div>
+      <div class="al"><div class="pic square" style="background:#b08a6f">H<span class="none">Not found</span></div><div class="n">Home recordings</div><div class="a">Unknown artist</div></div>
+      <div class="al"><div class="pic made c5"></div><div class="n">Velvet Hours</div><div class="a">Nadia Kell</div></div>
+      <div class="al"><div class="pic square" style="background:#6f8fb0">T<span class="none"></span></div><div class="n">Tidewater</div><div class="a">The Fen</div></div>
+      <div class="al"><div class="pic square" style="background:#a0a46f">R<span class="none"></span></div><div class="n">Rooms</div><div class="a">Ilse Moor</div></div>
+    </div>
+  </div>
+  <div class="strip">
+    <div class="pic made c3" style="border-radius:5px"></div>
+    <div><div class="l1"><b>Movement II</b><span>Ensemble Nord &middot; FLAC 24-bit 96 kHz</span></div><div class="seek">1:57 <div class="bar"><i></i></div> 3:14</div></div>
+    <div class="spec"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+</div>
+</div>
+<p class="cap"><b class="n">New:</b> <b>Find covers</b> in the dots, and the line under the header while it works - how far it got, the album it is asking about, and Stop. The grid fills in as each picture arrives. An album being asked about is striped with a spinner; one that has no match says <i>Not found</i> and keeps its square. Albums that already had a picture are not asked about. MusicBrainz allows one question a second, so forty albums take about a minute and a half.</p>
+
+<h2>One album, opened</h2>
+<div class="scroller">
+<div class="win">
+  <div class="head">
+    <div class="t">Music</div>
+    <div class="mid"><b>Second Light</b><span>Ada Wren</span><div class="search">Search the library</div></div>
+    <div class="right"><span class="dots">&middot;&middot;&middot;</span><div class="lights"><i style="background:#34c759"></i><i style="background:#ffbd2e"></i><i style="background:#ff5f57"></i></div></div>
+  </div>
+  <div class="side">
+    <h5>Library</h5>
+    <div>Songs</div><div class="on">Albums</div><div>Artists</div><div>Recently added</div>
+    <h5>Places</h5><div>/Home/Music</div>
+    <div class="foot">412 songs &middot; 27 h &middot; 9.8 GB</div>
+  </div>
+  <div class="main">
+    <div class="album">
+      <div class="al"><div class="pic square" style="background:#8a7fb0">S<span class="findbtn">Find cover</span></div></div>
+      <div>
+        <div class="back">&lsaquo; Albums</div>
+        <h3>Second Light</h3>
+        <div class="facts">Ada Wren &middot; 2019 &middot; 9 songs &middot; 38 min &middot; FLAC 16-bit 44.1 kHz</div>
+        <div class="btns"><span class="btn go">Play</span><span class="btn">Shuffle</span></div>
+        <div class="rows">
+          <div class="on"><span>1</span><span>Harbour Lights</span><span>4:02</span></div>
+          <div><span>2</span><span>North of Here</span><span>3:47</span></div>
+          <div><span>3</span><span>Paper Boats</span><span>5:11</span></div>
+          <div><span>4</span><span>Second Light</span><span>4:30</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="strip">
+    <div class="pic square" style="background:#8a7fb0;border-radius:5px"></div>
+    <div><div class="l1"><b>Harbour Lights</b><span>Ada Wren &middot; FLAC 16-bit 44.1 kHz</span></div><div class="seek">0:41 <div class="bar"><i style="width:17%"></i></div> 4:02</div></div>
+    <div class="spec"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+</div>
+</div>
+<p class="cap"><b class="n">New:</b> an album with no picture shows <b>Find cover</b> over its square while the pointer is on it. The same is in the album's right click in the grid, beside <i>Choose picture...</i> and, once it has one, <i>Remove cover</i>. The Play button here has its triangle drawn as the kit's line icon; today it prints a "?" because the font has no &#9654;.</p>
+
+<h2>When the answer is not certain</h2>
+<div class="scroller">
+<div class="win">
+  <div class="head">
+    <div class="t">Music</div>
+    <div class="mid"><b>Music</b><span>Unknown artist</span><div class="search">Search the library</div></div>
+    <div class="right"><span class="dots">&middot;&middot;&middot;</span><div class="lights"><i style="background:#34c759"></i><i style="background:#ffbd2e"></i><i style="background:#ff5f57"></i></div></div>
+  </div>
+  <div class="side">
+    <h5>Library</h5>
+    <div>Songs</div><div class="on">Albums</div><div>Artists</div><div>Recently added</div>
+    <h5>Places</h5><div>/Home/Music</div>
+    <div class="foot">1 song &middot; 3 min &middot; 4.6 MB</div>
+  </div>
+  <div class="main"></div>
+  <div class="strip">
+    <div class="pic square" style="background:#6f9a8e;border-radius:5px"></div>
+    <div><div class="l1"><b>basket-case</b><span>Unknown artist &middot; MP3 197 kbps</span></div><div class="seek">1:57 <div class="bar"><i></i></div> 3:14</div></div>
+    <div class="spec"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div class="veil"></div>
+  <div class="sheet">
+    <h4>Which one is "basket-case"?</h4>
+    <div class="why">The file has no tags, so its name was looked up. Three releases have a song called Basket Case.</div>
+    <div class="cands">
+      <div class="cand on"><div class="pic c7"></div><div class="n">Dookie</div><div class="a">Green Day &middot; 1994 &middot; US</div></div>
+      <div class="cand"><div class="pic c6"></div><div class="n">International Superhits!</div><div class="a">Green Day &middot; 2001 &middot; US</div></div>
+      <div class="cand"><div class="pic c8"></div><div class="n">Basket Case (single)</div><div class="a">Green Day &middot; 1994 &middot; GB</div></div>
+    </div>
+    <div class="foot"><span class="src">From MusicBrainz and the Cover Art Archive</span><span><span class="btn">None of these</span> <span class="btn go" style="padding-left:14px">Use this cover</span></span></div>
+  </div>
+</div>
+</div>
+<p class="cap"><b class="n">New:</b> the sheet that offers the candidates, up to six, each with the release it came from. <i>None of these</i> is remembered, so the song is not asked about again. This is the M700's <code>basket-case.mp3</code>: no tags at all, so the only thing to search for is its file name.</p>
+
+<h2>Diego's questions</h2>
+<div class="q"><b>Q1. When does it ask the network?</b> Only when you press Find covers or Find cover (recommended), or by itself for every new album, with a switch to turn it off.</div>
+<div class="q"><b>Q2. Where does a cover go?</b> Into the album's folder as <code>cover.jpg</code> when the folder is one album (recommended), or always into <code>/Home/Library/Covers</code>.</div>
+<div class="q"><b>Q3. A song alone</b>: its own cover from the release it first appeared on (recommended), or the square until it has an album tag.</div>
+<div class="q"><b>Q4. Uncertain matches</b>: the sheet above (recommended), or MusicBrainz's best score taken, with Remove cover to undo it.</div>
+<div class="q"><b>Q5. Wrong tags</b>: left as they are for now (recommended), or a tag editor after this.</div>
+
+</div>
+</body>
+</html>

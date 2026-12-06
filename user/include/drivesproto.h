@@ -103,7 +103,7 @@
  */
 #define DRIVES_ENTRIES_MAX    12u   /* names in one page of a listing */
 #define DRIVES_DATA_MAX     1024u   /* bytes of a file in one message */
-#define DRIVES_VOLUMES_MAX     8u   /* volumes in one page of a listing */
+#define DRIVES_VOLUMES_MAX     4u   /* volumes in one page of a listing */
 
 /* Which filesystem a volume holds. The same order as `enum drives_fs` in
  * `drives_decode.h`, and `drives.c` asserts they have not drifted. */
@@ -115,6 +115,29 @@
 #define DRIVES_FS_EXFAT    5u     /* after OTHER, so no number already sent moves */
 #define DRIVES_FS_NTFS     6u     /* through the NTFS server, `ntfsproto.h` */
 #define DRIVES_FS_BITLOCKER 7u    /* listed, never opened */
+/* Recognised by `drives_probe`, listed with what their superblocks say,
+ * and not opened yet. */
+#define DRIVES_FS_HFSPLUS  8u
+#define DRIVES_FS_APFS     9u
+#define DRIVES_FS_FAT12   10u
+#define DRIVES_FS_EXT2    11u
+#define DRIVES_FS_EXT3    12u
+#define DRIVES_FS_EXT4    13u
+#define DRIVES_FS_HFS     14u
+#define DRIVES_FS_XFS     15u
+#define DRIVES_FS_BTRFS   16u
+#define DRIVES_FS_REFS    17u
+#define DRIVES_FS_F2FS    18u
+#define DRIVES_FS_ISO9660 19u
+#define DRIVES_FS_UDF     20u
+#define DRIVES_FS_LUKS    21u
+#define DRIVES_FS_SWAP    22u
+#define DRIVES_FS_JFS     23u
+
+/* What a volume was found in. */
+#define DRIVES_TABLE_NONE  0u     /* the whole drive, with no table */
+#define DRIVES_TABLE_MBR   1u
+#define DRIVES_TABLE_GPT   2u
 
 /*
  * One volume, as the Drives list shows it (`drives.html`).
@@ -156,6 +179,9 @@
 #define DRIVES_ID_FAT    1u     /* id[0..3]: BS_VolID, little-endian */
 #define DRIVES_ID_GPT    2u     /* id[0..15]: UniquePartitionGUID, as on disk */
 #define DRIVES_ID_NTFS   3u     /* id[0..7]: the NTFS serial, little-endian */
+#define DRIVES_ID_UUID   4u     /* id[0..15]: the filesystem's UUID, as its
+                                 * superblock keeps it - ext, XFS, Btrfs,
+                                 * APFS, swap */
 
 struct drives_volume {
     char     name[DRIVES_NAME_BYTES];   /* `PHOTOS 2024`, `Untitled 2` */
@@ -171,6 +197,17 @@ struct drives_volume {
     uint32_t readable;                  /* whether this server can open it */
     uint32_t id_kind;                   /* DRIVES_ID_*: what `id` holds */
     uint8_t  id[16];                    /* the volume's own identity */
+
+    /* Everything else the Drives window shows of it (6 December 2026). */
+    uint64_t first;                     /* its first sector on the drive */
+    uint64_t sectors;                   /* of 512 bytes */
+    uint32_t table;                     /* DRIVES_TABLE_* */
+    uint32_t part_type;                 /* MBR's type byte; 0 on GPT */
+    uint8_t  type_guid[16];             /* GPT's PartitionTypeGUID, as on disk */
+    uint32_t block_size;                /* the filesystem's block, 0 unknown */
+    uint32_t reserved;
+    char     label[40];                 /* the filesystem's own label */
+    char     detail[48];                /* "journalled, extents", "LUKS2" */
 };
 
 /*
@@ -234,8 +271,8 @@ struct drives_reply {
  * the fault `testing.md` 18.87 is about. And the union stays the size of its
  * data, so eight larger volume records still do not grow the reply.
  */
-_Static_assert(sizeof(struct drives_volume) == 120,
-               "drives_volume is 120 bytes, and init.lua steps by it");
+_Static_assert(sizeof(struct drives_volume) == 256,
+               "drives_volume is 256 bytes, and init.lua steps by it");
 _Static_assert(sizeof(((struct drives_reply *)0)->u) == DRIVES_DATA_MAX,
                "a page of volumes has to fit inside the reply's data");
 

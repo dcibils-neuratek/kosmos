@@ -1,4 +1,5 @@
-0.12.281
+0.12.282
+Drives: a drive from a Mac, Linux or a disc now says what it holds - HFS+, APFS, ext4, XFS, Btrfs, ISO 9660 and ten more - with its label, block size and partition type, in a new Details card in the Drives window.
 
 0.12.280
 Clipboard: drag over the words in Reader, the Log Viewer, About, Get Info, a notification, Xavier or any settings card to select them, and Control-C copies them.

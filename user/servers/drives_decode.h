@@ -82,7 +82,31 @@ enum drives_fs {
     FS_KIND_EXFAT,            /* USB step 6f, `exfat_decode.c` */
     FS_KIND_NTFS,             /* read by the NTFS server, `ntfsproto.h` */
     FS_KIND_BITLOCKER,        /* listed, never opened: its contents are ciphertext */
+    /*
+     * **Recognised, named, and not opened yet** - each listed with what its
+     * own superblock says (`drives_probe`), so a drive says which format it
+     * holds and a reader can be added one format at a time.
+     */
+    FS_KIND_HFSPLUS,          /* a Mac's, 1998 to 2017: Mac OS Extended */
+    FS_KIND_APFS,             /* a Mac's since 2017 */
+    FS_KIND_FAT12,            /* a floppy's; `fat_decode.c` names and refuses it */
+    FS_KIND_EXT2,
+    FS_KIND_EXT3,
+    FS_KIND_EXT4,
+    FS_KIND_HFS,              /* the Mac's before HFS+: Mac OS Standard */
+    FS_KIND_XFS,
+    FS_KIND_BTRFS,
+    FS_KIND_REFS,             /* Windows Server's Resilient File System */
+    FS_KIND_F2FS,             /* Android's and flash's */
+    FS_KIND_ISO9660,          /* a CD's, and an installer stick's */
+    FS_KIND_UDF,              /* a DVD's and a Blu-ray's */
+    FS_KIND_LUKS,             /* Linux's encrypted volume */
+    FS_KIND_SWAP,             /* Linux's swap */
+    FS_KIND_JFS,
 };
+
+#define DRIVES_LABEL_BYTES  40u
+#define DRIVES_DETAIL_BYTES 48u
 
 /*
  * One partition, in the drive's own sectors.
@@ -220,6 +244,61 @@ bool fat_fsinfo_from(const uint8_t *sector, unsigned size,
  * it goes too.
  */
 void drives_label_name(char *out, unsigned bytes, const char *label);
+
+/*
+ * **What a partition holds, by its own superblock**, for every format this
+ * system can name and does not read itself: so a drive formatted on a Mac, a
+ * Linux machine or a disc says which format it is, its label where the
+ * superblock keeps one, its block size and what kind of that format it is -
+ * rather than "unknown" (Diego, 6 December 2026: "add recognizers for all
+ * common filesystems", "the Drives app can give as much info as possible").
+ *
+ * The probe reads the partition's sectors `drives_probe_at` names - each
+ * format keeps its signature at a fixed byte - and `sectors[i]` is the 512
+ * bytes of `drives_probe_at[i]`, or NULL where the partition is too small
+ * or the read failed. Pure, so `tools/test_drivesdecode.c` holds every
+ * format to a superblock.
+ *
+ * Where each signature is, and the document it is from:
+ *
+ *   LUKS     0      "LUKS\xBA\xBE"   cryptsetup's LUKS1 and LUKS2 on-disk formats
+ *   XFS      0      "XFSB"           XFS Filesystem Structure, the superblock
+ *   ReFS     3      "ReFS"           its boot sector's FileSystem field
+ *   APFS     32     "NXSB"           Apple File System Reference, nx_superblock_t
+ *   ext2-4   1080   0xEF53           the ext4 disk layout, s_magic
+ *   HFS+     1024   "H+" or "HX"     Apple TN1150, the volume header
+ *   HFS      1024   "BD"             Inside Macintosh: Files, the MDB
+ *   F2FS     1024   0xF2F52010       f2fs_super_block
+ *   swap     4086   "SWAPSPACE2"     Linux's swap header, a 4 KB page
+ *   JFS      32768  "JFS1"           its superblock
+ *   ISO 9660 32769  "CD001"          ECMA-119, the primary volume descriptor
+ *   UDF      34816+ "NSR02", "NSR03" ECMA-167, the volume recognition sequence
+ *   Btrfs    65600  "_BHRfS_M"       btrfs_super_block
+ *
+ * FAT, exFAT, NTFS, BitLocker and kfs are not here: `identify` in
+ * `drives.c` reads those itself, because it opens them.
+ */
+#define DRIVES_PROBE_COUNT 8u
+
+extern const uint32_t drives_probe_at[DRIVES_PROBE_COUNT];
+
+struct drives_facts {
+    enum drives_fs fs;
+    char     label[DRIVES_LABEL_BYTES];   /* the volume's own name, "" for none */
+    char     detail[DRIVES_DETAIL_BYTES]; /* "journalled, extents", "LUKS2" */
+    uint32_t block_size;                  /* the filesystem's block, 0 unknown */
+    bool     has_uuid;
+    uint8_t  uuid[16];                    /* as the superblock keeps it */
+};
+
+bool drives_probe(const uint8_t *const sectors[DRIVES_PROBE_COUNT],
+                  struct drives_facts *out);
+
+/* A label as a superblock keeps it - `bytes` of it, padded with NULs or
+ * spaces - made into words a person can be shown: printable ASCII, the
+ * padding gone, anything else `_`. */
+void drives_label_copy(char *out, unsigned size, const uint8_t *from,
+                       unsigned bytes);
 
 /*
  * Make `name` one that `taken` does not already hold: `PHOTOS`, then

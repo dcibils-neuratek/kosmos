@@ -1,0 +1,152 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Music's covers, and what they stand on, as one picture: Music on top, the
+  new Covers kit beside the libraries it uses, the network and the files,
+  the servers as they are, and Nebula at the bottom. Its busiest path -
+  one album's cover found - drawn through it (A). Drawn on 6 December
+  2026, before any of it is built; `docs/covers.md` is the argument and
+  `docs/covers.html` the window.
+
+  Rendered to docs/covers-architecture.png by headless Chrome at twice its
+  size, as docs/stack.png is:
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+      --disable-gpu --screenshot=docs/covers-architecture.png \
+      --window-size=1400,H --hide-scrollbars --force-device-scale-factor=2 \
+      file:///Users/diego/Code/kosmos/docs/covers-architecture.html
+
+  where H is the page's height, which the script at the end puts in the
+  title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kosmos Music covers architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --file: #f4eefb; --file-line: #c9b3ea; --file-ink: #4b2a85;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --path-a: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 980px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .file { background: var(--file); border-color: var(--file-line); } .file h2 { color: var(--file-ink); } .file .box { border-color: var(--file-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .a { color: var(--path-a); font: 600 13px "Plex Mono", monospace; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style>
+</head>
+<body>
+<h1>Music covers - what it stands on</h1>
+<p class="sub">An album with no picture gets its cover from the network when a person asks. The one new piece is the lookup, a Lua kit that Video, Tracker and the launcher pad can use too; HTTPS, JSON, the picture decoder and the folder's pulse all exist.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>application</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua kits and libraries</span>
+  <span><i style="border-color:var(--file-line);background:var(--file)"></i>files and the network</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="a">A</span><span>Find covers, one album</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr">
+        <div class="box"><b>Music - <code>music.lua</code></b><p>grows: <i>Find covers</i> in the dots, <i>Find cover</i> on an album, the progress line, the candidates sheet; a step on its own clock <span class="a">A1</span> <span class="a">A6</span></p></div>
+        <div class="box"><b>Video, Tracker, the launcher pad</b><p>the kit's next users: a film's poster, an MP3's preview, what is playing</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua kits and libraries (in Music's process)</h2>
+      <div class="row" style="grid-template-columns:repeat(3,1fr)">
+        <div class="box new"><span class="tag">NEW</span><b>covers.lua</b><p><code>find(album)</code>, <code>find_song(song)</code>, <code>step()</code>: what to ask, the best match, the picture saved, the answer remembered <span class="a">A2</span></p></div>
+        <div class="box"><b>library.lua</b><p>which albums have no picture; grows one more place to read covers from <span class="a">A6</span></p></div>
+        <div class="box"><b>tags.lua</b><p>title, artist, album, year - what is asked about</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:repeat(3,1fr);margin-top:10px">
+        <div class="box"><b>http.lua</b><p>HTTPS, as Mail and Packages use it <span class="a">A3</span> <span class="a">A4</span></p></div>
+        <div class="box"><b>json.lua</b><p>MusicBrainz's replies</p></div>
+        <div class="box"><b>media.lua and the image kit (C)</b><p>a JPEG decoded once, to know it is one; covers drawn as today</p></div>
+      </div>
+    </div>
+    <div class="layer file"><h2>Files and the network</h2>
+      <div class="row" style="grid-template-columns:repeat(3,1fr)">
+        <div class="box"><b>musicbrainz.org</b><p><code>/ws/2/release</code>, <code>/ws/2/recording</code>: which release, one question a second <span class="a">A3</span></p></div>
+        <div class="box"><b>coverartarchive.org</b><p><code>/release/&lt;id&gt;/front-500</code>, a redirect to archive.org followed once <span class="a">A4</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>cover.jpg, /Home/Library/Covers/</b><p>the album's folder (Q2), or a song's own; <code>found.json</code>: asked once <span class="a">A5</span></p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers</h2>
+      <div class="row" style="grid-template-columns:repeat(3,1fr)">
+        <div class="box"><b>net</b><p>TCP and DNS; TLS is the TLS Kit, in Music's process</p></div>
+        <div class="box"><b>diskfs</b><p>the picture written; the folder's pulse sent <span class="a">A6</span></p></div>
+        <div class="box"><b>window manager</b><p>the cover handed by name and decoded once there, as every cover is</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr"><div class="box"><b>threads, address spaces, IPC, capabilities, pulses</b><p>the folder's pulse that tells Music the picture is there</p></div></div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>A - Find covers, one album</h3>
+      <ol>
+        <li><b>A1</b> Music hands the kit the albums with no picture, and calls <code>step()</code> on its clock, never in a repaint.</li>
+        <li><b>A2</b> The kit takes the album's title and artist from its tags, or a song's file name, cleaned.</li>
+        <li><b>A3</b> One search at MusicBrainz; the best release kept when its title and artist match, else the candidates.</li>
+        <li><b>A4</b> The front picture from the Cover Art Archive, about 100 KB.</li>
+        <li><b>A5</b> Decoded once to check it, written as <code>cover.jpg</code>, the answer kept in <code>found.json</code>.</li>
+        <li><b>A6</b> The folder's pulse reaches Music, the Library reads the folder again, the grid draws the cover.</li>
+      </ol>
+      <p style="font-size:13px;color:var(--dim);margin-top:6px">About two seconds an album, nearly all of it MusicBrainz's limit of one question a second.</p>
+    </div>
+    <div class="card"><h3>What crosses where</h3>
+      <table>
+        <tr><td>To MusicBrainz</td><td>title and artist, nothing else; the agent line <code>Kosmos/&lt;version&gt;</code></td></tr>
+        <tr><td>The picture</td><td>written once, then read like any <code>cover.jpg</code></td></tr>
+        <tr><td>Telling the window</td><td>the folder's pulse, as today</td></tr>
+        <tr><td>Pixels</td><td>the window's region</td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>C or Lua</h3>
+      <table>
+        <tr><td>The lookup</td><td>Lua: requests, JSON, a best match - no loop over bytes</td></tr>
+        <tr><td>The picture</td><td>the image kit, C, as every cover already is</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+<script>document.title = document.title + " - " + document.body.scrollHeight;</script>
+</body>
+</html>

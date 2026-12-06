@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drives</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<!--
+  The Drives application redrawn (CLAUDE.md, "An app is drawn before it is
+  written"), to the Human Interface Guidelines (hig.md): a browser window,
+  the drives in its sidebar, the chosen drive's hardware, its partitions to
+  scale and everything about the chosen partition on the page, and behind
+  the dots the commands that change a drive, each confirmed in a sheet.
+  6 December 2026, for Diego to agree. The example drives are the M700's.
+-->
+<style>
+  :root {
+    --ground: #f3f4f7; --ink: #1b2330; --muted: #5b6677; --rule: #dde2ea;
+    --accent: #2a55c9; --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+    /* Astra's Night look, as hig.html draws it. */
+    --d-wall: #070b14;
+    --d-surface: rgba(30, 38, 54, 0.97);
+    --d-window: #1e2636;
+    --d-side: #1a2130;
+    --d-raised: #2a3446;
+    --d-line: rgba(255, 255, 255, 0.08);
+    --d-ink: #e6eaf2;
+    --d-muted: #a3adbf;
+    --d-accent: #a8c7fa;
+    --d-accent-ink: #0a1b38;
+    --d-danger: #f2b8b5;
+    --d-danger-ink: #410e0b;
+
+    /* A format's colour in the map, so a drive reads at a glance. */
+    --f-mac: #c9a8fa; --f-win: #8fd0f5; --f-linux: #f5c98f; --f-fat: #a8e6b5;
+    --f-kosmos: #a8c7fa; --f-free: transparent;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0f141b; --ink: #e6edf3; --muted: #97a3b4;
+      --rule: #283241; --accent: #85a8ff; --card: #171e28;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #0f141b; --ink: #e6edf3; --muted: #97a3b4;
+    --rule: #283241; --accent: #85a8ff; --card: #171e28;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.6 var(--body); }
+  main { max-width: 1320px; margin: 0 auto; padding: 44px 16px 72px; }
+  .text { max-width: 1100px; margin: 0 auto; }
+  h1 { font: 600 clamp(30px, 5vw, 42px)/1.1 var(--display); margin: 0 0 12px; text-wrap: balance; }
+  h2 { font: 600 24px/1.2 var(--display); margin: 48px 0 10px; text-wrap: balance; }
+  p, li { max-width: 72ch; }
+  p { margin: 0 0 12px; }
+  .lede { font-size: 19px; color: var(--muted); }
+  code { font: 0.88em var(--mono); background: var(--card); border: 1px solid var(--rule); padding: 1px 5px; border-radius: 4px; }
+  .said { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; color: var(--muted); font-style: italic; margin: 16px 0; }
+  .cap { color: var(--muted); font-size: 14px; margin: 10px auto 0; max-width: 1100px; }
+  .q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 900px; }
+  .q b { font-family: var(--display); }
+
+  /* ---- the screen and the window ---- */
+  .stage { overflow-x: auto; border-radius: 14px; }
+  .screen {
+    position: relative; width: 1280px; height: 800px; margin: 0 auto;
+    background: radial-gradient(1200px 700px at 20% 10%, #1b2a4a 0, transparent 60%), var(--d-wall);
+    border-radius: 14px; overflow: hidden; color: var(--d-ink); font: 13px/1.45 var(--body);
+  }
+  .win {
+    position: absolute; left: 70px; top: 30px; width: 1140px; height: 740px;
+    background: var(--d-window); border-radius: 10px; overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0,0,0,.55), 0 0 0 1px var(--d-line);
+    display: grid; grid-template-columns: 250px 1fr;
+  }
+  .side { background: var(--d-side); border-right: 1px solid var(--d-line); display: grid; grid-template-rows: 46px 1fr; }
+  .side .shead { display: flex; align-items: center; padding: 0 18px; font: 600 15px var(--body); border-bottom: 1px solid var(--d-line); }
+  .side .sec { margin: 12px 18px 4px; font: 500 11.5px var(--body); color: var(--d-muted); }
+  .side ul { list-style: none; margin: 0; padding: 0 8px; }
+  .side li { min-height: 44px; display: grid; grid-template-columns: 22px 1fr; align-items: center; gap: 10px; padding: 4px 10px; border-radius: 7px; }
+  .side li svg { width: 17px; height: 17px; color: var(--d-muted); }
+  .side li .w { display: block; font-size: 11.5px; color: var(--d-muted); }
+  .side li.on { background: var(--d-accent); color: var(--d-accent-ink); }
+  .side li.on svg, .side li.on .w { color: var(--d-accent-ink); }
+
+  .main { display: grid; grid-template-rows: 46px 1fr 26px; min-width: 0; }
+  .header { display: flex; align-items: center; gap: 6px; padding: 0 10px 0 22px; border-bottom: 1px solid var(--d-line); }
+  .subject { font: 600 15px var(--body); white-space: nowrap; }
+  .subject span { font-weight: 400; color: var(--d-muted); font-size: 12.5px; margin-left: 8px; }
+  .grow { flex: 1; }
+  .btn { height: 28px; padding: 0 12px; border-radius: 7px; background: var(--d-raised); display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+  .btn svg { width: 14px; height: 14px; }
+  .btn.prime { background: var(--d-accent); color: var(--d-accent-ink); }
+  .btn.danger { background: var(--d-danger); color: var(--d-danger-ink); }
+  .btn.off { opacity: .45; }
+  .dots { width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center; }
+  .dots.open { background: var(--d-raised); }
+  .dots svg { width: 15px; height: 15px; }
+  .lights { display: flex; gap: 8px; margin-left: 8px; margin-right: 2px; }
+  .lights i { width: 18px; height: 18px; border-radius: 50%; display: block; }
+
+  .page { overflow: hidden; padding: 18px 24px; }
+  .foot { display: flex; align-items: center; justify-content: space-between; padding: 0 14px; border-top: 1px solid var(--d-line); color: var(--d-muted); font-size: 12px; }
+  .grp { font: 500 12.5px var(--body); color: var(--d-muted); margin: 0 0 8px; display: flex; justify-content: space-between; }
+  .card { background: var(--d-raised); border-radius: 10px; margin-bottom: 18px; }
+
+  /* the map: the drive to scale, a partition never thinner than its words */
+  .map { display: flex; gap: 4px; height: 64px; margin-bottom: 18px; }
+  .map > div { border-radius: 8px; padding: 8px 10px; min-width: 92px; color: #10151f; overflow: hidden; white-space: nowrap; }
+  .map b { display: block; font-weight: 600; font-size: 12.5px; }
+  .map span { font-size: 11.5px; opacity: .8; }
+  .map .free { background: none; border: 1px dashed rgba(255,255,255,.25); color: var(--d-muted); }
+  .map .on { outline: 2px solid #fff; outline-offset: 1px; }
+
+  /* rows: the partitions */
+  .t { width: 100%; border-collapse: collapse; }
+  .t th { text-align: left; font: 500 11.5px var(--body); color: var(--d-muted); padding: 8px 12px; border-bottom: 1px solid var(--d-line); }
+  .t td { padding: 0 12px; height: 34px; border-top: 1px solid var(--d-line); font-variant-numeric: tabular-nums; }
+  .t tr:first-child td { border-top: 0; }
+  .t tr.on td { background: rgba(168,199,250,.12); }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+  .dim { color: var(--d-muted); }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,.08); color: var(--d-muted); }
+  .tag.ok { background: rgba(168,230,181,.16); color: #a8e6b5; }
+
+  /* facts: label and value, in columns */
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
+  .facts > div { padding: 12px 16px; border-left: 1px solid var(--d-line); }
+  .facts > div:first-child { border-left: 0; }
+  .facts h5 { margin: 0 0 6px; font: 600 12.5px var(--body); }
+  .facts dl { margin: 0; display: grid; grid-template-columns: 104px 1fr; row-gap: 3px; font-size: 12px; }
+  .facts dt { color: var(--d-muted); }
+  .facts dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .mono { font-family: var(--mono); font-size: 11px; }
+
+  /* the menu */
+  .menu {
+    position: absolute; right: 108px; top: 70px; width: 290px; z-index: 5;
+    background: var(--d-surface); border-radius: 12px; padding: 6px;
+    box-shadow: 0 18px 44px rgba(0,0,0,.55), 0 0 0 1px var(--d-line);
+  }
+  .menu h6 { margin: 6px 8px 2px; font: 600 11px var(--body); color: var(--d-muted); letter-spacing: .04em; }
+  .menu .row { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; height: 32px; padding: 0 10px 0 8px; border-radius: 7px; }
+  .menu .row .key { font: 11.5px var(--mono); color: var(--d-muted); }
+  .menu .row.lit { background: var(--d-accent); color: var(--d-accent-ink); }
+  .menu .row.off { color: var(--d-muted); }
+  .menu .row.red { color: var(--d-danger); }
+
+  /* a sheet: the window dimmed, the question in front */
+  .veil { position: absolute; inset: 0; background: rgba(5,8,14,.55); z-index: 6; }
+  .sheet {
+    position: absolute; left: 50%; top: 110px; transform: translateX(-50%); width: 520px; z-index: 7;
+    background: var(--d-window); border-radius: 12px; padding: 22px 24px 18px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.6), 0 0 0 1px var(--d-line);
+  }
+  .sheet h4 { margin: 0 0 6px; font: 600 16px var(--body); }
+  .sheet p { font-size: 13px; color: var(--d-muted); margin: 0 0 14px; }
+  .field { display: grid; grid-template-columns: 120px 1fr; align-items: center; gap: 12px; margin-bottom: 10px; font-size: 13px; }
+  .field label { color: var(--d-muted); }
+  .input { height: 30px; border-radius: 7px; background: var(--d-raised); padding: 0 10px; display: flex; align-items: center; justify-content: space-between; }
+  .input .caret { color: var(--d-muted); }
+  .warn { display: grid; grid-template-columns: 22px 1fr; gap: 8px; background: rgba(242,184,181,.1); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; color: var(--d-danger); margin: 12px 0 16px; }
+  .warn svg { width: 16px; height: 16px; margin-top: 2px; }
+  .acts { display: flex; justify-content: flex-end; gap: 8px; }
+  .opts { border-radius: 8px; background: var(--d-raised); padding: 4px; }
+  .opts .o { display: grid; grid-template-columns: 18px 110px 1fr; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; }
+  .opts .o.on { background: var(--d-accent); color: var(--d-accent-ink); }
+  .opts .o .w { color: var(--d-muted); font-size: 11.5px; }
+  .opts .o.on .w { color: var(--d-accent-ink); }
+  .opts .o.off { opacity: .45; }
+  .slider { position: relative; height: 40px; border-radius: 8px; background: rgba(255,255,255,.06); margin: 6px 0 4px; display: flex; overflow: hidden; }
+  .slider .a { background: var(--f-fat); color: #10151f; padding: 4px 10px; font-size: 12px; }
+  .slider .b { flex: 1; border-left: 3px solid #fff; padding: 4px 10px; font-size: 12px; color: var(--d-muted); }
+</style>
+</head>
+<body>
+<main>
+<div class="text">
+  <h1>Drives</h1>
+  <p class="lede">Every drive this machine found: what the hardware says it is, how it is split, what each partition holds, and the tools to split it again, erase it and format it. Drawn to the Human Interface Guidelines, for Diego to agree; the reading half is being built, the changing half is not.</p>
+  <p class="said">"the drives app should be able to show as much info as possible from the hardware device, partitions, filesystems, and be able to create, modify, erase and format partitions" - Diego, 6 December 2026</p>
+  <p>A browser window (<code>hig.md</code> 2.1). The sidebar lists the drives, the machine's own first and then what is plugged in. The page shows the chosen drive in three parts: the map, its partitions drawn to scale; the partitions as rows; and every fact about the chosen partition, in three columns - the drive, the partition, the filesystem. The commands that change a drive are behind &#8942;, and each one asks in a sheet before it touches anything. <code>docs/drivesapp.md</code> has the feature set and the architecture.</p>
+
+  <h2>A drive formatted on a Mac</h2>
+  <p>The drive Diego plugged into the M700 on 6 December. Kosmos does not read HFS+ yet, and the page says so in its last row - but it says everything else: which Mac format, journalled, 4 KB blocks, where the partition starts and what type its table gives it.</p>
+</div>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-disk" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18M7 17h.01M11 17h.01"/></g></symbol>
+    <symbol id="i-usb" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="7" rx="1"/><path d="M5 9h14v8a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5z"/></g></symbol>
+    <symbol id="i-disc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2.5"/></g></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></g></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-eject" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15h14L12 6z"/><path d="M5 19h14"/></g></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></g></symbol>
+  </defs>
+</svg>
+
+<div class="stage"><div class="screen">
+  <div class="win">
+    <div class="side">
+      <div class="shead">Drives</div>
+      <div>
+        <div class="sec">This machine</div>
+        <ul>
+          <li><svg><use href="#i-disk"/></svg><span>SAMSUNG MZ7LN256<span class="w">SATA &middot; 238 GB &middot; 5 partitions</span></span></li>
+        </ul>
+        <div class="sec">Plugged in</div>
+        <ul>
+          <li class="on"><svg><use href="#i-usb"/></svg><span>JMicron Go To Final Lap<span class="w">USB &middot; 466 GB &middot; HFS+</span></span></li>
+          <li><svg><use href="#i-usb"/></svg><span>Kingston DataTraveler 3.0<span class="w">USB &middot; 115 GB &middot; Kosmos</span></span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="main">
+      <div class="header">
+        <span class="subject">JMicron Go To Final Lap<span>466 GB on USB, a Master Boot Record</span></span>
+        <span class="grow"></span>
+        <span class="btn"><svg><use href="#i-eject"/></svg>Eject</span>
+        <span class="btn off"><svg><use href="#i-folder"/></svg>Open in Tracker</span>
+        <span class="dots"><svg><use href="#i-dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="page">
+        <p class="grp"><span>Partitions</span><span>to scale</span></p>
+        <div class="map">
+          <div class="free" style="flex: 0 0 92px"><b>Free</b><span>1.0 MB</span></div>
+          <div class="on" style="flex:1; background: var(--f-mac)"><b>Untitled</b><span>HFS+ &middot; 466 GB &middot; journalled</span></div>
+        </div>
+
+        <div class="card">
+          <table class="t">
+            <tr><th style="width:40px">#</th><th>Name</th><th>Format</th><th>Type in the table</th><th>Size</th><th>Used</th><th>Kosmos</th></tr>
+            <tr class="on"><td class="dim">1</td><td><span class="sw" style="background:var(--f-mac)"></span>Untitled</td><td>HFS+</td><td class="dim">Apple HFS or HFS+ (0xAF)</td><td>466 GB</td><td class="dim">-</td><td><span class="tag">recognised, not read yet</span></td></tr>
+          </table>
+        </div>
+
+        <p class="grp"><span>Partition 1</span></p>
+        <div class="card facts">
+          <div>
+            <h5>Drive</h5>
+            <dl>
+              <dt>Vendor</dt><dd>JMicron</dd>
+              <dt>Model</dt><dd>Go To Final Lap</dd>
+              <dt>Connected by</dt><dd>USB 3, port 18 of 00:14.0</dd>
+              <dt>USB ids</dt><dd class="mono">152d:1561</dd>
+              <dt>Capacity</dt><dd>466 GB - 500,107,862,016 bytes</dd>
+              <dt>Sectors</dt><dd>976,773,168 of 512 bytes</dd>
+              <dt>Table</dt><dd>Master Boot Record (MBR)</dd>
+              <dt>Not in a partition</dt><dd>1.0 MB</dd>
+            </dl>
+          </div>
+          <div>
+            <h5>Partition</h5>
+            <dl>
+              <dt>Number</dt><dd>1, bootable</dd>
+              <dt>Type</dt><dd>Apple HFS or HFS+ (0xAF)</dd>
+              <dt>Starts at</dt><dd>sector 2,048, 1.0 MB in</dd>
+              <dt>Ends at</dt><dd>sector 976,773,167</dd>
+              <dt>Size</dt><dd>466 GB - 976,771,072 sectors</dd>
+              <dt>Aligned</dt><dd>to 1 MB, as every tool since 2008</dd>
+            </dl>
+          </div>
+          <div>
+            <h5>Filesystem</h5>
+            <dl>
+              <dt>Format</dt><dd>HFS+, Mac OS Extended</dd>
+              <dt>Kind</dt><dd>journalled</dd>
+              <dt>Version</dt><dd>4, last written by a Mac (HFSJ)</dd>
+              <dt>Block size</dt><dd>4.0 KB</dd>
+              <dt>Label</dt><dd class="dim">kept in its catalog, read with HFS+</dd>
+              <dt>Opens</dt><dd>Kosmos recognises HFS+ and does not read it yet</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+      <div class="foot"><span>Help</span><span>2 drives plugged in, 1 in the machine</span></div>
+    </div>
+  </div>
+</div></div>
+<p class="cap">The chosen partition is outlined in the map and lit in its row; both choose. A partition is never drawn thinner than its name, so a 1 MB gap beside 466 GB is still something to click. Its colour is its family - Mac, Windows, Linux, FAT, Kosmos - and the same swatch is in its row.</p>
+
+<div class="text">
+  <h2>&#8942;, where a drive is changed</h2>
+  <p>Three groups. <b>Partition</b> acts on the one chosen; <b>Drive</b> on the whole drive; <b>Show</b> is reading. What cannot be done to the chosen partition is greyed rather than hidden, as everywhere (<code>hig.md</code> 4). The machine's own disk and every partition a Kosmos server holds - <code>/Home</code>, <code>/Sandboxes</code>, <code>/Models</code> - grey all of Partition and Drive, with the reason under the menu.</p>
+</div>
+
+<div class="stage"><div class="screen">
+  <div class="win">
+    <div class="side">
+      <div class="shead">Drives</div>
+      <div>
+        <div class="sec">This machine</div>
+        <ul><li><svg><use href="#i-disk"/></svg><span>SAMSUNG MZ7LN256<span class="w">SATA &middot; 238 GB &middot; 5 partitions</span></span></li></ul>
+        <div class="sec">Plugged in</div>
+        <ul>
+          <li class="on"><svg><use href="#i-usb"/></svg><span>JMicron Go To Final Lap<span class="w">USB &middot; 466 GB &middot; HFS+</span></span></li>
+          <li><svg><use href="#i-usb"/></svg><span>Kingston DataTraveler 3.0<span class="w">USB &middot; 115 GB &middot; Kosmos</span></span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="main">
+      <div class="header">
+        <span class="subject">JMicron Go To Final Lap<span>466 GB on USB, a Master Boot Record</span></span>
+        <span class="grow"></span>
+        <span class="btn"><svg><use href="#i-eject"/></svg>Eject</span>
+        <span class="btn off"><svg><use href="#i-folder"/></svg>Open in Tracker</span>
+        <span class="dots open"><svg><use href="#i-dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="page">
+        <p class="grp"><span>Partitions</span><span>to scale</span></p>
+        <div class="map">
+          <div class="free" style="flex: 0 0 92px"><b>Free</b><span>1.0 MB</span></div>
+          <div class="on" style="flex:1; background: var(--f-mac)"><b>Untitled</b><span>HFS+ &middot; 466 GB &middot; journalled</span></div>
+        </div>
+      </div>
+      <div class="foot"><span>Help</span><span></span></div>
+    </div>
+  </div>
+  <div class="menu">
+    <h6>PARTITION</h6>
+    <div class="row off"><span></span><span>New Partition...</span><span class="key">no free space</span></div>
+    <div class="row"><span></span><span>Resize...</span><span class="key"></span></div>
+    <div class="row lit"><span></span><span>Format...</span><span class="key">Ctrl F</span></div>
+    <div class="row"><span></span><span>Rename...</span><span class="key"></span></div>
+    <div class="row red"><span></span><span>Delete Partition...</span><span class="key">Delete</span></div>
+    <h6>DRIVE</h6>
+    <div class="row red"><span></span><span>Erase Drive...</span><span class="key"></span></div>
+    <div class="row"><span></span><span>New Partition Table...</span><span class="key"></span></div>
+    <div class="row"><span></span><span>Eject</span><span class="key">Ctrl E</span></div>
+    <h6>SHOW</h6>
+    <div class="row"><span></span><span>Open in Tracker</span><span class="key">Ctrl O</span></div>
+    <div class="row"><span></span><span>Copy Details</span><span class="key">Ctrl C</span></div>
+    <div class="row"><span></span><span>Refresh</span><span class="key">Ctrl R</span></div>
+  </div>
+</div></div>
+<p class="cap">New Partition is greyed with its reason beside it: the drive has no free space. Resize on a partition Kosmos cannot read moves only its end, and only outward, because shrinking a filesystem means rewriting it - which needs a writer for that format.</p>
+
+<div class="text">
+  <h2>Format</h2>
+  <p>A sheet over the window: a name, a format, and what will be lost, in words, before the red button. The formats Kosmos can write come first; the rest are listed greyed with what they wait for, so the list is the roadmap seen from here. The red button names the drive, so it cannot be read as "OK".</p>
+</div>
+
+<div class="stage"><div class="screen">
+  <div class="win">
+    <div class="side">
+      <div class="shead">Drives</div>
+      <div>
+        <div class="sec">This machine</div>
+        <ul><li><svg><use href="#i-disk"/></svg><span>SAMSUNG MZ7LN256<span class="w">SATA &middot; 238 GB</span></span></li></ul>
+        <div class="sec">Plugged in</div>
+        <ul><li class="on"><svg><use href="#i-usb"/></svg><span>JMicron Go To Final Lap<span class="w">USB &middot; 466 GB &middot; HFS+</span></span></li></ul>
+      </div>
+    </div>
+    <div class="main">
+      <div class="header"><span class="subject">JMicron Go To Final Lap</span><span class="grow"></span><span class="dots"><svg><use href="#i-dots"/></svg></span><span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span></div>
+      <div class="page"></div>
+      <div class="foot"><span>Help</span><span></span></div>
+    </div>
+  </div>
+  <div class="veil"></div>
+  <div class="sheet">
+    <h4>Format "Untitled"</h4>
+    <p>Partition 1 of JMicron Go To Final Lap, 466 GB.</p>
+    <div class="field"><label>Name</label><div class="input">PHOTOS<span class="caret">|</span></div></div>
+    <div class="field" style="align-items:start"><label style="padding-top:6px">Format</label>
+      <div class="opts">
+        <div class="o"><span></span><b>exFAT</b><span class="w">Any computer, files of any size</span></div>
+        <div class="o on"><span>&#10003;</span><b>FAT32</b><span class="w">Any computer and camera; files under 4 GB</span></div>
+        <div class="o"><span></span><b>Kosmos (kfs)</b><span class="w">Kosmos only, journalled</span></div>
+        <div class="o off"><span></span><b>NTFS</b><span class="w">waits for NTFS writing</span></div>
+        <div class="o off"><span></span><b>ext4</b><span class="w">waits for an ext4 writer</span></div>
+        <div class="o off"><span></span><b>HFS+, APFS</b><span class="w">wait for a Mac format writer</span></div>
+      </div>
+    </div>
+    <div class="warn"><svg><use href="#i-warn"/></svg><span>Everything on Untitled will be erased: 466 GB of HFS+ that Kosmos cannot read, so it cannot say what is there. This cannot be undone.</span></div>
+    <div class="acts"><span class="btn">Cancel</span><span class="btn danger">Erase and Format Untitled</span></div>
+  </div>
+</div></div>
+<p class="cap">When the partition is one Kosmos reads, the warning says what is on it - "2,314 files, 41 GB" - from the drive server's own count. Cancel is the default; Return does not erase.</p>
+
+<div class="text">
+  <h2>New partition, in free space</h2>
+  <p>The Kingston stick, with the space after <code>/Home</code> free. The size is set by dragging the edge in a bar of the free space, or typed; the rest stays free. What it becomes is the same list as Format.</p>
+</div>
+
+<div class="stage"><div class="screen">
+  <div class="win">
+    <div class="side">
+      <div class="shead">Drives</div>
+      <div>
+        <div class="sec">This machine</div>
+        <ul><li><svg><use href="#i-disk"/></svg><span>SAMSUNG MZ7LN256<span class="w">SATA &middot; 238 GB</span></span></li></ul>
+        <div class="sec">Plugged in</div>
+        <ul><li><svg><use href="#i-usb"/></svg><span>JMicron Go To Final Lap<span class="w">USB &middot; 466 GB &middot; HFS+</span></span></li>
+            <li class="on"><svg><use href="#i-usb"/></svg><span>Kingston DataTraveler 3.0<span class="w">USB &middot; 115 GB &middot; Kosmos</span></span></li></ul>
+      </div>
+    </div>
+    <div class="main">
+      <div class="header"><span class="subject">Kingston DataTraveler 3.0<span>115 GB on USB, a GUID Partition Table</span></span><span class="grow"></span><span class="dots"><svg><use href="#i-dots"/></svg></span><span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span></div>
+      <div class="page">
+        <p class="grp"><span>Partitions</span><span>to scale</span></p>
+        <div class="map">
+          <div style="flex:0 0 96px; background: var(--f-fat)"><b>KOSMOS</b><span>FAT32 &middot; 201 MB</span></div>
+          <div style="flex:0 0 120px; background: var(--f-kosmos)"><b>Home</b><span>kfs &middot; 2.1 GB</span></div>
+          <div class="free on" style="flex:1"><b>Free</b><span>113 GB</span></div>
+        </div>
+      </div>
+      <div class="foot"><span>Help</span><span></span></div>
+    </div>
+  </div>
+  <div class="veil"></div>
+  <div class="sheet">
+    <h4>New partition</h4>
+    <p>In the 113 GB free on Kingston DataTraveler 3.0, after Home.</p>
+    <div class="slider"><div class="a" style="width:62%">MUSIC &middot; 70 GB</div><div class="b">left free &middot; 43 GB</div></div>
+    <div class="field" style="margin-top:12px"><label>Size</label><div class="input">70 GB<span class="caret">of 113 GB</span></div></div>
+    <div class="field"><label>Name</label><div class="input">MUSIC<span class="caret">|</span></div></div>
+    <div class="field"><label>Format</label><div class="input">exFAT<span class="caret">&#9662;</span></div></div>
+    <div class="acts" style="margin-top:16px"><span class="btn">Cancel</span><span class="btn prime">Create MUSIC</span></div>
+  </div>
+</div></div>
+<p class="cap">Nothing is erased, so the button is the accent rather than red. A new partition starts on a 1 MB boundary, and its type in the table follows its format (Microsoft basic data for exFAT and FAT32, Kosmos's own GUID for kfs).</p>
+
+<div class="text">
+  <h2>Erase a whole drive</h2>
+  <p>Erase Drive writes a new partition table and one partition across the drive, formatted. It lists every partition that will go, each with its format and size, and asks for the drive's name to be typed when any of them is one Kosmos cannot read - the case where nobody can see what is lost.</p>
+</div>
+
+<div class="stage"><div class="screen" style="height:560px">
+  <div class="veil"></div>
+  <div class="sheet" style="top:60px">
+    <h4>Erase JMicron Go To Final Lap</h4>
+    <p>466 GB on USB. A new table and one partition across the whole drive.</p>
+    <div class="field"><label>Table</label><div class="input">GUID Partition Table (GPT)<span class="caret">&#9662;</span></div></div>
+    <div class="field"><label>Name, format</label><div class="input">BACKUP &middot; exFAT<span class="caret">&#9662;</span></div></div>
+    <div class="warn"><svg><use href="#i-warn"/></svg><span>This erases 1 partition: <b>Untitled</b>, HFS+, 466 GB, which Kosmos cannot read. Type <b>Go To Final Lap</b> to erase it.</span></div>
+    <div class="field"><label>Type the name</label><div class="input">Go To Final<span class="caret">|</span></div></div>
+    <div class="acts" style="margin-top:16px"><span class="btn">Cancel</span><span class="btn danger off">Erase the Drive</span></div>
+  </div>
+</div></div>
+<p class="cap">The red button stays greyed until the name matches. GPT is offered first; MBR for a drive an old camera or car must read.</p>
+
+<div class="text">
+  <h2>What is built, and what is Diego's</h2>
+  <p><b>Built on 6 December (0.12.282):</b> the drive server names sixteen formats it does not read - HFS+, HFS, APFS, ext2, ext3, ext4, XFS, Btrfs, ReFS, F2FS, ISO 9660, UDF, LUKS, Linux swap, JFS and FAT12 - beside the five it does, with each one's label, kind, block size, UUID, where it starts, its size and its type in the table; and the present Drives window has a Details card with all of it. This page is the next window.</p>
+  <div class="q"><b>Q1. Changes at once, or queued?</b> Each sheet acts when its button is pressed, as macOS's Disk Utility does (recommended: one change, one question, nothing pending to forget). Or GParted's way: changes pile up in a list and one Apply does them all.</div>
+  <div class="q"><b>Q2. Which formats first?</b> exFAT and FAT32 for sticks (the writers <code>drivewrite.md</code> already designs), and kfs, which Kosmos writes already. Recommended in that order. NTFS and ext4 next; HFS+ and APFS last, as readers before writers.</div>
+  <div class="q"><b>Q3. The machine's own disk.</b> Read only in this window, every partition (recommended until the installer, <code>installer.md</code>, needs to change it). Or: allow changes to the Windows partitions, never to Kosmos's.</div>
+  <div class="q"><b>Q4. Resize.</b> Grow and shrink for formats Kosmos writes; only grow the partition's end for the rest (recommended). Moving a partition's start is left out: it means copying all of it.</div>
+  <div class="q"><b>Q5. Readers to add after this.</b> A reader per format, in a server of its own as NTFS is. Recommended order: HFS+ (your Mac drives), ext4, APFS, then the rest as asked for.</div>
+</div>
+</main>
+</body>
+</html>

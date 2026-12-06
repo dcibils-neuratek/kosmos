@@ -8600,6 +8600,7 @@ function ui.selection(buf)
   --                                                 join =, hidden =,
   --                                                 dx =, dy = })
   --   local line, col = sel:hit(x, y)
+  --   page:draw(sel:through(g))      -- or every `g:text` of a drawing at once
   --
   -- `whole` is the words a shortened piece stands for (`ui.fitted`'s
   -- "...") - a path, a name - and is what a selection touching it copies.
@@ -8631,11 +8632,50 @@ function ui.selection(buf)
     -- `hidden`: a piece scrolled out of sight, counted and not drawn, so
     -- the pieces of a long view are numbered the same wherever it is
     -- scrolled to.
+    local after = x
+
     if not (opts and opts.hidden) then
-      g:text(x, y, text, fg, bg, face, size)
+      after = g:text(x, y, text, fg, bg, face, size)
       self:paint(g, n, x, y, text, p[n].h, face, face, size)
     end
     self.drawn = true
+
+    return after
+  end
+
+  --
+  -- **A view's drawing, every word of it selectable, without touching its
+  -- code**: `page:draw(sel:through(g))` hands the drawing a surface that is
+  -- `g` in every way but `text`, which goes through `put`. System
+  -- Monitor's pages draw their numbers in eight files with `g:text`, and
+  -- this is all it took. `begin` is called here, so it starts a frame.
+  -- The proxy is made once and its methods are kept, so a frame allocates
+  -- nothing for it.
+  --
+  function s:through(g)
+    self:begin()
+    self.target = g
+
+    if not self.proxy then
+      local me = self
+
+      self.proxy = setmetatable({
+        text = function(_, x, y, text, fg, bg, face, size)
+          return me:put(me.target, x, y, text, fg, bg, face, size)
+        end,
+      }, { __index = function(t, k)
+        local f = function(_, ...)
+          local target = me.target
+
+          return target[k](target, ...)
+        end
+
+        rawset(t, k, f)
+        return f
+      end })
+    end
+
+    return self.proxy
   end
 
   -- The lines are what was drawn, made into lines when something asks -

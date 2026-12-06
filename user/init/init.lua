@@ -1068,15 +1068,18 @@ local function new_namespace()
 
   local DRIVES_REQUEST = "<I4I4I8I4I4c256"    -- op, offset, at, length, _, path
   local DRIVES_REPLY   = "<I4I4I4I4I8I4I4c1024"
-  local DRIVES_VOLUME  = "<c64I4I4I8I8I4I4I4I4c16"   -- ..., readable, id_kind, id
-  local DRIVES_VOLUME_BYTES = 120
+  -- ..., readable, id_kind, id, then first, sectors, table, part_type,
+  -- type_guid, block_size, reserved, label, detail.
+  local DRIVES_VOLUME  = "<c64I4I4I8I8I4I4I4I4c16I8I8I4I4c16I4I4c40c48"
+  local DRIVES_VOLUME_BYTES = 256
   local DRIVES_ENTRY   = "<c64I8I4I4"
 
   assert(#string.pack(DRIVES_REQUEST, 0, 0, 0, 0, 0, "") == 280,
          "namespace: the /Drives request layout does not match drivesproto.h")
   assert(#string.pack(DRIVES_REPLY, 0, 0, 0, 0, 0, 0, 0, "") == 1056,
          "namespace: the /Drives reply layout does not match drivesproto.h")
-  assert(#string.pack(DRIVES_VOLUME, "", 0, 0, 0, 0, 0, 0, 0, 0, "")
+  assert(#string.pack(DRIVES_VOLUME, "", 0, 0, 0, 0, 0, 0, 0, 0, "",
+                     0, 0, 0, 0, "", 0, 0, "", "")
          == DRIVES_VOLUME_BYTES,
          "namespace: the /Drives volume layout does not match drivesproto.h")
   assert(#string.pack(DRIVES_ENTRY, "", 0, 0, 0) == 80,
@@ -1152,10 +1155,12 @@ local function new_namespace()
   local DRIVES_OPS = { volumes = 1, list = 2, read = 3, getattr = 4, device = 5,
                        programs = 6 }
   local DRIVES_PATH_MAX, DRIVES_DATA_MAX = 256, 1024
-  local DRIVES_ENTRIES_MAX, DRIVES_VOLUMES_MAX = 12, 8
+  local DRIVES_ENTRIES_MAX, DRIVES_VOLUMES_MAX = 12, 4
 
   local DRIVES_FS_NAMES = { [0] = "none", "FAT16", "FAT32", "kfs", "unknown", "exFAT",
-                            "NTFS", "BitLocker" }
+                            "NTFS", "BitLocker", "HFS+", "APFS", "FAT12", "ext2",
+                            "ext3", "ext4", "HFS", "XFS", "Btrfs", "ReFS", "F2FS",
+                            "ISO 9660", "UDF", "LUKS", "swap", "JFS" }
 
   local DRIVES_ERRORS = {
     [1] = "no such path",
@@ -1206,6 +1211,11 @@ local function new_namespace()
       -- NTFS's serial is 64 bits; Windows' `vol` prints its low half as
       -- XXXX-XXXX, and the whole is written here, high half first.
       return "ntfs:" .. hex(raw:sub(1, 8):reverse())
+    elseif kind == 4 then
+      -- A filesystem's UUID, written as its own tools print it.
+      return ("uuid:%s-%s-%s-%s-%s"):format(hex(raw:sub(1, 4)), hex(raw:sub(5, 6)),
+                                            hex(raw:sub(7, 8)), hex(raw:sub(9, 10)),
+                                            hex(raw:sub(11, 16)))
     end
 
     return nil
@@ -1275,7 +1285,8 @@ local function new_namespace()
                                                 -- 3000-byte file came back
                                                 -- as nothing at all.
                                                 (code == DRIVES_OPS.list
-                                                 or code == DRIVES_OPS.programs)
+                                                 or code == DRIVES_OPS.programs
+                                                 or code == DRIVES_OPS.volumes)
                                                   and (tonumber(extra.offset) or 0)
                                                   or 0,
                                                 (code == DRIVES_OPS.read)
@@ -1360,13 +1371,20 @@ local function new_namespace()
         -- record is what `testing.md` 18.87 is about.
         --
         local at = (i - 1) * DRIVES_VOLUME_BYTES + 1
-        local name, fs, exact, bytes, free, unit, part, readable, id_kind, raw =
+        local name, fs, exact, bytes, free, unit, part, readable, id_kind, raw,
+              first, sectors, tbl, ptype, tguid, block, _, label, detail =
             string.unpack(DRIVES_VOLUME, blob, at)
 
         out[i] = { name = trim(name), filesystem = DRIVES_FS_NAMES[fs] or "unknown",
                    bytes = bytes, free = free, free_exact = exact ~= 0,
                    unit = unit, partition = part, readable = readable ~= 0,
-                   id = drives_id(id_kind, raw) }
+                   id = drives_id(id_kind, raw),
+                   first = first, sectors = sectors,
+                   table = ({ [0] = "none", "MBR", "GPT" })[tbl] or "none",
+                   part_type = tbl == 1 and ptype or nil,
+                   type_guid = tbl == 2 and drives_id(2, tguid):sub(5) or nil,
+                   block_size = block ~= 0 and block or nil,
+                   label = trim(label), detail = trim(detail) }
       end
 
       return { ok = true, volumes = out, more = more ~= 0 }
@@ -3856,11 +3874,25 @@ local function new_namespace()
   -- the stable handle, since a *name* can renumber when a drive is replugged.
   --
   function ns.volumes(path)
-    local r, e = request("volumes", path or "/Drives")
+    -- Every page: a page holds four volumes since each says what its
+    -- partition and superblock are (6 December 2026), and a machine with a
+    -- stick and two disks has more than four.
+    local all, from = {}, 0
 
-    if not r then return nil, e end
+    repeat
+      local r, e = request("volumes", path or "/Drives", { offset = from })
 
-    return r.volumes or {}
+      if not r then
+        if from == 0 then return nil, e end
+        break
+      end
+
+      for _, v in ipairs(r.volumes or {}) do all[#all + 1] = v end
+
+      from = #all
+    until not r.more or #(r.volumes or {}) == 0
+
+    return all
   end
 
   --

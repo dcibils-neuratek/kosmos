@@ -21,6 +21,7 @@
 local drivelist = {}
 
 local have_blocks, blocks = pcall(use, "/Kosmos/Libraries/blocks.lua")
+local files = use("/Kosmos/Libraries/files.lua")
 
 local function trimmed(s)
   return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
@@ -49,7 +50,8 @@ function drivelist.drives()
         kind = "USB stick", unit = unit,
         name = name ~= "" and name or ("USB stick " .. unit),
         bytes = info.blocks * (info.block_size or 512),
-        volumes = {},
+        volumes = {}, vendor = trimmed(info.vendor), product = trimmed(info.product),
+        blocks = info.blocks, block_size = info.block_size or 512,
       }
       local claimed = 0
 
@@ -87,6 +89,8 @@ function drivelist.drives()
         kind = "SATA drive", unit = unit, sata = true,
         name = trimmed(info.product) ~= "" and trimmed(info.product) or ("SATA drive " .. unit),
         bytes = bytes, volumes = {}, internal = true,
+        vendor = trimmed(info.vendor), product = trimmed(info.product),
+        blocks = info.blocks, block_size = info.block_size or 512,
       }
       local claimed = 0
 
@@ -115,6 +119,154 @@ function drivelist.drives()
   end
 
   return out
+end
+
+--
+-- **What a partition's type says it is** (6 December 2026: "the Drives app
+-- can give as much info as possible"), from the table it is in. MBR's type
+-- byte, then GPT's type GUIDs - the common ones, as the UEFI specification,
+-- Microsoft, Apple and the Discoverable Partitions Specification give them.
+-- A type not here is shown as its number, which is still a fact.
+--
+local MBR_TYPES = {
+  [0x00] = "Empty", [0x01] = "FAT12", [0x04] = "FAT16, under 32 MB",
+  [0x05] = "Extended", [0x06] = "FAT16", [0x07] = "NTFS, exFAT or HPFS",
+  [0x0B] = "FAT32", [0x0C] = "FAT32 (LBA)", [0x0E] = "FAT16 (LBA)",
+  [0x0F] = "Extended (LBA)", [0x11] = "Hidden FAT12", [0x14] = "Hidden FAT16",
+  [0x16] = "Hidden FAT16", [0x17] = "Hidden NTFS or exFAT", [0x1B] = "Hidden FAT32",
+  [0x1C] = "Hidden FAT32 (LBA)", [0x1E] = "Hidden FAT16 (LBA)",
+  [0x27] = "Windows recovery", [0x42] = "Windows dynamic disk",
+  [0x82] = "Linux swap", [0x83] = "Linux", [0x85] = "Linux extended",
+  [0x8E] = "Linux LVM", [0xA5] = "FreeBSD", [0xA6] = "OpenBSD", [0xA8] = "Apple UFS",
+  [0xA9] = "NetBSD", [0xAB] = "Apple boot", [0xAF] = "Apple HFS or HFS+",
+  [0xBE] = "Solaris boot", [0xBF] = "Solaris", [0xEE] = "GPT protective",
+  [0xEF] = "EFI system", [0xFB] = "VMware VMFS", [0xFD] = "Linux RAID",
+}
+
+local GPT_TYPES = {
+  ["C12A7328-F81F-11D2-BA4B-00A0C93EC93B"] = "EFI system",
+  ["21686148-6449-6E6F-744E-656564454649"] = "BIOS boot",
+  ["E3C9E316-0B5C-4DB8-817D-F92DF00215AE"] = "Microsoft reserved",
+  ["EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"] = "Microsoft basic data",
+  ["DE94BBA4-06D1-4D40-A16A-BFD50179D6AC"] = "Windows recovery",
+  ["5808C8AA-7E8F-42E0-85D2-E1E90434CFB3"] = "Windows dynamic disk metadata",
+  ["AF9B60A0-1431-4F62-BC68-3311714A69AD"] = "Windows dynamic disk data",
+  ["E75CAF8F-F680-4CEE-AFA3-B001E56EFC2D"] = "Windows Storage Spaces",
+  ["0FC63DAF-8483-4772-8E79-3D69D8477DE4"] = "Linux filesystem",
+  ["4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709"] = "Linux root (x86-64)",
+  ["B921B045-1DF0-41C3-AF44-4C6F280D3FAE"] = "Linux root (AArch64)",
+  ["933AC7E1-2EB4-4F13-B844-0E14E2AEF915"] = "Linux home",
+  ["BC13C2FF-59E6-4262-A352-B275FD6F7172"] = "Linux extended boot",
+  ["0657FD6D-A4AB-43C4-84E5-0933C84B4F4F"] = "Linux swap",
+  ["E6D6D379-F507-44C2-A23C-238F2A3DF928"] = "Linux LVM",
+  ["A19D880F-05FC-4D3B-A006-743F0F84911E"] = "Linux RAID",
+  ["CA7D7CCB-63ED-4C53-861C-1742536059CC"] = "LUKS",
+  ["48465300-0000-11AA-AA11-00306543ECAC"] = "Apple HFS+",
+  ["7C3457EF-0000-11AA-AA11-00306543ECAC"] = "Apple APFS",
+  ["426F6F74-0000-11AA-AA11-00306543ECAC"] = "Apple boot",
+  ["55465300-0000-11AA-AA11-00306543ECAC"] = "Apple UFS",
+  ["53746F72-6167-11AA-AA11-00306543ECAC"] = "Apple Core Storage",
+  ["516E7CB6-6ECF-11D6-8FF8-00022D09712B"] = "FreeBSD UFS",
+  ["516E7CBA-6ECF-11D6-8FF8-00022D09712B"] = "FreeBSD ZFS",
+  ["516E7CB5-6ECF-11D6-8FF8-00022D09712B"] = "FreeBSD swap",
+  ["6A898CC3-1DD2-11B2-99A6-080020736631"] = "ZFS",
+  ["AA31E02A-400F-11DB-9590-000C2911D1B8"] = "VMware VMFS",
+  ["8A9DC8A8-83CF-4F7F-962B-43157A68F14A"] = "Kosmos",
+}
+
+function drivelist.part_type(volume)
+  if volume.table == "GPT" and volume.type_guid then
+    return GPT_TYPES[volume.type_guid:upper()] or volume.type_guid
+  end
+
+  if volume.table == "MBR" and volume.part_type then
+    local name = MBR_TYPES[volume.part_type]
+    local code = ("0x%02X"):format(volume.part_type)
+
+    return name and (name .. " (" .. code .. ")") or code
+  end
+
+  return nil
+end
+
+-- Why a volume does not open, in a sentence for its row.
+local WHY = {
+  ["BitLocker"] = "encrypted by BitLocker, which Kosmos does not open",
+  ["LUKS"] = "encrypted, which Kosmos does not open yet",
+  ["swap"] = "Linux's swap space, which holds no files",
+  ["kfs"] = "a Kosmos volume another server holds",
+  ["unknown"] = "a format Kosmos does not recognise",
+}
+
+function drivelist.why_closed(volume)
+  if drivelist.opens(volume) then return nil end
+
+  return WHY[volume.filesystem]
+         or ("Kosmos recognises " .. volume.filesystem .. " and does not read it yet")
+end
+
+local function commas(n)
+  local s = tostring(math.floor(n or 0))
+
+  return (s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
+end
+
+--
+-- **Everything known about a drive and one of its volumes**, as label and
+-- value rows for the Drives window's details: the hardware as its driver
+-- reported it, the partition as its table has it, and the filesystem as its
+-- superblock says. A fact nobody gave is left out rather than guessed.
+--
+function drivelist.details(drive, volume)
+  local rows = {}
+
+  local function add(group, label, value)
+    if value ~= nil and value ~= false and value ~= "" then
+      rows[#rows + 1] = { group = group, label = label, value = tostring(value) }
+    end
+  end
+
+  if drive then
+    local table_kind = drive.volumes[1] and drive.volumes[1].table
+
+    add("Drive", "Vendor", drive.vendor)
+    add("Drive", "Model", drive.product)
+    add("Drive", "Connected by", drive.sata and "SATA" or (drive.internal and "the machine")
+                                 or "USB, as mass storage")
+    add("Drive", "Capacity", drive.bytes and (files.size(drive.bytes) .. " - "
+                                              .. commas(drive.bytes) .. " bytes"))
+    add("Drive", "Sectors", drive.blocks and (commas(drive.blocks) .. " of "
+                                              .. (drive.block_size or 512) .. " bytes"))
+    add("Drive", "Partition table",
+        table_kind == "GPT" and "GUID Partition Table (GPT)"
+        or table_kind == "MBR" and "Master Boot Record (MBR)"
+        or table_kind == "none" and "None: the whole drive is one volume")
+    add("Drive", "Partitions", drive.volumes and #drive.volumes)
+    add("Drive", "Not in a partition", (drive.unclaimed or 0) > 0 and files.size(drive.unclaimed))
+  end
+
+  if volume then
+    local sector = (drive and drive.block_size) or 512
+
+    add("Partition", "Number", (volume.partition or 0) + 1)
+    add("Partition", "Type", drivelist.part_type(volume))
+    add("Partition", "Starts at", volume.first and ("sector " .. commas(volume.first) .. ", "
+                                                    .. files.size(volume.first * sector) .. " in"))
+    add("Partition", "Size", volume.sectors and (files.size(volume.sectors * sector) .. " - "
+                                                 .. commas(volume.sectors) .. " sectors"))
+    add("Filesystem", "Format", volume.filesystem)
+    add("Filesystem", "Kind", volume.detail)
+    add("Filesystem", "Label", volume.label)
+    add("Filesystem", "Block size", volume.block_size and files.size(volume.block_size))
+    add("Filesystem", "Used", volume.free_exact and volume.bytes and volume.free
+                              and files.size(volume.bytes - volume.free))
+    add("Filesystem", "Free", volume.free and volume.free > 0 and files.size(volume.free))
+    add("Filesystem", "Identity", volume.id)
+    add("Filesystem", "Opens", drivelist.opens(volume) and drivelist.path(volume)
+                               or drivelist.why_closed(volume))
+  end
+
+  return rows
 end
 
 --

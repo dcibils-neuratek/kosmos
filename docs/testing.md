@@ -49003,3 +49003,54 @@ alone it passed (2:44).
 
 Still to do, as C3b: LLM Monitor, System Monitor's numbers and Mail's
 reading pane.
+
+## 18.1186 Every common filesystem named (drives 6g)
+
+Diego plugged a drive formatted on a Mac into the M700 on 6 December, and
+`/Drives` listed one volume, `Untitled`, as "a filesystem this cannot read".
+Its first block, read over Telnet with a dozen lines of Lua through
+`blocks.lua`, was an MBR with one partition of type 0xAF from sector 2048;
+the partition's third sector began `H+`, version 4, `HFSJ` - journalled
+HFS+ with 4 KB blocks. Nothing was wrong with the server; it knew five
+formats and this was a sixth.
+
+`drives_probe` in `drives_decode.c` reads eight sectors of a partition -
+0, 2, 7, 64, 68, 72, 76 and 128, which is where every common format keeps
+its signature - and names sixteen: HFS+ (and HFS+ inside an HFS wrapper),
+HFS, APFS, ext2, ext3, ext4 (told apart by the features each asks a reader
+to understand), XFS, Btrfs, ReFS, F2FS, ISO 9660, UDF (before ISO 9660,
+since a disc can be both), LUKS 1 and 2, Linux swap, JFS, and FAT12 (which
+`fat_decode.c` already named and refused). Each gives what its superblock
+keeps: a label, a kind ("journalled, extents", "LUKS2, encrypted",
+"case-sensitive"), a block size and a UUID. The document each offset is
+from is listed in `drives_decode.h`.
+
+The volume record grew from 120 bytes to 256, with the partition's first
+sector and size, its table, its MBR type or GPT type GUID, the block size,
+the label as written and the kind - four records to a page where it was
+eight, and `fs.volumes` now reads every page (it read only the first,
+which eight had always covered). `drivelist.part_type` names forty
+partition types, and `drivelist.details` gives every fact as label and
+value rows, which the Drives window shows in a Details card.
+
+**Tested** by `tools/test_drivesdecode.c` (100 checks; every format from a
+superblock written to its document, and the M700's volume header byte for
+byte) and by `x86-fsprobe` (`tools/run_fsprobe.py`): a GPT stick of
+sixteen partitions, one per format, and an MBR stick holding the M700's
+header in a type-0xAF partition, on xHCI. Every volume has to come back
+with its format, label, kind, block size and type, unreadable, and
+`drivelist.details` has to say "Apple HFS or HFS+ (0xAF)".
+
+**The suite found a limit on its first run**: sixteen volumes listed and
+the MBR stick's missing. The server held `volumes[16]`, compiled in, and
+the seventeenth was not scanned - a drive that looks as though it lost a
+partition. The list now grows with `realloc` and is never given back, as
+`appfs`'s and `audio`'s do; the free-space caches stay sixteen and count
+afresh past them. The same run caught `drivelist.details` printing "false"
+for the used and free space of a volume nobody measured.
+
+
+The whole gate (208 suites, 1090 s): five failed under its load -
+`x86-glass`, `x86-player` (991 Hz), `x86-display-1`, `x86-display-4` and
+`x86-film-load`. All five passed run again alone; `x86-film-load` ran dry
+once more on the first rerun and passed on the second, as at 0.12.275.

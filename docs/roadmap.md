@@ -5043,6 +5043,34 @@ is the one that makes the machine Diego owns behave like a computer:
    free space from the allocation bitmap, exactly (`testing.md` 18.1046).
    Names are compared without regard to ASCII case, as FAT's are; the
    up-case table is not read.
+   **6g BUILT on 6 December (0.12.282) - every common filesystem named.**
+   Diego plugged a drive from a Mac into the M700 and `/Drives` called it
+   "a filesystem this cannot read": an MBR partition of type 0xAF holding
+   journalled HFS+. He asked for "recognizers for all common filesystems"
+   and for the Drives app to "give as much info as possible". `drives_probe`
+   (`drives_decode.c`) names sixteen formats from their superblocks - HFS+,
+   HFS, APFS, ext2, ext3, ext4, XFS, Btrfs, ReFS, F2FS, ISO 9660, UDF, LUKS,
+   Linux swap, JFS and FAT12 - with each one's label, kind, block size and
+   UUID; every volume now carries its place, its size, its table and its
+   type in it (`drivesproto.h`, a record of 256 bytes, four to a page, and
+   `fs.volumes` reading every page); the server's list of volumes grows
+   instead of stopping at sixteen; and the Drives window has a Details card
+   (`drivelist.details`). Held by `x86-fsprobe` and `test_drivesdecode`
+   (`testing.md` 18.1186).
+   **6h WANTED, asked for on 6 December - the Drives app as a disk
+   utility.** Diego: "the drives app should be able to show as much info as
+   possible from the hardware device, partitions, filesystems, and be able
+   to create, modify, erase and format partitions", "then we can keep adding
+   drivers to handle filesystem formats". Drawn in `docs/drivesapp.html`,
+   and **the window agreed the same day** ("mockup is perfect"); five
+   questions open on it (changes at once or queued, which formats first,
+   the machine's own disk, resize, which readers next). Its feature set and
+   architecture (`drivesapp.md`) and diagram are next. The writing it stands on is `drivewrite.md`'s (FAT and
+   exFAT written), and a partition table written is a new operation on the
+   USB driver's write endpoint, which init does not hand out today.
+   **6i WANTED - a reader per format**, each in a server of its own as NTFS
+   is, after 6h: HFS+ first (Diego's Mac drives), then ext4, APFS, and the
+   rest as asked for.
 
    **6b's shape, read out of the code on 16 September, for Diego to agree
    before it is built.** `drives.html` says `/drives` is "one folder every
@@ -14765,6 +14793,26 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   feeder as a thread of its own (`playback_queue_*`), more than two
   channels mixed down, and the 24-bit packing in vector types. From P1:
   MP3 comes out as 16 bits, FFmpeg's fixed-point decoder.
+- **Covers fetched for Music** - WANTED, 6 December 2026. Diego: "can you
+  add to the music app a way to grab album and music covert art so it shows
+  the actual art of the album and song instead of a colroed square". An
+  album with no picture in its files and no `cover.jpg` beside them gets
+  one from the network - MusicBrainz for the release, the Cover Art Archive
+  for its picture - saved as `cover.jpg` in the album's folder, so it is
+  fetched once and every application that reads the folder sees it. The
+  fetching is a kit (Video, Tracker's previews and the launcher pad want
+  covers too), and nothing is sent until a person asks: Music's dots offer
+  "Find covers". Feature set, mockup and architecture first, as every
+  application change with a window.
+- **Music's paused meters and the album header**, found 6 December 2026 on
+  the M700. Diego: "when pausingh the song the song sound meteres are still
+  playing or showing some weird effect", "they should be off". The bars
+  stood still at the last song's level while paused, and the log said a new
+  spectrum every pass: the audio server's position for a drained stream,
+  consumed less what the device holds, swung back and forth with the
+  device's queue, so the reader picked a different one of the last
+  spectra each time. Also: the Play button's "?" (a triangle character the
+  font lacks) and Play and Shuffle laid 2 pixels over the album's facts.
 - An equaliser in the mixer — the first thing that will want the ring to
   carry something other than what was written to it.
 - **Music, as VOX is**, Diego's, 14 September: "the music player is really

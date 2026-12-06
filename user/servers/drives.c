@@ -28,6 +28,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <stdlib.h>
 #include <strings.h>
 
 #include "kosmos.h"
@@ -63,12 +64,33 @@ _Static_assert((unsigned)DRIVES_FS_NONE  == (unsigned)FS_KIND_NONE
                && (unsigned)DRIVES_FS_OTHER == (unsigned)FS_KIND_OTHER
                && (unsigned)DRIVES_FS_EXFAT == (unsigned)FS_KIND_EXFAT
                && (unsigned)DRIVES_FS_NTFS  == (unsigned)FS_KIND_NTFS
-               && (unsigned)DRIVES_FS_BITLOCKER == (unsigned)FS_KIND_BITLOCKER,
+               && (unsigned)DRIVES_FS_BITLOCKER == (unsigned)FS_KIND_BITLOCKER
+               && (unsigned)DRIVES_FS_HFSPLUS == (unsigned)FS_KIND_HFSPLUS
+               && (unsigned)DRIVES_FS_APFS == (unsigned)FS_KIND_APFS
+               && (unsigned)DRIVES_FS_FAT12 == (unsigned)FS_KIND_FAT12
+               && (unsigned)DRIVES_FS_EXT2 == (unsigned)FS_KIND_EXT2
+               && (unsigned)DRIVES_FS_EXT3 == (unsigned)FS_KIND_EXT3
+               && (unsigned)DRIVES_FS_EXT4 == (unsigned)FS_KIND_EXT4
+               && (unsigned)DRIVES_FS_HFS == (unsigned)FS_KIND_HFS
+               && (unsigned)DRIVES_FS_XFS == (unsigned)FS_KIND_XFS
+               && (unsigned)DRIVES_FS_BTRFS == (unsigned)FS_KIND_BTRFS
+               && (unsigned)DRIVES_FS_REFS == (unsigned)FS_KIND_REFS
+               && (unsigned)DRIVES_FS_F2FS == (unsigned)FS_KIND_F2FS
+               && (unsigned)DRIVES_FS_ISO9660 == (unsigned)FS_KIND_ISO9660
+               && (unsigned)DRIVES_FS_UDF == (unsigned)FS_KIND_UDF
+               && (unsigned)DRIVES_FS_LUKS == (unsigned)FS_KIND_LUKS
+               && (unsigned)DRIVES_FS_SWAP == (unsigned)FS_KIND_SWAP
+               && (unsigned)DRIVES_FS_JFS == (unsigned)FS_KIND_JFS
+               && DRIVES_LABEL_BYTES == sizeof(((struct drives_volume *)0)->label)
+               && DRIVES_DETAIL_BYTES == sizeof(((struct drives_volume *)0)->detail),
                "drivesproto.h and drives_decode.h disagree about a "
                "filesystem's number");
 
 #define SECTOR              512u
-#define VOLUMES_MOST        16u     /* volumes this server will hold */
+/* Volumes whose free space and programs are remembered between scans; a
+ * volume past these is counted afresh when asked. The list of volumes
+ * itself has no limit and grows (`room_for`). */
+#define VOLUMES_MOST        16u
 #define REGION_PAGES        (BLOCK_TRANSFER_MOST / 4096u)
 #define REGION_SECTORS      (BLOCK_TRANSFER_MOST / SECTOR)
 
@@ -100,6 +122,14 @@ struct volume {
     uint64_t bitmap_bytes;
     uint32_t id_kind;           /* DRIVES_ID_*, `drivesproto.h` says why */
     uint8_t  id[16];
+
+    /* What the Drives window shows of it beyond its name (6 December). */
+    uint32_t table;             /* DRIVES_TABLE_*: what it was found in */
+    uint32_t part_type;         /* MBR's type byte */
+    uint8_t  type_guid[16];     /* GPT's PartitionTypeGUID, as on disk */
+    uint32_t block_size;        /* the filesystem's block or cluster */
+    char     label[DRIVES_LABEL_BYTES];     /* the filesystem's own, as written */
+    char     detail[DRIVES_DETAIL_BYTES];   /* which kind of its format */
 };
 
 static long blocks = -1;        /* the USB driver's read endpoint */
@@ -141,7 +171,46 @@ static long region_cap = -1;
 static uint8_t *region;         /* where the driver's bytes arrive */
 static uint32_t handle;         /* what BLOCK_OP_OPEN answered */
 
-static struct volume volumes[VOLUMES_MOST];
+/*
+ * **Every volume, in a list that grows** a few at a time and is never
+ * given back (6 December 2026). It was sixteen compiled in, and a test
+ * stick of sixteen partitions beside a second stick showed the seventeenth
+ * volume simply not there - a drive that looks like it lost a partition.
+ */
+static struct volume *volumes;
+static const char **taken_names;  /* the names before the one being named */
+static unsigned volume_room;
+
+static bool room_for(unsigned count)
+{
+    if (count <= volume_room) {
+        return true;
+    }
+
+    unsigned want = volume_room ? volume_room * 2u : 16u;
+
+    while (want < count) {
+        want *= 2u;
+    }
+
+    struct volume *more = realloc(volumes, (size_t)want * sizeof(*more));
+
+    if (more == NULL) {
+        return false;
+    }
+
+    volumes = more;
+
+    const char **names = realloc(taken_names, (size_t)want * sizeof(*names));
+
+    if (names == NULL) {
+        return false;
+    }
+
+    taken_names = names;
+    volume_room = want;
+    return true;
+}
 
 /*
  * **What each volume has been read** (`.device`, `deviceproto.h`; Disk
@@ -177,6 +246,19 @@ static void copy(void *to, const void *from, unsigned long n)
     while (n-- > 0u) {
         *d++ = *s++;
     }
+}
+
+/* A string into a field of `size`, cut to it and always ended. */
+static void text_copy(char *to, const char *from, unsigned long size)
+{
+    unsigned long n = 0;
+
+    while (from != NULL && from[n] != '\0' && n + 1u < size) {
+        to[n] = from[n];
+        n++;
+    }
+
+    to[n] = '\0';
 }
 
 static unsigned len_of(const char *s)
@@ -336,6 +418,7 @@ static bool ntfs_facts(struct volume *v)
     copy(&facts, r->u.data, sizeof(facts));
     facts.label[DRIVES_NAME_BYTES - 1u] = '\0';
     drives_label_name(v->name, sizeof(v->name), facts.label);
+    text_copy(v->label, facts.label, sizeof(v->label));
     v->free_bytes = facts.free_bytes;
     v->free_exact = true;
     return true;
@@ -560,6 +643,21 @@ static bool identify(struct volume *v)
         return false;
     }
 
+    if (!fat_volume_from(region, SECTOR, &fat, &why) && fat.kind == FAT_12) {
+        /* FAT12, which `fat_decode.c` names and refuses: a floppy's. Its
+         * label is BS_VolLab at 43, where FAT16 keeps it. */
+        v->fs = FS_KIND_FAT12;
+        v->readable = false;
+        v->block_size = fat.cluster_bytes;
+
+        if (region[38] == 0x29u) {
+            drives_label_copy(v->label, sizeof(v->label), region + 43, 11);
+        }
+
+        drives_label_name(v->name, sizeof(v->name), v->label);
+        return true;
+    }
+
     if (fat_volume_from(region, SECTOR, &fat, &why)) {
         if (fat.kind == FAT_16 || fat.kind == FAT_32) {
             v->fat = fat;
@@ -581,15 +679,11 @@ static bool identify(struct volume *v)
                 v->id[3] = (uint8_t)(fat.serial >> 24);
             }
 
+            v->block_size = fat.cluster_bytes;
+            text_copy(v->label, fat.label, sizeof(v->label));
             drives_label_name(v->name, sizeof(v->name), fat.label);
             return true;
         }
-
-        /* FAT12, which `fat_decode.c` names and refuses. */
-        v->fs = FS_KIND_OTHER;
-        v->readable = false;
-        drives_label_name(v->name, sizeof(v->name), "");
-        return true;
     }
 
     /*
@@ -622,6 +716,8 @@ static bool identify(struct volume *v)
         v->id[2] = (uint8_t)(fat.serial >> 16);
         v->id[3] = (uint8_t)(fat.serial >> 24);
 
+        v->block_size = fat.cluster_bytes;
+        text_copy(v->label, label, sizeof(v->label));
         drives_label_name(v->name, sizeof(v->name), label);
         return true;
     }
@@ -643,6 +739,13 @@ static bool identify(struct volume *v)
         v->fs = FS_KIND_NTFS;
         v->id_kind = DRIVES_ID_NTFS;
 
+        /* BPB_BytsPerSec at 11 and BPB_SecPerClus at 13, as FAT has them;
+         * a byte above 0x80 there is a negative power of two, for clusters
+         * over 64 KB, which this leaves unsaid. */
+        if (region[13] != 0u && region[13] <= 0x80u) {
+            v->block_size = (uint32_t)(region[11] | region[12] << 8) * region[13];
+        }
+
         for (b = 0; b < 16u; b++) {
             v->id[b] = b < 8u ? region[0x48 + b] : 0u;
         }
@@ -659,6 +762,7 @@ static bool identify(struct volume *v)
     if (memcmp(region + 3, "-FVE-FS-", 8) == 0) {
         v->fs = FS_KIND_BITLOCKER;
         v->readable = false;
+        text_copy(v->detail, "encrypted", sizeof(v->detail));
         drives_label_name(v->name, sizeof(v->name), "");
         return true;
     }
@@ -679,7 +783,48 @@ static bool identify(struct volume *v)
         return true;
     }
 
-    /* Something is there and this cannot read it: ext4, HFS+. Shown rather
+    /*
+     * **Every other common format** (`drives_probe`): named, with its label,
+     * its block size and which kind of its format it is, and not opened -
+     * the readers come one format at a time.
+     */
+    {
+        static uint8_t probe[DRIVES_PROBE_COUNT][SECTOR];
+        const uint8_t *at[DRIVES_PROBE_COUNT];
+        struct drives_facts facts;
+        unsigned i;
+
+        for (i = 0; i < DRIVES_PROBE_COUNT; i++) {
+            at[i] = NULL;
+
+            if (drives_probe_at[i] < v->sectors
+                && read_sectors(v->unit, v->first + drives_probe_at[i], 1u)) {
+                copy((char *)probe[i], (const char *)region, SECTOR);
+                at[i] = probe[i];
+            }
+        }
+
+        if (drives_probe(at, &facts)) {
+            v->fs = facts.fs;
+            v->readable = false;
+            v->block_size = facts.block_size;
+            text_copy(v->label, facts.label, sizeof(v->label));
+            text_copy(v->detail, facts.detail, sizeof(v->detail));
+
+            if (facts.has_uuid) {
+                v->id_kind = DRIVES_ID_UUID;
+
+                for (i = 0; i < 16u; i++) {
+                    v->id[i] = facts.uuid[i];
+                }
+            }
+
+            drives_label_name(v->name, sizeof(v->name), facts.label);
+            return true;
+        }
+    }
+
+    /* Something is there and nothing here knows it. Shown rather
      * than hidden - a drive with a partition missing looks
      * broken, and "unknown" is a fact about this system rather than the
      * drive. */
@@ -696,7 +841,7 @@ static void scan_source(uint32_t base)
     const bool internal = base == DRIVES_UNIT_DISK;
     unsigned u, total = units(base);
 
-    for (u = base; u < base + total && volume_count < VOLUMES_MOST; u++) {
+    for (u = base; u < base + total; u++) {
         struct block_reply info;
         struct drives_part parts[DRIVES_PARTS_MAX];
         unsigned n, i;
@@ -720,6 +865,9 @@ static void scan_source(uint32_t base)
             continue;           /* a computer's own disk with no table is nobody's files */
         }
 
+        const uint32_t table = (n == 0u) ? DRIVES_TABLE_NONE
+                             : parts[0].gpt ? DRIVES_TABLE_GPT : DRIVES_TABLE_MBR;
+
         if (n == 0u) {
             parts[0].first = 0u;
             parts[0].sectors = info.blocks;
@@ -729,9 +877,9 @@ static void scan_source(uint32_t base)
             n = 1u;
         }
 
-        for (i = 0; i < n && volume_count < VOLUMES_MOST; i++) {
+        for (i = 0; i < n && room_for(volume_count + 1u); i++) {
             struct volume *v = &volumes[volume_count];
-            const char *taken[VOLUMES_MOST];
+            const char **taken = taken_names;
             unsigned k;
 
             if (internal && !drives_part_is_data(&parts[i])) {
@@ -744,6 +892,12 @@ static void scan_source(uint32_t base)
             v->first = parts[i].first;
             v->sectors = parts[i].sectors;
             v->bytes = parts[i].sectors * SECTOR;
+            v->table = table;
+            v->part_type = parts[i].type;
+
+            for (k = 0; k < 16u; k++) {
+                v->type_guid[k] = parts[i].gpt ? parts[i].type_guid[k] : 0u;
+            }
 
             /* The partition's GUID first; a FAT serial replaces it in
              * `identify`, because that one belongs to the filesystem. */
@@ -934,7 +1088,16 @@ static void answer_volumes(uint64_t sender, const struct drives_request *req)
 
         for (unsigned b = 0; b < 16u; b++) {
             out->id[b] = v->id[b];
+            out->type_guid[b] = v->type_guid[b];
         }
+
+        out->first = v->first;
+        out->sectors = v->sectors;
+        out->table = v->table;
+        out->part_type = v->part_type;
+        out->block_size = v->block_size;
+        text_copy(out->label, v->label, sizeof(out->label));
+        text_copy(out->detail, v->detail, sizeof(out->detail));
     }
 
     rep.count = i;

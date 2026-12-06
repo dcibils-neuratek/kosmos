@@ -494,6 +494,167 @@ static void test_data_partitions(void)
     check(!drives_part_is_data(NULL), "no partition is nobody's");
 }
 
+/*
+ * **Every format the probe names**, each from a superblock written the way
+ * its document says (`drives_decode.h` lists them) - and the M700's own
+ * HFS+ drive of 6 December, whose volume header is copied here byte for
+ * byte as far as the probe reads it.
+ */
+static uint8_t sec[DRIVES_PROBE_COUNT][512];
+
+static bool probe_now(struct drives_facts *f)
+{
+    const uint8_t *at[DRIVES_PROBE_COUNT];
+    unsigned i;
+
+    for (i = 0; i < DRIVES_PROBE_COUNT; i++) {
+        at[i] = sec[i];
+    }
+
+    return drives_probe(at, f);
+}
+
+static void put16le(uint8_t *p, unsigned v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static void put32le(uint8_t *p, uint32_t v) { put16le(p, v & 0xffff); put16le(p + 2, v >> 16); }
+static void put16be(uint8_t *p, unsigned v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
+static void put32be(uint8_t *p, uint32_t v) { put16be(p, v >> 16); put16be(p + 2, v & 0xffff); }
+
+static void test_probe(void)
+{
+    static const uint8_t m700[48] = {
+        0x48, 0x2b, 0x00, 0x04, 0x80, 0x00, 0x20, 0x00, 0x48, 0x46, 0x53, 0x4a,
+        0x00, 0x00, 0x0e, 0x90, 0xe6, 0xbc, 0xea, 0xd3, 0xe6, 0xbd, 0x16, 0x70,
+        0x00, 0x00, 0x00, 0x00, 0xe6, 0xbd, 0x15, 0x03, 0x00, 0x00, 0x00, 0x4b,
+        0x00, 0x00, 0x00, 0x11, 0x00, 0x00, 0x10, 0x00, 0x07, 0x47, 0x0a, 0x00,
+    };
+    struct drives_facts f;
+    const uint8_t *none[DRIVES_PROBE_COUNT] = { 0 };
+
+    memset(sec, 0, sizeof(sec));
+    check(!probe_now(&f) && f.fs == FS_KIND_OTHER, "sectors of zeros are nothing it knows");
+    check(!drives_probe(none, &f), "no sectors at all are nothing either");
+
+    /* HFS+, the M700's drive: H+, journalled, 4 KB blocks. */
+    memcpy(sec[1], m700, sizeof(m700));
+    check(probe_now(&f) && f.fs == FS_KIND_HFSPLUS, "the M700's drive is HFS+");
+    check(f.block_size == 4096u, "its blocks are 4 KB");
+    check(strcmp(f.detail, "journalled") == 0, "and it is journalled");
+    sec[1][1] = 'X';
+    check(probe_now(&f) && f.fs == FS_KIND_HFSPLUS
+          && strcmp(f.detail, "case-sensitive, journalled") == 0, "HX is case-sensitive HFS+");
+
+    /* HFS, and HFS+ in its wrapper. */
+    memset(sec, 0, sizeof(sec));
+    memcpy(sec[1], "BD", 2);
+    put32be(sec[1] + 20, 1536u);
+    sec[1][36] = 8;
+    memcpy(sec[1] + 37, "Old Disk", 8);
+    check(probe_now(&f) && f.fs == FS_KIND_HFS && strcmp(f.label, "Old Disk") == 0
+          && f.block_size == 1536u, "HFS, its name from the MDB");
+    memcpy(sec[1] + 0x7C, "H+", 2);
+    check(probe_now(&f) && f.fs == FS_KIND_HFSPLUS && strcmp(f.label, "Old Disk") == 0,
+          "an HFS wrapper round HFS+ is HFS+, named by the wrapper");
+
+    /* ext2, ext3, ext4. */
+    memset(sec, 0, sizeof(sec));
+    put16le(sec[1] + 56, 0xEF53u);
+    put32le(sec[1] + 24, 2u);
+    memcpy(sec[1] + 120, "linuxroot\0\0\0\0\0\0\0", 16);
+    sec[1][104] = 0xAB;
+    check(probe_now(&f) && f.fs == FS_KIND_EXT2 && f.block_size == 4096u
+          && strcmp(f.label, "linuxroot") == 0 && f.has_uuid && f.uuid[0] == 0xAB,
+          "ext2: its label, its block and its UUID");
+    put32le(sec[1] + 92, 0x4u);
+    check(probe_now(&f) && f.fs == FS_KIND_EXT3 && strcmp(f.detail, "journalled") == 0,
+          "a journal makes it ext3");
+    put32le(sec[1] + 96, 0x2C2u);
+    check(probe_now(&f) && f.fs == FS_KIND_EXT4
+          && strcmp(f.detail, "journalled, extents, 64-bit") == 0, "extents make it ext4");
+    put32le(sec[1] + 96, 0x2u);
+    put32le(sec[1] + 100, 0x400u);
+    check(probe_now(&f) && f.fs == FS_KIND_EXT4, "and so does metadata_csum alone");
+
+    /* XFS. */
+    memset(sec, 0, sizeof(sec));
+    memcpy(sec[0], "XFSB", 4);
+    put32be(sec[0] + 4, 4096u);
+    put16be(sec[0] + 100, 0xB4A5u);
+    memcpy(sec[0] + 108, "data", 4);
+    check(probe_now(&f) && f.fs == FS_KIND_XFS && f.block_size == 4096u
+          && strcmp(f.label, "data") == 0 && strcmp(f.detail, "version 5") == 0, "XFS v5");
+
+    /* LUKS 1 and 2. */
+    memset(sec, 0, sizeof(sec));
+    memcpy(sec[0], "LUKS\xBA\xBE", 6);
+    put16be(sec[0] + 6, 1u);
+    check(probe_now(&f) && f.fs == FS_KIND_LUKS && strcmp(f.detail, "LUKS1, encrypted") == 0,
+          "LUKS1");
+    put16be(sec[0] + 6, 2u);
+    memcpy(sec[0] + 24, "vault", 5);
+    check(probe_now(&f) && strcmp(f.detail, "LUKS2, encrypted") == 0
+          && strcmp(f.label, "vault") == 0, "LUKS2 and its label");
+
+    /* ReFS and APFS. */
+    memset(sec, 0, sizeof(sec));
+    memcpy(sec[0] + 3, "ReFS\0\0\0\0", 8);
+    check(probe_now(&f) && f.fs == FS_KIND_REFS, "ReFS");
+    memset(sec, 0, sizeof(sec));
+    memcpy(sec[0] + 32, "NXSB", 4);
+    put32le(sec[0] + 36, 4096u);
+    check(probe_now(&f) && f.fs == FS_KIND_APFS && f.block_size == 4096u, "APFS");
+    memset(sec[0], 0, 512);
+    memcpy(sec[0], "NXSB", 4);
+    check(!probe_now(&f), "NXSB at byte 0 is not where APFS keeps it");
+
+    /* swap. */
+    memset(sec, 0, sizeof(sec));
+    memcpy(sec[2] + 502, "SWAPSPACE2", 10);
+    put32le(sec[1], 1u);
+    memcpy(sec[1] + 28, "swap0", 5);
+    check(probe_now(&f) && f.fs == FS_KIND_SWAP && strcmp(f.label, "swap0") == 0
+          && strcmp(f.detail, "version 1") == 0, "Linux swap");
+
+    /* F2FS. */
+    memset(sec, 0, sizeof(sec));
+    put32le(sec[1], 0xF2F52010u);
+    put16le(sec[1] + 4, 1u);
+    put16le(sec[1] + 6, 16u);
+    put32le(sec[1] + 16, 12u);
+    check(probe_now(&f) && f.fs == FS_KIND_F2FS && f.block_size == 4096u
+          && strcmp(f.detail, "version 1.16") == 0, "F2FS");
+
+    /* JFS, ISO 9660, UDF. */
+    memset(sec, 0, sizeof(sec));
+    memcpy(sec[3], "JFS1", 4);
+    check(probe_now(&f) && f.fs == FS_KIND_JFS, "JFS");
+    memset(sec, 0, sizeof(sec));
+    sec[3][0] = 1;
+    memcpy(sec[3] + 1, "CD001", 5);
+    memcpy(sec[3] + 40, "UBUNTU_24_04                    ", 32);
+    put16le(sec[3] + 128, 2048u);
+    check(probe_now(&f) && f.fs == FS_KIND_ISO9660 && strcmp(f.label, "UBUNTU_24_04") == 0
+          && f.block_size == 2048u, "ISO 9660, its volume id without the padding");
+    memcpy(sec[5] + 1, "NSR03", 5);
+    check(probe_now(&f) && f.fs == FS_KIND_UDF && strcmp(f.detail, "UDF 2.00 or later") == 0,
+          "a disc that is UDF and ISO 9660 is UDF");
+
+    /* Btrfs. */
+    memset(sec, 0, sizeof(sec));
+    memcpy(sec[7] + 64, "_BHRfS_M", 8);
+    put32le(sec[7] + 0x90, 4096u);
+    memcpy(sec[7] + 0x12B, "pool", 4);
+    check(probe_now(&f) && f.fs == FS_KIND_BTRFS && strcmp(f.label, "pool") == 0
+          && f.block_size == 4096u, "Btrfs");
+
+    {
+        char out[12];
+        drives_label_copy(out, sizeof(out), (const uint8_t *)"a/b\x01" "cd   ", 9);
+        check(strcmp(out, "a_b_cd") == 0, "a label loses its padding and its unsafe bytes");
+        drives_label_copy(out, 4, (const uint8_t *)"abcdef", 6);
+        check(strcmp(out, "abc") == 0, "and is cut to the field");
+    }
+}
+
 int main(void)
 {
     test_mbr();
@@ -502,6 +663,7 @@ int main(void)
     test_fsinfo();
     test_names();
     test_data_partitions();
+    test_probe();
 
     if (failures > 0) {
         printf("FAIL: %d of %d checks on where a drive's volumes are\n",
@@ -511,7 +673,7 @@ int main(void)
 
     printf("PASS: %d checks on where a drive's volumes are and what they are "
            "called, on this machine (MBR and GPT tables, a protective MBR, "
-           "kfs's superblock and its free blocks, FAT32's FSInfo hint, and "
+           "kfs's superblock and its free blocks, FAT32's FSInfo hint, every format the probe names - HFS+, HFS, APFS, ext2-4, XFS, Btrfs, F2FS, LUKS, swap, JFS, ISO 9660, UDF, ReFS - and "
            "Untitled with the numbering a repeated label gets).\n", checks);
     return 0;
 }

@@ -208,3 +208,27 @@ both: the sticks first, so a stick keeps the name it had, then the disks.
   points - OneDrive's placeholders, junctions. The library reads the first
   and refuses the second; what `/Drives` makes of each is untested, and a
   stick from Windows with them on it is the test to add.
+
+## What a drive holds (6 December 2026)
+
+`/Drives` reads FAT16, FAT32, exFAT and NTFS, and lists kfs and BitLocker
+without opening them. **Sixteen more formats are named** by `drives_probe`
+in `drives_decode.c`, each from the signature its own document puts at a
+fixed byte - HFS+, HFS, APFS, ext2, ext3, ext4, XFS, Btrfs, ReFS, F2FS,
+ISO 9660, UDF, LUKS, Linux swap, JFS and FAT12 - with the label, kind,
+block size and UUID its superblock keeps. They are listed and not opened:
+a drive from a Mac or a Linux machine says what it holds, and the Drives
+window says "Kosmos recognises HFS+ and does not read it yet". A reader for
+each comes as a server of its own, NTFS's way (`roadmap.md` 6i).
+
+Every volume carries where it is as well: its first sector, its size, the
+table it was found in and its type there, which `drivelist.part_type`
+names. The record is `struct drives_volume` in `drivesproto.h`, 256 bytes,
+four to a page; `fs.volumes` reads every page.
+
+**Not done**: an MBR's extended partition is listed as one volume and not
+followed into its logical partitions; a GPT partition's own name is not
+kept; HFS+'s and APFS's labels live in their catalogs and wait for their
+readers; and the Drives window drawn in `drivesapp.html` - agreed on 6
+December - is the next step (`roadmap.md` 6h).
+

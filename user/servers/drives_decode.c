@@ -304,6 +304,299 @@ bool fat_fsinfo_from(const uint8_t *sector, unsigned size,
     return true;
 }
 
+/* Sectors of a partition the probe wants: 0, 1024 bytes in, the end of
+ * the first 4 KB page, the first four 2048-byte descriptors after 32 KB, and
+ * 64 KB in. */
+const uint32_t drives_probe_at[DRIVES_PROBE_COUNT] = { 0, 2, 7, 64, 68, 72, 76, 128 };
+
+static uint32_t be16(const uint8_t *p) { return (uint32_t)p[0] << 8 | p[1]; }
+static uint32_t be32(const uint8_t *p)
+{
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+static uint32_t le16(const uint8_t *p) { return (uint32_t)p[1] << 8 | p[0]; }
+static uint32_t le32(const uint8_t *p)
+{
+    return (uint32_t)p[3] << 24 | (uint32_t)p[2] << 16 | (uint32_t)p[1] << 8 | p[0];
+}
+
+void drives_label_copy(char *out, unsigned size, const uint8_t *from,
+                       unsigned bytes)
+{
+    unsigned i, n = 0, keep = 0;
+
+    if (out == NULL || size == 0u) {
+        return;
+    }
+
+    for (i = 0; i < bytes && from != NULL && n + 1u < size; i++) {
+        uint8_t c = from[i];
+
+        if (c == 0u) {
+            break;
+        }
+
+        out[n++] = (c >= 0x20u && c < 0x7Fu && c != '/') ? (char)c : '_';
+
+        if (c != ' ') {
+            keep = n;
+        }
+    }
+
+    out[keep] = '\0';           /* trailing spaces are padding */
+}
+
+static void say(struct drives_facts *f, const char *text)
+{
+    unsigned n = 0;
+
+    while (text[n] != '\0' && n + 1u < sizeof(f->detail)) {
+        f->detail[n] = text[n];
+        n++;
+    }
+
+    f->detail[n] = '\0';
+}
+
+/* "Version 4" and its like, without a printf in a freestanding server. */
+static void say_number(struct drives_facts *f, const char *before, uint32_t number,
+                       const char *after)
+{
+    char digits[11], text[DRIVES_DETAIL_BYTES];
+    unsigned n = 0, d = 0, i;
+
+    do {
+        digits[d++] = (char)('0' + number % 10u);
+        number /= 10u;
+    } while (number != 0u && d < sizeof(digits));
+
+    for (i = 0; before[i] != '\0' && n + 1u < sizeof(text); i++) text[n++] = before[i];
+    while (d > 0u && n + 1u < sizeof(text)) text[n++] = digits[--d];
+    for (i = 0; after[i] != '\0' && n + 1u < sizeof(text); i++) text[n++] = after[i];
+
+    text[n] = '\0';
+    say(f, text);
+}
+
+static void take_uuid(struct drives_facts *f, const uint8_t *from)
+{
+    unsigned i, any = 0;
+
+    for (i = 0; i < 16u; i++) {
+        f->uuid[i] = from[i];
+        any |= from[i];
+    }
+
+    f->has_uuid = any != 0u;
+}
+
+/* A block size a superblock gave, kept only if it is one: a power of two
+ * from 512 bytes to 64 KB. */
+static uint32_t block_or_zero(uint64_t bytes)
+{
+    return (bytes >= 512u && bytes <= 65536u && (bytes & (bytes - 1u)) == 0u)
+           ? (uint32_t)bytes : 0u;
+}
+
+/* The ext family: one superblock, and which of the three it is told by the
+ * features it asks a reader to understand (the ext4 disk layout). */
+static bool probe_ext(const uint8_t *s, struct drives_facts *f)
+{
+    uint32_t compat, incompat, ro;
+
+    if (le16(s + 56) != 0xEF53u) {
+        return false;
+    }
+
+    compat = le32(s + 92);      /* s_feature_compat */
+    incompat = le32(s + 96);    /* s_feature_incompat */
+    ro = le32(s + 100);         /* s_feature_ro_compat */
+
+    /* EXTENTS 0x40, 64BIT 0x80, FLEX_BG 0x200; HUGE_FILE 0x8, DIR_NLINK
+     * 0x20, EXTRA_ISIZE 0x40, GDT_CSUM 0x10 and METADATA_CSUM 0x400 among the read-only
+     * ones - what ext3 never wrote. */
+    if ((incompat & 0x2C0u) != 0u || (ro & 0x478u) != 0u) {
+        f->fs = FS_KIND_EXT4;
+
+        if ((incompat & 0x80u) && (compat & 0x4u)) say(f, "journalled, extents, 64-bit");
+        else if (incompat & 0x80u)                 say(f, "extents, 64-bit");
+        else if (compat & 0x4u)                    say(f, "journalled, extents");
+        else                                       say(f, "extents, no journal");
+    } else if (compat & 0x4u) {                    /* HAS_JOURNAL */
+        f->fs = FS_KIND_EXT3;
+        say(f, "journalled");
+    } else {
+        f->fs = FS_KIND_EXT2;
+    }
+
+    if (le32(s + 24) <= 6u) {   /* s_log_block_size: 1024 << it */
+        f->block_size = block_or_zero(1024ull << le32(s + 24));
+    }
+
+    drives_label_copy(f->label, sizeof(f->label), s + 120, 16);  /* s_volume_name */
+    take_uuid(f, s + 104);                                       /* s_uuid */
+    return true;
+}
+
+bool drives_probe(const uint8_t *const sectors[DRIVES_PROBE_COUNT],
+                  struct drives_facts *out)
+{
+    const uint8_t *s0 = sectors[0], *s2 = sectors[1], *s7 = sectors[2];
+    const uint8_t *s64 = sectors[3], *s128 = sectors[7];
+    unsigned i;
+
+    memset(out, 0, sizeof(*out));
+    out->fs = FS_KIND_OTHER;
+
+    if (s0 != NULL) {
+        if (memcmp(s0, "LUKS\xBA\xBE", 6) == 0) {
+            out->fs = FS_KIND_LUKS;
+
+            if (be16(s0 + 6) == 2u) {
+                say(out, "LUKS2, encrypted");
+                drives_label_copy(out->label, sizeof(out->label), s0 + 24, 48);
+            } else {
+                say_number(out, "LUKS", be16(s0 + 6), ", encrypted");
+            }
+
+            return true;
+        }
+
+        if (memcmp(s0, "XFSB", 4) == 0) {
+            out->fs = FS_KIND_XFS;
+            out->block_size = block_or_zero(be32(s0 + 4));   /* sb_blocksize */
+            say_number(out, "version ", be16(s0 + 100) & 0xFu, "");
+            drives_label_copy(out->label, sizeof(out->label), s0 + 108, 12);
+            take_uuid(out, s0 + 32);                         /* sb_uuid */
+            return true;
+        }
+
+        if (memcmp(s0 + 3, "ReFS\0\0\0\0", 8) == 0) {
+            out->fs = FS_KIND_REFS;
+            return true;
+        }
+
+        if (memcmp(s0 + 32, "NXSB", 4) == 0) {
+            out->fs = FS_KIND_APFS;
+            out->block_size = block_or_zero(le32(s0 + 36));  /* nx_block_size */
+            say(out, "a container of volumes");
+            take_uuid(out, s0 + 72);                         /* nx_uuid */
+            return true;
+        }
+    }
+
+    if (s7 != NULL && (memcmp(s7 + 502, "SWAPSPACE2", 10) == 0
+                       || memcmp(s7 + 502, "SWAP-SPACE", 10) == 0)) {
+        out->fs = FS_KIND_SWAP;
+        out->block_size = 4096u;
+
+        if (s7[502 + 4] == 'S' && s2 != NULL) {             /* SWAPSPACE2 */
+            say_number(out, "version ", le32(s2), "");
+            drives_label_copy(out->label, sizeof(out->label), s2 + 28, 16);
+            take_uuid(out, s2 + 12);
+        }
+
+        return true;
+    }
+
+    if (s2 != NULL) {
+        if (probe_ext(s2, out)) {
+            return true;
+        }
+
+        if (s2[0] == 'H' && (s2[1] == '+' || s2[1] == 'X')) {
+            out->fs = FS_KIND_HFSPLUS;
+            out->block_size = block_or_zero(be32(s2 + 40));  /* blockSize */
+
+            /* attributes bit 13, kHFSVolumeJournaledBit; HX is HFSX, whose
+             * names are compared with case. */
+            if (s2[1] == 'X') {
+                say(out, (be32(s2 + 4) & 0x2000u) ? "case-sensitive, journalled"
+                                                   : "case-sensitive");
+            } else if (be32(s2 + 4) & 0x2000u) {
+                say(out, "journalled");
+            }
+
+            return true;
+        }
+
+        if (s2[0] == 'B' && s2[1] == 'D') {
+            /* The Master Directory Block. drVN at 36 is a Pascal string of
+             * up to 27 characters; drEmbedSigWord at 0x7C is "H+" when this
+             * is only the wrapper round an HFS+ volume, as Macs wrote until
+             * 2000 - and the wrapper's name is the volume's. */
+            unsigned length = s2[36] > 27u ? 27u : s2[36];
+
+            drives_label_copy(out->label, sizeof(out->label), s2 + 37, length);
+
+            if (s2[0x7C] == 'H' && s2[0x7D] == '+') {
+                out->fs = FS_KIND_HFSPLUS;
+                say(out, "inside an HFS wrapper");
+            } else {
+                out->fs = FS_KIND_HFS;
+                out->block_size = be32(s2 + 20);                 /* drAlBlkSiz */
+            }
+
+            return true;
+        }
+
+        if (le32(s2) == 0xF2F52010u) {
+            out->fs = FS_KIND_F2FS;
+
+            if (le32(s2 + 16) <= 16u) {                         /* log_blocksize */
+                out->block_size = block_or_zero(1ull << le32(s2 + 16));
+            }
+
+            {
+                char text[DRIVES_DETAIL_BYTES];
+                struct drives_facts tmp;
+
+                memset(&tmp, 0, sizeof(tmp));
+                say_number(&tmp, "version ", le16(s2 + 4), ".");
+                memcpy(text, tmp.detail, sizeof(text));
+                say_number(&tmp, text, le16(s2 + 6), "");
+                say(out, tmp.detail);
+            }
+
+            return true;
+        }
+    }
+
+    if (s64 != NULL && memcmp(s64, "JFS1", 4) == 0) {
+        out->fs = FS_KIND_JFS;
+        return true;
+    }
+
+    /* UDF before ISO 9660: a disc that is both carries both, and UDF is
+     * what its files are kept in. */
+    for (i = 3; i < 7u; i++) {
+        const uint8_t *d = sectors[i];
+
+        if (d != NULL && (memcmp(d + 1, "NSR02", 5) == 0 || memcmp(d + 1, "NSR03", 5) == 0)) {
+            out->fs = FS_KIND_UDF;
+            say(out, d[5] == '3' ? "UDF 2.00 or later" : "UDF 1.02 to 1.50");
+            return true;
+        }
+    }
+
+    if (s64 != NULL && s64[0] == 1u && memcmp(s64 + 1, "CD001", 5) == 0) {
+        out->fs = FS_KIND_ISO9660;
+        out->block_size = block_or_zero(le16(s64 + 128));       /* logical block size */
+        drives_label_copy(out->label, sizeof(out->label), s64 + 40, 32);  /* volume id */
+        return true;
+    }
+
+    if (s128 != NULL && memcmp(s128 + 64, "_BHRfS_M", 8) == 0) {
+        out->fs = FS_KIND_BTRFS;
+        out->block_size = block_or_zero(le32(s128 + 0x90));     /* sectorsize */
+        drives_label_copy(out->label, sizeof(out->label), s128 + 0x12B, 40);
+        take_uuid(out, s128 + 32);                              /* fsid */
+        return true;
+    }
+
+    return false;
+}
+
 /*
  * A label as a name. Printable ASCII only, and no `/`.
  *

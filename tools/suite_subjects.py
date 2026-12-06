@@ -471,6 +471,12 @@ suite("x86-wifi", "core", ["server:wifid", "files:user/servers/wifi/*", "driver:
 
 suite("arm-film", "app", [FILM, "program:listen", AUDIO_ARM],
       "run_film.py: listen plays MJPEG+AAC through video.lua, held sample for sample; Video opens it")
+suite("x86-fsprobe", "core",
+      [USB, "driver:usb/storage_decode", "server:drives", "lib:drivelist.lua",
+       "files:user/servers/drives_decode*", "files:user/include/drivesproto.h",
+       "files:tools/run_fsprobe.py"],
+      "run_fsprobe.py: sixteen formats named at /Drives from their superblocks, four pages "
+      "of fs.volumes, the M700's HFS+ on an MBR stick, drivelist.details")
 suite("x86-ntfs", "core",
       [USB, "driver:usb/storage_decode", "server:drives", "server:ntfs",
        "files:user/servers/drives_decode*", "files:user/include/ntfsproto.h",
