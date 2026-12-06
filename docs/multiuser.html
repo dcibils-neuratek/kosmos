@@ -277,7 +277,7 @@ th { font-family: var(--display); font-weight: 600; }
 </div></div>
 <p class="cap">Log Out is in the Kosmos menu and on Super+Shift+Q, as on a Mac. The sheet counts down from ten seconds, as shutting down does. Every window is told first through the window manager's <code>handlers.power</code>, and one with unsaved work answers with its own question (decision 11). Then the person's doors to the disk are shut, their group of processes ends, their keyring is sealed, and the lock comes back with the row of people.</p>
 
-<h2>Preferences' People page</h2>
+<h2>Preferences' Users page</h2>
 <div class="scroller">
 <div class="win">
   <div class="title"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><b>Preferences</b></div>
@@ -291,19 +291,19 @@ th { font-family: var(--display); font-weight: 600; }
       <div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2a5 5 0 0 1 5.5 5.8"/></svg>People</div>
     </div>
     <div class="main">
-      <h3>People</h3>
+      <h3>Users</h3>
       <p class="hintline">Who can sign in to this machine. Each has their own /Home and keyring, and nobody can open anybody else's.</p>
       <div class="group plist">
         <div class="grow"><span class="face f1">D</span><div class="nm">Diego <span class="you">You</span><span>diego &middot; Administrator &middot; since 29 November 2026</span></div><span class="btn">Change Picture...</span></div>
         <div class="grow"><span class="face f2">A</span><div class="nm">Ana<span>ana &middot; Standard &middot; signed in 2 hours ago</span></div><div style="display:flex;gap:8px"><span class="btn">Make Administrator</span><span class="btn">Reset Password...</span><span class="btn danger">Remove...</span></div></div>
         <div class="grow"><span class="face f3">B</span><div class="nm">Ben<span>ben &middot; Standard &middot; no password</span></div><div style="display:flex;gap:8px"><span class="btn">Make Administrator</span><span class="btn">Set Password...</span><span class="btn danger">Remove...</span></div></div>
       </div>
-      <div style="display:flex;gap:8px;margin-bottom:14px"><span class="btn pri" id="addbtn" style="cursor:pointer">Add Person...</span></div>
+      <div style="display:flex;gap:8px;margin-bottom:14px"><span class="btn pri" id="addbtn" style="cursor:pointer">Add User...</span></div>
       <div class="group">
         <div class="grow"><div class="nm">Shared folder<span>/Home/Shared for everybody: read and written by every person on this machine</span></div><span class="sw on"></span></div>
         <div class="grow"><div class="nm">Sign in at boot<span>Only on a machine with one person who has no password</span></div><span class="state wait">Not with three people</span></div>
       </div>
-      <p class="boxnote">An administrator installs Kosmos's packages, changes this machine's settings (network, servers, time zone, display) and manages People. Nobody, administrators included, can open another person's home. Anyone holding the disk can, until there is disk encryption.</p>
+      <p class="boxnote">An administrator installs Kosmos's packages, changes this machine's settings (network, servers, time zone, display) and manages Users. Nobody, administrators included, can open another person's home. Anyone holding the disk can, until there is disk encryption.</p>
     </div>
   </div>
 </div>
@@ -313,7 +313,7 @@ th { font-family: var(--display); font-weight: 600; }
 <h2>Adding a person, and removing one</h2>
 <div class="scroller"><div class="row">
 <div class="sheet" style="box-shadow:0 14px 40px rgba(0,0,0,.28)" id="addsheet">
-  <h3>Add a person</h3>
+  <h3>Add a user</h3>
   <p>They get a /Home of their own and a keyring of their own. Nothing of yours is visible to them.</p>
   <div class="form">
     <label>Full name</label><div class="field focus">Marta Ruiz</div>
@@ -325,7 +325,7 @@ th { font-family: var(--display); font-weight: 600; }
     <label>Again</label><div class="field dots">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
     <div class="small">Typed into the window manager's sheet, never into Preferences. They can change it at their first sign-in.</div>
   </div>
-  <div class="buttons"><span class="left"><span class="tick"></span>No password</span><span class="btn">Cancel</span><span class="btn pri">Add Person</span></div>
+  <div class="buttons"><span class="left"><span class="tick"></span>No password</span><span class="btn">Cancel</span><span class="btn pri">Add User</span></div>
 </div>
 <div class="sheet" style="box-shadow:0 14px 40px rgba(0,0,0,.28)">
   <h3>Remove Ana?</h3>

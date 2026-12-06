@@ -82,7 +82,10 @@ Control-click on a link never built.
   W7's first piece, `rtl8xxxu_decode.c`, held on the Mac; and W1
   (0.12.193), Realtek's firmware in the image. **NEXT**: W7's driver process on Diego's dongle (vendor control
   transfers in `xhci.c`, power-on, efuse, firmware download, the init
-  tables); W2b, two links at once; W9 once the page is agreed.
+  tables); W2b, two links at once. **W9 agreed 6 December** (Diego: "WiFi
+  mockup is great", "Yes" to the four questions as recommended,
+  `docs/wifi.md`): W9a the Network window's Wi-Fi page, the password sheet
+  and the Deskbar's arcs; W9b known networks joined again at start.
 - **BUILT, the same night - a Bluetooth keyboard pairs and types, B5 in
   QEMU** (`docs/bluetooth.md`, *B5*; `testing.md` 18.1095). `classic.c`,
   `l2cap.c` and `bthid.c`: connection, Secure Simple Pairing with a passkey,
@@ -5076,6 +5079,12 @@ is the one that makes the machine Diego owns behave like a computer:
    drive server as FAT and exFAT are (`docs/hfsplus.md`): the format is
    published whole, which NTFS's is not, and that was the reason NTFS was
    given a library and a server.
+   **H1 and H2 built in 0.12.284** (`testing.md` 18.1188): the decoder,
+   `hfsplus_decode.c`, held by `tools/test_hfsplus.py` to volumes this
+   Mac's `hdiutil` makes (760 checks) and by `test_hfsplusdecode` a byte at
+   a time (30), and `/Drives` reading a Mac's drive in the drive server -
+   held by `x86-hfsplus` (22 checks). H3, the M700's own drive, is next;
+   H4 (hard links) and H5 (compressed files) after.
 
    **6b's shape, read out of the code on 16 September, for Diego to agree
    before it is built.** `drives.html` says `/drives` is "one folder every
@@ -13702,6 +13711,14 @@ hook-up lands:
   `/Users/<name>` and the machine's files in `/System`, administrator and
   standard, a session a group word in Nebula, `/Users/Shared`; built after
   the clipboard, before the installer.
+  **Asked for again on 6 December 2026** (Diego: "we should haeve a users
+  panel in preferences to add, modify, delete users", "with all its
+  management options"): that is the Users page - called People until he
+  named it the same day, "call is users" - `multiuser.md` U5: the
+  list, Add User, a picture and a full name changed, Make Administrator
+  or Standard, Remove User with what becomes of the files, Reset
+  Password - and it stands on U1-U4, since there is nobody to add until a
+  second person can have a `/Home` of their own.
 - **Android applications, by Waydroid in a sandbox of its own - AGREED
   on 29 November 2026** (Diego: "Also the android app a support with
   waydroid per your suggestion"; `docs/android.md`, route (a), D1-D7 as
@@ -14422,6 +14439,16 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   list, folders, `.part` and resume; one Ed25519 key for this computer in
   the keyring; a short `scp`. Steps T1-T8, after Release 1's Wi-Fi and
   Bluetooth.
+- **Chat connects at boot, to rooms for ideas and Kosmos talk** - asked 6
+  December 2026. Diego: "how hard is go create our own irc servver and host
+  it so our chat app connects automatically when kosmos is booted and
+  kosmos users can talk in rooms about ideas and general kosmos chat".
+  `chatd` started with the desktop rather than on Chat's first opening,
+  the Kosmos network by default, `#kosmos` and `#ideas` joined, one switch
+  to turn it off; and C5 made ready for Diego to run - an Ergo
+  configuration and `docs/ergo-setup.md`, step by step. The server itself
+  is Ergo on a rented machine as agreed (`irc.md` decision 3); his part is
+  the account, the domain and being its operator.
 - **Chat - an IRC client, and the Kosmos network** (`docs/irc.md`,
   `irc.html`, `irc-architecture.png`; agreed 2 December 2026, every
   decision as recommended: "irc chat design is perfect!"). Diego: "what if
@@ -14808,7 +14835,12 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   fetching is a kit (Video, Tracker's previews and the launcher pad want
   covers too), and nothing is sent until a person asks: Music's dots offer
   "Find covers". Feature set, mockup and architecture first, as every
-  application change with a window.
+  application change with a window. **AGREED on 6 December 2026, Q1-Q5 as
+  recommended** (Diego: "covers as recommended"), `docs/covers.md`: asked
+  only when a person presses Find covers or Find cover; `cover.jpg` in the
+  album's folder when it holds one album, else `/Home/Library/Covers`; a
+  song alone gets its recording's first release's cover; uncertain matches
+  go to the candidates sheet; wrong tags are left as they are. C1 to C4.
 - **Music's paused meters and the album header**, found 6 December 2026 on
   the M700. Diego: "when pausingh the song the song sound meteres are still
   playing or showing some weird effect", "they should be off". The bars

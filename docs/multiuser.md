@@ -189,13 +189,14 @@ either grows (*Does something already supply this?*).
   had handed to the machine (none does yet).
 - **Then the lock, with the row of people.**
 
-### People, in Preferences
+### Users, in Preferences
 
-A new page, **People**, beside *Lock* (`login.md` L4):
+A new page, **Users**, beside *Lock* (`login.md` L4). It was called People
+until 6 December 2026, when Diego chose the name: "call is users".
 
 - **The list**: each person's picture, full name, short name, and kind,
   with *You* beside the one signed in.
-- **Add Person...** (an administrator only): full name, short name (made
+- **Add User...** (an administrator only): full name, short name (made
   from the full name, editable until it is saved), the kind, a picture from
   the ones Kosmos carries or from `/Home/Photos`, and a password typed twice
   in the window manager's sheet, as `login.md` keeps every password out of
@@ -204,7 +205,7 @@ A new page, **People**, beside *Lock* (`login.md` L4):
   administrator anybody's.
 - **Make Administrator / Make Standard**: an administrator, for anyone but
   the last administrator.
-- **Remove Person...**: an administrator, never themselves and never while
+- **Remove User...**: an administrator, never themselves and never while
   that person is signed in. It asks what to do with their files (D8).
 - **Change Password...** stays on the Lock page, and is each person's own.
   An administrator can **Reset Password...** for a standard person, which
@@ -314,7 +315,7 @@ finishes. `/System/.moved` is written last. The first person's short name
 is **the user name typed on the first-password sheet** (`login.md` D16,
 30 November 2026), kept in `/Keyring/people` since 0.12.163; on a disk with
 nobody there, `opt/kosmos/person` from the boot line, and otherwise `owner`,
-which People can rename later. A disk whose `/Home` is in memory
+which Users can rename later. A disk whose `/Home` is in memory
 (`home_in_memory`) has one person, in memory, as today.
 
 **Programs still say `/Home`.** That is why the folder is renamed on the
@@ -338,7 +339,7 @@ reach the same files after the move.
 | The lock with people | the window manager's `lock.lua` (`login.md` L3), with a row | changed |
 | The lock before anybody signs in | the same `wm.lua`, started by the shell with no `/Home` | changed |
 | Log Out | the window manager, `handlers.power`'s path; the Kosmos menu | changed |
-| The People page | Preferences | new page |
+| The Users page | Preferences | new page |
 | The machine's settings | `/System/Settings`, seen as `/Kosmos/Settings`; `prefs.lua` gains `prefs.machine(name)` | changed |
 | Telnet per person | `telnetd.lua`, a person's prompt run by the shell in their namespace | changed |
 | Two window managers over one screen | the window server: a describer per session, one in front | changed (U8) |
@@ -468,9 +469,9 @@ version       4         1
 count         4
 per person:
   short       32        lower-case letters, digits and '-', the folder's name
-  full        64        UTF-8, what the lock and People show
+  full        64        UTF-8, what the lock and Users show
   picture     32        one of a dozen pictures the image carries (new, in
-                        assets/), or "own": a picture People handed the
+                        assets/), or "own": a picture Users handed the
                         keyring, kept as /Keyring/<short>/picture.png so the
                         lock can show it before any home is open
   kind        4         1 administrator, 2 standard
@@ -562,7 +563,7 @@ are files the window manager reads into its own surfaces.
   and tickets; the group word in Nebula. Each is a boundary another
   process's correctness depends on.
 - **Lua**: init's sessions, the move, the runner's `system` mount, the lock's
-  row, Log Out, the People page and `telnetd`'s `login:`. These decide what
+  row, Log Out, the Users page and `telnetd`'s `login:`. These decide what
   to do and are on no deadline.
 
 ### The busiest path: signing in
@@ -627,7 +628,7 @@ suite boots straight to that person's desktop, as it does today.
   Ana's process held, kept by a test program that refused to end, reaches
   nothing; `/Temporary` holds nothing of Ana's. The time from the pulse to
   the first frame, measured and written in *The busiest path*.
-- **U5. People in Preferences.** The page, Add Person with the window
+- **U5. Users in Preferences.** The page, Add User with the window
   manager's password sheet, pictures, kinds, Remove with D8's choice, Reset.
   The installer's first-person page names the person (`installer.md` I-steps,
   its D1). A display suite through the harness.
@@ -672,7 +673,7 @@ question below was decided as recommended.
 - **D4. Two kinds of person, administrator and standard.** An
   administrator's session gets `/System` writable: it installs Kosmos's
   packages, changes the machine's settings (network, servers, VPN, time
-  zone, display), manages People and resets a standard person's password.
+  zone, display), manages Users and resets a standard person's password.
   A standard person changes their own home and nothing of the machine's.
   The first person is an administrator, and there is always at least one.
 - **D5. A session's processes are held together by a group word in
@@ -687,7 +688,7 @@ question below was decided as recommended.
   keyboard and its shortcuts, the mouse, the dock, Magnet, the Startup
   items, notifications, every application's own.
 - **D7. An administrator cannot read another person's files.** No session
-  is handed another person's door, and People has no *Open their home*.
+  is handed another person's door, and Users has no *Open their home*.
   An administrator can remove a person and take their files (D8). The page
   says plainly that anyone with the disk can read every home, until there
   is disk encryption.

@@ -1,3 +1,6 @@
+0.12.284
+Drives: a drive from a Mac opens - its folders and files read in Tracker and every program, names as the Mac shows them, its free space exact.
+
 0.12.283
 Music: the meters fall to nothing when a song is paused, the Play button shows its triangle, and Play and Shuffle no longer cover an album's details.
 

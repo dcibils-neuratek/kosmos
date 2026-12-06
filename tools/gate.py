@@ -1350,6 +1350,13 @@ SUITES = [
     # a boot without the server, where the volume is listed and not read.
     Suite("x86-ntfs", ["python3", "tools/run_ntfs.py", X86,
                        "build/user-x86_64-test/apps"], x86=True),
+    # **A Mac's drive at `/Drives`** (`docs/hfsplus.md` H2): an HFS+J volume
+    # this Mac's hdiutil made, in an MBR partition of type 0xAF as the M700's
+    # drive is, walked by `hfsplus_decode.c` in the drive server - names
+    # composed and folded, the film into a region, a file past its eighth
+    # piece - and a zeroed partition as its control.
+    Suite("x86-hfsplus", ["python3", "tools/run_hfsplus.py", X86,
+                          "build/user-x86_64-test/apps"], x86=True),
     # The new Music (`docs/player.md` P5), in media.elf from its disk: an
     # album of FLACs played and heard, its badges, the library's words, the
     # master muted - and its control, the queue never fed.

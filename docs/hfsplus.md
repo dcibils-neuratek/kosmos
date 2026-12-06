@@ -97,10 +97,10 @@ FAT file's clusters take, with fewer, longer runs.
 
 ## Steps
 
-1. **H1 - the decoder**: the volume header and wrapper, nodes, catalog and
+1. **H1 - the decoder** (built, 0.12.284): the volume header and wrapper, nodes, catalog and
    extent records, names and the fold; `tools/test_hfsplusdecode.c` held to
    volumes this Mac's `hdiutil` makes, HFS+ and HFSX, checked file by file.
-2. **H2 - `/Drives`**: GETATTR, LIST and READ in `drives.c`; free space;
+2. **H2 - `/Drives`** (built, 0.12.284): GETATTR, LIST and READ in `drives.c`; free space;
    `x86-hfsplus` boots a stick with a Mac-made volume and reads every file
    back, byte for byte, with a fragmented file and a name in each case.
 3. **H3 - the M700's drive**, by Telnet: listed, a song played from it.

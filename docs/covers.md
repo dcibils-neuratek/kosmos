@@ -1,8 +1,9 @@
 # Covers, found on the network
 
 *`roadmap.md`, Covers fetched for Music. The window is `covers.html`; the
-diagram is `covers-architecture.png`, from `covers-architecture.html`. For
-Diego to agree; five questions at the foot are his.*
+diagram is `covers-architecture.png`, from `covers-architecture.html`.
+Agreed on 6 December 2026, every question as recommended: "covers as
+recommended".*
 
 Diego, 6 December 2026: "can you add to the music app a way to grab album
 and music covert art so it shows the actual art of the album and song
@@ -119,7 +120,7 @@ runs on Music's clock a step at a time, as the library's refresh does
 3. **C3 - candidates**: the sheet, and *None of these* remembered.
 4. **C4 - your own picture**: drop and *Choose picture...*; *Remove cover*.
 
-## Diego's questions
+## Diego's questions - answered 6 December, as recommended
 
 - **Q1. When does it ask the network?** Only when you press *Find covers*
   or *Find cover* (recommended), or by itself for every new album, with a

@@ -175,7 +175,15 @@ at message 3 with the reason said.
 - **W6. wifisim** (M), and `x86-wifi` in the gate.
 - **W7. The first radio** (L). `rtl8xxxu` on USB, proved on the M700 with
   Diego's dongle, then the Mac Pro.
-- **W9. The person's side** (M), from `wifi.html` once Diego has seen it.
+- **W9. The person's side** (M), from `wifi.html`. **Agreed 6 December
+  2026**, the page and its four questions as recommended (Diego: "WiFi
+  mockup is great", then "Yes"): a page in Network beside Ethernet and VPN;
+  every network joined remembered, its password in the keyring, the
+  strongest known one joined at start, and "Join when Kosmos starts" per
+  network; the password asked in a sheet over the window; and a click on
+  the Deskbar's arcs listing the networks and joining from there. Built in
+  two parts: **W9a** the window and the Deskbar (Lua), **W9b** joining
+  again at start (`wifid` reading the keyring, C).
 - After Release 1, or when question 2 says: **W5** WPA3, **W8** Intel.
 
 **Order**: W3's pure modules and W4's cryptography first (they need nothing

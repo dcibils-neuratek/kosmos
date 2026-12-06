@@ -49083,3 +49083,57 @@ Two of Diego's glitches in the same window: the Play button said "? Play",
 a U+25B6 the UI font lacks, and is now the kit's `play` line icon; and Play
 and Shuffle sat on the last two pixels of the album's facts line, now placed
 below it from the line's own height, with the songs moved down to match.
+
+## 18.1188 A Mac's drive, read (HFS+ H1-H2)
+
+`docs/hfsplus.md`, Diego's "hfs+ reading first". Since 0.12.282 the drive
+server named an HFS+ volume and read nothing in it; now `hfsplus_decode.c`
+walks it in the drive server, beside FAT and exFAT.
+
+**The decoder** is pure, as `fat_decode.c` is: the volume header and the
+HFS wrapper, B-tree nodes and their records, catalog and extent keys, and
+names - UTF-16 out to UTF-8 composed, with '/' shown as ':', and folded by
+`CaseFolding.txt`'s simple lines unless the catalog compares binary (HFSX).
+A folder is found by descending the index on the parent's number alone,
+then walking the leaves, so no copy of Apple's `FastUnicodeCompare` table
+is needed. The walk runs over a reader the caller supplies, so the host
+test runs the same code the server does:
+
+- `tools/test_hfsplus.py`, through `build/host/hfsls`: volumes this Mac's
+  `hdiutil` makes, a catalog two levels deep (700 files), accents, an
+  emoji, `a:b.txt`, a file in the extents overflow file, an HFSX volume
+  where `a.txt` and `A.txt` are two files, every folder listed and every
+  file read back - **760 checks**, in `host-check`;
+- `tools/test_hfsplusdecode.c`: names, the wrapper, headers refused and
+  nodes held to their own size - **30 checks**.
+
+**In the drive server**, one volume is mounted at a time over sector reads
+through the region, with sixteen 64 KB blocks kept for B-tree nodes;
+longer runs of a file go straight from the region. Free space is the
+header's count, exact. The volume's name comes from the catalog's root,
+since the header has none: the first run of the suite listed the stick as
+`Untitled`, and every check after the listing failed - which is also the
+evidence the suite's checks depend on the reader.
+
+**`x86-hfsplus`** (`tools/run_hfsplus.py`, 22 checks): a stick laid out as
+the M700's drive is - MBR, one partition of type 0xAF, HFS+J - made and
+filled by `hdiutil`, on xHCI. Its name, its free space exactly the
+header's (and within four blocks of `df`'s), the seven names at its top
+and not the journal's files, `Música/Álbum` composed and found again as
+`MÚSICA/álbum/SONG.BIN`, the emoji, `a:b.txt`, the 3 MB film whole and into
+a region, `Frag/big.bin` past its eighth piece (`hfsls pieces` says
+`overflow` on the Mac first), forty names paged, and a name not there.
+**Control**: the same layout with the partition zeroed - not listed as
+`Mac Drive`, nothing read, nothing died.
+
+**`make bump` writes the new heading in `user/changes`**, and adding a
+second one is what failed `host` in 0.12.283's gate.
+
+**And the blocks are mapped, never static.** The first gate with the
+reader failed `x86-loader`: `wm snes` said `snes.elf: no room to start it`.
+Every installed application's image links the whole userland, this
+server's code among it, so sixteen 64 KB blocks and two node buffers as
+static arrays were 1.1 MB more in each image, and the Super Nintendo's
+stopped fitting. The drive server now maps them when the first HFS+
+volume is mounted, as it maps its region, and a machine with no Mac drive
+never pays for them.

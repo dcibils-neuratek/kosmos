@@ -485,6 +485,12 @@ suite("x86-ntfs", "core",
        "files:tools/ntfsput.c", "files:tools/installed.py"],
       "run_ntfs.py: an NTFS stick at /Drives read by ntfs.elf (libntfs-3g), BitLocker listed, "
       "and the volume listed without the server")
+suite("x86-hfsplus", "core",
+      [USB, "driver:usb/storage_decode", "server:drives",
+       "files:user/servers/drives_decode*", "files:user/servers/hfsplus_*",
+       "files:user/include/drivesproto.h", "files:tools/hfsls.c"],
+      "run_hfsplus.py: a Mac's HFS+ stick (MBR 0xAF) read at /Drives - names, free space, "
+      "the film into a region, a file past its eighth piece; a zeroed partition read as nothing")
 suite("x86-film", "app", [FILM, "program:listen", AUDIO_X86],
       "run_film.py: listen plays MJPEG+AAC through video.lua, held sample for sample; Video opens it")
 suite("x86-film-load", "app", [FILM, "program:listen", "program:spin", AUDIO_X86],

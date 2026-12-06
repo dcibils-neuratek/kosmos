@@ -37,6 +37,7 @@
 #include "drives_decode.h"
 #include "fat_decode.h"
 #include "exfat_decode.h"
+#include "hfsplus_decode.h"
 #include "ntfsproto.h"
 #include "kfs.h"
 #include "progcount.h"
@@ -530,6 +531,191 @@ static bool fat16_free(struct volume *v, uint32_t *out)
 static bool exfat_used(struct volume *v, uint32_t *out);
 
 /* What a volume's free space is, by whichever route its filesystem allows. */
+/*
+ * **HFS+, read here** (`docs/hfsplus.md`, `hfsplus_decode.h`): one volume
+ * mounted at a time - the last one asked about - over a reader that turns
+ * the decoder's byte ranges into sector reads through the region. Mounting
+ * is three small reads, so another volume's request costs little.
+ *
+ * Its pieces below 64 KB - B-tree nodes, the header - go through 16 blocks
+ * of 64 KB kept here, least recent out, as the NTFS server keeps its own
+ * (`docs/drives.md`, *The device*): a path's walk reads the same few
+ * catalog nodes over and over. A file's bytes in longer runs go straight
+ * from the region to where they are wanted.
+ */
+#define HFS_BLOCK           65536u
+#define HFS_BLOCKS          16u
+
+struct hfs_block {
+    uint32_t unit;
+    uint64_t first;             /* the block's first sector, on the drive */
+    unsigned long used;         /* when last used, for least recent out */
+    bool     held;
+    uint8_t  bytes[HFS_BLOCK];
+};
+
+/*
+ * The blocks and the two node buffers are mapped at the first HFS+ volume,
+ * never static: every application's image links this server's code, so a
+ * megabyte of arrays here was a megabyte more in each of them - and Super
+ * Nintendo's image stopped fitting (`testing.md` 18.1188).
+ */
+static struct hfs_block *hfs_blocks;
+
+static unsigned long hfs_clock;
+static struct hfsplus_mount hfs_m;
+static struct volume *hfs_on;   /* which volume `hfs_m` is, or NULL */
+static uint32_t hfs_on_unit;
+static uint64_t hfs_on_first;
+static uint8_t *hfs_cat_node, *hfs_ext_node;
+
+/* Bytes straight from the drive, `offset` from the volume's first sector. */
+static bool hfs_read_direct(const struct volume *v, uint64_t offset, unsigned bytes,
+                            uint8_t *to)
+{
+    while (bytes > 0u) {
+        uint64_t lba = v->first + offset / SECTOR;
+        unsigned inside = (unsigned)(offset % SECTOR);
+        uint64_t sectors = ((uint64_t)inside + bytes + SECTOR - 1u) / SECTOR;
+        unsigned chunk;
+
+        if (sectors > REGION_SECTORS) {
+            sectors = REGION_SECTORS;
+        }
+
+        chunk = (unsigned)(sectors * SECTOR) - inside;
+
+        if (chunk > bytes) {
+            chunk = bytes;
+        }
+
+        if (!read_sectors(v->unit, lba, (uint32_t)sectors)) {
+            return false;
+        }
+
+        copy(to, region + inside, chunk);
+        to += chunk;
+        offset += chunk;
+        bytes -= chunk;
+    }
+
+    return true;
+}
+
+static struct disk_device *counts_for(const struct volume *v);
+
+static bool hfs_read(void *ctx, uint64_t offset, unsigned bytes, uint8_t *to)
+{
+    const struct volume *v = ctx;
+
+    if (offset + bytes > v->sectors * SECTOR) {
+        return false;                   /* past the partition's end */
+    }
+
+    if (bytes >= HFS_BLOCK) {
+        struct disk_device *d = counts_for(v);
+
+        if (d != NULL) {
+            d->reads++;
+        }
+
+        return hfs_read_direct(v, offset, bytes, to);
+    }
+
+    while (bytes > 0u) {
+        uint64_t base = offset - offset % HFS_BLOCK;
+        uint64_t first = v->first + base / SECTOR;
+        unsigned inside = (unsigned)(offset - base), chunk = HFS_BLOCK - inside, i, pick = 0;
+
+        if (chunk > bytes) {
+            chunk = bytes;
+        }
+
+        for (i = 0; i < HFS_BLOCKS; i++) {
+            if (hfs_blocks[i].held && hfs_blocks[i].unit == v->unit
+                && hfs_blocks[i].first == first) {
+                break;
+            }
+
+            if (!hfs_blocks[i].held || hfs_blocks[i].used < hfs_blocks[pick].used) {
+                pick = i;
+            }
+        }
+
+        if (i == HFS_BLOCKS) {
+            /* The last block of a partition may be short of 64 KB. */
+            uint64_t left = v->sectors * SECTOR - base;
+            unsigned want = left < HFS_BLOCK ? (unsigned)left : HFS_BLOCK;
+
+            i = pick;
+            hfs_blocks[i].held = false;
+
+            if (!hfs_read_direct(v, base, want, hfs_blocks[i].bytes)) {
+                return false;
+            }
+
+            hfs_blocks[i].held = true;
+            hfs_blocks[i].unit = v->unit;
+            hfs_blocks[i].first = first;
+        }
+
+        hfs_blocks[i].used = ++hfs_clock;
+        copy(to, hfs_blocks[i].bytes + inside, chunk);
+        to += chunk;
+        offset += chunk;
+        bytes -= chunk;
+    }
+
+    return true;
+}
+
+/* The volume mounted, or false when it is not HFS+ this can read. */
+static bool hfs_mount(struct volume *v)
+{
+    const char *why = NULL;
+
+    if (hfs_on == v && hfs_on_unit == v->unit && hfs_on_first == v->first) {
+        return true;
+    }
+
+    hfs_on = NULL;
+
+    if (hfs_blocks == NULL) {
+        unsigned long bytes = sizeof(struct hfs_block) * HFS_BLOCKS
+                            + 2ul * HFSPLUS_NODE_MOST;
+        long cap = kosmos_mem_create((bytes + 4095ul) / 4096ul);
+        long at = cap < 0 ? -1 : kosmos_mem_map(cap);
+
+        if (at < 0) {
+            say(console, "drives: HFS+ not mounted: no memory for its blocks\n");
+            return false;
+        }
+
+        hfs_blocks = (struct hfs_block *)(uintptr_t)at;
+        hfs_cat_node = (uint8_t *)(hfs_blocks + HFS_BLOCKS);
+        hfs_ext_node = hfs_cat_node + HFSPLUS_NODE_MOST;
+    }
+
+    if (!hfsplus_mount(&hfs_m, hfs_read, v, hfs_cat_node, hfs_ext_node, &why)) {
+        char line[160];
+        unsigned n;
+
+        text_copy(line, "drives: HFS+ not mounted: ", sizeof(line));
+        n = (unsigned)strlen(line);
+        text_copy(line + n, why ? why : "?", sizeof(line) - n - 2u);
+        n = (unsigned)strlen(line);
+        line[n] = '\n';
+        line[n + 1u] = '\0';
+        say(console, line);
+        return false;
+    }
+
+    hfs_on = v;
+    hfs_on_unit = v->unit;
+    hfs_on_first = v->first;
+    return true;
+}
+
 static void measure_free(struct volume *v)
 {
     /* NTFS's was counted by the NTFS server, from $Bitmap, when it was
@@ -540,6 +726,13 @@ static void measure_free(struct volume *v)
 
     v->free_bytes = 0;
     v->free_exact = false;
+
+    /* HFS+ counts its own free blocks in the volume header. */
+    if (v->fs == FS_KIND_HFSPLUS && v->readable && hfs_mount(v)) {
+        v->free_bytes = (uint64_t)hfs_m.vol.free_blocks * hfs_m.vol.block_size;
+        v->free_exact = true;
+        return;
+    }
 
     if (v->fs == FS_KIND_KFS) {
         const uint64_t per = (uint64_t)KFS_BLOCK * 8u;   /* blocks a bitmap block maps */
@@ -807,6 +1000,36 @@ static bool identify(struct volume *v)
         if (drives_probe(at, &facts)) {
             v->fs = facts.fs;
             v->readable = false;
+
+            /* HFS+ is read here (`docs/hfsplus.md`); the rest are named. */
+            if (facts.fs == FS_KIND_HFSPLUS) {
+                unsigned b;
+
+                /* A slot, or a unit, may have been reused by another drive. */
+                hfs_on = NULL;
+
+                for (b = 0; hfs_blocks != NULL && b < HFS_BLOCKS; b++) {
+                    if (hfs_blocks[b].unit == v->unit) {
+                        hfs_blocks[b].held = false;
+                    }
+                }
+
+                v->readable = hfs_mount(v);
+
+                /* Its name is the root folder's, in the catalog: the
+                 * volume header has none to probe. */
+                if (v->readable) {
+                    char name[DRIVES_LABEL_BYTES];
+
+                    if (hfsplus_volume_name(&hfs_m, name, sizeof(name)) && name[0] != '\0') {
+                        text_copy(facts.label, name, sizeof(facts.label));
+                    }
+                }
+
+                if (v->readable && !hfs_m.vol.clean) {
+                    text_copy(facts.detail, "not ejected cleanly", sizeof(facts.detail));
+                }
+            }
             v->block_size = facts.block_size;
             text_copy(v->label, facts.label, sizeof(v->label));
             text_copy(v->detail, facts.detail, sizeof(v->detail));
@@ -2005,6 +2228,178 @@ static void answer_read(uint64_t sender, const struct volume *v,
     reply_with(sender, &rep);
 }
 
+/* --- HFS+'s requests ------------------------------------------------------ */
+
+static uint32_t hfs_error(enum hfsplus_result r)
+{
+    switch (r) {
+    case HFSPLUS_OK:            return DRIVES_OK;
+    case HFSPLUS_NOT_FOUND:     return DRIVES_ERR_NO_PATH;
+    case HFSPLUS_NOT_FOLDER:    return DRIVES_ERR_NOT_DIR;
+    case HFSPLUS_UNREAD:        return DRIVES_ERR_DEVICE;
+    case HFSPLUS_UNSUPPORTED:   return DRIVES_ERR_UNREADABLE;
+    case HFSPLUS_DAMAGED:       return DRIVES_ERR_DAMAGED;
+    }
+
+    return DRIVES_ERR_DAMAGED;
+}
+
+struct hfs_page {
+    struct drives_reply *rep;
+};
+
+/* A name into an entry, cut at a character's edge when it is longer than
+ * an entry holds - as NTFS's are, and the cut name does not open. */
+static void hfs_entry_name(char *to, const char *from)
+{
+    unsigned n = 0, keep;
+
+    while (from[n] != '\0' && n + 1u < DRIVES_NAME_BYTES) {
+        n++;
+    }
+
+    keep = n;
+
+    if (from[n] != '\0') {
+        while (keep > 0u && ((uint8_t)from[keep] & 0xC0u) == 0x80u) {
+            keep--;
+        }
+    }
+
+    copy(to, from, keep);
+    to[keep] = '\0';
+}
+
+static bool hfs_take(void *ctx, const struct hfsplus_found *f)
+{
+    struct hfs_page *p = ctx;
+    struct drives_entry *e;
+
+    if (p->rep->count >= DRIVES_ENTRIES_MAX) {
+        return false;
+    }
+
+    e = &p->rep->u.entries[p->rep->count++];
+    hfs_entry_name(e->name, f->name);
+    e->directory = f->e.type == HFSPLUS_FOLDER ? 1u : 0u;
+    e->size = e->directory ? 0u : f->e.data.size;
+    return true;
+}
+
+static void hfs_answer(uint64_t sender, struct volume *v, const struct drives_request *req,
+                       const char *rest, long cap)
+{
+    struct drives_reply rep;
+    struct hfsplus_found f;
+    enum hfsplus_result r;
+    unsigned long started = kosmos_ticks();
+
+    if (!v->readable || !hfs_mount(v)) {
+        fail(sender, DRIVES_ERR_UNREADABLE);
+        return;
+    }
+
+    r = hfsplus_resolve(&hfs_m, rest, &f);
+
+    if (r != HFSPLUS_OK) {
+        fail(sender, hfs_error(r));
+        return;
+    }
+
+    zero(&rep, sizeof(rep));
+    rep.directory = f.e.type == HFSPLUS_FOLDER ? 1u : 0u;
+    rep.size = rep.directory ? 0u : f.e.data.size;
+
+    if (req->op == DRIVES_OP_GETATTR) {
+        reply_with(sender, &rep);
+        return;
+    }
+
+    if (req->op == DRIVES_OP_LIST) {
+        struct hfs_page page = { &rep };
+        bool more = false;
+
+        if (!rep.directory) {
+            fail(sender, DRIVES_ERR_NOT_DIR);
+            return;
+        }
+
+        r = hfsplus_list(&hfs_m, f.e.id, req->offset, hfs_take, &page, &more);
+
+        if (r != HFSPLUS_OK) {
+            fail(sender, hfs_error(r));
+            return;
+        }
+
+        rep.more = more ? 1u : 0u;
+        reply_with(sender, &rep);
+        return;
+    }
+
+    /* A read: into the caller's region, or into the reply. */
+    {
+        const bool into = (req->flags & DRIVES_REGION) != 0u;
+        uint64_t want = req->length, took = 0, room;
+        long pages = 0, mapped = -1;
+        uint8_t *to;
+        struct disk_device *d;
+        struct progcount *p;
+        struct sender_info who;
+
+        if (rep.directory) {
+            fail(sender, DRIVES_ERR_NOT_DIR);
+            return;
+        }
+
+        if (into) {
+            if (cap < 0 || (pages = kosmos_mem_size(cap)) <= 0
+                || (mapped = kosmos_mem_map(cap)) < 0) {
+                fail(sender, DRIVES_ERR_REGION);
+                return;
+            }
+
+            to = (uint8_t *)(uintptr_t)mapped;
+            room = (uint64_t)pages * 4096u;
+        } else {
+            to = (uint8_t *)rep.u.data;
+            room = DRIVES_DATA_MAX;
+        }
+
+        if (want > room) {
+            want = room;
+        }
+
+        r = hfsplus_read(&hfs_m, &f.e, req->at, want, to, &took);
+
+        if (into) {
+            kosmos_share_unmap((unsigned long)mapped, (unsigned long)pages);
+        }
+
+        if (r != HFSPLUS_OK) {
+            fail(sender, hfs_error(r));
+            return;
+        }
+
+        rep.length = (uint32_t)took;
+        rep.more = (req->at + took < f.e.data.size) ? 1u : 0u;
+
+        d = counts_for(v);
+        p = programs_for(v);
+
+        if (d != NULL && took > 0u) {
+            d->reads++;
+            d->read_bytes += took;
+            d->read_counter_ticks += kosmos_ticks() - started;
+        }
+
+        if (p != NULL && took > 0u && kosmos_sender(&who) == 0) {
+            progcount_note(p, who.id, false, took, rest);
+        }
+
+        reply_with(sender, &rep);
+    }
+}
+
 static void answer(const struct message *msg, uint64_t sender, long cap, bool *kept)
 {
     struct drives_request req;
@@ -2175,6 +2570,11 @@ static void answer(const struct message *msg, uint64_t sender, long cap, bool *k
         }
 
         (void)kosmos_reply(sender, &out);
+        return;
+    }
+
+    if (v->fs == FS_KIND_HFSPLUS) {
+        hfs_answer(sender, v, &req, rest, cap);
         return;
     }
 
