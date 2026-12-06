@@ -286,7 +286,10 @@ in whichever order question 2 says.
   no cap, the `clipboard` event, and a read only on a paste a person made.
   **C2 built** (0.12.279): every window answers Control-A, C, X and V - the
   kit's Edit items and notice, `copies` and `pastes` in all 71 headers,
-  held by `clipcheck.py`, and `copies keys` for the games. C3 and C4 next.
+  held by `clipcheck.py`, and `copies keys` for the games. **C3a built**
+  (0.12.280): a drag selects and Control-C copies in every text that can
+  be read but LLM Monitor's, System Monitor's and Mail's reading pane
+  (C3b). C3b and C4 next.
 - **Size**: L. **Depends on**: nothing.
 
 ### R1-8. Closing a window does not lose work

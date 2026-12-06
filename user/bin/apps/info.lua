@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies text
 -- kosmos: icon info
 -- kosmos: name Get Info
 -- kosmos: section none
@@ -248,8 +248,22 @@ local entry = one and { name = name, kind = attrs.kind, attrs = attrs,
                                and #(fs.list(files.TRASH) or {}) > 0 }
               or { name = name, kind = "file" }
 
+--
+-- **The name, the kind and every value select by a drag** and copy
+-- (`docs/clipboard.md` C3): drawn through the kit's selection, so a value
+-- shortened to fit copies whole - a path, most of all.
+--
+local sel = ui.selection()
+
+body.focusable = true
+
+function body:mouse(action, x, y) return sel:pointer(action, x, y) end
+function body:edit(kind) return sel:edit(kind) end
+function body:can_edit(kind) return sel:can_edit(kind) end
+
 function body:draw(g)
   g:fill(0, 0, self.w, self.h, theme.window)
+  sel:begin()
 
   -- The picture, the name and what it is.
   files.icon(g, PAD, PAD, entry, one, PICTURE)
@@ -258,11 +272,10 @@ function body:draw(g)
   local nh, kh = gfx.height("heading"), gfx.height()
   local ty = PAD + (PICTURE - nh - 2 - kh) // 2
 
-  g:text(tx, ty, ui.fitted(name, W - tx - PAD, "heading"), theme.text,
-         theme.window, "heading")
-  g:text(tx, ty + nh + 2,
-         ui.fitted(kind_line(), W - tx - PAD),
-         theme.text_dim, theme.window)
+  sel:put(g, tx, ty, ui.fitted(name, W - tx - PAD, "heading"), theme.text,
+          theme.window, "heading", nil, { whole = name })
+  sel:put(g, tx, ty + nh + 2, ui.fitted(kind_line(), W - tx - PAD),
+          theme.text_dim, theme.window, nil, nil, { whole = kind_line() })
 
   -- The card, and a row at a time inside it.
   local list = rows()
@@ -286,19 +299,21 @@ function body:draw(g)
 
     if i > 1 then g:fill(PAD + 1, y, card_w - 2, 1, theme.line_soft) end
 
-    g:text(lx, top + (gfx.height("text") - gfx.height()) // 2,
-           ui.fitted(r[1], LABEL_W), theme.text_dim, theme.sunken)
+    sel:put(g, lx, top + (gfx.height("text") - gfx.height()) // 2,
+            ui.fitted(r[1], LABEL_W), theme.text_dim, theme.sunken, nil, nil,
+            { whole = r[1] })
     if r.dim then
-      g:text(vx, top + (gfx.height("text") - gfx.height()) // 2,
-             ui.fitted(r[2], room), theme.text_dim, theme.sunken)
+      sel:put(g, vx, top + (gfx.height("text") - gfx.height()) // 2,
+              ui.fitted(r[2], room), theme.text_dim, theme.sunken, nil, nil,
+              { whole = r[2] })
     else
-      g:text(vx, top, ui.fitted(r[2], room, "text"), theme.text,
-             theme.sunken, "text")
+      sel:put(g, vx, top, ui.fitted(r[2], room, "text"), theme.text,
+              theme.sunken, "text", nil, { whole = r[2] })
     end
 
     if r[3] then
-      g:text(vx, top + gfx.height("text"), ui.fitted(r[3], room),
-             theme.text_dim, theme.sunken)
+      sel:put(g, vx, top + gfx.height("text"), ui.fitted(r[3], room),
+              theme.text_dim, theme.sunken, nil, nil, { whole = r[3] })
     end
 
     y = y + h

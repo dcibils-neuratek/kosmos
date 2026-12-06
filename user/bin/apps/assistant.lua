@@ -168,12 +168,14 @@ local function lay(text, room)
     if raw:match("^%s*```") then
       code = not code
     elseif code or raw:match("^  ") then
-      out[#out + 1] = { kind = "code", s = (ui.fitted(raw, room - 20, "mono")) }
+      out[#out + 1] = { kind = "code", s = (ui.fitted(raw, room - 20, "mono")), whole = raw }
     elseif raw:match("^%s*$") then
       if #out > 0 and out[#out].kind ~= "gap" then out[#out + 1] = { kind = "gap" } end
     else
-      for _, l in ipairs(ui.wrapped(raw, room, "text")) do
-        out[#out + 1] = { kind = "text", s = l }
+      local wrapped = ui.wrapped(raw, room, "text")
+
+      for i, l in ipairs(wrapped) do
+        out[#out + 1] = { kind = "text", s = l, goes_on = i < #wrapped }
       end
     end
   end
@@ -248,16 +250,31 @@ local function conversation_height(w)
   return h
 end
 
-local function draw_lines(g, x, y, lines, ink, code_ground, room)
-  for _, l in ipairs(lines) do
+--
+-- **The conversation selects by a drag** and copies (`docs/clipboard.md`
+-- C3): every line of both sides through the kit's selection, a wrapped
+-- paragraph joined again, a code line whole however it was shortened, and
+-- a gap a blank line. Lines scrolled out of sight are counted and not
+-- drawn, so a selection stays on its words while the view scrolls.
+--
+local sel = ui.selection()
+
+chat.focusable = true
+
+local function draw_lines(g, x, y, lines, ink, code_ground, room, hidden)
+  for i, l in ipairs(lines) do
+    local after = lines[i + 1]
+    local join = (after and after.kind == "gap") and "\n\n" or nil
+
     if l.kind == "code" then
-      g:fill(x - 6, y, room + 12, MONO_LH, code_ground)
-      g:text(x, y, l.s, ink, nil, "mono")
+      if not hidden then g:fill(x - 6, y, room + 12, MONO_LH, code_ground) end
+      sel:put(g, x, y, l.s, ink, nil, "mono", nil, { whole = l.whole, join = join, hidden = hidden })
       y = y + MONO_LH
     elseif l.kind == "gap" then
       y = y + TEXT_LH // 2
     else
-      g:text(x, y, l.s, ink, nil, "text")
+      sel:put(g, x, y, l.s, ink, nil, "text", nil,
+              { goes_on = l.goes_on, join = join, hidden = hidden })
       y = y + TEXT_LH
     end
   end
@@ -287,10 +304,21 @@ function chat:draw(g)
   local y = 20 - scroll
   local code_ground = theme.mix(theme.window, theme.text, 60)
 
+  sel:begin()
+
   for _, t in ipairs(open.turns) do
     local h = turn_height(t, self.w)
+    local seen = y + h >= 0 and y <= self.h
 
-    if y + h >= 0 and y <= self.h then
+    -- Out of sight: its lines counted for the selection, nothing drawn.
+    if not seen then
+      local laid = layout(t, self.w)
+
+      draw_lines(g, 0, y, laid.you_lines, 0, 0, 0, true)
+      draw_lines(g, 64, y, laid.xa_lines, 0, 0, 0, true)
+    end
+
+    if seen then
       local laid = layout(t, self.w)
       local bw = math.min(laid.you_w, math.floor((self.w - 48) * 0.62))
       local bh = lines_height(laid.you_lines) + 20
@@ -324,6 +352,10 @@ function chat:draw(g)
 
   loading_line(g, self)
 end
+
+function chat:mouse(action, x, y) return sel:pointer(action, x, y) end
+function chat:edit(kind) return sel:edit(kind) end
+function chat:can_edit(kind) return sel:can_edit(kind) end
 
 function chat:wheel(n)
   local total = conversation_height(self.w)

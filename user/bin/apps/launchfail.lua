@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies text
 -- kosmos: icon launchfail
 -- kosmos: name Did Not Start
 -- kosmos: section none
@@ -89,9 +89,24 @@ end
 
 local body = ui.view{ x = 0, y = 0, w = W, h = H - FOOT }
 
+--
+-- **What went wrong selects by a drag** and copies (`docs/clipboard.md`
+-- C3): the one text a person wants to paste somewhere - a report, a
+-- message - so the title, the reason and the system's own words are drawn
+-- through the kit's selection. The reason's lines join with a space again.
+--
+local sel = ui.selection()
+
+body.focusable = true
+
+function body:edit(kind) return sel:edit(kind) end
+function body:can_edit(kind) return sel:can_edit(kind) end
+
 function body:draw(g)
   local face = theme.window
   local y = PAD
+
+  sel:begin()
 
   g:fill(0, 0, self.w, self.h, face)
   g:icon(PAD, PAD, (facts.icon and facts.icon ~= "" and facts.icon or "app") .. ".png", ICON)
@@ -105,11 +120,11 @@ function body:draw(g)
   g:text(bx + (22 - gfx.measure(bad and "x" or "!", "heading")) // 2, by + 1,
          bad and "x" or "!", 0xffffffff, bad and theme.bad or 0xfff2b233, "heading")
 
-  g:text(TX, y, said.title, theme.text, face, "heading")
+  sel:put(g, TX, y, said.title, theme.text, face, "heading")
   y = y + gfx.height("heading") + 8
 
-  for _, line in ipairs(lines) do
-    g:text(TX, y, line, theme.text, face)
+  for i, line in ipairs(lines) do
+    sel:put(g, TX, y, line, theme.text, face, nil, nil, { goes_on = i < #lines })
     y = y + gfx.height() + 4
   end
 
@@ -144,8 +159,9 @@ function body:draw(g)
 
       g:fill_round(TX, y, ROOM, bh, theme.sunken, 7)
 
-      for _, line in ipairs(said_lines) do
-        g:text(TX + 9, sy, line, theme.text_dim, theme.sunken, "mono")
+      for i, line in ipairs(said_lines) do
+        sel:put(g, TX + 9, sy, line, theme.text_dim, theme.sunken, "mono", nil,
+                { goes_on = i < #said_lines })
         sy = sy + gfx.height("mono") + 3
       end
     end
@@ -157,8 +173,11 @@ end
 local place
 
 function body:mouse(action, x, y)
-  if action ~= "press" or not details_y then return false end
-  if x < TX or y < details_y or y >= details_y + gfx.height() + 4 then return false end
+  -- Details' row opens and closes them; everywhere else the pointer selects.
+  local on_details = details_y and x >= TX and y >= details_y
+                     and y < details_y + gfx.height() + 4
+
+  if not on_details or action ~= "press" then return sel:pointer(action, x, y) end
 
   details = not details
   measure()

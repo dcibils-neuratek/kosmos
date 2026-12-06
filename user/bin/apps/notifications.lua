@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies text
 -- kosmos: icon notifications
 -- kosmos: name Notifications
 -- kosmos: section none
@@ -522,12 +522,21 @@ local function history()
 
   local view = ui.view{ x = 0, y = 0, w = PW, h = ph }
 
+  --
+  -- **What was said selects by a drag** and copies (`docs/clipboard.md`
+  -- C3): who said it, the title and the words, drawn through the kit's
+  -- selection. A click still opens a notification; a press that became a
+  -- selection opens nothing.
+  --
+  local sel = ui.selection()
+
   function view:draw(g)
     local p = palette()
     local face = theme.window
 
     spans = {}
     g:fill(0, 0, self.w, self.h, face)
+    sel:begin()
 
     -- The heading, and Clear All.
     g:text(P + 6, P, "Notifications", p.ink, face, HEAD)
@@ -580,7 +589,7 @@ local function history()
       if y + h > 0 and y < bottom then
         g:fill_round(P, y, self.w - 2 * P, h, p.card, theme.radius.float)
         g:icon(P + 12, y + 10, gr.who.icon .. ".png", 20)
-        g:text(P + 40, y + 12, gr.who.name, p.muted, p.card, SMALL)
+        sel:put(g, P + 40, y + 12, gr.who.name, p.muted, p.card, SMALL)
 
         local n = tostring(#gr.items)
 
@@ -593,14 +602,16 @@ local function history()
 
           local age = when(row.e)
 
-          g:text(P + 12, ry + 6, ui.fitted(row.e.title, ITEM_W - gfx.measure(age, SMALL) - 8, TITLE),
-                 p.ink, p.card, TITLE)
+          sel:put(g, P + 12, ry + 6,
+                  ui.fitted(row.e.title, ITEM_W - gfx.measure(age, SMALL) - 8, TITLE),
+                  p.ink, p.card, TITLE, nil, { whole = row.e.title })
           g:text(self.w - P - 12 - gfx.measure(age, SMALL), ry + 8, age, p.muted, p.card, SMALL)
 
           local ly = ry + 6 + gfx.height(TITLE)
 
-          for _, l in ipairs(row.lines) do
-            g:text(P + 12, ly, l, p.muted, p.card, BODY)
+          for k, l in ipairs(row.lines) do
+            sel:put(g, P + 12, ly, l, p.muted, p.card, BODY, nil,
+                    { goes_on = k < #row.lines })
             ly = ly + gfx.height(BODY) + 1
           end
 
@@ -652,8 +663,19 @@ local function history()
   end
 
   function view:mouse(action, x, y)
+    if action == "press" or action == "move" then sel:pointer(action, x, y) end
+
+    -- A drag that selected: the selection's, and nothing is opened.
+    if action == "release" and sel:range() then
+      self.click_key, self.click_act = nil, nil
+      return true
+    end
+
     return ui.click(self, action, x, y, target_at)
   end
+
+  function view:edit(kind) return sel:edit(kind) end
+  function view:can_edit(kind) return sel:can_edit(kind) end
 
   function view:key(c)
     if c == 27 then win:close() return true end

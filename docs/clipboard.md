@@ -575,6 +575,36 @@ Two more selections stay where they are, and say why in their files:
 Both answer `edit(kind)` exactly as now. There are three selections
 because there are three kinds of text, not two copies of one.
 
+**As built (C3, 0.12.280).** `ui.selection` in `ui.lua` is that object, and
+it is used in three ways:
+
+- **Over a `textbuf`**, `ui.selection(buf)`: the editor. Its press and drag
+  went into `sel:press` and `sel:drag` and nothing else changed; the
+  second press for a word is the editor's rule, and a third for a line is
+  not built.
+- **Over lines a view hands it**, `sel:set(lines, joins)`: `ui.text`,
+  Reader and the Log Viewer, which already had their text as lines.
+  `joins[n]` says what a wrapped line's end was - a space where a
+  paragraph was broken to fit, nothing where a log line was cut at the
+  width - so a copied paragraph is one line again. A press is turned into
+  a place by `ui.column_at`, which measures (the faces are proportional).
+- **Over what a view drew**, `sel:begin()` and `sel:put(...)` in place of
+  `g:text`, then `sel:pointer` for the mouse: Get Info, Did Not Start,
+  About's facts, the Notifications history, Xavier's conversation, and
+  every `ui.cards` - whose labels draw through the cards' selection and
+  pass the pointer to them (`passes`), so Network's addresses, Preferences
+  and every settings card select. A piece shortened to fit says what it
+  stands for (`whole`), and a selection touching it copies that: Get
+  Info's path copies whole. Two pieces on one row join with a tab.
+
+The highlight is the caret's own two colours, `ring` behind `sunken`,
+drawn over the text: the editor's *a selection is a widened cursor*, so no
+look needed a new colour. A drag where the pointer dragged the text before
+- `ui.text`, the Log Viewer - now selects; the wheel, the arrows, the page
+keys and the scroll bar still scroll, and a drag past the edge scrolls a
+line on the way. The Log Viewer holds still while something is selected,
+as it does when scrolled up.
+
 ### Rows
 
 `ui.list`, `ui.columns`, `ui.tree` and `ui.cards` gain the `edit` method:
@@ -879,8 +909,9 @@ moved onto it.
     `binfs` for the image, from the file's opening comment for an
     application installed on the disk. A window started some other way has
     no entry, and is sent the intent; the kit answers.
-  - **`ui.cards` has no `edit`.** Its children answer. `ui.columns` answers
-    through its list.
+  - **`ui.cards` had no `edit`** in C2; its children answered. Since C3 its
+    words select, and it answers for them. `ui.columns` answers through
+    its list.
   - **Hand-written rows stay in five files**, each until the step that
     gives the kit what they copy: Tracker (C5, files), the Terminal, Remote
     Terminal and Chat (C4, a grid's selection), and PDF Viewer (C6). They
@@ -903,6 +934,21 @@ moved onto it.
 
   **Test**: the display harness's editor phase unchanged; a Log Viewer
   line and a Reader paragraph copied by a drag.
+
+  **Built, in two halves.** C3a (0.12.280): `ui.selection`, the editor on
+  it, `ui.text`, `ui.cards` and its labels, Reader, the Log Viewer, About,
+  Get Info, Did Not Start, the Notifications history and Xavier's
+  conversation (the architecture's *As built*). `tools/run_select.py`
+  (`x86-select`) drags over a Reader paragraph and over the Log Viewer's
+  rows through QEMU's tablet and has the guest check the clipboard (it
+  boots with `cliptest`); with the joins taken out, both fail.
+  **C3b, still to do**: LLM Monitor and System Monitor's numbers, whose
+  pages draw with `g:text` in several files (`user/lib/sysmon/`), and
+  Mail's reading pane, which has a loop of its own and HTML from the web
+  parser - with W4 of `mailweb.md` that pane becomes WebKit, and its
+  selection is WebKit's (C8). `ui.wrapped` is a function and not a
+  widget: what it wraps is selected where it is drawn, through `put`.
+  The notification banners stay a click: a banner is pressed to act.
 - **C4. The Terminal.**
   - Selection over the scrollback on `ui.selection`.
   - Paste into the typed line, bracketed.

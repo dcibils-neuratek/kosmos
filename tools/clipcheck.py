@@ -40,7 +40,7 @@ KINDS = {"text", "picture", "files"}
 # `on_edit`, the four events handled in a loop of its own, or a kit module
 # that does so for it.
 ANSWERS = re.compile(
-    r'ui\.(field|editor|text|list|columns|tree|cards|search)\b'
+    r'ui\.(field|editor|text|list|columns|tree|cards|search|selection)\b'
     r'|on_edit|"copy"|docview|textedit|mailcompose|ui\.field'
 )
 WIDGETS = re.compile(r'ui\.(field|editor)\s*[{(]')

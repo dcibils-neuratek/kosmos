@@ -48955,3 +48955,51 @@ The whole gate (212 suites, 1227 s): the type scale caught the two notice
 plates rounding their corners by 8 of their own, now `theme.radius.float`;
 `x86-film-load` heard its input run dry once under the gate's load. Both
 passed run again with the four clipboard parts.
+
+## 18.1185 A selection on every text (clipboard C3a)
+
+`docs/clipboard.md` C3. `ui.selection` is the editor's selection lifted out
+of `ui.editor`: an anchor where the press was and a caret where the pointer
+is, in lines and bytes, over a `textbuf`, with the second press for a word.
+The editor is its first user and changed nothing else. A text that can only
+be read is a `textbuf` nobody types into: `ui.text`, Reader and the Log
+Viewer hand it their lines with `sel:set(lines, joins)`, a wrapped line's end
+joined with a space (a paragraph) or nothing (a log line cut at the width).
+A view that draws its own words draws them through `sel:put` and asks
+`sel:pointer` where the pointer is: Get Info, Did Not Start, About's facts,
+the Notifications history, Xavier's conversation, and `ui.cards`, whose
+labels pass the pointer to the cards under them - so Network's addresses
+and every settings card select. A piece shortened with `...` copies what it
+stands for; two pieces on a row join with a tab. The highlight is the
+caret's `ring` and `sunken`, drawn over the text. Where a drag used to move
+the text - `ui.text`, the Log Viewer - it selects, and the wheel, the keys
+and the bar scroll; the Log Viewer holds still while something is selected.
+
+`x86-select` (`tools/run_select.py`) boots with `cliptest`, has a startup
+script write a one-paragraph Markdown file and print a line longer than the
+Log Viewer's rows, and drags through QEMU's tablet: over the Reader page
+from the margin to below the last line, and over every row of the Log
+Viewer, each followed by Control-C. The guest compares what the clipboard
+holds: the paragraph exactly, and the long line whole. Where each window is
+comes from the window manager's `wm: window ... at` line.
+
+Control: the joins taken out of `sel:text` - every line ended with a
+newline - fails both: Reader's paragraph comes back in its wrapped lines,
+the Log Viewer's line in the pieces it was cut into.
+
+The display harness's four parts and `x86-editor` passed on the lift before
+the rest was built (4:03).
+
+The whole gate (183 suites, 1103 s) failed 16. Most were one fault: the
+cards' new helper was called `words`, a name `ui.cards` already gives a
+row's count of lines further down, so every window built on cards stopped
+the moment it laid out a row - Mail Settings, the VPN window, Network's
+VPN page, the lock page, the Mixer, JetSki's Settings, the gallery. The
+error was in the log in plain words (`attempt to call a number value
+(local 'words')`); nothing on the host could see it, since both names are
+locals. Renamed `selectable`, the sixteen and `x86-select` run again
+passed but `x86-usb-3`, whose recorded beeps came up short under the load;
+alone it passed (2:44).
+
+Still to do, as C3b: LLM Monitor, System Monitor's numbers and Mail's
+reading pane.

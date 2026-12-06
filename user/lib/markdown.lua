@@ -138,8 +138,10 @@ end
 function markdown.wrap(blocks, columns)
   local out = {}
 
-  local function push(kind, text, level)
-    out[#out + 1] = { kind = kind, text = text, level = level }
+  -- `goes_on`: the line was broken to fit and its words go on in the next,
+  -- so a selection joins the two with a space (`ui.selection`).
+  local function push(kind, text, level, goes_on)
+    out[#out + 1] = { kind = kind, text = text, level = level, goes_on = goes_on }
   end
 
   local function wrapped(text, width, indent)
@@ -203,7 +205,7 @@ function markdown.wrap(blocks, columns)
           prefix = first and "| " or "| "
         end
 
-        push(b.kind, prefix .. line, b.level)
+        push(b.kind, prefix .. line, b.level, (rest ~= nil and rest ~= "") or nil)
         first = false
       end
 

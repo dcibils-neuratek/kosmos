@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies text
 -- kosmos: icon logview
 -- kosmos: name Log Viewer
 -- kosmos: section System
@@ -133,7 +133,7 @@ local function build(text, columns)
         -- Not UTF-8, so the bytes are the characters there are.
         for at = 1, #line, columns do
           rows[#rows + 1] = { text = line:sub(at, at + columns - 1),
-                              colour = colour }
+                              colour = colour, goes_on = at + columns <= #line }
         end
       else
         for k = 0, length - 1, columns do
@@ -141,7 +141,7 @@ local function build(text, columns)
           local stop = utf8.offset(line, k + columns + 1) or (#line + 1)
 
           rows[#rows + 1] = { text = line:sub(from, stop - 1),
-                              colour = colour }
+                              colour = colour, goes_on = stop <= #line }
         end
       end
     end
@@ -184,6 +184,18 @@ local source = ""       -- what is on screen, which is `latest` unless held
 local back = 0          -- rows between the bottom of the view and the newest
 
 local rows, built_from, built_columns = {}, nil, 0
+
+--
+-- **A drag selects, and Copy copies it** (`docs/clipboard.md` C3) - the
+-- kit's selection, over the rows. While something is selected the window
+-- is held as it is when scrolled up, or the words under the highlight
+-- would be replaced by newer ones; a click that selects nothing lets it
+-- follow again.
+--
+local sel = ui.selection()
+local pressing = false
+
+local function selecting() return pressing or sel:range() ~= nil end
 
 --
 -- Pinned to all four edges, like the Terminal's, so a bigger window is a
@@ -248,6 +260,17 @@ local function layout(self)
   if source ~= built_from or columns ~= built_columns then
     rows = build(source, columns)
     built_from, built_columns = source, columns
+
+    -- What the selection is over: the rows' words, a row cut to the width
+    -- joined to the next with nothing, so a copied line is the line.
+    local texts, joins = {}, {}
+
+    for n, row in ipairs(rows) do
+      texts[n] = row.text
+      if row.goes_on then joins[n] = "" end
+    end
+
+    sel:set(texts, joins)
   end
 
   local shown = math.max(1, (self.h - 2 * PAD_Y) // MH)
@@ -274,7 +297,7 @@ local function scroll_to(self, to)
 
   layout(self)
 
-  if back == 0 then source = latest end
+  if back == 0 and not selecting() then source = latest end
 end
 
 function view:draw(g)
@@ -289,6 +312,8 @@ function view:draw(g)
 
     g:text(PAD_X, PAD_Y + i * MH, row.text, row.colour or "console_text",
            "console", "mono", size:size())
+    sel:paint(g, first + i, PAD_X, PAD_Y + i * MH, row.text, MH, size:face(),
+              "mono", size:size())
   end
 
   ui.scrollbar(g, self.w, self.h, #rows, shown, first)
@@ -334,34 +359,64 @@ function view:wheel(n)
 end
 
 --
--- The pointer: the kit's scroll bar, and dragging the text itself, which is
--- what `ui.text` offered and what a pointer with no wheel has instead.
+-- The pointer: the kit's scroll bar, and a drag that selects - the kit's
+-- selection, which every text that can be read has (`docs/clipboard.md`
+-- C3). It used to drag the text up and down; the wheel, the arrows, the
+-- page keys and the bar all still scroll.
 --
 function view:mouse(action, x, y)
   local MH, shown, first = layout(self)
   local top = ui.scrollbar_mouse(self, action, x, y, self.w, self.h,
                                  #rows, shown, first)
 
-  if action == "release" then self.drag_from = nil end
-
   if top then
     scroll_to(self, #rows - shown - top + 1)
     return true
   end
 
-  if action == "press" then
-    self.drag_from, self.drag_back = y, back
-  elseif action == "move" and self.drag_from then
-    -- The text moves with the pointer, so dragging down shows older lines.
-    -- Rounded towards zero both ways, so a pixel of jitter is not a row.
-    local d = y - self.drag_from
-    local by = (d >= 0) and (d // MH) or -((-d) // MH)
+  if action == "release" then
+    pressing = false
 
-    scroll_to(self, self.drag_back + by)
+    -- A click that selected nothing: following again, from the newest.
+    if back == 0 and not sel:range() then source = latest end
+
+    return true
+  end
+
+  if action ~= "press" and action ~= "move" then return true end
+
+  -- A drag past the top or the bottom scrolls a row on the way, so a
+  -- selection can be longer than the window.
+  if action == "move" then
+    if y < 0 then scroll_to(self, back + 1) end
+    if y > self.h then scroll_to(self, back - 1) end
+    MH, shown, first = layout(self)
+  end
+
+  local n = first + (y - PAD_Y) // MH
+
+  if n < 1 then n = 1 end
+
+  local row = rows[n]
+  local col = row and ui.column_at(row.text, x - PAD_X, size:face()) or 1
+
+  if not row and #rows > 0 then
+    n, col = #rows, #rows[#rows].text + 1
+  end
+
+  if action == "press" then
+    pressing = true
+    sel:press(n, col)
+  else
+    sel:drag(n, col)
   end
 
   return true
 end
+
+-- Select All and Copy: the rows the window holds, the rest its own.
+function view:edit(kind) return sel:edit(kind) end
+function view:can_edit(kind) return sel:can_edit(kind) end
 
 --------------------------------------------------------------------------
 -- Reading the ring.
@@ -401,7 +456,7 @@ local function refresh()
 
   latest = text
 
-  if back == 0 then
+  if back == 0 and not selecting() then
     source = latest
     return true
   end

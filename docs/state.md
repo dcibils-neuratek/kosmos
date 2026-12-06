@@ -83,7 +83,16 @@ Since 0.12.257, in order:
   Text Editor's hand-made menu gone. `x86-clipboard-1` to `-4` press the
   four keys in 52 applications.
 
-**Next**: Release 1 (`release1.md` 6) - the clipboard C3-C4 (time T2-T5
+- **Clipboard C3a** (0.12.280, `testing.md` 18.1185): a selection on every
+  text that can be read - `ui.selection` lifted out of the editor and
+  shared by `ui.text`, `ui.cards` (its labels), Reader, the Log Viewer,
+  About, Get Info, Did Not Start, the Notifications history and Xavier's
+  conversation; a drag selects, Control-C copies, a wrapped paragraph
+  comes back one line and a shortened value whole. `x86-select` drags
+  through QEMU's tablet. C3b - LLM Monitor, System Monitor's numbers,
+  Mail's reading pane - is still to do.
+
+**Next**: Release 1 (`release1.md` 6) - the clipboard C3b and C4 (time T2-T5
 waits on question 16, the ten time decisions; keys K4, Preferences'
 Keyboard page, after phase 1), then Wi-Fi's W2, W7 and W8 and
 Bluetooth's B6 and B3. Waiting on Diego: whether Servers'

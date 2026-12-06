@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies text
 -- kosmos: icon text
 -- kosmos: name Reader
 -- kosmos: section Work
@@ -64,10 +64,29 @@ page.focusable = true
 
 local PAGE_IN = L.page_side
 
+--
+-- **A drag selects, and Copy copies it** (`docs/clipboard.md` C3), over the
+-- lines as wrapped: a paragraph's lines join with a space again, so a
+-- copied paragraph is the paragraph.
+--
+local sel = ui.selection()
+
+-- The face a kind of line is drawn in, which is the one it is measured in.
+local FACE = { code = "mono", heading = "heading" }
+
 local function relayout()
   local columns = (page.w - 2 * PAGE_IN) // GW
   lines = markdown.wrap(blocks, columns)
   top = 1
+
+  local texts, joins = {}, {}
+
+  for n, l in ipairs(lines) do
+    texts[n] = l.text or ""
+    if l.goes_on then joins[n] = " " end
+  end
+
+  sel:set(texts, joins)
 end
 
 function page:draw(g)
@@ -99,6 +118,8 @@ function page:draw(g)
     else
       g:text(x, y, l.text, theme.text, theme.sunken)
     end
+
+    sel:paint(g, top + i, x, y, l.text, GH, FACE[l.kind])
   end
 end
 
@@ -115,8 +136,32 @@ function page:key(c)
 end
 
 function page:mouse(action, x, y)
-  return action == "press"
+  if action ~= "press" and action ~= "move" then return action == "release" end
+  if #lines == 0 then return action == "press" end
+
+  local rows = self.rows or 20
+
+  -- A drag past the top or the bottom scrolls a line on the way.
+  if action == "move" then
+    if y < 0 then top = math.max(1, top - 1) end
+    if y > self.h then top = math.min(top + 1, math.max(1, #lines - rows + 1)) end
+  end
+
+  local n = top + (y - (L.page_top - 4)) // GH
+  local col
+
+  if n < 1 then n, col = 1, 1
+  elseif n > #lines then n = #lines; col = #(lines[n].text or "") + 1
+  else col = ui.column_at(lines[n].text, x - PAGE_IN, FACE[lines[n].kind]) end
+
+  if action == "press" then sel:press(n, col) else sel:drag(n, col) end
+
+  return true
 end
+
+-- Select All and Copy; nothing here takes a paste.
+function page:edit(kind) return sel:edit(kind) end
+function page:can_edit(kind) return sel:can_edit(kind) end
 
 local empty = path == nil           -- nothing opened yet: the empty state
 

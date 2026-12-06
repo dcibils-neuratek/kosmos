@@ -624,6 +624,9 @@ suite("x86-clipboard-3", "app", ["program:wm", "lib:ui.lua", "lib:wmproto.lua", 
 suite("x86-clipboard-4", "app", ["program:wm", "lib:ui.lua", "lib:wmproto.lua", "lib:wm/keys.lua",
                                    "lib:wm/osd.lua", "lib:automate.lua"],
       "run_clipboard.py 4: Control-A, C, X and V answered in a quarter of the applications (clipboard C2)")
+suite("x86-select", "app", ["program:wm", "lib:ui.lua", "lib:textbuf.lua", "lib:markdown.lua",
+                            "app:reader", "app:logview", "lib:wmproto.lua", "lib:automate.lua"],
+      "run_select.py: a Reader paragraph and a Log Viewer line selected by a drag and copied (clipboard C3)")
 suite("x86-dots", "app", ["app:passwords", "app:shortcuts", "app:bluetooth", "app:launcheredit",
                           "app:reader", "app:machine", "app:mixer", "app:scheduler",
                           "app:sandboxes", "app:preferences", "app:servers", "app:fractal",

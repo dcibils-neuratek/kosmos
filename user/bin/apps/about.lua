@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies text
 -- kosmos: icon about
 -- kosmos: name About Kosmos
 -- kosmos: section System
@@ -70,42 +70,60 @@ win:add(banner)
 -- The machine, down the left.
 --------------------------------------------------------------------------
 
-local facts = {}
-local y = 82
+local facts, order = {}, {}
 
 --
 -- A value wider than the column goes onto more lines, broken between words.
 --
 -- Every value here was short until the machine's name arrived: a firmware
 -- writes "QEMU Standard PC (Q35 + ICH9, 2009) pc-q35-11.1", and the text
--- on the right begins 270 pixels in. A label only ever updated in place -
--- `Uptime:` and `Memory:` - is one line, and it is the first line that is
--- kept in `facts`.
+-- on the right begins 270 pixels in. `Uptime:` and `Memory:` are written
+-- again every tick.
 --
 -- Broken where the words are measured to end (`ui.wrapped`), not after a
 -- count of characters: a count is a width only in a face whose every
 -- glyph is one, and the desktop's is proportional.
 --
+-- **One view, drawn through the kit's selection** (`docs/clipboard.md`
+-- C3), so the version, the machine's name and the rest select by a drag
+-- and copy: they were a label each, which nothing could select.
+--
 local COLUMN_W = 270 - 16 - 12
 
 local function fact(label, value)
-  win:add(ui.label{ x = 16, y = y, text = label, color = "text" })
-
-  local lines = ui.wrapped(value, COLUMN_W)
-
-  -- A value with no words is still a line, to be written into later.
-  if #lines == 0 then lines[1] = "" end
-
-  for i, text in ipairs(lines) do
-    local v = ui.label{ x = 16, y = y + 16 * i, text = text,
-                        color = "text_dim" }
-    win:add(v)
-
-    if i == 1 then facts[label] = v end
-  end
-
-  y = y + 26 + 16 * #lines
+  order[#order + 1] = label
+  facts[label] = value
 end
+
+local machine = ui.view{ x = 16, y = 82, w = COLUMN_W, h = H - 82 - 16 }
+local sel = ui.selection()
+
+machine.focusable = true
+
+function machine:draw(g)
+  local y = 0
+
+  sel:begin()
+
+  for _, label in ipairs(order) do
+    sel:put(g, 0, y, label, "text", "window")
+
+    local lines = ui.wrapped(facts[label], COLUMN_W)
+
+    for i, text in ipairs(lines) do
+      sel:put(g, 0, y + 16 * i, text, "text_dim", "window", nil, nil,
+              { goes_on = i < #lines })
+    end
+
+    y = y + 26 + 16 * math.max(1, #lines)
+  end
+end
+
+function machine:mouse(action, x, y) return sel:pointer(action, x, y) end
+function machine:edit(kind) return sel:edit(kind) end
+function machine:can_edit(kind) return sel:can_edit(kind) end
+
+win:add(machine)
 
 --
 -- **What the firmware calls this machine**, and the image's platform only
@@ -230,9 +248,9 @@ function ticker:tick()
   local up = sys.ticks() // hz
   local m = fs.read("/Devices/memory") or {}
 
-  facts["Uptime:"].text = ("%d minutes, %d seconds"):format(up // 60, up % 60)
-  facts["Memory:"].text = ("%d MB, %d free"):format(m.total_mb or 0,
-                                                    m.free_mb or 0)
+  facts["Uptime:"] = ("%d minutes, %d seconds"):format(up // 60, up % 60)
+  facts["Memory:"] = ("%d MB, %d free"):format(m.total_mb or 0,
+                                               m.free_mb or 0)
 end
 
 win:add(ticker)

@@ -1754,7 +1754,9 @@ function view:hit(x, y)
   for i = #self.children, 1, -1 do
     local c = self.children[i]
 
-    if not c.hidden
+    -- `passes`: words drawn for the view under them, which takes the
+    -- pointer itself - `ui.cards`' labels, selected through the cards.
+    if not c.hidden and not c.passes
        and x >= c.x and x < c.x + c.w and y >= c.y and y < c.y + c.h then
       return c:hit(x - c.x, y - c.y)
     end
@@ -1840,8 +1842,14 @@ function ui.label(spec)
   v:measure()
 
   function v:draw(g)
-    g:text(0, 0, tostring(self.text or ""),
-           shade(self.color) or theme.text, shade(self.bg), self.role)
+    -- Through a selection when it belongs to one (`ui.cards`).
+    if self.sel then
+      self.sel:put(g, 0, 0, tostring(self.text or ""), shade(self.color) or theme.text,
+                   shade(self.bg), self.role, nil, { dx = self.x, dy = self.y })
+    else
+      g:text(0, 0, tostring(self.text or ""),
+             shade(self.color) or theme.text, shade(self.bg), self.role)
+    end
 
     -- `struck`: a line through the words - a key no longer believed.
     if self.struck then
@@ -6645,6 +6653,48 @@ function ui.cards(spec)
   local v = ui.view(spec)
   v.cards = {}
 
+  --
+  -- **The words on the cards select by a drag** and copy (`docs/clipboard.md`
+  -- C3): a row's name, its note and its value - an address, a key, a
+  -- version - are labels drawn through one selection, and pass the pointer
+  -- to the cards under them. The controls answer for themselves as before.
+  --
+  -- Focusable only once pressed on, so a window's first focus and its Tab
+  -- order stay on its controls until a person has chosen the words.
+  --
+  local sel = ui.selection()
+
+  v.selection = sel
+
+  local function selectable(label)
+    label.sel, label.passes = sel, true
+    return label
+  end
+
+  local base_hit = v.hit
+
+  function v:hit(x, y)
+    local target, lx, ly = base_hit(self, x, y)
+
+    if target == self then self.focusable = true end
+
+    return target, lx, ly
+  end
+
+  -- Begun in `paint` rather than `draw`: an application may draw the
+  -- cards' ground its own way (This Machine does), and the words are
+  -- drawn after it either way, as children.
+  local base_paint = v.paint
+
+  function v:paint(g)
+    sel:begin()
+    return base_paint(self, g)
+  end
+
+  function v:mouse(action, x, y) return sel:pointer(action, x, y) end
+  function v:edit(kind) return sel:edit(kind) end
+  function v:can_edit(kind) return sel:can_edit(kind) end
+
   function v:column()
     local room = self.w - 2 * L.page_side
     local width = self.width and math.min(self.width, room) or room
@@ -6665,10 +6715,10 @@ function ui.cards(spec)
       if gi > 1 then y = y + L.between end
 
       if group.name and group.name ~= "" then
-        self:add(ui.label{ x = cx + 3,
-                           y = y + (L.group - gfx.height("heading")) // 2,
-                           w = width - 3, text = group.name,
-                           role = "heading" })
+        self:add(selectable(ui.label{ x = cx + 3,
+                                 y = y + (L.group - gfx.height("heading")) // 2,
+                                 w = width - 3, text = group.name,
+                                 role = "heading" }))
         y = y + L.to_card
       end
 
@@ -6724,28 +6774,28 @@ function ui.cards(spec)
           taken = c.fill and (right - c.x) or c.w
         elseif row.value then
           taken = gfx.measure(tostring(row.value))
-          self:add(ui.label{ x = right - taken, y = y + (h - ch) // 2,
-                             w = taken + 2, text = tostring(row.value),
-                             color = theme.text_dim, role = "ui" })
+          self:add(selectable(ui.label{ x = right - taken, y = y + (h - ch) // 2,
+                                   w = taken + 2, text = tostring(row.value),
+                                   color = theme.text_dim, role = "ui" }))
         end
 
         room = right - (taken > 0 and taken + L.row_in or 0) - left
         local top = y + (h - words) // 2
 
         if row.label and row.label ~= "" then
-          self:add(ui.label{ x = left,
-                             y = top + (L.line - gfx.height("label")) // 2,
-                             w = c and c.fill and (row.name_w or name_w)
-                                 or room,
-                             text = row.label, role = "label" })
+          self:add(selectable(ui.label{ x = left,
+                                   y = top + (L.line - gfx.height("label")) // 2,
+                                   w = c and c.fill and (row.name_w or name_w)
+                                       or room,
+                                   text = row.label, role = "label" }))
         end
 
         for n, line in ipairs(notes) do
-          self:add(ui.label{ x = left,
-                             y = top + L.line + (n - 1) * L.note
-                                 + (L.note - gfx.height()) // 2,
-                             w = room, text = line,
-                             color = theme.text_dim, role = "ui" })
+          self:add(selectable(ui.label{ x = left,
+                                   y = top + L.line + (n - 1) * L.note
+                                       + (L.note - gfx.height()) // 2,
+                                   w = room, text = line,
+                                   color = theme.text_dim, role = "ui" }))
         end
 
         y = y + h
@@ -8380,6 +8430,320 @@ function ui.carousel(spec)
   return v
 end
 
+--------------------------------------------------------------------------
+-- **A selection over lines of text** (`docs/clipboard.md` C3).
+--
+--   local sel = ui.selection()            -- over lines it is handed
+--   local sel = ui.selection(buf)         -- over a `textbuf`: the editor
+--
+--   sel:set(lines, joins)    the lines shown; joins[n] goes between n and n+1
+--   sel:press(line, col)     a press: the anchor, or a word on a second press
+--   sel:drag(line, col)      the pointer moved with the button down
+--   sel:range()              y1, x1, y2, x2 in reading order, or nil
+--   sel:text()               what is selected, or nil
+--   sel:edit(kind)           Select All and Copy, for a view's `edit`
+--   sel:paint(g, n, x, y, text, h, face [, draw, size])
+--                            line n's highlight, over its text: measured in
+--                            `face`, drawn in `draw` at `size` when the text
+--                            was (a window with a text size of its own)
+--
+-- The editor had the only selection in the kit, and every text that could
+-- only be read had none: About, the Log Viewer, Reader, a notification. The
+-- positions were always `textbuf`'s - an anchor where the press was, the
+-- caret where the pointer is, in lines and bytes - so this is that, lifted
+-- out with the press and the drag the editor did, and a text that is only
+-- read is a `textbuf` nobody types into.
+--
+-- **Lines are what is on screen**, wrapped. `joins` says what a wrapped
+-- line's end was in the words it came from - a space where a paragraph was
+-- broken to fit - so a copied paragraph is one line again. A line with no
+-- join ends with a newline, which is what a log's line is.
+--
+-- **A held selection survives new lines**: `set` keeps the anchor and the
+-- caret where they were, held inside what is there now. A view whose lines
+-- move under it - the Log Viewer following - stops following while
+-- something is selected, or the words under the highlight would change.
+--------------------------------------------------------------------------
+
+function ui.selection(buf)
+  local s = { buf = buf or textbuf.new(""), joins = {} }
+
+  function s:set(lines, joins)
+    local b = self.buf
+
+    b.lines = (#lines > 0) and lines or { "" }
+    self.joins = joins or {}
+
+    if b.anchor then b.anchor = { b:clamp(b.anchor[1], b.anchor[2]) } end
+    b.cy, b.cx = b:clamp(b.cy or 1, b.cx or 1)
+  end
+
+  -- The press is the anchor; the drag is the caret. A second press soon
+  -- after on the same place selects the word there, and the drag after it
+  -- leaves the word as it is - the editor's rule, and a field's.
+  function s:press(line, col)
+    local b, now = self.buf, sys.ticks()
+    local place = line * 65536 + col
+
+    if self.pressed_at and now - self.pressed_at < ui_again() and place == self.pressed_place then
+      self.pressed_at, self.words = nil, true
+      b:word_at(b:clamp(line, col))
+    else
+      self.pressed_at, self.pressed_place, self.words = now, place, false
+      b:place(line, col, false)
+      b.anchor = { b.cy, b.cx }
+    end
+  end
+
+  function s:drag(line, col)
+    if self.words then return end
+
+    local b = self.buf
+
+    b.cy, b.cx = b:clamp(line, col)
+    b.want = nil
+  end
+
+  function s:range() return self.buf:selection() end
+  function s:clear() self.buf.anchor = nil end
+  function s:all() self.buf:select_all() end
+
+  -- The words selected, wrapped lines joined as `joins` says.
+  function s:text()
+    if self.sync then self:sync() end
+
+    local y1, x1, y2, x2 = self.buf:selection()
+
+    if not y1 then return nil end
+
+    local lines, out, wholes = self.buf.lines, {}, self.wholes or {}
+
+    for n = y1, y2 do
+      local line = lines[n] or ""
+      local from = (n == y1) and x1 or 1
+      local to = (n == y2) and (x2 - 1) or #line
+
+      -- A shortened piece copies what it stands for, however much of it
+      -- was selected (`put`'s `whole`).
+      out[#out + 1] = wholes[n] or line:sub(from, to)
+      if n < y2 then out[#out + 1] = self.joins[n] or "\n" end
+    end
+
+    return table.concat(out)
+  end
+
+  function s:edit(kind)
+    if kind == "selectall" then
+      if self.sync then self:sync() end
+      self:all()
+      return true
+    end
+
+    if kind == "copy" then
+      local text = self:text()
+
+      return (text and text ~= "" and wmproto.copy(text)) and true or false
+    end
+
+    return false
+  end
+
+  function s:can_edit(kind)
+    if kind == "selectall" then return true end
+    return kind == "copy" and self.buf:selection() ~= nil
+  end
+
+  --
+  -- **Line n's highlight, drawn over the text already there.** The text is
+  -- drawn as it always was; this fills the selected part in the caret's
+  -- ground and draws those characters again in the caret's ink - the
+  -- editor's *a selection is a widened cursor*, so no look needs a colour
+  -- of its own for it. A selection running on past the line's end shows a
+  -- space's width beyond it, so an empty line in the middle is seen to be
+  -- in it.
+  --
+  function s:paint(g, n, x, y, text, h, face, draw, size)
+    local y1, x1, y2, x2 = self.buf:selection()
+
+    if not y1 or n < y1 or n > y2 then return end
+
+    text = text or ""
+
+    local from = (n == y1) and x1 or 1
+    local to = (n == y2) and (x2 - 1) or #text
+    local on = (n < y2)
+
+    if from > #text + 1 then from = #text + 1 end
+    if to > #text then to = #text end
+
+    local left = x + gfx.measure(text:sub(1, from - 1), face)
+    local piece = (to >= from) and text:sub(from, to) or ""
+    local w = gfx.measure(piece, face) + (on and gfx.measure(" ", face) or 0)
+
+    if w <= 0 then return end
+
+    g:fill(left, y, w, h, theme.ring)
+    if piece ~= "" then
+      g:text(left, y, piece, theme.sunken, theme.ring, draw or face, size)
+    end
+  end
+
+  --
+  -- **A view that draws its own words** - a card of label and value rows,
+  -- a notification, a report - selects through what it drew: `begin` at the
+  -- top of its `draw`, each piece through `put` rather than `g:text`, and
+  -- `hit` for where the pointer is. The pieces are the lines, in the order
+  -- drawn, which is the order they are read in.
+  --
+  --   sel:begin()
+  --   sel:put(g, x, y, text, fg, bg, face, size, { whole =, goes_on =,
+  --                                                 join =, hidden =,
+  --                                                 dx =, dy = })
+  --   local line, col = sel:hit(x, y)
+  --
+  -- `whole` is the words a shortened piece stands for (`ui.fitted`'s
+  -- "...") - a path, a name - and is what a selection touching it copies.
+  -- `goes_on` is a wrapped line whose words go on in the next piece, and
+  -- `join` says outright what comes between it and the next - "\n\n" at a
+  -- paragraph's end. `hidden` counts a piece scrolled out of sight.
+  -- Two pieces on one row - a label and its value - join with a tab.
+  --
+  function s:begin()
+    self.pieces = {}
+  end
+
+  function s:put(g, x, y, text, fg, bg, face, size, opts)
+    text = tostring(text or "")
+
+    local p = self.pieces or {}
+    local n = #p + 1
+
+    self.pieces = p
+    local whole = opts and opts.whole ~= nil and tostring(opts.whole) or nil
+    local dx, dy = opts and opts.dx or 0, opts and opts.dy or 0
+
+    -- Where it is in the view that hits are asked in: a child label draws
+    -- at its own 0,0, and says where it sits with `dx` and `dy`.
+    p[n] = { x = x + dx, y = y + dy, h = gfx.height(face), text = text, face = face,
+             whole = (whole ~= text) and whole or nil,
+             goes_on = opts and opts.goes_on, join = opts and opts.join }
+
+    -- `hidden`: a piece scrolled out of sight, counted and not drawn, so
+    -- the pieces of a long view are numbered the same wherever it is
+    -- scrolled to.
+    if not (opts and opts.hidden) then
+      g:text(x, y, text, fg, bg, face, size)
+      self:paint(g, n, x, y, text, p[n].h, face, face, size)
+    end
+    self.drawn = true
+  end
+
+  -- The lines are what was drawn, made into lines when something asks -
+  -- a press, a copy - rather than once a piece, so a view never has to
+  -- say it has finished drawing.
+  function s:sync()
+    if not self.drawn then return end
+
+    local p = self.pieces or {}
+    local lines, joins, wholes = {}, {}, {}
+
+    for i, q in ipairs(p) do
+      lines[i] = q.text
+      wholes[i] = q.whole
+
+      local after = p[i + 1]
+
+      if q.join then joins[i] = q.join
+      elseif q.goes_on then joins[i] = " "
+      elseif after and after.y < q.y + q.h and after.y + after.h > q.y then
+        joins[i] = "\t"                -- on the same row: a label and its value
+      end
+    end
+
+    self.drawn = false
+    self:set(lines, joins)
+    self.wholes = wholes
+  end
+
+  -- Which piece and which byte of it a place in the view is: the piece
+  -- under it, or on its row the nearest; between rows the one above.
+  function s:hit(x, y)
+    self:sync()
+
+    local p = self.pieces or {}
+
+    if #p == 0 then return 1, 1 end
+
+    local best, near
+
+    for i, q in ipairs(p) do
+      if y >= q.y and y < q.y + q.h then
+        local d = (x < q.x) and (q.x - x)
+                  or math.max(0, x - (q.x + gfx.measure(q.text, q.face)))
+
+        if not near or d < near then best, near = i, d end
+      end
+    end
+
+    if not best then
+      -- Above every piece: the first; otherwise the last that starts above.
+      best = 1
+
+      for i, q in ipairs(p) do
+        if q.y <= y then best = i end
+      end
+
+      if y < p[1].y then return 1, 1 end
+
+      local q = p[best]
+
+      return best, #q.text + 1
+    end
+
+    local q = p[best]
+
+    return best, ui.column_at(q.text, x - q.x, q.face)
+  end
+
+  -- A press, a drag: for a view's `mouse`.
+  function s:pointer(action, x, y)
+    if action ~= "press" and action ~= "move" then return false end
+
+    local line, col = self:hit(x, y)
+
+    if action == "press" then self:press(line, col) else self:drag(line, col) end
+
+    return true
+  end
+
+  return s
+end
+
+--
+-- **Which byte of `text` a pixel is at**, `x` from where the text starts:
+-- the boundary nearest the pointer, so a press on a character's right half
+-- lands after it. Measured, because a proportional face has no cell; and
+-- stepped by characters, so a column never falls inside one.
+--
+function ui.column_at(text, x, face)
+  text = text or ""
+  if x <= 0 then return 1 end
+
+  local before, col = 0, 1
+
+  -- By pattern rather than `utf8.codes`, which raises on a stray byte, and
+  -- a log can hold any byte at all.
+  for p, ch in text:gmatch("()(" .. utf8.charpattern .. ")") do
+    local after = gfx.measure(text:sub(1, p + #ch - 1), face)
+
+    if x < (before + after) / 2 then return p end
+
+    before, col = after, p + #ch
+  end
+
+  return col
+end
+
 --
 -- Editable text, over several lines.
 --
@@ -8492,6 +8856,7 @@ end
 function ui.editor(spec)
   local v = ui.view(spec)
   local buf = textbuf.new(spec.text)
+  local sel = ui.selection(buf)
 
   v.buf = buf
   v.focusable = true
@@ -9181,20 +9546,11 @@ function ui.editor(spec)
       -- And a second press soon after, on the same place, selects the
       -- word there (`textbuf:word_at`, a field's double click too); the
       -- drag after it leaves the word as it is.
+      -- (`ui.selection`, which every text that can be read now shares.)
       if action == "press" then
-        local now, place = sys.ticks(), (self.top + row) * 65536 + col
-
-        if self.pressed_at and now - self.pressed_at < ui_again() and place == self.pressed_place then
-          self.pressed_at, self.words = nil, true
-          buf:word_at(self.top + row, col + 1)
-        else
-          self.pressed_at, self.pressed_place, self.words = now, place, false
-          buf:place(self.top + row, col + 1, false)
-          buf.anchor = { buf.cy, buf.cx }
-        end
-      elseif not self.words then
-        buf.cy, buf.cx = buf:clamp(self.top + row, col + 1)
-        buf.want = nil
+        sel:press(self.top + row, col + 1)
+      else
+        sel:drag(self.top + row, col + 1)
       end
 
       self.followed = buf.cy
@@ -9436,7 +9792,9 @@ end
 --
 function ui.text(spec)
   local v = ui.view(spec)
+  local sel = ui.selection()
 
+  v.selection = sel
   v.blocks = v.blocks or {}
   v.scroll = 0
 
@@ -9532,14 +9890,26 @@ function ui.text(spec)
 
     local y = 4 - self.scroll
 
+    -- Every line as drawn, where it is, and how it joins the next - what
+    -- the selection is over (`ui.selection`). A paragraph's wrapped lines
+    -- join with a space, so a copied paragraph is one line again.
+    local lines, joins, tops = {}, {}, {}
+
     for _, b in ipairs(self.blocks) do
       local style = STYLES[b.style or "body"] or STYLES.body
+      local wrapped = wrap(b.text, columns)
 
-      for _, line in ipairs(wrap(b.text, columns)) do
+      for i, line in ipairs(wrapped) do
+        local n = #lines + 1
+
+        lines[n], tops[n] = line, y + self.scroll
+        if i < #wrapped then joins[n] = " " end
+
         -- Only what is inside. The clip would hide the rest anyway; not
         -- emitting it keeps a long document from becoming a long message.
         if y > -GH and y < self.h then
           g:text(4, y, line, style.colour)
+          sel:paint(g, n, 4, y, line, GH)
         end
 
         y = y + GH
@@ -9560,6 +9930,8 @@ function ui.text(spec)
     -- nothing, which is what an unclamped scroll does and what makes a
     -- document look like it has been lost.
     self.content = y + self.scroll
+    self.tops = tops
+    sel:set(lines, joins)
   end
 
   --
@@ -9589,17 +9961,44 @@ function ui.text(spec)
     return false
   end
 
+  --
+  -- **The pointer selects** (`docs/clipboard.md` C3), as it does in every
+  -- text: a press, a drag, a double click for a word. It used to drag the
+  -- text up and down, which the wheel, the arrows and the page keys all
+  -- still do; a drag past the top or the bottom scrolls a line on the way.
+  --
+  -- Which line a height is: the last that starts at or above it, so the
+  -- gap under a heading belongs to the heading.
+  local function at(self, x, y)
+    local tops, lines = self.tops or {}, sel.buf.lines
+    local want, n = y + self.scroll, 1
+
+    while tops[n + 1] and tops[n + 1] <= want do n = n + 1 end
+
+    if not tops[1] then return 1, 1 end
+    if want < tops[1] then return 1, 1 end
+
+    return n, ui.column_at(lines[n], x - 4)
+  end
+
   function v:mouse(action, x, y)
-    if action == "press" then
-      self.drag_from = y
-      self.drag_scroll = self.scroll
-    elseif action == "move" and self.drag_from then
-      self.scroll = self.drag_scroll + (self.drag_from - y)
-      clamp(self)
+    if action ~= "press" and action ~= "move" then return true end
+
+    if action == "move" then
+      if y < 0 then self.scroll = self.scroll - GH; clamp(self) end
+      if y > self.h then self.scroll = self.scroll + GH; clamp(self) end
     end
+
+    local line, col = at(self, x, y)
+
+    if action == "press" then sel:press(line, col) else sel:drag(line, col) end
 
     return true
   end
+
+  -- Select All and Copy; the window answers the rest (`window:edit_refusal`).
+  function v:edit(kind) return sel:edit(kind) end
+  function v:can_edit(kind) return sel:can_edit(kind) end
 
   return v
 end
