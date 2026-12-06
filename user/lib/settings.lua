@@ -155,6 +155,12 @@ end
 --   clears    other keys in the same file that this choice makes stale
 --   choices   for a choice: { { value, name }, ... }
 --   default   what it is when the file does not say
+--   only_when { key = ..., is = ... }: offered only while the setting with
+--             that key, in the same file, is that - the dock's Alignment,
+--             which only a dock the whole width has (`settings.groups`) -
+--             or `is_not` that; or a list of those, offered while any one
+--             of them holds - the Alignment again, which the one bar has
+--             whatever the dock's Style
 --
 -- **Every row does something or says something true** (24 September,
 -- Diego: "go thrpugh all the settings options and make sure they do
@@ -225,17 +231,52 @@ settings.ITEMS = {
   -- "make it an option but defaults to floating"). Told to the Deskbar as it
   -- changes, which starts itself again in its new place (`preferences.lua`).
   --
+  --
+  -- **The bar's place, the dock's edge and how it lines up** (Diego, 6
+  -- December 2026: "like macos, we could have the dock position on to the
+  -- side of the screen?", and the whole width "alighed to the left of the
+  -- screen like windows does"; `docs/dockposition.html`). *Bar* was
+  -- *Position*, Top or Bottom, until the dock could stand on a side: then
+  -- "Bottom" beside an Edge of Left said two things at once, so the row
+  -- says which bar and *Edge* says where the dock is.
+  --
   item{ category = "appearance", group = "Dock",
-        label = "Position",
+        label = "Bar",
         kind = "choice", file = settings.APPEARANCE, key = "bar",
         default = "dock",           -- Diego, 12 October: the bottom by default
-        choices = { { "top", "Top" }, { "dock", "Bottom" } } },
+        choices = { { "top", "Across the top" }, { "dock", "Dock" }, { "one", "One bar" } } },
 
+  item{ category = "appearance", group = "Dock",
+        label = "Edge",
+        kind = "choice", file = settings.APPEARANCE, key = "dock_edge",
+        default = "bottom",
+        choices = { { "bottom", "Bottom" }, { "left", "Left" }, { "right", "Right" } } },
+
+  -- "Whole width" reads "Whole height" while the dock is on a side, which
+  -- Preferences says at each build of the page (`dock_words`). Not offered
+  -- for the one bar, which is always the whole length (Diego, 6 December
+  -- 2026, "all as recommended": `docs/dockposition.html`, *What it costs*).
   item{ category = "appearance", group = "Dock",
         label = "Style",
         kind = "choice", file = settings.APPEARANCE, key = "dock",
         default = "floating",       -- Diego, 29 November: "floating dock"
+        only_when = { key = "bar", is_not = "one" },
         choices = { { "floating", "Floating" }, { "whole", "Whole width" } } },
+
+  --
+  -- Only the whole width has room to line up in: a floating dock is as long
+  -- as its icons and always in the middle ("when is floating is always
+  -- centered"). "Left" is "Top" on a side (`dock_words`); stored as `start`
+  -- either way, since it means the dock's start whichever edge it is on.
+  -- The one bar is always the whole length, so it is offered there too, as
+  -- its Icons - From the left or Centred (`dock_words`).
+  --
+  item{ category = "appearance", group = "Dock",
+        label = "Alignment",
+        kind = "choice", file = settings.APPEARANCE, key = "dock_align",
+        default = "centre",
+        only_when = { { key = "dock", is = "whole" }, { key = "bar", is = "one" } },
+        choices = { { "centre", "Centre" }, { "start", "Left" } } },
 
   --
   -- **How much the dock's icons grow under the pointer** (Diego, 8
@@ -243,10 +284,14 @@ settings.ITEMS = {
   -- and large (a slider)"): 0 not at all, 100 twice their size. Told to the
   -- Deskbar as it moves (`preferences.lua`).
   --
+  -- The one bar's icons do not grow, as a taskbar's do not, and its size
+  -- is its own (`dock.ONE`): neither row is offered for it.
+  --
   item{ category = "appearance", group = "Dock",
         label = "Magnification",
         kind = "percent", file = settings.APPEARANCE, key = "dock_magnify",
-        default = 50 },
+        default = 50,
+        only_when = { key = "bar", is_not = "one" } },
 
   --
   -- **The dock's size** (Diego, 7 October: "can we add a preferences setting
@@ -258,6 +303,7 @@ settings.ITEMS = {
         label = "Size",
         kind = "choice", file = settings.APPEARANCE, key = "dock_size",
         default = "medium",
+        only_when = { key = "bar", is_not = "one" },
         choices = { { "small", "Small" }, { "medium", "Medium" },
                     { "large", "Large" }, { "larger", "Larger" } } },
 
@@ -600,11 +646,65 @@ settings.ITEMS = {
 -- order of `ITEMS`, so a group is wherever its first item is and the table
 -- above reads top to bottom exactly as the window does.
 --
-function settings.groups(category)
+--
+-- **Only what is offered now**, when `read` is given - `true` for the
+-- settings kit's own read, or a function as `get` takes: a row with
+-- `only_when` is left out while the row it names is not set so. With no
+-- `read`, every row, which is what the host's checks of the list want.
+--
+-- `only_when` as a list of conditions, whichever way it was written.
+local function conditions(w)
+  if not w then return {} end
+  if w.key then return { w } end
+
+  return w
+end
+
+local function holds(c, it, read)
+  for _, other in ipairs(settings.ITEMS) do
+    if other.key == c.key and other.file == it.file then
+      local v = settings.get(other, read)
+
+      if c.is_not ~= nil then return v ~= c.is_not end
+
+      return v == c.is
+    end
+  end
+
+  return true
+end
+
+local function offered(it, read)
+  local list = conditions(it.only_when)
+
+  if #list == 0 or not read then return true end
+
+  for _, c in ipairs(list) do
+    if holds(c, it, read) then return true end
+  end
+
+  return false
+end
+
+-- Whether changing `it` can bring a row in or take one away: the page is
+-- built again then, at the click, rather than at the next visit.
+function settings.governs(it)
+  for _, other in ipairs(settings.ITEMS) do
+    for _, c in ipairs(conditions(other.only_when)) do
+      if it and c.key == it.key and other.file == it.file then return true end
+    end
+  end
+
+  return false
+end
+
+function settings.groups(category, read)
   local out, seen = {}, {}
 
+  if read == true then read = kit_read end
+
   for _, it in ipairs(settings.ITEMS) do
-    if it.category == category then
+    if it.category == category and offered(it, read) then
       local g = seen[it.group]
 
       if not g then

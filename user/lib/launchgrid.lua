@@ -401,7 +401,24 @@ function grid.height(sections)
   return math.max(grid.H, last + grid.PAD // 2 + grid.FOOT_H)
 end
 
-function grid.panel(ax, ay, sw, top_strip, sections)
+--
+-- **Beside a dock on a side** (`docs/dockposition.html`): `edge` "left" or
+-- "right", the anchor the top of the dock's inner edge, and `sh` the
+-- screen's height. The panel `GAP` out from the dock, its top level with
+-- the dock's - the Kosmos button is at the top end - and no higher than
+-- `GAP` under the strip, as tall as fits above the screen's foot. With no
+-- `edge`, or "bottom", above the dock as it always was.
+--
+function grid.panel(ax, ay, sw, top_strip, sections, edge, sh)
+  if edge == "left" or edge == "right" then
+    local w = math.min(grid.W, (edge == "left" and (sw - ax) or ax) - 2 * grid.GAP)
+    local y = math.max((top_strip or 0) + grid.GAP, ay)
+    local h = math.min(grid.height(sections), (sh or (y + grid.H + grid.GAP)) - y - grid.GAP)
+    local x = edge == "left" and (ax + grid.GAP) or (ax - grid.GAP - w)
+
+    return x, y, w, h
+  end
+
   local h = math.min(grid.height(sections), ay - grid.GAP - (top_strip or 0) - grid.GAP)
   local w = math.min(grid.W, sw - 2 * grid.GAP)
   local x = math.max(0, math.min(sw - w, ax - w // 2))

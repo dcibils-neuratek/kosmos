@@ -82,7 +82,12 @@ Control-click on a link never built.
   W7's first piece, `rtl8xxxu_decode.c`, held on the Mac; and W1
   (0.12.193), Realtek's firmware in the image. **NEXT**: W7's driver process on Diego's dongle (vendor control
   transfers in `xhci.c`, power-on, efuse, firmware download, the init
-  tables); W2b, two links at once. **W9 agreed 6 December** (Diego: "WiFi
+  tables) - **its first light on 6 December, 0.12.285, on the M700 with Diego's
+  TL-WN725N**: the 8188EU brought up in 598 steps in 5.2 s (firmware 28.0,
+  cut 3, never more than 16 transfers a step), then channels 1 to 13 swept,
+  30 networks heard from 253 beacons, no CRC errors. Next in W7: join -
+  authentication, association and WPA2's handshake over the real radio;
+  W2b, two links at once. **W9 agreed 6 December** (Diego: "WiFi
   mockup is great", "Yes" to the four questions as recommended,
   `docs/wifi.md`): W9a the Network window's Wi-Fi page, the password sheet
   and the Deskbar's arcs; W9b known networks joined again at start.
@@ -1352,13 +1357,16 @@ file language between them, and every piece two of them need a kit with one
 door: **(1) Kosmos Cut**, the video editor, agreed (below); **(2) a photo
 editor**, Photoshop's ground with Lightroom's development - layers, masks,
 selections, brushes, adjustments, filters, RAW, large images in tiles -
-**Kosmos Paint**, designed 22 November in `docs/photoedit.md`,
+**A Weather app - WANTED 6 December 2026** (Diego: "we need a weather app! design it!"): its feature set, mockup, architecture and diagram in `docs/weather.*` first, for Diego to agree. **A News app - WANTED 6 December 2026** (Diego: "we need a news app like the apple news app", with Apple News' Today and article views as the picture): stories from publishers' feeds the person follows, a reader view, sections and a Today page; `docs/news.*` first, for Diego to agree. **The photo viewer reworked - WANTED 6 December 2026** (Diego: "we need to rework and recreate photo viewer with the new UX guidelines, added features like rotation, coloring, sharpness, color histogram, etc"): `photo.lua` remade to the HIG, with rotate and flip, crop, colour and light, sharpness and a live colour histogram, on Paint's P0 pieces (`grade.c`, `effects.c`, `scopes.c`) rather than copies of them; feature set, mockup, architecture and diagram in `docs/photos.*` first, for Diego to agree. **Kosmos Paint**, designed 22 November in `docs/photoedit.md`,
 `photoedit.html` and `photoedit-architecture.png` - **AGREED on 22 November,
 every recommendation taken** (Diego: "Agreed with your recomendations"):
 Kosmos Studio the family, one application with Simple and Full views, one
 `media.elf`, `.paint` a folder, PSD read at P12, 8- and 16-bit from P1,
 blending in the document's encoding, skcms, LibRaw, CPU first and Vulkan at
-P15, built after Cut's V1 to V7, the demo Paint retired at P3, and a pen
+P15, built after Cut's V1 to V7 - **brought forward on 6 December 2026**
+(Diego: "please do the new paint app as agreed in the mockup", "on a
+parallel agent do it"): P0's shared pieces and P1's Canvas Kit begun in a
+lane beside the Wi-Fi work, Cut's order otherwise unchanged - the demo Paint retired at P3, and a pen
 tablet's driver as an item of its own; steps P0 to P15 after Cut's V1 to V7 - sharing Cut's
 grading, scopes, effects, undo and export through the Graphics Kit and
 three Lua pieces, with a Canvas, Picture, Brush and Selection Kit new; **A pen tablet's driver - AGREED 22 November with Paint's decision 13**: a USB HID digitiser (a Wacom) in `user/drivers/usb/`, its pressure and tilt to the Brush Kit, which takes them from the start (a mouse gives 1.0); not before a tablet is here to test on. **(3) a vector editor**, Illustrator's ground - paths and
@@ -5109,6 +5117,25 @@ is the one that makes the machine Diego owns behave like a computer:
    a time (30), and `/Drives` reading a Mac's drive in the drive server -
    held by `x86-hfsplus` (22 checks). H3, the M700's own drive, is next;
    H4 (hard links) and H5 (compressed files) after.
+   **HFS+ written - AGREED 6 December 2026** (Diego: "why cant we write to
+   hfs+ partitions?", then "yes, add it to the roadmap"), after
+   `docs/drivewrite.md`'s FAT and exFAT writing and Eject are agreed and
+   built, as its next step: files and folders made, written, renamed and
+   deleted on an HFS+ or HFSX volume - the catalog B-tree's inserts and
+   splits, the extents overflow tree, the allocation bitmap and the volume
+   header kept consistent, and **every change through the volume's journal**
+   (TN1150), so a Mac mounting it never replays old entries over Kosmos's
+   writes; a volume not ejected cleanly is replayed before it is written.
+   Held to the Mac's own `fsck_hfs` finding each volume clean and its files
+   byte for byte after Kosmos changed them. To be designed in
+   `docs/hfsplus.md` before it is built.
+   **Kosmos's own partitions named in Drives** (Diego, 6 December, on the
+   M700: "on the samsung drive ... I see the ntfs and then a 65gb not read
+   partition", "I think that is the one we did for kosmos"): the internal
+   disk's `/Home` and `/Sandboxes` partitions drawn as what they are -
+   "Kosmos - /Home", kfs, its size - in place of a "Not read" gap, by their
+   GUIDs from the boot words. And a Drives menu that stopped collecting its
+   events (a hundred moves dropped on the M700) looked at.
 
    **6b's shape, read out of the code on 16 September, for Diego to agree
    before it is built.** `drives.html` says `/drives` is "one folder every
@@ -13622,7 +13649,7 @@ written by pure writers beside the readers, the drive server handed the
 USB write endpoint, Eject in Tracker, the Drives window and the right
 click, and three decisions - who may write (A: every program with
 `/Drives`), what delete does (A: asks, no Trash), a stick pulled out (A:
-said once, opened as it is). **NTFS read built on 28 November**
+said once, opened as it is). **AGREED 6 December 2026, all three as recommended** (Diego: "all as recommended"), being built - W1 the pure writers on the Mac, W2 the drive server's ops and the write endpoint, W3 Eject and the windows. **NTFS read built on 28 November**
 (`docs/drives.md`, `testing.md` 18.1047): `libntfs-3g` in `ntfs.elf`,
 USB sticks read only, BitLocker listed and not opened; **and internal
 disks on 29 November** (`docs/drives.md`, *Internal disks*, `testing.md`

@@ -89,7 +89,9 @@ local clock = use("/Kosmos/Libraries/clock.lua")
 local theme = ui.theme
 
 local screen = gfx.screen()
-local sw = screen and (screen:size()) or 1024
+local sw, sh = 1024, 768
+
+if screen then sw, sh = screen:size() end
 
 
 --------------------------------------------------------------------------
@@ -288,10 +290,13 @@ end
 -- A click on the arcs lists the networks around, under them (question
 -- 4): quick settings' Wi-Fi list, a program of its own, so a slow station
 -- holds its panel and not this bar. The port still opens quick settings.
-local function network_click(net)
+-- `from`, the one bar's tray's anchor in words (`dock.from_words`), opens
+-- the list from the bar's edge.
+local function network_click(net, from)
   if net and net:sub(1, 5) == "wifi-" then
     return function()
-      fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/quick.lua", args = "wifi" })
+      fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/quick.lua",
+                               args = from and ("wifi " .. from) or "wifi" })
       print("deskbar: the Wi-Fi list asked for")
     end
   end
@@ -315,6 +320,21 @@ local LINE = 19
 -- running. Beside the bell on the dock's strip and beside the network on
 -- the bar - both layouts, one drawing. A press on either opens Servers.
 --
+-- Said in the log when it changes, for a harness, as the network is - by
+-- whichever bar draws them, `self` remembering what it last said.
+local function say_reach(self)
+  local now = ("%s %s"):format(tostring(heard.vnc), tostring(heard.telnet))
+
+  if self.reach_said ~= now then
+    self.reach_said = now
+    print(("deskbar: the screen %s, the command line %s"):format(
+      heard.vnc == nil and "not shared" or heard.vnc == 0 and "shared with nobody yet"
+        or ("shared with %d viewer%s"):format(heard.vnc, heard.vnc == 1 and "" or "s"),
+      heard.telnet == nil and "not served" or heard.telnet == 0 and "with nobody yet"
+        or ("with %d session%s"):format(heard.telnet, heard.telnet == 1 and "" or "s")))
+  end
+end
+
 -- Drawn leftwards from `x`, `gap` before each; the new `x`.
 local function draw_reach(self, g, x, ly, gap, ink)
   self.vnc_x, self.telnet_x = nil, nil
@@ -329,18 +349,7 @@ local function draw_reach(self, g, x, ly, gap, ink)
 
   self.vnc_x = one(heard.vnc, "screenshare")
   self.telnet_x = one(heard.telnet, "terminal")
-
-  -- Said in the log when it changes, for a harness, as the network is.
-  local now = ("%s %s"):format(tostring(heard.vnc), tostring(heard.telnet))
-
-  if self.reach_said ~= now then
-    self.reach_said = now
-    print(("deskbar: the screen %s, the command line %s"):format(
-      heard.vnc == nil and "not shared" or heard.vnc == 0 and "shared with nobody yet"
-        or ("shared with %d viewer%s"):format(heard.vnc, heard.vnc == 1 and "" or "s"),
-      heard.telnet == nil and "not served" or heard.telnet == 0 and "with nobody yet"
-        or ("with %d session%s"):format(heard.telnet, heard.telnet == 1 and "" or "s")))
-  end
+  say_reach(self)
 
   return x
 end
@@ -348,14 +357,14 @@ end
 -- Whether a press at `x` is on one of them: Servers opened.
 -- The sharing indicators under `x`: their key and what a click on them
 -- does - Servers, where the sharing is - or nil.
+local function open_servers()
+  fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/servers.lua" })
+end
+
 local function reach_at(self, x)
   local function on(at_) return at_ and x >= at_ - 6 and x < at_ + LINE + 6 end
 
-  if on(self.vnc_x) or on(self.telnet_x) then
-    return "reach", function()
-      fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/servers.lua" })
-    end
-  end
+  if on(self.vnc_x) or on(self.telnet_x) then return "reach", open_servers end
 
   return nil
 end
@@ -394,8 +403,50 @@ local DOCK_SIZE = asked_size or appearance.dock_size or "medium"
 -- default the bottom bar should be in the bottom setting"; and floating
 -- since 29 November: "bottom centred bar and floating dock"), as
 -- `settings.lua` declares them.
-local DOCKED = (asked_bar or appearance.bar or boot_bar or "dock") == "dock"
-local FLOATING = (asked_dock or appearance.dock or "floating") == "floating"
+local BAR_IS = asked_bar or appearance.bar or boot_bar or "dock"
+
+--
+-- **Or the one bar** (Diego, 6 December 2026: "if i wanted just 1 dock and
+-- no status bar, how would that look if we integrate all docks icons and
+-- launchers with status bar icons and dattime like windows does?", and
+-- then "all as recommended, and build the one bar too"; the last section of
+-- `docs/dockposition.html`): Appearance's Bar at `one`. The dock the whole
+-- length of its edge with the strip's tray at its far end - the
+-- indicators, and the time over the date - and no strip at the top. It is
+-- the dock's code, with its own size (`dock.ONE`), always the whole length
+-- and never magnified; `KEPT_FLOATING` is the dock's own Style, kept for
+-- when the bar is a dock again, as the top bar keeps it.
+--
+local ONEBAR = BAR_IS == "one"
+local DOCKED = BAR_IS == "dock" or ONEBAR
+local KEPT_FLOATING = (asked_dock or appearance.dock or "floating") == "floating"
+local FLOATING = KEPT_FLOATING and not ONEBAR
+
+-- The words a Deskbar started again is given for where the bar is and the
+-- dock's Style: what this one has, whatever it draws.
+local function bar_word() return ONEBAR and "one" or DOCKED and "dock" or "top" end
+local function style_word() return KEPT_FLOATING and "floating" or "whole" end
+
+--
+-- **Which edge, and how it lines up** (Diego, 6 December 2026: "like
+-- macos, we could have the dock position on to the side of the screen?",
+-- and the whole width "alighed to the left of the screen like windows
+-- does"; `docs/dockposition.html`). Appearance's `dock_edge` - bottom, left
+-- or right - and `dock_align`, centre or start, which only a dock the whole
+-- length hears (`dock.offset`). `--edge` and `--align` say so for one
+-- start, as the others do. On a side the dock stands upright: what runs
+-- along a bottom dock's width runs down its height.
+--
+local asked_edge = tostring(args or ""):match("%-%-edge%s+(%a+)")
+local asked_align = tostring(args or ""):match("%-%-align%s+(%a+)")
+local docklib = use("/Kosmos/Libraries/dock.lua")
+local EDGE = docklib.edge(asked_edge or appearance.dock_edge)
+local ALIGN = docklib.align(asked_align or appearance.dock_align)
+local UPRIGHT = EDGE ~= "bottom"
+
+-- The Kosmos button a square cell, the rocket and no word: upright, and in
+-- the one bar along the foot too, as the drawing has it.
+local SQUARE = UPRIGHT or ONEBAR
 
 --
 -- **How much of what is behind shows through the dock**: Appearance's
@@ -422,10 +473,11 @@ local function magnify_of(v)
   return math.max(0, math.min(100, v))
 end
 
-local magnify = magnify_of(appearance.dock_magnify)
-local dock = DOCKED and use("/Kosmos/Libraries/dock.lua").sized(DOCK_SIZE) or nil
+local magnify = ONEBAR and 0 or magnify_of(appearance.dock_magnify)
+local dock = ONEBAR and docklib.one_bar() or DOCKED and docklib.sized(DOCK_SIZE) or nil
 local topstrip = nil              -- the dock's strip across the top
 local kosmos_at = nil             -- where the dock drew its Kosmos button, in it
+local dock_menu                   -- a menu opened from the dock (below)
 
 --
 -- **The launcher**, `launchpad`, which the dock's Kosmos button opens as a
@@ -446,9 +498,40 @@ end
 
 if DOCKED then H = dock.H end
 
+-- The one bar down a side is as wide as the drawing's column.
+if ONEBAR and UPRIGHT then H = dock.SIDE end
+
 local win, err
 
-if DOCKED then
+if ONEBAR then
+  --
+  -- **The one bar**: the whole length of its edge and nothing at the top -
+  -- the whole width along the foot, or the whole height down a side, where
+  -- the window manager hangs it from the top of the screen once no strip
+  -- is there (`docks.place_side`).
+  --
+  win, err = ui.window{ title = "Deskbar", w = UPRIGHT and H or W, h = UPRIGHT and sh or H,
+                        strip = EDGE, blend = true }
+
+  print(("deskbar: one bar, %s%s"):format(
+        UPRIGHT and ("upright on the " .. EDGE .. " edge") or "along the foot",
+        ALIGN == "start" and ", from its start" or ", centred"))
+elseif DOCKED and UPRIGHT then
+  --
+  -- **Upright, down a side**: as tall as what is in it once that is known,
+  -- or the whole height under the strip - which opens first here, so the
+  -- window manager has the strip's room before it places the dock below it.
+  --
+  topstrip = ui.window{ title = "Deskbar strip", w = W, h = dock.STRIP_H,
+                        strip = "top", blend = true }
+  win, err = ui.window{ title = "Deskbar", w = H, h = FLOATING and 400 or (sh - dock.STRIP_H),
+                        strip = EDGE, floating = FLOATING or nil, blend = true }
+
+  if not win and topstrip then topstrip:close() end
+
+  print(("deskbar: a dock, %s, on the %s edge"):format(
+        FLOATING and "floating" or "the whole height", EDGE))
+elseif DOCKED then
   -- The dock: as wide as what is in it once that is known (`dock_frame`),
   -- or the whole width; blended, so its corners and the gap round it are
   -- the screen.
@@ -460,7 +543,8 @@ if DOCKED then
                           strip = "top", blend = true }
   end
 
-  print(("deskbar: a dock, %s"):format(FLOATING and "floating" or "the whole width"))
+  print(("deskbar: a dock, %s%s"):format(FLOATING and "floating" or "the whole width",
+        (not FLOATING and ALIGN == "start") and ", from the left" or ""))
 else
   win, err = ui.window{ title = "Deskbar", w = W, h = H, strip = "top" }
 end
@@ -528,18 +612,22 @@ win:publish("menu",
 -- a process that had gone. The login items are not opened again: the
 -- window manager opens them, once (`docs/pewter.md` P1).
 --
-local leaving = nil         -- { bar, dock } once a new place has been asked for
+local leaving = nil         -- { bar, dock, size, edge } once a new place has been asked for
 
-local function again(bar_is, dock_is, size_is)
+local function again(bar_is, dock_is, size_is, edge_is)
   size_is = size_is or DOCK_SIZE
+  edge_is = edge_is or EDGE
 
+  -- The alignment goes with it as it is now: it is heard live (`align`,
+  -- below), and a Deskbar started again must not forget a change it heard.
   local reply = fs.send("/Running/wm", { type = "launch", program = "deskbar",
-                                         args = ("--bar %s --dock %s --size %s")
-                                                :format(bar_is, dock_is, size_is) })
+                                         args = ("--bar %s --dock %s --size %s --edge %s --align %s")
+                                                :format(bar_is, dock_is, size_is, edge_is, ALIGN) })
 
   if reply and reply.ok then
     print(("deskbar: again, the bar %s and the dock %s"):format(bar_is, dock_is)
-          .. (size_is ~= DOCK_SIZE and (", " .. size_is) or ""))
+          .. (size_is ~= DOCK_SIZE and (", " .. size_is) or "")
+          .. (edge_is ~= EDGE and (", on the " .. edge_is .. " edge") or ""))
     if topstrip then topstrip:close() end
     win:close()
   else
@@ -550,27 +638,33 @@ end
 -- The place it already has asks for nothing: Preferences applying the
 -- setting it shows is not a reason for the bar to blink. Nor does the
 -- dock's width while the bar is at the top - it is kept for when it moves.
+--
+-- The one bar keeps the dock's Style the same way: it is always the whole
+-- length, and the Style is for when the bar is a dock again.
+--
 local function move_to(bar_is, dock_is)
-  if bar_is == "top" and not DOCKED then
-    FLOATING = dock_is ~= "whole"
+  if (bar_is == "top" and not DOCKED) or (bar_is == "one" and ONEBAR) then
+    KEPT_FLOATING = dock_is ~= "whole"
+    if not DOCKED then FLOATING = KEPT_FLOATING end
     return
   end
 
-  if bar_is == "dock" and DOCKED and (dock_is ~= "whole") == FLOATING then return end
+  if bar_is == "dock" and DOCKED and not ONEBAR and (dock_is ~= "whole") == FLOATING then return end
 
-  leaving = { bar_is, dock_is }
+  leaving = { bar_is, dock_is, nil, EDGE }
 end
 
 win:publish("bar",
-  function() return DOCKED and "dock" or "top" end,
+  function() return bar_word() end,
   function(v)
-    move_to(tostring(v) == "dock" and "dock" or "top", FLOATING and "floating" or "whole")
+    v = tostring(v)
+    move_to((v == "dock" or v == "one") and v or "top", style_word())
   end)
 
 win:publish("dock",
-  function() return FLOATING and "floating" or "whole" end,
+  function() return style_word() end,
   function(v)
-    move_to(DOCKED and "dock" or "top", tostring(v) == "whole" and "whole" or "floating")
+    move_to(bar_word(), tostring(v) == "whole" and "whole" or "floating")
   end)
 
 -- The dock's size (Appearance's `dock_size`): started again at it, as for
@@ -584,19 +678,63 @@ win:publish("size",
     if not use("/Kosmos/Libraries/dock.lua").SIZES[v] or v == DOCK_SIZE then return end
 
     -- At the top it is kept for when the bar is a dock, as the dock's
-    -- width is: a bar that is not a dock has nothing to resize.
-    if not DOCKED then
+    -- width is: a bar that is not a dock has nothing to resize - and nor
+    -- has the one bar, whose size is its own (`dock.ONE`).
+    if not DOCKED or ONEBAR then
       DOCK_SIZE = v
       return
     end
 
-    leaving = { "dock", FLOATING and "floating" or "whole", v }
+    leaving = { "dock", style_word(), v, EDGE }
+  end)
+
+--
+-- **The dock's edge** (Appearance's `dock_edge`): started again there, as
+-- for its size - a dock on a side is another kind of strip to the window
+-- manager, which makes room for it at that side. Kept for later while the
+-- bar is at the top, and the edge it has already asks for nothing.
+--
+win:publish("edge",
+  function() return EDGE end,
+  function(v)
+    v = tostring(v)
+
+    if not docklib.EDGES[v] or v == EDGE then return end
+
+    if not DOCKED then
+      EDGE = v
+      UPRIGHT = EDGE ~= "bottom"
+      return
+    end
+
+    leaving = { bar_word(), style_word(), DOCK_SIZE, v }
+  end)
+
+--
+-- **And how it lines up** (Appearance's `dock_align`): heard at once, and
+-- drawn on the next pass - the cells move, the window does not. A floating
+-- dock is as long as its cells and is centred whichever it is.
+--
+win:publish("align",
+  function() return ALIGN end,
+  function(v)
+    v = tostring(v)
+
+    if not docklib.ALIGNS[v] or v == ALIGN then return end
+
+    ALIGN = v
+    print(("deskbar: the dock lined up %s"):format(ALIGN == "start" and "from its start" or "in the middle"))
+    win.dirty = true
   end)
 
 -- And its magnification, as Appearance's slider moves.
+-- The one bar's icons do not grow, as a taskbar's do not: the slider is
+-- kept for the dock (`settings.lua`), and heard here as nothing.
 win:publish("magnify",
   function() return tostring(magnify) end,
   function(v)
+    if ONEBAR then return end
+
     magnify = magnify_of(v)
     print(("deskbar: the dock magnifies %d%%"):format(magnify))
   end)
@@ -627,6 +765,15 @@ win:publish("magnify",
 --------------------------------------------------------------------------
 
 local running = {}          -- { handle, title, icon, focused, hidden }
+
+--
+-- **What the one bar's tray has open** (`docs/dockposition.html`): quick
+-- settings over its indicators, the notifications over its clock - each
+-- lit while the window manager lists its window, and from the press that
+-- asked for it (`lit`, `lit_at`, the counter then), so the tray answers at
+-- the click rather than when the panel arrives (`ui.md`, instant feedback).
+--
+local tray_open = { quick = false, clock = false, lit = nil, lit_at = 0 }
 
 --
 -- **And what is starting** (`docs/launching.html`; Diego: "I like to try the
@@ -758,10 +905,14 @@ local function refresh()
   -- Kosmos button while it is open rather than taking a place of its own.
   --
   local launcher = false
+  local quick_up, history_up = false, false
 
   launcher_handle = nil
 
   for _, w_ in ipairs(reply and reply.windows or {}) do
+    if w_.title == "Quick Settings" then quick_up = true end
+    if w_.title == "Notification history" then history_up = true end
+
     if is_launcher(w_.program) then
       launcher = true
       launcher_handle = w_.handle
@@ -804,6 +955,11 @@ local function refresh()
   end
 
   local changed = (#rows ~= #running)
+
+  if quick_up ~= tray_open.quick or history_up ~= tray_open.clock then
+    tray_open.quick, tray_open.clock = quick_up, history_up
+    changed = true
+  end
 
   if launcher ~= launcher_open then
     launcher_open = launcher
@@ -933,6 +1089,31 @@ local HOW = { say = say, launching = launching }
 -- and not a row of widgets - see the strip below. `bar:mouse` calls this
 -- when a press lands left of `kosmos_w()`.
 --
+--
+-- **A menu from the dock**, at `at` along it: opening upwards from above it
+-- at the bottom, and beside it on a side - to its right on the left edge,
+-- to its left on the right, its top level with the cell. A menu's width is
+-- the kit's to know, so the right edge's is reckoned from its longest
+-- words; the window manager pulls a menu back onto the screen in any case.
+--
+function dock_menu(at, items)
+  if EDGE == "bottom" then
+    return win:open_menu(win.origin_x + at, win.origin_y - 6, items, true)
+  end
+
+  if EDGE == "left" then
+    return win:open_menu(win.origin_x + win.w + 6, win.origin_y + at, items)
+  end
+
+  local widest = 0
+
+  for _, it in ipairs(items) do
+    if type(it) == "table" and it.text then widest = math.max(widest, gfx.measure(it.text)) end
+  end
+
+  return win:open_menu(win.origin_x - 6 - widest - 56, win.origin_y + at, items)
+end
+
 local function open_kosmos_menu()
     local items = kosmosmenu.items(sections, HOW)
 
@@ -940,8 +1121,8 @@ local function open_kosmos_menu()
       -- Upwards, from above the dock's Kosmos button - where it was drawn,
       -- which along the whole width is the middle of the bar rather than its
       -- end (Diego's photograph, 3 October: "the apps menu appears way off
-      -- the kosmos button").
-      win:open_menu(win.origin_x + (kosmos_at or dock.PAD), win.origin_y - 6, items, true)
+      -- the kosmos button") - or beside it, on a side.
+      dock_menu(kosmos_at or dock.PAD, items)
     else
       win:open_menu(win.origin_x, win.origin_y + H, items)
     end
@@ -1690,9 +1871,10 @@ end
 
 -- Quick settings (`docs/quicksettings.md`), under the strip's indicators:
 -- a program of its own, so a slow server holds its panel and not this bar.
-local function open_quick()
-  fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/quick.lua" })
-  print("deskbar: quick settings asked for")
+-- From the one bar's tray, `from` says where (`dock.from_words`).
+local function open_quick(from)
+  fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/quick.lua", args = from })
+  print("deskbar: quick settings asked for" .. (from and ", from the tray" or ""))
 end
 
 -- This Machine, showing the devices on the USB ports alone.
@@ -1705,11 +1887,14 @@ end
 -- The VPN key's menu (`indicators.vpn_items`): every VPN kept, a choice
 -- turning one on or off, and Network's VPN page - opened under the key.
 --
+local function vpn_rows()
+  return indicators.vpn_items(function(program, args_)
+    fs.send("/Running/wm", { type = "launch", program = program, args = args_ })
+  end)
+end
+
 local function vpn_menu(at_x)
-  win:open_menu(win.origin_x + (at_x or 0) - 160, win.origin_y + win.h,
-                indicators.vpn_items(function(program, args)
-                  fs.send("/Running/wm", { type = "launch", program = program, args = args })
-                end))
+  win:open_menu(win.origin_x + (at_x or 0) - 160, win.origin_y + win.h, vpn_rows())
 end
 
 local function bar_target(self, x)
@@ -1897,6 +2082,23 @@ if DOCKED then
   local drag = nil                -- an icon pressed and maybe dragged (`bar:mouse`)
   local act, save_pins, show_tip_text, paint_cell, paint_ground, lens_drawing, lens_redraw, hit_at
 
+  --
+  -- **Along the dock and into it, on every edge** (`dock.along`,
+  -- `dock.away`): a point in this window as a place along the row and a
+  -- distance in from its inner edge, so what the bottom dock does with `x`
+  -- and `y` a dock on a side does with `y` and `x`. And the length of the
+  -- dock along its row, and where it begins on the screen along it.
+  --
+  local function along(x, y) return dock.along(EDGE, x, y) end
+  local function away(x, y) return dock.away(EDGE, x, y, bar.w, bar.h) end
+  local function length()
+    -- The one bar's cells have up to its tray (`dock.tray_room`).
+    if ONEBAR and bar.tray then return dock.tray_room(bar.tray) end
+
+    return UPRIGHT and bar.h or bar.w
+  end
+  local function on_screen(a) return (UPRIGHT and win.origin_y or win.origin_x) + a end
+
   -- A pin the package server offers and this machine does not have, by
   -- name: its package's facts (`docs/packages.md` P6) - asked with
   -- `absent`, below, on the dock's clock.
@@ -1999,10 +2201,11 @@ if DOCKED then
       end
     end
 
-    local width = dock.layout(items, gfx.measure("Kosmos"))
+    local width = dock.layout(items, gfx.measure("Kosmos"), SQUARE)
 
     -- Not while an icon is dragged: the dock would grow or shrink and move
-    -- under the pointer.
+    -- under the pointer. Upright, it is the dock's height that follows its
+    -- cells (`dock_frame`).
     wanted_w = (FLOATING and not (drag and drag.at)) and width or nil
   end
 
@@ -2012,7 +2215,8 @@ if DOCKED then
       if it.kind == "app" and it.x then
         for _, row in ipairs(it.windows or {}) do
           if row.handle then
-            list[#list + 1] = { row.handle, (bar.offset or 0) + it.x, 0, it.w, bar.h }
+            list[#list + 1] = UPRIGHT and { row.handle, 0, (bar.offset or 0) + it.x, bar.w, it.w }
+                              or { row.handle, (bar.offset or 0) + it.x, 0, it.w, bar.h }
           end
         end
       end
@@ -2040,11 +2244,296 @@ if DOCKED then
   local function at(c, a) return (c & 0x00ffffff) | (a << 24) end
 
   --
+  -- **The indicators, as pieces both layouts draw** (`docs/dockposition.html`,
+  -- *What it costs*: "the strip's drawing and its clicks become a piece
+  -- both layouts share"). What `heard` says is showing, in the order the
+  -- strip draws them from its right end and the one bar's tray from its
+  -- left: the battery, the sound, the VPN while a tunnel is up, the
+  -- network - the port, or Wi-Fi's arcs (`draw_network`) - USB, the bell,
+  -- and the screen and the command line while their servers run. Each
+  -- `{ key, glyph or network, label, gap, dot, count, w }`; `labels` false
+  -- leaves the percentage and the count off, for a column with no room.
+  --
+  -- There is no Bluetooth piece: nothing in the strip says Bluetooth's
+  -- state yet (`indicators.lua` hears no such thing), though the drawing
+  -- shows one.
+  --
+  local function indicator_pieces(labels)
+    local out = {}
+    local bat = heard.battery
+
+    if bat then
+      out[#out + 1] = { key = "battery", glyph = battery_glyph(bat), gap = 4,
+                        label = labels and ("%d%%"):format(bat.percent) or nil }
+    end
+
+    if heard.level then
+      out[#out + 1] = { key = "volume", glyph = heard.muted and "muted" or "sound" }
+    end
+
+    if heard.vpn then out[#out + 1] = { key = "vpn", glyph = heard.vpn } end
+    if heard.network then out[#out + 1] = { key = "network", network = heard.network } end
+
+    if heard.usb then
+      out[#out + 1] = { key = "usb", glyph = "usb", gap = 3,
+                        label = labels and tostring(heard.usb.count) or nil }
+    end
+
+    out[#out + 1] = { key = "bell", glyph = "bell", dot = news() }
+
+    if heard.vnc then out[#out + 1] = { key = "vnc", glyph = "screenshare", count = heard.vnc } end
+    if heard.telnet then out[#out + 1] = { key = "telnet", glyph = "terminal", count = heard.telnet } end
+
+    for _, p in ipairs(out) do
+      p.w = LINE + (p.label and (p.gap + gfx.measure(p.label)) or 0)
+    end
+
+    return out
+  end
+
+  --
+  -- One piece at `x`, its glyph's top at `ly` and any words' at `ty`, in
+  -- `ink` - the screen and the command line dim with nobody connected and
+  -- the accent while somebody is - its words through `words`: shadowed
+  -- over the wallpaper on the strip, plain on the one bar's ground.
+  --
+  local function draw_piece(g, p, x, ly, ty, ink, words)
+    if p.network then
+      draw_network(g, x, ly, p.network, ink, LINE)
+    else
+      local colour = ink
+
+      if p.count then colour = p.count > 0 and theme.accent or ((ink & 0x00ffffff) | 0x80000000) end
+
+      g:line_icon(x, ly, p.glyph, colour, LINE)
+    end
+
+    if p.dot then g:fill_round(x + LINE - 5, ly - 1, 7, 7, theme.accent, 3) end
+    if p.label then words(g, x + LINE + p.gap, ty, p.label, ink) end
+  end
+
+  -- Every piece's key, whose place on the strip is `<key>_x`; and the three
+  -- the strip says when they move, by the names its log has always used.
+  local PIECE_KEYS = { "battery", "volume", "vpn", "network", "usb", "bell", "vnc", "telnet" }
+  local SAID_AT = { volume = "speaker", network = "network", bell = "bell" }
+
+  --
+  -- **The one bar's tray** (`docs/dockposition.html`, *One bar and no
+  -- strip*): the pieces above and the clock at the bar's far end - in a
+  -- row, the time over the date beside it, along the foot; in two columns
+  -- over the clock, upright - where `dock.tray` says. Laid out at the
+  -- start of a paint, so the cells know the room it leaves (`length`), and
+  -- drawn at its end, from what was last heard: it asks nothing itself.
+  --
+  local function tray_lay_out(self)
+    local pieces = indicator_pieces(not UPRIGHT)
+    local widths = {}
+
+    for i, p in ipairs(pieces) do widths[i] = UPRIGHT and LINE or p.w end
+
+    local now = heard.now
+    local time = now and clock.time_string(now) or ""
+    local date = now and clock.figures(now) or ""
+
+    -- A column 76 wide may have no room for the year in the face in force.
+    if UPRIGHT and gfx.measure(date) > self.w - 2 * dock.TRAY.CLOCK_X then
+      date = now and clock.figures(now, false) or ""
+    end
+
+    local t = dock.tray(EDGE, self.w, self.h, widths,
+                        math.max(gfx.measure(time), gfx.measure(date)), gfx.font.h, LINE)
+
+    t.list, t.time, t.date = pieces, time, date
+    self.tray = t
+  end
+
+  local function plain(g, x, y, text, ink) g:text(x, y, text, ink) end
+
+  local function tray_paint(g, self)
+    local t = self.tray
+
+    if not t then return end
+
+    local ink, fh, c = theme.text, gfx.font.h, t.clock
+    local lit = (sys.ticks() - tray_open.lit_at < 2 * counter_hz) and tray_open.lit or nil
+    local hot = at(theme.text, 0x1a)
+
+    -- What it has open, lit behind what opened it (the drawing's `hot`).
+    if t.icons and (tray_open.quick or lit == "icons") then
+      g:fill_round(t.icons.x, t.icons.y, t.icons.w, t.icons.h, hot, theme.radius.control)
+    end
+
+    if tray_open.clock or lit == "clock" then g:fill_round(c.x, c.y, c.w, c.h, hot, theme.radius.control) end
+
+    for i, p in ipairs(t.list) do
+      local b = t.pieces[i]
+
+      draw_piece(g, p, b.x, b.y, b.y + (LINE - fh) // 2, ink, plain)
+    end
+
+    -- The time over the date: to the right along the foot, as Windows'
+    -- tray has them, and centred in a column.
+    for row, text in ipairs({ t.time, t.date }) do
+      local tw = gfx.measure(text)
+      local tx = UPRIGHT and (c.x + (c.w - tw) // 2) or (c.x + c.w - dock.TRAY.CLOCK_X - tw)
+
+      g:text(tx, c.y + dock.TRAY.CLOCK_Y + (row - 1) * fh, text, ink)
+    end
+
+    say_reach(self)
+
+    -- Where it is on the screen, said when it moves, for a suite to press:
+    -- the indicators' box, the clock's, and each indicator's middle.
+    local ox, oy, i_ = win.origin_x, win.origin_y, t.icons or c
+    local each = {}
+
+    for i, p in ipairs(t.list) do
+      local b = t.pieces[i]
+
+      each[i] = ("%s %d,%d"):format(p.key, ox + b.x + LINE // 2, oy + b.y + LINE // 2)
+    end
+
+    local where = ("%d,%d %dx%d, the clock at %d,%d %dx%d; %s"):format(
+      ox + i_.x, oy + i_.y, i_.w, i_.h, ox + c.x, oy + c.y, c.w, c.h, table.concat(each, ", "))
+
+    if self.tray_said ~= where then
+      self.tray_said = where
+      print("deskbar: the tray at " .. where)
+    end
+  end
+
+  --
+  -- **What a click on the tray does** (*What a click does*): what each one
+  -- does on the strip, opened from the bar's edge. The battery, the sound
+  -- and the port open quick settings, and Wi-Fi's arcs its list of
+  -- networks; the time and the bell the notifications; the VPN key its
+  -- menu, beside it; USB This Machine; the screen and the command line
+  -- Servers. `key, act` for `ui.click`, or nil; acted on at the release.
+  --
+  local tray_held = {}
+
+  local function tray_lit(which)
+    tray_open.lit, tray_open.lit_at = which, sys.ticks()
+  end
+
+  local function tray_target(px, py)
+    local t = bar.tray
+    local hit = t and dock.tray_hit(t, px, py)
+
+    if not hit then return nil end
+
+    local from = dock.from_words(EDGE, dock.tray_anchor(EDGE, win.origin_x, win.origin_y,
+                                                        win.w, win.h))
+    local key = hit == "clock" and "clock" or t.list[hit].key
+
+    if key == "clock" or key == "bell" then
+      return key, function() tray_lit("clock") open_history(from) end
+    end
+
+    if key == "usb" then return key, open_usb end
+    if key == "vnc" or key == "telnet" then return key, open_servers end
+
+    if key == "vpn" then
+      local b = t.pieces[hit]
+
+      return key, function() dock_menu(UPRIGHT and b.y or b.x, vpn_rows()) end
+    end
+
+    local wifi = key == "network" and network_click(heard.network, from) or nil
+
+    return key, function()
+      tray_lit("icons")
+      if wifi then wifi() else open_quick(from) end
+    end
+  end
+
+  --
+  -- Where the tray's panels open, for one opened some other way - Super
+  -- and a key opening quick settings - to open there too: `--from edge,x,y`
+  -- with the one bar, and nothing without it (`quick.lua`,
+  -- `notifications.lua`).
+  --
+  win:publish("tray", function()
+    if not ONEBAR then return "" end
+
+    return dock.from_words(EDGE, dock.tray_anchor(EDGE, win.origin_x, win.origin_y, win.w, win.h))
+  end)
+
+  --
+  -- **One cell, upright** (`docs/dockposition.html`): at `a` down the dock,
+  -- its middle across at `cx`. The Kosmos button a round pill with the
+  -- rocket and no word; a picture grown outwards from the screen's edge,
+  -- its foot where it was; the running mark beside the picture on the
+  -- edge's side, a short upright line, as the bottom dock's is under it.
+  --
+  --
+  -- The Kosmos button as a round button, the rocket and no word, with its
+  -- top left at `left, top`: upright, and the one bar's along the foot.
+  -- Lit while its menu or the launcher is open, or was just asked for.
+  --
+  local function kosmos_round(g, left, top)
+    local open = #win.menus > 0 or launcher_open
+                 or (launcher_asked ~= nil
+                     and sys.ticks() - launcher_asked < 2 * counter_hz)
+    local bh = dock.KOSMOS_H
+
+    g:fill_round(left, top, bh, bh, open and theme.accent or theme.raised, bh // 2)
+    g:icon(left + (bh - dock.MARK) // 2, top + (bh - dock.MARK) // 2, "rocket.png", dock.MARK)
+  end
+
+  --
+  -- In the one bar the picture sits in the middle of the column and the
+  -- running mark against the screen's edge, 3 in, as its drawing has it;
+  -- it never grows, so it has no foot to keep.
+  --
+  local function paint_upright(g, it, a, cx, size)
+    local inward = EDGE == "left" and 1 or -1
+
+    if it.kind == "kosmos" then
+      kosmos_round(g, cx - dock.KOSMOS_H // 2, a + (it.w - dock.KOSMOS_H) // 2)
+    elseif it.kind == "separator" then
+      g:fill(cx - 15, a + it.w // 2, 30, 1, at(theme.text_dim, 0x70))
+    else
+      -- The picture's foot, on the screen's edge side: 3 in from where a
+      -- picture at rest would end.
+      local foot = cx - inward * (dock.ICON // 2 - 3)
+      local ix = inward > 0 and foot or (foot - size)
+      local iy = a + (it.w - size) // 2
+
+      if ONEBAR then ix = cx - size // 2 end
+
+      g:icon(ix, iy, it.icon .. ".png", size,
+             it.offered and ui.OFFERED_FADE or it.absent and 96 or nil)
+
+      if it.installing then
+        g:install_mark(ix, iy, size, it.installing)
+      elseif it.offered then
+        g:install_mark(ix, iy, size, "offered")
+      end
+
+      if it.running then
+        local mh = it.front and 16 or 6
+        local mx = inward > 0 and (foot - 3 - 4) or (foot + 3)
+
+        if ONEBAR then mx = inward > 0 and 3 or (2 * cx - 3 - 4) end
+
+        g:fill_round(mx, a + (it.w - mh) // 2, 4, mh,
+                     it.front and theme.accent or theme.text_dim, 2)
+      end
+    end
+  end
+
+  --
   -- **One cell, drawn** at `x` in `g` with the dock's middle at `cy`, its
-  -- picture `size` across - the dock's own, or the lens's grown one.
+  -- picture `size` across - the dock's own, or the lens's grown one. On a
+  -- side, `x` is the place down the dock and `cy` the middle across it.
   --
   function paint_cell(g, it, x, cy, size)
-    if it.kind == "kosmos" then
+    if UPRIGHT then return paint_upright(g, it, x, cy, size) end
+
+    if it.kind == "kosmos" and ONEBAR then
+      kosmos_round(g, x + (it.w - dock.KOSMOS_H) // 2, cy - dock.KOSMOS_H // 2)
+    elseif it.kind == "kosmos" then
       local open = #win.menus > 0 or launcher_open
                    or (launcher_asked ~= nil
                        and sys.ticks() - launcher_asked < 2 * counter_hz)
@@ -2081,8 +2570,9 @@ if DOCKED then
       if it.running then
         local mw = it.front and 16 or 6
 
-        g:fill_round(x + (it.w - mw) // 2, cy - 3 + dock.ICON // 2 + 3, mw, 4,
-                     it.front and theme.accent or theme.text_dim, 2)
+        -- The one bar's 3 off its bottom edge, as its drawing has it.
+        g:fill_round(x + (it.w - mw) // 2, ONEBAR and (2 * cy - 3 - 4) or (cy - 3 + dock.ICON // 2 + 3),
+                     mw, 4, it.front and theme.accent or theme.text_dim, 2)
       end
     end
   end
@@ -2123,7 +2613,16 @@ if DOCKED then
       if into and theme.glassy() then into:rim() end
     else
       g:fill(x, y, w, h, at(ground, fill))
-      g:fill(x, y, w, 1, at(0xffffffff, edge))
+
+      -- The hairline along its inner edge: the top at the bottom, the side
+      -- that faces the windows on a side.
+      if EDGE == "left" then
+        g:fill(x + w - 1, y, 1, h, at(0xffffffff, edge))
+      elseif EDGE == "right" then
+        g:fill(x, y, 1, h, at(0xffffffff, edge))
+      else
+        g:fill(x, y, w, 1, at(0xffffffff, edge))
+      end
 
       -- A strip's glass is square: a shape with no rim to bend (S3),
       -- which still draws Starlight's horizon along its top.
@@ -2133,6 +2632,8 @@ if DOCKED then
 
   function bar:draw(g)
     lay_out()
+
+    if ONEBAR then tray_lay_out(self) end
 
     -- What the dock draws, the lens draws over it: the Kosmos button lit
     -- with its menu open, a mark that came or went.
@@ -2151,7 +2652,7 @@ if DOCKED then
       local preview = dock.drop(pins, items, drag.name, drag.at.x, drag.at.y)
 
       shown = dock.items(preview, running, pinned_icon)
-      dock.layout(shown, gfx.measure("Kosmos"))
+      dock.layout(shown, gfx.measure("Kosmos"), SQUARE)
       dragged = drag.name
     end
 
@@ -2170,9 +2671,11 @@ if DOCKED then
     -- width has room for it, and keeps its own.
     if not (FLOATING and lens_drawing()) then paint_ground(g, 0, 0, self.w, self.h, win) end
 
-    -- Centred in the whole width, as the floating dock is on the screen.
-    local off = FLOATING and 0 or (self.w - (dock.layout(items, gfx.measure("Kosmos")))) // 2
-    local cy = self.h // 2
+    -- Centred in the whole width, as the floating dock is on the screen - or
+    -- from its start, as Appearance's Alignment says (`dock.offset`).
+    local off = dock.offset(ALIGN, length(),
+                            dock.layout(items, gfx.measure("Kosmos"), SQUARE), FLOATING)
+    local cy = UPRIGHT and self.w // 2 or self.h // 2
 
     -- While the icons are magnified, the lens above draws them all
     -- (`lens`, below), and the dock only its ground. Which of the two
@@ -2192,9 +2695,16 @@ if DOCKED then
     end
 
     if dragged and drag.at.y >= -dock.REMOVE_ABOVE then
-      g:icon(drag.at.x + off - dock.ICON // 2, cy - dock.ICON // 2 - 3,
-             drag.icon .. ".png", dock.ICON, 150)
+      if UPRIGHT then
+        g:icon(cy - dock.ICON // 2, drag.at.x + off - dock.ICON // 2,
+               drag.icon .. ".png", dock.ICON, 150)
+      else
+        g:icon(drag.at.x + off - dock.ICON // 2, cy - dock.ICON // 2 - 3,
+               drag.icon .. ".png", dock.ICON, 150)
+      end
     end
+
+    if ONEBAR then tray_paint(g, self) end
 
     self.offset = off
     kosmos_at = items[1] and items[1].x + off or nil
@@ -2227,7 +2737,21 @@ if DOCKED then
   local DRAG_FROM = 6
   local kosmos_held = nil
 
-  function bar:mouse(action, x, y)
+  --
+  -- On a side, `x` and `y` arrive as they are and are turned here into a
+  -- place along the dock and a distance into it (`along`, `away`), so the
+  -- drag and the drop below are the bottom dock's own.
+  --
+  function bar:mouse(action, px, py)
+    -- The one bar's tray first: a click, held from the press to the
+    -- release, as the strip's indicators are.
+    if ONEBAR and not drag and (tray_held.click_key ~= nil
+                                or (action == "press" and tray_target(px, py))) then
+      return ui.click(tray_held, action, px, py, tray_target)
+    end
+
+    local x, y = along(px, py), away(px, py)
+
     if action == "move" and drag then
       if not drag.at and math.abs(x - drag.px) <= DRAG_FROM and math.abs(y - drag.py) <= DRAG_FROM then
         return false
@@ -2239,7 +2763,7 @@ if DOCKED then
 
       -- Held above the dock: what letting go there does, said over it.
       if drag.at.y < -dock.REMOVE_ABOVE and drag.pinned then
-        show_tip_text("Remove from Dock", win.origin_x + x)
+        show_tip_text("Remove from Dock", on_screen(x))
       elseif dock_tip_hide then
         dock_tip_hide()
       end
@@ -2253,7 +2777,9 @@ if DOCKED then
 
       local it = hit_at(x)
 
-      if it and it.kind == "kosmos" and y >= 0 and y < self.h then dock_open_launcher() end
+      if it and it.kind == "kosmos" and y >= 0 and y < (UPRIGHT and self.w or self.h) then
+        dock_open_launcher()
+      end
 
       return true
     end
@@ -2318,7 +2844,7 @@ if DOCKED then
       local title = (attrs and attrs.title) or tostring(it.title or it.name)
 
       show_tip_text(title:sub(1, 1):upper() .. title:sub(2) .. " is not installed",
-                    win.origin_x + (bar.offset or 0) + it.x + it.w // 2)
+                    on_screen((bar.offset or 0) + it.x + it.w // 2))
       print("deskbar: the dock's " .. arg .. " is not installed, so not launched")
     elseif what == "launch" then
       -- Without waiting for it to start, as the bar's own launch does: a
@@ -2344,8 +2870,11 @@ if DOCKED then
 
   -- The right button on the Kosmos button: the Deskbar's menu, with
   -- Restart and Shut Down, until quick settings hold those (step 5).
-  function bar:on_context(x, _)
-    local it = hit_at(x)
+  function bar:on_context(px, py)
+    -- The tray has no menu of its own; nor is it the dock's between icons.
+    if ONEBAR and bar.tray and dock.tray_hit(bar.tray, px, py or 0) then return false end
+
+    local it = hit_at(along(px, py or 0))
 
     if it and it.kind == "kosmos" then
       open_kosmos_menu()
@@ -2386,8 +2915,44 @@ if DOCKED then
         end }
       end
 
-      win:open_menu(win.origin_x + (self.offset or 0) + it.x, win.origin_y - 6, rows, true)
+      dock_menu((self.offset or 0) + it.x, rows)
       print(("deskbar: the menu of %s, %d rows"):format(it.name, #rows))
+      return true
+    end
+
+    --
+    -- **The dock's own menu**, on the dock between its icons, as macOS's
+    -- has (Diego, 6 December 2026, with a picture of it; `docs/
+    -- dockposition.html`): Position on Screen, and the rest of its
+    -- settings in Appearance. A position chosen here is kept where
+    -- Appearance keeps it, and the Deskbar starts again there.
+    --
+    if not it then
+      local here = along(px, py or 0)
+      local function to(edge)
+        return function()
+          local ok, why = prefs.open("appearance", { dock_edge = "bottom" }):set("dock_edge", edge)
+
+          print(("deskbar: the dock's menu put it on the %s edge%s"):format(edge,
+                ok and "" or (", not kept: " .. tostring(why))))
+          if edge ~= EDGE then leaving = { bar_word(), style_word(), DOCK_SIZE, edge } end
+        end
+      end
+
+      local rows = {
+        { text = "Position on Screen", submenu = {
+            { text = "Left", mark = EDGE == "left", on_choose = to("left") },
+            { text = "Bottom", mark = EDGE == "bottom", on_choose = to("bottom") },
+            { text = "Right", mark = EDGE == "right", on_choose = to("right") } } },
+        { separator = true },
+        { text = "Dock Settings…", on_choose = function()
+            fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/preferences.lua",
+                                     args = "appearance" })
+          end },
+      }
+
+      dock_menu(here, rows)
+      print(("deskbar: the dock's menu, on the %s edge: Position on Screen, Dock Settings…"):format(EDGE))
       return true
     end
 
@@ -2397,9 +2962,13 @@ if DOCKED then
   --
   -- **Where the launcher goes**: the middle of the dock's top edge, on the
   -- screen, which `launchpad` centres its grid over - the Kosmos button,
-  -- Super and Space, and anything else that opens it alike.
+  -- Super and Space, and anything else that opens it alike. On a side, the
+  -- top of its inner edge, which the grid opens beside (`launchgrid.panel`).
   --
   win:publish("anchor", function()
+    if EDGE == "left" then return ("%d,%d"):format(win.origin_x + win.w, win.origin_y) end
+    if EDGE == "right" then return ("%d,%d"):format(win.origin_x, win.origin_y) end
+
     return ("%d,%d"):format(win.origin_x + win.w // 2, win.origin_y)
   end)
 
@@ -2445,7 +3014,7 @@ if DOCKED then
     elseif it.absent then
       name = name .. " is not installed"
     end
-    show_tip_at(name, win.origin_x + (bar.offset or 0) + it.x + it.w // 2, it)
+    show_tip_at(name, on_screen((bar.offset or 0) + it.x + it.w // 2), it)
   end
 
   -- Any words over the dock, centred on `centre` - "Remove from Dock" over
@@ -2456,16 +3025,28 @@ if DOCKED then
     show_tip_at(text, centre, text)
   end
 
+  --
+  -- `centre` is a place on the screen along the dock: over the icon at the
+  -- bottom, and beside it on a side - the arrow pointing at the dock, and
+  -- clear of the tallest a magnified icon grows.
+  --
   function show_tip_at(name, centre, what)
     hide_tip()
 
-    local w = gfx.measure(name) + 2 * TIP_IN
-    local h = TIP_H + TIP_ARROW
+    local lift = 4 + (magnify > 0 and math.ceil(dock.ICON * magnify / 100) or 0)
+    local pill = gfx.measure(name) + 2 * TIP_IN
+    local w, h, x, y
 
-    tip = ui.window{ title = "Deskbar tip", w = w, h = h,
-                     x = centre - w // 2,
-                     y = win.origin_y - h - 4 - (magnify > 0 and math.ceil(dock.ICON * magnify / 100) or 0),
-                     tip = true }
+    if EDGE == "bottom" then
+      w, h = pill, TIP_H + TIP_ARROW
+      x, y = centre - w // 2, win.origin_y - h - lift
+    else
+      w, h = pill + TIP_ARROW, TIP_H
+      x = EDGE == "left" and (win.origin_x + win.w + lift) or (win.origin_x - w - lift)
+      y = centre - h // 2
+    end
+
+    tip = ui.window{ title = "Deskbar tip", w = w, h = h, x = x, y = y, tip = true }
 
     if not tip then return end
 
@@ -2475,13 +3056,29 @@ if DOCKED then
 
     function face:draw(g)
       g:fill(0, 0, self.w, self.h, 0x00000000)
-      -- A hairline round it, as the dock has, for a dark window behind.
-      g:fill_round(0, 0, self.w, TIP_H, 0x30ffffff, TIP_H // 2)
+
       local back = theme.overlay
-      g:fill_round(1, 1, self.w - 2, TIP_H - 2, back, TIP_H // 2 - 1)
-      g:triangle(self.w // 2 - TIP_ARROW, TIP_H, self.w // 2 + TIP_ARROW, TIP_H,
-                 self.w // 2, TIP_H + TIP_ARROW, back)
-      g:text(TIP_IN, (TIP_H - gfx.font.h) // 2, name, theme.overlay_text, back)
+      -- The pill's own place in the tip: the arrow takes the side that
+      -- faces the dock.
+      local px = (EDGE == "left") and TIP_ARROW or 0
+      local pw = (EDGE == "bottom") and self.w or (self.w - TIP_ARROW)
+
+      -- A hairline round it, as the dock has, for a dark window behind.
+      g:fill_round(px, 0, pw, TIP_H, 0x30ffffff, TIP_H // 2)
+      g:fill_round(px + 1, 1, pw - 2, TIP_H - 2, back, TIP_H // 2 - 1)
+
+      if EDGE == "left" then
+        g:triangle(TIP_ARROW, TIP_H // 2 - TIP_ARROW, TIP_ARROW, TIP_H // 2 + TIP_ARROW,
+                   0, TIP_H // 2, back)
+      elseif EDGE == "right" then
+        g:triangle(pw, TIP_H // 2 - TIP_ARROW, pw, TIP_H // 2 + TIP_ARROW,
+                   self.w, TIP_H // 2, back)
+      else
+        g:triangle(self.w // 2 - TIP_ARROW, TIP_H, self.w // 2 + TIP_ARROW, TIP_H,
+                   self.w // 2, TIP_H + TIP_ARROW, back)
+      end
+
+      g:text(px + TIP_IN, (TIP_H - gfx.font.h) // 2, name, theme.overlay_text, back)
     end
 
     tip:add(face)
@@ -2533,9 +3130,22 @@ if DOCKED then
   -- Where the lens is on the screen, and its size: the dock's top less the
   -- tallest a grown icon stands over it, and the dock's width and a margin
   -- for the row's growth either side, onto the screen.
+  --
+  -- On a side the same, turned: beside the dock on its inner side, as wide
+  -- as the dock and the lift, as tall as the dock and its growth either end.
+  --
   local function lens_box()
     local lift = math.ceil(dock.ICON * (lens_peak() - 1)) + 6
     local spare = math.ceil((lens_peak() - 1) * (dock.CELL + dock.GAP) * dock.REACH)
+
+    if UPRIGHT then
+      local y0 = math.max(0, win.origin_y - spare)
+      local y1 = math.min(sh, win.origin_y + win.h + spare)
+      local x0 = EDGE == "left" and win.origin_x or (win.origin_x - lift)
+
+      return x0, y0, win.w + lift, y1 - y0, lift
+    end
+
     local x0 = math.max(0, win.origin_x - spare)
     local x1 = math.min(W, win.origin_x + win.w + spare)
 
@@ -2578,19 +3188,29 @@ if DOCKED then
 
       lens_cells = cells
 
-      -- The dock's coordinates in the lens's: its left edge and its top.
-      local ox = win.origin_x - lx + (bar.offset or 0)
-      local cy = lift + H // 2
+      -- The dock's coordinates in the lens's: where its row starts along
+      -- it, and its middle across it. On a side the row runs down the lens,
+      -- and the dock is at the lens's left edge on the left, past the lift
+      -- on the right.
+      local start = UPRIGHT and (win.origin_y - ly) or (win.origin_x - lx)
+      local ox = start + (bar.offset or 0)
+      local cy = UPRIGHT and ((win.origin_x - lx) + win.w // 2) or (lift + H // 2)
+      local long = UPRIGHT and win.h or win.w
 
       -- Floating, the pill under the grown row: never narrower than the
       -- dock, and wider by what the row grew at either end.
       if FLOATING and #cells > 0 then
         local last = cells[#cells]
-        local left = math.min(ox + cells[1].x - dock.PAD, win.origin_x - lx)
-        local right = math.max(ox + last.x + last.w + dock.PAD, win.origin_x - lx + win.w)
+        local left = math.min(ox + cells[1].x - dock.PAD, start)
+        local right = math.max(ox + last.x + last.w + dock.PAD, start + long)
 
-        left, right = math.max(0, left), math.min(self.w, right)
-        paint_ground(g, left, lift, right - left, H, lens)
+        left, right = math.max(0, left), math.min(UPRIGHT and self.h or self.w, right)
+
+        if UPRIGHT then
+          paint_ground(g, win.origin_x - lx, left, win.w, right - left, lens)
+        else
+          paint_ground(g, left, lift, right - left, H, lens)
+        end
       end
 
       for _, it in ipairs(cells) do
@@ -2698,7 +3318,10 @@ if DOCKED then
     end
   end
 
-  win.on_hover = function(_, x, _)
+  win.on_hover = function(_, px, py)
+    -- Away is -1, -1 on every edge; along the row otherwise.
+    local x = (px or -1) < 0 and -1 or along(px, py or 0)
+
     lens_hover(x)
 
     local it = (x >= 0) and hit_at(x) or nil
@@ -2789,93 +3412,36 @@ if DOCKED then
     shadowed(g, 18 + gfx.measure(time) + 10, ty, date, ink)
     self.clock_w = 18 + gfx.measure(time) + 10 + gfx.measure(date)
 
+    --
+    -- The indicators, from the strip's right end leftwards, 14 between
+    -- each (`indicator_pieces`): the battery and its percentage, the sound,
+    -- the VPN, the network, USB and its count, the bell - a dot on it while
+    -- something said has not been looked at (Diego, 8 October: "put the
+    -- notification status symbol to the right beside the network icons and
+    -- else") - and who is reaching this machine. Each one's place is kept
+    -- for `strip_target`, and three are said when they move, so a suite
+    -- can press them.
+    --
     local x = self.w - 18
 
-    self.volume_x, self.network_x, self.battery_x, self.bell_x, self.usb_x = nil, nil, nil, nil, nil
+    for _, key in ipairs(PIECE_KEYS) do self[key .. "_x"] = nil end
 
-    local bat = heard.battery
+    for _, p in ipairs(indicator_pieces(true)) do
+      x = x - p.w
+      draw_piece(g, p, x, ly, ty, ink, shadowed)
+      self[p.key .. "_x"] = x
 
-    if bat then
-      local label = ("%d%%"):format(bat.percent)
+      local name = SAID_AT[p.key]
 
-      x = x - gfx.measure(label)
-      shadowed(g, x, ty, label, ink)
-      x = x - 4 - LINE
-      g:line_icon(x, ly, battery_glyph(bat), ink, LINE)
-      self.battery_x = x
-      x = x - 14
-    end
-
-    if heard.level then
-      x = x - LINE
-      g:line_icon(x, ly, heard.muted and "muted" or "sound", ink, LINE)
-      self.volume_x = x
-
-      -- Said when it moves, as the bell is, so a suite can press it.
-      if self.speaker_said ~= x then
-        self.speaker_said = x
-        print(("deskbar: the speaker at %d"):format(x))
+      if name and self[p.key .. "_said"] ~= x then
+        self[p.key .. "_said"] = x
+        print(("deskbar: the %s at %d"):format(name, x))
       end
+
       x = x - 14
     end
 
-    if heard.vpn then
-      x = x - LINE
-      g:line_icon(x, ly, heard.vpn, ink, LINE)
-      self.vpn_x = x
-      x = x - 14
-    else
-      self.vpn_x = nil
-    end
-
-    if heard.network then
-      x = x - LINE
-      draw_network(g, x, ly, heard.network, ink, LINE)
-      self.network_x = x
-
-      if self.network_at_said ~= x then
-        self.network_at_said = x
-        print(("deskbar: the network at %d"):format(x))
-      end
-      x = x - 14
-    end
-
-    if heard.usb then
-      local label = tostring(heard.usb.count)
-
-      x = x - gfx.measure(label)
-      shadowed(g, x, ty, label, ink)
-      x = x - 3 - LINE
-      g:line_icon(x, ly, "usb", ink, LINE)
-      self.usb_x = x
-      x = x - 14
-    end
-
-    --
-    -- **What has been said, as a bell with the rest** (Diego, 8 October:
-    -- "put the notification status symbol to the right beside the network
-    -- icons and else, now is on the left"). It was a dot after the date;
-    -- it is the bell now, at the right beside the network, the sound and
-    -- the battery, a dot on it while something said has not been looked
-    -- at. A press on it opens the history, as one on the clock does.
-    --
-    x = x - LINE
-    g:line_icon(x, ly, "bell", ink, LINE)
-    self.bell_x = x
-
-    if news() then
-      g:fill_round(x + LINE - 5, ly - 1, 7, 7, theme.accent, 3)
-    end
-
-    if self.bell_said ~= x then
-      self.bell_said = x
-      print(("deskbar: the bell at %d"):format(x))
-    end
-
-    --
-    -- Who is reaching this machine, beside the bell (`draw_reach`).
-    --
-    x = draw_reach(self, g, x, ly, 14, ink)
+    say_reach(self)
   end
 
   -- What is under `x` on the strip and what a click there opens, as the
@@ -2955,11 +3521,13 @@ if DOCKED then
       end
     end
 
-    if wanted_w and wanted_w ~= self.w then
+    if wanted_w and wanted_w ~= (UPRIGHT and self.h or self.w) then
       local w = wanted_w
 
       wanted_w = nil
-      self:resize(w, H)
+
+      -- Upright, its height follows its cells and its width is the dock's.
+      if UPRIGHT then self:resize(H, w) else self:resize(w, H) end
       return true
     end
 
@@ -3099,7 +3667,7 @@ win.on_frame = function(self)
     local to = leaving
 
     leaving = nil
-    again(to[1], to[2], to[3])
+    again(to[1], to[2], to[3], to[4])
     return false
   end
 

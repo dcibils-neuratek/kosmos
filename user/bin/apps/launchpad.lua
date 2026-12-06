@@ -109,12 +109,14 @@ local shown = {}
 -- What is where is `launchgrid.lua`'s arithmetic, held on the Mac by
 -- `tools/test_launchgrid.lua`; this draws it.
 --------------------------------------------------------------------------
-local function grid_mode(ax, ay)
+local function grid_mode(ax, ay, edge)
   local grid = use("/Kosmos/Libraries/launchgrid.lua")
   local dock = use("/Kosmos/Libraries/dock.lua")
   local theme = ui.theme
   local screen = gfx.screen()
-  local sw = screen and (screen:size()) or 1920
+  local sw, sh = 1920, 1080
+
+  if screen then sw, sh = screen:size() end
   local apps = grid.everything(all)
   local typed, list, sel, top = "", apps, (#apps > 0) and 1 or nil, 0
 
@@ -130,7 +132,8 @@ local function grid_mode(ax, ay)
   local category = grid.ALL
   -- As tall as its sections need, so the last of them is never under the
   -- power row.
-  local px, py, pw, ph = grid.panel(ax, ay, sw, dock.STRIP_H, #cats)
+  -- Above the dock, or beside it when it stands on a side (`edge`).
+  local px, py, pw, ph = grid.panel(ax, ay, sw, dock.STRIP_H, #cats, edge, sh)
   local rows = grid.rows_shown(ph)
 
   local win, err = ui.window{ title = "Open", w = pw, h = ph, x = px, y = py,
@@ -701,7 +704,7 @@ do
   print(("launchpad: the dock's place in %d ms"):format((sys.ticks() - asked) * 1000 // hz))
 
   if dock and math.type(dock.x) == "integer" and math.type(dock.y) == "integer" then
-    grid_mode(dock.x, dock.y)
+    grid_mode(dock.x, dock.y, dock.edge)
     return
   end
 end

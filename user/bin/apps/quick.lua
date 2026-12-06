@@ -49,6 +49,22 @@ local TITLE = "Quick Settings"
 
 local function say(text) print("quick: " .. text) end
 
+--
+-- **Where it opens from, with the one bar** (`docs/dockposition.html`,
+-- *What a click does*): its tray's edge and anchor, which the Deskbar puts
+-- on the command line when its tray opened this - "--from bottom,1708,1380"
+-- - or, opened by a key, asked of the Deskbar once. Nil with no one bar:
+-- under the strip's indicators as before.
+--
+local function tray_from()
+  local dock = use("/Kosmos/Libraries/dock.lua")
+  local edge, x, y = dock.read_from(args)
+
+  if edge then return edge, x, y end
+
+  return dock.read_from(fs.read("/Running/Deskbar/tray"))
+end
+
 --------------------------------------------------------------------------
 -- What the servers say, each nil when it does not answer.
 --------------------------------------------------------------------------
@@ -194,8 +210,16 @@ local function wifi_list()
 
   local wa = fs.send("/Running/wm", { type = "workarea" }) or {}
   local screen = gfx.screen()
-  local sw = screen and (screen:size()) or 1920
-  local X, Y = sw - 8 - LW, (tonumber(wa.y) or 34) + 6
+  local sw, sh = 1920, 1080
+
+  if screen then sw, sh = screen:size() end
+
+  local X, Y = sw - (tonumber(wa.right) or 0) - 8 - LW, (tonumber(wa.y) or 34) + 6
+
+  -- Or from the one bar's tray, as the panel below opens (`tray_from`).
+  local edge, ax, ay = tray_from()
+
+  if edge then X, Y = use("/Kosmos/Libraries/dock.lua").popup_at(edge, ax, ay, LW, LH, sw, sh) end
 
   local win = ui.window{ title = TITLE, w = LW, h = LH, x = X, y = Y, popup = true }
 
@@ -540,11 +564,27 @@ local H = PAD + rows_h + GAP + tile_rows * TILE_H + (tile_rows - 1) * TILE_GAP +
 
 -- Under the indicators at the right of the strip, in the bar and in the
 -- dock alike: its right edge 8 in from the screen's, its top 6 under what
--- windows may not cover.
+-- windows may not cover - and beside a dock on the right edge rather than
+-- under it (`wa.right`, the room that dock takes; `docs/dockposition.html`).
 local wa = fs.send("/Running/wm", { type = "workarea" }) or {}
 local screen = gfx.screen()
-local sw = screen and (screen:size()) or 1920
-local X, Y = sw - 8 - W, (tonumber(wa.y) or 34) + 6
+local sw, sh = 1920, 1080
+
+if screen then sw, sh = screen:size() end
+
+local X, Y = sw - (tonumber(wa.right) or 0) - 8 - W, (tonumber(wa.y) or 34) + 6
+
+-- From the one bar's tray instead, its foot on the tray's anchor
+-- (`tray_from`): above a bar along the foot, its right edge at the tray,
+-- and beside one on a side, its foot level with the tray.
+do
+  local edge, ax, ay = tray_from()
+
+  if edge then
+    X, Y = use("/Kosmos/Libraries/dock.lua").popup_at(edge, ax, ay, W, H, sw, sh)
+    say(("from the one bar's tray, on the %s edge"):format(edge))
+  end
+end
 
 local win = ui.window{ title = TITLE, w = W, h = H, x = X, y = Y, popup = true }
 

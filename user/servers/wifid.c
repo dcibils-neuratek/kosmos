@@ -58,6 +58,16 @@ static long frames = -1;            /* the stack's wire */
 
 static struct wifisim sim;
 static struct station station;
+
+/*
+ * **What the last full scan heard**, which is what LIST and a state's count
+ * answer. A join scans for its one network, and the station's results then
+ * hold that network alone; Network's page, reading them, dropped every
+ * other row for the seconds of the join (`testing.md` 18.1190). So a scan
+ * made while joining leaves this as it was.
+ */
+static struct ieee80211_bss listed_bss[STATION_RESULTS_MAX];
+static unsigned listed_count;
 static struct station_out out;
 
 static struct {
@@ -278,6 +288,14 @@ static void act(void)
 
         case STATION_ACT_SCAN_DONE:
             w.scans++;
+
+            if (!station.connecting || listed_count == 0) {
+                listed_count = station.result_count < STATION_RESULTS_MAX
+                               ? station.result_count : STATION_RESULTS_MAX;
+                memcpy(listed_bss, station.results,
+                       listed_count * sizeof(listed_bss[0]));
+            }
+
             say_begin(&line);
             say_text(&line, "wifid: a scan heard ");
             say_dec(&line, station.result_count);
@@ -415,6 +433,10 @@ static void network_of(const struct ieee80211_bss *b, struct wifi_network *n)
                                                      : b->ssid_length;
     memcpy(n->ssid, b->ssid, n->ssid_length);
     n->security = security_of(b);
+    if (n->security == WIFI_SECURITY_WPA2
+        && ieee80211_rsn_has_akm(&b->rsn, IEEE80211_AKM_SAE)) {
+        n->flags |= WIFI_NET_MIXED;
+    }
     n->channel = b->channel;
     n->rssi = (int8_t)(b->rssi < -128 ? -128 : b->rssi > 0 ? 0 : b->rssi);
     memcpy(n->bssid, b->bssid, 6);
@@ -423,8 +445,7 @@ static void network_of(const struct ieee80211_bss *b, struct wifi_network *n)
 /* The results, strongest first: their places, sorted, never the results. */
 static unsigned ranked(unsigned order[STATION_RESULTS_MAX])
 {
-    unsigned n = station.result_count < STATION_RESULTS_MAX
-                 ? station.result_count : STATION_RESULTS_MAX;
+    unsigned n = listed_count;
     unsigned i, j;
 
     for (i = 0; i < n; i++) {
@@ -434,8 +455,8 @@ static unsigned ranked(unsigned order[STATION_RESULTS_MAX])
     for (i = 1; i < n; i++) {
         unsigned at = order[i];
 
-        for (j = i; j > 0 && station.results[order[j - 1]].rssi
-                             < station.results[at].rssi; j--) {
+        for (j = i; j > 0 && listed_bss[order[j - 1]].rssi
+                             < listed_bss[at].rssi; j--) {
             order[j] = order[j - 1];
         }
 
@@ -455,7 +476,7 @@ static void state_into(struct wifi_reply *r)
     r->reason = (uint32_t)station.reason;
     r->code = station.code;
     r->scans = w.scans;
-    r->count = station.result_count;
+    r->count = listed_count;
 
     if (station.state != STATION_IDLE && station.state != STATION_SCANNING) {
         network_of(&station.bss, &r->joined);
@@ -537,7 +558,7 @@ static void answer_control(const struct message *msg, uint64_t sender)
             unsigned n = ranked(order), i;
 
             for (i = q.arg; i < n && listed < WIFI_LIST_PAGE; i++) {
-                network_of(&station.results[order[i]], &r.list[listed++]);
+                network_of(&listed_bss[order[i]], &r.list[listed++]);
             }
             break;
         }

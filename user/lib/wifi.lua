@@ -450,7 +450,12 @@ function wifi.look(scan)
 
   out.known = wifi.known()
 
-  if s.state == "scanning" then
+  -- While a scan runs, the station still answers with the last whole one
+  -- (`wifid.c`, *What the last full scan heard*); only before any scan has
+  -- finished is there nothing to show. A window that waited for a moment
+  -- with no scan running waited for ever on a machine whose other windows
+  -- kept the radio scanning (`testing.md` 18.1190).
+  if s.state == "scanning" and (s.count or 0) == 0 then
     out.networks = nil
     return out
   end

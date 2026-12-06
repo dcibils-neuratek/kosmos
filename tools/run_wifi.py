@@ -327,6 +327,18 @@ def window_main():
     """N1 to N7: the Network window's Wi-Fi page, its sheet, the keyring
     and the Deskbar's arcs, against wifisim."""
     import random
+    import subprocess
+    import scratch
+
+    # The keyring keeps what Network remembers on /Home, so the machine has
+    # a disk: without one every remembered network is "not remembered".
+    disk = scratch.path("wifi-disk.img")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    subprocess.run([os.path.join(root, "build", "host", "lua"),
+                    os.path.join(root, "tools", "kfs.lua"), "create", disk, "32"],
+                   check=True, capture_output=True, cwd=root)
+    os.environ["KOSMOS_DISK"] = disk
+
     import run_screenshot as R
     import run_servers as S
 
@@ -392,7 +404,8 @@ def window_main():
         heard = line(r"network: wifi heard (\d+), (\d+) networks: ([^\r\n]*)\r?\n", mark, 40)
         check(heard and heard.group(1) == "3" and heard.group(2) == "2"
               and "Kosmos WPA2" in heard.group(3) and "Kosmos Open" in heard.group(3)
-              and heard.group(3).index("Kosmos WPA2") < heard.group(3).index("Kosmos Open"),
+              # wifisim's Kosmos Open is at -48 dBm, its stronger WPA2 at -52
+              and heard.group(3).index("Kosmos Open") < heard.group(3).index("Kosmos WPA2"),
               "the page did not hear wifisim's three BSSs as two networks, strongest first",
               guest.seen[mark:])
         o = step("N1", 'show("page", has("Kosmos Open |"))\n')

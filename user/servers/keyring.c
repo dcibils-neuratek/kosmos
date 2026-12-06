@@ -86,7 +86,8 @@
 void keyring_server(long smb_door, long manage_door, long disk, long devices,
                     long console, long mail_door, long sharing_door, long vpn_door,
                     long lock_door, long login_door, long ssh_door,
-                    long bluetooth_door, long sshclient_door, long irc_door);
+                    long bluetooth_door, long sshclient_door, long irc_door,
+                    long wifi_door);
 
 static const char KEY_PATH[] = "/Keyring/machine-key";
 static const char FILE_PATH[] = "/Keyring/keyring";
@@ -285,8 +286,11 @@ static size_t held_count, held_room;
  * Terminal's: the passwords it keeps, `KEY_KIND_SSH`, as `mail` keeps
  * Mail's, and this computer's own key signing for it (`SSHID_*`); and `irc`
  * (`docs/irc.md` C2), Chat's: the passwords its accounts sign in with by
- * SASL, `KEY_KIND_IRC`, `mail`'s twin for that kind. The first endpoint is
- * `smb`'s, untagged.
+ * SASL, `KEY_KIND_IRC`, `mail`'s twin for that kind; and `wifi`
+ * (`docs/wifi.md` W9a), the Network window's and the Deskbar's: the
+ * networks remembered, `KEY_KIND_WIFI`, service the network's name and
+ * account its security - an open network's entry kept with no secret. The
+ * first endpoint is `smb`'s, untagged.
  */
 enum { DOOR_KEYS, DOOR_LOCK, DOOR_LOGIN, DOOR_SSH, DOOR_SSHCLIENT };
 
@@ -310,6 +314,7 @@ static struct door doors[] = {
     { "bluetooth", -1, 0, false, KEY_KIND_BLUETOOTH, DOOR_KEYS },
     { "sshclient", -1, 0, false, KEY_KIND_SSH, DOOR_SSHCLIENT },
     { "irc",     -1, 0, false, KEY_KIND_IRC, DOOR_KEYS },
+    { "wifi",    -1, 0, false, KEY_KIND_WIFI, DOOR_KEYS },
 };
 
 #define DOORS (sizeof doors / sizeof doors[0])
@@ -881,8 +886,10 @@ static uint32_t put_secret(uint16_t own, const char *service, const char *accoun
 
     /* No secret: what is kept about an entry there is - its shares, its
      * title - and the password it has, kept (smbfs, a share connected on a
-     * session signed into from the keyring, holds no password to send). */
-    if (fresh && bytes == 0) {
+     * session signed into from the keyring, holds no password to send).
+     * But for Wi-Fi: an open network joined is remembered too, with nothing
+     * to keep but its name and its at-start flag (`docs/wifi.md` W9a). */
+    if (fresh && bytes == 0 && own != KEY_KIND_WIFI) {
         return KEY_ERR_NONE;
     }
 
@@ -3025,7 +3032,8 @@ static void door_main(unsigned long which)
 void keyring_server(long smb_door, long manage_door, long disk_door, long devices_ep,
                     long console_ep, long mail_door, long sharing_door, long vpn_door,
                     long lock_door, long login_door, long ssh_door,
-                    long bluetooth_door, long sshclient_door, long irc_door)
+                    long bluetooth_door, long sshclient_door, long irc_door,
+                    long wifi_door)
 {
     struct sysinfo info;
 
@@ -3040,6 +3048,7 @@ void keyring_server(long smb_door, long manage_door, long disk_door, long device
     doors[7].ep = bluetooth_door;
     doors[8].ep = sshclient_door;
     doors[9].ep = irc_door;
+    doors[10].ep = wifi_door;
     disk.ep = disk_door;
     devices = devices_ep;
     console = console_ep;

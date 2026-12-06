@@ -343,6 +343,79 @@ do
         "focus follows the pointer after " .. table.concat(got, ",") .. " ms, not Diego's seven")
 end
 
+-- The dock's Alignment is offered only at the whole width
+-- (`docs/dockposition.html`): left out while the dock floats, there when it
+-- is the whole width, and every row with no `read` at all; and its Style is
+-- what brings it.
+do
+  local function rows(dock_is)
+    local read = dock_is and function() return { dock = dock_is } end or nil
+    local out = {}
+
+    for _, g in ipairs(settings.groups("appearance", read)) do
+      for _, it in ipairs(g.items) do out[it.key or ""] = true end
+    end
+
+    return out
+  end
+
+  check(not rows("floating").dock_align, "the dock's Alignment was offered while it floats")
+  check(rows("whole").dock_align, "the dock's Alignment was not offered at the whole width")
+  check(rows(nil).dock_align and rows("floating").dock_edge,
+        "a row was left out with no read, or the Edge with one")
+
+  local style
+
+  for _, it in ipairs(settings.ITEMS) do
+    if it.key == "dock" and it.category == "appearance" then style = it end
+  end
+
+  check(style and settings.governs(style), "the dock's Style does not bring its Alignment in and out")
+end
+
+-- The one bar (`docs/dockposition.html`, *One bar and no strip*): a third
+-- choice of Bar; its Alignment offered whatever the dock's Style, and the
+-- Style, Size and Magnification not offered for it - it is always the
+-- whole length, its size its own, its icons never grown - and the Bar
+-- what brings them in and out.
+do
+  local function rows(file)
+    local out = {}
+
+    for _, g in ipairs(settings.groups("appearance", function() return file end)) do
+      for _, it in ipairs(g.items) do out[it.key or ""] = true end
+    end
+
+    return out
+  end
+
+  local bar
+
+  for _, it in ipairs(settings.ITEMS) do
+    if it.key == "bar" and it.category == "appearance" then bar = it end
+  end
+
+  local one = false
+
+  for _, c in ipairs(bar and bar.choices or {}) do
+    if c[1] == "one" and c[2] == "One bar" then one = true end
+  end
+
+  check(one, "Appearance's Bar has no One bar")
+
+  local o = rows({ bar = "one", dock = "floating" })
+
+  check(o.dock_align and o.dock_edge, "the one bar was not offered its Icons and its Edge")
+  check(not o.dock and not o.dock_size and not o.dock_magnify,
+        "the one bar was offered the dock's Style, Size or Magnification")
+
+  local d = rows({ bar = "dock", dock = "floating" })
+
+  check(d.dock and d.dock_size and d.dock_magnify and not d.dock_align,
+        "the dock lost its Style, Size or Magnification, or floating was offered an Alignment")
+  check(bar and settings.governs(bar), "the Bar does not bring the dock's rows in and out")
+end
+
 if #fails > 0 then
   print(("FAIL: %d of %d checks on the settings list:"):format(#fails, checks))
   for _, f in ipairs(fails) do print("  " .. f) end

@@ -1,0 +1,258 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Today's Paint (user/bin/apps/paint.lua) beside Kosmos Paint as agreed on
+  22 November 2026 (docs/photoedit.md, docs/photoedit.html). Written on
+  6 December 2026 from those three files. The styles are photoedit.html's.
+-->
+<title>Paint today and Kosmos Paint</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6;
+  --accent: #2f6bdc; --card: #ffffff;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --a-win: #1f2430; --a-raised: #262c39; --a-line: #333b4a; --a-ink: #e9ecf1;
+  --a-dim: #9aa3b2; --a-faint: #6b7486; --a-blue: #4f8df7; --a-ok: #4cc27a;
+  --a-warn: #f2b233; --a-bad: #e5534b; --a-well: #181c25;
+  --yes: #2f9a6a; --part: #c2843a; --no: #b5463a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; --accent: #6d9cf5; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 20px; max-width: 80ch; }
+h2 { font-family: var(--display); font-size: 20px; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); }
+h3 { font-family: var(--display); font-size: 16px; margin: 0 0 8px; }
+p, li { max-width: 82ch; }
+code { font-family: var(--mono); font-size: 13px; }
+.cap { color: var(--muted); font-size: 13px; margin: 10px 0 0; max-width: 92ch; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 1000px; }
+.two > div { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; }
+.two p { margin: 0; font-size: 14px; }
+@media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+
+/* The feature table */
+.scroller { overflow-x: auto; max-width: 100%; padding-bottom: 6px; }
+table { border-collapse: collapse; width: 100%; min-width: 900px; background: var(--card); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+th { font-family: var(--display); font-size: 14px; background: var(--ground); }
+td:first-child { font-weight: 600; white-space: nowrap; }
+td small { color: var(--muted); display: block; font-size: 12px; }
+.step { font: 500 11.5px var(--mono); color: var(--accent); white-space: nowrap; }
+.mark { display: inline-block; min-width: 52px; text-align: center; font: 600 11px var(--body); color: #fff; padding: 1px 7px; border-radius: 999px; margin-right: 6px; }
+.mark.yes { background: var(--yes); } .mark.part { background: var(--part); } .mark.no { background: var(--no); }
+.legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin: 6px 0 10px; flex-wrap: wrap; }
+
+/* Side by side */
+.side { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+.side > figure { margin: 0; }
+.side figcaption { color: var(--muted); font-size: 13px; margin-top: 8px; max-width: 660px; }
+
+/* Today's Paint, as paint.lua draws it: every number below is the code's. */
+.kwin { background: #141822; border: 1px solid #2a3040; border-radius: 12px; overflow: hidden; width: 618px; box-shadow: 0 14px 40px rgba(0,0,0,.28); }
+.ktitle { height: 40px; display: flex; align-items: center; padding: 0 16px; color: #e9ecf1; font-weight: 600; font-size: 14px; }
+.ktitle .grow { flex: 1; }
+.ktitle i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-left: 7px; }
+.kbody { position: relative; width: 616px; height: 404px; }
+.pal { position: absolute; left: 0; top: 0; width: 96px; height: 404px; background: #202830; }
+.pal .c { position: absolute; width: 24px; height: 24px; }
+.pal .c.on { outline: 2px solid #ffc700; }
+.pal .sz { position: absolute; left: 8px; width: 76px; height: 30px; background: #182028; display: grid; place-items: center; }
+.pal .sz.on { background: #30404e; }
+.pal .sz b { display: block; border-radius: 50%; background: #e0e0e0; }
+.pal .bt { position: absolute; left: 8px; width: 76px; color: #e0e0e0; font: 12px var(--mono); padding: 3px 6px; line-height: 16px; }
+.cv { position: absolute; left: 96px; top: 0; width: 520px; height: 380px; background: #fff; }
+.foot { position: absolute; left: 0; top: 380px; width: 616px; height: 24px; background: #202830; }
+.shot { border-radius: 12px; display: block; max-width: 100%; }
+
+/* The mockup, the real page, scaled */
+.mock { width: 640px; height: 500px; overflow: hidden; border: 1px solid var(--rule); border-radius: 12px; background: var(--ground); position: relative; }
+.mock iframe { width: 1200px; height: 940px; border: 0; transform: scale(.533); transform-origin: 0 0; position: absolute; left: 0; top: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Paint today, and Kosmos Paint</h1>
+<p class="sub">What the Paint in Demos does now, beside the photo editor agreed on 22 November 2026 (<code>docs/photoedit.md</code>, every recommendation taken). Written on 6 December 2026 from <code>user/bin/apps/paint.lua</code>, <code>photoedit.md</code> and <code>photoedit.html</code>.</p>
+
+<div class="two">
+  <div><h3>Today's Paint</h3><p>A 303-line Lua program in Demos since 0.11.512. One window of 616 by 404 that draws its own pixels: twelve colours, three brush sizes, a Smooth edges switch and Clear down the left, and a white canvas of 520 by 380. Dragging draws a line of discs through <code>gfx</code>'s <code>disc</code>. Nothing is opened, saved or undone. It was written as the worked example of the graphics path in <code>gfx.md</code> 19.7, and the roadmap calls it "the brush path's demonstration".</p></div>
+  <div><h3>Kosmos Paint</h3><p>A photo editor in the Kosmos Studio family beside Kosmos Cut, after Photoshop, Lightroom and Pixelmator Pro. One window with two views of the same document: <b>Simple</b> develops one photograph with sliders, and <b>Full</b> has layers, masks, adjustment layers, selections, brushes, text and shapes. The application is thin: pixels live in tiles in four new C kits (Canvas, Brush, Selection, Picture) and the shared Graphics Kit. Steps P0 to P9 make Tier 1, an editor a person can finish a picture in; P10 to P15 make Tier 2.</p></div>
+</div>
+
+<h2>Feature by feature</h2>
+<div class="legend"><span><span class="mark yes">yes</span>today's Paint has it</span><span><span class="mark part">partly</span>a small part of it</span><span><span class="mark no">no</span>nothing of it</span></div>
+<div class="scroller">
+<table>
+<thead><tr><th>Area</th><th>Kosmos Paint, planned</th><th>Today's Paint</th><th>Supplied by</th></tr></thead>
+<tbody>
+<tr><td>The window</td>
+  <td>Header with the document's name and facts, Simple / Full switch, Open... and Export...; three panes, a toolbar of fourteen tools with keys, a status foot. <span class="step">P3</span></td>
+  <td><span class="mark part">partly</span>One direct-rendering window, <code>ui.window{ direct = true }</code>, palette on the left, no header controls, the bottom bar of 24 pixels is filled and left empty.</td>
+  <td>UI kit, <code>ui.lua</code>; the canvas by <code>ui.lend_picture</code> (or a direct child window if a lent surface does not hold, measured at P3)</td></tr>
+<tr><td>Simple and Full views</td>
+  <td>Both views on one document; Simple's development is the <i>Develop</i> layer at the bottom of Full's stack. <span class="step">P3, P4</span></td>
+  <td><span class="mark no">no</span>One view.</td>
+  <td><code>paintdoc.lua</code></td></tr>
+<tr><td>Documents and files</td>
+  <td>Open by drop or Open...; a <code>.paint</code> folder (<code>document.json</code>, tiles per layer, <code>preview.jpg</code>), only changed layers written; autosave every minute and recovery; Copy as one file. <span class="step">P3</span></td>
+  <td><span class="mark no">no</span>The picture lives in one in-memory surface. Closing the window or pressing Clear loses it.</td>
+  <td><code>paintdoc.lua</code>, Compress Kit, <code>panel.lua</code>, <code>zip.lua</code></td></tr>
+<tr><td>Picture formats</td>
+  <td>Read PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF; write PNG, JPEG, WebP <span class="step">P2</span>. PSD and PSB read, TIFF 16-bit written, HEIF read <span class="step">P12</span>. AVIF written when Cut's AV1 encoder arrives.</td>
+  <td><span class="mark no">no</span>None read or written.</td>
+  <td>Picture Kit over libpng, libjpeg-turbo, libwebp, libavif, libtiff, libheif; <code>psd.c</code></td></tr>
+<tr><td>Canvas, zoom and pan</td>
+  <td>Any size; fit, 100%, Command plus and minus, wheel, Space to drag; rulers, grid and guides; the view drawn from a pyramid of smaller levels. <span class="step">P3</span></td>
+  <td><span class="mark no">no</span>Fixed 520 by 380 at 100%, no zoom, no scrolling.</td>
+  <td>Canvas Kit (the pyramid, the view's ring of three surfaces)</td></tr>
+<tr><td>Layers</td>
+  <td>Pixel layers, groups, opacity, blend mode, show and hide, lock, reorder, duplicate, merge, flatten <span class="step">P1 kit, P3 window</span>. Photoshop's full set of blend modes, fill opacity, layer styles <span class="step">P13</span>.</td>
+  <td><span class="mark no">no</span>One surface.</td>
+  <td>Canvas Kit; <code>blendmode.c</code> in the Graphics Kit</td></tr>
+<tr><td>Masks</td>
+  <td>A mask on any layer or group, painted or made from a selection <span class="step">P8</span>. Clipping masks, vector masks, fill layers <span class="step">P13</span>.</td>
+  <td><span class="mark no">no</span></td>
+  <td>Canvas Kit, Selection Kit</td></tr>
+<tr><td>Selections</td>
+  <td>Marquees, lassos, magic wand, colour range, add, subtract, intersect, feather, grow, shrink, invert, from transparency, marching ants <span class="step">P8</span>. Refine edge, quick mask, channels <span class="step">P14</span>. Select subject and sky in Tier 3.</td>
+  <td><span class="mark no">no</span></td>
+  <td>Selection Kit</td></tr>
+<tr><td>Brushes and painting</td>
+  <td>Brush with size, hardness, opacity, flow and spacing; eraser, fill, gradient, clone stamp, spot heal, colour picker; strokes smoothed by a Catmull-Rom curve <span class="step">P7</span>. Healing brush, patch, content-aware fill, smudge, dodge, burn, sponge <span class="step">P14</span>. Presets, picture tips, jitter in Tier 2.</td>
+  <td><span class="mark part">partly</span>A round, opaque brush of three sizes (2, 5, 12), one disc per pixel step along a straight line between pointer samples, with anti-aliasing switchable (<code>a</code>). No eraser apart from painting white.</td>
+  <td>Brush Kit (today: <code>gfx</code>'s <code>disc</code>)</td></tr>
+<tr><td>Colour choice</td>
+  <td>Foreground and background colours, X swaps, D resets; a colour well with hue ring, hex and eyedropper. <span class="step">P0, P7</span></td>
+  <td><span class="mark part">partly</span>Twelve fixed swatches in a 3 by 4 grid, the chosen one ringed in yellow.</td>
+  <td>UI kit, <code>ui.colour</code> (new, shared)</td></tr>
+<tr><td>Develop (Simple)</td>
+  <td>Crop and straighten, rotate, flip; exposure, contrast, highlights, shadows, whites, blacks; temperature, tint, vibrance, saturation; a Look with strength; sharpen, noise; vignette, grain; spot heal; Auto; before and after; live histogram. <span class="step">P4</span></td>
+  <td><span class="mark no">no</span></td>
+  <td>Graphics Kit: <code>grade.c</code>, <code>effects.c</code>, <code>scopes.c</code>; <code>.look</code> files shared with Cut</td></tr>
+<tr><td>Adjustment layers</td>
+  <td>Levels, curves, exposure, brightness and contrast, hue and saturation, vibrance, colour balance, black and white, invert, LUT, Look, each with mask, blend mode and opacity <span class="step">P6</span>. Channel mixer, selective colour and more <span class="step">Tier 2</span>.</td>
+  <td><span class="mark no">no</span></td>
+  <td><code>grade.c</code>; inspector rows by <code>params.lua</code></td></tr>
+<tr><td>Filters</td>
+  <td>Gaussian blur, unsharp mask, noise reduction, add noise, high pass, applied as undoable steps <span class="step">P9</span>. Live filter layers and Smart Objects <span class="step">P13</span>; motion and lens blur, clarity, dehaze and more in Tier 2.</td>
+  <td><span class="mark no">no</span></td>
+  <td><code>effects.c</code> in the Graphics Kit</td></tr>
+<tr><td>Text and shapes</td>
+  <td>Editable text layers (face, size, weight, alignment, tracking, leading); rectangle, rounded rectangle, ellipse, line and polygon layers with fill and stroke. <span class="step">P9</span></td>
+  <td><span class="mark no">no</span></td>
+  <td>Text Kit (FreeType, HarfBuzz), <code>textedit.lua</code>; <code>path.c</code> over <code>raster.c</code></td></tr>
+<tr><td>Transform and size</td>
+  <td>Move, free transform, flip, image size with Lanczos or bilinear, canvas size <span class="step">P9</span>. Perspective, warp, liquify <span class="step">P14</span>.</td>
+  <td><span class="mark no">no</span></td>
+  <td><code>resample.c</code> in the Graphics Kit</td></tr>
+<tr><td>Undo and history</td>
+  <td>Command Z and Shift Command Z without limit inside a memory budget; undo by tiles, nothing copied; a History panel <span class="step">P0, P1</span>. Snapshots <span class="step">P14</span>.</td>
+  <td><span class="mark no">no</span>Clear wipes the canvas and cannot be taken back.</td>
+  <td><code>undo.lua</code> (new, shared with Cut), Canvas Kit</td></tr>
+<tr><td>Export</td>
+  <td>One sheet shared with Cut: PNG, JPEG or WebP, size, quality Good / Better / Best, metadata with location off by default, the facts and size of the file. <span class="step">P5</span> Several sizes at once in Tier 2.</td>
+  <td><span class="mark no">no</span></td>
+  <td><code>exportsheet.lua</code>, Picture Kit</td></tr>
+<tr><td>Depth</td>
+  <td>8- and 16-bit documents from P1, composited in 16-bit lanes (decision 6); 16 bits end to end <span class="step">P10</span>; 32-bit float in Tier 2.</td>
+  <td><span class="mark part">partly</span>8 bits a channel, ARGB words in a <code>gfx</code> surface.</td>
+  <td>Canvas Kit</td></tr>
+<tr><td>Colour management</td>
+  <td>Embedded ICC profiles kept; working space per document (sRGB, Display P3, Adobe RGB, ProPhoto); assign and convert; the screen through sRGB; soft proof. <span class="step">P10</span></td>
+  <td><span class="mark no">no</span></td>
+  <td>skcms in the Picture Kit (decision 8)</td></tr>
+<tr><td>RAW</td>
+  <td>DNG, CR2/CR3, NEF, ARW, RAF, ORF, RW2 decoded to 16 bits; white balance, tone curve, colour mixer, grading wheels, lens corrections; the RAW never changed. <span class="step">P11</span></td>
+  <td><span class="mark no">no</span></td>
+  <td>LibRaw in the Picture Kit (decision 9)</td></tr>
+<tr><td>Large images</td>
+  <td>Tiles of 128 by 128, empty and one-colour tiles nearly free, copy on write, a memory budget from the machine, cold tiles spilled to a file <span class="step">P1</span>; measured on the M700 at 200 megapixels <span class="step">P14</span>.</td>
+  <td><span class="mark no">no</span>One 520 by 380 surface. It does repaint only the damaged rectangle, kept for both buffers.</td>
+  <td>Canvas Kit</td></tr>
+<tr><td>Tablet</td>
+  <td>The Brush Kit takes pressure and tilt from the start, a mouse gives 1.0 <span class="step">P7</span>. The tablet's driver is a roadmap item of its own (decision 13).</td>
+  <td><span class="mark no">no</span></td>
+  <td>Brush Kit; a USB HID digitiser driver in <code>user/drivers/usb/</code></td></tr>
+<tr><td>GPU</td>
+  <td>Compositing, adjustments and filters as Vulkan compute, held to the C path on lavapipe, then on <code>anv</code>. <span class="step">P15</span></td>
+  <td><span class="mark no">no</span>CPU only: <code>disc</code>, <code>fill</code>, <code>blit</code> into the window's shared surface.</td>
+  <td>Vulkan Kit, <code>kvk.c</code></td></tr>
+<tr><td>With Kosmos Cut</td>
+  <td><i>Edit frame in Paint</i> from Cut; a <code>.paint</code> placed in Cut's timeline and drawn again when saved. <span class="step">P5</span> (needs Cut's V4)</td>
+  <td><span class="mark no">no</span></td>
+  <td>Canvas Kit, Edit Kit, <code>win:watch_folder</code></td></tr>
+<tr><td>Batch</td>
+  <td>A saved recipe (a Look, an export preset, a resize) over a folder, as an Automations task. <span class="step">P14</span></td>
+  <td><span class="mark no">no</span></td>
+  <td>Automations' <code>autod</code></td></tr>
+<tr><td>Keys</td>
+  <td>A key for every tool (V, M, L, W, C, B, S, J, E, G, T, U, H, Z), Space to pan, <code>\</code> for the original.</td>
+  <td><span class="mark part">partly</span><code>a</code> toggles smooth edges, <code>c</code> clears, Control-C closes.</td>
+  <td>The application</td></tr>
+</tbody>
+</table>
+</div>
+<p class="cap">The P steps are <code>photoedit.md</code> section 7. Where a row lists two steps, the first brings the Tier 1 part and the second the rest. Rows marked "Tier 2" without a step are in the Tier 2 feature list and not named in one step.</p>
+
+<h2>The two windows</h2>
+<div class="side">
+  <figure>
+    <div class="kwin">
+      <div class="ktitle">Paint<span class="grow"></span><i style="background:#3a3f5c"></i><i style="background:#f2b233"></i><i style="background:#ee5048"></i></div>
+      <div class="kbody" id="today"></div>
+    </div>
+    <figcaption><b>Today's Paint, drawn from <code>paint.lua</code>.</b> Every position and colour is the code's: the palette 96 pixels wide in <code>0xff202830</code>, swatches of 24 on a pitch of 28, the three sizes as discs of radius 2, 5 and 12, Smooth edges lit while on, Clear, the canvas 520 by 380, and an empty bar of 24 below. The title bar is the window manager's and is drawn here after the capture below.</figcaption>
+    <img class="shot" src="../book/images/apps/paint.jpg" alt="Today's Paint as captured in QEMU for the book" width="420" style="margin-top:16px">
+    <figcaption><b>A real capture</b>, <code>book/images/apps/paint.jpg</code>, taken by <code>tools/book_shots.py</code> and committed on 1 December. It shows an older palette foot ("smooth", "a smooths / c clears") and a status line ("520 x 380, drag to draw") that the current code no longer draws: since then the foot reads Smooth edges and Clear, as <code>docs/uireview.md</code> asked. The dated gallery screenshots in <code>docs/screenshots/</code> do not open Paint.</figcaption>
+  </figure>
+  <figure>
+    <div class="mock"><iframe src="photoedit.html#full" title="Kosmos Paint mockup, Full view" loading="lazy"></iframe></div>
+    <figcaption><b>Kosmos Paint, the agreed mockup</b>: <code>photoedit.html</code>, its Full view, scaled to about half. Layers on the left, the canvas with a lasso being drawn, Curves in the inspector, the toolbar of fourteen tools, and the foot with zoom, tiles in memory and the last undo step. Open <a href="photoedit.html">photoedit.html</a> for Simple, a selection at 100%, Export and the page with Cut.</figcaption>
+  </figure>
+</div>
+
+<h2>What carries over, and when the demo goes</h2>
+<ul>
+  <li><b>Almost no code carries over.</b> Kosmos Paint is a new installed application in <code>user/installed/Paint/</code>, with its C in the family's image, <code>media.elf</code>. Today's program lives in <code>user/bin/apps/paint.lua</code> and draws with <code>gfx</code> on a single surface; the planned one keeps no pixel in Lua and paints into tiles through the Brush Kit.</li>
+  <li><b>Ideas that carry over.</b> A stroke joined between pointer samples, so a fast drag is a line instead of dots, becomes the Brush Kit's curve walked at the brush's spacing. Repainting only the damaged rectangle, kept until both buffers have it, becomes compositing only what changed, at the size it is seen. A click chosen on the release over the same control is the kit's rule already.</li>
+  <li><b>The name.</b> "Paint" is the name the October redesign request used and decision 1 keeps it. <code>user/lib/paint.lua</code> is a different thing, the UI kit's drawing commands, and keeps its name.</li>
+  <li><b>When the demo retires.</b> At P3, when Kosmos Paint's window opens a picture, shows its layers and saves a <code>.paint</code> (decision 12). Until then it stays in Demos, where it has been since 0.11.512. Decision 11 puts P1 to P9 after Cut's V1 to V7, which build <code>media.elf</code>, <code>grade.c</code> and the shared Lua pieces (<code>undo.lua</code>, <code>params.lua</code>, <code>exportsheet.lua</code>, <code>ui.colour</code>).</li>
+</ul>
+</div>
+
+<script>
+/* Today's Paint, laid out with paint.lua's own numbers. */
+const COLOURS = ["#000000", "#ffffff", "#808080", "#c0c0c0", "#e00000", "#e07000",
+                 "#e0e000", "#20a020", "#2060e0", "#8020c0", "#00c0c0", "#e060a0"];
+const SIZES = [2, 5, 12];
+const colour = 0, size = 1, smooth = true;
+let h = '<div class="pal">';
+COLOURS.forEach((c, i) => {
+  const x = 8 + (i % 3) * 28, y = 8 + Math.floor(i / 3) * 28;
+  h += `<span class="c${i === colour ? " on" : ""}" style="left:${x}px;top:${y}px;background:${c}"></span>`;
+});
+const sizesTop = 8 + 4 * 28 + 12;
+SIZES.forEach((r, i) => {
+  h += `<span class="sz${i === size ? " on" : ""}" style="top:${sizesTop + i * 34}px"><b style="width:${r * 2}px;height:${r * 2}px"></b></span>`;
+});
+const foot = sizesTop + 3 * 34 + 8;
+h += `<span class="bt" style="top:${foot}px;height:40px;background:${smooth ? "#30404e" : "#182028"}">Smooth<br>edges</span>`;
+h += `<span class="bt" style="top:${foot + 48}px;height:22px;background:#182028">Clear</span>`;
+h += '</div><div class="cv"></div><div class="foot"></div>';
+document.getElementById("today").innerHTML = h;
+</script>
+</body>
+</html>

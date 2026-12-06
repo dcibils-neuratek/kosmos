@@ -145,6 +145,15 @@ local bottom = rows11[11].y + rows11[11].h
 check(ph > 600 and bottom <= ph - grid.FOOT_H,
       ("eleven sections end at %d in a panel %d tall, under the power row"):format(bottom, ph))
 
+-- Beside a dock on a side (`docs/dockposition.html`): out from its inner
+-- edge, level with its top, under the strip, on the screen.
+px, py, pw, ph = grid.panel(60, 32, 1720, 32, nil, "left", 1440)
+check(px == 60 + grid.GAP and py == 32 + grid.GAP and pw == 820 and py + ph <= 1440 - grid.GAP,
+      ("beside a dock on the left the panel is %d,%d %dx%d"):format(px, py, pw, ph))
+px, py, pw, ph = grid.panel(1660, 500, 1720, 32, nil, "right", 1440)
+check(px + pw == 1660 - grid.GAP and py == 500 and py + ph <= 1440 - grid.GAP,
+      ("beside a dock on the right the panel is %d,%d %dx%d"):format(px, py, pw, ph))
+
 -- 11. Recently used (`recent.lua`): the file read and written, a start
 -- moved to the top rather than added twice, fifteen at most, and only an
 -- application someone opens counted.

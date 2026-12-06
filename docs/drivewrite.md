@@ -28,7 +28,9 @@ server the USB driver's *read* endpoint and never the write one, and
 NTFS stays read only (`roadmap.md`, *NTFS*). A Kosmos volume on a stick is
 `/Home`'s, written by the disk server, as now.
 
-## The decisions that are Diego's
+## The decisions - agreed
+
+**Agreed 6 December 2026, all three as recommended** (Diego: "all as recommended"): D1 A, D2 A, D3 A.
 
 **D1. Who may write a stick.** Today every program is handed `/Drives` to
 read.

@@ -209,6 +209,20 @@ function clock.date_string(now)
 end
 
 --
+-- **The date in figures, day first**: 06/12/2026, as the one bar's tray
+-- writes it under the time (`docs/dockposition.html`) - or 06/12 with
+-- `year` false, where a column 76 points wide has no room for the year.
+--
+function clock.figures(now, year)
+  now = now or clock.now()
+
+  if not now then return "--/--" end
+  if year == false then return ("%02d/%02d"):format(now.day, now.month) end
+
+  return ("%02d/%02d/%04d"):format(now.day, now.month, now.year)
+end
+
+--
 -- **A moment in the name of a file a program saves**: 2026-10-05-142301.
 -- No spaces, so a prompt can name it, and it sorts as the moments do.
 -- `screenshot`, `profile` and Disk Benchmark each wrote it out themselves.

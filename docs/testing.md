@@ -49195,3 +49195,41 @@ out of room:
   `x86-loader` was in 0.12.284 (18.1188): both hold what they load, not
   the memory.
 
+
+## 18.1190 The Wi-Fi window, the dock's edges and the one bar (0.12.286)
+
+Three lanes folded in - W9's Wi-Fi page in Network with its keyring door,
+the dock on any edge and lined up from the left, and the one bar - and a
+gate that failed eleven suites first, most of them because the Mac's disk
+had filled (ENOSPC on a screendump; twelve leftover suite folders of
+585 MB each and a QEMU from a hung run, removed). What was real:
+
+- **`x86-wifi-window`, new** (`tools/run_wifi.py --window`, 37 checks):
+  - the window manager did not declare `keyring-wifi`, so it could not
+    hand the door on and Network said "this program was not handed
+    Wi-Fi's passwords". With it, `wm.lua`'s needs line is 21 words and
+    `/bin` kept 20 (`check_needs.py` named it: Remote Terminal's door
+    would have been dropped). `BIN_NEEDS_MAX` is 24, and `BIN_CHUNK` 1376
+    so a reply still fits in a message - 21 names to a listing reply;
+  - the suite's machine had no disk, so every remembered network was
+    "not remembered: it could not be written to the disk". It makes one
+    with `kfs.lua create`, in `scratch.path` (`test_scratch` refused a
+    `tempfile.mkdtemp`);
+  - N1 expected Kosmos WPA2 first; wifisim's Kosmos Open is at -48 dBm and
+    the WPA2 network's stronger BSS at -52, so Open is first;
+  - a join scans for its one network, and the station's results then held
+    that network alone: Network's page dropped every other row during a
+    join, and N3 found no Join button for Kosmos WPA2. `wifid` answers
+    LIST and the state's count from the last full scan, which a scan made
+    while joining leaves as it was;
+  - Quick Settings' list never showed a network: `wifi.look` hid the list
+    while a scan ran, and with Network's page open as well the radio was
+    always scanning. It answers the last full scan while a scan runs, and
+    nothing only before the first has finished.
+- **`host`**: two literal corners in the Deskbar's tray (`theme.radius.control`).
+- **`x86-dock-2`**: three checks of the test's own arithmetic - an empty
+  rest from `maybe()` is falsy, so `is None`; and the window manager's
+  work area starts 4 pixels in from a left dock (`WM_EDGE`).
+- **`x86-player`, `x86-irc`, `x86-glass`, `x86-usb-3`**: passed when run
+  again - a tone a few hertz off under load, replayed lines read a moment
+  early, a boot that did not reach its prompt in 150 s.

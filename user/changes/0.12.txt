@@ -1,3 +1,9 @@
+0.12.286
+Network: a Wi-Fi page - the networks around, strongest first, joined with a password asked in a sheet and kept in the keyring, and forgotten again.
+Deskbar: Wi-Fi's arcs show the signal, and a click lists the networks and joins one.
+Appearance: the dock on the bottom, left or right edge, and at the whole width lined up from the left.
+Appearance: One bar - the dock and the strip in one bar, the indicators and the time at its end.
+
 0.12.285
 Drives: a sidebar with every drive and its volumes, and a card of facts for the one chosen.
 Music: an album's cover shown - the picture in its folder, the one inside its songs, or one found for it.

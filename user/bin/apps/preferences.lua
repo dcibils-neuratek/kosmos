@@ -259,6 +259,7 @@ end
 -- other window's title is.
 --
 local rebuild                      -- forward, so the list can call it
+local dock_words                   -- forward: the dock's rows' words (below)
 
 -- How far down the page is scrolled, and how tall it is (`page:wheel`).
 local scroll, page_h = 0, 0
@@ -494,6 +495,24 @@ local APPLY = {
 
   dock = function(how)
     local ok, why = fs.write("/Running/Deskbar/dock", tostring(how))
+
+    if not ok then print("preferences: the Deskbar was not told: " .. tostring(why)) end
+
+    return true
+  end,
+
+  -- The dock's edge and how it lines up (`docs/dockposition.html`): the
+  -- edge starts the Deskbar again there, the alignment it draws at once.
+  dock_edge = function(edge)
+    local ok, why = fs.write("/Running/Deskbar/edge", tostring(edge))
+
+    if not ok then print("preferences: the Deskbar was not told: " .. tostring(why)) end
+
+    return true
+  end,
+
+  dock_align = function(align)
+    local ok, why = fs.write("/Running/Deskbar/align", tostring(align))
 
     if not ok then print("preferences: the Deskbar was not told: " .. tostring(why)) end
 
@@ -1624,6 +1643,11 @@ local function control_for(it, x, y, changed)
                             end
                           end
                           if changed then changed() end
+
+                          -- A row this one brings or takes away - the
+                          -- dock's Alignment with its Style - or words it
+                          -- changes - its Edge - shown at the click.
+                          if settings.governs(it) or it.key == "dock_edge" then rebuild() end
                         end }
   end
 
@@ -2266,6 +2290,42 @@ end
 --
 -- Build the page for `showing`.
 --
+--
+-- **The dock's rows in words for where it is**: on a side the whole length
+-- is its height and its start the top, so Style and Alignment say so
+-- (`docs/dockposition.html`). Read at each build, from what is kept.
+--
+--
+-- **And for the one bar** (`docs/dockposition.html`, *One bar and no
+-- strip*): the Alignment is its Icons, From the left - From the top on a
+-- side - or Centred, as the drawing's own choice is worded.
+--
+function dock_words()
+  local edge, style, align, bar
+
+  for _, it in ipairs(settings.ITEMS) do
+    if it.key == "dock_edge" and it.file == settings.APPEARANCE then edge = it end
+    if it.key == "dock" and it.file == settings.APPEARANCE then style = it end
+    if it.key == "dock_align" and it.file == settings.APPEARANCE then align = it end
+    if it.key == "bar" and it.file == settings.APPEARANCE then bar = it end
+  end
+
+  local upright = edge and settings.get(edge) ~= "bottom"
+  local one = bar and settings.get(bar) == "one"
+
+  if style then style.choices[2][2] = upright and "Whole height" or "Whole width" end
+
+  if align and one then
+    align.label = "Icons"
+    align.choices[1][2] = "Centred"
+    align.choices[2][2] = upright and "From the top" or "From the left"
+  elseif align then
+    align.label = "Alignment"
+    align.choices[1][2] = "Centre"
+    align.choices[2][2] = upright and "Top" or "Left"
+  end
+end
+
 rebuild = function()
   for i = #page.children, 1, -1 do page.children[i] = nil end
   cards = {}
@@ -2302,7 +2362,8 @@ rebuild = function()
 
     groups = types.page(nil, nil, filter)
   else
-    groups = settings.groups(showing)
+    dock_words()
+    groups = settings.groups(showing, true)
   end
 
   -- And every application that has said something, a switch each.

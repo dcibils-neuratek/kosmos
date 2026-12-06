@@ -27,6 +27,22 @@ the look named Starlight (Night until 1 December 2026). One boot, driven over Te
      (`menus_gone`), where before the button stayed lit.
   4. The whole width: the dock along the foot, and the room given back to
      the gap it no longer leaves.
+  4b. **Its alignment and its edge** (Diego, 6 December 2026: "alighed to
+     the left of the screen like windows does", "like macos, we could have
+     the dock position on to the side of the screen?";
+     `docs/dockposition.html`): the whole width lined up from the left, its
+     Kosmos button at the dock's start; then upright down the left edge and
+     the right, under the strip, the room and a maximised Terminal stopping
+     beside it; then back along the foot and in the middle.
+  4c. **The one bar** (Diego, 6 December 2026: "all as recommended, and
+     build the one bar too"; the last section of `docs/dockposition.html`):
+     Bar set to One bar, and no strip at the top - the strip closed and
+     none opened, the room from the screen's top; the bar the whole width
+     along the foot, the Kosmos button at its start from the left and the
+     clock at its far end; quick settings opened from the tray's network,
+     above the bar with its right edge at the tray; a maximised Terminal
+     clear of the bar; then upright on the left edge, the whole height, the
+     tray at its foot and the Terminal beside it; then back along the foot.
   5. The bar at the top again: no dock, and all the room back.
   6. **The wallpaper** (Diego, 3 October, at the M700: "the wallpaper needs
      to be either stretched or expanded to fill the screen", "either center
@@ -92,6 +108,13 @@ GAP = 6             # `DOCK_GAP` in `wm.lua`: a floating dock above the edge
 DOCK_H = 60         # `dock.H`
 STRIP_H = 32        # `dock.STRIP_H`
 PAD = 10            # `dock.PAD`: the Kosmos button's distance from the end
+ONE_H = 52          # `dock.ONE.H`: the one bar's height along the foot
+ONE_SIDE = 76       # `dock.ONE.SIDE`: its width down a side
+# `workarea`'s x is where a window's inside starts, `OUT.EDGE` in from
+# the room's own edge, beside the room's whole width.
+WM_EDGE = 4         # `OUT.EDGE`
+ONE_PAD = 8         # `dock.ONE.PAD`: its Kosmos button's distance from the end
+TRAY_END = 10       # `dock.TRAY.END`: the tray's clock from the bar's far end
 
 LOOK = ('local ui = use("/Kosmos/Libraries/ui.lua")\n'
         'local th = ui.theme\n'
@@ -137,6 +160,22 @@ MAGNIFIED = 'print("MAGNIFIED " .. tostring(fs.read("/Running/Deskbar/magnified"
 # A control: `flat` - the dock's magnification set to nothing before the
 # pointer goes over it, so no lens is drawn and its checks must fail.
 BREAK = os.environ.get("KOSMOS_DOCK_BREAK")
+
+# A Terminal, and it maximised: the first ask may put back one that was
+# maximised beside the dock before it moved, so a second if so - the window
+# manager says where it went (`wm: Terminal maximised at`).
+TERMINAL = ('local r = fs.send("/Running/wm", { type = "launch", program = "terminal" })\n'
+            'print("TERMINAL " .. tostring(r and r.ok))\n')
+MAXIMISE = ('local h = nil\n'
+            'for _, w in ipairs((use("/Kosmos/Libraries/wmproto.lua").windows() or {}).windows or {}) do\n'
+            '  if w.title == "Terminal" then h = w.handle end\n'
+            'end\n'
+            'if not h then print("MAX none") return end\n'
+            'for _ = 1, 2 do\n'
+            '  local r = fs.send("/Running/wm", { type = "maximise", window = h })\n'
+            '  if r and r.maximised then print("MAX true") return end\n'
+            'end\n'
+            'print("MAX false")\n')
 
 # Which window has the focus, as the window manager lists them.
 FOCUS = ('local r = use("/Kosmos/Libraries/wmproto.lua").windows()\n'
@@ -848,6 +887,147 @@ def main():
                 click(width // 2, STRIP_H // 2, width, height)
                 time.sleep(1)
 
+            # ---- 4b: the dock's alignment and its edge (6 December 2026,
+            # `docs/dockposition.html`) ----
+            # From the left along the whole width: the Kosmos button at the
+            # dock's own start, heard at once with no new Deskbar.
+            mark = len(guest.seen)
+            session.run("setprop /Running/Deskbar/align start")
+            said["start said"] = maybe("deskbar: the dock lined up from its start",
+                                       "the dock lined up from its start", mark, 20)
+            time.sleep(1)
+            found, _, _ = cells()
+            said["start kosmos"] = found.get("kosmos")
+
+            # The dock's own menu, by the right button on the dock past its
+            # icons - Position on Screen, as macOS's - and away again.
+            mark = len(guest.seen)
+            click(width - 20, height - DOCK_H // 2, width, height, "right")
+            said["dock menu"] = maybe("deskbar: the dock's menu, on the ", "the dock's own menu",
+                                      mark, 20)
+            click(width // 2, STRIP_H // 2, width, height)
+            time.sleep(1)
+
+            # A Terminal, to be maximised beside the dock on a side.
+            session.put(TERMINAL.encode(), "/Temporary/terminal.lua")
+            session.put(MAXIMISE.encode(), "/Temporary/maximise.lua")
+            mark = len(guest.seen)
+            session.run("/Temporary/terminal.lua")
+            maybe("wm: window Terminal at ", "a Terminal", mark, 30)
+            time.sleep(1)
+
+            for edge_ in ("left", "right"):
+                mark = len(guest.seen)
+                session.run("setprop /Running/Deskbar/edge " + edge_)
+                said["dock " + edge_] = maybe("wm: the dock at ", "the dock on the %s edge" % edge_,
+                                              mark, 60)
+                time.sleep(2)
+                said["room " + edge_] = room(session)
+                found, _, _ = cells()
+                said["kosmos " + edge_] = found.get("kosmos")
+                mark = len(guest.seen)
+                session.run("/Temporary/maximise.lua")
+                said["max " + edge_] = maybe("wm: Terminal maximised at ",
+                                             "the Terminal maximised beside the dock on the "
+                                             + edge_, mark, 20)
+
+            # Back along the foot, still from the left - the alignment goes
+            # with the Deskbar started again - and then in the middle.
+            mark = len(guest.seen)
+            session.run("setprop /Running/Deskbar/edge bottom")
+            said["back"] = maybe("deskbar: a dock, the whole width", "the dock along the foot again",
+                                 mark, 60)
+            time.sleep(2)
+            mark = len(guest.seen)
+            session.run("setprop /Running/Deskbar/align centre")
+            maybe("deskbar: the dock lined up in the middle", "the dock in the middle again", mark, 20)
+            time.sleep(1)
+            found, _, _ = cells()
+            said["centre kosmos"] = found.get("kosmos")
+
+            # ---- 4c: the one bar (6 December 2026, `docs/dockposition.html`,
+            # *One bar and no strip*) ----
+            # One bar: a Deskbar started again with no strip at the top.
+            mark = len(guest.seen)
+            session.run("setprop /Running/Deskbar/bar one")
+            said["one"] = maybe("deskbar: one bar, ", "the one bar", mark, 60)
+            said["one window"] = maybe("wm: window Deskbar at ", "the one bar's window", mark, 30)
+            maybe("wm: closed Deskbar strip", "the strip at the top closed", mark, 30)
+            time.sleep(2)
+            guest._read_available()
+            said["one strip"] = "wm: window Deskbar strip at " in guest.seen[mark:]
+            said["one strip gone"] = "wm: closed Deskbar strip" in guest.seen[mark:]
+            said["room one"] = room(session)
+
+            # From the left: the Kosmos button at the bar's start, heard at
+            # once; and the tray at its far end, as it says where it is.
+            mark = len(guest.seen)
+            session.run("setprop /Running/Deskbar/align start")
+            maybe("deskbar: the dock lined up from its start", "the one bar from its start", mark, 20)
+            time.sleep(2)
+            found, _, _ = cells()
+            said["one kosmos"] = found.get("kosmos")
+            guest._read_available()
+            trays = re.findall(r"deskbar: the tray at ([^\n]*)", guest.seen)
+            said["one tray"] = trays[-1] if trays else None
+
+            # Quick settings from the tray's network - the port in QEMU,
+            # which opens quick settings as the strip's does - above the
+            # bar, its right edge at the tray's end.
+            net = re.search(r"network (\d+),(\d+)", said["one tray"] or "")
+
+            if net:
+                mark = len(guest.seen)
+                click(int(net.group(1)), int(net.group(2)), width, height)
+                said["one quick asked"] = maybe("deskbar: quick settings asked for, from the tray",
+                                                "quick settings asked for from the tray", mark, 20)
+                said["one quick"] = maybe("wm: window Quick Settings at ", "quick settings' window",
+                                          mark, 30)
+                time.sleep(1)
+                guest.sendkey("esc")
+                time.sleep(1)
+                click(width // 2, height // 3, width, height)
+                time.sleep(1)
+
+            # A maximised Terminal, clear of the bar along the foot.
+            mark = len(guest.seen)
+            session.run("/Temporary/maximise.lua")
+            said["one max"] = maybe("wm: Terminal maximised at ", "the Terminal maximised over the one bar",
+                                    mark, 20)
+
+            # Upright on the left edge, the whole height with nothing above
+            # it, the tray at its foot; and the Terminal beside it.
+            mark = len(guest.seen)
+            session.run("setprop /Running/Deskbar/edge left")
+            said["one left"] = maybe("wm: the dock at ", "the one bar on the left edge", mark, 60)
+            time.sleep(2)
+            guest._read_available()
+            trays = re.findall(r"deskbar: the tray at ([^\n]*)", guest.seen[mark:])
+            said["one left tray"] = trays[-1] if trays else None
+            said["room one left"] = room(session)
+            mark = len(guest.seen)
+            session.run("/Temporary/maximise.lua")
+            said["one left max"] = maybe("wm: Terminal maximised at ",
+                                         "the Terminal maximised beside the one bar", mark, 20)
+
+            # Back along the foot and in the middle, and then the dock as
+            # it was before - step 5 takes the bar to the top from there.
+            mark = len(guest.seen)
+            session.run("setprop /Running/Deskbar/edge bottom")
+            said["one back"] = maybe("deskbar: one bar, along the foot", "the one bar along the foot again",
+                                     mark, 60)
+            time.sleep(2)
+            session.run("setprop /Running/Deskbar/align centre")
+            time.sleep(1)
+            mark = len(guest.seen)
+            session.run("setprop /Running/Deskbar/bar dock")
+            said["one to dock"] = maybe("deskbar: a dock, the whole width", "the dock again after the one bar",
+                                        mark, 60)
+            time.sleep(2)
+
+            session.run("/Temporary/close.lua Terminal")
+            time.sleep(1)
+
             # ---- 5: back to the top ----
             mark = len(guest.seen)
             said["top"] = session.run("setprop /Running/Deskbar/bar top").decode(errors="replace")
@@ -1366,6 +1546,119 @@ def main():
             fails.append("the whole-width dock was not along the foot: %r, %r"
                          % (said.get("whole"), said.get("along")))
 
+        # 4b: the alignment and the edge.
+        # `maybe` hands back the rest of the line after what it waited for,
+        # and for these lines that rest is empty: heard is "not None".
+        if said.get("start said") is None or (said.get("start kosmos") or (None,))[0] != PAD:
+            fails.append("the whole width lined up from the left did not put the Kosmos "
+                         "button at the dock's start: %r, the cell %r"
+                         % (said.get("start said"), said.get("start kosmos")))
+
+        if not (said.get("dock menu") or "").startswith("bottom edge: Position on Screen"):
+            fails.append("the right button past the dock's icons did not open its own menu "
+                         "with Position on Screen: %r" % said.get("dock menu"))
+
+        sides = {"left": 0, "right": width - DOCK_H}
+
+        for edge_, x_ in sides.items():
+            want = "%d,%d %dx%d, on the %s edge" % (x_, STRIP_H, DOCK_H, height - STRIP_H, edge_)
+
+            if (said.get("dock " + edge_) or "").strip() != want:
+                fails.append("the dock on the %s edge was not upright under the strip: %r, not %r"
+                             % (edge_, said.get("dock " + edge_), want))
+
+            r_ = said.get("room " + edge_)
+
+            if not r_ or (edge_ == "left" and r_[0] < DOCK_H) \
+               or (edge_ == "right" and r_[0] - WM_EDGE + r_[2] > width - DOCK_H):
+                fails.append("the room did not stop beside the dock on the %s edge: %r"
+                             % (edge_, r_))
+
+            m_ = re.match(r"(\d+),(\d+) (\d+)x(\d+)", said.get("max " + edge_) or "")
+            mx, mw = (int(m_.group(1)), int(m_.group(3))) if m_ else (None, None)
+
+            if mx is None or (edge_ == "left" and (mx != DOCK_H or mx + mw != width)) \
+               or (edge_ == "right" and (mx != 0 or mx + mw != width - DOCK_H)):
+                fails.append("a maximised Terminal went under the dock on the %s edge: %r"
+                             % (edge_, said.get("max " + edge_)))
+
+        # Upright and from its start, the Kosmos button is the top cell.
+        if (said.get("kosmos left") or (None,))[0] != PAD:
+            fails.append("upright, the Kosmos button was not at the dock's top: %r"
+                         % (said.get("kosmos left"),))
+
+        if said.get("back") is None or not said.get("centre kosmos") \
+           or said.get("centre kosmos")[0] <= PAD:
+            fails.append("back along the foot and in the middle, the Kosmos button did not "
+                         "move off the dock's start: %r, the cell %r"
+                         % (said.get("back"), said.get("centre kosmos")))
+
+        # 4c: the one bar.
+        one_at = re.match(r"(\d+),(\d+) (\d+)x(\d+)", said.get("one window") or "")
+
+        if not (said.get("one") or "").startswith("along the foot") or not one_at \
+           or tuple(int(v) for v in one_at.groups()) != (0, height - ONE_H, width, ONE_H):
+            fails.append("One bar did not give one bar the whole width along the foot, %d tall: "
+                         "%r, its window %r" % (ONE_H, said.get("one"), said.get("one window")))
+
+        r_ = said.get("room one")
+
+        if said.get("one strip") or not said.get("one strip gone") or not r_ or r_[1] != 0 \
+           or r_[1] + r_[3] > height - ONE_H:
+            fails.append("with the one bar there was a strip at the top, or the room did not run "
+                         "from the screen's top to the bar: a strip opened %r, the old one closed "
+                         "%r, the room %r" % (said.get("one strip"), said.get("one strip gone"), r_))
+
+        if (said.get("one kosmos") or (None,))[0] != ONE_PAD:
+            fails.append("from the left, the one bar's Kosmos button was not at its start: the cell %r"
+                         % (said.get("one kosmos"),))
+
+        clock_at = re.search(r"the clock at (\d+),(\d+) (\d+)x(\d+)", said.get("one tray") or "")
+
+        if not clock_at or int(clock_at.group(1)) + int(clock_at.group(3)) != width - TRAY_END \
+           or int(clock_at.group(2)) < height - ONE_H:
+            fails.append("the one bar's clock was not at its far end, in the bar: %r"
+                         % said.get("one tray"))
+
+        q_ = re.match(r"(\d+),(\d+) (\d+)x(\d+)", said.get("one quick") or "")
+
+        if said.get("one quick asked") is None or not q_ \
+           or int(q_.group(1)) + int(q_.group(3)) != width - 12 \
+           or int(q_.group(2)) + int(q_.group(4)) != height - ONE_H - 8:
+            fails.append("quick settings did not open from the one bar's tray, above the bar with "
+                         "its right edge at the tray: asked %r, the window %r"
+                         % (said.get("one quick asked"), said.get("one quick")))
+
+        m_ = re.match(r"(\d+),(\d+) (\d+)x(\d+)", said.get("one max") or "")
+
+        if not m_ or int(m_.group(1)) != 0 or int(m_.group(1)) + int(m_.group(3)) != width \
+           or int(m_.group(2)) + int(m_.group(4)) > height - ONE_H:
+            fails.append("a maximised Terminal went under the one bar along the foot: %r"
+                         % said.get("one max"))
+
+        if (said.get("one left") or "").strip() != "0,0 %dx%d, on the left edge" % (ONE_SIDE, height):
+            fails.append("the one bar on the left edge was not the whole height from the top, %d "
+                         "wide: %r" % (ONE_SIDE, said.get("one left")))
+
+        lclock = re.search(r"the clock at (\d+),(\d+) (\d+)x(\d+)", said.get("one left tray") or "")
+
+        if not lclock or int(lclock.group(2)) + int(lclock.group(4)) != height - TRAY_END \
+           or int(lclock.group(1)) < 0 or int(lclock.group(1)) + int(lclock.group(3)) > ONE_SIDE:
+            fails.append("upright on the left, the one bar's clock was not at its foot: %r"
+                         % said.get("one left tray"))
+
+        r_ = said.get("room one left")
+        m_ = re.match(r"(\d+),(\d+) (\d+)x(\d+)", said.get("one left max") or "")
+
+        if not r_ or r_[0] < ONE_SIDE or not m_ or int(m_.group(1)) != ONE_SIDE \
+           or int(m_.group(1)) + int(m_.group(3)) != width:
+            fails.append("the room or a maximised Terminal went under the one bar on the left: "
+                         "the room %r, the Terminal %r" % (r_, said.get("one left max")))
+
+        if said.get("one back") is None or said.get("one to dock") is None:
+            fails.append("the one bar did not come back along the foot, or the dock after it: %r, %r"
+                         % (said.get("one back"), said.get("one to dock")))
+
         whole = said.get("room whole")
 
         if not whole or not docked or whole[1] + whole[3] > height - DOCK_H \
@@ -1403,7 +1696,7 @@ def main():
     # Counted as the blocks above are: three every boot answers - the
     # look, the login items once, nothing dead - and each half's own.
     # (This said 58 for the whole while the blocks were 65.)
-    checks = 3 + (50 if part != 2 else 0) + (12 if part != 1 else 0)
+    checks = 3 + (50 if part != 2 else 0) + (32 if part != 1 else 0)
 
     if fails:
         print("FAIL: %d of %d checks on the dock%s:"
@@ -1434,7 +1727,12 @@ def main():
                 "filling the screen, centred leaving the desktop below it, and a "
                 "fit that is neither refused" % GAP)
     rest = ("the whole width along the foot, giving the gap back and its Kosmos "
-            "menu over its button; the bar at the "
+            "menu over its button; lined up from the left, upright down the left "
+            "and the right edges with the room and a maximised window beside it, "
+            "and back in the middle; the one bar along the foot with no strip at the "
+            "top, its Kosmos button at its start, its clock at its end, quick settings "
+            "from its tray, a maximised window clear of it, and upright on the left "
+            "edge; the bar at the "
             "top again with all the room back; Print Screen, Control Alt 1 and "
             "Super Shift 3 each saving a PNG of the screen into Captures, said "
             "and opened in Photo; the dock's "

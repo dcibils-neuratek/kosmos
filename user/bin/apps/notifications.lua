@@ -247,7 +247,8 @@ local function banners()
     local sw = screen and (screen:size()) or 1920
     local top = tonumber(wa.y) or 32
 
-    return sw - 16 + EDGE - w, top + 10 - EDGE
+    -- Beside a dock on the right edge, not under it (`wa.right`).
+    return sw - (tonumber(wa.right) or 0) - 16 + EDGE - w, top + 10 - EDGE
   end
 
   local function stack_h()
@@ -471,7 +472,25 @@ local function history()
 
   local top = (tonumber(wa.y) or 32) + 8
   local ph = math.max(240, (tonumber(wa.h) or (sh - 40)) - 16)
-  local px = sw - 12 - PW
+  local px = sw - (tonumber(wa.right) or 0) - 12 - PW
+
+  --
+  -- **From the one bar's tray** (`docs/dockposition.html`, *What a click
+  -- does*): where the clock or the bell is says where it opens - its foot
+  -- on the anchor, beside a bar on a side and above one along the foot -
+  -- given on the command line by the Deskbar that opened it, or asked of
+  -- the Deskbar once when something else did. Nothing when there is no
+  -- one bar, and it opens under the strip as it always has.
+  --
+  local dock = use("/Kosmos/Libraries/dock.lua")
+  local edge, ax, ay = dock.read_from(args)
+
+  if not edge then edge, ax, ay = dock.read_from(fs.read("/Running/Deskbar/tray")) end
+
+  if edge then
+    ph = math.max(240, math.min(ph, ay - top))
+    px, top = dock.popup_at(edge, ax, ay, PW, ph, sw, sh)
+  end
 
   local win = ui.window{ title = HISTORY, w = PW, h = ph, x = px, y = top,
                          popup = true }

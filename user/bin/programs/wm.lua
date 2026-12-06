@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: server
--- kosmos: needs processes screen network audio camera midi bluetooth profile keyring tiles keyring-mail keyring-irc windowserver sharing pad vpn lock login ssh sshclient
+-- kosmos: needs processes screen network audio camera midi bluetooth profile keyring tiles keyring-mail keyring-irc keyring-wifi windowserver sharing pad vpn lock login ssh sshclient
 --
 -- `network` is here so the desktop can *pass it on*. The kernel refuses a
 -- spawn that hands over authority the parent does not hold, so without this
@@ -1724,6 +1724,31 @@ local reserved_top = 0
 -- from what a maximised window may cover. Nought with no dock.
 --
 local reserved_bottom = 0
+
+--
+-- **And at either side** (Diego, 6 December 2026: "like macos, we could
+-- have the dock position on to the side of the screen?";
+-- `docs/dockposition.html`): a dock standing upright down the left or the
+-- right edge takes its width - and when it floats, the gap either side of
+-- it - from what a maximised or snapped window may cover. Nought with no
+-- dock there, which is every desktop but one.
+--
+--
+-- One table rather than a local each: the main chunk is near Lua's two
+-- hundred locals, and these are one idea - the docks and the room they
+-- take at the sides.
+--
+local docks = { left = 0, right = 0 }
+
+--
+-- **Which strips are the dock**: one along the foot, or one upright down a
+-- side - `strip = "bottom"`, `"left"` or `"right"`. Each is drawn in front
+-- of every window and takes the room at its edge; the strip across the top
+-- is the other kind, the menu bar's place.
+--
+function docks.is(win)
+  return win.strip == "bottom" or win.strip == "left" or win.strip == "right"
+end
 -- A floating dock's distance from the edge, in points: a tenth of its
 -- height, as macOS's dock has it (Diego, 3 October, with a picture of his:
 -- "the whitespace from the bottom of the screen to the dock should be half
@@ -1756,6 +1781,30 @@ local function place_bottom(win)
   win.y = H - win.h - gap
 end
 
+-- The room a dock on a side takes: its width, and the gap either side of
+-- it when it floats - `bottom_room` turned on its side.
+function docks.side_room(win)
+  return win.w + (win.floating and scale.px(DOCK_GAP) * 2 or 0)
+end
+
+--
+-- Where a dock on a side goes: against its edge, or `DOCK_GAP` in from it
+-- when it floats; and down from under the strip at the top - the whole
+-- height that leaves, or centred in it when it floats.
+--
+function docks.place_side(win)
+  local gap = win.floating and scale.px(DOCK_GAP) or 0
+  local room = H - reserved_top
+
+  win.x = (win.strip == "left") and gap or (W - win.w - gap)
+  win.y = win.floating and (reserved_top + math.max(0, (room - win.h) // 2)) or reserved_top
+end
+
+-- Wherever a dock goes, by its edge.
+function docks.place(win)
+  if win.strip == "bottom" then place_bottom(win) else docks.place_side(win) end
+end
+
 --
 -- **The order windows are drawn and pressed in**: the stack, and the dock
 -- in front of all of it. It is not moved to the top of the stack, because
@@ -1770,7 +1819,7 @@ function OUT.order()
   local dock, tips = false, false
 
   for _, w in ipairs(windows) do
-    if w.strip == "bottom" then dock = true end
+    if docks.is(w) then dock = true end
     if w.tip then tips = true end
   end
 
@@ -1779,11 +1828,11 @@ function OUT.order()
   local n = 0
 
   for i, w in ipairs(windows) do
-    if w.strip ~= "bottom" and not w.tip then n = n + 1; drawing_order[n] = i end
+    if not docks.is(w) and not w.tip then n = n + 1; drawing_order[n] = i end
   end
 
   for i, w in ipairs(windows) do
-    if w.strip == "bottom" then n = n + 1; drawing_order[n] = i end
+    if docks.is(w) then n = n + 1; drawing_order[n] = i end
   end
 
   -- And the tips and banners in front of even the dock: a name over one
@@ -1801,6 +1850,17 @@ local function top_limit()
   return reserved_top
 end
 
+-- How far in from the left a maximised or snapped window starts: a dock on
+-- the left edge's room, or nought.
+function docks.left_limit()
+  return docks.left
+end
+
+-- The room's width: the screen less a dock on either side.
+function docks.room_width()
+  return W - docks.left - docks.right
+end
+
 --
 -- **How high this window may go**: its tab's height below the strip, or
 -- right up to the strip when it has no tab (`win.headed`) - its header is
@@ -1816,7 +1876,7 @@ end
 -- with them.
 --
 function OUT.room(win)
-  return W, H - reserved_top - reserved_bottom
+  return docks.room_width(), H - reserved_top - reserved_bottom
 end
 
 --
@@ -2166,7 +2226,7 @@ function OUT.open_kosmos_menu()
 
   -- The dock's Kosmos button when there is one, the bar's otherwise.
   for _, win in ipairs(windows) do
-    if win.strip == "bottom" then to = win break end
+    if docks.is(win) then to = win break end
     if win.strip and not to then to = win end
   end
 
@@ -2665,7 +2725,7 @@ local function stamp_now()
     stamp_made.one, stamp_made.two = stamp, OUT.stamp_machine
   end
 
-  local x, lift = W - w - 10, 0
+  local x, lift = W - docks.right - w - 10, 0
 
   for _, win in ipairs(windows) do
     if win.strip == "bottom" and not win.hidden and win.x + win.w > x - 10 then
@@ -3006,7 +3066,7 @@ local function maximise(win)
   local was = { x = win.x, y = win.y, w = win.w, h = win.h }
 
   damage_window(win)
-  win.x, win.y = 0, OUT.top_of(win)
+  win.x, win.y = docks.left_limit(), OUT.top_of(win)
 
   if not resize_window(win, OUT.maximised(win)) then
     win.x, win.y = was.x, was.y
@@ -3095,8 +3155,8 @@ end
 --
 function OUT.magnet_rect(zone)
   local g = scale.px(magnet.gap)
-  local x0, y0 = 0, top_limit()
-  local rw, rh = W, H - reserved_top - reserved_bottom
+  local x0, y0 = docks.left_limit(), top_limit()
+  local rw, rh = docks.room_width(), H - reserved_top - reserved_bottom
 
   if zone == "whole" then return x0, y0, rw, rh end
 
@@ -3239,7 +3299,7 @@ function OUT.magnet_key(what)
 
   if what == "middle" then
     damage_window(win)
-    win.x = math.max(0, (W - win.w) // 2)
+    win.x = math.max(docks.left_limit(), docks.left_limit() + (docks.room_width() - win.w) // 2)
     win.y = math.max(y0, y0 + (rh - win.h) // 2)
     damage_window(win)
     post(win, { type = "moved", x = win.x, y = win.y })
@@ -3300,14 +3360,36 @@ local fit_backdrop            -- below: the backdrop follows this number
 
 local function recount_strips()
   local was_bottom = reserved_bottom
+  local was_top = reserved_top
 
   reserved_top, reserved_bottom = 0, 0
+  docks.left, docks.right = 0, 0
 
   for _, w in ipairs(windows) do
     if w.strip == "top" and not w.hidden then
       reserved_top = w.h
     elseif w.strip == "bottom" and not w.hidden then
       reserved_bottom = bottom_room(w)
+    elseif w.strip == "left" and not w.hidden then
+      docks.left = docks.side_room(w)
+    elseif w.strip == "right" and not w.hidden then
+      docks.right = docks.side_room(w)
+    end
+  end
+
+  --
+  -- A dock on a side hangs from under the strip at the top, so the strip
+  -- coming, going or changing height moves it - which a dock at the bottom
+  -- never needs.
+  --
+  if reserved_top ~= was_top then
+    for _, w in ipairs(windows) do
+      if (w.strip == "left" or w.strip == "right") and not w.hidden then
+        damage_window(w)
+        docks.place_side(w)
+        damage_window(w)
+        post(w, { type = "moved", x = w.x, y = w.y })
+      end
     end
   end
 
@@ -3404,21 +3486,30 @@ end
 -- icon sizes (`roadmap.md` 5za): the first one opened 32 pixels above the
 -- pointer, over the Deskbar.
 --
+--
+-- **And beside a dock on a side** (`docs/dockposition.html`): the desktop
+-- starts after a dock on the left and stops before one on the right, so
+-- its icons - on the right, in round tiles - are never under it. A dock at
+-- the bottom floats over the desktop as it always has.
+--
 function fit_backdrop()
+  local x0, rw = docks.left_limit(), docks.room_width()
+
   for _, w in ipairs(windows) do
-    if w.backdrop and (w.y ~= reserved_top or w.h ~= H - reserved_top) then
-      local was = w.y
+    if w.backdrop and (w.y ~= reserved_top or w.h ~= H - reserved_top
+                       or w.x ~= x0 or w.w ~= rw) then
+      local was_x, was = w.x, w.y
 
       damage_window(w)
-      w.y = reserved_top
+      w.x, w.y = x0, reserved_top
 
-      if swap_surface(w, W, H - reserved_top) then
-        print(("wm: the desktop is below the strip, at 0,%d %dx%d")
-              :format(w.y, w.w, w.h))
+      if swap_surface(w, rw, H - reserved_top) then
+        print(("wm: the desktop is below the strip, at %d,%d %dx%d")
+              :format(w.x, w.y, w.w, w.h))
 
-        if w.y ~= was then post(w, { type = "moved", x = w.x, y = w.y }) end
+        if w.y ~= was or w.x ~= was_x then post(w, { type = "moved", x = w.x, y = w.y }) end
       else
-        w.y = was
+        w.x, w.y = was_x, was
       end
     end
   end
@@ -3747,7 +3838,8 @@ handlers.open = function(req, who, cap)
   end
 
   local strip = req.strip == "top" or req.strip == "bottom"
-  local room_w = strip and W or (W - 8)
+                or req.strip == "left" or req.strip == "right"
+  local room_w = strip and W or (docks.room_width() - 8)
   local room_h = strip and H or (H - reserved_top - 8 - reserved_bottom)
 
   --
@@ -3766,7 +3858,7 @@ handlers.open = function(req, who, cap)
   -- with its header.
   --
   if req.maximised and OUT.wants_head(req) and theme.title_bars == false then
-    room_w, room_h = W, H - reserved_top - reserved_bottom
+    room_w, room_h = docks.room_width(), H - reserved_top - reserved_bottom
   end
 
   local w_ = math.min(math.max(tonumber(req.w) or 320, floor), room_w)
@@ -3782,7 +3874,7 @@ handlers.open = function(req, who, cap)
   -- starts after it or goes away.
   --
   if req.backdrop then
-    w_, h_ = W, H - reserved_top
+    w_, h_ = docks.room_width(), H - reserved_top
   end
 
   --
@@ -3837,6 +3929,11 @@ handlers.open = function(req, who, cap)
                         or req.kind == "menu" or req.backdrop)
   local foot = H - (ordinary and reserved_bottom or 0)
 
+  -- And between the docks at either side, the same way: an ordinary
+  -- window opens in the room a dock on a side leaves.
+  local left_in = ordinary and docks.left or 0
+  local right_in = W - (ordinary and docks.right or 0)
+
   local win = {
     handle  = next_handle,
     title   = tostring(req.title or "window"),
@@ -3851,9 +3948,10 @@ handlers.open = function(req, who, cap)
     -- actually available rather than half a strip too high.
     --
     x       = req.centre
-              and math.max(OUT.EDGE, (W - w_) // 2)
-              or math.min(math.max(tonumber(req.x) or 40, OUT.EDGE),
-                          W - w_ - OUT.EDGE),
+              and math.max(left_in + OUT.EDGE, left_in + (right_in - left_in - w_) // 2)
+              or math.max(left_in + OUT.EDGE,
+                          math.min(math.max(tonumber(req.x) or 40, OUT.EDGE),
+                                   right_in - w_ - OUT.EDGE)),
     y       = req.centre
               and math.max(top_limit(),
                            top_limit() + (foot - top_limit() - h_) // 2)
@@ -4022,7 +4120,7 @@ handlers.open = function(req, who, cap)
   -- maximise uses, over whatever is there, which is the point of it.
   --
   if req.maximised and not req.fullscreen and not req.backdrop and req.strip ~= "top" then
-    win.x, win.y = 0, OUT.top_of(win)
+    win.x, win.y = docks.left_limit(), OUT.top_of(win)
   end
 
   if req.kind ~= "menu" and not req.backdrop and req.strip ~= "top"
@@ -4111,7 +4209,7 @@ handlers.open = function(req, who, cap)
       -- no search here counts, and the order is what it was.
       --
       local top = top_limit()
-      local midx = OUT.EDGE + (W - OUT.EDGE * 2) // 2
+      local midx = left_in + OUT.EDGE + (right_in - left_in - OUT.EDGE * 2) // 2
       local midy = top + (foot - OUT.EDGE - top) // 2
 
       local placed = false
@@ -4151,11 +4249,11 @@ handlers.open = function(req, who, cap)
         return true
       end
 
-      for _, slot in ipairs({ { OUT.EDGE, top }, { OUT.EDGE, midy },
+      for _, slot in ipairs({ { left_in + OUT.EDGE, top }, { left_in + OUT.EDGE, midy },
                               { midx, midy }, { midx, top } }) do
         -- Pulled back to fit rather than skipped: a window taller than half
         -- the screen still belongs in the left half of it.
-        local x = math.min(slot[1], W - OUT.EDGE - win.w)
+        local x = math.max(left_in + OUT.EDGE, math.min(slot[1], right_in - OUT.EDGE - win.w))
         local y = math.min(slot[2], foot - OUT.EDGE - win.h)
 
         if x >= OUT.EDGE and y >= top and slot_ok(x, y) then
@@ -4249,7 +4347,7 @@ handlers.open = function(req, who, cap)
   if req.backdrop then
     win.backdrop = true
     win.pinned = true
-    win.x, win.y = 0, reserved_top
+    win.x, win.y = docks.left_limit(), reserved_top
   end
 
   --
@@ -4290,6 +4388,27 @@ handlers.open = function(req, who, cap)
     reserved_bottom = bottom_room(win)
     bottom_changed(was)
     fit_backdrop()
+  end
+
+  --
+  -- **And one upright down a side** (`docs/dockposition.html`): the dock
+  -- on the left or the right edge, under the strip at the top - the whole
+  -- height that leaves, or floating in the middle of it. Pinned and in
+  -- front as the bottom one is, and its width taken from the room at that
+  -- side, so a maximised or snapped window stops beside it.
+  --
+  if req.strip == "left" or req.strip == "right" then
+    win.strip = req.strip
+    win.pinned = true
+    win.floating = req.floating == true or nil
+    docks.place_side(win)
+
+    -- Set here, as the bottom one's is: it is not in `windows` yet.
+    if win.strip == "left" then docks.left = docks.side_room(win) else docks.right = docks.side_room(win) end
+    fit_backdrop()
+
+    print(("wm: the dock at %d,%d %dx%d, on the %s edge"):format(win.x, win.y, win.w, win.h,
+          win.strip))
   end
 
   --
@@ -6139,10 +6258,11 @@ handlers.resize = function(req)
                 tonumber(req.h) and scale.px(tonumber(req.h), pct) or win.h)
 
   -- A dock that changes width stays centred, and keeps its place above the
-  -- edge (`place_bottom`).
-  if win.strip == "bottom" then
+  -- edge (`place_bottom`) - or, on a side, a dock that changes height stays
+  -- in the middle of the room under the strip (`place_side`).
+  if docks.is(win) then
     damage_window(win)
-    place_bottom(win)
+    docks.place(win)
     damage_window(win)
     print(("wm: the dock at %d,%d %dx%d"):format(win.x, win.y, win.w, win.h))
 
@@ -6396,9 +6516,11 @@ handlers.maximise = function(req)
 
   local done = maximise(win)
 
+  -- Where it went, said, so a harness can hold a maximised window to the
+  -- room a dock leaves (`run_dock.py`).
   if done then
-    print(("wm: %s %s"):format(tostring(win.title),
-          win.restore and "maximised" or "restored"))
+    print(("wm: %s %s at %d,%d %dx%d"):format(tostring(win.title),
+          win.restore and "maximised" or "restored", win.x, win.y, win.w, win.h))
   end
 
   return { ok = done, maximised = win.restore ~= nil }
@@ -7007,12 +7129,20 @@ end
 -- could open (Diego, 10 October: "the app launcher takes like a full second
 -- to show"). Nothing when the bar is across the top.
 --
+--
+-- **On a side** the anchor is the top of the dock's inner edge - its right
+-- edge on the left, its left edge on the right - and `edge` says which, so
+-- the launcher opens its grid beside the dock rather than above it
+-- (`launchgrid.panel`). `edge` is "bottom" for the dock along the foot.
+--
 handlers.dock = function()
   for _, win in ipairs(windows) do
-    if win.strip == "bottom" then
+    if docks.is(win) then
       local pct = win.pct or scale.pct
+      local x = (win.strip == "left" and win.x + win.w) or (win.strip == "right" and win.x)
+                or (win.x + win.w // 2)
 
-      return { ok = true, x = scale.pt(win.x + win.w // 2, pct), y = scale.pt(win.y, pct) }
+      return { ok = true, x = scale.pt(x, pct), y = scale.pt(win.y, pct), edge = win.strip }
     end
   end
 
@@ -7022,14 +7152,21 @@ end
 handlers.workarea = function(req)
   -- Asked by a window that will have its header for a title bar, in a look
   -- where it will: no tab and no border to leave room for (`OUT.room`).
+  --
+  -- `left` and `right` are the room a dock on a side takes there, so what
+  -- places itself against an edge of the screen - quick settings and the
+  -- notifications at the right - can stop beside it.
+  --
   if req and req.header == true and theme.title_bars == false then
-    return { ok = true, x = 0, y = reserved_top, w = W,
-             h = H - reserved_top - reserved_bottom, headed = true }
+    return { ok = true, x = docks.left_limit(), y = reserved_top, w = docks.room_width(),
+             h = H - reserved_top - reserved_bottom, headed = true,
+             left = docks.left, right = docks.right }
   end
 
   local w, h = OUT.maximised()
 
-  return { ok = true, x = OUT.EDGE, y = top_limit(), w = w, h = h }
+  return { ok = true, x = docks.left_limit() + OUT.EDGE, y = top_limit(), w = w, h = h,
+           left = docks.left, right = docks.right }
 end
 
 --
@@ -7560,7 +7697,13 @@ function scale.rescale(pct)
       win.pct = pct
       damage_window(win)
 
-      if win.strip then
+      if win.strip == "left" or win.strip == "right" then
+        -- Upright: both its sides kept in points, and placed again at its
+        -- edge, under the strip once the strip has been counted below.
+        swap_surface(win, scale.px(scale.pt(win.w, old), pct),
+                     scale.px(scale.pt(win.h, old), pct))
+        docks.place_side(win)
+      elseif win.strip then
         swap_surface(win, (win.strip == "bottom" and win.floating)
                           and scale.px(scale.pt(win.w, old), pct) or W,
                      scale.px(scale.pt(win.h, old), pct))
@@ -8493,7 +8636,7 @@ function OUT.hover_dock(x, y, skip)
   for i = #windows, 1, -1 do
     local d = windows[i]
 
-    if d.strip == "bottom" and d.tracking and d ~= skip then
+    if docks.is(d) and d.tracking and d ~= skip then
       local inside = not d.hidden and x >= d.x and x < d.x + d.w
                      and y >= d.y and y < d.y + d.h
 
@@ -8590,7 +8733,7 @@ local function window_at(x, y)
   for i = #windows, 1, -1 do
     local win = windows[i]
 
-    if win.strip == "bottom" and not win.hidden
+    if docks.is(win) and not win.hidden
        and x >= win.x and x < win.x + win.w and y >= win.y and y < win.y + win.h then
       return win, win.x, win.y
     end

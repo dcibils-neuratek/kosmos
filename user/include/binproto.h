@@ -61,24 +61,26 @@
  * tree: a name anywhere in Kosmos may be sixty-four characters, and a store
  * that held fewer would be the one place that broke it.
  *
- * The assert below still holds at 64: 1488 / 64 is 23 names to a listing
+ * The assert below still holds at 64: 1376 / 64 is 21 names to a listing
  * reply, against the sixteen it asks for - 1792 and 28 until a title took
  * thirty-two bytes of it (3 October 2026), 1760 and 27 until `needs` took
  * sixteen words rather than eight (8 October), 1632 and 25 until it took
  * twenty (30 November: the window manager hands on `login` as well), and
  * 1568 and 24 until an application's line about itself took eighty
  * (4 December, `docs/welcome.md` W3), and 1488 and 23 until what it copies
- * and pastes took twenty-four each (5 December, `docs/clipboard.md` C2).
+ * and pastes took twenty-four each (5 December, `docs/clipboard.md` C2),
+ * and 1440 and 22 until `needs` took twenty-four words (6 December: the
+ * window manager hands on the keyring's `wifi` door as well).
  */
 #define BIN_NAME_MAX    64u
 #define BIN_WORD_MAX    16u       /* a kind, a section, one `needs` word */
-#define BIN_NEEDS_MAX   20u       /* authorities one program may declare */
+#define BIN_NEEDS_MAX   24u       /* authorities one program may declare */
 #define BIN_ICON_MAX    32u       /* `notifications` is thirteen */
 #define BIN_OPENS_MAX   40u       /* `kosmos: opens`, a line of types */
 #define BIN_TITLE_MAX   32u       /* `kosmos: name`, "This Machine" */
 #define BIN_ABOUT_MAX   80u       /* `kosmos: about`, one line */
 #define BIN_EDIT_MAX    24u       /* `kosmos: copies` / `pastes`, a line of kinds */
-#define BIN_CHUNK     1440u       /* source bytes, or 22 names, per reply */
+#define BIN_CHUNK     1376u       /* source bytes, or 21 names, per reply */
 
 struct bin_request {
     uint32_t op;

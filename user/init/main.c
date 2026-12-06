@@ -122,7 +122,8 @@ void windowserver_server(long endpoint, long console_ep, long gpu_ep);
 void keyring_server(long smb_door, long manage_door, long disk, long devices,
                     long console, long mail_door, long sharing_door, long vpn_door,
                     long lock_door, long login_door, long ssh_door,
-                    long bluetooth_door, long sshclient_door, long irc_door);
+                    long bluetooth_door, long sshclient_door, long irc_door,
+                    long wifi_door);
 
 /* /Notifications (`roadmap.md`, *Notifications*): its own endpoint, the
  * console's to say what it was told, and the page its numbering is kept in
@@ -2019,7 +2020,8 @@ int main(unsigned long arg)
                        kosmos_cap_check(10) == 0 ? 10 : -1,
                        kosmos_cap_check(11) == 0 ? 11 : -1,
                        kosmos_cap_check(12) == 0 ? 12 : -1,
-                       kosmos_cap_check(13) == 0 ? 13 : -1);
+                       kosmos_cap_check(13) == 0 ? 13 : -1,
+                       kosmos_cap_check(14) == 0 ? 14 : -1);
     }
 
     if (arg == ROLE_TILES) {

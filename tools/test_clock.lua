@@ -143,6 +143,15 @@ for _, case in ipairs {
         ("%s seconds up are %q, not %q"):format(case[1], case[2], clock.span(case[1])))
 end
 
+-- The date in figures, as the one bar's tray writes it: day first, two
+-- figures each, and the year whole or left off.
+do
+  local t = clock.at(1765000000, 0)          -- 6 December 2025, 05:46 UTC
+
+  check(clock.figures(t) == "06/12/2025", "the date in figures is " .. clock.figures(t))
+  check(clock.figures(t, false) == "06/12", "without the year it is " .. clock.figures(t, false))
+end
+
 if failed == 0 then
   print(("PASS: %d checks on the local time of a moment (UTC and west of "
          .. "it, across midnight, now, and none; the calendar both ways, the "

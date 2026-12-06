@@ -1563,6 +1563,10 @@ SUITES = [
     # the switch - driven by the pointer, over btsim.
     Suite("x86-btapp", ["python3", "tools/run_btapp.py", X86]),
     Suite("x86-wifi", ["python3", "tools/run_wifi.py", X86]),
+    # Wi-Fi's window (`docs/wifi.md` W9a): Network's Wi-Fi page over
+    # wifisim - joined, refused, remembered in the keyring, forgotten - and
+    # the Deskbar's arcs and their list.
+    Suite("x86-wifi-window", ["python3", "tools/run_wifi.py", X86, "--window"]),
 
     # The Game Kit's rasterizer against the portable one it was ported
     # from: every primitive, both ways, and all 368,640 pixels compared

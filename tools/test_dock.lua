@@ -184,10 +184,141 @@ do
         .. a[1].x .. "/" .. b[1].x .. ", " .. a[10].x .. "/" .. b[10].x)
 end
 
+-- The dock's edge and alignment (`docs/dockposition.html`): the words read
+-- back, a point turned into a place along the dock and a distance into it
+-- on every edge, the Kosmos button a square cell upright, and the row from
+-- its start or in the middle.
+do
+  dock.sized("medium")
+
+  check(dock.edge("left") == "left" and dock.edge("right") == "right"
+        and dock.edge("top") == "bottom" and dock.edge(nil) == "bottom",
+        "an edge that is not bottom, left or right was not read as bottom")
+  check(dock.align("start") == "start" and dock.align("left") == "centre"
+        and dock.align(nil) == "centre", "an alignment that is not start was not read as centre")
+
+  check(dock.along("bottom", 30, 7) == 30 and dock.along("left", 30, 7) == 7
+        and dock.along("right", 30, 7) == 7, "a point was not along the dock")
+
+  -- Into the dock from its inner edge: the screen's edge is the far side.
+  check(dock.away("bottom", 5, 12, 400, 60) == 12, "the bottom dock's own y was changed")
+  check(dock.away("left", 0, 9, 60, 400) == 60 and dock.away("left", 60, 9, 60, 400) == 0
+        and dock.away("left", 160, 9, 60, 400) == -100,
+        "on the left, the screen's edge was not the dock's foot, or a drag off it not above it")
+  check(dock.away("right", 60, 9, 60, 400) == 60 and dock.away("right", -100, 9, 60, 400) == -100,
+        "on the right, the screen's edge was not the dock's foot, or a drag off it not above it")
+
+  local row = dock.items({ "tracker", "terminal" }, {}, function() return "app" end)
+  local flat = dock.layout(row, 60)
+  local kosmos_flat = row[1].w
+  local tall = dock.layout(row, 60, true)
+
+  check(row[1].w == dock.CELL and kosmos_flat > dock.CELL and tall == flat - (kosmos_flat - dock.CELL),
+        "upright, the Kosmos button was not a square cell: " .. row[1].w)
+
+  check(dock.offset("start", 1000, tall, false) == 0, "from its start, the row did not begin at it")
+  check(dock.offset("centre", 1000, tall, false) == (1000 - tall) // 2, "in the middle, the row was not centred")
+  check(dock.offset("start", tall, tall, true) == 0 and dock.offset("centre", tall, tall, true) == 0,
+        "a floating dock lined itself up")
+end
+
+-- The one bar (`docs/dockposition.html`, *One bar and no strip*): its own
+-- size, as drawn; its tray at the far end - a row and the clock along the
+-- foot, two columns over the clock upright - and the room it leaves the
+-- cells; a press on it; where what it opens is anchored and put; and the
+-- anchor in words, there and back.
+do
+  dock.one_bar()
+
+  check(dock.H == 52 and dock.SIDE == 76 and dock.CELL == 40 and dock.GAP == 6 and dock.PAD == 8
+        and dock.ICON == 32 and dock.KOSMOS_H == 40,
+        "the one bar is not 52 tall, 76 wide, a cell 40 every 46, 8 from the end")
+
+  -- Square, the Kosmos button is a cell like the rest: 8 in, every 46.
+  local row = dock.items({ "tracker", "terminal" }, {}, function() return "app" end)
+
+  dock.layout(row, 60, true)
+  check(row[1].x == 8 and row[2].x == 8 + 46 and row[3].x == 8 + 92,
+        ("the one bar's cells are not every 46 from 8: %d, %d, %d"):format(row[1].x, row[2].x, row[3].x))
+
+  -- Along the foot of a 1440-wide screen: three pieces 19, 19 and 45 wide,
+  -- a clock 80 wide in a 16-pixel face.
+  local t = dock.tray("bottom", 1440, 52, { 19, 19, 45 }, 80, 16, 19)
+
+  check(t.clock.x + t.clock.w == 1440 - 10 and t.clock.w == 96 and t.clock.h == 40
+        and t.clock.y == 6, ("the clock is not 10 from the far end, the time over the date: %d,%d %dx%d")
+                            :format(t.clock.x, t.clock.y, t.clock.w, t.clock.h))
+  check(t.icons.x + t.icons.w == t.clock.x - 12 and t.icons.w == 16 + 19 + 19 + 45 + 20
+        and t.icons.h == 31, ("the indicators are not 12 before the clock in a row: %d %dx%d")
+                             :format(t.icons.x, t.icons.w, t.icons.h))
+  check(t.pieces[1].x == t.icons.x + 8 and t.pieces[2].x == t.pieces[1].x + 29
+        and t.pieces[3].x == t.pieces[2].x + 29 and t.pieces[1].y == (52 - 19) // 2,
+        "the indicators are not left to right, 10 between each")
+  check(t.start == t.icons.x and dock.tray_room(t) == t.icons.x - 12,
+        "the cells' room does not end a gap before the tray")
+  check(dock.offset("centre", dock.tray_room(t), 200, false) == (dock.tray_room(t) - 200) // 2,
+        "centred, the one bar's cells are not centred in the room the tray leaves")
+
+  -- A press: the clock, an indicator - half the gap counts - or nothing.
+  check(dock.tray_hit(t, t.clock.x + 3, 26) == "clock", "a press on the clock was not the clock")
+  check(dock.tray_hit(t, t.pieces[2].x + 2, 26) == 2 and dock.tray_hit(t, t.pieces[2].x - 4, 26) == 2
+        and dock.tray_hit(t, t.pieces[2].x - 6, 26) == 1, "a press was not the indicator under it")
+  check(dock.tray_hit(t, t.icons.x - 20, 26) == nil and dock.tray_hit(t, 30, 26) == nil,
+        "a press off the tray hit something in it")
+
+  -- Upright, 76 wide and 900 tall: two columns, the clock at the foot.
+  local u = dock.tray("left", 76, 900, { 19, 19, 19, 19, 19 }, 40, 16, 19)
+
+  check(u.clock.y + u.clock.h == 900 - 10 and u.clock.x == (76 - 56) // 2,
+        ("upright, the clock is not 10 above the foot, centred: %d,%d %dx%d")
+        :format(u.clock.x, u.clock.y, u.clock.w, u.clock.h))
+  check(u.icons.w == 64 and u.icons.x == 6 and u.icons.y + u.icons.h == u.clock.y - 8
+        and u.icons.h == 3 * 19 + 2 * 9 + 12, "upright, the indicators are not two columns over the clock")
+  check(u.pieces[2].x == u.pieces[1].x + 29 and u.pieces[3].x == u.pieces[1].x
+        and u.pieces[3].y == u.pieces[1].y + 28 and u.pieces[5].y == u.pieces[1].y + 56,
+        "upright, the indicators do not run left to right and down")
+  check(u.start == u.icons.y, "upright, the tray does not begin at the indicators' top")
+  check(dock.tray("right", 76, 900, {}, 200, 16, 19).clock.w == 76,
+        "upright, a clock wider than the column was not held to it")
+
+  -- Anchored at the bar's edge, and a panel put there and on the screen.
+  check(select(1, dock.tray_anchor("bottom", 0, 1388, 1720, 52)) == 1708
+        and select(2, dock.tray_anchor("bottom", 0, 1388, 1720, 52)) == 1380,
+        "along the foot, the anchor is not 12 in from the end and 8 above the bar")
+  local ax, ay = dock.tray_anchor("left", 0, 0, 76, 1440)
+
+  check(ax == 84 and ay == 1428, "on the left, the anchor is not 8 beside the bar and 12 above its foot")
+  ax, ay = dock.tray_anchor("right", 1644, 0, 76, 1440)
+  check(ax == 1636 and ay == 1428, "on the right, the anchor is not 8 beside the bar")
+
+  local px, py = dock.popup_at("bottom", 1708, 1380, 380, 300, 1720, 1440)
+
+  check(px == 1328 and py == 1080, "above the bar, a panel's right edge and foot are not on the anchor")
+  px, py = dock.popup_at("left", 84, 1428, 380, 300, 1720, 1440)
+  check(px == 84 and py == 1128, "beside the left bar, a panel's left edge is not on the anchor")
+  px, py = dock.popup_at("left", 84, 100, 380, 300, 1720, 1440)
+  check(py == 0, "a panel taller than the room above its anchor left the screen")
+
+  -- The anchor in words, and back; anything else is nothing.
+  local words = dock.from_words("left", 84, 1428)
+  local e, x, y = dock.read_from("wifi " .. words)
+
+  check(words == "--from left,84,1428" and e == "left" and x == 84 and y == 1428,
+        "the anchor did not come back from its words: " .. words)
+  check(dock.read_from("") == nil and dock.read_from(nil) == nil
+        and dock.read_from("--from top,1,2") == nil and dock.read_from("panel") == nil,
+        "words that are not an anchor were read as one")
+
+  -- And a dock's size after it puts the gap and the ends back.
+  dock.sized("medium")
+  check(dock.GAP == 4 and dock.PAD == 10 and dock.H == 60, "a size after the one bar kept its gap or ends")
+end
+
 if fails == 0 then
   print(("PASS: %d checks on the dock's arithmetic (names, the cells for what is pinned "
-         .. "and what runs, where each goes, what a press hit and what it does, and "
-         .. "the dock arranged by hand - pinned, moved, kept, taken out, let go - and magnified under the pointer)."):format(checks))
+         .. "and what runs, where each goes, what a press hit and what it does, "
+         .. "the dock arranged by hand - pinned, moved, kept, taken out, let go - magnified under the pointer, "
+         .. "on each edge and alignment, and the one bar's size, tray and anchor)."):format(checks))
   os.exit(0)
 end
 

@@ -66,8 +66,13 @@ struct wifi_network {
     uint8_t  channel;
     int8_t   rssi;                      /* dBm */
     uint8_t  bssid[6];
-    uint8_t  reserved[2];
+    uint8_t  flags;                     /* WIFI_NET_* */
+    uint8_t  reserved;
 };
+
+/* A router offering WPA3 beside WPA2, joined over WPA2 (the Network
+ * window's "WPA2/WPA3, joined over WPA2", `docs/wifi.html`). */
+#define WIFI_NET_MIXED  1u
 
 struct wifi_reply {
     uint32_t error;                     /* WIFI_OK, or why not */

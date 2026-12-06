@@ -53,12 +53,38 @@ dock.RADIUS   = 18      -- the dock's own corners: `theme.radius.float`
 -- "a window's (`theme.CORNER`)", which was true for one morning on 8
 -- October while the corner was 18; it went back to 10 that afternoon.
 --
+--
+-- Each size says its gap and its ends as well, though they are the same at
+-- every size, so taking one after the one bar's (`dock.one_bar`) puts all
+-- of them back.
+--
 dock.SIZES = {
-  small  = { H = 52, ICON = 30, CELL = 42, KOSMOS_H = 36, MARK = 20, RADIUS = 18 },
-  medium = { H = 60, ICON = 36, CELL = 50, KOSMOS_H = 42, MARK = 22, RADIUS = 18 },
-  large  = { H = 72, ICON = 44, CELL = 60, KOSMOS_H = 50, MARK = 26, RADIUS = 18 },
-  larger = { H = 84, ICON = 52, CELL = 70, KOSMOS_H = 58, MARK = 30, RADIUS = 18 },
+  small  = { H = 52, ICON = 30, CELL = 42, KOSMOS_H = 36, MARK = 20, RADIUS = 18, GAP = 4, PAD = 10 },
+  medium = { H = 60, ICON = 36, CELL = 50, KOSMOS_H = 42, MARK = 22, RADIUS = 18, GAP = 4, PAD = 10 },
+  large  = { H = 72, ICON = 44, CELL = 60, KOSMOS_H = 50, MARK = 26, RADIUS = 18, GAP = 4, PAD = 10 },
+  larger = { H = 84, ICON = 52, CELL = 70, KOSMOS_H = 58, MARK = 30, RADIUS = 18, GAP = 4, PAD = 10 },
 }
+
+--
+-- **The one bar** (Diego, 6 December 2026: "if i wanted just 1 dock and no
+-- status bar, how would that look if we integrate all docks icons and
+-- launchers with status bar icons and dattime like windows does?", then
+-- "all as recommended, and build the one bar too"; the last section of
+-- `docs/dockposition.html`): the dock and the strip's tray in one window
+-- the whole length of an edge, and no strip at the top. Its own size, as
+-- drawn, and not one of Appearance's: 52 tall along the foot, 76 wide
+-- down a side, a cell 40 square every 46, a picture 32 across, the Kosmos
+-- button a round 40 with the rocket and no word, 8 in from the end. Not in
+-- `SIZES`, so Appearance's Size cannot choose it.
+--
+dock.ONE = { H = 52, SIDE = 76, ICON = 32, CELL = 40, GAP = 6, PAD = 8,
+             KOSMOS_H = 40, MARK = 22, RADIUS = 18 }
+
+function dock.one_bar()
+  for k, v in pairs(dock.ONE) do dock[k] = v end
+
+  return dock
+end
 
 -- The sizes taken for this process's dock, by name; Medium for any other.
 function dock.sized(name)
@@ -158,13 +184,21 @@ end
 -- Where each cell goes, given how wide "Kosmos" is in the face in force:
 -- each item's `x` and `w` set, and the dock's whole width returned.
 --
-function dock.layout(items, kosmos_text_w)
+-- **Along the dock, whichever way it runs.** `x` and `w` are a place and a
+-- length along the row: across the screen for a dock at the bottom, and
+-- down it for one standing upright on a side (`dock.EDGES`, below). Upright
+-- (`upright` true) the Kosmos button is a square cell with the rocket and
+-- no word, since a column as narrow as the dock has no room for "Kosmos".
+--
+function dock.layout(items, kosmos_text_w, upright)
   local x = dock.PAD
 
   for i, item in ipairs(items) do
     if i > 1 then x = x + dock.GAP end
 
-    if item.kind == "kosmos" then
+    if item.kind == "kosmos" and upright then
+      item.w = dock.CELL
+    elseif item.kind == "kosmos" then
       item.w = dock.KOSMOS_IN * 2 + dock.MARK + 8 + (kosmos_text_w or 0)
     elseif item.kind == "separator" then
       item.w = dock.SEP
@@ -177,6 +211,225 @@ function dock.layout(items, kosmos_text_w)
   end
 
   return x + dock.PAD
+end
+
+--
+-- **Which edge of the screen the dock is on, and how it lines up** (Diego,
+-- 6 December 2026: "i want to be able to select wether the dock is centered
+-- like now or alighed to the left of the screen like windows does", "this is
+-- only when dock is un full width mode", and "like macos, we could have the
+-- dock position on to the side of the screen?"). Appearance's `dock_edge`
+-- and `dock_align`, `docs/dockposition.html`.
+--
+--   dock_edge    "bottom", "left" or "right": along the foot, or standing
+--                upright down that side, the Kosmos button at the top;
+--   dock_align   "centre" or "start": the cells in the middle of a dock the
+--                whole width (or height), or from its start - the left end
+--                at the bottom, the top on a side. A floating dock is as
+--                long as its cells and so always centred; this says nothing
+--                to it.
+--
+dock.EDGES = { bottom = true, left = true, right = true }
+dock.ALIGNS = { centre = true, start = true }
+
+function dock.edge(v)
+  v = tostring(v or "")
+
+  return dock.EDGES[v] and v or "bottom"
+end
+
+function dock.align(v)
+  v = tostring(v or "")
+
+  return dock.ALIGNS[v] and v or "centre"
+end
+
+-- A point in the dock's window, as a place along the row: `x` at the
+-- bottom, `y` on a side.
+function dock.along(edge, x, y)
+  return edge == "bottom" and x or y
+end
+
+--
+-- **How far a point is into the dock from its inner edge**: the `y` a dock
+-- at the bottom hears - negative above it, its height at the screen's edge
+-- - worked out for a dock on a side too, so what `dock.drop` says about an
+-- icon dragged off the dock is the same on every edge. `w` and `h` the
+-- dock's window.
+--
+function dock.away(edge, x, y, w, h)
+  if edge == "left" then return w - x end
+  if edge == "right" then return x end
+
+  return y
+end
+
+-- Where the row starts along the dock: from its start when it is the whole
+-- length and lined up there, else centred in it. `length` the dock's own
+-- along the row, `used` what `dock.layout` returned; a floating dock is as
+-- long as `used`, so either way it is 0.
+function dock.offset(align, length, used, floating)
+  if floating or align == "start" then return 0 end
+
+  return (length - used) // 2
+end
+
+--
+-- **The one bar's tray** (`docs/dockposition.html`, *One bar and no
+-- strip*): the strip's indicators and the clock at the far end of the bar,
+-- the time over the date. Where each goes, in the bar's own coordinates -
+-- `bw` by `bh` - for `edge`:
+--
+--   bottom   along the foot: the clock 10 in from the right end, 8 either
+--            side of its words; the indicators 12 before it, in a row, 10
+--            between each and 8 either end - `widths` each one's own, an
+--            icon and any words beside it, left to right;
+--   left,    upright: the clock 10 above the foot, centred across; the
+--   right    indicators 8 above it in two columns of `icon` each, 10
+--            between the columns and 9 between the rows, left to right and
+--            down - `widths` is read only for how many.
+--
+-- `clock_w` is the wider of the clock's two lines and `line` a line's
+-- height; `icon` an indicator's side. A box is `{ x, y, w, h }`. Returned:
+-- `pieces`, a box each in the order given; `icons`, the box round them all
+-- (nil with none); `clock`; and `start`, how far along the bar the tray
+-- begins - the room the cells have is the bar's length less what is past
+-- it (`dock.tray_room`).
+--
+dock.TRAY = { END = 10, GAP = 12, BETWEEN = 10, IN_X = 8, IN_Y = 6,
+              CLOCK_X = 8, CLOCK_Y = 4, ROW = 9, UP_GAP = 8 }
+
+function dock.tray(edge, bw, bh, widths, clock_w, line, icon)
+  local T = dock.TRAY
+  local n = #widths
+  local out = { pieces = {} }
+  local cw, ch = clock_w + 2 * T.CLOCK_X, 2 * line + 2 * T.CLOCK_Y
+
+  if edge ~= "left" and edge ~= "right" then
+    local cx = bw - T.END - cw
+
+    out.clock = { x = cx, y = (bh - ch) // 2, w = cw, h = ch }
+    out.start = cx
+
+    if n == 0 then return out end
+
+    local total = 2 * T.IN_X + T.BETWEEN * (n - 1)
+
+    for _, w in ipairs(widths) do total = total + w end
+
+    local ix, ih = cx - T.GAP - total, icon + 2 * T.IN_Y
+    local x = ix + T.IN_X
+
+    out.icons = { x = ix, y = (bh - ih) // 2, w = total, h = ih }
+
+    for i, w in ipairs(widths) do
+      out.pieces[i] = { x = x, y = (bh - icon) // 2, w = w, h = icon }
+      x = x + w + T.BETWEEN
+    end
+
+    out.start = ix
+    return out
+  end
+
+  cw = math.min(cw, bw)
+
+  local cy = bh - T.END - ch
+
+  out.clock = { x = (bw - cw) // 2, y = cy, w = cw, h = ch }
+  out.start = cy
+
+  if n == 0 then return out end
+
+  local rows = (n + 1) // 2
+  local iw = 2 * icon + T.BETWEEN + 2 * T.IN_X
+  local ih = rows * icon + (rows - 1) * T.ROW + 2 * T.IN_Y
+  local ix, iy = (bw - iw) // 2, cy - T.UP_GAP - ih
+
+  out.icons = { x = ix, y = iy, w = iw, h = ih }
+
+  for i = 1, n do
+    local col, row = (i - 1) % 2, (i - 1) // 2
+
+    out.pieces[i] = { x = ix + T.IN_X + col * (icon + T.BETWEEN),
+                      y = iy + T.IN_Y + row * (icon + T.ROW), w = icon, h = icon }
+  end
+
+  out.start = iy
+  return out
+end
+
+-- The length along the bar its cells may use: up to where the tray begins,
+-- less the tray's own gap - so a row centred is centred in the room the
+-- tray leaves, as the drawing has it.
+function dock.tray_room(t)
+  return math.max(0, t.start - dock.TRAY.GAP)
+end
+
+--
+-- What a press at `x, y` in the bar hit in its tray: "clock", the number
+-- of the indicator - half the gap between two counts as either's - or nil.
+--
+function dock.tray_hit(t, x, y)
+  local function inside(b, pad)
+    return b and x >= b.x - pad and x < b.x + b.w + pad and y >= b.y - pad and y < b.y + b.h + pad
+  end
+
+  if inside(t.clock, 0) then return "clock" end
+  if not inside(t.icons, 0) then return nil end
+
+  local half = dock.TRAY.BETWEEN // 2
+
+  for i, p in ipairs(t.pieces) do
+    if inside(p, half) then return i end
+  end
+
+  return nil
+end
+
+--
+-- **Where what the tray opens is anchored**, on the screen: quick settings
+-- and the notifications open from the bar's edge, as the launcher grid
+-- does from the dock's (`docs/dockposition.html`, *What a click does*).
+-- Along the foot, above the bar, its right edge 12 in from the bar's end;
+-- on the left edge, beside it to the right, its foot 12 above the bar's;
+-- on the right, beside it to the left. `x, y, w, h` the bar's window.
+--
+-- The point a popup's foot sits on, and the side it grows from - its
+-- left edge on the left, its right edge otherwise (`dock.popup_at`).
+--
+function dock.tray_anchor(edge, x, y, w, h)
+  if edge == "left" then return x + w + 8, y + h - 12 end
+  if edge == "right" then return x - 8, y + h - 12 end
+
+  return x + w - 12, y - 8
+end
+
+-- A popup `w` by `h` put on that anchor, and kept on a screen `sw` by `sh`.
+function dock.popup_at(edge, ax, ay, w, h, sw, sh)
+  local x = (edge == "left") and ax or (ax - w)
+  local y = ay - h
+
+  if sw then x = math.max(0, math.min(x, sw - w)) end
+  if sh then y = math.max(0, math.min(y, sh - h)) end
+
+  return x, y
+end
+
+--
+-- The anchor as words, for a program's command line and the Deskbar's
+-- `tray` - "--from bottom,1708,1380" - and read back: the edge and the
+-- point, or nil from anything else, an empty `tray` among them.
+--
+function dock.from_words(edge, x, y)
+  return ("--from %s,%d,%d"):format(edge, x, y)
+end
+
+function dock.read_from(text)
+  local edge, x, y = tostring(text or ""):match("%-%-from%s+(%a+),(%-?%d+),(%-?%d+)")
+
+  if not (edge and dock.EDGES[edge]) then return nil end
+
+  return edge, tonumber(x), tonumber(y)
 end
 
 -- The cell a press at `x` landed in, or nil: between cells, the ends and a

@@ -34,7 +34,12 @@
 #define KEY_OP_REVEAL   7u  /* manage: the secret of `id`, for Show */
 
 #define KEY_KIND_SMB    1u  /* a share's password */
-#define KEY_KIND_WIFI   2u  /* later */
+#define KEY_KIND_WIFI   2u  /* a network Wi-Fi joined, through the `wifi` door -
+                             * the Network window's and the Deskbar's
+                             * (`docs/wifi.md` W9a): service the network's
+                             * name, account its security ("WPA2", or "open"
+                             * with no secret), KEY_AT_START its "Join when
+                             * Kosmos starts" */
 #define KEY_KIND_WEB    3u  /* later */
 #define KEY_KIND_MAIL   4u  /* a mail account's password, through the `mail` door */
 #define KEY_KIND_SHARING 5u /* this machine's own account, the one a visitor signs
@@ -66,7 +71,8 @@
  * did on the M700, 11 October 2026, before this existed. */
 #define KEY_KIND_LAST    KEY_KIND_IRC
 
-#define KEY_AT_START    1u  /* smb: connect its shares when Kosmos starts */
+#define KEY_AT_START    1u  /* smb: connect its shares when Kosmos starts;
+                             * wifi: join it when Kosmos starts (W9b) */
 
 #define KEY_SERVICE_MAX 128u    /* "smb://192.168.1.38:445", as smbfs spells it */
 #define KEY_ACCOUNT_MAX  64u

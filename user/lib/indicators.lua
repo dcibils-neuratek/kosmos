@@ -229,12 +229,16 @@ function M.new(who)
   -- was looked at is the newest when the panel was last opened, or when
   -- this bar started, so a bar starting again does not call old news new.
   --
+  --
+  -- `from`, when given, is where it opens from - the one bar's tray says
+  -- its edge and its anchor (`dock.from_words`), and the panel opens there.
+  --
   local looked = nil
 
-  function self.open_history()
+  function self.open_history(from)
     looked = heard.newest or looked
     fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/notifications.lua",
-                             args = "panel" })
+                             args = from and ("panel " .. from) or "panel" })
     print(who .. ": the notifications' history asked for")
   end
 
