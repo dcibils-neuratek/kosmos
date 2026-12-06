@@ -570,6 +570,9 @@ suite("arm-mail-7 x86-mail-7", "app", [MAIL],
 suite("x86-maps", "app", ["app:maps", "kit:map", "lib:mapstyle.lua", "lib:tiles.lua", "server:tiles",
                           "program:tiles", "lib:themes.lua"],
       "run_maps.py: Maps' window, search and places, the world from a tile server, a stalled host")
+suite("x86-photos", "app", ["app:photo", "lib:photos.lua", "lib:library.lua", "lib:pictures.lua",
+                            "files:user/kits/gfx/exif.*", "files:tools/run_photos.py"],
+      "run_photos.py: Photo Viewer - a folder stepped through, zoom, full screen, the EXIF Info panel")
 suite("x86-transfer", "core", [SMB, "kit:ssh", "kit:ftp", "program:cp", "lib:netshares.lua", "files:user/servers/ftpfs*", "files:tools/ftppeer.py", "files:tools/run_transfer.py", "files:tools/test_netfs_peer.c"],
       "run_transfer.py: SFTP, FTP and FTPS under /Network - a write, a folder, a rename, a delete, copy jobs both ways, a cut copy resumed from its .part, an FTPS key pinned")
 suite("x86-transfer-window", "app", ["app:transfer", "app:connect", "program:cp", SMB, "kit:ftp", "files:user/servers/ftpfs*", "lib:remotehosts.lua", "lib:knownhosts.lua", "files:tools/run_transfer.py", "files:tools/ftppeer.py"],

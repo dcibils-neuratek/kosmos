@@ -90,6 +90,15 @@ int gfx_jpeg_decode_into(const uint8_t *bytes, size_t n,
                          unsigned *w, unsigned *h, const char **why);
 
 /*
+ * **A JPEG comes out upright** (`docs/photos.md` V2): turned and mirrored
+ * as its EXIF orientation says (`exif.h`), in the pass that copies its
+ * pixels anyway, so `*w` and `*h` are the upright picture's - a phone's
+ * portrait photograph, stored on its side, is taller than it is wide here
+ * - and `room` is asked for that size. Every caller of these, and so every
+ * picture on the desktop, sees a photograph the way it was taken.
+ */
+
+/*
  * **GIF: the first frame**, on the file's whole canvas - what a still
  * viewer, a preview and a thumbnail show. A pixel the frame leaves
  * transparent is 0x00000000. Animation is not here yet: `docs/pictures.md`

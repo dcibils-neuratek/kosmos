@@ -1,79 +1,141 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies picture files
 -- kosmos: icon photo
 -- kosmos: name Photo Viewer
 -- kosmos: section Media & Graphics
 -- kosmos: about Your pictures, one at a time
 -- kosmos: opens png jpg jpeg gif webp
--- A picture, in a window.
+-- Photo Viewer: a picture, its folder, and its facts (`docs/photos.md`,
+-- the window `docs/photos.html`, agreed by Diego on 6 December 2026).
 --
---   wm photo                     the test pattern
---   wm photo:image00.png         something else in assets/images/
---   wm photo:/Home/holiday.png   a file on the disk
+--   photo                          the test pattern
+--   photo image00.png              a picture the image carries
+--   photo /Home/Photos/harbour.jpg a file, and the folder it is in
+--   photo --full PATH              the same, full screen
+--   photo --full --play 5 PATH     a slideshow, five seconds a picture
 --
--- The picture is named, not carried. This program never holds a pixel of
--- it: it tells the window manager which picture to draw and where, and the
--- window manager - which owns every pixel on the screen already - decodes
--- it once and blits it. That is the same arrangement that lets a hung
--- application keep a window.
+-- **Steps V1 to V3** (`photos.md` 6): the window to the HIG, the folder
+-- browsed and zoomed (V1), the picture's facts and photographs upright by
+-- their EXIF (V2), full screen and the slideshow (V3). The edits - rotate,
+-- crop, adjust, Save Copy, Export, Edit in Paint - are V4 and after, on
+-- Paint's kits; none of their tools is shown until it works (`hig.md`,
+-- principle 5).
 --
--- **A name with a slash in it is a file; anything else is an asset.** This
--- program does not know the difference and does not need to - `ui.image`
--- passes the name through and the compositor decides where to look. Which
--- is why opening a photograph off the disk was a File menu here and one
--- branch there, rather than a picture travelling through messages.
+-- **The thinnest layer** (`CLAUDE.md`, kits supply and applications
+-- orchestrate). The folder, the order, the zoom's sums and the facts in
+-- words are `photos.lua`, held on the Mac by `tools/test_photos.lua`; the
+-- EXIF is `gfx.exif`, the one reader (`exif.c`), through
+-- `pictures.facts`; a picture's facts kept on the file for Sort by Date
+-- Taken are the Library kit's (`library.photo_facts`); the decode is the
+-- Graphics Kit's, in this process, through `ui.picture`, and a JPEG comes
+-- out of it upright. What is here is which picture, where, and what a
+-- press does. No pixel is computed in Lua.
 --
--- **A picture bigger than its frame is fitted to it**, keeping its shape,
--- through the compositor's scaler (`s:stretch`, added on 15 September for
--- Music's covers); a smaller one sits in the middle at its own size. This
--- said to drag a big one around, and waited for the scaler to do better -
--- it did, in 0.10.149 (`ui.image`'s `contain`).
+-- **Full screen is another start of this program** (`--full`), as Video's
+-- is: the window is the screen, and Escape starts the windowed one again
+-- on the picture that was showing.
+--
+-- **The lines it prints are what the suite waits for** (`run_photos.py`):
+-- "photo: showing PATH, W × H" for each picture shown, and "photo: picture
+-- at X,Y WxH from SX,SY, N%" for where it landed on the screen and which
+-- of its pixels is at that corner.
 
-local ui    = use("/Kosmos/Libraries/ui.lua")
-local panel = use("/Kosmos/Libraries/panel.lua")
-local files = use("/Kosmos/Libraries/files.lua")
+local ui        = use("/Kosmos/Libraries/ui.lua")
+local panel     = use("/Kosmos/Libraries/panel.lua")
+local files     = use("/Kosmos/Libraries/files.lua")
+local filetypes = use("/Kosmos/Libraries/filetypes.lua")
+local photos    = use("/Kosmos/Libraries/photos.lua")
+local pictures  = use("/Kosmos/Libraries/pictures.lua")
+local library   = use("/Kosmos/Libraries/library.lua")
+local wmproto   = use("/Kosmos/Libraries/wmproto.lua")
+local clock     = use("/Kosmos/Libraries/clock.lua")
+local keys      = use("/Kosmos/Libraries/keys.lua")
 
--- The *kit's* palette, not a copy of it.
---
--- `use` runs the chunk again and hands back a different table, and only the
--- one `ui.lua` holds is the one it mutates when the desktop changes theme.
--- An application that loaded its own kept the colours it started with while
--- every widget around it changed - which is exactly what Monitor, Processes,
--- Photo and the Terminal did.
+-- The kit's palette, the one it changes when the look changes.
 local theme = ui.theme
+local L = ui.layout
 
-local name = files.words(args)[1] or "test-pattern.png"
+local HZ = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
 
--- An asset is allowed to be named without its extension, because they are a
--- known short list. A path is not: guessing at one would turn a typo into a
--- different file.
---
--- `.png` is what a bare name gets, because that is what almost every asset
--- is. A JPEG asset has to be named in full, which is the right way round:
--- the guess should favour the common case and never silently find a
--- different file than the one that was asked for.
+--------------------------------------------------------------------------
+-- What was asked for.
+--------------------------------------------------------------------------
+
+local full, play_every = false, nil
+local name = nil
+
+do
+  local words = files.words(args)
+  local i = 1
+
+  while i <= #words do
+    local w = words[i]
+
+    if w == "--full" then
+      full, i = true, i + 1
+    elseif w == "--play" and words[i + 1] then
+      play_every = tonumber(words[i + 1])
+      full, i = true, i + 2
+    else
+      name, i = name or w, i + 1
+    end
+  end
+end
+
+name = name or "test-pattern.png"
+
+-- An asset may be named without its extension, as before: `.png`, which
+-- almost every one is. A path is never guessed at.
 if not name:find("/") and not name:match("%.%a+$") then
   name = name .. ".png"
 end
 
-local W, H = 560, 420
+local INTERVALS = { 3, 5, 10 }
 
--- **A canvas** (`docs/apps.html`): the kit's header with the picture's name
--- and size, and under it the picture in the middle of a dark ground that
--- runs to the window's edges. It was a row 33 tall, a sunken well 10 in
--- with the picture in its top-left corner, and two lines of status under
--- it; what they said is said beside the name, or behind the dots.
-local L = ui.layout
+if play_every and play_every ~= 3 and play_every ~= 5 and play_every ~= 10 then
+  play_every = 5
+end
 
-local win, err = ui.window{ title = "Photo", w = W, h = H, x = 110, y = 70,
+local STRIP_H, THUMB_W, THUMB_H, THUMB_GAP = 84, 88, 60, 6
+local PANEL_W = 300
 
-  -- A picture dragged out of Tracker opens here. Which is the shortest
-  -- description there is of what a drop is for.
-  drops = true,
+local function base(p) return tostring(p):match("([^/]+)$") or tostring(p) end
+local function dir_of(p)
+  local d = tostring(p):match("^(.*)/[^/]*$")
 
-  -- Its header is the title bar, in a look with none (`roadmap.md` 6zj).
-  header = true,
+  return (d == nil or d == "") and "/" or d
+end
+local function is_file(p) return tostring(p):find("/", 1, true) ~= nil end
+
+--------------------------------------------------------------------------
+-- The window.
+--------------------------------------------------------------------------
+
+local screen_w, screen_h = 1280, 800
+
+do
+  local s = gfx.screen()
+
+  if s then screen_w, screen_h = s:size() end
+end
+
+local W, H
+
+if full then
+  W, H = screen_w, screen_h
+else
+  W = math.max(560, math.min(1180, screen_w - 80))
+  H = math.max(420, math.min(740, screen_h - 120))
+end
+
+-- "Photo" as before: the Deskbar shows it, and the dock's suite looks for
+-- "wm: window Photo at".
+local win, err = ui.window{
+  title = "Photo", w = W, h = H, x = 110, y = 70,
+  drops = not full or nil,
+  header = (not full) or nil,
+  fullscreen = full or nil,
 }
 
 if not win then
@@ -81,70 +143,1127 @@ if not win then
   return
 end
 
-local function base(p) return p:match("([^/]+)$") or p end
+--------------------------------------------------------------------------
+-- The state.
+--------------------------------------------------------------------------
 
-local more = ui.iconbutton{ icon = "more" }
-local header = ui.header{ x = 0, y = 0, w = W, title = base(name), sub = "",
-                          right = { more },
-                          title_bar = true }
-local picture = ui.image{ x = 0, y = L.head, w = W, h = H - L.head,
-                          asset = name, ground = theme.console,
-                          contain = true, centre = true,
-                          follow = { "left", "right", "top", "bottom" } }
+local folder = nil            -- photos.folder, when what is shown is a file
+local current = name          -- what is shown: a path, or an asset's name
+local iw, ih = 0, 0           -- its size, upright
+local scale, fit = 1, true    -- the zoom, and whether it is Fit
+local cx, cy = 0, 0           -- the picture's pixel at the view's middle
+local strip_on = not full
+local info_on = false
+local facts, facts_of = nil, nil
 
--- What was said last goes beside the name: the header is the status line.
-local function say(text) header.sub = text end
+-- Full screen's: the slideshow, the bar, the cross-fade.
+local playing = play_every ~= nil
+local every = play_every or 5
+local shown_at = sys.ticks()
+local bar_until = 0
+local fade_from, fade_began = nil, 0
+local FADE = HZ * 2 // 5      -- 400 ms
+
+local trashed = nil           -- { from, to, until_ } while the banner offers Put Back
+
+local retime = function() end -- the clock's pace, set once the clock is made
+
+--------------------------------------------------------------------------
+-- The pieces, laid out by `place` below.
+--------------------------------------------------------------------------
+
+local view = ui.view{ x = 0, y = full and 0 or L.head, w = W, h = H }
+view.focusable = true
+
+local strip = ui.view{ x = 0, y = H - STRIP_H, w = W, h = STRIP_H, hidden = not strip_on }
+local facts_panel = ui.view{ x = W - PANEL_W, y = L.head, w = PANEL_W, h = H, hidden = true }
+local banner = ui.view{ x = 0, y = 0, w = 340, h = 64, hidden = true }
+local maps_button = ui.button{ text = "Show in Maps", icon = "pin", hidden = true }
+local put_back = ui.button{ text = "Put Back" }
+
+facts_panel:add(maps_button)
+banner:add(put_back)
+
+local function view_box()
+  return view.w, view.h
+end
+
+local function place()
+  if full then
+    view.x, view.y, view.w, view.h = 0, 0, W, H
+    return
+  end
+
+  local bottom = strip_on and STRIP_H or 0
+  local right = info_on and PANEL_W or 0
+
+  view.x, view.y = 0, L.head
+  view.w, view.h = W - right, H - L.head - bottom
+
+  strip.x, strip.y, strip.w, strip.h = 0, H - STRIP_H, W, STRIP_H
+  strip.hidden = not strip_on
+
+  facts_panel.x, facts_panel.y = W - PANEL_W, L.head
+  facts_panel.w, facts_panel.h = PANEL_W, H - L.head - bottom
+  facts_panel.hidden = not info_on
+
+  banner.x, banner.y = view.w - banner.w - 18, L.head + 18
+  put_back.x, put_back.y = banner.w - put_back.w - 14, (banner.h - put_back.h) // 2
+end
+
+--------------------------------------------------------------------------
+-- The zoom (`roadmap.md`, *Photo Viewer zooms*, agreed 7 October).
+--------------------------------------------------------------------------
+
+local function percent() return math.floor(scale * 100 + 0.5) end
+
+local function to_fit()
+  local vw, vh = view_box()
+
+  fit = true
+  scale = photos.fit_scale(iw, ih, vw, vh)
+  cx, cy = iw / 2, ih / 2
+end
+
+-- To `to`, about the view's point (px, py), or its middle.
+local function zoom_to(to, px, py)
+  local vw, vh = view_box()
+
+  to = math.max(photos.ZOOMS[1], math.min(photos.ZOOMS[#photos.ZOOMS], to))
+
+  if px then
+    cx, cy = photos.zoom_about(cx, cy, scale, to, px, py, vw, vh)
+  end
+
+  scale, fit = to, false
+  cx, cy = photos.clamp(cx, cy, scale, iw, ih, vw, vh)
+  print(("photo: zoom %d%%"):format(percent()))
+end
+
+local function zoom_by(way, px, py) zoom_to(photos.zoom_step(scale, way), px, py) end
+
+-- Whether the picture is larger than the view, and so can be moved.
+local function pannable()
+  local vw, vh = view_box()
+
+  return iw * scale > vw or ih * scale > vh
+end
+
+local function pan(dx, dy)
+  local vw, vh = view_box()
+
+  cx, cy = photos.clamp(cx - dx / scale, cy - dy / scale, scale, iw, ih, vw, vh)
+end
+
+--------------------------------------------------------------------------
+-- The header.
+--------------------------------------------------------------------------
+
+local header = nil
+local back = ui.iconbutton{ icon = "back", name = "previous" }
+local forward = ui.iconbutton{ icon = "forward", name = "next" }
+local zoom_tool = ui.iconbutton{ icon = "zoom", name = "zoom" }
+local info_tool = ui.iconbutton{ icon = "info", name = "info" }
+local full_tool = ui.iconbutton{ icon = "fullscreen", name = "full screen" }
+
+local function count() return folder and folder:count() or 1 end
+local function where() return folder and folder:where() or "" end
 
 local function describe()
-  if picture.image_w > 0 then
-    return ("%d × %d"):format(picture.image_w, picture.image_h)
+  if iw > 0 then return ("%d × %d"):format(iw, ih) end
+  if folder and folder:count() == 0 then return "No pictures here" end
+  return is_file(current) and "Can't open this picture" or "Picture not found"
+end
+
+local function say_sub()
+  if not header then return end
+
+  local parts = {}
+
+  if folder and folder:count() > 1 then parts[#parts + 1] = where() end
+
+  parts[#parts + 1] = describe()
+
+  if iw > 0 and not fit then parts[#parts + 1] = percent() .. "%" end
+
+  header.sub = table.concat(parts, " · ")
+  header.title = base(current)
+
+  back.disabled = not (folder and folder.index > 1)
+  forward.disabled = not (folder and folder.index < folder:count())
+  info_tool.ground = info_on and theme.raised or nil
+end
+
+--------------------------------------------------------------------------
+-- Showing a picture.
+--------------------------------------------------------------------------
+
+-- Its size: a file decoded here, in this process; an asset asked of the
+-- window manager, as `ui.image` asked - which the screenshot suite waits on
+-- ("wm: decoded test-screen.jpg") for the compositor's budget.
+local function size_of(p)
+  if is_file(p) then
+    local s = ui.picture(p)
+
+    if s then return s:size() end
+
+    return 0, 0
   end
 
-  if name:find("/") then
-    return "Can't open this picture"
+  local s = ui.picture(p)
+
+  if s then
+    pcall(fs.send, "/Running/wm", { type = "image_size", asset = p })
+    return s:size()
   end
 
-  return "Picture not found"
+  local got = fs.send("/Running/wm", { type = "image_size", asset = p })
+
+  return got and got.w or 0, got and got.h or 0
+end
+
+local function read_facts()
+  if not info_on or not is_file(current) or iw == 0 then return end
+  if facts_of == current then return end
+
+  local got, why = pictures.facts(current)
+
+  facts, facts_of = got or {}, current
+
+  if not got then print(("photo: no facts for %s: %s"):format(current, tostring(why))) end
+
+  local f = facts
+
+  if f.lat and f.lon then
+    print(("photo: facts %s, place %.5f,%.5f"):format(base(current), f.lat, f.lon))
+  else
+    print(("photo: facts %s, %s"):format(base(current),
+          f.orientation and ("orientation " .. f.orientation) or "no EXIF"))
+  end
+end
+
+-- The neighbours, decoded on a pass of their own, so Right shows the next
+-- picture in the frame after the key (`photos.md` 4, *Opening*).
+local function ahead()
+  if not folder then return end
+
+  local after, before = folder:neighbours()
+
+  for _, e in ipairs({ after or false, before or false }) do
+    if e then win:soon(function() ui.picture(e.path) end) end
+  end
+end
+
+local want_thumbs                         -- the filmstrip's, below
+
+-- What "photo: picture at" last said, so a picture that has not moved is
+-- not said again on every frame. Forgotten when another picture is shown:
+-- two pictures of one size land in the same place, and the second has to
+-- say so too (run_photos.py waits for it).
+local said_at = nil
+
+local function show(p, how)
+  local was = current
+
+  current = p
+  iw, ih = size_of(p)
+
+  if full and how == "fade" and was ~= p and iw > 0 then
+    fade_from, fade_began = was, sys.ticks()
+  else
+    fade_from = nil
+  end
+
+  to_fit()
+  shown_at = sys.ticks()
+  said_at = nil
+
+  print(("photo: showing %s, %s"):format(p, describe()))
+
+  win:retitle("Photo - " .. base(p))
+  say_sub()
+  read_facts()
+  ahead()
+  if want_thumbs then want_thumbs() end
+  retime()
+  win.dirty = true
+end
+
+local function show_current(how)
+  local e = folder and folder:current()
+
+  if e then show(e.path, how) end
+end
+
+local function step(by, round)
+  if not folder then return false end
+
+  local moved
+
+  if round then moved = folder:step_round(by) else moved = folder:step(by) end
+
+  if moved then show_current(full and "fade" or nil) end
+
+  return moved
+end
+
+local function first_or_last(last)
+  if folder and folder:go(last and folder:count() or 1) then show_current() end
 end
 
 --
--- Showing a different one, which is the whole of Open.
+-- **A file opens its folder.** The pictures in it by name, the one asked
+-- for current; what is not a picture is left out (`photos.folder`).
 --
--- The window is retitled as well as the label changed, because the Deskbar
--- lists windows by title and a row of four saying "Photo" is a row of four
--- that tells you nothing.
---
-local function show(path)
-  name = path
-  header.title = base(path)
+local function open_folder(p)
+  if not is_file(p) then
+    folder = nil
+    return
+  end
 
-  picture:set(path)
-  say(describe())
+  local dir = dir_of(p)
 
-  -- The whole path, as it arrived: what a path with a space in it was cut
-  -- at is exactly what this line would show (`testing.md` 18.414).
-  print(("photo: showing %s, %s"):format(path, describe()))
+  folder = photos.folder(dir, files.entries(dir) or {}, base(p))
 
-  -- The Deskbar lists windows by title, and four of them saying "Photo" is
-  -- a list that tells you nothing.
-  win:retitle("Photo - " .. (path:match("([^/]+)$") or path))
+  if folder:count() == 0 or not folder:current() or folder:current().path ~= p then
+    -- Not a name the folder lists - a picture with a kind it does not
+    -- know, say - shown alone.
+    folder = nil
+  end
+
+  if folder then
+    print(("photo: folder %s, %d pictures, %s"):format(dir, folder:count(), folder:where()))
+
+    if not full then
+      win:watch_folder(dir, function()
+        folder:refresh(files.entries(dir) or {})
+        print(("photo: folder changed, %d pictures, %s"):format(folder:count(), folder:where()))
+
+        local e = folder:current()
+
+        if e and e.path ~= current then show(e.path) else say_sub() end
+        if want_thumbs then want_thumbs() end
+        win.dirty = true
+      end)
+    end
+  end
 end
+
+local function open_path(p)
+  open_folder(p)
+  show(p)
+end
+
+--------------------------------------------------------------------------
+-- The picture.
+--------------------------------------------------------------------------
+
+local function picture_op(g, asset, pw, ph, s, ox, oy, fade)
+  local vw, vh = view.w, view.h
+  local v = photos.visible(ox, oy, s, pw, ph, vw, vh)
+
+  if not v then return nil end
+
+  local op = {
+    op = "image", asset = asset,
+    sx = v.sx, sy = v.sy, w = v.sw, h = v.sh,
+    x = g.ox + v.dx, y = g.oy + v.dy,
+  }
+
+  -- At 100% a crop lands pixel for pixel, a copy a row at a time; any
+  -- other scale is a stretch, averaged when it shrinks.
+  if s ~= 1 then
+    op.dw, op.dh = v.dw, v.dh
+    op.smooth = s < 1 or nil
+  end
+
+  if fade then op.alpha, op.fade = true, fade end
+
+  g.ops[#g.ops + 1] = op
+  return v
+end
+
+function view:draw(g)
+  g:fill(0, 0, self.w, self.h, full and 0xff000000 or theme.console)
+
+  if iw == 0 then
+    local words = describe()
+    local role = ui.type("small")
+
+    g:text((self.w - gfx.measure(words, role)) // 2, self.h // 2 - 10, words,
+           theme.console_text or theme.text_dim, nil, role)
+    return
+  end
+
+  local fading = fade_from and (sys.ticks() - fade_began) < FADE
+
+  if fading then
+    -- The one before, going, and this one over it, coming: the cross-fade.
+    local k = (sys.ticks() - fade_began) * 255 // FADE
+    local s = ui.picture(fade_from)
+
+    if s then
+      local pw, ph = s:size()
+      local fs_ = photos.fit_scale(pw, ph, self.w, self.h)
+
+      picture_op(g, fade_from, pw, ph, fs_, pw / 2, ph / 2, 255 - k)
+    end
+
+    picture_op(g, current, iw, ih, scale, cx, cy, math.max(1, k))
+    return
+  end
+
+  fade_from = nil
+
+  local v = picture_op(g, current, iw, ih, scale, cx, cy)
+
+  if v then
+    local x, y = (win.origin_x or 0) + self.x + v.dx, (win.origin_y or 0) + self.y + v.dy
+    local said = ("%d,%d %dx%d from %d,%d, %d%%"):format(x, y, v.dw, v.dh, v.sx, v.sy,
+                                                         percent())
+
+    if said ~= said_at then
+      said_at = said
+      print("photo: picture at " .. said)
+    end
+  end
+end
+
+--
+-- A press: the start of a drag when the picture is larger than the view,
+-- and a second press soon after toggles Fit and 100% about the pointer.
+--
+local pressed_at, from_x, from_y, was_cx, was_cy = 0, nil, nil, 0, 0
+
+local bar_up                              -- full screen's, below
+
+function view:mouse(action, x, y)
+  if full then bar_up() end
+
+  if action == "press" then
+    local now = sys.ticks()
+
+    if now - pressed_at <= ui.double_click_ticks() and iw > 0 then
+      pressed_at = 0
+
+      if fit then zoom_to(1, x, y) else to_fit() end
+
+      say_sub()
+      return true
+    end
+
+    pressed_at = now
+    from_x, from_y, was_cx, was_cy = x, y, cx, cy
+  elseif action == "move" and from_x and pannable() then
+    local vw, vh = view_box()
+
+    cx, cy = photos.clamp(was_cx - (x - from_x) / scale, was_cy - (y - from_y) / scale,
+                          scale, iw, ih, vw, vh)
+  elseif action == "release" then
+    from_x = nil
+  end
+
+  return true
+end
+
+--
+-- **The wheel**: with Control, the zoom about the point under the pointer;
+-- without, the picture moved when it is larger than the view, and the
+-- folder stepped when it is not (`photos.md` 2, items 2 and 4).
+--
+function view:wheel(n, x, y, mods)
+  if iw == 0 or n == 0 then return true end
+
+  if (mods or 0) & keys.CTRL ~= 0 then
+    zoom_by(n > 0 and 1 or -1, x, y)
+    say_sub()
+  elseif pannable() then
+    pan(0, n * 3 * 16)
+  else
+    step(n > 0 and -1 or 1)
+  end
+
+  return true
+end
+
+--------------------------------------------------------------------------
+-- The filmstrip: the folder along the bottom, by `thumb:` names, each made
+-- on a pass of its own and kept by the kit (the last 64).
+--------------------------------------------------------------------------
+
+local made, making = {}, false
+
+local function thumb_name(e) return ("thumb:%dx%d:%s"):format(THUMB_W, THUMB_H, e.path) end
+
+-- The folder's indices the strip has room for, the current one in the middle.
+local function strip_range()
+  if not folder or folder:count() == 0 then return 1, 0 end
+
+  local room = math.max(1, (strip.w - 24 + THUMB_GAP) // (THUMB_W + THUMB_GAP))
+  local n = folder:count()
+  local first = math.max(1, folder.index - room // 2)
+  local last = math.min(n, first + room - 1)
+
+  first = math.max(1, last - room + 1)
+  return first, last
+end
+
+function want_thumbs()
+  if making or not strip_on or not folder then return end
+
+  local first, last = strip_range()
+
+  for i = first, last do
+    local e = folder.list[i]
+    local key = e and thumb_name(e)
+
+    if key and made[key] == nil then
+      making = true
+
+      win:soon(function()
+        made[key] = ui.picture(key) ~= nil
+        making = false
+        win.dirty = true
+        want_thumbs()
+      end)
+
+      return
+    end
+  end
+end
+
+local function strip_left(first, last)
+  local n = last - first + 1
+  local width = n * THUMB_W + (n - 1) * THUMB_GAP
+
+  return (strip.w - width) // 2
+end
+
+function strip:draw(g)
+  g:fill(0, 0, self.w, self.h, theme.window)
+  g:fill(0, 0, self.w, 1, theme.line_soft)
+
+  if not folder then return end
+
+  local first, last = strip_range()
+  local x = strip_left(first, last)
+  local y = (self.h - THUMB_H) // 2
+
+  for i = first, last do
+    local e = folder.list[i]
+    local key = thumb_name(e)
+    local here = i == folder.index
+
+    if here then
+      g:frame_round(x - 3, y - 3, THUMB_W + 6, THUMB_H + 6, theme.accent, theme.radius.control)
+      g:frame_round(x - 2, y - 2, THUMB_W + 4, THUMB_H + 4, theme.accent, theme.radius.control - 1)
+    end
+
+    if made[key] then
+      g.ops[#g.ops + 1] = {
+        op = "image", asset = key, sx = 0, sy = 0, w = THUMB_W, h = THUMB_H,
+        x = g.ox + x, y = g.oy + y,
+        alpha = (not here) or nil, fade = (not here) and 184 or nil,
+      }
+    else
+      g:fill_round(x, y, THUMB_W, THUMB_H, theme.raised, 5)
+    end
+
+    x = x + THUMB_W + THUMB_GAP
+  end
+end
+
+function strip:mouse(action, x, y)
+  if action ~= "press" or not folder then return true end
+
+  local first, last = strip_range()
+  local left = strip_left(first, last)
+  local i = first + (x - left) // (THUMB_W + THUMB_GAP)
+  local within = (x - left) % (THUMB_W + THUMB_GAP) < THUMB_W
+
+  if within and i >= first and i <= last and folder:go(i) then show_current() end
+
+  return true
+end
+
+function strip:wheel(n)
+  if n ~= 0 then step(n > 0 and -1 or 1) end
+  return true
+end
+
+--------------------------------------------------------------------------
+-- Info: the picture's facts in cards (`hig.md` 7, `docs/photos.html` 5).
+--------------------------------------------------------------------------
+
+local panel_top = 0
+
+local function file_facts()
+  local attrs = fs.getattr(current) or {}
+  local modified = nil
+
+  if tonumber(attrs.modified) then
+    local now = (fs.read("/Devices/clock") or {}).epoch
+
+    if now then modified = clock.relative(attrs.modified, now) end
+  end
+
+  return {
+    kind = filetypes.describe(current, attrs),
+    size = attrs.size and files.size(attrs.size) or nil,
+    w = iw, h = ih, folder = dir_of(current), modified = modified,
+  }
+end
+
+function facts_panel:draw(g)
+  g:fill(0, 0, self.w, self.h, theme.window)
+  g:fill(0, 0, 1, self.h, theme.line_soft)
+
+  maps_button.hidden = true
+
+  if not is_file(current) or iw == 0 then return end
+
+  local small, caption, head = ui.type("small"), ui.type("caption"), "heading"
+  local row_h = gfx.height(small) + 14
+  local x0, cw = 16, self.w - 32
+  local y = 14 - panel_top
+
+  for _, card in ipairs(photos.cards(facts or {}, file_facts())) do
+    g:text(x0 + 2, y, card.heading, theme.text, nil, head)
+    y = y + gfx.height(head) + 8
+
+    local rows = #card.rows
+    local h = 8 + rows * row_h + (card.exposure and (gfx.height(head) + gfx.height(caption) + 18) or 0)
+              + (card.place and (maps_button.h + 10) or 0)
+
+    g:fill_round(x0, y, cw, h, theme.raised, theme.radius.card)
+
+    local ry = y + 4
+
+    for k, r in ipairs(card.rows) do
+      g:text(x0 + 12, ry + 7, r[1], theme.text_dim, nil, small)
+      g:text(x0 + 12 + 88, ry + 7, ui.fitted(r[2], cw - 24 - 88, small), theme.text, nil, small)
+
+      if k < rows or card.exposure then
+        g:fill(x0 + 12, ry + row_h - 1, cw - 24, 1, theme.line_soft)
+      end
+
+      ry = ry + row_h
+    end
+
+    if card.exposure then
+      local cell = (cw - 24) // 4
+
+      for k, e in ipairs(card.exposure) do
+        local cx_ = x0 + 12 + (k - 1) * cell + cell // 2
+
+        g:text(cx_ - gfx.measure(e[1], head) // 2, ry + 10, e[1], theme.text, nil, head)
+        g:text(cx_ - gfx.measure(e[2], caption) // 2, ry + 12 + gfx.height(head), e[2],
+               theme.text_dim, nil, caption)
+      end
+
+      ry = ry + gfx.height(head) + gfx.height(caption) + 18
+    end
+
+    if card.place then
+      maps_button.hidden = false
+      maps_button.fixed_width = true
+      maps_button.x, maps_button.y = x0 + 12, ry + 2
+      maps_button.w = cw - 24
+      maps_button.place = card.place
+    end
+
+    y = y + h + 12
+  end
+
+  self.content_h = y + panel_top
+end
+
+function facts_panel:wheel(n)
+  local most = math.max(0, (self.content_h or 0) - self.h)
+
+  panel_top = math.max(0, math.min(most, panel_top - n * 3 * 16))
+  return true
+end
+
+maps_button.on_click = function(self)
+  local p = self.place
+
+  if not p then return end
+
+  local at = ("%.6f,%.6f"):format(p[1], p[2])
+  local r = fs.send("/Running/wm", { type = "launch", program = "maps",
+                                     args = "--at " .. at, wait = false })
+
+  print(("photo: show in maps %s: %s"):format(at, tostring(r and r.ok)))
+end
+
+local function toggle_info()
+  info_on = not info_on
+  panel_top = 0
+  place()
+
+  if fit then to_fit() else cx, cy = photos.clamp(cx, cy, scale, iw, ih, view_box()) end
+
+  read_facts()
+  say_sub()
+  print("photo: info " .. (info_on and "shown" or "hidden"))
+end
+
+local function toggle_strip()
+  strip_on = not strip_on
+  place()
+
+  if fit then to_fit() else cx, cy = photos.clamp(cx, cy, scale, iw, ih, view_box()) end
+
+  want_thumbs()
+  print("photo: filmstrip " .. (strip_on and "shown" or "hidden"))
+end
+
+--------------------------------------------------------------------------
+-- Doing things with it.
+--------------------------------------------------------------------------
+
+local function launch(program, a)
+  return fs.send("/Running/wm", { type = "launch", program = program, args = a, wait = false })
+end
+
+local function notice(text)
+  if win.notice then win:notice(text) end
+  print("photo: " .. text)
+end
+
+--
+-- **Move to Trash, at once, with Put Back** (decision 10). The banner is
+-- this window's, over the picture's top right corner as the drawing has
+-- it: the system's banners (`notify.lua`) carry no action to press.
+--
+local BANNER_FOR = 8 * HZ
+
+local function to_trash()
+  if not is_file(current) or not fs.getattr(current) then return end
+
+  local from = current
+  local to, why = files.to_trash(from)
+
+  if not to then
+    notice("Couldn't move " .. base(from) .. " to the Trash: " .. tostring(why))
+    return
+  end
+
+  print(("photo: moved %s to the Trash as %s"):format(from, to))
+  trashed = { from = from, to = to, until_ = sys.ticks() + BANNER_FOR }
+  banner.hidden = false
+  retime()
+
+  local nxt = folder and folder:removed()
+
+  if nxt then
+    show(nxt.path)
+  else
+    current, iw, ih = from, 0, 0
+    say_sub()
+  end
+
+  want_thumbs()
+end
+
+put_back.on_click = function()
+  local t = trashed
+
+  if not t then return end
+
+  local ok, why = files.move(t.to, t.from)
+
+  trashed, banner.hidden = nil, true
+
+  if not ok then
+    notice("Couldn't put back " .. base(t.from) .. ": " .. tostring(why))
+    return
+  end
+
+  print(("photo: put back %s"):format(t.from))
+  open_path(t.from)
+end
+
+function banner:draw(g)
+  g:fill_round(0, 0, self.w, self.h, theme.overlay or theme.window, theme.radius.card)
+  g:fill_round(12, (self.h - 40) // 2, 40, 40, theme.raised, theme.radius.control)
+  g:line_icon(12 + 10, (self.h - 40) // 2 + 10, "trash", theme.text_dim, 19)
+
+  local text = theme.overlay_text or theme.text
+  local room = put_back.x - 64 - 8
+
+  g:text(64, 13, "Moved to the Trash", text, nil, "label")
+  g:text(64, 15 + gfx.height("label"), ui.fitted(trashed and base(trashed.from) or "", room,
+         ui.type("small")), theme.text_dim, nil, ui.type("small"))
+end
+
+local function set_wallpaper()
+  if not is_file(current) then
+    notice("Only a file can be the wallpaper")
+    return
+  end
+
+  local ok, why = fs.send("/Running/wm", { type = "wallpaper", path = current })
+
+  notice(ok and "Wallpaper set" or ("Couldn't set the wallpaper: " .. tostring(why)))
+end
+
+-- Copy: the picture at full size as a picture, and the file as a file.
+win.pastes = ""
+
+function win:on_edit(kind)
+  if kind ~= "copy" or iw == 0 then return false end
+
+  local s = ui.picture(current)
+
+  if not s then return false end
+
+  local got, why = wmproto.copy_kinds{ picture = s, files = is_file(current) and { current } or nil }
+
+  print(("photo: copied %s, %s"):format(base(current), got and "done" or tostring(why)))
+  return got ~= nil
+end
+
+function win:edit_can(kind) return kind == "copy" and iw > 0 end
 
 local function open_one()
   local chooser = panel.open{
-    start = name:find("/") and (name:match("^(.*)/") or "/Home") or "/Home",
+    start = is_file(current) and dir_of(current) or "/Home",
     title = "Open",
-    on_choose = function(chosen) show(chosen) end,
+    filter = function(n) return photos.is_picture(n) end,
+    on_choose = function(chosen) open_path(chosen) end,
   }
 
   if chooser then chooser:run() end
 end
 
+local function open_with_items()
+  local ext = tostring(current):lower():match("%.(%w+)$")
+  local out = {}
+
+  for i, program in ipairs(filetypes.openers(ext)) do
+    if program ~= "photo" then
+      out[#out + 1] = { text = filetypes.app_name(program), hint = (i == 1) and "default" or nil,
+                        on_choose = function()
+                          launch(program, files.quote(current))
+                          print(("photo: opened %s with %s"):format(current, program))
+                        end }
+    end
+  end
+
+  return out
+end
+
 --
--- Dropped from Tracker, which sends one path per line. Only the first is
--- opened: this window shows one picture, and opening four of them into it
--- would show the last and silently discard three.
+-- **Sort By** (decision 9): by name, or by the date each was taken - from
+-- the facts kept on the files, read once by `pictures.facts` where they
+-- are not.
 --
+local function sort_by(order)
+  if not folder then return end
+
+  if order == "taken" then
+    folder:sort("taken", function(e)
+      return (library.photo_facts(e.path, e.attrs, pictures.facts) or {}).taken
+    end)
+  else
+    folder:sort("name")
+  end
+
+  print(("photo: sorted by %s, %s"):format(order, folder:where()))
+  say_sub()
+  want_thumbs()
+end
+
+--------------------------------------------------------------------------
+-- Full screen and the slideshow.
+--------------------------------------------------------------------------
+
+-- Starting again, full screen or windowed, on what is showing.
+local function again(how)
+  local a = how .. files.quote(current)
+  local r, why = launch("photo", a)
+
+  if r and r.ok then
+    win:close()
+    return
+  end
+
+  notice("Couldn't start again: " .. tostring(r and r.error or why))
+end
+
+local function go_full(play)
+  again(play and ("--full --play " .. every .. " ") or "--full ")
+end
+
+local fsbar = ui.view{ w = 10, h = 46, hidden = true }
+local fs_prev = ui.iconbutton{ icon = "back", name = "previous", w = 34, h = 34, glyph = 19 }
+local fs_play = ui.iconbutton{ icon = playing and "pause" or "play", name = "play", w = 34, h = 34, glyph = 19 }
+local fs_next = ui.iconbutton{ icon = "forward", name = "next", w = 34, h = 34, glyph = 19 }
+local fs_every = ui.button{ text = ("Every %d seconds"):format(every), chevron = true }
+local fs_exit = ui.iconbutton{ icon = "exitfull", name = "leave full screen", w = 34, h = 34, glyph = 19 }
+
+local function interval_words() return ("Every %d seconds"):format(every) end
+
+local function set_playing(on)
+  playing = on
+  shown_at = sys.ticks()
+  fs_play.icon = playing and "pause" or "play"
+  print("photo: slideshow " .. (playing and "playing" or "paused"))
+  retime()
+end
+
+local function lay_bar()
+  local ink = theme.overlay_text or theme.text
+
+  for _, b in ipairs({ fs_prev, fs_play, fs_next, fs_exit }) do b.ink = ink end
+
+  fs_every.text = interval_words()
+  fs_every:fit()
+
+  local count_w = gfx.measure(("%d of %d"):format(count(), count())) + 16
+  local x = 10
+
+  fs_prev.x, fs_play.x, fs_next.x = x, x + 40, x + 80
+  x = x + 120
+  fsbar.count_x = x
+  x = x + count_w
+  fs_every.x = x
+  x = x + fs_every.w + 12
+  fsbar.gap_x = x - 6
+  fs_exit.x = x
+  fsbar.w = x + 34 + 10
+
+  for _, b in ipairs({ fs_prev, fs_play, fs_next, fs_exit }) do b.y = 6 end
+
+  fs_every.y = (fsbar.h - fs_every.h) // 2
+  fsbar.x, fsbar.y = (W - fsbar.w) // 2, H - fsbar.h - 22
+end
+
+function fsbar:draw(g)
+  g:fill_round(0, 0, self.w, self.h, theme.overlay or theme.window, theme.radius.card)
+  g:text(self.count_x + 8, (self.h - gfx.height()) // 2,
+         where() ~= "" and where() or "1 of 1", theme.text_dim)
+  g:fill(self.gap_x, 13, 1, 20, theme.line_soft)
+end
+
+for _, b in ipairs({ fs_prev, fs_play, fs_next, fs_every, fs_exit }) do fsbar:add(b) end
+
+fs_prev.on_click = function() step(-1, true); shown_at = sys.ticks() end
+fs_next.on_click = function() step(1, true); shown_at = sys.ticks() end
+fs_play.on_click = function() set_playing(not playing) end
+fs_exit.on_click = function() again("") end
+
+fs_every.on_click = function(self)
+  local items = {}
+
+  for _, s in ipairs(INTERVALS) do
+    items[#items + 1] = { text = ("Every %d seconds"):format(s), mark = s == every,
+                          on_choose = function()
+                            every = s
+                            lay_bar()
+                            print(("photo: slideshow every %d seconds"):format(s))
+                          end }
+  end
+
+  win:open_app_menu(self, items)
+end
+
+--------------------------------------------------------------------------
+-- The clock: the banner's time, the bar's, the slideshow's, the fade's.
+-- Fast only while something moves; otherwise it asks for no passes.
+--------------------------------------------------------------------------
+
+local ticker = ui.view{ w = 0, h = 0 }
+
+--
+-- **As long as until the next thing changes**: every pass the clock
+-- brings is a whole window painted, a full-screen photograph stretched
+-- again, so it comes when the banner goes, the bar goes, or the next
+-- slide is due - and thirty times a second only through a cross-fade.
+--
+local function rate()
+  if fade_from then return HZ // 30 end
+
+  local now, soonest = sys.ticks(), HZ * 3600
+
+  if trashed then soonest = math.min(soonest, trashed.until_ - now) end
+  if full and bar_until > 0 then soonest = math.min(soonest, bar_until - now) end
+  if full and playing then soonest = math.min(soonest, shown_at + every * HZ - now) end
+
+  return math.max(HZ // 30, soonest)
+end
+
+retime = function() win.tick_every = rate() end
+
+function ticker:tick()
+  local now = sys.ticks()
+
+  if trashed and now > trashed.until_ then
+    trashed, banner.hidden = nil, true
+  end
+
+  if full then
+    if bar_until > 0 and now > bar_until then
+      bar_until = 0
+      fsbar.hidden = true
+      print("photo: bar hidden")
+    end
+
+    if playing and not fade_from and now - shown_at >= every * HZ then
+      step(1, true)
+    end
+  end
+
+  retime()
+end
+
+-- The bar up for two more seconds; true when it was not up, and so the
+-- window has something new to draw.
+function bar_up()
+  if not full then return false end
+
+  local was = fsbar.hidden
+
+  if was then
+    fsbar.hidden = false
+    lay_bar()
+    print("photo: bar shown")
+  end
+
+  bar_until = sys.ticks() + 2 * HZ
+  retime()
+  return was
+end
+
+if full then
+  -- A move that brings the bar paints; one while it is up only keeps it.
+  win.on_hover = function() return bar_up() end
+
+  wmproto.track(win.handle, true)
+end
+
+--------------------------------------------------------------------------
+-- The three dots (`docs/photos.html` 2): tiles for what is used most,
+-- then File and View. The Picture group - rotate, flip, crop, adjust - and
+-- Save Copy, Export, Revert and Edit in Paint come with the steps that
+-- make them work (`photos.md` V5 to V8). Copy is the kit's, in its Edit
+-- group, as every window's is (`docs/clipboard.md` C2).
+--------------------------------------------------------------------------
+
+local function zoom_items()
+  local none = iw == 0 or nil
+
+  return {
+    { text = "Zoom", line = "zoom", value = function() return percent() .. "%" end,
+      less = function() zoom_by(-1); say_sub(); win.dirty = true end,
+      more = function() zoom_by(1); say_sub(); win.dirty = true end },
+    { text = "Actual Size", line = "actual", hint = "Ctrl 0", disabled = none,
+      mark = (not fit and scale == 1) or nil,
+      on_choose = function() zoom_to(1); say_sub() end },
+    { text = "Zoom to Fit", line = "fit", hint = "Ctrl 9", disabled = none, mark = fit,
+      on_choose = function() to_fit(); say_sub() end },
+  }
+end
+
+local dots = ui.dots(function()
+  local file = is_file(current) and iw > 0
+  local with = file and open_with_items() or {}
+  local items = {
+    { tile = true, text = "Open\u{2026}", line = "open", on_choose = open_one },
+    { tile = true, text = "Slideshow", line = "slides", on_choose = function() go_full(true) end },
+    { tile = true, text = "Full Screen", line = "fullscreen", on_choose = function() go_full(false) end },
+
+    { heading = true, text = "File" },
+    { text = "Open With", line = "openwith", submenu = with, disabled = (#with == 0) or nil },
+    { text = "Set as Wallpaper", line = "wallpaper", disabled = (not file) or nil,
+      on_choose = set_wallpaper },
+    { text = "Move to Trash", line = "trash", hint = "Delete", disabled = (not file) or nil,
+      on_choose = to_trash },
+
+    { heading = true, text = "View" },
+  }
+
+  for _, it in ipairs(zoom_items()) do items[#items + 1] = it end
+
+  items[#items + 1] = { text = "Filmstrip", line = "pictures", hint = "F", mark = strip_on,
+                        disabled = (not folder) or nil, on_choose = toggle_strip }
+  items[#items + 1] = { text = "Info", line = "info", hint = "I", mark = info_on,
+                        disabled = (not is_file(current)) or nil, on_choose = toggle_info }
+  items[#items + 1] = { text = "Sort By", line = "sort", disabled = (not folder) or nil, submenu = {
+    { text = "Name", mark = folder and folder.order == "name", on_choose = function() sort_by("name") end },
+    { text = "Date Taken", mark = folder and folder.order == "taken",
+      on_choose = function() sort_by("taken") end },
+  } }
+  items[#items + 1] = ui.shortcuts_foot()
+
+  return items
+end)
+
+back.on_click = function() step(-1) end
+forward.on_click = function() step(1) end
+info_tool.on_click = function() toggle_info() end
+full_tool.on_click = function() go_full(false) end
+zoom_tool.on_click = function(self) win:open_app_menu(self, zoom_items()) end
+
+if not full then
+  header = ui.header{ x = 0, y = 0, w = W, title = base(name), sub = "",
+                      left = { back, forward },
+                      right = { zoom_tool, ui.tool_gap(), info_tool, full_tool, dots },
+                      title_bar = true }
+end
+
+--------------------------------------------------------------------------
+-- Keys.
+--------------------------------------------------------------------------
+
+local function zoom_key(k, mods)
+  if mods ~= keys.CTRL and mods ~= keys.CTRL | keys.SHIFT then return false end
+  if iw == 0 then return false end
+
+  if k == 48 then zoom_to(1)                                -- Ctrl 0
+  elseif k == 57 then to_fit()                              -- Ctrl 9
+  elseif k == 61 or k == 43 then zoom_by(1)                 -- Ctrl + (=)
+  elseif k == 45 then zoom_by(-1)                           -- Ctrl -
+  else return false end
+
+  say_sub()
+  return true
+end
+
+function win:on_key(c)
+  local k, mods = keys.parts(c)
+
+  if full then
+    bar_up()
+
+    if k == keys.ESCAPE or c == keys.F[11] then again("") return true end
+    if k == keys.SPACE and mods == 0 then set_playing(not playing) return true end
+    if k == keys.RIGHT and mods == 0 then step(1, true); shown_at = sys.ticks() return true end
+    if k == keys.LEFT and mods == 0 then step(-1, true); shown_at = sys.ticks() return true end
+
+    return zoom_key(k, mods)
+  end
+
+  if mods == 0 then
+    if k == keys.RIGHT then step(1) return true end
+    if k == keys.LEFT then step(-1) return true end
+    if k == keys.HOME then first_or_last(false) return true end
+    if k == keys.END then first_or_last(true) return true end
+    if k == keys.DELETE then to_trash() return true end
+    if c == keys.F[11] then go_full(false) return true end
+    if k == 102 or k == 70 then toggle_strip() return true end    -- F
+    if k == 105 or k == 73 then toggle_info() return true end     -- I
+  end
+
+  if (k == 70 or k == 102) and mods == keys.SHIFT then toggle_strip() return true end
+  if (k == 73 or k == 105) and mods == keys.SHIFT then toggle_info() return true end
+
+  return zoom_key(k, mods)
+end
+
+-- Dropped from Tracker, one path a line: the first opens, with its folder.
 function win:on_drop(kind, payload)
   if kind ~= "files" then return false end
 
@@ -152,70 +1271,55 @@ function win:on_drop(kind, payload)
 
   if not first then return false end
 
-  show(first)
-
-  local rest = select(2, payload:gsub("\n", "\n"))
-
-  if rest > 0 then
-    say(describe() .. (" · %d more not opened"):format(rest))
-  end
-
+  open_path(first)
   return true
 end
 
---
--- **The dots instead of a File menu**, which is the whole of what a window
--- this quiet needs: two items, neither of them something anybody does
--- twice in a row (`docs/desktop.html`).
---
--- **And the pictures the system carries, under them, while one of those is
--- what is shown** - so the list is discoverable from inside the system
--- rather than only from the source tree. It was a line of names along the
--- window's bottom that ran off its right-hand edge; a menu has room for
--- them, and choosing one is showing it.
---
-more.on_click = function()
-  local items = {
-    { text = "Open\u{2026}", on_choose = open_one },
-    { separator = true },
-    { text = "Set as Wallpaper", on_choose = function()
-        if not name:find("/") then
-          say("Only a file can be the wallpaper")
-          return
-        end
+function win:on_resize(w, h)
+  W, H = w, h
+  place()
 
-        local ok, why = fs.send("/Running/wm", { type = "wallpaper",
-                                            path = name })
+  if fit then to_fit() else cx, cy = photos.clamp(cx, cy, scale, iw, ih, view_box()) end
 
-        say(ok and "Wallpaper set"
-            or ("Couldn't set the wallpaper: " .. tostring(why)))
-      end },
-  }
+  if full then lay_bar() end
 
-  if not name:find("/") then
-    local first = true
-
-    for _, a in ipairs(sys.asset()) do
-      if a ~= name and not a:find("/") and a:match("%.%a+$")
-         and #items < 16 then
-        if first then items[#items + 1] = { separator = true } end
-        first = false
-        items[#items + 1] = { text = a, on_choose = function() show(a) end }
-      end
-    end
-  end
-
-  win:open_menu(win.origin_x + more.x, win.origin_y + L.head, items)
+  want_thumbs()
 end
 
-win:add(picture)
-win:add(header)
+--------------------------------------------------------------------------
+-- Together, and the first picture.
+--------------------------------------------------------------------------
 
--- The state it opens in, whatever was named on the command line. `show`
--- rather than four assignments, so opening from the command line and
--- opening from the File menu leave the window in exactly the same state -
--- which is how the title came to be right in one case and stale in the
--- other.
-if name:find("/") then show(name) else say(describe()) end
+-- The picture first, so the strip, the panel and the header are drawn
+-- over the part of a scaled pixel it may draw past its edge.
+win:add(view)
 
+if full then
+  win:add(fsbar)
+  lay_bar()
+else
+  win:add(strip)
+  win:add(facts_panel)
+  win:add(header)
+  win:add(banner)
+end
+
+win:add(ticker)
+place()
+
+if is_file(name) then
+  open_path(name)
+else
+  show(name)
+end
+
+if full then
+  print(("photo: full screen %dx%d%s"):format(W, H,
+        playing and (", slideshow every " .. every .. " seconds") or ""))
+
+  if playing then print("photo: slideshow playing") end
+end
+
+retime()
+win:focus_on(view)
 win:run()

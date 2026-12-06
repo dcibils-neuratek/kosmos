@@ -1,3 +1,7 @@
+0.12.289
+Photo Viewer: rebuilt to the new guidelines - a folder stepped through with the arrows, zoom to fit or actual size, full screen and a slideshow, and an Info panel reading the photograph's EXIF; photos taken sideways open upright.
+Paint: the first pieces of the new Paint and Cut - blend modes, resampling, histograms, effects and colour grading in C, and the Canvas Kit's layers and undo, all tested, nothing on screen yet.
+
 0.12.288
 System Monitor: every graph shows the last minute, with no 1 min / 10 min / 1 hour switch, and the header no longer names User and Kernel.
 

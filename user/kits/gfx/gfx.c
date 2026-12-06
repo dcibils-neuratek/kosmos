@@ -3858,7 +3858,7 @@ int luaopen_gfx(lua_State *L)
      * blitter have nothing to say to each other. */
     kosmos_png_open(L);
     kosmos_jpeg_open(L);
-    kosmos_formats_open(L);    /* gfx.gif, gfx.webp, gfx.picture */
+    kosmos_formats_open(L);    /* gfx.gif, gfx.webp, gfx.picture, gfx.exif */
 
     /* Doom, Quake and the Super Nintendo were opened here too, as globals,
      * and hid their own programs from the prompt. Each is an application

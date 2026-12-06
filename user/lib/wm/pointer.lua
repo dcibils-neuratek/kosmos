@@ -220,7 +220,7 @@ return function(ctx)
       end
 
       if (p.wheel or 0) ~= 0 then
-        post(cap, { type = "wheel", n = p.wheel, x = cx, y = cy })
+        post(cap, { type = "wheel", n = p.wheel, x = cx, y = cy, mods = mods_now() })
       end
 
       PT.buttons = p.buttons
@@ -287,13 +287,14 @@ return function(ctx)
     -- coordinates, as a press is, so the kit can find the view beneath; and
     -- posted, never sent, like everything this pass hands on. Nothing while
     -- a menu is open, which has no wheel to turn, and nothing over a title
-    -- bar, which has nothing to scroll.
+    -- bar, which has nothing to scroll. With the modifiers held, as a press
+    -- has them: Control and the wheel zoom a picture (`photos.md` V1).
     --
     if (p.wheel or 0) ~= 0 and #menus == 0 then
       local win = OUT.wheel_target(nx, ny)
 
       if win then
-        post(win, { type = "wheel", n = p.wheel,
+        post(win, { type = "wheel", n = p.wheel, mods = mods_now(),
                     x = nx - win.x, y = ny - win.y - strips.below(win) })
       end
     end

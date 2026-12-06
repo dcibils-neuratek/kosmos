@@ -83,6 +83,7 @@
 #include <string.h>
 
 #include "bytes.h"
+#include "exif.h"
 #include "picture_decode.h"
 #include "kits/compress/gzip.h"
 #include "stb_image.h"
@@ -646,12 +647,13 @@ done:
 static int stb_decode_into(const uint8_t *data, size_t length,
                            gfx_picture_room room, void *user,
                            unsigned *w_out, unsigned *h_out,
-                           const char **why_out)
+                           const char **why_out, unsigned orientation)
 {
     int width = 0, height = 0, channels = 0;
     unsigned char *rgba;
     uint32_t *pixels;
     unsigned pitch = 0;
+    unsigned out_w, out_h;
     int y, x;
 
     if (stbi_info_from_memory(data, (int)length, &width, &height,
@@ -693,7 +695,19 @@ static int stb_decode_into(const uint8_t *data, size_t length,
         return GFX_PICTURE_BAD;
     }
 
-    pixels = room(user, (unsigned)width, (unsigned)height, &pitch);
+    /*
+     * **Turned to stand upright** (`exif.h`, `docs/photos.md` V2): a phone
+     * held upright writes its picture on its side and says so with the
+     * EXIF orientation, 5 to 8 of which swap the sides. Done in this pass,
+     * which copies every pixel anyway, so an upright photograph costs
+     * nothing more than one that was never turned.
+     */
+    if (orientation < 1 || orientation > 8) orientation = 1;
+
+    out_w = (orientation >= 5) ? (unsigned)height : (unsigned)width;
+    out_h = (orientation >= 5) ? (unsigned)width : (unsigned)height;
+
+    pixels = room(user, out_w, out_h, &pitch);
 
     if (pixels == NULL) {
         stbi_image_free(rgba);
@@ -712,18 +726,46 @@ static int stb_decode_into(const uint8_t *data, size_t length,
         uint32_t *dst = (uint32_t *)((unsigned char *)pixels
                                      + (size_t)y * pitch);
 
+        if (orientation == 1) {
+            for (x = 0; x < width; x++) {
+                const unsigned char *p = src + (size_t)x * 4;
+
+                dst[x] = ((uint32_t)p[3] << 24) | ((uint32_t)p[0] << 16)
+                       | ((uint32_t)p[1] << 8)  | (uint32_t)p[2];
+            }
+
+            continue;
+        }
+
+        /*
+         * Where the stored pixel (x, y) stands once turned: the eight
+         * cases of the tag, each a mirror, a half turn, or a quarter turn
+         * with or without one - TIFF 6.0's "0th row" and "0th column".
+         */
         for (x = 0; x < width; x++) {
             const unsigned char *p = src + (size_t)x * 4;
+            unsigned tx, ty;
 
-            dst[x] = ((uint32_t)p[3] << 24) | ((uint32_t)p[0] << 16)
-                   | ((uint32_t)p[1] << 8)  | (uint32_t)p[2];
+            switch (orientation) {
+            case 2: tx = (unsigned)(width - 1 - x); ty = (unsigned)y; break;
+            case 3: tx = (unsigned)(width - 1 - x); ty = (unsigned)(height - 1 - y); break;
+            case 4: tx = (unsigned)x; ty = (unsigned)(height - 1 - y); break;
+            case 5: tx = (unsigned)y; ty = (unsigned)x; break;
+            case 6: tx = (unsigned)(height - 1 - y); ty = (unsigned)x; break;
+            case 7: tx = (unsigned)(height - 1 - y); ty = (unsigned)(width - 1 - x); break;
+            default: tx = (unsigned)y; ty = (unsigned)(width - 1 - x); break;   /* 8 */
+            }
+
+            ((uint32_t *)((unsigned char *)pixels + (size_t)ty * pitch))[tx] =
+                ((uint32_t)p[3] << 24) | ((uint32_t)p[0] << 16)
+                | ((uint32_t)p[1] << 8)  | (uint32_t)p[2];
         }
     }
 
     stbi_image_free(rgba);
 
-    *w_out = (unsigned)width;
-    *h_out = (unsigned)height;
+    *w_out = out_w;
+    *h_out = out_h;
     return GFX_PICTURE_OK;
 }
 
@@ -750,7 +792,9 @@ int gfx_jpeg_decode_into(const uint8_t *data, size_t length,
         return GFX_PICTURE_NOT_MINE;
     }
 
-    return stb_decode_into(data, length, room, user, w_out, h_out, why_out);
+    /* Upright by its EXIF, the one reader's answer (`exif.h`). */
+    return stb_decode_into(data, length, room, user, w_out, h_out, why_out,
+                           gfx_exif_orientation(data, length));
 }
 
 /*
@@ -774,7 +818,7 @@ int gfx_gif_decode_into(const uint8_t *data, size_t length,
         return GFX_PICTURE_NOT_MINE;
     }
 
-    return stb_decode_into(data, length, room, user, w_out, h_out, why_out);
+    return stb_decode_into(data, length, room, user, w_out, h_out, why_out, 1);
 }
 
 /*

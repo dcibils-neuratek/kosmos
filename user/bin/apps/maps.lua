@@ -18,6 +18,8 @@
 --                              TileJSON, or an address with {z}, {x}, {y}
 --   maps --finder URL          places looked up somewhere other than
 --                              Nominatim, with "?q=" added
+--   maps --at LAT,LON          centred on a place, in signed degrees -
+--                              Photo Viewer's Show in Maps (`photos.md` V2)
 --
 -- **The thinnest layer** (`CLAUDE.md`, kits supply and applications
 -- orchestrate): the Map Kit reads a region, decodes its tiles and draws
@@ -46,6 +48,7 @@ local counter_hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
 local SHIPPED = "maps/port-alder.pmtiles"
 local SOURCE = "https://tiles.openfreemap.org/planet"
 local region_path, source, finder = "", SOURCE, nil
+local at_lat, at_lon = nil, nil
 
 do
   local words = {}
@@ -59,6 +62,20 @@ do
       source, i = words[i + 1], i + 2
     elseif words[i] == "--finder" and words[i + 1] then
       finder, i = words[i + 1], i + 2
+    elseif words[i] == "--at" and words[i + 1] then
+      -- Two signed numbers and a comma, and nothing else: a place that does
+      -- not read as one is said and left out, never guessed at.
+      local la, lo = words[i + 1]:match("^(%-?[%d.]+),(%-?[%d.]+)$")
+
+      la, lo = tonumber(la), tonumber(lo)
+
+      if la and lo and la >= -85 and la <= 85 and lo >= -180 and lo <= 180 then
+        at_lat, at_lon = la, lo
+      else
+        print("maps: --at wants LAT,LON in degrees, not " .. words[i + 1])
+      end
+
+      i = i + 2
     else
       region_path, i = words[i], i + 1
     end
@@ -175,6 +192,25 @@ if made_up then
   -- Port Alder's middle, a little south where the market is.
   cx, cy = map.project(0.0, -0.0006)
   zoom = 15
+end
+
+--
+-- **A place asked for on the command line** (`--at`): the map centred on
+-- it at a street's zoom, and its card open saying where it is - a
+-- photograph's place from Photo Viewer. Not kept in Recently viewed: it
+-- was handed over, not chosen here.
+--
+local at_card = nil
+
+if at_lat then
+  cx, cy = map.project(at_lon, at_lat)
+  zoom = math.min(MAX_ZOOM, 15)
+  at_card = {
+    name = ("%.4f\u{b0} %s, %.4f\u{b0} %s"):format(math.abs(at_lat), at_lat < 0 and "S" or "N",
+                                                  math.abs(at_lon), at_lon < 0 and "W" or "E"),
+    class = "place", x = cx, y = cy,
+  }
+  print(("maps: at %.5f,%.5f"):format(at_lat, at_lon))
 end
 
 -- The map's own rectangle in the window.
@@ -492,7 +528,7 @@ local function search_for(text)
 end
 
 local results, chosen_result = {}, 1
-local card = nil                       -- the place whose card is open
+local card = at_card                   -- the place whose card is open
 
 --------------------------------------------------------------------------
 -- Places in the world, looked up by name (`docs/maps.md` M6e): asked of

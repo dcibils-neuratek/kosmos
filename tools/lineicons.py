@@ -242,6 +242,20 @@ ICONS = {
     "brightness": ("sun", None),
     "camera":     ("camera", None),
     "restart":    ("rotate-ccw", None),
+
+    # Photo Viewer (`docs/photos.html`): Info, Zoom to Fit and Actual Size,
+    # the filmstrip, Sort By, the slideshow, Set as Wallpaper, Open With,
+    # Show in Maps and leaving full screen. Previous and next are `back` and
+    # `forward`, Full Screen `fullscreen`, the filmstrip's film `movies`.
+    "info":       ("info", None),
+    "fit":        ("shrink", None),
+    "actual":     ("scan", None),
+    "sort":       ("arrow-down-wide-narrow", None),
+    "slides":     ("presentation", None),
+    "wallpaper":  ("wallpaper", None),
+    "openwith":   ("app-window", None),
+    "pin":        ("map-pin", None),
+    "exitfull":   ("minimize", None),
 }
 
 # The ones drawn filled as well as stroked - Lucide's shapes are outlines,

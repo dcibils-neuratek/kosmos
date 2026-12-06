@@ -904,6 +904,16 @@ check has a control that must fail.
   - Control: a blend mode with its two inputs swapped must fail; Lanczos
     held to a direct sum of the kernel; the histogram of a picture with a
     known count.
+  - **Built on 6 December 2026, but for `exportsheet.lua` and
+    `ui.colour`**, which wait for their first users (P3 and P5). Fourteen
+    blend modes: the W3C's twelve separable ones, Add and Linear Burn,
+    since *Blend modes* in §2 points to a list this document never wrote.
+    The lanes are held to the scalar loop bit for bit. The grade and the
+    Lanczos filter are scalar: a grade is table lookups, which lanes
+    cannot gather, and clang already vectorises the filter's scalar loop.
+    A `.cube` file is parsed in Lua and handed to `gfx_lut3d16` as
+    numbers. Noise reduction and motion blur wait for the filter layers
+    that use them (P13).
 - **P1 - the Canvas Kit on the Mac.** `canvas_core.c`:
   - tiles of the three kinds, copy-on-write, layers, groups, masks and
     clipping;
@@ -917,6 +927,16 @@ check has a control that must fail.
     - a document past its budget composites the same as one within it.
   - Control: a tile written without being copied must fail the undo
     check.
+  - **Built on 6 December 2026, held to 8,203 checks.** The spill file
+    is an interface, and the host test's backend is memory. A spilled
+    tile is written undeflated until saving brings the Compress Kit
+    (P3). The above cache is what §5 says it is: the layers over the
+    focus composited again. They cannot be kept as one picture, because
+    a blend mode that is not Normal does not combine in advance. A
+    layer clipped to a base is composited with the base on its own and
+    then blended as one. Photoshop also blends a clipped layer whose mode
+    is not Normal with what is under the base. That is for Diego to
+    decide before P3.
 - **P2 - the Picture Kit, and the family image.**
   - The kit, with these codecs:
     - read PNG, JPEG, WebP, AVIF, GIF, BMP and TIFF;

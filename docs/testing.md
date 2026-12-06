@@ -49264,3 +49264,33 @@ on Disks and In and Out on Network, and nothing on the processors' pages.
 its time, kernel and user - and no history switch said anywhere; its
 controls bite on a column said as a span, nothing said, and a switch
 still said. `x86-sysmon`, `x86-sysmon-io` and `host` pass.
+
+## 18.1193 Photo Viewer V1-V3 and Paint's first pieces (0.12.289)
+
+Two lanes folded at once. Photo Viewer rebuilt to `docs/photos.md`'s V1-V3:
+a folder stepped through, fit and actual size, full screen and the
+slideshow, and the Info panel from the photograph's EXIF, read by a new
+`user/kits/gfx/exif.c` that every JPEG decode now goes through, so a
+picture taken sideways opens upright. `test_exif` holds it natively and
+through Rosetta: every orientation in both byte orders, the tags the panel
+shows, the IFD1 thumbnail, hostile IFDs, every cut and flipped byte; its
+control ignores the orientation. `x86-photos` is new. Paint's P0 and P1
+(`docs/photoedit.md`) are C with nothing on screen yet: blend modes,
+resampling, scopes, effects and the grade in `user/kits/gfx/`, the Canvas
+Kit's core and undo, each held to a scalar reference both ways and each
+with a control that must fail.
+
+The whole gate (`ui.lua` and `wm/pointer.lua` changed) ran with eight
+lanes building beside it and failed nine. Two were the photo lane's:
+`run_photos.py` made its temporary folder with `tempfile`, which
+`test_scratch` refuses, and Photo Viewer said where a picture landed only
+when that changed - two pictures of one size land in one place, so the
+second never said it and the suite waited 30 s for it. `said_at` is now
+forgotten whenever a picture is shown. Seven were the host's load: the
+JetSki film heard at 395 Hz, a 59 ms gap in the USB mouse's polls, the
+dependency closure at 1.18 s against a second, three slow boots. All
+eight passed when run again. `x86-film-load` failed twice more, alone, with
+the words it failed with at 0.12.280 and 0.12.282 - the kit's input dry
+once in 4 s under the guest's load - and nothing in this revision is on
+the sound path; it is load-sensitive on a busy host, and making it hold
+there is on the roadmap.

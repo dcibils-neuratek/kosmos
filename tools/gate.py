@@ -834,6 +834,9 @@ SUITES = [
     # carried in the image, opened, a tile decoded, drawn and labelled (M3) -
     # and the window as it grows. x86-64 only, for now (`CLAUDE.md`).
     Suite("x86-maps", ["python3", "tools/run_maps.py", X86], x86=True),
+    # **Photo Viewer** (`docs/photos.md` V1-V3): a folder of pictures
+    # opened, stepped through, zoomed and shown full screen, its EXIF in the Info panel.
+    Suite("x86-photos", ["python3", "tools/run_photos.py", X86], x86=True),
 
     # **The tiles server's sources** (`docs/flight.md` F1): elevation PNGs and
     # slow imagery JPEGs served from the Mac at once, the elevation all come
@@ -1018,7 +1021,7 @@ SUITES = [
                          "build/user-x86_64-test/apps"], x86=True,
           watch=library("tools/run_flight.py", "user/installed/Flight", "assets/models",
                         "user/kits/3d", "user/kits/vulkan", "user/kits/map", "user/kits/window",
-                        "user/kits/gfx/picture_decode.c", "user/servers/tiles.c", "user/lib/tiles.lua",
+                        "user/kits/gfx/picture_decode.c", "user/kits/gfx/exif.c", "user/servers/tiles.c", "user/lib/tiles.lua",
                         "user/bin/programs/wm.lua", "user/include/wmproto.h", "user/lib/airports.lua",
                         "tools/airports.py", "tools/installed.py", *MESA)),
 

@@ -14185,8 +14185,10 @@ end
 -- label inside a list is under the pointer and has nothing to scroll - and
 -- then to the window's own `on_wheel`, for an application that draws its
 -- own rows. `n` is notches, positive away from the person: up, towards the
--- start. The window manager sends it to the window under the pointer
--- whether or not that window has the focus, as every desktop does.
+-- start. `mods` after the place, the modifiers held, in `keys.lua`'s bits -
+-- Control and the wheel zoom Photo Viewer's picture. The window manager
+-- sends it to the window under the pointer whether or not that window has
+-- the focus, as every desktop does.
 --
 ui.WHEEL_ROWS = 3               -- rows a notch, everywhere the kit scrolls
 
@@ -14215,12 +14217,12 @@ local function dispatch_wheel(self, ev)
   for i = #path, 1, -1 do
     local view = path[i][1]
 
-    if view.wheel and view:wheel(ev.n or 0, path[i][2], path[i][3]) then
+    if view.wheel and view:wheel(ev.n or 0, path[i][2], path[i][3], ev.mods or 0) then
       return true
     end
   end
 
-  if self.on_wheel then return self:on_wheel(ev.n or 0, ev.x, ev.y) end
+  if self.on_wheel then return self:on_wheel(ev.n or 0, ev.x, ev.y, ev.mods or 0) end
 
   return false
 end

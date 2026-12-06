@@ -7,6 +7,7 @@
 --   local keep = pictures.kept(4)      -- files decoded once, four at most
 --   local s = keep:get(name)
 --   local name = pictures.part(path, offset, bytes, mime)  -- a picture inside a file
+--   local facts, why = pictures.facts("/Home/Photos/harbour.jpg")  -- its EXIF
 --
 -- **A path beginning `/` is a file; any other name is carried in the image**
 -- and handed over by `sys.asset` - the icons, the test pictures, the
@@ -145,6 +146,56 @@ function pictures.from(name)
   end
 
   return made
+end
+
+--
+-- **What a photograph says about itself** (`docs/photos.md` V2): its EXIF,
+-- through the one reader (`gfx.exif`, `exif.c`) - the camera, the lens,
+-- the exposure, when and where, which way up - from the file's first
+-- 128 KB, read into pages as the picture itself is, so not a byte of it
+-- becomes a Lua string. An empty table for a picture with no EXIF, which
+-- is most PNGs and every screenshot; nil and why for a file that cannot be
+-- read or whose EXIF is broken. JPEG only for now: PNG's eXIf and WebP's
+-- EXIF chunk carry the same block (`gfx_exif_read_tiff`), and join when a
+-- caller has one.
+--
+pictures.FACTS_BYTES = 128 * 1024
+
+function pictures.facts(path)
+  local suffix = tostring(path):lower():match("%.(%a+)$")
+
+  if suffix ~= "jpg" and suffix ~= "jpeg" then return {} end
+
+  local size = (fs.getattr(path) or {}).size
+
+  if not size or size == 0 then return nil, "cannot read " .. tostring(path) end
+
+  local want = math.min(size, pictures.FACTS_BYTES)
+  local region = regions.make(want)
+
+  if not region then return nil, "no memory to read it" end
+
+  local done = fs.read_into(path, region.cap, 0, want)
+  local ok, facts, why
+
+  if done then
+    ok, facts, why = pcall(gfx.exif, region.at, done)
+  else
+    -- A filesystem with no pages to hand over - `/Temporary`, `/Home` in
+    -- memory - answers with a value, as `regions.read_file` says; those
+    -- hold small files, so the string is small too.
+    local data = fs.read(path)
+
+    ok, facts, why = false, "cannot read " .. tostring(path), nil
+
+    if type(data) == "string" then ok, facts, why = pcall(gfx.exif, data:sub(1, want)) end
+  end
+
+  regions.free(region)
+
+  if not ok then return nil, tostring(facts) end
+
+  return facts, why
 end
 
 --

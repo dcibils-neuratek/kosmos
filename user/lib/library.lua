@@ -372,6 +372,65 @@ local function store_facts(path, facts, attrs, added)
 end
 
 --------------------------------------------------------------------------
+-- Photographs (`docs/photos.md`, decision 9).
+--
+-- **A picture's facts, kept the way a song's are**: read once from its
+-- EXIF and kept as attributes on the file - `photo:taken`, `photo:camera`,
+-- `photo:w`, `photo:h` - beside the stamp and size they were read at, so
+-- Photo Viewer's *Sort by Date Taken*, Tracker's columns and Search read
+-- the same facts with `getattr` and `query`, and a folder of pictures
+-- sorted a second time opens none of them. The reader is the caller's:
+-- `pictures.facts`, which is the one EXIF reader's door (`exif.c`); a drive
+-- that keeps no attributes has them read each time, and nothing written.
+--------------------------------------------------------------------------
+
+library.PICTURES = { jpg = true, jpeg = true, png = true, gif = true, webp = true }
+
+local PHOTO_MTIME, PHOTO_SIZE = "photo:read_mtime", "photo:read_size"
+
+library.PHOTO_ATTRIBUTES = { "photo:taken", "photo:camera", "photo:w", "photo:h",
+                             PHOTO_MTIME, PHOTO_SIZE }
+
+local function photo_kept(attrs)
+  return { taken = attrs["photo:taken"], camera = attrs["photo:camera"],
+           w = tonumber(attrs["photo:w"]), h = tonumber(attrs["photo:h"]) }
+end
+
+--
+-- `path`'s facts - `{ taken, camera, w, h }`, any of them nil - and how
+-- they came: "kept" from its attributes, or "read" by `read(path)`, which
+-- returns what `gfx.exif` does. `attrs` is the file's, when the caller has
+-- them already from `files.entries`.
+--
+function library.photo_facts(path, attrs, read)
+  attrs = attrs or fs.getattr(path) or {}
+
+  local stamp, size = tonumber(attrs.mtime), tonumber(attrs.size)
+
+  if stamp and tonumber(attrs[PHOTO_MTIME]) == stamp and tonumber(attrs[PHOTO_SIZE]) == size then
+    return photo_kept(attrs), "kept"
+  end
+
+  local ok, exif = pcall(read, path)
+
+  if not ok or type(exif) ~= "table" then exif = {} end
+
+  local camera = use("/Kosmos/Libraries/photos.lua").camera_words(exif.make, exif.model)
+  local facts = { taken = text_of(exif.taken), camera = text_of(camera),
+                  w = math.tointeger(exif.width), h = math.tointeger(exif.height) }
+
+  if stamp then
+    store(path, {
+      ["photo:taken"] = facts.taken or "", ["photo:camera"] = facts.camera or "",
+      ["photo:w"] = facts.w or "", ["photo:h"] = facts.h or "",
+      [PHOTO_MTIME] = stamp, [PHOTO_SIZE] = size or "",
+    })
+  end
+
+  return facts, "read"
+end
+
+--------------------------------------------------------------------------
 -- The library.
 --------------------------------------------------------------------------
 

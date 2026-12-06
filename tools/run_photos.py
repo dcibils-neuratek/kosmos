@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+#  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+"""Photo Viewer, V1 to V3 (`docs/photos.md` 6): a folder browsed, zoomed and
+moved, a photograph upright, full screen and the slideshow.
+
+One boot. The pictures are made here, from known pixels, and put in
+`/Temporary` over Telnet; none of anybody's photographs is used.
+
+  - **The folder**: five PNGs, 1600 by 1200, each a gradient - red is the
+    column, green the row, both modulo 256 - over a blue of its own, 40 for
+    the first and 200 for the fifth. Photo Viewer opens the first and Right
+    steps through them; each is held to its blue at the picture's middle,
+    which a picture shrunk to fit keeps whatever it averages.
+  - **Actual Size** (Ctrl 0): one pixel held exactly, from where the window
+    says the picture landed ("photo: picture at X,Y WxH from SX,SY").
+  - **A drag of 10 pixels** moves the picture, and the same screen point
+    then shows the column 10 along.
+  - **Delete**: four pictures left in the folder, the fifth in the Trash.
+  - **Upright**: a JPEG stored as a camera turned a quarter right stores
+    it, with Orientation 6 (`tools/exif_fixtures.py`); its top left is red.
+  - **Full screen** covers the screen; **the slideshow** shows three
+    pictures in order, waited for by the "photo: showing" lines; **paused**,
+    it does not move on in the same wait.
+
+Controls, each of which must fail its check:
+
+  --reverse              the folder written so its order by name is the
+                         reverse of its blues: the order check fails
+  --no-pan               the drag left out: the pan check fails
+  --ignore-orientation   the JPEG's tag rewritten to 1: the upright check
+                         fails
+  --no-pause             Space left out: the paused check fails
+
+Usage: run_photos.py IMAGE [control]
+"""
+
+import os
+import random
+import re
+import struct
+import sys
+import time
+import zlib
+
+import run_screenshot as R
+import scratch
+import run_servers as S
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import exif_fixtures as E           # noqa: E402 - the JPEG fixtures' writer
+
+PW, PH = 1600, 1200
+BLUES = [40, 80, 120, 160, 200]
+DIR = "/Temporary/photos"
+TURNED = "/Temporary/turned/turned.jpg"
+SLIDE = 3                           # seconds a slide
+
+
+def chunk(tag, body):
+    return (struct.pack(">I", len(body)) + tag + body
+            + struct.pack(">I", zlib.crc32(tag + body) & 0xffffffff))
+
+
+def gradient_png(blue):
+    """PW by PH: red the column, green the row, modulo 256, over `blue`.
+
+    Every row with PNG's Sub filter, so each is its first pixel and then
+    the same step - one more red - PW - 1 times: a few kilobytes to put over
+    Telnet, where the plain rows were 700."""
+    step = b"\x01\x00\x00" * (PW - 1)
+    rows = b"".join(b"\x01" + bytes([0, y % 256, blue]) + step for y in range(PH))
+
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", PW, PH, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
+def turned_jpeg(ignore):
+    """The 64 by 32 picture stored turned (Orientation 6); with `ignore`, the
+    same bytes with the tag saying 1."""
+    work = scratch.directory("turned")
+    w, h, pixel = E.stored(6)
+    body = E.sips_jpeg(work, "turned", E.png(w, h, pixel))
+
+    tiff, _ = E.orientation_tiff(False, 1 if ignore else 6)
+    return E.with_app1(body, tiff)
+
+
+LAUNCH = ('local r = fs.send("/Running/wm", {{ type = "launch", program = "photo", '
+          'args = {args!r} }})\nprint("PHOTOLAUNCH " .. tostring(r and r.ok))\n')
+
+CLOSE = ('local wm = use("/Kosmos/Libraries/wmproto.lua")\n'
+         'for _, w in ipairs((wm.windows() or {}).windows or {}) do\n'
+         '  if tostring(w.title):match("^Photo") then\n'
+         '    fs.send("/Running/wm", { type = "close", window = w.handle })\n'
+         '  end\n'
+         'end\n'
+         'print("PHOTOCLOSED")\n')
+
+AT = re.compile(r"photo: picture at (-?\d+),(-?\d+) (\d+)x(\d+) from (\d+),(\d+), (\d+)%")
+
+
+def lua_quote(text):
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def main():
+    image = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") \
+        else "build/x86_64/kosmos.elf"
+    control = next((a for a in sys.argv[1:] if a.startswith("--")), None)
+    fails, said = [], {}
+    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+
+    def check(ok, what):
+        if not ok:
+            fails.append(what)
+
+    guest = S.boot(image, telnet, web)
+
+    def wait(pattern, since, what, seconds=40):
+        """The first match of `pattern` in what the guest said after `since`."""
+        deadline = time.monotonic() + seconds
+
+        while time.monotonic() < deadline:
+            m = re.search(pattern, guest.seen[since:])
+
+            if m and "\n" in guest.seen[since + m.end():]:
+                return m
+
+            time.sleep(0.05)
+
+        raise R.Failure("the guest never said %s within %ds.\n%s"
+                        % (what, seconds, guest.seen[since:][-1500:]))
+
+    def last_at(since):
+        found = AT.findall(guest.seen[since:])
+        return tuple(int(v) for v in found[-1]) if found else None
+
+    def wait_at(since, what, seconds=30):
+        wait(AT.pattern, since, what, seconds)
+        # The last of them, once a quarter of a second passes with no other.
+        quiet, last = time.monotonic(), last_at(since)
+
+        while time.monotonic() - quiet < 0.25:
+            time.sleep(0.05)
+            now = last_at(since)
+
+            if now != last:
+                last, quiet = now, time.monotonic()
+
+        return last
+
+    def screen():
+        return R.pixel_reader(guest.screendump())
+
+    def launch(args):
+        mark = len(guest.seen)
+        session.put(LAUNCH.format(args=args).encode(), "/Temporary/photolaunch.lua")
+        session.run("/Temporary/photolaunch.lua")
+        return mark
+
+    def close():
+        mark = len(guest.seen)
+        session.put(CLOSE.encode(), "/Temporary/photoclose.lua")
+        session.run("/Temporary/photoclose.lua")
+        deadline = time.monotonic() + 15
+
+        while "wm: closed Photo" not in guest.seen[mark:] and time.monotonic() < deadline:
+            time.sleep(0.1)
+
+    try:
+        guest.wait_for("wm: window Deskbar at ", "the bar")
+        guest.wait_for("telnetd: on port ", "telnetd listening")
+        session = S.connect(telnet)
+
+        session.run("mkdir " + DIR)
+        session.run("mkdir /Temporary/turned")
+
+        # The folder: p1 to p5, each with its blue - or, the control, the
+        # names the other way round.
+        for i, blue in enumerate(BLUES):
+            n = (len(BLUES) - i) if control == "--reverse" else (i + 1)
+            session.put(gradient_png(blue), "%s/p%d.png" % (DIR, n))
+
+        session.put(b"not a picture\n", DIR + "/notes.txt")
+        session.put(turned_jpeg(control == "--ignore-orientation"), TURNED)
+
+        # ---- V1: the folder, in order -------------------------------------
+        mark = launch(DIR + "/p1.png")
+        wait(r"photo: folder %s, (\d+) pictures, 1 of \d+" % re.escape(DIR), mark,
+             "the folder read")
+        found = re.search(r"photo: folder [^,]+, (\d+) pictures", guest.seen[mark:])
+        said["pictures"] = int(found.group(1))
+        check(said["pictures"] == 5, "the folder holds %r pictures, not 5 (notes.txt "
+              "must be left out)" % said["pictures"])
+
+        at = wait_at(mark, "where the first picture landed")
+        width, height, _ = R.parse_ppm(guest.screendump())
+        said["screen"] = (width, height)
+        order = []
+
+        for i in range(len(BLUES)):
+            _, _, px = screen()
+            x, y, w, h = at[0], at[1], at[2], at[3]
+            order.append(px(x + w // 2, y + h // 2)[2])
+
+            if i + 1 < len(BLUES):
+                mark = len(guest.seen)
+                guest.sendkey("right")
+                wait(r"photo: showing %s/p%d\.png" % (re.escape(DIR), i + 2), mark,
+                     "picture %d shown" % (i + 2))
+                at = wait_at(mark, "where picture %d landed" % (i + 2))
+
+        said["blues"] = order
+        check(all(abs(b - want) <= 3 for b, want in zip(order, BLUES)),
+              "the pictures' blues in Right's order are %r, not %r" % (order, BLUES))
+
+        # ---- Actual Size: one pixel exactly -------------------------------
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-0")
+        wait(r"photo: zoom 100%", mark, "Actual Size")
+        at = wait_at(mark, "the picture at 100%")
+        x, y, w, h, sx, sy, pct = at
+        said["actual"] = at
+        check(pct == 100, "Ctrl 0 left the picture at %d%%" % pct)
+
+        _, _, px = screen()
+        probe = (x + w // 2, y + h // 2)
+        want = ((sx + w // 2) % 256, (sy + h // 2) % 256, BLUES[-1])
+        got = px(*probe)
+        said["pixel at 100%"] = (got, want)
+        check(tuple(got) == want, "at Actual Size the screen at %r is %r, not %r"
+              % (probe, tuple(got), want))
+
+        # ---- A drag of 10 pixels moves it ----------------------------------
+        if control != "--no-pan":
+            mark = len(guest.seen)
+            ax, ay = R._to_tablet(probe[0], probe[1], width, height)
+            bx, by = R._to_tablet(probe[0] + 10, probe[1], width, height)
+            guest.mouse_to(ax, ay)
+            time.sleep(0.2)
+            guest.mouse_button(True)
+            time.sleep(0.2)
+            guest.mouse_to(bx, by)
+            time.sleep(0.3)
+            guest.mouse_button(False)
+            time.sleep(0.3)
+            wait_at(mark, "where the dragged picture landed")
+
+        time.sleep(0.5)
+        _, _, px = screen()
+        moved = px(*probe)
+        said["pixel after the drag"] = tuple(moved)
+        check(moved[0] == (got[0] - 10) % 256 and moved[1] == got[1],
+              "a drag of 10 to the right should show the column 10 before: %r then %r"
+              % (tuple(got), tuple(moved)))
+
+        # ---- Delete: four left, the fifth in the Trash ---------------------
+        mark = len(guest.seen)
+        guest.sendkey("delete")
+        m = wait(r"photo: moved (\S+) to the Trash as (.+)", mark, "the picture trashed")
+        trashed_as = m.group(2).strip()
+        listing = session.run("ls " + DIR).decode(errors="replace")
+        left = sorted(set(re.findall(r"p\d\.png", listing)))
+        said["left"] = left
+        check(len(left) == 4, "the folder holds %r after Delete, not four pictures" % left)
+        trash = session.run("ls /Home/Desktop/Trash").decode(errors="replace")
+        check(os.path.basename(trashed_as) in trash,
+              "%s is not in the Trash: %r" % (trashed_as, trash[-300:]))
+
+        close()
+
+        # ---- V2: upright ------------------------------------------------------
+        mark = launch(TURNED)
+        m = wait(r"photo: showing %s, (\d+) × (\d+)" % re.escape(TURNED), mark, "the JPEG")
+        said["turned size"] = (int(m.group(1)), int(m.group(2)))
+        at = wait_at(mark, "where the JPEG landed")
+        _, _, px = screen()
+        x, y = at[0], at[1]
+        corners = [tuple(px(x + 16, y + 8)), tuple(px(x + 48, y + 8))]
+        said["turned corners"] = corners
+
+        def near(c, want):
+            return all(abs(a - b) <= 40 for a, b in zip(c, want))
+
+        check(said["turned size"] == (64, 32) and near(corners[0], (255, 0, 0))
+              and near(corners[1], (0, 255, 0)),
+              "the turned JPEG is %r with %r at its top corners, not 64 x 32 with red "
+              "and green" % (said["turned size"], corners))
+        close()
+
+        # ---- V3: full screen --------------------------------------------------
+        mark = launch("--full " + DIR + "/p1.png")
+        m = wait(r"photo: full screen (\d+)x(\d+)", mark, "full screen")
+        said["full"] = (int(m.group(1)), int(m.group(2)))
+        check(said["full"] == (width, height),
+              "full screen is %r, the screen %r" % (said["full"], (width, height)))
+        at = wait_at(mark, "where the full-screen picture landed")
+        _, _, px = screen()
+        check(px(2, 2) == (0, 0, 0) or at[0] == 0,
+              "full screen is not on black at its corner: %r" % (tuple(px(2, 2)),))
+        back = len(guest.seen)
+        guest.sendkey("esc")
+        wait(r"photo: showing %s/p1\.png" % re.escape(DIR), back,
+             "the window again after Escape")
+        close()
+
+        # ---- the slideshow, in order, then paused ---------------------------
+        mark = launch("--full --play %d %s/p1.png" % (SLIDE, DIR))
+        wait(r"photo: slideshow playing", mark, "the slideshow")
+        shown = []
+        deadline = time.monotonic() + 4 * SLIDE + 20
+
+        while len(shown) < 3 and time.monotonic() < deadline:
+            shown = re.findall(r"photo: showing %s/(p\d)\.png" % re.escape(DIR), guest.seen[mark:])
+            time.sleep(0.1)
+
+        said["slides"] = shown[:3]
+        check(shown[:3] == ["p1", "p2", "p3"],
+              "the slideshow showed %r, not p1, p2, p3" % shown[:3])
+
+        if control != "--no-pause":
+            pause = len(guest.seen)
+            guest.sendkey("spc")
+            wait(r"photo: slideshow paused", pause, "the slideshow paused")
+
+        quiet = len(guest.seen)
+        time.sleep(2 * SLIDE + 1)
+        more = re.findall(r"photo: showing", guest.seen[quiet:])
+        said["after pausing"] = len(more)
+        check(not more, "paused, the slideshow still showed %d more" % len(more))
+        guest.sendkey("esc")
+        close()
+    except Exception as e:                  # noqa: BLE001 - said below
+        fails.append("the boot stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))
+    finally:
+        seen = guest.seen
+        guest.close()
+
+    print("photos: %r" % said)
+
+    if control:
+        if fails:
+            print("photos: control %s failed as it must: %s" % (control, fails[0]))
+            return 0
+
+        print("photos: control %s passed, and a control must fail" % control)
+        return 1
+
+    if fails:
+        for f in fails:
+            print("FAIL: " + f)
+
+        print("--- photo's lines ---")
+        print("\n".join(l for l in seen.splitlines() if "photo" in l)[-3000:])
+        return 1
+
+    print("PASS: photos - folder order, actual size, a drag, Delete, upright, "
+          "full screen, the slideshow and its pause")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
