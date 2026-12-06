@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies text
 -- kosmos: icon sysmon
 -- kosmos: name LLM Monitor
 -- kosmos: section System
@@ -442,10 +442,42 @@ local function askers(g, x, y)
   end
 end
 
+--
+-- **Every word a page draws selects by a drag** and copies with Control-C
+-- (`docs/clipboard.md` C3): the model's name, the rates, an application's
+-- counts, a token's numbers. Each page's drawing goes through the kit's
+-- selection (`sel:through`), one selection for whichever page shows, and
+-- the window answers Copy and Select All for it (`win.on_edit`), since no
+-- page is focused. A press and a release in one place is still a click -
+-- a head chosen, a layer - and a press that became a selection chooses
+-- nothing.
+--
+local sel = ui.selection()
+
+local function select_mouse(view, action, x, y, click)
+  local selected = false
+
+  if action == "press" or action == "move" then selected = sel:pointer(action, x, y) end
+
+  if action == "release" and sel:range() then
+    view.click_key, view.click_act = nil, nil
+    return true
+  end
+
+  return (click and click(view, action, x, y)) or selected
+end
+
+win.on_edit = function(_, kind) return sel:edit(kind) end
+win.edit_can = function(_, kind) return sel:can_edit(kind) end
+
 local body = ui.view{ x = 0, y = L.head, w = W, h = M.h }
+
+function body:mouse(action, x, y) return select_mouse(self, action, x, y) end
 
 function body:draw(g)
   local x = L.page_side
+
+  g = sel:through(g)
 
   g:fill(0, 0, self.w, self.h, theme.window)
 
@@ -766,6 +798,8 @@ end
 function inside_view:draw(g)
   local x = L.page_side
 
+  g = sel:through(g)
+
   g:fill(0, 0, self.w, self.h, theme.window)
 
   local r = current()
@@ -842,7 +876,7 @@ function inside_view:draw(g)
 end
 
 -- A click on a head chooses it.
-function inside_view:mouse(action, x, y)
+local function inside_click(self, action, x, y)
   return ui.click(self, action, x, y, function(px, py)
     local r = current()
     if not r then return nil end
@@ -865,6 +899,8 @@ function inside_view:mouse(action, x, y)
     return nil
   end)
 end
+
+function inside_view:mouse(action, x, y) return select_mouse(self, action, x, y, inside_click) end
 
 win:add(inside_view)
 
@@ -944,6 +980,8 @@ end
 function story_view:draw(g)
   local x = L.page_side
   local r = current()
+
+  g = sel:through(g)
 
   g:fill(0, 0, self.w, self.h, theme.window)
 
@@ -1047,7 +1085,7 @@ function story_view:draw(g)
 end
 
 -- A click on a row chooses its layer.
-function story_view:mouse(action, x, y)
+local function story_click(self, action, x, y)
   return ui.click(self, action, x, y, function(_, py)
     local r = current()
     if not r then return nil end
@@ -1065,9 +1103,14 @@ function story_view:mouse(action, x, y)
   end)
 end
 
+function story_view:mouse(action, x, y) return select_mouse(self, action, x, y, story_click) end
+
 win:add(story_view)
 
 function show_page(i)
+  -- What was selected was words of the page going away.
+  sel:clear()
+
   pages.on = i
   body.hidden = i ~= 1
   inside_view.hidden = i ~= 2

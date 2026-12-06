@@ -353,4 +353,33 @@ uint16_t usb_decode_consumer(uint16_t usage);
  */
 uint16_t usb_decode_apple_fkey(uint16_t code);
 
+/*
+ * **A vendor-specific function's bulk endpoints**: the first interface of
+ * class, subclass and protocol FFh at alternate setting 0, and its bulk
+ * endpoints - the first bulk IN, and every bulk OUT in the order the device
+ * describes them, since a driver like Realtek's Wi-Fi (`rtl8xxxu`) numbers
+ * its transmit queues by that order (`rtl8xxxu_parse_usb`). Interrupt and
+ * isochronous endpoints, and every other interface, are passed over. Which
+ * device it is - and so whether FFh means anything - is the caller's to
+ * know from its vendor and product. All zero unless `ok`; `more_outs` says
+ * the interface had bulk OUTs past USB_VENDOR_OUTS_MAX, which are not kept.
+ */
+#define USB_VENDOR_OUTS_MAX 4u
+
+struct usb_vendor_bulk {
+    bool     ok;                /* the interface was there */
+    uint8_t  configuration;     /* bConfigurationValue */
+    uint8_t  interface;         /* bInterfaceNumber */
+    uint8_t  bulk_in;           /* its number, 1 to 15; 0 for none */
+    uint16_t bulk_in_packet;    /* wMaxPacketSize 10:0 */
+    uint8_t  outs;              /* bulk OUTs kept */
+    uint8_t  bulk_out[USB_VENDOR_OUTS_MAX];
+    uint16_t bulk_out_packet[USB_VENDOR_OUTS_MAX];
+    bool     more_outs;
+};
+
+/* Nothing outside `bytes[0 .. length)` is read. */
+void usb_decode_vendor_bulk(const uint8_t *bytes, unsigned length,
+                            struct usb_vendor_bulk *out);
+
 #endif /* KOSMOS_DRIVERS_USB_USB_DECODE_H */

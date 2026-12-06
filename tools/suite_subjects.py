@@ -495,7 +495,7 @@ suite("x86-film", "app", [FILM, "program:listen", AUDIO_X86],
       "run_film.py: listen plays MJPEG+AAC through video.lua, held sample for sample; Video opens it")
 suite("x86-film-load", "app", [FILM, "program:listen", "program:spin", AUDIO_X86],
       "run_film.py --load: the same film under spinners in the display band")
-suite("x86-player", "app", [["app:music", "lib:playqueue.lua", "lib:library.lua", "lib:tags.lua",
+suite("x86-player", "app", [["app:music", "lib:playqueue.lua", "lib:library.lua", "lib:covers.lua", "lib:tags.lua",
                              "lib:pictures.lua", "kit:playback", "kit:media"], AUDIO_X86],
       "run_player.py: the new Music in media.elf - an album played and heard, badges, library, mute")
 suite("arm-media", "app", ["app:music", "lib:media.lua", "lib:wav.lua", "lib:tags.lua", "kit:playback",
@@ -572,7 +572,9 @@ suite("x86-transfer-window", "app", ["app:transfer", "app:connect", "program:cp"
 suite("x86-irc", "app", ["kit:irc", "program:chatd", "app:chat", KEYRING, "files:tools/run_chat.py", "files:tools/ircpeer.py"],
       "run_chat.py: chatd against ircpeer - TLS, CAP 302, SASL, joins, a long line split, a mention, coming back after a drop, the history file")
 suite("x86-irc-window", "app", ["app:chat", "program:chatd", "kit:irc", KEYRING, "files:tools/run_chat.py", "files:tools/ircpeer.py"],
-      "run_chat.py --window: Chat's window - opens on its file, two networks, a pending line, banners, a second launch shows a path, a paste asked about, the irc door")
+      "run_chat.py --window: Chat's window - opens on its file, two networks, a pending line, banners, a second launch shows a path, a paste asked about, the irc door, Browse Channels filtered and joined")
+suite("x86-irc-login", "app", ["program:chatd", "kit:irc", WM, "files:tools/run_chat.py", "files:tools/ircpeer.py"],
+      "run_chat.py --login: the Kosmos network written on a fresh /Home and joined at boot without the window, after the network is up; off by one switch")
 suite("x86-ask", "core", [WM, "kit:thread", "lib:files.lua"],
       "run_ask.py: window:ask - a worker asleep while its window ticks and takes clicks, answers in done, a busy worker's window closed leaving no thread")
 suite("x86-tracker", "app", ["app:tracker", "lib:files.lua", "kit:thread"],

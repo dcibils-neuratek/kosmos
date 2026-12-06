@@ -341,8 +341,8 @@ def main():
 
     details = re.findall(r"^probe: detail (.*?)\r?$", out, re.M)
     for want in ("Partition|Type|Apple HFS or HFS+ (0xAF)",
-                 "Drive|Partition table|Master Boot Record (MBR)",
-                 "Filesystem|Format|HFS+", "Filesystem|Kind|journalled",
+                 "Drive|Table|Master Boot Record (MBR)",
+                 "Filesystem|Format|HFS+, Mac OS Extended", "Filesystem|Kind|journalled",
                  "Filesystem|Block size|4.0 KB"):
         if want not in details:
             fails.append("drivelist.details did not say %r: %r" % (want, details))

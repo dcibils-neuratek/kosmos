@@ -368,6 +368,146 @@ static unsigned before_e10(uint8_t *out, const uint8_t *prefix, unsigned n)
     return n + sizeof(e10_mouse);
 }
 
+/*
+ * **A Realtek Wi-Fi dongle's configuration**, laid out as Linux's
+ * `rtl8xxxu_parse_usb` expects an RTL8188EUS's to be: one interface,
+ * FFh/FFh/FFh, a bulk IN, two bulk OUTs and an interrupt IN, at high
+ * speed. Built here from that shape, not captured from a dongle. 46 bytes.
+ */
+static const uint8_t rtl_wifi[] = {
+    0x09, 0x02, 0x2e, 0x00, 0x01, 0x01, 0x00, 0x80, 0xfa,
+    0x09, 0x04, 0x00, 0x00, 0x04, 0xff, 0xff, 0xff, 0x00,
+    0x07, 0x05, 0x81, 0x02, 0x00, 0x02, 0x00,
+    0x07, 0x05, 0x02, 0x02, 0x00, 0x02, 0x00,
+    0x07, 0x05, 0x84, 0x03, 0x40, 0x00, 0x01,
+    0x07, 0x05, 0x03, 0x02, 0x00, 0x02, 0x00,
+};
+
+#define AT_RTL_IFACE 9
+#define AT_RTL_IN    18
+#define AT_RTL_OUT1  25
+#define AT_RTL_INT   32
+#define AT_RTL_OUT2  39
+
+static void test_vendor_bulk(void)
+{
+    struct usb_vendor_bulk v;
+    uint8_t buf[sizeof(rtl_wifi) + 64];
+    unsigned n;
+
+    usb_decode_vendor_bulk(rtl_wifi, sizeof(rtl_wifi), &v);
+    check(v.ok && v.configuration == 1 && v.interface == 0,
+          "vendor bulk: the dongle's interface was not found");
+    check(v.bulk_in == 1 && v.bulk_in_packet == 512,
+          "vendor bulk: the bulk IN is wrong");
+    check(v.outs == 2 && v.bulk_out[0] == 2 && v.bulk_out[1] == 3
+          && v.bulk_out_packet[0] == 512 && v.bulk_out_packet[1] == 512
+          && !v.more_outs,
+          "vendor bulk: the OUTs are not 2 then 3, in descriptor order");
+
+    /* The OUTs in the other order are kept in that order. */
+    memcpy(buf, rtl_wifi, sizeof(rtl_wifi));
+    buf[AT_RTL_OUT1 + 2] = 0x03;
+    buf[AT_RTL_OUT2 + 2] = 0x02;
+    usb_decode_vendor_bulk(buf, sizeof(rtl_wifi), &v);
+    check(v.ok && v.outs == 2 && v.bulk_out[0] == 3 && v.bulk_out[1] == 2,
+          "vendor bulk: the OUTs were sorted, not kept as described");
+
+    /* Every length short of the whole: nothing past it is read, and an
+     * endpoint cut off is not found. */
+    for (n = 0; n < sizeof(rtl_wifi); n++) {
+        usb_decode_vendor_bulk(rtl_wifi, n, &v);
+        if (n < AT_RTL_IFACE + 9) {
+            check(!v.ok, "vendor bulk: found with its interface cut off");
+        } else if (n < AT_RTL_OUT2 + 7) {
+            check(v.ok && v.outs < 2, "vendor bulk: an OUT found past the end");
+        }
+    }
+
+    /* A length of zero, and one past the end, stop the walk. */
+    memcpy(buf, rtl_wifi, sizeof(rtl_wifi));
+    buf[AT_RTL_OUT1] = 0;
+    usb_decode_vendor_bulk(buf, sizeof(rtl_wifi), &v);
+    check(v.ok && v.bulk_in == 1 && v.outs == 0,
+          "vendor bulk: a zero length did not stop the walk");
+    memcpy(buf, rtl_wifi, sizeof(rtl_wifi));
+    buf[AT_RTL_OUT2] = 0x20;
+    usb_decode_vendor_bulk(buf, sizeof(rtl_wifi), &v);
+    check(v.ok && v.outs == 1, "vendor bulk: a descriptor past the end was read");
+
+    /* Not FFh/FFh/FFh, or not setting 0: not this. */
+    memcpy(buf, rtl_wifi, sizeof(rtl_wifi));
+    buf[AT_RTL_IFACE + 6] = 0x5d;
+    usb_decode_vendor_bulk(buf, sizeof(rtl_wifi), &v);
+    check(!v.ok && v.bulk_in == 0 && v.configuration == 0,
+          "vendor bulk: an FFh/5Dh interface taken, or not all zero");
+    memcpy(buf, rtl_wifi, sizeof(rtl_wifi));
+    buf[AT_RTL_IFACE + 3] = 1;
+    usb_decode_vendor_bulk(buf, sizeof(rtl_wifi), &v);
+    check(!v.ok, "vendor bulk: alternate setting 1 taken");
+
+    /* A HID interface first: its endpoints are not the dongle's. */
+    {
+        uint8_t two[9 + sizeof(qemu_mouse) - AT_IFACE + sizeof(rtl_wifi) - 9];
+        size_t k = 0;
+
+        memcpy(two, rtl_wifi, 9);
+        k = 9;
+        memcpy(two + k, qemu_mouse + AT_IFACE, sizeof(qemu_mouse) - AT_IFACE);
+        k += sizeof(qemu_mouse) - AT_IFACE;
+        memcpy(two + k, rtl_wifi + 9, sizeof(rtl_wifi) - 9);
+        k += sizeof(rtl_wifi) - 9;
+        two[2] = (uint8_t)k;
+        usb_decode_vendor_bulk(two, (unsigned)k, &v);
+        check(v.ok && v.bulk_in == 1 && v.outs == 2,
+              "vendor bulk: a HID interface's endpoint taken as the dongle's");
+    }
+
+    /* A second FFh interface after the first: only the first is read. */
+    {
+        uint8_t two[sizeof(rtl_wifi) + 9 + 7];
+        static const uint8_t more[] = {
+            0x09, 0x04, 0x01, 0x00, 0x01, 0xff, 0xff, 0xff, 0x00,
+            0x07, 0x05, 0x05, 0x02, 0x00, 0x02, 0x00,
+        };
+
+        memcpy(two, rtl_wifi, sizeof(rtl_wifi));
+        memcpy(two + sizeof(rtl_wifi), more, sizeof(more));
+        usb_decode_vendor_bulk(two, sizeof(two), &v);
+        check(v.ok && v.interface == 0 && v.outs == 2,
+              "vendor bulk: a second interface's OUT taken");
+    }
+
+    /* Five bulk OUTs: four kept, and said. */
+    {
+        uint8_t five[9 + 9 + 5 * 7];
+        unsigned k = 18, i;
+
+        memcpy(five, rtl_wifi, 18);
+        for (i = 0; i < 5; i++, k += 7) {
+            const uint8_t ep[7] = { 0x07, 0x05, (uint8_t)(2 + i), 0x02, 0x00, 0x02, 0x00 };
+            memcpy(five + k, ep, 7);
+        }
+        usb_decode_vendor_bulk(five, k, &v);
+        check(v.ok && v.outs == 4 && v.bulk_out[3] == 5 && v.more_outs
+              && v.bulk_in == 0,
+              "vendor bulk: five OUTs not cut to four and said");
+    }
+
+    /* An endpoint before any interface belongs to none. */
+    {
+        uint8_t early[9 + 7 + sizeof(rtl_wifi) - 9];
+
+        memcpy(early, rtl_wifi, 9);
+        memcpy(early + 9, rtl_wifi + AT_RTL_OUT2, 7);
+        memcpy(early + 16, rtl_wifi + 9, sizeof(rtl_wifi) - 9);
+        early[16 + (AT_RTL_OUT2 - 9) + 2] = 0x06;
+        usb_decode_vendor_bulk(early, sizeof(early), &v);
+        check(v.ok && v.outs == 2 && v.bulk_out[0] == 2 && v.bulk_out[1] == 6,
+              "vendor bulk: an endpoint before the interface taken");
+    }
+}
+
 int main(void)
 {
     struct usb_config got;
@@ -1258,12 +1398,15 @@ int main(void)
               "a configuration longer than what arrived was walked");
     }
 
+    test_vendor_bulk();
+
     if (fails == 0) {
         printf("PASS: %d checks on USB configuration and report descriptors "
                "(QEMU's mouse, HID 1.11's examples, a sixteen-button mouse, "
                "Report IDs, sticks at high speed and SuperSpeed, an Ethernet "
                "adapter's two configurations, its MAC address and what it "
-               "says on its interrupt endpoint, a boot keyboard's reports "
+               "says on its interrupt endpoint, a Wi-Fi dongle's vendor bulk "
+               "endpoints, a boot keyboard's reports "
                "against the one before, a keyboard's media keys and its two "
                "interfaces, and the lengths a device can get "
                "wrong).\n",

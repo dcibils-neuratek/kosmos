@@ -135,8 +135,57 @@ local lines = {
 
 local THEME_NAME = { dim = "text_dim", text = "console_text" }
 
+--------------------------------------------------------------------------
+-- **A drag selects the scrollback, and Copy copies it** (`docs/clipboard.md`
+-- C4): the kit's selection, `ui.selection`, over the lines as they read -
+-- the scrollback first, then the line being typed with its prompt, so a
+-- command typed a moment ago can be copied too. The wheel and Shift-Page
+-- Up scroll back (`back`, lines up from the bottom), and while something
+-- is selected or the view is scrolled back it holds still as output
+-- arrives, as the Log Viewer does, or the words under the highlight would
+-- move away. A key typed brings it back to the bottom.
+--
+-- The lines the selection is over are made only when something asks - a
+-- press, a copy, a pass that paints a highlight - and only when they
+-- changed (`version`), so a terminal with nothing selected pays nothing
+-- for it while a program prints.
+--------------------------------------------------------------------------
+local sel = ui.selection()
+local pressing = false          -- the button is down over the lines
+local back = 0                  -- lines scrolled back from the bottom
+local version = 0               -- bumped whenever a line or the typed row changes
+
+local function touch() version = version + 1 end
+
+--
+-- **A paste of several lines waits for Return** (decision 4, bracketed
+-- paste): every line of it but the last is held here, drawn as lines of
+-- the typed command - the first after the prompt - and the last is in the
+-- line editor, where typing goes on. Return sends them all as one text;
+-- Control-C at the prompt throws them away with the line. A newline in
+-- what was pasted never runs anything by itself.
+--
+local held = {}
+
+-- The selection's places, kept on the same words when old lines leave the
+-- top of the scrollback.
+local function shift_selection(n)
+  local b = sel.buf
+
+  if not b.anchor or n <= 0 then return end
+
+  b.anchor[1] = b.anchor[1] - n
+  b.cy = b.cy - n
+
+  if b.anchor[1] < 1 then b.anchor = { 1, 1 } end
+  if b.cy < 1 then b.cy, b.cx = 1, 1 end
+end
+
 local function emit(text, colour)
   colour = THEME_NAME[colour] or colour
+  touch()
+
+  local added, trimmed = 0, 0
 
   -- Whatever arrives, split on newlines and appended to the last line if it
   -- did not start with one. A `write` is a stream, not a line: `print` sends
@@ -164,11 +213,20 @@ local function emit(text, colour)
 
     if newline == "\n" then
       lines[#lines + 1] = {}
+      added = added + 1
     end
   end
 
   while #lines > SCROLLBACK do
     table.remove(lines, 1)
+    trimmed = trimmed + 1
+  end
+
+  shift_selection(trimmed)
+
+  -- Held still while scrolled back or while something is selected.
+  if added > 0 and (back > 0 or pressing or sel:range() ~= nil) then
+    back = back + added
   end
 end
 
@@ -193,11 +251,16 @@ local function commit_row()
     for _, run in ipairs(row.prompt) do emit(run.text, run.colour or "good") end
   end
 
+  -- A paste's held lines go up with it: they are the same command.
+  for _, h in ipairs(held) do emit(h .. "\n") end
+
   emit((row.text:gsub("%s+$", "")) .. "\n")
   row.prompt, row.text, row.col = nil, "", 0
 end
 
 local function row_write(text)
+  touch()
+
   for i = 1, #text do
     local c = text:sub(i, i)
 
@@ -309,11 +372,7 @@ local header = ui.header{ x = 0, y = 0, w = W, title = "Terminal", sub = "/Home"
                           right = { more },
                           title_bar = true }
 
-local more_items                -- New Window, Paste, Clear, Text Size, Colours; below
-
-more.on_click = function()
-  win:open_menu(win.origin_x + more.x, win.origin_y + L.head, more_items())
-end
+local more_items                -- New Window, Clear, Text Size, Colours; below
 
 --
 -- **The console is the window**, from the header's rule to the window's
@@ -334,6 +393,67 @@ local termview = use("/Kosmos/Libraries/termview.lua")
 local tv = termview.new{ size = size, scheme = function() return scheme end,
                          pad_x = PAD_X, pad_y = PAD_Y }
 
+-- A tab drawn as one space, so a column is a cell wherever it is.
+local function cells_of(t)
+  if t:find("\t", 1, true) then return (t:gsub("\t", " ")) end
+  return t
+end
+
+local function runs_text(runs)
+  local parts = {}
+
+  for k, run in ipairs(runs or {}) do parts[k] = run.text end
+  return table.concat(parts)
+end
+
+--
+-- The lines the selection is over, as they read: the scrollback's, then
+-- the typed command's - its prompt and first line, a paste's held lines,
+-- and the line in the editor. Remade only when something changed.
+--
+local texts, texts_version = {}, -1
+
+local function sync_texts()
+  if texts_version == version then return texts end
+
+  local t = {}
+
+  for n, line in ipairs(lines) do t[n] = cells_of(runs_text(line)) end
+
+  local prompt = runs_text(row.prompt)
+
+  if #held > 0 then
+    t[#t + 1] = cells_of(prompt .. held[1])
+    for k = 2, #held do t[#t + 1] = cells_of(held[k]) end
+    t[#t + 1] = cells_of(row.text)
+  else
+    t[#t + 1] = cells_of(prompt .. row.text)
+  end
+
+  texts, texts_version = t, version
+  sel:set(t)
+  return t
+end
+
+--
+-- Where the lines are: their height, how many rows show, and the first and
+-- last line shown of `total` - the scrollback, then the typed command.
+-- `back` is kept inside what there is to scroll.
+--
+local function geometry(self)
+  local MH = gfx.height(size:face())
+  local rows = math.max(1, (self.h - 2 * PAD_Y) // MH)
+  local total = #lines + 1 + #held
+  local most = math.max(0, total - rows)
+
+  if back > most then back = most end
+  if back < 0 then back = 0 end
+
+  local last = total - back
+
+  return MH, rows, math.max(1, last - rows + 1), last, total
+end
+
 function view:draw(g)
   g:fill(0, 0, self.w, self.h, paint("console"))
 
@@ -349,17 +469,17 @@ function view:draw(g)
   -- face it was not using.
   --
   local face, px = size:face(), size:size()
-  local MH = gfx.height(face)
   local MW = math.max(1, gfx.measure("0", face))
+  local MH, _, first, last = geometry(self)
 
-  local rows = (self.h - 2 * PAD_Y) // MH
+  -- The highlight needs the lines' words; nothing else here does.
+  local selecting = pressing or sel:range() ~= nil
 
-  -- The line being typed is the last row, so the visible history is one short.
-  local shown = {}
+  if selecting then sync_texts() end
 
-  for i = math.max(1, #lines - rows + 2), #lines do
-    shown[#shown + 1] = lines[i]
-  end
+  local prompt_at = #lines + 1             -- the prompt's row
+  local editor_at = #lines + 1 + #held     -- the line editor's row
+  local cursor_x, cursor_y
 
   --
   -- Laid out in *pixels* and not in columns, and that is the change UTF-8
@@ -375,44 +495,59 @@ function view:draw(g)
   -- line running past the right edge stops at the edge - which is what the
   -- `sub` was for and what the view was already doing underneath it.
   --
-  for i, line in ipairs(shown) do
-    local y = PAD_Y + (i - 1) * MH
+  for i = first, last do
+    local y = PAD_Y + (i - first) * MH
     local x = PAD_X
 
-    for _, run in ipairs(line) do
-      if x >= self.w then break end
+    if i <= #lines then
+      for _, run in ipairs(lines[i]) do
+        if x >= self.w then break end
 
-      -- `console_text`, not `text`: `text` is chosen to read against the
-      -- window colour, and in a light theme that is black - which on a
-      -- black console is nothing at all. A run with a colour of its own
-      -- overrides it, and that is the only reason this is not a constant.
-      g:text(x, y, run.text, paint(run.colour or "console_text"), paint("console"),
-             "mono", px)
-      x = x + gfx.measure(run.text, face)
+        local text = cells_of(run.text)
+
+        -- `console_text`, not `text`: `text` is chosen to read against the
+        -- window colour, and in a light theme that is black - which on a
+        -- black console is nothing at all. A run with a colour of its own
+        -- overrides it, and that is the only reason this is not a constant.
+        g:text(x, y, text, paint(run.colour or "console_text"), paint("console"),
+               "mono", px)
+        x = x + gfx.measure(text, face)
+      end
+    else
+      -- The command being typed: the prompt in its colours on its first
+      -- row, then the text.
+      if i == prompt_at then
+        for _, run in ipairs(row.prompt or {}) do
+          local colour = paint(THEME_NAME[run.colour] or run.colour or "good")
+          local text = cells_of(run.text)
+
+          g:text(x, y, text, colour, paint("console"), "mono", px)
+          x = x + gfx.measure(text, face)
+        end
+      end
+
+      local text = cells_of((i == editor_at) and row.text or held[i - #lines] or "")
+
+      g:text(x, y, text, paint("good"), paint("console"), "mono", px)
+
+      if i == editor_at then
+        cursor_x = x + gfx.measure(cells_of(row.text:sub(1, row.col)), face)
+        cursor_y = y
+      end
+    end
+
+    if selecting then
+      sel:paint(g, i, PAD_X, y, texts[i], MH, face, "mono", px)
     end
   end
-
-  -- The line being typed: the prompt, in its colours, then the text.
-  local y = PAD_Y + #shown * MH
-  local x = PAD_X
-
-  for _, run in ipairs(row.prompt or {}) do
-    local colour = paint(THEME_NAME[run.colour] or run.colour or "good")
-
-    g:text(x, y, run.text, colour, paint("console"), "mono", px)
-    x = x + gfx.measure(run.text, face)
-  end
-
-  g:text(x, y, row.text, paint("good"), paint("console"), "mono", px)
 
   if running_label then
     g:text(self.w - PAD_X - 12 * MW, PAD_Y, "running " .. running_label,
            paint("text_dim"), paint("console"), "mono", px)
   end
 
-  if self.focused then
-    local cx = x + gfx.measure(row.text:sub(1, row.col), face)
-    g:fill(cx, y, MW, MH, cursor_colour())
+  if self.focused and cursor_y then
+    g:fill(cursor_x, cursor_y, MW, MH, cursor_colour())
   end
 end
 
@@ -436,6 +571,23 @@ local ended_ids = {}            -- a process's exit code, once it has ended
 local console_reader = nil      -- { token = } - a program waiting for a line
 local console_raw = nil         -- { token = } - a program waiting for keys
 local interrupt = false         -- Control-C, for the next `poll`
+
+--
+-- **The rest of a pasted text, for the reads after the first** (decision
+-- 4): a paste of several lines given to a program reading a line is one
+-- line a read, as typed - and what the program does not read is thrown
+-- away when it ends, never run as commands. `{ group =, lines = }`, and
+-- the shell's own `read`'s in `shell_input`.
+--
+local pasted_input = nil
+local shell_input = {}
+
+local function split_lines(text)
+  local out = {}
+
+  for piece in (text .. "\n"):gmatch("([^\n]*)\n") do out[#out + 1] = piece end
+  return out
+end
 
 --
 -- **The grid** (`docs/ssh.md` S7): `nil`, or the group that asked for it,
@@ -541,6 +693,18 @@ local function carry(group, acts)
         console_raw = { token = act[2], group = group, deadline = group.raw_deadline }
       else
         console_reader = { token = act[2], group = group }
+
+        -- A pasted line waiting for this group's next read: answered now.
+        if pasted_input and pasted_input.group == group then
+          local line = table.remove(pasted_input.lines, 1)
+
+          if #pasted_input.lines == 0 then pasted_input = nil end
+
+          if line then
+            reply_to(act[2], { line = line })
+            console_reader = nil
+          end
+        end
       end
     end
   end
@@ -686,6 +850,7 @@ local function finish_group(group)
 
   if console_reader and console_reader.group == group then console_reader = nil end
   if console_raw and console_raw.group == group then console_raw = nil end
+  if pasted_input and pasted_input.group == group then pasted_input = nil end
   leave_grid(group)
 
   group.done = true
@@ -775,7 +940,9 @@ local sh = shell.new{
 
   commands = {
     clear = function()
-      lines = { {} }
+      lines, back = { {} }, 0
+      sel:clear()
+      touch()
       return 0
     end,
     help = function(_, ctx)
@@ -811,7 +978,10 @@ local sh = shell.new{
   lua_name = function(word) return lua_env[word] ~= nil end,
   lua_var = function(name) return lua_env[name] end,
 
-  read_line = function() return wait_for({ line = true }) end,
+  read_line = function()
+    if #shell_input > 0 then return table.remove(shell_input, 1) end
+    return wait_for({ line = true })
+  end,
 
   alive = function(id) return ended_ids[id] == nil end,
   wait = function(id)
@@ -830,11 +1000,13 @@ local editor = sh:editor()
 
 local function show_prompt()
   row.prompt = (sh:prompt())
+  touch()
 end
 
 local function after_job()
   sh:save_history()
   header.sub = sh.cwd
+  shell_input = {}              -- a paste's lines its `read` did not take
 
   local nexts = table.remove(queued, 1)
 
@@ -873,6 +1045,7 @@ local function start_job(fn)
   job = coroutine.create(fn)
   job_wait = nil
   row.prompt = nil
+  touch()
   resume()
 end
 
@@ -1076,16 +1249,28 @@ local function bytes_of(c)
 end
 
 -- A line the editor finished: to the program waiting for one, to the
--- shell's `read`, or run.
+-- shell's `read`, or run. A paste of several lines finished with Return
+-- arrives here whole: a reader takes it a line a read, and the shell runs
+-- it as the list it is.
 local function line_typed(text)
+  local first, rest = text, nil
+
+  if text:find("\n", 1, true) then
+    first, rest = text:match("^([^\n]*)\n(.*)$")
+  end
+
   if console_reader then
-    reply_to(console_reader.token, { line = text })
+    local group = console_reader.group
+
+    reply_to(console_reader.token, { line = first })
     console_reader = nil
+    if rest then pasted_input = { group = group, lines = split_lines(rest) } end
     return
   end
 
   if job and job_wait and job_wait.line then
-    resume(text)
+    if rest then shell_input = split_lines(rest) end
+    resume(first)
     return
   end
 
@@ -1099,8 +1284,212 @@ end
 
 local feed
 
+--
+-- Bytes to whoever reads keys rather than lines - a grid's program, or a
+-- program waiting in RAW - as a terminal sends them. False when nobody
+-- does, and the line editor has them.
+--
+local function send_keys(b)
+  if grid then
+    grid.pending = grid.pending .. b
+    offer_keys()
+    return true
+  end
+
+  if console_raw then
+    local list = {}
+
+    for i = 1, #b do list[i] = b:byte(i) end
+    reply_to(console_raw.token, { keys = list })
+    console_raw = nil
+    return true
+  end
+
+  return false
+end
+
+--------------------------------------------------------------------------
+-- Copy, Select All, and Control-C (`docs/clipboard.md` C4, decision 3).
+--
+-- **Control-C copies when something is selected and interrupts when
+-- nothing is** - Windows Terminal's answer - and the copy clears the
+-- selection, so the next Control-C interrupts. Control-Shift-C and
+-- Control-Shift-V copy and paste always, and Control-Shift-A selects
+-- everything: the Terminal's own keys are Control-Shift (`shortcuts.md`).
+-- Control-A is the line editor's start of line, as readline's is.
+--
+-- The window manager turns Control-C, X, V and A into intents before a
+-- window sees them, so they arrive at `on_edit` and not as keys; Control-W
+-- C still sends a Control-C as a key, which interrupts and never copies.
+--------------------------------------------------------------------------
+
+-- The selection to the clipboard, and cleared: whether there was one.
+local function copy_selection()
+  if grid then
+    if not tv:copy() then return false end
+
+    tv.sel = nil
+    print("terminal: copied the grid's selection")
+    return true
+  end
+
+  if not sel:range() then return false end
+
+  sync_texts()
+
+  local text = sel:text() or ""
+
+  if text == "" or not wmproto.copy(text) then return false end
+
+  sel:clear()
+  print(("terminal: copied %d bytes, %d lines"):format(#text, #split_lines(text)))
+  return true
+end
+
+local function select_all()
+  if grid then return tv:select_all() end
+
+  sync_texts()
+  sel:all()
+  return true
+end
+
+--
+-- **Control-C with nothing selected.** With something running it is for
+-- that: its next `poll` hears it (`pipes.lua` tells every stage once), and
+-- a line it is waiting for comes back empty, as the console's does. A
+-- program that never asks cannot hear it, so **a second Control-C stops
+-- it**, as the second press does in a shell that waits for the first to
+-- be heard. At the prompt it abandons the typed line, a paste's held
+-- lines with it.
+--
+local function interrupt_foreground()
+  if not job then return feed("\3") end
+
+  interrupt = true
+  emit("^C\n")
+
+  for _, group in ipairs(groups) do
+    if group.foreground then
+      group.interrupts = (group.interrupts or 0) + 1
+      print(("terminal: Control-C %d for %s"):format(group.interrupts, tostring(group.label)))
+
+      if group.interrupts >= 2 then
+        for _, st in ipairs(group.stages) do pcall(sys.kill, st.id) end
+      end
+    end
+  end
+
+  if console_reader then
+    reply_to(console_reader.token, { line = "" })
+    console_reader = nil
+  elseif job_wait and job_wait.line then
+    resume(nil)                 -- the shell's `read`: the end of input
+  end
+
+  return true
+end
+
+--
+-- **Pasting into the typed line** (decision 4, bracketed paste). The text
+-- goes in at the cursor whole: line endings made newlines, every other
+-- control byte taken out - an Escape in a pasted text is not a key, and
+-- neither is a Tab's completion - and one newline at the end dropped, so
+-- a copied command sits on the line ready for Return. Every line but the
+-- last is held (`held`); nothing runs until Return.
+--
+local function put_text(text)
+  text = text:gsub("\r\n", "\n"):gsub("\r", "\n"):gsub("[\0-\8\11-\31\127]", "")
+  text = text:gsub("\n$", "")
+
+  if text == "" then return true end
+
+  local acts = {}
+
+  -- Whatever the editor was in the middle of - a search, half an escape
+  -- sequence, a walk through the history - ends here, as a key would end it.
+  if editor.search then editor:search_accept(acts) end
+  editor.esc, editor.browse, editor.u8 = nil, nil, nil
+
+  local parts = split_lines(text)
+
+  if #parts == 1 then
+    editor:insert(acts, parts[1])
+  else
+    local left, right = editor.buf:sub(1, editor.pos), editor.buf:sub(editor.pos + 1)
+    local last = parts[#parts]
+
+    held[#held + 1] = left .. parts[1]
+    for k = 2, #parts - 1 do held[#held + 1] = parts[k] end
+    editor:set(acts, last .. right, #last)
+  end
+
+  for _, act in ipairs(acts) do
+    if act[1] == "text" then row_write(act[2]) end
+  end
+
+  touch()
+  print(("terminal: pasted %d bytes, %d lines held"):format(#text, #held))
+  return true
+end
+
+-- Backspace at the start of a line a paste made: back onto the line above.
+local function join_back()
+  local last = table.remove(held)
+  local buf = editor.buf
+  local acts = {}
+
+  editor:reset()
+  row.text, row.col = "", 0
+  editor:set(acts, last .. buf, #last)
+
+  for _, act in ipairs(acts) do
+    if act[1] == "text" then row_write(act[2]) end
+  end
+
+  touch()
+  return true
+end
+
+-- Paste: to a grid's program as its keys, or to the line being typed. A
+-- program reading raw keys in the line view is not given a paste: its
+-- newlines would be Returns.
+local function paste()
+  local text = wmproto.paste()
+
+  if not text or text == "" or console_raw then return false end
+
+  awake_until = sys.ticks() + AWAKE_SPAN
+
+  if grid then
+    grid.pending = grid.pending .. text
+    offer_keys()
+    return true
+  end
+
+  back = 0
+  return put_text(text)
+end
+
+local CTRL_SHIFT = keys.CTRL | keys.SHIFT
+
 local function key(c)
   awake_until = sys.ticks() + AWAKE_SPAN
+
+  local k, mods = keys.parts(c)
+
+  -- The Terminal's own keys, before anything else has them.
+  if mods == CTRL_SHIFT then
+    if k == 99 or k == 67 then                -- C
+      if not copy_selection() then win:notice("Nothing selected") end
+      return true
+    elseif k == 118 or k == 86 then           -- V
+      if not paste() then win:notice("Nothing to paste") end
+      return true
+    elseif k == 97 or k == 65 then            -- A
+      return select_all()
+    end
+  end
 
   -- **A grid's program has every key**, as a terminal sends it - the arrows
   -- in the mode it asked for, Control-C as a byte - held until its RAW.
@@ -1115,41 +1504,39 @@ local function key(c)
     return true
   end
 
+  -- Shift-Page Up and Page Down: the scrollback, a screen less a line.
+  if (k == keys.PAGEUP or k == keys.PAGEDOWN) and mods & keys.SHIFT ~= 0 then
+    local _, rows = geometry(view)
+
+    back = back + (k == keys.PAGEUP and 1 or -1) * math.max(1, rows - 1)
+    return true
+  end
+
+  -- Anything typed brings the view back to the bottom and ends a
+  -- selection, so the next Control-C means what it says.
+  back = 0
+  sel:clear()
+
   -- A program reading keys has them, as they are.
   if console_raw then
     local b = bytes_of(c)
 
-    if b then
-      local list = {}
-
-      for i = 1, #b do list[i] = b:byte(i) end
-      reply_to(console_raw.token, { keys = list })
-      console_raw = nil
-    end
-
+    if b then send_keys(b) end
     return true
   end
 
-  -- Control-C with something running is for it: its next `poll` hears it,
-  -- and a line it is waiting for comes back empty, as the console's does.
-  if c == 3 and job then
-    interrupt = true
-    emit("^C\n")
-
-    if console_reader then
-      reply_to(console_reader.token, { line = "" })
-      console_reader = nil
-    elseif job_wait and job_wait.line then
-      resume(nil)                 -- the shell's `read`: the end of input
-    end
-
-    return true
-  end
+  -- Control-C as a key (Control-W C): the interrupt, never a copy.
+  if c == 3 then return interrupt_foreground() end
 
   -- Control-L: the window cleared, the line kept.
   if c == 12 then
     lines = { {} }
+    touch()
     return true
+  end
+
+  if (c == 8 or c == 127) and #held > 0 and editor.pos == 0 and not editor.search then
+    return join_back()
   end
 
   local b = bytes_of(c)
@@ -1159,7 +1546,7 @@ local function key(c)
   return feed(b)
 end
 
--- Bytes to the line editor, as typed: a key's, or a paste's.
+-- Bytes to the line editor, as typed.
 feed = function(b)
   local acts, done = editor:feed(b)
 
@@ -1173,10 +1560,22 @@ feed = function(b)
     end
 
     if done then
-      if done.line ~= nil and not done.eof then line_typed(done.line) end
+      -- A paste's held lines and the editor's line are one command.
+      local text = done.line
+
+      if done.cancel then
+        text = ""
+      elseif text ~= nil and #held > 0 then
+        text = table.concat(held, "\n") .. "\n" .. text
+      end
+
+      held = {}
+      touch()
+
+      if text ~= nil and not done.eof then line_typed(text) end
     end
 
-    -- A paste of two lines left the second in the editor.
+    -- Bytes left after a line ended, for the next one.
     if not editor:has_pending() then break end
     acts, done = editor:feed("")
   end
@@ -1186,39 +1585,116 @@ end
 
 function view:key(c) return key(c) end
 
--- The grid's scrollback with the wheel, and a selection with the pointer;
--- the line view has neither.
+-- The wheel: the grid's scrollback, or the lines'.
 function view:wheel(n)
-  return grid ~= nil and tv:wheel(n)
+  if grid then return tv:wheel(n) end
+
+  back = back + n * (ui.WHEEL_ROWS or 3)
+  return true
 end
 
+--
+-- The pointer: the grid's selection (`termview.lua`), or the lines' - a
+-- press is the anchor, a drag the other end, a second press a word, and a
+-- drag past the top or the bottom scrolls a line on the way, so a
+-- selection can be longer than the window. A click that drags nowhere
+-- leaves no selection.
+--
 function view:mouse(action, x, y)
-  return grid ~= nil and tv:mouse(action, x, y)
+  if grid then return tv:mouse(action, x, y) end
+
+  if action == "release" then
+    pressing = false
+    return true
+  end
+
+  if action ~= "press" and action ~= "move" then return true end
+  if action == "move" and not pressing then return true end
+
+  if action == "move" then
+    if y < 0 then back = back + 1 elseif y > self.h then back = back - 1 end
+  end
+
+  local t = sync_texts()
+  local MH, _, first, last = geometry(self)
+  local n = first + (y - PAD_Y) // MH
+  local col
+
+  if n < 1 then
+    n, col = 1, 1
+  elseif n > last then
+    n = last
+    col = #(t[n] or "") + 1
+  else
+    col = ui.column_at(t[n] or "", x - PAD_X, size:face())
+  end
+
+  if action == "press" then
+    pressing = true
+    sel:press(n, col)
+  else
+    sel:drag(n, col)
+  end
+
+  return true
 end
 
 function win:on_key(c) return key(c) end
 
--- Paste: to a grid's program as its keys, or to the line being typed.
-local function paste()
-  local text = wmproto.paste()
-
-  if not text or text == "" or console_raw then return false end
-
+function win:on_edit(kind)
   awake_until = sys.ticks() + AWAKE_SPAN
 
-  if grid then
-    grid.pending = grid.pending .. text
-    offer_keys()
-    return true
+  if kind == "copy" then
+    if copy_selection() then return true end
+    if send_keys("\3") then return true end
+    return interrupt_foreground()
+  elseif kind == "selectall" then
+    if send_keys("\1") then return true end
+    return feed("\1")
+  elseif kind == "cut" then
+    return send_keys("\24")
+  elseif kind == "paste" then
+    return paste()
   end
 
-  return feed(text)
+  return false
 end
 
-function win:on_edit(kind)
-  if kind == "paste" then return paste() end
-  if kind == "copy" and grid then return tv:copy() end
-  return false
+-- What the kit's Edit rows may offer: Copy only with a selection, so a
+-- menu's Copy never interrupts anything; Cut never, the scrollback being
+-- read only.
+win.edit_can = function(_, kind)
+  if kind == "copy" then
+    if grid then return tv:selected() ~= nil end
+    return sel:range() ~= nil
+  end
+
+  if kind == "paste" then return not console_raw end
+  return kind == "selectall"
+end
+
+--
+-- **The kit's Edit rows, meaning what their words say.** They act through
+-- `on_edit` as the keys do, and here the keys mean more than the words -
+-- Control-A is the start of the line, Control-C with nothing selected an
+-- interrupt - so a row chosen from a menu does exactly what it is called.
+--
+local function rows_as_said(items)
+  for _, it in ipairs(items) do
+    local kind = it.edit
+
+    if kind == "copy" then
+      it.hint = "Ctrl C"
+      it.on_choose = function() copy_selection() end
+    elseif kind == "selectall" then
+      it.hint = "Ctrl Shift A"
+      it.on_choose = function() select_all() end
+    elseif kind == "paste" then
+      it.on_choose = function() paste() end
+    end
+  end
+
+  return items
 end
 
 more_items = function()
@@ -1227,14 +1703,22 @@ more_items = function()
         fs.send("/Running/wm", { type = "launch", program = "terminal" })
       end },
     { separator = true },
-    { text = "Copy", disabled = not (grid and tv:selected()),
-      on_choose = function() tv:copy() end },
-    { text = "Paste", hint = "Ctrl V", on_choose = function() paste() end },
     { text = "Clear", hint = "Ctrl L", on_choose = function() key(12) end },
     { separator = true },
     { text = "Text Size", submenu = size:items() },
     { text = "Colours", submenu = colour_items() },
   }
+end
+
+more.on_click = function()
+  win:open_app_menu(more, rows_as_said(win:with_edit_items(more_items())))
+end
+
+-- A right click on the lines: the same rows, at the pointer.
+function view:on_context(x, y)
+  win:open_menu(win.origin_x + self.x + x, win.origin_y + self.y + y,
+                rows_as_said(win:edit_items()))
+  return true
 end
 
 --------------------------------------------------------------------------

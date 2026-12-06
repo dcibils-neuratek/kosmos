@@ -1,3 +1,11 @@
+0.12.285
+Drives: a sidebar with every drive and its volumes, and a card of facts for the one chosen.
+Music: an album's cover shown - the picture in its folder, the one inside its songs, or one found for it.
+Terminal: text chosen with the pointer, copied with Control-Shift-C and pasted with Control-Shift-V.
+System Monitor: the process list's text can be chosen and copied, as the LLM monitor's can.
+Chat: Browse Channels lists a server's rooms with how many people are in each, and joins one with a double click.
+Wi-Fi: a Realtek dongle is brought up in short steps, so the mouse, sticks and the network never wait for it.
+
 0.12.284
 Drives: a drive from a Mac opens - its folders and files read in Tracker and every program, names as the Mac shows them, its free space exact.
 

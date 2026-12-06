@@ -27,6 +27,74 @@ local function trimmed(s)
   return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+-- `drivesproto.h`: a volume's `first` and `sectors` are of 512 bytes.
+local SECTOR = 512
+
+--
+-- **What every drive says of itself beyond its volumes** (`docs/drivesapp.md`
+-- D1): a key that stays the drive's across a refresh, how it is connected,
+-- its partition table, and the space no partition holds - from where each
+-- partition starts and how long it is, which the drive server gives since
+-- 0.12.282, rather than from the size each filesystem says it has.
+--
+local function finish(d)
+  d.id = d.sata and ("sata:" .. d.unit) or d.unit and ("usb:" .. d.unit) or "disk"
+  d.connection = d.sata and "SATA" or (d.unit and "USB") or "Built in"
+  d.table = d.volumes[1] and d.volumes[1].table or nil
+
+  local spanned, known = 0, #d.volumes > 0
+
+  for _, v in ipairs(d.volumes) do
+    if (v.sectors or 0) > 0 then
+      spanned = spanned + v.sectors * SECTOR
+    else
+      known = false
+    end
+  end
+
+  if known then d.unclaimed = math.max(0, d.bytes - spanned) end
+end
+
+--
+-- **Which port a stick is on, and its ids** (`/Devices/usb`, `usb.lua`).
+-- The USB driver does not say yet which block unit is which device
+-- (`drivesapp.md`, *Every piece*: "the USB driver says which unit is which
+-- port"), so this is said only where there is no choosing to do: one stick
+-- among the drives and one storage device on the bus. Two of each and
+-- neither is named - what is not known is said, not guessed.
+--
+local have_usb, usb = pcall(use, "/Kosmos/Libraries/usb.lua")
+
+local USB_GENERATION = { "USB 1", "USB 1", "USB 2", "USB 3", "USB 3.1" }
+
+local function attach_usb(list)
+  if not have_usb then return end
+
+  local sticks = {}
+
+  for _, d in ipairs(list) do
+    if d.connection == "USB" then sticks[#sticks + 1] = d end
+  end
+
+  if #sticks ~= 1 then return end
+
+  local storage = {}
+
+  for _, u in ipairs(usb.devices() or {}) do
+    if u.kind == "stick" or u.kind == "storage" then storage[#storage + 1] = u end
+  end
+
+  if #storage ~= 1 then return end
+
+  local u = storage[1]
+
+  sticks[1].usb = {
+    port = u.port, generation = USB_GENERATION[u.speed],
+    place = ("%02x:%02x.%x"):format(u.pci >> 8, (u.pci >> 3) & 0x1f, u.pci & 7),
+    ids = ("%04x:%04x"):format(u.vendor, u.product),
+  }
+end
+
 --
 -- The drives, sticks first by the number the USB driver gave them, then the
 -- machine's own. Each is { kind, name, bytes, unit, volumes, unclaimed },
@@ -36,7 +104,12 @@ end
 -- second way of saying one, a decimal past a gigabyte where that one has a
 -- decimal under ten.
 --
-function drivelist.drives()
+-- Each also carries `id`, `connection` ("USB", "SATA", "Built in") and
+-- `table` ("GPT", "MBR", "none" or nil); `opts.usb` adds a stick's port and
+-- ids where they can be told (`attach_usb`), which costs one more question
+-- of the USB driver and only the Drives window asks it.
+--
+function drivelist.drives(opts)
   local out = {}
   local volumes = (fs.volumes and fs.volumes("/Drives")) or {}
   local units = have_blocks and blocks.units() or 0
@@ -117,6 +190,10 @@ function drivelist.drives()
                       bytes = disk.bytes, volumes = {}, internal = true,
                       unclaimed = disk.bytes }
   end
+
+  for _, d in ipairs(out) do finish(d) end
+
+  if opts and opts.usb then attach_usb(out) end
 
   return out
 end
@@ -212,52 +289,239 @@ local function commas(n)
 end
 
 --
--- **Everything known about a drive and one of its volumes**, as label and
--- value rows for the Drives window's details: the hardware as its driver
--- reported it, the partition as its table has it, and the filesystem as its
--- superblock says. A fact nobody gave is left out rather than guessed.
+-- **A format's family**, which is its colour in the Drives window's map
+-- and its swatch in the rows (`docs/drivesapp.html`): Mac, Windows, Linux,
+-- FAT, Kosmos, and the rest.
 --
-function drivelist.details(drive, volume)
-  local rows = {}
+local FAMILY = {
+  ["HFS+"] = "mac", ["HFS"] = "mac", ["APFS"] = "mac",
+  ["NTFS"] = "windows", ["BitLocker"] = "windows", ["ReFS"] = "windows",
+  ["ext2"] = "linux", ["ext3"] = "linux", ["ext4"] = "linux", ["XFS"] = "linux",
+  ["Btrfs"] = "linux", ["F2FS"] = "linux", ["JFS"] = "linux", ["swap"] = "linux",
+  ["LUKS"] = "linux",
+  ["FAT12"] = "fat", ["FAT16"] = "fat", ["FAT32"] = "fat", ["exFAT"] = "fat",
+  ["kfs"] = "kosmos",
+}
 
-  local function add(group, label, value)
-    if value ~= nil and value ~= false and value ~= "" then
-      rows[#rows + 1] = { group = group, label = label, value = tostring(value) }
+function drivelist.family(volume)
+  return FAMILY[volume and volume.filesystem] or "other"
+end
+
+-- What a format is called in full, where its short name says too little.
+local FORMAT_NAMES = {
+  ["HFS+"] = "HFS+, Mac OS Extended", ["HFS"] = "HFS, Mac OS Standard",
+  ["APFS"] = "APFS, the Apple File System",
+  ["ReFS"] = "ReFS, Windows' Resilient File System",
+  ["BitLocker"] = "BitLocker, Windows' encryption", ["LUKS"] = "LUKS, Linux's encryption",
+  ["kfs"] = "kfs, Kosmos's own", ["swap"] = "Linux swap",
+  ["ISO 9660"] = "ISO 9660, a CD's or DVD's", ["UDF"] = "UDF, a DVD's or a Blu-ray's",
+  ["unknown"] = "Not one Kosmos recognises",
+}
+
+function drivelist.format_name(volume)
+  return FORMAT_NAMES[volume.filesystem] or volume.filesystem
+end
+
+-- What a drive mostly holds, for its line in the sidebar: its largest
+-- volume's format, Kosmos's own as "Kosmos" - or, on the machine's own
+-- disk, how many partitions are listed, since only some of them are.
+function drivelist.holds(drive)
+  if #drive.volumes == 0 then return nil end
+
+  if drive.internal then
+    return #drive.volumes == 1 and "1 partition" or (#drive.volumes .. " partitions")
+  end
+
+  local most
+
+  for _, v in ipairs(drive.volumes) do
+    if not most or (v.bytes or 0) > (most.bytes or 0) then most = v end
+  end
+
+  return most.filesystem == "kfs" and "Kosmos" or most.filesystem
+end
+
+-- The partition table, in words.
+local TABLES = {
+  GPT = "GUID Partition Table (GPT)", MBR = "Master Boot Record (MBR)",
+  none = "None: the whole drive is one volume",
+}
+
+function drivelist.table_name(drive)
+  return TABLES[drive.table or ""]
+end
+
+--
+-- **The drive laid out**, in the order its sectors run: each volume, and
+-- each stretch of a megabyte or more that no volume holds. Each piece is
+-- { volume, index, first, sectors } or { free = true, first, sectors }; a
+-- free piece on the machine's own disk is `unread` as well, because only a
+-- person's partitions are listed there (`docs/drives.md`, *Internal
+-- disks*) and the space between them is Kosmos's own and the firmware's as
+-- often as it is free.
+--
+-- A free piece is `usable` when a partition could be made in it: one that
+-- starts on a megabyte, as every tool since 2008 starts one, and is at
+-- least a megabyte long - so the megabyte before the first partition, where
+-- the table itself is, is free and not room for anything (the drawing's
+-- "New Partition... no free space" beside it). A GPT keeps its second copy
+-- in the last 33 sectors, which are not room either.
+--
+local SHOWN_GAP = 1024 * 1024 // SECTOR
+
+local function usable(drive, first, sectors)
+  local start = math.max(first, SHOWN_GAP)
+  local stop = first + sectors - ((drive.table == "GPT") and 33 or 0)
+
+  start = (start + SHOWN_GAP - 1) // SHOWN_GAP * SHOWN_GAP
+  return stop - start >= SHOWN_GAP
+end
+
+function drivelist.pieces(drive)
+  local out = {}
+  local total = (drive.bytes or 0) // SECTOR
+  local placed = #drive.volumes > 0
+
+  for _, v in ipairs(drive.volumes) do
+    if (v.sectors or 0) == 0 then placed = false end
+  end
+
+  local function gap(first, last)
+    if last - first + 1 >= SHOWN_GAP then
+      out[#out + 1] = { free = true, unread = drive.internal or nil,
+                        first = first, sectors = last - first + 1,
+                        usable = not drive.internal and usable(drive, first, last - first + 1)
+                                 or nil }
     end
   end
 
+  if not placed then
+    -- Where the volumes are is not known: each in its order, and what no
+    -- volume accounts for after them.
+    for i, v in ipairs(drive.volumes) do
+      out[#out + 1] = { volume = v, index = i, first = v.first, sectors = v.sectors }
+    end
+
+    if (drive.unclaimed or 0) >= SHOWN_GAP * SECTOR then
+      out[#out + 1] = { free = true, unread = drive.internal or #drive.volumes == 0 or nil,
+                        sectors = drive.unclaimed // SECTOR }
+    end
+
+    return out
+  end
+
+  local order = {}
+
+  for i, v in ipairs(drive.volumes) do order[#order + 1] = { v = v, i = i } end
+  table.sort(order, function(a, b) return (a.v.first or 0) < (b.v.first or 0) end)
+
+  local at = 0
+
+  for _, o in ipairs(order) do
+    local first = o.v.first or 0
+
+    gap(at, first - 1)
+    out[#out + 1] = { volume = o.v, index = o.i, first = first, sectors = o.v.sectors }
+    at = math.max(at, first + o.v.sectors)
+  end
+
+  gap(at, total - 1)
+  return out
+end
+
+--
+-- **Everything known about a drive and one of its partitions**, as label
+-- and value rows in three groups - Drive, Partition, Filesystem - which the
+-- Drives window shows as three columns (`docs/drivesapp.html`): the
+-- hardware as its driver reported it, the partition as its table has it,
+-- and the filesystem as its superblock says. A fact nobody gave is left out
+-- rather than guessed. `free`, a piece of `drivelist.pieces` with no
+-- volume, puts the stretch of free space where a partition would be.
+--
+-- A row is { group, label, value }, and `dim` when the value is a note
+-- about a fact rather than the fact.
+--
+function drivelist.details(drive, volume, free)
+  local rows = {}
+
+  local function add(group, label, value, dim)
+    if value ~= nil and value ~= false and value ~= "" then
+      rows[#rows + 1] = { group = group, label = label, value = tostring(value), dim = dim }
+    end
+  end
+
+  local function sector_at(n)
+    return "sector " .. commas(n)
+  end
+
   if drive then
-    local table_kind = drive.volumes[1] and drive.volumes[1].table
+    local u = drive.usb
 
     add("Drive", "Vendor", drive.vendor)
     add("Drive", "Model", drive.product)
-    add("Drive", "Connected by", drive.sata and "SATA" or (drive.internal and "the machine")
-                                 or "USB, as mass storage")
+    add("Drive", "Connected by",
+        u and ("%s, port %d of %s"):format(u.generation or "USB", u.port, u.place)
+        or drive.connection == "USB" and "USB, as mass storage"
+        or drive.connection == "SATA" and "SATA"
+        or "the machine itself")
+    add("Drive", "USB ids", u and u.ids)
     add("Drive", "Capacity", drive.bytes and (files.size(drive.bytes) .. " - "
                                               .. commas(drive.bytes) .. " bytes"))
     add("Drive", "Sectors", drive.blocks and (commas(drive.blocks) .. " of "
-                                              .. (drive.block_size or 512) .. " bytes"))
-    add("Drive", "Partition table",
-        table_kind == "GPT" and "GUID Partition Table (GPT)"
-        or table_kind == "MBR" and "Master Boot Record (MBR)"
-        or table_kind == "none" and "None: the whole drive is one volume")
-    add("Drive", "Partitions", drive.volumes and #drive.volumes)
-    add("Drive", "Not in a partition", (drive.unclaimed or 0) > 0 and files.size(drive.unclaimed))
+                                              .. (drive.block_size or SECTOR) .. " bytes"))
+    add("Drive", "Table", drivelist.table_name(drive))
+    -- On the machine's own disk only a person's partitions are listed, so
+    -- what the rest hold is not known to be free.
+    add("Drive", drive.internal and "Not in a listed partition" or "Not in a partition",
+        #drive.volumes > 0 and (drive.unclaimed or 0) > 0 and files.size(drive.unclaimed))
+  end
+
+  local span = volume or free
+
+  if free and not volume then
+    add("Partition", "Number",
+        not free.unread and "none: free space"
+        or drive and drive.internal and "none listed: on this disk Kosmos lists only "
+                                        .. "a person's partitions"
+        or "none: nothing here Kosmos recognises")
+  elseif volume then
+    add("Partition", "Number", (volume.partition or 0) + 1)
+    add("Partition", "Type", drivelist.part_type(volume))
+  end
+
+  if span and (span.sectors or 0) > 0 then
+    local first = span.first
+
+    if first then
+      add("Partition", "Starts at", sector_at(first) .. ", "
+                                    .. files.size(first * SECTOR) .. " in")
+      add("Partition", "Ends at", sector_at(first + span.sectors - 1))
+    end
+
+    add("Partition", "Size", files.size(span.sectors * SECTOR) .. " - "
+                             .. commas(span.sectors) .. " sectors")
+
+    if volume and first then
+      local bytes = first * SECTOR
+
+      add("Partition", "Aligned",
+          bytes % (1024 * 1024) == 0 and "to 1 MB"
+          or bytes % 4096 == 0 and "to 4 KB, not to 1 MB"
+          or "no: it starts inside a 4 KB block")
+    end
   end
 
   if volume then
-    local sector = (drive and drive.block_size) or 512
-
-    add("Partition", "Number", (volume.partition or 0) + 1)
-    add("Partition", "Type", drivelist.part_type(volume))
-    add("Partition", "Starts at", volume.first and ("sector " .. commas(volume.first) .. ", "
-                                                    .. files.size(volume.first * sector) .. " in"))
-    add("Partition", "Size", volume.sectors and (files.size(volume.sectors * sector) .. " - "
-                                                 .. commas(volume.sectors) .. " sectors"))
-    add("Filesystem", "Format", volume.filesystem)
+    add("Filesystem", "Format", drivelist.format_name(volume))
     add("Filesystem", "Kind", volume.detail)
-    add("Filesystem", "Label", volume.label)
     add("Filesystem", "Block size", volume.block_size and files.size(volume.block_size))
+
+    if (volume.label or "") ~= "" then
+      add("Filesystem", "Label", volume.label)
+    elseif volume.filesystem == "HFS+" or volume.filesystem == "HFS" then
+      add("Filesystem", "Label", "kept in its catalog, read with HFS+", true)
+    end
+
     add("Filesystem", "Used", volume.free_exact and volume.bytes and volume.free
                               and files.size(volume.bytes - volume.free))
     add("Filesystem", "Free", volume.free and volume.free > 0 and files.size(volume.free))
@@ -267,6 +531,28 @@ function drivelist.details(drive, volume)
   end
 
   return rows
+end
+
+--
+-- **The same, as text**, for Copy Details: the drive's name, then each
+-- group under its name, a fact a line.
+--
+function drivelist.details_text(drive, volume, free)
+  local lines = { drive and drive.name or "No drive" }
+  local last
+
+  for _, r in ipairs(drivelist.details(drive, volume, free)) do
+    if r.group ~= last then
+      lines[#lines + 1] = ""
+      lines[#lines + 1] = (r.group == "Partition" and volume)
+                          and ("Partition " .. ((volume.partition or 0) + 1)) or r.group
+      last = r.group
+    end
+
+    lines[#lines + 1] = "  " .. r.label .. ": " .. r.value
+  end
+
+  return table.concat(lines, "\n") .. "\n"
 end
 
 --
@@ -326,6 +612,14 @@ function drivelist.path(volume)
   local h = held(volume)
 
   return h and h.path or ("/Drives/" .. volume.name)
+end
+
+-- Where a disk server serves it - `/Home`, `/Sandboxes`, `/Models` - or nil:
+-- a partition Kosmos stands on, which the Drives window never changes.
+function drivelist.held_path(volume)
+  local h = held(volume)
+
+  return h and h.path or nil
 end
 
 --

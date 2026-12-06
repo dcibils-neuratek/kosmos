@@ -235,6 +235,68 @@ local indicators = use("/Kosmos/Libraries/indicators.lua").new("deskbar")
 local heard = indicators.heard
 local listen, news, open_history = indicators.listen, indicators.news, indicators.open_history
 
+--
+-- **Wi-Fi's arcs** (`docs/wifi.html`, *In the Deskbar*; `docs/wifi.md`
+-- W9a): while the station has a radio, the network's picture is the arcs
+-- filled to the joined network's signal - `heard.network` "wifi-3" to
+-- "wifi-0" - dashed while it joins ("wifi-joining"), and struck through
+-- with nothing joined and no cable ("wifi-off"). A cable carrying with
+-- nothing joined stays the port. Asked on the bar's own second with the
+-- rest, after them, and never from the draw; a machine whose station says
+-- it has no radio keeps the picture `indicators.lua` chose.
+--
+local have_wifi, wifi = pcall(use, "/Kosmos/Libraries/wifi.lua")
+local wifiarcs = use("/Kosmos/Libraries/wifiarcs.lua")
+local listen_rest = listen
+
+listen = function()
+  listen_rest()
+
+  if not have_wifi then return end
+
+  local ok, s = pcall(wifi.state)
+
+  if not ok or type(s) ~= "table" or s.radio == "none" then return end
+
+  if s.state == "connected" and s.joined then
+    heard.network = "wifi-" .. wifi.bars(s.joined.rssi)
+  elseif wifi.JOINING[s.state] and s.joined then
+    heard.network = "wifi-joining"
+  elseif heard.network ~= "wired" then
+    heard.network = "wifi-off"
+  end
+end
+
+-- The network's picture at `x, y`: the arcs drawn for Wi-Fi, the line
+-- icon for the port and for offline.
+local function draw_network(g, x, y, net, ink, size)
+  if net:sub(1, 5) ~= "wifi-" then
+    g:line_icon(x, y, net, ink, size)
+    return
+  end
+
+  if net == "wifi-joining" then
+    wifiarcs.draw(g, x, y, size, 3, 0xfff2c46d, nil, "joining")
+  elseif net == "wifi-off" then
+    wifiarcs.draw(g, x, y, size, 0, ink, nil, "off")
+  else
+    wifiarcs.draw(g, x, y, size, tonumber(net:sub(6)) or 0, ink,
+                  (ink & 0x00ffffff) | 0x58000000)
+  end
+end
+
+-- A click on the arcs lists the networks around, under them (question
+-- 4): quick settings' Wi-Fi list, a program of its own, so a slow station
+-- holds its panel and not this bar. The port still opens quick settings.
+local function network_click(net)
+  if net and net:sub(1, 5) == "wifi-" then
+    return function()
+      fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/quick.lua", args = "wifi" })
+      print("deskbar: the Wi-Fi list asked for")
+    end
+  end
+end
+
 
 local H = theme.metrics.deskbar
 local ICON = 24
@@ -1375,8 +1437,14 @@ function bar:draw(g)
 
   if net then
     x = x - PAD - LINE
-    g:line_icon(x, ly, net, (theme.strip_text or theme.tab_text), LINE)
+    draw_network(g, x, ly, net, (theme.strip_text or theme.tab_text), LINE)
     self.network_x = x
+
+    -- Where, when it moves, so a suite can press the arcs.
+    if self.network_at_said ~= x then
+      self.network_at_said = x
+      print(("deskbar: the network at %d"):format(x))
+    end
 
     -- Said in the log when it changes, as the battery is, for a harness.
     if self.network_said ~= net then
@@ -1650,7 +1718,7 @@ local function bar_target(self, x)
   end
 
   if self.network_x and x >= self.network_x - 4 and x < self.network_x + LINE + 4 then
-    return "network", open_quick
+    return "network", network_click(heard.network) or open_quick
   end
 
   if self.vpn_x and x >= self.vpn_x - 4 and x < self.vpn_x + LINE + 4 then
@@ -2762,8 +2830,13 @@ if DOCKED then
 
     if heard.network then
       x = x - LINE
-      g:line_icon(x, ly, heard.network, ink, LINE)
+      draw_network(g, x, ly, heard.network, ink, LINE)
       self.network_x = x
+
+      if self.network_at_said ~= x then
+        self.network_at_said = x
+        print(("deskbar: the network at %d"):format(x))
+      end
       x = x - 14
     end
 
@@ -2816,7 +2889,7 @@ if DOCKED then
 
     if reach then return reach, reach_act end
     if near(strip.volume_x) then return "volume", open_quick end
-    if near(strip.network_x) then return "network", open_quick end
+    if near(strip.network_x) then return "network", network_click(heard.network) or open_quick end
     if near(strip.vpn_x) then return "vpn", function() vpn_menu(strip.vpn_x) end end
     if strip.usb_x and x >= strip.usb_x - 6 and x < strip.usb_x + LINE + 20 then return "usb", open_usb end
     if near(strip.battery_x) then return "battery", open_quick end

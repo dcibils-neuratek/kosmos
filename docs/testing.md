@@ -49137,3 +49137,61 @@ static arrays were 1.1 MB more in each image, and the Super Nintendo's
 stopped fitting. The drive server now maps them when the first HFS+
 volume is mounted, as it maps its region, and a machine with no Mac drive
 never pays for them.
+
+## 18.1189 Five lanes folded in (0.12.285)
+
+Five pieces built beside the main session, as lanes in the same checkout
+(*How to work here*), folded in here and held by one gate:
+
+- **Clipboard C3b and C4**: System Monitor's processes and the LLM
+  monitor take a selection, and Terminal chooses text with the pointer,
+  copies with Control-Shift-C and pastes with Control-Shift-V (`wm.lua`
+  and `wm/keys.lua` hand it the key). `test_shell.lua`'s stand-in kit gained
+  an empty `selection`, since terminal.lua makes one when it loads;
+  `x86-select` holds the real one in a window. And `ui.lua`'s `s:through`
+  proxy now hands back a value that is not a function as it is.
+- **Drives D1** (`docs/drivesapp.md`): the sidebar of drives and volumes,
+  and the Details card from `drivelist.details`. `x86-fsprobe` expects the
+  card's words as built: `Drive|Table|...` and
+  `HFS+, Mac OS Extended`.
+- **Covers** (`docs/covers.md`): `covers.lua`, held on the Mac by
+  `test_covers.lua` (65 checks, fixtures in `tools/covers-fixtures/`, no
+  network), in `host-check`; named among `x86-player`'s subjects.
+- **Chat**: Browse Channels, over `LIST` with ELIST's filters when the
+  server has them (`ircpeer.py` answers it), most of the mockup's gaps, and
+  the Kosmos network written once per `/Home`, but not while its address
+  is the placeholder: written and marked then, a `/Home` would keep an
+  address that never answers after the real one arrives. Every suite's
+  machine is given `opt/kosmos/chat=off`, the hand-built ones in
+  `run_x86.py` too. Ergo's files and `docs/ergo-setup.md` for the server.
+- **Wi-Fi's dongle in steps**: `rtl8xxxu.c` brought into the image, its
+  bring-up run by a stepper that replays Linux's order from a journal - at
+  most 16 transfers or 4 ms a step, a pause a wake time, every endpoint
+  answered between steps (`test_rtl8xxxu`, 337 checks; `test_usbdecode`,
+  227, with the vendor walker moved to `usb_decode.c`). Not yet run on a
+  dongle.
+
+**What the gate found in them.** Two faults of the lanes', and two suites
+out of room:
+
+- `network.lua`'s Wi-Fi page declared a `st()` beside the VPN page's `st`,
+  so the VPN code after it read a function where it wanted `wgd`'s last
+  answer - `host`'s check for a local declared twice found it, and the
+  Wi-Fi one is `wstate()` now.
+- Browse Channels set its list's `selected` to nil, and the kit's list
+  keeps a row number: Chat stopped on the first, empty read of the list,
+  before `chatd`'s answer could arrive. It starts at row 1 now, and
+  `x86-irc-window` passes its 51.
+- Four corners drawn with numbers of their own (`network.lua`, `quick.lua`,
+  `music.lua`), found by `test_typescale`; a pill as half its height, the
+  rest `theme.radius.control`.
+- `x86-dock-1`'s Preferences check compared the sidebar's ground at two
+  heights exactly, and on wallpaper glass the ground lets a few levels of
+  the wallpaper through - (31, 34, 59) against (29, 32, 56). Within 8 a
+  channel now; a window that did not lay itself out shows far more.
+- `x86-webkit2` hung three times with nothing said: its machine of 512 MB
+  reached the reserve while WebKit drew its page - `no room past the
+  reserve - 4056 pages free, 4056 kept back`. Given a gigabyte, as
+  `x86-loader` was in 0.12.284 (18.1188): both hold what they load, not
+  the memory.
+

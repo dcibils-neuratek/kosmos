@@ -1999,6 +1999,20 @@ do
   function fui.view(o) tview = o return o end
   function fui.iconbutton(o) return o end
   function fui.header(o) theader = o return o end
+  -- The kit's selection (clipboard C4), as an empty one: this suite holds
+  -- the shell, and the selection is held by `x86-select` in a real window.
+  function fui.selection()
+    local s = { buf = { lines = { "" } } }
+    function s:set(lines) self.buf.lines = lines end
+    function s:range() return nil end
+    function s:text() return "" end
+    function s:clear() end
+    function s:all() end
+    function s:press() end
+    function s:drag() end
+    function s:paint() end
+    return s
+  end
 
   local ftextsize = { new = function()
     return { face = function() return "mono" end, size = function() return 16 end,

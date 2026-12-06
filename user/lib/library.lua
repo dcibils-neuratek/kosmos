@@ -10,6 +10,7 @@
 --   lib:smart(rule)                   -- the songs a rule chooses
 --   lib:playlists()  lib:playlist(name)
 --   lib:played(path)  lib:skipped(path)  lib:rate(path, 4)
+--   library.cover_key(album or song)   -- the name a found cover is kept by
 --
 -- **Facts, never samples** (`docs/player.md`, P4). What a file says about
 -- itself is read once, by `tags.lua`, and kept **as attributes on the file**
@@ -56,6 +57,42 @@ library.PLAYLISTS = "/Home/Music/Playlists"
 local FOLDER_COVERS = { ["cover.jpg"] = 1, ["folder.jpg"] = 2,
                         ["cover.png"] = 3, ["folder.png"] = 4,
                         ["cover.jpeg"] = 5, ["folder.jpeg"] = 6 }
+
+--
+-- **Covers found on the network** (`docs/covers.md`), when they could not go
+-- into the album's own folder as `cover.jpg`: a song on its own, a folder
+-- of several albums, a drive that is not written to. Each is a file here
+-- named by `library.cover_key` - `a-` and sixteen hex digits for an album,
+-- `s-` for a song - and `found.json` beside them says what each one is.
+-- The Covers kit (`covers.lua`) writes them; this only looks, as it looks
+-- for `cover.jpg`, and never fetches anything.
+--
+library.COVERS = "/Home/Library/Covers"
+
+-- FNV-1a, 64 bits, as sixteen hex digits: a short name for a long key.
+local function fnv(text)
+  local h = -3750763034362895579          -- 0xcbf29ce484222325
+
+  for i = 1, #text do
+    h = (h ~ text:byte(i)) * 1099511628211
+  end
+
+  return ("%016x"):format(h)
+end
+
+--
+-- **The name a found cover is kept by.** An album by its key in this kit -
+-- the album artist and title, or a compilation's title and folder - so it
+-- holds across a refresh and a restart; a song on its own by its path, since
+-- that is the one thing a file with no tags is sure to have.
+--
+function library.cover_key(x)
+  if type(x) ~= "table" then return nil end
+  if x.id then return "a-" .. fnv(x.id) end
+  if x.path then return "s-" .. fnv(x.path) end
+
+  return nil
+end
 
 -- The longest text kept as an attribute, in bytes. A title is words; the
 -- disk takes a request's changes in a kilobyte (`DISK_DATA_MAX`) and all of
@@ -363,6 +400,7 @@ end
 --   tags_of    path -> the table `tags.read` gives, or nil and why
 --   now        () -> seconds since 1970, for a play and a day added
 --   playlists  the folder of playlists; `library.PLAYLISTS`
+--   covers     the folder of found covers; `library.COVERS`
 --
 function library.open(o)
   o = o or {}
@@ -375,6 +413,8 @@ function library.open(o)
     playlist_dir = o.playlists or library.PLAYLISTS,
     by_path = {},          -- every song, by its path
     covers = {},           -- a folder's own picture, by the folder
+    covers_dir = o.covers or library.COVERS,
+    fetched = {},          -- a found cover in `covers_dir`, by its key
     walked = {},           -- every folder the last refresh listed
     dirty = true,          -- albums and artists to be grouped again
   }, Library)
@@ -398,6 +438,8 @@ end
 function Library:start(folders)
   local list = {}
 
+  self:read_covers()
+
   for i, f in ipairs(folders or self.roots) do list[i] = (f:gsub("/$", "")) end
 
   self.pass = {
@@ -418,6 +460,80 @@ function Library:start(folders)
   end
 
   return self.pass.counts
+end
+
+--
+-- **The found covers' folder listed**, once a refresh: the names that are
+-- keys, by key. A folder that is not there yet has none.
+--
+function Library:read_covers()
+  self.fetched = {}
+
+  for _, name in ipairs(fs.list(self.covers_dir) or {}) do
+    local k = name:match("^([as]%-%x+)%.jpg$") or name:match("^([as]%-%x+)%.png$")
+
+    if k then self.fetched[k] = files.join(self.covers_dir, name) end
+  end
+
+  self.dirty = true
+end
+
+--
+-- **A cover the Covers kit has just written**, taken at once rather than at
+-- the next refresh: in the found covers' folder, by its key; anywhere else,
+-- as that folder's own picture, where a better-ranked one does not stand.
+--
+function Library:cover_saved(path)
+  local folder, name = parent(path), name_of(path)
+
+  if folder == self.covers_dir then
+    local k = name:match("^([as]%-%x+)%.%a+$")
+
+    if k then self.fetched[k] = path end
+  else
+    local was = self.covers[folder]
+    local rank = FOLDER_COVERS[name:lower()]
+
+    if rank and (not was or rank <= (FOLDER_COVERS[name_of(was):lower()] or 99)) then
+      self.covers[folder] = path
+    end
+  end
+
+  self.dirty = true
+end
+
+-- And one taken away: the album goes back to what it had before.
+function Library:cover_removed(path)
+  for k, p in pairs(self.fetched) do
+    if p == path then self.fetched[k] = nil end
+  end
+
+  if self.covers[parent(path)] == path then self.covers[parent(path)] = nil end
+
+  self.dirty = true
+end
+
+--
+-- **Whether an album's folder is that album's alone**, so a cover found for
+-- it may go there as `cover.jpg` (`docs/covers.md`, Q2): no song of another
+-- album in it or a disc's folder under it, and not one of the folders the
+-- library was given - `/Home/Music` itself is everybody's.
+--
+function Library:folder_is_album(a)
+  if not (a and a.folder) then return false end
+
+  for _, r in ipairs(self.roots) do
+    if r == a.folder then return false end
+  end
+
+  for _, s in pairs(self.by_path) do
+    local f = s.folder
+
+    if disc_folder(name_of(f)) then f = parent(f) end
+    if f == a.folder and s.album_id ~= a.id then return false end
+  end
+
+  return true
 end
 
 -- One folder listed: its songs queued, the folders in it queued after.
@@ -706,7 +822,7 @@ end
 -- *Hi-Res 96/24* is drawn from - and its cover: the first song's own
 -- picture in track order, or the folder's.
 --
-local function summarise(a, covers)
+local function summarise(a, covers, fetched)
   table.sort(a.songs, by_disc_and_track)
 
   a.count, a.duration_ms, a.lossless, a.added = #a.songs, 0, true, nil
@@ -745,6 +861,18 @@ local function summarise(a, covers)
 
     if picture then a.cover = { path = picture } end
   end
+
+  -- Then one found on the network: the album's own, or - for a folder of
+  -- songs that carry no album, holding one song - that song's.
+  if not a.cover then
+    local found = fetched[library.cover_key(a)]
+
+    if not found and #a.songs == 1 and a.id:sub(1, 7) == "folder\0" then
+      found = a.songs[1].found_cover
+    end
+
+    if found then a.cover = { path = found, found = true } end
+  end
 end
 
 local function by_title(x, y)
@@ -778,7 +906,12 @@ function Library:group()
   local list = {}
 
   for _, a in pairs(albums) do
-    summarise(a, self.covers)
+    -- A song's own found cover, for a song on its own (`covers.md`, Q3).
+    for _, s in ipairs(a.songs) do
+      s.found_cover = self.fetched[library.cover_key(s)]
+    end
+
+    summarise(a, self.covers, self.fetched)
     list[#list + 1] = a
 
     if a.artist then

@@ -664,6 +664,7 @@ SUITES = [
     Suite("arm-mail", ["python3", "tools/run_mail.py", ARM]),
     Suite("x86-irc", ["python3", "tools/run_chat.py", X86], x86=True),
     Suite("x86-irc-window", ["python3", "tools/run_chat.py", X86, "--window"], x86=True),
+    Suite("x86-irc-login", ["python3", "tools/run_chat.py", X86, "--login"], x86=True),
     Suite("x86-transfer", ["python3", "tools/run_transfer.py", X86], x86=True),
     Suite("x86-transfer-window", ["python3", "tools/run_transfer.py", X86, "--window"], x86=True),
     Suite("x86-mail", ["python3", "tools/run_mail.py", X86], x86=True),

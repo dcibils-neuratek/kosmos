@@ -6,15 +6,19 @@
 -- kosmos: name Network
 -- kosmos: section System
 -- kosmos: about Wired, Wi-Fi and VPN: what this machine is on and how to change it
--- kosmos: needs network vpn
+-- kosmos: needs network vpn keyring-wifi
 -- kosmos: opens conf
 -- What this machine is on the network, and how to change it.
 --
 --   wm network
 --   wm network:vpn                  open on the VPN page
+--   wm network:wifi                 open on the Wi-Fi page
+--   wm network:"wifi Kosmos WPA2"   and the password sheet for that network
 --   wm network:/Home/Downloads/x.conf   a provider's file, to add
 --
--- Two pages, as `docs/vpn.html` draws them (`docs/vpn.md` V5): **Ethernet**,
+-- Three pages, as `docs/vpn.html` and `docs/wifi.html` draw them (`docs/vpn.md`
+-- V5, `docs/wifi.md` W9a): **Wi-Fi** between the other two, drawn below
+-- with its own section; **Ethernet**,
 -- the card, its addresses and a way to try them - a settings window that
 -- writes a file and tells the thing that cares, so the change takes effect
 -- now *and* survives a reboot - and **VPN**, every VPN this machine keeps,
@@ -41,7 +45,7 @@ local files = use("/Kosmos/Libraries/files.lua")
 local theme = ui.theme
 local L = ui.layout
 
-local W, H = 760, 560
+local W, H = 800, 620
 local SIDE = 190
 
 local prefs = use("/Kosmos/Libraries/prefs.lua")
@@ -84,10 +88,14 @@ local info = fs.net_info("/Network")
 -- name of the driver.
 local driven, undriven = hardware.network(sys.bus())
 
--- What the window was opened on: a page, or a provider's file to add.
-local opened = files.words(args)[1]
+-- What the window was opened on: a page, a network to join on the Wi-Fi
+-- page (quick settings' list, for one that needs its password), or a
+-- provider's file to add.
+local opened, opened_rest = files.words(args, 1)
+opened = opened[1]
 local page = (opened == "vpn" or (opened and opened:lower():match("%.conf$"))) and "vpn"
-             or "ethernet"
+             or opened == "wifi" and "wifi" or "ethernet"
+local join_on_open = opened == "wifi" and opened_rest ~= "" and opened_rest or nil
 
 --------------------------------------------------------------------------
 -- The window: the pages on the left, a page of cards on the right, as
@@ -105,8 +113,12 @@ local cards = ui.cards{ x = SIDE, y = L.head, w = W - SIDE, h = H - L.head, widt
 
 local rebuild                       -- forward: the list calls it
 
+-- Wi-Fi between Ethernet and VPN (`docs/wifi.html`, question 1), each
+-- with what it is doing at its right ("Joined"), as the drawing has them.
 local side = ui.sidebar{ x = 0, y = L.head + 2, w = SIDE - 1, h = H - L.head - 2,
+                         name = "Pages",
                          items = { { id = "ethernet", name = "Ethernet", icon = "wired" },
+                                   { id = "wifi", name = "Wi-Fi", icon = "wifi" },
                                    { id = "vpn", name = "VPN", icon = "shield" } },
                          selected = page,
                          on_select = function(_, id)
@@ -676,14 +688,982 @@ local function page_vpn()
 end
 
 --------------------------------------------------------------------------
+-- Wi-Fi (`docs/wifi.md` W9a, `docs/wifi.html`): the network joined at the
+-- top with its address and signal, everything else heard below it,
+-- strongest first, a lock where it needs a password; the password asked in
+-- a sheet; every network joined remembered in the keyring, each with its
+-- own "Join when Kosmos starts", which W9b's `wifid` reads at start.
+--
+-- **The window never waits on the station.** Everything it asks goes to
+-- its worker (`win:ask`, `docs/nowait.md`), and what it shows meanwhile is
+-- what it last heard - painted at the click with the change the click
+-- makes, the answer correcting it after (`instant-feedback`). It asks on
+-- its own clock and only while the page is shown: what is around every
+-- second and a half, a fresh scan every six, and a join it asked for
+-- twice a second until it is joined or refused.
+--
+-- **What the page draws is a view of its own**, not cards: a row here has
+-- the arcs at its left, a lock, a channel, a state and a button, which a
+-- card's row has no places for.
+--------------------------------------------------------------------------
 
-local PAGES = { ethernet = page_ethernet, vpn = page_vpn }
+local wifi = use("/Kosmos/Libraries/wifi.lua")
+local arcs = use("/Kosmos/Libraries/wifiarcs.lua")
+
+local LIB = "/Kosmos/Libraries/wifi.lua"
+local ASK_LOOK = [[local scan = ...
+local r, why = use("]] .. LIB .. [[").look(scan)
+if r then r.info = fs.net_info("/Network") end
+return r, why]]
+local ASK_STATE = [[return use("]] .. LIB .. [[").state()]]
+local ASK_CONNECT = [[local a = ...
+return use("]] .. LIB .. [[").connect(a.ssid, a.security, a.password)]]
+local ASK_LEAVE = [[return use("]] .. LIB .. [[").leave()]]
+local ASK_RADIO = [[local on = ...
+return use("]] .. LIB .. [[").radio(on)]]
+local ASK_REMEMBER = [[local a = ...
+return use("]] .. LIB .. [[").remember(a.ssid, a.security, a.password, a.at_start)]]
+local ASK_AT_START = [[local a = ...
+return use("]] .. LIB .. [[").at_start(a.ssid, a.security, a.on)]]
+local ASK_FORGET = [[local a = ...
+local w = use("]] .. LIB .. [[")
+local ok, why = w.forget(a.ssid)
+if a.leave then w.leave() end
+return ok, why]]
+
+local AMBER = 0xffb7791f              -- the mockup's "wait" ink: joining
+local PADX, ROWH, LIST_ROWH = 22, 54, 46
+
+local wl = {
+  look = nil,                         -- the last `wifi.look`, or nil before it
+  nets = {},                          -- the rows, strongest first
+  known = {},                         -- the networks remembered
+  info = nil,                         -- the stack's addresses, for the details
+  answered = false,                   -- whether the station has said anything
+  asking = false,                     -- a look or a state on its way
+  last_look = 0, last_scan = 0,       -- when each was last asked, in counter ticks
+  scans = nil, looked_at = nil,       -- the station's scans, and when they last moved
+  joining = nil,                      -- { ssid, security, password, at_start, sheet, started }
+  leaving = nil,                      -- a name being left, drawn so at the click
+  said = "",                          -- what the last thing done said
+  names_said = nil,                   -- the list as last printed, for the suite
+  ago_said = nil,                     -- "Looked N seconds ago" as last drawn
+}
+
+local wsheet = nil                    -- the password or hidden-network sheet
+
+local function counter_hz() return (fs.read("/Devices/cpu") or {}).counter_hz or 62500000 end
+local HZ = counter_hz()
+
+local function wstate() return wl.look and wl.look.state end
+
+local function radio_none() return wstate() and wstate().radio == "none" end
+
+local function known_of(ssid) return wifi.find(wl.known, ssid) end
+
+-- The network the top card is about: the one joined, or being joined.
+local function joined_net()
+  local s = wstate()
+
+  if wl.joining then
+    for _, n in ipairs(wl.nets) do
+      if n.ssid == wl.joining.ssid then return n, "joining" end
+    end
+    return { ssid = wl.joining.ssid, security = wl.joining.security, channel = 0,
+             rssi = -100 }, "joining"
+  end
+
+  if s and s.state == "connected" and s.joined then
+    for _, n in ipairs(wl.nets) do
+      if n.ssid == s.joined.ssid then return n, "joined" end
+    end
+    return s.joined, "joined"
+  end
+end
+
+local wifi_page                       -- the view, made below
+local rebuild_wifi                    -- forward: the controls are made again
+local start_join, password_sheet, hidden_sheet
+
+local function wsay(text)
+  wl.said = text or ""
+  status.text = wl.said
+  win.dirty = true
+end
+
+-- The sidebar's word at Wi-Fi's right, from what was last heard.
+local function side_note()
+  local s = wstate()
+  local note = nil
+
+  if wl.joining then note = "Joining"
+  elseif s and s.state == "connected" then note = "Joined"
+  elseif s and s.state == "off" then note = "Off" end
+
+  if side.items[2].note ~= note then
+    side.items[2].note = note
+    win.dirty = true
+  end
+end
+
+--
+-- **The header's switch**: the radio off and on, as quick settings' tile
+-- turns it (`WIFI_OP_RADIO`). Painted at the click; the page says "off"
+-- at once and the station is told after.
+--
+local wifi_switch = ui.switch{ name = "Wi-Fi", on = true }
+
+wifi_switch.on_change = function(_, on)
+  if wl.look then wl.look.state.state = on and "idle" or "off" end
+  if not on then wl.joining = nil end
+  print("network: wifi radio " .. (on and "on" or "off"))
+  rebuild_wifi()
+  win:ask(ASK_RADIO, on, function(s, why)
+    if not s then wsay("Wi-Fi was not turned " .. (on and "on" or "off") .. ": " .. tostring(why)) end
+    wl.last_look = 0
+  end, "radio")
+end
+
+local wifi_more = ui.iconbutton{ icon = "more", name = "more" }
+
+local function look_again()
+  wl.last_look, wl.last_scan = 0, 0
+  print("network: wifi looking again")
+end
+
+wifi_more.on_click = function()
+  win:open_menu(win.origin_x + SIDE + wifi_more.x, win.origin_y + L.head, {
+    { text = "Join a Hidden Network\u{2026}", on_choose = function() hidden_sheet() end,
+      disabled = radio_none() or (wstate() and wstate().state == "off") },
+    { text = "Look Again", on_choose = look_again },
+  })
+end
+
+head_for("wifi", { wifi_switch, wifi_more })
+
+--------------------------------------------------------------------------
+-- What the station said, taken in.
+--------------------------------------------------------------------------
+
+local function took_look(r)
+  if not r then
+    wl.failed = true
+    return
+  end
+
+  wl.answered, wl.failed = true, false
+
+  local keep = r.networks == nil      -- scanning: the list shown stands
+  local nets = keep and wl.nets or r.networks
+
+  r.networks = nets
+  wl.look, wl.nets, wl.known, wl.info = r, nets, r.known or {}, r.info
+
+  if wl.scans ~= r.state.scans then
+    if wl.scans ~= nil or not keep then wl.looked_at = sys.ticks() end
+    wl.scans = r.state.scans
+  end
+
+  if wl.leaving and r.state.state ~= "connected" then wl.leaving = nil end
+
+  if not keep then
+    local names = {}
+
+    for _, n in ipairs(nets) do names[#names + 1] = n.ssid end
+
+    local line = table.concat(names, ", ")
+
+    if line ~= wl.names_said then
+      wl.names_said = line
+      print(("network: wifi heard %d, %d networks: %s"):format(r.heard or 0, #nets, line))
+    end
+  end
+
+  if join_on_open and not wsheet and not wl.joining and not keep then
+    local want = join_on_open
+
+    join_on_open = nil
+
+    local found = nil
+
+    for _, n in ipairs(nets) do
+      if n.ssid == want then found = n end
+    end
+
+    password_sheet(found or { ssid = want, security = "WPA2", channel = 0, rssi = -100 })
+  end
+end
+
+--
+-- **A join, to its end**: a state read twice a second while it goes, and
+-- then what it came to - joined, and remembered with the password it
+-- worked with; or refused, and the reason in plain words, in the sheet it
+-- was asked from when it was asked from one.
+--
+local function join_over(outcome, words)
+  local j = wl.joining
+
+  if not j then return end
+
+  wl.joining = nil
+
+  if outcome == "joined" then
+    print("network: wifi joined " .. j.ssid)
+
+    if j.sheet then
+      j.sheet:close()
+      wsheet = nil
+    end
+
+    wsay("Joined " .. j.ssid .. ".")
+
+    -- Remembered: with the password typed, or with none - which keeps the
+    -- one kept, or makes an open network's entry.
+    win:ask(ASK_REMEMBER, { ssid = j.ssid, security = j.security,
+                            password = j.typed or "", at_start = j.at_start ~= false },
+            function(ok, why)
+              if ok then
+                print("network: wifi remembered " .. j.ssid
+                      .. (j.security == "open" and "" or ", its password in the keyring"))
+                wsay("Joined " .. j.ssid .. (j.security == "open" and ", and remembered."
+                     or "; its password is kept in the keyring."))
+              else
+                print("network: wifi " .. j.ssid .. " joined, not remembered: " .. tostring(why))
+                wsay("Joined " .. j.ssid .. ", but not remembered: " .. tostring(why))
+              end
+              wl.last_look = 0
+            end, "remember")
+  else
+    print("network: wifi not joined " .. j.ssid .. ": " .. tostring(words))
+
+    local secured = j.security ~= "open"
+    local about_password = words == wifi.FAILURES[11] or words == wifi.FAILURES[3]
+
+    if j.sheet and not j.sheet.gone then
+      -- Asked again, the reason over the field (`docs/wifi.html`).
+      j.sheet:close()
+      wsheet = nil
+
+      if j.hidden then
+        hidden_sheet(words, j)
+      else
+        password_sheet({ ssid = j.ssid, security = j.security }, words, j)
+      end
+    elseif secured and about_password then
+      password_sheet({ ssid = j.ssid, security = j.security }, words)
+    else
+      wsay(j.ssid .. ": " .. tostring(words))
+    end
+  end
+
+  wl.last_look = 0
+  rebuild_wifi()
+end
+
+local function took_state(s)
+  local j = wl.joining
+
+  if not j then return end
+
+  if s and wl.look then wl.look.state = s end
+
+  local outcome, words = wifi.outcome(s, j.ssid)
+
+  -- Thirty seconds and still on its way: said so, and let go.
+  if outcome == "joining" and sys.ticks() - j.started > 30 * HZ then
+    outcome, words = "failed", wifi.FAILURES[7]
+  end
+
+  if outcome ~= "joining" then join_over(outcome, words) end
+end
+
+start_join = function(j)
+  j.started = sys.ticks()
+  wl.joining = j
+  wl.leaving = nil
+  print("network: wifi joining " .. j.ssid)
+  rebuild_wifi()
+
+  win:ask(ASK_CONNECT, { ssid = j.ssid, security = j.security, password = j.typed },
+          function(r, why)
+            if wl.joining ~= j then return end
+
+            if not r then
+              if why == "needs a password" then
+                wl.joining = nil
+                password_sheet({ ssid = j.ssid, security = j.security })
+                rebuild_wifi()
+              else
+                join_over("failed", tostring(why):gsub("^%l", string.upper) .. ".")
+              end
+              return
+            end
+
+            took_state(r.state)
+          end, "join")
+end
+
+--
+-- Join on a row: an open network, or one whose password is kept, at once;
+-- one that needs a password not kept, through the sheet.
+--
+local function join_row(n)
+  if not wifi.joinable(n) then return end
+
+  if n.security == "open" then
+    start_join({ ssid = n.ssid, security = "open", at_start = true })
+  elseif known_of(n.ssid) then
+    start_join({ ssid = n.ssid, security = n.security, at_start = known_of(n.ssid).at_start })
+  else
+    password_sheet(n)
+  end
+end
+
+local function leave()
+  local s = wstate()
+  local name = s and s.joined and s.joined.ssid
+
+  wl.leaving = name
+  print("network: wifi leaving " .. tostring(name))
+  rebuild_wifi()
+  win:ask(ASK_LEAVE, nil, function(r, why)
+    if not r then wsay("Not left: " .. tostring(why)) else wsay("Left " .. tostring(name) .. ".") end
+    wl.last_look = 0
+  end, "leave")
+end
+
+local function forget(n)
+  local name = n.ssid
+  local s = wstate()
+  local here = s and s.state == "connected" and s.joined and s.joined.ssid == name
+
+  -- Gone from what the page knows at the click.
+  for i = #wl.known, 1, -1 do
+    if wl.known[i].ssid == name then table.remove(wl.known, i) end
+  end
+
+  if here then wl.leaving = name end
+  rebuild_wifi()
+
+  win:ask(ASK_FORGET, { ssid = name, leave = here }, function(ok, why)
+    if ok then
+      print("network: wifi forgot " .. name)
+      wsay("Forgot " .. name .. ": its password is gone from the keyring.")
+    else
+      print("network: wifi not forgotten " .. name .. ": " .. tostring(why))
+      wsay(name .. " was not forgotten: " .. tostring(why))
+    end
+    wl.last_look = 0
+  end, "forget")
+end
+
+local function set_at_start(n, on)
+  local k = known_of(n.ssid)
+
+  if k then k.at_start = on end
+
+  win:ask(ASK_AT_START, { ssid = n.ssid, security = k and k.security or n.security, on = on },
+          function(ok, why)
+            print(("network: wifi %s joins at start: %s%s"):format(n.ssid, on and "on" or "off",
+                  ok and "" or (", not kept: " .. tostring(why))))
+            if not ok then wsay("Not kept: " .. tostring(why)) end
+          end, "at start")
+end
+
+--------------------------------------------------------------------------
+-- The sheets (`docs/wifi.html`, question 3): the password over the window,
+-- as Save and Close ask; and a hidden network's name, security and
+-- password.
+--------------------------------------------------------------------------
+
+local function foot_button(s, words)
+  for _, c in ipairs(s.panel.children or {}) do
+    if c.control == "button" and c.text == words then return c end
+  end
+end
+
+local function sheet_closed(s)
+  s.gone = true
+  if wsheet == s then wsheet = nil end
+  if wl.joining and wl.joining.sheet == s then wl.joining.sheet = nil end
+end
+
+-- `j`, a join that was refused, gives back what was chosen in it.
+password_sheet = function(n, err, j)
+  if wsheet then wsheet:close() end
+
+  local s = ui.sheet{ title = ("Join \u{201c}%s\u{201d}"):format(n.ssid), w = 420,
+                      sub = "This network needs its password.",
+                      on_close = function(self) sheet_closed(self) end }
+
+  s:top(52)
+
+  if err then s:text(err, theme.bad) end
+
+  local pw = s:row("Password", ui.field{ w = 260, secret = true, name = "Password",
+                                         text = j and j.typed or "" })
+  local show = s:line(ui.checkbox{ text = "Show the password", name = "Show the password" })
+  local start = s:line(ui.checkbox{ text = "Join when Kosmos starts",
+                                    name = "Join when Kosmos starts",
+                                    checked = not j or j.at_start ~= false })
+
+  show.on_change = function(_, on)
+    pw.secret = not on
+    win.dirty = true
+  end
+
+  local function join()
+    local typed = pw.text
+
+    if #typed < 8 or #typed > 63 then
+      password_sheet(n, "A WPA2 password is 8 to 63 characters.",
+                     { typed = typed, at_start = start.checked })
+      return
+    end
+
+    local button = foot_button(s, "Join")
+
+    if button then
+      button.text, button.disabled = "Joining\u{2026}", true
+      win.dirty = true
+    end
+
+    start_join({ ssid = n.ssid, security = n.security ~= "open" and n.security or "WPA2",
+                 typed = typed, at_start = start.checked, sheet = s })
+  end
+
+  pw.on_enter = join
+  s:foot{ { "Join", join, true }, { "Cancel", function() s:close() end } }
+
+  wsheet = s
+  win:add(s)
+  win:focus_on(pw)
+  print("network: wifi password sheet for " .. n.ssid .. (err and (" - " .. err) or ""))
+end
+
+hidden_sheet = function(err, j)
+  if wsheet then wsheet:close() end
+
+  local s = ui.sheet{ title = "Join a hidden network", w = 420,
+                      sub = "A network that does not say its name. Type it exactly as the router has it.",
+                      on_close = function(self) sheet_closed(self) end }
+
+  s:top(52)
+
+  if err then s:text(err, theme.bad) end
+
+  local name = s:row("Name", ui.field{ w = 240, name = "Name", text = j and j.ssid or "" })
+  local security = s:row("Security", ui.dropdown{ name = "Security",
+                                                  choices = { { "WPA2", "WPA2" }, { "open", "Open" } },
+                                                  value = j and j.security or "WPA2" })
+  local pw = s:row("Password", ui.field{ w = 240, secret = true, name = "Password",
+                                         text = j and j.typed or "" })
+
+  local function join()
+    local ssid, open = name.text, security.value == "open"
+
+    if #ssid < 1 or #ssid > 32 then
+      hidden_sheet("A network's name is 1 to 32 characters.",
+                   { ssid = ssid, security = security.value, typed = pw.text })
+      return
+    end
+
+    if not open and (#pw.text < 8 or #pw.text > 63) then
+      hidden_sheet("A WPA2 password is 8 to 63 characters.",
+                   { ssid = ssid, security = security.value, typed = pw.text })
+      return
+    end
+
+    local button = foot_button(s, "Join")
+
+    if button then button.text, button.disabled = "Joining\u{2026}", true end
+
+    start_join({ ssid = ssid, security = open and "open" or "WPA2",
+                 typed = (not open) and pw.text or nil, at_start = true, sheet = s,
+                 hidden = true })
+  end
+
+  pw.on_enter = join
+  s:foot{ { "Join", join, true }, { "Cancel", function() s:close() end } }
+
+  wsheet = s
+  win:add(s)
+  win:focus_on(name)
+  print("network: wifi hidden-network sheet" .. (err and (" - " .. err) or ""))
+end
+
+--------------------------------------------------------------------------
+-- The page.
+--------------------------------------------------------------------------
+
+wifi_page = ui.view{ x = SIDE, y = L.head, w = W - SIDE, h = H - L.head }
+wifi_page.control, wifi_page.name = "networks", "Networks"
+wifi_page.hidden = true
+win:add(wifi_page)
+
+local NO_RADIO = "No Wi-Fi radio was found. Kosmos drives Realtek USB dongles (RTL8188EU, "
+                 .. "RTL8192EU, RTL8192FU); Intel cards come later."
+
+local function hint_words()
+  local s = wstate()
+
+  if not wl.look then
+    return wl.failed and "The Wi-Fi station is not answering." or "Asking the Wi-Fi station\u{2026}"
+  end
+  if s.radio == "none" then return NO_RADIO end
+  if s.state == "off" then return "Wi-Fi is off. The radio sends nothing until it is on again." end
+  return "Joined networks are joined again when Kosmos starts. A cable plugged in is used first."
+end
+
+-- The line under the joined network's name.
+local function joined_line(n, how)
+  if how == "joining" then
+    local s = wstate()
+
+    return (s and s.state == "handshake") and "Checking the password\u{2026}" or "Joining\u{2026}"
+  end
+
+  if wl.leaving == n.ssid then return "Leaving\u{2026}" end
+
+  local sec = n.security == "open" and "Open" or (n.mixed and "WPA2 (WPA2/WPA3 router)" or n.security)
+
+  return ("Joined. %s, channel %d, %s signal"):format(sec, n.channel or 0, wifi.strength(n.rssi))
+end
+
+local function address_text(a)
+  if not a or not ipv4.given(a) then return nil end
+  return ipv4.text(a)
+end
+
+-- The joined network's facts, as the mockup's left panel lists them.
+local function details(n)
+  local i = wl.info or {}
+  local asking = i.addressed_by == "asking" or i.addressed_by == "none"
+  local k = known_of(n.ssid)
+  local security
+
+  if n.security == "open" then
+    security = "Open: nothing sent is encrypted"
+  else
+    security = (n.mixed and "WPA2 (the router offers WPA3 too)" or n.security)
+               .. (k and ", password kept in the keyring" or ", password not kept")
+  end
+
+  return {
+    { "This machine", (not asking and address_text(i.address)) or "asking the router\u{2026}" },
+    { "Router", address_text(i.gateway) or "-" },
+    { "Names asked of", address_text(i.dns) or "-" },
+    { "Signal", ("%d dBm, %s"):format(n.rssi or 0, wifi.strength(n.rssi)) },
+    { "Security", security },
+  }
+end
+
+-- Where the page's parts are, worked out by `rebuild_wifi` and drawn by
+-- `draw`: { y =, ... } each.
+local lay = {}
+
+local function link_view(words, on_click)
+  local v = ui.view{ w = gfx.measure(words, "ui") + 4, h = gfx.height("ui") + 6 }
+
+  v.control, v.label, v.text = "button", words, words
+  v.focusable = true
+
+  function v:press() on_click() end
+
+  function v:draw(g)
+    g:text(0, 3, words, theme.accent, nil, "ui")
+  end
+
+  function v:mouse(action, x, y)
+    if action == "release" and x >= 0 and x < self.w and y >= 0 and y < self.h then on_click() end
+    return true
+  end
+
+  return v
+end
+
+local function row_button(words, name, on_click, disabled)
+  local b = ui.button{ text = words, name = name, disabled = disabled }
+
+  b:fit()
+  b.on_click = function() if not b.disabled then on_click() end end
+  return b
+end
+
+rebuild_wifi = function()
+  local v = wifi_page
+
+  for i = #v.children, 1, -1 do v.children[i] = nil end
+
+  lay = {}
+
+  local s = wstate()
+  local right = v.w - PADX
+  local y = 16
+
+  wifi_switch.hidden = radio_none() or false
+  wifi_switch.on = not (s and s.state == "off")
+
+  lay.hint = { y = y, lines = ui.wrapped(hint_words(), right - PADX, "ui") }
+  y = y + #lay.hint.lines * (gfx.height("ui") + 3) + 12
+
+  side_note()
+
+  if not s or s.radio == "none" or s.state == "off" then
+    lay.bottom = y
+    return
+  end
+
+  -- The network joined, or being joined, on a card of its own.
+  local n, how = joined_net()
+
+  if n then
+    lay.joined = { y = y, n = n, how = how }
+
+    if how == "joined" and wl.leaving ~= n.ssid then
+      local b = row_button("Leave", "Leave", leave)
+
+      b.x, b.y = right - 14 - b.w, y + (ROWH - b.h) // 2
+      v:add(b)
+      lay.joined.button_x = b.x
+    end
+
+    y = y + ROWH + 14
+
+    if how == "joined" then
+      local pw = (right - PADX - 14) // 2
+      local rows = details(n)
+      local ph = 34 + #rows * 21 + 10
+
+      lay.panels = { y = y, w = pw, h = ph, n = n, rows = rows }
+
+      local k = known_of(n.ssid)
+      local sw = ui.switch{ name = "Join when Kosmos starts", on = k and k.at_start or false,
+                            disabled = not k }
+
+      sw.on_change = function(_, on) set_at_start(n, on) end
+      sw.x, sw.y = PADX + pw + 14 + 14, y + 34
+      v:add(sw)
+
+      local f = row_button("Forget this network", "Forget this network",
+                           function() forget(n) end, not k)
+
+      f.x, f.y = PADX + pw + 14 + 14, y + ph - 14 - f.h
+      v:add(f)
+      y = y + ph + 18
+    end
+  end
+
+  -- Everything else heard.
+  local others = {}
+
+  for _, o in ipairs(wl.nets) do
+    if not n or o.ssid ~= n.ssid then others[#others + 1] = o end
+  end
+
+  lay.heading = y
+  y = y + 26
+
+  local room = (v.h - 40) - y
+  local fits = math.max(1, room // LIST_ROWH)
+  local shown = math.min(#others, fits)
+
+  if #others > fits then shown = math.max(1, fits - 1) end
+
+  lay.list = { y = y, rows = {}, more = #others - shown }
+
+  for i = 1, shown do
+    local o = others[i]
+    local ry = y + (i - 1) * LIST_ROWH
+    local ok = wifi.joinable(o)
+    local busy = wl.joining ~= nil
+    local b = row_button("Join", "Join " .. o.ssid, function() join_row(o) end, not ok or busy)
+
+    b.x, b.y = right - 14 - b.w, ry + (LIST_ROWH - b.h) // 2
+    v:add(b)
+    lay.list.rows[i] = { y = ry, n = o, ok = ok }
+  end
+
+  if #others == 0 then
+    lay.list.empty = (s.state == "scanning" or not wl.looked_at) and "Looking\u{2026}"
+                     or "No other network answered."
+    shown = 1
+  end
+
+  y = y + shown * LIST_ROWH + (lay.list.more > 0 and 22 or 0) + 10
+
+  local link = link_view("Join a hidden network\u{2026}", function() hidden_sheet() end)
+
+  link.x, link.y = PADX + 2, y
+  v:add(link)
+  lay.bottom = y + link.h
+  win.dirty = true
+end
+
+-- "Looked 4 seconds ago": from when the station's scans last moved.
+local function looked_words()
+  if not wl.looked_at then return "" end
+
+  local secs = (sys.ticks() - wl.looked_at) // HZ
+
+  if secs < 2 then return "Looked just now" end
+  if secs < 90 then return ("Looked %d seconds ago"):format(secs) end
+  return ("Looked %d minutes ago"):format(secs // 60)
+end
+
+local function card(g, x, y, w, h)
+  g:fill_round(x, y, w, h, theme.sunken, L.card_r)
+  g:frame_round(x, y, w, h, theme.line_soft, L.card_r)
+end
+
+local function pill(g, x, y, words, ink)
+  local small = ui.type("small")
+  local w = gfx.measure(words, small) + 18
+
+  g:fill_round(x - w, y, w, 20, theme.mix(theme.sunken, ink, 160), 20 // 2)
+  g:text(x - w + 9, y + (20 - gfx.height(small)) // 2, words, ink, nil, small)
+  return w
+end
+
+-- One network's row: the arcs, the name over its line, the lock, the
+-- channel, and what is at its right edge (a pill, the button).
+local function draw_row(g, y, h, n, sub, right_edge, dim)
+  local x0 = PADX
+  local ink = dim and theme.text_dim or theme.text
+  local faint = theme.mix(theme.sunken, theme.text, 250)
+
+  if n.rssi then
+    arcs.draw(g, x0 + 14, y + (h - 20) // 2, 20, wifi.bars(n.rssi), ink, faint)
+  end
+
+  local lh, uh = gfx.height("label"), gfx.height("ui")
+  local ty = y + (h - lh - uh - 2) // 2
+  local name_room = right_edge - 150 - (x0 + 46)
+
+  g:text(x0 + 46, ty, ui.fitted(n.ssid, name_room, "label"), ink, nil, "label")
+  g:text(x0 + 46, ty + lh + 2, ui.fitted(sub, name_room, "ui"), theme.text_dim, nil, "ui")
+
+  local cx = right_edge
+
+  if (n.channel or 0) > 0 then
+    local words = "channel " .. n.channel
+
+    cx = right_edge - gfx.measure(words, "ui")
+    g:text(cx, y + (h - uh) // 2, words, theme.text_dim, nil, "ui")
+  end
+
+  if n.security ~= "open" then
+    arcs.lock(g, cx - 14 - 15, y + (h - 15) // 2, 15, theme.text_dim)
+  end
+end
+
+function wifi_page:draw(g)
+  g:fill(0, 0, self.w, self.h, "window")
+
+  local right = self.w - PADX
+
+  if lay.hint then
+    local y = lay.hint.y
+
+    for _, line in ipairs(lay.hint.lines) do
+      g:text(PADX, y, line, theme.text_dim, nil, "ui")
+      y = y + gfx.height("ui") + 3
+    end
+  end
+
+  if lay.joined then
+    local j = lay.joined
+    local n = j.n
+    local edge = (j.button_x or (right - 14)) - 12
+
+    card(g, PADX, j.y, right - PADX, ROWH)
+
+    local ink = j.how == "joining" and AMBER or theme.good
+    local pw = pill(g, edge, j.y + (ROWH - 20) // 2,
+                    j.how == "joining" and "Joining" or (wl.leaving == n.ssid and "Leaving" or "Joined"),
+                    ink)
+
+    if j.how == "joining" then
+      arcs.draw(g, PADX + 14, j.y + (ROWH - 20) // 2, 20, 3, AMBER, nil, "joining")
+      draw_row(g, j.y, ROWH, { ssid = n.ssid, security = n.security, channel = n.channel },
+               joined_line(n, j.how), edge - pw - 16)
+    else
+      draw_row(g, j.y, ROWH, n, joined_line(n, j.how), edge - pw - 16)
+    end
+  end
+
+  if lay.panels then
+    local p = lay.panels
+    local hx = PADX + p.w + 14
+    local small = ui.type("small")
+
+    g:frame_round(PADX, p.y, p.w, p.h, theme.line_soft, L.card_r)
+    g:frame_round(hx, p.y, p.w, p.h, theme.line_soft, L.card_r)
+    g:text(PADX + 14, p.y + 12, ui.fitted(p.n.ssid:upper(), p.w - 28, small), theme.text_dim, nil, small)
+    g:text(hx + 14, p.y + 12, "THIS NETWORK", theme.text_dim, nil, small)
+
+    local y = p.y + 34
+
+    for _, r in ipairs(p.rows) do
+      g:text(PADX + 14, y, r[1], theme.text_dim, nil, "ui")
+      g:text(PADX + 14 + 112, y, ui.fitted(r[2], p.w - 28 - 112, "ui"), theme.text, nil, "ui")
+      y = y + 21
+    end
+
+    -- Beside the switch the rows made: what it does, and its note.
+    local sx = hx + 14 + 40 + 10
+
+    g:text(sx, p.y + 32, "Join when Kosmos starts", theme.text, nil, "ui")
+    g:text(sx, p.y + 32 + gfx.height("ui") + 2,
+           ui.fitted("The strongest network you have joined is chosen.", p.w - (sx - hx) - 10, small),
+           theme.text_dim, nil, small)
+  end
+
+  if lay.heading then
+    g:text(PADX + 2, lay.heading, "Other networks", theme.text, nil, "heading")
+
+    local words = looked_words()
+
+    wl.ago_said = words
+    g:text(right - gfx.measure(words, "ui"), lay.heading + 3, words, theme.text_dim, nil, "ui")
+  end
+
+  if lay.list then
+    local l = lay.list
+    local rows = math.max(1, #l.rows)
+
+    card(g, PADX, l.y, right - PADX, rows * LIST_ROWH)
+
+    for i, r in ipairs(l.rows) do
+      if i > 1 then g:fill(PADX + 1, r.y, right - PADX - 2, 1, theme.line_soft) end
+      draw_row(g, r.y, LIST_ROWH, r.n, wifi.describe(r.n, known_of(r.n.ssid) ~= nil),
+               right - 14 - 52 - 12, not r.ok)
+    end
+
+    if l.empty then
+      g:text(PADX + 46, l.y + (LIST_ROWH - gfx.height("ui")) // 2, l.empty, theme.text_dim, nil, "ui")
+    end
+
+    if l.more > 0 then
+      g:text(PADX + 4, l.y + rows * LIST_ROWH + 4,
+             ("%d more, weaker"):format(l.more), theme.text_dim, nil, "ui")
+    end
+  end
+end
+
+--
+-- **What an automation reads** (`window:controls`): the page as words, a
+-- line a part - the hint, the network joined and its facts, then every
+-- other row with its line - so a suite reads what a person sees.
+--
+function wifi_page:read()
+  local out = { hint_words() }
+
+  if lay.joined then
+    local n = lay.joined.n
+
+    out[#out + 1] = ("%s: %s | %s"):format(lay.joined.how, n.ssid, joined_line(n, lay.joined.how))
+  end
+
+  if lay.panels then
+    for _, r in ipairs(lay.panels.rows) do out[#out + 1] = r[1] .. ": " .. r[2] end
+
+    local k = known_of(lay.panels.n.ssid)
+
+    out[#out + 1] = "Join when Kosmos starts: " .. ((k and k.at_start) and "on" or "off")
+  end
+
+  for _, r in ipairs(lay.list and lay.list.rows or {}) do
+    out[#out + 1] = ("%s | %s | channel %d | %s%s"):format(r.n.ssid,
+      wifi.describe(r.n, known_of(r.n.ssid) ~= nil), r.n.channel or 0,
+      wifi.strength(r.n.rssi), r.n.security ~= "open" and " | locked" or "")
+  end
+
+  return table.concat(out, "\n")
+end
+
+local function page_wifi()
+  header.title = "Wi-Fi"
+
+  local s = wstate()
+
+  header.sub = (s and s.state == "connected" and s.joined and s.joined.ssid)
+               or (radio_none() and "no radio") or ""
+  status.text = wl.said
+  rebuild_wifi()
+  return nil
+end
+
+--
+-- The page's clock, from `on_frame`: a join's state twice a second, else
+-- what is around every second and a half and a scan every six - one ask
+-- at a time, never two.
+--
+local function wifi_tick()
+  local now = sys.ticks()
+  local changed = false
+
+  -- "Looked N seconds ago" moves on its own.
+  if lay.heading and looked_words() ~= wl.ago_said then changed = true end
+
+  if wl.asking then return changed end
+
+  if wl.joining then
+    if now - wl.last_look < HZ // 2 then return changed end
+
+    wl.last_look, wl.asking = now, true
+    win:ask(ASK_STATE, nil, function(s)
+      wl.asking = false
+      took_state(s)
+      rebuild_wifi()
+    end, "state")
+    return changed
+  end
+
+  if now - wl.last_look < HZ * 3 // 2 then return changed end
+
+  local scan = now - wl.last_scan >= HZ * 6
+
+  wl.last_look, wl.asking = now, true
+  if scan then wl.last_scan = now end
+
+  win:ask(ASK_LOOK, scan, function(r)
+    wl.asking = false
+    if wl.joining then return end
+    took_look(r)
+    if page == "wifi" then
+      local s = wstate()
+
+      header.sub = (s and s.state == "connected" and s.joined and s.joined.ssid)
+                   or (radio_none() and "no radio") or ""
+      rebuild_wifi()
+    end
+  end, "look")
+
+  return changed
+end
+
+--------------------------------------------------------------------------
+
+local PAGES = { ethernet = page_ethernet, wifi = page_wifi, vpn = page_vpn }
 local shown_state = nil
 
 rebuild = function()
   for id, h in pairs(heads) do h.hidden = (id ~= page) end
   header = heads[page]
   status.text = ""
+
+  -- The Wi-Fi page is a view of its own; the other two are cards.
+  wifi_page.hidden = page ~= "wifi"
+  cards.hidden = page == "wifi"
+
+  if page == "wifi" then
+    PAGES.wifi()
+    status.y = H - 30
+    win.dirty = true
+    return
+  end
+
   cards:set(PAGES[page]())
   status.y = math.min(H - 30, L.head + (cards.content_h or 0) + 10)
 end
@@ -706,6 +1686,7 @@ local last = 0
 function win:on_frame()
   self.poll_wait_ticks = 125
 
+  if page == "wifi" then return wifi_tick() end
   if page ~= "vpn" or sheet then return false end
 
   local now = sys.ticks()
@@ -728,6 +1709,13 @@ function win:on_frame()
     return true
   end
 
+  return false
+end
+
+-- Escape puts a sheet away, as its Cancel does.
+function win:on_key(c)
+  if c == 27 and wsheet then wsheet:close() return true end
+  if c == 27 and sheet then sheet:close() return true end
   return false
 end
 

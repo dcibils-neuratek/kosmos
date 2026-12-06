@@ -8664,6 +8664,15 @@ function ui.selection(buf)
           return me:put(me.target, x, y, text, fg, bg, face, size)
         end,
       }, { __index = function(t, k)
+        -- A field of the drawing context - `ox`, `oy`, the clip, `ops`,
+        -- which `ui.history.draw` reads - is read from the target each
+        -- time, since it changes as children are entered. Only a method is
+        -- wrapped, and kept. Wrapping fields too turned `g.ox` into a
+        -- function, and every page with a graph died on its first paint.
+        local v = me.target[k]
+
+        if type(v) ~= "function" then return v end
+
         local f = function(_, ...)
           local target = me.target
 

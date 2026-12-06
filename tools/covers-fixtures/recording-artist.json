@@ -1,0 +1,1400 @@
+{
+"count": 29,
+"offset": 0,
+"recordings": [
+{
+"id": "e47d6b47-4d33-4804-8ff2-64682040c4f7",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2026-07-31",
+"releases": [
+{
+"id": "bac98f5f-48df-46db-a020-e32cae23f0ec",
+"title": "Nimrods: The Soundtrack",
+"status": "Official",
+"release-group": {
+"id": "006ceb53-e276-437b-ba8e-5d299346bd34",
+"primary-type": "Album",
+"secondary-types": [
+"Soundtrack"
+]
+},
+"date": "2026-07-31",
+"country": "XW"
+}
+]
+},
+{
+"id": "78c0ae54-1b7b-48be-82d4-ad1a8a7e2174",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "1995",
+"releases": [
+{
+"id": "a37a89eb-972d-41e5-8f40-6bc48fcf040e",
+"title": "Top des tops, Volume 7",
+"status": "Official",
+"release-group": {
+"id": "a5d09e96-d5b6-4d71-8615-f94104b3afe0",
+"primary-type": "Album",
+"secondary-types": [
+"Compilation"
+]
+},
+"date": "1995",
+"country": "FR"
+}
+]
+},
+{
+"id": "619c68f6-dcec-4c44-85f7-f63b141f61bf",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "1996",
+"releases": [
+{
+"id": "c176f9b1-a8be-405a-837b-d88141b18c9e",
+"title": "Green Day",
+"status": "Official",
+"release-group": {
+"id": "9b408b1e-18cf-45c8-b351-a79e74f0aa31",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+},
+"date": "1996",
+"country": "DE"
+}
+]
+},
+{
+"id": "ad7a23ac-c72a-4f8d-ac1b-c185452c4bb3",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2025-01-24",
+"releases": [
+{
+"id": "60f14b79-7bd3-4d48-b5eb-c5c0dedd0fba",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "2025-01-24",
+"country": "US"
+}
+]
+},
+{
+"id": "881677f2-1e03-4320-9ef7-c3711d16578f",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "1993",
+"releases": [
+{
+"id": "aedade90-f579-42eb-a6f5-d6edf70d5a4a",
+"title": "Biggest Hits Live USA, Vol. 9",
+"status": "Official",
+"release-group": {
+"id": "eb8aad81-e4bb-4076-b4dd-86a301929783",
+"primary-type": "Album",
+"secondary-types": [
+"Compilation",
+"Live"
+]
+},
+"date": "1993",
+"country": "AT"
+}
+]
+},
+{
+"id": "ddc6d86e-4590-4d67-a796-dfc0f70dd1e9",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2018-04-24",
+"releases": [
+{
+"id": "0aa66314-f242-4a0e-b2d0-c03750d8c7f2",
+"title": "The Rock & Roll Hall of Fame: In Concert 2015 (live)",
+"status": "Official",
+"release-group": {
+"id": "9be647e9-050c-4de2-bf5c-c9053d266f19",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+},
+"date": "2018-04-24",
+"country": "XW"
+}
+]
+},
+{
+"id": "a96dd1ea-2ab4-4135-ab71-de3bd8ba9649",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2016-10-06",
+"releases": [
+{
+"id": "de4026fa-83ce-4cc4-84ac-ea62954e7445",
+"title": "Fan Favorites Volume 1",
+"status": "Official",
+"release-group": {
+"id": "577e9880-59f3-43f4-8bdd-614defb9d10f",
+"primary-type": "Album",
+"secondary-types": [
+"Compilation"
+]
+},
+"date": "2016-10-06",
+"country": "XW"
+}
+]
+},
+{
+"id": "e3e632ad-8813-4448-b200-6e4e67d59397",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2016-02-20",
+"releases": [
+{
+"id": "0ecad64c-8f88-46a9-8858-0e386d6ecc2f",
+"title": "Top 100 90s Hits, Vol. 1",
+"status": "Official",
+"release-group": {
+"id": "fcc0f03b-6ebd-46d7-9f2d-4c00edad067d",
+"primary-type": "Album",
+"secondary-types": [
+"Compilation"
+]
+}
+}
+]
+},
+{
+"id": "009a25ef-97a2-4ed5-9a33-8bb19a0408a4",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2025-11-14",
+"releases": [
+{
+"id": "e3e49d7e-8aed-4d27-9cbe-4d9fc1aac350",
+"title": "Warning",
+"status": "Official",
+"release-group": {
+"id": "c1604b20-37b8-3fc7-8726-73f41090b8e2",
+"primary-type": "Album"
+},
+"date": "2025-11-14",
+"country": "XW"
+},
+{
+"id": "4b140424-35d7-42c4-aaa3-22a21d0e67e5",
+"title": "Warning (25th Anniversary Deluxe Edition)",
+"status": "Official",
+"release-group": {
+"id": "c1604b20-37b8-3fc7-8726-73f41090b8e2",
+"primary-type": "Album"
+},
+"date": "2025-11-14",
+"country": "XW"
+},
+{
+"id": "d803f355-fb76-41f4-9a73-65611e695142",
+"title": "Warning:",
+"status": "Official",
+"release-group": {
+"id": "c1604b20-37b8-3fc7-8726-73f41090b8e2",
+"primary-type": "Album"
+},
+"date": "2025-11-14",
+"country": "XE"
+}
+]
+},
+{
+"id": "a8b6a6fd-3d68-4976-9f4e-2d1739b50af2",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "1995",
+"releases": [
+{
+"id": "4f97c99b-af40-4e49-a858-a5be393b6a89",
+"title": "What's Up 3",
+"status": "Official",
+"release-group": {
+"id": "0d6eaece-f21d-4cca-af62-f2058bfe4876",
+"primary-type": "Album",
+"secondary-types": [
+"Compilation"
+]
+},
+"date": "1995",
+"country": "NL"
+}
+]
+},
+{
+"id": "460efae8-1878-4b20-be1d-5bb6cf607b1d",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2023-01-27",
+"releases": [
+{
+"id": "99ad0e5e-1c33-45cb-8077-2b7a8205171d",
+"title": "nimrod. XXV",
+"status": "Official",
+"release-group": {
+"id": "4f1d08f2-d4bd-3ef2-ba72-eb348ae4c332",
+"primary-type": "Album"
+},
+"date": "2023-01-27",
+"country": "XW"
+},
+{
+"id": "be1199ac-91d1-4f1f-945a-5bf59712b5d0",
+"title": "nimrod. XXV",
+"status": "Official",
+"release-group": {
+"id": "4f1d08f2-d4bd-3ef2-ba72-eb348ae4c332",
+"primary-type": "Album"
+},
+"date": "2023-01-27",
+"country": "XW"
+},
+{
+"id": "ccb82102-6fd1-4efe-81c0-728e9af3c1a3",
+"title": "nimrod. XXV",
+"status": "Official",
+"release-group": {
+"id": "4f1d08f2-d4bd-3ef2-ba72-eb348ae4c332",
+"primary-type": "Album"
+},
+"date": "2023-01-27",
+"country": "US"
+}
+]
+},
+{
+"id": "06d80b83-399c-489a-b969-d3e38bea8a33",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2023-09-29",
+"releases": [
+{
+"id": "fedecf52-b823-472c-9bec-1008df6f32f8",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "2023-09-29",
+"country": "US"
+},
+{
+"id": "c76517e3-999a-4b5d-a72c-7a9ac2ce31fe",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "2023-10-11",
+"country": "JP"
+},
+{
+"id": "a0b3e231-9617-4d93-9dd3-efc40b87ceb4",
+"title": "Dookie (30th anniversary deluxe edition)",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+}
+},
+{
+"id": "2c603da5-6a8d-41f2-9eb3-a463866dbe02",
+"title": "Dookie (30th anniversary deluxe edition)",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+}
+}
+]
+},
+{
+"id": "65fa3633-ec2f-42b3-ab27-62601b9d5fad",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2022-10-11",
+"releases": [
+{
+"id": "0101e132-e132-4daf-b282-7cad55bec7d0",
+"title": "Scavenger",
+"status": "Official",
+"release-group": {
+"id": "55cc51da-c527-4e6e-8fc5-77a7e2f56e79",
+"primary-type": "Album"
+},
+"date": "2022-10-11",
+"country": "FR"
+}
+]
+},
+{
+"id": "1c7f7f80-351e-4928-967e-ea7964cf6bcd",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2023-09-29",
+"releases": [
+{
+"id": "fedecf52-b823-472c-9bec-1008df6f32f8",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "2023-09-29",
+"country": "US"
+},
+{
+"id": "c76517e3-999a-4b5d-a72c-7a9ac2ce31fe",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "2023-10-11",
+"country": "JP"
+},
+{
+"id": "a0b3e231-9617-4d93-9dd3-efc40b87ceb4",
+"title": "Dookie (30th anniversary deluxe edition)",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+}
+},
+{
+"id": "2c603da5-6a8d-41f2-9eb3-a463866dbe02",
+"title": "Dookie (30th anniversary deluxe edition)",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+}
+}
+]
+},
+{
+"id": "ee8e8de1-6208-4560-8204-cfcc3068ae31",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2005-11-11",
+"releases": [
+{
+"id": "f8991877-7535-46fa-aed6-a2fe7dfd36d9",
+"title": "Bullet in a Bible",
+"status": "Official",
+"release-group": {
+"id": "96636bc5-2799-32a8-a273-1e93771e811b",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+},
+"date": "2005",
+"country": "ZA"
+},
+{
+"id": "43e4c05b-cc89-472d-84c3-1049dc53b55e",
+"title": "Bullet in a Bible",
+"status": "Official",
+"release-group": {
+"id": "96636bc5-2799-32a8-a273-1e93771e811b",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+},
+"date": "2005",
+"country": "CA"
+},
+{
+"id": "f3a25ec7-da4e-3cb9-8a0f-d6f61a0a4ac1",
+"title": "Bullet in a Bible",
+"status": "Official",
+"release-group": {
+"id": "96636bc5-2799-32a8-a273-1e93771e811b",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+},
+"date": "2005-11-11",
+"country": "DE"
+},
+{
+"id": "27b422fd-7acb-4ec2-931b-747716720677",
+"title": "Bullet in a Bible",
+"status": "Official",
+"release-group": {
+"id": "96636bc5-2799-32a8-a273-1e93771e811b",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+},
+"date": "2005-11-15",
+"country": "AU"
+},
+{
+"id": "36b1d917-861b-459e-b432-3b988bf3a05e",
+"title": "Bullet in a Bible",
+"status": "Official",
+"release-group": {
+"id": "96636bc5-2799-32a8-a273-1e93771e811b",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+},
+"date": "2005-11-15",
+"country": "XW"
+},
+{
+"id": "208c7933-3a6c-38b2-b69c-82df3d593eaa",
+"title": "Bullet in a Bible",
+"status": "Official",
+"release-group": {
+"id": "96636bc5-2799-32a8-a273-1e93771e811b",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+},
+"date": "2005-11-15",
+"country": "US"
+}
+]
+},
+{
+"id": "bf201f3e-7083-49be-bddb-45d63286f428",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2017-11-17",
+"releases": [
+{
+"id": "a85bbe7e-2931-400f-9bbb-3966b4688c10",
+"title": "Greatest Hits: God\u2019s Favorite Band",
+"status": "Official",
+"release-group": {
+"id": "036b6fa3-f73d-4742-b224-595ca5880433",
+"primary-type": "Album",
+"secondary-types": [
+"Compilation"
+]
+},
+"date": "2017-11-17",
+"country": "US"
+},
+{
+"id": "ff68682a-8b3b-49e1-af04-3783b90c574c",
+"title": "Greatest Hits: God\u2019s Favorite Band",
+"status": "Official",
+"release-group": {
+"id": "036b6fa3-f73d-4742-b224-595ca5880433",
+"primary-type": "Album",
+"secondary-types": [
+"Compilation"
+]
+},
+"date": "2017-11-17",
+"country": "BY"
+},
+{
+"id": "2baaf63a-34be-413a-9b04-b285b72eaa9d",
+"title": "Greatest Hits: God\u2019s Favorite Band",
+"status": "Official",
+"release-group": {
+"id": "036b6fa3-f73d-4742-b224-595ca5880433",
+"primary-type": "Album",
+"secondary-types": [
+"Compilation"
+]
+},
+"date": "2017-11-17",
+"country": "BY"
+}
+]
+},
+{
+"id": "f5e6bf5f-ffcd-4f1c-b5d7-40d01ba948bb",
+"score": 100,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2005-09-02",
+"releases": [
+{
+"id": "17a104fa-03cd-4f14-aac5-5744e924fb57",
+"title": "Live At The Wireless",
+"status": "Official",
+"release-group": {
+"id": "be2373ae-e064-4f53-8777-f6fb74f5114d",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+}
+}
+]
+},
+{
+"id": "ef7472e5-f5c8-40f7-b846-aef89d41e98b",
+"score": 99,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "1994",
+"releases": [
+{
+"id": "0010b0c1-1383-495f-8601-410528961890",
+"title": "Having a Blast",
+"status": "Bootleg",
+"release-group": {
+"id": "33849b51-7c07-323a-8b56-3ff2d3a8f4bf",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+},
+"date": "1994",
+"country": "IT"
+},
+{
+"id": "f62cdb2b-60f8-4819-96e9-94a841236770",
+"title": "Transmissions",
+"status": "Official",
+"release-group": {
+"id": "1b77c5db-baa1-3dc3-a5ff-81f19168b305",
+"primary-type": "Album",
+"secondary-types": [
+"Compilation"
+]
+},
+"date": "2007-07-23",
+"country": "GB"
+},
+{
+"id": "19369ca8-1979-439d-aca9-7a023b0679bd",
+"title": "Live on Air",
+"status": "Bootleg",
+"release-group": {
+"id": "57a5c57d-b6af-399d-9533-65a6295ab5f8",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+},
+"date": "2010",
+"country": "GB"
+},
+{
+"id": "b6e84a19-f508-431b-87e2-d453188db804",
+"title": "Live to Air",
+"status": "Bootleg",
+"release-group": {
+"id": "57a5c57d-b6af-399d-9533-65a6295ab5f8",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+},
+"date": "2014",
+"country": "GB"
+},
+{
+"id": "c749f6a2-259f-4e56-b78b-c5a51a643753",
+"title": "Green",
+"status": "Bootleg",
+"release-group": {
+"id": "2e912a51-1eef-4d1a-9d88-313e6ee3c171",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+}
+},
+{
+"id": "075c04a7-e015-4590-b07c-6d63fa49f735",
+"title": "more",
+"status": "Bootleg",
+"release-group": {
+"id": "15e635b6-534b-46d3-9adb-e49433a21651",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+}
+}
+]
+},
+{
+"id": "08304ee3-b0e8-4bc0-b3f0-ef5cc139f656",
+"score": 99,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2016-10-01",
+"releases": [
+{
+"id": "81a4f8f9-f69f-4bfe-916f-86196e12cc89",
+"title": "Woodstock Festival, Saugerties, New York, August 13th, 1994 (Doxy Collection, Remastered, Live on Broadcasting)",
+"status": "Bootleg",
+"release-group": {
+"id": "242bf96b-c50a-4c16-a8a0-7dc1ba68b423",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+},
+"date": "2016-10-01",
+"country": "XW"
+},
+{
+"id": "bcf581bf-9791-44c4-aff9-47d7105b425f",
+"title": "Woodstock 1994",
+"status": "Official",
+"release-group": {
+"id": "4b3c5a1d-550f-3213-a476-a52fe913cb17",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+},
+"country": "CA"
+}
+]
+},
+{
+"id": "47f7415e-64a9-436c-9391-a906e1f4b2be",
+"score": 99,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "1994",
+"releases": [
+{
+"id": "8274cc49-aca2-45c8-b343-9ea0931b5c3d",
+"title": "The Trip 4",
+"status": "Official",
+"release-group": {
+"id": "f060caf6-8a08-4b46-a221-a4e1b6df158e",
+"primary-type": "Album",
+"secondary-types": [
+"Compilation"
+]
+},
+"date": "1994",
+"country": "NZ"
+},
+{
+"id": "3e1d97df-00ba-42b8-9ce7-fbfb14b825d5",
+"title": "Last Night on Earth: Live in Tokyo",
+"status": "Official",
+"release-group": {
+"id": "a95cc967-32af-4a94-9b01-c268e8b70ee9",
+"primary-type": "EP",
+"secondary-types": [
+"Live"
+]
+},
+"date": "2009-05-15",
+"country": "XW"
+},
+{
+"id": "bee4e4f2-f21b-4f2e-8800-dfa09e73ccb8",
+"title": "Last Night on Earth: Live in Tokyo",
+"status": "Official",
+"release-group": {
+"id": "a95cc967-32af-4a94-9b01-c268e8b70ee9",
+"primary-type": "EP",
+"secondary-types": [
+"Live"
+]
+},
+"date": "2009-11-09",
+"country": "JP"
+}
+]
+},
+{
+"id": "0372c76e-4129-4cae-9483-7b710810422c",
+"score": 99,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2021-10-29",
+"releases": [
+{
+"id": "c51783a9-39de-44c5-b38f-1608e086e5a2",
+"title": "Basket Case (BBC Live Session)",
+"status": "Official",
+"release-group": {
+"id": "0863213e-2def-423d-8bd9-6e6c486cc316",
+"primary-type": "Single",
+"secondary-types": [
+"Live"
+]
+},
+"date": "2021-10-29",
+"country": "XW"
+},
+{
+"id": "71d3c872-8197-4ffd-b223-3464e5f46a5c",
+"title": "BBC Sessions",
+"status": "Official",
+"release-group": {
+"id": "e82eea2a-efd4-4070-bdf9-ff0cff253a06",
+"primary-type": "Album",
+"secondary-types": [
+"Compilation",
+"Live"
+]
+},
+"date": "2021-12-10",
+"country": "JP"
+},
+{
+"id": "ac7aaa06-2b2e-4fde-a6f1-3689fc5b9617",
+"title": "BBC Sessions",
+"status": "Official",
+"release-group": {
+"id": "e82eea2a-efd4-4070-bdf9-ff0cff253a06",
+"primary-type": "Album",
+"secondary-types": [
+"Compilation",
+"Live"
+]
+},
+"date": "2021-12-10",
+"country": "US"
+},
+{
+"id": "8912df95-1242-4e20-a5dc-758d9b69f480",
+"title": "BBC Sessions",
+"status": "Official",
+"release-group": {
+"id": "e82eea2a-efd4-4070-bdf9-ff0cff253a06",
+"primary-type": "Album",
+"secondary-types": [
+"Compilation",
+"Live"
+]
+},
+"date": "2021-12-10",
+"country": "XW"
+}
+]
+},
+{
+"id": "76e4e64c-0afe-4e82-9bd0-a37213857dec",
+"score": 99,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "1995",
+"releases": [
+{
+"id": "39e560f8-3771-4a56-97fe-c65e0d3ca401",
+"title": "Waiting",
+"status": "Official",
+"release-group": {
+"id": "5ba9570f-c711-3db0-90e6-f48119a7f9d3",
+"primary-type": "Single"
+},
+"date": "2001-09-12",
+"country": "JP"
+},
+{
+"id": "e32b4568-9bcf-45c2-87ff-32cc19b3dfc6",
+"title": "God Bless Amerika",
+"status": "Bootleg",
+"release-group": {
+"id": "22b34f29-21f3-35d9-8253-dcc511f55f64",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+}
+}
+]
+},
+{
+"id": "ba29d0bf-3806-47f1-ae94-f4a978f254df",
+"score": 99,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "1996-07-25",
+"releases": [
+{
+"id": "67b9d781-84d7-4241-acf7-ce0c639eadf2",
+"title": "Bowling Bowling Bowling Parking Parking",
+"status": "Official",
+"release-group": {
+"id": "fdadfb02-92af-3591-ba75-14a286043431",
+"primary-type": "EP",
+"secondary-types": [
+"Live"
+]
+},
+"date": "1996-07-25",
+"country": "JP"
+},
+{
+"id": "15ea0939-fe0a-49da-8cf5-3c3208b8b330",
+"title": "Bowling Bowling Bowling Parking Parking",
+"status": "Official",
+"release-group": {
+"id": "fdadfb02-92af-3591-ba75-14a286043431",
+"primary-type": "EP",
+"secondary-types": [
+"Live"
+]
+},
+"date": "1996-08-02",
+"country": "AT"
+},
+{
+"id": "74428f1f-a905-44f2-ac6b-9b345d3367e7",
+"title": "Bowling Bowling Bowling Parking Parking",
+"status": "Official",
+"release-group": {
+"id": "af963c10-9aa9-41c1-a381-d4d81f80a29b",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+},
+"date": "1999-03-25",
+"country": "JP"
+},
+{
+"id": "60b4fcb5-aa07-48ec-959f-51f226b03a51",
+"title": "MTV Broadcast, Aragon Ballroom Chicago, November 10th, 1994",
+"status": "Bootleg",
+"release-group": {
+"id": "3862836a-438d-435c-bbc1-702431ee96b3",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+},
+"date": "2015-02-18",
+"country": "GB"
+},
+{
+"id": "cbbf12f3-b839-4137-a9bc-7f24a91ec64d",
+"title": "Aragon Ballroom, Chicago, November 10th, 1994 (Remastered, Live On Broadcasting)",
+"status": "Bootleg",
+"release-group": {
+"id": "3862836a-438d-435c-bbc1-702431ee96b3",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+}
+}
+]
+},
+{
+"id": "7f980d44-105f-4c34-b1d7-6233599e421f",
+"score": 99,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "1998",
+"releases": [
+{
+"id": "0174ae5b-9be0-44d4-8751-56d9ae391f7a",
+"title": "The House of Blues: Myrtle Beach Broadcast 1998",
+"status": "Official",
+"release-group": {
+"id": "6886e23d-d4b4-4713-bacd-2994959a88ca",
+"primary-type": "Broadcast",
+"secondary-types": [
+"Live"
+]
+}
+},
+{
+"id": "51fb8393-a184-4f70-9e6f-dbad837a73b4",
+"title": "Nice Guys Finish Last: House of Blues 1998",
+"status": "Bootleg",
+"release-group": {
+"id": "721b79ae-8cf8-4eb6-aa66-8c1aac8683dc",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+}
+}
+]
+},
+{
+"id": "1c398e28-a63d-4c25-813b-ef9a96aadacb",
+"score": 99,
+"title": "Basket Case",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "1994-01-28",
+"releases": [
+{
+"id": "56cc782e-a3e0-472a-82ef-91e7d2998970",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "1994",
+"country": "XE"
+},
+{
+"id": "5f53fa2e-cbcd-4061-93ff-b3379122cf8c",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "1994",
+"country": "US"
+},
+{
+"id": "24cb93e4-0252-44f4-9d10-1babeaebe9bf",
+"title": "Alternative Summer",
+"status": "Promotion",
+"release-group": {
+"id": "4800c1bc-3007-347c-bbc4-db0511274d67",
+"primary-type": "Album",
+"secondary-types": [
+"Compilation"
+]
+},
+"date": "1994",
+"country": "US"
+},
+{
+"id": "7ff04291-9f33-455a-92d7-3b2326c9cfc4",
+"title": "Dookie",
+"status": "Promotion",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "1994",
+"country": "US"
+},
+{
+"id": "d7830834-763c-4223-8a82-678cc0c4e7f1",
+"title": "Dookie",
+"status": "Promotion",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "1994",
+"country": "US"
+},
+{
+"id": "f4e76b9a-05fe-4569-a8ef-e6840f034acb",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "1994",
+"country": "US"
+},
+{
+"id": "426c8352-a7c1-48fd-846a-4e2985b1298c",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "1994",
+"country": "ZA"
+},
+{
+"id": "d1d62c73-fecf-4de1-ae76-c91e07be5672",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "1994",
+"country": "CA"
+},
+{
+"id": "972a101d-2e1f-4c49-ae56-909592965c7f",
+"title": "Basket Case",
+"status": "Official",
+"release-group": {
+"id": "590f9fc1-b706-36b8-a945-1934b75d5f84",
+"primary-type": "Single"
+},
+"date": "1994",
+"country": "XE"
+},
+{
+"id": "2d1fdd3d-334e-3f8a-ae0c-8b969f068ef0",
+"title": "Basket Case",
+"status": "Official",
+"release-group": {
+"id": "590f9fc1-b706-36b8-a945-1934b75d5f84",
+"primary-type": "Single"
+},
+"date": "1994",
+"country": "DE"
+},
+{
+"id": "88c41ef8-05dd-3a43-96c7-f96e9c4273c7",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "1994",
+"country": "BR"
+},
+{
+"id": "c27fe32a-361f-360e-9282-f3af07e54ee3",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "1994",
+"country": "XE"
+}
+]
+},
+{
+"id": "06e8a7e0-3416-4647-8fe8-e9df1e459462",
+"score": 92,
+"title": "Basket Case (Live)",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2022",
+"releases": [
+{
+"id": "d6986f17-23fd-4d6d-9cec-9c02293f92ee",
+"title": "Green Day Recordings - Words I Might Have Ate",
+"status": "Official",
+"release-group": {
+"id": "7a547410-3bbd-45c8-9718-298eaf090e3b",
+"primary-type": "Album",
+"secondary-types": [
+"Live"
+]
+}
+}
+]
+},
+{
+"id": "9861c39b-3dd0-4718-b70a-376c6b27b2c5",
+"score": 87,
+"title": "Basket Case (cassette demo)",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2023-09-29",
+"releases": [
+{
+"id": "fedecf52-b823-472c-9bec-1008df6f32f8",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "2023-09-29",
+"country": "US"
+},
+{
+"id": "c76517e3-999a-4b5d-a72c-7a9ac2ce31fe",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "2023-10-11",
+"country": "JP"
+},
+{
+"id": "2c603da5-6a8d-41f2-9eb3-a463866dbe02",
+"title": "Dookie (30th anniversary deluxe edition)",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+}
+},
+{
+"id": "a0b3e231-9617-4d93-9dd3-efc40b87ceb4",
+"title": "Dookie (30th anniversary deluxe edition)",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+}
+}
+]
+},
+{
+"id": "76186870-d7eb-4938-9e60-25a3d4c9ce0c",
+"score": 82,
+"title": "Basket Case (4\u2010track demo)",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2023-08-17",
+"releases": [
+{
+"id": "fedecf52-b823-472c-9bec-1008df6f32f8",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "2023-09-29",
+"country": "US"
+},
+{
+"id": "c76517e3-999a-4b5d-a72c-7a9ac2ce31fe",
+"title": "Dookie",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+},
+"date": "2023-10-11",
+"country": "JP"
+},
+{
+"id": "2c603da5-6a8d-41f2-9eb3-a463866dbe02",
+"title": "Dookie (30th anniversary deluxe edition)",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+}
+},
+{
+"id": "a0b3e231-9617-4d93-9dd3-efc40b87ceb4",
+"title": "Dookie (30th anniversary deluxe edition)",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+}
+},
+{
+"id": "fcbb6ff3-9535-4106-9a65-5c6d588751c0",
+"title": "Dookie (30th Anniversary 4-track demo)",
+"status": "Official",
+"release-group": {
+"id": "f6939814-a43b-4a92-a1ff-76cd82f54203",
+"primary-type": "Album",
+"secondary-types": [
+"Demo"
+]
+}
+}
+]
+},
+{
+"id": "01a33bc3-d44b-45d7-b92e-83c705623c11",
+"score": 78,
+"title": "Basket Case (Big Mouth Billie Bass)",
+"artist-credit": [
+{
+"name": "Green Day",
+"joinphrase": ""
+}
+],
+"first-release-date": "2024",
+"releases": [
+{
+"id": "7dde022b-206b-4bfe-895a-9d3060d34a61",
+"title": "Dookie Demastered",
+"status": "Official",
+"release-group": {
+"id": "314cffd4-daa5-3337-85e5-e54165a96113",
+"primary-type": "Album"
+}
+}
+]
+}
+]
+}

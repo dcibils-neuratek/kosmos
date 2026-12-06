@@ -1,0 +1,546 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The dock's edge and its alignment, drawn before they are built.
+
+  Diego, 6 December 2026: "i want to be able to select wether the dock is
+  centered like now or alighed to the left of the screen like windows does",
+  "this is only when dock is un full width mode", "when is floating is
+  always centered", and "like macos, we could have the dock position on to
+  the side of the screen?" - with a picture of macOS's dock menu: Turn
+  Hiding On, Turn Magnification Off, Position on Screen (Left, Bottom,
+  Right), Minimize Using, Dock Settings.
+
+  And the same day, the last section: "if i wanted just 1 dock and no status
+  bar, how would that look if we integrate all docks icons and launchers
+  with status bar icons and dattime like windows does?" That one is a
+  drawing only, for him to decide from.
+
+  The desktops below are drawn at 1440 by 900 and scaled to the page. The
+  application pictures are the Haiku icons Kosmos ships
+  (assets/icons/64x64, MIT) and the indicators its line icons
+  (assets/icons/line).
+-->
+<title>Kosmos Dock - its edge and alignment</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ground: #f3f4f7; --ink: #1b2330; --muted: #5b6677; --rule: #dde2ea;
+    --accent: #2a55c9; --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+    /* Starlight, the look the desktops are drawn in. */
+    --d-wall: #070b14;
+    --d-strip-ink: #e8ecf4;
+    --d-surface: rgba(30, 38, 54, 0.96);
+    --d-raised: #2a3446;
+    --d-raised-2: #343f53;
+    --d-line: rgba(255, 255, 255, 0.10);
+    --d-ink: #e6eaf2;
+    --d-muted: #a3adbf;
+    --d-accent: #a8c7fa;
+    --d-accent-ink: #0a1b38;
+    --d-dock: rgba(34, 42, 58, 0.84);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ground: #0f141b; --ink: #e6edf3; --muted: #97a3b4; --rule: #283241; --accent: #85a8ff; --card: #171e28; }
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.6 var(--body); }
+  main { max-width: 1100px; margin: 0 auto; padding: 44px 16px 72px; }
+  h1 { font: 600 clamp(30px, 5vw, 42px)/1.1 var(--display); margin: 0 0 12px; text-wrap: balance; }
+  h2 { font: 600 26px/1.2 var(--display); margin: 56px 0 10px; text-wrap: balance; }
+  h3 { font: 600 19px/1.25 var(--display); margin: 28px 0 6px; }
+  p, li { max-width: 72ch; }
+  p { margin: 0 0 12px; }
+  .lede { font-size: 19px; color: var(--muted); max-width: 66ch; }
+  code { font: 0.88em var(--mono); background: var(--card); border: 1px solid var(--rule); padding: 1px 5px; border-radius: 4px; }
+  .said { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; color: var(--muted); font-style: italic; margin: 16px 0; }
+  .note { color: var(--muted); font-size: 14.5px; }
+
+  /* The controls above a desktop. */
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 18px 0 12px; }
+  .seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 999px; overflow: hidden; background: var(--card); }
+  .seg button { font: 500 14px var(--body); color: var(--ink); background: none; border: 0; padding: 7px 15px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .seg button:disabled { opacity: 0.4; cursor: default; }
+  .seg button:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .chip { font: 500 14px var(--body); color: var(--ink); background: var(--card); border: 1px solid var(--rule); border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+  .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .label { font: 500 13px var(--mono); color: var(--muted); letter-spacing: 0.02em; }
+
+  /* A desktop: 1440 by 900, scaled to the width it is given. */
+  .frame { width: 100%; border-radius: 12px; overflow: hidden; border: 1px solid var(--rule); background: #000; }
+  .shell { position: relative; overflow: hidden; }
+  .stage { position: absolute; left: 0; top: 0; width: 1440px; height: 900px; transform-origin: 0 0; overflow: hidden;
+    color: var(--d-ink); font: 14px/1.4 var(--body);
+    background:
+      radial-gradient(1100px 520px at 108% 2%, rgba(255, 170, 60, 0.50), transparent 55%),
+      radial-gradient(900px 600px at 102% 30%, rgba(255, 70, 120, 0.32), transparent 60%),
+      conic-gradient(from 200deg at 96% 64%, #091226 0deg, #12306e 40deg, #1f6fd1 70deg,
+                     #39d0ff 92deg, #f6e36b 104deg, #ff8a3d 116deg, #091226 150deg, #070b14 360deg),
+      var(--d-wall); }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 18px; }
+  .gallery figure { margin: 0; }
+  .gallery figcaption { font-size: 14.5px; color: var(--muted); margin-top: 6px; }
+  .gallery figcaption b { color: var(--ink); }
+
+  /* What is drawn on a desktop. */
+  .strip { position: absolute; left: 0; right: 0; top: 0; height: 32px; display: flex; align-items: center; padding: 0 18px; color: var(--d-strip-ink); font: 500 14px var(--body); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  .strip .when { display: flex; gap: 10px; }
+  .strip .ind { margin-left: auto; display: flex; gap: 14px; align-items: center; }
+  .li { width: 19px; height: 19px; filter: invert(1) drop-shadow(0 1px 1px rgba(0,0,0,.5)); display: block; }
+  .dock { position: absolute; background: var(--d-dock); border: 1px solid rgba(255,255,255,.09); backdrop-filter: blur(16px); }
+  .dock.float { border-radius: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  .cell { position: absolute; display: grid; place-items: center; }
+  .cell img.app { width: 36px; height: 36px; }
+  .mark { position: absolute; border-radius: 2px; background: var(--d-muted); }
+  .mark.front { background: var(--d-accent); }
+  .kb { position: absolute; display: flex; align-items: center; gap: 8px; background: var(--d-raised); color: var(--d-ink); border-radius: 21px; font: 500 14px var(--body); padding: 0 16px; }
+  .kb img { width: 22px; height: 22px; }
+  .kb.round { padding: 0; justify-content: center; }
+  .sep { position: absolute; background: rgba(163,173,191,.45); }
+  .win { position: absolute; background: var(--d-surface); border-radius: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.45); border: 1px solid var(--d-line); overflow: hidden; }
+  .win .head { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--d-line); font-weight: 600; }
+  .win .head img { width: 20px; height: 20px; }
+  .win .three { margin-left: auto; display: flex; gap: 8px; }
+  .win .three i { width: 13px; height: 13px; border-radius: 50%; background: var(--d-raised-2); display: block; }
+  .win .side { position: absolute; left: 0; top: 44px; bottom: 0; width: 190px; border-right: 1px solid var(--d-line); padding: 12px; color: var(--d-muted); font-size: 13px; line-height: 2.1; }
+  .win .files { position: absolute; left: 200px; top: 56px; right: 12px; display: grid; grid-template-columns: repeat(auto-fill, 96px); gap: 14px; }
+  .win .files div { display: grid; justify-items: center; font-size: 12px; color: var(--d-ink); }
+  .win .files img { width: 48px; height: 48px; }
+  .room { position: absolute; outline: 2px dashed rgba(168,199,250,.75); outline-offset: -2px; pointer-events: none; }
+  .tag { position: absolute; background: var(--d-accent); color: var(--d-accent-ink); font: 600 12px var(--body); border-radius: 6px; padding: 2px 8px; }
+  .menu { position: absolute; background: var(--d-surface); border: 1px solid var(--d-line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.45); padding: 6px; font: 14px var(--body); color: var(--d-ink); min-width: 210px; }
+  .menu div { padding: 5px 12px 5px 28px; border-radius: 6px; position: relative; white-space: nowrap; }
+  .menu div.on { background: var(--d-accent); color: var(--d-accent-ink); }
+  .menu div.tick::before { content: "\2713"; position: absolute; left: 10px; }
+  .menu div.more::after { content: "\203A"; position: absolute; right: 10px; }
+  .menu hr { border: 0; border-top: 1px solid var(--d-line); margin: 5px 6px; }
+  .tip { position: absolute; background: #0d1320; color: #fff; border-radius: 13px; padding: 3px 12px; font: 500 13px var(--body); }
+
+  /* One bar, Windows' way: the tray at its far end. */
+  .tray { position: absolute; display: flex; align-items: center; gap: 12px; color: var(--d-ink); }
+  .tray .li { filter: invert(1); }
+  .tray .clock { display: grid; justify-items: end; line-height: 1.2; font: 500 13px var(--body); padding: 4px 8px; border-radius: 8px; }
+  .tray .icons { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; }
+  .tray .hot { background: rgba(255,255,255,.10); }
+  .tray.up { flex-direction: column; gap: 8px; }
+  .tray.up .icons { display: grid; grid-template-columns: repeat(2, 19px); gap: 9px 10px; }
+  .tray.up .clock { justify-items: center; text-align: center; }
+
+  /* Appearance's card, as Preferences draws it. */
+  .prefs { background: #161c27; color: var(--d-ink); border-radius: 12px; border: 1px solid #283241; max-width: 640px; overflow: hidden; font: 14px var(--body); }
+  .prefs .ph { height: 44px; display: flex; align-items: center; padding: 0 16px; border-bottom: 1px solid var(--d-line); font-weight: 600; gap: 10px; }
+  .prefs .ph img { width: 20px; height: 20px; filter: invert(1); }
+  .prefs .body { padding: 12px 18px 18px; }
+  .prefs .gn { font: 600 15px var(--display); margin: 6px 3px 8px; }
+  .prefs .cardx { background: var(--d-surface); border: 1px solid var(--d-line); border-radius: 10px; }
+  .prefs .row { display: flex; align-items: center; min-height: 48px; padding: 8px 14px; border-top: 1px solid var(--d-line); gap: 12px; }
+  .prefs .row:first-child { border-top: 0; }
+  .prefs .row .n small { display: block; color: var(--d-muted); font-size: 12.5px; }
+  .prefs .row .c { margin-left: auto; }
+  .prefs .row.new .n::after { content: "new"; margin-left: 8px; font: 600 11px var(--body); color: var(--d-accent-ink); background: var(--d-accent); border-radius: 5px; padding: 1px 6px; }
+  .prefs select { font: 14px var(--body); color: var(--d-ink); background: var(--d-raised); border: 1px solid var(--d-line); border-radius: 7px; padding: 4px 26px 4px 10px; appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--d-muted) 50%), linear-gradient(135deg, var(--d-muted) 50%, transparent 50%);
+    background-position: calc(100% - 13px) 50%, calc(100% - 8px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+  .prefs .slider { width: 160px; height: 4px; border-radius: 2px; background: var(--d-raised-2); position: relative; }
+  .prefs .slider::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 50%; background: var(--d-accent); border-radius: 2px; }
+  .prefs .slider::after { content: ""; position: absolute; left: calc(50% - 8px); top: -6px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+
+  .decide .q { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 14px 18px; margin: 12px 0; }
+  .decide .q h3 { margin-top: 0; }
+  .decide .rec { margin-bottom: 0; }
+  .cost li { margin-bottom: 6px; }
+  .credits { color: var(--muted); font-size: 13.5px; margin-top: 40px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>The dock: its edge and its alignment</h1>
+  <p class="lede">Two new settings in Appearance's Dock group. The dock can stand down the left or the right side of the screen as well as along the bottom, and a dock the whole width can line its icons up from the left, as Windows does.</p>
+  <p class="said">"i want to be able to select wether the dock is centered like now or alighed to the left of the screen like windows does", "this is only when dock is un full width mode", "when is floating is always centered", and "like macos, we could have the dock position on to the side of the screen?" - Diego, 6 December 2026</p>
+
+  <h2>Appearance, the Dock group</h2>
+  <p>Two rows are new: <b>Edge</b> and <b>Alignment</b>. <b>Bar</b> was called Position, with Top and Bottom. Next to an Edge of Left, "Bottom" would say two things at once, so the row now says which bar it is, and Edge says where the dock goes.</p>
+  <p><b>Alignment shows only while Style is Whole width.</b> A floating dock is as long as its icons and always sits in the middle, so there is nothing to line up. The row appears and goes the moment Style changes. On a side the words follow the edge: Style offers <i>Whole height</i> and Alignment offers <i>Top</i>.</p>
+
+  <div class="prefs" id="prefs">
+    <div class="ph"><img src="../assets/icons/line/appearance-19.png" alt="">Appearance</div>
+    <div class="body">
+      <div class="gn">Dock</div>
+      <div class="cardx">
+        <div class="row"><div class="n">Bar</div><div class="c"><select id="p-bar"><option value="top">Across the top</option><option value="dock" selected>Dock</option></select></div></div>
+        <div class="row new"><div class="n">Edge</div><div class="c"><select id="p-edge"><option value="bottom" selected>Bottom</option><option value="left">Left</option><option value="right">Right</option></select></div></div>
+        <div class="row"><div class="n">Style</div><div class="c"><select id="p-style"><option value="floating">Floating</option><option value="whole" selected>Whole width</option></select></div></div>
+        <div class="row new" id="p-align-row"><div class="n">Alignment</div><div class="c"><select id="p-align"><option value="centre">Centre</option><option value="start" selected>Left</option></select></div></div>
+        <div class="row"><div class="n">Magnification</div><div class="c"><div class="slider"></div></div></div>
+        <div class="row"><div class="n">Size</div><div class="c"><select><option>Small</option><option selected>Medium</option><option>Large</option><option>Larger</option></select></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">The rows in this card drive the desktop below, as they would on the machine. Edge starts the Deskbar again in its new place, as Bar, Style and Size do now. Alignment is drawn on the next frame and no new Deskbar is needed.</p>
+
+  <h2>The desktop, as the settings say</h2>
+  <div class="controls">
+    <span class="label">Show</span>
+    <button type="button" class="chip" id="t-max" aria-pressed="true">A maximised window</button>
+    <button type="button" class="chip" id="t-menu" aria-pressed="false">The dock's menu</button>
+    <button type="button" class="chip" id="t-room" aria-pressed="false">The room windows get</button>
+  </div>
+  <div class="frame"><div class="shell" id="live"></div></div>
+
+  <h2>Five pictures</h2>
+  <div class="gallery">
+    <figure><div class="frame"><div class="shell" data-pic="whole-left"></div></div>
+      <figcaption><b>The whole width, from the left.</b> The Kosmos button sits at the dock's left end, then the pinned applications, then what is running. This is the Windows taskbar's order.</figcaption></figure>
+    <figure><div class="frame"><div class="shell" data-pic="float"></div></div>
+      <figcaption><b>Floating, always centred.</b> Alignment is not offered: the dock is only as long as its icons.</figcaption></figure>
+    <figure><div class="frame"><div class="shell" data-pic="left"></div></div>
+      <figcaption><b>Down the left edge, the whole height.</b> It hangs from under the strip, with the Kosmos button at the top. A maximised window starts where the dock ends, and the running marks sit beside each icon on the screen's side.</figcaption></figure>
+    <figure><div class="frame"><div class="shell" data-pic="right"></div></div>
+      <figcaption><b>Floating on the right edge.</b> It is centred down the side and the window stops beside it. Quick settings and notifications open to its left, and the desktop's icons move in from the edge.</figcaption></figure>
+    <figure><div class="frame"><div class="shell" data-pic="menu"></div></div>
+      <figcaption><b>The dock's own menu.</b> Right-click the dock between or past its icons. Position on Screen chooses the edge, and Dock Settings opens Appearance. A right-click on an icon still opens that application's menu, and one on the Kosmos button opens the Kosmos menu.</figcaption></figure>
+  </div>
+
+  <h3>On a side, in detail</h3>
+  <ul>
+    <li><b>The icons run top to bottom</b>: the Kosmos button first as a round button with only the rocket (the word "Kosmos" does not fit in a column 60 points wide), then the pinned applications, a short line, and what runs unpinned.</li>
+    <li><b>Magnification grows the icons out from the screen's edge</b> and toward the windows. An icon's foot stays where it was, as it does at the bottom.</li>
+    <li><b>The name over an icon</b> appears beside it, with its arrow pointing at the dock. The same goes for menus: they open beside the dock, level with the icon.</li>
+    <li><b>The launcher grid</b> opens beside the dock, with its top level with the Kosmos button.</li>
+    <li><b>Minimising</b> sends the outline to the window's icon on the side, using the same place the dock already reports.</li>
+    <li><b>Dragging an icon off the dock</b> works the same way: drag it away from the edge, toward the windows, and let go to take it out.</li>
+  </ul>
+
+  <h2>One bar and no strip</h2>
+  <p class="said">"if i wanted just 1 dock and no status bar, how would that look if we integrate all docks icons and launchers with status bar icons and dattime like windows does?" - Diego, 6 December 2026</p>
+  <p>Drawn here so you can decide; none of it is built. One bar across the whole width and no strip at the top. The Kosmos button, the pinned applications and the running ones are at its start. The strip's indicators and the clock sit at its far end, with the time over the date as Windows' tray has them.</p>
+  <div class="controls">
+    <span class="label">Icons</span>
+    <div class="seg" id="ob-align"><button type="button" data-v="start" aria-pressed="true">From the left</button><button type="button" data-v="centre" aria-pressed="false">Centred</button></div>
+    <span class="label">Edge</span>
+    <div class="seg" id="ob-edge"><button type="button" data-v="bottom" aria-pressed="true">Bottom</button><button type="button" data-v="left" aria-pressed="false">Left</button><button type="button" data-v="right" aria-pressed="false">Right</button></div>
+    <span class="label">Open</span>
+    <button type="button" class="chip" id="ob-quick" aria-pressed="false">Quick settings</button>
+    <button type="button" class="chip" id="ob-cal" aria-pressed="false">The calendar</button>
+  </div>
+  <div class="frame"><div class="shell" id="onebar"></div></div>
+  <div class="gallery" style="margin-top:18px">
+    <figure><div class="frame"><div class="shell" data-pic="ob-left"></div></div><figcaption><b>Icons from the left</b>, as Windows 10 did it.</figcaption></figure>
+    <figure><div class="frame"><div class="shell" data-pic="ob-centre"></div></div><figcaption><b>Icons centred</b>, as Windows 11 does. The tray stays at the right end.</figcaption></figure>
+    <figure><div class="frame"><div class="shell" data-pic="ob-side"></div></div><figcaption><b>Upright on the left edge.</b> The tray is at the bottom end, the indicators in two columns and the time over the date.</figcaption></figure>
+  </div>
+  <h3>What is in the tray</h3>
+  <p>What the strip shows today, in the order the strip shows it reading from the clock outward: the battery and its percentage on a laptop, the sound, the VPN while a tunnel is up, the network (the wired card or the Wi-Fi arcs), USB with its count, the bell with its dot for something unread, and the screen and command line while somebody is connected. <b>Bluetooth</b> is drawn as well, at your request. The strip does not show it today, so it would be new in both places.</p>
+  <h3>What a click does</h3>
+  <ul>
+    <li><b>The indicators</b> open quick settings above the bar, its right edge at the tray. On a side, beside the bar, its foot level with the tray.</li>
+    <li><b>The time</b> opens the calendar and the notifications from the same place. The bell does the same.</li>
+    <li>Both popups open from the bar's edge where today they open under the strip. They anchor to the bar the way the launcher grid anchors to the dock.</li>
+  </ul>
+  <h3>What it costs</h3>
+  <ul class="cost">
+    <li><b>Appearance gets a third choice of Bar</b>: Across the top (the BeOS Deskbar), Dock (the dock with its strip), and One bar.</li>
+    <li><b>The window manager's work area</b> gives back the strip's 32 points at the top and takes the bar's height at the bottom, or its width on a side. That is the same room it already reserves for a dock the whole width, with nothing at the top.</li>
+    <li><b>The Deskbar draws the strip's indicators inside the dock's window</b>, so the strip's drawing and its clicks become a piece both layouts share. Today they live in the strip's own window.</li>
+    <li><b>Quick settings and the notifications learn to open from the bar's edge.</b> Today they take their place from the top of the room windows get. It is the same question the launcher grid already asks the window manager (<code>dock</code>), asked for the tray.</li>
+    <li><b>The bar is always the whole width</b>, so Style has nothing to offer here and Alignment is the Icons choice above.</li>
+  </ul>
+
+  <h2>Yours to decide</h2>
+  <p><b>Answered 6 December 2026: every one as recommended, and the one bar built too</b> (Diego: "all as recommended, and build the one bar too"). Alignment is hidden while the dock floats; the row is Bar, with Edge beside it; the dock's menu has Position on Screen and Dock Settings; and the one bar is built.</p>
+  <div class="decide">
+    <div class="q"><h3>1. Alignment hidden, or shown dimmed, while the dock floats?</h3>
+      <p>The HIG says a control that cannot act right now is shown dimmed (section 1, rule 5). These are settings rows, and Preferences has no dimmed row yet.</p>
+      <p class="rec"><b>Hidden</b>, as drawn and as built: the row comes and goes the moment Style changes, and Preferences needs no new kind of row for it.</p></div>
+    <div class="q"><h3>2. "Bar" for the row that was Position?</h3>
+      <p>Its choices become <i>Across the top</i> and <i>Dock</i>, and the dock's place is Edge.</p>
+      <p class="rec"><b>Yes</b>, as drawn. The alternative is one row of four choices (Top bar, Bottom, Left, Right), which hides the dock's other settings behind a choice that is not about the dock.</p></div>
+    <div class="q"><h3>3. More of macOS's dock menu?</h3>
+      <p>His picture also had Turn Hiding On, Turn Magnification Off and Minimize Using. Kosmos has no hiding dock and one way to minimise.</p>
+      <p class="rec"><b>Position on Screen and Dock Settings only</b>, for now. Magnification is a slider in Appearance and could join the menu as Off and On later.</p></div>
+    <div class="q"><h3>4. One bar: build it?</h3>
+      <p>The last section is a drawing. If you want it, it becomes its own entry in the roadmap with the costs above.</p></div>
+  </div>
+
+  <h2>What it takes, for the edge and the alignment</h2>
+  <ul class="cost">
+    <li><b>Two settings</b> in <code>/Home/Preferences/appearance</code>: <code>dock_edge</code> (bottom, left, right) and <code>dock_align</code> (centre, start). Preferences tells the Deskbar through <code>/Running/Deskbar/edge</code> and <code>align</code>.</li>
+    <li><b>The dock's arithmetic in <code>dock.lua</code></b> works along the row whichever way it runs, so the cells, the magnification, the drag and the drop are the same code on every edge.</li>
+    <li><b>The window manager</b> takes a dock on a side as a strip, <code>strip = "left"</code> or <code>"right"</code>. It gives that side's width to no window, so a maximised, snapped or newly opened window stops beside it. The desktop's icons move in from the edge as well. The strip at the top keeps the whole width.</li>
+    <li><b>The launcher, quick settings and the notifications</b> open beside a dock on a side.</li>
+  </ul>
+
+  <p class="credits">Drawn at 1440 by 900 and scaled. Application pictures: the Haiku icons Kosmos ships (<code>assets/icons/64x64</code>, MIT). Indicators: Kosmos's line icons (<code>assets/icons/line</code>). macOS and Windows are their makers'; Diego's pictures of them were the reference and are not reproduced here.</p>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var W = 1440, H = 900, STRIP = 32, DH = 60, GAP = 6, PAD = 10, CELL = 50, CGAP = 4, SEPW = 13, KW = 118;
+  var APPS = "../assets/icons/64x64/", LINE = "../assets/icons/line/";
+  var PINS = ["tracker", "jetski", "terminal", "music", "groove", "cafesa3d", "ide", "shortcuts", "preferences"];
+  var RUNNING = { tracker: "front", terminal: true, music: true };
+  var EXTRA = ["calculator"];   // running and not pinned
+  var INDICATORS = ["screenshare", "bell", "usb", "wifi", "bluetooth", "sound", "battery-medium"];
+
+  function el(tag, cls, style, html) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (style) for (var k in style) e.style[k] = typeof style[k] === "number" ? style[k] + "px" : style[k];
+    if (html) e.innerHTML = html;
+    return e;
+  }
+  function line(name) { return '<img class="li" src="' + LINE + name + '-19.png" alt="">'; }
+
+  // The cells along the row: what dock.lua's layout says, in points.
+  function cells(upright) {
+    var list = [{ kind: "kosmos", w: upright ? CELL : KW }];
+    PINS.forEach(function (n) { list.push({ kind: "app", name: n, w: CELL, run: RUNNING[n] }); });
+    list.push({ kind: "sep", w: SEPW });
+    EXTRA.forEach(function (n) { list.push({ kind: "app", name: n, w: CELL, run: true }); });
+    var x = PAD;
+    list.forEach(function (c, i) { if (i) x += CGAP; c.x = x; x += c.w; });
+    return { list: list, len: x + PAD };
+  }
+
+  // A stage, scaled to its shell.
+  function stage(shell) {
+    shell.innerHTML = "";
+    var s = el("div", "stage");
+    shell.appendChild(s);
+    function fit() {
+      var k = shell.clientWidth / W;
+      s.style.transform = "scale(" + k + ")";
+      shell.style.height = (H * k) + "px";
+    }
+    fit();
+    new ResizeObserver(fit).observe(shell);
+    return s;
+  }
+
+  function strip(s) {
+    var ind = '<div class="ind">' + INDICATORS.map(function (n) { return line(n); }).join("") + "<span>62%</span></div>";
+    s.appendChild(el("div", "strip", null, '<div class="when"><b>21:14</b><span>Sunday 6 December</span></div>' + ind));
+  }
+
+  function tracker(s, x, y, w, h) {
+    var win = el("div", "win", { left: x, top: y, width: w, height: h });
+    var files = ["folder", "folder", "image", "music", "pdf", "folder", "file", "html"]
+      .map(function (n, i) { return '<div><img src="' + APPS + n + '.png" alt="">' + ["Documents", "Captures", "Photos", "Music", "Manual.pdf", "Projects", "notes.txt", "index.html"][i] + "</div>"; }).join("");
+    win.innerHTML = '<div class="head"><img src="' + APPS + 'tracker.png" alt="">Home<div class="three"><i></i><i></i><i></i></div></div>' +
+      '<div class="side">Home<br>Desktop<br>Documents<br>Captures<br>Music<br>Drives<br>Trash</div><div class="files">' + files + "</div>";
+    s.appendChild(win);
+  }
+
+  // The dock, by its edge, style and alignment. Returns its rectangle.
+  function dock(s, o) {
+    var up = o.edge !== "bottom";
+    var c = cells(up);
+    var len = up ? (o.style === "float" ? c.len : H - STRIP) : (o.style === "float" ? c.len : W);
+    var x, y, w, h;
+    if (!up) { w = len; h = DH; x = o.style === "float" ? (W - w) / 2 : 0; y = H - DH - (o.style === "float" ? GAP : 0); }
+    else {
+      w = DH; h = len;
+      x = o.edge === "left" ? (o.style === "float" ? GAP : 0) : W - DH - (o.style === "float" ? GAP : 0);
+      y = o.style === "float" ? STRIP + (H - STRIP - h) / 2 : STRIP;
+    }
+    var d = el("div", "dock" + (o.style === "float" ? " float" : ""), { left: x, top: y, width: w, height: h });
+    if (o.style !== "float") {
+      d.style.border = "0";
+      d.style[up ? (o.edge === "left" ? "borderRight" : "borderLeft") : "borderTop"] = "1px solid rgba(255,255,255,.12)";
+    }
+    s.appendChild(d);
+    var off = (o.style === "float" || o.align === "start") ? 0 : Math.floor((len - c.len) / 2);
+    var across = DH / 2, inward = o.edge === "right" ? -1 : 1;
+    c.list.forEach(function (it, i) {
+      var a = off + it.x;
+      if (it.kind === "kosmos") {
+        if (up) d.appendChild(el("div", "kb round", { left: across - 21, top: a + (CELL - 42) / 2, width: 42, height: 42 }, '<img src="' + APPS + 'rocket.png" alt="">'));
+        else d.appendChild(el("div", "kb", { left: a, top: (DH - 42) / 2, height: 42, width: it.w }, '<img src="' + APPS + 'rocket.png" alt="">Kosmos'));
+      } else if (it.kind === "sep") {
+        if (up) d.appendChild(el("div", "sep", { left: across - 15, top: a + it.w / 2, width: 30, height: 1 }));
+        else d.appendChild(el("div", "sep", { left: a + it.w / 2, top: across - 15, width: 1, height: 30 }));
+      } else {
+        var cell = up ? el("div", "cell", { left: (DH - CELL) / 2, top: a, width: CELL, height: CELL })
+                      : el("div", "cell", { left: a, top: (DH - CELL) / 2 - 3, width: CELL, height: CELL });
+        cell.innerHTML = '<img class="app" src="' + APPS + it.name + '.png" alt="">';
+        d.appendChild(cell);
+        if (it.run) {
+          var m = it.run === "front" ? 16 : 6;
+          if (up) {
+            var foot = across - inward * (36 / 2 - 3);
+            d.appendChild(el("div", "mark" + (it.run === "front" ? " front" : ""), { left: inward > 0 ? foot - 7 - 3 : foot + 3 + 3, top: a + (CELL - m) / 2, width: 4, height: m }));
+          } else {
+            d.appendChild(el("div", "mark" + (it.run === "front" ? " front" : ""), { left: a + (CELL - m) / 2, top: across + 36 / 2 + 1, width: m, height: 4 }));
+          }
+        }
+      }
+    });
+    return { x: x, y: y, w: w, h: h, up: up, off: off, cells: c.list };
+  }
+
+  // The room a maximised window gets: the screen less the strip and the dock.
+  function room(o, d) {
+    var r = { x: 0, y: STRIP, w: W, h: H - STRIP };
+    var gap = o.style === "float" ? GAP * 2 : 0;
+    if (o.edge === "bottom") r.h -= DH + gap;
+    else { r.w -= DH + gap; if (o.edge === "left") r.x = DH + gap; }
+    return r;
+  }
+
+  function dockMenu(s, o, d) {
+    var at = d.up ? d.y + 300 : Math.min(d.x + d.w - 260, W - 470);
+    var m = el("div", "menu");
+    m.innerHTML = '<div class="more on">Position on Screen</div><hr><div>Dock Settings&hellip;</div>';
+    var sub = el("div", "menu");
+    sub.innerHTML = ["left", "bottom", "right"].map(function (e) { return '<div class="' + (o.edge === e ? "tick" : "") + '">' + e[0].toUpperCase() + e.slice(1) + "</div>"; }).join("");
+    s.appendChild(m); s.appendChild(sub);
+    if (o.edge === "bottom") { m.style.left = at + "px"; m.style.top = (d.y - 6 - 92) + "px"; sub.style.left = (at + 216) + "px"; sub.style.top = (d.y - 6 - 92 - 4) + "px"; }
+    else if (o.edge === "left") { m.style.left = (d.x + d.w + 6) + "px"; m.style.top = at + "px"; sub.style.left = (d.x + d.w + 6 + 216) + "px"; sub.style.top = (at - 4) + "px"; }
+    else { m.style.left = (d.x - 6 - 222) + "px"; m.style.top = at + "px"; sub.style.left = (d.x - 6 - 222 - 216) + "px"; sub.style.top = (at - 4) + "px"; }
+  }
+
+  function draw(shell, o) {
+    var s = stage(shell);
+    strip(s);
+    var r = room(o, null);
+    if (o.max) tracker(s, r.x, r.y, r.w, r.h);
+    else tracker(s, r.x + 160, r.y + 90, 820, 520);
+    var d = dock(s, o);
+    if (o.room) {
+      s.appendChild(el("div", "room", { left: r.x, top: r.y, width: r.w, height: r.h }));
+      s.appendChild(el("div", "tag", { left: r.x + 12, top: r.y + 54 }, "The room: " + r.w + " by " + r.h));
+    }
+    if (o.menu) dockMenu(s, o, d);
+    if (o.tip && d.up) {
+      var c = d.cells[3], a = d.y + d.off + c.x + CELL / 2;
+      s.appendChild(el("div", "tip", { left: o.edge === "left" ? d.x + d.w + 40 : d.x - 40 - 70, top: a - 13 }, "Terminal"));
+    }
+  }
+
+  // One bar: the dock and the strip's tray in one window, the whole length.
+  function oneBar(shell, o) {
+    var s = stage(shell);
+    var up = o.edge !== "bottom", BH = up ? 76 : 52;
+    var x = up ? (o.edge === "left" ? 0 : W - BH) : 0, y = up ? 0 : H - BH;
+    var w = up ? BH : W, h = up ? H : BH;
+    var r = up ? { x: o.edge === "left" ? BH : 0, y: 0, w: W - BH, h: H } : { x: 0, y: 0, w: W, h: H - BH };
+    tracker(s, r.x, r.y, r.w, r.h);
+    var d = el("div", "dock", { left: x, top: y, width: w, height: h, border: "0" });
+    d.style[up ? (o.edge === "left" ? "borderRight" : "borderLeft") : "borderTop"] = "1px solid rgba(255,255,255,.12)";
+    s.appendChild(d);
+    var c = cells(true), step = 46;
+    var n = c.list.length, along = n * step;
+    var start = o.align === "centre" ? Math.floor(((up ? H - 190 : W - 330) - along) / 2) : 8;
+    c.list.forEach(function (it, i) {
+      var a = start + i * step;
+      if (it.kind === "kosmos") {
+        d.appendChild(el("div", "kb round", up ? { left: (BH - 40) / 2, top: a, width: 40, height: 40 } : { left: a, top: (BH - 40) / 2, width: 40, height: 40 }, '<img src="' + APPS + 'rocket.png" alt="">'));
+      } else if (it.kind === "sep") {
+        d.appendChild(el("div", "sep", up ? { left: BH / 2 - 14, top: a + 20, width: 28, height: 1 } : { left: a + 20, top: BH / 2 - 14, width: 1, height: 28 }));
+      } else {
+        d.appendChild(el("div", "cell", up ? { left: (BH - 40) / 2, top: a, width: 40, height: 40 } : { left: a, top: (BH - 40) / 2 - 2, width: 40, height: 40 }, '<img class="app" style="width:32px;height:32px" src="' + APPS + it.name + '.png" alt="">'));
+        if (it.run) {
+          var m = it.run === "front" ? 14 : 6;
+          d.appendChild(el("div", "mark" + (it.run === "front" ? " front" : ""), up ? { left: o.edge === "left" ? 3 : BH - 7, top: a + 20 - m / 2, width: 4, height: m } : { left: a + 20 - m / 2, top: BH - 7, width: m, height: 4 }));
+        }
+      }
+    });
+    var icons = '<div class="icons' + (o.quick ? " hot" : "") + '">' + INDICATORS.slice().reverse().map(line).join("") + "</div>";
+    var clock = '<div class="clock' + (o.cal ? " hot" : "") + '"><span>21:14</span><span>06/12/2026</span></div>';
+    var tray = el("div", "tray" + (up ? " up" : ""), up ? { left: 0, width: BH, bottom: 10, justifyContent: "center", alignItems: "center" } : { right: 10, top: 0, height: BH }, icons + clock);
+    d.appendChild(tray);
+    if (o.quick) {
+      var q = el("div", "menu", up ? { left: o.edge === "left" ? BH + 8 : W - BH - 8 - 330, bottom: 12, width: 330 } : { right: 12, top: H - BH - 8 - 250, width: 330 });
+      q.innerHTML = "<div><b>Quick settings</b></div><hr><div>Wi-Fi: Casa</div><div>Bluetooth: on</div><div>Sound 62%</div><div>Brightness 80%</div><hr><div>Restart</div><div>Shut Down</div>";
+      s.appendChild(q);
+    }
+    if (o.cal) {
+      var k = el("div", "menu", up ? { left: o.edge === "left" ? BH + 8 : W - BH - 8 - 300, bottom: 12, width: 300 } : { right: 12, top: H - BH - 8 - 230, width: 300 });
+      k.innerHTML = "<div><b>December 2026</b></div><hr><div>Sunday 6 December, 21:14</div><hr><div><b>Notifications</b></div><div>Screenshot saved</div><div>Wi-Fi: joined Casa</div>";
+      s.appendChild(k);
+    }
+  }
+
+  // The live desktop, from the Appearance card's rows.
+  var live = document.getElementById("live");
+  var show = { max: true, menu: false, room: false };
+  function settings() {
+    var style = document.getElementById("p-style").value === "whole" ? "whole" : "float";
+    var edge = document.getElementById("p-edge").value;
+    var up = edge !== "bottom";
+    // The rows' words follow the edge, and Alignment is offered only at the whole length.
+    document.getElementById("p-style").options[1].text = up ? "Whole height" : "Whole width";
+    document.getElementById("p-align").options[1].text = up ? "Top" : "Left";
+    document.getElementById("p-align-row").style.display = style === "whole" ? "" : "none";
+    return { edge: edge, style: style, align: document.getElementById("p-align").value,
+             max: show.max, menu: show.menu, room: show.room, tip: true };
+  }
+  function redraw() {
+    if (document.getElementById("p-bar").value === "top") {
+      var s = stage(live);
+      s.appendChild(el("div", "strip", { background: "#e9e4d2", color: "#1d1d1d", textShadow: "none" }, '<b>Kosmos</b><div class="ind" style="color:#1d1d1d">Sun 6 Dec 21:14</div>'));
+      tracker(s, 0, 32, W, H - 32);
+      return;
+    }
+    draw(live, settings());
+  }
+  ["p-bar", "p-edge", "p-style", "p-align"].forEach(function (id) { document.getElementById(id).addEventListener("change", redraw); });
+  [["t-max", "max"], ["t-menu", "menu"], ["t-room", "room"]].forEach(function (p) {
+    var b = document.getElementById(p[0]);
+    b.addEventListener("click", function () { show[p[1]] = !show[p[1]]; b.setAttribute("aria-pressed", show[p[1]] ? "true" : "false"); redraw(); });
+  });
+  redraw();
+
+  // The fixed pictures.
+  var pics = {
+    "whole-left": function (sh) { draw(sh, { edge: "bottom", style: "whole", align: "start", max: true }); },
+    "float": function (sh) { draw(sh, { edge: "bottom", style: "float", align: "start", max: false }); },
+    "left": function (sh) { draw(sh, { edge: "left", style: "whole", align: "start", max: true, tip: true }); },
+    "right": function (sh) { draw(sh, { edge: "right", style: "float", align: "centre", max: true }); },
+    "menu": function (sh) { draw(sh, { edge: "bottom", style: "whole", align: "centre", max: false, menu: true }); },
+    "ob-left": function (sh) { oneBar(sh, { edge: "bottom", align: "start" }); },
+    "ob-centre": function (sh) { oneBar(sh, { edge: "bottom", align: "centre" }); },
+    "ob-side": function (sh) { oneBar(sh, { edge: "left", align: "start" }); }
+  };
+  document.querySelectorAll("[data-pic]").forEach(function (sh) { pics[sh.dataset.pic](sh); });
+
+  // One bar, live.
+  var ob = { edge: "bottom", align: "start", quick: false, cal: false };
+  function obDraw() { oneBar(document.getElementById("onebar"), ob); }
+  function seg(id, key) {
+    document.querySelectorAll("#" + id + " button").forEach(function (b) {
+      b.addEventListener("click", function () {
+        ob[key] = b.dataset.v;
+        document.querySelectorAll("#" + id + " button").forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+        obDraw();
+      });
+    });
+  }
+  seg("ob-align", "align"); seg("ob-edge", "edge");
+  [["ob-quick", "quick", "cal"], ["ob-cal", "cal", "quick"]].forEach(function (p) {
+    var b = document.getElementById(p[0]);
+    b.addEventListener("click", function () {
+      ob[p[1]] = !ob[p[1]]; ob[p[2]] = false;
+      document.getElementById("ob-quick").setAttribute("aria-pressed", ob.quick ? "true" : "false");
+      document.getElementById("ob-cal").setAttribute("aria-pressed", ob.cal ? "true" : "false");
+      obDraw();
+    });
+  });
+  obDraw();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+HTTP/1.1 503 Service Unavailable
+Server: openresty
+Content-Type: application/json
+Retry-After: 1
+X-RateLimit-Zone: global
+Content-Length: 82
+
+{"error": "The MusicBrainz web server is currently busy. Please try again later."}

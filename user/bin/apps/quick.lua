@@ -5,7 +5,7 @@
 -- kosmos: name Quick Settings
 -- kosmos: section none
 -- kosmos: about The sound, the brightness and a few switches, under the strip
--- kosmos: needs screen bluetooth vpn
+-- kosmos: needs screen bluetooth vpn keyring-wifi
 --
 -- quick: quick settings, a panel under the strip's indicators
 -- (`docs/quicksettings.md`, drawn in `docs/quicksettings.html`; `astra.md`
@@ -13,6 +13,7 @@
 -- Escape, or a press anywhere else closes it.
 --
 --   quick          the panel
+--   quick wifi     the networks around, under the Deskbar's arcs (W9a)
 --
 -- **A program of its own, a popup under the strip**, the notification
 -- history's shape exactly: every tile is a call to a server - the audio
@@ -171,6 +172,326 @@ local function servers_now()
 end
 
 local function percent(level) return (level * 100 + 128) // 256 end
+
+--------------------------------------------------------------------------
+-- **`quick wifi`: the networks around, under the Deskbar's arcs**
+-- (`docs/wifi.html`, *In the Deskbar*, question 4). A press on the arcs
+-- opens this instead of the whole panel: the switch, every network heard
+-- with its arcs, the one joined marked, a lock where a password is needed,
+-- and Wi-Fi settings... at the foot. Choosing an open network, or one
+-- whose password is kept, joins it from here; one whose password is not
+-- kept opens Network's Wi-Fi page with the same password sheet over it.
+--
+-- Everything it asks goes to its worker (`win:ask`); what it draws
+-- meanwhile is what it last heard, with a choice painted at the press.
+--------------------------------------------------------------------------
+
+local function wifi_list()
+  local arcs = use("/Kosmos/Libraries/wifiarcs.lua")
+  local LIB = "/Kosmos/Libraries/wifi.lua"
+  local LW, TOP, RH, MOST, FOOT = 330, 46, 34, 8, 40
+  local LH = TOP + MOST * RH + FOOT
+
+  local wa = fs.send("/Running/wm", { type = "workarea" }) or {}
+  local screen = gfx.screen()
+  local sw = screen and (screen:size()) or 1920
+  local X, Y = sw - 8 - LW, (tonumber(wa.y) or 34) + 6
+
+  local win = ui.window{ title = TITLE, w = LW, h = LH, x = X, y = Y, popup = true }
+
+  if not win then
+    say("no window")
+    return
+  end
+
+  local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+  local look, nets, known = nil, {}, {}
+  local joining = nil                 -- { ssid, security, started }
+  local said = ""
+  local asking, last = false, 0
+  local rows = {}
+
+  local root = ui.view{ x = 0, y = 0, w = LW, h = LH }
+  local ON_RADIO = { idle = true }
+
+  local function launch(program, args_)
+    win:close()
+    fs.send("/Running/wm", { type = "launch", program = program, args = args_ })
+    say("opened " .. program .. (args_ and (" " .. args_) or ""))
+  end
+
+  local switch = ui.switch{ name = "Wi-Fi", on = true, x = LW - 14 - 40, y = 14 }
+
+  local function state() return look and look.state end
+
+  local function is_known(ssid) return wifi.find(known, ssid) ~= nil end
+
+  local rebuild
+
+  switch.on_change = function(_, on)
+    if look then look.state.state = on and "idle" or "off" end
+    joining = nil
+    rebuild()
+    win:ask([[local on = ... return use("]] .. LIB .. [[").radio(on)]], on, function(s, why)
+      say(s and ("Wi-Fi " .. (on and "on" or "off")) or ("Wi-Fi not turned: " .. tostring(why)))
+      last = 0
+    end, "radio")
+  end
+
+  local function choose(n)
+    local s = state()
+
+    if s and s.state == "connected" and s.joined and s.joined.ssid == n.ssid then
+      launch("/Kosmos/Apps/network.lua", "wifi")
+      return
+    end
+
+    if not wifi.joinable(n) or joining then return end
+
+    if n.security ~= "open" and not is_known(n.ssid) then
+      say("wifi " .. n.ssid .. " needs its password, asked in Network")
+      launch("/Kosmos/Apps/network.lua", "wifi " .. n.ssid)
+      return
+    end
+
+    joining = { ssid = n.ssid, security = n.security, started = sys.ticks() }
+    said = ""
+    say("wifi joining " .. n.ssid)
+    rebuild()
+
+    win:ask([[local a = ... return use("]] .. LIB .. [[").connect(a.ssid, a.security)]],
+            { ssid = n.ssid, security = n.security }, function(r, why)
+              if not r then
+                joining = nil
+                if why == "needs a password" then
+                  launch("/Kosmos/Apps/network.lua", "wifi " .. n.ssid)
+                else
+                  said = tostring(why)
+                  rebuild()
+                end
+              end
+            end, "join")
+  end
+
+  -- A row: the arcs, the name, and at its right "Joined", "Joining..." or
+  -- the lock; dim, and not chosen, where it cannot be joined.
+  local function row_view(n, y)
+    local v = ui.view{ x = 0, y = y, w = LW, h = RH }
+
+    v.control, v.label = "button", n.ssid
+    v.focusable = true
+
+    function v:press() choose(n) end
+
+    function v:draw(g)
+      local s = state()
+      local here = s and s.state == "connected" and s.joined and s.joined.ssid == n.ssid
+      local ok = wifi.joinable(n)
+      local ink = ok and theme.text or theme.text_dim
+      local faint = theme.mix(theme.window, theme.text, 250)
+
+      if self.pressed then g:fill_round(6, 1, self.w - 12, self.h - 2, theme.line_soft, 7) end
+
+      g:fill(14, 0, self.w - 28, 1, theme.line_soft)
+
+      if joining and joining.ssid == n.ssid then
+        arcs.draw(g, 14, (RH - 20) // 2, 20, 3, 0xffb7791f, nil, "joining")
+      else
+        arcs.draw(g, 14, (RH - 20) // 2, 20, wifi.bars(n.rssi), ink, faint)
+      end
+
+      g:text(44, (RH - gfx.height()) // 2, ui.fitted(n.ssid, self.w - 44 - 90), ink)
+
+      local small = ui.type("small")
+
+      if joining and joining.ssid == n.ssid then
+        local words = "Joining\u{2026}"
+
+        g:text(self.w - 14 - gfx.measure(words, small), (RH - gfx.height(small)) // 2, words,
+               0xffb7791f, nil, small)
+      elseif here then
+        local words = "Joined"
+        local w = gfx.measure(words, small) + 18
+
+        g:fill_round(self.w - 14 - w, (RH - 20) // 2, w, 20, theme.mix(theme.window, theme.good, 160), 20 // 2)
+        g:text(self.w - 14 - w + 9, (RH - gfx.height(small)) // 2, words, theme.good, nil, small)
+      elseif n.security ~= "open" then
+        arcs.lock(g, self.w - 14 - 15, (RH - 15) // 2, 15, theme.text_dim)
+      end
+    end
+
+    function v:mouse(action, x, y)
+      local inside = x >= 0 and x < self.w and y >= 0 and y < self.h
+
+      if action == "press" then self.pressed = true
+      elseif action == "move" then self.pressed = inside
+      elseif action == "release" then
+        local fire = self.pressed and inside
+
+        self.pressed = false
+        if fire then choose(n) end
+      end
+
+      win.dirty = true
+      return true
+    end
+
+    return v
+  end
+
+  local foot = ui.view{ x = 0, y = LH - FOOT, w = LW, h = FOOT }
+
+  foot.control, foot.label = "button", "Wi-Fi settings\u{2026}"
+
+  function foot:press() launch("/Kosmos/Apps/network.lua", "wifi") end
+
+  function foot:draw(g)
+    g:fill(14, 0, self.w - 28, 1, theme.line_soft)
+    g:text(16, (FOOT - gfx.height()) // 2, "Wi-Fi settings\u{2026}", theme.accent)
+  end
+
+  function foot:mouse(action, x, y)
+    if action == "release" and x >= 0 and x < self.w and y >= 0 and y < self.h then self:press() end
+    return true
+  end
+
+  rebuild = function()
+    for i = #root.children, 1, -1 do root.children[i] = nil end
+
+    local s = state()
+
+    switch.on = not (s and s.state == "off")
+    root:add(switch)
+    rows = {}
+
+    if s and s.state ~= "off" and s.radio ~= "none" then
+      for i, n in ipairs(nets) do
+        if i > MOST then break end
+        rows[i] = root:add(row_view(n, TOP + (i - 1) * RH))
+      end
+    end
+
+    root:add(foot)
+    win.dirty = true
+  end
+
+  function root:draw(g)
+    g:fill(0, 0, self.w, self.h, "window")
+    g:text(16, 14 + (23 - gfx.height("label")) // 2, "Wi-Fi", theme.text, nil, "label")
+
+    local s = state()
+    local words = nil
+
+    if not look then words = "Looking\u{2026}"
+    elseif s.radio == "none" then words = "No Wi-Fi radio was found."
+    elseif s.state == "off" then words = "Wi-Fi is off."
+    elseif #nets == 0 then words = "Looking\u{2026}" end
+
+    if said ~= "" then words = said end
+
+    if words then
+      local y = TOP + (#rows) * RH + 10
+
+      for _, line in ipairs(ui.wrapped(words, self.w - 32, "ui")) do
+        g:text(16, y, line, theme.text_dim, nil, "ui")
+        y = y + gfx.height("ui") + 3
+      end
+    end
+  end
+
+  win:add(root)
+  rebuild()
+  say(("the Wi-Fi list at %d,%d %dx%d"):format(X, Y, LW, LH))
+
+  -- Every half second while a join goes, else every two: one ask at a time.
+  win.on_frame = function()
+    if asking then return false end
+
+    local now = sys.ticks()
+
+    if now - last < (joining and hz // 2 or hz * 2) then return false end
+
+    last, asking = now, true
+
+    if joining then
+      win:ask([[return use("]] .. LIB .. [[").state()]], nil, function(s)
+        asking = false
+
+        local j = joining
+
+        if not j then return end
+
+        if s and look then look.state = s end
+
+        local outcome, words = wifi.outcome(s, j.ssid)
+
+        if outcome == "joining" and sys.ticks() - j.started > 30 * hz then
+          outcome, words = "failed", wifi.FAILURES[7]
+        end
+
+        if outcome == "joined" then
+          joining = nil
+          say("wifi joined " .. j.ssid)
+          -- Remembered as Network remembers it: an open network's entry
+          -- made, a kept password's left as it is.
+          win:ask([[local a = ... return use("]] .. LIB .. [[").remember(a.ssid, a.security, "", true)]],
+                  { ssid = j.ssid, security = j.security }, function(ok, why)
+                    say(ok and ("wifi remembered " .. j.ssid) or ("wifi " .. j.ssid .. " not remembered: " .. tostring(why)))
+                  end, "remember")
+          last = 0
+        elseif outcome == "failed" then
+          joining = nil
+          say("wifi not joined " .. j.ssid .. ": " .. tostring(words))
+
+          if j.security ~= "open" and (words == wifi.FAILURES[11] or words == wifi.FAILURES[3]) then
+            launch("/Kosmos/Apps/network.lua", "wifi " .. j.ssid)
+            return
+          end
+
+          said = j.ssid .. ": " .. tostring(words)
+        end
+
+        rebuild()
+      end, "state")
+      return false
+    end
+
+    win:ask([[local scan = ... return use("]] .. LIB .. [[").look(scan)]], true, function(r)
+      asking = false
+      if joining then return end
+
+      if r then
+        look, known = r, r.known or {}
+        if r.networks then nets = r.networks end
+
+        local names = {}
+
+        for _, n in ipairs(nets) do names[#names + 1] = n.ssid end
+        if r.networks then say(("wifi heard %d: %s"):format(#nets, table.concat(names, ", "))) end
+      end
+
+      rebuild()
+    end, "look")
+    return false
+  end
+
+  function win:on_key(c)
+    if c == 27 then
+      win:close()
+      return true
+    end
+
+    return false
+  end
+
+  win:run()
+  say("closed")
+end
+
+if use("/Kosmos/Libraries/files.lua").words(args)[1] == "wifi" and have_wifi then
+  wifi_list()
+  return
+end
 
 --------------------------------------------------------------------------
 -- The panel.
@@ -492,10 +813,12 @@ local press = {
   end,
 }
 
--- The ›: the window behind a tile. Network has no Wi-Fi page until W9
--- draws one, so Wi-Fi's › opens Network as it stands.
+-- The ›: the window behind a tile - Wi-Fi's, Network on its Wi-Fi page
+-- (W9a); a wired network's, Network as it opens.
 local more_of = {
-  wifi = function() launch("/Kosmos/Apps/network.lua") end,
+  wifi = function()
+    launch("/Kosmos/Apps/network.lua", (net and net.kind == "wifi") and "wifi" or nil)
+  end,
   bt = function() launch("/Kosmos/Apps/bluetooth.lua") end,
   vpn = function() launch("/Kosmos/Apps/network.lua", "vpn") end,
   servers = function() launch("/Kosmos/Apps/servers.lua") end,

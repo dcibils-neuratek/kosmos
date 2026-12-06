@@ -1,0 +1,22 @@
+#  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+#
+# The Kosmos network's Ergo as a systemd service (docs/ergo-setup.md step 11).
+# Ergo 2.19.1's own unit, distrib/systemd/ergo.service in its repository,
+# with the MySQL and hidden-service comments taken out. Copied to
+# /etc/systemd/system/ergo.service.
+[Unit]
+Description=ergo
+After=network.target
+
+[Service]
+Type=notify
+User=ergo
+WorkingDirectory=/home/ergo
+ExecStart=/home/ergo/ergo run --conf /home/ergo/ircd.yaml
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+LimitNOFILE=1048576
+NotifyAccess=main
+
+[Install]
+WantedBy=multi-user.target

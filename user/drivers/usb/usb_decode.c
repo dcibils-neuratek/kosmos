@@ -1742,3 +1742,63 @@ int32_t usb_report_field(const uint8_t *report, unsigned length, unsigned at,
     return (value & 0x80000000u) != 0 ? -(int32_t)(~value) - 1
                                       : (int32_t)value;
 }
+
+/*
+ * `usb_decode_vendor_bulk`: the same walk, by each descriptor's own length
+ * and never past `length` (9.4.3, 9.5), with the configuration's value from
+ * its descriptor (Table 9-10), an interface's number, setting, class,
+ * subclass and protocol from bytes 2, 3, 5, 6 and 7 of its own (Table 9-12),
+ * and an endpoint's address, its attributes' transfer type - 2 is bulk -
+ * and wMaxPacketSize from bytes 2, 3 and 4-5 of its (Table 9-13). An
+ * endpoint belongs to the interface descriptor before it.
+ */
+void usb_decode_vendor_bulk(const uint8_t *bytes, unsigned length,
+                            struct usb_vendor_bulk *out)
+{
+    unsigned at = 0;
+    bool inside = false;
+
+    memset(out, 0, sizeof(*out));
+
+    while (length - at >= 2u) {
+        unsigned len = bytes[at], type = bytes[at + 1];
+
+        if (len < 2u || len > length - at) {
+            break;
+        }
+
+        if (type == 2u && len >= 9u) {
+            out->configuration = bytes[at + 5];
+        } else if (type == 4u && len >= 9u) {
+            inside = !out->ok && bytes[at + 3] == 0u && bytes[at + 5] == 0xFFu
+                     && bytes[at + 6] == 0xFFu && bytes[at + 7] == 0xFFu;
+            if (inside) {
+                out->ok = true;
+                out->interface = bytes[at + 2];
+            }
+        } else if (type == 5u && len >= 7u && inside
+                   && (bytes[at + 3] & 3u) == 2u && (bytes[at + 2] & 0x0Fu) != 0) {
+            uint8_t ep = bytes[at + 2] & 0x0Fu;
+            uint16_t packet = (uint16_t)((bytes[at + 4]
+                                          | (unsigned)bytes[at + 5] << 8) & 0x7FFu);
+
+            if ((bytes[at + 2] & 0x80u) != 0) {
+                if (out->bulk_in == 0u) {
+                    out->bulk_in = ep;
+                    out->bulk_in_packet = packet;
+                }
+            } else if (out->outs < USB_VENDOR_OUTS_MAX) {
+                out->bulk_out[out->outs] = ep;
+                out->bulk_out_packet[out->outs++] = packet;
+            } else {
+                out->more_outs = true;
+            }
+        }
+
+        at += len;
+    }
+
+    if (!out->ok) {
+        memset(out, 0, sizeof(*out));
+    }
+}

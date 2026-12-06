@@ -4,10 +4,30 @@
 --
 --   chatd                 every network in /Home/Chat, kept connected
 --   chatd &               the same, in the background - as Chat starts it
+--   chatd login           only the networks that say `at_login` - as the
+--                         window manager starts it when the desktop is up
 --
--- **What maild is for Mail.** The window starts it the first time Chat
--- opens, and it keeps going when the window closes, so connections stay up
--- and what is said is kept while nobody looks.
+-- **What maild is for Mail.** The window manager starts it when the
+-- desktop comes up, if a network asks to be connected then, and the
+-- window starts it the first time Chat opens otherwise; it keeps going
+-- when the window closes, so connections stay up and what is said is kept
+-- while nobody looks.
+--
+-- **The Kosmos network, there from the first boot** (`docs/irc.md` C5;
+-- Diego, 6 December 2026: "our chat app connects automatically when kosmos
+-- is booted"). The first time `chatd` runs on a /Home it writes the
+-- network `Kosmos` - `KOSMOS_HOST`, below, with #kosmos and #ideas, and
+-- `at_login` on - and a mark beside it, `/Home/Chat/.kosmos-network`, so a
+-- person who removes the network does not find it back. Turning it off is
+-- one switch: the network's "Connect when Kosmos starts" in Chat. The boot
+-- word `opt/kosmos/chat` says `off` (no Kosmos network is written: what the
+-- suites boot with), or `<host>:<port>` and `/plain` after it, the
+-- address written in place of the default (a suite's IRC server, or a
+-- private network's).
+--
+-- **Nothing is sent before the network is up**: a network waits, saying
+-- "waiting for the network", until the machine has an address, and none
+-- of that waiting is counted as a failed try.
 --
 -- **Each network is a coroutine**, stepped when its connection has news,
 -- and one loop waits on every connection at once (`fs.poll`), answering
@@ -71,6 +91,23 @@
 --   { type = "watch", code = }             a pulse of `code` to the
 --                                          endpoint passed with it when
 --                                          something happens; `unwatch`
+--   { type = "list", network =, filter =, min =, again = }
+--                                          the network's channels asked
+--                                          for (LIST), into a file (below);
+--                                          a list from the last ten minutes
+--                                          that covers `filter` and `min`
+--                                          is used again, unless `again`
+--
+-- **The channels a server has** (`LIST`), for Chat's Browse Channels: the
+-- answer is written to `/Home/Chat/<network>/.channels`, a line a channel -
+-- its name, its people, its topic, between tabs - as it arrives, and what
+-- the list was asked with to `.channels.info`, a table. Libera answers
+-- with tens of thousands, so nothing of it crosses in a message: the
+-- window reads the file on its worker, and a watcher is pulsed as pages
+-- arrive and when the list ends. Where the server says in 005 that it can
+-- (`ELIST` with `M` and `U`), the filter and the least number of people
+-- go with the LIST (`LIST *linux*,>9`) and the server sends fewer; past
+-- `LIST_MOST` channels the rest are let go and the list says it was cut.
 --
 -- **Told, not looked for** (`docs/pulses.md`): when lines arrive, every
 -- watcher is pulsed - at most once each 50 ms - with the newest event's
@@ -96,8 +133,27 @@ local netstream = use("/Kosmos/Libraries/netstream.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local regions = use("/Kosmos/Libraries/regions.lua")
 local notify = use("/Kosmos/Libraries/notify.lua")
+local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
 
 local HOME = "/Home/Chat"
+
+--
+-- **The Kosmos network's address**, the one place it is written.
+-- TODO(Diego): `irc.<the Kosmos domain>`, once Ergo runs there
+-- (`docs/ergo-setup.md`). `irc.kosmos.example` is a placeholder: `.example`
+-- never resolves, so until it is changed the Kosmos network is not written
+-- at all (`add_kosmos_network`), and a boot word's address is the only way
+-- to it - which is how `x86-irc`'s login checks reach `ircpeer.py`.
+--
+local KOSMOS_HOST = "irc.kosmos.example"
+local KOSMOS_PORT = 6697
+local KOSMOS_CHANNELS = { "#kosmos", "#ideas" }
+-- Written beside the networks once the Kosmos network has been added.
+local KOSMOS_ADDED = HOME .. "/.kosmos-network"
+
+-- A channel list is used again for this long, and holds at most this many.
+local LIST_FRESH_S = 600
+local LIST_MOST = 5000
 
 -- The capabilities asked for, where offered (`docs/irc.md`, the table).
 local WANT = { "cap-notify", "sasl", "server-time", "message-tags", "batch",
@@ -1191,6 +1247,189 @@ handlers["ERROR"] = function(n, m)
   if n.session then n.session:fail("the server said: " .. tostring(m.params[1])) end
 end
 
+--------------------------------------------------------------------------
+-- The channels a server has (LIST), into `.channels` as they arrive.
+--------------------------------------------------------------------------
+
+local function list_paths(n)
+  return n.dir .. "/.channels", n.dir .. "/.channels.info"
+end
+
+-- What a list was asked with and how it ended, as `.channels.info` keeps it.
+local function list_info(l)
+  return { state = l.state, count = l.count, at = l.at, filter = l.filter, min = l.min,
+           mask_used = l.mask_used, min_used = l.min_used, why = l.why }
+end
+
+local function short(v)
+  return (type(v) == "string" and #v <= 64 and not v:find("[%z\r\n]")) and v or ""
+end
+
+-- A list kept from before this `chatd`, when it is one.
+local function read_list_info(n)
+  local _, info_path = list_paths(n)
+  local t = fs.read(info_path)
+
+  if type(t) ~= "table" or (t.state ~= "done" and t.state ~= "capped") then return nil end
+
+  return { state = t.state, count = math.tointeger(t.count) or 0, at = math.tointeger(t.at) or 0,
+           filter = short(t.filter), min = math.tointeger(t.min) or 0,
+           mask_used = short(t.mask_used), min_used = math.tointeger(t.min_used) or 0 }
+end
+
+local start_list               -- below: a list waiting for this one is begun
+
+local function finish_list(n, state, why)
+  local l = n.list
+
+  if not l then return end
+
+  flush_history()
+  l.state, l.why, l.at = state, why, now_epoch()
+
+  local _, info_path = list_paths(n)
+
+  fs.write(info_path, list_info(l))
+  note(n, ("channels listed: %d%s%s"):format(l.count,
+                                            state == "capped" and (", the rest let go past " .. LIST_MOST) or "",
+                                            (state ~= "done" and state ~= "capped") and (", " .. state .. ": " .. tostring(why)) or ""))
+  after_event()
+
+  local nxt = n.list_next
+
+  n.list_next = nil
+  if nxt and n.registered then start_list(n, nxt.filter, nxt.min) end
+end
+
+-- The list's opening line says nothing a list needs.
+handlers["321"] = function() end
+
+-- RPL_LIST: `<me> <channel> <people> :<topic>`.
+handlers["322"] = function(n, m)
+  local l = n.list
+
+  if not l or l.state ~= "listing" then return end
+
+  if l.count >= LIST_MOST then
+    l.over = (l.over or 0) + 1
+    return
+  end
+
+  local name = m.params[2]
+
+  if type(name) ~= "string" or name == "" or #name > 200 or name:find("[%z\t\r\n]") then return end
+
+  local people = math.tointeger(tonumber(m.params[3] or "")) or 0
+  local topic = m.params[4] or ""
+  local ok, plain = pcall(irc.strip, topic)
+
+  if ok and type(plain) == "string" then topic = plain end
+
+  pending_files[l.path] = pending_files[l.path] or {}
+  table.insert(pending_files[l.path], ("%s\t%d\t%s\n"):format(name, people, escape_field(topic:sub(1, 200))))
+  l.count = l.count + 1
+
+  -- A watcher hears of every few hundred, and reads the file then.
+  if l.count % 250 == 0 then after_event() end
+end
+
+-- RPL_LISTEND.
+handlers["323"] = function(n)
+  local l = n.list
+
+  if l and l.state == "listing" then finish_list(n, l.over and "capped" or "done") end
+end
+
+-- RPL_TRYAGAIN, and ERR_TOOMANYMATCHES: the server would not list now.
+local function list_refused(n, m)
+  local l = n.list
+
+  if l and l.state == "listing" then finish_list(n, "failed", m.params[#m.params] or "refused") end
+
+  event(n, server_conv(n), "error", nil, table.concat(m.params, " ", 2))
+end
+
+handlers["263"] = list_refused
+handlers["416"] = list_refused
+
+-- A list asked for: the filter and the least number of people to the
+-- server where its ELIST says it can take them, and the file begun again.
+start_list = function(n, filter, min)
+  local elist = tostring(n.isupport.ELIST or ""):upper()
+  local conds, mask, least = {}, "", 0
+
+  if filter ~= "" and elist:find("M", 1, true) then
+    mask = filter
+    conds[#conds + 1] = "*" .. filter .. "*"
+  end
+
+  if min > 1 and elist:find("U", 1, true) then
+    least = min
+    conds[#conds + 1] = ">" .. (min - 1)
+  end
+
+  local path = list_paths(n)
+
+  pending_files[path] = nil
+  files.remove(path)
+  file_sizes[path] = 0
+
+  n.list = { state = "listing", count = 0, at = now_epoch(), filter = filter, min = min,
+             mask_used = mask, min_used = least, path = path }
+
+  if #conds > 0 then send(n, "LIST", table.concat(conds, ",")) else send(n, "LIST") end
+
+  note(n, "listing channels" .. (#conds > 0 and (" (" .. table.concat(conds, ",") .. ")") or ""))
+  after_event()
+end
+
+-- Whether the list there is answers `filter` and `min` already: fresh, and
+-- asked with no more than they say - the window narrows it from the file.
+local function list_covers(n, l, filter, min)
+  if not l then return false end
+  if l.state == "listing" then
+    return (l.min_used or 0) <= math.max(min, 1)
+           and (l.mask_used == "" or filter:lower():find(l.mask_used:lower(), 1, true) ~= nil)
+  end
+  if l.state ~= "done" and l.state ~= "capped" then return false end
+  if now_epoch() - (l.at or 0) > LIST_FRESH_S then return false end
+
+  -- A cut list covers only what it was asked with, unless the server
+  -- cannot be asked for less, when asking again would cut it the same.
+  if l.state == "capped" then
+    local elist = tostring(n.isupport.ELIST or ""):upper()
+
+    if (elist:find("M", 1, true) or elist:find("U", 1, true))
+       and (l.filter ~= filter or l.min ~= min) then
+      return false
+    end
+  end
+
+  return (l.min_used or 0) <= math.max(min, 1)
+         and (l.mask_used == "" or filter:lower():find(l.mask_used:lower(), 1, true) ~= nil)
+end
+
+-- `{ type = "list" }`: begun, used again, or put after the one under way.
+local function list_channels(n, filter, min, again)
+  filter = type(filter) == "string" and filter:gsub("[^%w#&%-_%.]", ""):sub(1, 50) or ""
+  min = math.max(0, math.min(math.tointeger(tonumber(min)) or 0, 1000000))
+
+  if not again and list_covers(n, n.list, filter, min) then
+    return { ok = true, listing = n.list.state == "listing" or nil,
+             cached = n.list.state ~= "listing" or nil }
+  end
+
+  if not n.registered then return { ok = false, why = "not connected" } end
+
+  if n.list and n.list.state == "listing" then
+    n.list_next = { filter = filter, min = min }
+    return { ok = true, listing = true, queued = true }
+  end
+
+  start_list(n, filter, min)
+  return { ok = true, listing = true }
+end
+
 -- What else the server says goes to its own conversation, in words.
 local QUIET_NUMERICS = { ["002"] = true, ["003"] = true, ["004"] = true, ["005"] = true,
                          ["250"] = true, ["251"] = true, ["252"] = true, ["253"] = true,
@@ -1220,10 +1459,29 @@ local function pause(n, seconds)
   n.wake = false
 end
 
+-- Whether this machine has an address yet: what the network stack says.
+local function network_up()
+  local ok, info = pcall(fs.net_info, "/Network")
+
+  return ok and type(info) == "table" and ipv4.given(info.address) or false
+end
+
 local function run_network(n)
   n.retry_s = n.retry_s or RETRY_FIRST_S
 
   while not n.stopped do
+    -- **The machine's address first** (`systemapps.lua` waits the same
+    -- way): until DHCP has answered nothing is looked up or sent, and the
+    -- wait is no failure, so the first real try is not a doubled pause.
+    if not network_up() then
+      set_state(n, "waiting", "no network yet")
+      note(n, "waiting for the network")
+
+      repeat pause(n, 1) until n.stopped or network_up()
+
+      if n.stopped then break end
+    end
+
     set_state(n, "connecting")
     note(n, ("connecting to %s:%d%s"):format(n.config.host, n.config.port or 6697,
                                              n.config.tls == false and ", without TLS" or ""))
@@ -1269,6 +1527,9 @@ local function run_network(n)
 
     if n.stopped then break end
 
+    -- A channel list the connection was in the middle of ends here.
+    if n.list and n.list.state == "listing" then finish_list(n, "cut", tostring(why)) end
+
     note(n, "connection lost: " .. tostring(why))
     set_state(n, "reconnecting", tostring(why))
     event(n, server_conv(n), "error", nil, "Disconnected: " .. tostring(why))
@@ -1299,6 +1560,29 @@ local function str(v, most)
   return v
 end
 
+--
+-- **An address on this network**, where TLS may be turned off (`docs/irc.html`:
+-- "cannot be turned off for an address outside this network"): the private
+-- and link-local ranges, this machine, a `.local`, `.lan` or `.home.arpa`
+-- name, and a name of one word. Anything else is the internet, and is
+-- spoken to in TLS whatever the file says. Chat's window draws its switch
+-- by the same rule.
+--
+local function local_address(host)
+  host = tostring(host or ""):lower()
+
+  local a, b = host:match("^(%d+)%.(%d+)%.%d+%.%d+$")
+
+  if a then
+    a, b = tonumber(a), tonumber(b)
+    return a == 10 or a == 127 or (a == 172 and b >= 16 and b <= 31) or (a == 192 and b == 168)
+           or (a == 169 and b == 254)
+  end
+
+  return host == "localhost" or not host:find(".", 1, true) or host:match("%.local$") ~= nil
+         or host:match("%.lan$") ~= nil or host:match("%.home%.arpa$") ~= nil
+end
+
 -- A network's table, checked field by field: only what is known, and of
 -- the right type.
 local function clean(t)
@@ -1318,6 +1602,10 @@ local function clean(t)
   end
 
   if not c.host then return nil, "a network needs a host" end
+
+  if not c.tls and not local_address(c.host) then
+    return nil, c.host .. " is not on this network, so it is spoken to with TLS"
+  end
   if not c.nick or c.nick:find(" ", 1, true) then return nil, "a network needs a nickname" end
   if c.port < 1 or c.port > 65535 then return nil, "a port is 1 to 65535" end
 
@@ -1340,6 +1628,8 @@ local function start_network(config)
   server_conv(n)
 
   for _, ch in ipairs(config.channels) do conv_of(n, ch, "channel").wanted = true end
+
+  n.list = read_list_info(n)
 
   return n
 end
@@ -1366,6 +1656,64 @@ local function add_network(n)
 end
 
 files.make_folder(HOME)
+
+--
+-- **The Kosmos network, written once** (above, *The Kosmos network*):
+-- unless the boot word says `off`, or the mark says it was written before -
+-- so a person who removed it, or renamed it, is not given it again. A
+-- network called Kosmos that a person made already is kept as it is.
+--
+local function add_kosmos_network()
+  local word = sys.boot and sys.boot("opt/kosmos/chat") or nil
+
+  if word == "off" or fs.getattr(KOSMOS_ADDED) then return end
+
+  local host, port, plain = KOSMOS_HOST, KOSMOS_PORT, false
+
+  if type(word) == "string" and word ~= "" then
+    local h, p, rest = word:match("^([%w%.%-]+):(%d+)(.*)$")
+
+    if h and (rest == "" or rest == "/plain") then
+      host, port, plain = h, math.tointeger(tonumber(p)), rest == "/plain"
+      print(("chatd: the Kosmos network at %s:%d%s, as the boot word says"):format(host, port,
+                                                                                   plain and ", without TLS" or ""))
+    else
+      print("chatd: opt/kosmos/chat=" .. word .. " is not off nor <host>:<port>[/plain]; the default kept")
+    end
+  end
+
+  -- Not while the address is the placeholder: written and marked now, a
+  -- /Home would keep an address that never answers after the real one
+  -- arrives, since the mark says it was given the network already.
+  if host == "irc.kosmos.example" then return end
+
+  if not fs.getattr(HOME .. "/Kosmos/network") then
+    -- A nickname nobody has yet, until the person chooses one: Kosmos
+    -- does not know a person's name for them (no account says it).
+    local nick = ("kosmos%04d"):format(sys.ticks() % 10000)
+    local channels = {}
+
+    for i, ch in ipairs(KOSMOS_CHANNELS) do channels[i] = ch end
+
+    files.make_folder(HOME .. "/Kosmos")
+
+    local ok, why = fs.write(HOME .. "/Kosmos/network", {
+      name = "Kosmos", host = host, port = port, tls = not plain,
+      nick = nick, nicks = { nick .. "_", nick .. "__" }, user = nick, realname = nick,
+      channels = channels, sign_in = "none", at_login = true })
+
+    if not ok then
+      print("chatd: the Kosmos network not written: " .. tostring(why))
+      return
+    end
+
+    print("chatd: the Kosmos network added, connected when Kosmos starts")
+  end
+
+  fs.write(KOSMOS_ADDED, ("written %d\n"):format(now_epoch()))
+end
+
+add_kosmos_network()
 
 --
 -- **Started at login** (`chatd login`, by the window manager, when a
@@ -1417,7 +1765,11 @@ local function status()
     local entry = { name = n.name, state = n.state, why = n.why, nick = n.me,
                     signed_in = n.signed_in or nil, convs = convs, away = n.away or nil,
                     account = n.config.account,
-                    plain = (n.config.tls == false) or nil }
+                    plain = (n.config.tls == false) or nil,
+                    at_login = n.config.at_login or nil,
+                    list = n.list and { state = n.list.state, count = n.list.count,
+                                        at = n.list.at, why = n.list.why,
+                                        filter = n.list.filter, min = n.list.min } or nil }
 
     budget = budget - cost(entry)
 
@@ -1695,6 +2047,46 @@ local function answer_one(req, who, cap)
     if not c then return { ok = false, why = "no such channel" } end
 
     return people(n, c, math.tointeger(req.from))
+  elseif t == "list" then
+    return list_channels(n, req.filter, req.min, req.again == true)
+  elseif t == "close" then
+    -- A conversation put away (Chat's Leave): a channel left first, then
+    -- it is forgotten here and its history file set aside as
+    -- `<name>.chat.closed`, so a window listing `/Home/Chat` does not show
+    -- it again; what was said is kept.
+    local c = conv_by_target(n, req.target)
+
+    if not c or c.kind == "server" then return { ok = false, why = "no such conversation" } end
+
+    if c.kind == "channel" and (c.joined or c.wanted) then
+      c.wanted = false
+      send(n, "PART", c.name)
+      keep_channels(n)
+    end
+
+    local key = fold(n, c.name)
+
+    n.convs[key] = nil
+
+    for i, k in ipairs(n.order) do
+      if k == key then table.remove(n.order, i) break end
+    end
+
+    if looking and looking.net == n and looking.key == key then looking = nil end
+
+    flush_history()
+
+    local path = history_path(n, c)
+
+    if fs.getattr(path) then
+      files.remove(path .. ".closed")
+      files.move(path, path .. ".closed")
+      file_sizes[path], file_sizes[path .. ".closed"] = nil, nil
+    end
+
+    note(n, "closed " .. c.name)
+    after_event()
+    return { ok = true }
   elseif t == "input" then
     return input(n, req.target, req.text)
   elseif t == "join" then

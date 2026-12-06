@@ -5,7 +5,9 @@
 Enough of IRC for `chatd` to be held to: CAP LS 302 and REQ, SASL PLAIN,
 registration with a nickname that may be taken (433), 005, the MOTD, PING
 both ways, JOIN with its topic and NAMES, PART, NICK, TOPIC, PRIVMSG and
-NOTICE to channels and people, echo-message and server-time. TLS on one
+NOTICE to channels and people, echo-message and server-time, and LIST
+with ELIST's mask and people conditions (`M` and `U`) over the channels
+joined and a few that only exist to be listed (`LISTED`). TLS on one
 port, from the first byte, with a certificate `run_tls.pki` made; plain
 text on another.
 
@@ -41,6 +43,11 @@ CAPS = {"multi-prefix": None, "sasl": "PLAIN", "server-time": None, "message-tag
 # `history.chathistory-maxmessages`.
 HISTORY_MOST = 100
 BOT = "ana"
+# Channels that are only listed, never joined unless somebody joins them:
+# (name, people, topic), for Chat's Browse Channels.
+LISTED = [("#linux", 40, "Linux, all of it"), ("#kosmos-dev", 12, "Building Kosmos"),
+          ("#linux-help", 7, "Help with Linux, \x02bold\x02 and all"), ("#music", 3, "Songs"),
+          ("#quiet", 1, "")]
 
 
 def fold(name):
@@ -133,7 +140,7 @@ class Client:
         self.num("003", "This server was created for a test")
         self.send(":%s 004 %s %s ircpeer-1 iow ovntk" % (SERVER, self.nick, SERVER))
         self.send(":%s 005 %s CASEMAPPING=rfc1459 CHANTYPES=# PREFIX=(ov)@+ NICKLEN=30 "
-                  "CHANMODES=b,k,l,imnt NETWORK=%s :are supported by this server"
+                  "CHANMODES=b,k,l,imnt ELIST=MU NETWORK=%s :are supported by this server"
                   % (SERVER, self.nick, NETWORK))
         self.num("375", "- %s Message of the day -" % SERVER)
         self.num("372", "- Kosmos's test network")
@@ -248,6 +255,8 @@ class Client:
             pass
         elif c == "CHATHISTORY":
             peer.chathistory(self, p)
+        elif c == "LIST":
+            peer.list_channels(self, p)
         elif c == "QUIT":
             peer.quit(self, p[0] if p else "Quit")
             self.alive = False
@@ -266,6 +275,7 @@ class Peer:
         self.channels = {}          # fold(name) -> {"name", "members": set of Client, "topic"}
         self.history = {}           # fold(name) -> [(time, source, kind, text)], as Ergo keeps it
         self.replayed = []          # (nick, target, how many), each CHATHISTORY answered
+        self.lists = []             # (nick, conditions), each LIST answered
         self.batches = 0
         self.heard = []             # (nick, line), every line every connection sent
         self.sasl = []              # (name, ok)
@@ -455,6 +465,31 @@ class Peer:
         ch["topic"] = text
         for c in list(ch["members"]):
             c.send(":%s TOPIC %s :%s" % (client.mask, ch["name"], text))
+
+    def list_channels(self, client, p):
+        """LIST, with ELIST's conditions in its first parameter, comma
+        between them: `>N` and `<N` people, and masks with `*` and `?`."""
+        import fnmatch
+        conds = [x for x in (p[0] if p else "").split(",") if x]
+        with self.lock:
+            self.lists.append((client.nick, ",".join(conds)))
+            rows = {fold(n): (n, k, t) for n, k, t in LISTED}
+            for key, ch in self.channels.items():
+                if key not in rows:
+                    rows[key] = (ch["name"], len(ch["members"]) + 1, ch["topic"] or "")
+        client.num("321", "Channel", "Users  Name")
+        for name, people, topic in rows.values():
+            ok = True
+            for c in conds:
+                if c.startswith(">"):
+                    ok = ok and c[1:].isdigit() and people > int(c[1:])
+                elif c.startswith("<"):
+                    ok = ok and c[1:].isdigit() and people < int(c[1:])
+                else:
+                    ok = ok and fnmatch.fnmatchcase(fold(name), fold(c))
+            if ok:
+                client.send(":%s 322 %s %s %d :%s" % (SERVER, client.nick, name, people, topic))
+        client.num("323", "End of /LIST")
 
     def keep(self, channel, t, source, kind, text):
         with self.lock:

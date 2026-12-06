@@ -1286,7 +1286,15 @@ def main():
         grown = re.match(r"(\d+)x(\d+)", said.get("prefs resized") or "")
         g0, g1 = said.get("prefs ground") or (None, None)
 
-        if not grown or g0 is None or g0 != g1:
+        # Near, not equal: on wallpaper glass (the default since A4a) the
+        # sidebar's ground lets a little of the wallpaper through, so two
+        # heights of the same ground differ by a few levels (2, 2, 3 on 6
+        # December 2026, and the same at 0.12.271). A window that did not lay
+        # itself out shows the desktop or nothing there, far more than that.
+        def near_(a, b):
+            return a is not None and b is not None and all(abs(x - y) <= 8 for x, y in zip(a, b))
+
+        if not grown or g0 is None or not near_(g0, g1):
             fails.append("Preferences made 160 taller did not lay itself out at "
                          "the new height - its sidebar's ground near the new bottom "
                          "%r, near the old %r: %r" % (g1, g0, said.get("prefs resized")))

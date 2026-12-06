@@ -5132,17 +5132,26 @@ function D.open_startup()
   -- **Chat's half that runs without the window** (`docs/irc.html`'s
   -- "Connect when Kosmos starts"): `chatd login`, when a network in
   -- `/Home/Chat` asks to be connected at login; it connects those, and the
-  -- rest once a Chat window is open.
+  -- rest once a Chat window is open. **And on a /Home that has never had
+  -- the Kosmos network** (no `/Home/Chat/.kosmos-network`), so `chatd`
+  -- writes it and connects - Diego, 6 December 2026: "our chat app
+  -- connects automatically when kosmos is booted" - unless the boot word
+  -- `opt/kosmos/chat` says `off`, as every suite's machine does.
   --
-  for _, name in ipairs(fs.list("/Home/Chat") or {}) do
+  local chat_due = (not sys.boot or sys.boot("opt/kosmos/chat") ~= "off")
+                   and not fs.getattr("/Home/Chat/.kosmos-network")
+
+  for _, name in ipairs(chat_due and {} or fs.list("/Home/Chat") or {}) do
     local net = fs.read("/Home/Chat/" .. tostring(type(name) == "table" and name.name or name)
                         .. "/network")
 
     if type(net) == "table" and net.at_login == true then
-      if not fs.getattr("/Running/chatd") then D.launch_entry("chatd:login") end
+      chat_due = true
       break
     end
   end
+
+  if chat_due and not fs.getattr("/Running/chatd") then D.launch_entry("chatd:login") end
 
   --
   -- **The automations' runner** (`docs/automations.md` A3): `autod`, when
@@ -6446,7 +6455,8 @@ local function events_for(win)
     else
       out[#out + 1] = ev
 
-      if ev.type == "paste" or (ev.type == "mouse" and ev.action == "press") then
+      if ev.type == "paste" or ev.pasting
+         or (ev.type == "mouse" and ev.action == "press") then
         CLIP.acted[win.handle] = sys.ticks()
       end
 
@@ -7892,10 +7902,13 @@ function resize_window(win, w, h)
   return swap_surface(win, w, h)
 end
 
-local function to_focused(c)
+local function to_focused(c, pasting)
   local win = focused_window()
 
-  post(win, { type = "key", code = c })
+  -- `pasting`: the last byte of Control-Shift-V, which the Terminal reads as
+  -- Paste (`docs/clipboard.md` C4) - a person's paste, so collecting it lets
+  -- the window read the clipboard as a `paste` intent does (`events_for`).
+  post(win, { type = "key", code = c, pasting = pasting or nil })
 
   -- A key to a window still opening (A5) is counted, for the test that
   -- it went straight to the window rather than waiting for the motion.

@@ -2694,6 +2694,30 @@ this order, each step its own test:
    over a cell under the pointer, and a window maximised before the dock
    arrived fitted to the room that is left (`recount_strips` fits the
    desktop and nothing else).
+   **WANTED, 6 December 2026 - the dock's alignment and its edge.**
+   Diego: "i want to be able to select wether the dock is centered like
+   now or alighed to the left of the screen like windows does", "this is
+   only when dock is un full width mode", "when is floating is always
+   centered", and "like macos, we could have the dock position on to the
+   side of the screen?" (with macOS's dock menu: Position on Screen, Left,
+   Bottom, Right). So two settings in Appearance's *The dock*: **its
+   alignment**, Centre or Left, offered only at the whole width; and **its
+   edge**, Bottom, Left or Right, the dock standing upright down a side
+   with the window manager's work area giving that side's width back.
+   Drawn first (`docs/dockposition.html`), then built. **Agreed 6
+   December**, its four questions as recommended (Diego: "all as
+   recommended, and build the one bar too"): Alignment hidden while the
+   dock floats; the row called **Bar** (Across the top, Dock), with **Edge**
+   beside it; the dock's own menu with Position on Screen and Dock
+   Settings only. **And the one bar, wanted the same day** - "if i wanted
+   just 1 dock and no status bar, how would that look if we integrate all
+   docks icons and launchers with status bar icons and dattime like windows
+   does?": one bar the whole width with no strip, the Kosmos button, the
+   pinned and the running at its start (or centred), the strip's
+   indicators and the time over the date at its end, quick settings and
+   the notifications opening from the bar; upright on a side with the tray
+   at its foot. A third choice of Bar. **To build**: D1 the edge and the
+   alignment (written, its diff waiting on a gate), D2 the one bar.
 4. **The launcher as a grid** above the Kosmos button: its search first,
    then every application in round tiles (`launchpad`, drawn so when the
    bar is a dock). **Done** (`testing.md` 18.360): a popup window placed

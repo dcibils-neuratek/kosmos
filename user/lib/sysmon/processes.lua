@@ -139,6 +139,22 @@ function M.new(spec)
   page.view, page.table = view, list
   view:add(list.view)
 
+  --
+  -- **The band's and the strip's words select by a drag** and copy
+  -- (`docs/clipboard.md` C3): drawn through a selection of the page's own,
+  -- since the page is a view of its own rather than drawn by the window's
+  -- body; the window answers Copy for it (`sysmon.lua`, `win.on_edit`).
+  -- The table's rows are the table's, and a press on them is theirs.
+  --
+  local sel = ui.selection()
+
+  page.sel = sel
+
+  function view:mouse(action, x, y)
+    if action == "press" or action == "move" then return sel:pointer(action, x, y) end
+    return action == "release"
+  end
+
   -- The rows, from what the sample heard: built a sample at a time, never
   -- in a paint. The sample's list is a new table each time it is read.
   function page:refresh()
@@ -291,6 +307,8 @@ function M.new(spec)
   end
 
   function view:draw(g)
+    g = sel:through(g)
+
     local m = page.m or page:measure()
     local x = L.page_side
     local inner = page.w - 2 * L.page_side

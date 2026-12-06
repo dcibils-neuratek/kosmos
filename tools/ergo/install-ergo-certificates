@@ -1,0 +1,23 @@
+#!/bin/sh
+#  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+#
+# certbot's deploy hook for the Kosmos network (docs/ergo-setup.md step 10).
+# certbot runs every script in /etc/letsencrypt/renewal-hooks/deploy/ after
+# it has renewed a certificate. Run once by hand, it installs the first
+# certificate the same way. This copies the new certificate to where ircd.yaml
+# reads it and tells Ergo to load it again, without dropping anybody.
+#
+# The form follows Ergo's manual ("Using valid TLS certificates").
+set -eu
+
+DOMAIN="irc.kosmos.example"   # TODO(Diego): the same name as server.name
+
+LIVE="/etc/letsencrypt/live/$DOMAIN"
+
+install -o ergo -g ergo -m 0600 "$LIVE/fullchain.pem" /home/ergo/fullchain.pem
+install -o ergo -g ergo -m 0600 "$LIVE/privkey.pem" /home/ergo/privkey.pem
+
+# ExecReload in ergo.service sends SIGHUP: Ergo rereads ircd.yaml, the
+# certificates and the MOTD. The first time, before Ergo has started, there
+# is nothing to reload, and that is fine.
+systemctl reload ergo || true

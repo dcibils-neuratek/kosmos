@@ -290,6 +290,10 @@ X86_ARGS = [
     # opens what it always opened, and a window over the icons is not one
     # of them. `run_welcome.py` takes the word out to see it open.
     "-fw_cfg", "name=opt/kosmos/welcome,string=off",
+    # **No Kosmos network** (`docs/irc.md` C5): `chatd` writes none and the
+    # desktop starts none, so no suite's machine looks up or reaches the
+    # real Kosmos network. `run_chat.py --login` takes the word out.
+    "-fw_cfg", "name=opt/kosmos/chat,string=off",
     "-display", "none",
     "-vga", "none",
     "-device", "virtio-gpu-pci" if _VIRTIO_GPU else "ramfb",
@@ -318,6 +322,7 @@ QEMU_ARGS = [
     "-fw_cfg", "name=opt/kosmos/bar,string=top", "-fw_cfg", "name=opt/kosmos/look,string=endeavour",   # as X86_ARGS says
     "-fw_cfg", "name=opt/kosmos/lock,string=none",               # and the lock's
     "-fw_cfg", "name=opt/kosmos/welcome,string=off",             # and Welcome's
+    "-fw_cfg", "name=opt/kosmos/chat,string=off",                # and Chat's network
     "-cpu", "cortex-a72",
     "-m", "512M",
     #

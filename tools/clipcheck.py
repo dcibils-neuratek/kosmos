@@ -54,7 +54,6 @@ BY_HAND_ROW = re.compile(r'text\s*=\s*"(Cut|Copy|Paste)"')
 # they copy (`docs/clipboard.md`, *Steps*).
 BY_HAND = {
     "tracker.lua": "C5 - files: Tracker's Cut, Copy and Paste move files",
-    "terminal.lua": "C4 - the Terminal's grid and its selection",
     "remoteterm.lua": "C4 - the same grid, a session's",
     "chat.lua": "C4 - the conversation's log, a grid of its own",
     "pdfview.lua": "C6 - its own selection, with Find under Edit",

@@ -145,6 +145,12 @@ def main():
 
     import run_screenshot as R                               # noqa: E402
 
+    # **A gigabyte**, as `run_loader.py` has: WebKit's three processes and
+    # a page drawn filled 512 MB to the reserve on 6 December 2026 (0.12.285,
+    # `testing.md` 18.1189), the userland every image links having grown.
+    # The suite holds WebKit2's processes, not the memory. `-m` last wins.
+    R.X86_ARGS = R.X86_ARGS + ["-m", "1024M"]
+
     guest = R.Guest(IMAGE, 400)
     said = []
     done = False

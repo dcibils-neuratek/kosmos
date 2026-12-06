@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies text
 -- kosmos: icon sysmon
 -- kosmos: name System Monitor
 -- kosmos: section System
@@ -430,6 +430,23 @@ for id, page in pairs(pages) do
     page.view.hidden = (id ~= showing) or nil
   end
 end
+
+--
+-- **Every word a page draws selects by a drag** and copies with Control-C
+-- (`docs/clipboard.md` C3): the page's drawing goes through the kit's
+-- selection (`sel:through`), so its numbers, its headings and its cards'
+-- words are pieces in the order they were drawn, without the eight files
+-- knowing. The Processes page is a view of its own and has a selection of
+-- its own (`page.sel`); the window answers Copy and Select All for
+-- whichever page shows (`win.on_edit`, below), since the body is never
+-- focused and the Processes table, when it is, has no `edit`.
+--
+local sel = ui.selection()
+
+local function selection()
+  return pages[showing].sel or sel
+end
+
 local painted = { ticks = 0, kb = 0 }
 local hover = nil                     -- { x, y, words }: the column under the pointer
 local open_part                       -- forward: a tile and the sidebar call it
@@ -513,7 +530,7 @@ function body:draw(g)
   local page = pages[showing]
 
   ui.history.forget()
-  if page.draw then page:draw(g) end
+  if page.draw then page:draw(sel:through(g)) end
 
   painted.ticks, painted.kb = sys.ticks() - t0, collectgarbage("count") - kb
 
@@ -532,19 +549,43 @@ function body:draw(g)
   end
 end
 
+--
+-- A press and a drag select, as well as press what they land on: a press
+-- and a release in one place is still a click - a tile opened, a drive
+-- chosen, the Scheduler's link - and a press that became a selection
+-- opens nothing.
+--
 function body:mouse(action, x, y)
   local page = pages[showing]
 
-  if page.mouse then return page:mouse(action, x, y) end
-  if showing ~= "overview" then return false end
+  -- Below the Processes page, in a window grown taller: nothing drawn there.
+  if page.sel then return false end
 
-  return ui.click(self, action, x, y, function(px, py)
-    local t = pages.overview:tile_at(px, py)
+  local selected = false
 
-    if t then return t.id, function() open_part(t.opens, "tile " .. t.id) end end
+  if action == "press" or action == "move" then selected = sel:pointer(action, x, y) end
 
-    return nil
-  end)
+  if action == "release" and sel:range() then
+    page.click_key, page.click_act = nil, nil
+    self.click_key, self.click_act = nil, nil
+    return true
+  end
+
+  local handled = false
+
+  if page.mouse then
+    handled = page:mouse(action, x, y)
+  elseif showing == "overview" then
+    handled = ui.click(self, action, x, y, function(px, py)
+      local t = pages.overview:tile_at(px, py)
+
+      if t then return t.id, function() open_part(t.opens, "tile " .. t.id) end end
+
+      return nil
+    end)
+  end
+
+  return handled or selected
 end
 
 --------------------------------------------------------------------------
@@ -734,6 +775,10 @@ function drive_chosen(key)
 end
 
 function show(id, why)
+  -- What was selected was words of the page going away.
+  sel:clear()
+  if pages[id].sel then pages[id].sel:clear() end
+
   showing = id
   side.selected = id
   header.title = pages[id].title
@@ -850,6 +895,10 @@ function set_pace(p)
   print(("sysmon: %s, %s"):format(p.menu:lower(), p.heading:lower()))
   win:paint()
 end
+
+-- Copy and Select All, for the page shown (`selection`, above).
+win.on_edit = function(_, kind) return selection():edit(kind) end
+win.edit_can = function(_, kind) return selection():can_edit(kind) end
 
 win:add(side_ground)
 win:add(side)

@@ -7,7 +7,11 @@
  * is spoken to, for the driver Wi-Fi's W7 brings up (`docs/wifi.md`): which
  * chip a USB identifier names, its firmware file's header, the descriptor
  * in front of every frame sent, and the descriptor in front of every frame
- * or report received, several to a transfer.
+ * or report received, several to a transfer - and, for the bring-up in
+ * `rtl8xxxu.c`, the arithmetic and data under it: the register requests,
+ * the firmware cut into writes, the efuse's log made a map, the radio's
+ * register words, the transmit power, the page table, the queues, the
+ * key slots and the init tables.
  *
  * Two chips, because they are Diego's two dongles: the RTL8192FU, and the
  * RTL8188EUS in a TP-Link TL-WN725N. Others of the family are a row in the
@@ -73,6 +77,10 @@ struct rtl_chip_info {
     unsigned pages_hi, pages_lo, pages_norm;  /* page_num_hi, _lo, _norm */
     unsigned fw_block_bytes;    /* writeN_block_size: a firmware write's size */
     unsigned rf_paths;          /* rx_paths in `identify_chip`: 1 or 2 */
+    uint16_t fw_start;          /* REG_FW_START_ADDRESS, or _8192F's */
+    uint16_t trxff_boundary;    /* trxff_boundary: REG_TRXFF_BNDY + 2 */
+    unsigned last_llt_entry;    /* last_llt_entry; 0: the chip builds its own
+                                 * (`rtl8xxxu_auto_llt_table`) */
 };
 
 /*
@@ -259,5 +267,220 @@ struct rtl_rx_walk {
  */
 int rtl_rx_next(const struct rtl_rx_ctx *ctx, const uint8_t *buf, size_t bytes,
                 struct rtl_rx_walk *walk, struct rtl_rx *out);
+
+/*------------------------------------------------- registers, over USB */
+
+/*
+ * Every register of the chip - the MAC's, the baseband's, the USB block's
+ * at 0xFE00 - is read and written by a vendor control request on endpoint
+ * 0 (`rtl8xxxu_read8` ... `rtl8xxxu_write32`, `rtl8xxxu_writeN`): request
+ * 05h, the register's address in wValue, wIndex 0, the bytes little-endian
+ * in the data stage. The radio's own registers are a level further down,
+ * reached through baseband registers (`rtl_lssi_word`).
+ */
+#define RTL_USB_REQ         0x05u   /* REALTEK_USB_CMD_REQ */
+#define RTL_USB_READ        0xC0u   /* device to host, vendor, device */
+#define RTL_USB_WRITE       0x40u   /* host to device, vendor, device */
+#define RTL_REG_MAX         254u    /* the longest one request carries here:
+                                     * the largest writeN_block_size */
+
+struct rtl_setup {
+    uint8_t  request_type;
+    uint8_t  request;
+    uint16_t value;             /* the register */
+    uint16_t index;             /* REALTEK_USB_CMD_IDX: 0 */
+    uint16_t length;
+};
+
+/* The setup stage of a read or a write of `length` bytes at `addr`:
+ * RTL_ERR_TOO_BIG past RTL_REG_MAX, RTL_ERR_SHORT for none. */
+int rtl_reg_setup(bool write, uint16_t addr, unsigned length, struct rtl_setup *out);
+
+/*------------------------------------------------ the firmware, sent */
+
+/*
+ * One control write of the download (`rtl8xxxu_download_firmware` and the
+ * `rtl8xxxu_writeN` it calls): page `page` of the code is selected in the
+ * low three bits of REG_MCU_FW_DL + 2 when `new_page` says so, then
+ * `bytes` from `from` in the file go to `addr`, in the chip's
+ * `fw_block_bytes` at most. A page is 4 KB at the chip's `fw_start`; the
+ * last page is what is left.
+ */
+struct rtl_fw_block {
+    unsigned page;
+    bool     new_page;          /* the first write of its page */
+    uint16_t addr;
+    size_t   from;              /* an offset into the whole file */
+    unsigned bytes;
+};
+
+/* The `n`th write, from 0; false past the last. */
+bool rtl_fw_block(const struct rtl_chip_info *info, const struct rtl_firmware *fw,
+                  unsigned n, struct rtl_fw_block *out);
+
+/*----------------------------------------------------------- the efuse */
+
+/*
+ * The chip's one-time-programmable memory, which holds its MAC address,
+ * its transmit power for each channel group and its crystal's trim. It is
+ * read a byte at a time through REG_EFUSE_CTRL (`rtl8xxxu_read_efuse8`),
+ * and what is read is not the map but a log of writes to it: a header
+ * saying which 8-byte section and which of its four words follow, then
+ * those words (`rtl8xxxu_read_efuse`). This turns that log into the map,
+ * fed one byte at a time, so the driver reads only as far as the log goes.
+ */
+#define RTL_EFUSE_MAP_BYTES  512u   /* EFUSE_MAP_LEN */
+#define RTL_EFUSE_PHYS_BYTES 512u   /* EFUSE_REAL_CONTENT_LEN_8723A: where a
+                                     * header is no longer looked for */
+
+struct rtl_efuse_walk {
+    uint8_t  map[RTL_EFUSE_MAP_BYTES];   /* 0xFF where nothing was written */
+    unsigned at;                /* the physical address to read next */
+    unsigned state;
+    unsigned offset;            /* the section, in 8-byte units */
+    unsigned word;              /* 0 to 3, within the section */
+    unsigned map_at;            /* where the next byte goes */
+    uint8_t  mask;              /* a set bit is a word not present */
+};
+
+/* Ready to be fed from physical address 0. */
+void rtl_efuse_begin(struct rtl_efuse_walk *w);
+
+/* The byte read at `w->at`: 1 to be fed the next, 0 when the map is
+ * whole, RTL_ERR_MALFORMED for a section past the map's end (Linux's
+ * "efuse corrupt!"). */
+int rtl_efuse_feed(struct rtl_efuse_walk *w, uint8_t byte);
+
+/* What the 8188E's map says (`struct rtl8188eu_efuse`, `rtl8188eu_parse_efuse`). */
+struct rtl_efuse_8188e {
+    uint8_t mac[6];             /* mac_addr, 0xD7 */
+    uint8_t cck_base[6];        /* tx_power_index_A.cck_base, 0x10 */
+    uint8_t ht40_base[5];       /* tx_power_index_A.ht40_base, 0x16 */
+    uint8_t channel_plan;       /* 0xB8 */
+    uint8_t crystal_cap;        /* xtal_k & 0x3F, 0xB9 */
+    uint8_t thermal_meter;      /* 0xBA */
+};
+
+/* RTL_ERR_SIGNATURE unless rtl_id is 0x8129. */
+int rtl_efuse_parse_8188e(const uint8_t map[RTL_EFUSE_MAP_BYTES],
+                          struct rtl_efuse_8188e *out);
+
+/*--------------------------------------------------- the radio's registers */
+
+/*
+ * The RF chip's 20-bit registers are written by one baseband write, the
+ * register in bits 20-27 and the value in 0-19, to REG_FPGA0_XA_LSSI_PARM
+ * (`rtl8xxxu_write_rfreg`), and read back through REG_FPGA0_XA_HSSI_PARM2
+ * (`rtl8xxxu_read_rfreg`).
+ */
+uint32_t rtl_lssi_word(uint8_t reg, uint32_t value);
+
+/* The two the radio is tuned by (`rtl8188eu_config_channel` at 20 MHz):
+ * RF6052_REG_MODE_AG with its channel field replaced, then with its
+ * bandwidth bits set to 20 MHz. */
+uint32_t rtl_rf_channel(uint32_t mode_ag, unsigned channel);
+uint32_t rtl_rf_bw20(uint32_t mode_ag);
+
+/* The 2.4 GHz channels these chips tune to: 1 to 14. */
+bool rtl_channel_valid(unsigned channel);
+
+/* A table entry that is a pause rather than a register
+ * (`rtl8xxxu_init_rf_regs`: 0xFE 50 ms ... 0xF9 1 us), in microseconds;
+ * 0 for a register. */
+unsigned rtl_rf_delay_us(uint8_t reg);
+
+/*------------------------------------------------------- transmit power */
+
+/* What `rtl8188f_set_tx_power`, which the 8188E uses, writes for a channel:
+ * one power index for CCK, one for OFDM and one for HT, each the base the
+ * efuse gives the channel's group. The 8188E's efuse carries no OFDM or
+ * HT20 difference that Linux reads, so those two are the HT40 base. */
+struct rtl_tx_power {
+    uint8_t cck, ofdm, mcs;
+};
+
+int rtl_tx_power_8188e(const struct rtl_efuse_8188e *e, unsigned channel,
+                       struct rtl_tx_power *out);
+
+/*----------------------------------------------- the transmit page table */
+
+/*
+ * The chip's transmit buffer is a linked list of pages, written once at
+ * start by REG_LLT_INIT (`rtl8xxxu_init_llt_table`): each of the
+ * `tx_pages` points at the next, the last at 0xFF; the pages after it are
+ * a ring of their own for receiving, the last pointing back at the first.
+ */
+unsigned rtl_llt_count(const struct rtl_chip_info *info);
+bool rtl_llt_entry(const struct rtl_chip_info *info, unsigned n,
+                   uint8_t *address, uint8_t *data);
+uint32_t rtl_llt_word(uint8_t address, uint8_t data);   /* LLT_OP_WRITE | ... */
+
+/*------------------------------------------------------------- queues */
+
+/*
+ * Which bulk OUT endpoint each queue's frames go down, and how the chip's
+ * pages are shared between them, from how many OUT endpoints the
+ * interface has: `rtl8xxxu_config_endpoints_no_sie`,
+ * `rtl8xxxu_init_queue_reserved_page` and `rtl8xxxu_init_queue_priority`.
+ */
+struct rtl_queue_plan {
+    unsigned tx_eps;            /* ep_tx_count: 1 to 3 */
+    bool     high, normal, low; /* ep_tx_high_queue, _normal_, _low_ */
+    uint32_t rqpn_npq;          /* REG_RQPN_NPQ */
+    uint32_t rqpn;              /* REG_RQPN, RQPN_LOAD with it */
+    uint32_t trxdma;            /* ORed into REG_TRXDMA_CTRL's low 3 bits */
+    bool     trxdma_wide;       /* the 8192F's: written 32 bits wide */
+    uint8_t  ep_vo, ep_vi, ep_be, ep_bk, ep_mgnt, ep_high;  /* out_ep[] index */
+};
+
+int rtl_queue_plan(const struct rtl_chip_info *info, unsigned out_eps,
+                   struct rtl_queue_plan *out);
+
+/* The index of the OUT endpoint a frame in `queue` (RTL_QUEUE_*) goes down. */
+unsigned rtl_queue_endpoint(const struct rtl_queue_plan *p, unsigned queue);
+
+/*----------------------------------------------------- keys in the chip */
+
+/* The low nibble of the 00-0F-AC cipher suite, which is the CAM's cipher
+ * field (`rtl8xxxu_cam_write`: "a bit of a hack"). */
+#define RTL_CIPHER_WEP40    1u
+#define RTL_CIPHER_TKIP     2u
+#define RTL_CIPHER_CCMP     4u
+#define RTL_CIPHER_WEP104   5u
+
+#define RTL_CAM_SLOTS       32u     /* max_sec_cam_num */
+
+/* One key, as the six REG_CAM_WRITE and REG_CAM_CMD pairs that put it in
+ * slot `slot`, in Linux's order (the word with the valid bit last). */
+struct rtl_cam_write {
+    uint32_t data;              /* REG_CAM_WRITE */
+    uint32_t cmd;               /* REG_CAM_CMD */
+};
+
+int rtl_cam_entry(unsigned slot, unsigned cipher, unsigned key_index, bool pairwise,
+                  const uint8_t mac[6], const uint8_t key[16],
+                  struct rtl_cam_write out[6]);
+
+/*------------------------------------------------- the init tables */
+
+struct rtl_reg8  { uint16_t reg; uint8_t  val; };
+struct rtl_reg32 { uint16_t reg; uint32_t val; };
+struct rtl_rfreg { uint8_t  reg; uint32_t val; };
+
+/*
+ * What a chip's MAC, baseband and radio are set to before anything else,
+ * as Linux carries them for the 8188E (`rtl8188e_mac_init_table`,
+ * `rtl8188eu_phy_init_table`, `rtl8188e_agc_table`,
+ * `rtl8188eu_radioa_init_table`), without their end markers. False for a
+ * chip whose tables this file does not carry yet: the 8192F.
+ */
+struct rtl_tables {
+    const struct rtl_reg8  *mac;   size_t mac_count;
+    const struct rtl_reg32 *phy;   size_t phy_count;
+    const struct rtl_reg32 *agc;   size_t agc_count;
+    const struct rtl_rfreg *radio; size_t radio_count;
+};
+
+bool rtl_init_tables(enum rtl_chip chip, struct rtl_tables *out);
 
 #endif

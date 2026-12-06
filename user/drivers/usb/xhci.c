@@ -99,6 +99,8 @@
 #include "hciring.h"
 #include "ended.h"
 #include "padring.h"
+#include "../net/rtl8xxxu.h"
+#include "servers/wifi/ieee80211.h"
 
 /* Capability registers, from the start of the BAR: Table 5-9. */
 #define CAP_LENGTH_VERSION  0x00u   /* CAPLENGTH 7:0, HCIVERSION 31:16 (BCD) */
@@ -1241,6 +1243,11 @@ static bool is_midi(const struct controller *c, const uint32_t *event);
 static void take_midi(struct controller *c, const uint32_t *event);
 static void take_bt(struct controller *c, const uint32_t *event);
 static bool is_bt(const struct controller *c, const uint32_t *event);
+static bool is_bt_acl(const struct controller *c, const uint32_t *event);
+
+/* A Realtek Wi-Fi chip's bulk IN coming back (`docs/wifi.md` W7). */
+static bool is_wifi(const struct controller *c, const uint32_t *event);
+static void take_wifi(struct controller *c, const uint32_t *event);
 
 /*
  * **A wait that goes on reading mice.** Until `c` has an event that is not a
@@ -1307,10 +1314,22 @@ static bool wait_serving(struct controller *c, unsigned long ms,
                        && owner[woke] == o;
 
             while (take_event(o, event)) {
+                /*
+                 * Every kind that arrives when the device says, not when
+                 * anything here asked, is served below and never handed to
+                 * the wait as its answer. A Bluetooth adapter's ACL data
+                 * on its bulk IN is one of them: it was missing, so an ACL
+                 * completion that came while a plug or a command waited
+                 * was taken as that wait's answer and dropped - the read
+                 * never asked again, and the HCI stack lost the link's
+                 * data (the T14). `take_bt` hands it to `take_bt_acl`.
+                 */
                 if (o == c && out != NULL && !is_report(o, event)
                     && !is_note(o, event) && !is_frame(o, event)
                     && !is_video(o, event) && !is_midi(o, event)
-                    && !is_bt(o, event) && !is_audio(o, event)) {
+                    && !is_bt(o, event) && !is_bt_acl(o, event)
+                    && !is_audio(o, event)
+                    && !is_wifi(o, event)) {
                     camera_bells(o);
                     speaker_bells(o);
                     memcpy(out, event, sizeof(event));
@@ -1324,6 +1343,7 @@ static bool wait_serving(struct controller *c, unsigned long ms,
                 take_midi(o, event);
                 take_bt(o, event);
                 take_audio(o, event);
+                take_wifi(o, event);
             }
 
             camera_bells(o);
@@ -8208,6 +8228,810 @@ static void use_audio(struct controller *c, struct device *d,
     }
 }
 
+/* ----------------------------------------------------- a Realtek Wi-Fi chip */
+
+/*
+ * **An RTL8188EUS on USB** (`docs/wifi.md` W7): the chip's half is
+ * `user/drivers/net/rtl8xxxu.c`, which knows the order of register writes
+ * and nothing of xHCI; this is the other half - the device matched, its
+ * endpoints made ready, the chip's registers reached through vendor control
+ * transfers on endpoint 0 (`struct rtl_bus`), and a read kept outstanding
+ * on its bulk IN, walked with `rtl_rx_next`.
+ *
+ * **One chip at a time**, held here rather than in a slot's table: a
+ * `struct rtl_dev` is the chip's whole state, efuse map and all, and a
+ * second dongle has nowhere to go until the radio's door (W8e) says what
+ * two radios would mean. A second is named and left alone.
+ *
+ * **The bring-up never holds the watch.** `use_wifi` makes the endpoints
+ * ready and begins it; the watch runs it a step a pass (`serve_wifi`,
+ * `struct rtl_stepper` in `rtl8xxxu.h`): at most RTL_STEP_TRANSFERS
+ * register transfers, or RTL_STEP_US once one is sent, and a pause the
+ * chip asks for is a time to come back, which the watch's wait honours.
+ * So `/Devices/blocks`, the stack's frames, Bluetooth's ring and every
+ * other endpoint are answered between steps, as they are between the
+ * sweep's tunes, which are stepped the same way. Each register transfer
+ * is one control transfer waited for in `wait_serving` - which reads every
+ * controller's events meanwhile but answers no endpoint - for as long as
+ * the chip takes, a fraction of a millisecond, and WIFI_CONTROL_MS at most
+ * for a chip that stops answering, which ends the bring-up.
+ *
+ * **The first proof, before the radio's door exists**: once up, the radio
+ * is stepped through channels 1 to 13, `WIFI_DWELL_MS` each, one channel a
+ * pass of the watch - never a sleep - and every beacon or probe response
+ * heard is read with `ieee80211_parse_beacon` and each network said once.
+ * That holds the firmware, the tables, the tuning and the receive path to
+ * the real dongle with no protocol of its own.
+ */
+#define WIFI_OUTS_MAX       3u          /* bulk OUTs: device pages 5 to 7 */
+#define WIFI_RX_BYTES       4096u       /* one read: aggregation is off */
+#define WIFI_CONTROL_MS     500u        /* RTW_USB_CONTROL_MSG_TIMEOUT */
+#define WIFI_DWELL_MS       300u        /* on each channel of the sweep */
+#define WIFI_CHANNELS       13u
+#define WIFI_HEARD_MAX      32u         /* networks said once each a sweep */
+#define DEVICE_PAGE_WIFI_IN  4u         /* its bulk IN ring */
+#define DEVICE_PAGE_WIFI_OUT 5u         /* ...and its OUT rings from here */
+
+/* The stepper's journal (`rtl8xxxu.h`): a region of its own while a
+ * bring-up or a tune runs, given back after. The model's bring-up takes
+ * about two thousand entries; a real efuse is longer, and 32 pages hold
+ * 16384. One that would need more stops and says so. */
+#define WIFI_JOURNAL_PAGES  32u
+
+struct wifi_usb {
+    bool              on;               /* configured; the slot is ours */
+    bool              stepping;         /* a bring-up or a tune under way */
+    bool              up;               /* the bring-up answered RTL_OK */
+    bool              receiving;        /* a read is out on the bulk IN */
+    struct controller *c;
+    unsigned          slot;
+    unsigned          port;
+    uint16_t          vendor, product;
+    unsigned          in_dci;
+    unsigned          outs;
+    unsigned          out_dci[WIFI_OUTS_MAX];
+    struct ring       in;
+    struct ring       out[WIFI_OUTS_MAX];
+    long              rx_cap;           /* the read's page, its own region */
+    uint8_t          *rx;
+    uint64_t          rx_bus;
+    unsigned long     last_io;          /* the counter at the last transfer */
+    unsigned long     refused;          /* control transfers that failed */
+    struct device     dev;
+    struct rtl_dev    rtl;
+    struct rtl_stepper stepper;
+    struct rtl_journal *journal;        /* mapped while stepping, or NULL */
+    long              journal_cap;
+    uint64_t          wake_us;          /* the stepper's time to come back */
+    unsigned long     began;            /* the counter when the bring-up began */
+    struct rtl_rx_ctx rx_ctx;
+
+    /* The sweep: the channel tuned, 0 before and WIFI_CHANNELS + 1 after. */
+    unsigned          channel;
+    unsigned long     dwell_from;
+    uint8_t           heard[WIFI_HEARD_MAX][IEEE80211_ADDR];
+    unsigned          nheard;
+    unsigned long     frames, mgmt, beacons, crc_errors, walk_errors;
+};
+
+static struct wifi_usb wifi;
+
+static bool is_wifi(const struct controller *c, const uint32_t *event)
+{
+    unsigned slot = TRB_SLOT_OF(event[3]);
+
+    return TRB_TYPE_OF(event[3]) == TRB_TRANSFER && wifi.on
+        && wifi.receiving && wifi.c == c && slot == wifi.slot
+        && TRB_ENDPOINT_OF(event[3]) == wifi.in_dci;
+}
+
+/* "port 3: rtl8xxxu: " - the start of every line about the chip. */
+static void wifi_about(struct say_line *line)
+{
+    about(line, wifi.c);
+    say_text(line, " port ");
+    say_dec(line, wifi.port);
+    say_text(line, ": rtl8xxxu: ");
+}
+
+static void wifi_mac(struct say_line *line, const uint8_t *mac)
+{
+    unsigned i;
+
+    for (i = 0; i < 6u; i++) {
+        if (i != 0) {
+            say_text(line, ":");
+        }
+        say_hex(line, mac[i], 2);
+    }
+}
+
+/* The bus `rtl8xxxu.c` drives the chip through (`struct rtl_bus`): a read
+ * is a vendor IN request, its setup stage `rtl_reg_setup`'s, `control_in`'s
+ * three stages with Linux's timeout for the chip. A refused one
+ * halts endpoint 0 on the controller's side, which is made usable again
+ * before the next, as the speaker's is. */
+static int wifi_read(void *ctx, uint16_t addr, uint8_t *buf, unsigned length)
+{
+    struct wifi_usb *w = ctx;
+    struct rtl_setup s;
+    bool ok;
+
+    if (rtl_reg_setup(false, addr, length, &s) != RTL_OK) {
+        return -1;
+    }
+
+    memset(w->dev.buffer, 0, length);
+    (void)ring_push(&w->dev.ep0, (uint32_t)s.request_type
+                                 | (uint32_t)s.request << 8
+                                 | (uint32_t)s.value << 16,
+                    s.index | ((uint32_t)s.length << 16), 8u,
+                    TRB_TYPE(TRB_SETUP) | TRB_IDT | TRB_TRT_IN);
+    (void)ring_push(&w->dev.ep0, (uint32_t)w->dev.buffer_bus,
+                    (uint32_t)(w->dev.buffer_bus >> 32), length,
+                    TRB_TYPE(TRB_DATA) | TRB_DIR_IN);
+    ok = control_wait(w->c, &w->dev,
+                      ring_push(&w->dev.ep0, 0, 0, 0,
+                                TRB_TYPE(TRB_STATUS) | TRB_IOC),
+                      WIFI_CONTROL_MS);
+    w->last_io = kosmos_ticks();
+
+    if (!ok) {
+        w->refused++;
+        ep0_recover(w->c, &w->dev);
+        return -1;
+    }
+
+    memcpy(buf, w->dev.buffer, length);
+    return 0;
+}
+
+/* A write: a vendor OUT request, `control_out`'s three stages with Linux's
+ * timeout for the chip. A firmware block is 196 bytes, so its data stage
+ * is several packets of 64; one Data TRB carries them all (4.11.2.2). */
+static int wifi_write(void *ctx, uint16_t addr, const uint8_t *buf,
+                      unsigned length)
+{
+    struct wifi_usb *w = ctx;
+    struct device *d = &w->dev;
+    struct rtl_setup s;
+    uint64_t status;
+    bool ok;
+
+    if (rtl_reg_setup(true, addr, length, &s) != RTL_OK || length > PAGE) {
+        return -1;
+    }
+
+    memcpy(d->buffer, buf, length);
+
+    (void)ring_push(&d->ep0, (uint32_t)s.request_type
+                             | (uint32_t)s.request << 8
+                             | (uint32_t)s.value << 16,
+                    s.index | ((uint32_t)s.length << 16), 8u,
+                    TRB_TYPE(TRB_SETUP) | TRB_IDT | (2u << 16));
+    (void)ring_push(&d->ep0, (uint32_t)d->buffer_bus,
+                    (uint32_t)(d->buffer_bus >> 32), length,
+                    TRB_TYPE(TRB_DATA));
+    status = ring_push(&d->ep0, 0, 0, 0,
+                       TRB_TYPE(TRB_STATUS) | TRB_DIR_IN | TRB_IOC);
+
+    ok = control_wait(w->c, d, status, WIFI_CONTROL_MS);
+    w->last_io = kosmos_ticks();
+
+    if (!ok) {
+        w->refused++;
+        ep0_recover(w->c, d);
+        return -1;
+    }
+
+    return 0;
+}
+
+/* The time, in microseconds, the stepper measures its pauses with. */
+static uint64_t wifi_now_us(void *ctx)
+{
+    (void)ctx;
+    return (uint64_t)kosmos_ticks() * 1000000u / counter_hz;
+}
+
+/*
+ * A pause in one of the chip's whole calls - join, keys, stop, none of
+ * which this driver makes yet; the bring-up and the tunes are stepped and
+ * never come here. Over already if the time has passed since the last
+ * transfer; otherwise a `wait_serving`, which reads every other device
+ * meanwhile and is a tick at the shortest. Never a spin.
+ */
+static void wifi_pause(void *ctx, unsigned us)
+{
+    struct wifi_usb *w = ctx;
+    unsigned long need = (unsigned long)(((uint64_t)us * counter_hz
+                                          + 999999u) / 1000000u);
+
+    if (kosmos_ticks() - w->last_io >= need) {
+        return;
+    }
+
+    (void)wait_serving(w->c, (us + 999u) / 1000u, NULL);
+    w->last_io = kosmos_ticks();
+}
+
+/* One read out on the bulk IN, for whatever the chip hears next. */
+static void wifi_ask(void)
+{
+    if (!wifi.on || !wifi.up || wifi.receiving) {
+        return;
+    }
+
+    wifi.receiving = true;
+    (void)ring_push(&wifi.in, (uint32_t)wifi.rx_bus,
+                    (uint32_t)(wifi.rx_bus >> 32), WIFI_RX_BYTES,
+                    TRB_TYPE(TRB_NORMAL) | TRB_ISP | TRB_IOC);
+    mmio_write32(wifi.c->doorbells + 4u * wifi.slot, wifi.in_dci);
+}
+
+/* A beacon or a probe response heard during the sweep, said once a sweep
+ * for each network: its name, address, channel and signal. */
+static void wifi_heard(const uint8_t *frame, unsigned length, int rssi)
+{
+    struct ieee80211_bss bss;
+    struct say_line line;
+    char name[IEEE80211_SSID_MAX + 1];
+    unsigned i;
+
+    if (ieee80211_parse_beacon(frame, length, rssi, &bss) != IEEE80211_OK) {
+        return;
+    }
+
+    wifi.beacons++;
+
+    for (i = 0; i < wifi.nheard; i++) {
+        if (memcmp(wifi.heard[i], bss.bssid, IEEE80211_ADDR) == 0) {
+            return;
+        }
+    }
+
+    if (wifi.nheard == WIFI_HEARD_MAX) {
+        return;
+    }
+
+    memcpy(wifi.heard[wifi.nheard++], bss.bssid, IEEE80211_ADDR);
+
+    for (i = 0; i < bss.ssid_length && i < IEEE80211_SSID_MAX; i++) {
+        uint8_t ch = bss.ssid[i];
+
+        name[i] = ch >= 0x20u && ch < 0x7Fu ? (char)ch : '?';
+    }
+    name[i] = '\0';
+
+    wifi_about(&line);
+    say_text(&line, "channel ");
+    say_dec(&line, wifi.channel);
+    say_text(&line, ": ");
+    say_text(&line, bss.hidden || bss.ssid_length == 0 ? "(hidden)" : name);
+    say_text(&line, " ");
+    wifi_mac(&line, bss.bssid);
+    if (bss.channel != 0 && bss.channel != wifi.channel) {
+        say_text(&line, " (its channel ");
+        say_dec(&line, bss.channel);
+        say_text(&line, ")");
+    }
+    say_text(&line, " ");
+    if (rssi < 0) {
+        say_text(&line, "-");
+        say_dec(&line, (unsigned long)-rssi);
+    } else {
+        say_dec(&line, (unsigned long)rssi);
+    }
+    say_text(&line, " dBm");
+    say_send(console, &line);
+}
+
+/*
+ * **What the chip heard**, a bulk IN completion walked packet by packet
+ * (`rtl_rx_next`), and the next read out. A frame with a bad CRC is
+ * counted and dropped; reports from the chip's processor - TX reports and
+ * C2H, which feed the 8188E's rate adaptation, not yet ported - are
+ * dropped. A read that failed leaves the bulk IN alone until the dongle is
+ * plugged in again, as a Bluetooth adapter's does.
+ */
+static void take_wifi(struct controller *c, const uint32_t *event)
+{
+    struct say_line line;
+    struct rtl_rx_walk walk;
+    struct rtl_rx rx;
+    uint32_t code, left;
+    unsigned got;
+    int r;
+
+    if (!is_wifi(c, event)) {
+        return;
+    }
+
+    wifi.receiving = false;
+    code = TRB_CODE_OF(event[2]);
+    left = TRB_LEFT_OF(event[2]);
+
+    if (code != CC_SUCCESS && code != CC_SHORT_PACKET) {
+        wifi_about(&line);
+        say_text(&line, "a read failed: ");
+        say_text(&line, completion_name(code));
+        say_text(&line, " (");
+        say_dec(&line, code);
+        say_text(&line, "); nothing is read from it until it is plugged in "
+                        "again");
+        say_send(console, &line);
+        return;
+    }
+
+    got = left < WIFI_RX_BYTES ? WIFI_RX_BYTES - left : 0u;
+    memset(&walk, 0, sizeof(walk));
+
+    while ((r = rtl_rx_next(&wifi.rx_ctx, wifi.rx, got, &walk, &rx)) == 1) {
+        const uint8_t *frame = wifi.rx + rx.payload_at;
+
+        if (rx.kind != RTL_RX_FRAME || rx.report != 0) {
+            continue;
+        }
+
+        wifi.frames++;
+
+        if (rx.crc_error) {
+            wifi.crc_errors++;
+            continue;
+        }
+
+        /* A management frame: type 0 in Frame Control's bits 2-3. */
+        if (rx.length >= 2u && (frame[0] & 0x0Cu) == 0u) {
+            wifi.mgmt++;
+
+            if (wifi.channel >= 1u && wifi.channel <= WIFI_CHANNELS) {
+                wifi_heard(frame, rx.length, rx.has_rssi ? rx.rssi : 0);
+            }
+        }
+    }
+
+    if (r < 0) {
+        wifi.walk_errors++;
+    }
+
+    wifi_ask();
+}
+
+static void wifi_bringup(struct say_line *line);
+
+/*
+ * **The dongle made ready**, in the order every adapter here is (4.3.5):
+ * its bulk endpoints' contexts, Configure Endpoint, SET_CONFIGURATION; then
+ * the chip's bring-up asked of the watch. False when it is not one, so the
+ * other kinds are tried.
+ */
+static bool use_wifi(struct controller *c, struct device *d,
+                     const uint8_t *config, unsigned total,
+                     struct say_line *line)
+{
+    uintptr_t page = PAGE_DEVICES + (d->slot - 1u) * PAGES_A_DEVICE;
+    struct rtl_chip_info info;
+    struct usb_vendor_bulk eps;
+    uint32_t done[4];
+    uint32_t *icc, *slot;
+    unsigned last, i;
+    long region, mapped, bus;
+
+    if (!rtl_chip_from_usb(c->vendor[d->slot], c->product[d->slot], &info)) {
+        return false;
+    }
+
+    usb_decode_vendor_bulk(config, total, &eps);
+
+    if (!eps.ok) {
+        return false;
+    }
+
+    c->kind_of[d->slot] = USB_KIND_NETWORK;
+    c->class_of[d->slot][0] = 0xFFu;
+    c->class_of[d->slot][1] = 0xFFu;
+    c->class_of[d->slot][2] = 0xFFu;
+
+    about(line, c);
+    say_text(line, " port ");
+    say_dec(line, d->port);
+    say_text(line, ": rtl8xxxu: a Realtek ");
+    say_text(line, info.name);
+    say_text(line, " Wi-Fi chip");
+
+    if (wifi.on) {
+        say_text(line, "; left alone, another is in use");
+        say_send(console, line);
+        return true;
+    }
+
+    if (eps.bulk_in == 0u || eps.outs == 0u || eps.more_outs
+        || eps.outs > WIFI_OUTS_MAX) {
+        say_text(line, eps.more_outs || eps.outs > WIFI_OUTS_MAX
+                       ? "; more bulk OUTs than this driver keeps rings for"
+                       : "; without the bulk IN and OUT it needs");
+        say_text(line, "; not driven");
+        say_send(console, line);
+        return true;
+    }
+
+    region = kosmos_mem_create_flags(1, MEM_CONTIGUOUS);
+    mapped = region < 0 ? region : kosmos_mem_map(region);
+    bus = mapped < 0 ? mapped : kosmos_mem_phys(region);
+
+    if (region < 0 || mapped < 0 || bus <= 0
+        || (!c->ac64 && (uint64_t)bus + PAGE > 0x100000000ull)) {
+        if (mapped >= 0 && region >= 0) {
+            (void)kosmos_share_unmap((unsigned long)mapped, 1);
+        }
+        if (region >= 0) {
+            (void)kosmos_cap_drop(region);
+        }
+        say_text(line, "; no page for what it hears; not driven");
+        say_send(console, line);
+        return true;
+    }
+
+    memset(&wifi, 0, sizeof(wifi));
+    wifi.c = c;
+    wifi.dev = *d;
+    d = &wifi.dev;                      /* the kept device, from here on */
+    wifi.slot = d->slot;
+    wifi.port = d->port;
+    wifi.vendor = c->vendor[d->slot];
+    wifi.product = c->product[d->slot];
+    wifi.rx_cap = region;
+    wifi.rx = (uint8_t *)(uintptr_t)mapped;
+    wifi.rx_bus = (uint64_t)bus;
+    wifi.in_dci = 2u * eps.bulk_in + 1u;
+    wifi.outs = eps.outs;
+    last = wifi.in_dci;
+
+    ring_start(&wifi.in,
+               (uint32_t *)(c->mem + (page + DEVICE_PAGE_WIFI_IN) * PAGE),
+               c->bus + (page + DEVICE_PAGE_WIFI_IN) * PAGE);
+
+    icc = context(c, d->input, 0);
+    slot = context(c, d->input, 1);
+    icc[0] = 0;
+    icc[1] = 1u | (1u << wifi.in_dci);
+
+    bt_endpoint(c, d, wifi.in_dci, EP_TYPE_BULK_IN, eps.bulk_in_packet, 0,
+                &wifi.in);
+
+    for (i = 0; i < eps.outs; i++) {
+        uintptr_t at = page + DEVICE_PAGE_WIFI_OUT + i;
+
+        wifi.out_dci[i] = 2u * eps.bulk_out[i];
+        ring_start(&wifi.out[i], (uint32_t *)(c->mem + at * PAGE),
+                   c->bus + at * PAGE);
+        bt_endpoint(c, d, wifi.out_dci[i], EP_TYPE_BULK_OUT,
+                    eps.bulk_out_packet[i], 0, &wifi.out[i]);
+        icc[1] |= 1u << wifi.out_dci[i];
+        if (wifi.out_dci[i] > last) {
+            last = wifi.out_dci[i];
+        }
+    }
+
+    slot[0] = (slot[0] & ~(0x1Fu << 27)) | (last << 27);
+
+    if (!command(c, (uint32_t)d->input_bus, (uint32_t)(d->input_bus >> 32),
+                 TRB_TYPE(TRB_CONFIGURE) | TRB_SLOT(d->slot), done)) {
+        say_send(console, line);
+        say_failure(c, d->port, "Configure Endpoint",
+                    "; the Wi-Fi chip is not driven", line);
+        (void)kosmos_share_unmap((unsigned long)mapped, 1);
+        (void)kosmos_cap_drop(region);
+        memset(&wifi, 0, sizeof(wifi));
+        return true;
+    }
+
+    if (!control_nodata(c, d, SET_CONFIGURATION, eps.configuration, 0)) {
+        say_send(console, line);
+        say_failure(c, d->port, "SET_CONFIGURATION",
+                    "; the Wi-Fi chip is not driven", line);
+        (void)kosmos_share_unmap((unsigned long)mapped, 1);
+        (void)kosmos_cap_drop(region);
+        memset(&wifi, 0, sizeof(wifi));
+        return true;
+    }
+
+    wifi.on = true;
+    c->driven_of[d->slot] = true;
+
+    say_text(line, ", ");
+    say_hex(line, wifi.vendor, 4);
+    say_text(line, ":");
+    say_hex(line, wifi.product, 4);
+    say_text(line, ": interface ");
+    say_dec(line, eps.interface);
+    say_text(line, ", bulk IN ");
+    say_dec(line, eps.bulk_in);
+    say_text(line, " and ");
+    say_dec(line, eps.outs);
+    say_text(line, eps.outs == 1u ? " bulk OUT" : " bulk OUTs");
+    say_text(line, "; brought up in steps");
+    say_send(console, line);
+    wifi_bringup(line);
+    return true;
+}
+
+/* The journal's region, mapped for a stepper and given back after. */
+static bool wifi_journal(void)
+{
+    long region, mapped;
+
+    if (wifi.journal != NULL) {
+        return true;
+    }
+
+    region = kosmos_mem_create(WIFI_JOURNAL_PAGES);
+    mapped = region < 0 ? region : kosmos_mem_map(region);
+
+    if (region < 0 || mapped < 0) {
+        if (region >= 0) {
+            (void)kosmos_cap_drop(region);
+        }
+        return false;
+    }
+
+    wifi.journal_cap = region;
+    wifi.journal = (struct rtl_journal *)(uintptr_t)mapped;
+    return true;
+}
+
+/* Unmapped before the capability goes, as `stick_release_buffer` does. */
+static void wifi_journal_free(void)
+{
+    if (wifi.journal != NULL) {
+        (void)kosmos_share_unmap((unsigned long)(uintptr_t)wifi.journal,
+                                 WIFI_JOURNAL_PAGES);
+        (void)kosmos_cap_drop(wifi.journal_cap);
+        wifi.journal = NULL;
+    }
+}
+
+#define WIFI_JOURNAL_ENTRIES \
+    ((unsigned)(WIFI_JOURNAL_PAGES * PAGE / sizeof(struct rtl_journal)))
+
+/*
+ * **The bring-up begun** (`rtl_stepper_begin`: the probe, then the start
+ * with linux-firmware's file from the image). Nothing is sent here; the
+ * watch's next pass takes the first step.
+ */
+static void wifi_bringup(struct say_line *line)
+{
+    struct rtl_bus bus = { &wifi, wifi_read, wifi_write, wifi_pause,
+                           wifi_now_us };
+    const uint8_t *fw = NULL;
+    size_t fw_bytes = 0;
+    struct rtl_chip_info info;
+
+    if (rtl_chip_from_usb(wifi.vendor, wifi.product, &info)
+        && info.firmware != NULL) {
+        fw = firmware_find(info.firmware, &fw_bytes);
+    }
+
+    if (fw == NULL || !wifi_journal()) {
+        wifi_about(line);
+        say_text(line, fw == NULL ? "no firmware file for it in the image"
+                                  : "no room for its journal");
+        say_text(line, "; not driven");
+        say_send(console, line);
+        return;
+    }
+
+    wifi.began = kosmos_ticks();
+    wifi.wake_us = 0;
+    rtl_stepper_begin(&wifi.stepper, &wifi.rtl, &bus, wifi.vendor,
+                      wifi.product, wifi.outs, fw, fw_bytes, wifi.journal,
+                      WIFI_JOURNAL_ENTRIES, wifi_now_us(NULL));
+    wifi.stepping = true;
+}
+
+/* The bring-up ended: one line either way, and the first read out. */
+static void wifi_brought_up(int r, struct say_line *line)
+{
+    const struct rtl_stepper *st = &wifi.stepper;
+    unsigned long ms = (unsigned long)((uint64_t)(kosmos_ticks() - wifi.began)
+                                       * 1000u / counter_hz);
+
+    wifi_about(line);
+
+    if (r != RTL_OK) {
+        say_text(line, "stopped at ");
+        say_text(line, rtl_stage_name(wifi.rtl.stage));
+        say_text(line, " (");
+        if (r < 0) {
+            say_text(line, "-");
+            say_dec(line, (unsigned long)-r);
+        } else {
+            say_dec(line, (unsigned long)r);
+        }
+        say_text(line, r == RTL_ERR_REPLAY ? ", the journal disagreed"
+                       : r == RTL_ERR_TOO_BIG ? ", the journal is full"
+                       : wifi.rtl.io_failed ? ", a transfer failed" : "");
+        say_text(line, ") after ");
+        say_dec(line, ms);
+        say_text(line, " ms, ");
+        say_dec(line, wifi.refused);
+        say_text(line, " transfers refused; not driven");
+        say_send(console, line);
+        return;
+    }
+
+    wifi.up = true;
+    rtl_dev_rx_ctx(&wifi.rtl, &wifi.rx_ctx);
+
+    say_text(line, wifi.rtl.info.name);
+    say_text(line, " up, MAC ");
+    wifi_mac(line, wifi.rtl.mac);
+    say_text(line, ", firmware ");
+    say_dec(line, wifi.rtl.fw.version);
+    say_text(line, ".");
+    say_dec(line, wifi.rtl.fw.subversion);
+    say_text(line, ", cut ");
+    say_dec(line, wifi.rtl.chip_cut);
+    say_text(line, ", in ");
+    say_dec(line, ms);
+    say_text(line, " ms: ");
+    say_dec(line, st->steps);
+    say_text(line, " steps, ");
+    say_dec(line, st->done);
+    say_text(line, " entries, at most ");
+    say_dec(line, st->most_sent);
+    say_text(line, " transfers a step");
+    say_send(console, line);
+
+    wifi_ask();
+}
+
+/*
+ * How long the watch may wait before the chip wants it - the stepper's
+ * wake, or the end of the sweep's dwell - in milliseconds, no more than
+ * `otherwise` and at least one.
+ */
+static unsigned long wifi_wait_ms(unsigned long otherwise)
+{
+    unsigned long ms;
+
+    if (!wifi.on) {
+        return otherwise;
+    }
+
+    if (wifi.stepping) {
+        uint64_t now = wifi_now_us(NULL);
+
+        ms = wifi.wake_us > now
+             ? (unsigned long)((wifi.wake_us - now + 999u) / 1000u) : 1u;
+    } else if (wifi.up && wifi.channel == 0u) {
+        ms = 1u;
+    } else if (wifi.up && wifi.channel <= WIFI_CHANNELS) {
+        unsigned long passed = kosmos_ticks() - wifi.dwell_from;
+        unsigned long dwell = counter_for(WIFI_DWELL_MS);
+
+        ms = passed >= dwell ? 1u
+           : (unsigned long)((uint64_t)(dwell - passed) * 1000u / counter_hz)
+             + 1u;
+    } else {
+        return otherwise;
+    }
+
+    if (ms == 0) {
+        ms = 1u;
+    }
+    return ms < otherwise ? ms : otherwise;
+}
+
+/*
+ * **The watch's turn for the chip**: one step of the bring-up or of a
+ * tune when its time has come, or the sweep moved on a channel when the
+ * dwell on this one is over - never more than one step a pass.
+ */
+static void serve_wifi(struct say_line *line)
+{
+    uint64_t wake = 0;
+    unsigned next;
+    int r;
+
+    if (!wifi.on) {
+        return;
+    }
+
+    if (wifi.stepping) {
+        r = rtl_stepper_step(&wifi.stepper, wifi_now_us(NULL), &wake);
+
+        if (r == RTL_MORE) {
+            wifi.wake_us = wake;
+            return;
+        }
+
+        wifi.stepping = false;
+        wifi_journal_free();
+
+        if (wifi.stepper.task == RTL_TASK_BRINGUP) {
+            wifi_brought_up(r, line);
+        } else if (r != RTL_OK) {
+            wifi_about(line);
+            say_text(line, "channel ");
+            say_dec(line, wifi.channel);
+            say_text(line, " would not tune; the sweep stops");
+            say_send(console, line);
+            wifi.channel = WIFI_CHANNELS + 1u;
+        } else {
+            wifi.dwell_from = kosmos_ticks();
+        }
+        return;
+    }
+
+    if (!wifi.up || wifi.channel > WIFI_CHANNELS
+        || (wifi.channel != 0u
+            && kosmos_ticks() - wifi.dwell_from < counter_for(WIFI_DWELL_MS))) {
+        return;
+    }
+
+    next = wifi.channel + 1u;
+
+    if (next > WIFI_CHANNELS) {
+        wifi.channel = next;
+        wifi_about(line);
+        say_text(line, "swept channels 1 to 13: ");
+        say_dec(line, wifi.nheard);
+        say_text(line, wifi.nheard == 1u ? " network, " : " networks, ");
+        say_dec(line, wifi.frames);
+        say_text(line, " frames (");
+        say_dec(line, wifi.mgmt);
+        say_text(line, " management, ");
+        say_dec(line, wifi.beacons);
+        say_text(line, " beacons read, ");
+        say_dec(line, wifi.crc_errors);
+        say_text(line, " CRC errors, ");
+        say_dec(line, wifi.walk_errors);
+        say_text(line, " reads that would not walk)");
+        say_send(console, line);
+        return;
+    }
+
+    /* The tune to the next channel, stepped as the bring-up is; what is
+     * heard meanwhile is said under the channel it is going to. */
+    if (!wifi_journal()) {
+        wifi.channel = WIFI_CHANNELS + 1u;
+        return;
+    }
+
+    wifi.channel = next;
+    wifi.wake_us = 0;
+    rtl_stepper_tune(&wifi.stepper, &wifi.rtl, next, wifi.journal,
+                     WIFI_JOURNAL_ENTRIES, wifi_now_us(NULL));
+    wifi.stepping = true;
+}
+
+/* The dongle unplugged: a line, its page given back, and the chip forgotten
+ * - it lost its power with its port, so there is nothing to stop. */
+static void wifi_gone(struct controller *c, unsigned slot,
+                      struct say_line *line)
+{
+    if (!wifi.on || wifi.c != c || wifi.slot != slot) {
+        return;
+    }
+
+    wifi_about(line);
+    say_text(line, "the Wi-Fi chip gone, after ");
+    say_dec(line, wifi.frames);
+    say_text(line, " frames and ");
+    say_dec(line, wifi.nheard);
+    say_text(line, wifi.nheard == 1u ? " network heard" : " networks heard");
+    say_send(console, line);
+
+    if (wifi.rx != NULL) {
+        (void)kosmos_share_unmap((unsigned long)(uintptr_t)wifi.rx, 1);
+        (void)kosmos_cap_drop(wifi.rx_cap);
+    }
+
+    wifi_journal_free();
+    memset(&wifi, 0, sizeof(wifi));
+}
+
 /* Whether a configuration holds something `use_device` goes on to use. */
 static bool usable(enum usb_config_kind kind)
 {
@@ -8442,6 +9266,12 @@ static void use_device(struct controller *c, struct device *d,
 
         if (usable(found.kind)) {
             break;
+        }
+
+        /* A Realtek Wi-Fi chip (`docs/wifi.md` W7): by its USB id, which
+         * no other kind here answers to, and its FFh interface. */
+        if (use_wifi(c, d, d->buffer, total, line)) {
+            return;
         }
 
         usb_decode_ecm(d->buffer, total, &ecm);
@@ -9201,6 +10031,7 @@ static void detach(struct controller *c, unsigned port, struct say_line *line)
         speaker_gone(c, slot);
         midi_gone(c, slot, line);
         bluetooth_gone(c, slot, line);
+        wifi_gone(c, slot, line);
         stick_release_buffer(&c->stick[slot]);
         memset(&c->stick[slot], 0, sizeof(c->stick[slot]));
         disable_slot(c, slot);
@@ -9354,6 +10185,7 @@ static void service(struct controller *c, struct say_line *line)
         take_midi(c, trb);
         take_bt(c, trb);
         take_audio(c, trb);
+        take_wifi(c, trb);
     }
 
     camera_bells(c);
@@ -11305,7 +12137,8 @@ static void watch(struct controller *list, unsigned count,
 
         if (waited > 0) {
             woke = kosmos_irq_wait_any(lines, waited,
-                                       ticks_for(camera_wait_ms(WATCH_MS)),
+                                       ticks_for(wifi_wait_ms(
+                                           camera_wait_ms(WATCH_MS))),
                                        ends, 7u);
         }
 
@@ -11345,6 +12178,7 @@ static void watch(struct controller *list, unsigned count,
         serve_usb();
         serve_hci();
         serve_speakers(line);
+        serve_wifi(line);
     }
 }
 

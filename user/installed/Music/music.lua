@@ -35,7 +35,11 @@
 --     `why` per stream (`audio.streams()`), never this window's claim;
 --   - a cover is the kit's thumbnail of the picture inside the file
 --     (`pictures.part`, `thumb:WxH:`), decoded here as it comes into view,
---     one a pass, small.
+--     one a pass, small;
+--   - a cover found on the network is the Covers kit's (`covers.lua`,
+--     `docs/covers.md` C2 and C3): asked for only from Find covers and Find
+--     cover, looked up a step a pass on this window's clock, and picked up
+--     by the Library as it picks up `cover.jpg`.
 --
 -- **Nothing waits on a server in a paint** (`CLAUDE.md`). The library is
 -- refreshed a few files a pass, the queue fed a few milliseconds a pass,
@@ -58,6 +62,7 @@ local clock     = use("/Kosmos/Libraries/clock.lua")
 local library   = use("/Kosmos/Libraries/library.lua")
 local playqueue = use("/Kosmos/Libraries/playqueue.lua")
 local pictures  = use("/Kosmos/Libraries/pictures.lua")
+local covers    = use("/Kosmos/Libraries/covers.lua")
 local theme = ui.theme
 local L = ui.layout
 
@@ -76,6 +81,7 @@ local CARD = 150                -- an album's cover in a grid
 local BIG = 240                 -- an album's cover, opened
 local GAP = 18                  -- between two cards
 local FACE = 28                 -- an artist's face
+local BAND = 34                 -- the line under the header while covers are found
 
 --------------------------------------------------------------------------
 -- What it was asked for.
@@ -127,6 +133,10 @@ local function epoch() return (clock.now() or {}).epoch end
 --------------------------------------------------------------------------
 
 local lib = library.open{ folders = roots, tags_of = playqueue.facts, now = epoch }
+
+-- Covers from the network, only when a person asks (`covers.md`, Q1).
+local finder = covers.open{ library = lib }
+local finding = false            -- the band under the header is shown
 
 local view = "songs"             -- songs, albums, album, artists, search
 local source = "songs"           -- the sidebar's choice the songs come from
@@ -403,6 +413,25 @@ local function draw_cover(g, a, x, y, size, thumb)
 
   g:text(x + (size - gfx.measure(mark, role)) // 2, y + (size - gfx.height(role)) // 2,
          mark, 0xffffffff, nil, role)
+
+  -- **Being asked about**, striped with a spinner; **not found**, said on
+  -- the square it keeps (`covers.html`). Only on an album's own square.
+  if not (a and a.id) or size < 100 then return end
+
+  if finder:asking(a) then
+    for k = r, size - r - 1, 36 do
+      g:wash(x + k, y + r, math.min(18, size - r - k), size - 2 * r, 0x2effffff)
+    end
+
+    g:frame_round(x + size - 26, y + size - 26, 16, 16, 0x80ffffff, 16 // 2)
+    g:fill_round(x + size - 20, y + size - 26, 4, 4, 0xffffffff, 2)
+  else
+    local said_of = finder:said(a)
+
+    if said_of and said_of.state == "none" then
+      g:text(x + 8, y + size - gfx.height("ui") - 7, "Not found", 0xebffffff, nil, "ui")
+    end
+  end
 end
 
 --------------------------------------------------------------------------
@@ -681,7 +710,14 @@ function nowv:draw(g)
   local a = s and s.album_id and lib:album(s.album_id)
 
   if s then
-    draw_cover(g, a or { title = s.album or s.title }, 16, 14, 68, CARD)
+    local shown = a or { title = s.album or s.title }
+
+    -- A song on its own with a cover of its own (`covers.md`, Q3).
+    if s.found_cover and not (a and a.cover) then
+      shown = { title = s.album or s.title, cover = { path = s.found_cover } }
+    end
+
+    draw_cover(g, shown, 16, 14, 68, CARD)
   else
     g:fill_round(16, 14, 68, 68, theme.sunken, 6)
     g:line_icon(16 + 26, 14 + 26, "music", theme.text_dim)
@@ -870,6 +906,55 @@ end
 local main = ui.view{ x = SIDE, y = TOP, w = W - SIDE, h = H - TOP - NOW_H,
                       follow = { "left", "right", "top", "bottom" } }
 main.focusable = true
+
+--
+-- **The line under the header while covers are found** (`covers.html`):
+-- how far it got, the album it is asking about, and Stop. The main view
+-- moves down under it and back when it is done.
+--
+local finding_v = ui.view{ x = SIDE, y = TOP, w = W - SIDE, h = BAND, hidden = true,
+                           follow = { "left", "right", "top" } }
+local stop_btn = ui.button{ text = "Stop", name = "Stop finding covers", hidden = true }
+
+function finding_v:draw(g)
+  local p = finder:progress()
+
+  g:fill(0, 0, self.w, self.h, theme.mix(theme.window, theme.accent, 92))
+  g:fill(0, self.h - 1, self.w, 1, theme.line_soft)
+
+  local words = ("Finding covers: %d of %d"):format(math.min(p.done + 1, p.total), p.total)
+  local ty = (self.h - gfx.height("ui")) // 2
+
+  g:text(20, ty, words, theme.text_dim, nil, "ui")
+
+  local bx = 20 + gfx.measure(words, "ui") + 12
+  local bw = 160
+
+  g:fill_round(bx, self.h // 2 - 2, bw, 4, theme.track, 2)
+  g:fill_round(bx, self.h // 2 - 2, p.total > 0 and math.floor(bw * p.done / p.total) or 0, 4,
+               theme.good, 2)
+
+  if p.what then
+    g:text(bx + bw + 12, ty, ui.fitted(p.what, self.w - bx - bw - 110, "ui"), theme.text_dim, nil, "ui")
+  end
+end
+
+-- The main view under the band, or where it was.
+local function place_main()
+  local band = finding and BAND or 0
+
+  main.y = TOP + band
+  main.h = H - TOP - NOW_H - band
+  if main._insets then main._insets.top = main.y end
+
+  finding_v.hidden, stop_btn.hidden = not finding, not finding
+  finding_v.w = W - SIDE
+  stop_btn:fit()
+  stop_btn.x = W - stop_btn.w - 14
+  stop_btn.y = TOP + (BAND - stop_btn.h) // 2
+end
+
+local hover_cover = false        -- the pointer on an opened album's empty square
 
 -- The triangle is the kit's line icon: the UI font has no U+25B6, and the
 -- button said "? Play".
@@ -1074,6 +1159,17 @@ local function draw_album(g, w)
   if not a then return 0 end
 
   draw_cover(g, a, 24, 20, BIG, BIG)
+
+  -- **Find cover** over an empty square while the pointer is on it.
+  if hover_cover and not a.cover and not finder:asking(a) then
+    local words = "Find cover"
+    local pw = gfx.measure(words, "ui") + 22
+    local ph = gfx.height("ui") + 12
+    local px, py = 24 + (BIG - pw) // 2, 20 + (BIG - ph) // 2
+
+    g:fill_round(px, py, pw, ph, 0xf2ffffff, theme.radius.control)
+    g:text(px + 11, py + 6, words, 0xff1d2320, nil, "ui")
+  end
 
   local x = 24 + BIG + 26
 
@@ -1381,8 +1477,28 @@ local function current_list()
   return rows
 end
 
+-- The opened album's square, in the view's own coordinates.
+local function on_big_cover(x, y)
+  local cy = y + top
+
+  return view == "album" and opened ~= nil and x >= 24 and x < 24 + BIG and cy >= 20 and cy < 20 + BIG
+end
+
+local find_cover                 -- below, with the dots
+
 function main:mouse(action, x, y)
-  if action ~= "press" then return action == "release" or action == "move" end
+  if action == "move" then
+    local over = on_big_cover(x, y) and not opened.cover
+
+    if over ~= hover_cover then
+      hover_cover = over
+      win.dirty = true
+    end
+
+    return true
+  end
+
+  if action ~= "press" then return action == "release" end
 
   if big then
     big = false
@@ -1427,6 +1543,11 @@ function main:mouse(action, x, y)
 
     if a then open_album(a) end
   elseif view == "album" and opened then
+    if on_big_cover(x, y) and not opened.cover then
+      find_cover(opened)
+      return true
+    end
+
     if cy < 20 + gfx.height("ui") + 4 and x > 24 + BIG + 20 and x < 24 + BIG + 120 then
       choose_view("albums")
       return true
@@ -1484,6 +1605,53 @@ function main:mouse(action, x, y)
     end
   end
 
+  return true
+end
+
+-- The album under a point of the main view, wherever albums are drawn.
+local function album_at(x, y)
+  local cy = y + top
+
+  if view == "albums" then return card_at(albums, x, cy, TOOLBAR + 6, main.w) end
+  if view == "album" and on_big_cover(x, y) then return opened end
+
+  if view == "artists" and artist_on and x >= ARTIST_LIST then
+    local list = {}
+
+    for _, al in ipairs(artist_on.albums) do list[#list + 1] = al end
+    for _, al in ipairs(artist_on.appears_on) do list[#list + 1] = al end
+
+    return card_at(list, x - ARTIST_LIST, y, 18 + gfx.height("title") + gfx.height("ui") + 20,
+                   main.w - ARTIST_LIST)
+  end
+
+  if view == "search" and found and #found.albums > 0 then
+    return card_at(found.albums, x, cy, 38, main.w, 120)
+  end
+
+  return nil
+end
+
+local remove_cover               -- below, with the dots
+
+--
+-- **An album's right click** (`covers.html`): Find cover when it has none
+-- or only a found one, Remove cover when the one it has was found here.
+-- Choose picture... is C4's, and is not offered until it does something.
+--
+function main:on_context(x, y)
+  local a = album_at(x, y)
+
+  if not a then return false end
+
+  local found_one = a.cover and a.cover.found
+  local items = {
+    { text = "Find cover", disabled = a.cover ~= nil and not found_one,
+      on_choose = function() find_cover(a) end },
+    { text = "Remove cover", disabled = not found_one, on_choose = function() remove_cover(a) end },
+  }
+
+  win:open_menu(win.origin_x + self.x + x, win.origin_y + self.y + y, items)
   return true
 end
 
@@ -1547,19 +1715,19 @@ function place_buttons()
     local x = SIDE + 24 + BIG + 26
     -- Below the facts line (at + 8, a line of "ui" tall) with room to
     -- breathe: at + 22 the buttons sat on its last two pixels.
-    local y = TOP - top + 40 + gfx.height("title") + gfx.height("text") + 8
+    local y = main.y - top + 40 + gfx.height("title") + gfx.height("text") + 8
               + gfx.height("ui") + 10
 
     play_btn.x, play_btn.y = x, y
     shuffle_btn.x, shuffle_btn.y = x + play_btn.w + 10, y
 
     -- Scrolled off the top of the view, they are not there to press.
-    if y < TOP then play_btn.hidden, shuffle_btn.hidden = true, true end
+    if y < main.y then play_btn.hidden, shuffle_btn.hidden = true, true end
   end
 
   if view == "albums" then
-    album_sort_box.x, album_sort_box.y = SIDE + 56, TOP + 6 - top
-    if album_sort_box.y < TOP then album_sort_box.hidden = true end
+    album_sort_box.x, album_sort_box.y = SIDE + 56, main.y + 6 - top
+    if album_sort_box.y < main.y then album_sort_box.hidden = true end
   end
 end
 
@@ -1659,6 +1827,7 @@ side = ui.sidebar{ x = 0, y = TOP + 8, w = SIDE - 1, h = H - TOP - FOOT - 12 - N
 function win:on_resize(w, h)
   W, H = w, h
   place_now(w)
+  place_main()
   relayout()
 end
 
@@ -1707,6 +1876,137 @@ function show_playing()
   keep_in_view()
 end
 
+--------------------------------------------------------------------------
+-- Covers from the network (`docs/covers.md`): Find covers and Find cover
+-- begin it, the window's clock steps it, and an uncertain answer comes to
+-- a person on a sheet.
+--------------------------------------------------------------------------
+
+local function covers_began(n, what)
+  if n > 0 then
+    finding = true
+    place_main()
+    relayout()
+  end
+
+  print(("music: finding covers, %d %s"):format(n, what))
+end
+
+-- Find covers: every album with no picture that was not asked about before.
+local function find_covers()
+  covers_began(finder:find_all(lib:albums()), "to ask about")
+end
+
+-- Find cover: this album, asked again.
+function find_cover(a)
+  covers_began(finder:find(a), "for " .. tostring(a.title))
+end
+
+function remove_cover(a)
+  finder:remove(a)
+  print(("music: cover removed from %s"):format(tostring(a.title)))
+  reshow()
+end
+
+local function stop_covers()
+  finder:stop()
+  print("music: finding covers stopped")
+  win.dirty = true
+end
+
+stop_btn.on_click = stop_covers
+
+--
+-- **The candidates** (`covers.html`, *When the answer is not certain*): up
+-- to six pictures, each with the release it came from, one chosen;
+-- None of these remembered; Escape puts it away for the next time.
+--
+local sheet
+local SHEET_W, CELL, CELL_GAP = 640, 150, 18
+
+local function show_ask(ask)
+  local chosen = 1
+  local rows = (#ask.candidates + 2) // 3
+  local cell_h = CELL + 10 + 2 * gfx.height("ui")
+  local title = ask.job.kind == "song" and ("Which one is \u{201c}%s\u{201d}?"):format(ask.what)
+                or ("Which one is %s?"):format(ask.what)
+  local s = ui.sheet{ title = title, w = SHEET_W }
+
+  s:top(48)
+  s:text(ask.why)
+
+  local grid_y = 48 + 2 * (gfx.height("ui") + 3) + 6
+  local grid = ui.view{ x = 18, y = grid_y, w = SHEET_W - 36, h = rows * (cell_h + CELL_GAP) }
+  local left = (grid.w - 3 * CELL - 2 * CELL_GAP) // 2
+
+  local function cell_place(i)
+    return left + ((i - 1) % 3) * (CELL + CELL_GAP), ((i - 1) // 3) * (cell_h + CELL_GAP)
+  end
+
+  function grid:draw(g)
+    for i, c in ipairs(ask.candidates) do
+      local x, y = cell_place(i)
+
+      draw_cover(g, { title = c.title, cover = c.file and { path = c.file } or nil }, x, y, CELL, CELL)
+
+      if i == chosen then g:frame_round(x - 3, y - 3, CELL + 6, CELL + 6, theme.accent, theme.radius.control) end
+
+      local facts = { c.artist or "?" }
+
+      if c.year then facts[#facts + 1] = tostring(c.year) end
+      if c.country then facts[#facts + 1] = c.country end
+
+      g:text(x, y + CELL + 6, ui.fitted(c.title or "?", CELL, "ui"), theme.text, nil, "ui")
+      g:text(x, y + CELL + 6 + gfx.height("ui"), ui.fitted(table.concat(facts, " \u{00b7} "), CELL, "ui"),
+             theme.text_dim, nil, "ui")
+    end
+  end
+
+  function grid:mouse(action, x, y)
+    if action ~= "press" then return true end
+
+    for i in ipairs(ask.candidates) do
+      local cx, cy = cell_place(i)
+
+      if x >= cx and x < cx + CELL and y >= cy and y < cy + cell_h then
+        chosen = i
+        win.dirty = true
+      end
+    end
+
+    return true
+  end
+
+  s:put(grid)
+  s:top(grid_y + grid.h)
+  s:put(ui.label{ x = 18, y = grid_y + grid.h + 18, w = 260, h = gfx.height("ui"),
+                  text = "From MusicBrainz and the Cover Art Archive", role = "ui",
+                  color = "text_dim" })
+
+  local function close()
+    sheet = nil
+    s:close()
+    win.dirty = true
+  end
+
+  s:foot{ { "Use this cover", function()
+              print(("music: cover chosen for %s, %s"):format(ask.what,
+                    tostring(ask.candidates[chosen].title)))
+              finder:choose(ask, chosen)
+              close()
+              covers_began(1, "chosen")
+            end, true },
+          { "None of these", function()
+              print(("music: none of these for %s"):format(ask.what))
+              finder:none_of_these(ask)
+              close()
+            end } }
+
+  sheet = { view = s, ask = ask, close = close }
+  win:add(s)
+  print(("music: which one is %s? %d candidates"):format(ask.what, #ask.candidates))
+end
+
 --
 -- **The dots** (`hig.md` 4): every command Music has - the band's, the
 -- sidebar's three views, Control L and Control F - in groups, Shortcuts at
@@ -1739,6 +2039,9 @@ dots = ui.dots(function()
   items[#items + 1] = { text = "Big Spectrum", mark = big, on_choose = function() band_act("spec") end }
   items[#items + 1] = { heading = true, text = "Library" }
   items[#items + 1] = { text = "Search", hint = "Ctrl F", on_choose = function() win:focus_on(search) end }
+  items[#items + 1] = finder:busy()
+                      and { text = "Stop finding covers", on_choose = stop_covers }
+                      or { text = "Find covers", on_choose = find_covers }
   items[#items + 1] = ui.shortcuts_foot()
 
   return items
@@ -1748,6 +2051,13 @@ header.right[#header.right + 1] = dots
 header:add(dots)
 
 function win:on_key(c)
+  -- Escape puts the candidates away, unanswered: asked again next time.
+  if c == 27 and sheet then
+    finder:later(sheet.ask)
+    sheet.close()
+    return true
+  end
+
   if c == 32 then
     if q and now.song then q:toggle() else play_list(current_list(), selected) end
     win.dirty = true
@@ -1860,6 +2170,22 @@ function win:on_frame()
     changed = true
   end
 
+  -- Covers: one step of the lookup under way, a cover that arrived shown,
+  -- and the band put away when it is all done.
+  if finder:busy() then
+    finder:step()
+
+    if lib.dirty and not refreshing then reshow() end
+
+    changed = true
+  elseif finding then
+    finding = false
+    place_main()
+    reshow()
+  end
+
+  if not sheet and finder:ask() then show_ask(finder:ask()) end
+
   if q then
     q:tick()
     now = q:now()
@@ -1914,9 +2240,9 @@ function win:on_frame()
       changed = true
     end
 
-    self.poll_wait_ticks = (q.playing or refreshing or moving) and 1 or nil
+    self.poll_wait_ticks = (q.playing or refreshing or moving or finding) and 1 or nil
   else
-    self.poll_wait_ticks = refreshing and 1 or nil
+    self.poll_wait_ticks = (refreshing or finding) and 1 or nil
   end
 
   return changed
@@ -1925,8 +2251,8 @@ end
 -- A folder's pulse: what changed in it read again, a slice at a time.
 win:watch_folder(MUSIC, function() start_refresh() end)
 
-for _, v in ipairs({ side_ground, side, header, nowv, main, play_btn, shuffle_btn,
-                     album_sort_box, said_now, said_badge }) do
+for _, v in ipairs({ side_ground, side, header, nowv, main, finding_v, stop_btn, play_btn,
+                     shuffle_btn, album_sort_box, said_now, said_badge }) do
   win:add(v)
 end
 

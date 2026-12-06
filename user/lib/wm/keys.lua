@@ -231,14 +231,14 @@ return function(ctx)
   end
 
   -- What was held, and a byte after it, on to the window.
-  local function flush_held(extra)
+  local function flush_held(extra, pasting)
     local was = held_seq
 
     held_seq = nil
 
     for _, b in ipairs(was or {}) do to_focused(b) end
 
-    if extra then to_focused(extra) end
+    if extra then to_focused(extra, pasting) end
   end
 
   --
@@ -892,7 +892,10 @@ return function(ctx)
           return
         end
 
-        flush_held(c)
+        -- Control-Shift-V (`ESC [ 118 ; 6 u`, or 86 with Caps Lock): the
+        -- Terminal's paste, marked so the window may read the clipboard
+        -- (`docs/clipboard.md` C4, decision 8).
+        flush_held(c, c == 117 and (params == "118;6" or params == "86;6"))
         return
       else
         flush_held(nil)

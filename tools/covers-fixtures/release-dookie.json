@@ -1,0 +1,114 @@
+{
+ "count": 40,
+ "offset": 0,
+ "releases": [
+  {
+   "id": "52325dda-5797-49d2-ae72-49cb70c8ba47",
+   "title": "Dookie",
+   "status": "Official",
+   "release-group": {
+    "id": "314cffd4-daa5-3337-85e5-e54165a96113",
+    "primary-type": "Album"
+   },
+   "date": "1994",
+   "country": "PL",
+   "score": 100,
+   "artist-credit": [
+    {
+     "name": "Green Day",
+     "joinphrase": ""
+    }
+   ]
+  },
+  {
+   "id": "20fef8d3-72b5-369a-9712-ad0b1ee6d226",
+   "title": "Dookie",
+   "status": "Official",
+   "release-group": {
+    "id": "314cffd4-daa5-3337-85e5-e54165a96113",
+    "primary-type": "Album"
+   },
+   "date": "1994-01-28",
+   "country": "DE",
+   "score": 100,
+   "artist-credit": [
+    {
+     "name": "Green Day",
+     "joinphrase": ""
+    }
+   ]
+  },
+  {
+   "id": "a795aff7-e3ee-31bd-ba14-680e21ddaf57",
+   "title": "Dookie",
+   "status": "Official",
+   "release-group": {
+    "id": "314cffd4-daa5-3337-85e5-e54165a96113",
+    "primary-type": "Album"
+   },
+   "date": "1994-04-04",
+   "country": "AU",
+   "score": 100,
+   "artist-credit": [
+    {
+     "name": "Green Day",
+     "joinphrase": ""
+    }
+   ]
+  },
+  {
+   "id": "4216f31c-f319-4d7b-86df-9fa39db5a1fd",
+   "title": "Dookie",
+   "status": "Official",
+   "release-group": {
+    "id": "314cffd4-daa5-3337-85e5-e54165a96113",
+    "primary-type": "Album"
+   },
+   "date": "1994-06-25",
+   "country": "JP",
+   "score": 100,
+   "artist-credit": [
+    {
+     "name": "Green Day",
+     "joinphrase": ""
+    }
+   ]
+  },
+  {
+   "id": "f4e76b9a-05fe-4569-a8ef-e6840f034acb",
+   "title": "Dookie",
+   "status": "Official",
+   "release-group": {
+    "id": "314cffd4-daa5-3337-85e5-e54165a96113",
+    "primary-type": "Album"
+   },
+   "date": "1994",
+   "country": "US",
+   "score": 100,
+   "artist-credit": [
+    {
+     "name": "Green Day",
+     "joinphrase": ""
+    }
+   ]
+  },
+  {
+   "id": "fedecf52-b823-472c-9bec-1008df6f32f8",
+   "title": "Dookie",
+   "status": "Official",
+   "release-group": {
+    "id": "314cffd4-daa5-3337-85e5-e54165a96113",
+    "primary-type": "Album"
+   },
+   "date": "2023-09-29",
+   "country": "US",
+   "score": 100,
+   "artist-credit": [
+    {
+     "name": "Green Day",
+     "joinphrase": ""
+    }
+   ]
+  }
+ ]
+}

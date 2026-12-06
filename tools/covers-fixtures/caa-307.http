@@ -1,0 +1,8 @@
+HTTP/1.1 307 Temporary Redirect
+Date: Sun, 06 Dec 2026 16:15:15 GMT
+Content-Type: text/plain; charset=utf-8
+Content-Length: 141
+Location: https://archive.org/download/mbid-20fef8d3-72b5-369a-9712-ad0b1ee6d226/mbid-20fef8d3-72b5-369a-9712-ad0b1ee6d226-7378765590_thumb500.jpg
+Access-Control-Allow-Origin: *
+
+See: https://archive.org/download/mbid-20fef8d3-72b5-369a-9712-ad0b1ee6d226/mbid-20fef8d3-72b5-369a-9712-ad0b1ee6d226-7378765590_thumb500.jpg

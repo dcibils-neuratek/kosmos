@@ -24,7 +24,31 @@ the real ones; only the air is pretended.
   `fetch` reads wifisim's page over TCP - every data frame sealed and
   opened with CCMP on the way.
 
-Usage: run_wifi.py IMAGE
+**`--window` is the person's side** (`docs/wifi.md` W9a, drawn in
+`docs/wifi.html`), on a boot of the desktop with Telnet and the simulated
+radio, the windows driven by their controls' names through
+`automate.lua` and the Deskbar's arcs pressed with QEMU's pointer:
+
+  N1. **Network's Wi-Fi page** opened by its word: the three BSSs heard,
+      shown as two networks, each with its line and the lock on WPA2's.
+  N2. **The open network joined** from its row's Join, and remembered.
+  N3. **A wrong password refused, with its reason**: Join on `Kosmos WPA2`
+      opens the password sheet; the wrong one comes back to the sheet
+      with "Wrong password. Check it and try again." over the field.
+  N4. **WPA2 joined** with the right one, and remembered with its password.
+  N5. **The password in the keyring**: the page says it is kept, and
+      Passwords, through the keyring's own `manage` door, lists it.
+  N6. **Forget**: the page's Forget this network leaves it and takes the
+      entry out of the keyring; Passwords no longer lists it.
+  N7. **The arcs' list**: the Deskbar draws the arcs; a press on them opens
+      quick settings' Wi-Fi list, which joins the open network from its
+      row, and sends `Kosmos WPA2`, forgotten, to Network's password sheet.
+
+N2, N4, N5 and N6's keyring halves need the keyring's `wifi` door (W9a's
+shared change); without it the windows join and say they could not
+remember.
+
+Usage: run_wifi.py IMAGE [--window]
 """
 
 import os
@@ -257,5 +281,253 @@ def cable():
     return failed, checks
 
 
+WPRELUDE = r'''
+local auto = use("/Kosmos/Libraries/automate.lua")
+local counter_hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+local hz = (sys.info() or {}).tick_hz or 250
+
+local function try(what, ok, no)
+  print((ok and "WF ok " or "WF FAIL ") .. what .. (ok and "" or (": " .. tostring(no))))
+  return ok
+end
+
+local function show(what, text)
+  for line in (tostring(text or "") .. "\n"):gmatch("(.-)\n") do print("WFL " .. what .. " " .. line) end
+end
+
+local function until_(seconds, test)
+  local deadline = sys.ticks() + seconds * counter_hz
+  repeat
+    local v = test()
+    if v then return v end
+    sys.sleep(math.max(1, hz // 10))
+  until sys.ticks() > deadline
+end
+
+local function app(name)
+  return until_(15, function() return (auto.app(name)) end)
+end
+'''
+
+# The Network window, found, for the steps that drive it.
+NETPART = r'''
+local net = app("Network")
+if not net then print("WF FAIL Network is not open") return end
+
+local function has(words, seconds)
+  return until_(seconds or 20, function()
+    local t = net:read("Networks") or ""
+    return t:find(words, 1, true) and t
+  end)
+end
+'''
+
+
+def window_main():
+    """N1 to N7: the Network window's Wi-Fi page, its sheet, the keyring
+    and the Deskbar's arcs, against wifisim."""
+    import random
+    import run_screenshot as R
+    import run_servers as S
+
+    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    guest = S.boot(IMAGE, telnet, web,
+                   extra=["-fw_cfg", "name=opt/kosmos/wifi,string=simulated"])
+    session = None
+    failed, checks, said = [], 0, {}
+
+    def check(ok, complaint, detail=""):
+        nonlocal checks
+        checks += 1
+        if not ok:
+            failed.append(complaint + ((":\n" + detail[-1500:]) if detail else ""))
+
+    def line(pattern, mark, seconds=30):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            guest._read_available()
+            text = guest.seen[mark:]
+            m = re.search(pattern, text[:text.rfind("\n") + 1])
+            if m:
+                return m
+            time.sleep(0.2)
+        return None
+
+    def step(name, body, needs_network=True):
+        """`body` after the prelude on the machine; {what: [lines]}."""
+        script = WPRELUDE + (NETPART if needs_network else "") + body
+        session.put(script.encode(), "/Temporary/wifi-step.lua")
+        text = session.run("/Temporary/wifi-step.lua").decode(errors="replace").replace("\r", "")
+        bad = [l for l in text.splitlines() if l.startswith("WF FAIL")]
+        check(not bad, "%s: %s" % (name, "; ".join(bad)), text)
+        out = {}
+        for l in text.splitlines():
+            if l.startswith("WFL "):
+                what, _, rest = l[4:].partition(" ")
+                out.setdefault(what, []).append(rest)
+        said[name] = out
+        return out
+
+    def launch(program, argument=None):
+        body = 'local r = fs.send("/Running/wm", { type = "launch", program = %s%s })\n' % (
+            lua_string(program), (", args = " + lua_string(argument)) if argument else "")
+        session.put(body.encode(), "/Temporary/wifi-open.lua")
+        session.run("/Temporary/wifi-open.lua")
+
+    def passwords_list(mark):
+        launch("/Kosmos/Apps/passwords.lua")
+        m = line(r"passwords: sorted by last changed: ([^\r\n]*)\r?\n", mark, 30)
+        return m.group(1) if m else None
+
+    try:
+        guest.wait_for("wm: window Deskbar at ", "the bar")
+        guest.wait_for("telnetd: on port ", "telnetd listening")
+        session = S.connect(telnet)
+
+        # N1. The page, by its word, and what it heard.
+        mark = len(guest.seen)
+        launch("/Kosmos/Apps/network.lua", "wifi")
+        check(line(r"network: open on wifi,", mark), "Network did not open on its Wi-Fi page",
+              guest.seen[mark:])
+        heard = line(r"network: wifi heard (\d+), (\d+) networks: ([^\r\n]*)\r?\n", mark, 40)
+        check(heard and heard.group(1) == "3" and heard.group(2) == "2"
+              and "Kosmos WPA2" in heard.group(3) and "Kosmos Open" in heard.group(3)
+              and heard.group(3).index("Kosmos WPA2") < heard.group(3).index("Kosmos Open"),
+              "the page did not hear wifisim's three BSSs as two networks, strongest first",
+              guest.seen[mark:])
+        o = step("N1", 'show("page", has("Kosmos Open |"))\n')
+        page = "\n".join(o.get("page", []))
+        check("Kosmos WPA2 | WPA2 | channel 6 | strong | locked" in page,
+              "Kosmos WPA2 is not shown on channel 6, strong, with its lock", page)
+        check("Kosmos Open | Open: what you send can be read by others nearby | channel 1" in page
+              and "Kosmos Open | Open: what you send can be read by others nearby | channel 1 | strong | locked"
+              not in page, "Kosmos Open is not shown open, without a lock", page)
+
+        # N2. The open network, from its row.
+        mark = len(guest.seen)
+        step("N2", 'try("join", net:press("button/Join Kosmos Open"))\n'
+                   'show("page", has("joined: Kosmos Open"))\n')
+        check(line(r"network: wifi joined Kosmos Open", mark, 40), "the open network was not joined",
+              guest.seen[mark:])
+        check(line(r"network: wifi remembered Kosmos Open", mark, 10),
+              "the open network was not remembered", guest.seen[mark:])
+
+        # N3. The sheet, and a wrong password sent back to it with the reason.
+        mark = len(guest.seen)
+        step("N3", 'try("join", net:press("button/Join Kosmos WPA2"))\n'
+                   'try("sheet", until_(10, function() return net:find("field/Password") end))\n'
+                   'try("typed", net:type("Password", "not-the-password"))\n'
+                   'try("pressed", net:press("button/Join"))\n')
+        check(line(r"network: wifi password sheet for Kosmos WPA2\r?\n", mark, 10),
+              "Join on a locked network did not open the password sheet", guest.seen[mark:])
+        check(line(r"network: wifi not joined Kosmos WPA2: Wrong password\. Check it and try again\.",
+                   mark, 40), "a wrong password was not refused with its reason", guest.seen[mark:])
+        check(line(r"network: wifi password sheet for Kosmos WPA2 - Wrong password\.", mark, 10),
+              "the sheet did not come back with the reason over it", guest.seen[mark:])
+
+        # N4. The right one.
+        mark = len(guest.seen)
+        o = step("N4", 'try("typed", net:type("Password", "kosmos-wifi"))\n'
+                       'try("pressed", net:press("button/Join"))\n'
+                       'show("page", has("joined: Kosmos WPA2 | Joined.", 40))\n')
+        check(line(r"network: wifi joined Kosmos WPA2", mark, 40), "WPA2 was not joined",
+              guest.seen[mark:])
+        check(line(r"network: wifi remembered Kosmos WPA2, its password in the keyring", mark, 10),
+              "WPA2's password was not kept", guest.seen[mark:])
+        check("kosmos-wifi" not in guest.seen, "the password was printed")
+
+        # N5. In the keyring: the page says so, and Passwords lists it.
+        o = step("N5", 'show("page", has("password kept in the keyring"))\n')
+        page = "\n".join(o.get("page", []))
+        check("Security: WPA2, password kept in the keyring" in page
+              and "Join when Kosmos starts: on" in page,
+              "the page does not say the password is kept, joined at start", page)
+        listed = passwords_list(len(guest.seen))
+        check(listed is not None and "Kosmos WPA2" in listed,
+              "Passwords does not list Kosmos WPA2", str(listed))
+
+        # N6. Forget: left, and out of the keyring.
+        mark = len(guest.seen)
+        step("N6", 'try("forget", net:press("button/Forget this network"))\n')
+        check(line(r"network: wifi forgot Kosmos WPA2", mark, 20), "Forget did not forget",
+              guest.seen[mark:])
+        check(line(r"wifid: not joined: left|wifi leaving|network: wifi heard", mark, 20),
+              "Forget did not leave the network", guest.seen[mark:])
+        listed = passwords_list(len(guest.seen))
+        check(listed is not None and "Kosmos WPA2" not in listed and "Kosmos Open" in listed,
+              "Passwords still lists Kosmos WPA2 after Forget, or lost Kosmos Open", str(listed))
+
+        # N7. The arcs: drawn while Wi-Fi is the way out, pressed, and the
+        # list they open sending a forgotten network to Network's sheet and
+        # joining a remembered one from its row.
+        mark = len(guest.seen)
+        step("N7", 'try("join", net:press("button/Join Kosmos Open"))\n')
+        check(line(r"network: wifi joined Kosmos Open", mark, 40), "the open network was not joined again",
+              guest.seen[mark:])
+        check(line(r"deskbar: network wifi-\d", mark, 15),
+              "the Deskbar did not draw Wi-Fi's arcs, filled", guest.seen[mark:])
+        bars = re.findall(r"wm: window Deskbar(?: strip)? at (\d+),(\d+) (\d+)x(\d+)", guest.seen)
+        at = re.findall(r"deskbar: the network at (\d+)", guest.seen)
+        width, height, _ = R.parse_ppm(guest.screendump())
+        check(bars and at, "the Deskbar did not say where its arcs are")
+
+        if bars and at:
+            bx, by, _, bh = (int(v) for v in bars[-1])
+            mark = len(guest.seen)
+            guest.mouse_to(*R._to_tablet(bx + int(at[-1]) + 9, by + bh // 2, width, height))
+            time.sleep(0.3)
+            guest.mouse_button(True)
+            time.sleep(0.2)
+            guest.mouse_button(False)
+            check(line(r"deskbar: the Wi-Fi list asked for", mark, 10),
+                  "a press on the arcs asked for nothing", guest.seen[mark:])
+            check(line(r"quick: the Wi-Fi list at ", mark, 30), "the Wi-Fi list did not open",
+                  guest.seen[mark:])
+            check(line(r"quick: wifi heard 2: ", mark, 30), "the Wi-Fi list did not list the networks",
+                  guest.seen[mark:])
+
+            mark = len(guest.seen)
+            step("N7a", 'local q = app("Quick Settings")\n'
+                        'if not q then print("WF FAIL the list is not open") return end\n'
+                        'try("wpa2", q:press("button/Kosmos WPA2"))\n', needs_network=False)
+            check(line(r"quick: wifi Kosmos WPA2 needs its password, asked in Network", mark, 10),
+                  "a forgotten WPA2 network was not sent to Network", guest.seen[mark:])
+            check(line(r"network: wifi password sheet for Kosmos WPA2", mark, 40),
+                  "Network did not open the password sheet for it", guest.seen[mark:])
+
+        # Left, then the list joins the remembered open network from its row.
+        step("N7b", 'try("left", use("/Kosmos/Libraries/wifi.lua").leave())\n', needs_network=False)
+        mark = len(guest.seen)
+        launch("/Kosmos/Apps/quick.lua", "wifi")
+        check(line(r"quick: wifi heard 2: ", mark, 30), "the list did not open by its word",
+              guest.seen[mark:])
+        mark = len(guest.seen)
+        step("N7c", 'local q = app("Quick Settings")\n'
+                    'if not q then print("WF FAIL the list is not open") return end\n'
+                    'try("open", q:press("button/Kosmos Open"))\n', needs_network=False)
+        check(line(r"quick: wifi joining Kosmos Open", mark, 10)
+              and line(r"quick: wifi joined Kosmos Open", mark, 40),
+              "the list did not join the open network from its row", guest.seen[mark:])
+    finally:
+        guest.close()
+
+    if failed:
+        for f in failed:
+            print("wifi: FAIL: window: " + f)
+        print("FAIL: %d of %d checks on Wi-Fi's windows" % (len(failed), checks))
+        return 1
+
+    print("PASS: %d checks on Wi-Fi's windows, on x86-64 (Network's Wi-Fi page: wifisim heard, "
+          "the open network joined, a wrong password refused with its reason, WPA2 joined and "
+          "kept in the keyring, Forget; the Deskbar's arcs and their list)" % checks)
+    return 0
+
+
+def lua_string(text):
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 if __name__ == "__main__":
+    if "--window" in sys.argv[2:]:
+        sys.exit(window_main())
     sys.exit(main())

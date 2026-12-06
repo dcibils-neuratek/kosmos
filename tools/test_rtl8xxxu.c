@@ -25,6 +25,7 @@
 #include <unistd.h>
 
 #include "../user/drivers/net/rtl8xxxu_decode.h"
+#include "../user/drivers/net/rtl8xxxu.h"
 
 static int checks;
 static int fails;
@@ -786,6 +787,985 @@ static void test_aggregation(void)
     check(rtl_rx_next(&ctx, b, 23, &w, &rx) == RTL_ERR_SHORT, "23-byte transfer refused");
 }
 
+/*========================================================== the bring-up */
+
+/*
+ * Everything below drives `rtl8xxxu.c` over a model of the chip: 64 KB of
+ * registers that remember what was written, with the few behaviours the
+ * bring-up waits on - power coming ready, the MAC-enable bit clearing
+ * itself, the efuse answering a read, the firmware's checksum and its
+ * start, the page table taking an entry, and the radio's registers behind
+ * the baseband's LSSI and HSSI. Each behaviour is Linux's expectation of
+ * the chip, read from the loop that waits on it, and each can be withheld
+ * to prove the driver stops at that stage and says so.
+ */
+
+#define FW_8188E_PATH "assets/firmware/rtlwifi/rtl8188eufw.bin"
+
+struct logged {
+    uint16_t addr;
+    uint8_t  len;
+    uint32_t val;
+};
+
+#define LOG_MAX 16384
+
+static struct chip {
+    uint8_t  reg[0x10000];
+    uint8_t  efuse[1024];
+    uint8_t  fw_ram[8 * 4096];
+    size_t   fw_written;            /* bytes that reached the firmware's RAM */
+    unsigned fw_blocks;             /* control writes to it */
+    unsigned fw_largest;
+    uint32_t rf[256];
+    uint8_t  rf_latched;
+    uint32_t lssi[1024];            /* every LSSI word, in order */
+    unsigned lssi_count;
+    uint8_t  llt[256];
+    unsigned llt_writes;
+    struct logged log[LOG_MAX];
+    unsigned log_count;
+    unsigned transfers;
+    bool     cpu_was_off;           /* SYS_FUNC's CPU bit went to 0 after READY */
+    bool     fw_ready_armed;
+    unsigned fail_at;               /* the transfer that fails, from 1; 0 never */
+    bool     no_power;
+    bool     no_csum;
+    bool     no_start;
+    unsigned long paused;
+    uint64_t clock;                 /* microseconds, the bus's `now_us` */
+    unsigned us_per_transfer;       /* what each transfer takes; 125 */
+} chip;
+
+static uint32_t reg32(uint16_t a)
+{
+    return (uint32_t)chip.reg[a] | (uint32_t)chip.reg[a + 1] << 8
+           | (uint32_t)chip.reg[a + 2] << 16 | (uint32_t)chip.reg[a + 3] << 24;
+}
+
+static uint16_t reg16(uint16_t a)
+{
+    return (uint16_t)(chip.reg[a] | chip.reg[a + 1] << 8);
+}
+
+static void chip_reset(void)
+{
+    memset(&chip, 0, sizeof(chip));
+    chip.us_per_transfer = 125;     /* a high-speed control transfer, about */
+    /* SYS_CFG: chip version 2 (cut C), TSMC; 0xA9C with CCK's new AGC. */
+    chip.reg[0xF1] = 0x20;
+    chip.reg[0xA9E] = 0x02;
+}
+
+/* Does [addr, addr + len) cover register `r`? */
+static bool covers(uint16_t addr, unsigned len, uint16_t r)
+{
+    return r >= addr && r < addr + len;
+}
+
+static int chip_read(void *ctx, uint16_t addr, uint8_t *buf, unsigned len)
+{
+    (void)ctx;
+    chip.transfers++;
+    chip.clock += chip.us_per_transfer;
+    if (chip.fail_at && chip.transfers == chip.fail_at)
+        return -1;
+    if (len == 0 || len > RTL_REG_MAX)
+        return -1;
+
+    /* The power-ready bit is the chip's, set once power is up. */
+    if (covers(addr, len, 0x06)) {
+        if (chip.no_power)
+            chip.reg[0x06] &= (uint8_t)~0x02;
+        else
+            chip.reg[0x06] |= 0x02;
+    }
+    /* The RF readback: whichever of LSSI or HSPI parameter 1 picks. */
+    if (covers(addr, len, 0x8A0) || covers(addr, len, 0x8B8)) {
+        uint32_t v = chip.rf[chip.rf_latched];
+        for (int i = 0; i < 4; i++) {
+            chip.reg[0x8A0 + i] = (uint8_t)(v >> (8 * i));
+            chip.reg[0x8B8 + i] = (uint8_t)(v >> (8 * i));
+        }
+    }
+    memcpy(buf, chip.reg + addr, len);
+    return 0;
+}
+
+static void chip_wrote(uint16_t addr, unsigned len, const uint8_t *buf)
+{
+    uint32_t v = 0;
+
+    for (unsigned i = 0; i < len && i < 4; i++)
+        v |= (uint32_t)buf[i] << (8 * i);
+    if (len <= 4 && chip.log_count < LOG_MAX) {
+        chip.log[chip.log_count].addr = addr;
+        chip.log[chip.log_count].len = (uint8_t)len;
+        chip.log[chip.log_count].val = v;
+        chip.log_count++;
+    }
+}
+
+static int chip_write(void *ctx, uint16_t addr, const uint8_t *buf, unsigned len)
+{
+    uint8_t old_dl = chip.reg[0x80];
+    uint16_t old_func = reg16(0x02);
+    uint32_t old_hssi = reg32(0x824);
+
+    (void)ctx;
+    chip.transfers++;
+    chip.clock += chip.us_per_transfer;
+    if (chip.fail_at && chip.transfers == chip.fail_at)
+        return -1;
+    if (len == 0 || len > RTL_REG_MAX)
+        return -1;
+    chip_wrote(addr, len, buf);
+
+    /* The firmware's RAM, 4 KB a page at 0x1000, while downloading. */
+    if (addr >= 0x1000 && addr + len <= 0x2000) {
+        if (chip.reg[0x80] & 0x01) {
+            size_t at = (size_t)(chip.reg[0x82] & 7) * 4096 + (addr - 0x1000);
+            memcpy(chip.fw_ram + at, buf, len);
+            chip.fw_written += len;
+            chip.fw_blocks++;
+            if (len > chip.fw_largest)
+                chip.fw_largest = len;
+        }
+        return 0;
+    }
+    memcpy(chip.reg + addr, buf, len);
+
+    /* MAC enable is asked by setting it, done when it reads back 0. */
+    if (covers(addr, len, 0x05))
+        chip.reg[0x05] &= (uint8_t)~0x01;
+
+    /* The efuse: bit 31 cleared asks for the byte at bits 8-17. */
+    if (covers(addr, len, 0x33) && !(chip.reg[0x33] & 0x80)) {
+        unsigned at = chip.reg[0x31] | (chip.reg[0x32] & 3u) << 8;
+        chip.reg[0x30] = chip.efuse[at];
+        chip.reg[0x33] |= 0x80;
+    }
+
+    /* REG_MCU_FW_DL: writing the checksum bit clears it; the download's
+     * end reports it; READY and the 8051's reset start the firmware. */
+    if (covers(addr, len, 0x80)) {
+        uint8_t now = chip.reg[0x80];
+        if ((now & 0x04) && (now & 0x01))
+            chip.reg[0x80] &= (uint8_t)~0x04;
+        if ((old_dl & 0x01) && !(now & 0x01) && chip.fw_written && !chip.no_csum)
+            chip.reg[0x80] |= 0x04;
+        if (chip.reg[0x80] & 0x02)
+            chip.fw_ready_armed = true;
+        if (now == 0)
+            chip.fw_ready_armed = false;
+    }
+    if (covers(addr, len, 0x03)) {
+        uint16_t func = reg16(0x02);
+        if (chip.fw_ready_armed && (old_func & 0x400) && !(func & 0x400))
+            chip.cpu_was_off = true;
+        if (chip.fw_ready_armed && chip.cpu_was_off && (func & 0x400) && !chip.no_start)
+            chip.reg[0x80] |= 0x40 | 0x80;          /* WINT_INIT_READY, RAM_SEL */
+    }
+
+    /* The page table takes an entry at once. */
+    if (addr == 0x1E0 && len == 4) {
+        uint32_t w = reg32(0x1E0);
+        if ((w >> 30) == 1) {
+            chip.llt[(w >> 8) & 0xFF] = (uint8_t)w;
+            chip.llt_writes++;
+        }
+        chip.reg[0x1E3] &= 0x3F;
+    }
+
+    /* The radio: LSSI writes a register, HSSI's read edge latches one. */
+    if (addr == 0x840 && len == 4) {
+        uint32_t w = reg32(0x840);
+        uint8_t r = (uint8_t)(w >> 20);
+        chip.rf[r] = w & 0xFFFFF;
+        if (chip.lssi_count < 1024)
+            chip.lssi[chip.lssi_count++] = w;
+    }
+    if (addr == 0x824 && len == 4) {
+        uint32_t w = reg32(0x824);
+        if (!(old_hssi & 0x80000000u) && (w & 0x80000000u))
+            chip.rf_latched = (uint8_t)(w >> 23);
+    }
+    return 0;
+}
+
+static void chip_pause(void *ctx, unsigned us)
+{
+    (void)ctx;
+    chip.paused += us;
+}
+
+static uint64_t chip_now(void *ctx)
+{
+    (void)ctx;
+    return chip.clock;
+}
+
+static const struct rtl_bus BUS = { NULL, chip_read, chip_write, chip_pause, chip_now };
+
+/*
+ * **The bring-up driven in steps**, as the xHCI driver drives it from its
+ * watch: a step at the model's time; when it says to come back later, a
+ * step before then - which must send nothing and say the same time - and
+ * then the clock moved on to it, as the watch's next pass would be. Every
+ * step's transfers are counted against the bound.
+ */
+#define JOURNAL_MAX 65536u
+
+static struct rtl_stepper stepper;
+static struct rtl_journal journal[JOURNAL_MAX];
+static unsigned most_per_step;      /* transfers, in any one step */
+static unsigned early_sent;         /* steps before their wake that sent */
+static unsigned wakes;              /* steps told to come back later */
+
+static int run_steps(void)
+{
+    uint64_t wake = 0;
+    unsigned before, n;
+    int r = RTL_MORE;
+
+    for (n = 0; n < 1000000u && r == RTL_MORE; n++) {
+        before = chip.transfers;
+        r = rtl_stepper_step(&stepper, chip.clock, &wake);
+        if (chip.transfers - before > most_per_step)
+            most_per_step = chip.transfers - before;
+        if (r == RTL_MORE && wake > chip.clock) {
+            uint64_t again = 0;
+
+            wakes++;
+            before = chip.transfers;
+            if (rtl_stepper_step(&stepper, chip.clock, &again) != RTL_MORE
+                || again != wake || chip.transfers != before)
+                early_sent++;
+            chip.clock = wake;
+        }
+    }
+    return r;
+}
+
+static int probe_ids(struct rtl_dev *d, uint16_t vendor, uint16_t product,
+                     unsigned out_eps)
+{
+    rtl_stepper_begin(&stepper, d, &BUS, vendor, product, out_eps, NULL, 0,
+                      journal, JOURNAL_MAX, chip.clock);
+    return run_steps();
+}
+
+static int start_chip(struct rtl_dev *d, const uint8_t *fw, size_t bytes)
+{
+    (void)d;
+    rtl_stepper_firmware(&stepper, fw, bytes);
+    return run_steps();
+}
+
+static int tune_steps(struct rtl_dev *d, unsigned channel)
+{
+    rtl_stepper_tune(&stepper, d, channel, journal, JOURNAL_MAX, chip.clock);
+    return run_steps();
+}
+
+/* The last value written to `addr` with `len` bytes, or ~0. */
+static uint32_t last_write(uint16_t addr, unsigned len)
+{
+    for (unsigned i = chip.log_count; i-- > 0;)
+        if (chip.log[i].addr == addr && chip.log[i].len == len)
+            return chip.log[i].val;
+    return 0xFFFFFFFFu;
+}
+
+/* The first logged write at or after `from` matching all three, or ~0. */
+static unsigned find_write(unsigned from, uint16_t addr, unsigned len, uint32_t val)
+{
+    for (unsigned i = from; i < chip.log_count; i++)
+        if (chip.log[i].addr == addr && chip.log[i].len == len && chip.log[i].val == val)
+            return i;
+    return ~0u;
+}
+
+/*--------------------------------------------------------- an efuse log */
+
+/*
+ * A physical efuse as a chip ships it, written by hand from the layout of
+ * `struct rtl8188eu_efuse`: rtl_id 0x8129, the transmit power at 0x10, the
+ * channel plan, crystal and thermal meter at 0xB8, the MAC at 0xD7. A
+ * section past 15 needs the extended header, and one extended header with
+ * every word disabled is skipped, as Linux skips it.
+ */
+static const uint8_t MAC_ADDR[6] = { 0x00, 0xE0, 0x4C, 0x81, 0x88, 0x01 };
+
+static unsigned efuse_log(uint8_t *p)
+{
+    unsigned n = 0;
+
+    /* Section 0, word 0 only: rtl_id. Mask 1110b: words 1-3 absent. */
+    p[n++] = 0x0E;
+    p[n++] = 0x29; p[n++] = 0x81;
+    /* Section 2, every word: 0x10-0x17, CCK 0x20-0x25 and HT40 0x30, 0x31. */
+    p[n++] = 0x20;
+    p[n++] = 0x20; p[n++] = 0x21; p[n++] = 0x22; p[n++] = 0x23;
+    p[n++] = 0x24; p[n++] = 0x25; p[n++] = 0x30; p[n++] = 0x31;
+    /* Section 3, words 0 and 1: HT40 0x32-0x34, then 0x18-0x1B's rest. */
+    p[n++] = 0x3C;
+    p[n++] = 0x32; p[n++] = 0x33; p[n++] = 0x34; p[n++] = 0x00;
+    /* An extended header with all words disabled: skipped. */
+    p[n++] = 0x2F; p[n++] = 0x1F;
+    /* Section 23 (0xB8), word 0 and 1, extended: 0xEF, then 2 << 4 | 1100b. */
+    p[n++] = 0xEF; p[n++] = 0x2C;
+    p[n++] = 0x01; p[n++] = 0xE5; p[n++] = 0x1B; p[n++] = 0x00;
+    /* Section 26 (0xD0), word 3: 0xD6 and the MAC's first byte at 0xD7. */
+    p[n++] = 0x4F; p[n++] = 0x37;
+    p[n++] = 0x00; p[n++] = MAC_ADDR[0];
+    /* Section 27 (0xD8), words 0-2: the MAC's other five and a pad. */
+    p[n++] = 0x6F; p[n++] = 0x38;
+    p[n++] = MAC_ADDR[1]; p[n++] = MAC_ADDR[2]; p[n++] = MAC_ADDR[3];
+    p[n++] = MAC_ADDR[4]; p[n++] = MAC_ADDR[5]; p[n++] = 0x00;
+    p[n++] = 0xFF;                                  /* the log's end */
+    return n;
+}
+
+static void test_efuse(void)
+{
+    struct rtl_efuse_walk w;
+    struct rtl_efuse_8188e e;
+    uint8_t log[64];
+    unsigned n = efuse_log(log), i;
+    int r = 1;
+
+    rtl_efuse_begin(&w);
+    for (i = 0; i < n && r == 1; i++) {
+        check(w.at == i, "efuse: the walk asks for the next address in turn");
+        r = rtl_efuse_feed(&w, log[i]);
+    }
+    check(r == 0 && i == n, "efuse: whole at the 0xFF header, not before");
+    check(w.map[0] == 0x29 && w.map[1] == 0x81 && w.map[2] == 0xFF,
+          "efuse: section 0 word 0 only; the rest left 0xFF");
+    check(w.map[0x10] == 0x20 && w.map[0x15] == 0x25 && w.map[0x17] == 0x31
+          && w.map[0x1A] == 0x34 && w.map[0x1C] == 0xFF,
+          "efuse: sections 2 and 3 where the mask says");
+    check(w.map[0xB8] == 0x01 && w.map[0xB9] == 0xE5 && w.map[0xBA] == 0x1B
+          && w.map[0xBC] == 0xFF, "efuse: an extended header's section 23");
+    check(memcmp(w.map + 0xD7, MAC_ADDR, 6) == 0, "efuse: the MAC across two sections");
+
+    check(rtl_efuse_parse_8188e(w.map, &e) == RTL_OK, "efuse: 0x8129 parsed");
+    check(memcmp(e.mac, MAC_ADDR, 6) == 0, "efuse: the MAC address");
+    check(e.cck_base[0] == 0x20 && e.cck_base[5] == 0x25, "efuse: CCK power bases");
+    check(e.ht40_base[0] == 0x30 && e.ht40_base[4] == 0x34, "efuse: HT40 power bases");
+    check(e.channel_plan == 0x01 && e.crystal_cap == 0x25 && e.thermal_meter == 0x1B,
+          "efuse: channel plan, crystal (0xE5 & 0x3F) and thermal meter");
+
+    w.map[0] = 0x28;
+    check(rtl_efuse_parse_8188e(w.map, &e) == RTL_ERR_SIGNATURE, "efuse: rtl_id 0x8128 refused");
+
+    /* A section past the map's end: extended offset 7 | 0x78 = 0x7F, at
+     * 0x3F8 - Linux's "efuse corrupt!". */
+    rtl_efuse_begin(&w);
+    check(rtl_efuse_feed(&w, 0xEF) == 1 && rtl_efuse_feed(&w, 0xFE) == 1,
+          "efuse: an extended header for section 0x7F");
+    check(rtl_efuse_feed(&w, 0x00) == RTL_ERR_MALFORMED, "efuse: section 0x7F refused");
+
+    /* Section 31 (0xF8), word 3 alone, lands at 0xFE. */
+    rtl_efuse_begin(&w);
+    rtl_efuse_feed(&w, 0xEF);
+    rtl_efuse_feed(&w, 0x37);                       /* 7 | 3 << 3 = 31, mask 0111b */
+    check(rtl_efuse_feed(&w, 0xAA) == 1 && rtl_efuse_feed(&w, 0xBB) == 1
+          && w.map[0xFE] == 0xAA && w.map[0xFF] == 0xBB, "efuse: section 31 word 3 at 0xFE");
+
+    /* The map's last word: section 63 word 3 at 510, which Linux allows
+     * (`map_addr >= EFUSE_MAP_LEN - 1` is 511); section 64 is past it. */
+    rtl_efuse_begin(&w);
+    rtl_efuse_feed(&w, 0xEF);
+    rtl_efuse_feed(&w, 0x77);                       /* 7 | 7 << 3 = 63 */
+    check(rtl_efuse_feed(&w, 0x5A) == 1 && rtl_efuse_feed(&w, 0xA5) == 1
+          && w.map[510] == 0x5A && w.map[511] == 0xA5, "efuse: section 63 word 3, the map's end");
+    rtl_efuse_begin(&w);
+    rtl_efuse_feed(&w, 0x0F);
+    rtl_efuse_feed(&w, 0x87);                       /* 0 | 8 << 3 = 64 */
+    check(rtl_efuse_feed(&w, 0x00) == RTL_ERR_MALFORMED, "efuse: section 64 refused");
+
+    /* A log that fills the physical efuse ends there with no 0xFF. */
+    rtl_efuse_begin(&w);
+    r = 1;
+    for (i = 0; i < 600 && r == 1; i++)
+        r = rtl_efuse_feed(&w, (i % 3 == 0) ? 0x0E : 0x11);  /* section 0 word 0, over */
+    /* The header at 510 begins a section that is read to its end, 511 and
+     * 512, as Linux's inner loop reads it; then no header past 512. */
+    check(r == 0 && w.at == 513, "efuse: no header looked for past 512");
+}
+
+/*------------------------------------------------------ the pure pieces */
+
+static uint32_t table_hash(const void *t, size_t n, int kind)
+{
+    uint32_t h = 0;
+    for (size_t i = 0; i < n; i++) {
+        uint32_t r, v;
+        if (kind == 8) {
+            r = ((const struct rtl_reg8 *)t)[i].reg;
+            v = ((const struct rtl_reg8 *)t)[i].val;
+        } else if (kind == 32) {
+            r = ((const struct rtl_reg32 *)t)[i].reg;
+            v = ((const struct rtl_reg32 *)t)[i].val;
+        } else {
+            r = ((const struct rtl_rfreg *)t)[i].reg;
+            v = ((const struct rtl_rfreg *)t)[i].val;
+        }
+        h = h * 31 + r;
+        h = h * 31 + v;
+    }
+    return h;
+}
+
+static void test_pieces(void)
+{
+    struct rtl_setup s;
+    struct rtl_chip_info info;
+    struct rtl_tables t;
+    struct rtl_queue_plan q;
+    struct rtl_cam_write cam[6];
+    struct rtl_efuse_8188e e;
+    struct rtl_tx_power p;
+    struct rtl_firmware fw;
+    struct rtl_fw_block b;
+    uint8_t a, d;
+    static const uint8_t mac[6] = { 0x00, 0x11, 0x22, 0x33, 0x44, 0x55 };
+    uint8_t key[16];
+
+    /* The setup stage: `usb_control_msg(..., REALTEK_USB_CMD_REQ,
+     * REALTEK_USB_READ, addr, 0, ...)`. */
+    check(rtl_reg_setup(false, 0x00F0, 4, &s) == RTL_OK && s.request_type == 0xC0
+          && s.request == 0x05 && s.value == 0x00F0 && s.index == 0 && s.length == 4,
+          "a read of REG_SYS_CFG: C0 05 F000 0000 0400");
+    check(rtl_reg_setup(true, 0x1000, 196, &s) == RTL_OK && s.request_type == 0x40
+          && s.length == 196, "a firmware block: 40 05, 196 bytes");
+    check(rtl_reg_setup(true, 0, 255, &s) == RTL_ERR_TOO_BIG, "255 bytes refused");
+    check(rtl_reg_setup(true, 0, 0, &s) == RTL_ERR_SHORT, "no bytes refused");
+
+    /* Linux's tables, counted and hashed from `8188e.c` when written:
+     * h = h * 31 + reg, h = h * 31 + val over every entry, no marker. */
+    check(rtl_init_tables(RTL_CHIP_8188E, &t), "8188E has tables");
+    check(t.mac_count == 92 && table_hash(t.mac, t.mac_count, 8) == 0x5576F8A1u,
+          "MAC table: 92 entries, as Linux's");
+    check(t.phy_count == 192 && table_hash(t.phy, t.phy_count, 32) == 0x685AE219u,
+          "PHY table: 192 entries, as Linux's");
+    check(t.agc_count == 130 && table_hash(t.agc, t.agc_count, 32) == 0xF63ACBA2u,
+          "AGC table: 130 entries, as Linux's");
+    check(t.radio_count == 95 && table_hash(t.radio, t.radio_count, 20) == 0x649A9F5Cu,
+          "radio table: 95 entries, as Linux's");
+    check(t.radio[36].reg == 0x52 && t.radio[36].val == 0x7E49D, "radio 0x52 is USB's 0x7E49D");
+    check(!rtl_init_tables(RTL_CHIP_8192F, &t), "no 8192F tables yet");
+
+    check(rtl_lssi_word(0x18, 0xFFF407) == 0x018FF407u, "LSSI: register 0x18, 20 bits of value");
+    check(rtl_rf_channel(0xF407, 11) == 0xF40B, "MODE_AG: channel field replaced");
+    check(rtl_rf_bw20(0xF40B) == 0xFC0B, "MODE_AG: 20 MHz is bits 10 and 11");
+    check(rtl_rf_delay_us(0xFE) == 50000 && rtl_rf_delay_us(0xF9) == 1
+          && rtl_rf_delay_us(0x18) == 0, "radio table pauses");
+    check(!rtl_channel_valid(0) && rtl_channel_valid(1) && rtl_channel_valid(14)
+          && !rtl_channel_valid(15), "channels 1 to 14");
+
+    /* Power: rtl8188f_channel_to_group. */
+    memset(&e, 0, sizeof(e));
+    for (unsigned i = 0; i < 6; i++)
+        e.cck_base[i] = (uint8_t)(0x20 + i);
+    for (unsigned i = 0; i < 5; i++)
+        e.ht40_base[i] = (uint8_t)(0x30 + i);
+    check(rtl_tx_power_8188e(&e, 1, &p) == RTL_OK && p.cck == 0x20 && p.ofdm == 0x30
+          && p.mcs == 0x30, "channel 1: group 0");
+    check(rtl_tx_power_8188e(&e, 5, &p) == RTL_OK && p.cck == 0x21 && p.ofdm == 0x31,
+          "channel 5: group 1");
+    check(rtl_tx_power_8188e(&e, 11, &p) == RTL_OK && p.cck == 0x23 && p.ofdm == 0x33,
+          "channel 11: group 3");
+    check(rtl_tx_power_8188e(&e, 13, &p) == RTL_OK && p.cck == 0x24 && p.ofdm == 0x34,
+          "channel 13: group 4");
+    check(rtl_tx_power_8188e(&e, 14, &p) == RTL_OK && p.cck == 0x25 && p.ofdm == 0x34,
+          "channel 14: CCK group 5");
+    check(rtl_tx_power_8188e(&e, 15, &p) == RTL_ERR_MALFORMED, "channel 15 refused");
+
+    /* The page table: 0..168 chained, 169 the end, 170..175 a ring. */
+    rtl_chip_info(RTL_CHIP_8188E, &info);
+    check(rtl_llt_count(&info) == 176, "8188E: 176 page table entries");
+    check(rtl_llt_entry(&info, 0, &a, &d) && a == 0 && d == 1, "LLT 0 -> 1");
+    check(rtl_llt_entry(&info, 168, &a, &d) && d == 169, "LLT 168 -> 169");
+    check(rtl_llt_entry(&info, 169, &a, &d) && d == 0xFF, "LLT 169 (TX's last) -> 0xFF");
+    check(rtl_llt_entry(&info, 174, &a, &d) && d == 175, "LLT 174 -> 175");
+    check(rtl_llt_entry(&info, 175, &a, &d) && a == 175 && d == 170, "LLT 175 -> 170, the ring");
+    check(!rtl_llt_entry(&info, 176, &a, &d), "no LLT 176");
+    check(rtl_llt_word(175, 170) == 0x4000AFAAu, "LLT_OP_WRITE | 175 << 8 | 170");
+    rtl_chip_info(RTL_CHIP_8192F, &info);
+    check(rtl_llt_count(&info) == 0, "8192F builds its own page table");
+
+    /* Queues, by OUT endpoints. */
+    rtl_chip_info(RTL_CHIP_8188E, &info);
+    check(rtl_queue_plan(&info, 1, &q) == RTL_OK && q.tx_eps == 1 && q.high && !q.normal
+          && q.rqpn_npq == 0 && q.rqpn == 0x807F0029u && q.trxdma == 0xFFF0u,
+          "one OUT: everything on the high queue, 0x7F public pages");
+    check(rtl_queue_plan(&info, 2, &q) == RTL_OK && q.tx_eps == 2 && q.high && q.normal
+          && !q.low && q.rqpn_npq == 0x1C && q.rqpn == 0x80630029u && q.trxdma == 0xFAF0u,
+          "two OUTs: BE and BK on normal, 0x63 public pages");
+    check(q.ep_vo == 0 && q.ep_mgnt == 0 && q.ep_be == 1 && q.ep_bk == 1
+          && rtl_queue_endpoint(&q, RTL_QUEUE_BE) == 1
+          && rtl_queue_endpoint(&q, RTL_QUEUE_MGNT) == 0, "two OUTs: endpoints");
+    check(rtl_queue_plan(&info, 3, &q) == RTL_OK && q.tx_eps == 3 && q.low
+          && q.rqpn == 0x80471C29u && q.trxdma == 0xF5B0u,
+          "three OUTs: 0x47 public pages, TX_PAGE_NUM_PUBQ_8188E");
+    check(q.ep_be == 2 && q.ep_bk == 2 && q.ep_vi == 1 && q.ep_vo == 1 && q.ep_mgnt == 0,
+          "three OUTs: endpoints, VO on VI's as Linux has it");
+    check(rtl_queue_plan(&info, 0, &q) == RTL_ERR_MALFORMED
+          && rtl_queue_plan(&info, 7, &q) == RTL_ERR_MALFORMED, "0 or 7 OUTs refused");
+
+    /* A key: slot 0, CCMP, pairwise; and slot 1, TKIP, group key 1. */
+    for (unsigned i = 0; i < 16; i++)
+        key[i] = (uint8_t)i;
+    check(rtl_cam_entry(0, RTL_CIPHER_CCMP, 0, true, mac, key, cam) == RTL_OK,
+          "CAM: a CCMP pairwise key");
+    check(cam[0].data == 0x0F0E0D0Cu && cam[0].cmd == 0x80010005u
+          && cam[3].data == 0x03020100u && cam[3].cmd == 0x80010002u
+          && cam[4].data == 0x55443322u && cam[4].cmd == 0x80010001u
+          && cam[5].data == 0x11008010u && cam[5].cmd == 0x80010000u,
+          "CAM: words 5 to 0, the valid word last");
+    check(rtl_cam_entry(1, RTL_CIPHER_TKIP, 1, false, mac, key, cam) == RTL_OK
+          && cam[5].data == 0x11008049u && cam[5].cmd == 0x80010008u
+          && cam[0].cmd == 0x8001000Du, "CAM: a TKIP group key in slot 1");
+    check(rtl_cam_entry(32, RTL_CIPHER_CCMP, 0, true, mac, key, cam) == RTL_ERR_TOO_BIG
+          && rtl_cam_entry(0, 3, 0, true, mac, key, cam) == RTL_ERR_FRAME
+          && rtl_cam_entry(0, RTL_CIPHER_CCMP, 4, true, mac, key, cam) == RTL_ERR_TOO_BIG,
+          "CAM: slot 32, cipher 3 and key index 4 refused");
+
+    /* The 8192F's download: 254-byte blocks at 0x4000. */
+    memset(fw_file, 0, sizeof(fw_file));
+    memcpy(fw_file, FW_8192F_HEAD, 32);
+    rtl_parse_firmware(RTL_CHIP_8192F, fw_file, FW_8192F_BYTES, &fw);
+    rtl_chip_info(RTL_CHIP_8192F, &info);
+    check(rtl_fw_block(&info, &fw, 0, &b) && b.addr == 0x4000 && b.bytes == 254
+          && b.from == 32 && b.new_page && b.page == 0, "8192F: the first block");
+    /* 4096 = 16 * 254 + 32: 17 blocks a page, the 17th 32 bytes. */
+    check(rtl_fw_block(&info, &fw, 16, &b) && b.bytes == 32 && b.addr == 0x4000 + 16 * 254,
+          "8192F: a page's last block");
+    check(rtl_fw_block(&info, &fw, 17, &b) && b.page == 1 && b.new_page && b.addr == 0x4000
+          && b.from == 32 + 4096, "8192F: page 1 starts again at 0x4000");
+    /* Seven pages of 17, then 2432 = 9 * 254 + 146: ten. */
+    check(rtl_fw_block(&info, &fw, 7 * 17 + 9, &b) && b.page == 7 && b.bytes == 146,
+          "8192F: the file's last block");
+    check(!rtl_fw_block(&info, &fw, 7 * 17 + 10, &b), "8192F: nothing past it");
+}
+
+/*----------------------------------------------------- the whole bring-up */
+
+static uint8_t *fw_real;
+static size_t fw_real_bytes;
+
+static bool load_firmware(void)
+{
+    FILE *f = fopen(FW_8188E_PATH, "rb");
+    long n;
+
+    if (f == NULL)
+        return false;
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    fw_real = malloc((size_t)n);
+    fw_real_bytes = fw_real != NULL ? fread(fw_real, 1, (size_t)n, f) : 0;
+    fclose(f);
+    return fw_real_bytes == (size_t)n;
+}
+
+/* A fresh chip with the efuse above, probed with `out_eps` OUTs. */
+static int probe_chip(struct rtl_dev *d, unsigned out_eps)
+{
+    chip_reset();
+    efuse_log(chip.efuse);
+    return probe_ids(d, 0x0BDA, 0x8179, out_eps);
+}
+
+/* Do the logged writes from `at` match `t`, entry for entry? */
+static bool log_matches8(unsigned at, const struct rtl_reg8 *t, size_t n)
+{
+    if (at == ~0u || at + n > chip.log_count)
+        return false;
+    for (size_t i = 0; i < n; i++)
+        if (chip.log[at + i].addr != t[i].reg || chip.log[at + i].len != 1
+            || chip.log[at + i].val != t[i].val)
+            return false;
+    return true;
+}
+
+static bool log_matches32(unsigned at, const struct rtl_reg32 *t, size_t n)
+{
+    if (at == ~0u || at + n > chip.log_count)
+        return false;
+    for (size_t i = 0; i < n; i++)
+        if (chip.log[at + i].addr != t[i].reg || chip.log[at + i].len != 4
+            || chip.log[at + i].val != t[i].val)
+            return false;
+    return true;
+}
+
+static void test_bringup(void)
+{
+    struct rtl_dev d;
+    struct rtl_tables t;
+    struct rtl_firmware fw;
+    struct rtl_rx_ctx ctx;
+    unsigned at, i, rf_n;
+    bool same;
+
+    check(load_firmware(), "the 8188E's firmware read from " FW_8188E_PATH);
+    if (fw_real == NULL)
+        return;
+    rtl_init_tables(RTL_CHIP_8188E, &t);
+    rtl_parse_firmware(RTL_CHIP_8188E, fw_real, fw_real_bytes, &fw);
+
+    check(probe_chip(&d, 2) == RTL_OK, "probe: identified and the efuse read");
+    check(memcmp(d.mac, MAC_ADDR, 6) == 0, "probe: the MAC from the efuse");
+    check(d.chip_cut == 2 && !d.vendor_umc, "probe: cut C, TSMC");
+    check(last_write(0xCF, 1) == 0x00 && find_write(0, 0xCF, 1, 0x69) != ~0u,
+          "probe: efuse access opened (0x69) and closed");
+    check(d.queues.tx_eps == 2, "probe: two OUT endpoints in use");
+
+    check(start_chip(&d, fw_real, fw_real_bytes) == RTL_OK, "start: the bring-up runs");
+    check(d.stage == RTL_STAGE_RUNNING, "start: running");
+
+    /* The firmware, byte for byte where the chip keeps it. */
+    check(chip.fw_written == fw.code_bytes
+          && memcmp(chip.fw_ram, fw_real + 32, fw.code_bytes) == 0,
+          "firmware: all 15230 bytes of code in the chip's RAM, in place");
+    check(chip.fw_blocks == 3 * 21 + 16 && chip.fw_largest == 196,
+          "firmware: 79 writes of 196 bytes at most");
+    check(!(chip.reg[0x80] & 0x01), "firmware: download disabled after");
+    check((chip.reg[0x80] & 0x46) == 0x46, "firmware: checksum, ready and running");
+
+    /* The page table. */
+    same = chip.llt_writes == 176;
+    for (i = 0; i < 169; i++)
+        same = same && chip.llt[i] == i + 1;
+    same = same && chip.llt[169] == 0xFF && chip.llt[174] == 175 && chip.llt[175] == 170;
+    check(same, "LLT: 176 entries, the TX chain and the RX ring");
+
+    /* The tables, in Linux's order, each straight after the one before. */
+    at = find_write(0, t.mac[0].reg, 1, t.mac[0].val);
+    check(log_matches8(at, t.mac, t.mac_count), "MAC table written entry for entry");
+    check(chip.log[at + t.mac_count].addr == 0x4CA && chip.log[at + t.mac_count].val == 0x0707,
+          "MAX_AGGR_NUM 0x0707 after the MAC table");
+    at = find_write(at, t.phy[0].reg, 4, t.phy[0].val);
+    check(log_matches32(at, t.phy, t.phy_count), "PHY table written entry for entry");
+    check(log_matches32(at + (unsigned)t.phy_count, t.agc, t.agc_count),
+          "AGC table straight after it");
+
+    /* The PHY table's own write to 0x840 is an LSSI word too - radio
+     * register 0 set to 0x10000 - and the radio table follows it. */
+    check(chip.lssi_count > 0 && chip.lssi[0] == 0x00010000u,
+          "the PHY table's 0x840 reaches the radio first");
+    rf_n = 1;
+    same = true;
+    for (i = 0; i < t.radio_count; i++) {
+        if (rtl_rf_delay_us(t.radio[i].reg))
+            continue;
+        same = same && rf_n < chip.lssi_count
+               && chip.lssi[rf_n] == rtl_lssi_word(t.radio[i].reg, t.radio[i].val);
+        rf_n++;
+    }
+    check(same && rf_n == 92, "radio table: 91 registers through LSSI, in order");
+    check(d.paused_us >= 4 * 50000 + 100000 && stepper.waited_us >= 4 * 50000 + 100000
+          && chip.paused == 0,
+          "the radio's 50 ms pauses and LC's 100 ms, as wake times, none through pause_us");
+
+    /* The 88E's ordering: MAC TX and RX on only after the RX boundary. */
+    {
+        unsigned bndy = find_write(0, 0x116, 2, 0x25FF);
+        unsigned cr_on = ~0u;
+        for (i = 0; i < chip.log_count; i++)
+            if (chip.log[i].addr == 0x100 && chip.log[i].len == 2 && (chip.log[i].val & 0xC0)) {
+                cr_on = i;
+                break;
+            }
+        check(bndy != ~0u && cr_on != ~0u && bndy < cr_on,
+              "CR's MAC TX/RX after REG_TRXFF_BNDY + 2 (the 88E's bug)");
+    }
+    check(last_write(0x200, 4) == 0x80630029u && last_write(0x214, 4) == 0x1C,
+          "RQPN for two OUTs");
+    check((reg16(0x10C) & 0xFFF8) == 0xFAF0, "TRXDMA_CTRL's queue map");
+    check(chip.reg[0x424] == 0xAA && chip.reg[0x114] == 0xAA && chip.reg[0x209] == 0xAA,
+          "TX buffer boundary 0xAA");
+    check(chip.reg[0x104] == 0x11, "PBP: 128-byte pages each way");
+    check(chip.reg[0x60F] == 4, "RX driver info: 4 x 8 bytes of PHY status");
+    check(reg32(0x508) == 0x005EA42Bu && reg32(0x500) == 0x002FA226u, "EDCA BE and VO");
+    check(chip.reg[0x652] == 0xEB, "NAV upper: 30000 us in 128s, rounded up");
+    check(reg16(0x428) == 0x100A && reg16(0x42A) == 0x3030, "SIFS and retry limits");
+    check(reg32(0x870) == 0x07000760u, "RF switch control");
+    check(chip.rf[0x42] == 0x37CF8, "thermal meter on");
+    check((chip.reg[0x80] & 0x80) && (reg16(0x02) & 0x400), "8051 running from RAM");
+    check(d.cck_new_agc, "0xA9C bit 17 read: CCK's new AGC");
+    rtl_dev_rx_ctx(&d, &ctx);
+    check(ctx.chip == RTL_CHIP_8188E && ctx.chip_cut == 2 && ctx.cck_new_agc,
+          "the receive context from the chip");
+
+    /* Started: the radio on, a station, the filter open. */
+    check(chip.reg[0x1F] == 0x07 && chip.reg[0x522] == 0x00, "RF on, TX unpaused");
+    check(reg16(0x6A0) == 0xFFFF && reg16(0x6A4) == 0xFFFF, "every data and management frame");
+    check((reg32(0xC50) & 0x7F) == 0x1E, "initial gain 0x1E");
+    check((chip.reg[0x102] & 3) == 2, "link type: station");
+    check(memcmp(chip.reg + 0x610, MAC_ADDR, 6) == 0, "REG_MACID is the efuse's MAC");
+    check(reg32(0x608) == 0x7000600Eu, "RCR: a scan's, no BSSID check");
+    check(chip.reg[0xE09] == 0x20 && reg32(0xE00) == 0x30303030u, "power for channel 1");
+
+    /* Tuning. */
+    check(rtl_dev_tune(&d, 11) == RTL_OK && d.channel == 11, "tuned to 11");
+    check(chip.rf[0x18] == 0xFC0B, "MODE_AG: channel 11, 20 MHz (0xF407 from the table)");
+    check((chip.reg[0x603] & 4) && !(reg32(0x800) & 1) && !(reg32(0x900) & 1),
+          "20 MHz in BW_OPMODE and both RF modes");
+    check(chip.reg[0xE09] == 0x23 && reg32(0xE10) == 0x33333333u
+          && reg32(0x86C) >> 8 == 0x232323, "power for channel 11's group");
+    check(rtl_dev_tune(&d, 14) == RTL_OK && (chip.rf[0x18] & 0x3FF) == 14
+          && chip.reg[0xE09] == 0x25, "tuned to 14, CCK's group of its own");
+    check(rtl_dev_tune(&d, 0) == RTL_ERR_MALFORMED && rtl_dev_tune(&d, 36) == RTL_ERR_MALFORMED,
+          "channels 0 and 36 refused");
+
+    /* Joining, keys, leaving. */
+    {
+        static const uint8_t bssid[6] = { 0x02, 0x00, 0x00, 0x77, 0x00, 0x01 };
+        uint8_t ptk[16];
+        unsigned cam_from;
+        int slot;
+
+        for (i = 0; i < 16; i++)
+            ptk[i] = (uint8_t)(0xA0 + i);
+        check(rtl_dev_join(&d, bssid, 1) == RTL_OK && d.joined, "joined");
+        check(memcmp(chip.reg + 0x618, bssid, 6) == 0, "REG_BSSID");
+        check(reg16(0x6A8) == 0xC001, "BCN_PSR_RPT 0xC000 | AID 1");
+        check(last_write(0x1D0, 4) == 0x00002101u, "H2C mailbox 0: media status, connected");
+        check(reg32(0x608) == 0x700060CEu, "RCR: the BSS only");
+
+        cam_from = chip.log_count;
+        slot = rtl_dev_set_key(&d, true, 0, bssid, RTL_CIPHER_CCMP, ptk, 16);
+        check(slot == 0, "pairwise key in CAM slot 0");
+        check((reg16(0x100) & 0x200) && chip.reg[0x680] == 0xCF, "security on, CAM keys both ways");
+        check(find_write(cam_from, 0x674, 4, 0xAFAEADACu) != ~0u
+              && last_write(0x670, 4) == 0x80010000u
+              && last_write(0x674, 4) == (0x8010u | 0x02u << 16 | 0x00u << 24),
+              "CAM words written, the valid word last");
+        slot = rtl_dev_set_key(&d, false, 1, bssid, RTL_CIPHER_CCMP, ptk, 16);
+        check(slot == 1 && last_write(0x670, 4) == 0x80010008u, "group key 1 in slot 1");
+        check(rtl_dev_set_key(&d, true, 0, bssid, 3, ptk, 16) == RTL_ERR_FRAME,
+              "an unknown cipher refused");
+        check(rtl_dev_set_key(&d, true, 0, bssid, RTL_CIPHER_CCMP, ptk, 17) == RTL_ERR_TOO_BIG,
+              "a 17-byte key refused");
+
+        check(rtl_dev_leave(&d) == RTL_OK && !d.joined && d.cam_used == 0, "left");
+        check(last_write(0x1D4, 4) == 0x00002001u, "H2C mailbox 1: disconnected");
+        check(last_write(0x670, 4) == 0x80010008u && last_write(0x674, 4) == 0,
+              "keys cleared: slot 1's first word zeroed last");
+        check(reg32(0x608) == 0x7000600Eu, "RCR open again");
+    }
+
+    /* Frames out, by queue to endpoint. */
+    {
+        static uint8_t buf[2048];
+        static uint8_t data[64];
+        struct rtl_tx_opts o = { 0 };
+        size_t n;
+        unsigned ep;
+
+        make_probe();
+        check(rtl_dev_frame_out(&d, probe, 64, &o, buf, sizeof(buf), &n, &ep) == RTL_OK
+              && n == 96 && ep == 0 && memcmp(buf + 32, probe, 64) == 0,
+              "a probe request: descriptor and frame, the management endpoint");
+        memset(data, 0, sizeof(data));
+        data[0] = 0x08;                             /* data */
+        data[1] = 0x01;                             /* To DS */
+        o.ac_queue = RTL_QUEUE_BE;
+        o.rate = RTL_RATE_24M;
+        check(rtl_dev_frame_out(&d, data, 64, &o, buf, sizeof(buf), &n, &ep) == RTL_OK
+              && ep == 1, "a BE data frame: the normal queue's endpoint");
+        check(rtl_dev_frame_out(&d, data, 64, &o, buf, 90, &n, &ep) == RTL_ERR_SHORT && n == 0,
+              "no room for the frame after its descriptor");
+    }
+
+    /* Stopping. */
+    rtl_dev_stop(&d);
+    check(chip.reg[0x80] == 0 && !(reg16(0x02) & 0x400), "stopped: the MCU reset");
+    check(chip.reg[0x1F] == 0 && (reg16(0x04) & 0x800), "stopped: RF off, suspended");
+    check(rtl_dev_tune(&d, 6) == RTL_ERR_SHORT, "nothing tunes a stopped radio");
+}
+
+/*
+ * **The steps themselves**: no step past the bound, every pause a wake
+ * time honoured rather than waited inside a step, the same writes in the
+ * same order however the steps fall, and a journal that disagrees with
+ * the run, or runs out, stopping it.
+ */
+static struct logged fast_log[LOG_MAX];
+static unsigned fast_count;
+
+static void test_steps(void)
+{
+    struct rtl_dev d;
+    uint64_t wake = 0;
+    unsigned i, mark;
+    bool same;
+    int r;
+
+    if (fw_real == NULL)
+        return;
+
+    /* A high-speed bus: about 125 us a transfer. */
+    most_per_step = early_sent = wakes = 0;
+    probe_chip(&d, 2);
+    r = start_chip(&d, fw_real, fw_real_bytes);
+    check(r == RTL_OK && d.stage == RTL_STAGE_RUNNING, "steps: the bring-up ends running");
+    check(most_per_step <= RTL_STEP_TRANSFERS && stepper.most_sent <= RTL_STEP_TRANSFERS,
+          "steps: none sent more than RTL_STEP_TRANSFERS");
+    check(wakes >= 5 && early_sent == 0,
+          "steps: every pause a wake time, and a step before it sends nothing");
+    check(chip.paused == 0, "steps: nothing paused through the bus");
+    check(stepper.done > chip.transfers && stepper.done < JOURNAL_MAX / 4,
+          "steps: every transfer and pause journalled, well inside its room");
+    printf("  steps: %u transfers, %u journal entries, %u steps, %lu entries replayed, "
+           "%llu us waited out\n", chip.transfers, stepper.done, stepper.steps,
+           stepper.replayed, (unsigned long long)stepper.waited_us);
+    fast_count = chip.log_count;
+    memcpy(fast_log, chip.log, sizeof(chip.log[0]) * chip.log_count);
+
+    /* A slow bus, a millisecond a transfer: steps end on time, not count,
+     * and the chip sees exactly the same writes. */
+    most_per_step = early_sent = 0;
+    chip_reset();
+    efuse_log(chip.efuse);
+    chip.us_per_transfer = 1000;
+    probe_ids(&d, 0x0BDA, 0x8179, 2);
+    r = start_chip(&d, fw_real, fw_real_bytes);
+    check(r == RTL_OK && most_per_step <= RTL_STEP_US / 1000 && early_sent == 0,
+          "steps: on a slow bus, a step stops once RTL_STEP_US has passed");
+    same = chip.log_count == fast_count;
+    for (i = 0; same && i < fast_count; i++)
+        same = chip.log[i].addr == fast_log[i].addr && chip.log[i].len == fast_log[i].len
+               && chip.log[i].val == fast_log[i].val;
+    check(same, "steps: the same writes in the same order, however the steps fall");
+
+    /* A tune in steps writes what a whole tune writes. */
+    most_per_step = early_sent = 0;
+    mark = chip.log_count;
+    r = tune_steps(&d, 6);
+    check(r == RTL_OK && d.channel == 6 && (chip.rf[0x18] & 0x3FF) == 6 && chip.paused == 0
+          && most_per_step <= RTL_STEP_TRANSFERS,
+          "steps: tuned to 6 in steps, nothing paused through the bus");
+    /* From a radio already on 6 - the first tune changed its bandwidth
+     * bits - a whole tune, then one in steps from the same state. */
+    {
+        unsigned whole, stepped, k;
+
+        mark = chip.log_count;
+        check(rtl_dev_tune(&d, 6) == RTL_OK, "steps: a whole tune to 6 after it");
+        whole = chip.log_count - mark;
+        check(tune_steps(&d, 6) == RTL_OK, "steps: and one in steps after that");
+        stepped = chip.log_count - mark - whole;
+        same = whole > 0 && stepped == whole;
+        for (k = 0; same && k < whole; k++)
+            same = chip.log[mark + k].addr == chip.log[mark + whole + k].addr
+                   && chip.log[mark + k].len == chip.log[mark + whole + k].len
+                   && chip.log[mark + k].val == chip.log[mark + whole + k].val;
+        check(same, "steps: the stepped tune's writes are the whole tune's");
+    }
+
+    /* A journal that disagrees with the run stops it. */
+    chip_reset();
+    efuse_log(chip.efuse);
+    rtl_stepper_begin(&stepper, &d, &BUS, 0x0BDA, 0x8179, 2, NULL, 0,
+                      journal, JOURNAL_MAX, chip.clock);
+    for (i = 0; i < 3; i++)
+        (void)rtl_stepper_step(&stepper, chip.clock, &wake);
+    journal[5].tag ^= 0x0001u;
+    chip.clock += 1000000;
+    check(rtl_stepper_step(&stepper, chip.clock, &wake) == RTL_ERR_REPLAY,
+          "steps: a run that asks for another register stops (RTL_ERR_REPLAY)");
+    check(rtl_stepper_step(&stepper, chip.clock, &wake) == RTL_ERR_REPLAY,
+          "steps: and keeps that answer");
+
+    /* And one that runs out of room. */
+    chip_reset();
+    efuse_log(chip.efuse);
+    rtl_stepper_begin(&stepper, &d, &BUS, 0x0BDA, 0x8179, 2, NULL, 0,
+                      journal, 50, chip.clock);
+    check(run_steps() == RTL_ERR_TOO_BIG && stepper.done == 50,
+          "steps: a journal too small stops it (RTL_ERR_TOO_BIG)");
+}
+
+/* Each stage, made to fail, stops the bring-up there and says it. */
+static void test_failures(void)
+{
+    struct rtl_dev d;
+    unsigned before;
+    int r;
+
+    if (fw_real == NULL)
+        return;
+
+    check(probe_ids(&d, 0x0BDA, 0xF192, 2) == RTL_ERR_CHIP,
+          "the 8192F refused until its half is here");
+    check(probe_ids(&d, 0x0BDA, 0x8176, 2) == RTL_ERR_CHIP, "an unknown id refused");
+
+    chip_reset();
+    efuse_log(chip.efuse);
+    chip.reg[0xF2] = 0x80;                          /* SYS_CFG_TRP_VAUX_EN */
+    check(probe_ids(&d, 0x0BDA, 0x8179, 2) == RTL_ERR_CHIP
+          && d.stage == RTL_STAGE_IDENTIFY, "a test chip refused");
+    chip_reset();
+    efuse_log(chip.efuse);
+    chip.reg[0xF1] = 0x80;                          /* cut I */
+    check(probe_ids(&d, 0x0BDA, 0x8179, 2) == RTL_ERR_CHIP, "cut I refused");
+
+    chip_reset();
+    efuse_log(chip.efuse);
+    chip.efuse[1] = 0x28;
+    check(probe_ids(&d, 0x0BDA, 0x8179, 2) == RTL_ERR_SIGNATURE
+          && d.stage == RTL_STAGE_EFUSE, "an efuse that is not the 8188E's refused");
+    check(probe_ids(&d, 0x0BDA, 0x8179, 0) != RTL_OK, "no OUT endpoint refused");
+
+    probe_chip(&d, 2);
+    before = chip.log_count;
+    memcpy(fw_file, FW_8192F_HEAD, 32);
+    check(start_chip(&d, fw_file, FW_8192F_BYTES) == RTL_ERR_SIGNATURE
+          && chip.log_count == before, "the 8192F's firmware refused before a write");
+
+    probe_chip(&d, 2);
+    chip.no_power = true;
+    check(start_chip(&d, fw_real, fw_real_bytes) != RTL_OK && d.stage == RTL_STAGE_POWER,
+          "no power: stopped at power");
+
+    probe_chip(&d, 2);
+    chip.no_csum = true;
+    check(start_chip(&d, fw_real, fw_real_bytes) != RTL_OK
+          && d.stage == RTL_STAGE_FIRMWARE_CSUM, "no checksum: stopped there");
+
+    probe_chip(&d, 2);
+    chip.no_start = true;
+    check(start_chip(&d, fw_real, fw_real_bytes) != RTL_OK
+          && d.stage == RTL_STAGE_FIRMWARE_START, "firmware never running: stopped there");
+
+    /* A transfer refused in the middle of the download: the stage says so
+     * and the download is still turned off, as Linux's fw_abort does. */
+    probe_chip(&d, 2);
+    chip.fail_at = chip.transfers + 60;
+    r = start_chip(&d, fw_real, fw_real_bytes);
+    check(r == RTL_ERR_SHORT && d.stage == RTL_STAGE_FIRMWARE && chip.fw_blocks > 0
+          && chip.fw_blocks < 79, "a refused block: stopped in the download");
+    check(!(chip.reg[0x80] & 0x01), "and the download turned off after it");
+    check(rtl_dev_tune(&d, 1) == RTL_ERR_SHORT, "nothing tunes a radio that never came up");
+
+    /* A refused transfer in the efuse read: probe stops there. */
+    chip_reset();
+    efuse_log(chip.efuse);
+    chip.fail_at = 20;
+    check(probe_ids(&d, 0x0BDA, 0x8179, 2) == RTL_ERR_SHORT
+          && d.stage == RTL_STAGE_EFUSE, "a refused efuse read: stopped there");
+
+    free(fw_real);
+    fw_real = NULL;
+}
+
 int main(void)
 {
     guard_init();
@@ -795,11 +1775,17 @@ int main(void)
     test_rx_8192f();
     test_rx_8188e();
     test_aggregation();
+    test_efuse();
+    test_pieces();
+    test_bringup();
+    test_steps();
+    test_failures();
 
     if (fails) {
         printf("FAIL: %d of %d checks (rtl8xxxu)\n", fails, checks + fails);
         return 1;
     }
-    printf("PASS: %d checks (rtl8xxxu: USB table, firmware, TX and RX descriptors)\n", checks);
+    printf("PASS: %d checks (rtl8xxxu: USB table, firmware, descriptors, efuse, tables, "
+           "queues, keys, and the 8188E brought up in steps over a model of its registers)\n", checks);
     return 0;
 }

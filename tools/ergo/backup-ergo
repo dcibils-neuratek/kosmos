@@ -1,0 +1,28 @@
+#!/bin/sh
+#  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+#
+# A copy of the Kosmos network's database, every night (docs/ergo-setup.md
+# step 15). ircd.db holds the accounts and the registered channels; chat
+# history is in memory and is not in it.
+#
+# Ergo's manual says to copy ircd.db with the server stopped, so this stops
+# Ergo for the second the copy takes: everyone connected is dropped and
+# their clients reconnect. Run at 05:00 by /etc/cron.d/backup-ergo, when
+# the network is quietest. Fourteen copies are kept.
+set -eu
+
+KEEP=14
+DIR=/var/backups/ergo
+STAMP=$(date +%Y-%m-%d)
+
+mkdir -p "$DIR"
+chmod 0700 "$DIR"
+
+systemctl stop ergo
+cp /home/ergo/ircd.db "$DIR/ircd-$STAMP.db"
+systemctl start ergo
+
+# The oldest copies beyond KEEP go.
+ls -1t "$DIR"/ircd-*.db | tail -n +$((KEEP + 1)) | while read -r old; do
+    rm -f "$old"
+done

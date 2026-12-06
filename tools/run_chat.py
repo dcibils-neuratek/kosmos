@@ -65,8 +65,31 @@ Remote Terminal:
       clipboard opens the sheet, Send 2 Lines sends two messages.
   W9. **The password in the keyring**: handed through the irc door, kept,
       and forgotten again.
+  ...
+  W13. **Browse Channels**: the sheet opens on Peer2's channels, asked with
+      ELIST's `>9` for "10 or more" and sorted by people; "Anyone" asks
+      again for all of them; the filter narrows them in the window without
+      asking; and a channel joined from its row.
 
-Usage: run_chat.py IMAGE [--wrong | --window]
+**`--login` is Chat at boot** (`docs/irc.md` C5; Diego, 6 December 2026:
+"our chat app connects automatically when kosmos is booted"), on a /Home
+with nothing in /Home/Chat and the boot word `opt/kosmos/chat` pointing
+the Kosmos network at a plain IRC server on this Mac:
+
+  L1. **Started with the desktop, without Chat**: the window manager starts
+      `chatd login`, which writes the Kosmos network - at the boot word's
+      address, `at_login` on, #kosmos and #ideas - and its mark; no Chat
+      window opens.
+  L2. **Nothing before the network**: `chatd` connects only after the
+      machine has its address from DHCP.
+  L3. **Both rooms joined**: registered on the server, and a member of
+      #kosmos and #ideas.
+  L4. **One switch turns it off**: the network written again with
+      "Connect when Kosmos starts" off, as Chat's Settings saves it; on the
+      next boot of the same disk `chatd` is not started, the server hears
+      nobody, and the network is not written a second time.
+
+Usage: run_chat.py IMAGE [--wrong | --window | --login]
 """
 
 import os
@@ -209,7 +232,14 @@ def lua_string(text):
                          for b in text.encode()) + '"'
 
 
-def boot(image, work, scripts):
+def chat_word(R, args, value="off"):
+    """`args` with the boot word `opt/kosmos/chat` said as `value`: `off`
+    unless a check wants the Kosmos network written, so the suite's own
+    networks are the only ones `chatd` has."""
+    return R.without_word(args, "chat") + ["-fw_cfg", "name=opt/kosmos/chat,string=" + value]
+
+
+def boot(image, work, scripts, chat="off"):
     """A disk holding the authority and `scripts`, and the machine on the
     network with it, as `run_mail.py` boots one."""
     disk = os.path.join(work, "disk.img")
@@ -232,7 +262,7 @@ def boot(image, work, scripts):
     saved = getattr(R, board)
     # W8 copies from a script, which only the window a person is using may
     # do otherwise (`wm.lua`, *The clipboard.*).
-    setattr(R, board, saved + ["-netdev", "user,id=net0",
+    setattr(R, board, chat_word(R, saved, chat) + ["-netdev", "user,id=net0",
                                "-device", R.device(image, "net") + ",netdev=net0",
                                "-fw_cfg", "name=opt/kosmos/cliptest,string=1"])
 
@@ -250,6 +280,9 @@ def main():
 
     if "--window" in sys.argv:
         return window_main(image)
+
+    if "--login" in sys.argv:
+        return login_main(image)
 
     wrong = "--wrong" in sys.argv
     secret = "wrong-pass-77" if wrong else ircpeer.PASSWORD
@@ -534,12 +567,20 @@ def window_main(image):
     os.environ["KOSMOS_DISK"] = disk
 
     import run_servers as S
+    import run_screenshot as R
 
     telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    # No Kosmos network: the two peers are the only networks (`chat_word`).
+    board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
+    saved = getattr(R, board)
+    setattr(R, board, chat_word(R, saved))
     # W8 copies from a script, which only the window a person is using may
     # do otherwise (`wm.lua`, *The clipboard.*).
-    guest = S.boot(image, telnet, web,
-                   extra=["-fw_cfg", "name=opt/kosmos/cliptest,string=1"])
+    try:
+        guest = S.boot(image, telnet, web,
+                       extra=["-fw_cfg", "name=opt/kosmos/cliptest,string=1"])
+    finally:
+        setattr(R, board, saved)
     session = None
     checks, fails, said = 0, [], {}
 
@@ -766,6 +807,71 @@ show("back", chat:read("menu/more/Show People"))
               "the dots' Show People did not turn the people off", repr(o))
         check(o.get("button") == ["off"] and o.get("back") == ["on"],
               "the header's Show People button did not turn the people off and on", repr(o))
+
+        # W13. Browse Channels, on Peer2 (the conversation shown is #builds
+        # there, from W10): "10 or more" first, asked of the server with
+        # ELIST's `>9`.
+        lists_at = len(peer2.lists)
+        mark = len(guest.seen)
+        step("W13a", r'try("menu", chat:press("menu/more/Browse Channels\u{2026}"))' + "\n")
+        first = None
+        for _ in range(60):
+            got = re.findall(r"chat: browsing Peer2, (\d+) of (\d+) shown: (\S*)\n",
+                             guest.seen[mark:].replace("\r", ""))
+            if got and got[-1][0] != "0":
+                first = got[-1]
+                break
+            time.sleep(0.5)
+            guest._read_available()
+        check(peer2.wait(lambda: ("dan", ">9") in peer2.lists[lists_at:], 15),
+              "the list was not asked with ELIST's >9 for 10 or more", repr(peer2.lists))
+        check(first is not None and first[2] == "#linux,#kosmos-dev",
+              "not #linux and #kosmos-dev, by people, for 10 or more: %r" % (first,),
+              guest.seen[mark:][-1500:])
+
+        # "Anyone" asks again, for all of them.
+        mark = len(guest.seen)
+        step("W13b", 'try("least", chat:choose("At least", "Anyone"))\n')
+        check(peer2.wait(lambda: ("dan", "") in peer2.lists[lists_at:], 15),
+              "Anyone did not ask the server for every channel", repr(peer2.lists))
+        every = None
+        for _ in range(60):
+            got = re.findall(r"chat: browsing Peer2, (\d+) of (\d+) shown: (\S*)\n",
+                             guest.seen[mark:].replace("\r", ""))
+            if got and got[-1][2].startswith("#linux,#kosmos-dev,#linux-help"):
+                every = got[-1]
+                break
+            time.sleep(0.5)
+            guest._read_available()
+        check(every is not None, "every channel not listed for Anyone",
+              guest.seen[mark:][-1500:])
+
+        # The filter narrows in the window, without asking again.
+        asked = len(peer2.lists)
+        mark = len(guest.seen)
+        step("W13c", 'try("filter", chat:type("Filter", "linux"))\n')
+        narrowed = None
+        for _ in range(40):
+            got = re.findall(r"chat: browsing Peer2, (\d+) of (\d+) shown: (\S*)\n",
+                             guest.seen[mark:].replace("\r", ""))
+            if got:
+                narrowed = got[-1]
+                if narrowed[2] == "#linux,#linux-help":
+                    break
+            time.sleep(0.5)
+            guest._read_available()
+        check(narrowed is not None and narrowed[2] == "#linux,#linux-help",
+              "the filter did not narrow the list to #linux and #linux-help: %r" % (narrowed,))
+        check(len(peer2.lists) == asked, "the filter asked the server again", repr(peer2.lists))
+
+        # A row joined.
+        step("W13d", r'''
+try("row", chat:choose("Channels", "#linux-help"))
+try("join", chat:press("button/Join"))
+show("side", has("Conversations", "Peer2/#linux-help"))
+''')
+        check(peer2.wait(lambda: peer2.member("dan", "#linux-help"), 15),
+              "#linux-help not joined from Browse Channels")
     except Exception as e:                  # noqa: BLE001 - said below
         check(False, "the steps stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0][:300]))
     finally:
@@ -797,7 +903,178 @@ show("back", chat:read("menu/more/Show People"))
           "shown, a banner for a private message; the banner's file shown by the open Chat; a "
           "paste of two lines asked about and sent as two; the password kept in the keyring and "
           "forgotten; a channel joined from the Join Channel sheet; Add Network's OFTC pick "
-          "filling it, Account's sign in asking a password; View's Show People off and on)" % checks)
+          "filling it, Account's sign in asking a password; View's Show People off and on; "
+          "Browse Channels asking with ELIST, all for Anyone, narrowed by a filter without "
+          "asking, and a channel joined from it)" % checks)
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Chat at boot.
+# ---------------------------------------------------------------------------
+
+LOGIN_CHECK = r'''
+local net = fs.read("/Home/Chat/Kosmos/network")
+net = type(net) == "table" and net or {}
+print("LOGIN net " .. tostring(net.host) .. ":" .. tostring(net.port) .. " tls=" .. tostring(net.tls)
+      .. " at_login=" .. tostring(net.at_login) .. " channels=" .. table.concat(net.channels or {}, ","))
+print("LOGIN nick " .. tostring(net.nick))
+print("LOGIN mark " .. tostring(fs.getattr("/Home/Chat/.kosmos-network") ~= nil))
+print("LOGIN chatd " .. tostring(fs.getattr("/Running/chatd") ~= nil))
+print("LOGIN chat " .. tostring(fs.getattr("/Running/Chat") ~= nil))
+print("LOGIN" .. " END")
+'''
+
+# The switch turned off as Chat's Settings saves it: the network handed to
+# `chatd` again with `at_login` false.
+LOGIN_OFF = r'''
+local net = fs.read("/Home/Chat/Kosmos/network")
+net.at_login = false
+local r = fs.send("/Running/chatd", { type = "add", network = net })
+print("OFF " .. tostring(r and r.ok) .. " " .. tostring(r and r.why))
+local again = fs.read("/Home/Chat/Kosmos/network")
+print("OFF written " .. tostring(type(again) == "table" and again.at_login))
+print("OFF" .. " END")
+'''
+
+
+def login_main(image):
+    work = scratch.directory("chatlogin")
+    peer = ircpeer.Peer()
+    _, plain_port = peer.start()
+    word = "10.0.2.2:%d/plain" % plain_port
+    checks, fails, said = 0, [], {}
+    transcript = ""
+
+    def check(ok, what, detail=""):
+        nonlocal checks
+        checks += 1
+        if not ok:
+            fails.append(what + ((": " + detail[-1500:]) if detail else ""))
+
+    # A /Home with nothing in /Home/Chat, kept for the second boot.
+    disk = os.path.join(work, "disk.img")
+    note = os.path.join(work, "note.txt")
+    with open(note, "w") as f:
+        f.write("a /Home with no Chat in it\n")
+    subprocess.run([os.path.join(ROOT, "build", "host", "lua"), os.path.join(HERE, "kfs.lua"),
+                    "create", disk, "32", note + ":/Home/note.txt"],
+                   check=True, capture_output=True, cwd=ROOT)
+    os.environ["KOSMOS_DISK"] = disk
+
+    import run_servers as S
+    import run_screenshot as R
+
+    board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
+
+    def start():
+        """The desktop at boot, as a person's machine starts it, with Telnet
+        for the checks and the boot word pointing the Kosmos network here."""
+        telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+        saved = getattr(R, board)
+        setattr(R, board, chat_word(R, saved, word))
+        try:
+            guest = S.boot(image, telnet, web)
+        finally:
+            setattr(R, board, saved)
+        return guest, telnet
+
+    def run(session, name, body, head):
+        session.put(body.encode(), "/Temporary/" + name)
+        text = session.run("/Temporary/" + name).decode(errors="replace").replace("\r", "")
+        out = {}
+        for line in text.splitlines():
+            if line.startswith(head):
+                key, _, rest = line[len(head):].partition(" ")
+                out[key] = rest
+        said[name] = out
+        return out
+
+    guest, session = None, None
+    try:
+        guest, telnet = start()
+        guest.wait_for("chatd: the Kosmos network added", "the Kosmos network written")
+        guest.wait_for("chatd: Kosmos: registered as ", "registered on the Kosmos network")
+        guest.wait_for("telnetd: on port ", "telnetd listening")
+        session = S.connect(telnet)
+        seen = guest.seen.replace("\r", "")
+
+        # L1. Started with the desktop, written once, and no window.
+        check(("chatd: the Kosmos network at 10.0.2.2:%d, without TLS, as the boot word says"
+               % plain_port) in seen, "the boot word's address not taken", seen[-1500:])
+        check("wm: window Chat" not in seen, "a Chat window opened at boot")
+
+        # L2. Nothing before the address.
+        lease = seen.find("net: an address from DHCP")
+        first = seen.find("chatd: Kosmos: connecting to")
+        check(lease >= 0 and first > lease, "chatd connected before the machine had an address",
+              "lease at %d, first try at %d" % (lease, first))
+
+        # L3. Both rooms.
+        nick = next((l.split(" ", 1)[1] for n, l in peer.lines() if l.startswith("NICK ")), "")
+        check(nick.startswith("kosmos"), "the nickname is not kosmos and four digits", nick)
+        check(peer.wait(lambda: peer.member(nick, "#kosmos"), 20), "#kosmos not joined at boot")
+        check(peer.wait(lambda: peer.member(nick, "#ideas"), 20), "#ideas not joined at boot")
+
+        o = run(session, "logincheck.lua", LOGIN_CHECK, "LOGIN ")
+        check(o.get("net") == "10.0.2.2:%d tls=false at_login=true channels=#kosmos,#ideas" % plain_port,
+              "the network written is not the boot word's, at login, with both rooms", repr(o))
+        check(o.get("mark") == "true", "the mark beside the networks not written", repr(o))
+        check(o.get("chatd") == "true" and o.get("chat") == "false",
+              "chatd not running, or Chat open, after boot", repr(o))
+
+        # L4. The switch, and the boot after it.
+        off = run(session, "loginoff.lua", LOGIN_OFF, "OFF ")
+        check(off.get("written") == "false", "Connect when Kosmos starts not turned off", repr(off))
+        time.sleep(2)
+        session.close()
+        session = None
+        guest.close()
+        transcript += guest.seen.replace("\r", "")
+        guest = None
+
+        connections = peer.connections
+        guest, telnet = start()
+        guest.wait_for("wm: window", "the desktop, again")
+        guest.wait_for("telnetd: on port ", "telnetd listening, again")
+        time.sleep(8)
+        guest._read_available()
+        again = guest.seen.replace("\r", "")
+        check("chatd: the Kosmos network added" not in again, "the Kosmos network written twice",
+              again[-1500:])
+        session = S.connect(telnet)
+        o2 = run(session, "logincheck.lua", LOGIN_CHECK, "LOGIN ")
+        check(o2.get("chatd") == "false", "chatd started though the switch is off", repr(o2))
+        check(o2.get("net", "").endswith("at_login=false channels=#kosmos,#ideas"),
+              "the switch not kept across the boot", repr(o2))
+        check(peer.connections == connections, "the server heard from a machine whose switch is off")
+    except Exception as e:                  # noqa: BLE001 - said below
+        check(False, "the steps stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0][:300]))
+    finally:
+        if session:
+            session.close()
+        if guest:
+            transcript += guest.seen.replace("\r", "")
+            guest.close()
+        peer.stop()
+
+    if " died: " in transcript or "chatd: a request failed" in transcript:
+        at = max(transcript.find(" died: "), transcript.find("chatd: a request failed"))
+        check(False, "something failed in the guest", transcript[at - 200:at + 300])
+
+    if fails:
+        print("FAIL: %d of %d checks on Chat at boot:" % (len(fails), checks))
+        for f in fails:
+            print("  " + f)
+        for k, v in said.items():
+            print("  %s: %r" % (k, v))
+        print("--- the guest said ---\n" + transcript[-3000:])
+        return 1
+
+    print("PASS: %d checks on Chat at boot against an IRC server on this Mac (chatd started with "
+          "the desktop and no window; the Kosmos network written once at the boot word's address; "
+          "nothing sent before the machine's address; #kosmos and #ideas joined; Connect when "
+          "Kosmos starts turned off, and the next boot starting nothing)" % checks)
     return 0
 
 

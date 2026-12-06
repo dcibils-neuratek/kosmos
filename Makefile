@@ -904,6 +904,7 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/servers/wifi/station.c \
              user/drivers/net/wifisim.c \
              user/drivers/net/rtl8xxxu_decode.c \
+             user/drivers/net/rtl8xxxu.c \
              user/drivers/net/iwx.c \
              user/drivers/net/iwx_decode.c \
              user/drivers/firmware.c \
@@ -2773,10 +2774,12 @@ $(HOSTDIR)/test_tg3decode: tools/test_tg3decode.c user/drivers/net/tg3_decode.c 
 
 # Realtek's USB Wi-Fi descriptors and firmware header (`docs/wifi.md` W7):
 # the RTL8192FU and RTL8188EUS, held on the host before the dongle meets them.
-$(HOSTDIR)/test_rtl8xxxu: tools/test_rtl8xxxu.c user/drivers/net/rtl8xxxu_decode.c user/drivers/net/rtl8xxxu_decode.h
+$(HOSTDIR)/test_rtl8xxxu: tools/test_rtl8xxxu.c user/drivers/net/rtl8xxxu_decode.c \
+                          user/drivers/net/rtl8xxxu_decode.h user/drivers/net/rtl8xxxu.c \
+                          user/drivers/net/rtl8xxxu.h assets/firmware/rtlwifi/rtl8188eufw.bin
 	@mkdir -p $(dir $@)
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -Iuser/drivers/net -o $@ \
-	        tools/test_rtl8xxxu.c user/drivers/net/rtl8xxxu_decode.c
+	        tools/test_rtl8xxxu.c user/drivers/net/rtl8xxxu_decode.c user/drivers/net/rtl8xxxu.c
 
 # Intel's Wi-Fi 6 radios (`docs/wifi.md` W8a): the device table and the
 # AX201's firmware file read and split, held on the host before the T14.
@@ -7260,6 +7263,9 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	@# a path made whole and a folder with its parents; thousands, a bar and
 	@# lines; an address both ways and a network program's scaffolding.
 	$(HOSTDIR)/lua tools/test_files.lua
+	@# Music's covers (`docs/covers.md`): a folder's picture, the file's own,
+	@# and the archive's answer, held to fixtures without a network.
+	$(HOSTDIR)/lua tools/test_covers.lua
 	$(HOSTDIR)/lua tools/test_shell.lua
 	$(HOSTDIR)/lua tools/test_text.lua
 	$(HOSTDIR)/lua tools/test_ipv4.lua

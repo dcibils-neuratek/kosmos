@@ -57,7 +57,9 @@ local has_irc, irc = pcall(use, "/Kosmos/Kits/irc")
 
 local W, H = 1000, 700
 local SIDE, PEOPLE = 220, 180
-local TOPIC, INPUT = 40, 44
+-- The input row as drawn: 14 round a 31-high box with 10 above and below,
+-- and its rule - 51 (`docs/irc.html`'s `.input`).
+local TOPIC, INPUT, BOX = 40, 51, 31
 local HOME = "/Home/Chat"
 
 -- A conversation keeps this many lines in memory; the file keeps all.
@@ -284,7 +286,6 @@ local chosen = nil           -- the conversation shown
 local due = true             -- a pulse came: ask what happened
 local hearing, hear_again = false, false
 local watching, launched, answering = false, false, false
-local said_note = ""         -- a word at the foot of the conversation
 local looked_at, looked_key = 0, nil
 
 -- Names as the servers fold them, near enough for one window: RFC 1459's
@@ -367,6 +368,9 @@ end
 --------------------------------------------------------------------------
 
 local show                    -- below: a conversation chosen by its name or its file
+local add_network_sheet, join_sheet   -- below: the sheets
+local remove_sheet, browse_sheet, leave
+local lay_out                 -- below: the columns, for what is shown
 
 local win, err = ui.window{ title = "Chat", w = W, h = H, x = 100, y = 70, header = true,
   properties = {
@@ -422,16 +426,23 @@ end
 
 local side                    -- made below, its items from what is known
 
-local topic = ui.view{ x = SIDE, y = TOP, w = W - SIDE, h = TOPIC,
+--
+-- **The three columns as drawn** (`docs/irc.html`, 220 / the rest / 180):
+-- the people run from under the header to the window's foot, and the topic
+-- and the input line sit over the middle column alone. `lay_out`, below,
+-- gives the middle the people's room when they are not shown.
+--
+local topic = ui.view{ x = SIDE, y = TOP, w = W - SIDE - PEOPLE, h = TOPIC,
                        follow = { "left", "right", "top" } }
 local log = ui.view{ x = SIDE, y = TOP + TOPIC, w = W - SIDE - PEOPLE, h = H - TOP - TOPIC - INPUT,
                      follow = { "left", "right", "top", "bottom" } }
-local crowd = ui.view{ x = W - PEOPLE, y = TOP + TOPIC, w = PEOPLE, h = H - TOP - TOPIC - INPUT,
+local crowd = ui.view{ x = W - PEOPLE, y = TOP, w = PEOPLE, h = H - TOP,
                        follow = { "right", "top", "bottom" } }
-local bar = ui.view{ x = SIDE, y = H - INPUT, w = W - SIDE, h = INPUT,
+local bar = ui.view{ x = SIDE, y = H - INPUT, w = W - SIDE - PEOPLE, h = INPUT,
                      follow = { "left", "right", "bottom" } }
-local input = ui.field{ x = SIDE + 110, y = H - INPUT + (INPUT - 28) // 2, w = W - SIDE - 126,
-                        text = "", hint = "Message", name = "Message",
+-- The field starts after the nickname, which `lay_out` measures.
+local input = ui.field{ x = SIDE + 110, y = H - INPUT + (INPUT - BOX) // 2, w = W - SIDE - PEOPLE - 124,
+                        h = BOX, text = "", hint = "Message", name = "Message",
                         follow = { "left", "right", "bottom" } }
 
 -- The input line takes Tab, for a name: Control with Tab still moves on.
@@ -447,9 +458,33 @@ log.pick = nil               -- { a = line, b = line }: the lines chosen
 -- last lines, a dim one marked `~`, a mention `!`.
 log.control, log.name = "conversation", "Conversation"
 
--- A name's colour: the same name always the same, from a few that read on
--- the window's ground.
-local NAME_INKS = { 0x2a55c9, 0x2f8a55, 0xa4570e, 0x8e3fb0, 0xb23b2e, 0x1f7f8c, 0x6b6b12, 0x9b3b6b }
+-- A name's colour: the same name always the same, from the drawing's six
+-- (`docs/irc.html`, `.c1` to `.c6`).
+local NAME_INKS = { 0xffb0452a, 0xff2a7a5a, 0xff6a45b0, 0xffa46d0e, 0xff2a5fae, 0xff9b3a7a }
+
+-- **The drawing's faces and colours**: times at 11.5 and quiet lines at 12
+-- are the type scale's small; names at 500; an action in italic; the
+-- people's headings small and semibold. Faint (`#a3a7ae`) is no token of
+-- the looks: it is a third of the way from the dim words to the ground,
+-- which is what it is in the look it was drawn in.
+local SMALL = ui.type("small")
+local SMALL_B = ui.type("small", "semibold")
+local NAME_FACE = ui.type("body", "medium")
+local ITALIC = ui.type("body", "italic")
+
+local function faint() return theme.mix(theme.text_dim, theme.window, 340) end
+
+-- A mention's ground and bar: the drawing's yellow (`#fff6d6`, `#e8c552`)
+-- on a light look, and the looks' own warning amber on a dark one, where
+-- that yellow would glare.
+local function mention_colours()
+  local w = theme.window or 0xffffffff
+  local light = ((w >> 16) & 0xff) + ((w >> 8) & 0xff) + (w & 0xff) > 600
+
+  if light then return 0xffe8c552, 0xfffff6d6 end
+
+  return ui.warning_colours()
+end
 
 local function ink_of(name)
   local h = 0
@@ -474,11 +509,12 @@ local QUIET = { join = true, part = true, quit = true, nick = true }
 -- in it (`docs/irc.html`'s View menu).
 local show_people, show_quiet = true, true
 
--- What a line says, for the row: who, and the words.
+-- What a line says, for the row: who, and the words. An action's name is
+-- `* who`, in the name column, as the drawing has it.
 local function words_of(l)
   local text = strip(tostring(l.text or ""))
 
-  if l.kind == "action" then return nil, "* " .. tostring(l.who) .. " " .. text end
+  if l.kind == "action" then return "* " .. tostring(l.who), text end
   if l.kind == "topic" then return nil, tostring(l.who) .. " set the topic: " .. text end
   if l.kind == "kick" then return nil, tostring(l.who) .. " was removed " .. text end
   if l.kind == "mode" then return nil, tostring(l.who) .. " sets " .. text end
@@ -557,7 +593,19 @@ local function links_in(text)
 end
 
 local ROLE = "text"
-local TIME_W, NAME_W = 52, 110
+-- The drawing's columns: 16 in, a time 54 wide, 10, a name 96 wide set to
+-- its right, 10, and the words (`.ln`).
+local PAD, TIME_W, GAP, NAME_W = 16, 54, 10, 96
+local TEXT_X = PAD + TIME_W + GAP + NAME_W + GAP
+
+local QUIET_KINDS = { quiet = true, info = true, day = true }
+
+-- The face a line's words are drawn in.
+local function face_of(l)
+  if l.kind == "action" then return ITALIC end
+  if QUIET_KINDS[l.kind] then return SMALL end
+  return ROLE
+end
 
 -- The rows a line takes at this width: each a string, wrapped.
 local function rows_of(l, room)
@@ -565,7 +613,7 @@ local function rows_of(l, room)
 
   if l.wrapped and l.wrapped_at == room then return l.wrapped, who end
 
-  local w = ui.wrapped(text, room, ROLE)
+  local w = ui.wrapped(text, room, face_of(l))
 
   if #w == 0 then w = { "" } end
 
@@ -626,6 +674,14 @@ local function picked_range(list)
   return math.min(ia, ib), math.max(ia, ib)
 end
 
+local load_older              -- below: more of the history file, scrolled to
+
+-- The empty state's one button (`log:draw` places it).
+local empty_button = ui.button{ x = 0, y = 0, w = 150, text = "Add Network\u{2026}", go = true }
+
+empty_button.hidden = true
+empty_button.on_click = function() add_network_sheet() end
+
 function log:draw(g)
   g:fill(0, 0, self.w, self.h, theme.window)
   self.rows, self.links = {}, {}
@@ -633,25 +689,54 @@ function log:draw(g)
   local c = chosen
 
   if not c then
-    g:text(24, 24, #net_order == 0 and "No networks yet: add one with Add… in the sidebar"
-           or "Choose a conversation", theme.text_dim, nil, "ui")
+    -- **With no network at all, the empty state** (`hig.md` 10): a short
+    -- title, a line, and one button, centred. The Kosmos network is there
+    -- from the first start (`chatd`), so this is a person who removed it.
+    local title = #net_order == 0 and "No networks" or "Choose a conversation"
+    local th = gfx.height("heading")
+    local cy = self.h // 2 - th
+
+    g:text((self.w - gfx.measure(title, "heading")) // 2, cy, title, theme.text, nil, "heading")
+
+    if #net_order == 0 then
+      local line = "Add one to talk with people on it."
+
+      g:text((self.w - gfx.measure(line, "ui")) // 2, cy + th + 6, line, theme.text_dim, nil, "ui")
+      empty_button.x = self.x + (self.w - empty_button.w) // 2
+      empty_button.y = self.y + cy + th + 6 + gfx.height("ui") + 16
+    end
+
+    empty_button.hidden = #net_order > 0
     return
   end
 
+  empty_button.hidden = true
+
   local offset = clock.offset()
   local list = with_days(folded(c.lines), offset)
-  local lh = gfx.height(ROLE) + 2
-  local room = self.w - TIME_W - NAME_W - 24
-  local y = self.h - 8
+  local lh = gfx.height(ROLE) + 3
+  local room = self.w - TEXT_X - PAD
+  local y = self.h - 10
   local skip = self.scroll
   local lo, hi = picked_range(list)
   local link_ink = theme.accent or 0xff1f6feb
+  local time_ink, quiet_ink = faint(), faint()
+  local bar_ink, mention_ground = mention_colours()
+
+  -- Only the last line still waiting for the server is grey, as drawn.
+  local last_pending = nil
+
+  for i = #list, 1, -1 do
+    if list[i].pending then last_pending = list[i] break end
+  end
 
   for i = #list, 1, -1 do
     local l = list[i]
     local rows, who = rows_of(l, room)
-    local quiet = l.kind == "quiet" or l.kind == "info" or l.kind == "day"
-    local ink = (l.pending or quiet) and theme.text_dim
+    local quiet = QUIET_KINDS[l.kind]
+    local face = face_of(l)
+    local ink = (l == last_pending and theme.text_dim)
+                or (quiet and (l.kind == "day" and theme.text_dim or quiet_ink))
                 or (l.kind == "error" and theme.bad) or theme.text
     local urls = (not quiet) and links_in(l.text) or {}
 
@@ -669,31 +754,31 @@ function log:draw(g)
           g:fill(0, y - 1, self.w, lh, theme.mix(theme.window, theme.ring or theme.accent, 60))
         elseif l.mention then
           -- The drawing's yellow, a bar of it at the left.
-          local bar_ink, ground = ui.warning_colours()
-
-          g:fill(0, y - 1, self.w, lh, ground)
+          g:fill(0, y - 1, self.w, lh, mention_ground)
           g:fill(0, y - 1, 3, lh, bar_ink)
         end
 
         if l.kind == "day" then
-          g:text((self.w - gfx.measure(l.text, "ui")) // 2, y, l.text, theme.text_dim, nil, "ui")
+          g:text((self.w - gfx.measure(l.text, SMALL)) // 2, y + (lh - gfx.height(SMALL)) // 2,
+                 l.text, theme.text_dim, nil, SMALL)
           goto row_done
         end
 
         if r == 1 then
-          g:text(10, y, hhmm(l.time, offset), theme.text_dim, nil, "ui")
+          g:text(PAD, y + (lh - gfx.height(SMALL)) // 2, hhmm(l.time, offset), time_ink, nil, SMALL)
 
           if who then
-            local said = ui.fitted(who, NAME_W - 10, ROLE)
+            local nick = l.kind == "action" and tostring(l.who) or who
+            local said = ui.fitted(who, NAME_W, NAME_FACE)
 
-            g:text(TIME_W + NAME_W - 10 - gfx.measure(said, ROLE), y, said,
-                   l.pending and theme.text_dim or ink_of(who), nil, ROLE)
+            g:text(PAD + TIME_W + GAP + NAME_W - gfx.measure(said, NAME_FACE), y, said,
+                   ink_of(nick), nil, NAME_FACE)
           end
         end
 
-        local x0 = TIME_W + NAME_W
+        local x0 = TEXT_X
 
-        g:text(x0, y, rows[r], ink, nil, ROLE)
+        g:text(x0, y + (quiet and (lh - gfx.height(SMALL)) // 2 or 0), rows[r], ink, nil, face)
 
         -- Each link on the row in the accent, underlined, and where it is
         -- kept for a press. A link wrapped onto two rows is the whole of
@@ -713,10 +798,10 @@ function log:draw(g)
               if u:sub(1, #piece) == piece then whole = u break end
             end
 
-            local lx = x0 + gfx.measure(rows[r]:sub(1, s - 1), ROLE)
-            local lw = gfx.measure(piece, ROLE)
+            local lx = x0 + gfx.measure(rows[r]:sub(1, s - 1), face)
+            local lw = gfx.measure(piece, face)
 
-            g:text(lx, y, piece, link_ink, nil, ROLE)
+            g:text(lx, y, piece, link_ink, nil, face)
             g:fill(lx, y + lh - 3, lw, 1, link_ink)
             self.links[#self.links + 1] = { x = lx, y = y, w = lw, h = lh, url = whole or piece }
             at = e + 1
@@ -727,6 +812,17 @@ function log:draw(g)
       end
     end
   end
+
+  -- **The top of what is held, reached** (`docs/irc.md`: the oldest lines
+  -- are read again from the history file when scrolled to): the scroll is
+  -- held where the first line sits at the top, and more of the file is
+  -- asked for until its start.
+  if self.scroll > 0 and y > 10 then
+    self.scroll = math.max(0, self.scroll - (y - 10) // lh)
+    win.dirty = true
+  end
+
+  if y > -lh and load_older then load_older(c) end
 end
 
 -- The conversation's last lines, for a script (`automate.lua`): `~` dim,
@@ -771,8 +867,10 @@ function log:mouse(action, x, y, mods)
       win:ask_with("/Kosmos/Libraries/weblink.lua", "open", k.url, function(ok, why)
         if ok then
           print("chat: opened " .. k.url)
-        else
-          said_note = "Not opened: " .. tostring(why)
+        elseif chosen then
+          add_line(chosen, { time = (clock.now() or {}).epoch, kind = "error",
+                             text = "Not opened: " .. tostring(why) })
+          win.dirty = true
         end
       end)
       return true
@@ -902,19 +1000,63 @@ function topic:draw(g)
             or "chatd has not said how this network is"
   end
 
-  g:text(x, (self.h - gfx.height("ui")) // 2, ui.fitted(about, self.w - x - 16, "ui"),
-         theme.text_dim, nil, "ui")
+  g:text(x, (self.h - gfx.height(SMALL)) // 2, ui.fitted(about, self.w - x - 16, SMALL),
+         theme.text_dim, nil, SMALL)
 end
 
+--
+-- **The people by rank** (`docs/irc.md` item 9): operators, voiced, the
+-- rest. Owners, admins and half-operators count as operators here; `+` is
+-- voiced.
+--
 local function crowd_groups(list)
-  local ops, rest = {}, {}
+  local ops, voiced, rest = {}, {}, {}
 
   for _, p in ipairs(list) do
-    if p[2] == "@" or p[2] == "~" or p[2] == "&" then ops[#ops + 1] = p else rest[#rest + 1] = p end
+    if p[2] == "@" or p[2] == "~" or p[2] == "&" or p[2] == "%" then ops[#ops + 1] = p
+    elseif p[2] == "+" then voiced[#voiced + 1] = p
+    else rest[#rest + 1] = p end
   end
 
-  return ops, rest
+  return ops, voiced, rest
 end
+
+-- The people pane's rows, as drawn and as pressed: each `{ p =, y = }` or a
+-- heading `{ title =, y = }`, from the pane's top before scrolling; and
+-- how tall it all is.
+local function crowd_layout(list)
+  local lh = gfx.height("ui") + 4
+  local hh = gfx.height(SMALL_B) + 8
+  local out, y = {}, 10
+  local ops, voiced, rest = crowd_groups(list)
+
+  local function group(title, members)
+    if #members == 0 then return end
+
+    out[#out + 1] = { title = title, y = y }
+    y = y + hh
+
+    for _, p in ipairs(members) do
+      out[#out + 1] = { p = p, y = y }
+      y = y + lh
+    end
+
+    y = y + 6
+  end
+
+  group("Operators", ops)
+  group("Voiced", voiced)
+  group("People", rest)
+
+  -- The count straight after the list, as drawn ("9 people").
+  y = y + 4
+  out[#out + 1] = { title = ("%d %s"):format(#list, #list == 1 and "person" or "people"), y = y }
+  y = y + hh
+
+  return out, y, lh
+end
+
+crowd.scroll = 0
 
 function crowd:draw(g)
   g:fill(0, 0, self.w, self.h, "panel")
@@ -924,31 +1066,38 @@ function crowd:draw(g)
 
   if not list then return end
 
-  local lh = gfx.height("ui") + 4
-  local y = 10
-  local ops, rest = crowd_groups(list)
+  local rows, total, lh = crowd_layout(list)
 
-  local function group(title, members)
-    if #members == 0 then return end
+  self.scroll = math.max(0, math.min(self.scroll, total - self.h))
 
-    g:text(12, y, title, theme.text_dim, nil, "ui")
-    y = y + lh
+  for _, r in ipairs(rows) do
+    local y = r.y - self.scroll
 
-    for _, p in ipairs(members) do
-      if y > self.h - lh then return end
+    if y > -lh and y < self.h then
+      if r.title then
+        g:text(14, y + 4, r.title, theme.text_dim, nil, SMALL_B)
+      else
+        local p = r.p
 
-      g:text(12, y, p[2] or "", theme.text_dim, nil, "ui")
-      g:text(26, y, ui.fitted(p[1], self.w - 34, "ui"), p[3] and theme.text_dim or theme.text, nil, "ui")
-      y = y + lh
+        g:text(14, y, p[2] or "", theme.text_dim, nil, "ui")
+        g:text(14 + 14, y, ui.fitted(p[1], self.w - 40, "ui"), p[3] and faint() or theme.text, nil, "ui")
+      end
     end
-
-    y = y + 6
   end
+end
 
-  group("Operators", ops)
-  group("People", rest)
-  g:text(12, self.h - lh, ("%d %s"):format(#list, #list == 1 and "person" or "people"),
-         theme.text_dim, nil, "ui")
+-- The pane scrolls, a long channel's people read to the end.
+function crowd:wheel(n)
+  local list = chosen and chosen.people
+
+  if not list then return true end
+
+  local _, total = crowd_layout(list)
+
+  self.scroll = math.max(0, math.min(self.scroll - n * ui.WHEEL_ROWS * (gfx.height("ui") + 4),
+                                     total - self.h))
+  win.dirty = true
+  return true
 end
 
 function bar:draw(g)
@@ -958,8 +1107,7 @@ function bar:draw(g)
   local n = chosen and net_info[chosen.net]
   local nick = n and n.nick or ""
 
-  g:text(16, (self.h - gfx.height("ui")) // 2, ui.fitted(said_note ~= "" and said_note or nick, 90, "ui"),
-         said_note ~= "" and theme.bad or theme.text_dim, nil, "ui")
+  g:text(14, (self.h - gfx.height(SMALL)) // 2, ui.fitted(nick, 120, SMALL), theme.text_dim, nil, SMALL)
 end
 
 --------------------------------------------------------------------------
@@ -986,7 +1134,8 @@ local function sidebar_items()
     items[#items + 1] = { id = "c" .. server.n, name = net, strong = true,
                           light = live and "live"
                                   or ((state == "disconnected" or not n) and "none" or "warn"),
-                          note = (not live) and (state:sub(1, 1):upper() .. state:sub(2)) or nil,
+                          note = (not live) and (state:sub(1, 1):upper() .. state:sub(2))
+                                 or (n and n.plain and "Not encrypted") or nil,
                           lock = (n and n.signed_in == nil and n.account and live) or nil }
 
     for _, c in ipairs(net_convs[net]) do
@@ -1055,26 +1204,58 @@ end
 local function load_history(c)
   if c.loaded then return end
 
-  c.loaded = true
+  c.loaded, c.loading = true, true
+  c.from_file = FROM_FILE
   win:ask(LOAD, { home = HOME, net = c.net, name = c.name, keep = FROM_FILE }, function(list)
+    c.loading = false
     if type(list) ~= "table" then return end
 
     merge_file(c, list)
+    c.file_start = #list < FROM_FILE or nil
     print(("chat: %s %s, %d line(s) from its file"):format(c.net, c.name, #list))
     win.dirty = true
   end, "history")
+end
+
+--
+-- **Further back, read when scrolled to**: the conversation's top reached
+-- (`log:draw`), the file's last `from_file + OLDER` lines read on the
+-- worker and the ones not held put before the rest - until the file has
+-- no more, which is its start, and the scroll stops there.
+--
+local OLDER = 400
+
+load_older = function(c)
+  if not c.loaded or c.loading or c.file_start or (c.from_file or 0) >= KEEP then return end
+
+  local want = (c.from_file or FROM_FILE) + OLDER
+
+  c.loading = true
+  win:ask(LOAD, { home = HOME, net = c.net, name = c.name, keep = want }, function(list)
+    c.loading = false
+    if type(list) ~= "table" then return end
+
+    local before = #c.lines
+
+    c.from_file = want
+    merge_file(c, list)
+    c.file_start = (#list < want or #c.lines == before) or nil
+    print(("chat: %s %s, %d line(s) further back"):format(c.net, c.name, #c.lines - before))
+    win.dirty = true
+  end, "older")
 end
 
 local function choose(c)
   if not c then return end
 
   chosen = c
-  log.scroll, log.pick = 0, nil
+  log.scroll, log.pick, crowd.scroll = 0, nil, 0
   load_history(c)
   refresh_people(c)
   mark_read(c)
   refresh_side()
   look_here(true)
+  if lay_out then lay_out() end
   print(("chat: showing %s %s"):format(c.net, c.name))
   win.dirty = true
 end
@@ -1109,6 +1290,8 @@ end
 -- What chatd says: its status, and what happened since.
 --------------------------------------------------------------------------
 
+local on_status               -- below: the Browse Channels sheet, told of news
+
 local function take_status(s)
   local seen = {}
 
@@ -1138,6 +1321,9 @@ local function take_status(s)
   for net in pairs(net_info) do
     if not seen[net] then net_info[net] = nil end
   end
+
+  if lay_out then lay_out() end
+  if on_status then on_status() end
 end
 
 -- A line typed shows at once, dim; the server's copy makes it solid.
@@ -1271,7 +1457,6 @@ end
 
 local sent, recall = {}, nil
 local sheet = nil
-local add_network_sheet, join_sheet   -- below
 
 local function close_sheet()
   local s = sheet
@@ -1325,11 +1510,8 @@ local function send_line(text)
   look_here(false)
   ask({ type = "input", network = c.net, target = c.name, text = text }, function(r, why)
     if not (r and r.ok) then
-      said_note = tostring(r and r.why or why)
       add_line(c, { time = (clock.now() or {}).epoch, kind = "error",
-                    text = "Not sent: " .. said_note })
-    else
-      said_note = ""
+                    text = "Not sent: " .. tostring(r and r.why or why) })
     end
 
     win.dirty = true
@@ -1473,6 +1655,79 @@ return type(t) == "table" and t or nil
 
 local network_sheet
 
+--
+-- **A sheet's trouble said in the sheet** (`hig.md` 11, rule 6: never cut
+-- a word): at the left of its foot, beside the buttons, wrapped in the
+-- small face, in the colour that says something went wrong. It was said
+-- in the input row behind the sheet, in red over the nickname and cut at
+-- 90 pixels.
+--
+local FOOT_BUTTONS = 220
+
+local function sheet_error(s, text)
+  if not s then return end
+
+  s.error_text = text
+
+  if not s.error_drawn then
+    s.error_drawn = true
+
+    local panel = s.panel
+    local panel_draw = panel.draw
+
+    function panel:draw(g)
+      panel_draw(self, g)
+
+      if s.error_text and s.error_text ~= "" then
+        local room = self.w - FOOT_BUTTONS - 36
+        local lines = ui.wrapped(s.error_text, room, SMALL)
+        local lh = gfx.height(SMALL) + 1
+        local y = self.h - 28 - (#lines * lh) // 2
+
+        for _, line in ipairs(lines) do
+          g:text(18, y, line, theme.bad, nil, SMALL)
+          y = y + lh
+        end
+      end
+    end
+  end
+
+  print("chat: the sheet says: " .. tostring(text))
+  win.dirty = true
+end
+
+--
+-- **An address on this network**, where TLS may be off (`docs/irc.html`:
+-- "cannot be turned off for an address outside this network") - `chatd`'s
+-- rule, which refuses the rest whatever the sheet sent.
+--
+local function local_address(host)
+  host = tostring(host or ""):lower()
+
+  local a, b = host:match("^(%d+)%.(%d+)%.%d+%.%d+$")
+
+  if a then
+    a, b = tonumber(a), tonumber(b)
+    return a == 10 or a == 127 or (a == 172 and b >= 16 and b <= 31) or (a == 192 and b == 168)
+           or (a == 169 and b == 254)
+  end
+
+  return host == "localhost" or not host:find(".", 1, true) or host:match("%.local$") ~= nil
+         or host:match("%.lan$") ~= nil or host:match("%.home%.arpa$") ~= nil
+end
+
+-- A nickname to start a new network with: the one the person has on
+-- another, since Kosmos keeps no name of theirs to take one from.
+local function known_nick()
+  for _, net in ipairs(net_order) do
+    local n = net_info[net]
+
+    if n and n.nick and n.nick ~= "" then return n.nick end
+  end
+
+  return ""
+end
+
 local function nick_note(nick)
   nick = nick ~= "" and nick or "dan"
 
@@ -1490,12 +1745,21 @@ network_sheet = function(v, was)
   local sign = v.sign_in or (v.account and "account") or "none"
   local on_pick = #PICKS
 
+  -- A new network starts with the person's nickname and connected at
+  -- start, as drawn; Settings shows what the file says.
+  if not was then
+    if v.nick == nil then v.nick = known_nick() end
+    if v.at_login == nil then v.at_login = true end
+  end
+
   for i, k in ipairs(PICKS) do
     if k.host and k.host == v.host then on_pick = i end
   end
 
+  -- Settings is the network's own: no picks, and no line about choosing.
   sheet = ui.sheet{ title = was and (was .. " Settings") or "Add Network",
-                    sub = "Choose one, or type a server's address.", w = SW, h = 600 }
+                    sub = (not was) and "Choose one, or type a server's address." or nil,
+                    w = SW, h = 600 }
 
   -- What the sheet holds, to build it again with when Sign in changes.
   local function held()
@@ -1506,17 +1770,36 @@ network_sheet = function(v, was)
              channels_text = f.channels.text, at_login = f.at_login.on }
   end
 
-  f.picks = ui.picks{ x = 18, y = 60, w = SW - 36, items = PICKS, on = on_pick, name = "Network" }
-  f.picks:fit()
-  sheet:put(f.picks)
-  sheet:top(f.picks.y + f.picks.h + 14)
+  if not was then
+    f.picks = ui.picks{ x = 18, y = 60, w = SW - 36, items = PICKS, on = on_pick, name = "Network" }
+    f.picks:fit()
+    sheet:put(f.picks)
+    sheet:top(f.picks.y + f.picks.h + 14)
+  else
+    sheet:top(52)
+  end
 
   f.name = sheet:row("Name", ui.field{ w = 200, name = "Name", hint = "Libera.Chat",
                                        text = v.name or "" })
   f.host = ui.field{ w = 200, name = "Server", hint = "irc.libera.chat", text = v.host or "" }
   f.port = ui.field{ w = 72, name = "Port", text = tostring(v.port or 6697) }
   sheet:row("Server", { f.host, f.port })
-  f.tls = sheet:row("Encrypted (TLS)", ui.switch{ name = "Encrypted (TLS)", on = v.tls ~= false })
+  -- Encrypted is on, and held on for an address outside this network.
+  local outside = not local_address(v.host or "")
+
+  f.tls = sheet:row("Encrypted (TLS)", ui.switch{ name = "Encrypted (TLS)",
+                                                  on = v.tls ~= false or outside,
+                                                  disabled = outside and (v.host or "") ~= "" or nil },
+                    "Always, for an address outside this network")
+
+  f.host.on_change = function(_, text)
+    local out = not local_address(text)
+
+    if out and text ~= "" then f.tls.on = true end
+    f.tls.disabled = (out and text ~= "") or nil
+    f.tls.focusable = not f.tls.disabled
+    win.dirty = true
+  end
   f.nick = sheet:row("Nickname", ui.field{ w = 200, name = "Nickname", hint = "dan",
                                            text = v.nick or "" },
                      nick_note(v.nick or ""))
@@ -1554,17 +1837,19 @@ network_sheet = function(v, was)
   f.at_login = sheet:row("Connect when Kosmos starts", ui.switch{ name = "Connect when Kosmos starts",
                                                                  on = v.at_login == true })
 
-  f.picks.on_change = function(_, i)
-    local k = PICKS[i]
+  if f.picks then
+    f.picks.on_change = function(_, i)
+      local k = PICKS[i]
 
-    if k and k.host then
-      f.name:set_text(k.text)
-      f.host:set_text(k.host)
-      f.port:set_text("6697")
-      f.tls.on = true
+      if k and k.host then
+        f.name:set_text(k.text)
+        f.host:set_text(k.host)
+        f.port:set_text("6697")
+        f.tls.on, f.tls.disabled = true, true
+      end
+
+      win.dirty = true
     end
-
-    win.dirty = true
   end
 
   local function connect()
@@ -1580,11 +1865,13 @@ network_sheet = function(v, was)
                   account = (now.sign_in == "account" and now.account ~= "") and now.account or nil,
                   at_login = now.at_login and true or false }
 
+    if not net.tls and not local_address(net.host) then net.tls = true end
+
+    local here = sheet
+
     ask({ type = "add", network = net }, function(r, why)
       if not (r and r.ok) then
-        said_note = "Not added: " .. tostring(r and r.why or why)
-        print("chat: network not added: " .. tostring(r and r.why or why))
-        win.dirty = true
+        sheet_error(here, "Not added: " .. tostring(r and r.why or why))
         return
       end
 
@@ -1598,7 +1885,10 @@ network_sheet = function(v, was)
         ask({ type = "password", network = name, secret = now.secret, account = net.account,
               server = now.sign_in == "server" or nil }, function(r2, why2)
           if not (r2 and r2.ok) then
-            said_note = "Password not kept: " .. tostring(r2 and r2.why or why2)
+            local c = know_conv(name, name, "server")
+
+            add_line(c, { time = (clock.now() or {}).epoch, kind = "error",
+                          text = "Password not kept: " .. tostring(r2 and r2.why or why2) })
             win.dirty = true
           end
         end)
@@ -1668,8 +1958,7 @@ function join_sheet()
         choose(know_conv(net, name, "channel"))
         due = true
       else
-        said_note = "Not joined: " .. tostring(r and r.why or why)
-        win.dirty = true
+        sheet_error(sheet, "Not joined: " .. tostring(r and r.why or why))
       end
     end)
   end
@@ -1678,6 +1967,351 @@ function join_sheet()
   sheet:foot{ { "Join", join, true }, { "Cancel", function() close_sheet() end } }
   win:add(sheet)
   win:focus_on(f.channel)
+end
+
+--------------------------------------------------------------------------
+-- Leave, and Remove Network...
+--------------------------------------------------------------------------
+
+-- A conversation forgotten by this window: its row, and what it held.
+local function forget_conv(c)
+  convs[c.key] = nil
+  by_n[c.n] = nil
+  if c.id then by_id[c.id] = nil end
+
+  for i, x in ipairs(net_convs[c.net] or {}) do
+    if x == c then table.remove(net_convs[c.net], i) break end
+  end
+
+  if chosen == c then
+    chosen = nil
+
+    for _, x in ipairs(net_convs[c.net] or {}) do
+      if x.kind ~= "server" then chosen = x break end
+    end
+
+    chosen = chosen or (net_convs[c.net] or {})[1]
+    if chosen then choose(chosen) end
+  end
+
+  refresh_side()
+end
+
+--
+-- **Leave puts a conversation away**: a channel is left and a private
+-- conversation closed - here, not on the server, where a PART to a person
+-- means nothing - and either is gone from the sidebar, its history file
+-- kept aside by `chatd` (`close`).
+--
+leave = function(c)
+  if not c or c.kind == "server" then return end
+
+  ask({ type = "close", network = c.net, target = c.name }, function(r, why)
+    if not (r and r.ok) then
+      print("chat: not closed: " .. tostring(r and r.why or why))
+    end
+
+    due = true
+  end)
+
+  print(("chat: left %s %s"):format(c.net, c.name))
+  forget_conv(c)
+end
+
+remove_sheet = function()
+  local net = chosen and chosen.net
+
+  if sheet or not net then return end
+
+  sheet = ui.sheet{ title = ("Remove %s?"):format(net), w = 440, h = 200 }
+  sheet:top(52)
+  sheet:text("Chat stops connecting to it. What was said stays in its files in /Home/Chat.")
+  sheet:foot{ { "Remove", function()
+                  close_sheet()
+                  ask({ type = "remove", network = net }, function() due = true end)
+
+                  for _, c in ipairs(net_convs[net] or {}) do
+                    convs[c.key] = nil
+                    by_n[c.n] = nil
+                  end
+
+                  net_convs[net], net_info[net] = nil, nil
+
+                  for i, x in ipairs(net_order) do
+                    if x == net then table.remove(net_order, i) break end
+                  end
+
+                  if chosen and chosen.net == net then chosen = nil end
+                  print("chat: removed " .. net)
+                  refresh_side()
+                  if lay_out then lay_out() end
+                end, true },
+              { "Cancel", function() close_sheet() end } }
+  win:add(sheet)
+end
+
+--------------------------------------------------------------------------
+-- Browse Channels...: every channel a network has (LIST), from the file
+-- `chatd` writes, narrowed and sorted on the window's worker.
+--------------------------------------------------------------------------
+
+--
+-- **The list never crosses in a message**: `chatd` writes
+-- `/Home/Chat/<network>/.channels` as the server answers and says how far
+-- it has got in its status; this window reads the file on its worker,
+-- which narrows it to the filter and the least number of people and sorts
+-- it by people, and hands back the first `SHOWN` rows. Libera has tens of
+-- thousands; a person reads a few hundred.
+--
+local SHOWN = 300
+local LEAST = { { 1, "Anyone" }, { 2, "2 or more" }, { 5, "5 or more" }, { 10, "10 or more" },
+                { 50, "50 or more" }, { 100, "100 or more" }, { 500, "500 or more" } }
+
+local READ_CHANNELS = [[
+local a = ...
+local text = fs.read(a.home .. "/" .. a.net .. "/.channels")
+
+if type(text) ~= "string" then return { rows = {}, matched = 0 } end
+
+local function unescape(s)
+  return (s:gsub("\\(.)", { ["\\"] = "\\", t = "\t", n = "\n", r = "\r" }))
+end
+
+local want = a.filter:lower()
+local rows = {}
+
+for line in text:gmatch("[^\n]+") do
+  local name, people, topic = line:match("^([^\t]+)\t(%d+)\t(.*)$")
+
+  people = tonumber(people)
+
+  if name and people >= a.least and (want == "" or name:lower():find(want, 1, true)) then
+    rows[#rows + 1] = { name = name, people = people, topic = unescape(topic) }
+  end
+end
+
+table.sort(rows, function(x, y)
+  if x.people ~= y.people then return x.people > y.people end
+  return x.name:lower() < y.name:lower()
+end)
+
+local out = {}
+
+for i = 1, math.min(#rows, a.shown) do out[i] = rows[i] end
+
+return { rows = out, matched = #rows }
+]]
+
+local function count_words(n)
+  local s = tostring(math.floor(n))
+
+  return (s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
+end
+
+local function ago_words(at)
+  local now = (clock.now() or {}).epoch or at
+  local m = math.max(0, (now - (at or now)) // 60)
+
+  if m < 1 then return "just now" end
+  if m == 1 then return "a minute ago" end
+  if m < 60 then return ("%d minutes ago"):format(m) end
+
+  return "over an hour ago"
+end
+
+browse_sheet = function()
+  if sheet or #net_order == 0 then return end
+
+  local SW, SH = 620, 560
+  local f = {}
+  local net = chosen and chosen.net or net_order[1]
+  local reading, read_again, last_count, last_state = false, false, -1, nil
+
+  sheet = ui.sheet{ title = "Browse Channels", w = SW, h = SH }
+  sheet:top(52)
+
+  if #net_order > 1 then
+    f.net = sheet:row("Network", ui.dropdown{ w = 220, name = "Network", choices = net_order, value = net })
+  end
+
+  f.filter = ui.field{ w = 200, name = "Filter", hint = "Part of a name" }
+  f.least = ui.dropdown{ w = 140, name = "At least", choices = LEAST, value = 10 }
+  sheet:row("Channels", { f.filter, f.least })
+
+  local list_y = 52 + (f.net and 44 or 0) + 50
+  local foot_h = 56
+
+  f.list = ui.list{ x = 18, y = list_y, w = SW - 36, h = SH - list_y - foot_h - 34,
+                    items = {}, name = "Channels", key_of = function(it) return it.text end }
+  f.status = ui.label{ x = 18, y = SH - foot_h - 26, w = SW - 36, h = gfx.height(SMALL),
+                       text = "", role = SMALL, color = "text_dim" }
+
+  -- A row: the name, the people at the right, the topic dim between.
+  local NUM_W = 64
+
+  function f.list:draw_row(g, it, x, y, w, h, on)
+    local lit = on and not theme.flat
+    local fg = lit and "text_on" or "text"
+    local dim = lit and "text_on" or "text_dim"
+    local ty = y + (h - gfx.height("text")) // 2
+    local sy = y + (h - gfx.height(SMALL)) // 2
+    local name_w = math.min(200, gfx.measure(it.name, "text") + 16)
+    local people = count_words(it.people)
+
+    g:text(x + 6, ty, ui.fitted(it.name, 200, "text"), fg, nil, "text")
+    g:text(x + 6 + name_w, sy, ui.fitted(strip(it.topic or ""), w - name_w - NUM_W - 16, SMALL), dim, nil, SMALL)
+    g:text(x + w - 8 - gfx.measure(people, SMALL), sy, people, dim, nil, SMALL)
+  end
+
+  sheet:put(f.list)
+  sheet:put(f.status)
+
+  local function current() return f.net and f.net.value or net end
+
+  local function say_status()
+    local n = net_info[current()]
+    local l = n and n.list
+    local words
+
+    if not n then
+      words = "chatd has not said how this network is"
+    elseif not l then
+      words = n.state == "connected" and "Asking the server" or "Not connected"
+    elseif l.state == "listing" then
+      words = ("Listing\u{2026} %s so far"):format(count_words(l.count or 0))
+    elseif l.state == "failed" then
+      words = "The server would not list them: " .. tostring(l.why)
+    elseif l.state == "cut" then
+      words = "The connection ended while listing: " .. tostring(l.why)
+    else
+      words = ("%s channels, %s shown - asked %s"):format(count_words(l.count or 0),
+                                                        count_words(#f.list.items), ago_words(l.at))
+      if l.state == "capped" then
+        words = words .. ". Only the first " .. count_words(l.count or 0)
+                .. " were kept: narrow the filter or ask for more people"
+      end
+    end
+
+    f.status.text = words
+    win.dirty = true
+  end
+
+  -- The file read on the worker, narrowed and sorted.
+  local function read_rows()
+    if reading then read_again = true return end
+
+    reading = true
+    win:ask(READ_CHANNELS, { home = HOME, net = current(), filter = f.filter.text or "",
+                             least = f.least.value or 1, shown = SHOWN }, function(r)
+      reading = false
+
+      if sheet and type(r) == "table" then
+        local items = {}
+
+        for i, row in ipairs(r.rows or {}) do
+          items[i] = { text = row.name, name = row.name, people = row.people, topic = row.topic }
+        end
+
+        f.list.items = items
+        -- The first row, as a new list starts: the kit's list keeps a row
+        -- number, and nil stopped Chat when a list came back empty.
+        f.list.selected = 1
+        f.list.top = 1
+
+        local names = {}
+
+        for i = 1, math.min(8, #items) do names[i] = items[i].name end
+
+        print(("chat: browsing %s, %d of %d shown: %s"):format(current(), #items, r.matched or 0,
+                                                               table.concat(names, ",")))
+        say_status()
+      end
+
+      if read_again then read_again = false read_rows() end
+    end, "channels")
+  end
+
+  -- `chatd` asked for the list, or told it is wanted again: it decides
+  -- whether the one it has covers the filter and the people.
+  local function ask_list(again)
+    ask({ type = "list", network = current(), filter = f.filter.text or "",
+          min = f.least.value or 1, again = again or nil }, function(r, why)
+      if not (r and r.ok) then
+        sheet_error(sheet, "Not listed: " .. tostring(r and r.why or why))
+        return
+      end
+
+      sheet_error(sheet, "")
+      due = true
+      read_rows()
+    end)
+  end
+
+  f.filter.on_change = function()
+    read_rows()
+    ask_list(false)
+  end
+  f.least.on_change = function()
+    read_rows()
+    ask_list(false)
+  end
+  if f.net then
+    f.net.on_change = function()
+      last_count, last_state = -1, nil
+      read_rows()
+      ask_list(false)
+    end
+  end
+
+  local function join_row(it)
+    it = it or f.list.items[f.list.selected or 0]
+
+    if not it then
+      sheet_error(sheet, "Choose a channel first")
+      return
+    end
+
+    local where = current()
+
+    ask({ type = "join", network = where, channel = it.name }, function(r, why)
+      if r and r.ok then
+        close_sheet()
+        choose(know_conv(where, it.name, "channel"))
+        due = true
+      else
+        sheet_error(sheet, "Not joined: " .. tostring(r and r.why or why))
+      end
+    end)
+  end
+
+  f.list.on_open = function(_, it) join_row(it) end
+
+  -- News from `chatd` while the sheet is open: the file read again when
+  -- the list has grown or ended.
+  on_status = function()
+    if not sheet or not f.list then return end
+
+    local n = net_info[current()]
+    local l = n and n.list
+
+    if l and (l.count ~= last_count or l.state ~= last_state) then
+      last_count, last_state = l.count, l.state
+      read_rows()
+    else
+      say_status()
+    end
+  end
+
+  sheet.on_close = function() on_status = nil end
+  sheet:foot{ { "Join", function() join_row() end, true },
+              { "Ask Again", function() ask_list(true) end },
+              { "Close", function() on_status = nil close_sheet() end } }
+  win:add(sheet)
+  win:focus_on(f.filter)
+  print("chat: browsing channels on " .. current())
+  read_rows()
+  ask_list(false)
+  say_status()
 end
 
 -- One field, and a command sent with it.
@@ -1717,32 +2351,14 @@ function crowd:mouse(action, x, y)
 
   look_here(false)
 
-  -- Rows as `draw` lays them: a heading, the operators, a gap, a heading,
-  -- the rest.
-  local lh = gfx.height("ui") + 4
-  local ops, rest = crowd_groups(list)
-  local order, ry = {}, 10
-
-  local function group(members)
-    if #members == 0 then return end
-
-    ry = ry + lh
-
-    for _, p in ipairs(members) do
-      order[#order + 1] = { p = p, y = ry }
-      ry = ry + lh
-    end
-
-    ry = ry + 6
-  end
-
-  group(ops)
-  group(rest)
-
+  -- Rows as `draw` lays them, scrolled.
+  local rows, _, lh = crowd_layout(list)
   local hit
 
-  for _, o in ipairs(order) do
-    if y >= o.y and y < o.y + lh then hit = o.p end
+  for _, o in ipairs(rows) do
+    local oy = o.y - self.scroll
+
+    if o.p and y >= oy and y < oy + lh then hit = o.p end
   end
 
   if not hit then return true end
@@ -1778,13 +2394,27 @@ side = ui.sidebar{ x = 0, y = TOP + 8, w = SIDE - 1, h = H - TOP - 16, items = {
 
 --
 -- **The dots** (`docs/irc.html`): Chat, Conversation, View and Edit, and
--- Shortcuts at the foot. Show People is a button in the header as well,
--- drawn darker while the people are shown.
+-- Shortcuts at the foot. Show People is a button in the header as well;
+-- it fills only while pressed (`hig.md` 3.3), the tick in the dots saying
+-- whether the people are shown.
 --
-local function lay_out()
-  crowd.hidden = not show_people
-  log.w = W - SIDE - (show_people and PEOPLE or 0)
-  people_button.ink = show_people and theme.text or nil
+-- **The middle column's width**: the window's right edge less the people
+-- where they are shown - only beside a channel, since a private or a
+-- network's conversation has nobody to list (`docs/irc.html`) - and the
+-- input field after the nickname, measured. The right edge is the people
+-- pane's, which follows it whether shown or not.
+--
+lay_out = function()
+  local here = show_people and chosen and chosen.kind == "channel"
+  local right = crowd.x + crowd.w
+  local middle = right - SIDE - (here and PEOPLE or 0)
+  local n = chosen and net_info[chosen.net]
+  local nick_w = gfx.measure(ui.fitted((n and n.nick) or "", 120, SMALL), SMALL)
+
+  crowd.hidden = not here
+  topic.w, log.w, bar.w = middle, middle, middle
+  input.x = SIDE + 14 + (nick_w > 0 and (nick_w + 10) or 0)
+  input.w = math.max(80, SIDE + middle - 14 - input.x)
   win.dirty = true
 end
 
@@ -1797,21 +2427,46 @@ lay_out()
 join_button.on_click = function() join_sheet() end
 people_button.on_click = toggle_people
 
+-- **Connect and Disconnect** (`docs/irc.md` item 1, "Connect is one
+-- press"): the chosen conversation's network, asked of `chatd`.
+local function connect_word(n)
+  local live = n and (n.state == "connected" or n.state == "connecting" or n.state == "reconnecting"
+                      or n.state == "waiting")
+
+  return live and "Disconnect" or "Connect"
+end
+
+local function connect_toggle()
+  local net = chosen and chosen.net
+
+  if not net then return end
+
+  local verb = connect_word(net_info[net]) == "Connect" and "connect" or "disconnect"
+
+  ask({ type = verb, network = net }, function() due = true end)
+  print(("chat: %s %s"):format(verb, net))
+end
+
 dots_items = function()
   local n = chosen and net_info[chosen.net]
 
+  -- **No icons in this menu** (`hig.md` 12: every row has one, or none
+  -- does), as the drawing has it.
   return {
     { heading = true, text = "Chat" },
-    { text = "Add Network\u{2026}", line = "network", on_choose = function() add_network_sheet() end },
-    { text = "Settings\u{2026}", line = "settings", disabled = not chosen,
+    { text = "Add Network\u{2026}", on_choose = function() add_network_sheet() end },
+    { text = "Settings\u{2026}", disabled = not chosen,
       on_choose = function() settings_sheet() end },
+    { text = connect_word(n), disabled = not (chosen and n), on_choose = connect_toggle },
+    { text = "Remove Network\u{2026}", disabled = not chosen,
+      on_choose = function() remove_sheet() end },
     { text = "Quit", hint = "Ctrl Q", on_choose = function() win:close() end },
     { heading = true, text = "Conversation" },
-    { text = "Join Channel\u{2026}", line = "plus", on_choose = function() join_sheet() end },
+    { text = "Join Channel\u{2026}", on_choose = function() join_sheet() end },
+    { text = "Browse Channels\u{2026}", disabled = #net_order == 0,
+      on_choose = function() browse_sheet() end },
     { text = "Leave", disabled = not (chosen and chosen.kind ~= "server"),
-      on_choose = function()
-        ask({ type = "part", network = chosen.net, channel = chosen.name }, function() due = true end)
-      end },
+      on_choose = function() leave(chosen) end },
     { text = "Change Topic\u{2026}", disabled = not is_channel(),
       on_choose = function()
         one_field_sheet("Change Topic", "Topic", strip(chosen.topic or ""), "/topic")
@@ -1825,9 +2480,9 @@ dots_items = function()
     { text = "Show Joins and Parts", mark = show_quiet,
       on_choose = function() show_quiet = not show_quiet win.dirty = true end },
     { heading = true, text = "Edit" },
-    { text = "Copy", line = "copy", hint = "Ctrl C", on_choose = function() log:edit("copy") end },
-    { text = "Paste", line = "paste", hint = "Ctrl V", on_choose = function() input:edit("paste") end },
-    { foot = "right", text = "Shortcuts", line = "keyboard",
+    { text = "Copy", hint = "Ctrl C", on_choose = function() log:edit("copy") end },
+    { text = "Paste", hint = "Ctrl V", on_choose = function() input:edit("paste") end },
+    { foot = "right", text = "Shortcuts",
       on_choose = function()
         fs.send("/Running/wm", { type = "launch", program = "shortcuts", wait = false })
       end },
@@ -1874,7 +2529,7 @@ function win:on_frame()
   return true
 end
 
-for _, v in ipairs({ header, side_ground, side, topic, log, crowd, bar, input }) do
+for _, v in ipairs({ header, side_ground, side, topic, log, crowd, bar, input, empty_button }) do
   win:add(v)
 end
 
@@ -1906,8 +2561,9 @@ win:ask(LISTING, { home = HOME, prefer = prefer, keep = FROM_FILE }, function(r,
   if r.pick and not chosen then
     local c = know_conv(r.pick.net, r.pick.name)
 
-    c.loaded = true
+    c.loaded, c.from_file = true, FROM_FILE
     merge_file(c, r.lines)
+    c.file_start = #(r.lines or {}) < FROM_FILE or nil
     print(("chat: opened on %s %s, %d line(s) from its file"):format(c.net, c.name, #(r.lines or {})))
     choose(c)
   end
