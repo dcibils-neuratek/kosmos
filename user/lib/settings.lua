@@ -180,10 +180,10 @@ settings.ITEMS = {
         label = "Theme",
         kind = "choice", file = settings.APPEARANCE, key = "palette",
         -- `themes.order[1]`, which `test_settings.lua` holds this to.
-        -- Starlight since 29 November 2026 (Diego: "the default desktop is
-        -- astra, with the new starlight theme and bottom centred bar and
-        -- floating dock").
-        default = "starlight",
+        -- Endeavour since 6 December 2026 (Diego: "From now on the default
+        -- theme for kosmos is the endeavor one which is a light theme and
+        -- drop shadows on"); Starlight from 29 November until then.
+        default = "endeavour",
         --
         -- **Every look there is, from the one list of them** (`themes.lua`):
         -- the ones that ship and a person's own in Preferences' Themes
@@ -336,7 +336,8 @@ settings.ITEMS = {
         label = "Drop shadows",
         note = "Slower on old machines",
         kind = "switch", file = settings.APPEARANCE, key = "shadow",
-        default = false },
+        -- On since 6 December 2026, with Endeavour (`wm.lua`, `want_shadow`).
+        default = true },
 
   --
   -- **Transparency, four choices** (`docs/astra.md` A4, section 4.3): the

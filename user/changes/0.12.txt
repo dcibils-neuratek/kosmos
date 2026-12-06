@@ -1,3 +1,7 @@
+0.12.290
+Appearance: Endeavour, the light look, is the default, and windows cast drop shadows from the start. A machine that already chose a look or the shadows keeps its choice.
+Displays: `gpu edid` reads the monitor's own description on an Intel GPU and lists every resolution and refresh rate it offers - the first step towards choosing them.
+
 0.12.289
 Photo Viewer: rebuilt to the new guidelines - a folder stepped through with the arrows, zoom to fit or actual size, full screen and a slideshow, and an Info panel reading the photograph's EXIF; photos taken sideways open upright.
 Paint: the first pieces of the new Paint and Cut - blend modes, resampling, histograms, effects and colour grading in C, and the Canvas Kit's layers and undo, all tested, nothing on screen yet.

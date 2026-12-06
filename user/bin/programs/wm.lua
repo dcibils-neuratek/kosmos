@@ -132,7 +132,10 @@ local theme = use("/Kosmos/Libraries/theme.lua")
 -- it, which is the same shape `scale` gives every other metric.
 --
 local OUT = { want_corner = true,
-              want_shadow = false,
+              -- On by default since 6 December 2026 (Diego: "the default
+              -- theme for kosmos is the endeavor one ... and drop shadows
+              -- on"); off until then, for its cost under TCG.
+              want_shadow = true,
               -- Focus following the pointer: off until Preferences turns it
               -- on, a second by default (`load_appearance`, `handlers.keys`,
               -- `wm/pointer.lua`). Here, before the saved setting is read:
@@ -512,10 +515,19 @@ local function load_appearance()
   -- these flags, and reading them after would give the first frame the
   -- defaults and every frame after them the setting.
   --
-  -- Absent means the default, which is rounded and no shadow. A file
+  -- Absent means the default, which is rounded and a shadow. A file
   -- written before these existed therefore reads exactly as a fresh
   -- machine does, which is the behaviour every other key here has.
   --
+  -- The machine's own default first, from its command line -
+  -- `opt/kosmos/shadow` "on" or "off" - as `opt/kosmos/look` is for the
+  -- look: the test harness gives every guest "off", because its suites
+  -- read the desk's colour beside a window, written when shadows were off
+  -- by default (until 6 December 2026). A saved setting still wins.
+  local shadow_word = sys.boot and sys.boot("opt/kosmos/shadow") or nil
+  if shadow_word == "off" then OUT.want_shadow = false
+  elseif shadow_word == "on" then OUT.want_shadow = true end
+
   if saved.corner ~= nil then OUT.want_corner = saved.corner and true end
   if saved.shadow ~= nil then OUT.want_shadow = saved.shadow and true end
 
@@ -7898,8 +7910,8 @@ handlers.theme = function(req)
   -- reason to decide for somebody**, which is exactly why these are
   -- settings rather than a number somebody like me picked.
   --
-  -- Off is the default for the shadow and on for the corner, because one
-  -- costs a band per frame and the other costs 256 pixels.
+  -- Both are on by default: the corner since it arrived, the shadow since
+  -- 6 December 2026, when Diego made it part of the default desktop.
   --
   if req.corner ~= nil then
     OUT.want_corner = req.corner and true or false

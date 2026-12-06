@@ -31,6 +31,8 @@
 #include "gpuproto.h"
 #include "intelgpu_decode.h"
 #include "intelgpu_display.h"
+#include "intelgpu_aux.h"
+#include "kits/display/edid.h"
 #include "intelgpu_fill.h"
 #include "intelgpu_kernel.h"
 #include "intelgpu_lrc.h"
@@ -440,6 +442,369 @@ static void look(long console)
     say_send(console, &line);
 }
 
+
+/*--------------------------------------------------------------------------
+ * **The monitor's EDID** (`docs/displaymodes.md` D3): read once, as the
+ * driver starts, over the channel the firmware's output says - DisplayPort's
+ * AUX for a DP transcoder, GMBUS to the port's DDC pins for HDMI or DVI -
+ * and kept. `GPU_OP_EDID` says it whole in the log, in hex and decoded by
+ * the Display Kit; it does not ask the monitor again.
+ *
+ * **Nothing is written to the display engine.** The only registers written
+ * are the AUX channel's control and data, GMBUS0, 1 and 3, and the PCH's
+ * GMBUS clock-gating bit i915 sets around a transfer and this puts back as
+ * it found it (`intelgpu_aux.h`). The pipe, the planes, the transcoder, the
+ * DDI and its clocks are only read.
+ *
+ * **And nothing here can hang the driver**: every poll is bounded and the
+ * whole read is held to IGPU_EDID_BUDGET_US - a third of a second at the
+ * very worst, a monitor that answers takes tens of milliseconds - after
+ * which it gives up and says why. It runs before the driver answers
+ * anybody, once.
+ *------------------------------------------------------------------------*/
+
+static struct igpu_edid MON;
+static struct {
+    bool        tried;
+    bool        have_output;
+    unsigned    transcoder, port;
+    const char *mode;
+    const char *refused;            /* why nothing was asked, or NULL */
+} MONW;
+static unsigned long mon_per_us = 1;
+
+static uint32_t mon_read(void *ctx, uint32_t offset)
+{
+    (void)ctx;
+    return reg(G.regs, offset);
+}
+
+static void mon_write(void *ctx, uint32_t offset, uint32_t value)
+{
+    (void)ctx;
+    mmio_write32(G.regs + offset, value);   /* wreg(), which is defined further down */
+}
+
+static uint64_t mon_now(void *ctx)
+{
+    (void)ctx;
+    return (uint64_t)kosmos_ticks() / mon_per_us;
+}
+
+/* The waits asked for are 2 us to 1 ms - i915's own - so they are spun on
+ * the counter; a scheduler tick (4 ms) would be the wrong grain for them. */
+static void mon_wait(void *ctx, unsigned us)
+{
+    const uint64_t until = mon_now(ctx) + us;
+
+    while (mon_now(ctx) < until) {
+        __asm__ volatile("" ::: "memory");
+    }
+}
+
+static void edid_read(long console)
+{
+    static const struct igpu_io io = { 0, mon_read, mon_write, mon_now, mon_wait };
+    static struct sysinfo machine;          /* large: not on the stack */
+    struct say_line line;
+    unsigned t;
+
+    MONW.tried = true;
+
+    if (!G.found) {
+        return;
+    }
+
+    if (kosmos_sysinfo(&machine) == 0 && machine.counter_hz >= 1000000u) {
+        mon_per_us = machine.counter_hz / 1000000u;
+    }
+
+    /* The first transcoder the firmware lit, and the DDI it drives. */
+    for (t = 0; t < IGPU_TRANSCODERS; t++) {
+        uint32_t v = reg(G.regs, igpu_transcoder_at(t) + IGPU_TRANS_DDI_FUNC_CTL);
+        struct igpu_ddi_func f;
+
+        if (v == 0xFFFFFFFFu || (v & (1u << 31)) == 0) {
+            continue;
+        }
+
+        igpu_decode_ddi_func(v, t == 3, &f);
+        MONW.have_output = true;
+        MONW.transcoder = t;
+        MONW.port = f.port;
+        MONW.mode = f.mode_name != NULL ? f.mode_name : "a mode unnamed";
+
+        if (f.mode == IGPU_DDI_DP_SST || f.mode == IGPU_DDI_DP_MST) {
+            const unsigned ch = igpu_aux_channel(f.port);
+
+            MONW.refused = igpu_aux_unpowered(ch, reg(G.regs, IGPU_PWR_WELL_CTL1),
+                                              reg(G.regs, IGPU_PWR_WELL_CTL2),
+                                              reg(G.regs, IGPU_DC_STATE_EN));
+            if (MONW.refused == NULL) {
+                (void)igpu_edid_over_aux(&io, ch, &MON);
+            }
+        } else if (f.mode == IGPU_DDI_HDMI || f.mode == IGPU_DDI_DVI) {
+            if (igpu_gmbus_pin(f.port) == 0) {
+                MONW.refused = "this DDI has no GMBUS pin on Skylake";
+            } else {
+                (void)igpu_edid_over_gmbus(&io, igpu_gmbus_pin(f.port), &MON);
+            }
+        } else {
+            MONW.refused = "the output is neither DisplayPort nor HDMI";
+        }
+        break;
+    }
+
+    say_begin(&line);
+    say_text(&line, "intelgpu: the monitor's EDID: ");
+
+    if (!MONW.have_output) {
+        say_text(&line, "no transcoder lit, so no monitor to ask");
+    } else if (MONW.refused != NULL) {
+        say_text(&line, "not asked - ");
+        say_text(&line, MONW.refused);
+    } else {
+        say_dec(&line, MON.blocks);
+        say_text(&line, MON.blocks == 1 ? " block over " : " blocks over ");
+        say_text(&line, MON.aux ? igpu_aux_channel_name(MON.channel) : "GMBUS pin ");
+        if (!MON.aux) {
+            say_dec(&line, MON.pin);
+        }
+        say_text(&line, " (");
+        say_text(&line, igpu_port_name(MONW.port));
+        say_text(&line, ", ");
+        say_text(&line, MONW.mode);
+        say_text(&line, "), ");
+        say_dec(&line, MON.elapsed_us);
+        say_text(&line, " us");
+        if (MON.why != NULL) {
+            say_text(&line, "; stopped at block ");
+            say_dec(&line, MON.failed_block);
+            say_text(&line, ": ");
+            say_text(&line, MON.why);
+        }
+        say_text(&line, " - `gpu edid` says it");
+    }
+
+    say_send(console, &line);
+}
+
+static void hex_row(struct say_line *line, const uint8_t *at, unsigned n)
+{
+    static const char digits[] = "0123456789abcdef";
+    char cell[4];
+    unsigned i;
+
+    for (i = 0; i < n; i++) {
+        cell[0] = ' ';
+        cell[1] = digits[at[i] >> 4];
+        cell[2] = digits[at[i] & 0xfu];
+        cell[3] = 0;
+        say_text(line, cell);
+    }
+}
+
+/* A number of thousandths, as "59.973". */
+static void say_milli(struct say_line *line, unsigned long v)
+{
+    char frac[5];
+
+    say_dec(line, v / 1000u);
+    frac[0] = '.';
+    frac[1] = (char)('0' + (v / 100u) % 10u);
+    frac[2] = (char)('0' + (v / 10u) % 10u);
+    frac[3] = (char)('0' + v % 10u);
+    frac[4] = 0;
+    say_text(line, frac);
+}
+
+static void edid_say(long console, struct gpu_reply *rep)
+{
+    static struct edid_info info;           /* two kilobytes: not on the stack */
+    struct say_line line;
+    const struct edid_mode *pref;
+    unsigned i, status;
+
+    if (!G.found) {
+        rep->error = GPU_ERR_NO_DEVICE;
+        return;
+    }
+
+    if (!MONW.tried) {
+        edid_read(console);
+    }
+
+    rep->words[0] = MON.blocks;
+    rep->words[1] = MON.blocks == 0 ? 0u : MON.aux ? 1u : 2u;
+    rep->words[2] = MON.aux ? MON.channel : MON.pin;
+    rep->words[3] = MONW.port;
+
+    if (MON.blocks == 0) {
+        say_begin(&line);
+        say_text(&line, "intelgpu: no EDID - ");
+        say_text(&line, !MONW.have_output ? "no transcoder lit"
+                        : MONW.refused != NULL ? MONW.refused
+                        : MON.why != NULL ? MON.why : "nothing came");
+        say_text(&line, "; status ");
+        say_hex(&line, MON.last_status, 8);
+        say_send(console, &line);
+        rep->error = GPU_ERR_NO_EDID;
+        return;
+    }
+
+    say_begin(&line);
+    say_text(&line, "intelgpu: EDID, ");
+    say_dec(&line, MON.blocks);
+    say_text(&line, " of 128 bytes, over ");
+    say_text(&line, MON.aux ? igpu_aux_channel_name(MON.channel) : "GMBUS pin ");
+    if (!MON.aux) {
+        say_dec(&line, MON.pin);
+    }
+    say_text(&line, ", ");
+    say_dec(&line, MON.transactions);
+    say_text(&line, MON.aux ? " transactions, " : " cycles, ");
+    say_dec(&line, MON.defers);
+    say_text(&line, " defers, ");
+    say_dec(&line, MON.retries);
+    say_text(&line, " retries, ");
+    say_dec(&line, MON.elapsed_us);
+    say_text(&line, " us");
+    say_send(console, &line);
+
+    if (MON.aux && MON.dpcd_ok) {
+        /* DP_DPCD_REV, DP_MAX_LINK_RATE (0.27 Gbit/s a unit), DP_MAX_LANE_COUNT's
+         * 4:0 (`drm_dp.h`): what D7 will ask the link for. */
+        say_begin(&line);
+        say_text(&line, "intelgpu: DPCD 1.");
+        say_dec(&line, MON.dpcd[0] & 0xfu);
+        say_text(&line, ", link up to ");
+        say_dec(&line, MON.dpcd[1] * 27u);
+        say_text(&line, " x10 Mbit/s a lane, ");
+        say_dec(&line, MON.dpcd[2] & 0x1fu);
+        say_text(&line, " lanes;");
+        hex_row(&line, MON.dpcd, IGPU_DPCD_CAPS);
+        say_send(console, &line);
+    }
+
+    for (i = 0; i < MON.blocks * 128u; i += 16u) {
+        say_begin(&line);
+        say_text(&line, "intelgpu: edid ");
+        say_hex(&line, i, 3);
+        say_text(&line, ":");
+        hex_row(&line, MON.bytes + i, 16u);
+        say_send(console, &line);
+    }
+
+    status = (unsigned)edid_decode(MON.bytes, MON.blocks * 128u, &info);
+    rep->words[4] = status;
+
+    say_begin(&line);
+    say_text(&line, "intelgpu: decoded - ");
+
+    if (status != EDID_OK) {
+        say_text(&line, "refused: ");
+        say_text(&line, edid_status_name((int)status));
+        say_send(console, &line);
+        return;
+    }
+
+    say_text(&line, info.name[0] != 0 ? info.name : "(no name)");
+    say_text(&line, ", ");
+    say_text(&line, info.maker);
+    say_text(&line, " ");
+    say_hex(&line, info.product, 4);
+    say_text(&line, ", serial ");
+    say_dec(&line, info.serial);
+    if (info.serial_text[0] != 0) {
+        say_text(&line, " \"");
+        say_text(&line, info.serial_text);
+        say_text(&line, "\"");
+    }
+    say_text(&line, ", made ");
+    say_dec(&line, info.year);
+    say_text(&line, " week ");
+    say_dec(&line, info.week);
+    say_text(&line, ", EDID ");
+    say_dec(&line, info.version);
+    say_text(&line, ".");
+    say_dec(&line, info.revision);
+    say_send(console, &line);
+
+    say_begin(&line);
+    say_text(&line, "intelgpu:   ");
+    say_dec(&line, info.width_mm);
+    say_text(&line, " x ");
+    say_dec(&line, info.height_mm);
+    say_text(&line, " mm, ");
+    say_dec(&line, edid_diagonal_decinches(&info) / 10u);
+    say_text(&line, ".");
+    say_dec(&line, edid_diagonal_decinches(&info) % 10u);
+    say_text(&line, " in; ");
+    say_text(&line, info.digital ? "digital" : "analogue");
+    if (info.bpc != 0) {
+        say_text(&line, ", ");
+        say_dec(&line, info.bpc);
+        say_text(&line, " bpc");
+    }
+    say_text(&line, "; extensions ");
+    say_dec(&line, info.extensions);
+    say_text(&line, " (CTA ");
+    say_dec(&line, info.cta_blocks);
+    say_text(&line, ", DisplayID ");
+    say_dec(&line, info.displayid_blocks);
+    say_text(&line, "); problems ");
+    say_hex(&line, info.problems, 2);
+    say_send(console, &line);
+
+    if (info.range.present) {
+        say_begin(&line);
+        say_text(&line, "intelgpu:   range ");
+        say_dec(&line, info.range.min_vhz);
+        say_text(&line, "-");
+        say_dec(&line, info.range.max_vhz);
+        say_text(&line, " Hz, ");
+        say_dec(&line, info.range.min_hkhz);
+        say_text(&line, "-");
+        say_dec(&line, info.range.max_hkhz);
+        say_text(&line, " kHz, pixel clock up to ");
+        say_dec(&line, info.range.max_clock_khz);
+        say_text(&line, " kHz");
+        if (info.hdmi) {
+            say_text(&line, "; HDMI, TMDS up to ");
+            say_dec(&line, info.hdmi_forum ? info.hdmi_forum_max_tmds_khz : info.hdmi_max_tmds_khz);
+            say_text(&line, " kHz");
+        }
+        say_send(console, &line);
+    }
+
+    for (i = 0; i < info.nmodes; i++) {
+        const struct edid_mode *m = &info.modes[i];
+
+        say_begin(&line);
+        say_text(&line, "intelgpu:   ");
+        say_dec(&line, m->width);
+        say_text(&line, "x");
+        say_dec(&line, m->height);
+        say_text(&line, (m->flags & EDID_MODE_INTERLACED) ? "i @ " : " @ ");
+        say_milli(&line, m->refresh_mhz);
+        say_text(&line, " Hz, ");
+        say_dec(&line, m->clock_khz);
+        say_text(&line, " kHz, ");
+        say_dec(&line, m->htotal);
+        say_text(&line, "x");
+        say_dec(&line, m->vtotal);
+        say_text(&line, ", ");
+        say_text(&line, edid_source_name(m->source));
+        if (m->flags & EDID_MODE_PREFERRED) {
+            say_text(&line, ", preferred");
+        }
+        say_send(console, &line);
+    }
+
+    pref = edid_preferred(&info);
+    rep->words[5] = info.nmodes;
+    rep->words[6] = pref != NULL ? ((uint32_t)pref->width << 16) | pref->height : 0u;
+}
 
 /*--------------------------------------------------------------------------
  * **The cursor plane, tried** (`docs/m700-2d.md` step 3): the first writes
@@ -5432,6 +5797,7 @@ void intelgpu_server(long console, long endpoint)
 {
     mocs_console = console;
     look(console);
+    edid_read(console);         /* once, bounded, before anybody is answered (D3) */
 
     for (;;) {
         static struct message msg, out;
@@ -5489,6 +5855,9 @@ void intelgpu_server(long console, long endpoint)
             case GPU_OP_LOOK:
                 look(console);
                 rep.error = G.found ? GPU_OK : GPU_ERR_NO_DEVICE;
+                break;
+            case GPU_OP_EDID:
+                edid_say(console, &rep);
                 break;
             case GPU_OP_CURSOR_TEST:
                 cursor_test(console, rq.seconds < 1 ? 1 : rq.seconds > 30 ? 30 : rq.seconds, &rep);

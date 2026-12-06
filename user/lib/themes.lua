@@ -74,7 +74,11 @@ local themes = {}
 -- **Five since the same evening**: "i think we should just stick with 5
 -- themes", "remove night theme". A desktop saved in Night wears Starlight,
 -- the other dark look with glass.
-themes.order = { "starlight", "endeavour", "aurora", "studio", "meadow" }
+--
+-- **Endeavour first again since 6 December 2026** (Diego: "From now on the
+-- default theme for kosmos is the endeavor one which is a light theme and
+-- drop shadows on"). Starlight stays among the five.
+themes.order = { "endeavour", "starlight", "aurora", "studio", "meadow" }
 
 -- What each is called where a person reads it.
 themes.titles = {

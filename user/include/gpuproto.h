@@ -229,6 +229,18 @@
 #define GPU_OP_FENCE_WAIT     33u
 #define GPU_OP_CONTEXT_STATE  34u
 
+/*
+ * **The monitor's EDID** (`docs/displaymodes.md` D3): read once as the
+ * driver starts, over DisplayPort's AUX channel or GMBUS by what the
+ * firmware lit, and said here whole in the log - every byte in hex, then
+ * decoded by the Display Kit. The bytes themselves stay in the driver.
+ * Answered in `words`: blocks read, the channel (1 AUX, 2 GMBUS, 0 none),
+ * the AUX channel or the GMBUS pin, the DDI, the decoder's status
+ * (`EDID_OK` 0), how many modes, and the preferred one as width << 16 |
+ * height. GPU_ERR_NO_EDID when nothing was read, the reason in the log.
+ */
+#define GPU_OP_EDID           35u
+
 #define GPU_ENGINE_RENDER     0u
 #define GPU_ENGINE_COPY       1u    /* the blitter */
 
@@ -308,6 +320,7 @@ _Static_assert(sizeof(struct gpu_ctx_request) == 40 + GPU_EXEC_WAITS * 16,
 #define GPU_ERR_NOT_YOURS    14u    /* a kernel or buffer somebody else holds */
 #define GPU_ERR_NO_CONTEXT   15u    /* no such context */
 #define GPU_ERR_OVERLAP      16u    /* a binding over one already there, or out of range */
+#define GPU_ERR_NO_EDID      17u    /* the monitor's EDID could not be read; the log says why */
 
 struct gpu_request {
     uint32_t op;

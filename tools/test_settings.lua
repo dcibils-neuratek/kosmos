@@ -100,13 +100,13 @@ check(#g >= 3, "Appearance should have Look, Size and Icons at least")
 --
 local look = settings.ITEMS[1]
 
-check(settings.get(look, function() return nil end) == "starlight",
+check(settings.get(look, function() return nil end) == "endeavour",
       "a setting with no file on disk did not come back as its default")
 
 check(settings.get(look, function() return { palette = "studio" } end)
       == "studio", "a setting on disk did not come back")
 
-check(settings.get(look, function() return "not a table" end) == "starlight",
+check(settings.get(look, function() return "not a table" end) == "endeavour",
       "a settings file holding something that is not a table was not "
       .. "ignored - a damaged file should read as the default")
 

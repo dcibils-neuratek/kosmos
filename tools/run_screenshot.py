@@ -276,7 +276,7 @@ X86_ARGS = [
     # desktop's default became a dock at the bottom on 12 October (Diego),
     # and the Deskbar takes this word from the command line as it takes
     # `--bar`. A suite about the dock asks for it in Appearance as it did.
-    "-fw_cfg", "name=opt/kosmos/bar,string=top", "-fw_cfg", "name=opt/kosmos/look,string=endeavour",
+    "-fw_cfg", "name=opt/kosmos/bar,string=top", "-fw_cfg", "name=opt/kosmos/look,string=endeavour", "-fw_cfg", "name=opt/kosmos/shadow,string=off",
     "-fw_cfg", "name=opt/kosmos/camera,string=pattern+silent",   # `QEMU_ARGS` says
     "-fw_cfg", "name=opt/kosmos/midi,string=virtual",            # and MIDI's
     "-fw_cfg", "name=opt/kosmos/bluetooth,string=simulated",     # and Bluetooth's
@@ -319,7 +319,7 @@ X86_ARGS = [
 
 QEMU_ARGS = [
     "-M", "virt,gic-version=3",
-    "-fw_cfg", "name=opt/kosmos/bar,string=top", "-fw_cfg", "name=opt/kosmos/look,string=endeavour",   # as X86_ARGS says
+    "-fw_cfg", "name=opt/kosmos/bar,string=top", "-fw_cfg", "name=opt/kosmos/look,string=endeavour", "-fw_cfg", "name=opt/kosmos/shadow,string=off",   # as X86_ARGS says
     "-fw_cfg", "name=opt/kosmos/lock,string=none",               # and the lock's
     "-fw_cfg", "name=opt/kosmos/welcome,string=off",             # and Welcome's
     "-fw_cfg", "name=opt/kosmos/chat,string=off",                # and Chat's network

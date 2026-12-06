@@ -41,6 +41,7 @@ gpu.ERRORS = {
   [14] = "that kernel or buffer is another program's",
   [15] = "no such context",
   [16] = "that binding is over another, or out of range",
+  [17] = "the monitor's EDID could not be read",
 }
 
 
@@ -227,6 +228,30 @@ end
 function gpu.look()
   local r, why = request(OP_LOOK, {})
   return r and true, why
+end
+
+--
+-- **The monitor's EDID** (`docs/displaymodes.md` D3): read by the driver
+-- as it started, over DisplayPort's AUX channel or GMBUS, and said whole in
+-- its log - the bytes in hex, then decoded. What comes back here is only
+-- the summary in the reply's words, since the bytes stay in the driver:
+-- { blocks, via ("AUX" or "GMBUS"), channel (the AUX channel, 0 A, or the
+-- GMBUS pin), port (the DDI, 0 A), status (the decoder's, 0 OK), modes,
+-- width, height (the preferred mode's) }, or nil, a sentence and the code.
+--
+function gpu.edid()
+  local reply, why = fs.raw("/Devices/gpu", string.pack(REQUEST, 35, 0, 0, 0, 0, 0, 0, 0), nil, "gpu")
+
+  if not reply then return nil, tostring(why) end
+  if #reply < 32 then return nil, "the GPU's driver sent a reply of the wrong size" end
+
+  local err, blocks, via, channel, port, status, modes, preferred = string.unpack(REPLY, reply)
+
+  if err ~= 0 then return nil, gpu.ERRORS[err] or ("gpu error " .. err), err end
+
+  return { blocks = blocks, via = via == 1 and "AUX" or via == 2 and "GMBUS" or "none",
+           channel = channel, port = port, status = status, modes = modes,
+           width = preferred >> 16, height = preferred & 0xffff }
 end
 
 -- The test of `testing.md` 18.659: the driver's own picture for `seconds`.

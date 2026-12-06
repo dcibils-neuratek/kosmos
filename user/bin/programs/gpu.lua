@@ -2,6 +2,9 @@
 -- gpu: the GPU's driver, asked (`docs/m700-2d.md`).
 --
 --   gpu                 say the display engine again, in the log
+--   gpu edid            the monitor's EDID, as the driver read it at start
+--                       over AUX or GMBUS: whole in hex and decoded, in the
+--                       log (`docs/displaymodes.md` D3)
 --   gpu cursor          the cursor plane tried: a test picture in the middle
 --   gpu cursor 20       of the screen for that many seconds, then off
 --
@@ -55,8 +58,27 @@ local gpu = use("/Kosmos/Libraries/gpu.lua")
 local words = use("/Kosmos/Libraries/files.lua").words(args, 3)
 local seconds = math.tointeger(tonumber(words[2] or "")) or 10
 
-if words[1] and words[1] ~= "cursor" and words[1] ~= "engine" and words[1] ~= "compute" and words[1] ~= "state" and words[1] ~= "render" and words[1] ~= "draw" and words[1] ~= "kernel" and words[1] ~= "read" and words[1] ~= "kc" and words[1] ~= "runs" and words[1] ~= "el" and words[1] ~= "el2" and words[1] ~= "elshared" and words[1] ~= "hang" and words[1] ~= "contexts" then
-  print("gpu: gpu [cursor [seconds] | engine [render] [n] | el [n] | el2 [n] | hang [render] | contexts | compute [colour] | kernel [colour]]")
+if words[1] and words[1] ~= "cursor" and words[1] ~= "engine" and words[1] ~= "compute" and words[1] ~= "state" and words[1] ~= "render" and words[1] ~= "draw" and words[1] ~= "kernel" and words[1] ~= "read" and words[1] ~= "kc" and words[1] ~= "runs" and words[1] ~= "el" and words[1] ~= "el2" and words[1] ~= "elshared" and words[1] ~= "hang" and words[1] ~= "contexts" and words[1] ~= "edid" then
+  print("gpu: gpu [edid | cursor [seconds] | engine [render] [n] | el [n] | el2 [n] | hang [render] | contexts | compute [colour] | kernel [colour]]")
+  return
+end
+
+if words[1] == "edid" then
+  local r, why = gpu.edid()
+
+  if not r then
+    print("gpu: " .. tostring(why) .. " - `log intelgpu` says why")
+    return
+  end
+
+  local ddi = string.char(65 + r.port)
+  local where = r.via == "AUX" and ("AUX " .. string.char(65 + r.channel)) or ("GMBUS pin " .. r.channel)
+
+  print(("gpu: %d EDID block%s over %s, DDI %s; %s, %d modes, preferred %dx%d")
+        :format(r.blocks, r.blocks == 1 and "" or "s", where, ddi,
+                r.status == 0 and "decoded" or ("refused by the decoder (" .. r.status .. ")"),
+                r.modes, r.width, r.height))
+  print("gpu: every byte and every mode in the log - `log intelgpu`")
   return
 end
 

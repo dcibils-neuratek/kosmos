@@ -49294,3 +49294,30 @@ the words it failed with at 0.12.280 and 0.12.282 - the kit's input dry
 once in 4 s under the guest's load - and nothing in this revision is on
 the sound path; it is load-sensitive on a busy host, and making it hold
 there is on the roadmap.
+
+## 18.1194 Endeavour and drop shadows by default, and the monitor's EDID (0.12.290)
+
+Diego, 6 December 2026: "From now on the default theme for kosmos is the
+endeavor one which is a light theme and drop shadows on". Endeavour is
+`themes.order[1]` again and Preferences' Theme defaults to it
+(`test_settings.lua` holds the two together); `want_shadow` and
+Preferences' *Drop shadows* start on. The whole gate then failed
+`x86-display-2` and `x86-display-4`: they read the desk's colour beside a
+window, and a shadow now lay there. The harness already pins the look
+with `opt/kosmos/look`, so the shadow got its own boot word,
+`opt/kosmos/shadow` on or off, read before the saved setting, and every
+harness guest is given off (`run_screenshot.py`, `run_x86.py`); the suites
+that test the shadow switch it on as before. Both pass with it.
+
+D3 of `docs/displaymodes.md`, by a lane: the monitor's EDID read once at
+the Intel driver's start, over the lit port's AUX channel or GMBUS, at
+most 300 ms, writing nothing to the display engine; `gpu edid` prints it
+in hex and decoded. `test_intelgpu_aux` holds the register arithmetic to
+i915's macros and whole four-block reads against a simulated DisplayPort
+sink and a simulated GMBUS monitor, DEFERs, timeouts and absent monitors
+among them; its control fails. Untested on the M700 until it is netbooted.
+
+The rest of the gate's ten failures passed again (`test_llmdot_x86` had
+wedged under Rosetta) but for `x86-player` - the tone 993 Hz, not 997 -
+and `x86-film-load`, both sound under a host loaded by six lanes, both
+failing so since 0.12.285 and 0.12.272 (18.1193).
