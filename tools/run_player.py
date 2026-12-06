@@ -649,6 +649,37 @@ def main():
                   "of the tone, where the last song is 3.0: none is a press that "
                   "missed, a fraction a song that started and stopped" % again)
 
+            #
+            # **Paused, the meter falls** (`testing.md` 18.1187). On the
+            # M700 the bars stood at the song's last level for as long as
+            # it was paused: the audio server's position for a stopped
+            # stream swung back and forth with the device's queue, and the
+            # reader took each swing for a spectrum not yet drawn. Music
+            # prints a spectrum line only while one is new, so: lines while
+            # the tone plays (the control), and none from a second after
+            # the pause to four.
+            #
+            started = len(guest.seen)
+            click(R, guest, shot, place, PLAY_X + PLAY_SIZE // 2, PLAY_Y + PLAY_SIZE // 2)
+            time.sleep(1.6)
+            guest._read_available()
+            heard_playing = spectrum_lines(guest.seen[started:])
+            click(R, guest, shot, place, PLAY_X + PLAY_SIZE // 2, PLAY_Y + PLAY_SIZE // 2)
+            time.sleep(1.0)
+            guest._read_available()
+            paused = len(guest.seen)
+            time.sleep(3.0)
+            guest._read_available()
+            heard_paused = spectrum_lines(guest.seen[paused:])
+            facts["paused"] = (len(heard_playing), len(heard_paused))
+            check(heard_playing,
+                  "control: no spectrum line in 1.6 s of the tone playing, so the "
+                  "pause check below could not see a meter that kept moving")
+            check(not heard_paused,
+                  "paused, Music still read %d new spectra in 3 s: %r - the meter "
+                  "does not fall while the song is paused"
+                  % (len(heard_paused), heard_paused[:3]))
+
         check(not strange(guest.seen[first_seen:]),
               "Music said something went wrong: %r" % strange(guest.seen[first_seen:]))
 

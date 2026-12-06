@@ -1,3 +1,6 @@
+0.12.283
+Music: the meters fall to nothing when a song is paused, the Play button shows its triangle, and Play and Shuffle no longer cover an album's details.
+
 0.12.282
 Drives: a drive from a Mac, Linux or a disc now says what it holds - HFS+, APFS, ext4, XFS, Btrfs, ISO 9660 and ten more - with its label, block size and partition type, in a new Details card in the Drives window.
 

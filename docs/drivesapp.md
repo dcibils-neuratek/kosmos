@@ -2,8 +2,9 @@
 
 *`roadmap.md` 6h. The window is `drivesapp.html`, agreed by Diego on 6
 December 2026 ("mockup is perfect"); the diagram is
-`drivesapp-architecture.png`, from `drivesapp-architecture.html`. Five
-questions at the foot of the page are still his.*
+`drivesapp-architecture.png`, from `drivesapp-architecture.html`. Its five
+questions answered as recommended the same day - "as recommended, and hfs+
+reading first" - so the HFS+ reader (`hfsplus.md`) comes before D1.*
 
 Diego, 6 December 2026: "the drives app should be able to show as much info
 as possible from the hardware device, partitions, filesystems, and be able
@@ -132,7 +133,7 @@ stick. The window's own cost is drawing a map and some rows.
 4. **D4 - Erase Drive and New Partition Table.**
 5. **D5 - Resize** (Q4), for the formats Kosmos writes.
 
-## Diego's questions
+## Diego's questions - answered 6 December, as recommended
 
 - **Q1. Changes at once, or queued?** Each sheet acts when its button is
   pressed (recommended), or GParted's way, a list and one Apply.

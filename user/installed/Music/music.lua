@@ -871,7 +871,9 @@ local main = ui.view{ x = SIDE, y = TOP, w = W - SIDE, h = H - TOP - NOW_H,
                       follow = { "left", "right", "top", "bottom" } }
 main.focusable = true
 
-local play_btn = ui.button{ text = "\u{25b6} Play", go = true, hidden = true }
+-- The triangle is the kit's line icon: the UI font has no U+25B6, and the
+-- button said "? Play".
+local play_btn = ui.button{ text = "Play", icon = "play", go = true, hidden = true }
 local shuffle_btn = ui.button{ text = "Shuffle", hidden = true }
 
 -- The columns of the song list, and how wide each is (0: what is left).
@@ -1084,7 +1086,7 @@ local function draw_album(g, w)
          ui.fitted(album_facts(a), w - x - 20, "ui"), theme.text_dim, nil, "ui")
 
   -- Play and Shuffle are the kit's buttons, placed here (`place_buttons`).
-  local y = 40 + gfx.height("title") + gfx.height("text") + 60
+  local y = 40 + gfx.height("title") + gfx.height("text") + 72
   local disc
 
   for i, s in ipairs(a.songs) do
@@ -1543,7 +1545,10 @@ function place_buttons()
 
   if in_album then
     local x = SIDE + 24 + BIG + 26
-    local y = TOP - top + 40 + gfx.height("title") + gfx.height("text") + 22
+    -- Below the facts line (at + 8, a line of "ui" tall) with room to
+    -- breathe: at + 22 the buttons sat on its last two pixels.
+    local y = TOP - top + 40 + gfx.height("title") + gfx.height("text") + 8
+              + gfx.height("ui") + 10
 
     play_btn.x, play_btn.y = x, y
     shuffle_btn.x, shuffle_btn.y = x + play_btn.w + 10, y

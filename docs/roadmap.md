@@ -5068,9 +5068,14 @@ is the one that makes the machine Diego owns behave like a computer:
    architecture (`drivesapp.md`) and diagram are next. The writing it stands on is `drivewrite.md`'s (FAT and
    exFAT written), and a partition table written is a new operation on the
    USB driver's write endpoint, which init does not hand out today.
-   **6i WANTED - a reader per format**, each in a server of its own as NTFS
-   is, after 6h: HFS+ first (Diego's Mac drives), then ext4, APFS, and the
-   rest as asked for.
+   **Its questions answered on 6 December, as recommended**, and the order
+   changed: "as recommended, and hfs+ reading first".
+   **6i - a reader per format. HFS+ first, before 6h's window** (Diego, 6
+   December), then ext4, APFS, and the rest as asked for. HFS+ is a reader
+   of Kosmos's own, from Apple's Technical Note TN1150, decoded in the
+   drive server as FAT and exFAT are (`docs/hfsplus.md`): the format is
+   published whole, which NTFS's is not, and that was the reason NTFS was
+   given a library and a server.
 
    **6b's shape, read out of the code on 16 September, for Diego to agree
    before it is built.** `drives.html` says `/drives` is "one folder every

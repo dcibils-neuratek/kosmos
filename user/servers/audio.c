@@ -54,6 +54,7 @@ struct stream {
     uint32_t           peak;            /* from the last mix, before gain */
     bool               loud;            /* heard in the last mix: U10e's MIXED */
     uint64_t           consumed;        /* frames taken from this ring, ever */
+    uint64_t           said;            /* the position published last: never less */
     char               name[AUDIO_NAME_MAX];
 
     /*
@@ -1097,6 +1098,7 @@ static void publish_positions(void)
 
     for (i = 0; i < STREAM_MAX; i++) {
         struct stream *s = &streams[i];
+        uint64_t at;
 
         if (!s->open || !audio_ring_valid(s->ring)) {
             continue;
@@ -1104,11 +1106,25 @@ static void publish_positions(void)
 
         /* In the stream's own frames: a converting stream's position is
          * the mix's, at its rate. */
-        audio_ring_position(s->ring,
-                            s->convert
-                            ? audio_frames_played(s->consumed, (uint64_t)held)
-                              * s->rate / mix_rate
-                            : audio_frames_played(s->consumed, (uint64_t)held));
+        at = s->convert
+             ? audio_frames_played(s->consumed, (uint64_t)held) * s->rate / mix_rate
+             : audio_frames_played(s->consumed, (uint64_t)held);
+
+        /*
+         * **A position never goes back.** `held` is the whole device's,
+         * and it keeps moving after this stream has stopped writing - the
+         * device fed by others, or its queue read off a buffer that goes
+         * round - so a paused stream's position swung back and forth across
+         * its last few periods. Its reader took each swing for a spectrum
+         * not yet drawn, and Music's bars stood at the last level for as
+         * long as the song was paused (`testing.md` 18.1187).
+         */
+        if (at < s->said) {
+            at = s->said;
+        }
+
+        s->said = at;
+        audio_ring_position(s->ring, at);
     }
 }
 
@@ -1198,6 +1214,7 @@ static void do_open(const struct audio_request *req, long cap,
     streams[i].peak = 0;
     streams[i].loud = false;
     streams[i].consumed = 0;
+    streams[i].said = 0;
 
     /*
      * **A ring this machine had before, opened again** (`docs/restart.md`,
@@ -1221,6 +1238,7 @@ static void do_open(const struct audio_request *req, long cap,
                                      ? e->balance : 0;
                 streams[i].muted = e->muted == 1;
                 streams[i].consumed = audio_ring_played(streams[i].ring);
+                streams[i].said = streams[i].consumed;
                 memset(e, 0, sizeof(*e));
                 break;
             }

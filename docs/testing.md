@@ -49054,3 +49054,32 @@ The whole gate (208 suites, 1090 s): five failed under its load -
 `x86-glass`, `x86-player` (991 Hz), `x86-display-1`, `x86-display-4` and
 `x86-film-load`. All five passed run again alone; `x86-film-load` ran dry
 once more on the first rerun and passed on the second, as at 0.12.275.
+
+## 18.1187 Paused, the meter falls (Music)
+
+Diego, on the M700: "when pausingh the song the song sound meteres are
+still playing or showing some weird effect", "they should be off". The bars
+stood at the last level while the song was paused, and Music's log said a
+spectrum line every two seconds, cycling through the same four readings.
+
+A line is printed only while a spectrum is new, so the reader was being
+handed a different one each time. `audio_ring_spectrum` picks the newest
+spectrum at or before the stream's position, and the audio server worked
+that position out as what it had taken from the ring less what the device
+holds. `held` is the whole device's: after this stream stopped writing it
+kept moving, and the position swung back and forth across the stream's last
+few periods. Each swing picked another spectrum and counted as new.
+
+`publish_positions` now never lets a stream's position go back
+(`s->said`), reset when a stream opens and taken from the ring when a
+restarted server's client claims its stream again.
+
+`x86-player` presses Play on the ended album, pauses after 1.6 s and asks
+for spectrum lines while it played (the control: there were) and none from
+a second after the pause to four. With the clamp taken out it fails: "paused,
+Music still read 1 new spectra in 3 s". Restored, 27 checks pass.
+
+Two of Diego's glitches in the same window: the Play button said "? Play",
+a U+25B6 the UI font lacks, and is now the kit's `play` line icon; and Play
+and Shuffle sat on the last two pixels of the album's facts line, now placed
+below it from the line's own height, with the songs moved down to match.
