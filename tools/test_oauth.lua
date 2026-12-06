@@ -173,10 +173,19 @@ local google = oauth.provider("google")
 ok("Google with the client from the settings", google and google.client_id == "kosmos-test.apps.example"
    and google.imap.host == "imap.gmail.com")
 
-local ms, mswhy = oauth.provider("microsoft")
+local ms = oauth.provider("microsoft")
 
-ok("control: Microsoft with no client registered says so: " .. tostring(mswhy),
-   ms == nil and tostring(mswhy):find("client registered with Microsoft", 1, true))
+ok("Microsoft with the client Kosmos ships, none in the settings",
+   ms and ms.client_id == "bcfa2475-497e-4be9-b639-f34cb212d06e" and ms.client_secret == nil
+   and ms.imap.host == "outlook.office365.com")
+
+local shipped = oauth.PROVIDERS.microsoft.client_id
+oauth.PROVIDERS.microsoft.client_id = nil
+local none, mswhy = oauth.provider("microsoft")
+oauth.PROVIDERS.microsoft.client_id = shipped
+
+ok("control: Microsoft with no client at all says so: " .. tostring(mswhy),
+   none == nil and tostring(mswhy):find("client registered with Microsoft", 1, true))
 ok("control: no such provider", oauth.provider("yahoo") == nil)
 
 --------------------------------------------------------------------------

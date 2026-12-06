@@ -49361,3 +49361,15 @@ The rerun's only other failure was `x86-clipboard-4`, twice, Control-X
 and V landing in Solar System while it opened - the same race as
 0.12.279 and 0.12.287, which nothing here touches. `x86-display-1`, 3 and
 4 passed again.
+
+## 18.1196 Sign in with Microsoft, with Kosmos's own client (0.12.292)
+
+Diego registered Kosmos Mail in Microsoft Entra on 6 December 2026 - a
+public client for any organisation's and personal accounts, `http://localhost`
+and `http://127.0.0.1` as its redirects, public client flows allowed - and
+its id now ships in `oauth.lua`'s Microsoft provider. The settings file
+`oauth` still names another client first. `test_oauth.lua` holds both: the
+shipped client found with nothing in the settings, and, its control, a
+provider with no client at all still saying so; 28 of 28, and the host
+suite passes. The first sign-in against Microsoft's real servers is the
+M700's.

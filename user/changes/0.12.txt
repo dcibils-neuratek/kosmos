@@ -1,3 +1,6 @@
+0.12.292
+Mail: Outlook and other Microsoft accounts sign in with Microsoft from Add Account's Outlook tile, with nothing to set up first - Kosmos Mail is now registered with Microsoft.
+
 0.12.291
 Weather: a new application - the places you keep in the sidebar, each with its sky and temperature; now, the next 48 hours with sunrise and sunset at their minute, the next ten days on one range, and the details in cards; places found by name, added, moved and removed; °C or °F and the other units in the ⋮ menu. The forecast is Open-Meteo's, and `forecast` prints it at the prompt.
 IDE: Weather among the examples - the application and its library as a project, with a README on how it is put together.

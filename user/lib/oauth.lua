@@ -48,8 +48,8 @@
 -- (decision 6: "a client registered with Google and with Microsoft in
 -- Diego's name"). Their ids are read from the settings file `oauth`
 -- (`prefs.lua`), `{ google = { client_id =, client_secret = },
--- microsoft = { client_id = } }`, until they are known and can ship in the
--- image. Google gives an installed application a "secret" that is not one
+-- microsoft = { client_id = } }`, and the one a provider ships with below
+-- otherwise - Microsoft's since 6 December 2026; Google's when it is known. Google gives an installed application a "secret" that is not one
 -- and says so; it is sent because Google's token address asks for it.
 --
 -- What this depends on: the network stack answering 127.0.0.1 on this
@@ -80,6 +80,10 @@ oauth.PROVIDERS = {
     id = "microsoft", name = "Microsoft",
     auth = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
     token = "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+    -- Kosmos Mail's own client, registered by Diego in Microsoft Entra on
+    -- 6 December 2026 for any organisation's and personal accounts, a
+    -- public client with no secret, so it ships in the image (decision 6).
+    client_id = "bcfa2475-497e-4be9-b639-f34cb212d06e",
     scope = "https://outlook.office.com/IMAP.AccessAsUser.All "
             .. "https://outlook.office.com/SMTP.Send offline_access",
     extra = { prompt = "select_account" },
@@ -143,7 +147,11 @@ function oauth.provider(p)
 
   local settings = (kit("prefs").read("oauth") or {})[known.id] or {}
 
-  if type(settings.client_id) ~= "string" or settings.client_id == "" then
+  -- The settings' client first, so another can be tried; then the one
+  -- Kosmos ships, where it has one.
+  local own = type(settings.client_id) == "string" and settings.client_id ~= ""
+
+  if not own and not known.client_id then
     return nil, ("Sign in with %s needs a client registered with %s"):format(known.name, known.name)
   end
 
@@ -151,7 +159,7 @@ function oauth.provider(p)
 
   for k, v in pairs(known) do out[k] = v end
 
-  out.client_id, out.client_secret = settings.client_id, settings.client_secret
+  if own then out.client_id, out.client_secret = settings.client_id, settings.client_secret end
 
   return out
 end
