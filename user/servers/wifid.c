@@ -1016,6 +1016,7 @@ static void about(struct eth_reply *rep)
 {
     rep->present = 1;
     rep->mtu = 1514;
+    rep->kind = ETH_KIND_RADIO;
     wifisim_address(rep->mac);
 }
 

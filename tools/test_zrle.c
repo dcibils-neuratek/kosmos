@@ -11,11 +11,22 @@
  *
  * Prints how small a desktop-like picture comes out before zlib, which is
  * the number that says whether this was worth doing.
+ *
+ * **And the kit's own reader** (`gfx_zrle_decode`, Remote Screen's,
+ * `docs/screens.md` step 2), held to the RFC's decoder here: every tile of
+ * every picture read into a surface with a pitch wider than the rectangle,
+ * each pixel what this decoder read turned back by `gfx_unpack_pixel` - and
+ * for the formats of eight-bit channels, the source picture itself - with
+ * the pixels round the rectangle untouched and the bytes it took the bytes
+ * there were. Then the bytes as another machine might send them: every
+ * prefix of a band refused, and a thousand bands with a byte changed read
+ * without a write outside the rectangle.
  */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "zrle.h"
 
@@ -248,6 +259,78 @@ static void picture(int kind, uint32_t *px, unsigned w, unsigned h)
 
 struct fmt { const char *name; struct gfx_pack_format f; unsigned depth; unsigned cp; int high; };
 
+#define SENTINEL 0x5A5A5A5Au
+#define MARGIN   3
+
+/*
+ * The rectangle read by the kit into a surface `MARGIN` wider on every side
+ * than it, the margin filled with `SENTINEL`: NULL when it read what the
+ * RFC's decoder read, took every byte, and wrote nothing outside.
+ */
+static const char *kit_reads(const uint8_t *data, size_t bytes, unsigned w, unsigned h,
+                             const struct fmt *ft, const uint32_t *values,
+                             const uint32_t *dense, int exact)
+{
+    size_t pitch = w + 2 * MARGIN, rows = h + 2 * MARGIN, i;
+    uint32_t *surface = malloc(pitch * rows * 4);
+    uint32_t *at = surface + MARGIN * pitch + MARGIN;
+    const char *why = NULL, *wrong = NULL;
+    size_t took;
+
+    for (i = 0; i < pitch * rows; i++) surface[i] = SENTINEL;
+
+    took = gfx_zrle_decode(data, bytes, at, pitch, w, h, &ft->f, ft->depth, &why);
+
+    if (took != bytes) {
+        wrong = took == 0 ? (why ? why : "refused with no reason") : "took fewer bytes than there were";
+    }
+
+    for (i = 0; wrong == NULL && i < (size_t)w * h; i++) {
+        uint32_t got = at[(i / w) * pitch + i % w];
+
+        if (got != gfx_unpack_pixel(values[i], &ft->f)) wrong = "a pixel not the RFC's";
+        else if (exact && got != (dense[i] | 0xFF000000u)) wrong = "a pixel not the source's";
+    }
+
+    for (i = 0; wrong == NULL && i < pitch * rows; i++) {
+        size_t y = i / pitch, x = i % pitch;
+
+        if ((y < MARGIN || y >= MARGIN + h || x < MARGIN || x >= MARGIN + w)
+            && surface[i] != SENTINEL) {
+            wrong = "a pixel written outside the rectangle";
+        }
+    }
+
+    free(surface);
+    return wrong;
+}
+
+/* Read whatever the bytes say: false only when a pixel outside was written. */
+static int stays_inside(const uint8_t *data, size_t bytes, unsigned w, unsigned h,
+                        const struct gfx_pack_format *f, unsigned depth, size_t *took)
+{
+    size_t pitch = w + 2 * MARGIN, rows = h + 2 * MARGIN, i;
+    uint32_t *surface = malloc(pitch * rows * 4);
+    int ok = 1;
+
+    for (i = 0; i < pitch * rows; i++) surface[i] = SENTINEL;
+
+    *took = gfx_zrle_decode(data, bytes, surface + MARGIN * pitch + MARGIN, pitch, w, h, f,
+                            depth, NULL);
+
+    for (i = 0; i < pitch * rows; i++) {
+        size_t y = i / pitch, x = i % pitch;
+
+        if ((y < MARGIN || y >= MARGIN + h || x < MARGIN || x >= MARGIN + w)
+            && surface[i] != SENTINEL) {
+            ok = 0;
+        }
+    }
+
+    free(surface);
+    return ok;
+}
+
 int main(void)
 {
     static const struct fmt formats[] = {
@@ -265,6 +348,7 @@ int main(void)
     static const unsigned sizes[][2] = { { 64, 64 }, { 200, 130 }, { 1, 1 }, { 65, 3 }, { 333, 77 } };
     size_t f, k, s;
     int total_kinds[5] = { 0 };
+    int kit_checked = 0;
 
     for (f = 0; f < sizeof formats / sizeof formats[0]; f++) {
         const struct fmt *ft = &formats[f];
@@ -307,6 +391,16 @@ int main(void)
 
                 CHECK(wrong == 0, "%s, %s, %ux%u: %d pixels decoded wrong",
                       ft->name, kind_name[k], w, h, wrong);
+
+                if (why == NULL) {
+                    const char *kit = kit_reads(out, got, w, h, ft, back, dense,
+                                                ft->f.rmax == 255 && ft->f.gmax == 255
+                                                && ft->f.bmax == 255);
+
+                    CHECK(kit == NULL, "%s, %s, %ux%u: the kit's reader: %s", ft->name,
+                          kind_name[k], w, h, kit ? kit : "");
+                    kit_checked++;
+                }
 
                 for (i = 0; i < 5; i++) total_kinds[i] += kinds[i];
 
@@ -405,6 +499,75 @@ int main(void)
         free(src); free(back); free(out);
     }
 
+    /*
+     * **Bytes from another machine**: a band of a desktop, every prefix of
+     * it refused - none is a whole rectangle's tiles - and a thousand
+     * copies with one byte changed each read without writing outside it,
+     * whatever they come to.
+     */
+    {
+        unsigned w = 200, h = 64, trial;
+        uint32_t *px = malloc((size_t)w * h * 4);
+        size_t cap = gfx_zrle_bound(w, h), got, cut, took, refused = 0;
+        uint8_t *out = malloc(cap), *bent = malloc(cap);
+        int outside = 0;
+
+        seed = 99;
+        desktop(px, w, h);
+        got = gfx_zrle_rect(px, w, w, h, &formats[0].f, 24, out, cap);
+
+        for (cut = 0; cut < got; cut++) {
+            if (!stays_inside(out, cut, w, h, &formats[0].f, 24, &took)) outside++;
+            if (took == 0) refused++;
+        }
+
+        CHECK(refused == got, "a band cut short: %zu of %zu prefixes refused", refused, got);
+
+        for (trial = 0; trial < 1000; trial++) {
+            memcpy(bent, out, got);
+            bent[rnd() % got] = (uint8_t)rnd();
+            if (!stays_inside(bent, got, w, h, &formats[trial % 8].f, formats[trial % 8].depth,
+                              &took)) outside++;
+        }
+
+        CHECK(outside == 0, "bent tiles: %d reads wrote outside the rectangle", outside);
+
+        if (outside == 0 && refused == got) {
+            printf("bytes from another machine: %zu prefixes refused, 1000 bent bands read "
+                   "inside the rectangle\n", got);
+        }
+
+        free(px); free(out); free(bent);
+    }
+
+    /* How long the kit takes to read a 1720x1440 desktop, the surface's own format. */
+    {
+        unsigned w = 1720, h = 1440, i;
+        uint32_t *px = malloc((size_t)w * h * 4), *back = malloc((size_t)w * h * 4);
+        size_t cap = gfx_zrle_bound(w, h), got;
+        uint8_t *out = malloc(cap);
+        struct timespec a, b;
+
+        seed = 7;
+        desktop(px, w, h);
+        got = gfx_zrle_rect(px, w, w, h, &formats[0].f, 24, out, cap);
+        clock_gettime(CLOCK_MONOTONIC, &a);
+
+        for (i = 0; i < 10; i++) {
+            CHECK(gfx_zrle_decode(out, got, back, w, w, h, &formats[0].f, 24, NULL) == got,
+                  "the 1720x1440 desktop was not read back");
+        }
+
+        clock_gettime(CLOCK_MONOTONIC, &b);
+        CHECK(back[(size_t)w * h - 1] == (px[(size_t)w * h - 1] | 0xFF000000u),
+              "the 1720x1440 desktop read back wrong");
+        printf("the kit reads a %ux%u desktop's tiles in %.2f ms\n", w, h,
+               ((b.tv_sec - a.tv_sec) * 1e3 + (b.tv_nsec - a.tv_nsec) / 1e6) / 10);
+        free(px); free(back); free(out);
+    }
+
+    CHECK(kit_checked > 0, "the kit's reader was never reached");
+
     if (failures) {
         printf("FAIL: %d checks\n", failures);
         return 1;
@@ -412,7 +575,8 @@ int main(void)
 
     printf("PASS: ZRLE's tiles decoded back exactly in %zu formats, every "
            "subencoding reached (raw %d, solid %d, packed %d, plain RLE %d, "
-           "palette RLE %d)\n", sizeof formats / sizeof formats[0], total_kinds[0],
-           total_kinds[1], total_kinds[2], total_kinds[3], total_kinds[4]);
+           "palette RLE %d), and read by the kit into a surface %d times as the "
+           "RFC reads them\n", sizeof formats / sizeof formats[0], total_kinds[0],
+           total_kinds[1], total_kinds[2], total_kinds[3], total_kinds[4], kit_checked);
     return 0;
 }

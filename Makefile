@@ -2964,6 +2964,39 @@ endef
 $(eval $(call PFMT_RULE,$(HOSTDIR)/test_picture_formats,,))
 $(eval $(call PFMT_RULE,$(HOSTDIR)/test_picture_formats_x86,-arch x86_64,-DWEBP_HAVE_SSE41 -DWEBP_HAVE_AVX2))
 
+#
+# **The Picture Kit** (`user/kits/picture/`, `docs/photoedit.md` P2): every
+# format read and written, against each library called directly, skcms on
+# the same profile, and macOS's ImageIO as a second opinion; libavif's own
+# test pictures (W5f's checkout). Its control - orientation ignored - must
+# fail. On W5's host libraries, libtiff among them (`tools/w5_build.py`),
+# and skcms vendored in `runtime/upstream/skcms`.
+#
+SKCMS_DIR := runtime/upstream/skcms
+PICTURE_KIT_SRCS := user/kits/picture/picture.c user/kits/picture/encode.c \
+                    user/kits/picture/bmp.c
+PICTURE_KIT_HDRS := user/kits/picture/picture.h user/kits/picture/picture_internal.h
+PICTURE_HOST_LIBS := $(W5_HOST)/lib/libtiff.a $(W5_HOST)/lib/libpng.a $(W5_HOST)/lib/libjpeg.a \
+                     $(W5_HOST)/lib/libavif.a $(W5_HOST)/lib/libdav1d.a \
+                     $(W5_HOST)/lib/libwebpdemux.a $(W5_HOST)/lib/libwebp.a \
+                     $(W5_HOST)/lib/libsharpyuv.a $(W5_HOST)/lib/libz.a
+$(W5_HOST)/lib/libtiff.a: tools/w5_build.py tools/upstream.py
+	python3 tools/w5_build.py host libtiff
+$(HOSTDIR)/test_picture: tools/test_picture.c $(PICTURE_KIT_SRCS) $(PICTURE_KIT_HDRS) \
+                         user/kits/gfx/picture_decode.c user/kits/gfx/exif.c \
+                         user/kits/gfx/webp_decode.c $(PICTURE_HOST_LIBS)
+	@mkdir -p $@-o
+	$(HOST_CC) $(PICTURE_FLAGS) -c runtime/upstream/stb/stb_impl.c -w -o $@-o/stb.o
+	$(HOST_CC) $(PICTURE_FLAGS) -c runtime/upstream/miniz/miniz.c -w -o $@-o/miniz.o
+	clang++ -std=c++17 -O2 -ffp-contract=off -w -I$(SKCMS_DIR) -DSKCMS_FORCE_BASELINE -DSKCMS_DISABLE_HSW -DSKCMS_DISABLE_SKX -c $(SKCMS_DIR)/skcms.cc -o $@-o/skcms.o
+	clang++ -std=c++17 -O2 -ffp-contract=off -w -I$(SKCMS_DIR) -DSKCMS_FORCE_BASELINE -DSKCMS_DISABLE_HSW -DSKCMS_DISABLE_SKX -c $(SKCMS_DIR)/src/skcms_TransformBaseline.cc \
+	        -o $@-o/skcms_baseline.o
+	$(HOST_CC) $(PICTURE_FLAGS) -Wall -Wextra -Werror -I$(W5_HOST)/include -I$(SKCMS_DIR) \
+	        -Iuser/kits/picture -o $@ tools/test_picture.c $(PICTURE_KIT_SRCS) \
+	        user/kits/gfx/picture_decode.c user/kits/gfx/exif.c user/kits/gfx/webp_decode.c \
+	        user/kits/compress/gzip.c $@-o/*.o $(PICTURE_HOST_LIBS) -lc++ \
+	        -framework ApplicationServices -framework ImageIO -framework CoreFoundation
+
 # **The 3D Kit's glTF binary reader** (`user/kits/3d/k3d_glb.c`, `docs/flight.md`
 # F5d): the Cessna read whole - its parts, textures and movable surfaces -
 # against counts an independent reading of the file gave, and a damaged copy.
@@ -3009,11 +3042,13 @@ $(HOSTDIR)/test_gunzip: tools/test_gunzip.c user/kits/compress/gzip.c user/kits/
 # A zlib stream deflated in pieces and flushed whole - the lookahead too
 # (`user/kits/compress/zsync.c`): what VNC's ZRLE stands on, and what lost
 # the tail of a band of the M700's screen on 14 October 2026.
-$(HOSTDIR)/test_zsync: tools/test_zsync.c user/kits/compress/zsync.c user/kits/compress/zsync.h
+$(HOSTDIR)/test_zsync: tools/test_zsync.c user/kits/compress/zsync.c user/kits/compress/zsync.h \
+                       user/kits/compress/gzip.c user/kits/compress/gzip.h
 	@mkdir -p $(dir $@)
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -Iuser/kits/compress -Iruntime/upstream/miniz \
 	        -DMINIZ_NO_STDIO -DMINIZ_NO_TIME -DMINIZ_NO_ARCHIVE_APIS -o $@ \
-	        tools/test_zsync.c user/kits/compress/zsync.c runtime/upstream/miniz/miniz.c
+	        tools/test_zsync.c user/kits/compress/zsync.c user/kits/compress/gzip.c \
+	        runtime/upstream/miniz/miniz.c
 
 $(HOSTDIR)/test_zrle: tools/test_zrle.c user/kits/gfx/zrle.c user/kits/gfx/zrle.h user/kits/gfx/pack.c user/kits/gfx/pack.h
 	@mkdir -p $(dir $@)
@@ -3344,14 +3379,20 @@ host-llmvk-check: $(HOSTDIR)/test_llmvk
 	        $(HOSTDIR)/test_llmvk --model build/models/$$f.gguf --control > $(HOSTDIR)/test_llmvk.control.txt || \
 	                { cat $(HOSTDIR)/test_llmvk.control.txt; echo "FAIL: $$f held with a token dropped"; exit 1; }; \
 	done
-	$(HOSTDIR)/test_llmvk --model build/models/qwen2.5-0.5b-instruct-q4_0.gguf --whole
-	$(HOSTDIR)/test_llmvk --batch --model build/models/qwen2.5-0.5b-instruct-q4_0.gguf --whole
-	$(HOSTDIR)/test_llmvk --batch 10 --model build/models/qwen2.5-0.5b-instruct-q4_0.gguf --whole
-	$(HOSTDIR)/test_llmvk --model build/models/qwen2.5-0.5b-instruct-q4_0.gguf --whole --control > $(HOSTDIR)/test_llmvk.control.txt || \
-	        { cat $(HOSTDIR)/test_llmvk.control.txt; echo "FAIL: Qwen's answer held with a token dropped"; exit 1; }
-	$(HOSTDIR)/test_llmvk --batch --model build/models/qwen2.5-0.5b-instruct-q4_0.gguf --whole --rounded > $(HOSTDIR)/test_llmvk.control.txt || \
-	        { cat $(HOSTDIR)/test_llmvk.control.txt; echo "FAIL: Qwen's answer held to the rounded pass"; exit 1; }
-	$(HOSTDIR)/test_llmvk --batch --model build/models/qwen2.5-1.5b-instruct-q4_0.gguf --whole
+	@# Qwen is 0.4 and 1 GB and kept only where it is wanted: without it
+	@# these say so and the tiny phi-2's checks above are the suite.
+	if [ -f build/models/qwen2.5-0.5b-instruct-q4_0.gguf ]; then \
+	    $(HOSTDIR)/test_llmvk --model build/models/qwen2.5-0.5b-instruct-q4_0.gguf --whole && \
+	    $(HOSTDIR)/test_llmvk --batch --model build/models/qwen2.5-0.5b-instruct-q4_0.gguf --whole && \
+	    $(HOSTDIR)/test_llmvk --batch 10 --model build/models/qwen2.5-0.5b-instruct-q4_0.gguf --whole || exit 1; \
+	    $(HOSTDIR)/test_llmvk --model build/models/qwen2.5-0.5b-instruct-q4_0.gguf --whole --control > $(HOSTDIR)/test_llmvk.control.txt || \
+	            { cat $(HOSTDIR)/test_llmvk.control.txt; echo "FAIL: Qwen's answer held with a token dropped"; exit 1; }; \
+	    $(HOSTDIR)/test_llmvk --batch --model build/models/qwen2.5-0.5b-instruct-q4_0.gguf --whole --rounded > $(HOSTDIR)/test_llmvk.control.txt || \
+	            { cat $(HOSTDIR)/test_llmvk.control.txt; echo "FAIL: Qwen's answer held to the rounded pass"; exit 1; }; \
+	else echo "SKIP: no build/models/qwen2.5-0.5b-instruct-q4_0.gguf"; fi
+	if [ -f build/models/qwen2.5-1.5b-instruct-q4_0.gguf ]; then \
+	    $(HOSTDIR)/test_llmvk --batch --model build/models/qwen2.5-1.5b-instruct-q4_0.gguf --whole || exit 1; \
+	else echo "SKIP: no build/models/qwen2.5-1.5b-instruct-q4_0.gguf"; fi
 	@echo "PASS: a token on the GPU, every step - the models' answers the processor's, and every control broke"
 
 LLAMA_CPP := build/downloads/llama.cpp-b12205
@@ -4819,13 +4860,45 @@ $(PAINT_KIT_OBJS): UCFLAGS += -Iuser/kits/gfx -Iuser/kits/canvas
 
 $(UBUILD)/user/kits/media/media_kosmos.c.o: UCFLAGS += -Iuser/kits/media -Iuser/kits/gfx
 
-$(UBUILD)/apps/media.elf: $(USER_OBJS) $(MEDIAKIT_OBJS) $(POSIX_OBJS) $(FFMPEG_W5_LIBS) $(UBUILD)/init.elf user/user.ld
+# **The Picture Kit** (`docs/photoedit.md` P2): every picture format read
+# and three written, its Lua door `/Kosmos/Kits/picture`, on W5's libraries
+# - libtiff, libpng, libjpeg-turbo, libwebp, libavif and dav1d - and skcms,
+# vendored, built for the baseline transform only
+# (`runtime/upstream/skcms/README.kosmos.md`). The family's image carries
+# it, so Photo Viewer's V4 and Paint share one door. W5's libwebp is the
+# whole library, the encoder with it; the system's image has the vendored
+# decoder, and the decoder's own symbols resolve to that one first.
+PICTURE_K_OBJS := $(patsubst %.c,$(UBUILD)/%.c.o,$(PICTURE_KIT_SRCS) user/kits/picture/picture_kosmos.c)
+SKCMS_K_OBJS := $(UBUILD)/runtime/upstream/skcms/skcms.cc.o \
+                $(UBUILD)/runtime/upstream/skcms/src/skcms_TransformBaseline.cc.o
+PICTURE_W5_LIBS := $(W5_DIR)/lib/libtiff.a $(W5_DIR)/lib/libavif.a $(W5_DIR)/lib/libpng.a \
+                   $(W5_DIR)/lib/libjpeg.a $(W5_DIR)/lib/libwebpdemux.a \
+                   $(W5_DIR)/lib/libwebp.a $(W5_DIR)/lib/libsharpyuv.a $(W5_DIR)/lib/libz.a
+# The Canvas Kit's Lua door (P3), on the core above and the Picture Kit's
+# pictures; its `.tiles` deflated by miniz, which the userland carries.
+CANVAS_K_OBJS := $(UBUILD)/user/kits/canvas/canvas_kosmos.c.o
+MEDIAKIT_OBJS += $(PICTURE_K_OBJS) $(SKCMS_K_OBJS) $(CANVAS_K_OBJS)
+$(CANVAS_K_OBJS): UCFLAGS += -Iuser/kits/canvas -Iuser/kits/gfx -Iuser/kits/picture
+$(CANVAS_K_OBJS): user/kits/canvas/canvas_core.h user/kits/canvas/canvas.h user/kits/picture/picture_lua.h
+$(PICTURE_W5_LIBS): build/w5/$(ARCH)/.built
+$(PICTURE_K_OBJS): UCFLAGS += -isystem $(W5_DIR)/include -I$(SKCMS_DIR) -Iuser/kits/picture -Iuser/kits/gfx
+$(PICTURE_K_OBJS): $(PICTURE_KIT_HDRS) user/kits/picture/picture_lua.h build/w5/$(ARCH)/.built
+$(SKCMS_K_OBJS): $(UBUILD)/%.cc.o: %.cc $(wildcard $(SKCMS_DIR)/src/*.h) $(CXXRT)/.built
+	@mkdir -p $(dir $@)
+	/opt/homebrew/opt/llvm/bin/clang++ $(CXXFLAGS_KOSMOS) -std=c++17 -fno-exceptions -fno-rtti \
+	    -ffp-contract=off -w -Wno-error -DSKCMS_FORCE_BASELINE -DSKCMS_DISABLE_HSW -DSKCMS_DISABLE_SKX -I$(SKCMS_DIR) -c $< -o $@
+
+$(UBUILD)/apps/media.elf: $(USER_OBJS) $(MEDIAKIT_OBJS) $(POSIX_OBJS) $(FFMPEG_W5_LIBS) $(PICTURE_W5_LIBS) $(UBUILD)/init.elf user/user.ld
 	@mkdir -p $(dir $@)
 	$(CC) $(UCFLAGS) $(ULDFLAGS) $(USER_OBJS) $(MEDIAKIT_OBJS) $(POSIX_OBJS) \
-	    -Wl,--start-group $(FFMPEG_W5_LIBS) -Wl,--end-group \
+	    -Wl,--start-group $(FFMPEG_W5_LIBS) $(PICTURE_W5_LIBS) -Wl,--end-group \
 	    -Wl,-z,noexecstack -o $@ $(LIBS)
 	@$(NM) $@ | grep -q ' T kosmos_media_kit$$' \
 	    || { echo "apps: media.elf does not have its kit"; rm -f $@; exit 1; }
+	@$(NM) $@ | grep -q ' T kosmos_picture_kit$$' && $(NM) $@ | grep -q ' T kosmos_canvas_kit$$' \
+	    || { echo "apps: media.elf does not have the Picture and Canvas Kits"; rm -f $@; exit 1; }
+	@! $(NM) $(UBUILD)/init.elf | grep -qE ' T (kosmos_picture_kit|TIFFClientOpen|skcms_Parse)$$' \
+	    || { echo "apps: the system's image has the Picture Kit in it"; rm -f $@; exit 1; }
 	@! $(NM) $(UBUILD)/init.elf | grep -qE ' T (kosmos_media_kit|avformat_open_input)$$' \
 	    || { echo "apps: the system's image has the Media Kit in it"; rm -f $@; exit 1; }
 
@@ -7207,6 +7280,15 @@ x86-usb-image: x86-build $(HOSTDIR)/lua $(EFI_LOADER)
 	cp -c $$i $$S/init.elf 2>/dev/null || cp $$i $$S/init.elf; \
 	for a in build/user-x86_64/apps/*.elf; do [ -f "$$a" ] && { cp -c "$$a" $$S/ 2>/dev/null || cp "$$a" $$S/; }; done; \
 	echo "its symbols, for a profile taken on it: $$S"
+	@python3 tools/tidy.py
+
+# **Old development sticks taken out of build/** (`tools/tidy.py`): every
+# `-stable` stick and the newest development one kept, the rest's image,
+# pieces and symbols deleted. Run after every stick, and by itself here;
+# `make tidy DRY=1` says what it would delete.
+.PHONY: tidy
+tidy:
+	python3 tools/tidy.py $(if $(DRY),--dry)
 
 # **The M700 from here, by Telnet** (`tools/kosmos_telnet.py`): a profile
 # taken there, fetched and read, in one command. `HOST` is its address -
@@ -7287,7 +7369,7 @@ build/airports/airports.tsv: tools/airports.py
 # semihosting and a timeout.
 # The host half of the tests: every check that boots nothing. Seconds, and
 # run by `tools/gate.py` beside the machines rather than before them.
-host-check: build/airports/airports.tsv $(HOSTDIR)/test_partition $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_threadchan $(HOSTDIR)/test_irc $(HOSTDIR)/test_keymap $(KEYMAP_KEYS) $(KEYMAP_REFS) $(HOSTDIR)/test_spell $(SPELL_DICTS) $(HOSTDIR)/test_xml $(HOSTDIR)/test_netfs_peer $(HOSTDIR)/test_netfs $(HOSTDIR)/test_ftp $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_hfsplusdecode $(HOSTDIR)/hfsls $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_exif $(HOSTDIR)/test_exif_x86 $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_blendmode $(HOSTDIR)/test_blendmode_x86 $(HOSTDIR)/test_resample $(HOSTDIR)/test_resample_x86 $(HOSTDIR)/test_scopes $(HOSTDIR)/test_scopes_x86 $(HOSTDIR)/test_effects $(HOSTDIR)/test_effects_x86 $(HOSTDIR)/test_grade $(HOSTDIR)/test_grade_x86 $(HOSTDIR)/test_canvas $(HOSTDIR)/test_canvas_x86 $(HOSTDIR)/test_canvas_nocopy $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86
+host-check: build/airports/airports.tsv $(HOSTDIR)/test_partition $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_threadchan $(HOSTDIR)/test_irc $(HOSTDIR)/test_keymap $(KEYMAP_KEYS) $(KEYMAP_REFS) $(HOSTDIR)/test_spell $(SPELL_DICTS) $(HOSTDIR)/test_xml $(HOSTDIR)/test_netfs_peer $(HOSTDIR)/test_netfs $(HOSTDIR)/test_ftp $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_hfsplusdecode $(HOSTDIR)/hfsls $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_exif $(HOSTDIR)/test_exif_x86 $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_blendmode $(HOSTDIR)/test_blendmode_x86 $(HOSTDIR)/test_resample $(HOSTDIR)/test_resample_x86 $(HOSTDIR)/test_scopes $(HOSTDIR)/test_scopes_x86 $(HOSTDIR)/test_effects $(HOSTDIR)/test_effects_x86 $(HOSTDIR)/test_grade $(HOSTDIR)/test_grade_x86 $(HOSTDIR)/test_canvas $(HOSTDIR)/test_canvas_x86 $(HOSTDIR)/test_canvas_nocopy $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86 $(HOSTDIR)/test_picture
 	@# No C outside `kosmos_lua_open` puts a name into every Lua state.
 	@# Doom's, Quake's and the Super Nintendo's kits did, and a global with
 	@# a program's name hides the program from the prompt: `snes --scale 3`
@@ -7367,6 +7449,9 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_partition $(HOSTDIR)/tes
 	@# Which programs read and wrote a drive (Disk Monitor's D2).
 	$(HOSTDIR)/test_progcount
 	$(HOSTDIR)/lua tools/test_regions.lua
+	@# The RFB kit, both sides of VNC: vncd's and Remote Screen's handshake,
+	@# messages and keysyms, its DES held to OpenSSL's (`docs/screens.md`).
+	$(HOSTDIR)/lua tools/test_rfb.lua
 	@# The paths, text and addresses every program shares, one copy of each
 	@# since the second half of the review's second copies (5 October 2026):
 	@# a path made whole and a folder with its parents; thousands, a bar and
@@ -7643,6 +7728,12 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_partition $(HOSTDIR)/tes
 	@# GIF and WebP, natively and through Rosetta (docs/pictures.md).
 	$(HOSTDIR)/test_picture_formats $(PFMT)/pictures
 	$(HOSTDIR)/test_picture_formats_x86 $(PFMT)/pictures
+	@# The Picture Kit: every format read and written, ICC through skcms,
+	@# and its control - orientation ignored - which must fail (photoedit.md P2).
+	@mkdir -p $(HOSTDIR)/picture-kit
+	$(HOSTDIR)/test_picture $(HOSTDIR)/picture-kit
+	@if $(HOSTDIR)/test_picture $(HOSTDIR)/picture-kit ignore-orientation >/dev/null; then \
+	  echo "FAIL: test_picture's control passed: the checks do not bite"; exit 1; fi
 	$(HOSTDIR)/test_glb assets/models/cessna172/cessna_172.glb
 	$(HOSTDIR)/test_blur
 	$(HOSTDIR)/test_blur_x86
@@ -7661,6 +7752,11 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_partition $(HOSTDIR)/tes
 	  echo "FAIL: test_undo's control passed: the checks do not bite"; exit 1; fi
 	@if $(HOSTDIR)/lua tools/test_params.lua lenient >/dev/null; then \
 	  echo "FAIL: test_params's control passed: the checks do not bite"; exit 1; fi
+	@# Paint's document: document.json round-tripped, a hostile one refused,
+	@# and its control - taken as parsed - which must fail (photoedit.md P3).
+	$(HOSTDIR)/lua tools/test_paintdoc.lua
+	@if $(HOSTDIR)/lua tools/test_paintdoc.lua trusting >/dev/null; then \
+	  echo "FAIL: test_paintdoc's control passed: the checks do not bite"; exit 1; fi
 	$(HOSTDIR)/test_lens
 	$(HOSTDIR)/test_lens_x86
 	$(HOSTDIR)/test_glob
@@ -7910,7 +8006,7 @@ GATE_ARM_APPS ?= 1
 # made fresh every gate because the suites boot them and write to them -
 # and the four sticks are made side by side, each one's own temporary
 # files named after it.
-gate-images: $(TARGET) $(HOSTDIR)/lua $(HOSTDIR)/llm_answer $(HOSTDIR)/test_llm $(HOSTDIR)/wgpeer
+gate-images: $(TARGET) $(HOSTDIR)/lua $(HOSTDIR)/llm_answer $(HOSTDIR)/test_llm $(HOSTDIR)/wgpeer $(HOSTDIR)/test_picture
 	@if command -v x86_64-elf-gcc >/dev/null 2>&1; then \
 	    $(MAKE) --no-print-directory -j$(J) FILTERS= x86-build >/dev/null && \
 	    $(MAKE) --no-print-directory -j$(J) TEST=1 x86-build >/dev/null && \

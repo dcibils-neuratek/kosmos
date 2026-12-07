@@ -70,6 +70,67 @@ static void push_addr(lua_State *L, const struct net_addr *a)
     lua_pushlstring(L, (const char *)a->byte, 4);
 }
 
+/* An interface, between its number (`NET_IFACE_*`) and its word. */
+static const char *iface_word(unsigned iface)
+{
+    return iface == NET_IFACE_WIRED ? "wired" : iface == NET_IFACE_RADIO ? "radio" : "none";
+}
+
+static unsigned check_iface(lua_State *L, int at)
+{
+    const char *word = luaL_checkstring(L, at);
+
+    if (strcmp(word, "wired") == 0) return NET_IFACE_WIRED;
+    if (strcmp(word, "radio") == 0) return NET_IFACE_RADIO;
+
+    return (unsigned)luaL_error(L, "an interface is \"wired\" or \"radio\", not %s", word);
+}
+
+/* A field of a settings table that is an address, if it is there. */
+static void opt_addr(lua_State *L, int t, const char *name, struct net_addr *out)
+{
+    if (lua_getfield(L, t, name) != LUA_TNIL) {
+        take_addr(L, -1, out);
+    }
+
+    lua_pop(L, 1);
+}
+
+/* An interface's settings, as `net.ifconfig` takes them; false when none
+ * have been said. */
+static void push_ifconf(lua_State *L, const struct net_ifconf *c)
+{
+    if ((c->flags & NET_IF_SET) == 0) {
+        lua_pushboolean(L, 0);
+        return;
+    }
+
+    lua_createtable(L, 0, 6);
+    lua_pushboolean(L, (c->flags & NET_IF_MANUAL) != 0);
+    lua_setfield(L, -2, "manual");
+    lua_pushboolean(L, (c->flags & NET_IF_OWN_GATEWAY) != 0);
+    lua_setfield(L, -2, "own_gateway");
+    lua_pushlstring(L, (const char *)c->address, 4);
+    lua_setfield(L, -2, "address");
+    lua_pushlstring(L, (const char *)c->netmask, 4);
+    lua_setfield(L, -2, "netmask");
+    lua_pushlstring(L, (const char *)c->gateway, 4);
+    lua_setfield(L, -2, "gateway");
+
+    if ((c->flags & NET_IF_OWN_DNS) != 0) {
+        unsigned n = c->dns_count < NET_DNS_MAX ? c->dns_count : NET_DNS_MAX;
+
+        lua_createtable(L, (int)n, 0);
+
+        for (unsigned i = 0; i < n; i++) {
+            lua_pushlstring(L, (const char *)c->dns[i], 4);
+            lua_rawseti(L, -2, (lua_Integer)i + 1);
+        }
+
+        lua_setfield(L, -2, "dns");
+    }
+}
+
 /*
  * A failure, as its number and as a sentence.
  *
@@ -191,6 +252,139 @@ static int l_info(lua_State *L)
                     : rep.addressed_by == NET_ADDRESS_LEASED ? "dhcp" : "none");
     lua_setfield(L, -2, "addressed_by");
 
+    /* A lease: for how long, how long it has left, and who gave it. */
+    set_int(L, "lease_seconds", (lua_Integer)rep.lease_seconds);
+    set_int(L, "lease_left", (lua_Integer)rep.lease_left_seconds);
+    push_addr(L, &rep.lease_from);
+    lua_setfield(L, -2, "lease_from");
+
+    /* Which interface frames go through, whether the cable is turned off,
+     * and each interface's own settings (`NET_OP_IFCONFIG`). */
+    lua_pushstring(L, iface_word(rep.iface));
+    lua_setfield(L, -2, "iface");
+    lua_pushboolean(L, (rep.off & (1u << (NET_IFACE_WIRED - 1u))) != 0);
+    lua_setfield(L, -2, "wired_off");
+
+    /* The cable's link: "up", "down", "unsaid" or "none", and its speed
+     * in Mb/s and its duplex, "full" or "half", where its driver says. */
+    lua_createtable(L, 0, 3);
+    lua_pushstring(L, rep.wired_link == NET_WIRED_UP ? "up"
+                    : rep.wired_link == NET_WIRED_DOWN ? "down"
+                    : rep.wired_link == NET_WIRED_UNSAID ? "unsaid" : "none");
+    lua_setfield(L, -2, "state");
+    set_int(L, "mbps", (lua_Integer)rep.wired_mbps);
+
+    if (rep.wired_duplex != NET_DUPLEX_UNSAID) {
+        lua_pushstring(L, rep.wired_duplex == NET_DUPLEX_FULL ? "full" : "half");
+        lua_setfield(L, -2, "duplex");
+    }
+
+    lua_setfield(L, -2, "wired_link");
+
+    lua_createtable(L, 0, NET_IFACES);
+
+    for (unsigned k = 1; k <= NET_IFACES; k++) {
+        push_ifconf(L, &rep.conf[k - 1u]);
+        lua_setfield(L, -2, iface_word(k));
+    }
+
+    lua_setfield(L, -2, "settings");
+
+    return 1;
+}
+
+/*
+ * `net.link(cap, "wired", on)` - the cable turned off or on
+ * (`NET_OP_LINK`). Answered at once; `net.info` says what came of it.
+ */
+static int l_link(lua_State *L)
+{
+    long cap = (long)luaL_checkinteger(L, 1);
+    unsigned iface = check_iface(L, 2);
+    struct net_request req;
+    struct net_reply rep;
+
+    memset(&req, 0, sizeof(req));
+    req.op = NET_OP_LINK;
+    req.handle = iface;
+    req.flags = lua_toboolean(L, 3) ? NET_LINK_ON : 0u;
+
+    if (exchange(L, cap, &req, &rep) != 0 || rep.status != NET_OK) {
+        return failed(L, rep.status);
+    }
+
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/*
+ * `net.ifconfig(cap, "wired" | "radio", settings)` - an interface's own
+ * settings (`NET_OP_IFCONFIG`), or nil to forget them:
+ *
+ *   { manual = true, address = A, netmask = M, gateway = G,   -- by hand
+ *     dns = { D1, D2 },                                        -- own DNS
+ *     own_gateway = true }                                     -- over a lease's
+ *
+ * each address four bytes. Without `manual`, DHCP; without `dns`, the
+ * network's DNS servers.
+ */
+static int l_ifconfig(lua_State *L)
+{
+    long cap = (long)luaL_checkinteger(L, 1);
+    unsigned iface = check_iface(L, 2);
+    struct net_request req;
+    struct net_reply rep;
+
+    memset(&req, 0, sizeof(req));
+    req.op = NET_OP_IFCONFIG;
+    req.handle = iface;
+
+    if (lua_istable(L, 3)) {
+        req.flags = NET_IF_SET;
+
+        if (lua_getfield(L, 3, "manual") != LUA_TNIL && lua_toboolean(L, -1)) {
+            req.flags |= NET_IF_MANUAL;
+        }
+        lua_pop(L, 1);
+
+        if (lua_getfield(L, 3, "own_gateway") != LUA_TNIL && lua_toboolean(L, -1)) {
+            req.flags |= NET_IF_OWN_GATEWAY;
+        }
+        lua_pop(L, 1);
+
+        opt_addr(L, 3, "address", &req.address);
+        opt_addr(L, 3, "netmask", &req.netmask);
+        opt_addr(L, 3, "gateway", &req.gateway);
+
+        if (lua_getfield(L, 3, "dns") == LUA_TTABLE) {
+            lua_Integer n = luaL_len(L, -1);
+
+            if (n < 1 || n > (lua_Integer)NET_DNS_MAX) {
+                return luaL_error(L, "between 1 and %d DNS servers, not %d", (int)NET_DNS_MAX, (int)n);
+            }
+
+            req.flags |= NET_IF_OWN_DNS;
+
+            for (lua_Integer i = 1; i <= n; i++) {
+                struct net_addr a;
+
+                lua_geti(L, -1, i);
+                take_addr(L, -1, &a);
+                lua_pop(L, 1);
+                memcpy(req.payload + req.length, a.byte, 4);
+                req.length += 4u;
+            }
+        }
+        lua_pop(L, 1);
+    } else if (!lua_isnoneornil(L, 3)) {
+        return luaL_error(L, "an interface's settings are a table, or nil to forget them");
+    }
+
+    if (exchange(L, cap, &req, &rep) != 0 || rep.status != NET_OK) {
+        return failed(L, rep.status);
+    }
+
+    lua_pushboolean(L, 1);
     return 1;
 }
 
@@ -551,6 +745,55 @@ static int l_read(lua_State *L)
     tcp_ring_publish(&h->ring->in_read, read + ready);
     luaL_pushresult(&b);
 
+    return 1;
+}
+
+/*
+ * `conn:read_into(at, cap)` - whatever has arrived, at most `cap` bytes of
+ * it, copied to `at` in a mapped region of this process's; how many, or nil
+ * when nothing has (`docs/screens.md` step 2).
+ *
+ * `read` makes a Lua string of what it takes, which is right for a line and
+ * wrong for a picture: Remote Screen takes a VNC server's rectangles, which
+ * are a screen's worth of bytes when a window is dragged across it, and
+ * whose next reader is C - the inflater, then the tile reader. So this is
+ * the ring to the region with two copies, its end and its start when it has
+ * wrapped, and the bytes are never a Lua value. A closed connection reads
+ * what was left, as `read` does.
+ */
+static int l_read_into(lua_State *L)
+{
+    struct ring_handle *h = checkring(L, 1);
+
+    luaL_argcheck(L, !h->datagram, 1, "a port for datagrams is read with receive");
+
+    uint8_t *at = (uint8_t *)(uintptr_t)luaL_checkinteger(L, 2);
+    lua_Integer cap = luaL_checkinteger(L, 3);
+    uint32_t read = h->ring->in_read;
+    uint32_t ready = tcp_ring_ready(tcp_ring_acquire(&h->ring->in_write), read);
+    uint32_t bytes = h->ring->bytes, from, first;
+
+    if (at == NULL || cap < 0) {
+        return luaL_error(L, "read_into: needs a mapped region and its room");
+    }
+
+    if (ready == 0 || cap == 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+
+    if ((lua_Integer)ready > cap) {
+        ready = (uint32_t)cap;
+    }
+
+    from = read % bytes;
+    first = bytes - from < ready ? bytes - from : ready;
+
+    memcpy(at, tcp_ring_in(h->ring) + from, first);
+    memcpy(at + first, tcp_ring_in(h->ring), ready - first);
+
+    tcp_ring_publish(&h->ring->in_read, read + ready);
+    lua_pushinteger(L, (lua_Integer)ready);
     return 1;
 }
 
@@ -1449,6 +1692,8 @@ void kosmos_net_kit(lua_State *L)
         { "info",      l_info },
         { "configure", l_configure },
         { "dhcp",      l_dhcp },
+        { "link",      l_link },
+        { "ifconfig",  l_ifconfig },
         { "ping",      l_ping },
         { "connect",   l_connect },
         { "listen",    l_listen },
@@ -1464,6 +1709,7 @@ void kosmos_net_kit(lua_State *L)
     static const luaL_Reg conn[] = {
         { "write",  l_write },
         { "read",   l_read },
+        { "read_into", l_read_into },
         { "wait",   l_wait },
         { "closed", l_closed },
         { "close",  l_close },

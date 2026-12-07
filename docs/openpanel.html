@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Open and Save panel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<!--
+  The Open and Save panel, drawn before it is written (CLAUDE.md, "An app is
+  drawn before it is written"), to the Human Interface Guidelines (hig.md):
+  a sheet over its window (hig.md 9), with Tracker's sidebar, trail and file
+  view inside it, a preview pane, and the buttons at the foot. In Endeavour,
+  the light look and the default; its palette from
+  user/themes/Endeavour.theme, as welcome.html draws it. docs/openpanel.md
+  has the feature set and the architecture. 6 December 2026, for Diego to
+  agree.
+-->
+<style>
+  :root {
+    --ground: #f3f4f7; --ink: #1b2330; --muted: #5b6677; --rule: #dde2ea;
+    --accent: #2a55c9; --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+    /* Endeavour */
+    --e-wall: #2e5cb8; --e-window: #f6f5f4; --e-side: #eeecea; --e-raised: #ffffff;
+    --e-line: #cdc7c2; --e-soft: #e3e0dd; --e-ink: #241f31; --e-dim: #77767b;
+    --e-accent: #3584e4; --e-tint: #e6f0fc; --e-faint: #b3b0ad;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.6 var(--body); }
+  main { max-width: 1320px; margin: 0 auto; padding: 44px 16px 72px; }
+  .text { max-width: 1100px; margin: 0 auto; }
+  h1 { font: 600 clamp(30px, 5vw, 42px)/1.1 var(--display); margin: 0 0 12px; }
+  h2 { font: 600 24px/1.2 var(--display); margin: 52px 0 10px; }
+  p, li { max-width: 74ch; }
+  p { margin: 0 0 12px; }
+  .lede { font-size: 19px; color: var(--muted); }
+  code { font: 0.88em var(--mono); background: var(--card); border: 1px solid var(--rule); padding: 1px 5px; border-radius: 4px; }
+  .said { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; color: var(--muted); font-style: italic; margin: 16px 0; }
+  .cap { color: var(--muted); font-size: 14px; margin: 10px auto 0; max-width: 1100px; }
+
+  /* ---- the screen, the application's window, dimmed ---- */
+  .stage { overflow-x: auto; border-radius: 14px; margin-top: 14px; }
+  .screen {
+    position: relative; width: 1280px; height: 780px; margin: 0 auto; overflow: hidden; border-radius: 14px;
+    background: radial-gradient(1100px 700px at 25% 15%, #3d6fd0 0, transparent 60%), var(--e-wall);
+    color: var(--e-ink); font: 13px/1.45 var(--body);
+  }
+  .screen.small { width: 900px; height: 780px; }
+  .app {
+    position: absolute; left: 90px; top: 40px; width: 1100px; height: 700px; border-radius: 10px; overflow: hidden;
+    background: var(--e-window); box-shadow: 0 22px 54px rgba(10,30,80,.45), 0 0 0 1px rgba(0,0,0,.12);
+    display: grid; grid-template-rows: 46px 1fr;
+  }
+  .app .hd { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 18px; border-bottom: 1px solid var(--e-soft); }
+  .app .hd .subj { font: 600 15px var(--body); }
+  .app .hd .subj span { font: 400 12.5px var(--body); color: var(--e-dim); margin-left: 8px; }
+  .app .hd .grow { flex: 1; }
+  .app .hd .ib { width: 26px; height: 26px; display: grid; place-items: center; color: var(--e-dim); }
+  .app .hd .ib svg { width: 15px; height: 15px; }
+  .lights { display: flex; gap: 8px; margin-left: 10px; }
+  .lights i { width: 18px; height: 18px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1) { background: #f5bf4f; } .lights i:nth-child(2) { background: #61c554; } .lights i:nth-child(3) { background: #ed6a5e; }
+  .app .doc { background: #e9e7e4; display: grid; place-items: start center; padding-top: 30px; }
+  .app .doc .pg { width: 520px; height: 640px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12); padding: 54px 60px; }
+  .ln { height: 7px; border-radius: 3px; background: #e1dfdc; margin: 0 0 10px; }
+  .ln.h { height: 12px; width: 55%; background: #c9c6c2; margin-bottom: 18px; }
+  .dim { position: absolute; left: 90px; top: 40px; width: 1100px; height: 700px; border-radius: 10px; background: rgba(28, 24, 40, .30); }
+
+  /* ---- the sheet ---- */
+  .sheet {
+    position: absolute; background: var(--e-window); border-radius: 12px; overflow: hidden;
+    box-shadow: 0 26px 60px rgba(10,30,80,.42), 0 0 0 1px rgba(0,0,0,.14);
+    display: grid; grid-template-rows: 46px 1fr 56px;
+  }
+  .sheet .hd { display: flex; align-items: center; gap: 4px; padding: 0 10px; border-bottom: 1px solid var(--e-soft); background: var(--e-window); }
+  .ib { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--e-dim); flex: none; }
+  .ib svg { width: 15px; height: 15px; }
+  .ib.off { color: #c9c6c2; }
+  .trail { display: flex; align-items: center; gap: 2px; margin-left: 8px; font: 600 14px var(--body); white-space: nowrap; overflow: hidden; }
+  .trail span { color: var(--e-dim); font-weight: 400; padding: 3px 5px; border-radius: 5px; }
+  .trail b { font-weight: 600; padding: 3px 5px; }
+  .trail i { color: var(--e-faint); font-style: normal; font-size: 12px; }
+  .grow { flex: 1; }
+  .search { width: 220px; height: 31px; border-radius: 7px; border: 1px solid var(--e-line); background: #fff; display: flex; align-items: center; gap: 7px; padding: 0 9px; color: var(--e-dim); margin-right: 6px; }
+  .search svg { width: 14px; height: 14px; flex: none; }
+  .search.on { border-color: var(--e-accent); box-shadow: 0 0 0 3px rgba(53,132,228,.22); color: var(--e-ink); }
+  .search .x { margin-left: auto; color: var(--e-dim); }
+  .caret { display: inline-block; width: 1px; height: 15px; background: var(--e-ink); vertical-align: -3px; margin-left: 1px; }
+  .segs { display: flex; height: 31px; border-radius: 7px; background: #e9e7e4; padding: 3px; gap: 2px; margin-right: 6px; }
+  .segs span { width: 30px; border-radius: 5px; display: grid; place-items: center; color: var(--e-dim); }
+  .segs span svg { width: 15px; height: 15px; }
+  .segs span.on { background: #fff; color: var(--e-ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .rule { width: 1px; height: 20px; background: var(--e-soft); margin: 0 6px; }
+  .pill { height: 31px; border-radius: 7px; border: 1px solid var(--e-line); background: #fff; display: inline-flex; align-items: center; gap: 7px; padding: 0 10px 0 9px; font: 500 13px var(--body); white-space: nowrap; }
+  .pill svg { width: 14px; height: 14px; color: var(--e-dim); }
+  .pill .chev { color: var(--e-dim); font-size: 10px; }
+
+  .body { display: grid; min-height: 0; }
+  .side { background: var(--e-side); border-right: 1px solid var(--e-soft); padding: 8px; overflow: hidden; }
+  .side h6 { margin: 10px 10px 2px; height: 22px; display: flex; align-items: center; font: 500 12px var(--body); color: var(--e-dim); }
+  .side h6:first-child { margin-top: 0; }
+  .side li { list-style: none; height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 7px; white-space: nowrap; }
+  .side ul { margin: 0; padding: 0; }
+  .side li svg { width: 15px; height: 15px; color: var(--e-dim); flex: none; }
+  .side li.on { background: var(--e-accent); color: #fff; }
+  .side li.on svg { color: #fff; }
+  .side li .n { margin-left: auto; color: var(--e-dim); font-size: 12px; display: flex; align-items: center; gap: 4px; }
+  .side li .n svg { width: 12px; height: 12px; }
+  .side li .sub { color: var(--e-dim); font-size: 11.5px; }
+
+  .files { background: #fff; display: grid; grid-template-rows: 30px 1fr; min-width: 0; overflow: hidden; }
+  .cols, .row { display: grid; align-items: center; padding: 0 14px 0 12px; column-gap: 12px; }
+  .cols { border-bottom: 1px solid var(--e-soft); font: 500 12px var(--body); color: var(--e-dim); }
+  .cols .s { color: var(--e-ink); }
+  .cols .s::after { content: " \25B4"; font-size: 10px; color: var(--e-accent); }
+  .row { height: 32px; white-space: nowrap; }
+  .row:nth-child(even) { background: #fbfaf9; }
+  .row > span { overflow: hidden; text-overflow: ellipsis; }
+  .row .nm { display: flex; align-items: center; gap: 9px; font-weight: 500; }
+  .row .r { text-align: right; color: var(--e-dim); font-variant-numeric: tabular-nums; }
+  .row .d { color: var(--e-dim); }
+  .row.on { background: var(--e-accent) !important; color: #fff; }
+  .row.on .r, .row.on .d { color: #e8f1fd; }
+  .row.dimf { color: var(--e-faint); }
+  .row.dimf .r, .row.dimf .d { color: #cfccc9; }
+  .row.dimf .fi { opacity: .45; }
+  .row mark { background: #fde68a; color: inherit; border-radius: 3px; padding: 0 1px; }
+  .row.on mark { background: rgba(255,255,255,.28); }
+  .row .found { display: block; font-weight: 400; color: var(--e-dim); font-size: 12px; }
+  .fi { width: 18px; height: 18px; flex: none; }
+  .name-edit { border: 1.5px solid var(--e-accent); border-radius: 5px; padding: 1px 6px; background: #fff; color: var(--e-ink); box-shadow: 0 0 0 3px rgba(53,132,228,.2); }
+
+  .pv { background: var(--e-window); border-left: 1px solid var(--e-soft); padding: 18px 18px; overflow: hidden; }
+  .pv .shot { height: 230px; display: grid; place-items: center; margin-bottom: 14px; }
+  .pv .page { width: 160px; height: 214px; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.14), 0 0 0 1px rgba(0,0,0,.05); padding: 20px 18px; }
+  .pv .page .ln { height: 4px; margin-bottom: 6px; }
+  .pv .page .ln.h { height: 7px; margin-bottom: 12px; }
+  .pv .t { font: 600 14px var(--body); margin-bottom: 2px; word-break: break-word; }
+  .pv .k { color: var(--e-dim); font-size: 12.5px; margin-bottom: 12px; }
+  .facts { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .facts td { padding: 4px 0; border-top: 1px solid var(--e-soft); vertical-align: top; }
+  .facts td:first-child { color: var(--e-dim); width: 42%; }
+  .tag { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 11px; background: var(--e-tint); color: #1b4f91; font-size: 12px; margin: 0 4px 4px 0; }
+  .tag i { font-style: normal; color: #6f93c4; }
+
+  .foot { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-top: 1px solid var(--e-soft); background: var(--e-window); }
+  .foot .count { color: var(--e-dim); font-size: 12.5px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; height: 31px; min-width: 90px; padding: 0 13px; border-radius: 7px; font: 500 13px var(--body); border: 1px solid var(--e-line); background: #fff; color: var(--e-ink); }
+  .btn.go { background: var(--e-accent); border-color: var(--e-accent); color: #fff; }
+  .btn.off { color: var(--e-faint); }
+  .lbl { color: var(--e-dim); font-size: 13px; }
+
+  /* Save, compact: rows of a sheet */
+  .save { display: grid; grid-template-rows: 52px auto 56px; }
+  .save .title { display: flex; align-items: center; padding: 0 18px; font: 600 15px var(--body); }
+  .save .title .grow { flex: 1; }
+  .form { padding: 4px 18px 16px; display: grid; grid-template-columns: 70px 1fr; row-gap: 12px; column-gap: 12px; align-items: center; }
+  .form .lbl { text-align: right; }
+  .field { height: 31px; border-radius: 7px; border: 1px solid var(--e-line); background: #fff; display: flex; align-items: center; padding: 0 9px; gap: 2px; font-size: 13.5px; }
+  .field.on { border-color: var(--e-accent); box-shadow: 0 0 0 3px rgba(53,132,228,.22); }
+  .field .sel { background: #b9d6fa; border-radius: 2px; padding: 1px 0; }
+  .field .ext { color: var(--e-ink); }
+  .field .tag { margin: 0 4px 0 0; }
+  .field .ph { color: var(--e-faint); }
+  .drop { height: 31px; border-radius: 7px; border: 1px solid var(--e-line); background: #fff; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 9px; font-size: 13.5px; }
+  .drop svg { width: 15px; height: 15px; color: var(--e-dim); }
+  .drop .chev { margin-left: auto; color: var(--e-dim); font-size: 10px; }
+
+  /* a dropdown open: the kit's panel and rows (hig.md 5) */
+  .menu { position: absolute; background: #fff; border-radius: 12px; padding: 6px; z-index: 4;
+          box-shadow: 0 16px 40px rgba(10,30,80,.28), 0 0 0 1px rgba(0,0,0,.10); font-size: 13px; }
+  .menu h6 { margin: 6px 8px 2px; font: 500 11.5px var(--body); color: var(--e-dim); }
+  .menu .mr { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; height: 32px; padding: 0 10px 0 8px; border-radius: 7px; white-space: nowrap; }
+  .menu .mr svg { width: 15px; height: 15px; color: var(--e-dim); }
+  .menu .mr .w { color: var(--e-dim); font-size: 12px; margin-left: 12px; }
+  .menu .mr.lit { background: var(--e-accent); color: #fff; }
+  .menu .mr.lit svg, .menu .mr.lit .w { color: #fff; }
+  .menu hr { border: 0; border-top: 1px solid var(--e-soft); margin: 4px 6px; }
+
+  /* the search band under the header, which comes and goes (hig.md 3.5) */
+  .band { height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-bottom: 1px solid var(--e-soft); background: #fbfaf9; }
+  .band .segs { height: 28px; margin: 0; }
+  .band .segs span { width: auto; padding: 0 12px; font-size: 12.5px; }
+  .band .count { color: var(--e-dim); font-size: 12.5px; }
+
+  /* Columns view */
+  .mcols { display: grid; grid-template-columns: repeat(3, 1fr); background: #fff; min-width: 0; }
+  .mcol { border-right: 1px solid var(--e-soft); padding: 6px 6px; overflow: hidden; }
+  .mcol .row { padding: 0 8px; border-radius: 6px; background: transparent !important; grid-template-columns: 1fr 12px; }
+  .mcol .row .go { color: var(--e-faint); font-size: 11px; text-align: right; }
+  .mcol .row.path { background: #e4e1de !important; }
+  .mcol .row.on { background: var(--e-accent) !important; }
+  .mcol .row.on .go { color: #fff; }
+
+  /* Icons view */
+  .icons { background: #fff; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 140px; gap: 4px; padding: 14px; align-content: start; overflow: hidden; }
+  .icons .it { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 8px 4px; border-radius: 8px; text-align: center; font-size: 12px; }
+  .icons .it .th { width: 92px; height: 70px; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .icons .it .nm { max-width: 116px; padding: 1px 6px; border-radius: 5px; line-height: 1.3; overflow-wrap: anywhere; }
+  .icons .it.on .th { box-shadow: 0 0 0 3px var(--e-accent); }
+  .icons .it.on .nm { background: var(--e-accent); color: #fff; }
+  .icons .it .fold { width: 70px; height: 56px; margin: 7px 0; }
+
+  /* pictures, drawn as gradients: stand-ins for photographs */
+  .ph1 { background: linear-gradient(180deg, #f6b26b 0, #e98b5a 38%, #3c6e8f 39%, #24506b 100%); }
+  .ph2 { background: linear-gradient(160deg, #9ad0ec 0, #cfe8f3 45%, #6b8e4e 46%, #4b6b34 100%); }
+  .ph3 { background: linear-gradient(180deg, #2b2f4a 0, #5c4b7a 50%, #e8a35c 51%, #b5643c 100%); }
+  .ph4 { background: linear-gradient(200deg, #d8e2ea 0, #a9bccb 48%, #50606e 49%, #2f3a44 100%); }
+  .ph5 { background: linear-gradient(170deg, #fbe3a1 0, #f0b85a 40%, #2e7d8c 41%, #1d5664 100%); }
+  .ph6 { background: linear-gradient(190deg, #c7e0c3 0, #8fbf88 46%, #a07a52 47%, #6e5136 100%); }
+  .ph7 { background: linear-gradient(180deg, #ffd3b0 0, #f39a7b 44%, #3b5f7f 45%, #1f3d58 100%); }
+  .ph8 { background: linear-gradient(180deg, #a3c4e6 0, #e5eef7 50%, #c9b79a 51%, #8d7b5f 100%); }
+
+  .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; max-width: 1100px; margin: 14px auto 0; }
+  .note { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; font-size: 14.5px; }
+  .note b { font-family: var(--display); }
+  table.keys { border-collapse: collapse; font-size: 14.5px; margin: 10px 0; }
+  table.keys td { padding: 5px 18px 5px 0; border-top: 1px solid var(--rule); vertical-align: top; }
+  table.keys td:first-child { font: 13px var(--mono); white-space: nowrap; }
+  .q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 900px; }
+  .q b { font-family: var(--display); }
+</style>
+</head>
+<body>
+<main>
+
+<!-- Lucide's line icons, drawn once -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-left" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></g></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></g></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></g></symbol>
+    <symbol id="i-cols" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></g></symbol>
+    <symbol id="i-newfolder" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13h6"/></g></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></g></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-desk" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></g></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></g></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></g></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></g></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></g></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M17 8h4M3 16h4M17 16h4"/></g></symbol>
+    <symbol id="i-drive" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M5.5 5h13L22 13H2zM6 17h.01M10 17h.01"/></g></symbol>
+    <symbol id="i-net" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="7" rx="1.5"/><rect x="3" y="14" width="18" height="7" rx="1.5"/><path d="M7 6.5h.01M7 17.5h.01"/></g></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 3h6l-1 6 3 4H7l3-4z"/></g></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></g></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></g></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m18 15-6-6-6 6"/></symbol>
+    <symbol id="i-downc" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.2" fill="currentColor"/></g></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></g></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5 10 17 19 7"/></symbol>
+    <!-- file icons for rows: stand-ins for Kosmos's own set -->
+    <symbol id="f-folder" viewBox="0 0 18 18"><path d="M1.5 4.2c0-.7.5-1.2 1.2-1.2h4l1.6 1.6h7c.7 0 1.2.5 1.2 1.2v8.4c0 .7-.5 1.2-1.2 1.2H2.7c-.7 0-1.2-.5-1.2-1.2z" fill="#f2c55c" stroke="#c29124"/><path d="M1.5 7h15" stroke="#e0ab3a"/></symbol>
+    <symbol id="f-write" viewBox="0 0 18 18"><path d="M3.5 1.5h7l4 4v11h-11z" fill="#fff" stroke="#7d8da3"/><path d="M3.5 1.5h7l4 4v2h-11z" fill="#3584e4"/><path d="M5.5 10h7M5.5 12.2h7M5.5 14.4h4.5" stroke="#b8c2cf"/></symbol>
+    <symbol id="f-text" viewBox="0 0 18 18"><path d="M3.5 1.5h7l4 4v11h-11z" fill="#fff" stroke="#8d8a86"/><path d="M10.5 1.5v4h4" fill="#e9e7e4" stroke="#8d8a86"/><path d="M5.5 8.5h7M5.5 10.7h7M5.5 12.9h7M5.5 15h4" stroke="#b5b2ae"/></symbol>
+    <symbol id="f-pdf" viewBox="0 0 18 18"><path d="M3.5 1.5h7l4 4v11h-11z" fill="#fff" stroke="#9a7a7a"/><rect x="2" y="9" width="10" height="5" rx="1" fill="#d94a3d"/><path d="M3.6 12.6v-2.2h1.1a.7.7 0 0 1 0 1.4H3.6M6.6 10.4v2.2h.8a1.1 1.1 0 0 0 0-2.2zM9.6 12.6v-2.2h1.5M9.6 11.5h1.1" stroke="#fff" stroke-width=".8" fill="none"/></symbol>
+    <symbol id="f-pic" viewBox="0 0 18 18"><rect x="1.5" y="3" width="15" height="12" rx="1.5" fill="#cfe4f7" stroke="#4f7cae"/><path d="m2.5 13.5 4-4.5 3 3 2-2 4 3.5" fill="#5f9a59" stroke="#4b7d46" stroke-width=".8"/><circle cx="12.5" cy="6.5" r="1.4" fill="#f2c55c"/></symbol>
+    <symbol id="f-docx" viewBox="0 0 18 18"><path d="M3.5 1.5h7l4 4v11h-11z" fill="#fff" stroke="#6f7f9d"/><rect x="2" y="8.5" width="9" height="6" rx="1" fill="#2b579a"/><path d="M3.6 10l.8 3 .9-2.4.9 2.4.8-3" stroke="#fff" stroke-width=".8" fill="none"/></symbol>
+    <symbol id="f-song" viewBox="0 0 18 18"><rect x="1.5" y="1.5" width="15" height="15" rx="3" fill="#f0e6fb" stroke="#8a63c7"/><path d="M7 12.5V5.5l6-1v6.5" fill="none" stroke="#6b44ad" stroke-width="1.2"/><circle cx="5.8" cy="12.5" r="1.4" fill="#6b44ad"/><circle cx="11.8" cy="11" r="1.4" fill="#6b44ad"/></symbol>
+  </defs>
+</svg>
+
+<div class="text">
+  <h1>The Open and Save panel</h1>
+  <p class="lede">One panel for every application that opens or saves a file: a sheet over the window, with Tracker's sidebar, trail and file view inside it, a preview of what is selected, search, and Save in two sizes. Drawn to the Human Interface Guidelines in Endeavour, for Diego to agree; not built.</p>
+  <p class="said">"the open file panel is really basic in kosmos. we need to rework it and make it much more powerful" - Diego, 6 December 2026</p>
+  <p><code>docs/openpanel.md</code> has the feature set, the architecture and twelve questions. What it draws on is already in Kosmos: Tracker's file pane (moved into a library both use), its sidebar, Quick Look's <code>preview.lua</code>, and the index <code>search.md</code> agreed.</p>
+
+  <h2>Open, in a list with the preview</h2>
+  <p>Write's Open. The window dims and the sheet drops over it, centred (<code>hig.md</code> 9). Back and forward, the trail as the subject, search, the three views and New Folder in the header; the sidebar as Tracker's; Name, Size, Kind and Modified, sorted by Name; the selected document's first page and its facts on the right. The Show menu at the foot is the types Write's header says it opens, with All Files last, and the foot counts what it leaves out.</p>
+</div>
+
+<!-- ============ 1. Open: list view with the preview ============ -->
+<div class="stage"><div class="screen">
+  <div class="app">
+    <div class="hd"><span class="subj">Kosmos Write<span>No document</span></span><span class="grow"></span><span class="ib"><svg><use href="#i-dots"/></svg></span><span class="lights"><i></i><i></i><i></i></span></div>
+    <div class="doc"><div class="pg"><div class="ln h"></div><div class="ln"></div><div class="ln"></div><div class="ln" style="width:80%"></div></div></div>
+  </div>
+  <div class="dim"></div>
+
+  <div class="sheet" style="left:150px; top:110px; width:980px; height:560px;">
+    <div class="hd">
+      <span class="ib"><svg><use href="#i-left"/></svg></span>
+      <span class="ib off"><svg><use href="#i-right"/></svg></span>
+      <div class="trail"><span>Home</span><i>&rsaquo;</i><span>Documents</span><i>&rsaquo;</i><b>Trips</b></div>
+      <span class="grow"></span>
+      <div class="search"><svg><use href="#i-search"/></svg>Search</div>
+      <div class="segs"><span class="on"><svg><use href="#i-list"/></svg></span><span><svg><use href="#i-grid"/></svg></span><span><svg><use href="#i-cols"/></svg></span></div>
+      <span class="ib"><svg><use href="#i-newfolder"/></svg></span>
+    </div>
+    <div class="body" style="grid-template-columns: 190px 1fr 250px;">
+      <div class="side">
+        <ul><li><svg><use href="#i-clock"/></svg>Recents</li></ul>
+        <h6>Places</h6>
+        <ul>
+          <li><svg><use href="#i-home"/></svg>Home</li>
+          <li><svg><use href="#i-desk"/></svg>Desktop</li>
+          <li class="on"><svg><use href="#i-doc"/></svg>Documents</li>
+          <li><svg><use href="#i-down"/></svg>Downloads</li>
+          <li><svg><use href="#i-image"/></svg>Photos</li>
+          <li><svg><use href="#i-music"/></svg>Music</li>
+          <li><svg><use href="#i-pin"/></svg>Kosmos book</li>
+        </ul>
+        <h6>Drives</h6>
+        <ul>
+          <li><svg><use href="#i-drive"/></svg>PHOTOS 2024<span class="n"><svg><use href="#i-lock"/></svg></span></li>
+        </ul>
+        <h6>Network</h6>
+        <ul><li><svg><use href="#i-net"/></svg>nas</li></ul>
+      </div>
+      <div class="files">
+        <div class="cols" style="grid-template-columns: 1fr 56px 104px 92px;"><span class="s">Name</span><span style="text-align:right">Size</span><span>Kind</span><span>Modified</span></div>
+        <div>
+          <div class="row" style="grid-template-columns: 1fr 56px 104px 92px;"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg>Colonia</span><span class="r">--</span><span class="d">Folder</span><span class="d">Monday</span></div>
+          <div class="row" style="grid-template-columns: 1fr 56px 104px 92px;"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg>Patagonia 2025</span><span class="r">--</span><span class="d">Folder</span><span class="d">3 March</span></div>
+          <div class="row" style="grid-template-columns: 1fr 56px 104px 92px;"><span class="nm"><svg class="fi"><use href="#f-write"/></svg>Budget for March</span><span class="r">22 KB</span><span class="d">Write document</span><span class="d">Friday</span></div>
+          <div class="row" style="grid-template-columns: 1fr 56px 104px 92px;"><span class="nm"><svg class="fi"><use href="#f-docx"/></svg>Hotel booking.docx</span><span class="r">61 KB</span><span class="d">Word document</span><span class="d">Thursday</span></div>
+          <div class="row" style="grid-template-columns: 1fr 56px 104px 92px;"><span class="nm"><svg class="fi"><use href="#f-write"/></svg>Packing list</span><span class="r">4 KB</span><span class="d">Write document</span><span class="d">Yesterday</span></div>
+          <div class="row on" style="grid-template-columns: 1fr 56px 104px 92px;"><span class="nm"><svg class="fi"><use href="#f-write"/></svg>Trip to Colonia</span><span class="r">48 KB</span><span class="d">Write document</span><span class="d">Today 10:42</span></div>
+          <div class="row" style="grid-template-columns: 1fr 56px 104px 92px;"><span class="nm"><svg class="fi"><use href="#f-write"/></svg>Trip to Montevideo</span><span class="r">31 KB</span><span class="d">Write document</span><span class="d">28 November</span></div>
+          <div class="row" style="grid-template-columns: 1fr 56px 104px 92px;"><span class="nm"><svg class="fi"><use href="#f-docx"/></svg>Visa letter.docx</span><span class="r">19 KB</span><span class="d">Word document</span><span class="d">12 November</span></div>
+        </div>
+      </div>
+      <div class="pv">
+        <div class="shot"><div class="page"><div class="ln h"></div><div class="ln"></div><div class="ln"></div><div class="ln" style="width:70%"></div><div class="ln" style="margin-top:14px"></div><div class="ln"></div><div class="ln" style="width:85%"></div><div class="ln"></div><div class="ln" style="width:50%"></div><div class="ln" style="margin-top:14px"></div><div class="ln"></div><div class="ln" style="width:65%"></div></div></div>
+        <div class="t">Trip to Colonia</div>
+        <div class="k">Write document</div>
+        <table class="facts">
+          <tr><td>Size</td><td>48 KB</td></tr>
+          <tr><td>Pages</td><td>6, 1,904 words</td></tr>
+          <tr><td>Modified</td><td>Today, 10:42</td></tr>
+          <tr><td>Where</td><td>/Home/Documents/Trips</td></tr>
+          <tr><td>Tags</td><td><span class="tag">travel</span><span class="tag">2026</span></td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="foot">
+      <span class="lbl">Show</span>
+      <span class="pill">Write documents<span class="chev">&#9660;</span></span>
+      <span class="count">3 other files</span>
+      <span class="grow"></span>
+      <span class="btn">Cancel</span>
+      <span class="btn go">Open</span>
+    </div>
+  </div>
+</div></div>
+<p class="cap">The arrows move in the list from the moment the sheet opens; the facts change with the selection at once and the page follows on the preview's own worker. Space shows it large. Drives that cannot be written carry a lock; <code>nas</code> is a share under <code>/Network</code>.</p>
+
+<!-- ============ 2. Save, compact ============ -->
+<div class="text">
+  <h2>Save, compact</h2>
+  <p>Most saves are a name and a place. The compact sheet has the name with its stem selected, so typing replaces it and the extension stays; Where, a menu of this application's recent folders and the places; As, the format, which changes the extension with it; and Tags. The chevron at the top right opens the whole browser, and the sheet grows downward from where its top already is.</p>
+</div>
+<div class="stage"><div class="screen">
+  <div class="app">
+    <div class="hd"><span class="subj">Untitled<span>1 page, not saved</span></span><span class="grow"></span><span class="ib"><svg><use href="#i-dots"/></svg></span><span class="lights"><i></i><i></i><i></i></span></div>
+    <div class="doc"><div class="pg"><div class="ln h"></div><div class="ln"></div><div class="ln"></div><div class="ln" style="width:80%"></div><div class="ln"></div><div class="ln" style="width:60%"></div></div></div>
+  </div>
+  <div class="dim"></div>
+
+  <div class="sheet save" style="left:380px; top:110px; width:520px; height:300px;">
+    <div class="title">Save<span class="grow"></span><span class="ib" title="Show the whole browser"><svg><use href="#i-downc"/></svg></span></div>
+    <div class="form">
+      <span class="lbl">Name</span>
+      <div class="field on"><span class="sel">Trip to Colonia</span><span class="caret"></span><span class="ext">.write</span></div>
+      <span class="lbl">Where</span>
+      <div class="drop"><svg><use href="#i-folder"/></svg>Trips<span class="w" style="color:var(--e-dim);font-size:12px;margin-left:6px">in Documents</span><span class="chev">&#9660;</span></div>
+      <span class="lbl">As</span>
+      <div class="drop">Write document<span class="chev">&#9660;</span></div>
+      <span class="lbl">Tags</span>
+      <div class="field"><span class="tag">travel <i>&times;</i></span><span class="ph">Add a tag</span></div>
+    </div>
+    <div class="foot"><span class="grow"></span><span class="btn">Cancel</span><span class="btn go">Save</span></div>
+  </div>
+
+  <!-- Where's menu, drawn open beside the sheet to show what it holds -->
+  <div class="menu" style="left:930px; top:178px; width:250px;">
+    <h6>Recent folders</h6>
+    <div class="mr lit"><svg><use href="#i-folder"/></svg><span>Trips</span><span class="w">Documents</span></div>
+    <div class="mr"><svg><use href="#i-folder"/></svg><span>Letters</span><span class="w">Documents</span></div>
+    <div class="mr"><svg><use href="#i-folder"/></svg><span>Website</span><span class="w">Home</span></div>
+    <hr>
+    <h6>Places</h6>
+    <div class="mr"><svg><use href="#i-home"/></svg><span>Home</span><span></span></div>
+    <div class="mr"><svg><use href="#i-desk"/></svg><span>Desktop</span><span></span></div>
+    <div class="mr"><svg><use href="#i-doc"/></svg><span>Documents</span><span></span></div>
+    <div class="mr"><svg><use href="#i-down"/></svg><span>Downloads</span><span></span></div>
+    <hr>
+    <div class="mr"><svg><use href="#i-folder"/></svg><span>Other…</span><span></span></div>
+  </div>
+</div></div>
+<p class="cap">Where's menu is drawn open to the right of the sheet only to show it; on the machine it opens under its row, as any dropdown (<code>hig.md</code> 5). Other… opens the whole browser, as the chevron does.</p>
+
+<!-- ============ 3. Save, expanded ============ -->
+<div class="text">
+  <h2>Save, expanded</h2>
+  <p>The same sheet with the browser under the name: Name and Tags stay where they were, the header and the files come below them, and As moves to the foot beside the buttons. Write offers three formats; choosing PDF makes the name <code>Trip to Colonia.pdf</code>. A new folder is named in place in the list. A press on a file puts its name in the field, and Save on a name that is taken asks first.</p>
+</div>
+<div class="stage"><div class="screen">
+  <div class="app">
+    <div class="hd"><span class="subj">Untitled<span>1 page, not saved</span></span><span class="grow"></span><span class="ib"><svg><use href="#i-dots"/></svg></span><span class="lights"><i></i><i></i><i></i></span></div>
+    <div class="doc"><div class="pg"><div class="ln h"></div><div class="ln"></div><div class="ln"></div></div></div>
+  </div>
+  <div class="dim"></div>
+
+  <div class="sheet" style="left:180px; top:110px; width:920px; height:620px; grid-template-rows: 56px 46px 1fr 56px;">
+    <div style="display:flex; align-items:center; gap:12px; padding:0 14px 0 18px; border-bottom:1px solid var(--e-soft);">
+      <span style="font:600 15px var(--body); width:60px">Save</span>
+      <span class="lbl">Name</span>
+      <div class="field" style="width:330px">Trip to Colonia.write</div>
+      <span class="lbl" style="margin-left:6px">Tags</span>
+      <div class="field" style="width:250px"><span class="tag">travel <i>&times;</i></span><span class="ph">Add a tag</span></div>
+      <span class="grow"></span>
+      <span class="ib"><svg><use href="#i-up"/></svg></span>
+    </div>
+    <div class="hd">
+      <span class="ib"><svg><use href="#i-left"/></svg></span>
+      <span class="ib off"><svg><use href="#i-right"/></svg></span>
+      <div class="trail"><span>Home</span><i>&rsaquo;</i><span>Documents</span><i>&rsaquo;</i><b>Trips</b></div>
+      <span class="grow"></span>
+      <div class="search"><svg><use href="#i-search"/></svg>Search</div>
+      <div class="segs"><span class="on"><svg><use href="#i-list"/></svg></span><span><svg><use href="#i-grid"/></svg></span><span><svg><use href="#i-cols"/></svg></span></div>
+      <span class="ib" style="background:#e4e1de; color:var(--e-ink)"><svg><use href="#i-newfolder"/></svg></span>
+    </div>
+    <div class="body" style="grid-template-columns: 190px 1fr;">
+      <div class="side">
+        <ul><li><svg><use href="#i-clock"/></svg>Recents</li></ul>
+        <h6>Places</h6>
+        <ul>
+          <li><svg><use href="#i-home"/></svg>Home</li>
+          <li><svg><use href="#i-desk"/></svg>Desktop</li>
+          <li class="on"><svg><use href="#i-doc"/></svg>Documents</li>
+          <li><svg><use href="#i-down"/></svg>Downloads</li>
+          <li><svg><use href="#i-image"/></svg>Photos</li>
+          <li><svg><use href="#i-pin"/></svg>Kosmos book</li>
+        </ul>
+        <h6>Drives</h6>
+        <ul><li><svg><use href="#i-drive"/></svg>PHOTOS 2024<span class="n"><svg><use href="#i-lock"/></svg></span></li></ul>
+        <h6>Network</h6>
+        <ul><li><svg><use href="#i-net"/></svg>nas</li></ul>
+      </div>
+      <div class="files">
+        <div class="cols" style="grid-template-columns: 1fr 70px 140px 120px;"><span class="s">Name</span><span style="text-align:right">Size</span><span>Kind</span><span>Modified</span></div>
+        <div>
+          <div class="row" style="grid-template-columns: 1fr 70px 140px 120px;"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg>Colonia</span><span class="r">--</span><span class="d">Folder</span><span class="d">Monday</span></div>
+          <div class="row" style="grid-template-columns: 1fr 70px 140px 120px;"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg><span class="name-edit">Uruguay 2027<span class="caret"></span></span></span><span class="r">--</span><span class="d">Folder</span><span class="d">Now</span></div>
+          <div class="row" style="grid-template-columns: 1fr 70px 140px 120px;"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg>Patagonia 2025</span><span class="r">--</span><span class="d">Folder</span><span class="d">3 March</span></div>
+          <div class="row" style="grid-template-columns: 1fr 70px 140px 120px;"><span class="nm"><svg class="fi"><use href="#f-write"/></svg>Budget for March</span><span class="r">22 KB</span><span class="d">Write document</span><span class="d">Friday</span></div>
+          <div class="row" style="grid-template-columns: 1fr 70px 140px 120px;"><span class="nm"><svg class="fi"><use href="#f-write"/></svg>Packing list</span><span class="r">4 KB</span><span class="d">Write document</span><span class="d">Yesterday</span></div>
+          <div class="row" style="grid-template-columns: 1fr 70px 140px 120px;"><span class="nm"><svg class="fi"><use href="#f-write"/></svg>Trip to Montevideo</span><span class="r">31 KB</span><span class="d">Write document</span><span class="d">28 November</span></div>
+          <div class="row dimf" style="grid-template-columns: 1fr 70px 140px 120px;"><span class="nm"><svg class="fi"><use href="#f-pdf"/></svg>Ferry tickets.pdf</span><span class="r">212 KB</span><span class="d">PDF</span><span class="d">Wednesday</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="foot">
+      <span class="lbl">As</span>
+      <span class="pill">Write document<span class="chev">&#9660;</span></span>
+      <span class="grow"></span>
+      <span class="btn">Cancel</span>
+      <span class="btn go">Save</span>
+    </div>
+  </div>
+</div></div>
+<p class="cap">Saving, files of other kinds are listed dim, so the person sees what is in the folder and does not take a PDF's name by mistake. In Open they are left out (decision 5). The new folder <em>Uruguay 2027</em> is being named in place.</p>
+
+<div class="notes">
+  <div class="note"><b>Replace "Packing list.write"?</b><br>A file with that name is already in Trips. Replacing it writes over what it holds.<br><span style="display:inline-flex;gap:8px;margin-top:10px"><span class="btn" style="min-width:80px;height:28px">Cancel</span><span class="btn go" style="min-width:80px;height:28px">Replace</span></span><br><span style="color:var(--muted);font-size:13px">A sheet over the sheet, as today's panel asks.</span></div>
+  <div class="note"><b>PHOTOS 2024 is read only</b><br>Kosmos reads this drive and cannot write to it. Save is dim there and the foot says so, before a name is typed, in place of a failure after it.</div>
+</div>
+
+<!-- ============ 4. Search ============ -->
+<div class="text">
+  <h2>A search, as it is typed</h2>
+  <p>Photo Viewer's Open, with "harb" typed in the header's field. A band comes under the header while the search is open (the one row <code>hig.md</code> 3.5 lets come and go): This Folder or Home, and how many were found. Results replace the folder, with a Where column and the letters marked; the Show menu still applies, so a document that mentions a harbour is counted and not listed. Before <code>indexd</code> is built the field filters the folder shown, and Home arrives with it.</p>
+</div>
+<div class="stage"><div class="screen">
+  <div class="app">
+    <div class="hd"><span class="subj">Photo Viewer</span><span class="grow"></span><span class="ib"><svg><use href="#i-dots"/></svg></span><span class="lights"><i></i><i></i><i></i></span></div>
+    <div class="doc" style="background:#1c1b1f"></div>
+  </div>
+  <div class="dim"></div>
+
+  <div class="sheet" style="left:150px; top:110px; width:980px; height:560px; grid-template-rows: 46px 40px 1fr 56px;">
+    <div class="hd">
+      <span class="ib"><svg><use href="#i-left"/></svg></span>
+      <span class="ib off"><svg><use href="#i-right"/></svg></span>
+      <div class="trail"><b>Searching "harb"</b></div>
+      <span class="grow"></span>
+      <div class="search on"><svg><use href="#i-search"/></svg>harb<span class="caret"></span><span class="x">&times;</span></div>
+      <div class="segs"><span class="on"><svg><use href="#i-list"/></svg></span><span><svg><use href="#i-grid"/></svg></span><span><svg><use href="#i-cols"/></svg></span></div>
+      <span class="ib off"><svg><use href="#i-newfolder"/></svg></span>
+    </div>
+    <div class="band">
+      <div class="segs"><span>Photos</span><span class="on">Home</span></div>
+      <span class="count">6 pictures</span>
+      <span class="grow"></span>
+      
+    </div>
+    <div class="body" style="grid-template-columns: 190px 1fr 250px;">
+      <div class="side">
+        <ul><li><svg><use href="#i-clock"/></svg>Recents</li></ul>
+        <h6>Places</h6>
+        <ul>
+          <li><svg><use href="#i-home"/></svg>Home</li>
+          <li><svg><use href="#i-desk"/></svg>Desktop</li>
+          <li><svg><use href="#i-doc"/></svg>Documents</li>
+          <li><svg><use href="#i-down"/></svg>Downloads</li>
+          <li><svg><use href="#i-image"/></svg>Photos</li>
+          <li><svg><use href="#i-film"/></svg>Movies</li>
+        </ul>
+        <h6>Drives</h6>
+        <ul><li><svg><use href="#i-drive"/></svg>PHOTOS 2024<span class="n"><svg><use href="#i-lock"/></svg></span></li></ul>
+      </div>
+      <div class="files">
+        <div class="cols" style="grid-template-columns: 1fr 130px 92px;"><span>Name</span><span>Where</span><span>Modified</span></div>
+        <div>
+          <div class="row on" style="grid-template-columns: 1fr 130px 92px;"><span class="nm"><svg class="fi"><use href="#f-pic"/></svg><span><mark>Harb</mark>our at dusk.jpg</span></span><span class="d">Photos / Colonia</span><span class="d">Monday</span></div>
+          <div class="row" style="grid-template-columns: 1fr 130px 92px;"><span class="nm"><svg class="fi"><use href="#f-pic"/></svg><span><mark>Harb</mark>our, morning.jpg</span></span><span class="d">Photos / Colonia</span><span class="d">Monday</span></div>
+          <div class="row" style="grid-template-columns: 1fr 130px 92px;"><span class="nm"><svg class="fi"><use href="#f-pic"/></svg><span>Old <mark>harb</mark>our wall.png</span></span><span class="d">Photos / Colonia</span><span class="d">Monday</span></div>
+          <div class="row" style="grid-template-columns: 1fr 130px 92px;"><span class="nm"><svg class="fi"><use href="#f-pic"/></svg><span><mark>Harb</mark>or lights.webp</span></span><span class="d">Downloads</span><span class="d">2 December</span></div>
+          <div class="row" style="grid-template-columns: 1fr 130px 92px;"><span class="nm"><svg class="fi"><use href="#f-pic"/></svg><span>Punta <mark>harb</mark>our.jpg</span></span><span class="d">Photos / 2025</span><span class="d">14 January</span></div>
+          <div class="row" style="grid-template-columns: 1fr 130px 92px;"><span class="nm"><svg class="fi"><use href="#f-pic"/></svg><span><mark>Harb</mark>our map.png</span></span><span class="d">Desktop</span><span class="d">10 October</span></div>
+        </div>
+      </div>
+      <div class="pv">
+        <div class="shot" style="height:170px"><div class="ph1" style="width:220px;height:147px;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.18)"></div></div>
+        <div class="t">Harbour at dusk.jpg</div>
+        <div class="k">JPEG picture</div>
+        <table class="facts">
+          <tr><td>Size</td><td>2.4 MB</td></tr>
+          <tr><td>Dimensions</td><td>4032 &times; 3024</td></tr>
+          <tr><td>Taken</td><td>1 December, 19:58</td></tr>
+          <tr><td>Camera</td><td>Pixel 9</td></tr>
+          <tr><td>Where</td><td>/Home/Photos/Colonia</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="foot">
+      <span class="lbl">Show</span>
+      <span class="pill">Pictures<span class="chev">&#9660;</span></span>
+      <span class="count">2 documents also match</span>
+      <span class="grow"></span>
+      <span class="btn">Cancel</span>
+      <span class="btn go">Open</span>
+    </div>
+  </div>
+</div></div>
+<p class="cap">The field paints each letter at once; one question is out to the index at a time, and letters typed meanwhile go with the next (<code>search.md</code>, the busiest path). Escape clears the search and puts the folder back.</p>
+
+<!-- ============ 5. Choose a folder, in Columns ============ -->
+<div class="text">
+  <h2>Choose a folder, in Columns</h2>
+  <p>Servers' Share a Folder. Folders are what can be chosen, and files are listed dim so you can see what a folder holds. This one is in Columns, a column for each folder down the path, which suits choosing a folder well; the view is kept per application. The button says what choosing does, Share, and with nothing selected it chooses the folder shown.</p>
+</div>
+<div class="stage"><div class="screen">
+  <div class="app">
+    <div class="hd"><span class="subj">Servers<span>File sharing on</span></span><span class="grow"></span><span class="ib"><svg><use href="#i-dots"/></svg></span><span class="lights"><i></i><i></i><i></i></span></div>
+    <div class="doc" style="background:var(--e-window)"></div>
+  </div>
+  <div class="dim"></div>
+
+  <div class="sheet" style="left:180px; top:110px; width:920px; height:560px;">
+    <div class="hd">
+      <span class="ib"><svg><use href="#i-left"/></svg></span>
+      <span class="ib off"><svg><use href="#i-right"/></svg></span>
+      <div class="trail"><span>Home</span><i>&rsaquo;</i><span>Documents</span><i>&rsaquo;</i><b>Trips</b></div>
+      <span class="grow"></span>
+      <div class="search"><svg><use href="#i-search"/></svg>Search</div>
+      <div class="segs"><span><svg><use href="#i-list"/></svg></span><span><svg><use href="#i-grid"/></svg></span><span class="on"><svg><use href="#i-cols"/></svg></span></div>
+      <span class="ib"><svg><use href="#i-newfolder"/></svg></span>
+    </div>
+    <div class="body" style="grid-template-columns: 190px 1fr 230px;">
+      <div class="side">
+        <ul><li><svg><use href="#i-clock"/></svg>Recents</li></ul>
+        <h6>Places</h6>
+        <ul>
+          <li class="on"><svg><use href="#i-home"/></svg>Home</li>
+          <li><svg><use href="#i-desk"/></svg>Desktop</li>
+          <li><svg><use href="#i-doc"/></svg>Documents</li>
+          <li><svg><use href="#i-down"/></svg>Downloads</li>
+          <li><svg><use href="#i-image"/></svg>Photos</li>
+          <li><svg><use href="#i-music"/></svg>Music</li>
+          <li><svg><use href="#i-film"/></svg>Movies</li>
+        </ul>
+      </div>
+      <div class="mcols">
+        <div class="mcol">
+          <div class="row"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg>Desktop</span><span class="go">&rsaquo;</span></div>
+          <div class="row path"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg>Documents</span><span class="go">&rsaquo;</span></div>
+          <div class="row"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg>Downloads</span><span class="go">&rsaquo;</span></div>
+          <div class="row"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg>Movies</span><span class="go">&rsaquo;</span></div>
+          <div class="row"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg>Music</span><span class="go">&rsaquo;</span></div>
+          <div class="row"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg>Photos</span><span class="go">&rsaquo;</span></div>
+          <div class="row dimf"><span class="nm"><svg class="fi"><use href="#f-text"/></svg>notes.txt</span><span></span></div>
+        </div>
+        <div class="mcol">
+          <div class="row"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg>Letters</span><span class="go">&rsaquo;</span></div>
+          <div class="row on"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg>Trips</span><span class="go">&rsaquo;</span></div>
+          <div class="row"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg>Website</span><span class="go">&rsaquo;</span></div>
+          <div class="row dimf"><span class="nm"><svg class="fi"><use href="#f-write"/></svg>CV 2026</span><span></span></div>
+          <div class="row dimf"><span class="nm"><svg class="fi"><use href="#f-pdf"/></svg>Lease.pdf</span><span></span></div>
+        </div>
+        <div class="mcol">
+          <div class="row"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg>Colonia</span><span class="go">&rsaquo;</span></div>
+          <div class="row"><span class="nm"><svg class="fi"><use href="#f-folder"/></svg>Patagonia 2025</span><span class="go">&rsaquo;</span></div>
+          <div class="row dimf"><span class="nm"><svg class="fi"><use href="#f-write"/></svg>Budget for March</span><span></span></div>
+          <div class="row dimf"><span class="nm"><svg class="fi"><use href="#f-write"/></svg>Packing list</span><span></span></div>
+          <div class="row dimf"><span class="nm"><svg class="fi"><use href="#f-write"/></svg>Trip to Colonia</span><span></span></div>
+          <div class="row dimf"><span class="nm"><svg class="fi"><use href="#f-pdf"/></svg>Ferry.pdf</span><span></span></div>
+        </div>
+      </div>
+      <div class="pv">
+        <div class="shot" style="height:150px"><svg style="width:96px;height:96px"><use href="#f-folder"/></svg></div>
+        <div class="t">Trips</div>
+        <div class="k">Folder</div>
+        <table class="facts">
+          <tr><td>Contains</td><td>9 files in 2 folders</td></tr>
+          <tr><td>Where</td><td>/Home/Documents</td></tr>
+          <tr><td>Shared</td><td>No</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="foot">
+      <span class="count">Choose a folder of /Home to share</span>
+      <span class="grow"></span>
+      <span class="btn">Cancel</span>
+      <span class="btn go">Share</span>
+    </div>
+  </div>
+</div></div>
+<p class="cap">A folder shown counts what it holds from the rows the third column already has; nothing is walked for it. Right and Left move between the columns, Return goes into a folder, and the go button chooses the selected one.</p>
+
+<!-- ============ 6. A narrow window, in Icons ============ -->
+<div class="text">
+  <h2>A narrow window, in Icons</h2>
+  <p>Photo Viewer tiled into a narrow column, 640 wide. Under 720 the sidebar folds into the place pill at the left of the header (Tracker's <em>Home &#9662;</em>), the trail shows the folder's name alone, and the preview hides; Space still shows a picture large. The window is larger than 560 by 400, so the sheet keeps its margin; a smaller one would get the sheet over the whole window. Icons draws pictures as thumbnails, decoded on the preview worker for the rows on screen and the next screen.</p>
+</div>
+<div class="stage"><div class="screen small">
+  <div class="app" style="left:130px; top:30px; width:640px; height:720px;">
+    <div class="hd"><span class="subj">Photo Viewer</span><span class="grow"></span><span class="ib"><svg><use href="#i-dots"/></svg></span><span class="lights"><i></i><i></i><i></i></span></div>
+    <div class="doc" style="background:#1c1b1f"></div>
+  </div>
+  <div class="dim" style="left:130px; top:30px; width:640px; height:720px; border-radius:10px"></div>
+
+  <div class="sheet" style="left:150px; top:96px; width:600px; height:560px;">
+    <div class="hd">
+      <span class="pill"><svg><use href="#i-image"/></svg>Photos<span class="chev">&#9660;</span></span>
+      <div class="trail"><i>&rsaquo;</i><b>Colonia</b></div>
+      <span class="grow"></span>
+      <span class="ib"><svg><use href="#i-search"/></svg></span>
+      <div class="segs"><span><svg><use href="#i-list"/></svg></span><span class="on"><svg><use href="#i-grid"/></svg></span><span><svg><use href="#i-cols"/></svg></span></div>
+      <span class="ib"><svg><use href="#i-newfolder"/></svg></span>
+    </div>
+    <div class="body" style="grid-template-columns: 1fr;">
+      <div class="icons">
+        <div class="it"><svg class="fold"><use href="#f-folder"/></svg><span class="nm">Day two</span></div>
+        <div class="it on"><div class="th ph1"></div><span class="nm">Harbour at dusk.jpg</span></div>
+        <div class="it"><div class="th ph7"></div><span class="nm">Harbour, morning.jpg</span></div>
+        <div class="it"><div class="th ph4"></div><span class="nm">Old harbour wall.png</span></div>
+        <div class="it"><div class="th ph2"></div><span class="nm">Lighthouse.jpg</span></div>
+        <div class="it"><div class="th ph6"></div><span class="nm">Old street.jpg</span></div>
+        <div class="it"><div class="th ph5"></div><span class="nm">Ferry.jpg</span></div>
+        <div class="it"><div class="th ph3"></div><span class="nm">Sunset.jpg</span></div>
+        <div class="it"><div class="th ph8"></div><span class="nm">Plaza Mayor.jpg</span></div>
+        <div class="it"><div class="th ph2" style="filter:hue-rotate(40deg)"></div><span class="nm">Bastion.jpg</span></div>
+        <div class="it"><div class="th ph7" style="filter:saturate(.6)"></div><span class="nm">Rambla.jpg</span></div>
+        <div class="it"><div class="th ph4" style="filter:hue-rotate(-30deg)"></div><span class="nm">Museum.jpg</span></div>
+      </div>
+    </div>
+    <div class="foot">
+      <span class="pill">Pictures<span class="chev">&#9660;</span></span>
+      <span class="grow"></span>
+      <span class="btn">Cancel</span>
+      <span class="btn go">Open</span>
+    </div>
+  </div>
+</div></div>
+<p class="cap">The place pill opens the sidebar's rows as a menu - Recents, Places, Drives, Network - so nothing in the sidebar is out of reach in a narrow window. The search icon opens the field over the trail.</p>
+
+<div class="text">
+  <h2>The keyboard</h2>
+  <p>The same keys as Tracker wherever Tracker has one; the list has the keys when opening and the name when saving.</p>
+  <table class="keys">
+    <tr><td>Return / Escape</td><td>the go button / Cancel; Escape first closes the path line or the search</td></tr>
+    <tr><td>letters</td><td>type-ahead: the first name starting with them</td></tr>
+    <tr><td>/ or ~</td><td>the path line over the trail; <code>~</code> is /Home, a place's name goes there, Tab completes</td></tr>
+    <tr><td>Ctrl-L, Ctrl-F</td><td>the path line with the path in it; search</td></tr>
+    <tr><td>Alt-Up, Alt-Left, Alt-Right</td><td>the parent folder, back, forward</td></tr>
+    <tr><td>Ctrl-1, Ctrl-2, Ctrl-3</td><td>List, Icons, Columns</td></tr>
+    <tr><td>Space</td><td>the preview large</td></tr>
+    <tr><td>Ctrl-Shift-N, F2, Delete</td><td>New Folder, rename in place, move to the Trash</td></tr>
+    <tr><td>Ctrl-Shift-D, Ctrl-Shift-H</td><td>Desktop, Home</td></tr>
+  </table>
+
+  <h2>For Diego to decide</h2>
+  <p>Twelve questions, each with a recommendation, in <code>openpanel.md</code> Part 3. The ones this page shows:</p>
+  <div class="q"><b>1. A sheet over the window.</b> Today's panel is a window of its own at a fixed place. Recommended: a sheet, as <code>hig.md</code> 9 says.</div>
+  <div class="q"><b>2. Tracker's file view moved into a library both use.</b> The panel gets List, Icons and Columns because it is Tracker's code. Recommended: yes, as the first step.</div>
+  <div class="q"><b>5. Files of other kinds hidden in Open, dim in Save</b>, the foot counting what is left out. Recommended: yes.</div>
+  <div class="q"><b>6. Recents across applications</b> at the top of the sidebar, in Tracker as well. Recommended: yes.</div>
+  <div class="q"><b>7. Tags in Save</b>, written as an attribute and found by <code>tags:</code>. Recommended: yes.</div>
+  <div class="q"><b>9. In the application's process now, shaped for a powerbox later.</b> Recommended: yes; every program holds all of /Home today, so a powerbox would protect nothing yet.</div>
+</div>
+
+</main>
+</body>
+</html>

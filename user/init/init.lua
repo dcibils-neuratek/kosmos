@@ -717,7 +717,7 @@ local function new_namespace()
   -- (`docs/mailweb.md`). A program names it `-- kosmos: image webkit`
   -- (`IMAGES.SYSTEM`).
   --
-  ns.SYSTEM_APPS = { "JetSki", "Video", "Music" }
+  ns.SYSTEM_APPS = { "JetSki", "Video", "Music", "Paint" }
 
   function ns.mount_system_apps(disk)
     for _, name in ipairs(ns.SYSTEM_APPS) do
@@ -1750,6 +1750,26 @@ local function new_namespace()
     if not net then return nil, why end
 
     return net.dhcp(capability)
+  end
+
+  -- The cable turned off or on (`NET_OP_LINK`), and an interface's own
+  -- settings - DHCP or by hand, its DNS servers and its router
+  -- (`NET_OP_IFCONFIG`). Both answered at once; `net_info` says what came
+  -- of them.
+  function ns.net_link(path, iface, on)
+    local net, capability, why = net_at(path or "/Network")
+
+    if not net then return nil, why end
+
+    return net.link(capability, iface, on)
+  end
+
+  function ns.net_ifconfig(path, iface, settings)
+    local net, capability, why = net_at(path or "/Network")
+
+    if not net then return nil, why end
+
+    return net.ifconfig(capability, iface, settings)
   end
 
   --
@@ -7974,21 +7994,59 @@ if role == ROLE_INIT then
       ok_read, saved = pcall(mine.read, "/Home/.network")
     end
 
-    if ok_read and type(saved) == "table" then
-      address = saved.address or address
-      netmask = saved.netmask or netmask
-      gateway = saved.gateway or gateway
-      dns     = saved.dns or dns
-    end
+    if not (ok_read and type(saved) == "table") then saved = {} end
+
+    address = saved.address or address
+    netmask = saved.netmask or netmask
+    gateway = saved.gateway or gateway
+    dns     = saved.dns or dns
 
     local function bytes(text)
       local a, b, c, d =
-        tostring(text):match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+        tostring(text):match("^%s*(%d+)%.(%d+)%.(%d+)%.(%d+)%s*$")
 
       if not a then return "\0\0\0\0" end
 
       return string.char(tonumber(a) % 256, tonumber(b) % 256,
                          tonumber(c) % 256, tonumber(d) % 256)
+    end
+
+    --
+    -- **The cable's own settings** (Network's Ethernet page, 6 December
+    -- 2026): `ipv4` "dhcp" or "manual", `dns_from` and `gateway_from`
+    -- "dhcp" or "own", read by the rules `ipv4.settings` has - written out
+    -- here because init runs before there is a `/Kosmos/Libraries` to use,
+    -- and held to that library by `tools/test_ipv4.lua`'s file. A file from
+    -- before the words is used as given: an address is "manual", and its
+    -- DNS server its own. And `wired = "off"`: the cable turned off, before
+    -- anything is asked through it.
+    --
+    local how = saved.ipv4 or (address and "manual") or "dhcp"
+    local dns_from = saved.dns_from or ((saved.ipv4 == nil and address and dns) and "own") or "dhcp"
+    local settings = { manual = how == "manual" or nil }
+
+    if how == "manual" then
+      settings.address, settings.netmask = bytes(address), bytes(netmask)
+      settings.gateway = bytes(gateway or "0.0.0.0")
+    elseif saved.gateway_from == "own" and gateway then
+      settings.own_gateway, settings.gateway = true, bytes(gateway)
+    end
+
+    if dns_from == "own" and dns then
+      settings.dns = {}
+
+      for word in tostring(dns):gmatch("[^,%s]+") do
+        if #settings.dns < 4 then settings.dns[#settings.dns + 1] = bytes(word) end
+      end
+
+      if #settings.dns == 0 then settings.dns = nil end
+    end
+
+    if saved.wired == "off" then
+      local off, why_off = mine.net_link("/Network", "wired", false)
+
+      line(off and "init: the cable is turned off, as Network keeps it"
+           or ("init: the cable would not turn off: " .. tostring(why_off)))
     end
 
     --
@@ -7999,14 +8057,14 @@ if role == ROLE_INIT then
     -- 10.0.2.2 and the resolver at 10.0.2.3 - what was written here before -
     -- from QEMU's own DHCP server; on the M700, what its router gives.
     --
-    local ok, why
+    local ok, why = mine.net_ifconfig("/Network", "wired", settings)
 
-    if address then
-      ok, why = mine.net_configure("/Network", bytes(address), bytes(netmask),
-                                   bytes(gateway or "0.0.0.0"),
-                                   bytes(dns or "0.0.0.0"))
-    else
-      ok, why = mine.net_dhcp("/Network")
+    -- Settings the stack refused - an address of 0.0.0.0 - are what no
+    -- file said: DHCP, as a machine without one has.
+    if not ok then
+      line("init: the network stack would not take the cable's settings: "
+           .. tostring(why) .. "; asking DHCP")
+      ok, why = mine.net_ifconfig("/Network", "wired", {})
     end
 
     if not ok then

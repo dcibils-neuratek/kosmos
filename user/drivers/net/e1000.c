@@ -1575,6 +1575,9 @@ static void say_link(struct say_line *line)
      * pulled out hands the machine to the next wire. */
     if (card.ring != NULL) {
         card.ring->link = now.up ? ETH_LINK_UP : ETH_LINK_DOWN;
+        card.ring->link_mbps = now.up ? now.mbps : 0u;
+        card.ring->link_duplex = !now.up ? ETH_DUPLEX_UNSAID
+                               : now.full_duplex ? ETH_DUPLEX_FULL : ETH_DUPLEX_HALF;
     }
 
     if (card.link_said && now.up == card.link.up
@@ -1675,6 +1678,10 @@ static void answer(const struct message *msg, uint64_t sender, long cap,
             card.ring_cap = cap;
             card.ring->link = !card.link_said ? ETH_LINK_UNSAID
                             : card.link.up ? ETH_LINK_UP : ETH_LINK_DOWN;
+            card.ring->link_mbps = card.link_said && card.link.up ? card.link.mbps : 0u;
+            card.ring->link_duplex = !(card.link_said && card.link.up) ? ETH_DUPLEX_UNSAID
+                                   : card.link.full_duplex ? ETH_DUPLEX_FULL
+                                   : ETH_DUPLEX_HALF;
 
             {
                 struct sender_info who;

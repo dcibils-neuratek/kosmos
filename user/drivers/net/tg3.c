@@ -1937,6 +1937,15 @@ static void say_link(struct say_line *line)
     said = card.link;
     card.link_said = true;
 
+    /* For the stack, whenever it looks (`ethring.h`): up or down, and how
+     * fast and which way. */
+    if (card.ring != NULL) {
+        card.ring->link = card.link.up ? ETH_LINK_UP : ETH_LINK_DOWN;
+        card.ring->link_mbps = card.link.up ? card.link.mbps : 0u;
+        card.ring->link_duplex = !card.link.up ? ETH_DUPLEX_UNSAID
+                               : card.link.full_duplex ? ETH_DUPLEX_FULL : ETH_DUPLEX_HALF;
+    }
+
     say_begin(line);
     say_text(line, "tg3: link ");
 
@@ -2026,6 +2035,14 @@ static void answer(const struct message *msg, uint64_t sender, long cap,
 
             card.ring = (struct eth_ring *)(uintptr_t)at;
             card.ring_cap = cap;
+
+            if (card.link_said) {
+                card.ring->link = card.link.up ? ETH_LINK_UP : ETH_LINK_DOWN;
+                card.ring->link_mbps = card.link.up ? card.link.mbps : 0u;
+                card.ring->link_duplex = !card.link.up ? ETH_DUPLEX_UNSAID
+                                       : card.link.full_duplex ? ETH_DUPLEX_FULL
+                                       : ETH_DUPLEX_HALF;
+            }
 
             {
                 struct sender_info who;

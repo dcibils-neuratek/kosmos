@@ -10883,7 +10883,7 @@ def check_desktop(guest):
         return look
 
     # Directories first, then by name: the Trash takes the first cell, and
-    # Drive - which sorts before cheatsheet.html - the one under it.
+    # Drive - which sorts before every other launcher - the one under it.
     left = 2 + (CELL_W - 4 - 32) // 2
     trash_y = strip + 2 + 2
     cell_y = 2 + CELL_H
@@ -11038,9 +11038,9 @@ def check_desktop(guest):
                       "launcher records the whole path rather than a short "
                       "name the window manager would complete.\n" + at)
 
-    if "Trash" not in has or "cheatsheet.html" not in has:
+    if "Trash" not in has or "Welcome" not in has or "cheatsheet.html" in has:
         raise Failure("the desktop folder should always hold the Trash and "
-                      "the cheat sheet, and holds:\n" + has)
+                      "Welcome, and no longer the cheat sheet, and holds:\n" + has)
 
     checks += 1
 

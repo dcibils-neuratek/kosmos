@@ -252,6 +252,17 @@ def player_pairs(arch, apps):
     return mine + media(arch, apps, staged, objcopy)
 
 
+def paint_pairs(arch, apps):
+    """What Kosmos Paint's suite puts on its disk (`docs/photoedit.md` P3):
+    the Paint app's folder and `media.elf`, the image its Picture and Canvas
+    Kits are in - `player_pairs` for the third application on the image."""
+    staged = os.path.join(ROOT, "build", "installed", arch)
+    objcopy = ("x86_64-elf-" if arch == "x86_64" else "aarch64-elf-") + "objcopy"
+    guest = SYSTEM_APPS + "/Paint"
+    mine = ["%s:%s/%s" % (here, guest, inside) for here, inside in programs("Paint")]
+    return mine + media(arch, apps, staged, objcopy)
+
+
 def llm(arch, apps, staged, objcopy):
     """/Home/System/LLM's pairs: the images and the folder's `package.txt`.
     x86-64 only, as the Vulkan drivers are."""

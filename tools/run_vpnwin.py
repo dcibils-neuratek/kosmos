@@ -163,6 +163,17 @@ def main():
         # Cancel - and the press that opened it answered after.
         guest.wait_for("vpnwin: done press Cancel in the panel", "the Open panel answering")
         guest.wait_for("vpnwin: done press Add from file...", "Add from file... answered")
+        # The page's own switch (`docs/netsettings.html`): off, `wgd` down;
+        # on, the one used last up again.
+        mark = guest.seen.find("vpnwin: done press Add from file...")
+        guest.wait_for("network: vpn header off", "the header's switch turned it off", since=mark)
+        guest.wait_for("wgd: down", "wgd down from the header", since=mark)
+        guest.wait_for("network: vpn header on provider", "the header's switch turned on the last",
+                       since=mark)
+        mark = guest.seen.find("network: vpn header on provider", mark)
+        guest.wait_for("wgd: up, a session with the server", "wgd up again from the header",
+                       since=mark)
+        guest.wait_for("vpnwin: header done", "the probe through the header's switch")
     except Exception as e:                      # noqa: BLE001 - said below
         fails.append("the window did not get there: %s: %s"
                      % (type(e).__name__, str(e).splitlines()[0]))
@@ -246,10 +257,11 @@ def main():
 
     print("PASS: %d checks on the VPN from the desktop (a provider's file read by Network, "
           "Add, the public key the window said wgpeer's, the switch on and wgd up, the page "
-          "and the Deskbar's key saying so; started again, the VPN on by itself, held "
+          "and the Deskbar's key saying so; the page's own switch greyed with none kept, then "
+          "off and on again; started again, the VPN on by itself, held "
           "first, wgd up and the key filled, nothing around the tunnel; the copy kept "
           "naming the server and holding no key, and the keyring's file not the key in "
-          "the clear)" % (checks + 10))
+          "the clear)" % (checks + 14))
     return 0
 
 

@@ -2629,6 +2629,81 @@ static int l_zrle(lua_State *L)
     return 1;
 }
 
+/*
+ * `surface:unpack(x, y, w, h, format, src)` - the reverse of `pack`: `w * h`
+ * values in `format`, at `src` in a mapped region, a row after a row with
+ * nothing between, laid into the rectangle as this surface's own pixels
+ * (`pack.h`). Remote Screen's, for a VNC server's raw rectangles
+ * (`docs/screens.md`); the bytes go from the region to the surface in C and
+ * never through Lua.
+ */
+static int l_unpack(lua_State *L)
+{
+    struct surface *s = check_surface(L, 1);
+    lua_Integer x = luaL_checkinteger(L, 2);
+    lua_Integer y = luaL_checkinteger(L, 3);
+    lua_Integer w = luaL_checkinteger(L, 4);
+    lua_Integer h = luaL_checkinteger(L, 5);
+    uintptr_t src = (uintptr_t)luaL_checkinteger(L, 7);
+    struct gfx_pack_format f;
+    size_t per;
+    lua_Integer row;
+
+    check_format(L, s, 6, &f, "unpack");
+
+    if (src == 0) {
+        return luaL_error(L, "unpack: needs a mapped region");
+    }
+
+    per = (size_t)w * (f.bpp / 8u);
+
+    for (row = 0; row < h; row++) {
+        gfx_unpack_row((const uint8_t *)src + (size_t)row * per,
+                       row_of(s, (unsigned)(y + row)) + x, (unsigned)w, &f);
+    }
+
+    return 0;
+}
+
+/*
+ * `surface:zrle_decode(x, y, w, h, format, src, n) -> bytes` - a VNC
+ * server's ZRLE rectangle, its `n` bytes of tiles at `src` once inflated,
+ * read into the rectangle (`zrle.h`). The bytes the tiles took, which the
+ * caller holds to `n`; nil and the reason for tiles that are not ZRLE's,
+ * since they come from another machine and nothing outside the rectangle
+ * is ever written whatever they say. Remote Screen's (`docs/screens.md`).
+ */
+static int l_zrle_decode(lua_State *L)
+{
+    struct surface *s = check_surface(L, 1);
+    lua_Integer x = luaL_checkinteger(L, 2);
+    lua_Integer y = luaL_checkinteger(L, 3);
+    lua_Integer w = luaL_checkinteger(L, 4);
+    lua_Integer h = luaL_checkinteger(L, 5);
+    uintptr_t src = (uintptr_t)luaL_checkinteger(L, 7);
+    size_t n = (size_t)luaL_checkinteger(L, 8);
+    struct gfx_pack_format f;
+    unsigned depth = check_format(L, s, 6, &f, "zrle_decode");
+    const char *why = NULL;
+    size_t took;
+
+    if (src == 0 && n > 0) {
+        return luaL_error(L, "zrle_decode: needs a mapped region");
+    }
+
+    took = gfx_zrle_decode((const uint8_t *)src, n, row_of(s, (unsigned)y) + x,
+                           s->pitch / 4u, (unsigned)w, (unsigned)h, &f, depth, &why);
+
+    if (took == 0) {
+        lua_pushnil(L);
+        lua_pushstring(L, why ? why : "not ZRLE's tiles");
+        return 2;
+    }
+
+    lua_pushinteger(L, (lua_Integer)took);
+    return 1;
+}
+
 /* `gfx.zrle_bound(w, h)`: the region `surface:zrle` needs for that. */
 static int l_zrle_bound(lua_State *L)
 {
@@ -3461,6 +3536,8 @@ static const luaL_Reg surface_methods[] = {
     { "set",    l_set },
     { "pack",   l_pack },
     { "zrle",   l_zrle },
+    { "zrle_decode", l_zrle_decode },
+    { "unpack", l_unpack },
     { "free",   l_free },
     { "alive",  l_alive },
     { "region", l_region },

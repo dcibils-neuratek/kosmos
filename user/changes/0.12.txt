@@ -1,360 +1,408 @@
-0.12.292
-Mail: Outlook and other Microsoft accounts sign in with Microsoft from Add Account's Outlook tile, with nothing to set up first - Kosmos Mail is now registered with Microsoft.
+0.12.293  6 December 2026
+new Paint: Kosmos Paint, with layers  [open /Kosmos/Apps/Paint/paint.lua]
+    Open a picture as a layer and lay others over it, with blend modes, opacity, groups, clipping and locking in the Layers pane, and save the whole as a .paint folder that opens again exactly as it was. Pictures are read in PNG, JPEG, TIFF, BMP, GIF, WebP and AVIF, turned upright from their EXIF, and kept in their colour profile.
+new Remote Screen: Another computer's screen in a window  [open screens]
+    Over VNC, a Mac's included, with this machine's keyboard and pointer sent back to it, fitted or at actual size, or full screen.
+better Network: Turn Ethernet and the VPN off and on, and set your own address
+    Ethernet shows its link's speed and duplex. Its address comes from DHCP or is typed in, with a router and DNS servers of your own. The VPN page's switch turns off the VPN in use and on again the one used last.
+better Welcome: What's New shows what came since you last looked, first  [open welcome:whatsnew]
+    A new application gets a card of its own, every other application a row of short headlines that opens to the longer words, and changes under the hood fold into one row. Earlier updates sit below, a line a day.
+better Desktop: Welcome is on the desktop, and the cheat sheet is gone from it
+    Welcome sits beside the Kosmos Book. The cheat sheet is still in the Deskbar's Documentation.
 
-0.12.291
-Weather: a new application - the places you keep in the sidebar, each with its sky and temperature; now, the next 48 hours with sunrise and sunset at their minute, the next ten days on one range, and the details in cards; places found by name, added, moved and removed; °C or °F and the other units in the ⋮ menu. The forecast is Open-Meteo's, and `forecast` prints it at the prompt.
-IDE: Weather among the examples - the application and its library as a project, with a README on how it is put together.
-News: the first pieces of the News app, nothing on screen yet - feeds read in RSS, Atom and JSON Feed, and newsd keeping the channels you follow up to date in the background, eight at a time, asking each publisher only for what changed.
-Mail: a new message opens at once however much mail is kept - the addresses it completes are gathered behind the window and arrive as you type.
-Drives: one reader for partition tables everywhere (the Partition Kit), stricter about a damaged table, and ready to write a new one for the installer.
+0.12.292  6 December 2026
+better Mail: Sign in to Outlook and other Microsoft accounts with your Microsoft password
+    Add Account's Outlook tile signs in with Microsoft, with nothing to set up first: Kosmos Mail is registered with Microsoft now.
 
-0.12.290
-Appearance: Endeavour, the light look, is the default, and windows cast drop shadows from the start. A machine that already chose a look or the shadows keeps its choice.
-Displays: `gpu edid` reads the monitor's own description on an Intel GPU and lists every resolution and refresh rate it offers - the first step towards choosing them.
+0.12.291  6 December 2026
+new Weather: The weather where you are and in the places you keep
+    Right now, the next two days hour by hour with sunrise and sunset, and the next ten days. Places are found by name, kept in the sidebar and moved about. Celsius or Fahrenheit and the other units are in its menu. The forecast comes from Open-Meteo, and `forecast` prints it at the prompt.
+better IDE: Weather is an example project you can open and read
+    The application and its library as a project, with a README on how it is put together.
+inside News: News is on its way
+    Feeds in RSS, Atom and JSON Feed are read, and the channels you follow are kept up to date in the background, eight at a time, asking each publisher only for what changed. Nothing on screen yet.
+better Mail: A new message opens at once, however much mail you keep
+    The addresses it suggests are gathered in the background and arrive as you type.
+inside Drives: Partition tables read more carefully, ready for the installer
+    One reader for partition tables everywhere, stricter about a damaged table, and able to write a new one.
 
-0.12.289
-Photo Viewer: rebuilt to the new guidelines - a folder stepped through with the arrows, zoom to fit or actual size, full screen and a slideshow, and an Info panel reading the photograph's EXIF; photos taken sideways open upright.
-Paint: the first pieces of the new Paint and Cut - blend modes, resampling, histograms, effects and colour grading in C, and the Canvas Kit's layers and undo, all tested, nothing on screen yet.
+0.12.290  6 December 2026
+better Appearance: The light look and window shadows are now how Kosmos starts  [open preferences:appearance]
+    Endeavour, the light look, is the default, and windows cast drop shadows from the start. A machine that already chose a look or the shadows keeps its choice.
+inside Displays: Kosmos can read which resolutions your monitor offers
+    On an Intel GPU, `gpu edid` reads the monitor's own description and lists every resolution and refresh rate it offers. The first step towards choosing them.
 
-0.12.288
-System Monitor: every graph shows the last minute, with no 1 min / 10 min / 1 hour switch, and the header no longer names User and Kernel.
+0.12.289  6 December 2026
+better Photo Viewer: Rebuilt, with a slideshow, full screen and each photo's details
+    Step through a folder with the arrow keys, zoom to fit or to actual size, go full screen or play a slideshow. The Info panel shows what the camera recorded about each photo, and photos taken sideways open the right way up.
+inside Paint: Paint and Cut are on their way
+    Blend modes, resampling, histograms, effects and colour grading, and layers with undo, all written and tested. Nothing on screen yet.
 
-0.12.287
-Wi-Fi: joining a real network with a USB Wi-Fi dongle (Realtek RTL8188EU) - WPA2 keys in the chip, the network stack's wire while joined.
-Terminal: the ⋮ menu as drawn - New Window and Clear as tiles, Copy and Paste with their keys, Text Size stepped in place, Help and Shortcuts at the foot.
+0.12.288  6 December 2026
+better System Monitor: Every graph shows the last minute, with nothing to switch
+    The 1 min, 10 min and 1 hour switch is gone, and the header no longer names User and Kernel.
 
-0.12.286
-Network: a Wi-Fi page - the networks around, strongest first, joined with a password asked in a sheet and kept in the keyring, and forgotten again.
-Deskbar: Wi-Fi's arcs show the signal, and a click lists the networks and joins one.
-Appearance: the dock on the bottom, left or right edge, and at the whole width lined up from the left.
-Appearance: One bar - the dock and the strip in one bar, the indicators and the time at its end.
+0.12.287  6 December 2026
+better Wi-Fi: Join a network with a Realtek USB Wi-Fi dongle  [open network:wifi]
+    The RTL8188EU joins a real WPA2 network, its keys held in the chip.
+better Terminal: A clearer menu, with Copy, Paste and the text size in it
+    New Window and Clear as tiles, Copy and Paste with their keys, Text Size changed in place, and Help and Shortcuts at the foot.
 
-0.12.285
-Drives: a sidebar with every drive and its volumes, and a card of facts for the one chosen.
-Music: an album's cover shown - the picture in its folder, the one inside its songs, or one found for it.
-Terminal: text chosen with the pointer, copied with Control-Shift-C and pasted with Control-Shift-V.
-System Monitor: the process list's text can be chosen and copied, as the LLM monitor's can.
-Chat: Browse Channels lists a server's rooms with how many people are in each, and joins one with a double click.
-Wi-Fi: a Realtek dongle is brought up in short steps, so the mouse, sticks and the network never wait for it.
+0.12.286  6 December 2026
+better Wi-Fi: See the networks around you and join one  [open network:wifi]
+    A Wi-Fi page in Network lists the networks around, strongest first. Join one with its password, which is kept in the keyring, and forget it again.
+better Deskbar: Wi-Fi's arcs show the signal, and a click joins a network
+better Appearance: Put the dock on any edge, or the dock and the strip in one bar  [open preferences:appearance]
+    The dock goes on the bottom, left or right edge, or across the whole width lined up from the left. One bar puts the dock and the strip together, with the indicators and the time at its end.
 
-0.12.284
-Drives: a drive from a Mac opens - its folders and files read in Tracker and every program, names as the Mac shows them, its free space exact.
+0.12.285  6 December 2026
+better Drives: A sidebar with every drive and its volumes
+    And a card of facts for the one chosen.
+better Music: Albums show their covers
+    The picture in the album's folder, the one inside its songs, or one found for it.
+better Terminal: Select text with the pointer, then copy and paste it
+    Control-Shift-C copies and Control-Shift-V pastes.
+better System Monitor: The process list's text can be selected and copied
+better Chat: Browse a server's channels and join one
+    Browse Channels lists a server's rooms with how many people are in each; a double click joins one.
+inside Wi-Fi: A Realtek dongle starts up without making anything wait
+    It is brought up in short steps, so the mouse, sticks and the network never wait for it.
 
-0.12.283
-Music: the meters fall to nothing when a song is paused, the Play button shows its triangle, and Play and Shuffle no longer cover an album's details.
+0.12.284  6 December 2026
+better Drives: Open a drive from a Mac
+    Its folders and files open in Tracker and every program, the names as the Mac shows them and its free space exact.
 
-0.12.282
-Drives: a drive from a Mac, Linux or a disc now says what it holds - HFS+, APFS, ext4, XFS, Btrfs, ISO 9660 and ten more - with its label, block size and partition type, in a new Details card in the Drives window.
+0.12.283  6 December 2026
+better Music: The meters rest when a song is paused
+    And the Play button shows its triangle, and Play and Shuffle no longer cover an album's details.
 
-0.12.280
-Clipboard: drag over the words in Reader, the Log Viewer, About, Get Info, a notification, Xavier or any settings card to select them, and Control-C copies them.
+0.12.282  6 December 2026
+better Drives: See what any drive holds, from a Mac, Linux or a disc
+    HFS+, APFS, ext4, XFS, Btrfs, ISO 9660 and ten more are named, with the label, block size and partition type, in a new Details card.
 
-0.12.279
-Clipboard: Control-A, C, X and V answer in every window, and when there is nothing to copy or paste a short note says so; in games they stay ordinary keys.
+0.12.280  6 December 2026
+better Clipboard: Select and copy the words in many more windows
+    Drag over the words in Reader, the Log Viewer, About, Get Info, a notification, Xavier or any settings card, and Control-C copies them.
 
-0.12.278
-Clipboard: copies of any size, a megabyte or more, and a program in the background can no longer read what you copied.
+0.12.279  5 December 2026
+better Clipboard: Control-A, C, X and V work in every window
+    When there is nothing to copy or paste, a short note says so. In games they stay ordinary keys.
 
-0.12.277
-Keyboard: Latin American, Spanish and US international can be chosen with `keyboard` at the prompt, and ñ, accents and every other character type everywhere, AltGr included.
+0.12.278  5 December 2026
+better Clipboard: Copy as much as you like, and keep it private
+    Copies of a megabyte or more, and a program in the background can no longer read what you copied.
 
-0.12.276
-Keyboard: keys become characters in the console instead of the kernel, through the Keymap Kit, and key repeat works the same on every keyboard.
+0.12.277  5 December 2026
+better Keyboard: Type in Latin American, Spanish or US international
+    Choose the layout with `keyboard` at the prompt. ñ, accents and every other character type everywhere, AltGr included.
 
-0.12.275
-Keyboard: the Keymap Kit types Latin American, Spanish, US and US international from xkeyboard-config's own files, dead keys included; not yet used by the system.
+0.12.276  5 December 2026
+inside Keyboard: Keys become characters outside the kernel
+    Through the Keymap Kit, in the console, and key repeat works the same on every keyboard.
 
-0.12.274
-Banners: a notification slides in from the right.
+0.12.275  5 December 2026
+inside Keyboard: Keyboard layouts read from their standard files
+    Latin American, Spanish, US and US international, dead keys included, from xkeyboard-config's own files.
 
-0.12.273
-Menus and panels: menus fade in, and the launcher pad, quick settings and the app switcher fade in as they rise into place.
+0.12.274  5 December 2026
+better Notifications: A banner slides in from the right
 
-0.12.272
-Closing a window: it fades out and shrinks a little as it goes.
+0.12.273  5 December 2026
+better Appearance: Menus and panels fade in
+    The launcher pad, Quick Settings and the app switcher fade in as they rise into place.
 
-0.12.271
-Opening a window: it grows into place from slightly smaller and fades in, and takes your typing from the first moment.
+0.12.272  5 December 2026
+better Appearance: A closing window fades out and shrinks a little
 
-0.12.270
-Minimising a window: an outline shrinks into its button in the dock or the Deskbar, and grows back out when you restore it.
-Appearance: Reduce motion, which turns that off.
+0.12.271  5 December 2026
+better Appearance: A window grows into place as it opens
+    It fades in from slightly smaller, and takes your typing from the first moment.
 
-0.12.269
-The app switcher: shows the wallpaper frosted behind it.
+0.12.270  5 December 2026
+better Appearance: A minimised window shrinks into its button
+    An outline shrinks into its button in the dock or the Deskbar, and grows back out when you restore it. Reduce motion turns the animations off.
 
-0.12.268
-Quick Settings and the launcher: show the wallpaper frosted behind them, as menus and the dock do.
+0.12.269  5 December 2026
+better Appearance: The app switcher shows the wallpaper frosted behind it
 
-0.12.267
-Appearance: Transparency is one choice - Off, Tinted, Wallpaper glass or Glass; the dock's slider and glass switch went into it.
-Every look: the strip, the dock, menus and banners show the wallpaper frosted behind them, unless Transparency says otherwise.
+0.12.268  5 December 2026
+better Quick Settings: The wallpaper shows frosted behind Quick Settings and the launcher
 
-0.12.266
-Deskbar: a press on the speaker or the network opens Quick Settings; Mixer is in the Kosmos menu.
+0.12.267  5 December 2026
+better Appearance: Transparency is one choice: Off, Tinted, Wallpaper glass or Glass  [open preferences:appearance]
+    The strip, the dock, menus and banners show the wallpaper frosted behind them, unless Transparency says otherwise. The dock's slider and glass switch went into it.
 
-0.12.265
-Quick Settings: a VPN tile, where one is kept, turns it on and off; a Servers tile says how many are on and opens Servers.
+0.12.266  5 December 2026
+better Deskbar: A press on the speaker or the network opens Quick Settings
+    Mixer is in the Kosmos menu.
 
-0.12.264
-Quick Settings: Wi-Fi and Bluetooth tiles turn each radio off and on; on a machine with only a cable the tile shows the wired address.
-Wi-Fi: wifi off and wifi on at the prompt.
+0.12.265  5 December 2026
+better Quick Settings: Turn the VPN on and off, and see how many servers are on
 
-0.12.263
-Quick Settings: the volume, the brightness, Do Not Disturb, a screenshot, and Lock, Restart and Shut Down, in a panel under the strip. Super A opens it.
+0.12.264  5 December 2026
+better Quick Settings: Turn Wi-Fi and Bluetooth off and on
+    On a machine with only a cable, the tile shows the wired address. `wifi off` and `wifi on` do the same at the prompt.
 
-0.12.262
-Every window: with Drop shadows on, a window casts two shadows, a soft wide one and a tight one under its edge, as drawn.
+0.12.263  5 December 2026
+better Quick Settings: Volume, brightness, Do Not Disturb and the power buttons in one panel
+    Under the strip: the volume, the brightness, Do Not Disturb, a screenshot, and Lock, Restart and Shut Down. Super A opens it.
 
-0.12.261
-Sandboxes: its sidebar is the one every window has, the chosen row in the accent as drawn.
-Sandboxes, Passwords, Automations, Notifications: an empty list says so in the middle, in one way.
-Shortcuts: its groups are named in ordinary letters.
+0.12.262  5 December 2026
+better Appearance: Windows cast a softer, deeper shadow
+    With Drop shadows on, a window casts two shadows, a soft wide one and a tight one under its edge.
 
-0.12.260
-Every window: corners rounded in three sizes, one for controls, one for cards and windows, one for what floats over the desktop.
-Mixer: the same switch as everywhere else.
+0.12.261  5 December 2026
+better Sandboxes: The same sidebar every window has
+better Passwords: An empty list says so in the middle of the window
+    The same in Sandboxes, Automations and Notifications.
+better Shortcuts: Groups named in ordinary letters
 
-0.12.259
-Notifications: the Do Not Disturb switch is the same as the one in Preferences.
+0.12.260  4 December 2026
+better Appearance: Corners rounded in three sizes
+    One for controls, one for cards and windows, and one for what floats over the desktop.
+better Mixer: The same switch as everywhere else
 
-0.12.258
-Deskbar: its tips in the same dark as the window switcher, which every look shares.
+0.12.259  4 December 2026
+better Notifications: The Do Not Disturb switch matches the one in Preferences
 
-0.12.257
-System Monitor: the lanes' colour key starts a new line instead of cutting its last word, and the Scheduler's too.
-Preferences: Wallpaper is the page's name until the screensaver joins it.
+0.12.258  4 December 2026
+better Deskbar: Its tips in the same dark as the window switcher
 
-0.12.256
-This Machine: the machine's name in the large size of its drawing, and so in Preferences' System page.
-LLM Monitor: its figures in the large size every monitor uses.
+0.12.257  4 December 2026
+better System Monitor: The colour key wraps instead of cutting its last word
+    The Scheduler's too.
+better Preferences: Wallpaper is the page's name
 
-0.12.255
-System Monitor: the figures and the processor's name in the large sizes of its drawing.
+0.12.256  4 December 2026
+better This Machine: The machine's name in large type
+    And so in Preferences' System page. LLM Monitor's figures are in the large size every monitor uses.
 
-0.12.254
-Appearance: one scale of type sizes, so small words and large figures match in every window.
+0.12.255  4 December 2026
+better System Monitor: Figures and the processor's name in large type
 
-0.12.253
-Kosmos menu: Lock Screen shows its key, Super L.
-Desktop: Small Icons, Medium Icons and Large Icons, named as every command is.
+0.12.254  4 December 2026
+better Appearance: One scale of type sizes, so words and figures match in every window
 
-0.12.252
-Deskbar: at the top, an application's windows share one button, with how many.
+0.12.253  4 December 2026
+better Kosmos menu: Lock Screen shows its key, Super L
+better Desktop: Small, Medium and Large Icons, named as every command is
 
-0.12.251
-Notifications: banners and the history drawn at the same size as every window.
+0.12.252  4 December 2026
+better Deskbar: An application's windows share one button, with how many
 
-0.12.250
-Welcome: Applications shows a line about each application, from the application itself.
-Welcome: opens by itself on a new Home, and after an update on What's new.
-Preferences: Show Welcome at startup, on the Startup page.
+0.12.251  4 December 2026
+better Notifications: Banners and the history at the same size as every window
 
-0.12.249
-Welcome: a new application that introduces Kosmos in five pages, from the Kosmos menu.
-Welcome: What's new lists what changed in each version, newest first.
+0.12.250  4 December 2026
+better Welcome: Applications says what each application is for
+better Welcome: Opens by itself on a new Home, and on What's new after an update
+better Preferences: Show Welcome at startup, on the Startup page  [open preferences:startup]
 
-0.12.248
+0.12.249  4 December 2026
+new Welcome: Kosmos introduced in five pages, from the Kosmos menu
+    The Welcome page, the desktop, the applications, how Kosmos works, and What's new, which lists what changed in each update.
+
+0.12.248  4 December 2026
 Mail: change an account's password in Settings; the old one is kept until the server takes the new one.
 Mail: change an account's servers, or remove it, in Settings.
 Mail: a password typed again for an account already added no longer replaces the right one when it is wrong.
 Lists: Shift with the arrows keeps choosing after the list refreshes.
 
-0.12.247
+0.12.247  4 December 2026
 Mail: a Settings window, opened from the three dots or with Ctrl Comma, with pages for Accounts, Signatures and Composing.
 
-0.12.246
+0.12.246  4 December 2026
 Mail: write signatures for each account.
 Mail: a new message, reply or forward starts with your chosen signature, and the Signature row in the composer changes it.
 
-0.12.245
+0.12.245  4 December 2026
 Mail: send a message later, tomorrow or Monday at 08:00, or at a day and time you choose.
 Mail: the status bar says when a message will go, and Waiting to Send in the menu has Send Now and Don't Send.
 
-0.12.244
+0.12.244  4 December 2026
 Mail: undo a send for ten seconds after pressing Send; Undo opens the message again as it was.
 
-0.12.242
+0.12.242  4 December 2026
 Linux: Stop, Start and Show Downloads in its menu.
 
-0.12.241
+0.12.241  4 December 2026
 Maps: search from the top of the window.
 Maps: choose a region or a view from its menu.
 
-0.12.240
+0.12.240  4 December 2026
 Camera: mirror the picture, change its size, choose the camera and start or stop recording from the three dots.
 
-0.12.239
+0.12.239  4 December 2026
 Cafesa3D: its tools are icons in the window's header, and every command is in the three dots.
 
-0.12.238
+0.12.238  4 December 2026
 Remote Terminal: sessions are tabs in the window's title row.
 
-0.12.237
+0.12.237  4 December 2026
 Music: the band showing what is playing moved to the bottom of the window.
 Music: a menu behind the three dots with Playback, View and Library.
 
-0.12.236
+0.12.236  4 December 2026
 LLM Monitor: its pages are in the header, and the three dots hold Step Back, Step Forward and Follow the Model.
 Tracker: the search field sits before New Folder, where other windows have it.
 
-0.12.235
+0.12.235  4 December 2026
 IDE: its tools are icons in the header, and every command is in the three dots.
 Desktop: the three dots in a window's header open their menu when clicked.
 
-0.12.234
+0.12.234  4 December 2026
 Mail: search from the header.
 Mail: the tools fold into the three dots when the window is narrow, and every command is there with its key.
 
-0.12.233
+0.12.233  4 December 2026
 Desktop: Passwords, Shortcuts, Bluetooth, Launcher Editor, Reader, This Machine, Mixer, Scheduler, Sandboxes, Preferences, Servers and GPU Fractal each have the three dots, with every command they have.
 
-0.12.232
+0.12.232  4 December 2026
 Video: the menu bar is gone; the title row shows the film's name, Full Screen and the three dots.
 
-0.12.231
+0.12.231  4 December 2026
 Super Nintendo: the menu over the picture is gone; the title row shows the game's name, Pause or Resume and the three dots.
 
-0.12.230
+0.12.230  4 December 2026
 PDF Viewer: the title row shows the document's title and author, with Find, the sidebar, the page, the zoom and the three dots.
 
-0.12.229
+0.12.229  4 December 2026
 Chat: the header shows the conversation, its network and how many people are in it.
 Chat: Join Channel and Show People are icons in the header, and every command is in the three dots.
 
-0.12.228
+0.12.228  4 December 2026
 Transfer: one row at the top with the server, Download, Upload and the three dots.
 
-0.12.227
+0.12.227  4 December 2026
 Kosmos Write: its tools are in the header, and every command is in the three dots.
 Kosmos Write: Chart and Shape open a panel under their buttons.
 
-0.12.226
+0.12.226  4 December 2026
 Desktop: application menus under the three dots, with icons, ticks, submenus, values you step with - and +, and the keyboard.
 
-0.12.225
+0.12.225  4 December 2026
 Desktop: a new system goes straight to the desktop with no password; set one in Preferences' Lock page if you want one.
 Preferences: the password sheet has Cancel.
 
-0.12.224
+0.12.224  4 December 2026
 Mail: Add Account shows Gmail, iCloud, Outlook, IMAP and POP as tiles.
 Mail: add an iCloud account with an app password.
 Mail: an Outlook account signs in on Microsoft's own page.
 Mail: with no account, the window says so and offers Add Account.
 
-0.12.223
+0.12.223  4 December 2026
 Mail: a conversation opens as a stack, the older messages folded and the newest in a card.
 Mail: unsubscribe from a mailing list with one press.
 Mail: the status bar shows a link's address under the pointer.
 Mail: save a message as a PDF from its menu.
 
-0.12.222
+0.12.222  3 December 2026
 Mail: the list groups messages by conversation unless By Message is ticked.
 Mail: with several messages chosen, Archive, Move To, Mark as Read and Move to Trash act on all of them.
 Mail: Move To lists mailboxes under each account, and Choose by Name finds one (Ctrl Shift M).
 Mail: a red dot beside an account says what went wrong.
 
-0.12.221
+0.12.221  3 December 2026
 Remote Terminal: your hosts as tiles, with a card for the one chosen.
 Remote Terminal: a Remote Sessions window with a tab per session and a light that shows if it is connected.
 Remote Terminal: reconnect a closed session from its tab.
 Remote Terminal: a host's settings are one sheet with Connection and Terminal tabs.
 
-0.12.220
+0.12.220  3 December 2026
 Chat: the sidebar shows each network's state, unread counts and mentions.
 Chat: sheets for Add Network, Join Channel, Change Topic and Change Nickname.
 Chat: a line marks each day, and messages that mention you stand out.
 Chat: sign in to a network with a password, and connect when you log in.
 
-0.12.219
+0.12.219  3 December 2026
 Transfer: both sides side by side with their paths, Tracker's icons, sizes and dates, and progress bars for copies.
 Packages: one notification for everything installed or updated.
 
-0.12.216
+0.12.216  3 December 2026
 Terminal: scp copies files to and from other computers.
 Chat: catch up on what was said while you were away.
 Automations: post to a Chat channel, and run when someone mentions you.
 Transfer: buttons on each row, and Connect to Server takes sftp://, ftps:// and ftp:// addresses.
 
-0.12.215
+0.12.215  3 December 2026
 Terminal: ssh signs in with this computer's key, and ssh --key shows the line to give a server.
 
-0.12.214
+0.12.214  3 December 2026
 Kosmos Write: open Word documents.
 
-0.12.213
+0.12.213  3 December 2026
 Kosmos Write: spelling is checked as you type, and a wrong word is underlined.
 Kosmos Write: right-click a wrong word for suggestions, Ignore and Add to Dictionary.
 Kosmos Write: turn spelling off and on in View; the document's language decides the dictionary.
 
-0.12.212
+0.12.212  3 December 2026
 Kosmos Write: a document keeps a small picture of its first page.
 Kosmos Write: New from Template offers Blank, CV, Essay, Letter, Report and your own templates.
 
-0.12.211
+0.12.211  3 December 2026
 Transfer: connect to FTP and FTPS servers, which show up under /Network.
 Chat: banners, several networks at once, links, Copy, and a question before pasting several lines.
 Mail: choose several messages; Move To, Junk and Not Junk; drag messages onto a mailbox.
 
-0.12.210
+0.12.210  2 December 2026
 Remote Terminal: passwords kept in Passwords, this computer's key, scrollback, Copy and Log to File.
 Transfer: open an SFTP server under /Network, and resume a copy that stopped.
 Chat: a new application for IRC.
 Mail: conversations, Load Older, and sign-in with Google or Microsoft.
 Tracker: the window stays responsive while a folder is listed.
 
-0.12.205
+0.12.205  2 December 2026
 Remote Terminal: a new application for SSH, with saved hosts and a tab per session.
 Remote Terminal: the server's key is checked before your password is asked, and a changed key is refused.
 
-0.12.204
+0.12.204  2 December 2026
 Deskbar: seven sections in the menu and the launcher pad; Bluetooth, Network, Preferences and Shortcuts are under System, and Media & Graphics is one section.
 Tracker: says "Opening..." while it lists its first folder.
 
-0.12.203
+0.12.203  2 December 2026
 Network: Add from file opens its Open panel again; it used to close Network.
 
-0.12.202
+0.12.202  2 December 2026
 Packages: a failed install is shown in the look's colours, and every icon is drawn.
 
-0.12.201
+0.12.201  2 December 2026
 Preferences: a System page with a card for each part of the machine, each with a button to its page.
 Packages: redesigned, with search, kinds, sections, progress on each row, and a question before an install or removal that takes something else with it.
 Servers: shows when a key was last used.
 
-0.12.196
+0.12.196  2 December 2026
 Bluetooth: a new application; turn Bluetooth on and off, see your devices with Disconnect and Forget, and add one nearby.
 Bluetooth: the six digits to type are shown when a keyboard pairs.
 Desktop: a switch flips with Space only, so pressing Return elsewhere no longer turns it off.
 
-0.12.195
+0.12.195  2 December 2026
 Bluetooth: forget a paired device so it must pair again.
 
-0.12.194
+0.12.194  2 December 2026
 Bluetooth: a paired keyboard connects again after a restart without pairing.
 Passwords: shows the keys kept for Bluetooth devices.
 
-0.12.191
+0.12.191  2 December 2026
 Bluetooth: pair a keyboard with a passkey and type on it.
 
-0.12.190
+0.12.190  1 December 2026
 Desktop: a window with unsaved changes asks Save, Don't Save or Cancel before it closes, Super Q included.
 Desktop: the save panel asks before replacing a file.
 Text Editor: Tab indents a list, Ctrl Shift Z redoes and Ctrl Shift S saves as.
 Text Editor: double-click chooses a word and triple-click a line.
 Text Editor: Return continues a list, and files with Windows line endings keep them.
 
-0.12.189
+0.12.189  1 December 2026
 Packages: the window lays itself out when you make it larger.
 
-0.12.188
+0.12.188  1 December 2026
 Preferences: choose a look from a carousel of small desktops, with Left and Right.
 Preferences: Wallpaper & Screensaver has a page of its own.
 Desktop: the Night look is gone; a desktop saved in it wears Starlight.
 Desktop: icons on the desktop and in the dock drawn properly again.
 Tracker: the sidebar scrolls.
 
-0.12.187
+0.12.187  1 December 2026
 Desktop: six Kosmos wallpapers and six looks.
 Desktop: Packages, Xavier and Music on the desktop, and the version on two lines.
 Desktop: plainer words on labels, buttons and menus across the system.
@@ -366,331 +414,331 @@ Servers: the window scrolls and lays itself out when resized.
 Keyboard: media keys work on USB keyboards; play, next, previous and stop go to whatever is playing, then Music, then the window in front.
 Keyboard: an Apple keyboard's F7 to F12 work.
 
-0.12.186
+0.12.186  1 December 2026
 Preferences: twenty solid colours for the desktop.
 Launcher pad: tall enough for every section.
 Dock: shows JetSki's own icon.
 
-0.12.184
+0.12.184  1 December 2026
 Desktop: Terminal, JetSki and System Monitor on the desktop.
 
-0.12.183
+0.12.183  1 December 2026
 Desktop: 71 icons drawn for Kosmos replace the Haiku set, and the dock's rocket is new.
 
-0.12.182
+0.12.182  1 December 2026
 Deskbar: Plasma, Hello Window, WM Latency and Stuck are out of the menu.
 
-0.12.181
+0.12.181  1 December 2026
 Deskbar: Launcher Editor is out of the menu.
 Flight: game mode takes it.
 Text Editor: opens Markdown files; Reader no longer claims them.
 
-0.12.180
+0.12.180  1 December 2026
 Deskbar: the GL demos are out of the menu; the IDE's Examples keep them.
 
-0.12.179
+0.12.179  1 December 2026
 Deskbar: nine sections in the menu: Media, Graphics & 3D, Work, Internet, Games, Demos, Development, System and Preferences.
 
-0.12.178
+0.12.178  1 December 2026
 Servers: a page for each server, Web, SSH, Telnet, Screen sharing and File sharing, each naming its protocol.
 Servers: SSH's page has the port, key-only or password sign-in, this machine's key, and the keys let in with when each was added and last used.
 Servers: make a key, or add a key for another machine.
 
-0.12.175
+0.12.175  1 December 2026
 Terminal: ssh connects to other computers; a new server key is asked about and a changed one is refused.
 
-0.12.174
+0.12.174  1 December 2026
 Terminal: programs that draw on the whole terminal, like vi, less and top, show properly.
 
-0.12.173
+0.12.173  1 December 2026
 Servers: an SSH row with the port, how people sign in, start with the machine, the key's fingerprint, and sessions with Disconnect.
 Preferences: the Lock page shows this machine's key and the keys let in over the network, with Remove and a field to paste a new one.
 
-0.12.172
+0.12.172  1 December 2026
 SSH: copy files to and from Kosmos with scp and sftp from another computer.
 
-0.12.171
+0.12.171  1 December 2026
 SSH: sign in to Kosmos from another computer with a key or the password.
 
-0.12.167
+0.12.167  30 November 2026
 Telnet: asks for the password on a machine that has one.
 
-0.12.166
+0.12.166  30 November 2026
 Preferences: a Lock page to set, change or remove the password, sign in at boot, and choose when to lock.
 
-0.12.165
+0.12.165  30 November 2026
 Lock: sign in automatically at boot, if you tick it when choosing a password.
 
-0.12.164
+0.12.164  30 November 2026
 Lock: choose a picture for yourself from ten, from a planet to a cat.
 
-0.12.163
+0.12.163  30 November 2026
 Lock: asks your name and password; the first-password sheet asks your full name and a user name.
 
-0.12.162
+0.12.162  30 November 2026
 Lock: a lock screen at boot, on Super L, from Lock Screen in the Kosmos menu, and after ten idle minutes.
 
-0.12.160
+0.12.160  30 November 2026
 Photo: opens GIF and WebP pictures.
 
-0.12.158
+0.12.158  30 November 2026
 JetSki: a start page of your favourite sites as tiles, with Edit and Add, and Remove on the right button.
 JetSki: Settings has History, to choose how many days to keep and clear them, and Privacy and Ad Blocking, to remove sites you let past blocking.
 
-0.12.156
+0.12.156  30 November 2026
 Terminal: every part of a pipe runs at once, so lines show as they come.
 Terminal: the prompt reads kosmos>, the same as the machine's own.
 
-0.12.155
+0.12.155  29 November 2026
 Desktop: Astra in the Starlight look with the dock floating at the bottom is the default.
 Desktop: the Kosmos Book is in the system, opened from the menu or a desktop launcher.
 
-0.12.153
+0.12.153  29 November 2026
 Desktop: Astra is the only desktop; the Pewter and Starlight desktops are gone, and Starlight's colours stay as a look.
 
-0.12.145
+0.12.145  29 November 2026
 Drives: read the files on a Windows disk inside the computer.
 
-0.12.144
+0.12.144  29 November 2026
 Prompt: pipes, redirects, loops, conditions, jobs and history; sort and uniq are new.
 
-0.12.142
+0.12.142  29 November 2026
 Sound: Music, Groove and films keep playing if the sound server restarts.
 
-0.12.141
+0.12.141  29 November 2026
 Network: if the network stops, it starts again and keeps its address.
 
-0.12.140
+0.12.140  29 November 2026
 Network: if the Intel network card's driver stops, it starts again and connections carry on.
 
-0.12.139
+0.12.139  29 November 2026
 Notifications: banners keep coming after the notification server restarts.
 
-0.12.138
+0.12.138  29 November 2026
 File sharing: the computer is announced on the network again after the service that announces it restarts.
 
-0.12.135
+0.12.135  29 November 2026
 VPN: comes back on by itself if it stops.
 
-0.12.134
+0.12.134  29 November 2026
 Prompt: service lists every server and driver, and restarts, stops and starts them by name.
 
-0.12.133
+0.12.133  29 November 2026
 System: a server that stops by fault is started again, up to three times a minute.
 
-0.12.132
+0.12.132  29 November 2026
 JetSki: each tab reopens with its back and forward history.
 
-0.12.131
+0.12.131  29 November 2026
 JetSki: suggestions under the address field as you type.
 
-0.12.130
+0.12.130  28 November 2026
 Drives: read NTFS sticks.
 
-0.12.129
+0.12.129  28 November 2026
 Drives: read exFAT sticks.
 
-0.12.128
+0.12.128  28 November 2026
 JetSki: close a tab with Super W.
 JetSki: gives memory back when the machine runs short and when it closes.
 
-0.12.125
+0.12.125  28 November 2026
 VPN: a VPN that was on comes back on after a restart.
 VPN: nothing leaves the machine outside the tunnel at boot or while the VPN is starting.
 
-0.12.124
+0.12.124  28 November 2026
 Network: a VPN page with a switch for each VPN, Add from file and New.
 Deskbar: a key shows while a VPN is on.
 Prompt: vpn lists, imports, makes and removes VPNs.
 
-0.12.119
+0.12.119  28 November 2026
 JetSki: cookies from other sites are refused, and the shield's panel can allow them on a site.
 JetSki: a private window asks sites not to track you.
 
-0.12.118
+0.12.118  27 November 2026
 JetSki: open a private window from the menu, with Ctrl Shift N, from a link's menu, or from the JetSki Private launcher.
 JetSki: a private window's start page says what is kept and what is not, and its Deskbar button wears a mask.
 
-0.12.117
+0.12.117  27 November 2026
 JetSki: a private window keeps no cookies, history or site data once it closes.
 
-0.12.116
+0.12.116  27 November 2026
 Desktop: when an application does not start, a window says why and offers Update and open, Try again, Show in Tracker or Show the log.
 Packages: one package installs at a time; a second request waits and shows the first's progress.
 
-0.12.114
+0.12.114  27 November 2026
 Deskbar: applications you can install show faded with a blue arrow and their size, in the menu, the launcher pad and the dock; one click brings and opens them.
 
-0.12.113
+0.12.113  27 November 2026
 System Monitor: Process Viewer, GPU Monitor, Disk Monitor and Network Monitor are now its pages, and their names open it.
 
-0.12.112
+0.12.112  25 November 2026
 System Monitor: graphs over one minute, ten minutes or an hour; the pointer over a graph shows its time and numbers.
 
-0.12.110
+0.12.110  24 November 2026
 Music: a spectrum of 31 bands beside what is playing; click it to fill the window.
 
-0.12.109
+0.12.109  24 November 2026
 System Monitor: the LLM row is gone; LLM Monitor stays.
 Sound: a USB speaker keeps further ahead after a gap, so it crackles less.
 
-0.12.107
+0.12.107  24 November 2026
 System Monitor: Memory and Heat and power pages.
 System Monitor: every page lays itself out at the window's size.
 
-0.12.106
+0.12.106  23 November 2026
 Mixer: the format tiles are tall enough for their lines.
 System Monitor: LLM brings its window to the front when it is already open.
 
-0.12.103
+0.12.103  23 November 2026
 System Monitor: GPU, Disks and Network pages.
 
-0.12.102
+0.12.102  23 November 2026
 System Monitor: a Processes page, with End.
 
-0.12.101
+0.12.101  23 November 2026
 Tracker: ogg, oga, opus and aif files are known as sound.
 
-0.12.99
+0.12.99  23 November 2026
 Music: a new Music, a library of your songs.
 System Monitor: a new application, with an Overview and a CPU page, opened from the Deskbar's meters.
 
-0.12.96
+0.12.96  23 November 2026
 Video: plays WebM and Matroska films as well as MP4.
 
-0.12.91
+0.12.91  23 November 2026
 Sound: a USB speaker switches to the best rate and depth among what is playing.
 
-0.12.84
+0.12.84  22 November 2026
 Sound: cleaner conversion between sample rates, and a mix with more depth.
 
-0.12.83
+0.12.83  22 November 2026
 Mixer: an Output card shows the device that plays, its format and what else it offers.
 Deskbar: a notification when a speaker is plugged in or taken out, saying where the sound now plays.
 
-0.12.82
+0.12.82  22 November 2026
 Sound: choose which device plays, and the choice is kept; a speaker taken out mid-song hands the sound back.
 
-0.12.81
+0.12.81  22 November 2026
 Packages: installed packages are brought up to date when you log in, with a notification.
 
-0.12.80
+0.12.80  22 November 2026
 Sound: play through a USB speaker.
 
-0.12.72
+0.12.72  22 November 2026
 Xavier: the GPU switch in Settings moves the model between the GPU and the processor.
 
-0.12.67
+0.12.67  22 November 2026
 Quake III: draws on Intel's GPU where there is one.
 Quake III: plays the full game when its files are in your home folder.
 
-0.12.66
+0.12.66  22 November 2026
 Quake III: Quake III Arena in a Kosmos window.
 
-0.12.65
+0.12.65  21 November 2026
 Desktop: a game can hold the pointer for mouse look; Super gives it back.
 
-0.12.63
+0.12.63  21 November 2026
 Flight: the engine is always heard.
 
-0.12.62
+0.12.62  21 November 2026
 Flight: a Fly to row in the sheet lists airports with their distance; Q flies there.
 
-0.12.61
+0.12.61  21 November 2026
 Flight: the autopilot takes off and lands by itself.
 
-0.12.60
+0.12.60  21 November 2026
 Flight: with an airport chosen, Q flies a route there.
 
-0.12.59
+0.12.59  21 November 2026
 Flight: an autopilot on Q holds heading, height and speed; the arrows, A and Z change them.
 
-0.12.58
+0.12.58  21 November 2026
 Flight: a long flight keeps its runways and ground.
 
-0.12.57
+0.12.57  21 November 2026
 Flight: fly a Boeing 747 with jet engines.
 
-0.12.56
+0.12.56  21 November 2026
 Flight: choose an aircraft in the sheet.
 
-0.12.55
+0.12.55  21 November 2026
 Flight: X speeds time up to 4x.
 
-0.12.54
+0.12.54  21 November 2026
 Flight: a map in the lower left corner with the aircraft, runways and a scale.
 
-0.12.53
+0.12.53  21 November 2026
 Flight: runway lights from dusk to dawn and under cloud.
 
-0.12.52
+0.12.52  21 November 2026
 Flight: F1 shows every key, and the sheet has a Keys button.
 Flight: Space brakes, and the tyres chirp on touchdown.
 
-0.12.51
+0.12.51  21 November 2026
 GPU Monitor: counts the GPU work of programs that draw in 3D.
 
-0.12.50
+0.12.50  21 November 2026
 Flight: throttle on Page Up and Page Down, + and -, and 0 to 9.
 Flight: the chase camera follows behind the nose, and the wind sounds less like the sea.
 
-0.12.49
+0.12.49  21 November 2026
 Flight: fly with a game controller; the left stick is the yoke, the triggers the throttle, A the brakes and B the flaps.
 
-0.12.48
+0.12.48  21 November 2026
 Flight: weather, clear, haze or low cloud, and wind with gusts.
 
-0.12.47
+0.12.47  21 November 2026
 Flight: shadows from the sun; H turns them off.
 
-0.12.46
+0.12.46  21 November 2026
 Flight: roofs show the aerial photograph.
 
-0.12.45
+0.12.45  21 November 2026
 Flight: buildings stand at their real heights.
 
-0.12.44
+0.12.44  21 November 2026
 Prompt: radio plays an internet radio station from its address.
 
-0.12.43
+0.12.43  21 November 2026
 Flight: runways drawn with their markings.
 
-0.12.42
+0.12.42  21 November 2026
 Flight: start at real airports, 9,498 of them; land gently or crash.
 
-0.12.41
+0.12.41  21 November 2026
 Flight: the propeller turns, and the engine and wind are heard; M turns the sound off and on.
 
-0.12.40
+0.12.40  21 November 2026
 Flight: T changes the time of day, from dawn to night.
 Flight: V or a click on the view's name steps through Chase, Cockpit and Tower.
 
-0.12.38
+0.12.38  20 November 2026
 Flight: with no internet, flies over an invented island.
 
-0.12.37
+0.12.37  20 November 2026
 Flight: P pauses and opens a sheet to search for a place, pick a recent one, start on a runway or on final, restart or fly on.
 
-0.12.36
+0.12.36  20 November 2026
 Flight: the place's name at top left, the imagery's credit at bottom right, and the tower view stands on the airfield.
 
-0.12.35
+0.12.35  20 November 2026
 Flight: draws on Intel's GPU, many times faster.
 
-0.12.34
+0.12.34  20 November 2026
 Flight: uses every processor when there is no GPU to draw with.
 
-0.12.33
+0.12.33  20 November 2026
 Flight: a graphics panel at top right with frames a second and the GPU's time; F3 hides it.
 
-0.12.32
+0.12.32  20 November 2026
 Flight: the cockpit view has the six round instruments.
 
-0.12.31
+0.12.31  20 November 2026
 Flight: speed, altitude, heading, climb, throttle and flaps along the bottom of the chase view.
 
-0.12.28
+0.12.28  20 November 2026
 Flight: a new application; fly a Cessna 172 over real cities, their aerial photographs and their hills.
 
-0.12.19
+0.12.19  20 November 2026
 Dock: stays drawn when the pointer leaves it.

@@ -82,7 +82,10 @@ function M.welcome()
   local seen = tostring(w.seen or "")
 
   if seen == "" then return "welcome" end
-  if #use("/Kosmos/Libraries/changes.lua").since(seen) > 0 then return "whatsnew" end
+  -- Only for a change a person can see: an update with nothing but
+  -- changes under the hood opens nothing (`welcome.md`, *What's New,
+  -- redesigned*: the count is the changes a person can see).
+  if use("/Kosmos/Libraries/changes.lua").grouped(seen).new.count > 0 then return "whatsnew" end
   return nil
 end
 

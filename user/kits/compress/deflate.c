@@ -41,6 +41,7 @@
 #include "kosmos.h"
 #include "miniz.h"
 #include "zsync.h"
+#include "gzip.h"
 
 /* The deflater's state: its dictionary, its hash chains, its output. */
 static tdefl_compressor *state;
@@ -200,14 +201,30 @@ static int l_copy_into(lua_State *L)
  * last with the dictionary the stream has built, and flushed (`Z_SYNC_FLUSH`)
  * so the viewer can decode everything sent so far. So the deflater's state
  * belongs to the stream rather than to the kit, as `deflate_into`'s does:
- * about 320 KB a stream, mapped when it is made and given back when it is
+ * about 320 KB a stream, mapped when it first deflates and given back when it is
  * collected. What comes out is small - a desktop's tiles are a few per cent
  * of its pixels before this - so it is handed back as a string rather than
  * into a region.
  */
+/*
+ * **And inflated** (`docs/screens.md` step 2): `z:inflate(src, n, dst, cap)`
+ * reads `n` bytes of such a stream at `src`, in a mapped region, and writes
+ * what they inflate to at `dst` - `cap` bytes of another - returning how
+ * many, or nil and why. Remote Screen's side of `vncd`'s: a VNC server's
+ * ZRLE is the same one stream for the connection, each rectangle flushed,
+ * so each piece comes out whole and reaches back into the ones before it.
+ * Region to region: the next thing that reads the bytes is the Graphics
+ * Kit's tile reader, and between two C stages bytes do not pass through
+ * Lua. The inflater's state and its 32 KB window are mapped the first time
+ * a stream inflates, as the deflater's are the first time it deflates - so
+ * a stream that only does one of them never pays for the other.
+ */
 struct zstream {
-    tdefl_compressor *d;
-    size_t pages;
+    tdefl_compressor   *d;
+    size_t              pages;
+    int                 level;
+    struct zlib_stream *in;
+    size_t              in_pages;
 };
 
 #define ZSTREAM "kosmos.zstream"
@@ -216,32 +233,15 @@ static int l_zstream(lua_State *L)
 {
     int level = (int)luaL_optinteger(L, 1, 6);
     struct zstream *z;
-    mz_uint flags;
 
     if (level < 0 || level > 9) {
         return luaL_error(L, "zstream: a level is 0 to 9, not %d", level);
     }
 
     z = lua_newuserdatauv(L, sizeof *z, 0);
-    z->d = NULL;
-    z->pages = 0;
+    memset(z, 0, sizeof *z);
+    z->level = level;
     luaL_setmetatable(L, ZSTREAM);
-
-    z->d = kosmos_map_bytes(sizeof(tdefl_compressor), &z->pages);
-
-    if (z->d == NULL) {
-        lua_pushnil(L);
-        lua_pushstring(L, "no memory for a deflater");
-        return 2;
-    }
-
-    /* A positive window: the zlib header, before the first block. */
-    flags = tdefl_create_comp_flags_from_zip_params(level, MZ_DEFAULT_WINDOW_BITS,
-                                                    MZ_DEFAULT_STRATEGY);
-
-    if (tdefl_init(z->d, NULL, NULL, (int)flags) != TDEFL_STATUS_OKAY) {
-        return luaL_error(L, "zstream: the deflater would not start");
-    }
 
     return 1;
 }
@@ -272,7 +272,19 @@ static int l_zstream_deflate(lua_State *L)
     }
 
     if (z->d == NULL) {
-        return luaL_error(L, "zstream: this stream has no deflater");
+        /* A positive window: the zlib header, before the first block. */
+        mz_uint flags = tdefl_create_comp_flags_from_zip_params(z->level, MZ_DEFAULT_WINDOW_BITS,
+                                                                MZ_DEFAULT_STRATEGY);
+
+        z->d = kosmos_map_bytes(sizeof(tdefl_compressor), &z->pages);
+
+        if (z->d == NULL) {
+            return luaL_error(L, "zstream: no memory for a deflater");
+        }
+
+        if (tdefl_init(z->d, NULL, NULL, (int)flags) != TDEFL_STATUS_OKAY) {
+            return luaL_error(L, "zstream: the deflater would not start");
+        }
     }
 
     luaL_buffinit(L, &b);
@@ -288,6 +300,64 @@ static int l_zstream_deflate(lua_State *L)
     return 1;
 }
 
+/* Where an inflated piece goes: the caller's region, and no further. */
+struct into {
+    uint8_t *dst;
+    size_t   cap, at;
+};
+
+static int into_region(void *user, const uint8_t *bytes, size_t n)
+{
+    struct into *o = user;
+
+    if (n > o->cap - o->at) {
+        return 0;
+    }
+
+    memcpy(o->dst + o->at, bytes, n);
+    o->at += n;
+    return 1;
+}
+
+static int l_zstream_inflate(lua_State *L)
+{
+    struct zstream *z = luaL_checkudata(L, 1, ZSTREAM);
+    const uint8_t *src = (const uint8_t *)(uintptr_t)luaL_checkinteger(L, 2);
+    size_t n = (size_t)luaL_checkinteger(L, 3);
+    struct into o = { (uint8_t *)(uintptr_t)luaL_checkinteger(L, 4),
+                      (size_t)luaL_checkinteger(L, 5), 0 };
+    int result;
+
+    if ((src == NULL && n > 0) || o.dst == NULL) {
+        return luaL_error(L, "zstream: needs two mapped regions");
+    }
+
+    if (z->in == NULL) {
+        z->in = kosmos_map_bytes(sizeof(struct zlib_stream), &z->in_pages);
+
+        if (z->in == NULL) {
+            lua_pushnil(L);
+            lua_pushliteral(L, "no memory for an inflater");
+            return 2;
+        }
+
+        kosmos_zlib_begin(z->in);
+    }
+
+    result = kosmos_zlib_feed(z->in, src, n, into_region, &o);
+
+    if (result != GUNZIP_WHOLE) {
+        lua_pushnil(L);
+        lua_pushstring(L, result == GUNZIP_REFUSED
+                          ? "the stream inflates past the room it was given"
+                          : "the stream's bytes would not inflate");
+        return 2;
+    }
+
+    lua_pushinteger(L, (lua_Integer)o.at);
+    return 1;
+}
+
 static int l_zstream_gc(lua_State *L)
 {
     struct zstream *z = luaL_checkudata(L, 1, ZSTREAM);
@@ -295,6 +365,11 @@ static int l_zstream_gc(lua_State *L)
     if (z->d != NULL) {
         kosmos_unmap((uintptr_t)z->d, z->pages);
         z->d = NULL;
+    }
+
+    if (z->in != NULL) {
+        kosmos_unmap((uintptr_t)z->in, z->in_pages);
+        z->in = NULL;
     }
 
     return 0;
@@ -305,6 +380,7 @@ void kosmos_compress_deflate(lua_State *L)
     if (luaL_newmetatable(L, ZSTREAM)) {
         static const luaL_Reg methods[] = {
             { "deflate", l_zstream_deflate },
+            { "inflate", l_zstream_inflate },
             { NULL, NULL },
         };
 

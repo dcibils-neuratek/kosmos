@@ -60,6 +60,18 @@
 #define ETH_LINK_DOWN    2u
 
 /*
+ * **And how fast, and which way** (6 December 2026; Diego: each adapter
+ * shows "1000 Mbps, full duplex", "100 Mbps, half duplex", or "No link"):
+ * `link_mbps` and `link_duplex`, beside `link` and for the same reason - a
+ * state the driver writes when its hardware says and the stack reads when
+ * it looks. Nought and UNSAID from a driver that does not know: an ECM
+ * adapter says a speed and no duplex.
+ */
+#define ETH_DUPLEX_UNSAID 0u
+#define ETH_DUPLEX_HALF   1u
+#define ETH_DUPLEX_FULL   2u
+
+/*
  * A slot holds any frame an Ethernet adapter will carry: the largest an ECM
  * device claims is 1514, and 2048 is the round number above it with room for
  * a VLAN tag and whatever the next specification adds.
@@ -84,7 +96,7 @@
  */
 #define ETH_RING_SLOTS   256u
 
-_Static_assert(32u + 2u * 4u * ETH_RING_SLOTS <= 4096u,
+_Static_assert(40u + 2u * 4u * ETH_RING_SLOTS <= 4096u,
                "the lengths and indices of an eth_ring fit its first page");
 _Static_assert((ETH_RING_SLOTS & (ETH_RING_SLOTS - 1u)) == 0,
                "an eth_ring's slots are a power of two");
@@ -110,6 +122,10 @@ struct eth_ring {
     /* How long the frame in each slot is, published with its index. */
     volatile uint32_t out_length[ETH_RING_SLOTS];
     volatile uint32_t in_length[ETH_RING_SLOTS];
+
+    /* The link's speed and duplex, the driver's to write (above). */
+    volatile uint32_t link_mbps;
+    volatile uint32_t link_duplex;  /* ETH_DUPLEX_* */
 };
 
 #define ETH_RING_REGION  (ETH_RING_DATA + 2u * ETH_RING_SLOTS * ETH_RING_SLOT)

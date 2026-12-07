@@ -8,6 +8,10 @@
 --   ipv4.bytes("10.0.2.15")            four bytes, or nil
 --   ipv4.given(info.address)           four bytes, and not 0.0.0.0
 --   ipv4.neighbour(from, info)         on the network `info` says this is on
+--   ipv4.dns_list("1.1.1.1, 8.8.8.8")  { four bytes, four bytes }, or nil, why
+--   ipv4.dns_text(list)                "1.1.1.1, 8.8.8.8"
+--   ipv4.settings(saved)               an interface's settings file, as the
+--                                      Network Kit's `ifconfig` takes it
 --
 -- **Text is a presentation**, as `ping` says: the stack carries four bytes
 -- in the order they go on the wire, and how a person writes them is the
@@ -83,6 +87,100 @@ function ipv4.neighbour(from, info)
   end
 
   return true
+end
+
+--
+-- **DNS servers as a person writes them**: addresses with commas or spaces
+-- between them, at most four - the most an interface keeps
+-- (`netproto.h`, `NET_DNS_MAX`). Nil and why for anything else, an empty
+-- list included: no servers of your own is the network's, said as such.
+--
+local DNS_MAX = 4
+
+function ipv4.dns_list(text)
+  local out = {}
+
+  for word in tostring(text or ""):gmatch("[^,%s]+") do
+    local b = ipv4.bytes(word)
+
+    if not ipv4.given(b) then return nil, word .. " is not an address" end
+
+    out[#out + 1] = b
+  end
+
+  if #out == 0 then return nil, "no DNS server" end
+  if #out > DNS_MAX then return nil, ("at most %d DNS servers"):format(DNS_MAX) end
+
+  return out
+end
+
+function ipv4.dns_text(list)
+  local out = {}
+
+  for i, b in ipairs(list or {}) do out[i] = ipv4.text(b) end
+
+  return table.concat(out, ", ")
+end
+
+--
+-- **An interface's settings, from its preferences file** (Network's
+-- Ethernet page, `/Home/Preferences/network`), as the Network Kit's
+-- `ifconfig` takes them - or nil and why. Every choice is a word in the
+-- file and says what it does:
+--
+--   ipv4 = "dhcp" | "manual"           how the address is had
+--   address, netmask, gateway          by hand, as four numbers
+--   dns_from = "dhcp" | "own"          the network's DNS servers, or
+--   dns = "1.1.1.1, 8.8.8.8"           these
+--   gateway_from = "dhcp" | "own"      with DHCP: the lease's router, or
+--                                      `gateway`
+--
+-- **A file from before these words** named an address, a mask, a router
+-- and a DNS server and nothing else, and was used as given - so one with
+-- no `ipv4` and an address is "manual" with its DNS server its own, and
+-- one with neither is DHCP, as the machine did with no file at all.
+-- `init.lua` reads the same file at boot with the same rules, written out
+-- there because init runs before there is a `/Kosmos/Libraries` to use.
+--
+function ipv4.settings(saved)
+  saved = type(saved) == "table" and saved or {}
+
+  local how = saved.ipv4 or (saved.address and "manual") or "dhcp"
+  local dns_from = saved.dns_from or ((saved.ipv4 == nil and saved.address and saved.dns) and "own") or "dhcp"
+  local out = {}
+
+  if how ~= "dhcp" and how ~= "manual" then return nil, "ipv4 is dhcp or manual, not " .. tostring(how) end
+  if dns_from ~= "dhcp" and dns_from ~= "own" then
+    return nil, "dns_from is dhcp or own, not " .. tostring(dns_from)
+  end
+
+  if how == "manual" then
+    out.manual = true
+    out.address = ipv4.bytes(saved.address)
+    out.netmask = ipv4.bytes(saved.netmask or "255.255.255.0")
+    out.gateway = ipv4.bytes(saved.gateway or "0.0.0.0")
+
+    if not ipv4.given(out.address) then return nil, "the address is not four numbers and three dots" end
+    if not ipv4.given(out.netmask) then return nil, "the netmask is not four numbers and three dots" end
+    if not out.gateway then return nil, "the gateway is not four numbers and three dots" end
+  elseif saved.gateway_from == "own" then
+    out.own_gateway = true
+    out.gateway = ipv4.bytes(saved.gateway)
+
+    if not ipv4.given(out.gateway) then return nil, "the gateway is not four numbers and three dots" end
+  elseif saved.gateway_from ~= nil and saved.gateway_from ~= "dhcp" then
+    return nil, "gateway_from is dhcp or own, not " .. tostring(saved.gateway_from)
+  end
+
+  if dns_from == "own" then
+    local list, why = ipv4.dns_list(saved.dns)
+
+    if not list then return nil, why end
+
+    out.dns = list
+  end
+
+  return out
 end
 
 return ipv4

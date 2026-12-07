@@ -15,6 +15,13 @@
  *   - and the time a 1920x1080 frame takes each way, printed, because the
  *     vector path exists to be faster and a test is where that is seen.
  *
+ * **And unpacking, the way back** (`gfx_unpack_row`, Remote Screen's,
+ * `docs/screens.md` step 2): every row width to 40 in every format, the
+ * vector loop against the scalar; a packed row unpacked is the row itself,
+ * opaque, in every format of eight-bit channels; and every value of a
+ * five- and a six-bit channel comes back as `round(c * 255 / max)`, its
+ * ends 0 and 255.
+ *
  * Built twice, as `tools/test_yuv.c` is: natively, which is NEON on this
  * Mac, and `-arch x86_64`, which Rosetta runs as SSE2.
  */
@@ -95,6 +102,70 @@ static void check_rows(const char *name, struct gfx_pack_format f)
     }
 }
 
+static void check_unpack(const char *name, struct gfx_pack_format f)
+{
+    uint32_t src[40], vector[44], scalar[44];
+    uint8_t packed[40 * 4 + 16];
+    unsigned width, i, per = f.bpp / 8;
+    int eight = f.rmax == 255 && f.gmax == 255 && f.bmax == 255;
+
+    checks++;
+
+    for (width = 0; width <= 40; width++) {
+        for (i = 0; i < width; i++) src[i] = next() | 0xFF000000u;
+        for (i = 0; i < width * per; i++) packed[i] = (uint8_t)next();
+
+        for (i = 0; i < 44; i++) vector[i] = scalar[i] = 0xAAAAAAAAu;
+
+        gfx_unpack_row(packed, vector, width, &f);
+        gfx_unpack_row_scalar(packed, scalar, width, &f);
+
+        if (memcmp(vector, scalar, sizeof(vector)) != 0) {
+            failures++;
+            printf("FAIL: %s, unpacking a row of %u: the vector loop and the scalar "
+                   "one differ\n", name, width);
+            return;
+        }
+
+        if (eight) {
+            gfx_pack_row(src, packed, width, &f);
+            gfx_unpack_row(packed, vector, width, &f);
+
+            if (memcmp(vector, src, width * 4) != 0) {
+                failures++;
+                printf("FAIL: %s, a row of %u packed and unpacked is not itself\n",
+                       name, width);
+                return;
+            }
+        }
+    }
+}
+
+static void check_widening(void)
+{
+    struct gfx_pack_format f = { 16, false, 31, 63, 31, 11, 5, 0 };
+    uint32_t c;
+
+    checks++;
+
+    for (c = 0; c <= 63; c++) {
+        uint32_t v = (c & 31u) << 11 | c << 5 | (c & 31u);
+        uint32_t p = gfx_unpack_pixel(v, &f);
+        uint32_t r = ((c & 31u) * 255u * 2u + 31u) / 62u, g = (c * 255u * 2u + 63u) / 126u;
+
+        if (p != (0xFF000000u | r << 16 | g << 8 | r)) {
+            failures++;
+            printf("FAIL: 565's %u came back as %08x, not round(c * 255 / max)\n", c, p);
+            return;
+        }
+    }
+
+    if (gfx_unpack_pixel(0xFFFFu, &f) != 0xFFFFFFFFu || gfx_unpack_pixel(0, &f) != 0xFF000000u) {
+        failures++;
+        printf("FAIL: 565's ends are not black and white\n");
+    }
+}
+
 static void time_frame(const char *name, struct gfx_pack_format f)
 {
     enum { W = 1920, H = 1080 };
@@ -141,7 +212,10 @@ int main(void)
 
     for (i = 0; i < sizeof(formats) / sizeof(formats[0]); i++) {
         check_rows(formats[i].name, formats[i].f);
+        check_unpack(formats[i].name, formats[i].f);
     }
+
+    check_widening();
 
     if (failures) {
         printf("FAIL: %d of %d checks on packing pixels for a viewer\n",
@@ -151,7 +225,8 @@ int main(void)
 
     printf("PASS: %d checks on packing pixels for a viewer (dividing by 255 in "
            "the lanes for every channel and largest value, and every row "
-           "width to 40 in %u formats, the vector loop against the scalar)\n",
+           "width to 40 in %u formats, the vector loop against the scalar, "
+           "packing and unpacking)\n",
            checks, (unsigned)(sizeof(formats) / sizeof(formats[0])));
 
     time_frame(formats[0].name, formats[0].f);

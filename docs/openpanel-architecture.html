@@ -1,0 +1,187 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  The Open and Save panel, and what it stands on, as one picture: the
+  applications on top, the panel's Lua libraries in the application's own
+  process with Tracker's file view and sidebar shared, the C kits beneath
+  them, the servers, and Nebula at the bottom. Its busiest path - a folder of
+  10,000 files listed and scrolled, and the preview following the
+  selection - drawn through it (P). Drawn on 6 December 2026, before any of
+  it is built; `docs/openpanel.md` is the argument and `docs/openpanel.html`
+  the sheets.
+
+  Rendered to docs/openpanel-architecture.png by headless Chrome at twice
+  its size, as docs/stack.png is:
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+      --disable-gpu --screenshot=docs/openpanel-architecture.png \
+      --window-size=1400,H --hide-scrollbars --force-device-scale-factor=2 \
+      file:///Users/diego/Code/kosmos/docs/openpanel-architecture.html
+
+  where H is the page's height, which the script at the end puts in the
+  title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kosmos Open and Save panel architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --kit: #fdeee6; --kit-line: #eab89c; --kit-ink: #7a3412;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --grown: #0f8a6a; --agreed: #8a5cc7; --path: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 390px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code, td code, li code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .grown { border-color: var(--grown) !important; border-style: dashed !important; }
+  .agreed { border-color: var(--agreed) !important; border-style: dotted !important; border-width: 2px !important; }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.g { background: var(--grown); }
+  .tag.a { background: var(--agreed); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .kit { background: var(--kit); border-color: var(--kit-line); } .kit h2 { color: var(--kit-ink); } .kit .box { border-color: var(--kit-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .p { color: var(--path); font: 600 13px "Plex Mono", monospace; }
+  .apps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .apps span { font-size: 12.5px; background: #fff; border: 1px solid var(--app-line); border-radius: 6px; padding: 1px 7px; color: var(--app-ink); }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 24px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 40%; }
+  .side .note { font-size: 13px; color: var(--dim); margin-top: 6px; }
+  .proc { position: absolute; top: 14px; right: 18px; font-size: 12px; color: var(--lua-ink); }
+</style>
+</head>
+<body>
+<h1>The Open and Save panel - what it stands on</h1>
+<p class="sub">One sheet for every application that opens or saves. It runs in the application's own process and is the thinnest layer there is: its file view and its sidebar are Tracker's, moved into libraries both use; its preview is Quick Look's; its search is the index <code>search.md</code> agreed. What is new underneath is one call that lists a folder into a region, and a C kit that sorts it.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new</span>
+  <span><i style="border-color:var(--grown);background:#fff;border-style:dashed"></i>existing, grown</span>
+  <span><i style="border-color:var(--agreed);background:#fff;border-style:dotted;border-width:2px"></i>agreed in search.md, not built</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--kit-line);background:var(--kit)"></i>C kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="p">P</span><span>10,000 files listed, scrolled, previewed</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr">
+        <div class="box"><b>Every application that opens or saves</b><p><code>win:open{}</code>, <code>win:save{}</code>, <code>win:choose_folder{}</code>, handed <code>chosen</code>: a path or paths, the format, the tags. Types from its own <code>kosmos: opens</code> line.</p>
+          <div class="apps"><span>Write</span><span>Text Editor</span><span>IDE</span><span>Photo Viewer</span><span>PDF Viewer</span><span>Reader</span><span>Mail</span><span>JetSki</span><span>Video</span><span>Servers</span><span>Preferences</span><span>Cafesa3D</span><span>SNES</span><span>...17 files</span></div></div>
+        <div class="box grown"><span class="tag g">GROWN</span><b>Tracker</b><p>stands on the same file view and sidebar it gave up; gains Columns and Recents with the panel</p></div>
+      </div>
+    </div>
+
+    <div class="layer lua"><h2>Lua libraries</h2><span class="proc">in the application's own process</span>
+      <div class="row" style="grid-template-columns:repeat(3,1fr)">
+        <div class="box new"><span class="tag">NEW</span><b>filepanel.lua</b><p>the sheet: Open, Save compact and expanded, Choose a Folder; the foot, Show, Replace, recent folders. Replaces <code>panel.lua</code> <span class="p">P1</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>fileview.lua</b><p>Tracker's file pane, moved: List, Icons, Columns; choosing many, type-ahead, sort, rename in place, drag <span class="p">P5</span></p></div>
+        <div class="box grown"><span class="tag g">GROWN</span><b>sidebar.lua</b><p>Tracker's rows moved in: Recents, Places, pinned, Drives, Network; one list for both</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:repeat(4,1fr);margin-top:10px">
+        <div class="box grown"><span class="tag g">GROWN</span><b>preview.lua</b><p>Quick Look's; text added; facts at once, the picture after <span class="p">P6</span></p></div>
+        <div class="box grown"><span class="tag g">GROWN</span><b>ui.lua</b><p><code>ui.sheet</code>, the three <code>win:</code> calls, a second worker for previews</p></div>
+        <div class="box"><b>recentdocs.lua, prefs.lua</b><p>recent folders per application; Recents across them; size, view, sort</p></div>
+        <div class="box"><b>filetypes.lua, places.lua</b><p>kinds, icons, what an app opens; places and pins</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr;margin-top:10px">
+        <div class="box"><b>namespace kit: <code>fs.rows</code></b><p>asks a server for <code>ROWS</code>; for one that has none yet, <code>list</code> and <code>getattr</code> packed into the same records <span class="p">P2</span></p></div>
+        <div class="box agreed"><span class="tag a">AGREED</span><b>index.lua - the Index Kit</b><p><code>index.ask</code>, <code>index.hold</code>: This Folder or Home; answers in a region</p></div>
+      </div>
+    </div>
+
+    <div class="layer kit"><h2>C kits</h2><span class="proc" style="color:var(--kit-ink)">the same process</span>
+      <div class="row" style="grid-template-columns:repeat(4,1fr)">
+        <div class="box new"><span class="tag">NEW</span><b>Folder Kit</b><p><code>/Kosmos/Kits/folder</code>: a userdata over the rows' region; sort, filter, type-ahead; Lua reads only rows on screen <span class="p">P4</span></p></div>
+        <div class="box agreed"><span class="tag a">AGREED</span><b>fold.c</b><p>case and accents, one rule for sort, type-ahead and search</p></div>
+        <div class="box"><b>Picture Kit, PDF Kit</b><p>thumbnails, a picture, a PDF's first page, decoded on the preview worker</p></div>
+        <div class="box"><b>Media Kit</b><p>a song's cover, a film's first frame</p></div>
+      </div>
+    </div>
+
+    <div class="layer srv"><h2>Servers</h2>
+      <div class="row" style="grid-template-columns:repeat(4,1fr)">
+        <div class="box grown"><span class="tag g">GROWN</span><b>diskfs</b><p><code>DISK_OP_ROWS</code>: a folder's records and names into the caller's region, one call <span class="p">P3</span></p></div>
+        <div class="box agreed"><span class="tag a">AGREED</span><b>indexd</b><p>names, attributes and words of <code>/Home</code>; held answers pulse</p></div>
+        <div class="box"><b>folderwatch</b><p>pulses the sheet when the folder it shows changes</p></div>
+        <div class="box"><b>window manager</b><p>composes the window and its sheet; a file dragged in from Tracker</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr;margin-top:10px">
+        <div class="box"><b>ramfs, drives, smbfs, ntfs</b><p><code>/Temporary</code>, <code>/Drives</code>, <code>/Network</code>: through the namespace kit's fallback until each answers <code>ROWS</code> itself</p></div>
+      </div>
+    </div>
+
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr"><div class="box"><b>threads, address spaces, IPC, capabilities</b><p>the rows' region shared by <code>diskfs</code> and the application; the window's surface; the workers' threads in the application's process</p></div></div>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="card"><h3>P - a folder of 10,000 files</h3>
+      <ol>
+        <li><b>P1</b> A press on the folder: the row lights, the trail changes and the list says "Opening…", from what the sheet knows.</li>
+        <li><b>P2</b> On the listing worker, <code>fs.rows</code> asks <code>diskfs</code> once, with the panel's region.</li>
+        <li><b>P3</b> <code>diskfs</code> writes 10,000 records and names, from its cached folder blocks: about 30 ms under QEMU, where 10,001 calls took seconds.</li>
+        <li><b>P4</b> The Folder Kit sorts the region by folded name, folders first: about 2 ms on real cores. No Lua table of 10,000 rows is made.</li>
+        <li><b>P5</b> The file view reads the 20 to 30 rows on screen and draws; scrolling reads one row as it comes into view.</li>
+        <li><b>P6</b> The selection's facts are drawn at once; its picture or page is decoded on the preview worker and lent by name, so held arrows never wait on it.</li>
+      </ol>
+      <p class="note">Estimates, to be measured in O3. Target: the first screen within 100 ms of the press under QEMU, 30 on the M700.</p>
+    </div>
+    <div class="card"><h3>What crosses where</h3>
+      <table>
+        <tr><td>A folder's rows</td><td>a region, one <code>ROWS</code> call</td></tr>
+        <tr><td>Search answers</td><td>the Index Kit's region</td></tr>
+        <tr><td>Previews, thumbnails</td><td>surfaces, lent by name</td></tr>
+        <tr><td>A folder changed</td><td>a pulse from folderwatch</td></tr>
+        <tr><td>A file dragged in</td><td>the window manager's drag</td></tr>
+        <tr><td>The file chosen</td><td><code>chosen</code>, a table, in the process</td></tr>
+        <tr><td>Size, view, recents</td><td>settings files, <code>prefs.lua</code></td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>C or Lua</h3>
+      <table>
+        <tr><td>The sheet, the view, the sidebar, the preview</td><td>Lua - layout and choosing</td></tr>
+        <tr><td>Sorting, filtering, folding rows</td><td>C, the Folder Kit - a loop over bytes</td></tr>
+        <tr><td><code>ROWS</code></td><td>C, in <code>diskfs</code></td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>Capabilities</h3>
+      <p style="font-size:14px">The panel shows what the application's namespace reaches, which today is all of <code>/Home</code>. A powerbox - the panel in a process of its own, handing back a door to one file - waits for programs started without <code>/Home</code> and for <code>diskfs</code> doors minted at run time. <code>chosen</code> is shaped so no application changes when it comes.</p>
+    </div>
+  </div>
+</div>
+<script>document.title = document.title + " - " + document.body.scrollHeight;</script>
+</body>
+</html>

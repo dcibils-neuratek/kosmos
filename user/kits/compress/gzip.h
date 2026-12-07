@@ -105,4 +105,28 @@ int kosmos_gunzip_feed(struct gunzip_stream *s, const uint8_t *src, size_t len,
  * would say it. */
 int kosmos_gunzip_end(struct gunzip_stream *s);
 
+/*
+ * **A zlib stream that goes on, read as it arrives** (`docs/screens.md`
+ * step 2): VNC's ZRLE, whose one zlib stream runs for the whole connection
+ * and is flushed (`Z_SYNC_FLUSH`) after each rectangle - so every piece fed
+ * here comes out whole, and the stream never ends. The other half of
+ * `compress.zstream`'s deflate (`zsync.c`), and the same inflater as
+ * everything above, with its two bytes of header checked by `tinfl`.
+ */
+struct zlib_stream {
+    struct gunzip_work work;
+    size_t             window_at;
+    int                result;      /* how it failed, once it has */
+    size_t             out;         /* bytes put, the whole stream */
+};
+
+void kosmos_zlib_begin(struct zlib_stream *s);
+
+/* The next `len` bytes, their output put as it comes. `GUNZIP_WHOLE` while
+ * nothing has gone wrong, the failure otherwise - and every call after. A
+ * stream that ends (a final block) has ended: more bytes are refused as
+ * `GUNZIP_BAD_DATA`. */
+int kosmos_zlib_feed(struct zlib_stream *s, const uint8_t *src, size_t len,
+                     gunzip_put put, void *user);
+
 #endif

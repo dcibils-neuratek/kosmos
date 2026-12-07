@@ -49373,3 +49373,36 @@ shipped client found with nothing in the settings, and, its control, a
 provider with no client at all still saying so; 28 of 28, and the host
 suite passes. The first sign-in against Microsoft's real servers is the
 M700's.
+
+## 18.1197 Paint's pictures, Remote Screen, Network's switches and What's New (0.12.293)
+
+Five lanes folded. **Paint P2-P3** with the Picture Kit, skcms for colour
+profiles and libtiff (`x86-paint`, `test_picture.c`, `test_paintdoc.lua`).
+**Remote Screen** (`docs/screens.md`), a VNC client on `rfb.lua` with
+ZRLE and Raw (`x86-screens`, `test_rfb.lua`). **Network's switches**:
+Ethernet and the VPN turned off and on, DHCP or a typed address, and the
+link's speed and duplex on the adapter (`NET_OP_LINK`, `NET_OP_IFCONFIG`;
+`x86-netsettings`). **What's New** redesigned on a changes format of
+kinds and headlines (`changes.lua`, `test_changes.lua`, `x86-welcome`).
+And the desktop: Welcome's icon on it, the cheat sheet gone from it and
+deleted where an older Tracker wrote it (`run_screenshot.py` checks both).
+`make tidy`, and every stick, now delete older development sticks.
+
+The first gate failed 11 of 220. Fixed:
+- `x86-netsettings` and `x86-wifi`: net.c's first settings went to an
+  interface that was not the one in use. After the fix all five network
+  suites pass.
+- `x86-screens`: the suite found the picture by its marker row, which
+  both windows show. On 1920x1080 they sit apart, so it compared the
+  wrong one. It now keeps the place that differs least; 38 checks.
+- `host`, `host-llmvk` and `x86-usb-2`: the LLM models in `build/models`
+  had been deleted. The tiny phi-2 models (`make llm-tiny`) are back;
+  phi-2 and Qwen are not, and `host-llmvk`'s Qwen checks now skip when
+  their model is absent, as `host-llm-*` already did.
+- `host`'s type scale: Remote Screen and Welcome rounded two corners each
+  by numbers of their own; now the theme's.
+
+`x86-btapp`, `x86-glass`, `x86-record-screen` and `arm-sandbox` passed on
+the rerun. `x86-clipboard-1` failed four runs in a row, Control-V for
+wmlatency landing in Solar System as it opened - the race of 0.12.278
+onwards, now looked at in a lane rather than rerun.

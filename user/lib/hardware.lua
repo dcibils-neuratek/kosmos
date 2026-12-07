@@ -309,4 +309,27 @@ function hardware.audio(bus)
   return driven, undriven
 end
 
+
+--
+-- **A cable's link in a person's words** (6 December 2026; Diego: "1000
+-- Mbps, full duplex", "100 Mbps, half duplex", or "No link" when the cable
+-- is out), from `fs.net_info`'s `wired_link` - what the card's driver
+-- wrote in its ring. A driver that says its link and not its speed is
+-- "Connected"; one that says nothing at all is nil, and nothing is shown.
+--
+function hardware.link_words(link)
+  if type(link) ~= "table" or link.state == "none" then return nil end
+  if link.state == "down" then return "No link" end
+
+  local mbps = math.tointeger(link.mbps) or 0
+
+  if mbps <= 0 then return link.state == "up" and "Connected" or nil end
+
+  local speed = mbps >= 1000 and mbps % 1000 == 0 and ((mbps // 1000) .. " Gbps") or (mbps .. " Mbps")
+
+  if mbps == 1000 then speed = "1000 Mbps" end
+
+  return link.duplex and (speed .. ", " .. link.duplex .. " duplex") or speed
+end
+
 return hardware

@@ -327,7 +327,11 @@ def lua_uses(rel):
                 break
             m = _IMAGE.match(line)
             if m:
-                got = resolve(os.path.basename(m.group(1))) or project_c(rel, m.group(1))
+                # A system image is named bare - `image media`, `image webkit`
+                # (`IMAGES.SYSTEM` in init.lua) - and is the kit of its name.
+                named = os.path.basename(m.group(1))
+                got = (resolve(named) or (resolve(named + ".elf") if "." not in named else None)
+                       or project_c(rel, m.group(1)))
                 if got:
                     targets.extend(got)
                 else:

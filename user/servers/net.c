@@ -469,6 +469,8 @@ static struct {
         uint32_t xid;               /* this conversation's, in every message */
         struct net_addr offered;
         struct net_addr server;
+        struct net_addr router;     /* what the lease said, before an */
+        struct net_addr dns;        /* interface's own (`iface_own`) */
         uint32_t lease;             /* seconds */
         uint64_t next_at;           /* counter: ask again */
         uint64_t renew_at;          /* counter: half the lease */
@@ -547,7 +549,23 @@ static struct {
         long     life;
 
     } tun;
+
+    /*
+     * **Each interface's settings, and the cable turned off**
+     * (`NET_OP_IFCONFIG`, `NET_OP_LINK`, 6 December 2026). `conf` is the
+     * cable's and the radio's, `NET_IFACE_x - 1`; `iface` the one whose
+     * settings were last applied; `off` a bit an interface, only the
+     * cable's ever set; and `told` whether anybody has said how this
+     * machine has its address yet - until then nothing is applied, as a
+     * stack before any of this applied nothing until init asked.
+     */
+    struct net_ifconf conf[NET_IFACES];
+    unsigned iface;
+    uint32_t off;
+    bool     told;
 } net;
+
+#define OFF_WIRED  (1u << (NET_IFACE_WIRED - 1u))
 
 /*------------------------------------------------------------------------
  * The tables, grown as they fill.
@@ -886,6 +904,7 @@ struct wire_at {
     bool              lost;             /* its driver went; attaching again */
     uint32_t          mtu;
     uint8_t           mac[6];
+    bool              radio;            /* `ETH_KIND_RADIO`: not a cable */
     uint64_t          looked_at;        /* counter, the last SEND */
 };
 
@@ -949,10 +968,20 @@ static void wire_empty(struct eth_ring *r)
     }
 }
 
+/* A cable, while the cable is turned off (`NET_OP_LINK`): held, and let
+ * go of everything that arrives on it, and never chosen. */
+static bool wire_off(unsigned i)
+{
+    return (net.off & OFF_WIRED) != 0 && !wire.at[i].radio;
+}
+
 static bool wire_carries(unsigned i)
 {
-    return wire.at[i].attached && wire.at[i].ring->link != ETH_LINK_DOWN;
+    return wire.at[i].attached && !wire_off(i) && wire.at[i].ring->link != ETH_LINK_DOWN;
 }
+
+static void iface_apply(void);
+static unsigned iface_now(void);
 
 /*
  * **Which wire frames go through**: the first that carries anything, and
@@ -975,12 +1004,12 @@ static void wire_choose(void)
         }
     }
 
-    if (best < 0 && was >= 0 && wire.at[was].attached) {
+    if (best < 0 && was >= 0 && wire.at[was].attached && !wire_off((unsigned)was)) {
         best = was;
     }
 
     for (i = 0; i < wire.count && best < 0; i++) {
-        if (wire.at[i].attached) {
+        if (wire.at[i].attached && !wire_off(i)) {
             best = (int)i;
         }
     }
@@ -1003,7 +1032,17 @@ static void wire_choose(void)
                                              : wire.at[best].mtu;
     memcpy(net.mac, wire.at[best].mac, sizeof(net.mac));
 
+    /*
+     * The first wire, or the same one back after its driver went: the
+     * address stands, as it did - unless the interface is another than
+     * the one whose settings were last applied, which is a stack started
+     * again finding its wire, or the cable turned on again.
+     */
     if (was < 0) {
+        if (iface_now() != net.iface) {
+            iface_apply();
+        }
+
         return;
     }
 
@@ -1012,12 +1051,22 @@ static void wire_choose(void)
     say_dec(&line, (unsigned)best + 1u);
     say_text(&line, " now; wire ");
     say_dec(&line, (unsigned)was + 1u);
-    say_text(&line, wire.at[was].attached ? " carries nothing" : " is gone");
+    say_text(&line, wire_off((unsigned)was) ? " is turned off"
+                    : wire.at[was].attached ? " carries nothing" : " is gone");
     say_send(net.console, &line);
 
     memset(net.arp, 0, sizeof(net.arp));
 
-    if (net.dhcp.on) {
+    /*
+     * A move between two wires is a move between two networks, most
+     * likely, so the interface's own settings are applied again: an
+     * address asked for again by DHCP, or the one given for it. With
+     * nothing said for any interface yet, as before: DHCP asked again if
+     * it was being asked, and an address given kept.
+     */
+    if (net.told) {
+        iface_apply();
+    } else if (net.dhcp.on) {
         memset(&net.address, 0, sizeof(net.address));
         net.configured = false;
         dhcp_start();
@@ -1136,6 +1185,7 @@ static bool wire_attach(void)
 
         w->attached = true;
         w->looked_at = kosmos_ticks();
+        w->radio = rep.kind == ETH_KIND_RADIO;
         w->mtu = rep.mtu;
         memcpy(w->mac, rep.mac, sizeof(w->mac));
 
@@ -1226,7 +1276,10 @@ static bool send_frame(const uint8_t *dst, uint16_t type,
         return wire_ask(ETH_OP_SEND, -1, &rep);
     }
 
-    if (kosmos_net_send(net.frame, ETH_HEADER + length) != 0) {
+    /* The kernel's card is a cable, and turned off sends nothing; a
+     * machine whose wires are drivers' has no kernel card to send through. */
+    if (wire.count > 0 || (net.off & OFF_WIRED) != 0
+        || kosmos_net_send(net.frame, ETH_HEADER + length) != 0) {
         counted.dropped_out++;
         return false;
     }
@@ -2335,6 +2388,8 @@ static void dhcp_tick(void)
     }
 }
 
+static void iface_own(void);
+
 static void dhcp_receive(const uint8_t *m, unsigned length)
 {
     unsigned type = 0, i;
@@ -2418,6 +2473,8 @@ static void dhcp_receive(const uint8_t *m, unsigned length)
         net.netmask = mask;
         net.gateway = router;
         net.dns = dns;
+        net.dhcp.router = router;
+        net.dhcp.dns = dns;
         net.configured = true;
         net.addressed_by = NET_ADDRESS_LEASED;
         net.dhcp.lease = lease;
@@ -2426,6 +2483,7 @@ static void dhcp_receive(const uint8_t *m, unsigned length)
         net.dhcp.tries = 0;
         net.dhcp.renew_at = now + net.hz * (uint64_t)(lease / 2u);
         net.dhcp.ends_at = now + net.hz * (uint64_t)lease;
+        iface_own();
 
         (void)arp_ask(&net.gateway);
 
@@ -4238,6 +4296,11 @@ static void drain(void)
             got = (long)bytes;
         } else {
             got = kosmos_net_recv(net.frame, sizeof(net.frame));
+
+            /* The kernel's card turned off: what arrives is let go. */
+            if (got >= (long)ETH_HEADER && (net.off & OFF_WIRED) != 0) {
+                continue;
+            }
         }
 
         if (got < (long)ETH_HEADER) {
@@ -4463,6 +4526,278 @@ static void kept_how(uint32_t how)
     }
 }
 
+/*------------------------------------------------------------------------
+ * Each interface's own settings, and the cable turned off
+ * (`NET_OP_IFCONFIG`, `NET_OP_LINK`).
+ *----------------------------------------------------------------------*/
+
+/* The interface frames go through: the kernel's card is a cable; a
+ * driver's wire is a cable unless it said it is a radio. */
+static unsigned iface_now(void)
+{
+    if (wire.count == 0) {
+        return net.has_card && (net.off & OFF_WIRED) == 0 ? NET_IFACE_WIRED
+                                                          : NET_IFACE_NONE;
+    }
+
+    if (wire.active < 0) {
+        return NET_IFACE_NONE;
+    }
+
+    return wire.at[wire.active].radio ? NET_IFACE_RADIO : NET_IFACE_WIRED;
+}
+
+static const struct net_ifconf *iface_conf(unsigned iface)
+{
+    if (iface < 1u || iface > NET_IFACES || (net.conf[iface - 1u].flags & NET_IF_SET) == 0) {
+        return NULL;
+    }
+
+    return &net.conf[iface - 1u];
+}
+
+static const char *iface_name(unsigned iface)
+{
+    return iface == NET_IFACE_WIRED ? "the cable" : iface == NET_IFACE_RADIO ? "the radio" : "nothing";
+}
+
+/*
+ * **What the interface's own settings say over what the network said**:
+ * its router and its DNS servers, when it has its own - with a lease, as
+ * with an address given. The first DNS server is the one asked.
+ */
+static void iface_own(void)
+{
+    const struct net_ifconf *c = iface_conf(iface_now());
+
+    if (net.addressed_by != NET_ADDRESS_LEASED) {
+        return;
+    }
+
+    net.gateway = net.dhcp.router;
+    net.dns = net.dhcp.dns;
+
+    if (c != NULL && (c->flags & NET_IF_OWN_GATEWAY) != 0) {
+        memcpy(net.gateway.byte, c->gateway, 4);
+    }
+
+    if (c != NULL && (c->flags & NET_IF_OWN_DNS) != 0 && c->dns_count > 0) {
+        memcpy(net.dns.byte, c->dns[0], 4);
+    }
+}
+
+/* No address, on no interface: what nothing carrying anything means. */
+static void address_forget(void)
+{
+    memset(&net.address, 0, sizeof(net.address));
+    memset(&net.netmask, 0, sizeof(net.netmask));
+    memset(&net.gateway, 0, sizeof(net.gateway));
+    memset(&net.dns, 0, sizeof(net.dns));
+    memset(net.arp, 0, sizeof(net.arp));
+    net.configured = false;
+    net.addressed_by = NET_ADDRESS_NONE;
+}
+
+/*
+ * **The settings of the interface in use, applied**: when the interface
+ * frames go through changes, when its settings change, and when the cable
+ * is turned off or on. None in use: the address forgotten and DHCP
+ * stopped. An interface with nothing said for it asks DHCP, which is what
+ * every network this machine joins expects. An address from the boot
+ * (`opt/kosmos/net_address`) stands whatever is said.
+ */
+static void iface_apply(void)
+{
+    unsigned now = iface_now();
+    const struct net_ifconf *c = iface_conf(now);
+    struct say_line line;
+
+    net.iface = now;
+
+    if (net.fixed || !net.told) {
+        return;
+    }
+
+    say_begin(&line);
+    say_text(&line, "net: ");
+
+    if (now == NET_IFACE_NONE) {
+        address_forget();
+        net.dhcp.on = false;
+        say_text(&line, "no interface carries anything; the address is forgotten");
+        say_send(net.console, &line);
+        return;
+    }
+
+    if (c != NULL && (c->flags & NET_IF_MANUAL) != 0) {
+        struct net_addr address, netmask, gateway, dns;
+
+        memcpy(address.byte, c->address, 4);
+        memcpy(netmask.byte, c->netmask, 4);
+        memcpy(gateway.byte, c->gateway, 4);
+        memset(&dns, 0, sizeof(dns));
+
+        if ((c->flags & NET_IF_OWN_DNS) != 0 && c->dns_count > 0) {
+            memcpy(dns.byte, c->dns[0], 4);
+        }
+
+        memset(net.arp, 0, sizeof(net.arp));
+        configure_given(&address, &netmask, &gateway, &dns);
+        say_text(&line, iface_name(now));
+        say_text(&line, "'s address by hand: ");
+        say_addr(&line, &net.address);
+        say_text(&line, ", router ");
+        say_addr(&line, &net.gateway);
+        say_text(&line, ", DNS ");
+        say_addr(&line, &net.dns);
+        say_send(net.console, &line);
+        return;
+    }
+
+    address_forget();
+    dhcp_start();
+    say_text(&line, iface_name(now));
+    say_text(&line, "'s address by DHCP; asking");
+    say_send(net.console, &line);
+}
+
+/*
+ * **The cable's link, as its driver said it** (`ethring.h`): the cable in
+ * use, else the first cable held. The kernel's card says nothing of it.
+ */
+static void wired_said(struct net_reply *r)
+{
+    int at = -1;
+    unsigned i;
+
+    for (i = 0; i < wire.count; i++) {
+        if (wire.at[i].attached && !wire.at[i].radio && (at < 0 || (int)i == wire.active)) {
+            at = (int)i;
+        }
+    }
+
+    if (at < 0) {
+        r->wired_link = wire.count == 0 && net.has_card ? NET_WIRED_UNSAID : NET_WIRED_NONE;
+        return;
+    }
+
+    {
+        const struct eth_ring *ring = wire.at[at].ring;
+        uint32_t link = ring->link, duplex = ring->link_duplex;
+
+        r->wired_link = link == ETH_LINK_UP ? NET_WIRED_UP
+                      : link == ETH_LINK_DOWN ? NET_WIRED_DOWN : NET_WIRED_UNSAID;
+        r->wired_mbps = link == ETH_LINK_DOWN ? 0u : ring->link_mbps;
+        r->wired_duplex = duplex == ETH_DUPLEX_FULL ? NET_DUPLEX_FULL
+                        : duplex == ETH_DUPLEX_HALF ? NET_DUPLEX_HALF : NET_DUPLEX_UNSAID;
+    }
+}
+
+/* Kept for a stack started after this one. */
+static void iface_keep(void)
+{
+    if (net_kept != NULL) {
+        net_kept->off = net.off;
+        memcpy(net_kept->conf, net.conf, sizeof(net_kept->conf));
+    }
+}
+
+/* `NET_OP_IFCONFIG`: an interface's settings, checked and taken. */
+static uint32_t iface_config(const struct net_request *req)
+{
+    struct net_ifconf c;
+    static const uint8_t none[4] = { 0, 0, 0, 0 };
+
+    if (req->handle < 1u || req->handle > NET_IFACES || (req->flags & ~NET_IF_ALL) != 0
+        || req->length > NET_DNS_MAX * 4u || req->length % 4u != 0) {
+        return NET_ERR_BAD_OP;
+    }
+
+    memset(&c, 0, sizeof(c));
+
+    if ((req->flags & NET_IF_SET) != 0) {
+        c.flags = req->flags;
+        memcpy(c.address, req->address.byte, 4);
+        memcpy(c.netmask, req->netmask.byte, 4);
+        memcpy(c.gateway, req->gateway.byte, 4);
+        c.dns_count = req->length / 4u;
+        memcpy(c.dns, req->payload, req->length);
+
+        /* An address by hand is an address and a mask; a router of their
+         * own, or DNS servers of their own, are at least one. */
+        if (((c.flags & NET_IF_MANUAL) != 0
+             && (memcmp(c.address, none, 4) == 0 || memcmp(c.netmask, none, 4) == 0))
+            || ((c.flags & NET_IF_OWN_GATEWAY) != 0 && memcmp(c.gateway, none, 4) == 0)
+            || ((c.flags & NET_IF_OWN_DNS) != 0 && c.dns_count == 0)) {
+            return NET_ERR_BAD_ADDRESS;
+        }
+    }
+
+    {
+        bool was_auto = (net.conf[req->handle - 1u].flags & NET_IF_MANUAL) == 0;
+        bool first = !net.told;
+        bool again = !(was_auto && (c.flags & NET_IF_MANUAL) == 0 && net.told && net.dhcp.on);
+
+        net.conf[req->handle - 1u] = c;
+        net.told = true;
+        iface_keep();
+
+        /*
+         * DHCP before and after: the lease stands, and only its router and
+         * DNS servers are chosen again. Otherwise applied whole. And the
+         * first settings the stack is told - init's, at boot - apply to
+         * whatever it is using, whichever interface they name: a radio
+         * held before init spoke is otherwise never asked through, since
+         * holding it applied nothing while nothing had been said.
+         */
+        if (first) {
+            iface_apply();
+        } else if (iface_now() == req->handle) {
+            if (again) {
+                iface_apply();
+            } else {
+                iface_own();
+            }
+        }
+    }
+
+    return NET_OK;
+}
+
+/* `NET_OP_LINK`: the cable off or on. The radio is `wifid`'s to turn. */
+static uint32_t iface_link(const struct net_request *req)
+{
+    bool off = (req->flags & NET_LINK_ON) == 0;
+    struct say_line line;
+
+    if (req->handle != NET_IFACE_WIRED || (req->flags & ~NET_LINK_ON) != 0) {
+        return NET_ERR_BAD_OP;
+    }
+
+    if (off == ((net.off & OFF_WIRED) != 0)) {
+        return NET_OK;
+    }
+
+    net.off = off ? (net.off | OFF_WIRED) : (net.off & ~OFF_WIRED);
+    iface_keep();
+
+    say_begin(&line);
+    say_text(&line, off ? "net: the cable turned off" : "net: the cable turned on");
+    say_send(net.console, &line);
+
+    /* A wire chosen again - which applies the settings when it moves - and
+     * the rest here: the kernel's card, and no wire left at all. */
+    if (wire.count > 0) {
+        wire_choose();
+    }
+
+    if (iface_now() != net.iface) {
+        iface_apply();
+    }
+
+    return NET_OK;
+}
+
 static void serve(const struct message *msg, uint64_t sender)
 {
     struct net_request req;
@@ -4524,16 +4859,41 @@ static void serve(const struct message *msg, uint64_t sender)
         reply.lease_seconds = net.addressed_by == NET_ADDRESS_LEASED
                               ? net.dhcp.lease : 0;
         reply.lease_from    = net.dhcp.server;
+        reply.iface         = iface_now();
+        reply.off           = net.off;
+        wired_said(&reply);
+        memcpy(reply.conf, net.conf, sizeof(reply.conf));
+
+        if (net.addressed_by == NET_ADDRESS_LEASED) {
+            uint64_t now = kosmos_ticks();
+
+            reply.lease_left_seconds = now < net.dhcp.ends_at
+                                       ? (uint32_t)((net.dhcp.ends_at - now) / net.hz) : 0u;
+        }
 
         answer(sender, &reply);
         return;
 
+    case NET_OP_LINK:
+        reply.status = iface_link(&req);
+        answer(sender, &reply);
+        return;
+
+    case NET_OP_IFCONFIG:
+        reply.status = iface_config(&req);
+        answer(sender, &reply);
+        return;
+
     case NET_OP_DHCP:
-        /* Not over an address the machine was booted with. */
+        /* Not over an address the machine was booted with. Asked again
+         * with a lease held, this is Renew Lease: the address is kept
+         * while the network is asked. */
         if (!net.fixed) {
             dhcp_start();
             kept_how(NET_KEPT_DHCP);
         }
+
+        net.told = true;
 
         reply.status = NET_OK;
         answer(sender, &reply);
@@ -4542,6 +4902,7 @@ static void serve(const struct message *msg, uint64_t sender)
     case NET_OP_CONFIG:
         configure_given(&req.address, &req.netmask, &req.gateway, &req.dns);
         kept_how(NET_KEPT_GIVEN);
+        net.told = true;
         reply.status = NET_OK;
         answer(sender, &reply);
         return;
@@ -5996,7 +6357,36 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
         say_send(console, &line);
     }
 
-    if (net_kept != NULL && net_kept->epoch > 0 && !net.fixed) {
+    /*
+     * **And each interface's settings, and the cable off, if it was**
+     * (`NET_OP_IFCONFIG`, `NET_OP_LINK`): applied now for the kernel's
+     * card, and as the first wire attaches for a driver's (`wire_choose`).
+     * A stack before any of them was said follows how the address was had.
+     */
+    if (net_kept != NULL && net_kept->epoch > 0) {
+        unsigned k;
+
+        net.off = net_kept->off & OFF_WIRED;
+        memcpy(net.conf, net_kept->conf, sizeof(net.conf));
+
+        for (k = 0; k < NET_IFACES; k++) {
+            net.told = net.told || (net.conf[k].flags & NET_IF_SET) != 0;
+        }
+
+        net.told = net.told || net.off != 0;
+
+        if (net.told) {
+            struct say_line line;
+
+            say_begin(&line);
+            say_text(&line, net.off != 0 ? "net: the cable is turned off, as the stack before had it"
+                                         : "net: each interface's settings, as the stack before had them");
+            say_send(console, &line);
+            iface_apply();
+        }
+    }
+
+    if (net_kept != NULL && net_kept->epoch > 0 && !net.fixed && !net.told) {
         if (net_kept->how == NET_KEPT_DHCP) {
             dhcp_start();
         } else if (net_kept->how == NET_KEPT_GIVEN) {

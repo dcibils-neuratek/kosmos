@@ -183,12 +183,7 @@ if backdrop then
   if not made then print("tracker: no desktop folder: " .. tostring(why)) end
 
   --
-  -- Three things the desktop always has, put back whenever they are missing.
-  --
-  -- **The cheat sheet**, because it is the quickest way into this system
-  -- and the desktop is where a person looks first. Written again whenever
-  -- it differs from the copy in the image, so it describes the system it
-  -- is on rather than whichever one first put it there.
+  -- Two things the desktop always has, put back whenever they are missing.
   --
   -- **Drive**, a launcher for Tracker at `/`, the one place every file is
   -- under - BeOS put the boot volume's icon on the desktop for the same
@@ -198,13 +193,17 @@ if backdrop then
   --
   -- **The Trash**, where a delete puts things - see `files.TRASH`.
   --
-  local sheet = sys.asset("cheatsheet.html")
+  -- **The cheat sheet is no longer one of them** (Diego, 6 December 2026:
+  -- "remove the cheatsheel.html from the desktop"): Welcome introduces the
+  -- system now, and the sheet stays in the Deskbar's Documentation. The
+  -- copy every earlier Tracker wrote there is taken away - it was the
+  -- system's, written again at every start, never a person's file.
+  --
   local sheet_path = files.join(where, "cheatsheet.html")
 
-  if sheet and fs.read(sheet_path) ~= sheet then
-    local ok, why = fs.write(sheet_path, sheet)
-
-    if not ok then print("tracker: no cheat sheet: " .. tostring(why)) end
+  if fs.getattr(sheet_path) then
+    fs.send(sheet_path, { type = "delete" })
+    print("tracker: the cheat sheet taken off the desktop")
   end
 
   --
@@ -261,6 +260,9 @@ if backdrop then
   launcher("Packages", { program = "/Kosmos/Apps/packages.lua", icon = "packages" })
   launcher("Xavier", { program = "/Kosmos/Apps/assistant.lua", icon = "xavier" })
   launcher("Music", { program = "/Kosmos/Apps/Music/music.lua", icon = "music" })
+  -- Welcome beside the Book (Diego, 6 December 2026: "add the welcome app
+  -- icon in the desktop like the kosmos book and others").
+  launcher("Welcome", { program = "/Kosmos/Apps/welcome.lua", icon = "rocket" })
 
   made, why = files.make_folder(files.TRASH)
 

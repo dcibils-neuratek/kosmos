@@ -182,134 +182,381 @@ local function device_row()
                           mac_text(info.mac), info.mtu or 0) }
 end
 
+--
+-- **What is kept for the cable** (6 December 2026, `docs/netsettings.html`),
+-- in `/Home/Preferences/network`, every choice a word that says what it
+-- does: `ipv4` "dhcp" or "manual", the address, netmask and router typed,
+-- `gateway_from` and `dns_from` "dhcp" or "own", the DNS servers, and
+-- `wired = "off"`. `ipv4.settings` reads it into what the stack takes, and
+-- init reads it at boot by the same rules. A file from before the words
+-- named an address and was used as given, so it opens as Manually.
+--
 local saved = prefs.read("network")
 
-local function field(value)
-  return ui.field{ w = 190, text = value or "" }
+saved.ipv4 = saved.ipv4 or (saved.address and "manual") or "dhcp"
+saved.dns_from = saved.dns_from or ((saved.address and saved.dns) and "own") or "dhcp"
+saved.gateway_from = saved.gateway_from or "dhcp"
+
+local function field(value, name)
+  return ui.field{ w = 190, text = value or "", name = name }
 end
 
 -- What the stack has, and what was saved when it has none.
-local address = field(ipv4.text(info and info.address, saved.address or ""))
-local netmask = field(ipv4.text(info and info.netmask, saved.netmask or ""))
-local gateway = field(ipv4.text(info and info.gateway, saved.gateway or ""))
+local address = field(ipv4.text(info and info.address, saved.address or ""), "Address")
+local netmask = field(ipv4.text(info and info.netmask, saved.netmask or "255.255.255.0"), "Netmask")
+local gateway = field(ipv4.text(info and info.gateway, saved.gateway or ""), "Router")
 
 --
--- **The name server**: the stack resolves names through it (`NET_OP_RESOLVE`),
--- and init applies the saved one at boot. Apply hands it to the stack with
--- the rest - until 0.11 it did not, and Apply switched name resolution off
--- until the next boot, under a note that said there was no resolver.
+-- **The DNS servers**, up to four with commas between them, the first one
+-- asked (`NET_OP_RESOLVE`) - your own with DHCP as well as with an address
+-- typed, as macOS and Windows have them.
 --
-local dns = field(saved.dns or "10.0.2.3")
+local dns = field(saved.dns or "", "DNS servers")
 
+local function trimmed(f) return f.text:match("^%s*(.-)%s*$") end
+
+--
+-- **Ethernet never waits on the stack**: everything it asks goes to the
+-- window's worker (`win:ask`, `docs/nowait.md`), as Wi-Fi's does. What it
+-- shows meanwhile is what it last heard, painted at the click with the
+-- change the click makes, and corrected by the answer after.
+--
+local NET_ASK_INFO = [[return fs.net_info("/Network")]]
+
+-- The settings kept, applied: the stack told first, so a setting it will
+-- not take is not the one the machine starts with next time.
+local NET_ASK_APPLY = [[local saved = ...
+local s, why = use("/Kosmos/Libraries/ipv4.lua").settings(saved)
+if not s then return nil, why end
+local ok, nwhy = fs.net_ifconfig("/Network", "wired", s)
+if not ok then return nil, "the stack refused it: " .. tostring(nwhy) end
+local put, pwhy = use("/Kosmos/Libraries/prefs.lua").write("network", saved)
+return fs.net_info("/Network"), not put and ("applied, but not kept: " .. tostring(pwhy)) or nil]]
+
+local NET_ASK_LINK = [[local a = ...
+local ok, why = fs.net_link("/Network", "wired", a.on)
+if not ok then return nil, why end
+local put, pwhy = use("/Kosmos/Libraries/prefs.lua").write("network", a.saved)
+return fs.net_info("/Network"), not put and ("turned, but not kept: " .. tostring(pwhy)) or nil]]
+
+local NET_ASK_RENEW = [[local ok, why = fs.net_dhcp("/Network")
+if not ok then return nil, why end
+return fs.net_info("/Network")]]
+
+local eth = {
+  said = "",                        -- what the last thing done said
+  asking = false,                   -- an INFO on its way
+  last = 0,                         -- when it was last asked, in counter ticks
+  shown = nil,                      -- the facts as last drawn and printed
+}
+
+local function eth_off() return info and info.wired_off == true end
+
+-- Took in what the stack said, and painted it if it changed.
+local function eth_heard(got)
+  if type(got) ~= "table" then return end
+
+  info = got
+
+  local now = ("%s %s %s %s off=%s link=%s"):format(tostring(info.iface), ipv4.text(info.address, "none"),
+                                                    tostring(info.addressed_by), ipv4.text(info.dns, "none"),
+                                                    tostring(info.wired_off),
+                                                    (tostring(hardware.link_words(info.wired_link)):gsub(" ", "_")))
+  local drawn = now .. " " .. ipv4.text(info.gateway, "") .. " " .. ((info.lease_left or 0) // 60)
+
+  if now ~= eth.shown then
+    eth.shown = now
+    print("network: ethernet now " .. now)
+  end
+
+  -- Made again only when what it draws changed - the lease's minutes
+  -- among it - so a field being typed in keeps its place.
+  if drawn ~= eth.drawn then
+    eth.drawn = drawn
+    if page == "ethernet" then rebuild() end
+  end
+end
+
+local function eth_say(text)
+  eth.said = text or ""
+  status.text = eth.said
+  win.dirty = true
+end
+
+local function eth_ask(code, arg, what)
+  win:ask(code, arg, function(got, why)
+    if got then
+      eth_say(why or eth.said)
+      eth_heard(got)
+    else
+      eth_say(what .. ": " .. tostring(why))
+      print("network: ethernet " .. what .. ": " .. tostring(why))
+      eth.last = 0                  -- and look again at once
+    end
+  end, "ethernet")
+end
+
+--
+-- The settings in the fields, into what is kept - nil and why when a field
+-- is not an address. Only what the choices show is read: an address typed
+-- under Manually and then left by Automatically is kept, unused.
+--
 local function collect()
-  local a, m, g = ipv4.bytes(address.text), ipv4.bytes(netmask.text),
-                  ipv4.bytes(gateway.text)
-  local d = ipv4.bytes(dns.text)
+  local want = {}
 
-  if not a then return nil, "the address is not four numbers and three dots" end
-  if not m then return nil, "the netmask is not four numbers and three dots" end
-  if not g then return nil, "the gateway is not four numbers and three dots" end
-  if not d then return nil, "the name server is not four numbers and three dots" end
+  for k, v in pairs(saved) do want[k] = v end
 
-  return a, m, g, d
+  if want.ipv4 == "manual" then
+    want.address, want.netmask, want.gateway = trimmed(address), trimmed(netmask), trimmed(gateway)
+  elseif want.gateway_from == "own" then
+    want.gateway = trimmed(gateway)
+  end
+
+  if want.dns_from == "own" then want.dns = trimmed(dns) end
+
+  local ok, why = ipv4.settings(want)
+
+  if not ok then return nil, why end
+
+  return want
 end
 
 --
--- Apply, and then save.
+-- **Apply**: the stack told and the choice kept, in that order, and in one
+-- press - a setting that could not be applied should not be the one the
+-- machine boots with next time. Said at once; the worker's answer after.
 --
--- In that order, and it matters: a setting that could not be applied should
--- not be the one the machine boots with next time.
---
-local function apply(and_save)
-  local a, m, g, d = collect()
+local function apply()
+  local want, why = collect()
 
-  if not a then
-    status.text = m
+  if not want then
+    eth_say(why)
+    print("network: ethernet not applied: " .. tostring(why))
     return
   end
 
-  local ok, why = fs.net_configure("/Network", a, m, g, d)
-
-  if not ok then
-    status.text = "the stack refused it: " .. tostring(why)
-    return
-  end
-
-  info = fs.net_info("/Network")
-
-  if not and_save then
-    status.text = "applied, until the next reboot"
-    return
-  end
-
-  local put, werr = prefs.write("network", {
-    address = address.text:match("^%s*(.-)%s*$"),
-    netmask = netmask.text:match("^%s*(.-)%s*$"),
-    gateway = gateway.text:match("^%s*(.-)%s*$"),
-    dns     = dns.text:match("^%s*(.-)%s*$"),
-  })
-
-  status.text = put and "applied, and saved for next time"
-                or ("applied, but not saved: " .. tostring(werr))
+  saved = want
+  eth_say(saved.ipv4 == "dhcp" and "Asking for an address\u{2026}" or "Applying\u{2026}")
+  print("network: ethernet apply " .. saved.ipv4
+        .. (saved.ipv4 == "manual" and (" " .. saved.address) or "")
+        .. (saved.dns_from == "own" and (" dns " .. saved.dns) or "")
+        .. (saved.gateway_from == "own" and saved.ipv4 == "dhcp" and (" router " .. saved.gateway) or ""))
+  eth_ask(NET_ASK_APPLY, saved, "not applied")
 end
+
+--
+-- A choice that needs nothing typed is applied as it is made; one that
+-- needs an address waits for Apply, which it shows.
+--
+local function choose(key, value, needs_typing)
+  if saved[key] == value then return end
+
+  saved[key] = value
+  print(("network: ethernet %s %s"):format(key, value))
+
+  if needs_typing then
+    eth_say("Type it, then Apply")
+    rebuild()
+  else
+    rebuild()
+    apply()
+  end
+end
+
+local ipv4_choice = ui.segments{ items = { "Automatically (DHCP)", "Manually" },
+                                 name = "Configure IPv4",
+                                 on_change = function(_, i)
+                                   choose("ipv4", i == 1 and "dhcp" or "manual", i == 2)
+                                 end }
+local gateway_choice = ui.segments{ items = { "From DHCP", "Your own" }, name = "Router",
+                                    on_change = function(_, i)
+                                      choose("gateway_from", i == 1 and "dhcp" or "own", i == 2)
+                                    end }
+local dns_choice = ui.segments{ items = { "From DHCP", "Your own" }, name = "DNS servers",
+                                on_change = function(_, i)
+                                  choose("dns_from", i == 1 and "dhcp" or "own", i == 2)
+                                end }
 
 --
 -- And a way to find out whether any of it worked.
 --
--- One echo to the gateway, which is the first thing that can be wrong and
+-- One echo to the router, which is the first thing that can be wrong and
 -- the only address the machine is certain to have been told about. A
 -- settings window with no way to test the setting sends people to a prompt.
+-- On the worker, as everything here is: an echo waits for its answer.
 --
+local NET_ASK_TEST = [[local a = ...
+local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+local reply, why, said = fs.ping("/Network", a, 1, "kosmos network settings test")
+if not reply then return nil, said or tostring(why) end
+return reply.ticks * 1000000 // hz]]
+
 local function test_gateway()
-  local a = ipv4.bytes(gateway.text)
+  local a = info and ipv4.given(info.gateway) and info.gateway
 
   if not a then
-    status.text = "the gateway is not an address"
+    eth_say("there is no router to test")
     return
   end
 
-  local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
-  local reply, why, said = fs.ping("/Network", a, 1, "kosmos network settings test")
+  eth_say("Asking the router\u{2026}")
+  win:ask(NET_ASK_TEST, a, function(us, why)
+    eth_say(us and ("the router answered in %d.%03d ms"):format(us // 1000, us % 1000)
+            or ("no answer from the router: " .. tostring(why)))
+  end, "ethernet test")
+end
 
-  if reply then
-    local us = reply.ticks * 1000000 // hz
-
-    status.text = ("the gateway answered in %d.%03d ms")
-                  :format(us // 1000, us % 1000)
-  else
-    status.text = "no answer from the gateway: " .. (said or tostring(why))
-  end
+local function renew()
+  eth_say("Asking for an address\u{2026}")
+  print("network: ethernet renew")
+  eth_ask(NET_ASK_RENEW, nil, "not renewed")
 end
 
 local ethernet_more = ui.iconbutton{ icon = "more" }
 
 ethernet_more.on_click = function()
   win:open_menu(win.origin_x + SIDE + ethernet_more.x, win.origin_y + L.head, {
-    { text = "Save", on_choose = function() apply(true) end },
-    { text = "Test gateway", on_choose = test_gateway },
+    { text = "Renew Lease", on_choose = renew,
+      disabled = saved.ipv4 ~= "dhcp" or eth_off() },
+    { text = "Test Router", on_choose = test_gateway,
+      disabled = not (info and ipv4.given(info.gateway)) or eth_off() },
   })
 end
 
-head_for("ethernet", { ui.button{ text = "Apply", go = true,
-                                  on_click = function() apply(false) end },
-                       ethernet_more })
+local apply_button = ui.button{ text = "Apply", go = true, on_click = apply }
+
+--
+-- **The header's switch**: the cable off and on (`NET_OP_LINK`), as Wi-Fi's
+-- turns the radio. Painted at the click - the page says Off and greys what
+-- it knows - and the stack told after; kept as `wired = "off"`, which init
+-- reads at boot before anything is asked through the cable.
+--
+local ethernet_switch = ui.switch{ name = "Ethernet", on = not eth_off() }
+
+ethernet_switch.on_change = function(_, on)
+  if info then
+    info.wired_off = not on
+
+    if not on then info.address, info.addressed_by = "\0\0\0\0", "none" end
+  end
+
+  saved.wired = (not on) and "off" or nil
+  print("network: ethernet " .. (on and "on" or "off"))
+  eth_say(on and (saved.ipv4 == "dhcp" and "Asking for an address\u{2026}" or "") or "")
+  rebuild()
+  eth_ask(NET_ASK_LINK, { on = on, saved = saved },
+          "Ethernet was not turned " .. (on and "on" or "off"))
+end
+
+head_for("ethernet", { apply_button, ethernet_switch, ethernet_more })
+
+-- What a lease has left, in the page's words.
+local function lease_words(seconds)
+  if not seconds or seconds <= 0 then return "Ended" end
+  if seconds < 90 then return "Ends in " .. seconds .. " seconds" end
+  if seconds < 3600 then return "Ends in " .. (seconds // 60) .. " min" end
+
+  return ("Ends in %d h %d min"):format(seconds // 3600, seconds % 3600 // 60)
+end
 
 local function page_ethernet()
+  local off = eth_off()
+  local manual = saved.ipv4 == "manual"
+  local asking = info and info.addressed_by == "asking"
+
   header.title = "Ethernet"
-  header.sub = driven[1] and driven[1].name or "no card"
+  header.sub = off and "Off" or (driven[1] and driven[1].name or "no card")
+  ethernet_switch.on = not off
+  ethernet_switch.disabled = not (info and info.card)
+  apply_button.hidden = off or not (manual or saved.dns_from == "own" or saved.gateway_from == "own")
+  ipv4_choice.on, ipv4_choice.disabled = manual and 2 or 1, off
+  gateway_choice.on, gateway_choice.disabled = saved.gateway_from == "own" and 2 or 1, off
+  dns_choice.on, dns_choice.disabled = saved.dns_from == "own" and 2 or 1, off
 
   if not info or not info.card then
     status.text = "there is no card; these settings will not take effect"
+  else
+    status.text = off and "Ethernet is off: nothing is sent or received through the cable. "
+                          .. "Wi-Fi carries this machine while it is joined."
+                  or (eth.said ~= "" and eth.said)
+                  or (asking and "Asking for an address\u{2026}") or ""
   end
 
-  return {
-    { name = "Device", rows = { device_row() } },
-    { name = "Addresses", rows = {
-        { label = "Address", control = address },
-        { label = "Netmask", control = netmask },
-        { label = "Gateway", control = gateway },
-        { label = "DNS", control = dns } } },
-  }
+  local function fact(bytes)
+    if off then return "None: Ethernet is off" end
+    if asking then return "Asking\u{2026}" end
+    return ipv4.given(bytes) and ipv4.text(bytes) or "None"
+  end
+
+  -- The card, and its link as its driver says it: "1000 Mbps, full
+  -- duplex", or "No link" with the cable out.
+  local device = { device_row() }
+  local link = info and info.card and hardware.link_words(info.wired_link)
+
+  if link then device[2] = { label = "Link", value = off and "Off" or link } end
+
+  local groups = { { name = "Device", rows = device } }
+  local rows = { { label = "Configure IPv4", control = ipv4_choice } }
+
+  if manual and not off then
+    rows[#rows + 1] = { label = "Address", control = address }
+    rows[#rows + 1] = { label = "Netmask", control = netmask }
+    rows[#rows + 1] = { label = "Router", control = gateway }
+  else
+    rows[#rows + 1] = { label = "Address", value = fact(info and info.address) }
+    rows[#rows + 1] = { label = "Netmask", value = fact(info and info.netmask) }
+
+    if not off and info and info.addressed_by == "dhcp" then
+      rows[#rows + 1] = { label = "Lease", note = "From " .. ipv4.text(info.lease_from, "?"),
+                          value = lease_words(info.lease_left) }
+    end
+  end
+
+  groups[#groups + 1] = { name = "IPv4", rows = rows }
+
+  -- With DHCP, the router chosen apart; typed in, it is the address's own.
+  if not manual then
+    local r = { { label = "Router", control = gateway_choice } }
+
+    if saved.gateway_from == "own" and not off then
+      r[2] = { label = "Your router", control = gateway }
+    else
+      r[2] = { label = "In use", value = fact(info and info.gateway) }
+    end
+
+    groups[#groups + 1] = { name = "Router", rows = r }
+  end
+
+  local d = { { label = "DNS servers", control = dns_choice } }
+
+  if saved.dns_from == "own" and not off then
+    d[2] = { label = "Servers", note = "Up to four, with commas between them. The first is asked.",
+             control = dns }
+  else
+    d[2] = { label = "In use", value = manual and not off and "None" or fact(info and info.dns) }
+  end
+
+  groups[#groups + 1] = { name = "DNS servers", rows = d }
+
+  return groups
+end
+
+-- Asked on the page's own clock, every second and a half while it is
+-- shown, and never while it is not.
+local ETH_HZ = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+
+local function ethernet_tick()
+  local now = sys.ticks()
+
+  if eth.asking or now - eth.last < ETH_HZ * 3 // 2 then return false end
+
+  eth.asking, eth.last = true, now
+  win:ask(NET_ASK_INFO, nil, function(got)
+    eth.asking = false
+    eth_heard(got)
+  end, "ethernet info")
+
+  return false
 end
 
 --------------------------------------------------------------------------
@@ -328,6 +575,7 @@ do
 end
 
 local kept, st = {}, nil          -- the VPNs kept, and `wgd`'s last answer
+local last_name = nil             -- the one the header's switch turns on
 local showing = nil               -- the name whose details are shown
 local sheet = nil
 local said = ""                   -- what the last thing done on this page said
@@ -361,6 +609,7 @@ local function listen()
 
   kept = vpn.list()
   st = vpn.status()
+  last_name = vpn.last()
 end
 
 local function switch_for(v)
@@ -598,12 +847,60 @@ vpn_more.on_click = function()
   })
 end
 
-head_for("vpn", { ui.button{ text = "Add from file...", on_click = choose_file }, vpn_more })
+--
+-- **The header's switch** (6 December 2026, `docs/netsettings.html`): on
+-- whenever any VPN is; off turns off the one that is on, on turns on the
+-- one used last (`vpn.last`). Painted at the click and `wgd` told by the
+-- window's worker after, so the window never waits on it; greyed while no
+-- VPN is kept. The rows' switches stay, and choose one VPN over another.
+--
+local VPN_ASK_OFF = [[return use("/Kosmos/Libraries/vpn.lua").off()]]
+local VPN_ASK_ON = [[local name = ...
+local st, why = use("/Kosmos/Libraries/vpn.lua").on(name)
+if not st then return nil, why end
+return name]]
+
+local vpn_switch = ui.switch{ name = "VPN" }
+
+vpn_switch.on_change = function(_, on)
+  local name = on and last_name or (st and st.name)
+
+  if on and not name then
+    vpn_switch.on = false
+    said = "there is no VPN to turn on"
+    rebuild()
+    return
+  end
+
+  -- What the click makes, drawn now: the one asked for connecting, or off.
+  st = st or { since_unix = 0, handshake_unix = 0, tx_bytes = 0, rx_bytes = 0, killed = 0 }
+  st.state, st.name, st.since_unix = on and "connecting" or "off", name or "", 0
+  st.problem = nil
+  showing = name or showing
+  said = on and (name .. " asked on") or ((name and name ~= "" and name or "the VPN") .. " off")
+  print("network: vpn header " .. (on and ("on " .. name) or "off"))
+  rebuild()
+
+  win:ask(on and VPN_ASK_ON or VPN_ASK_OFF, name, function(r, why)
+    if not r and on then
+      said = tostring(why)
+      print("network: vpn header not on: " .. tostring(why))
+    end
+
+    listen()
+    rebuild()
+  end, "vpn")
+end
+
+head_for("vpn", { ui.button{ text = "Add from file...", on_click = choose_file }, vpn_switch, vpn_more })
 
 local function page_vpn()
   header.title = "VPN"
   header.sub = st and st.state ~= "off" and (st.name .. " " .. state_of(st.name):lower())
                or "One VPN on at a time"
+
+  vpn_switch.on = st ~= nil and st.state ~= "off"
+  vpn_switch.disabled = not vpn or (#kept == 0 and not vpn_switch.on)
 
   if not vpn then
     status.text = "this window was not handed the VPN"
@@ -1687,6 +1984,7 @@ function win:on_frame()
   self.poll_wait_ticks = 125
 
   if page == "wifi" then return wifi_tick() end
+  if page == "ethernet" then return ethernet_tick() end
   if page ~= "vpn" or sheet then return false end
 
   local now = sys.ticks()

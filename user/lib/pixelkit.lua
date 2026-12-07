@@ -140,19 +140,39 @@ function pixelkit.new(ui)
   -- `b` is `{ x, y, text, go, pressed, disabled }`, and gets its `w` and
   -- `h` unless it has them.
   --
+  -- `quiet` is the drawings' quiet button - Remote Screen's Disconnect
+  -- (`docs/screens.html`): no well and no rule, the words dim, a quiet fill
+  -- while held. `chevron` puts the arrow that says a list opens under it
+  -- after the words, for a button that opens a picker (`hig.md` 5).
+  --
   function pk.button(s, b)
     b.h = b.h or BUTTON_H
-    b.w = b.w or pk.button_width(b.text)
+    b.w = b.w or (pk.button_width(b.text) + (b.chevron and ICON + 4 or 0))
 
     local label = tostring(b.text or "")
     local ty = b.y + (b.h - gfx.height()) // 2
-    local tx = b.x + (b.w - gfx.measure(label)) // 2
+    local tx = b.x + (b.w - gfx.measure(label) - (b.chevron and ICON + 4 or 0)) // 2
+
+    local function chevron(colour)
+      if b.chevron then
+        pk.icon(s, "descending", tx + gfx.measure(label) + 4, b.y + (b.h - ICON) // 2, colour)
+      end
+    end
+
+    if b.quiet then
+      if b.pressed and not b.disabled then s:fill_round(b.x, b.y, b.w, b.h, theme.line_soft, R) end
+
+      s:text(tx, ty, label, theme.text_dim, nil, "ui")
+      chevron(theme.text_dim)
+      return
+    end
 
     if b.go and not b.disabled then
       local fill = b.pressed and theme.lift(theme.accent, -24) or theme.accent
 
       s:fill_round(b.x, b.y, b.w, b.h, fill, R)
       s:text(tx, ty, label, theme.text_on, nil, "ui")
+      chevron(theme.text_on)
       return
     end
 
@@ -161,6 +181,7 @@ function pixelkit.new(ui)
     s:frame_round(b.x, b.y, b.w, b.h, theme.line_soft, R)
     s:text(tx, ty, label, b.disabled and theme.text_dim or theme.text, nil,
            "ui")
+    chevron(b.disabled and theme.text_dim or theme.text)
   end
 
   --
@@ -391,6 +412,35 @@ function pixelkit.new(ui)
 
     s:text(b.x + 24, b.y + (b.h - gfx.height()) // 2, tostring(b.text or ""),
            theme.text, nil, "ui")
+  end
+
+  --
+  -- **A switch, and its word** (`hig.md` 8): 40 by 23, the knob 18 - on, the
+  -- accent with the knob at the right; off, the track with it at the left.
+  -- `b` is `{ x, y, on, text, disabled }`, and gets `w` and `h`; a press
+  -- anywhere on it, the word too, is the window's to flip.
+  --
+  local SW, SH, KNOB = 40, 23, 18
+
+  function pk.switch(s, b)
+    local word = tostring(b.text or "")
+
+    b.h = b.h or BUTTON_H
+    b.w = SW + (word ~= "" and 8 + gfx.measure(word) or 0)
+
+    local ty = b.y + (b.h - SH) // 2
+    local track = b.on and theme.accent or (theme.track or theme.line)
+
+    if b.disabled then track = theme.mix(theme.sunken, track, 450) end
+
+    s:fill_round(b.x, ty, SW, SH, track, SH // 2)
+    s:disc(b.x + (b.on and SW - 2 - KNOB // 2 or 2 + KNOB // 2), ty + SH // 2, KNOB // 2,
+           0xffffffff, true)
+
+    if word ~= "" then
+      s:text(b.x + SW + 8, b.y + (b.h - gfx.height()) // 2, word,
+             b.disabled and theme.text_dim or theme.text, nil, "ui")
+    end
   end
 
   --

@@ -47,4 +47,20 @@ size_t gfx_zrle_rect(const uint32_t *src, size_t pitch, unsigned w, unsigned h,
                      const struct gfx_pack_format *f, unsigned depth,
                      uint8_t *out, size_t cap);
 
+/*
+ * **And read** (`docs/screens.md` step 2): a rectangle's tiles, as a server
+ * sent them once inflated, into the pixels of a surface - `dst` its top-left
+ * pixel, `pitch` pixels a row apart - each value turned back into this
+ * surface's own (`gfx_unpack_pixel`). Remote Screen's side of `vncd`'s.
+ *
+ * Returns the bytes the tiles took, which a caller holds to what it was
+ * given; 0 and a sentence in `*why` for tiles that are not ZRLE's - cut
+ * short, a subencoding it does not have, an index past its palette, a run
+ * past its tile. Nothing is read past `n` and nothing written outside the
+ * rectangle, whatever the bytes say, since they come from another machine.
+ */
+size_t gfx_zrle_decode(const uint8_t *src, size_t n, uint32_t *dst, size_t pitch,
+                       unsigned w, unsigned h, const struct gfx_pack_format *f,
+                       unsigned depth, const char **why);
+
 #endif /* KOSMOS_GFX_ZRLE_H */

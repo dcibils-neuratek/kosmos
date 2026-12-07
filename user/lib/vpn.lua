@@ -9,6 +9,8 @@
 --   vpn.up(config)                 -> the status: connecting
 --   vpn.down()
 --   vpn.status()                   -> { state, name, endpoint, ... }
+--   vpn.on(name), vpn.off()        a kept one on, and off; remembered
+--   vpn.last()                     the one on last, still kept, or the first
 --
 -- Keys are 32 bytes, as strings; addresses four, as `ipv4.bytes` makes
 -- them. `config` is what a `.conf` says but its private key, which is the
@@ -299,8 +301,17 @@ end
 --
 -- `vpn-on`, not `vpn`: a name in `/Home` is a name whatever its case, and
 -- `vpn` is the folder the VPNs are kept in (`testing.md` 18.1042).
+--
+-- **And the last one on, whatever is on now** (6 December 2026): the VPN
+-- page's header switch turns on the one used last, so `last` stays when
+-- `on` goes back to false.
+--
 local function remember(name)
-  return use("/Kosmos/Libraries/prefs.lua").write("vpn-on", { on = name or false })
+  local prefs = use("/Kosmos/Libraries/prefs.lua")
+  local saved = prefs.read("vpn-on")
+  local last = name or (type(saved.last) == "string" and saved.last) or false
+
+  return prefs.write("vpn-on", { on = name or false, last = last })
 end
 
 function M.on(name)
@@ -320,6 +331,22 @@ end
 function M.off()
   remember(false)
   return M.down()
+end
+
+-- The VPN the header switch turns on: the last one on, if it is still kept
+-- and reads; else the first that does. Nil when none is kept.
+function M.last()
+  local saved = use("/Kosmos/Libraries/prefs.lua").read("vpn-on")
+  local first = nil
+
+  for _, v in ipairs(M.list()) do
+    if not v.broken then
+      if v.name == saved.last then return v.name end
+      first = first or v.name
+    end
+  end
+
+  return first
 end
 
 -- The VPN to bring back at boot, and the answer to asking for it; nil when

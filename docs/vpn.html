@@ -147,7 +147,7 @@ th { font-family: var(--display); font-weight: 600; }
       <div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15 19 4M18 5l2 2M15 8l2 2"/></svg>VPN<small>On</small></div>
     </div>
     <div class="main">
-      <h3>VPN</h3>
+      <div style="display:flex;align-items:center;justify-content:space-between"><h3>VPN</h3><span class="sw on"></span></div>
       <p class="hint">One VPN on at a time. Its private key is kept in the keyring, never in a file.</p>
       <div class="vpns">
         <div class="vpn on">
@@ -189,7 +189,7 @@ th { font-family: var(--display); font-weight: 600; }
   </div>
 </div>
 </div>
-<p class="cap">Network, the preference application, gets a sidebar: the card it shows today, and <b>VPN</b> (decision 2). The list holds every VPN this machine knows, and its switch is the one way to turn one on, here and in the Deskbar. A full tunnel, the usual provider's file, sends <i>everything</i> through. "Home" sends only one network through, a home network reached from outside. The note at the bottom is the stack's honest limit: a connection keeps the route it opened on.</p>
+<p class="cap">Network, the preference application, gets a sidebar: the card it shows today, and <b>VPN</b> (decision 2). The list holds every VPN this machine knows, and its switch is the one way to turn one on, here and in the Deskbar. A full tunnel, the usual provider's file, sends <i>everything</i> through. "Home" sends only one network through, a home network reached from outside. The note at the bottom is the stack's honest limit: a connection keeps the route it opened on. <b>The switch beside the page's name</b> (6 December 2026, drawn as Wi-Fi's is, <code>docs/netsettings.html</code>): off turns off the VPN that is on, on turns on the one used last; it is on whenever any VPN is, and greyed while none is kept.</p>
 
 <h2>Adding one</h2>
 <div class="scroller"><div class="row">

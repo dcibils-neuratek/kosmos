@@ -204,6 +204,13 @@ GIT = {
         "url": "https://github.com/AOMediaCodec/libavif.git",
         "commit": "c5240fc79fe5c2407e10afd35f5505ef6333ea49",
     },
+    # **libtiff 4.7.2** (`docs/photoedit.md` P2), the Picture Kit's TIFF:
+    # its release tag in its own repository at GitLab, whose tarballs on
+    # OSGeo's server carry a signature and no sum.
+    "libtiff": {
+        "url": "https://gitlab.com/libtiff/libtiff.git",
+        "commit": "d01a94be176f5f6a87f7ee1c0b32e65416aa2b4d",
+    },
     # **Quake3e** (`docs/quake3e.md`): ec-'s Quake III Arena engine, with
     # its Vulkan renderer, at main on 20 November 2026. It publishes no
     # release that carries the renderer as built here, so a commit.

@@ -168,7 +168,7 @@ def media_facts():
     its own, so no header to read them from."""
     return {"version": version(), "build": build_name(), "protocols": stamp(),
             "name": "media", "title": "Media", "kind": "system",
-            "about": "Video and audio decoders for Music and Video Player",
+            "about": "Video, audio and picture decoders, and the Canvas Kit, for Music, Video Player and Kosmos Paint",
             "into": I.MEDIA, "icon": "app", "needs": "", "depends": ""}
 
 

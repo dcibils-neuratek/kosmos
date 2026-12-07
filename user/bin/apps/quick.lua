@@ -122,7 +122,7 @@ local function network_now()
   local ok, info = pcall(fs.net_info, "/Network")
 
   if ok and type(info) == "table" and info.card then
-    return { kind = "wired", address = ipv4.text(info.address, "") }
+    return { kind = "wired", address = ipv4.text(info.address, ""), off = info.wired_off == true }
   end
 
   return nil
@@ -737,6 +737,9 @@ local function state_of(id)
 
   if id == "wifi" then
     if net.kind == "wired" then
+      -- Turned off in Network's Ethernet page (`NET_OP_LINK`).
+      if net.off then return false, "Off" end
+
       return true, net.address ~= "" and ("Wired, " .. net.address) or "Wired"
     end
 

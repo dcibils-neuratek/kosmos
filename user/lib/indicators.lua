@@ -121,6 +121,10 @@ local function network_now()
 
   if not ok or type(info) ~= "table" or not info.card then return nil end
 
+  -- The cable turned off in Network, and nothing else carrying the
+  -- machine: offline, though the card is there (`NET_OP_LINK`).
+  if info.wired_off and info.iface == "none" then return nil end
+
   return info
 end
 

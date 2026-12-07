@@ -134,6 +134,94 @@
   .menu .row.lit .key, .menu .row.lit .tick { color: var(--d-accent-ink); }
   .menu .ft { display: flex; justify-content: flex-end; margin: 4px 0 0; padding: 8px 10px 4px; border-top: 1px solid var(--d-line); color: var(--d-muted); font-size: 12px; }
 
+  /* ---- What's New, redesigned (welcome.md, "What's New, redesigned"), in
+     Endeavour, the light look and the default since 0.12.290: its palette
+     from user/themes/Endeavour.theme ---- */
+  .lt {
+    --e-wall: #2e5cb8; --e-window: #f6f5f4; --e-side: #eeecea; --e-raised: #ffffff;
+    --e-line: #cdc7c2; --e-soft: #e3e0dd; --e-ink: #241f31; --e-dim: #77767b;
+    --e-accent: #3584e4; --e-tint: #e6f0fc;
+  }
+  .lt.screen { background: radial-gradient(1100px 700px at 25% 15%, #3d6fd0 0, transparent 60%), var(--e-wall); color: var(--e-ink); }
+  .lt .win { background: var(--e-window); box-shadow: 0 22px 54px rgba(10,30,80,.45), 0 0 0 1px rgba(0,0,0,.12); }
+  .lt .side { background: var(--e-side); border-right: 1px solid var(--e-soft); }
+  .lt .side .shead { border-bottom: 1px solid var(--e-soft); }
+  .lt .side li { color: var(--e-ink); }
+  .lt .side li svg { color: var(--e-dim); }
+  .lt .side li.on { background: var(--e-accent); color: #fff; }
+  .lt .side li.on svg, .lt .side li.on .n { color: #fff; }
+  .lt .side li .n { color: var(--e-dim); }
+  .lt .header { border-bottom: 1px solid var(--e-soft); }
+  .lt .subject span { color: var(--e-dim); }
+  .lt .dots { color: var(--e-ink); }
+  .lt .dots.open { background: #e4e1de; }
+  .lt .foot { border-top: 1px solid var(--e-soft); color: var(--e-dim); }
+  .lt .foot b { color: var(--e-ink); }
+  .lt .foot svg { color: var(--e-dim); }
+  .lt .menu { background: #fff; box-shadow: 0 16px 40px rgba(10,30,80,.28), 0 0 0 1px rgba(0,0,0,.10); color: var(--e-ink); }
+  .lt .menu h6, .lt .menu .row .key, .lt .menu .ft { color: var(--e-dim); }
+  .lt .menu .ft { border-top: 1px solid var(--e-soft); }
+  .lt .menu .row .tick { color: var(--e-accent); }
+  .lt .menu .row.lit { background: var(--e-accent); color: #fff; }
+  .lt .menu .row.lit .key { color: #fff; }
+  .lt .menu .row.off { color: #b3b0ad; }
+
+  .wn { overflow: hidden; padding: 22px 26px; }
+  .wn .sect { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; }
+  .wn .sect b { font: 600 15px var(--body); }
+  .wn .sect span { color: var(--e-dim); font-size: 12px; }
+  .wn .sect .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--e-accent); align-self: center; }
+  .wn .sect.later { margin-top: 26px; }
+  .wn .kind { font: 500 12px var(--body); color: var(--e-dim); margin: 14px 0 6px; }
+
+  /* an application's icon: its line icon on its own tint */
+  .ai { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; color: #fff; }
+  .ai svg { width: 18px; height: 18px; }
+  .ai.big { width: 52px; height: 52px; border-radius: 13px; }
+  .ai.big svg { width: 28px; height: 28px; }
+  .ai.sm { width: 22px; height: 22px; border-radius: 6px; }
+  .ai.sm svg { width: 13px; height: 13px; }
+
+  /* a new application: a card of its own */
+  .hero { display: grid; grid-template-columns: 52px 1fr auto; gap: 16px; align-items: center; background: var(--e-raised); border: 1px solid var(--e-soft); border-radius: 10px; padding: 16px 18px; }
+  .hero .t { font: 600 16px var(--body); }
+  .hero .t em { font: 500 11.5px var(--body); font-style: normal; color: var(--e-accent); background: var(--e-tint); padding: 2px 8px; border-radius: 10px; margin-left: 8px; vertical-align: 2px; }
+  .hero .h { font-size: 13.5px; margin-top: 2px; }
+
+  .btn { display: inline-flex; align-items: center; height: 28px; padding: 0 14px; border-radius: 7px; font: 500 12.5px var(--body); border: 1px solid var(--e-line); background: #fff; color: var(--e-ink); }
+  .btn.go { background: var(--e-accent); border-color: var(--e-accent); color: #fff; }
+
+  /* improved: a row per application, its headlines, the long words on demand */
+  .cardl { background: var(--e-raised); border: 1px solid var(--e-soft); border-radius: 10px; }
+  .cardl .r { display: grid; grid-template-columns: 34px 1fr auto 16px; gap: 14px; align-items: center; min-height: 52px; padding: 9px 14px; border-top: 1px solid var(--e-soft); }
+  .cardl .r:first-child { border-top: 0; }
+  .cardl .r .t { font-weight: 600; }
+  .cardl .r .h { color: var(--e-ink); font-size: 13px; }
+  .cardl .r .h + .h { margin-top: 1px; }
+  .cardl .r .chev { color: var(--e-dim); font-size: 13px; text-align: center; }
+  .cardl .r.open { background: #fbfbfa; align-items: start; }
+  .cardl .r.open .ai, .cardl .r.open .chev, .cardl .r.open .btn { margin-top: 2px; }
+  .cardl .r .more { color: var(--e-dim); font-size: 12.5px; margin-top: 6px; max-width: 60ch; }
+  .cardl .r .rev { font: 11.5px var(--body); color: #9a9894; margin-top: 6px; }
+  .cardl .r.hood .t { font-weight: 500; }
+  .cardl .r.hood .h { color: var(--e-dim); }
+  .hoodic { background: #e9e7e4; color: var(--e-dim); }
+
+  /* earlier: quieter, a line per day, one opened */
+  .day { display: grid; grid-template-columns: 1fr auto 16px; gap: 12px; align-items: center; height: 40px; padding: 0 14px; border-top: 1px solid var(--e-soft); }
+  .day:first-child { border-top: 0; }
+  .day b { font-weight: 500; }
+  .day .who { color: var(--e-dim); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .day .chev { color: var(--e-dim); font-size: 13px; text-align: center; }
+  .cmp { display: grid; grid-template-columns: 22px 110px 1fr; gap: 10px; align-items: center; height: 30px; padding: 0 14px 0 28px; font-size: 12.5px; }
+  .cmp .n { font-weight: 500; }
+  .cmp .h { color: var(--e-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cmpfoot { padding: 2px 14px 10px 60px; font-size: 12px; color: var(--e-accent); }
+  .uptodate { display: grid; grid-template-columns: 34px 1fr; gap: 14px; align-items: center; background: var(--e-raised); border: 1px solid var(--e-soft); border-radius: 10px; padding: 14px 16px; }
+  .uptodate .t { font-weight: 600; }
+  .uptodate .h { color: var(--e-dim); font-size: 12.5px; }
+  .fmt { font: 13px/1.55 var(--mono); background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 18px; overflow-x: auto; max-width: 1100px; margin: 10px auto; white-space: pre; }
+
   .q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 900px; }
   .q b { font-family: var(--display); }
   .cap { color: var(--muted); font-size: 14px; margin: 10px auto 0; max-width: 1100px; }
@@ -163,6 +251,21 @@
     <symbol id="i-menu" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></g></symbol>
     <symbol id="i-key" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></g></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <!-- What's New's application icons: stand-ins for each application's own -->
+    <symbol id="a-weather" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2M4.9 4.9l1.4 1.4M2 12h2M19.1 4.9l-1.4 1.4"/><path d="M8.5 11a3.5 3.5 0 0 1 6.6-1.6"/><path d="M17 20H8a4 4 0 1 1 .9-7.9A5 5 0 0 1 18.5 13 3.5 3.5 0 0 1 17 20z"/></g></symbol>
+    <symbol id="a-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></g></symbol>
+    <symbol id="a-look" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></g></symbol>
+    <symbol id="a-photo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></g></symbol>
+    <symbol id="a-wifi" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r=".6" fill="currentColor"/></g></symbol>
+    <symbol id="a-monitor" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+    <symbol id="a-term" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></g></symbol>
+    <symbol id="a-ide" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></g></symbol>
+    <symbol id="a-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></g></symbol>
+    <symbol id="a-drive" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13 7.5 5h9L19 13M7 16.5h.01"/></g></symbol>
+    <symbol id="a-music" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></g></symbol>
+    <symbol id="a-chat" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M4 5h16v11H9l-5 4z"/></symbol>
+    <symbol id="a-clip" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6" y="4" width="12" height="17" rx="2"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/></g></symbol>
+    <symbol id="a-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
   </defs>
 </svg>
 
@@ -175,7 +278,7 @@
         <li><svg><use href="#i-desk"/></svg>The desktop</li>
         <li><svg><use href="#i-grid"/></svg>Applications</li>
         <li><svg><use href="#i-bulb"/></svg>How Kosmos works</li>
-        <li><svg><use href="#i-spark"/></svg>What's new<span class="n">3</span></li>
+        <li><svg><use href="#i-spark"/></svg>What's new<span class="n">8</span></li>
       </ul>
     </div>
     <div class="main">
@@ -216,11 +319,14 @@
     <p class="ft">Shortcuts</p>
   </div>
 </div></div>
-<p class="cap">The header is the page's name and the version, and nothing else; there are no tools to show. &#8942; holds the five pages and Welcome's own two commands. The count beside What's new is the versions since the one this person last saw.</p>
+<p class="cap">The header is the page's name and the version, and nothing else; there are no tools to show. &#8942; holds the five pages and Welcome's own two commands. The count beside What's new is the changes since this person last looked, under the hood left out.</p>
 
-<div class="text"><h2>What's new, after an update</h2></div>
-<div class="stage"><div class="screen">
-  <div class="win">
+<div class="text" id="whatsnew">
+  <h2>What's New, after an update</h2>
+  <p>Redesigned on 6 December 2026, when the first version, a long list of revision numbers with every line at the same weight, turned out confusing on the M700 (<code>welcome.md</code>, <em>What's New, redesigned</em>). Drawn in Endeavour, the light look and the default since 0.12.290. Here the person last looked this afternoon, after 0.12.286, and six revisions came in since: 0.12.287 to 0.12.292, written as their headlines would read. <strong>Agreed by Diego the same day</strong>: "welcome app updated mockup is much better", "do it".</p>
+</div>
+<div class="stage"><div class="screen lt" style="height:1240px">
+  <div class="win" style="height:1160px">
     <div class="side">
       <div class="shead">Welcome</div>
       <ul>
@@ -228,40 +334,153 @@
         <li><svg><use href="#i-desk"/></svg>The desktop</li>
         <li><svg><use href="#i-grid"/></svg>Applications</li>
         <li><svg><use href="#i-bulb"/></svg>How Kosmos works</li>
-        <li class="on"><svg><use href="#i-spark"/></svg>What's new<span class="n">3</span></li>
+        <li class="on"><svg><use href="#i-spark"/></svg>What's new<span class="n">8</span></li>
       </ul>
     </div>
     <div class="main">
       <div class="header">
-        <span class="subject">What's new<span>since 0.12.239</span></span>
+        <span class="subject">What's New<span>8 changes since you last looked</span></span>
         <span class="grow"></span>
         <span class="dots"><svg><use href="#i-dots"/></svg></span>
         <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
       </div>
-      <div class="page">
-        <div class="ver"><span class="dot"></span><b>0.12.242</b><span>4 December 2026</span></div>
-        <div class="card chg">
-          <div class="r"><span class="t">Linux</span><span>Stop it, start it again, or show its downloads from &#8942;.</span></div>
+      <div class="wn">
+        <div class="sect"><span class="dot"></span><b>New since you last looked</b><span title="Kosmos 0.12.287 to 0.12.292">Today</span></div>
+
+        <p class="kind">New application</p>
+        <div class="hero">
+          <span class="ai big" style="background:#f0a020"><svg><use href="#a-weather"/></svg></span>
+          <span><div class="t">Weather<em>New</em></div><div class="h">The weather where you are and in the places you keep: right now, the next two days hour by hour, and the next ten days.</div></span>
+          <span class="btn go">Open</span>
         </div>
-        <div class="ver"><span class="dot"></span><b>0.12.241</b><span>4 December 2026</span></div>
-        <div class="card chg">
-          <div class="r"><span class="t">Maps</span><span>Search from the top of the window.</span></div>
-          <div class="r"><span class="t">Maps</span><span>Choose a region, the sidebar or the zoom from &#8942;.</span></div>
+
+        <p class="kind">Improved</p>
+        <div class="cardl">
+          <div class="r"><span class="ai" style="background:#3584e4"><svg><use href="#a-mail"/></svg></span>
+            <span><div class="t">Mail</div><div class="h">Sign in to Outlook and other Microsoft accounts with your Microsoft password.</div><div class="h">A new message opens at once, however much mail you keep.</div></span>
+            <span class="btn">Open</span><span class="chev">&#8250;</span></div>
+          <div class="r"><span class="ai" style="background:#9141ac"><svg><use href="#a-look"/></svg></span>
+            <span><div class="t">Appearance</div><div class="h">The light look and window shadows are now how Kosmos starts.</div></span>
+            <span class="btn">Open</span><span class="chev">&#8250;</span></div>
+          <div class="r open"><span class="ai" style="background:#e66100"><svg><use href="#a-photo"/></svg></span>
+            <span><div class="t">Photo Viewer</div><div class="h">Rebuilt, with a slideshow, full screen and each photo's details.</div>
+              <div class="more">Step through a folder with the arrow keys, zoom to fit or to actual size, go full screen or play a slideshow. The Info panel shows what the camera recorded about each photo, and photos taken sideways open the right way up.</div>
+              <div class="rev">Kosmos 0.12.289</div></span>
+            <span class="btn">Open</span><span class="chev">&#8964;</span></div>
+          <div class="r"><span class="ai" style="background:#1c71d8"><svg><use href="#a-wifi"/></svg></span>
+            <span><div class="t">Wi-Fi</div><div class="h">Join a network with a Realtek USB Wi-Fi dongle.</div></span>
+            <span class="btn">Open</span><span class="chev">&#8250;</span></div>
+          <div class="r"><span class="ai" style="background:#2ec27e"><svg><use href="#a-monitor"/></svg></span>
+            <span><div class="t">System Monitor</div><div class="h">Every graph shows the last minute, with nothing to switch.</div></span>
+            <span class="btn">Open</span><span class="chev">&#8250;</span></div>
+          <div class="r"><span class="ai" style="background:#3d3846"><svg><use href="#a-term"/></svg></span>
+            <span><div class="t">Terminal</div><div class="h">A clearer &#8942; menu, with Copy, Paste and the text size in it.</div></span>
+            <span class="btn">Open</span><span class="chev">&#8250;</span></div>
+          <div class="r"><span class="ai" style="background:#613583"><svg><use href="#a-ide"/></svg></span>
+            <span><div class="t">IDE</div><div class="h">Weather is an example project you can open and read.</div></span>
+            <span class="btn">Open</span><span class="chev">&#8250;</span></div>
+          <div class="r hood"><span class="ai hoodic"><svg><use href="#a-gear"/></svg></span>
+            <span><div class="t">Under the hood</div><div class="h">4 changes you won't see yet: News, Paint, Drives and Displays.</div></span>
+            <span></span><span class="chev">&#8250;</span></div>
         </div>
-        <div class="ver"><span class="dot"></span><b>0.12.240</b><span>4 December 2026</span></div>
-        <div class="card chg">
-          <div class="r"><span class="t">Camera</span><span>Mirror, the size, the camera and Record, all in &#8942;.</span></div>
-        </div>
-        <div class="ver"><b>0.12.239</b><span>4 December 2026 &middot; seen</span></div>
-        <div class="card chg">
-          <div class="r"><span class="t">Cafesa3D</span><span>Its tools as icons, folding into &#8942; when the window is narrow.</span></div>
+
+        <div class="sect later"><b>Earlier</b></div>
+        <div class="cardl">
+          <div class="day"><b>Earlier today</b><span class="who">Wi-Fi, Appearance, Drives, Music, Terminal, Chat and 3 more</span><span class="chev">&#8964;</span></div>
+          <div class="cmp"><span class="ai sm" style="background:#1c71d8"><svg><use href="#a-wifi"/></svg></span><span class="n">Wi-Fi</span><span class="h">See the networks around you and join one from the Deskbar.</span></div>
+          <div class="cmp"><span class="ai sm" style="background:#9141ac"><svg><use href="#a-look"/></svg></span><span class="n">Appearance</span><span class="h">Put the dock on any edge, or the dock and the strip in one bar.</span></div>
+          <div class="cmp"><span class="ai sm" style="background:#865e3c"><svg><use href="#a-drive"/></svg></span><span class="n">Drives</span><span class="h">Open a drive from a Mac, and see what any drive holds.</span></div>
+          <div class="cmp"><span class="ai sm" style="background:#e01b24"><svg><use href="#a-music"/></svg></span><span class="n">Music</span><span class="h">Albums show their covers.</span></div>
+          <div class="cmp"><span class="ai sm" style="background:#3d3846"><svg><use href="#a-term"/></svg></span><span class="n">Terminal</span><span class="h">Select text with the pointer, then copy and paste it.</span></div>
+          <div class="cmp"><span class="ai sm" style="background:#26a269"><svg><use href="#a-chat"/></svg></span><span class="n">Chat</span><span class="h">Browse a server's channels and join one.</span></div>
+          <div class="cmpfoot">Show 3 more</div>
+          <div class="day"><b>Saturday 5 December</b><span class="who">Keyboard, Clipboard, Quick settings, Appearance and 2 more</span><span class="chev">&#8250;</span></div>
+          <div class="day"><b>Friday 4 December</b><span class="who">Maps, Camera, Linux, Cafesa3D and 5 more</span><span class="chev">&#8250;</span></div>
         </div>
       </div>
       <div class="foot"><b><svg><use href="#i-help"/></svg>Help</b><span>Shortcuts</span></div>
     </div>
   </div>
 </div></div>
-<p class="cap">The versions this person has not seen have a dot; the one they last saw, and those before it, follow without. Each line names what it is about, so the page reads by application. The words are written by hand with each change (<code>welcome.md</code> 2.3); a commit's subject is not shown.</p>
+<p class="cap">What came since the person last looked is one group at the top, whatever number of revisions it took, and it stays there until they leave the page. A new application gets a card of its own; every other application a row, with its changes as short headlines. A press on a row opens it to the longer words and the version that brought it; Open starts the application. Changes nobody can see yet fold into Under the hood. Earlier updates sit below, a line per day; a press opens one. Version numbers are in a tooltip on "Today", and in an opened row.</p>
+
+<div class="text"><h2>Up to date, and &#8942;</h2></div>
+<div class="stage"><div class="screen lt" style="height:620px">
+  <div class="win" style="height:540px">
+    <div class="side">
+      <div class="shead">Welcome</div>
+      <ul>
+        <li><svg><use href="#i-home"/></svg>Welcome</li>
+        <li><svg><use href="#i-desk"/></svg>The desktop</li>
+        <li><svg><use href="#i-grid"/></svg>Applications</li>
+        <li><svg><use href="#i-bulb"/></svg>How Kosmos works</li>
+        <li class="on"><svg><use href="#i-spark"/></svg>What's new</li>
+      </ul>
+    </div>
+    <div class="main">
+      <div class="header">
+        <span class="subject">What's New<span>Kosmos 0.12.292</span></span>
+        <span class="grow"></span>
+        <span class="dots open"><svg><use href="#i-dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="wn">
+        <div class="uptodate"><span class="ai" style="background:#2ec27e"><svg><use href="#a-check"/></svg></span>
+          <span><div class="t">You're up to date</div><div class="h">Nothing has changed since you last looked, today at 21:02.</div></span></div>
+        <div class="sect later"><b>Earlier</b></div>
+        <div class="cardl">
+          <div class="day"><b>Today</b><span class="who">Weather, Mail, Appearance, Photo Viewer and 4 more</span><span class="chev">&#8964;</span></div>
+          <div class="cmp"><span class="ai sm" style="background:#f0a020"><svg><use href="#a-weather"/></svg></span><span class="n">Weather</span><span class="h">New: the weather where you are and in the places you keep.</span></div>
+          <div class="cmp"><span class="ai sm" style="background:#3584e4"><svg><use href="#a-mail"/></svg></span><span class="n">Mail</span><span class="h">Sign in to Outlook with your Microsoft password.</span></div>
+          <div class="cmp"><span class="ai sm" style="background:#9141ac"><svg><use href="#a-look"/></svg></span><span class="n">Appearance</span><span class="h">The light look and window shadows are now how Kosmos starts.</span></div>
+          <div class="cmpfoot">Show 5 more</div>
+          <div class="day"><b>Saturday 5 December</b><span class="who">Keyboard, Clipboard, Quick settings, Appearance and 2 more</span><span class="chev">&#8250;</span></div>
+          <div class="day"><b>Friday 4 December</b><span class="who">Maps, Camera, Linux, Cafesa3D and 5 more</span><span class="chev">&#8250;</span></div>
+        </div>
+      </div>
+      <div class="foot"><b><svg><use href="#i-help"/></svg>Help</b><span>Shortcuts</span></div>
+    </div>
+  </div>
+  <div class="menu" style="top:82px; right:104px; width:280px">
+    <h6>Go</h6>
+    <div class="row"><span></span><span>Welcome</span><span class="key">Ctrl 1</span></div>
+    <div class="row"><span></span><span>The Desktop</span><span class="key">Ctrl 2</span></div>
+    <div class="row"><span></span><span>Applications</span><span class="key">Ctrl 3</span></div>
+    <div class="row"><span></span><span>How Kosmos Works</span><span class="key">Ctrl 4</span></div>
+    <div class="row"><span class="tick">&#10003;</span><span>What's New</span><span class="key">Ctrl 5</span></div>
+    <h6>What's New</h6>
+    <div class="row lit"><span></span><span>Show Under the Hood</span><span class="key"></span></div>
+    <div class="row"><span></span><span>Show Version Numbers</span><span class="key"></span></div>
+    <h6>Welcome</h6>
+    <div class="row"><span class="tick">&#10003;</span><span>Show at Startup</span><span class="key"></span></div>
+    <div class="row"><span></span><span>Open the Book</span><span class="key"></span></div>
+    <p class="ft">Shortcuts</p>
+  </div>
+</div></div>
+<p class="cap">With nothing new, the page says so in one card and everything else is Earlier, today's group opened. &#8942; gains a What's New group: Show Under the Hood lists those changes as rows with the rest, and Show Version Numbers puts each change's version at the end of its row, for whoever wants them. No "seen" anywhere: what is new is the group at the top, and the time in the card says when they last looked.</p>
+
+<div class="text">
+  <h2>What the changes files carry</h2>
+  <p>Each change gets a kind, a short headline, and the longer words under it, indented. The version's line gets the date, which <code>make bump</code> writes. It stays a text file written by hand (<code>welcome.md</code>, <em>What's New, redesigned</em>):</p>
+</div>
+<div class="fmt">0.12.291  6 December 2026
+new Weather: The weather where you are and in the places you keep
+    Right now, the next two days hour by hour with sunrise and sunset, and the
+    next ten days. Places found by name, kept in the sidebar and moved about.
+    Celsius or Fahrenheit in the ⋮ menu. Type `forecast` at the prompt to print it.
+better Mail: A new message opens at once, however much mail you keep
+    The addresses it suggests are gathered in the background and arrive as you type.
+better IDE: Weather is an example project you can open and read
+inside News: News is on its way
+    Feeds in RSS, Atom and JSON Feed are read, and the channels you follow are
+    kept up to date in the background. Nothing on screen yet.
+inside Drives: Partition tables read more carefully, ready for the installer
+
+0.12.290  6 December 2026
+better Appearance: The light look and window shadows are now how Kosmos starts  [open preferences:appearance]
+    A machine that already chose a look, or the shadows, keeps its choice.
+inside Displays: Kosmos can read which resolutions your monitor offers</div>
+<p class="cap">A line without a kind word still reads, as an improvement whose headline is the whole line, so the 150 versions already written keep working while they are rewritten. The name before the colon opens the application of that name in the Kosmos menu; <code>[open ...]</code> says otherwise when the name is a part of Preferences or the desktop.</p>
 
 <div class="text"><h2>Applications</h2></div>
 <div class="stage"><div class="screen" style="height:620px">
@@ -273,7 +492,7 @@
         <li><svg><use href="#i-desk"/></svg>The desktop</li>
         <li class="on"><svg><use href="#i-grid"/></svg>Applications</li>
         <li><svg><use href="#i-bulb"/></svg>How Kosmos works</li>
-        <li><svg><use href="#i-spark"/></svg>What's new<span class="n">3</span></li>
+        <li><svg><use href="#i-spark"/></svg>What's new<span class="n">8</span></li>
       </ul>
     </div>
     <div class="main">

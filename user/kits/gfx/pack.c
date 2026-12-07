@@ -95,14 +95,19 @@ void gfx_pack_row_scalar(const uint32_t *src, uint8_t *out, unsigned width,
     }
 }
 
+bool gfx_pack_native(const struct gfx_pack_format *f)
+{
+    return f->bpp == 32 && !f->big && f->rmax == 255 && f->gmax == 255
+           && f->bmax == 255 && f->rshift == 16 && f->gshift == 8
+           && f->bshift == 0;
+}
+
 void gfx_pack_row(const uint32_t *src, uint8_t *out, unsigned width,
                   const struct gfx_pack_format *f)
 {
     unsigned i = 0;
 
-    if (f->bpp == 32 && !f->big && f->rmax == 255 && f->gmax == 255
-        && f->bmax == 255 && f->rshift == 16 && f->gshift == 8
-        && f->bshift == 0) {
+    if (gfx_pack_native(f)) {
         for (; i + 8 <= width; i += 8) {
             u32x8 p;
 
@@ -162,4 +167,75 @@ void gfx_pack_row(const uint32_t *src, uint8_t *out, unsigned width,
     }
 
     gfx_pack_row_scalar(src + i, out, width - i, f);
+}
+
+/*
+ * **The other way** (`pack.h`): a viewer's value back into this surface's
+ * pixel. `(c * 255 + max / 2) / max` is `round(c * 255 / max)`, and for a
+ * channel of 0-255 it is `c` itself, which is why the format Remote Screen
+ * asks a server for - this surface's own - is a copy with the alpha set,
+ * eight pixels at a time, and nothing else.
+ */
+static inline uint32_t widen(uint32_t v, unsigned shift, uint32_t max)
+{
+    uint32_t c = (v >> shift) & max;
+
+    /* A channel whose mask is not all ones (`max` 100, say) can read past
+     * its largest value; held to it, so nothing comes out past 255. */
+    if (c > max) {
+        c = max;
+    }
+
+    return (c * 255u + max / 2u) / max;
+}
+
+uint32_t gfx_unpack_pixel(uint32_t value, const struct gfx_pack_format *f)
+{
+    return 0xFF000000u
+         | widen(value, f->rshift, f->rmax) << 16
+         | widen(value, f->gshift, f->gmax) << 8
+         | widen(value, f->bshift, f->bmax);
+}
+
+/* One value, `bpp / 8` bytes of it, in the byte order the format says. */
+static inline uint32_t load(const uint8_t *p, unsigned bpp, bool big)
+{
+    if (bpp == 8) {
+        return p[0];
+    }
+
+    if (bpp == 16) {
+        return big ? ((uint32_t)p[0] << 8 | p[1]) : ((uint32_t)p[1] << 8 | p[0]);
+    }
+
+    return big ? ((uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3])
+               : ((uint32_t)p[3] << 24 | (uint32_t)p[2] << 16 | (uint32_t)p[1] << 8 | p[0]);
+}
+
+void gfx_unpack_row_scalar(const uint8_t *src, uint32_t *out, unsigned width,
+                           const struct gfx_pack_format *f)
+{
+    unsigned i, per = f->bpp / 8u;
+
+    for (i = 0; i < width; i++) {
+        out[i] = gfx_unpack_pixel(load(src + (size_t)i * per, f->bpp, f->big), f);
+    }
+}
+
+void gfx_unpack_row(const uint8_t *src, uint32_t *out, unsigned width,
+                    const struct gfx_pack_format *f)
+{
+    unsigned i = 0;
+
+    if (gfx_pack_native(f)) {
+        for (; i + 8 <= width; i += 8) {
+            u32x8 p;
+
+            __builtin_memcpy(&p, src + (size_t)i * 4u, sizeof(p));
+            p |= 0xFF000000u;
+            __builtin_memcpy(out + i, &p, sizeof(p));
+        }
+    }
+
+    gfx_unpack_row_scalar(src + (size_t)i * (f->bpp / 8u), out + i, width - i, f);
 }

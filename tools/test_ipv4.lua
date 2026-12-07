@@ -179,11 +179,55 @@ check(netprogram.open{ name = "vncd", port = 5900 } == nil
 
 print = real_print
 
+-- An interface's settings file, as the Network Kit's `ifconfig` takes it
+-- (Network's Ethernet page, 6 December 2026).
+do
+  local ip = use("/Kosmos/Libraries/ipv4.lua")
+  local b = ip.bytes
+
+  local l = ip.dns_list("1.1.1.1, 8.8.8.8 9.9.9.9")
+  check(l and #l == 3 and l[1] == b("1.1.1.1") and l[3] == b("9.9.9.9"), "three DNS servers read")
+  check(ip.dns_text(l) == "1.1.1.1, 8.8.8.8, 9.9.9.9", "and written back")
+  check(ip.dns_list("") == nil and ip.dns_list("1.1.1") == nil and ip.dns_list("0.0.0.0") == nil
+        and ip.dns_list("1.1.1.1 2.2.2.2 3.3.3.3 4.4.4.4 5.5.5.5") == nil,
+        "no servers, a broken one, 0.0.0.0 and five refused")
+
+  local s = ip.settings(nil)
+  check(s and s.manual == nil and s.dns == nil and s.own_gateway == nil, "no file is DHCP and the network's DNS")
+
+  s = ip.settings({ address = "192.168.1.40", netmask = "255.255.255.0", gateway = "192.168.1.1",
+                    dns = "192.168.1.1" })
+  check(s and s.manual and s.address == b("192.168.1.40") and s.gateway == b("192.168.1.1")
+        and s.dns and s.dns[1] == b("192.168.1.1"), "a file from before the words is used as given")
+
+  s = ip.settings({ ipv4 = "dhcp", address = "192.168.1.40", dns = "10.0.2.3" })
+  check(s and not s.manual and s.dns == nil, "dhcp said, the kept address and DNS server stay unused")
+
+  s = ip.settings({ ipv4 = "dhcp", dns_from = "own", dns = "1.1.1.1", gateway_from = "own",
+                    gateway = "10.0.2.9" })
+  check(s and not s.manual and s.dns and s.dns[1] == b("1.1.1.1") and s.own_gateway
+        and s.gateway == b("10.0.2.9"), "DHCP with DNS servers and a router of its own")
+
+  s = ip.settings({ ipv4 = "manual", address = "10.0.2.50", netmask = "255.255.255.0",
+                    gateway = "10.0.2.2", dns_from = "dhcp", dns = "1.1.1.1" })
+  check(s and s.manual and s.dns == nil, "manual with the network's DNS: none of its own")
+
+  local _, why = ip.settings({ ipv4 = "manual", address = "10.0.2" })
+  check(why and why:find("address"), "a broken address refused: " .. tostring(why))
+  _, why = ip.settings({ ipv4 = "static" })
+  check(why and why:find("dhcp or manual"), "a word that is not a choice refused")
+  _, why = ip.settings({ ipv4 = "dhcp", dns_from = "own", dns = "" })
+  check(why == "no DNS server", "own DNS with none refused")
+  _, why = ip.settings({ ipv4 = "dhcp", gateway_from = "own" })
+  check(why and why:find("gateway"), "an own router that is none refused")
+end
+
 if failed == 0 then
   print(("PASS: %d checks on addresses and a network program's scaffolding (four "
          .. "bytes and four numbers both ways, a neighbour by the mask, a listener "
          .. "waited for, its folder, log and status, a name in /Running, outsiders "
-         .. "turned away and a Disconnect answered)."):format(checks))
+         .. "turned away and a Disconnect answered; an interface's settings file read - "
+         .. "DHCP or by hand, DNS servers and a router of its own, an old file as given)."):format(checks))
 else
   print(("FAIL: %d of %d checks on ipv4.lua and netprogram.lua"):format(failed, checks))
   os.exit(1)

@@ -51,15 +51,21 @@
 -- pixels. Every viewer that matters speaks it: TigerVNC, RealVNC, macOS's
 -- Screen Sharing. And the subnet rule `telnetd` keeps: a viewer from
 -- outside this machine's own network is closed unanswered.
+--
+-- **What RFB is - its messages, the pixel format, VNC Authentication and
+-- a viewer's keysyms - is the RFB kit's** (`rfb.lua`, `docs/screens.md`
+-- step 1), which Remote Screen speaks from the other side. This is the
+-- server: who may connect, the screen it is lent, and what changed on it.
 
 local crypto = use("/Kosmos/Kits/crypto")
+local rfb = use("/Kosmos/Libraries/rfb.lua")
 local compress = use("/Kosmos/Kits/compress")
 local regions = use("/Kosmos/Libraries/regions.lua")
 
 -- ZRLE's number for itself in SetEncodings and on each rectangle, and the
 -- rows a rectangle is cut into: one row of tiles, so each band's tiles are
 -- whole and the region they are written into stays small.
-local ZRLE = 16
+local ZRLE = rfb.ZRLE
 local BAND = 64
 
 local words = {}
@@ -159,13 +165,7 @@ end
 --------------------------------------------------------------------------
 
 -- This surface's own pixel: 32 bits, little-endian, red at 16.
-local NATIVE = { bpp = 32, depth = 24, big = false, rmax = 255, gmax = 255,
-                 bmax = 255, rshift = 16, gshift = 8, bshift = 0 }
-
-local function format_bytes(f)
-  return string.pack(">BBBBI2I2I2BBBxxx", f.bpp, f.depth, f.big and 1 or 0, 1,
-                     f.rmax, f.gmax, f.bmax, f.rshift, f.gshift, f.bshift)
-end
+local NATIVE = rfb.NATIVE
 
 -- What the Servers window says, read afresh for each viewer: its password,
 -- and whether it may use the keyboard and the pointer.
@@ -179,147 +179,10 @@ local function settings()
 end
 
 --------------------------------------------------------------------------
--- A viewer's keys, as a keyboard's.
---
--- An X keysym - which is what RFB sends - into the key's code, for the
--- event, and the characters it makes: for a printable key the keysym is its
--- character already, the viewer having applied Shift; otherwise the
--- kernel's own sequences (`hal/keys.c`) - xterm's, with a modifier number
--- of 1 plus 1 for Shift, 2 for Alt and 4 for Control - and Control with a
--- letter its control character. The US layout, as the kernel's table is.
+-- A viewer's keys, as a keyboard's: `rfb.key_of_keysym`, the RFB kit's.
 --------------------------------------------------------------------------
 
-local CODE_OF = {}
-
-do
-  local rows = {
-    { "1234567890-=", "!@#$%^&*()_+", 2 },
-    { "qwertyuiop[]", "QWERTYUIOP{}", 16 },
-    { "asdfghjkl;'`", 'ASDFGHJKL:"~', 30 },
-    { "zxcvbnm,./", "ZXCVBNM<>?", 44 },
-  }
-
-  for _, r in ipairs(rows) do
-    for i = 1, #r[1] do
-      CODE_OF[r[1]:byte(i)] = r[3] + i - 1
-      CODE_OF[r[2]:byte(i)] = r[3] + i - 1
-    end
-  end
-
-  CODE_OF[("\\"):byte(1)], CODE_OF[("|"):byte(1)], CODE_OF[32] = 43, 43, 57
-end
-
--- A key that is not a character: its code, and its character or its
--- sequence (`n`, the number before the final, and `final`; `ss3` for F1-F4).
-local SPECIAL = {
-  [0xff08] = { code = 14, char = 8 },   [0xff09] = { code = 15, char = 9 },
-  [0xff0d] = { code = 28, char = 10 },  [0xff8d] = { code = 28, char = 10 },
-  [0xff1b] = { code = 1, char = 27 },
-  [0xff50] = { code = 102, n = 0, final = "H" }, [0xff57] = { code = 107, n = 0, final = "F" },
-  [0xff51] = { code = 105, n = 0, final = "D" }, [0xff52] = { code = 103, n = 0, final = "A" },
-  [0xff53] = { code = 106, n = 0, final = "C" }, [0xff54] = { code = 108, n = 0, final = "B" },
-  [0xff55] = { code = 104, n = 5, final = "~" }, [0xff56] = { code = 109, n = 6, final = "~" },
-  [0xff63] = { code = 110, n = 2, final = "~" }, [0xffff] = { code = 111, n = 3, final = "~" },
-  [0xffbe] = { code = 59, n = 0, final = "P", ss3 = true },
-  [0xffbf] = { code = 60, n = 0, final = "Q", ss3 = true },
-  [0xffc0] = { code = 61, n = 0, final = "R", ss3 = true },
-  [0xffc1] = { code = 62, n = 0, final = "S", ss3 = true },
-  [0xffc2] = { code = 63, n = 15, final = "~" }, [0xffc3] = { code = 64, n = 17, final = "~" },
-  [0xffc4] = { code = 65, n = 18, final = "~" }, [0xffc5] = { code = 66, n = 19, final = "~" },
-  [0xffc6] = { code = 67, n = 20, final = "~" }, [0xffc7] = { code = 68, n = 21, final = "~" },
-  [0xffc8] = { code = 87, n = 23, final = "~" }, [0xffc9] = { code = 88, n = 24, final = "~" },
-}
-
--- The modifiers, by keysym: their codes, and which one each is.
-local MODIFIER = {
-  [0xffe1] = { 42, "shift" }, [0xffe2] = { 54, "shift" },
-  [0xffe3] = { 29, "ctrl" },  [0xffe4] = { 97, "ctrl" },
-  [0xffe9] = { 56, "alt" },   [0xffea] = { 100, "alt" },
-  [0xffeb] = { 125, "super" }, [0xffec] = { 126, "super" },
-  [0xffe7] = { 125, "super" }, [0xffe8] = { 126, "super" },   -- Meta: a Mac's Command
-  [0xffe5] = { 58, "caps" },
-}
-
--- `ESC [ n ; m final`, as `sequence_of` in `hal/keys.c` writes it.
-local function sequence(n, m, final, ss3)
-  if ss3 and m == 1 then return "\27O" .. final end
-  if n == 0 and m > 1 then n = 1 end
-
-  return "\27[" .. (n > 0 and tostring(n) or "") .. (m > 1 and (";" .. m) or "") .. final
-end
-
--- The event and the characters for one key, down or up; `held` is the
--- viewer's own modifiers, kept here since the viewer sends them as keys.
-local function translate(held, keysym, down)
-  local mod = MODIFIER[keysym]
-
-  if mod then
-    local was = held[mod[2]]
-
-    if mod[2] == "caps" then
-      if down then held.caps = not held.caps end
-    else
-      held[mod[2]] = down
-    end
-
-    -- Super tapped alone, released with nothing pressed while it was held,
-    -- is its own sequence: the kernel's, which opens the menu.
-    if mod[2] == "super" then
-      if down then held.super_used = false
-      elseif was and not held.super_used then return mod[1], "\27[1;9~" end
-    end
-
-    return mod[1], ""
-  end
-
-  if held.super then held.super_used = true end
-
-  local m = 1 + (held.shift and 1 or 0) + (held.alt and 2 or 0) + (held.ctrl and 4 or 0)
-            + (held.super and 8 or 0)
-  local special = SPECIAL[keysym]
-
-  if special then
-    if not down then return special.code, "" end
-
-    if special.final then return special.code, sequence(special.n, m, special.final, special.ss3) end
-    if keysym == 0xff09 and held.shift and not held.ctrl and not held.super then
-      return special.code, "\27[Z"
-    end
-
-    -- Tab, Enter and the rest held with Super: Super+Tab is the switcher's.
-    if held.super then
-      return special.code, ("\27[27;%d;%d~"):format(held.alt and 11 or 9, special.char)
-    end
-
-    return special.code, string.char(special.char)
-  end
-
-  if keysym < 0x20 or keysym > 0x7e then return nil end
-
-  local code = CODE_OF[keysym]
-
-  if not down then return code, "" end
-
-  local c = keysym
-
-  if held.caps and c >= 0x61 and c <= 0x7a and not held.shift then c = c - 32 end
-
-  -- A character with Super, as the kernel makes it (`hal_key_super`): xterm's
-  -- `ESC [ 27 ; m ; c ~`, Alt in `m` and Shift already in `c`.
-  if held.super then
-    return code, ("\27[27;%d;%d~"):format(held.alt and 11 or 9, c)
-  end
-
-  if held.ctrl then
-    local lower = (c >= 0x41 and c <= 0x5a) and c + 32 or c
-
-    if lower >= 0x61 and lower <= 0x7a then return code, string.char(lower - 0x60) end
-
-    return code, sequence(c, m, "u")
-  end
-
-  return code, string.char(c)
-end
+local translate = rfb.key_of_keysym
 
 -- Sixteen bytes a viewer must answer, from the Crypto Kit's generator -
 -- which the hardware seeds - so a challenge cannot be guessed and an
@@ -332,24 +195,8 @@ local function challenge()
   return ok and bytes or nil
 end
 
--- VNC's key is the password with each byte's bits reversed - the one quirk
--- of its DES - and the answer is the challenge under it, block by block.
-local function expected(pass, chal)
-  local key = {}
-
-  for i = 1, 8 do
-    local b, r = pass:byte(i) or 0, 0
-
-    for _ = 1, 8 do
-      r = (r << 1) | (b & 1)
-      b = b >> 1
-    end
-
-    key[i] = string.char(r)
-  end
-
-  return crypto.des(table.concat(key), chal)
-end
+-- VNC Authentication's answer: the challenge under DES (`rfb.answer`).
+local expected = rfb.answer
 
 local function send(v, bytes)
   v.out[#v.out + 1] = bytes
@@ -443,7 +290,7 @@ local function begin_update(v, rects)
   end
 
   v.job = { rects = rects, i = 1, row = 0 }
-  send(v, string.pack(">BxI2", 0, #rects))
+  send(v, rfb.update_header(#rects))
 end
 
 -- One band as ZRLE: its tiles written into the viewer's region, deflated on
@@ -462,7 +309,7 @@ local function send_zrle(v, x, y, w, h)
   local n = assert(screen.surface:zrle(x, y, w, h, v.format, v.tiles.at, v.tiles_cap))
   local data = v.zstream:deflate(v.tiles.at, n)
 
-  send(v, string.pack(">I2I2I2I2i4I4", x, y, w, h, ZRLE, #data))
+  send(v, rfb.rect_header(x, y, w, h, ZRLE) .. string.pack(">I4", #data))
   send(v, data)
   v.sent_zrle = (v.sent_zrle or 0) + 16 + #data
   v.sent_pixels = (v.sent_pixels or 0) + w * h * (v.format.bpp // 8)
@@ -483,7 +330,7 @@ local function pump(v)
       job.row = h
     else
       if job.row == 0 then
-        send(v, string.pack(">I2I2I2I2i4", x, y, w, h, 0))
+        send(v, rfb.rect_header(x, y, w, h, rfb.RAW))
       end
 
       local per = w * (v.format.bpp // 8)
@@ -542,7 +389,7 @@ local function take(v)
     if v.stage == "version" then
       if #inb < 12 then return true end
 
-      if not inb:match("^RFB %d%d%d%.%d%d%d\n") then
+      if not rfb.version(inb:sub(1, 12)) then
         return false, "not a VNC viewer"
       end
 
@@ -597,8 +444,7 @@ local function take(v)
 
       local name = "Kosmos at " .. net:address()
 
-      send(v, string.pack(">I2I2", s.w, s.h) .. format_bytes(NATIVE)
-              .. string.pack(">s4", name))
+      send(v, rfb.server_init(s.w, s.h, NATIVE, name))
       v.stage = "normal"
       net:note(ipv4.text(v.from) .. "  connected")
       publish()
@@ -618,23 +464,20 @@ local function take(v)
       if #inb < 1 then return true end
 
       local kind = inb:byte(1)
-      local need = ({ [0] = 20, [2] = 4, [3] = 10, [4] = 8, [5] = 6, [6] = 8 })[kind]
+      local need = rfb.CLIENT_SIZE[kind]
 
       if not need then return false, "a message this does not know: " .. kind end
       if #inb < need then return true end
 
       if kind == 0 then
         -- SetPixelFormat.
-        local bpp, depth, big, truecolour, rmax, gmax, bmax, rs, gs, bs =
-          string.unpack(">BBBBI2I2I2BBB", inb, 5)
+        local format, truecolour = rfb.read_format(inb, 5)
 
-        if truecolour == 0 or (bpp ~= 8 and bpp ~= 16 and bpp ~= 32) then
+        if not truecolour or (format.bpp ~= 8 and format.bpp ~= 16 and format.bpp ~= 32) then
           return false, "asks for a colour map, which this does not serve"
         end
 
-        v.format = { bpp = bpp, depth = depth, big = big ~= 0, rmax = rmax,
-                     gmax = gmax, bmax = bmax, rshift = rs, gshift = gs,
-                     bshift = bs }
+        v.format = format
         v.inb = inb:sub(21)
         publish()
       elseif kind == 2 then

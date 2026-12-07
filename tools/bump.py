@@ -13,7 +13,9 @@ Bumping a level zeroes the ones below it, which is the only part of this
 worth writing code for - it is also the part people get wrong by hand.
 """
 
+import datetime
 import pathlib
+import re
 import sys
 
 FILE = pathlib.Path(__file__).resolve().parent.parent / "VERSION"
@@ -46,27 +48,33 @@ def main():
 
 
 # The new version's heading at the top of its minor's changes file
-# (`docs/welcome.md` 2.3), so a change a person can see has a place to be
-# written in the same commit. A version that gets no lines shows nowhere:
-# `changes.lua` drops a heading with nothing under it.
+# (`docs/welcome.md` 2.3), with today's date beside it (*What's New,
+# redesigned*, decision 7: the image has no git history to date an update
+# from), so a change a person can see has a place to be written in the
+# same commit. A version that gets no lines shows nowhere: `changes.lua`
+# drops a heading with nothing under it.
 CHANGES = FILE.parent / "user" / "changes"
+HEADING = re.compile(r"^\d+\.\d+\.\d+(\s.*)?$")
 
 
 def heading(major, minor, new):
     path = CHANGES / f"{major}.{minor}.txt"
     text = path.read_text() if path.exists() else ""
+    first = text.split("\n", 1)[0].strip()
 
-    if text.split("\n", 1)[0].strip() == new:
+    if first.split(" ", 1)[0] == new:
         return
 
     # A heading left empty above is the last bump's, and goes.
     lines = text.split("\n")
-    if lines and lines[0].strip() and all(ch.isdigit() or ch == "." for ch in lines[0].strip()) \
-       and len(lines) > 1 and lines[1].strip() == "":
+    if lines and HEADING.match(lines[0].strip()) and len(lines) > 1 and lines[1].strip() == "":
         text = "\n".join(lines[2:])
 
+    today = datetime.date.today()
+    dated = f"{new}  {today.day} {today.strftime('%B')} {today.year}"
+
     CHANGES.mkdir(parents=True, exist_ok=True)
-    path.write_text(new + "\n" + ("\n" + text if text.strip() else ""))
+    path.write_text(dated + "\n" + ("\n" + text if text.strip() else ""))
 
 
 if __name__ == "__main__":

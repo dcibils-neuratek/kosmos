@@ -150,6 +150,20 @@ LIBRARIES = {
         "-DAVIF_LIBXML2=OFF", "-DAVIF_JPEG=OFF", "-DAVIF_ZLIBPNG=OFF",
         "-DAVIF_BUILD_APPS=OFF", "-DAVIF_BUILD_TESTS=OFF", "-DAVIF_BUILD_EXAMPLES=OFF",
     ],
+    # **libtiff**, the Picture Kit's TIFF reader and writer (`docs/photoedit.md`
+    # P2): its library and nothing of its tools, tests or documentation, on
+    # W5a's zlib for Deflate and libjpeg-turbo for JPEG inside a TIFF. The
+    # codecs nobody here has a library for - JBIG, LZMA, Zstandard, LERC,
+    # WebP inside a TIFF, libdeflate - are off, so none is found by chance
+    # on this Mac and quietly left out on Kosmos. Its C++ stream API is a
+    # second door to the same files, and off.
+    "libtiff": [
+        "-DBUILD_SHARED_LIBS=OFF", "-Dtiff-tools=OFF", "-Dtiff-tests=OFF",
+        "-Dtiff-contrib=OFF", "-Dtiff-docs=OFF", "-Dtiff-deprecated=OFF",
+        "-Dtiff-cxx=OFF", "-Dtiff-opengl=OFF", "-Dld-version-script=OFF", "-Dzlib=ON", "-Djpeg=ON", "-Dold-jpeg=OFF", "-Djbig=OFF",
+        "-Dlzma=OFF", "-Dzstd=OFF", "-Dlerc=OFF", "-Dwebp=OFF", "-Dlibdeflate=OFF",
+        "-Dpixarlog=ON", "-Djpeg12=OFF", "-Dsphinx=OFF", "-Dwin32-io=OFF",
+    ],
     # **HTTP/2**, nghttp2's library and nothing of its programs, which want
     # libev, OpenSSL's QUIC and a shell: what curl frames HTTP/2 with.
     "nghttp2": [
@@ -296,6 +310,7 @@ TARGETS = {
     "nghttp2": ["nghttp2_static"],
     "woff2": ["woff2common", "woff2dec"],
     "libavif": ["avif"],
+    "libtiff": ["tiff"],
 }
 
 

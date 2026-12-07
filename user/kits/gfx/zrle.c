@@ -369,3 +369,270 @@ size_t gfx_zrle_rect(const uint32_t *src, size_t pitch, unsigned w, unsigned h,
 
     return (size_t)(o - out);
 }
+
+/*
+ * --- Read: the tiles back into a surface (`zrle.h`). ---------------------
+ *
+ * Written from RFC 6143 7.7.6 beside the encoder above, and held to the
+ * decoder `tools/test_zrle.c` has kept since the encoder was written, which
+ * is the RFC's own reading of it. A colour is read as its CPIXEL, turned
+ * into the surface's pixel once - a palette's colours when the palette is
+ * read, so a run or a packed index is a copy - and the format Remote Screen
+ * asks for, the surface's own, makes that turning three bytes and an alpha.
+ */
+
+struct tiles {
+    const uint8_t *p, *end;
+    unsigned       cp;
+    bool           high, native;
+    const struct gfx_pack_format *f;
+};
+
+/* One CPIXEL, as the surface's pixel; false when the bytes ran out. */
+static bool read_colour(struct tiles *t, uint32_t *out)
+{
+    const uint8_t *p = t->p;
+    uint32_t v;
+
+    if ((size_t)(t->end - p) < t->cp) {
+        return false;
+    }
+
+    t->p = p + t->cp;
+
+    if (t->native) {
+        /* Three bytes, little-endian, blue first: the surface's own. */
+        *out = 0xFF000000u | (uint32_t)p[2] << 16 | (uint32_t)p[1] << 8 | p[0];
+        return true;
+    }
+
+    switch (t->cp) {
+    case 1:
+        v = p[0];
+        break;
+    case 2:
+        v = t->f->big ? ((uint32_t)p[0] << 8 | p[1]) : ((uint32_t)p[1] << 8 | p[0]);
+        break;
+    case 3:
+        v = t->f->big ? ((uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2])
+                      : ((uint32_t)p[2] << 16 | (uint32_t)p[1] << 8 | p[0]);
+        if (t->high) {
+            v <<= 8;
+        }
+        break;
+    default:
+        v = t->f->big ? ((uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3])
+                      : ((uint32_t)p[3] << 24 | (uint32_t)p[2] << 16 | (uint32_t)p[1] << 8 | p[0]);
+        break;
+    }
+
+    *out = gfx_unpack_pixel(v, t->f);
+    return true;
+}
+
+/* A run's length: one, and each byte after it, while the byte was 255. */
+static bool read_length(struct tiles *t, size_t *out)
+{
+    size_t n = 1;
+    uint8_t b;
+
+    do {
+        if (t->p >= t->end) {
+            return false;
+        }
+
+        b = *t->p++;
+        n += b;
+    } while (b == 255);
+
+    *out = n;
+    return true;
+}
+
+/* `count` of `colour` from position `at` of a `tw`-wide tile, rows wrapping. */
+static void put_run(uint32_t *tile, size_t pitch, unsigned tw, size_t at, size_t count,
+                    uint32_t colour)
+{
+    size_t row = at / tw;
+    unsigned col = (unsigned)(at % tw);
+
+    while (count > 0) {
+        uint32_t *o = tile + row * pitch + col;
+        size_t here = tw - col < count ? tw - col : count, i;
+
+        for (i = 0; i < here; i++) {
+            o[i] = colour;
+        }
+
+        count -= here;
+        col = 0;
+        row++;
+    }
+}
+
+static const char *read_tile(struct tiles *t, uint32_t *tile, size_t pitch,
+                             unsigned tw, unsigned th)
+{
+    uint32_t palette[MOST_RLE];
+    size_t n = (size_t)tw * th, at = 0;
+    unsigned sub, k, row, col;
+
+    if (t->p >= t->end) {
+        return "the tiles ended before a tile";
+    }
+
+    sub = *t->p++;
+
+    if (sub == RAW) {
+        for (row = 0; row < th; row++) {
+            for (col = 0; col < tw; col++) {
+                if (!read_colour(t, &tile[(size_t)row * pitch + col])) {
+                    return "a raw tile was cut short";
+                }
+            }
+        }
+
+        return NULL;
+    }
+
+    if (sub == SOLID) {
+        uint32_t c;
+
+        if (!read_colour(t, &c)) {
+            return "a tile of one colour was cut short";
+        }
+
+        put_run(tile, pitch, tw, 0, n, c);
+        return NULL;
+    }
+
+    if (sub <= MOST_PACK) {
+        unsigned bits = sub <= 2 ? 1 : sub <= 4 ? 2 : 4;
+
+        for (k = 0; k < sub; k++) {
+            if (!read_colour(t, &palette[k])) {
+                return "a packed palette was cut short";
+            }
+        }
+
+        /* Each row starts on a byte of its own. */
+        for (row = 0; row < th; row++) {
+            size_t bytes = ((size_t)tw * bits + 7u) / 8u;
+            const uint8_t *p = t->p;
+            uint32_t *o = tile + (size_t)row * pitch;
+
+            if ((size_t)(t->end - p) < bytes) {
+                return "a packed tile was cut short";
+            }
+
+            for (col = 0; col < tw; col++) {
+                unsigned bit = col * bits;
+                unsigned idx = (p[bit / 8u] >> (8u - bits - bit % 8u)) & ((1u << bits) - 1u);
+
+                if (idx >= sub) {
+                    return "a packed index past its palette";
+                }
+
+                o[col] = palette[idx];
+            }
+
+            t->p = p + bytes;
+        }
+
+        return NULL;
+    }
+
+    if (sub == PLAIN_RLE) {
+        while (at < n) {
+            uint32_t c;
+            size_t run;
+
+            if (!read_colour(t, &c) || !read_length(t, &run)) {
+                return "a tile of runs was cut short";
+            }
+
+            if (run > n - at) {
+                return "a run past the end of its tile";
+            }
+
+            put_run(tile, pitch, tw, at, run, c);
+            at += run;
+        }
+
+        return NULL;
+    }
+
+    if (sub >= PLAIN_RLE + 2) {
+        unsigned size = sub - PLAIN_RLE;
+
+        for (k = 0; k < size; k++) {
+            if (!read_colour(t, &palette[k])) {
+                return "a palette of runs was cut short";
+            }
+        }
+
+        while (at < n) {
+            size_t run = 1;
+            unsigned b;
+
+            if (t->p >= t->end) {
+                return "a tile of palette runs was cut short";
+            }
+
+            b = *t->p++;
+
+            if ((b & 127u) >= size) {
+                return "a run's index past its palette";
+            }
+
+            if ((b & 128u) && !read_length(t, &run)) {
+                return "a run's length was cut short";
+            }
+
+            if (run > n - at) {
+                return "a run past the end of its tile";
+            }
+
+            put_run(tile, pitch, tw, at, run, palette[b & 127u]);
+            at += run;
+        }
+
+        return NULL;
+    }
+
+    /* 17 to 127, and 129: what ZRLE leaves unused. */
+    return "a subencoding ZRLE does not have";
+}
+
+size_t gfx_zrle_decode(const uint8_t *src, size_t n, uint32_t *dst, size_t pitch,
+                       unsigned w, unsigned h, const struct gfx_pack_format *f,
+                       unsigned depth, const char **why)
+{
+    unsigned cp = gfx_zrle_cpixel(f, depth);
+    uint32_t used = (f->rmax << f->rshift) | (f->gmax << f->gshift)
+                  | (f->bmax << f->bshift);
+    struct tiles t = { src, src + n, cp, (cp == 3) && (used & 0xFF000000u) != 0,
+                       cp == 3 && gfx_pack_native(f), f };
+    unsigned ty, tx;
+    const char *wrong = NULL;
+
+    for (ty = 0; ty < h && wrong == NULL; ty += TILE) {
+        unsigned th = (h - ty < TILE) ? h - ty : TILE;
+
+        for (tx = 0; tx < w && wrong == NULL; tx += TILE) {
+            unsigned tw = (w - tx < TILE) ? w - tx : TILE;
+
+            wrong = read_tile(&t, dst + (size_t)ty * pitch + tx, pitch, tw, th);
+        }
+    }
+
+    if (wrong != NULL) {
+        if (why != NULL) {
+            *why = wrong;
+        }
+
+        return 0;
+    }
+
+    return (size_t)(t.p - src);
+}

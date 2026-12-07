@@ -28,9 +28,15 @@
 -- - **Applications**: the Kosmos menu's own launchers (`deskbarmenu.lua`),
 --   so the page lists exactly what the menu has, each with its icon, its
 --   section, and its one line from its own `-- kosmos: about` (decision 4).
--- - **What's new**: the changes library (`changes.lua`), newest first, a
---   dot beside each version not yet seen; opening the page counts them
---   seen (`prefs.open("welcome").seen`).
+-- - **What's new**: the changes library (`changes.lua`, `changes.grouped`),
+--   drawn as `docs/welcome.html`'s *What's New, after an update*: what
+--   came since the last look as one group at the top - a new application
+--   a card of its own, every other application a row of headlines that a
+--   press opens to the longer words, Under the hood folded - and the
+--   earlier updates below, a line a day. What this window shows as new
+--   stays new until the page is left; the newest version is written as
+--   seen (`prefs.open("welcome").seen`) when the page opens, so a window
+--   that is killed does not show it again.
 --
 -- It holds nothing a person typed. Show at Startup is `startup` in the
 -- same settings, which Preferences' Startup page shows too.
@@ -40,6 +46,7 @@ local ui = use("/Kosmos/Libraries/ui.lua")
 local prefs = use("/Kosmos/Libraries/prefs.lua")
 local changes = use("/Kosmos/Libraries/changes.lua")
 local menu = use("/Kosmos/Libraries/deskbarmenu.lua")
+local clock = use("/Kosmos/Libraries/clock.lua")
 local theme = ui.theme
 local L = ui.layout
 
@@ -58,7 +65,13 @@ local PAGES = {
 
 local build = sys.build() or {}
 local version = tostring(build.version or ""):match("^(%d+%.%d+%.%d+)") or "0.0.0"
-local settings = prefs.open("welcome", { startup = true, seen = "" })
+local settings = prefs.open("welcome", { startup = true, seen = "", seen_at = 0,
+                                         hood = false, versions = false })
+
+-- What this window shows as new: everything after the version last looked
+-- at, as it was when the window opened. It moves on when What's new is
+-- left, so nothing on the page changes while it is being read.
+local since, since_at = settings.seen, settings.seen_at
 
 local page = "welcome"
 
@@ -176,21 +189,26 @@ local function read_apps()
   return out
 end
 
--- What's new: every version, the ones after `seen` marked.
-local function read_whatsnew()
-  local out = { versions = changes.all(), seen = settings.seen }
+-- Today, as a day number (`changes.day_number`), or nil with no clock.
+local function today()
+  local now = clock.now()
 
-  for _, v in ipairs(out.versions) do
-    -- Nothing is new to a person who has seen nothing yet: no dots then.
-    v.unseen = settings.seen ~= "" and changes.compare(v.version, settings.seen) > 0
-  end
-
-  return out
+  if not now then return nil end
+  return changes.day_number(now.year, now.month, now.day)
 end
 
+-- What's new, grouped: the new since `since`, then the earlier days.
+local function read_whatsnew()
+  local g = changes.grouped(since, { today = today(), hood = settings.hood })
+
+  g.whatsnew, g.since, g.since_at = true, since, since_at
+  return g
+end
+
+local new_count = changes.grouped(since).new.count
+
 local function unseen_count()
-  if settings.seen == "" then return 0 end
-  return #changes.since(settings.seen)
+  return new_count
 end
 
 --------------------------------------------------------------------------
@@ -233,7 +251,11 @@ local function wrapped(text, w, role)
 end
 
 -- Laid out once a page and a width: every line and row with its place.
+local lay_out_whatsnew
+
 local function lay_out(self)
+  if self.shape and self.shape.whatsnew then return lay_out_whatsnew(self) end
+
   local items, y = {}, PAD_Y
   local w = self.w - 2 * PAD_X
   local s = self.shape or {}
@@ -246,26 +268,6 @@ local function lay_out(self)
       y = y + gfx.height("ui") + 4
     end
     y = y + 14
-  end
-
-  if s.versions then
-    for _, v in ipairs(s.versions) do
-      add{ kind = "version", y = y, version = v.version, unseen = v.unseen,
-           seen_here = v.version == s.seen }
-      y = y + gfx.height("label") + 8
-
-      for _, line in ipairs(v.lines) do
-        local what, rest = changes.split(line)
-        local text_x = 150
-
-        rest = tostring(rest or ""):gsub("^%l", string.upper)
-        local lines = wrapped(rest, w - text_x, "ui")
-
-        add{ kind = "change", y = y, what = what or "", lines = lines }
-        y = y + #lines * (gfx.height("ui") + 3) + 6
-      end
-      y = y + 16
-    end
   end
 
   for _, g in ipairs(s.groups or {}) do
@@ -309,6 +311,591 @@ local function lay_out(self)
   self.items, self.content_h = items, y + PAD_Y
 end
 
+--------------------------------------------------------------------------
+-- What's new (`docs/welcome.md`, *What's New, redesigned*), as
+-- `docs/welcome.html` draws it: laid out into items with their heights,
+-- drawn from them, and pressed through the hits the drawing leaves.
+--------------------------------------------------------------------------
+
+local WN = {
+  icon = 34, big = 52, small = 22,     -- an application's icon, in a row, on a card, in a day
+  row_min = 52, row_pad = 9, row_in = 14,
+  button_h = 28, chev = 16,
+  day_h = 40, cmp_h = 30, cmp_most = 6,
+  more_w = 520,                        -- the longer words, at most this wide
+}
+
+-- What a row's open state and an earlier day's are kept in, by name.
+local opened_rows, opened_days, all_shown = {}, {}, {}
+local first_day_opened = false
+
+local WEEKDAYS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }
+
+-- The applications the Kosmos menu has, by name and by program, so a
+-- change about "Mail" shows Mail's icon and opens it.
+local apps_by
+local function app_of(name, open)
+  if not apps_by then
+    apps_by = { name = {}, program = {} }
+
+    for _, g in ipairs(read_apps().groups) do
+      for _, r in ipairs(g.rows) do
+        local a = { program = r.right.what, args = r.right.args, picture = r.picture }
+        local base = tostring(r.right.what or ""):match("([^/]+)$") or ""
+
+        apps_by.name[r.title:lower()] = a
+        apps_by.program[(base:gsub("%.lua$", "")):lower()] = a
+      end
+    end
+  end
+
+  -- "IDE" is the menu's "Kosmos IDE", and a program's own name answers too.
+  local lower = tostring(name or ""):lower()
+  local found = apps_by.name[lower] or apps_by.name["kosmos " .. lower]
+                or apps_by.program[(lower:gsub("%s+", ""))]
+
+  if open then
+    local program, a = open:match("^([^:]+):?(.*)$")
+    local known = apps_by.program[program:lower()] or {}
+
+    return { program = program, args = a ~= "" and a or nil, picture = known.picture or (found and found.picture) }
+  end
+
+  return found
+end
+
+-- A part of the desktop with no application of its own: a line icon.
+local LINE_OF = {
+  ["appearance"] = "appearance", ["wi-fi"] = "wifi", ["network"] = "network",
+  ["deskbar"] = "menu", ["clipboard"] = "paste", ["keyboard"] = "keyboard",
+  ["displays"] = "display", ["notifications"] = "bell", ["banners"] = "bell",
+  ["quick settings"] = "settings", ["kosmos menu"] = "menu", ["desktop"] = "home",
+  ["preferences"] = "settings", ["every window"] = "display", ["every look"] = "appearance",
+}
+
+local function draw_app_icon(g, x, y, size, name, open)
+  local a = app_of(name, open)
+
+  if a and a.picture then
+    g:icon(x, y, a.picture .. ".png", size)
+    return
+  end
+
+  local line = LINE_OF[tostring(name or ""):lower()] or "star"
+  local ls = size >= 52 and 30 or size >= 34 and 19 or 15
+
+  g:fill_round(x, y, size, size, theme.accent, size >= 52 and 13 or size >= 34 and 9 or 6)
+  g:line_icon(x + (size - ls) // 2, y + (size - ls) // 2, line, theme.text_on, ls)
+end
+
+-- A day as Earlier names it: Today, Yesterday, Saturday 5 December, or
+-- November 2026 for a month.
+local function day_name(group, now, has_new)
+  if not group.year then return "Before" end
+  if group.by_month then return clock.FULL_MONTHS[group.month_of] .. " " .. group.year end
+
+  if now and group.day_number == now then return has_new and "Earlier today" or "Today" end
+  if now and group.day_number == now - 1 then return "Yesterday" end
+
+  local name = WEEKDAYS[(group.day_number + 4) % 7 + 1] .. " " .. group.day .. " "
+               .. clock.FULL_MONTHS[group.month_of]
+
+  if now and now - group.day_number > 300 then name = name .. " " .. group.year end
+  return name
+end
+
+-- The new group's day: Today, Yesterday or the date.
+local function new_day(new, now)
+  local y, m, d = changes.date_parts(new.date)
+  local n = changes.day_number(y, m, d)
+
+  if not n then return "" end
+  if now and n == now then return "Today" end
+  if now and n == now - 1 then return "Yesterday" end
+  return WEEKDAYS[(n + 4) % 7 + 1] .. " " .. d .. " " .. clock.FULL_MONTHS[m]
+end
+
+-- "Mail, Weather, IDE and 3 more", as much as fits in `room`.
+local function names_in(rows, room)
+  local names = {}
+
+  for _, r in ipairs(rows) do names[#names + 1] = r.about or r.entries[1].headline end
+
+  for shown = #names, 1, -1 do
+    local text = table.concat(names, ", ", 1, shown)
+
+    if shown < #names then
+      text = text .. " and " .. (#names - shown) .. " more"
+    elseif shown > 1 then
+      text = table.concat(names, ", ", 1, shown - 1) .. " and " .. names[shown]
+    end
+
+    if gfx.measure(text, "ui") <= room then return text end
+  end
+
+  return ui.fitted(names[1] or "", room, "ui")
+end
+
+-- `forecast` in the longer words reads as forecast: the backticks are for
+-- the file, and a person sees the word. The dots, which the interface face
+-- has no glyph for, read as the menu they open.
+local function plain(words)
+  return (tostring(words or ""):gsub("`([^`]+)`", "%1"):gsub("⋮ menu", "menu"):gsub("⋮", "the menu"))
+end
+
+local function headline_of(e)
+  return plain(e.headline)
+end
+
+lay_out_whatsnew = function(self)
+  local s = self.shape
+  local items, y = {}, PAD_Y
+  local w = self.w - 2 * PAD_X
+  local uh, lh, hh = gfx.height("ui"), gfx.height("label"), gfx.height("heading")
+  local now = today()
+  local new = s.new
+  local has_new = new.count + new.hood_count > 0
+
+  local function add(it) items[#items + 1] = it; return it end
+
+  -- A row's text room: the icon, the Open button and the chevron off it.
+  local open_w = gfx.measure("Open", "ui") + 28
+  local text_x = WN.row_in + WN.icon + 14
+  local text_room = w - text_x - 14 - open_w - 14 - WN.chev - WN.row_in
+
+  -- One row of the improved card, its height from its headlines and, when
+  -- open, its longer words.
+  local function row_item(r, hood)
+    local key = (hood and "hood:" or "") .. (r.about or r.entries[1].headline)
+    local open = opened_rows[key]
+    local lines = {}
+
+    for _, e in ipairs(r.entries) do
+      local h = headline_of(e)
+
+      for i, line in ipairs(ui.wrapped(h, text_room, "ui")) do
+        lines[#lines + 1] = { text = line, version = (i == 1) and e.version or nil }
+      end
+    end
+
+    local more = {}
+
+    if open then
+      for _, e in ipairs(r.entries) do
+        if e.words then
+          for _, line in ipairs(ui.wrapped(plain(e.words), math.min(text_room, WN.more_w), "ui")) do
+            more[#more + 1] = line
+          end
+          more[#more + 1] = false          -- a gap between two changes' words
+        end
+      end
+      if more[#more] == false then more[#more] = nil end
+    end
+
+    local versions = {}
+
+    for _, e in ipairs(r.entries) do
+      if versions[#versions] ~= e.version then versions[#versions + 1] = e.version end
+    end
+
+    local h = WN.row_pad * 2 + lh + #lines * (uh + 2)
+
+    if open then h = h + (#more > 0 and 6 + #more * (uh + 2) or 0) + 6 + uh end
+    h = math.max(WN.row_min, h)
+
+    local a = (not hood) and app_of(r.about, r.open) or nil
+
+    return { kind = "wrow", h = h, row = r, key = key, open = open, lines = lines, more = more,
+             versions = versions, hood = hood, can_open = a ~= nil and a.program ~= nil, app = a }
+  end
+
+  -- The new group, or the card that says there is nothing new.
+  if has_new then
+    add{ kind = "wsect", y = y, text = "New since you last looked", dot = true,
+         sub = new_day(new, now) .. (settings.versions and new.oldest
+               and ("  ·  Kosmos " .. (new.oldest == new.newest and new.newest
+                    or (new.oldest .. " to " .. new.newest))) or "") }
+    y = y + hh + 10
+
+    if #new.fresh > 0 then
+      add{ kind = "wkind", y = y, text = #new.fresh > 1 and "New applications" or "New application" }
+      y = y + uh + 6
+
+      for _, r in ipairs(new.fresh) do
+        local go_w = gfx.measure("Open", "ui") + 28
+        local room = w - 18 - WN.big - 16 - 16 - go_w - 18
+        local lines = ui.wrapped(plain(r.entries[1].headline), room, "ui")
+        local h = math.max(WN.big + 32, 32 + hh + 2 + #lines * (uh + 2))
+        local a = app_of(r.about, r.open)
+
+        add{ kind = "whero", y = y, h = h, row = r, lines = lines, app = a }
+        y = y + h + 14
+      end
+    end
+
+    local rows = {}
+
+    for _, r in ipairs(new.rows) do rows[#rows + 1] = row_item(r, r.entries[1].kind == "inside") end
+
+    if #new.hood > 0 then
+      local hood = { about = "Under the hood", entries = {}, hood_rows = new.hood }
+      local names = {}
+
+      for _, r in ipairs(new.hood) do names[#names + 1] = r end
+      local n = new.hood_count
+      local summary = ("%d %s you won't see yet: %s."):format(n, n == 1 and "change" or "changes",
+                                                              names_in(names, 10000))
+
+      hood.entries[1] = { headline = summary, version = nil }
+      local it = row_item(hood, true)
+
+      -- Opened, it lists each one's headline under the summary.
+      if it.open then
+        it.more = {}
+        for _, r in ipairs(new.hood) do
+          for _, e in ipairs(r.entries) do
+            for _, line in ipairs(ui.wrapped((r.about and (r.about .. ": ") or "") .. e.headline,
+                                             text_room, "ui")) do
+              it.more[#it.more + 1] = line
+            end
+          end
+        end
+        it.versions = {}
+        it.h = math.max(WN.row_min, WN.row_pad * 2 + lh + #it.lines * (uh + 2)
+                        + 6 + #it.more * (uh + 2))
+      end
+
+      it.summary = true
+      rows[#rows + 1] = it
+    end
+
+    if #rows > 0 then
+      if #new.fresh > 0 or #new.rows > 0 then
+        add{ kind = "wkind", y = y, text = "Improved" }
+        y = y + uh + 6
+      end
+
+      local top = y
+
+      for i, it in ipairs(rows) do
+        it.y, it.first = y, i == 1
+        add(it)
+        y = y + it.h
+      end
+
+      table.insert(items, #items - #rows + 1, { kind = "wcard", y = top, h = y - top })
+    end
+  else
+    add{ kind = "wuptodate", y = y, h = 64 }
+    y = y + 64
+  end
+
+  -- Earlier: a line a day, the first opened until a press closes it.
+  if #s.earlier > 0 then
+    y = y + 26
+    add{ kind = "wsect", y = y, text = "Earlier" }
+    y = y + hh + 10
+
+    local top = y
+    local first_index = #items + 1
+
+    for i, gr in ipairs(s.earlier) do
+      if #gr.rows > 0 then
+        local key = gr.key
+
+        if not first_day_opened then
+          opened_days[key] = true
+          first_day_opened = true
+        end
+
+        add{ kind = "wday", y = y, h = WN.day_h, group = gr, key = key, first = (y == top),
+             name = day_name(gr, now, has_new), open = opened_days[key] }
+        y = y + WN.day_h
+
+        if opened_days[key] then
+          local most = all_shown[key] and #gr.rows or math.min(#gr.rows, WN.cmp_most)
+
+          for n = 1, most do
+            add{ kind = "wcmp", y = y, h = WN.cmp_h, row = gr.rows[n] }
+            y = y + WN.cmp_h
+          end
+
+          if most < #gr.rows then
+            add{ kind = "wshowmore", y = y, h = 24, key = key, n = #gr.rows - most }
+            y = y + 24
+          end
+          y = y + 8
+        end
+      end
+    end
+
+    table.insert(items, first_index, { kind = "wcard", y = top, h = y - top })
+  end
+
+  self.items, self.content_h = items, y + PAD_Y
+
+  -- Where the first row of the new group is, for a suite to press it.
+  for _, it in ipairs(items) do
+    if it.kind == "wrow" and not it.summary then
+      if self.said_first ~= it.key then
+        print(("welcome: first row %s at %d"):format(it.key, L.head + it.y))
+        self.said_first = it.key
+      end
+      break
+    end
+  end
+end
+
+-- Pressing a row opens or closes it; Open, at its right, starts it.
+local function toggle(set, key)
+  set[key] = not set[key] or nil
+  view.laid_w = nil
+  win.dirty = true
+end
+
+local function open_app(a, name)
+  if not (a and a.program) then return end
+  launch(a.program, a.args)
+  print("welcome: opened " .. tostring(a.program) .. " from what's new, " .. tostring(name))
+end
+
+local function chevron(g, x, y, down)
+  if down then
+    g:triangle(x, y + 2, x + 8, y + 2, x + 4, y + 7, theme.text_dim)
+  else
+    g:triangle(x + 2, y, x + 2, y + 8, x + 7, y + 4, theme.text_dim)
+  end
+end
+
+local function button(g, x, y, text, go)
+  local bw, bh = gfx.measure(text, "ui") + 28, WN.button_h
+  local uh = gfx.height("ui")
+
+  if go then
+    g:fill_round(x, y, bw, bh, theme.accent, theme.radius.control)
+    g:text(x + 14, y + (bh - uh) // 2, text, theme.text_on, theme.accent, "ui")
+  else
+    g:fill_round(x, y, bw, bh, theme.raised, theme.radius.control)
+    g:frame_round(x, y, bw, bh, theme.line, theme.radius.control)
+    g:text(x + 14, y + (bh - uh) // 2, text, theme.text, theme.raised, "ui")
+  end
+
+  return bw, bh
+end
+
+local function draw_whatsnew(self, g)
+  local w = self.w - 2 * PAD_X
+  local oy = -self.top
+  local uh, lh, hh = gfx.height("ui"), gfx.height("label"), gfx.height("heading")
+  local s = self.shape
+
+  self.hits = {}
+
+  local function hit(x, y, hw, h, run) self.hits[#self.hits + 1] = { x = x, y = y, w = hw, h = h, run = run } end
+
+  for _, it in ipairs(self.items) do
+    local y = it.y + oy
+    local x = PAD_X
+
+    if y > self.h or y + (it.h or 40) < 0 then goto next end
+
+    if it.kind == "wsect" then
+      local tx = x
+
+      if it.dot then
+        g:fill_round(x, y + (hh - 8) // 2, 8, 8, theme.accent, 4)
+        tx = x + 18
+      end
+      g:text(tx, y, it.text, theme.text, nil, "heading")
+      if it.sub and it.sub ~= "" then
+        g:text(tx + gfx.measure(it.text, "heading") + 10, y + (hh - uh) // 2 + 1, it.sub,
+               theme.text_dim, nil, "ui")
+      end
+    elseif it.kind == "wkind" then
+      g:text(x, y, it.text, theme.text_dim, nil, "label")
+    elseif it.kind == "wcard" then
+      g:fill_round(x, y, w, it.h, theme.raised, theme.radius.card)
+      g:frame_round(x, y, w, it.h, theme.line_soft, theme.radius.card)
+    elseif it.kind == "whero" then
+      local r = it.row
+
+      g:fill_round(x, y, w, it.h, theme.raised, theme.radius.card)
+      g:frame_round(x, y, w, it.h, theme.line_soft, theme.radius.card)
+      draw_app_icon(g, x + 18, y + (it.h - WN.big) // 2, WN.big, r.about, r.open)
+
+      local tx = x + 18 + WN.big + 16
+      local body = hh + 2 + #it.lines * (uh + 2)
+      local ty = y + (it.h - body) // 2
+      local name = r.about or ""
+
+      g:text(tx, ty, name, theme.text, nil, "heading")
+
+      -- The "New" pill beside the name.
+      local px = tx + gfx.measure(name, "heading") + 10
+      local pw = gfx.measure("New", "ui") + 16
+      local tint = theme.mix(theme.raised, theme.accent, 150)
+
+      g:fill_round(px, ty + (hh - uh - 4) // 2, pw, uh + 4, tint, (uh + 4) // 2)
+      g:text(px + 8, ty + (hh - uh - 4) // 2 + 2, "New", theme.accent, tint, "ui")
+
+      for n, line in ipairs(it.lines) do
+        g:text(tx, ty + hh + 2 + (n - 1) * (uh + 2), line, theme.text, nil, "ui")
+      end
+
+      if it.app and it.app.program then
+        local bw = gfx.measure("Open", "ui") + 28
+        local bx, by = x + w - 18 - bw, y + (it.h - WN.button_h) // 2
+
+        button(g, bx, by, "Open", true)
+        hit(bx, by, bw, WN.button_h, function() open_app(it.app, r.about) end)
+      end
+    elseif it.kind == "wrow" then
+      local r = it.row
+      local ix = x + WN.row_in
+
+      if not it.first then g:fill(x + 1, y, w - 2, 1, theme.line_soft) end
+      if it.open then
+        g:fill(x + 1, y + (it.first and 1 or 1), w - 2, it.h - 1, theme.mix(theme.raised, theme.window, 400))
+      end
+
+      local top = it.open and (y + WN.row_pad + 2) or (y + (it.h - WN.icon) // 2)
+
+      if it.hood then
+        g:fill_round(ix, top, WN.icon, WN.icon, theme.mix(theme.raised, theme.text_dim, 120), theme.radius.card)
+        g:line_icon(ix + (WN.icon - 19) // 2, top + (WN.icon - 19) // 2, "settings", theme.text_dim, 19)
+      else
+        draw_app_icon(g, ix, top, WN.icon, r.about, r.open)
+      end
+
+      local tx = ix + WN.icon + 14
+      local body = lh + #it.lines * (uh + 2)
+      local ty = it.open and (y + WN.row_pad) or (y + (it.h - body) // 2)
+
+      g:text(tx, ty, r.about or "", theme.text, nil, "label")
+
+      for n, line in ipairs(it.lines) do
+        local ly = ty + lh + (n - 1) * (uh + 2)
+
+        g:text(tx, ly, line.text, it.hood and theme.text_dim or theme.text, nil, "ui")
+        if settings.versions and line.version then
+          g:text(tx + gfx.measure(line.text, "ui") + 10, ly, line.version, theme.text_dim, nil, "ui")
+        end
+      end
+
+      if it.open then
+        local my = ty + lh + #it.lines * (uh + 2) + 6
+
+        for _, line in ipairs(it.more) do
+          if line then g:text(tx, my, line, theme.text_dim, nil, "ui") end
+          my = my + uh + 2
+        end
+
+        if #it.versions > 0 then
+          g:text(tx, my + 4, "Kosmos " .. table.concat(it.versions, ", "), theme.text_dim, nil, "ui")
+        end
+      end
+
+      local cy = it.open and (y + WN.row_pad + 2 + (WN.icon - 8) // 2) or (y + (it.h - 8) // 2)
+
+      chevron(g, x + w - WN.row_in - 10, cy, it.open)
+
+      local bw = gfx.measure("Open", "ui") + 28
+      local bx = x + w - WN.row_in - WN.chev - 14 - bw
+      local by = it.open and (y + WN.row_pad + 2 + (WN.icon - WN.button_h) // 2)
+                 or (y + (it.h - WN.button_h) // 2)
+
+      if it.can_open then
+        button(g, bx, by, "Open", false)
+        hit(bx, by, bw, WN.button_h, function() open_app(it.app, r.about) end)
+      end
+
+      local key = it.key
+      hit(x, y, w, it.h, function()
+        toggle(opened_rows, key)
+        print("welcome: row " .. key .. (opened_rows[key] and " opened" or " closed"))
+      end)
+    elseif it.kind == "wuptodate" then
+      g:fill_round(x, y, w, it.h, theme.raised, theme.radius.card)
+      g:frame_round(x, y, w, it.h, theme.line_soft, theme.radius.card)
+
+      local ix = x + 16
+
+      g:fill_round(ix, y + (it.h - WN.icon) // 2, WN.icon, WN.icon, theme.good, theme.radius.card)
+      g:line_icon(ix + (WN.icon - 19) // 2, y + (it.h - 19) // 2, "check", theme.text_on, 19)
+
+      local tx = ix + WN.icon + 14
+      local ty = y + (it.h - lh - uh - 2) // 2
+      local when = ""
+      local nowt = clock.now()
+
+      if s.since_at and s.since_at > 0 and nowt then
+        local t = clock.at(s.since_at)
+        when = (", %s at %02d:%02d"):format(clock.day_word(s.since_at, nowt.epoch), t.hour, t.min)
+      end
+
+      g:text(tx, ty, s.since == "" and "Here is what changed in each update" or "You're up to date",
+             theme.text, nil, "label")
+      g:text(tx, ty + lh + 2, s.since == "" and "The newest first."
+             or ("Nothing has changed since you last looked" .. when .. "."), theme.text_dim, nil, "ui")
+    elseif it.kind == "wday" then
+      if not it.first then g:fill(x + 1, y, w - 2, 1, theme.line_soft) end
+
+      local name_w = gfx.measure(it.name, "label")
+
+      g:text(x + WN.row_in, y + (it.h - lh) // 2, it.name, theme.text, nil, "label")
+
+      local room = w - WN.row_in * 2 - name_w - 24 - WN.chev - 12
+      local who = names_in(it.group.rows, room)
+
+      g:text(x + w - WN.row_in - WN.chev - 12 - gfx.measure(who, "ui"), y + (it.h - uh) // 2, who,
+             theme.text_dim, nil, "ui")
+      chevron(g, x + w - WN.row_in - 10, y + (it.h - 8) // 2, it.open)
+
+      local key = it.key
+      hit(x, y, w, it.h, function()
+        toggle(opened_days, key)
+        print("welcome: day " .. key .. (opened_days[key] and " opened" or " closed"))
+      end)
+    elseif it.kind == "wcmp" then
+      local r = it.row
+      local ix = x + 28
+
+      if r.entries[1].kind == "inside" then
+        g:fill_round(ix, y + (it.h - WN.small) // 2, WN.small, WN.small,
+                     theme.mix(theme.raised, theme.text_dim, 120), 6)
+        g:line_icon(ix + 4, y + (it.h - 15) // 2 + 1, "settings", theme.text_dim, 15)
+      else
+        draw_app_icon(g, ix, y + (it.h - WN.small) // 2, WN.small, r.about, r.open)
+      end
+
+      local nx = ix + WN.small + 10
+      local hx = nx + 120
+      local e = r.entries[1]
+      local text = (e.kind == "new" and "New: " or "") .. plain(e.headline)
+
+      if settings.versions then text = text .. "   " .. e.version end
+
+      g:text(nx, y + (it.h - lh) // 2, ui.fitted(r.about or "", 112, "label"), theme.text, nil, "label")
+      g:text(hx, y + (it.h - uh) // 2, ui.fitted(text, x + w - WN.row_in - hx, "ui"), theme.text_dim,
+             nil, "ui")
+    elseif it.kind == "wshowmore" then
+      local text = ("Show %d more"):format(it.n)
+      local tx = x + 28 + WN.small + 10
+
+      g:text(tx, y + 2, text, theme.accent, nil, "ui")
+
+      local key = it.key
+      hit(tx, y, gfx.measure(text, "ui"), it.h, function()
+        all_shown[key] = true
+        view.laid_w = nil
+        win.dirty = true
+      end)
+    end
+
+    ::next::
+  end
+end
+
 function view:show(shape)
   self.shape, self.top = shape, 0
   lay_out(self)
@@ -330,6 +917,8 @@ function view:draw(g)
   end
 
   g:fill(0, 0, self.w, self.h, theme.window)
+
+  if self.shape and self.shape.whatsnew then return draw_whatsnew(self, g) end
 
   local w = self.w - 2 * PAD_X
   local oy = -self.top
@@ -388,22 +977,6 @@ function view:draw(g)
       if r.right and r.right.kind ~= "key" then
         self.hits[#self.hits + 1] = { x = left, y = y, w = rw, h = ROW_H, row = r }
       end
-    elseif it.kind == "version" then
-      local x = PAD_X
-
-      if it.unseen then
-        g:fill_round(x, y + (gfx.height("label") - 8) // 2, 8, 8, theme.accent, 4)
-      end
-      g:text(x + 16, y, it.version, theme.text, nil, "label")
-      if it.seen_here then
-        g:text(x + 16 + gfx.measure(it.version, "label") + 10, y + 2, "seen", theme.text_dim, nil, "ui")
-      end
-    elseif it.kind == "change" then
-      g:text(PAD_X + 16, y, ui.fitted(it.what, 120, "label"), theme.text, nil, "label")
-
-      for n, line in ipairs(it.lines) do
-        g:text(PAD_X + 150, y + (n - 1) * (gfx.height("ui") + 3), line, theme.text_dim, nil, "ui")
-      end
     end
 
     ::next::
@@ -443,7 +1016,7 @@ function view:mouse(action, x, y)
 
   for _, h in ipairs(self.hits) do
     if x >= h.x and x < h.x + h.w and y >= h.y and y < h.y + h.h then
-      act(h.row.right)
+      if h.run then h.run() else act(h.row.right) end
       return true
     end
   end
@@ -530,6 +1103,13 @@ function foot:mouse(action, x)
 end
 
 choose_page = function(id)
+  -- Leaving What's new: what it showed as new is seen now, and the next
+  -- look starts from there.
+  if page == "whatsnew" and id ~= "whatsnew" then
+    since, since_at = settings.seen, settings.seen_at
+    new_count = 0
+  end
+
   page = id
 
   local p
@@ -545,7 +1125,12 @@ choose_page = function(id)
     header.sub = tostring(shape.count)
   elseif id == "whatsnew" then
     shape = read_whatsnew()
-    header.sub = (shape.seen ~= "" and #changes.since(shape.seen) > 0) and ("since " .. shape.seen) or nil
+    new_count = shape.new.count
+
+    local n = shape.new.count
+
+    header.sub = n > 0 and ("%d %s since you last looked"):format(n, n == 1 and "change" or "changes")
+                 or ("Kosmos " .. version)
   else
     shape = read_page(id)
     header.sub = nil
@@ -562,6 +1147,7 @@ choose_page = function(id)
 
     if newest and newest ~= settings.seen then
       settings:set("seen", newest)
+      settings:set("seen_at", (clock.now() or {}).epoch or 0)
       print("welcome: seen up to " .. newest)
     end
   end
@@ -586,8 +1172,19 @@ choose_page = function(id)
     described = (", %d applications, %d described"):format(shape.count, said)
   end
 
-  print(("welcome: page %s, %d groups%s%s"):format(id, #(shape.groups or {}),
-        shape.versions and (", " .. #shape.versions .. " versions") or "", described))
+  -- What's new: how many versions it read, and what it shows of them.
+  if shape.whatsnew then
+    local versions = #shape.new.versions
+
+    for _, gr in ipairs(shape.earlier) do versions = versions + #gr.versions end
+
+    described = (", %d versions, %d new in %d versions, %d applications, %d new applications, "
+                 .. "%d under the hood, %d earlier groups"):format(versions, shape.new.count,
+                 #shape.new.versions, #shape.new.rows + #shape.new.fresh, #shape.new.fresh,
+                 shape.new.hood_count, #shape.earlier)
+  end
+
+  print(("welcome: page %s, %d groups%s"):format(id, #(shape.groups or {}), described))
 end
 
 side = ui.sidebar{ x = 0, y = L.head + 2, w = SIDE - 1, h = H - L.head - 2 - FOOT,
@@ -604,6 +1201,26 @@ dots_items = function()
   end
 
   local items = go
+
+  items[#items + 1] = { separator = true }
+  items[#items + 1] = { heading = "What's New" }
+
+  -- Both ticks are Welcome's settings, and the page is laid out again.
+  local function tick(name, words)
+    items[#items + 1] = { text = words, mark = settings[name] == true,
+                          on_choose = function()
+                            settings:set(name, settings[name] ~= true)
+                            print(("welcome: %s %s"):format(name, tostring(settings[name])))
+                            if page == "whatsnew" then
+                              view.shape = read_whatsnew()
+                              view.laid_w = nil
+                              win.dirty = true
+                            end
+                          end }
+  end
+
+  tick("hood", "Show Under the Hood")
+  tick("versions", "Show Version Numbers")
 
   items[#items + 1] = { separator = true }
   items[#items + 1] = { heading = "Welcome" }
@@ -651,6 +1268,7 @@ if by_itself and page == "welcome" then
 
   if newest and newest ~= settings.seen then
     settings:set("seen", newest)
+    settings:set("seen_at", (clock.now() or {}).epoch or 0)
     print("welcome: seen up to " .. newest)
   end
 end

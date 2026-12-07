@@ -247,6 +247,83 @@
  * (`struct vpn_kept`). Not reused.
  */
 
+/*
+ * **Each interface's own settings, and an interface turned off**
+ * (6 December 2026; Diego: "the network app needs a way to turn on and off
+ * network adapters", "network settings should allow me to set static ip or
+ * dhcp", "As well as DNS / Per adapter / And gateway").
+ *
+ * The stack has one link at a time - the first wire that carries anything,
+ * cables before the radio - and one address on it. What changes is that
+ * **the address is chosen per interface**: the cable (`NET_IFACE_WIRED`,
+ * the kernel's card or a driver's wire) and the radio (`NET_IFACE_RADIO`)
+ * each keep a `struct net_ifconf`, and the one for the interface frames go
+ * through is applied whenever that interface becomes the one in use, or
+ * its settings change while it is.
+ *
+ * `NET_OP_IFCONFIG` sets one: `handle` the interface, `flags` the
+ * `NET_IF_*` below, `address`, `netmask` and `gateway` the manual address
+ * (or, with `NET_IF_OWN_GATEWAY` alone, the router used over a lease's),
+ * and `payload` the DNS servers, `length` bytes of up to `NET_DNS_MAX`
+ * four-byte addresses, used when `NET_IF_OWN_DNS` is set - with DHCP too,
+ * as macOS's and Windows' own lists are. Answered at once; applied now if
+ * the interface is the one in use, and when it next comes up otherwise. A
+ * flags word with no `NET_IF_SET` forgets the interface's settings, and the
+ * stack goes back to doing what it is told by `NET_OP_DHCP` and
+ * `NET_OP_CONFIG`, as it always did.
+ *
+ * `NET_OP_LINK` turns an interface off or on: `handle` the interface,
+ * `flags` `NET_LINK_ON` or nothing. Only the cable can be turned off here -
+ * the radio is `wifid`'s (`WIFI_OP_RADIO`), and asking for it is
+ * `NET_ERR_BAD_OP`. Off, no frame goes out through a cable, what arrives
+ * on one is let go, the address is forgotten, and the radio carries the
+ * machine if it is joined; on, the cable is taken again and its settings
+ * applied. Answered at once: nothing in it waits on hardware.
+ *
+ * `NET_OP_INFO` says which interface is in use, which are off and each
+ * interface's settings, in the reply's tail (`struct net_reply`, after
+ * `payload`), so a caller built before it reads what it always read.
+ */
+#define NET_OP_LINK       21u
+#define NET_OP_IFCONFIG   22u
+
+#define NET_IFACE_NONE    0u
+#define NET_IFACE_WIRED   1u
+#define NET_IFACE_RADIO   2u
+#define NET_IFACES        2u
+
+#define NET_IF_SET          1u    /* these are the interface's settings */
+#define NET_IF_MANUAL       2u    /* the address by hand; DHCP otherwise */
+#define NET_IF_OWN_DNS      4u    /* these DNS servers, whatever DHCP says */
+#define NET_IF_OWN_GATEWAY  8u    /* this router, over a lease's */
+#define NET_IF_ALL         15u
+
+#define NET_LINK_ON         1u
+
+/* The cable's link in `NET_OP_INFO`, as its driver says it (`ethring.h`):
+ * no cable adapter at all, one that does not say, up, or down. */
+#define NET_WIRED_NONE      0u
+#define NET_WIRED_UNSAID    1u
+#define NET_WIRED_UP        2u
+#define NET_WIRED_DOWN      3u
+
+#define NET_DUPLEX_UNSAID   0u
+#define NET_DUPLEX_HALF     1u
+#define NET_DUPLEX_FULL     2u
+
+#define NET_DNS_MAX         4u
+
+struct net_ifconf {                         /* 36 bytes */
+    uint32_t flags;                         /* NET_IF_* */
+    uint8_t  address[4];
+    uint8_t  netmask[4];
+    uint8_t  gateway[4];
+    uint32_t dns_count;                     /* how many of `dns` */
+    uint8_t  dns[NET_DNS_MAX][4];
+};
+
+_Static_assert(sizeof(struct net_ifconf) == 36, "an interface's settings are 36 bytes");
+
 #define NET_TUN_UP           1u
 #define NET_TUN_KILL_SWITCH  2u
 
@@ -323,7 +400,7 @@
 #define NET_KEPT_DHCP   1u
 #define NET_KEPT_GIVEN  2u
 
-struct net_kept {                           /* 32 bytes, in one page */
+struct net_kept {                           /* 108 bytes, in one page */
     uint32_t magic;
     uint32_t epoch;                         /* stacks before this one */
     uint32_t how;                           /* NET_KEPT_NONE, _DHCP, _GIVEN */
@@ -332,9 +409,11 @@ struct net_kept {                           /* 32 bytes, in one page */
     uint8_t  gateway[4];
     uint8_t  dns[4];
     uint32_t held;                          /* the kill switch's hold, as `NET_OP_TUN_HOLD` left it */
+    uint32_t off;                           /* interfaces turned off, a bit each (`NET_OP_LINK`) */
+    struct net_ifconf conf[NET_IFACES];     /* each interface's settings (`NET_OP_IFCONFIG`) */
 };
 
-_Static_assert(sizeof(struct net_kept) == 32, "the stack's page's shape is 32 bytes");
+_Static_assert(sizeof(struct net_kept) == 108, "the stack's page's shape is 108 bytes");
 
 /*
  * **What `NET_OP_POLL` waits on: a list in a region the caller owns.**
@@ -546,6 +625,23 @@ struct net_reply {
 
     uint32_t length;
     uint8_t  payload[NET_PAYLOAD_MAX];
+
+    /*
+     * For NET_OP_INFO, and after everything else so that a program linked
+     * before them reads what it always read (`NET_OP_LINK`): the interface
+     * frames go through (`NET_IFACE_*`), the interfaces turned off - bit
+     * `1 << (NET_IFACE_x - 1)` each - the seconds a lease has left, the
+     * cable's link (`NET_WIRED_*`) with its speed and duplex as its driver
+     * writes them in its ring (`ethring.h`), and each interface's
+     * settings, `conf[NET_IFACE_x - 1]`.
+     */
+    uint32_t iface;
+    uint32_t off;
+    uint32_t lease_left_seconds;
+    uint32_t wired_link;            /* NET_WIRED_* */
+    uint32_t wired_mbps;            /* 0: not said */
+    uint32_t wired_duplex;          /* NET_DUPLEX_* */
+    struct net_ifconf conf[NET_IFACES];
 };
 
 /*

@@ -541,6 +541,72 @@ int kosmos_inflated_size(const uint8_t *src, size_t len,
     return through_window(work, src, len, &at, NULL, NULL, NULL, size);
 }
 
+/*
+ * **A zlib stream fed a piece at a time** (`gzip.h`): the window wraps, as
+ * the gzip stream's does, so a piece may reach back into what the pieces
+ * before it made - which ZRLE's do, the deflater's dictionary being the
+ * whole connection's.
+ */
+void kosmos_zlib_begin(struct zlib_stream *s)
+{
+    tinfl_init(&s->work.inflater);
+    s->window_at = 0;
+    s->result = GUNZIP_WHOLE;
+    s->out = 0;
+}
+
+int kosmos_zlib_feed(struct zlib_stream *s, const uint8_t *src, size_t len,
+                     gunzip_put put, void *user)
+{
+    size_t at = 0;
+
+    if (s->result != GUNZIP_WHOLE) {
+        return s->result;
+    }
+
+    for (;;) {
+        size_t in = len - at;
+        size_t room = TINFL_LZ_DICT_SIZE - s->window_at;
+        tinfl_status status;
+
+        status = tinfl_decompress(&s->work.inflater, src + at, &in, s->work.window,
+                                  s->work.window + s->window_at, &room,
+                                  TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_HAS_MORE_INPUT);
+        at += in;
+
+        if (room > 0) {
+            s->out += room;
+
+            if (!put(user, s->work.window + s->window_at, room)) {
+                s->result = GUNZIP_REFUSED;
+                return s->result;
+            }
+        }
+
+        s->window_at = (s->window_at + room) & (TINFL_LZ_DICT_SIZE - 1);
+
+        if (status == TINFL_STATUS_HAS_MORE_OUTPUT) {
+            continue;
+        }
+
+        /* Everything given taken, and all it made put: waiting for more. */
+        if (status == TINFL_STATUS_NEEDS_MORE_INPUT && at == len) {
+            return GUNZIP_WHOLE;
+        }
+
+        /* A final block: what came is good, and anything after it is
+         * refused - this stream has said all it will. */
+        if (status == TINFL_STATUS_DONE) {
+            s->result = GUNZIP_BAD_DATA;
+            return at == len ? GUNZIP_WHOLE : GUNZIP_BAD_DATA;
+        }
+
+        /* Bytes that are not deflate, or a header that is not zlib's. */
+        s->result = GUNZIP_BAD_DATA;
+        return s->result;
+    }
+}
+
 const char *kosmos_gunzip_said(int result)
 {
     switch (result) {

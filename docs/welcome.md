@@ -206,3 +206,157 @@ W3 Applications from the menu, with `-- kosmos: about` in every
 application's header; W4 opening by itself, in `startup.lua` and
 Preferences; W5 a suite, `x86-welcome`, and Welcome in `make shot`'s
 gallery.
+
+---
+
+## What's New, redesigned
+
+Diego, 6 December 2026, after looking at it on the M700: "the whats new
+section on the welcome app needs to be better designed, right now is
+confusing". Drawn again in `docs/welcome.html`, *What's New, after an
+update* and *Up to date, and ⋮*, in Endeavour. **Agreed on 6 December
+2026** (Diego: "welcome app updated mockup is much better", "do it"),
+every question below taken as recommended.
+
+### What was wrong with the first one
+
+W2 drew every version back to 0.12.0 as one list: a revision number, a
+grey "seen" beside the last one looked at, and under each a bold name and
+the line from the changes file. Looked at on a real screen:
+
+- A revision number means nothing to a person, and six of them in one
+  afternoon is six headings for one update.
+- "seen" reads as a word nobody explained.
+- Every version has the same weight, so nothing says what is new since
+  the last look.
+- The lines were written for the changes file: long, with literal
+  backticks (`` `forecast` ``, `` `gpu edid` ``) and the system's own names
+  (the Partition Kit, `newsd`, the Canvas Kit).
+- No icons, one wall of text.
+
+### The page now
+
+1. **New since you last looked, at the top**, with a dot and "Today" (or
+   the day it came) beside it: everything after the version last looked
+   at, as one group, however many revisions it took. It stays there until
+   the person leaves the page or closes the window, and only then is it
+   counted seen, so nothing moves while it is being read.
+2. **A new application gets a card of its own** in that group, its icon
+   large, a headline and Open filled in the accent. Weather, in the
+   drawing.
+3. **Every other application gets one row**: its icon, its name, and each
+   of its changes as a headline of a line or so - Mail's two changes are
+   one row with two headlines. A press opens the row to the longer words
+   and the version that brought it; Open, at the row's right, starts the
+   application.
+4. **Under the hood** is the last row of the group, folded: "4 changes
+   you won't see yet: News, Paint, Drives and Displays". Pressed, it opens
+   to their headlines, in the same plain words. ⋮'s Show Under the Hood
+   lists them as rows with the rest.
+5. **Earlier**, below, quieter: a line per day ("Earlier today",
+   "Saturday 5 December"), with the applications it touched beside it.
+   The newest is open, as short one-line rows with a small icon; the rest
+   open on a press. Past four weeks, a line per month.
+6. **Up to date**: when nothing is new, a card says so with the time of
+   the last look, and Earlier follows with today open.
+7. **Version numbers** stay out of the way: a tooltip on the group's day,
+   the foot of an opened row, and ⋮'s Show Version Numbers, which puts
+   each one at the end of its row. The header's sub-line says how many
+   changes are new, or "Kosmos 0.12.292" when none are.
+8. **The sidebar's count** is the changes that are new, under the hood
+   left out; it was the number of versions.
+
+⋮ gains a group, What's New: Show Under the Hood and Show Version
+Numbers, both ticks kept in Welcome's settings.
+
+### What the changes files must carry
+
+A line today is `Mail: a sentence`. For the page above each change needs
+a **kind**, a **headline**, the **longer words** and **what it opens**, and
+each version a **date**. Proposed, still a text file written by hand:
+
+```
+0.12.291  6 December 2026
+new Weather: The weather where you are and in the places you keep
+    Right now, the next two days hour by hour with sunrise and sunset, and
+    the next ten days. Places found by name, kept in the sidebar and moved
+    about. Celsius or Fahrenheit in the ⋮ menu. Type `forecast` at the
+    prompt to print it.
+better Mail: A new message opens at once, however much mail you keep
+    The addresses it suggests are gathered in the background and arrive
+    as you type.
+inside Drives: Partition tables read more carefully, ready for the installer
+
+0.12.290  6 December 2026
+better Appearance: The light look and window shadows are now how Kosmos starts  [open preferences:appearance]
+    A machine that already chose a look, or the shadows, keeps its choice.
+```
+
+- **The version line** gains the date, which `make bump` writes
+  (`tools/bump.py`) as it writes the heading now.
+- **The kind** is the first word: `new` (a new application), `better`
+  (anything a person can see got better or was fixed), `inside` (under
+  the hood: a kit, a server, the first pieces of something not on screen).
+- **The headline** follows the name and the colon: one line, plain words,
+  no commands and no names of the system's insides. It is what the row
+  shows.
+- **The longer words** are the indented lines under it, any number,
+  joined into one paragraph. They may name a command; the page draws
+  `` `forecast` `` in the mono face without the backticks.
+- **What it opens**: the name before the colon, when the Kosmos menu has
+  an application of that name. `[open preferences:appearance]` at the end
+  of the headline names something else - a page of Preferences, a part of
+  the desktop - and an `inside` change opens nothing.
+- **A line with no kind word** reads as `better`, the whole line its
+  headline and no longer words, so every version already written still
+  shows while it is rewritten.
+
+`changes.lua` stays the one door. `changes.parse` returns each version as
+`{ version, date, entries }`, each entry `{ kind, about, headline, words,
+open }`, and keeps `lines` as the old strings for whoever reads them now
+(`startup.lua` asks only whether there are any). A new `changes.grouped(
+since)` gives the page what it draws: the new group, by application, and
+the earlier days. Packages and About read the same entries, and a release's
+notes on the website take the headlines. `tools/test_changes.lua` holds the
+new parse, the old lines read as `better`, and the tree's files: every
+`new` naming an application the menu has, every headline under 90
+characters with no backtick.
+
+### Decided
+
+Each was asked with a recommendation, and **all twelve were taken as
+recommended** on 6 December 2026.
+
+1. **What groups the page**: everything since the last look as one group,
+   older updates by day. *Recommended.* The other ways are by revision, as
+   now, or by week.
+2. **When the new ones count as seen**: when the person leaves the page or
+   closes the window. *Recommended*; counting them when the page opens, as
+   W2 does, empties the group while it is being read the next time it is
+   drawn.
+3. **One row per application**, its changes as headlines in it.
+   *Recommended*; a row per change repeats Mail's icon and name.
+4. **Three kinds - `new`, `better`, `inside`.** *Recommended*, with a fix
+   counted as `better`. A fourth, `fixed`, would give the page a group of
+   its own for fixes.
+5. **Under the hood folded into one row**, its changes in plain words,
+   with ⋮ to list them. *Recommended.* The other way is to leave them off
+   the page and keep them for the release notes.
+6. **Version numbers in a tooltip, an opened row, and ⋮'s Show Version
+   Numbers.** *Recommended.*
+7. **A date on each version line, written by `make bump`.** *Recommended*;
+   the image has no git history to take it from.
+8. **Open from the name**, with `[open ...]` where the name is a page of
+   Preferences or the desktop. *Recommended*; the other way is an `open`
+   word on every line, which is mostly the name written twice.
+9. **No commands in a headline**; in the longer words a command is drawn in
+   the mono face without its backticks. *Recommended.*
+10. **What gets rewritten**: every version from 0.12.249, when Welcome
+    arrived, in the new format, and the older ones left as they are, read
+    as `better`. *Recommended*; rewriting all 150 back to 0.12.0 is a day of
+    words for updates nobody will meet as new.
+11. **The sidebar's count**: the new changes a person can see, under the
+    hood left out. *Recommended*; the number of revisions was the
+    confusing part.
+12. **Earlier's reach**: a line per day for four weeks, then a line per
+    month. *Recommended.*

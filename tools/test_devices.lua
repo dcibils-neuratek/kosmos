@@ -259,6 +259,31 @@ end
 
 check(hardware.kind(nil, nil) == "desktop", "a machine that said nothing was not a desktop")
 
+--
+-- **A cable's link in words** (`hardware.link_words`): speed and duplex as
+-- the driver wrote them, "No link" with the cable out, nothing from a card
+-- that says nothing.
+--
+for _, case in ipairs {
+  { { state = "up", mbps = 1000, duplex = "full" }, "1000 Mbps, full duplex" },
+  { { state = "up", mbps = 100, duplex = "half" }, "100 Mbps, half duplex" },
+  { { state = "up", mbps = 10000, duplex = "full" }, "10 Gbps, full duplex" },
+  { { state = "up", mbps = 2500, duplex = "full" }, "2500 Mbps, full duplex" },
+  { { state = "unsaid", mbps = 480 }, "480 Mbps" },
+  { { state = "up", mbps = 0 }, "Connected" },
+  { { state = "down", mbps = 0 }, "No link" },
+  { { state = "down", mbps = 1000, duplex = "full" }, "No link" },
+  { { state = "unsaid", mbps = 0 }, nil },
+  { { state = "none" }, nil },
+  { nil, nil },
+} do
+  local got = hardware.link_words(case[1])
+
+  check(got == case[2], ("a link of %s said %q, not %q"):format(
+    case[1] and (tostring(case[1].state) .. " " .. tostring(case[1].mbps)) or "nil",
+    tostring(got), tostring(case[2])))
+end
+
 if #fails > 0 then
   print(("FAIL: %d of %d devices checks"):format(#fails, checks))
   for _, why in ipairs(fails) do print("  " .. why) end

@@ -635,6 +635,14 @@ SUITES = [
     Suite("x86-vt", ["python3", "tools/run_vt.py", X86], x86=True),
     Suite("x86-ssh", ["python3", "tools/run_sshc.py", X86], x86=True),
     Suite("x86-remoteterm", ["python3", "tools/run_remoteterm.py", X86], x86=True),
+    # Remote Screen, the VNC client (`docs/screens.md`): a server written in
+    # the suite serves a picture with every ZRLE subencoding, VNC Auth held
+    # to OpenSSL's DES; the picture exact by ZRLE, after a change, a smaller
+    # screen and by Raw; a click and keys as read there; this machine's vncd.
+    Suite("x86-screens", ["python3", "tools/run_screens.py", X86], x86=True),
+    # Network's Ethernet page (`docs/netsettings.html`): the link's speed,
+    # the cable off and on, DHCP or typed in, kept across a stack restart.
+    Suite("x86-netsettings", ["python3", "tools/run_netsettings.py", X86]),
 
     # **Randomness, from every source a machine can have and none** (HTTPS
     # step 1): virtio-rng on both boards, RDRAND on x86's `max` processor,
@@ -845,6 +853,16 @@ SUITES = [
     # **Photo Viewer** (`docs/photos.md` V1-V3): a folder of pictures
     # opened, stepped through, zoomed and shown full screen, its EXIF in the Info panel.
     Suite("x86-photos", ["python3", "tools/run_photos.py", X86], x86=True),
+    # **Kosmos Paint** (`docs/photoedit.md` P3), in media.elf from its disk:
+    # a picture and a Multiply layer composed as the host works it out,
+    # saved as a .paint and opened again. Its control is `--normal`.
+    Suite("x86-paint", ["python3", "tools/run_paint.py", X86,
+                        "build/user-x86_64-test/apps"], x86=True),
+    # **The Picture Kit inside Kosmos** (`docs/photoedit.md` P2): the
+    # pictures test_picture checks on this Mac, decoded in media.elf to the
+    # same size, depth and pixels. Its control is `--ignore-orientation`.
+    Suite("x86-picturekit", ["python3", "tools/run_picturekit.py", X86,
+                          "build/user-x86_64-test/apps"], x86=True),
 
     # **The tiles server's sources** (`docs/flight.md` F1): elevation PNGs and
     # slow imagery JPEGs served from the Mac at once, the elevation all come

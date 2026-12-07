@@ -3058,6 +3058,8 @@ void kosmos_webcoretest_kit(lua_State *L) __attribute__((weak));
 void kosmos_webkit2test_kit(lua_State *L) __attribute__((weak));
 void kosmos_webkit_kit(lua_State *L) __attribute__((weak));
 void kosmos_media_kit(lua_State *L) __attribute__((weak));
+void kosmos_picture_kit(lua_State *L) __attribute__((weak));
+void kosmos_canvas_kit(lua_State *L) __attribute__((weak));
 
 /*
  * `own`: **an application's own C, in its own image** (`docs/elf.md` step
@@ -3180,6 +3182,11 @@ static const struct {
      * /Kosmos/Media, so `use("/Kosmos/Kits/media")` finds it only in a
      * program that runs there - Video, `listen`, the media family. */
     { "media",    kosmos_media_kit, 0 },
+    /* The Picture Kit and the Canvas Kit (`docs/photoedit.md` P2, P3):
+     * every picture format read and written, and a stack of layers composed
+     * - in no image but `media.elf` too, for Paint, Photo Viewer and Cut. */
+    { "picture",  kosmos_picture_kit, 0 },
+    { "canvas",   kosmos_canvas_kit, 0 },
     { NULL, NULL, 0 }
 };
 

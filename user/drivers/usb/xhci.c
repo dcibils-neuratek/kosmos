@@ -4446,6 +4446,28 @@ static void say_rate(struct say_line *line, uint32_t bits)
  * whenever it turns over, not on every notification: an adapter that repeats
  * itself would otherwise fill the log.
  */
+/*
+ * **What an ECM adapter said, for the stack** (`ethring.h`): its link, and
+ * its speed - the slower of its two ways, in Mb/s - and no duplex, which
+ * ECM does not say. Only while the stack holds this adapter's frames.
+ */
+static void ecm_link_said(struct controller *c, unsigned slot)
+{
+    struct ether *e = &c->ether[slot];
+    uint32_t bits = e->upstream < e->downstream ? e->upstream : e->downstream;
+
+    if (frames_ring == NULL || frames_wifi || frames_on != c || frames_slot != slot) {
+        return;
+    }
+
+    if (e->link_said) {
+        frames_ring->link = e->link ? ETH_LINK_UP : ETH_LINK_DOWN;
+    }
+
+    frames_ring->link_mbps = e->link && e->speed_said ? bits / 1000000u : 0u;
+    frames_ring->link_duplex = ETH_DUPLEX_UNSAID;
+}
+
 static void take_note(struct controller *c, const uint32_t *event)
 {
     unsigned slot = TRB_SLOT_OF(event[3]);
@@ -4521,6 +4543,8 @@ static void take_note(struct controller *c, const uint32_t *event)
             say_text(&line, " out");
             say_send(console, &line);
         }
+
+        ecm_link_said(c, slot);
     }
 
     ask_for_note(c, slot);
@@ -11629,6 +11653,7 @@ static void wifi_eth_about(struct eth_reply *rep)
 {
     rep->present = 1;
     rep->mtu = 1514u;                   /* Ethernet's, as an ECM adapter says */
+    rep->kind = ETH_KIND_RADIO;         /* not a cable: Ethernet's switch leaves it */
     memcpy(rep->mac, wifi.rtl.mac, sizeof(rep->mac));
 }
 
@@ -11751,6 +11776,7 @@ static void eth_answer(const struct message *msg, uint64_t sender, long cap,
             frames_ring_cap = cap;
             frames_on = c;
             frames_slot = slot;
+            ecm_link_said(c, slot);
             eth_about(&rep, e);
 
             about(line, c);

@@ -42,8 +42,18 @@ struct eth_reply {
     uint32_t present;           /* whether there is an adapter at all */
     uint32_t mtu;               /* the largest frame it carries */
     uint8_t  mac[6];
-    uint8_t  reserved[2];
+    uint8_t  kind;              /* ETH_KIND_*, what carries the frames */
+    uint8_t  reserved;
 };
+
+/*
+ * **What the wire is** (6 December 2026): a cable, or a radio that hands
+ * frames over as a cable would - `wifid` with wifisim, the USB driver with
+ * a Realtek dongle. The stack keeps settings for each, and Network's
+ * Ethernet switch turns off every wire that is not a radio.
+ */
+#define ETH_KIND_WIRE   0u
+#define ETH_KIND_RADIO  1u
 
 _Static_assert(sizeof(struct eth_request) == 8, "eth_request is 8 bytes");
 _Static_assert(sizeof(struct eth_reply) == 20, "eth_reply is 20 bytes");

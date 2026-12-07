@@ -10,6 +10,16 @@
  * given so far. **The control**: the same pieces through the old stopping
  * rule, the first call that gave less than a buffer, which must lose bytes -
  * so this test is known to see what it is for.
+ *
+ * **And read back by the kit's own inflater** (`kosmos_zlib_feed`,
+ * `user/kits/compress/gzip.c`; Remote Screen's, `docs/screens.md` step 2):
+ * the one stream fed to it a piece at a time, exactly as each piece was
+ * deflated - as a VNC server sends a connection's rectangles - each piece
+ * coming out whole the moment it is fed, and again with every piece split
+ * at random, as the network hands bytes over. Its controls: a byte of a
+ * piece changed is refused or comes out wrong (never quietly right); room
+ * one byte short is refused; and a stream begun on the second piece rather
+ * than the first is refused, since it has no zlib header.
  */
 
 #include <stdio.h>
@@ -18,6 +28,7 @@
 
 #include "miniz.h"
 #include "zsync.h"
+#include "gzip.h"
 
 static uint32_t seed = 1;
 
@@ -144,6 +155,73 @@ static int run(int old, int trials, size_t *big_out)
     return lost;
 }
 
+/* Where the kit's inflater puts a piece: a buffer, refused past `cap`. */
+struct room { uint8_t *at; size_t n, cap; };
+
+static int put_room(void *user, const uint8_t *bytes, size_t n)
+{
+    struct room *r = user;
+
+    if (n > r->cap - r->n) return 0;
+
+    memcpy(r->at + r->n, bytes, n);
+    r->n += n;
+    return 1;
+}
+
+/*
+ * The kit's inflater over one stream of `count` pieces. `split` feeds each
+ * piece in random parts; `bend` changes a byte of the third piece; `short_by`
+ * gives that piece one byte less room than it inflates to; `skip` starts on
+ * the second piece. Returns how many pieces came out whole when they were
+ * fed, and `refused` whether the inflater said no.
+ */
+static int kit_reads(int count, int split, int bend, int short_by, int skip, int *refused)
+{
+    static struct zlib_stream z;
+    size_t cap = 300000;
+    uint8_t *given = malloc(cap), *back = malloc(cap);
+    tdefl_compressor d;
+    int whole = 0, i;
+
+    *refused = 0;
+    seed = 777;
+    tdefl_init(&d, NULL, NULL, (int)tdefl_create_comp_flags_from_zip_params(6, MZ_DEFAULT_WINDOW_BITS,
+                                                                          MZ_DEFAULT_STRATEGY));
+    kosmos_zlib_begin(&z);
+
+    for (i = 0; i < count; i++) {
+        struct sink s = { NULL, 0, 0 };
+        struct room r = { back, 0, cap };
+        size_t n = fill(given, cap), at = 0;
+        int result = GUNZIP_WHOLE;
+
+        zsync_deflate(&d, given, n, collect, &s);
+
+        if (bend && i == 2) s.at[s.n / 2] ^= 0x5A;
+        if (short_by && i == 2) r.cap = n - 1;
+
+        if (!(skip && i == 0)) {
+            while (at < s.n && result == GUNZIP_WHOLE) {
+                size_t part = split ? 1 + rnd() % 9000 : s.n;
+
+                if (part > s.n - at) part = s.n - at;
+
+                result = kosmos_zlib_feed(&z, s.at + at, part, put_room, &r);
+                at += part;
+            }
+
+            if (result != GUNZIP_WHOLE) *refused = 1;
+            else if (r.n == n && memcmp(back, given, n) == 0) whole++;
+        }
+
+        free(s.at);
+    }
+
+    free(given); free(back);
+    return whole;
+}
+
 /* And one stream, piece after piece, as `vncd` sends a connection's bands. */
 static int one_stream(size_t *pieces_out)
 {
@@ -180,6 +258,22 @@ int main(void)
     int old_lost = run(1, 400, &old_big);
     int stream = one_stream(&pieces);
 
+    int refused, bent_refused, short_refused, skip_refused;
+    int kit = kit_reads(40, 0, 0, 0, 0, &refused);
+    int kit_split = kit_reads(40, 1, 0, 0, 0, &refused) + (refused ? 1000 : 0);
+    int bent = kit_reads(40, 0, 1, 0, 0, &bent_refused);
+    int cut = kit_reads(40, 0, 0, 1, 0, &short_refused);
+    int skipped = kit_reads(40, 0, 0, 0, 1, &skip_refused);
+
+    if (kit != 40 || kit_split != 40 || bent > 39 || !short_refused || cut > 2
+        || !skip_refused || skipped > 0) {
+        printf("FAIL: the kit's inflater - %d of 40 pieces whole, %d split; a bent piece let "
+               "%d through (refused %d); too little room %s; a stream begun late %s\n",
+               kit, kit_split, bent, bent_refused, short_refused ? "refused" : "not refused",
+               skip_refused ? "refused" : "not refused");
+        return 1;
+    }
+
     if (lost || stream || big == 0 || old_lost == 0) {
         printf("FAIL: deflated and flushed whole - %d of 400 pieces short, one stream %s; "
                "%zu over a buffer; the old rule %d short%s\n", lost, stream ? "short" : "whole",
@@ -189,6 +283,8 @@ int main(void)
 
     printf("PASS: 400 pieces deflated and flushed whole, %zu of them over a 16 KB buffer, and "
            "%zu on one stream, each inflated back byte for byte; the old stopping rule left %d "
-           "of the 400 short\n", big, pieces, old_lost);
+           "of the 400 short; and 40 pieces of one stream read back whole by the kit's "
+           "inflater, fed whole and split; a bent piece never read back as itself, and too little room and a stream begun "
+           "late each refused\n", big, pieces, old_lost);
     return 0;
 }

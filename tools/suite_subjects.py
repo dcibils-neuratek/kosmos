@@ -119,7 +119,7 @@ def suite(names, tier, subjects, why):
 # The machine itself: boots, processors, memory, the tests inside the kernel.
 # ---------------------------------------------------------------------------
 
-suite("host", "core", ["core", "files:tools/test_addresses.lua", "lib:addresses.lua", "files:tools/test_templates.lua", "lib:templates.lua", "files:tools/test_netfs*", "files:user/servers/sftpfs*", "kit:ftp", "files:tools/test_ftp.c", "files:user/servers/ftpfs*", "files:tools/ftppeer.py", "files:tools/test_mailthreads.lua", "files:tools/test_oauth.lua", "lib:mailthreads.lua", "lib:oauth.lua", "kit:irc", "files:tools/test_irc.c", "kit:spell", "files:tools/test_spell.c", "kit:keymap", "files:tools/test_keymap.c", "files:tools/xkb2keys.py", "files:tools/xkbref.py", "files:assets/xkb/*", "kit:xml", "files:tools/test_xml.c", "files:tools/test_docxread.lua", "lib:feeds.lua", "files:tools/test_feeds.lua", "files:tools/feeds/*", "files:tools/fixtures/docx/*", "lib:ooxml.lua", "lib:docxread.lua", "files:runtime/upstream/expat/*", "files:runtime/config/expat_config.h", "files:tools/test_spellmarks.lua", "files:tools/dic2kd.py", "files:assets/dictionaries/*", "lib:spelling.lua", "kit:thread", "files:tools/test_threadchan.c", "kit:dsp", "files:tools/test_picture_formats.c", "files:runtime/upstream/libwebp/*", "files:tools/test_dsp.c", "files:tools/test_audiograph.c", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_crypto.c",
+suite("host", "core", ["core", "files:tools/test_addresses.lua", "lib:addresses.lua", "files:tools/test_templates.lua", "lib:templates.lua", "files:tools/test_netfs*", "files:user/servers/sftpfs*", "kit:ftp", "files:tools/test_ftp.c", "files:user/servers/ftpfs*", "files:tools/ftppeer.py", "files:tools/test_mailthreads.lua", "files:tools/test_oauth.lua", "lib:mailthreads.lua", "lib:oauth.lua", "kit:irc", "files:tools/test_irc.c", "kit:spell", "files:tools/test_spell.c", "kit:keymap", "files:tools/test_keymap.c", "files:tools/xkb2keys.py", "files:tools/xkbref.py", "files:assets/xkb/*", "kit:xml", "files:tools/test_xml.c", "files:tools/test_docxread.lua", "lib:feeds.lua", "files:tools/test_feeds.lua", "files:tools/feeds/*", "files:tools/fixtures/docx/*", "lib:ooxml.lua", "lib:docxread.lua", "files:runtime/upstream/expat/*", "files:runtime/config/expat_config.h", "files:tools/test_spellmarks.lua", "files:tools/dic2kd.py", "files:assets/dictionaries/*", "lib:spelling.lua", "kit:thread", "files:tools/test_threadchan.c", "kit:dsp", "files:tools/test_picture_formats.c", "files:runtime/upstream/libwebp/*", "files:tools/test_dsp.c", "files:tools/test_audiograph.c", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_picture.c", "kit:picture", "files:runtime/upstream/skcms/*", "files:tools/test_paintdoc.lua", "lib:paintdoc.lua", "files:tools/test_crypto.c",
                        "files:tools/test_ntfs.py", "files:tools/ntfs*", "files:runtime/ports/ntfs-3g/*",
                        "files:tools/test_wireguard.c", "files:tools/wgpeer/*", "files:tools/test_iwx.c",
                        "files:tools/vectors/wycheproof/*", "files:user/kits/wireguard/*"],
@@ -445,6 +445,13 @@ suite("x86-ssh", "app", ["program:ssh", "kit:ssh", "program:sshd", "app:terminal
       "run_sshc.py: ssh in the Terminal to the guest's own sshd - the key asked and kept, "
       "the password, a far prompt in a grid, a known server, a changed key refused, "
       "this computer's key, and scp up and down")
+suite("x86-screens", "app", ["app:screens", "lib:rfb.lua", "program:vncd", "kit:gfx", "kit:compress",
+                             "kit:network", "lib:pixelkit.lua", "files:tools/run_screens.py"],
+      "run_screens.py: Remote Screen against a VNC server of the suite's own - a wrong password said, "
+      "the picture exact by ZRLE and Raw, a change and a smaller screen, a click and keys, and vncd")
+suite("x86-netsettings", "app", [NET, WM, "app:network", "lib:ipv4.lua", "lib:hardware.lua", "driver:net/e1000",
+                                 "program:service", "files:tools/run_netsettings.py"],
+      "run_netsettings.py: Network's Ethernet page - the cable off and on, its link, DHCP or typed in, kept across a stack restart")
 suite("x86-remoteterm", "app", ["app:remoteterm", "lib:remotehosts.lua", "lib:knownhosts.lua",
                                 "kit:ssh", "kit:vt", "program:sshd", "lib:netstream.lua",
                                 "files:tools/run_remoteterm.py"],
@@ -581,6 +588,17 @@ suite("x86-weather", "app", ["app:weather", "lib:weather.lua", "lib:tiles.lua", 
 suite("x86-photos", "app", ["app:photo", "lib:photos.lua", "lib:library.lua", "lib:pictures.lua",
                             "files:user/kits/gfx/exif.*", "files:tools/run_photos.py"],
       "run_photos.py: Photo Viewer - a folder stepped through, zoom, full screen, the EXIF Info panel")
+# `files:` for the app: `app:paint` is the demo Paint (`user/bin/apps/paint.lua`)
+# until it retires (`docs/photoedit.md` decision 12).
+suite("x86-paint", "app", ["files:user/installed/Paint/*", "lib:paintdoc.lua", "kit:picture", "kit:canvas",
+                           "files:runtime/upstream/skcms/*", "files:tools/run_paint.py",
+                           "files:tools/installed.py"],
+      "run_paint.py: Kosmos Paint in media.elf - a picture and a Multiply layer on the screen as the "
+      "host composes them, saved as a .paint and opened again")
+suite("x86-picturekit", "core", ["kit:picture", "files:runtime/upstream/skcms/*", "files:tools/run_picturekit.py",
+                              "files:tools/test_picture.c", "files:tools/installed.py"],
+      "run_picturekit.py: the Picture Kit in media.elf - PNG, JPEG, TIFF, BMP, GIF, WebP and AVIF decoded "
+      "to the size, depth and pixels test_picture decoded on the Mac, EXIF orientation applied")
 suite("x86-transfer", "core", [SMB, "kit:ssh", "kit:ftp", "program:cp", "lib:netshares.lua", "files:user/servers/ftpfs*", "files:tools/ftppeer.py", "files:tools/run_transfer.py", "files:tools/test_netfs_peer.c"],
       "run_transfer.py: SFTP, FTP and FTPS under /Network - a write, a folder, a rename, a delete, copy jobs both ways, a cut copy resumed from its .part, an FTPS key pinned")
 suite("x86-transfer-window", "app", ["app:transfer", "app:connect", "program:cp", SMB, "kit:ftp", "files:user/servers/ftpfs*", "lib:remotehosts.lua", "lib:knownhosts.lua", "files:tools/run_transfer.py", "files:tools/ftppeer.py"],

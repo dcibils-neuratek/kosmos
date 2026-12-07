@@ -1,0 +1,347 @@
+<!--
+  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+  Network's adapters (6 December 2026): Ethernet's switch, each adapter's
+  IPv4 settings - DHCP or by hand, its router and its DNS servers - and the
+  VPN page's switch, drawn before they are built, as wifi.html and vpn.html
+  draw the pages around them. The addresses in it are made up.
+-->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosmos Network: adapters on and off, and their addresses</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6; --card: #ffffff;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  /* The window, as Astra draws one: light, whatever the page's theme. */
+  --w-bg: #ffffff; --w-side: #f4f5f8; --w-line: #e3e6eb; --w-ink: #1b2330; --w-dim: #6b7484;
+  --w-accent: #2f6bdc; --w-on: #e7efff;
+  --ok: #1f8a55; --ok-bg: #e5f5ec; --wait: #b7791f; --wait-bg: #fdf3e1; --stop: #c2412d; --stop-bg: #fbe9e5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+}
+:root[data-theme="dark"] { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 22px; max-width: 76ch; }
+h2 { font-family: var(--display); font-size: 20px; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); text-wrap: balance; }
+p, li { max-width: 78ch; }
+code { font-family: var(--mono); font-size: 13px; }
+.cap { color: var(--muted); font-size: 13px; margin: 10px 0 0; max-width: 86ch; }
+.q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 840px; }
+.q b { font-family: var(--display); }
+.scroller { overflow-x: auto; max-width: 100%; padding-bottom: 6px; }
+.row { display: flex; gap: 22px; align-items: flex-start; }
+
+/* A window. */
+.win { width: 860px; background: var(--w-bg); color: var(--w-ink); border-radius: 12px; overflow: hidden;
+       box-shadow: 0 14px 40px rgba(0,0,0,.28); font-size: 13px; flex: none; }
+.win.small { width: 520px; }
+.title { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--w-line); background: #f7f8fa; }
+.lights { display: flex; gap: 7px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.title b { flex: 1; text-align: center; font-weight: 600; font-size: 13px; margin-right: 60px; }
+.body { display: grid; grid-template-columns: 190px 1fr; min-height: 430px; }
+.side { background: var(--w-side); border-right: 1px solid var(--w-line); padding: 12px 8px; }
+.side .h { color: #8a92a0; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 6px 10px 4px; }
+.side .it { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 7px; color: #2a3240; }
+.side .it.on { background: var(--w-on); color: #143a8c; font-weight: 600; }
+.side .it svg { width: 16px; height: 16px; flex: none; }
+.side .it small { margin-left: auto; font-size: 11px; color: var(--ok); font-weight: 600; }
+.main { padding: 18px 22px; }
+.main h3 { margin: 0 0 2px; font-family: var(--display); font-size: 19px; }
+.main .hint { color: var(--w-dim); font-size: 12.5px; margin: 0 0 14px; }
+
+/* The list of VPNs. */
+.vpns { border: 1px solid var(--w-line); border-radius: 10px; overflow: hidden; }
+.vpn { display: grid; grid-template-columns: 22px 1fr auto auto; gap: 12px; align-items: center; padding: 11px 14px; border-top: 1px solid var(--w-line); }
+.vpn:first-child { border-top: 0; }
+.vpn.on { background: #fbfcff; }
+.vpn .nm { font-weight: 600; }
+.vpn .nm span { display: block; font-weight: 400; color: var(--w-dim); font-size: 12px; }
+.state { font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.state.ok { color: var(--ok); background: var(--ok-bg); }
+.state.wait { color: var(--wait); background: var(--wait-bg); }
+.state.stop { color: var(--stop); background: var(--stop-bg); }
+.sw { width: 36px; height: 21px; border-radius: 999px; background: #cfd5de; position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.sw.on { background: var(--w-accent); }
+.sw.on::after { left: 17px; }
+
+/* The details of the one that is on. */
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+.panel { border: 1px solid var(--w-line); border-radius: 10px; padding: 12px 14px; }
+.panel .h { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #8a92a0; margin-bottom: 6px; font-weight: 600; }
+.kv { display: grid; grid-template-columns: 118px 1fr; row-gap: 4px; font-size: 12.5px; }
+.kv dt { color: var(--w-dim); } .kv dd { margin: 0; font-variant-numeric: tabular-nums; }
+.kv dd code { font-size: 12px; }
+.radio { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12.5px; }
+.radio i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #aab2bf; display: inline-block; flex: none; }
+.radio i.on { border: 4.5px solid var(--w-accent); }
+.check { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; font-size: 12.5px; }
+.check .sw { margin-top: 1px; }
+.check span { color: var(--w-dim); display: block; font-size: 12px; }
+.buttons { display: flex; gap: 8px; margin-top: 14px; }
+.btn { border: 1px solid #cfd5de; border-radius: 7px; padding: 5px 12px; font-size: 12.5px; background: #fff; color: #1b2330; }
+.btn.pri { background: var(--w-accent); border-color: var(--w-accent); color: #fff; font-weight: 600; }
+.note { margin-top: 12px; font-size: 12px; color: var(--w-dim); background: #f6f7f9; border-radius: 8px; padding: 8px 10px; }
+
+/* A form. */
+.form { display: grid; grid-template-columns: 130px 1fr; gap: 8px 12px; align-items: center; font-size: 12.5px; }
+.form label { color: var(--w-dim); text-align: right; }
+.field { border: 1px solid #cfd5de; border-radius: 7px; padding: 5px 9px; background: #fff; font-family: var(--mono); font-size: 12px; color: #1b2330; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.field.plain { font-family: var(--body); font-size: 12.5px; }
+.field.kept { background: #f3f6fb; color: #4a5262; font-family: var(--body); }
+.field.kept svg { width: 12px; height: 12px; vertical-align: -1px; margin-right: 5px; }
+
+/* The Deskbar's strip, its indicators, and the key's pop-over. */
+.bar { display: flex; align-items: center; gap: 16px; background: #1d2230; color: #dfe4ee; padding: 7px 14px; border-radius: 10px; width: fit-content; font-size: 12.5px; }
+.bar svg { width: 18px; height: 18px; display: block; }
+.bar .clock { font-variant-numeric: tabular-nums; }
+.legend3 { display: flex; gap: 30px; margin-top: 12px; flex-wrap: wrap; }
+.legend3 div { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.legend3 .ic { background: #1d2230; border-radius: 8px; padding: 6px; }
+.legend3 svg { width: 20px; height: 20px; display: block; }
+.pop { width: 330px; background: #fff; color: #1b2330; border: 1px solid #dfe3ea; border-radius: 12px; box-shadow: 0 14px 34px rgba(0,0,0,.2); padding: 12px 14px; font-size: 12.5px; flex: none; }
+.pop .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.pop .top b { font-size: 14px; }
+.pop .r { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; border-top: 1px solid #eef0f3; }
+.pop .r span { color: var(--w-dim); font-size: 12px; }
+.pop .link { color: var(--w-accent); margin-top: 8px; font-size: 12.5px; }
+
+.term { background: #12151b; color: #d6dbe4; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; border-radius: 10px; padding: 14px 18px; width: 640px; flex: none; white-space: pre; }
+.term .p { color: #7fb8ff; } .term .ok { color: #7fd6a3; } .term .d { color: #8b95a5; }
+
+table { border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+td, th { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--display); font-weight: 600; }
+.tablewrap { overflow-x: auto; }
+@media (prefers-reduced-motion: no-preference) { .sw::after { transition: left .15s; } }
+</style>
+
+<style>
+/* Network's adapters. */
+.seg { display: inline-flex; border: 1px solid #d5dae2; border-radius: 7px; background: #f1f3f6; overflow: hidden; font-size: 12.5px; }
+.seg span { padding: 4px 13px; color: var(--w-dim); border-left: 1px solid #dfe3ea; }
+.seg span:first-child { border-left: 0; }
+.seg span.on { background: #dfe3ea; color: var(--w-ink); font-weight: 600; }
+.cardh { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #8a92a0; font-weight: 600; margin: 16px 2px 6px; }
+.card { border: 1px solid var(--w-line); border-radius: 10px; overflow: hidden; }
+.rowc { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--w-line); min-height: 44px; }
+.rowc:first-child { border-top: 0; }
+.rowc .nm { font-weight: 500; }
+.rowc .nm span { display: block; font-weight: 400; color: var(--w-dim); font-size: 12px; }
+.rowc .v { color: var(--w-ink); font-variant-numeric: tabular-nums; }
+.rowc .field { width: 190px; }
+.greyed .rowc .nm, .greyed .rowc .v { color: #a7aebb; }
+.hbtn { display: flex; gap: 8px; align-items: center; }
+.dots { width: 22px; text-align: center; color: var(--w-dim); font-weight: 700; letter-spacing: 1px; }
+.menu { width: 220px; background: #fff; border: 1px solid #dfe3ea; border-radius: 10px; box-shadow: 0 14px 34px rgba(0,0,0,.2); padding: 6px; font-size: 12.5px; flex: none; }
+.menu div { padding: 6px 10px; border-radius: 6px; }
+.menu div.hl { background: var(--w-on); color: #143a8c; }
+.menu div.off { color: #a7aebb; }
+/* Wi-Fi's own. */
+.nets { border: 1px solid var(--w-line); border-radius: 10px; overflow: hidden; }
+.net { display: grid; grid-template-columns: 22px 1fr auto auto auto; gap: 12px; align-items: center; padding: 9px 14px; border-top: 1px solid var(--w-line); }
+.net:first-child { border-top: 0; }
+.net.on { background: #fbfcff; }
+.net .nm { font-weight: 600; }
+.net .nm span { display: block; font-weight: 400; color: var(--w-dim); font-size: 12px; }
+.net .lock { width: 14px; height: 14px; color: #8a92a0; }
+.net .ch { color: var(--w-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+.arcs { width: 20px; height: 20px; display: block; }
+.sheet { width: 420px; background: #fff; color: #1b2330; border-radius: 0 0 12px 12px; box-shadow: 0 16px 38px rgba(0,0,0,.28); padding: 16px 18px; font-size: 12.5px; flex: none; border-top: 3px solid var(--w-accent); }
+.sheet h4 { margin: 0 0 4px; font-family: var(--display); font-size: 16px; }
+.sheet p { margin: 0 0 12px; color: var(--w-dim); }
+.sheet .err { color: var(--stop); background: var(--stop-bg); border-radius: 7px; padding: 6px 9px; margin: 0 0 10px; }
+.chk { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.chk i { width: 14px; height: 14px; border: 1.5px solid #aab2bf; border-radius: 3px; display: inline-block; }
+.chk i.on { background: var(--w-accent); border-color: var(--w-accent); }
+.dim { color: var(--w-dim); }
+.linkish { color: var(--w-accent); font-size: 12.5px; margin-top: 10px; display: inline-block; }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+<h1>Network's adapters: on and off, and their addresses</h1>
+<p class="sub">Drawn on 6 December 2026, before it is built. Ethernet gets the switch Wi-Fi has beside its name, and with it a way to choose how this machine has its address on each adapter: from DHCP or typed in, with a router and DNS servers of its own if wanted, whichever way the address comes. The VPN page gets the same switch. Kept in <code>/Home/Preferences/network</code> and applied by the network stack whenever the adapter is the one in use.</p>
+<div class="q"><b>Diego, 6 December</b>: "the network app needs a way to turn on and off network adapters. wifi already has it but ethernet does not, same with vpn", then "network settings should allow me to set static ip or dhcp", and "As well as DNS / Per adapter / And gateway".</div>
+
+<h2>Ethernet, its address from DHCP</h2>
+<div class="scroller"><div class="win">
+  <div class="title"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><b>Network</b></div>
+  <div class="body">
+    <div class="side">
+      <div class="h">This machine</div>
+      <div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M9 16v4M15 16v4"/></svg>Ethernet<small>Connected</small></div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="19" r="1.4" fill="currentColor"/><path d="M8.5 15.5a5 5 0 0 1 7 0M5.5 12.5a9.2 9.2 0 0 1 13 0M2.5 9.5a13.4 13.4 0 0 1 19 0"/></svg>Wi-Fi</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15 19 4M18 5l2 2M15 8l2 2"/></svg>VPN</div>
+    </div>
+    <div class="main">
+      <div style="display:flex;align-items:center;justify-content:space-between"><div><h3>Ethernet</h3><p class="hint" style="margin:0">Intel I219-V</p></div><div class="hbtn"><span class="sw on"></span><span class="dots">&#8942;</span></div></div>
+      <div class="cardh">Device</div>
+      <div class="card"><div class="rowc"><div class="nm">Intel I219-V<span>00:1f.6 &middot; 52:54:00:12:34:56 &middot; MTU 1500</span></div><span></span></div>
+        <div class="rowc"><div class="nm">Link</div><span class="v">1000 Mbps, full duplex</span></div></div>
+      <div class="cardh">IPv4</div>
+      <div class="card">
+        <div class="rowc"><div class="nm">Configure IPv4</div><div class="seg"><span class="on">Automatically (DHCP)</span><span>Manually</span></div></div>
+        <div class="rowc"><div class="nm">Address</div><span class="v">192.168.1.23</span></div>
+        <div class="rowc"><div class="nm">Netmask</div><span class="v">255.255.255.0</span></div>
+        <div class="rowc"><div class="nm">Lease<span>From 192.168.1.1</span></div><span class="v">Ends in 23 h 41 min</span></div>
+      </div>
+      <div class="cardh">Router</div>
+      <div class="card">
+        <div class="rowc"><div class="nm">Router</div><div class="seg"><span class="on">From DHCP</span><span>Your own</span></div></div>
+        <div class="rowc"><div class="nm">In use</div><span class="v">192.168.1.1</span></div>
+      </div>
+      <div class="cardh">DNS servers</div>
+      <div class="card">
+        <div class="rowc"><div class="nm">DNS servers</div><div class="seg"><span>From DHCP</span><span class="on">Your own</span></div></div>
+        <div class="rowc"><div class="nm">Servers<span>Up to four, with commas between them. The first is asked.</span></div><span class="field">1.1.1.1, 9.9.9.9</span></div>
+      </div>
+    </div>
+  </div>
+</div></div>
+<p class="cap">The Device card says the cable's link as the card's driver reads it from the hardware: "1000 Mbps, full duplex", "100 Mbps, half duplex", or "No link" with the cable out (Diego, 6 December, after seeing this page). The switch beside the page's name, as Wi-Fi's (<code>wifi.html</code>). <b>Configure IPv4</b> is two segments: Automatically shows what the lease gave as facts and when it ends; the router and the DNS servers are chosen separately, each from DHCP or your own, as macOS and Windows have them. A choice paints at the click; the stack is told after.</p>
+
+<h2>Ethernet, typed in</h2>
+<div class="scroller"><div class="win">
+  <div class="title"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><b>Network</b></div>
+  <div class="body">
+    <div class="side">
+      <div class="h">This machine</div>
+      <div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M9 16v4M15 16v4"/></svg>Ethernet<small>Connected</small></div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="19" r="1.4" fill="currentColor"/><path d="M8.5 15.5a5 5 0 0 1 7 0M5.5 12.5a9.2 9.2 0 0 1 13 0M2.5 9.5a13.4 13.4 0 0 1 19 0"/></svg>Wi-Fi</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15 19 4M18 5l2 2M15 8l2 2"/></svg>VPN</div>
+    </div>
+    <div class="main">
+      <div style="display:flex;align-items:center;justify-content:space-between"><div><h3>Ethernet</h3><p class="hint" style="margin:0">Intel I219-V</p></div><div class="hbtn"><span class="btn pri">Apply</span><span class="sw on"></span><span class="dots">&#8942;</span></div></div>
+      <div class="cardh">Device</div>
+      <div class="card"><div class="rowc"><div class="nm">Intel I219-V<span>00:1f.6 &middot; 52:54:00:12:34:56 &middot; MTU 1500</span></div><span></span></div>
+        <div class="rowc"><div class="nm">Link</div><span class="v">100 Mbps, half duplex</span></div></div>
+      <div class="cardh">IPv4</div>
+      <div class="card">
+        <div class="rowc"><div class="nm">Configure IPv4</div><div class="seg"><span>Automatically (DHCP)</span><span class="on">Manually</span></div></div>
+        <div class="rowc"><div class="nm">Address</div><span class="field">192.168.1.40</span></div>
+        <div class="rowc"><div class="nm">Netmask</div><span class="field">255.255.255.0</span></div>
+        <div class="rowc"><div class="nm">Router</div><span class="field">192.168.1.1</span></div>
+      </div>
+      <div class="cardh">DNS servers</div>
+      <div class="card">
+        <div class="rowc"><div class="nm">DNS servers</div><div class="seg"><span>From DHCP</span><span class="on">Your own</span></div></div>
+        <div class="rowc"><div class="nm">Servers<span>Up to four, with commas between them. The first is asked.</span></div><span class="field">192.168.1.1</span></div>
+      </div>
+    </div>
+  </div>
+</div></div>
+<p class="cap">Manually turns the facts into fields, and Apply appears in the header. Apply is what changes the machine's address and keeps it for the next start, in one step; a setting the stack will not take is said under the cards and not kept. The router is the address's own field here, so there is no second router card.</p>
+
+<h2>Ethernet off</h2>
+<div class="scroller"><div class="win">
+  <div class="title"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><b>Network</b></div>
+  <div class="body">
+    <div class="side">
+      <div class="h">This machine</div>
+      <div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M9 16v4M15 16v4"/></svg>Ethernet<small style="color:#8a92a0;font-weight:500">Off</small></div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="19" r="1.4" fill="currentColor"/><path d="M8.5 15.5a5 5 0 0 1 7 0M5.5 12.5a9.2 9.2 0 0 1 13 0M2.5 9.5a13.4 13.4 0 0 1 19 0"/></svg>Wi-Fi<small>Joined</small></div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15 19 4M18 5l2 2M15 8l2 2"/></svg>VPN</div>
+    </div>
+    <div class="main">
+      <div style="display:flex;align-items:center;justify-content:space-between"><div><h3>Ethernet</h3><p class="hint" style="margin:0">Off</p></div><div class="hbtn"><span class="sw"></span><span class="dots">&#8942;</span></div></div>
+      <div class="cardh">Device</div>
+      <div class="card"><div class="rowc"><div class="nm">Intel I219-V<span>00:1f.6 &middot; 52:54:00:12:34:56 &middot; MTU 1500</span></div><span></span></div>
+        <div class="rowc"><div class="nm">Link</div><span class="v">Off</span></div></div>
+      <div class="greyed">
+      <div class="cardh">IPv4</div>
+      <div class="card">
+        <div class="rowc"><div class="nm">Configure IPv4</div><div class="seg" style="opacity:.55"><span class="on">Automatically (DHCP)</span><span>Manually</span></div></div>
+        <div class="rowc"><div class="nm">Address</div><span class="v">None: Ethernet is off</span></div>
+        <div class="rowc"><div class="nm">Netmask</div><span class="v">-</span></div>
+      </div>
+      </div>
+      <p class="note">Ethernet is off: nothing is sent or received through the cable. Wi-Fi carries this machine while it is joined, and the VPN goes through it.</p>
+    </div>
+  </div>
+</div></div>
+<p class="cap">Off at the click: the page says Off and greys what it knows. The stack stops sending and receiving through every cable, forgets the address, and Wi-Fi carries the machine if it is joined. On again, the cable is used first, and its settings are applied: DHCP asked, or the typed address given. Off is kept, and the next start begins with it off.</p>
+
+<h2>The menu behind the dots</h2>
+<div class="scroller"><div class="row">
+<div class="menu"><div class="hl">Renew Lease</div><div>Test Router</div></div>
+<div class="menu"><div>Renew Lease</div><div class="off">Test Router</div></div>
+<div class="menu"><div class="off">Renew Lease</div><div>Test Router</div></div>
+</div></div>
+<p class="cap">Left, from DHCP: Renew Lease asks the network again and keeps the address while it answers. Middle: Test Router greyed while there is no address. Right, typed in: Renew Lease greyed. Save is gone from the menu, since Apply now keeps what it applies.</p>
+
+<h2>The VPN page's switch</h2>
+<div class="scroller"><div class="win">
+  <div class="title"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><b>Network</b></div>
+  <div class="body">
+    <div class="side">
+      <div class="h">This machine</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M9 16v4M15 16v4"/></svg>Ethernet<small>Connected</small></div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="19" r="1.4" fill="currentColor"/><path d="M8.5 15.5a5 5 0 0 1 7 0M5.5 12.5a9.2 9.2 0 0 1 13 0M2.5 9.5a13.4 13.4 0 0 1 19 0"/></svg>Wi-Fi</div>
+      <div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15 19 4M18 5l2 2M15 8l2 2"/></svg>VPN<small>On</small></div>
+    </div>
+    <div class="main">
+      <div style="display:flex;align-items:center;justify-content:space-between"><div><h3>VPN</h3><p class="hint" style="margin:0">Provider - Amsterdam connected</p></div><div class="hbtn"><span class="btn">Add from file...</span><span class="sw on"></span><span class="dots">&#8942;</span></div></div>
+      <div class="cardh">VPNs</div>
+      <div class="card">
+        <div class="rowc"><div class="nm">Provider - Amsterdam<span>Everything, through 198.51.100.24:51820 &middot; Connected, 2 h 14 min</span></div><span class="sw on"></span></div>
+        <div class="rowc"><div class="nm">Home<span>Only 192.168.1.0/24, through 203.0.113.7:51820 &middot; Off</span></div><span class="sw"></span></div>
+      </div>
+    </div>
+  </div>
+</div></div>
+<div class="scroller"><div class="win">
+  <div class="title"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><b>Network</b></div>
+  <div class="body">
+    <div class="side">
+      <div class="h">This machine</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M9 16v4M15 16v4"/></svg>Ethernet<small>Connected</small></div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="19" r="1.4" fill="currentColor"/><path d="M8.5 15.5a5 5 0 0 1 7 0M5.5 12.5a9.2 9.2 0 0 1 13 0M2.5 9.5a13.4 13.4 0 0 1 19 0"/></svg>Wi-Fi</div>
+      <div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15 19 4M18 5l2 2M15 8l2 2"/></svg>VPN</div>
+    </div>
+    <div class="main">
+      <div style="display:flex;align-items:center;justify-content:space-between"><div><h3>VPN</h3><p class="hint" style="margin:0">One VPN on at a time</p></div><div class="hbtn"><span class="btn">Add from file...</span><span class="sw"></span><span class="dots">&#8942;</span></div></div>
+      <div class="cardh">VPNs</div>
+      <div class="card">
+        <div class="rowc"><div class="nm">Provider - Amsterdam<span>Everything, through 198.51.100.24:51820 &middot; Off</span></div><span class="sw"></span></div>
+        <div class="rowc"><div class="nm">Home<span>Only 192.168.1.0/24, through 203.0.113.7:51820 &middot; Off</span></div><span class="sw"></span></div>
+      </div>
+      <p class="note">The switch at the top turns on Provider - Amsterdam, the VPN used last.</p>
+    </div>
+  </div>
+</div></div>
+<p class="cap">On whenever any VPN is. Off turns off the one that is on; on turns on the one used last, or the first kept if that one was removed. Greyed while no VPN is kept. The switches in the rows stay, and are still how one VPN is chosen over another.</p>
+
+<h2>Wi-Fi, each network's own (to be built after Ethernet)</h2>
+<div class="scroller"><div class="row"><div class="panel" style="width:420px;background:#fff;color:#1b2330">
+  <div class="h">Home - this network's addresses</div>
+  <div class="rowc" style="padding:6px 0;border:0"><div class="nm">Configure IPv4</div><div class="seg"><span class="on">Automatically (DHCP)</span><span>Manually</span></div></div>
+  <dl class="kv">
+    <dt>This machine</dt><dd>192.168.1.23</dd>
+    <dt>Router</dt><dd>192.168.1.1, from DHCP</dd>
+    <dt>DNS servers</dt><dd>1.1.1.1, your own</dd>
+  </dl>
+  <div class="buttons"><span class="btn">Router and DNS...</span></div>
+</div></div></div>
+<p class="cap">The same choices on Wi-Fi, kept for each network joined, as macOS keeps them: in the joined network's details, Configure IPv4, and the router and DNS servers in a sheet. The stack already keeps the radio's settings apart from the cable's; what is left is the page and choosing them per network as it is joined.</p>
+
+<h2>Questions for Diego</h2>
+<div class="q"><b>1. Who may turn the cable off.</b> Recommended: any program handed <code>/Network</code>, as setting an address already is. The other way is a door of its own, as the VPN's is, given only to Network and Quick settings.</div>
+<div class="q"><b>2. The DNS servers.</b> Recommended: up to four kept, the first one asked. Asking the next one when the first does not answer is a change to the resolver, to come after.</div>
+</div>
+</body>
+</html>

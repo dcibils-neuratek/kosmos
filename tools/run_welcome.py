@@ -9,8 +9,12 @@ On an empty disk, as a person would:
   - **Ctrl 2 to Ctrl 4**: The desktop and How Kosmos works from their files,
     and Applications from the Kosmos menu's own launchers, by section,
     each with its line from its own `kosmos: about`, carried by /bin;
-  - **Ctrl 5, What's new**: every version the image's changes file has,
-    newest first, and opening it counts them seen.
+  - **Ctrl 5, What's new** (`welcome.md`, *What's New, redesigned*), with
+    the version last looked at six back: those six as one new group - its
+    new applications, a row per application, what is under the hood folded
+    - the same numbers `changes.grouped` gives on the Mac from the tree's
+    files, and every version read; a press on the first row opens it to its
+    longer words; and opening the page counts them seen.
 
   - **by itself** (W4), as the desktop starts, three boots more on the same
     disk: on a new /Home on its Welcome page, counting it met; after an
@@ -46,9 +50,51 @@ def versions_in_tree():
         with open(os.path.join(folder, name)) as f:
             lines = f.read().split("\n")
         for i, line in enumerate(lines):
-            if re.match(r"^\d+\.\d+\.\d+\s*$", line) and i + 1 < len(lines) and lines[i + 1].strip():
+            if re.match(r"^\d+\.\d+\.\d+(\s|$)", line) and i + 1 < len(lines) and lines[i + 1].strip():
                 n += 1
     return n
+
+
+def versions_back(n):
+    """The version `n` back from the newest the tree's files give lines to."""
+    found = []
+    folder = os.path.join(ROOT, "user", "changes")
+
+    for name in os.listdir(folder):
+        with open(os.path.join(folder, name)) as f:
+            lines = f.read().split("\n")
+        for i, line in enumerate(lines):
+            m = re.match(r"^(\d+)\.(\d+)\.(\d+)(\s|$)", line)
+            if m and i + 1 < len(lines) and lines[i + 1].strip():
+                found.append(tuple(int(x) for x in m.groups()[:3]))
+
+    found.sort(reverse=True)
+    return "%d.%d.%d" % found[min(n, len(found) - 1)]
+
+
+def grouped_on_the_mac(since):
+    """What `changes.grouped(since)` says of the tree's files, on the Mac:
+    the new count, its versions, its applications, its new applications and
+    what is under the hood - what the guest's page must print."""
+    script = (
+        'local c = dofile("user/lib/changes.lua")\n'
+        'c.source = {}\n'
+        'for _, m in ipairs({ MINORS }) do\n'
+        '  c.source[m] = io.open("user/changes/" .. m .. ".txt"):read("a")\n'
+        'end\n'
+        'local g = c.grouped("SINCE").new\n'
+        'print(("%d new in %d versions, %d applications, %d new applications, %d under the hood")'
+        ':format(g.count, #g.versions, #g.rows + #g.fresh, #g.fresh, g.hood_count))\n'
+    ).replace("SINCE", since).replace("MINORS", ", ".join(
+        '"%s"' % n[:-4] for n in sorted(os.listdir(os.path.join(ROOT, "user", "changes")))
+        if re.match(r"^\d+\.\d+\.txt$", n)))
+    path = os.path.join(scratch.directory("welcome-mac"), "grouped.lua")
+
+    with open(path, "w") as f:
+        f.write(script)
+
+    out = subprocess.run([LUA, path], cwd=ROOT, capture_output=True, text=True, check=True)
+    return out.stdout.strip()
 
 
 def main():
@@ -97,8 +143,15 @@ def main():
             f.write(WA.png(sw, sh, rgb))
 
     pages = {}
+    last_seen = versions_back(6)
+    first = row = placed = None
 
     try:
+        guest.wait_for("kosmos> ", "a prompt")
+
+        # What's new with the version last looked at six back, as after an
+        # update that brought six.
+        guest.type('fs.write("/Home/Preferences/welcome", { seen = "%s" })' % last_seen)
         guest.wait_for("kosmos> ", "a prompt")
 
         mark = len(guest.seen)
@@ -111,6 +164,7 @@ def main():
             return 1
 
         check(opened.startswith("welcome, Kosmos 0."), "not opened on Welcome with the version: %r" % opened)
+        placed = re.search(r"wm: window Welcome at (-?\d+),(-?\d+) ", guest.seen)
         shot("welcome")
 
         for n, page in ((2, "desktop"), (3, "apps"), (4, "ideas"), (5, "whatsnew")):
@@ -119,7 +173,31 @@ def main():
             pages[page] = said("welcome: page %s, " % page, mark, 20)
             if page == "whatsnew":
                 pages["seen"] = said("welcome: seen up to ", mark, 10)
+                first = said("welcome: first row ", mark, 10)
             shot(page)
+
+        # A press on the first row of the new group opens it to its longer
+        # words, and the page is kept for the drawing beside it.
+        row = re.match(r"(.+) at (\d+)$", first or "")
+        check(row is not None and placed is not None, "no first row to press: %r, %r" % (first, placed))
+
+        if row and placed:
+            sw, sh, _ = R.parse_ppm(guest.screendump())
+            mark = len(guest.seen)
+            guest.mouse_to(*R._to_tablet(int(placed.group(1)) + 230 + 26 + 120,
+                                         int(placed.group(2)) + int(row.group(2)) + 14, sw, sh))
+            time.sleep(0.3)
+            guest.mouse_button(True)
+            time.sleep(0.15)
+            guest.mouse_button(False)
+            pages["row"] = said("welcome: row ", mark, 10)
+            shot("whatsnew-row")
+
+            # And the rest of the page, Under the hood and Earlier, for the
+            # drawing beside it.
+            if keep:
+                guest.sendkey("pgdn")
+                shot("whatsnew-earlier")
 
     finally:
         guest.close()
@@ -196,9 +274,16 @@ def main():
     # which /bin carries.
     check(apps is not None and int(apps.group(2)) >= 20 and apps.group(2) == apps.group(3),
           "not every application said what it is from its about line: %r" % pages.get("apps"))
-    check(pages.get("whatsnew") == "0 groups, %d versions" % want,
-          "What's new did not have the %d versions the changes files have: %r"
+    expect = grouped_on_the_mac(last_seen)
+    got = re.match(r"0 groups, (\d+) versions, (.+), (\d+) earlier groups$", pages.get("whatsnew") or "")
+    check(got is not None and int(got.group(1)) == want,
+          "What's new did not read the %d versions the changes files have: %r"
           % (want, pages.get("whatsnew")))
+    check(got is not None and got.group(2) == expect and int(got.group(3)) >= 1,
+          "What's new since %s was not %s, then earlier days: %r"
+          % (last_seen, expect, pages.get("whatsnew")))
+    check((pages.get("row") or "").endswith(" opened") and pages["row"].startswith(row.group(1) if row else "?"),
+          "a press on the first row did not open it: %r" % pages.get("row"))
     check((pages.get("seen") or "").startswith("0."), "opening What's new did not count them seen: %r"
           % pages.get("seen"))
 
@@ -208,8 +293,8 @@ def main():
 
     print("PASS: %d checks on Welcome (opened on its first page with the version; Welcome, The "
           "desktop and How Kosmos works from their files; Applications from the menu, %s; What's "
-          "new, %d versions, counted seen; by itself on a new Home, after an update, not when "
-          "turned off)" % (checks, pages.get("apps"), want))
+          "new, %d versions, since %s %s, its first row opened; counted seen; by itself on a new Home, after an update, not when "
+          "turned off)" % (checks, pages.get("apps"), want, last_seen, expect))
     return 0
 
 

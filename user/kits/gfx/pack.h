@@ -39,4 +39,27 @@ void gfx_pack_row(const uint32_t *src, uint8_t *out, unsigned width,
 void gfx_pack_row_scalar(const uint32_t *src, uint8_t *out, unsigned width,
                          const struct gfx_pack_format *f);
 
+/*
+ * **And back** (`docs/screens.md` step 2): a value in somebody else's
+ * format as this surface's `0xFFRRGGBB` - what Remote Screen does with the
+ * pixels a VNC server sends, the reverse of the above. A channel of 0 to
+ * `max` becomes `round(c * 255 / max)`, so a channel of 0-255 comes back as
+ * it went, and `unpack(pack(p))` is `p` with its alpha made opaque for
+ * every format whose channels are 255 at most and eight bits wide. Bits the
+ * format does not use are ignored.
+ */
+uint32_t gfx_unpack_pixel(uint32_t value, const struct gfx_pack_format *f);
+
+/* `width` values, `width * bpp / 8` bytes from `src`, into `out`. */
+void gfx_unpack_row(const uint8_t *src, uint32_t *out, unsigned width,
+                    const struct gfx_pack_format *f);
+
+/* The same, a pixel at a time: the reference, and the tail. */
+void gfx_unpack_row_scalar(const uint8_t *src, uint32_t *out, unsigned width,
+                           const struct gfx_pack_format *f);
+
+/* Whether a format is this surface's own - 32 bits, little-endian, 255 a
+ * channel, red at 16 - which comes back with no arithmetic at all. */
+bool gfx_pack_native(const struct gfx_pack_format *f);
+
 #endif /* KOSMOS_GFX_PACK_H */
