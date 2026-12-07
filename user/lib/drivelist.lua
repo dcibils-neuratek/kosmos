@@ -145,11 +145,11 @@ function drivelist.drives(opts)
   end
 
   -- **The SATA disks** (`roadmap.md`, *SATA*, A2): the machine's own,
-  -- through `/Devices/disks`, after the sticks. `/Drives` lists the volumes
-  -- on one a person keeps files in - Windows' - with the SATA driver's unit
-  -- and DRIVES_UNIT_DISK's bit (`drivesproto.h`, `docs/drives.md`, *Internal
-  -- disks*); the rest of it, the firmware's and Kosmos's own partitions
-  -- among them, is unclaimed here.
+  -- through `/Devices/disks`, after the sticks. `/Drives` lists every
+  -- partition on one, with the SATA driver's unit and DRIVES_UNIT_DISK's bit
+  -- (`drivesproto.h`, `docs/drives.md`, *Internal disks*), and says what each
+  -- is to Kosmos in its `role`: the firmware's, the machine's, `/Home`,
+  -- `/Sandboxes`, or a person's.
   local DISK_BIT = 0x80000000
   local disks = have_blocks and blocks.units(blocks.DISKS) or 0
 
@@ -194,6 +194,7 @@ function drivelist.drives(opts)
   for _, d in ipairs(out) do finish(d) end
 
   if opts and opts.usb then attach_usb(out) end
+  if opts and opts.held then drivelist.held_facts(out) end
 
   return out
 end
@@ -275,10 +276,17 @@ local WHY = {
   ["unknown"] = "a format Kosmos does not recognise",
 }
 
+-- And by what the partition is, where that says more than its format.
+local WHY_ROLE = {
+  held = "a disk server holds it, and no boot word says which drive it is",
+  kosmos = "a Kosmos disk nothing serves; Kosmos opens only the ones it was started with",
+  machine = "the machine's own, holding no files of a person's",
+}
+
 function drivelist.why_closed(volume)
   if drivelist.opens(volume) then return nil end
 
-  return WHY[volume.filesystem]
+  return WHY_ROLE[volume.role or ""] or WHY[volume.filesystem]
          or ("Kosmos recognises " .. volume.filesystem .. " and does not read it yet")
 end
 
@@ -354,11 +362,10 @@ end
 --
 -- **The drive laid out**, in the order its sectors run: each volume, and
 -- each stretch of a megabyte or more that no volume holds. Each piece is
--- { volume, index, first, sectors } or { free = true, first, sectors }; a
--- free piece on the machine's own disk is `unread` as well, because only a
--- person's partitions are listed there (`docs/drives.md`, *Internal
--- disks*) and the space between them is Kosmos's own and the firmware's as
--- often as it is free.
+-- { volume, index, first, sectors } or { free = true, first, sectors }.
+-- Every partition is listed, the machine's own disk's too (`docs/drives.md`,
+-- *Internal disks*), so the space between them is free; on that disk it is
+-- never `usable`, since the Drives window changes nothing there.
 --
 -- A free piece is `usable` when a partition could be made in it: one that
 -- starts on a megabyte, as every tool since 2008 starts one, and is at
@@ -388,7 +395,7 @@ function drivelist.pieces(drive)
 
   local function gap(first, last)
     if last - first + 1 >= SHOWN_GAP then
-      out[#out + 1] = { free = true, unread = drive.internal or nil,
+      out[#out + 1] = { free = true,
                         first = first, sectors = last - first + 1,
                         usable = not drive.internal and usable(drive, first, last - first + 1)
                                  or nil }
@@ -441,6 +448,11 @@ end
 -- A row is { group, label, value }, and `dim` when the value is a note
 -- about a fact rather than the fact.
 --
+local BELONGS = {
+  firmware = "the firmware, which starts the machine from it; read only here",
+  machine = "the machine: Windows keeps it for itself",
+}
+
 function drivelist.details(drive, volume, free)
   local rows = {}
 
@@ -470,9 +482,7 @@ function drivelist.details(drive, volume, free)
     add("Drive", "Sectors", drive.blocks and (commas(drive.blocks) .. " of "
                                               .. (drive.block_size or SECTOR) .. " bytes"))
     add("Drive", "Table", drivelist.table_name(drive))
-    -- On the machine's own disk only a person's partitions are listed, so
-    -- what the rest hold is not known to be free.
-    add("Drive", drive.internal and "Not in a listed partition" or "Not in a partition",
+    add("Drive", "Not in a partition",
         #drive.volumes > 0 and (drive.unclaimed or 0) > 0 and files.size(drive.unclaimed))
   end
 
@@ -481,12 +491,13 @@ function drivelist.details(drive, volume, free)
   if free and not volume then
     add("Partition", "Number",
         not free.unread and "none: free space"
-        or drive and drive.internal and "none listed: on this disk Kosmos lists only "
-                                        .. "a person's partitions"
         or "none: nothing here Kosmos recognises")
   elseif volume then
     add("Partition", "Number", (volume.partition or 0) + 1)
     add("Partition", "Type", drivelist.part_type(volume))
+    add("Partition", "Belongs to", BELONGS[volume.role or ""])
+    add("Partition", "In use as", drivelist.held_path(volume)
+                                   and (drivelist.held_path(volume) .. ", served by its disk server"))
   end
 
   if span and (span.sectors or 0) > 0 then
@@ -522,7 +533,9 @@ function drivelist.details(drive, volume, free)
       add("Filesystem", "Label", "kept in its catalog, read with HFS+", true)
     end
 
-    add("Filesystem", "Used", volume.free_exact and volume.bytes and volume.free
+    add("Filesystem", "Size", volume.fs_bytes and files.size(volume.fs_bytes))
+    add("Filesystem", "Used", volume.used and files.size(volume.used)
+                              or volume.free_exact and volume.bytes and volume.free
                               and files.size(volume.bytes - volume.free))
     add("Filesystem", "Free", volume.free and volume.free > 0 and files.size(volume.free))
     add("Filesystem", "Identity", volume.id)
@@ -570,7 +583,7 @@ local function named_by(word, volume)
 end
 
 function drivelist.is_home(volume)
-  return named_by("opt/kosmos/home", volume)
+  return volume.role == "home" or named_by("opt/kosmos/home", volume)
 end
 
 --
@@ -581,14 +594,20 @@ end
 -- drive a disk server holds: its word, what it is called, where it opens.
 --
 local HELD = {
-  { word = "opt/kosmos/home", name = "Home", path = "/Home" },
-  { word = "opt/kosmos/sandboxes", name = "Sandboxes", path = "/Sandboxes" },
-  { word = "opt/kosmos/models", name = "Models", path = "/Models" },
+  { word = "opt/kosmos/home", name = "Home", path = "/Home", role = "home" },
+  { word = "opt/kosmos/sandboxes", name = "Sandboxes", path = "/Sandboxes",
+    role = "sandboxes" },
+  { word = "opt/kosmos/models", name = "Models", path = "/Models", role = "models" },
 }
 
+--
+-- The drive server says which a partition is (`role`, `drivesproto.h`), from
+-- the same words; the words are asked here as well for a volume listed
+-- without one - an older server, or a stick's `/Home` named `usb`.
+--
 local function held(volume)
   for _, h in ipairs(HELD) do
-    if named_by(h.word, volume) then return h end
+    if volume.role == h.role or named_by(h.word, volume) then return h end
   end
 
   return nil
@@ -600,6 +619,69 @@ function drivelist.label(volume)
   local h = held(volume)
 
   return h and h.name or volume.name
+end
+
+--
+-- **What a partition is, by name, in the Drives window** (6 December 2026,
+-- Diego on the M700: "the drives app still dont recognize my kfs
+-- partition"): Kosmos Home and Kosmos Sandboxes for the two a disk server
+-- holds, the EFI system partition, and Windows for a computer's own NTFS
+-- volume with no label of its own. `label` is the short name, which a
+-- place in Tracker's sidebar goes by.
+--
+local DISK_BIT = 0x80000000
+
+function drivelist.title(volume)
+  local h = held(volume)
+
+  if h then return "Kosmos " .. h.name end
+  if volume.role == "firmware" then return "EFI system partition" end
+
+  if volume.filesystem == "NTFS" and (volume.unit or 0) >= DISK_BIT
+     and (volume.label or "") == "" then
+    return (volume.name:gsub("^Untitled", "Windows"))
+  end
+
+  return volume.name
+end
+
+--
+-- **Whether a volume is a place a person goes**, for Tracker's sidebar: on a
+-- computer's own disk, only a person's - the firmware's partition,
+-- Windows' reserved one and Kosmos's own are listed in the Drives window
+-- and left out of the sidebar, where `/Home` has its own place already.
+--
+function drivelist.in_places(volume)
+  return (volume.unit or 0) < DISK_BIT or volume.role == nil
+end
+
+--
+-- **The facts of the partitions a disk server holds**, asked of that server
+-- (`/Home/.super`, DISK_OP_SUPER): its superblock's block size, blocks and
+-- free blocks. The drive server cannot read them - the block driver refuses
+-- it every sector of a partition a disk server guards - and asking the one
+-- process that has the partition open is the right way round anyway. Only
+-- the Drives window asks (`opts.held`); one question a held drive.
+--
+function drivelist.held_facts(list)
+  for _, d in ipairs(list) do
+    for _, v in ipairs(d.volumes or {}) do
+      local path = drivelist.held_path(v)
+      local sb = path and fs.read(path .. "/.super")
+
+      if type(sb) == "table" and sb.formatted and (sb.block_size or 0) > 0 then
+        v.block_size = sb.block_size
+        v.fs_bytes = (sb.blocks or 0) * sb.block_size
+        v.detail = "version " .. tostring(sb.version)
+
+        if sb.free_blocks then
+          v.free = sb.free_blocks * sb.block_size
+          v.free_exact = true
+          v.used = v.fs_bytes - v.free
+        end
+      end
+    end
+  end
 end
 
 -- Whether it opens: one the drive server reads, or one a disk server holds.
@@ -649,16 +731,17 @@ function drivelist.monitored()
     for _, v in ipairs(d.volumes or {}) do
       if drivelist.is_home(v) then
         home_on = d
-      elseif drivelist.opens(v) then
+      elseif drivelist.opens(v) and (drivelist.in_places(v) or drivelist.held_path(v)) then
         -- Where the volume is served, from the one library that knows:
         -- `/Sandboxes` for its partition, which a disk server counts - it
         -- was read at `/Drives/<name>`, whose server counts nothing, and
         -- Linux's disk being written showed as no activity at all (Diego on
         -- the M700, 14 October 2026: "i dont see activity in the usb drive").
         local path = drivelist.path(v)
+        local kind = d.sata and "disk" or "usb"
 
-        out[#out + 1] = { key = path, path = path, name = d.name, kind = "usb",
-                          sub = "USB stick \u{b7} " .. path }
+        out[#out + 1] = { key = path, path = path, name = d.name, kind = kind,
+                          sub = (d.sata and "SATA drive" or "USB stick") .. " \u{b7} " .. path }
       end
     end
   end
@@ -666,8 +749,10 @@ function drivelist.monitored()
   local disk = sys.disk and sys.disk()
   local home = { key = "/Home", path = "/Home", kind = "disk", name = "Home" }
 
-  if home_on then
+  if home_on and not home_on.sata then
     home.kind, home.name, home.sub = "usb", home_on.name, "USB stick \u{b7} /Home"
+  elseif home_on then
+    home.sub = "Internal disk \u{b7} /Home"
   elseif type(disk) == "table" and (disk.bytes or 0) > 0 then
     home.sub = "Internal disk \u{b7} /Home"
   else

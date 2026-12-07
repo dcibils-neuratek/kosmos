@@ -97,6 +97,18 @@ local function caption() return ui.type("caption") end
 local function display() return ui.type("display") end
 local function figure() return ui.type("figure") end
 
+-- The drawing's size, or the screen's room where that is less - 1280 by
+-- 800 has 766 under the bar, the window opens 40 down, and the foot fell
+-- off the screen's bottom.
+do
+  local ok, area = pcall(fs.send, "/Running/wm", { type = "workarea", header = true })
+
+  if ok and type(area) == "table" and area.ok and tonumber(area.w) and tonumber(area.h) then
+    W = math.max(640, math.min(W, math.floor(area.w) - 40))
+    H = math.max(480, math.min(H, math.floor(area.h) - 70))
+  end
+end
+
 local win, err = ui.window{ title = "Weather", w = W, h = H, x = 60, y = 40, header = true }
 
 if not win then
@@ -116,6 +128,12 @@ local found = nil               -- the last search's places, or nil
 local searching = nil           -- the search asked for: its number
 local search_said = nil         -- what the foot says of the search
 local chosen = places[1] and places[1].id or nil
+
+-- The place shown when the window closed, shown again when it opens - if it
+-- is still kept (`shown` in the settings, written as one is chosen).
+for _, p in ipairs(places) do
+  if p.id == settings.shown then chosen = p.id end
+end
 local sidebar_on = true
 local scroll = 0                -- the page, scrolled down this far
 local first_col = 0             -- the 48 hours, scrolled along this many columns
@@ -238,11 +256,23 @@ function fetch(p, keep)
 
   state[p.id] = st
 
-  if st.fetching then return end
+  if st.fetching then
+    -- A peek in flight for a place kept meanwhile: fetched again, kept,
+    -- once it lands.
+    if keep ~= false then st.keep_after = true end
+    return
+  end
 
   st.fetching = true
   st.asked_at = now()
+  print(("weather: fetching %s%s"):format(p.name, forecasts[p.id] and ", the last one shown" or ""))
+
+  -- Said at once: the spinner and "Updating..." are painted as the fetch
+  -- starts, never at the next tick (Diego, 6 December 2026: "something
+  -- that says its downloading").
+  if refresh_sidebar then refresh_sidebar() end
   update_header()
+  win:paint()
 
   local source_ = the_source()
   local job = keep == false and "peek_job" or "fetch_job"
@@ -250,6 +280,11 @@ function fetch(p, keep)
   win:ask_with(LIB, job, { place = plain(p), source = source_, now = now() }, function(answer, why)
     st.fetching = false
     took(p.id, answer, why, true)
+
+    if st.keep_after then
+      st.keep_after = nil
+      fetch(p)
+    end
 
     local f = forecasts[p.id]
 
@@ -294,7 +329,12 @@ local function row_for(p, id, sub)
     note = weather.show(f.now.temp, "temperature", units())
   end
 
-  return { id = id or p.id, name = p.name, icon = icon, note = note, sub = sub }
+  -- Still waiting for its first forecast: a spinner where the temperature
+  -- will be.
+  local st = state[p.id] or {}
+  local busy = not f and (st.fetching or st.reading) or nil
+
+  return { id = id or p.id, name = p.name, icon = icon, note = note, sub = sub, busy = busy }
 end
 
 local function where_words(p)
@@ -315,30 +355,48 @@ local function side_items()
     for _, p in ipairs(places) do items[#items + 1] = row_for(p) end
   end
 
-  if found and #found > 0 then
+  if searching then
+    items[#items + 1] = { heading = true, id = "h:found", name = "Found" }
+    items[#items + 1] = { id = "h:searching", name = "Searching\u{2026}", quiet = true, busy = true }
+  elseif found and #found > 0 then
     items[#items + 1] = { heading = true, id = "h:found", name = "Found" }
 
     for _, p in ipairs(found) do
       local w = where_words(p)
 
-      items[#items + 1] = row_for(p, p.id, w ~= "" and w or nil)
+      local row = row_for(p, p.id, w ~= "" and w or nil)
+
+      -- The row shown is pressed again to keep it (`again`).
+      row.again = true
+      items[#items + 1] = row
     end
   end
 
   return items
 end
 
-local choose                                    -- below
+local choose, keep_found                        -- below
 
+--
+-- **Choosing a found place keeps it** (Diego, 6 December 2026: "is not
+-- saving my locations", "when i close it", "it should save them"). A press
+-- on a row under Found, or Return on it, adds it to Places and writes the
+-- settings at once; there is no Add to forget. The first place found is
+-- shown before it is chosen, as the drawing has it, and kept by a press.
+--
 local side = ui.sidebar{ x = 0, y = L.head + 4, w = SIDE - 1, h = H - L.head - 4, items = {},
-                         filled = true,
+                         filled = true, sub_role = "small",
                          on_select = function(self, id)
                            if id:match("^h:") then
                              self.selected = chosen
                              return
                            end
 
+                           local _, is_found = place_of(id)
+
                            choose(id)
+
+                           if is_found then keep_found(id) end
                          end }
 
 function refresh_sidebar()
@@ -348,24 +406,22 @@ end
 
 --------------------------------------------------------------------------
 -- The header (`hig.md` 3.1): the sidebar's button; the place and how fresh
--- its forecast is; the search; Refresh; Add while a found place is shown;
--- the dots.
+-- its forecast is; the search; Refresh; the dots. No go button: a found
+-- place is kept by choosing it, so there is no Add to press.
 --------------------------------------------------------------------------
 
-local menu_items, refresh, add_found, toggle_sidebar     -- below
+local menu_items, refresh, toggle_sidebar     -- below
 
 local side_button = ui.iconbutton{ icon = "sidebar", name = "Sidebar" }
 local search = ui.field{ w = 200, text = "", hint = "Find a place", icon = "search", name = "Find a place" }
 local refresh_tool = ui.iconbutton{ icon = "refresh", name = "Refresh" }
-local add = ui.button{ text = "Add", icon = "plus", go = true, hidden = true }
 local dots = ui.dots(function() return menu_items() end)
 
 side_button.on_click = function() toggle_sidebar() end
 refresh_tool.on_click = function() refresh() end
-add.on_click = function() add_found() end
 
 local header = ui.header{ x = SIDE, y = 0, w = W - SIDE, title = "Weather", title_bar = true,
-                          left = { side_button }, right = { search, refresh_tool, add, dots } }
+                          left = { side_button }, right = { search, refresh_tool, dots } }
 
 -- "14:20 there", when the place's offset is not this machine's.
 local function there(f, t)
@@ -380,7 +436,6 @@ function update_header()
 
   if not p then
     header.title, header.sub = "Weather", nil
-    add.hidden = true
     refresh_tool.hidden = #places == 0
     return
   end
@@ -392,11 +447,11 @@ function update_header()
     local w = where_words(p)
 
     if w ~= "" then parts[#parts + 1] = w end
-  elseif st.fetching and not f then
+  elseif st.fetching then
     parts[#parts + 1] = "Updating\u{2026}"
   elseif f and st.failed then
     parts[#parts + 1] = "Offline"
-    parts[#parts + 1] = "from " .. weather.age_words((t or f.fetched) - f.fetched)
+    parts[#parts + 1] = "showing the forecast from " .. weather.age_words((t or f.fetched) - f.fetched)
   elseif f then
     parts[#parts + 1] = "Updated " .. weather.age_words((t or f.fetched) - f.fetched)
   elseif st.failed then
@@ -409,7 +464,7 @@ function update_header()
 
   header.title = p.name
   header.sub = #parts > 0 and table.concat(parts, " \u{b7} ") or nil
-  add.hidden = not is_found
+  refresh_tool.busy = st.fetching or nil
   refresh_tool.hidden = false
 end
 
@@ -525,15 +580,35 @@ end
 
 -- The 48 hours: a column an hour, sunrise and sunset at their minute, a
 -- line through the temperatures, and the chance of rain under each.
+--
+-- **Drawn in the card's own coordinates.** `g:push` moves the origin as
+-- well as the clip, so everything below is from the card's corner; this
+-- drew at the page's coordinates inside a push to them, and on the M700
+-- the columns began a card's width to the right and their rain fell off
+-- the bottom (6 December 2026). The columns start at the card's left and
+-- run to its right edge, the last cut and faded where the strip goes on.
+--
+local hours_said = nil
+
 local function draw_hours(g, x, y, w, h, f, t)
   card(g, x, y, w, h)
   card_title(g, x, y, "Next 48 hours")
 
   local cols = weather.strip(f, t)
-  local shown = math.max(1, (w - 12) // HOUR_W)
+  local inner = w - 12
+  local shown = math.max(1, inner // HOUR_W)
 
   first_col = math.max(0, math.min(first_col, #cols - shown))
   boxes.hours = { x = x, y = y, w = w, h = h, shown = shown, total = #cols }
+
+  -- Said when it changes, for a suite to hold the columns to the card.
+  local said = ("%d,%d,%d"):format(w, shown, #cols)
+
+  if said ~= hours_said then
+    hours_said = said
+    print(("weather: 48 hours in a card %d wide, %d columns of %d, from %d"):format(
+      w, math.min(shown + 1, #cols), HOUR_W, 6))
+  end
 
   local lo, hi = math.huge, -math.huge
 
@@ -543,15 +618,32 @@ local function draw_hours(g, x, y, w, h, f, t)
     end
   end
 
-  local sy = y + ct_h()
+  local sy = ct_h()
   local deg_top = sy + HOUR_TIME + 2 + HOUR_ICON + 2
   local points = {}
-  local saved = g:push(x + 1, y, w - 2, h)
+  local saved = g:push(x + 1, y + 1, w - 2, h - 2)
+
+  -- The column `k` is at: the card's own x, less the 1 the push took.
+  local function col_x(k) return 6 - 1 + (k - 1 - first_col) * HOUR_W end
+  local function line_y(temp) return deg_top - 1 + 56 - (temp - lo) / math.max(1, hi - lo) * 32 end
+
+  -- The line runs from the hour before the first shown to the one after
+  -- the last, so it leaves the card at both edges, clipped there.
+  for k = math.max(1, first_col), math.min(#cols, first_col + shown + 2) do
+    local c = cols[k]
+
+    if c.kind == "hour" then
+      points[#points + 1] = col_x(k) + HOUR_W // 2
+      points[#points + 1] = line_y(c.hour.temp)
+    end
+  end
+
+  if #points >= 4 then g:polyline(points, 2, hot()) end
 
   for k = first_col + 1, math.min(#cols, first_col + shown + 1) do
     local c = cols[k]
-    local cx = x + 6 + (k - 1 - first_col) * HOUR_W
-    local mid = cx + HOUR_W // 2
+    local mid = col_x(k) + HOUR_W // 2
+    local top = sy - 1
     local label, colour, face
 
     if c.kind == "hour" then
@@ -562,42 +654,36 @@ local function draw_hours(g, x, y, w, h, f, t)
       label, colour, face = weather.hm(c.time, f), warm(), small()
     end
 
-    g:text(mid - gfx.measure(label, face) // 2, sy + (HOUR_TIME - gfx.height(face)) // 2, label,
+    g:text(mid - gfx.measure(label, face) // 2, top + (HOUR_TIME - gfx.height(face)) // 2, label,
            colour, nil, face)
 
     local icon = c.kind == "hour" and select(2, weather.condition(c.hour.code, c.hour.is_day)) or c.kind
 
-    g:line_icon(mid - 19 // 2, sy + HOUR_TIME + 2 + 3, icon, theme.text, 19)
+    g:line_icon(mid - 19 // 2, top + HOUR_TIME + 2 + 3, icon, theme.text, 19)
 
     if c.kind == "hour" then
-      local norm = (c.hour.temp - lo) / math.max(1, hi - lo)
-      local ly = deg_top + 56 - norm * 32
+      local ly = line_y(c.hour.temp)
       local words = weather.show(c.hour.temp, "temperature", units())
 
       g:text(mid - gfx.measure(words, small()) // 2 + 2, math.floor(ly) - 4 - gfx.height(small()),
              words, theme.text, nil, small())
-      points[#points + 1] = mid
-      points[#points + 1] = ly
 
       local chance = c.hour.chance
 
       if chance and chance > 0 then
         local p = ("%d%%"):format(chance)
 
-        g:text(mid - gfx.measure(p, caption()) // 2, deg_top + HOUR_DEG + 2, p, cold(), nil, caption())
+        g:text(mid - gfx.measure(p, caption()) // 2, deg_top - 1 + HOUR_DEG + 2, p, cold(), nil, caption())
       end
     end
   end
-
-  -- The line, from the hour before the first shown so it runs off the edge.
-  if #points >= 4 then g:polyline(points, 2, hot()) end
 
   -- The strip fades out at its right edge where it goes on.
   if first_col + shown < #cols then
     local ground = (theme.sunken or 0xffffffff) & 0x00ffffff
 
     for i = 0, 11 do
-      g:wash(x + w - 49 + i * 4, y + ct_h(), 4, h - ct_h() - 2, ground | (((i + 1) * 21) << 24))
+      g:wash(w - 2 - 48 + i * 4, sy - 1, 4, h - sy - 2, ground | (((i + 1) * 21) << 24))
     end
   end
 
@@ -794,8 +880,16 @@ local function draw_detail(g, x, y, w, h, d, f, t)
       local px = bx + 8 + s * (aw - 16)
       local py = by + ah - 2 - math.sin(s * math.pi) * (ah - 6)
 
-      full[#full + 1], full[#full + 1] = px, py
-      if s <= frac then done[#done + 1], done[#done + 1] = px, py end
+      -- One index each: `t[#t + 1], t[#t + 1] = x, y` works both out before
+      -- either is stored, so x and y went to one slot and the arc drew as a
+      -- diagonal off the card (the M700, 6 December 2026).
+      full[#full + 1] = px
+      full[#full + 1] = py
+
+      if s <= frac then
+        done[#done + 1] = px
+        done[#done + 1] = py
+      end
     end
 
     g:fill(bx, by + ah - 2, aw, 1, theme.line_soft)
@@ -844,42 +938,66 @@ local function detail_height()
 end
 
 -- Where every part goes, for a page `pw` wide: the same sums the drawing
--- does with its grid.
+-- does with its grid, and what a grid does when it is narrower - Now over
+-- the 48 hours when the hours would have fewer than six columns beside it,
+-- and the ten days over the details when either half would be under 360.
+-- The details are three wide where they have 620 and two otherwise. The
+-- page scrolls when it is taller than the window.
+--
+local STACK_HOURS = NOW_W + GAP + 6 * HOUR_W + 12
+local STACK_DAYS = 2 * 360 + GAP
+
 local function layout(pw, f)
   local x, w = PAGE_SIDE, pw - 2 * PAGE_SIDE
   local y = PAGE_TOP
   local out = {}
-  local r1 = math.max(now_height(f), hours_height())
 
-  out.now = { x = x, y = y, w = NOW_W, h = r1 }
-  out.hours = { x = x + NOW_W + GAP, y = y, w = w - NOW_W - GAP, h = r1 }
-  y = y + r1 + GAP
+  if w >= STACK_HOURS then
+    local r1 = math.max(now_height(f), hours_height())
 
-  local half = (w - GAP) // 2
+    out.now = { x = x, y = y, w = NOW_W, h = r1 }
+    out.hours = { x = x + NOW_W + GAP, y = y, w = w - NOW_W - GAP, h = r1 }
+    y = y + r1 + GAP
+  else
+    out.now = { x = x, y = y, w = w, h = now_height(f) }
+    y = y + out.now.h + GAP
+    out.hours = { x = x, y = y, w = w, h = hours_height() }
+    y = y + out.hours.h + GAP
+  end
+
   local list = details(f, now())
-  local wide = (w - half - GAP) >= WIDE_DETAILS * 2 // 2 and (w - half - GAP) >= WIDE_DETAILS
-  local cols = wide and 3 or 2
-  local dx = x + half + GAP
-  local dw = w - half - GAP
-  local cw = (dw - (cols - 1) * DGAP) // cols
   local dh = detail_height()
+  local dx, dw, dy, days_w
 
-  out.days = { x = x, y = y, w = half, h = days_height(f) }
+  if w >= STACK_DAYS then
+    days_w = (w - GAP) // 2
+    dx, dw, dy = x + days_w + GAP, w - days_w - GAP, y
+  else
+    days_w = w
+    dx, dw, dy = x, w, y + days_height(f) + GAP
+  end
+
+  local cols = dw >= WIDE_DETAILS and 3 or 2
+  local cw = (dw - (cols - 1) * DGAP) // cols
+
+  out.days = { x = x, y = y, w = days_w, h = days_height(f) }
   out.details = {}
 
   for i, d in ipairs(list) do
     local c, r = (i - 1) % cols, (i - 1) // cols
 
-    out.details[i] = { x = dx + c * (cw + DGAP), y = y + r * (dh + DGAP), w = cw, h = dh, d = d }
+    out.details[i] = { x = dx + c * (cw + DGAP), y = dy + r * (dh + DGAP), w = cw, h = dh, d = d }
   end
 
   local rows = (#list + cols - 1) // cols
+  local details_bottom = dy + rows * dh + (rows - 1) * DGAP
 
-  out.bottom = y + math.max(out.days.h, rows * dh + (rows - 1) * DGAP) + PAGE_TOP
+  out.bottom = math.max(y + out.days.h, details_bottom) + PAGE_TOP
   return out
 end
 
 local empty_box = nil
+local page_said = nil
 local find_place                                 -- below
 
 function page:draw(g)
@@ -896,9 +1014,13 @@ function page:draw(g)
 
   if not f then
     local st = state[p.id] or {}
-    local words = st.failed and "Couldn't reach the forecast" or "Getting the forecast\u{2026}"
 
-    ui.empty(g, 0, 0, self.w, self.h, words)
+    if st.failed then
+      ui.empty(g, 0, 0, self.w, self.h, "Couldn't get the forecast for " .. p.name)
+    else
+      ui.waiting(g, 0, 0, self.w, self.h, "Getting the forecast for " .. p.name .. "\u{2026}")
+    end
+
     return
   end
 
@@ -907,17 +1029,37 @@ function page:draw(g)
 
   scroll = math.max(0, math.min(scroll, lay.bottom - self.h))
 
+  -- Where the cards end, said when it changes: under them is the page's
+  -- ground, which a suite holds to having nothing drawn on it.
+  local said = ("%d,%d,%d"):format(lay.bottom, self.w, self.h)
+
+  if said ~= page_said then
+    page_said = said
+    print(("weather: cards end at %d, page %dx%d"):format(lay.bottom - PAGE_TOP, self.w, self.h))
+  end
+
   local saved = g:push(0, -scroll, self.w, self.h + scroll)
 
-  draw_now(g, lay.now.x, lay.now.y, lay.now.w, lay.now.h, f, t)
-  draw_hours(g, lay.hours.x, lay.hours.y, lay.hours.w, lay.hours.h, f, t)
-  draw_days(g, lay.days.x, lay.days.y, lay.days.w, lay.days.h, f, t)
+  -- Each card drawn inside a clip of its own size, from its own corner,
+  -- so nothing a card draws - a line, a word too long - reaches past it.
+  local function in_card(draw, b, extra)
+    local held = g:push(b.x, b.y, b.w, b.h)
 
-  for _, d in ipairs(lay.details) do draw_detail(g, d.x, d.y, d.w, d.h, d.d, f, t) end
+    draw(g, 0, 0, b.w, b.h, extra or f, extra and f or t, extra and t or nil)
+    g:pop(held)
+  end
+
+  in_card(draw_now, lay.now)
+  in_card(draw_hours, lay.hours)
+  in_card(draw_days, lay.days)
+
+  for _, d in ipairs(lay.details) do in_card(draw_detail, d, d.d) end
 
   g:pop(saved)
 
-  if boxes.hours then boxes.hours.y = boxes.hours.y - scroll end
+  if boxes.hours then
+    boxes.hours.x, boxes.hours.y = lay.hours.x, lay.hours.y - scroll
+  end
 
   boxes.layout = lay
 end
@@ -1094,6 +1236,11 @@ function choose(id)
 
   local p, is_found = chosen_place()
 
+  if p and not is_found and settings.shown ~= p.id then
+    settings.shown = p.id
+    weather.set("shown", p.id)
+  end
+
   if p and not forecasts[p.id] then
     if is_found then fetch(p, false) else read_kept(p) end
   elseif p and not is_found then
@@ -1127,6 +1274,7 @@ local function search_for(text)
 
   searching, search_said = number, nil
   print(("weather: searching for %q"):format(text))
+  refresh_sidebar()
   win:paint()
 end
 
@@ -1154,26 +1302,14 @@ local function took_found(number, status)
   if not list then
     found, search_said = nil, "The search could not be answered"
     print("weather: the search: " .. tostring(why))
+    refresh_sidebar()
     win:paint()
     return
   end
 
-  local out, seen = {}, {}
-
-  for _, r in ipairs(list) do
-    local id = weather.id(r.lat, r.lon)
-    local where = tostring(r.where or "")
-    local country = where:match("([^,]+)$")
-    local region = where:match("^(.*),[^,]*$")
-
-    country = country and country:gsub("^%s+", "") or nil
-
-    if not seen[id] and #out < 6 then
-      seen[id] = true
-      out[#out + 1] = { id = id, name = r.name, region = region, country = country,
-                        lat = r.lat, lon = r.lon }
-    end
-  end
+  -- One row a place: the library leaves out a second answer for the same
+  -- place (`weather.found`).
+  local out = weather.found(list, 6)
 
   if #out == 0 then
     found, search_said = nil, "No places called that"
@@ -1196,6 +1332,10 @@ local function took_found(number, status)
 
     chosen = out[1].id
     first_col, scroll = 0, 0
+
+    -- The keys to the list, so the next Return keeps the place shown -
+    -- the search's Return found it, the list's keeps it.
+    win:focus_on(side)
   end
 
   win:soon(function()
@@ -1219,10 +1359,10 @@ function find_place()
   win:paint()
 end
 
--- Add: the found place shown, kept at the end of Places, and its forecast
--- kept on the disk.
-function add_found()
-  local p, is_found = chosen_place()
+-- A found place kept: at the end of Places, written to the settings with
+-- it as the place shown, and its forecast kept on the disk.
+function keep_found(id)
+  local p, is_found = place_of(id or chosen)
 
   if not p or not is_found then return end
 
@@ -1233,8 +1373,10 @@ function add_found()
     return
   end
 
+  weather.set("shown", p.id)
   settings = weather.settings()
   places = settings.places
+  chosen = p.id
 
   local rest = {}
 
@@ -1249,6 +1391,7 @@ function add_found()
   fetch(p)
   refresh_sidebar()
   update_header()
+  say_shown()
   win:paint()
 end
 
@@ -1436,6 +1579,12 @@ function win:on_key(c)
   if c == keys.DELETE then remove_chosen() return true end
   if c == keys.with(keys.UP, keys.ALT) then move(-1) return true end
   if c == keys.with(keys.DOWN, keys.ALT) then move(1) return true end
+  -- Return on a found place, the list having the keys, keeps it.
+  if (c == keys.ENTER or c == 10) and select(2, chosen_place()) then
+    keep_found(chosen)
+    return true
+  end
+
   if c == keys.ESCAPE and found then
     search.text, search.caret = "", 1
     put_found_away()
@@ -1451,7 +1600,7 @@ end
 --------------------------------------------------------------------------
 
 local watcher = ui.view{ x = 0, y = 0, w = 0, h = 0 }
-local polled, aged, every = 0, sys.ticks(), sys.ticks()
+local polled, aged, every, spun = 0, sys.ticks(), sys.ticks(), 0
 
 function watcher:tick()
   local ticks = sys.ticks()
@@ -1462,6 +1611,20 @@ function watcher:tick()
     local done, status = tiles.poll()
 
     if done and done >= searching then took_found(searching, status) end
+  end
+
+  -- While anything is coming, painted eight times a second so its
+  -- spinner turns.
+  if ticks - spun >= counter_hz // 8 then
+    spun = ticks
+
+    local busy = searching ~= nil
+
+    for _, st in pairs(state) do
+      if st.fetching or st.reading then busy = true end
+    end
+
+    if busy then win:paint() end
   end
 
   if ticks - aged >= 30 * counter_hz then
@@ -1484,9 +1647,9 @@ function say_controls()
     return ("%d,%d"):format(base_x + c.x, c.y)
   end
 
-  print(("weather: controls sidebar %s; search %s; refresh %s; add %s; more %s"):format(
+  print(("weather: controls sidebar %s; search %s; refresh %s; more %s"):format(
     at(side_button, header.x), at(search, header.x), at(refresh_tool, header.x),
-    at(add, header.x), at(dots, header.x)))
+    at(dots, header.x)))
 end
 
 place_views()

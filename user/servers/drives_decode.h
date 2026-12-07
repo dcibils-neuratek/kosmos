@@ -183,6 +183,43 @@ unsigned gpt_partitions(const uint8_t *entries, unsigned bytes,
 bool drives_part_is_data(const struct drives_part *p);
 
 /*
+ * **What a partition is to Kosmos** (`drivesproto.h`'s DRIVES_ROLE_*, in
+ * the same order; `drives.c` asserts they have not drifted). The partition
+ * `p`, on a computer's own disk when `internal`; whether its first block is
+ * a kfs superblock (`kfs`), and whether the block driver refused to read it
+ * as a disk server's (`guarded`). `home`, `sandboxes` and `models` are the
+ * boot words of those names as the machine was started with them - a GUID
+ * as text, in either case - or NULL.
+ *
+ * A word that names the partition's GUID wins: it is the word the disk
+ * server read to choose what it serves, so this and it agree by
+ * construction, and before the server has guarded the partition as much as
+ * after. Then a guard nothing names, then a kfs nobody serves. Only on a
+ * computer's own disk does the type decide the rest: the EFI system
+ * partition is the firmware's, and anything `drives_part_is_data` says no
+ * to is the machine's.
+ */
+enum drives_role {
+    ROLE_KIND_NONE,
+    ROLE_KIND_FIRMWARE,
+    ROLE_KIND_MACHINE,
+    ROLE_KIND_HOME,
+    ROLE_KIND_SANDBOXES,
+    ROLE_KIND_MODELS,
+    ROLE_KIND_HELD,
+    ROLE_KIND_KOSMOS,
+};
+
+enum drives_role drives_part_role(const struct drives_part *p, bool internal, bool kfs,
+                                  bool guarded, const char *home, const char *sandboxes,
+                                  const char *models);
+
+/* What a partition of each role is called when its filesystem has no label
+ * of its own, or NULL to leave it to the label: "Kosmos Home", "EFI
+ * system", "Microsoft reserved". `p` says which of the machine's it is. */
+const char *drives_role_name(enum drives_role role, const struct drives_part *p);
+
+/*
  * Where a GPT header says its entry array is, and how it is shaped, is the
  * Partition Kit's: `part_header_check` fills a `struct part_header` and
  * `part_array_bytes` says how large the array is.

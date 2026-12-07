@@ -198,6 +198,121 @@ function pixelkit.new(ui)
   end
 
   --
+  -- **A field to type in**: `pk.field`'s box with words in it that can be
+  -- edited as every field in the system is - the caret placed by a click,
+  -- a drag, a double click for a word and a third for the line, Shift with
+  -- the arrows, Home and End, and copy, cut and paste. The editing is
+  -- `fieldedit`'s, which `ui.field` is edited by too, so a window that
+  -- draws its own pixels does not type a second, poorer copy of it: Mail's
+  -- Add Account sheet did, and nothing in it could be chosen or copied
+  -- (Diego, 6 December 2026).
+  --
+  --   local f = pk.textfield{ text = "", hint = "Search", icon = "search",
+  --                           secret = false, right = 44 }
+  --   f.x, f.y, f.w, f.h = ...          -- where it is, the window's to say
+  --   f:draw(s, focused)
+  --   f:press(x, y, mods)  f:drag(x, y)  -- true when it was the field's
+  --   f:key(c)  f:edit(kind)  f.text  f:set_text(text, all)
+  --
+  -- `secret` draws a bullet a character and refuses copy and cut; `right`
+  -- is room kept at the right end for a control of the window's - Mail's
+  -- All - and `inset` where the words begin, after the icon when there is
+  -- one. What it holds is `f.text`; a window that keeps the words
+  -- elsewhere hands them in with `set_text` when it changed them itself.
+  --
+  local fieldedit = use("/Kosmos/Libraries/fieldedit.lua")
+
+  -- The words shown, cut at the right edge of the room: a field's line
+  -- runs past it when the caret is not at its end.
+  local function fit_end(text, room)
+    if gfx.measure(text) <= room then return text end
+
+    local n = utf8.len(text) or #text
+
+    while n > 0 do
+      local cut = text:sub(1, (utf8.offset(text, n + 1) or (#text + 1)) - 1)
+
+      if gfx.measure(cut) <= room then return cut end
+      n = n - 1
+    end
+
+    return ""
+  end
+
+  function pk.textfield(o)
+    local f = fieldedit.attach(o or {})
+
+    f.inset = f.inset or (f.icon and (10 + ICON + 7) or 10)
+    f.right = f.right or 10
+    f.again = f.again or ui.double_click_ticks
+    f.h = f.h or BUTTON_H
+
+    function f:room() return self.w - self.inset - self.right end
+
+    function f:draw(s, focused)
+      self.focused = focused and true or false
+      pk.field(s, self, focused)
+
+      if self.icon then
+        pk.icon(s, self.icon, self.x + 10, self.y + (self.h - ICON) // 2, theme.text_dim)
+      end
+
+      local tx, ty = self.x + self.inset, self.y + (self.h - gfx.height()) // 2
+      local room = self:room()
+
+      if self.text == "" and self.hint and self.hint ~= "" then
+        s:text(tx, ty, fit_end(tostring(self.hint), room), theme.text_dim, nil, "ui")
+      end
+
+      local at = self:geometry(room)
+
+      self.drawn = at.shown
+      s:text(tx, ty, fit_end(at.shown, room), theme.text, nil, "ui")
+
+      -- The selection in the accent with its words over it in the accent's
+      -- own ink, as the kit's field draws it in the ring's colours.
+      if at.sel_x0 then
+        s:fill(tx + at.sel_x0, self.y + 6, at.sel_x1 - at.sel_x0, self.h - 12, theme.accent)
+        s:text(tx + at.sel_x0, ty, fit_end(at.sel_text, at.sel_x1 - at.sel_x0 + 1),
+               theme.text_on, nil, "ui")
+      end
+
+      if focused then
+        s:fill(tx + math.min(at.caret_x, room), self.y + 7, 2, self.h - 14, theme.accent)
+      end
+    end
+
+    -- What it last drew - bullets, for a secret field - for a harness.
+    function f:shown() return self.drawn or self:masked(self.text) end
+
+    -- A press on it: the caret there, a word on the second, the line on
+    -- the third; Shift held stretches the selection. False when the press
+    -- was elsewhere.
+    function f:press(x, y, mods)
+      if not pk.inside(self, x, y) then return false end
+
+      self:press_at(self:place_at(x - self.x - self.inset),
+                    mods and (mods & ui.SHIFT) ~= 0 or false)
+      self.dragging = true
+      return true
+    end
+
+    -- The pointer moved with the button held since a press on it.
+    function f:drag(x, y)
+      if not self.dragging then return false end
+      return self:drag_to(self:place_at(x - self.x - self.inset))
+    end
+
+    function f:release()
+      local was = self.dragging
+      self.dragging = false
+      return was
+    end
+
+    return f
+  end
+
+  --
   -- **A click is a press and a release** (Diego, 9 October 2026: "mouse
   -- click is working in mouse down not in a real click which is mouse
   -- down+mouse up", "that is in all kosmos"). A window that draws its own

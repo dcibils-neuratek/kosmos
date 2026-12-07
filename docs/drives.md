@@ -166,12 +166,13 @@ one is not planned.
 
 ### Internal disks
 
-**A computer's own disk is read as a stick is, and only the person's
-volumes on it are listed** (29 November 2026; the M700, whose Windows is
-beside Kosmos's `/Home` and `/Sandboxes` on one SATA disk). The drive server
-is given `/Devices/disks` - the SATA driver's read endpoint, in the same
-`blockproto.h` shape as `/Devices/blocks` - beside the sticks', and walks
-both: the sticks first, so a stick keeps the name it had, then the disks.
+**A computer's own disk is read as a stick is, and every partition on it
+is listed, named for what it is** (29 November 2026; every partition since
+6 December - the M700, whose Windows is beside Kosmos's `/Home` and
+`/Sandboxes` on one SATA disk). The drive server is given `/Devices/disks` -
+the SATA driver's read endpoint, in the same `blockproto.h` shape as
+`/Devices/blocks` - beside the sticks', and walks both: the sticks first, so
+a stick keeps the name it had, then the disks.
 
 - **Which volume is on which**: `/Devices/disks`' units start at 0 as the
   sticks' do, so a volume on a disk carries the SATA driver's unit with
@@ -179,13 +180,40 @@ both: the sticks first, so a stick keeps the name it had, then the disks.
   handed the disks' endpoint fourth and told a volume's unit the same way
   (`ntfsproto.h`); each server opens a region with each driver, since a
   driver copies into the region it was handed.
-- **Only what Windows would give a letter**: on a disk, a partition is
-  walked only when `drives_part_is_data` says it is a person's - GPT's basic
-  data type (EBD0A0A2-...), or an MBR type of NTFS, exFAT or FAT. The EFI
-  system partition, Microsoft's reserved one, Windows' recovery, Kosmos's
-  own and Linux's are never read; and a volume of a kind nothing here reads
-  is left out, where on a stick it is listed so the stick does not look as
-  if a partition were missing.
+- **Every partition, and what it is to Kosmos** (Diego on the M700, 6
+  December 2026: "the drives app still dont recognize my kfs partition").
+  Until then only what Windows would give a letter was listed - GPT's basic
+  data type, or an MBR type of NTFS, exFAT or FAT - and kfs was dropped as
+  the machine's, so 65 GB of Kosmos's own read "Not read". Now each volume
+  carries a `role` in its declared shape (`DRIVES_ROLE_*`, in the 32 bits
+  that were `reserved`, so the record stays 256 bytes):
+  the EFI system partition is the firmware's, and the rest of what
+  `drives_part_is_data` says no to - Microsoft's reserved, Windows'
+  recovery - the machine's; `/Home`, `/Sandboxes` and `/Models` by the
+  boot words that name them; a partition a disk server guards that no word
+  names; and a kfs partition nothing serves. The Drives window names each -
+  EFI system partition, Microsoft reserved, Windows, Kosmos Home, Kosmos
+  Sandboxes, Kosmos disk (`drivelist.title`) - and Tracker's sidebar leaves
+  the machine's and Kosmos's own out (`drivelist.in_places`).
+- **Which partition is `/Home` comes from the boot words**, read by the
+  drive server with `kosmos_boot_option` - the same `opt/kosmos/home` and
+  `opt/kosmos/sandboxes` each disk server reads to choose what it serves,
+  so the two agree by construction, before the disk server has started as
+  after. Asking the disk servers was the other way, and it would mean
+  handing the drive server an endpoint to `/Home` - the authority to read
+  every file there - for a fact the machine was started with. The guard
+  below says the same thing once a disk server runs, and is what makes it
+  true whatever this code believes.
+- **A kfs partition is never served here.** Its contents are `diskfs`'s,
+  and a second reader beside its writer would read a volume changing under
+  it; so every kfs volume, and every one with a disk server's role, is
+  listed unreadable, a listing of it under `/Drives` is refused, and Open in
+  the Drives window goes to `/Home` or `/Sandboxes`, where it already is. A
+  kfs partition nothing serves is listed and not opened, for now.
+- **Home's facts are its disk server's**: the drive server cannot read a
+  sector of it, so the window asks `/Home/.super` - the superblock, read by
+  the one process that has the partition open - for its block size, its
+  blocks and how many are free (`drivelist.held_facts`).
 - **What Kosmos keeps is refused underneath as well**: the SATA driver
   refuses a read of any range a disk server guarded, `/Home`'s and
   `/Sandboxes`', to every holder of `/Devices/disks` - so they would not be
@@ -193,9 +221,13 @@ both: the sticks first, so a stick keeps the name it had, then the disks.
 - **Read only**, as a stick is: the drive server holds no write endpoint,
   and the NTFS volume is mounted `NTFS_MNT_RDONLY`.
 - **Tested** by `x86-ntfs`'s second boot, the suite's NTFS volume behind
-  q35's AHCI, and on the host by `tools/test_drivesdecode.c`, which holds
-  `drives_part_is_data` to the M700's kinds of partition (its control,
-  every GPT partition taken for data, fails five).
+  q35's AHCI; by `x86-satadrives`, a disk laid out as the M700's - EFI,
+  reserved, Windows, Kosmos Home and Sandboxes by Diego's own GUIDs - whose
+  five partitions the window names, whose Home opens at `/Home` with its
+  facts, and whose Home the drive server refuses to list while it lists the
+  EFI partition (the control); and on the host by
+  `tools/test_drivesdecode.c`, which holds `drives_part_is_data` and
+  `drives_part_role` to the M700's kinds of partition.
 
 ### Not done
 

@@ -87,6 +87,17 @@ _Static_assert((unsigned)DRIVES_FS_NONE  == (unsigned)FS_KIND_NONE
                "drivesproto.h and drives_decode.h disagree about a "
                "filesystem's number");
 
+/* What a partition is to Kosmos travels as a number too (`role`). */
+_Static_assert((unsigned)DRIVES_ROLE_NONE == (unsigned)ROLE_KIND_NONE
+               && (unsigned)DRIVES_ROLE_FIRMWARE == (unsigned)ROLE_KIND_FIRMWARE
+               && (unsigned)DRIVES_ROLE_MACHINE == (unsigned)ROLE_KIND_MACHINE
+               && (unsigned)DRIVES_ROLE_HOME == (unsigned)ROLE_KIND_HOME
+               && (unsigned)DRIVES_ROLE_SANDBOXES == (unsigned)ROLE_KIND_SANDBOXES
+               && (unsigned)DRIVES_ROLE_MODELS == (unsigned)ROLE_KIND_MODELS
+               && (unsigned)DRIVES_ROLE_HELD == (unsigned)ROLE_KIND_HELD
+               && (unsigned)DRIVES_ROLE_KOSMOS == (unsigned)ROLE_KIND_KOSMOS,
+               "drivesproto.h and drives_decode.h disagree about a role");
+
 #define SECTOR              512u
 /* Volumes whose free space and programs are remembered between scans; a
  * volume past these is counted afresh when asked. The list of volumes
@@ -131,6 +142,8 @@ struct volume {
     uint32_t block_size;        /* the filesystem's block or cluster */
     char     label[DRIVES_LABEL_BYTES];     /* the filesystem's own, as written */
     char     detail[DRIVES_DETAIL_BYTES];   /* which kind of its format */
+    bool     guarded;           /* refused by the driver as a disk server's */
+    enum drives_role role;      /* what it is to Kosmos, `drives_part_role` */
 };
 
 static long blocks = -1;        /* the USB driver's read endpoint */
@@ -141,9 +154,10 @@ static long blocks = -1;        /* the USB driver's read endpoint */
  * stick's. A unit with DRIVES_UNIT_DISK set is one of these. It refuses a
  * read of any range a disk server guarded - `/Home`'s partition and
  * `/Sandboxes`' - so what Kosmos keeps for itself is not readable here
- * whatever this code does, and only a partition `drives_part_is_data` calls
- * a person's is listed at all: Windows' volume, and none of the machine's
- * own.
+ * whatever this code does. Every partition is listed, each with its role
+ * (`place_role`): the firmware's, Windows' reserved one and Kosmos's own
+ * beside a person's (6 December 2026, Diego on the M700: "the drives app
+ * still dont recognize my kfs partition"); only a person's opens.
  *
  * Each driver copies into a region of its own, handed it with
  * BLOCK_OP_OPEN, so `region` is whichever the last read used.
@@ -843,6 +857,7 @@ static bool identify(struct volume *v)
         if (last_guarded) {
             v->fs = FS_KIND_KFS;
             v->readable = false;
+            v->guarded = true;
             drives_label_name(v->name, sizeof(v->name), "");
             return true;
         }
@@ -978,6 +993,7 @@ static bool identify(struct volume *v)
     if (read_sectors(v->unit, v->first, KFS_BLOCK / SECTOR)
         && kfs_super_decode(region, KFS_BLOCK, &sb) == KFS_OK) {
         v->fs = FS_KIND_KFS;
+        v->block_size = sb.block_size;
 
         /*
          * **Listed, and not yet opened.** Its contents come through `/Home`,
@@ -1072,6 +1088,63 @@ static bool identify(struct volume *v)
     return true;
 }
 
+/*
+ * **The boot words that name Kosmos's own partitions**, read once: the
+ * same `opt/kosmos/home`, `opt/kosmos/sandboxes` and `opt/kosmos/models`
+ * each disk server reads to choose the partition it serves (`diskfs.c`).
+ *
+ * Read here, rather than asked of the disk servers, for two reasons. This
+ * process would need an endpoint to `/Home` and `/Sandboxes` to ask - the
+ * authority to read every file there - for a fact the machine was started
+ * with. And the word is the disk server's own reason for serving what it
+ * serves, so the two cannot disagree; the guard (`last_guarded`) says the
+ * same thing once the server has started, and is kept as the fact that
+ * nothing here can read the partition whatever this code believes.
+ */
+static char word_home[40], word_sandboxes[40], word_models[40];
+
+static void read_word(const char *name, char *out, unsigned long size)
+{
+    long n = kosmos_boot_option(name, out, size - 1u);
+
+    out[(n > 0 && n < (long)size) ? n : 0] = '\0';
+}
+
+static void read_words(void)
+{
+    read_word("opt/kosmos/home", word_home, sizeof(word_home));
+    read_word("opt/kosmos/sandboxes", word_sandboxes, sizeof(word_sandboxes));
+    read_word("opt/kosmos/models", word_models, sizeof(word_models));
+}
+
+/*
+ * **What a volume is to Kosmos, and its name when it has none of its own**
+ * (`drivesproto.h`, DRIVES_ROLE_*). A kfs partition is named for what it is
+ * whatever its label - "Kosmos Home", "Kosmos disk" - and never readable: it
+ * is `diskfs`'s, and a second reader beside a writer would read a volume
+ * changing under it. The firmware's and Windows' reserved partition take a
+ * name only when their filesystem has none, so Windows' own volume keeps
+ * "Untitled" rather than moving to "Untitled 3" behind them.
+ */
+static void place_role(struct volume *v, const struct drives_part *p, bool internal)
+{
+    const bool kfs = v->fs == FS_KIND_KFS;
+    const char *name;
+
+    v->role = drives_part_role(p, internal, kfs, v->guarded, word_home,
+                               word_sandboxes, word_models);
+    name = drives_role_name(v->role, p);
+
+    if (kfs || v->role == ROLE_KIND_HOME || v->role == ROLE_KIND_SANDBOXES
+        || v->role == ROLE_KIND_MODELS || v->role == ROLE_KIND_HELD) {
+        v->readable = false;
+    }
+
+    if (name != NULL && (kfs || v->label[0] == '\0')) {
+        drives_label_name(v->name, sizeof(v->name), name);
+    }
+}
+
 /* Every volume on every drive, named. */
 static void scan_source(uint32_t base)
 {
@@ -1119,10 +1192,6 @@ static void scan_source(uint32_t base)
             const char **taken = taken_names;
             unsigned k;
 
-            if (internal && !drives_part_is_data(&parts[i])) {
-                continue;       /* the firmware's, Windows' recovery, Kosmos's own */
-            }
-
             zero(v, sizeof(*v));
             v->unit = u;
             v->partition = i;
@@ -1150,12 +1219,7 @@ static void scan_source(uint32_t base)
                 continue;
             }
 
-            /* On a computer's own disk, a volume of a kind this cannot read
-             * is the machine's, not a stick whose partition would look
-             * missing: it is left out. */
-            if (internal && (v->fs == FS_KIND_KFS || v->fs == FS_KIND_OTHER)) {
-                continue;
-            }
+            place_role(v, &parts[i], internal);
 
             /* Numbered against what is already listed, in arrival order -
              * Diego's answer of 16 September. */
@@ -1333,6 +1397,7 @@ static void answer_volumes(uint64_t sender, const struct drives_request *req)
         out->table = v->table;
         out->part_type = v->part_type;
         out->block_size = v->block_size;
+        out->role = (uint16_t)v->role;
         text_copy(out->label, v->label, sizeof(out->label));
         text_copy(out->detail, v->detail, sizeof(out->detail));
     }
@@ -2759,6 +2824,7 @@ void drives_server(long endpoint, long blocks_cap, long console_cap, long disks_
         }
     }
 
+    read_words();
     say(console, "drives: serving /Drives\n");
 
     for (;;) {

@@ -54,8 +54,39 @@ return function(_ENV)
   function open_sheet()
     sheet = { kind = "google", focus = 1, said = nil, waiting = nil,
               name = "", address = "", password = "",
-              in_host = "", in_port = "993", smtp_host = "", smtp_port = "587" }
+              in_host = "", in_port = "993", smtp_host = "", smtp_port = "587",
+              edits = {} }
     print("mail: add account")
+  end
+
+  --
+  -- **A field of the sheet, to type in** (`pk.textfield`): the caret where
+  -- a click puts it, the words chosen by a drag, a double or a triple
+  -- click or Control-A, and copied, cut and pasted - none of which the
+  -- sheet could do while it typed with a function of Mail's own (Diego, 6
+  -- December 2026). The words stay in `sheet[key]`, which signing in
+  -- reads; one guessed there - a server from the address - is handed to
+  -- the field before it is drawn or typed in.
+  --
+  function sheet_edit(field)
+    local e = sheet.edits[field.key]
+    local now = sheet[field.key] or ""
+
+    if not e then
+      e = pk.textfield{ text = now }
+      sheet.edits[field.key] = e
+    elseif e.text ~= now then
+      e:set_text(now)
+    end
+
+    e.secret = field.secret or false
+    return e
+  end
+
+  -- The field with the keyboard, or nil.
+  function sheet_focused()
+    local field = sheet and sheet_fields()[sheet.focus]
+    return field and sheet_edit(field), field
   end
 
   -- The fields the chosen kind asks for, in the order Tab goes through them.
@@ -484,19 +515,11 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
 
     for i, field in ipairs(fields) do
       local box = { x = cx + 22 + 120, y = y, w = inner - 120, h = 30 }
-      local v = sheet[field.key] or ""
-      local shown_text = field.secret and string.rep("\u{2022}", utf8.len(v) or #v) or v
+      local e = sheet_edit(field)
 
       s:text(cx + 22, y + (30 - gfx.height()) // 2, field.label, theme.text, nil, "ui")
-      pk.field(s, box, sheet.focus == i)
-      s:text(box.x + 10, box.y + (30 - gfx.height()) // 2, ui.fitted(shown_text, box.w - 20, "ui", true),
-             theme.text, nil, "ui")
-
-      if sheet.focus == i then
-        local caret = math.min(box.w - 10, 10 + gfx.measure(shown_text))
-
-        s:fill(box.x + caret, box.y + 7, 2, 16, theme.accent)
-      end
+      e.x, e.y, e.w, e.h = box.x, box.y, box.w, box.h
+      e:draw(s, sheet.focus == i)
 
       box.field = i
       sheet_boxes[#sheet_boxes + 1] = box
@@ -537,7 +560,7 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
     end
   end
 
-  function sheet_key(k, mods)
+  function sheet_key(k, mods, c)
     local fields = sheet_fields()
 
     if k == keys.ESCAPE then
@@ -550,24 +573,31 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
       sheet.focus = sheet.focus % #fields + 1
     else
       local field = fields[sheet.focus]
-      local now = field and typed_into(sheet[field.key], k, mods)
+      local e = field and sheet_edit(field)
 
-      if not now then return false end
+      if not (e and e:key(c)) then return false end
 
-      sheet[field.key] = now
+      sheet[field.key] = e.text
     end
 
     return true
   end
 
-  function press_sheet(x, y)
+  function press_sheet(x, y, mods)
     for _, b in ipairs(sheet_boxes) do
       if pk.inside(b, x, y) then
         if b.kind then
           choose_kind(b.kind)
         elseif b.field then
-          if sheet.focus == 2 then guess_servers() end
+          if sheet.focus == 2 and b.field ~= 2 then guess_servers() end
           sheet.focus = b.field
+
+          local e = sheet_focused()
+
+          if e and e:press(x, y, mods) then
+            field_held = e
+            print(("mail: account field%d caret %d"):format(b.field, e.caret))
+          end
         elseif b.action == "go" then
           pk.hold(b, sign_in)
         elseif b.action == "cancel" then

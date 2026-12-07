@@ -472,6 +472,100 @@ static void test_data_partitions(void)
 }
 
 /*
+ * **What each partition of the M700's disk is to Kosmos** (`drives_part_role`;
+ * Diego, 6 December 2026: "the drives app still dont recognize my kfs
+ * partition"): the firmware's, Windows' reserved one, Windows' own, `/Home`
+ * and `/Sandboxes` by the GUIDs the boot words name, in either case - and a
+ * kfs partition nothing names, and one the driver guards that nothing
+ * names. On a stick only Kosmos's own are anything but a person's.
+ */
+static void put_guid(struct drives_part *p, const char *text)
+{
+    struct drives_part t;
+
+    memset(&t, 0, sizeof(t));
+    t.gpt = true;
+    put_type(&t, text);
+    memcpy(p->guid, t.type_guid, 16);
+    p->has_guid = true;
+}
+
+static void test_part_roles(void)
+{
+    static const char home[] = "b28f1c44-2262-41e7-86a9-e0222ed2ec4e";
+    static const char sandboxes[] = "4f8760c3-d77c-48be-ada3-7b67318b25f3";
+    struct drives_part p;
+
+    memset(&p, 0, sizeof(p));
+    p.gpt = true;
+
+    put_type(&p, "C12A7328-F81F-11D2-BA4B-00A0C93EC93B");
+    put_guid(&p, "11111111-2222-3333-4444-555555555555");
+    check(drives_part_role(&p, true, false, false, home, sandboxes, NULL) == ROLE_KIND_FIRMWARE,
+          "the EFI system partition on a computer's own disk is the firmware's");
+    check(strcmp(drives_role_name(ROLE_KIND_FIRMWARE, &p), "EFI system") == 0,
+          "the firmware's partition is called EFI system");
+    check(drives_part_role(&p, false, false, false, home, sandboxes, NULL) == ROLE_KIND_NONE,
+          "an EFI system partition on a stick is a person's volume like any other");
+
+    put_type(&p, "E3C9E316-0B5C-4DB8-817D-F92DF00215AE");
+    check(drives_part_role(&p, true, false, false, home, sandboxes, NULL) == ROLE_KIND_MACHINE,
+          "Microsoft's reserved partition is the machine's");
+    check(strcmp(drives_role_name(ROLE_KIND_MACHINE, &p), "Microsoft reserved") == 0,
+          "and is called Microsoft reserved");
+    put_type(&p, "DE94BBA4-06D1-4D40-A16A-BFD50179D6AC");
+    check(strcmp(drives_role_name(ROLE_KIND_MACHINE, &p), "Windows recovery") == 0,
+          "Windows' recovery partition is called so");
+    put_type(&p, "0FC63DAF-8483-4772-8E79-3D69D8477DE4");
+    check(drives_role_name(ROLE_KIND_MACHINE, &p) == NULL,
+          "a Linux partition of the machine's keeps its own label");
+
+    put_type(&p, "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7");
+    check(drives_part_role(&p, true, false, false, home, sandboxes, NULL) == ROLE_KIND_NONE,
+          "Windows' basic data partition is a person's");
+
+    /* Windows made the Kosmos partitions too, as basic data. */
+    put_guid(&p, "B28F1C44-2262-41E7-86A9-E0222ED2EC4E");
+    check(drives_part_role(&p, true, true, true, home, sandboxes, NULL) == ROLE_KIND_HOME,
+          "the partition opt/kosmos/home names, written in small letters, is /Home");
+    check(drives_part_role(&p, true, false, false, home, sandboxes, NULL) == ROLE_KIND_HOME,
+          "and is /Home before its disk server has guarded or formatted it");
+    check(strcmp(drives_role_name(ROLE_KIND_HOME, &p), "Kosmos Home") == 0,
+          "and is called Kosmos Home");
+    put_guid(&p, "4F8760C3-D77C-48BE-ADA3-7B67318B25F3");
+    check(drives_part_role(&p, true, true, true, home, sandboxes, NULL) == ROLE_KIND_SANDBOXES,
+          "the partition opt/kosmos/sandboxes names is /Sandboxes, whatever the case");
+    check(drives_part_role(&p, false, true, true, home, sandboxes, NULL) == ROLE_KIND_SANDBOXES,
+          "on a stick as well");
+    check(drives_part_role(&p, true, true, true, home, NULL, sandboxes) == ROLE_KIND_MODELS,
+          "and the one opt/kosmos/models names is /Models");
+
+    put_guid(&p, "99999999-8888-7777-6666-555555555555");
+    check(drives_part_role(&p, true, true, true, home, sandboxes, NULL) == ROLE_KIND_HELD,
+          "a guarded partition no word names is a disk server's all the same");
+    check(drives_part_role(&p, true, true, false, home, sandboxes, NULL) == ROLE_KIND_KOSMOS,
+          "a kfs partition nothing serves is a Kosmos disk");
+    check(drives_part_role(&p, false, true, false, NULL, NULL, NULL) == ROLE_KIND_KOSMOS,
+          "on a stick as well, with no words at all");
+    check(drives_part_role(&p, true, false, false, "usb", "", NULL) == ROLE_KIND_NONE,
+          "a word that is not a GUID names nothing");
+
+    memset(&p, 0, sizeof(p));
+    p.type = 0xEF;
+    check(drives_part_role(&p, true, false, false, home, sandboxes, NULL) == ROLE_KIND_FIRMWARE,
+          "an MBR's EFI system partition (0xEF) is the firmware's");
+    p.type = 0x27;
+    check(drives_part_role(&p, true, false, false, home, sandboxes, NULL) == ROLE_KIND_MACHINE
+          && strcmp(drives_role_name(ROLE_KIND_MACHINE, &p), "Windows recovery") == 0,
+          "an MBR Windows recovery partition (0x27) is the machine's, by name");
+    p.type = 0x07;
+    check(drives_part_role(&p, true, false, false, home, sandboxes, NULL) == ROLE_KIND_NONE,
+          "an MBR NTFS partition is a person's");
+    check(drives_part_role(NULL, true, true, true, home, sandboxes, NULL) == ROLE_KIND_NONE,
+          "no partition is nothing");
+}
+
+/*
  * **Every format the probe names**, each from a superblock written the way
  * its document says (`drives_decode.h` lists them) - and the M700's own
  * HFS+ drive of 6 December, whose volume header is copied here byte for
@@ -640,6 +734,7 @@ int main(void)
     test_fsinfo();
     test_names();
     test_data_partitions();
+    test_part_roles();
     test_probe();
 
     if (failures > 0) {

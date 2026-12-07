@@ -648,28 +648,82 @@ end
 -- **A line through points**, `width` wide and round at its joints: `gfx`'s
 -- `polyline`, which a window drawing through commands could not reach -
 -- the LLM Monitor's arc from a token to where a head looks
--- (`docs/llmviz.html`). `xy` is flat, x then y. Not clipped to the view, as
--- `triangle` is not; a line wholly outside the clip is not sent.
+-- (`docs/llmviz.html`). `xy` is flat, x then y.
 --
+-- **Clipped to the view**, each segment cut where it leaves the clip less
+-- half the line's width, so a round end stays inside too; what is left
+-- goes as one command a run. It was sent whole, and a card's line ran
+-- across the window and out of it - Weather's 48 hours on the M700, 6
+-- December 2026.
+--
+local function clip_segment(x0, y0, x1, y1, l, t, r, b)
+  local dx, dy = x1 - x0, y1 - y0
+  local a0, a1 = 0, 1
+
+  -- Liang and Barsky's: each edge narrows [a0, a1], the part inside.
+  local function edge(p_, q)
+    if p_ == 0 then return q >= 0 end
+
+    local u = q / p_
+
+    if p_ < 0 then
+      if u > a1 then return false end
+      if u > a0 then a0 = u end
+    else
+      if u < a0 then return false end
+      if u < a1 then a1 = u end
+    end
+
+    return true
+  end
+
+  if not (edge(-dx, x0 - l) and edge(dx, r - x0) and edge(-dy, y0 - t) and edge(dy, b - y0)) then
+    return nil
+  end
+
+  return x0 + a0 * dx, y0 + a0 * dy, x0 + a1 * dx, y0 + a1 * dy, a0 > 0, a1 < 1
+end
+
 function gc:polyline(xy, width, color)
   local ax, ay = self.ox, self.oy
-  local pts = {}
-  local left, right, top, bottom = math.huge, -math.huge, math.huge, -math.huge
+  local half = (width or 1) / 2
+  local l, t = self.cx + half, self.cy + half
+  local r, b = self.cx + self.cw - half, self.cy + self.ch - half
 
-  for i = 1, #xy - 1, 2 do
-    local x, y = xy[i] + ax, xy[i + 1] + ay
+  if r <= l or b <= t then return end
 
-    pts[i], pts[i + 1] = x, y
-    left, right = math.min(left, x), math.max(right, x)
-    top, bottom = math.min(top, y), math.max(bottom, y)
+  color = shade(color)
+
+  local run = nil
+
+  local function send()
+    if run and #run >= 4 then
+      self.ops[#self.ops + 1] = { op = "polyline", xy = run, width = width or 1, color = color }
+    end
+
+    run = nil
   end
 
-  if #pts < 4 or (self.cw and (right <= self.cx or left >= self.cx + self.cw
-                               or bottom <= self.cy or top >= self.cy + self.ch)) then
-    return
+  for i = 1, #xy - 3, 2 do
+    local x0, y0, x1, y1, cut0, cut1 =
+      clip_segment(xy[i] + ax, xy[i + 1] + ay, xy[i + 2] + ax, xy[i + 3] + ay, l, t, r, b)
+
+    if not x0 then
+      send()
+    else
+      if not run or cut0 then
+        send()
+        run = { x0, y0 }
+      end
+
+      run[#run + 1] = x1
+      run[#run + 1] = y1
+
+      if cut1 then send() end
+    end
   end
 
-  self.ops[#self.ops + 1] = { op = "polyline", xy = pts, width = width or 1, color = shade(color) }
+  send()
 end
 
 --
@@ -2238,6 +2292,83 @@ end
 -- the top left of the cards, "No notifications" under a heading, "No
 -- automations" at another inset.
 --
+--
+-- **A spinner**: something is being fetched and will come (Diego, 6
+-- December 2026: "the weather app needs a 'fetching weather data' or
+-- something that says its downloading"). A faint ring and a quarter of it
+-- in the colour, turned by the clock - one turn a second - so it is drawn
+-- where it is at the moment it is drawn, and turns as often as the window
+-- paints; a window showing one paints on its own clock while it waits.
+-- `gc:spinner(cx, cy, r, colour, ground)` draws one centred at `cx, cy`;
+-- `ui.waiting` a spinner over a line of words, centred in a part of a view,
+-- as `ui.empty` is; an icon button's `busy` and a sidebar row's `busy`
+-- draw one in place of the icon and the note.
+--
+local spin_hz = nil
+local EMPTY_GAP_WAIT = 14
+
+function ui.spin_phase()
+  spin_hz = spin_hz or (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+
+  return (sys.ticks() % spin_hz) / spin_hz
+end
+
+function gc:spinner(cx, cy, r, color, ground)
+  local ring, arc = {}, {}
+  local start = ui.spin_phase() * 2 * math.pi
+  local steps = 24
+
+  for i = 0, steps do
+    local a = 2 * math.pi * i / steps
+
+    ring[#ring + 1] = cx + r * math.cos(a)
+    ring[#ring + 1] = cy + r * math.sin(a)
+  end
+
+  for i = 0, 8 do
+    local a = start + (math.pi / 2) * i / 8
+
+    arc[#arc + 1] = cx + r * math.cos(a)
+    arc[#arc + 1] = cy + r * math.sin(a)
+  end
+
+  local width = math.max(1.5, r / 4)
+
+  -- The ring is the soft line, or - on a `ground` of its own, a chosen
+  -- row's accent - the arc's colour taken two thirds of the way to it, so
+  -- the ring shows on that ground too. (A path's colour has no alpha.)
+  color = shade(color or theme.accent)
+
+  local track = theme.line_soft
+
+  if ground then
+    ground = shade(ground)
+
+    local function ch(c, at) return (c >> at) & 255 end
+    local function to(at) return (ch(color, at) + 2 * ch(ground, at)) // 3 end
+
+    track = 0xff000000 | (to(16) << 16) | (to(8) << 8) | to(0)
+  end
+
+  self:polyline(ring, width, track)
+  self:polyline(arc, width, color)
+end
+
+-- A spinner over words, centred in `x0, y0, w, h`: "Getting the forecast
+-- for Montevideo..." in the place of an empty state, while it comes.
+function ui.waiting(g, x0, y0, w, h, words)
+  local face = "heading"
+  local r = 12
+  local th = gfx.height(face)
+  local total = 2 * r + EMPTY_GAP_WAIT + th
+  local y = y0 + math.max(0, (h - total) // 2)
+
+  words = tostring(words or "")
+  g:spinner(x0 + w / 2, y + r, r, theme.accent)
+  g:text(x0 + (w - gfx.measure(words, face)) // 2, y + 2 * r + EMPTY_GAP_WAIT, words,
+         theme.text_dim, nil, face)
+end
+
 local EMPTY_BUTTON_H, EMPTY_GAP = 31, 14
 
 function ui.empty(g, x0, y0, w, h, title, button, pressed)
@@ -2591,86 +2722,19 @@ function ui.stepper(spec)
 end
 
 --
--- **Where a field's shown text starts**: the earliest character from which
--- the text up to the caret still fits in `room` pixels - so the caret is
--- always in view - kept in `self.from` between paints, so typing at the end
--- of a long address does not shuffle what is shown, and walked back again
--- when the text gets shorter. On character boundaries, never inside one.
+-- Where the character after the one at `i` starts - `fieldedit`'s, which
+-- the browser's address suggestions below walk with too.
 --
--- Where the character after the one at `i` starts, and the one before it:
--- backwards is Lua's own `utf8.offset`, which never refuses; forwards it
--- would refuse to start inside a character, and a field can be handed
--- bytes that are not UTF-8 - so forwards is the next byte that does not
--- continue one, which is the same question asked of the bytes themselves.
+-- The text's lines, caret and selection are `ui.editor`'s (`textbuf`); a
+-- field's one line is edited by `fieldedit`, which lends it to a buffer
+-- for each move, and which `pk.textfield` draws as well - so a field the
+-- kit draws and one a direct window draws edit the same way (Diego, 6
+-- December 2026, of Mail's Add Account sheet: "i cant select text ... to
+-- copy and paste it in another place").
 --
-local function char_after(text, i)
-  return text:find("[^\128-\191]", i + 1) or #text + 1
-end
-
-local function char_before(text, i)
-  return (i > 1) and utf8.offset(text, 0, i - 1) or 0
-end
-
---
--- **What a field draws of a stretch of its text**: the text, or for a
--- `secret` field a mask a character - `MASK`, the mockups' bullet
--- (`docs/sharing.html`'s password). One function, which the drawing, the
--- caret, a click and `shown` all ask, so the caret stands after the bullets
--- rather than where the hidden letters would have ended, and so what a
--- caller is told is drawn is what is.
---
-local MASK = "\u{2022}"
-
--- The text's lines, caret and selection - `ui.editor`'s, and a field's too:
--- a field lends its one line to a buffer for each move (`field_buf`).
 local textbuf = use("/Kosmos/Libraries/textbuf.lua")
-
-local function field_view(self, text)
-  if self.secret then
-    return MASK:rep(utf8.len(text) or #text)
-  end
-
-  return text
-end
-
-local function field_width(self, text)
-  return gfx.measure(field_view(self, text))
-end
-
---
--- **A field's places, inside its text**: the caret, the anchor and where
--- the shown text starts are byte places, and a window may set `text` under
--- them - JetSki gives the address field a new tab's empty address while the
--- caret is still at the end of the last one's. `utf8.offset` refuses a place
--- past the end, and on the M700 that ended JetSki at the next paint (15
--- November 2026). So every way into a field - drawing it, a key, the
--- pointer - brings them inside first, rather than each window remembering
--- to with `set_text`.
---
-local function field_within(self)
-  local n = #self.text + 1
-
-  self.caret = math.max(1, math.min(self.caret or n, n))
-  if self.anchor then self.anchor = math.max(1, math.min(self.anchor, n)) end
-  if self.from then self.from = math.max(1, math.min(self.from, n)) end
-end
-
-local function field_from(self, room)
-  field_within(self)
-  local text, caret = self.text, self.caret
-  local from = math.max(1, math.min(self.from or 1, caret))
-
-  while from > 1 and field_width(self, text:sub(char_before(text, from), caret - 1)) <= room do
-    from = char_before(text, from)
-  end
-
-  while from < caret and field_width(self, text:sub(from, caret - 1)) > room do
-    from = char_after(text, from)
-  end
-
-  self.from = from
-  return from
-end
+local fieldedit = use("/Kosmos/Libraries/fieldedit.lua")
+local char_after = fieldedit.char_after
 
 function ui.field(spec)
   local v = ui.view(spec)
@@ -2692,76 +2756,16 @@ function ui.field(spec)
   -- text with the mouse in text areas and text fields in kosmos?", and yes
   -- to building it). `anchor` is where it began and `caret` where it is,
   -- both byte places in `text`; nil, or equal to the caret, is none.
-  --
-  -- This said a field gets select-all and not a dragged selection, "a
-  -- decision rather than an unfinished one": a line has one selection
-  -- anybody makes, the whole of it, and the machinery for a range would be
-  -- spent "to let somebody drag over half a URL". That is exactly what
-  -- people do - a word of a path, the host of an address, half a question
-  -- - and the machinery already existed, in `textbuf`, which a field now
-  -- borrows rather than copying (18.738). Dragging, a double click for a
-  -- word, Shift with the arrows, Home and End, and Ctrl for a word at a
-  -- time. Shift and a click is not here: a press does not carry the keys
-  -- held, which is the window manager's to add.
+  -- Dragging, a double click for a word and a third for the line, Shift
+  -- with the arrows, Home and End, and Ctrl for a word at a time - all of
+  -- it `fieldedit`'s: `selection`, `selected`, `set_text`, `key`,
+  -- `can_edit` and `edit` are its, and this is the drawing and the
+  -- pointer. Shift and a click is not here: a press does not carry the
+  -- keys held, which is the window manager's to add.
   --
   v.anchor = nil
-  v.buf = textbuf.new("")
-
-  -- The selection, in order, as byte places [a, b), or nil: clamped, since
-  -- a window may set `text` under a selection it does not know about.
-  function v:selection()
-    local n = #self.text + 1
-    local c = math.max(1, math.min(self.caret, n))
-    local a = self.anchor and math.max(1, math.min(self.anchor, n))
-
-    if not a or a == c then return nil end
-    if a > c then a, c = c, a end
-    return a, c
-  end
-
-  -- **The text put in by a program, all of it chosen** when `all`, so what
-  -- is typed next replaces it - the browser's address on Control-L, the
-  -- IDE's find bar - or with the caret at its end and nothing chosen.
-  -- The one way in from outside, so no application keeps a field's
-  -- selection by hand (a flag of the old select-all, `all`, was set by
-  -- four of them and quietly meant nothing once the field kept a range).
-  function v:set_text(text, all)
-    self.text = text or self.text
-    self.caret = #self.text + 1
-    self.anchor = (all and self.text ~= "") and 1 or nil
-  end
-
-  -- The selected words, or nil.
-  function v:selected()
-    local a, b = self:selection()
-    return a and self.text:sub(a, b - 1) or nil
-  end
-
-  -- **A move, made by the buffer** (`textbuf`): the line lent to it with
-  -- the caret and the anchor, `fn` run, and the two taken back.
-  local function field_buf(self, fn)
-    local buf = self.buf
-
-    buf.lines[1], buf.lines[2] = self.text, nil
-    buf.cy, buf.want = 1, nil
-    buf.cx = math.max(1, math.min(self.caret, #self.text + 1))
-    buf.anchor = self.anchor and { 1, math.max(1, math.min(self.anchor, #self.text + 1)) } or nil
-    fn(buf)
-    self.caret = buf.cx
-    self.anchor = buf.anchor and buf.anchor[2] or nil
-  end
-
-  -- The selection taken out, the caret where it was; true when there was one.
-  local function cut_selection(self)
-    local a, b = self:selection()
-
-    self.anchor = nil
-    if not a then return false end
-
-    self.text = self.text:sub(1, a - 1) .. self.text:sub(b)
-    self.caret = a
-    return true
-  end
+  v.again = ui_again
+  fieldedit.attach(v)
 
   function v:draw(g)
     -- A well: content lives in here, and the bevel says so. The focus
@@ -2786,15 +2790,12 @@ function ui.field(spec)
     -- and with an `icon`, the icon there and the words 7 after it: Finder's
     -- search field, Tracker's since 24 September (`roadmap.md` 5zy).
     --
-    -- **Measured in the face it is drawn in, not counted in cells.** This
-    -- was `// GW` and `* GW` - the 8-pixel cell of the bitmap font the field
-    -- was written against - for the room, the selection, the caret and the
-    -- click, while the words have been drawn in the look's own proportional
-    -- face since the looks arrived: the caret sat a character or more past
-    -- the end of an address in the browser (Diego, 1 October: "the cursor
-    -- is off by some characters"). `gc:text` was taught the same thing
-    -- once ("Clipped by measuring, which it did by counting cells"), and
-    -- the field kept counting.
+    -- **Measured in the face it is drawn in, not counted in cells**
+    -- (`fieldedit`'s `measure`, `gfx.measure`): the caret sat a character
+    -- or more past the end of an address in the browser while the room,
+    -- the selection, the caret and the click were counted in the bitmap
+    -- font's 8-pixel cells (Diego, 1 October: "the cursor is off by some
+    -- characters").
     --
     local inset = self:text_inset()
     local room = self.w - inset - 10
@@ -2817,45 +2818,32 @@ function ui.field(spec)
       return
     end
 
-    local from = field_from(self, room)
-
     --
     -- **`secret`: a password's field**, drawn as a bullet a character. What
     -- is typed is held as ever and only the drawing hides it, and copy and
-    -- cut refuse below - a password shown in the clipboard is a password
-    -- shown (`servers.lua`'s VNC password is the first, Connect to Server's
-    -- the second).
+    -- cut refuse - a password shown in the clipboard is a password shown
+    -- (`servers.lua`'s VNC password is the first, Connect to Server's the
+    -- second).
     --
-    local shown = field_view(self, self.text:sub(from))
+    local at = self:geometry(room)
 
-    self.drawn = shown
+    self.drawn = at.shown
 
     local ty = centred(self.h)
 
-    g:text(inset, ty, shown, theme.text, theme.sunken)
+    g:text(inset, ty, at.shown, theme.text, theme.sunken)
 
     -- The selection over it, in the caret's own colours, for the reason
     -- `ui.editor` uses them: a selection is a widened cursor, and every
     -- palette has already had to make those two readable against each
-    -- other. Measured from the first character shown, and clipped to the
-    -- room, as the words are.
-    local a, b = self:selection()
-
-    if a and b > from then
-      a = math.max(a, from)
-
-      local x0 = inset + field_width(self, self.text:sub(from, a - 1))
-      local x1 = math.min(inset + room, inset + field_width(self, self.text:sub(from, b - 1)))
-
-      if x1 > x0 then
-        g:fill(x0, ty, x1 - x0, gfx.height(), theme.ring)
-        g:text(x0, ty, field_view(self, self.text:sub(a, b - 1)), theme.sunken, theme.ring)
-      end
+    -- other.
+    if at.sel_x0 then
+      g:fill(inset + at.sel_x0, ty, at.sel_x1 - at.sel_x0, gfx.height(), theme.ring)
+      g:text(inset + at.sel_x0, ty, at.sel_text, theme.sunken, theme.ring)
     end
 
     if self.focused then
-      local cx = inset + field_width(self, self.text:sub(from, self.caret - 1))
-      g:fill(cx, ty, 1, gfx.height(), theme.ring)
+      g:fill(inset + at.caret_x, ty, 1, gfx.height(), theme.ring)
     end
   end
 
@@ -2866,182 +2854,7 @@ function ui.field(spec)
   -- holds a password's field to drawing none of it).
   --
   function v:shown()
-    return self.drawn or field_view(self, self.text)
-  end
-
-  --
-  -- `on_change` fires on every edit; `on_enter` only on Return.
-  --
-  -- Two callbacks because the two costs are different, and a search box is
-  -- where that shows: filtering a list already in hand is free and should
-  -- happen as you type, while asking a server is a message and should
-  -- happen when you say so.
-  --
-  local function changed(self)
-    if self.on_change then self.on_change(self, self.text) end
-  end
-
-  function v:key(c)
-    field_within(self)
-    --
-    -- Anything at all ends the selection, and a key that puts a character
-    -- in replaces what was selected first.
-    --
-    -- Backspace is finished once the selection is gone - taking a further
-    -- character would eat one nobody selected. A printable falls through
-    -- into the insert below, which fires `on_change` itself, so clearing
-    -- here must not fire it as well: a search box would run its filter
-    -- twice for one keystroke. And Enter is not in the list at all,
-    -- because submitting a field is not editing it.
-    --
-    local k, mods = keys.parts(c)
-    local shift = (mods & keys.SHIFT) ~= 0
-    local ctrl = (mods & keys.CTRL) ~= 0
-
-    -- Moving: the buffer's own moves, a character or (Ctrl) a word, to
-    -- either end, and Shift selecting as it goes.
-    if (mods & ~(keys.SHIFT | keys.CTRL)) == 0
-       and (k == keys.LEFT or k == keys.RIGHT or k == keys.HOME or k == keys.END) then
-      field_buf(self, function(buf)
-        if k == keys.LEFT then
-          if ctrl then buf:word_left(shift) else buf:left(shift) end
-        elseif k == keys.RIGHT then
-          if ctrl then buf:word_right(shift) else buf:right(shift) end
-        elseif k == keys.HOME then
-          buf:home(shift)
-        else
-          buf:line_end(shift)
-        end
-      end)
-      return true
-    end
-
-    if k == keys.DELETE and mods == 0 then
-      if not cut_selection(self) then
-        if self.caret > #self.text then return true end
-        self.text = self.text:sub(1, self.caret - 1) .. self.text:sub(char_after(self.text, self.caret))
-      end
-      changed(self)
-      return true
-    end
-
-    --
-    -- A key that puts a character in replaces what was selected first, and
-    -- Backspace is finished once the selection is gone - taking a further
-    -- character would eat one nobody selected. A printable falls through
-    -- into the insert below, which fires `on_change` itself, so clearing
-    -- here must not fire it as well: a search box would run its filter
-    -- twice for one keystroke. And Enter keeps the selection, because
-    -- submitting a field is not editing it.
-    --
-    if c == 8 or c == 127 then
-      if cut_selection(self) then
-        changed(self)
-        return true
-      end
-    elseif keys.printable(c) then
-      cut_selection(self)
-    elseif c ~= 10 and c ~= 13 then
-      self.anchor = nil
-    end
-
-    -- A character, not a byte: a paste can put UTF-8 in a field, and
-    -- taking one byte of `é` left half of it behind to draw as rubbish.
-    if c == 8 or c == 127 then
-      if self.caret > 1 then
-        local at = char_before(self.text, self.caret)
-
-        self.text = self.text:sub(1, at - 1) .. self.text:sub(self.caret)
-        self.caret = at
-        changed(self)
-      end
-      return true
-    end
-
-    if c == 27 then                       -- Escape empties it
-      if self.text ~= "" then
-        self.text, self.caret = "", 1
-        changed(self)
-        return true
-      end
-
-      return false
-    end
-
-    if c == 10 or c == 13 then
-      if self.on_enter then self.on_enter(self, self.text) end
-      return true
-    end
-
-    -- Any character, as its UTF-8 (`docs/keys.md` K3): ñ typed is two
-    -- bytes in the field and the caret goes past both.
-    if keys.printable(c) then
-      local ch = keys.text(c)
-
-      self.text = self.text:sub(1, self.caret - 1) .. ch .. self.text:sub(self.caret)
-      self.caret = self.caret + #ch
-      changed(self)
-      return true
-    end
-
-    return false
-  end
-
-  --
-  -- Select-all, copy, cut and paste - the whole field, except for a paste,
-  -- which goes in at the caret like a typed character does.
-  --
-  -- A pasted line break becomes a space: this widget is one line by
-  -- construction, and keeping only the first line lost the rest of an
-  -- address that had wrapped.
-  --
-  function v:can_edit(kind)
-    if kind == "copy" or kind == "cut" then return self.text ~= "" and not self.secret end
-    if kind == "selectall" then return self.text ~= "" end
-    return not self.read_only
-  end
-
-  function v:edit(kind)
-    if kind == "selectall" then
-      if self.text == "" then return false end
-      self.anchor, self.caret = 1, #self.text + 1
-      return true
-    end
-
-    -- What is selected, or with nothing selected the whole of it, as a
-    -- field's copy always was.
-    if kind == "copy" or kind == "cut" then
-      if self.text == "" or self.secret then return false end
-      if not wmproto.copy(self:selected() or self.text) then return false end
-
-      if kind == "cut" then
-        if not cut_selection(self) then self.text, self.caret = "", 1 end
-        changed(self)
-      end
-
-      return true
-    end
-
-    if kind == "paste" then
-      local text = wmproto.paste()
-
-      if not text or text == "" then return false end
-
-      cut_selection(self)
-
-      -- Several lines come in as one: each break a space, the ends trimmed
-      -- (`docs/clipboard.md`, decision 5). The first line alone lost an
-      -- address that had wrapped.
-      text = text:gsub("\r?\n", " "):gsub("^%s+", ""):gsub("%s+$", "")
-      self.text = self.text:sub(1, self.caret - 1) .. text
-                  .. self.text:sub(self.caret)
-      self.caret = self.caret + #text
-      changed(self)
-
-      return true
-    end
-
-    return false
+    return self.drawn or self:masked(self.text)
   end
 
   -- Where the words start: after the icon, when there is one.
@@ -3049,57 +2862,22 @@ function ui.field(spec)
     return self.icon and (9 + 15 + 7) or 10
   end
 
-  -- The caret where the click was, clamped to the end of the text: clicking
-  -- past the last character puts it after the last character, which is what
-  -- every text field does and what nobody notices until it does not.
-  --
-  -- The boundary nearest the press, measured from the first character
-  -- shown - the field may be scrolled - and never inside a character.
-  --
   --
   -- **The press is the anchor, the drag is the caret**, as in `ui.editor`:
   -- the window holds the grab from press to release, so a `move` reaching
   -- the field means the button is down. A drag past either end walks the
   -- caret to the text's end there, and the drawing scrolls to keep the
-  -- caret in view, which scrolls the selection with it. A second press
-  -- soon after the first selects the word under it.
+  -- caret in view, which scrolls the selection with it.
   --
-  local function place_at(self, x)
-    local want = x - self:text_inset()
-    local from = self.from or 1
-    local at = from
-
-    if want < 0 and from > 1 then return char_before(self.text, from) end
-
-    while at <= #self.text do
-      local after = char_after(self.text, at)
-      local left = field_width(self, self.text:sub(from, at - 1))
-      local right = field_width(self, self.text:sub(from, after - 1))
-
-      if want < (left + right) / 2 then break end
-
-      at = after
-    end
-
-    return at
-  end
-
   function v:mouse(action, x, y)
-    field_within(self)
+    self:within()
+
+    local at = self:place_at(x - self:text_inset())
+
     if action == "press" then
-      local now, at = sys.ticks(), place_at(self, x)
-
-      if self.pressed_at and now - self.pressed_at < ui_again() and at == self.pressed_place then
-        self.pressed_at = nil
-        field_buf(self, function(buf) buf:word_at(1, at) end)
-        self.words = true
-        return true
-      end
-
-      self.pressed_at, self.pressed_place, self.words = now, at, false
-      self.caret, self.anchor = at, at
-    elseif action == "move" and not self.words then
-      self.caret = place_at(self, x)
+      self:press_at(at, false)
+    elseif action == "move" then
+      self:drag_to(at)
     end
 
     return true
@@ -3414,7 +3192,10 @@ function ui.sidebar(spec)
   --
   -- **For Remote Terminal's hosts** (`docs/sshclient.html`, 3 December
   -- 2026): `sub`, a second line under the name in the small monospace face
-  -- ("diego@192.168.1.40"), which makes the row 46 tall; and `tile`, a line
+  -- ("diego@192.168.1.40"), which makes the row 46 tall - or, with the
+  -- sidebar's `sub_role` (a step of the type scale, `"small"`), in the
+  -- interface face, for words rather than an address (Weather's found
+  -- places, `docs/weather.html`); and `tile`, a line
   -- icon in the accent on a rounded tile 26 across, where `icon` would be.
   --
   local HEAD = 24
@@ -3694,8 +3475,12 @@ function ui.sidebar(spec)
             g:icon(SIDE_INSET + SIDE_ICON - 2 + indent, py, it.picture, 20)
           end
         elseif it.icon then
+          -- On a `filled` sidebar the chosen row's ground is the accent, so
+          -- its icon is drawn in the words' colour on it - in the accent
+          -- it was not there at all (Weather's places, 6 December 2026).
           g:line_icon(SIDE_INSET + SIDE_ICON + indent, r.y + (r.h - 15) // 2,
-                      it.icon, (on or it.accent) and theme.accent or theme.text_dim)
+                      it.icon, (on and self.filled) and theme.text_on
+                      or (on or it.accent) and theme.accent or theme.text_dim)
         elseif it.light then
           local colour = (it.light == "live") and theme.good
                          or (it.light == "warn") and (ui.warning_colours()) or theme.line
@@ -3728,6 +3513,11 @@ function ui.sidebar(spec)
           g:text(right - bw + (bw - nw) // 2, by + (18 - gfx.height(small())) // 2,
                  words, theme.text_on, nil, small())
           right = right - bw - 6
+        elseif it.busy then
+          -- Still coming: a spinner where its note will be (`gc:spinner`).
+          g:spinner(right - 7, r.y + r.h / 2, 6, bright and theme.text_on or theme.text_dim,
+                    bright and theme.accent or nil)
+          right = right - 14 - 6
         elseif it.note then
           local nw = gfx.measure(tostring(it.note), small())
 
@@ -3744,7 +3534,10 @@ function ui.sidebar(spec)
         local ny = r.y + (r.h - gfx.height(face)) // 2
 
         if it.sub then
-          local mono = ui.sized("mono", 14)
+          -- The small monospace face for an address (Remote Terminal's
+          -- hosts), or the sidebar's `sub_role` - a step of the type scale,
+          -- "small" for Weather's "Ile-de-France, France" - for words.
+          local mono = self.sub_role and ui.type(self.sub_role) or ui.sized("mono", 14)
           local both = gfx.height(face) + 1 + gfx.height(mono)
 
           ny = r.y + (r.h - both) // 2
@@ -4248,6 +4041,13 @@ function ui.iconbutton(spec)
     -- `disabled`, as a button's: shown, so a person can see it will be
     -- there, and fainter, and answering nothing - the IDE's Debug.
     -- `ink`: its own colour, for a header drawn dark whatever the look.
+    -- `busy`: what it does is under way - Refresh while it fetches - and a
+    -- spinner turns where its icon was (`gc:spinner`).
+    if self.busy then
+      g:spinner(self.w / 2, self.h / 2, glyph / 2 - 1, self.ink or theme.text_dim)
+      return
+    end
+
     g:line_icon((self.w - glyph) // 2, (self.h - glyph) // 2, self.icon or "more",
                 self.disabled and theme.line
                 or (self.pressed and theme.text or self.ink or theme.text_dim), glyph)

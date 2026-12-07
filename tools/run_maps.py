@@ -422,7 +422,12 @@ def main():
               b"".join(rows_))
 
         # ---- M6e: a place in the world, by name ----
+        # The click puts the caret where it lands, inside "market" (the
+        # field is the kit's since 6 December 2026): End, then the
+        # Backspaces take the whole word.
         click(srch[0] + 60, srch[1] + 18)
+        guest.sendkey("end")
+        time.sleep(0.2)
         for _ in range(8):
             guest.sendkey("backspace")
             time.sleep(0.2)

@@ -1,3 +1,11 @@
+0.12.294  6 December 2026
+better Weather: Your places are kept, and it says when it is fetching  [open weather]
+    The places you add are still there when Weather opens again. While a forecast is on its way the window says so with a spinner, and the big temperature and the day's cards are drawn as the mockup has them.
+better Drives: Every partition is named for what it is  [open drives]
+    Kosmos Home, Kosmos Sandboxes, Windows, the EFI system partition and the rest each say what they are, and Kosmos Home opens at /Home with its size and free space. Tracker's sidebar leaves the machine's and Kosmos's own partitions out.
+better Mail: Every field in Add Account works like a text field
+    Click to put the caret where you want it, drag or double-click to select, and copy, cut and paste with Ctrl+C, X and V. A password field takes a paste but won't let its contents be copied. Choose by Name and the search work the same way, and so does Maps' search.
+
 0.12.293  6 December 2026
 new Paint: Kosmos Paint, with layers  [open /Kosmos/Apps/Paint/paint.lua]
     Open a picture as a layer and lay others over it, with blend modes, opacity, groups, clipping and locking in the Layers pane, and save the whole as a .paint folder that opens again exactly as it was. Pictures are read in PNG, JPEG, TIFF, BMP, GIF, WebP and AVIF, turned upright from their EXIF, and kept in their colour profile.

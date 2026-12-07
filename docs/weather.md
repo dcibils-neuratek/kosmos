@@ -35,8 +35,13 @@ built.**
    in order; the first is the one the bar shows.
 6. **Find a place by name.** Type in the header's search and press Return:
    the places that match are listed in the sidebar under Found, each with
-   its region and country. Press one to see its weather before keeping it,
-   and Add keeps it.
+   its region and country, one row a place however often the finder
+   answers it. The first is shown, not yet kept; **choosing one - a press,
+   or Return with the list's keys - keeps it** at once, written to the
+   settings, so it is there when Weather opens again. There is no Add
+   (Diego, 6 December 2026: "is not saving my locations", "when i close
+   it", "it should save them" - he had seen a place shown and closed the
+   window).
 7. **Choose the units**: °C or °F; km/h, m/s, mph or knots; hPa, mmHg or
    inHg; mm or inches. Metric until changed. Changing them repaints at once
    and fetches nothing.
@@ -157,8 +162,16 @@ says "Weather"; the place's weather on the right.
 The header, left to right (`hig.md` 3.1): the sidebar's toggle; the subject,
 the place's name, with the sub-line "Updated 12 min ago" or "Offline - from
 3 hours ago", and "14:20 there" when the place's offset is not this
-machine's; the band; Search, "Find a place"; Refresh as an icon tool; while
-a found place is shown and not kept, **Add** as the go button; ⋮ last.
+machine's - "Updating..." while a fetch is out, Refresh a spinner meanwhile;
+the band; Search, "Find a place"; Refresh as an icon tool; ⋮ last. No go
+button: a found place is kept by choosing it (feature 6).
+
+**Waiting is said** (Diego, 6 December 2026: "the weather app needs a
+'fetching weather data' or something that says its downloading"): a place
+with no forecast yet shows the kit's spinner over "Getting the forecast for
+Montevideo..." in the page, and a spinner where its temperature goes in the
+sidebar; Found says "Searching..." while the finder is asked; a refresh
+keeps the forecast shown. Every state is painted as it starts.
 
 The page is cards (`hig.md` 7): the warning when there is one, now, the 48
 hours, the ten days, and the details in a grid of cards two or three wide by

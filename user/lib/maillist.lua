@@ -803,13 +803,15 @@ return out
   function open_chooser()
     if #targets() == 0 then return end
 
-    chooser = { text = "", lit = 1 }
+    -- Its field is the kit's (`pk.textfield`): the words can be chosen,
+    -- copied and pasted as in any other.
+    chooser = { edit = pk.textfield{ hint = "Mailbox", icon = "search" }, lit = 1 }
     print("mail: choose a mailbox by name")
   end
 
   function chooser_boxes()
     local out = {}
-    local want = chooser.text:lower()
+    local want = chooser.edit.text:lower()
 
     for _, b in ipairs((move_targets())) do
       if want == "" or tostring(b.label):lower():find(want, 1, true) then out[#out + 1] = b end
@@ -827,7 +829,7 @@ return out
     end
   end
 
-  function chooser_key(k, mods)
+  function chooser_key(k, mods, c)
     local found = chooser_boxes()
 
     if k == keys.ESCAPE then
@@ -839,11 +841,10 @@ return out
     elseif k == keys.UP then
       chooser.lit = math.max(1, chooser.lit - 1)
     else
-      local now = typed_into(chooser.text, k, mods)
+      local was = chooser.edit.text
 
-      if not now then return false end
-
-      chooser.text, chooser.lit = now, 1
+      if not chooser.edit:key(c) then return false end
+      if chooser.edit.text ~= was then chooser.lit = 1 end
     end
 
     return true
@@ -871,13 +872,10 @@ return out
 
     local box = { x = cx + 18, y = cy + 16 + gfx.height("title") + 12, w = cw - 36, h = 30 }
 
-    pk.field(s, box, true)
-    pk.icon(s, "search", box.x + 10, box.y + (30 - 15) // 2, theme.text_dim)
-    s:text(box.x + 32, box.y + (30 - gfx.height()) // 2,
-           chooser.text == "" and "Mailbox" or chooser.text,
-           chooser.text == "" and theme.text_dim or theme.text, nil, "ui")
-    s:fill(box.x + 32 + (chooser.text == "" and 0 or gfx.measure(chooser.text)), box.y + 7, 2, 16,
-           theme.accent)
+    local e = chooser.edit
+
+    e.x, e.y, e.w, e.h = box.x, box.y, box.w, box.h
+    e:draw(s, true)
 
     local y = box.y + 30 + 10
 
@@ -900,7 +898,12 @@ return out
     end
   end
 
-  function press_chooser(x, y)
+  function press_chooser(x, y, mods)
+    if chooser.edit:press(x, y, mods) then
+      field_held = chooser.edit
+      return
+    end
+
     for _, r in ipairs(chooser_rows) do
       if pk.inside(r, x, y) then
         chooser_move(r.box)
@@ -1113,7 +1116,9 @@ return out
     end)
   end
 
-  search = { text = "" }
+  -- The search's field: the kit's (`pk.textfield`), All kept at its end.
+  search = pk.textfield{ hint = "Search", icon = "search", right = 48 }
+  field_held = nil          -- the field a press began in, while it is held
   search_focused = false
   search_scope = {}         -- the All at the field's end
   LIST_HEAD = 46            -- the list's own head: the mailbox and its counts
@@ -1182,7 +1187,7 @@ return out
   -- mailbox. It was at the top of the list until 0.12.234.
   --
   function draw_search(s)
-    pk.field(s, search, search_focused)
+    search:draw(s, search_focused)
 
     -- All: the search over every mailbox, lit when it is.
     search_scope.x, search_scope.y = search.x + search.w - 44, search.y + 4
@@ -1205,18 +1210,6 @@ return out
       said_search = where
       print("mail: search at " .. where)
     end
-    pk.icon(s, "search", search.x + 10, search.y + (search.h - 15) // 2, theme.text_dim)
-
-    local tx, ty = search.x + 32, search.y + (search.h - gfx.height()) // 2
-
-    s:text(tx, ty, search.text == "" and "Search" or search.text,
-           search.text == "" and theme.text_dim or theme.text, nil, "ui")
-
-    if search_focused then
-      s:fill(tx + (search.text == "" and 0 or gfx.measure(search.text)), search.y + 7, 2,
-             search.h - 14, theme.accent)
-    end
-
   end
 
   function draw_list(s)

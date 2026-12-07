@@ -1069,8 +1069,8 @@ local function new_namespace()
   local DRIVES_REQUEST = "<I4I4I8I4I4c256"    -- op, offset, at, length, _, path
   local DRIVES_REPLY   = "<I4I4I4I4I8I4I4c1024"
   -- ..., readable, id_kind, id, then first, sectors, table, part_type,
-  -- type_guid, block_size, reserved, label, detail.
-  local DRIVES_VOLUME  = "<c64I4I4I8I8I4I4I4I4c16I8I8I4I4c16I4I4c40c48"
+  -- type_guid, block_size, role, reserved, label, detail.
+  local DRIVES_VOLUME  = "<c64I4I4I8I8I4I4I4I4c16I8I8I4I4c16I4I2I2c40c48"
   local DRIVES_VOLUME_BYTES = 256
   local DRIVES_ENTRY   = "<c64I8I4I4"
 
@@ -1079,7 +1079,7 @@ local function new_namespace()
   assert(#string.pack(DRIVES_REPLY, 0, 0, 0, 0, 0, 0, 0, "") == 1056,
          "namespace: the /Drives reply layout does not match drivesproto.h")
   assert(#string.pack(DRIVES_VOLUME, "", 0, 0, 0, 0, 0, 0, 0, 0, "",
-                     0, 0, 0, 0, "", 0, 0, "", "")
+                     0, 0, 0, 0, "", 0, 0, 0, "", "")
          == DRIVES_VOLUME_BYTES,
          "namespace: the /Drives volume layout does not match drivesproto.h")
   assert(#string.pack(DRIVES_ENTRY, "", 0, 0, 0) == 80,
@@ -1157,6 +1157,10 @@ local function new_namespace()
   local DRIVES_PATH_MAX, DRIVES_DATA_MAX = 256, 1024
   local DRIVES_ENTRIES_MAX, DRIVES_VOLUMES_MAX = 12, 4
 
+  -- What a partition is to Kosmos, `drivesproto.h`'s DRIVES_ROLE_*: nil
+  -- for a person's, or anything the server has nothing more to say about.
+  local DRIVES_ROLE_NAMES = { "firmware", "machine", "home", "sandboxes", "models",
+                              "held", "kosmos" }
   local DRIVES_FS_NAMES = { [0] = "none", "FAT16", "FAT32", "kfs", "unknown", "exFAT",
                             "NTFS", "BitLocker", "HFS+", "APFS", "FAT12", "ext2",
                             "ext3", "ext4", "HFS", "XFS", "Btrfs", "ReFS", "F2FS",
@@ -1372,7 +1376,7 @@ local function new_namespace()
         --
         local at = (i - 1) * DRIVES_VOLUME_BYTES + 1
         local name, fs, exact, bytes, free, unit, part, readable, id_kind, raw,
-              first, sectors, tbl, ptype, tguid, block, _, label, detail =
+              first, sectors, tbl, ptype, tguid, block, role, _, label, detail =
             string.unpack(DRIVES_VOLUME, blob, at)
 
         out[i] = { name = trim(name), filesystem = DRIVES_FS_NAMES[fs] or "unknown",
@@ -1384,6 +1388,7 @@ local function new_namespace()
                    part_type = tbl == 1 and ptype or nil,
                    type_guid = tbl == 2 and drives_id(2, tguid):sub(5) or nil,
                    block_size = block ~= 0 and block or nil,
+                   role = DRIVES_ROLE_NAMES[role],
                    label = trim(label), detail = trim(detail) }
       end
 

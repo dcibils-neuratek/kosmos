@@ -1,6 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies text
+-- kosmos: pastes text
 -- kosmos: icon maps
 -- kosmos: name Maps
 -- kosmos: section Internet
@@ -609,8 +610,12 @@ local side_button = { icon = "sidebar" }
 local dots = { icon = "more" }
 local zoom_in = { w = 40, h = 40 }
 local zoom_out = { w = 40, h = 40 }
-local search = { text = "" }
+-- The search's field, the kit's (`pk.textfield`): its words chosen, copied
+-- and pasted as in any other field; copy, cut, paste and select-all reach
+-- it by `win.on_edit`, below.
+local search = pk.textfield{ hint = "Search Maps", icon = "search" }
 local search_focused = false
+local search_held = false
 
 local said_controls = nil
 
@@ -653,24 +658,7 @@ local function draw_header(s)
   pk.iconbutton(s, side_button)
   pk.iconbutton(s, dots)
 
-  pk.field(s, search, search_focused)
-  pk.icon(s, "search", search.x + 10, search.y + (search.h - 15) // 2, theme.text_dim)
-
-  local tx = search.x + 10 + 15 + 8
-  local ty = search.y + (search.h - gfx.height()) // 2
-  local room = search.x + search.w - 10 - tx
-
-  if search.text == "" then
-    s:text(tx, ty, "Search Maps", theme.text_dim, nil, "ui")
-  else
-    s:text(tx, ty, ui.fitted(search.text, room, "ui"), theme.text, nil, "ui")
-  end
-
-  if search_focused then
-    local cx_ = tx + (search.text == "" and 0 or math.min(room, gfx.measure(search.text)))
-
-    s:fill(cx_, search.y + 7, 2, search.h - 14, theme.accent)
-  end
+  search:draw(s, search_focused)
 end
 
 local function section(s, y, text)
@@ -1470,6 +1458,34 @@ local function release(x, y)
   return false
 end
 
+-- The search's words changed from `typed`: what it finds, listed again.
+local function searched(typed)
+  if search.text == typed then return end
+
+  -- What it finds is listed in the sidebar, so the sidebar opens for it.
+  if search.text ~= "" and not sidebar then toggle_sidebar() end
+
+  world.asked, world.results, world.said = nil, nil, nil
+  if net then net.finding = nil end
+  results, chosen_result = search_for(search.text), 1
+  print(("maps: search %q, %d found%s"):format(search.text, #results,
+        results[1] and (", first " .. results[1].name) or ""))
+end
+
+-- **Copy, cut, paste and select-all** go to the search while it has the
+-- keyboard (`docs/clipboard.md`); otherwise the kit's notice says there is
+-- nothing to copy.
+win.on_edit = function(_, kind)
+  if not search_focused then return false end
+
+  local typed = search.text
+  local done = search:edit(kind)
+
+  searched(typed)
+  print(("maps: edit %s in the search: %s"):format(kind, done and "done" or "refused"))
+  return done
+end
+
 local function key(c)
   local k, mods = keys.parts(c)
   local step = 120
@@ -1490,25 +1506,11 @@ local function key(c)
       chosen_result = math.min(#results, chosen_result + 1)
     elseif k == keys.UP then
       chosen_result = math.max(1, chosen_result - 1)
-    elseif k == 8 or k == 127 then
-      search.text = search.text:sub(1, (utf8.offset(search.text, -1) or 1) - 1)
-    elseif k >= 32 and mods == 0 then
-      search.text = search.text .. utf8.char(k)
-    else
+    elseif not search:key(c) then
       return false
     end
 
-    if search.text ~= typed then
-      -- What it finds is listed in the sidebar, so the sidebar opens for it.
-      if search.text ~= "" and not sidebar then toggle_sidebar() end
-
-      world.asked, world.results, world.said = nil, nil, nil
-      if net then net.finding = nil end
-      results, chosen_result = search_for(search.text), 1
-      print(("maps: search %q, %d found%s"):format(search.text, #results,
-            results[1] and (", first " .. results[1].name) or ""))
-    end
-
+    searched(typed)
     return true
   end
 
@@ -1584,8 +1586,8 @@ while win.running do
           dirty = true
         elseif pk.inside(dots, x, y) then
           dots_menu()
-        elseif pk.inside(search, x, y) then
-          search_focused = true
+        elseif search:press(x, y, ev.mods) then
+          search_focused, search_held = true, true
           dirty = true
         elseif y < L.head then
           search_focused = false
@@ -1639,11 +1641,18 @@ while win.running do
             drag_frames = { n = 0, map = 0, map_worst = 0, all = 0, all_worst = 0 }
           end
         end
+      elseif ev.action == "move" and search_held then
+        if search:drag(x, y) then dirty = true end
       elseif ev.action == "move" and dragging then
         pan(x - dragging.x, y - dragging.y)
         dragging.x, dragging.y = x, y
         dirty, moved = true, true
       elseif ev.action == "release" then
+        if search_held then
+          search_held = false
+          search:release()
+        end
+
         if release(x, y) then dirty = true end
 
         if clicked_moved then

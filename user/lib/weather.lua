@@ -192,6 +192,53 @@ function weather.move(id, by)
   return list, false
 end
 
+--
+-- **The finder's answer as places** (`tiles.places`): each its id, name,
+-- region and country, at most `most` (6), and **one of each place**. A
+-- finder answers a city and the boundary around it as two - "Montevideo,
+-- Uruguay" twice, on the M700 on 6 December 2026 - and to a forecast they
+-- are one place. So a result with the same name and the same words after
+-- it as one already listed, within half a degree of it, is left out; as is
+-- one with the same id (the same two decimals).
+--
+local SAME_PLACE = 0.5
+
+function weather.found(list, most)
+  local out, ids = {}, {}
+
+  most = most or 6
+
+  for _, r in ipairs(list or {}) do
+    local lat, lon = tonumber(r.lat), tonumber(r.lon)
+
+    if lat and lon then
+      local id = weather.id(lat, lon)
+      local where = tostring(r.where or "")
+      local country = where:match("([^,]+)$")
+      local region = where:match("^(.*),[^,]*$")
+      local name = tostring(r.name or id)
+      local again = ids[id]
+
+      country = country and country:gsub("^%s+", "") or nil
+
+      for _, p in ipairs(out) do
+        if not again and p.name == name and (p.region or "") == (region or "")
+           and (p.country or "") == (country or "")
+           and math.abs(p.lat - lat) <= SAME_PLACE and math.abs(p.lon - lon) <= SAME_PLACE then
+          again = true
+        end
+      end
+
+      if not again and #out < most then
+        ids[id] = true
+        out[#out + 1] = { id = id, name = name, region = region, country = country, lat = lat, lon = lon }
+      end
+    end
+  end
+
+  return out
+end
+
 --------------------------------------------------------------------------
 -- What is asked (`weather.md` 2.4).
 --------------------------------------------------------------------------

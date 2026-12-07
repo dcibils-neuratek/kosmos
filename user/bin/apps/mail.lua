@@ -126,9 +126,44 @@ if not win or not win:surface() then
   return
 end
 
--- Select-all is Mail's (every message, or the search's text); the kit
--- answers the other three with its notice until the list copies (N-series).
-win.takes_edits = { selectall = true }
+--
+-- **Copy, cut, paste and select-all** (`docs/clipboard.md`): the field with
+-- the keyboard's - the sheet's, the chooser's or the search - and with
+-- none, select-all chooses every message; the kit answers the rest with
+-- its notice until the list copies (N-series). The kit hands each here
+-- (`window:dispatch_edit`), and draws the window again after.
+--
+win.on_edit = function(_, kind)
+  local f, after = focused_field()
+
+  if f then
+    local was = f.text
+    local done = f:edit(kind)
+
+    if done and f.text ~= was then after() end
+
+    print(("mail: edit %s in a field: %s"):format(kind, done and "done" or "refused"))
+
+    -- What a sheet's field holds after it, for the harness - a password's
+    -- never.
+    if sheet then
+      local _, field = sheet_focused()
+
+      print(("mail: account field %s holds %s"):format(field.key,
+            field.secret and "(secret)" or ("%q"):format(f.text)))
+    end
+
+    return done
+  end
+
+  if kind == "selectall" and not sheet then
+    choose_every()
+    print("mail: edit selectall: every message chosen")
+    return true
+  end
+
+  return false
+end
 
 -- A composer's address book is gathered on this window's worker, never in
 -- this loop (`docs/mailrework.md` R2, `mailcompose.lua`'s `gather_book`).
@@ -735,23 +770,37 @@ end
 
 decode = keys.decoder()
 
-function typed_into(text, k, mods)
-  if k == 8 or k == 127 then
-    return text:sub(1, (utf8.offset(text, -1) or 1) - 1)
-  elseif k >= 32 and (mods & keys.CTRL) == 0 then
-    return text .. utf8.char(k)
+-- The search's words changed: the list filtered again.
+function searched()
+  query = search.text
+  filter()
+  print(("mail: %d shown for %q%s"):format(#shown, query, search_all and " in all mail" or ""))
+end
+
+--
+-- **The field with the keyboard** - the sheet's, the chooser's or the
+-- search - or nil, and what to do once its words changed. Copy, cut,
+-- paste and select-all go to it (`on_edit` below); every field is a
+-- `pk.textfield`, edited as the kit's own fields are.
+--
+function focused_field()
+  if sheet then
+    local e, field = sheet_focused()
+
+    return e, function() sheet[field.key] = e.text end
   end
+
+  if chooser then return chooser.edit, function() chooser.lit = 1 end end
+  if search_focused then return search, searched end
 
   return nil
 end
 
-
-
 function key(c)
   local k, mods = keys.parts(c)
 
-  if sheet then return sheet_key(k, mods) end
-  if chooser then return chooser_key(k, mods) end
+  if sheet then return sheet_key(k, mods, c) end
+  if chooser then return chooser_key(k, mods, c) end
 
   if search_focused then
     if k == keys.ESCAPE then
@@ -760,13 +809,10 @@ function key(c)
     elseif k == keys.ENTER or k == 10 then
       search_focused = false
     else
-      local now = typed_into(search.text, k, mods)
+      local was = search.text
 
-      if not now then return false end
-
-      search.text, query = now, now
-      filter()
-      print(("mail: %d shown for %q%s"):format(#shown, query, search_all and " in all mail" or ""))
+      if not search:key(c) then return false end
+      if search.text ~= was then searched() end
     end
 
     return true
@@ -1007,6 +1053,12 @@ end
 link_held = nil
 
 function release(x, y)
+  if field_held then
+    field_held:release()
+    field_held = nil
+    return true
+  end
+
   if pk.release(x, y) then return true end
   if release_rows() then return true end
 
@@ -1107,10 +1159,8 @@ win:publish_controls(function()
 
   out[#out + 1] = { kind = "field", label = "Search", read = function() return search.text end,
                     write = function(text)
-                      search.text, query = text, text
-                      filter()
-                      print(("mail: %d shown for %q%s"):format(#shown, query,
-                            search_all and " in all mail" or ""))
+                      search:set_text(text)
+                      searched()
                     end }
   return out
 end)
@@ -1137,12 +1187,12 @@ function press(x, y, mods)
   end
 
   if sheet then
-    if y < L.head then win:take_hold(x, y) else press_sheet(x, y) end
+    if y < L.head then win:take_hold(x, y) else press_sheet(x, y, mods) end
     return
   end
 
   if chooser then
-    if y < L.head then win:take_hold(x, y) else press_chooser(x, y) end
+    if y < L.head then win:take_hold(x, y) else press_chooser(x, y, mods) end
     return
   end
 
@@ -1175,9 +1225,12 @@ function press(x, y, mods)
     return
   end
 
-  search_focused = pk.inside(search, x, y)
+  search_focused = search:press(x, y, mods)
 
-  if search_focused then return end
+  if search_focused then
+    field_held = search
+    return
+  end
 
   if y < L.head then
     win:take_hold(x, y)
@@ -1412,6 +1465,9 @@ while win.running do
       -- held (`ui.SHIFT`, `ui.CTRL`).
       press(ev.x or 0, ev.y or 0, ev.mods)
       dirty = true
+    elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and field_held then
+      -- A drag that began in a field: its selection follows the pointer.
+      if field_held:drag(ev.x or 0, ev.y or 0) then dirty = true end
     elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and list_held then
       if drag_rows(ev.x or 0, ev.y or 0) then dirty = true end
     elseif ev.type == "mouse" and not ev.menu and ev.action == "move" then
@@ -1423,16 +1479,6 @@ while win.running do
         hovered_link = over
         if over then print("mail: over the link " .. over) end
         dirty = true
-      end
-    elseif ev.type == "selectall" then
-      -- Control-A, as the desktop sends it: the search's text when the
-      -- search has the keyboard, and every message otherwise.
-      if not sheet and not search_focused then
-        choose_every()
-        dirty = true
-        print("mail: edit selectall: every message chosen")
-      else
-        print("mail: edit selectall: left to the search")
       end
     elseif ev.type == "drop" then
       -- Messages dragged onto a mailbox in the column.

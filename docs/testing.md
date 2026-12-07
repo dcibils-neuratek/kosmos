@@ -49406,3 +49406,25 @@ The first gate failed 11 of 220. Fixed:
 the rerun. `x86-clipboard-1` failed four runs in a row, Control-V for
 wmlatency landing in Solar System as it opened - the race of 0.12.278
 onwards, now looked at in a lane rather than rerun.
+
+## 18.1198 Weather's places kept, Drives' partitions named, and real text fields in Mail (0.12.294)
+
+Three lanes folded. **Weather**: places kept across a restart, a spinner
+and "Updating..." while a forecast comes, and the big temperature and the
+day's cards as the mockup draws them (`ui.lua`, faces to 192 px in
+`gfx.c`; `x86-weather`). **Drives**: every partition named for what it
+is - Kosmos Home, Kosmos Sandboxes, Windows, EFI - and Kosmos Home opened
+at `/Home` with its facts from `/Home/.super` (`drivesproto.h`'s role;
+the new `x86-satadrives`, 9 checks). **Mail's fields**: Add Account,
+Choose by Name and the search, and Maps' search, on the kit's text field
+(`fieldedit.lua`, `pk.textfield`): caret, selection, copy, cut, paste, a
+password copied never.
+
+The first gate stopped at `images`: a page count against the image's
+size, from a build of a run I had stopped still writing the test image.
+The second ran out of disk with three lanes building beside it. The
+third failed 6 of 220 - `host`'s SFTP cut peer, `x86-diskwire`'s free
+space moving by a block, `x86-ssh`'s scp, `x86-glass`'s boot within
+150 s, `x86-dock-1`'s Preferences at a new height and `x86-film-load`'s
+input dry once, with `x86-usb-3` starved - and all seven passed on the
+rerun, in 4:52.

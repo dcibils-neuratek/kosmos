@@ -183,6 +183,35 @@
                                  * superblock keeps it - ext, XFS, Btrfs,
                                  * APFS, swap */
 
+/*
+ * **What a partition is to Kosmos** (`role`; `docs/drives.md`, *Internal
+ * disks*, 6 December 2026). A computer's own disk carries the firmware's
+ * partition, Windows' reserved one and Kosmos's own `/Home` and
+ * `/Sandboxes` beside a person's volumes, and the Drives window names every
+ * one of them for what it is - so the server says, in a number, rather than
+ * leaving each program to work it out from a type GUID and the boot words.
+ *
+ * HOME, SANDBOXES and MODELS are the partitions the boot words
+ * `opt/kosmos/home`, `opt/kosmos/sandboxes` and `opt/kosmos/models` name by
+ * their GUID - the same words the disk servers read to choose the partition
+ * they serve, so the two agree by construction. HELD is a partition the
+ * block driver refused as a disk server's that no word names. KOSMOS is a
+ * kfs partition nobody serves. None of those five is ever opened here:
+ * kfs is `diskfs`'s alone, and two writers on one would destroy it.
+ *
+ * FIRMWARE and MACHINE are said only on a computer's own disk, where a
+ * partition that is not one Windows would give a drive letter is the
+ * machine's (`drives_part_is_data`); on a stick everything is a person's.
+ */
+#define DRIVES_ROLE_NONE       0u     /* a person's, or nothing more to say */
+#define DRIVES_ROLE_FIRMWARE   1u     /* the EFI system partition */
+#define DRIVES_ROLE_MACHINE    2u     /* Microsoft reserved, recovery, ... */
+#define DRIVES_ROLE_HOME       3u     /* served as /Home */
+#define DRIVES_ROLE_SANDBOXES  4u     /* served as /Sandboxes */
+#define DRIVES_ROLE_MODELS     5u     /* served as /Models */
+#define DRIVES_ROLE_HELD       6u     /* a disk server's, no word names it */
+#define DRIVES_ROLE_KOSMOS     7u     /* kfs, and nobody serves it */
+
 struct drives_volume {
     char     name[DRIVES_NAME_BYTES];   /* `PHOTOS 2024`, `Untitled 2` */
     uint32_t fs;                        /* DRIVES_FS_* */
@@ -205,7 +234,8 @@ struct drives_volume {
     uint32_t part_type;                 /* MBR's type byte; 0 on GPT */
     uint8_t  type_guid[16];             /* GPT's PartitionTypeGUID, as on disk */
     uint32_t block_size;                /* the filesystem's block, 0 unknown */
-    uint32_t reserved;
+    uint16_t role;                      /* DRIVES_ROLE_*: what it is to Kosmos */
+    uint16_t reserved;
     char     label[40];                 /* the filesystem's own label */
     char     detail[48];                /* "journalled, extents", "LUKS2" */
 };

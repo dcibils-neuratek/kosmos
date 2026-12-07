@@ -811,6 +811,9 @@ SUITES = [
     Suite("x86-magnet", ["python3", "tools/run_magnet.py", X86], x86=True),
     Suite("x86-ahci", ["python3", "tools/run_ahci.py", X86], x86=True),
     Suite("x86-satahome", ["python3", "tools/run_sata_home.py", X86], x86=True),
+    # Every partition of a computer's own disk in the Drives window, Kosmos's
+    # own named and in use, its Home never served twice (`docs/drives.md`).
+    Suite("x86-satadrives", ["python3", "tools/run_sata_drives.py", X86], x86=True),
     Suite("x86-virtprobe", ["python3", "tools/run_virtprobe.py", X86], x86=True),
     # Quick Look (`docs/quicklook.html`, Q1): Space shows a file in a panel
     # over Tracker - a picture at its own size, anything else as its facts,

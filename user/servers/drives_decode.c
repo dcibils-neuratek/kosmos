@@ -88,6 +88,82 @@ bool drives_part_is_data(const struct drives_part *p)
     }
 }
 
+/* Whether boot word `word` names the GUID `text`, whatever its case. */
+static bool word_names(const char *word, const char *text)
+{
+    return word != NULL && strlen(word) == 36u && strcasecmp(word, text) == 0;
+}
+
+enum drives_role drives_part_role(const struct drives_part *p, bool internal, bool kfs,
+                                  bool guarded, const char *home, const char *sandboxes,
+                                  const char *models)
+{
+    if (p == NULL) {
+        return ROLE_KIND_NONE;
+    }
+
+    if (p->has_guid) {
+        char text[37];
+
+        part_guid_text(p->guid, text);
+
+        if (word_names(home, text)) {
+            return ROLE_KIND_HOME;
+        }
+
+        if (word_names(sandboxes, text)) {
+            return ROLE_KIND_SANDBOXES;
+        }
+
+        if (word_names(models, text)) {
+            return ROLE_KIND_MODELS;
+        }
+    }
+
+    if (guarded) {
+        return ROLE_KIND_HELD;
+    }
+
+    if (kfs) {
+        return ROLE_KIND_KOSMOS;
+    }
+
+    if (!internal) {
+        return ROLE_KIND_NONE;
+    }
+
+    if (p->gpt ? memcmp(p->type_guid, PART_TYPE_ESP, 16) == 0 : p->type == 0xEFu) {
+        return ROLE_KIND_FIRMWARE;
+    }
+
+    return drives_part_is_data(p) ? ROLE_KIND_NONE : ROLE_KIND_MACHINE;
+}
+
+const char *drives_role_name(enum drives_role role, const struct drives_part *p)
+{
+    switch (role) {
+    case ROLE_KIND_HOME:        return "Kosmos Home";
+    case ROLE_KIND_SANDBOXES:   return "Kosmos Sandboxes";
+    case ROLE_KIND_MODELS:      return "Kosmos Models";
+    case ROLE_KIND_HELD:        return "Kosmos in use";
+    case ROLE_KIND_KOSMOS:      return "Kosmos disk";
+    case ROLE_KIND_FIRMWARE:    return "EFI system";
+    case ROLE_KIND_MACHINE:
+        if (p != NULL && p->gpt && memcmp(p->type_guid, PART_TYPE_MS_RESERVED, 16) == 0) {
+            return "Microsoft reserved";
+        }
+
+        if (p != NULL && (p->gpt ? memcmp(p->type_guid, PART_TYPE_WIN_RECOVERY, 16) == 0
+                                 : p->type == 0x27u)) {
+            return "Windows recovery";
+        }
+
+        return NULL;
+    default:
+        return NULL;
+    }
+}
+
 unsigned gpt_partitions(const uint8_t *entries, unsigned bytes,
                         unsigned entry_size, unsigned count,
                         struct drives_part *out, unsigned most)

@@ -170,7 +170,14 @@ function sidebar.new()
 
   local function volumes_now()
     if volumes_seen == nil then
-      volumes_seen = (fs.volumes and fs.volumes("/Drives")) or {}
+      volumes_seen = {}
+
+      -- A computer's own disk's partitions that are not a person's - the
+      -- firmware's, Windows' reserved one, Kosmos's own - are the Drives
+      -- window's to show, and not places (`drivelist.in_places`).
+      for _, v in ipairs((fs.volumes and fs.volumes("/Drives")) or {}) do
+        if drivelist.in_places(v) then volumes_seen[#volumes_seen + 1] = v end
+      end
     end
 
     return volumes_seen

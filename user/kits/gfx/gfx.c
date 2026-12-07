@@ -1734,7 +1734,14 @@ static bool outline_load(struct outline_font *f, const char *name, int px)
     float scale;
     int ch;
 
-    if (asset == NULL || px < 6 || px > 64) {
+    /*
+     * Up to 192: the type scale's figure step is 72 (`theme.scale`), and
+     * at a desktop scale of 250% that is 180. This said 64, and the figure
+     * asked for at 72 was refused, so Weather's Now drew its temperature
+     * in the title face's own size instead (the M700, 6 December 2026).
+     * A face is 95 glyphs, about 2 MB at 192, and only made when asked.
+     */
+    if (asset == NULL || px < 6 || px > 192) {
         return false;
     }
 

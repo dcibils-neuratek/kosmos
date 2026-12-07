@@ -795,10 +795,50 @@ def part3(image):
         click(*at("imap", sheet))
         sheet = guest.wait_for_line("mail: sheet ", "the IMAP fields", mark)
         click(*at("field1", sheet))
-        typed("Lena Moreau"); tab()
-        typed(who); tab()
-        typed(mailpeer.PASSWORD); tab()
-        cleared(); typed("10.0.2.2"); tab()
+        typed("Lena Moreau")
+
+        # **A field's words can be chosen, copied and pasted** (Diego, 6
+        # December 2026: "i cant select text in mail in the add acount
+        # panel"): a click puts the caret where it lands, Control-A chooses
+        # the address, Control-C copies it, Control-V pastes it into
+        # another field; and a password's field refuses to copy. The box is
+        # 396 wide about the centre `field1` names, its words 10 in.
+        f1x, f1y = at("field1", sheet)
+        mark = len(guest.seen)
+        click(f1x - 198 + 10 + 20, f1y)
+        said["caret_in"] = guest.wait_for_line("mail: account field1 caret ", "a click in the name", mark)
+        mark = len(guest.seen)
+        click(f1x + 190, f1y)
+        said["caret_end"] = guest.wait_for_line("mail: account field1 caret ", "a click past its end", mark)
+        tab()
+
+        typed(who)
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-a")
+        said["sel_address"] = guest.wait_for_line("mail: edit selectall in a field: ", "Control-A", mark)
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-c")
+        said["copied"] = guest.wait_for_line("mail: account field address holds ", "the address copied", mark)
+        guest.sendkey("end")
+        tab()
+
+        typed(mailpeer.PASSWORD)
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-a")
+        guest.wait_for_line("mail: edit selectall in a field: ", "Control-A in the password", mark)
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-c")
+        said["secret_copy"] = guest.wait_for_line("mail: edit copy in a field: ", "copy in the password", mark)
+        guest.sendkey("end")
+        tab()
+
+        # The incoming server, guessed from the address: emptied, the
+        # address pasted in, and then the server typed over it.
+        cleared(40)
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-v")
+        said["pasted"] = guest.wait_for_line("mail: account field in_host holds ", "the address pasted", mark)
+        cleared(40); typed("10.0.2.2"); tab()
         cleared(6); typed(str(imap_port)); tab()
         cleared(); typed("10.0.2.2"); tab()
         cleared(6); typed(str(smtp_port))
@@ -993,6 +1033,21 @@ def part3(image):
 
     if mailpeer.PASSWORD in seen:
         fails.append("the password was printed")
+
+    # Add Account's fields edit as every field does (6 December 2026).
+    caret_in = re.match(r"(\d+)", said.get("caret_in") or "")
+    if not caret_in or not 1 < int(caret_in.group(1)) < len("Lena Moreau") + 1:
+        fails.append("a click inside the name put the caret there: %r" % said.get("caret_in"))
+    if said.get("caret_end") != str(len("Lena Moreau") + 1):
+        fails.append("a click past the name's end put the caret after it: %r" % said.get("caret_end"))
+    if not (said.get("sel_address") or "").startswith("done"):
+        fails.append("Control-A chose the address: %r" % said.get("sel_address"))
+    if said.get("copied") != '"%s"' % who:
+        fails.append("the address, copied, still in its field: %r" % said.get("copied"))
+    if said.get("pasted") != '"%s"' % who:
+        fails.append("the address pasted into the incoming server's field: %r" % said.get("pasted"))
+    if not (said.get("secret_copy") or "").startswith("refused"):
+        fails.append("the password's field refused to copy: %r" % said.get("secret_copy"))
 
     if said.get("side") != "102":
         fails.append("a notch of the wheel over the sidebar: %r" % said.get("side"))

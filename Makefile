@@ -7597,6 +7597,10 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_partition $(HOSTDIR)/tes
 	$(HOSTDIR)/lua tools/test_pageset.lua
 	$(HOSTDIR)/lua tools/test_spellmarks.lua
 	$(HOSTDIR)/lua tools/test_textedit.lua
+	@# One line edited (fieldedit.lua): what ui.field and pk.textfield share -
+	@# the caret, a word and a line chosen, cut, copy and paste, and a
+	@# password's field refusing to copy.
+	$(HOSTDIR)/lua tools/test_fieldedit.lua
 	$(HOSTDIR)/lua tools/test_findreplace.lua
 	@# Its hyphenation (W4e) and its DOCX (W6).
 	$(HOSTDIR)/lua tools/test_hyphen.lua

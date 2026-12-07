@@ -9,14 +9,17 @@ Weather's suite (`tools/run_weather.py`, `docs/weather.md` W2 to W4).
 (`tools/weatherfixtures.py`), made at the hour it is asked so a window shows
 hours to come: the city of the south's mild day for latitudes south of the
 equator, the northern snow for the rest. `/search?q=..` answers as
-Nominatim does (`format=jsonv2`): "paris" finds two places, anything else
-none.
+Nominatim does (`format=jsonv2`): "paris" finds two places; "montevideo"
+three answers that are two places - the city twice, as its node and its
+boundary a few kilometres apart, as Nominatim answered on the M700, and
+Montevideo in Minnesota; anything else none.
 
 **What it holds the asker to** (`weather.md` 3.9): a latitude or a
 longitude with more than two decimals is a place given away more exactly
 than a forecast needs, and is kept in `precise` for the suite to fail on.
 
-`mode` says how the next forecasts are answered: "ok", "500", "half" (the
+`delay` holds every forecast back that many seconds, for a window to be
+seen waiting. `mode` says how the next forecasts are answered: "ok", "500", "half" (the
 first 900 bytes of a good answer, as a connection that dropped) and "stall"
 (nothing, for twenty seconds).
 """
@@ -44,11 +47,28 @@ PARIS = [
      "display_name": "Paris, Texas, United States"},
 ]
 
+# The same place answered twice, and a place of the same name elsewhere:
+# Weather lists two (`weather.found`).
+MONTEVIDEO = [
+    {"place_id": 21, "lat": "-34.9058916", "lon": "-56.1913095", "category": "place",
+     "type": "city", "place_rank": 16, "addresstype": "city", "name": "Montevideo",
+     "display_name": "Montevideo, Uruguay"},
+    {"place_id": 22, "lat": "-34.8335", "lon": "-56.1674", "category": "boundary",
+     "type": "administrative", "place_rank": 12, "addresstype": "city", "name": "Montevideo",
+     "display_name": "Montevideo, Uruguay"},
+    {"place_id": 23, "lat": "44.9480", "lon": "-95.7231", "category": "place",
+     "type": "town", "place_rank": 16, "addresstype": "town", "name": "Montevideo",
+     "display_name": "Montevideo, Minnesota, United States"},
+]
+
+SEARCHES = {"paris": PARIS, "montevideo": MONTEVIDEO}
+
 
 class Peer:
     def __init__(self):
         self.asked, self.precise, self.agents = [], [], []
         self.mode = "ok"
+        self.delay = 0              # seconds every forecast is held back
         self.httpd = None
         self.port = 0
 
@@ -81,7 +101,7 @@ def start():
 
             if url.path == "/search":
                 words = (q.get("q") or [""])[0].lower()
-                return self.send(200, json.dumps(PARIS if words == "paris" else []).encode())
+                return self.send(200, json.dumps(SEARCHES.get(words, [])).encode())
 
             if url.path != "/v1/forecast":
                 return self.send(404, b"", "text/plain")
@@ -91,6 +111,9 @@ def start():
             for v in (lat, lon):
                 if "." in v and len(v.split(".")[1]) > 2:
                     peer.precise.append(self.path)
+
+            if peer.delay:
+                time.sleep(peer.delay)
 
             if peer.mode == "500":
                 return self.send(500, b'{"error":true,"reason":"made up"}')

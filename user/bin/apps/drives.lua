@@ -251,7 +251,7 @@ local function piece_words(p)
 
   if (v.detail or "") ~= "" then sub[#sub + 1] = v.detail end
 
-  return drivelist.label(v), table.concat(sub, " \u{b7} ")
+  return drivelist.title(v), table.concat(sub, " \u{b7} ")
 end
 
 --
@@ -427,8 +427,12 @@ local cols = ui.columns{
 local function kosmos_state(v)
   local held = drivelist.held_path(v)
 
-  if held then return { tone = "ok", text = "holds " .. held } end
+  if held then return { tone = "ok", text = "in use as " .. held } end
+  if v.role == "firmware" then return { tone = "ok", text = "the firmware's, read only" } end
   if v.readable then return { tone = "ok", text = "reads it" } end
+  if v.role == "machine" then return { tone = "off", text = "the machine's" } end
+  if v.role == "kosmos" then return { tone = "off", text = "Kosmos disk, not in use" } end
+  if v.role == "held" then return { tone = "off", text = "in use" } end
   if v.filesystem == "unknown" then return { tone = "off", text = "not recognised" } end
   if v.filesystem == "BitLocker" or v.filesystem == "LUKS" then
     return { tone = "off", text = "encrypted" }
@@ -486,7 +490,7 @@ function rows:draw(g)
                    FAMILY_FILL[drivelist.family(v)], 3)
     end
 
-    cols:cell(g, "name", y + ty, drivelist.label(v), theme.text, nil,
+    cols:cell(g, "name", y + ty, drivelist.title(v), theme.text, nil,
               { right = right, indent = SWATCH + 8 })
     cols:cell(g, "format", y + ty, v.filesystem, theme.text, nil, { right = right })
     cols:cell(g, "type", y + ty, drivelist.part_type(v) or "-", theme.text_dim, nil,
@@ -717,6 +721,9 @@ local function place()
   local none = d == nil
 
   map.hidden, rows.hidden, facts.hidden = none, none, none
+  -- "No drives" covers the page, and later views are hit first: shown,
+  -- it took every press meant for the map and the rows under it.
+  empty.hidden = not none
 end
 
 function win:on_resize(w, h)
@@ -730,7 +737,7 @@ end
 --------------------------------------------------------------------------
 
 local function load()
-  drives = ordered(drivelist.drives({ usb = true }))
+  drives = ordered(drivelist.drives({ usb = true, held = true }))
   pieces = {}
 
   for _, d in ipairs(drives) do pieces[d.id] = drivelist.pieces(d) end
@@ -788,6 +795,16 @@ function say_chosen()
   for _, r in ipairs(drivelist.details(d, v, p and p.free and p or nil)) do
     print(("drives: fact %s|%s|%s"):format(r.group, r.label, r.value))
   end
+
+  -- Each row of the list as it reads, and where the list is, for whoever
+  -- presses one.
+  for i, row in ipairs(d.volumes) do
+    print(("drives: row %d %s|%s|%s"):format(i, drivelist.title(row), row.filesystem,
+                                             kosmos_state(row).text))
+  end
+
+  print(("drives: rows at %d,%d %dx%d, a row %d under a head of %d"):format(
+    rows.x, rows.y, rows.w, rows.h, ROW, THEAD))
 end
 
 function refresh()
