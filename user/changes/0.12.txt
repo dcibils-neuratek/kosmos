@@ -1,3 +1,7 @@
+0.12.300  7 December 2026
+new Groove: Two more demo songs, Progressive and Rock  [open groove]
+    Progressive is techno that builds slowly, at 124 beats a minute: an arpeggio whose filter opens over minutes, a break without the kick, and a melody at the peak. Rock is a band on a drum machine at 120: two driven guitars panned apart, a backbeat, an organ under the chorus and a guitar solo. Both are in the Demos menu, and their filter sweeps are automation lanes you can open and change.
+
 0.12.299  7 December 2026
 new Groove: Two new demo songs, Chillout and Warehouse  [open groove]
     The Demos menu has two more songs made for Kosmos: Chillout, slow and warm at 88 beats a minute with soft keys, a sub bass and a melody that comes in late, and Warehouse, a harder techno track at 136 with an acid line, dub stabs and a Reese bass under the drop. Each opens with its scenes laid out and chained, ready to play or take apart.

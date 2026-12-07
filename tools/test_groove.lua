@@ -149,7 +149,7 @@ check(drums == 32, "presets.lua has " .. drums .. " drums, not four kits of eigh
 ---------------------------------------------------------------- the demos
 local RATE = 44100
 
-for _, name in ipairs({ "techno", "house", "chillout", "warehouse" }) do
+for _, name in ipairs({ "techno", "house", "chillout", "warehouse", "progressive", "rock" }) do
   local song = Demos[name]()
   E.song = song
   local secs, bars = E.songSeconds()

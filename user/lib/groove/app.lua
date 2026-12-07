@@ -314,6 +314,8 @@ local function menuItems()
       { label = "House", act = function() E.setSong(Demos.house()); say("House demo loaded") end },
       { label = "Chillout", act = function() E.setSong(Demos.chillout()); say("Chillout demo loaded") end },
       { label = "Warehouse", act = function() E.setSong(Demos.warehouse()); say("Warehouse demo loaded") end },
+      { label = "Progressive", act = function() E.setSong(Demos.progressive()); say("Progressive demo loaded") end },
+      { label = "Rock", act = function() E.setSong(Demos.rock()); say("Rock demo loaded") end },
     }
   end
   local s = app.sizing or {}

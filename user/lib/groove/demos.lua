@@ -2,9 +2,12 @@
 -- Groove's starter songs: techno and house as PulseMusic ships them
 -- (`roadmap.md` 6zh), and Chillout and Warehouse, made for Kosmos (Diego,
 -- 7 December 2026: "Let's make a nice chillout track in groove and a more
--- techno track in Groove and save them as demo tracks"): eight tracks, eight scenes and a chain of sections,
+-- techno track in Groove and save them as demo tracks"), then Progressive and
+-- Rock ("i would like to make 2 more / a progressive techno track / and rock
+-- track"): eight tracks, eight scenes and a chain of sections,
 -- written as patterns - `X` an accent, `x` a hit, `o` a ghost - and notes.
 local E = use("/Kosmos/Libraries/groove/engine.lua")
+local P = use("/Kosmos/Libraries/groove/presets.lua")
 local M = {}
 
 local VEL = { x = 0.8, X = 1.0, o = 0.42 }
@@ -33,6 +36,22 @@ end
 
 local function place(song, ti, clip, scenes)
   for _, sc in ipairs(scenes) do song.tracks[ti].clips[sc] = E.copy(clip) end
+end
+
+-- A lane moving one knob across a section of the chain, from one value to
+-- another in the knob's own units, a value every step; `base` is where the
+-- knob rests wherever no lane drives it.
+local function sweep(song, entry, target, spec, from, to, base)
+  song.autoBase = song.autoBase or {}
+  song.autoBase[target] = song.autoBase[target] or P.toNorm(spec, base)
+  local a, b, n = P.toNorm(spec, from), P.toNorm(spec, to), entry.bars * 16
+  entry.auto = entry.auto or {}
+  entry.auto[target] = {}
+  for st = 1, n do entry.auto[target][st] = a + (b - a) * (st - 1) / math.max(1, n - 1) end
+end
+
+local function spec(key)
+  for _, sp in ipairs(P.synthParams) do if sp.k == key then return sp end end
 end
 
 local function mix(t, vol, sendA, sendB, duck, pan)
@@ -284,6 +303,176 @@ function M.warehouse()
   place(s, 8, riser, { 4 })
   s.chain = { { scene = 1, bars = 8 }, { scene = 2, bars = 8 }, { scene = 3, bars = 16 }, { scene = 4, bars = 8 },
     { scene = 5, bars = 16 }, { scene = 6, bars = 16 }, { scene = 7, bars = 8 } }
+  return s
+end
+
+
+---------------------------------------------------------------- PROGRESSIVE
+-- Progressive techno: 124 beats a minute in D minor, Dm - Bb - F - C, a bar
+-- each. Nothing arrives all at once: a plucked arpeggio three notes long
+-- runs against the four-beat bar, and its filter opens over the Groove and
+-- the Build on lanes; the Break drops the kick for the pad, strings and a
+-- riser, and the Peak brings a supersaw melody over everything.
+function M.progressive()
+  local s = E.newSong()
+  s.bpm, s.swing = 124, 0.05
+  local T = s.tracks
+  T[1] = E.newTrack("Kick", "drum", 1, 1); T[2] = E.newTrack("Tops", "drum", 2, 1)
+  T[3] = E.newTrack("Bass", "synth", 3, 1); T[4] = E.newTrack("Arp", "synth", 4, 10)
+  T[5] = E.newTrack("Pad", "synth", 5, 13); T[6] = E.newTrack("Lead", "synth", 6, 11)
+  T[7] = E.newTrack("Strings", "synth", 7, 15); T[8] = E.newTrack("Riser", "synth", 8, 16)
+  T[4].params.aR, T[4].params.res, T[4].params.env = 0.25, 0.45, 0.25
+  mix(T[1], 0.72); mix(T[2], 0.5, 0, 0.12, 0, 0.1)
+  mix(T[3], 0.66, 0, 0, 0.7); mix(T[4], 0.5, 0.55, 0.3, 0.35, -0.25)
+  mix(T[5], 0.5, 0, 0.6, 0.55); mix(T[6], 0.5, 0.4, 0.45, 0.3, 0.1)
+  mix(T[7], 0.42, 0.1, 0.7, 0.2, 0.2); mix(T[8], 0.5, 0.2, 0.5)
+  s.fx.dTime, s.fx.dFb, s.fx.rSize = 2, 0.6, 0.85
+  s.scenes = { "Intro", "Groove", "Build", "Break", "Peak", "Outro", "Scene 7", "Scene 8" }
+
+  local kick = drum("4x4", 16, { [1] = "X...X...X...X..." })
+  local kickClap = drum("4x4+Clap", 16, { [1] = "X...X...X...X...", [3] = "....x.......x..." })
+  local topsLite = drum("Hats", 16, { [4] = "o.o.o.o.o.o.o.o.", [5] = "..x...x...x...x." })
+  local tops = drum("Rolling", 16, { [4] = "xoxoxoxoxoxoxoxo", [5] = "..x...x...x...x.", [7] = "...x..x.....x...",
+    [8] = ".x....x...x..x.." })
+
+  local chords = { { 50, 53, 57, 62 }, { 50, 53, 58, 62 }, { 48, 53, 57, 60 }, { 48, 52, 55, 60 } }
+  local roots = { 38, 34, 41, 36 }
+  local bn, an, pn, stn = {}, {}, {}, {}
+  for bar = 0, 3 do
+    local o, c, r = bar * 16, chords[bar + 1], roots[bar + 1]
+    for b = 0, 3 do
+      bn[#bn + 1] = { o + b * 4 + 2, r, 1, 0.95 }; bn[#bn + 1] = { o + b * 4 + 3, r, 1, 0.6 }
+    end
+    local three = { c[1] + 12, c[3] + 12, c[4] + 12 }
+    for st = 0, 15 do
+      local i = (bar * 16 + st) % 3 + 1
+      an[#an + 1] = { o + st, three[i], 1, i == 1 and 0.85 or 0.55 }
+    end
+    chordNotes(pn, o, c, 16, 0.6)
+    chordNotes(stn, o, { c[2] + 12, c[4] + 12 }, 16, 0.5)
+  end
+  local bass, arp = synth("Offbeat", 64, bn), synth("Three against four", 64, an)
+  local pad, strings = synth("Dm Bb F C", 64, pn), synth("High", 64, stn)
+  local lead = synth("Theme", 64, { { 0, 69, 6, 0.8 }, { 6, 72, 2, 0.7 }, { 8, 74, 8, 0.85 },
+    { 16, 74, 4, 0.8 }, { 20, 72, 4, 0.7 }, { 24, 70, 8, 0.8 }, { 32, 69, 6, 0.8 }, { 38, 72, 2, 0.7 },
+    { 40, 77, 8, 0.9 }, { 48, 76, 8, 0.85 }, { 56, 72, 4, 0.7 }, { 60, 74, 4, 0.75 } })
+  local riser = synth("Riser", 64, { { 0, 60, 64, 0.9 } })
+
+  place(s, 1, kick, { 1, 2, 6 }); place(s, 1, kickClap, { 3, 5 })
+  place(s, 2, topsLite, { 1, 4 }); place(s, 2, tops, { 2, 3, 5, 6 })
+  place(s, 3, bass, { 1, 2, 3, 5, 6 })
+  place(s, 4, arp, { 2, 3, 4, 5, 6 })
+  place(s, 5, pad, { 3, 4, 5 })
+  place(s, 6, lead, { 5 })
+  place(s, 7, strings, { 4, 5 })
+  place(s, 8, riser, { 4 })
+  s.chain = { { scene = 1, bars = 16 }, { scene = 2, bars = 16 }, { scene = 3, bars = 16 }, { scene = 4, bars = 16 },
+    { scene = 5, bars = 32 }, { scene = 6, bars = 16 } }
+
+  -- The arpeggio's filter: shut at first, open through the Build, wide in
+  -- the Peak, and shut again as the Outro ends.
+  local cut, ch = spec("cut"), s.chain
+  sweep(s, ch[2], "t4.p.cut", cut, 220, 900, 900)
+  sweep(s, ch[3], "t4.p.cut", cut, 900, 5500, 900)
+  sweep(s, ch[4], "t4.p.cut", cut, 2200, 2200, 900)
+  sweep(s, ch[5], "t4.p.cut", cut, 5500, 5500, 900)
+  sweep(s, ch[6], "t4.p.cut", cut, 5500, 220, 900)
+  sweep(s, ch[3], "t5.p.cut", cut, 350, 1400, 900)
+  return s
+end
+
+---------------------------------------------------------------- ROCK
+-- Rock on a drum machine: 120 beats a minute in E minor, two guitars made
+-- of a saw and a square driven hard and panned apart, chugging eighths in
+-- the verse and held chords in the chorus, a bass on the roots, an organ
+-- under the chorus, a clean arpeggio for the intro and a solo on the
+-- pentatonic scale. The 909 kit is tuned down and made longer to sound
+-- like a kit in a room.
+local function guitar(t, det)
+  local p = t.params
+  p.w1, p.w2, p.oct2, p.det, p.mix, p.uni, p.sub, p.noise, p.mono = 1, 2, 0, det, 0.45, 1, 0, 0, 1
+  p.ftype, p.cut, p.res, p.env, p.fA, p.fD, p.fS = 1, 2600, 0.15, 0.25, 0.001, 0.3, 0.6
+  p.drive, p.glide, p.aA, p.aD, p.aS, p.aR = 1, 0, 0.003, 0.5, 0.75, 0.12
+  p.lfoC, p.lfoP, p.lvl = 0, 0, 0.26
+end
+
+function M.rock()
+  local s = E.newSong()
+  s.bpm, s.swing = 120, 0
+  local T = s.tracks
+  T[1] = E.newTrack("Drums", "drum", 1, 1); T[2] = E.newTrack("Cymbals", "drum", 2, 1)
+  T[3] = E.newTrack("Bass", "synth", 3, 7); T[4] = E.newTrack("Guitar L", "synth", 4, 17)
+  T[5] = E.newTrack("Guitar R", "synth", 5, 17); T[6] = E.newTrack("Solo", "synth", 6, 12)
+  T[7] = E.newTrack("Organ", "synth", 7, 6); T[8] = E.newTrack("Clean", "synth", 8, 10)
+  guitar(T[4], 8); guitar(T[5], 14)
+  local solo = T[6].params
+  solo.w1, solo.w2, solo.drive, solo.cut, solo.res, solo.mono, solo.glide = 1, 2, 0.9, 3200, 0.25, 2, 0.04
+  solo.aS, solo.lfoR, solo.lfoP, solo.lvl = 0.9, 5.5, 0.06, 0.28
+  local organ = T[7].params
+  organ.aD, organ.aS, organ.aR, organ.drive, organ.lvl = 1, 0.9, 0.2, 0.5, 0.5
+  local d = T[1].rows
+  d[1].decay, d[1].tone = 1.6, 0.4
+  d[2].decay, d[2].tune, d[2].level, d[2].tone = 1.8, -2, 1.2, 0.4
+  d[6].decay, d[6].tune = 1.6, -5
+  local c = T[2].rows
+  c[5].decay, c[5].tune, c[4].decay = 3, -3, 1.6
+  mix(T[1], 0.75, 0, 0.12); mix(T[2], 0.42, 0, 0.2, 0, 0.2)
+  mix(T[3], 0.7, 0, 0, 0.2); mix(T[4], 0.5, 0, 0.12, 0, -0.65)
+  mix(T[5], 0.5, 0, 0.12, 0, 0.65); mix(T[6], 0.55, 0.35, 0.3, 0, 0.05)
+  mix(T[7], 0.4, 0, 0.35, 0, -0.2); mix(T[8], 0.45, 0.4, 0.35, 0, 0.3)
+  s.fx.dTime, s.fx.dFb, s.fx.rSize = 2, 0.35, 0.6
+  s.scenes = { "Intro", "Verse", "Chorus", "Solo", "Outro", "Scene 6", "Scene 7", "Scene 8" }
+
+  local verseDrums = drum("Verse", 64, {
+    [1] = "X.....x.X.....x.X.....x.X.....x.X.....x.X.....x.X.....x.X.......",
+    [2] = "....X.......X.......X.......X.......X.......X.......X.....xxXxXX",
+    [4] = "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.........",
+    [6] = "........................................................X.x....." })
+  local chorusDrums = drum("Chorus", 64, {
+    [1] = "X.x...x.X.x...x.X.x...x.X.x...x.X.x...x.X.x...x.X.x...x.X.x.....",
+    [2] = "....X.......X.......X.......X.......X.......X.......X.......XxXX",
+    [6] = "........................................................X.XxX..." })
+  local crash = drum("Crash", 64, { [5] = "X...............................X..............................." })
+  local ride = drum("Ride", 64, { [4] = "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.",
+    [5] = "X...............................X..............................." })
+  local swell = drum("Swell", 64, { [5] = "X..............................................................." })
+
+  -- Power chords, root, fifth and octave; the bass on the root.
+  local P5 = { E = { 52, 59, 64 }, C = { 48, 55, 60 }, G = { 55, 62, 67 }, D = { 50, 57, 62 } }
+  local ROOT = { E = 40, C = 36, G = 43, D = 38 }
+  local verse, chorus = { "E", "E", "C", "D" }, { "C", "G", "D", "E" }
+
+  local chug, held, vb, cb, org, cl = {}, {}, {}, {}, {}, {}
+  for bar = 0, 3 do
+    local o, v, ch = bar * 16, verse[bar + 1], chorus[bar + 1]
+    for e = 0, 7 do chordNotes(chug, o + e * 2, P5[v], 1, (e % 4 == 0) and 1 or 0.75) end
+    chordNotes(held, o, P5[ch], 7, 1); chordNotes(held, o + 8, P5[ch], 3, 0.8); chordNotes(held, o + 11, P5[ch], 5, 0.9)
+    for e = 0, 7 do vb[#vb + 1] = { o + e * 2, ROOT[v], 1, (e % 4 == 0) and 1 or 0.8 } end
+    for e = 0, 7 do cb[#cb + 1] = { o + e * 2, ROOT[ch], 2, (e % 2 == 0) and 1 or 0.8 } end
+    local triad = { C = { 60, 64, 67 }, G = { 59, 62, 67 }, D = { 57, 62, 66 }, E = { 59, 64, 67 } }
+    chordNotes(org, o, triad[ch], 16, 0.7)
+    local up = { triad[ch][1] + 12, triad[ch][2] + 12, triad[ch][3] + 12, triad[ch][2] + 12 }
+    for e = 0, 7 do cl[#cl + 1] = { o + e * 2, up[e % 4 + 1], 2, e == 0 and 0.85 or 0.6 } end
+  end
+  local chugClip, heldClip = synth("Chug E E C D", 64, chug), synth("Chorus C G D E", 64, held)
+  local verseBass, chorusBass = synth("Verse roots", 64, vb), synth("Chorus roots", 64, cb)
+  local organClip, clean = synth("Organ", 64, org), synth("Clean C G D E", 64, cl)
+  local soloClip = synth("Solo", 64, { { 0, 76, 3, 0.9 }, { 3, 74, 1, 0.7 }, { 4, 71, 2, 0.8 }, { 6, 69, 2, 0.75 },
+    { 8, 67, 4, 0.8 }, { 12, 69, 2, 0.75 }, { 14, 71, 2, 0.8 }, { 16, 74, 6, 0.9 }, { 22, 71, 2, 0.75 },
+    { 24, 74, 2, 0.8 }, { 26, 76, 2, 0.85 }, { 28, 79, 4, 1 }, { 32, 78, 3, 0.9 }, { 35, 76, 1, 0.7 },
+    { 36, 74, 4, 0.85 }, { 40, 71, 2, 0.75 }, { 42, 69, 2, 0.75 }, { 44, 71, 4, 0.8 }, { 48, 64, 2, 0.8 },
+    { 50, 67, 2, 0.8 }, { 52, 69, 2, 0.85 }, { 54, 71, 2, 0.85 }, { 56, 74, 2, 0.9 }, { 58, 76, 6, 1 } })
+
+  place(s, 1, verseDrums, { 2 }); place(s, 1, chorusDrums, { 3, 4 })
+  place(s, 2, swell, { 1, 5 }); place(s, 2, crash, { 3 }); place(s, 2, ride, { 4 })
+  place(s, 3, verseBass, { 2 }); place(s, 3, chorusBass, { 3, 4, 5 })
+  place(s, 4, chugClip, { 2 }); place(s, 4, heldClip, { 3, 4, 5 })
+  place(s, 5, chugClip, { 2 }); place(s, 5, heldClip, { 3, 4 })
+  place(s, 6, soloClip, { 4 })
+  place(s, 7, organClip, { 1, 3, 4, 5 })
+  place(s, 8, clean, { 1, 5 })
+  s.chain = { { scene = 1, bars = 4 }, { scene = 2, bars = 8 }, { scene = 3, bars = 8 }, { scene = 2, bars = 8 },
+    { scene = 3, bars = 8 }, { scene = 4, bars = 8 }, { scene = 3, bars = 8 }, { scene = 5, bars = 4 } }
   return s
 end
 

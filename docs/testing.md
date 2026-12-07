@@ -49587,3 +49587,28 @@ empties the capture and `synth.dump(path, true)` appends. Peaks 0.751 and
 to count its bars, last its bars at its tempo, peak between 0.1 and 1 and
 still be playing twenty seconds in. `host`: 414 checks pass.
 
+## 18.1204 Two more Groove demos, Progressive and Rock (0.12.300)
+
+Diego, 7 December 2026, after liking Chillout and Warehouse: "i would like to
+make 2 more / a progressive techno track / and rock track".
+
+**Progressive**: 124 bpm, D minor, Dm - Bb - F - C a bar each, 112 bars in
+six sections (220.8 s). The first demo that uses automation: `sweep()` in
+`demos.lua` writes a lane a value a step, and the arpeggio's cutoff goes
+220 Hz to 900 over the Groove, 900 to 5500 over the Build, and back down in
+the Outro, with the pad's opening in the Build. Checked by rendering the
+arpeggio alone, the other tracks muted: above 1.5 kHz it reads -51.3 dB in
+the Groove, -42.7 halfway, -39.6 in the Build. Without the lanes the same
+two moments were -40.9 and -41.2, so the kit plays them. The first try
+moved only 4 dB, because the Pluck preset's own envelope held the filter
+open; its envelope went from 0.55 to 0.25.
+
+**Rock**: 120 bpm, E minor, 56 bars (116 s): intro, verse, chorus, verse,
+chorus, solo, chorus, outro. The guitars are track parameters set in the
+demo over the Init preset (saw and square, drive 1, cutoff 2600), two of
+them detuned 8 and 14 cents and panned to -0.65 and 0.65; the 909 kit's
+kick, snare and tom are made longer and tuned down through the track's
+rows, and a second drum track carries the crash and the ride.
+
+**Held**: `test_groove.lua` takes all six demos; `host` 422 checks.
+
