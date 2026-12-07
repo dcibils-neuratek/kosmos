@@ -709,6 +709,14 @@ suite("x86-onrequest", "app", ["program:pkg", "program:wm", "program:systemapps"
                                "app:launchfail", "lib:launchwhy.lua"],
       "run_onrequest.py: an offered application kept, marked, and brought then opened by name; "
       "one install of a package at a time; a start that failed said in a window")
+suite("x86-updating", "app", ["program:systemapps", "program:pkg", "program:wm", "lib:packages.lua",
+                              "server:notify", "lib:notify.lua", "app:notifications", "app:deskbar",
+                              "app:quick", "app:launchpad", "lib:kosmosmenu.lua", "lib:dock.lua",
+                              "lib:download.lua", "lib:http.lua", "lib:wmproto.lua",
+                              "files:user/include/notifyproto.h"],
+      "run_updating.py: the update at login - a banner that fills, dependencies first, a click on "
+      "one still waiting opened on its new copy, the end said; Do Not Disturb's ring and Quick "
+      "settings' row; the server gone, an alert with Try Again, which finishes it")
 suite("arm-passwords x86-passwords", "app", ["app:passwords", KEYRING],
       "run_passwords.py: Passwords lists, sorts, shows, notes, searches and deletes keyring entries")
 suite("arm-diskbench x86-diskbench", "app", ["program:diskbench", "lib:diskbench.lua", DISK],

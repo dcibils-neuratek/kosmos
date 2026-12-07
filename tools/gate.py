@@ -947,6 +947,11 @@ SUITES = [
     # Install on request: an offered application opened by name, brought
     # with its dependency first (`docs/packages.md` P6).
     Suite("x86-onrequest", ["python3", "tools/run_onrequest.py", X86], x86=True),
+    # Updating at login, shown (`docs/updating.md`): one banner that fills,
+    # dependencies first, a click on one still waiting opened when it is
+    # in, the end said; Do Not Disturb's ring; the server gone mid-way, an
+    # alert, and Try Again finishing it.
+    Suite("x86-updating", ["python3", "tools/run_updating.py", X86], x86=True),
 
     # **The editor, typed at through a keyboard** (`roadmap.md` 6n, steps 0
     # and 1): QEMU's own keys - the virtio keyboard on one board, the PS/2

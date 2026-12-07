@@ -118,16 +118,46 @@ static void trim(unsigned room_for)
  * title is a banner two lines tall that nobody drew. Bytes from 0x80 up
  * are kept, which is UTF-8: a name with an accent stays one.
  */
-static void take_text(char *dst, const char *src, size_t max)
+static void take(char *dst, const char *src, size_t max, bool lines)
 {
     size_t i;
 
     for (i = 0; i + 1 < max && src[i] != '\0'; i++) {
         unsigned char c = (unsigned char)src[i];
-        dst[i] = (c < 0x20 || c == 0x7f) ? ' ' : (char)c;
+        bool keep = lines && c == '\n';
+        dst[i] = (!keep && (c < 0x20 || c == 0x7f)) ? ' ' : (char)c;
     }
 
     dst[i] = '\0';
+}
+
+static void take_text(char *dst, const char *src, size_t max)
+{
+    take(dst, src, max, false);
+}
+
+/*
+ * What a post or an update says: its words, its actions and its bar. A
+ * body may have lines - "WebKit, 52 of 78 MB" and under it "JetSki opens
+ * when WebKit is in" - so a line feed is kept there and nowhere else.
+ */
+static void take_words(struct notify_entry *e, const struct notify_request *req)
+{
+    unsigned i;
+
+    e->flags = req->flags & NOTIFY_FLAGS;
+    e->progress = (e->flags & NOTIFY_PROGRESS) ? (req->count > 1000u ? 1000u : req->count) : 0u;
+    take_text(e->title, req->title, sizeof(e->title));
+    take(e->body, req->body, sizeof(e->body), true);
+    take_text(e->open, req->open, sizeof(e->open));
+
+    for (i = 0; i < NOTIFY_ACTIONS; i++) {
+        take_text(e->act[i].label, req->act[i].label, sizeof(e->act[i].label));
+        take_text(e->act[i].start, req->act[i].start, sizeof(e->act[i].start));
+    }
+
+    take_text(e->under[0], req->under[0], sizeof(e->under[0]));
+    take_text(e->under[1], req->under[1], sizeof(e->under[1]));
 }
 
 static void post(const struct notify_request *req, struct notify_reply *rep)
@@ -159,14 +189,11 @@ static void post(const struct notify_request *req, struct notify_reply *rep)
 
     memset(e, 0, sizeof(*e));
     e->id = next_id;
-    e->flags = req->flags & NOTIFY_ALERT;
     e->at_counter = (uint64_t)kosmos_ticks();
     e->sender = who.id;
     take_text(e->name, who.name, sizeof(e->name));
     take_text(e->from, who.from, sizeof(e->from));
-    take_text(e->title, req->title, sizeof(e->title));
-    take_text(e->body, req->body, sizeof(e->body));
-    take_text(e->open, req->open, sizeof(e->open));
+    take_words(e, req);
 
     next_id++;
     held++;
@@ -184,6 +211,45 @@ static void post(const struct notify_request *req, struct notify_reply *rep)
     say_text(&line, (e->flags & NOTIFY_ALERT) ? "\", an alert, from " : "\" from ");
     say_text(&line, e->from[0] != '\0' ? e->from : e->name);
     say_send(console, &line);
+}
+
+/*
+ * **Changed in place** (`docs/updating.md`): what is under way says how
+ * far it has come, by the number it was given. Only by the process that
+ * posted it - the kernel says who asks, as it says who posts - so nothing
+ * can rewrite another's words. Its number and its time stay: a reader that
+ * has shown it asks again by that number and finds the new words.
+ */
+static void update(const struct notify_request *req, struct notify_reply *rep)
+{
+    struct sender_info who;
+    struct notify_entry *e;
+
+    if (req->title[0] == '\0') {
+        rep->error = NOTIFY_ERR_NO_TITLE;
+        return;
+    }
+
+    if (kosmos_sender(&who) != 0) {
+        rep->error = NOTIFY_ERR_NO_SENDER;
+        return;
+    }
+
+    e = kept(req->id);
+
+    if (e == NULL) {
+        rep->error = NOTIFY_ERR_GONE;
+        return;
+    }
+
+    if (e->sender != who.id) {
+        rep->error = NOTIFY_ERR_NOT_YOURS;
+        return;
+    }
+
+    take_words(e, req);
+    rep->entry = *e;
+    rep->count = 1;
 }
 
 static void answer(const struct message *in, uint64_t sender)
@@ -230,6 +296,10 @@ static void answer(const struct message *in, uint64_t sender)
 
         break;
     }
+
+    case NOTIFY_OP_UPDATE:
+        update(&req, rep);
+        break;
 
     case NOTIFY_OP_REMOVE: {
         struct notify_entry *e = kept(req.id);

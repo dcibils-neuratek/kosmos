@@ -53,7 +53,7 @@ wmproto.WM = "/Running/wm"
 -- the Deskbar, the one that watches, is told to.
 --
 function wmproto.windows(watch)
-  local all, from, starting = {}, 1, nil
+  local all, from, starting, updating, progress = {}, 1, nil, nil, nil
 
   while from do
     local reply, why = fs.send(wmproto.WM, { type = "windows", from = from,
@@ -66,10 +66,14 @@ function wmproto.windows(watch)
 
     -- What is starting (`docs/launching.html`), the same on every page.
     starting = starting or reply.starting
+    -- And the update at login (`docs/updating.md`), the same on every page.
+    updating = updating or reply.updating
+    progress = progress or reply.update_progress
     from = tonumber(reply.more)
   end
 
-  return { ok = true, windows = all, starting = starting or {} }
+  return { ok = true, windows = all, starting = starting or {}, updating = updating,
+           update_progress = progress }
 end
 
 --

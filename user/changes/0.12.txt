@@ -1,3 +1,11 @@
+0.12.298  7 December 2026
+better Packages: Updates at login show their progress, and an application you click opens when it is in
+    A banner says how many packages are being updated, which one is coming in and how far the whole update has come, and fills as the bytes arrive. Each application's icon in the dock, the Kosmos menu and the launcher pad wears a ring while it comes in and a dashed ring while it waits its turn. Click one that is waiting and it is fetched at once, and its window opens when it is ready. What others depend on comes first, so JetSki is never ready before WebKit.
+better Packages: When the package server goes away mid-update, you are told, with Try Again
+    The banner becomes an alert saying how many were updated and which were not, shown even under Do Not Disturb. Try Again picks up where it stopped. Under Do Not Disturb the update shows as a ring with a percentage in the strip, and Quick Settings has its row.
+better Desktop: A program's window goes the moment the program ends
+    A window whose program has quit is taken off the screen at once, and the window under it gets the keys, instead of the old one holding the focus for a few seconds.
+
 0.12.297  7 December 2026
 new Tour: Kosmos shows itself, and films it
     tour opens applications one after another and shows each, and tour record films it with the Screen Recorder, writing when each scene began beside the film. A tour is a short list of scenes in Lua, so you can copy it, change it and film it again.

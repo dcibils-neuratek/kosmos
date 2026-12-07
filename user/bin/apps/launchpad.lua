@@ -92,6 +92,51 @@ end
 local all, section_order = everything()
 local shown = {}
 
+--
+-- **How each stands in the update at login** (`docs/updating.md`), asked
+-- of the window manager when the pad opens and again at most once a
+-- second while it is open and the update runs: a tile coming in wears its
+-- ring and "9 of 15 MB", one waiting its turn the dashed ring and
+-- "Waiting", over what the menu's own marks said.
+--
+local update_running, update_asked = false, 0
+
+local function follow_update()
+  local got = fs.send("/Running/wm", { type = "updating" })
+  local marks = {}
+
+  update_asked = sys.ticks()
+  update_running = type(got) == "table" and got.running or false
+
+  for _, r in ipairs(type(got) == "table" and got.updating or {}) do marks[r.program] = r end
+
+  local changed, marked = false, 0
+
+  for _, item in ipairs(all) do
+    local r = marks[item.program]
+
+    if r then marked = marked + 1 end
+
+    item.own_install = item.own_install == nil and (item.install or false) or item.own_install
+    item.own_hint = item.own_hint == nil and (item.hint or false) or item.own_hint
+
+    local install = r and r.mark or (item.own_install or nil)
+    local hint = r and r.words or (item.own_hint or nil)
+
+    if install ~= item.install or hint ~= item.hint then
+      item.install, item.hint, changed = install, hint, true
+    end
+  end
+
+  if changed and marked > 0 then
+    print(("launchpad: %d marked by the update at login"):format(marked))
+  end
+
+  return changed
+end
+
+follow_update()
+
 --------------------------------------------------------------------------
 -- **The grid, when the bar is a dock** (`roadmap.md`, a dock at the
 -- bottom, step 4; `docs/dock.html`, agreed by Diego on 3 October - "like
@@ -381,13 +426,14 @@ local function grid_mode(ax, ay, edge)
       local ix, iy = x0 + (grid.TILE - grid.ICON) // 2, cy + 6 + (grid.TILE - grid.ICON) // 2
 
       g:icon(ix, iy, picture(item) .. ".png", grid.ICON,
-             item.install == "offered" and ui.OFFERED_FADE or nil)
+             (item.install == "offered" or item.install == "waiting") and ui.OFFERED_FADE or nil)
 
       -- Offered by the package server, or made for another Kosmos: its
       -- mark, and what a click brings under the name (`docs/onrequest.html`).
       if item.install then g:install_mark(ix, iy, grid.ICON, item.install) end
 
       local under = item.install == "offered" and item.hint
+                    or (item.install == "waiting" or type(item.install) == "number") and item.hint
                     or item.install == "stale" and "Update" or nil
 
       -- A name as wide as its cell allows: on two lines, centred, when it
@@ -410,7 +456,8 @@ local function grid_mode(ax, ay, edge)
       if under then
         g:text(cx + (cw - gfx.measure(under, small)) // 2,
                ny + SMALL + 1, under,
-               item.install == "offered" and (ui.MARK_OFFERED) or theme.text_dim,
+               (item.install == "offered" or type(item.install) == "number") and (ui.MARK_OFFERED)
+               or theme.text_dim,
                behind, "ui", SMALL)
       end
     end
@@ -561,6 +608,11 @@ local function grid_mode(ax, ay, edge)
 
   -- The pause ended with the pointer still on the row: it is taken.
   win.on_frame = function()
+    -- The update's marks, once a second while it runs.
+    if update_running and (sys.ticks() - update_asked) >= counter_hz and follow_update() then
+      return true
+    end
+
     if not pending then return false end
 
     if (sys.ticks() - pending.since) * 1000 < grid.PAUSE_MS * counter_hz then return false end

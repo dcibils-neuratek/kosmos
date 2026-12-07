@@ -31,6 +31,10 @@ local M = {}
 -- same message Tracker sends when a launcher on the desktop is opened.
 -- `path` is the file, so a right press on the row has something to edit.
 --
+-- `how.mark`, when given, says how an application stands in the update at
+-- login (`docs/updating.md`): `{ mark, words }` - a fraction and "9 of 15
+-- MB", or `waiting` and "Waiting" - which its row wears instead of its own.
+--
 -- The request is not waited for: the window manager answers at once and
 -- says in its list what happened, so the bar is free to breathe while the
 -- program starts (`docs/launching.html`). `launching`, when the bar gives
@@ -45,8 +49,8 @@ local function launcher(item, how)
     -- Not quite here: offered by the package server, or made for another
     -- Kosmos - its mark, and what a click brings (`docs/packages.md` P6).
     -- The window manager does the bringing, so the click is the same.
-    install = item.install,
-    hint = item.hint,
+    install = (how.mark and how.mark(item.program) or {}).mark or item.install,
+    hint = (how.mark and how.mark(item.program) or {}).words or item.hint,
     on_choose = function()
       if item.program == "" then
         how.say(item.name .. ": a launcher that names no program")

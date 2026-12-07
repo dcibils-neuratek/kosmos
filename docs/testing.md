@@ -49530,3 +49530,34 @@ manager started it - split as `record-screen` splits its own - and three
 faults of the suite's own (a prefix, the guest's echo, a carriage return).
 
 Suites: `x86-tour`, `x86-record-screen` and `host`, every one passed.
+
+## 18.1202 Updates shown while they come in, and a dead program's window gone at once (0.12.298)
+
+**Updates at login, as `docs/updating.html` draws them**, from a lane:
+`systemapps` installs in `packages.plan`'s order, so what others depend on
+comes first; a banner fills as the bytes arrive, updated in place by the
+notification server's new `NOTIFY_OP_UPDATE` (a request 656 bytes, an
+entry 808); a ring on each application's icon in the dock, the Kosmos menu
+and the launcher pad, dashed while it waits its turn; a click on one
+waiting fetches it at once and opens it when it is in; the server gone
+mid-update is an alert with Try Again, shown under Do Not Disturb, where
+the update is otherwise a ring in the strip and a row in Quick Settings.
+The new `x86-updating`, 22 checks; installing in the index's order, the
+control, fails 5.
+
+**The clipboard suites' race**, from a lane: the suite pressed keys into
+whichever window had focus, and never checked it was the application it
+had opened - Window Latency's closed window, Solar System under a slow
+Write, Tracker found by the backdrop's name. `run_clipboard.py` now opens
+each with `front = true`, waits until the focused window is that program's,
+holds every key to the window it named, and ends each before the next.
+`wm.lua`'s `OUT.reap` closes a process's windows when its exit is
+collected, rather than after `collect_dead`'s five seconds. Three rounds,
+all four parts passed. Two findings for the roadmap: Tracker waits on
+`/Discovery` in its loop, and an application in the DISPLAY band starves
+the servers below it on one processor.
+
+The whole gate: 3 of 229 failed - `x86-vpn` (no route through the
+tunnel), `x86-photos` (full screen's corner) and `x86-player` (a tone
+break 0.17 s in) - and `x86-usb-3` said it was starved; all four passed
+alone, 299 s.

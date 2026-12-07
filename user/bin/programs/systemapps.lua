@@ -165,37 +165,10 @@ local function old_copy(p)
   end
 end
 
-local brought = {}          -- what came in, with what was here before: said at the end
-
-for _, p in ipairs(list) do
-  if p.kind == "system" and p.into then
-    local reason = stale(on_disk(p.into), p)
-
-    if not reason then
-      say(("%s is this build's, %s"):format(p.name, tostring(p.build)))
-      old_copy(p)
-    elseif sys.protostamp and p.protocols ~= sys.protostamp then
-      say(("%s here is %s, and the server's is for other protocols too (%s) - make "
-           .. "the packages again from this tree"):format(p.name, reason, tostring(p.protocols)))
-      failed = true
-    else
-      say(("%s here is %s: bringing %d MB from %s"):format(p.name, reason,
-                                                           (p.zip or 0) // (1024 * 1024), server))
-      local had = on_disk(p.into)
-      local ok, oops, word = packages.install(p, server)
-
-      if ok then
-        say(("%s is in %s, build %s"):format(p.name, p.into, tostring(p.build)))
-        if word ~= "another" then brought[#brought + 1] = { p = p, before = had } end
-        old_copy(p)
-      else
-        say(("%s was not brought: %s"):format(p.name, tostring(oops)))
-        failed = true
-      end
-    end
-  end
-end
-
+--
+-- **What this update brings**, gathered before anything is fetched, so it
+-- can be said whole: Kosmos's own whose copy is not this build's, and
+-- every installed package whose files are not the server's.
 --
 -- **And every other installed package** (`docs/packages.md` P5; Diego, 22
 -- November 2026: "yes, make it update apps automatically at boot"). Quake
@@ -225,36 +198,276 @@ local function differs(m, p)
   return nil
 end
 
-for _, p in ipairs(list) do
-  local m = p.kind ~= "system" and packages.installed(p.name)
+-- Why `p`'s copy here is not the one to keep, or nil when it is - asked
+-- again of each just before it is fetched, since a click may have brought
+-- it meanwhile (`docs/updating.md`, question 2).
+local function wanted(p)
+  if p.kind == "system" then
+    return p.into and stale(on_disk(p.into), p) or nil
+  end
 
-  if m then
-    local reason = differs(m, p)
+  local m = packages.installed(p.name)
+
+  return m and differs(m, p) or nil
+end
+
+local todo, by_name = {}, {}
+
+for _, p in ipairs(list) do
+  by_name[p.name] = p
+
+  local reason = wanted(p)
+
+  if p.kind == "system" and p.into and not reason then
+    say(("%s is this build's, %s"):format(p.name, tostring(p.build)))
+    old_copy(p)
+  elseif p.kind ~= "system" and packages.installed(p.name) and not reason then
+    say(("%s is the server's, %s"):format(p.name, tostring(p.version)))
+  elseif reason and sys.protostamp and p.protocols ~= sys.protostamp then
+    say(("%s here is %s, and the server's is for other protocols too (%s) - make "
+         .. "the packages again from this tree"):format(p.name, reason, tostring(p.protocols)))
+    failed = true
+  elseif reason then
+    todo[#todo + 1] = { p = p, reason = reason,
+                        before = p.kind == "system" and on_disk(p.into) or packages.installed(p.name) }
+  end
+end
+
+--
+-- **What others depend on first, then the index's order** (`docs/updating.md`,
+-- question 5). The index lists JetSki before WebKit, and Music, Paint and
+-- Video before Media, so walked in its order JetSki's new copy was in place
+-- before the WebKit it needs, and for that stretch JetSki looked current
+-- and failed when opened. `packages.plan` puts what a package stands on
+-- before it; only what this update brings is kept from it.
+--
+local order = todo
+
+do
+  local names, here = {}, {}
+
+  for _, t in ipairs(todo) do
+    names[#names + 1] = t.p.name
+    here[t.p.name] = t
+  end
+
+  local plan, why = packages.plan(names, by_name)
+
+  if plan then
+    order = {}
+
+    for _, p in ipairs(plan) do
+      if here[p.name] then order[#order + 1] = here[p.name] end
+    end
+  elseif #names > 0 then
+    say("the order could not be planned, so the index's is kept: " .. tostring(why))
+  end
+end
+
+--
+-- **Said while it happens** (`docs/updating.md`): one banner that stays and
+-- fills - "Updating 16 packages", the one coming in with its bytes, how
+-- many are done, the bytes of the whole - and a report the window manager
+-- reads for the marks on the icons. Both at most four times a second.
+--
+local notify_ok, notify = pcall(use, "/Kosmos/Libraries/notify.lua")
+local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 1
+local DETAILS = { "Details", "packages" }
+local AGAIN = { "Try Again", "systemapps" }
+
+local items, total = {}, 0
+
+for _, t in ipairs(order) do
+  local p = t.p
+  local deps = {}
+
+  for d in tostring(p.depends or ""):gmatch("%S+") do deps[#deps + 1] = d:lower() end
+
+  t.item = { name = p.name, bytes = p.zip or 0, state = "waiting", got = 0,
+             program = packages.program_of(p), depends = deps,
+             title = p.title or p.name }
+  items[#items + 1] = t.item
+  total = total + (p.zip or 0)
+end
+
+local report = { state = "running", list = items }
+local banner = nil
+local told_at = 0
+
+local function mb(bytes)
+  local m = (bytes or 0) / (1024 * 1024)
+
+  return m >= 10 and ("%d"):format(math.floor(m + 0.5)) or ("%.1f"):format(m)
+end
+
+-- "JetSki opens when WebKit is in", for each application clicked while it
+-- was still to come (`wm` writes which), until it is in.
+local function waiting_lines()
+  local text = fs.read(packages.UPDATE_ASKED)
+  local lines = {}
+
+  if type(text) ~= "string" then return lines end
+
+  local u = packages.read_update(packages.update_text(report))
+
+  for program in text:gmatch("[^\n]+") do
+    for _, it in ipairs(items) do
+      if it.program == program and it.state ~= "done" then
+        local first = nil
+
+        for _, d in ipairs(it.depends) do
+          local dep = u.by_name[d]
+          if dep and dep.state ~= "done" then first = dep.title break end
+        end
+
+        lines[#lines + 1] = ("%s opens when %s is in"):format(it.title, first or "it")
+      end
+    end
+  end
+
+  return lines
+end
+
+local function tell(now)
+  if not now and sys.ticks() - told_at < hz // 4 then return end
+
+  told_at = sys.ticks()
+  fs.write(packages.UPDATING, packages.update_text(report))
+
+  if not notify_ok then return end
+
+  local u = packages.read_update(packages.update_text(report))
+  local coming = nil
+
+  for _, it in ipairs(items) do
+    if it.state == "coming" then coming = it end
+  end
+
+  local lines = { coming and ("%s, %s of %s MB"):format(coming.title, mb(coming.got), mb(coming.bytes))
+                  or "Asking the package server" }
+
+  for _, l in ipairs(waiting_lines()) do lines[#lines + 1] = l end
+
+  local t = { title = ("Updating %d package%s"):format(#items, #items == 1 and "" or "s"),
+              body = table.concat(lines, "\n"),
+              progress = u.got / math.max(1, u.total),
+              under = { ("%d of %d done"):format(u.done, u.count),
+                        ("%s of %s MB"):format(mb(u.got), mb(u.total)) },
+              actions = { DETAILS } }
+
+  if banner then
+    if not notify.update(banner, t) then banner = notify.post(t) end
+  else
+    banner = notify.post(t)
+  end
+end
+
+if #items > 0 then
+  say(("%d package%s to bring, %s MB, in this order: %s"):format(#items, #items == 1 and "" or "s",
+      mb(total), table.concat((function()
+        local n = {}
+        for _, it in ipairs(items) do n[#n + 1] = it.name end
+        return n
+      end)(), ", ")))
+  fs.write(packages.UPDATE_ASKED, "")
+  tell(true)
+  -- The window manager follows the report from now (`D.follow_update`).
+  pcall(fs.send, "/Running/wm", { type = "updating", changed = true })
+end
+
+local brought = {}          -- what came in, with what was here before: said at the end
+local gone_at = nil         -- the package the server stopped answering during
+
+for i, t in ipairs(order) do
+  local p, it = t.p, t.item
+
+  if gone_at then
+    it.state = "left"
+  else
+    local reason = wanted(p)
 
     if not reason then
-      say(("%s is the server's, %s"):format(p.name, tostring(p.version)))
-    elseif sys.protostamp and p.protocols ~= sys.protostamp then
-      say(("%s here is %s, and the server's is for other protocols too (%s) - make "
-           .. "the packages again from this tree"):format(p.name, reason, tostring(p.protocols)))
-      failed = true
+      -- Brought meanwhile, by a click on it (`wm`'s `pkg install`).
+      it.state = "done"
+      say(("%s was brought meanwhile, %s"):format(p.name, tostring(p.version or p.build)))
+      brought[#brought + 1] = { p = p, before = t.before }
+      tell(true)
     else
       say(("%s here is %s: bringing %d MB from %s"):format(p.name, reason,
                                                            (p.zip or 0) // (1024 * 1024), server))
-      local ok, oops, word = packages.install(p, server)
+      it.state = "coming"
+      tell(true)
 
-      if ok then
-        say(("%s is in %s, %s"):format(p.name, p.into, tostring(p.version)))
-        if word ~= "another" then brought[#brought + 1] = { p = p, before = m } end
+      local ok, oops, word = packages.install(p, server, function(got)
+        it.got = got or 0
+        tell(false)
+      end)
+
+      if ok and word == "another" then
+        -- A click brought it while this one waited on its note.
+        it.state, it.got = "done", it.bytes
+        say(("%s was brought meanwhile, %s"):format(p.name, tostring(p.version or p.build)))
+        brought[#brought + 1] = { p = p, before = t.before }
+      elseif ok then
+        it.state, it.got = "done", it.bytes
+        say(("%s is in %s, %s"):format(p.name, p.into,
+            p.kind == "system" and ("build " .. tostring(p.build)) or tostring(p.version)))
+        brought[#brought + 1] = { p = p, before = t.before }
+        if p.kind == "system" then old_copy(p) end
       else
+        it.state = "failed"
         say(("%s was not brought: %s"):format(p.name, tostring(oops)))
         failed = true
+
+        -- **The server went: stop** (question 3). Each one after would
+        -- wait thirty seconds for a server that is gone.
+        if word == "unreachable" then
+          gone_at = p
+          say(("the package server stopped answering during %s; the %d after it were not tried")
+              :format(p.name, #order - i))
+        end
       end
+
+      tell(true)
     end
   end
 end
 
--- What came in, said once (`packages.announce`): Kosmos's own and the
--- rest together.
-packages.announce(brought, ", from " .. server .. ", for this build.")
+--
+-- **At the end**: the banner gives way to what `packages.announce` posts,
+-- kept in the history - or, when some were not brought, to an alert that
+-- says which and why, with Try Again and Details, shown under Do Not
+-- Disturb as well (question 4): an application that will not open until
+-- it is fixed is worth interrupting for.
+--
+report.state = failed and #items > 0 and "failed" or "over"
+if #items > 0 then
+  fs.write(packages.UPDATING, packages.update_text(report))
+  pcall(fs.send, "/Running/wm", { type = "updating", changed = true })
+end
+if banner then notify.remove(banner) end
+
+local left = {}
+
+for _, it in ipairs(items) do
+  if it.state ~= "done" then left[#left + 1] = it.title end
+end
+
+if #left > 0 and notify_ok then
+  local why = gone_at and ("The package server stopped answering during %s. "):format(gone_at.title or gone_at.name)
+              or "Some packages could not be brought. "
+  local who = #left == 1 and (left[1] .. " keeps its old copy and will not open until it is updated.")
+              or ("%s and %s keep their old copies and will not open until they are updated.")
+                 :format(table.concat(left, ", ", 1, #left - 1), left[#left])
+
+  notify.post{ title = ("%d of %d packages updated"):format(#items - #left, #items),
+               body = why .. who, alert = true, urgent = true,
+               actions = { AGAIN, DETAILS } }
+  say(("%d of %d brought; not: %s"):format(#items - #left, #items, table.concat(left, ", ")))
+else
+  -- What came in, said once (`packages.announce`): Kosmos's own and the
+  -- rest together.
+  packages.announce(brought, ", from " .. server .. ", for this build.")
+end
 
 if failed then sys.exit(1) end

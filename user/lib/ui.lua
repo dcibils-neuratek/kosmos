@@ -541,7 +541,34 @@ function gc:badge_mark(x, y, size, name)
   self:line_icon(mx + 1, my + 1, name, 0xffffffff, 15)
 end
 
+--
+-- **Waiting** (`docs/updating.html`): the same ring, dashed and empty -
+-- an application the update at login has still to come to. Drawn over a
+-- picture a little faded (`ui.OFFERED_FADE`), as an offered one is.
+--
+ui.MARK_WAITING = 0x6bffffff
+
 function gc:install_mark(x, y, size, state)
+  if state == "waiting" then
+    local cx, cy, r = x + size / 2, y + size / 2, size / 2 + 2
+    local dashes = math.max(8, math.floor(2 * math.pi * r / 11 + 0.5))
+
+    for k = 0, dashes - 1 do
+      local a0 = -math.pi / 2 + 2 * math.pi * k / dashes
+      local a1 = a0 + 2 * math.pi / dashes * 0.36
+      local seg = {}
+
+      for j = 0, 3 do
+        local a = a0 + (a1 - a0) * j / 3
+        seg[#seg + 1], seg[#seg + 2] = cx + r * math.cos(a), cy + r * math.sin(a)
+      end
+
+      self:polyline(seg, 2, ui.MARK_WAITING)
+    end
+
+    return
+  end
+
   if type(state) == "number" then
     local cx, cy, r = x + size / 2, y + size / 2, size / 2 + 2
     local track, done = {}, {}
@@ -12442,7 +12469,7 @@ function window:paint_menu(m)
   band_to(prev)
 
   local function ink_of(it, hot)
-    if it.disabled or (it.install == "offered" and not hot) then
+    if it.disabled or ((it.install == "offered" or it.install == "waiting") and not hot) then
       return theme.text_dim
     end
 
@@ -12509,7 +12536,7 @@ function window:paint_menu(m)
           local ix, iy = MENU_PAD + 2, y + (m.row - MENU_ICON) // 2
 
           g:icon(ix, iy, it.icon .. ".png", MENU_ICON,
-                 it.install == "offered" and ui.OFFERED_FADE or nil)
+                 (it.install == "offered" or it.install == "waiting") and ui.OFFERED_FADE or nil)
 
           -- Not quite here: offered by the package server, or made for
           -- another Kosmos (`gc:install_mark`; `docs/packages.md` P6).
@@ -12551,8 +12578,10 @@ function window:paint_menu(m)
           local hint = tostring(it.hint)
           local hx = right - gfx.measure(hint) - (it.submenu and MENU_ARROW or 0)
 
+          -- How far one on its way has come, in the accent (`docs/updating.html`).
           g:text(hx, y + centred(line.h), hint,
-                 (hot and not it.disabled) and theme.text_on or theme.text_dim,
+                 (hot and not it.disabled) and theme.text_on
+                 or (type(it.install) == "number" and theme.accent) or theme.text_dim,
                  bg)
         end
 

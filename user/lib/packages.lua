@@ -578,6 +578,141 @@ function packages.plan(names, by_name)
   return out
 end
 
+--------------------------------------------------------------------------
+-- **The update at login, reported** (`docs/updating.md`). `systemapps`
+-- writes where it is to `UPDATING` - the whole file each time, a line a
+-- package - and whoever wants to show it reads it: the window manager for
+-- the marks on the icons and a click on one still to come, Quick settings
+-- for its row. One writer, one shape, one reader's function (`read_update`).
+--
+--   update running|over|failed
+--   package NAME BYTES STATE GOT PROGRAM DEPENDS TITLE...
+--
+-- STATE is `waiting`, `coming` (GOT bytes of BYTES so far), `done`,
+-- `failed`, or `left` - not tried, since the server went before it.
+-- PROGRAM is what opens it, `-` for none; DEPENDS the names it stands on,
+-- with commas, `-` for none. /Temporary is in memory, so a boot never finds
+-- an old one.
+--------------------------------------------------------------------------
+
+packages.UPDATING = "/Temporary/updating.txt"
+
+-- And the applications a person clicked while they were still to come,
+-- a program a line, written by the window manager: the banner says each
+-- opens when what it waits for is in.
+packages.UPDATE_ASKED = "/Temporary/updating-asked.txt"
+
+function packages.update_text(u)
+  local out = { "update " .. tostring(u.state or "running") }
+
+  for _, it in ipairs(u.list or {}) do
+    local deps = it.depends and #it.depends > 0 and table.concat(it.depends, ",") or "-"
+
+    out[#out + 1] = ("package %s %d %s %d %s %s %s"):format(it.name, it.bytes or 0, it.state,
+                                                          it.got or 0, it.program or "-", deps,
+                                                          it.title or it.name)
+  end
+
+  return table.concat(out, "\n") .. "\n"
+end
+
+-- The report read back: `{ state, list, by_name, count, done, total, got }`
+-- with `got` the bytes of the whole update come so far; nil without one.
+function packages.read_update(text)
+  if type(text) ~= "string" then return nil end
+
+  local state = text:match("^update (%a+)")
+
+  if not state then return nil end
+
+  local u = { state = state, list = {}, by_name = {}, count = 0, done = 0, total = 0, got = 0 }
+
+  for line in text:gmatch("[^\n]+") do
+    local name, bytes, st, got, program, deps, title =
+      line:match("^package (%S+) (%d+) (%a+) (%d+) (%S+) (%S+) (.*)$")
+
+    if name then
+      local it = { name = name, bytes = tonumber(bytes), state = st, got = tonumber(got),
+                   program = program ~= "-" and program or nil, depends = {}, title = title }
+
+      if deps ~= "-" then
+        for d in deps:gmatch("[^,]+") do it.depends[#it.depends + 1] = d end
+      end
+
+      u.list[#u.list + 1] = it
+      u.by_name[name] = it
+      u.count = u.count + 1
+      u.total = u.total + it.bytes
+
+      if st == "done" then
+        u.done = u.done + 1
+        u.got = u.got + it.bytes
+      elseif st == "coming" then
+        u.got = u.got + math.min(it.got, it.bytes)
+      end
+    end
+  end
+
+  return u
+end
+
+--
+-- **What each application's icon wears** while the update runs: by its
+-- program, a fraction from 0 to 1 while it or what it stands on comes in -
+-- counted over both, so JetSki's ring is mostly WebKit's bytes - `waiting`
+-- while none of that has started, `stale` once the update failed and left
+-- it as it was (P6's amber arrow), and nothing once it is in.
+--
+local function in_mb(bytes)
+  local m = (bytes or 0) / (1024 * 1024)
+
+  return m >= 10 and ("%d"):format(math.floor(m + 0.5)) or ("%.1f"):format(m)
+end
+
+packages.in_mb = in_mb
+
+function packages.update_marks(u)
+  local marks, words = {}, {}
+
+  if not u then return marks, words end
+
+  for _, it in ipairs(u.list) do
+    if it.program then
+      local seen, bytes, got = {}, 0, 0
+      local started, failed, all_done = false, false, true
+
+      local function add(one)
+        if not one or seen[one.name] then return end
+
+        seen[one.name] = true
+        bytes = bytes + one.bytes
+
+        if one.state == "done" then got, started = got + one.bytes, true
+        elseif one.state == "coming" then got, started = got + math.min(one.got, one.bytes), true
+        elseif one.state == "failed" or one.state == "left" then failed = true end
+
+        if one.state ~= "done" then all_done = false end
+
+        for _, d in ipairs(one.depends) do add(u.by_name[d]) end
+      end
+
+      add(it)
+
+      -- And what a row says beside it: "9 of 15 MB", "Waiting", "Update".
+      if all_done then
+        marks[it.program] = nil
+      elseif failed then
+        marks[it.program], words[it.program] = "stale", "Update"
+      elseif u.state == "running" then
+        marks[it.program] = started and math.max(0.01, got / math.max(1, bytes)) or "waiting"
+        words[it.program] = started and ("%s of %s MB"):format(in_mb(got), in_mb(bytes)) or "Waiting"
+      end
+    end
+  end
+
+  return marks, words
+end
+
 -- Every package installed here, by its kept manifest.
 function packages.all_installed()
   local out = {}

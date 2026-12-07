@@ -5015,6 +5015,78 @@ function D.follow_installs()
   end
 end
 
+--
+-- **The update at login, followed** (`docs/updating.md`). `systemapps`
+-- writes where it is to `packages.UPDATING`; this reads it on the loop's
+-- clock - four times a second while it runs, from when `systemapps` says
+-- it started (`updating` with `changed`) to when the report says it is
+-- over, and nothing parsed unless it changed - and keeps what each application's
+-- icon wears (`packages.update_marks`): a fraction while it or what it
+-- stands on comes in, `waiting`, or `stale` when the update left it. The
+-- Deskbar draws them from `windows`, as it draws `starting`, and the
+-- launcher pad asks `updating`.
+--
+D.update = { marks = {}, words = {}, said = nil, asked = 0, running = false, key = "",
+             watch = false }
+
+function D.follow_update()
+  local now, up = sys.ticks(), D.update
+
+  if not up.watch or now - up.asked < COUNTER_HZ // 4 then return end
+
+  up.asked = now
+
+  local text = fs.read(D.pkgs().UPDATING)
+
+  text = type(text) == "string" and text or ""
+
+  if text == up.said then return end
+
+  up.said = text
+
+  local u = D.pkgs().read_update(text)
+  local was = up.running
+
+  up.running = (u ~= nil and u.state == "running")
+  up.watch = up.running
+  up.marks, up.words = D.pkgs().update_marks(u)
+
+  local key = {}
+
+  for _, r in ipairs(D.update_rows()) do
+    key[#key + 1] = r.program .. "\t" .. (type(r.mark) == "number" and math.floor(r.mark * 100)
+                                          or tostring(r.mark))
+  end
+
+  up.progress = (up.running and u.total > 0) and u.got / u.total or nil
+  up.key = table.concat(key, "\n") .. "\n" .. tostring(up.progress and math.floor(up.progress * 100))
+
+  if up.running ~= was then
+    print(("wm: the update at login %s"):format(up.running and "is running" or
+          ("is " .. tostring(u and u.state or "gone"))))
+  end
+end
+
+-- What `windows` and `updating` hand on: a row an application.
+function D.update_rows()
+  local rows = {}
+
+  for program, mark in pairs(D.update.marks) do
+    rows[#rows + 1] = { program = program, mark = mark, words = D.update.words[program] }
+  end
+
+  table.sort(rows, function(a, b) return a.program < b.program end)
+  return rows
+end
+
+handlers.updating = function(req)
+  -- `systemapps` saying it has started, or ended: read the report again.
+  if req and req.changed then D.update.watch, D.update.asked = true, 0 end
+
+  return { ok = true, running = D.update.running, progress = D.update.progress,
+           updating = D.update_rows() }
+end
+
 handlers.launch = function(req, who)
   local name = tostring(req.program or "")
 
@@ -5044,6 +5116,39 @@ handlers.launch = function(req, who)
   -- kept index, a file, never the server; and answered now, the bringing
   -- followed on this loop's clock (`D.follow_installs`).
   --
+  --
+  -- **One the update at login has still to come to, or is bringing**
+  -- (`docs/updating.md`, question 2): through `D.install` as well, its
+  -- copy here whatever it is - one for this build's protocols with older
+  -- files would otherwise open as it is. `pkg install` waits on the
+  -- update's hold for a package it is already bringing, fetches at once
+  -- one it has not reached, and the window opens when it is in; the
+  -- update finds it current when it gets there. Said to the update, whose
+  -- banner names it ("JetSki opens when WebKit is in").
+  --
+  -- And one the update left as it was - P6's amber arrow - brought by a
+  -- click on it later, as any copy for another Kosmos is.
+  if not req.brought and path and D.update.marks[path] then
+    local mark = D.update.marks[path]
+
+    do
+      local p, program = D.pkgs().for_program(path)
+
+      -- Not one a click has brought already.
+      if p and D.pkgs().server() and not D.pkgs().current(p) then
+        local asked = D.update.running and fs.read(D.pkgs().UPDATE_ASKED)
+
+        if D.update.running then
+          fs.write(D.pkgs().UPDATE_ASKED, (type(asked) == "string" and asked or "") .. path .. "\n")
+        end
+
+        print(("wm: %s is %s in the update at login: brought now"):format(path,
+              type(mark) == "number" and "coming" or tostring(mark)))
+        return D.install(p, program, req, who)
+      end
+    end
+  end
+
   if not req.brought then
     local there = path and fs.getattr(path)
 
@@ -5696,7 +5801,11 @@ handlers.windows = function(req)
     names[i] = { program = s.path, failed = s.failed, installing = s.installing }
   end
 
+  -- And how each application stands in the update at login, for its
+  -- icon (`docs/updating.md`).
   return { ok = true, windows = out, starting = names,
+           updating = next(D.update.marks) and D.update_rows() or nil,
+           update_progress = D.update.progress,
            more = (last < #windows) and (last + 1) or nil }
 end
 
@@ -5730,7 +5839,7 @@ end
 -- pass, and it allocates nothing unless something changed - it is on the
 -- frame path.
 --
-local told = { n = 0, handle = {}, title = {}, hidden = {}, starting = "" }
+local told = { n = 0, handle = {}, title = {}, hidden = {}, starting = "", update = "" }
 local told_focus = nil
 
 local function already_told(win)
@@ -5777,6 +5886,13 @@ local function tell_watchers()
       told.starting = now
       changed = true
     end
+  end
+
+  -- The update's marks, by the percent (`D.follow_update` keeps them as
+  -- one string): a quarter-second's bytes that move no ring tell nobody.
+  if D.update.key ~= told.update then
+    told.update = D.update.key
+    changed = true
   end
 
   --
@@ -8592,6 +8708,20 @@ local function collect_dead(now)
   end
 end
 
+-- The windows of a process that has ended, closed (below, where the
+-- desktop collects its exit code). A field rather than a local: the main
+-- chunk is at Lua's two hundred.
+function OUT.reap(pid)
+  for i = #windows, 1, -1 do
+    local win = windows[i]
+
+    if win.pid == pid then
+      print(("wm: %s closed, its process ended"):format(tostring(win.title)))
+      handlers.close{ window = win.handle }
+    end
+  end
+end
+
 local function collect_closing()
   local now = sys.ticks()
 
@@ -9478,8 +9608,10 @@ while OUT.running do
   -- A window of each application being read off the disk (`launching`).
   step_launches()
 
-  -- And any being brought from the package server first (P6).
+  -- And any being brought from the package server first (P6), and the
+  -- update at login (`docs/updating.md`).
   if #starting > 0 then D.follow_installs() end
+  D.follow_update()
   if D.to_tell then D.tell_now() end
 
   if P.measuring then t, heap = P.charge("messages", t, heap) end
@@ -9640,6 +9772,17 @@ while OUT.running do
     -- A program that ended before it opened a window is no longer starting
     -- - and one a person asked for that ended badly says why, in a window.
     local s = stop_starting(function(s) return s.pid == gone end, "ended")
+
+    --
+    -- **Its windows go with it, now.** They waited for `collect_dead`, which
+    -- asks only about a window silent for five seconds - and for those
+    -- seconds a window nobody would ever draw or answer again kept the
+    -- focus, and the keys a person typed went into it. `wmlatency` showed
+    -- it: three of Control-A, C, X and V taken by its window after its
+    -- process had ended, the fourth by the window under it once the
+    -- window was finally reaped (`tools/run_clipboard.py`).
+    --
+    OUT.reap(gone)
 
     if s and s.person and ((code and code ~= 0) or type(death) == "table") then
       local said = ("process %d (%s) ended, code %s"):format(gone,

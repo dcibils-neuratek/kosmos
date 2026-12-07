@@ -28,6 +28,17 @@
 -- history. They are `/Home/Preferences/notifications`, read when something
 -- arrives - which is rarely - rather than on a clock.
 --
+-- **Something under way** (`docs/updating.md`, drawn in
+-- `docs/updating.html`): a notification with a progress stays, and is
+-- asked again by its number at the same four times a second - its words,
+-- its bar and the words under the bar redrawn as its poster changes them,
+-- and the banner gone when its poster removes it. Its buttons (`actions`)
+-- start what they name through the window manager. Under Do Not Disturb it
+-- is held like any other; one marked urgent - an update that failed, so an
+-- application will not open - is shown anyway. The property `progress`
+-- says whether a banner showing something under way is up, which the
+-- Deskbar reads to put its ring in the strip when none is.
+--
 -- **The window is a banner** (`ui.window{ banner = true }`): it takes a
 -- press and never the keys, so a banner arriving while somebody types
 -- takes nothing from them, and it is drawn in front of every window.
@@ -137,6 +148,17 @@ local function act(e)
   print(("notifications: opened %s with %s"):format(path, program))
 end
 
+-- A button's press: the program it names started, with its words, as at
+-- the prompt - `systemapps`, `packages`.
+local function start(action)
+  local program, words = tostring(action[2] or ""):match("^%s*(%S+)%s*(.-)%s*$")
+
+  if not program then return end
+
+  fs.send("/Running/wm", { type = "launch", program = program, args = words, wait = false })
+  print(("notifications: %s started %s"):format(tostring(action[1]), tostring(action[2])))
+end
+
 -- The kit's sizes (the Astra review, `hig.md` 16): a title in the title
 -- face, its words in the row's, and who said it and when in the type
 -- scale's small (`theme.scale`). They were 15, 14 and 13, a size of this
@@ -168,6 +190,7 @@ local function palette(banner)
     muted = theme.text_dim,
     alert = 0x8cff8c78,
     x     = theme.sunken or 0xff3a4558,
+    track = theme.sunken or 0xff343f53,
   }
 end
 
@@ -182,13 +205,56 @@ local GAP     = 10
 local EDGE    = 8          -- room round the cards for the cross and the shadow
 local SHOWN   = 3
 local R       = 20
+local BAR_H   = 6          -- `docs/updating.html`'s bar: 6 tall, 9 under the words
+local BTN_H   = 24         -- and its buttons: a pill, 9 under what is above
+
+-- The body's lines as drawn: each of its own lines wrapped, two at most
+-- for a plain banner and three for one with a bar or buttons, which say
+-- more ("JetSki opens when WebKit is in" under the bytes).
+local function body_lines(e, text_w)
+  if e.body == "" then return {} end
+
+  local most = (e.progress or #(e.actions or {}) > 0) and 3 or 2
+  local out = {}
+
+  for para in (e.body .. "\n"):gmatch("(.-)\n") do
+    for _, l in ipairs(ui.wrapped(para, text_w, BODY, most - #out)) do
+      if #out < most then out[#out + 1] = l end
+    end
+  end
+
+  return out
+end
 
 local function card_h(e)
   local text_w = CARD_W - 2 * PAD_X - ICON - 12
-  local lines = (e.body ~= "") and #ui.wrapped(e.body, text_w, BODY, 2) or 0
+  local h = PAD_Y + gfx.height(SMALL) + 2 + gfx.height(TITLE)
+            + #body_lines(e, text_w) * (gfx.height(BODY) + 2)
 
-  return PAD_Y + gfx.height(SMALL) + 2 + gfx.height(TITLE)
-         + lines * (gfx.height(BODY) + 2) + PAD_Y
+  if e.progress then h = h + 9 + BAR_H + 4 + gfx.height(SMALL) end
+  if #(e.actions or {}) > 0 then h = h + 9 + BTN_H end
+
+  return h + PAD_Y
+end
+
+-- Where a card's buttons are, from its top left: `{ x, y, w, h, action }`.
+local function buttons_of(e, x, y)
+  local out = {}
+
+  if #(e.actions or {}) == 0 then return out end
+
+  local text_x = x + PAD_X + ICON + 12
+  local by = y + card_h(e) - PAD_Y - BTN_H
+  local bx = text_x
+
+  for _, a in ipairs(e.actions) do
+    local w = gfx.measure(a[1], SMALL) + 24
+
+    out[#out + 1] = { x = bx, y = by, w = w, h = BTN_H, action = a }
+    bx = bx + w + 8
+  end
+
+  return out
 end
 
 local function draw_card(g, x, y, e, p, back)
@@ -214,11 +280,40 @@ local function draw_card(g, x, y, e, p, back)
   g:text(text_x, ty, ui.fitted(e.title, text_w, TITLE), p.ink, p.back, TITLE)
   ty = ty + gfx.height(TITLE)
 
-  if e.body ~= "" then
-    for _, line in ipairs(ui.wrapped(e.body, text_w, BODY, 2)) do
-      g:text(text_x, ty, line, p.muted, p.back, BODY)
-      ty = ty + gfx.height(BODY) + 2
-    end
+  -- The first line muted, as every banner's; the lines after it, on one
+  -- under way, are news about it - "JetSki opens when WebKit is in" - and
+  -- in the ink.
+  for i, line in ipairs(body_lines(e, text_w)) do
+    g:text(text_x, ty, line, (e.progress and i > 1) and p.ink or p.muted, p.back, BODY)
+    ty = ty + gfx.height(BODY) + 2
+  end
+
+  -- The bar, filled by how far, and what it counts under it.
+  if e.progress then
+    ty = ty + 9 - 2
+    g:fill_round(text_x, ty, text_w, BAR_H, p.track, BAR_H // 2)
+
+    local fw = math.floor(text_w * math.max(0, math.min(1, e.progress)) + 0.5)
+
+    if fw > 0 then g:fill_round(text_x, ty, math.max(BAR_H, fw), BAR_H, theme.accent, BAR_H // 2) end
+
+    ty = ty + BAR_H + 4
+
+    local left, right = e.under and e.under[1] or "", e.under and e.under[2] or ""
+
+    g:text(text_x, ty, left, p.muted, p.back, SMALL)
+    g:text(text_x + text_w - gfx.measure(right, SMALL), ty, right, p.muted, p.back, SMALL)
+  end
+
+  -- Its buttons: the first the one to press when there are two.
+  local bs = buttons_of(e, x, y)
+
+  for i, b in ipairs(bs) do
+    local go = (i == 1 and #bs > 1)
+
+    g:fill_round(b.x, b.y, b.w, b.h, go and theme.accent or p.track, b.h // 2)
+    g:text(b.x + 12, b.y + (b.h - gfx.height(SMALL)) // 2, b.action[1],
+           go and (theme.text_on or 0xff0a1b38) or p.ink, nil, SMALL)
   end
 
   -- The cross at its top left corner, half over the edge, as the drawing.
@@ -280,14 +375,15 @@ local function banners()
         notify.keep(kept)
       end
 
-      if r.dnd then
+      if r.dnd and not e.urgent then
         print(("notifications: %d held, Do Not Disturb"):format(e.id))
       elseif fs.read("/Running/" .. HISTORY .. "/title") then
         print(("notifications: %d held, the history is open"):format(e.id))
       elseif r.off[notify.key(e)] then
         print(("notifications: %d held, %s is off"):format(e.id, notify.key(e)))
       else
-        table.insert(stack, 1, { e = e, seconds = (not e.alert) and r.seconds or nil })
+        -- Under way, it stays until its poster says it is over.
+        table.insert(stack, 1, { e = e, seconds = (not e.alert and not e.progress) and r.seconds or nil })
         print(("notifications: banner %d, %s"):format(e.id, e.title))
         changed = true
       end
@@ -296,6 +392,29 @@ local function banners()
     while #stack > SHOWN do
       table.remove(stack)
       changed = true
+    end
+
+    -- **What is under way, asked again** by its number: its new words,
+    -- or gone when its poster removed it.
+    for i = #stack, 1, -1 do
+      local s = stack[i]
+
+      if s.e.progress then
+        local now = notify.get(s.e.id)
+
+        if not now then
+          table.remove(stack, i)
+          print(("notifications: banner %d over"):format(s.e.id))
+          changed = true
+        elseif now.title ~= s.e.title or now.body ~= s.e.body or now.progress ~= s.e.progress
+               or now.under[1] ~= s.e.under[1] or now.under[2] ~= s.e.under[2] then
+          s.e = now
+          s.seconds = (not now.alert and not now.progress) and (r or rules()).seconds or nil
+          print(("notifications: banner %d now %s, %d/1000"):format(now.id, now.title,
+                math.floor((now.progress or 1) * 1000 + 0.5)))
+          changed = true
+        end
+      end
     end
 
     return changed
@@ -321,6 +440,7 @@ local function banners()
   end
 
   local view
+  local say_buttons          -- below, beside `hit`
 
   local function fit()
     local h = stack_h()
@@ -331,10 +451,12 @@ local function banners()
       win:move(x, y)
       view:resize(CARD_W + 2 * EDGE, h)
       win.dirty = true
+      say_buttons(x, y)
     end
   end
 
-  -- The card a press at `y` landed on, and whether it was on its cross.
+  -- The card a press at `y` landed on, whether it was on its cross, and
+  -- the button it was on.
   local function hit(x, y)
     local cy = EDGE
 
@@ -343,6 +465,13 @@ local function banners()
 
       if y >= cy - 7 and y < cy + h then
         local on_x = (x >= EDGE - 7 and x < EDGE + 15 and y < cy + 15)
+
+        for _, b in ipairs(buttons_of(s.e, EDGE, cy)) do
+          if x >= b.x and x < b.x + b.w and y >= b.y and y < b.y + b.h then
+            return i, false, b.action
+          end
+        end
+
         return i, on_x
       end
 
@@ -352,13 +481,49 @@ local function banners()
     return nil
   end
 
+  -- Where each button is on the screen, said when the stack is placed, so
+  -- a test presses the one it means.
+  local buttons_said = nil
+
+  function say_buttons(wx, wy)
+    local cy = EDGE
+    local lines = {}
+
+    for _, s in ipairs(stack) do
+      for _, b in ipairs(buttons_of(s.e, EDGE, cy)) do
+        lines[#lines + 1] = ("notifications: banner %d button %s at %d,%d %dx%d"):format(s.e.id,
+                              b.action[1], wx + b.x, wy + b.y, b.w, b.h)
+      end
+
+      cy = cy + card_h(s.e) + GAP
+    end
+
+    -- Said when they move, not on every change of the words.
+    local text = table.concat(lines, "\n")
+
+    if text ~= buttons_said then
+      buttons_said = text
+      if text ~= "" then print(text) end
+    end
+  end
+
+  local function has_progress()
+    for _, s in ipairs(stack) do
+      if s.e.progress then return true end
+    end
+
+    return false
+  end
+
   local function open_window()
     local w, h = CARD_W + 2 * EDGE, stack_h()
     local x, y = corner(w)
 
     -- `hide`, for the history to say it is opening: every banner goes.
     win = ui.window{ title = "Notifications", w = w, h = h, x = x, y = y, banner = true,
-                     properties = { hide = {
+                     properties = { progress = {
+                       get = function() return has_progress() and "1" or "0" end },
+                       hide = {
                        get = function() return tostring(#stack) end,
                        set = function()
                          for i = #stack, 1, -1 do table.remove(stack, i) end
@@ -372,6 +537,7 @@ local function banners()
     end
 
     print(("notifications: banners at %d,%d %dx%d"):format(x, y, w, h))
+    say_buttons(x, y)
 
     view = ui.view{ x = 0, y = 0, w = w, h = h }
 
@@ -399,11 +565,27 @@ local function banners()
     -- A banner, or its x: done on the release over the same one - a click
     -- is a press and a release (Diego, 9 October, "in all kosmos").
     local function target_at(x, y)
-      local i, on_x = hit(x, y)
+      local i, on_x, button = hit(x, y)
 
       if not i then return nil end
 
       local s = stack[i]
+
+      -- A button: what it names started; one under way stays, since it
+      -- is still under way.
+      if button then
+        return "button:" .. tostring(s.e.id) .. ":" .. button[1], function()
+          start(button)
+
+          if not s.e.progress then
+            for k, each in ipairs(stack) do
+              if each == s then table.remove(stack, k) break end
+            end
+          end
+
+          if #stack == 0 then win:close() else fit() end
+        end
+      end
 
       return (on_x and "x:" or "act:") .. tostring(s.e.id), function()
         for k, each in ipairs(stack) do

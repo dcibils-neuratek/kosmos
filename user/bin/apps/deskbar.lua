@@ -767,6 +767,18 @@ win:publish("magnify",
 local running = {}          -- { handle, title, icon, focused, hidden }
 
 --
+-- **The update at login** (`docs/updating.md`), as the window manager
+-- hands it on in `windows`: by program, what each application's icon
+-- wears - a fraction, `waiting` or `stale` - and the words a row says
+-- beside it; and how far the whole update has come. `update_banner` is
+-- whether a banner is showing it, asked once a second while it runs: when
+-- none is - Do Not Disturb, or its cross pressed - the strip carries a
+-- ring with the percentage.
+--
+local updating, updating_key = {}, ""
+local update_progress, update_banner = nil, false
+
+--
 -- **What the one bar's tray has open** (`docs/dockposition.html`): quick
 -- settings over its indicators, the notifications over its clock - each
 -- lit while the window manager lists its window, and from the press that
@@ -931,6 +943,30 @@ local function refresh()
                 focused = w_.focused, hidden = w_.hidden, badge = w_.badge }
   end
 
+  -- How each application stands in the update at login.
+  local up, key = {}, {}
+
+  for _, r in ipairs(reply and reply.updating or {}) do
+    up[r.program] = { mark = r.mark, words = r.words }
+    key[#key + 1] = r.program .. "=" .. (type(r.mark) == "number" and math.floor(r.mark * 100)
+                                         or tostring(r.mark))
+  end
+
+  local progress = reply and reply.update_progress or nil
+
+  key = table.concat(key, ",") .. ";" .. tostring(progress and math.floor(progress * 100))
+
+  local update_changed = (key ~= updating_key)
+
+  if update_changed then
+    if (progress ~= nil) ~= (update_progress ~= nil) then
+      print(("deskbar: the update at login %s"):format(progress and "under way" or "over"))
+    end
+
+    updating, updating_key, update_progress = up, key, progress
+    if not progress then update_banner = false end
+  end
+
   -- What is starting, after what is running: where its window's button
   -- will be when it opens, so nothing jumps.
   for _, s in ipairs(reply and reply.starting or {}) do
@@ -954,7 +990,7 @@ local function refresh()
     ::next_starting::
   end
 
-  local changed = (#rows ~= #running)
+  local changed = (#rows ~= #running) or update_changed
 
   if quick_up ~= tray_open.quick or history_up ~= tray_open.clock then
     tray_open.quick, tray_open.clock = quick_up, history_up
@@ -1011,6 +1047,16 @@ local clockwork = ui.view{ x = 0, y = 0, w = 0, h = 0 }
 function clockwork:tick()
   listen()
   pace_breathing()
+
+  -- Whether a banner shows the update: when none does, the strip's ring.
+  if update_progress then
+    local shown = fs.read("/Running/Notifications/progress") == "1"
+
+    if shown ~= update_banner then
+      update_banner = shown
+      print(("deskbar: the update %s"):format(shown and "is in a banner" or "is in the strip"))
+    end
+  end
 end
 
 win:add(clockwork)
@@ -1080,7 +1126,9 @@ local function launching(item)
   win.dirty = true
 end
 
-local HOW = { say = say, launching = launching }
+-- And how an application stands in the update at login, for its row.
+local HOW = { say = say, launching = launching,
+              mark = function(program) return updating[program] end }
 
 --
 -- The Kosmos menu, opened from the left end of the bar.
@@ -1573,6 +1621,40 @@ function bar:draw(g)
   local ly = (self.h - LINE) // 2
   local level, muted = heard.level, heard.muted
 
+  --
+  -- **The update at login, when no banner shows it** (`docs/updating.md`,
+  -- step 5): under Do Not Disturb, or with its banner closed, a ring the
+  -- accent fills from the top and the percentage beside it, as the one
+  -- bar's tray draws it. Pressing it opens quick settings, whose row has
+  -- the rest.
+  --
+  if update_progress and not update_banner then
+    local label = ("%d%%"):format(math.floor(update_progress * 100 + 0.5))
+    local lw = gfx.measure(label)
+
+    x = x - PAD - LINE - 4 - lw
+
+    local cx, cy, r = x + LINE / 2, ly + LINE / 2, LINE / 2 - 2
+    local track, done = {}, {}
+
+    for i = 0, 32 do
+      local a = -math.pi / 2 + 2 * math.pi * i / 32
+      local px, py = cx + r * math.cos(a), cy + r * math.sin(a)
+
+      track[#track + 1], track[#track + 2] = px, py
+      if i / 32 <= update_progress then done[#done + 1], done[#done + 2] = px, py end
+    end
+
+    g:polyline(track, 2.5, (theme.accent & 0x00ffffff) | 0x4c000000)
+    if #done >= 4 then g:polyline(done, 2.5, theme.accent) end
+    g:text(x + LINE + 4, ty, label, theme.accent)
+
+    if self.update_x ~= x then print(("deskbar: the update ring at %d"):format(x)) end
+    self.update_x = x
+  else
+    self.update_x = nil
+  end
+
   if level then
     x = x - PAD - LINE
     g:line_icon(x, ly, muted and "muted" or "sound", (theme.strip_text or theme.tab_text), LINE)
@@ -1918,6 +2000,10 @@ local function bar_target(self, x)
     return "battery", open_quick
   end
 
+  if self.update_x and x >= self.update_x - 4 and x < self.update_x + LINE + 40 then
+    return "update", open_quick
+  end
+
   local reach, reach_act = reach_at(self, x)
 
   if reach then return reach, reach_act end
@@ -2193,11 +2279,21 @@ if DOCKED then
   local function lay_out()
     items = dock.items(pins, running, pinned_icon)
 
+    -- The update at login's marks, by the application's name.
+    local update_by = {}
+
+    for program, u in pairs(updating) do
+      local name = dock.name(program)
+      if name then update_by[name] = u end
+    end
+
     for _, it in ipairs(items) do
       if it.kind == "app" then
         it.absent = (absent[it.name] and not it.running and not it.starting) or nil
         it.offered = (it.absent and offered_pin[it.name]) or nil
         if it.offered then it.title = it.offered.title or it.title end
+        it.update = update_by[it.name] and update_by[it.name].mark or nil
+        it.update_words = update_by[it.name] and update_by[it.name].words or nil
       end
     end
 
@@ -2284,6 +2380,13 @@ if DOCKED then
     if heard.vnc then out[#out + 1] = { key = "vnc", glyph = "screenshare", count = heard.vnc } end
     if heard.telnet then out[#out + 1] = { key = "telnet", glyph = "terminal", count = heard.telnet } end
 
+    -- The update at login, when no banner shows it (`docs/updating.html`):
+    -- a ring filled that far, and the percentage.
+    if update_progress and not update_banner then
+      out[#out + 1] = { key = "update", ring = update_progress, gap = 5,
+                        label = labels and ("%d%%"):format(math.floor(update_progress * 100)) or nil }
+    end
+
     for _, p in ipairs(out) do
       p.w = LINE + (p.label and (p.gap + gfx.measure(p.label)) or 0)
     end
@@ -2300,6 +2403,22 @@ if DOCKED then
   local function draw_piece(g, p, x, ly, ty, ink, words)
     if p.network then
       draw_network(g, x, ly, p.network, ink, LINE)
+    elseif p.ring then
+      -- A ring, as the drawing's: its track the accent faint, filled
+      -- from the top clockwise.
+      local cx, cy, r = x + LINE / 2, ly + LINE / 2, LINE / 2 - 2
+      local track, done = {}, {}
+
+      for i = 0, 32 do
+        local a = -math.pi / 2 + 2 * math.pi * i / 32
+        local px, py = cx + r * math.cos(a), cy + r * math.sin(a)
+
+        track[#track + 1], track[#track + 2] = px, py
+        if i / 32 <= p.ring then done[#done + 1], done[#done + 2] = px, py end
+      end
+
+      g:polyline(track, 2.5, at(theme.accent, 0x4c))
+      if #done >= 4 then g:polyline(done, 2.5, theme.accent) end
     else
       local colour = ink
 
@@ -2309,13 +2428,14 @@ if DOCKED then
     end
 
     if p.dot then g:fill_round(x + LINE - 5, ly - 1, 7, 7, theme.accent, 3) end
-    if p.label then words(g, x + LINE + p.gap, ty, p.label, ink) end
+    if p.label then words(g, x + LINE + p.gap, ty, p.label, p.ring and theme.accent or ink) end
   end
 
   -- Every piece's key, whose place on the strip is `<key>_x`; and the three
   -- the strip says when they move, by the names its log has always used.
-  local PIECE_KEYS = { "battery", "volume", "vpn", "network", "usb", "bell", "vnc", "telnet" }
-  local SAID_AT = { volume = "speaker", network = "network", bell = "bell" }
+  local PIECE_KEYS = { "battery", "volume", "vpn", "network", "usb", "bell", "vnc", "telnet",
+                       "update" }
+  local SAID_AT = { volume = "speaker", network = "network", bell = "bell", update = "update ring" }
 
   --
   -- **The one bar's tray** (`docs/dockposition.html`, *One bar and no
@@ -2503,10 +2623,14 @@ if DOCKED then
       if ONEBAR then ix = cx - size // 2 end
 
       g:icon(ix, iy, it.icon .. ".png", size,
-             it.offered and ui.OFFERED_FADE or it.absent and 96 or nil)
+             (it.offered or it.update == "waiting") and ui.OFFERED_FADE or it.absent and 96 or nil)
 
+      -- On its way, waiting its turn in the update, offered, or made for
+      -- another Kosmos (P6, `docs/updating.md`).
       if it.installing then
         g:install_mark(ix, iy, size, it.installing)
+      elseif it.update then
+        g:install_mark(ix, iy, size, it.update)
       elseif it.offered then
         g:install_mark(ix, iy, size, "offered")
       end
@@ -2554,11 +2678,14 @@ if DOCKED then
       local ix, iy = x + (it.w - size) // 2, cy + dock.ICON // 2 - 3 - size
 
       g:icon(ix, iy, it.icon .. ".png", size,
-             it.offered and ui.OFFERED_FADE or it.absent and 96 or nil)
+             (it.offered or it.update == "waiting") and ui.OFFERED_FADE or it.absent and 96 or nil)
 
-      -- On its way, offered, or made for another Kosmos (P6).
+      -- On its way, waiting its turn in the update, offered, or made for
+      -- another Kosmos (P6, `docs/updating.md`).
       if it.installing then
         g:install_mark(ix, iy, size, it.installing)
+      elseif it.update then
+        g:install_mark(ix, iy, size, it.update)
       elseif it.offered then
         g:install_mark(ix, iy, size, "offered")
       end
@@ -3013,6 +3140,12 @@ if DOCKED then
              menudata.size_of(packages.to_bring(it.offered)))
     elseif it.absent then
       name = name .. " is not installed"
+    elseif it.update == "waiting" then
+      name = name .. " - waiting to update"
+    elseif it.update == "stale" then
+      name = name .. " - not updated; click to try again"
+    elseif type(it.update) == "number" then
+      name = ("%s - updating, %s"):format(name, tostring(it.update_words or ""))
     end
     show_tip_at(name, on_screen((bar.offset or 0) + it.x + it.w // 2), it)
   end
@@ -3459,6 +3592,9 @@ if DOCKED then
     if near(strip.vpn_x) then return "vpn", function() vpn_menu(strip.vpn_x) end end
     if strip.usb_x and x >= strip.usb_x - 6 and x < strip.usb_x + LINE + 20 then return "usb", open_usb end
     if near(strip.battery_x) then return "battery", open_quick end
+    if strip.update_x and x >= strip.update_x - 6 and x < strip.update_x + LINE + 40 then
+      return "update", open_quick
+    end
     if x < (strip.clock_w or 0) + 16 then return "clock", open_history end
 
     return nil
@@ -3514,9 +3650,11 @@ if DOCKED then
 
       if time ~= S[1] or count ~= S[2] or heard.level ~= S[3]
          or heard.muted ~= S[4] or heard.network ~= S[5] or percent ~= S[6]
-         or theme.desktop_text ~= S[7] then
+         or theme.desktop_text ~= S[7] or update_progress ~= S[8]
+         or update_banner ~= S[9] then
         S[1], S[2], S[3], S[4] = time, count, heard.level, heard.muted
         S[5], S[6], S[7] = heard.network, percent, theme.desktop_text
+        S[8], S[9] = update_progress, update_banner
         topstrip:paint()
       end
     end

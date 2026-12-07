@@ -6,7 +6,16 @@ are being installed", "we need a progress bar of the installation progress
 because you cant run certain apps until that is done".
 
 The drawing is `docs/updating.html`. This note says what it shows, what it
-is made of, and what is left for Diego to decide. Nothing here is built.
+is made of, and what Diego decided.
+
+**Agreed, every question as recommended** (Diego, 6 December 2026: "system
+updates mockup is great"): a banner that stays and fills, with the marks
+on the icons; a click on an application still waiting fetches it at once,
+beside the update; the update stops at the first package it cannot fetch
+when the server goes; a failure under Do Not Disturb shows its alert
+anyway; what others depend on first, then the index's order; and a second
+action on notifications, so the alert carries Try Again. **Built**, with
+`tools/run_updating.py` (`x86-updating`) holding it.
 
 ## What happens today
 
@@ -117,7 +126,34 @@ for something a person mostly wants to ignore.
 6. **The strip's ring**, from the same `updating` list, and the row in
    Quick settings, which is not built yet (`astra.md` A6).
 
-## Questions for Diego
+## What was built
+
+- `notifyproto.h`: `NOTIFY_OP_UPDATE`, which changes a notification in
+  place, by the process that posted it and no other; `NOTIFY_PROGRESS`,
+  the progress in thousandths in the request's `count` and the entry's
+  `progress` (the word that was `reserved`); `NOTIFY_URGENT`, shown under
+  Do Not Disturb; two actions of a label and a program to start, and the
+  two words under a bar. The request is 656 bytes, a notification 808, the
+  reply 824. A body may have lines.
+- `notifications.lua` draws the bar, the words under it and the buttons,
+  asks again four times a second for each banner under way and lets it go
+  when its poster removes it, and says where each button is.
+- `systemapps.lua` gathers what the update brings, orders it through
+  `packages.plan`, passes `install`'s progress, writes the report
+  (`packages.UPDATING`, read by `packages.read_update`), and ends with
+  `packages.announce` or the alert. Each package is asked again just
+  before it is fetched, so one a click brought is skipped.
+- `wm.lua` follows the report from when `systemapps` says it started
+  (`updating` with `changed`), keeps the marks (`packages.update_marks`),
+  hands them on in `windows` and `updating`, and routes a click on any
+  application on the list - waiting, coming, or left by a failed update -
+  through `D.install`.
+- `gc:install_mark` has `waiting`, the dashed empty ring; the dock, the
+  Kosmos menu and the launcher pad wear the marks and say "9 of 15 MB" or
+  "Waiting"; the strip carries the ring with the percentage when no banner
+  shows the update, and Quick settings the banner's row.
+
+## Questions for Diego, as they were asked
 
 1. **Where the progress lives.** A banner that stays and fills, with the
    marks on the icons (recommended); the strip's ring alone; or Packages

@@ -558,9 +558,26 @@ end
 tile_specs[#tile_specs + 1] = { id = "servers", icon = "server", name = "Servers", more = true }
 tile_specs[#tile_specs + 1] = { id = "shot", icon = "camera", name = "Screenshot", once = true }
 
+--
+-- **The update at login, while it runs** (`docs/updating.md`, drawn in
+-- `docs/updating.html`): the banner's row, at the top - what is coming in,
+-- how many are done, a bar for the bytes of the whole - read from
+-- `systemapps`' report when the panel opens and once a second after, and a
+-- press on it opens Packages. It is what the strip's ring opens, under Do
+-- Not Disturb or once the banner was closed.
+--
+local packages = use("/Kosmos/Libraries/packages.lua")
+local update = packages.read_update(fs.read(packages.UPDATING))
+
+if update and update.state ~= "running" then update = nil end
+
+local UPD_H = update and (10 + gfx.height("title") + gfx.height(ui.type("small")) + 8 + 6 + 4
+                          + gfx.height(ui.type("small")) + 10) or 0
+local TOP = PAD + (update and (UPD_H + GAP) or 0)
+
 local rows_h = BUTTON + GAP + ROW + (light and (GAP // 2 + ROW) or 0)
 local tile_rows = (#tile_specs + 1) // 2
-local H = PAD + rows_h + GAP + tile_rows * TILE_H + (tile_rows - 1) * TILE_GAP + PAD
+local H = TOP + rows_h + GAP + tile_rows * TILE_H + (tile_rows - 1) * TILE_GAP + PAD
 
 -- Under the indicators at the right of the strip, in the bar and in the
 -- dock alike: its right edge 8 in from the screen's, its top 6 under what
@@ -606,9 +623,48 @@ function root:draw(g)
   -- glass (`theme.glass_for`, A4b), and with the window's colour where not.
   g:fill(0, 0, self.w, self.h, "window")
 
-  -- The version, and the battery beside it on a machine with one.
-  local ty = PAD + (BUTTON - gfx.height(ui.type("small"))) // 2
   local small = ui.type("small")
+
+  -- The update's row, as the banner says it.
+  if update then
+    local rx, ry, rw = PAD, PAD, self.w - 2 * PAD
+    local coming = nil
+
+    for _, it in ipairs(update.list) do
+      if it.state == "coming" then coming = it end
+    end
+
+    g:fill_round(rx, ry, rw, UPD_H, theme.raised or 0xff2a3446, theme.radius.float)
+
+    local title = ("Updating %d package%s"):format(update.count, update.count == 1 and "" or "s")
+    local x0, y0, w0 = rx + 12, ry + 10, rw - 24
+
+    g:text(x0, y0, title, theme.text, nil, "title")
+    g:text(x0 + w0 - gfx.measure("Details", small), y0 + 2, "Details", theme.accent, nil, small)
+    y0 = y0 + gfx.height("title")
+
+    local line = (coming and ("%s, %s of %s MB"):format(coming.title, packages.in_mb(coming.got),
+                                                        packages.in_mb(coming.bytes)) or "Asking")
+                 .. (" \u{b7} %d of %d done"):format(update.done, update.count)
+
+    g:text(x0, y0, ui.fitted(line, w0, small), theme.text_dim, nil, small)
+    y0 = y0 + gfx.height(small) + 8
+
+    local f = update.got / math.max(1, update.total)
+
+    g:fill_round(x0, y0, w0, 6, theme.sunken or 0xff343f53, 3)
+    if f > 0 then g:fill_round(x0, y0, math.max(6, math.floor(w0 * f + 0.5)), 6, theme.accent, 3) end
+    y0 = y0 + 6 + 4
+
+    local pct = ("%d%%"):format(math.floor(f * 100))
+
+    g:text(x0, y0, ("%s of %s MB"):format(packages.in_mb(update.got), packages.in_mb(update.total)),
+           theme.text_dim, nil, small)
+    g:text(x0 + w0 - gfx.measure(pct, small), y0, pct, theme.text_dim, nil, small)
+  end
+
+  -- The version, and the battery beside it on a machine with one.
+  local ty = TOP + (BUTTON - gfx.height(ui.type("small"))) // 2
 
   g:text(PAD + 2, ty, ver_text, theme.text_dim, nil, small)
 
@@ -616,12 +672,12 @@ function root:draw(g)
     local bx = PAD + 2 + gfx.measure(ver_text, small) + 12
     local glyph = indicators.battery_glyph(battery)
 
-    g:line_icon(bx, PAD + (BUTTON - 15) // 2, glyph, theme.text, 15)
+    g:line_icon(bx, TOP + (BUTTON - 15) // 2, glyph, theme.text, 15)
     g:text(bx + 19, ty, ("%d%%"):format(battery.percent), theme.text, nil, small)
   end
 
   -- The percentages at each slider's end.
-  local vy = PAD + BUTTON + GAP
+  local vy = TOP + BUTTON + GAP
 
   if level then
     local n = ("%d%%"):format(percent(level))
@@ -660,7 +716,7 @@ for i, t in ipairs(top) do
   local bx = W - PAD - (#top - i + 1) * BUTTON - (#top - i) * 6
 
   root:add(ui.iconbutton{
-    x = bx, y = PAD, w = BUTTON, h = BUTTON, icon = t.icon, name = t.name,
+    x = bx, y = TOP, w = BUTTON, h = BUTTON, icon = t.icon, name = t.name,
     glyph = 19, ground = ui.quiet_ground(), ink = theme.text,
     on_click = function()
       win:close()
@@ -673,7 +729,7 @@ end
 -- The volume: its speaker mutes, its slider sets the master, at most one
 -- `set` a pass (`pending`), sent from the window's frame.
 --
-local vy = PAD + BUTTON + GAP
+local vy = TOP + BUTTON + GAP
 local pending_volume, pending_light = nil, nil
 local moved_at = 0          -- when a slider last moved, so a read does not fight the pointer
 local speaker, volume, brightness
@@ -725,7 +781,24 @@ end
 -- The tiles.
 --
 local tiles = {}
-local ty0 = PAD + rows_h + GAP
+local ty0 = TOP + rows_h + GAP
+
+-- A press on the update's row: Packages, where each package has its line.
+if update then
+  root:add(ui.view{ x = PAD, y = PAD, w = W - 2 * PAD, h = UPD_H, name = "Updating",
+                    mouse = function(self, action, x, y)
+                      return ui.click(self, action, x, y, function()
+                        return "update", function()
+                          win:close()
+                          fs.send("/Running/wm", { type = "launch", program = "packages",
+                                                   wait = false })
+                          say("Packages opened from the update's row")
+                        end
+                      end)
+                    end })
+  say(("the update's row: %d of %d done, %d of %d bytes"):format(update.done, update.count,
+      update.got, update.total))
+end
 local TILE_W = (W - 2 * PAD - TILE_GAP) // 2
 
 -- Each tile's on or off and its line, from what was last heard.
@@ -944,6 +1017,16 @@ win.on_frame = function()
 
   if sys.ticks() - asked >= hz then
     asked = sys.ticks()
+
+    -- The update's row, read again.
+    if update then
+      local u = packages.read_update(fs.read(packages.UPDATING))
+
+      if u and (u.got ~= update.got or u.done ~= update.done) then
+        update = u
+        changed = true
+      end
+    end
 
     local l, m = volume_now()
 

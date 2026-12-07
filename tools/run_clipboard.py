@@ -4,7 +4,11 @@
 check 1).
 
 Each application in the image is opened in turn by a startup script, which
-says `CLIP ready <name>` when its window is up. The four keys are then
+says `CLIP ready <name> <title>` once a window of that program is the one
+the keys go to - asked of the window manager, never guessed from a name in
+/Running - and opens the next only after the window manager has routed the
+last of the four keys to it (`wm: edit paste -> <title>:` in `sys.log`).
+Every key has to reach the window the line names. The four keys are then
 pressed through QEMU's keyboard, so they take the path a person's do: the
 board, the console, the window manager's `EDIT_KEYS`. And each one has to be
 answered, in the log:
@@ -55,6 +59,14 @@ LEFT_OUT = {
     "sysbench": "runs a benchmark for a minute, holding every core",
     "quick": "the popup under the strip, gone when the focus leaves it",
     "power": "Shut Down, whose window is the one that turns the machine off",
+    "wmlatency": "times two hundred round trips in a window it closes itself a "
+                 "second later (`run_screenshot.py` runs it)",
+}
+
+# What an application is opened with, when it opens no window without it.
+ARGS = {
+    "notifications": "panel",          # the banners have no window while quiet
+    "launcheredit": "/Kosmos/Deskbar/Work/calc",
 }
 
 
@@ -85,14 +97,97 @@ def applications():
 PARTS = 4
 KINDS = [("ctrl-a", "selectall"), ("ctrl-c", "copy"), ("ctrl-x", "cut"), ("ctrl-v", "paste")]
 
+#
+# Opened through the window manager's own `launch` with `front`, so a program
+# that has a window already - Tracker, whose name the desktop's backdrop holds
+# in /Running - has it raised rather than another name found for it; then
+# waited for until the window the keys go to is that program's. A window that
+# never comes to the front is said as `-`, and the suite fails it rather than
+# pressing keys into whatever was there before.
+#
+# And the next application is opened only once the window manager has said
+# where the paste went - the last of the four keys - and the window has
+# answered it, so a key can never land in a window opened after it was
+# pressed. Both waits are for the thing, with a limit only for when it never
+# comes.
+#
+# **Then the application is ended**, as `end_process` does for the Deskbar,
+# and only then is the next one opened. Every application started here is
+# in the compositor's band (`init.lua`, *The screen to everything*), and on
+# the one processor the x86-64 harness boots, a demo left drawing flat out -
+# Solar System, Camera - starved the network stack and `mdnsd`, which sit
+# in the normal band, for as long as it ran. Tracker, opened after Solar
+# System, then waited on `/Discovery` in its first pass and answered none of
+# the four keys; Window Latency and Kosmos Write opened too slowly for the
+# script's old six seconds, and their keys went to Solar System. One
+# application at a time is also what the check means: each answers on its
+# own, with nothing of the last one's still running.
+#
+# The script is typed over the serial line, which does not keep a backslash,
+# so nothing in it is written with an escape: a `\n` arrived as `n`, the
+# answers were never found, and every application waited out its minute.
+#
 SCRIPT = r'''
-local auto = use("/Kosmos/Libraries/automate.lua")
 local APPS = { %s }
+local ARGS = { %s }
+local ANSWERS = { "ui: edit paste in ", "wm: edit notice -> ", "pdfview: copied", "pdfview: copy: nothing", "pdfview: selected", "mail: edit " }
+local tick_hz = (sys.info() or {}).tick_hz or 250
+local function front()
+  local from = 1
+  while from do
+    local ok, r = pcall(fs.send, "/Running/wm", { type = "windows", from = from })
+    if not ok or type(r) ~= "table" or type(r.windows) ~= "table" then return nil end
+    for _, w in ipairs(r.windows) do
+      if w.focused then return w end
+    end
+    from = r.more
+  end
+end
+local function stem(p)
+  return type(p) == "string" and p:match("([^/]+)%%.lua$") or nil
+end
+local function last(text, mark)
+  local at, from = nil, 1
+  while true do
+    local i = text:find(mark, from, true)
+    if not i then return at end
+    at, from = i, i + 1
+  end
+end
 for _, name in ipairs(APPS) do
-  local a, why = auto.open(name, { patience = 6 })
-  sys.sleep(250)
-  print("CLIP ready " .. name .. " " .. tostring(a and a.name or why))
-  sys.sleep(1500)
+  pcall(fs.send, "/Running/wm", { type = "launch", program = name, args = ARGS[name], quiet = true, front = true })
+  local title, pid
+  for _ = 1, 300 do
+    local w = front()
+    if w and stem(w.program) == name and type(w.title) == "string" and not w.title:find("%%c") then
+      title, pid = w.title, w.pid
+      break
+    end
+    sys.sleep(math.max(1, tick_hz // 10))
+  end
+  local mark = "CLIP ready " .. name .. " " .. (title or "-")
+  print(mark)
+  if title then
+    local paste = "wm: edit paste -> " .. title .. ": "
+    for _ = 1, 240 do
+      local log = sys.log(65536) or ""
+      local at = last(log, mark)
+      local p = at and log:find(paste, at, true)
+      if p then
+        local said = log:sub(p + #paste, p + #paste + 3)
+        if said ~= "sent" then break end
+        local answered = false
+        for _, a in ipairs(ANSWERS) do
+          if log:find(a, p, true) then answered = true end
+        end
+        if answered then break end
+      end
+      sys.sleep(math.max(1, tick_hz // 4))
+    end
+    if pid then
+      pcall(fs.send, "/Running/wm", { type = "end_process", pid = pid })
+    end
+  end
 end
 print("CLIP done")
 '''
@@ -105,10 +200,11 @@ ANSWER = re.compile(r"^(ui: edit (\w+) in .*?: (done|notice)"
                     r"|mail: edit (\w+))", re.M)
 
 
-def check_app(guest, name, mark, fails):
-    """The four keys pressed in `name`'s window, and each answered."""
+def check_app(guest, name, title, fails):
+    """The four keys pressed in `name`'s window, called `title`, and each
+    answered."""
     said = 0
-    target = None
+    target = title
 
     for key, kind in KINDS:
         start = len(guest.seen)
@@ -152,9 +248,9 @@ def check_app(guest, name, mark, fails):
             fails.append(f"{name}: {key} went to {wm_said.group(2)}, not the window opened")
             continue
 
-        # All four go to one window: a key that reached another means the
-        # next application was opened under this one's checks.
-        target = target or wm_said.group(2)
+        # All four go to the window that was in front when they were
+        # pressed: a key that reached another went to a window that was not
+        # the application's, or that opened after it was pressed.
         if wm_said.group(2) != target:
             fails.append(f"{name}: {key} went to {wm_said.group(2)!r}, the others to {target!r}")
             continue
@@ -175,7 +271,9 @@ def main():
     every = applications()
     mine = every[part - 1::PARTS]
     apps = ", ".join('"%s"' % n for n in mine)
-    script = " ".join(line.strip() for line in (SCRIPT % apps).splitlines() if line.strip())
+    args = ", ".join('["%s"] = "%s"' % (n, ARGS[n]) for n in mine if n in ARGS)
+    script = " ".join(line.strip() for line in (SCRIPT % (apps, args)).splitlines()
+                      if line.strip())
 
     guest = R.Guest(image, 300)
     fails = []
@@ -183,7 +281,7 @@ def main():
     seen_apps = 0
 
     try:
-        guest.wait_for_line("kosmos> ", "the prompt")
+        guest.wait_for("kosmos> ", "the prompt")
         guest.type('D = ""')
         for at in range(0, len(script), 400):
             guest.type('D = D .. [=[%s]=]' % script[at:at + 400])
@@ -202,9 +300,10 @@ def main():
         ready = re.compile(r"^CLIP ready (\S+) ([^\r\n]*)", re.M)
         done = re.compile(r"^CLIP done\r?$", re.M)
         at = len(guest.seen)
-        # The guest gives each application 17.5 s (the two sleeps above) plus
-        # however long it takes to open, so the limit is counted from the part.
-        end = time.monotonic() + 60 + 25 * len(mine)
+        # The guest waits up to 30 s for each window to come to the front and
+        # moves on as soon as its keys are routed, so the limit, counted from
+        # the part, only matters when something never comes.
+        end = time.monotonic() + 60 + 45 * len(mine)
 
         while time.monotonic() < end:
             guest._read_available()
@@ -212,7 +311,10 @@ def main():
             if m:
                 at = m.end()
                 seen_apps += 1
-                passed += check_app(guest, m.group(1), at, fails)
+                if m.group(2).strip() == "-":
+                    fails.append(f"{m.group(1)}: its window never came to the front")
+                    continue
+                passed += check_app(guest, m.group(1), m.group(2).strip(), fails)
                 continue
             if done.search(guest.seen, at):
                 break
