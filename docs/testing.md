@@ -49493,3 +49493,40 @@ its `made-by`, and `gate.py` counts only its own checkout's;
 Suites: `host`, `x86-jetski`, `x86-jetski-session`, `x86-mail-12`,
 `x86-weather` and `x86-ide`, 207 s, every one passed (five lanes'
 directories reported, which is what the last paragraph fixes).
+
+## 18.1201 The tour, and the Screen Recorder at any width (0.12.297)
+
+**The website made simple, with a film** (Diego: "We will rework the website
+today with a much simpler web and instead of several screenshots we will do
+a video record of kosmos of how it works"): `docs/website.md` and its
+mockup `docs/website.html`, agreed the same day - one page and the book's,
+the film first, "Digital Lemonade" under it until a track made in Groove
+replaces it, the MP4 in the site.
+
+**The recorder at the M700's 1720 by 1440 recorded nothing**: "the film was
+not kept: no frame was recorded". `minih264e` built with SSE2 refuses a
+plane whose stride is not a multiple of 8 (`check_parameters_align`), and
+the colour planes' stride was half the width, 860; QEMU's 1920 gives 960.
+The Record Kit's strides are now padded to 16 and 8. `test_record.c` records
+three frames at 1720 by 1440, 1366 by 768 and 1100 by 620: with the old
+strides all three fail, "the encoder refused a frame", and with the new
+they pass, 41 checks with FFmpeg reading the films back. `record-screen`
+says why a recording ended when its film is not kept.
+
+**`tour`** (Diego: "What if we program a script in Lua which opens programs
+one by one and showcase and we record them", "This way we can repeat the
+video over and over", "And keep tweak it"): a program that runs a list of
+scenes - `show.open`, `press`, `type`, `wait`, `close_all`, on
+`automate.lua`, which now gives `program_for` - and with `record` films
+them with `record-screen`, each scene's start beside the film as
+`<film>.txt`. A tour of one's own is a file named on the line.
+`tools/site_film.py` runs it on a machine over Telnet, fetches the film and
+puts the titles and the music on it with ffmpeg. The new `x86-tour`, 9
+checks in 24 s: a tour of two scenes from a file, filmed, its scenes in
+order with times that match the film, the film kept, and the website's
+tour loading as Lua; `KOSMOS_TOUR_BREAK=nomarks` fails. Its first runs
+found the tour taking `record /Temporary/t.lua` as one word when the window
+manager started it - split as `record-screen` splits its own - and three
+faults of the suite's own (a prefix, the guest's echo, a carriage return).
+
+Suites: `x86-tour`, `x86-record-screen` and `host`, every one passed.

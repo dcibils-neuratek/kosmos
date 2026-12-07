@@ -1,0 +1,180 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosmos</title>
+<meta name="description" content="Kosmos is an operating system built from the kernel up by one person: its own kernel, its own desktop and its own applications, made to feel instant. Free and open, under the MIT licence.">
+<meta name="theme-color" content="#070b18">
+<meta property="og:title" content="Kosmos, an operating system built from the kernel up">
+<meta property="og:description" content="Its own kernel, its own desktop, its own applications - a web browser, music, films, 3D - built by one person to feel instant.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="../website/brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="../website/style.css?v=0.12.187n">
+<script>document.documentElement.className = "js";</script>
+<script src="../website/site.js?v=0.12.187n" defer></script>
+</head>
+<body class="home">
+<style>
+  /* Mockup only: the film's frame and the note bar. */
+  .mock-note { background:#ffe9a8; color:#3a2c00; font:500 14px/1.4 "Schibsted Grotesk",sans-serif; padding:10px 20px; text-align:center; }
+  .film { position:relative; margin:0; }
+  .film .bezel { position:relative; }
+  .film video, .film img { display:block; width:100%; height:auto; border-radius:10px; }
+  .play { position:absolute; inset:0; display:grid; place-items:center; }
+  .play span { width:88px; height:88px; border-radius:50%; background:rgba(255,255,255,.92); box-shadow:0 10px 30px rgba(0,0,0,.35); display:grid; place-items:center; }
+  .play span::before { content:""; border-style:solid; border-width:16px 0 16px 26px; border-color:transparent transparent transparent #0b1226; margin-left:6px; }
+  .film .time { position:absolute; right:14px; bottom:12px; background:rgba(7,11,24,.75); color:#fff; font:500 13px "Schibsted Grotesk",sans-serif; padding:3px 8px; border-radius:6px; }
+  .chapters { display:flex; flex-wrap:wrap; gap:8px 18px; list-style:none; padding:0; margin:14px 0 0; font:400 14px/1.4 "Schibsted Grotesk",sans-serif; color:rgba(255,255,255,.75); }
+  .chapters b { color:#fff; font-weight:600; margin-right:6px; font-variant-numeric:tabular-nums; }
+  .simple-hero .wrap { display:block; max-width:1080px; }
+  .simple-hero .night-text { max-width:720px; margin:0 auto 36px; text-align:center; }
+  .simple-hero .actions { justify-content:center; }
+  .simple-hero h1 { font-size:clamp(34px,4.2vw,56px); line-height:1.05; }
+  .simple-hero h1 span { display:inline; font-size:inherit; }
+  .simple-hero { padding-top:56px; }
+  .about { display:grid; grid-template-columns:96px minmax(0,1fr); gap:24px; align-items:start; max-width:760px; }
+  .about img { width:96px; height:96px; border-radius:50%; object-fit:cover; }
+</style>
+<div class="mock-note">Mockup, 7 December 2026: the website made simple - one page, the film first. Not the live site.</div>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head on-night">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="../website/brand/kosmos-lockup-night.svg" alt="Kosmos, home" width="110" height="30"></a>
+    <nav class="nav" aria-label="Site">
+      <ul>
+        <li><a href="#run">Run it</a></li>
+        <li><a href="#">The book</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+
+<section class="night simple-hero" aria-labelledby="what-h">
+  <canvas class="stars" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <div class="night-text">
+      <h1 id="what-h"><span class="h1-the">The</span> Kosmos <span class="h1-sub">Operating System</span></h1>
+      <p class="lede">I'm building a new operating system from scratch, inspired by BeOS, QNX and macOS. Its own kernel, its own desktop and its own applications, made to feel instant.</p>
+    </div>
+    <figure class="film">
+      <div class="bezel">
+        <img src="../website/images/scenes/desktop.jpg" width="1920" height="1080" alt="The first frame of the film: the Kosmos desktop.">
+        <div class="play" aria-hidden="true"><span></span></div>
+        <span class="time">2:00</span>
+      </div>
+      <ul class="chapters" aria-label="In the film">
+        <li><b>0:00</b>The desktop</li>
+        <li><b>0:30</b>The web, in JetSki</li>
+        <li><b>0:50</b>Music and films</li>
+        <li><b>1:10</b>Files in Tracker</li>
+        <li><b>1:25</b>Writing</li>
+        <li><b>1:40</b>Under the hood</li>
+      </ul>
+    </figure>
+    <div class="actions" style="margin-top:36px">
+      <a class="btn bright" href="#run">Run it yourself</a>
+      <a class="btn ghost-night" href="#">Read the book</a>
+    </div>
+  </div>
+</section>
+
+<section class="section facts" aria-label="What it is made of">
+  <div class="wrap">
+    <ul class="three">
+      <li><b>Its own kernel</b><span>Nebula is a small kernel. Drivers and services are separate programs, so if one crashes, the rest keep working.</span></li>
+      <li><b>Its own desktop</b><span>Astra has windows, a dock, a launcher and several looks. Kosmos draws all of it itself.</span></li>
+      <li><b>Its own applications</b><span>A web browser, music, video, 3D, mail, maps, a word processor, an assistant, and tools to make your own.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="section tint" id="run" aria-labelledby="run-h">
+  <div class="wrap">
+    <div class="section-head">
+      <h2 id="run-h">How to run it</h2>
+      <p>You can run it in a window on a Mac or a Windows PC with QEMU, a free program that emulates a PC. Or you can run it on a real PC from a USB stick. Each one is the full system: desktop, browser, music and video.</p>
+    </div>
+
+    <div class="runways" data-tabs>
+      <div class="way-tabs" role="tablist" aria-label="Where to run Kosmos">
+        <button type="button" role="tab" id="t-mac" aria-controls="p-mac" aria-selected="true">On a Mac</button>
+        <button type="button" role="tab" id="t-win" aria-controls="p-win" aria-selected="false" tabindex="-1">On Windows</button>
+        <button type="button" role="tab" id="t-usb" aria-controls="p-usb" aria-selected="false" tabindex="-1">On a PC, from a USB stick</button>
+      </div>
+
+      <div class="way-panel" role="tabpanel" id="p-mac" aria-labelledby="t-mac">
+        <p class="way-note">In Terminal. Get QEMU from <a href="https://brew.sh">Homebrew</a>. On an Apple silicon Mac it emulates a PC, so it's slower than real hardware, but quick enough to use.</p>
+        <ol class="steps">
+          <li><span>Install QEMU</span>
+<pre><code>brew install qemu</code></pre></li>
+          <li><span>Download Kosmos 0.12.187</span>
+<pre><code>mkdir -p ~/Kosmos-0.12.187 &amp;&amp; cd ~/Kosmos-0.12.187 &amp;&amp; for f in kosmos-0.12.187-x86_64.bin kosmos-0.12.187-home.img.gz run-kosmos-x86.sh SHA256SUMS; do curl -LO https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.187/$f; done</code></pre></li>
+          <li><span>Check it and unpack the disk</span>
+<pre><code>shasum -a 256 -c SHA256SUMS --ignore-missing &amp;&amp; gunzip kosmos-0.12.187-home.img.gz</code></pre></li>
+          <li><span>Start it</span>
+<pre><code>sh run-kosmos-x86.sh</code></pre></li>
+        </ol>
+      </div>
+
+      <div class="way-panel" role="tabpanel" id="p-win" aria-labelledby="t-win" hidden>
+        <p class="way-note">In PowerShell, on 64-bit Windows 10 or 11. Installing QEMU asks for admin permission once. The first time you start it, it checks the downloads and unpacks the disk.</p>
+        <ol class="steps">
+          <li><span>Install QEMU</span>
+<pre><code>winget install --id SoftwareFreedomConservancy.QEMU --exact</code></pre></li>
+          <li><span>Download Kosmos 0.12.187</span>
+<pre><code>mkdir $HOME\Kosmos-0.12.187; cd $HOME\Kosmos-0.12.187; foreach ($f in "kosmos-0.12.187-x86_64.bin", "kosmos-0.12.187-home.img.gz", "run-kosmos-x86.ps1", "SHA256SUMS") { curl.exe -LO "https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.187/$f" }</code></pre></li>
+          <li><span>Start it</span>
+<pre><code>powershell -ExecutionPolicy Bypass -File .\run-kosmos-x86.ps1</code></pre></li>
+        </ol>
+      </div>
+
+      <div class="way-panel" role="tabpanel" id="p-usb" aria-labelledby="t-usb" hidden>
+        <p class="way-note">For a 64-bit PC with UEFI and a USB stick of 4 GB or more. Writing the image erases the stick. Kosmos has booted this way on a ThinkPad T14, a ThinkCentre M700 and a Mac Pro 2013. Other PCs may be missing a driver.</p>
+        <ol class="steps">
+          <li><span>Download the stick's image</span>
+<p class="step-text"><a class="btn" href="https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.187/kosmos-usb-0.12.187.img.gz">kosmos-usb-0.12.187.img.gz</a></p></li>
+          <li><span>Write it to the stick</span>
+<p class="step-text">Use <a href="https://etcher.balena.io">balenaEtcher</a> on a Mac, Windows or Linux. Choose <b>Flash from file</b>, pick the image as it downloaded, then pick the stick. Etcher checks the stick when it's done.</p></li>
+          <li><span>Boot the PC from it</span>
+<p class="step-text">Turn off Secure Boot in the firmware settings. Then open the boot menu (F12 on a Lenovo, hold Option at a Mac's startup sound) and pick the stick. The desktop starts on its own.</p></li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="needs" aria-labelledby="needs-h">
+      <h3 id="needs-h">What your computer needs</h3>
+      <dl>
+        <div><dt>On a Mac or Windows</dt><dd>A Mac (Apple silicon or Intel) or 64-bit Windows 10 or 11, with 8 GB of memory. Kosmos uses 4 GB of it, four cores and about 2 GB of disk space.</dd></div>
+        <div><dt>On a PC of its own</dt><dd>Any 64-bit PC with UEFI, with Secure Boot turned off, and a USB stick of 4 GB or more. The PCs it has run on had 8 GB of memory or more.</dd></div>
+        <div><dt>For Linux sandboxes</dt><dd>A PC with Intel VT-x, and 2 GB of memory free for Linux.</dd></div>
+      </dl>
+    </div>
+
+    <p class="more"><a href="#">Building Kosmos from its source, in the book</a></p>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="me-h">
+  <div class="wrap">
+    <div class="about">
+      <img src="../website/images/diego-cibils.jpg" alt="Diego Cibils">
+      <div>
+        <h2 id="me-h">Who makes it</h2>
+        <p>I'm Diego Cibils. I've wanted to build an operating system since 1990, and Kosmos is that system. It's free and open source, under the MIT licence. The whole story, and every part of how it works, is in the book.</p>
+        <p class="more"><a href="#">The Kosmos Book</a> · <a href="https://github.com/dcibils-neuratek/kosmos">The source on GitHub</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+<footer class="site-foot"><div class="wrap"><p>Kosmos. MIT licence.</p></div></footer>
+</body>
+</html>

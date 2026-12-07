@@ -570,4 +570,8 @@ function auto.run(program, argument)
   return true
 end
 
+-- What a name opens: for a caller that starts it with an argument of its
+-- own (`tour`'s page or folder) and waits for it with `auto.wait_for`.
+auto.program_for = program_for
+
 return auto

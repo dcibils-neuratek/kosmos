@@ -1,3 +1,9 @@
+0.12.297  7 December 2026
+new Tour: Kosmos shows itself, and films it
+    tour opens applications one after another and shows each, and tour record films it with the Screen Recorder, writing when each scene began beside the film. A tour is a short list of scenes in Lua, so you can copy it, change it and film it again.
+better Screen Recorder: Records screens of any width
+    A screen whose width is not a multiple of 32, such as 1720, 1366 or 1100 pixels, recorded nothing before. When a recording keeps nothing, the recorder now says why.
+
 0.12.296  7 December 2026
 better JetSki: Save Image from a picture's right-click
     Right-click a picture and choose Save Image, or a link and choose Download Linked File. The file goes to your Downloads folder and shows in the downloads panel like any other download.

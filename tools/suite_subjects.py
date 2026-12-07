@@ -534,6 +534,9 @@ suite("x86-record-screen", "app",
       ["program:record-screen", "lib:recording.lua", "kit:record", "kit:media", "lib:video.lua",
        "program:screenshot"],
       "run_record_screen.py: five seconds of the screen to /Home/Captures beside a screenshot; read and decoded")
+suite("x86-tour", "app",
+      ["program:tour", "lib:automate.lua", "program:record-screen"],
+      "run_tour.py: a two-scene tour filmed by tour record; its scenes' times beside the film")
 
 # ---------------------------------------------------------------------------
 # Applications.

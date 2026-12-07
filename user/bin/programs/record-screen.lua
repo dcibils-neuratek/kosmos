@@ -267,7 +267,9 @@ if bytes then
     body = (path:match("([^/]+)$") or path) .. " in Captures - press to open it",
     open = path }
 else
-  said("the film was not kept: " .. tostring(why))
+  -- Why the recording ended too: "no frame was recorded" alone hid the
+  -- encoder refusing the M700's first frame (7 December 2026).
+  said("the film was not kept: " .. tostring(why) .. " (" .. tostring(reason) .. ")")
 end
 
 if asker then

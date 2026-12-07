@@ -207,6 +207,33 @@ static void encoder_params(H264E_create_param_t *p, unsigned width,
     p->enableNEON = 1;
 }
 
+/*
+ * **The planes' strides are multiples of 16 and 8**, whatever the width.
+ * With SSE2 or NEON the encoder refuses a plane whose start or stride is
+ * not a multiple of 8 (`check_parameters_align`), and a chroma plane's
+ * stride is half the width: 960 at 1920 wide, which passed, and 860 at the
+ * M700's 1720, which refused the very first frame - "no frame was
+ * recorded" (Diego's film for the website, 7 December 2026). So a row of Y
+ * is the width rounded up to 16, a row of U or V half of that, and the
+ * columns past the width are padding the encoder never shows.
+ */
+static unsigned luma_stride(unsigned width) { return (width + 15u) & ~15u; }
+
+static size_t planes_bytes(unsigned width, unsigned height)
+{
+    return (size_t)luma_stride(width) * height * 3u / 2u;
+}
+
+static uint8_t *plane_u(const struct recorder *r)
+{
+    return r->planes + (size_t)r->y_stride * r->height;
+}
+
+static uint8_t *plane_v(const struct recorder *r)
+{
+    return plane_u(r) + (size_t)r->uv_stride * (r->height / 2u);
+}
+
 size_t recorder_work_bytes(unsigned width, unsigned height)
 {
     H264E_create_param_t p;
@@ -225,7 +252,7 @@ size_t recorder_work_bytes(unsigned width, unsigned height)
 
     return align_up(sizeof(struct recorder)) + align_up((size_t)persist)
          + align_up((size_t)scratch)
-         + align_up((size_t)width * height * 3u / 2u) + ARENA_BYTES;
+         + align_up(planes_bytes(width, height)) + ARENA_BYTES;
 }
 
 struct recorder *recorder_open(void *work, size_t work_bytes, uint8_t *out,
@@ -265,15 +292,15 @@ struct recorder *recorder_open(void *work, size_t work_bytes, uint8_t *out,
     r->scratch = (H264E_scratch_t *)(void *)at;
     at += align_up((size_t)scratch);
     r->planes = at;
-    at += align_up((size_t)width * height * 3u / 2u);
+    at += align_up(planes_bytes(width, height));
     r->arena = at;
     r->arena_top = ARENA_NONE;
 
     r->width = width;
     r->height = height;
     r->fps = fps;
-    r->y_stride = width;
-    r->uv_stride = width / 2u;
+    r->y_stride = luma_stride(width);
+    r->uv_stride = r->y_stride / 2u;
     r->out = out;
     r->out_bytes = out_bytes;
 
@@ -336,8 +363,8 @@ static bool encode_planes(struct recorder *r, uint64_t time_us,
     size_t at = 0;
 
     io.yuv[0] = r->planes;
-    io.yuv[1] = r->planes + (size_t)r->width * r->height;
-    io.yuv[2] = r->planes + (size_t)r->width * r->height * 5u / 4u;
+    io.yuv[1] = plane_u(r);
+    io.yuv[2] = plane_v(r);
     io.stride[0] = (int)r->y_stride;
     io.stride[1] = (int)r->uv_stride;
     io.stride[2] = (int)r->uv_stride;
@@ -389,8 +416,7 @@ bool recorder_yuy2(struct recorder *r, const uint8_t *yuy2, uint64_t time_us,
         return false;
     }
 
-    gfx_yuy2_i420(r->planes, r->planes + (size_t)r->width * r->height,
-                  r->planes + (size_t)r->width * r->height * 5u / 4u,
+    gfx_yuy2_i420(r->planes, plane_u(r), plane_v(r),
                   r->y_stride, r->uv_stride, yuy2, r->width, r->height);
 
     return encode_planes(r, time_us, why);
@@ -465,8 +491,7 @@ bool recorder_bgra(struct recorder *r, const uint32_t *pixels,
         unsigned x, y, w, h;
 
         if (plane_rect(r, scale, &rects[i], &x, &y, &w, &h)) {
-            gfx_bgra_i420(r->planes, r->planes + (size_t)r->width * r->height,
-                          r->planes + (size_t)r->width * r->height * 5u / 4u,
+            gfx_bgra_i420(r->planes, plane_u(r), plane_v(r),
                           r->y_stride, r->uv_stride, pixels, pitch, x, y, w,
                           h, scale == 2u, r->height >= 720u);
         }

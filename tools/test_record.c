@@ -533,6 +533,49 @@ static void screen_checks(int ff)
         free(out);
     }
 
+    /* **A width whose half is not a multiple of 8** - the M700's 1720 by
+     * 1440, where the chroma planes' stride was 860 and the encoder, built
+     * with SSE2, refused the first frame: the film for the website recorded
+     * nothing (7 December 2026). Three frames go in, at every such width
+     * the screens here have, and the file is read back by FFmpeg where it
+     * is here. */
+    {
+        static const unsigned sizes[][2] = { { 1720, 1440 }, { 1366, 768 }, { 1100, 620 } };
+        unsigned s;
+
+        for (s = 0; s < sizeof(sizes) / sizeof(sizes[0]); s++) {
+            unsigned w = sizes[s][0], h = sizes[s][1], f, made = 0;
+            size_t wb = recorder_work_bytes(w, h), ob = 16u << 20;
+            void *work = malloc(wb);
+            uint8_t *out = malloc(ob);
+            uint32_t *screen = malloc((size_t)w * h * 4u);
+            const char *why = "";
+            struct recorder *r = recorder_open(work, wb, out, ob, w, h, 30, &why);
+            char say[160];
+
+            for (f = 0; r && f < (unsigned)w * h; f++) {
+                screen[f] = 0xff000000u | (f * 2654435761u >> 8);
+            }
+
+            for (f = 0; r && f < 3; f++) {
+                screen[f * 977u] ^= 0x00ffffffu;
+                if (recorder_bgra(r, screen, w * 4u, w, h, NULL, 0,
+                                  (uint64_t)f * 33333u, &why)) {
+                    made++;
+                }
+            }
+
+            snprintf(say, sizeof(say), "%u by %u records its frames (%u of 3: %s)",
+                     w, h, made, made == 3 ? "ok" : why);
+            check(r != NULL && made == 3, say);
+
+            if (r) (void)recorder_close(r, &why);
+            free(screen);
+            free(work);
+            free(out);
+        }
+    }
+
     free(a);
     free(b);
     free(p1);

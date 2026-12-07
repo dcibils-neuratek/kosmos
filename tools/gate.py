@@ -913,6 +913,10 @@ SUITES = [
     # whole gate is for now.
     Suite("x86-record-screen", ["python3", "tools/run_record_screen.py", X86,
                                 "build/user-x86_64-test/apps"], x86=True),
+    # **The tour** (`docs/website.md`): a tour of two scenes filmed by
+    # `tour record`, its scenes' times beside the film - how the website's
+    # film is made, again for every release.
+    Suite("x86-tour", ["python3", "tools/run_tour.py", X86], x86=True),
 
     # **System Monitor on AArch64** - what `arm-sysapps` held of Processes
     # and Monitor until `docs/sysmonitor.md` S9 retired Process Viewer:
