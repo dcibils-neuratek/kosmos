@@ -49561,3 +49561,29 @@ The whole gate: 3 of 229 failed - `x86-vpn` (no route through the
 tunnel), `x86-photos` (full screen's corner) and `x86-player` (a tone
 break 0.17 s in) - and `x86-usb-3` said it was starved; all four passed
 alone, 299 s.
+
+## 18.1203 Two Groove demos, Chillout and Warehouse (0.12.299)
+
+Diego, 7 December 2026: "Let's make a nice chillout track in groove and a
+more techno track in Groove and save them as demo tracks". Both are Lua in
+`user/lib/groove/demos.lua`, built from the presets and kits Groove ships,
+so the menu, the flags and Export reach them as they reach Techno and House.
+
+**Chillout**: 88 bpm with 0.12 swing on the 808 deep kit, Fmaj7 - Em7 - Dm7 -
+Cmaj7, a sub bass, House keys on the offbeats, a warm pad, a plucked
+arpeggio through the delay, strings and a square-lead theme; six scenes
+chained over 64 bars, 178.5 s with the tails. **Warehouse**: 136 bpm in C
+minor on the industrial kit, a rolling bass between the kicks, a climbing
+Acid 303 line, dub stabs, a Reese under the drop, a dark pad and a riser for
+the break; seven scenes over 80 bars, 145.2 s.
+
+**Listened to on the Mac before any machine.** `tools/groove_render.lua`
+runs a demo through `build/host/test_synth`, the Synth Kit's own C engine,
+thirty seconds at a time: the harness keeps a minute, so `synth.clear()`
+empties the capture and `synth.dump(path, true)` appends. Peaks 0.751 and
+0.906, mean -15.6 dB and -10.1 dB; an MP3 of each went to Diego.
+
+**Held**: `test_groove.lua`'s demo loop takes all four, so each is checked
+to count its bars, last its bars at its tempo, peak between 0.1 and 1 and
+still be playing twenty seconds in. `host`: 414 checks pass.
+

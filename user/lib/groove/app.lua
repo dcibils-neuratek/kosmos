@@ -312,6 +312,8 @@ local function menuItems()
     return {
       { label = "Techno", act = function() E.setSong(Demos.techno()); say("Techno demo loaded") end },
       { label = "House", act = function() E.setSong(Demos.house()); say("House demo loaded") end },
+      { label = "Chillout", act = function() E.setSong(Demos.chillout()); say("Chillout demo loaded") end },
+      { label = "Warehouse", act = function() E.setSong(Demos.warehouse()); say("Warehouse demo loaded") end },
     }
   end
   local s = app.sizing or {}

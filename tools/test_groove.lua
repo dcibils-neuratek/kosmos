@@ -149,7 +149,7 @@ check(drums == 32, "presets.lua has " .. drums .. " drums, not four kits of eigh
 ---------------------------------------------------------------- the demos
 local RATE = 44100
 
-for _, name in ipairs({ "techno", "house" }) do
+for _, name in ipairs({ "techno", "house", "chillout", "warehouse" }) do
   local song = Demos[name]()
   E.song = song
   local secs, bars = E.songSeconds()
@@ -334,6 +334,6 @@ if failed > 0 then
 end
 
 print(("PASS: %d checks on Groove's Lua (every knob and drum the same in presets.lua and the kit, "
-       .. "both demos playing their length, a project saved as text and read back as values, "
+       .. "every demo playing its length, a project saved as text and read back as values, "
        .. "the old form still read and never run, six things that are not a project refused, "
        .. "a lane's resting value, MIDI ports and the Launchkey's DAW mode)"):format(passed))

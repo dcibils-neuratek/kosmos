@@ -26,7 +26,12 @@
  *   synth.sum()                    every sample added, for sameness
  *   synth.state()                  playing, step, chain position, finished,
  *                                  the scene launched last
- *   synth.dump(path)               the capture as doubles, left and right
+ *   synth.dump(path, append)       the capture as doubles, left and right;
+ *                                  added to the file's end when `append`
+ *   synth.clear()                  the capture emptied, the engine left as
+ *                                  it is: a song longer than the capture
+ *                                  rendered a minute at a time
+ *                                  (`tools/groove_render.lua`)
  *   synth.target(name)             a target's range, as the engine has it
  *   synth.value(name)              its value in the song the engine has
  *   synth.kit(k, row)              a drum of a kit, as the C has it
@@ -277,7 +282,7 @@ static int l_kit(lua_State *L)
 
 static int l_dump(lua_State *L)
 {
-    FILE *f = fopen(luaL_checkstring(L, 1), "wb");
+    FILE *f = fopen(luaL_checkstring(L, 1), lua_toboolean(L, 2) ? "ab" : "wb");
 
     if (f == NULL) return luaL_error(L, "cannot write %s", lua_tostring(L, 1));
 
@@ -290,12 +295,19 @@ static int l_dump(lua_State *L)
     return 0;
 }
 
+static int l_clear(lua_State *L)
+{
+    (void)L;
+    captured = 0;
+    return 0;
+}
+
 static const luaL_Reg FUNCS[] = {
     { "reset", l_reset }, { "song", l_song }, { "play", l_play }, { "stop", l_stop }, { "mode", l_mode },
     { "launch_clip", l_launch_clip }, { "launch_scene", l_launch_scene },
     { "note_on", l_note_on }, { "note_off", l_note_off }, { "render", l_render },
     { "onset", l_onset }, { "peak", l_peak }, { "crossings", l_crossings },
-    { "sum", l_sum }, { "state", l_state }, { "dump", l_dump },
+    { "sum", l_sum }, { "state", l_state }, { "dump", l_dump }, { "clear", l_clear },
     { "target", l_target }, { "value", l_value }, { "kit", l_kit }, { NULL, NULL },
 };
 

@@ -19,6 +19,8 @@
 --
 --   groove              the techno demo, ready to play
 --   groove --house      the house demo
+--   groove --chillout   the chillout demo
+--   groove --warehouse  the warehouse demo
 --   groove --open       the saved project
 --   groove --play       and playing, which is how `make shot` pictures it
 --   groove --size 2560x1440   a window that size; `--size full` the whole
@@ -192,6 +194,8 @@ place_lights()
 app.onTitle = function(x, y) win:take_hold(x, y) end
 
 if want["--house"] then E.setSong(Demos.house()) end
+if want["--chillout"] then E.setSong(Demos.chillout()) end
+if want["--warehouse"] then E.setSong(Demos.warehouse()) end
 if want["--open"] then app.open() end
 
 local out, why = audio.open("Groove", 8)
