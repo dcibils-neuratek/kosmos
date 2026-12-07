@@ -455,6 +455,10 @@ local APPLY = {
     return fs.send("/Running/wm", { type = "theme", shadow = on })
   end,
 
+  dock_shadow = function(on)
+    return fs.send("/Running/wm", { type = "theme", dock_shadow = on })
+  end,
+
   -- Transparency (A4): the window manager works the glass out of it and
   -- hands every window the palette, the Deskbar's pill among them.
   transparency = function(kind)

@@ -92,21 +92,6 @@ void gfx_draw_text(struct surface *s, int face, long x, long y,
                    uint32_t fg, const uint32_t *bg);
 
 /*
- * All of `src` into [dx, dx+dw) by [dy, dy+dh) of `dst`, smoothed when it is
- * scaled, over what is there by the picture's own alpha, and nothing outside
- * [cx0, cx1) by [cy0, cy1) - a page's picture at its box's size (`roadmap.md`
- * 6zz j4, j5). The same scaler as `stretch`.
- */
-void gfx_draw_stretch(struct surface *dst, const struct surface *src,
-                      long dx, long dy, long dw, long dh,
-                      long cx0, long cy0, long cx1, long cy1);
-
-/* How wide and tall a surface is - for a caller in C that is handed one
- * and needs to know whether drawing it at a size scales it. */
-void gfx_draw_size(const struct surface *s, unsigned *width,
-                   unsigned *height);
-
-/*
  * **A path, for a kit that draws shapes** (`path.h`, `docs/maps.md` M1):
  * begun over [x0, x1) by [y0, y1) of `s` - cut to it - then given rings
  * and lines through `gfx_path_ring` and `gfx_path_stroke`, then blended in
@@ -135,14 +120,5 @@ int  gfx_draw_ascent(int face);
 void gfx_draw_i420(struct surface *s, const uint8_t *const plane[3],
                    const int stride[3], unsigned width, unsigned height,
                    bool bt709, bool full_range);
-
-/*
- * The faces off the disk a lookup from C wanted and could not have - a
- * page's text measured by NetSurf, which has no Lua state to load with -
- * loaded now (`gfx.c`, `fallback_for`). True when a face was tried - it
- * arrived, or is not on the disk and the next one will be wanted - and what
- * was measured without it should be measured again.
- */
-bool gfx_fonts_load(struct lua_State *L);
 
 #endif /* KOSMOS_GFX_DRAW_H */

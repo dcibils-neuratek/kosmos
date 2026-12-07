@@ -209,6 +209,11 @@ FOLLOW = ('local on = args == "on"\n'
           'fs.send("/Running/wm", { type = "keys", focus_follows = on, focus_delay_ms = 250 })\n')
 # Appearance's Transparency (A4), as Preferences tells it.
 CLEAR = ('print("CLEAR", fs.send("/Running/wm", { type = "theme", transparency = args }).ok)\n')
+# Appearance's Dock Shadow, with Windows' Drop shadows on beneath it, as
+# Preferences tells them; "off" puts both back as the harness boots.
+DSHADOW = ('local on = args == "on"\n'
+           'fs.send("/Running/wm", { type = "theme", shadow = on })\n'
+           'print("DSHADOW", fs.send("/Running/wm", { type = "theme", dock_shadow = on }).ok)\n')
 
 
 def room(session):
@@ -275,6 +280,7 @@ def main():
         session.put(PREFS.encode(), "/Temporary/prefs.lua")
         session.put(CLOSE.encode(), "/Temporary/close.lua")
         session.put(CLEAR.encode(), "/Temporary/clear.lua")
+        session.put(DSHADOW.encode(), "/Temporary/dshadow.lua")
         session.put(BEHIND.encode(), "/Temporary/behind.lua")
         said["look"] = session.run("/Temporary/look.lua").decode(errors="replace")
         width, height, _ = R.parse_ppm(guest.screendump())
@@ -550,6 +556,23 @@ def main():
             said["clear off"] = dock_at("off")
             said["clear tinted"] = dock_at("tinted")
             said["clear wallpaper"] = dock_at("wallpaper")
+
+            # **A shadow under the dock** (Diego, 6 December 2026: "yes but
+            # as an option"): with Appearance's Dock Shadow on, the desk just
+            # under the floating pill darker than with it off, and the same
+            # again once it is off. `KOSMOS_DOCK_BREAK=noshadow`, the control,
+            # never asks for it, and the check must fail.
+            def under_dock(kind):
+                mark_ = len(guest.seen)
+                ask = "off" if os.environ.get("KOSMOS_DOCK_BREAK") == "noshadow" else kind
+                session.run("/Temporary/dshadow.lua %s" % ask)
+                maybe("wm: dock shadow ", "the dock's shadow", mark_)
+                time.sleep(1.5)
+                _, _, at_ = R.pixel_reader(guest.screendump())
+                row = [at_(x, dy + dh + 3) for x in range(dx + dw // 4, dx + dw * 3 // 4, 7)]
+                return sum(sum(c) for c in row) / max(1, len(row))
+
+            said["dock shadow"] = (under_dock("off"), under_dock("on"), under_dock("off"))
 
             mark = len(guest.seen)
             session.run("/Temporary/prefs.lua")
@@ -1442,6 +1465,12 @@ def main():
         elif not (c0[2] is not None and c0[2] == ct[2] == cw[2]):
             fails.append("the dock's icon changed with the Transparency: %r %r %r"
                          % (c0[2], ct[2], cw[2]))
+
+        ds = said.get("dock shadow")
+
+        if not ds or not (ds[1] < ds[0] - 6 and ds[1] < ds[2] - 6):
+            fails.append("Appearance's Dock Shadow did not darken the desk under the floating dock "
+                         "(its brightness off, on, off again): %r" % (ds,))
 
         if said.get("follows on") is None or (said.get("followed") or "").strip() != "Calculator":
             fails.append("with focus following the pointer, resting on the Calculator behind the "

@@ -498,9 +498,6 @@ return out
   end
 
   function forget_message()
-    if message and message.page then message.page:close() end
-    if message and message.wide_band then message.wide_band:free() end
-
     message = nil
     band_for = nil
     -- Where a message's buttons are is said again for the next one, even

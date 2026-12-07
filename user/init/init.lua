@@ -136,12 +136,19 @@ local function has_gpu(kind)
 end
 
 -- The image `path` names, and the plain one when that was a GPU's.
+--
+-- **`optional`** after a system image's name (`-- kosmos: image webkit
+-- optional`, Mail's): a machine without that image starts the program in
+-- the system's own, and the program finds out by the kit it cannot reach
+-- (`docs/mailweb.md`, *When there is no WebKit*). Without the word, a
+-- missing image is a program that does not start, as JetSki's is.
+--
 function IMAGES.named(ns, path)
   local source = ns.read(path)
 
   if type(source) ~= "string" then return nil end
 
-  local plain, chosen
+  local plain, chosen, optional
 
   for line in (source .. "\n"):gmatch("(.-)\n") do
     if line ~= "" and not line:match("^%-%-") then break end
@@ -151,15 +158,18 @@ function IMAGES.named(ns, path)
     if kind then
       if not chosen and IMAGES.GPUS[kind] and has_gpu(kind) then chosen = gpu_image end
     else
-      local name = line:match("^%-%-%s*kosmos:%s*image%s+(%S+)")
+      local name, rest = line:match("^%-%-%s*kosmos:%s*image%s+(%S+)%s*(.-)%s*$")
 
-      if name and not plain then plain = name end
+      if name and not plain then
+        plain = name
+        optional = rest == "optional"
+      end
     end
   end
 
   if chosen then return chosen, plain end
 
-  return plain
+  return plain, nil, optional
 end
 
 -- The image `file` holds, made the first time and kept: the region and its
@@ -241,7 +251,7 @@ end
 -- process's otherwise: the child's id, or nil and why. `pace` is
 -- `IMAGES.load`'s.
 function IMAGES.spawn(ns, path, role, caps, flags, pace)
-  local image, plain = IMAGES.named(ns, path)
+  local image, plain, optional = IMAGES.named(ns, path)
 
   if not image then
     local id, why = sys.spawn(role, caps, flags)
@@ -252,9 +262,21 @@ function IMAGES.spawn(ns, path, role, caps, flags, pace)
   local file = IMAGES.SYSTEM[image]
 
   if file then
-    local region, length = IMAGES.load(ns, file, pace)
+    local region, length
 
-    if not region then return nil, length end
+    if optional and not ns.getattr(file) then
+      IMAGES.say(("%s: %s is not here, so the system's own image"):format(path, file))
+    else
+      region, length = IMAGES.load(ns, file, pace)
+
+      if not region then return nil, length end
+    end
+
+    if not region then
+      local id, why = sys.spawn(role, caps, flags)
+
+      return id, id == nil and ("could not start a process for it: " .. tostring(why)) or nil
+    end
 
     local id, why = sys.spawn_image(region, length, role, caps, flags)
 

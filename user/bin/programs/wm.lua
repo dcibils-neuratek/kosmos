@@ -530,6 +530,8 @@ local function load_appearance()
 
   if saved.corner ~= nil then OUT.want_corner = saved.corner and true end
   if saved.shadow ~= nil then OUT.want_shadow = saved.shadow and true end
+  -- Appearance's Dock Shadow: the same shadow under the dock, off unless asked.
+  OUT.want_dock_shadow = saved.dock_shadow == true
 
   -- Appearance's Transparency (A4), before the look is applied below, so
   -- the look is worked out at it (`theme.transparent`).
@@ -1672,10 +1674,20 @@ do
   end
 end
 
+-- **Whether the dock casts the windows' shadow** (Appearance's Dock
+-- Shadow): a floating dock, when asked; a strip along the whole edge never,
+-- since its shadow would fall off the screen on one side.
+function OUT.dock_casts(win)
+  local dock = win.strip == "bottom" or win.strip == "left" or win.strip == "right"
+
+  return OUT.want_dock_shadow and dock and win.floating and not win.backdrop or false
+end
+
 function OUT.shadowed(win)
   local fx, fy, fw, fh = frame_of(win)
 
-  if win.kind == "menu" or win.backdrop or win.strip or win.fullscreen or win.tip then
+  if win.kind == "menu" or win.backdrop or win.fullscreen or win.tip
+     or (win.strip and not OUT.dock_casts(win)) then
     return fx, fy, fw, fh
   end
 
@@ -2895,6 +2907,7 @@ function OUT.describe()
       flags = flags | 4096
     end
     if framed then flags = flags | 4 | 8 end
+    if not framed and OUT.shadow > 0 and OUT.dock_casts(win) then flags = flags | 8 end
     if framed and win.headed and win ~= front then flags = flags | 16 end
 
     local can = resizable(win)
@@ -7943,6 +7956,12 @@ handlers.theme = function(req)
   if req.shadow ~= nil then
     OUT.want_shadow = req.shadow and true or false
     scale.outside()
+    add_damage(0, 0, W, H)
+  end
+
+  if req.dock_shadow ~= nil then
+    OUT.want_dock_shadow = req.dock_shadow and true or false
+    print("wm: dock shadow " .. tostring(OUT.want_dock_shadow))
     add_damage(0, 0, W, H)
   end
 

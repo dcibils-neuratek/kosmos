@@ -712,6 +712,11 @@ SUITES = [
     # R0 against the server (`docs/mailrework.md`): 10,000 messages served,
     # the window over them, and a composer's addresses from the worker.
     Suite("x86-mail-11", ["python3", "tools/run_mail.py", X86, "--part", "11"], x86=True),
+    # Its twelfth is a message drawn by WebKit (`docs/mailweb.md` W3-W6), the
+    # WebKit image on the disk as JetSki's suites put it: flex and grid and
+    # a `cid:` picture by their pixels, nothing fetched before Load
+    # Pictures, no script run, a link handed to JetSki.
+    Suite("x86-mail-12", ["python3", "tools/run_mail.py", X86, "--part", "12"], x86=True),
 
     # **smbfs connects, signed and sealed** (`docs/sharing.md` N2 and N4),
     # in one machine on ten Samba peers run as the user on this Mac: 3.1.1
@@ -890,8 +895,9 @@ SUITES = [
 
     # The old browser's two suites, `arm-`/`x86-browser-1` and `-2`, went with
     # it on 17 November 2026 (`roadmap.md`, *The old browser removed*); JetSki
-    # is held by `x86-jetski`, and the engine Mail still draws HTML with by
-    # the Mail suites, until Mail is on WebKit (`docs/mailweb.md` W6).
+    # is held by `x86-jetski`. NetSurf, the engine Mail drew HTML with after
+    # it, went on 6 December 2026, when Mail moved to WebKit
+    # (`docs/mailweb.md` W6); `x86-mail-12` holds Mail's WebKit pane.
 
     # **The camera recorded** (`roadmap.md` 6d 8f), on a machine of its own
     # with a disk, since the display harness's have none and a recording is

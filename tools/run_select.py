@@ -104,7 +104,7 @@ def main():
         raise R.Failure(f"waited {limit} s for {what}")
 
     try:
-        guest.wait_for_line("kosmos> ", "the prompt")
+        guest.wait_for("kosmos> ", "the prompt")
         guest.type('D = ""')
         for at in range(0, len(script), 400):
             guest.type('D = D .. [==[%s]==]' % script[at:at + 400])

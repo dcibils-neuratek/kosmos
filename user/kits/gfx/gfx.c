@@ -1202,10 +1202,9 @@ struct outline_font {
  * runtime hands it (`gfx.font_loader`), which reads the file into a region
  * and gives the bytes back through `gfx.font_fallback`. It is called only
  * where Lua already is - at `surface:text` and `gfx.measure`, before they
- * draw, and where the browser lays a page out - never from inside a glyph
- * lookup, which the browser reaches from NetSurf's C with no Lua state to
- * call with. A lookup that misses notes which face it wanted; the next
- * place with Lua loads it.
+ * draw - never from inside a glyph lookup, which may be reached from C
+ * with no Lua state to call with. A lookup that misses notes which face it
+ * wanted; the next place with Lua loads it.
  *
  * **Scaled to the em, not the line.** A fallback stands beside the face it
  * stands in for, so it takes that face's em in pixels: Plex Sans JP and
@@ -2165,14 +2164,6 @@ static void fonts_for(lua_State *L, const struct outline_font *f,
     } while (wanted_faces != 0 && load_wanted(L));
 }
 
-/* What a lookup from C wanted, loaded now that there is a Lua state to load
- * with (`gfx_draw.h`); true when a face was tried, and what was measured
- * without it should be measured again - which may want the next face. */
-bool gfx_fonts_load(lua_State *L)
-{
-    return wanted_faces != 0 && load_wanted(L);
-}
-
 /*
  * `gfx.font_loader(fn)` - how this process reads a face off the disk:
  * `fn(file)` is handed a file name in `/Home/Fonts` and gives the bytes to
@@ -3024,25 +3015,6 @@ static int l_nebula(lua_State *L)
     return 0;
 }
 
-/* `gfx_draw.h`: all of `src` into [dx, dx+dw) by [dy, dy+dh) of `dst`,
- * smoothed when scaled, within the clip - and over what is there, by the
- * picture's own alpha, so a transparent PNG or an SVG's empty background
- * shows the page behind it. An opaque pixel is a plain store (`over`). */
-void gfx_draw_stretch(struct surface *dst, const struct surface *src,
-                      long dx, long dy, long dw, long dh,
-                      long cx0, long cy0, long cx1, long cy1)
-{
-    if (dst == NULL || src == NULL || dst->pixels == NULL
-        || src->pixels == NULL) {
-        return;
-    }
-
-    stretch_into(dst, src, 0, 0, (long)src->width, (long)src->height,
-                 dx, dy, dw, dh, 255,
-                 dw != (long)src->width || dh != (long)src->height,
-                 cx0, cy0, cx1, cy1);
-}
-
 /*
  * `surface:camera(at, mirror, last)` - the newest whole frame from a camera's
  * region into this surface (`cameraproto.h`, `roadmap.md` 6d).
@@ -3806,13 +3778,6 @@ void gfx_draw_text(struct surface *s, int face, long x, long y,
     }
 
     draw_outline_text(s, f, x, y, str, len, fg, bg);
-}
-
-void gfx_draw_size(const struct surface *s, unsigned *width,
-                   unsigned *height)
-{
-    *width = s != NULL ? s->width : 0;
-    *height = s != NULL ? s->height : 0;
 }
 
 long gfx_draw_measure(int face, const char *str, size_t len)

@@ -258,7 +258,7 @@ make qemu        # the AArch64 system, built and run under QEMU virt, in a windo
 make fast        # the same, on this Mac's own cores (hvf); 4-14x
 make serial      # the same, serial only, no window
 make FB=1280x800 qemu    # the same, at that display size
-make FULL=0 qemu         # the lean image: no FFmpeg, no web kit, no wallpapers, no filter lists
+make FULL=0 qemu         # the lean image: no FFmpeg, no C Kit, no wallpapers, no filter lists
 make MEGA=1 qemu         # the same as FULL now; kept for the stick's command
 make x86         # the x86-64 system, built and run under QEMU q35
 make x86-build   # the same, built only
@@ -289,9 +289,13 @@ thinking about it.
 browser's application went in 0.11.461: JetSki is WebKit, an image of its
 own, built for x86-64 only while AArch64's suites wait, and installed on the
 disk as `/Home/System/Apps/JetSki`, seen as `/Kosmos/Apps/JetSki`, with
-`webkit.elf` in `/Home/System/WebKit` (`tools/installed.py`). What `WEB`
-still puts in a `FULL=1` image is the NetSurf parsing stack Mail draws a
-message's HTML with, until `docs/mailweb.md` replaces it.
+`webkit.elf` in `/Home/System/WebKit` (`tools/installed.py`). Mail draws a
+message's HTML in that same image, `-- kosmos: image webkit optional`, and
+shows its text with an Install WebKit button where the image is not on the
+disk (`docs/mailweb.md`). NetSurf, which Mail drew HTML with until 6
+December 2026, is gone from the tree, and with it the `WEB` switch: a
+`FULL=1` image differs from `FULL=0` by the C Kit, the wallpapers, the
+filter lists and the book, and builds in `build/user-<arch>-full`.
 
 Doom, Quake and the Super Nintendo are not in it either: each is an
 application installed in `/Home/Apps` with an image of its own - `doom.elf`,

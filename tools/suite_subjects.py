@@ -563,9 +563,8 @@ suite("arm-mail x86-mail", "app", [MAIL, NET, "lib:regions.lua"],
       "run_mail.py --part 1: imap.lua/smtp.lua against mailpeer over TLS - IDLE, CONDSTORE, STARTTLS")
 suite("arm-mail-2 x86-mail-2", "app", [MAIL, "lib:automations.lua", "program:autod", "lib:automate.lua"],
       "run_mail.py --part 2: maild syncs, keeps and sends; an automation on a mail arriving")
-suite("arm-mail-3 x86-mail-3", "app", [MAIL, "kit:web", "lib:webpictures.lua", "lib:http.lua",
-                                       "lib:pagedraw.lua"],
-      "run_mail.py --part 3: the Mail window - lists, a message's HTML laid out, Load Pictures")
+suite("arm-mail-3 x86-mail-3", "app", [MAIL, "lib:http.lua", "lib:pagedraw.lua"],
+      "run_mail.py --part 3: the Mail window - lists, an HTML message as text with no WebKit")
 suite("arm-mail-4 x86-mail-4", "app", [MAIL, "lib:addresses.lua"],
       "run_mail.py --part 4: the composer - Reply All, threading, Bcc, drafts, refused recipient")
 suite("arm-mail-5 x86-mail-5", "app", [MAIL, "lib:panel.lua", "app:texteditor"],
@@ -580,6 +579,8 @@ suite("x86-mail-10", "app", [MAIL, "lib:ui.lua"],
       "run_mail.py --part 10: several chosen, Junk, 200 moved in one UID MOVE")
 suite("x86-mail-11", "app", [MAIL, "lib:addresses.lua"],
       "run_mail.py --part 11: R0 against the server - 10,000 served, Load Older, the window, addresses on the worker")
+suite("x86-mail-12", "app", [MAIL, "kit:webkit", "lib:weblink.lua", "program:wm"],
+      "run_mail.py --part 12: a message in WebKit - flex, grid, cid:, Load Pictures, no scripts, links")
 suite("arm-mail-7 x86-mail-7", "app", [MAIL],
       "run_mail.py --part 7: POP3 over TLS and STLS, and maild keeping a POP3 account")
 suite("x86-maps", "app", ["app:maps", "kit:map", "lib:mapstyle.lua", "lib:tiles.lua", "server:tiles",

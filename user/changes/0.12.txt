@@ -1,3 +1,11 @@
+0.12.295  6 December 2026
+better Mail: Messages are drawn by WebKit, the engine JetSki uses  [open mail]
+    Modern layouts look as their sender meant, the message's own pictures show at once, pictures on the network wait until Load Pictures, nothing in a message runs, and a link opens in JetSki. Without WebKit on the disk Mail shows the text, with a button to install WebKit.
+better Appearance: The dock can cast a shadow  [open /Kosmos/Apps/preferences.lua]
+    Appearance's Dock group has a Shadow switch: a floating dock casts the same shadow windows do, when drop shadows are on.
+inside Mail: NetSurf is gone
+    Mail's old HTML engine and its libraries, about 600,000 lines, are out of Kosmos now that WebKit draws every web page and message.
+
 0.12.294  6 December 2026
 better Weather: Your places are kept, and it says when it is fetching  [open weather]
     The places you add are still there when Weather opens again. While a forecast is on its way the window says so with a spinner, and the big temperature and the day's cards are drawn as the mockup has them.

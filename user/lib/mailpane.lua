@@ -1,16 +1,18 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- Mail's reading pane (`docs/mailrework.md` R1): a message read by the
--- Mail Kit, its text set by Write's engine, its HTML laid out by the web
--- kit with pictures on the network held until Load Pictures, its files
--- opened or saved, and the link under a point.
+-- Mail Kit, its text set by Write's engine, its HTML drawn by WebKit with
+-- pictures on the network held until Load Pictures, its files opened or
+-- saved, and the link under a point.
 --
--- **Where WebKit goes** (`docs/mailweb.md` W5, joined with R1 by decision
--- 2): `draw_message`'s paper and `link_at` are the two places the page is
--- drawn and pressed. A WebKit view takes their place when the WebKit Kit
--- can be handed a page as a string, with `cid:` answered by the caller and
--- the network held (`mailweb.md` W3 and W4's second half); until then
--- NetSurf draws it, and with no web kit at all the text is shown and says
--- so.
+-- **The page is WebKit's** (`docs/mailweb.md` W5): a view of the WebKit
+-- Kit the paper's size, given the message's HTML as a string with its own
+-- pictures (`cid:`) answered from the Mail Kit's parts, scripts off, every
+-- link reported and handed to JetSki, and the network held by WebKit's own
+-- content rule until Load Pictures. Its picture is painted into the paper;
+-- the pointer, the wheel and Copy go to it. Where Mail is not running in
+-- the WebKit image - a machine without it - the message is its text, and
+-- the bar offers WebKit from the package server. NetSurf, which drew it
+-- until 6 December 2026, is gone from the tree (W6).
 --
 -- One of the files `mail.lua` is made of; see `maillist.lua`.
 
@@ -183,12 +185,12 @@ return function(_ENV)
     -- name - sixteen megabytes of them at most.
     local cids, cid_bytes = {}, 0
 
-    if html_source and web then
+    if html_source and webkit then
       for _, p in ipairs(m:parts()) do
         if not p.multipart and p.cid ~= "" and cid_bytes + p.bytes < 16 * 1024 * 1024 then
           local bytes = part_text(m, p)
 
-          cids[p.cid] = bytes
+          cids[p.cid] = { type = p.type, bytes = bytes }
           cid_bytes = cid_bytes + #bytes
         end
       end
@@ -200,9 +202,10 @@ return function(_ENV)
       to = table.concat(to, ", "), to_list = to_list, unsub = unsub,
       subject = m:header("subject") or "",
       date = m:date(), attachments = attachments,
-      -- Drawn as HTML when the engine is here; its text otherwise.
-      html = web and html_source or nil, cids = cids, tried = {},
-      as_html = as_html and not web,
+      -- Drawn by WebKit when Mail runs in its image; its text otherwise,
+      -- and the bar says why.
+      html = webkit and html_source or nil, cids = cids,
+      as_html = html_source ~= nil and not webkit,
     }
 
     out.body, out.links = paragraphs(text)
@@ -429,8 +432,9 @@ return function(_ENV)
     return message and message.html and not message.as_text
   end
 
+  -- How tall the text's page is; a page of HTML scrolls inside WebKit.
   function page_px()
-    if shows_html() then return math.floor((message.html_h or 0) * (message.fit or 1)) end
+    if shows_html() then return 0 end
 
     if not (message and message.set) then return 0 end
 
@@ -444,47 +448,25 @@ return function(_ENV)
   end
 
   --------------------------------------------------------------------------
-  -- An HTML message: laid out by the web kit at the paper's width.
+  -- An HTML message: drawn by WebKit in a view of the paper's size
+  -- (`docs/mailweb.md` W5).
   --------------------------------------------------------------------------
 
-  function unescaped(cid)
-    return (cid:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
-  end
-
-  -- The pictures on the network it names and has not got.
-  function remote_pictures()
-    local list = {}
-
-    for k, o in ipairs(message.page:ns_objects()) do
-      local url = tostring(o.url or "")
-
-      if not o.arrived and url:match("^https?:") then list[#list + 1] = { k = k, url = url } end
-    end
-
-    return list
-  end
-
+  --
   -- **Mail's own rule ahead of every message's**: a picture no wider than
   -- what holds it, its height kept in proportion - as Gmail and Apple Mail
-  -- have it. Without it, one picture wider than its column, not yet loaded
-  -- so the engine knows only its `width`, made the whole page look too wide
-  -- to fit, and the newsletter was shrunk to 63% (the M700, 9
-  -- October); with it, only a layout that is itself too wide is fitted.
+  -- have it, so one picture wider than its column does not make the whole
+  -- message too wide and fitted smaller. Put after the message's doctype,
+  -- never before it: anything ahead of a doctype puts a page in quirks mode.
+  --
   MAIL_SHEET = "<style>img { max-width: 100% !important; height: auto !important }</style>"
 
-  --
-  -- **A width written as an attribute, wider than the pane, made a wish**:
-  -- `width="1456"` becomes `width="100%"`. A browser takes a table cell's
-  -- width as what it would like and keeps its table to 100%; NetSurf takes
-  -- it as a floor, and Substack's cell holding its picture (the
-  -- M700, 9 October) made the page 1476 wide. A width in a style - a
-  -- newsletter's own 600 table - is the sender's layout and is left alone,
-  -- and fitted. Once, when the message is opened.
-  --
-  function widths_as_wishes(html, most)
-    return (html:gsub("(%s[Ww][Ii][Dd][Tt][Hh]%s*=%s*)([\"']?)(%d+)([\"']?)", function(lead, q1, n, q2)
-      if tonumber(n) > most then return lead .. '"100%"' end
-    end))
+  function with_sheet(html)
+    local s, e = html:find("^[\239\187\191%s]*<![Dd][Oo][Cc][Tt][Yy][Pp][Ee][^>]*>")
+
+    if e then return html:sub(1, e) .. MAIL_SHEET .. html:sub(e + 1) end
+
+    return MAIL_SHEET .. html
   end
 
   --
@@ -492,8 +474,8 @@ return function(_ENV)
   -- "mail app needs a way to set 'always show images from this sender'
   -- somehere because i cant click load images for every email"). Their
   -- addresses, as they are written in mail and compared without case, kept
-  -- in Mail's settings as `pictures_from`; a message from one of them loads
-  -- its pictures as soon as it is laid out, and the bar never asks.
+  -- in Mail's settings as `pictures_from`; a message from one of them is
+  -- given to WebKit with the network let through, and the bar never asks.
   --
   senders = {}
 
@@ -521,148 +503,237 @@ return function(_ENV)
     print("mail: pictures always from " .. address)
   end
 
-  function lay_out_html(pw, ph)
-    if not message.page then
-      local t0 = sys.ticks()
-      local doc, why = web.parse(MAIL_SHEET .. widths_as_wishes(message.html, pw), "utf-8")
+  --
+  -- **The page, a WebKit view** (`docs/mailweb.md`, *The WebKit Kit*): one
+  -- for the pane, made the first time an HTML message is shown - a plain
+  -- message never starts a web process - with scripts off, links reported
+  -- rather than followed, and the network held. Every message after is
+  -- given to the same view.
+  --
+  page_view = nil
+  page_state = {}            -- `v:state` fills it, every pass
+  page_events = {}           -- `webkit.pump` fills it
+  page_held = false          -- the pointer went down on the page, and is still down
+  page_size = nil            -- "w x h" the view was last made or sized to
 
-      if not doc then
-        print("mail: its HTML would not parse: " .. tostring(why))
-        message.html, message.as_html = nil, true
-        return false
+  function page_ready(pw, ph)
+    if page_view then
+      local size = pw .. "x" .. ph
+
+      if size ~= page_size then
+        page_view:resize(pw, ph)
+        page_size = size
       end
 
-      message.page = doc
-      message.pics = webpictures.new(web, pw, ph)
-      message.laid_w = nil
-      message.parse_ms = (sys.ticks() - t0) * 1000 / counter_hz
+      return page_view
     end
 
-    if message.laid_w == pw and not message.relayout then return true end
+    local v, why = webkit.view(pw, ph, { scripts = false, follow = false, remote = false })
 
-    local t0 = sys.ticks()
-
-    message.pics.page_w, message.pics.view_h = pw, ph
-
-    local tall, why = message.page:ns_layout(pw, ph, "about:blank")
-    local wide = why
-
-    if not tall then
-      print("mail: its HTML could not be laid out: " .. tostring(why))
-      message.html, message.as_html = nil, true
-      return false
+    if not v then
+      print("mail: no WebKit view: " .. tostring(why) .. "; HTML shown as text")
+      webkit = false
+      return nil
     end
 
-    -- Its own pictures, at once: then laid out again, as a picture the page
-    -- gave no size to takes its own.
-    local handed = 0
+    page_view, page_size = v, pw .. "x" .. ph
+    v:show(true)
+    print(("mail: a WebKit view for the page, %dx%d"):format(pw, ph))
 
-    for k, o in ipairs(message.page:ns_objects()) do
-      local cid = tostring(o.url or ""):match("^cid:(.+)$")
+    return v
+  end
 
-      if cid and not o.arrived and not message.tried[k] then
-        message.tried[k] = true
+  -- The message's own pictures, by Content-ID, that its HTML names.
+  function sent_inside(m)
+    local n = 0
 
-        local bytes = message.cids[cid] or message.cids[unescaped(cid)]
+    for cid in pairs(m.cids or {}) do
+      if m.html:find("cid:" .. cid, 1, true) then n = n + 1 end
+    end
 
-        if bytes and message.pics:hand(message.page, k, bytes) then handed = handed + 1 end
+    return n
+  end
+
+  --
+  -- **The message given to the view**, once: its HTML as a string, its own
+  -- pictures answered from the Mail Kit's parts, and the network held or,
+  -- for a sender whose pictures always load and after Load Pictures, let
+  -- through. WebKit lays it out in its web process; what it says comes back
+  -- through `tend_page`.
+  --
+  function give_page(m, pw, ph)
+    local v = page_ready(pw, ph)
+
+    if not v then
+      m.html, m.as_html = nil, true
+      return
+    end
+
+    if m.given then return end
+
+    if not m.pictures_on and senders.trusted(m.address) then
+      m.pictures_on, m.auto_loaded = true, true
+    end
+
+    v:remote(m.pictures_on == true)
+    v:html(with_sheet(m.html), nil, m.cids)
+    m.given, m.finished = true, false
+    m.inside = sent_inside(m)
+    m.bar = m.pictures_on and "Loading pictures\u{2026}" or nil
+    m.loading = m.pictures_on == true
+    page_view:show(true)
+    print(("mail: html given to WebKit, %d bytes, %d sent inside, the network %s")
+          :format(#m.html, m.inside, m.pictures_on and "let through" or "held"))
+  end
+
+  -- **Load Pictures**: the network let through for this message, and the
+  -- page given again, so WebKit's network process fetches what it names.
+  function load_pictures()
+    local m = message
+
+    if not (m and m.html and m.given) or m.pictures_on then return end
+
+    m.pictures_on, m.given = true, false
+    print("mail: loading pictures")
+    page_view:remote(true)
+    page_view:html(with_sheet(m.html), nil, m.cids)
+    m.given, m.finished = true, false
+    m.bar, m.loading = "Loading pictures\u{2026}", true
+  end
+
+  --
+  -- **What WebKit said since the last pass**: the page finished - and how
+  -- much the hold kept back, which is what the bar says - a link pressed,
+  -- handed to JetSki; the link under the pointer, for the status line; a
+  -- new picture. True when the window should be drawn again; "picture"
+  -- when only the page's picture changed, which paints the paper alone.
+  --
+  function tend_page()
+    if not page_view then return false end
+
+    webkit.pump(message and message.html and not message.finished and 8 or 2, page_events)
+
+    local st = page_view:state(page_state)
+
+    if not st then return false end
+
+    local m, changed = message, false
+
+    if st.finished and m and m.html and m.given and not m.finished then
+      m.finished = true
+
+      local held = (not m.pictures_on) and st.blocked or 0
+
+      m.bar = held > 0 and "Pictures not loaded" or nil
+      m.loading = false
+      m.zoom = st.zoom
+      changed = true
+      print(("mail: html shown at %s in %d,%d, fitted at %d%%, %d sent inside, %d held, %d kept out")
+            :format(page_size, paper_at and paper_at.x or 0, paper_at and paper_at.y or 0,
+                    st.zoom, m.inside or 0, held, m.pictures_on and st.blocked or 0))
+    elseif st.zoom and m and m.finished and st.zoom ~= m.zoom then
+      m.zoom = st.zoom
+      print(("mail: html fitted at %d%%"):format(st.zoom))
+    end
+
+    if st.failed and m and m.html then
+      print(("mail: WebKit could not show the message: error %d"):format(st.error or 0))
+    end
+
+    if st.crashed and m and m.html then
+      print("mail: WebKit's page process stopped; the message given again")
+      m.given = false
+      changed = true
+    end
+
+    if st.asked and st.going ~= "" then
+      local ok, why = use("/Kosmos/Libraries/weblink.lua").open(st.going)
+
+      print("mail: link " .. st.going .. " handed to JetSki: " .. tostring(ok or why))
+    end
+
+    if st.hover then
+      local u = page_view:under()
+      local over = u.link ~= "" and u.link or nil
+
+      if over ~= hovered_link then
+        hovered_link = over
+        if over then print("mail: over the link " .. over) end
+        changed = true
       end
     end
 
-    if handed > 0 or message.relayout then
-      local again, reached = message.page:ns_layout(pw, ph, "about:blank")
+    if changed then return true end
+    if st.picture or page_view:damage() then return "picture" end
 
-      tall, wide = again or tall, again and reached or wide
-      message.pics:to_boxes(message.page)
-    end
+    return false
+  end
 
-    message.html_h = tall or 0
+  -- The page's picture into the paper, and only that put on the screen.
+  function paint_page(s)
+    if not (page_view and paper_at and shows_html()) then return false end
 
-    -- **A page wider than the pane is fitted to it** (the M700, 9 October:
-    -- a newsletter's table of a fixed 600 in a pane of 590 was cut off at
-    -- the right): drawn at its own width and shown smaller, as a mail reader
-    -- shows one - to half its size at most, past which it is cut rather than
-    -- made unreadable.
-    message.fit = math.max(0.5, math.min(1, pw / math.max(1, tonumber(wide) or pw)))
-    message.laid_w, message.relayout = pw, false
-    message.version = (message.version or 0) + 1
-
-    local far = #remote_pictures()
-
-    -- A sender whose pictures always load: fetched now, once a message, and
-    -- the bar says it is loading rather than asking.
-    if far > 0 and not message.loading and not message.auto_loaded and senders.trusted(message.address) then
-      message.auto_loaded = true
-      message.wants_pictures = true
-    end
-
-    message.bar = (far > 0 and not message.loading and not message.wants_pictures)
-                  and "Pictures not loaded" or nil
-
-    print(("mail: html laid out at %d in %.1f ms, %d px tall, %d wide, fitted at %d%%, %d sent inside, %d on the network")
-          :format(pw, (sys.ticks() - t0) * 1000 / counter_hz, message.html_h, tonumber(wide) or pw,
-                  math.floor(message.fit * 100 + 0.5), handed, far))
+    page_view:paint(s, paper_at.x, paper_at.y, paper_at.w, paper_at.h)
 
     return true
   end
 
-  -- Load Pictures: those on the network fetched beside the window's own
-  -- loop, a pass at a time, so nothing here waits on the network.
-  fetching = nil
+  -- The pointer on the page: handed to WebKit in the view's own pixels -
+  -- a press, a drag that selects, a release that may be a link pressed.
+  function page_mouse(action, x, y, mods)
+    if not (page_view and paper_at and shows_html()) then return false end
 
+    local inside = pk.inside(paper_at, x, y)
 
-  function load_pictures()
-    if not (message and message.page) or fetching then return end
-
-    local list = remote_pictures()
-
-    if #list == 0 then return end
-
-    local urls = {}
-
-    for i, w in ipairs(list) do urls[i] = w.url end
-
-    local m = message
-
-    m.loading, m.bar = true, ("Loading %d pictures\u{2026}"):format(#list)
-    fetching = { message = m, list = list,
-                 co = coroutine.create(function()
-                   return http.get_many(urls, { pause = function() coroutine.yield() end })
-                 end) }
-    print(("mail: loading %d pictures"):format(#list))
-  end
-
-  -- One pass of the fetch; true when it ended and the page changed.
-  function step_fetch()
-    if not fetching then return false end
-
-    local ok, results = coroutine.resume(fetching.co)
-
-    if ok and coroutine.status(fetching.co) ~= "dead" then return false end
-
-    local f = fetching
-
-    fetching = nil
-
-    local m = f.message
-    local came = 0
-
-    if ok and m.page then
-      for i, w in ipairs(f.list) do
-        local reply = results and results[i] and results[i][1]
-
-        if reply then
-          local status, _, body = http.parse(reply)
-
-          if status == 200 and m.pics:hand(m.page, w.k, body) then came = came + 1 end
-        end
-      end
+    if action == "press" then
+      if not inside then return false end
+      page_held = true
+      page_view:focus(true)
+    elseif action == "release" then
+      if not page_held then return false end
+      page_held = false
+    elseif not inside and not page_held then
+      return false
     end
 
-    m.loading, m.relayout, m.bar = false, true, nil
-    print(("mail: %d of %d pictures came"):format(came, #f.list))
+    page_view:mouse(action, (action ~= "move" or page_held) and "left" or nil,
+                    x - paper_at.x, y - paper_at.y, mods or 0)
 
-    return m == message
+    return true
+  end
+
+  -- The wheel over the page, and Page Down, Page Up and Space: WebKit
+  -- scrolls the message's frame.
+  function page_wheel(x, y, n)
+    if not (page_view and paper_at and shows_html()) then return false end
+
+    page_view:wheel(x - paper_at.x, y - paper_at.y, n)
+
+    return true
+  end
+
+  -- The words selected on the page, for Copy; nil when none are.
+  function page_selected()
+    if not (page_view and shows_html()) then return nil end
+
+    local words = page_view:under().selected
+
+    return words ~= "" and words or nil
+  end
+
+  --
+  -- **No WebKit here** (`docs/mailweb.md`, *When there is no WebKit*): the
+  -- message's text, the bar saying what is missing, and WebKit offered from
+  -- the package server, as the dock offers an application not installed.
+  --
+  NO_WEBKIT = "Pictures and layout need WebKit."
+
+  function install_webkit()
+    local ok, why = fs.send("/Running/wm", { type = "launch", program = "pkg",
+                                             args = "install webkit", wait = false })
+
+    webkit_asked = ok and true or false
+    print("mail: WebKit asked for from the package server: " .. (ok and "true" or tostring(why)))
   end
 
   -- A sender's initial on a disc of a colour chosen by their name.
@@ -893,23 +964,37 @@ return function(_ENV)
     load_button, always_button = nil, nil
     ay = draw_conversation(s, x, ay, w)
 
-    -- Laid out first: what it says about its pictures is the bar above it.
+    -- Given to WebKit first: what it says about the pictures it held is
+    -- the bar above the page, once it has finished.
     if shows_html() then
       local _, _, lpw, lph = paper_box()
 
-      lay_out_html(lpw, lph)
+      give_page(message, lpw, lph)
+    elseif page_view then
+      page_view:show(false)
     end
 
     -- **The pictures bar**, across the pane on a warm ground as drawn:
-    -- what is held, then Load Pictures and Always for This Sender.
+    -- what is held, then Load Pictures and Always for This Sender - or,
+    -- with no WebKit here, what is missing and WebKit offered.
+    install_button = nil
+
     if message.as_html or message.bar then
-      local words = message.bar or "Shown as plain text"
+      local words = message.bar or (webkit_asked and "Installing WebKit\u{2026} Open Mail again once it is in."
+                                    or NO_WEBKIT)
       local warm = theme.mix(theme.raised, 0xffe5a50a, 110)
 
       s:fill(x, ay, w, BAR_H, warm)
       s:fill(x, ay + BAR_H - 1, w, 1, theme.mix(theme.raised, 0xffe5a50a, 260))
 
       local room = w - 40
+
+      if message.as_html and not message.bar and not webkit_asked then
+        install_button = { text = "Install WebKit", h = 28 }
+        install_button.w = pk.button_width(install_button.text)
+        install_button.x, install_button.y = x + w - 20 - install_button.w, ay + (BAR_H - 28) // 2
+        room = room - install_button.w - 12
+      end
 
       if message.bar and not message.loading then
         local bx = x + w - 20
@@ -930,6 +1015,18 @@ return function(_ENV)
 
       s:text(x + 20, ay + (BAR_H - gfx.height()) // 2, ui.fitted(words, room, "ui"),
              theme.text, nil, "ui")
+
+      if install_button then
+        pk.button(s, install_button)
+
+        local where = ("%d,%d"):format(install_button.x + install_button.w // 2,
+                                       install_button.y + install_button.h // 2)
+
+        if where ~= said_at.install then
+          said_at.install = where
+          print("mail: " .. NO_WEBKIT .. " Install WebKit at " .. where)
+        end
+      end
 
       if load_button then
         pk.button(s, load_button)
@@ -1009,15 +1106,33 @@ return function(_ENV)
       end
     end
 
-    -- The paper: the page, drawn into a band the paper's size when it moved.
+    -- The paper: an HTML message is WebKit's picture, painted straight
+    -- into it; a text one is drawn into a band the paper's size when it
+    -- moved.
     local px, py, pw, ph = paper_box()
 
-    if not shows_html() then set_message() end
+    if shows_html() then
+      paper_at = { x = px, y = py, w = pw, h = ph }
 
+      -- Where the page is, each time it moves: the bar above it comes and
+      -- goes with the pictures, and a suite presses on the page by it.
+      local where = ("%d,%d %dx%d"):format(px, py, pw, ph)
+
+      if where ~= said_at.page then
+        said_at.page = where
+        print("mail: page at " .. where)
+      end
+
+      s:fill(px, py, pw, ph, 0xffffffff)
+      paint_page(s)
+      s:frame_round(kx, ky, kw, kh, theme.line_soft, 6)
+      return
+    end
+
+    set_message()
     clamp_scroll()
 
-    local key = ("%s:%d:%d:%d:%s:%d"):format(message.path, pw, ph, scroll,
-                                            tostring(shows_html()), message.version or 0)
+    local key = ("%s:%d:%d:%d"):format(message.path, pw, ph, scroll)
 
     if band_for ~= key then
       if band then
@@ -1027,33 +1142,10 @@ return function(_ENV)
       end
 
       band = band or gfx.surface{ w = pw, h = ph }
+      band:fill(0, 0, pw, ph, PAPER)
 
-      if shows_html() and (message.fit or 1) < 1 then
-        -- Fitted: painted at the page's own width into a band of its own,
-        -- then drawn smaller into the paper, smoothly.
-        local f = message.fit
-        local cw, ch = math.ceil(pw / f), math.ceil(ph / f)
-
-        if not (message.wide_band and message.wide_band_w == cw and message.wide_band_h == ch) then
-          if message.wide_band then message.wide_band:free() end
-          message.wide_band = gfx.surface{ w = cw, h = ch }
-          message.wide_band_w, message.wide_band_h = cw, ch
-        end
-
-        message.wide_band:fill(0, 0, cw, ch, 0xffffffff)
-        message.page:ns_paint(message.wide_band, cw, ch, math.floor(scroll / f))
-        band:stretch(message.wide_band, 0, 0, cw, ch, 0, 0, pw, ph, nil, true)
-      elseif shows_html() then
-        -- A page's own ground is white unless it says otherwise, as in a
-        -- browser.
-        band:fill(0, 0, pw, ph, 0xffffffff)
-        message.page:ns_paint(band, pw, ph, scroll)
-      else
-        band:fill(0, 0, pw, ph, PAPER)
-
-        if message.set then
-          drawer:page(message.set, message.set.pages[1], band, SCALE, 0, -scroll, PAPER)
-        end
+      if message.set then
+        drawer:page(message.set, message.set.pages[1], band, SCALE, 0, -scroll, PAPER)
       end
 
       band_for = key
@@ -1301,17 +1393,12 @@ return { ok = code >= 200 and code < 300, why = "the server answered " .. code }
     end
   end
 
-  -- The link under a point of the message, HTML or text: its address, or nil.
+  -- The link under a point of the message's text: its address, or nil. On
+  -- a page of HTML, WebKit says what is under the pointer (`tend_page`).
   function link_at(x, y)
     if not (message and paper_at and pk.inside(paper_at, x, y)) then return nil end
 
-    if shows_html() and message.page then
-      local f = message.fit or 1
-      local href = message.page:ns_link_at(math.floor((x - paper_at.x) / f),
-                                           math.floor((y - paper_at.y + scroll) / f))
-
-      return href and tostring(href):match("^https?:") and tostring(href) or nil
-    end
+    if shows_html() then return hovered_link end
 
     if message.set then
       local place = pageset.hit(message.set, measure, 1, (x - paper_at.x) / SCALE,

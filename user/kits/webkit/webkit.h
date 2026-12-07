@@ -39,13 +39,22 @@ enum webkit_happened {
 /*
  * **A view's options**, fixed when it is made (`docs/mailweb.md`, *The
  * WebKit Kit*): whether its pages run scripts - off for a message, which is
- * a document and never a program; and whether a link it is asked to follow
- * is followed, or only reported (`WEBKIT_ASKED` and `going`) and left to the
- * caller - Mail hands it to JetSki, and its pane stays on the message.
+ * a document and never a program; whether a link it is asked to follow is
+ * followed, or only reported (`WEBKIT_ASKED` and `going`) and left to the
+ * caller - Mail hands it to JetSki, and its pane stays on the message; and
+ * whether its pages' own loads may reach the network - off for a message,
+ * whose pictures on the network would tell its sender it was read, until
+ * `webkit_remote` lets them (Load Pictures).
+ *
+ * **A view without scripts shows only pages it is given** (`webkit_html`):
+ * each is put in a frame WebKit sandboxes - no script of the page's runs,
+ * no form is sent, no plugin starts, and the frame never goes anywhere - and
+ * every link in it is reported, never followed, whatever `follow` says.
  */
 struct webkit_options {
     int scripts;
     int follow;
+    int remote;
 };
 
 struct webkit_state {
@@ -64,6 +73,9 @@ struct webkit_state {
     int certificate_error;         /* OpenSSL's number for why, with `refused` */
     char refused_reason[256];      /* and OpenSSL's words */
     char refused_address[2048];    /* the address that was refused */
+    int zoom;                      /* its page's zoom, in per cent: under 100
+                                      when a page given was wider than the
+                                      view and fitted to it, to 50 at most */
 };
 
 /*
@@ -251,6 +263,33 @@ void webkit_resize(int id, unsigned width, unsigned height);
 void webkit_frame(int x, int y, unsigned width, unsigned height);
 
 void webkit_load(int id, const char *address);
+
+/*
+ * **A page given as a string** (`docs/mailweb.md` W3): `html`, UTF-8, shown
+ * as if it came from `base` - null for about:blank. A message's HTML is in
+ * Mail already, and nothing fetches it. In a view without scripts it is put
+ * in WebKit's sandboxed frame (`webkit_options`), and fitted to the view
+ * when it is wider: shown smaller by WebKit's page zoom, to half its size
+ * and no further, `zoom` in `webkit_state` saying how much.
+ *
+ * Pictures sent with it (`cid:`) are the caller's to answer, and the Lua
+ * door answers them before the page is handed here, as `data:` addresses
+ * (`webkit_kit.c`, `v:html`): WebKit's C API has no way for a caller to
+ * answer a scheme of its own, which W3 was to check, and adding one is a
+ * change to WebKit itself.
+ */
+void webkit_html(int id, const char *html, const char *base);
+
+/*
+ * **Remote loads, held or let through** (`docs/mailweb.md` W4, Load
+ * Pictures): for a view made with `remote` 0, a content rule list that
+ * blocks every `http:`, `https:`, `ws:`, `wss:` and `ftp:` load its pages
+ * ask for - stylesheets, fonts, pictures, tracking pixels - beside the
+ * rule lists every view has. `on` takes it off, 0 puts it back; either
+ * holds from the next page given (`webkit_html`), and the caller gives the
+ * page again for it to take effect.
+ */
+void webkit_remote(int id, int on);
 void webkit_back(int id);
 void webkit_forward(int id);
 void webkit_reload(int id);

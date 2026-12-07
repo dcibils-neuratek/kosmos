@@ -59,7 +59,7 @@ def line(guest, pattern, mark, seconds=60):
 def boot(items, timeout=150):
     image = "build/x86_64/kosmos.elf" if len(sys.argv) < 2 else sys.argv[1]
     guest = R.Guest(image, timeout)
-    guest.wait_for_line("kosmos> ", "the prompt")
+    guest.wait_for("kosmos> ", "the prompt")
     mark = len(guest.seen)
     guest.type('print("STARTUP", fs.write("/Home/Preferences/startup", { items = { %s } }))'
                % ", ".join('"%s"' % i for i in items))

@@ -61,7 +61,7 @@ def main():
         return None
 
     try:
-        guest.wait_for_line("kosmos> ", "the prompt")
+        guest.wait_for("kosmos> ", "the prompt")
         mark = len(guest.seen)
         guest.type(STARTUP)
         written = line(r"STARTUP\s+(\S+)", mark, 20)

@@ -559,8 +559,7 @@ static uint32_t area_sample(const struct surface *s, long sx, long sy,
 /*
  * The scaler behind `stretch`, apart from its Lua arguments, so that another
  * kit can scale a picture into a surface of its own without a crossing -
- * NetSurf's layout drawing a page's pictures at their boxes' sizes
- * (`gfx_draw_stretch`, `roadmap.md` 6zz j4). `global` below 0 copies, 0 to
+ * the Scene Kit's (`scene_core.c`). `global` below 0 copies, 0 to
  * 255 blends at that alpha; the clip is [cx0, cx1) by [cy0, cy1).
  */
 void stretch_into(struct surface *d, const struct surface *s,

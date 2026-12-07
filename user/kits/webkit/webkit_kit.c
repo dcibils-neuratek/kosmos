@@ -5,7 +5,7 @@
  * image (`-- kosmos: image webkit`). Elsewhere there is no kit by that
  * name, since only `webkit.elf` links it.
  *
- *   webkit.view(w, h [, {scripts, follow}])   a view, dark; or nil and why
+ *   webkit.view(w, h [, {scripts, follow, remote}])   a view, dark; or nil and why
  *   webkit.pump(ms, into)        WebKit for at most `ms`, or until a view
  *                                shown has news: into `into`, opened,
  *                                opener, closing and others
@@ -21,6 +21,11 @@
  *
  *   v:id()  v:show(on)  v:close()  v:resize(w, h)
  *   v:load(address)  v:back()  v:forward()  v:reload()  v:stop()
+ *   v:html(text [, base [, parts]])  a page given as a string (`docs/mailweb.md`
+ *                                W3); `parts` answers its `cid:` pictures,
+ *                                `{ [content id] = { type =, bytes = } }`
+ *   v:remote(on)                 its pages' loads of the network let
+ *                                through, or held again (Load Pictures)
  *   v:state(into)                what happened since it was last asked,
  *                                and how it stands, into `into`
  *   v:crash()                    why its page stopped, or nil
@@ -43,6 +48,7 @@
 
 #include "webkit.h"
 #include <kosmos.h>
+#include <stdio.h>
 #include "kits/gfx/gfx_draw.h"      /* kosmos_surface_pixels */
 #include "kits/kitenv.h"            /* kit_capability, kit_push_spill */
 
@@ -85,7 +91,7 @@ static int option(lua_State *L, int table, const char *name, int otherwise)
 static int l_view(lua_State *L)
 {
     unsigned w = side(L, 1), h = side(L, 2);
-    struct webkit_options options = { 1, 1 };
+    struct webkit_options options = { 1, 1, 1 };
     struct view *v;
     int id;
 
@@ -93,6 +99,7 @@ static int l_view(lua_State *L)
         luaL_checktype(L, 3, LUA_TTABLE);
         options.scripts = option(L, 3, "scripts", 1);
         options.follow = option(L, 3, "follow", 1);
+        options.remote = option(L, 3, "remote", 1);
     }
     if (posix_console_capability() < 0)
         posix_console(kit_capability(L, "/Devices/console"));
@@ -386,6 +393,137 @@ static int v_load(lua_State *L)
     return 0;
 }
 
+/*
+ * **A message's own pictures, answered by the caller** (`docs/mailweb.md`,
+ * *A scheme answered by the caller*): every `cid:` address in `text` whose
+ * content id is a key of `parts` - as written, or with its `%xx` undone -
+ * made a `data:` address of that part's type and bytes, so WebKit shows the
+ * picture at once and nothing reaches the network. WebKit's C API has no
+ * scheme a caller answers (W3's check), so the answer is given with the
+ * page rather than when the page asks. A loop over bytes, so here and not
+ * in Lua.
+ */
+static const char BASE64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+static void add_base64(luaL_Buffer *b, const unsigned char *at, size_t n)
+{
+    char quad[4];
+
+    for (size_t i = 0; i < n; i += 3) {
+        unsigned v = (unsigned)at[i] << 16;
+
+        if (i + 1 < n) v |= (unsigned)at[i + 1] << 8;
+        if (i + 2 < n) v |= at[i + 2];
+        quad[0] = BASE64[(v >> 18) & 63];
+        quad[1] = BASE64[(v >> 12) & 63];
+        quad[2] = i + 1 < n ? BASE64[(v >> 6) & 63] : '=';
+        quad[3] = i + 2 < n ? BASE64[v & 63] : '=';
+        luaL_addlstring(b, quad, 4);
+    }
+}
+
+static int hex_digit(int c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+/* The part named `id`, `n` bytes, pushed as `{ type, bytes }`; 0 if none. */
+static int part_named(lua_State *L, int parts, const char *id, size_t n)
+{
+    char undone[512];
+    size_t u = 0;
+
+    lua_pushlstring(L, id, n);
+    if (lua_gettable(L, parts) == LUA_TTABLE)
+        return 1;
+    lua_pop(L, 1);
+
+    for (size_t i = 0; i < n && u < sizeof undone; i++) {
+        int hi, lo;
+
+        if (id[i] == '%' && i + 2 < n && (hi = hex_digit(id[i + 1])) >= 0
+            && (lo = hex_digit(id[i + 2])) >= 0) {
+            undone[u++] = (char)(hi * 16 + lo);
+            i += 2;
+        } else
+            undone[u++] = id[i];
+    }
+    lua_pushlstring(L, undone, u);
+    if (lua_gettable(L, parts) == LUA_TTABLE)
+        return 1;
+    lua_pop(L, 1);
+    return 0;
+}
+
+static void with_parts(lua_State *L, const char *text, size_t size, int parts)
+{
+    luaL_Buffer b;
+    size_t at = 0, from = 0;
+
+    luaL_buffinit(L, &b);
+    while (at + 4 <= size) {
+        if ((text[at] | 32) == 'c' && (text[at + 1] | 32) == 'i' && (text[at + 2] | 32) == 'd'
+            && text[at + 3] == ':') {
+            size_t end = at + 4;
+
+            while (end < size && text[end] != '"' && text[end] != '\'' && text[end] != ')'
+                   && text[end] != '>' && text[end] != '<' && text[end] != ' ' && text[end] != '\t'
+                   && text[end] != '\r' && text[end] != '\n')
+                end++;
+            if (end > at + 4 && part_named(L, parts, text + at + 4, end - at - 4)) {
+                /* What the part holds, read off the stack before the
+                 * buffer is touched again, which wants its own place at the
+                 * top: the bytes stay alive, held by `parts`. */
+                char type[128] = "application/octet-stream";
+                size_t length = 0;
+                const char *bytes;
+
+                if (lua_getfield(L, -1, "type") == LUA_TSTRING)
+                    snprintf(type, sizeof type, "%s", lua_tostring(L, -1));
+                lua_pop(L, 1);
+                lua_getfield(L, -1, "bytes");
+                bytes = lua_tolstring(L, -1, &length);
+                lua_pop(L, 2);
+
+                luaL_addlstring(&b, text + from, at - from);
+                luaL_addstring(&b, "data:");
+                luaL_addstring(&b, type);
+                luaL_addstring(&b, ";base64,");
+                if (bytes) add_base64(&b, (const unsigned char *)bytes, length);
+                at = from = end;
+                continue;
+            }
+        }
+        at++;
+    }
+    luaL_addlstring(&b, text + from, size - from);
+    luaL_pushresult(&b);
+}
+
+static int v_html(lua_State *L)
+{
+    int id = id_of(L);
+    size_t size;
+    const char *text = luaL_checklstring(L, 2, &size);
+    const char *base = luaL_optstring(L, 3, NULL);
+
+    if (lua_istable(L, 4)) {
+        with_parts(L, text, size, 4);
+        text = lua_tostring(L, -1);
+    }
+    webkit_html(id, text, base);
+    return 0;
+}
+
+static int v_remote(lua_State *L)
+{
+    webkit_remote(id_of(L), lua_toboolean(L, 2));
+    return 0;
+}
+
 static int v_back(lua_State *L)    { webkit_back(id_of(L)); return 0; }
 static int v_forward(lua_State *L) { webkit_forward(id_of(L)); return 0; }
 static int v_reload(lua_State *L)  { webkit_reload(id_of(L)); return 0; }
@@ -417,6 +555,8 @@ static int v_state(lua_State *L)
     flag(L, 2, "can_forward", st.can_forward);
     lua_pushinteger(L, st.error);
     lua_setfield(L, 2, "error");
+    lua_pushinteger(L, st.zoom);
+    lua_setfield(L, 2, "zoom");
     lua_pushinteger(L, st.blocked);
     lua_setfield(L, 2, "blocked");
     lua_pushinteger(L, st.cookies_blocked);
@@ -862,6 +1002,7 @@ void kosmos_webkit_kit(lua_State *L)
         { "under", v_under }, { "find", v_find }, { "found", v_found },
         { "save", v_save }, { "saved", v_saved },
         { "session", v_session }, { "restore", v_restore },
+        { "html", v_html },       { "remote", v_remote },
         { NULL, NULL },
     };
     static const luaL_Reg fns[] = {

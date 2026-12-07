@@ -44,9 +44,9 @@ ROOT = os.path.dirname(HERE)
 
 # The x86-64 userland's objects, whose `.d` files say what each C source
 # included (`UBUILD` in the Makefile; `-MMD -MP`). Every variant is read
-# and their union taken: `KOSMOS_WEB` changes what is
-# included, and a superset is the safe way round.
-VARIANTS = ["build/user-x86_64-web", "build/user-x86_64-test", "build/user-x86_64"]
+# and their union taken: `FULL` and `TEST` change what is
+# built, and a superset is the safe way round.
+VARIANTS = ["build/user-x86_64-full", "build/user-x86_64-test", "build/user-x86_64"]
 
 # Where the userland's `#include` is looked for when there is no `.d`: the
 # including file's own folder first, then `UCFLAGS`'s `-I` list (Makefile).

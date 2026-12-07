@@ -264,6 +264,18 @@ settings.ITEMS = {
         choices = { { "floating", "Floating" }, { "whole", "Whole width" } } },
 
   --
+  -- **A shadow under the dock** (Diego, 6 December 2026: "does the dock has
+  -- drop shadow like the rest of the windows?", "yes but as an option").
+  -- The window manager's drop shadow, under a floating dock; off by default,
+  -- and nothing without Windows' Drop shadows, whose size it takes.
+  --
+  item{ category = "appearance", group = "Dock",
+        label = "Shadow",
+        kind = "switch", file = settings.APPEARANCE, key = "dock_shadow",
+        default = false,
+        only_when = { key = "dock", is = "floating" } },
+
+  --
   -- Only the whole width has room to line up in: a floating dock is as long
   -- as its icons and always in the middle ("when is floating is always
   -- centered"). "Left" is "Top" on a side (`dock_words`); stored as `start`

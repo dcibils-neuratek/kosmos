@@ -108,7 +108,7 @@ def main():
     fails = []
 
     try:
-        guest.wait_for_line("kosmos> ", "the prompt")
+        guest.wait_for("kosmos> ", "the prompt")
         # In pieces: a line at the prompt is shorter than the script.
         guest.type('D = ""')
         for at in range(0, len(script), 400):

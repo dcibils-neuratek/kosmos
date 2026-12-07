@@ -3015,9 +3015,6 @@ void kosmos_tcc_kit(lua_State *L) __attribute__((weak));
 void kosmos_project_kit(lua_State *L) __attribute__((weak));
 extern const char kosmos_project_name[] __attribute__((weak));
 void kosmos_tls_kit(lua_State *L);
-#ifdef KOSMOS_WEB
-void kosmos_web_kit(lua_State *L);
-#endif
 /*
  * **The kits a program brings in an image of its own** (`docs/elf.md`):
  * declared weak, so an image that does not link one has a null here and
@@ -3121,9 +3118,6 @@ static const struct {
     /* XML read as events, names in the caller's prefixes: expat
      * (`docs/office.md` O7), what opens Word's files. */
     { "xml",      kosmos_xml_kit, 0 },
-#ifdef KOSMOS_WEB
-    { "web",      kosmos_web_kit, 0 },
-#endif
     /* Each in its own image - `doom.elf`, `quake.elf`, `snes.elf` - and in
      * none of the system's. runtime/upstream/doom's README says what Doom
      * makes of an image's licence. */

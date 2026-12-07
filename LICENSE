@@ -45,10 +45,9 @@ Vendored third-party code keeps its own licence, which travels beside it:
       runtime/upstream/tinygl/COPYING, with the vendoring recorded in
       README.kosmos.md beside it
 
-  NetSurf's libraries, by J-M Bell and the NetSurf Browser Project, MIT
-      runtime/upstream/netsurf/: libcss, libdom, libhubbub, libparserutils,
-      libsvgtiny and libwapcaplet, each under the COPYING file in its own
-      directory
+  NetSurf's libparserutils, by J-M Bell and the NetSurf Browser Project, MIT
+      runtime/upstream/netsurf/libparserutils/COPYING; only its character
+      set tables are read, by the Mail Kit
 
   expat 2.8.5, by the Thai Open Source Software Center, Clark Cooper and
       the Expat maintainers, MIT
@@ -346,18 +345,10 @@ Vendored third-party code keeps its own licence, which travels beside it:
 None of those are modified in place. Changes to them are build steps, so
 what is in this tree is what their authors released.
 
-Eight more are copyleft: three under the GPL, and FFmpeg's decoder,
+Seven more are copyleft: two under the GPL, and FFmpeg's decoder,
 libsmb2, libntfs-3g, TinyCC and WebKit's JavaScriptCore under the LGPL. Nothing here is linked dynamically - whatever is compiled into an
 image is linked into it - so an image carrying any GPL one is a combined
 work under the GPL as a whole. Kosmos's own sources stay MIT either way.
-
-  NetSurf's layout engine, by the NetSurf Browser Project, GPLv2
-      runtime/upstream/netsurf/netsurf/, in COPYING, with the vendoring
-      recorded in README.kosmos.md beside it: NetSurf 3.11's box tree,
-      layout, tables, flex, box drawing, forms and its text-entry widget,
-      unmodified but for one header patched as it is built. In the browser,
-      which the system's image carries when it is built with the web kit
-      (`make qemu`'s default), so that image is a GPLv2 work.
 
   FFmpeg 9.0.2, by the FFmpeg developers, LGPL 2.1 or later
       Not in the tree: tools/upstream.py fetches its release, held to its

@@ -49428,3 +49428,35 @@ space moving by a block, `x86-ssh`'s scp, `x86-glass`'s boot within
 150 s, `x86-dock-1`'s Preferences at a new height and `x86-film-load`'s
 input dry once, with `x86-usb-3` starved - and all seven passed on the
 rerun, in 4:52.
+
+## 18.1199 Mail on WebKit, NetSurf gone, and a shadow under the dock (0.12.295)
+
+**Mail's HTML on WebKit** (`docs/mailweb.md` W3-W6), from a lane: a
+message drawn in the WebKit image JetSki runs in, its `cid:` pictures as
+`data:` addresses, the network held until Load Pictures by a content rule
+of the view's own, no script run (a sandboxed `iframe`), a private data
+store, and the text with an Install WebKit button where the image is not
+on the disk. The new `x86-mail-12`, 26 checks, with two controls
+(`KOSMOS_MAIL_BREAK=trusted` and `nowebkit`) that fail; parts 3 and 4
+moved their link and fitting checks to it. **NetSurf left the tree**:
+libcss, libdom, libhubbub, libsvgtiny, libwapcaplet, its layout, its
+patches, the web kit and `webpictures.lua` - 4,061 files and 607,471
+lines - and the Makefile's `WEB` became `FULL_IMAGE`, its folders `-full`.
+libparserutils stays for the Mail Kit's character sets.
+
+**The dock's shadow** (Diego: "does the dock has drop shadow like the
+rest of the windows?", "yes but as an option"): Appearance's Dock Shadow,
+off by default and offered for a floating dock, gives it the windows'
+`SC_SHADOW` when drop shadows are on (`OUT.dock_casts`). `x86-dock-1`
+holds the desk under the pill darker with it on than off, off again after;
+`KOSMOS_DOCK_BREAK=noshadow`, which never asks for it, fails.
+
+The gate failed 7 of 221. `x86-shell`, `x86-ssh`, `x86-motion`,
+`x86-bluetooth` and `x86-display-4` passed on the rerun. `x86-glass`
+failed three gates running, "never the prompt within 150s" with the
+prompt on the serial line: it waited for a newline after `kosmos> `,
+which a prompt never has, and had passed only while another line
+followed it - mdnsd's now print before. `wait_for` in its place, and in
+the five other suites that waited the same way (`run_desktops`,
+`run_deskdrive`, `run_dots`, `run_menus`, `run_select`); `run_clipboard`'s
+goes with its lane. `x86-clipboard-1` is that lane's.

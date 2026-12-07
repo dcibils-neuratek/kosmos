@@ -7,6 +7,7 @@
 -- kosmos: section Internet
 -- kosmos: about Your mail: mailboxes, conversations, and writing back
 -- kosmos: needs keyring-mail
+-- kosmos: image webkit optional
 --
 -- Kosmos Mail: mailboxes down the side, the messages in the middle, the one
 -- chosen on the right (`docs/mail.md` M4; the windows `docs/mail.html`,
@@ -31,11 +32,15 @@
 -- A window that draws its own pixels (`pixelkit`), as Maps and Write are:
 -- a message's page is drawn into a surface of its own and copied in.
 --
--- **An HTML message is drawn as its sender drew it** (M5): by the web kit
--- (NetSurf's engine, until `docs/mailweb.md` puts Mail on WebKit), with no scripts and no forms; a picture sent inside it (`cid:`)
--- shown at once, from the Mail Kit's part; a picture on the network not
--- fetched until Load Pictures is pressed, because fetching one tells its
--- sender the message was read. Links open in JetSki (`weblink.lua`).
+-- **An HTML message is drawn as its sender drew it** (`docs/mailweb.md`):
+-- by WebKit, the engine JetSki uses - Mail runs in Kosmos's WebKit image
+-- (`-- kosmos: image webkit optional`) - with no scripts and no forms; a
+-- picture sent inside it (`cid:`) shown at once, from the Mail Kit's part;
+-- the network held by WebKit's own content rule until Load Pictures is
+-- pressed, because fetching a picture tells its sender the message was
+-- read. Links open in JetSki (`weblink.lua`). On a machine without the
+-- WebKit image Mail starts in the system's own, and shows the message's
+-- text, offering WebKit.
 --
 -- **Writing** (M6) is the composer's (`mailcompose.lua`), a window of its
 -- own for each message, polled here beside this one: New Message, Reply,
@@ -71,28 +76,31 @@ pagedraw = use("/Kosmos/Libraries/pagedraw.lua")
 faces = use("/Kosmos/Libraries/faces.lua")
 pk = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
 mailkit = use("/Kosmos/Kits/mail")
-webpictures = use("/Kosmos/Libraries/webpictures.lua")
 http = use("/Kosmos/Libraries/http.lua")
 imap = use("/Kosmos/Libraries/imap.lua")
 compose = use("/Kosmos/Libraries/mailcompose.lua")
 prefs = use("/Kosmos/Libraries/prefs.lua")
 
--- **The web kit draws an HTML message** (M5): parsed, laid out at
--- the paper's width and painted into it as a page is. An image built
--- without it (`FULL=0`) shows the message as its text, and says so.
-web_found, web = pcall(use, "/Kosmos/Kits/web")
+-- **WebKit draws an HTML message** (`docs/mailweb.md` W5), when Mail runs
+-- in the WebKit image; anywhere else there is no kit by that name, and the
+-- message is its text.
+--
+-- **Private, as a private window is** (`docs/private.md` P1): Mail's pages
+-- keep nothing - no cookie a picture's server sets, no cache - and its
+-- network process is handed no `/Home`. A message's pictures, once loaded,
+-- leave nothing behind for the next message's sender to read.
+webkit_found, webkit = pcall(use, "/Kosmos/Kits/webkit")
 
-if not web_found or type(web) ~= "table" then web = false end
+if not webkit_found or type(webkit) ~= "table" then webkit = false end
 
--- The engine set up once with NetSurf's own default stylesheets; without them it lays nothing out, and the message is text.
-if web then
-  local sheet = sys.asset("netsurf/default.css")
-
-  if not (web.setup and sheet and web.setup(sheet, sys.asset("netsurf/quirks.css")) == true) then
-    print("mail: the web kit would not set up; HTML is shown as text")
-    web = false
-  end
+if webkit then
+  webkit.private()
+  print("mail: HTML by WebKit")
+else
+  print("mail: no WebKit here; HTML is shown as text")
 end
+
+webkit_asked = false
 theme = ui.theme
 L = ui.layout
 
@@ -162,6 +170,17 @@ win.on_edit = function(_, kind)
     return true
   end
 
+  -- Copy with no field: the words selected on WebKit's page, when there
+  -- are any (`docs/mailweb.md`).
+  if kind == "copy" and not sheet then
+    local words = page_selected()
+
+    if words and wmproto.copy(words) then
+      print(("mail: copied %d characters from the page"):format(#words))
+      return true
+    end
+  end
+
   return false
 end
 
@@ -172,6 +191,26 @@ compose.asker = win
 -- The pointer's moves with no button held, while Mail has focus: a link's
 -- address goes in the status bar before it is pressed (D2).
 wmproto.track(win.handle, true)
+
+-- **Woken when WebKit has news** (as JetSki is, `testing.md` 18.855): the
+-- window manager's code for this window and its door handed to the kit,
+-- which pulses them once a slice, so a page's picture, its end and a link
+-- pressed answer the poll rather than waiting for its tick. The pulse comes
+-- as a `changed` event with that code, and is nothing else to do.
+if webkit then
+  local r = fs.send("/Running/wm", { type = "watch_code", window = win.handle })
+
+  if r and r.code and r.passed then
+    webkit.wake(r.passed, r.code)
+
+    local code, folder_changed = r.code, win.folder_changed
+
+    function win:folder_changed(ev)
+      if ev.code == code then return end
+      return folder_changed(self, ev)
+    end
+  end
+end
 
 SIDE_W, LIST_W = 230, 360
 ROW_H = 76
@@ -861,6 +900,10 @@ function key(c)
     move_choice(-1, mods)
   elseif k == keys.DELETE or k == 8 or k == 127 then
     take_away("delete")
+  elseif (k == keys.PAGEDOWN or k == 32) and paper_at and shows_html() then
+    page_wheel(paper_at.x + paper_at.w // 2, paper_at.y + paper_at.h // 2, -6)
+  elseif k == keys.PAGEUP and paper_at and shows_html() then
+    page_wheel(paper_at.x + paper_at.w // 2, paper_at.y + paper_at.h // 2, 6)
   elseif k == keys.PAGEDOWN or k == 32 then
     scroll = scroll + 300
   elseif k == keys.PAGEUP then
@@ -1061,6 +1104,10 @@ function release(x, y)
 
   if pk.release(x, y) then return true end
   if release_rows() then return true end
+
+  -- On WebKit's page: the end of a press or a selection, and a link
+  -- pressed is WebKit's to report (`tend_page`).
+  if page_mouse("release", x, y) then return false end
 
   if link_held then
     local url = link_held
@@ -1278,6 +1325,11 @@ function press(x, y, mods)
       return
     end
 
+    if install_button and pk.inside(install_button, x, y) then
+      pk.hold(install_button, install_webkit)
+      return
+    end
+
     if always_button and pk.inside(always_button, x, y) then
       pk.hold(always_button, function()
         senders.trust(message and message.address)
@@ -1293,7 +1345,11 @@ function press(x, y, mods)
       end
     end
 
-    -- A link in the message: held, and opened on the release over it.
+    -- On WebKit's page: the press is the page's - a link, a word, the
+    -- start of a selection.
+    if page_mouse("press", x, y, mods) then return end
+
+    -- A link in the message's text: held, and opened on the release over it.
     link_held = link_at(x, y)
   end
 end
@@ -1313,6 +1369,9 @@ function wheel(x, y, n)
   local px = (sidebar and SIDE_W or 0) + LIST_W
 
   if x >= px then
+    -- WebKit's page scrolls itself.
+    if page_wheel(x, y, n) then return end
+
     -- A turn down is negative, as the kit has it (`ui.WHEEL_ROWS`).
     scroll = scroll - n * 48
     clamp_scroll()
@@ -1415,7 +1474,8 @@ dirty = false
 while win.running do
   -- A composer open is typed in, so the wait is short: its keys are read
   -- here, after this window's.
-  local reply = wmproto.poll(win.handle, (dirty or fetching or #composers > 0
+  local reply = wmproto.poll(win.handle, (dirty or #composers > 0
+                                          or (message and message.html and not message.finished)
                                           or (win.soon_list and #win.soon_list > 0)) and 1 or 12)
 
   if not reply then break end
@@ -1470,6 +1530,10 @@ while win.running do
       if field_held:drag(ev.x or 0, ev.y or 0) then dirty = true end
     elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and list_held then
       if drag_rows(ev.x or 0, ev.y or 0) then dirty = true end
+    elseif ev.type == "mouse" and not ev.menu and ev.action == "move"
+           and page_mouse("move", ev.x or 0, ev.y or 0, ev.mods) then
+      -- On WebKit's page: a drag selecting, or the pointer over a link,
+      -- which WebKit says (`tend_page`).
     elseif ev.type == "mouse" and not ev.menu and ev.action == "move" then
       -- Over a link: its address in the status bar, as a browser says it,
       -- before it is pressed.
@@ -1538,14 +1602,18 @@ while win.running do
   if look() then dirty = true end
   if sheet_tick() then dirty = true end
 
-  -- A trusted sender's pictures, asked for while the message was laid out.
-  if message and message.wants_pictures and not fetching then
-    message.wants_pictures = false
-    load_pictures()
+  -- What WebKit said: the page finished, a link pressed, the pointer over
+  -- a link - or only a new picture, which is painted into the paper and
+  -- put on the screen alone.
+  local page = tend_page()
+
+  if page == "picture" and not dirty then
+    if paint_page(win:surface()) then
+      win:commit{ x = paper_at.x, y = paper_at.y, w = paper_at.w, h = paper_at.h }
+    end
+  elseif page then
     dirty = true
   end
-
-  if step_fetch() then dirty = true end
 
   -- What the kit was asked to do on this pass (`window:soon`): a worker's
   -- job run in the window where there is no worker. `run` does this for a

@@ -25,6 +25,7 @@ what it said and what the server now holds:
 Usage: run_mail.py IMAGE
 """
 
+import base64
 import os
 import re
 import subprocess
@@ -892,37 +893,24 @@ def part3(image):
         mark = len(guest.seen)
         click(lx + 100, ly + rh + rh // 2)
         said["route"] = guest.wait_for_line("mail: showing ", "the second shown", mark)
-        said["html"] = guest.wait_for_line("mail: html laid out at ", "the route's HTML laid out", mark)
-        said["asked_before"] = len(asked_far)
-        load = guest.wait_for_line("mail: load pictures at ", "Load Pictures shown", mark)
-        # **Always from This Sender** (10 October): pressed rather than Load
-        # Pictures, it loads them as Load does and remembers the sender.
-        always = re.search(r"always at (\d+),(\d+)", load or "")
-        said["always_shown"] = always is not None
-        if always:
-            click(int(always.group(1)), int(always.group(2)))
-            said["trusted"] = guest.wait_for_line("mail: pictures always from ", "the sender kept", mark)
-        else:
-            lpx, lpy = (int(v) for v in load.split(";")[0].split(","))
-            click(lpx, lpy)
-        guest.wait_for_line(" pictures came", "the pictures fetched", mark)
-        said["came"] = re.findall(r"mail: (\d+ of \d+) pictures came", guest.seen[mark:])[-1:]
-        said["asked_after"] = len(asked_far)
+        # **No WebKit on this disk** (`docs/mailweb.md`, *When there is no
+        # WebKit*): the route's text, the bar saying what is missing, and
+        # WebKit offered from the package server. Nothing is fetched.
+        said["html"] = guest.wait_for_line("mail: Pictures and layout need WebKit. Install WebKit at ",
+                                           "the bar saying WebKit is missing", mark)
+        said["kit"] = re.findall(r"mail: (HTML by WebKit|no WebKit here[^\r\n]*)", guest.seen)
         time.sleep(1.5)
         keep_window("mail-html.png")
-
-        # **A link's address in the status bar** (D2), before it is pressed:
-        # the pointer down the paper's left until it is over the link.
+        said["asked_before"] = len(asked_far)
+        ix, iy = (int(v) for v in said["html"].split(",")[:2])
         mark = len(guest.seen)
-        for y in range(160, 280, 6):
-            guest.mouse_to(*R._to_tablet(wx + 630, wy + y, width, height))
-            time.sleep(0.25)
-            guest._read_available()
-            if "mail: over the link " in guest.seen[mark:]:
-                break
-        said["over"] = re.findall(r"mail: over the link ([^\r\n]*)", guest.seen[mark:])
-        guest.mouse_to(*R._to_tablet(wx + 630, wy + 600, width, height))
-        time.sleep(0.5)
+        click(ix, iy)
+        said["install"] = guest.wait_for_line("mail: WebKit asked for from the package server: ",
+                                              "Install WebKit pressed", mark)
+        said["pkg"] = guest.wait_for_line("wm: launching ", "the package program started", mark)
+
+        # A link's address under the pointer is WebKit's to say, and part
+        # 12 holds it: the text here is the message's text part.
 
         # **Unsubscribe** (D2), in the head of a list's message: one press,
         # a POST to the list's address, nothing opened.
@@ -933,18 +921,6 @@ def part3(image):
             click(int(unsub[-1][0]), int(unsub[-1][1]))
             said["unsubscribed"] = guest.wait_for_line("mail: Unsubscribed from ", "the list left", mark)
 
-        # Away and back to the same message: its pictures load with nothing
-        # pressed, and Load Pictures is not offered.
-        mark = len(guest.seen)
-        click(lx + 100, ly + rh // 2)
-        guest.wait_for_line("mail: showing ", "the newest shown again", mark)
-        time.sleep(1)
-        mark = len(guest.seen)
-        click(lx + 100, ly + rh + rh // 2)
-        guest.wait_for_line("mail: showing ", "the second shown again", mark)
-        guest.wait_for_line(" pictures came", "a trusted sender's pictures fetched", mark)
-        said["again"] = re.findall(r"mail: (\d+ of \d+) pictures came", guest.seen[mark:])[-1:]
-        said["offered_again"] = "mail: load pictures at" in guest.seen[mark:]
 
         mark = len(guest.seen)
         click(lx + 100, ly + 2 * rh + rh // 2)
@@ -1059,31 +1035,24 @@ def part3(image):
         fails.append("the newest message first: %r" % said.get("photos"))
     if not said.get("route", "").startswith("29, This week's route"):
         fails.append("the second, in HTML: %r" % said.get("route"))
-    if not re.search(r"\d+ px tall, \d+ wide, fitted at 100%, 1 sent inside, 1 on the network", said.get("html", "")):
-        fails.append("the route's HTML, its own picture and one on the network: %r" % said.get("html"))
+    if not re.match(r"\d+,\d+$", said.get("html", "")):
+        fails.append("the route's HTML as text, the bar saying WebKit is missing: %r" % said.get("html"))
+    if said.get("kit") != ["no WebKit here; HTML is shown as text"]:
+        fails.append("Mail did not say it has no WebKit: %r" % said.get("kit"))
+    if not said.get("install", "").startswith("true") or not said.get("pkg", "").startswith("pkg"):
+        fails.append("Install WebKit did not start the package program: %r, %r"
+                     % (said.get("install"), said.get("pkg")))
     statuses = said.get("status") or []
     if not any(t.startswith("Checking ") for t in statuses) or not any("up to date" in t.lower() for t in statuses):
         fails.append("the status bar did not say it was checking the account and then that it was "
                      "up to date: %r" % statuses[-6:])
-    if not said.get("always_shown") or not said.get("trusted"):
-        fails.append("Always from This Sender was not offered beside Load Pictures, or did not keep "
-                     "the sender: %r, %r" % (said.get("always_shown"), said.get("trusted")))
-    if said.get("over") != ["https://rides.example.net/whole-route"]:
-        fails.append("the pointer over the link did not put its address in the status bar: %r"
-                     % said.get("over"))
     if not said.get("unsub_shown") or not said.get("unsubscribed", "").startswith("Greenway Rides") \
             or posted_far != [("/leave/lena", "application/x-www-form-urlencoded",
                                "List-Unsubscribe=One-Click")]:
         fails.append("Unsubscribe did not leave the list by one press: shown %r, said %r, posted %r"
                      % (said.get("unsub_shown"), said.get("unsubscribed"), posted_far))
-    if not said.get("again") or said.get("offered_again"):
-        fails.append("a trusted sender's message did not load its pictures by itself: came %r, "
-                     "Load offered again %r" % (said.get("again"), said.get("offered_again")))
-    if said.get("asked_before") != 0:
-        fails.append("a picture on the network fetched before Load Pictures: %r" % said.get("asked_before"))
-    if said.get("came") != ["1 of 1"] or said.get("asked_after") != 1:
-        fails.append("Load Pictures fetched the one picture: %r, asked %r"
-                     % (said.get("came"), said.get("asked_after")))
+    if said.get("asked_before") != 0 or asked_far:
+        fails.append("a picture on the network fetched with no WebKit to show it: %r" % asked_far)
     if not said.get("cafe", "").startswith("28, Café on Saturday, from Tomás Ferreira"):
         fails.append("the café message read by the Mail Kit: %r" % said.get("cafe"))
     if not re.match(r"\d+ paragraphs", said.get("set", "")):
@@ -1108,7 +1077,7 @@ def part3(image):
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
-    checks = 27
+    checks = 25
 
     if fails:
         print("FAIL: %d of %d checks on Mail's window:" % (len(fails), checks))
@@ -1174,7 +1143,8 @@ PICTURE_WIDE = ("From: Picture Post <pictures@example.net>\r\n"
                 "<img width=\"1456\" height=\"819\" src=\"http://10.0.2.2:9/biggest.png\"></td></tr></table>\r\n").encode()
 
 
-def mail_window(image, deliver, kept, said, prepare=None, megabytes=32, times=None, seconds=None):
+def mail_window(image, deliver, kept, said, prepare=None, megabytes=32, times=None, seconds=None,
+                files=(), memory=None):
     """Mail on the desktop against the peer on this Mac, an account added
     through Add Account as a person adds one - a telnet session is not
     handed Mail's passwords, rightly - and `deliver` in its Inbox first,
@@ -1182,7 +1152,9 @@ def mail_window(image, deliver, kept, said, prepare=None, megabytes=32, times=No
     the peer are stopped before it is raised. `megabytes` is the disk's
     size; `times`, a table to put when the account was added and when its
     Inbox was kept, by this Mac's clock, and `seconds` how long any one
-    wait may take (part 11)."""
+    wait may take (part 11). `files`, more (host path, /Home path) pairs for
+    the disk, and `memory`, the machine's in place of 512M (part 12, WebKit
+    beside the desktop)."""
     import importlib
     import random
     import re
@@ -1207,13 +1179,16 @@ def mail_window(image, deliver, kept, said, prepare=None, megabytes=32, times=No
     subprocess.run([os.path.join(ROOT, "build", "host", "lua"),
                     os.path.join(HERE, "kfs.lua"), "create", disk, str(megabytes),
                     os.path.join(work, "ca.der") + ":/Home/Preferences/Authorities/test.der",
-                    undo_off(work)],
+                    undo_off(work)] + ["%s:%s" % f for f in (files(work) if callable(files) else files)],
                    check=True, capture_output=True, cwd=ROOT)
     os.environ["KOSMOS_DISK"] = disk
 
     import run_screenshot as R
     import run_servers as S
     importlib.reload(R)
+    if memory:
+        board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
+        setattr(R, board, [memory if a == "512M" else a for a in getattr(R, board)])
 
     telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
     guest = S.boot(image, telnet, web)
@@ -1280,6 +1255,9 @@ def mail_window(image, deliver, kept, said, prepare=None, megabytes=32, times=No
         w.rh = int(re.search(r"rows (\d+)", w.places).group(1))
         time.sleep(2)
     except BaseException:
+        os.makedirs(os.path.join(ROOT, "build", "mail"), exist_ok=True)
+        with open(os.path.join(ROOT, "build", "mail", "window-failed.log"), "w") as f:
+            f.write(guest.seen.replace("\r", ""))
         guest.close()
         peer.stop()
         raise
@@ -1358,23 +1336,9 @@ def part4(image):
         guest._read_available()
         said["slid"] = "mail: composer " in guest.seen[mark:]
 
-        # 0. The wide newsletter, second newest: laid out wider than the
-        #    pane and fitted to it, its right edge in the picture.
-        mark = len(guest.seen)
-        click(lx + 100, ly + rh + rh // 2)
-        said["wide"] = guest.wait_for_line("mail: html laid out at ", "the wide one laid out", mark)
-        time.sleep(1.5)
-        import kosmos_vnc as V
-        w_, h_, rgb_ = R.parse_ppm(guest.screendump())
-        ww_, wh_ = (int(v) for v in re.search(r"(\d+)x(\d+)", placed).groups())
-        rows_ = [rgb_[((y * w_) + wx) * 3:((y * w_) + wx + ww_) * 3] for y in range(wy, min(h_, wy + wh_))]
-        V.png(os.path.join(ROOT, "build", "mail", "wide.png"), ww_, len(rows_), b"".join(rows_))
-
-        # 0b. The big picture, third: no wider than its column, not fitted.
-        mark = len(guest.seen)
-        click(lx + 100, ly + 2 * rh + rh // 2)
-        said["picture"] = guest.wait_for_line("mail: html laid out at ", "the big picture laid out", mark)
-        time.sleep(1)
+        # 0. The wide newsletter and the big picture are WebKit's to fit,
+        #    and part 12 holds them; here, with no WebKit, they are only
+        #    rows to pass.
 
         # 1. Reply All to Priya's: everyone but Lena, quoted, threaded.
         mark = len(guest.seen)
@@ -1691,14 +1655,6 @@ def part4(image):
         if peer.find("Drafts", "Draft plans") is not None:
             fails.append("the sent draft's copy stayed in Drafts")
 
-    m = re.match(r"(\d+) in [\d.]+ ms, \d+ px tall, (\d+) wide, fitted at (\d+)%", said.get("wide", ""))
-    if not (m and int(m.group(2)) >= 900 > int(m.group(1)) and int(m.group(3)) < 100
-            and abs(int(m.group(3)) - round(100 * int(m.group(1)) / int(m.group(2)))) <= 1):
-        fails.append("a page wider than the pane was not fitted to it: %r" % said.get("wide"))
-
-    if not re.search(r"fitted at 100%", said.get("picture", "")):
-        fails.append("a picture wider than its column shrank the page: %r" % said.get("picture"))
-
     if "ana@example.com" not in said.get("suggests", ""):
         fails.append("three letters did not suggest Ana: %r" % said.get("suggests"))
     if said.get("draft_flags") != ["\\Draft", "\\Seen"]:
@@ -1720,7 +1676,7 @@ def part4(image):
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
-    checks = 25
+    checks = 23
 
     if fails:
         print("FAIL: %d of %d checks on Mail's composer:" % (len(fails), checks))
@@ -1732,8 +1688,7 @@ def part4(image):
           "and threaded, kept in Sent and the message flagged Answered; a new message with an "
           "address completed from three letters and a Bcc in no header; a draft closed by its "
           "red light, its window gone before it was written, kept on the server, opened from Drafts, sent whole and its copy taken away; "
-          "a recipient refused, said, and the message kept in the Outbox; a newsletter "
-          "wider than the pane fitted to it, and one big picture not)." % checks)
+          "a recipient refused, said, and the message kept in the Outbox)." % checks)
     return 0
 
 
@@ -3254,6 +3209,315 @@ def part9(image):
     return 0
 
 
+# **Mail's HTML drawn by WebKit** (`docs/mailweb.md` W3-W6): one message of
+# flex and grid, its own picture by Content-ID, one on the network, a link,
+# and two scripts that would paint the page magenta and call home. Every
+# place is in the page's own pixels from the paper's top left; the page is
+# 400 wide, so the pane does not shrink it, and if it ever does the places
+# are scaled by the zoom Mail says.
+WEB_PAGE = """<!DOCTYPE html><html><head><style>
+body { margin: 0; background: #ffffff }
+.row { display: flex; width: 400px }
+.row div { flex: 1; height: 60px }
+.a { background: #c83c28 } .b { background: #2850c8 }
+.grid { display: grid; grid-template-columns: 100px 100px; grid-template-rows: 40px 40px }
+.g1 { background: #20a040 } .g2 { background: #e0c020 }
+.g3 { background: #8020a0 } .g4 { background: #20a0a0 }
+img { display: block }
+a.go { display: block; width: 300px; height: 40px; background: #303030; color: #ffffff }
+</style></head><body>
+<div class="row"><div class="a"></div><div class="b"></div></div>
+<div class="grid"><div class="g1"></div><div class="g2"></div><div class="g3"></div><div class="g4"></div></div>
+<img src="cid:dot@example.net" width="60" height="30">
+<img src="http://10.0.2.2:FAR/far.png" width="60" height="30">
+<a class="go" href="https://rides.example.net/whole-route">The whole route on the map</a>
+<script>document.body.style.background = '#ff00ff';
+fetch('http://10.0.2.2:FAR/script-ran')</script>
+<img src="http://10.0.2.2:FAR/missing.png" width="1" height="1"
+ onerror="document.body.style.background = '#ff00ff'; new Image().src = 'http://10.0.2.2:FAR/onerror-ran'">
+<p>Below the page.</p>
+</body></html>
+"""
+
+# Where each thing is, in the page's pixels, and its colour.
+WEB_PLACES = [
+    ("the flex row's left half", 100, 30, (0xc8, 0x3c, 0x28)),
+    ("the flex row's right half", 300, 30, (0x28, 0x50, 0xc8)),
+    ("the grid's first cell", 50, 80, (0x20, 0xa0, 0x40)),
+    ("the grid's second cell", 150, 80, (0xe0, 0xc0, 0x20)),
+    ("the grid's third cell", 50, 120, (0x80, 0x20, 0xa0)),
+    ("the grid's fourth cell", 150, 120, (0x20, 0xa0, 0xa0)),
+    ("the picture sent inside", 30, 155, (0x10, 0x80, 0x60)),
+    ("the link", 150, 220, (0x30, 0x30, 0x30)),
+    ("the page beside the grid, white where a script would paint it", 300, 100, (0xff, 0xff, 0xff)),
+]
+WEB_FAR = ("the picture on the network", 30, 185, (0xd0, 0x30, 0x90))
+
+
+def web_message(far_port):
+    """The page as a person is sent it: multipart/related, the HTML and the
+    picture its `cid:` names."""
+    html = WEB_PAGE.replace("FAR", str(far_port))
+    dot = base64.b64encode(mailpeer.png(60, 30, (0x10, 0x80, 0x60))).decode()
+    return ("From: Greenway Rides <rides@example.net>\r\n"
+            "To: lena@example.com\r\n"
+            "Subject: The page in WebKit\r\n"
+            "Date: Sat, 5 Dec 2026 09:00:00 +0000\r\n"
+            "Message-ID: <webkit@example.net>\r\n"
+            "MIME-Version: 1.0\r\n"
+            "Content-Type: multipart/related; boundary=\"edge\"\r\n"
+            "\r\n"
+            "--edge\r\n"
+            "Content-Type: text/html; charset=utf-8\r\n"
+            "\r\n" + html.replace("\n", "\r\n") + "\r\n"
+            "--edge\r\n"
+            "Content-Type: image/png\r\n"
+            "Content-Transfer-Encoding: base64\r\n"
+            "Content-ID: <dot@example.net>\r\n"
+            "\r\n" + dot + "\r\n"
+            "--edge--\r\n").encode()
+
+
+def keep_window(w, name):
+    """The Mail window as the screen shows it, kept in build/mail."""
+    import kosmos_vnc as V
+    keep = os.path.join(ROOT, "build", "mail")
+    os.makedirs(keep, exist_ok=True)
+    wide, tall, rgb = w.R.parse_ppm(w.guest.screendump())
+    ww, wh = (int(v) for v in re.search(r"(\d+)x(\d+)", w.placed).groups())
+    ww = min(ww, wide - w.wx)              # what of it is on the screen
+    rows_ = [rgb[((y * wide) + w.wx) * 3:((y * wide) + w.wx + ww) * 3]
+             for y in range(w.wy, min(tall, w.wy + wh))]
+    V.png(os.path.join(keep, name), ww, len(rows_), b"".join(rows_))
+
+
+def part12(image):
+    """Mail in WebKit's image: the page laid out by WebKit, checked by its
+    pixels; nothing fetched before Load Pictures and the picture fetched
+    after, on this Mac's log; no script run, even with the network let
+    through; a link pressed handed to JetSki; the address under the pointer
+    in the status line. `KOSMOS_MAIL_BREAK` names a control: `nowebkit`
+    leaves WebKit off the disk, so Mail shows the text and every place must
+    fail; `trusted` keeps the sender's pictures always loading, so the
+    network is not held and this Mac sees the fetch before anything is
+    pressed."""
+    import http.server
+    import re
+    import threading
+    import time
+
+    broken = os.environ.get("KOSMOS_MAIL_BREAK", "")
+    arch = "x86_64" if "x86_64" in image else "aarch64"
+    built = os.path.join(ROOT, "build", "user-x86_64-test" if arch == "x86_64" else "user-test",
+                         "apps", "webkit.elf")
+    if broken != "nowebkit" and not os.path.exists(built):
+        print("FAIL: no %s - `make ARCH=%s TEST=1 apps` builds it" % (built, arch))
+        return 1
+
+    asked = []
+
+    class Far(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            asked.append(self.path)
+            if self.path != "/far.png":
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            body = mailpeer.png(60, 30, WEB_FAR[3])
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    far = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Far)
+    threading.Thread(target=far.serve_forever, daemon=True).start()
+
+    def files(work):
+        out = []
+        if broken != "nowebkit":
+            stripped = os.path.join(work, "webkit.elf")
+            subprocess.run([arch + "-elf-objcopy", "--strip-debug", built, stripped], check=True)
+            out.append((stripped, "/Home/System/WebKit/webkit.elf"))
+        if broken == "trusted":
+            kept = os.path.join(work, "mail-prefs")
+            with open(kept, "w") as f:
+                f.write('-- kosmos: table\n{\n  pictures_from = { "rides@example.net" },\n}\n')
+            out.append((kept, "/Home/Preferences/mail"))
+        return out
+
+    said, w, error = {}, None, None
+    megabytes = 32 + (os.path.getsize(built) // (1 << 20) if broken != "nowebkit" else 0)
+
+    try:
+        w = mail_window(image, [PICTURE_WIDE, WIDE, web_message(far.server_address[1])], 6, said,
+                        megabytes=megabytes, files=files, memory="1G")
+        guest, R = w.guest, w.R
+        said["kit"] = re.findall(r"mail: (HTML by WebKit|no WebKit here[^\r\n]*)", guest.seen)
+
+        def page(mark, what):
+            line = guest.wait_for_line("mail: html shown at ", what, mark)
+            m = re.match(r"(\d+)x(\d+) in (\d+),(\d+), fitted at (\d+)%", line)
+            return line, m
+
+        def paper():
+            # The page's latest place, once the bar above it has settled.
+            time.sleep(1.5)
+            guest._read_available()
+            at_ = re.findall(r"mail: page at (\d+),(\d+) ", guest.seen)
+            return int(at_[-1][0]), int(at_[-1][1])
+
+        def colours(m, places):
+            px, py = paper()
+            wide, tall, rgb = R.parse_ppm(guest.screendump())
+            zoom = int(m.group(5)) / 100.0
+            got = []
+            for name, x, y, want in places:
+                sx, sy = w.wx + px + int(x * zoom), w.wy + py + int(y * zoom)
+                i = (sy * wide + sx) * 3
+                have = tuple(rgb[i:i + 3])
+                got.append((name, have, want, all(abs(a - b) <= 12 for a, b in zip(have, want))))
+            return got
+
+        mark = len(guest.seen)
+        w.click(w.lx + 100, w.ly + w.rh // 2)
+        said["showing"] = guest.wait_for_line("mail: showing ", "the message shown", mark)
+        if broken == "nowebkit":
+            # The same message with no WebKit: its text and the bar. Kept
+            # beside the WebKit one, and the page's checks then fail.
+            guest.wait_for_line("mail: Pictures and layout need WebKit.", "the bar with no WebKit", mark)
+            time.sleep(2)
+            keep_window(w, "mail-webkit-nowebkit.png")
+        said["given"] = guest.wait_for_line("mail: html given to WebKit, ", "the page given to WebKit", mark)
+        said["shown"], m = page(mark, "the page laid out")
+        time.sleep(2)
+        said["before"] = colours(m, WEB_PLACES + [WEB_FAR])
+        said["asked_before"] = list(asked)
+
+        # The address under the pointer, in the status line, before a press.
+        hover_mark = len(guest.seen)
+        (px, py), zoom = paper(), int(m.group(5)) / 100.0
+        for dx in range(100, 200, 25):
+            guest.mouse_to(*R._to_tablet(w.wx + px + int(dx * zoom), w.wy + py + int(220 * zoom),
+                                         w.width, w.height))
+            time.sleep(0.6)
+            guest._read_available()
+            if "mail: over the link " in guest.seen[hover_mark:]:
+                break
+        said["over"] = re.findall(r"mail: over the link ([^\r\n]*)", guest.seen[hover_mark:])
+
+        # Load Pictures: the network let through, the page given again.
+        load = re.findall(r"mail: load pictures at (\d+),(\d+)", guest.seen)
+        said["offered"] = bool(load)
+        if load:
+            mark = len(guest.seen)
+            w.click(int(load[-1][0]), int(load[-1][1]))
+            said["loading"] = guest.wait_for_line("mail: loading pictures", "Load Pictures pressed", mark)
+            said["after_line"], m2 = page(mark, "the page shown again with its pictures")
+            time.sleep(2)
+            said["after"] = colours(m2, [WEB_FAR] + WEB_PLACES[-1:])
+            m = m2
+        said["asked_after"] = list(asked)
+        keep_window(w, "mail-webkit-%s.png" % (broken or "page"))
+
+        # A link pressed: Mail hands it to JetSki, and the window manager is
+        # asked to start one, since none is open.
+        if m:
+            mark = len(guest.seen)
+            (px, py), zoom = paper(), int(m.group(5)) / 100.0
+            w.click(px + int(150 * zoom), py + int(220 * zoom))
+            said["link"] = guest.wait_for_line("mail: link ", "the link pressed", mark)
+            said["launch"] = guest.wait_for_line("wm: launching ", "JetSki asked for", mark)
+        said["asked_end"] = list(asked)
+
+        # The wide newsletter, a table of 900: fitted to the pane. And the
+        # big pictures, each wider than its column: held to it by Mail's
+        # sheet, so the page is not shrunk for them.
+        mark = len(guest.seen)
+        w.click(w.lx + 100, w.ly + w.rh + w.rh // 2)
+        said["wide_row"] = guest.wait_for_line("mail: showing ", "the second row shown", mark)
+        said["wide"] = guest.wait_for_line("mail: html shown at ", "the wide one shown", mark)
+        time.sleep(1)
+        guest._read_available()
+        said["wide_fit"] = re.findall(r"mail: html fitted at (\d+)%", guest.seen[mark:])
+        mark = len(guest.seen)
+        w.click(w.lx + 100, w.ly + 2 * w.rh + w.rh // 2)
+        said["picture_row"] = guest.wait_for_line("mail: showing ", "the third row shown", mark)
+        said["picture"] = guest.wait_for_line("mail: html shown at ", "the big pictures shown", mark)
+    except Exception as e:                   # noqa: BLE001 - said below
+        error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
+
+    seen = window_closed(w, "guest-webkit.log")
+    far.shutdown()
+    fails = []
+
+    if error:
+        fails.append("the machine stopped: " + error + " ... " + seen[-800:])
+    if said.get("kit") != ["HTML by WebKit"]:
+        fails.append("Mail did not find the WebKit Kit in its image: %r" % said.get("kit"))
+    if not re.search(r"\d+ bytes, 1 sent inside, the network held", said.get("given", "")):
+        fails.append("the page given to WebKit, its picture sent inside, the network held: %r"
+                     % said.get("given"))
+    for name, have, want, ok in said.get("before", [])[:-1] if said.get("before") else [("the page", None, None, False)]:
+        if not ok:
+            fails.append("%s: %s where %s was laid out" % (name, have, want))
+    if said.get("before") and said["before"][-1][3]:
+        fails.append("the picture on the network was drawn before Load Pictures")
+    if said.get("asked_before") != []:
+        fails.append("this Mac was asked before Load Pictures: %r" % said.get("asked_before"))
+    # Two held: the picture on the network and the one whose `onerror`
+    # would run a script.
+    if not re.search(r"fitted at 100%, 1 sent inside, 2 held", said.get("shown", "")):
+        fails.append("the page shown, its two pictures on the network held: %r" % said.get("shown"))
+    if said.get("over") != ["https://rides.example.net/whole-route"]:
+        fails.append("the link's address in the status line under the pointer: %r" % said.get("over"))
+    if not said.get("offered"):
+        fails.append("Load Pictures was not offered")
+    after = said.get("after") or []
+    if not (after and after[0][3]):
+        fails.append("the picture on the network not drawn after Load Pictures: %r" % (after[:1],))
+    if not (after and after[-1][3]):
+        fails.append("the page magenta after Load Pictures - a script ran: %r" % (after[-1:],))
+    if "/far.png" not in said.get("asked_after", []):
+        fails.append("Load Pictures did not fetch the picture: %r" % said.get("asked_after"))
+    ran = [p for p in said.get("asked_end", asked) if "ran" in p]
+    if ran:
+        fails.append("a script in the message ran, and called home: %r" % ran)
+    if not said.get("link", "").startswith("https://rides.example.net/whole-route handed to JetSki: true"):
+        fails.append("the link pressed was not handed to JetSki: %r" % said.get("link"))
+    if not said.get("launch", "").startswith("jetski"):
+        fails.append("the window manager was not asked for JetSki: %r" % said.get("launch"))
+    if "The wide one" not in said.get("wide_row", "") or "One big picture" not in said.get("picture_row", ""):
+        fails.append("the rows below the page, in order: %r, %r" % (said.get("wide_row"), said.get("picture_row")))
+    fit = re.search(r"^(\d+)x\d+ in \d+,\d+, fitted at (\d+)%", said.get("wide", ""))
+    zoom = int((said.get("wide_fit") or [fit.group(2) if fit else "100"])[-1])
+    if not (fit and zoom < 100 and abs(zoom - 100 * int(fit.group(1)) / 900) <= 3):
+        fails.append("a page wider than the pane was not fitted to it: %r, then %r"
+                     % (said.get("wide"), said.get("wide_fit")))
+    if not re.search(r"fitted at 100%", said.get("picture", "")):
+        fails.append("pictures wider than their column shrank the page: %r" % said.get("picture"))
+    if " died: " in seen:
+        fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
+
+    checks = 18 + len(WEB_PLACES) - 1
+    if fails:
+        print("FAIL: %d of %d checks on Mail's page in WebKit%s:" % (len(fails), checks,
+              " (control %s)" % broken if broken else ""))
+        for f in fails:
+            print("  " + f)
+        return 1
+
+    print("PASS: %d checks on Mail's page in WebKit (flex, grid and a picture sent inside "
+          "at their places; nothing on the network before Load Pictures and the picture after; "
+          "no script run; the link's address under the pointer, and the link handed to JetSki)."
+          % checks)
+    return 0
+
+
 # Part 10's presses, by name, as a script does them (`docs/automations.md`
 # A1): `args` is "<verb>|<address>[|<address>...]" under Mail's controls.
 def lua_string(text):
@@ -3542,5 +3806,5 @@ ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
 if __name__ == "__main__":
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "1"
-    sys.exit(part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
+    sys.exit(part12(image) if part == "12" else part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
              else part2(image) if part == "2" else part1(image))

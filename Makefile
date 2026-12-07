@@ -88,7 +88,7 @@ FULL ?= 1
 ifeq ($(FULL),1)
 ifndef TEST
 ifndef BENCH
-WEB  := 1
+FULL_IMAGE := 1
 WALLPAPERS := 1
 FILTERS := 1
 BOOK := 1
@@ -103,11 +103,14 @@ endif
 # with one that had no browser - two different binaries under one name,
 # which `make` settles by timestamp and gets wrong. Each switch that changes
 # what the userland image carries adds its own part now: `-test`, `-bench`,
-# `-web` (and `-ffmpeg`, until M6d). Doom and Quake are installed applications with images
-# of their own (`docs/elf.md` step 5) and are no part of it.
+# `-full` (and `-ffmpeg`, until M6d). Doom and Quake are installed applications with images
+# of their own (`docs/elf.md` step 5) and are no part of it. `-full` was
+# `-web` until 6 December 2026, named for NetSurf, which went with Mail's
+# move to WebKit (`docs/mailweb.md` W6); what still makes the full image
+# another binary is the C Kit, the wallpapers, the filter lists and the book.
 #
 # It has to come *after* the block above, because `:=` expands where it
-# stands: when `FULL` set `WEB` below this line, `WEB` was not visible here
+# stands: when `FULL` set `WEB` (now `FULL_IMAGE`) below this line, it was not visible here
 # and the full build went into the lean build's directory - which is the
 # collision this name exists to prevent, arrived at from the other
 # direction.
@@ -122,7 +125,7 @@ endif
 # all about why. Left out of the name for aarch64 so that every path in
 # every document that was written before there was a second one still says
 # what it says.
-VARIANT := $(if $(filter-out aarch64,$(ARCH)),-$(ARCH))$(if $(TEST),-test)$(if $(BENCH),-bench)$(if $(WEB),-web)
+VARIANT := $(if $(filter-out aarch64,$(ARCH)),-$(ARCH))$(if $(TEST),-test)$(if $(BENCH),-bench)$(if $(FULL_IMAGE),-full)
 
 #
 # **Defined here, beside VARIANT, and not beside the flags that use it.**
@@ -1201,127 +1204,17 @@ DOOM_CFLAGS := -DKOSMOS_DOOM -w -Wno-error -Iruntime/upstream/doom \
                -DDOOMGENERIC_RESY=400 -DFEATURE_SOUND -Iuser/installed/Doom/include
 
 #
-# `WEB=1` builds an image with the NetSurf parsing stack in it - the web
-# kit Mail draws a message's HTML with, and nothing else since the old
-# browser went in 0.11.461 (JetSki is WebKit, an image of its own).
-#
-# **A build option for size**: five libraries and a hundred and forty
-# thousand lines, which `FULL=1`, the default, turns on and `FULL=0`
-# leaves out. `docs/mailweb.md` replaces it with WebKit, and the flag goes
-# with it.
+# **What only the full image carries**, `FULL=1`'s and never a test's or a
+# bench's: the C Kit, below. Until 6 December 2026 this was `WEB`, which
+# also put NetSurf's HTML engine in the image for Mail; Mail draws HTML with
+# WebKit now (`docs/mailweb.md` W6), and NetSurf left the tree.
 #
 # **No heap flag**, which was once a thing worth saying about this build in
 # particular and is now true of every build: nothing carries
 # `-DUSER_HEAP_PAGES` any more, because the heap grows and a program that
 # needs more asks for it. See the note above `CFLAGS_BASE`.
 #
-ifdef WEB
-
-NS       := runtime/upstream/netsurf
-WEB_LIBS := libwapcaplet libparserutils libhubbub libcss libdom libsvgtiny
-
-#
-# Everything under each library's `src`, minus the one file that is a *build
-# tool*: `css_property_parser_gen.c` has a `main()`, is compiled with the
-# host compiler below, and emits the 119 property parsers the target needs.
-# Cross-compiling it looks like 117 undefined `css__parse_*` symbols.
-#
-WEB_SRCS := $(filter-out %/css_property_parser_gen.c, \
-              $(foreach l,$(WEB_LIBS),$(shell find $(NS)/$(l)/src -name '*.c')))
-
-#
-# And libdom's hubbub binding, which is the whole point and is not under
-# `src`. `bindings/xml/` is its sibling and stays out: it wants expat or
-# libxml, and neither is here.
-#
-WEB_SRCS += $(NS)/libdom/bindings/hubbub/parser.c
-
-#
-# **And its XML binding, with expat beneath it** (`roadmap.md` 6zz j5): an
-# SVG is XML, and libsvgtiny reads one through libdom's XML parser, which is
-# expat's. expat itself is in every image now, the XML Kit's (`EXPAT_SRCS`,
-# above `USER_SRCS`); this is only the binding.
-#
-WEB_SRCS += $(NS)/libdom/bindings/xml/expat_xmlparser.c
-
-#
-# Two of libdom's files, patched as the build makes them and compiled in place
-# of the upstream ones, which stay as NetSurf released them - the patches and
-# why are in `runtime/patches/netsurf/`. Made under a prefix of their own:
-# `$(GEN)/netsurf/%.c` has a rule that gives libcss's include paths, and Mac's
-# make 3.81 would take whichever pattern it met first.
-#
-WEB_PATCHED := libdom/src/events/event_target.c libdom/src/events/dispatch.c \
-               libdom/src/core/element.c
-WEB_SRCS := $(filter-out $(addprefix $(NS)/,$(WEB_PATCHED)),$(WEB_SRCS)) \
-            $(addprefix $(GEN)/nspatched/,$(WEB_PATCHED))
-
-# Kept rather than deleted as intermediates, so what was compiled can be read.
-.SECONDARY: $(addprefix $(GEN)/nspatched/,$(WEB_PATCHED))
-
-# And headers, which a patched copy replaces by being found first: NetSurf
-# includes them by their path from the top of its tree, so the copies' tree
-# is on the include path ahead of it (`WEB_NSB_CFLAGS`), and they are made
-# before anything is compiled (`WEB_GEN`).
-WEB_PATCHED_H := netsurf/content/fetch.h
-.SECONDARY: $(addprefix $(GEN)/nspatched/,$(WEB_PATCHED_H))
-
-# Kosmos's own side of it, held to the ordinary flags rather than the
-# vendored ones - it is not vendored.
-WEB_SRCS += user/kits/web/web_kosmos.c user/kits/web/web_netsurf.c \
-            user/kits/web/web_svg.c
-
-#
-# **NetSurf's layout** (`roadmap.md` 6zz j): the box tree, layout, tables,
-# flex and the drawing of boxes, with the CSS selection and the utilities
-# they use - NetSurf 3.11's own files, as released, in
-# `runtime/upstream/netsurf/netsurf/` (its README says which and why).
-# What they call of the browser around them is `web_netsurf.c`.
-#
-# GPLv2, so an image carrying the browser is a GPLv2 work as a whole
-# (`LICENSE`); Kosmos's own sources stay MIT.
-#
-# Two build switches that are NetSurf's own: the filters its log reads
-# its level from, which `utils/nsoption.c` names in its option table.
-#
-NSB := $(NS)/netsurf
-WEB_NETSURF := \
-    content/handlers/html/box_construct.c content/handlers/html/box_inspect.c \
-    content/handlers/html/box_manipulate.c content/handlers/html/box_normalise.c \
-    content/handlers/html/box_special.c content/handlers/html/font.c \
-    content/handlers/html/layout.c content/handlers/html/layout_flex.c \
-    content/handlers/html/redraw.c content/handlers/html/redraw_border.c \
-    content/handlers/html/table.c \
-    content/handlers/html/forms.c content/handlers/html/form.c \
-    content/handlers/html/box_textarea.c desktop/textarea.c utils/url.c \
-    content/handlers/css/select.c content/handlers/css/hints.c \
-    content/handlers/css/internal.c content/handlers/css/dump.c \
-    desktop/plot_style.c desktop/system_colour.c \
-    utils/corestrings.c utils/nsoption.c utils/talloc.c \
-    utils/nsurl/nsurl.c utils/nsurl/parse.c
-WEB_SRCS += $(addprefix $(NSB)/,$(WEB_NETSURF))
-WEB_NSB_CFLAGS := -I$(GEN)/nspatched/netsurf \
-                  -I$(NSB) -I$(NSB)/include -I$(NSB)/content/handlers \
-                  '-DNETSURF_BUILTIN_LOG_FILTER="level:WARNING"' \
-                  '-DNETSURF_BUILTIN_VERBOSE_FILTER="level:VERBOSE"'
-
-# The property names, read out of the same file their own build reads.
-WEB_PROPS   := $(shell sed -n 's/^\([^\#][^:]*\):.*/\1/p' \
-                 $(NS)/libcss/src/parse/properties/properties.gen)
-WEB_GEN_CSS := $(addprefix $(GEN)/netsurf/css/autogenerated_,\
-                 $(addsuffix .c,$(WEB_PROPS)))
-
-# The three that are not CSS parsers: two perl scripts and a gperf run.
-WEB_GEN := $(GEN)/netsurf/aliases.inc \
-           $(GEN)/netsurf/entities.inc \
-           $(GEN)/netsurf/treebuilder/autogenerated-element-type.c \
-           $(GEN)/netsurf/dom/bindings/hubbub/parser.h \
-           $(GEN)/netsurf/dom/bindings/xml/xmlparser.h \
-           $(GEN)/netsurf/autogenerated_colors.c \
-           $(addprefix $(GEN)/nspatched/,$(WEB_PATCHED_H))
-
-USER_SRCS += $(WEB_SRCS) $(WEB_GEN_CSS)
-
+ifdef FULL_IMAGE
 #
 # **The C Kit** (`docs/tinycc.md`, step C3): TinyCC inside Kosmos, in the
 # full image alone - the applications' images never compile anything, and
@@ -1332,57 +1225,6 @@ USER_SRCS += $(WEB_SRCS) $(WEB_GEN_CSS)
 #
 USER_SRCS += user/kits/tcc/tcc_kosmos.c user/kits/tcc/shim.c user/kits/tcc/stamp.c \
              $(TCC_HOST)/libtcc.c
-
-#
-# `-w -Wno-error` for the reason Doom and TinyGL get them: vendored code is
-# not modified, so it is not held to flags it was never written under.
-#
-# `-DWITHOUT_ICONV_FILTER` is libparserutils's own switch. There is no
-# `iconv` here and its built-in codecs are what this system can offer.
-#
-#
-# **The private `src` trees are NOT on this path, and that is the whole
-# subtlety of building these five together.** Four of them have their own
-# `utils/utils.h` and two have their own `utils/parserutilserror.h`, so one
-# shared include path means whichever library is named first wins and the
-# others silently get its headers. What that looks like is libcss failing on
-# `css_error_from_parserutils_error` while gcc helpfully suggests
-# `hubbub_error_from_parserutils_error` - a real collision wearing a typo's
-# clothes.
-#
-# The public `include` trees are safe to share, because every one of them is
-# namespaced by the library's own name. Each object gets its own `src` added
-# by the rule below, derived from the path it is being built from.
-#
-#
-# `-fcommon`, and it is worth knowing exactly what it buys.
-#
-# `libcss/src/stylesheet.h` ends a struct with `} _ALIGNED;` where `_ALIGNED`
-# is meant to be an attribute macro - except it is defined nowhere in libcss
-# and appears in no other file. So it parses as a *variable name*, and every
-# translation unit including that header declares one at file scope.
-#
-# Under the pre-GCC-10 default those merge into a common symbol and nobody
-# notices, which is why upstream builds. `CLAUDE.md` makes `-fno-common`
-# mandatory here, so instead they are 180 definitions of the same object and
-# the link fails.
-#
-# This is upstream's latent bug and not Kosmos's, and the rule about not
-# modifying a vendored tree is what decides the fix: the flag goes on *these
-# files only*, exactly as `-w -Wno-error` does. Kosmos's own code keeps
-# `-fno-common`, which is the flag that found this in the first place.
-#
-#
-# **And `NDEBUG`, as NetSurf's own builds have it.** Without it hubbub's
-# tree builder and tokeniser print the name of their state for every token -
-# "a slightly nasty debugging hook", its comment says - and every `assert`
-# in the four libraries runs. The browser had been built that way from the
-# start: a formatted line a token, refused by the console and kept aside,
-# found by the profile of Wikipedia's Dam article on 30 September.
-#
-WEB_CFLAGS := -w -Wno-error -fcommon -DWITHOUT_ICONV_FILTER -DNDEBUG \
-              $(foreach l,$(WEB_LIBS),-I$(NS)/$(l)/include) \
-              -I$(GEN)/netsurf -I$(GEN)/netsurf/css -I$(EXPAT)/lib
 endif
 
 USER_OBJS := $(addprefix $(UBUILD)/,$(addsuffix .o,$(USER_SRCS)))
@@ -1402,7 +1244,7 @@ MINIZ_FLAGS := -DMINIZ_NO_STDIO -DMINIZ_NO_TIME \
 
 # -Ikernel is for syscall.h and panic.h, and nothing else. The syscall
 # numbers are the ABI and belong to both sides of it by definition.
-UCFLAGS := $(CFLAGS_BASE) $(UTESTDEFS) -DKOSMOS_USER_BASE=$(USER_BASE) $(if $(WEB),-DKOSMOS_WEB) -DKOSMOS_USER \
+UCFLAGS := $(CFLAGS_BASE) $(UTESTDEFS) -DKOSMOS_USER_BASE=$(USER_BASE) -DKOSMOS_USER \
            -Iruntime/upstream/stb \
            -Iruntime/upstream/miniz $(MINIZ_FLAGS) \
            -Iruntime/upstream/minimp3 \
@@ -1434,10 +1276,10 @@ ULDFLAGS := -T user/user.ld -Wl,--defsym=USER_BASE=$(USER_BASE) \
 # The vendored flag sets are in here too, and were not.
 #
 # `FLAGS_NOW` was `$(CFLAGS) | $(UCFLAGS)`, so changing `DOOM_CFLAGS`,
-# `TINYGL_CFLAGS` or `WEB_CFLAGS` rebuilt nothing at all - the objects still
-# matched a flags file that had not moved. Adding `-fcommon` to the NetSurf
-# build and watching the identical link error come back twice is how this
-# was found. They expand to nothing when their variant is not selected.
+# `TINYGL_CFLAGS` or NetSurf's flags rebuilt nothing at all - the objects
+# still matched a flags file that had not moved. Adding `-fcommon` to the
+# NetSurf build, when Mail drew HTML with it, and watching the identical
+# link error come back twice is how this was found. They expand to nothing when their variant is not selected.
 #
 #
 # **Two stamps, because there are two sets of objects and they do not share
@@ -1445,7 +1287,7 @@ ULDFLAGS := -T user/user.ld -Wl,--defsym=USER_BASE=$(USER_BASE) \
 #
 # There was one, `$(BUILD)/flags`, carrying every flag in the build - and
 # `BUILD` is only ever `build`, `build/test` or `build/bench`. It does *not*
-# vary with the userland's variant - `WEB`, and `FFMPEG`, `DOOM` and
+# vary with the userland's variant - `FULL`, and `FFMPEG`, `DOOM` and
 # `QUAKE` while those were switches; `UBUILD` does. So the
 # userland flags were recorded in a file the kernel's objects also depended
 # on, and every switch between variants rewrote it.
@@ -1473,7 +1315,7 @@ ULDFLAGS := -T user/user.ld -Wl,--defsym=USER_BASE=$(USER_BASE) \
 KFLAGS_NOW := $(CFLAGS)
 KFLAGS_FILE := $(BUILD)/flags-$(ARCH)
 
-UFLAGS_NOW := $(UCFLAGS) | $(WEBP_CFLAGS) | $(LIBSMB2_CFLAGS) | $(DOOM_CFLAGS) | $(TINYGL_CFLAGS) | $(RECORD_CFLAGS) | $(UFBX_CFLAGS) | $(WEB_CFLAGS) $(WEB_NSB_CFLAGS) $(EXPAT_CFLAGS) | $(MUSL_CFLAGS) | $(QUAKE_CFLAGS) | $(SNES_CFLAGS)
+UFLAGS_NOW := $(UCFLAGS) | $(WEBP_CFLAGS) | $(LIBSMB2_CFLAGS) | $(DOOM_CFLAGS) | $(TINYGL_CFLAGS) | $(RECORD_CFLAGS) | $(UFBX_CFLAGS) | $(EXPAT_CFLAGS) | $(MUSL_CFLAGS) | $(QUAKE_CFLAGS) | $(SNES_CFLAGS)
 UFLAGS_FILE := $(UBUILD)/flags
 
 $(shell mkdir -p $(BUILD) $(UBUILD))
@@ -1650,149 +1492,17 @@ $(UBUILD)/user/kits/gfx/webp_decode.c.o: user/kits/gfx/webp_decode.c $(UFLAGS_FI
 # Note what is *not* on this line: `-include lua/kosmos/kosmos_lua.h`, which
 # the catch-all rule below adds to everything. That header redirects `time`
 # and defines a handful of names for Lua's benefit, and a vendored libm has
-# no business seeing any of it - the NetSurf and Doom rules omit it for the
-# same reason.
+# no business seeing any of it - the Doom rule omits it for the same
+# reason.
 #
 $(UBUILD)/$(MUSL)/src/math/%.c.o: $(MUSL)/src/math/%.c $(UFLAGS_FILE)
 	@mkdir -p $(dir $@)
 	$(CC) $(UCFLAGS) $(MUSL_CFLAGS) -MMD -MP -c $< -o $@
 
-#
-# The NetSurf libraries, and the files their build generates.
-#
-# Note what is *not* on these two lines: `-include lua/kosmos/kosmos_lua.h`,
-# which the catch-all rule below adds to everything. That header redirects
-# `time()` to the monotonic counter for `lmathlib`'s benefit, and these
-# libraries want the wall clock. Doom's rule omits it for the same reason.
-#
-# The generated headers are order-only prerequisites: the sources include
-# them, and `make` cannot know that from the source alone.
-#
-# NetSurf's layout first, since Mac's make 3.81 takes the first pattern that
-# matches and the one below would give it a library's `src` instead.
-$(UBUILD)/runtime/upstream/netsurf/netsurf/%.c.o: runtime/upstream/netsurf/netsurf/%.c \
-                                                 $(UFLAGS_FILE) | $(WEB_GEN)
-	@mkdir -p $(dir $@)
-	$(CC) $(UCFLAGS) $(WEB_CFLAGS) $(WEB_NSB_CFLAGS) -MMD -MP -c $< -o $@
-
-$(UBUILD)/runtime/upstream/netsurf/%.c.o: runtime/upstream/netsurf/%.c \
-                                         $(UFLAGS_FILE) | $(WEB_GEN)
-	@mkdir -p $(dir $@)
-	$(CC) $(UCFLAGS) $(WEB_CFLAGS) \
-	      -Iruntime/upstream/netsurf/$(firstword $(subst /, ,$*))/src \
-	      -MMD -MP -c $< -o $@
-
-#
-# Kosmos's own web kit: the ordinary flags, so it is still held to
-# `-Wall -Wextra -Werror` and `-fno-common`, plus the public headers of the
-# libraries it calls. `gl_kosmos.c` has the same arrangement with TinyGL.
-#
-$(UBUILD)/user/kits/web/web_%.c.o: user/kits/web/web_%.c $(UFLAGS_FILE) | $(WEB_GEN)
-	@mkdir -p $(dir $@)
-	$(CC) $(UCFLAGS) \
-	      $(foreach l,$(WEB_LIBS),-Iruntime/upstream/netsurf/$(l)/include) \
-	      $(WEB_NSB_CFLAGS) -I$(GEN)/netsurf -MMD -MP -c $< -o $@
-
-# A patched file: upstream's, copied and patched (`WEB_PATCHED` above).
-$(GEN)/nspatched/%.c: $(NS)/%.c runtime/patches/netsurf/%.c.patch
-	@mkdir -p $(dir $@)
-	cp $(NS)/$*.c $@.tmp && patch -s $@.tmp runtime/patches/netsurf/$*.c.patch && mv $@.tmp $@
-
-$(GEN)/nspatched/%.h: $(NS)/%.h runtime/patches/netsurf/%.h.patch
-	@mkdir -p $(dir $@)
-	cp $(NS)/$*.h $@.tmp && patch -s $@.tmp runtime/patches/netsurf/$*.h.patch && mv $@.tmp $@
-
-# And compiled with its own library's `src`, as the upstream file would be.
-$(UBUILD)/$(GEN)/nspatched/%.c.o: $(GEN)/nspatched/%.c $(UFLAGS_FILE) | $(WEB_GEN)
-	@mkdir -p $(dir $@)
-	$(CC) $(UCFLAGS) $(WEB_CFLAGS) \
-	      -I$(NS)/$(firstword $(subst /, ,$*))/src \
-	      -MMD -MP -c $< -o $@
-
-# The generated property parsers are libcss's, so they get libcss's `src`.
-$(UBUILD)/$(GEN)/netsurf/%.c.o: $(GEN)/netsurf/%.c $(UFLAGS_FILE) | $(WEB_GEN)
-	@mkdir -p $(dir $@)
-	$(CC) $(UCFLAGS) $(WEB_CFLAGS) \
-	      -Iruntime/upstream/netsurf/libcss/src \
-	      -Iruntime/upstream/netsurf/libcss/src/parse/properties \
-	      -MMD -MP -c $< -o $@
-
-#
-# Generated into `build/`, never beside the source.
-#
-# Both perl scripts write to a path relative to the working directory and
-# inside the library's own tree, so each runs in a staging copy holding only
-# the input it reads. Letting them write where they want is how a vendored
-# tree stops being what was released - which happened here once, by hand.
-#
-$(GEN)/netsurf/aliases.inc:
-	@mkdir -p $(dir $@) $(GEN)/netsurf/stage-pu/build \
-	          $(GEN)/netsurf/stage-pu/src/charset
-	@cp runtime/upstream/netsurf/libparserutils/build/Aliases \
-	    runtime/upstream/netsurf/libparserutils/build/make-aliases.pl \
-	    $(GEN)/netsurf/stage-pu/build/
-	cd $(GEN)/netsurf/stage-pu && perl build/make-aliases.pl
-	@cp $(GEN)/netsurf/stage-pu/src/charset/aliases.inc $@
-
-$(GEN)/netsurf/entities.inc:
-	@mkdir -p $(dir $@) $(GEN)/netsurf/stage-hb/build \
-	          $(GEN)/netsurf/stage-hb/src/tokeniser
-	@cp runtime/upstream/netsurf/libhubbub/build/Entities \
-	    runtime/upstream/netsurf/libhubbub/build/make-entities.pl \
-	    $(GEN)/netsurf/stage-hb/build/
-	cd $(GEN)/netsurf/stage-hb && perl build/make-entities.pl
-	@cp $(GEN)/netsurf/stage-hb/src/tokeniser/entities.inc $@
-
-# libsvgtiny's colour names, the same way: its `sed`, for the same reason.
-$(GEN)/netsurf/autogenerated_colors.c: runtime/upstream/netsurf/libsvgtiny/src/colors.gperf
-	@mkdir -p $(dir $@)
-	gperf --output-file=$@.tmp $<
-	@sed -e 's/^\(const struct svgtiny_named_color\)/static \1/' $@.tmp > $@
-	@rm -f $@.tmp
-
 # expat, warnings off as for every vendored tree, and configured by ours.
 $(UBUILD)/runtime/upstream/expat/%.c.o: runtime/upstream/expat/%.c $(UFLAGS_FILE)
 	@mkdir -p $(dir $@)
 	$(CC) $(UCFLAGS) $(EXPAT_CFLAGS) -MMD -MP -c $< -o $@
-
-# The `sed` is theirs: the table is file-local in the translation unit that
-# includes this, and without it every copy is a global that collides.
-$(GEN)/netsurf/treebuilder/autogenerated-element-type.c: \
-        runtime/upstream/netsurf/libhubbub/src/treebuilder/element-type.gperf
-	@mkdir -p $(dir $@)
-	gperf --output-file=$@.tmp $<
-	@sed -e 's/^\(const struct element_type_map\)/static \1/' $@.tmp > $@
-	@rm -f $@.tmp
-
-#
-# libdom's binding header, at the path libdom expects to find it once
-# installed: `<dom/bindings/hubbub/parser.h>`. The source tree keeps it at
-# `bindings/hubbub/`, so pointing `-I` at that directory would put its
-# `hubbub/` beside libhubbub's own and let one shadow the other. Copied into
-# the shape instead, which costs nothing and cannot collide.
-#
-$(GEN)/netsurf/dom/bindings/hubbub/parser.h:
-	@mkdir -p $(dir $@)
-	@cp runtime/upstream/netsurf/libdom/bindings/hubbub/parser.h \
-	    runtime/upstream/netsurf/libdom/bindings/hubbub/errors.h $(dir $@)
-
-# And the XML binding's, for libsvgtiny's `<dom/bindings/xml/xmlparser.h>`.
-$(GEN)/netsurf/dom/bindings/xml/xmlparser.h:
-	@mkdir -p $(dir $@)
-	@cp runtime/upstream/netsurf/libdom/bindings/xml/xmlparser.h \
-	    runtime/upstream/netsurf/libdom/bindings/xml/xmlerror.h $(dir $@)
-
-# Built with the *host* compiler, because it runs here rather than there.
-$(GEN)/netsurf/gen_parser: \
-        runtime/upstream/netsurf/libcss/src/parse/properties/css_property_parser_gen.c
-	@mkdir -p $(dir $@)
-	$(HOST_CC) -O1 -w -o $@ $<
-
-$(GEN)/netsurf/css/autogenerated_%.c: \
-        runtime/upstream/netsurf/libcss/src/parse/properties/properties.gen \
-        $(GEN)/netsurf/gen_parser
-	@mkdir -p $(dir $@)
-	@$(GEN)/netsurf/gen_parser -o $@ "$$(grep '^$*:' $<)"
 
 #
 # A pattern rule more specific than the one below it has to be *written*
@@ -4007,14 +3717,6 @@ ART_FILES := $(sort $(wildcard assets/*.txt))
 #
 ASSET_LIST := $(GEN)/assets.list
 
-# NetSurf's own default stylesheets, which its layout is written against
-# (`roadmap.md` 6zz j): carried as `netsurf/default.css` and
-# `netsurf/quirks.css`, and handed to the web kit by the browser. In the
-# list below so that adding them rebuilt the table: vendored with their
-# release dates, they were older than it, and make saw nothing to do.
-NETSURF_SHEETS := runtime/upstream/netsurf/netsurf/resources/default.css \
-                  runtime/upstream/netsurf/netsurf/resources/quirks.css
-
 # Liang's hyphenation patterns, each language's beside its licence
 # (`assets/hyphenation/README.kosmos.md`), for Kosmos Write's setting.
 HYPH_FILES := $(sort $(wildcard assets/hyphenation/*.txt))
@@ -4050,7 +3752,7 @@ INTEL_FIRMWARE_FILES := $(sort $(wildcard assets/firmware/intel/*.sfi \
 IWLWIFI_FIRMWARE_FILES := $(sort $(wildcard assets/firmware/intel/iwlwifi/*.ucode))
 
 ASSET_FILES := $(ICON_FILES) $(ICON16_FILES) $(ICON64_FILES) $(LINE_FILES) \
-               $(ART_FILES) $(NETSURF_SHEETS) $(HYPH_FILES) $(FIRMWARE_FILES) \
+               $(ART_FILES) $(HYPH_FILES) $(FIRMWARE_FILES) \
                $(INTEL_FIRMWARE_FILES) $(IWLWIFI_FIRMWARE_FILES)
 $(shell mkdir -p $(GEN); [ "$$(cat $(ASSET_LIST) 2>/dev/null)" = '$(ASSET_FILES)' ] \
         || printf '%s' '$(ASSET_FILES)' > $(ASSET_LIST))
@@ -4164,7 +3866,7 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
                  docs/cheatsheet.html tools/assets2c.py $(SCENE_FILES) $(TUTORIAL_FILES) \
                  $(WRITE_TEMPLATE_FILES) \
                  $(IDE_TUTORIAL_FILES) $(BOOK_FILES) $(CHANGES_FILES) $(WELCOME_FILES) \
-                 $(NETSURF_SHEETS) $(ROOT_NAMES) $(GEN)/port-alder.pmtiles $(AVATAR_FILES) \
+                 $(ROOT_NAMES) $(GEN)/port-alder.pmtiles $(AVATAR_FILES) \
                  $(SPELL_DICTS)
 	@mkdir -p $(dir $@)
 	python3 tools/assets2c.py assets_table $@ \
@@ -4182,7 +3884,6 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
 	        --prefix=tutorial/book/ --root=book $(BOOK_FILES) --root= \
 	        --prefix=tutorial/changes/ $(CHANGES_FILES) \
 	        --prefix=tutorial/welcome/ $(WELCOME_FILES) \
-	        --prefix=netsurf/ $(NETSURF_SHEETS) \
 	        --prefix=hyphenation/ $(HYPH_FILES) \
 	        --prefix=dictionaries/ $(SPELL_DICTS) \
 	        --prefix=ca/ $(ROOT_NAMES) \
@@ -6630,12 +6331,11 @@ dist: $(TARGET)
 RELEASE_SIZE := 1920x1080
 
 # What is in it, in the name, because the images are not interchangeable and
-# a name that did not say so is a trap: the browser opens on an image built
-# without it and reports no web kit, which reads like a broken browser
-# rather than the wrong file. `-full` is the whole system, `FULL=1`, which
-# is what `make release` builds unless told otherwise; Doom is no longer in
-# it, being an application installed beside it (`docs/elf.md` step 5).
-RELEASE_TAG := $(if $(filter 1,$(FULL)),-full,$(if $(WEB),-web,))
+# a name that did not say so is a trap. `-full` is the whole system,
+# `FULL=1`, which is what `make release` builds unless told otherwise; Doom
+# is no longer in it, being an application installed beside it
+# (`docs/elf.md` step 5).
+RELEASE_TAG := $(if $(filter 1,$(FULL)),-full,)
 
 # A binary that leaves this machine has been used for a while first.
 #
@@ -6888,7 +6588,7 @@ $(X86_BUILD)/init_bin.c: $(UBUILD)/init.bin tools/bin2c.py $(HOSTDIR)/imagesums 
 #
 # `FULL` is passed through rather than forced, and it has to be *passed*.
 #
-# Inside the recursive call `FULL` decides `WEB` and the rest, which decide
+# Inside the recursive call `FULL` decides `FULL_IMAGE` and the rest, which decide
 # `VARIANT`, which decides `UBUILD` - so leaving it out once built the
 # userland into a directory the rule below did not name, and the image
 # linked against whatever `init_bin.c` was lying there. It was one built

@@ -720,7 +720,10 @@ def run(fails):
     telnet = run_gallery.with_telnet()
     guest = R.Guest(image, 150)
     try:
-        guest.wait_for_line("kosmos> ", "the prompt")
+        # `wait_for`, never `wait_for_line`: the prompt has no newline after
+        # it, and waiting for one passed only while another line happened
+        # to follow the prompt (0.12.294: mdnsd's came first, and it hung).
+        guest.wait_for("kosmos> ", "the prompt")
         mark = len(guest.seen)
         guest.type('local f = use("/Kosmos/Libraries/files.lua") f.make_folder("/Home/Preferences/Themes") '
                    'print("GLASSLOOK", fs.write("/Home/Preferences/Themes/Glass.theme", %s))'

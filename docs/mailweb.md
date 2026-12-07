@@ -3,7 +3,9 @@
 
 *W1, one WebKit image, built in 0.11.435, and W2, views, in 0.11.436
 (`testing.md` 18.831, 18.833); WebKit's content rule lists, W4's first half, on
-since 0.11.442 (`adblock.md` B1). W3, W5 and W6 are not built.*
+since 0.11.442 (`adblock.md` B1). W3, W4's second half, W5 and W6 built on
+6 December 2026, and NetSurf removed from the tree with them (*Built, and
+what was chosen*, below).*
 
 **Decided, 15 November 2026.** JetSki replaces the old browser ("we should
 delete our old browser code and app as now jetski is much better
@@ -24,15 +26,15 @@ This is the piece of `docs/mail.md` that changes: *Reading a message*, HTML
 ### An HTML message, as its sender drew it
 
 - **Laid out by WebKit**, the engine JetSki and Safari use: the sender's
-  CSS, web fonts sent inside the message, tables, media queries for a
-  narrow pane, `prefers-color-scheme`. NetSurf, which draws it today,
-  stopped at CSS 2.1, which is why newsletters needed Mail's own fixes
-  (`MAIL_SHEET`, `widths_as_wishes`).
+  CSS, web fonts sent inside the message, tables, flex and grid, media
+  queries for a narrow pane, `prefers-color-scheme`. NetSurf, which drew it
+  until 6 December 2026, stopped at CSS 2.1, which is why newsletters
+  needed Mail's own fixes (`widths_as_wishes`, gone with it).
 - **Nothing in it runs.** Scripts are off for every message view, forms do
   nothing, and there are no plugins. A message is a document, never a
   program.
 - **Text can be selected and copied**: drag, double-click a word,
-  Control-C. NetSurf's pane could not do this.
+  Control-C or Copy in the menu. NetSurf's pane could not do this.
 - **Scrolled as JetSki scrolls**, by the wheel, the keys and the
   scroll bar.
 - **Fitted when wider than the pane**, as today: a newsletter's fixed 600
@@ -61,8 +63,18 @@ This is the piece of `docs/mail.md` that changes: *Reading a message*, HTML
 ### When there is no WebKit
 
 A machine without the WebKit image (`FULL=0`, or a disk that has not
-received it yet) shows an HTML message as its text, as it does now, and
-says so. Plain-text messages are unchanged: Write's engine sets them.
+received it yet) shows an HTML message as its text: the message's own
+text part when it has one, its HTML reduced to text when it has not. The
+bar above it says *Pictures and layout need WebKit.*, with an **Install
+WebKit** button that runs `pkg install webkit`, as JetSki's install
+does. Once pressed, the bar says WebKit is being installed and that Mail
+should be opened again once it is in. Plain-text messages are unchanged:
+Write's engine sets them.
+
+Nothing else draws HTML in Mail. NetSurf was the fallback until 6
+December 2026, and was removed then (Diego: "fix email with webkit
+rendering and delete the old netsurf rendering and code as is no longer
+used").
 
 ### Not here, and why
 
@@ -136,16 +148,16 @@ rather than followed (`JETSKI_ASKED`). What changes:
   makes one, and a JetSki tab becomes a view. Mail makes one for its
   message pane.
 - **A view's options**, fixed when it is made: `scripts` (off for Mail),
-  `remote` (whether a page's own loads may reach the network), `schemes`
-  (the URL schemes this process answers, `cid` for Mail), `follow` (whether
-  a link is followed or only reported).
-- **`view:html(text, base)`**: a page given as a string, not fetched. A
-  message's HTML is in Mail already.
-- **A scheme answered by the caller**: when the page asks for
-  `cid:part3@example`, the kit reports it and Mail answers with the bytes
-  and their type. WebKit's core has this (`WebURLSchemeHandler`, which
-  GTK's `register_uri_scheme` stands on). Step W3 checks the C API
-  reaches it.
+  `remote` (whether a page's own loads may reach the network at first;
+  `view:remote(on)` changes it), `follow` (whether a link is followed or
+  only reported).
+- **`view:html(text, base, parts)`**: a page given as a string, not
+  fetched. A message's HTML is in Mail already.
+- **`cid:` answered from the caller's parts**: `parts` is the message's
+  pictures by Content-ID, and each `cid:` the page names becomes a `data:`
+  address of its bytes. This page first planned a scheme the caller
+  answers; WebKit's C API does not reach one (*Built, and what was
+  chosen*).
 - **Remote loads held**: WebKit's content rule lists, a rule that blocks
   every `http:` and `https:` load, taken off when Load Pictures is
   pressed. The option was compiled out of this build when this was
@@ -187,8 +199,9 @@ over bytes. NetSurf's parts in Mail go: the HTML path (`web.parse`,
 
 ### How it is tested
 
-`x86-mail` already opens HTML messages from a test server. The WebKit
-version keeps its checks and adds:
+`x86-mail-12` (`run_mail.py --part 12`) installs the WebKit image on the
+disk, as JetSki's suites do, and holds what follows; `x86-mail-3` holds
+the window with no WebKit, the text and the Install WebKit bar:
 
 - a message's colours and layout drawn as WebKit draws them;
 - a `cid:` picture shown;
@@ -197,8 +210,14 @@ version keeps its checks and adds:
 - a script in a message that would change the page, which does not;
 - a link pressed, which opens JetSki at its address.
 
-Each check has a control that fails it alone. `x86-jetski` must pass
-unchanged once JetSki stands on views.
+- a page wider than the pane fitted, and pictures wider than their column
+  held to it rather than shrinking the page.
+
+Two controls, by `KOSMOS_MAIL_BREAK`: `nowebkit` leaves the image off the
+disk, and every place on the page fails; `trusted` makes the sender one
+whose pictures always load, so the network is not held, and the check
+that nothing was fetched before Load Pictures fails on the test server's
+own log. `x86-jetski` passes unchanged.
 
 ### What is new, and the order to build it in
 
@@ -214,6 +233,55 @@ unchanged once JetSki stands on views.
    to JetSki, the status line, selection and copying.
 6. **W6, NetSurf out of Mail.** Then step two of the browser change, the
    old browser removed, has nothing left standing on NetSurf.
+
+## Built, and what was chosen
+
+Built on 6 December 2026. Where this page was silent, these were chosen,
+and each is in the code where it happens:
+
+- **`cid:` pictures arrive as `data:` addresses.** WebKit's C API has no
+  scheme handler for a caller to answer (`WebURLSchemeHandler` is reached
+  from Cocoa and GTK, never from `WK*`), so `view:html(text, base, parts)`
+  takes the message's parts, by Content-ID, and the kit writes each
+  `cid:` the page names as a `data:` address of its bytes before the page
+  is given (`webkit_kit.c`, `with_parts`). It happens once, in C, and no
+  part touches the network. Sixteen megabytes of parts at most.
+- **No scripts, by a sandboxed frame.** Turning JavaScript off for the
+  page would also stop the kit's own questions to it (the width to fit,
+  the words selected), which run in the page's world. So a view made with
+  `scripts = false` puts the message in an `iframe` whose `sandbox` has no
+  `allow-scripts`: WebKit's own rule, the one a web page uses to hold a
+  frame it does not trust. The kit asks its questions of the frame from
+  outside it. A view without scripts takes pages only by `view:html`;
+  `view:load` is refused, and the frame's own navigations are kept to it.
+- **The network held by a rule list of its own**, `kosmos-hold-network-1`,
+  which blocks every `http`, `https`, `ws` and `ftp` load. Each view has
+  its own content controller, so a held view and JetSki's tabs never share
+  a hold. `view:remote(true)` takes the rule off for that view, and Load
+  Pictures gives the page again, so WebKit fetches what it names. The
+  filter lists JetSki uses stay on in Mail's view as well.
+- **Mail runs in the WebKit image when it is there**, and in the system's
+  own image when it is not: `-- kosmos: image webkit optional`. Without
+  `optional` a missing system image is still refused.
+- **A private data store.** Mail's view keeps no cookies, cache or
+  storage on the disk (`webkit.private()`): a message is opened once and
+  nothing it asks for should be remembered.
+- **Fitting** is the kit's: once a page is finished the kit compares the
+  frame's scroll width with its width, and sets WebKit's page zoom to fit,
+  never below half (`webkit.cpp`, `askWidth`).
+
+**NetSurf removed.** With Mail on WebKit nothing in Kosmos drew HTML with
+NetSurf, so its layout engine, libcss, libdom, libhubbub, libsvgtiny and
+libwapcaplet left `runtime/upstream/netsurf/`, with the patches in
+`runtime/patches/netsurf/`, the web kit's glue in `user/kits/web/`,
+`webpictures.lua`, the Makefile's `WEB` parts and the gfx calls only
+NetSurf made (`gfx_draw_stretch`, `gfx_draw_size`, `gfx_fonts_load`).
+**libparserutils stays**: the Mail Kit reads its character set tables
+(`charset.c`). Expat stays too: the XML Kit stands on it. The full image's
+build directories are `-full` where they were `-web`.
+
+`docs/news.md` planned its Article Kit on libhubbub and libdom; that plan
+now needs another parser, or WebKit, when it is built.
 
 ## Decided
 

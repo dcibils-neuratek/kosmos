@@ -49,6 +49,7 @@
 #include <WebKit/WKRetainPtr.h>
 #include <WebKit/WKString.h>
 #include <WebKit/WKURL.h>
+#include <WebKit/WKNumber.h>
 #include <WebKit/WKArray.h>
 #include <WebKit/WKBackForwardListRef.h>
 #include <WebKit/WKAuthenticationChallenge.h>
@@ -70,6 +71,7 @@
 #include <unistd.h>
 #include <wtf/FileSystem.h>
 #include <wtf/text/MakeString.h>
+#include <wtf/text/StringBuilder.h>
 #include <zlib.h>
 #include <wtf/MonotonicTime.h>
 #include <wtf/RunLoop.h>
@@ -140,8 +142,23 @@ struct View {
     int id = 0;
     WKViewRef view = nullptr;
     WKPageRef page = nullptr;
-    struct webkit_options options { 1, 1 };
+    struct webkit_options options { 1, 1, 1 };
     bool shown = false;
+    // **A page given, not fetched** (`webkit_html`): what it was and as
+    // whose, kept so Load Pictures can give it again; whether it is in the
+    // sandboxed frame (a view without scripts), the page zoom fitting it to
+    // the view, and whether that was asked of it yet.
+    String pageText;
+    String pageBase;
+    bool wrapped = false;
+    bool heldPage = false;          // given while the rule lists compiled
+    double zoom = 1;
+    bool fitAsked = false;
+    // **Remote loads held** (`webkit_remote`): a view made with `remote` 0
+    // has a user content controller of its own - every rule list the others
+    // have, and the one that blocks the network while `holding`.
+    WKUserContentControllerRef controller = nullptr;
+    bool holding = false;
     unsigned width = 0, height = 0; // its size, which WebKit's C API does not say
     unsigned happened = 0;
     int error = 0;
@@ -418,6 +435,13 @@ void challenged(WKPageRef, WKAuthenticationChallengeRef challenge, const void* i
  * pane): a link clicked or a form sent is reported - `WEBKIT_ASKED` and
  * `going` - and goes no further, so the view stays on what it was given.
  * What the caller loads itself, and going back or forward, still happen.
+ * A view without scripts never follows, whatever it was made with: its
+ * page is one it was given, and what it links to is a page of the web.
+ *
+ * **And its sandboxed frame goes nowhere** (`webkit_html`): the frame
+ * holding a given page loads that page, `about:srcdoc`, and nothing else -
+ * not a refresh to another address, and not a frame of the message's own,
+ * which would be a page from the network inside the message.
  */
 void decidePolicy(WKPageRef, WKNavigationActionRef action, WKFramePolicyListenerRef listener, WKTypeRef, const void* info)
 {
@@ -432,8 +456,29 @@ void decidePolicy(WKPageRef, WKNavigationActionRef action, WKFramePolicyListener
     auto type = WKNavigationActionGetNavigationType(action);
     bool followed = type == kWKFrameNavigationTypeLinkClicked || type == kWKFrameNavigationTypeFormSubmitted;
     bool mainFrame = !frame || WKFrameInfoGetIsMainFrame(frame.get());
+    bool reported = followed && (!view->options.follow || !view->options.scripts);
 
-    if (mainFrame || (followed && !view->options.follow)) {
+    if (view->wrapped && !mainFrame && !reported) {
+        auto request = adoptWK(WKNavigationActionCopyRequest(action));
+        auto url = request ? adoptWK(WKURLRequestCopyURL(request.get())) : nullptr;
+        char address[2048] = "";
+        if (url)
+            urlInto(url.get(), address, sizeof address);
+        if (strncmp(address, "about:", 6)) {
+            fprintf(stderr, "webkit: view %d's message frame kept from %.200s\n", view->id, address);
+            WKFramePolicyListenerIgnore(listener);
+            return;
+        }
+    }
+
+    // A view that follows nothing asks for nothing either: its own pages
+    // are given to it (`webkit_html`), and only a link it reports is news.
+    if (!reported && !view->options.follow) {
+        WKFramePolicyListenerUse(listener);
+        return;
+    }
+
+    if (mainFrame || reported) {
         char going[2048] = "";
         auto request = adoptWK(WKNavigationActionCopyRequest(action));
         auto url = request ? adoptWK(WKURLRequestCopyURL(request.get())) : nullptr;
@@ -442,7 +487,7 @@ void decidePolicy(WKPageRef, WKNavigationActionRef action, WKFramePolicyListener
             copy(string.get(), going, sizeof going);
         }
         memcpy(view->going, going, sizeof view->going);
-        if (followed && !view->options.follow) {
+        if (reported) {
             told(view, WEBKIT_ASKED);
             WKFramePolicyListenerIgnore(listener);
             return;
@@ -836,10 +881,51 @@ void didCommit(WKPageRef page, WKNavigationRef, WKTypeRef, const void* info)
 
 void traceSummary(View*, const char* how);
 
+/*
+ * **A page given, fitted to its view** (`docs/mailweb.md`, *Fitted when
+ * wider than the pane*): once it has finished, how much wider than its
+ * frame it is - asked of the frame's document from outside, with no script
+ * of the page's own - and WebKit's page zoom set so it fits, down to half
+ * its size and no further: a newsletter's fixed 600 table in a narrower
+ * pane is shown smaller rather than cut off, and past half it would be
+ * unreadable, so it is cut instead.
+ */
+void widthArrived(WKTypeRef result, WKErrorRef, void* context)
+{
+    auto* view = views.find(static_cast<int>(reinterpret_cast<intptr_t>(context)));
+    if (!view || !result || WKGetTypeID(result) != WKDoubleGetTypeID())
+        return;
+    double wider = WKDoubleGetValue(static_cast<WKDoubleRef>(result));
+    if (!(wider > 1.01))
+        return;
+    double zoom = std::max(0.5, view->zoom / wider);
+    if (zoom >= view->zoom)
+        return;
+    view->zoom = zoom;
+    WKPageSetPageZoomFactor(view->page, zoom);
+    fprintf(stderr, "webkit: view %d's page %.0f%% of its width, fitted at %.0f%%\n", view->id,
+        wider * 100, zoom * 100);
+    told(view, WEBKIT_PICTURE);
+}
+
+void askWidth(View* view)
+{
+    auto script = adoptWK(WKStringCreateWithUTF8CString(
+        "(function () { var f = document.querySelector('iframe'); var d = f && f.contentDocument;"
+        " var e = d && d.documentElement; if (!e || !e.clientWidth) return 0;"
+        " return Math.max(e.scrollWidth, d.body ? d.body.scrollWidth : 0) / e.clientWidth; })()"));
+    WKPageEvaluateJavaScriptInMainFrame(view->page, script.get(),
+        reinterpret_cast<void*>(static_cast<intptr_t>(view->id)), widthArrived);
+}
+
 void didFinish(WKPageRef, WKNavigationRef, WKTypeRef, const void* info)
 {
     auto* view = viewOf(info);
     traceSummary(view, "finished");
+    if (view->wrapped && !view->fitAsked) {
+        view->fitAsked = true;
+        askWidth(view);
+    }
     if (view->blocked || view->cookiesBlocked)
         fprintf(stderr, "webkit: view %d kept out %u requests, cookies of %u\n", view->id, view->blocked, view->cookiesBlocked);
     view->loading = false;
@@ -1008,16 +1094,29 @@ void inspectorView(WKPageRef inspected, WKViewRef inspector, void*)
  * JavaScript off and never the developer features - a message is not
  * something to debug.
  */
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 WKPreferencesRef preferences(bool scripts)
 {
     static WKPreferencesRef scripted = WKPreferencesCreate();
+    // **A view without scripts** (`docs/mailweb.md` W3): its page's scripts
+    // are stopped by the sandboxed frame its page is put in, which WebKit
+    // holds to for every script, handler and `javascript:` address in it
+    // and in any frame inside it. JavaScript itself stays on, for the
+    // kit's own questions of the page: the words selected, and how wide it
+    // is (`askSelection`, `askWidth`) - asked from outside, in a frame that
+    // has no script of its own. Nothing is fetched ahead of a person: no
+    // DNS looked up for a link, no ping when one is pressed.
     static WKPreferencesRef plain = [] {
         auto made = WKPreferencesCreate();
-        WKPreferencesSetJavaScriptEnabled(made, false);
+        WKPreferencesSetJavaScriptCanOpenWindowsAutomatically(made, false);
+        WKPreferencesSetDNSPrefetchingEnabled(made, false);
+        WKPreferencesSetHyperlinkAuditingEnabled(made, false);
         return made;
     }();
     return scripts ? scripted : plain;
 }
+#pragma clang diagnostic pop
 
 /*
  * **The window views are in** (`webkit_frame`): what `window.outerWidth`,
@@ -1108,6 +1207,35 @@ WKUserContentControllerRef contentController()
     return shared;
 }
 
+/*
+ * **Every list the views share, and the one that holds the network**
+ * (`webkit_remote`): the lists as each arrives, so a view with a controller
+ * of its own is given them too, then and later; and the list that blocks
+ * every load of the network, compiled with the rest and given only to the
+ * views holding.
+ */
+Vector<WKRetainPtr<WKUserContentFilterRef>> sharedFilters;
+WKRetainPtr<WKUserContentFilterRef> holdFilter;
+
+const char holdRules[] = "["
+    R"({"trigger":{"url-filter":"^https?:"},"action":{"type":"block"}},)"
+    R"({"trigger":{"url-filter":"^wss?:"},"action":{"type":"block"}},)"
+    R"({"trigger":{"url-filter":"^ftp:"},"action":{"type":"block"}})"
+    "]";
+
+// A view's own controller filled as it should be now: every shared list,
+// and the hold while it holds.
+void fillController(View* view)
+{
+    if (!view->controller)
+        return;
+    WKUserContentControllerRemoveAllUserContentFilters(view->controller);
+    for (auto& filter : sharedFilters)
+        WKUserContentControllerAddUserContentFilter(view->controller, filter.get());
+    if (view->holding && holdFilter)
+        WKUserContentControllerAddUserContentFilter(view->controller, holdFilter.get());
+}
+
 WKUserContentExtensionStoreRef ruleStore();
 WKWebsiteDataStoreRef dataStore();
 
@@ -1163,6 +1291,11 @@ void ruleListAdded(WKUserContentFilterRef filter, WKUserContentExtensionStoreRes
     auto* pending = static_cast<Pending*>(context);
     if (result == kWKUserContentExtensionStoreSuccess && filter) {
         WKUserContentControllerAddUserContentFilter(contentController(), filter);
+        sharedFilters.append(filter);
+        for (auto& each : views.all) {
+            if (each->controller)
+                WKUserContentControllerAddUserContentFilter(each->controller, filter);
+        }
         auto bytes = FileSystem::fileSize(makeString("/Home/Settings/Filters/Rules/ContentRuleList-"_s,
             String::fromUTF8(pending->identifier)));
         fprintf(stderr, "webkit: rules %s %s in %.0f ms, %llu KB\n", pending->base,
@@ -1260,6 +1393,22 @@ void setCookiePolicy(bool holding)
         holding ? cookiePolicySet : nullptr);
 }
 
+// The hold, compiled: given to every view holding, and the loads waiting
+// for the lists let go when it was the last.
+void holdCompiled(WKUserContentFilterRef filter, WKUserContentExtensionStoreResult result, void*)
+{
+    if (result == kWKUserContentExtensionStoreSuccess && filter) {
+        holdFilter = filter;
+        for (auto& each : views.all)
+            fillController(each.get());
+        fprintf(stderr, "webkit: the network hold ready in %.0f ms\n",
+            (WTF::MonotonicTime::now() - rules.from).milliseconds());
+    } else
+        fprintf(stderr, "webkit: the network hold refused (%u)\n", result);
+    if (rules.compiling && !--rules.compiling)
+        releaseHeld();
+}
+
 void startRules()
 {
     if (rules.started)
@@ -1267,6 +1416,15 @@ void startRules()
     rules.started = true;
     rules.from = WTF::MonotonicTime::now();
     setCookiePolicy(true);
+
+    // Before anything is loaded: a view holding must never load before its
+    // hold is in place, so it waits as every load waits for the lists.
+    rules.compiling++;
+    {
+        auto id = adoptWK(WKStringCreateWithUTF8CString("kosmos-hold-network-1"));
+        auto json = adoptWK(WKStringCreateWithUTF8CString(holdRules));
+        WKUserContentExtensionStoreCompile(ruleStore(), id.get(), json.get(), nullptr, holdCompiled);
+    }
 
     struct Folder { const char* path; const char* tag; };
     for (auto folder : { Folder { "/Kosmos/Filters", "kosmos-" }, Folder { "/Home/Settings/Filters", "home-" } }) {
@@ -1531,7 +1689,11 @@ void askSelection(View* view)
 {
     if (!view || !view->page)
         return;
-    auto script = adoptWK(WKStringCreateWithUTF8CString("String(window.getSelection ? window.getSelection() : '')"));
+    // A page given is in its frame, whose selection is its own.
+    auto script = adoptWK(WKStringCreateWithUTF8CString(view->wrapped
+        ? "(function () { var f = document.querySelector('iframe'); var w = f && f.contentWindow;"
+          " return String(w && w.getSelection ? w.getSelection() : ''); })()"
+        : "String(window.getSelection ? window.getSelection() : '')"));
     WKPageEvaluateJavaScriptInMainFrame(view->page, script.get(),
         reinterpret_cast<void*>(static_cast<intptr_t>(view->id)), selectionArrived);
 }
@@ -1615,7 +1777,7 @@ View* makeView(WKPageConfigurationRef configuration, unsigned width, unsigned he
 WKPageRef createNewPage(WKPageRef, WKPageConfigurationRef configuration, WKNavigationActionRef, WKWindowFeaturesRef, const void* info)
 {
     auto* opener = viewOf(info);
-    if (!opener->options.follow)
+    if (!opener->options.follow || !opener->options.scripts)
         return nullptr;
     auto* view = makeView(configuration, opener->width, opener->height, opener->options);
     if (!view)
@@ -1656,19 +1818,32 @@ extern "C" int webkit_view(unsigned width, unsigned height, const struct webkit_
 {
     if (!width || !height)
         return 0;
-    struct webkit_options chosen = options ? *options : webkit_options { 1, 1 };
+    struct webkit_options chosen = options ? *options : webkit_options { 1, 1, 1 };
 
     auto configuration = adoptWK(WKPageConfigurationCreate());
     WKPageConfigurationSetContext(configuration.get(), context());
     WKPageConfigurationSetWebsiteDataStore(configuration.get(), dataStore());
     WKPageConfigurationSetPreferences(configuration.get(), preferences(chosen.scripts));
-    WKPageConfigurationSetUserContentController(configuration.get(), contentController());
+    WKUserContentControllerRef own = nullptr;
+    if (!chosen.remote) {
+        own = WKUserContentControllerCreate();
+        WKPageConfigurationSetUserContentController(configuration.get(), own);
+    } else
+        WKPageConfigurationSetUserContentController(configuration.get(), contentController());
 
     // The first view first: making it is what starts WTF's main thread and
     // run loop, which the timer below is made on.
     auto* view = makeView(configuration.get(), width, height, chosen);
-    if (!view)
+    if (!view) {
+        if (own)
+            WKRelease(own);
         return 0;
+    }
+    if (own) {
+        view->controller = own;
+        view->holding = true;
+        fillController(view);
+    }
     if (!views.slice) {
         static WTF::RunLoop::Timer slice(WTF::RunLoop::mainSingleton(), "webkit slice"_s, [] {
             views.stop();
@@ -1697,6 +1872,8 @@ extern "C" void webkit_close(int id)
         }
         WKPageClose(view->page);
         WKRelease(view->view);
+        if (view->controller)
+            WKRelease(view->controller);
         views.all.removeAt(i);
         return;
     }
@@ -1765,9 +1942,16 @@ extern "C" void webkit_resize(int id, unsigned width, unsigned height)
 
 namespace {
 
+void givePage(View* view);
+
 void releaseHeld()
 {
     for (auto& each : views.all) {
+        if (each->heldPage) {
+            each->heldPage = false;
+            givePage(each.get());
+            continue;
+        }
         if (!each->held[0])
             continue;
         auto url = adoptWK(WKURLCreateWithUTF8CString(each->held));
@@ -1783,6 +1967,12 @@ extern "C" void webkit_load(int id, const char* address)
     auto page = pageOf(id);
     if (!page || !address)
         return;
+    // A view without scripts shows the pages it is given, and no other:
+    // a page fetched would run with nothing sandboxing it.
+    if (auto* view = views.find(id); view && !view->options.scripts) {
+        fprintf(stderr, "webkit: view %d has no scripts, so loads nothing it is not given\n", id);
+        return;
+    }
     // A page asked for is no longer the one refused: said at once, not
     // when WebKit begins it, so the caller's own page gives way now.
     if (auto* view = views.find(id))
@@ -1794,6 +1984,81 @@ extern "C" void webkit_load(int id, const char* address)
     }
     auto url = adoptWK(WKURLCreateWithUTF8CString(address));
     WKPageLoadURL(page, url.get());
+}
+
+namespace {
+
+/*
+ * **A page given, wrapped** for a view without scripts: the page as the
+ * `srcdoc` of a frame sandboxed with nothing but `allow-same-origin`, so the
+ * kit's questions from outside can read it, `allow-popups` and
+ * `allow-top-navigation-by-user-activation`, so a link a person presses -
+ * `target="_blank"` as newsletters write them, or `_top` - reaches the
+ * policy that reports it rather than being dropped by the sandbox. No
+ * `allow-scripts`, no `allow-forms`: nothing in the page runs, and nothing
+ * is sent. The frame is the view's size and scrolls itself.
+ */
+String wrapped(const String& page)
+{
+    StringBuilder out;
+    out.append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>"
+        "html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #fff }"
+        " iframe { display: block; border: 0; width: 100%; height: 100% }"
+        "</style></head><body><iframe sandbox=\"allow-same-origin allow-popups "
+        "allow-top-navigation-by-user-activation\" srcdoc=\""_s);
+    for (unsigned i = 0; i < page.length(); i++) {
+        auto c = page[i];
+        if (c == '&')
+            out.append("&amp;"_s);
+        else if (c == '"')
+            out.append("&quot;"_s);
+        else
+            out.append(c);
+    }
+    out.append("\"></iframe></body></html>"_s);
+    return out.toString();
+}
+
+void givePage(View* view)
+{
+    if (rules.compiling) {
+        view->heldPage = true;
+        return;
+    }
+    view->refused = false;
+    view->zoom = 1;
+    view->fitAsked = false;
+    WKPageSetPageZoomFactor(view->page, 1);
+    String text = view->wrapped ? wrapped(view->pageText) : view->pageText;
+    auto html = adoptWK(WKStringCreateWithUTF8CString(text.utf8().data()));
+    auto base = view->pageBase.isEmpty() ? nullptr
+        : adoptWK(WKURLCreateWithUTF8CString(view->pageBase.utf8().data()));
+    WKPageLoadHTMLString(view->page, html.get(), base.get());
+}
+
+} // namespace
+
+extern "C" void webkit_html(int id, const char* html, const char* base)
+{
+    auto* view = views.find(id);
+    if (!view || !html)
+        return;
+    view->pageText = String::fromUTF8ReplacingInvalidSequences(std::span(reinterpret_cast<const char8_t*>(html), strlen(html)));
+    view->pageBase = base ? String::fromUTF8(base) : String();
+    view->wrapped = !view->options.scripts;
+    givePage(view);
+}
+
+extern "C" void webkit_remote(int id, int on)
+{
+    auto* view = views.find(id);
+    if (!view || !view->controller)
+        return;
+    if (view->holding == !on)
+        return;
+    view->holding = !on;
+    fillController(view);
+    fprintf(stderr, "webkit: view %d's network %s\n", id, on ? "let through" : "held");
 }
 
 extern "C" void webkit_back(int id)
@@ -2135,8 +2400,9 @@ extern "C" int webkit_state(int id, struct webkit_state* out)
         memcpy(out->refused_reason, view->refusedReason, sizeof out->refused_reason);
         memcpy(out->refused_address, view->refusedAddress, sizeof out->refused_address);
     }
-    if (view->held[0])
+    if (view->held[0] || view->heldPage)
         out->loading = 1;
+    out->zoom = static_cast<int>(view->zoom * 100 + 0.5);
 
     auto title = adoptWK(WKPageCopyTitle(view->page));
     copy(title.get(), out->title, sizeof out->title);
