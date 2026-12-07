@@ -103,7 +103,13 @@ question 12).
 
 ### R1-3. Wi-Fi
 
-The largest piece. Today there is no 802.11 at all: no driver, no
+**State, 7 December 2026: the M700 joins a real network over Diego's
+USB dongle** (W1 to W7 and W9 built; Diego: "Wifi already joins real
+network in m700"). What is left is below under Phase 3: the Mac Pro, Intel
+cards (W8), WPA3 (W5) and per-network settings. What follows is the plan as
+it was written on 1 December.
+
+The largest piece. On 1 December there was no 802.11 at all: no driver, no
 station, no WPA (`roadmap.md` 5m-f; `user/drivers/net/` holds `e1000` and
 `tg3` only). The roadmap's own words are right: the driver is the smaller
 half, and everything above it is ours to write whatever the card is.
@@ -404,9 +410,14 @@ name.
 **Off the release disk, offered by Packages** (if R1-9 gives strangers a
 server):
 
-- **Flight** and **Quake III**. On lavapipe, which is what QEMU and every
-  non-Intel GPU get, Flight takes 85 to 89 ms a frame (`state.md`, 0.12.34):
-  a slideshow on the first impression of a "fast" system.
+- **Quake III**.
+- **Flight is out of Release 1 altogether** (Diego, 7 December 2026:
+  "Let's remove the flight app from release 1 for now"): not on the release
+  disk and not offered by its Packages either. On lavapipe, which is what
+  QEMU and every non-Intel GPU get, it takes 85 to 89 ms a frame
+  (`state.md`, 0.12.34), a slideshow on the first impression of a "fast"
+  system. Its code, its suite (`x86-flight`) and its development builds
+  stay; it comes back after Release 1.
 - **Super Nintendo**, which has no ROMs to play.
 - **Quake III's data** cannot ship. Its paks are commercial.
 
@@ -551,8 +562,10 @@ each with fixed files and its own host test:
 
 **Phase 3: real radios**:
 
-- W7 on the M700 with Diego's dongle, then the Mac Pro.
-- W9, the Wi-Fi page and indicator.
+- W7 on the M700 with Diego's dongle - **done**: it joins a real network
+  there (Diego, 7 December 2026: "Wifi already joins real network in
+  m700"); the Mac Pro still to try.
+- W9, the Wi-Fi page and indicator - **built** (`x86-wifi-window`).
 - B3's firmware on a Realtek dongle, then the T14's Intel.
 - B6 and B7 with the Bluetooth app.
 - The rest of the clipboard, C5 to C8.
@@ -635,7 +648,7 @@ Intel firmware licence (9) are checked before anything ships.
 10. **Where do strangers get packages?** *Recommended: a signed, static
     package index on GitHub (Releases or Pages), over HTTPS. Everything
     Release 1 promises is already on its disk, and Packages offers only
-    extras such as Flight and Quake III.*
+    extras such as Quake III. Flight is out of Release 1 (7 December).*
 11. **Ship Doom's and Quake's shareware data?** *Recommended: yes, if the
     shareware terms allow redistribution, which they appear to; check the
     text first.* Quake III's paks never ship. Super Nintendo stays off the

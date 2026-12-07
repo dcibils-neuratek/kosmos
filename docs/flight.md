@@ -21,6 +21,11 @@ architecture, the window in `docs/flight.html`, and the diagram in
 It comes after G7 (`gpu3d.md` section 6), and takes G9's full-screen flip
 when that lands.
 
+**Out of Release 1, for now** (Diego, 7 December 2026: "Let's remove the
+flight app from release 1 for now"): not on the release disk and not in its
+Packages (`release1.md`). The code, `x86-flight` and development builds
+keep it, and it comes back after Release 1.
+
 ## In short
 
 - **What it is**: one aircraft, three views, any city on Earth, its hills

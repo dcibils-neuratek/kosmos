@@ -479,3 +479,48 @@ gate's budget.
   Maps, once a source whose terms allow it is found; the `tiles` server
   already fetches picture tiles by `{z}/{x}/{y}`.
 - **Official warnings**, a region at a time (decision 5 b).
+
+## Part 6. The code as an example, and what it learned
+
+**Weather is the IDE's example** (⋮ → New Project → Examples → Weather),
+copied byte for byte from `user/bin/apps/weather.lua` and
+`user/lib/weather.lua` by `tools/examples.py`, so the example and the
+application are one copy. Diego, 6 December 2026, opening it there: "Is
+not very human friendly to read and learn", "it should preseve indentaions,
+and good practices for variable naming conventions and comments for the
+reader", "right now is very machhine oriented".
+
+The IDE showed the indentation faithfully: its editor places every column
+on a monospace cell, and a line two levels in starts exactly four cells in
+(measured on a screendump of `app.lua`, 14 pixels a level at the default
+size). What read as machine-oriented was the code. So both files were
+rewritten for a reader learning from them, with the behaviour, the windows
+and every `weather:` line the suite reads kept exactly:
+
+- each opens with a tour - what it does, its sections in order, and the
+  techniques to look for: the worker so the window never waits, the cache
+  on disk, the kit's header and sidebar, the chart, the layout that stacks,
+  the settings, forward declarations;
+- names say what they hold (`forecast`, `place`, `place_state`,
+  `first_hour_column`), constants are UPPER_CASE with their unit, and the
+  numbered sections match the tour;
+- one statement a line, and the clever one-liners turned into plain lines.
+
+The dated history that lived in the comments is kept here instead:
+
+- **Drawn in the card's own coordinates.** `g:push` moves the origin as
+  well as the clip. The 48 hours once drew at the page's coordinates inside
+  a push to the card, and on the M700 (6 December 2026) the columns began a
+  card's width to the right and their chance of rain fell off the bottom.
+- **One index each.** `t[#t + 1], t[#t + 1] = x, y` works out both indices
+  before storing either, so x and y went to one slot and the sun's arc drew
+  as a diagonal off its card (the M700, the same day).
+- **The window fits the screen.** At 1280 by 800 there are 766 pixels under
+  the bar and the window opens 40 down, so the drawing's 790 put the foot
+  off the screen's bottom; the window takes the work area's room when that
+  is less.
+- **One row a place.** A finder answers a city and the boundary around it
+  as two results - "Montevideo, Uruguay" twice, on the M700 on 6 December
+  2026 - and `weather.found` lists them as one.
+- **Choosing keeps, and waiting is said** - Part 1's item on places and
+  3.1's spinner, both from that evening on the M700.

@@ -626,6 +626,8 @@ td.num { font-family: var(--sans); white-space: nowrap; }
 .tile.big img { flex: 1; aspect-ratio: auto; min-height: 0; }
 .tile.wide { grid-column: span 2; }
 .tile.wide img { aspect-ratio: 32 / 10; }
+.tile.full { grid-column: 1 / -1; }
+.tile.full img { aspect-ratio: 32 / 9; }
 .tile figcaption { font: 400 15px/1.45 var(--sans); color: var(--ink-faint); margin-top: 10px; }
 .tile figcaption b { color: var(--ink); font-weight: 600; }
 .more.center { text-align: center; margin-top: 36px; }
@@ -637,7 +639,7 @@ td.num { font-family: var(--sans); white-space: nowrap; }
 @media (max-width: 560px) {
   .mosaic { grid-template-columns: minmax(0, 1fr); }
   .tile.big, .tile.wide { grid-column: auto; }
-  .tile.wide img { aspect-ratio: 16 / 10; }
+  .tile.wide img, .tile.full img { aspect-ratio: 16 / 10; }
 }
 @media (prefers-reduced-motion: reduce) { .tile img { transition: none; } .tile:hover img { transform: none; } }
 

@@ -59,7 +59,7 @@ SCENES = [
         ("groove:--play", 40, 60, None, None)]},
     {"name": "render", "settle": 240, "keep": "screen", "windows": [
         ("cafesa3d:--rendered", 120, 70, None, None)]},
-    {"name": "flight", "settle": 90, "keep": "window", "windows": [("flight", 120, 70, None, None)]},
+    # Flight left the site with Release 1 (Diego, 7 December 2026: "Drop flight for now").
     {"name": "work", "settle": 30, "keep": "screen", "windows": [
         ("writer:/Temporary/Gallery.write", 30, 56, 930, 990),
         ("ide:/Kosmos/Libraries/files.lua", 985, 56, 905, 990)]},

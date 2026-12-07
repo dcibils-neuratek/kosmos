@@ -225,6 +225,8 @@ function web.find(...) if shown then shown:find(...) end end
 function web.found() if shown then return shown:found() end return 0, 0 end
 function web.save(...) if shown then shown:save(...) end end
 function web.saved() if shown then return shown:saved() end return nil, "no page" end
+-- An address downloaded as the page shown would fetch it (`v:download`).
+function web.download(address) return shown ~= nil and shown:download(address) end
 -- A tab's back, forward and pages kept, as WebKit's bytes; and given back.
 function web.session(id) return views[id] and views[id]:session() end
 function web.restore(id, bytes) return views[id] ~= nil and views[id]:restore(bytes) end
@@ -1770,8 +1772,9 @@ inspect.on_click = toggle_inspector
 -- under the pointer first - a link, a picture, the words selected - as
 -- WebKit's hit test and the page's own selection say, and then the
 -- toolbar's three and Web Inspector while the developer features are on.
--- *Download the linked file* and *Save image as* wait for a way to start
--- a download by its address, which WebKit's C API has not got.
+-- Download Linked File and Save Image go to the WebKit Kit's door for a
+-- download by its address (`web.download`), and arrive in /Home/Downloads
+-- and the downloads panel like any other.
 local copy_text = use("/Kosmos/Libraries/wmproto.lua").copy
 
 -- A tab of its own for an address, shown, as Safari's Command-click is not.
@@ -1782,6 +1785,13 @@ local function in_new_tab(address)
   web.tab_select(id)
   shown_changed()
   visit(address)
+end
+
+-- Download Linked File, Save Image: `what` said, and the address handed to
+-- WebKit, whose download is then the panel's like any other.
+local function download_address(what, address)
+  print(("jetski: %s, %s"):format(what, address))
+  if not web.download(address) then say("could not download " .. address) end
 end
 
 local function quoted(words)
@@ -1799,10 +1809,12 @@ function view:on_context(x, y)
   if u.link ~= "" then
     add("Open Link in New Tab", function() in_new_tab(u.link) end)
     add("Open Link in Private Window", function() PRIVATE.open(u.link) end)
+    add("Download Linked File", function() download_address("Download Linked File", u.link) end)
     add("Copy Link", function() copy_text(u.link) say("copied " .. u.link) end)
   end
   if u.image ~= "" then
     add("Open Image in New Tab", function() in_new_tab(u.image) end)
+    add("Save Image", function() download_address("Save Image", u.image) end)
     add("Copy Image Address", function() copy_text(u.image) say("copied " .. u.image) end)
   end
   if u.selected:match("%S") then

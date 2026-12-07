@@ -21,8 +21,10 @@
 
 #include <kosmos.h>                 // kosmos_wait, struct process_death
 #include <atomic>
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 #include <WebKit/WKContext.h>
 #include <WebKit/WKContextConfigurationRef.h>
@@ -35,6 +37,7 @@
 #include <WebKit/WKFramePolicyListener.h>
 #include <WebKit/WKHitTestResult.h>
 #include <WebKit/WKInspector.h>
+#include <WebKit/WKNumber.h>
 #include <WebKit/WKNavigationActionRef.h>
 #include <WebKit/WKNavigationResponseRef.h>
 #include <WebKit/WKPage.h>
@@ -165,6 +168,7 @@ struct View {
     bool loading = false;
     bool asked = false;             // a link followed, its load not begun
     bool becameDownload = false;    // its navigation is a download now
+    char wanted[2048] { };          // an address asked for as a download (`webkit_download`)
     // **What is under the pointer** (`docs/webkit.html`, *The right
     // button*): the link, its words, the picture and whether it is a field,
     // as WebKit last said; and the words selected, asked of the page after
@@ -332,6 +336,7 @@ void didStart(WKPageRef, WKNavigationRef, WKTypeRef, const void* info)
     view->loading = true;
     view->asked = false;
     view->becameDownload = false;  // a link's `download` that loaded nothing
+    view->wanted[0] = '\0';         // a page loads: whatever was asked for went another way
     view->blocked = view->cookiesBlocked = 0;
     view->kept.clear();
     view->refused = false;
@@ -445,13 +450,29 @@ void challenged(WKPageRef, WKAuthenticationChallengeRef challenge, const void* i
  */
 void decidePolicy(WKPageRef, WKNavigationActionRef action, WKFramePolicyListenerRef listener, WKTypeRef, const void* info)
 {
+    auto* view = viewOf(info);
     if (WKNavigationActionShouldPerformDownload(action)) {
-        viewOf(info)->becameDownload = true;
+        view->becameDownload = true;
+        view->wanted[0] = '\0';
         WKFramePolicyListenerDownload(listener);
         return;
     }
+    // The address `webkit_download` asked for, where WebKit ignored the
+    // link's `download` - another site's picture - and made it a
+    // navigation: a download all the same, and only that address.
+    if (view->wanted[0]) {
+        char going[sizeof view->wanted] = "";
+        auto request = adoptWK(WKNavigationActionCopyRequest(action));
+        if (auto url = request ? adoptWK(WKURLRequestCopyURL(request.get())) : nullptr)
+            urlInto(url.get(), going, sizeof going);
+        if (!strcmp(going, view->wanted)) {
+            view->wanted[0] = '\0';
+            view->becameDownload = true;
+            WKFramePolicyListenerDownload(listener);
+            return;
+        }
+    }
 
-    auto* view = viewOf(info);
     auto frame = adoptWK(WKNavigationActionCopyTargetFrameInfo(action));
     auto type = WKNavigationActionGetNavigationType(action);
     bool followed = type == kWKFrameNavigationTypeLinkClicked || type == kWKFrameNavigationTypeFormSubmitted;
@@ -2319,6 +2340,86 @@ extern "C" long long webkit_saved(int id, char* why, unsigned room)
         snprintf(why, room, "%s", utf8.data());
     }
     return view->saved;
+}
+
+/*
+ * **A download asked for by its address** (Diego, 6 December 2026: "i
+ * should be able to righ click and save image rom the jetski browser").
+ * WebKit's C API has no call that starts one - `WKDownload` only ever
+ * arrives from a navigation - so the page is made to follow a link to it:
+ * an `<a href download>` added to the page, clicked and taken away. The
+ * request is then the page's own, with its cookies and its referrer, and
+ * comes through the policy path every other download does - WebKit's
+ * `download` where the address is the page's own site, and `wanted` in
+ * `decidePolicy` where it is another's and WebKit makes it a navigation.
+ * A view that runs no scripts - Mail's, or any with JavaScript turned off
+ * in Settings - loads the address instead, which `wanted` turns into a
+ * download in the same place, without a referrer.
+ */
+namespace {
+
+// `address` as a JavaScript string's inside: every character that could
+// end it or begin an escape written as one.
+void scriptString(const char* address, char* into, size_t room)
+{
+    size_t n = 0;
+    for (const unsigned char* c = reinterpret_cast<const unsigned char*>(address); *c && n + 7 < room; c++) {
+        if (*c < 0x80 && !isalnum(*c) && !strchr(":/.?=&%#+-_~,;@!$*()[]", *c))
+            n += snprintf(into + n, room - n, "\\x%02x", *c);
+        else
+            into[n++] = static_cast<char>(*c);
+    }
+    into[n] = '\0';
+}
+
+bool downloadable(const char* address)
+{
+    for (const char* scheme : { "http://", "https://", "data:", "blob:", "file:" })
+        if (!strncasecmp(address, scheme, strlen(scheme)))
+            return true;
+    return false;
+}
+
+void followedToDownload(WKTypeRef result, WKErrorRef, void* context)
+{
+    auto* view = views.find(static_cast<int>(reinterpret_cast<intptr_t>(context)));
+    if (!view || (result && WKGetTypeID(result) == WKBooleanGetTypeID() && WKBooleanGetValue(static_cast<WKBooleanRef>(result))))
+        return;
+    // Scripts turned off in Settings, or a page that would not: the
+    // address loaded, which `wanted` makes a download all the same - unless
+    // the link was followed after all, and `wanted` is spent.
+    if (!view->wanted[0] || !view->page)
+        return;
+    fprintf(stderr, "webkit: view %d: the page did not follow a link to %s; loaded instead\n", view->id, view->wanted);
+    auto url = adoptWK(WKURLCreateWithUTF8CString(view->wanted));
+    WKPageLoadURL(view->page, url.get());
+}
+
+} // namespace
+
+extern "C" int webkit_download(int id, const char* address)
+{
+    auto* view = views.find(id);
+    if (!view || !view->page || !address || !downloadable(address) || strlen(address) >= sizeof view->wanted)
+        return 0;
+    snprintf(view->wanted, sizeof view->wanted, "%s", address);
+    fprintf(stderr, "webkit: view %d downloads %s\n", id, address);
+    if (!view->options.scripts) {
+        auto url = adoptWK(WKURLCreateWithUTF8CString(address));
+        WKPageLoadURL(view->page, url.get());
+        return 1;
+    }
+    static char quoted[sizeof view->wanted * 4 + 1];
+    static char script[sizeof quoted + 512];
+    scriptString(address, quoted, sizeof quoted);
+    snprintf(script, sizeof script,
+        "(function(){var a=document.createElement('a');a.href='%s';a.download='';a.target='_self';"
+        "var at=document.body||document.documentElement;if(!at)return false;"
+        "a.style.display='none';at.appendChild(a);a.click();a.remove();return true;})()", quoted);
+    auto text = adoptWK(WKStringCreateWithUTF8CString(script));
+    WKPageEvaluateJavaScriptInMainFrame(view->page, text.get(),
+        reinterpret_cast<void*>(static_cast<intptr_t>(id)), followedToDownload);
+    return 1;
 }
 
 extern "C" unsigned long webkit_session(int id, void* out, unsigned long room)

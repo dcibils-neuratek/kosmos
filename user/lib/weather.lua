@@ -1,7 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- The Weather library: one door to the forecast, for whoever wants it
--- (`docs/weather.md` 3.2) - the Weather window first, then the bar,
--- Automations, Xavier and Flight.
+-- The Weather library: one door to the forecast, for whoever wants it.
+-- The Weather window is its first user; the bar, Automations, Xavier and
+-- Flight can read the same forecasts through it.
 --
 --   local weather = use("/Kosmos/Libraries/weather.lua")
 --
@@ -24,166 +24,266 @@
 --   weather.UNITS                    the choices, for the dots and
 --                                    Preferences
 --
--- **Open-Meteo** (decision 1): no key and no account, the world, current,
--- 48 hours and 10 days in one request of about 8 KB, `timezone=auto` for
--- the place's own hours, and `timeformat=unixtime` so that every time is
--- seconds since 1970 in UTC - compared with `/Devices/clock`, never parsed
--- as a date. The request is exactly `weather.md` 2.4's.
+-- A tour of this file, for a reader learning from it
+-- ---------------------------------------------------
 --
--- **What leaves the machine** (2.3): the place's latitude and longitude
--- rounded to two decimals - about a kilometre, enough for a forecast and too
--- coarse for an address - the fields asked for, and `http.lua`'s headers.
--- No key, no cookie, nothing saying which place is home.
+-- A library is a Lua file that builds one table and returns it. Everything
+-- a caller may use is a field of `weather`; everything else is `local`, so
+-- it stays private to this file.
 --
--- **The table is metric**, as the source sends it, and a unit is applied
--- only where a number is shown (`weather.show`), so changing the units
--- repaints and fetches nothing, and "the temperature now" means one thing
--- in every caller.
+-- The sections, in order:
 --
--- **The cache** is `/Home/Cache/Weather/<id>.json`, the source's answer as
--- it came: the id is the place's rounded coordinates (`-34.91,-56.16`), so
--- the same place kept twice is one file. A fetch is decoded before it is
--- kept, so an answer cut short or broken leaves the last good one where it
--- was; and it is written beside and put in place by a rename, so a reader
--- never sees half of one. Kosmos's rename does not replace, so the old file
--- goes first - for that instant there is no file, and a reader keeps what
--- it had, which is what an absent file means anyway.
+--   1. Settings: the places kept, the units, where forecasts come from.
+--      They live in the settings kit (`prefs.lua`) under the name "weather".
+--   2. The request: the web address asked for a place's forecast.
+--   3. The sky: WMO's weather codes turned into words and icon names.
+--   4. Reading an answer: Open-Meteo's JSON checked and turned into a table
+--      with one row per hour and one per day.
+--   5. Time at the place: hours and weekdays in the place's own time zone.
+--   6. Numbers in the units chosen: "18°", "24 km/h".
+--   7. Warnings: simple rules over the next 24 hours.
+--   8. The cache and fetching: each forecast kept as a file on disk, so the
+--      window opens with something to show before the network answers.
 --
--- Lua, not C (3.5): an 8 KB answer twice an hour, read by `json.lua`, and
--- no deadline anywhere. JSON from outside is read most safely where nothing
--- can overflow.
+-- Techniques to look for:
+--
+--   - Loading on first use. `json`, `http` and the rest are loaded the first
+--     time a function needs them, so a caller that only formats numbers
+--     never pays for the HTTP library.
+--   - Checking data from outside. `weather.decode` refuses an answer whole
+--     when anything in it is wrong, and says why in a sentence.
+--   - Writing a file safely. A new forecast is written beside the old one
+--     and then renamed into place, so a reader never sees half a file.
+--   - Metric inside, units at the edge. Every number is kept as the source
+--     sent it; `weather.show` converts only when it is put on the screen, so
+--     changing the units fetches nothing.
+--   - Jobs for a worker. `read_job`, `fetch_job` and `peek_job` take plain
+--     tables and answer plain tables, so a window can run them on its worker
+--     thread and never wait on the network itself.
+--
+-- About privacy: what leaves the machine is the place's latitude and
+-- longitude rounded to two decimals (about a kilometre), the fields asked
+-- for, and `http.lua`'s headers. No key, no cookie, nothing saying which
+-- place is home.
+--
+-- Design notes: `docs/weather.md` - 2.3 and 2.4 for the request, 3.2 for
+-- this library, 3.7 for the warnings.
 
 local weather = {}
 
-local json, http, prefs, files, clock          -- each when first wanted
+-- The other libraries this one stands on, each loaded when first wanted.
+local json, http, prefs, files, clock
 
-local function lib(name) return use("/Kosmos/Libraries/" .. name .. ".lua") end
+local function library(name)
+  return use("/Kosmos/Libraries/" .. name .. ".lua")
+end
+
+local SECONDS_PER_MINUTE = 60
+local SECONDS_PER_HOUR = 3600
+local SECONDS_PER_DAY = 86400
 
 weather.SOURCE = "https://api.open-meteo.com"
 weather.CACHE = "/Home/Cache/Weather"
-weather.FRESH = 15 * 60          -- a window opened on an older one fetches
-weather.EVERY = 30 * 60          -- and each place is fetched this often
+
+-- A window opened on a forecast older than this fetches a new one (seconds).
+weather.FRESH = 15 * SECONDS_PER_MINUTE
+
+-- Every kept place is fetched again this often (seconds).
+weather.EVERY = 30 * SECONDS_PER_MINUTE
 
 --------------------------------------------------------------------------
--- The settings: the places, the units, the source, the two switches.
+-- 1. Settings: the places, the units, the source, and two switches.
 --------------------------------------------------------------------------
 
+-- The units a person can choose, grouped, in the order a menu lists them.
 weather.UNITS = {
-  { key = "temperature", name = "Temperature",
-    choices = { { id = "C", text = "\u{b0}C" }, { id = "F", text = "\u{b0}F" } } },
-  { key = "wind", name = "Wind",
-    choices = { { id = "kmh", text = "km/h" }, { id = "ms", text = "m/s" },
-                { id = "mph", text = "mph" }, { id = "kn", text = "knots" } } },
-  { key = "pressure", name = "Pressure",
-    choices = { { id = "hPa", text = "hPa" }, { id = "mmHg", text = "mmHg" },
-                { id = "inHg", text = "inHg" } } },
-  { key = "rain", name = "Rain",
-    choices = { { id = "mm", text = "mm" }, { id = "in", text = "inches" } } },
+  {
+    key = "temperature",
+    name = "Temperature",
+    choices = {
+      { id = "C", text = "\u{b0}C" },
+      { id = "F", text = "\u{b0}F" },
+    },
+  },
+  {
+    key = "wind",
+    name = "Wind",
+    choices = {
+      { id = "kmh", text = "km/h" },
+      { id = "ms", text = "m/s" },
+      { id = "mph", text = "mph" },
+      { id = "kn", text = "knots" },
+    },
+  },
+  {
+    key = "pressure",
+    name = "Pressure",
+    choices = {
+      { id = "hPa", text = "hPa" },
+      { id = "mmHg", text = "mmHg" },
+      { id = "inHg", text = "inHg" },
+    },
+  },
+  {
+    key = "rain",
+    name = "Rain",
+    choices = {
+      { id = "mm", text = "mm" },
+      { id = "in", text = "inches" },
+    },
+  },
 }
 
+-- The units the source sends, and the default for anybody who chose none.
 weather.METRIC = { temperature = "C", wind = "kmh", pressure = "hPa", rain = "mm" }
 
--- The settings kit's `weather`, its defaults filled in.
+-- The settings as kept on disk, with a default filled in for anything
+-- missing or of the wrong type.
 function weather.settings()
-  prefs = prefs or lib("prefs")
+  prefs = prefs or library("prefs")
 
-  local s = prefs.read("weather")
+  local settings = prefs.read("weather")
 
-  if type(s.places) ~= "table" then s.places = {} end
-  if type(s.units) ~= "table" then s.units = {} end
-
-  for k, v in pairs(weather.METRIC) do
-    if type(s.units[k]) ~= "string" then s.units[k] = v end
+  if type(settings.places) ~= "table" then
+    settings.places = {}
   end
 
-  if type(s.source) ~= "string" or s.source == "" then s.source = weather.SOURCE end
-  if s.bar == nil then s.bar = true end
-  if s.warnings == nil then s.warnings = true end
+  if type(settings.units) ~= "table" then
+    settings.units = {}
+  end
 
-  return s
+  for kind, metric_unit in pairs(weather.METRIC) do
+    if type(settings.units[kind]) ~= "string" then
+      settings.units[kind] = metric_unit
+    end
+  end
+
+  if type(settings.source) ~= "string" or settings.source == "" then
+    settings.source = weather.SOURCE
+  end
+
+  if settings.bar == nil then
+    settings.bar = true
+  end
+
+  if settings.warnings == nil then
+    settings.warnings = true
+  end
+
+  return settings
 end
 
--- One setting changed and written, every other key kept as it was on the
--- disk (the settings kit's read, change, write).
+-- One setting changed and written. It reads the file again first, so every
+-- other key stays as it is on disk.
 function weather.set(key, value)
-  prefs = prefs or lib("prefs")
+  prefs = prefs or library("prefs")
 
-  local s = prefs.read("weather")
+  local settings = prefs.read("weather")
 
-  s[key] = value
-  return prefs.write("weather", s)
+  settings[key] = value
+  return prefs.write("weather", settings)
 end
 
--- A place's id: its coordinates to two decimals, the name of its file.
-local function two(x)
-  local s = ("%.2f"):format(x)
+-- A number to two decimals, with "-0.00" written as "0.00".
+local function two_decimals(number)
+  local text = ("%.2f"):format(number)
 
-  return s == "-0.00" and "0.00" or s
+  if text == "-0.00" then
+    return "0.00"
+  end
+
+  return text
 end
 
+-- A place's id: its coordinates to two decimals, "-34.91,-56.16". It is
+-- also the name of its cache file, so one place kept twice is one file.
+-- Takes a latitude and a longitude, or a place table holding both.
 function weather.id(lat, lon)
-  if type(lat) == "table" then lat, lon = lat.lat, lat.lon end
+  if type(lat) == "table" then
+    lat, lon = lat.lat, lat.lon
+  end
 
-  return two(tonumber(lat) or 0) .. "," .. two(tonumber(lon) or 0)
+  return two_decimals(tonumber(lat) or 0) .. "," .. two_decimals(tonumber(lon) or 0)
 end
 
 function weather.places()
   return weather.settings().places
 end
 
--- A place kept at the end of the list - unless it is kept already, which is
--- the same place (the same id). Answers the list.
+-- A place added at the end of the list, unless a place with the same id is
+-- kept already. Answers the list, and whether it changed.
 function weather.add(place)
   local list = weather.places()
   local id = weather.id(place)
 
-  for _, p in ipairs(list) do
-    if p.id == id then return list, false end
+  for _, kept in ipairs(list) do
+    if kept.id == id then
+      return list, false
+    end
   end
 
-  list[#list + 1] = { id = id, name = tostring(place.name or id), region = place.region,
-                      country = place.country, lat = tonumber(place.lat),
-                      lon = tonumber(place.lon) }
+  list[#list + 1] = {
+    id = id,
+    name = tostring(place.name or id),
+    region = place.region,
+    country = place.country,
+    lat = tonumber(place.lat),
+    lon = tonumber(place.lon),
+  }
 
   local ok, why = weather.set("places", list)
 
-  if not ok then return nil, why end
+  if not ok then
+    return nil, why
+  end
 
   return list, true
 end
 
--- A place no longer kept, and its cache file with it.
+-- A place no longer kept, and its cache file deleted with it.
 function weather.remove(id)
-  local list, out = weather.places(), {}
+  local list = weather.places()
+  local remaining = {}
 
-  for _, p in ipairs(list) do
-    if p.id ~= id then out[#out + 1] = p end
+  for _, kept in ipairs(list) do
+    if kept.id ~= id then
+      remaining[#remaining + 1] = kept
+    end
   end
 
-  local ok, why = weather.set("places", out)
+  local ok, why = weather.set("places", remaining)
 
-  if not ok then return nil, why end
+  if not ok then
+    return nil, why
+  end
 
-  if fs.getattr(weather.path(id)) then fs.send(weather.path(id), { type = "delete" }) end
+  if fs.getattr(weather.path(id)) then
+    fs.send(weather.path(id), { type = "delete" })
+  end
 
-  return out
+  return remaining
 end
 
--- A place moved up (-1) or down (1). The first is the one the bar shows.
+-- A place moved up (`by` = -1) or down (1) in the list. The first place is
+-- the one the bar shows.
 function weather.move(id, by)
   local list = weather.places()
 
-  for i, p in ipairs(list) do
-    if p.id == id then
-      local j = i + by
+  for index, kept in ipairs(list) do
+    if kept.id == id then
+      local other = index + by
 
-      if j < 1 or j > #list then return list, false end
+      if other < 1 or other > #list then
+        return list, false
+      end
 
-      list[i], list[j] = list[j], list[i]
+      list[index], list[other] = list[other], list[index]
 
       local ok, why = weather.set("places", list)
 
-      if not ok then return nil, why end
+      if not ok then
+        return nil, why
+      end
 
       return list, true
     end
@@ -192,81 +292,108 @@ function weather.move(id, by)
   return list, false
 end
 
---
--- **The finder's answer as places** (`tiles.places`): each its id, name,
--- region and country, at most `most` (6), and **one of each place**. A
--- finder answers a city and the boundary around it as two - "Montevideo,
--- Uruguay" twice, on the M700 on 6 December 2026 - and to a forecast they
--- are one place. So a result with the same name and the same words after
--- it as one already listed, within half a degree of it, is left out; as is
--- one with the same id (the same two decimals).
---
-local SAME_PLACE = 0.5
+-- Two answers this close (in degrees), with the same name and region, are
+-- taken to be the same place.
+local SAME_PLACE_DEGREES = 0.5
 
+-- The place finder's answer (`tiles.places`) turned into places: each with
+-- its id, name, region and country, at most `most` of them (6 when not
+-- given), and one row per place.
+--
+-- A finder often answers a city and the boundary around it as two results
+-- with the same name. For a forecast they are one place, so a result is
+-- left out when one already listed has the same name, region and country
+-- and lies within SAME_PLACE_DEGREES of it, or has the same id.
 function weather.found(list, most)
-  local out, ids = {}, {}
+  local places = {}
+  local seen_ids = {}
 
   most = most or 6
 
-  for _, r in ipairs(list or {}) do
-    local lat, lon = tonumber(r.lat), tonumber(r.lon)
+  for _, result in ipairs(list or {}) do
+    local lat, lon = tonumber(result.lat), tonumber(result.lon)
 
     if lat and lon then
       local id = weather.id(lat, lon)
-      local where = tostring(r.where or "")
+      local where = tostring(result.where or "")
       local country = where:match("([^,]+)$")
       local region = where:match("^(.*),[^,]*$")
-      local name = tostring(r.name or id)
-      local again = ids[id]
+      local name = tostring(result.name or id)
+      local already_listed = seen_ids[id]
 
       country = country and country:gsub("^%s+", "") or nil
 
-      for _, p in ipairs(out) do
-        if not again and p.name == name and (p.region or "") == (region or "")
-           and (p.country or "") == (country or "")
-           and math.abs(p.lat - lat) <= SAME_PLACE and math.abs(p.lon - lon) <= SAME_PLACE then
-          again = true
+      for _, listed in ipairs(places) do
+        local same_words = listed.name == name
+                           and (listed.region or "") == (region or "")
+                           and (listed.country or "") == (country or "")
+        local close_by = math.abs(listed.lat - lat) <= SAME_PLACE_DEGREES
+                         and math.abs(listed.lon - lon) <= SAME_PLACE_DEGREES
+
+        if not already_listed and same_words and close_by then
+          already_listed = true
         end
       end
 
-      if not again and #out < most then
-        ids[id] = true
-        out[#out + 1] = { id = id, name = name, region = region, country = country, lat = lat, lon = lon }
+      if not already_listed and #places < most then
+        seen_ids[id] = true
+        places[#places + 1] = {
+          id = id,
+          name = name,
+          region = region,
+          country = country,
+          lat = lat,
+          lon = lon,
+        }
       end
     end
   end
 
-  return out
+  return places
 end
 
 --------------------------------------------------------------------------
--- What is asked (`weather.md` 2.4).
+-- 2. The request: one address that asks for the weather now, the next 48
+-- hours and the next 10 days, about 8 KB in all.
+--
+-- `timezone=auto` gives the place's own offset from UTC, and
+-- `timeformat=unixtime` makes every time a count of seconds since 1970 in
+-- UTC, so times are compared as numbers and never parsed as dates.
 --------------------------------------------------------------------------
 
-local CURRENT = "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,"
-                .. "wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,precipitation"
-local HOURLY = "temperature_2m,weather_code,precipitation_probability,precipitation,"
-               .. "wind_speed_10m,wind_gusts_10m,uv_index,visibility,dew_point_2m,"
-               .. "relative_humidity_2m,is_day,pressure_msl"
-local DAILY = "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,"
-              .. "precipitation_sum,sunrise,sunset,uv_index_max,wind_gusts_10m_max"
+local CURRENT_FIELDS = "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,"
+                       .. "is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,"
+                       .. "precipitation"
 
+local HOURLY_FIELDS = "temperature_2m,weather_code,precipitation_probability,precipitation,"
+                      .. "wind_speed_10m,wind_gusts_10m,uv_index,visibility,dew_point_2m,"
+                      .. "relative_humidity_2m,is_day,pressure_msl"
+
+local DAILY_FIELDS = "weather_code,temperature_2m_max,temperature_2m_min,"
+                     .. "precipitation_probability_max,precipitation_sum,sunrise,sunset,"
+                     .. "uv_index_max,wind_gusts_10m_max"
+
+-- The address of a place's forecast. `source` is where Open-Meteo is; a
+-- test points it at a server of its own.
 function weather.address(place, source)
   local lat, lon = weather.id(place):match("^(.-),(.*)$")
+  local base = (source or weather.SOURCE):gsub("/+$", "")
 
   return ("%s/v1/forecast?latitude=%s&longitude=%s&current=%s&hourly=%s&daily=%s"
           .. "&forecast_hours=48&forecast_days=10&timezone=auto&timeformat=unixtime")
-         :format((source or weather.SOURCE):gsub("/+$", ""), lat, lon, CURRENT, HOURLY, DAILY)
+         :format(base, lat, lon, CURRENT_FIELDS, HOURLY_FIELDS, DAILY_FIELDS)
 end
 
+-- Where a place's forecast is kept on disk.
 function weather.path(id)
   return weather.CACHE .. "/" .. id .. ".json"
 end
 
 --------------------------------------------------------------------------
--- The sky, in words and as a picture: WMO's weather codes, as Open-Meteo
--- lists them. A code not here is refused when an answer is read, so a
--- picture is never a guess.
+-- 3. The sky, in words and as an icon name: WMO's weather codes, as
+-- Open-Meteo lists them. Each entry is { words, day icon, night icon };
+-- where the night icon is missing, the day one serves both. A code that is
+-- not here makes an answer be refused, so an icon is never a guess.
 --------------------------------------------------------------------------
 
 local SKY = {
@@ -302,73 +429,110 @@ local SKY = {
 
 weather.SKY = SKY
 
+-- The sky's words and its icon's name, for a code and whether it is day.
 function weather.condition(code, is_day)
-  local s = SKY[tonumber(code) or -1]
+  local sky = SKY[tonumber(code) or -1]
 
-  if not s then return "Unknown", "cloud" end
+  if not sky then
+    return "Unknown", "cloud"
+  end
 
   local night = is_day ~= nil and is_day ~= 1 and is_day ~= true
+  local words, day_icon, night_icon = sky[1], sky[2], sky[3]
 
-  return s[1], night and s[3] or s[2]
+  if night and night_icon then
+    return words, night_icon
+  end
+
+  return words, day_icon
 end
 
 --------------------------------------------------------------------------
--- Reading an answer.
+-- 4. Reading an answer.
 --------------------------------------------------------------------------
 
--- A JSON null is no value.
-local function value(v)
-  if v == nil or (json and v == json.null) then return nil end
-  return v
+-- A JSON `null` arrives as a special value (`json.null`); this treats it as
+-- no value at all.
+local function value(raw)
+  if raw == nil or (json and raw == json.null) then
+    return nil
+  end
+
+  return raw
 end
 
-local function number(v) v = value(v) return type(v) == "number" and v or nil end
+-- A number, or nil when the value is missing or is not a number.
+local function number(raw)
+  raw = value(raw)
 
--- `section`'s arrays, each as long as its `time`, or nil and what was wrong.
-local function arrays(answer, section, keys, words)
-  local s = answer[section]
+  if type(raw) == "number" then
+    return raw
+  end
 
-  if type(s) ~= "table" then return nil, ("the answer has no %s forecast"):format(words) end
+  return nil
+end
 
-  local times = s.time
+-- Open-Meteo sends the hours (and the days) as parallel arrays: one array of
+-- times, and beside it one array per field, all the same length. This
+-- checks that `answer[section]` has every array in `fields`, each as long
+-- as its times, and that every time is a number. It answers the section, or
+-- nil and what was wrong; `words` names the section in that sentence.
+local function parallel_arrays(answer, section_name, fields, words)
+  local section = answer[section_name]
+
+  if type(section) ~= "table" then
+    return nil, ("the answer has no %s forecast"):format(words)
+  end
+
+  local times = section.time
 
   if type(times) ~= "table" or #times == 0 then
     return nil, ("the %s forecast has no times"):format(words)
   end
 
-  for _, k in ipairs(keys) do
-    local a = s[k]
+  for _, field in ipairs(fields) do
+    local values = section[field]
 
-    if type(a) ~= "table" then
-      return nil, ("the %s forecast has no %s"):format(words, k)
+    if type(values) ~= "table" then
+      return nil, ("the %s forecast has no %s"):format(words, field)
     end
 
-    if #a ~= #times then
+    if #values ~= #times then
       return nil, ("the %s forecast's %s has %d values for %d times")
-                  :format(words, k, #a, #times)
+                  :format(words, field, #values, #times)
     end
   end
 
-  for i, t in ipairs(times) do
-    if type(value(t)) ~= "number" then
-      return nil, ("the %s forecast's time %d is not a number"):format(words, i)
+  for index, time in ipairs(times) do
+    if type(value(time)) ~= "number" then
+      return nil, ("the %s forecast's time %d is not a number"):format(words, index)
     end
   end
 
-  return s
+  return section
 end
 
-local HOUR_KEYS = { "temperature_2m", "weather_code", "precipitation_probability", "precipitation",
-                    "wind_speed_10m", "wind_gusts_10m", "uv_index", "visibility", "dew_point_2m",
-                    "relative_humidity_2m", "is_day", "pressure_msl" }
-local DAY_KEYS = { "weather_code", "temperature_2m_max", "temperature_2m_min",
-                   "precipitation_probability_max", "precipitation_sum", "sunrise", "sunset",
-                   "uv_index_max", "wind_gusts_10m_max" }
+local HOUR_FIELDS = {
+  "temperature_2m", "weather_code", "precipitation_probability", "precipitation",
+  "wind_speed_10m", "wind_gusts_10m", "uv_index", "visibility", "dew_point_2m",
+  "relative_humidity_2m", "is_day", "pressure_msl",
+}
 
-local function known(code, where)
-  code = number(code)
+local DAY_FIELDS = {
+  "weather_code", "temperature_2m_max", "temperature_2m_min",
+  "precipitation_probability_max", "precipitation_sum", "sunrise", "sunset",
+  "uv_index_max", "wind_gusts_10m_max",
+}
 
-  if not code then return nil, where .. " has no weather code" end
+-- A weather code that is in the SKY table, or nil and a sentence. `where`
+-- says which part of the answer it came from: "hour 3", "the weather now".
+local function known_code(raw, where)
+  local code = number(raw)
+
+  if not code then
+    return nil, where .. " has no weather code"
+  end
+
   if not SKY[code] then
     return nil, ("%s has the weather code %d, which WMO does not list"):format(where, code)
   end
@@ -376,508 +540,752 @@ local function known(code, where)
   return code
 end
 
+-- Open-Meteo's answer read. `text` is the JSON as it came. The forecast that
+-- comes back is metric, with its hours and days turned from parallel arrays
+-- into one row each - or nil and a sentence saying what was wrong.
 --
--- **Open-Meteo's answer, read**: `text` is the JSON as it came. What comes
--- back is the forecast, metric, with its hours and days turned from the
--- answer's parallel arrays into a row each - or nil and a sentence. An
--- answer is refused whole rather than shown in part: arrays of different
--- lengths, a code the table does not have, no `current` - each would draw
--- something wrong rather than something missing.
---
+-- Any fault refuses the whole answer: arrays of different lengths, a code
+-- the table does not have, no weather now. Each would draw something wrong,
+-- and a window showing nothing new is better than one showing a mistake.
 function weather.decode(text, now)
-  json = json or lib("json")
+  json = json or library("json")
 
-  if type(text) ~= "string" or text == "" then return nil, "there is no answer" end
-
-  local a, why = json.decode(text)
-
-  if type(a) ~= "table" then return nil, "the answer is not JSON: " .. tostring(why) end
-
-  if type(value(a.error)) == "boolean" and a.error then
-    return nil, "the source refused: " .. tostring(value(a.reason) or "no reason given")
+  if type(text) ~= "string" or text == "" then
+    return nil, "there is no answer"
   end
 
-  local offset = number(a.utc_offset_seconds)
+  local answer, why = json.decode(text)
 
-  if not offset then return nil, "the answer does not say the place's offset from UTC" end
+  if type(answer) ~= "table" then
+    return nil, "the answer is not JSON: " .. tostring(why)
+  end
 
-  local c = value(a.current)
+  if type(value(answer.error)) == "boolean" and answer.error then
+    return nil, "the source refused: " .. tostring(value(answer.reason) or "no reason given")
+  end
 
-  if type(c) ~= "table" then return nil, "the answer has no weather now" end
+  local offset = number(answer.utc_offset_seconds)
 
-  local temp = number(c.temperature_2m)
+  if not offset then
+    return nil, "the answer does not say the place's offset from UTC"
+  end
 
-  if not temp then return nil, "the weather now has no temperature" end
+  local current = value(answer.current)
 
-  local code, cwhy = known(c.weather_code, "the weather now")
+  if type(current) ~= "table" then
+    return nil, "the answer has no weather now"
+  end
 
-  if not code then return nil, cwhy end
+  local temperature = number(current.temperature_2m)
 
-  local h, hwhy = arrays(a, "hourly", HOUR_KEYS, "hourly")
+  if not temperature then
+    return nil, "the weather now has no temperature"
+  end
 
-  if not h then return nil, hwhy end
+  local code, code_why = known_code(current.weather_code, "the weather now")
 
-  local d, dwhy = arrays(a, "daily", DAY_KEYS, "daily")
+  if not code then
+    return nil, code_why
+  end
 
-  if not d then return nil, dwhy end
+  local hourly, hourly_why = parallel_arrays(answer, "hourly", HOUR_FIELDS, "hourly")
 
-  local f = {
-    lat = number(a.latitude), lon = number(a.longitude), offset = offset,
-    zone = value(a.timezone), elevation = number(a.elevation),
+  if not hourly then
+    return nil, hourly_why
+  end
+
+  local daily, daily_why = parallel_arrays(answer, "daily", DAY_FIELDS, "daily")
+
+  if not daily then
+    return nil, daily_why
+  end
+
+  local forecast = {
+    lat = number(answer.latitude),
+    lon = number(answer.longitude),
+    offset = offset,
+    zone = value(answer.timezone),
+    elevation = number(answer.elevation),
     now = {
-      time = number(c.time), temp = temp, feels = number(c.apparent_temperature),
-      humidity = number(c.relative_humidity_2m), code = code,
-      is_day = number(c.is_day) or 1, wind = number(c.wind_speed_10m),
-      wind_from = number(c.wind_direction_10m), gusts = number(c.wind_gusts_10m),
-      pressure = number(c.pressure_msl), rain = number(c.precipitation),
+      time = number(current.time),
+      temp = temperature,
+      feels = number(current.apparent_temperature),
+      humidity = number(current.relative_humidity_2m),
+      code = code,
+      is_day = number(current.is_day) or 1,
+      wind = number(current.wind_speed_10m),
+      wind_from = number(current.wind_direction_10m),
+      gusts = number(current.wind_gusts_10m),
+      pressure = number(current.pressure_msl),
+      rain = number(current.precipitation),
     },
-    hours = {}, days = {},
+    hours = {},
+    days = {},
   }
 
-  for i, t in ipairs(h.time) do
-    local hc, why_ = known(h.weather_code[i], ("hour %d"):format(i))
+  for index, time in ipairs(hourly.time) do
+    local hour_code, hour_why = known_code(hourly.weather_code[index], ("hour %d"):format(index))
 
-    if not hc then return nil, why_ end
+    if not hour_code then
+      return nil, hour_why
+    end
 
-    local ht = number(h.temperature_2m[i])
+    local hour_temperature = number(hourly.temperature_2m[index])
 
-    if not ht then return nil, ("hour %d has no temperature"):format(i) end
+    if not hour_temperature then
+      return nil, ("hour %d has no temperature"):format(index)
+    end
 
-    f.hours[i] = {
-      time = t, temp = ht, code = hc, chance = number(h.precipitation_probability[i]),
-      rain = number(h.precipitation[i]), wind = number(h.wind_speed_10m[i]),
-      gusts = number(h.wind_gusts_10m[i]), uv = number(h.uv_index[i]),
-      visibility = number(h.visibility[i]), dew = number(h.dew_point_2m[i]),
-      humidity = number(h.relative_humidity_2m[i]), is_day = number(h.is_day[i]) or 1,
-      pressure = number(h.pressure_msl[i]),
+    forecast.hours[index] = {
+      time = time,
+      temp = hour_temperature,
+      code = hour_code,
+      chance = number(hourly.precipitation_probability[index]),
+      rain = number(hourly.precipitation[index]),
+      wind = number(hourly.wind_speed_10m[index]),
+      gusts = number(hourly.wind_gusts_10m[index]),
+      uv = number(hourly.uv_index[index]),
+      visibility = number(hourly.visibility[index]),
+      dew = number(hourly.dew_point_2m[index]),
+      humidity = number(hourly.relative_humidity_2m[index]),
+      is_day = number(hourly.is_day[index]) or 1,
+      pressure = number(hourly.pressure_msl[index]),
     }
   end
 
-  for i, t in ipairs(d.time) do
-    local dc, why_ = known(d.weather_code[i], ("day %d"):format(i))
+  for index, time in ipairs(daily.time) do
+    local day_code, day_why = known_code(daily.weather_code[index], ("day %d"):format(index))
 
-    if not dc then return nil, why_ end
+    if not day_code then
+      return nil, day_why
+    end
 
-    local hi, lo = number(d.temperature_2m_max[i]), number(d.temperature_2m_min[i])
+    local high = number(daily.temperature_2m_max[index])
+    local low = number(daily.temperature_2m_min[index])
 
-    if not hi or not lo then return nil, ("day %d has no high or low"):format(i) end
+    if not high or not low then
+      return nil, ("day %d has no high or low"):format(index)
+    end
 
-    f.days[i] = {
-      time = t, code = dc, high = hi, low = lo, chance = number(d.precipitation_probability_max[i]),
-      rain = number(d.precipitation_sum[i]), sunrise = number(d.sunrise[i]),
-      sunset = number(d.sunset[i]), uv = number(d.uv_index_max[i]),
-      gusts = number(d.wind_gusts_10m_max[i]),
+    forecast.days[index] = {
+      time = time,
+      code = day_code,
+      high = high,
+      low = low,
+      chance = number(daily.precipitation_probability_max[index]),
+      rain = number(daily.precipitation_sum[index]),
+      sunrise = number(daily.sunrise[index]),
+      sunset = number(daily.sunset[index]),
+      uv = number(daily.uv_index_max[index]),
+      gusts = number(daily.wind_gusts_10m_max[index]),
     }
   end
 
-  f.fetched = f.now.time
-  if now and f.fetched then f.age = math.max(0, now - f.fetched) end
+  forecast.fetched = forecast.now.time
 
-  return f
+  if now and forecast.fetched then
+    forecast.age = math.max(0, now - forecast.fetched)
+  end
+
+  return forecast
 end
 
 --------------------------------------------------------------------------
--- The place's own hours.
+-- 5. Time at the place. Every time in a forecast is seconds since 1970 in
+-- UTC; these turn one into the hour, the minute and the weekday as they
+-- are where the forecast is, using the offset the answer gave.
 --------------------------------------------------------------------------
 
--- A moment as it is where the forecast is: `clock.at`'s answer, at the
--- answer's offset rather than this machine's.
-function weather.at(epoch, f)
-  clock = clock or lib("clock")
+-- A moment as the clock library breaks it down (`clock.at`), at the
+-- forecast's own offset from UTC.
+function weather.at(epoch, forecast)
+  clock = clock or library("clock")
 
-  return clock.at(epoch, ((f and f.offset) or 0) // 60)
+  local offset_minutes = ((forecast and forecast.offset) or 0) // 60
+
+  return clock.at(epoch, offset_minutes)
 end
 
-function weather.hm(epoch, f)
-  local t = weather.at(epoch, f)
+-- "14:05", at the place.
+function weather.hm(epoch, forecast)
+  local moment = weather.at(epoch, forecast)
 
-  return ("%d:%02d"):format(t.hour, t.min)
+  return ("%d:%02d"):format(moment.hour, moment.min)
 end
 
-local DAYS = { [0] = "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
+local WEEKDAYS = { [0] = "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
 
--- "Today", then the place's weekdays.
-function weather.day_name(epoch, f, now)
-  local t = weather.at(epoch, f)
+-- "Today" for the place's today, and the weekday's short name for the rest.
+function weather.day_name(epoch, forecast, now)
+  local moment = weather.at(epoch, forecast)
 
-  if now and weather.at(now, f).day == t.day and math.abs(now - epoch) < 86400 then
+  if now and weather.at(now, forecast).day == moment.day
+     and math.abs(now - epoch) < SECONDS_PER_DAY then
     return "Today"
   end
 
-  return DAYS[t.weekday]
+  return WEEKDAYS[moment.weekday]
 end
 
--- The hours still to come: the one under way and after, so a forecast kept
--- while offline drops the hours already past (item 11).
-function weather.ahead(f, now)
-  local out = {}
+-- The hours still to come: the one under way and every one after it. A
+-- forecast kept while offline drops the hours already past this way.
+function weather.ahead(forecast, now)
+  local hours = {}
 
-  for _, h in ipairs(f and f.hours or {}) do
-    if not now or h.time + 3600 > now then out[#out + 1] = h end
-  end
-
-  return out
-end
-
---
--- **The strip of the 48 hours**: a column an hour, and sunrise and sunset in
--- columns of their own at their minute, between the hours they fall in.
---
-function weather.strip(f, now)
-  local hours = weather.ahead(f, now)
-  local out = {}
-
-  if #hours == 0 then return out end
-
-  local first, last = hours[1].time, hours[#hours].time + 3600
-  local events = {}
-
-  for _, d in ipairs(f.days or {}) do
-    if d.sunrise and d.sunrise > first and d.sunrise < last then
-      events[#events + 1] = { kind = "sunrise", time = d.sunrise }
-    end
-
-    if d.sunset and d.sunset > first and d.sunset < last then
-      events[#events + 1] = { kind = "sunset", time = d.sunset }
+  for _, hour in ipairs(forecast and forecast.hours or {}) do
+    if not now or hour.time + SECONDS_PER_HOUR > now then
+      hours[#hours + 1] = hour
     end
   end
 
-  table.sort(events, function(a, b) return a.time < b.time end)
+  return hours
+end
 
-  local e = 1
+-- The columns of the 48-hour strip: one per hour, plus a column of its own
+-- for each sunrise and sunset, placed between the two hours it falls in.
+-- Each column is { kind = "hour" | "sunrise" | "sunset", time, ... }.
+function weather.strip(forecast, now)
+  local hours = weather.ahead(forecast, now)
+  local columns = {}
 
-  for i, h in ipairs(hours) do
-    out[#out + 1] = { kind = "hour", hour = h, time = h.time, first = (i == 1) }
+  if #hours == 0 then
+    return columns
+  end
 
-    while events[e] and events[e].time < h.time + 3600 do
-      if events[e].time > h.time then out[#out + 1] = events[e] end
-      e = e + 1
+  local first = hours[1].time
+  local last = hours[#hours].time + SECONDS_PER_HOUR
+
+  -- Every sunrise and sunset inside the strip, in time order.
+  local sun_events = {}
+
+  for _, day in ipairs(forecast.days or {}) do
+    if day.sunrise and day.sunrise > first and day.sunrise < last then
+      sun_events[#sun_events + 1] = { kind = "sunrise", time = day.sunrise }
+    end
+
+    if day.sunset and day.sunset > first and day.sunset < last then
+      sun_events[#sun_events + 1] = { kind = "sunset", time = day.sunset }
     end
   end
 
-  return out
+  table.sort(sun_events, function(a, b) return a.time < b.time end)
+
+  -- Walk the hours, and after each one add the events inside it.
+  local next_event = 1
+
+  for index, hour in ipairs(hours) do
+    columns[#columns + 1] = { kind = "hour", hour = hour, time = hour.time, first = (index == 1) }
+
+    while sun_events[next_event] and sun_events[next_event].time < hour.time + SECONDS_PER_HOUR do
+      if sun_events[next_event].time > hour.time then
+        columns[#columns + 1] = sun_events[next_event]
+      end
+
+      next_event = next_event + 1
+    end
+  end
+
+  return columns
 end
 
--- Today's row, by the place's date.
-function weather.today(f, now)
-  local days = f and f.days or {}
+-- Today's row of the ten days, by the place's date.
+function weather.today(forecast, now)
+  local days = forecast and forecast.days or {}
 
-  if not now then return days[1] end
+  if not now then
+    return days[1]
+  end
 
-  for _, d in ipairs(days) do
-    if now >= d.time and now < d.time + 86400 then return d end
+  for _, day in ipairs(days) do
+    if now >= day.time and now < day.time + SECONDS_PER_DAY then
+      return day
+    end
   end
 
   return days[1]
 end
 
 --------------------------------------------------------------------------
--- Numbers, in the units chosen.
+-- 6. Numbers, in the units chosen.
 --------------------------------------------------------------------------
 
-local function round(x) return math.floor(x + 0.5) end
+local function round(number_)
+  return math.floor(number_ + 0.5)
+end
 
+local function unchanged(number_)
+  return number_
+end
+
+-- How to turn a metric value into each unit: CONVERT[kind][unit](value).
 local CONVERT = {
-  temperature = { C = function(c) return c end, F = function(c) return c * 9 / 5 + 32 end },
-  wind = { kmh = function(v) return v end, ms = function(v) return v / 3.6 end,
-           mph = function(v) return v / 1.609344 end, kn = function(v) return v / 1.852 end },
-  pressure = { hPa = function(v) return v end, mmHg = function(v) return v * 0.750062 end,
-               inHg = function(v) return v * 0.0295300 end },
-  rain = { mm = function(v) return v end, ["in"] = function(v) return v / 25.4 end },
+  temperature = {
+    C = unchanged,
+    F = function(celsius) return celsius * 9 / 5 + 32 end,
+  },
+  wind = {
+    kmh = unchanged,
+    ms = function(kmh) return kmh / 3.6 end,
+    mph = function(kmh) return kmh / 1.609344 end,
+    kn = function(kmh) return kmh / 1.852 end,
+  },
+  pressure = {
+    hPa = unchanged,
+    mmHg = function(hpa) return hpa * 0.750062 end,
+    inHg = function(hpa) return hpa * 0.0295300 end,
+  },
+  rain = {
+    mm = unchanged,
+    ["in"] = function(mm) return mm / 25.4 end,
+  },
 }
 
-local UNIT_WORDS = { kmh = "km/h", ms = "m/s", mph = "mph", kn = "kn", hPa = "hPa",
-                     mmHg = "mmHg", inHg = "inHg", mm = "mm", ["in"] = "in" }
+-- What each unit is called after a number.
+local UNIT_WORDS = {
+  kmh = "km/h", ms = "m/s", mph = "mph", kn = "kn",
+  hPa = "hPa", mmHg = "mmHg", inHg = "inHg",
+  mm = "mm", ["in"] = "in",
+}
 
+-- `metric_value` shown as `kind` in `units`. Answers three strings: the
+-- whole words ("24 km/h"), and the number and the unit apart ("24",
+-- "km/h") for a window that draws them in two sizes.
 --
--- `value` (metric, as the forecast holds it) as `kind` is shown in `units`:
--- the whole words, and the number and the unit apart for a window that
--- draws them in two sizes. `kind` is temperature, wind, pressure, rain or
--- visibility (metres, shown in km, or miles when the wind is in mph).
---
-function weather.show(v, kind, units)
+-- `kind` is temperature, wind, pressure, rain or visibility. Visibility
+-- comes in metres and is shown in km, or in miles when the wind is in mph.
+function weather.show(metric_value, kind, units)
   units = units or weather.METRIC
 
-  if type(v) ~= "number" then return "-", "-", "" end
+  if type(metric_value) ~= "number" then
+    return "-", "-", ""
+  end
 
   if kind == "temperature" then
-    local n = round(CONVERT.temperature[units.temperature or "C"](v))
+    local degrees = round(CONVERT.temperature[units.temperature or "C"](metric_value))
+    local text = ("%d\u{b0}"):format(degrees)
 
-    return ("%d\u{b0}"):format(n), ("%d\u{b0}"):format(n), ""
+    return text, text, ""
   end
 
   if kind == "visibility" then
-    local miles = units.wind == "mph"
-    local n = miles and v / 1609.344 or v / 1000
-    local s = n >= 10 and ("%d"):format(round(n)) or ("%.1f"):format(n):gsub("%.0$", "")
-    local u = miles and "mi" or "km"
+    local in_miles = units.wind == "mph"
+    local distance
+    local unit
 
-    return s .. " " .. u, s, u
+    if in_miles then
+      distance = metric_value / 1609.344
+      unit = "mi"
+    else
+      distance = metric_value / 1000
+      unit = "km"
+    end
+
+    -- Whole numbers from 10 up; one decimal below, without a trailing ".0".
+    local text
+
+    if distance >= 10 then
+      text = ("%d"):format(round(distance))
+    else
+      text = ("%.1f"):format(distance):gsub("%.0$", "")
+    end
+
+    return text .. " " .. unit, text, unit
   end
 
   local choice = units[kind] or weather.METRIC[kind]
-  local n = (CONVERT[kind] and CONVERT[kind][choice] or function(x) return x end)(v)
-  local s
+  local convert = CONVERT[kind] and CONVERT[kind][choice] or unchanged
+  local converted = convert(metric_value)
+  local text
 
   if kind == "pressure" and choice == "inHg" then
-    s = ("%.2f"):format(n)
-  elseif kind == "rain" then
-    s = choice == "in" and ("%.2f"):format(n)
-        or (n > 0 and n < 1) and ("%.1f"):format(n) or ("%d"):format(round(n))
-  elseif kind == "wind" and choice == "ms" then
-    s = ("%d"):format(round(n))
+    text = ("%.2f"):format(converted)
+  elseif kind == "rain" and choice == "in" then
+    text = ("%.2f"):format(converted)
+  elseif kind == "rain" and converted > 0 and converted < 1 then
+    text = ("%.1f"):format(converted)
   else
-    s = ("%d"):format(round(n))
+    text = ("%d"):format(round(converted))
   end
 
-  local u = UNIT_WORDS[choice] or ""
+  local unit = UNIT_WORDS[choice] or ""
 
-  return s .. " " .. u, s, u
+  return text .. " " .. unit, text, unit
 end
 
--- Where the wind comes from, as a word: "northeast".
-local POINTS = { "north", "northeast", "east", "southeast", "south", "southwest", "west",
-                 "northwest" }
+local COMPASS_POINTS = {
+  "north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest",
+}
 
+-- Where the wind comes from, as a word: "northeast". Each point covers 45
+-- degrees, centred on its direction.
 function weather.compass(degrees)
-  if type(degrees) ~= "number" then return nil end
+  if type(degrees) ~= "number" then
+    return nil
+  end
 
-  return POINTS[(round(degrees / 45) % 8) + 1]
+  return COMPASS_POINTS[(round(degrees / 45) % 8) + 1]
 end
 
--- The UV index as WHO words it.
+-- The UV index as the World Health Organisation words it.
 function weather.uv_word(uv)
-  if type(uv) ~= "number" then return "" end
-  if uv < 3 then return "Low" elseif uv < 6 then return "Moderate" elseif uv < 8 then return "High"
-  elseif uv < 11 then return "Very high" end
+  if type(uv) ~= "number" then
+    return ""
+  end
+
+  if uv < 3 then
+    return "Low"
+  elseif uv < 6 then
+    return "Moderate"
+  elseif uv < 8 then
+    return "High"
+  elseif uv < 11 then
+    return "Very high"
+  end
+
   return "Extreme"
 end
 
--- "12 min ago", "3 hours ago", "just now".
+-- How long ago, in words: "just now", "12 min ago", "3 hours ago".
 function weather.age_words(seconds)
   seconds = math.max(0, seconds or 0)
 
-  if seconds < 60 then return "just now" end
-  if seconds < 3600 then return ("%d min ago"):format(seconds // 60) end
+  if seconds < SECONDS_PER_MINUTE then
+    return "just now"
+  end
 
-  local h = seconds // 3600
+  if seconds < SECONDS_PER_HOUR then
+    return ("%d min ago"):format(seconds // SECONDS_PER_MINUTE)
+  end
 
-  if h < 48 then return ("%d %s ago"):format(h, h == 1 and "hour" or "hours") end
+  local hours = seconds // SECONDS_PER_HOUR
 
-  return ("%d days ago"):format(h // 24)
+  if hours < 48 then
+    return ("%d %s ago"):format(hours, hours == 1 and "hour" or "hours")
+  end
+
+  return ("%d days ago"):format(hours // 24)
 end
 
 --------------------------------------------------------------------------
--- Warnings, read from the forecast (`weather.md` 3.7, decision 5): rules
--- over the next 24 hours, the same for the window, the banner and
--- Automations. Numbers to tune by living with them.
+-- 7. Warnings, read from the forecast: simple rules over the next 24
+-- hours, the same for the window, a banner and Automations. The numbers
+-- are a first guess, to be tuned by living with them.
 --------------------------------------------------------------------------
 
-local STORM = { [95] = true, [96] = true, [99] = true }
-local FREEZING = { [56] = true, [57] = true, [66] = true, [67] = true }
-local SNOW = { [71] = true, [73] = true, [75] = true, [77] = true, [85] = true, [86] = true }
+local STORM_CODES = { [95] = true, [96] = true, [99] = true }
+local FREEZING_CODES = { [56] = true, [57] = true, [66] = true, [67] = true }
+local SNOW_CODES = { [71] = true, [73] = true, [75] = true, [77] = true, [85] = true, [86] = true }
 
-weather.RULES = { rain_hour = 10, rain_day = 50, snow_mm = 5, gusts = 75, heat = 35,
-                  cold = -10, uv = 8 }
-
-local TITLES = {
-  storm = "Thunderstorms", rain = "Heavy rain", snow = "Heavy snow",
-  freezing = "Freezing rain", wind = "Strong wind", heat = "Extreme heat",
-  cold = "Extreme cold", uv = "Very high UV",
+-- The thresholds: rain in mm (in an hour, and over the day), snow in mm of
+-- water, gusts in km/h, heat and cold in °C, and the UV index.
+weather.RULES = {
+  rain_hour = 10,
+  rain_day = 50,
+  snow_mm = 5,
+  gusts = 75,
+  heat = 35,
+  cold = -10,
+  uv = 8,
 }
 
-function weather.warnings(f, now)
-  local R = weather.RULES
-  local hours = weather.ahead(f, now)
+local WARNING_TITLES = {
+  storm = "Thunderstorms",
+  rain = "Heavy rain",
+  snow = "Heavy snow",
+  freezing = "Freezing rain",
+  wind = "Strong wind",
+  heat = "Extreme heat",
+  cold = "Extreme cold",
+  uv = "Very high UV",
+}
+
+-- The warnings for the next 24 hours, in the order they first apply. Each
+-- is { kind, title, from, to, words }, `from` and `to` covering every hour
+-- the rule fired in.
+function weather.warnings(forecast, now)
+  local rules = weather.RULES
+  local hours = weather.ahead(forecast, now)
   local first = hours[1] and hours[1].time or 0
-  local within = {}
 
-  for _, h in ipairs(hours) do
-    if h.time < first + 24 * 3600 then within[#within + 1] = h end
+  -- Only the next 24 hours count.
+  local next_day = {}
+
+  for _, hour in ipairs(hours) do
+    if hour.time < first + 24 * SECONDS_PER_HOUR then
+      next_day[#next_day + 1] = hour
+    end
   end
 
-  local found, order = {}, {}
+  -- `by_kind` finds a warning already started; `in_order` keeps the order
+  -- they started in.
+  local by_kind = {}
+  local in_order = {}
 
-  local function mark(kind, h)
-    local w = found[kind]
+  local function warn(kind, hour)
+    local warning = by_kind[kind]
 
-    if not w then
-      w = { kind = kind, title = TITLES[kind], from = h.time, to = h.time + 3600 }
-      found[kind] = w
-      order[#order + 1] = w
+    if not warning then
+      warning = {
+        kind = kind,
+        title = WARNING_TITLES[kind],
+        from = hour.time,
+        to = hour.time + SECONDS_PER_HOUR,
+      }
+      by_kind[kind] = warning
+      in_order[#in_order + 1] = warning
     else
-      w.to = h.time + 3600
+      warning.to = hour.time + SECONDS_PER_HOUR
     end
   end
 
-  local rain_sum, snow_sum = 0, 0
+  local rain_total, snow_total = 0, 0
 
-  for _, h in ipairs(within) do
-    rain_sum = rain_sum + (h.rain or 0)
-    if SNOW[h.code] then snow_sum = snow_sum + (h.rain or 0) end
-  end
+  for _, hour in ipairs(next_day) do
+    rain_total = rain_total + (hour.rain or 0)
 
-  for _, h in ipairs(within) do
-    if STORM[h.code] then mark("storm", h) end
-    if (h.rain or 0) >= R.rain_hour or (rain_sum >= R.rain_day and (h.rain or 0) > 0) then
-      mark("rain", h)
+    if SNOW_CODES[hour.code] then
+      snow_total = snow_total + (hour.rain or 0)
     end
-    -- 5 cm of snow is about 5 mm of water, which is what the forecast
-    -- gives (`precipitation`); its snowfall is not asked for.
-    if SNOW[h.code] and snow_sum >= R.snow_mm then mark("snow", h) end
-    if FREEZING[h.code] then mark("freezing", h) end
-    if (h.gusts or 0) >= R.gusts then mark("wind", h) end
-    if h.temp >= R.heat then mark("heat", h) end
-    if h.temp <= R.cold then mark("cold", h) end
-    if (h.uv or 0) >= R.uv then mark("uv", h) end
   end
 
-  for _, w in ipairs(order) do
-    w.words = ("%s from %s"):format(w.title, weather.hm(w.from, f))
+  for _, hour in ipairs(next_day) do
+    local rain = hour.rain or 0
+
+    if STORM_CODES[hour.code] then
+      warn("storm", hour)
+    end
+
+    if rain >= rules.rain_hour or (rain_total >= rules.rain_day and rain > 0) then
+      warn("rain", hour)
+    end
+
+    -- 5 cm of snow is about 5 mm of water, which is what the forecast gives
+    -- (`precipitation`); its snowfall is not asked for.
+    if SNOW_CODES[hour.code] and snow_total >= rules.snow_mm then
+      warn("snow", hour)
+    end
+
+    if FREEZING_CODES[hour.code] then
+      warn("freezing", hour)
+    end
+
+    if (hour.gusts or 0) >= rules.gusts then
+      warn("wind", hour)
+    end
+
+    if hour.temp >= rules.heat then
+      warn("heat", hour)
+    end
+
+    if hour.temp <= rules.cold then
+      warn("cold", hour)
+    end
+
+    if (hour.uv or 0) >= rules.uv then
+      warn("uv", hour)
+    end
   end
 
-  return order
+  for _, warning in ipairs(in_order) do
+    warning.words = ("%s from %s"):format(warning.title, weather.hm(warning.from, forecast))
+  end
+
+  return in_order
 end
 
 --------------------------------------------------------------------------
--- The cache, and fetching.
+-- 8. The cache, and fetching.
+--
+-- Each place's forecast is kept in /Home/Cache/Weather/<id>.json, exactly
+-- as the source sent it. A fetch is decoded before it is kept, so a broken
+-- or cut-off answer never replaces the last good one.
 --------------------------------------------------------------------------
 
--- Remembered by file and when it was written, so a second press on a place
--- decodes nothing (3.6).
-local decoded = {}
+-- Forecasts already decoded, by file, with the file's date and size. A
+-- second look at the same place decodes nothing when the file is unchanged.
+local decoded_cache = {}
 
---
--- The last forecast kept for `place`, or nil and why. Its age is against
--- `now` (seconds since 1970; `/Devices/clock` when not given), and its
--- `fetched` is when the file was written - or, where the filesystem does
--- not date files, the answer's own time.
---
-function weather.forecast(place, now)
-  local path = weather.path(type(place) == "table" and (place.id or weather.id(place)) or place)
-  local attrs = fs.getattr(path)
+-- The current time from the system clock, in seconds since 1970, or nil.
+local function clock_now()
+  local reading = fs.read("/Devices/clock")
 
-  if not attrs then return nil, "no forecast kept yet" end
-
-  if not now then
-    local c = fs.read("/Devices/clock")
-
-    now = type(c) == "table" and c.epoch or nil
+  if type(reading) == "table" then
+    return reading.epoch
   end
 
-  local stamp = tostring(attrs.modified or attrs.mtime or "") .. ":" .. tostring(attrs.size or "")
-  local kept = decoded[path]
-  local f
+  return nil
+end
 
-  if kept and kept.stamp == stamp then
-    f = kept.f
+-- The last forecast kept for `place`, or nil and why. `place` is a place
+-- table or an id. Its `age` is measured against `now` (the system clock
+-- when not given), and its `fetched` is when the file was written - or,
+-- where the filesystem does not date files, the answer's own time.
+function weather.forecast(place, now)
+  local id
+
+  if type(place) == "table" then
+    id = place.id or weather.id(place)
+  else
+    id = place
+  end
+
+  local path = weather.path(id)
+  local attributes = fs.getattr(path)
+
+  if not attributes then
+    return nil, "no forecast kept yet"
+  end
+
+  if not now then
+    now = clock_now()
+  end
+
+  local stamp = tostring(attributes.modified or attributes.mtime or "") .. ":"
+                .. tostring(attributes.size or "")
+  local cached = decoded_cache[path]
+  local forecast
+
+  if cached and cached.stamp == stamp then
+    forecast = cached.forecast
   else
     local text, why = fs.read(path)
 
-    if type(text) ~= "string" then return nil, "the forecast kept could not be read: " .. tostring(why) end
+    if type(text) ~= "string" then
+      return nil, "the forecast kept could not be read: " .. tostring(why)
+    end
 
-    local got, dwhy = weather.decode(text)
+    local decoded, decode_why = weather.decode(text)
 
-    if not got then return nil, "the forecast kept is broken: " .. tostring(dwhy) end
+    if not decoded then
+      return nil, "the forecast kept is broken: " .. tostring(decode_why)
+    end
 
-    f = got
-    f.fetched = tonumber(attrs.modified) or f.now.time
-    decoded[path] = { stamp = stamp, f = f }
+    forecast = decoded
+    forecast.fetched = tonumber(attributes.modified) or forecast.now.time
+    decoded_cache[path] = { stamp = stamp, forecast = forecast }
   end
 
-  if now and f.fetched then f.age = math.max(0, now - f.fetched) end
+  if now and forecast.fetched then
+    forecast.age = math.max(0, now - forecast.fetched)
+  end
 
-  return f
+  return forecast
 end
 
--- Written beside, then put in place: the old file goes and the new one is
--- renamed to its name.
-local function keep(path, text)
-  files = files or lib("files")
+-- `text` written to `path` without a reader ever seeing half of it: written
+-- first to `path.part`, then renamed. Kosmos's rename does not replace a
+-- file, so the old one is deleted just before; for that instant there is
+-- no file, and a reader keeps what it already had.
+local function keep_on_disk(path, text)
+  files = files or library("files")
 
   local ok, why = files.make_folder(weather.CACHE)
 
-  if not ok then return nil, why end
+  if not ok then
+    return nil, why
+  end
 
   local part = path .. ".part"
 
-  if fs.getattr(part) then fs.send(part, { type = "delete" }) end
+  if fs.getattr(part) then
+    fs.send(part, { type = "delete" })
+  end
 
-  local wrote, wwhy = fs.write(part, text)
+  local wrote, write_why = fs.write(part, text)
 
-  if not wrote then return nil, "the forecast could not be kept: " .. tostring(wwhy) end
+  if not wrote then
+    return nil, "the forecast could not be kept: " .. tostring(write_why)
+  end
 
-  if fs.getattr(path) then fs.send(path, { type = "delete" }) end
+  if fs.getattr(path) then
+    fs.send(path, { type = "delete" })
+  end
 
-  local moved, mwhy = fs.send(part, { type = "rename", to = path })
+  local moved, move_why = fs.send(part, { type = "rename", to = path })
 
-  if not moved then return nil, "the forecast could not be put in place: " .. tostring(mwhy) end
+  if not moved then
+    return nil, "the forecast could not be put in place: " .. tostring(move_why)
+  end
 
-  decoded[path] = nil
+  decoded_cache[path] = nil
   return true
 end
 
+-- A forecast fetched now, and kept. This waits on the network, so a window
+-- calls it on its worker (see the jobs below), never while drawing.
 --
--- **Fetched now**, and kept: the request of 2.4, the answer decoded before
--- it is kept so a broken one never replaces a good one. `opts.source` is
--- where Open-Meteo is - the settings' unless given, so a suite points it at
--- a server of its own; `opts.keep = false` shows a found place's forecast
--- and keeps nothing. Waits on the network.
---
+-- `opts.source` is where Open-Meteo is - the settings' unless given, so a
+-- test can point it at a server of its own. `opts.keep = false` fetches a
+-- place that has been found but not kept: its forecast is shown, and
+-- nothing is written to disk.
 function weather.fetch(place, opts)
   opts = opts or {}
-  http = http or lib("http")
+  http = http or library("http")
 
   local source = opts.source or weather.settings().source
   local address = weather.address(place, source)
   local reply, why = http.get(address)
 
-  if not reply then return nil, "couldn't reach the source: " .. tostring(why) end
+  if not reply then
+    return nil, "couldn't reach the source: " .. tostring(why)
+  end
 
   local status, _, body = http.parse(reply)
 
-  if status ~= 200 then return nil, ("the source answered %d"):format(status) end
-
-  local f, dwhy = weather.decode(body, opts.now)
-
-  if not f then return nil, dwhy end
-
-  -- A found place, shown before it is added, leaves nothing on the disk.
-  if opts.keep == false then
-    f.fetched = opts.now or (f.now and f.now.time)
-    if opts.now and f.fetched then f.age = 0 end
-    return f
+  if status ~= 200 then
+    return nil, ("the source answered %d"):format(status)
   end
 
-  local ok, kwhy = keep(weather.path(weather.id(place)), body)
+  local forecast, decode_why = weather.decode(body, opts.now)
 
-  if not ok then return nil, kwhy end
+  if not forecast then
+    return nil, decode_why
+  end
+
+  if opts.keep == false then
+    forecast.fetched = opts.now or (forecast.now and forecast.now.time)
+
+    if opts.now and forecast.fetched then
+      forecast.age = 0
+    end
+
+    return forecast
+  end
+
+  local ok, keep_why = keep_on_disk(weather.path(weather.id(place)), body)
+
+  if not ok then
+    return nil, keep_why
+  end
 
   return weather.forecast(place, opts.now)
 end
 
---
--- **For a window's worker** (`window:ask_with`): what crosses is a copy, so
--- each takes plain tables and answers one. `args.place`, and for `fetch`
--- `args.source`; both answer `{ forecast, why, id }`, the forecast nil when
--- there is none.
---
+-- Jobs for a window's worker (`window:ask_with`). What crosses between the
+-- window and its worker is a copy, so each job takes a plain table and
+-- answers one: `args.place`, and `args.source` for a fetch. Each answers
+-- { forecast, why, id }, the forecast nil when there is none.
+
+-- The forecast kept on disk, read.
 function weather.read_job(args)
-  local f, why = weather.forecast(args.place, args.now)
+  local forecast, why = weather.forecast(args.place, args.now)
 
-  return { forecast = f, why = why, id = weather.id(args.place) }
+  return { forecast = forecast, why = why, id = weather.id(args.place) }
 end
 
+-- A kept place's forecast, fetched and kept.
 function weather.fetch_job(args)
-  local f, why = weather.fetch(args.place, { source = args.source, now = args.now })
+  local forecast, why = weather.fetch(args.place, { source = args.source, now = args.now })
 
-  return { forecast = f, why = why, id = weather.id(args.place), fetched = f ~= nil }
+  return { forecast = forecast, why = why, id = weather.id(args.place), fetched = forecast ~= nil }
 end
 
+-- A found place's forecast, fetched and only shown.
 function weather.peek_job(args)
-  local f, why = weather.fetch(args.place, { source = args.source, now = args.now, keep = false })
+  local options = { source = args.source, now = args.now, keep = false }
+  local forecast, why = weather.fetch(args.place, options)
 
-  return { forecast = f, why = why, id = weather.id(args.place), fetched = f ~= nil }
+  return { forecast = forecast, why = why, id = weather.id(args.place), fetched = forecast ~= nil }
 end
 
 return weather

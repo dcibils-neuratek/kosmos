@@ -49460,3 +49460,36 @@ followed it - mdnsd's now print before. `wait_for` in its place, and in
 the five other suites that waited the same way (`run_desktops`,
 `run_deskdrive`, `run_dots`, `run_menus`, `run_select`); `run_clipboard`'s
 goes with its lane. `x86-clipboard-1` is that lane's.
+
+## 18.1200 Save Image in JetSki, the Weather example as a lesson, and Flight out of Release 1 (0.12.296)
+
+**JetSki's Save Image** (Diego: "i should be able to righ click and save
+image rom the jetski browser"), from a lane: a picture's right-click offers
+Save Image and a link's Download Linked File, through WebKit's own download
+path, so the file lands in Downloads and in the downloads panel.
+`x86-jetski` holds both, a picture's bytes compared with what the test page
+served.
+
+**The Weather example rewritten to be read** (Diego: "Is not very human
+friendly to read and learn"), from a lane: `weather.lua` and the Weather
+library open with a tour, every name says what it holds and every
+constant its unit; Weather works and looks as before, which `x86-weather`
+holds.
+
+**Flight out of Release 1** (Diego: "Let's remove the flight app from
+release 1 for now", then "Drop flight for now"): `release1.md`, the README's
+decision log and `flight.md` say so; its pictures are off the website's
+home page and Applications, and `site_shots.py` no longer takes it. Its
+code and `x86-flight` stay.
+
+**A lane's leftovers no longer fail the main session's runs** (Diego: "Why
+do you keep testing full gates?"). Every run tonight ended "Error 1" with
+every suite passed, because lanes - copies of the tree sharing the
+temporary directory - had suites running, and their directories appeared
+during the run. `scratch.py` writes the directory a process ran in under
+its `made-by`, and `gate.py` counts only its own checkout's;
+`test_scratch.py` holds the line.
+
+Suites: `host`, `x86-jetski`, `x86-jetski-session`, `x86-mail-12`,
+`x86-weather` and `x86-ide`, 207 s, every one passed (five lanes'
+directories reported, which is what the last paragraph fixes).

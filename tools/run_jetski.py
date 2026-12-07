@@ -89,6 +89,14 @@ is handed every list in one message, and the regions must not be crossed.
 `KOSMOS_JETSKI_BREAK=unblocked` leaves the list off the disk, and both are
 asked for.
 
+**And the right button downloads**: the first page's picture is another
+site's - the same server on a second port - and its menu's Save Image must
+put it in /Home/Downloads with the server's bytes, asked for with the
+page's address as the referrer, as the page would; the link's Download
+Linked File must do the same for the second page, a link of the page's own
+site. Both must be in the downloads panel's count. The control,
+`KOSMOS_JETSKI_BREAK=wrong-save`, has Save Image ask for another address.
+
 Outside the gate, `KOSMOS_JETSKI_LIVE=https://...` opens a real site
 instead, and the picture is kept in `build/jetski/` to be looked at,
 with the cookie file the site left as `live-cookies.db`;
@@ -196,6 +204,33 @@ SCRIPTED = (b"<!doctype html><html><head><title>Without its script</title>"
             b"<body>Scripted</body></html>\n")
 TYPED = "kos"
 
+# **The picture Save Image is held to**: a PNG of a colour of its own,
+# made here, from another site - the same server on a second port, so
+# WebKit ignores the link's `download` and the WebKit Kit has to make the
+# navigation a download itself (`webkit_download`).
+PICTURE_COLOUR = (0x91, 0x3d, 0x0f)
+PICTURE_W, PICTURE_H = 120, 60
+
+
+def png(w, h, colour):
+    import zlib
+    rows = b"".join(b"\0" + bytes(colour) * w for _ in range(h))
+
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+PICTURE = png(PICTURE_W, PICTURE_H, PICTURE_COLOUR)
+PICTURE_PATH = "/Home/Downloads/picture.png"
+LINKED_PATH = "/Home/Downloads/other.html"
+
+PAGE = PAGE.replace(b'<p><a id="go" href="/other.html">Another page</a></p>\n',
+                    b'<p><a id="go" href="/other.html">Another page</a></p>\n'
+                    b'<p><img id="picture" src="PICTURE_AT/picture.png" width="%d" height="%d" alt=""></p>\n'
+                    % (PICTURE_W, PICTURE_H))
 PAGE = PAGE.replace(b"#block {", b"#go { display: block; width: 240px; height: 48px; "
                     b"background: rgb(%d, %d, %d); color: #fff; }\n#block {" % LINK)
 PAGE = PAGE.replace(b"#block {", b"#blank { display: block; width: 240px; height: 36px; "
@@ -325,6 +360,7 @@ if BROKEN == "muted":
 class Page(http.server.BaseHTTPRequestHandler):
     asked = []
     cookies = {}
+    referers = {}
     report = None
     film = None
     appended = None
@@ -332,6 +368,14 @@ class Page(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         Page.asked.append(self.path)
         Page.cookies[self.path] = self.headers.get("Cookie", "")
+        Page.referers[self.path] = self.headers.get("Referer", "")
+        if self.path == "/picture.png":
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(PICTURE)))
+            self.end_headers()
+            self.wfile.write(PICTURE)
+            return
         if self.path.startswith("/film-report?"):
             Page.film = urllib.parse.parse_qs(self.path.split("?", 1)[1], keep_blank_values=True)
             self.send_response(204)
@@ -538,6 +582,7 @@ def use(guest, R, dump, window, mark):
         guest.sendkey("ctrl-alt-e")
         said(guest, since, "jetski: test closed the tab", 10)
         time.sleep(1.5)
+    failed.extend(saved_from_menu(guest, R, dump, window, link))
     clicked = len(guest.seen)
     click(link)
     if not said(guest, clicked, "jetski: title " + SECOND, 60):
@@ -609,6 +654,71 @@ def use(guest, R, dump, window, mark):
     failed.extend(changes(guest, R, window, sw, sh))
     failed.extend(stuck(guest, R, window, sw, sh))
     failed.extend(never_waited(guest))
+    return failed
+
+
+def menu_choose(guest, R, sw, sh, at, item):
+    """The right button at `at`, and the menu's row `item`, from 0,
+    pressed: what the menu said, or None when none opened."""
+    guest.mouse_to(*R._to_tablet(at[0], at[1], sw, sh))
+    time.sleep(0.5)
+    since = len(guest.seen)
+    guest.mouse_button(True, "right")
+    time.sleep(0.15)
+    guest.mouse_button(False, "right")
+    menu = None
+    if said(guest, since, "jetski: the page's menu", 20):
+        menu = re.search(r"jetski: the page's menu, (\d+) items, link (\S+), image (\S+), selected \d+, "
+                         r"at (\d+),(\d+), rows of (\d+)", guest.seen[since:])
+    if not menu:
+        guest.sendkey("esc")
+        time.sleep(0.5)
+        return None
+    mx, my, row = int(menu.group(4)), int(menu.group(5)), int(menu.group(6))
+    guest.mouse_to(*R._to_tablet(mx + 24, my + 2 + row * item + row // 2, sw, sh))
+    time.sleep(0.4)
+    guest.mouse_button(True)
+    time.sleep(0.15)
+    guest.mouse_button(False)
+    return menu
+
+
+def saved_from_menu(guest, R, dump, window, link):
+    """Save Image over the picture - another site's - and Download Linked
+    File over the link: each said, and downloaded into /Home/Downloads
+    with the server's bytes (`downloads_kept`), the picture asked for with
+    the page as its referrer."""
+    failed = []
+    x, y, w, h = window
+    sw, sh, _ = R.parse_ppm(dump)
+    count, box = block_at(R.parse_ppm, dump, x, y, w, h, PICTURE_COLOUR)
+    if count < PICTURE_W * PICTURE_H // 2:
+        return ["the picture is not on the screen: %d of its pixels" % count]
+    for at, item, want, path, size in (
+            ((box[0] + box[2] // 2, box[1] + box[3] // 2), 1, "Save Image", PICTURE_PATH, len(PICTURE)),
+            ((link[0] + link[2] // 2, link[1] + link[3] // 2), 2, "Download Linked File", LINKED_PATH, len(OTHER))):
+        since = len(guest.seen)
+        menu = menu_choose(guest, R, sw, sh, at, item)
+        name = path.rsplit("/", 1)[1]
+        offered = menu and (menu.group(3).endswith("/picture.png") if item == 1
+                            else menu.group(2).endswith("/other.html"))
+        if not offered:
+            failed.append("the right button did not offer %s: %s" % (want, menu.group(0) if menu else "no menu"))
+            continue
+        if not said(guest, since, "jetski: %s, " % want, 15):
+            failed.append("%s was not chosen from the menu: %s"
+                          % (want, re.findall(r"jetski: [^\r\n]*", guest.seen[since:])[-3:] or "nothing said"))
+            continue
+        if not said(guest, since, "jetski: downloaded %s, %d bytes, into %s" % (name, size, path), 60):
+            failed.append("%s did not download %s into %s: %s"
+                          % (want, name, path, re.findall(r"(?:jetski|webkit): [^\r\n]*download[^\r\n]*",
+                                                         guest.seen[since:])[-4:] or "nothing said"))
+        if "jetski: title" in guest.seen[since:] or "jetski: could not load" in guest.seen[since:]:
+            failed.append("%s loaded a page rather than downloading: %s"
+                          % (want, re.findall(r"jetski: (?:title|could not load)[^\r\n]*", guest.seen[since:])[-2:]))
+    if not Page.referers.get("/picture.png", "").startswith(Page.address):
+        failed.append("Save Image did not ask for the picture as the page would, with the page as its "
+                      "referrer: %r" % Page.referers.get("/picture.png"))
     return failed
 
 
@@ -974,7 +1084,8 @@ def changed_in(R, before, after, box):
 def downloaded(guest, R):
     """An attachment downloaded twice - the second made `(2)` - and a zip,
     each said with its path; the page shown stays, and Control-Shift-J shows the
-    three. Their bytes are checked on the disk after (`downloads_kept`)."""
+    three - five, with Save Image's and Download Linked File's from before.
+    Their bytes are checked on the disk after (`downloads_kept`)."""
     failed = []
     for key, path in (("ctrl-alt-y", DOWNLOADED[0]), ("ctrl-alt-y", DOWNLOADED[1]), ("ctrl-alt-u", DOWNLOADED[2])):
         since = len(guest.seen)
@@ -989,13 +1100,13 @@ def downloaded(guest, R):
     since = len(guest.seen)
     before = guest.screendump()
     guest.sendkey("ctrl-shift-j")
-    if not said(guest, since, "jetski: the downloads shown, 3", 20):
-        failed.append("Control-Shift-J did not show the three downloads: %s"
+    if not said(guest, since, "jetski: the downloads shown, 5", 20):
+        failed.append("Control-Shift-J did not show the five downloads: %s"
                       % (re.findall(r"jetski: the downloads[^\r\n]*", guest.seen[since:]) or "nothing said"))
     else:
         # And drawn: 0.11.462's said so and painted nothing (18.864).
         time.sleep(1.5)
-        at = re.search(r"jetski: the downloads shown, 3, at (\d+),(\d+) (\d+)x(\d+)", guest.seen[since:])
+        at = re.search(r"jetski: the downloads shown, 5, at (\d+),(\d+) (\d+)x(\d+)", guest.seen[since:])
         part = changed_in(R, before, guest.screendump(), [int(v) for v in at.groups()]) if at else 0.0
         if part < 0.5:
             failed.append("the downloads panel was said shown and %.0f%% of it is on the screen" % (part * 100))
@@ -1006,7 +1117,7 @@ def downloaded(guest, R):
 def downloads_kept():
     """The downloads' bytes on the disk, as the server sent them."""
     failed = []
-    for path in DOWNLOADED:
+    for path, sent in [(each, DOWNLOAD) for each in DOWNLOADED] + [(PICTURE_PATH, PICTURE), (LINKED_PATH, OTHER)]:
         kept = os.path.join(WORK, "downloaded")
         if os.path.exists(kept):
             os.remove(kept)
@@ -1017,9 +1128,9 @@ def downloads_kept():
             continue
         with open(kept, "rb") as f:
             got = f.read()
-        if got != DOWNLOAD:
+        if got != sent:
             failed.append("%s holds %d bytes, not the %d the server sent%s"
-                          % (path, len(got), len(DOWNLOAD), "" if len(got) != len(DOWNLOAD) else ", different ones"))
+                          % (path, len(got), len(sent), "" if len(got) != len(sent) else ", different ones"))
     return failed
 
 
@@ -1754,6 +1865,8 @@ CONTROLS = {
     # The menu never asks what is under the pointer.
     "underless": [("  local u = web.under()\n  page.under = u\n",
                    "  local u = { link = \"\", label = \"\", image = \"\", selected = \"\" }\n")],
+    # Save Image asks for another address than the picture's.
+    "wrong-save": [('download_address("Save Image", u.image)', 'download_address("Save Image", u.image .. "?wrong")')],
     # The Debug Kit never asked.
     "nameless": [("debugkit.name(IMAGE, pc)", "nil, \"not asked\"")],
     # No door: an address written to /Running/JetSki/open is refused.
@@ -1789,7 +1902,11 @@ def main():
     APPENDED = None if LIVE else make_appended()
     server = Server(("0.0.0.0", 0), Page)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    # Another site, for the picture: the same server on a second port.
+    elsewhere = Server(("0.0.0.0", 0), Page)
+    threading.Thread(target=elsewhere.serve_forever, daemon=True).start()
     global PAGE
+    PAGE = PAGE.replace(b"PICTURE_AT", b"http://10.0.2.2:%d" % elsewhere.server_address[1])
     address = LIVE or "http://10.0.2.2:%d/" % server.server_address[1]
     Page.address = address
     if LIVE and LIVE.startswith("file:"):
@@ -1955,6 +2072,7 @@ def main():
     finally:
         guest.close()
         server.shutdown()
+        elsewhere.shutdown()
 
     os.makedirs(KEPT, exist_ok=True)
     picture = os.path.join(KEPT, "live.png" if LIVE else "jetski.png")
@@ -2028,7 +2146,7 @@ def main():
         if not LIVE:
             failed.extend(sound())
 
-    checks = 46
+    checks = 47
     if failed:
         print("FAIL: %d of %d checks on JetSki's window (the picture is %s):\n  "
               % (len(failed), checks, picture) + "\n  ".join(failed))
@@ -2047,7 +2165,9 @@ def main():
           "SourceBuffers of their own, played, all of it buffered, on the screen, and "
           "its tone heard from the sound card; and the window resized by its grip, the "
           "page told its new width; and a tab's web process ended, collected, and the "
-          "stopped page drawn in its place, saying which process and how"
+          "stopped page drawn in its place, saying which process and how; and from the "
+          "right button, another site's picture saved and a link's file downloaded into "
+          "/Home/Downloads with the server's bytes"
           % (box[2], box[3], box[0] - x, box[1] - y, TYPED, PLATFORM))
     return 0
 

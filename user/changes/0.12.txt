@@ -1,3 +1,9 @@
+0.12.296  7 December 2026
+better JetSki: Save Image from a picture's right-click
+    Right-click a picture and choose Save Image, or a link and choose Download Linked File. The file goes to your Downloads folder and shows in the downloads panel like any other download.
+better Kosmos IDE: The Weather example reads like a lesson  [open ide:/Kosmos/Examples/Weather/app.lua]
+    Weather's two files open with a tour of what they do, how they are laid out and what to look for: the worker that keeps the window from waiting, the forecast kept on disk, the kit's header and sidebar, the 48-hour chart. Every name says what it holds, every constant says its unit, and each section says what it is for. Weather itself works and looks exactly as before.
+
 0.12.295  6 December 2026
 better Mail: Messages are drawn by WebKit, the engine JetSki uses  [open mail]
     Modern layouts look as their sender meant, the message's own pictures show at once, pictures on the network wait until Load Pictures, nothing in a message runs, and a link opens in JetSki. Without WebKit on the disk Mail shows the text, with a button to install WebKit.

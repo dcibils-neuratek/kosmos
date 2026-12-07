@@ -182,8 +182,10 @@ at message 3 with the reason said.
 - **W4. WPA2-Personal** (M). `wpa.c` in the Crypto Kit held to IEEE 802.11
   Annex J and RFC 3394 and 6070's vectors; `eapol.c`'s handshakes.
 - **W6. wifisim** (M), and `x86-wifi` in the gate.
-- **W7. The first radio** (L). `rtl8xxxu` on USB, proved on the M700 with
-  Diego's dongle, then the Mac Pro.
+- **W7. The first radio** (L). `rtl8xxxu` on USB - **proved on the M700**
+  with Diego's dongle, which joins his real network there (Diego, 7
+  December 2026: "Wifi already joins real network in m700"); the Mac Pro
+  still to try.
 - **W9. The person's side** (M), from `wifi.html`. **Agreed 6 December
   2026**, the page and its four questions as recommended (Diego: "WiFi
   mockup is great", then "Yes"): a page in Network beside Ethernet and VPN;
@@ -248,8 +250,8 @@ dongle; then W9.
   "simulated", on every machine, `opt/kosmos/wifi` or not; it is 0 now
   where no radio was asked for, so quick settings show no Wi-Fi tile on a
   machine without it.
-- **W7, joining over the real radio** (6 December 2026, not yet proved on
-  the M700): `opt/kosmos/wifi=usb`.
+- **W7, joining over the real radio** (6 December 2026; proved on the M700
+  on 7 December, where it joins a real network): `opt/kosmos/wifi=usb`.
   - **The door**: `wifiring.h`. `wifid` makes the region and hands it to
     the USB driver once, on `WIFI_RADIO_OP_ATTACH` through a door init
     gives both; after that it pushes requests down the ring and pulses

@@ -53,6 +53,7 @@ def root():
 
             with open(os.path.join(made, "made-by"), "w") as f:
                 f.write(" ".join(sys.argv) + "\n")
+                f.write("in " + os.getcwd() + "\n")
 
             _root = made
             atexit.register(_remove_root)
@@ -82,14 +83,34 @@ def disk(name, size):
     return at
 
 
-def made_by(name, where=None):
-    """What made a leftover called `name`, as its `made-by` file says."""
+def _made_by_lines(name, where=None):
     try:
         with open(os.path.join(where or tempfile.gettempdir(), name,
                                "made-by")) as f:
-            return f.read().strip()
+            return f.read().splitlines()
     except OSError:
-        return None
+        return []
+
+
+def made_by(name, where=None):
+    """What made a leftover called `name`, as its `made-by` file says."""
+    lines = _made_by_lines(name, where)
+
+    return lines[0].strip() if lines else None
+
+
+def made_in(name, where=None):
+    """The directory the process that made `name` ran in, or None for one
+    that does not say. **A lane is a second checkout using the same
+    temporary directory** (Diego, 7 December 2026: "Why do you keep testing
+    full gates?"): its suites' directories appeared during the main
+    session's runs and failed them as left behind, which read as reruns.
+    So `gate.py` counts only what its own checkout made."""
+    for line in _made_by_lines(name, where)[1:]:
+        if line.startswith("in "):
+            return line[3:].strip()
+
+    return None
 
 
 def leftovers(where=None):

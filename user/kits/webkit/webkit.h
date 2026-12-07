@@ -216,6 +216,15 @@ void webkit_save(int id, const char *path, int complete);
 long long webkit_saved(int id, char *why, unsigned room);
 
 /*
+ * **A download asked for by its address** - a picture's Save Image, a
+ * link's Download Linked File: fetched as the view's page would fetch it,
+ * with its cookies and its referrer, and written into the downloads folder
+ * like any other download (`webkit_downloads`). 0, and nothing asked, for
+ * no such view or an address that is not http, https, data, blob or file.
+ */
+int webkit_download(int id, const char *address);
+
+/*
  * **A tab's session** (`docs/webkit.md`, *A day's browsing, finished*): its
  * back and forward and what WebKit kept of each page - where it was
  * scrolled to, a form half filled - as WebKit's own bytes, the state Safari

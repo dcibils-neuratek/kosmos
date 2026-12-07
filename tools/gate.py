@@ -2244,7 +2244,10 @@ def main():
 
     total = time.monotonic() - started
     failed = [s for s in chosen if s.code != 0]
-    left = sorted(scratch.leftovers() - before)
+    # Only this checkout's: a lane in a copy of the tree shares the
+    # temporary directory, and its suites are not this run's (`scratch.made_in`).
+    left = sorted(n for n in scratch.leftovers() - before
+                  if scratch.made_in(n) in (None, ROOT))
 
     # **Only a suite that passed says how long it takes.** One that failed
     # usually failed early - x86-display-4 at 32 of its 171 seconds - and

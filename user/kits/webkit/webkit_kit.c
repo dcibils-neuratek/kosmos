@@ -936,6 +936,15 @@ static int v_save(lua_State *L)
     return 0;
 }
 
+/* v:download(address) - Save Image, Download Linked File: the address
+ * downloaded as the page would fetch it, into the downloads folder like
+ * any download (`downloads`); false for an address it will not fetch. */
+static int v_download(lua_State *L)
+{
+    lua_pushboolean(L, webkit_download(id_of(L), luaL_checkstring(L, 2)));
+    return 1;
+}
+
 /* v:session() - the tab's back, forward and pages kept, as WebKit's bytes. */
 static int v_session(lua_State *L)
 {
@@ -1000,7 +1009,7 @@ void kosmos_webkit_kit(lua_State *L)
         { "shown", v_shown },
         { "security", v_security }, { "anyway", v_anyway }, { "kept", v_kept },
         { "under", v_under }, { "find", v_find }, { "found", v_found },
-        { "save", v_save }, { "saved", v_saved },
+        { "save", v_save }, { "saved", v_saved }, { "download", v_download },
         { "session", v_session }, { "restore", v_restore },
         { "html", v_html },       { "remote", v_remote },
         { NULL, NULL },

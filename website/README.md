@@ -50,7 +50,6 @@ starts there.
   | `video.jpg` | The Video Player playing Big Buck Bunny | home, applications |
   | `media.jpg` | Groove, the Sound Mixer and Music | home, applications |
   | `render.jpg` | A Cafesa3D render | home, applications |
-  | `flight.jpg` | Flight | home, applications |
   | `work.jpg` | Kosmos Write, the IDE and a Terminal | home, applications |
   | `system.jpg` | System Monitor, This Machine and Packages | home, applications |
 

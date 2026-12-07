@@ -127,10 +127,15 @@ def main():
           "see nothing" % (left,))
 
     if len(left) == 1:
-        who = scratch.made_by(left.pop(), tmp) or ""
+        left_name = left.pop()
+        who = scratch.made_by(left_name, tmp) or ""
         check("killed-before-tidying" in who,
               "a leftover's made-by said %r, not the process that made it"
               % who)
+        where_made = scratch.made_in(left_name, tmp)
+        check(where_made == os.getcwd(),
+              "a leftover's made-by said it was made in %r, not %r - the gate "
+              "could not tell its own from a lane's" % (where_made, os.getcwd()))
 
     if fails:
         for f in fails:
