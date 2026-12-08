@@ -341,11 +341,23 @@ the driver translates, so `station.c` does not change:
   iwx`; every way it can stop says where, with four registers. Once the
   firmware runs the process keeps its memory and stays, since the chip
   may still write to it.
-- **W8c. A controller** (M). After alive: the init sequence
-  (`iwx_run_init_mvm_ucode`, `iwx_init_hw`) - the NVM read for the MAC
-  address and the bands, PHY configuration, antennas, Bluetooth
-  coexistence, regulatory domain - each command and its answer decoded in
-  `iwx_decode.c` and host-tested.
+- **W8c. A controller** (M). BUILT 8 December, to be proved on the T14.
+  After alive the driver sends `iwx_init_hw`'s commands one at a time on
+  the command queue: the extended init configuration, NVM access
+  complete (which also waits for INIT_COMPLETE_NOTIF), the NVM read, the
+  antennas, Bluetooth coexistence, the SoC configuration, DQA when the
+  file offers it, the power table, and the regulatory domain when LAR is
+  on. `user/drivers/net/iwx_ctl.c` decides each command and reads each
+  answer, with no registers in it, so `tools/test_iwxctl.c` runs the
+  whole sequence on the Mac against `iwxsim.c`, the firmware's side in
+  software: both NVM versions, the skips, a refused command, an answer
+  at the wrong slot. A command's bytes go in a 512-byte slot beside the
+  queue, its TFD splits them after 20 bytes, and the write pointer moves.
+  The MAC address comes from the CSR straps, or the OTP where the straps
+  hold none, as `iwx_set_mac_addr_from_csr` reads it. Proved on the T14 by
+  `iwx: ready, 2.4 and 5 GHz, 11ax, ...` and `iwx: MAC address ...` in
+  `log iwx`; a command unanswered for a second stops it, naming the
+  command.
 - **W8d. A scan** (M). The UMAC scan over every channel the NVM allows,
   received frames off the multi-queue RX ring, scan complete. Proved on the
   T14 by `log iwx` naming the networks around it.

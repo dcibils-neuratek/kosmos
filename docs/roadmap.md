@@ -159,8 +159,11 @@ Control-click on a link never built.
   stick for the T14 and the Mac Pro, and what they say; then W8.
   **W8a and W8b BUILT** (`testing.md` 18.1102, 18.1103): the AX201's
   firmware read, and the driver up to the chip's alive, which only the
-  T14 can prove - the next stick carries it. **NEXT**: W8c, the init
-  commands and the NVM.
+  T14 can prove - the next stick carries it.
+  **W8c BUILT, 8 December** (`testing.md` 18.1211): the init commands
+  after alive, the NVM read, the regulatory domain and the MAC address,
+  walked on the Mac against `iwxsim`. **NEXT**: W8d, the scan, and W8g,
+  `iwxsim` behind `iwx.c` so `x86-wifi` walks it in the gate.
   **B5's rest and B6 BUILT, 8 December** (`testing.md` 18.1210): a
   Classic mouse in report protocol, and Low Energy HID with SMP Secure
   Connections, the key in the keyring and HID over GATT, against

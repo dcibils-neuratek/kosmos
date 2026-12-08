@@ -1,0 +1,317 @@
+/* Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. */
+/*
+ * The AX201's init sequence after alive, as `iwx_run_init_mvm_ucode` and
+ * `iwx_init_hw` send it (OpenBSD's `if_iwx.c`). Each command's layout is
+ * the struct `if_iwxreg.h` names beside it.
+ */
+
+#include <string.h>
+
+#include "iwx_ctl.h"
+
+/* IWX_INIT_NVM, for INIT_EXTENDED_CFG_CMD. */
+#define INIT_NVM                (1u << 1)
+/* IWX_BT_COEX_WIFI */
+#define BT_COEX_WIFI            0x3u
+/* IWX_SOC_CONFIG_CMD_FLAGS_* and the LTR delay's place in them. */
+#define SOC_DISCRETE            (1u << 0)
+#define SOC_LTR_SHIFT           2u
+#define SOC_LTR_MASK            0xcu
+/* IWX_MCC_SOURCE_* */
+#define MCC_SOURCE_OLD_FW       0x00u
+#define MCC_SOURCE_GET_CURRENT  0x10u
+/* IWX_FW_PHY_CFG_TX_CHAIN */
+#define PHY_TX_CHAIN(v)         (((v) >> 16) & 0xfu)
+/* IWX_NVM_CHANNEL_VALID */
+#define CHANNEL_VALID           (1u << 0)
+/* IWX_NVM_MAC_SKU_FLAGS_* */
+#define SKU_24                  (1u << 0)
+#define SKU_52                  (1u << 1)
+#define SKU_HT                  (1u << 2)
+#define SKU_VHT                 (1u << 3)
+#define SKU_HE                  (1u << 4)
+#define SKU_MIMO_OFF            (1u << 5)
+
+#define NVM_V3_BYTES            128u
+#define NVM_V4_BYTES            468u
+#define CHANNELS_V1             51u     /* IWX_NUM_CHANNELS_V1 */
+
+/* `iwx_nvm_channels_8000`: 2.4 GHz, then 5 GHz. The 6 GHz channels the
+ * longer list adds are not read, as the AX201 has none. */
+static const uint8_t nvm_channels[CHANNELS_V1] = {
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+    36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84, 88, 92,
+    96, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144,
+    149, 153, 157, 161, 165, 169, 173, 177, 181,
+};
+
+static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
+
+static uint32_t le32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    put16(p, (uint16_t)v);
+    put16(p + 2, (uint16_t)(v >> 16));
+}
+
+static void put64(uint8_t *p, uint64_t v)
+{
+    put32(p, (uint32_t)v);
+    put32(p + 4, (uint32_t)(v >> 32));
+}
+
+void iwx_ctl_facts(const struct iwx_firmware *f, const struct iwx_device *d,
+                   struct iwx_ctl_facts *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->nvm_v4 = iwx_firmware_api(f, IWX_API_REGULATORY_NVM_INFO);
+    out->dqa = iwx_firmware_capa(f, IWX_CAPA_DQA_SUPPORT);
+    out->lar_capa = iwx_firmware_capa(f, IWX_CAPA_LAR_SUPPORT);
+    out->mcc_source = iwx_firmware_api(f, IWX_API_WIFI_MCC_UPDATE) ||
+                      iwx_firmware_capa(f, IWX_CAPA_LAR_MULTI_MCC);
+    out->mcc_11ax = iwx_firmware_capa(f, IWX_CAPA_MCC_UPDATE_11AX);
+    out->phy_sku = f->phy_sku;
+    out->integrated = d->integrated;
+    out->ltr_delay = d->ltr_delay;
+    out->xtal_latency = d->xtal_latency;
+}
+
+void iwx_ctl_start(struct iwx_ctl *c, const struct iwx_ctl_facts *facts)
+{
+    memset(c, 0, sizeof(*c));
+    c->facts = *facts;
+    c->stage = IWX_CTL_INIT_CFG;
+}
+
+const char *iwx_ctl_stage_name(enum iwx_ctl_stage s)
+{
+    static const char *const names[] = {
+        "init config", "NVM access complete", "NVM read", "antennas",
+        "Bluetooth coexistence", "SoC configuration", "queues", "power",
+        "regulatory domain", "ready", "failed",
+    };
+
+    return (unsigned)s <= IWX_CTL_FAILED ? names[s] : "?";
+}
+
+static void fail(struct iwx_ctl *c, const char *why)
+{
+    c->stage = IWX_CTL_FAILED;
+    c->why = why;
+}
+
+/* Fills `out` with one command of `length` zeroed payload bytes. */
+static uint8_t *command(struct iwx_cmd *out, uint8_t group, uint8_t code, uint16_t length)
+{
+    memset(out, 0, sizeof(*out));
+    out->group = group;
+    out->code = code;
+    out->length = length;
+    return out->payload;
+}
+
+/* The stage's command. False for a stage that sends nothing here. */
+static bool stage_command(struct iwx_ctl *c, struct iwx_cmd *out)
+{
+    const struct iwx_ctl_facts *f = &c->facts;
+    uint8_t *p;
+    uint32_t flags;
+
+    switch (c->stage) {
+    case IWX_CTL_INIT_CFG:              /* struct iwx_init_extended_cfg_cmd */
+        put32(command(out, IWX_SYSTEM_GROUP, IWX_INIT_EXTENDED_CFG_CMD, 4), INIT_NVM);
+        return true;
+    case IWX_CTL_NVM_DONE:              /* struct iwx_nvm_access_complete_cmd */
+        command(out, IWX_NVM_GROUP, IWX_NVM_ACCESS_COMPLETE, 4);
+        return true;
+    case IWX_CTL_NVM_INFO:              /* struct iwx_nvm_get_info */
+        command(out, IWX_NVM_GROUP, IWX_NVM_GET_INFO, 4);
+        return true;
+    case IWX_CTL_TX_ANT: {              /* struct iwx_tx_ant_cfg_cmd */
+        uint32_t ant = PHY_TX_CHAIN(f->phy_sku);
+
+        if (c->nvm.tx_chains) ant &= c->nvm.tx_chains;
+        put32(command(out, 0, IWX_TX_ANT_CONFIGURATION_CMD, 4), ant);
+        return true;
+    }
+    case IWX_CTL_BT:                    /* struct iwx_bt_coex_cmd */
+        put32(command(out, 0, IWX_BT_CONFIG, 8), BT_COEX_WIFI);
+        return true;
+    case IWX_CTL_SOC:                   /* struct iwx_soc_configuration_cmd */
+        flags = f->integrated ? (f->ltr_delay << SOC_LTR_SHIFT) & SOC_LTR_MASK : SOC_DISCRETE;
+        p = command(out, IWX_SYSTEM_GROUP, IWX_SOC_CONFIGURATION_CMD, 8);
+        put32(p, flags);
+        put32(p + 4, f->xtal_latency);
+        return true;
+    case IWX_CTL_DQA:                   /* struct iwx_dqa_enable_cmd, queue 0 */
+        if (!f->dqa) return false;
+        command(out, IWX_DATA_PATH_GROUP, IWX_DQA_ENABLE_CMD, 4);
+        return true;
+    case IWX_CTL_POWER:                 /* struct iwx_device_power_cmd, power save off */
+        command(out, 0, IWX_POWER_TABLE_CMD, 4);
+        return true;
+    case IWX_CTL_MCC:                   /* struct iwx_mcc_update_cmd, "ZZ" */
+        if (!c->nvm.lar) return false;
+        p = command(out, 0, IWX_MCC_UPDATE_CMD, 28);
+        put16(p, (uint16_t)('Z' << 8 | 'Z'));
+        p[2] = f->mcc_source ? MCC_SOURCE_GET_CURRENT : MCC_SOURCE_OLD_FW;
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* The stage after this one, skipping those with nothing to send. */
+static void advance(struct iwx_ctl *c)
+{
+    struct iwx_cmd scratch;
+
+    c->sent = c->answered = false;
+    do {
+        c->stage++;
+    } while (c->stage < IWX_CTL_READY && !stage_command(c, &scratch));
+}
+
+bool iwx_ctl_next(struct iwx_ctl *c, uint8_t idx, struct iwx_cmd *out)
+{
+    if (c->sent || c->stage >= IWX_CTL_READY) return false;
+    if (!stage_command(c, out)) return false;
+    c->sent = true;
+    c->idx = idx;
+    return true;
+}
+
+/* An answer to the stage's command: its payload checked, the sequence on. */
+static void answered(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
+{
+    if (p->group & IWX_CMD_FAILED) {
+        fail(c, "the firmware refused a command");
+        return;
+    }
+
+    if (c->stage == IWX_CTL_NVM_INFO &&
+        iwx_nvm_read(p->payload, p->payload_length, c->facts.nvm_v4, &c->nvm) != IWX_OK) {
+        fail(c, "the NVM's answer had the wrong size");
+        return;
+    }
+    if (c->stage == IWX_CTL_NVM_INFO && !c->facts.lar_capa) c->nvm.lar = false;
+
+    if (c->stage == IWX_CTL_MCC) {
+        if (p->payload_length < 6) {
+            fail(c, "the regulatory answer was short");
+            return;
+        }
+        c->mcc = le16(p->payload + 4);
+    }
+
+    c->answered = true;
+
+    /* NVM access complete also waits for the init complete notification. */
+    if (c->stage == IWX_CTL_NVM_DONE && !c->init_complete) return;
+    advance(c);
+}
+
+bool iwx_ctl_packet(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
+{
+    if (c->stage >= IWX_CTL_READY) return false;
+
+    if (p->group == 0 && p->code == IWX_INIT_COMPLETE_NOTIF && (p->qid & 0x80u)) {
+        c->init_complete = true;
+        if (c->stage == IWX_CTL_NVM_DONE && c->answered) advance(c);
+        return true;
+    }
+
+    /* A command's answer comes from the command queue, at its slot. */
+    if (!c->sent || (p->qid & 0x80u) || p->qid != 0 || p->idx != c->idx) return false;
+
+    answered(c, p);
+    return true;
+}
+
+size_t iwx_cmd_bytes(const struct iwx_cmd *c, uint8_t idx, uint8_t qid, uint8_t *out)
+{
+    out[0] = c->code;
+    out[1] = c->group ? c->group : IWX_LONG_GROUP;
+    out[2] = idx;
+    out[3] = qid;
+    put16(out + 4, c->length);
+    out[6] = 0;
+    out[7] = c->version;
+    memcpy(out + IWX_CMD_HEADER, c->payload, c->length);
+    return IWX_CMD_HEADER + c->length;
+}
+
+/* struct iwx_tfh_tfd: a count, then 25 buffers of a length and an address. */
+void iwx_cmd_tfd(uint64_t bus, size_t bytes, uint8_t tfd[IWX_TFD_BYTES])
+{
+    size_t first = bytes < IWX_FIRST_TB ? bytes : IWX_FIRST_TB;
+
+    memset(tfd, 0, IWX_TFD_BYTES);
+    put16(tfd + 2, (uint16_t)first);
+    put64(tfd + 4, bus);
+    if (bytes > IWX_FIRST_TB) {
+        put16(tfd + 12, (uint16_t)(bytes - IWX_FIRST_TB));
+        put64(tfd + 14, bus + IWX_FIRST_TB);
+        put16(tfd, 2);
+    } else {
+        put16(tfd, 1);
+    }
+}
+
+/*
+ * struct iwx_nvm_get_info_rsp: general (flags, version, board, addresses),
+ * the MAC SKU's flags, the PHY's chains, then the regulatory part, whose
+ * channel profile is 51 sixteen-bit words in version 3 and a count and 110
+ * words of 32 bits in version 4.
+ */
+int iwx_nvm_read(const uint8_t *p, uint32_t length, bool v4, struct iwx_nvm *out)
+{
+    uint32_t sku;
+    unsigned i;
+
+    if (length != (v4 ? NVM_V4_BYTES : NVM_V3_BYTES)) return IWX_ERR_MALFORMED;
+
+    memset(out, 0, sizeof(*out));
+    out->version = le16(p + 4);
+    sku = le32(p + 8);
+    out->band_24 = (sku & SKU_24) != 0;
+    out->band_52 = (sku & SKU_52) != 0;
+    out->ht = (sku & SKU_HT) != 0;
+    out->vht = (sku & SKU_VHT) != 0;
+    out->he = (sku & SKU_HE) != 0;
+    out->mimo_off = (sku & SKU_MIMO_OFF) != 0;
+    out->tx_chains = (uint8_t)le32(p + 12);
+    out->rx_chains = (uint8_t)le32(p + 16);
+    out->lar = le32(p + 20) != 0;
+
+    for (i = 0; i < CHANNELS_V1; i++) {
+        uint32_t flags = v4 ? le32(p + 28 + 4 * i) : le16(p + 24 + 2 * i);
+        bool band = i < 14 ? out->band_24 : out->band_52;
+
+        if ((flags & CHANNEL_VALID) && band) out->channel[out->channels++] = nvm_channels[i];
+    }
+    return IWX_OK;
+}
+
+void iwx_mac_from_csr(uint32_t word0, uint32_t word1, uint8_t out[6])
+{
+    out[0] = (uint8_t)(word0 >> 24);
+    out[1] = (uint8_t)(word0 >> 16);
+    out[2] = (uint8_t)(word0 >> 8);
+    out[3] = (uint8_t)word0;
+    out[4] = (uint8_t)(word1 >> 8);
+    out[5] = (uint8_t)word1;
+}
+
+bool iwx_mac_valid(const uint8_t mac[6])
+{
+    static const uint8_t zero[6], all[6] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+
+    return memcmp(mac, zero, 6) != 0 && memcmp(mac, all, 6) != 0 && (mac[0] & 1u) == 0;
+}

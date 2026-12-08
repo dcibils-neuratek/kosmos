@@ -13,6 +13,11 @@
  * ALIVE notification on the receive ring. That notification, read and
  * logged, is the proof this step asks for, on the T14 through `log iwx`.
  *
+ * **W8c: a controller.** After alive the driver sends `iwx_init_hw`'s
+ * commands one at a time on the command queue - `iwx_ctl.c` decides which
+ * and reads the answers - and logs the bands, channels, antennas, country
+ * and MAC address the radio reports.
+ *
  * Every register write and its order is `iwx`'s - `iwx_start_hw`,
  * `iwx_start_fw`, `iwx_ctxt_info_init` and `iwx_intr` in `if_iwx.c` at
  * master on 2 December 2026 - named beside each, since Intel publishes no
@@ -24,9 +29,9 @@
  * **Once the firmware runs, this process does not exit.** The chip writes
  * into the pages it was handed whenever it has something to say, and pages
  * a process gave back are somebody else's; so from the moment the CPU is
- * started the process keeps its memory and answers the chip's interrupts,
- * for W8c's commands to go on from. Before that moment it may stop at any
- * point and does, with a line saying where.
+ * started the process keeps its memory and answers the chip's interrupts.
+ * Before that moment it may stop at any point and does, with a line saying
+ * where.
  */
 
 #include <stdbool.h>
@@ -40,6 +45,7 @@
 #include "bytes.h"
 #include "../firmware.h"
 #include "iwx_decode.h"
+#include "iwx_ctl.h"
 
 /*------------------------------------------------------------------ registers
  *
@@ -67,6 +73,9 @@
 #define HBUS_TARG_PRPH_RADDR        0x448u
 #define HBUS_TARG_PRPH_WDAT         0x44Cu
 #define HBUS_TARG_PRPH_RDAT         0x450u
+#define HBUS_TARG_WRPTR             0x460u
+#define CSR_MAC_ADDR_STRAP          0x388u      /* the 22000 family's base 0x380, + 8 */
+#define CSR_MAC_ADDR_OTP            0x380u
 #define RFH_Q0_FRBDCB_WIDX_TRG      0x1C80u
 
 #define HW_IF_CONFIG_MAC_DASH       0x00000003u
@@ -134,7 +143,8 @@
 /*---------------------------------------------------------------- memory
  *
  * Three regions, each one physical run: the rings - the context info, the
- * receive ring's three parts and the command queue - in one; the 512
+ * receive ring's three parts, the command queue and a 512-byte slot for
+ * each command's bytes - in one; the 512
  * receive buffers in a second; and the firmware's sections, each at the
  * start of a page as `iwx_dma_contig_alloc` gives them, in a third.
  */
@@ -145,11 +155,14 @@
 #define AT_RX_STATUS        (3u * PAGE)     /* struct iwx_rb_status */
 #define AT_CMD_QUEUE        (4u * PAGE)     /* 256 TFDs of 256 bytes */
 #define TFD_BYTES           256u
-#define RINGS_PAGES         (4u + IWX_TX_QUEUE_SIZE * TFD_BYTES / PAGE)
+#define AT_CMD_BYTES        (AT_CMD_QUEUE + IWX_TX_QUEUE_SIZE * TFD_BYTES)
+#define CMD_SLOT            512u
+#define RINGS_PAGES         (4u + IWX_TX_QUEUE_SIZE * (TFD_BYTES + CMD_SLOT) / PAGE)
 
 #define RX_BUFFERS          IWX_RX_QUEUE_SIZE
 #define ALIVE_WAIT_MS       1000u           /* `iwx_load_firmware`'s second */
 #define LOOK_MS             10u             /* how often the registers are read */
+#define ANSWER_WAIT_MS      1000u           /* `iwx_send_cmd`'s second */
 
 struct region {
     uintptr_t mem;
@@ -172,11 +185,15 @@ static struct {
     unsigned  rx_cur;
     bool      alive;
     struct iwx_alive alive_says;
+    struct iwx_ctl ctl;
+    unsigned  cmd_cur;              /* the command queue's write index */
+    uint64_t  sent_at;              /* the counter when the last one went */
 } radio;
 
 static struct iwx_firmware firmware;
 static uint8_t context[IWX_CONTEXT_INFO_BYTES];
 static struct iwx_context_addrs addrs;
+static struct iwx_ctl_facts facts;
 
 /*------------------------------------------------------------- the bus */
 
@@ -671,11 +688,74 @@ static void rx_buffer(unsigned index)
             } else {
                 radio.alive = true;
                 say_alive();
+                iwx_ctl_start(&radio.ctl, &facts);
             }
-        } else {
+        } else if (!iwx_ctl_packet(&radio.ctl, &v)) {
             say_packet(&v);
         }
     }
+}
+
+static void say_ready(void)
+{
+    const struct iwx_nvm *n = &radio.ctl.nvm;
+    uint32_t w0, w1;
+    uint8_t mac[6];
+    char country[3] = { (char)(radio.ctl.mcc >> 8), (char)radio.ctl.mcc, '\0' };
+    struct say_line line;
+    unsigned i;
+
+    say_begin(&line);
+    say_text(&line, "iwx: ready, ");
+    say_text(&line, n->band_24 && n->band_52 ? "2.4 and 5 GHz" : n->band_52 ? "5 GHz" : "2.4 GHz");
+    say_text(&line, n->he ? ", 11ax, " : n->vht ? ", 11ac, " : ", ");
+    say_dec(&line, n->channels);
+    say_text(&line, " channels, ");
+    say_dec(&line, n->tx_chains);
+    say_text(&line, " antennas, country ");
+    say_text(&line, country);
+    say_send(console, &line);
+
+    if (!nic_lock()) {
+        return;
+    }
+    w0 = rd(CSR_MAC_ADDR_STRAP);
+    w1 = rd(CSR_MAC_ADDR_STRAP + 4u);
+    iwx_mac_from_csr(w0, w1, mac);
+    if (!iwx_mac_valid(mac)) {
+        iwx_mac_from_csr(rd(CSR_MAC_ADDR_OTP), rd(CSR_MAC_ADDR_OTP + 4u), mac);
+    }
+    nic_unlock();
+
+    say_begin(&line);
+    say_text(&line, "iwx: MAC address ");
+    for (i = 0; i < 6u; i++) {
+        if (i) say_text(&line, ":");
+        say_hex(&line, mac[i], 2);
+    }
+    say_send(console, &line);
+}
+
+/* The next command of the sequence onto the command queue, if one is due:
+ * its bytes in its slot, a TFD pointing at them, and the write index moved. */
+static void cmd_send(void)
+{
+    struct iwx_cmd cmd;
+    unsigned slot = radio.cmd_cur;
+    uint8_t *bytes = (uint8_t *)(radio.rings.mem + AT_CMD_BYTES + slot * CMD_SLOT);
+    size_t n;
+
+    if (!iwx_ctl_next(&radio.ctl, (uint8_t)slot, &cmd)) {
+        return;
+    }
+    n = iwx_cmd_bytes(&cmd, (uint8_t)slot, 0, bytes);
+    iwx_cmd_tfd(radio.rings.bus + AT_CMD_BYTES + slot * CMD_SLOT, n,
+                (uint8_t *)(radio.rings.mem + AT_CMD_QUEUE + slot * TFD_BYTES));
+    radio.cmd_cur = (slot + 1u) % IWX_TX_QUEUE_SIZE;
+    radio.sent_at = kosmos_ticks();
+    /* The bytes and the TFD reach memory before the chip is told. */
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    wr(HBUS_TARG_WRPTR, radio.cmd_cur);
 }
 
 /* `iwx_notif_intr`: every buffer the chip has closed, and the write
@@ -777,27 +857,47 @@ static bool wait_turn(void)
 static void run(void)
 {
     uint64_t start = kosmos_ticks();
-    bool waiting = true;
+    enum iwx_ctl_stage was = IWX_CTL_INIT_CFG;
 
-    for (;;) {
-        if (!wait_turn()) {
-            break;
+    while (wait_turn()) {
+        if (!radio.alive) {
+            if ((kosmos_ticks() - start) * 1000u / radio.hz > ALIVE_WAIT_MS) {
+                say_stop("no alive within a second of starting the firmware");
+                break;
+            }
+            continue;
         }
 
-        if (waiting && radio.alive) {
-            waiting = false;
-        } else if (waiting &&
-                   (kosmos_ticks() - start) * 1000u / radio.hz > ALIVE_WAIT_MS) {
-            say_stop("no alive within a second of starting the firmware");
-            waiting = false;
+        if (radio.ctl.stage != was) {
+            was = radio.ctl.stage;
+            if (was == IWX_CTL_READY) {
+                say_ready();
+            } else if (was == IWX_CTL_FAILED) {
+                say_stop(radio.ctl.why);
+                break;
+            }
+        }
+        if (was == IWX_CTL_READY) {
+            continue;
+        }
+
+        cmd_send();
+        if (radio.ctl.sent && !radio.ctl.answered &&
+            (kosmos_ticks() - radio.sent_at) * 1000u / radio.hz > ANSWER_WAIT_MS) {
+            struct say_line line;
+
+            say_begin(&line);
+            say_text(&line, "iwx: no answer to ");
+            say_text(&line, iwx_ctl_stage_name(radio.ctl.stage));
+            say_text(&line, " within a second");
+            say_send(console, &line);
             break;
         }
     }
 
     /*
      * The chip may still write into these pages, so they are kept, and so
-     * is the process: it waits here for ever, answering nothing, until W8c
-     * gives it something to do or a reset stops the chip's DMA.
+     * is the process, after a reset has stopped the chip's DMA.
      */
     sw_reset();
     for (;;) {
@@ -919,6 +1019,8 @@ bool iwx_server(long console_cap)
     say_dec(&line, firmware.paging);
     say_text(&line, " paging sections");
     say_send(console, &line);
+
+    iwx_ctl_facts(&firmware, &radio.device, &facts);
 
     if (!memory_make()) {
         say(console, "iwx: no memory the radio can reach for its firmware and rings");

@@ -1,3 +1,7 @@
+0.12.307  8 December 2026
+new Wi-Fi: The ThinkPad's Intel radio set up after it starts
+    The Intel Wi-Fi card now reads its bands, channels and address and is told which country it is in, the step before it can look for networks. Tested against a simulated card; the ThinkPad next.
+
 0.12.306  8 December 2026
 new Bluetooth: Mice, and devices that use Bluetooth Low Energy
     A Bluetooth mouse now moves the pointer, and keyboards and mice that use Bluetooth Low Energy pair with a code when they can show one and are kept like any other device. Tested against simulated devices; real ones next.

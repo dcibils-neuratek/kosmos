@@ -49791,3 +49791,33 @@ first run (QEMU handed the speaker's buffers back 110 ms late) and
 passed on its retry. `arm-sandbox-linuxwin` (5 frames a second on the
 Linux window), `x86-clipboard-3` and `x86-film-load` failed under the
 load and passed on their own in 58 s.
+
+## 18.1211 The AX201 as a controller, W8c (0.12.307)
+
+After alive, `iwx.c` sends `iwx_init_hw`'s commands one at a time on the
+command queue, and `iwx_ctl.c` decides each and reads each answer. The
+order is OpenBSD's: INIT_EXTENDED_CFG, NVM_ACCESS_COMPLETE (with
+INIT_COMPLETE_NOTIF heard as well), NVM_GET_INFO, TX_ANT_CONFIGURATION,
+BT_CONFIG, SOC_CONFIGURATION, DQA_ENABLE when the file has the
+capability, POWER_TABLE, and MCC_UPDATE "ZZ" when the NVM says LAR. A
+command of group 0 goes in the long group, as API 50 firmware wants. The
+SoC's LTR delay is shifted into bits 2 and 3, as Linux does it; OpenBSD
+leaves the shift out. The MAC address comes from the CSR straps, or from
+the OTP when the straps hold none.
+
+**Host**: `test_iwxctl`, 34 checks against `iwxsim.c`: the sequence at
+both NVM versions in its order, 48 channels allowed of the 51, the
+antennas the firmware is told, the SoC flags, the country it chose;
+no DQA without its capability and no MCC without LAR; a refused command
+and an NVM answer of the wrong size each stop it and say why; an answer
+at another slot or from another queue is ignored; the command bytes and
+TFDs; and the MAC address's byte order and validity. `iwx_ctl.c` is in the
+image, so the x86-64 build compiles it with the driver.
+
+**Guest**: none can reach it. QEMU has no AX201, so `iwx` returns at
+once there, as at W8b; W8g puts `iwxsim` behind the driver for that. On
+the T14 it is proved by `iwx: ready, ...` and `iwx: MAC address ...` in
+`log iwx`.
+
+**Suites**: `host`, `x86-wifi`, `x86-radio`, `x86-network` and
+`x86-core`, 5 of 5 in 187 s; `test_iwxctl` among host's, 34 checks.

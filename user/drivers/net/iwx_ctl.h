@@ -1,0 +1,146 @@
+/* Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. */
+#ifndef KOSMOS_DRIVERS_NET_IWX_CTL_H
+#define KOSMOS_DRIVERS_NET_IWX_CTL_H
+
+/*
+ * The AX201 after it is alive (`docs/wifi.md` W8c): the commands that make
+ * it a controller, in `iwx_run_init_mvm_ucode` and `iwx_init_hw`'s order,
+ * and what it answers. No registers and no system calls, so the same code
+ * runs against the chip in `iwx.c` and against `iwxsim.c` on the Mac.
+ *
+ * The driver asks `iwx_ctl_next` for a command, puts it on the command
+ * queue, and hands every packet the chip writes back to `iwx_ctl_packet`.
+ * One command is in flight at a time, as `iwx_send_cmd` waits for each.
+ */
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "iwx_decode.h"
+
+/* Groups and commands (`if_iwxreg.h`). */
+#define IWX_LONG_GROUP                 0x01u
+#define IWX_SYSTEM_GROUP               0x02u
+#define IWX_DATA_PATH_GROUP            0x05u
+#define IWX_NVM_GROUP                  0x0cu   /* IWX_REGULATORY_AND_NVM_GROUP */
+
+#define IWX_INIT_COMPLETE_NOTIF        0x04u
+#define IWX_POWER_TABLE_CMD            0x77u
+#define IWX_TX_ANT_CONFIGURATION_CMD   0x98u
+#define IWX_BT_CONFIG                  0x9bu
+#define IWX_MCC_UPDATE_CMD             0xc8u
+#define IWX_SOC_CONFIGURATION_CMD      0x01u   /* system group */
+#define IWX_INIT_EXTENDED_CFG_CMD      0x03u   /* system group */
+#define IWX_DQA_ENABLE_CMD             0x00u   /* data path group */
+#define IWX_NVM_ACCESS_COMPLETE        0x00u   /* NVM group */
+#define IWX_NVM_GET_INFO               0x02u   /* NVM group */
+
+#define IWX_CMD_FAILED                 0x40u   /* IWX_CMD_FAILED_MSK, in the group byte */
+#define IWX_CMD_HEADER                 8u      /* struct iwx_cmd_header_wide */
+#define IWX_CMD_PAYLOAD_MAX            320u    /* IWX_DEF_CMD_PAYLOAD_SIZE */
+#define IWX_TFD_BYTES                  256u    /* struct iwx_tfh_tfd */
+#define IWX_FIRST_TB                   20u     /* IWX_FIRST_TB_SIZE */
+
+#define IWX_CHANNELS_MAX               110u    /* IWX_NUM_CHANNELS */
+
+/* `IWX_UCODE_TLV_API_*` and `_CAPA_*` the sequence asks about. */
+#define IWX_API_WIFI_MCC_UPDATE        9u
+#define IWX_API_REGULATORY_NVM_INFO    48u
+#define IWX_CAPA_LAR_SUPPORT           1u
+#define IWX_CAPA_DQA_SUPPORT           12u
+#define IWX_CAPA_LAR_MULTI_MCC         29u
+#define IWX_CAPA_MCC_UPDATE_11AX       89u
+
+/* What the firmware and the device table say, read once. */
+struct iwx_ctl_facts {
+    bool     nvm_v4;            /* the NVM answer carries 110 channels */
+    bool     dqa;
+    bool     lar_capa;
+    bool     mcc_source;        /* MCC_UPDATE takes a source */
+    bool     mcc_11ax;          /* MCC_UPDATE's answer is version 4 */
+    uint32_t phy_sku;
+    bool     integrated;
+    uint32_t ltr_delay, xtal_latency;
+};
+
+/* What NVM_GET_INFO said (`iwx_nvm_get`). */
+struct iwx_nvm {
+    uint16_t version;
+    bool     band_24, band_52, ht, vht, he, mimo_off;
+    uint8_t  tx_chains, rx_chains;
+    bool     lar;
+    unsigned channels;          /* how many of `channel` the NVM allows */
+    uint8_t  channel[IWX_CHANNELS_MAX];
+};
+
+enum iwx_ctl_stage {
+    IWX_CTL_INIT_CFG,
+    IWX_CTL_NVM_DONE,
+    IWX_CTL_NVM_INFO,
+    IWX_CTL_TX_ANT,
+    IWX_CTL_BT,
+    IWX_CTL_SOC,
+    IWX_CTL_DQA,
+    IWX_CTL_POWER,
+    IWX_CTL_MCC,
+    IWX_CTL_READY,
+    IWX_CTL_FAILED,
+};
+
+struct iwx_ctl {
+    struct iwx_ctl_facts facts;
+    enum iwx_ctl_stage stage;
+    bool     sent;              /* the stage's command is on the queue */
+    bool     answered;          /* ...and its answer is in */
+    bool     init_complete;     /* INIT_COMPLETE_NOTIF heard */
+    uint8_t  idx;               /* the queue slot it went into */
+    uint16_t mcc;               /* the country the firmware chose */
+    struct iwx_nvm nvm;
+    const char *why;            /* what failed, when FAILED */
+};
+
+/* One command, as the queue carries it. */
+struct iwx_cmd {
+    uint8_t  group, code, version;
+    uint16_t length;
+    uint8_t  payload[IWX_CMD_PAYLOAD_MAX];
+};
+
+/* The facts the sequence needs, from the file and the device. */
+void iwx_ctl_facts(const struct iwx_firmware *f, const struct iwx_device *d,
+                   struct iwx_ctl_facts *out);
+
+void iwx_ctl_start(struct iwx_ctl *c, const struct iwx_ctl_facts *facts);
+
+/* The next command to send, put in slot `idx`: false while one is
+ * answered, or once the sequence is over. */
+bool iwx_ctl_next(struct iwx_ctl *c, uint8_t idx, struct iwx_cmd *out);
+
+/* A packet off the receive ring. Returns true if it moved the sequence. */
+bool iwx_ctl_packet(struct iwx_ctl *c, const struct iwx_rx_packet_view *p);
+
+/* The stage's name, for the log. */
+const char *iwx_ctl_stage_name(enum iwx_ctl_stage s);
+
+/*
+ * A command as the chip reads it: the wide header and the payload into
+ * `out`, which needs IWX_CMD_HEADER + length bytes. A command of group 0 is
+ * sent in the long group, as firmware from API 50 wants. Returns its size.
+ */
+size_t iwx_cmd_bytes(const struct iwx_cmd *c, uint8_t idx, uint8_t qid, uint8_t *out);
+
+/* A TFD for a command whose bytes are at `bus`: the first 20 in one
+ * buffer, the rest in a second (`iwx_send_cmd`). */
+void iwx_cmd_tfd(uint64_t bus, size_t bytes, uint8_t tfd[IWX_TFD_BYTES]);
+
+/* NVM_GET_INFO's answer, version 3 (128 bytes) or 4 (468). */
+int iwx_nvm_read(const uint8_t *p, uint32_t length, bool v4, struct iwx_nvm *out);
+
+/* The MAC address from two CSR words, in `iwx_flip_hw_address`'s order. */
+void iwx_mac_from_csr(uint32_t word0, uint32_t word1, uint8_t out[6]);
+
+/* False for all zeros, broadcast, or a multicast address. */
+bool iwx_mac_valid(const uint8_t mac[6]);
+
+#endif
