@@ -21,6 +21,7 @@ struct iwxsim {
     uint8_t  tx_chains;
     uint8_t  refuse_code;               /* a command answered as failed, or 0 */
     uint16_t mcc;                       /* the country it answers MCC_UPDATE with */
+    uint32_t strap[2];                  /* the MAC address's two CSR words */
 
     unsigned commands;                  /* commands read */
     uint8_t  last_group, last_code;

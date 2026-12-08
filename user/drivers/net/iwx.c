@@ -18,6 +18,11 @@
  * and reads the answers - and logs the bands, channels, antennas, country
  * and MAC address the radio reports.
  *
+ * **W8g: `opt/kosmos/iwx=simulated`.** Where there is no Intel radio, the
+ * boot word puts `iwxsim.c` in the chip's place: the same commands, built
+ * and answered the same way, with no registers and no DMA, so the gate
+ * walks W8c on QEMU.
+ *
  * Every register write and its order is `iwx`'s - `iwx_start_hw`,
  * `iwx_start_fw`, `iwx_ctxt_info_init` and `iwx_intr` in `if_iwx.c` at
  * master on 2 December 2026 - named beside each, since Intel publishes no
@@ -46,6 +51,7 @@
 #include "../firmware.h"
 #include "iwx_decode.h"
 #include "iwx_ctl.h"
+#include "iwxsim.h"
 
 /*------------------------------------------------------------------ registers
  *
@@ -194,6 +200,10 @@ static struct iwx_firmware firmware;
 static uint8_t context[IWX_CONTEXT_INFO_BYTES];
 static struct iwx_context_addrs addrs;
 static struct iwx_ctl_facts facts;
+static bool simulated;
+static struct iwxsim sim;
+static uint8_t sim_cmd[IWX_CMD_HEADER + IWX_CMD_PAYLOAD_MAX];
+static uint8_t sim_rx[IWXSIM_RX_BYTES];
 
 /*------------------------------------------------------------- the bus */
 
@@ -301,6 +311,10 @@ static void say_stop(const char *what)
     say_begin(&line);
     say_text(&line, "iwx: ");
     say_text(&line, what);
+    if (simulated) {
+        say_send(console, &line);
+        return;
+    }
     say_reg(&line, " (GP_CNTRL ", rd(CSR_GP_CNTRL));
     say_reg(&line, " HW_IF_CONFIG ", rd(CSR_HW_IF_CONFIG_REG));
     say_reg(&line, " INT ", rd(CSR_INT));
@@ -665,13 +679,12 @@ static void say_packet(const struct iwx_rx_packet_view *v)
 }
 
 /* One receive buffer's packets: the alive, read; anything else, named. */
-static void rx_buffer(unsigned index)
+static void rx_packets(const uint8_t *buffer, size_t room)
 {
-    const uint8_t *buffer = (const uint8_t *)(radio.rx.mem + (uintptr_t)index * PAGE);
     struct iwx_rx_packet_view v;
     size_t at = 0;
 
-    while (iwx_rx_packet(buffer, PAGE, &at, &v)) {
+    while (iwx_rx_packet(buffer, room, &at, &v)) {
         if (v.group == 0 && v.code == IWX_ALIVE_CMD) {
             if (iwx_alive_read(v.payload, v.payload_length, &radio.alive_says)
                 != IWX_OK) {
@@ -711,21 +724,24 @@ static void say_ready(void)
     say_text(&line, n->he ? ", 11ax, " : n->vht ? ", 11ac, " : ", ");
     say_dec(&line, n->channels);
     say_text(&line, " channels, ");
-    say_dec(&line, n->tx_chains);
+    say_dec(&line, (unsigned long)__builtin_popcount(n->tx_chains));
     say_text(&line, " antennas, country ");
     say_text(&line, country);
     say_send(console, &line);
 
-    if (!nic_lock()) {
+    if (simulated) {
+        iwx_mac_from_csr(sim.strap[0], sim.strap[1], mac);
+    } else if (nic_lock()) {
+        w0 = rd(CSR_MAC_ADDR_STRAP);
+        w1 = rd(CSR_MAC_ADDR_STRAP + 4u);
+        iwx_mac_from_csr(w0, w1, mac);
+        if (!iwx_mac_valid(mac)) {
+            iwx_mac_from_csr(rd(CSR_MAC_ADDR_OTP), rd(CSR_MAC_ADDR_OTP + 4u), mac);
+        }
+        nic_unlock();
+    } else {
         return;
     }
-    w0 = rd(CSR_MAC_ADDR_STRAP);
-    w1 = rd(CSR_MAC_ADDR_STRAP + 4u);
-    iwx_mac_from_csr(w0, w1, mac);
-    if (!iwx_mac_valid(mac)) {
-        iwx_mac_from_csr(rd(CSR_MAC_ADDR_OTP), rd(CSR_MAC_ADDR_OTP + 4u), mac);
-    }
-    nic_unlock();
 
     say_begin(&line);
     say_text(&line, "iwx: MAC address ");
@@ -742,13 +758,21 @@ static void cmd_send(void)
 {
     struct iwx_cmd cmd;
     unsigned slot = radio.cmd_cur;
-    uint8_t *bytes = (uint8_t *)(radio.rings.mem + AT_CMD_BYTES + slot * CMD_SLOT);
+    uint8_t *bytes = simulated ? sim_cmd
+                               : (uint8_t *)(radio.rings.mem + AT_CMD_BYTES + slot * CMD_SLOT);
     size_t n;
 
     if (!iwx_ctl_next(&radio.ctl, (uint8_t)slot, &cmd)) {
         return;
     }
     n = iwx_cmd_bytes(&cmd, (uint8_t)slot, 0, bytes);
+    if (simulated) {
+        radio.cmd_cur = (slot + 1u) % IWX_TX_QUEUE_SIZE;
+        if (!iwxsim_command(&sim, bytes, n)) {
+            say_stop(sim.why);
+        }
+        return;
+    }
     iwx_cmd_tfd(radio.rings.bus + AT_CMD_BYTES + slot * CMD_SLOT, n,
                 (uint8_t *)(radio.rings.mem + AT_CMD_QUEUE + slot * TFD_BYTES));
     radio.cmd_cur = (slot + 1u) % IWX_TX_QUEUE_SIZE;
@@ -756,6 +780,11 @@ static void cmd_send(void)
     /* The bytes and the TFD reach memory before the chip is told. */
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
     wr(HBUS_TARG_WRPTR, radio.cmd_cur);
+}
+
+static void rx_buffer(unsigned index)
+{
+    rx_packets((const uint8_t *)(radio.rx.mem + (uintptr_t)index * PAGE), PAGE);
 }
 
 /* `iwx_notif_intr`: every buffer the chip has closed, and the write
@@ -905,6 +934,45 @@ static void run(void)
     }
 }
 
+/*
+ * The init sequence against `iwxsim`: each command handed to it, and the
+ * packets it writes read as the receive ring's would be. Returns once the
+ * sequence is over.
+ */
+static void simulate(void)
+{
+    unsigned rounds;
+
+    iwxsim_init(&sim, facts.nvm_v4);
+    iwx_ctl_start(&radio.ctl, &facts);
+
+    for (rounds = 0; rounds < 64u; rounds++) {
+        cmd_send();
+        rx_packets(sim_rx, iwxsim_take(&sim, sim_rx));
+
+        if (radio.ctl.stage == IWX_CTL_READY) {
+            say_ready();
+            return;
+        }
+        if (radio.ctl.stage == IWX_CTL_FAILED) {
+            say_stop(radio.ctl.why);
+            return;
+        }
+    }
+    say_stop("the simulated radio never finished its init sequence");
+}
+
+/* True when the boot word asks for the simulated radio. */
+static bool simulation_asked(void)
+{
+    char word[16];
+    long n;
+
+    memset(word, 0, sizeof(word));
+    n = kosmos_boot_option("opt/kosmos/iwx", word, sizeof(word) - 1);
+    return n > 0 && strcmp(word, "simulated") == 0;
+}
+
 /*------------------------------------------------------------- the role */
 
 static bool find(struct dev_info *dev)
@@ -954,16 +1022,24 @@ bool iwx_server(long console_cap)
     radio.irq = -1;
 
     if (!find(&dev)) {
-        return false;
+        if (!simulation_asked()) {
+            return false;
+        }
+        /* The T14's: an AX201 on Comet Lake's CNVi, a QuZ. */
+        simulated = true;
+        memset(&dev, 0, sizeof(dev));
+        dev.line = 0x02F0u;
+        radio.hw_rev = IWX_HW_REV_QUZ;
+        say(console, "iwx: a simulated AX201 (opt/kosmos/iwx=simulated)");
+    } else {
+        /* `iwx_attach`: interrupts quiet, then what the chip is. */
+        wr(CSR_INT_MASK, 0);
+        wr(CSR_INT, ~0u);
+        wr(CSR_FH_INT_STATUS, ~0u);
+        radio.hw_rev_raw = rd(CSR_HW_REV);
+        radio.rf_id = rd(CSR_HW_RF_ID);
+        radio.hw_rev = iwx_hw_rev(radio.hw_rev_raw);
     }
-
-    /* `iwx_attach`: interrupts quiet, then what the chip is. */
-    wr(CSR_INT_MASK, 0);
-    wr(CSR_INT, ~0u);
-    wr(CSR_FH_INT_STATUS, ~0u);
-    radio.hw_rev_raw = rd(CSR_HW_REV);
-    radio.rf_id = rd(CSR_HW_RF_ID);
-    radio.hw_rev = iwx_hw_rev(radio.hw_rev_raw);
 
     if (!iwx_device_find((uint16_t)dev.line, radio.hw_rev, radio.rf_id,
                          &radio.device)) {
@@ -975,7 +1051,9 @@ bool iwx_server(long console_cap)
         return true;
     }
 
-    say_pci(&dev);
+    if (!simulated) {
+        say_pci(&dev);
+    }
 
     if (radio.device.family != IWX_FAMILY_22000) {
         say(console, radio.device.family == IWX_FAMILY_NONE
@@ -1021,6 +1099,11 @@ bool iwx_server(long console_cap)
     say_send(console, &line);
 
     iwx_ctl_facts(&firmware, &radio.device, &facts);
+
+    if (simulated) {
+        simulate();
+        return true;
+    }
 
     if (!memory_make()) {
         say(console, "iwx: no memory the radio can reach for its firmware and rings");

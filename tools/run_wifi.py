@@ -10,6 +10,9 @@ the real ones; only the air is pretended.
 
 - **the station starts**: `wifid` says its simulated radio and that
   `/Devices/wifi` answers;
+- **the Intel driver's init sequence** (W8c), with `opt/kosmos/iwx=simulated`
+  putting `iwxsim` where the AX201 would be: `log iwx` names the bands,
+  the channels, the antennas, the country and the MAC address;
 - **a scan**, through `wifi scan` and `wifi.lua`: wifisim's three BSSs -
   `Kosmos Open` on channel 1, `Kosmos WPA2` on 6 and again, weaker, on 11 -
   each with its security;
@@ -72,7 +75,8 @@ def main():
     import run_screenshot as R
 
     R.extra_args(IMAGE, ["-nic", "none",
-                         "-fw_cfg", "name=opt/kosmos/wifi,string=simulated"])
+                         "-fw_cfg", "name=opt/kosmos/wifi,string=simulated",
+                         "-fw_cfg", "name=opt/kosmos/iwx,string=simulated"])
     guest = R.Guest(IMAGE, 120)
     failed = []
     checks = 0
@@ -103,6 +107,13 @@ def main():
               "wifid did not say its radio:\n" + said[-800:])
         check("no Wi-Fi station" not in guest.seen,
               "init could not start the station")
+
+        # The Intel driver's init sequence against iwxsim (W8c, W8g).
+        said = run("log iwx", "kosmos> ")
+        check("iwx: ready, 2.4 and 5 GHz, 11ax, 48 channels, 2 antennas, "
+              "country US" in said
+              and "iwx: MAC address 02:4b:4f:53:4d:53" in said,
+              "the Intel driver did not finish its init sequence:\n" + said[-800:])
 
         said = run("wifi scan", "networks heard")
         for name, security, channel in SCANNED:

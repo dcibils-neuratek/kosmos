@@ -917,6 +917,7 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/drivers/net/iwx.c \
              user/drivers/net/iwx_decode.c \
              user/drivers/net/iwx_ctl.c \
+             user/drivers/net/iwxsim.c \
              user/drivers/firmware.c \
              user/drivers/usb/storage_decode.c \
              user/kits/partition/partition.c \

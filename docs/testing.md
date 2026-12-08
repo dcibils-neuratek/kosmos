@@ -49821,3 +49821,21 @@ the T14 it is proved by `iwx: ready, ...` and `iwx: MAC address ...` in
 
 **Suites**: `host`, `x86-wifi`, `x86-radio`, `x86-network` and
 `x86-core`, 5 of 5 in 187 s; `test_iwxctl` among host's, 34 checks.
+
+## 18.1212 The simulated AX201 behind the driver, W8g's first part (0.12.308)
+
+`opt/kosmos/iwx=simulated` puts `iwxsim.c` where the Intel radio would
+be. On a machine with none, `iwx.c` reads the image's real firmware file,
+takes the T14's AX201 (8086:02F0, a QuZ) from the device table, and sends
+W8c's sequence to `iwxsim` in place of the command queue. Each command is
+built by the same `iwx_cmd_bytes`, and the simulator's answers are read
+by the same packet loop as a receive buffer. The registers, the TFDs and
+the DMA are the only parts left out, and only the T14 can prove those.
+
+**Guest**: `x86-wifi` boots with the word, and `log iwx` says `iwx:
+ready, 2.4 and 5 GHz, 11ax, 48 channels, 2 antennas, country US` and
+`iwx: MAC address 02:4b:4f:53:4d:53`. 30 checks, one new. The control: a
+simulator that refuses BT_CONFIG makes the driver say "the firmware
+refused a command", and the check fails.
+
+**Suites**: `x86-wifi` and `host`, 2 of 2 in 169 s.

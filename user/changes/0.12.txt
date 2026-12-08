@@ -1,3 +1,7 @@
+0.12.308  8 December 2026
+inside Wi-Fi: A simulated Intel card for the tests
+    The Intel Wi-Fi driver can now run against a card made in software, so every test run checks that it sets the card up. A real card is not affected.
+
 0.12.307  8 December 2026
 new Wi-Fi: The ThinkPad's Intel radio set up after it starts
     The Intel Wi-Fi card now reads its bands, channels and address and is told which country it is in, the step before it can look for networks. Tested against a simulated card; the ThinkPad next.

@@ -36,6 +36,8 @@ void iwxsim_init(struct iwxsim *s, bool nvm_v4)
     s->lar = true;
     s->tx_chains = 0x3;
     s->mcc = (uint16_t)('U' << 8 | 'S');
+    s->strap[0] = 0x024b4f53u;          /* 02:4b:4f:53:4d:53, "KOSMS" */
+    s->strap[1] = 0x00004d53u;
 }
 
 /* One packet into the receive buffer: a length word, the header, the

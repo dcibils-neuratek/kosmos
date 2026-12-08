@@ -162,8 +162,9 @@ Control-click on a link never built.
   T14 can prove - the next stick carries it.
   **W8c BUILT, 8 December** (`testing.md` 18.1211): the init commands
   after alive, the NVM read, the regulatory domain and the MAC address,
-  walked on the Mac against `iwxsim`. **NEXT**: W8d, the scan, and W8g,
-  `iwxsim` behind `iwx.c` so `x86-wifi` walks it in the gate.
+  walked on the Mac against `iwxsim`. **W8g's first part BUILT**
+  (`testing.md` 18.1212): `iwxsim` behind `iwx.c` on a boot word, so
+  `x86-wifi` walks W8c in the gate. **NEXT**: W8d, the scan.
   **B5's rest and B6 BUILT, 8 December** (`testing.md` 18.1210): a
   Classic mouse in report protocol, and Low Energy HID with SMP Secure
   Connections, the key in the keyring and HID over GATT, against

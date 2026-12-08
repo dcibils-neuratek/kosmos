@@ -373,7 +373,14 @@ the driver translates, so `station.c` does not change:
 - **W8g. iwxsim** (M). The chip's side of the command and notification
   protocol in software, behind `iwx.c`'s transport, as `btsim` is for
   Bluetooth: so `x86-wifi` walks W8c to W8f in the gate. The registers and
-  the DMA can only be proved on the T14.
+  the DMA can only be proved on the T14. **W8c's part BUILT 8 December**: with
+  `opt/kosmos/iwx=simulated` and no Intel radio, `iwx.c` reads the real
+  firmware file, takes the T14's AX201 from the device table, and sends
+  the init sequence to `iwxsim` in place of the command queue, reading its
+  answers as the receive ring's. `x86-wifi` boots with the word and finds
+  `iwx: ready, 2.4 and 5 GHz, 11ax, 48 channels, 2 antennas, country US`
+  and the simulated MAC address in `log iwx`. W8d's scan and W8f's join
+  join it as they are built.
 
 ## The permanent tests
 
