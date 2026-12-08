@@ -8,6 +8,7 @@
  *   f:sort(key, reversed)              "name", "size", "kind", "modified", "created"
  *   f:filter(words, extensions, folders_only)
  *   f:row(i)                           { name, kind, size, modified, created, type, inode }
+ *   f:name(i), f:type(i)               a row's name, and its type or nil
  *   f:find(prefix, from)               the next row whose name starts so, or nil
  *   f:index(name)                      the row with this name, or nil
  *
@@ -132,6 +133,32 @@ static int l_row(lua_State *L)
     return 1;
 }
 
+static int l_name(lua_State *L)
+{
+    struct folder *f = check(L);
+    size_t n;
+    const char *s = folder_name(f, position(L, f, 2), &n);
+
+    lua_pushlstring(L, s, n);
+    return 1;
+}
+
+static int l_type(lua_State *L)
+{
+    struct folder *f = check(L);
+    uint32_t row = position(L, f, 2);
+    size_t n;
+    const char *s;
+
+    if (f->rows[row].type_len == 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    s = folder_type(f, row, &n);
+    lua_pushlstring(L, s, n);
+    return 1;
+}
+
 static int found(lua_State *L, long at)
 {
     if (at < 0) {
@@ -170,6 +197,8 @@ void kosmos_folder_kit(lua_State *L)
         { "sort",   l_sort },
         { "filter", l_filter },
         { "row",    l_row },
+        { "name",   l_name },
+        { "type",   l_type },
         { "find",   l_find },
         { "index",  l_index },
         { NULL, NULL },

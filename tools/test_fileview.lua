@@ -271,6 +271,14 @@ fv:key(27)
 check(fv.selected == 0 and fv:marked_count() == 0, "Escape chooses nothing")
 check(fv:key(8) == false, "Backspace is the caller's")
 
+-- Typing a name moves to the first row that starts with it; after a pause
+-- the next letter starts a new name.
+fv:key(("b"):byte()) fv:key(("i"):byte())
+check(fv.selected == 4 and marked_names() == "big.iso", "typing \"bi\" chooses big.iso")
+now = now + 500
+fv:key(("m"):byte())
+check(fv.selected == 1 and marked_names() == "Music", "after a pause, \"m\" chooses Music")
+
 --------------------------------------------------------------------------
 -- 8. Icons: the same choosing in a grid of cells.
 --------------------------------------------------------------------------
@@ -285,6 +293,80 @@ check(fv:at(2 + cw + 5, 5) == 2, "the second cell across is row 2")
 view:mouse("press", 2 + cw + 5, 5)
 view:mouse("release", 2 + cw + 5, 5)
 check(fv.selected == 2 and marked_names() == "Photos", "a click on an icon chooses it")
+
+--------------------------------------------------------------------------
+-- 9. Rows from the Folder Kit, stood in for: entries made only as they are
+-- asked for, sorted and filtered by the kit, hidden names left out.
+--------------------------------------------------------------------------
+
+local function stand_in_kit(rows)
+  local kit, shown = { rows_made = 0 }, {}
+
+  local function show(words)
+    shown = {}
+    for _, r in ipairs(rows) do
+      if not words or r.name:lower():find(words:lower(), 1, true) then shown[#shown + 1] = r end
+    end
+  end
+
+  show()
+
+  function kit:count() return #shown end
+  function kit:name(i) return shown[i].name end
+  function kit:row(i) kit.rows_made = kit.rows_made + 1 return shown[i] end
+  function kit:filter(words) show(words) end
+  function kit:index(name)
+    for i, r in ipairs(shown) do if r.name == name then return i end end
+  end
+  function kit:find(prefix)
+    for i, r in ipairs(shown) do
+      if r.name:lower():sub(1, #prefix) == prefix:lower() then return i end
+    end
+  end
+  function kit:sort(by, rev)
+    table.sort(rows, function(a, b)
+      if rev then return a[by] > b[by] end
+      return a[by] < b[by]
+    end)
+    show()
+  end
+
+  return kit
+end
+
+local many = {}
+for i = 1, 1000 do
+  many[i] = { name = ("f%04d"):format(i), kind = "file", size = 1001 - i, type = "text/plain" }
+end
+many[#many + 1] = { name = "Cache", kind = "directory", size = 0 }
+many[#many + 1] = { name = "start", kind = "file", size = 0, type = "launcher" }
+
+local kit = stand_in_kit(many)
+local dressed = 0
+local lazy = fileview.rows(kit, {
+  hide = { Cache = true },
+  attrs = { start = { icon = "terminal" } },
+  decorate = function() dressed = dressed + 1 end,
+})
+
+entries = lazy
+fv:set_mode("list")
+fv.scroll = 1
+view:draw(g)
+check(#view.shown == 1001, "1001 rows shown, Cache hidden: " .. #view.shown)
+check(kit.rows_made <= 20 and dressed == kit.rows_made,
+      "only the rows on screen were made: " .. kit.rows_made)
+
+lazy:sort("size", false)
+check(lazy[1].name == "start" and lazy[1].kind == "launcher" and lazy[1].attrs.icon == "terminal",
+      "a launcher's kind and its attributes")
+check(lazy:index("f0500") == 502 and lazy:find("F09") == 3, "index and find past a hidden row")
+
+fv:mark_only(lazy:index("f0001"))
+check(#fv:marked_entries() == 1 and fv:marked_entries()[1].name == "f0001", "marked by name")
+
+lazy:filter("f00")
+check(#lazy == 99, "filtered by the kit: " .. #lazy)
 
 print(("fileview: %d checks, %d failed"):format(checks, failed))
 os.exit(failed == 0 and 0 or 1)

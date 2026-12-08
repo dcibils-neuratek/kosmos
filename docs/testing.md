@@ -49714,3 +49714,41 @@ is O3's second half.
 their own. `x86-film-load` failed three times with its input dry once in
 4 s, as at 0.12.272 to 289, while the Mac's load average was near 4. At a
 load near 2 it passed twice, with its input never dry.
+
+## 18.1209 Tracker on the Folder Kit, O3's second half (0.12.305)
+
+Tracker lists a folder on a disk with one `fs.rows` into a region the
+window keeps: 64 pages at first, doubled and asked again when the answer
+says `more`. The worker reads the rows once to ask for the attributes of
+the few whose type is a kind word, such as a launcher's icon and program,
+so a paint never asks a server. `fileview.rows` turns the kit into the
+list the file view draws: `#rows` is the kit's count, and `rows[n]` makes
+an entry the first time row `n` is drawn. Sorting, the typed filter,
+`marked_entries` and the rubber band work by name or on the rows on
+screen, so none of them builds 10,000 tables. The desktop and `/Network`
+are listed as before, by `files.entries`.
+
+Typing in the file view moves to the first row whose name starts with
+what was typed; a pause of twice the double-click span starts again. The
+kit's Created sort falls back to Modified, as the column does.
+
+`homeimage.py` hands `kfs.lua create` its pairs through a list file
+(`@file`), since ten thousand names are more than a command line holds.
+
+**Host**: `test_folderkit.c`, 50 checks (Created falling back to
+Modified). `test_fileview.lua`, 41 checks: type-ahead, and a stand-in kit
+of 1,002 rows where drawing one screen makes at most 20 entries, a hidden
+name is left out, a launcher keeps its kind and attributes, `index` and
+`find` count past the hidden row, and the kit's filter narrows the list.
+Taking the lazy path out of `fv:sorted` fails three of them (the control).
+
+**Guest**: `x86-trackerlist` lists `/Home/Many`, 10,000 files on a 704 MB
+disk made by `homeimage.py`: **419 ms from the click to the rows under
+TCG**, the first run 440. "f05" typed there chooses row 5000. 13 checks.
+Its short file is `todo.txt` now: names sort folded, so `notes.txt` came
+before the long "Rehearsal..." name the check expects on row 2.
+
+**Gate**: 190 of 192 suites in 1,075 s. `x86-clipboard-3` (Photo's title
+changing between keys) and `x86-film-load` (input dry once, the Mac's
+load near 5) failed as at 0.12.304, and both passed on their own at a
+load near 2.

@@ -16,7 +16,10 @@ file and a film with the drawing's long name, Tracker opened on it, and:
   - a double-click on Size's edge fitting it to its widest entry;
   - a right click on the headings opening their menu;
   - a second Tracker opening with the widths the first kept;
-  - a folder that keeps its own columns opened with them.
+  - a folder that keeps its own columns opened with them;
+  - a folder of 10,000 files listed through the Folder Kit, with the time
+    from the click to the rows printed (`docs/openpanel.md` O3);
+  - "f05" typed there choosing f05000.txt, row 5000.
 
 Usage: run_trackerlist.py IMAGE
 """
@@ -34,18 +37,22 @@ import run_screenshot as R                                  # noqa: E402
 import run_servers as S                                     # noqa: E402
 import scratch                                              # noqa: E402
 
-CHECKS = 11
+CHECKS = 13
+MANY = 10000
 LONG = "Rehearsal take 4, full band, room microphones and the click track muted.mp4"
 
 MAKE = ('local files = use("/Kosmos/Libraries/files.lua")\n'
         'files.make_folder("/Home/Lists")\n'
         'files.make_folder("/Home/Lists/Taxes")\n'
         'fs.write("/Home/Lists/' + LONG + '", "x")\n'
-        'fs.write("/Home/Lists/notes.txt", "hello")\n'
+        'fs.write("/Home/Lists/todo.txt", "hello")\n'
         'fs.setattr("/Home/Lists/Taxes", { columns = "name 200 size 70 kind 90" })\n'
 
         'local r = fs.send("/Running/wm", { type = "launch", program = "tracker", args = "/Home/Lists" })\n'
         'print("LAUNCH " .. tostring(r and r.ok))\n')
+
+BIG = ('local r = fs.send("/Running/wm", { type = "launch", program = "tracker", args = "/Home/Many" })\n'
+       'print("BIG " .. tostring(r and r.ok))\n')
 
 AGAIN = ('local r = fs.send("/Running/wm", { type = "launch", program = "tracker", args = "/Home/Lists" })\n'
          'print("AGAIN " .. tostring(r and r.ok))\n')
@@ -60,8 +67,17 @@ def main():
     import subprocess
 
     folder, disk = scratch.path("trackerlist-home"), scratch.path("trackerlist-home.img")
-    os.makedirs(folder, exist_ok=True)
-    made = subprocess.run([sys.executable, os.path.join(HERE, "homeimage.py"), folder, disk, "64"],
+    many = os.path.join(folder, "Many")
+    os.makedirs(many, exist_ok=True)
+
+    # Ten thousand small files. A disk has an inode for every 64 KB, so it
+    # is 704 MB, most of it never written.
+    if len(os.listdir(many)) != MANY:
+        for i in range(1, MANY + 1):
+            with open(os.path.join(many, "f%05d.txt" % i), "w") as f:
+                f.write("x" * (i % 7))
+
+    made = subprocess.run([sys.executable, os.path.join(HERE, "homeimage.py"), folder, disk, "704"],
                           capture_output=True, text=True)
 
     if made.returncode != 0:
@@ -102,6 +118,7 @@ def main():
         session = S.connect(telnet)
         session.put(MAKE.encode(), "/Temporary/make.lua")
         session.put(AGAIN.encode(), "/Temporary/again.lua")
+        session.put(BIG.encode(), "/Temporary/big.lua")
         time.sleep(2)
         mark = len(guest.seen)
         session.run("/Temporary/make.lua")
@@ -226,6 +243,26 @@ def main():
         own = line(r"tracker: columns for /Home/Lists/Taxes \(its own\): ([^\n]*)", mark, 15)
         check(own is not None and own.group(1).startswith("name 200 size 70 kind 90"),
               "a folder that keeps its own columns did not open with them: %r" % (own and own.group(1)))
+
+        # Ten thousand files, and the time they took to list.
+        mark = len(guest.seen)
+        session.run("/Temporary/big.lua")
+        big = line(r"tracker: listed /Home/Many, (\d+) items in (\d+) ms", mark, 60)
+        check(big is not None and int(big.group(1)) == MANY,
+              "a folder of %d files was not listed whole: %r" % (MANY, big and big.group(0)))
+
+        if big:
+            print("x86-trackerlist: %s files listed in %s ms" % big.groups())
+
+        # Typed with the new window in front: the first row starting so.
+        line(r"tracker: rows of /Home/Many at ", mark, 15)
+        time.sleep(1.5)
+        mark = len(guest.seen)
+        for key in "f05":
+            guest.sendkey(key)
+        typed = line(r"tracker: typed f05, row (\w+)", mark, 10)
+        check(typed is not None and typed.group(1) == "5000",
+              "\"f05\" typed did not choose row 5000: %r" % (typed and typed.group(0)))
     except Exception as e:                  # noqa: BLE001 - said below
         fails.append("the machine stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))
     finally:
@@ -255,7 +292,8 @@ def main():
 
     print("PASS: %d checks on Tracker's list view (a version 1 /Home made version 2 at boot, and on its disk; the dates; the kind in words; the columns as drawn; a long name "
           "cut at its own edge; Name dragged wider and kept; Size fitted by a double-click; the "
-          "headings' menu; the widths read back by a second Tracker; a folder's own columns)" % CHECKS)
+          "headings' menu; the widths read back by a second Tracker; a folder's own columns; "
+          "10,000 files listed; a name typed)" % CHECKS)
     return 0
 
 

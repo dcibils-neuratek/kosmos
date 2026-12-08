@@ -110,6 +110,13 @@ static int by_number(uint64_t a, uint64_t b)
     return (a > b) - (a < b);
 }
 
+/* When a row was made: its created date, else its modified one, else 0. */
+static uint64_t made(const struct rows_row *r)
+{
+    if (r->created != 0) return r->created;
+    return (r->flags & ROWS_DATED) ? r->modified : 0;
+}
+
 static int compare(const struct folder *f, uint32_t a, uint32_t b)
 {
     const struct rows_row *x = &f->rows[a], *y = &f->rows[b];
@@ -122,7 +129,7 @@ static int compare(const struct folder *f, uint32_t a, uint32_t b)
     switch (f->key) {
     case FOLDER_SIZE:     c = by_number(x->size, y->size); break;
     case FOLDER_MODIFIED: c = by_number(x->modified, y->modified); break;
-    case FOLDER_CREATED:  c = by_number(x->created, y->created); break;
+    case FOLDER_CREATED:  c = by_number(made(x), made(y)); break;
     case FOLDER_KIND:
         s = x->type_len ? folder_type(f, a, &sn) : extension(f, a, &sn);
         t = y->type_len ? folder_type(f, b, &tn) : extension(f, b, &tn);

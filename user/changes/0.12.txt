@@ -1,3 +1,7 @@
+0.12.305  8 December 2026
+better Tracker: Big folders open at once, and typing a name finds it
+    A folder of ten thousand files opens in a fraction of a second, and scrolling it stays smooth. Typing the first letters of a name in Tracker jumps to that file. Names sort the way you read them, with accents and capitals not getting in the way.
+
 0.12.304  7 December 2026
 inside Files: A folder's rows in one request
     The disk now answers a folder's names, sizes, dates and types in one reply, and a new kit sorts and filters them by name in any language. Tracker and Open and Save use it next.

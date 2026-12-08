@@ -625,7 +625,7 @@ suite("x86-ask", "core", [WM, "kit:thread", "lib:files.lua"],
       "run_ask.py: window:ask - a worker asleep while its window ticks and takes clicks, answers in done, a busy worker's window closed leaving no thread")
 suite("x86-tracker", "app", ["app:tracker", "lib:files.lua", "kit:thread"],
       "run_tracker.py: Tracker's rows open on a double click and only on one")
-suite("x86-trackerlist", "app", ["app:tracker", "kit:thread", "lib:files.lua", "lib:filetypes.lua", "lib:prefs.lua"],
+suite("x86-trackerlist", "app", ["app:tracker", "kit:thread", "kit:folder", "lib:fileview.lua", "lib:files.lua", "lib:filetypes.lua", "lib:prefs.lua"],
       "run_trackerlist.py: Tracker's list view on ui's columns - dates, widths kept, menus")
 suite("x86-folders", "core", ["app:tracker", "kit:thread", DISK, "server:ramfs", "files:user/servers/folderwatch*",
                               "lib:pulse.lua", "files:kernel/ipc.c"],

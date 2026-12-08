@@ -781,6 +781,12 @@ local columns_from = nil    -- the folder whose own columns are in force
 local function visible()
   if found then return found end
 
+  -- Rows from the Folder Kit filter themselves.
+  if entries.filter then
+    entries:filter(filter or "")
+    return entries
+  end
+
   if not filter or filter == "" then return entries end
 
   local out = {}
@@ -1952,8 +1958,12 @@ local function folder_changed(path)
   local keep = entries[fv.selected] and entries[fv.selected].name
 
   show(path, function()
-    for i, e in ipairs(entries) do
-      if e.name == keep then fv.selected = i break end
+    if entries.index then
+      fv.selected = keep and entries:index(keep) or fv.selected
+    else
+      for i, e in ipairs(entries) do
+        if e.name == keep then fv.selected = i break end
+      end
     end
 
     print(("tracker: %s changed, listed again"):format(path))
@@ -1978,7 +1988,7 @@ local SYSTEM_IN_HOME = { Cache = true, Deskbar = true, Preferences = true }
 --
 do
 
-local listing = { seq = 0, OPENING = "Opening…" }
+local listing = { seq = 0, OPENING = "Opening…", kit = use("/Kosmos/Kits/folder") }
 
 listing.SOURCE = [[
 local path = ...
@@ -1996,6 +2006,52 @@ end
 
 return listed, why
 ]]
+
+--
+-- **A folder on a disk is read as rows** (`docs/openpanel.md` O3): one
+-- request fills the window's region with every name, size, date and type,
+-- and the Folder Kit sorts and filters them in C. `more` means the region
+-- was too small, and the window asks again with a larger one. A launcher's
+-- other attributes, its icon and program, are asked for here too, since a
+-- paint never asks a server.
+--
+listing.ROWS = [[
+local job = ...
+local folder = use("/Kosmos/Kits/folder")
+local n, more = fs.rows(job.path, job.region, 0, job.bytes)
+
+if not n then return nil, more end
+if more then return { more = true } end
+
+local f = folder.read(job.at, job.bytes)
+local attrs, base = {}, job.path:sub(-1) == "/" and job.path or job.path .. "/"
+
+for i = 1, f:count() do
+  local t = f:type(i)
+
+  if t and not t:find("/", 1, true) then
+    local name = f:name(i)
+
+    attrs[name] = fs.getattr(base .. name)
+  end
+end
+
+local trash = attrs.Trash ~= nil or f:index("Trash") ~= nil
+
+return { count = n, attrs = attrs,
+         trash_full = trash and #(fs.list(base .. "Trash") or {}) > 0 or nil }
+]]
+
+-- The window's region for rows, and its size; grown when a folder outgrows it.
+listing.region, listing.at, listing.bytes = nil, nil, 0
+
+function listing.grow(pages)
+  if listing.region then sys.release(listing.region) end
+
+  listing.region = sys.memory(pages)
+  listing.at = sys.memory_map(listing.region)
+  listing.bytes = pages * 4096
+end
 
 -- `listing.seq` says which `show` is the latest: an answer for one that a
 -- later one replaced - a click on A and then on B before A's server
@@ -2019,14 +2075,105 @@ function show(path, after)
   -- it over this, as it always did.
   status.text = ""
 
-  win:ask(listing.SOURCE, path, function(listed, why)
+  local t0 = sys.ticks()
+
+  local function done(listed, why)
     if seq ~= listing.seq then return end
 
     listing.shown(path, listed, why)
 
+    if listed and not backdrop then
+      local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+
+      print(("tracker: listed %s, %d items in %d ms"):format(path, #entries,
+            (sys.ticks() - t0) * 1000 // hz))
+    end
+
     -- Drawn by the window's loop, which `win:ask` marks dirty.
     if after then after(where == path) end
-  end, "listing " .. tostring(path))
+  end
+
+  if backdrop or netshares.under(path) then
+    win:ask(listing.SOURCE, path, done, "listing " .. tostring(path))
+    return
+  end
+
+  if not listing.region then listing.grow(64) end
+
+  local function ask()
+    win:ask(listing.ROWS, { path = path, region = listing.region, at = listing.at,
+                            bytes = listing.bytes }, function(answer, why)
+      if seq ~= listing.seq then return end
+
+      if answer and answer.more then
+        listing.grow(listing.bytes // 4096 * 2)
+        ask()
+        return
+      end
+
+      if not answer then return done(nil, why) end
+
+      done(listing.rows(path, answer), why)
+    end, "rows of " .. tostring(path))
+  end
+
+  ask()
+end
+
+--
+-- The Folder Kit's rows as the list the file view draws, each entry made
+-- only when it is drawn.
+--
+function listing.rows(path, answer)
+  local kit = listing.kit.read(listing.at, listing.bytes)
+  local hide = nil
+
+  if path == "/Home" then
+    hide = SYSTEM_IN_HOME
+  elseif path == "/" then
+    hide = {}
+
+    for i = 1, kit:count() do
+      local name = kit:name(i)
+
+      if not placelib.holds_files("/" .. name) then hide[name] = true end
+    end
+  end
+
+  local now = (fs.read("/Devices/clock") or {}).epoch or 0
+  local offset = clock.offset()
+
+  return fileview.rows(kit, {
+    hide = hide,
+    attrs = answer.attrs,
+    decorate = function(e)
+      listing.dress(e, now, offset)
+      if e.name == "Trash" then e.full = answer.trash_full end
+    end,
+  })
+end
+
+--
+-- **Every file's dates, in words**, once an entry rather than in every
+-- paint: Modified from the disk or the server, Created where it is kept,
+-- and a file without a Created shows its Modified in grey, one with
+-- neither a dash (`docs/tracker-list.html`).
+--
+function listing.dress(e, now, offset)
+  local a = e.attrs or {}
+  local m, c = a.modified, a.created
+
+  -- What it is, in Info's words - "Photograph", "PDF document" - not its
+  -- extension read aloud (`filetypes.describe`).
+  e.kind_words = types.describe(e.name, a)
+
+  e.when = math.type(m) == "integer" and clock.relative(m, now, offset) or nil
+
+  if math.type(c) == "integer" then
+    e.made_at, e.made, e.made_guessed = c, clock.relative(c, now, offset), false
+  else
+    e.made_at, e.made, e.made_guessed = e.when and m or nil, e.when, e.when ~= nil
+  end
 end
 
 function listing.shown(path, listed, why)
@@ -2036,12 +2183,12 @@ function listing.shown(path, listed, why)
   end
 
   -- Tracker is for files: at the root, the names that hold none are not
-  -- shown (`places.holds_files`).
-  listed = placelib.files_only(path, listed)
+  -- shown (`places.holds_files`). Rows from the kit hide them themselves.
+  if not listed.sort then listed = placelib.files_only(path, listed) end
 
   -- Home shows a person's folders: the ones the system keeps there are
   -- left out of the view, and only of the view.
-  if path == "/Home" then
+  if path == "/Home" and not listed.sort then
     local kept = {}
 
     for k, v in pairs(listed) do
@@ -2055,38 +2202,18 @@ function listing.shown(path, listed, why)
     listed = kept
   end
 
-  --
-  -- **Every file's dates, in words**, once a listing here rather than in
-  -- every paint: Modified from the disk or the server, Created where it is
-  -- kept - and a file without a Created shows its Modified in grey, one
-  -- with neither a dash (`docs/tracker-list.html`). And whether a share's
-  -- folder is as last heard - its server away - which greys it under the
-  -- band.
-  --
+  -- Whether a share's folder is as last heard, its server away, which
+  -- greys it under the band.
   local _, share_name = netshares.under(path)
 
   fv.dim = listed.last_heard_ms ~= nil
 
-  do
+  -- Rows from the kit are dressed as they are drawn.
+  if not listed.sort then
     local now = (fs.read("/Devices/clock") or {}).epoch or 0
     local offset = clock.offset()
 
-    for _, e in ipairs(listed) do
-      local a = e.attrs or {}
-      local m, c = a.modified, a.created
-
-      -- What it is, in Info's words - "Photograph", "PDF document" - not
-      -- its extension read aloud (`filetypes.describe`).
-      e.kind_words = types.describe(e.name, a)
-
-      e.when = math.type(m) == "integer" and clock.relative(m, now, offset) or nil
-
-      if math.type(c) == "integer" then
-        e.made_at, e.made, e.made_guessed = c, clock.relative(c, now, offset), false
-      else
-        e.made_at, e.made, e.made_guessed = e.when and m or nil, e.when, e.when ~= nil
-      end
-    end
+    for _, e in ipairs(listed) do listing.dress(e, now, offset) end
   end
 
   -- The first file's dates, for the harnesses: a share's held to the

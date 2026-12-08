@@ -107,8 +107,17 @@ def main():
     pairs = kept + installed
 
     os.makedirs(os.path.dirname(os.path.abspath(image)), exist_ok=True)
-    made = subprocess.run([LUA, KFS, "create", image, megabytes] + pairs,
+
+    # The pairs go in a file beside the image: a folder of ten thousand
+    # names is more than a command line holds.
+    listed = os.path.abspath(image) + ".pairs"
+
+    with open(listed, "w") as f:
+        f.write("".join(p + "\n" for p in pairs))
+
+    made = subprocess.run([LUA, KFS, "create", image, megabytes, "@" + listed],
                           cwd=ROOT)
+    os.remove(listed)
 
     return made.returncode
 

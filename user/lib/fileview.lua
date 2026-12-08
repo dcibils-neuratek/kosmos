@@ -103,6 +103,124 @@ function fileview.sort(list, sort_by, reversed)
   return out
 end
 
+--
+-- **A folder's rows from the Folder Kit, as a list.** `#rows` is how many
+-- are shown and `rows[n]` the entry at a position, made the first time it
+-- is asked for and kept until the order changes. So a folder of 10,000
+-- files costs tables only for the rows drawn.
+--
+--   local rows = fileview.rows(kit, {
+--     hide = { Cache = true },          -- names never shown
+--     attrs = { [name] = attrs },       -- more attributes for some rows
+--     decorate = function(e) end,       -- adds what the caller draws
+--   })
+--   rows:sort("size", true)             -- only when the key changes
+--   rows:filter("words")                -- the kit's folded match
+--
+function fileview.rows(kit, o)
+  o = o or {}
+
+  local hide = o.hide
+  local made, map = {}, nil
+  local key, reversed, words
+
+  -- Positions in the kit for the shown rows, when some names are hidden.
+  local function remap()
+    made, map = {}, nil
+
+    if not hide then return end
+
+    map = {}
+
+    for i = 1, kit:count() do
+      if not hide[kit:name(i)] then map[#map + 1] = i end
+    end
+  end
+
+  remap()
+
+  local rows = {}
+
+  -- A row's name, without making its entry.
+  function rows:name(n)
+    return kit:name(map and map[n] or n)
+  end
+
+  function rows:sort(by, rev)
+    by, rev = by or "name", rev or false
+    if by == key and rev == reversed then return end
+
+    key, reversed = by, rev
+    kit:sort(by, rev)
+    remap()
+  end
+
+  function rows:filter(text)
+    text = (text ~= "") and text or nil
+    if text == words then return end
+
+    words = text
+    kit:filter(text)
+    remap()
+  end
+
+  -- The position of a name among the rows shown, or nil.
+  function rows:index(name)
+    local i = kit:index(name)
+
+    if not i or not map then return i end
+
+    for n, k in ipairs(map) do
+      if k == i then return n end
+    end
+  end
+
+  -- The next row from `from` whose name starts with `prefix`, folded.
+  function rows:find(prefix, from)
+    local i = kit:find(prefix, map and map[from] or from)
+
+    if not i or not map then return i end
+
+    for n, k in ipairs(map) do
+      if k == i then return n end
+    end
+  end
+
+  return setmetatable(rows, {
+    __len = function() return map and #map or kit:count() end,
+    __index = function(_, n)
+      if math.type(n) ~= "integer" then return nil end
+
+      local e = made[n]
+      if e then return e end
+
+      local i = map and map[n] or n
+      if i < 1 or i > kit:count() then return nil end
+
+      local r = kit:row(i)
+      local t = r.type
+      local kind = r.kind
+
+      -- A type with no "/" is a kind of its own, such as "launcher".
+      if kind ~= "directory" and t and not t:find("/", 1, true) then kind = t end
+
+      e = { name = r.name, kind = kind, size = r.size,
+            attrs = { modified = r.modified, created = r.created, size = r.size,
+                      type = t, kind = kind } }
+
+      local more = o.attrs and o.attrs[r.name]
+
+      if more then
+        for k, v in pairs(more) do e.attrs[k] = v end
+      end
+      if o.decorate then o.decorate(e) end
+
+      made[n] = e
+      return e
+    end,
+  })
+end
+
 function fileview.new(o)
   local theme = ui.theme
   local name = o.name or "tracker"         -- what its lines start with
@@ -192,8 +310,16 @@ function fileview.new(o)
   -- The selection.
   --------------------------------------------------------------------------
 
+  -- A list from `fileview.rows` sorts itself; any other is sorted here.
   function fv:sorted()
-    return fileview.sort(o.list and o.list() or {}, self.sort_by, self.reversed)
+    local list = o.list and o.list() or {}
+
+    if list.sort then
+      list:sort(self.sort_by, self.reversed)
+      return list
+    end
+
+    return fileview.sort(list, self.sort_by, self.reversed)
   end
 
   function fv:marked_count()
@@ -207,9 +333,27 @@ function fileview.new(o)
   -- Everything marked, in the order the view shows it, which is the order a
   -- person expects an operation to happen in.
   function fv:marked_entries(shown)
+    shown = shown or view.shown or {}
+
     local out = {}
 
-    for _, e in ipairs(shown or view.shown or {}) do
+    if shown.index then
+      local at = {}
+
+      for name in pairs(self.marked) do
+        local n = shown:index(name)
+
+        if n then at[#at + 1] = n end
+      end
+
+      table.sort(at)
+
+      for i, n in ipairs(at) do out[i] = shown[n] end
+
+      return out
+    end
+
+    for _, e in ipairs(shown) do
       if self.marked[e.name] then out[#out + 1] = e end
     end
 
@@ -227,9 +371,13 @@ function fileview.new(o)
   end
 
   function fv:select_all()
+    local shown = view.shown or {}
+
     self.marked = {}
 
-    for _, e in ipairs(view.shown or {}) do self.marked[e.name] = true end
+    for n = 1, #shown do
+      self.marked[shown.name and shown:name(n) or shown[n].name] = true
+    end
   end
 
   function fv:select_none()
@@ -868,11 +1016,15 @@ function fileview.new(o)
 
         fv.marked = {}
 
-        for n, e in ipairs(self.shown or {}) do
+        -- Only the rows on screen have a box.
+        local shown = self.shown or {}
+        local first = self.first or 1
+
+        for n = first, math.min(#shown, first + (self.per or 0) - 1) do
           local ex, ey, ew, eh = box_of(self, n)
 
           if ex and ex < x1 and ex + ew > x0 and ey < y1 and ey + eh > y0 then
-            fv.marked[e.name] = true
+            fv.marked[shown[n].name] = true
           end
         end
 
@@ -996,10 +1148,38 @@ function fileview.new(o)
   -- Control plus a letter is the only modifier this hardware gives - see
   -- `wm.lua` - so the shortcuts are the ones that fit in it.
   --
+  -- The first row whose name starts with `prefix`, or nil.
+  local function starting(shown, prefix)
+    if shown.find then return shown:find(prefix, 1) end
+
+    prefix = prefix:lower()
+
+    for n = 1, #shown do
+      if shown[n].name:lower():sub(1, #prefix) == prefix then return n end
+    end
+  end
+
+  local typed = nil         -- { text, at } while a name is being typed
+
   function fv:key(c)
     local shown = view.shown or {}
 
-    if c == 1 then                       -- Control-A
+    if c > 32 and c ~= 127 and c < 0x110000 then
+      -- Typing a name moves to the first row that starts with it. A pause
+      -- of a second starts a new name.
+      local now = sys.ticks()
+
+      if not typed or now - typed.at > 2 * ui.double_click_ticks() then
+        typed = { text = "" }
+      end
+
+      typed.text, typed.at = typed.text .. utf8.char(c), now
+
+      local n = starting(shown, typed.text)
+
+      if n then self:mark_only(n, shown) end
+      print(("%s: typed %s, row %s"):format(name, typed.text, tostring(n)))
+    elseif c == 1 then                   -- Control-A
       self:select_all()
     elseif c == 27 then                  -- Escape
       self:select_none()

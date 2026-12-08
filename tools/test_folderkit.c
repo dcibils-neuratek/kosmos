@@ -46,7 +46,8 @@ static size_t build(const struct entry *e, uint32_t n, uint32_t more)
         end -= len;
         memcpy(region + end, e[i].name, len);
         rows[i] = (struct rows_row){ .inode = i + 1, .kind = e[i].kind, .size = e[i].size,
-                                     .modified = e[i].modified, .name_at = (uint32_t)end,
+                                     .modified = e[i].modified, .flags = ROWS_DATED,
+                                     .name_at = (uint32_t)end,
                                      .name_len = (uint16_t)len, .type_at = (uint32_t)end };
         if (e[i].type) {
             len = strlen(e[i].type);
@@ -149,6 +150,15 @@ static void test_sort(void)
     folder_sort(&f, FOLDER_KIND, 0);
     expect(&f, "apuntes Música Árbol.jpg Ögon.jpg canción.mp3 banco.PNG README zeta.txt",
            "by kind: extension, or the type when there is one");
+
+    folder_free(&f);
+
+    /* Created, with zeta.txt's the only one kept: the rest go by modified. */
+    ((struct rows_row *)((struct rows_head *)region + 1))[0].created = 5;
+    check(folder_load(&f, region, bytes) == NULL, "the region loads again");
+    folder_sort(&f, FOLDER_CREATED, 0);
+    expect(&f, "Música apuntes zeta.txt Árbol.jpg banco.PNG Ögon.jpg README canción.mp3",
+           "by created, else modified");
 
     check(folder_key_named("modified") == FOLDER_MODIFIED && folder_key_named("colour") == -1,
           "keys by name");

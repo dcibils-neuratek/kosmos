@@ -175,7 +175,7 @@ if command == "create" then
   local out, megabytes = args[2], tonumber(args[3])
 
   if not out or not megabytes then
-    die("usage: create <image> <megabytes> [host:guest ...]")
+    die("usage: create <image> <megabytes> [host:guest | @file ...]")
   end
 
   --
@@ -191,12 +191,28 @@ if command == "create" then
   -- malformed is an argument error, and an argument error must not be
   -- reported by a tool that has already reformatted something.
   --
-  local pairs_in = {}
+  local pairs_in, given = {}, {}
 
+  -- `@file` names a file of pairs, one a line, for more than a command
+  -- line holds.
   for i = 4, #args do
-    local host, guest = args[i]:match("^(.-):(.+)$")
+    local list = args[i]:match("^@(.+)$")
 
-    if not host then die("`" .. args[i] .. "` is not host:guest") end
+    if list then
+      local f = io.open(list, "r")
+
+      if not f then die("cannot read " .. list .. " - nothing has been written") end
+      for l in f:lines() do given[#given + 1] = l end
+      f:close()
+    else
+      given[#given + 1] = args[i]
+    end
+  end
+
+  for _, pair in ipairs(given) do
+    local host, guest = pair:match("^(.-):(.+)$")
+
+    if not host then die("`" .. pair .. "` is not host:guest") end
 
     local probe = io.open(host, "rb")
 
