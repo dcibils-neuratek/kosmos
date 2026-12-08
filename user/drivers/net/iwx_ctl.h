@@ -54,6 +54,8 @@
 #define IWX_CAPA_DQA_SUPPORT           12u
 #define IWX_CAPA_LAR_MULTI_MCC         29u
 #define IWX_CAPA_MCC_UPDATE_11AX       89u
+#define IWX_CAPA_CDB_SUPPORT           40u
+#define IWX_CAPA_ULTRA_HB_CHANNELS     48u
 
 /* What the firmware and the device table say, read once. */
 struct iwx_ctl_facts {
@@ -71,6 +73,10 @@ struct iwx_ctl_facts {
     bool     scan_ext_chan;     /* a channel names its band */
     bool     ds_param;          /* the probe template carries the channel */
     unsigned scan_channels;     /* how many the firmware scans at most */
+    unsigned phy_version;       /* PHY_CONTEXT_CMD's: 3 or 4 are written */
+    bool     phy_uhb;           /* its channel in the wide form */
+    bool     cdb;               /* a 5 GHz channel on the second LMAC */
+    bool     rlc;               /* the receive chains in RLC_CONFIG_CMD v2 */
 };
 
 /* What NVM_GET_INFO said (`iwx_nvm_get`). */
@@ -81,6 +87,18 @@ struct iwx_nvm {
     bool     lar;
     unsigned channels;          /* how many of `channel` the NVM allows */
     uint8_t  channel[IWX_CHANNELS_MAX];
+};
+
+/* The network to join, from its beacon. */
+#define IWX_BSS_RATES_MAX 16u
+
+struct iwx_join_bss {
+    uint8_t  bssid[6];
+    uint8_t  channel;
+    uint16_t interval;          /* the beacon's, in TUs */
+    uint16_t capability;
+    uint8_t  rates[IWX_BSS_RATES_MAX];   /* 500 kb/s units; 0x80 marks a basic rate */
+    uint8_t  rate_count;
 };
 
 enum iwx_ctl_stage {
@@ -98,6 +116,18 @@ enum iwx_ctl_stage {
     IWX_CTL_READY,
     IWX_CTL_SCAN,               /* the scan request is on the queue */
     IWX_CTL_SCANNING,           /* accepted: frames arrive until it completes */
+    IWX_CTL_JOIN_PHY,
+    IWX_CTL_JOIN_RLC,
+    IWX_CTL_JOIN_MAC,
+    IWX_CTL_JOIN_BINDING,
+    IWX_CTL_JOIN_STATION,
+    IWX_CTL_JOIN_PROTECT,
+    IWX_CTL_JOINED,             /* the firmware knows the network */
+    IWX_CTL_LEAVE_PROTECT,      /* `iwx_deauth`'s order, back to READY */
+    IWX_CTL_LEAVE_STATION,
+    IWX_CTL_LEAVE_BINDING,
+    IWX_CTL_LEAVE_MAC,
+    IWX_CTL_LEAVE_PHY,
     IWX_CTL_FAILED,
 };
 
@@ -113,6 +143,8 @@ struct iwx_ctl {
     uint8_t  scan_channel;      /* the scan's one channel, or 0 for all */
     unsigned scans;             /* scans completed */
     uint8_t  scan_status;       /* the last one's, 1 when it ran to its end */
+    struct iwx_join_bss bss;    /* the network being joined */
+    bool     protecting;        /* the session has not ended */
     struct iwx_nvm nvm;
     const char *why;            /* what failed, when FAILED */
 };
@@ -141,6 +173,19 @@ bool iwx_ctl_packet(struct iwx_ctl *c, const struct iwx_rx_packet_view *p);
  * READY. False at any other stage, or for a channel the NVM does not allow.
  * It ends at READY again, with `scans` one higher. */
 bool iwx_ctl_scan(struct iwx_ctl *c, const uint8_t mac[6], uint8_t channel);
+
+/* The firmware told the network, from READY: PHY, MAC, binding, station
+ * and session, ending at JOINED. False at any other stage, or for a
+ * channel the NVM does not allow. */
+bool iwx_ctl_join(struct iwx_ctl *c, const uint8_t mac[6], const struct iwx_join_bss *bss);
+
+/* The firmware told to forget the network, from JOINED, ending at READY. */
+bool iwx_ctl_leave(struct iwx_ctl *c);
+
+/* The antennas the chip may use, the file's narrowed by the NVM's
+ * (`iwx_fw_valid_tx_ant` and `_rx_ant`). */
+uint32_t iwx_tx_chains(const struct iwx_ctl_facts *f, const struct iwx_nvm *n);
+uint32_t iwx_rx_chains(const struct iwx_ctl_facts *f, const struct iwx_nvm *n);
 
 /* The stage's name, for the log. */
 const char *iwx_ctl_stage_name(enum iwx_ctl_stage s);

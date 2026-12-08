@@ -1,9 +1,10 @@
 /* Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. */
 /*
- * The AX201's init sequence and scan (`docs/wifi.md` W8c and W8d) against
- * `iwxsim`: every command in `iwx_init_hw`'s order, the NVM read at both
- * versions, what the firmware is told, the ways it can stop, and a scan
- * hearing `wifisim`'s three networks.
+ * The AX201's init sequence, scan and join (`docs/wifi.md` W8c, W8d and
+ * W8f1) against `iwxsim`: every command in `iwx_init_hw`'s order, the NVM
+ * read at both versions, what the firmware is told, the ways it can stop,
+ * a scan hearing `wifisim`'s three networks, and the firmware told which
+ * network to join, in `iwx_auth`'s order.
  *
  *   build/host/test_iwxctl
  */
@@ -12,6 +13,7 @@
 #include <string.h>
 
 #include "iwx_ctl.h"
+#include "iwx_join.h"
 #include "iwx_scan.h"
 #include "iwxsim.h"
 #include "ieee80211.h"
@@ -46,11 +48,16 @@ static struct iwx_ctl_facts ax201(bool v4)
     f.scan_ext_chan = true;
     f.ds_param = true;
     f.scan_channels = 67;
+    f.phy_version = 4;
+    f.phy_uhb = true;
+    f.rlc = true;
     return f;
 }
 
-/* Runs the sequence to its end; `order` gets each command's group and code. */
-static enum iwx_ctl_stage run(struct iwx_ctl *c, struct iwxsim *s, char *order, size_t room)
+/* Runs the sequence until `until` or a failure; `order` gets each
+ * command's group and code. */
+static enum iwx_ctl_stage walk(struct iwx_ctl *c, struct iwxsim *s, char *order, size_t room,
+                               enum iwx_ctl_stage until)
 {
     static uint8_t bytes[IWX_CMD_HEADER + IWX_CMD_PAYLOAD_MAX], rx[IWXSIM_RX_BYTES];
     struct iwx_cmd cmd;
@@ -58,7 +65,7 @@ static enum iwx_ctl_stage run(struct iwx_ctl *c, struct iwxsim *s, char *order, 
     int rounds;
 
     order[0] = '\0';
-    for (rounds = 0; rounds < 32 && c->stage < IWX_CTL_READY; rounds++) {
+    for (rounds = 0; rounds < 32 && c->stage != until && c->stage != IWX_CTL_FAILED; rounds++) {
         size_t at = 0, used;
         struct iwx_rx_packet_view p;
 
@@ -74,6 +81,21 @@ static enum iwx_ctl_stage run(struct iwx_ctl *c, struct iwxsim *s, char *order, 
         while (at < used && iwx_rx_packet(rx, sizeof(rx), &at, &p)) iwx_ctl_packet(c, &p);
     }
     return c->stage;
+}
+
+/* The packets the simulator has written, read once. */
+static void drain(struct iwx_ctl *c, struct iwxsim *s)
+{
+    static uint8_t rx[IWXSIM_RX_BYTES];
+    size_t at = 0, used = iwxsim_take(s, rx);
+    struct iwx_rx_packet_view p;
+
+    while (at < used && iwx_rx_packet(rx, sizeof(rx), &at, &p)) iwx_ctl_packet(c, &p);
+}
+
+static enum iwx_ctl_stage run(struct iwx_ctl *c, struct iwxsim *s, char *order, size_t room)
+{
+    return walk(c, s, order, room, IWX_CTL_READY);
 }
 
 static void test_sequence(bool v4)
@@ -244,13 +266,15 @@ static unsigned scan(struct iwx_ctl *c, struct iwxsim *s, struct iwx_heard *h, i
         while (at < used && iwx_rx_packet(rx, sizeof(rx), &at, &p)) {
             struct iwx_mpdu m;
             struct ieee80211_bss bss;
+            struct iwx_join_bss join;
 
             if (p.group == 0 && p.code == IWX_RX_MPDU_CMD) {
-                if (iwx_mpdu_read(p.payload, p.payload_length, &m) == IWX_OK &&
-                    ieee80211_parse_beacon(m.frame, m.length, m.rssi, &bss) == IEEE80211_OK &&
-                    iwx_heard_add(h, bss.bssid) && h->count == 1) {
-                    *first_rssi = m.rssi;
+                if (iwx_mpdu_read(p.payload, p.payload_length, &m) != IWX_OK ||
+                    ieee80211_parse_beacon(m.frame, m.length, m.rssi, &bss) != IEEE80211_OK) {
+                    continue;
                 }
+                iwx_bss_from_beacon(&bss, m.channel, &join);
+                if (iwx_heard_add(h, &join) && h->count == 1) *first_rssi = m.rssi;
             } else {
                 iwx_ctl_packet(c, &p);
             }
@@ -282,6 +306,14 @@ static void test_scan(void)
     check(s.passive && s.channel_count == 48 && s.channels[0] == 1 && s.channels[13] == 36 &&
           s.channels[47] == 173, "passive, over the NVM's 48 channels in its order");
     check(rssi == -48, "the first network at its signal, from the descriptor's energy");
+    {
+        const struct iwx_join_bss *open = iwx_heard_find(&h, (const uint8_t *)"\x02\x4b\x4f\x53\x57\x01");
+
+        check(open && open->channel == 1 && open->interval == 100 && open->capability == 0x0401 &&
+              open->rate_count == 12 && open->rates[0] == 0x82 && open->rates[11] == 0x6c,
+              "Kosmos Open kept as its beacon says: channel, interval, capability, all twelve rates");
+        check(iwx_heard_find(&h, mac) == NULL, "and an address not heard is not found");
+    }
     check(h.beacons == 3 && s.frames == 3, "one beacon a dwell on each of the three channels");
     check(iwx_ctl_scan(&c, mac, 0) && c.stage == IWX_CTL_SCAN, "and a second scan may follow");
 
@@ -362,6 +394,211 @@ static void test_mpdu(void)
     check(iwx_mpdu_read(p, IWX_MPDU_DESC_BYTES - 1, &m) != IWX_OK, "a descriptor cut short is refused");
 }
 
+/* Kosmos Open as its beacon says it: 11g, short preamble and slot. */
+static struct iwx_join_bss open_bss(void)
+{
+    static const uint8_t rates[8] = { 0x82, 0x84, 0x8b, 0x96, 0x0c, 0x12, 0x18, 0x24 };
+    struct iwx_join_bss b;
+
+    memset(&b, 0, sizeof(b));
+    memcpy(b.bssid, "\x02\x4b\x4f\x53\x57\x01", 6);
+    b.channel = 1;
+    b.interval = 100;
+    b.capability = 0x0421;
+    memcpy(b.rates, rates, sizeof(rates));
+    b.rate_count = sizeof(rates);
+    return b;
+}
+
+static void test_join(void)
+{
+    static struct iwxsim s;
+    static const uint8_t mac[6] = { 0x02, 0x4b, 0x4f, 0x53, 0x4d, 0x53 };
+    struct iwx_ctl c;
+    struct iwx_ctl_facts f = ax201(false);
+    struct iwx_join_bss b = open_bss();
+    char order[256];
+
+    iwx_ctl_start(&c, &f);
+    check(!iwx_ctl_join(&c, mac, &b), "no join before ready");
+
+    iwxsim_init(&s, false);
+    run(&c, &s, order, sizeof(order));
+    b.channel = 14;
+    check(!iwx_ctl_join(&c, mac, &b) && c.stage == IWX_CTL_READY,
+          "a channel the NVM does not allow is refused, and still ready");
+    b = open_bss();
+    check(iwx_ctl_join(&c, mac, &b), "a join asked for once ready");
+    walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
+    check(c.stage == IWX_CTL_JOINED && s.why == NULL, "the join reaches joined");
+    check(strcmp(order, "1.8 5.8 1.28 1.2b 1.18 3.5") == 0,
+          "PHY, RLC, MAC, binding, station and session, in iwx_auth's order");
+    check(s.phy_channel == 1 && s.rlc_chains == (0x3u << 1 | 1u << 10 | 1u << 12),
+          "the PHY context on channel 1, RLC with both chains valid, one idle and one active");
+    check(s.mac_added && memcmp(s.node, mac, 6) == 0 && memcmp(s.bssid, b.bssid, 6) == 0 &&
+          s.mac_filter == 0x44, "the MAC context: our address, the BSSID, beacons and group frames let in");
+    check(s.bound && s.station && memcmp(s.station_addr, b.bssid, 6) == 0,
+          "bound, and the access point added as station 0");
+    check(s.protect_tu == 900, "the session held for nine beacon intervals");
+    check(!iwx_ctl_scan(&c, mac, 0), "no scan while joined");
+
+    f.rlc = false;
+    iwx_ctl_start(&c, &f);
+    iwxsim_init(&s, false);
+    run(&c, &s, order, sizeof(order));
+    iwx_ctl_join(&c, mac, &b);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
+    check(c.stage == IWX_CTL_JOINED && strcmp(order, "1.8 1.28 1.2b 1.18 3.5") == 0,
+          "no RLC command for firmware without RLC_CONFIG v2");
+
+    f = ax201(false);
+    iwx_ctl_start(&c, &f);
+    iwxsim_init(&s, false);
+    s.refuse_status = IWX_ADD_STA;
+    run(&c, &s, order, sizeof(order));
+    iwx_ctl_join(&c, mac, &b);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
+    check(c.stage == IWX_CTL_FAILED && c.why && strstr(c.why, "station"),
+          "a station refused by its status stops the join");
+
+    iwx_ctl_start(&c, &f);
+    iwxsim_init(&s, false);
+    s.refuse_status = IWX_BINDING_CONTEXT_CMD;
+    run(&c, &s, order, sizeof(order));
+    iwx_ctl_join(&c, mac, &b);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
+    check(c.stage == IWX_CTL_FAILED && c.why && strstr(c.why, "binding"),
+          "a binding refused by its status stops the join");
+
+    f = ax201(false);
+    iwx_ctl_start(&c, &f);
+    iwxsim_init(&s, false);
+    run(&c, &s, order, sizeof(order));
+    check(!iwx_ctl_leave(&c), "nothing to leave when ready");
+    iwx_ctl_join(&c, mac, &b);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
+    check(iwx_ctl_leave(&c), "a leave asked for once joined");
+    walk(&c, &s, order, sizeof(order), IWX_CTL_READY);
+    check(c.stage == IWX_CTL_READY && s.why == NULL && strcmp(order, "3.5 1.19 1.2b 1.28 1.8") == 0,
+          "session, station, binding, MAC and PHY removed, in iwx_deauth's order");
+    check(!s.station && !s.bound && !s.mac_added && s.phy_channel == 0 && s.protect_tu == 0,
+          "the firmware holds nothing of the network");
+    check(iwx_ctl_join(&c, mac, &b) &&
+          walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED) == IWX_CTL_JOINED,
+          "and joins again");
+    iwxsim_session_end(&s);
+    drain(&c, &s);
+    iwx_ctl_leave(&c);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_READY);
+    check(c.stage == IWX_CTL_READY && strcmp(order, "1.19 1.2b 1.28 1.8") == 0,
+          "a session the firmware ended is not removed again");
+
+    f.phy_version = 5;
+    iwx_ctl_start(&c, &f);
+    iwxsim_init(&s, false);
+    run(&c, &s, order, sizeof(order));
+    check(!iwx_ctl_join(&c, mac, &b) && c.stage == IWX_CTL_FAILED,
+          "a PHY context command of version 5 is refused");
+}
+
+static uint32_t at32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static void test_join_bytes(void)
+{
+    static const uint8_t mac[6] = { 2, 3, 4, 5, 6, 7 };
+    static const uint8_t ones[8] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+    struct iwx_ctl_facts f = ax201(false);
+    struct iwx_join_bss b = open_bss();
+    struct iwx_nvm n;
+    struct iwx_cmd cmd;
+    const uint8_t *p = cmd.payload;
+    uint32_t cck, ofdm;
+
+    memset(&n, 0, sizeof(n));
+    n.rx_chains = 0x3;
+
+    iwx_join_phy(&f, &n, 36, IWX_CTXT_ADD, &cmd);
+    check(cmd.group == IWX_LONG_GROUP && cmd.code == 0x08 && cmd.length == 32 &&
+          at32(p + 4) == 1 && at32(p + 8) == 36 && p[12] == 0 && p[13] == 0 && p[14] == 0 &&
+          at32(p + 16) == 0 && at32(p + 20) == 0,
+          "PHY context, wide form: channel 36 in the 5 GHz band, 20 MHz, LMAC 0, chains left to RLC");
+    f.cdb = true;
+    iwx_join_phy(&f, &n, 36, IWX_CTXT_ADD, &cmd);
+    check(at32(p + 16) == 1, "with CDB, 5 GHz on the second LMAC");
+    iwx_join_phy(&f, &n, 6, IWX_CTXT_ADD, &cmd);
+    check(at32(p + 16) == 0 && p[12] == 1, "and 2.4 GHz on the first");
+    f = ax201(false);
+    f.phy_uhb = false;
+    f.rlc = false;
+    iwx_join_phy(&f, &n, 6, IWX_CTXT_REMOVE, &cmd);
+    check(cmd.length == 28 && at32(p + 4) == 3 && p[8] == 1 && p[9] == 6 &&
+          at32(p + 16) == (0x3u << 1 | 1u << 10 | 1u << 12),
+          "PHY context, short form: band and channel in bytes, the chains in the command");
+
+    f = ax201(false);
+    iwx_join_rlc(&f, &n, &cmd);
+    check(cmd.group == IWX_DATA_PATH_GROUP && cmd.code == 0x08 && cmd.version == 2 &&
+          cmd.length == 32 && at32(p) == 0 && at32(p + 4) == 0x1406,
+          "RLC_CONFIG v2: PHY 0, its chain word");
+
+    iwx_join_mac(mac, &b, IWX_CTXT_ADD, &cmd);
+    check(cmd.code == 0x28 && cmd.length == 148 && at32(p + 8) == 5 && at32(p + 12) == 0 &&
+          memcmp(p + 16, mac, 6) == 0 && memcmp(p + 24, b.bssid, 6) == 0,
+          "MAC context: a BSS station, TSF A, our address and the BSSID");
+    check(at32(p + 32) == 0xf && at32(p + 36) == 0x1, "11b basic rates: every CCK rate, and 6 Mb/s");
+    check(at32(p + 44) == 0x20 && at32(p + 48) == 0x10 && at32(p + 52) == 0x44,
+          "short preamble and slot, as the capability says; beacons and group frames in");
+    check(p[60 + 5] == 0 && p[68 + 5] == 2 && p[76 + 5] == 4 && p[84 + 5] == 8 && p[92 + 5] == 16 &&
+          at32(p + 68) == 0, "each FIFO's own mask, its EDCA zero until the access point says");
+    check(at32(p + 100) == 0 && at32(p + 116) == 100 && at32(p + 132) == 10 && at32(p + 136) == 0,
+          "station data: not associated, beacon interval 100, listen interval 10");
+    b.capability = 0x0001;
+    iwx_join_mac(mac, &b, IWX_CTXT_ADD, &cmd);
+    check(at32(p + 44) == 0 && at32(p + 48) == 0, "long preamble and slot when the capability does not say");
+    b.channel = 36;
+    iwx_join_mac(mac, &b, IWX_CTXT_ADD, &cmd);
+    check(at32(p + 44) == 0x20 && at32(p + 48) == 0x10, "and always short on 5 GHz");
+    iwx_join_mac(mac, &b, IWX_CTXT_REMOVE, &cmd);
+    check(cmd.length == 148 && at32(p + 4) == 3 && at32(p + 8) == 0 && p[16] == 0,
+          "a removal carries only its action");
+
+    b = open_bss();
+    b.rates[4] = 0x8c;                  /* 6, 12 and 24 Mb/s basic too */
+    b.rates[6] = 0x98;
+    b.rates[7] = 0xb0;
+    iwx_ack_rates(&b, &cck, &ofdm);
+    check(cck == 0xf && ofdm == 0x25, "11g basic rates: CCK 0xf, OFDM 6, 12 and 24 at the firmware's bits");
+    b.channel = 36;
+    iwx_ack_rates(&b, &cck, &ofdm);
+    check(cck == 0x1 && ofdm == 0x25, "on 5 GHz no CCK rate but 1 Mb/s, as iwx_ack_rates leaves it");
+    b.rate_count = 1;
+    b.rates[0] = 0xa4;                  /* 18 Mb/s alone */
+    iwx_ack_rates(&b, &cck, &ofdm);
+    check(ofdm == (1u << 4 | 1u << 2 | 1u), "18 Mb/s basic: its bit past the MIMO entry, 12 and 6 below it");
+
+    b = open_bss();
+    f.cdb = true;
+    iwx_join_binding(&f, 36, IWX_CTXT_ADD, &cmd);
+    check(cmd.code == 0x2b && cmd.length == 28 && at32(p) == 0 && at32(p + 4) == 1 &&
+          at32(p + 8) == 0 && memcmp(p + 12, ones, 8) == 0 && at32(p + 20) == 0 && at32(p + 24) == 1,
+          "binding: MAC 0 and two empty slots to PHY 0, on the 5 GHz LMAC");
+
+    iwx_join_station(&b, false, &cmd);
+    check(cmd.code == 0x18 && cmd.length == 48 && p[0] == 0 && memcmp(p + 8, b.bssid, 6) == 0 &&
+          p[16] == 0 && at32(p + 24) == 0x3c000000u && p[37] == 0,
+          "station 0: the BSSID, a link station, width and MIMO flags masked");
+    iwx_join_station(&b, true, &cmd);
+    check(p[0] == 1 && p[8] == 0, "an update says so, without the address");
+
+    iwx_join_protect(900, IWX_CTXT_ADD, &cmd);
+    check(cmd.group == IWX_MAC_CONF_GROUP && cmd.code == 0x05 && cmd.length == 24 &&
+          at32(p + 4) == 1 && at32(p + 8) == 0 && at32(p + 12) == 900,
+          "session protection for an association, 900 TUs");
+}
+
 int main(void)
 {
     test_sequence(false);
@@ -373,6 +610,8 @@ int main(void)
     test_scan();
     test_request();
     test_mpdu();
+    test_join();
+    test_join_bytes();
     printf("iwxctl: %d checks, %d failed\n", checks, failed);
     return failed != 0;
 }

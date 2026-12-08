@@ -476,11 +476,13 @@ static bool radio_there(void)
  * the radio; `pump` hands those to the station after every action here
  * has been done, so the station is never stepped from inside its own step.
  * A real radio is handed each in its ring, in the same order, and kicked
- * once at the end.
+ * once at the end. A join that failed is left in the radio too, since a
+ * radio like the Intel card has been told the network before it answers.
  */
 static void act(void)
 {
     unsigned i;
+    bool left = false;
     struct say_line line;
 
     for (i = 0; i < out.count; i++) {
@@ -572,6 +574,7 @@ static void act(void)
 
             if (w.mode == MODE_DRIVER) {
                 radio_push(WIFI_DOWN_LEAVE, NULL, 0);
+                left = true;
             } else {
                 wifisim_clear_keys(&sim);
             }
@@ -600,6 +603,10 @@ static void act(void)
             break;
 
         case STATION_ACT_FAILED:
+            if (w.mode == MODE_DRIVER && !left) {
+                radio_push(WIFI_DOWN_LEAVE, NULL, 0);
+                left = true;
+            }
             say_begin(&line);
             say_text(&line, "wifid: not joined: ");
             say_text(&line, station_reason_name(station.reason));

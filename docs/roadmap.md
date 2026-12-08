@@ -172,7 +172,11 @@ Control-click on a link never built.
   December** (`testing.md` 18.1214): the radio's door on `iwx`, so `wifid`
   drives the AX201 as it drives a Realtek dongle; a tune is a one-channel
   firmware scan, and `wifi scan` hears through it. A key or a join is
-  refused until W8f. **NEXT**: W8f, joining.
+  refused until W8f. **W8f1 BUILT, 8 December** (`testing.md` 18.1215):
+  the firmware told which network to join - PHY and MAC contexts, binding,
+  station and session, from the beacon the scan kept - and told to forget
+  it on a leave. **NEXT**: W8f2, the management queue and the TX command,
+  so the authentication and association frames go out.
   **B5's rest and B6 BUILT, 8 December** (`testing.md` 18.1210): a
   Classic mouse in report protocol, and Low Energy HID with SMP Secure
   Connections, the key in the keyring and HID over GATT, against

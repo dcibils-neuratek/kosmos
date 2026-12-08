@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "iwx_ctl.h"
+#include "iwx_join.h"
 #include "iwx_scan.h"
 
 /* IWX_INIT_NVM, for INIT_EXTENDED_CFG_CMD. */
@@ -22,7 +23,12 @@
 #define MCC_SOURCE_OLD_FW       0x00u
 #define MCC_SOURCE_GET_CURRENT  0x10u
 /* IWX_FW_PHY_CFG_TX_CHAIN */
+/* IWX_FW_PHY_CFG_TX_CHAIN and _RX_CHAIN */
 #define PHY_TX_CHAIN(v)         (((v) >> 16) & 0xfu)
+#define PHY_RX_CHAIN(v)         (((v) >> 20) & 0xfu)
+
+#define ADD_STA_SUCCESS         0x1u
+#define PROTECT_TU              900u    /* `iwx_auth`'s, with no beacon interval */
 /* IWX_NVM_CHANNEL_VALID */
 #define CHANNEL_VALID           (1u << 0)
 /* IWX_NVM_MAC_SKU_FLAGS_* */
@@ -87,6 +93,24 @@ void iwx_ctl_facts(const struct iwx_firmware *f, const struct iwx_device *d,
     out->scan_ext_chan = iwx_firmware_api(f, IWX_API_SCAN_EXT_CHAN_VER);
     out->ds_param = iwx_firmware_capa(f, IWX_CAPA_DS_PARAM_SET_IE);
     out->scan_channels = f->scan_channels;
+    out->phy_version = iwx_firmware_cmd_version(f, IWX_LONG_GROUP, IWX_PHY_CONTEXT_CMD);
+    out->phy_uhb = iwx_firmware_capa(f, IWX_CAPA_ULTRA_HB_CHANNELS);
+    out->cdb = iwx_firmware_capa(f, IWX_CAPA_CDB_SUPPORT);
+    out->rlc = iwx_firmware_cmd_version(f, IWX_DATA_PATH_GROUP, IWX_RLC_CONFIG_CMD) == 2;
+}
+
+uint32_t iwx_tx_chains(const struct iwx_ctl_facts *f, const struct iwx_nvm *n)
+{
+    uint32_t file = PHY_TX_CHAIN(f->phy_sku);
+
+    return n->tx_chains ? file & n->tx_chains : file;
+}
+
+uint32_t iwx_rx_chains(const struct iwx_ctl_facts *f, const struct iwx_nvm *n)
+{
+    uint32_t file = PHY_RX_CHAIN(f->phy_sku);
+
+    return n->rx_chains ? file & n->rx_chains : file;
 }
 
 void iwx_ctl_start(struct iwx_ctl *c, const struct iwx_ctl_facts *facts)
@@ -102,7 +126,9 @@ const char *iwx_ctl_stage_name(enum iwx_ctl_stage s)
         "init config", "NVM access complete", "NVM read", "antennas",
         "Bluetooth coexistence", "SoC configuration", "queues", "power",
         "regulatory domain", "scan configuration", "beacon filter", "ready",
-        "scan", "scanning", "failed",
+        "scan", "scanning", "PHY context", "RLC", "MAC context", "binding",
+        "station", "session protection", "joined", "session ended", "station removed",
+        "binding removed", "MAC context removed", "PHY context removed", "failed",
     };
 
     return (unsigned)s <= IWX_CTL_FAILED ? names[s] : "?";
@@ -141,13 +167,9 @@ static bool stage_command(struct iwx_ctl *c, struct iwx_cmd *out)
     case IWX_CTL_NVM_INFO:              /* struct iwx_nvm_get_info */
         command(out, IWX_NVM_GROUP, IWX_NVM_GET_INFO, 4);
         return true;
-    case IWX_CTL_TX_ANT: {              /* struct iwx_tx_ant_cfg_cmd */
-        uint32_t ant = PHY_TX_CHAIN(f->phy_sku);
-
-        if (c->nvm.tx_chains) ant &= c->nvm.tx_chains;
-        put32(command(out, 0, IWX_TX_ANT_CONFIGURATION_CMD, 4), ant);
+    case IWX_CTL_TX_ANT:                /* struct iwx_tx_ant_cfg_cmd */
+        put32(command(out, 0, IWX_TX_ANT_CONFIGURATION_CMD, 4), iwx_tx_chains(f, &c->nvm));
         return true;
-    }
     case IWX_CTL_BT:                    /* struct iwx_bt_coex_cmd */
         put32(command(out, 0, IWX_BT_CONFIG, 8), BT_COEX_WIFI);
         return true;
@@ -180,6 +202,41 @@ static bool stage_command(struct iwx_ctl *c, struct iwx_cmd *out)
     case IWX_CTL_SCAN:
         iwx_scan_request(f, &c->nvm, c->mac, c->scan_channel, out);
         return true;
+    case IWX_CTL_JOIN_PHY:
+        iwx_join_phy(f, &c->nvm, c->bss.channel, IWX_CTXT_ADD, out);
+        return true;
+    case IWX_CTL_JOIN_RLC:
+        if (!f->rlc) return false;
+        iwx_join_rlc(f, &c->nvm, out);
+        return true;
+    case IWX_CTL_JOIN_MAC:
+        iwx_join_mac(c->mac, &c->bss, IWX_CTXT_ADD, out);
+        return true;
+    case IWX_CTL_JOIN_BINDING:
+        iwx_join_binding(f, c->bss.channel, IWX_CTXT_ADD, out);
+        return true;
+    case IWX_CTL_JOIN_STATION:
+        iwx_join_station(&c->bss, false, out);
+        return true;
+    case IWX_CTL_JOIN_PROTECT:
+        iwx_join_protect(c->bss.interval ? c->bss.interval * 9u : PROTECT_TU, IWX_CTXT_ADD, out);
+        return true;
+    case IWX_CTL_LEAVE_PROTECT:
+        if (!c->protecting) return false;
+        iwx_join_protect(0, IWX_CTXT_REMOVE, out);
+        return true;
+    case IWX_CTL_LEAVE_STATION:
+        iwx_join_remove_station(out);
+        return true;
+    case IWX_CTL_LEAVE_BINDING:
+        iwx_join_binding(f, c->bss.channel, IWX_CTXT_REMOVE, out);
+        return true;
+    case IWX_CTL_LEAVE_MAC:
+        iwx_join_mac(c->mac, &c->bss, IWX_CTXT_REMOVE, out);
+        return true;
+    case IWX_CTL_LEAVE_PHY:
+        iwx_join_phy(f, &c->nvm, c->bss.channel, IWX_CTXT_REMOVE, out);
+        return true;
     default:
         return false;
     }
@@ -193,7 +250,8 @@ static void advance(struct iwx_ctl *c)
     c->sent = c->answered = false;
     do {
         c->stage++;
-    } while (c->stage < IWX_CTL_READY && !stage_command(c, &scratch));
+    } while (c->stage != IWX_CTL_READY && c->stage != IWX_CTL_JOINED &&
+             !stage_command(c, &scratch));
 }
 
 bool iwx_ctl_next(struct iwx_ctl *c, uint8_t idx, struct iwx_cmd *out)
@@ -220,6 +278,19 @@ static void answered(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
     }
     if (c->stage == IWX_CTL_NVM_INFO && !c->facts.lar_capa) c->nvm.lar = false;
 
+    /* `iwx_send_cmd_pdu_status`: a binding and a station answer a status word. */
+    if (c->stage == IWX_CTL_JOIN_BINDING || c->stage == IWX_CTL_JOIN_STATION) {
+        uint32_t status = p->payload_length == 4 ? le32(p->payload) : 0xffffffffu;
+        bool ok = c->stage == IWX_CTL_JOIN_BINDING ? status == 0
+                                                   : (status & 0xffu) == ADD_STA_SUCCESS;
+
+        if (!ok) {
+            fail(c, c->stage == IWX_CTL_JOIN_BINDING ? "the firmware refused the binding"
+                                                     : "the firmware refused the station");
+            return;
+        }
+    }
+
     if (c->stage == IWX_CTL_MCC) {
         if (p->payload_length < 6) {
             fail(c, "the regulatory answer was short");
@@ -234,6 +305,13 @@ static void answered(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
     if (c->stage == IWX_CTL_NVM_DONE && !c->init_complete) return;
     if (c->stage == IWX_CTL_SCAN) {
         c->stage = IWX_CTL_SCANNING;
+        c->sent = c->answered = false;
+        return;
+    }
+    if (c->stage == IWX_CTL_JOIN_PROTECT) c->protecting = true;
+    if (c->stage == IWX_CTL_LEAVE_PROTECT) c->protecting = false;
+    if (c->stage == IWX_CTL_LEAVE_PHY) {
+        c->stage = IWX_CTL_READY;
         c->sent = c->answered = false;
         return;
     }
@@ -268,6 +346,31 @@ bool iwx_ctl_scan(struct iwx_ctl *c, const uint8_t mac[6], uint8_t channel)
     return true;
 }
 
+bool iwx_ctl_join(struct iwx_ctl *c, const uint8_t mac[6], const struct iwx_join_bss *bss)
+{
+    if (c->stage != IWX_CTL_READY || bss->channel == 0 || !allowed(&c->nvm, bss->channel)) {
+        return false;
+    }
+    if (c->facts.phy_version != 3 && c->facts.phy_version != 4) {
+        fail(c, "the firmware wants a PHY context command other than version 3 or 4");
+        return false;
+    }
+    memcpy(c->mac, mac, 6);
+    c->bss = *bss;
+    c->stage = IWX_CTL_JOIN_PHY;
+    c->sent = c->answered = false;
+    return true;
+}
+
+bool iwx_ctl_leave(struct iwx_ctl *c)
+{
+    if (c->stage != IWX_CTL_JOINED) return false;
+    c->stage = IWX_CTL_LEAVE_PROTECT;
+    c->sent = c->answered = false;
+    if (!c->protecting) advance(c);
+    return true;
+}
+
 /* SCAN_COMPLETE_UMAC or the iteration's: OpenBSD's `iwx_endscan` ends the
  * scan at whichever comes first, and the other is ignored. */
 static bool scan_complete(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
@@ -288,6 +391,16 @@ bool iwx_ctl_packet(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
     if (p->group == 0 && (p->qid & 0x80u) &&
         (p->code == IWX_SCAN_COMPLETE_UMAC || p->code == IWX_SCAN_ITER_COMPLETE_UMAC)) {
         return scan_complete(c, p);
+    }
+
+    /* `iwx_rx_pkt`: a successful association session has ended. */
+    if (p->group == IWX_MAC_CONF_GROUP && p->code == IWX_SESSION_PROTECTION_NOTIF &&
+        (p->qid & 0x80u)) {
+        if (p->payload_length >= 16 && le32(p->payload + 4) == 1 && le32(p->payload + 8) == 0 &&
+            le32(p->payload + 12) == 0) {
+            c->protecting = false;
+        }
+        return true;
     }
 
     if (p->group == 0 && p->code == IWX_INIT_COMPLETE_NOTIF && (p->qid & 0x80u)) {

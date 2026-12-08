@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "iwx_ctl.h"
+#include "iwx_join.h"
 #include "iwx_scan.h"
 #include "iwxsim.h"
 
@@ -161,6 +162,65 @@ bool iwxsim_step(struct iwxsim *s)
     return true;
 }
 
+/*
+ * A join's command, kept. Returns the status word a binding or station
+ * answers with, 0 for the others, or -1 for one out of order or of the
+ * wrong size.
+ */
+static long join(struct iwxsim *s, uint8_t group, uint8_t code, const uint8_t *p, uint16_t length)
+{
+    uint32_t action = length >= 8 ? le32(p + 4) : 0;
+
+    if (group == IWX_LONG_GROUP && code == IWX_PHY_CONTEXT_CMD) {
+        if (length != 32) return -1;            /* the T14's firmware takes the wide form */
+        if (action == IWX_CTXT_REMOVE && s->mac_added) return -1;
+        s->phy_channel = action == IWX_CTXT_REMOVE ? 0 : (uint8_t)le32(p + 8);
+        return 0;
+    }
+    if (group == IWX_DATA_PATH_GROUP && code == IWX_RLC_CONFIG_CMD) {
+        if (length != 32 || s->phy_channel == 0) return -1;
+        s->rlc_chains = le32(p + 4);
+        return 0;
+    }
+    if (group == IWX_LONG_GROUP && code == IWX_MAC_CONTEXT_CMD) {
+        if (length != 148 || s->phy_channel == 0) return -1;
+        if (action == IWX_CTXT_REMOVE && s->bound) return -1;
+        s->mac_added = action != IWX_CTXT_REMOVE;
+        memcpy(s->node, p + 16, 6);
+        memcpy(s->bssid, p + 24, 6);
+        s->mac_filter = le32(p + 52);
+        return 0;
+    }
+    if (group == IWX_LONG_GROUP && code == IWX_BINDING_CONTEXT_CMD) {
+        if (length != 28 || !s->mac_added) return -1;
+        if (action == IWX_CTXT_REMOVE && s->station) return -1;
+        s->bound = action != IWX_CTXT_REMOVE;
+        return s->refuse_status == code ? 1 : 0;
+    }
+    if (group == IWX_LONG_GROUP && code == IWX_ADD_STA) {
+        if (length != 48 || !s->bound) return -1;
+        s->station = true;
+        if (p[0] == 0) memcpy(s->station_addr, p + 8, 6);
+        return s->refuse_status == code ? 2 : 1;   /* IWX_ADD_STA_SUCCESS is 1 */
+    }
+    if (group == IWX_LONG_GROUP && code == IWX_REMOVE_STA) {
+        if (length != 4 || !s->station || s->protect_tu) return -1;
+        s->station = false;
+        return 0;
+    }
+    if (group == IWX_MAC_CONF_GROUP && code == IWX_SESSION_PROTECTION_CMD) {
+        if (length != 24 || !s->station) return -1;
+        s->protect_tu = action == IWX_CTXT_REMOVE ? 0 : le32(p + 12);
+        return 0;
+    }
+    return 0;
+}
+
+static bool status_answered(uint8_t group, uint8_t code)
+{
+    return group == IWX_LONG_GROUP && (code == IWX_BINDING_CONTEXT_CMD || code == IWX_ADD_STA);
+}
+
 bool iwxsim_command(struct iwxsim *s, const uint8_t *b, size_t length)
 {
     uint8_t answer[468] = { 0 };
@@ -204,6 +264,18 @@ bool iwxsim_command(struct iwxsim *s, const uint8_t *b, size_t length)
     if (group == IWX_LONG_GROUP && code == IWX_SCAN_REQ_UMAC && !scan_start(s, b + IWX_CMD_HEADER, paylen)) {
         return false;
     }
+    {
+        long status = join(s, group, code, b + IWX_CMD_HEADER, paylen);
+
+        if (status < 0) {
+            s->why = "a join command out of order, or of the wrong size";
+            return false;
+        }
+        if (status_answered(group, code)) {
+            put32(answer, (uint32_t)status);
+            answer_length = 4;
+        }
+    }
     if (group == IWX_NVM_GROUP && code == IWX_NVM_GET_INFO) {
         answer_length = nvm_answer(s, answer);
     }
@@ -220,6 +292,15 @@ bool iwxsim_command(struct iwxsim *s, const uint8_t *b, size_t length)
         packet(s, 0, IWX_INIT_COMPLETE_NOTIF, 0, UNSOLICITED, NULL, 0);
     }
     return true;
+}
+
+void iwxsim_session_end(struct iwxsim *s)
+{
+    uint8_t notif[16] = { 0 };
+
+    put32(notif + 4, 1);                /* status: it ran */
+    s->protect_tu = 0;
+    packet(s, IWX_MAC_CONF_GROUP, IWX_SESSION_PROTECTION_NOTIF, 0, UNSOLICITED, notif, sizeof(notif));
 }
 
 size_t iwxsim_take(struct iwxsim *s, uint8_t out[IWXSIM_RX_BYTES])

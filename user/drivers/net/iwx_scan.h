@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "../../servers/wifi/ieee80211.h"
 #include "iwx_ctl.h"
 
 #define IWX_SCAN_CFG_CMD               0x0cu   /* long group */
@@ -52,16 +53,24 @@ struct iwx_mpdu {
  * CRC or an overrun, which the chip reports and OpenBSD drops. */
 int iwx_mpdu_read(const uint8_t *payload, uint32_t length, struct iwx_mpdu *out);
 
-/* The networks a scan heard, each once. */
+/* What a join needs from a beacon heard on `channel`. */
+void iwx_bss_from_beacon(const struct ieee80211_bss *beacon, uint8_t channel,
+                         struct iwx_join_bss *out);
+
+/* The networks heard, each once, as their last beacon described them. */
 #define IWX_HEARD_MAX 64u
 
 struct iwx_heard {
-    uint8_t  bssid[IWX_HEARD_MAX][6];
+    struct iwx_join_bss bss[IWX_HEARD_MAX];
     unsigned count;
     unsigned beacons;            /* every beacon and probe response read */
 };
 
-/* True the first time a BSSID is heard; false again, or when it is full. */
-bool iwx_heard_add(struct iwx_heard *h, const uint8_t bssid[6]);
+/* A network heard: true the first time, false again or when the list is
+ * full. Either way a known network's entry is brought up to date. */
+bool iwx_heard_add(struct iwx_heard *h, const struct iwx_join_bss *bss);
+
+/* The network with this BSSID, or NULL if it has not been heard. */
+const struct iwx_join_bss *iwx_heard_find(const struct iwx_heard *h, const uint8_t bssid[6]);
 
 #endif

@@ -395,6 +395,32 @@ the driver translates, so `station.c` does not change:
 - **W8f. Joining** (L). The translation above, then data on an `ethring.h`
   ring to `net.c`, WPA2's keys in the chip. Proved on the T14 by an
   address from the router and a page in JetSki.
+  In four parts, each walked against `iwxsim` in the gate:
+  - **W8f1.** The firmware told the network, in `iwx_auth`'s order: a PHY
+    context on the channel, a MAC context for the BSSID, the binding, the
+    station, and a session that keeps the radio there. The commands are
+    built in `iwx_join.c`, with no registers, and held byte by byte by
+    `tools/test_iwxctl.c`. **BUILT 8 December** (`testing.md` 18.1215). The
+    T14's firmware takes the PHY context at version 4 with the wide
+    channel form, so its receive chains go in RLC_CONFIG v2. The MAC
+    context's EDCA is zero until the access point gives its own, as
+    net80211's station starts. Short preamble and slot follow the
+    network's capability, and are always on at 5 GHz. The driver keeps
+    every network's beacon from its scans, and the station's
+    authentication frame names the one to join. A leave removes all five
+    in `iwx_deauth`'s order, skipping the session if the firmware has
+    already ended it. `wifid` now sends a leave after a failed join as
+    well as after a link that went down, since this radio is told the
+    network before any frame goes out.
+  - **W8f2.** The management queue and the TX command: the station's
+    authentication and association frames go out, the answers come back
+    up the ring, and a join marks the MAC context associated and sets up
+    rate scaling. `wifi join` on an open network then associates.
+  - **W8f3.** Keys: `ADD_STA_KEY` for the pairwise and group keys, and
+    EAPOL in and out, so WPA2 joins.
+  - **W8f4.** Data: the stack's `ethring.h` door on `iwx`, frames turned
+    between Ethernet and 802.11 in the driver, the data queues. A lease,
+    a ping and a page, as `x86-wifi` has over wifisim.
 - **W8g. iwxsim** (M). The chip's side of the command and notification
   protocol in software, behind `iwx.c`'s transport, as `btsim` is for
   Bluetooth: so `x86-wifi` walks W8c to W8f in the gate. The registers and

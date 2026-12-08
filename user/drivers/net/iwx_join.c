@@ -1,0 +1,216 @@
+/* Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. */
+/*
+ * The join's commands, as OpenBSD's `iwx_auth` sends them for a station
+ * on firmware without the MLD API. Every context is number 0 of colour 0.
+ */
+
+#include <string.h>
+
+#include "iwx_join.h"
+
+/* IWX_PHY_RX_CHAIN_*_POS: the valid chains, then how many idle and active. */
+#define RX_CHAIN_VALID_POS      1u
+#define RX_CHAIN_CNT_POS        10u
+#define RX_CHAIN_MIMO_CNT_POS   12u
+#define BAND_5                  0u      /* IWX_PHY_BAND_5 */
+#define BAND_24                 1u
+#define LMAC_5G                 1u      /* IWX_LMAC_5G_INDEX */
+
+#define MAC_TYPE_BSS_STA        5u      /* IWX_FW_MAC_TYPE_BSS_STA */
+#define MAC_SHORT_SLOT          (1u << 4)
+#define MAC_SHORT_PREAMBLE      (1u << 5)
+#define FILTER_ACCEPT_GRP       (1u << 2)
+#define FILTER_IN_BEACON        (1u << 6)
+#define CAP_SHORT_PREAMBLE      0x0020u
+#define CAP_SHORT_SLOT          0x0400u
+#define LISTEN_INTERVAL         10u
+
+#define STA_FAT_EN_MSK          (3u << 26)
+#define STA_MIMO_EN_MSK         (3u << 28)
+#define CTXT_INVALID            0xffffffffu
+
+/* The firmware's FIFO for each access category in net80211's order,
+ * BE, BK, VI, VO (`iwx_ac_to_tx_fifo`). */
+static const uint8_t ac_fifo[4] = { 2, 1, 3, 4 };
+
+/* `iwx_rates`' legacy rates, 500 kb/s units, at the firmware's rate
+ * indices: CCK at 0 to 3, OFDM at 4 to 15 with the MIMO entries between. */
+static const uint8_t rate_at[16] = { 2, 4, 11, 22, 12, 18, 24, 26, 36, 48, 52, 72, 78, 96, 104, 108 };
+#define FIRST_OFDM              4
+#define LAST_OFDM               15
+#define RATE_2M                 1
+#define RATE_5M                 2
+#define RATE_11M                3
+#define RATE_12M                6
+#define RATE_24M                9
+
+static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    put16(p, (uint16_t)v);
+    put16(p + 2, (uint16_t)(v >> 16));
+}
+
+static uint8_t *command(struct iwx_cmd *out, uint8_t group, uint8_t code, uint16_t length)
+{
+    memset(out, 0, sizeof(*out));
+    out->group = group;
+    out->code = code;
+    out->length = length;
+    return out->payload;
+}
+
+static bool is_5ghz(uint8_t channel) { return channel > 14u; }
+
+static uint32_t lmac(const struct iwx_ctl_facts *f, uint8_t channel)
+{
+    return is_5ghz(channel) && f->cdb ? LMAC_5G : 0u;
+}
+
+/* One chain idle and one active, as `iwx_auth` asks. */
+static uint32_t rx_chain_info(const struct iwx_ctl_facts *f, const struct iwx_nvm *n)
+{
+    return iwx_rx_chains(f, n) << RX_CHAIN_VALID_POS | 1u << RX_CHAIN_CNT_POS |
+           1u << RX_CHAIN_MIMO_CNT_POS;
+}
+
+/* struct iwx_phy_context_cmd_uhb (32 bytes), or iwx_phy_context_cmd (28)
+ * with the short channel form. The chains move to RLC_CONFIG_CMD v2. */
+void iwx_join_phy(const struct iwx_ctl_facts *f, const struct iwx_nvm *n,
+                  uint8_t channel, uint32_t action, struct iwx_cmd *out)
+{
+    uint8_t band = is_5ghz(channel) ? BAND_5 : BAND_24;
+    uint8_t *p = command(out, IWX_LONG_GROUP, IWX_PHY_CONTEXT_CMD, f->phy_uhb ? 32 : 28);
+    unsigned at = f->phy_uhb ? 16 : 12;
+
+    put32(p + 4, action);
+    if (f->phy_uhb) {
+        put32(p + 8, channel);
+        p[12] = band;
+    } else {
+        p[8] = band;
+        p[9] = channel;
+    }
+    put32(p + at, lmac(f, channel));
+    if (!f->rlc) put32(p + at + 4, rx_chain_info(f, n));
+}
+
+/* struct iwx_rlc_config_cmd, 32 bytes, for PHY context 0. */
+void iwx_join_rlc(const struct iwx_ctl_facts *f, const struct iwx_nvm *n,
+                  struct iwx_cmd *out)
+{
+    uint8_t *p = command(out, IWX_DATA_PATH_GROUP, IWX_RLC_CONFIG_CMD, 32);
+
+    out->version = 2;
+    put32(p + 4, rx_chain_info(f, n));
+}
+
+/* `iwx_ridx2rate`: the network's rate at a firmware index, with its basic bit. */
+static uint8_t bss_rate(const struct iwx_join_bss *bss, int index)
+{
+    unsigned i;
+
+    for (i = 0; i < bss->rate_count; i++) {
+        if ((bss->rates[i] & 0x7fu) == rate_at[index]) return bss->rates[i];
+    }
+    return 0;
+}
+
+/* `iwx_ack_rates`: the basic rates, and the mandatory ones below the lowest. */
+void iwx_ack_rates(const struct iwx_join_bss *bss, uint32_t *cck, uint32_t *ofdm)
+{
+    int lowest_cck = -1, lowest_ofdm = -1, i;
+
+    *cck = *ofdm = 0;
+    if (!is_5ghz(bss->channel)) {
+        for (i = 0; i < FIRST_OFDM; i++) {
+            if (!(bss_rate(bss, i) & 0x80u)) continue;
+            *cck |= 1u << i;
+            if (lowest_cck == -1) lowest_cck = i;
+        }
+    }
+    for (i = FIRST_OFDM; i <= LAST_OFDM; i++) {
+        if (!(bss_rate(bss, i) & 0x80u)) continue;
+        *ofdm |= 1u << (i - FIRST_OFDM);
+        if (lowest_ofdm == -1) lowest_ofdm = i;
+    }
+
+    if (RATE_24M < lowest_ofdm) *ofdm |= 1u << (RATE_24M - FIRST_OFDM);
+    if (RATE_12M < lowest_ofdm) *ofdm |= 1u << (RATE_12M - FIRST_OFDM);
+    *ofdm |= 1u;
+    if (RATE_11M < lowest_cck) *cck |= 1u << RATE_11M;
+    if (RATE_5M < lowest_cck) *cck |= 1u << RATE_5M;
+    if (RATE_2M < lowest_cck) *cck |= 1u << RATE_2M;
+    *cck |= 1u;
+}
+
+/*
+ * struct iwx_mac_ctx_cmd, 148 bytes: the common part, the four access
+ * categories, then the station's data at 100. EDCA is zero until the
+ * access point gives its own, as net80211's station starts.
+ */
+void iwx_join_mac(const uint8_t mac[6], const struct iwx_join_bss *bss,
+                  uint32_t action, struct iwx_cmd *out)
+{
+    uint8_t *p = command(out, IWX_LONG_GROUP, IWX_MAC_CONTEXT_CMD, 148);
+    bool short_ok = is_5ghz(bss->channel);
+    uint32_t cck, ofdm;
+    unsigned i;
+
+    put32(p + 4, action);
+    if (action == IWX_CTXT_REMOVE) return;
+
+    put32(p + 8, MAC_TYPE_BSS_STA);
+    memcpy(p + 16, mac, 6);
+    memcpy(p + 24, bss->bssid, 6);
+    iwx_ack_rates(bss, &cck, &ofdm);
+    put32(p + 32, cck);
+    put32(p + 36, ofdm);
+    if (short_ok || (bss->capability & CAP_SHORT_PREAMBLE)) put32(p + 44, MAC_SHORT_PREAMBLE);
+    if (short_ok || (bss->capability & CAP_SHORT_SLOT)) put32(p + 48, MAC_SHORT_SLOT);
+    put32(p + 52, FILTER_ACCEPT_GRP | FILTER_IN_BEACON);
+    for (i = 0; i < 4; i++) {
+        p[60 + 8u * ac_fifo[i] + 5] = (uint8_t)(1u << ac_fifo[i]);   /* fifos_mask */
+    }
+
+    put32(p + IWX_MAC_AT_STA + 16, bss->interval);              /* bi */
+    put32(p + IWX_MAC_AT_STA + 32, LISTEN_INTERVAL);
+}
+
+/* struct iwx_binding_cmd, 28 bytes. */
+void iwx_join_binding(const struct iwx_ctl_facts *f, uint8_t channel, uint32_t action,
+                      struct iwx_cmd *out)
+{
+    uint8_t *p = command(out, IWX_LONG_GROUP, IWX_BINDING_CONTEXT_CMD, 28);
+
+    put32(p + 4, action);
+    put32(p + 12, CTXT_INVALID);                                /* macs[1] and [2] */
+    put32(p + 16, CTXT_INVALID);
+    put32(p + 24, lmac(f, channel));
+}
+
+/* struct iwx_add_sta_cmd, 48 bytes, for a network without HT. */
+void iwx_join_station(const struct iwx_join_bss *bss, bool update, struct iwx_cmd *out)
+{
+    uint8_t *p = command(out, IWX_LONG_GROUP, IWX_ADD_STA, 48);
+
+    p[0] = update ? 1 : 0;
+    if (!update) memcpy(p + 8, bss->bssid, 6);
+    put32(p + 24, STA_FAT_EN_MSK | STA_MIMO_EN_MSK);           /* station_flags_msk */
+}
+
+/* struct iwx_rm_sta_cmd, 4 bytes. */
+void iwx_join_remove_station(struct iwx_cmd *out)
+{
+    command(out, IWX_LONG_GROUP, IWX_REMOVE_STA, 4);
+}
+
+/* struct iwx_session_prot_cmd, 24 bytes, for an association. */
+void iwx_join_protect(uint32_t duration, uint32_t action, struct iwx_cmd *out)
+{
+    uint8_t *p = command(out, IWX_MAC_CONF_GROUP, IWX_SESSION_PROTECTION_CMD, 24);
+
+    put32(p + 4, action);
+    put32(p + 12, duration);
+}

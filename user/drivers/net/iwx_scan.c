@@ -8,10 +8,6 @@
 
 #include "iwx_scan.h"
 
-/* IWX_FW_PHY_CFG_TX_CHAIN and _RX_CHAIN */
-#define PHY_TX_CHAIN(v)         (((v) >> 16) & 0xfu)
-#define PHY_RX_CHAIN(v)         (((v) >> 20) & 0xfu)
-
 /* IWX_UMAC_SCAN_GEN_FLAGS_V2_* */
 #define GEN_PASS_ALL            (1u << 1)
 #define GEN_NTFY_ITER_COMPLETE  (1u << 2)
@@ -73,20 +69,14 @@ static uint8_t *command(struct iwx_cmd *out, uint8_t code, uint16_t length)
     return out->payload;
 }
 
-/* `iwx_fw_valid_tx_ant` and `_rx_ant`: the file's chains, narrowed by the NVM's. */
-static uint32_t chains(uint32_t file, uint8_t nvm)
-{
-    return nvm ? file & nvm : file;
-}
-
 void iwx_scan_config(const struct iwx_ctl_facts *f, const struct iwx_nvm *n,
                      struct iwx_cmd *out)
 {
     uint8_t *p = command(out, IWX_SCAN_CFG_CMD, 12);   /* struct iwx_scan_config */
 
     if (!f->scan_cfg_v5) p[2] = 0xff;                   /* the broadcast station */
-    put32(p + 4, chains(PHY_TX_CHAIN(f->phy_sku), n->tx_chains));
-    put32(p + 8, chains(PHY_RX_CHAIN(f->phy_sku), n->rx_chains));
+    put32(p + 4, iwx_tx_chains(f, n));
+    put32(p + 8, iwx_rx_chains(f, n));
 }
 
 /* An element of `count` bytes at `at`; returns where the next one starts. */
@@ -200,15 +190,47 @@ int iwx_mpdu_read(const uint8_t *payload, uint32_t length, struct iwx_mpdu *out)
     return IWX_OK;
 }
 
-bool iwx_heard_add(struct iwx_heard *h, const uint8_t bssid[6])
+void iwx_bss_from_beacon(const struct ieee80211_bss *beacon, uint8_t channel,
+                         struct iwx_join_bss *out)
+{
+    unsigned n = beacon->rate_count < IWX_BSS_RATES_MAX ? beacon->rate_count : IWX_BSS_RATES_MAX;
+
+    memset(out, 0, sizeof(*out));
+    memcpy(out->bssid, beacon->bssid, 6);
+    out->channel = beacon->channel ? beacon->channel : channel;
+    out->interval = beacon->beacon_interval;
+    out->capability = beacon->capability;
+    memcpy(out->rates, beacon->rates, n);
+    out->rate_count = (uint8_t)n;
+}
+
+/* Where a BSSID is in the list, or `count` if it is not there. */
+static unsigned heard_at(const struct iwx_heard *h, const uint8_t bssid[6])
 {
     unsigned i;
 
+    for (i = 0; i < h->count && memcmp(h->bss[i].bssid, bssid, 6) != 0; i++) {
+    }
+    return i;
+}
+
+const struct iwx_join_bss *iwx_heard_find(const struct iwx_heard *h, const uint8_t bssid[6])
+{
+    unsigned i = heard_at(h, bssid);
+
+    return i < h->count ? &h->bss[i] : NULL;
+}
+
+bool iwx_heard_add(struct iwx_heard *h, const struct iwx_join_bss *bss)
+{
+    unsigned i = heard_at(h, bss->bssid);
+
     h->beacons++;
-    for (i = 0; i < h->count; i++) {
-        if (memcmp(h->bssid[i], bssid, 6) == 0) return false;
+    if (i < h->count) {
+        h->bss[i] = *bss;
+        return false;
     }
     if (h->count == IWX_HEARD_MAX) return false;
-    memcpy(h->bssid[h->count++], bssid, 6);
+    h->bss[h->count++] = *bss;
     return true;
 }

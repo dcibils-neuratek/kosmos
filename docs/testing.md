@@ -49896,3 +49896,44 @@ scan complete. 6 checks. The control: a tune marked done without a scan
 fails four of them.
 
 **Suites**: `x86-wifi`, `x86-wifi-intel` and `host`.
+
+## 18.1215 The firmware told the network, W8f1 (0.12.311)
+
+`iwx_join.c` builds the commands OpenBSD's `iwx_auth` sends, for the
+T14's firmware: PHY_CONTEXT_CMD at version 4 in the wide channel form
+(capability 48), RLC_CONFIG_CMD v2 with the receive chains, MAC_CONTEXT_CMD,
+BINDING_CONTEXT_CMD, ADD_STA and SESSION_PROTECTION_CMD. Their sizes were
+taken by compiling OpenBSD's own structs on the Mac: 32, 32, 148, 28, 48
+and 24 bytes. The controller has join stages after the scan's, ending at
+JOINED, and leave stages in `iwx_deauth`'s order back to READY. A binding
+and a station answer with a status word, and a bad one stops the join.
+The session is not removed again once SESSION_PROTECTION_NOTIF says it
+ended. The scan now keeps each network's beacon facts, and the
+driver joins the network the station's authentication frame names.
+`wifid` sends a leave after a failed join as well as after a link down.
+
+`iwxsim` keeps what each command told it and refuses one out of order:
+a binding before its MAC context, a station before its binding, or a
+removal while what stands on it remains.
+
+**Host**: `tools/test_iwxctl.c`, 102 checks, 42 new: the join walked in
+`iwx_auth`'s order and the leave in `iwx_deauth`'s, a second join after a
+leave, a session ended by the firmware, a refused binding and station, a
+channel the NVM refuses, firmware without RLC v2, a PHY version 5, the
+scan's beacon facts kept, and every command's bytes, the acknowledgement
+rates among them. The controls: the rate table without its MIMO entries
+fails three checks, and the session's end ignored fails one.
+
+**Guest**: `x86-wifi-intel` joins `Kosmos Open` through `iwx` and finds
+`iwx: the firmware knows the network 02:4b:4f:53:57:01 on channel 1` and,
+when the station gives up, `iwx: the firmware forgot the network`. The
+join cannot finish before W8f2, and the suite checks it does not claim to.
+9 checks. The control: an authentication frame not recognised fails two.
+
+**The gate** passed but for `x86-welcome`, which failed alone as well. Its
+test pressed the first row of What's new for the last six versions, and
+from this revision those six bring only new applications and inside
+work, so the page has no ordinary row. `tools/run_welcome.py` now goes
+back from six until the range has one (seven, today). Its failing run was
+the control. `x86-player`'s tone and `x86-usb-3`'s beeps failed under the
+gate's load and passed alone.

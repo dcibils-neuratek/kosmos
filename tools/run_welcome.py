@@ -97,6 +97,18 @@ def grouped_on_the_mac(since):
     return out.stdout.strip()
 
 
+def since_with_a_row():
+    """The version six or more back whose newer versions group into at least
+    one ordinary row, so the page has a first row to press. Six versions
+    that only brought new applications and inside work have none."""
+    for n in range(6, 60):
+        since = versions_back(n)
+        m = re.search(r"(\d+) applications, (\d+) new applications", grouped_on_the_mac(since))
+        if m and int(m.group(1)) > int(m.group(2)):
+            return since
+    return versions_back(6)
+
+
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/kosmos.elf"
     work = scratch.directory("welcome")
@@ -143,7 +155,7 @@ def main():
             f.write(WA.png(sw, sh, rgb))
 
     pages = {}
-    last_seen = versions_back(6)
+    last_seen = since_with_a_row()
     first = row = placed = None
 
     try:

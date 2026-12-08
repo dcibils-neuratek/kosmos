@@ -30,12 +30,17 @@
  * radio is ready with its address once the first scan is over. A tune
  * becomes a one-channel firmware scan whose frames go up the ring; the
  * station's probe requests are dropped, since the firmware sends its own.
- * Keys and joins are W8f's and are refused for now.
+ *
+ * **W8f1: the firmware told the network.** The station's authentication
+ * frame names the BSSID. The driver finds the network's beacon among those
+ * heard and sends `iwx_join.c`'s commands: PHY context, RLC, MAC context,
+ * binding, station and session. A leave sends their removals. The frame
+ * itself goes out with W8f2; keys and association are refused until then.
  *
  * **W8g: `opt/kosmos/iwx=simulated`.** Where there is no Intel radio, the
  * boot word puts `iwxsim.c` in the chip's place: the same commands, built
  * and answered the same way, with no registers and no DMA, so the gate
- * walks W8c and W8d on QEMU, the scan hearing `wifisim`'s networks.
+ * walks W8c to W8f1 on QEMU, the scan hearing `wifisim`'s networks.
  *
  * Every register write and its order is `iwx`'s - `iwx_start_hw`,
  * `iwx_start_fw`, `iwx_ctxt_info_init` and `iwx_intr` in `if_iwx.c` at
@@ -220,7 +225,7 @@ static struct {
     struct iwx_heard heard;
 } radio;
 
-/* The station's side: its door, its ring, and the tune it asked for. */
+/* The station's side: its door, its ring, and what it asked for. */
 static struct {
     long      door;                 /* `wifid` attaches through it */
     long      pulse;                /* /Devices/wifi, told when to look */
@@ -230,8 +235,11 @@ static struct {
     bool      announced;            /* READY published to this ring */
     bool      more;                 /* frames up since the last pulse */
     uint8_t   pending;              /* a channel asked for, not yet scanned */
-    bool      said_join;            /* a key or a join refused, said once */
-} station = { -1, -1, NULL, -1, 0, false, false, 0, false };
+    bool      join_pending;         /* an authentication frame named a network */
+    uint8_t   join_bssid[6];
+    bool      leave_pending;
+    bool      said_keys;            /* a key or an association refused, said once */
+} station = { .door = -1, .pulse = -1, .ring_cap = -1 };
 
 static struct iwx_firmware firmware;
 static uint8_t context[IWX_CONTEXT_INFO_BYTES];
@@ -753,25 +761,31 @@ static void station_up(const struct iwx_mpdu *m)
     station.more = true;
 }
 
-/* A frame the chip heard. During the station's scan it goes up the ring;
- * during the driver's own, a beacon's network is logged the first time. */
+/* A frame the chip heard. A beacon's network is kept for a join. During
+ * the station's scan the frame goes up the ring; during the driver's own,
+ * a network is logged the first time. */
 static void heard(const struct iwx_rx_packet_view *v)
 {
     struct iwx_mpdu m;
     struct ieee80211_bss bss;
+    struct iwx_join_bss known;
     struct say_line line;
     char name[IEEE80211_SSID_MAX + 1];
+    bool first = false;
     unsigned i;
 
     if (iwx_mpdu_read(v->payload, v->payload_length, &m) != IWX_OK) {
         return;
     }
+    if (ieee80211_parse_beacon(m.frame, m.length, m.rssi, &bss) == IEEE80211_OK) {
+        iwx_bss_from_beacon(&bss, m.channel, &known);
+        first = iwx_heard_add(&radio.heard, &known);
+    }
     if (radio.ctl.scan_channel != 0) {
         station_up(&m);
         return;
     }
-    if (ieee80211_parse_beacon(m.frame, m.length, m.rssi, &bss) != IEEE80211_OK ||
-        !iwx_heard_add(&radio.heard, bss.bssid)) {
+    if (!first) {
         return;
     }
 
@@ -916,19 +930,82 @@ static void station_tune(void)
     station_finish(station.ring, WIFI_DOWN_TUNE, 0);
 }
 
+static void say_network(const char *what, const struct iwx_join_bss *bss)
+{
+    struct say_line line;
+
+    say_begin(&line);
+    say_text(&line, what);
+    say_mac(&line, bss->bssid);
+    say_text(&line, " on channel ");
+    say_dec(&line, bss->channel);
+    say_send(console, &line);
+}
+
+/*
+ * What the station asked for, once the chip can do it. Joined, a leave
+ * undoes the join and a tune to its channel is already done. Ready, a
+ * join comes before a tune, so a tune to the network's channel finds it
+ * joined.
+ */
+static void station_work(void)
+{
+    const struct iwx_join_bss *bss;
+
+    if (station.ring == NULL) {
+        return;
+    }
+    if (radio.ctl.stage == IWX_CTL_JOINED) {
+        if (station.leave_pending) {
+            station.leave_pending = false;
+            (void)iwx_ctl_leave(&radio.ctl);
+        } else if (station.pending == radio.ctl.bss.channel) {
+            station.pending = 0;
+            station.ring->channel = radio.ctl.bss.channel;
+            station_finish(station.ring, WIFI_DOWN_TUNE, 0);
+        }
+        return;
+    }
+    if (radio.ctl.stage != IWX_CTL_READY) {
+        return;
+    }
+    station.leave_pending = false;
+    if (station.join_pending) {
+        station.join_pending = false;
+        bss = iwx_heard_find(&radio.heard, station.join_bssid);
+        if (bss != NULL && iwx_ctl_join(&radio.ctl, radio.mac, bss)) {
+            return;
+        }
+        say(console, "iwx: asked to join a network no scan heard, or on a channel the NVM refuses");
+    }
+    station_tune();
+}
+
 /*
  * What a new stage asks of the driver: ready, logged and a scan started;
- * the first scan done, logged; then a tune the station is waiting on.
- * False when the controller failed.
+ * the first scan done, logged; then what the station is waiting on. A
+ * join and its undoing are logged. False when the controller failed.
  */
 static bool on_stage(enum iwx_ctl_stage stage)
 {
+    static bool joined;
+
     if (stage == IWX_CTL_FAILED) {
         say_stop(radio.ctl.why);
         return false;
     }
+    if (stage == IWX_CTL_JOINED) {
+        joined = true;
+        say_network("iwx: the firmware knows the network ", &radio.ctl.bss);
+        station_work();
+        return true;
+    }
     if (stage != IWX_CTL_READY) {
         return true;
+    }
+    if (joined) {
+        joined = false;
+        say_network("iwx: the firmware forgot the network ", &radio.ctl.bss);
     }
     if (radio.ctl.scans == 0) {
         say_ready();
@@ -942,7 +1019,7 @@ static bool on_stage(enum iwx_ctl_stage stage)
     if (radio.ctl.scans == 1 && radio.ctl.scan_channel == 0) {
         say_scanned();
     }
-    station_tune();
+    station_work();
     return true;
 }
 
@@ -970,11 +1047,23 @@ static void station_announce(void)
     }
 }
 
+/* An authentication frame's BSSID, its third address. */
+static bool authentication_to(const uint8_t *frame, uint32_t length, uint8_t bssid[6])
+{
+    if (length < 24u || frame[0] != 0xb0u) {
+        return false;
+    }
+    memcpy(bssid, frame + 16, 6);
+    return true;
+}
+
 /*
  * `wifid`'s requests, in its order. A tune is scanned when the chip is
- * free, a later tune replacing one not yet begun. A frame is dropped: before
- * a join they are probe requests, and the firmware sends its own. A key or
- * a join waits for W8f and is refused.
+ * free, a later tune replacing one not yet begun. A frame is dropped: the
+ * firmware sends its own probes, and frames for a join go out with W8f2.
+ * An authentication frame tells the firmware the network first, and a
+ * leave makes it forget. A key or an association waits for W8f2 and is
+ * refused.
  */
 static void station_take(void)
 {
@@ -1001,20 +1090,27 @@ static void station_take(void)
             station.pending = (uint8_t)tune.channel;
             break;
         case WIFI_DOWN_FRAME:
+            if (authentication_to(wifi_ring_down(r, read), slot->length, station.join_bssid)) {
+                station.join_pending = true;
+            }
+            station_finish(r, slot->kind, 0);
+            break;
         case WIFI_DOWN_LEAVE:
+            station.join_pending = false;
+            station.leave_pending = true;
             station_finish(r, slot->kind, 0);
             break;
         default:
-            if (!station.said_join) {
-                station.said_join = true;
-                say(console, "iwx: keys and joining are W8f's; refused for now");
+            if (!station.said_keys) {
+                station.said_keys = true;
+                say(console, "iwx: keys and associating are W8f2's; refused for now");
             }
             station_finish(r, slot->kind, -1);
             break;
         }
         wifi_ring_publish(&r->down_read, read + 1u);
     }
-    station_tune();
+    station_work();
 }
 
 /* WIFI_RADIO_OP_ATTACH: the station's ring mapped, checked and kept. A

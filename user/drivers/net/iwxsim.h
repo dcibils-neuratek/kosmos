@@ -12,6 +12,10 @@
  * is walked one channel a step (`iwxsim_step`): the channel tuned, a passive
  * dwell of time passed, and every frame heard written back as the chip's
  * RX_MPDU packet, then the scan's two completion notifications.
+ *
+ * A join's commands (W8f1) are kept as the firmware would hold them, in
+ * the order it needs them: a binding before its MAC context, or a station
+ * before its binding, is refused.
  */
 
 #include <stdbool.h>
@@ -36,6 +40,18 @@ struct iwxsim {
     uint8_t  soc_flags;                 /* what SOC_CONFIGURATION said */
     uint32_t tx_ant;                    /* what TX_ANT_CONFIGURATION said */
     uint32_t scan_tx, scan_rx;          /* what SCAN_CFG_CMD said */
+    uint8_t  refuse_status;             /* a binding or station answered with a bad status */
+
+    /* What the join told it. */
+    uint8_t  phy_channel;               /* PHY context 0's, 0 when none */
+    uint32_t rlc_chains;                /* RLC_CONFIG's receive chain word */
+    bool     mac_added;
+    uint8_t  node[6], bssid[6];         /* MAC context 0's addresses */
+    uint32_t mac_filter;
+    bool     bound;
+    bool     station;
+    uint8_t  station_addr[6];
+    uint32_t protect_tu;                /* the session's, 0 when none */
 
     /* The scan request being walked. */
     bool     scanning;
@@ -63,6 +79,9 @@ bool iwxsim_command(struct iwxsim *s, const uint8_t *bytes, size_t length);
 /* Time passing: the next channel of a scan, or its end. False when no scan
  * is being walked. */
 bool iwxsim_step(struct iwxsim *s);
+
+/* The association's session over, and SESSION_PROTECTION_NOTIF saying so. */
+void iwxsim_session_end(struct iwxsim *s);
 
 /* The receive buffer's packets, ended as the chip ends them, and emptied. */
 size_t iwxsim_take(struct iwxsim *s, uint8_t out[IWXSIM_RX_BYTES]);

@@ -34,8 +34,11 @@ the real ones; only the air is pretended.
 the AX201's driver through `wifiring.h` as it drives a Realtek dongle's.
 `wifid` names the radio by its ids and address, `iwx` says the station
 attached, and `wifi scan` hears wifisim's three networks through the
-driver's one-channel firmware scans. A join is W8f's, and the driver
-refuses it, which `wifi join` reports.
+driver's one-channel firmware scans. `wifi join` then tells the firmware
+the network (W8f1): its authentication frame names the BSSID, and `iwx`
+adds the PHY and MAC contexts, the binding, the station and the session.
+The frame itself goes out with W8f2, so the join ends without an answer
+and the firmware is told to forget the network.
 
 **`--window` is the person's side** (`docs/wifi.md` W9a, drawn in
 `docs/wifi.html`), on a boot of the desktop with Telnet and the simulated
@@ -602,6 +605,10 @@ def intel_main():
         check("wifi: 3 networks heard" in said,
               "the scan through iwx did not end with three networks:\n" + said[-600:])
 
+        said = run('wifi join "Kosmos Open"', "kosmos> ", 40)
+        check("wifi: " in said and "joined" not in said.replace("not joined", ""),
+              "a join through iwx said it joined before W8f2:\n" + said[-800:])
+
         said = run("log wifid", "kosmos> ")
         check("wifid: a radio, 8086:02f0, 02:4b:4f:53:4d:53" in said,
               "wifid did not take the Intel radio:\n" + said[-800:])
@@ -609,6 +616,10 @@ def intel_main():
         check("iwx: the Wi-Fi station attached" in said
               and "iwx: scan complete, 3 networks from 3 beacons" in said,
               "the driver did not take the station:\n" + said[-800:])
+        check("iwx: the firmware knows the network 02:4b:4f:53:57:01 on channel 1" in said,
+              "the join did not tell the firmware the network:\n" + said[-800:])
+        check("iwx: the firmware forgot the network 02:4b:4f:53:57:01 on channel 1" in said,
+              "the station's leave did not undo the join:\n" + said[-800:])
     finally:
         guest.close()
 
