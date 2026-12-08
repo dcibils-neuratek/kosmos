@@ -1,3 +1,7 @@
+0.12.315  8 December 2026
+inside Wi-Fi: Data over the Intel radio
+    Once joined on the ThinkPad's Intel card, the network stack now uses it: an address from the router, pings and pages all go through the card. It has been proved against the simulated card; the ThinkPad itself comes next.
+
 0.12.314  8 December 2026
 inside Wi-Fi: Networks with a password join on the Intel radio
     Joining a WPA2 network on the ThinkPad's Intel card now finishes: the handshake goes through the card, and the card holds the keys and encrypts and decrypts itself. Data over the card comes next.

@@ -7742,15 +7742,18 @@ if role == ROLE_INIT then
   -- **An Intel Wi-Fi radio** (`docs/wifi.md` W8): the T14's AX201. Gone at
   -- once on a machine without one; with one, W8b brings it as far as its
   -- firmware saying it is alive, in `log iwx`. With `opt/kosmos/wifi=intel`
-  -- it is handed the station's door and `/Devices/wifi` (W8e), and the USB
-  -- driver is handed endpoints nobody uses in their place.
+  -- it is handed the station's door, `/Devices/wifi` (W8e) and a wire the
+  -- network stack takes (W8f4), and the USB driver is handed endpoints
+  -- nobody uses in their place.
   --
   RADIO.usb_radio = RADIO.wifi == "intel" and sys.endpoint() or RADIO.wifi_radio
   RADIO.usb_door = RADIO.wifi == "intel" and sys.endpoint() or RADIO.wifi_door
+  RADIO.iwx_frames = RADIO.wifi == "intel" and sys.endpoint() or nil
   do
     local _, err = spawned("the Intel Wi-Fi driver", 41, -- ROLE_IWX in main.c
-                           RADIO.wifi == "intel" and { CONSOLE_EP, RADIO.wifi_radio, RADIO.wifi_door }
-                                                  or { CONSOLE_EP }, SPAWN_DEVICES)
+                           RADIO.wifi == "intel"
+                             and { CONSOLE_EP, RADIO.wifi_radio, RADIO.wifi_door, RADIO.iwx_frames }
+                             or { CONSOLE_EP }, SPAWN_DEVICES)
 
     if err then line("init: no Intel Wi-Fi driver: " .. tostring(err)) end
   end
@@ -7864,8 +7867,10 @@ if role == ROLE_INIT then
   if ether_driver then wires[#wires + 1] = PCI_FRAMES_EP end
   if usb_driver then wires[#wires + 1] = FRAMES_EP end
   -- The radio last: wired is preferred, and the first wire present wins.
-  -- Only wifisim's: a real radio is the USB driver's, on `FRAMES_EP`.
+  -- wifisim's, or the Intel radio's; a USB radio is the USB driver's, on
+  -- `FRAMES_EP`.
   if RADIO.wifi == "simulated" then wires[#wires + 1] = RADIO.wifi_frames end
+  if RADIO.iwx_frames then wires[#wires + 1] = RADIO.iwx_frames end
 
   local net = start("the network stack", ROLE_NET, wires, SPAWN_NET, true)
 

@@ -82,6 +82,8 @@
 #include "iwxsim.h"
 #include "servers/wifi/ieee80211.h"
 #include "ended.h"
+#include "ethproto.h"
+#include "ethring.h"
 #include "wifiring.h"
 
 /*------------------------------------------------------------------ registers
@@ -763,7 +765,24 @@ static void say_mac(struct say_line *line, const uint8_t mac[6])
     }
 }
 
+/* The network stack's side (W8f4): its wire, the ring it attached, and
+ * frames turned between Ethernet and 802.11. */
+static struct {
+    long      door;
+    struct eth_ring *ring;
+    long      ring_cap;
+    bool      up;                   /* the station said the link is up */
+    uint16_t  sequence;             /* the next data frame's */
+    uint8_t   ether[ETH_RING_SLOT];
+    uint8_t   frame[WIFI_RING_SLOT];
+} wire = { .door = -1, .ring_cap = -1 };
+
+/* LLC and SNAP with EAPOL's ethertype, 888Eh. */
+static const uint8_t LLC_EAPOL[8] = { 0xaa, 0xaa, 0x03, 0x00, 0x00, 0x00, 0x88, 0x8e };
+
 static void station_work(void);
+static void wire_drain(void);
+static void wire_link(bool up);
 static void station_take(void);
 static void station_keyed(void);
 
@@ -796,7 +815,9 @@ static void tx_reset(void)
 
 /*
  * An 802.11 frame onto the management queue (`iwx_tx`): its head, body,
- * TFD and byte count written, then the write index moved. A data frame is
+ * TFD and byte count written, then the write index moved. A management
+ * frame goes at the network's lowest basic rate, and once associated a
+ * data frame's rate is the firmware's rate scaling's. A data frame is
  * protected once the firmware holds the pairwise key. False for a frame
  * with no header, one too long, or a full queue.
  */
@@ -811,13 +832,16 @@ static bool tx_send(const uint8_t *frame, uint32_t length)
     uint32_t body;
     uint16_t entry;
     size_t head;
+    bool data;
 
     if (header == 0 || length - header > IWX_TX_BODY_MAX || next == radio.tx_tail) {
         return false;
     }
     body = length - header;
-    head = iwx_tx_head(frame, length, header, iwx_tx_rate(&radio.ctl.bss),
-                       radio.ctl.pairwise_key && (frame[0] & 0x0cu) == 0x08u, (uint8_t)slot,
+    data = (frame[0] & 0x0cu) == 0x08u;
+    head = iwx_tx_head(frame, length, header,
+                       data && radio.ctl.stage >= IWX_CTL_ASSOCIATED ? 0 : iwx_tx_rate(&radio.ctl.bss),
+                       radio.ctl.pairwise_key && data, (uint8_t)slot,
                        (uint8_t *)(radio.tx.mem + head_at));
     memcpy((void *)(radio.tx.mem + body_at), frame + header, body);
     iwx_tx_tfd(tx_bus(head_at), head, tx_bus(body_at), body, tfd);
@@ -855,19 +879,18 @@ static void tx_done(const struct iwx_rx_packet_view *v)
         say_send(console, &line);
     }
     station_work();
+    wire_drain();
 }
 
-/* One frame into the station's `up`, opened, with its channel and signal;
- * counted as dropped when the ring has no room. */
-static void station_up(const struct iwx_mpdu *m)
+/* One frame into the station's `up`, with the channel and signal it was
+ * heard at; counted as dropped when the ring has no room. */
+static void station_up(const uint8_t *frame, unsigned length, const struct iwx_mpdu *m)
 {
-    unsigned length = iwx_rx_open(m, &station.keys, station.opened, sizeof(station.opened));
-
     struct wifi_ring *r = station.ring;
     struct wifi_slot *slot;
     uint32_t write, read;
 
-    if (r == NULL || !station.announced || length == 0) {
+    if (r == NULL || !station.announced) {
         return;
     }
     write = r->up_write;
@@ -876,7 +899,7 @@ static void station_up(const struct iwx_mpdu *m)
         r->up_dropped++;
         return;
     }
-    memcpy(wifi_ring_up(r, write), station.opened, length);
+    memcpy(wifi_ring_up(r, write), frame, length);
     slot = &r->up_slot[write % WIFI_RING_SLOTS];
     slot->length = length;
     slot->kind = WIFI_UP_FRAME;
@@ -884,6 +907,54 @@ static void station_up(const struct iwx_mpdu *m)
     slot->rssi = (int8_t)(m->rssi < -128 ? -128 : m->rssi);
     wifi_ring_publish(&r->up_write, write + 1u);
     station.more = true;
+}
+
+/* A data frame for the stack, as Ethernet, into its ring and a wake. */
+static void wire_to_stack(const uint8_t *frame, unsigned length)
+{
+    unsigned n = 0;
+    uint32_t write, read;
+
+    if (wire.ring == NULL || !wire.up ||
+        ieee80211_to_ethernet(wire.ether, sizeof(wire.ether), frame, length, &n) != IEEE80211_OK ||
+        n < 14u) {
+        return;
+    }
+    write = wire.ring->in_write;
+    read = eth_ring_acquire(&wire.ring->in_read);
+    if (eth_ring_space(write, read) == 0) {
+        return;
+    }
+    memcpy(eth_ring_in(wire.ring, write), wire.ether, n);
+    wire.ring->in_length[write % ETH_RING_SLOTS] = n;
+    eth_ring_publish(&wire.ring->in_write, write + 1u);
+    (void)kosmos_net_wake();
+}
+
+/*
+ * A heard frame, opened, to whoever it is for: management frames and
+ * EAPOL to the station, every other data frame to the stack. A data frame
+ * in the clear once the pairwise key is held is dropped, since a network
+ * that encrypts does not send in the clear.
+ */
+static void route(const struct iwx_mpdu *m)
+{
+    uint8_t *f = station.opened;
+    unsigned n = iwx_rx_open(m, &station.keys, f, sizeof(station.opened)), header;
+
+    if (n == 0) {
+        return;
+    }
+    if ((f[0] & 0x0cu) == 0x08u) {
+        header = iwx_tx_header_length(f, n);
+        if (header == 0 || n < header + sizeof(LLC_EAPOL) ||
+            memcmp(f + header, LLC_EAPOL, sizeof(LLC_EAPOL)) != 0) {
+            if (!(m->frame[1] & IEEE80211_FC_PROTECTED) && station.keys.pairwise.set) return;
+            wire_to_stack(f, n);
+            return;
+        }
+    }
+    station_up(f, n, m);
 }
 
 /* A frame the chip heard. A beacon's network is kept for a join. During
@@ -910,7 +981,7 @@ static void heard(const struct iwx_rx_packet_view *v)
         first = iwx_heard_add(&radio.heard, &known);
     }
     if (radio.ctl.scan_channel != 0 || knows_network()) {
-        station_up(&m);
+        route(&m);
         if (radio.ctl.stage == IWX_CTL_JOINED &&
             ieee80211_parse_assoc_resp(m.frame, m.length, &answer) == IEEE80211_OK &&
             answer.status == 0 && answer.aid != 0 &&
@@ -1325,6 +1396,7 @@ static void station_take(void)
                 break;
             }
             if (radio.ctl.stage == IWX_CTL_JOINED) station.aid = join.aid;
+            wire_link(true);
             station_finish(r, slot->kind, 0);
             break;
         case WIFI_DOWN_LEAVE:
@@ -1332,6 +1404,7 @@ static void station_take(void)
             station.aid = 0;
             station.leave_pending = true;
             memset(&station.keys, 0, sizeof(station.keys));
+            wire_link(false);
             station_finish(r, slot->kind, 0);
             break;
         default:
@@ -1400,6 +1473,109 @@ static void station_attach(const struct message *msg, uint64_t sender, long cap)
 
 /* The door's turn, every pass: requests answered, the ring's requests
  * taken, the radio announced, and the station told of frames heard. */
+/* The link the stack sees: up from the station's join to its leave. */
+static void wire_link(bool up)
+{
+    wire.up = up;
+    if (wire.ring != NULL) wire.ring->link = up ? ETH_LINK_UP : ETH_LINK_DOWN;
+}
+
+/*
+ * What the stack put in `out`, each Ethernet frame made a data frame to
+ * the access point and sent, while the queue has room; the rest wait for
+ * a slot. Before the link is up a frame has nowhere to go and is stepped
+ * over.
+ */
+static void wire_drain(void)
+{
+    uint32_t read, write;
+
+    if (wire.ring == NULL) {
+        return;
+    }
+    read = wire.ring->out_read;
+    write = eth_ring_acquire(&wire.ring->out_write);
+    while (eth_ring_ready(write, read) > 0) {
+        uint32_t length = wire.ring->out_length[read % ETH_RING_SLOTS];
+        unsigned n;
+
+        if (wire.up && length >= 14u && length <= ETH_RING_SLOT) {
+            if ((radio.tx_cur + 1u) % IWX_TX_SLOTS == radio.tx_tail) break;
+            n = ieee80211_from_ethernet(wire.frame, sizeof(wire.frame), eth_ring_out(wire.ring, read),
+                                        length, radio.ctl.bss.bssid, wire.sequence);
+            if (n != 0 && tx_send(wire.frame, n)) wire.sequence = (wire.sequence + 1u) & 0xfffu;
+        }
+        read++;
+    }
+    eth_ring_publish(&wire.ring->out_read, read);
+}
+
+/* The stack's request on the wire: an attach takes its ring, letting go
+ * of one held before, and a send drains it. The radio is an adapter once
+ * its first scan is done, joined or not. */
+static void wire_answer(const struct message *msg, uint64_t sender, long cap)
+{
+    struct eth_request req;
+    struct eth_reply rep;
+    struct message out;
+    long at;
+
+    memset(&req, 0, sizeof(req));
+    memset(&rep, 0, sizeof(rep));
+    if (msg->length >= sizeof(req)) memcpy(&req, msg->data, sizeof(req));
+    else rep.error = ETH_ERR_BAD_OP;
+    if (rep.error == ETH_OK && radio.ctl.scans == 0) rep.error = ETH_ERR_NO_ADAPTER;
+
+    if (rep.error == ETH_OK && req.op == ETH_OP_ATTACH) {
+        at = cap < 0 ? -1 : kosmos_mem_map(cap);
+        if (at < 0 || !eth_ring_valid((struct eth_ring *)(uintptr_t)at)) {
+            if (at >= 0) (void)kosmos_share_unmap((unsigned long)at, (ETH_RING_REGION + 4095u) / 4096u);
+            rep.error = ETH_ERR_NO_RING;
+        } else {
+            if (wire.ring != NULL &&
+                kosmos_share_unmap((unsigned long)(uintptr_t)wire.ring,
+                                   (ETH_RING_REGION + 4095u) / 4096u) == 0) {
+                (void)kosmos_cap_drop(wire.ring_cap);
+            }
+            wire.ring = (struct eth_ring *)(uintptr_t)at;
+            wire.ring_cap = cap;
+            cap = -1;
+            wire_link(wire.up);
+            say(console, "iwx: the network stack has the radio");
+        }
+    } else if (rep.error == ETH_OK && req.op == ETH_OP_SEND) {
+        if (wire.ring == NULL) rep.error = ETH_ERR_NO_RING;
+        else wire_drain();
+    } else if (rep.error == ETH_OK) {
+        rep.error = ETH_ERR_BAD_OP;
+    }
+    if (rep.error == ETH_OK) {
+        rep.present = 1;
+        rep.mtu = 1514u;
+        rep.kind = ETH_KIND_RADIO;
+        memcpy(rep.mac, radio.mac, sizeof(rep.mac));
+    }
+    /* A ring not taken is not kept: the stack asks every second while it
+     * has no wire, and each ask brings the capability again. */
+    if (cap >= 0) (void)kosmos_cap_drop(cap);
+
+    memset(&out, 0, sizeof(out));
+    out.tag = msg->tag;
+    out.length = sizeof(rep);
+    memcpy(out.data, &rep, sizeof(rep));
+    (void)kosmos_reply(sender, &out);
+}
+
+static void wire_serve(void)
+{
+    struct message msg;
+    uint64_t sender = 0;
+
+    while (wire.door >= 0 && kosmos_receive(wire.door, &msg, &sender, 1, 0) == 0) {
+        wire_answer(&msg, sender, msg.cap_plus_one > 0 ? (long)msg.cap_plus_one - 1 : -1);
+    }
+}
+
 static void station_serve(void)
 {
     struct message msg;
@@ -1423,6 +1599,7 @@ static void station_serve(void)
         station.more = false;
         (void)kosmos_pulse(station.pulse, WIFI_PULSE_MORE, 1);
     }
+    wire_serve();
 }
 
 /* The next command of the sequence onto the command queue, if one is due:
@@ -1694,10 +1871,11 @@ static void clocks(void)
 /*
  * **The driver**: false at once when this machine has no Intel radio, and
  * otherwise never returns once the firmware has been started. `door` and
- * `station` are the Wi-Fi station's door to it and `/Devices/wifi`, or -1
- * when the boot word gave the station another radio.
+ * `station` are the Wi-Fi station's door to it and `/Devices/wifi`, and
+ * `frames` the network stack's wire, or -1 when the boot word gave the
+ * station another radio.
  */
-bool iwx_server(long console_cap, long door, long station_door)
+bool iwx_server(long console_cap, long door, long station_door, long frames)
 {
     struct dev_info dev;
     const uint8_t *file;
@@ -1709,6 +1887,7 @@ bool iwx_server(long console_cap, long door, long station_door)
     console = console_cap;
     station.door = door;
     station.pulse = station_door;
+    wire.door = frames;
     radio.irq = -1;
     clocks();
 

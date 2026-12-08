@@ -7,11 +7,32 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-05, at 0.12.278; pushed to 0.12.247, 0.12.248 to 0.12.278 not yet.
+Last updated: 2026-12-08, at 0.12.315; pushed to 0.12.305, 0.12.306 to 0.12.315 not yet.
 
 ---
 
 ## Where it is
+
+**8 December 2026: the T14's Intel radio, W8c to W8f4** (`wifi.md` W8).
+`iwx` drives the AX201 through the whole of a join, proved against
+`iwxsim` and `wifisim` in `x86-wifi-intel` (21 checks):
+
+- **W8c, W8g, W8d, W8e** (0.12.307-0.12.310): the AX201 as a controller,
+  its simulator, the firmware's scan, and the radio's
+  door, so `wifid` drives the AX201 as it drives a Realtek dongle.
+- **W8f1, W8f2a, W8f2b** (0.12.311-0.12.313): the firmware told the
+  network, the management queue and the TX command, and the association,
+  so an open network joins.
+- **W8f3** (0.12.314): keys with SEC_KEY_CMD, EAPOL through the queue,
+  protected sends and frames opened with a replay check, so WPA2 joins.
+- **W8f4** (0.12.315): the stack's wire on `iwx`, so a lease, a ping and
+  a page come over the radio.
+
+**Next**: a stick for the T14 to prove it on the AX201 itself - `wifi
+scan`, a join, a page in JetSki - built from the T14's stable layout and
+handed over by the rules in CLAUDE.md. Bluetooth's B5 and B6 are built
+(0.12.306); B3 waits on the T14 as well. Nothing has been pushed since
+0.12.305: `make prepush` before the next push.
 
 **5 December 2026: Astra's plan, A1 to A6 but motion** (`astra.md` 6).
 Since 0.12.257, in order:

@@ -462,8 +462,23 @@ the driver translates, so `station.c` does not change:
     clear under a pairwise key, and hands an opened frame back with
     the packet number `wifisim` now keeps.
   - **W8f4.** Data: the stack's `ethring.h` door on `iwx`, frames turned
-    between Ethernet and 802.11 in the driver, the data queues. A lease,
-    a ping and a page, as `x86-wifi` has over wifisim.
+    between Ethernet and 802.11 in the driver. A lease, a ping and a
+    page, as `x86-wifi` has over wifisim. **BUILT 8 December**
+    (`testing.md` 18.1219). Init hands `iwx` a fourth endpoint under
+    `wifi=intel`, a wire, and gives the stack that wire last of its
+    three. `iwx` answers ATTACH and SEND on it as `e1000` does, and the
+    link is up from the station's JOIN to its LEAVE. A heard data frame
+    other than EAPOL goes to the stack as Ethernet
+    (`ieee80211_to_ethernet`), and one in the clear once the pairwise
+    key is held is dropped. The stack's frames become data frames to the
+    access point (`ieee80211_from_ethernet`) with the driver's own
+    sequence numbers, which mac80211 and not the firmware gives a frame
+    without QoS, and go on the one queue OpenBSD sends every frame
+    without QoS on. Once associated a data frame's rate is left to the
+    firmware's rate scaling. The QoS data queues, and aggregation, are
+    not written: the station does not ask for WMM. `iwxsim` now lets a
+    group frame in by its transmitter, since a frame from the
+    distribution system carries its source in the third address.
 - **W8g. iwxsim** (M). The chip's side of the command and notification
   protocol in software, behind `iwx.c`'s transport, as `btsim` is for
   Bluetooth: so `x86-wifi` walks W8c to W8f in the gate. The registers and

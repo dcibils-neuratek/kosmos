@@ -50063,3 +50063,31 @@ which failed the check on the keys.
 `x86-player` passed run again alone; `x86-film-load` failed twice more
 alone and passed once, its input dry once in four seconds, the flake the
 roadmap already wants steadied.
+
+## 18.1219 Data over the Intel radio, W8f4 (0.12.315)
+
+Under `opt/kosmos/wifi=intel` init hands `iwx` a fourth endpoint, the
+network stack's wire, and the stack takes it as its third. `iwx` serves
+`ethproto.h` on it as `e1000` does: an attach maps the stack's ring and
+lets go of one held before, a send drains `out`. The link is up from the
+station's JOIN to its LEAVE. Heard frames are routed after `iwx_rx_open`:
+management and EAPOL to `wifid`, any other data frame to the stack as
+Ethernet. The stack's frames become data frames with the driver's
+sequence numbers, sent at the firmware's rate once associated. `iwxsim`
+let a group frame in only when its third address was the BSSID, which a
+frame from the distribution system never has; it now goes by the
+transmitter.
+
+**Guest**: `x86-wifi-intel`, 21 checks, 4 new: after the WPA2 join the
+driver says the stack has the radio, DHCP leases 10.77.0.2, `ping
+10.77.0.1` is answered and `fetch http://10.77.0.1/` brings the page.
+The control: no heard frame given to the stack fails the lease, the ping
+and the page. It also showed the ping check passing with no answer, since
+`ping` said "this machine has no address yet" and the check only looked
+for the words "timed out" and "no answer"; both suites' ping checks now
+look for an answer's line.
+
+**The gate** ran every suite, since init changed: 221 of 223 in 20:33.
+`x86-clipboard-3` failed under the others' load and passed run again
+alone; `x86-film-load` ran dry once, the flake the roadmap already wants
+steadied.

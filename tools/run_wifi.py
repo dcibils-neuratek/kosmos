@@ -171,8 +171,7 @@ def main():
               "no lease over Wi-Fi:\n" + guest.seen[-1200:])
 
         said = run("ping 10.77.0.1 2", "kosmos> ", 40)
-        check(re.search(r"10\.77\.0\.1", said) and "timed out" not in said
-              and "no answer" not in said,
+        check("bytes from 10.77.0.1:" in said,
               "the router did not answer a ping:\n" + said[-600:])
 
         said = run("fetch http://10.77.0.1/", "kosmos> ", 40)
@@ -622,6 +621,24 @@ def intel_main():
         check("iwx: the firmware holds the pairwise key" in guest.seen
               and re.search(r"iwx: the firmware holds group key [12]", guest.seen),
               "the firmware was not given both keys:\n" + guest.seen[-1200:])
+
+        # Data (W8f4): the stack takes the radio's wire, asks DHCP through
+        # it, and pings and fetches across it.
+        end = time.monotonic() + 30
+        lease = "net: an address from DHCP: 10.77.0.2 mask 255.255.255.0, router 10.77.0.1"
+        while time.monotonic() < end and lease not in guest.seen:
+            time.sleep(0.3)
+            guest._read_available()
+        check("iwx: the network stack has the radio" in guest.seen,
+              "the stack never attached to the Intel radio:\n" + guest.seen[-1200:])
+        check(lease in guest.seen, "no lease over the Intel radio:\n" + guest.seen[-1200:])
+        said = run("ping 10.77.0.1 2", "kosmos> ", 40)
+        check("bytes from 10.77.0.1:" in said,
+              "the router did not answer a ping over the Intel radio:\n" + said[-600:])
+        said = run("fetch http://10.77.0.1/", "kosmos> ", 40)
+        check("Hello from Kosmos Wi-Fi" in said,
+              "the page did not come over the Intel radio:\n" + said[-800:])
+
         said = run("wifi leave", "iwx: the firmware forgot the network 02:4b:4f:53:57:02", 15)
         check("wifi: not joined: left" in said,
               "leaving WPA2 over iwx did not undo the join, keys first:\n" + said[-800:])
@@ -654,7 +671,7 @@ def intel_main():
         print("FAIL: %d of %d checks on the Intel radio's door" % (len(failed), checks))
         return 1
     print("PASS: %d checks on the Intel radio's door (wifid over iwx and iwxsim; "
-          "wifi scan hears wifisim's three networks; open and WPA2 joins)" % checks)
+          "wifi scan hears wifisim's three networks; open and WPA2 joins; a lease, a ping and a page)" % checks)
     return 0
 
 

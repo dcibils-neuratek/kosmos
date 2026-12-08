@@ -183,8 +183,11 @@ Control-click on a link never built.
   finishes over the AX201. **W8f3 BUILT, 8 December** (`testing.md`
   18.1218): WPA2's keys in the chip with SEC_KEY_CMD and EAPOL through
   the management queue, so `wifi join "Kosmos WPA2"` finishes over the
-  AX201. **NEXT**: W8f4, data on the stack's `ethring.h` door - a lease,
-  a ping and a page over the Intel radio.
+  AX201. **W8f4 BUILT, 8 December** (`testing.md` 18.1219): the stack's
+  `ethring.h` door on `iwx`, so a lease, a ping and a page come over the
+  Intel radio in the gate. **NEXT**: a stick for the T14 to prove W8c-W8f
+  on the AX201 itself (`wifi scan`, then a join and a page in JetSki),
+  and the QoS data queues when the station asks for WMM.
   **B5's rest and B6 BUILT, 8 December** (`testing.md` 18.1210): a
   Classic mouse in report protocol, and Low Energy HID with SMP Secure
   Connections, the key in the keyring and HID over GATT, against

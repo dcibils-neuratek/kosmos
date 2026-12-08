@@ -175,7 +175,7 @@ static void mpdu(struct iwxsim *s, const uint8_t *frame, unsigned length, int rs
 
 /* Joined: time on the PHY context's channel, and the frames the MAC
  * context's filter lets in - those to the station, and the group frames
- * of its network, its beacons among them. */
+ * its network sent, its beacons among them, known by their transmitter. */
 static bool listen(struct iwxsim *s)
 {
     uint8_t frame[WIFISIM_FRAME_MAX];
@@ -190,7 +190,7 @@ static bool listen(struct iwxsim *s)
     while ((length = wifisim_take(&s->air, frame, sizeof(frame), &rssi)) != 0) {
         if (length < 24u) continue;
         if (memcmp(frame + 4, s->node, 6) == 0 ||
-            ((frame[4] & 1u) && memcmp(frame + 16, s->bssid, 6) == 0)) {
+            ((frame[4] & 1u) && memcmp(frame + 10, s->bssid, 6) == 0)) {
             mpdu(s, frame, length, rssi, s->phy_channel);
             heard = true;
         }
