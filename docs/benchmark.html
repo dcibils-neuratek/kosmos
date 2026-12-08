@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benchmark</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<!--
+  Benchmark, drawn before it is written (CLAUDE.md, "An app is drawn before
+  it is written"), to the Human Interface Guidelines (hig.md): a browser
+  window, the tests and the kept runs in its sidebar, the page on the right,
+  the preset and Run in the header and the dots last. Then the menu, a 3D
+  scene running with its numbers over it, a run's result, several machines
+  compared, and a stress test. docs/benchmark.md has the feature set, the
+  architecture and the decisions.
+
+  Diego, 7 December 2026: "Create a 3d benchmark app like 3d mark that test
+  and stresses the computer, GPU, cpu, memory", "I want yo have that so I
+  can benchmark several different computers in various things". Drawn the
+  same day for him to agree; nothing here is built. The icons are Lucide's
+  line icons, as vendored in assets/icons/lucide/. Every number is made up,
+  in the shape of the machines named.
+-->
+<style>
+  :root {
+    --ground: #f3f4f7; --ink: #1b2330; --muted: #5b6677; --rule: #dde2ea;
+    --accent: #2a55c9; --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --ground: #0f141b; --ink: #e6edf3; --muted: #97a3b4; --rule: #283241; --accent: #85a8ff; --card: #171e28; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.6 var(--body); }
+  main { max-width: 1320px; margin: 0 auto; padding: 44px 16px 72px; }
+  .text { max-width: 1100px; margin: 0 auto; }
+  h1 { font: 600 clamp(30px, 5vw, 42px)/1.1 var(--display); margin: 0 0 12px; }
+  h2 { font: 600 24px/1.2 var(--display); margin: 48px 0 10px; }
+  p, li { max-width: 72ch; }
+  p { margin: 0 0 12px; }
+  .lede { font-size: 19px; color: var(--muted); }
+  code { font: 0.88em var(--mono); background: var(--card); border: 1px solid var(--rule); padding: 1px 5px; border-radius: 4px; }
+  .said { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; color: var(--muted); font-style: italic; margin: 16px 0; }
+  .cap { color: var(--muted); font-size: 14px; margin: 10px auto 0; max-width: 1100px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 6px; }
+  .chip { font: 500 14px var(--body); padding: 6px 14px; border-radius: 7px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* ---- the screen, in Astra's default look, and in Night ---- */
+  .stage { overflow-x: auto; border-radius: 14px; }
+  .screen {
+    --wall: #2e5cb8; --win: #f6f5f4; --side: #efeeec; --head: #ffffff; --t: #2c2a35; --dim: #7d7884;
+    --line: #dedad5; --quiet: #ebe8e4; --cardb: #ffffff; --acc: #2a62d6; --acc-t: #ffffff; --acc-soft: rgba(42,98,214,.14);
+    --warm: #b45309; --warn-bg: #fdf1dc; --warn-t: #7a4508; --ok: #2f9e55; --bad: #d14343;
+    --gfx: #7b5cd6; --gpu: #c0569b; --cpu: #2a8a6a; --mem: #2a7fc4; --disk: #b8781f; --sys: #6b7486; --heat: #e0782b;
+    --menu: #ffffff; --emul: #9a948c;
+    position: relative; width: 1280px; margin: 0 auto; border-radius: 14px; overflow: hidden;
+    background: radial-gradient(900px 600px at 70% 20%, #3a6bd0 0, transparent 70%), var(--wall);
+    color: var(--t); font: 13px/1.4 var(--body);
+  }
+  .night .screen {
+    --wall: #070b14; --win: #1e2636; --side: #1a2130; --head: #1e2636; --t: #e6eaf2; --dim: #a3adbf;
+    --line: rgba(255,255,255,.08); --quiet: #2a3446; --cardb: #242d3f; --acc: #a8c7fa; --acc-t: #0a1b38; --acc-soft: rgba(168,199,250,.16);
+    --warm: #f2b25a; --warn-bg: #3a2e18; --warn-t: #f6d39a; --ok: #5fd08a; --bad: #ff7b7b;
+    --gfx: #a58cf5; --gpu: #ec8cc8; --cpu: #5fcfa5; --mem: #6fb8f2; --disk: #f0b45a; --sys: #a3adbf; --heat: #f2a65a;
+    --menu: rgba(30,38,54,.98); --emul: #6b7486;
+    background: radial-gradient(1000px 640px at 25% 10%, #1b2a4a 0, transparent 60%), var(--wall);
+  }
+  svg.i { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* the window */
+  .win { position: absolute; background: var(--win); border-radius: 10px; overflow: hidden;
+         box-shadow: 0 24px 60px rgba(0,0,0,.40), 0 0 0 1px var(--line); display: grid; grid-template-columns: 232px 1fr; }
+  .side { background: var(--side); border-right: 1px solid var(--line); display: grid; grid-template-rows: 46px 1fr; min-height: 0; }
+  .shead { display: flex; align-items: center; padding: 0 18px; font: 600 15px var(--body); border-bottom: 1px solid var(--line); }
+  .side ul { list-style: none; margin: 0; padding: 8px; }
+  .side .h { height: 24px; display: flex; align-items: center; padding: 0 10px; color: var(--dim); font-size: 12px; font-weight: 500; margin-top: 6px; }
+  .side li.r { height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 7px; white-space: nowrap; }
+  .side li.r svg.i { color: var(--dim); }
+  .side li.r .n { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .side li.r.two { height: 44px; }
+  .side li.r.two span.nm { display: grid; line-height: 1.25; min-width: 0; }
+  .side li.r.two small { color: var(--dim); font-size: 12px; }
+  .side li.r.on { background: var(--acc); color: var(--acc-t); }
+  .side li.r.on svg.i, .side li.r.on .n, .side li.r.on small { color: var(--acc-t); }
+  .side li.r.emul { color: var(--dim); }
+
+  .main { display: grid; grid-template-rows: 46px 1fr 26px; min-width: 0; min-height: 0; }
+  .main.nofoot { grid-template-rows: 46px 1fr; }
+  .header { display: flex; align-items: center; gap: 4px; padding: 0 10px; border-bottom: 1px solid var(--line); background: var(--head); }
+  .ib { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--dim); flex: none; }
+  .ib.on { background: var(--quiet); color: var(--t); }
+  .rule { width: 1px; height: 20px; background: var(--line); margin: 0 6px; }
+  .subject { font: 600 14px var(--body); white-space: nowrap; margin-left: 8px; }
+  .subject span { font-weight: 400; color: var(--dim); font-size: 12.5px; margin-left: 8px; }
+  .grow { flex: 1; align-self: stretch; }
+  .dd { height: 31px; border-radius: 7px; padding: 0 10px 0 12px; display: flex; align-items: center; gap: 8px; background: var(--quiet); flex: none; margin-right: 4px; }
+  .dd .v { color: var(--dim); }
+  .btn { height: 31px; border-radius: 7px; padding: 0 13px; display: flex; align-items: center; gap: 7px; background: var(--quiet); flex: none; margin: 0 4px; }
+  .go { height: 31px; border-radius: 7px; padding: 0 13px; display: flex; align-items: center; gap: 7px; background: var(--acc); color: var(--acc-t); font-weight: 600; flex: none; margin: 0 4px; }
+  .go svg.i { width: 14px; height: 14px; }
+  .lights { display: flex; gap: 8px; margin-left: 10px; margin-right: 2px; }
+  .lights i { width: 18px; height: 18px; border-radius: 50%; display: block; }
+  .foot { display: flex; align-items: center; justify-content: space-between; padding: 0 14px; border-top: 1px solid var(--line); color: var(--dim); font-size: 12px; background: var(--head); }
+
+  .page { padding: 22px 26px; overflow: hidden; display: grid; gap: 14px; align-content: start; }
+  .card { background: var(--cardb); border-radius: 10px; box-shadow: 0 0 0 1px var(--line); }
+  .gname { font: 600 13px var(--body); color: var(--dim); margin: 6px 2px -4px; }
+
+  /* the machine */
+  .machine { display: grid; grid-template-columns: 54px 1fr auto; gap: 16px; align-items: center; padding: 14px 16px; }
+  .chipic { width: 54px; height: 54px; border-radius: 10px; background: var(--quiet); display: grid; place-items: center; color: var(--t); }
+  .chipic svg.i { width: 26px; height: 26px; stroke-width: 1.6; }
+  .machine b { font-size: 16px; font-weight: 600; display: block; }
+  .machine .facts { color: var(--dim); font-size: 12.5px; }
+  .machine .last { text-align: right; }
+  .machine .last b { font: 600 28px/1 var(--body); }
+  .machine .last small { color: var(--dim); font-size: 12px; display: block; margin-top: 4px; }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+  .status i { width: 8px; height: 8px; border-radius: 50%; display: block; background: var(--ok); }
+  .status.warn i { background: var(--warm); } .status.off i { background: var(--emul); } .status.bad i { background: var(--bad); }
+
+  /* tests to choose */
+  .tests { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .test { display: grid; grid-template-columns: 18px 34px 1fr auto; gap: 12px; align-items: center; padding: 0 14px; min-height: 64px; }
+  .tick { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--dim); display: grid; place-items: center; }
+  .tick.on { background: var(--acc); border-color: var(--acc); color: var(--acc-t); }
+  .tick.on svg.i { width: 12px; height: 12px; stroke-width: 3; }
+  .tic { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; color: #fff; }
+  .tic svg.i { width: 18px; height: 18px; }
+  .test b { font-weight: 600; font-size: 14px; display: block; }
+  .test small { color: var(--dim); font-size: 12px; }
+  .test .when { text-align: right; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .test .when b { color: var(--t); font-size: 13px; font-weight: 500; }
+  .test.off { opacity: .62; }
+
+  /* menus, the window manager's (hig.md 4) */
+  .menu { background: var(--menu); border-radius: 12px; padding: 6px; width: 300px; color: var(--t); position: absolute;
+          box-shadow: 0 18px 44px rgba(0,0,0,.35), 0 0 0 1px var(--line); }
+  .menu .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px 4px 8px; }
+  .menu .tile { display: grid; justify-items: center; gap: 4px; padding: 10px 0 8px; border-radius: 9px; background: var(--quiet); font-size: 12px; }
+  .menu .tile svg.i { width: 18px; height: 18px; }
+  .menu .grp { background: rgba(127,127,127,.06); border-radius: 9px; margin: 4px 0; padding: 2px 0; }
+  .menu h6 { margin: 6px 10px 2px; font: 600 12px var(--body); color: var(--dim); }
+  .menu .row { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; height: 36px; padding: 0 10px 0 8px; border-radius: 7px; }
+  .menu .row svg.i { color: var(--dim); }
+  .menu .row .key { font: 11.5px var(--mono); color: var(--dim); }
+  .menu .row .tickm { color: var(--acc); font-weight: 600; }
+  .menu .row.lit { background: var(--acc); color: var(--acc-t); }
+  .menu .row.lit svg.i, .menu .row.lit .key { color: var(--acc-t); }
+  .menu .row.dim { opacity: .45; }
+  .menu .ft { display: flex; justify-content: space-between; margin: 4px 0 0; padding: 8px 10px 4px; border-top: 1px solid var(--line); color: var(--acc); font-size: 12.5px; }
+
+  /* the running scene: a canvas the 3D Kit draws, its numbers drawn into the frame */
+  .scene { position: relative; overflow: hidden; background: #8fb7d9; }
+  .scene svg.world { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .hud { position: absolute; left: 16px; top: 16px; width: 290px; background: rgba(8,12,20,.66); color: #e9eef6; border-radius: 10px; padding: 12px 14px; font: 12.5px/1.45 var(--body); backdrop-filter: blur(6px); }
+  .hud .fps { font: 600 38px/1 var(--body); font-variant-numeric: tabular-nums; }
+  .hud .fps small { font-size: 14px; font-weight: 500; color: #b8c3d4; margin-left: 4px; }
+  .hud .kv { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .hud .kv span:nth-child(odd) { color: #a9b5c7; }
+  .hud .spark { margin-top: 8px; background: rgba(255,255,255,.06); border-radius: 6px; }
+  .hud .dev { margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,.14); color: #a9b5c7; font-size: 12px; }
+  .progress { position: absolute; left: 16px; right: 16px; bottom: 16px; background: rgba(8,12,20,.66); color: #e9eef6; border-radius: 10px; padding: 10px 14px; display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; font-size: 12.5px; backdrop-filter: blur(6px); }
+  .bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.18); position: relative; overflow: hidden; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: #a8c7fa; }
+  .steps { display: flex; gap: 6px; }
+  .steps span { padding: 2px 8px; border-radius: 6px; background: rgba(255,255,255,.08); color: #a9b5c7; }
+  .steps span.done { color: #e9eef6; } .steps span.now { background: #a8c7fa; color: #0a1b38; font-weight: 600; }
+
+  /* the result */
+  .top { display: grid; grid-template-columns: 260px 1fr; gap: 14px; }
+  .overall { padding: 16px 18px; }
+  .overall .ct { color: var(--dim); font-size: 12px; font-weight: 500; }
+  .figure { font: 600 56px/1.05 var(--body); letter-spacing: -1px; font-variant-numeric: tabular-nums; margin: 6px 0 2px; }
+  .overall .vs { color: var(--dim); font-size: 12.5px; }
+  .overall .vs b { color: var(--ok); font-weight: 600; }
+  .facts2 { padding: 14px 18px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 18px; align-content: start; }
+  .facts2 div small { display: block; color: var(--dim); font-size: 12px; }
+  .facts2 div span { font-size: 13px; }
+  .parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .part { padding: 12px 14px 12px; }
+  .part .ph { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 12px; font-weight: 500; }
+  .part .ph i { width: 10px; height: 10px; border-radius: 3px; display: block; }
+  .part .sc { font: 600 28px/1.15 var(--body); font-variant-numeric: tabular-nums; margin: 4px 0 6px; display: flex; align-items: baseline; gap: 8px; }
+  .part .sc small { font-size: 12.5px; font-weight: 400; color: var(--dim); }
+  .part .ln { display: grid; grid-template-columns: 1fr auto; font-size: 12.5px; padding: 3px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .part .ln span:first-child { color: var(--dim); }
+  .warnline { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--warn-t); background: var(--warn-bg); border-radius: 8px; padding: 6px 10px; margin-top: 8px; }
+  .warnline svg.i { color: var(--warm); width: 14px; height: 14px; }
+
+  /* compare */
+  table.cmp { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+  table.cmp th { text-align: left; font-weight: 500; color: var(--dim); font-size: 12px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line); vertical-align: bottom; }
+  table.cmp th b { display: block; color: var(--t); font-size: 13.5px; font-weight: 600; }
+  table.cmp th.base b::after { content: " · baseline"; color: var(--acc); font-weight: 500; font-size: 12px; }
+  table.cmp td { padding: 0 12px; height: 40px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  table.cmp td.t { color: var(--t); white-space: nowrap; }
+  table.cmp td.t small { color: var(--dim); font-size: 12px; margin-left: 6px; }
+  table.cmp tr.part td { height: 34px; font-weight: 600; background: rgba(127,127,127,.05); }
+  table.cmp tr.total td { height: 54px; font-size: 18px; font-weight: 600; }
+  table.cmp td.c { width: 17%; }
+  .cell { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 8px; }
+  .cell .b { height: 6px; border-radius: 3px; background: var(--quiet); position: relative; }
+  .cell .b i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
+  .cell.em { color: var(--dim); }
+  .cell.sw::after { content: "software"; grid-column: 1 / 3; font-size: 11px; color: var(--dim); margin-top: -6px; }
+  table.cmp td.c.emc { background: rgba(127,127,127,.06); }
+  table.cmp td.na { color: var(--dim); font-size: 12px; }
+
+  /* stress */
+  .stress { display: grid; grid-template-columns: 1fr 280px; gap: 14px; }
+  .chart { padding: 12px 14px 10px; }
+  .chart .ct { color: var(--dim); font-size: 12px; font-weight: 500; display: flex; justify-content: space-between; }
+  .chart .ct span i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; vertical-align: middle; margin: 0 5px 0 12px; }
+  .readings { padding: 14px 16px; display: grid; gap: 10px; align-content: start; }
+  .readings div small { display: block; color: var(--dim); font-size: 12px; }
+  .readings div b { font: 600 22px/1.2 var(--body); font-variant-numeric: tabular-nums; }
+  .readings div b em { font-style: normal; font-size: 13px; color: var(--dim); font-weight: 400; }
+
+  .note { position: absolute; font: 500 12px var(--mono); color: #fff; background: rgba(0,0,0,.6); padding: 3px 8px; border-radius: 6px; }
+</style>
+</head>
+<body>
+
+<!-- Lucide's shapes, as vendored in assets/icons/lucide/ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="gauge" viewBox="0 0 24 24"><path d="m12 14 4-4M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+    <symbol id="box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></symbol>
+    <symbol id="zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></symbol>
+    <symbol id="cpu" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></symbol>
+    <symbol id="mem" viewBox="0 0 24 24"><path d="M6 19v-3M10 19v-3M14 19v-3M18 19v-3M8 11V9M16 11V9M12 11V9M2 15h20M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.1a2 2 0 0 0 0 3.84V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.06a2 2 0 0 0 0-3.84Z"/></symbol>
+    <symbol id="disk" viewBox="0 0 24 24"><path d="M22 12H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11zM6 16h.01M10 16h.01"/></symbol>
+    <symbol id="layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65M22 12.65l-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+    <symbol id="flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol>
+    <symbol id="columns" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18M15 3v18"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+    <symbol id="stop" viewBox="0 0 24 24"><rect width="14" height="14" x="5" y="5" rx="2"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+    <symbol id="share" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13"/></symbol>
+    <symbol id="sliders" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
+    <symbol id="activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+    <symbol id="alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/></symbol>
+    <symbol id="panel" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="dots" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<main>
+<div class="text">
+  <h1>Benchmark</h1>
+  <p class="lede">What a machine can do, measured the same way on every computer Kosmos runs on: 3D scenes on the GPU, GPU compute, the processor on one core and on all of them, memory, storage and Kosmos itself. One score and its parts, every run kept as a file, and several machines side by side. Drawn to the Human Interface Guidelines, for Diego to agree; not built.</p>
+  <p class="said">"Create a 3d benchmark app like 3d mark that test and stresses the computer, GPU, cpu, memory" - "I want yo have that so I can benchmark several different computers in various things". Diego, 7 December 2026</p>
+  <p>A browser window (<code>hig.md</code> 2.1): what to run and the kept runs in the sidebar, the page on the right, the preset and Run in the header, &#8942; last. It replaces System Benchmark. <code>docs/benchmark.md</code> has the feature set, the architecture and the decisions.</p>
+  <div class="chips" role="group" aria-label="The look">
+    <button class="chip" type="button" data-look="light" aria-pressed="true">Astra's default look</button>
+    <button class="chip" type="button" data-look="night" aria-pressed="false">Night</button>
+  </div>
+
+  <h2>Choosing what to run</h2>
+</div>
+
+<div class="stage"><div class="screen" style="height:780px">
+  <div class="win" style="left:50px;top:36px;width:1180px;height:708px">
+    <div class="side" id="side1"></div>
+    <div class="main">
+      <div class="header">
+        <span class="ib on" title="Sidebar"><svg class="i"><use href="#panel"/></svg></span>
+        <span class="subject">Whole machine<span>5 tests, about 9 minutes</span></span>
+        <span class="grow"></span>
+        <span class="dd">Standard<svg class="i"><use href="#down"/></svg></span>
+        <span class="ib" title="Settings for the run"><svg class="i"><use href="#sliders"/></svg></span>
+        <span class="go"><svg class="i"><use href="#play"/></svg>Run</span>
+        <span class="ib" title="More"><svg class="i"><use href="#dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="page">
+        <div class="card machine">
+          <div class="chipic"><svg class="i"><use href="#monitor"/></svg></div>
+          <div><b>ThinkCentre M700</b>
+            <div class="facts num">Intel Core i7-6700 &middot; 4 cores, 8 threads &middot; 8 GB &middot; HD Graphics 530, anv, Vulkan 1.3<br>Kosmos 0.12.320 &middot; game mode during a run &middot; 41 &deg;C</div></div>
+          <div class="last"><b class="num">1,003</b><small>last run, today 14:20</small></div>
+        </div>
+        <div class="gname">Tests</div>
+        <div class="tests" id="tests"></div>
+      </div>
+      <div class="foot"><span>Runs are kept in /Home/benchmarks</span><span class="num">12 runs from 4 machines</span></div>
+    </div>
+  </div>
+</div></div>
+<p class="cap">The sidebar has what can be run on top - the whole machine, a stress test, each part alone - and the kept runs below it, newest first, an emulated run in grey. The machine is the page's first card: its name from SMBIOS, the processor, memory and the GPU with the Vulkan driver that will draw, the build, and the last score. Each test is a card with a tick box, a line saying what it measures, how long it takes at this preset and its last score. Storage is off until ticked, since it writes to <code>/Home</code>. The preset is a dropdown (Quick, Standard, Custom); the sliders open Custom's sheet: the resolution, the scenes' detail, seconds a test, and runs.</p>
+
+<div class="text"><h2>The menu</h2></div>
+<div class="stage"><div class="screen" style="height:770px">
+  <div class="win" style="left:50px;top:30px;width:1180px;height:710px">
+    <div class="side" id="side2"></div>
+    <div class="main nofoot">
+      <div class="header">
+        <span class="ib on"><svg class="i"><use href="#panel"/></svg></span>
+        <span class="subject">Whole machine<span>5 tests, about 9 minutes</span></span>
+        <span class="grow"></span>
+        <span class="dd">Standard<svg class="i"><use href="#down"/></svg></span>
+        <span class="ib"><svg class="i"><use href="#sliders"/></svg></span>
+        <span class="go"><svg class="i"><use href="#play"/></svg>Run</span>
+        <span class="ib on"><svg class="i"><use href="#dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="page"></div>
+    </div>
+  </div>
+  <div class="menu" style="right:132px;top:76px">
+    <div class="tiles">
+      <div class="tile"><svg class="i"><use href="#play"/></svg>Run</div>
+      <div class="tile"><svg class="i"><use href="#flame"/></svg>Stress Test</div>
+      <div class="tile"><svg class="i"><use href="#columns"/></svg>Compare</div>
+    </div>
+    <div class="grp"><h6>Run</h6>
+      <div class="row lit"><svg class="i"><use href="#play"/></svg>Run Whole Machine<span class="key">Ctrl R</span></div>
+      <div class="row"><svg class="i"><use href="#check"/></svg>Run Ticked Tests<span class="key"></span></div>
+      <div class="row dim"><svg class="i"><use href="#stop"/></svg>Stop<span class="key">Esc</span></div>
+      <div class="row"><svg class="i"><use href="#sliders"/></svg>Custom Settings&hellip;<span class="key"></span></div>
+    </div>
+    <div class="grp"><h6>Results</h6>
+      <div class="row"><svg class="i"><use href="#plus"/></svg>Add Results&hellip;<span class="key">Ctrl O</span></div>
+      <div class="row"><svg class="i"><use href="#folder"/></svg>Show in Tracker<span class="key"></span></div>
+      <div class="row"><svg class="i"><use href="#share"/></svg>Export Comparison&hellip;<span class="key"></span></div>
+      <div class="row"><svg class="i"><use href="#trash"/></svg>Move to Trash<span class="key"></span></div>
+    </div>
+    <div class="ft"><span>Help</span><span>Shortcuts</span></div>
+  </div>
+</div></div>
+<p class="cap">Every command is in &#8942; (<code>hig.md</code> 4.2), drawn by the window manager from the items Benchmark hands it. Three tiles for what is done most. Stop is dimmed while nothing runs. Add Results&hellip; opens the Open panel on <code>/Drives</code>, a share or anywhere else a results file came from. Export Comparison&hellip; writes the Compare table as a CSV and a PNG.</p>
+
+<div class="text"><h2>A 3D test running</h2></div>
+<div class="stage"><div class="screen" style="height:800px">
+  <div class="win" style="left:50px;top:36px;width:1180px;height:728px;grid-template-columns:1fr">
+    <div class="main nofoot">
+      <div class="header">
+        <span class="subject">Islands<span>Graphics &middot; test 1 of 5 &middot; 1920 &times; 1080, drawn off the screen</span></span>
+        <span class="grow"></span>
+        <span class="btn"><svg class="i"><use href="#stop"/></svg>Stop</span>
+        <span class="ib"><svg class="i"><use href="#dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="scene">
+        <svg class="world" viewBox="0 0 1180 682" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f86c6"/><stop offset=".55" stop-color="#a9cbe6"/><stop offset="1" stop-color="#dfe9ee"/></linearGradient>
+            <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fb3c6"/><stop offset=".25" stop-color="#3f7fa3"/><stop offset="1" stop-color="#1d4f72"/></linearGradient>
+            <linearGradient id="haze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dfe9ee" stop-opacity=".9"/><stop offset="1" stop-color="#dfe9ee" stop-opacity="0"/></linearGradient>
+            <linearGradient id="land" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a9a4f"/><stop offset=".6" stop-color="#4e7036"/><stop offset="1" stop-color="#2f4a25"/></linearGradient>
+            <linearGradient id="rock" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8ad96"/><stop offset="1" stop-color="#6e6452"/></linearGradient>
+          </defs>
+          <rect width="1180" height="300" fill="url(#sky)"/>
+          <rect y="290" width="1180" height="400" fill="url(#sea)"/>
+          <!-- far islands, hazed -->
+          <path d="M120 300 L190 268 L240 282 L300 262 L370 296 Z" fill="#9fb4b4"/>
+          <path d="M780 300 L840 276 L880 284 L930 258 L990 280 L1060 300 Z" fill="#93abad"/>
+          <rect y="250" width="1180" height="70" fill="url(#haze)"/>
+          <!-- the near island -->
+          <path d="M260 520 L330 430 L390 405 L450 340 L505 318 L560 350 L610 330 L670 372 L735 390 L800 455 L880 520 L820 560 L600 590 L380 580 Z" fill="url(#land)"/>
+          <path d="M450 340 L505 318 L560 350 L530 372 L480 365 Z" fill="url(#rock)"/>
+          <path d="M610 330 L670 372 L640 382 L600 362 Z" fill="url(#rock)" opacity=".9"/>
+          <path d="M330 430 L390 405 L420 440 L360 470 Z" fill="#5d7f40" opacity=".8"/>
+          <path d="M560 350 L610 330 L640 382 L700 420 L760 470 L700 500 L620 470 L580 420 Z" fill="#2f4a25" opacity=".35"/>
+          <path d="M260 520 L380 580 L600 590 L820 560 L880 520 L900 530 L830 575 L600 606 L370 596 L240 528 Z" fill="#e6dcc0" opacity=".85"/>
+          <path d="M230 532 C 400 610, 760 620, 910 534" stroke="#ffffff" stroke-opacity=".45" stroke-width="3" fill="none"/>
+          <!-- a smaller island, right -->
+          <path d="M930 470 L980 430 L1020 420 L1060 445 L1100 480 L1040 500 L960 498 Z" fill="url(#land)"/>
+          <path d="M915 482 C 990 510, 1060 512, 1115 486" stroke="#fff" stroke-opacity=".4" stroke-width="2.5" fill="none"/>
+          <!-- sun glints -->
+          <g fill="#fff" opacity=".55"><rect x="170" y="620" width="40" height="2"/><rect x="250" y="640" width="26" height="2"/><rect x="930" y="600" width="34" height="2"/><rect x="1010" y="630" width="48" height="2"/><rect x="560" y="650" width="30" height="2"/></g>
+        </svg>
+        <div class="hud">
+          <div class="fps">61<small>frames a second</small></div>
+          <svg class="spark" id="spark" width="262" height="58"></svg>
+          <div class="kv">
+            <span>Frame</span><span>16.3 ms</span>
+            <span>Slowest 1%</span><span>20.8 ms</span>
+            <span>GPU</span><span>14.9 ms</span>
+            <span>Processor</span><span>2.1 ms</span>
+            <span>Triangles</span><span>612,400</span>
+            <span>Draws</span><span>418</span>
+            <span>GPU clock</span><span>1,100 MHz</span>
+            <span>Package</span><span>72 &deg;C</span>
+          </div>
+          <div class="dev">anv on HD Graphics 530 &middot; shadows, haze, water, 4&times; MSAA</div>
+        </div>
+        <div class="progress">
+          <div class="steps"><span class="now">Islands</span><span>Hangar</span><span>GPU compute</span><span>Processor</span><span>Memory</span><span>System</span></div>
+          <div class="bar"><i style="width:61%"></i></div>
+          <div class="num">run 2 of 3 &middot; frame 2,190 of 3,600</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div></div>
+<p class="cap">While a scene runs the window is the scene (a canvas, <code>hig.md</code> 2.1), with the header kept for its title and Stop. The numbers are drawn by the 3D Kit's overlay into the frame, so no second window repaints: frames a second large, the last ten seconds of frame times as a graph with a line at 60, GPU time from Vulkan's timestamps, processor time, triangles and draw calls, the GPU's clock and the package's temperature from System Monitor's sampler. The device line says what draws - <code>lavapipe</code> reads "software, on the processor". Underneath, where the run is: the tests in order, and this one's progress. What is scored is drawn off the screen at the chosen size; the window shows every eighth frame (decision 5).</p>
+
+<div class="text"><h2>The result</h2></div>
+<div class="stage"><div class="screen" style="height:860px">
+  <div class="win" style="left:50px;top:36px;width:1180px;height:788px">
+    <div class="side" id="side3"></div>
+    <div class="main">
+      <div class="header">
+        <span class="ib on"><svg class="i"><use href="#panel"/></svg></span>
+        <span class="subject">M700, today 14:20<span>Standard, 1920 &times; 1080</span></span>
+        <span class="grow"></span>
+        <span class="ib" title="Compare"><svg class="i"><use href="#columns"/></svg></span>
+        <span class="ib" title="Show in Tracker"><svg class="i"><use href="#folder"/></svg></span>
+        <span class="go"><svg class="i"><use href="#play"/></svg>Run Again</span>
+        <span class="ib"><svg class="i"><use href="#dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="page">
+        <div class="top">
+          <div class="card overall">
+            <div class="ct">Benchmark score</div>
+            <div class="figure">1,003</div>
+            <div class="vs"><b>+1%</b> on the M700's run of 2 December</div>
+          </div>
+          <div class="card facts2">
+            <div><small>Machine</small><span>ThinkCentre M700</span></div>
+            <div><small>Processor</small><span>i7-6700, 4 cores, 8 threads</span></div>
+            <div><small>Memory</small><span>8 GB</span></div>
+            <div><small>GPU</small><span>HD Graphics 530, anv</span></div>
+            <div><small>Kosmos</small><span>0.12.320 a1b2c3d4</span></div>
+            <div><small>Settings</small><span>3 runs, 8 s a test, game mode on</span></div>
+            <div><small>Heat</small><span>41 to 78 &deg;C, never held</span></div>
+            <div><small>Took</small><span>9 min 12 s</span></div>
+            <div><small>Kept as</small><span>m700-2026-12-07-1420.bench</span></div>
+          </div>
+        </div>
+        <div class="parts" id="parts"></div>
+      </div>
+      <div class="foot"><span>Scores against the M700 of 0.12.320, which is 1,000 at every test</span><span>6 parts</span></div>
+    </div>
+  </div>
+</div></div>
+<p class="cap">The overall score in the figure step (<code>hig.md</code> 11a), against this machine's previous run. Beside it everything that makes a run repeatable: the machine, the build, the settings, the heat, and the file it is kept as. Then a card for each part, its score, and under it the real numbers each score came from - frames a second and the slowest 1%, MB/s, GB/s, nanoseconds - so a score can be taken apart. Memory draws its latency curve, the caches as steps. A note in amber where a number deserves doubt: here one core was busy with something else during part of Every core.</p>
+
+<div class="text"><h2>Several machines side by side</h2></div>
+<div class="stage"><div class="screen" style="height:1000px">
+  <div class="win" style="left:50px;top:36px;width:1180px;height:928px">
+    <div class="side" id="side4"></div>
+    <div class="main">
+      <div class="header">
+        <span class="ib on"><svg class="i"><use href="#panel"/></svg></span>
+        <span class="subject">Compare<span>5 runs from 4 machines</span></span>
+        <span class="grow"></span>
+        <span class="dd"><span class="v">Baseline</span>M700<svg class="i"><use href="#down"/></svg></span>
+        <span class="ib" title="Add Results&hellip;"><svg class="i"><use href="#plus"/></svg></span>
+        <span class="ib" title="Export Comparison&hellip;"><svg class="i"><use href="#share"/></svg></span>
+        <span class="ib"><svg class="i"><use href="#dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="page" style="padding-top:12px">
+        <div class="card" style="overflow:hidden"><table class="cmp" id="cmp"></table></div>
+      </div>
+      <div class="foot"><span>Bars against the baseline's run; grey columns are emulated</span><span>Standard, 1920 &times; 1080</span></div>
+    </div>
+  </div>
+</div></div>
+<p class="cap">A column a run, a row a test, each cell its score and a bar against the baseline, chosen in the header. Runs are ticked in the sidebar; one from another computer arrives as a file - a stick, a share, Transfer or Mail - by Add Results&hellip; or by opening it in Tracker. A GPU test drawn by <code>lavapipe</code> says "software" under its number, so a Mac Pro without its GPU driver is not read as a slow GPU. QEMU's columns are grey and marked emulated: kept and comparable with each other, and said for what they are. A part a run left out says "not run".</p>
+
+<div class="text"><h2>A stress test</h2></div>
+<div class="stage"><div class="screen" style="height:820px">
+  <div class="win" style="left:50px;top:36px;width:1180px;height:748px">
+    <div class="side" id="side5"></div>
+    <div class="main">
+      <div class="header">
+        <span class="ib on"><svg class="i"><use href="#panel"/></svg></span>
+        <span class="subject">Stress test<span>Islands with every core loaded, 20 loops, finished</span></span>
+        <span class="grow"></span>
+        <span class="dd">20 minutes<svg class="i"><use href="#down"/></svg></span>
+        <span class="go"><svg class="i"><use href="#flame"/></svg>Start</span>
+        <span class="ib"><svg class="i"><use href="#dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="page">
+        <div class="stress">
+          <div style="display:grid;gap:14px">
+            <div class="card chart">
+              <div class="ct">Frames a second, each loop<span class="num">best 61.4 &middot; worst 57.9</span></div>
+              <svg id="loops" width="640" height="190"></svg>
+            </div>
+            <div class="card chart">
+              <div class="ct">Heat and clocks<span><i style="background:var(--heat)"></i>package &deg;C<i style="background:var(--cpu)"></i>processor MHz<i style="background:var(--gpu)"></i>GPU MHz</span></div>
+              <svg id="heat" width="640" height="170"></svg>
+            </div>
+          </div>
+          <div class="card readings">
+            <div><small>Stability</small><b>94.3%</b></div>
+            <div><span class="status warn"><i></i>Did not pass: under 97%</span></div>
+            <div><small>Hottest</small><b>94 &deg;C <em>at loop 14</em></b></div>
+            <div><small>Held below its speed</small><b>3 min 40 s <em>too hot</em></b></div>
+            <div><small>Processor clock</small><b>3,400 <em>to 2,900 MHz</em></b></div>
+            <div><small>GPU clock</small><b>1,100 <em>to 950 MHz</em></b></div>
+            <div><small>Power, package</small><b>71 W <em>at most</em></b></div>
+            <div><small>Answers checked</small><b>20 of 20 <em>right</em></b></div>
+            <div class="warnline"><svg class="i"><use href="#alert"/></svg>The package was held for heat from loop 12, and the frame rate fell with it.</div>
+          </div>
+        </div>
+      </div>
+      <div class="foot"><span>Kept as m700-2026-12-07-1502-stress.bench</span><span class="num">20 min 06 s</span></div>
+    </div>
+  </div>
+</div></div>
+<p class="cap">A scene looped for the chosen time, here with the processor and the memory loaded beside it (Whole machine). Each loop's frame rate is a bar; stability is the slowest loop over the fastest, and 97% passes, as 3DMark counts it. Under it the package's temperature, the processor's and the GPU's clocks, and the minutes Nebula reported the package held for heat (<code>HELD_HOT</code>) shaded. Every loop checks its own answers - the processor workloads' hashes, and one frame against the first loop's - so a machine hot enough to compute wrong says so in red. A status is a dot and a word (<code>hig.md</code> 11).</p>
+
+</main>
+
+<script>
+  document.querySelectorAll(".chip[data-look]").forEach(function (c) {
+    c.addEventListener("click", function () {
+      document.querySelectorAll(".chip[data-look]").forEach(function (o) { o.setAttribute("aria-pressed", String(o === c)); });
+      document.body.classList.toggle("night", c.dataset.look === "night");
+    });
+  });
+
+  function ic(id) { return '<svg class="i"><use href="#' + id + '"/></svg>'; }
+
+  // The sidebar, the same in every window; `on` names the chosen row.
+  function side(id, on) {
+    var rows = [
+      ["h", "Run"], ["r", "whole", "gauge", "Whole machine"], ["r", "stress", "flame", "Stress test"],
+      ["h", "Tests"], ["r", "gfx", "box", "Graphics"], ["r", "gpu", "zap", "GPU compute"], ["r", "cpu", "cpu", "Processor"],
+      ["r", "mem", "mem", "Memory"], ["r", "disk", "disk", "Storage"], ["r", "sys", "layers", "System"],
+      ["h", "Results"], ["r", "cmp", "columns", "Compare", "5"],
+      ["2", "run1", "M700", "Today 14:20", "1,003"], ["2", "run2", "ThinkPad T14", "5 Dec", "776"],
+      ["2", "run3", "Mac Pro 2013", "3 Dec", "584"], ["2e", "run4", "QEMU q35", "1 Dec, emulated", "180"], ["2e", "run5", "QEMU virt", "1 Dec, emulated", "123"]
+    ];
+    var html = '<div class="shead">Benchmark</div><ul>';
+    rows.forEach(function (r) {
+      if (r[0] === "h") { html += '<li class="h">' + r[1] + '</li>'; return; }
+      var cls = "r" + (r[1] === on ? " on" : "");
+      if (r[0] === "r") html += '<li class="' + cls + '">' + ic(r[2]) + r[3] + (r[4] ? '<span class="n">' + r[4] + '</span>' : '') + '</li>';
+      else html += '<li class="' + cls + ' two' + (r[0] === "2e" ? " emul" : "") + '">' + ic("clock") + '<span class="nm">' + r[2] + '<small>' + r[3] + '</small></span><span class="n">' + r[4] + '</span></li>';
+    });
+    document.getElementById(id).innerHTML = html + '</ul>';
+  }
+  side("side1", "whole"); side("side2", "whole"); side("side3", "run1"); side("side4", "cmp"); side("side5", "stress");
+
+  // The tests to choose.
+  (function () {
+    var T = [
+      [1, "box", "var(--gfx)", "Graphics", "Islands and Hangar, drawn by the GPU through Vulkan", "3 min 40 s", "1,012"],
+      [1, "zap", "var(--gpu)", "GPU compute", "Bandwidth, arithmetic and a matrix product on the GPU", "1 min 10 s", "998"],
+      [1, "cpu", "var(--cpu)", "Processor", "Compress, encrypt, pictures, ray tracing; one core, then all", "2 min 50 s", "1,004"],
+      [1, "mem", "var(--mem)", "Memory", "Bandwidth on one core and all, latency from cache to RAM", "50 s", "1,001"],
+      [0, "disk", "var(--disk)", "Storage", "Disk Benchmark's rows on /Home; writes a test file", "1 min 20 s", "-"],
+      [1, "layers", "var(--sys)", "System", "Messages, context switches, the Lua runtime, 2D drawing", "40 s", "996"]
+    ];
+    document.getElementById("tests").innerHTML = T.map(function (t) {
+      return '<div class="card test' + (t[0] ? "" : " off") + '"><span class="tick' + (t[0] ? " on" : "") + '">' + (t[0] ? ic("check") : "") + '</span>' +
+        '<span class="tic" style="background:' + t[2] + '">' + ic(t[1]) + '</span>' +
+        '<div><b>' + t[3] + '</b><small>' + t[4] + '</small></div>' +
+        '<div class="when">' + t[5] + '<br><b>' + t[6] + '</b></div></div>';
+    }).join("");
+  })();
+
+  // Frame times over the last ten seconds, with the 60-a-second line.
+  (function () {
+    var s = document.getElementById("spark"), W = 262, H = 58, n = 120, pts = [], seed = 7;
+    function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
+    for (var k = 0; k < n; k++) {
+      var ms = 15.2 + rnd() * 2.2 + (k > 70 && k < 76 ? 3.5 : 0) + (k === 31 ? 4.6 : 0);
+      pts.push((k * W / (n - 1)).toFixed(1) + "," + (H - 4 - (ms - 8) / 16 * (H - 8)).toFixed(1));
+    }
+    var y60 = H - 4 - (16.7 - 8) / 16 * (H - 8);
+    s.innerHTML = '<line x1="0" x2="' + W + '" y1="' + y60 + '" y2="' + y60 + '" stroke="#ffffff" stroke-opacity=".35" stroke-dasharray="3 3"/>' +
+      '<text x="' + (W - 4) + '" y="' + (y60 - 3) + '" fill="#a9b5c7" font-size="10" text-anchor="end">16.7 ms</text>' +
+      '<polyline points="' + pts.join(" ") + '" fill="none" stroke="#a8c7fa" stroke-width="1.6" stroke-linejoin="round"/>';
+  })();
+
+  // The parts of a result.
+  (function () {
+    var P = [
+      ["var(--gfx)", "Graphics", "1,012", "", [["Islands", "61.2 fps, slowest 1% 48.0"], ["Hangar", "88.4 fps, slowest 1% 71.5"], ["GPU a frame", "14.9 ms"], ["Device", "anv, HD Graphics 530"]]],
+      ["var(--gpu)", "GPU compute", "998", "", [["Bandwidth", "27.8 GB/s"], ["Arithmetic", "402 GFLOPS"], ["Matrix", "31.6 tokens a second"]]],
+      ["var(--cpu)", "Processor, one core", "1,006", "", [["Compress", "92.4 MB/s"], ["Encrypt", "1,480 MB/s"], ["Pictures", "61.0 megapixels/s"], ["Ray tracing", "2.31 M rays/s"]]],
+      ["var(--cpu)", "Processor, every core", "1,003", "4.9 times on 8 threads", [["Compress", "452 MB/s"], ["Encrypt", "7,210 MB/s"], ["Ray tracing", "11.4 M rays/s"]], "Core 6 was 88% busy for 4 s of Compress"],
+      ["var(--mem)", "Memory", "1,001", "", [["Read, one core", "18.9 GB/s"], ["Copy, every core", "24.1 GB/s"], ["Latency, RAM", "84 ns"]], null, true],
+      ["var(--sys)", "System", "996", "", [["Round trip to a server", "4.1 µs"], ["Context switch", "0.62 µs"], ["Lua", "198 M operations/s"], ["2D blend", "1.9 G pixels/s"]]]
+    ];
+    document.getElementById("parts").innerHTML = P.map(function (p) {
+      var lines = p[4].map(function (l) { return '<div class="ln"><span>' + l[0] + '</span><span>' + l[1] + '</span></div>'; }).join("");
+      var curve = "";
+      if (p[6]) {
+        var pts = [], sizes = 18;
+        for (var k = 0; k < sizes; k++) {
+          var ns = k < 4 ? 1.2 : k < 6 ? 3.6 : k < 11 ? 11 + (k - 6) * 0.6 : k < 13 ? 40 : 82 + (k - 13) * 0.7;
+          pts.push((k * 300 / (sizes - 1)).toFixed(0) + "," + (54 - Math.log(ns) / Math.log(100) * 48).toFixed(1));
+        }
+        curve = '<svg width="100%" height="58" viewBox="0 0 300 58" preserveAspectRatio="none" style="display:block;margin:2px 0 4px"><polyline points="' + pts.join(" ") +
+          '" fill="none" stroke="var(--mem)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>' +
+          '<div class="ln" style="border-top:0;color:var(--dim);font-size:11.5px"><span>4 KB &middot; L1 1.2 ns &middot; L2 3.6 &middot; L3 12</span><span>512 MB</span></div>';
+      }
+      return '<div class="card part"><div class="ph"><i style="background:' + p[0] + '"></i>' + p[1] + '</div>' +
+        '<div class="sc">' + p[2] + (p[3] ? '<small>' + p[3] + '</small>' : '') + '</div>' + curve + lines +
+        (p[5] ? '<div class="warnline">' + ic("alert") + p[5] + '</div>' : '') + '</div>';
+    }).join("");
+  })();
+
+  // Compare: rows of tests, a column a run.
+  (function () {
+    var runs = [
+      ["M700", "i7-6700 &middot; HD 530", 0, 1], ["ThinkPad T14", "i5-1145G7 &middot; Iris Xe", 0, 0],
+      ["Mac Pro 2013", "Xeon E5-1620 v2 &middot; no GPU driver", 0, 0], ["QEMU q35", "on this Mac", 1, 0], ["QEMU virt", "AArch64, on this Mac", 1, 0]
+    ];
+    // value, software?  per run
+    var rows = [
+      ["total", "Benchmark score", [1003, 776, 584, 180, 123]],
+      ["part", "Graphics", [1012, 0, 0, 0, 0]],
+      ["t", "Islands", [1012, 288, 181, 46, 31], [0, 1, 1, 1, 1], "fps"],
+      ["t", "Hangar", [1011, 301, 196, 52, 35], [0, 1, 1, 1, 1], "fps"],
+      ["part", "GPU compute", [998, 0, 0, 0, 0]],
+      ["t", "Bandwidth", [998, 410, 260, 70, 44], [0, 1, 1, 1, 1], "GB/s"],
+      ["part", "Processor, one core", [1006, 0, 0, 0, 0]],
+      ["t", "Compress", [1006, 1192, 871, 402, 266], null, "MB/s"],
+      ["t", "Ray tracing", [1002, 1231, 902, 380, 241], null, "rays/s"],
+      ["part", "Processor, every core", [1003, 0, 0, 0, 0]],
+      ["t", "Compress", [1003, 1101, 958, 310, 220], null, "MB/s"],
+      ["part", "Memory", [1001, 0, 0, 0, 0]],
+      ["t", "Copy, every core", [1001, 1380, 1290, 640, 512], null, "GB/s"],
+      ["t", "Latency, RAM", [1000, 870, 1050, 410, 300], null, "ns"],
+      ["part", "Storage", [null, 0, 0, 0, 0]],
+      ["part", "System", [996, 0, 0, 0, 0]],
+      ["t", "Round trip to a server", [996, 1240, 820, 160, 110], null, "µs"]
+    ];
+    // Part scores per run, derived loosely from their tests; Storage only ran on two.
+    var parts = {
+      "Graphics": [1012, 294, 188, 49, 33], "GPU compute": [998, 410, 260, 70, 44],
+      "Processor, one core": [1006, 1211, 886, 391, 253], "Processor, every core": [1003, 1101, 958, 310, 220],
+      "Memory": [1001, 1096, 1164, 512, 391], "Storage": [null, 1420, null, null, 604], "System": [996, 1240, 820, 160, 110]
+    };
+    var html = '<tr><th style="width:15%"></th>' + runs.map(function (r) {
+      return '<th class="' + (r[3] ? "base" : "") + '"><b>' + r[0] + '</b>' + r[1] + (r[2] ? '<br><span class="status off"><i></i>emulated</span>' : '') + '</th>';
+    }).join("") + '</tr>';
+    rows.forEach(function (row) {
+      var kind = row[0], vals = kind === "part" ? parts[row[1]] : row[2], sw = row[3] || [];
+      var colour = { "Graphics": "var(--gfx)", "GPU compute": "var(--gpu)", "Memory": "var(--mem)", "Storage": "var(--disk)", "System": "var(--sys)" };
+      html += '<tr class="' + (kind === "t" ? "" : kind) + '"><td class="t">' + row[1] + (kind === "t" && row[4] ? '<small>' + row[4] + '</small>' : '') + '</td>';
+      vals.forEach(function (v, k) {
+        var emc = runs[k][2] ? " emc" : "";
+        if (v === null) { html += '<td class="c na' + emc + '">not run</td>'; return; }
+        if (kind === "total") { html += '<td class="c' + emc + '">' + v.toLocaleString("en") + '</td>'; return; }
+        var base = vals[0] || 1000, w = Math.min(100, v / Math.max(base, 1) * 50);
+        var c = kind === "part" ? (colour[row[1]] || "var(--cpu)") : "var(--acc)";
+        if (runs[k][2]) c = "var(--emul)";
+        html += '<td class="c' + emc + '"><div class="cell' + (runs[k][2] ? " em" : "") + (sw[k] ? " sw" : "") + '"><span>' + v.toLocaleString("en") +
+          '</span><span class="b"><i style="width:' + w.toFixed(0) + '%;background:' + c + '"></i></span></div></td>';
+      });
+      html += '</tr>';
+    });
+    document.getElementById("cmp").innerHTML = html;
+  })();
+
+  // The stress test: a bar a loop, then heat and clocks over the twenty minutes.
+  (function () {
+    var s = document.getElementById("loops"), W = 640, H = 190, n = 20, html = "";
+    var fps = [61.4, 61.3, 61.2, 61.2, 61.0, 61.1, 60.9, 60.8, 60.8, 60.6, 60.4, 59.6, 58.8, 58.2, 57.9, 58.1, 58.0, 58.3, 58.1, 58.0];
+    var lo = 50, hi = 64, bw = (W - 40) / n;
+    for (var k = 0; k < n; k++) {
+      var h = (fps[k] - lo) / (hi - lo) * (H - 30);
+      html += '<rect x="' + (30 + k * bw + 3).toFixed(1) + '" y="' + (H - 18 - h).toFixed(1) + '" width="' + (bw - 6).toFixed(1) + '" height="' + h.toFixed(1) +
+        '" rx="3" fill="var(--gfx)" opacity="' + (k >= 11 ? .65 : .9) + '"/>';
+      if (k % 2 === 0) html += '<text x="' + (30 + k * bw + bw / 2).toFixed(1) + '" y="' + (H - 4) + '" font-size="10" fill="var(--dim)" text-anchor="middle">' + (k + 1) + '</text>';
+    }
+    [50, 55, 60].forEach(function (v) {
+      var y = H - 18 - (v - lo) / (hi - lo) * (H - 30);
+      html += '<line x1="30" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="var(--line)"/><text x="24" y="' + (y + 3) + '" font-size="10" fill="var(--dim)" text-anchor="end">' + v + '</text>';
+    });
+    s.innerHTML = html;
+
+    var h2 = document.getElementById("heat"), H2 = 170, m = 120, temp = [], cpu = [], gpu = [];
+    for (var i = 0; i < m; i++) {
+      var t = 41 + 48 * (1 - Math.exp(-i / 22)) + (i > 70 ? 5 : 0) + Math.sin(i / 3) * .8;
+      temp.push(Math.min(94, t));
+      cpu.push(i > 70 ? 2900 + Math.sin(i) * 60 : 3400 - (i > 60 ? (i - 60) * 40 : 0));
+      gpu.push(i > 74 ? 950 + Math.cos(i) * 20 : 1100);
+    }
+    function line(arr, lo, hi, colour) {
+      return '<polyline points="' + arr.map(function (v, i) { return (30 + i * (W - 30) / (m - 1)).toFixed(1) + "," + (H2 - 16 - (v - lo) / (hi - lo) * (H2 - 28)).toFixed(1); }).join(" ") +
+        '" fill="none" stroke="' + colour + '" stroke-width="2" stroke-linejoin="round"/>';
+    }
+    var x0 = 30 + 66 * (W - 30) / (m - 1), x1 = 30 + 110 * (W - 30) / (m - 1);
+    h2.innerHTML = '<rect x="' + x0 + '" y="4" width="' + (x1 - x0) + '" height="' + (H2 - 20) + '" fill="var(--warn-bg)"/>' +
+      '<text x="' + (x0 + 6) + '" y="16" font-size="10.5" fill="var(--warn-t)">held: too hot</text>' +
+      line(temp, 30, 100, "var(--heat)") + line(cpu, 2000, 3600, "var(--cpu)") + line(gpu, 300, 1300, "var(--gpu)") +
+      '<text x="30" y="' + (H2 - 2) + '" font-size="10" fill="var(--dim)">0 min</text><text x="' + W + '" y="' + (H2 - 2) + '" font-size="10" fill="var(--dim)" text-anchor="end">20 min</text>';
+  })();
+</script>
+</body>
+</html>

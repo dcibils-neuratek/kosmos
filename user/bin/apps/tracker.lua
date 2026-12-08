@@ -798,17 +798,12 @@ end
 -- The places on the left, the listing on the right.
 --
 -- **Home and Desktop, the places a person keeps, what they pinned and the
--- Trash; then the drives** - the drawing's groups, less its Recent, which
--- would be a row that leads nowhere: nothing here keeps a list of recent
--- files yet. The system's
--- mounts are one press away through the place button's menu, which starts
--- at `/`.
+-- Trash; then the drives, and the network** - `sidebar.lua`'s rows, which
+-- the Open and Save panel draws too (`docs/openpanel.md` O2). They were
+-- Tracker's own until 7 December 2026, while the panel drew a tree. The
+-- system's mounts are one press away through the place button's menu,
+-- which starts at `/`.
 --
--- `/Kosmos/Libraries/sidebar.lua` still answers for the drives and is what the Open and
--- Save window draws; Tracker lists them itself because its sidebar is the
--- drawing's list and not a tree.
---
-local side = sidebar.new()
 local place_by_id = {}
 
 --------------------------------------------------------------------------
@@ -857,75 +852,11 @@ local function network_items()
   return netshares.rows(net.servers)
 end
 
-local function place_items()
-  local items, by = {}, {}
+-- The Network group is Tracker's, from what its clock last heard; the
+-- rest are the sidebar's.
+local side = sidebar.new{ network = network_items }
 
-  local function add(name, path, icon, extra)
-    local it = { id = path or ("#" .. name), name = name, path = path,
-                 icon = icon }
-
-    for k, v in pairs(extra or {}) do it[k] = v end
-
-    items[#items + 1] = it
-    by[it.id] = it
-  end
-
-  --
-  -- **As the drawings order them** (`docs/rightclick.html`, `roadmap.md`
-  -- 6w): Home and Desktop, the six places a person keeps, what they
-  -- pinned, and the Trash last - the place things go out of.
-  --
-  add("Home", "/Home", "home")
-  add("Desktop", "/Home/Desktop", "folder")
-
-  local mine = {}
-
-  for _, p in ipairs(placelib.STANDARD) do
-    if fs.getattr(p.path) then mine[#mine + 1] = { p.name, p.path, p.icon } end
-  end
-
-  --
-  -- The places a person made, the drawing's `MyPhotos on PHOTOS 2024`: a
-  -- place whose drive is away stays, dim and going nowhere (`quiet`), which
-  -- is `drives.html`'s "Unplug the drive and MyPhotos stays in Places,
-  -- greyed out".
-  --
-  for _, p in ipairs(placelib.read(fs)) do
-    local volumes = p.attrs.volume and side.volumes() or {}
-    local path = placelib.resolve(p.attrs, volumes)
-
-    mine[#mine + 1] = { p.name, path, "folder", { place = p,
-                                                  quiet = (path == nil) } }
-  end
-
-  for _, m in ipairs(mine) do add(m[1], m[2], m[3], m[4]) end
-
-  add("Trash", files.TRASH, "trash")
-
-  local drives = side.volumes() or {}
-
-  if #drives > 0 then items[#items + 1] = { gap = true, rule = true } end
-
-  for _, v in ipairs(drives) do
-    add(sidebar.volume_label(v), sidebar.volume_path(v), "drive")
-  end
-
-  --
-  -- **The Network group, under the drives** (`docs/sharing.html`): its name
-  -- with Connect..., the servers connected or remembered with their shares
-  -- under them, and All of the network.
-  --
-  local network = network_items()
-
-  if #network > 0 then items[#items + 1] = { gap = true, rule = true } end
-
-  for _, it in ipairs(network) do
-    items[#items + 1] = it
-    by[it.id] = it
-  end
-
-  return items, by
-end
+local function place_items() return side.items() end
 
 local places = ui.sidebar{
   x = 0, y = L.head + 2, w = SIDE_W - 1, h = H - L.head - 2, pitch = 33,
@@ -993,22 +924,12 @@ end
 -- The chosen row is the place you are in, when you are in one - and a
 -- server's row for the server itself, whose id is not its path.
 local function mark_place(path)
-  if place_by_id[path] then
-    places.selected = path
-    return
-  end
-
-  places.selected = nil
-
-  for id, it in pairs(place_by_id) do
-    if it.server and it.path == path and not it.indent then places.selected = id end
-  end
+  places.selected = side.chosen(place_by_id, path)
 end
 
 --
--- **Places and Drives read again**: after a place is made or removed, and on
--- Refresh. Only those two groups, so a folder somebody opened in System is
--- still open afterwards.
+-- **The places and drives read again**: after a place is made or removed,
+-- and on Refresh.
 --
 local function refresh_places()
   side.refresh()

@@ -7,8 +7,8 @@ and make it much more powerful".
 
 Drawn in `docs/openpanel.html`; what it stands on in
 `docs/openpanel-architecture.png`, from `docs/openpanel-architecture.html`.
-**Designed on 6 December 2026, the mockup agreed the same day; O1 built on 7
-December 2026** (Diego: "Continúe with open save 01").
+**Designed on 6 December 2026, the mockup agreed the same day; O1 and O2 built on 7
+December 2026** (Diego: "Continúe with open save 01", "go ahead with O2").
 
 ---
 
@@ -627,6 +627,18 @@ Each step ends with a permanent test and is small enough for a lane.
 - **O2 - One sidebar.** Tracker's `place_items` and `network_items` into
   `sidebar.lua`, its tree gone; Tracker on it. *Test*: Tracker's suites,
   and `test_places.lua` over the rows.
+  **Built 7 December 2026.** `sidebar.lua` is Tracker's rows now -
+  `side.items()` gives Home, Desktop, the places a person keeps, what they
+  pinned, the Trash, the drives and a Network group the caller hands it,
+  and `side.chosen` the row for a folder shown - and the tree, with its
+  System group, is gone. Tracker hands it the Network group its clock
+  builds; the panel draws the same rows with `ui.sidebar`, its Network
+  group the servers `/Network` lists (`sidebar.network_listed`), and
+  reaches the system's mounts through its trail. *Test*: 9 checks of the
+  rows added to `test_places.lua` (37 in all) - the order, a place on a
+  plugged drive and one whose drive is away, `/Drives` asked once a
+  refresh, the chosen row; a second ask of `/Drives` fails three of them
+  (the control).
 - **O3 - A folder's rows.** `DISK_OP_ROWS` in `diskfs`, the namespace kit's
   `fs.rows` with its fallback for other servers, the Folder Kit with sort,
   filter and type-ahead, and `fileview.lua` drawing from it. *Test*:

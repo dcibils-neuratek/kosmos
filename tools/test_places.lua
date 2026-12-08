@@ -278,6 +278,81 @@ check(table.concat(names, ",") == "Documents,Downloads,Photos,Wallpapers,Movies,
       .. "Captures and Music, each a folder in /Home with a picture: "
       .. table.concat(names, ","))
 
+--------------------------------------------------------------------------
+-- The sidebar's rows (`sidebar.lua`, `docs/openpanel.md` O2): Tracker's
+-- and the Open and Save panel's, from one function.
+--------------------------------------------------------------------------
+
+do
+  local disk = {
+    ["/Home/Places"] = { "MyPhotos", "Old" },
+  }
+  local attrs = {
+    ["/Home/Places/MyPhotos"] = { kind = "place", volume = "fat:1A2B-3C4D", within = "/Italy",
+                                  volume_name = "PHOTOS", order = 1 },
+    ["/Home/Places/Old"] = { kind = "place", volume = "fat:DEAD-BEEF", within = "/",
+                             volume_name = "GONE", order = 2 },
+  }
+  local asked = 0
+
+  local saved_fs, saved_use, saved_sys = fs, use, sys
+
+  sys = { boot = function() return nil end }
+
+  fs = {
+    list = function(dir) return disk[dir] end,
+    getattr = function(path)
+      if attrs[path] then return attrs[path] end
+      -- Every standard place exists but Movies.
+      if path:match("^/Home/") and path ~= "/Home/Movies" then return { kind = "directory" } end
+      return nil
+    end,
+    volumes = function() asked = asked + 1 return plugged end,
+  }
+
+  function use(path)
+    return dofile((path:gsub("^/Kosmos/Libraries/", "user/lib/")))
+  end
+
+  local sidebar = dofile("user/lib/sidebar.lua")
+  local side = sidebar.new{ network = function()
+    return { { heading = true, id = "#network", name = "Network" },
+             { id = "/Network/MAC", name = "MAC", path = "/Network/MAC", server = {} } }
+  end }
+
+  local items, by = side.items()
+  local words = {}
+
+  for _, it in ipairs(items) do words[#words + 1] = it.gap and "|" or it.name end
+
+  local said = table.concat(words, ",")
+
+  check(said == "Home,Desktop,Documents,Downloads,Photos,Wallpapers,Captures,Music,"
+               .. "MyPhotos,Old,Trash,|,PHOTOS,BACKUP,KOSMOS HOME,|,Network,MAC",
+        "the rows in the drawing's order, a missing place left out, the drives and the "
+        .. "network after a rule: " .. said)
+
+  check(by["/Drives/PHOTOS/Italy"] and by["/Drives/PHOTOS/Italy"].name == "MyPhotos",
+        "a place on a plugged drive goes to its folder there")
+
+  check(by["#Old"] and by["#Old"].quiet and not by["#Old"].path,
+        "a place whose drive is away stays, quiet and going nowhere")
+
+  check(asked == 1, "the drives asked once for the places and the drive rows together: " .. asked)
+
+  side.items()
+  check(asked == 1, "and not again until a refresh")
+  side.refresh()
+  side.items()
+  check(asked == 2, "a refresh asks again")
+
+  check(side.chosen(by, "/Home/Desktop") == "/Home/Desktop", "a folder that is a row is that row")
+  check(side.chosen(by, "/Home/Desktop/inner") == nil, "a folder inside one marks nothing")
+  check(side.chosen(by, "/Network/MAC") == "/Network/MAC", "a server's folder marks its row")
+
+  fs, use, sys = saved_fs, saved_use, saved_sys
+end
+
 if failed == 0 then
   print(("PASS: %d checks on Tracker's shortcut places - made, named, and "
          .. "found again by what their volume is, on this machine; and the "

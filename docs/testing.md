@@ -49637,3 +49637,29 @@ And 13 suites in 182 s: `host`, `x86-tracker`, `x86-trackerlist`,
 `x86-display-1`.
 
 Tracker had no type-ahead to move; it arrives with the Folder Kit in O3.
+
+## 18.1206 One sidebar, Open and Save O2 (0.12.302)
+
+Diego, 7 December 2026: "go ahead with O2" (`docs/openpanel.md` O2).
+`sidebar.lua` is Tracker's rows now - `side.items()`, `side.chosen` - and
+its tree, with the System group, is gone. Tracker hands it the Network
+group its clock builds; the Open and Save panel draws the same rows with
+`ui.sidebar`, its Network group the servers `/Network` lists
+(`sidebar.network_listed`). Tracker's globals compared with `luac -l`
+before and after: the same.
+
+**Held**: 9 checks of the rows in `test_places.lua`, 37 in all - the
+drawing's order with a missing place left out and the drives and network
+after a rule; a place on a plugged drive going to its folder; one whose
+drive is away quiet; `/Drives` asked once for the places and the drive
+rows together, not again until a refresh; the chosen row for a folder, a
+folder inside one and a server. With the places asking `/Drives` on their
+own, three fail (the control). And 16 suites in 296 s: `host`,
+`x86-tracker`, `x86-trackerlist`, `x86-folders`, `x86-quicklook`,
+`x86-share-2`, `x86-share-3`, `x86-wallpapers`, `x86-mail-5`,
+`x86-vpnwin`, `x86-smbd`, `x86-cafesa3d-1`, `x86-cafesa3d-2`,
+`x86-desktops`, `x86-deskdrive`, `x86-display-1`.
+
+Not seen yet: the panel's new sidebar on a screen. `make x86` could not open
+QEMU's window from the session; the sheet's own suite (O4) puts it beside
+`openpanel.html`.

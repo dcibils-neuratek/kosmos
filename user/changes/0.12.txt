@@ -1,3 +1,7 @@
+0.12.302  7 December 2026
+better Files: Open and Save show the same sidebar as Tracker
+    Home, Desktop, your folders, the places you pinned, the Trash, your drives and the network, in the same order and with the same icons as Tracker. The system's folders are reached from the path at the top.
+
 0.12.301  7 December 2026
 inside Tracker: Its file view is ready to be shared
     The list, the icons, choosing with a click or a rectangle, sorting and dragging now live in a library of their own, so the new Open and Save panel will show files exactly as Tracker does. Tracker looks and works the same.

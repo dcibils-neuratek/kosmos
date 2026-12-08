@@ -1,0 +1,221 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Benchmark, and what it stands on, as one picture: the application and
+  `score` on top; the Benchmark and Results libraries and the Benchmark Kit
+  marked new; the 3D Kit on Vulkan marked changed; the kits whose real work
+  is the processor's workloads as they are; the results files on /Home; the
+  driver, the servers and Nebula as they are. Its busiest path - a Graphics
+  frame - drawn through it (F), and a whole run (R). Drawn on 7 December
+  2026, before any of it is built; `docs/benchmark.md` is the argument and
+  `docs/benchmark.html` the window.
+
+  Rendered to docs/benchmark-architecture.png by headless Chrome at twice
+  its size, as docs/stack.png is:
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+      --disable-gpu --screenshot=docs/benchmark-architecture.png \
+      --window-size=1400,H --hide-scrollbars --force-device-scale-factor=2 \
+      file:///Users/diego/Code/kosmos/docs/benchmark-architecture.html
+
+  where H is the page's height, which the script at the end puts in the
+  title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kosmos Benchmark architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --chg: #b0640e; --later: #8a8578; --gone: #b03a3a; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .chg { border-color: var(--chg) !important; box-shadow: 0 0 0 2px rgba(176,100,14,.14); }
+  .gone { border-style: dashed !important; border-color: var(--gone) !important; opacity: .8; }
+  .gone b { text-decoration: line-through; text-decoration-color: rgba(176,58,58,.6); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.chg { background: var(--chg); box-shadow: none; }
+  .tag.later { background: var(--later); }
+  .tag.gone { background: var(--gone); opacity: 1; border: 0 !important; }
+  .later-box { border-style: dashed !important; opacity: .85; }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .files { background: #f4f2ec; border-color: #d6d0c0; } .files h2 { color: #5e5640; } .files .box { border-color: #d6d0c0; }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .o { color: #1f7a4a; font: 600 13px "Plex Mono", monospace; }
+  .sublabel { font-size: 12px; color: var(--c-ink); font-weight: 600; margin: 12px 0 6px; letter-spacing: .04em; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 42%; padding-right: 8px; }
+  .side p.n { font-size: 13px; color: var(--dim); margin-top: 6px; }
+</style>
+</head>
+<body>
+<h1>Benchmark - what it stands on</h1>
+<p class="sub">A new Benchmark library runs the tests and a new Results library keeps them as files any machine can read. The processor's workloads are Kosmos's own kits doing their real work; the GPU's are the 3D Kit and the Vulkan Kit, with the LLM Kit's shaders for compute. Two things are new in C: the Benchmark Kit, for memory and the timed harness, and three additions to the 3D Kit. Nothing is new in Nebula, the servers or the protocol headers. System Benchmark goes, and its tests come along.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new</span>
+  <span><i style="border-color:var(--chg);background:#fff"></i>changed</span>
+  <span><i style="border-color:var(--gone);border-style:dashed;background:#fff"></i>removed</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>C kits</span>
+  <span><i style="border-color:#d6d0c0;background:#f4f2ec"></i>files on /Home</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>drivers and servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">F</span><span>a Graphics frame</span>
+  <span class="o">R</span><span>a whole run</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Benchmark - <code>benchmark.lua</code></b><p>Choose, run, read, compare, stress. Draws twice a second during a test <span class="o">R2</span>; a scene is the 3D Kit's window <span class="f">F1</span>; Compare reads files <span class="o">R5</span>.</p></div>
+        <div class="box chg"><span class="tag chg">CHANGED</span><b><code>score</code></b><p>The console face, on the same engine: serial, Telnet, no screen. Everything but Graphics.</p></div>
+        <div class="box gone"><span class="tag gone">REMOVED</span><b>System Benchmark</b><p><code>sysbench.lua</code>; its tests move into the engine. The <code>benchmark</code> program too.</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr;margin-top:10px">
+        <div class="box"><b>Tracker</b><p>opens a <code>.bench</code> file in Benchmark; lists runs by their attributes</p></div>
+        <div class="box later-box"><span class="tag later">LATER</span><b>Disk Benchmark's window</b><p><code>diskbench.html</code>, never built: Benchmark's Storage page (decision 8)</p></div>
+      </div>
+    </div>
+
+    <div class="layer lua"><h2>Lua libraries (in Benchmark's process)</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Benchmark library - <code>benchmark.lua</code></b>
+          <p><code>bench.lua</code> grown up: the tests, presets, warm-up and three runs, the median and the spread, scores against the M700, emulated and software marks, game mode asked for <span class="o">R1</span>. Its System group is <code>bench.lua</code>'s tests as they are.</p></div>
+        <div class="box new"><span class="tag">NEW</span><b>Results library - <code>benchresults.lua</code></b>
+          <p>Write, read, list and compare <code>.bench</code> files <span class="o">R4</span> <span class="o">R5</span>; a key and its values a line, the unit in the key. <code>diskbench.save</code> moves here.</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:repeat(4,1fr);margin-top:10px">
+        <div class="box"><b>ui.lua, panel.lua</b><p>window, cards, <code>ui.history</code>, Open panel, &#8942; by the window manager</p></div>
+        <div class="box"><b>sysmon/sample.lua</b><p>heat, clocks, power, held, each core's load <span class="o">R3</span></p></div>
+        <div class="box"><b>diskbench.lua</b><p>the Storage rows on <code>/Home</code></p></div>
+        <div class="box"><b>clock.lua</b><p>the run's name and date</p></div>
+      </div>
+    </div>
+
+    <div class="layer c"><h2>C kits</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Benchmark Kit - <code>/Kosmos/Kits/bench</code></b>
+          <p>Memory bandwidth (read, write, copy) in GCC vector types, latency by a random pointer chase from 4 KB to 512 MB; the timed harness that runs a kit's workload for its seconds and counts it in C; the answers' hashes <span class="o">R2</span>.</p></div>
+        <div class="box chg"><span class="tag chg">CHANGED</span><b>3D Kit on Vulkan - <code>k3dvk.elf</code>, <code>k3dvk-anv.elf</code></b>
+          <p>Gains for Lua: a picture off the screen <span class="f">F3</span>, a camera path by simulated time <span class="f">F1</span>, and frame times kept in a ring in C <span class="f">F5</span>. Islands (<code>k3d_island.c</code>), models, shadows, haze, the overlay as Flight has them.</p></div>
+      </div>
+      <div class="sublabel">The processor's workloads: kits doing their real work, as they are</div>
+      <div class="row" style="grid-template-columns:repeat(5,1fr)">
+        <div class="box"><b>compress</b><p><code>deflate.c</code>, <code>inflate.c</code></p></div>
+        <div class="box"><b>Crypto Kit</b><p>ChaCha20, AES-GCM, SHA-256, BLAKE2b</p></div>
+        <div class="box"><b>gfx</b><p>JPEG decoding; 2D for System</p></div>
+        <div class="box"><b>3D Kit tracer</b><p><code>k3d_trace.c</code>, rays on the processor</p></div>
+        <div class="box"><b>Thread Kit</b><p>a worker per core <span class="o">R2</span></p></div>
+      </div>
+      <div class="sublabel">The GPU, as it is</div>
+      <div class="row" style="grid-template-columns:1.2fr 1fr 1.2fr">
+        <div class="box"><b>Vulkan Kit - <code>kvk.h</code></b><p>device, pipelines, compute dispatches, timestamps <code>kvk_time_*</code> <span class="f">F4</span></p></div>
+        <div class="box"><b>LLM Kit's shaders</b><p><code>readbw.comp</code>, <code>mmv_q4r.comp</code>; one FMA shader new beside them</p></div>
+        <div class="box"><b>Mesa</b><p><code>anv</code> on the HD 530; <code>lavapipe</code> on every other machine, on the processor's cores</p></div>
+      </div>
+    </div>
+
+    <div class="layer files"><h2>Files on /Home - how runs travel</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>/Home/benchmarks/&lt;machine&gt;-&lt;date&gt;.bench</code></b><p>One run a file, written once <span class="o">R4</span>: the machine, the build, the settings, the heat, every score and its raw number. Carried to another machine by a stick, a share, Transfer or Mail, and read there <span class="o">R5</span>.</p></div>
+        <div class="box"><b><code>/Home/Preferences/benchmark</code></b><p>the preset, Custom's settings, the baseline</p></div>
+      </div>
+    </div>
+
+    <div class="layer srv"><h2>Drivers and servers (as they are)</h2>
+      <div class="row" style="grid-template-columns:repeat(5,1fr)">
+        <div class="box"><b>intelgpu</b><p>the HD 530's render engine <span class="f">F4</span>; <code>GPU_OP_STATS</code>: its clock, RC6</p></div>
+        <div class="box"><b>window manager</b><p>composes the one frame in eight shown; game mode for the run <span class="o">R1</span></p></div>
+        <div class="box"><b>devices</b><p><code>/Devices/cpu</code>: <code>counter_hz</code>, the model</p></div>
+        <div class="box"><b>diskfs</b><p><code>/Home</code>; the Storage rows</p></div>
+        <div class="box"><b>drives, smb</b><p>runs from a stick or a share</p></div>
+      </div>
+    </div>
+
+    <div class="layer kern"><h2>Nebula (no new system call)</h2>
+      <div class="row" style="grid-template-columns:repeat(4,1fr)">
+        <div class="box"><b>threads</b><p>each new one placed on the least busy core</p></div>
+        <div class="box"><b>the GAME band</b><p>and a core of its own for the frame thread</p></div>
+        <div class="box"><b><code>sysinfo</code>, <code>cpuload</code></b><p><code>temp_c</code>, APERF/MPERF, <code>HELD_HOT</code>, RAPL</p></div>
+        <div class="box"><b><code>sched_lane</code></b><p>was every core busy during Every core</p></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="card"><h3>F - a Graphics frame</h3>
+      <ol>
+        <li><b>F1</b> Lua steps the camera by 1/60 s of simulated time, so every machine draws the same frames. No allocation; about 20 &micro;s.</li>
+        <li><b>F2</b> The 3D Kit records the frame: chunks, models, the shadow map, the sky. Half a millisecond to two on the processor.</li>
+        <li><b>F3</b> Into a picture off the screen at the chosen size - what is scored. One frame in eight is also copied into the window's surface, about 1-2 ms, and composed.</li>
+        <li><b>F4</b> Submitted through the Vulkan Kit to <code>anv</code> and <code>intelgpu</code>, or to <code>lavapipe</code> on the processor; timestamps give the GPU's time.</li>
+        <li><b>F5</b> The frame's time goes into the ring in C. Lua reads the summary twice a second.</li>
+      </ol>
+      <p class="n">On the M700 the time is the GPU's, about 15 ms a frame at 1920 &times; 1080 to measure. On <code>lavapipe</code> it is the processor's, and the result says "software".</p>
+    </div>
+    <div class="card"><h3>R - a whole run</h3>
+      <ol>
+        <li><b>R1</b> The engine reads the machine, asks for game mode, and checks whether it is emulated.</li>
+        <li><b>R2</b> Each test: a warm-up, then three timed runs in C - one worker, or one a core over the Thread Kit - each ending in its answer's hash.</li>
+        <li><b>R3</b> Once a second the sampler reads heat, clocks, power and each core's load.</li>
+        <li><b>R4</b> Scores against the reference, and the run written as one file.</li>
+        <li><b>R5</b> Compare reads any <code>.bench</code> files, from here or from another machine.</li>
+      </ol>
+    </div>
+    <div class="card"><h3>What crosses where</h3>
+      <table>
+        <tr><td>A frame</td><td>a GPU image; one in eight copied into the window's shared surface</td></tr>
+        <tr><td>Frame times</td><td>a ring in C, in Benchmark's process</td></tr>
+        <tr><td>A worker's count</td><td>a small table over the Thread Kit's channel; its end a pulse</td></tr>
+        <tr><td>Heat and clocks</td><td>a system call and <code>GPU_OP_STATS</code>, once a second</td></tr>
+        <tr><td>A run</td><td>a file, written once</td></tr>
+        <tr><td>Streams between processes</td><td>none</td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>C or Lua</h3>
+      <table>
+        <tr><td>Workloads, memory loops, the harness, recording</td><td>C, vector types where they pay</td></tr>
+        <tr><td>The window, the order, the scores, the file</td><td>Lua</td></tr>
+        <tr><td>Per frame in Lua</td><td>the camera's step, nothing allocated</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+<script>document.title = document.title + " - " + document.body.scrollHeight;</script>
+</body>
+</html>

@@ -9,9 +9,9 @@
 -- place, size, or close when it goes away. Running here, it also sees
 -- exactly what this application can see, and nothing more.
 --
--- **It is drawn in `drives.html`**: the same sidebar as Tracker - Places,
--- System and Drives, from `/Kosmos/Libraries/sidebar.lua` - the path as a trail, and the
--- folder as Name, Size and Kind. What the application is handed is the file
+-- **It is drawn in `drives.html`**: the same sidebar as Tracker, from
+-- `/Kosmos/Libraries/sidebar.lua` - the path as a trail, and the folder as
+-- Name, Size and Kind. What the application is handed is the file
 -- at its real place, so no application has to know that MyPhotos exists.
 --
 -- **One click selects; a second click, or Enter, opens** - a folder is
@@ -93,9 +93,17 @@ local function open(spec, mode)
 
   local status = ui.label{ x = 12, y = H - 24, w = W - 24, text = "" }
   local trail  = ui.trail{ x = 12, y = 10, w = W - 24, text = where }
-  local side   = sidebar.new()
-  local tree   = ui.tree{ x = 12, y = TOP, w = SIDE_W, h = pane_h,
-                          roots = side.roots() }
+  --
+  -- **Tracker's sidebar** (`sidebar.lua`, `docs/openpanel.md` O2): Home,
+  -- Desktop, the places a person keeps, what they pinned, the Trash, the
+  -- drives and the network, the same rows from the same code. It was a tree
+  -- of Places, System and Drives until 7 December 2026, while Tracker drew
+  -- the drawing's list.
+  --
+  local side   = sidebar.new{ network = sidebar.network_listed }
+  local place_items, place_by_id = side.items()
+  local tree   = ui.sidebar{ x = 12, y = TOP, w = SIDE_W, h = pane_h,
+                             items = place_items }
 
   -- Where Size ends and Kind begins, from the list's own width, so the
   -- header and the rows are measured against the same numbers.
@@ -167,6 +175,7 @@ local function open(spec, mode)
 
     where, entries = path, shown
     trail.text       = path
+    tree.selected    = side.chosen(place_by_id, path)
     listing.items    = shown
     listing.selected = 1
     listing.top      = 1
@@ -206,7 +215,11 @@ local function open(spec, mode)
   listing.arrows_choose = mode == "folder"
   listing.on_open  = function(_, e) act(e) end
   trail.on_visit   = function(path) show(path) end
-  tree.on_select   = function(_, node) if node.path then show(node.path) end end
+  tree.on_select   = function(_, id)
+    local it = place_by_id[id]
+
+    if it and it.path then show(it.path) end
+  end
 
   win:add(trail)
   win:add(tree)
