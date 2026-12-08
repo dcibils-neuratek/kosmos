@@ -140,6 +140,7 @@ class Server:
 
     def __init__(self):
         self.offered, self.served = [], {}
+        self.fetched = {}                   # archive -> times it was asked for
         self.slow = 0.0
         self.dead = False
         me = self
@@ -155,6 +156,7 @@ class Server:
                                    for f in me.offered).encode()
                 else:
                     body = me.served.get(self.path[1:])
+                    me.fetched[self.path[1:]] = me.fetched.get(self.path[1:], 0) + 1
 
                 if body is None:
                     self.send_error(404)
@@ -248,6 +250,7 @@ def main():
 
         # ---- 1 to 4: another build, and the update ----
         server.offer(build("2.0"))
+        server.fetched = {}
         server.slow = 0.04
         mark = len(guest.seen)
         session.run("/Temporary/launch.lua systemapps")
@@ -282,8 +285,9 @@ def main():
         clicked = len(guest.seen)
         session.run("/Temporary/launch.lua /Home/Apps/Late/late.lua")
         routed = maybe("wm: /Home/Apps/Late/late.lua is ", "the click routed", clicked, 20)
-        check(routed is not None and routed.startswith("waiting in the update at login"),
-              "a click on late while it waited was not brought through the update: %r" % routed)
+        # "waiting", or "coming" once its dependencies are under way.
+        check(routed is not None and re.match(r"(waiting|coming) in the update at login: brought now", routed),
+              "a click on late during the update was not brought through it: %r" % routed)
         time.sleep(1.0)
         shot("2-clicked")
 
@@ -301,8 +305,10 @@ def main():
         front_from = seen.find("systemapps: front here is ")
         check(0 <= base_in < front_from,
               "front was fetched before base was in: base at %d, front at %d" % (base_in, front_from))
-        check("systemapps: late was brought meanwhile" in seen,
-              "the update did not find late brought by the click: %r" % seen[-1500:])
+        # Installed once: by the click, which the update then finds, or by the
+        # update, which the click's install waits for.
+        check(server.fetched.get("late.zip") == 1,
+              "late was fetched %r times during the update, not once" % server.fetched.get("late.zip"))
         grown = progresses(mark)
         said["progress"] = grown[:3] + ["..."] + grown[-3:] if len(grown) > 6 else grown
         check(len(set(grown)) >= 3 and grown == sorted(grown) and grown[-1] > grown[0],

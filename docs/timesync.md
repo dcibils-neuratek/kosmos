@@ -477,5 +477,5 @@ For the main session, after the decisions:
   `tools/suite_subjects.py`);
 - `hal/hal.h`'s comment on `hal_rtc_seconds`, which says nothing has asked
   to set the time;
-- `docs/roadmap.md`, `README.md`'s decision log, `docs/design.md`,
+- `docs/roadmap.md`, `docs/decisions.md`, `docs/design.md`,
   `docs/state.md` and `docs/testing.md`.

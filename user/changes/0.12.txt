@@ -1,3 +1,7 @@
+0.12.303  7 December 2026
+better Kosmos: A shorter README
+    The README on GitHub now introduces Kosmos in a page: what it is, the ideas behind it, how to try it and how to build it.
+
 0.12.302  7 December 2026
 better Files: Open and Save show the same sidebar as Tracker
     Home, Desktop, your folders, the places you pinned, the Trash, your drives and the network, in the same order and with the same icons as Tracker. The system's folders are reached from the path at the top.

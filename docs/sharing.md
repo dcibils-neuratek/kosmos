@@ -214,7 +214,7 @@ So:
 - **`/Network` becomes a folder**: `places.NOT_FILES` loses it, and Tracker
   lists its servers. Its root, listed, is smbfs's answer: the servers
   connected, the recent ones, and - after N11 - the ones seen;
-- `README.md`'s decision log and the comment beside the mount say why it is
+- `docs/decisions.md` and the comment beside the mount say why it is
   two, in the same session the mount changes.
 
 **As built (N3)**: the namespace's `request` sends `list`, `getattr`,

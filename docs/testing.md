@@ -14612,7 +14612,7 @@ the shorter list); the userland image removed first, it failed as it should.
 ## 18.310 NetSurf's layout, vendored and running (6zz j1)
 
 **`roadmap.md` 6zz j1.** Diego chose NetSurf's own layout engine for the
-browser (the decision is `README.md`'s row and 6zz j). Step one is the engine
+browser (the decision is `docs/decisions.md`'s row and 6zz j). Step one is the engine
 in the tree and building on both machines, and its code running there.
 
 NetSurf 3.11's layout proper - box construction, normalisation, layout,
@@ -49663,3 +49663,22 @@ own, three fail (the control). And 16 suites in 296 s: `host`,
 Not seen yet: the panel's new sidebar on a screen. `make x86` could not open
 QEMU's window from the session; the sheet's own suite (O4) puts it beside
 `openpanel.html`.
+
+## 18.1207 The update's click check, made exact (0.12.303)
+
+`make prepush` at 0.12.302 failed three suites. Two passed on their own:
+`x86-clipboard-3` and `x86-display-4` failed only under the full gate's
+load. `x86-updating` failed on its own too, on two checks:
+
+- **"waiting in the update at login".** Since 0.12.298 a package's mark
+  counts its dependencies, so Late reads "coming" as soon as `base` starts.
+  The check now takes "waiting" or "coming".
+- **"late was brought meanwhile".** True only when the click's install wins
+  the lock. When the update wins, the click's `pkg` waits ("being installed
+  by another") and takes the "another" path. Both are right. The check now
+  counts what the test's package server sends: Late's archive fetched once
+  during the update.
+
+Control: `packages.install` with its "another" path disabled fails the
+check with "late was fetched 2 times during the update, not once". With
+the file restored: 22 of 22.

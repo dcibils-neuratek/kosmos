@@ -36,7 +36,7 @@ cross between processes through a copy - `README.md` has each and why.
 **And step 6 is Diego's too**, the same week: "we need fat32 driver so we can
 mount usb drives that i have with content that i would like to have avaiable
 on kosmos", "then you have exfat as well". Decided on 14 September: **Kosmos's
-own reader, read-only first** - `README.md` has the decision and why. Built
+own reader, read-only first** - `docs/decisions.md` has the decision and why. Built
 in six pieces, in the order Diego agreed ("go with your order"): **6a** the
 FAT reader, tested on the Mac; **6b** the drive server, and every FAT
 partition at `/Drives/<label>`; **6c** Tracker's sidebar - Places, System,

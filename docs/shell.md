@@ -522,7 +522,7 @@ true, shares, cwd)` and whose console is its own `emit` - which removes the
 second copy of `cd`, `pwd`, `tidy` and the history ring.
 
 **7. The documents.** `help "shell"` (`init.lua` 5154-5236) rewritten from
-this page; `README.md`'s decision log, `docs/design.md` §17 (the shell's
+this page; `docs/decisions.md`, `docs/design.md` §17 (the shell's
 pipes are the shell holding the bytes), `docs/roadmap.md` (this rework and
 its steps), and `testing.md` for the new suite.
 

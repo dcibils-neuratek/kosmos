@@ -249,6 +249,20 @@ that is a line in `LICENSE` and a decision Diego makes then.
 
 **Everything in this repository is written in English.** Documents, source code, comments, identifiers, commit messages, test names, log output, error strings. No exceptions, including in Lua code and in strings printed over the UART.
 
+**Code is brief and comments are plain.** Diego, 7 December 2026: "code written must follow brevity, human readable and indentation good practices", and comments "concise, short, to the point, and nothing fancy and artistic". A comment says what the code does and what it returns, in full sentences with normal word order, usually one to three lines. No history, dates, quotes or arguments in the source: those belong in `docs/`. No clauses chained with colons and dashes. For example, `futex_timed_out` in `kernel/futex.c`:
+
+```c
+/*
+ * Removes a timed-out or killed waiter from its bucket and sets
+ * SYS_TIMED_OUT. Returns false if a waker already took it, or if the
+ * thread is not waiting on a futex.
+ */
+```
+
+**All new code follows this** (Diego, the same day: "I want clean and human readable code", "no unnecessary code or comments"). No dead code, no duplicated logic, no comment that repeats what the code already says.
+
+Most of the tree was written before this rule. Comments are brought to it as files are touched.
+
 ---
 
 ## Build
@@ -1255,7 +1269,7 @@ something you look at.
 
 **At the end of a session, update `docs/state.md`.** Without that, the next session starts from zero.
 
-**When a design decision is taken, propagate it to the documents in the same session.** A decision that lives only in chat history is lost. The order: the row in the decision log in `README.md`, the explanation in the matching section of `docs/design.md` (or `ui.md` / `gfx.md` / `hal.md` depending on the topic), and the scope adjustment in `docs/roadmap.md` if it changes what has to be built. If a decision contradicts something already written, correct the old text instead of adding an exception next to it.
+**When a design decision is taken, propagate it to the documents in the same session.** A decision that lives only in chat history is lost. The order: the row in `docs/decisions.md`, the explanation in the matching section of `docs/design.md` (or `ui.md` / `gfx.md` / `hal.md` depending on the topic), and the scope adjustment in `docs/roadmap.md` if it changes what has to be built. If a decision contradicts something already written, correct the old text instead of adding an exception next to it.
 
 ---
 

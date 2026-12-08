@@ -92,7 +92,7 @@ somewhere else.
 Diego: "go ahead with the recommended choices for C5" - **E1 A**, a kernel
 language of Kosmos's own compiled on Kosmos; **E2**, Preview first; **E3**,
 an emulator of the execution units on the Mac; **E4**, a textured object in
-its base colour until R7. Recorded in `README.md`'s decision log.
+its base colour until R7. Recorded in `docs/decisions.md`.
 
 **E1 - how the ray tracer's kernel is written.**
 

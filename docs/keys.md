@@ -594,7 +594,7 @@ Each leaves a permanent test, and each suite names its subjects in
   keysym over VNC into a text field; `arm-sandbox-linuxwin` types it into
   `foot`.
 
-`docs/state.md`, `README.md`'s decision log, `design.md`, `hal.md`,
+`docs/state.md`, `docs/decisions.md`, `design.md`, `hal.md`,
 `CLAUDE.md`'s HAL section and `hal/hal.h`'s comment on `hal_key_event` are
 corrected in the step that makes each untrue: K2 changes *There is
 deliberately no `hal_keyboard_getchar`*, since a keyboard stops being a
