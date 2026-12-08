@@ -139,6 +139,7 @@ static void mpdu(struct iwxsim *s, const uint8_t *frame, unsigned length, int rs
     put32(p + 12, 0x3);                 /* CRC and overrun good */
     p[32] = (uint8_t)-rssi;             /* chain A's energy */
     p[34] = channel;
+    put32(p + 36, (uint32_t)(s->now * 1000u));  /* gp2, microseconds */
     memcpy(p + IWX_MPDU_DESC_BYTES, frame, length);
     packet(s, 0, IWX_RX_MPDU_CMD, 0, UNSOLICITED, p, IWX_MPDU_DESC_BYTES + length);
     s->frames++;
@@ -222,11 +223,37 @@ static long join(struct iwxsim *s, uint8_t group, uint8_t code, const uint8_t *p
     }
     if (group == IWX_LONG_GROUP && code == IWX_MAC_CONTEXT_CMD) {
         if (length != 148 || s->phy_channel == 0) return -1;
-        if (action == IWX_CTXT_REMOVE && s->bound) return -1;
+        if (action == IWX_CTXT_REMOVE && (s->bound || s->assoc_id)) return -1;
+        if (le32(p + IWX_MAC_AT_STA) && (action != IWX_CTXT_MODIFY || !s->station ||
+                                          !le32(p + IWX_MAC_AT_STA + 36))) {
+            return -1;
+        }
         s->mac_added = action != IWX_CTXT_REMOVE;
         memcpy(s->node, p + 16, 6);
         memcpy(s->bssid, p + 24, 6);
         s->mac_filter = le32(p + 52);
+        s->assoc_id = le32(p + IWX_MAC_AT_STA) ? (uint16_t)le32(p + IWX_MAC_AT_STA + 36) : 0;
+        s->dtim_interval = le32(p + IWX_MAC_AT_STA + 24);
+        return 0;
+    }
+    if (group == IWX_LONG_GROUP && code == IWX_REPLY_SF_CFG_CMD) {
+        if (length != 92) return -1;
+        s->sf_state = le32(p);
+        return 0;
+    }
+    if (group == IWX_LONG_GROUP && code == IWX_MCAST_FILTER_CMD) {
+        if (length != 12 || !s->mac_added) return -1;
+        s->pass_all = p[3] != 0;
+        return 0;
+    }
+    if (group == IWX_LONG_GROUP && code == IWX_MAC_PM_POWER_TABLE) {
+        if (length != 40 || !s->mac_added) return -1;
+        s->keep_alive = le16(p + 6);
+        return 0;
+    }
+    if (group == IWX_DATA_PATH_GROUP && code == IWX_TLC_MNG_CONFIG_CMD) {
+        if (length != 28 || !s->assoc_id || p[0] != 0) return -1;
+        s->tlc_rates = le16(p + 10);
         return 0;
     }
     if (group == IWX_LONG_GROUP && code == IWX_BINDING_CONTEXT_CMD) {

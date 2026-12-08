@@ -177,9 +177,11 @@ Control-click on a link never built.
   station and session, from the beacon the scan kept - and told to forget
   it on a leave. **W8f2a BUILT, 8 December** (`testing.md` 18.1216): the
   management queue and the TX command, so the authentication and
-  association frames go out and their answers come back. **NEXT**: W8f2b,
-  the firmware told the join is done - associated, power and rate
-  scaling - so `wifi join` on an open network finishes.
+  association frames go out and their answers come back. **W8f2b BUILT,
+  8 December** (`testing.md` 18.1217): the firmware told it is
+  associated, with rate scaling, so `wifi join` on an open network
+  finishes over the AX201. **NEXT**: W8f3, WPA2's keys in the chip and
+  EAPOL through the management queue.
   **B5's rest and B6 BUILT, 8 December** (`testing.md` 18.1210): a
   Classic mouse in report protocol, and Low Energy HID with SMP Secure
   Connections, the key in the keyring and HID over GATT, against

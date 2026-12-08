@@ -340,6 +340,14 @@ static int elements(const uint8_t *p, unsigned length,
             }
             break;
 
+        case IEEE80211_EID_TIM:
+            if (n < 4u) {
+                return IEEE80211_EMALFORMED;
+            }
+            b->dtim_count = e[0];
+            b->dtim_period = e[1];
+            break;
+
         case IEEE80211_EID_HT_CAP:
             b->ht = true;
             break;

@@ -429,7 +429,16 @@ the driver translates, so `station.c` does not change:
   - **W8f2b.** The join finished: ADD_STA updated, the MAC context marked
     associated with its association ID and DTIM, SF_CFG, the multicast
     filter, power and TLC rate scaling, as `iwx_run` does. `wifi join` on
-    an open network then associates.
+    an open network then associates. **BUILT 8 December** (`testing.md`
+    18.1217). `wifid`'s JOIN carries the association ID, and the driver
+    takes the network's newest beacon for the DTIM's time: its TSF, the
+    TIM's count and period, which the one 802.11 parser now reads, and
+    when the chip heard it, the receive descriptor's `gp2_on_air_rise`.
+    Once associated with a DTIM period, the MAC context stops letting
+    beacons in, as OpenBSD's does. Power save stays off. A leave from an
+    associated network first turns the smart FIFO and the beacon filter
+    off and marks the MAC context disassociated, as `iwx_run_stop` does,
+    then goes on as from a join.
   - **W8f3.** Keys: `ADD_STA_KEY` for the pairwise and group keys, and
     EAPOL in and out, so WPA2 joins.
   - **W8f4.** Data: the stack's `ethring.h` door on `iwx`, frames turned

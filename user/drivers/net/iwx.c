@@ -261,7 +261,8 @@ static struct {
     uint8_t   held[WIFI_RING_SLOT];  /* that frame, sent once the firmware knows the network */
     uint32_t  held_length;
     bool      leave_pending;
-    bool      said_keys;            /* a key or an association refused, said once */
+    uint16_t  aid;                  /* a join asked for, as the association's id */
+    bool      said_keys;            /* a key refused, said once */
 } station = { .door = -1, .pulse = -1, .ring_cap = -1 };
 
 static struct iwx_firmware firmware;
@@ -759,6 +760,12 @@ static void say_mac(struct say_line *line, const uint8_t mac[6])
 
 static void station_work(void);
 
+/* True while the firmware knows a network: joined, associating or associated. */
+static bool knows_network(void)
+{
+    return radio.ctl.stage >= IWX_CTL_JOINED && radio.ctl.stage <= IWX_CTL_ASSOCIATED;
+}
+
 static uint64_t tx_bus(unsigned at)
 {
     return simulated ? (uint64_t)(radio.tx.mem + at) : radio.tx.bus + at;
@@ -877,10 +884,10 @@ static void heard(const struct iwx_rx_packet_view *v)
         return;
     }
     if (ieee80211_parse_beacon(m.frame, m.length, m.rssi, &bss) == IEEE80211_OK) {
-        iwx_bss_from_beacon(&bss, m.channel, &known);
+        iwx_bss_from_beacon(&bss, &m, &known);
         first = iwx_heard_add(&radio.heard, &known);
     }
-    if (radio.ctl.scan_channel != 0 || radio.ctl.stage == IWX_CTL_JOINED) {
+    if (radio.ctl.scan_channel != 0 || knows_network()) {
         station_up(&m);
         return;
     }
@@ -1057,7 +1064,16 @@ static void station_work(void)
     if (station.ring == NULL) {
         return;
     }
-    if (radio.ctl.stage == IWX_CTL_JOINED) {
+    if (radio.ctl.stage == IWX_CTL_JOINED && station.aid != 0 && !station.leave_pending) {
+        bss = iwx_heard_find(&radio.heard, radio.ctl.bss.bssid);
+        if (bss == NULL || !iwx_ctl_associate(&radio.ctl, bss, station.aid)) {
+            if (radio.ctl.stage == IWX_CTL_FAILED) return;
+            say(console, "iwx: asked to associate with a network the firmware was not told");
+        }
+        station.aid = 0;
+        return;
+    }
+    if (radio.ctl.stage == IWX_CTL_JOINED || radio.ctl.stage == IWX_CTL_ASSOCIATED) {
         if (station.leave_pending && radio.tx_cur == radio.tx_tail) {
             station.leave_pending = false;
             (void)iwx_ctl_leave(&radio.ctl);
@@ -1072,6 +1088,7 @@ static void station_work(void)
         return;
     }
     station.leave_pending = false;
+    station.aid = 0;
     if (station.join_pending) {
         station.join_pending = false;
         bss = iwx_heard_find(&radio.heard, station.join_bssid);
@@ -1089,7 +1106,8 @@ static void station_work(void)
 /*
  * What a new stage asks of the driver: ready, logged and a scan started;
  * the first scan done, logged; then what the station is waiting on. A
- * join and its undoing are logged. False when the controller failed.
+ * join, its association and its undoing are logged. False when the
+ * controller failed.
  */
 static bool on_stage(enum iwx_ctl_stage stage)
 {
@@ -1106,6 +1124,11 @@ static bool on_stage(enum iwx_ctl_stage stage)
             say(console, "iwx: the authentication frame did not fit the management queue");
         }
         station.held_length = 0;
+        station_work();
+        return true;
+    }
+    if (stage == IWX_CTL_ASSOCIATED) {
+        say_network("iwx: the firmware is associated with ", &radio.ctl.bss);
         station_work();
         return true;
     }
@@ -1172,8 +1195,9 @@ static bool authentication_to(const uint8_t *frame, uint32_t length, uint8_t bss
  * the network, a frame goes on the management queue. Before then an
  * authentication frame is held while the firmware is told its network,
  * and any other frame is dropped, since the firmware sends its own
- * probes. A leave makes the firmware forget. A join waits for W8f2b and
- * a key for W8f3, and both are refused.
+ * probes. A join, once the association's answer came, tells the firmware
+ * it is associated, and a leave makes it forget. A key waits for W8f3 and
+ * is refused.
  */
 static void station_take(void)
 {
@@ -1189,6 +1213,7 @@ static void station_take(void)
     for (; read != write; read++) {
         const struct wifi_slot *slot = &r->down_slot[read % WIFI_RING_SLOTS];
         struct wifi_tune tune;
+        struct wifi_join join;
 
         switch (slot->kind) {
         case WIFI_DOWN_TUNE:
@@ -1200,7 +1225,7 @@ static void station_take(void)
             station.pending = (uint8_t)tune.channel;
             break;
         case WIFI_DOWN_FRAME:
-            if (radio.ctl.stage == IWX_CTL_JOINED) {
+            if (knows_network()) {
                 station_finish(r, slot->kind,
                                tx_send(wifi_ring_down(r, read), slot->length) ? 0 : -1);
                 break;
@@ -1213,15 +1238,26 @@ static void station_take(void)
             }
             station_finish(r, slot->kind, 0);
             break;
+        case WIFI_DOWN_JOIN:
+            memcpy(&join, wifi_ring_down(r, read), sizeof(join));
+            if (slot->length < sizeof(join) || join.aid == 0 || radio.ctl.stage != IWX_CTL_JOINED ||
+                memcmp(join.bssid, radio.ctl.bss.bssid, 6) != 0) {
+                station_finish(r, slot->kind, -1);
+                break;
+            }
+            station.aid = join.aid;
+            station_finish(r, slot->kind, 0);
+            break;
         case WIFI_DOWN_LEAVE:
             station.join_pending = false;
+            station.aid = 0;
             station.leave_pending = true;
             station_finish(r, slot->kind, 0);
             break;
         default:
             if (!station.said_keys) {
                 station.said_keys = true;
-                say(console, "iwx: associating is W8f2b's and keys W8f3's; refused for now");
+                say(console, "iwx: keys are W8f3's; refused for now");
             }
             station_finish(r, slot->kind, -1);
             break;
@@ -1271,7 +1307,7 @@ static void station_attach(const struct message *msg, uint64_t sender, long cap)
             station_announce();
             rep.radio = station.ring->radio;
             rep.generation = 1;
-            say(console, station.announced ? "iwx: the Wi-Fi station attached; the radio is its"
+            say(console, station.announced ? "iwx: the Wi-Fi station attached, and the radio is offered to it"
                                            : "iwx: the Wi-Fi station attached; no radio yet");
         }
     }

@@ -17,7 +17,9 @@
  * the order it needs them: a binding before its MAC context, or a station
  * before its binding, is refused. Once the MAC context is there, each step
  * is time on its channel, and the frames its filter lets in are handed
- * back: those to the station, and the network's group frames (W8f2).
+ * back: those to the station, and the network's group frames (W8f2). An
+ * association's commands are refused before a station, and rate scaling
+ * before the MAC context is associated.
  */
 
 #include <stdbool.h>
@@ -61,6 +63,12 @@ struct iwxsim {
     bool     draining;                  /* ADD_STA's drain flag */
     unsigned flushes;
     unsigned sent;                      /* frames taken off the queue */
+    uint16_t assoc_id;                  /* the MAC context's, 0 when not associated */
+    uint32_t dtim_interval;
+    uint32_t sf_state;                  /* what SF_CFG said */
+    bool     pass_all;                  /* the multicast filter lets every group frame in */
+    uint16_t keep_alive;                /* MAC_PM's, in seconds */
+    uint16_t tlc_rates;                 /* rate scaling's non-HT rates */
 
     /* The scan request being walked. */
     bool     scanning;

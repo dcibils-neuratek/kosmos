@@ -49976,3 +49976,44 @@ failed both new checks.
 
 **The gate** passed, 187 suites in 17:19; `x86-usb-3` was starved under
 the others' load and passed when run again alone.
+
+## 18.1217 Open networks join on the Intel radio, W8f2b (0.12.313)
+
+`iwx_join.c` builds `iwx_run`'s commands for a network without HT, at
+the T14's versions: ADD_STA updated, MAC_CONTEXT_CMD modified as
+associated, REPLY_SF_CFG_CMD full on (92 bytes; the firmware has no API
+68, so the driver runs the smart FIFO), MCAST_FILTER_CMD passing every
+group frame (12), POWER_TABLE_CMD and MAC_PM_POWER_TABLE with power save
+off (4 and 40), and TLC_MNG_CONFIG_CMD v4 (28). The associated MAC
+context's DTIM time is the beacon's moved on by `dtim_count` beacon
+intervals, on both the chip's clock (`gp2_on_air_rise`, now read from
+the receive descriptor) and the network's TSF. The TIM element is read
+by `ieee80211_parse_beacon`, and `wifisim`'s beacons carry one with a
+DTIM every third beacon. The controller gains stages from JOINED to
+ASSOCIATED and, leaving, `iwx_run_stop`'s three before `iwx_deauth`'s.
+A network with a rate TLC cannot name fails the association, as
+OpenBSD's `iwx_rs_init_v4` does.
+
+The attach message in `iwx.c` stopped at "the radio is its" and now says
+the whole sentence. Lines a driver says while a prompt is on the screen
+share the prompt's line, and `log` leaves those out, since it skips
+what was typed; the suite reads the console for them.
+
+**Host**: `tools/test_iwxctl.c`, 155 checks, 24 new: the association
+walked in `iwx_run`'s order and the leave from it, a firmware that runs
+the smart FIFO itself, a TLC version 3 firmware and an unnameable rate
+refused, another network's beacon and an ID of 0 refused, the DTIM and
+timestamp kept from a scan, and each new command's bytes. The controls:
+the DTIM offset left out fails one, and a leave that skips
+`iwx_run_stop` fails one, the simulator refusing to remove an associated
+MAC context.
+
+**Guest**: `x86-wifi-intel` runs `wifi join "Kosmos Open"`, which says
+`wifi: joined Kosmos Open, open, channel 1`, and `wifi leave`; the
+driver says it is associated and, after the leave, that it forgot the
+network, and no request of the station's is refused. 13 checks. The
+control: an associated MAC context without its ID, which `iwxsim`
+refuses, fails two.
+
+**The gate** passed 184 of 186 suites in 14:36; `x86-dock-1` and
+`x86-display-4` failed under the others' load and passed run again alone.

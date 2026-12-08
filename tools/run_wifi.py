@@ -605,7 +605,11 @@ def intel_main():
         check("wifi: 3 networks heard" in said,
               "the scan through iwx did not end with three networks:\n" + said[-600:])
 
-        run('wifi join "Kosmos Open"', "kosmos> ", 40)
+        said = run('wifi join "Kosmos Open"', "kosmos> ", 40)
+        check("wifi: joined Kosmos Open, open, channel 1" in said,
+              "wifi join over iwx did not say joined:\n" + said[-800:])
+        said = run("wifi leave", "iwx: the firmware forgot the network", 15)
+        check("wifi: not joined: left" in said, "leaving over iwx did not say so:\n" + said[-600:])
 
         said = run("log wifid", "kosmos> ")
         check("wifid: a radio, 8086:02f0, 02:4b:4f:53:4d:53" in said,
@@ -613,15 +617,18 @@ def intel_main():
         check("wifid: joined Kosmos Open (02:4b:4f:53:57:01, channel 1, open)" in said,
               "the authentication and association frames did not go out through iwx, "
               "or their answers did not come back:\n" + said[-800:])
-        check("wifid: the radio could not join" in said,
-              "the driver took a join before W8f2b:\n" + said[-800:])
+        check("wifid: the radio could not" not in said,
+              "the driver refused one of the station's requests:\n" + said[-800:])
         said = run("log iwx", "kosmos> ")
         check("iwx: the Wi-Fi station attached" in said
               and "iwx: scan complete, 3 networks from 3 beacons" in said,
               "the driver did not take the station:\n" + said[-800:])
         check("iwx: the firmware knows the network 02:4b:4f:53:57:01 on channel 1" in said,
               "the join did not tell the firmware the network:\n" + said[-800:])
-        check("iwx: the firmware forgot the network 02:4b:4f:53:57:01 on channel 1" in said,
+        # Said while a prompt is on the screen, so `log` leaves them out.
+        check("iwx: the firmware is associated with 02:4b:4f:53:57:01 on channel 1" in guest.seen,
+              "the join did not tell the firmware it is associated:\n" + said[-800:])
+        check("iwx: the firmware forgot the network 02:4b:4f:53:57:01 on channel 1" in guest.seen,
               "the station's leave did not undo the join:\n" + said[-800:])
     finally:
         guest.close()

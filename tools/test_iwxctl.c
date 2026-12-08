@@ -54,8 +54,11 @@ static struct iwx_ctl_facts ax201(bool v4)
     f.rlc = true;
     f.queue_version = 3;
     f.rate_v2 = true;
+    f.tlc_version = 4;
     return f;
 }
+
+static uint16_t le16at(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 
 /* Runs the sequence until `until` or a failure; `order` gets each
  * command's group and code. */
@@ -276,7 +279,7 @@ static unsigned scan(struct iwx_ctl *c, struct iwxsim *s, struct iwx_heard *h, i
                     ieee80211_parse_beacon(m.frame, m.length, m.rssi, &bss) != IEEE80211_OK) {
                     continue;
                 }
-                iwx_bss_from_beacon(&bss, m.channel, &join);
+                iwx_bss_from_beacon(&bss, &m, &join);
                 if (iwx_heard_add(h, &join) && h->count == 1) *first_rssi = m.rssi;
             } else {
                 iwx_ctl_packet(c, &p);
@@ -315,6 +318,9 @@ static void test_scan(void)
         check(open && open->channel == 1 && open->interval == 100 && open->capability == 0x0401 &&
               open->rate_count == 12 && open->rates[0] == 0x82 && open->rates[11] == 0x6c,
               "Kosmos Open kept as its beacon says: channel, interval, capability, all twelve rates");
+        check(open && open->dtim_period == 3 && open->dtim_count < 3 && open->tsf != 0 &&
+              open->rstamp == (uint32_t)open->tsf,
+              "and its DTIM, its timestamp, and when the chip heard it");
         check(iwx_heard_find(&h, mac) == NULL, "and an address not heard is not found");
     }
     check(h.beacons == 3 && s.frames == 3, "one beacon a dwell on each of the three channels");
@@ -521,6 +527,86 @@ static uint32_t at32(const uint8_t *p)
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
+/* `iwx_run`'s commands after the join, and `iwx_run_stop`'s before the leave. */
+static void test_associate(void)
+{
+    static struct iwxsim s;
+    static const uint8_t mac[6] = { 0x02, 0x4b, 0x4f, 0x53, 0x4d, 0x53 };
+    struct iwx_ctl c;
+    struct iwx_ctl_facts f = ax201(false);
+    struct iwx_join_bss b = open_bss(), latest;
+    char order[256];
+
+    b.dtim_period = 3;
+    latest = b;
+    latest.tsf = 5000000;
+    latest.rstamp = 7000000;
+    latest.dtim_count = 2;
+
+    iwx_ctl_start(&c, &f);
+    iwxsim_init(&s, false);
+    run(&c, &s, order, sizeof(order));
+    check(!iwx_ctl_associate(&c, &latest, 1), "no association before the join");
+    iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
+    check(!iwx_ctl_associate(&c, &latest, 0), "an association id of 0 is refused");
+    memcpy(latest.bssid, mac, 6);
+    check(!iwx_ctl_associate(&c, &latest, 1) && c.stage == IWX_CTL_JOINED,
+          "so is another network's beacon, and still joined");
+    memcpy(latest.bssid, b.bssid, 6);
+    check(iwx_ctl_associate(&c, &latest, 1), "an association asked for once joined");
+    walk(&c, &s, order, sizeof(order), IWX_CTL_ASSOCIATED);
+    check(c.stage == IWX_CTL_ASSOCIATED && s.why == NULL &&
+          strcmp(order, "1.18 1.28 1.d1 1.d0 1.77 1.a9 5.f") == 0,
+          "station, MAC, smart FIFO, multicast, power, MAC power and rate scaling, in iwx_run's order");
+    check(s.assoc_id == 1 && s.dtim_interval == 300 && s.mac_filter == 0x04,
+          "the MAC context associated as 1, a DTIM every 300 TUs, beacons no longer let in");
+    check(s.sf_state == 1 && s.pass_all && s.keep_alive == 25 && s.tlc_rates == 0xff,
+          "the FIFO full on, every group frame in, a keep-alive of 25 s, eight rates to scale over");
+    check(!iwx_ctl_scan(&c, mac, 0), "no scan while associated");
+
+    check(iwx_ctl_leave(&c), "a leave asked for once associated");
+    walk(&c, &s, order, sizeof(order), IWX_CTL_READY);
+    check(c.stage == IWX_CTL_READY && s.why == NULL &&
+          strcmp(order, "1.d1 1.d2 1.28 3.5 1.18 1.1e 1.18 5.17 1.19 1.2b 1.28 1.8") == 0,
+          "FIFO off, beacon filter off, MAC disassociated, then the joined leave's order");
+    check(s.assoc_id == 0 && s.sf_state == 3 && !s.mac_added, "nothing of the association is left");
+
+    f.sf_offload = true;
+    iwx_ctl_start(&c, &f);
+    iwxsim_init(&s, false);
+    run(&c, &s, order, sizeof(order));
+    iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
+    iwx_ctl_associate(&c, &latest, 1);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_ASSOCIATED);
+    check(c.stage == IWX_CTL_ASSOCIATED && strcmp(order, "1.18 1.28 1.d0 1.77 1.a9 5.f") == 0,
+          "no smart FIFO command for firmware that runs it itself");
+    iwx_ctl_leave(&c);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_READY);
+    check(c.stage == IWX_CTL_READY && strncmp(order, "1.d2 1.28 3.5", 13) == 0, "nor on the way out");
+
+    f = ax201(false);
+    f.tlc_version = 3;
+    iwx_ctl_start(&c, &f);
+    iwxsim_init(&s, false);
+    run(&c, &s, order, sizeof(order));
+    iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
+    check(!iwx_ctl_associate(&c, &latest, 1) && c.stage == IWX_CTL_FAILED && c.why &&
+          strstr(c.why, "rate scaling"), "firmware wanting another rate scaling command is refused");
+
+    f = ax201(false);
+    iwx_ctl_start(&c, &f);
+    iwxsim_init(&s, false);
+    run(&c, &s, order, sizeof(order));
+    b.rates[0] = 0x83;                  /* 1.5 Mb/s, which no 11g index names */
+    iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
+    check(!iwx_ctl_associate(&c, &latest, 1) && c.stage == IWX_CTL_FAILED && c.why &&
+          strstr(c.why, "rate"), "a rate the firmware cannot name stops the association");
+}
+
 static void test_join_bytes(void)
 {
     static const uint8_t mac[6] = { 2, 3, 4, 5, 6, 7 };
@@ -559,7 +645,7 @@ static void test_join_bytes(void)
           cmd.length == 32 && at32(p) == 0 && at32(p + 4) == 0x1406,
           "RLC_CONFIG v2: PHY 0, its chain word");
 
-    iwx_join_mac(mac, &b, IWX_CTXT_ADD, &cmd);
+    iwx_join_mac(mac, &b, 0, IWX_CTXT_ADD, &cmd);
     check(cmd.code == 0x28 && cmd.length == 148 && at32(p + 8) == 5 && at32(p + 12) == 0 &&
           memcmp(p + 16, mac, 6) == 0 && memcmp(p + 24, b.bssid, 6) == 0,
           "MAC context: a BSS station, TSF A, our address and the BSSID");
@@ -571,14 +657,52 @@ static void test_join_bytes(void)
     check(at32(p + 100) == 0 && at32(p + 116) == 100 && at32(p + 132) == 10 && at32(p + 136) == 0,
           "station data: not associated, beacon interval 100, listen interval 10");
     b.capability = 0x0001;
-    iwx_join_mac(mac, &b, IWX_CTXT_ADD, &cmd);
+    iwx_join_mac(mac, &b, 0, IWX_CTXT_ADD, &cmd);
     check(at32(p + 44) == 0 && at32(p + 48) == 0, "long preamble and slot when the capability does not say");
     b.channel = 36;
-    iwx_join_mac(mac, &b, IWX_CTXT_ADD, &cmd);
+    iwx_join_mac(mac, &b, 0, IWX_CTXT_ADD, &cmd);
     check(at32(p + 44) == 0x20 && at32(p + 48) == 0x10, "and always short on 5 GHz");
-    iwx_join_mac(mac, &b, IWX_CTXT_REMOVE, &cmd);
+    iwx_join_mac(mac, &b, 0, IWX_CTXT_REMOVE, &cmd);
     check(cmd.length == 148 && at32(p + 4) == 3 && at32(p + 8) == 0 && p[16] == 0,
           "a removal carries only its action");
+
+    b = open_bss();
+    b.tsf = 0x100000000ull;
+    b.rstamp = 1000;
+    b.dtim_count = 2;
+    b.dtim_period = 3;
+    iwx_join_mac(mac, &b, 0x2a, IWX_CTXT_MODIFY, &cmd);
+    check(at32(p + 4) == 2 && at32(p + 52) == 0x04 && at32(p + 100) == 1 &&
+          at32(p + 104) == 1000 + 204800 && at32(p + 108) == 204800 && at32(p + 112) == 1 &&
+          at32(p + 116) == 100 && at32(p + 124) == 300 && at32(p + 136) == 0x2a && at32(p + 140) == 1000,
+          "associated: the DTIM two beacons on, by the chip's clock and the network's, id 42, beacons out");
+    b.dtim_period = 0;
+    iwx_join_mac(mac, &b, 0x2a, IWX_CTXT_MODIFY, &cmd);
+    check(at32(p + 52) == 0x44, "beacons still let in when the network gave no DTIM period");
+
+    iwx_join_sf(true, &cmd);
+    check(cmd.group == 0 && cmd.code == 0xd1 && cmd.length == 92 && at32(p) == 1 &&
+          at32(p + 4) == 4096 && at32(p + 8) == 4096 && at32(p + 12) == 1000000 && at32(p + 48) == 1000000 &&
+          at32(p + 52) == 2016 && at32(p + 56) == 320 && at32(p + 68) == 10016 && at32(p + 72) == 2016 &&
+          at32(p + 88) == 320, "smart FIFO full on: legacy watermark, a second's long delay, the associated timers");
+    iwx_join_sf(false, &cmd);
+    check(at32(p) == 3 && at32(p + 8) == 8192 && at32(p + 52) == 400 && at32(p + 88) == 160,
+          "and off: the default watermark and timers");
+    iwx_join_mcast(&b, &cmd);
+    check(cmd.code == 0xd0 && cmd.length == 12 && p[0] == 1 && p[2] == 0 && p[3] == 1 &&
+          memcmp(p + 4, b.bssid, 6) == 0, "multicast filter: our own filtered, every group frame passed");
+    b.dtim_period = 3;
+    iwx_join_power(&b, &cmd);
+    check(cmd.code == 0xa9 && cmd.length == 40 && at32(p) == 0 && le16at(p + 4) == 0 &&
+          le16at(p + 6) == 25, "MAC power: power save off, the keep-alive at its 25 s floor");
+    b.interval = 10000;
+    iwx_join_power(&b, &cmd);
+    check(le16at(p + 6) == 90, "and three DTIMs when they are longer");
+    b = open_bss();
+    check(iwx_join_tlc(&b, &cmd) && cmd.group == IWX_DATA_PATH_GROUP && cmd.code == 0x0f &&
+          cmd.length == 28 && p[0] == 0 && p[4] == 0 && p[5] == 0 && p[6] == 1 &&
+          le16at(p + 10) == 0xff && le16at(p + 24) == 2312,
+          "rate scaling: station 0, 20 MHz, non-HT, chain A, the eight rates in 11g order, 2312 bytes");
 
     b = open_bss();
     b.rates[4] = 0x8c;                  /* 6, 12 and 24 Mb/s basic too */
@@ -769,6 +893,7 @@ int main(void)
     test_mpdu();
     test_join();
     test_join_bytes();
+    test_associate();
     test_tx();
     printf("iwxctl: %d checks, %d failed\n", checks, failed);
     return failed != 0;

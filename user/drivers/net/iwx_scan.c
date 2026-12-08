@@ -182,6 +182,7 @@ int iwx_mpdu_read(const uint8_t *payload, uint32_t length, struct iwx_mpdu *out)
     }
     out->frame = payload + IWX_MPDU_DESC_BYTES;
     out->channel = payload[34];
+    out->gp2 = le32(payload + 36);
 
     /* `iwx_rxmq_get_signal_strength`: the stronger chain; none heard is -256. */
     a = payload[32] ? -(int)payload[32] : -256;
@@ -190,16 +191,20 @@ int iwx_mpdu_read(const uint8_t *payload, uint32_t length, struct iwx_mpdu *out)
     return IWX_OK;
 }
 
-void iwx_bss_from_beacon(const struct ieee80211_bss *beacon, uint8_t channel,
+void iwx_bss_from_beacon(const struct ieee80211_bss *beacon, const struct iwx_mpdu *m,
                          struct iwx_join_bss *out)
 {
     unsigned n = beacon->rate_count < IWX_BSS_RATES_MAX ? beacon->rate_count : IWX_BSS_RATES_MAX;
 
     memset(out, 0, sizeof(*out));
     memcpy(out->bssid, beacon->bssid, 6);
-    out->channel = beacon->channel ? beacon->channel : channel;
+    out->channel = beacon->channel ? beacon->channel : m->channel;
     out->interval = beacon->beacon_interval;
     out->capability = beacon->capability;
+    out->tsf = beacon->timestamp;
+    out->rstamp = m->gp2;
+    out->dtim_count = beacon->dtim_count;
+    out->dtim_period = beacon->dtim_period;
     memcpy(out->rates, beacon->rates, n);
     out->rate_count = (uint8_t)n;
 }

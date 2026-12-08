@@ -41,20 +41,22 @@ void iwx_scan_config(const struct iwx_ctl_facts *f, const struct iwx_nvm *n,
 void iwx_scan_request(const struct iwx_ctl_facts *f, const struct iwx_nvm *n,
                       const uint8_t mac[6], uint8_t channel, struct iwx_cmd *out);
 
-/* A received frame: the 802.11 bytes, the channel and the signal. */
+/* A received frame: the 802.11 bytes, the channel, the signal, and when
+ * it arrived by the chip's microsecond clock. */
 struct iwx_mpdu {
     const uint8_t *frame;
     unsigned length;
     uint8_t  channel;
     int      rssi;               /* dBm */
+    uint32_t gp2;                /* gp2_on_air_rise */
 };
 
 /* An RX_MPDU packet's payload. IWX_ERR_MALFORMED for one cut short, a bad
  * CRC or an overrun, which the chip reports and OpenBSD drops. */
 int iwx_mpdu_read(const uint8_t *payload, uint32_t length, struct iwx_mpdu *out);
 
-/* What a join needs from a beacon heard on `channel`. */
-void iwx_bss_from_beacon(const struct ieee80211_bss *beacon, uint8_t channel,
+/* What a join needs from a beacon, heard as `m`. */
+void iwx_bss_from_beacon(const struct ieee80211_bss *beacon, const struct iwx_mpdu *m,
                          struct iwx_join_bss *out);
 
 /* The networks heard, each once, as their last beacon described them. */

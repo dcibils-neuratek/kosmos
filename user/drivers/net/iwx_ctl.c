@@ -100,6 +100,8 @@ void iwx_ctl_facts(const struct iwx_firmware *f, const struct iwx_device *d,
     out->rlc = iwx_firmware_cmd_version(f, IWX_DATA_PATH_GROUP, IWX_RLC_CONFIG_CMD) == 2;
     out->queue_version = iwx_firmware_cmd_version(f, IWX_DATA_PATH_GROUP, IWX_SCD_QUEUE_CONFIG_CMD);
     out->rate_v2 = iwx_firmware_notif_version(f, IWX_LONG_GROUP, IWX_TX_CMD) > 6;
+    out->tlc_version = iwx_firmware_cmd_version(f, IWX_DATA_PATH_GROUP, IWX_TLC_MNG_CONFIG_CMD);
+    out->sf_offload = iwx_firmware_api(f, IWX_API_SMART_FIFO_OFFLOAD);
 }
 
 uint32_t iwx_tx_chains(const struct iwx_ctl_facts *f, const struct iwx_nvm *n)
@@ -130,11 +132,15 @@ const char *iwx_ctl_stage_name(enum iwx_ctl_stage s)
         "Bluetooth coexistence", "SoC configuration", "queues", "power",
         "regulatory domain", "scan configuration", "beacon filter", "ready",
         "scan", "scanning", "PHY context", "RLC", "MAC context", "binding",
-        "station", "management queue", "session protection", "joined", "session ended",
+        "station", "management queue", "session protection", "joined",
+        "station updated", "MAC context associated", "smart FIFO", "multicast filter",
+        "power", "MAC power", "rate scaling", "associated",
+        "smart FIFO off", "beacon filter off", "MAC context disassociated", "session ended",
         "station drained", "queue flushed", "station undrained", "queue removed", "station removed",
         "binding removed", "MAC context removed", "PHY context removed", "failed",
     };
 
+    _Static_assert(sizeof(names) / sizeof(names[0]) == IWX_CTL_FAILED + 1, "a name per stage");
     return (unsigned)s <= IWX_CTL_FAILED ? names[s] : "?";
 }
 
@@ -214,7 +220,7 @@ static bool stage_command(struct iwx_ctl *c, struct iwx_cmd *out)
         iwx_join_rlc(f, &c->nvm, out);
         return true;
     case IWX_CTL_JOIN_MAC:
-        iwx_join_mac(c->mac, &c->bss, IWX_CTXT_ADD, out);
+        iwx_join_mac(c->mac, &c->bss, 0, IWX_CTXT_ADD, out);
         return true;
     case IWX_CTL_JOIN_BINDING:
         iwx_join_binding(f, c->bss.channel, IWX_CTXT_ADD, out);
@@ -227,6 +233,35 @@ static bool stage_command(struct iwx_ctl *c, struct iwx_cmd *out)
         return true;
     case IWX_CTL_JOIN_PROTECT:
         iwx_join_protect(c->bss.interval ? c->bss.interval * 9u : PROTECT_TU, IWX_CTXT_ADD, out);
+        return true;
+    case IWX_CTL_ASSOC_STATION:
+        iwx_join_station(&c->bss, true, out);
+        return true;
+    case IWX_CTL_ASSOC_MAC:
+        iwx_join_mac(c->mac, &c->bss, c->aid, IWX_CTXT_MODIFY, out);
+        return true;
+    case IWX_CTL_ASSOC_SF:
+    case IWX_CTL_LEAVE_SF:
+        if (f->sf_offload) return false;
+        iwx_join_sf(c->stage == IWX_CTL_ASSOC_SF, out);
+        return true;
+    case IWX_CTL_ASSOC_MCAST:
+        iwx_join_mcast(&c->bss, out);
+        return true;
+    case IWX_CTL_ASSOC_POWER:           /* struct iwx_device_power_cmd, power save off */
+        command(out, 0, IWX_POWER_TABLE_CMD, 4);
+        return true;
+    case IWX_CTL_ASSOC_PM:
+        iwx_join_power(&c->bss, out);
+        return true;
+    case IWX_CTL_ASSOC_TLC:
+        (void)iwx_join_tlc(&c->bss, out);
+        return true;
+    case IWX_CTL_LEAVE_BEACON_FILTER:   /* struct iwx_beacon_filter_cmd, all off */
+        command(out, 0, IWX_BEACON_FILTERING_CMD, 60);
+        return true;
+    case IWX_CTL_LEAVE_ASSOC:
+        iwx_join_mac(c->mac, &c->bss, 0, IWX_CTXT_MODIFY, out);
         return true;
     case IWX_CTL_LEAVE_PROTECT:
         if (!c->protecting) return false;
@@ -249,7 +284,7 @@ static bool stage_command(struct iwx_ctl *c, struct iwx_cmd *out)
         iwx_join_binding(f, c->bss.channel, IWX_CTXT_REMOVE, out);
         return true;
     case IWX_CTL_LEAVE_MAC:
-        iwx_join_mac(c->mac, &c->bss, IWX_CTXT_REMOVE, out);
+        iwx_join_mac(c->mac, &c->bss, 0, IWX_CTXT_REMOVE, out);
         return true;
     case IWX_CTL_LEAVE_PHY:
         iwx_join_phy(f, &c->nvm, c->bss.channel, IWX_CTXT_REMOVE, out);
@@ -259,16 +294,17 @@ static bool stage_command(struct iwx_ctl *c, struct iwx_cmd *out)
     }
 }
 
+/* Where a stage's command is built only to learn whether it has one. */
+static struct iwx_cmd scratch;
+
 /* The stage after this one, skipping those with nothing to send. */
 static void advance(struct iwx_ctl *c)
 {
-    static struct iwx_cmd scratch;
-
     c->sent = c->answered = false;
     do {
         c->stage++;
     } while (c->stage != IWX_CTL_READY && c->stage != IWX_CTL_JOINED &&
-             !stage_command(c, &scratch));
+             c->stage != IWX_CTL_ASSOCIATED && !stage_command(c, &scratch));
 }
 
 bool iwx_ctl_next(struct iwx_ctl *c, uint8_t idx, struct iwx_cmd *out)
@@ -297,6 +333,7 @@ static void answered(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
 
     /* `iwx_send_cmd_pdu_status`: a binding and a station answer a status word. */
     if (c->stage == IWX_CTL_JOIN_BINDING || c->stage == IWX_CTL_JOIN_STATION ||
+        c->stage == IWX_CTL_ASSOC_STATION ||
         c->stage == IWX_CTL_LEAVE_DRAIN || c->stage == IWX_CTL_LEAVE_UNDRAIN) {
         uint32_t status = p->payload_length == 4 ? le32(p->payload) : 0xffffffffu;
         bool ok = c->stage == IWX_CTL_JOIN_BINDING ? status == 0
@@ -395,12 +432,41 @@ bool iwx_ctl_join(struct iwx_ctl *c, const uint8_t mac[6], const struct iwx_join
     return true;
 }
 
+bool iwx_ctl_associate(struct iwx_ctl *c, const struct iwx_join_bss *latest, uint16_t aid)
+{
+    if (c->stage != IWX_CTL_JOINED || aid == 0 || memcmp(latest->bssid, c->bss.bssid, 6) != 0) {
+        return false;
+    }
+    if (c->facts.tlc_version != 4) {
+        fail(c, "the firmware wants a rate scaling command other than version 4");
+        return false;
+    }
+    if (!iwx_join_tlc(&c->bss, &scratch)) {
+        fail(c, "the network has a rate the firmware's rate scaling cannot name");
+        return false;
+    }
+    c->bss.tsf = latest->tsf;
+    c->bss.rstamp = latest->rstamp;
+    c->bss.dtim_count = latest->dtim_count;
+    c->bss.dtim_period = latest->dtim_period;
+    c->aid = aid;
+    c->stage = IWX_CTL_ASSOC_STATION;
+    c->sent = c->answered = false;
+    return true;
+}
+
 bool iwx_ctl_leave(struct iwx_ctl *c)
 {
-    if (c->stage != IWX_CTL_JOINED) return false;
-    c->stage = IWX_CTL_LEAVE_PROTECT;
+    if (c->stage == IWX_CTL_ASSOCIATED) {
+        c->stage = IWX_CTL_LEAVE_SF;
+    } else if (c->stage == IWX_CTL_JOINED) {
+        c->stage = IWX_CTL_LEAVE_PROTECT;
+    } else {
+        return false;
+    }
+    c->aid = 0;
     c->sent = c->answered = false;
-    if (!c->protecting) advance(c);
+    if (!stage_command(c, &scratch)) advance(c);
     return true;
 }
 

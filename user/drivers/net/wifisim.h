@@ -68,6 +68,7 @@
 #define WIFISIM_FRAME_MAX     1600u    /* a 1500-byte packet, sealed, fits */
 
 #define WIFISIM_BEACON_MS      100u
+#define WIFISIM_DTIM           3u      /* beacons from one DTIM to the next */
 #define WIFISIM_EAPOL_MS      1000u    /* a handshake message's answer */
 #define WIFISIM_EAPOL_TRIES      3u    /* each message sent this often */
 #define WIFISIM_TCP_MS        1000u    /* a segment's acknowledgement */

@@ -24,11 +24,22 @@
 #define CAP_SHORT_PREAMBLE      0x0020u
 #define CAP_SHORT_SLOT          0x0400u
 #define LISTEN_INTERVAL         10u
+#define TU_US                   1024u   /* IEEE80211_DUR_TU */
 
 #define STA_FAT_EN_MSK          (3u << 26)
 #define STA_MIMO_EN_MSK         (3u << 28)
 #define STA_DRAIN_FLOW          (1u << 12)
 #define CTXT_INVALID            0xffffffffu
+
+#define SF_FULL_ON              1u      /* IWX_SF_* */
+#define SF_INIT_OFF             3u
+#define SF_W_MARK_SCAN          4096u
+#define SF_W_MARK_LEGACY        4096u
+#define SF_W_MARK_MIMO2         8192u
+#define SF_LONG_DELAY_AGING     1000000u
+#define KEEP_ALIVE_MS           25000u  /* IWX_POWER_KEEP_ALIVE_PERIOD_SEC */
+#define TLC_CHAIN_A             1u      /* IWX_TLC_MNG_CHAIN_A_MSK */
+#define IEEE80211_MAX_LEN       2312u
 
 /* The firmware's FIFO for each access category in net80211's order,
  * BE, BK, VI, VO (`iwx_ac_to_tx_fifo`). */
@@ -151,12 +162,13 @@ void iwx_ack_rates(const struct iwx_join_bss *bss, uint32_t *cck, uint32_t *ofdm
  * categories, then the station's data at 100. EDCA is zero until the
  * access point gives its own, as net80211's station starts.
  */
-void iwx_join_mac(const uint8_t mac[6], const struct iwx_join_bss *bss,
+void iwx_join_mac(const uint8_t mac[6], const struct iwx_join_bss *bss, uint16_t aid,
                   uint32_t action, struct iwx_cmd *out)
 {
     uint8_t *p = command(out, IWX_LONG_GROUP, IWX_MAC_CONTEXT_CMD, 148);
+    uint8_t *sta = p + IWX_MAC_AT_STA;
     bool short_ok = is_5ghz(bss->channel);
-    uint32_t cck, ofdm;
+    uint32_t cck, ofdm, dtim_off;
     unsigned i;
 
     put32(p + 4, action);
@@ -170,13 +182,26 @@ void iwx_join_mac(const uint8_t mac[6], const struct iwx_join_bss *bss,
     put32(p + 36, ofdm);
     if (short_ok || (bss->capability & CAP_SHORT_PREAMBLE)) put32(p + 44, MAC_SHORT_PREAMBLE);
     if (short_ok || (bss->capability & CAP_SHORT_SLOT)) put32(p + 48, MAC_SHORT_SLOT);
-    put32(p + 52, FILTER_ACCEPT_GRP | FILTER_IN_BEACON);
+    put32(p + 52, FILTER_ACCEPT_GRP |
+                  (aid == 0 || bss->dtim_period == 0 ? FILTER_IN_BEACON : 0u));
     for (i = 0; i < 4; i++) {
         p[60 + 8u * ac_fifo[i] + 5] = (uint8_t)(1u << ac_fifo[i]);   /* fifos_mask */
     }
 
-    put32(p + IWX_MAC_AT_STA + 16, bss->interval);              /* bi */
-    put32(p + IWX_MAC_AT_STA + 32, LISTEN_INTERVAL);
+    /* struct iwx_mac_data_sta; the DTIM's time is the beacon's moved on
+     * by the beacons still to come before it. */
+    if (aid != 0) {
+        dtim_off = (uint32_t)bss->dtim_count * bss->interval * TU_US;
+        put32(sta, 1);                                          /* is_assoc */
+        put32(sta + 4, bss->rstamp + dtim_off);                 /* dtim_time */
+        put32(sta + 8, (uint32_t)(bss->tsf + dtim_off));        /* dtim_tsf */
+        put32(sta + 12, (uint32_t)((bss->tsf + dtim_off) >> 32));
+        put32(sta + 36, aid);
+        put32(sta + 40, bss->rstamp);                           /* assoc_beacon_arrive_time */
+    }
+    put32(sta + 16, bss->interval);                             /* bi */
+    put32(sta + 24, (uint32_t)bss->interval * bss->dtim_period);  /* dtim_interval */
+    put32(sta + 32, LISTEN_INTERVAL);
 }
 
 /* struct iwx_binding_cmd, 28 bytes. */
@@ -224,4 +249,77 @@ void iwx_join_protect(uint32_t duration, uint32_t action, struct iwx_cmd *out)
 
     put32(p + 4, action);
     put32(p + 12, duration);
+}
+
+/* struct iwx_sf_cfg_cmd, 92 bytes (`iwx_fill_sf_command`): full on for a
+ * network without HT, or off when leaving it. */
+void iwx_join_sf(bool full_on, struct iwx_cmd *out)
+{
+    static const uint32_t associated[10] = { 2016, 320, 2016, 320, 10016, 2016, 2016, 320, 2016, 320 };
+    static const uint32_t unassociated[10] = { 400, 160, 400, 160, 400, 160, 400, 160, 400, 160 };
+    uint8_t *p = command(out, 0, IWX_REPLY_SF_CFG_CMD, 92);
+    const uint32_t *full = full_on ? associated : unassociated;
+    unsigned i;
+
+    put32(p, full_on ? SF_FULL_ON : SF_INIT_OFF);
+    put32(p + 4, SF_W_MARK_SCAN);
+    put32(p + 8, full_on ? SF_W_MARK_LEGACY : SF_W_MARK_MIMO2);
+    for (i = 0; i < 10; i++) {
+        put32(p + 12 + 4u * i, SF_LONG_DELAY_AGING);
+        put32(p + 52 + 4u * i, full[i]);
+    }
+}
+
+/* struct iwx_mcast_filter_cmd, 12 bytes: every group frame let in. */
+void iwx_join_mcast(const struct iwx_join_bss *bss, struct iwx_cmd *out)
+{
+    uint8_t *p = command(out, 0, IWX_MCAST_FILTER_CMD, 12);
+
+    p[0] = 1;                                                   /* filter_own */
+    p[3] = 1;                                                   /* pass_all */
+    memcpy(p + 4, bss->bssid, 6);
+}
+
+/* struct iwx_mac_power_cmd, 40 bytes, power save off (`iwx_set_pslevel`
+ * at level 0): only the keep-alive, three DTIMs or 25 s, in seconds. */
+void iwx_join_power(const struct iwx_join_bss *bss, struct iwx_cmd *out)
+{
+    uint8_t *p = command(out, 0, IWX_MAC_PM_POWER_TABLE, 40);
+    uint32_t dtim_ms = (uint32_t)(bss->dtim_period ? bss->dtim_period : 1u) * bss->interval;
+    uint32_t keep_alive = 3u * dtim_ms > KEEP_ALIVE_MS ? 3u * dtim_ms : KEEP_ALIVE_MS;
+
+    put16(p + 6, (uint16_t)((keep_alive + 999u) / 1000u));
+}
+
+/* `iwx_rs_rval2idx`: a rate's place in the 11g set, or -1. */
+static int rate_index(uint8_t rate)
+{
+    static const uint8_t g[12] = { 2, 4, 11, 22, 12, 18, 24, 36, 48, 72, 96, 108 };
+    int i;
+
+    for (i = 0; i < 12; i++) {
+        if (g[i] == rate) return i;
+    }
+    return -1;
+}
+
+/* struct iwx_tlc_config_cmd_v4, 28 bytes: the firmware's rate scaling over
+ * the network's rates, 20 MHz on chain A, as `iwx_rs_init_v4` sets it up
+ * for a network without HT. False for a rate the firmware has no index for. */
+bool iwx_join_tlc(const struct iwx_join_bss *bss, struct iwx_cmd *out)
+{
+    uint8_t *p = command(out, IWX_DATA_PATH_GROUP, IWX_TLC_MNG_CONFIG_CMD, 28);
+    uint16_t rates = 0;
+    unsigned i;
+    int at;
+
+    for (i = 0; i < bss->rate_count; i++) {
+        at = rate_index(bss->rates[i] & 0x7fu);
+        if (at < 0) return false;
+        rates |= (uint16_t)(1u << at);
+    }
+    p[6] = TLC_CHAIN_A;
+    put16(p + 10, rates);
+    put16(p + 24, IEEE80211_MAX_LEN);
+    return true;
 }

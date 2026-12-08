@@ -182,8 +182,8 @@ static unsigned mgmt_header(struct wifisim *s, uint8_t *f, unsigned subtype,
 
 /*
  * A beacon or a probe response (9.3.3.2, 9.3.3.10): the timestamp, the
- * interval in TUs, the capabilities, then SSID, rates, the channel, RSN
- * when secured, and the extended rates. The RSN element is the same bytes
+ * interval in TUs, the capabilities, then SSID, rates, the channel, a
+ * beacon's TIM, RSN when secured, and the extended rates. The RSN element is the same bytes
  * message 3 carries, because a station holds them to each other.
  */
 static void announce(struct wifisim *s, const struct wifisim_bss *b,
@@ -213,6 +213,15 @@ static void announce(struct wifisim *s, const struct wifisim_bss *b,
     f[n++] = IEEE80211_EID_DS;
     f[n++] = 1;
     f[n++] = b->channel;
+
+    if (subtype == IEEE80211_BEACON) {         /* a DTIM every third beacon */
+        f[n++] = IEEE80211_EID_TIM;
+        f[n++] = 4;
+        f[n++] = (uint8_t)(WIFISIM_DTIM - 1u - s->now / WIFISIM_BEACON_MS % WIFISIM_DTIM);
+        f[n++] = WIFISIM_DTIM;
+        f[n++] = 0;                            /* no group traffic waiting */
+        f[n++] = 0;
+    }
 
     if (b->secured) {
         memcpy(f + n, b->rsn, b->rsn_length);

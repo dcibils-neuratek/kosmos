@@ -56,6 +56,7 @@
 #define IWX_CAPA_MCC_UPDATE_11AX       89u
 #define IWX_CAPA_CDB_SUPPORT           40u
 #define IWX_CAPA_ULTRA_HB_CHANNELS     48u
+#define IWX_API_SMART_FIFO_OFFLOAD     68u
 
 /* What the firmware and the device table say, read once. */
 struct iwx_ctl_facts {
@@ -79,6 +80,8 @@ struct iwx_ctl_facts {
     bool     rlc;               /* the receive chains in RLC_CONFIG_CMD v2 */
     unsigned queue_version;     /* SCD_QUEUE_CONFIG_CMD's: 3 is written */
     bool     rate_v2;           /* TX_CMD's notification above version 6 */
+    unsigned tlc_version;       /* TLC_MNG_CONFIG_CMD's: 4 is written */
+    bool     sf_offload;        /* the firmware runs the smart FIFO itself */
 };
 
 /* What NVM_GET_INFO said (`iwx_nvm_get`). */
@@ -99,6 +102,9 @@ struct iwx_join_bss {
     uint8_t  channel;
     uint16_t interval;          /* the beacon's, in TUs */
     uint16_t capability;
+    uint64_t tsf;               /* the beacon's timestamp */
+    uint32_t rstamp;            /* when the chip heard it, by its clock */
+    uint8_t  dtim_count, dtim_period;
     uint8_t  rates[IWX_BSS_RATES_MAX];   /* 500 kb/s units; 0x80 marks a basic rate */
     uint8_t  rate_count;
 };
@@ -126,6 +132,17 @@ enum iwx_ctl_stage {
     IWX_CTL_JOIN_QUEUE,
     IWX_CTL_JOIN_PROTECT,
     IWX_CTL_JOINED,             /* the firmware knows the network */
+    IWX_CTL_ASSOC_STATION,      /* `iwx_run`'s order */
+    IWX_CTL_ASSOC_MAC,
+    IWX_CTL_ASSOC_SF,
+    IWX_CTL_ASSOC_MCAST,
+    IWX_CTL_ASSOC_POWER,
+    IWX_CTL_ASSOC_PM,
+    IWX_CTL_ASSOC_TLC,
+    IWX_CTL_ASSOCIATED,         /* the firmware knows it is associated */
+    IWX_CTL_LEAVE_SF,           /* `iwx_run_stop`, then on as from JOINED */
+    IWX_CTL_LEAVE_BEACON_FILTER,
+    IWX_CTL_LEAVE_ASSOC,
     IWX_CTL_LEAVE_PROTECT,      /* `iwx_deauth`'s order, back to READY */
     IWX_CTL_LEAVE_DRAIN,        /* `iwx_flush_sta`: drained, flushed, undrained */
     IWX_CTL_LEAVE_FLUSH,
@@ -151,6 +168,7 @@ struct iwx_ctl {
     unsigned scans;             /* scans completed */
     uint8_t  scan_status;       /* the last one's, 1 when it ran to its end */
     struct iwx_join_bss bss;    /* the network being joined */
+    uint16_t aid;               /* its association's id, 0 before */
     uint64_t queue_tfds;        /* the management queue's TFDs and byte counts */
     uint64_t queue_counts;
     bool     protecting;        /* the session has not ended */
@@ -190,7 +208,15 @@ bool iwx_ctl_scan(struct iwx_ctl *c, const uint8_t mac[6], uint8_t channel);
 bool iwx_ctl_join(struct iwx_ctl *c, const uint8_t mac[6], const struct iwx_join_bss *bss,
                   uint64_t tfds, uint64_t counts);
 
-/* The firmware told to forget the network, from JOINED, ending at READY. */
+/* The firmware told the station is associated as `aid`, from JOINED:
+ * the station and MAC context updated, the smart FIFO, the multicast
+ * filter, power and rate scaling, ending at ASSOCIATED. `latest` is the
+ * network's newest beacon, whose time and DTIM the MAC context takes.
+ * False at any other stage, or for another network or an `aid` of 0. */
+bool iwx_ctl_associate(struct iwx_ctl *c, const struct iwx_join_bss *latest, uint16_t aid);
+
+/* The firmware told to forget the network, from JOINED or ASSOCIATED,
+ * ending at READY. */
 bool iwx_ctl_leave(struct iwx_ctl *c);
 
 /* The antennas the chip may use, the file's narrowed by the NVM's

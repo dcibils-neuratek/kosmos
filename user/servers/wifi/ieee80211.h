@@ -68,6 +68,7 @@
 #define IEEE80211_EID_SSID       0u
 #define IEEE80211_EID_RATES      1u
 #define IEEE80211_EID_DS         3u
+#define IEEE80211_EID_TIM        5u
 #define IEEE80211_EID_HT_CAP    45u
 #define IEEE80211_EID_RSN       48u
 #define IEEE80211_EID_EXT_RATES 50u
@@ -194,6 +195,8 @@ struct ieee80211_bss {
     uint16_t beacon_interval;
     uint16_t capability;
     uint8_t  channel;
+    uint8_t  dtim_count;                   /* from the TIM, beacons only */
+    uint8_t  dtim_period;                  /* 0 when there was no TIM */
     uint8_t  rates[IEEE80211_RATES_MAX];   /* 500 kb/s units; 0x80 = basic */
     uint8_t  rate_count;
     bool     ht;
