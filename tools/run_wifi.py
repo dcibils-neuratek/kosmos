@@ -611,6 +611,21 @@ def intel_main():
         said = run("wifi leave", "iwx: the firmware forgot the network", 15)
         check("wifi: not joined: left" in said, "leaving over iwx did not say so:\n" + said[-600:])
 
+        # WPA2 (W8f3): the wrong password refused first, so the join after
+        # it is proved by the passphrase and the keys the firmware took.
+        said = run('wifi join "Kosmos WPA2" not-the-password', "kosmos> ", 40)
+        check("wifi: not joined: wrong password" in said,
+              "a wrong password over iwx was not called that:\n" + said[-800:])
+        said = run('wifi join "Kosmos WPA2" kosmos-wifi', "kosmos> ", 40)
+        check("wifi: joined Kosmos WPA2, WPA2, channel 6" in said,
+              "WPA2 was not joined over iwx:\n" + said[-800:])
+        check("iwx: the firmware holds the pairwise key" in guest.seen
+              and re.search(r"iwx: the firmware holds group key [12]", guest.seen),
+              "the firmware was not given both keys:\n" + guest.seen[-1200:])
+        said = run("wifi leave", "iwx: the firmware forgot the network 02:4b:4f:53:57:02", 15)
+        check("wifi: not joined: left" in said,
+              "leaving WPA2 over iwx did not undo the join, keys first:\n" + said[-800:])
+
         said = run("log wifid", "kosmos> ")
         check("wifid: a radio, 8086:02f0, 02:4b:4f:53:4d:53" in said,
               "wifid did not take the Intel radio:\n" + said[-800:])
@@ -639,7 +654,7 @@ def intel_main():
         print("FAIL: %d of %d checks on the Intel radio's door" % (len(failed), checks))
         return 1
     print("PASS: %d checks on the Intel radio's door (wifid over iwx and iwxsim; "
-          "wifi scan hears wifisim's three networks)" % checks)
+          "wifi scan hears wifisim's three networks; open and WPA2 joins)" % checks)
     return 0
 
 

@@ -261,8 +261,13 @@ static struct {
     uint8_t   held[WIFI_RING_SLOT];  /* that frame, sent once the firmware knows the network */
     uint32_t  held_length;
     bool      leave_pending;
-    uint16_t  aid;                  /* a join asked for, as the association's id */
-    bool      said_keys;            /* a key refused, said once */
+    uint16_t  aid;                  /* the association's id, heard and not yet told */
+    bool      keying;               /* a key is with the firmware */
+    bool      key_pairwise;         /* ...which one, and a group key's receive counter */
+    uint8_t   key_index;
+    uint64_t  key_rsc;
+    struct iwx_rx_keys keys;        /* the receive counters of the keys installed */
+    uint8_t   opened[WIFI_RING_SLOT];   /* a heard frame, as it goes up */
 } station = { .door = -1, .pulse = -1, .ring_cap = -1 };
 
 static struct iwx_firmware firmware;
@@ -759,11 +764,22 @@ static void say_mac(struct say_line *line, const uint8_t mac[6])
 }
 
 static void station_work(void);
+static void station_take(void);
+static void station_keyed(void);
 
-/* True while the firmware knows a network: joined, associating or associated. */
+/* True while the firmware knows a network: joined, associating, associated
+ * or taking a key. */
 static bool knows_network(void)
 {
-    return radio.ctl.stage >= IWX_CTL_JOINED && radio.ctl.stage <= IWX_CTL_ASSOCIATED;
+    return radio.ctl.stage >= IWX_CTL_JOINED && radio.ctl.stage <= IWX_CTL_KEY;
+}
+
+/* True while the firmware is being told of the association or given a key:
+ * the station's requests wait in the ring, in their order. */
+static bool firmware_busy(void)
+{
+    return radio.ctl.stage > IWX_CTL_JOINED && radio.ctl.stage <= IWX_CTL_KEY &&
+           radio.ctl.stage != IWX_CTL_ASSOCIATED;
 }
 
 static uint64_t tx_bus(unsigned at)
@@ -780,8 +796,9 @@ static void tx_reset(void)
 
 /*
  * An 802.11 frame onto the management queue (`iwx_tx`): its head, body,
- * TFD and byte count written, then the write index moved. False for a
- * frame with no header, one too long, or a full queue.
+ * TFD and byte count written, then the write index moved. A data frame is
+ * protected once the firmware holds the pairwise key. False for a frame
+ * with no header, one too long, or a full queue.
  */
 static bool tx_send(const uint8_t *frame, uint32_t length)
 {
@@ -799,7 +816,8 @@ static bool tx_send(const uint8_t *frame, uint32_t length)
         return false;
     }
     body = length - header;
-    head = iwx_tx_head(frame, length, header, iwx_tx_rate(&radio.ctl.bss), (uint8_t)slot,
+    head = iwx_tx_head(frame, length, header, iwx_tx_rate(&radio.ctl.bss),
+                       radio.ctl.pairwise_key && (frame[0] & 0x0cu) == 0x08u, (uint8_t)slot,
                        (uint8_t *)(radio.tx.mem + head_at));
     memcpy((void *)(radio.tx.mem + body_at), frame + header, body);
     iwx_tx_tfd(tx_bus(head_at), head, tx_bus(body_at), body, tfd);
@@ -839,26 +857,28 @@ static void tx_done(const struct iwx_rx_packet_view *v)
     station_work();
 }
 
-/* One frame into the station's `up`, with its channel and signal; counted
- * as dropped when the ring has no room. */
+/* One frame into the station's `up`, opened, with its channel and signal;
+ * counted as dropped when the ring has no room. */
 static void station_up(const struct iwx_mpdu *m)
 {
+    unsigned length = iwx_rx_open(m, &station.keys, station.opened, sizeof(station.opened));
+
     struct wifi_ring *r = station.ring;
     struct wifi_slot *slot;
     uint32_t write, read;
 
-    if (r == NULL || !station.announced) {
+    if (r == NULL || !station.announced || length == 0) {
         return;
     }
     write = r->up_write;
     read = wifi_ring_acquire(&r->up_read);
-    if (m->length > WIFI_RING_SLOT || wifi_ring_space(write, read) == 0) {
+    if (wifi_ring_space(write, read) == 0) {
         r->up_dropped++;
         return;
     }
-    memcpy(wifi_ring_up(r, write), m->frame, m->length);
+    memcpy(wifi_ring_up(r, write), station.opened, length);
     slot = &r->up_slot[write % WIFI_RING_SLOTS];
-    slot->length = m->length;
+    slot->length = length;
     slot->kind = WIFI_UP_FRAME;
     slot->channel = m->channel;
     slot->rssi = (int8_t)(m->rssi < -128 ? -128 : m->rssi);
@@ -868,12 +888,14 @@ static void station_up(const struct iwx_mpdu *m)
 
 /* A frame the chip heard. A beacon's network is kept for a join. During
  * the station's scan, or once the firmware knows a network, the frame goes
- * up the ring; during the driver's own scan, a network is logged the first
- * time. */
+ * up the ring, and the network's answer to the association starts telling
+ * the firmware; during the driver's own scan, a network is logged the
+ * first time. */
 static void heard(const struct iwx_rx_packet_view *v)
 {
     struct iwx_mpdu m;
     struct ieee80211_bss bss;
+    struct ieee80211_assoc_resp answer;
     struct iwx_join_bss known;
     struct say_line line;
     char name[IEEE80211_SSID_MAX + 1];
@@ -889,6 +911,13 @@ static void heard(const struct iwx_rx_packet_view *v)
     }
     if (radio.ctl.scan_channel != 0 || knows_network()) {
         station_up(&m);
+        if (radio.ctl.stage == IWX_CTL_JOINED &&
+            ieee80211_parse_assoc_resp(m.frame, m.length, &answer) == IEEE80211_OK &&
+            answer.status == 0 && answer.aid != 0 &&
+            memcmp(answer.from, radio.ctl.bss.bssid, 6) == 0) {
+            station.aid = answer.aid;
+            station_work();
+        }
         return;
     }
     if (!first) {
@@ -1127,9 +1156,9 @@ static bool on_stage(enum iwx_ctl_stage stage)
         station_work();
         return true;
     }
-    if (stage == IWX_CTL_ASSOCIATED) {
+    if (stage == IWX_CTL_ASSOCIATED && !station.keying) {
         say_network("iwx: the firmware is associated with ", &radio.ctl.bss);
-        station_work();
+        station_take();
         return true;
     }
     if (stage != IWX_CTL_READY) {
@@ -1189,15 +1218,59 @@ static bool authentication_to(const uint8_t *frame, uint32_t length, uint8_t bss
     return true;
 }
 
+/* A key the firmware took: its receive counters started, the request
+ * done, and logged. */
+static void station_keyed(void)
+{
+    struct say_line line;
+
+    station.keying = false;
+    iwx_rx_key_set(station.key_pairwise ? &station.keys.pairwise
+                                        : &station.keys.group[station.key_index],
+                   station.key_pairwise ? 0 : station.key_rsc);
+    if (station.ring != NULL) station_finish(station.ring, WIFI_DOWN_KEY, 0);
+    say_begin(&line);
+    say_text(&line, station.key_pairwise ? "iwx: the firmware holds the pairwise key"
+                                         : "iwx: the firmware holds group key ");
+    if (!station.key_pairwise) say_dec(&line, station.key_index);
+    say_send(console, &line);
+}
+
+/* A key from the ring, its slot wiped once read: CCMP's 16 bytes, given
+ * to the firmware once it is associated. False for any other key. */
+static bool station_key(uint8_t *at, uint32_t length)
+{
+    struct wifi_key key;
+    unsigned i;
+    bool taken;
+
+    memset(&key, 0, sizeof(key));
+    if (length >= sizeof(key)) memcpy(&key, at, sizeof(key));
+    memset(at, 0, length < WIFI_RING_SLOT ? length : WIFI_RING_SLOT);
+
+    taken = length >= sizeof(key) && key.cipher == 4u && key.length == 16u &&
+            iwx_ctl_key(&radio.ctl, key.pairwise != 0, key.index, key.key);
+    if (taken) {
+        station.keying = true;
+        station.key_pairwise = key.pairwise != 0;
+        station.key_index = key.index;
+        station.key_rsc = 0;
+        for (i = 0; i < 6u; i++) station.key_rsc |= (uint64_t)key.rsc[i] << (8u * i);
+    }
+    memset(&key, 0, sizeof(key));
+    return taken;
+}
+
 /*
  * `wifid`'s requests, in its order. A tune is scanned when the chip is
  * free, a later tune replacing one not yet begun. Once the firmware knows
  * the network, a frame goes on the management queue. Before then an
  * authentication frame is held while the firmware is told its network,
  * and any other frame is dropped, since the firmware sends its own
- * probes. A join, once the association's answer came, tells the firmware
- * it is associated, and a leave makes it forget. A key waits for W8f3 and
- * is refused.
+ * probes. While the firmware is told of the association or given a key,
+ * the rest wait in the ring, so a key never overtakes the frame before it.
+ * A key is given once associated; a join says the link is up, and a leave
+ * makes the firmware forget, keys first.
  */
 static void station_take(void)
 {
@@ -1210,7 +1283,7 @@ static void station_take(void)
     read = r->down_read;
     write = wifi_ring_acquire(&r->down_write);
 
-    for (; read != write; read++) {
+    for (; read != write && !firmware_busy(); read++) {
         const struct wifi_slot *slot = &r->down_slot[read % WIFI_RING_SLOTS];
         struct wifi_tune tune;
         struct wifi_join join;
@@ -1238,27 +1311,30 @@ static void station_take(void)
             }
             station_finish(r, slot->kind, 0);
             break;
+        case WIFI_DOWN_KEY:
+            if (!station_key(wifi_ring_down(r, read), slot->length)) {
+                station_finish(r, slot->kind, -1);
+            }
+            break;
         case WIFI_DOWN_JOIN:
             memcpy(&join, wifi_ring_down(r, read), sizeof(join));
-            if (slot->length < sizeof(join) || join.aid == 0 || radio.ctl.stage != IWX_CTL_JOINED ||
-                memcmp(join.bssid, radio.ctl.bss.bssid, 6) != 0) {
+            if (slot->length < sizeof(join) || join.aid == 0 || !knows_network() ||
+                memcmp(join.bssid, radio.ctl.bss.bssid, 6) != 0 ||
+                (radio.ctl.aid != 0 && radio.ctl.aid != join.aid)) {
                 station_finish(r, slot->kind, -1);
                 break;
             }
-            station.aid = join.aid;
+            if (radio.ctl.stage == IWX_CTL_JOINED) station.aid = join.aid;
             station_finish(r, slot->kind, 0);
             break;
         case WIFI_DOWN_LEAVE:
             station.join_pending = false;
             station.aid = 0;
             station.leave_pending = true;
+            memset(&station.keys, 0, sizeof(station.keys));
             station_finish(r, slot->kind, 0);
             break;
         default:
-            if (!station.said_keys) {
-                station.said_keys = true;
-                say(console, "iwx: keys are W8f3's; refused for now");
-            }
             station_finish(r, slot->kind, -1);
             break;
         }
@@ -1328,6 +1404,13 @@ static void station_serve(void)
 {
     struct message msg;
     uint64_t sender = 0;
+
+    /* A key's command can be sent and answered between two looks at the
+     * stage, so its end is looked for here. */
+    if (station.keying && radio.ctl.stage == IWX_CTL_ASSOCIATED) {
+        station_keyed();
+        station_take();
+    }
 
     while (station.door >= 0 && kosmos_receive(station.door, &msg, &sender, 1, 0) == 0) {
         if (msg.tag != KOSMOS_PULSE_TAG) {

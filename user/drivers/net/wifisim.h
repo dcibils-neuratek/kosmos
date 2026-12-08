@@ -185,6 +185,11 @@ struct wifisim {
     struct wifisim_key pairwise;
     struct wifisim_key group[4];
     uint64_t tx_pn;
+    /* The last frame taken, if it was protected: its packet number and
+     * key id, for a radio that hands frames back with their CCMP header. */
+    bool     taken_sealed;
+    uint64_t taken_pn;
+    uint8_t  taken_key_id;
 
     /* What was heard, oldest first. */
     uint8_t  queue[WIFISIM_QUEUE][WIFISIM_FRAME_MAX];

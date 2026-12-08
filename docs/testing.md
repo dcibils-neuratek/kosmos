@@ -50017,3 +50017,49 @@ refuses, fails two.
 
 **The gate** passed 184 of 186 suites in 14:36; `x86-dock-1` and
 `x86-display-4` failed under the others' load and passed run again alone.
+
+## 18.1218 WPA2 networks join on the Intel radio, W8f3 (0.12.314)
+
+`iwx_join_key` builds SEC_KEY_CMD v1, the command the T14's firmware
+has for keys (80 bytes: add or remove, station 0, the key id, CCMP and,
+for a group key, multicast). The controller gains a KEY stage from
+ASSOCIATED and back, and a leave from ASSOCIATED removes the pairwise
+key and then each group key before `iwx_run_stop`'s three. The driver
+tells the firmware it is associated when it hears the association
+response, and while the firmware is being told or given a key the
+station's requests wait in the ring in their order. Once the pairwise
+key is held, a data frame goes out with its Protected bit set and
+without ENCRYPT_DIS. `iwx_rx_open` takes a heard frame's padding and
+CCMP header out after checking the chip's status, and refuses a packet
+number not newer than the last for its key and TID. `iwxsim` puts the
+keys into `wifisim`'s radio side and hands opened frames back as the
+chip does, with the packet number `wifisim` now keeps.
+
+The first guest run joined WPA2 but never said the firmware held a key.
+In the simulated loop a key's command is sent and answered between two
+looks at the stage, so the loop never saw KEY and the key's end was
+never acted on: the request stayed unfinished and the receive counters
+unset. The driver now looks for a finished key on every pass.
+
+**Host**: `tools/test_iwxctl.c`, 185 checks, 30 new: the key command's
+bytes for a pairwise key, a group key and a removal; a key refused
+before the association, past id 3, or from a firmware wanting another
+version; the keys walked into `iwxsim` and out again on a leave; a data
+frame sent in the clear before the key, refused in the clear after it,
+and sealed when protected; and `iwx_rx_open` on a clear frame, a
+decrypted one, a replay, a failed MIC, a frame not opened as CCM, a
+missing extended IV, a group key's counter from its handshake, and a
+padded QoS frame counted under its TID. The controls: the replay check
+removed fails two, and a leave that skips the keys fails two.
+
+**Guest**: `x86-wifi-intel` adds `wifi join "Kosmos WPA2"` with a wrong
+password, which says `wifi: not joined: wrong password`, then with
+`kosmos-wifi`, which says `wifi: joined Kosmos WPA2, WPA2, channel 6`;
+the driver says the firmware holds the pairwise key and a group key, and
+a leave undoes the join. 17 checks. The control was the first run above,
+which failed the check on the keys.
+
+**The gate** passed 183 of 186 suites in 14:39. `x86-photos` and
+`x86-player` passed run again alone; `x86-film-load` failed twice more
+alone and passed once, its input dry once in four seconds, the flake the
+roadmap already wants steadied.

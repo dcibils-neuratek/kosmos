@@ -1787,6 +1787,9 @@ static unsigned open_heard(struct wifisim *s, uint8_t *f, unsigned n)
     k->rx_pn = pn;
     k->rx_pn_set = true;
     s->opened++;
+    s->taken_sealed = true;
+    s->taken_pn = pn;
+    s->taken_key_id = (uint8_t)(f[header + 3] >> 6);
 
     memmove(f + header, f + header + 8u, (size_t)d);
     f[1] &= (uint8_t)~IEEE80211_FC_PROTECTED;
@@ -1803,6 +1806,7 @@ unsigned wifisim_take(struct wifisim *s, uint8_t *out, unsigned room,
 
         s->head = (s->head + 1u) % WIFISIM_QUEUE;
         s->count--;
+        s->taken_sealed = false;
 
         if (s->on[at] != s->channel || n < IEEE80211_MGMT_HDR) {
             continue;

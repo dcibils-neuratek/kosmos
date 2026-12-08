@@ -439,8 +439,28 @@ the driver translates, so `station.c` does not change:
     associated network first turns the smart FIFO and the beacon filter
     off and marks the MAC context disassociated, as `iwx_run_stop` does,
     then goes on as from a join.
-  - **W8f3.** Keys: `ADD_STA_KEY` for the pairwise and group keys, and
-    EAPOL in and out, so WPA2 joins.
+  - **W8f3.** Keys and EAPOL, so WPA2 joins. **BUILT 8 December**
+    (`testing.md` 18.1218). The T14's firmware has SEC_KEY_CMD v1, so
+    keys go in as OpenBSD's `iwx_mld_set_sta_key_cmd` puts them: 80
+    bytes, station 0, the key id, CCMP and, for a group key, multicast.
+    The firmware is told it is associated when the network's
+    association response is heard, as net80211 moves to RUN there, so
+    EAPOL and the keys come after it; `wifid`'s JOIN, sent once the
+    handshake is done, is the link coming up. While the firmware is
+    being told of the association or given a key, the station's
+    requests wait in the ring in their order, so the pairwise key never
+    overtakes message 4. EAPOL goes on the management queue. Once the
+    firmware holds the pairwise key, a data frame is sent with its
+    Protected bit set and without ENCRYPT_DIS, and the firmware adds
+    the CCMP header and MIC. A frame heard comes back decrypted with
+    its CCMP header kept and the MIC gone; the driver checks the
+    status, takes the header and any padding out, and holds the packet
+    number against replay per key and TID, as `iwx_ccmp_decap` does. A
+    leave removes the keys first, pairwise then group, as `iwx_deauth`
+    does. `iwxsim` puts the keys into `wifisim`'s radio side, seals
+    only what the TX command says to, refuses a data frame in the
+    clear under a pairwise key, and hands an opened frame back with
+    the packet number `wifisim` now keeps.
   - **W8f4.** Data: the stack's `ethring.h` door on `iwx`, frames turned
     between Ethernet and 802.11 in the driver, the data queues. A lease,
     a ping and a page, as `x86-wifi` has over wifisim.

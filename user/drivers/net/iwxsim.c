@@ -9,6 +9,7 @@
 
 #include <string.h>
 
+#include "../../kits/crypto/wpa.h"
 #include "iwx_ctl.h"
 #include "iwx_join.h"
 #include "iwx_scan.h"
@@ -19,6 +20,10 @@
 #define UNSOLICITED    0x80u            /* a queue id with its top bit set */
 #define CHANNELS_V1    51u
 #define STA_DRAIN      (1u << 12)       /* IWX_STA_FLG_DRAIN_FLOW */
+#define CCMP_HEADER    8u
+#define RX_CCM         (2u << 8)        /* IWX_RX_MPDU_RES_STATUS_SEC_CCM_ENC */
+#define RX_DECRYPTED   (1u << 11 | 1u << 6)    /* DEC_DONE, MIC_OK */
+#define TX_ENCRYPT_DIS (1u << 1)
 
 static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 
@@ -130,17 +135,40 @@ static bool scan_start(struct iwxsim *s, const uint8_t *p, uint16_t length)
 }
 
 /* A frame heard, as RX_MPDU: the descriptor, then the frame. */
+/*
+ * The frame `wifisim_take` just gave, as the chip hands it back. One the
+ * air opened goes back as the chip leaves a decrypted frame: the Protected
+ * bit and the CCMP header kept, the MIC gone, and the status saying CCM,
+ * decrypted and MIC good.
+ */
 static void mpdu(struct iwxsim *s, const uint8_t *frame, unsigned length, int rssi, uint8_t channel)
 {
-    uint8_t p[IWX_MPDU_DESC_BYTES + WIFISIM_FRAME_MAX];
+    uint8_t p[IWX_MPDU_DESC_BYTES + WIFISIM_FRAME_MAX + CCMP_HEADER];
+    uint8_t *f = p + IWX_MPDU_DESC_BYTES, *iv;
+    uint32_t status = 0x3;              /* CRC and overrun good */
+    uint64_t pn = s->air.taken_pn;
+    unsigned header;
 
     memset(p, 0, IWX_MPDU_DESC_BYTES);
+    memcpy(f, frame, length);
+    if (s->air.taken_sealed) {
+        header = wpa_80211_header_bytes(frame);
+        memmove(f + header + CCMP_HEADER, f + header, length - header);
+        iv = f + header;
+        iv[0] = (uint8_t)pn;
+        iv[1] = (uint8_t)(pn >> 8);
+        iv[2] = 0;
+        iv[3] = (uint8_t)(0x20u | s->air.taken_key_id << 6);
+        put32(iv + 4, (uint32_t)(pn >> 16));
+        f[1] |= 0x40u;
+        length += CCMP_HEADER;
+        status |= RX_CCM | RX_DECRYPTED;
+    }
     put16(p, (uint16_t)length);
-    put32(p + 12, 0x3);                 /* CRC and overrun good */
+    put32(p + 12, status);
     p[32] = (uint8_t)-rssi;             /* chain A's energy */
     p[34] = channel;
     put32(p + 36, (uint32_t)(s->now * 1000u));  /* gp2, microseconds */
-    memcpy(p + IWX_MPDU_DESC_BYTES, frame, length);
     packet(s, 0, IWX_RX_MPDU_CMD, 0, UNSOLICITED, p, IWX_MPDU_DESC_BYTES + length);
     s->frames++;
 }
@@ -224,6 +252,7 @@ static long join(struct iwxsim *s, uint8_t group, uint8_t code, const uint8_t *p
     if (group == IWX_LONG_GROUP && code == IWX_MAC_CONTEXT_CMD) {
         if (length != 148 || s->phy_channel == 0) return -1;
         if (action == IWX_CTXT_REMOVE && (s->bound || s->assoc_id)) return -1;
+        if (!le32(p + IWX_MAC_AT_STA) && (s->pairwise_key || s->group_keys)) return -1;
         if (le32(p + IWX_MAC_AT_STA) && (action != IWX_CTXT_MODIFY || !s->station ||
                                           !le32(p + IWX_MAC_AT_STA + 36))) {
             return -1;
@@ -254,6 +283,31 @@ static long join(struct iwxsim *s, uint8_t group, uint8_t code, const uint8_t *p
     if (group == IWX_DATA_PATH_GROUP && code == IWX_TLC_MNG_CONFIG_CMD) {
         if (length != 28 || !s->assoc_id || p[0] != 0) return -1;
         s->tlc_rates = le16(p + 10);
+        return 0;
+    }
+    if (group == IWX_DATA_PATH_GROUP && code == IWX_SEC_KEY_CMD) {
+        static const uint8_t no_rsc[8];
+        uint32_t id = length == 80 ? le32(p + 8) : 4u, flags = length == 80 ? le32(p + 12) : 0;
+        bool group_key = (flags & IWX_KEY_FLAG_MCAST) != 0;
+        bool held = group_key ? (s->group_keys >> id & 1u) : s->pairwise_key;
+
+        if (length != 80 || !s->assoc_id || le32(p + 4) != 1u || id > 3u ||
+            !(flags & IWX_KEY_FLAG_CCMP) || (!group_key && id != 0)) {
+            return -1;
+        }
+        if (le32(p) == IWX_CTXT_ADD) {
+            if (group_key) (void)wifisim_install_group(&s->air, id, p + 16, 16, no_rsc);
+            else (void)wifisim_install_pairwise(&s->air, p + 16);
+        } else if (le32(p) != IWX_CTXT_REMOVE || !held) {
+            return -1;
+        } else if (group_key) {
+            memset(&s->air.group[id], 0, sizeof(s->air.group[id]));
+        } else {
+            memset(&s->air.pairwise, 0, sizeof(s->air.pairwise));
+        }
+        if (!group_key) s->pairwise_key = le32(p) == IWX_CTXT_ADD;
+        else if (le32(p) == IWX_CTXT_ADD) s->group_keys |= (uint8_t)(1u << id);
+        else s->group_keys &= (uint8_t)~(1u << id);
         return 0;
     }
     if (group == IWX_LONG_GROUP && code == IWX_BINDING_CONTEXT_CMD) {
@@ -428,6 +482,17 @@ bool iwxsim_transmit(struct iwxsim *s, const uint8_t tfd[IWX_TFD_BYTES], uint16_
 
     memcpy(frame, tx + 20, header);
     if (body) memcpy(frame + header, at(le64(tfd + 24)), body);
+    if (frame[1] & 0x40u) {
+        if ((flags & TX_ENCRYPT_DIS) || !s->pairwise_key) {
+            return refuse(s, "a protected frame the firmware has no key for, or is told not to encrypt");
+        }
+        frame[1] &= (uint8_t)~0x40u;            /* the air seals it under the pairwise key */
+        s->sealed++;
+    } else if (!(flags & TX_ENCRYPT_DIS)) {
+        return refuse(s, "a frame neither protected nor sent in the clear");
+    } else if (s->pairwise_key && (frame[0] & 0x0cu) == 0x08u) {
+        return refuse(s, "a data frame in the clear under a pairwise key");
+    }
     if (s->air.channel != s->phy_channel) wifisim_tune(&s->air, s->phy_channel);
     (void)wifisim_send(&s->air, frame, length);
     s->sent++;

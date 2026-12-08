@@ -102,6 +102,7 @@ void iwx_ctl_facts(const struct iwx_firmware *f, const struct iwx_device *d,
     out->rate_v2 = iwx_firmware_notif_version(f, IWX_LONG_GROUP, IWX_TX_CMD) > 6;
     out->tlc_version = iwx_firmware_cmd_version(f, IWX_DATA_PATH_GROUP, IWX_TLC_MNG_CONFIG_CMD);
     out->sf_offload = iwx_firmware_api(f, IWX_API_SMART_FIFO_OFFLOAD);
+    out->key_version = iwx_firmware_cmd_version(f, IWX_DATA_PATH_GROUP, IWX_SEC_KEY_CMD);
 }
 
 uint32_t iwx_tx_chains(const struct iwx_ctl_facts *f, const struct iwx_nvm *n)
@@ -134,7 +135,7 @@ const char *iwx_ctl_stage_name(enum iwx_ctl_stage s)
         "scan", "scanning", "PHY context", "RLC", "MAC context", "binding",
         "station", "management queue", "session protection", "joined",
         "station updated", "MAC context associated", "smart FIFO", "multicast filter",
-        "power", "MAC power", "rate scaling", "associated",
+        "power", "MAC power", "rate scaling", "associated", "key", "keys removed",
         "smart FIFO off", "beacon filter off", "MAC context disassociated", "session ended",
         "station drained", "queue flushed", "station undrained", "queue removed", "station removed",
         "binding removed", "MAC context removed", "PHY context removed", "failed",
@@ -257,6 +258,18 @@ static bool stage_command(struct iwx_ctl *c, struct iwx_cmd *out)
     case IWX_CTL_ASSOC_TLC:
         (void)iwx_join_tlc(&c->bss, out);
         return true;
+    case IWX_CTL_KEY:
+        iwx_join_key(true, c->key.pairwise, c->key.index, c->key.key, out);
+        return true;
+    case IWX_CTL_LEAVE_KEYS:            /* the pairwise key, then the group keys by id */
+        if (c->pairwise_key) {
+            iwx_join_key(false, true, 0, NULL, out);
+        } else if (c->group_keys) {
+            iwx_join_key(false, false, (uint8_t)__builtin_ctz(c->group_keys), NULL, out);
+        } else {
+            return false;
+        }
+        return true;
     case IWX_CTL_LEAVE_BEACON_FILTER:   /* struct iwx_beacon_filter_cmd, all off */
         command(out, 0, IWX_BEACON_FILTERING_CMD, 60);
         return true;
@@ -371,6 +384,22 @@ static void answered(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
         c->sent = c->answered = false;
         return;
     }
+    if (c->stage == IWX_CTL_KEY) {
+        if (c->key.pairwise) c->pairwise_key = true;
+        else c->group_keys |= (uint8_t)(1u << c->key.index);
+        memset(&c->key, 0, sizeof(c->key));
+        c->stage = IWX_CTL_ASSOCIATED;
+        c->sent = c->answered = false;
+        return;
+    }
+    if (c->stage == IWX_CTL_LEAVE_KEYS) {
+        if (c->pairwise_key) c->pairwise_key = false;
+        else c->group_keys &= (uint8_t)(c->group_keys - 1u);
+        if (c->pairwise_key || c->group_keys) {
+            c->sent = c->answered = false;
+            return;
+        }
+    }
     if (c->stage == IWX_CTL_JOIN_PROTECT) c->protecting = true;
     if (c->stage == IWX_CTL_LEAVE_PROTECT) c->protecting = false;
     if (c->stage == IWX_CTL_LEAVE_PHY) {
@@ -455,10 +484,25 @@ bool iwx_ctl_associate(struct iwx_ctl *c, const struct iwx_join_bss *latest, uin
     return true;
 }
 
+bool iwx_ctl_key(struct iwx_ctl *c, bool pairwise, uint8_t index, const uint8_t key[16])
+{
+    if (c->stage != IWX_CTL_ASSOCIATED || index > 3 || (pairwise && index != 0)) return false;
+    if (c->facts.key_version != 1) {
+        fail(c, "the firmware wants a key command other than version 1");
+        return false;
+    }
+    c->key.pairwise = pairwise;
+    c->key.index = index;
+    memcpy(c->key.key, key, 16);
+    c->stage = IWX_CTL_KEY;
+    c->sent = c->answered = false;
+    return true;
+}
+
 bool iwx_ctl_leave(struct iwx_ctl *c)
 {
     if (c->stage == IWX_CTL_ASSOCIATED) {
-        c->stage = IWX_CTL_LEAVE_SF;
+        c->stage = IWX_CTL_LEAVE_KEYS;
     } else if (c->stage == IWX_CTL_JOINED) {
         c->stage = IWX_CTL_LEAVE_PROTECT;
     } else {

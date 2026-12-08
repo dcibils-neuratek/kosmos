@@ -20,6 +20,11 @@
  * back: those to the station, and the network's group frames (W8f2). An
  * association's commands are refused before a station, and rate scaling
  * before the MAC context is associated.
+ *
+ * Keys (W8f3) are put into the air's radio side, which does CCMP as this
+ * chip does: a frame the TX command says to protect is sealed, a protected
+ * frame heard is handed back decrypted with its CCMP header, and a data
+ * frame sent in the clear once the pairwise key is held is refused.
  */
 
 #include <stdbool.h>
@@ -69,6 +74,9 @@ struct iwxsim {
     bool     pass_all;                  /* the multicast filter lets every group frame in */
     uint16_t keep_alive;                /* MAC_PM's, in seconds */
     uint16_t tlc_rates;                 /* rate scaling's non-HT rates */
+    bool     pairwise_key;              /* SEC_KEY_CMD's keys, put into the air */
+    uint8_t  group_keys;                /* a bit per key id */
+    unsigned sealed;                    /* frames sent protected */
 
     /* The scan request being walked. */
     bool     scanning;

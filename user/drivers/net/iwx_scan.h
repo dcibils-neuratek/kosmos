@@ -49,11 +49,42 @@ struct iwx_mpdu {
     uint8_t  channel;
     int      rssi;               /* dBm */
     uint32_t gp2;                /* gp2_on_air_rise */
+    uint32_t status;             /* IWX_RX_MPDU_RES_STATUS_* */
+    bool     pad;                /* two bytes follow the header (and CCMP header) */
 };
 
 /* An RX_MPDU packet's payload. IWX_ERR_MALFORMED for one cut short, a bad
  * CRC or an overrun, which the chip reports and OpenBSD drops. */
 int iwx_mpdu_read(const uint8_t *payload, uint32_t length, struct iwx_mpdu *out);
+
+/* The receive counters of the keys the firmware holds, by TID; a frame
+ * without QoS counts as TID 0 (`iwx_ccmp_decap`). */
+#define IWX_RX_TIDS 16u
+
+struct iwx_rx_key {
+    bool     set;
+    uint64_t pn[IWX_RX_TIDS];    /* the newest packet number taken */
+};
+
+struct iwx_rx_keys {
+    struct iwx_rx_key pairwise;
+    struct iwx_rx_key group[4];  /* by key id */
+};
+
+/* A key's counters started: at 0 for a pairwise key, at the handshake's
+ * receive counter `rsc` for a group key. */
+void iwx_rx_key_set(struct iwx_rx_key *k, uint64_t rsc);
+
+/*
+ * A heard frame as the station is given it, into `out`: the chip's padding
+ * taken out and, for a frame the chip decrypted, its CCMP header too, the
+ * Protected bit cleared, and its packet number held against replay. The
+ * chip has already removed the MIC. Returns the length, or 0 for a frame
+ * to drop: protected under a key not held, not decrypted, replayed, or
+ * longer than `room`.
+ */
+unsigned iwx_rx_open(const struct iwx_mpdu *m, struct iwx_rx_keys *keys, uint8_t *out,
+                     unsigned room);
 
 /* What a join needs from a beacon, heard as `m`. */
 void iwx_bss_from_beacon(const struct ieee80211_bss *beacon, const struct iwx_mpdu *m,

@@ -180,8 +180,11 @@ Control-click on a link never built.
   association frames go out and their answers come back. **W8f2b BUILT,
   8 December** (`testing.md` 18.1217): the firmware told it is
   associated, with rate scaling, so `wifi join` on an open network
-  finishes over the AX201. **NEXT**: W8f3, WPA2's keys in the chip and
-  EAPOL through the management queue.
+  finishes over the AX201. **W8f3 BUILT, 8 December** (`testing.md`
+  18.1218): WPA2's keys in the chip with SEC_KEY_CMD and EAPOL through
+  the management queue, so `wifi join "Kosmos WPA2"` finishes over the
+  AX201. **NEXT**: W8f4, data on the stack's `ethring.h` door - a lease,
+  a ping and a page over the Intel radio.
   **B5's rest and B6 BUILT, 8 December** (`testing.md` 18.1210): a
   Classic mouse in report protocol, and Low Energy HID with SMP Secure
   Connections, the key in the keyring and HID over GATT, against

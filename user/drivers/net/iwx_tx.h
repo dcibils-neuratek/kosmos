@@ -54,10 +54,12 @@ unsigned iwx_tx_header_length(const uint8_t *frame, size_t length);
  * The head of a frame of `length` bytes whose header is `header` long, put
  * on the management queue at slot `idx`: the command header, the TX
  * command and the 802.11 header padded to four bytes. `rate` 0 leaves the
- * rate to the firmware. Returns the head's length.
+ * rate to the firmware. A `protect`ed frame has its Protected bit set and
+ * the firmware adds its CCMP header and MIC under the pairwise key; any
+ * other is sent as it is. Returns the head's length.
  */
 size_t iwx_tx_head(const uint8_t *frame, size_t length, unsigned header, uint32_t rate,
-                   uint8_t idx, uint8_t out[IWX_TX_HEAD_MAX]);
+                   bool protect, uint8_t idx, uint8_t out[IWX_TX_HEAD_MAX]);
 
 /* A TFD for a head at `head_bus` and a body at `body_bus`; no body
  * buffer when `body` is 0. */

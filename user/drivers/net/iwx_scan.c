@@ -44,6 +44,12 @@ static const uint8_t rates_11a[8] = { 0x8c, 0x12, 0x98, 0x24, 0xb0, 0x48, 0x60, 
 /* IWX_RX_MPDU_RES_STATUS_CRC_OK and _OVERRUN_OK */
 #define MPDU_GOOD               0x3u
 #define MPDU_FRAME_MIN          24u     /* struct ieee80211_frame */
+#define MPDU_PAD                0x20u   /* IWX_RX_MPDU_MFLG2_PAD */
+#define MPDU_ENC_MASK           (7u << 8)
+#define MPDU_ENC_CCM            (2u << 8)
+#define MPDU_DECRYPTED          (1u << 11 | 1u << 6)    /* DEC_DONE, MIC_OK */
+#define CCMP_HEADER             8u
+#define CCMP_EXT_IV             0x20u
 
 static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 
@@ -183,6 +189,8 @@ int iwx_mpdu_read(const uint8_t *payload, uint32_t length, struct iwx_mpdu *out)
     out->frame = payload + IWX_MPDU_DESC_BYTES;
     out->channel = payload[34];
     out->gp2 = le32(payload + 36);
+    out->status = le32(payload + 12);
+    out->pad = (payload[3] & MPDU_PAD) != 0;
 
     /* `iwx_rxmq_get_signal_strength`: the stronger chain; none heard is -256. */
     a = payload[32] ? -(int)payload[32] : -256;
@@ -238,4 +246,52 @@ bool iwx_heard_add(struct iwx_heard *h, const struct iwx_join_bss *bss)
     if (h->count == IWX_HEARD_MAX) return false;
     h->bss[h->count++] = *bss;
     return true;
+}
+
+void iwx_rx_key_set(struct iwx_rx_key *k, uint64_t rsc)
+{
+    unsigned t;
+
+    k->set = true;
+    for (t = 0; t < IWX_RX_TIDS; t++) k->pn[t] = rsc;
+}
+
+/* `iwx_rx_hwdecrypt` and `iwx_ccmp_decap`: decrypted with its MIC good,
+ * under a key held, with the extended IV, and newer than the last taken. */
+static bool ccmp_taken(const struct iwx_mpdu *m, const struct ieee80211_hdr *h,
+                       const uint8_t *iv, struct iwx_rx_keys *keys)
+{
+    struct iwx_rx_key *k = (h->addr1[0] & 1u) ? &keys->group[iv[3] >> 6] : &keys->pairwise;
+    unsigned tid = h->qos ? h->qos_control & 0xfu : 0u;
+    uint64_t pn = (uint64_t)iv[0] | (uint64_t)iv[1] << 8 | (uint64_t)iv[4] << 16 |
+                  (uint64_t)iv[5] << 24 | (uint64_t)iv[6] << 32 | (uint64_t)iv[7] << 40;
+
+    if ((m->status & MPDU_ENC_MASK) != MPDU_ENC_CCM ||
+        (m->status & MPDU_DECRYPTED) != MPDU_DECRYPTED) {
+        return false;
+    }
+    if (!k->set || !(iv[3] & CCMP_EXT_IV) || pn <= k->pn[tid]) return false;
+    k->pn[tid] = pn;
+    return true;
+}
+
+unsigned iwx_rx_open(const struct iwx_mpdu *m, struct iwx_rx_keys *keys, uint8_t *out,
+                     unsigned room)
+{
+    struct ieee80211_hdr h;
+    bool sealed;
+    unsigned skip, length;
+
+    if (ieee80211_parse_header(m->frame, m->length, &h) != IEEE80211_OK) return 0;
+    sealed = (h.flags & IEEE80211_FC_PROTECTED) != 0;
+    skip = (sealed ? CCMP_HEADER : 0u) + (m->pad ? 2u : 0u);
+    if (m->length < h.length + skip) return 0;
+    if (sealed && !ccmp_taken(m, &h, m->frame + h.length, keys)) return 0;
+
+    length = m->length - skip;
+    if (length > room) return 0;
+    memcpy(out, m->frame, h.length);
+    memcpy(out + h.length, m->frame + h.length + skip, length - h.length);
+    out[1] &= (uint8_t)~IEEE80211_FC_PROTECTED;
+    return length;
 }

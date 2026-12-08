@@ -29,6 +29,9 @@
 #define IWX_MCAST_FILTER_CMD           0xd0u
 #define IWX_REPLY_SF_CFG_CMD           0xd1u
 #define IWX_TLC_MNG_CONFIG_CMD         0x0fu   /* data path group */
+#define IWX_SEC_KEY_CMD                0x18u   /* data path group */
+#define IWX_KEY_FLAG_CCMP              0x02u   /* IWX_SEC_KEY_FLAG_* */
+#define IWX_KEY_FLAG_MCAST             0x40u
 
 #define IWX_CTXT_ADD                   1u      /* IWX_FW_CTXT_ACTION_* */
 #define IWX_CTXT_MODIFY                2u
@@ -78,6 +81,11 @@ void iwx_join_power(const struct iwx_join_bss *bss, struct iwx_cmd *out);
 /* Rate scaling for station 0, TLC_MNG_CONFIG_CMD v4. False for a rate the
  * firmware cannot name. */
 bool iwx_join_tlc(const struct iwx_join_bss *bss, struct iwx_cmd *out);
+
+/* A CCMP key for station 0, added or (`add` false) removed: the pairwise
+ * key, or the group key with id `index`. `key` is unused for a removal. */
+void iwx_join_key(bool add, bool pairwise, uint8_t index, const uint8_t *key,
+                  struct iwx_cmd *out);
 
 /* The firmware's two acknowledgement rate masks for the network's basic rates. */
 void iwx_ack_rates(const struct iwx_join_bss *bss, uint32_t *cck, uint32_t *ofdm);

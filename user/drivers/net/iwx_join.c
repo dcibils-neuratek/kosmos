@@ -323,3 +323,18 @@ bool iwx_join_tlc(const struct iwx_join_bss *bss, struct iwx_cmd *out)
     put16(p + 24, IEEE80211_MAX_LEN);
     return true;
 }
+
+/* struct iwx_sec_key_cmd, 80 bytes (`iwx_mld_set_sta_key_cmd`). A removal
+ * names the station, the key's id and its flags. A new key sends from
+ * packet number 0. */
+void iwx_join_key(bool add, bool pairwise, uint8_t index, const uint8_t *key,
+                  struct iwx_cmd *out)
+{
+    uint8_t *p = command(out, IWX_DATA_PATH_GROUP, IWX_SEC_KEY_CMD, 80);
+
+    put32(p, add ? IWX_CTXT_ADD : IWX_CTXT_REMOVE);
+    put32(p + 4, 1u);                                           /* station 0 */
+    put32(p + 8, index);
+    put32(p + 12, IWX_KEY_FLAG_CCMP | (pairwise ? 0u : IWX_KEY_FLAG_MCAST));
+    if (add) memcpy(p + 16, key, 16);
+}

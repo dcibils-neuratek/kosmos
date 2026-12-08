@@ -82,6 +82,7 @@ struct iwx_ctl_facts {
     bool     rate_v2;           /* TX_CMD's notification above version 6 */
     unsigned tlc_version;       /* TLC_MNG_CONFIG_CMD's: 4 is written */
     bool     sf_offload;        /* the firmware runs the smart FIFO itself */
+    unsigned key_version;       /* SEC_KEY_CMD's: 1 is written */
 };
 
 /* What NVM_GET_INFO said (`iwx_nvm_get`). */
@@ -140,6 +141,8 @@ enum iwx_ctl_stage {
     IWX_CTL_ASSOC_PM,
     IWX_CTL_ASSOC_TLC,
     IWX_CTL_ASSOCIATED,         /* the firmware knows it is associated */
+    IWX_CTL_KEY,                /* a key being installed, back to ASSOCIATED */
+    IWX_CTL_LEAVE_KEYS,         /* `iwx_deauth`'s first step: every key removed */
     IWX_CTL_LEAVE_SF,           /* `iwx_run_stop`, then on as from JOINED */
     IWX_CTL_LEAVE_BEACON_FILTER,
     IWX_CTL_LEAVE_ASSOC,
@@ -169,6 +172,13 @@ struct iwx_ctl {
     uint8_t  scan_status;       /* the last one's, 1 when it ran to its end */
     struct iwx_join_bss bss;    /* the network being joined */
     uint16_t aid;               /* its association's id, 0 before */
+    bool     pairwise_key;      /* the firmware holds the pairwise key */
+    uint8_t  group_keys;        /* ...and a group key for each bit's id */
+    struct {
+        bool    pairwise;
+        uint8_t index;
+        uint8_t key[16];
+    } key;                      /* the key being installed, wiped once in */
     uint64_t queue_tfds;        /* the management queue's TFDs and byte counts */
     uint64_t queue_counts;
     bool     protecting;        /* the session has not ended */
@@ -215,8 +225,13 @@ bool iwx_ctl_join(struct iwx_ctl *c, const uint8_t mac[6], const struct iwx_join
  * False at any other stage, or for another network or an `aid` of 0. */
 bool iwx_ctl_associate(struct iwx_ctl *c, const struct iwx_join_bss *latest, uint16_t aid);
 
+/* A CCMP key given to the firmware, from ASSOCIATED and back to it: the
+ * pairwise key, or the group key with id `index`, 0 to 3. False at any
+ * other stage or for another id. */
+bool iwx_ctl_key(struct iwx_ctl *c, bool pairwise, uint8_t index, const uint8_t key[16]);
+
 /* The firmware told to forget the network, from JOINED or ASSOCIATED,
- * ending at READY. */
+ * its keys first, ending at READY. */
 bool iwx_ctl_leave(struct iwx_ctl *c);
 
 /* The antennas the chip may use, the file's narrowed by the NVM's

@@ -1,3 +1,7 @@
+0.12.314  8 December 2026
+inside Wi-Fi: Networks with a password join on the Intel radio
+    Joining a WPA2 network on the ThinkPad's Intel card now finishes: the handshake goes through the card, and the card holds the keys and encrypts and decrypts itself. Data over the card comes next.
+
 0.12.313  8 December 2026
 inside Wi-Fi: Open networks join on the Intel radio
     Joining an open network on the ThinkPad's Intel card now finishes: the card is told it is associated and chooses its own speed. Networks with a password, and data over the card, come next.

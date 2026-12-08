@@ -55,6 +55,7 @@ static struct iwx_ctl_facts ax201(bool v4)
     f.queue_version = 3;
     f.rate_v2 = true;
     f.tlc_version = 4;
+    f.key_version = 1;
     return f;
 }
 
@@ -795,14 +796,14 @@ static void test_tx(void)
     n = ieee80211_build_auth_open(frame, sizeof(frame), b.bssid, mac, 0);
     check(iwx_tx_header_length(frame, n) == 24 && iwx_tx_header_length(frame, 8) == 0,
           "a management header is 24 bytes; a frame cut short has none");
-    check(iwx_tx_head(frame, n, 24, iwx_tx_rate(&b), 7, head) == 48 &&
+    check(iwx_tx_head(frame, n, 24, iwx_tx_rate(&b), false, 7, head) == 48 &&
           head[0] == 0x1c && head[1] == 0 && head[2] == 7 && head[3] == 1 &&
           at32(head + 4) == (n | 12u << 24) && at32(head + 8) == 3 && at32(head + 20) == (1u << 14) &&
           memcmp(head + 24, frame, 24) == 0,
           "the head: TX_CMD at slot 7 of queue 1, its length, a 12-word header, the rate given");
     frame[0] = 0x88;                    /* QoS data: a 26-byte header */
     check(iwx_tx_header_length(frame, n) == 26 &&
-          iwx_tx_head(frame, n, 26, 0, 0, head) == 52 && at32(head + 4) == (n | (13u | 1u << 5) << 24) &&
+          iwx_tx_head(frame, n, 26, 0, false, 0, head) == 52 && at32(head + 4) == (n | (13u | 1u << 5) << 24) &&
           at32(head + 8) == 2 && at32(head + 20) == 0,
           "a 26-byte header is padded to 28, and rate 0 leaves the rate to the firmware");
     frame[0] = 0xb0;
@@ -833,7 +834,7 @@ static void test_tx(void)
     s.phy_channel = 1;
     n = ieee80211_build_auth_open(frame, sizeof(frame), b.bssid, mac, 0);
     memcpy(body, frame + 24, n - 24);
-    iwx_tx_head(frame, n, 24, iwx_tx_rate(&b), 0, head);
+    iwx_tx_head(frame, n, 24, iwx_tx_rate(&b), false, 0, head);
     iwx_tx_tfd((uintptr_t)head, 48, (uintptr_t)body, n - 24, tfd);
     check(!iwxsim_transmit(&s, tfd, iwx_tx_count(n, 3), 0) && s.why && strstr(s.why, "queue"),
           "no frame before the queue is added");
@@ -880,6 +881,206 @@ static void test_tx(void)
     }
 }
 
+/* A data frame from the station to `bssid`, LLC and a few bytes of body. */
+static unsigned data_frame(uint8_t *f, const uint8_t mac[6], const uint8_t bssid[6])
+{
+    static const uint8_t body[12] = { 0xaa, 0xaa, 0x03, 0, 0, 0, 0x88, 0x8e, 1, 2, 3, 4 };
+
+    memset(f, 0, 24);
+    f[0] = 0x08;
+    f[1] = 0x01;                        /* to the DS */
+    memcpy(f + 4, bssid, 6);
+    memcpy(f + 10, mac, 6);
+    memcpy(f + 16, bssid, 6);
+    memcpy(f + 24, body, sizeof(body));
+    return 24 + sizeof(body);
+}
+
+static void test_keys(void)
+{
+    static struct iwxsim s;
+    static const uint8_t mac[6] = { 0x02, 0x4b, 0x4f, 0x53, 0x4d, 0x53 };
+    static uint8_t head[IWX_TX_HEAD_MAX], frame[64], body[64];
+    uint8_t key[16], tfd[IWX_TFD_BYTES];
+    struct iwx_ctl c;
+    struct iwx_ctl_facts f = ax201(false);
+    struct iwx_join_bss b = open_bss();
+    struct iwx_cmd cmd;
+    const uint8_t *p = cmd.payload;
+    char order[256];
+    unsigned i, n;
+    bool zero = true;
+
+    for (i = 0; i < 16; i++) key[i] = (uint8_t)(0xa0 + i);
+
+    iwx_join_key(true, true, 0, key, &cmd);
+    check(cmd.group == IWX_DATA_PATH_GROUP && cmd.code == 0x18 && cmd.length == 80 &&
+          at32(p) == 1 && at32(p + 4) == 1 && at32(p + 8) == 0 && at32(p + 12) == 0x02 &&
+          memcmp(p + 16, key, 16) == 0,
+          "SEC_KEY_CMD: added for station 0, id 0, CCMP, the key's 16 bytes");
+    for (i = 32; i < 80; i++) zero = zero && p[i] == 0;
+    check(zero, "and the rest zero: no TKIP keys, both counters from 0");
+    iwx_join_key(true, false, 2, key, &cmd);
+    check(at32(p + 8) == 2 && at32(p + 12) == 0x42, "a group key: its id, CCMP and multicast");
+    iwx_join_key(false, false, 2, NULL, &cmd);
+    check(cmd.length == 80 && at32(p) == 3 && at32(p + 8) == 2 && at32(p + 12) == 0x42 && p[16] == 0,
+          "a removal names the key and carries no key");
+
+    iwx_ctl_start(&c, &f);
+    iwxsim_init(&s, false);
+    run(&c, &s, order, sizeof(order));
+    iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
+    check(!iwx_ctl_key(&c, true, 0, key), "no key before the association");
+    iwx_ctl_associate(&c, &b, 1);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_ASSOCIATED);
+    check(!iwx_ctl_key(&c, false, 4, key) && !iwx_ctl_key(&c, true, 1, key) &&
+          c.stage == IWX_CTL_ASSOCIATED, "a key id past 3, or a pairwise key not at 0, is refused");
+
+    /* A data frame on the queue, as the driver puts one there. */
+    s.queue = true;
+    n = data_frame(frame, mac, b.bssid);
+    memcpy(body, frame + 24, n - 24);
+    iwx_tx_head(frame, n, 24, iwx_tx_rate(&b), false, 0, head);
+    iwx_tx_tfd((uintptr_t)head, 48, (uintptr_t)body, n - 24, tfd);
+    check(iwxsim_transmit(&s, tfd, iwx_tx_count(n, 3), 0) && s.air.air_length == n &&
+          !(s.air.air[1] & 0x40), "before the key, a data frame goes out in the clear");
+
+    check(iwx_ctl_key(&c, true, 0, key) && c.stage == IWX_CTL_KEY, "the pairwise key given");
+    walk(&c, &s, order, sizeof(order), IWX_CTL_ASSOCIATED);
+    check(c.stage == IWX_CTL_ASSOCIATED && strcmp(order, "5.18") == 0 && c.pairwise_key &&
+          s.pairwise_key && s.air.pairwise.set && c.key.key[0] == 0,
+          "one SEC_KEY_CMD, the firmware holds it, and the controller's copy is wiped");
+    check(iwx_ctl_key(&c, false, 1, key), "a group key given");
+    walk(&c, &s, order, sizeof(order), IWX_CTL_ASSOCIATED);
+    check(c.group_keys == 0x2 && s.group_keys == 0x2 && s.air.group[1].set, "held at id 1");
+
+    iwx_tx_head(frame, n, 24, iwx_tx_rate(&b), false, 1, head);
+    check(!iwxsim_transmit(&s, tfd, iwx_tx_count(n, 3), 1) && s.why && strstr(s.why, "clear"),
+          "a data frame in the clear under the pairwise key is refused");
+    s.why = NULL;
+    i = iwx_tx_head(frame, n, 24, iwx_tx_rate(&b), true, 1, head);
+    check(i == 48 && (at32(head + 4 + 4) & 0x2u) == 0 && (head[4 + 20 + 1] & 0x40) &&
+          !(frame[1] & 0x40), "protected: no ENCRYPT_DIS, the Protected bit set in the head's copy");
+    check(iwxsim_transmit(&s, tfd, iwx_tx_count(n, 3), 1) && s.sealed == 1 &&
+          s.air.air_length == n + 16 && (s.air.air[1] & 0x40),
+          "and the air carries it sealed: CCMP header and MIC added");
+
+    check(iwx_ctl_leave(&c), "a leave with two keys held");
+    walk(&c, &s, order, sizeof(order), IWX_CTL_READY);
+    check(c.stage == IWX_CTL_READY && s.why == NULL && strncmp(order, "5.18 5.18 1.d1 1.d2 1.28", 24) == 0,
+          "the pairwise key removed, then the group key, then the association undone");
+    check(!c.pairwise_key && !c.group_keys && !s.pairwise_key && !s.group_keys && !s.air.pairwise.set,
+          "no key is left anywhere");
+
+    iwxsim_init(&s, false);
+    s.assoc_id = 1;
+    s.pairwise_key = true;
+    s.phy_channel = 1;
+    iwx_join_mac(mac, &b, 0, IWX_CTXT_MODIFY, &cmd);
+    {
+        static uint8_t bytes[IWX_CMD_HEADER + IWX_CMD_PAYLOAD_MAX];
+        size_t m = iwx_cmd_bytes(&cmd, 0, 0, bytes);
+
+        check(!iwxsim_command(&s, bytes, m), "the firmware will not disassociate with a key held");
+    }
+
+    f.key_version = 2;
+    iwx_ctl_start(&c, &f);
+    iwxsim_init(&s, false);
+    run(&c, &s, order, sizeof(order));
+    iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
+    iwx_ctl_associate(&c, &b, 1);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_ASSOCIATED);
+    check(!iwx_ctl_key(&c, true, 0, key) && c.stage == IWX_CTL_FAILED && strstr(c.why, "key"),
+          "firmware wanting another key command is refused");
+}
+
+/* A heard frame's descriptor and bytes, as the chip writes them. */
+static void heard_frame(uint8_t *p, const uint8_t *frame, unsigned n, uint32_t status, bool pad)
+{
+    memset(p, 0, IWX_MPDU_DESC_BYTES);
+    p[0] = (uint8_t)n;
+    p[3] = pad ? 0x20 : 0;
+    p[12] = (uint8_t)status;
+    p[13] = (uint8_t)(status >> 8);
+    memcpy(p + IWX_MPDU_DESC_BYTES, frame, n);
+}
+
+static void test_rx_open(void)
+{
+    static const uint8_t mac[6] = { 2, 3, 4, 5, 6, 7 }, ap[6] = { 2, 9, 9, 9, 9, 9 };
+    uint8_t plain[64], sealed[80], p[IWX_MPDU_DESC_BYTES + 80], out[80];
+    struct iwx_rx_keys keys;
+    struct iwx_mpdu m;
+    unsigned n = data_frame(plain, ap, mac), i;
+    uint32_t good = 0x3u | 2u << 8 | 1u << 11 | 1u << 6;
+
+    memset(&keys, 0, sizeof(keys));
+    plain[1] = 0x02;                    /* from the DS */
+    memcpy(sealed, plain, 24);
+    sealed[1] |= 0x40;
+    memcpy(sealed + 24, "\x05\x00\x00\x20\x00\x00\x00\x00", 8);    /* PN 5, key id 0 */
+    memcpy(sealed + 32, plain + 24, n - 24);
+
+    heard_frame(p, plain, n, 3, false);
+    check(iwx_mpdu_read(p, sizeof(p), &m) == IWX_OK && iwx_rx_open(&m, &keys, out, sizeof(out)) == n &&
+          memcmp(out, plain, n) == 0, "a frame in the clear goes up as it came");
+
+    heard_frame(p, sealed, n + 8, good, false);
+    iwx_mpdu_read(p, sizeof(p), &m);
+    check(iwx_rx_open(&m, &keys, out, sizeof(out)) == 0, "a protected frame under no key is dropped");
+    iwx_rx_key_set(&keys.pairwise, 0);
+    check(iwx_rx_open(&m, &keys, out, sizeof(out)) == n && memcmp(out, plain, n) == 0 &&
+          keys.pairwise.pn[0] == 5, "decrypted: CCMP header out, Protected bit cleared, PN 5 taken");
+    check(iwx_rx_open(&m, &keys, out, sizeof(out)) == 0, "the same packet number again is a replay");
+    sealed[24] = 6;
+    heard_frame(p, sealed, n + 8, good & ~(1u << 6), false);
+    iwx_mpdu_read(p, sizeof(p), &m);
+    check(iwx_rx_open(&m, &keys, out, sizeof(out)) == 0 && keys.pairwise.pn[0] == 5,
+          "a MIC the chip did not pass is dropped, and the counter kept");
+    heard_frame(p, sealed, n + 8, 3u | 1u << 8 | 1u << 11 | 1u << 6, false);
+    iwx_mpdu_read(p, sizeof(p), &m);
+    check(iwx_rx_open(&m, &keys, out, sizeof(out)) == 0, "so is one the chip did not open as CCM");
+    sealed[27] = 0;
+    heard_frame(p, sealed, n + 8, good, false);
+    iwx_mpdu_read(p, sizeof(p), &m);
+    check(iwx_rx_open(&m, &keys, out, sizeof(out)) == 0, "so is one without the extended IV");
+    sealed[27] = 0x20;
+
+    /* A group frame under key id 1, whose handshake said 9. */
+    memset(sealed + 4, 0xff, 6);
+    sealed[27] = 0x60;
+    sealed[24] = 9;
+    heard_frame(p, sealed, n + 8, good, false);
+    iwx_mpdu_read(p, sizeof(p), &m);
+    iwx_rx_key_set(&keys.group[1], 9);
+    check(iwx_rx_open(&m, &keys, out, sizeof(out)) == 0, "a group frame at the handshake's counter is a replay");
+    sealed[24] = 10;
+    heard_frame(p, sealed, n + 8, good, false);
+    iwx_mpdu_read(p, sizeof(p), &m);
+    check(iwx_rx_open(&m, &keys, out, sizeof(out)) == n && keys.group[1].pn[0] == 10,
+          "and one past it is taken under key id 1");
+
+    /* A QoS frame of TID 3 with the chip's two bytes after the CCMP header. */
+    memcpy(sealed, plain, 24);
+    sealed[0] = 0x88;
+    sealed[1] = 0x42;
+    sealed[24] = 3;
+    sealed[25] = 0;
+    memcpy(sealed + 26, "\x07\x00\x00\x20\x00\x00\x00\x00", 8);
+    sealed[34] = sealed[35] = 0xee;
+    memcpy(sealed + 36, plain + 24, n - 24);
+    heard_frame(p, sealed, n + 12, good, true);
+    iwx_mpdu_read(p, sizeof(p), &m);
+    i = iwx_rx_open(&m, &keys, out, sizeof(out));
+    check(i == n + 2 && out[1] == 0x02 && out[24] == 3 && memcmp(out + 26, plain + 24, n - 24) == 0 &&
+          keys.pairwise.pn[3] == 7 && keys.pairwise.pn[0] == 5,
+          "padding and CCMP header out of a QoS frame, its PN counted under TID 3");
+    check(iwx_rx_open(&m, &keys, out, n) == 0, "a frame longer than the room is dropped");
+}
+
 int main(void)
 {
     test_sequence(false);
@@ -895,6 +1096,8 @@ int main(void)
     test_join_bytes();
     test_associate();
     test_tx();
+    test_keys();
+    test_rx_open();
     printf("iwxctl: %d checks, %d failed\n", checks, failed);
     return failed != 0;
 }

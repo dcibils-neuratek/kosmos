@@ -150,7 +150,7 @@ unsigned iwx_tx_header_length(const uint8_t *frame, size_t length)
 }
 
 size_t iwx_tx_head(const uint8_t *frame, size_t length, unsigned header, uint32_t rate,
-                   uint8_t idx, uint8_t out[IWX_TX_HEAD_MAX])
+                   bool protect, uint8_t idx, uint8_t out[IWX_TX_HEAD_MAX])
 {
     unsigned pad = (4u - (header & 3u)) & 3u;
     uint16_t offload = (uint16_t)OFFLOAD_MH_SIZE((header / 2u) & OFFLOAD_MH_MASK);
@@ -164,9 +164,10 @@ size_t iwx_tx_head(const uint8_t *frame, size_t length, unsigned header, uint32_
     if (pad) offload |= OFFLOAD_PAD;
     put16(tx, (uint16_t)length);
     put16(tx + 2, offload);
-    put32(tx + 4, (rate ? TX_FLAGS_CMD_RATE : 0u) | TX_FLAGS_ENCRYPT_DIS);
+    put32(tx + 4, (rate ? TX_FLAGS_CMD_RATE : 0u) | (protect ? 0u : TX_FLAGS_ENCRYPT_DIS));
     put32(tx + 16, rate);
     memcpy(tx + TX_CMD_BYTES, frame, header);
+    if (protect) tx[TX_CMD_BYTES + 1] |= IEEE80211_FC_PROTECTED;
     return n;
 }
 
