@@ -7,7 +7,8 @@ and make it much more powerful".
 
 Drawn in `docs/openpanel.html`; what it stands on in
 `docs/openpanel-architecture.png`, from `docs/openpanel-architecture.html`.
-**Designed on 6 December 2026 for Diego to agree; not built.**
+**Designed on 6 December 2026, the mockup agreed the same day; O1 built on 7
+December 2026** (Diego: "Continúe with open save 01").
 
 ---
 
@@ -612,6 +613,17 @@ Each step ends with a permanent test and is small enough for a lane.
   from `tracker.lua` as it is; Tracker on it. Nothing a person sees
   changes. *Test*: Tracker's suites unchanged, and a host test of
   `fileview.lua`'s choosing and type-ahead.
+  **Built 7 December 2026.** `user/lib/fileview.lua` holds the rows view -
+  List with the kit's columns and Icons, the desktop's placed icons, a
+  click, a double click, the rubber band, sorting by a heading, dragging
+  out, the wheel and the arrows - with its state (`fv.selected`,
+  `fv.marked`, `fv.sort_by`, `fv.mode`), moved from `tracker.lua` with its
+  comments; Tracker makes it with `fileview.new{...}` and keeps opening,
+  the right click's menus, a drop, Quick Look and where the columns'
+  widths are kept. Tracker is 852 lines shorter (4,821 to 3,969). **Tracker had no
+  type-ahead** to move, so it is not here: it arrives with the Folder
+  Kit's folded names in O3. *Test*: `tools/test_fileview.lua` in `host`,
+  33 checks, and Tracker's suites.
 - **O2 - One sidebar.** Tracker's `place_items` and `network_items` into
   `sidebar.lua`, its tree gone; Tracker on it. *Test*: Tracker's suites,
   and `test_places.lua` over the rows.

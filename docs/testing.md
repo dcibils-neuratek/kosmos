@@ -49612,3 +49612,28 @@ rows, and a second drum track carries the crash and the ride.
 
 **Held**: `test_groove.lua` takes all six demos; `host` 422 checks.
 
+## 18.1205 Tracker's file view moved out, Open and Save O1 (0.12.301)
+
+Diego, 7 December 2026: "Continúe with open save 01" (`docs/openpanel.md`
+O1). The rows view - List with the kit's columns, Icons, the desktop's
+placed icons, a click and a double click, the rubber band, a heading
+sorting, a drag out, the wheel and the arrows - moved from `tracker.lua`
+into `user/lib/fileview.lua` with its state and its comments; Tracker makes
+it with `fileview.new{...}` and keeps what is done with a file. Tracker went
+from 4,821 lines to 3,969. A comparison of the globals each chunk reads
+(`luac -l`) found none new and none gone.
+
+**Held**: `tools/test_fileview.lua` in `host`, 33 checks - the order with
+folders first, by size and reversed; a click choosing one row; a double
+click inside the span opening it and two clicks outside it not; a folder
+entered forgetting the last click; a band choosing what it touches and
+letting go of what it leaves; a drag waiting for the slop and carrying the
+whole selection as paths; a heading sorting and again the other way; the
+arrows stopping at the ends, Return, Escape; a click on an icon. With
+folders no longer sorted first, its check of that fails (the control).
+And 13 suites in 182 s: `host`, `x86-tracker`, `x86-trackerlist`,
+`x86-quicklook`, `x86-folders`, `x86-desktops`, `x86-deskdrive`,
+`x86-motion`, `x86-magnet`, `x86-wallpapers`, `x86-share-2`, `x86-share-3`,
+`x86-display-1`.
+
+Tracker had no type-ahead to move; it arrives with the Folder Kit in O3.

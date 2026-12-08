@@ -1,3 +1,7 @@
+0.12.301  7 December 2026
+inside Tracker: Its file view is ready to be shared
+    The list, the icons, choosing with a click or a rectangle, sorting and dragging now live in a library of their own, so the new Open and Save panel will show files exactly as Tracker does. Tracker looks and works the same.
+
 0.12.300  7 December 2026
 new Groove: Two more demo songs, Progressive and Rock  [open groove]
     Progressive is techno that builds slowly, at 124 beats a minute: an arpeggio whose filter opens over minutes, a break without the kick, and a melody at the peak. Rock is a band on a drum machine at 120: two driven guitars panned apart, a backbeat, an organ under the chorus and a guitar solo. Both are in the Demos menu, and their filter sweeps are automation lanes you can open and change.

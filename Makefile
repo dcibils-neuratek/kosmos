@@ -7320,6 +7320,10 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_partition $(HOSTDIR)/tes
 	@# What a right click offers on each kind of thing, and how Info counts
 	@# a folder a slice at a time (`roadmap.md` 6za).
 	$(HOSTDIR)/lua tools/test_filemenu.lua
+	@# The file view Tracker draws its files with and the Open and Save
+	@# panel will (docs/openpanel.md O1): a click, a double click, a band,
+	@# a heading and the keys, and the order rows are shown in.
+	$(HOSTDIR)/lua tools/test_fileview.lua
 	$(HOSTDIR)/lua tools/test_tally.lua
 	@# The local time of a moment: the Deskbar's clock, and Info's Modified.
 	$(HOSTDIR)/lua tools/test_clock.lua

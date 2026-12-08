@@ -52,9 +52,9 @@
 local ui    = use("/Kosmos/Libraries/ui.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local types = use("/Kosmos/Libraries/filetypes.lua")
-local layout = use("/Kosmos/Libraries/iconlayout.lua")
 local iconsize = use("/Kosmos/Libraries/iconsize.lua")
 local placelib = use("/Kosmos/Libraries/places.lua")
+local fileview = use("/Kosmos/Libraries/fileview.lua")
 local filemenu = use("/Kosmos/Libraries/filemenu.lua")
 local sidebar  = use("/Kosmos/Libraries/sidebar.lua")
 local netshares = use("/Kosmos/Libraries/netshares.lua")
@@ -308,17 +308,6 @@ end
 if backdrop then W, H = win.w, win.h end
 
 --
--- **The face's own height, asked once the window has said what its faces
--- are** - an icon's label is set in it - and the list's rows at the fixed
--- layout's height, as every list is (`docs/tracker2.html`'s list: a row of
--- words with 6 above and below). Both were `gfx.font.h`, the 16-pixel
--- bitmap the kit loads before a window exists, so under the look's faces
--- the rows of the list were 16 apart with 21-pixel words in them.
---
-local GH = gfx.height()
-local LROW = ui.metrics.row
-
---
 -- How big the icons are here, which is a choice and is kept (`roadmap.md`
 -- 5za).
 --
@@ -327,27 +316,26 @@ local LROW = ui.metrics.row
 -- a desktop of large pictures over a photograph and a window of small ones
 -- you can see two hundred of is the pair of things people actually want.
 --
--- `resize_cells` is forward-declared below and recomputes the grid, which
--- is the only thing in this program that a size decides.
+-- The file view recomputes its grid when the size changes, which is the
+-- only thing in this program that a size decides.
 --
-local resize_cells
+-- `fv` is the file view (`fileview.lua`), made with the panes below and
+-- named here because nearly everything in this file asks it what is
+-- chosen.
+--
+local fv
+local open_selected, columns_menu
 
 local icons = iconsize.new("tracker",
                            backdrop and "desktop_icon_px" or "window_icon_px",
-                           function() resize_cells() end)
+                           function() if fv then fv:resize_cells() end end)
 
 local entries  = {}
 
 --
--- Two things, and they are not the same thing.
---
--- `selected` is the *cursor*: one row, moved by the arrow keys, and what
--- Enter opens. `marked` is the *selection*: a set of names, and what Delete
--- and Copy act on. A plain click sets both to one row, so in the ordinary
--- case they agree and nothing has to think about the difference.
---
--- Kept by name rather than by row, so sorting by size does not select
--- different files than were selected by name a moment earlier.
+-- **What is chosen is the file view's** (`fileview.lua`): `fv.selected`,
+-- the cursor the arrows move and Return opens, and `fv.marked`, the names
+-- Delete and Copy act on.
 --
 -- **No shift-click and no control-click**, because there are no modifiers to
 -- click with: `wm.lua` records that a virtio keyboard gives Control plus a
@@ -391,42 +379,6 @@ end
 local place_pending             -- what a place dropped on Places will be,
                                 -- while the same box asks for its name
 
-local selected = 0
-local marked   = {}
-local band     = nil       -- { x0, y0, x1, y1 } while a rectangle is drawn
-local followed = nil       -- the cursor the view last scrolled to
-
---
--- A press on a row is not acted on until the button comes up.
---
--- Until then it might be the start of a drag, and a click that had already
--- opened a directory cannot be taken back. So the press remembers what it
--- landed on and the release decides what it was - which is also how the
--- second click on the cursor row still opens.
---
--- `DRAG_SLOP` is how far the pointer has to move before it counts as a
--- drag rather than a hand that is not quite steady. Four pixels is the
--- number every desktop has settled on and there is no reason to differ.
---
-local pending  = nil       -- { n, x, y, cursor } between press and release
-
---
--- **The last click on a row, for a double click** (Diego, on the M700, 11
--- October 2026: "if i double click to open a folder, and in the next
--- instant, i single click one of its inner folders or files it counts it
--- as a double click"). A row opened on any click on the row already
--- chosen, however long after - and a folder just opened has a row chosen,
--- so one click opened it. Now it opens when the two clicks are on the same
--- row of the same folder within the double-click span (Preferences'
--- Mouse page, `ui.double_click_ticks`), and entering a folder forgets the
--- last click.
---
-local last_click = nil     -- { n, where, at }
-local carrying = false     -- a drag of our own is in progress
-local dragged  = nil       -- where that drag was pressed, until it lands
-
-local DRAG_SLOP = 4
-
 --
 -- Where a row's file actually is.
 --
@@ -440,35 +392,9 @@ local function path_of(e)
   return e and (e.path or files.join(where, e.name)) or nil
 end
 
-local function marked_count()
-  local n = 0
-
-  for _ in pairs(marked) do n = n + 1 end
-
-  return n
-end
-
--- Everything marked, in the order the view shows it, which is the order a
--- person expects an operation to happen in.
-local function marked_entries(shown)
-  local out = {}
-
-  for _, e in ipairs(shown or {}) do
-    if marked[e.name] then out[#out + 1] = e end
-  end
-
-  return out
-end
-
--- The cursor lands on one row and the selection becomes exactly it.
-local function mark_only(n, shown)
-  selected = n
-  marked = {}
-
-  local e = shown and shown[n]
-
-  if e then marked[e.name] = true end
-end
+local function marked_count() return fv:marked_count() end
+local function marked_entries(shown) return fv:marked_entries(shown) end
+local function mark_only(n, shown) fv:mark_only(n, shown) end
 
 -- Declared here and defined with the toolbar, because the menu bar names
 -- the same actions and a menu item and a button doing the same thing should
@@ -478,10 +404,6 @@ local new_folder, delete_selected
 -- The same reason, for the ones the key handler names: it is defined above
 -- them because it belongs with the view, and they belong with the menu.
 local select_all, select_none, do_rename
-
--- And the one the mouse handler starts, which is written under the view it
--- drags out of rather than in the middle of deciding what a press was.
-local start_drag
 
 -- And the one that changes directory, because the places tree calls it and
 -- is built above it.
@@ -500,8 +422,6 @@ local compress_paths, zip_folder, extract_zip
 -- written below the actions they name (`roadmap.md` 6za).
 local context_menu, place_menu
 local go_back, go_forward, go_up
-local sort_by  = "name"
-local scroll   = 1        -- the first row shown; the bar moves this
 
 --------------------------------------------------------------------------
 -- Where this window has been.
@@ -551,15 +471,6 @@ local filter    = nil      -- a name substring, while one is typed
 local found     = nil      -- the rows a query returned, or nil
 local asked     = nil      -- { field, value }, so it can be run again
 
---
--- "list" or "icons", and the View menu changes it.
---
--- The same entries either way - the mode is a *layout*, not a different
--- reading of the directory. That is what makes the desktop possible later:
--- a desktop is this view in icon mode with no frame around it.
---
-local mode = as_icons and "icons" or "list"
-local reversed = false
 
 --
 -- Which edges each of these is pinned to, and the reason it matters.
@@ -851,37 +762,10 @@ end
 search = ui.field{ w = 200, text = "", hint = "Search", icon = "search" }
 
 --------------------------------------------------------------------------
--- The columns.
---
--- A view that draws rows itself rather than an `ui.list` of strings,
--- because a file manager's list has *fields* - and a list that formats them
--- into one string cannot sort by one of them or line them up when a name is
--- long. Every fill and every glyph here is still a C primitive; what Lua
--- decides is which row goes where, which is a few dozen decisions a
--- repaint.
+-- The columns: the file view's (`fileview.lua`), and where their widths
+-- are kept is Tracker's, below.
 --------------------------------------------------------------------------
-
---
--- **The kit's columns** (`ui.columns`, `docs/tracker-list.html`): Name,
--- Size, Kind, Modified and Created, each cut with an ellipsis at its own
--- edge, dragged wider by its heading's edge, fitted by a double-click
--- there, shown or hidden from the headings' menu. They were three fixed
--- columns at 10, 226 and 322, and a long name ran under the size - Diego,
--- on the M700, 10 October 2026: "for big files the name overlaps the size".
---
--- **The dates** are each file's, said once a listing in `show` (`e.when`,
--- `e.made`) and only drawn here. Created is an attribute where the disk
--- keeps one; a file without one shows its Modified, in grey
--- (`e.made_guessed`), and one with neither a dash.
---
-local NAME_INDENT = 24      -- the icon, at 16, and the gap after it
-
--- A cell's options, made once and set each row rather than a table a cell
--- a paint: this view is the desktop too, and a paint should make nothing.
-local NAME_CELL = { right = 0, indent = NAME_INDENT }
-local CELL = { right = 0 }
-local COL_LEFT = 10         -- where the first column starts
-local cols                  -- made below, once `widest` can see the rows
+local cols                  -- the file view's, once it is made
 
 local columns_from = nil    -- the folder whose own columns are in force
 
@@ -909,46 +793,6 @@ local function visible()
   return out
 end
 
-local function sorted()
-  local out = {}
-
-  for i, e in ipairs(visible()) do out[i] = e end
-
-  table.sort(out, function(a, b)
-    -- Directories stay together whatever the sort, because a directory is a
-    -- place and a file is a thing, and interleaving them means reading the
-    -- whole list to find where you can go next.
-    local a_dir = (a.kind == "directory")
-    local b_dir = (b.kind == "directory")
-
-    if a_dir ~= b_dir then return a_dir end
-
-    local x, y
-
-    if sort_by == "size" then
-      x, y = a.size, b.size
-      if x == y then x, y = a.name, b.name end
-    elseif sort_by == "kind" then
-      x, y = a.kind_words or a.kind, b.kind_words or b.kind
-      if x == y then x, y = a.name, b.name end
-    elseif sort_by == "modified" then
-      x = a.attrs and a.attrs.modified or 0
-      y = b.attrs and b.attrs.modified or 0
-      if x == y then x, y = a.name, b.name end
-    elseif sort_by == "created" then
-      x, y = a.made_at or 0, b.made_at or 0
-      if x == y then x, y = a.name, b.name end
-    else
-      x, y = a.name, b.name
-    end
-
-    if reversed then return x > y end
-
-    return x < y
-  end)
-
-  return out
-end
 
 --
 -- The places on the left, the listing on the right.
@@ -1004,7 +848,6 @@ local net = {
   paints = 0, asks = 0, told_at = 0,
 }
 
-local stale = false         -- the folder shown is as last heard
 
 -- The Network group's rows: the group's name and Connect, each server and
 -- its shares, and All of the network (`netshares.rows`).
@@ -1231,48 +1074,33 @@ function places:on_context(x, y)
   return true
 end
 
-local rows = ui.view{ x = SIDE_W, y = CONTENT_Y, w = W - SIDE_W,
-                      h = H - CONTENT_Y - FOOT_H,
-                      follow = { "left", "right", "top", "bottom" } }
+local rows
 
 --
--- **The columns, made** now that `rows` can be measured: `widest` is what
--- a double-click on an edge fits a column to - its widest entry among the
--- rows shown, or its title.
+-- **The files, drawn by the file view** (`fileview.lua`, `docs/openpanel.md`
+-- O1): the list with its columns or the icons, choosing with a click or a
+-- rubber band, sorting by a heading, dragging out and the arrows. It was
+-- this file's own until 7 December 2026, and moved out as it was so the
+-- Open and Save panel stands on the same code. What is done with a file -
+-- entered, started, extracted, moved here by a drop - stays below.
 --
-cols = ui.columns{
-  columns = {
-    { key = "name",     title = "Name",     w = 330, always = true },
-    { key = "size",     title = "Size",     w = 80,  align = "right" },
-    { key = "kind",     title = "Kind",     w = 110 },
-    { key = "modified", title = "Modified", w = 150 },
-    { key = "created",  title = "Created",  w = 150 },
-  },
-  widest = function(col)
-    local most = gfx.measure(col.title) + 17     -- and the sort's arrow
-
-    for _, e in ipairs(rows.shown or {}) do
-      local text
-
-      if col.key == "name" then
-        text = files.label(e)
-      elseif col.key == "size" then
-        text = (e.kind == "directory") and "" or files.size(e.size)
-      elseif col.key == "kind" then
-        text = e.kind_words or types.describe(e.name, e.attrs)
-      elseif col.key == "modified" then
-        text = e.when or "\u{2013}"
-      else
-        text = e.made or "\u{2013}"
-      end
-
-      most = math.max(most, gfx.measure(text) + (col.key == "name" and NAME_INDENT or 0))
-    end
-
-    return most
-  end,
-  on_change = function(c) columns_save(c) end,
+fv = fileview.new{
+  name = "tracker", win = win,
+  x = SIDE_W, y = CONTENT_Y, w = W - SIDE_W, h = H - CONTENT_Y - FOOT_H,
+  follow = { "left", "right", "top", "bottom" },
+  icons = icons, mode = as_icons and "icons" or "list", free = backdrop,
+  list = function() return visible() end,
+  path_of = path_of,
+  where = function() return where end,
+  on_open = function() open_selected() end,
+  on_context = function(e, sx, sy) context_menu(e, sx, sy) end,
+  on_heading_context = function(sx, sy) columns_menu(sx, sy) end,
+  on_columns = function(c) columns_save(c) end,
+  on_paint = function() net.paints = net.paints + 1 end,
+  say = function(text) status.text = text end,
 }
+
+rows, cols = fv.view, fv.cols
 
 --
 -- **Where the widths are kept**: the same for every folder, in Tracker's
@@ -1316,7 +1144,7 @@ function columns_for(path)
 end
 
 -- The headings' menu: the kit's, and where the widths are kept.
-local function columns_menu(sx, sy)
+function columns_menu(sx, sy)
   local own = columns_from == where
 
   win:open_menu(sx, sy, cols:menu({
@@ -1759,417 +1587,6 @@ forget.on_click = function()
 end
 
 --
--- **The wheel** (`roadmap.md` 5zv): a row of icons a notch, or three rows
--- of the list, the way the kit's list turns; `draw` keeps it inside what
--- there is, and the selection is left where it is. The desktop, which is
--- this view and has nothing to scroll, lets it pass.
---
-function rows:wheel(n)
-  if backdrop then return false end
-
-  scroll = scroll - n * ((mode == "icons") and 1 or ui.WHEEL_ROWS)
-  if scroll < 1 then scroll = 1 end
-  followed = selected
-
-  return true
-end
-
---
--- How many columns of icons fit, and where one goes.
---
--- Worked out in one place because the drawing and the hit test both need it
--- and disagreeing about it is the bug where you click one icon and open
--- another - the same reason `boxes_x` exists in the window manager.
---
---
--- The cell the icons in force want - `iconsize.cell`, which is where that
--- arithmetic lives and where it is tested.
---
--- Held in two locals rather than asked for at each call site, because the
--- drawing, the hit test, the free-cell layout and a drop all read them and
--- four copies of one sum is four chances for one to be off.
---
-local CELL_W, CELL_H = 0, 0
-
-function resize_cells()
-  CELL_W, CELL_H = iconsize.cell(icons:size(), GH)
-end
-
-resize_cells()
-
-local function cell_of(self, i)
-  local across = math.max(1, (self.w - 4) // CELL_W)
-  local col = (i - 1) % across
-  local row = (i - 1) // across
-
-  return 2 + col * CELL_W, 2 + row * CELL_H, across
-end
-
---
--- Where row `n` is on screen, or nil if it is not.
---
--- One function for both layouts, and it exists so the rubber band and the
--- drawing agree about where a thing is. Working it out twice is how a file
--- ends up highlighted in one place and hit in another.
---
-local function box_of(self, n)
-  local first = self.first or 1
-  local i = n - first
-
-  if i < 0 or i >= (self.per or 0) then return nil end
-
-  if mode == "icons" then
-    if backdrop then
-      local r = self.rects and self.rects[n]
-
-      if not r then return nil end
-
-      return r.x, r.y, CELL_W - 4, CELL_H - 2
-    end
-
-    local x, y = cell_of(self, i + 1)
-
-    return x, y, CELL_W - 4, CELL_H - 2
-  end
-
-  local w = self.w - 2 - (self.bar and ui.SCROLL_W + 2 or 0)
-
-  return 1, (self.top_row or 0) + i * LROW, w, LROW
-end
-
---
--- Which row is at a point, or nil for none.
---
--- The same reason `box_of` exists: a press, a drop and the drawing all have
--- to agree about where a thing is, and three copies of this arithmetic is
--- three chances for one of them to be off by a row.
---
-local function at_point(self, x, y)
-  if mode == "icons" then
-    -- On the desktop an icon is wherever it was put, so the point is tested
-    -- against each one, the last drawn first because that one is on top.
-    if backdrop then
-      local rects = self.rects or {}
-
-      for n = #rects, 1, -1 do
-        local r = rects[n]
-
-        if x >= r.x and x < r.x + CELL_W - 4
-           and y >= r.y and y < r.y + CELL_H - 2 then
-          return n
-        end
-      end
-
-      return nil
-    end
-
-    local across = math.max(1, (self.w - 4) // CELL_W)
-    local col = (x - 2) // CELL_W
-    local row = (y - 2) // CELL_H
-
-    if col < 0 or col >= across or row < 0 then return nil end
-
-    return (self.first or 1) + row * across + col
-  end
-
-  if y < (self.top_row or 0) then return nil end
-
-  return (self.first or 1) + (y - self.top_row) // LROW
-end
-
-local function draw_icons(self, g, list)
-  if backdrop then
-    --
-    -- The desktop has no grid and no scrolling: an icon is where it was
-    -- dragged, from its `desktop_x` and `desktop_y`, and one never dragged
-    -- takes the next free cell - `iconlayout.place` says which.
-    --
-    local items = {}
-
-    for i, e in ipairs(list) do
-      local a = e.attrs or {}
-
-      items[i] = { x = a.desktop_x, y = a.desktop_y }
-    end
-
-    self.rects = layout.place(items, CELL_W, CELL_H, self.w, self.h, 2)
-
-    -- Where the Trash and the Drive landed, once a size, for the suites.
-    local said = {}
-
-    for i, e in ipairs(list) do
-      if (e.name == "Trash" or e.name == "Drive") and self.rects[i] then
-        said[#said + 1] = ("%s at %d,%d"):format(e.name, self.rects[i].x, self.rects[i].y)
-      end
-    end
-
-    said = table.concat(said, ", ")
-
-    if said ~= self.said_places then
-      self.said_places = said
-      print(("tracker: the desktop %dx%d, %s"):format(self.w, self.h, said))
-    end
-    self.per, self.first, self.bar = #list, 1, nil
-  else
-    local per_row = math.max(1, (self.w - 4) // CELL_W)
-    local rows_fit = math.max(1, self.h // CELL_H)
-    local total = math.ceil(#list / per_row)
-
-    if scroll > total - rows_fit + 1 then scroll = total - rows_fit + 1 end
-    if scroll < 1 then scroll = 1 end
-
-    self.per = rows_fit * per_row
-    self.first = (scroll - 1) * per_row + 1
-    self.bar = ui.scrollbar(g, self.w, self.h, total * per_row,
-                            rows_fit * per_row, self.first)
-  end
-
-  for i = 0, self.per - 1 do
-    local n = self.first + i
-    local e = list[n]
-
-    if not e then break end
-
-    local x, y
-
-    if backdrop then
-      x, y = self.rects[n].x, self.rects[n].y
-    else
-      x, y = cell_of(self, i + 1)
-    end
-    local on = marked[e.name] or false
-
-    if on then g:fill(x, y, CELL_W - 4, CELL_H - 2, theme.accent) end
-
-    --
-    -- The label's background - and on the desktop there is none.
-    --
-    -- `g:text` fills behind the glyphs rather than drawing them onto what is
-    -- already there, so in a window this has to be the actual colour
-    -- underneath or every name sits in a rectangle of the wrong grey. On the
-    -- desktop what is underneath is somebody's picture, so the name is drawn
-    -- with no box at all and a shadow under it instead, which is what reads
-    -- on a dark photograph and on a light one.
-    --
-    local plain = backdrop and not on
-    local bg = on and theme.accent or (not backdrop and theme.sunken or nil)
-
-    local ink = on and theme.text_on
-                or (backdrop and theme.desktop_text or theme.text)
-
-    local px = icons:size()
-
-    files.icon(g, x + (CELL_W - 4 - px) // 2, y + 2, e, path_of(e), px)
-
-    -- Two lines of the cell's width, measured in the face's own pixels
-    -- rather than counted in its widest glyph (`iconlayout.lua`).
-    local first, second = layout.label(files.label(e), CELL_W - 8,
-                                       gfx.measure)
-
-    local function label(text, ly)
-      local lx = x + (CELL_W - 4 - gfx.measure(text)) // 2
-
-      -- The shadow first, a pixel down and across, then the name over it.
-      if plain then g:text(lx + 1, ly + 1, text, 0xff000000) end
-
-      g:text(lx, ly, text, ink, bg)
-    end
-
-    label(first, y + px + 6)
-
-    if second then label(second, y + px + 6 + GH) end
-  end
-end
-
-function rows:draw(g)
-  --
-  -- On the desktop this view *is* the desktop, and it draws nothing behind
-  -- the icons: cleared to transparent so that whatever the compositor paints
-  -- under it shows through, and no frame, because a one-pixel line around
-  -- the edge of the screen is a line around the edge of the screen.
-  --
-  -- It filled with the desktop colour before. That is the same colour the
-  -- compositor paints when nobody has chosen a picture, so it looked right
-  -- and a wallpaper was never visible - see `compose_rect` in `wm.lua` for
-  -- the half of that which is not about colour.
-  --
-  g:fill(0, 0, self.w, self.h, backdrop and 0x00000000 or theme.sunken)
-
-  net.paints = net.paints + 1
-
-  local shown = sorted()
-  self.shown = shown
-
-  --
-  -- The rectangle being dragged, drawn last of all - see the end of this
-  -- function - so it sits over the rows it is selecting.
-  --
-  local function draw_band()
-    if not band then return end
-
-    local x0 = math.min(band.x0, band.x1)
-    local y0 = math.min(band.y0, band.y1)
-    local x1 = math.max(band.x0, band.x1)
-    local y1 = math.max(band.y0, band.y1)
-
-    -- An outline and not a wash: a filled rectangle over the names would
-    -- hide what is being selected, which is the one thing it is for. Four
-    -- fills, which is four C spans.
-    g:frame(x0, y0, math.max(1, x1 - x0), math.max(1, y1 - y0), theme.ring)
-  end
-
-  if mode == "icons" then
-    -- No heading: there are no columns to sort by when there are no
-    -- columns. The View menu still sorts, and the order shows.
-    self.top_row = 0
-    draw_icons(self, g, shown)
-    draw_band()
-    return
-  end
-
-  --
-  -- The heading, which is also what you click to sort: a row of the list's
-  -- height with the columns' names dim in it and a hairline under it, on
-  -- the list's own ground in a flat look and the raised face in the others.
-  --
-  local flat = theme.flat
-  local ground = flat and theme.sunken or theme.raised
-  local wy = (LROW - gfx.height()) // 2
-
-  g:fill(1, 1, self.w - 2, LROW - 1, ground)
-  g:fill(1, LROW, self.w - 2, 1, theme.line_soft)
-
-  local top = LROW + 1
-  local right = self.w - 2 - ui.SCROLL_W - 2
-
-  cols:headings(g, COL_LEFT, 0, LROW, right, ground, sort_by, reversed)
-
-  local per = math.max(1, (self.h - top - 2) // LROW)
-
-  self.per_page = per
-  self.top_row  = top
-
-  -- Where the first row's middle is on the screen, and how far apart they
-  -- are, said once a folder: what `tools/run_tracker.py` clicks.
-  if not backdrop and self.said_rows ~= where then
-    local vx, vy = self:in_window()
-
-    self.said_rows = where
-    print(("tracker: rows of %s at %d,%d, %d apart"):format(where,
-          (win.origin_x or 0) + vx + 60, (win.origin_y or 0) + vy + top + LROW // 2, LROW))
-
-    -- And each heading's right edge, where a drag begins.
-    local edges = {}
-
-    for _, c in ipairs(cols:shown(COL_LEFT)) do
-      edges[#edges + 1] = ("%s@%d"):format(c.key, (win.origin_x or 0) + vx + c.x + c.w - 4)
-    end
-
-    print(("tracker: headings at %d: %s"):format((win.origin_y or 0) + vy + LROW // 2,
-                                                 table.concat(edges, " ")))
-  end
-
-  local list = shown
-
-  --
-  -- The scroll position is remembered rather than worked out from the
-  -- selection every time.
-  --
-  -- It used to be `selected - per + 1`, which means the list can only be
-  -- moved by moving the selection - and a scrollbar moves the list without
-  -- touching it. So: keep `scroll`, and only push it far enough that the
-  -- selection stays visible.
-  --
-  -- Follow the cursor when it *moves*, not on every pass: unconditionally
-  -- the scrollbar is useless in one direction, because the next repaint
-  -- drags the view back to wherever the cursor is. Same bug `ui.list` and
-  -- `procs` had.
-  if selected > 0 and selected ~= followed then
-    if selected < scroll then scroll = selected end
-    if selected > scroll + per - 1 then scroll = selected - per + 1 end
-
-    followed = selected
-  end
-
-  if scroll > #list - per + 1 then scroll = #list - per + 1 end
-  if scroll < 1 then scroll = 1 end
-
-  local first = scroll
-  self.first = first
-  self.per = per
-
-  -- The bar covers the rows and the heading alike, so it starts below the
-  -- heading rather than at the top of the well.
-  self.bar = ui.scrollbar(g, self.w, self.h, #list, per, first)
-
-  for i = 0, per - 1 do
-    local n = first + i
-    local e = list[n]
-
-    if not e then break end
-
-    local ry = top + i * LROW
-    local y  = ry + wy
-    local on = marked[e.name] or false
-
-    -- Chosen: a pale band with the words as they were in a flat look (the
-    -- drawing's `.row.on`), the accent with white words in the others.
-    local bg = on and (flat and theme.line_soft or theme.accent)
-               or theme.sunken
-    local fg = (on and not flat) and theme.text_on or theme.text
-
-    -- A folder as last heard, its server away: greyed under the band.
-    if stale and not on then fg = theme.text_dim end
-
-    local wide = self.w - 2 - (self.bar and ui.SCROLL_W + 2 or 0)
-
-    if on then
-      g:fill(1, ry, wide, LROW, bg)
-    elseif flat and n % 2 == 0 then
-      -- Every other row a shade off the page, as the drawing's list is.
-      bg = theme.mix(theme.sunken, theme.window, 300)
-      g:fill(1, ry, wide, LROW, bg)
-    end
-
-    --
-    -- **Its icon, at 16**, the one the icon view draws larger (`files.icon`):
-    -- a folder's, a document's by its kind, a launcher's own. It was a
-    -- small block, the accent's for a folder and grey for anything else -
-    -- the first drawing's mark - until Diego, 7 October: "why does the
-    -- tracker wont show folder icons in list view? it just shows a blue
-    -- square beside folders", "we do have small icon set right?".
-    --
-    NAME_CELL.right, CELL.right = wide, wide
-
-    local name_x = cols:cell(g, "name", y, files.label(e), fg, bg, NAME_CELL)
-
-    if name_x then files.icon(g, name_x, ry + (LROW - 16) // 2, e, path_of(e), 16) end
-
-    cols:cell(g, "size", y, (e.kind == "directory") and "" or files.size(e.size), fg, bg, CELL)
-    --
-    -- The attributes go with the name, or the Kind column can only ever
-    -- read an extension.
-    --
-    -- `kind_of` takes them and prefers them - it always has - and this call
-    -- left them out, so a launcher read as `file` and every typed attribute
-    -- the disk grows would have been invisible here. Launchers were the
-    -- first thing to notice: thirty-eight of them in the Deskbar's folder,
-    -- all saying "file", all 0 B, with nothing on screen to say what they
-    -- were.
-    --
-    cols:cell(g, "kind", y, e.kind_words or types.describe(e.name, e.attrs), fg, bg, CELL)
-    cols:cell(g, "modified", y, e.when or "\u{2013}", fg, bg, CELL)
-    cols:cell(g, "created", y, e.made or "\u{2013}",
-              (e.made_guessed and not on) and theme.text_dim or fg, bg, CELL)
-  end
-
-  -- An edge being dragged: its guide down the list, and its width.
-  cols:guide(g, 1, self.h - 1)
-
-  draw_band()
-end
-
---
 -- A launcher opened: what its attributes say to start, started.
 --
 -- The window manager is asked exactly as the Deskbar asks it, so a launcher
@@ -2196,8 +1613,8 @@ local function start_launcher(path, name)
                 or ("could not start " .. program .. ": " .. tostring(why))
 end
 
-local function open_selected()
-  local e = rows.shown and rows.shown[selected]
+function open_selected()
+  local e = rows.shown and rows.shown[fv.selected]
 
   if not e then return end
 
@@ -2258,270 +1675,6 @@ local function open_selected()
 end
 
 --
--- **A right click offers what applies to what it was pressed on**
--- (`roadmap.md` 6za, `docs/rightclick.html`): a folder, a file, a Lua file,
--- a launcher, several things, the Trash, or the window itself. It used to
--- do one thing where it did anything - the launcher editor on a launcher,
--- the icon sizes on the empty space - and on a folder it said "roms is not
--- a launcher".
---
--- **What was pressed on becomes the selection** first, unless it is one of
--- several already selected: the menu then acts on all of them, and says how
--- many. `dispatch_context` in `ui.lua` hit-tests to this view and hands
--- local coordinates, so `at_point` is the same function a left press uses.
---
-function rows:on_context(x, y)
-  -- The headings: which columns, and where their widths are kept.
-  if mode ~= "icons" and y < (self.top_row or 0) then
-    columns_menu(win.origin_x + self.x + x, win.origin_y + self.y + y)
-    return true
-  end
-
-  local n = at_point(self, x, y)
-  local e = n and self.shown and self.shown[n]
-
-  if e and not marked[e.name] then mark_only(n, self.shown) end
-
-  context_menu(e, win.origin_x + self.x + x, win.origin_y + self.y + y)
-  return true
-end
-
-function rows:mouse(action, x, y)
-  --
-  -- **An edge of the headings, held** (`ui.columns`): it follows the
-  -- pointer, and is kept where it is let go.
-  --
-  if cols.drag then
-    if action == "move" then
-      cols:move(x)
-      return true
-    end
-
-    if action == "release" then
-      local c = cols.drag.col
-
-      cols:release()
-      print(("tracker: column %s now %d"):format(c.key, c.w))
-      return true
-    end
-  end
-
-  --
-  -- The bar first, and it takes moves and releases as well as presses -
-  -- everything else in this view only cares about a press, which is why the
-  -- early return below has to come after this rather than before it.
-  --
-  do
-    local per = self.per or 1
-    local total = self.shown and #self.shown or 0
-    local to = ui.scrollbar_mouse(self, action, x, y, self.w, self.h,
-                                  total, per, scroll)
-
-    if to then
-      scroll = to
-
-      return true
-    end
-  end
-
-  --
-  -- The rubber band, while one is being drawn.
-  --
-  -- Before the press-only guard below, because a band is the one thing here
-  -- that cares about `move` and `release`. Everything the rectangle touches
-  -- is marked, recomputed each time rather than accumulated: dragging back
-  -- over something should unmark it, which is what a rectangle means.
-  --
-  if band then
-    if action == "move" then
-      self.box_of = self.box_of or box_of
-      band.x1, band.y1 = x, y
-
-      local x0 = math.min(band.x0, band.x1)
-      local y0 = math.min(band.y0, band.y1)
-      local x1 = math.max(band.x0, band.x1)
-      local y1 = math.max(band.y0, band.y1)
-
-      marked = {}
-
-      for n, e in ipairs(self.shown or {}) do
-        local ex, ey, ew, eh = self:box_of(n)
-
-        if ex and ex < x1 and ex + ew > x0 and ey < y1 and ey + eh > y0 then
-          marked[e.name] = true
-        end
-      end
-
-      return true
-    end
-
-    if action == "release" then
-      band = nil
-      return true
-    end
-  end
-
-  --
-  -- A press that landed on a row, still undecided.
-  --
-  -- Far enough and it was a drag; the button coming up first and it was a
-  -- click. Both branches are here rather than in the press, because the
-  -- press cannot tell which it is yet - and opening a directory on the way
-  -- to dragging a file out of it is not a thing that can be undone.
-  --
-  if pending then
-    if action == "move" then
-      if carrying then return true end
-
-      if math.abs(x - pending.x) < DRAG_SLOP
-         and math.abs(y - pending.y) < DRAG_SLOP then
-        return false
-      end
-
-      start_drag(self)
-
-      return true
-    end
-
-    if action == "release" then
-      if not carrying then
-        --
-        -- A click after all: the row chosen, and opened when it is the
-        -- second click of a double one (`last_click`). Enter opens the row
-        -- chosen too, without a second click.
-        --
-        local now = sys.ticks()
-        local again = last_click and last_click.n == pending.n
-                      and last_click.where == where
-                      and now - last_click.at <= ui.double_click_ticks()
-
-        if again then
-          last_click = nil
-          print(("tracker: double click on row %d, opened"):format(pending.n))
-          open_selected()
-        else
-          if not pending.cursor then mark_only(pending.n, self.shown) end
-
-          last_click = { n = pending.n, where = where, at = now }
-          print(("tracker: click on row %d"):format(pending.n))
-        end
-      end
-
-      pending, carrying = nil, false
-
-      return true
-    end
-  end
-
-  if action ~= "press" then return false end
-
-  --
-  -- The heading, which is also what you click to sort. Above the rows and
-  -- only in the list layout - there are no columns to sort by when there
-  -- are no columns.
-  --
-  if mode ~= "icons" and y < (self.top_row or 0) then
-    if cols:arrows_press(x) then
-      print(("tracker: columns from %d"):format(cols.first))
-      return true
-    end
-
-    local what, c = cols:press(x)
-
-    if what == "edge" then
-      if not cols.drag then
-        print(("tracker: column %s fitted to %d"):format(c.key, c.w))
-      end
-    elseif c then
-      if sort_by == c.key then reversed = not reversed
-      else sort_by, reversed = c.key, false end
-    end
-
-    return true
-  end
-
-  local n = at_point(self, x, y)
-  local e = n and self.shown and self.shown[n]
-
-  if not e then
-    -- Empty space: start a rectangle rather than doing nothing.
-    band = { x0 = x, y0 = y, x1 = x, y1 = y }
-    marked = {}
-    selected = 0
-    return true
-  end
-
-  --
-  -- Pressing something already in the selection leaves the selection alone,
-  -- so a drag takes all of it. Pressing something outside the selection
-  -- takes it over at once, so what is about to be dragged is visible before
-  -- the pointer moves.
-  --
-  pending = { n = n, x = x, y = y, cursor = (n == selected) }
-
-  if not marked[e.name] then mark_only(n, self.shown) end
-
-  return true
-end
-
---------------------------------------------------------------------------
--- Dragging what is selected out of this window.
---
--- The paths go to the desktop as one string and come back out at whichever
--- window the pointer was over - see `wm.lua`. Nothing in between reads
--- them: this window and whatever catches them are the two that share the
--- format, and one path per line is the whole of it.
---
--- A name with a newline in it would break that, and nothing in this system
--- makes one. Worth saying rather than defending against, because the
--- defence - a length-prefixed frame - would be a format two programs have
--- to agree about where a line does the job today.
---------------------------------------------------------------------------
-
-function start_drag(self)
-  local list = marked_entries(self.shown)
-
-  if #list == 0 then return end
-
-  local paths = {}
-
-  for i, e in ipairs(list) do paths[i] = path_of(e) end
-
-  --
-  -- What the pointer carries. Long names are cut, because the badge is
-  -- drawn beside the cursor and a forty-character one would be a bar across
-  -- the screen.
-  --
-  local label
-
-  if #list == 1 then
-    label = list[1].name
-
-    if #label > 24 then label = label:sub(1, 23) .. "~" end
-  else
-    label = #list .. " items"
-  end
-
-  local ok, why = ui.drag(win, "files", table.concat(paths, "\n"), label)
-
-  if not ok then
-    -- Almost always the message being full, which is a real limit and is
-    -- said rather than silently dropping the tail of the selection.
-    status.text = "cannot drag that many at once: " .. tostring(why)
-    pending = nil
-    return
-  end
-
-  -- Where the press was, kept past the release: a drop back onto the
-  -- desktop moves its icons by how far the pointer went, and the release
-  -- reaches this window before the drop does - see `rows:drop`.
-  dragged = { x = pending and pending.x or 0, y = pending and pending.y or 0 }
-
-  carrying = true
-  status.text = "dragging " .. label
-end
-
---
 -- And catching one, which is the other half.
 --
 -- Where it landed decides where it goes: a directory row takes them into
@@ -2532,6 +1685,8 @@ end
 --
 function rows:drop(kind, payload, x, y)
   if kind ~= "files" then return false end
+
+  local CELL_W, CELL_H = fv:cell()
 
   --
   -- A query result is a view of files that are elsewhere, so there is no
@@ -2552,21 +1707,21 @@ function rows:drop(kind, payload, x, y)
   -- what a person means by it is "put it here". Only onto another
   -- directory's icon is it a move of the file, by the rule below.
   --
-  local from = dragged
+  local from = fv.dragged
 
-  dragged = nil
+  fv.dragged = nil
 
   if backdrop and from then
-    local at = at_point(self, x, y)
+    local at = fv:at(x, y)
     local onto = at and self.shown and self.shown[at]
 
-    if not (onto and onto.kind == "directory" and not marked[onto.name]) then
+    if not (onto and onto.kind == "directory" and not fv.marked[onto.name]) then
       local dx, dy = x - from.x, y - from.y
 
       for i, it in ipairs(self.shown or {}) do
         local r = self.rects and self.rects[i]
 
-        if marked[it.name] and r then
+        if fv.marked[it.name] and r then
           local nx, ny = r.x + dx, r.y + dy
 
           it.attrs = it.attrs or {}
@@ -2582,7 +1737,7 @@ function rows:drop(kind, payload, x, y)
   end
 
   local into = where
-  local n = at_point(self, x, y)
+  local n = fv:at(x, y)
   local e = n and self.shown and self.shown[n]
 
   if e and e.kind == "directory" then into = path_of(e) end
@@ -2623,7 +1778,7 @@ function rows:drop(kind, payload, x, y)
   show(where)
 
   if moved > 0 then
-    marked = {}
+    fv.marked = {}
 
     -- Selected where they landed, if that is here. Somewhere else and there
     -- is nothing in this window to select.
@@ -2631,7 +1786,7 @@ function rows:drop(kind, payload, x, y)
       for path in payload:gmatch("[^\n]+") do
         local name = path:match("([^/]+)$")
 
-        if name then marked[name] = true end
+        if name then fv.marked[name] = true end
       end
     end
   end
@@ -2675,7 +1830,7 @@ local preview = use("/Kosmos/Libraries/preview.lua")
 local looking = nil             -- the open panel: its sheet and what is in it
 
 local function look_at()
-  local e = rows.shown and rows.shown[selected]
+  local e = rows.shown and rows.shown[fv.selected]
 
   if not (looking and e) then return end
 
@@ -2688,7 +1843,7 @@ local function look_at()
 
   looking.sheet.title = e.name
   looking.open.text = "Open"
-  looking.foot.text = ("%s     %d of %d"):format(looking.view.facts, selected, #rows.shown)
+  looking.foot.text = ("%s     %d of %d"):format(looking.view.facts, fv.selected, #rows.shown)
 
   -- For the display harness: what is shown, and where the button is.
   print(("tracker: quick look %s - %s, %s; open at %d,%d; middle at %d,%d"):format(
@@ -2709,7 +1864,7 @@ local function quick_look()
     return
   end
 
-  local e = rows.shown and rows.shown[selected]
+  local e = rows.shown and rows.shown[fv.selected]
 
   if not e then
     status.text = "nothing is selected"
@@ -2795,8 +1950,8 @@ function rows:key(c)
     if c == 32 or c == 27 then
       close_look()
     elseif c == -2 or c == -1 then
-      mark_only(c == -2 and math.min(selected + 1, #(self.shown or {}))
-                or math.max(selected - 1, 1), self.shown)
+      mark_only(c == -2 and math.min(fv.selected + 1, #(self.shown or {}))
+                or math.max(fv.selected - 1, 1), self.shown)
       look_at()
     elseif c == 13 or c == 10 then
       close_look()
@@ -2827,18 +1982,13 @@ function rows:key(c)
     return true
   end
 
-  if c == -2 then
-    mark_only(math.min(selected + 1, #(self.shown or {})), self.shown)
-  elseif c == -1 then
-    mark_only(math.max(selected - 1, 1), self.shown)
-  elseif c == 13 or c == 10 then open_selected()
-  elseif c == 8 or c == 127 then
+  if c == 8 or c == 127 then
     go_up()
-  else
-    return false
+    return true
   end
 
-  return true
+  -- The arrows and Return are the file view's.
+  return fv:key(c)
 end
 
 --------------------------------------------------------------------------
@@ -2878,11 +2028,11 @@ local watched = nil
 local function folder_changed(path)
   if path ~= where then return end
 
-  local keep = entries[selected] and entries[selected].name
+  local keep = entries[fv.selected] and entries[fv.selected].name
 
   show(path, function()
     for i, e in ipairs(entries) do
-      if e.name == keep then selected = i break end
+      if e.name == keep then fv.selected = i break end
     end
 
     print(("tracker: %s changed, listed again"):format(path))
@@ -2994,7 +2144,7 @@ function listing.shown(path, listed, why)
   --
   local _, share_name = netshares.under(path)
 
-  stale = listed.last_heard_ms ~= nil
+  fv.dim = listed.last_heard_ms ~= nil
 
   do
     local now = (fs.read("/Devices/clock") or {}).epoch or 0
@@ -3054,7 +2204,7 @@ function listing.shown(path, listed, why)
   -- windows onto the filesystem and showing one over the other would be a
   -- list nobody could account for.
   where, entries, found, asked = path, listed, nil, nil
-  selected = (#listed > 0) and 1 or 0
+  fv.selected = (#listed > 0) and 1 or 0
 
   -- Told when it changes, from now on (`folder_changed`, above).
   if watched ~= path then
@@ -3112,7 +2262,7 @@ function visit(path)
   if path == where and not net.seen then return end
 
   -- A click in the folder left behind is not half of one here.
-  last_click = nil
+  fv:forget_click()
 
   local from = where
 
@@ -3216,7 +2366,7 @@ function net_view()
     end
 
     banner.title, banner.words = title, words
-    stale = true
+    fv.dim = true
   end
 
   if banner.hidden ~= was_hidden then
@@ -3593,7 +2743,7 @@ local clipboard = nil       -- a list of paths, held until it is pasted
 local cut_from  = false     -- whether pasting them should remove the originals
 
 local function chosen()
-  return rows.shown and rows.shown[selected]
+  return rows.shown and rows.shown[fv.selected]
 end
 
 local function do_copy()
@@ -3692,15 +2842,15 @@ local function do_cut()
 end
 
 function select_all()
-  marked = {}
+  fv.marked = {}
 
-  for _, e in ipairs(rows.shown or {}) do marked[e.name] = true end
+  for _, e in ipairs(rows.shown or {}) do fv.marked[e.name] = true end
 
   status.text = marked_count() .. " selected"
 end
 
 function select_none()
-  marked, selected = {}, 0
+  fv.marked, fv.selected = {}, 0
   status.text = ""
 end
 
@@ -3788,8 +2938,8 @@ local function run_query(text)
   end
 
   found, asked = rows_out, { field = field, value = value }
-  marked, selected = {}, (#rows_out > 0) and 1 or 0
-  scroll = 1
+  fv.marked, fv.selected = {}, (#rows_out > 0) and 1 or 0
+  fv.scroll = 1
 
   recount()
 
@@ -3828,8 +2978,8 @@ function search:on_change(text)
 
   filter = (text ~= "") and text or nil
   found, asked = nil, nil
-  selected = (#visible() > 0) and 1 or 0
-  scroll = 1
+  fv.selected = (#visible() > 0) and 1 or 0
+  fv.scroll = 1
 
   recount()
 end
@@ -4207,9 +3357,7 @@ local function do_edit()
                 or ("could not edit it: " .. tostring(why))
 end
 
-local function sort_on(key)
-  if sort_by == key then reversed = not reversed else sort_by, reversed = key, false end
-end
+local function sort_on(key) fv:sort_on(key) end
 
 --
 -- The View menu, worked out when it opens rather than when the window is
@@ -4226,20 +3374,20 @@ function view_menu()
 
   for _, s in ipairs{ { "Name", "name" }, { "Size", "size" },
                       { "Kind", "kind" }, { "Date Modified", "modified" } } do
-    sorts[#sorts + 1] = { text = s[1], mark = (sort_by == s[2]),
+    sorts[#sorts + 1] = { text = s[1], mark = (fv.sort_by == s[2]),
                           on_choose = function() sort_on(s[2]) end }
   end
 
   local items = {
-    { text = "Icons", mark = (mode == "icons"),
-      on_choose = function() mode, scroll = "icons", 1 end },
-    { text = "List", mark = (mode == "list"),
-      on_choose = function() mode, scroll = "list", 1 end },
+    { text = "Icons", mark = (fv.mode == "icons"),
+      on_choose = function() fv:set_mode("icons") end },
+    { text = "List", mark = (fv.mode == "list"),
+      on_choose = function() fv:set_mode("list") end },
     { separator = true },
     { text = "Sort By", submenu = sorts },
   }
 
-  if mode == "icons" then
+  if fv.mode == "icons" then
     items[#items + 1] = { separator = true }
 
     for _, it in ipairs(icons:items()) do items[#items + 1] = it end
@@ -4484,7 +3632,7 @@ function context_menu(e, sx, sy)
     t = { what = "space", here = where:match("([^/]+)$"),
           root = (where == "/"),
           paste = (clipboard ~= nil and #clipboard > 0),
-          icons = (mode == "icons") }
+          icons = (fv.mode == "icons") }
   elseif #chosen_now > 1 then
     t = { what = "several", count = #chosen_now,
           in_trash = files.in_trash(path_of(e)) }
@@ -4728,7 +3876,7 @@ function rename_field:on_enter(text)
 
   if ok then
     show(where)
-    marked = { [text] = true }
+    fv.marked = { [text] = true }
     status.text = from .. " is now " .. text
   else
     status.text = "rename: " .. tostring(why)
@@ -4744,7 +3892,7 @@ end
 -- lies until you happen to press Refresh.
 --
 function win:on_dropped(ok, count, err)
-  dragged = nil
+  fv.dragged = nil
 
   --
   -- **A drop on this window's own Places is not a move**, and the answer it
