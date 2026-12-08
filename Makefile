@@ -917,7 +917,7 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/drivers/net/iwx.c \
              user/drivers/net/iwx_decode.c \
              user/drivers/net/iwx_ctl.c \
-             user/drivers/net/iwx_scan.c user/drivers/net/iwx_join.c \
+             user/drivers/net/iwx_scan.c user/drivers/net/iwx_join.c user/drivers/net/iwx_tx.c \
              user/drivers/net/iwxsim.c \
              user/drivers/firmware.c \
              user/drivers/usb/storage_decode.c \
@@ -2556,7 +2556,7 @@ $(HOSTDIR)/test_iwx: tools/test_iwx.c user/drivers/net/iwx_decode.c user/drivers
 # side in software.
 # The AX201's init sequence and scan (`docs/wifi.md` W8c, W8d) against
 # iwxsim, with wifisim's access points as the air.
-TEST_IWXCTL_SRCS := tools/test_iwxctl.c user/drivers/net/iwx_ctl.c user/drivers/net/iwx_scan.c user/drivers/net/iwx_join.c \
+TEST_IWXCTL_SRCS := tools/test_iwxctl.c user/drivers/net/iwx_ctl.c user/drivers/net/iwx_scan.c user/drivers/net/iwx_join.c user/drivers/net/iwx_tx.c \
                     user/drivers/net/iwxsim.c user/drivers/net/iwx_decode.c \
                     user/drivers/net/wifisim.c user/servers/wifi/eapol.c \
                     user/servers/wifi/ieee80211.c user/kits/crypto/wpa.c \

@@ -412,10 +412,24 @@ the driver translates, so `station.c` does not change:
     already ended it. `wifid` now sends a leave after a failed join as
     well as after a link that went down, since this radio is told the
     network before any frame goes out.
-  - **W8f2.** The management queue and the TX command: the station's
-    authentication and association frames go out, the answers come back
-    up the ring, and a join marks the MAC context associated and sets up
-    rate scaling. `wifi join` on an open network then associates.
+  - **W8f2a.** The management queue and the TX command: the station's
+    authentication and association frames go out, and the answers come
+    back up the ring. **BUILT 8 December** (`testing.md` 18.1216). The
+    join adds the queue with SCD_QUEUE_CONFIG_CMD v3 (station 0, TID 15,
+    256 slots), and the leave drains the station, flushes, undrains and
+    removes the queue before the station, as `iwx_flush_sta` does. A
+    frame is a 4-byte header, `tx_cmd_gen2` and the 802.11 header in one
+    buffer, its body in another, sent at the network's lowest basic
+    rate on antenna A. The authentication frame waits while the firmware
+    is told the network, and goes out when it knows it. Once joined, the
+    frames the chip hears go up the ring as during a scan. `iwxsim` reads
+    a frame off its TFD as the chip reads it and refuses one whose
+    lengths, byte count or rate are wrong; `wifisim`'s air now listens
+    for whichever radio is on it.
+  - **W8f2b.** The join finished: ADD_STA updated, the MAC context marked
+    associated with its association ID and DTIM, SF_CFG, the multicast
+    filter, power and TLC rate scaling, as `iwx_run` does. `wifi join` on
+    an open network then associates.
   - **W8f3.** Keys: `ADD_STA_KEY` for the pairwise and group keys, and
     EAPOL in and out, so WPA2 joins.
   - **W8f4.** Data: the stack's `ethring.h` door on `iwx`, frames turned

@@ -15,17 +15,21 @@
  *
  * A join's commands (W8f1) are kept as the firmware would hold them, in
  * the order it needs them: a binding before its MAC context, or a station
- * before its binding, is refused.
+ * before its binding, is refused. Once the MAC context is there, each step
+ * is time on its channel, and the frames its filter lets in are handed
+ * back: those to the station, and the network's group frames (W8f2).
  */
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
+#include "iwx_ctl.h"
 #include "wifisim.h"
 
 #define IWXSIM_RX_BYTES    4096u        /* one receive buffer */
 #define IWXSIM_DWELL_MS    110u         /* a passive scan's, on each channel */
+#define IWXSIM_LISTEN_MS   10u          /* a step's time once a network is joined */
 
 struct iwxsim {
     bool     nvm_v4;                    /* answer NVM_GET_INFO at version 4 */
@@ -52,6 +56,11 @@ struct iwxsim {
     bool     station;
     uint8_t  station_addr[6];
     uint32_t protect_tu;                /* the session's, 0 when none */
+    bool     queue;                     /* the management queue is added */
+    uint64_t queue_tfds, queue_counts;  /* where its TFDs and byte counts are */
+    bool     draining;                  /* ADD_STA's drain flag */
+    unsigned flushes;
+    unsigned sent;                      /* frames taken off the queue */
 
     /* The scan request being walked. */
     bool     scanning;
@@ -76,9 +85,19 @@ void iwxsim_init(struct iwxsim *s, bool nvm_v4);
 /* A command's bytes, as `iwx_cmd_bytes` wrote them. False if malformed. */
 bool iwxsim_command(struct iwxsim *s, const uint8_t *bytes, size_t length);
 
-/* Time passing: the next channel of a scan, or its end. False when no scan
- * is being walked. */
+/* Time passing: the next channel of a scan, or its end; or, joined, time
+ * on the channel. False when neither. */
 bool iwxsim_step(struct iwxsim *s);
+
+/*
+ * The frame at slot `idx` of the management queue, read as the chip reads
+ * it: the TFD's buffers, whose addresses here are the driver's own
+ * pointers, and `count`, the slot's byte count. A frame that passes goes
+ * on the air and is answered with TX_CMD's notification. False, with
+ * `why`, for one the chip would not send.
+ */
+bool iwxsim_transmit(struct iwxsim *s, const uint8_t tfd[IWX_TFD_BYTES], uint16_t count,
+                     uint8_t idx);
 
 /* The association's session over, and SESSION_PROTECTION_NOTIF saying so. */
 void iwxsim_session_end(struct iwxsim *s);

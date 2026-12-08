@@ -10,6 +10,7 @@
 #include "iwx_ctl.h"
 #include "iwx_join.h"
 #include "iwx_scan.h"
+#include "iwx_tx.h"
 
 /* IWX_INIT_NVM, for INIT_EXTENDED_CFG_CMD. */
 #define INIT_NVM                (1u << 1)
@@ -97,6 +98,8 @@ void iwx_ctl_facts(const struct iwx_firmware *f, const struct iwx_device *d,
     out->phy_uhb = iwx_firmware_capa(f, IWX_CAPA_ULTRA_HB_CHANNELS);
     out->cdb = iwx_firmware_capa(f, IWX_CAPA_CDB_SUPPORT);
     out->rlc = iwx_firmware_cmd_version(f, IWX_DATA_PATH_GROUP, IWX_RLC_CONFIG_CMD) == 2;
+    out->queue_version = iwx_firmware_cmd_version(f, IWX_DATA_PATH_GROUP, IWX_SCD_QUEUE_CONFIG_CMD);
+    out->rate_v2 = iwx_firmware_notif_version(f, IWX_LONG_GROUP, IWX_TX_CMD) > 6;
 }
 
 uint32_t iwx_tx_chains(const struct iwx_ctl_facts *f, const struct iwx_nvm *n)
@@ -127,7 +130,8 @@ const char *iwx_ctl_stage_name(enum iwx_ctl_stage s)
         "Bluetooth coexistence", "SoC configuration", "queues", "power",
         "regulatory domain", "scan configuration", "beacon filter", "ready",
         "scan", "scanning", "PHY context", "RLC", "MAC context", "binding",
-        "station", "session protection", "joined", "session ended", "station removed",
+        "station", "management queue", "session protection", "joined", "session ended",
+        "station drained", "queue flushed", "station undrained", "queue removed", "station removed",
         "binding removed", "MAC context removed", "PHY context removed", "failed",
     };
 
@@ -218,12 +222,25 @@ static bool stage_command(struct iwx_ctl *c, struct iwx_cmd *out)
     case IWX_CTL_JOIN_STATION:
         iwx_join_station(&c->bss, false, out);
         return true;
+    case IWX_CTL_JOIN_QUEUE:
+        iwx_tx_queue_add(c->queue_tfds, c->queue_counts, out);
+        return true;
     case IWX_CTL_JOIN_PROTECT:
         iwx_join_protect(c->bss.interval ? c->bss.interval * 9u : PROTECT_TU, IWX_CTXT_ADD, out);
         return true;
     case IWX_CTL_LEAVE_PROTECT:
         if (!c->protecting) return false;
         iwx_join_protect(0, IWX_CTXT_REMOVE, out);
+        return true;
+    case IWX_CTL_LEAVE_DRAIN:
+    case IWX_CTL_LEAVE_UNDRAIN:
+        iwx_join_drain(c->stage == IWX_CTL_LEAVE_DRAIN, out);
+        return true;
+    case IWX_CTL_LEAVE_FLUSH:
+        iwx_tx_flush(out);
+        return true;
+    case IWX_CTL_LEAVE_QUEUE:
+        iwx_tx_queue_remove(out);
         return true;
     case IWX_CTL_LEAVE_STATION:
         iwx_join_remove_station(out);
@@ -279,7 +296,8 @@ static void answered(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
     if (c->stage == IWX_CTL_NVM_INFO && !c->facts.lar_capa) c->nvm.lar = false;
 
     /* `iwx_send_cmd_pdu_status`: a binding and a station answer a status word. */
-    if (c->stage == IWX_CTL_JOIN_BINDING || c->stage == IWX_CTL_JOIN_STATION) {
+    if (c->stage == IWX_CTL_JOIN_BINDING || c->stage == IWX_CTL_JOIN_STATION ||
+        c->stage == IWX_CTL_LEAVE_DRAIN || c->stage == IWX_CTL_LEAVE_UNDRAIN) {
         uint32_t status = p->payload_length == 4 ? le32(p->payload) : 0xffffffffu;
         bool ok = c->stage == IWX_CTL_JOIN_BINDING ? status == 0
                                                    : (status & 0xffu) == ADD_STA_SUCCESS;
@@ -289,6 +307,14 @@ static void answered(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
                                                      : "the firmware refused the station");
             return;
         }
+    }
+    if (c->stage == IWX_CTL_JOIN_QUEUE && !iwx_tx_queue_answer(p->payload, p->payload_length)) {
+        fail(c, "the firmware gave the management queue another number");
+        return;
+    }
+    if (c->stage == IWX_CTL_LEAVE_FLUSH && !iwx_tx_flush_answer(p->payload, p->payload_length)) {
+        fail(c, "the flush's answer named another station");
+        return;
     }
 
     if (c->stage == IWX_CTL_MCC) {
@@ -346,7 +372,8 @@ bool iwx_ctl_scan(struct iwx_ctl *c, const uint8_t mac[6], uint8_t channel)
     return true;
 }
 
-bool iwx_ctl_join(struct iwx_ctl *c, const uint8_t mac[6], const struct iwx_join_bss *bss)
+bool iwx_ctl_join(struct iwx_ctl *c, const uint8_t mac[6], const struct iwx_join_bss *bss,
+                  uint64_t tfds, uint64_t counts)
 {
     if (c->stage != IWX_CTL_READY || bss->channel == 0 || !allowed(&c->nvm, bss->channel)) {
         return false;
@@ -355,8 +382,14 @@ bool iwx_ctl_join(struct iwx_ctl *c, const uint8_t mac[6], const struct iwx_join
         fail(c, "the firmware wants a PHY context command other than version 3 or 4");
         return false;
     }
+    if (c->facts.queue_version != 3 || !c->facts.rate_v2) {
+        fail(c, "the firmware wants a queue command other than version 3, or rate words of version 1");
+        return false;
+    }
     memcpy(c->mac, mac, 6);
     c->bss = *bss;
+    c->queue_tfds = tfds;
+    c->queue_counts = counts;
     c->stage = IWX_CTL_JOIN_PHY;
     c->sent = c->answered = false;
     return true;

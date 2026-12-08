@@ -108,6 +108,7 @@ void wifisim_start(struct wifisim *s, const uint8_t seed[32])
 
     memset(s, 0, sizeof *s);
     memcpy(s->seed, seed, sizeof s->seed);
+    memcpy(s->radio, RADIO, 6);
 
     for (unsigned i = 0; i < WIFISIM_BSS_COUNT; i++) {
         struct wifisim_bss *b = &s->bss[i];
@@ -1797,7 +1798,7 @@ unsigned wifisim_take(struct wifisim *s, uint8_t *out, unsigned room,
         if (s->on[at] != s->channel || n < IEEE80211_MGMT_HDR) {
             continue;
         }
-        if (!group_addr(f + 4) && !same_addr(f + 4, RADIO)) {
+        if (!group_addr(f + 4) && !same_addr(f + 4, s->radio)) {
             continue;
         }
         if (f[1] & IEEE80211_FC_PROTECTED) {

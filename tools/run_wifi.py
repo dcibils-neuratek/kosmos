@@ -605,13 +605,16 @@ def intel_main():
         check("wifi: 3 networks heard" in said,
               "the scan through iwx did not end with three networks:\n" + said[-600:])
 
-        said = run('wifi join "Kosmos Open"', "kosmos> ", 40)
-        check("wifi: " in said and "joined" not in said.replace("not joined", ""),
-              "a join through iwx said it joined before W8f2:\n" + said[-800:])
+        run('wifi join "Kosmos Open"', "kosmos> ", 40)
 
         said = run("log wifid", "kosmos> ")
         check("wifid: a radio, 8086:02f0, 02:4b:4f:53:4d:53" in said,
               "wifid did not take the Intel radio:\n" + said[-800:])
+        check("wifid: joined Kosmos Open (02:4b:4f:53:57:01, channel 1, open)" in said,
+              "the authentication and association frames did not go out through iwx, "
+              "or their answers did not come back:\n" + said[-800:])
+        check("wifid: the radio could not join" in said,
+              "the driver took a join before W8f2b:\n" + said[-800:])
         said = run("log iwx", "kosmos> ")
         check("iwx: the Wi-Fi station attached" in said
               and "iwx: scan complete, 3 networks from 3 beacons" in said,

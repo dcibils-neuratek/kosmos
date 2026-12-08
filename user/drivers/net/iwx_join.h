@@ -52,6 +52,9 @@ void iwx_join_binding(const struct iwx_ctl_facts *f, uint8_t channel, uint32_t a
 /* Station 0, the access point, added or (`update`) changed. */
 void iwx_join_station(const struct iwx_join_bss *bss, bool update, struct iwx_cmd *out);
 
+/* Station 0's frames drained, or no longer (`iwx_drain_sta`). */
+void iwx_join_drain(bool on, struct iwx_cmd *out);
+
 /* Station 0 removed. */
 void iwx_join_remove_station(struct iwx_cmd *out);
 

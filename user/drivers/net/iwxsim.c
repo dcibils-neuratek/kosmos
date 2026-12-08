@@ -12,11 +12,13 @@
 #include "iwx_ctl.h"
 #include "iwx_join.h"
 #include "iwx_scan.h"
+#include "iwx_tx.h"
 #include "iwxsim.h"
 
 #define FRAME_ALIGN    0x40u
 #define UNSOLICITED    0x80u            /* a queue id with its top bit set */
 #define CHANNELS_V1    51u
+#define STA_DRAIN      (1u << 12)       /* IWX_STA_FLG_DRAIN_FLOW */
 
 static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 
@@ -26,9 +28,19 @@ static void put32(uint8_t *p, uint32_t v)
     put16(p + 2, (uint16_t)(v >> 16));
 }
 
+static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
+
 static uint32_t le32(const uint8_t *p)
 {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static uint64_t le64(const uint8_t *p) { return le32(p) | (uint64_t)le32(p + 4) << 32; }
+
+static bool refuse(struct iwxsim *s, const char *why)
+{
+    s->why = why;
+    return false;
 }
 
 void iwxsim_init(struct iwxsim *s, bool nvm_v4)
@@ -43,6 +55,7 @@ void iwxsim_init(struct iwxsim *s, bool nvm_v4)
     s->mcc = (uint16_t)('U' << 8 | 'S');
     s->strap[0] = 0x024b4f53u;          /* 02:4b:4f:53:4d:53, "KOSMS" */
     s->strap[1] = 0x00004d53u;
+    iwx_mac_from_csr(s->strap[0], s->strap[1], s->air.radio);
 }
 
 /* One packet into the receive buffer: a length word, the header, the
@@ -131,13 +144,38 @@ static void mpdu(struct iwxsim *s, const uint8_t *frame, unsigned length, int rs
     s->frames++;
 }
 
+/* Joined: time on the PHY context's channel, and the frames the MAC
+ * context's filter lets in - those to the station, and the group frames
+ * of its network, its beacons among them. */
+static bool listen(struct iwxsim *s)
+{
+    uint8_t frame[WIFISIM_FRAME_MAX];
+    unsigned length;
+    bool heard = false;
+    int rssi;
+
+    if (!s->mac_added || s->phy_channel == 0) return false;
+    if (s->air.channel != s->phy_channel) wifisim_tune(&s->air, s->phy_channel);
+    s->now += IWXSIM_LISTEN_MS;
+    wifisim_tick(&s->air, s->now);
+    while ((length = wifisim_take(&s->air, frame, sizeof(frame), &rssi)) != 0) {
+        if (length < 24u) continue;
+        if (memcmp(frame + 4, s->node, 6) == 0 ||
+            ((frame[4] & 1u) && memcmp(frame + 16, s->bssid, 6) == 0)) {
+            mpdu(s, frame, length, rssi, s->phy_channel);
+            heard = true;
+        }
+    }
+    return heard;
+}
+
 bool iwxsim_step(struct iwxsim *s)
 {
     uint8_t frame[WIFISIM_FRAME_MAX], done[16];
     unsigned length;
     int rssi;
 
-    if (!s->scanning) return false;
+    if (!s->scanning) return listen(s);
 
     if (s->next == s->channel_count) {
         memset(done, 0, sizeof(done));
@@ -199,13 +237,35 @@ static long join(struct iwxsim *s, uint8_t group, uint8_t code, const uint8_t *p
     }
     if (group == IWX_LONG_GROUP && code == IWX_ADD_STA) {
         if (length != 48 || !s->bound) return -1;
+        if (p[0] == 1 && (le32(p + 24) & STA_DRAIN)) {
+            if (!s->station) return -1;
+            s->draining = (le32(p + 20) & STA_DRAIN) != 0;
+        }
         s->station = true;
         if (p[0] == 0) memcpy(s->station_addr, p + 8, 6);
         return s->refuse_status == code ? 2 : 1;   /* IWX_ADD_STA_SUCCESS is 1 */
     }
     if (group == IWX_LONG_GROUP && code == IWX_REMOVE_STA) {
-        if (length != 4 || !s->station || s->protect_tu) return -1;
+        if (length != 4 || !s->station || s->protect_tu || s->queue) return -1;
         s->station = false;
+        return 0;
+    }
+    if (group == IWX_DATA_PATH_GROUP && code == IWX_SCD_QUEUE_CONFIG_CMD) {
+        if (length != 36 || !s->station || le32(p + 4) != 1u || p[8] != IWX_MGMT_TID) return -1;
+        if (le32(p) == 0) {                     /* add */
+            if (s->queue || le32(p + 16) != 5u || !le64(p + 20) || !le64(p + 28)) return -1;
+            s->queue_counts = le64(p + 20);
+            s->queue_tfds = le64(p + 28);
+            s->queue = true;
+            return 0;
+        }
+        if (!s->queue) return -1;
+        s->queue = false;
+        return 0;
+    }
+    if (group == IWX_LONG_GROUP && code == IWX_TXPATH_FLUSH) {
+        if (length != 8 || !s->draining) return -1;
+        s->flushes++;
         return 0;
     }
     if (group == IWX_MAC_CONF_GROUP && code == IWX_SESSION_PROTECTION_CMD) {
@@ -279,6 +339,16 @@ bool iwxsim_command(struct iwxsim *s, const uint8_t *b, size_t length)
     if (group == IWX_NVM_GROUP && code == IWX_NVM_GET_INFO) {
         answer_length = nvm_answer(s, answer);
     }
+    if (group == IWX_DATA_PATH_GROUP && code == IWX_SCD_QUEUE_CONFIG_CMD && s->queue) {
+        put16(answer, IWX_MGMT_QUEUE);          /* struct iwx_tx_queue_cfg_rsp */
+        answer_length = 8;
+    }
+    if (group == IWX_LONG_GROUP && code == IWX_TXPATH_FLUSH) {
+        put16(answer + 2, 1);                   /* one queue, nothing waiting */
+        put16(answer + 4, IWX_MGMT_TID);
+        put16(answer + 6, IWX_MGMT_QUEUE);
+        answer_length = 132;
+    }
     if (group == IWX_LONG_GROUP && code == IWX_MCC_UPDATE_CMD) {
         memset(answer, 0, 24);
         put16(answer + 4, s->mcc);
@@ -291,6 +361,55 @@ bool iwxsim_command(struct iwxsim *s, const uint8_t *b, size_t length)
     if (group == IWX_NVM_GROUP && code == IWX_NVM_ACCESS_COMPLETE) {
         packet(s, 0, IWX_INIT_COMPLETE_NOTIF, 0, UNSOLICITED, NULL, 0);
     }
+    return true;
+}
+
+static const uint8_t *at(uint64_t address) { return (const uint8_t *)(uintptr_t)address; }
+
+bool iwxsim_transmit(struct iwxsim *s, const uint8_t tfd[IWX_TFD_BYTES], uint16_t count,
+                     uint8_t idx)
+{
+    uint8_t frame[WIFISIM_FRAME_MAX], done[48];
+    unsigned tbs = le16(tfd), first = le16(tfd + 2), rest = le16(tfd + 12);
+    unsigned body = tbs == 3 ? le16(tfd + 22) : 0;
+    const uint8_t *head = at(le64(tfd + 4)), *tx = head + 4;
+    unsigned header, pad, length;
+    uint32_t flags, rate;
+
+    if (!s->queue) return refuse(s, "a frame on a queue the firmware was not given");
+    if ((tbs != 2 && tbs != 3) || first != IWX_FIRST_TB || le64(tfd + 14) != le64(tfd + 4) + first) {
+        return refuse(s, "a TFD whose buffers are not a head and a body");
+    }
+    if (head[0] != IWX_TX_CMD || head[2] != idx || head[3] != IWX_MGMT_QUEUE) {
+        return refuse(s, "a TX command with the wrong header");
+    }
+    length = le16(tx);
+    header = (le16(tx + 2) >> 8 & 0x1fu) * 2u;
+    pad = (le16(tx + 2) & (1u << 13)) ? 4u - (header & 3u) : 0u;
+    flags = le32(tx + 4);
+    rate = le32(tx + 16);
+    if (first + rest != 4u + 20u + header + pad || header + body != length ||
+        length > sizeof(frame)) {
+        return refuse(s, "a TX command whose lengths do not add up");
+    }
+    if (count != (length + 3u) / 4u) return refuse(s, "a byte count that is not the frame's");
+    if ((flags & 1u) && (!(rate & (1u << 14)) ||
+                         ((rate & (1u << 8)) ? (rate & 0xffu) > 7u
+                                             : (rate & 0xffu) > 3u || s->phy_channel > 14u))) {
+        return refuse(s, "a rate no radio sends a management frame at");
+    }
+
+    memcpy(frame, tx + 20, header);
+    if (body) memcpy(frame + header, at(le64(tfd + 24)), body);
+    if (s->air.channel != s->phy_channel) wifisim_tune(&s->air, s->phy_channel);
+    (void)wifisim_send(&s->air, frame, length);
+    s->sent++;
+
+    memset(done, 0, sizeof(done));
+    done[0] = 1;                                /* frame_count */
+    done[40] = 1;                               /* IWX_TX_STATUS_SUCCESS */
+    put32(done + 44, (idx + 1u) % IWX_TX_SLOTS);
+    packet(s, 0, IWX_TX_CMD, idx, IWX_MGMT_QUEUE, done, sizeof(done));
     return true;
 }
 

@@ -15,6 +15,7 @@
 #include "iwx_ctl.h"
 #include "iwx_join.h"
 #include "iwx_scan.h"
+#include "iwx_tx.h"
 #include "iwxsim.h"
 #include "ieee80211.h"
 
@@ -51,6 +52,8 @@ static struct iwx_ctl_facts ax201(bool v4)
     f.phy_version = 4;
     f.phy_uhb = true;
     f.rlc = true;
+    f.queue_version = 3;
+    f.rate_v2 = true;
     return f;
 }
 
@@ -420,19 +423,19 @@ static void test_join(void)
     char order[256];
 
     iwx_ctl_start(&c, &f);
-    check(!iwx_ctl_join(&c, mac, &b), "no join before ready");
+    check(!iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000), "no join before ready");
 
     iwxsim_init(&s, false);
     run(&c, &s, order, sizeof(order));
     b.channel = 14;
-    check(!iwx_ctl_join(&c, mac, &b) && c.stage == IWX_CTL_READY,
+    check(!iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000) && c.stage == IWX_CTL_READY,
           "a channel the NVM does not allow is refused, and still ready");
     b = open_bss();
-    check(iwx_ctl_join(&c, mac, &b), "a join asked for once ready");
+    check(iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000), "a join asked for once ready");
     walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
     check(c.stage == IWX_CTL_JOINED && s.why == NULL, "the join reaches joined");
-    check(strcmp(order, "1.8 5.8 1.28 1.2b 1.18 3.5") == 0,
-          "PHY, RLC, MAC, binding, station and session, in iwx_auth's order");
+    check(strcmp(order, "1.8 5.8 1.28 1.2b 1.18 5.17 3.5") == 0,
+          "PHY, RLC, MAC, binding, station, queue and session, in iwx_auth's order");
     check(s.phy_channel == 1 && s.rlc_chains == (0x3u << 1 | 1u << 10 | 1u << 12),
           "the PHY context on channel 1, RLC with both chains valid, one idle and one active");
     check(s.mac_added && memcmp(s.node, mac, 6) == 0 && memcmp(s.bssid, b.bssid, 6) == 0 &&
@@ -440,15 +443,17 @@ static void test_join(void)
     check(s.bound && s.station && memcmp(s.station_addr, b.bssid, 6) == 0,
           "bound, and the access point added as station 0");
     check(s.protect_tu == 900, "the session held for nine beacon intervals");
+    check(s.queue && s.queue_tfds == 0x10000 && s.queue_counts == 0x20000,
+          "the management queue given its TFDs and byte counts");
     check(!iwx_ctl_scan(&c, mac, 0), "no scan while joined");
 
     f.rlc = false;
     iwx_ctl_start(&c, &f);
     iwxsim_init(&s, false);
     run(&c, &s, order, sizeof(order));
-    iwx_ctl_join(&c, mac, &b);
+    iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000);
     walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
-    check(c.stage == IWX_CTL_JOINED && strcmp(order, "1.8 1.28 1.2b 1.18 3.5") == 0,
+    check(c.stage == IWX_CTL_JOINED && strcmp(order, "1.8 1.28 1.2b 1.18 5.17 3.5") == 0,
           "no RLC command for firmware without RLC_CONFIG v2");
 
     f = ax201(false);
@@ -456,7 +461,7 @@ static void test_join(void)
     iwxsim_init(&s, false);
     s.refuse_status = IWX_ADD_STA;
     run(&c, &s, order, sizeof(order));
-    iwx_ctl_join(&c, mac, &b);
+    iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000);
     walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
     check(c.stage == IWX_CTL_FAILED && c.why && strstr(c.why, "station"),
           "a station refused by its status stops the join");
@@ -465,7 +470,7 @@ static void test_join(void)
     iwxsim_init(&s, false);
     s.refuse_status = IWX_BINDING_CONTEXT_CMD;
     run(&c, &s, order, sizeof(order));
-    iwx_ctl_join(&c, mac, &b);
+    iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000);
     walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
     check(c.stage == IWX_CTL_FAILED && c.why && strstr(c.why, "binding"),
           "a binding refused by its status stops the join");
@@ -475,30 +480,40 @@ static void test_join(void)
     iwxsim_init(&s, false);
     run(&c, &s, order, sizeof(order));
     check(!iwx_ctl_leave(&c), "nothing to leave when ready");
-    iwx_ctl_join(&c, mac, &b);
+    iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000);
     walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
     check(iwx_ctl_leave(&c), "a leave asked for once joined");
     walk(&c, &s, order, sizeof(order), IWX_CTL_READY);
-    check(c.stage == IWX_CTL_READY && s.why == NULL && strcmp(order, "3.5 1.19 1.2b 1.28 1.8") == 0,
-          "session, station, binding, MAC and PHY removed, in iwx_deauth's order");
+    check(c.stage == IWX_CTL_READY && s.why == NULL && strcmp(order, "3.5 1.18 1.1e 1.18 5.17 1.19 1.2b 1.28 1.8") == 0,
+          "session; station drained, flushed and undrained; queue, station, binding, MAC and PHY removed");
+    check(s.flushes == 1 && !s.draining && !s.queue,
+          "one flush while drained, and the drain lifted before the queue went");
     check(!s.station && !s.bound && !s.mac_added && s.phy_channel == 0 && s.protect_tu == 0,
           "the firmware holds nothing of the network");
-    check(iwx_ctl_join(&c, mac, &b) &&
+    check(iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000) &&
           walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED) == IWX_CTL_JOINED,
           "and joins again");
     iwxsim_session_end(&s);
     drain(&c, &s);
     iwx_ctl_leave(&c);
     walk(&c, &s, order, sizeof(order), IWX_CTL_READY);
-    check(c.stage == IWX_CTL_READY && strcmp(order, "1.19 1.2b 1.28 1.8") == 0,
+    check(c.stage == IWX_CTL_READY && strcmp(order, "1.18 1.1e 1.18 5.17 1.19 1.2b 1.28 1.8") == 0,
           "a session the firmware ended is not removed again");
 
     f.phy_version = 5;
     iwx_ctl_start(&c, &f);
     iwxsim_init(&s, false);
     run(&c, &s, order, sizeof(order));
-    check(!iwx_ctl_join(&c, mac, &b) && c.stage == IWX_CTL_FAILED,
+    check(!iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000) && c.stage == IWX_CTL_FAILED,
           "a PHY context command of version 5 is refused");
+
+    f = ax201(false);
+    f.rate_v2 = false;
+    iwx_ctl_start(&c, &f);
+    iwxsim_init(&s, false);
+    run(&c, &s, order, sizeof(order));
+    check(!iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000) && c.stage == IWX_CTL_FAILED,
+          "firmware wanting rate words of version 1 is refused");
 }
 
 static uint32_t at32(const uint8_t *p)
@@ -599,6 +614,148 @@ static void test_join_bytes(void)
           "session protection for an association, 900 TUs");
 }
 
+/* The management queue's commands, a frame's head, TFD and byte count,
+ * TX_CMD's notification, and iwxsim reading a frame back off its TFD. */
+static void test_tx(void)
+{
+    static struct iwxsim s;
+    static uint8_t head[IWX_TX_HEAD_MAX], body[64], tfd[IWX_TFD_BYTES];
+    static const uint8_t mac[6] = { 0x02, 0x4b, 0x4f, 0x53, 0x4d, 0x53 };
+    struct iwx_join_bss b = open_bss();
+    struct iwx_cmd cmd;
+    struct iwx_tx_done done;
+    const uint8_t *p = cmd.payload;
+    uint8_t answer[132], frame[64], resp[48];
+    size_t n;
+
+    iwx_tx_queue_add(0x1122334455667788ull, 0x99aabbccddeeff00ull, &cmd);
+    check(cmd.group == IWX_DATA_PATH_GROUP && cmd.code == 0x17 && cmd.version == 3 &&
+          cmd.length == 36 && at32(p) == 0 && at32(p + 4) == 1 && p[8] == 15 &&
+          at32(p + 12) == 0 && at32(p + 16) == 5 && at32(p + 20) == 0xddeeff00u &&
+          at32(p + 24) == 0x99aabbccu && at32(p + 28) == 0x55667788u && at32(p + 32) == 0x11223344u,
+          "queue add: station 0's management TID, 256 slots, byte counts then TFDs");
+    iwx_tx_queue_remove(&cmd);
+    check(cmd.length == 36 && at32(p) == 1 && at32(p + 4) == 1 && at32(p + 8) == 15,
+          "queue remove: the same station and TID");
+
+    memset(answer, 0, sizeof(answer));
+    answer[0] = 1;
+    check(iwx_tx_queue_answer(answer, 8), "the answer names queue 1 at write index 0");
+    answer[0] = 2;
+    check(!iwx_tx_queue_answer(answer, 8), "another queue number is refused");
+    answer[0] = 1;
+    answer[4] = 3;
+    check(!iwx_tx_queue_answer(answer, 8) && !iwx_tx_queue_answer(answer, 6),
+          "so is another write index, or a short answer");
+
+    iwx_tx_flush(&cmd);
+    check(cmd.group == IWX_LONG_GROUP && cmd.code == 0x1e && cmd.length == 8 &&
+          at32(p) == 0 && at32(p + 4) == 0xffff, "flush: station 0, every TID");
+    memset(answer, 0, sizeof(answer));
+    answer[2] = 1;
+    check(iwx_tx_flush_answer(answer, 132) && !iwx_tx_flush_answer(answer, 8),
+          "the flush's answer is 132 bytes for station 0");
+
+    check(iwx_tx_rate(&b) == (1u << 14), "an 11b network's management frames at 1 Mb/s, CCK, antenna A");
+    b.rates[0] = 0x02;                  /* 1 Mb/s no longer basic */
+    b.rates[1] = 0x04;
+    check(iwx_tx_rate(&b) == (1u << 14 | 2u), "the lowest basic rate, 5.5 Mb/s, CCK index 2");
+    b.channel = 36;
+    b.rate_count = 2;
+    b.rates[0] = 0x0c;                  /* nothing basic */
+    check(iwx_tx_rate(&b) == (1u << 14 | 1u << 8), "6 Mb/s OFDM on 5 GHz when nothing is basic");
+    b.rates[1] = 0xa4;
+    check(iwx_tx_rate(&b) == (1u << 14 | 1u << 8 | 3u), "18 Mb/s basic: OFDM index 3");
+    b = open_bss();
+
+    n = ieee80211_build_auth_open(frame, sizeof(frame), b.bssid, mac, 0);
+    check(iwx_tx_header_length(frame, n) == 24 && iwx_tx_header_length(frame, 8) == 0,
+          "a management header is 24 bytes; a frame cut short has none");
+    check(iwx_tx_head(frame, n, 24, iwx_tx_rate(&b), 7, head) == 48 &&
+          head[0] == 0x1c && head[1] == 0 && head[2] == 7 && head[3] == 1 &&
+          at32(head + 4) == (n | 12u << 24) && at32(head + 8) == 3 && at32(head + 20) == (1u << 14) &&
+          memcmp(head + 24, frame, 24) == 0,
+          "the head: TX_CMD at slot 7 of queue 1, its length, a 12-word header, the rate given");
+    frame[0] = 0x88;                    /* QoS data: a 26-byte header */
+    check(iwx_tx_header_length(frame, n) == 26 &&
+          iwx_tx_head(frame, n, 26, 0, 0, head) == 52 && at32(head + 4) == (n | (13u | 1u << 5) << 24) &&
+          at32(head + 8) == 2 && at32(head + 20) == 0,
+          "a 26-byte header is padded to 28, and rate 0 leaves the rate to the firmware");
+    frame[0] = 0xb0;
+
+    iwx_tx_tfd(0x1000, 48, 0x2000, 6, tfd);
+    check(at32(tfd) == (3u | 20u << 16) && at32(tfd + 4) == 0x1000 && tfd[12] == 28 && tfd[13] == 0 &&
+          at32(tfd + 14) == 0x1014 && tfd[22] == 6 && tfd[23] == 0 && at32(tfd + 24) == 0x2000,
+          "the TFD: 20 bytes of head, the rest of it, then the body");
+    iwx_tx_tfd(0x1000, 48, 0, 0, tfd);
+    check(tfd[0] == 2 && tfd[22] == 0, "no body, two buffers");
+    check(iwx_tx_count(30, 3) == 8 && iwx_tx_count(30, 7) == (8u | 1u << 12),
+          "byte count: words, and a second 64-byte chunk past six buffers");
+
+    memset(resp, 0, sizeof(resp));
+    resp[0] = 1;
+    resp[40] = 1;
+    resp[44] = 8;
+    check(iwx_tx_done_read(resp, 48, &done) == IWX_OK && done.sent && done.next == 8,
+          "TX_CMD's notification: sent, and the ring done to slot 8");
+    resp[40] = 0x83;
+    check(iwx_tx_done_read(resp, 48, &done) == IWX_OK && !done.sent && done.status == 0x83,
+          "a frame not acknowledged");
+    check(iwx_tx_done_read(resp, 44, &done) != IWX_OK, "a notification without its slot is refused");
+
+    /* The frame off the queue as the chip reads it, the TFD's addresses
+     * being this test's own pointers. */
+    iwxsim_init(&s, false);
+    s.phy_channel = 1;
+    n = ieee80211_build_auth_open(frame, sizeof(frame), b.bssid, mac, 0);
+    memcpy(body, frame + 24, n - 24);
+    iwx_tx_head(frame, n, 24, iwx_tx_rate(&b), 0, head);
+    iwx_tx_tfd((uintptr_t)head, 48, (uintptr_t)body, n - 24, tfd);
+    check(!iwxsim_transmit(&s, tfd, iwx_tx_count(n, 3), 0) && s.why && strstr(s.why, "queue"),
+          "no frame before the queue is added");
+    s.why = NULL;
+    s.queue = true;
+    check(!iwxsim_transmit(&s, tfd, iwx_tx_count(n, 3) + 1, 0) && s.why && strstr(s.why, "byte count"),
+          "a byte count that is not the frame's is refused");
+    s.why = NULL;
+    check(!iwxsim_transmit(&s, tfd, iwx_tx_count(n, 3), 1) && s.why, "so is a head at another slot");
+    s.why = NULL;
+    check(iwxsim_transmit(&s, tfd, iwx_tx_count(n, 3), 0) && s.sent == 1 &&
+          s.air.client.state == WIFISIM_CLIENT_AUTHENTICATED,
+          "an authentication frame read off its TFD reaches the access point");
+    {
+        static uint8_t rx[IWXSIM_RX_BYTES];
+        size_t at = 0, used = iwxsim_take(&s, rx);
+        struct iwx_rx_packet_view v;
+
+        check(iwx_rx_packet(rx, sizeof(rx), &at, &v) && v.code == 0x1c && v.qid == 1 && v.idx == 0 &&
+              iwx_tx_done_read(v.payload, v.payload_length, &done) == IWX_OK && done.sent &&
+              done.next == 1 && used > 0,
+              "and TX_CMD's notification says it went, the ring done to slot 1");
+    }
+    {
+        static uint8_t rx[IWXSIM_RX_BYTES];
+        struct iwx_rx_packet_view v;
+        struct iwx_mpdu m;
+        size_t at = 0;
+        bool answered = false;
+
+        s.mac_added = true;
+        memcpy(s.node, mac, 6);
+        memcpy(s.bssid, b.bssid, 6);
+        (void)iwxsim_step(&s);
+        (void)iwxsim_take(&s, rx);
+        while (iwx_rx_packet(rx, sizeof(rx), &at, &v)) {
+            if (v.group == 0 && v.code == IWX_RX_MPDU_CMD &&
+                iwx_mpdu_read(v.payload, v.payload_length, &m) == IWX_OK &&
+                m.frame[0] == 0xb0 && memcmp(m.frame + 4, mac, 6) == 0) {
+                answered = true;
+            }
+        }
+        check(answered, "the access point's answer comes back to the radio's own address");
+    }
+}
+
 int main(void)
 {
     test_sequence(false);
@@ -612,6 +769,7 @@ int main(void)
     test_mpdu();
     test_join();
     test_join_bytes();
+    test_tx();
     printf("iwxctl: %d checks, %d failed\n", checks, failed);
     return failed != 0;
 }

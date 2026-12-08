@@ -175,8 +175,11 @@ Control-click on a link never built.
   refused until W8f. **W8f1 BUILT, 8 December** (`testing.md` 18.1215):
   the firmware told which network to join - PHY and MAC contexts, binding,
   station and session, from the beacon the scan kept - and told to forget
-  it on a leave. **NEXT**: W8f2, the management queue and the TX command,
-  so the authentication and association frames go out.
+  it on a leave. **W8f2a BUILT, 8 December** (`testing.md` 18.1216): the
+  management queue and the TX command, so the authentication and
+  association frames go out and their answers come back. **NEXT**: W8f2b,
+  the firmware told the join is done - associated, power and rate
+  scaling - so `wifi join` on an open network finishes.
   **B5's rest and B6 BUILT, 8 December** (`testing.md` 18.1210): a
   Classic mouse in report protocol, and Low Energy HID with SMP Secure
   Connections, the key in the keyring and HID over GATT, against

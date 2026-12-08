@@ -1,3 +1,7 @@
+0.12.312  8 December 2026
+inside Wi-Fi: The Intel radio sends the frames that start a join
+    Joining a network on the ThinkPad's Intel card now sends the authentication and association frames and hears the network's answers. Telling the card it is associated comes next.
+
 0.12.311  8 December 2026
 inside Wi-Fi: The Intel radio told which network to join
     Joining a network on the ThinkPad's Intel card now sets the card up for that network, and leaving clears it. The frames that complete a join come next.

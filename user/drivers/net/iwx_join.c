@@ -27,6 +27,7 @@
 
 #define STA_FAT_EN_MSK          (3u << 26)
 #define STA_MIMO_EN_MSK         (3u << 28)
+#define STA_DRAIN_FLOW          (1u << 12)
 #define CTXT_INVALID            0xffffffffu
 
 /* The firmware's FIFO for each access category in net80211's order,
@@ -198,6 +199,16 @@ void iwx_join_station(const struct iwx_join_bss *bss, bool update, struct iwx_cm
     p[0] = update ? 1 : 0;
     if (!update) memcpy(p + 8, bss->bssid, 6);
     put32(p + 24, STA_FAT_EN_MSK | STA_MIMO_EN_MSK);           /* station_flags_msk */
+}
+
+/* struct iwx_add_sta_cmd, a modify of the drain flag alone. */
+void iwx_join_drain(bool on, struct iwx_cmd *out)
+{
+    uint8_t *p = command(out, IWX_LONG_GROUP, IWX_ADD_STA, 48);
+
+    p[0] = 1;
+    put32(p + 20, on ? STA_DRAIN_FLOW : 0u);
+    put32(p + 24, STA_DRAIN_FLOW);
 }
 
 /* struct iwx_rm_sta_cmd, 4 bytes. */

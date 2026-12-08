@@ -49937,3 +49937,42 @@ work, so the page has no ordinary row. `tools/run_welcome.py` now goes
 back from six until the range has one (seven, today). Its failing run was
 the control. `x86-player`'s tone and `x86-usb-3`'s beeps failed under the
 gate's load and passed alone.
+
+## 18.1216 The Intel radio sends the join's frames, W8f2a (0.12.312)
+
+`iwx_tx.c` builds the management queue's commands and a frame's head for
+the T14's firmware: SCD_QUEUE_CONFIG_CMD v3 (36 bytes, station 0, TID 15,
+256 slots), TXPATH_FLUSH v2 and its 132-byte answer, and TX_CMD with
+`tx_cmd_gen2` behind its 4-byte header, the 802.11 header padded to four
+bytes. The rate is the network's lowest basic one on antenna A, in the
+version 2 rate word the firmware's TX notification (version 7) implies.
+The join adds the queue after the station, and the leave drains,
+flushes, undrains and removes it before the station. `iwx.c` keeps the
+queue in a region of its own, holds the authentication frame until the
+firmware knows the network, and moves the ring's done slot on TX_CMD's
+notification.
+
+Two faults kept the access point's answer from wifid, both found by the
+guest suite. `iwx.c` passed frames up the ring only during the station's
+scan, so the answer heard once joined was dropped. And `wifisim`'s air
+kept unicast frames only for its own fixed address, 02:4b:4f:53:57:00,
+where the AX201 is 02:4b:4f:53:4d:53. The address is now a field of the
+air, and `iwxsim` sets it to the radio's.
+
+**Host**: `tools/test_iwxctl.c`, 131 checks, 29 new: the queue's add and
+remove, its answer, the flush and its answer, the rate chosen for 2.4
+and 5 GHz networks, the head for a 24 and a 26-byte header, the TFD and
+byte count, TX_CMD's notification, the join and leave orders with the
+queue, and a frame read back off its TFD by `iwxsim`, refused for a
+wrong byte count or slot, reaching the access point, and its answer
+coming back to the radio's own address. The control: the air left on
+its fixed address fails that last check.
+
+**Guest**: `x86-wifi-intel` finds `wifid: joined Kosmos Open
+(02:4b:4f:53:57:01, channel 1, open)`, the authentication and
+association done over `iwx`, and the driver refusing the join request
+until W8f2b. 10 checks. The controls: the two runs before each fix
+failed both new checks.
+
+**The gate** passed, 187 suites in 17:19; `x86-usb-3` was starved under
+the others' load and passed when run again alone.

@@ -77,6 +77,8 @@ struct iwx_ctl_facts {
     bool     phy_uhb;           /* its channel in the wide form */
     bool     cdb;               /* a 5 GHz channel on the second LMAC */
     bool     rlc;               /* the receive chains in RLC_CONFIG_CMD v2 */
+    unsigned queue_version;     /* SCD_QUEUE_CONFIG_CMD's: 3 is written */
+    bool     rate_v2;           /* TX_CMD's notification above version 6 */
 };
 
 /* What NVM_GET_INFO said (`iwx_nvm_get`). */
@@ -121,9 +123,14 @@ enum iwx_ctl_stage {
     IWX_CTL_JOIN_MAC,
     IWX_CTL_JOIN_BINDING,
     IWX_CTL_JOIN_STATION,
+    IWX_CTL_JOIN_QUEUE,
     IWX_CTL_JOIN_PROTECT,
     IWX_CTL_JOINED,             /* the firmware knows the network */
     IWX_CTL_LEAVE_PROTECT,      /* `iwx_deauth`'s order, back to READY */
+    IWX_CTL_LEAVE_DRAIN,        /* `iwx_flush_sta`: drained, flushed, undrained */
+    IWX_CTL_LEAVE_FLUSH,
+    IWX_CTL_LEAVE_UNDRAIN,
+    IWX_CTL_LEAVE_QUEUE,
     IWX_CTL_LEAVE_STATION,
     IWX_CTL_LEAVE_BINDING,
     IWX_CTL_LEAVE_MAC,
@@ -144,6 +151,8 @@ struct iwx_ctl {
     unsigned scans;             /* scans completed */
     uint8_t  scan_status;       /* the last one's, 1 when it ran to its end */
     struct iwx_join_bss bss;    /* the network being joined */
+    uint64_t queue_tfds;        /* the management queue's TFDs and byte counts */
+    uint64_t queue_counts;
     bool     protecting;        /* the session has not ended */
     struct iwx_nvm nvm;
     const char *why;            /* what failed, when FAILED */
@@ -174,10 +183,12 @@ bool iwx_ctl_packet(struct iwx_ctl *c, const struct iwx_rx_packet_view *p);
  * It ends at READY again, with `scans` one higher. */
 bool iwx_ctl_scan(struct iwx_ctl *c, const uint8_t mac[6], uint8_t channel);
 
-/* The firmware told the network, from READY: PHY, MAC, binding, station
- * and session, ending at JOINED. False at any other stage, or for a
- * channel the NVM does not allow. */
-bool iwx_ctl_join(struct iwx_ctl *c, const uint8_t mac[6], const struct iwx_join_bss *bss);
+/* The firmware told the network, from READY: PHY, MAC, binding, station,
+ * the management queue at `tfds` with its byte counts at `counts`, and
+ * session, ending at JOINED. False at any other stage, or for a channel
+ * the NVM does not allow. */
+bool iwx_ctl_join(struct iwx_ctl *c, const uint8_t mac[6], const struct iwx_join_bss *bss,
+                  uint64_t tfds, uint64_t counts);
 
 /* The firmware told to forget the network, from JOINED, ending at READY. */
 bool iwx_ctl_leave(struct iwx_ctl *c);

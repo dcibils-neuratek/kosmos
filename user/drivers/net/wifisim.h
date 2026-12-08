@@ -169,6 +169,7 @@ struct wifisim {
     uint8_t  seed[32];
     uint64_t drawn;
 
+    uint8_t  radio[6];             /* the address the radio listens for */
     uint8_t  channel;              /* tuned; 0 before the first tune */
     uint64_t now;
     uint64_t next_beacon;

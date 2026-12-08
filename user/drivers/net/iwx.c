@@ -34,13 +34,20 @@
  * **W8f1: the firmware told the network.** The station's authentication
  * frame names the BSSID. The driver finds the network's beacon among those
  * heard and sends `iwx_join.c`'s commands: PHY context, RLC, MAC context,
- * binding, station and session. A leave sends their removals. The frame
- * itself goes out with W8f2; keys and association are refused until then.
+ * binding, station, the management queue and session. A leave drains
+ * and flushes the station, then sends the removals.
+ *
+ * **W8f2: frames out.** Once the firmware knows the network, the
+ * station's frames go on the management queue as `iwx_tx` puts them
+ * there (`iwx_tx.c`), the authentication frame first. The answers come up
+ * the ring as frames heard. Associating and keys are refused until W8f2b
+ * and W8f3.
  *
  * **W8g: `opt/kosmos/iwx=simulated`.** Where there is no Intel radio, the
  * boot word puts `iwxsim.c` in the chip's place: the same commands, built
- * and answered the same way, with no registers and no DMA, so the gate
- * walks W8c to W8f1 on QEMU, the scan hearing `wifisim`'s networks.
+ * and answered the same way, with no registers, so the gate walks W8c to
+ * W8f2 on QEMU against `wifisim`'s networks. A frame's TFD holds this
+ * process's addresses there, and `iwxsim` reads the frame through them.
  *
  * Every register write and its order is `iwx`'s - `iwx_start_hw`,
  * `iwx_start_fw`, `iwx_ctxt_info_init` and `iwx_intr` in `if_iwx.c` at
@@ -71,6 +78,7 @@
 #include "iwx_decode.h"
 #include "iwx_ctl.h"
 #include "iwx_scan.h"
+#include "iwx_tx.h"
 #include "iwxsim.h"
 #include "servers/wifi/ieee80211.h"
 #include "ended.h"
@@ -196,6 +204,18 @@
 #define ANSWER_WAIT_MS      1000u           /* `iwx_send_cmd`'s second */
 #define SCAN_WAIT_MS        15000u          /* IWX_SCHED_SCAN_WATCHDOG */
 
+/*
+ * The management queue, in a region of its own: 256 TFDs, the byte
+ * counts, and a 64-byte head and a 2 KB body for each slot. Under
+ * `iwxsim` a TFD holds this process's own addresses, which the simulator
+ * reads as the chip reads bus addresses.
+ */
+#define AT_TX_TFDS          (0u * PAGE)
+#define AT_TX_COUNTS        (16u * PAGE)
+#define AT_TX_HEADS         (17u * PAGE)
+#define AT_TX_BODIES        (21u * PAGE)
+#define TX_PAGES            (21u + IWX_TX_SLOTS * IWX_TX_BODY_MAX / PAGE)
+
 struct region {
     uintptr_t mem;
     uint64_t  bus;
@@ -213,12 +233,13 @@ static struct {
     uint32_t  rf_id;
     uint32_t  intmask;
     long      irq;
-    struct region rings, rx, fw;
+    struct region rings, rx, fw, tx;
     unsigned  rx_cur;
     bool      alive;
     struct iwx_alive alive_says;
     struct iwx_ctl ctl;
     unsigned  cmd_cur;              /* the command queue's write index */
+    unsigned  tx_cur, tx_tail;      /* the management queue's next slot, and the first not done */
     uint64_t  sent_at;              /* the counter when the last one went */
     uint8_t   mac[6];
     uint16_t  pci_id;
@@ -237,6 +258,8 @@ static struct {
     uint8_t   pending;              /* a channel asked for, not yet scanned */
     bool      join_pending;         /* an authentication frame named a network */
     uint8_t   join_bssid[6];
+    uint8_t   held[WIFI_RING_SLOT];  /* that frame, sent once the firmware knows the network */
+    uint32_t  held_length;
     bool      leave_pending;
     bool      said_keys;            /* a key or an association refused, said once */
 } station = { .door = -1, .pulse = -1, .ring_cap = -1 };
@@ -734,6 +757,81 @@ static void say_mac(struct say_line *line, const uint8_t mac[6])
     }
 }
 
+static void station_work(void);
+
+static uint64_t tx_bus(unsigned at)
+{
+    return simulated ? (uint64_t)(radio.tx.mem + at) : radio.tx.bus + at;
+}
+
+/* The management queue emptied, before the firmware is given it. */
+static void tx_reset(void)
+{
+    radio.tx_cur = radio.tx_tail = 0;
+    memset((void *)(radio.tx.mem + AT_TX_COUNTS), 0, IWX_TX_COUNTS_BYTES);
+}
+
+/*
+ * An 802.11 frame onto the management queue (`iwx_tx`): its head, body,
+ * TFD and byte count written, then the write index moved. False for a
+ * frame with no header, one too long, or a full queue.
+ */
+static bool tx_send(const uint8_t *frame, uint32_t length)
+{
+    unsigned slot = radio.tx_cur, next = (slot + 1u) % IWX_TX_SLOTS;
+    unsigned header = iwx_tx_header_length(frame, length);
+    unsigned head_at = AT_TX_HEADS + slot * IWX_TX_HEAD_MAX;
+    unsigned body_at = AT_TX_BODIES + slot * IWX_TX_BODY_MAX;
+    uint8_t *tfd = (uint8_t *)(radio.tx.mem + AT_TX_TFDS + slot * IWX_TFD_BYTES);
+    uint8_t *count = (uint8_t *)(radio.tx.mem + AT_TX_COUNTS) + slot * 2u;
+    uint32_t body;
+    uint16_t entry;
+    size_t head;
+
+    if (header == 0 || length - header > IWX_TX_BODY_MAX || next == radio.tx_tail) {
+        return false;
+    }
+    body = length - header;
+    head = iwx_tx_head(frame, length, header, iwx_tx_rate(&radio.ctl.bss), (uint8_t)slot,
+                       (uint8_t *)(radio.tx.mem + head_at));
+    memcpy((void *)(radio.tx.mem + body_at), frame + header, body);
+    iwx_tx_tfd(tx_bus(head_at), head, tx_bus(body_at), body, tfd);
+    entry = iwx_tx_count(length, body ? 3u : 2u);
+    count[0] = (uint8_t)entry;
+    count[1] = (uint8_t)(entry >> 8);
+    radio.tx_cur = next;
+
+    if (simulated) {
+        if (!iwxsim_transmit(&sim, tfd, entry, (uint8_t)slot)) say_stop(sim.why);
+        return true;
+    }
+    /* The frame, its TFD and its count reach memory before the chip is told. */
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    wr(HBUS_TARG_WRPTR, IWX_MGMT_QUEUE << 16 | next);
+    return true;
+}
+
+/* TX_CMD's notification: the queue done to its slot, and a frame the
+ * access point did not acknowledge logged. */
+static void tx_done(const struct iwx_rx_packet_view *v)
+{
+    struct iwx_tx_done d;
+    struct say_line line;
+
+    if (iwx_tx_done_read(v->payload, v->payload_length, &d) != IWX_OK) {
+        say_packet(v);
+        return;
+    }
+    radio.tx_tail = d.next;
+    if (!d.sent) {
+        say_begin(&line);
+        say_text(&line, "iwx: a frame went unacknowledged, status ");
+        say_hex(&line, d.status, 2);
+        say_send(console, &line);
+    }
+    station_work();
+}
+
 /* One frame into the station's `up`, with its channel and signal; counted
  * as dropped when the ring has no room. */
 static void station_up(const struct iwx_mpdu *m)
@@ -762,8 +860,9 @@ static void station_up(const struct iwx_mpdu *m)
 }
 
 /* A frame the chip heard. A beacon's network is kept for a join. During
- * the station's scan the frame goes up the ring; during the driver's own,
- * a network is logged the first time. */
+ * the station's scan, or once the firmware knows a network, the frame goes
+ * up the ring; during the driver's own scan, a network is logged the first
+ * time. */
 static void heard(const struct iwx_rx_packet_view *v)
 {
     struct iwx_mpdu m;
@@ -781,7 +880,7 @@ static void heard(const struct iwx_rx_packet_view *v)
         iwx_bss_from_beacon(&bss, m.channel, &known);
         first = iwx_heard_add(&radio.heard, &known);
     }
-    if (radio.ctl.scan_channel != 0) {
+    if (radio.ctl.scan_channel != 0 || radio.ctl.stage == IWX_CTL_JOINED) {
         station_up(&m);
         return;
     }
@@ -818,6 +917,8 @@ static void rx_packets(const uint8_t *buffer, size_t room)
     while (iwx_rx_packet(buffer, room, &at, &v)) {
         if (v.group == 0 && v.code == IWX_RX_MPDU_CMD) {
             heard(&v);
+        } else if (v.group == 0 && v.code == IWX_TX_CMD && v.qid == IWX_MGMT_QUEUE) {
+            tx_done(&v);
         } else if (v.group == 0 && v.code == IWX_ALIVE_CMD) {
             if (iwx_alive_read(v.payload, v.payload_length, &radio.alive_says)
                 != IWX_OK) {
@@ -944,9 +1045,10 @@ static void say_network(const char *what, const struct iwx_join_bss *bss)
 
 /*
  * What the station asked for, once the chip can do it. Joined, a leave
- * undoes the join and a tune to its channel is already done. Ready, a
- * join comes before a tune, so a tune to the network's channel finds it
- * joined.
+ * undoes the join once the management queue is empty, so a frame sent
+ * before it goes out first, and a tune to its channel is already done.
+ * Ready, a join comes before a tune, so a tune to the network's channel
+ * finds it joined.
  */
 static void station_work(void)
 {
@@ -956,7 +1058,7 @@ static void station_work(void)
         return;
     }
     if (radio.ctl.stage == IWX_CTL_JOINED) {
-        if (station.leave_pending) {
+        if (station.leave_pending && radio.tx_cur == radio.tx_tail) {
             station.leave_pending = false;
             (void)iwx_ctl_leave(&radio.ctl);
         } else if (station.pending == radio.ctl.bss.channel) {
@@ -973,9 +1075,12 @@ static void station_work(void)
     if (station.join_pending) {
         station.join_pending = false;
         bss = iwx_heard_find(&radio.heard, station.join_bssid);
-        if (bss != NULL && iwx_ctl_join(&radio.ctl, radio.mac, bss)) {
+        tx_reset();
+        if (bss != NULL && iwx_ctl_join(&radio.ctl, radio.mac, bss, tx_bus(AT_TX_TFDS),
+                                        tx_bus(AT_TX_COUNTS))) {
             return;
         }
+        station.held_length = 0;
         say(console, "iwx: asked to join a network no scan heard, or on a channel the NVM refuses");
     }
     station_tune();
@@ -997,6 +1102,10 @@ static bool on_stage(enum iwx_ctl_stage stage)
     if (stage == IWX_CTL_JOINED) {
         joined = true;
         say_network("iwx: the firmware knows the network ", &radio.ctl.bss);
+        if (station.held_length != 0 && !tx_send(station.held, station.held_length)) {
+            say(console, "iwx: the authentication frame did not fit the management queue");
+        }
+        station.held_length = 0;
         station_work();
         return true;
     }
@@ -1059,11 +1168,12 @@ static bool authentication_to(const uint8_t *frame, uint32_t length, uint8_t bss
 
 /*
  * `wifid`'s requests, in its order. A tune is scanned when the chip is
- * free, a later tune replacing one not yet begun. A frame is dropped: the
- * firmware sends its own probes, and frames for a join go out with W8f2.
- * An authentication frame tells the firmware the network first, and a
- * leave makes it forget. A key or an association waits for W8f2 and is
- * refused.
+ * free, a later tune replacing one not yet begun. Once the firmware knows
+ * the network, a frame goes on the management queue. Before then an
+ * authentication frame is held while the firmware is told its network,
+ * and any other frame is dropped, since the firmware sends its own
+ * probes. A leave makes the firmware forget. A join waits for W8f2b and
+ * a key for W8f3, and both are refused.
  */
 static void station_take(void)
 {
@@ -1090,7 +1200,15 @@ static void station_take(void)
             station.pending = (uint8_t)tune.channel;
             break;
         case WIFI_DOWN_FRAME:
-            if (authentication_to(wifi_ring_down(r, read), slot->length, station.join_bssid)) {
+            if (radio.ctl.stage == IWX_CTL_JOINED) {
+                station_finish(r, slot->kind,
+                               tx_send(wifi_ring_down(r, read), slot->length) ? 0 : -1);
+                break;
+            }
+            if (slot->length <= sizeof(station.held) &&
+                authentication_to(wifi_ring_down(r, read), slot->length, station.join_bssid)) {
+                memcpy(station.held, wifi_ring_down(r, read), slot->length);
+                station.held_length = slot->length;
                 station.join_pending = true;
             }
             station_finish(r, slot->kind, 0);
@@ -1103,7 +1221,7 @@ static void station_take(void)
         default:
             if (!station.said_keys) {
                 station.said_keys = true;
-                say(console, "iwx: keys and associating are W8f2's; refused for now");
+                say(console, "iwx: associating is W8f2b's and keys W8f3's; refused for now");
             }
             station_finish(r, slot->kind, -1);
             break;
@@ -1554,6 +1672,11 @@ bool iwx_server(long console_cap, long door, long station_door)
     say_send(console, &line);
 
     iwx_ctl_facts(&firmware, &radio.device, &facts);
+
+    if (!region_make(TX_PAGES, &radio.tx)) {
+        say(console, "iwx: no memory the radio can reach for its management queue");
+        return true;
+    }
 
     if (simulated) {
         simulate();
