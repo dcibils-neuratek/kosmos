@@ -1,3 +1,5 @@
+0.12.316  8 December 2026
+
 0.12.315  8 December 2026
 inside Wi-Fi: Data over the Intel radio
     Once joined on the ThinkPad's Intel card, the network stack now uses it: an address from the router, pings and pages all go through the card. It has been proved against the simulated card; the ThinkPad itself comes next.
