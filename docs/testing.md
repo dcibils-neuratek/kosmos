@@ -50091,3 +50091,41 @@ look for an answer's line.
 `x86-clipboard-3` failed under the others' load and passed run again
 alone; `x86-film-load` ran dry once, the flake the roadmap already wants
 steadied.
+
+## 18.1220 The RTL8192FU brought up, W7b (0.12.317)
+
+`rtl8xxxu.c` brings up the 8192F as well as the 8188E (`wifi.md` W7b).
+The host model in `tools/test_rtl8xxxu.c` gained what the 8192F waits on:
+path B's LSSI and readback, the hardware report after the firmware
+starts, the automatic page table clearing its bit, HMTFR's mailboxes
+freed by a written 1, MAC off clearing itself, LC's end where the driver
+polls for it, and the firmware's window at 0x4000.
+
+**Host**: `test_rtl8xxxu`, 413 checks, 31 new. The 8192F is probed with
+an efuse written from `struct rtl8192fu_efuse`, brought up in steps (1832
+transfers, 2990 journal entries, inside half of `xhci.c`'s 16384), tuned
+to channel 6, joined and stopped:
+
+- the efuse selected, the MAC and both paths' differences, the kfree bytes;
+- all 31104 bytes of firmware in 254-byte blocks, the hardware report
+  asked before and cleared after;
+- the MAC, PHY and AGC tables in order and path B's radio table through
+  its own LSSI;
+- the TX power per path as Linux sums it;
+- both paths' channel written twice, kfree's trim per path, and the rate
+  mask in the mailbox.
+
+Two old checks said the 8192F was refused; they now check its tables and
+an unknown product. The 8188E's checks all still pass.
+
+**Controls**: no hardware report stops the bring-up at the firmware; a
+page table that never fills stops it at the LLT; dropping the
+hardware-report request fails 22 checks. Dropping path B's channel write
+first passed, because the 20 MHz write gives path B channel 6 as well. The
+check now counts path B's two writes, and fails without the first.
+
+**xHCI**: `use_wifi` is asked before a usable kind is taken, so a chip that
+keeps its driver CD's storage beside its vendor interface is not claimed
+as a stick. A Realtek id without a vendor interface is now said in the
+log instead of passed over in silence.
+

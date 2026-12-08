@@ -28,9 +28,15 @@ Last updated: 2026-12-08, at 0.12.315; pushed to 0.12.305, 0.12.306 to 0.12.315 
 - **W8f4** (0.12.315): the stack's wire on `iwx`, so a lease, a ping and
   a page come over the radio.
 
-**Next**: a stick for the T14 to prove it on the AX201 itself - `wifi
-scan`, a join, a page in JetSki - built from the T14's stable layout and
-handed over by the rules in CLAUDE.md. Bluetooth's B5 and B6 are built
+The T14's stick, 0.12.316, was handed over; Diego booted it on 8
+December and is testing `wifi scan` and a join on the AX201. T14 builds
+from now on go by netboot, through its USB Ethernet adapter.
+
+**W7b, the RTL8192FU** (0.12.317, `wifi.md` W7b): the M700's new dongle
+brought up in `rtl8xxxu.c` and held in `test_rtl8xxxu` (18.1220).
+
+**Next**: the T14's results; then the M700 by netboot with the 8192FU in -
+`log usb`, `wifi scan`, a join. Bluetooth's B5 and B6 are built
 (0.12.306); B3 waits on the T14 as well. Nothing has been pushed since
 0.12.305: `make prepush` before the next push.
 

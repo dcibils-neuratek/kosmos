@@ -188,6 +188,22 @@ Control-click on a link never built.
   Intel radio in the gate. **NEXT**: a stick for the T14 to prove W8c-W8f
   on the AX201 itself (`wifi scan`, then a join and a page in JetSki),
   and the QoS data queues when the station asks for WMM.
+  **W7b, the RTL8192FU - WANTED and AGREED 8 December 2026** (Diego,
+  after plugging a new dongle into the M700: "yes, build the 8192FU
+  support"): `0bda:f192`, which arrives as a driver CD (`0bda:a192`) and
+  switches itself; `rtl8xxxu.c` stops at it with RTL_ERR_CHIP today. Its
+  half from Linux's `8192f.c`: identify, efuse, power on and off, the
+  MAC, baseband, AGC and both radios' tables, crystal and TX power, its
+  channel and RF start, rate mask and connect report; held in
+  `test_rtl8xxxu`, then proved on the M700 with the dongle. And the
+  silent log after its mode switch found and made to say what it saw.
+  **W7b's driver half BUILT, 8 December** (`testing.md` 18.1220, 0.12.317):
+  every piece above in `rtl8xxxu.c`, both radio paths through one table,
+  held in `test_rtl8xxxu` over a model that now has path B, the hardware
+  report, the automatic page table and LC's end. xHCI asks `use_wifi`
+  before a storage interface can claim the dongle, and says when a known
+  chip has no vendor interface. IQK is left out, as on the 8188E.
+  **NEXT**: the M700 with the dongle in: `log usb`, `wifi scan`, a join.
   **B5's rest and B6 BUILT, 8 December** (`testing.md` 18.1210): a
   Classic mouse in report protocol, and Low Energy HID with SMP Secure
   Connections, the key in the keyring and HID over GATT, against

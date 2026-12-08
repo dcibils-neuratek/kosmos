@@ -1,9 +1,10 @@
 /* Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. */
 /*
- * An RTL8188EU brought up and driven over `struct rtl_bus`. `rtl8xxxu.h`
- * says what and why; every function below names Linux's it follows, in
- * `drivers/net/wireless/realtek/rtl8xxxu/core.c` unless it says `8188e.c`
- * or `8188f.c` (master 2f77c666, as `rtl8xxxu_decode.h` cites it).
+ * An RTL8188EU or RTL8192FU brought up and driven over `struct rtl_bus`.
+ * `rtl8xxxu.h` says what and why; every function below names Linux's it
+ * follows, in `drivers/net/wireless/realtek/rtl8xxxu/core.c` unless it
+ * says `8188e.c`, `8188f.c` or `8192f.c` (master 2f77c666, as
+ * `rtl8xxxu_decode.h` cites it).
  *
  * The register names and bits are `regs.h`'s; only those this file uses
  * are here, each with Linux's name.
@@ -22,17 +23,31 @@
 #define REG_APS_FSMCO               0x0004
 #define REG_SYS_CLKR                0x0008
 #define REG_9346CR                  0x000A
+#define REG_AFE_MISC                0x0010
+#define REG_SYS_SWR_CTRL2           0x0014
 #define REG_RSV_CTRL                0x001C
 #define REG_RF_CTRL                 0x001F
+#define REG_LDOA15_CTRL             0x0020
+#define REG_LDOHCI12_CTRL           0x0022
 #define REG_LPLDO_CTRL              0x0023
 #define REG_AFE_XTAL_CTRL           0x0024
+#define REG_AFE_PLL_CTRL            0x0028
 #define REG_EFUSE_CTRL              0x0030
+#define REG_EFUSE_TEST              0x0034
 #define REG_GPIO_MUXCFG             0x0040
 #define REG_GPIO_IO_SEL             0x0042
 #define REG_GPIO_PIN_CTRL           0x0044
+#define REG_GPIO_INTM               0x0048
 #define REG_LEDCFG2                 0x004E
+#define REG_HSIMR                   0x0058
+#define REG_GPIO_IO_SEL_2           0x0062
 #define REG_PAD_CTRL1               0x0064
+#define REG_MULTI_FUNC_CTRL         0x0068
+#define REG_AFE_CTRL4               0x0078
+#define REG_LDO_SW_CTRL             0x007C
 #define REG_MCU_FW_DL               0x0080
+#define REG_RSVD_1                  0x0097
+#define REG_RSVD_4                  0x00DC
 #define REG_HIMR0                   0x00B0
 #define REG_HISR0                   0x00B4
 #define REG_HIMR1                   0x00B8
@@ -44,6 +59,7 @@
 #define REG_TRXDMA_CTRL             0x010C
 #define REG_TRXFF_BNDY              0x0114
 #define REG_32K_CTRL                0x0194
+#define REG_C2HEVT_MSG_NORMAL       0x01A0
 #define REG_HMTFR                   0x01CC
 #define REG_HMBOX_0                 0x01D0
 #define REG_LLT_INIT                0x01E0
@@ -52,6 +68,10 @@
 #define REG_TDECTRL                 0x0208
 #define REG_TXDMA_OFFSET_CHK        0x020C
 #define REG_RQPN_NPQ                0x0214
+#define REG_AUTO_LLT                0x0224
+#define REG_RXDMA_AGG_PG_TH         0x0280
+#define REG_RXDMA_PRO               0x0290   /* REG_RXDMA_PRO_8723B */
+#define REG_EARLY_MODE_CONTROL_8710B 0x02BC
 #define REG_FWHW_TXQ_CTRL           0x0420
 #define REG_HWSEQ_CTRL              0x0423
 #define REG_TXPKTBUF_BCNQ_BDNY      0x0424
@@ -61,6 +81,11 @@
 #define REG_DARFRC                  0x0430
 #define REG_RARFRC                  0x0438
 #define REG_RESPONSE_RATE_SET       0x0440
+#define REG_AMPDU_MAX_TIME          0x0456   /* REG_AMPDU_MAX_TIME_8723B */
+#define REG_AGGLEN_LMT              0x0458
+#define REG_FAST_EDCA_CTRL          0x0460
+#define REG_DATA_SUBCHANNEL         0x0483
+#define REG_HT_SINGLE_AMPDU         0x04C7   /* REG_HT_SINGLE_AMPDU_8723B */
 #define REG_TXPKTBUF_WMAC_LBK_BF_HD 0x045D
 #define REG_PKT_VO_VI_LIFE_TIME     0x04C0
 #define REG_PKT_BE_BK_LIFE_TIME     0x04C2
@@ -76,20 +101,24 @@
 #define REG_BEACON_TCFG             0x0510
 #define REG_SIFS_CCK                0x0514
 #define REG_SIFS_OFDM               0x0516
+#define REG_PIFS                    0x0512
 #define REG_TXPAUSE                 0x0522
 #define REG_TBTT_PROHIBIT           0x0540
 #define REG_BEACON_CTRL             0x0550
 #define REG_DUAL_TSF_RST            0x0553
 #define REG_DRIVER_EARLY_INT        0x0558
 #define REG_BEACON_DMA_TIME         0x0559
+#define REG_USTIME_TSF              0x055C   /* REG_USTIME_TSF_8723B */
 #define REG_BCN_MAX_ERR             0x055D
 #define REG_SCH_TX_CMD              0x05F8
 #define REG_BW_OPMODE               0x0603
 #define REG_RCR                     0x0608
+#define REG_RX_PKT_LIMIT            0x060C
 #define REG_RX_DRVINFO_SZ           0x060F
 #define REG_MACID                   0x0610
 #define REG_BSSID                   0x0618
 #define REG_MAR                     0x0620
+#define REG_USTIME_EDCA             0x0638
 #define REG_MAC_SPEC_SIFS           0x063A
 #define REG_ACKTO                   0x0640
 #define REG_NAV_UPPER               0x0652
@@ -97,21 +126,32 @@
 #define REG_CAM_WRITE               0x0674
 #define REG_SECURITY_CFG            0x0680
 #define REG_RXFLTMAP0               0x06A0
+#define REG_RXFLTMAP1               0x06A2
 #define REG_RXFLTMAP2               0x06A4
 #define REG_BCN_PSR_RPT             0x06A8
 #define REG_FPGA0_RF_MODE           0x0800
-#define REG_FPGA0_XA_HSSI_PARM1     0x0820
 #define REG_FPGA0_XA_HSSI_PARM2     0x0824
-#define REG_FPGA0_XA_LSSI_PARM      0x0840
-#define REG_FPGA0_XA_RF_INT_OE      0x0860
+#define REG_TX_AGC_B_RATE18_06      0x0830
+#define REG_TX_AGC_B_RATE54_24      0x0834
+#define REG_TX_AGC_B_CCK1_55_MCS32  0x0838
+#define REG_TX_AGC_B_MCS03_MCS00    0x083C
+#define REG_TX_AGC_B_MCS07_MCS04    0x0848
+#define REG_TX_AGC_B_MCS11_MCS08    0x084C
+#define REG_TX_AGC_B_MCS15_MCS12    0x0868
 #define REG_TX_AGC_B_CCK11_A_CCK2_11 0x086C
 #define REG_FPGA0_XA_RF_SW_CTRL     0x0870   /* REG_FPGA0_XAB_RF_SW_CTRL too */
-#define REG_FPGA0_XA_LSSI_READBACK  0x08A0
-#define REG_HSPI_XA_READBACK        0x08B8
 #define REG_FPGA1_RF_MODE           0x0900
+#define REG_RX_DFIR_MOD_97F         0x0948
+#define REG_CCK0_TX_FILTER1         0x0A20
+#define REG_CCK0_TX_FILTER2         0x0A24
+#define REG_CCK0_DEBUG_PORT         0x0A28
 #define REG_CCK_NEW_AGC             0x0A9C   /* Linux reads it as "0xa9c" */
+#define REG_CCK0_TX_FILTER3         0x0AAC
 #define REG_OFDM0_TRX_PATH_ENABLE   0x0C04
+#define REG_DOWNSAM_FACTOR          0x0C10
 #define REG_OFDM0_XA_AGC_CORE1      0x0C50
+#define REG_ANTDIV_PARA1            0x0CA4
+#define REG_OFDM0_TX_PSDO_NOISE_WEIGHT 0x0CE4
 #define REG_OFDM1_LSTF              0x0D00
 #define REG_OFDM1_CFO_TRACKING      0x0D2C
 #define REG_TX_AGC_A_RATE18_06      0x0E00
@@ -121,12 +161,17 @@
 #define REG_TX_AGC_A_MCS07_MCS04    0x0E14
 #define REG_TX_AGC_A_MCS11_MCS08    0x0E18
 #define REG_TX_AGC_A_MCS15_MCS12    0x0E1C
+#define REG_TAP_UPD_97F             0x0E24
+#define REG_GPIO_A0                 0x1050
+#define REG_GPIO_B0                 0x105B
+#define REG_USB_ACCESS_TIMEOUT      0xFE4C
 #define REG_USB_SPECIAL_OPTION      0xFE55
 #define REG_USB_HRPWM               0xFE58
 #define REG_USB_SUSPEND             0xFE10   /* "0xfe10[4]", no name in regs.h */
 
 #define BIT(n)                      (1u << (n))
 
+#define SYS_ISO_ANALOG_IPS          BIT(5)
 #define SYS_ISO_PWC_EV12V           BIT(15)
 #define SYS_FUNC_BBRSTB             BIT(0)
 #define SYS_FUNC_BB_GLB_RSTN        BIT(1)
@@ -136,10 +181,27 @@
 #define SYS_FUNC_ELDR               BIT(12)
 #define SYS_FUNC_DIO_RF             BIT(13)
 #define APS_FSMCO_MAC_ENABLE        BIT(8)
+#define APS_FSMCO_MAC_OFF           BIT(9)
+#define APS_FSMCO_SW_LPS            BIT(10)
 #define APS_FSMCO_HW_SUSPEND        BIT(11)
 #define APS_FSMCO_PCIE              BIT(12)
 #define APS_FSMCO_HW_POWERDOWN      BIT(15)
+#define APS_FSMCO_WLON_RESET        BIT(16)
 #define APS_FSMCO_POWER_READY       BIT(17)  /* "wait till 0x04[17] = 1" */
+#define LDOA15_ENABLE               BIT(0)
+#define AFE_MISC_WL_XTAL_CTRL       BIT(6)
+#define GPIO_INTM_EDGE_TRIG_IRQ     BIT(9)
+#define GPIO_IO_SEL_2_GPIO09_INPUT  BIT(1)
+#define GPIO_IO_SEL_2_GPIO09_IRQ    BIT(9)
+#define MULTI_WIFI_HW_ROF_EN        BIT(3)
+#define EFUSE_SELECT_MASK           0x0300u
+#define RSV_CTRL_WLOCK_1C           BIT(5)
+#define RSV_CTRL_DIS_PRST           BIT(6)
+#define AUTO_LLT_INIT_LLT           BIT(16)
+#define RXDMA_USB_AGG_ENABLE        BIT(31)
+#define HT_SINGLE_AMPDU_ENABLE      BIT(7)
+#define C2H_HW_FEATURE_DUMP         0xFD
+#define C2H_HW_FEATURE_REPORT       0x19
 #define SYS_CLK_ANA8M               BIT(1)
 #define SYS_CLK_LOADER_ENABLE       BIT(5)
 #define SYS_CLK_MAC_CLK_ENABLE      BIT(11)
@@ -224,7 +286,9 @@
 #define OFDM_RF_PATH_RX_MASK        0x0Fu
 #define OFDM_RF_PATH_TX_MASK        0xF0u
 #define OFDM_RF_PATH_RX_A           BIT(0)
+#define OFDM_RF_PATH_RX_B           BIT(1)
 #define OFDM_RF_PATH_TX_A           BIT(4)
+#define OFDM_RF_PATH_TX_B           BIT(5)
 #define OFDM_LSTF_MASK              0x70000000u
 #define OFDM0_X_AGC_CORE1_IGI_MASK  0x7Fu
 #define IMR0_CPWM                   BIT(8)
@@ -238,12 +302,19 @@
 
 #define RF6052_REG_AC               0x00
 #define RF6052_REG_MODE_AG          0x18
+#define RF6052_REG_TXPA_G3          0x33
 #define RF6052_REG_T_METER_8723B    0x42
+#define RF6052_REG_UNKNOWN_55       0x55
+#define RF6052_REG_GAIN_CCA         0xDF
+#define RF6052_REG_WE_LUT           0xEF
+#define RF6052_REG_GAIN_CTRL        0xF5
+#define MODE_AG_BW_MASK             0xC00u   /* bits 10, 11; 20 MHz is both */
 
 #define MAX_REG_POLL                500     /* RTL8XXXU_MAX_REG_POLL */
 #define FIRMWARE_POLL_MAX           1000    /* RTL8XXXU_FIRMWARE_POLL_MAX */
 #define H2C_MAX_MBOX                4
 #define H2C_8723B_MEDIA_STATUS_RPT  0x01
+#define H2C_8723B_MACID_CFG_RAID    0x40
 #define H2C_MACID_ROLE_AP           2
 
 /*------------------------------------------------- reading and writing */
@@ -314,6 +385,53 @@ static void pause_us(struct rtl_dev *d, unsigned us)
         d->bus.pause_us(d->bus.ctx, us);
 }
 
+/* Read-modify-writes: the bits in `mask` set, or cleared. */
+static void set8(struct rtl_dev *d, uint16_t addr, uint8_t mask)
+{
+    w8(d, addr, r8(d, addr) | mask);
+}
+
+static void clear8(struct rtl_dev *d, uint16_t addr, uint8_t mask)
+{
+    w8(d, addr, r8(d, addr) & (uint8_t)~mask);
+}
+
+static void set16(struct rtl_dev *d, uint16_t addr, uint16_t mask)
+{
+    w16(d, addr, r16(d, addr) | mask);
+}
+
+static void clear16(struct rtl_dev *d, uint16_t addr, uint16_t mask)
+{
+    w16(d, addr, r16(d, addr) & (uint16_t)~mask);
+}
+
+static void set32(struct rtl_dev *d, uint16_t addr, uint32_t mask)
+{
+    w32(d, addr, r32(d, addr) | mask);
+}
+
+static void clear32(struct rtl_dev *d, uint16_t addr, uint32_t mask)
+{
+    w32(d, addr, r32(d, addr) & ~mask);
+}
+
+/* `rtl8xxxu_write32_mask`: `value` shifted into the field `mask` covers. */
+static uint32_t field(uint32_t old, uint32_t mask, uint32_t value)
+{
+    return (old & ~mask) | ((value << __builtin_ctz(mask)) & mask);
+}
+
+static void w32_mask(struct rtl_dev *d, uint16_t addr, uint32_t mask, uint32_t value)
+{
+    w32(d, addr, field(r32(d, addr), mask, value));
+}
+
+static bool is_8192f(const struct rtl_dev *d)
+{
+    return d->info.chip == RTL_CHIP_8192F;
+}
+
 /* A stage ends: RTL_OK, or the stage kept and the transfer's failure said. */
 static int stage_end(struct rtl_dev *d, int r)
 {
@@ -324,22 +442,31 @@ static int stage_end(struct rtl_dev *d, int r)
 
 /*----------------------------------------------- the radio's registers */
 
-/* rtl8xxxu_write_rfreg, path A: one baseband write and a microsecond. */
-static void rf_write(struct rtl_dev *d, uint8_t reg, uint32_t value)
+/* The baseband registers each radio path is reached through
+ * (`rtl8xxxu_rfregs`): path 0 is A, path 1 is B. */
+static const struct {
+    uint16_t hssi1, hssi2, lssi, hspi_read, lssi_read, sw_ctrl, int_oe;
+} RF_PATH[2] = {
+    { 0x0820, 0x0824, 0x0840, 0x08B8, 0x08A0, 0x0870, 0x0860 },
+    { 0x0828, 0x082C, 0x0844, 0x08BC, 0x08A4, 0x0872, 0x0864 },
+};
+
+/* rtl8xxxu_write_rfreg: one baseband write and a microsecond. */
+static void rf_write(struct rtl_dev *d, unsigned path, uint8_t reg, uint32_t value)
 {
-    w32(d, REG_FPGA0_XA_LSSI_PARM, rtl_lssi_word(reg, value));
+    w32(d, RF_PATH[path].lssi, rtl_lssi_word(reg, value));
     pause_us(d, 1);
 }
 
 /*
- * rtl8xxxu_read_rfreg, path A: the address latched by the read edge's
- * rise in HSSI parameter 2, then the value read back from the LSSI or the
- * HSPI readback, whichever parameter 1 says is in use.
+ * rtl8xxxu_read_rfreg: the address latched by the read edge's rise in the
+ * path's HSSI parameter 2, the edge always path A's, then the value read
+ * back from the LSSI or the HSPI readback, whichever parameter 1 says.
  */
-static uint32_t rf_read(struct rtl_dev *d, uint8_t reg)
+static uint32_t rf_read(struct rtl_dev *d, unsigned path, uint8_t reg)
 {
     uint32_t hssia = r32(d, REG_FPGA0_XA_HSSI_PARM2);
-    uint32_t v = hssia;
+    uint32_t v = path == 0 ? hssia : r32(d, RF_PATH[path].hssi2);
 
     v &= ~FPGA0_HSSI_PARM2_ADDR_MASK;
     v |= (uint32_t)reg << FPGA0_HSSI_PARM2_ADDR_SHIFT;
@@ -347,17 +474,24 @@ static uint32_t rf_read(struct rtl_dev *d, uint8_t reg)
     hssia &= ~FPGA0_HSSI_PARM2_EDGE_READ;
     w32(d, REG_FPGA0_XA_HSSI_PARM2, hssia);
     pause_us(d, 10);
-    w32(d, REG_FPGA0_XA_HSSI_PARM2, v);
+    w32(d, RF_PATH[path].hssi2, v);
     pause_us(d, 100);
     hssia |= FPGA0_HSSI_PARM2_EDGE_READ;
     w32(d, REG_FPGA0_XA_HSSI_PARM2, hssia);
     pause_us(d, 10);
 
-    if (r32(d, REG_FPGA0_XA_HSSI_PARM1) & FPGA0_HSSI_PARM1_PI)
-        v = r32(d, REG_HSPI_XA_READBACK);
+    if (r32(d, RF_PATH[path].hssi1) & FPGA0_HSSI_PARM1_PI)
+        v = r32(d, RF_PATH[path].hspi_read);
     else
-        v = r32(d, REG_FPGA0_XA_LSSI_READBACK);
+        v = r32(d, RF_PATH[path].lssi_read);
     return v & 0xFFFFFu;
+}
+
+/* rtl8xxxu_write_rfreg_mask */
+static void rf_mask(struct rtl_dev *d, unsigned path, uint8_t reg, uint32_t mask,
+                    uint32_t value)
+{
+    rf_write(d, path, reg, field(rf_read(d, path, reg), mask, value));
 }
 
 /*------------------------------------------------------------ the names */
@@ -403,8 +537,10 @@ static int identify(struct rtl_dev *d)
         return RTL_ERR_SHORT;
     if (sys_cfg & SYS_CFG_TRP_VAUX_EN)             /* "Unsupported test chip" */
         return RTL_ERR_CHIP;
-    if (d->chip_cut == 8)                          /* "cut I is not supported" */
+    if (!is_8192f(d) && d->chip_cut == 8)          /* "cut I is not supported" */
         return RTL_ERR_CHIP;
+    if (is_8192f(d))                               /* rtl8192fu_identify_chip */
+        (void)r32(d, REG_MULTI_FUNC_CTRL);
     d->vendor_umc = (sys_cfg & SYS_CFG_VENDOR_ID) != 0;  /* _identify_vendor_1bit */
     return RTL_OK;
 }
@@ -441,16 +577,24 @@ static int efuse_read8(struct rtl_dev *d, unsigned offset, uint8_t *out)
     return d->io_failed ? RTL_ERR_SHORT : RTL_OK;
 }
 
-/* rtl8xxxu_read_efuse, then rtl8188eu_parse_efuse. */
+/*
+ * rtl8xxxu_read_efuse, then the chip's parse_efuse. The 8192F's kfree
+ * bytes, which Linux reads at every channel, are read here once.
+ */
 static int read_efuse(struct rtl_dev *d)
 {
     struct rtl_efuse_walk w;
     uint16_t v16;
+    uint32_t v32;
     int r;
 
     /* Read and not acted on, as in Linux (`has_eeprom`, `boot_eeprom`
-     * are kept and never used); the 8188E is not multi-function. */
+     * are kept and never used). */
     (void)r16(d, REG_9346CR);
+    if (is_8192f(d)) {                             /* multi-function: Wi-Fi's */
+        v32 = r32(d, REG_EFUSE_TEST);
+        w32(d, REG_EFUSE_TEST, v32 & ~(uint32_t)EFUSE_SELECT_MASK);
+    }
 
     w8(d, REG_EFUSE_ACCESS, EFUSE_ACCESS_ENABLE);
 
@@ -473,12 +617,32 @@ static int read_efuse(struct rtl_dev *d)
         r = rtl_efuse_feed(&w, b);
     } while (r == 1);
 
+    if (r >= 0 && is_8192f(d)) {                   /* rtl8192fu_config_kfree */
+        static const uint16_t at[3] = { 0x1EC, 0x1EE, 0x1EA };
+        for (unsigned i = 0; i < 3 && r >= 0; i++)
+            r = efuse_read8(d, at[i], &d->kfree[i]);
+    }
+
     w8(d, REG_EFUSE_ACCESS, EFUSE_ACCESS_DISABLE);
     if (r < 0)
         return r;
     if (d->io_failed)
         return RTL_ERR_SHORT;
 
+    if (is_8192f(d)) {
+        r = rtl_efuse_parse_8192f(w.map, &d->efuse_f);
+        if (r != RTL_OK)
+            return r;
+        memcpy(d->mac, d->efuse_f.mac, 6);
+        d->has_kfree = d->kfree[1] != 0xFF;        /* EFUSE_UNDEFINED */
+        if (d->has_kfree) {
+            if (d->kfree[0] == 0xFF)
+                d->kfree[0] = d->kfree[1];
+            if (d->kfree[2] == 0xFF)
+                d->kfree[2] = d->kfree[1];
+        }
+        return RTL_OK;
+    }
     r = rtl_efuse_parse_8188e(w.map, &d->efuse);
     if (r != RTL_OK)
         return r;
@@ -497,8 +661,8 @@ static int probe(struct rtl_dev *d, const struct rtl_bus *bus,
     d->stage = RTL_STAGE_IDENTIFY;
     if (!rtl_chip_from_usb(vendor, product, &d->info))
         return RTL_ERR_CHIP;
-    if (d->info.chip != RTL_CHIP_8188E)
-        return RTL_ERR_CHIP;                       /* the 8192F's half is to come */
+    if (d->info.chip != RTL_CHIP_8188E && d->info.chip != RTL_CHIP_8192F)
+        return RTL_ERR_CHIP;
 
     r = identify(d);
     if (r != RTL_OK)
@@ -579,12 +743,97 @@ static int power_on(struct rtl_dev *d)
     return stage_end(d, RTL_OK);
 }
 
+/* Polls APS_FSMCO until (value & mask) == want, as Linux's loops do. */
+static int poll_fsmco(struct rtl_dev *d, uint32_t mask, uint32_t want)
+{
+    for (int count = MAX_REG_POLL; count; count--) {
+        uint32_t v32 = r32(d, REG_APS_FSMCO);
+        if (d->io_failed)
+            return RTL_ERR_SHORT;
+        if ((v32 & mask) == want)
+            return RTL_OK;
+        pause_us(d, 10);
+    }
+    return RTL_ERR_SHORT;
+}
+
+/* rtl8192fu_power_on with rtl8192fu_disabled_to_emu and
+ * rtl8192fu_emu_to_active (8192f.c) */
+static int power_on_8192f(struct rtl_dev *d)
+{
+    uint16_t v16;
+
+    w8(d, REG_USB_ACCESS_TIMEOUT, 0x80);
+
+    clear16(d, REG_APS_FSMCO, APS_FSMCO_HW_POWERDOWN | APS_FSMCO_HW_SUSPEND);
+    clear32(d, REG_GPIO_INTM, BIT(16));
+    clear16(d, REG_APS_FSMCO, APS_FSMCO_PCIE | APS_FSMCO_HW_SUSPEND);
+
+    set8(d, REG_LDOA15_CTRL, LDOA15_ENABLE);
+    clear32(d, REG_PAD_CTRL1, BIT(28));            /* BT_GPS_SEL pins off */
+    pause_us(d, 1000);
+    clear8(d, REG_SYS_ISO_CTRL, SYS_ISO_ANALOG_IPS);
+    clear16(d, REG_APS_FSMCO, APS_FSMCO_PCIE | APS_FSMCO_HW_SUSPEND | APS_FSMCO_SW_LPS);
+    if (poll_fsmco(d, APS_FSMCO_POWER_READY, APS_FSMCO_POWER_READY) != RTL_OK)
+        return RTL_ERR_SHORT;
+
+    set32(d, REG_APS_FSMCO, APS_FSMCO_WLON_RESET);
+    if (poll_fsmco(d, APS_FSMCO_MAC_ENABLE | APS_FSMCO_MAC_OFF, 0) != RTL_OK)
+        return RTL_ERR_SHORT;
+
+    set32(d, REG_AFE_MISC, BIT(18));               /* SWR OCP */
+    clear16(d, REG_APS_FSMCO, APS_FSMCO_HW_POWERDOWN);
+    clear16(d, REG_APS_FSMCO, APS_FSMCO_PCIE | APS_FSMCO_HW_SUSPEND);
+    set32(d, REG_LDO_SW_CTRL, BIT(31));            /* the LDO at its most */
+
+    set16(d, REG_APS_FSMCO, APS_FSMCO_MAC_ENABLE);
+    if (poll_fsmco(d, APS_FSMCO_MAC_ENABLE, 0) != RTL_OK)
+        return RTL_ERR_SHORT;
+
+    set8(d, REG_AFE_MISC, AFE_MISC_WL_XTAL_CTRL);
+    set16(d, REG_GPIO_INTM, GPIO_INTM_EDGE_TRIG_IRQ);
+    clear16(d, REG_GPIO_IO_SEL_2, GPIO_IO_SEL_2_GPIO09_IRQ);
+    clear16(d, REG_GPIO_IO_SEL_2, GPIO_IO_SEL_2_GPIO09_INPUT);
+    set8(d, REG_HSIMR, BIT(0));
+    clear8(d, REG_MULTI_FUNC_CTRL, MULTI_WIFI_HW_ROF_EN);
+    set8(d, REG_RSV_CTRL, BIT(7));                 /* register lock off */
+    set16(d, REG_MULTI_FUNC_CTRL, BIT(14));        /* GPIO9 pulled high */
+    w8(d, REG_RF_CTRL, 0);                         /* RF paths S1 and S0 reset */
+    w8(d, REG_AFE_CTRL4 + 3, 0);
+    w8(d, REG_RF_CTRL, RF_SDMRSTB | RF_RSTB | RF_ENABLE);
+    w8(d, REG_AFE_CTRL4 + 3, RF_SDMRSTB | RF_RSTB | RF_ENABLE);
+    set8(d, REG_RSVD_1, BIT(5));
+    w8(d, REG_RSVD_4, 0xCC);
+    clear8(d, REG_AFE_XTAL_CTRL, BIT(4) | BIT(3));
+    w32(d, REG_GPIO_A0, 0xFFFFFFFFu);
+    w8(d, REG_GPIO_B0, 0xFF);
+    clear8(d, REG_RSV_CTRL, BIT(7));               /* register lock on */
+
+    w16(d, REG_CR, 0);
+    v16 = r16(d, REG_CR);
+    w16(d, REG_CR, v16 | CR_HCI_TXDMA_ENABLE | CR_HCI_RXDMA_ENABLE | CR_TXDMA_ENABLE
+                   | CR_RXDMA_ENABLE | CR_PROTOCOL_ENABLE | CR_SCHEDULE_ENABLE
+                   | CR_SECURITY_ENABLE | CR_CALTIMER_ENABLE);
+    return stage_end(d, RTL_OK);
+}
+
 /*-------------------------------------------------------- the firmware */
 
-/* rtl8188eu_reset_8051 (8188e.c) */
+/* rtl8188eu_reset_8051 (8188e.c), or rtl8192f_reset_8051 (8192f.c) */
 static void reset_8051(struct rtl_dev *d)
 {
-    uint16_t f = r16(d, REG_SYS_FUNC);
+    uint16_t f;
+
+    if (is_8192f(d)) {
+        clear8(d, REG_RSV_CTRL, BIT(1));
+        clear8(d, REG_RSV_CTRL + 1, BIT(0));
+        clear16(d, REG_SYS_FUNC, SYS_FUNC_CPU_ENABLE);
+        clear8(d, REG_RSV_CTRL, BIT(1));
+        set8(d, REG_RSV_CTRL + 1, BIT(0));
+        set16(d, REG_SYS_FUNC, SYS_FUNC_CPU_ENABLE);
+        return;
+    }
+    f = r16(d, REG_SYS_FUNC);
 
     f &= (uint16_t)~SYS_FUNC_CPU_ENABLE;
     w16(d, REG_SYS_FUNC, f);
@@ -675,8 +924,27 @@ static int start_firmware(struct rtl_dev *d)
     }
     if (i == FIRMWARE_POLL_MAX)
         return RTL_ERR_SHORT;                      /* "Firmware failed to start" */
-    /* The 8188E has no `init_reg_hmtfr`. */
+    if (is_8192f(d))                               /* init_reg_hmtfr */
+        w8(d, REG_HMTFR, 0x0F);
     return RTL_OK;
+}
+
+/* rtl8xxxu_dump_hw_feature: the report the firmware was asked for before
+ * it started, polled every 10 ms for up to 800 ms. Only its arrival
+ * matters here; the bandwidth it carries is used at 40 MHz. */
+static int dump_hw_feature(struct rtl_dev *d)
+{
+    for (int i = 0; i <= 80; i++) {
+        uint8_t id = r8(d, REG_C2HEVT_MSG_NORMAL);
+        if (d->io_failed)
+            return RTL_ERR_SHORT;
+        if (id == C2H_HW_FEATURE_REPORT) {
+            w8(d, REG_C2HEVT_MSG_NORMAL, 0);
+            return stage_end(d, RTL_OK);
+        }
+        pause_us(d, 10000);
+    }
+    return RTL_ERR_SHORT;
 }
 
 /*------------------------------------------------------------- tables */
@@ -686,7 +954,8 @@ static void init_mac(struct rtl_dev *d, const struct rtl_tables *t)
 {
     for (size_t i = 0; i < t->mac_count; i++)
         w8(d, t->mac[i].reg, t->mac[i].val);
-    w16(d, REG_MAX_AGGR_NUM, 0x0707);              /* the 8188E's */
+    if (!is_8192f(d))
+        w16(d, REG_MAX_AGGR_NUM, 0x0707);          /* the 8188E's */
 }
 
 /* rtl8xxxu_init_phy_regs */
@@ -712,11 +981,38 @@ static void set_crystal_cap(struct rtl_dev *d, uint8_t cap)
     d->crystal_cap = cap;
 }
 
-/* rtl8xxxu_init_phy_bb with rtl8188eu_init_phy_bb (8188e.c). One transmit
- * and one receive path, so no 1T2R patch. */
+/* rtl8192f_set_crystal_cap (8192f.c): AFE_PLL_CTRL bits 6-1 and
+ * AFE_XTAL_CTRL bits 30-25. */
+static void set_crystal_cap_8192f(struct rtl_dev *d, uint8_t cap)
+{
+    uint32_t xtal1, xtal0;
+
+    if (cap == d->crystal_cap)
+        return;
+    xtal1 = r32(d, REG_AFE_PLL_CTRL);
+    xtal0 = r32(d, REG_AFE_XTAL_CTRL);
+    w32(d, REG_AFE_PLL_CTRL, field(xtal1, 0x7Eu, cap));
+    w32(d, REG_AFE_XTAL_CTRL, field(xtal0, 0x7E000000u, cap));
+    d->crystal_cap = cap;
+}
+
+/* rtl8xxxu_init_phy_bb with the chip's init_phy_bb. Both chips have as
+ * many transmit paths as receive ones, so no 1T2R patch. */
 static void init_phy_bb(struct rtl_dev *d, const struct rtl_tables *t)
 {
-    uint16_t v16 = r16(d, REG_SYS_FUNC);
+    uint16_t v16;
+
+    if (is_8192f(d)) {                             /* rtl8192fu_init_phy_bb */
+        set16(d, REG_SYS_FUNC, SYS_FUNC_BBRSTB | SYS_FUNC_BB_GLB_RSTN);
+        w8(d, REG_RF_CTRL, RF_ENABLE | RF_RSTB | RF_SDMRSTB);
+        w8(d, REG_LDOHCI12_CTRL, 0x0F);            /* "MAC loopback mode fail" */
+        w8(d, REG_SYS_SWR_CTRL2 + 1, 0xE9);
+        init_phy_regs(d, t->phy, t->phy_count);
+        init_phy_regs(d, t->agc, t->agc_count);
+        set_crystal_cap_8192f(d, d->efuse_f.crystal_cap);
+        return;
+    }
+    v16 = r16(d, REG_SYS_FUNC);
 
     w16(d, REG_SYS_FUNC, v16 | SYS_FUNC_BB_GLB_RSTN | SYS_FUNC_BBRSTB | SYS_FUNC_DIO_RF);
     /* "Per vendor driver, run power sequence before init of RF" */
@@ -728,49 +1024,77 @@ static void init_phy_bb(struct rtl_dev *d, const struct rtl_tables *t)
     set_crystal_cap(d, d->efuse.crystal_cap);
 }
 
-/* rtl8xxxu_init_phy_rf with rtl8xxxu_init_rf_regs, path A */
-static void init_phy_rf(struct rtl_dev *d, const struct rtl_tables *t)
+/* rtl8xxxu_init_phy_rf with rtl8xxxu_init_rf_regs, for one path. */
+static void init_phy_rf_path(struct rtl_dev *d, unsigned path,
+                             const struct rtl_rfreg *radio, size_t count)
 {
-    uint16_t rfenv, v16;
+    uint16_t sw_ctrl = RF_PATH[path].sw_ctrl, int_oe = RF_PATH[path].int_oe;
+    uint16_t hssi2 = RF_PATH[path].hssi2, rfenv, v16;
     uint32_t v32;
 
-    rfenv = (uint16_t)(r16(d, REG_FPGA0_XA_RF_SW_CTRL) & FPGA0_RF_RFENV);
+    rfenv = (uint16_t)(r16(d, sw_ctrl) & FPGA0_RF_RFENV);
 
-    v32 = r32(d, REG_FPGA0_XA_RF_INT_OE);
-    w32(d, REG_FPGA0_XA_RF_INT_OE, v32 | BIT(20));
+    v32 = r32(d, int_oe);
+    w32(d, int_oe, v32 | BIT(20));
     pause_us(d, 1);
-    v32 = r32(d, REG_FPGA0_XA_RF_INT_OE);
-    w32(d, REG_FPGA0_XA_RF_INT_OE, v32 | BIT(4));
-    pause_us(d, 1);
-
-    v32 = r32(d, REG_FPGA0_XA_HSSI_PARM2);
-    w32(d, REG_FPGA0_XA_HSSI_PARM2, v32 & ~FPGA0_HSSI_3WIRE_ADDR_LEN);
-    pause_us(d, 1);
-    v32 = r32(d, REG_FPGA0_XA_HSSI_PARM2);
-    w32(d, REG_FPGA0_XA_HSSI_PARM2, v32 & ~FPGA0_HSSI_3WIRE_DATA_LEN);
+    v32 = r32(d, int_oe);
+    w32(d, int_oe, v32 | BIT(4));
     pause_us(d, 1);
 
-    for (size_t i = 0; i < t->radio_count; i++) {
-        unsigned wait = rtl_rf_delay_us(t->radio[i].reg);
+    v32 = r32(d, hssi2);
+    w32(d, hssi2, v32 & ~FPGA0_HSSI_3WIRE_ADDR_LEN);
+    pause_us(d, 1);
+    v32 = r32(d, hssi2);
+    w32(d, hssi2, v32 & ~FPGA0_HSSI_3WIRE_DATA_LEN);
+    pause_us(d, 1);
+
+    for (size_t i = 0; i < count; i++) {
+        unsigned wait = rtl_rf_delay_us(radio[i].reg);
         if (wait) {
             pause_us(d, wait);
             continue;
         }
-        rf_write(d, t->radio[i].reg, t->radio[i].val);
+        rf_write(d, path, radio[i].reg, radio[i].val);
         pause_us(d, 1);
     }
 
-    v16 = r16(d, REG_FPGA0_XA_RF_SW_CTRL);
+    v16 = r16(d, sw_ctrl);
     v16 = (uint16_t)((v16 & ~FPGA0_RF_RFENV) | rfenv);
-    w16(d, REG_FPGA0_XA_RF_SW_CTRL, v16);
+    w16(d, sw_ctrl, v16);
+}
+
+/* Path A's table, then on the 8192F path B's (`rtl8192fu_init_phy_rf`). */
+static void init_phy_rf(struct rtl_dev *d, const struct rtl_tables *t)
+{
+    init_phy_rf_path(d, 0, t->radio, t->radio_count);
+    if (t->radio_b != NULL)
+        init_phy_rf_path(d, 1, t->radio_b, t->radio_b_count);
 }
 
 /*---------------------------------------------------- queues and pages */
+
+/* rtl8xxxu_auto_llt_table: the chip fills the table itself. */
+static int init_llt_auto(struct rtl_dev *d)
+{
+    set32(d, REG_AUTO_LLT, AUTO_LLT_INIT_LLT);
+    for (int i = 500; i; i--) {
+        uint32_t v32 = r32(d, REG_AUTO_LLT);
+        if (d->io_failed)
+            return RTL_ERR_SHORT;
+        if (!(v32 & AUTO_LLT_INIT_LLT))
+            return RTL_OK;
+        pause_us(d, 2);
+    }
+    return RTL_ERR_SHORT;                          /* "LLT table init failed" */
+}
 
 /* rtl8xxxu_init_llt_table, with rtl8xxxu_llt_write's twenty polls. */
 static int init_llt(struct rtl_dev *d)
 {
     uint8_t address, data;
+
+    if (is_8192f(d))
+        return init_llt_auto(d);
 
     for (unsigned n = 0; rtl_llt_entry(&d->info, n, &address, &data); n++) {
         int count = 0;
@@ -802,11 +1126,51 @@ static void init_queues(struct rtl_dev *d, bool reserved_pages)
         w32(d, REG_RQPN_NPQ, d->queues.rqpn_npq);
         w32(d, REG_RQPN, d->queues.rqpn);
     }
+    if (d->queues.trxdma_wide) {
+        uint32_t v32 = r32(d, REG_TRXDMA_CTRL);
+        w32(d, REG_TRXDMA_CTRL, (v32 & 0x7) | d->queues.trxdma);
+        return;
+    }
     v16 = r16(d, REG_TRXDMA_CTRL);
     w16(d, REG_TRXDMA_CTRL, (uint16_t)((v16 & 0x7) | d->queues.trxdma));
 }
 
 /*------------------------------------------------------- transmit power */
+
+/* rtl8192f_set_tx_power (8192f.c), at 20 MHz, each field masked to 7 bits. */
+static void set_tx_power_8192f(struct rtl_dev *d, unsigned channel)
+{
+    static const uint16_t ofdm_regs[2][2] = {
+        { REG_TX_AGC_A_RATE18_06, REG_TX_AGC_A_RATE54_24 },
+        { REG_TX_AGC_B_RATE18_06, REG_TX_AGC_B_RATE54_24 },
+    };
+    static const uint16_t mcs_regs[2][4] = {
+        { REG_TX_AGC_A_MCS03_MCS00, REG_TX_AGC_A_MCS07_MCS04,
+          REG_TX_AGC_A_MCS11_MCS08, REG_TX_AGC_A_MCS15_MCS12 },
+        { REG_TX_AGC_B_MCS03_MCS00, REG_TX_AGC_B_MCS07_MCS04,
+          REG_TX_AGC_B_MCS11_MCS08, REG_TX_AGC_B_MCS15_MCS12 },
+    };
+    struct rtl_tx_power p;
+
+    for (unsigned path = 0; path < 2; path++) {
+        uint32_t cck3;
+
+        if (rtl_tx_power_8192f(&d->efuse_f, channel, path, &p) != RTL_OK)
+            return;
+        cck3 = (uint32_t)p.cck << 16 | (uint32_t)p.cck << 8 | p.cck;
+        if (path == 0) {
+            w32_mask(d, REG_TX_AGC_A_CCK1_MCS32, 0x00007F00u, p.cck);
+            w32_mask(d, REG_TX_AGC_B_CCK11_A_CCK2_11, 0x7F7F7F00u, cck3);
+        } else {
+            w32_mask(d, REG_TX_AGC_B_CCK1_55_MCS32, 0x7F7F7F00u, cck3);
+            w32_mask(d, REG_TX_AGC_B_CCK11_A_CCK2_11, 0x0000007Fu, p.cck);
+        }
+        for (unsigned i = 0; i < 2; i++)
+            w32_mask(d, ofdm_regs[path][i], 0x7F7F7F7Fu, p.ofdm * 0x01010101u);
+        for (unsigned i = 0; i < 4; i++)
+            w32_mask(d, mcs_regs[path][i], 0x7F7F7F7Fu, p.mcs * 0x01010101u);
+    }
+}
 
 /* rtl8188f_set_tx_power (8188f.c), which the 8188E's fileops name. */
 static void set_tx_power(struct rtl_dev *d, unsigned channel)
@@ -814,6 +1178,10 @@ static void set_tx_power(struct rtl_dev *d, unsigned channel)
     struct rtl_tx_power p;
     uint32_t v32, ofdm, mcs;
 
+    if (is_8192f(d)) {
+        set_tx_power_8192f(d, channel);
+        return;
+    }
     if (rtl_tx_power_8188e(&d->efuse, channel, &p) != RTL_OK)
         return;
 
@@ -847,22 +1215,60 @@ static void lc_calibrate(struct rtl_dev *d)
 
     if (lstf & OFDM_LSTF_MASK) {                   /* continuous TX off */
         w32(d, REG_OFDM1_LSTF, lstf & ~OFDM_LSTF_MASK);
-        rf_amode = rf_read(d, RF6052_REG_AC);
-        rf_write(d, RF6052_REG_AC, (rf_amode & 0x8FFFFu) | 0x10000u);
+        rf_amode = rf_read(d, 0, RF6052_REG_AC);
+        rf_write(d, 0, RF6052_REG_AC, (rf_amode & 0x8FFFFu) | 0x10000u);
     } else {
         w8(d, REG_TXPAUSE, 0xFF);                  /* "block all queues" */
     }
 
-    v32 = rf_read(d, RF6052_REG_MODE_AG);
-    rf_write(d, RF6052_REG_MODE_AG, v32 | 0x08000u);
+    v32 = rf_read(d, 0, RF6052_REG_MODE_AG);
+    rf_write(d, 0, RF6052_REG_MODE_AG, v32 | 0x08000u);
     pause_us(d, 100000);                           /* msleep(100) */
 
     if (lstf & OFDM_LSTF_MASK) {
         w32(d, REG_OFDM1_LSTF, lstf);
-        rf_write(d, RF6052_REG_AC, rf_amode);
+        rf_write(d, 0, RF6052_REG_AC, rf_amode);
     } else {
         w8(d, REG_TXPAUSE, 0x00);
     }
+}
+
+/*
+ * rtl8192f_phy_lc_calibrate (8192f.c) around rtl8188f_phy_lc_calibrate
+ * (8188f.c), which polls for the end rather than sleeping 100 ms.
+ */
+static void lc_calibrate_8192f(struct rtl_dev *d)
+{
+    const uint32_t narrow = BIT(31) | BIT(30);
+    uint32_t noise = r32(d, REG_OFDM0_TX_PSDO_NOISE_WEIGHT);
+    uint32_t saved = noise & narrow, lstf, rf_amode;
+
+    w32(d, REG_OFDM0_TX_PSDO_NOISE_WEIGHT, noise & ~narrow);
+
+    lstf = r32(d, REG_OFDM1_LSTF);
+    if (lstf & OFDM_LSTF_MASK)                     /* continuous TX off */
+        w32(d, REG_OFDM1_LSTF, lstf & ~OFDM_LSTF_MASK);
+    else
+        w8(d, REG_TXPAUSE, 0xFF);
+
+    rf_amode = rf_read(d, 0, RF6052_REG_MODE_AG);
+    rf_write(d, 0, RF6052_REG_MODE_AG, rf_amode | 0x08000u);
+    for (int i = 0; i < 100; i++) {
+        if (!(rf_read(d, 0, RF6052_REG_MODE_AG) & 0x08000u) || d->io_failed)
+            break;
+        pause_us(d, 10000);
+    }
+    rf_write(d, 0, RF6052_REG_MODE_AG, rf_amode);
+
+    if (lstf & OFDM_LSTF_MASK)
+        w32(d, REG_OFDM1_LSTF, lstf);
+    else
+        w8(d, REG_TXPAUSE, 0x00);
+
+    noise = r32(d, REG_OFDM0_TX_PSDO_NOISE_WEIGHT);
+    w32(d, REG_OFDM0_TX_PSDO_NOISE_WEIGHT, (noise & ~narrow) | saved);
+    clear32(d, REG_FPGA0_RF_MODE, FPGA_RF_MODE_OFDM);   /* reset the OFDM state */
+    set32(d, REG_FPGA0_RF_MODE, FPGA_RF_MODE_OFDM);
 }
 
 /*------------------------------------------------------- the bring-up */
@@ -878,7 +1284,27 @@ static void set_retry(struct rtl_dev *d, uint16_t short_retry, uint16_t long_ret
                                        | (long_retry & 0x003F)));
 }
 
-/* rtl8xxxu_init_device, for the 8188E, in its order. */
+/* rtl8xxxu_init_burst: 512-byte bursts and single-packet A-MPDUs. */
+static void init_burst(struct rtl_dev *d)
+{
+    uint8_t v8 = r8(d, REG_RXDMA_PRO);
+
+    v8 &= (uint8_t)~0x3C;                          /* BURST_SIZE 1, BURST_CNT 3 */
+    w8(d, REG_RXDMA_PRO, (uint8_t)(v8 | 1u << 4 | 3u << 2 | BIT(1)));
+    set8(d, REG_HT_SINGLE_AMPDU, HT_SINGLE_AMPDU_ENABLE);
+    w16(d, REG_MAX_AGGR_NUM, 0x1F1F);
+    w8(d, REG_AMPDU_MAX_TIME, 0x5E);
+    w32(d, REG_AGGLEN_LMT, 0xFFFFFFFFu);
+    w8(d, REG_RX_PKT_LIMIT, 0x18);
+    w8(d, REG_PIFS, 0x00);
+    w8(d, REG_FWHW_TXQ_CTRL, FWHW_TXQ_CTRL_AMPDU_RETRY);
+    w32(d, REG_FAST_EDCA_CTRL, 0x03086666u);
+    w8(d, REG_USTIME_TSF, 0x50);
+    w8(d, REG_USTIME_EDCA, 0x50);
+    set8(d, REG_RSV_CTRL, RSV_CTRL_WLOCK_1C | RSV_CTRL_DIS_PRST);  /* no MAC reset by the bus */
+}
+
+/* rtl8xxxu_init_device, for either chip, in its order. */
 static int init_device(struct rtl_dev *d, const uint8_t *file)
 {
     struct rtl_tables t;
@@ -894,7 +1320,9 @@ static int init_device(struct rtl_dev *d, const uint8_t *file)
     v8 = r8(d, REG_CR);
     v16 = r16(d, REG_SYS_CLKR);
     d->mac_was_powered = !(v8 == 0xEA || !(v16 & SYS_CLK_MAC_CLK_ENABLE));
-    r = power_on(d);
+    if (is_8192f(d))                               /* needs_full_init */
+        d->mac_was_powered = false;
+    r = is_8192f(d) ? power_on_8192f(d) : power_on(d);
     if (r != RTL_OK)
         return r;
 
@@ -905,16 +1333,22 @@ static int init_device(struct rtl_dev *d, const uint8_t *file)
     if (r != RTL_OK)
         return r;
 
-    /* No `hw_feature_report` on the 8188E: nothing to request. Linux
-     * retries the download five times on a failed transfer; a USB
+    /* Linux retries the download five times on a failed transfer; a USB
      * transfer that fails here is not one that a retry mends. */
     d->stage = RTL_STAGE_FIRMWARE;
+    if (is_8192f(d))                               /* rtl8xxxu_request_hw_feature */
+        w8(d, REG_C2HEVT_MSG_NORMAL, C2H_HW_FEATURE_DUMP);
     r = download_firmware(d, file);
     if (r != RTL_OK)
         return r;
     r = start_firmware(d);
     if (r != RTL_OK)
         return r;
+    if (is_8192f(d)) {
+        r = dump_hw_feature(d);
+        if (r != RTL_OK)
+            return r;
+    }
 
     d->stage = RTL_STAGE_MAC;
     init_mac(d, &t);
@@ -932,6 +1366,8 @@ static int init_device(struct rtl_dev *d, const uint8_t *file)
         return r;
 
     d->stage = RTL_STAGE_SETUP;
+    if (is_8192f(d))                               /* "Mac APLL Setting" */
+        set16(d, REG_AFE_CTRL4, BIT(4) | BIT(15));
     /* The RF switch control: 0x07000760, as the PHY table already set it. */
     w32(d, REG_FPGA0_XA_RF_SW_CTRL,
         FPGA0_RF_TRSW | FPGA0_RF_TRSWB | FPGA0_RF_ANTSW | FPGA0_RF_ANTSWB
@@ -947,8 +1383,8 @@ static int init_device(struct rtl_dev *d, const uint8_t *file)
         w8(d, REG_TDECTRL + 1, v8);
     }
 
-    /* PBP_PAGE_SIZE_128 for both directions. */
-    w8(d, REG_PBP, (uint8_t)(1u << 0 | 1u << 4));
+    /* PBP_PAGE_SIZE_128 for both directions, or the 8192F's 256. */
+    w8(d, REG_PBP, is_8192f(d) ? 0x22 : 0x11);
 
     if (!d->mac_was_powered) {
         d->stage = RTL_STAGE_LLT;
@@ -957,36 +1393,52 @@ static int init_device(struct rtl_dev *d, const uint8_t *file)
             return r;
         d->stage = RTL_STAGE_SETUP;
 
-        /* rtl8188e_usb_quirks: TX and RX on only now, after the boundary. */
-        v16 = r16(d, REG_CR);
-        w16(d, REG_CR, v16 | CR_MAC_TX_ENABLE | CR_MAC_RX_ENABLE);
-        v32 = r32(d, REG_TXDMA_OFFSET_CHK);        /* rtl8xxxu_gen2_usb_quirks */
-        w32(d, REG_TXDMA_OFFSET_CHK, v32 | TXDMA_OFFSET_DROP_DATA_EN);
-        w8(d, REG_EARLY_MODE_CONTROL_8188E + 3, 0x01);  /* "Pre-TX enable WEP/TKIP" */
+        if (is_8192f(d)) {                         /* rtl8192f_usb_quirks */
+            set32(d, REG_TXDMA_OFFSET_CHK, TXDMA_OFFSET_DROP_DATA_EN);
+            set16(d, REG_CR, CR_MAC_TX_ENABLE | CR_MAC_RX_ENABLE);
+        } else {
+            /* rtl8188e_usb_quirks: TX and RX on only now, after the boundary. */
+            v16 = r16(d, REG_CR);
+            w16(d, REG_CR, v16 | CR_MAC_TX_ENABLE | CR_MAC_RX_ENABLE);
+            v32 = r32(d, REG_TXDMA_OFFSET_CHK);    /* rtl8xxxu_gen2_usb_quirks */
+            w32(d, REG_TXDMA_OFFSET_CHK, v32 | TXDMA_OFFSET_DROP_DATA_EN);
+            w8(d, REG_EARLY_MODE_CONTROL_8188E + 3, 0x01);  /* "Pre-TX enable WEP/TKIP" */
+        }
 
-        /* TX reports: type 1 and the timer's type 2 (`has_tx_report`). */
+        /* TX reports: the timer's type 2, and on the 8188E type 1. */
         v8 = r8(d, REG_TX_REPORT_CTRL);
-        w8(d, REG_TX_REPORT_CTRL, (uint8_t)(v8 | BIT(0) | TX_REPORT_CTRL_TIMER_ENABLE));
+        v8 |= TX_REPORT_CTRL_TIMER_ENABLE | (is_8192f(d) ? 0 : BIT(0));
+        w8(d, REG_TX_REPORT_CTRL, v8);
         w8(d, REG_TX_REPORT_CTRL + 1, 0x02);       /* "MAX RPT MACID" */
         w16(d, REG_TX_REPORT_TIME, 0xCDF0);        /* in 32 us */
         v8 = r8(d, 0xA3);                          /* "tmp ps ?" */
         w8(d, 0xA3, v8 & 0xF8);
+        if (is_8192f(d))
+            w8(d, REG_EARLY_MODE_CONTROL_8710B, 0);
     }
 
     w8(d, REG_RX_DRVINFO_SZ, 4);                   /* the PHY status, in 8 bytes */
 
-    w32(d, REG_HISR0, 0xFFFFFFFFu);
-    w32(d, REG_HIMR0, IMR0_PSTIMEOUT | IMR0_TBDER | IMR0_CPWM | IMR0_CPWM2);
-    w32(d, REG_HIMR1, IMR1_TXERR | IMR1_RXERR | IMR1_TXFOVW | IMR1_RXFOVW);
-    v8 = r8(d, REG_USB_SPECIAL_OPTION);
-    w8(d, REG_USB_SPECIAL_OPTION, v8 | USB_SPEC_INT_BULK_SELECT);
+    if (!is_8192f(d)) {                            /* the 8192F's are left alone */
+        w32(d, REG_HISR0, 0xFFFFFFFFu);
+        w32(d, REG_HIMR0, IMR0_PSTIMEOUT | IMR0_TBDER | IMR0_CPWM | IMR0_CPWM2);
+        w32(d, REG_HIMR1, IMR1_TXERR | IMR1_RXERR | IMR1_TXFOVW | IMR1_RXFOVW);
+        v8 = r8(d, REG_USB_SPECIAL_OPTION);
+        w8(d, REG_USB_SPECIAL_OPTION, v8 | USB_SPEC_INT_BULK_SELECT);
+    }
 
     d->rcr = RCR_ACCEPT_PHYS_MATCH | RCR_ACCEPT_MCAST | RCR_ACCEPT_BCAST
              | RCR_ACCEPT_MGMT_FRAME | RCR_HTC_LOC_CTRL | RCR_APPEND_PHYSTAT
              | RCR_APPEND_ICV | RCR_APPEND_MIC;
     w32(d, REG_RCR, d->rcr);
-    w32(d, REG_MAR, 0xFFFFFFFFu);                  /* every multicast */
-    w32(d, REG_MAR + 4, 0xFFFFFFFFu);
+    if (is_8192f(d)) {                             /* init_reg_rxfltmap */
+        w16(d, REG_RXFLTMAP2, 0xFFFF);             /* every data frame */
+        w16(d, REG_RXFLTMAP1, 0x0400);             /* PS-Poll */
+        w16(d, REG_RXFLTMAP0, 0xFFFF);             /* every management frame */
+    } else {
+        w32(d, REG_MAR, 0xFFFFFFFFu);              /* every multicast */
+        w32(d, REG_MAR + 4, 0xFFFFFFFFu);
+    }
 
     v32 = r32(d, REG_RESPONSE_RATE_SET);
     w32(d, REG_RESPONSE_RATE_SET,
@@ -1015,15 +1467,25 @@ static int init_device(struct rtl_dev *d, const uint8_t *file)
 
     w16(d, REG_BEACON_CTRL, BEACON_DISABLE_TSF_UPDATE | BEACON_DISABLE_TSF_UPDATE << 8);
     w16(d, REG_TBTT_PROHIBIT, 0x6404);
-    w8(d, REG_DRIVER_EARLY_INT, DRIVER_EARLY_INT_TIME);
+    if (!is_8192f(d))                              /* the 8192F's firmware's */
+        w8(d, REG_DRIVER_EARLY_INT, DRIVER_EARLY_INT_TIME);
     w8(d, REG_BEACON_DMA_TIME, BEACON_DMA_ATIME_INT_TIME);
     w16(d, REG_BEACON_TCFG, 0x660F);
 
-    /* No `init_burst`; rtl8188eu_init_aggregation turns aggregation off. */
-    v8 = r8(d, REG_USB_SPECIAL_OPTION);
-    w8(d, REG_USB_SPECIAL_OPTION, v8 & (uint8_t)~USB_SPEC_USB_AGG_ENABLE);
-    v8 = r8(d, REG_TRXDMA_CTRL);
-    w8(d, REG_TRXDMA_CTRL, v8 & (uint8_t)~TRXDMA_CTRL_RXDMA_AGG_EN);
+    if (is_8192f(d)) {
+        init_burst(d);
+        /* rtl8192fu_init_aggregation: aggregation off. */
+        v8 = r8(d, REG_TRXDMA_CTRL);
+        v32 = r32(d, REG_RXDMA_AGG_PG_TH);
+        w8(d, REG_TRXDMA_CTRL, v8 & (uint8_t)~TRXDMA_CTRL_RXDMA_AGG_EN);
+        w32(d, REG_RXDMA_AGG_PG_TH, v32 & ~(RXDMA_USB_AGG_ENABLE | 0xFF0Fu));
+    } else {
+        /* No `init_burst`; rtl8188eu_init_aggregation turns aggregation off. */
+        v8 = r8(d, REG_USB_SPECIAL_OPTION);
+        w8(d, REG_USB_SPECIAL_OPTION, v8 & (uint8_t)~USB_SPEC_USB_AGG_ENABLE);
+        v8 = r8(d, REG_TRXDMA_CTRL);
+        w8(d, REG_TRXDMA_CTRL, v8 & (uint8_t)~TRXDMA_CTRL_RXDMA_AGG_EN);
+    }
 
     w16(d, REG_PKT_VO_VI_LIFE_TIME, 0x0400);       /* 256 ms */
     w16(d, REG_PKT_BE_BK_LIFE_TIME, 0x0400);
@@ -1044,14 +1506,18 @@ static int init_device(struct rtl_dev *d, const uint8_t *file)
     v8 = r8(d, REG_GPIO_MUXCFG);
     w8(d, REG_GPIO_MUXCFG, v8 & (uint8_t)~GPIO_MUXCFG_IO_SEL_ENBT);
 
-    lc_calibrate(d);
-    /* rtl8188eu_phy_iq_calibrate is not done yet (`docs/wifi.md` W7): the
+    if (is_8192f(d))
+        lc_calibrate_8192f(d);
+    else
+        lc_calibrate(d);
+    /* The chip's phy_iq_calibrate is not done yet (`docs/wifi.md` W7): the
      * radio works uncalibrated, with a worse signal, until it is. */
 
-    rf_write(d, RF6052_REG_T_METER_8723B, 0x37CF8);  /* the thermal meter on */
+    rf_write(d, 0, RF6052_REG_T_METER_8723B, 0x37CF8);  /* the thermal meter on */
 
     w8(d, REG_NAV_UPPER, (uint8_t)((30000 + NAV_UPPER_UNIT - 1) / NAV_UPPER_UNIT));
-    w8(d, REG_USB_HRPWM, 0x00);
+    if (!is_8192f(d))
+        w8(d, REG_USB_HRPWM, 0x00);
 
     v32 = r32(d, REG_FWHW_TXQ_CTRL);               /* ACK for management frames */
     w32(d, REG_FWHW_TXQ_CTRL, v32 | FWHW_TXQ_CTRL_XMIT_MGMT_ACK);
@@ -1101,11 +1567,14 @@ static int start(struct rtl_dev *d, const uint8_t *fw, size_t fw_bytes)
         return r;
 
     d->stage = RTL_STAGE_START;
-    /* rtl8xxxu_start: rtl8188e_enable_rf (8188e.c) ... */
+    /* rtl8xxxu_start: the chip's enable_rf ... */
     w8(d, REG_RF_CTRL, RF_ENABLE | RF_RSTB | RF_SDMRSTB);
     v32 = r32(d, REG_OFDM0_TRX_PATH_ENABLE);
     v32 &= ~(OFDM_RF_PATH_RX_MASK | OFDM_RF_PATH_TX_MASK);
-    w32(d, REG_OFDM0_TRX_PATH_ENABLE, v32 | OFDM_RF_PATH_RX_A | OFDM_RF_PATH_TX_A);
+    v32 |= OFDM_RF_PATH_RX_A | OFDM_RF_PATH_TX_A;
+    if (is_8192f(d))                               /* rtl8192f_enable_rf */
+        v32 |= OFDM_RF_PATH_RX_B | OFDM_RF_PATH_TX_B;
+    w32(d, REG_OFDM0_TRX_PATH_ENABLE, v32);
     w8(d, REG_TXPAUSE, 0x00);
     /* ... "Accept all data and mgmt frames", and the initial gain. */
     w16(d, REG_RXFLTMAP2, 0xFFFF);
@@ -1140,6 +1609,71 @@ static int running(struct rtl_dev *d)
     return RTL_OK;
 }
 
+/* rtl8192f_revise_cck_tx_psf (8192f.c): CCK's transmit filter, with
+ * special values for channels 13 and 14. */
+static void revise_cck_tx_psf(struct rtl_dev *d, unsigned channel)
+{
+    w32(d, REG_CCK0_TX_FILTER1, channel == 13 ? 0xF8FE0001u : 0xE82C0001u);
+    w32(d, REG_CCK0_TX_FILTER2, channel == 14 ? 0x0000B81Cu : 0x64B80C1Cu);
+    w16(d, REG_CCK0_DEBUG_PORT, channel == 14 ? 0x0000 : 0x8810);
+    w32(d, REG_CCK0_TX_FILTER3, channel == 14 ? 0x00003667u : 0x01235667u);
+}
+
+/* rtl8192fu_config_kfree (8192f.c): each path's power trim for the
+ * channel's third of the band, from the efuse bytes read at probe. */
+static void config_kfree(struct rtl_dev *d, unsigned channel)
+{
+    unsigned idx = channel <= 3 ? 0 : channel <= 9 ? 1 : 2;
+
+    if (!d->has_kfree)
+        return;
+    for (unsigned path = 0; path < 2; path++) {
+        uint8_t gain = path == 0 ? d->kfree[idx] & 0x0F : d->kfree[idx] >> 4;
+
+        rf_mask(d, path, RF6052_REG_UNKNOWN_55, BIT(5), 1);   /* 55[19:14] */
+        rf_mask(d, path, RF6052_REG_GAIN_CTRL, BIT(18), 1);   /* 0.5 dB steps */
+        rf_mask(d, path, RF6052_REG_GAIN_CCA, BIT(7), 1);     /* debug mode in */
+        rf_mask(d, path, RF6052_REG_WE_LUT, BIT(7), 1);       /* write enable */
+        rf_mask(d, path, RF6052_REG_TXPA_G3, 0x70000u, idx * 2);
+        rf_mask(d, path, RF6052_REG_TXPA_G3, 0x3Fu, gain);
+        rf_mask(d, path, RF6052_REG_TXPA_G3, 0x70000u, idx * 2 + 1);
+        rf_mask(d, path, RF6052_REG_TXPA_G3, 0x3Fu, gain);
+        rf_mask(d, path, RF6052_REG_GAIN_CCA, BIT(7), 0);     /* debug mode out */
+        rf_mask(d, path, RF6052_REG_WE_LUT, BIT(7), 0);
+    }
+}
+
+/* rtl8192fu_config_channel (8192f.c), at 20 MHz. */
+static void config_channel_8192f(struct rtl_dev *d, unsigned channel)
+{
+    uint32_t v32 = rf_read(d, 0, RF6052_REG_MODE_AG);
+
+    revise_cck_tx_psf(d, channel);
+    v32 &= ~(BIT(18) | BIT(17));                   /* the 2.4 GHz band */
+    v32 = field(v32, 0xFFu, channel);
+    rf_write(d, 0, RF6052_REG_MODE_AG, v32);
+    rf_write(d, 1, RF6052_REG_MODE_AG, v32);
+    config_kfree(d, channel);
+
+    w8(d, REG_DATA_SUBCHANNEL, 0);
+    clear32(d, REG_OFDM0_TX_PSDO_NOISE_WEIGHT, BIT(31) | BIT(30));  /* small BW */
+    w32_mask(d, REG_FPGA0_RF_MODE, FPGA_RF_MODE, 0);
+    w32_mask(d, REG_FPGA1_RF_MODE, FPGA_RF_MODE, 0);
+    w32_mask(d, REG_FPGA0_RF_MODE, 0x700u, 4);     /* ADC clock 160 MHz */
+    w32_mask(d, REG_FPGA0_RF_MODE, 0x3000u, 2);    /* DAC clock 80 MHz */
+    w32_mask(d, REG_ANTDIV_PARA1, BIT(27) | BIT(26), 2);   /* ADC buffer clock */
+    set32(d, REG_FPGA0_RF_MODE, FPGA_RF_MODE_CCK);
+
+    v32 = rf_read(d, 0, RF6052_REG_MODE_AG);       /* the RF's 20 MHz */
+    v32 = (v32 & ~MODE_AG_BW_MASK) | MODE_AG_BW_MASK;
+    rf_write(d, 0, RF6052_REG_MODE_AG, v32);
+    rf_write(d, 1, RF6052_REG_MODE_AG, v32);
+
+    w32_mask(d, REG_TAP_UPD_97F, BIT(21) | BIT(20), 2);    /* RX DFIR */
+    w32_mask(d, REG_DOWNSAM_FACTOR, BIT(29) | BIT(28), 2);
+    w32_mask(d, REG_RX_DFIR_MOD_97F, 0x1FFu, 0x1A3);
+}
+
 int rtl_dev_tune(struct rtl_dev *d, unsigned channel)
 {
     uint8_t opmode;
@@ -1152,6 +1686,14 @@ int rtl_dev_tune(struct rtl_dev *d, unsigned channel)
 
     set_tx_power(d, channel);
 
+    if (is_8192f(d)) {
+        config_channel_8192f(d, channel);
+        if (d->io_failed)
+            return RTL_ERR_SHORT;
+        d->channel = channel;
+        return RTL_OK;
+    }
+
     /* rtl8188eu_config_channel (8188e.c), NL80211_CHAN_WIDTH_20 */
     opmode = r8(d, REG_BW_OPMODE);
     (void)r32(d, REG_RESPONSE_RATE_SET);           /* read as Linux does; used at 40 MHz */
@@ -1161,10 +1703,10 @@ int rtl_dev_tune(struct rtl_dev *d, unsigned channel)
     v32 = r32(d, REG_FPGA1_RF_MODE);
     w32(d, REG_FPGA1_RF_MODE, v32 & ~FPGA_RF_MODE);
 
-    v32 = rf_read(d, RF6052_REG_MODE_AG);
-    rf_write(d, RF6052_REG_MODE_AG, rtl_rf_channel(v32, channel));
-    v32 = rf_read(d, RF6052_REG_MODE_AG);
-    rf_write(d, RF6052_REG_MODE_AG, rtl_rf_bw20(v32));
+    v32 = rf_read(d, 0, RF6052_REG_MODE_AG);
+    rf_write(d, 0, RF6052_REG_MODE_AG, rtl_rf_channel(v32, channel));
+    v32 = rf_read(d, 0, RF6052_REG_MODE_AG);
+    rf_write(d, 0, RF6052_REG_MODE_AG, rtl_rf_bw20(v32));
 
     if (d->io_failed)
         return RTL_ERR_SHORT;
@@ -1213,6 +1755,19 @@ static int report_connect(struct rtl_dev *d, bool connect)
     return h2c(d, cmd, 4);                         /* sizeof media_status_rpt */
 }
 
+/*
+ * rtl8xxxu_gen2_update_rate_mask, which the 8192F's fileops name: macid
+ * 0's rates for the firmware's own rate adaptation. 0xFFF is every 11b
+ * and 11g rate; HT's are added with HT.
+ */
+static int update_rate_mask(struct rtl_dev *d, uint32_t ramask)
+{
+    uint8_t cmd[8] = { H2C_8723B_MACID_CFG_RAID, 0, 0, 0 };   /* macid, rateid, 20 MHz */
+
+    put_le32(cmd + 4, ramask);
+    return h2c(d, cmd, sizeof(cmd));
+}
+
 int rtl_dev_join(struct rtl_dev *d, const uint8_t bssid[6], uint16_t aid)
 {
     uint8_t v8;
@@ -1227,6 +1782,8 @@ int rtl_dev_join(struct rtl_dev *d, const uint8_t bssid[6], uint16_t aid)
     w8(d, REG_MSR, (uint8_t)((v8 & 0x0C) | MSR_LINKTYPE_STATION));
     /* The 8188E's rate mask goes to its software rate adaptation, which is
      * not here yet: frames go at the rate the caller puts in `opts`. */
+    if (is_8192f(d) && update_rate_mask(d, 0xFFF) != RTL_OK)
+        return RTL_ERR_SHORT;
     w8(d, REG_BCN_MAX_ERR, 0xFF);
     stop_tx_beacon(d);
     w16(d, REG_BCN_PSR_RPT, (uint16_t)(0xC000 | (aid & 0x3FFF)));   /* "joinbss" */
@@ -1399,6 +1956,65 @@ static void firmware_self_reset(struct rtl_dev *d)
     }
 }
 
+/* Forgets everything about a running radio. */
+static void stopped(struct rtl_dev *d)
+{
+    d->stage = RTL_STAGE_NONE;
+    d->joined = false;
+    d->channel = 0;
+    d->cam_used = 0;
+}
+
+/*
+ * rtl8192f_disable_rf, then rtl8192fu_power_off with its active_to_lps,
+ * active_to_emu and emu_to_disabled (8192f.c). The receive FIFO is not
+ * waited for, as on the 8188E: nothing is receiving by now.
+ */
+static void stop_8192f(struct rtl_dev *d)
+{
+    uint16_t v16;
+    int retry = 100;
+
+    clear32(d, REG_OFDM0_TRX_PATH_ENABLE, OFDM_RF_PATH_TX_MASK);
+    rf_write(d, 0, RF6052_REG_AC, 0);
+
+    clear8(d, REG_TX_REPORT_CTRL, TX_REPORT_CTRL_TIMER_ENABLE);
+    w8(d, REG_CR, 0x00);                           /* receiving stops */
+
+    w8(d, REG_TXPAUSE, 0xFF);                      /* active_to_lps */
+    do {
+        if (r32(d, REG_SCH_TX_CMD) == 0 || d->io_failed)
+            break;
+        pause_us(d, 10);
+    } while (retry--);
+    clear8(d, REG_SYS_FUNC, SYS_FUNC_BBRSTB);
+    pause_us(d, 2);
+    clear8(d, REG_SYS_FUNC, SYS_FUNC_BB_GLB_RSTN);
+    v16 = r16(d, REG_CR);
+    v16 = (uint16_t)((v16 & 0xFF00) | CR_HCI_RXDMA_ENABLE | CR_HCI_TXDMA_ENABLE);
+    w16(d, REG_CR, v16 & (uint16_t)~CR_SECURITY_ENABLE);
+    set8(d, REG_DUAL_TSF_RST, DUAL_TSF_TX_OK);
+
+    if (r8(d, REG_MCU_FW_DL) & MCU_FW_RAM_SEL)
+        firmware_self_reset(d);
+    clear16(d, REG_SYS_FUNC, SYS_FUNC_CPU_ENABLE);
+    w8(d, REG_MCU_FW_DL, 0x00);
+
+    clear8(d, REG_SYS_FUNC, SYS_FUNC_BBRSTB);      /* active_to_emu */
+    clear16(d, REG_GPIO_INTM, GPIO_INTM_EDGE_TRIG_IRQ);
+    set32(d, REG_APS_FSMCO, APS_FSMCO_WLON_RESET);
+    set16(d, REG_APS_FSMCO, APS_FSMCO_MAC_OFF);
+    if (poll_fsmco(d, APS_FSMCO_MAC_OFF, 0) == RTL_OK) {
+        set8(d, REG_SYS_ISO_CTRL, SYS_ISO_ANALOG_IPS);
+        clear8(d, REG_LDOA15_CTRL, LDOA15_ENABLE);
+    }
+
+    w8(d, REG_APS_FSMCO + 3, 0x20);                /* emu_to_disabled */
+    v16 = r16(d, REG_APS_FSMCO);
+    w16(d, REG_APS_FSMCO, (uint16_t)((v16 & ~APS_FSMCO_PCIE) | APS_FSMCO_HW_SUSPEND));
+    set32(d, REG_GPIO_INTM, BIT(16));              /* GPIO9 wakes it */
+}
+
 void rtl_dev_stop(struct rtl_dev *d)
 {
     uint8_t v8;
@@ -1409,11 +2025,16 @@ void rtl_dev_stop(struct rtl_dev *d)
     w8(d, REG_TXPAUSE, 0xFF);
     w16(d, REG_RXFLTMAP0, 0x0000);
     w16(d, REG_RXFLTMAP2, 0x0000);
+    if (is_8192f(d)) {
+        stop_8192f(d);
+        stopped(d);
+        return;
+    }
     /* ... and rtl8188e_disable_rf (8188e.c), whose active_to_emu is the
      * same three writes power-off makes again below. */
     v32 = r32(d, REG_OFDM0_TRX_PATH_ENABLE);
     w32(d, REG_OFDM0_TRX_PATH_ENABLE, v32 & ~OFDM_RF_PATH_TX_MASK);
-    rf_write(d, RF6052_REG_AC, 0);
+    rf_write(d, 0, RF6052_REG_AC, 0);
     v8 = r8(d, REG_RF_CTRL);
     w8(d, REG_RF_CTRL, v8 & (uint8_t)~RF_ENABLE);
     v8 = r8(d, REG_LPLDO_CTRL);
@@ -1469,11 +2090,7 @@ void rtl_dev_stop(struct rtl_dev *d)
     w32(d, REG_PAD_CTRL1, 0x00080808u);            /* LNA, TRSW, EX_PA as outputs */
     w8(d, REG_RSV_CTRL, 0x00);
     w32(d, REG_GPIO_MUXCFG, 0x00000000u);
-
-    d->stage = RTL_STAGE_NONE;
-    d->joined = false;
-    d->channel = 0;
-    d->cam_used = 0;
+    stopped(d);
 }
 
 /*----------------------------------------------------------- in steps */

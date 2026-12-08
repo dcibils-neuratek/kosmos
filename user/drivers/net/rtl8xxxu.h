@@ -103,6 +103,9 @@ struct rtl_dev {
     struct rtl_chip_info info;
     struct rtl_queue_plan queues;
     struct rtl_efuse_8188e efuse;
+    struct rtl_efuse_8192f efuse_f;    /* the 8192F's, in place of `efuse` */
+    uint8_t  kfree[3];          /* the 8192F's TX gain trim per channel group */
+    bool     has_kfree;         /* the efuse holds one */
     struct rtl_firmware fw;
     uint8_t  mac[6];            /* the efuse's: the station's address */
     uint8_t  chip_cut;          /* REG_SYS_CFG's chip version */

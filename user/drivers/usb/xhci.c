@@ -8905,6 +8905,13 @@ static bool use_wifi(struct controller *c, struct device *d,
     usb_decode_vendor_bulk(config, total, &eps);
 
     if (!eps.ok) {
+        about(line, c);
+        say_text(line, " port ");
+        say_dec(line, d->port);
+        say_text(line, ": rtl8xxxu: a Realtek ");
+        say_text(line, info.name);
+        say_text(line, " without a vendor interface (FF FF FF) in its first configuration");
+        say_send(console, line);
         return false;
     }
 
@@ -10026,14 +10033,15 @@ static void use_device(struct controller *c, struct device *d,
             first = found;
         }
 
-        if (usable(found.kind)) {
-            break;
-        }
-
         /* A Realtek Wi-Fi chip (`docs/wifi.md` W7): by its USB id, which
-         * no other kind here answers to, and its FFh interface. */
+         * no other kind here answers to, and its FFh interface. Asked
+         * first, as a chip may keep its driver disc's storage beside it. */
         if (use_wifi(c, d, d->buffer, total, line)) {
             return;
+        }
+
+        if (usable(found.kind)) {
+            break;
         }
 
         usb_decode_ecm(d->buffer, total, &ecm);

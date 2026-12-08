@@ -1,4 +1,6 @@
-0.12.316  8 December 2026
+0.12.317  8 December 2026
+inside Wi-Fi: The RTL8192FU dongle starts
+    Realtek's RTL8192FU USB dongle is now driven like the RTL8188EU: it powers up, loads its firmware, sets up both radio paths, tunes and joins. It has been proved against a model of the chip; a real dongle on the M700 comes next.
 
 0.12.315  8 December 2026
 inside Wi-Fi: Data over the Intel radio

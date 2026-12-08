@@ -499,6 +499,35 @@ the driver translates, so `station.c` does not change:
   `wifi scan` hears the three networks through one-channel scans.
   W8f's join uses the same air.
 
+## W7b: the RTL8192FU (0.12.317)
+
+The dongle Diego plugged into the M700 on 8 December is an RTL8192FU,
+`0bda:f192`. It arrives as a driver CD, `0bda:a192`, and switches itself
+about ten seconds later. `rtl8xxxu.c` brings it up beside the 8188E in
+Linux's order, each difference named by the function in `8192f.c` it
+follows:
+
+- **Two radio paths.** `rf_read`, `rf_write` and `rf_mask` take a path,
+  and `RF_PATH` holds each path's baseband registers. The read edge is
+  always path A's, as Linux's is.
+- **The efuse.** Wi-Fi's half selected in `REG_EFUSE_TEST` first; the MAC
+  at 0x107, each path's power at 0x10 and 0x3A, the crystal at 0xB9. The
+  kfree bytes at 0x1EA to 0x1EE are read once at probe, while the efuse
+  is open, where Linux reads them on every channel change.
+- **Power.** `rtl8192fu_power_on`'s disabled-to-emu and emu-to-active,
+  and `power_off`'s way back at stop.
+- **The firmware.** The hardware report asked before the download and
+  waited for after it, HMTFR cleared, and `reset_8051`'s own sequence.
+- **Setup.** The page table filled by the chip, 256-byte pages,
+  `TRXDMA_CTRL` written 32 bits wide, `init_burst` and aggregation off,
+  filter maps in place of the multicast registers, and no interrupts.
+- **The channel.** The CCK filter, both paths' channel and 20 MHz, the
+  clocks and DFIR, and the kfree trim for the channel's third of the band.
+- **Joining.** Macid 0's rates go to the firmware, which adapts the rate
+  itself: 0xFFF, every 11b and 11g rate until HT arrives.
+
+IQ calibration is left out, as on the 8188E.
+
 ## The permanent tests
 
 - `tools/test_wpa.c`: the cryptography against the published vectors.

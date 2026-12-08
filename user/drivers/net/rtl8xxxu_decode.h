@@ -413,6 +413,22 @@ struct rtl_efuse_8188e {
 int rtl_efuse_parse_8188e(const uint8_t map[RTL_EFUSE_MAP_BYTES],
                           struct rtl_efuse_8188e *out);
 
+/* What the 8192F's map says (`struct rtl8192fu_efuse`,
+ * `rtl8192fu_parse_efuse`), per path where it has two. */
+struct rtl_efuse_8192f {
+    uint8_t mac[6];             /* mac_addr, 0x107 */
+    uint8_t cck_base[2][6];
+    uint8_t ht40_base[2][5];
+    int8_t  ofdm_diff[2];       /* added to ht40_base for OFDM */
+    int8_t  ht20_diff[2];       /* added to ht40_base for HT20 */
+    uint8_t crystal_cap;        /* xtal_k & 0x3F, 0xB9 */
+    uint8_t rfe_type;           /* rfe_option & 0x1F, 0xCA */
+};
+
+/* RTL_ERR_SIGNATURE unless rtl_id is 0x8129. */
+int rtl_efuse_parse_8192f(const uint8_t map[RTL_EFUSE_MAP_BYTES],
+                          struct rtl_efuse_8192f *out);
+
 /*--------------------------------------------------- the radio's registers */
 
 /*
@@ -449,6 +465,11 @@ struct rtl_tx_power {
 
 int rtl_tx_power_8188e(const struct rtl_efuse_8188e *e, unsigned channel,
                        struct rtl_tx_power *out);
+
+/* The same for one of the 8192F's two paths (`rtl8192f_set_tx_power`),
+ * with each path's OFDM and HT20 difference added. */
+int rtl_tx_power_8192f(const struct rtl_efuse_8192f *e, unsigned channel,
+                       unsigned path, struct rtl_tx_power *out);
 
 /*----------------------------------------------- the transmit page table */
 
@@ -516,17 +537,17 @@ struct rtl_reg32 { uint16_t reg; uint32_t val; };
 struct rtl_rfreg { uint8_t  reg; uint32_t val; };
 
 /*
- * What a chip's MAC, baseband and radio are set to before anything else,
- * as Linux carries them for the 8188E (`rtl8188e_mac_init_table`,
- * `rtl8188eu_phy_init_table`, `rtl8188e_agc_table`,
- * `rtl8188eu_radioa_init_table`), without their end markers. False for a
- * chip whose tables this file does not carry yet: the 8192F.
+ * What a chip's MAC, baseband and radios are set to before anything else,
+ * as Linux carries them in `8188e.c` and `8192f.c`, without their end
+ * markers. `radio_b` is the second path's, on the 8192F only. False for a
+ * chip with no tables here.
  */
 struct rtl_tables {
-    const struct rtl_reg8  *mac;   size_t mac_count;
-    const struct rtl_reg32 *phy;   size_t phy_count;
-    const struct rtl_reg32 *agc;   size_t agc_count;
-    const struct rtl_rfreg *radio; size_t radio_count;
+    const struct rtl_reg8  *mac;     size_t mac_count;
+    const struct rtl_reg32 *phy;     size_t phy_count;
+    const struct rtl_reg32 *agc;     size_t agc_count;
+    const struct rtl_rfreg *radio;   size_t radio_count;
+    const struct rtl_rfreg *radio_b; size_t radio_b_count;
 };
 
 bool rtl_init_tables(enum rtl_chip chip, struct rtl_tables *out);

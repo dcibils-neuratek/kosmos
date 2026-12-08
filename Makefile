@@ -2539,7 +2539,8 @@ $(HOSTDIR)/test_tg3decode: tools/test_tg3decode.c user/drivers/net/tg3_decode.c 
 # the RTL8192FU and RTL8188EUS, held on the host before the dongle meets them.
 $(HOSTDIR)/test_rtl8xxxu: tools/test_rtl8xxxu.c user/drivers/net/rtl8xxxu_decode.c \
                           user/drivers/net/rtl8xxxu_decode.h user/drivers/net/rtl8xxxu.c \
-                          user/drivers/net/rtl8xxxu.h assets/firmware/rtlwifi/rtl8188eufw.bin
+                          user/drivers/net/rtl8xxxu.h assets/firmware/rtlwifi/rtl8188eufw.bin \
+                          assets/firmware/rtlwifi/rtl8192fufw.bin
 	@mkdir -p $(dir $@)
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -Iuser/drivers/net -o $@ \
 	        tools/test_rtl8xxxu.c user/drivers/net/rtl8xxxu_decode.c user/drivers/net/rtl8xxxu.c

@@ -935,8 +935,13 @@ static struct chip {
     size_t   fw_written;            /* bytes that reached the firmware's RAM */
     unsigned fw_blocks;             /* control writes to it */
     unsigned fw_largest;
+    uint16_t fw_base;               /* its 4 KB window: 0x1000, the 8192F's 0x4000 */
     uint32_t rf[256];
     uint8_t  rf_latched;
+    uint32_t rf_b[256];             /* the 8192F's path B */
+    uint8_t  rf_b_latched;
+    uint32_t lssi_b[1024];
+    unsigned lssi_b_count;
     uint32_t lssi[1024];            /* every LSSI word, in order */
     unsigned lssi_count;
     uint8_t  llt[256];
@@ -950,6 +955,9 @@ static struct chip {
     bool     no_power;
     bool     no_csum;
     bool     no_start;
+    bool     no_feature;            /* the 8192F's hardware report never comes */
+    bool     no_auto_llt;           /* its page table never fills itself */
+    bool     lc_polled;             /* the 8192F polls LC's end; the 8188E sleeps */
     unsigned long paused;
     uint64_t clock;                 /* microseconds, the bus's `now_us` */
     unsigned us_per_transfer;       /* what each transfer takes; 125 */
@@ -970,6 +978,7 @@ static void chip_reset(void)
 {
     memset(&chip, 0, sizeof(chip));
     chip.us_per_transfer = 125;     /* a high-speed control transfer, about */
+    chip.fw_base = 0x1000;
     /* SYS_CFG: chip version 2 (cut C), TSMC; 0xA9C with CCK's new AGC. */
     chip.reg[0xF1] = 0x20;
     chip.reg[0xA9E] = 0x02;
@@ -1006,6 +1015,13 @@ static int chip_read(void *ctx, uint16_t addr, uint8_t *buf, unsigned len)
             chip.reg[0x8B8 + i] = (uint8_t)(v >> (8 * i));
         }
     }
+    if (covers(addr, len, 0x8A4) || covers(addr, len, 0x8BC)) {
+        uint32_t v = chip.rf_b[chip.rf_b_latched];
+        for (int i = 0; i < 4; i++) {
+            chip.reg[0x8A4 + i] = (uint8_t)(v >> (8 * i));
+            chip.reg[0x8BC + i] = (uint8_t)(v >> (8 * i));
+        }
+    }
     memcpy(buf, chip.reg + addr, len);
     return 0;
 }
@@ -1039,10 +1055,10 @@ static int chip_write(void *ctx, uint16_t addr, const uint8_t *buf, unsigned len
         return -1;
     chip_wrote(addr, len, buf);
 
-    /* The firmware's RAM, 4 KB a page at 0x1000, while downloading. */
-    if (addr >= 0x1000 && addr + len <= 0x2000) {
+    /* The firmware's RAM, 4 KB a page at its window, while downloading. */
+    if (addr >= chip.fw_base && addr + len <= chip.fw_base + 0x1000u) {
         if (chip.reg[0x80] & 0x01) {
-            size_t at = (size_t)(chip.reg[0x82] & 7) * 4096 + (addr - 0x1000);
+            size_t at = (size_t)(chip.reg[0x82] & 7) * 4096 + (addr - chip.fw_base);
             memcpy(chip.fw_ram + at, buf, len);
             chip.fw_written += len;
             chip.fw_blocks++;
@@ -1051,11 +1067,20 @@ static int chip_write(void *ctx, uint16_t addr, const uint8_t *buf, unsigned len
         }
         return 0;
     }
-    memcpy(chip.reg + addr, buf, len);
+    if (covers(addr, len, 0x1CC)) {                 /* HMTFR: a 1 frees a mailbox */
+        uint8_t old = chip.reg[0x1CC];
+        memcpy(chip.reg + addr, buf, len);
+        chip.reg[0x1CC] = (uint8_t)(old & ~buf[0x1CC - addr]);
+    } else {
+        memcpy(chip.reg + addr, buf, len);
+    }
 
-    /* MAC enable is asked by setting it, done when it reads back 0. */
+    /* MAC enable and MAC off are asked by setting them, done when they
+     * read back 0; so is the 8192F's automatic page table. */
     if (covers(addr, len, 0x05))
-        chip.reg[0x05] &= (uint8_t)~0x01;
+        chip.reg[0x05] &= (uint8_t)~0x03;
+    if (covers(addr, len, 0x226) && !chip.no_auto_llt)
+        chip.reg[0x226] &= (uint8_t)~0x01;
 
     /* The efuse: bit 31 cleared asks for the byte at bits 8-17. */
     if (covers(addr, len, 0x33) && !(chip.reg[0x33] & 0x80)) {
@@ -1081,8 +1106,11 @@ static int chip_write(void *ctx, uint16_t addr, const uint8_t *buf, unsigned len
         uint16_t func = reg16(0x02);
         if (chip.fw_ready_armed && (old_func & 0x400) && !(func & 0x400))
             chip.cpu_was_off = true;
-        if (chip.fw_ready_armed && chip.cpu_was_off && (func & 0x400) && !chip.no_start)
+        if (chip.fw_ready_armed && chip.cpu_was_off && (func & 0x400) && !chip.no_start) {
             chip.reg[0x80] |= 0x40 | 0x80;          /* WINT_INIT_READY, RAM_SEL */
+            if (chip.reg[0x1A0] == 0xFD && !chip.no_feature)
+                chip.reg[0x1A0] = 0x19;             /* C2H_HW_FEATURE_REPORT */
+        }
     }
 
     /* The page table takes an entry at once. */
@@ -1095,18 +1123,31 @@ static int chip_write(void *ctx, uint16_t addr, const uint8_t *buf, unsigned len
         chip.reg[0x1E3] &= 0x3F;
     }
 
-    /* The radio: LSSI writes a register, HSSI's read edge latches one. */
+    /* The radio: LSSI writes a register, HSSI's read edge on path A
+     * latches one on both paths. Where the driver polls for LC
+     * calibration's end, it ends at once: bit 15 of 0x18 is not kept. */
     if (addr == 0x840 && len == 4) {
         uint32_t w = reg32(0x840);
         uint8_t r = (uint8_t)(w >> 20);
         chip.rf[r] = w & 0xFFFFF;
+        if (r == 0x18 && chip.lc_polled)
+            chip.rf[r] &= ~0x8000u;
         if (chip.lssi_count < 1024)
             chip.lssi[chip.lssi_count++] = w;
     }
+    if (addr == 0x844 && len == 4) {
+        uint32_t w = reg32(0x844);
+        uint8_t r = (uint8_t)(w >> 20);
+        chip.rf_b[r] = w & 0xFFFFF & (r == 0x18 && chip.lc_polled ? ~0x8000u : ~0u);
+        if (chip.lssi_b_count < 1024)
+            chip.lssi_b[chip.lssi_b_count++] = w;
+    }
     if (addr == 0x824 && len == 4) {
         uint32_t w = reg32(0x824);
-        if (!(old_hssi & 0x80000000u) && (w & 0x80000000u))
+        if (!(old_hssi & 0x80000000u) && (w & 0x80000000u)) {
             chip.rf_latched = (uint8_t)(w >> 23);
+            chip.rf_b_latched = (uint8_t)(reg32(0x82C) >> 23);
+        }
     }
     return 0;
 }
@@ -1374,7 +1415,8 @@ static void test_pieces(void)
     check(t.radio_count == 95 && table_hash(t.radio, t.radio_count, 20) == 0x649A9F5Cu,
           "radio table: 95 entries, as Linux's");
     check(t.radio[36].reg == 0x52 && t.radio[36].val == 0x7E49D, "radio 0x52 is USB's 0x7E49D");
-    check(!rtl_init_tables(RTL_CHIP_8192F, &t), "no 8192F tables yet");
+    check(rtl_init_tables(RTL_CHIP_8192F, &t) && t.radio_b != NULL && t.radio_b_count > 0,
+          "8192F has tables, path B's among them");
 
     check(rtl_lssi_word(0x18, 0xFFF407) == 0x018FF407u, "LSSI: register 0x18, 20 bits of value");
     check(rtl_rf_channel(0xF407, 11) == 0xF40B, "MODE_AG: channel field replaced");
@@ -1998,6 +2040,233 @@ static void test_join_steps(void)
     }
 }
 
+/*------------------------------------------------------- the RTL8192FU */
+
+#define FW_8192F_PATH "assets/firmware/rtlwifi/rtl8192fufw.bin"
+static const uint8_t MAC_8192F[6] = { 0x00, 0xE0, 0x4C, 0x92, 0xF1, 0x01 };
+
+static uint8_t *fw_f;
+static size_t fw_f_bytes;
+
+static bool load_firmware_8192f(void)
+{
+    FILE *f = fopen(FW_8192F_PATH, "rb");
+
+    if (f == NULL)
+        return false;
+    fw_f = malloc(64 * 1024);
+    fw_f_bytes = fw_f != NULL ? fread(fw_f, 1, 64 * 1024, f) : 0;
+    fclose(f);
+    return fw_f_bytes == FW_8192F_BYTES;
+}
+
+/* A physical efuse log holding `map`: every word that is not 0xFFFF, a
+ * section at a time, extended headers from section 15. */
+static unsigned efuse_encode(const uint8_t *map, unsigned map_bytes, uint8_t *p)
+{
+    unsigned n = 0;
+
+    for (unsigned sec = 0; sec * 8 < map_bytes; sec++) {
+        uint8_t absent = 0;
+        for (unsigned w = 0; w < 4; w++)
+            if (map[sec * 8 + w * 2] == 0xFF && map[sec * 8 + w * 2 + 1] == 0xFF)
+                absent |= (uint8_t)(1u << w);
+        if (absent == 0x0F)
+            continue;
+        if (sec < 15) {
+            p[n++] = (uint8_t)(sec << 4 | absent);
+        } else {
+            p[n++] = (uint8_t)((sec & 7) << 5 | 0x0F);
+            p[n++] = (uint8_t)((sec >> 3) << 4 | absent);
+        }
+        for (unsigned w = 0; w < 4; w++)
+            if (!(absent & (1u << w))) {
+                p[n++] = map[sec * 8 + w * 2];
+                p[n++] = map[sec * 8 + w * 2 + 1];
+            }
+    }
+    p[n++] = 0xFF;
+    return n;
+}
+
+/*
+ * The 8192F's map, as `struct rtl8192fu_efuse` lays it out: path A's power
+ * at 0x10 (CCK 0x20-0x25, HT40 0x30-0x34, A's HT20 difference +2 in the
+ * high nibble of 0x1B), path B's at 0x3A (CCK 0x28-0x2D, HT40 0x38-0x3C,
+ * HT20 -1 and OFDM +1 in the low nibbles of 0x46 and 0x47), the crystal at
+ * 0xB9, RFE type 5 at 0xCA and the MAC at 0x107. The kfree bytes sit in
+ * the physical efuse at 0x1EA-0x1EE, A's in the low nibble.
+ */
+static void chip_8192f(void)
+{
+    uint8_t map[0x110];
+
+    chip_reset();
+    chip.fw_base = 0x4000;
+    chip.lc_polled = true;
+    memset(map, 0xFF, sizeof(map));
+    map[0] = 0x29; map[1] = 0x81;
+    for (unsigned i = 0; i < 6; i++) {
+        map[0x10 + i] = (uint8_t)(0x20 + i);
+        map[0x3A + i] = (uint8_t)(0x28 + i);
+    }
+    for (unsigned i = 0; i < 5; i++) {
+        map[0x16 + i] = (uint8_t)(0x30 + i);
+        map[0x40 + i] = (uint8_t)(0x38 + i);
+    }
+    map[0x1B] = 0x20;
+    map[0x46] = 0x0F;
+    map[0x47] = 0x01;
+    map[0xB9] = 0xE5;
+    map[0xCA] = 0x05;
+    memcpy(map + 0x107, MAC_8192F, 6);
+    efuse_encode(map, sizeof(map), chip.efuse);
+    chip.efuse[0x1EC] = 0x21;
+    chip.efuse[0x1EE] = 0x43;
+    chip.efuse[0x1EA] = 0x65;
+}
+
+/* Was any write made to `addr` with `len` bytes from `from` on? */
+static bool wrote(unsigned from, uint16_t addr, unsigned len)
+{
+    for (unsigned i = from; i < chip.log_count; i++)
+        if (chip.log[i].addr == addr && chip.log[i].len == len)
+            return true;
+    return false;
+}
+
+/* The RTL8192FU brought up, tuned, joined and stopped over the model. */
+static void test_bringup_8192f(void)
+{
+    static const uint8_t bssid[6] = { 0x02, 0x4b, 0x4f, 0x53, 0x57, 0x02 };
+    struct rtl_dev d;
+    struct rtl_tables t;
+    struct rtl_firmware fw;
+    struct rtl_efuse_8192f e;
+    unsigned at, mark;
+
+    check(load_firmware_8192f(), "8192F: its firmware read from " FW_8192F_PATH);
+    if (fw_f == NULL)
+        return;
+    rtl_init_tables(RTL_CHIP_8192F, &t);
+    rtl_parse_firmware(RTL_CHIP_8192F, fw_f, fw_f_bytes, &fw);
+
+    chip_8192f();
+    check(probe_ids(&d, 0x0BDA, 0xF192, 3) == RTL_OK, "8192F probe: identified, efuse read");
+    check(memcmp(d.mac, MAC_8192F, 6) == 0, "8192F probe: the MAC from 0x107");
+    check(find_write(0, 0x34, 4, 0) != ~0u && find_write(0, 0x34, 4, 0) < find_write(0, 0xCF, 1, 0x69),
+          "8192F probe: Wi-Fi's efuse selected before access is opened");
+    check(d.has_kfree && d.kfree[0] == 0x21 && d.kfree[1] == 0x43 && d.kfree[2] == 0x65,
+          "8192F probe: the kfree bytes from 0x1EC, 0x1EE and 0x1EA");
+    e = d.efuse_f;
+    check(e.ht20_diff[0] == 2 && e.ofdm_diff[0] == 0 && e.ht20_diff[1] == -1
+          && e.ofdm_diff[1] == 1 && e.crystal_cap == 0x25 && e.rfe_type == 5,
+          "8192F efuse: both paths' differences, crystal and RFE type");
+
+    check(start_chip(&d, fw_f, fw_f_bytes) == RTL_OK && d.stage == RTL_STAGE_RUNNING,
+          "8192F start: the bring-up runs");
+    /* xhci.c's journal is 32 pages: 16384 entries. */
+    check(stepper.done < 16384 / 2 && most_per_step <= RTL_STEP_TRANSFERS && early_sent == 0,
+          "8192F start: in steps, inside half of the driver's journal");
+    printf("  8192F steps: %u transfers, %u journal entries, %u steps\n",
+           chip.transfers, stepper.done, stepper.steps);
+    check(chip.fw_written == fw.code_bytes
+          && memcmp(chip.fw_ram, fw_f + 32, fw.code_bytes) == 0,
+          "8192F firmware: all 31104 bytes in the chip's RAM, in place");
+    check(chip.fw_largest == 254, "8192F firmware: 254-byte blocks");
+    at = find_write(0, 0x1A0, 1, 0xFD);
+    check(at != ~0u && at < find_write(0, 0x80, 1, 0x05)
+          && find_write(at, 0x1A0, 1, 0x00) != ~0u && find_write(0, 0x1CC, 1, 0x0F) != ~0u,
+          "8192F: the hardware report asked before the download, cleared after, HMTFR 0x0F");
+    check(find_write(0, 0xFE4C, 1, 0x80) != ~0u && (chip.reg[0x06] & 0x01)
+          && chip.reg[0x7B] == 0x07 && chip.reg[0xDC] == 0xCC && reg32(0x1050) == 0xFFFFFFFFu,
+          "8192F power: USB timeout, WLON reset, both RF paths on, AFE and GPIO pulls");
+    check(wrote(0, 0x10C, 4) && chip.llt_writes == 0 && find_write(0, 0x224, 4, 0x10000u) != ~0u,
+          "8192F queues: TRXDMA written 32 bits wide, the page table filled by the chip");
+    check(last_write(0x104, 1) == 0x22 && last_write(0x116, 2) == 0x3F3F,
+          "8192F: 256-byte pages both ways, RX boundary 0x3F3F");
+
+    at = find_write(0, t.mac[0].reg, 1, t.mac[0].val);
+    check(log_matches8(at, t.mac, t.mac_count), "8192F MAC table written entry for entry");
+    check(find_write(0, 0x4CA, 2, 0x0707) == ~0u && last_write(0x4CA, 2) == 0x1F1F,
+          "8192F: MAX_AGGR_NUM is init_burst's 0x1F1F, never the 8188E's");
+    at = find_write(at, t.phy[0].reg, 4, t.phy[0].val);
+    check(log_matches32(at, t.phy, t.phy_count)
+          && log_matches32(at + (unsigned)t.phy_count, t.agc, t.agc_count),
+          "8192F PHY and AGC tables, in order");
+    {
+        unsigned n = 0, first = 0;
+        bool same = true;
+
+        while (first < chip.lssi_b_count && chip.lssi_b[first]
+               != rtl_lssi_word(t.radio_b[0].reg, t.radio_b[0].val))
+            first++;
+        for (size_t i = 0; i < t.radio_b_count; i++) {
+            if (rtl_rf_delay_us(t.radio_b[i].reg))
+                continue;
+            same = same && first + n < chip.lssi_b_count && chip.lssi_b[first + n]
+                   == rtl_lssi_word(t.radio_b[i].reg, t.radio_b[i].val);
+            n++;
+        }
+        check(same && n > 100, "8192F: path B's radio table through its own LSSI, in order");
+    }
+    check((reg32(0x28) >> 1 & 0x3F) == 0x25 && (reg32(0x24) >> 25 & 0x3F) == 0x25,
+          "8192F crystal: 0x25 in both AFE fields");
+    check((reg16(0x78) & 0x8010) == 0x8010, "8192F: the MAC's APLL bits after the radio");
+    check(!wrote(0, 0xB0, 4) && !wrote(0, 0x620, 4) && last_write(0x6A2, 2) == 0x0400
+          && !wrote(0, 0x558, 1) && !wrote(0, 0xFE58, 1),
+          "8192F: no interrupts, filter maps instead of MAR, no early int or HRPWM");
+    check((chip.reg[0x4EC] & 0x03) == 0x02 && last_write(0x2BC, 1) == 0,
+          "8192F: the TX report's timer only, early mode off");
+    check((reg32(0xC04) & 0xFF) == 0x33, "8192F enable_rf: both paths receive and send");
+    check((reg32(0x838) & 0x7F7F7F00u) == 0x28282800u && (reg32(0x86C) & 0x7F) == 0x28
+          && (reg32(0xE08) & 0x7F00) == 0x2000 && (reg32(0x830) & 0x7F) == 0x39
+          && (reg32(0x83C) & 0x7F) == 0x37 && (reg32(0xE10) & 0x7F) == 0x32,
+          "8192F power at channel 1: CCK, OFDM and MCS on both paths, as Linux sums them");
+
+    mark = chip.log_count;
+    {
+        unsigned b_from = chip.lssi_b_count, b_mode = 0;
+
+        check(tune_steps(&d, 6) == RTL_OK && d.channel == 6, "8192F tune: channel 6");
+        for (unsigned i = b_from; i < chip.lssi_b_count; i++)
+            if (chip.lssi_b[i] >> 20 == 0x18 && (chip.lssi_b[i] & 0xFF) == 6)
+                b_mode++;
+        check((chip.rf[0x18] & 0xFF) == 6 && (chip.rf[0x18] & 0xC00) == 0xC00
+              && (chip.rf_b[0x18] & 0xC00) == 0xC00 && b_mode == 2,
+              "8192F tune: both paths on 6, then at 20 MHz, each written twice");
+    }
+    check((reg32(0x948) & 0x1FF) == 0x1A3 && (reg32(0x800) & 0x700) == 0x400
+          && (reg32(0xC10) >> 28 & 3) == 2, "8192F tune: ADC, DFIR and downsampling for 20 MHz");
+    check((chip.rf[0x33] & 0x3F) == 0x3 && (chip.rf_b[0x33] & 0x3F) == 0x4
+          && (chip.rf[0x33] >> 16 & 7) == 3, "8192F tune: kfree, channel 6's third, each path's nibble");
+    check(wrote(mark, 0xA20, 4), "8192F tune: the CCK filter");
+
+    rtl_stepper_join(&stepper, &d, bssid, 3, journal, JOURNAL_MAX, chip.clock);
+    mark = chip.log_count;
+    check(run_steps() == RTL_OK && d.joined, "8192F join: joined");
+    check(find_write(0, 0x1F0, 4, 0x00000FFFu) != ~0u && find_write(0, 0x1D0, 4, 0x00000040u) != ~0u,
+          "8192F join: macid 0's rates, every 11b and 11g one, to the firmware");
+
+    mark = chip.log_count;
+    rtl_dev_stop(&d);
+    check(d.stage == RTL_STAGE_NONE && find_write(mark, 0x07, 1, 0x20) != ~0u
+          && (reg32(0x48) & 0x10000u) && !(reg16(0x02) & 0x400),
+          "8192F stop: the MCU off, MAC off, suspended with GPIO9 to wake it");
+
+    /* Negative controls: what Linux waits on, withheld. */
+    chip_8192f();
+    chip.no_feature = true;
+    probe_ids(&d, 0x0BDA, 0xF192, 3);
+    check(start_chip(&d, fw_f, fw_f_bytes) != RTL_OK && d.stage == RTL_STAGE_FIRMWARE_START,
+          "8192F: no hardware report, the bring-up stops at the firmware");
+    chip_8192f();
+    chip.no_auto_llt = true;
+    probe_ids(&d, 0x0BDA, 0xF192, 3);
+    check(start_chip(&d, fw_f, fw_f_bytes) != RTL_OK && d.stage == RTL_STAGE_LLT,
+          "8192F: a page table that never fills stops it there");
+}
+
 /* Each stage, made to fail, stops the bring-up there and says it. */
 static void test_failures(void)
 {
@@ -2008,8 +2277,8 @@ static void test_failures(void)
     if (fw_real == NULL)
         return;
 
-    check(probe_ids(&d, 0x0BDA, 0xF192, 2) == RTL_ERR_CHIP,
-          "the 8192F refused until its half is here");
+    check(probe_ids(&d, 0x0BDA, 0x0000, 2) == RTL_ERR_CHIP,
+          "a product the table does not know is refused");
     check(probe_ids(&d, 0x0BDA, 0x8176, 2) == RTL_ERR_CHIP, "an unknown id refused");
 
     chip_reset();
@@ -2085,6 +2354,7 @@ int main(void)
     test_bringup();
     test_steps();
     test_join_steps();
+    test_bringup_8192f();
     test_ccmp();
     test_failures();
 
@@ -2093,7 +2363,7 @@ int main(void)
         return 1;
     }
     printf("PASS: %d checks (rtl8xxxu: USB table, firmware, descriptors, efuse, tables, "
-           "queues, keys, CCMP, and the 8188E brought up, joined and keyed in steps over "
+           "queues, keys, CCMP, the 8188E brought up, joined and keyed and the 8192F brought up, tuned, joined and stopped in steps over "
            "a model of its registers)\n", checks);
     return 0;
 }
