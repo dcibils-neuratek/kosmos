@@ -199,6 +199,25 @@ def main():
             'print("MADE MANY")',
             'local l, e = fs.list("/Home/many") '
             'print("LISTED", l and #l or -1, tostring(e))',
+            # **A folder's rows in a region** (`docs/openpanel.md` O3): the
+            # three hundred written by diskfs and read by the Folder Kit; a
+            # page too small for them, which says where to go on; an offset
+            # past the end; a capability that is not a region; a file's
+            # type and dates beside getattr's; and a mount with no rows of
+            # its own, packed by the namespace.
+            'local folder = use("/Kosmos/Kits/folder") '
+            'local r = sys.memory(16) local at = sys.memory_map(r) '
+            'local n, more = fs.rows("/Home/many", r, 0, 65536) '
+            'local f = folder.read(at, 65536) '
+            'local pn, pmore, pnext = fs.rows("/Home/many", sys.memory(1), 0, 4096) '
+            'local hn = fs.rows("/Home/many", r, 1 << 40, 65536) '
+            'local bad = fs.rows("/Home/many", 99999, 0, 4096) '
+            'fs.rows("/Home", r, 0, 65536) local h = folder.read(at, 65536) '
+            'local note, a = h:row(h:index("notes.txt")), fs.getattr("/Home/notes.txt") '
+            'local kn = fs.rows("/Kosmos/Apps", r, 0, 65536) '
+            'print("ROWS", n, tostring(more), f:count(), f:row(1).name, f:index("f300") ~= nil, '
+            'pn, tostring(pmore), pnext, hn, tostring(bad), note.type, note.size == a.size, '
+            'note.modified == a.modified, kn == #fs.list("/Kosmos/Apps"), folder.read(at, 65536):count() == kn)',
             # A file a hundred times larger than a message, out and back
             # through pages the caller owns. This is `read(fd, buf, n)`
             # with the buffer named by a capability, and without it
@@ -651,6 +670,21 @@ def main():
                 "has to answer in pieces the way `read` does - without it "
                 "the files are all still there and nothing can see them.\n"
                 + first[-600:]
+            )
+
+        checks += 1
+
+        rows = first.replace("\t", " ").split("ROWS ")[-1].split()
+
+        if (len(rows) < 15 or rows[:5] != ["300", "false", "300", "f1", "true"]
+                or not 0 < int(rows[5]) < 300 or rows[6] != "true" or rows[7] != rows[5]
+                or rows[8:15] != ["0", "nil", "note", "true", "true", "true", "true"]):
+            raise Failure(
+                "a folder's rows did not come back as list and getattr say. "
+                "Expected 300 rows sorted from f1, a short page that says "
+                "where to go on, nothing past the end, a bad region refused, "
+                "notes.txt's type and dates, and /Kosmos/Apps packed by the "
+                "namespace.\n" + first[-900:]
             )
 
         checks += 1

@@ -3027,6 +3027,7 @@ void kosmos_series_kit(lua_State *L);
 void kosmos_mail_kit(lua_State *L);
 void kosmos_irc_kit(lua_State *L);
 void kosmos_spell_kit(lua_State *L);
+void kosmos_folder_kit(lua_State *L);
 void kosmos_xml_kit(lua_State *L);
 void kosmos_doom_kit(lua_State *L) __attribute__((weak));
 void kosmos_quake_kit(lua_State *L) __attribute__((weak));
@@ -3115,6 +3116,8 @@ static const struct {
     { "irc",      kosmos_irc_kit, 0 },
     /* Spelling: a language's word graph, read where it lies (`docs/office.md` O3). */
     { "spell",    kosmos_spell_kit, 0 },
+    /* A folder's rows sorted and filtered (`docs/openpanel.md` O3). */
+    { "folder",   kosmos_folder_kit, 0 },
     /* XML read as events, names in the caller's prefixes: expat
      * (`docs/office.md` O7), what opens Word's files. */
     { "xml",      kosmos_xml_kit, 0 },

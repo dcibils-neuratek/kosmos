@@ -2554,6 +2554,7 @@ local function new_namespace()
   local DISK_OPS = { list = 1, read = 2, write = 3, delete = 4, rename = 5,
                      mkdir = 6, getattr = 7, setattr = 8, query = 9 }
   local DISK_OP_SUPER, DISK_OP_DEVICE, DISK_OP_FORMAT, DISK_OP_PROGRAMS = 10, 11, 12, 13
+  local DISK_OP_ROWS = 19
 
   local DISK_ERRORS = {
     [1]  = "/Home did not understand that",
@@ -3534,6 +3535,15 @@ local function new_namespace()
       return { ok = true }
     end
 
+    if op == "rows" then
+      local r, e = disk_call(capability, DISK_OP_ROWS, rest, tonumber(extra.offset) or 0,
+                             0, DISK_REGION, nil, pass)
+
+      if not r then return nil, e end
+
+      return { ok = true, count = r.count, more = r.more, next = r.offset }
+    end
+
     local code = DISK_OPS[op]
 
     if not code then
@@ -4174,6 +4184,86 @@ local function new_namespace()
     if not r then return nil, e end
 
     return r.bytes, r.size
+  end
+
+  --
+  -- A folder's rows written into `region`, laid out as `rowsproto.h` says,
+  -- for the Folder Kit to sort and filter. Returns how many rows, whether
+  -- more follow, and the offset to ask from next; or nil and why.
+  --
+  -- A disk writes them itself. Anything else is listed and asked about
+  -- here, one name at a time, and the same records are packed.
+  --
+  local ROWS_HEAD, ROWS_ROW = "<I4I4I4I4I8", "<I8I8I8I8I4I4I4I4I2I2I4I4I4"
+  local ROWS_MAGIC, ROWS_HEAD_BYTES, ROWS_ROW_BYTES = 0x53574F52, 24, 64
+
+  local function rows_by_hand(path, region, offset, bytes)
+    local names, why = ns.list(path)
+
+    if not names then return nil, why end
+
+    table.sort(names)
+
+    local base = path:sub(-1) == "/" and path or path .. "/"
+    local rows, texts, low, count, more, next_at = {}, {}, bytes, 0, 0, 0
+
+    for i = offset + 1, #names do
+      local name = names[i]
+      local a = ns.getattr(base .. name) or {}
+      local kind = type(a.kind) == "string" and a.kind or nil
+      local tname = type(a.type) == "string" and a.type
+                    or (kind ~= "directory" and kind ~= "file" and kind) or nil
+      local need = #name + (tname and #tname or 0)
+
+      if ROWS_HEAD_BYTES + (count + 1) * ROWS_ROW_BYTES + need > low then
+        more, next_at = 1, i - 1
+        break
+      end
+
+      low = low - #name
+      texts[#texts + 1] = { low, name }
+
+      local name_at, type_at, type_len = low, low, 0
+
+      if tname then
+        low = low - #tname
+        texts[#texts + 1] = { low, tname }
+        type_at, type_len = low, #tname
+      end
+
+      local modified = math.tointeger(a.modified)
+      count = count + 1
+      rows[count] = string.pack(ROWS_ROW, count, math.tointeger(a.size) or 0,
+                                modified or 0, math.tointeger(a.created) or 0,
+                                kind == "directory" and 2 or 1, modified and 1 or 0,
+                                name_at, type_at, #name, type_len, 0, 0, 0)
+    end
+
+    local put, oops = sys.region_write(region, 0,
+      string.pack(ROWS_HEAD, ROWS_MAGIC, count, more, 0, next_at) .. table.concat(rows))
+
+    if not put then return nil, oops end
+
+    for _, t in ipairs(texts) do
+      put, oops = sys.region_write(region, t[1], t[2])
+      if not put then return nil, oops end
+    end
+
+    return count, more == 1, next_at
+  end
+
+  function ns.rows(path, region, offset, bytes)
+    offset = offset or 0
+
+    if select(4, resolve(path)) == "disk" then
+      local r, e = request("rows", path, { offset = offset }, region)
+
+      if not r then return nil, e end
+
+      return r.count, r.more, r.next
+    end
+
+    return rows_by_hand(path, region, offset, bytes)
   end
 
   --

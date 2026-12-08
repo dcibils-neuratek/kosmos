@@ -81,6 +81,11 @@
  */
 #define DISK_OP_ROOM     18u
 
+/* A folder's rows from `offset`, written into the request's region as
+ * `rowsproto.h` lays them out. `count` and `more` say how many and whether
+ * another page follows from `offset`. */
+#define DISK_OP_ROWS     19u
+
 /* The request's region is the bytes: read into it, or written from it. */
 #define DISK_REGION       1u
 /* WRITE_AT: the file made when it is not there. */

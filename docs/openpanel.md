@@ -645,6 +645,12 @@ Each step ends with a permanent test and is small enough for a lane.
   `test_folderkit.c`; `x86-disk` holding `ROWS` to `list` and `getattr`;
   10,000 files listed in Tracker with the time printed, under QEMU and on
   the M700.
+  **First half built 7 December 2026** (`testing.md` 18.1208):
+  `rowsproto.h`, `DISK_OP_ROWS` in `diskfs`, `fs.rows` with its fallback
+  in `init.lua`, and the Folder Kit with `fold.c` in `user/kits/fold/`
+  for the Index Kit to share. *Test*: `test_folderkit.c`, 48 checks;
+  `x86-disk`'s rows check. Tracker and `fileview.lua` drawing from the
+  kit, and the 10,000 files timed, are next.
 - **O4 - The sheet.** `filepanel.lua` and `win:open`, `win:save`,
   `win:choose_folder`: the sheet over the window, the header with the
   trail, back and forward, List and Icons, the foot with Show and its

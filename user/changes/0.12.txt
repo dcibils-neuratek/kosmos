@@ -1,3 +1,7 @@
+0.12.304  7 December 2026
+inside Files: A folder's rows in one request
+    The disk now answers a folder's names, sizes, dates and types in one reply, and a new kit sorts and filters them by name in any language. Tracker and Open and Save use it next.
+
 0.12.303  7 December 2026
 better Kosmos: A shorter README
     The README on GitHub now introduces Kosmos in a page: what it is, the ideas behind it, how to try it and how to build it.

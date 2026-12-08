@@ -49682,3 +49682,35 @@ load. `x86-updating` failed on its own too, on two checks:
 Control: `packages.install` with its "another" path disabled fails the
 check with "late was fetched 2 times during the update, not once". With
 the file restored: 22 of 22.
+
+## 18.1208 A folder's rows in one request, O3's first half (0.12.304)
+
+`DISK_OP_ROWS` asks `diskfs` for a folder's rows into a region the caller
+hands: a 24-byte head, then a 64-byte record per entry with its inode,
+kind, size, dates and type, and the names packed from the region's end
+(`user/include/rowsproto.h`). `fs.rows(path, region, offset, bytes)` sends
+it to a disk and packs the same records itself, from `list` and `getattr`,
+for every other mount. The Folder Kit (`/Kosmos/Kits/folder`) copies the
+region, checks every offset in it, and sorts, filters and finds names in
+C, folding them with `fold.c` (`docs/openpanel.md` 2.5).
+
+**Host**: `tools/test_folderkit.c`, 48 checks under UBSan. Folding in
+Spanish, German, ligatures, Greek with final sigma, Cyrillic, a combining
+accent and bytes that are not UTF-8; every sort key with folders first;
+filters by words and extensions keeping the sort; type-ahead wrapping
+round; and nine damaged regions refused (a wrong magic, too many rows, a
+name past the end, an offset that wraps, an empty name, a bad kind).
+
+**Guest**: `x86-disk` asks for the 300 files of `/Home/many` (one
+request, 300 rows, sorted from `f1`), a one-page region (a short page
+that says where to go on), an offset of 2^40 (nothing), a capability that
+is not a region (refused), `notes.txt`'s type and dates beside `getattr`'s,
+and `/Kosmos/Apps`, packed by the namespace, beside `fs.list`. 37 checks.
+
+Tracker and the file view drawing from the kit, with 10,000 files timed,
+is O3's second half.
+
+**Gate**: 220 of 223 suites. `x86-clipboard-3` and `x86-player` passed on
+their own. `x86-film-load` failed three times with its input dry once in
+4 s, as at 0.12.272 to 289, while the Mac's load average was near 4. At a
+load near 2 it passed twice, with its input never dry.

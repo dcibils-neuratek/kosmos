@@ -64,6 +64,7 @@
 #include "kits/partition/partition.h"
 #include "kfs.h"
 #include "packflat.h"
+#include "rowsproto.h"
 
 void diskfs_server(long endpoint, long blocks_read, long blocks_write,
                    long disks_read, long disks_write,
@@ -1075,6 +1076,102 @@ static void unmap_region(struct region *r)
     }
 }
 
+/*
+ * Writes a folder's rows into the caller's region (`rowsproto.h`), from
+ * row `offset` in name order. Sets `more` when the region fills first.
+ */
+static void op_rows(const struct disk_request *rq, struct disk_reply *rp, long cap)
+{
+    struct region region;
+    struct rows_head *head;
+    struct rows_row *rows;
+    uint32_t pos = 0, here, inode, n, count = 0, attrs_len;
+    uint64_t low, i;
+    const char *name;
+    int r;
+
+    r = kfs_list(&A->kfs, &SB, rq->path, strlen(rq->path));
+    if (r != KFS_OK) {
+        rp->error = kfs_error(r);
+        return;
+    }
+
+    while (here = pos, kfs_dir_next(&A->kfs, &pos, &inode, &name, &n)) {
+        if (count == NAMES_MAX) {
+            rp->error = kfs_error(KFS_E_DIR_BIG);
+            return;
+        }
+        A->order[count++] = here;
+    }
+    qsort(A->order, count, sizeof A->order[0], order_by_name);
+
+    if (!map_region(cap, &region) || region.bytes < sizeof *head) {
+        unmap_region(&region);
+        rp->error = DISK_ERR_REGION;
+        return;
+    }
+
+    head = (struct rows_head *)region.at;
+    rows = (struct rows_row *)(head + 1);
+    *head = (struct rows_head){ .magic = ROWS_MAGIC };
+    low = region.bytes < UINT32_MAX ? region.bytes : UINT32_MAX;     /* offsets are 32-bit */
+
+    for (i = rq->offset; i < count; i++) {
+        struct rows_row *row = &rows[head->count];
+        uint32_t at = A->order[i];
+        const struct packflat_value *type = NULL;
+        struct kfs_inode node;
+        uint64_t epoch;
+
+        kfs_dir_next(&A->kfs, &at, &inode, &name, &n);
+        r = kfs_read_inode(&A->kfs, &SB, inode, &node);
+        if (r == KFS_OK) r = kfs_read_attrs(&A->kfs, &SB, &node, A->attrs, &attrs_len);
+        if (r != KFS_OK) {
+            unmap_region(&region);
+            rp->error = kfs_error(r);
+            return;
+        }
+
+        if (attrs_len > 0 && packflat_read(A->attrs, attrs_len, &A->stored) == PACKFLAT_OK) {
+            type = packflat_get(&A->stored, "type", 4);
+            if (type == NULL || type->type != PACKFLAT_STRING) type = packflat_get(&A->stored, "kind", 4);
+            if (type != NULL && type->type != PACKFLAT_STRING) type = NULL;
+        }
+
+        if ((uint64_t)(head->count + 1) * sizeof *row + sizeof *head
+            + n + (type ? type->len : 0) > low) {
+            head->more = 1;
+            head->next = i;
+            break;
+        }
+
+        low -= n;
+        memcpy(region.at + low, name, n);
+        *row = (struct rows_row){
+            .inode = inode, .size = node.size,
+            .kind = node.kind == KFS_KIND_DIR ? ROWS_FOLDER : ROWS_FILE,
+            .name_at = (uint32_t)low, .name_len = (uint16_t)n, .type_at = (uint32_t)low,
+        };
+        if (kfs_modified(node.mtime, &epoch)) {
+            row->modified = epoch;
+            row->flags |= ROWS_DATED;
+        }
+        if (kfs_created(&node, &epoch)) row->created = epoch;
+        if (type != NULL) {
+            low -= type->len;
+            memcpy(region.at + low, type->text, type->len);
+            row->type_at = (uint32_t)low;
+            row->type_len = (uint16_t)type->len;
+        }
+        head->count++;
+    }
+
+    rp->count = head->count;
+    rp->more = head->more;
+    rp->offset = head->next;
+    unmap_region(&region);
+}
+
 static void op_read(const struct disk_request *rq, struct disk_reply *rp, long cap)
 {
     struct kfs_inode node;
@@ -2022,6 +2119,7 @@ static void answer(const struct message *msg, uint64_t sender)
         case DISK_OP_LIST:    op_list(rq, rp); break;
         case DISK_OP_ROOM:    op_room(rp); break;
         case DISK_OP_READ:    op_read(rq, rp, cap); break;
+        case DISK_OP_ROWS:    op_rows(rq, rp, cap); break;
         case DISK_OP_WRITE:   op_write(rq, rp, cap); break;
         case DISK_OP_WRITE_AT: op_write_at(rq, rp, cap); break;
         case DISK_OP_DELETE:  op_delete(rq, rp); break;
