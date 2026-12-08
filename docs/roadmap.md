@@ -164,7 +164,12 @@ Control-click on a link never built.
   after alive, the NVM read, the regulatory domain and the MAC address,
   walked on the Mac against `iwxsim`. **W8g's first part BUILT**
   (`testing.md` 18.1212): `iwxsim` behind `iwx.c` on a boot word, so
-  `x86-wifi` walks W8c in the gate. **NEXT**: W8d, the scan.
+  `x86-wifi` walks W8c in the gate. **W8d BUILT, 8 December**
+  (`testing.md` 18.1213): the scan configuration, a passive UMAC scan of
+  the NVM's channels, the frames heard read off the receive ring as
+  beacons, and scan complete; `iwxsim` walks it against `wifisim`'s three
+  networks, so `x86-wifi` names them from `log iwx`. **NEXT**: W8e, the
+  radio's door, so `wifid` drives the AX201.
   **B5's rest and B6 BUILT, 8 December** (`testing.md` 18.1210): a
   Classic mouse in report protocol, and Low Energy HID with SMP Secure
   Connections, the key in the keyring and HID over GATT, against

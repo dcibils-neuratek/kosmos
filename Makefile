@@ -917,6 +917,7 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/drivers/net/iwx.c \
              user/drivers/net/iwx_decode.c \
              user/drivers/net/iwx_ctl.c \
+             user/drivers/net/iwx_scan.c \
              user/drivers/net/iwxsim.c \
              user/drivers/firmware.c \
              user/drivers/usb/storage_decode.c \
@@ -2553,13 +2554,25 @@ $(HOSTDIR)/test_iwx: tools/test_iwx.c user/drivers/net/iwx_decode.c user/drivers
 
 # The AX201's init sequence (`docs/wifi.md` W8c) against the firmware's
 # side in software.
-$(HOSTDIR)/test_iwxctl: tools/test_iwxctl.c user/drivers/net/iwx_ctl.c user/drivers/net/iwx_ctl.h \
-                        user/drivers/net/iwxsim.c user/drivers/net/iwxsim.h \
-                        user/drivers/net/iwx_decode.c user/drivers/net/iwx_decode.h
+# The AX201's init sequence and scan (`docs/wifi.md` W8c, W8d) against
+# iwxsim, with wifisim's access points as the air.
+TEST_IWXCTL_SRCS := tools/test_iwxctl.c user/drivers/net/iwx_ctl.c user/drivers/net/iwx_scan.c \
+                    user/drivers/net/iwxsim.c user/drivers/net/iwx_decode.c \
+                    user/drivers/net/wifisim.c user/servers/wifi/eapol.c \
+                    user/servers/wifi/ieee80211.c user/kits/crypto/wpa.c \
+                    user/kits/crypto/cmac.c user/kits/crypto/ccm.c
+
+$(HOSTDIR)/test_iwxctl: $(TEST_IWXCTL_SRCS) $(TEST_WPA_BEARSSL) $(WIFI_CORE) \
+                        user/drivers/net/iwx_ctl.h user/drivers/net/iwx_scan.h \
+                        user/drivers/net/iwxsim.h user/drivers/net/iwx_decode.h \
+                        user/drivers/net/wifisim.h
 	@mkdir -p $(dir $@)
-	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -Iuser/drivers/net -o $@ \
-	        tools/test_iwxctl.c user/drivers/net/iwx_ctl.c user/drivers/net/iwxsim.c \
-	        user/drivers/net/iwx_decode.c
+	@rm -rf $@.o && mkdir -p $@.o
+	cd $@.o && $(HOST_CC) -O1 -w -I$(CURDIR)/runtime/upstream/bearssl/inc \
+	        -I$(CURDIR)/runtime/upstream/bearssl/src -c $(addprefix $(CURDIR)/,$(TEST_WPA_BEARSSL))
+	$(HOST_CC) -std=c11 -D_DARWIN_C_SOURCE -D_DEFAULT_SOURCE -Wall -Wextra -Werror -O1 -g \
+	        -fsanitize=undefined -fno-sanitize-recover=all -Iuser/drivers/net -Iuser/servers/wifi \
+	        -Iuser/include $(BEARSSL_IFLAGS) -o $@ $(TEST_IWXCTL_SRCS) $@.o/*.o
 
 # The firmware door (`docs/wifi.md` W1): the vendored files found by their
 # paths and read by the decoder as linux-firmware's WHENCE gives them.

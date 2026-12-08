@@ -49839,3 +49839,38 @@ simulator that refuses BT_CONFIG makes the driver say "the firmware
 refused a command", and the check fails.
 
 **Suites**: `x86-wifi` and `host`, 2 of 2 in 169 s.
+
+## 18.1213 The Intel radio's scan, W8d (0.12.309)
+
+The init sequence now ends as `iwx_init_hw`'s does: SCAN_CFG_CMD with the
+chains the scan may use, and the beacon filter turned off. Once ready,
+`iwx.c` asks for a passive UMAC scan of the NVM's 48 channels, version 14
+of the request, which OpenBSD sends to the T14's firmware (version 15)
+too. The request is 1940 bytes, so it goes in a page beside the
+512-byte command slots. Each frame the chip hears comes back as an
+RX_MPDU packet: `iwx_mpdu_read` takes the channel and the stronger
+chain's energy from the 48-byte descriptor, `ieee80211_parse_beacon`
+reads the beacon, and each network is logged once. SCAN_COMPLETE_UMAC,
+or the iteration's notification, ends it. The commands and the frame
+reader are `user/drivers/net/iwx_scan.c`, with no registers in them.
+
+`iwxsim` now has `wifisim`'s access points behind it. It walks a scan
+request one channel a step: it tunes `wifisim`, passes a 110 ms dwell,
+wraps each frame heard as an RX_MPDU packet, and ends with both
+completion notifications.
+
+**Host**: `tools/test_iwxctl.c`, 60 checks, 26 new: the two added
+commands in the sequence, the scan's chains, a scan walked end to end
+hearing three networks at their signals, the request's fields byte by
+byte (channels and bands, dwell, schedule, the probe template), the
+firmware's channel limit, the older channel form, a version 17 request
+and a firmware without reduced scan configuration refused, and the frame
+reader refusing an overrun, a length past the packet and a short frame.
+
+**Guest**: `x86-wifi` finds `iwx: channel 1: Kosmos Open
+02:4b:4f:53:57:01 open -48 dBm`, the two `Kosmos WPA2` networks on 6 and
+11, and `iwx: scan complete, 3 networks from 3 beacons` in `log iwx`.
+34 checks, four new. The control: the channel read from the
+descriptor's byte 35 in place of 34 fails three of them.
+
+**Suites**: `x86-wifi` and `host`, 2 of 2 in 175 s.

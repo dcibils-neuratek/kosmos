@@ -18,10 +18,16 @@
  * and reads the answers - and logs the bands, channels, antennas, country
  * and MAC address the radio reports.
  *
+ * **W8d: a scan.** Once ready the driver asks for a passive scan of every
+ * channel the NVM allows (`iwx_scan.c`). The chip hands back each frame it
+ * hears as an RX_MPDU packet on the receive ring; each beacon is read with
+ * `ieee80211_parse_beacon` and each network logged once, then the count
+ * when the scan completes.
+ *
  * **W8g: `opt/kosmos/iwx=simulated`.** Where there is no Intel radio, the
  * boot word puts `iwxsim.c` in the chip's place: the same commands, built
  * and answered the same way, with no registers and no DMA, so the gate
- * walks W8c on QEMU.
+ * walks W8c and W8d on QEMU, the scan hearing `wifisim`'s networks.
  *
  * Every register write and its order is `iwx`'s - `iwx_start_hw`,
  * `iwx_start_fw`, `iwx_ctxt_info_init` and `iwx_intr` in `if_iwx.c` at
@@ -51,7 +57,9 @@
 #include "../firmware.h"
 #include "iwx_decode.h"
 #include "iwx_ctl.h"
+#include "iwx_scan.h"
 #include "iwxsim.h"
+#include "servers/wifi/ieee80211.h"
 
 /*------------------------------------------------------------------ registers
  *
@@ -149,8 +157,9 @@
 /*---------------------------------------------------------------- memory
  *
  * Three regions, each one physical run: the rings - the context info, the
- * receive ring's three parts, the command queue and a 512-byte slot for
- * each command's bytes - in one; the 512
+ * receive ring's three parts, the command queue, a 512-byte slot for each
+ * command's bytes and a page for a command too long for its slot, which is
+ * safe because one command is in flight at a time - in one; the 512
  * receive buffers in a second; and the firmware's sections, each at the
  * start of a page as `iwx_dma_contig_alloc` gives them, in a third.
  */
@@ -163,12 +172,14 @@
 #define TFD_BYTES           256u
 #define AT_CMD_BYTES        (AT_CMD_QUEUE + IWX_TX_QUEUE_SIZE * TFD_BYTES)
 #define CMD_SLOT            512u
-#define RINGS_PAGES         (4u + IWX_TX_QUEUE_SIZE * (TFD_BYTES + CMD_SLOT) / PAGE)
+#define AT_CMD_LONG         (AT_CMD_BYTES + IWX_TX_QUEUE_SIZE * CMD_SLOT)
+#define RINGS_PAGES         (AT_CMD_LONG / PAGE + 1u)
 
 #define RX_BUFFERS          IWX_RX_QUEUE_SIZE
 #define ALIVE_WAIT_MS       1000u           /* `iwx_load_firmware`'s second */
 #define LOOK_MS             10u             /* how often the registers are read */
 #define ANSWER_WAIT_MS      1000u           /* `iwx_send_cmd`'s second */
+#define SCAN_WAIT_MS        15000u          /* IWX_SCHED_SCAN_WATCHDOG */
 
 struct region {
     uintptr_t mem;
@@ -194,6 +205,8 @@ static struct {
     struct iwx_ctl ctl;
     unsigned  cmd_cur;              /* the command queue's write index */
     uint64_t  sent_at;              /* the counter when the last one went */
+    uint8_t   mac[6];
+    struct iwx_heard heard;
 } radio;
 
 static struct iwx_firmware firmware;
@@ -203,6 +216,7 @@ static struct iwx_ctl_facts facts;
 static bool simulated;
 static struct iwxsim sim;
 static uint8_t sim_cmd[IWX_CMD_HEADER + IWX_CMD_PAYLOAD_MAX];
+static struct iwx_cmd cmd;
 static uint8_t sim_rx[IWXSIM_RX_BYTES];
 
 /*------------------------------------------------------------- the bus */
@@ -678,14 +692,62 @@ static void say_packet(const struct iwx_rx_packet_view *v)
     say_send(console, &line);
 }
 
-/* One receive buffer's packets: the alive, read; anything else, named. */
+static void say_mac(struct say_line *line, const uint8_t mac[6])
+{
+    unsigned i;
+
+    for (i = 0; i < 6u; i++) {
+        if (i) say_text(line, ":");
+        say_hex(line, mac[i], 2);
+    }
+}
+
+/* A frame the chip heard: a beacon or probe response, its network logged
+ * the first time a scan hears it. Anything else is not wanted yet. */
+static void heard(const struct iwx_rx_packet_view *v)
+{
+    struct iwx_mpdu m;
+    struct ieee80211_bss bss;
+    struct say_line line;
+    char name[IEEE80211_SSID_MAX + 1];
+    unsigned i;
+
+    if (iwx_mpdu_read(v->payload, v->payload_length, &m) != IWX_OK ||
+        ieee80211_parse_beacon(m.frame, m.length, m.rssi, &bss) != IEEE80211_OK ||
+        !iwx_heard_add(&radio.heard, bss.bssid)) {
+        return;
+    }
+
+    for (i = 0; i < bss.ssid_length; i++) {
+        name[i] = bss.ssid[i] >= 0x20u && bss.ssid[i] < 0x7Fu ? (char)bss.ssid[i] : '?';
+    }
+    name[i] = '\0';
+
+    say_begin(&line);
+    say_text(&line, "iwx: channel ");
+    say_dec(&line, m.channel);
+    say_text(&line, ": ");
+    say_text(&line, bss.hidden || bss.ssid_length == 0 ? "(hidden)" : name);
+    say_text(&line, " ");
+    say_mac(&line, bss.bssid);
+    say_text(&line, bss.rsn.present ? " WPA2 " : bss.capability & IEEE80211_CAP_PRIVACY ? " secured " : " open ");
+    say_text(&line, "-");
+    say_dec(&line, (unsigned long)-m.rssi);
+    say_text(&line, " dBm");
+    say_send(console, &line);
+}
+
+/* One receive buffer's packets: the alive read, frames heard, the rest to
+ * the controller, and anything it does not want named. */
 static void rx_packets(const uint8_t *buffer, size_t room)
 {
     struct iwx_rx_packet_view v;
     size_t at = 0;
 
     while (iwx_rx_packet(buffer, room, &at, &v)) {
-        if (v.group == 0 && v.code == IWX_ALIVE_CMD) {
+        if (v.group == 0 && v.code == IWX_RX_MPDU_CMD) {
+            heard(&v);
+        } else if (v.group == 0 && v.code == IWX_ALIVE_CMD) {
             if (iwx_alive_read(v.payload, v.payload_length, &radio.alive_says)
                 != IWX_OK) {
                 say_packet(&v);
@@ -716,7 +778,6 @@ static void say_ready(void)
     uint8_t mac[6];
     char country[3] = { (char)(radio.ctl.mcc >> 8), (char)radio.ctl.mcc, '\0' };
     struct say_line line;
-    unsigned i;
 
     say_begin(&line);
     say_text(&line, "iwx: ready, ");
@@ -731,6 +792,7 @@ static void say_ready(void)
 
     if (simulated) {
         iwx_mac_from_csr(sim.strap[0], sim.strap[1], mac);
+        memcpy(radio.mac, mac, 6);
     } else if (nic_lock()) {
         w0 = rd(CSR_MAC_ADDR_STRAP);
         w1 = rd(CSR_MAC_ADDR_STRAP + 4u);
@@ -739,32 +801,76 @@ static void say_ready(void)
             iwx_mac_from_csr(rd(CSR_MAC_ADDR_OTP), rd(CSR_MAC_ADDR_OTP + 4u), mac);
         }
         nic_unlock();
+        memcpy(radio.mac, mac, 6);
     } else {
         return;
     }
 
     say_begin(&line);
     say_text(&line, "iwx: MAC address ");
-    for (i = 0; i < 6u; i++) {
-        if (i) say_text(&line, ":");
-        say_hex(&line, mac[i], 2);
+    say_mac(&line, mac);
+    say_send(console, &line);
+}
+
+static void say_scanned(void)
+{
+    struct say_line line;
+
+    say_begin(&line);
+    say_text(&line, "iwx: scan complete, ");
+    say_dec(&line, radio.heard.count);
+    say_text(&line, radio.heard.count == 1 ? " network from " : " networks from ");
+    say_dec(&line, radio.heard.beacons);
+    say_text(&line, " beacons");
+    if (radio.ctl.scan_status != 1) {
+        say_text(&line, ", status ");
+        say_dec(&line, radio.ctl.scan_status);
     }
     say_send(console, &line);
+}
+
+/*
+ * What a new stage asks of the driver: ready, logged and a scan started;
+ * a scan done, logged. False when the controller failed.
+ */
+static bool on_stage(enum iwx_ctl_stage stage)
+{
+    if (stage == IWX_CTL_FAILED) {
+        say_stop(radio.ctl.why);
+        return false;
+    }
+    if (stage != IWX_CTL_READY) {
+        return true;
+    }
+    if (radio.ctl.scans == 0) {
+        say_ready();
+        memset(&radio.heard, 0, sizeof(radio.heard));
+        if (!iwx_ctl_scan(&radio.ctl, radio.mac)) {
+            say_stop(radio.ctl.why);
+            return false;
+        }
+        return true;
+    }
+    say_scanned();
+    return true;
 }
 
 /* The next command of the sequence onto the command queue, if one is due:
  * its bytes in its slot, a TFD pointing at them, and the write index moved. */
 static void cmd_send(void)
 {
-    struct iwx_cmd cmd;
     unsigned slot = radio.cmd_cur;
-    uint8_t *bytes = simulated ? sim_cmd
-                               : (uint8_t *)(radio.rings.mem + AT_CMD_BYTES + slot * CMD_SLOT);
+    unsigned at = AT_CMD_BYTES + slot * CMD_SLOT;
+    uint8_t *bytes;
     size_t n;
 
     if (!iwx_ctl_next(&radio.ctl, (uint8_t)slot, &cmd)) {
         return;
     }
+    if (IWX_CMD_HEADER + cmd.length > CMD_SLOT) {
+        at = AT_CMD_LONG;
+    }
+    bytes = simulated ? sim_cmd : (uint8_t *)(radio.rings.mem + at);
     n = iwx_cmd_bytes(&cmd, (uint8_t)slot, 0, bytes);
     if (simulated) {
         radio.cmd_cur = (slot + 1u) % IWX_TX_QUEUE_SIZE;
@@ -773,7 +879,7 @@ static void cmd_send(void)
         }
         return;
     }
-    iwx_cmd_tfd(radio.rings.bus + AT_CMD_BYTES + slot * CMD_SLOT, n,
+    iwx_cmd_tfd(radio.rings.bus + at, n,
                 (uint8_t *)(radio.rings.mem + AT_CMD_QUEUE + slot * TFD_BYTES));
     radio.cmd_cur = (slot + 1u) % IWX_TX_QUEUE_SIZE;
     radio.sent_at = kosmos_ticks();
@@ -899,15 +1005,12 @@ static void run(void)
 
         if (radio.ctl.stage != was) {
             was = radio.ctl.stage;
-            if (was == IWX_CTL_READY) {
-                say_ready();
-            } else if (was == IWX_CTL_FAILED) {
-                say_stop(radio.ctl.why);
+            if (!on_stage(was)) {
                 break;
             }
-        }
-        if (was == IWX_CTL_READY) {
-            continue;
+            if (was == IWX_CTL_SCANNING) {
+                radio.sent_at = kosmos_ticks();
+            }
         }
 
         cmd_send();
@@ -920,6 +1023,11 @@ static void run(void)
             say_text(&line, iwx_ctl_stage_name(radio.ctl.stage));
             say_text(&line, " within a second");
             say_send(console, &line);
+            break;
+        }
+        if (was == IWX_CTL_SCANNING &&
+            (kosmos_ticks() - radio.sent_at) * 1000u / radio.hz > SCAN_WAIT_MS) {
+            say_stop("the scan did not complete within 15 seconds");
             break;
         }
     }
@@ -935,31 +1043,31 @@ static void run(void)
 }
 
 /*
- * The init sequence against `iwxsim`: each command handed to it, and the
- * packets it writes read as the receive ring's would be. Returns once the
- * sequence is over.
+ * The init sequence and a scan against `iwxsim`: each command handed to it,
+ * a step of its time, and the packets it writes read as the receive ring's
+ * would be. Returns once the scan is over.
  */
 static void simulate(void)
 {
+    enum iwx_ctl_stage was = IWX_CTL_INIT_CFG;
     unsigned rounds;
 
     iwxsim_init(&sim, facts.nvm_v4);
     iwx_ctl_start(&radio.ctl, &facts);
 
-    for (rounds = 0; rounds < 64u; rounds++) {
+    for (rounds = 0; rounds < 256u; rounds++) {
         cmd_send();
+        (void)iwxsim_step(&sim);
         rx_packets(sim_rx, iwxsim_take(&sim, sim_rx));
 
-        if (radio.ctl.stage == IWX_CTL_READY) {
-            say_ready();
-            return;
-        }
-        if (radio.ctl.stage == IWX_CTL_FAILED) {
-            say_stop(radio.ctl.why);
-            return;
+        if (radio.ctl.stage != was) {
+            was = radio.ctl.stage;
+            if (!on_stage(was) || radio.ctl.scans > 0) {
+                return;
+            }
         }
     }
-    say_stop("the simulated radio never finished its init sequence");
+    say_stop("the simulated radio never finished its init sequence and a scan");
 }
 
 /* True when the boot word asks for the simulated radio. */

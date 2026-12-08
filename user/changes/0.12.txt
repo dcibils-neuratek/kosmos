@@ -1,3 +1,7 @@
+0.12.309  8 December 2026
+new Wi-Fi: The ThinkPad's Intel radio looks for networks
+    Once set up, the Intel Wi-Fi card now listens on every channel it may use and lists the networks it hears, with their channel, security and signal. Tested against simulated networks; the ThinkPad next.
+
 0.12.308  8 December 2026
 inside Wi-Fi: A simulated Intel card for the tests
     The Intel Wi-Fi driver can now run against a card made in software, so every test run checks that it sets the card up. A real card is not affected.

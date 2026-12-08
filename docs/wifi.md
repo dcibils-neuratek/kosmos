@@ -358,9 +358,23 @@ the driver translates, so `station.c` does not change:
   `iwx: ready, 2.4 and 5 GHz, 11ax, ...` and `iwx: MAC address ...` in
   `log iwx`; a command unanswered for a second stops it, naming the
   command.
-- **W8d. A scan** (M). The UMAC scan over every channel the NVM allows,
-  received frames off the multi-queue RX ring, scan complete. Proved on the
-  T14 by `log iwx` naming the networks around it.
+- **W8d. A scan** (M). BUILT 8 December, to be proved on the T14. The
+  init sequence ends as `iwx_init_hw`'s does, with the scan configuration
+  and the beacon filter off; then, once ready, the driver asks for a
+  passive UMAC scan of every channel the NVM allows - version 14 of the
+  request, which OpenBSD sends to the T14's firmware and its version 15
+  alike. The request is 1940 bytes, too long for a command's 512-byte
+  slot, so it goes in a page of its own beside them; one command is in
+  flight at a time, so one page is enough. The chip hands back each frame
+  it hears as an RX_MPDU packet on the receive ring, a 48-byte descriptor
+  with the channel and each chain's energy, then the frame
+  (`iwx_mpdu_read`, OpenBSD's `iwx_rx_mpdu_mq`); each beacon is read with
+  `ieee80211.c`'s `ieee80211_parse_beacon`, the same reader `wifid` and the
+  Realtek driver use, and each network is logged once. Scan complete, or
+  the iteration's, ends it. `user/drivers/net/iwx_scan.c` builds the
+  commands and reads the frames, with no registers in it. Proved on the
+  T14 by `log iwx` naming the networks around it, and `iwx: scan
+  complete, N networks from M beacons`.
 - **W8e. The radio's door** (M), shared with W7: `wifiring.h`, a ring of
   management and EAPOL frames between a driver process and `wifid`, with
   the station's requests - tune, key, join, leave - in the same ring
@@ -379,8 +393,13 @@ the driver translates, so `station.c` does not change:
   the init sequence to `iwxsim` in place of the command queue, reading its
   answers as the receive ring's. `x86-wifi` boots with the word and finds
   `iwx: ready, 2.4 and 5 GHz, 11ax, 48 channels, 2 antennas, country US`
-  and the simulated MAC address in `log iwx`. W8d's scan and W8f's join
-  join it as they are built.
+  and the simulated MAC address in `log iwx`. **W8d's part BUILT 8
+  December**: the air behind `iwxsim` is `wifisim`'s, the three networks
+  W7's tests join. A scan request is walked one channel a step, tuning
+  `wifisim`, passing a 110 ms dwell and wrapping each frame it hears as an
+  RX_MPDU packet, then both completion notifications; `x86-wifi` finds
+  `Kosmos Open` on channel 1 and `Kosmos WPA2` on 6 and 11 in `log iwx`.
+  W8f's join uses the same air.
 
 ## The permanent tests
 

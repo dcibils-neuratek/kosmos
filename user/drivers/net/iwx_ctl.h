@@ -3,9 +3,9 @@
 #define KOSMOS_DRIVERS_NET_IWX_CTL_H
 
 /*
- * The AX201 after it is alive (`docs/wifi.md` W8c): the commands that make
- * it a controller, in `iwx_run_init_mvm_ucode` and `iwx_init_hw`'s order,
- * and what it answers. No registers and no system calls, so the same code
+ * The AX201 after it is alive (`docs/wifi.md` W8c and W8d): the commands
+ * that make it a controller, in `iwx_run_init_mvm_ucode` and `iwx_init_hw`'s
+ * order, a scan once it is ready, and what it answers. No registers and no system calls, so the same code
  * runs against the chip in `iwx.c` and against `iwxsim.c` on the Mac.
  *
  * The driver asks `iwx_ctl_next` for a command, puts it on the command
@@ -38,7 +38,7 @@
 
 #define IWX_CMD_FAILED                 0x40u   /* IWX_CMD_FAILED_MSK, in the group byte */
 #define IWX_CMD_HEADER                 8u      /* struct iwx_cmd_header_wide */
-#define IWX_CMD_PAYLOAD_MAX            320u    /* IWX_DEF_CMD_PAYLOAD_SIZE */
+#define IWX_CMD_PAYLOAD_MAX            2048u   /* the scan request's 1940 bytes */
 #define IWX_TFD_BYTES                  256u    /* struct iwx_tfh_tfd */
 #define IWX_FIRST_TB                   20u     /* IWX_FIRST_TB_SIZE */
 
@@ -47,7 +47,10 @@
 /* `IWX_UCODE_TLV_API_*` and `_CAPA_*` the sequence asks about. */
 #define IWX_API_WIFI_MCC_UPDATE        9u
 #define IWX_API_REGULATORY_NVM_INFO    48u
+#define IWX_API_REDUCED_SCAN_CONFIG    56u
+#define IWX_API_SCAN_EXT_CHAN_VER      58u
 #define IWX_CAPA_LAR_SUPPORT           1u
+#define IWX_CAPA_DS_PARAM_SET_IE       9u
 #define IWX_CAPA_DQA_SUPPORT           12u
 #define IWX_CAPA_LAR_MULTI_MCC         29u
 #define IWX_CAPA_MCC_UPDATE_11AX       89u
@@ -62,6 +65,12 @@ struct iwx_ctl_facts {
     uint32_t phy_sku;
     bool     integrated;
     uint32_t ltr_delay, xtal_latency;
+    bool     reduced_scan_cfg;  /* SCAN_CFG_CMD's short form */
+    bool     scan_cfg_v5;       /* ...with no broadcast station */
+    unsigned scan_version;      /* SCAN_REQ_UMAC's */
+    bool     scan_ext_chan;     /* a channel names its band */
+    bool     ds_param;          /* the probe template carries the channel */
+    unsigned scan_channels;     /* how many the firmware scans at most */
 };
 
 /* What NVM_GET_INFO said (`iwx_nvm_get`). */
@@ -84,7 +93,11 @@ enum iwx_ctl_stage {
     IWX_CTL_DQA,
     IWX_CTL_POWER,
     IWX_CTL_MCC,
+    IWX_CTL_SCAN_CFG,
+    IWX_CTL_BEACON_FILTER,
     IWX_CTL_READY,
+    IWX_CTL_SCAN,               /* the scan request is on the queue */
+    IWX_CTL_SCANNING,           /* accepted: frames arrive until it completes */
     IWX_CTL_FAILED,
 };
 
@@ -96,6 +109,9 @@ struct iwx_ctl {
     bool     init_complete;     /* INIT_COMPLETE_NOTIF heard */
     uint8_t  idx;               /* the queue slot it went into */
     uint16_t mcc;               /* the country the firmware chose */
+    uint8_t  mac[6];            /* the scan's probe template is sent from it */
+    unsigned scans;             /* scans completed */
+    uint8_t  scan_status;       /* the last one's, 1 when it ran to its end */
     struct iwx_nvm nvm;
     const char *why;            /* what failed, when FAILED */
 };
@@ -114,11 +130,15 @@ void iwx_ctl_facts(const struct iwx_firmware *f, const struct iwx_device *d,
 void iwx_ctl_start(struct iwx_ctl *c, const struct iwx_ctl_facts *facts);
 
 /* The next command to send, put in slot `idx`: false while one is
- * answered, or once the sequence is over. */
+ * answered, or when nothing is due. */
 bool iwx_ctl_next(struct iwx_ctl *c, uint8_t idx, struct iwx_cmd *out);
 
 /* A packet off the receive ring. Returns true if it moved the sequence. */
 bool iwx_ctl_packet(struct iwx_ctl *c, const struct iwx_rx_packet_view *p);
+
+/* A scan of every channel the NVM allows, from READY. False at any other
+ * stage. It ends at READY again, with `scans` one higher. */
+bool iwx_ctl_scan(struct iwx_ctl *c, const uint8_t mac[6]);
 
 /* The stage's name, for the log. */
 const char *iwx_ctl_stage_name(enum iwx_ctl_stage s);

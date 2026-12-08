@@ -12,7 +12,9 @@ the real ones; only the air is pretended.
   `/Devices/wifi` answers;
 - **the Intel driver's init sequence** (W8c), with `opt/kosmos/iwx=simulated`
   putting `iwxsim` where the AX201 would be: `log iwx` names the bands,
-  the channels, the antennas, the country and the MAC address;
+  the channels, the antennas, the country and the MAC address; and its
+  scan (W8d), wifisim's three networks heard through `iwxsim`'s RX_MPDU
+  packets, each with its channel, security and signal;
 - **a scan**, through `wifi scan` and `wifi.lua`: wifisim's three BSSs -
   `Kosmos Open` on channel 1, `Kosmos WPA2` on 6 and again, weaker, on 11 -
   each with its security;
@@ -114,6 +116,11 @@ def main():
               "country US" in said
               and "iwx: MAC address 02:4b:4f:53:4d:53" in said,
               "the Intel driver did not finish its init sequence:\n" + said[-800:])
+        for heard in ("iwx: channel 1: Kosmos Open 02:4b:4f:53:57:01 open -48 dBm",
+                      "iwx: channel 6: Kosmos WPA2 02:4b:4f:53:57:02 WPA2 -52 dBm",
+                      "iwx: channel 11: Kosmos WPA2 02:4b:4f:53:57:03 WPA2 -71 dBm",
+                      "iwx: scan complete, 3 networks from 3 beacons"):
+            check(heard in said, "the Intel driver's scan did not say %r:\n%s" % (heard, said[-800:]))
 
         said = run("wifi scan", "networks heard")
         for name, security, channel in SCANNED:

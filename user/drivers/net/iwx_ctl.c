@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "iwx_ctl.h"
+#include "iwx_scan.h"
 
 /* IWX_INIT_NVM, for INIT_EXTENDED_CFG_CMD. */
 #define INIT_NVM                (1u << 1)
@@ -80,6 +81,12 @@ void iwx_ctl_facts(const struct iwx_firmware *f, const struct iwx_device *d,
     out->integrated = d->integrated;
     out->ltr_delay = d->ltr_delay;
     out->xtal_latency = d->xtal_latency;
+    out->reduced_scan_cfg = iwx_firmware_api(f, IWX_API_REDUCED_SCAN_CONFIG);
+    out->scan_cfg_v5 = iwx_firmware_cmd_version(f, IWX_LONG_GROUP, IWX_SCAN_CFG_CMD) >= 5;
+    out->scan_version = iwx_firmware_cmd_version(f, IWX_LONG_GROUP, IWX_SCAN_REQ_UMAC);
+    out->scan_ext_chan = iwx_firmware_api(f, IWX_API_SCAN_EXT_CHAN_VER);
+    out->ds_param = iwx_firmware_capa(f, IWX_CAPA_DS_PARAM_SET_IE);
+    out->scan_channels = f->scan_channels;
 }
 
 void iwx_ctl_start(struct iwx_ctl *c, const struct iwx_ctl_facts *facts)
@@ -94,7 +101,8 @@ const char *iwx_ctl_stage_name(enum iwx_ctl_stage s)
     static const char *const names[] = {
         "init config", "NVM access complete", "NVM read", "antennas",
         "Bluetooth coexistence", "SoC configuration", "queues", "power",
-        "regulatory domain", "ready", "failed",
+        "regulatory domain", "scan configuration", "beacon filter", "ready",
+        "scan", "scanning", "failed",
     };
 
     return (unsigned)s <= IWX_CTL_FAILED ? names[s] : "?";
@@ -162,6 +170,16 @@ static bool stage_command(struct iwx_ctl *c, struct iwx_cmd *out)
         put16(p, (uint16_t)('Z' << 8 | 'Z'));
         p[2] = f->mcc_source ? MCC_SOURCE_GET_CURRENT : MCC_SOURCE_OLD_FW;
         return true;
+    case IWX_CTL_SCAN_CFG:
+        if (!f->reduced_scan_cfg) return false;
+        iwx_scan_config(f, &c->nvm, out);
+        return true;
+    case IWX_CTL_BEACON_FILTER:         /* struct iwx_beacon_filter_cmd, all off */
+        command(out, 0, IWX_BEACON_FILTERING_CMD, 60);
+        return true;
+    case IWX_CTL_SCAN:
+        iwx_scan_request(f, &c->nvm, c->mac, out);
+        return true;
     default:
         return false;
     }
@@ -170,7 +188,7 @@ static bool stage_command(struct iwx_ctl *c, struct iwx_cmd *out)
 /* The stage after this one, skipping those with nothing to send. */
 static void advance(struct iwx_ctl *c)
 {
-    struct iwx_cmd scratch;
+    static struct iwx_cmd scratch;
 
     c->sent = c->answered = false;
     do {
@@ -180,7 +198,7 @@ static void advance(struct iwx_ctl *c)
 
 bool iwx_ctl_next(struct iwx_ctl *c, uint8_t idx, struct iwx_cmd *out)
 {
-    if (c->sent || c->stage >= IWX_CTL_READY) return false;
+    if (c->sent) return false;
     if (!stage_command(c, out)) return false;
     c->sent = true;
     c->idx = idx;
@@ -214,12 +232,52 @@ static void answered(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
 
     /* NVM access complete also waits for the init complete notification. */
     if (c->stage == IWX_CTL_NVM_DONE && !c->init_complete) return;
+    if (c->stage == IWX_CTL_SCAN) {
+        c->stage = IWX_CTL_SCANNING;
+        c->sent = c->answered = false;
+        return;
+    }
     advance(c);
+}
+
+bool iwx_ctl_scan(struct iwx_ctl *c, const uint8_t mac[6])
+{
+    if (c->stage != IWX_CTL_READY) return false;
+    if (!c->facts.reduced_scan_cfg) {
+        fail(c, "the firmware has no reduced scan configuration");
+        return false;
+    }
+    if (c->facts.scan_version == 17) {
+        fail(c, "the firmware wants a version 17 scan request, which is not written");
+        return false;
+    }
+    memcpy(c->mac, mac, 6);
+    c->stage = IWX_CTL_SCAN;
+    c->sent = c->answered = false;
+    return true;
+}
+
+/* SCAN_COMPLETE_UMAC or the iteration's: OpenBSD's `iwx_endscan` ends the
+ * scan at whichever comes first, and the other is ignored. */
+static bool scan_complete(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
+{
+    if (c->stage != IWX_CTL_SCANNING) return true;
+    if (p->payload_length >= 8) {
+        c->scan_status = p->code == IWX_SCAN_COMPLETE_UMAC ? p->payload[6] : p->payload[5];
+    }
+    c->stage = IWX_CTL_READY;
+    c->scans++;
+    return true;
 }
 
 bool iwx_ctl_packet(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
 {
-    if (c->stage >= IWX_CTL_READY) return false;
+    if (c->stage == IWX_CTL_FAILED) return false;
+
+    if (p->group == 0 && (p->qid & 0x80u) &&
+        (p->code == IWX_SCAN_COMPLETE_UMAC || p->code == IWX_SCAN_ITER_COMPLETE_UMAC)) {
+        return scan_complete(c, p);
+    }
 
     if (p->group == 0 && p->code == IWX_INIT_COMPLETE_NOTIF && (p->qid & 0x80u)) {
         c->init_complete = true;

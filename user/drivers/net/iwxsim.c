@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "iwx_ctl.h"
+#include "iwx_scan.h"
 #include "iwxsim.h"
 
 #define FRAME_ALIGN    0x40u
@@ -31,7 +32,10 @@ static uint32_t le32(const uint8_t *p)
 
 void iwxsim_init(struct iwxsim *s, bool nvm_v4)
 {
+    static const uint8_t seed[32] = { 'i', 'w', 'x', 's', 'i', 'm' };
+
     memset(s, 0, sizeof(*s));
+    wifisim_start(&s->air, seed);
     s->nvm_v4 = nvm_v4;
     s->lar = true;
     s->tx_chains = 0x3;
@@ -87,9 +91,79 @@ static uint32_t nvm_answer(const struct iwxsim *s, uint8_t *out)
     return length;
 }
 
+/* SCAN_REQ_UMAC, version 14: the channels kept to be walked. */
+static bool scan_start(struct iwxsim *s, const uint8_t *p, uint16_t length)
+{
+    unsigned i;
+
+    if (length != IWX_SCAN_REQ_BYTES) {
+        s->why = "a scan request of the wrong size";
+        return false;
+    }
+    s->channel_count = p[IWX_SCAN_AT_CHANNEL_COUNT];
+    if (s->channel_count == 0 || s->channel_count > sizeof(s->channels)) {
+        s->why = "a scan request with no channels, or too many";
+        return false;
+    }
+    for (i = 0; i < s->channel_count; i++) {
+        s->channels[i] = p[IWX_SCAN_AT_CHANNELS + 8u * i + 4u];
+    }
+    s->passive = ((p[IWX_SCAN_AT_FLAGS] | p[IWX_SCAN_AT_FLAGS + 1] << 8) &
+                  IWX_SCAN_FLAG_FORCE_PASSIVE) != 0;
+    s->scanning = true;
+    s->next = 0;
+    return true;
+}
+
+/* A frame heard, as RX_MPDU: the descriptor, then the frame. */
+static void mpdu(struct iwxsim *s, const uint8_t *frame, unsigned length, int rssi, uint8_t channel)
+{
+    uint8_t p[IWX_MPDU_DESC_BYTES + WIFISIM_FRAME_MAX];
+
+    memset(p, 0, IWX_MPDU_DESC_BYTES);
+    put16(p, (uint16_t)length);
+    put32(p + 12, 0x3);                 /* CRC and overrun good */
+    p[32] = (uint8_t)-rssi;             /* chain A's energy */
+    p[34] = channel;
+    memcpy(p + IWX_MPDU_DESC_BYTES, frame, length);
+    packet(s, 0, IWX_RX_MPDU_CMD, 0, UNSOLICITED, p, IWX_MPDU_DESC_BYTES + length);
+    s->frames++;
+}
+
+bool iwxsim_step(struct iwxsim *s)
+{
+    uint8_t frame[WIFISIM_FRAME_MAX], done[16];
+    unsigned length;
+    int rssi;
+
+    if (!s->scanning) return false;
+
+    if (s->next == s->channel_count) {
+        memset(done, 0, sizeof(done));
+        done[4] = (uint8_t)s->channel_count;    /* scanned_channels */
+        done[5] = 1;                            /* status: completed */
+        packet(s, 0, IWX_SCAN_ITER_COMPLETE_UMAC, 0, UNSOLICITED, done, sizeof(done));
+        memset(done, 0, sizeof(done));
+        done[6] = 1;
+        packet(s, 0, IWX_SCAN_COMPLETE_UMAC, 0, UNSOLICITED, done, sizeof(done));
+        s->scanning = false;
+        s->scans++;
+        return true;
+    }
+
+    wifisim_tune(&s->air, s->channels[s->next]);
+    s->now += IWXSIM_DWELL_MS;
+    wifisim_tick(&s->air, s->now);
+    while ((length = wifisim_take(&s->air, frame, sizeof(frame), &rssi)) != 0) {
+        mpdu(s, frame, length, rssi, s->channels[s->next]);
+    }
+    s->next++;
+    return true;
+}
+
 bool iwxsim_command(struct iwxsim *s, const uint8_t *b, size_t length)
 {
-    uint8_t answer[468];
+    uint8_t answer[468] = { 0 };
     uint32_t answer_length = 0;
     uint8_t code, group, idx, qid;
     uint16_t paylen;
@@ -122,6 +196,13 @@ bool iwxsim_command(struct iwxsim *s, const uint8_t *b, size_t length)
     }
     if (group == IWX_LONG_GROUP && code == IWX_TX_ANT_CONFIGURATION_CMD && paylen >= 4) {
         s->tx_ant = le32(b + IWX_CMD_HEADER);
+    }
+    if (group == IWX_LONG_GROUP && code == IWX_SCAN_CFG_CMD && paylen >= 12) {
+        s->scan_tx = le32(b + IWX_CMD_HEADER + 4);
+        s->scan_rx = le32(b + IWX_CMD_HEADER + 8);
+    }
+    if (group == IWX_LONG_GROUP && code == IWX_SCAN_REQ_UMAC && !scan_start(s, b + IWX_CMD_HEADER, paylen)) {
+        return false;
     }
     if (group == IWX_NVM_GROUP && code == IWX_NVM_GET_INFO) {
         answer_length = nvm_answer(s, answer);
