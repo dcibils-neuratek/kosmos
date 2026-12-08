@@ -18,11 +18,11 @@
  * controller does.
  *
  * **And it has neighbours** (B4), made up, each for a path the stack must
- * take: a Logitech K380 keyboard on Classic that names itself in its
- * extended inquiry response; a mouse on Low Energy that advertises HID and
- * its appearance; and headphones on Classic that say no name until a
- * Remote Name Request asks. An inquiry finds the two Classic ones, a scan
- * the mouse.
+ * take: a Logitech K380 keyboard and an M557 mouse on Classic that name
+ * themselves in their extended inquiry responses; a mouse on Low Energy
+ * that advertises HID and its appearance; and headphones on Classic that
+ * say no name until a Remote Name Request asks. An inquiry finds the three
+ * Classic ones, a scan the LE mouse.
  *
  * **The K380 pairs, connects and types** (B5), as `bluetooth.md` lays it
  * out step by step: Create Connection answered with a handle; Secure
@@ -42,6 +42,14 @@
  * Authentication Failure. Its L2CAP is written here byte by byte from the
  * specification, apart from `l2cap.c`, so the two are not one reading of
  * it agreeing with itself.
+ *
+ * **Both Classic devices describe their reports by SDP** (B5): the K380 a
+ * keyboard under report ID 1 and media keys under ID 3, the mouse - an M557,
+ * which pairs by Just Works - its buttons, 16-bit movement and wheel under
+ * ID 2. Each answers in parts, so the host's continuation is used, and reads
+ * in whichever protocol the host sets. Once on, the mouse moves by
+ * `BTSIM_MOUSE_DX`, `BTSIM_MOUSE_DY` and a notch of the wheel, then presses
+ * and lets go of its left button.
  *
  * **It keeps the event mask** as a controller does: an event the host has
  * not unmasked is not sent - which is how a stack that forgot to unmask
@@ -69,19 +77,87 @@
 #define BTSIM_QUEUE         48u
 #define BTSIM_PACKET_MAX    260u
 
-/* The passkey it is shown, and the handle its connection is given. */
+/* The passkey the K380 is shown, and the handles connections are given. */
 #define BTSIM_PASSKEY       271828u
 #define BTSIM_K380_HANDLE   0x0041u
+#define BTSIM_MOUSE_HANDLE  0x0042u
 
-/* Its own CIDs for HID's channels. */
+/* A device's own CIDs for HID's channels and SDP's. */
 #define BTSIM_K380_CONTROL  0x0050u
 #define BTSIM_K380_INTERRUPT 0x0051u
+#define BTSIM_SDP_CID       0x0052u
+
+/* How far the Classic mouse moves once its protocol is on. */
+#define BTSIM_MOUSE_DX      300
+#define BTSIM_MOUSE_DY      (-200)
+
+/* The most bytes of its SDP answer a device sends in one part. */
+#define BTSIM_SDP_PART      48u
 
 /* DM1's payload: the most a basic-rate packet of one slot carries, and
  * the size the K380's frames reach the host in. */
 #define BTSIM_ACL_PIECE     17u
 
-struct btsim_k380 {
+/* The LE mouse's handle, its ACL buffers, and the most bytes of a frame
+ * it sends in one packet: LE's 27, so the host puts frames together. */
+#define BTSIM_LE_HANDLE     0x0043u
+#define BTSIM_LE_ACL_LENGTH 27u
+#define BTSIM_LE_ACL_PACKETS 4u
+#define BTSIM_LE_ACCEPT     8u      /* the filter accept list's room */
+
+/*
+ * **The LE mouse connects, pairs and points** (B6, `btsim_le.c`): the MX
+ * Anywhere 3 a scan finds. LE Create Connection reaches it while it
+ * advertises, by its address or through the filter accept list. It pairs
+ * by LE Secure Connections as the responder: Just Works as a mouse with
+ * no IO, or Passkey Entry when a suite makes it a keyboard (`io`), once the
+ * passkey is typed on it (`btsim_le_type`). Its SMP, its ATT server and
+ * its HID service are written here from the specifications, apart from
+ * `smp.c` and `hogp.c`; only the cryptography is shared, and that is held
+ * to the specification's sample data. Once notifications are on it moves
+ * as the Classic mouse does. Paired, it keeps the LTK, refuses encryption
+ * with any other, and advertises again when the host lets it go only once
+ * it is woken (`btsim_le_wake`), or the host's controller is reset.
+ */
+struct btsim_le {
+    uint8_t  io;                /* SMP's IO capability: 3, NoInputNoOutput */
+    bool     connected;
+    bool     asleep;            /* not advertising */
+    bool     encrypted;
+    bool     paired;            /* holds `ltk` */
+    uint8_t  ltk[16];           /* least significant byte first */
+
+    /* Pairing, as the responder. */
+    uint8_t  smp;               /* where it has got to */
+    uint8_t  preq[7], pres[7];
+    uint8_t  pk_host[64], pk[64];
+    uint8_t  dhkey[32];
+    uint8_t  na[16], nb[16], ca[16];
+    uint8_t  round;
+    bool     ca_waiting;        /* a confirm held until the passkey is typed */
+    bool     typed;             /* the passkey has been typed */
+    uint32_t passkey;           /* as typed */
+    uint8_t  pairing_failed;    /* the reason, from either side */
+
+    /* GATT. */
+    uint16_t cccd;              /* the input report's configuration */
+    unsigned notifications;
+    uint16_t update_result;     /* the host's answer to its update request */
+    bool     update_answered;
+    unsigned encryptions;       /* LE Enable Encryptions taken */
+    unsigned refused_ltks;
+    struct hci_acl_assembler rx;
+};
+
+/* A Classic HID device: the K380, or the mouse. */
+struct btsim_classic {
+    const uint8_t *address;
+    uint16_t handle;
+    uint32_t cod;               /* its Class of Device */
+    uint8_t  io;                /* its IO capability (7.7.41) */
+    const uint8_t *link_key;    /* the key a pairing makes */
+    const uint8_t *descriptor;  /* its Report descriptor */
+    unsigned descriptor_length;
     bool     connected;
     bool     calling;           /* it paged the host, after a wake */
     bool     authenticated;
@@ -97,7 +173,11 @@ struct btsim_k380 {
     bool     control_ours, control_theirs;
     bool     interrupt_ours, interrupt_theirs;
     bool     asked_interrupt;   /* it opened the interrupt channel */
-    bool     boot;              /* SET_PROTOCOL boot taken */
+    bool     on;                /* SET_PROTOCOL taken */
+    bool     report_protocol;   /* ...for report protocol */
+    uint16_t sdp_host;          /* the host's CID of SDP, 0 when none */
+    bool     sdp_ours, sdp_theirs;
+    unsigned sdp_asked;         /* SDP requests answered */
     uint8_t  ident;
     struct hci_acl_assembler rx;
 
@@ -169,7 +249,14 @@ struct btsim {
     unsigned masked;                /* events the mask kept back */
     unsigned acl_taken;             /* ACL packets from the host */
     unsigned acl_refused;           /* ... that were not for the K380 */
-    struct btsim_k380 k380;
+    struct btsim_classic k380;
+    struct btsim_classic mouse;
+    struct btsim_le le;
+    uint8_t  accept[BTSIM_LE_ACCEPT][7];   /* type, then address */
+    unsigned accepted;
+    bool     initiating;            /* an LE Create Connection waits */
+    bool     initiating_list;       /* ...through the accept list */
+    bool     le_shared;             /* LE has no buffers: BR/EDR's serve */
     struct btsim_intel intel;
 };
 
@@ -189,11 +276,35 @@ void btsim_take(struct btsim *s, const uint8_t *packet, unsigned length);
 
 /* The K380 wakes - a key pressed - and pages the host: true when it can,
  * which is when it is paired, not connected, and the host scans pages.
- * Write Scan Enable with page scan on does this by itself. */
+ * Write Scan Enable with page scan on does this by itself, for either. */
 bool btsim_k380_wake(struct btsim *s);
+
+/* The LE mouse wakes and advertises: true when it was asleep. A connection
+ * the host has waiting reaches it at once. */
+bool btsim_le_wake(struct btsim *s);
+
+/* The passkey the host shows, typed on the LE device: Passkey Entry goes
+ * on. */
+void btsim_le_type(struct btsim *s, uint32_t passkey);
 
 /* The next packet for the stack into `out`, its type byte first; its
  * length, or 0 when there is none. `room` at least `BTSIM_PACKET_MAX`. */
 unsigned btsim_next(struct btsim *s, uint8_t *out, unsigned room);
+
+/* Shared by `btsim.c` and `btsim_le.c`: a packet, an event, Command
+ * Complete and Command Status, each queued for the host; and the LE
+ * device's commands and ACL, false when not its. */
+void btsim_queue(struct btsim *s, const uint8_t *packet, unsigned length);
+void btsim_event(struct btsim *s, uint8_t code, const uint8_t *params,
+                 unsigned length);
+void btsim_complete(struct btsim *s, uint16_t opcode, uint8_t status,
+                    const uint8_t *ret, unsigned length);
+void btsim_taken(struct btsim *s, uint16_t opcode, uint8_t result);
+extern const uint8_t btsim_address[6];     /* its own, as HCI carries it */
+extern const uint8_t btsim_le_address[6];  /* the LE mouse's */
+void btsim_le_start(struct btsim *s);
+bool btsim_le_command(struct btsim *s, uint16_t opcode, const uint8_t *params,
+                      unsigned length);
+bool btsim_le_acl(struct btsim *s, const uint8_t *packet, unsigned length);
 
 #endif

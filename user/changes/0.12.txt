@@ -1,3 +1,7 @@
+0.12.306  8 December 2026
+new Bluetooth: Mice, and devices that use Bluetooth Low Energy
+    A Bluetooth mouse now moves the pointer, and keyboards and mice that use Bluetooth Low Energy pair with a code when they can show one and are kept like any other device. Tested against simulated devices; real ones next.
+
 0.12.305  8 December 2026
 better Tracker: Big folders open at once, and typing a name finds it
     A folder of ten thousand files opens in a fraction of a second, and scrolling it stays smooth. Typing the first letters of a name in Tracker jumps to that file. Names sort the way you read them, with accents and capitals not getting in the way.

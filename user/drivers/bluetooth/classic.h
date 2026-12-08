@@ -33,10 +33,13 @@
  *    (`hci_acl_assemble`), the signalling channel, and HID's two channels,
  *    control then interrupt - opened by us after pairing, or by the
  *    keyboard when it reconnects.
- * 4. **HID** (`bthid.h`): SET_PROTOCOL boot on control once both are
- *    open, then each input report's changed keys into `out.keys`, which the
- *    caller hands to `kosmos_key_push` as the USB keyboard's are. A link
- *    that goes lets go of every key it held.
+ * 4. **HID** (`bthid.h`): once both are open, the device's Report
+ *    descriptor asked for by SDP (`sdp.h`), then SET_PROTOCOL - report
+ *    protocol when the descriptor says where the input is, boot otherwise.
+ *    Each input report's changed keys go into `out.keys`, for
+ *    `kosmos_key_push`, and a mouse's movement into `out.dx` and the rest,
+ *    for `kosmos_pointer_move` with `classic_buttons`. A link that goes
+ *    lets go of every key and button it held.
  *
  * **ACL goes down within the controller's buffers.** Read Buffer Size said
  * how long a packet it takes and how many it holds; a frame is cut to that
@@ -68,6 +71,7 @@
 #include "hci_decode.h"
 #include "l2cap.h"
 #include "bthid.h"
+#include "sdp.h"
 
 /* Commands (Volume 4 Part E 7.1, 7.3). */
 #define HCI_CREATE_CONNECTION       0x0405u
@@ -131,9 +135,9 @@
 #define CLASSIC_LINKS               4u      /* connections at once */
 #define CLASSIC_KEYS_KEPT           8u      /* devices paired, in memory */
 #define CLASSIC_TX                  16u     /* frames waiting for a buffer */
-#define CLASSIC_COMMANDS_MAX        8u      /* commands one step may ask */
+#define CLASSIC_COMMANDS_MAX        12u     /* commands one step may ask */
 #define CLASSIC_COMMAND_PARAMS      32u     /* the longest: a link key reply, 22 */
-#define CLASSIC_KEYS_MAX            16u     /* key changes one step may make */
+#define CLASSIC_KEYS_MAX            32u     /* key changes one step may make */
 #define CLASSIC_LINK_KEY            16u
 
 /* Where a pairing the person asked for has got to. */
@@ -158,7 +162,7 @@ enum classic_why {
     CLASSIC_WHY_LEGACY,         /* it asked for a PIN: no SSP */
     CLASSIC_WHY_ENCRYPTION,
     CLASSIC_WHY_CHANNELS,       /* HID's channels refused or closed */
-    CLASSIC_WHY_HID,            /* boot protocol refused */
+    CLASSIC_WHY_HID,            /* the protocol asked for refused */
     CLASSIC_WHY_GONE,           /* the link went before it was done */
     CLASSIC_WHY_NO_ROOM,        /* every connection in use */
 };
@@ -188,12 +192,14 @@ struct classic_link {
     bool     authenticating;
     bool     authenticated;
     bool     encrypted;
-    bool     hid_up;            /* boot protocol on: its keys reach us */
+    bool     hid_up;            /* its protocol on: its input reaches us */
     bool     leaving;           /* our Disconnect sent */
     unsigned in_flight;         /* ACL packets the controller still holds */
     struct hci_acl_assembler rx;
     struct l2cap_link l2;
     struct bthid hid;
+    uint16_t sdp_cid;           /* our SDP channel, 0 when none */
+    struct sdp_query sdp;
 };
 
 struct classic_key {
@@ -243,7 +249,7 @@ struct classic_command {
 #define CLASSIC_NEWS_KEYPRESS       0x0004u
 #define CLASSIC_NEWS_PAIRED         0x0008u   /* a link key kept: `key_type` */
 #define CLASSIC_NEWS_ENCRYPTED      0x0010u
-#define CLASSIC_NEWS_KEYBOARD       0x0020u   /* boot protocol on: typing */
+#define CLASSIC_NEWS_KEYBOARD       0x0020u   /* HID on: its input reaches us */
 #define CLASSIC_NEWS_FAILED         0x0040u   /* `pair.why` */
 #define CLASSIC_NEWS_DISCONNECTED   0x0080u   /* `status`: its reason */
 #define CLASSIC_NEWS_REJECTED       0x0100u   /* an uninvited device turned away */
@@ -254,6 +260,8 @@ struct classic_out {
     unsigned commands_dropped;
     struct usb_key_change keys[CLASSIC_KEYS_MAX];
     unsigned key_count;
+    bool     moved;             /* a mouse moved or its buttons changed */
+    int32_t  dx, dy, wheel;
     uint32_t news;
     uint8_t  address[6];
     uint8_t  key_type;
@@ -341,6 +349,13 @@ bool classic_disconnect(struct classic *c, const uint8_t address[6],
 /* Bluetooth off: every link ended and page scan off, so nothing connects
  * until `classic_setup` turns it on again. */
 void classic_quiet(struct classic *c, struct classic_out *out);
+
+/* What a report or a release gave, into `out`: its keys and motion. LE's
+ * reports go the same way (`le.c`). */
+void classic_input(struct classic_out *out, const struct bthid_input *in);
+
+/* Every Classic mouse's buttons, together, for the pointer. */
+uint32_t classic_buttons(const struct classic *c);
 
 /* The link to `address`, if one is up. */
 const struct classic_link *classic_link_to(const struct classic *c,

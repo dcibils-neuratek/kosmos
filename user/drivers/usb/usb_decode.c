@@ -1368,6 +1368,57 @@ void usb_decode_mouse_report(const uint8_t *bytes, unsigned length,
     out->wheel_signed = r->wheel_signed;
 }
 
+/* ---------------------------------------------------------- a keyboard */
+
+#define PAGE_KEYBOARD       0x0007u
+
+/* Each report's Keyboard page fields: the modifiers' eight bits at bit 0,
+ * and six key slots of a byte each at bit 16. */
+struct keyboard_walk {
+    bool modifiers[256];
+    bool slots[256];
+};
+
+static void keyboard_input(const struct hid_input *in, void *ctx)
+{
+    struct keyboard_walk *w = ctx;
+
+    if (in->page != PAGE_KEYBOARD || (in->flags & INPUT_CONSTANT) != 0) {
+        return;
+    }
+
+    if ((in->flags & INPUT_VARIABLE) != 0 && in->size == 1u && in->count == 8u
+        && in->bit == 0u) {
+        w->modifiers[in->id] = true;
+    } else if ((in->flags & INPUT_VARIABLE) == 0 && in->size == 8u
+               && in->count == 6u && in->bit == 16u) {
+        w->slots[in->id] = true;
+    }
+}
+
+void usb_decode_keyboard_report(const uint8_t *bytes, unsigned length,
+                                struct usb_keyboard_report *out)
+{
+    static struct keyboard_walk w;
+    bool uses_ids;
+    unsigned id;
+
+    memset(out, 0, sizeof(*out));
+    memset(&w, 0, sizeof(w));
+
+    if (!hid_walk(bytes, length, keyboard_input, &w, &uses_ids)) {
+        return;
+    }
+
+    for (id = uses_ids ? 1u : 0u; id < 256u; id++) {
+        if (w.modifiers[id] && w.slots[id] && walk_bits[id] == 64u) {
+            out->ok = true;
+            out->id = (uint8_t)id;
+            return;
+        }
+    }
+}
+
 /* --------------------------------------------------------- media keys */
 
 /*

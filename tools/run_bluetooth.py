@@ -44,6 +44,7 @@ IMAGE = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
 
 SCANNED = [
     ("Keyboard K380", "keyboard", "classic", "02:4B:53:00:03:80", "-48 dBm"),
+    ("Mouse M557", "mouse", "classic", "02:4B:53:00:55:57", "-55 dBm"),
     ("MX Anywhere 3", "mouse", "le", "F2:4B:53:4D:58:33", "-60 dBm"),
     ("Pixel Buds", "headphones", "classic", "02:4B:53:00:D5:5B", "-71 dBm"),
 ]
@@ -108,16 +109,16 @@ def boot(with_controller, failed):
             check(line, "bt scan did not find %s as a %s on %s:\n%s" % (
                 name, kind, transport, said[-900:]))
 
-        check("bt: done, 3 devices heard" in said,
-              "bt scan did not end with three devices:\n" + said[-600:])
+        check("bt: done, 4 devices heard" in said,
+              "bt scan did not end with four devices:\n" + said[-600:])
 
-        # **Until the prompt, not the count.** `bt` says "3 devices heard"
+        # **Until the prompt, not the count.** `bt` says "4 devices heard"
         # before it lists them, so waiting for that read the listing while it
         # was still arriving: under the 0.11.334 gate's load the third row had
         # not, and the order looked wrong (`testing.md` 18.753).
         said = run("bt", "kosmos> ")
         rows = re.findall(r"bt:   (\S.*?)\s{2,}", said)
-        check(rows[:3] == [n for n, *_ in SCANNED],
+        check(rows[:4] == [n for n, *_ in SCANNED],
               "bt did not list them nearest first: %r" % rows)
         check("; not looking" in said,
               "the scan's lease did not end by itself:\n" + said[-600:])
@@ -152,6 +153,31 @@ def boot(with_controller, failed):
               "the K380's typing did not reach the prompt as `bt`:\n" + guest.seen[-800:])
         check("a key refused by the kernel" not in guest.seen,
               "the kernel refused the stack's keys:\n" + guest.seen[-600:])
+
+        # **A Classic mouse in report protocol** (B5): its descriptor read by
+        # SDP, then a movement. QEMU's pointer is a tablet, so the movement
+        # is refused and the stack says so; either line shows it arrived.
+        said = run("bt pair 02:4B:53:00:55:57", "bt: paired with", 40)
+        check("bt: paired with 02:4B:53:00:55:57" in said,
+              "the M557 did not pair:\n" + said[-800:])
+        said = run("log bluetooth", "kosmos> ")
+        check("02:4B:53:00:55:57 is pointing: a mouse in report protocol" in said,
+              "the M557 was not read in report protocol:\n" + said[-800:])
+        check("a mouse's first movement" in said
+              or "this machine's pointer is absolute" in said,
+              "no movement arrived from the M557:\n" + said[-800:])
+
+        # **A mouse on Low Energy** (B6): SMP Just Works, the LTK kept,
+        # encryption, GATT's HID service and a notification.
+        run("bt scan 2", "bt: done")
+        said = run("bt pair F2:4B:53:4D:58:33", "bt: paired with", 40)
+        check("bt: paired with F2:4B:53:4D:58:33" in said,
+              "the LE mouse did not pair:\n" + said[-800:])
+        said = run("log bluetooth", "kosmos> ")
+        check("F2:4B:53:4D:58:33: an unauthenticated LE key" in said,
+              "SMP did not make an LE key:\n" + said[-800:])
+        check("F2:4B:53:4D:58:33 is pointing: a mouse in report protocol over LE"
+              in said, "HID over GATT did not start:\n" + said[-800:])
 
         check("refused the wait" not in guest.seen,
               "the kernel refused the driver's wait on its endpoints")

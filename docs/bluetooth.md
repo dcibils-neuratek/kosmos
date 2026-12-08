@@ -265,10 +265,12 @@ QEMU dropped its Bluetooth dongle years ago, and this Mac's QEMU has no
   them; a `bt` program at the prompt to list, pair and forget.
 - **B5, Classic HID, built on 2 December against `btsim`.** Connection,
   Secure Simple Pairing, L2CAP, HID's channels; keys. A real adapter's ACL
-  in `xhci.c` built the same day (step 5); report mode and the pointer are
-  still to do.
-- **B6, Low Energy HID.** Connection, SMP Secure Connections, keys in the
-  keyring, ATT and GATT, HID over GATT; keys and the pointer.
+  in `xhci.c` built the same day (step 5); report mode, by the Report
+  descriptor SDP carries, and the pointer, against `btsim`'s Classic
+  mouse, built after (*B5* below).
+- **B6, Low Energy HID, built against `btsim`.** Connection, SMP Secure
+  Connections, keys in the keyring, ATT and GATT, HID over GATT; keys and
+  the pointer (*B6* below).
 - **B7, the person's side.** Reconnecting at start and wake, forgetting;
   **its first piece built on 2 December**: a link key goes into the
   keyring as it is made (a kind of its own, `KEY_KIND_BLUETOOTH`, a door
@@ -551,5 +553,62 @@ saying more than 1021 bytes loses that read rather than the stream - and
 each ACL packet from the ring goes out on the bulk OUT, synchronously, as
 a command goes on the control endpoint. QEMU has no USB adapter, so the
 bulk path itself waits for a real one; its pieces are held on the Mac.
-Left: report mode and the keyboard's LEDs; and the pointer, which a
-Classic mouse needs.
+Left: the keyboard's LEDs.
+
+**Report mode and the pointer, built after.** Once the HID channels are
+open the stack asks the device's SDP record for its Report descriptor - one
+Service Search Attribute Request for the HID service, 1124h, and its
+HIDDescriptorList, 0206h, put back together across continuations
+(`sdp.c`). Where the descriptor describes a keyboard, media keys or a mouse,
+`usb_decode.c` finds them in it as it does a USB device's, and the stack
+sends SET_PROTOCOL report; where it does not, or SDP fails, boot protocol
+as before. A mouse's movement goes to `kosmos_pointer_move` and its buttons
+are held beside the keyboard's. `btsim` has a Classic mouse for it, a
+Logitech M557 at 02:4B:53:00:55:57, whose descriptor needs a second SDP
+part and which moves and clicks once its channels are open. On a machine
+whose pointer is absolute, QEMU's tablet among them, `kosmos_pointer_move`
+is refused and the log says so once. Held by `test_bthid` (50),
+`test_l2cap` (93) and `test_btdecode` (138).
+
+---
+
+## B6: a mouse on Low Energy
+
+The same keyboard and mouse paths, reached by another road. What the stack
+does, and what `btsim`'s LE mouse, an MX Anywhere 3 at F2:4B:53:4D:58:33,
+answers (`le.c`, `btsim_le.c`).
+
+1. **Connection** (Volume 4 Part E 7.8). LE Create Connection to the
+   address a scan heard, and LE Connection Complete with a handle. A kept
+   device is reconnected in the background: its address goes on the filter
+   accept list and one Create Connection waits on the list, cancelled and
+   made again when the list changes. LE's own ACL buffers where LE Read
+   Buffer Size gives some, Classic's pool where it says none. A Connection
+   Parameter Update Request on LE signalling is answered rejected.
+2. **Pairing, SMP Secure Connections** (Volume 3 Part H). Pairing Request
+   with bonding, MITM and SC; the public keys exchanged and the DHKey made
+   on P-256; then Passkey Entry, twenty rounds of f4 confirms, where the
+   device can type, and Just Works where it cannot; f5 makes the LTK and
+   f6 the checks. This host is DisplayOnly, so numeric comparison never
+   arises. Legacy pairing and a key shorter than 16 bytes are refused, and
+   so is a device that sends this host's own public key back. The
+   cryptography is `smp_crypto.c`, on the Crypto Kit's AES-CMAC and
+   BearSSL's P-256, held to the specification's Appendix D by
+   `test_btsmp`.
+3. **The key kept.** The LTK goes into the keyring through the door
+   Classic keys use, `KEY_KIND_BLUETOOTH`, its type marked LE, random
+   address and authenticated, and comes back from it when the stack
+   starts. LE Enable Encryption with it, at once and on every reconnection.
+4. **ATT and GATT** (Volume 3 Parts F and G), at the default MTU of 23: the
+   HID service 1812h found by type, its characteristics, each Report's
+   Report Reference, and the Report Map read in parts. The map goes to
+   `usb_decode.c` as a Classic descriptor does; then each input Report's
+   CCCD is written to notify.
+5. **HID over GATT.** A notification is an input report, given its report
+   ID where the device numbers its reports, and read by `bthid.c` into the
+   same key and pointer paths a Classic device takes.
+
+Not done: resolving a private address by its IRK, SMP's 30-second timeout,
+and a Security Request from the device; GATT is found again on every
+connection. Held by `test_btle` (55) and `test_btsmp` (12) on the Mac;
+`x86-bluetooth` pairs the LE mouse after a scan.

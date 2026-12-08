@@ -17,11 +17,12 @@
  *          behind it.
  *   STOP   stop looking now.
  *   LIST   a page of the devices heard, from place `arg`, nearest first.
- *   PAIR   pair with the Classic device at `address` (B5): begun and
+ *   PAIR   pair with the device at `address`: on Classic (B5), or on Low
+ *          Energy (B6) when a scan heard it only there. Begun and
  *          answered at once, BT_ERR_BUSY while another pairing is under
  *          way. Where it has got to - the passkey to show, the digits
  *          typed, done, or why it failed - is in every reply after.
- *   FORGET the device at `address` forgotten (B7): its link key dropped
+ *   FORGET the device at `address` forgotten (B7): its key dropped
  *          here and from the keyring, and its link ended if one is up.
  *          BT_ERR_UNKNOWN when it was neither paired nor connected.
  *   POWER  Bluetooth on (`arg` 1) or off (0), for this run of the stack:
@@ -93,7 +94,7 @@ enum {
 /* A device's `flags`. */
 #define BT_DEVICE_PAIRED     0x01u  /* its link key is kept */
 #define BT_DEVICE_CONNECTED  0x02u
-#define BT_DEVICE_TYPING     0x04u  /* a keyboard whose keys reach the system */
+#define BT_DEVICE_TYPING     0x04u  /* its input reaches the system */
 
 /* What carried the adapter (`hciproto.h`'s HCI_BUS_*). */
 enum {

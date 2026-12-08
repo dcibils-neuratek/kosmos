@@ -600,8 +600,8 @@ static void test_nearby(void)
     btsim_take(&s, packet, ring_command_with(packet, 0x0401, inquiry, 5));
     check(sim_event(&s, bytes, &e) && hci_decode_answer(&e, &a)
           && sim_event(&s, bytes, &e) && gap_decode_inquiry_complete(&e, &status)
-          && btsim_next(&s, bytes, sizeof bytes) == 0 && s.masked == 2,
-          "inquiry: the default mask keeps both results back");
+          && btsim_next(&s, bytes, sizeof bytes) == 0 && s.masked == 3,
+          "inquiry: the default mask keeps every result back");
 
     /* The mask the stack sets (`bluetooth.c`, configure): the default,
      * Extended Inquiry Result, Secure Simple Pairing's events, LE Meta. */
@@ -616,27 +616,31 @@ static void test_nearby(void)
     }
     s.inquiries = 0;
 
-    /* An inquiry: taken, the two Classic neighbours, complete. */
+    /* An inquiry: taken, the three Classic neighbours, complete. */
     btsim_take(&s, packet, ring_command_with(packet, 0x0401, inquiry, 5));
     check(sim_event(&s, bytes, &e) && hci_decode_answer(&e, &a) && !a.complete
           && a.opcode == 0x0401 && a.status == 0, "inquiry: taken, by Command Status");
     check(sim_event(&s, bytes, &e) && gap_decode_inquiry(&e, keep, &seen) == 1
+          && sim_event(&s, bytes, &e) && gap_decode_inquiry(&e, keep, &seen) == 1
           && sim_event(&s, bytes, &e) && gap_decode_inquiry(&e, keep, &seen) == 1,
-          "inquiry: two Extended Inquiry Results");
+          "inquiry: three Extended Inquiry Results");
     check(sim_event(&s, bytes, &e) && gap_decode_inquiry_complete(&e, &status)
           && status == 0, "inquiry: complete");
-    check(seen.n == 2 && strcmp(seen.f[0].name, "Keyboard K380") == 0
+    check(seen.n == 3 && strcmp(seen.f[0].name, "Keyboard K380") == 0
           && seen.f[0].name_complete && seen.f[0].has_rssi && seen.f[0].rssi == -48
           && seen.f[0].transport == GAP_CLASSIC
           && gap_kind(&seen.f[0]) == GAP_KIND_KEYBOARD,
           "inquiry: the K380, a keyboard, named in its EIR");
     hci_format_address(seen.f[0].address, text);
     check(strcmp(text, "02:4B:53:00:03:80") == 0, "inquiry: the K380's address");
-    check(seen.f[1].name[0] == 0 && gap_kind(&seen.f[1]) == GAP_KIND_HEADPHONES
-          && seen.f[1].rssi == -71, "inquiry: headphones, with no name yet");
+    check(strcmp(seen.f[1].name, "Mouse M557") == 0 && seen.f[1].rssi == -55
+          && gap_kind(&seen.f[1]) == GAP_KIND_MOUSE,
+          "inquiry: the M557, a mouse, named in its EIR");
+    check(seen.f[2].name[0] == 0 && gap_kind(&seen.f[2]) == GAP_KIND_HEADPHONES
+          && seen.f[2].rssi == -71, "inquiry: headphones, with no name yet");
 
     /* Their name, asked: Page_Scan_Repetition_Mode R1, reserved, offset. */
-    memcpy(name_request, seen.f[1].address, 6);
+    memcpy(name_request, seen.f[2].address, 6);
     name_request[6] = 1;
     name_request[7] = 0;
     name_request[8] = name_request[9] = 0;
@@ -644,7 +648,7 @@ static void test_nearby(void)
     check(sim_event(&s, bytes, &e) && hci_decode_answer(&e, &a) && !a.complete
           && a.opcode == 0x0419, "remote name: taken");
     check(sim_event(&s, bytes, &e) && gap_decode_remote_name(&e, address, name)
-          && memcmp(address, seen.f[1].address, 6) == 0
+          && memcmp(address, seen.f[2].address, 6) == 0
           && strcmp(name, "Pixel Buds") == 0, "remote name: Pixel Buds");
 
     /* Someone who is not there: Page Timeout, and no name read. */

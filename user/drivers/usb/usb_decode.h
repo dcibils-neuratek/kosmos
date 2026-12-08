@@ -242,6 +242,20 @@ void usb_decode_mouse_report(const uint8_t *bytes, unsigned length,
                              struct usb_mouse_report *out);
 
 /*
+ * Which report carries a keyboard's keys, out of its Report descriptor: the
+ * one whose Keyboard page fields are laid out as a boot keyboard's eight
+ * bytes, so `usb_decode_keys` reads it after its ID. `ok` only for that
+ * layout; `id` is 0 when reports carry none. Not reentrant, as the mouse's.
+ */
+struct usb_keyboard_report {
+    bool    ok;
+    uint8_t id;
+};
+
+void usb_decode_keyboard_report(const uint8_t *bytes, unsigned length,
+                                struct usb_keyboard_report *out);
+
+/*
  * `bits` bits of a report from bit `at`, the least significant first, as HID
  * lays fields out - sign-extended when `is_signed`. 0 when `bits` is not 1 to
  * 32 or any of them lies past `length` bytes.

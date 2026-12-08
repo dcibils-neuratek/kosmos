@@ -49752,3 +49752,42 @@ before the long "Rehearsal..." name the check expects on row 2.
 changing between keys) and `x86-film-load` (input dry once, the Mac's
 load near 5) failed as at 0.12.304, and both passed on their own at a
 load near 2.
+
+## 18.1210 Bluetooth mice, and Low Energy HID, B5's rest and B6 (0.12.306)
+
+Built in a lane against `btsim` and folded in here. On Classic, once a
+device's HID channels open the stack reads its Report descriptor from SDP
+(`sdp.c`, a long answer joined from its parts), reads it as a USB
+device's would be read, and moves to report protocol; a device without a
+usable descriptor stays in boot protocol. A mouse's movement goes to the
+pointer and its buttons are held beside the keyboard's. On Low Energy
+(`le.c`, `smp.c`, `hogp.c`): a connection, with kept devices reconnected
+from the filter accept list; SMP Secure Connections, Passkey Entry when
+the device can type and Just Works otherwise, legacy pairing, short keys
+and a reflected public key refused; the long-term key kept in the
+keyring through the Classic keys' door, then encryption; and GATT's HID
+service found, its Report Map read and its notifications turned on.
+SMP's functions are `smp_crypto.c`, on the Crypto Kit's AES-CMAC and
+BearSSL's P-256. `btsim` gained a Classic M557 mouse and an LE mouse.
+
+**Host**: `test_btdecode` 138, `test_bthid` 50, `test_l2cap` 93, and two
+new ones: `test_btsmp`, 12 checks of f4, f5, f6, g2, ah and the P-256
+key held to the Core specification's sample data (Vol 3 Part H, Appendix
+D), and `test_btle`, 55 checks of the LE mouse paired, its key kept and
+given back after a restart, GATT discovered and a notification turned
+into movement.
+
+**Guest**: `x86-bluetooth` scans four devices now, pairs the M557 and
+finds it pointing in report protocol (QEMU's pointer is a tablet, so its
+movement arrives as the refusal of a relative move on an absolute
+pointer), then pairs the LE mouse and finds its unauthenticated LE key
+and its reports over LE. 65 checks. `x86-btapp`, 16, unchanged.
+
+Not done: resolving a device's private address, SMP's 30-second timeout,
+and a device's Security Request. Nothing has run on a real adapter.
+
+**Gate**: 220 of 223 suites in 1,230 s. `x86-usb-3` was late on its
+first run (QEMU handed the speaker's buffers back 110 ms late) and
+passed on its retry. `arm-sandbox-linuxwin` (5 frames a second on the
+Linux window), `x86-clipboard-3` and `x86-film-load` failed under the
+load and passed on their own in 58 s.

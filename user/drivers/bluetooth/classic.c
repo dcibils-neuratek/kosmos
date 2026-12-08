@@ -298,15 +298,42 @@ bool classic_disconnect(struct classic *c, const uint8_t address[6],
     return true;
 }
 
-/* Keys that changed, into `out`. */
-static void keys(struct classic_out *out, const struct usb_key_change *k,
-                 unsigned n)
+void classic_input(struct classic_out *out, const struct bthid_input *in)
 {
     unsigned i;
 
-    for (i = 0; i < n && out->key_count < CLASSIC_KEYS_MAX; i++) {
-        out->keys[out->key_count++] = k[i];
+    for (i = 0; i < in->key_count && out->key_count < CLASSIC_KEYS_MAX; i++) {
+        out->keys[out->key_count++] = in->keys[i];
     }
+    if (in->moved) {
+        out->moved = true;
+        out->dx += in->dx;
+        out->dy += in->dy;
+        out->wheel += in->wheel;
+    }
+}
+
+/* The link's held keys and buttons let go, into `out`. */
+static void release(struct classic_link *k, struct classic_out *out)
+{
+    struct bthid_input in;
+
+    memset(&in, 0, sizeof in);
+    bthid_release(&k->hid, &in);
+    classic_input(out, &in);
+}
+
+uint32_t classic_buttons(const struct classic *c)
+{
+    uint32_t held = 0;
+    unsigned i;
+
+    for (i = 0; i < CLASSIC_LINKS; i++) {
+        if (c->link[i].state == CLASSIC_UP) {
+            held |= c->link[i].hid.buttons;
+        }
+    }
+    return held;
 }
 
 /*------------------------------------------------------- L2CAP and HID */
@@ -340,14 +367,66 @@ static void frames(struct classic *c, struct classic_link *k,
     }
 }
 
-/* Both of HID's channels open: boot protocol asked for. */
+/*
+ * Both of HID's channels open: the Report descriptor asked for by SDP first,
+ * then the protocol it allows. A device that has no SDP, or no descriptor in
+ * it, is read in boot protocol.
+ */
 static void hid_ready(struct classic_link *k, struct l2cap_out *more)
 {
     uint8_t b;
 
+    if (k->hid.control == 0 || k->hid.interrupt == 0) {
+        return;
+    }
+    if (!k->hid.described && k->sdp_cid == 0) {
+        sdp_start(&k->sdp);
+        k->sdp_cid = l2cap_connect(&k->l2, SDP_PSM, more);
+        if (k->sdp_cid == 0) {
+            bthid_describe(&k->hid, 0, 0);
+        }
+    }
     if (bthid_ready(&k->hid, &b)) {
         (void)l2cap_send(&k->l2, k->hid.control, &b, 1, more);
     }
+}
+
+/* The SDP channel's news: opened, an answer, or closed before the end. */
+static void sdp_said(struct classic_link *k, const struct l2cap_note *n,
+                     struct l2cap_out *more)
+{
+    uint8_t ask[SDP_REQUEST_MAX];
+    const uint8_t *descriptor;
+    unsigned length;
+    int got;
+
+    if (n->kind == L2CAP_NOTE_OPEN) {
+        (void)l2cap_send(&k->l2, k->sdp_cid, ask, sdp_request(&k->sdp, ask),
+                         more);
+        return;
+    }
+    if (n->kind == L2CAP_NOTE_CLOSED) {
+        k->sdp_cid = 0;
+        if (!k->hid.described) {
+            bthid_describe(&k->hid, 0, 0);
+            hid_ready(k, more);
+        }
+        return;
+    }
+
+    got = sdp_answer(&k->sdp, n->data, n->length);
+    if (got == SDP_MORE) {
+        (void)l2cap_send(&k->l2, k->sdp_cid, ask, sdp_request(&k->sdp, ask),
+                         more);
+        return;
+    }
+    if (got == SDP_DONE && sdp_report_descriptor(&k->sdp, &descriptor, &length)) {
+        bthid_describe(&k->hid, descriptor, length);
+    } else {
+        bthid_describe(&k->hid, 0, 0);
+    }
+    l2cap_disconnect(&k->l2, k->sdp_cid, more);
+    hid_ready(k, more);
 }
 
 /*
@@ -361,7 +440,7 @@ static void l2cap_said(struct classic *c, struct classic_link *k,
                        const struct l2cap_out *l, struct classic_out *out)
 {
     struct l2cap_out *more = &c->scratch[1];
-    struct usb_key_change changes[BTHID_CHANGES_MAX];
+    struct bthid_input in;
     unsigned i;
 
     frames(c, k, l);
@@ -369,6 +448,11 @@ static void l2cap_said(struct classic *c, struct classic_link *k,
 
     for (i = 0; i < l->notes; i++) {
         const struct l2cap_note *n = &l->note[i];
+
+        if (k->sdp_cid != 0 && n->cid == k->sdp_cid) {
+            sdp_said(k, n, more);
+            continue;
+        }
 
         switch (n->kind) {
         case L2CAP_NOTE_OPEN:
@@ -387,8 +471,7 @@ static void l2cap_said(struct classic *c, struct classic_link *k,
         case L2CAP_NOTE_CLOSED:
             if (n->cid == k->hid.control || n->cid == k->hid.interrupt
                 || n->result != 0) {
-                keys(out, changes, bthid_release(&k->hid, changes,
-                                                 BTHID_CHANGES_MAX));
+                release(k, out);
                 if (k->pairing) {
                     failed(c, CLASSIC_WHY_CHANNELS, 0, out);
                 }
@@ -403,7 +486,7 @@ static void l2cap_said(struct classic *c, struct classic_link *k,
         case L2CAP_NOTE_DATA:
             if (n->cid == k->hid.control) {
                 switch (bthid_control(&k->hid, n->data, n->length)) {
-                case BTHID_BOOT_ON:
+                case BTHID_ON:
                     k->hid_up = true;
                     news(out, CLASSIC_NEWS_KEYBOARD, k->address);
                     if (k->pairing && pairing_with(c, k->address)) {
@@ -425,9 +508,9 @@ static void l2cap_said(struct classic *c, struct classic_link *k,
                     break;
                 }
             } else if (n->cid == k->hid.interrupt) {
-                keys(out, changes, bthid_interrupt(&k->hid, n->data, n->length,
-                                                   changes,
-                                                   BTHID_CHANGES_MAX));
+                memset(&in, 0, sizeof in);
+                bthid_interrupt(&k->hid, n->data, n->length, &in);
+                classic_input(out, &in);
             }
             break;
 
@@ -635,13 +718,12 @@ static void disconnected(struct classic *c, const uint8_t *p,
                          struct classic_out *out)
 {
     struct classic_link *k = by_handle(c, get_le16(p + 1) & 0x0FFFu);
-    struct usb_key_change changes[BTHID_CHANGES_MAX];
 
     if (p[0] != 0 || k == 0) {
         return;
     }
 
-    keys(out, changes, bthid_release(&k->hid, changes, BTHID_CHANGES_MAX));
+    release(k, out);
 
     /* What it still had in flight is the controller's no more (4.3). */
     c->acl_free = (uint16_t)(c->acl_free + k->in_flight > c->acl_packets

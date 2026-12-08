@@ -161,6 +161,11 @@ Control-click on a link never built.
   firmware read, and the driver up to the chip's alive, which only the
   T14 can prove - the next stick carries it. **NEXT**: W8c, the init
   commands and the NVM.
+  **B5's rest and B6 BUILT, 8 December** (`testing.md` 18.1210): a
+  Classic mouse in report protocol, and Low Energy HID with SMP Secure
+  Connections, the key in the keyring and HID over GATT, against
+  `btsim`. **NEXT** for Bluetooth: a device's private address, SMP's
+  timeout and Security Request, and a real adapter.
 - **OPEN, 2 December - `ROLE_VMTEST` dispatched twice in
   `user/init/main.c`.** Two identical `if (arg == ROLE_VMTEST)` blocks,
   one after the other; harmless, since the first exits, and the second
