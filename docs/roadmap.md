@@ -168,8 +168,11 @@ Control-click on a link never built.
   (`testing.md` 18.1213): the scan configuration, a passive UMAC scan of
   the NVM's channels, the frames heard read off the receive ring as
   beacons, and scan complete; `iwxsim` walks it against `wifisim`'s three
-  networks, so `x86-wifi` names them from `log iwx`. **NEXT**: W8e, the
-  radio's door, so `wifid` drives the AX201.
+  networks, so `x86-wifi` names them from `log iwx`. **W8e BUILT, 8
+  December** (`testing.md` 18.1214): the radio's door on `iwx`, so `wifid`
+  drives the AX201 as it drives a Realtek dongle; a tune is a one-channel
+  firmware scan, and `wifi scan` hears through it. A key or a join is
+  refused until W8f. **NEXT**: W8f, joining.
   **B5's rest and B6 BUILT, 8 December** (`testing.md` 18.1210): a
   Classic mouse in report protocol, and Low Energy HID with SMP Secure
   Connections, the key in the keyring and HID over GATT, against

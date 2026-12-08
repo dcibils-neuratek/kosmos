@@ -178,7 +178,7 @@ static bool stage_command(struct iwx_ctl *c, struct iwx_cmd *out)
         command(out, 0, IWX_BEACON_FILTERING_CMD, 60);
         return true;
     case IWX_CTL_SCAN:
-        iwx_scan_request(f, &c->nvm, c->mac, out);
+        iwx_scan_request(f, &c->nvm, c->mac, c->scan_channel, out);
         return true;
     default:
         return false;
@@ -240,9 +240,19 @@ static void answered(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
     advance(c);
 }
 
-bool iwx_ctl_scan(struct iwx_ctl *c, const uint8_t mac[6])
+static bool allowed(const struct iwx_nvm *n, uint8_t channel)
 {
-    if (c->stage != IWX_CTL_READY) return false;
+    unsigned i;
+
+    for (i = 0; i < n->channels; i++) {
+        if (n->channel[i] == channel) return true;
+    }
+    return channel == 0;
+}
+
+bool iwx_ctl_scan(struct iwx_ctl *c, const uint8_t mac[6], uint8_t channel)
+{
+    if (c->stage != IWX_CTL_READY || !allowed(&c->nvm, channel)) return false;
     if (!c->facts.reduced_scan_cfg) {
         fail(c, "the firmware has no reduced scan configuration");
         return false;
@@ -252,6 +262,7 @@ bool iwx_ctl_scan(struct iwx_ctl *c, const uint8_t mac[6])
         return false;
     }
     memcpy(c->mac, mac, 6);
+    c->scan_channel = channel;
     c->stage = IWX_CTL_SCAN;
     c->sent = c->answered = false;
     return true;

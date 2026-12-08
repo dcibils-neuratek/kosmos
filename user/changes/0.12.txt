@@ -1,3 +1,7 @@
+0.12.310  8 December 2026
+new Wi-Fi: The Wi-Fi app scans through the ThinkPad's Intel radio
+    The Wi-Fi settings and the wifi command now list networks heard by the Intel card, one channel at a time. Joining a network on it comes next. Tested against simulated networks; the ThinkPad next.
+
 0.12.309  8 December 2026
 new Wi-Fi: The ThinkPad's Intel radio looks for networks
     Once set up, the Intel Wi-Fi card now listens on every channel it may use and lists the networks it hears, with their channel, security and signal. Tested against simulated networks; the ThinkPad next.

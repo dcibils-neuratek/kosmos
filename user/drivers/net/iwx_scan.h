@@ -35,10 +35,10 @@
 void iwx_scan_config(const struct iwx_ctl_facts *f, const struct iwx_nvm *n,
                      struct iwx_cmd *out);
 
-/* A passive scan of every channel the NVM allows; `mac` goes in the probe
- * request's template. */
+/* A passive scan of `channel`, or of every channel the NVM allows for 0;
+ * `mac` goes in the probe request's template. */
 void iwx_scan_request(const struct iwx_ctl_facts *f, const struct iwx_nvm *n,
-                      const uint8_t mac[6], struct iwx_cmd *out);
+                      const uint8_t mac[6], uint8_t channel, struct iwx_cmd *out);
 
 /* A received frame: the 802.11 bytes, the channel and the signal. */
 struct iwx_mpdu {

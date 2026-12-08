@@ -380,7 +380,18 @@ the driver translates, so `station.c` does not change:
   the station's requests - tune, key, join, leave - in the same ring
   (*Data: a region or a message*) - so `wifid` drives a real radio in
   another process as it drives wifisim in its own. Built for W7; `iwx`
-  takes the same door.
+  takes the same door. **BUILT 8 December**, scanning only: with
+  `opt/kosmos/wifi=intel`, init hands `iwx` the radio's two endpoints the
+  Realtek driver gets, and `wifid` takes the radio in a driver whichever
+  driver it is. After its first full scan `iwx` publishes the radio on the
+  ring - its address, 8086 and the card's id - and serves the station's
+  requests: a tune is a one-channel firmware scan, its beacons handed up
+  as heard frames; a frame to send (a probe) is dropped, since the
+  firmware sends its own; a leave is done. Joining is W8f's: until then
+  the authentication frame is dropped as a probe is, so `wifi join` hears
+  no answer, and a key or a join is refused. Proved in the gate by `x86-wifi-intel`
+  (`testing.md` 18.1214), and on the T14 by `wifi scan` naming the
+  networks around it.
 - **W8f. Joining** (L). The translation above, then data on an `ethring.h`
   ring to `net.c`, WPA2's keys in the chip. Proved on the T14 by an
   address from the router and a page in JetSki.
@@ -399,6 +410,9 @@ the driver translates, so `station.c` does not change:
   `wifisim`, passing a 110 ms dwell and wrapping each frame it hears as an
   RX_MPDU packet, then both completion notifications; `x86-wifi` finds
   `Kosmos Open` on channel 1 and `Kosmos WPA2` on 6 and 11 in `log iwx`.
+  **W8e's part BUILT 8 December**: `iwxsim` runs for as long as the
+  driver does, so `x86-wifi-intel` boots with `wifid` over `iwx` and
+  `wifi scan` hears the three networks through one-channel scans.
   W8f's join uses the same air.
 
 ## The permanent tests

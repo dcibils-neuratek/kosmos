@@ -49874,3 +49874,25 @@ reader refusing an overrun, a length past the packet and a short frame.
 descriptor's byte 35 in place of 34 fails three of them.
 
 **Suites**: `x86-wifi` and `host`, 2 of 2 in 175 s.
+
+## 18.1214 The Intel radio's door, W8e (0.12.310)
+
+`iwx` now serves `wifiring.h`, the door the Realtek driver gives `wifid`.
+With `opt/kosmos/wifi=intel`, init hands `iwx` the radio's two endpoints
+and `wifid` takes the radio in a driver whichever driver it is. Once its
+first full scan is done, `iwx` writes its address, 8086 and the card's id
+on the ring and pulses. A tune from the station becomes a one-channel
+firmware scan (`iwx_scan_request` with a channel), and its beacons go up
+the ring as heard frames. A frame to send is dropped, since the firmware
+sends its own probes. A leave is done, and a key or a join is refused
+until W8f. A channel the NVM does not allow fails the tune without
+failing the controller. `iwxsim` runs for as long as the driver does.
+
+**Guest**: `x86-wifi-intel`, new, boots with `-nic none` and the two
+words. `wifi scan` hears `Kosmos Open` on channel 1 and `Kosmos WPA2` on 6
+and 11 through `iwx`, `log wifid` names the radio as `8086:02f0` at the
+simulated address, and `log iwx` has the station attached and the first
+scan complete. 6 checks. The control: a tune marked done without a scan
+fails four of them.
+
+**Suites**: `x86-wifi`, `x86-wifi-intel` and `host`.

@@ -1610,6 +1610,9 @@ SUITES = [
     # the switch - driven by the pointer, over btsim.
     Suite("x86-btapp", ["python3", "tools/run_btapp.py", X86]),
     Suite("x86-wifi", ["python3", "tools/run_wifi.py", X86]),
+    # The Intel radio's door (`docs/wifi.md` W8e): wifid over iwx, the
+    # chip simulated, and a scan through it.
+    Suite("x86-wifi-intel", ["python3", "tools/run_wifi.py", X86, "--intel"]),
     # Wi-Fi's window (`docs/wifi.md` W9a): Network's Wi-Fi page over
     # wifisim - joined, refused, remembered in the keyring, forgotten - and
     # the Deskbar's arcs and their list.

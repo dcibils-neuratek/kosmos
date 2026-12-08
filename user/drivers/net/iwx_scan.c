@@ -131,7 +131,7 @@ static void probe_template(const struct iwx_ctl_facts *f, const struct iwx_nvm *
 }
 
 void iwx_scan_request(const struct iwx_ctl_facts *f, const struct iwx_nvm *n,
-                      const uint8_t mac[6], struct iwx_cmd *out)
+                      const uint8_t mac[6], uint8_t channel, struct iwx_cmd *out)
 {
     uint8_t *p = command(out, IWX_SCAN_REQ_UMAC, IWX_SCAN_REQ_BYTES);
     uint8_t *g = p + AT_GENERAL;                        /* struct iwx_scan_general_params_v10 */
@@ -155,8 +155,11 @@ void iwx_scan_request(const struct iwx_ctl_facts *f, const struct iwx_nvm *n,
     p[IWX_SCAN_AT_CHANNEL_COUNT - 1] = CHAN_ORDER;
     p[IWX_SCAN_AT_CHANNEL_COUNT + 1] = N_APS_GO_FRIENDLY;
     p[IWX_SCAN_AT_CHANNEL_COUNT + 2] = N_APS_SOCIAL;
-    for (i = 0; i < n->channels && count < limit; i++, count++) {
+    for (i = 0; i < n->channels && count < limit; i++) {
         uint8_t *c = p + IWX_SCAN_AT_CHANNELS + 8u * count;   /* struct iwx_scan_channel_cfg_umac */
+
+        if (channel != 0 && n->channel[i] != channel) continue;
+        count++;
 
         c[4] = n->channel[i];
         if (f->scan_ext_chan) {

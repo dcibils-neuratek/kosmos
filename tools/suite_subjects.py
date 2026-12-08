@@ -483,6 +483,10 @@ suite("x86-wifi", "core", ["server:wifid", "files:user/servers/wifi/*", "driver:
       "run_wifi.py: wifid over wifisim - a scan, an open join, a wrong password, WPA2, "
       "a lease, a ping and a page over the radio")
 
+suite("x86-wifi-intel", "core", ["driver:net/iwx", "server:wifid", "files:user/include/wifiring.h",
+                                 "program:wifi"],
+      "run_wifi.py --intel: wifid over the Intel driver's door, iwxsim behind it; wifi scan")
+
 # ---------------------------------------------------------------------------
 # Sound, pictures and film.
 # ---------------------------------------------------------------------------

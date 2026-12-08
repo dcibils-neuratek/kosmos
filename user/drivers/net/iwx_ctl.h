@@ -110,6 +110,7 @@ struct iwx_ctl {
     uint8_t  idx;               /* the queue slot it went into */
     uint16_t mcc;               /* the country the firmware chose */
     uint8_t  mac[6];            /* the scan's probe template is sent from it */
+    uint8_t  scan_channel;      /* the scan's one channel, or 0 for all */
     unsigned scans;             /* scans completed */
     uint8_t  scan_status;       /* the last one's, 1 when it ran to its end */
     struct iwx_nvm nvm;
@@ -136,9 +137,10 @@ bool iwx_ctl_next(struct iwx_ctl *c, uint8_t idx, struct iwx_cmd *out);
 /* A packet off the receive ring. Returns true if it moved the sequence. */
 bool iwx_ctl_packet(struct iwx_ctl *c, const struct iwx_rx_packet_view *p);
 
-/* A scan of every channel the NVM allows, from READY. False at any other
- * stage. It ends at READY again, with `scans` one higher. */
-bool iwx_ctl_scan(struct iwx_ctl *c, const uint8_t mac[6]);
+/* A scan of `channel`, or of every channel the NVM allows for 0, from
+ * READY. False at any other stage, or for a channel the NVM does not allow.
+ * It ends at READY again, with `scans` one higher. */
+bool iwx_ctl_scan(struct iwx_ctl *c, const uint8_t mac[6], uint8_t channel);
 
 /* The stage's name, for the log. */
 const char *iwx_ctl_stage_name(enum iwx_ctl_stage s);

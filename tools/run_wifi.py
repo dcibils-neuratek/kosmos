@@ -29,6 +29,14 @@ the real ones; only the air is pretended.
   `fetch` reads wifisim's page over TCP - every data frame sealed and
   opened with CCMP on the way.
 
+**`--intel` is the Intel radio's door** (`docs/wifi.md` W8e): a boot with
+`opt/kosmos/wifi=intel` and `opt/kosmos/iwx=simulated`, so `wifid` drives
+the AX201's driver through `wifiring.h` as it drives a Realtek dongle's.
+`wifid` names the radio by its ids and address, `iwx` says the station
+attached, and `wifi scan` hears wifisim's three networks through the
+driver's one-channel firmware scans. A join is W8f's, and the driver
+refuses it, which `wifi join` reports.
+
 **`--window` is the person's side** (`docs/wifi.md` W9a, drawn in
 `docs/wifi.html`), on a boot of the desktop with Telnet and the simulated
 radio, the windows driven by their controls' names through
@@ -53,7 +61,7 @@ N2, N4, N5 and N6's keyring halves need the keyring's `wifi` door (W9a's
 shared change); without it the windows join and say they could not
 remember.
 
-Usage: run_wifi.py IMAGE [--window]
+Usage: run_wifi.py IMAGE [--intel | --window]
 """
 
 import os
@@ -554,6 +562,66 @@ def window_main():
     return 0
 
 
+def intel_main():
+    """W8e: wifid over the Intel driver's door, the chip simulated."""
+    import run_screenshot as R
+
+    R.extra_args(IMAGE, ["-nic", "none",
+                         "-fw_cfg", "name=opt/kosmos/wifi,string=intel",
+                         "-fw_cfg", "name=opt/kosmos/iwx,string=simulated"])
+    guest = R.Guest(IMAGE, 120)
+    failed = []
+    checks = 0
+
+    def check(ok, complaint):
+        nonlocal checks
+        checks += 1
+        if not ok:
+            failed.append(complaint)
+
+    def run(line, until, seconds=30):
+        at = len(guest.seen)
+        guest.type(line)
+        end = time.monotonic() + seconds
+
+        while time.monotonic() < end and until not in guest.seen[at:]:
+            time.sleep(0.2)
+            guest._read_available()
+
+        return guest.seen[at:]
+
+    try:
+        guest.wait_for("kosmos> ", "reached a prompt")
+
+        said = run("wifi scan", "networks heard", 60)
+        for name, security, channel in SCANNED:
+            check(re.search(r"wifi:   %s\s+%s\s+channel %d " % (
+                re.escape(name), security, channel), said),
+                "the scan through iwx did not hear %s (%s) on channel %d:\n%s" % (
+                    name, security, channel, said[-900:]))
+        check("wifi: 3 networks heard" in said,
+              "the scan through iwx did not end with three networks:\n" + said[-600:])
+
+        said = run("log wifid", "kosmos> ")
+        check("wifid: a radio, 8086:02f0, 02:4b:4f:53:4d:53" in said,
+              "wifid did not take the Intel radio:\n" + said[-800:])
+        said = run("log iwx", "kosmos> ")
+        check("iwx: the Wi-Fi station attached" in said
+              and "iwx: scan complete, 3 networks from 3 beacons" in said,
+              "the driver did not take the station:\n" + said[-800:])
+    finally:
+        guest.close()
+
+    if failed:
+        for f in failed:
+            print("wifi: FAIL: intel: " + f)
+        print("FAIL: %d of %d checks on the Intel radio's door" % (len(failed), checks))
+        return 1
+    print("PASS: %d checks on the Intel radio's door (wifid over iwx and iwxsim; "
+          "wifi scan hears wifisim's three networks)" % checks)
+    return 0
+
+
 def lua_string(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -561,4 +629,6 @@ def lua_string(text):
 if __name__ == "__main__":
     if "--window" in sys.argv[2:]:
         sys.exit(window_main())
+    if "--intel" in sys.argv[2:]:
+        sys.exit(intel_main())
     sys.exit(main())

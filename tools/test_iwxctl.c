@@ -270,12 +270,12 @@ static void test_scan(void)
     int rssi = 0;
 
     iwx_ctl_start(&c, &f);
-    check(!iwx_ctl_scan(&c, mac), "no scan before ready");
+    check(!iwx_ctl_scan(&c, mac, 0), "no scan before ready");
 
     iwx_ctl_start(&c, &f);
     iwxsim_init(&s, false);
     run(&c, &s, order, sizeof(order));
-    check(iwx_ctl_scan(&c, mac) && c.stage == IWX_CTL_SCAN, "a scan asked for once ready");
+    check(iwx_ctl_scan(&c, mac, 0) && c.stage == IWX_CTL_SCAN, "a scan asked for once ready");
     snprintf(line, sizeof(line), "three networks heard: %u", scan(&c, &s, &h, &rssi));
     check(h.count == 3, line);
     check(c.stage == IWX_CTL_READY && c.scans == 1 && c.scan_status == 1, "the scan completes, and ready again");
@@ -283,20 +283,20 @@ static void test_scan(void)
           s.channels[47] == 173, "passive, over the NVM's 48 channels in its order");
     check(rssi == -48, "the first network at its signal, from the descriptor's energy");
     check(h.beacons == 3 && s.frames == 3, "one beacon a dwell on each of the three channels");
-    check(iwx_ctl_scan(&c, mac) && c.stage == IWX_CTL_SCAN, "and a second scan may follow");
+    check(iwx_ctl_scan(&c, mac, 0) && c.stage == IWX_CTL_SCAN, "and a second scan may follow");
 
     f.scan_version = 17;
     iwx_ctl_start(&c, &f);
     iwxsim_init(&s, false);
     run(&c, &s, order, sizeof(order));
-    check(!iwx_ctl_scan(&c, mac) && c.stage == IWX_CTL_FAILED, "a version 17 scan request is refused");
+    check(!iwx_ctl_scan(&c, mac, 0) && c.stage == IWX_CTL_FAILED, "a version 17 scan request is refused");
 
     f = ax201(false);
     f.reduced_scan_cfg = false;
     iwx_ctl_start(&c, &f);
     iwxsim_init(&s, false);
     run(&c, &s, order, sizeof(order));
-    check(strcmp(order, "2.3 c.0 c.2 1.98 1.9b 2.1 5.0 1.77 1.c8 1.d2") == 0 && !iwx_ctl_scan(&c, mac),
+    check(strcmp(order, "2.3 c.0 c.2 1.98 1.9b 2.1 5.0 1.77 1.c8 1.d2") == 0 && !iwx_ctl_scan(&c, mac, 0),
           "no reduced scan configuration: none sent, and no scan");
 }
 
@@ -314,7 +314,7 @@ static void test_request(void)
     n.channel[0] = 6;
     n.channel[1] = 36;
     n.channel[2] = 149;
-    iwx_scan_request(&f, &n, mac, &cmd);
+    iwx_scan_request(&f, &n, mac, 0, &cmd);
     check(cmd.group == IWX_LONG_GROUP && cmd.code == IWX_SCAN_REQ_UMAC && cmd.length == 1940,
           "SCAN_REQ_UMAC, 1940 bytes");
     check(p[45] == 3 && p[52] == 6 && p[53] == 1 && p[54] == 1 && p[60] == 36 && p[61] == 0,
@@ -328,12 +328,12 @@ static void test_request(void)
           "the 2.4 GHz rates and channel, then the 5 GHz rates");
 
     f.scan_channels = 2;
-    iwx_scan_request(&f, &n, mac, &cmd);
+    iwx_scan_request(&f, &n, mac, 0, &cmd);
     check(p[45] == 2, "no more channels than the firmware scans");
 
     f = ax201(false);
     f.scan_ext_chan = false;
-    iwx_scan_request(&f, &n, mac, &cmd);
+    iwx_scan_request(&f, &n, mac, 0, &cmd);
     check(p[52] == 6 && p[53] == 1 && p[54] == 0, "the older channel form: number, then iterations");
 }
 

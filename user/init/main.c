@@ -95,7 +95,7 @@ void e1000_server(long console, long frames);
  * radio's frames, and the real radio's door in the USB driver
  * (`wifiring.h`), or -1. */
 void wifid_server(long console, long control, long frames, long radio);
-bool iwx_server(long console);
+bool iwx_server(long console, long door, long station);
 bool tg3_server(long console, long frames);        /* false: no Broadcom 57765 class */
 void ahci_server(long console, long disks, long writes);
 /* The POSIX layer's, where an image has it (`runtime/posix/fd.c`). */
@@ -1954,7 +1954,8 @@ int main(unsigned long arg)
         /* Gone at once without a radio; with one, it never returns once
          * the radio's firmware runs. */
         named("iwx");
-        (void)iwx_server(0);
+        (void)iwx_server(0, kosmos_cap_check(1) == 0 ? 1 : -1,
+                         kosmos_cap_check(2) == 0 ? 2 : -1);
         kosmos_exit(0);             /* never into init's chunk below */
     }
 

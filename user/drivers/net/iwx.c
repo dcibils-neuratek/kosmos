@@ -24,6 +24,14 @@
  * `ieee80211_parse_beacon` and each network logged once, then the count
  * when the scan completes.
  *
+ * **W8e: the station's door.** Under `opt/kosmos/wifi=intel` init hands
+ * this process the door `wifid` attaches through, as the USB driver is
+ * handed it for a Realtek dongle (`wifiring.h`). The ring's words say the
+ * radio is ready with its address once the first scan is over. A tune
+ * becomes a one-channel firmware scan whose frames go up the ring; the
+ * station's probe requests are dropped, since the firmware sends its own.
+ * Keys and joins are W8f's and are refused for now.
+ *
  * **W8g: `opt/kosmos/iwx=simulated`.** Where there is no Intel radio, the
  * boot word puts `iwxsim.c` in the chip's place: the same commands, built
  * and answered the same way, with no registers and no DMA, so the gate
@@ -60,6 +68,8 @@
 #include "iwx_scan.h"
 #include "iwxsim.h"
 #include "servers/wifi/ieee80211.h"
+#include "ended.h"
+#include "wifiring.h"
 
 /*------------------------------------------------------------------ registers
  *
@@ -206,8 +216,22 @@ static struct {
     unsigned  cmd_cur;              /* the command queue's write index */
     uint64_t  sent_at;              /* the counter when the last one went */
     uint8_t   mac[6];
+    uint16_t  pci_id;
     struct iwx_heard heard;
 } radio;
+
+/* The station's side: its door, its ring, and the tune it asked for. */
+static struct {
+    long      door;                 /* `wifid` attaches through it */
+    long      pulse;                /* /Devices/wifi, told when to look */
+    struct wifi_ring *ring;
+    long      ring_cap;
+    uint32_t  pid;
+    bool      announced;            /* READY published to this ring */
+    bool      more;                 /* frames up since the last pulse */
+    uint8_t   pending;              /* a channel asked for, not yet scanned */
+    bool      said_join;            /* a key or a join refused, said once */
+} station = { -1, -1, NULL, -1, 0, false, false, 0, false };
 
 static struct iwx_firmware firmware;
 static uint8_t context[IWX_CONTEXT_INFO_BYTES];
@@ -702,8 +726,35 @@ static void say_mac(struct say_line *line, const uint8_t mac[6])
     }
 }
 
-/* A frame the chip heard: a beacon or probe response, its network logged
- * the first time a scan hears it. Anything else is not wanted yet. */
+/* One frame into the station's `up`, with its channel and signal; counted
+ * as dropped when the ring has no room. */
+static void station_up(const struct iwx_mpdu *m)
+{
+    struct wifi_ring *r = station.ring;
+    struct wifi_slot *slot;
+    uint32_t write, read;
+
+    if (r == NULL || !station.announced) {
+        return;
+    }
+    write = r->up_write;
+    read = wifi_ring_acquire(&r->up_read);
+    if (m->length > WIFI_RING_SLOT || wifi_ring_space(write, read) == 0) {
+        r->up_dropped++;
+        return;
+    }
+    memcpy(wifi_ring_up(r, write), m->frame, m->length);
+    slot = &r->up_slot[write % WIFI_RING_SLOTS];
+    slot->length = m->length;
+    slot->kind = WIFI_UP_FRAME;
+    slot->channel = m->channel;
+    slot->rssi = (int8_t)(m->rssi < -128 ? -128 : m->rssi);
+    wifi_ring_publish(&r->up_write, write + 1u);
+    station.more = true;
+}
+
+/* A frame the chip heard. During the station's scan it goes up the ring;
+ * during the driver's own, a beacon's network is logged the first time. */
 static void heard(const struct iwx_rx_packet_view *v)
 {
     struct iwx_mpdu m;
@@ -712,8 +763,14 @@ static void heard(const struct iwx_rx_packet_view *v)
     char name[IEEE80211_SSID_MAX + 1];
     unsigned i;
 
-    if (iwx_mpdu_read(v->payload, v->payload_length, &m) != IWX_OK ||
-        ieee80211_parse_beacon(m.frame, m.length, m.rssi, &bss) != IEEE80211_OK ||
+    if (iwx_mpdu_read(v->payload, v->payload_length, &m) != IWX_OK) {
+        return;
+    }
+    if (radio.ctl.scan_channel != 0) {
+        station_up(&m);
+        return;
+    }
+    if (ieee80211_parse_beacon(m.frame, m.length, m.rssi, &bss) != IEEE80211_OK ||
         !iwx_heard_add(&radio.heard, bss.bssid)) {
         return;
     }
@@ -829,9 +886,40 @@ static void say_scanned(void)
     say_send(console, &line);
 }
 
+static void station_finish(struct wifi_ring *r, unsigned kind, int result)
+{
+    station.more = true;
+    if (result == 0) {
+        wifi_ring_publish(&r->done, r->done + 1u);
+        return;
+    }
+    r->failed_kind = kind;
+    r->failed_result = result;
+    wifi_ring_publish(&r->failed, r->failed + 1u);
+}
+
+/* The tune asked for, scanned once the chip is free. A channel the NVM
+ * does not allow fails the tune. */
+static void station_tune(void)
+{
+    uint8_t channel = station.pending;
+
+    if (channel == 0 || radio.ctl.stage != IWX_CTL_READY || station.ring == NULL) {
+        return;
+    }
+    station.pending = 0;
+    if (!iwx_ctl_scan(&radio.ctl, radio.mac, channel)) {
+        station_finish(station.ring, WIFI_DOWN_TUNE, -1);
+        return;
+    }
+    station.ring->channel = channel;
+    station_finish(station.ring, WIFI_DOWN_TUNE, 0);
+}
+
 /*
  * What a new stage asks of the driver: ready, logged and a scan started;
- * a scan done, logged. False when the controller failed.
+ * the first scan done, logged; then a tune the station is waiting on.
+ * False when the controller failed.
  */
 static bool on_stage(enum iwx_ctl_stage stage)
 {
@@ -845,14 +933,163 @@ static bool on_stage(enum iwx_ctl_stage stage)
     if (radio.ctl.scans == 0) {
         say_ready();
         memset(&radio.heard, 0, sizeof(radio.heard));
-        if (!iwx_ctl_scan(&radio.ctl, radio.mac)) {
+        if (!iwx_ctl_scan(&radio.ctl, radio.mac, 0)) {
             say_stop(radio.ctl.why);
             return false;
         }
         return true;
     }
-    say_scanned();
+    if (radio.ctl.scans == 1 && radio.ctl.scan_channel == 0) {
+        say_scanned();
+    }
+    station_tune();
     return true;
+}
+
+/* The radio's words, once it is ready and the station is attached: its
+ * address and ids written before READY is published, and the station told. */
+static void station_announce(void)
+{
+    struct wifi_ring *r = station.ring;
+    unsigned i;
+
+    if (r == NULL || station.announced || radio.ctl.scans == 0) {
+        return;
+    }
+    for (i = 0; i < 6u; i++) {
+        r->address[i] = radio.mac[i];
+    }
+    r->vendor = 0x8086u;
+    r->product = radio.pci_id;
+    r->channel = 0;
+    r->generation = 1;
+    wifi_ring_publish(&r->radio, WIFI_RADIO_READY);
+    station.announced = true;
+    if (station.pulse >= 0) {
+        (void)kosmos_pulse(station.pulse, WIFI_PULSE_RADIO, 1);
+    }
+}
+
+/*
+ * `wifid`'s requests, in its order. A tune is scanned when the chip is
+ * free, a later tune replacing one not yet begun. A frame is dropped: before
+ * a join they are probe requests, and the firmware sends its own. A key or
+ * a join waits for W8f and is refused.
+ */
+static void station_take(void)
+{
+    struct wifi_ring *r = station.ring;
+    uint32_t read, write;
+
+    if (r == NULL || !station.announced) {
+        return;
+    }
+    read = r->down_read;
+    write = wifi_ring_acquire(&r->down_write);
+
+    for (; read != write; read++) {
+        const struct wifi_slot *slot = &r->down_slot[read % WIFI_RING_SLOTS];
+        struct wifi_tune tune;
+
+        switch (slot->kind) {
+        case WIFI_DOWN_TUNE:
+            memcpy(&tune, wifi_ring_down(r, read), sizeof(tune));
+            if (slot->length < sizeof(tune) || tune.channel == 0 || tune.channel > 255u) {
+                station_finish(r, WIFI_DOWN_TUNE, -1);
+                break;
+            }
+            station.pending = (uint8_t)tune.channel;
+            break;
+        case WIFI_DOWN_FRAME:
+        case WIFI_DOWN_LEAVE:
+            station_finish(r, slot->kind, 0);
+            break;
+        default:
+            if (!station.said_join) {
+                station.said_join = true;
+                say(console, "iwx: keys and joining are W8f's; refused for now");
+            }
+            station_finish(r, slot->kind, -1);
+            break;
+        }
+        wifi_ring_publish(&r->down_read, read + 1u);
+    }
+    station_tune();
+}
+
+/* WIFI_RADIO_OP_ATTACH: the station's ring mapped, checked and kept. A
+ * second station is refused while the first one's process lives. */
+static void station_attach(const struct message *msg, uint64_t sender, long cap)
+{
+    struct wifi_radio_request req;
+    struct wifi_radio_reply rep;
+    struct sender_info who;
+    struct message out;
+    long at;
+
+    memset(&req, 0, sizeof(req));
+    memset(&rep, 0, sizeof(rep));
+    if (msg->length >= sizeof(req)) {
+        memcpy(&req, msg->data, sizeof(req));
+    }
+
+    if (msg->length < sizeof(req) || req.op != WIFI_RADIO_OP_ATTACH) {
+        rep.error = WIFI_RADIO_ERR_BAD_OP;
+    } else if (station.ring != NULL && !kosmos_process_ended(station.pid)) {
+        rep.error = WIFI_RADIO_ERR_TAKEN;
+    } else {
+        at = cap < 0 ? -1 : kosmos_mem_map(cap);
+        if (at < 0 || !wifi_ring_valid((const struct wifi_ring *)(uintptr_t)at)) {
+            if (at >= 0) {
+                (void)kosmos_share_unmap((unsigned long)at, WIFI_RING_PAGES);
+            }
+            rep.error = WIFI_RADIO_ERR_NO_RING;
+        } else {
+            if (station.ring != NULL) {
+                (void)kosmos_share_unmap((unsigned long)(uintptr_t)station.ring, WIFI_RING_PAGES);
+                (void)kosmos_cap_drop(station.ring_cap);
+            }
+            station.ring = (struct wifi_ring *)(uintptr_t)at;
+            station.ring_cap = cap;
+            station.pid = kosmos_sender(&who) == 0 ? who.id : 0;
+            station.announced = false;
+            station.pending = 0;
+            station_announce();
+            rep.radio = station.ring->radio;
+            rep.generation = 1;
+            say(console, station.announced ? "iwx: the Wi-Fi station attached; the radio is its"
+                                           : "iwx: the Wi-Fi station attached; no radio yet");
+        }
+    }
+
+    if (cap >= 0 && cap != station.ring_cap) {
+        (void)kosmos_cap_drop(cap);
+    }
+    memset(&out, 0, sizeof(out));
+    out.tag = msg->tag;
+    out.length = sizeof(rep);
+    memcpy(out.data, &rep, sizeof(rep));
+    (void)kosmos_reply(sender, &out);
+}
+
+/* The door's turn, every pass: requests answered, the ring's requests
+ * taken, the radio announced, and the station told of frames heard. */
+static void station_serve(void)
+{
+    struct message msg;
+    uint64_t sender = 0;
+
+    while (station.door >= 0 && kosmos_receive(station.door, &msg, &sender, 1, 0) == 0) {
+        if (msg.tag != KOSMOS_PULSE_TAG) {
+            station_attach(&msg, sender, msg.cap_plus_one > 0 ? (long)msg.cap_plus_one - 1 : -1);
+        }
+    }
+    station_announce();
+    station_take();
+    if (station.more && station.pulse >= 0) {
+        station.more = false;
+        (void)kosmos_pulse(station.pulse, WIFI_PULSE_MORE, 1);
+    }
 }
 
 /* The next command of the sequence onto the command queue, if one is due:
@@ -1013,6 +1250,7 @@ static void run(void)
             }
         }
 
+        station_serve();
         cmd_send();
         if (radio.ctl.sent && !radio.ctl.answered &&
             (kosmos_ticks() - radio.sent_at) * 1000u / radio.hz > ANSWER_WAIT_MS) {
@@ -1043,31 +1281,35 @@ static void run(void)
 }
 
 /*
- * The init sequence and a scan against `iwxsim`: each command handed to it,
- * a step of its time, and the packets it writes read as the receive ring's
- * would be. Returns once the scan is over.
+ * The radio against `iwxsim`: each command handed to it, a step of its time
+ * every `LOOK_MS`, and the packets it writes read as the receive ring's
+ * would be; the station's door served between. Returns only if the
+ * controller fails.
  */
 static void simulate(void)
 {
     enum iwx_ctl_stage was = IWX_CTL_INIT_CFG;
-    unsigned rounds;
 
     iwxsim_init(&sim, facts.nvm_v4);
     iwx_ctl_start(&radio.ctl, &facts);
 
-    for (rounds = 0; rounds < 256u; rounds++) {
+    for (;;) {
+        station_serve();
         cmd_send();
         (void)iwxsim_step(&sim);
         rx_packets(sim_rx, iwxsim_take(&sim, sim_rx));
 
         if (radio.ctl.stage != was) {
             was = radio.ctl.stage;
-            if (!on_stage(was) || radio.ctl.scans > 0) {
+            if (!on_stage(was)) {
                 return;
             }
         }
+        /* Quick until the first scan is over, then at the radio's pace. */
+        if (radio.ctl.scans > 0) {
+            kosmos_sleep(ticks_of_ms(LOOK_MS));
+        }
     }
-    say_stop("the simulated radio never finished its init sequence and a scan");
 }
 
 /* True when the boot word asks for the simulated radio. */
@@ -1085,8 +1327,6 @@ static bool simulation_asked(void)
 
 static bool find(struct dev_info *dev)
 {
-    struct sysinfo info;
-
     if (kosmos_dev_find(DEV_INTEL_WIFI, 0, dev) != 0) {
         return false;
     }
@@ -1097,6 +1337,13 @@ static bool find(struct dev_info *dev)
         say(console, "iwx: the radio's registers could not be mapped");
         return false;
     }
+
+    return true;
+}
+
+static void clocks(void)
+{
+    struct sysinfo info;
 
     radio.hz = 62500000u;
     radio.tick_hz = 250u;
@@ -1109,15 +1356,15 @@ static bool find(struct dev_info *dev)
             radio.tick_hz = info.tick_hz;
         }
     }
-    return true;
 }
 
 /*
  * **The driver**: false at once when this machine has no Intel radio, and
- * otherwise never returns once the firmware has been started. `console` is
- * the only capability it is handed.
+ * otherwise never returns once the firmware has been started. `door` and
+ * `station` are the Wi-Fi station's door to it and `/Devices/wifi`, or -1
+ * when the boot word gave the station another radio.
  */
-bool iwx_server(long console_cap)
+bool iwx_server(long console_cap, long door, long station_door)
 {
     struct dev_info dev;
     const uint8_t *file;
@@ -1127,7 +1374,10 @@ bool iwx_server(long console_cap)
     int err;
 
     console = console_cap;
+    station.door = door;
+    station.pulse = station_door;
     radio.irq = -1;
+    clocks();
 
     if (!find(&dev)) {
         if (!simulation_asked()) {
@@ -1159,6 +1409,7 @@ bool iwx_server(long console_cap)
         return true;
     }
 
+    radio.pci_id = (uint16_t)dev.line;
     if (!simulated) {
         say_pci(&dev);
     }

@@ -7741,12 +7741,16 @@ if role == ROLE_INIT then
   --
   -- **An Intel Wi-Fi radio** (`docs/wifi.md` W8): the T14's AX201. Gone at
   -- once on a machine without one; with one, W8b brings it as far as its
-  -- firmware saying it is alive, in `log iwx`. Only the console yet: the
-  -- station's door to it is W8e.
+  -- firmware saying it is alive, in `log iwx`. With `opt/kosmos/wifi=intel`
+  -- it is handed the station's door and `/Devices/wifi` (W8e), and the USB
+  -- driver is handed endpoints nobody uses in their place.
   --
+  RADIO.usb_radio = RADIO.wifi == "intel" and sys.endpoint() or RADIO.wifi_radio
+  RADIO.usb_door = RADIO.wifi == "intel" and sys.endpoint() or RADIO.wifi_door
   do
     local _, err = spawned("the Intel Wi-Fi driver", 41, -- ROLE_IWX in main.c
-                           { CONSOLE_EP }, SPAWN_DEVICES)
+                           RADIO.wifi == "intel" and { CONSOLE_EP, RADIO.wifi_radio, RADIO.wifi_door }
+                                                  or { CONSOLE_EP }, SPAWN_DEVICES)
 
     if err then line("init: no Intel Wi-Fi driver: " .. tostring(err)) end
   end
@@ -7773,7 +7777,7 @@ if role == ROLE_INIT then
                                FRAMES_EP, CAMERA_EP, MIDI_EP, NOTIFY_EP, USB_EP,
                                HCI_EP, BLUETOOTH_EP, PAD_REGION,
                                AUDIO_EP, USB_AUDIO_REGION,
-                               RADIO.wifi_radio, RADIO.wifi_door },
+                               RADIO.usb_radio, RADIO.usb_door },
                              SPAWN_DEVICES)
 
     if err then
