@@ -166,6 +166,7 @@ struct rtl_tx_opts {
     uint8_t pt_stage;           /* 8188E data: `ra->pt_stage`, 0 to 7 */
     bool    short_preamble;
     bool    hw_seq;             /* 8192F: IEEE80211_TX_CTL_ASSIGN_SEQ */
+    bool    driver_rate;        /* 8192F data: send at `rate`, not the firmware's */
     enum rtl_security security;
 };
 

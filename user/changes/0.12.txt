@@ -1,3 +1,7 @@
+0.12.318  9 December 2026
+Wi-Fi: The RTL8192FU joins a real network
+    On the M700 the RTL8192FU dongle now joins a WPA2 network and carries the machine's traffic: an address from the router, pings, names and HTTPS pages. The handshake's replies used to go out with no speed the chip would use, so routers gave up and Kosmos said the password was wrong.
+
 0.12.317  8 December 2026
 inside Wi-Fi: The RTL8192FU dongle starts
     Realtek's RTL8192FU USB dongle is now driven like the RTL8188EU: it powers up, loads its firmware, sets up both radio paths, tunes and joins. It has been proved against a model of the chip; a real dongle on the M700 comes next.

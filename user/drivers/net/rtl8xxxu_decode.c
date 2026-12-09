@@ -266,6 +266,14 @@ int rtl_build_tx_desc(enum rtl_chip chip, const uint8_t *frame, size_t frame_byt
         if (data)
             put_le32(out + 16, 0x1Fu << TXDESC40_DATA_RATE_FB_SHIFT);
         put_le32(out + 36, (uint32_t)seq << TXDESC40_SEQ_SHIFT);
+        /* Before the join the firmware has no rates for the access point,
+         * so the handshake's frames go at a rate the driver chose. */
+        if (data && opts->driver_rate) {
+            put_le32(out + 16, opts->rate);
+            or_le32(out + 12, TXDESC40_USE_DRIVER_RATE);
+            or_le32(out + 16, MGMT_RETRIES << TXDESC40_RETRY_LIMIT_SHIFT);
+            or_le32(out + 16, TXDESC40_RETRY_LIMIT_ENABLE);
+        }
         if (mgmt) {
             put_le32(out + 16, RTL_RATE_1M);
             or_le32(out + 12, TXDESC40_USE_DRIVER_RATE);

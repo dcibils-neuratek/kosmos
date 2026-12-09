@@ -50129,3 +50129,34 @@ keeps its driver CD's storage beside its vendor interface is not claimed
 as a stick. A Realtek id without a vendor interface is now said in the
 log instead of passed over in silence.
 
+## 18.1221 The RTL8192FU joins on the M700, W7b (0.12.318)
+
+On the M700 with the dongle in, netbooted. `log usb` at first: "more bulk
+OUTs than this driver keeps rings for; not driven" - four. With three of
+them configured: "8192FU up ... in 4259 ms", "swept channels 1 to 13: 32
+networks, 296 frames ... 0 CRC errors".
+
+Joins then failed three times: "no answer to authentication" twice and
+"wrong password, code 15" once, with the right password. The data-frame
+rate before the join is the fix (`wifi.md`, W7b). After it, the log's new
+lines:
+
+```
+sent auth to AP, 30 bytes, seq 1 status 0
+heard auth from AP, 30 bytes, seq 2 status 0
+sent assoc request ... heard assoc response ...
+heard EAPOL ... sent EAPOL ... heard EAPOL ... sent EAPOL
+joined ... in the chip, association 36; the stack's wire is up
+```
+
+113 ms from the first authentication to the keys in the chip. With the
+cable out, the machine came back at a new address over Wi-Fi: `ping
+1.1.1.1` 4 of 4, 13 to 24 ms; `host google.com` answered; `fetch --quiet
+https://example.com/` 200 OK.
+
+`test_rtl8xxxu`: 416 checks, three new on an 8192F data descriptor before
+and after the join. The control, the driver-rate branch disabled, fails
+two. The suites the change reaches: 35 of 39 passed in the gate, the other
+four (`x86-usb-2`, `x86-usb-3`, `x86-bluetooth`, `x86-display-4`) failed
+on deadlines under the gate's load and passed run alone.
+

@@ -30,6 +30,13 @@
 static int checks;
 static int fails;
 
+/* Word `n` of a transmit descriptor, little-endian. */
+static uint32_t desc_word(const uint8_t *d, unsigned n)
+{
+    return (uint32_t)d[4 * n] | (uint32_t)d[4 * n + 1] << 8
+           | (uint32_t)d[4 * n + 2] << 16 | (uint32_t)d[4 * n + 3] << 24;
+}
+
 static void check(int ok, const char *what)
 {
     if (ok) {
@@ -319,6 +326,21 @@ static void test_tx(void)
     check(rtl_build_tx_desc(RTL_CHIP_8192F, frame, 100, &o, d, sizeof(d)) == 40,
           "8192F data frame: 40 bytes");
     check_bytes(d, want_8192f_data, 40, "8192F data frame descriptor");
+
+    /* Before the join, a data frame on an 8192F goes at the driver's rate:
+     * USE_DRIVER_RATE in word 3, the rate and six retries in word 4. */
+    o.driver_rate = true;
+    o.rate = RTL_RATE_24M;
+    o.security = RTL_SEC_NONE;
+    rtl_build_tx_desc(RTL_CHIP_8192F, frame, 100, &o, d, sizeof(d));
+    check((desc_word(d, 3) & (1u << 8)) != 0,
+          "8192F data before the join: USE_DRIVER_RATE");
+    check(desc_word(d, 4) == (RTL_RATE_24M | 6u << 18 | 1u << 17),
+          "8192F data before the join: 24 Mbit/s, six retries");
+    o.driver_rate = false;
+    rtl_build_tx_desc(RTL_CHIP_8192F, frame, 100, &o, d, sizeof(d));
+    check((desc_word(d, 3) & (1u << 8)) == 0 && desc_word(d, 4) == 0x1Fu << 8,
+          "8192F data after the join: the firmware's rate, fallback to 0x1F");
 
     /*
      * A QoS data frame on an 8188E: FC 88h 01h, addr3 unicast

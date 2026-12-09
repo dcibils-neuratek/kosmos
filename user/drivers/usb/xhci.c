@@ -8734,6 +8734,64 @@ static const uint8_t LLC_EAPOL[8] = { 0xAA, 0xAA, 0x03, 0x00, 0x00, 0x00,
                                       0x88, 0x8E };
 
 /*
+ * Says a join's frame - authentication, association, deauthentication,
+ * disassociation or EAPOL - sent or heard before the link is up, with its
+ * peer and, for a sent one, whether the bulk OUT took it.
+ */
+static void wifi_trace(const char *way, const uint8_t *frame, unsigned length,
+                       int sent)
+{
+    static const char *const MGMT[16] = {
+        "assoc request", "assoc response", NULL, NULL, NULL, NULL, NULL, NULL,
+        NULL, NULL, "disassoc", "auth", "deauth", NULL, NULL, NULL,
+    };
+    struct say_line line;
+    unsigned type, hdr;
+    const char *what = NULL;
+
+    if (wifi.joined || length < 24u) {
+        return;
+    }
+
+    type = (frame[0] >> 2) & 3u;
+
+    if (type == 0u) {
+        what = MGMT[frame[0] >> 4];
+    } else if (type == 2u && !(frame[1] & 0x40u)) {
+        hdr = rtl_80211_hdrlen(frame, length);
+        if (hdr != 0 && length >= hdr + sizeof(LLC_EAPOL)
+            && memcmp(frame + hdr, LLC_EAPOL, sizeof(LLC_EAPOL)) == 0) {
+            what = "EAPOL";
+        }
+    }
+
+    if (what == NULL
+        || (sent < 0 && memcmp(frame + 4, wifi.rtl.mac, 6) != 0)) {
+        return;
+    }
+
+    wifi_about(&line);
+    say_text(&line, way);
+    say_text(&line, " ");
+    say_text(&line, what);
+    say_text(&line, sent < 0 ? " from " : " to ");
+    wifi_mac(&line, sent < 0 ? frame + 10 : frame + 4);
+    say_text(&line, ", ");
+    say_dec(&line, length);
+    say_text(&line, " bytes");
+    if (type == 0u && (frame[0] >> 4) == 11u && length >= 30u) {
+        say_text(&line, ", seq ");
+        say_dec(&line, (unsigned)frame[26] | (unsigned)frame[27] << 8);
+        say_text(&line, " status ");
+        say_dec(&line, (unsigned)frame[28] | (unsigned)frame[29] << 8);
+    }
+    if (sent == 0) {
+        say_text(&line, "; the bulk OUT failed");
+    }
+    say_send(console, &line);
+}
+
+/*
  * **A frame heard once the radio is the station's**, to whoever it is for:
  * management frames and EAPOL to the station, every other data frame to
  * the stack while joined. A frame the chip decrypted has its CCMP header
@@ -8756,6 +8814,7 @@ static void wifi_route(uint8_t *frame, unsigned length, const struct rtl_rx *rx)
 
     switch ((frame[0] >> 2) & 3u) {
     case 0u:
+        wifi_trace("heard", frame, length, -1);
         station_up(frame, length, rssi);
         return;
     case 2u:
@@ -8786,6 +8845,7 @@ static void wifi_route(uint8_t *frame, unsigned length, const struct rtl_rx *rx)
 
     if (hdr != 0 && length >= hdr + sizeof(LLC_EAPOL)
         && memcmp(frame + hdr, LLC_EAPOL, sizeof(LLC_EAPOL)) == 0) {
+        wifi_trace("heard", frame, length, -1);
         station_up(frame, length, rssi);
         return;
     }
@@ -8933,12 +8993,8 @@ static bool use_wifi(struct controller *c, struct device *d,
         return true;
     }
 
-    if (eps.bulk_in == 0u || eps.outs == 0u || eps.more_outs
-        || eps.outs > WIFI_OUTS_MAX) {
-        say_text(line, eps.more_outs || eps.outs > WIFI_OUTS_MAX
-                       ? "; more bulk OUTs than this driver keeps rings for"
-                       : "; without the bulk IN and OUT it needs");
-        say_text(line, "; not driven");
+    if (eps.bulk_in == 0u || eps.outs == 0u) {
+        say_text(line, "; without the bulk IN and OUT it needs; not driven");
         say_send(console, line);
         return true;
     }
@@ -8972,7 +9028,8 @@ static bool use_wifi(struct controller *c, struct device *d,
     wifi.rx = (uint8_t *)(uintptr_t)mapped;
     wifi.rx_bus = (uint64_t)bus;
     wifi.in_dci = 2u * eps.bulk_in + 1u;
-    wifi.outs = eps.outs;
+    /* rtl8xxxu sends on three bulk OUTs at most; any more stay unconfigured. */
+    wifi.outs = eps.outs < WIFI_OUTS_MAX ? eps.outs : WIFI_OUTS_MAX;
     last = wifi.in_dci;
 
     ring_start(&wifi.in,
@@ -8987,7 +9044,7 @@ static bool use_wifi(struct controller *c, struct device *d,
     bt_endpoint(c, d, wifi.in_dci, EP_TYPE_BULK_IN, eps.bulk_in_packet, 0,
                 &wifi.in);
 
-    for (i = 0; i < eps.outs; i++) {
+    for (i = 0; i < wifi.outs; i++) {
         uintptr_t at = page + DEVICE_PAGE_WIFI_OUT + i;
 
         wifi.out_dci[i] = 2u * eps.bulk_out[i];
@@ -9292,6 +9349,7 @@ static bool wifi_send(uint8_t *frame, unsigned length)
     memset(&opts, 0, sizeof(opts));
     opts.ac_queue = RTL_QUEUE_BE;
     opts.rate = WIFI_DATA_RATE;
+    opts.driver_rate = !wifi.rtl.joined;
     opts.security = RTL_SEC_NONE;
 
     if (((frame[0] >> 2) & 3u) == 2u && wifi.pairwise) {
@@ -9321,10 +9379,12 @@ static bool wifi_send(uint8_t *frame, unsigned length)
         || !bulk(wifi.c, wifi.slot, wifi.out_dci[ep], &wifi.out[ep],
                  wifi.tx_bus, (unsigned)bytes, &moved, ANSWER_MS)
         || moved != bytes) {
+        wifi_trace("sent", frame, length, 0);
         wifi.send_failed++;
         return false;
     }
 
+    wifi_trace("sent", frame, length, 1);
     wifi.sent++;
     return true;
 }

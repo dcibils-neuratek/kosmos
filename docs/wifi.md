@@ -528,6 +528,21 @@ follows:
 
 IQ calibration is left out, as on the 8188E.
 
+**On the M700, 9 December (0.12.318).** The dongle has four bulk OUTs.
+`xhci.c` keeps rings for three and refused it; Linux sends on three at
+most whatever the count, so the first three are configured and the rest
+left alone. It then came up and swept, but joins failed: the router did
+not answer authentication, or gave up on the handshake with reason 15,
+which Kosmos reports as a wrong password. On the 8192F a data frame
+leaves its rate to the firmware, and the firmware has no rates for the
+access point until `rtl_dev_join`, which `wifid` sends after the
+handshake. Linux sets them at association, before EAPOL. So a data frame
+sent before the join now carries the driver's rate (`driver_rate`,
+24 Mbit/s, six retries), as management frames do. With that the join
+took 113 ms, and with the cable out the machine took an address over
+Wi-Fi, pinged, looked names up and fetched an HTTPS page. A join's
+frames are now said in the log both ways until the link is up.
+
 ## The permanent tests
 
 - `tools/test_wpa.c`: the cryptography against the published vectors.

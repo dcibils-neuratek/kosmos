@@ -91,6 +91,16 @@ Control-click on a link never built.
   mockup is great", "Yes" to the four questions as recommended,
   `docs/wifi.md`): W9a the Network window's Wi-Fi page, the password sheet
   and the Deskbar's arcs; W9b known networks joined again at start.
+  **W9c asked for 9 December** (Diego, on the M700: "kosmos is lacking a
+  wifi status icon in the top right with wifi status, connection, speed,
+  name, etc"): the arcs in the strip whenever the machine has a radio,
+  beside the port while a cable carries, and the network's name, signal,
+  link speed and state where the icon is hovered or opened. The arcs
+  show today only with no cable carrying. And System Monitor's Network
+  page listing the radio beside the Ethernet adapter, with its network,
+  signal and traffic (Diego, the same day: "the network panel only shows
+  the ethernet"). To be drawn in `wifi.html` and agreed before it is
+  built.
 - **BUILT, the same night - a Bluetooth keyboard pairs and types, B5 in
   QEMU** (`docs/bluetooth.md`, *B5*; `testing.md` 18.1095). `classic.c`,
   `l2cap.c` and `bthid.c`: connection, Secure Simple Pairing with a passkey,
@@ -203,7 +213,14 @@ Control-click on a link never built.
   report, the automatic page table and LC's end. xHCI asks `use_wifi`
   before a storage interface can claim the dongle, and says when a known
   chip has no vendor interface. IQK is left out, as on the 8188E.
-  **NEXT**: the M700 with the dongle in: `log usb`, `wifi scan`, a join.
+  **W7b PROVED on the M700, 9 December** (`testing.md` 18.1221,
+  0.12.318): the dongle up in 4.3 s, 32 networks swept with no CRC errors,
+  a WPA2 join in 113 ms, then with the cable out an address from the
+  router, pings, names and an HTTPS page over it. Two faults found there
+  and fixed: xHCI refused its four bulk OUTs, and the handshake's data
+  frames went out before the firmware had rates for the access point.
+  Left: `ping` taking a name, a second network, on channel 4, not answering
+  authentication (not seen again), IQK, and rate adaptation reported.
   **B5's rest and B6 BUILT, 8 December** (`testing.md` 18.1210): a
   Classic mouse in report protocol, and Low Energy HID with SMP Secure
   Connections, the key in the keyring and HID over GATT, against
