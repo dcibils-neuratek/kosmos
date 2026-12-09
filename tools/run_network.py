@@ -521,7 +521,7 @@ def main():
         out = boot(image, [
             "-netdev", "user,id=net0",
             "-device", run_screenshot.device(image, "net") + ",netdev=net0",
-        ], ["ping 10.0.2.2 2"])
+        ], ["ping 10.0.2.2 2", "ping no-such-host.invalid 1"])
 
         if "no network card" in out or "has no address" in out:
             raise Failure("the stack did not come up.\n" + out[-900:])
@@ -538,6 +538,14 @@ def main():
 
         if "round trip min/avg/max" not in out:
             raise Failure("no round trip was reported.\n" + out[-900:])
+
+        checks += 1
+
+        # A name is looked up first, and one that will not resolve is said
+        # as a failed lookup rather than as echoes that went unanswered.
+        if "ping: cannot look up no-such-host.invalid" not in out:
+            raise Failure("ping did not say it could not look the name up.\n"
+                          + out[-900:])
 
         checks += 1
 

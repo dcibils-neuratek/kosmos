@@ -1,3 +1,7 @@
+0.12.319  9 December 2026
+Terminal: ping takes a name
+    ping google.com now looks the name up and pings the address it found. A name that cannot be looked up is said as a failed lookup, so it is not mistaken for a machine that does not answer.
+
 0.12.318  9 December 2026
 Wi-Fi: The RTL8192FU joins a real network
     On the M700 the RTL8192FU dongle now joins a WPA2 network and carries the machine's traffic: an address from the router, pings, names and HTTPS pages. The handshake's replies used to go out with no speed the chip would use, so routers gave up and Kosmos said the password was wrong.

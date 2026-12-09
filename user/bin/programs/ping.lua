@@ -3,11 +3,11 @@
 --
 --   ping 8.8.8.8              four echoes
 --   ping 8.8.8.8 10           ten of them
+--   ping google.com           a name, looked up first
 --   ping                      the gateway
 --
--- An address, not a name: `host` is what turns one into the other, and
--- keeping them apart is what lets a person tell a name that will not
--- resolve from a machine that will not answer.
+-- A name that will not resolve is said as a failed lookup, before any
+-- echo, so it is not mistaken for a machine that will not answer.
 --
 -- The oldest question on a network and still the useful one: it separates
 -- "the wire is broken" from "the program is wrong" in one command, which is
@@ -31,6 +31,7 @@
 -- `ipv4.lua` for it, which began as this file's.
 --
 local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
+local netstream = use("/Kosmos/Libraries/netstream.lua")
 
 -- The two refusals worth telling apart, by the numbers `netproto.h` gives
 -- them. Named here rather than reached through the kit, because this program
@@ -71,14 +72,17 @@ local words = {}
 
 for w in tostring(args or ""):gmatch("%S+") do words[#words + 1] = w end
 
-local target = words[1] and ipv4.bytes(words[1]) or info.gateway
+local target = info.gateway
 local count = tonumber(words[2] or words[1]) or 4
 
-if words[1] and not ipv4.bytes(words[1]) and not tonumber(words[1]) then
-  print("ping: " .. words[1] .. " is not an address this understands")
-  print("      four numbers and three dots. `host " .. words[1]
-        .. "` looks a name up.")
-  return
+if words[1] and not tonumber(words[1]) then
+  local why, said
+  target, why, said = netstream.address(words[1])
+
+  if not target then
+    print(("ping: cannot look up %s: %s"):format(words[1], said or tostring(why)))
+    return
+  end
 end
 
 if target == "\0\0\0\0" then
@@ -92,8 +96,11 @@ end
 --
 local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
 
-print(("PING %s from %s, 56 bytes"):format(ipv4.text(target),
-                                           ipv4.text(info.address)))
+local given = words[1] and not tonumber(words[1])
+local named = given and not netstream.numbers(words[1]) and (words[1] .. " ") or ""
+
+print(("PING %s%s from %s, 56 bytes"):format(named, ipv4.text(target),
+                                             ipv4.text(info.address)))
 
 --
 -- Fifty-six bytes, which is what every other ping sends.
