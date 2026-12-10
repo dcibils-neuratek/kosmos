@@ -1,3 +1,7 @@
+0.12.321  9 December 2026
+Wi-Fi: Networks stay in place in the list
+    The list of networks was ordered by exact signal strength, which changes on every scan, so rows swapped places every two seconds and a click could land on the wrong network. Networks are now ordered by signal level and then by name, and only move when the level changes.
+
 0.12.320  9 December 2026
 Wi-Fi: Joins that work every time, and stay joined
     A Wi-Fi join used to fail most times on the RTL8192FU, called a wrong password or a router that did not answer. Kosmos was giving up before the dongle had even sent its request; it now waits for the dongle. A joined network also stays joined with a cable plugged in: routers sent the machine away after five quiet minutes.

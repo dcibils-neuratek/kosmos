@@ -234,8 +234,8 @@ end
 -- **One row a name**: a router heard on two channels - wifisim's `Kosmos
 -- WPA2` on 6 and on 11 - is one network with two access points, and the
 -- station joins the stronger itself. So the list keeps the strongest of
--- each name, strongest first, with the one joined (`joined`, a name) on
--- top; each row says how many it heard (`aps`). A hidden network, whose
+-- each name, by signal level and then by name, with the one joined
+-- (`joined`, a name) on top; each row says how many it heard (`aps`). A hidden network, whose
 -- name is empty, is left out: it is joined by typing its name.
 --
 function wifi.sorted(list, joined)
@@ -268,7 +268,10 @@ function wifi.sorted(list, joined)
 
   table.sort(out, function(a, b)
     if (a.ssid == joined) ~= (b.ssid == joined) then return a.ssid == joined end
-    if a.rssi ~= b.rssi then return a.rssi > b.rssi end
+    -- By signal level, not the exact reading, so rows stay put between scans.
+    local ba, bb = wifi.bars(a.rssi), wifi.bars(b.rssi)
+
+    if ba ~= bb then return ba > bb end
     return a.ssid < b.ssid
   end)
 

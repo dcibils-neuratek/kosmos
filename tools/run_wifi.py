@@ -432,7 +432,7 @@ def window_main():
         heard = line(r"network: wifi heard (\d+), (\d+) networks: ([^\r\n]*)\r?\n", mark, 40)
         check(heard and heard.group(1) == "3" and heard.group(2) == "2"
               and "Kosmos WPA2" in heard.group(3) and "Kosmos Open" in heard.group(3)
-              # wifisim's Kosmos Open is at -48 dBm, its stronger WPA2 at -52
+              # both at the top level (-48 and -52 dBm), so by name
               and heard.group(3).index("Kosmos Open") < heard.group(3).index("Kosmos WPA2"),
               "the page did not hear wifisim's three BSSs as two networks, strongest first",
               guest.seen[mark:])
