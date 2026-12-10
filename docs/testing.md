@@ -50160,3 +50160,54 @@ two. The suites the change reaches: 35 of 39 passed in the gate, the other
 four (`x86-usb-2`, `x86-usb-3`, `x86-bluetooth`, `x86-display-4`) failed
 on deadlines under the gate's load and passed run alone.
 
+
+## 18.1222 Joins that worked once, W7b (0.12.320)
+
+On the M700, after the first join's link dropped, no join worked again:
+not after two restarts, not with the password typed, not on a new build.
+The trace told two stories. Some tries stopped at "message 1 heard,
+message 2 sent", three times, then the access point's deauthentication,
+reason 15, which wifid reads as a wrong password. Others said "no answer
+to authentication" while the driver's own lines showed every
+authentication answered within 12 ms.
+
+The times gave it away. wifid gave up at 300.149; the driver sent the
+three authentication requests at 300.361, 300.385 and 300.409, and once at
+one instant, 310.947 for all three. The frames were going out after the
+station had stopped waiting for them. The station starts its timer as it
+asks, and the driver takes nothing behind a stepped task such as a tune.
+A tune on this dongle is slower than wifid's 200 ms dwell, so the scan
+before a join leaves the driver a second or two behind, and the 500 ms of
+three authentication tries are spent while the requests sit in `down`.
+The one join that worked was a scan the dongle kept up with.
+
+The fix is in wifid: while the driver has requests in `down` it has not
+taken, the station's timer is held, up to 3 s so a stopped driver still
+times out. With it, the M700 joined at the first try, -50 dBm on
+channel 6.
+
+Two changes went in on the way, each a guess the trace did not confirm
+and each kept because Linux does the same: the handshake's frames before
+the join at 1 Mbit/s, as mac80211 sends EAPOL, and `REG_SECURITY_CFG`
+cleared when the driver starts, since a dongle keeps power across a
+restart. And three faults were found: unplugging the dongle froze the
+machine, Forget is offered only on the joined network, and the reason 15
+deauthentication is said as a wrong password even when message 2 never
+reached the access point (`roadmap.md`, W7b).
+
+The same night, with Diego's go to use the M700 himself: the link
+joined at 32 s was sent away at 331 s, "sent away, code 3" - 299 s
+later, an access point's five minutes of quiet, with the cable carrying
+everything and Wi-Fi nothing. The driver now sends the access point a
+null data frame after 30 s with nothing sent (`wifi_keepalive`, never
+encrypted, since it has no body).
+
+And three asked for on the screen: Tracker's `/` listed Sandboxes and
+Temporary twice, "8 items" over ten rows - `fileview.rows` read a hidden
+row's place past the shown ones, `map[n] or n`, so walking the rows went
+on into the kit's own; `test_fileview` holds it, and without the fix
+says "Home Temporary Running Temporary". Forget on every remembered
+network, heard or not nearby; the joined network's card tinted in its
+state's colour and a "Not joined" card when nothing is; and Wi-Fi's arcs
+in the Deskbar beside the port while a cable carries (`deskbar: wifi
+wifi-N at X`), opening the list a network is joined from.

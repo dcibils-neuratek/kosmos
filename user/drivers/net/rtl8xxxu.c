@@ -1494,6 +1494,9 @@ static int init_device(struct rtl_dev *d, const uint8_t *file)
     w32(d, REG_FPGA0_RF_MODE, v32 | FPGA_RF_MODE_CCK | FPGA_RF_MODE_OFDM);
 
     w32(d, REG_CAM_CMD, CAM_CMD_POLLING | BIT(30));  /* every CAM entry invalid */
+    /* A dongle keeps power across a restart, and with it the last join's
+     * security settings; with no keys left they spoil the next handshake. */
+    w8(d, REG_SECURITY_CFG, 0);
 
     set_tx_power(d, 1);                            /* "default power levels" */
 

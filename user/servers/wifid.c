@@ -86,6 +86,8 @@ static struct {
     uint64_t hz;                    /* the counter's */
     uint64_t tick_hz;               /* the scheduler's */
     uint64_t timer;                 /* the station's deadline, ms; 0 none */
+    uint64_t last_tick;             /* when tick() last ran, ms */
+    uint64_t held;                  /* ms the timer waited on the driver */
     bool     joined;
     bool     off;                   /* turned off by WIFI_OP_RADIO */
     bool     radio;                 /* a radio was asked for: wifisim, until W7 */
@@ -524,6 +526,7 @@ static void act(void)
 
         case STATION_ACT_TIMER:
             w.timer = a->deadline;
+            w.held = 0;
             break;
 
         case STATION_ACT_INSTALL_PAIRWISE:
@@ -734,7 +737,24 @@ static void pump(void)
     }
 }
 
-/* Time passes: the radio's, then the station's timer when it is due. */
+#define HOLD_MAX_MS 3000u           /* a driver that stopped still times out */
+
+/* Whether the driver has requests in `down` it has not taken yet, while
+ * the station waits on an access point's answer. A scan's dwell is not held,
+ * since a driver whose firmware scans may stay behind for all of it. */
+static bool radio_behind(void)
+{
+    return w.mode == MODE_DRIVER && w.wring != NULL && w.attached
+           && station.state != STATION_SCANNING
+           && wifi_ring_acquire(&w.wring->down_read) != w.wring->down_write;
+}
+
+/*
+ * Time passes: the radio's, then the station's timer when it is due. While
+ * the driver is still working through what was asked, such as the tunes of
+ * the scan before a join, the timer waits too, so a timeout counts from
+ * when the frame went out.
+ */
 static void tick(void)
 {
     uint64_t now = now_ms();
@@ -743,6 +763,13 @@ static void tick(void)
         wifisim_tick(&sim, now);
     }
     pump();
+
+    if (w.timer != 0 && w.last_tick != 0 && now > w.last_tick
+        && w.held < HOLD_MAX_MS && radio_behind()) {
+        w.timer += now - w.last_tick;
+        w.held += now - w.last_tick;
+    }
+    w.last_tick = now;
 
     if (w.timer != 0 && now >= w.timer) {
         struct station_event e;

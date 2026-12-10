@@ -99,8 +99,11 @@ Control-click on a link never built.
   show today only with no cable carrying. And System Monitor's Network
   page listing the radio beside the Ethernet adapter, with its network,
   signal and traffic (Diego, the same day: "the network panel only shows
-  the ethernet"). To be drawn in `wifi.html` and agreed before it is
-  built.
+  the ethernet"). And the Network window's list giving each network's
+  band, 2.4 or 5 GHz, beside its name, since one router often has a
+  network in each (Diego, the same day: "the network wifi list does not
+  says the ghz of the network"). To be drawn in `wifi.html` and agreed
+  before it is built.
 - **BUILT, the same night - a Bluetooth keyboard pairs and types, B5 in
   QEMU** (`docs/bluetooth.md`, *B5*; `testing.md` 18.1095). `classic.c`,
   `l2cap.c` and `bthid.c`: connection, Secure Simple Pairing with a passkey,
@@ -221,6 +224,47 @@ Control-click on a link never built.
   frames went out before the firmware had rates for the access point.
   Left: `ping` taking a name, a second network, on channel 4, not answering
   authentication (not seen again), IQK, and rate adaptation reported.
+  **FIXED, the same night** (`testing.md` 18.1222, 0.12.320): after a
+  link that dropped, no join worked again. wifid's timers ran while the
+  driver was still behind on a slow tune, so its requests went out after
+  it had given up; the timer is now held while the driver has requests
+  not taken. A link sent away after five quiet minutes, reason 3, keeps
+  itself alive with a null frame every 30 s. **BUILT, the same night**:
+  Forget on every remembered network, heard or not, and the joined
+  network's card tinted; Wi-Fi's arcs beside the port while a cable
+  carries (W9c's first half). **OPEN**: W9b, a remembered network
+  joined again at start and after it is lost - nothing does yet;
+  **unplugging the dongle froze
+  the whole machine** - a Wi-Fi device leaving must end its driver, not
+  the system. Also asked: Forget on every remembered network, not only
+  the joined one (Diego: "there is also no way to fforget a wifi in
+  kosmos"); and the second access point's authentication answer
+  arriving after wifid has given up.
+  **OPEN, the same night - the desktop stalls while a netboot's update
+  installs** (Diego: "when freeshly booted kosmos is unresponsive for
+  several seconds until all package are installed"). `systemapps` writes
+  the packages into `/Home` at login - WebKit's 78 MB took 49 s - and
+  `diskfs` answers one request at a time, so the launcher's and the
+  Deskbar's reads of `/Home` wait behind each large write. A write that
+  long has to yield to reads between its pieces, or go at a lower
+  priority, so nothing on the desktop waits on it.
+  And two that shrink what is brought: a package rebuilt only when its
+  own files or the protocols changed, since every installed image links
+  the runtime and any change to the system made all eleven differ; and
+  a file brought as only the blocks that changed (Diego, the same night:
+  "kosmos shold use rsync to sync packags with the server"), rsync's
+  rolling checksum in zsync's shape, so the package server stays plain
+  HTTP and the machine works out what it lacks. To be designed in
+  `packages.md` and agreed.
+  **AGREED, the same night - a package's record known for what it is**
+  (Diego, in Tracker: "the package directory shows packages as no
+  extension files and generic icon"). The records in `/Home/Packages`
+  are written with a `type` attribute, `package`, and keep their names;
+  the type has an icon of its own; Packages says it opens `package`, so a
+  double click shows that package there with Update and Remove; and
+  Tracker's Info gives the record's version and installed date. Records
+  already on a disk get the attribute from the next update. After Forget
+  on every remembered network.
   **B5's rest and B6 BUILT, 8 December** (`testing.md` 18.1210): a
   Classic mouse in report protocol, and Low Energy HID with SMP Secure
   Connections, the key in the keyring and HID over GATT, against

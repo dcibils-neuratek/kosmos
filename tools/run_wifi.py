@@ -505,10 +505,12 @@ def window_main():
         step("N7", 'try("join", net:press("button/Join Kosmos Open"))\n')
         check(line(r"network: wifi joined Kosmos Open", mark, 40), "the open network was not joined again",
               guest.seen[mark:])
-        check(line(r"deskbar: network wifi-\d", mark, 15),
+        check(line(r"deskbar: (?:network wifi-\d|wifi wifi-\d at)", mark, 15),
               "the Deskbar did not draw Wi-Fi's arcs, filled", guest.seen[mark:])
         bars = re.findall(r"wm: window Deskbar(?: strip)? at (\d+),(\d+) (\d+)x(\d+)", guest.seen)
-        at = re.findall(r"deskbar: the network at (\d+)", guest.seen)
+        # Beside the port when a cable carries, else in the network's place.
+        at = (re.findall(r"deskbar: wifi wifi-\d at (\d+)", guest.seen)
+              or re.findall(r"deskbar: the network at (\d+)", guest.seen))
         width, height, _ = R.parse_ppm(guest.screendump())
         check(bars and at, "the Deskbar did not say where its arcs are")
 

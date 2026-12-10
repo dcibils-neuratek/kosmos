@@ -368,5 +368,16 @@ check(#fv:marked_entries() == 1 and fv:marked_entries()[1].name == "f0001", "mar
 lazy:filter("f00")
 check(#lazy == 99, "filtered by the kit: " .. #lazy)
 
+-- Walked to its end, a list with hidden rows stops at its last shown row,
+-- as Tracker's / hides Devices and Running.
+local root = fileview.rows(stand_in_kit({
+  { name = "Devices", kind = "directory", size = 0 }, { name = "Home", kind = "directory", size = 0 },
+  { name = "Running", kind = "directory", size = 0 }, { name = "Temporary", kind = "directory", size = 0 },
+}), { hide = { Devices = true, Running = true } })
+local walked = {}
+for _, e in ipairs(root) do walked[#walked + 1] = e.name end
+check(table.concat(walked, " ") == "Home Temporary" and root:name(3) == nil,
+      "hidden rows are not shown again past the end: " .. table.concat(walked, " "))
+
 print(("fileview: %d checks, %d failed"):format(checks, failed))
 os.exit(failed == 0 and 0 or 1)

@@ -1,3 +1,13 @@
+0.12.320  9 December 2026
+Wi-Fi: Joins that work every time, and stay joined
+    A Wi-Fi join used to fail most times on the RTL8192FU, called a wrong password or a router that did not answer. Kosmos was giving up before the dongle had even sent its request; it now waits for the dongle. A joined network also stays joined with a cable plugged in: routers sent the machine away after five quiet minutes.
+Network: Forget any remembered network
+    Every remembered network has Forget beside it, nearby or not. The network joined is tinted green, and a card says when none is.
+Deskbar: Wi-Fi beside the cable
+    With a cable plugged in, Wi-Fi now has its own icon beside it in the Deskbar, and a click lists the networks to join.
+Tracker: No folders listed twice
+    The top folder showed Sandboxes and Temporary twice. A list with hidden entries no longer repeats its last rows.
+
 0.12.319  9 December 2026
 Terminal: ping takes a name
     ping google.com now looks the name up and pings the address it found. A name that cannot be looked up is said as a failed lookup, so it is not mistaken for a machine that does not answer.

@@ -1651,11 +1651,25 @@ rebuild_wifi = function()
     end
   end
 
-  -- Everything else heard.
-  local others = {}
+  if not n then
+    lay.unjoined = { y = y }
+    y = y + ROWH + 14
+  end
+
+  -- Everything else heard, then the networks remembered and not heard.
+  local others, heard = {}, {}
 
   for _, o in ipairs(wl.nets) do
+    heard[o.ssid] = true
     if not n or o.ssid ~= n.ssid then others[#others + 1] = o end
+  end
+
+  local away = {}
+
+  for _, k in ipairs(wl.known) do
+    if not heard[k.ssid] and not (n and n.ssid == k.ssid) then
+      away[#away + 1] = { ssid = k.ssid, security = k.security, away = true }
+    end
   end
 
   lay.heading = y
@@ -1663,22 +1677,40 @@ rebuild_wifi = function()
 
   local room = (v.h - 40) - y
   local fits = math.max(1, room // LIST_ROWH)
-  local shown = math.min(#others, fits)
+  local kept = math.min(#away, math.max(0, fits - 1))
+  local shown = math.min(#others, fits - kept)
 
-  if #others > fits then shown = math.max(1, fits - 1) end
+  if #others > fits - kept then shown = math.max(1, fits - kept - 1) end
+  for i = 1, kept do others[shown + i] = away[i] end
+  for i = shown + kept + 1, #others do others[i] = nil end
 
-  lay.list = { y = y, rows = {}, more = #others - shown }
+  lay.list = { y = y, rows = {}, more = math.max(0, #wl.nets - (n and 1 or 0) - shown) }
+  shown = shown + kept
 
   for i = 1, shown do
     local o = others[i]
     local ry = y + (i - 1) * LIST_ROWH
-    local ok = wifi.joinable(o)
+    local ok = not o.away and wifi.joinable(o)
     local busy = wl.joining ~= nil
-    local b = row_button("Join", "Join " .. o.ssid, function() join_row(o) end, not ok or busy)
+    local edge = right - 14
 
-    b.x, b.y = right - 14 - b.w, ry + (LIST_ROWH - b.h) // 2
-    v:add(b)
-    lay.list.rows[i] = { y = ry, n = o, ok = ok }
+    if not o.away then
+      local b = row_button("Join", "Join " .. o.ssid, function() join_row(o) end, not ok or busy)
+
+      b.x, b.y = edge - b.w, ry + (LIST_ROWH - b.h) // 2
+      v:add(b)
+      edge = b.x - 8
+    end
+
+    if known_of(o.ssid) then
+      local f = row_button("Forget", "Forget " .. o.ssid, function() forget(o) end, busy)
+
+      f.x, f.y = edge - f.w, ry + (LIST_ROWH - f.h) // 2
+      v:add(f)
+      edge = f.x - 8
+    end
+
+    lay.list.rows[i] = { y = ry, n = o, ok = ok, edge = edge }
   end
 
   if #others == 0 then
@@ -1773,9 +1805,11 @@ function wifi_page:draw(g)
     local n = j.n
     local edge = (j.button_x or (right - 14)) - 12
 
-    card(g, PADX, j.y, right - PADX, ROWH)
-
     local ink = j.how == "joining" and AMBER or theme.good
+
+    -- Tinted in its state's colour, so the network joined is seen at once.
+    g:fill_round(PADX, j.y, right - PADX, ROWH, theme.mix(theme.sunken, ink, 40), L.card_r)
+    g:frame_round(PADX, j.y, right - PADX, ROWH, theme.mix(theme.sunken, ink, 160), L.card_r)
     local pw = pill(g, edge, j.y + (ROWH - 20) // 2,
                     j.how == "joining" and "Joining" or (wl.leaving == n.ssid and "Leaving" or "Joined"),
                     ink)
@@ -1787,6 +1821,17 @@ function wifi_page:draw(g)
     else
       draw_row(g, j.y, ROWH, n, joined_line(n, j.how), edge - pw - 16)
     end
+  end
+
+  if lay.unjoined then
+    local y = lay.unjoined.y
+    local lh, uh = gfx.height("label"), gfx.height("ui")
+    local ty = y + (ROWH - lh - uh - 2) // 2
+
+    card(g, PADX, y, right - PADX, ROWH)
+    arcs.draw(g, PADX + 14, y + (ROWH - 20) // 2, 20, 0, theme.text_dim, nil, "off")
+    g:text(PADX + 46, ty, "Not joined", theme.text, nil, "label")
+    g:text(PADX + 46, ty + lh + 2, "Choose a network below to join it.", theme.text_dim, nil, "ui")
   end
 
   if lay.panels then
@@ -1833,8 +1878,10 @@ function wifi_page:draw(g)
 
     for i, r in ipairs(l.rows) do
       if i > 1 then g:fill(PADX + 1, r.y, right - PADX - 2, 1, theme.line_soft) end
-      draw_row(g, r.y, LIST_ROWH, r.n, wifi.describe(r.n, known_of(r.n.ssid) ~= nil),
-               right - 14 - 52 - 12, not r.ok)
+      local sub = r.n.away and ("Not nearby, remembered")
+                  or wifi.describe(r.n, known_of(r.n.ssid) ~= nil)
+
+      draw_row(g, r.y, LIST_ROWH, r.n, sub, r.edge - 4, not r.ok)
     end
 
     if l.empty then

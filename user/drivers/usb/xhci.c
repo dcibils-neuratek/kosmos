@@ -8349,6 +8349,7 @@ struct wifi_usb {
     uint64_t          tx_bus;
     uint16_t          seq;              /* every frame's sequence number */
     bool              joined;           /* data frames carry */
+    uint64_t          last_sent;        /* counter ticks at the last frame sent */
     uint8_t           bssid[6];
     uint16_t          aid;
     bool              pairwise, group;  /* keys in the chip */
@@ -8389,6 +8390,7 @@ static bool station_more;               /* news for it since the last pulse */
 #define WIFI_FRAME_MAX       2304u      /* the largest MSDU 802.11 carries */
 #define WIFI_DATA_RATE       RTL_RATE_24M   /* no rate adaptation yet */
 #define WIFI_SENDS_A_PASS    8u         /* frames from `down`, then the watch */
+#define WIFI_KEEPALIVE_MS    30000u     /* a null frame after this long quiet */
 
 /* Frames built here, never on the stack. */
 static uint8_t wifi_frame[WIFI_FRAME_MAX];
@@ -9348,11 +9350,13 @@ static bool wifi_send(uint8_t *frame, unsigned length)
 
     memset(&opts, 0, sizeof(opts));
     opts.ac_queue = RTL_QUEUE_BE;
-    opts.rate = WIFI_DATA_RATE;
+    /* Before the join, the handshake goes at the lowest rate, as mac80211
+     * sends EAPOL; 24 Mbit/s is lost on a weak signal. */
+    opts.rate = wifi.rtl.joined ? WIFI_DATA_RATE : RTL_RATE_1M;
     opts.driver_rate = !wifi.rtl.joined;
     opts.security = RTL_SEC_NONE;
 
-    if (((frame[0] >> 2) & 3u) == 2u && wifi.pairwise) {
+    if (((frame[0] >> 2) & 3u) == 2u && !(frame[0] & 0x40u) && wifi.pairwise) {
         if (wifi.tx_pn >= RTL_PN_MAX) {
             wifi.send_failed++;         /* a key worn out: rekeyed first */
             return false;
@@ -9386,7 +9390,32 @@ static bool wifi_send(uint8_t *frame, unsigned length)
 
     wifi_trace("sent", frame, length, 1);
     wifi.sent++;
+    wifi.last_sent = kosmos_ticks();
     return true;
+}
+
+/*
+ * A null data frame to the access point when nothing has been sent for a
+ * while. An access point sends away a station it thinks has gone, after
+ * about five minutes quiet, and a machine whose cable carries is quiet.
+ */
+static void wifi_keepalive(void)
+{
+    uint8_t frame[24];
+
+    if (!wifi.joined || kosmos_ticks() - wifi.last_sent < counter_for(WIFI_KEEPALIVE_MS)) {
+        return;
+    }
+
+    memset(frame, 0, sizeof(frame));
+    frame[0] = 0x48u;                   /* data, subtype null function */
+    frame[1] = 0x01u;                   /* to the distribution system */
+    memcpy(frame + 4, wifi.bssid, 6);
+    memcpy(frame + 10, wifi.rtl.mac, 6);
+    memcpy(frame + 16, wifi.bssid, 6);
+    if (!wifi_send(frame, sizeof(frame))) {
+        wifi.last_sent = kosmos_ticks();  /* tried; again after the same wait */
+    }
 }
 
 /* A request finished: counted in the ring, and a failure said there and
@@ -9725,6 +9754,7 @@ static void serve_wifi(struct say_line *line)
     serve_station(line);
     serve_wifi_chip(line);
     serve_station(line);                /* what a task's end let through */
+    wifi_keepalive();
     station_flush();
 }
 

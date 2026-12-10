@@ -143,7 +143,9 @@ function fileview.rows(kit, o)
 
   -- A row's name, without making its entry.
   function rows:name(n)
-    return kit:name(map and map[n] or n)
+    local i = (map == nil) and n or map[n]
+
+    return i and kit:name(i)
   end
 
   function rows:sort(by, rev)
@@ -177,7 +179,11 @@ function fileview.rows(kit, o)
 
   -- The next row from `from` whose name starts with `prefix`, folded.
   function rows:find(prefix, from)
-    local i = kit:find(prefix, map and map[from] or from)
+    local start = (map == nil) and from or map[from]
+
+    if from and not start then return nil end
+
+    local i = kit:find(prefix, start)
 
     if not i or not map then return i end
 
@@ -194,8 +200,9 @@ function fileview.rows(kit, o)
       local e = made[n]
       if e then return e end
 
-      local i = map and map[n] or n
-      if i < 1 or i > kit:count() then return nil end
+      -- Past the shown rows is nothing, never a hidden or repeated row.
+      local i = (map == nil) and n or map[n]
+      if not i or i < 1 or i > kit:count() then return nil end
 
       local r = kit:row(i)
       local t = r.type

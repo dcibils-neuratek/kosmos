@@ -258,14 +258,23 @@ listen = function()
 
   local ok, s = pcall(wifi.state)
 
+  heard.wifi = nil
+
   if not ok or type(s) ~= "table" or s.radio == "none" then return end
 
+  local word = "wifi-off"
+
   if s.state == "connected" and s.joined then
-    heard.network = "wifi-" .. wifi.bars(s.joined.rssi)
+    word = "wifi-" .. wifi.bars(s.joined.rssi)
   elseif wifi.JOINING[s.state] and s.joined then
-    heard.network = "wifi-joining"
-  elseif heard.network ~= "wired" then
-    heard.network = "wifi-off"
+    word = "wifi-joining"
+  end
+
+  -- With a cable carrying, the port stays and the arcs go beside it.
+  if heard.network == "wired" then
+    heard.wifi = word
+  else
+    heard.network = word
   end
 end
 
@@ -1718,6 +1727,20 @@ function bar:draw(g)
     self.network_x = nil
   end
 
+  -- Wi-Fi beside the port while a cable carries, so a network can be joined.
+  if heard.wifi then
+    x = x - PAD - LINE
+    draw_network(g, x, ly, heard.wifi, (theme.strip_text or theme.tab_text), LINE)
+    self.wifi_x = x
+
+    if self.wifi_said ~= heard.wifi then
+      print(("deskbar: wifi %s at %d"):format(heard.wifi, x))
+      self.wifi_said = heard.wifi
+    end
+  else
+    self.wifi_x = nil
+  end
+
   --
   -- **The USB ports**: the plug and how many devices are on them, which a
   -- click opens This Machine on (5q). Said in the log when it changes.
@@ -1986,6 +2009,10 @@ local function bar_target(self, x)
 
   if self.network_x and x >= self.network_x - 4 and x < self.network_x + LINE + 4 then
     return "network", network_click(heard.network) or open_quick
+  end
+
+  if self.wifi_x and x >= self.wifi_x - 4 and x < self.wifi_x + LINE + 4 then
+    return "wifi", network_click(heard.wifi)
   end
 
   if self.vpn_x and x >= self.vpn_x - 4 and x < self.vpn_x + LINE + 4 then
@@ -2369,6 +2396,7 @@ if DOCKED then
 
     if heard.vpn then out[#out + 1] = { key = "vpn", glyph = heard.vpn } end
     if heard.network then out[#out + 1] = { key = "network", network = heard.network } end
+    if heard.wifi then out[#out + 1] = { key = "wifi", network = heard.wifi } end
 
     if heard.usb then
       out[#out + 1] = { key = "usb", glyph = "usb", gap = 3,
@@ -2559,7 +2587,8 @@ if DOCKED then
       return key, function() dock_menu(UPRIGHT and b.y or b.x, vpn_rows()) end
     end
 
-    local wifi = key == "network" and network_click(heard.network, from) or nil
+    local wifi = key == "network" and network_click(heard.network, from)
+                 or key == "wifi" and network_click(heard.wifi, from) or nil
 
     return key, function()
       tray_lit("icons")
@@ -3589,6 +3618,7 @@ if DOCKED then
     if reach then return reach, reach_act end
     if near(strip.volume_x) then return "volume", open_quick end
     if near(strip.network_x) then return "network", network_click(heard.network) or open_quick end
+    if near(strip.wifi_x) then return "wifi", network_click(heard.wifi) end
     if near(strip.vpn_x) then return "vpn", function() vpn_menu(strip.vpn_x) end end
     if strip.usb_x and x >= strip.usb_x - 6 and x < strip.usb_x + LINE + 20 then return "usb", open_usb end
     if near(strip.battery_x) then return "battery", open_quick end
@@ -3651,10 +3681,10 @@ if DOCKED then
       if time ~= S[1] or count ~= S[2] or heard.level ~= S[3]
          or heard.muted ~= S[4] or heard.network ~= S[5] or percent ~= S[6]
          or theme.desktop_text ~= S[7] or update_progress ~= S[8]
-         or update_banner ~= S[9] then
+         or update_banner ~= S[9] or heard.wifi ~= S[10] then
         S[1], S[2], S[3], S[4] = time, count, heard.level, heard.muted
         S[5], S[6], S[7] = heard.network, percent, theme.desktop_text
-        S[8], S[9] = update_progress, update_banner
+        S[8], S[9], S[10] = update_progress, update_banner, heard.wifi
         topstrip:paint()
       end
     end
