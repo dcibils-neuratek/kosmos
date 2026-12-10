@@ -19,6 +19,7 @@
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local backlog = use("/Kosmos/Libraries/backlog.lua")
+local docview = use("/Kosmos/Libraries/docview.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local theme = ui.theme
 local L = ui.layout
@@ -1445,7 +1446,10 @@ function open_sheet(draft)
     kinds = ui.segments{ x = CX, y = y_kind, items = names, icons = icons, inks = inks, on = on, name = "Kind" },
     title = ui.field{ x = CX, y = y_title, w = CW, text = draft.title or "", hint = "What it is, in a line",
                       name = "Title" },
-    text = ui.editor{ x = CX, y = y_text, w = CW, h = 84, text = draft.body or "", gutter = false },
+    -- The words in the body face, wrapped to the box, as Mail's message is.
+    text = docview.new(ui, { x = CX, y = y_text, w = CW, h = 84, text = draft.body or "",
+                             wrap = true, column = 1000, takes_tab = false, ground = theme.sunken,
+                             pad_x = 8, pad_y = 6 }),
     about = ui.dropdown{ x = CX, y = y_about, w = ABOUT_W, value = about_value, choices = about_choices,
                          name = "About" },
     soon = ui.segments{ x = CX + ABOUT_W + 18 + gfx.measure("How soon") + 18, y = y_about,
@@ -1522,6 +1526,15 @@ function open_sheet(draft)
   -- The pictures: each attached one with an × to take it off, a grey frame
   -- for a paste on its way, the recent captures dimmed, and Add Picture….
   --
+  -- The text's box, edged as a field is.
+  local text_draw = f.text.draw
+
+  function f.text:draw(g)
+    text_draw(self, g)
+    g:frame_round(0, 0, self.w, self.h, self.focused and theme.ring or theme.line_soft,
+                  theme.radius.control)
+  end
+
   local strip = f.strip
 
   strip.focusable = true

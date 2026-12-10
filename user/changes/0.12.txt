@@ -1,3 +1,7 @@
+0.12.342  10 December 2026
+Backlog: the text wraps
+    What happened, in a new Backlog item, wraps long lines in the box, in the same type as the rest of the window.
+
 0.12.341  10 December 2026
 Backlog: Super B
     Super B takes the screen as it is and opens a new Backlog item with it, in the Backlog window that is already open if there is one.

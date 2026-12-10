@@ -50536,3 +50536,17 @@ screen failed on System Monitor's graphs, the Deskbar's new entry and the
 arrow, which move by themselves. The banner's Add to Backlog waits for
 Screenshot S5. The whole gate: 200 suites; `x86-updating` failed once
 and passed alone, and `x86-film-load` as before.
+
+## 18.1241 Backlog's What happened wraps (0.12.342)
+
+The New Item sheet's text box is `docview`, the page Mail's message is
+written on, in place of `ui.editor`, which is monospace and does not
+wrap. `docview` takes `pad_x` and `pad_y`, so a box in a form keeps less
+room round its words than a page; the box draws its own edge after its
+words, as a field's. `x86-backlog` now types a sentence wider than the
+box: it wraps on two lines and is written to the item word for word.
+Typing it exposed a race in the suite: the click on a recent capture
+overtook the last keys, which went to the picture strip ("fill" with
+"it" lost), so the suite now waits for the screen to settle before it
+clicks. The suites the change reaches: 197, `x86-film-load` failed as
+before.

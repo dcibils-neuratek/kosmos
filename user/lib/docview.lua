@@ -185,6 +185,9 @@ function docview.new(ui, spec)
   v.headings = spec.headings or 3   -- the heading levels `faces` has faces for
   v.takes_tab = (spec.takes_tab ~= false)   -- false leaves Tab to the window
   v.ground = spec.ground      -- the page's colour; the sunken well when not said
+
+  -- Room round the words: a page's, or less for a box in a form.
+  local PAD_X, PAD_Y = spec.pad_x or PAD_X, spec.pad_y or PAD_Y
   v.scroll = 0                -- pixels scrolled from the top
   v.hscroll = 0               -- and from the left, when lines do not wrap
   v.version = 0

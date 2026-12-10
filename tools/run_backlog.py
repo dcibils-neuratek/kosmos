@@ -54,7 +54,8 @@ KINDS = ["bug", "fix", "feature", "app", "idea", "design"]
 TEAL = (0x20, 0xc0, 0xa0)
 ORANGE = (0xf0, 0x80, 0x20)
 CAPTURE = "/Home/Captures/screenshot-2026-12-10-120000.png"
-TITLE, TEXT = "a word cut short", "the last letter is missing"
+TITLE, TEXT = "a word cut short", ("the last letter is missing from every word in the title bar when the window "
+                "is narrow and the font is large enough to fill it")
 KEY_NAMES = {" ": "spc", ".": "dot", ",": "comma", "-": "minus"}
 NO_LOG = "was written with the log's tick off"
 
@@ -330,6 +331,16 @@ def main():
         type_text(TITLE)
         guest.sendkey("ret")
         type_text(TEXT)
+
+        # The keys are taken before the pointer is used: a click overtakes
+        # keys still on their way, and they land on what it focused.
+        settled, last = time.monotonic() + 10, None
+        while time.monotonic() < settled:
+            now = guest.screendump()
+            if now == last:
+                break
+            last = now
+            time.sleep(0.3)
 
         recent = None
         deadline = time.monotonic() + 15

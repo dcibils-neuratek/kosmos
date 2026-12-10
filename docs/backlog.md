@@ -597,6 +597,10 @@ Built then Still Broken, one with a key the library does not know.
   and then deleted from `/Home/Captures` still shows in the item (it was
   copied); with the log's tick off no `.log` is written; the sheet closed
   by Escape with a title typed asks before throwing it away.
+  **What happened wraps** (0.12.342): the box is `docview`, the page Mail's
+  message is written on, in the body face and wrapped to the box, with
+  `pad_x` and `pad_y` so a box in a form keeps less room than a page. It
+  was `ui.editor`, the IDE's monospace editor, which does not wrap.
 
 - **B5 - Super+B and the banner.** The key's row in `wm/keys.lua`,
   `screenshot --backlog`, the banner's Add to Backlog. *Controls*: the
