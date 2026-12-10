@@ -486,3 +486,28 @@ Its control, without the undo copy, fails five of these. On the guest,
 `x86-disk` writes forty small files at an offset, as ported code writes: 81 device writes grouped, against
 286 when the control commits every operation. After two seconds and a
 reboot, all forty are there, committed by the clock alone.
+
+## Found without a boot word (10 December 2026)
+
+Diego: "also find /Home automatically, no boot words at all", "so we have
+1 generic image that works in t14, m700, macpro, etc". Until now `/Home`
+was the kernel's disk unless `opt/kosmos/home` named a partition by its
+GUID (or `usb`, the first Kosmos partition on a stick), and each machine's
+netboot line carried its own GUID.
+
+With no word, `diskfs` now looks for it:
+
+1. **The kernel's own disk**, when it is blank (it is formatted, as
+   before) or holds a Kosmos filesystem with a `Home` folder at its top.
+   That is QEMU's disk and a memdisk. A disk with anything else on it - the
+   T14's NVMe, with Windows - is passed over and left alone.
+2. **Otherwise a partition on a SATA disk, then on a USB stick**, that
+   holds a Kosmos filesystem whose top folder is `Home`, whatever the
+   partition's type: the M700's partition 4 is one Windows made, a basic
+   data partition. A partition of Kosmos's own type that is blank counts
+   too, as a new stick's does. Each one is tried by mounting it and
+   looking for the folder; one that is not it is put back untouched.
+
+`/Sandboxes` and `/Models` are found the same way by their own folders,
+from partitions only, and never formatted unasked. The word still wins
+when it is given, for the suites and for a machine with two homes.

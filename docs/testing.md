@@ -50398,3 +50398,17 @@ and Kosmos Paint as the photo editor with its brushes next (P7).
 - Found on the way: `report show` used `io.write`, and Kosmos's Lua has no
   `io`; it prints.
 - Screenshot's design (`docs/screenshot.*`) agreed, every recommendation.
+
+## 18.1232 The Wi-Fi radio found without a boot word (0.12.333)
+
+The T14 netbooted 0.12.332 and showed no Wi-Fi: its line had no
+`opt/kosmos/wifi=intel`, so `iwx` brought the AX201 to life and init
+started no station. Diego: "why we need to specify each driver at boot?",
+"so we have 1 generic image that works in t14, m700, macpro, etc". init's
+`wifi_radio` decides now: the word when given (`simulated`, `usb`,
+`intel`, or `off`), otherwise `intel` when `sys.bus()` has an Intel
+network controller of the "other" subclass (0x0280), otherwise `usb`.
+`wifid` no longer reads the word but for `simulated`: it drives whatever
+radio init hands it. The words came out of both machines' netboot lines.
+The whole gate: 224 of 227 together, `x86-usb-3`, `x86-jetski` and
+`x86-display-4` passing alone, `x86-player` the known tone flake (18.1193).

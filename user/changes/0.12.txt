@@ -1,3 +1,7 @@
+0.12.333  10 December 2026
+Wi-Fi: The radio is found by itself
+    An Intel Wi-Fi card is used when the machine has one, and a USB Wi-Fi stick otherwise, with nothing to set when the machine starts.
+
 0.12.332  10 December 2026
 Backlog: Requests and bug reports kept on the machine
     `report new` writes an item into /Home/Backlog, `report list` and `report show` read them, and Claude's answers come back with `report answer`. The window comes next.

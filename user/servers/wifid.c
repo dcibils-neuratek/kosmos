@@ -1600,24 +1600,20 @@ void wifid_server(long console_cap, long control_cap, long frames_cap,
         w.tick_hz = 250u;
     }
 
-    /* Which radio: `simulated`, or `usb` or `intel` for a real one through
-     * its driver's door, which init hands only to a station it starts. */
+    /* Which radio: `simulated` by the boot word, and otherwise the real
+     * one whose driver's door init handed over (a USB dongle or an Intel
+     * card, which init chose). */
     memset(word, 0, sizeof(word));
     n = kosmos_boot_option("opt/kosmos/wifi", word, sizeof(word) - 1);
 
     if (n > 0 && strcmp(word, "simulated") == 0) {
         w.mode = MODE_SIMULATED;
         w.radio = true;
-    } else if (n > 0 && (strcmp(word, "usb") == 0 || strcmp(word, "intel") == 0)
-               && radio >= 0 && radio_ring()) {
+    } else if (radio >= 0 && radio_ring()) {
         w.mode = MODE_DRIVER;
     } else {
         w.mode = MODE_NONE;
-        say(console, n > 0 && (strcmp(word, "usb") == 0 || strcmp(word, "intel") == 0)
-                     ? "wifid: no radio: no door to the radio's driver, or no "
-                       "memory for its ring"
-                     : "wifid: no radio: opt/kosmos/wifi=simulated, =usb or "
-                       "=intel is one there is");
+        say(console, "wifid: no radio: no door to a radio's driver, or no memory for its ring");
     }
 
     if (kosmos_entropy(seed, sizeof(seed)) != (long)sizeof(seed)) {

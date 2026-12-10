@@ -279,6 +279,15 @@ Control-click on a link never built.
   rolling checksum in zsync's shape, so the package server stays plain
   HTTP and the machine works out what it lacks. To be designed in
   `packages.md` and agreed.
+  **AGREED, 10 December - one image, no boot words** (Diego: "why we
+  need to specify each driver at boot?", "this should be the normal way to
+  boot", "so we have 1 generic image that works in t14, m700, macpro,
+  etc", "also find /Home automatically, no boot words at all"): the Wi-Fi
+  radio found by init (an Intel card on PCI, otherwise a USB dongle), and
+  `/Home`, `/Sandboxes` and `/Models` found by `diskfs` from what each
+  partition holds - a Kosmos filesystem whose top folder is `Home`,
+  `Sandboxes` or `Models` - preferring a fixed disk to a stick. A word
+  still overrides each, for the suites and for a machine with two.
   **AGREED, 10 December - Screenshot** (Diego: "also we need a take
   screenshot app that alllws me to select a region of the screen, a
   window, the full screen"; then "agree all screenshot recommendations,

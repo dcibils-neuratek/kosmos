@@ -583,12 +583,27 @@ assert(#string.pack(DEV_REQUEST, 0, "") == 24,
 assert(#string.pack(DEV_FIELD, 0, 0, "", "") == DEV_FIELD_BYTES,
        "namespace: the /Devices field layout does not match devproto.h")
 
-local DEV_OPS = { list = 1, read = 2, getattr = 3 }
-local DEV_ERRORS = {
-  [1] = "the kernel would not say",
-  [2] = "no such device",
-  [3] = "the devices server did not understand that",
-}
+local DEV_OPS = { list = 1, read = 2, getattr = 3,
+                  errors = { "the kernel would not say", "no such device",
+                             "the devices server did not understand that" } }
+
+--
+-- Which radio the Wi-Fi station drives, found rather than named: an Intel
+-- card when the PCI bus has one, and otherwise a USB dongle when one is
+-- plugged in. `opt/kosmos/wifi` overrides it (`simulated`, `usb`, `intel`,
+-- or `off`, which returns nil).
+--
+local function wifi_radio()
+  local word = sys.boot and sys.boot("opt/kosmos/wifi")
+
+  if word then return word ~= "off" and word or nil end
+
+  for _, d in ipairs(sys.bus and sys.bus() or {}) do
+    if d.vendor == 0x8086 and ((d.class or 0) >> 8) == 0x0280 then return "intel" end
+  end
+
+  return "usb"
+end
 
 local function trim(s) return (s:gsub("%z.*$", "")) end
 
@@ -605,7 +620,7 @@ local function dev_request(capability, op, rest)
   -- asked with a line about packing - and cutting the name could find a
   -- different device that shares its first twenty bytes.
   --
-  if #(rest or "") > 20 then return nil, DEV_ERRORS[2] end
+  if #(rest or "") > 20 then return nil, DEV_OPS.errors[2] end
 
   local reply, why = sys.call_raw(capability,
                                   string.pack(DEV_REQUEST, code, rest or ""))
@@ -617,7 +632,7 @@ local function dev_request(capability, op, rest)
   local err, count = string.unpack(DEV_HEAD, reply)
 
   if err ~= 0 then
-    return nil, DEV_ERRORS[err] or ("device error " .. tostring(err))
+    return nil, DEV_OPS.errors[err] or ("device error " .. tostring(err))
   end
 
   local names, value = {}, {}
@@ -5469,9 +5484,9 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
   -- `/Devices/usb`: every device on every USB port, driven or not
   -- (`docs/machine.md` M1, `usbproto.h`) - mounted for everybody, as the
   -- GPU's is: a list, and nothing in it to change.
-  -- `/Devices/wifi` only where init started the station, on the word init
-  -- read, as `/Sandboxes` below (`docs/wifi.md`).
-  if sys.boot and sys.boot("opt/kosmos/wifi") then
+  -- `/Devices/wifi` only where init started the station (`wifi_radio`).
+  --
+  if wifi_radio() then
     ns.mount("/Devices/wifi", wifi_cap, nil, "wifi")
   else
     wifi_cap = nil
@@ -7472,7 +7487,7 @@ if role == ROLE_INIT then
   -- station offers the stack no wire of its own.
   --
   -- One table, since this chunk is at Lua's limit of 200 locals.
-  local RADIO = { wifi = sys.boot and sys.boot("opt/kosmos/wifi"),
+  local RADIO = { wifi = wifi_radio(),
                   wifi_door = sys.endpoint(), wifi_frames = sys.endpoint(),
                   wifi_radio = sys.endpoint(), bt_keys = sys.endpoint() }
 
