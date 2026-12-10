@@ -1,3 +1,7 @@
+0.12.323  9 December 2026
+Wi-Fi: Remembered networks are joined by themselves
+    Kosmos now joins the strongest remembered network with "Join when Kosmos starts" on, once you have logged in, and joins again if a router sends the machine away. Leaving a network or turning Wi-Fi off stops it until you join one yourself.
+
 0.12.322  9 December 2026
 Network: Forget asks first, and the joined network stands out
     Forget now asks before it takes a network's password out of the keyring, since only you can type it back. The network joined is tinted green strongly enough to see, and remembered networks out of range are listed only once a scan has heard what is around, so the list does not jump when it arrives.

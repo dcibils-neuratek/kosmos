@@ -232,11 +232,14 @@ Control-click on a link never built.
   itself alive with a null frame every 30 s. **BUILT, the same night**:
   Forget on every remembered network, heard or not, and the joined
   network's card tinted; Wi-Fi's arcs beside the port while a cable
-  carries (W9c's first half). **OPEN**: W9b, a remembered network
-  joined again at start and after it is lost - nothing does yet;
-  **unplugging the dongle froze
+  carries (W9c's first half). **W9b BUILT (0.12.323)**: `wifid` joins
+  the strongest remembered network whose "Join when Kosmos starts" is
+  on, by itself, while it is not joined and nobody left on purpose - at
+  start once the login opens the keyring, and after a router sends it
+  away (`wifi.md`, *W9b*). Forget asks first since 0.12.322.
+  **OPEN**: **unplugging the dongle froze
   the whole machine** - a Wi-Fi device leaving must end its driver, not
-  the system. Also asked: Forget on every remembered network, not only
+  the system. Also asked, and built in 0.12.320: Forget on every remembered network, not only
   the joined one (Diego: "there is also no way to fforget a wifi in
   kosmos"); and the second access point's authentication answer
   arriving after wifid has given up.

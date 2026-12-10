@@ -543,6 +543,31 @@ took 113 ms, and with the cable out the machine took an address over
 Wi-Fi, pinged, looked names up and fetched an HTTPS page. A join's
 frames are now said in the log both ways until the link is up.
 
+## W9b: a remembered network joined by itself (0.12.323)
+
+`wifid` holds the keyring's `wifi` door, the same one Network and the
+Deskbar are handed, as its fifth capability. While the station is idle,
+the radio is on and nobody left on purpose, it reads the remembered
+networks whose "Join when Kosmos starts" is on, scans, and joins the
+strongest one heard. It looks again every 30 seconds while it is not
+joined, so the same code joins at start and after a router sends the
+machine away.
+
+- **The keyring is read on a thread of its own**, the keeper, as the
+  Bluetooth stack reads its link keys (`testing.md` 18.1098). Init starts
+  the keyring after `wifid`, and on a machine with a login password the
+  keyring answers "locked" until the password is typed; the station asks
+  again every five seconds and goes on answering its door meanwhile.
+- **A person's choice wins.** Leave, or the radio turned off, stops it
+  until the person joins a network or turns the radio on. After a person's
+  own join it waits 30 seconds, so a refused password can be typed again
+  before another network is joined instead. A remembered password the
+  router refuses is not tried again by itself.
+- **Tested** by `x86-wifi-window`'s N9: `service restart wifid`, as at
+  boot, and the open network remembered in N2 is joined with no window
+  open ("wifid: joining Kosmos Open, remembered"). With `auto_tick` never
+  called it fails, "did not join the remembered network by itself".
+
 ## The permanent tests
 
 - `tools/test_wpa.c`: the cryptography against the published vectors.

@@ -7812,12 +7812,13 @@ if role == ROLE_INIT then
   -- **The Wi-Fi station**, on its word: `simulated` gives it wifisim's
   -- radio in its own process, `usb` a Realtek dongle through the USB
   -- driver's door (W7). Only `SPAWN_WIRE` (1024), to wake the stack for a
-  -- frame in its ring.
+  -- frame in its ring. And the keyring's `wifi` door, to join a remembered
+  -- network by itself (W9b).
   --
   if RADIO.wifi then
     local _, err = spawned("the Wi-Fi station", 40, -- ROLE_WIFI in main.c
                            { CONSOLE_EP, RADIO.wifi_door, RADIO.wifi_frames,
-                             RADIO.wifi_radio }, 1024)
+                             RADIO.wifi_radio, KEYRING_SSH.wifi }, 1024)
 
     if err then line("init: no Wi-Fi station: " .. tostring(err)); RADIO.wifi = nil end
   end

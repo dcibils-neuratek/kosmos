@@ -556,6 +556,17 @@ def window_main():
               and line(r"quick: wifi joined Kosmos Open", mark, 40),
               "the list did not join the open network from its row", guest.seen[mark:])
 
+        # N9. Joined by itself: the station started again, as at boot, joins
+        # the remembered open network from the keyring (W9b). Asked from the
+        # Telnet shell, which holds `/Services`.
+        mark = len(guest.seen)
+        session.sock.sendall(b"service restart wifid\r\n")
+        check(line(r"wifid: joining Kosmos Open, remembered", mark, 60)
+              and line(r"wifid: joined Kosmos Open", mark, 30),
+              "the station started again did not join the remembered network by itself",
+              guest.seen[mark:])
+        session = S.connect(telnet, 60)
+
         # N8. Forget on a row: left, then forgotten from the list, after asking.
         step("N8a", 'try("left", use("/Kosmos/Libraries/wifi.lua").leave())\n', needs_network=False)
         mark = len(guest.seen)
@@ -580,7 +591,7 @@ def window_main():
 
     print("PASS: %d checks on Wi-Fi's windows, on x86-64 (Network's Wi-Fi page: wifisim heard, "
           "the open network joined, a wrong password refused with its reason, WPA2 joined and "
-          "kept in the keyring, Forget after asking, on the page and on a row; the Deskbar's arcs and their list)" % checks)
+          "kept in the keyring, Forget after asking, on the page and on a row; the Deskbar's arcs and their list; a remembered network joined by itself)" % checks)
     return 0
 
 

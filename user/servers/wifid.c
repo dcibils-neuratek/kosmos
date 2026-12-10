@@ -49,6 +49,7 @@
 #include "ethring.h"
 #include "wifiproto.h"
 #include "wifiring.h"
+#include "keyproto.h"
 #include "../init/say.h"
 #include "../kits/crypto/wpa.h"
 #include "../drivers/net/wifisim.h"
@@ -64,6 +65,7 @@ static long console = -1;
 static long control = -1;           /* /Devices/wifi */
 static long frames = -1;            /* the stack's wire */
 static long radio = -1;             /* a real radio's door (`wifiring.h`) */
+static long keyring = -1;           /* the keyring's `wifi` door */
 
 /* Which radio, on the boot word. */
 enum wifid_mode { MODE_NONE, MODE_SIMULATED, MODE_DRIVER };
@@ -111,6 +113,22 @@ static struct {
     unsigned full;                  /* requests the ring had no room for */
     uint8_t  address[6];
 } w;
+
+/* Joining a remembered network by itself (W9b, below). */
+#define AUTO_LOOK_MS     30000u     /* a look while not joined */
+#define AUTO_LOCKED_MS   5000u      /* the keyring again, while it is locked */
+#define AUTO_RETRY_MS    60000u     /* after a join that did not take */
+
+static struct {
+    bool     left;                  /* a person left, or the radio is off */
+    bool     asked;                 /* the keeper is reading the keyring */
+    bool     looking;               /* a scan of ours is under way */
+    bool     tried;                 /* a join of ours is under way */
+    uint32_t scans;                 /* w.scans when the look began */
+    uint64_t next;                  /* ms; nothing before this */
+    uint8_t  ssid[WIFI_SSID_MAX];   /* the network being joined */
+    uint8_t  ssid_length;
+} autojoin;
 
 /* Frames are built and read here, never on the stack. */
 static uint8_t heard[WIFISIM_FRAME_MAX];
@@ -982,6 +1000,11 @@ static void answer_control(const struct message *msg, uint64_t sender)
             } else if (w.mode == MODE_DRIVER && !radio_there()) {
                 r.error = WIFI_ERR_NO_RADIO;
             } else {
+                /* A person's join: if it fails, they have time to try again
+                 * before a remembered network is joined instead. */
+                autojoin.left = false;
+                autojoin.tried = false;
+                autojoin.next = now_ms() + AUTO_LOOK_MS;
                 join(&q, &r);
             }
             break;
@@ -1010,9 +1033,12 @@ static void answer_control(const struct message *msg, uint64_t sender)
                 }
 
                 w.off = true;
+                autojoin.left = true;
                 say(console, "wifid: the radio off");
             } else if (q.arg == 1u && w.off) {
                 w.off = false;
+                autojoin.left = false;
+                autojoin.next = 0;
                 say(console, "wifid: the radio on");
             }
             break;
@@ -1020,6 +1046,8 @@ static void answer_control(const struct message *msg, uint64_t sender)
         case WIFI_OP_LEAVE: {
             struct station_event e;
 
+            autojoin.left = true;
+            autojoin.tried = false;
             memset(&e, 0, sizeof(e));
             e.kind = STATION_EV_DISCONNECT;
             e.now = now_ms();
@@ -1169,6 +1197,279 @@ static void answer_frames(const struct message *msg, uint64_t sender, long cap)
     (void)kosmos_reply(sender, &reply);
 }
 
+/*------------------------------------------------- remembered networks */
+
+/*
+ * **Joining a remembered network by itself** (`docs/wifi.md` W9b). While
+ * the station is idle and nobody left on purpose, it looks every half
+ * minute and joins the strongest network heard whose "Join when Kosmos
+ * starts" is on. That covers the start, after the person types the login
+ * password, and a network that sent the machine away.
+ *
+ * The keyring is asked on a thread of its own, the keeper, so a keyring
+ * held up behind the disk never holds the station (`testing.md` 18.1098).
+ * A keyring still locked answers KEY_ERR_LOCKED and is asked again later.
+ */
+#define KNOWN_MAX        16u
+
+struct known {
+    uint8_t ssid[WIFI_SSID_MAX];
+    uint8_t ssid_length;
+    uint8_t pass[WIFI_PASSPHRASE_MAX];
+    uint8_t pass_length;
+};
+
+/* What the loop and the keeper share, under `lock`; `posted` is the word
+ * the keeper sleeps on. */
+static struct {
+    kosmos_lock_t     lock;
+    volatile uint32_t posted;
+    bool              running;
+    bool              done;         /* the keeper answered */
+    bool              ok;           /* and the keyring was open */
+    unsigned          count;
+    struct known      known[KNOWN_MAX];
+} keeper = { .lock = KOSMOS_LOCK_INIT };
+
+static struct message kmsg, kout;   /* the keeper's alone */
+
+/* One question of the door. KEY_ERR_SEALED when there is no answer; the
+ * reply is in `kout`. */
+static uint32_t key_ask(uint32_t op, uint32_t after, const struct key_entry *e)
+{
+    struct key_request *rq = (struct key_request *)kmsg.data;
+    const struct key_reply *rp = (const struct key_reply *)kout.data;
+
+    memset(&kmsg, 0, sizeof(kmsg));
+    memset(&kout, 0, sizeof(kout));
+    kmsg.length = sizeof(*rq);
+    rq->op = op;
+    rq->entry.id = after;
+    rq->entry.kind = KEY_KIND_WIFI;
+
+    if (e != NULL) {
+        memcpy(rq->entry.service, e->service, sizeof(rq->entry.service));
+        memcpy(rq->entry.account, e->account, sizeof(rq->entry.account));
+    }
+
+    if (kosmos_call(keyring, &kmsg, &kout) != 0 || kout.length < sizeof(*rp)) {
+        return KEY_ERR_SEALED;
+    }
+
+    return rp->error;
+}
+
+/*
+ * The networks whose "Join when Kosmos starts" is on, with their
+ * passphrases, into `out`. False while the keyring is locked or not there.
+ */
+static bool known_fetch(struct known *out, unsigned *count)
+{
+    const struct key_reply *rp = (const struct key_reply *)kout.data;
+    struct key_entry e;
+    uint32_t after = 0;
+
+    *count = 0;
+
+    for (;;) {
+        uint32_t error = key_ask(KEY_OP_LIST, after, NULL);
+        size_t n;
+
+        if (error == KEY_ERR_NONE) {
+            return true;
+        }
+        if (error != 0) {
+            return false;
+        }
+
+        after = rp->entry.id;
+        e = rp->entry;
+        n = strnlen(e.service, sizeof(e.service));
+
+        if (e.kind != KEY_KIND_WIFI || !(e.flags & KEY_AT_START)
+            || n == 0 || n > WIFI_SSID_MAX || *count >= KNOWN_MAX) {
+            continue;
+        }
+
+        if (strcmp(e.account, "open") == 0) {
+            memset(&out[*count], 0, sizeof(out[0]));
+        } else if (key_ask(KEY_OP_GET, 0, &e) != 0 || rp->secret_bytes < 8
+                   || rp->secret_bytes > WIFI_PASSPHRASE_MAX) {
+            continue;
+        } else {
+            memset(&out[*count], 0, sizeof(out[0]));
+            memcpy(out[*count].pass, rp->secret, rp->secret_bytes);
+            out[*count].pass_length = (uint8_t)rp->secret_bytes;
+        }
+
+        memcpy(out[*count].ssid, e.service, n);
+        out[*count].ssid_length = (uint8_t)n;
+        (*count)++;
+        memset(kout.data, 0, sizeof(kout.data));
+    }
+}
+
+/* The keeper: asleep until the loop posts, then one read of the keyring. */
+static void keeper_main(unsigned long unused)
+{
+    static struct known got[KNOWN_MAX];
+
+    (void)unused;
+
+    for (;;) {
+        unsigned count = 0;
+        bool ok;
+
+        while (__atomic_load_n(&keeper.posted, __ATOMIC_ACQUIRE) == 0) {
+            (void)kosmos_futex_wait(&keeper.posted, 0, 0);
+        }
+        __atomic_store_n(&keeper.posted, 0, __ATOMIC_RELEASE);
+
+        ok = known_fetch(got, &count);
+
+        kosmos_lock(&keeper.lock);
+        memcpy(keeper.known, got, count * sizeof(got[0]));
+        keeper.count = count;
+        keeper.ok = ok;
+        keeper.done = true;
+        kosmos_unlock(&keeper.lock);
+        memset(got, 0, sizeof(got));
+    }
+}
+
+/* Whether the loop should wake on its own to look for a network. */
+static bool auto_waiting(void)
+{
+    return keeper.running && !autojoin.left && !w.off
+           && (w.mode == MODE_SIMULATED || (w.mode == MODE_DRIVER && w.ready));
+}
+
+/* A join of ours came to an end: a refused password is not tried again
+ * until a person joins. */
+static void auto_ended(void)
+{
+    struct say_line line;
+
+    autojoin.tried = false;
+
+    if (station.state == STATION_CONNECTED
+        || station.reason != STATION_REASON_WRONG_PASSWORD) {
+        return;
+    }
+
+    autojoin.left = true;
+    say_begin(&line);
+    say_text(&line, "wifid: ");
+    say_ssid(&line, autojoin.ssid, autojoin.ssid_length);
+    say_text(&line, " refused its remembered password; not joined by itself again");
+    say_send(console, &line);
+}
+
+/* The loop's side: ask, look, then join the strongest one heard. */
+static void auto_tick(void)
+{
+    struct known known[KNOWN_MAX];
+    unsigned count, i, j, best = KNOWN_MAX;
+    int best_rssi = -1000;
+    uint64_t now = now_ms();
+    bool ok;
+
+    if (autojoin.tried && (station.state == STATION_IDLE
+                           || station.state == STATION_CONNECTED)) {
+        auto_ended();
+    }
+
+    if (!auto_waiting() || station.state != STATION_IDLE || now < autojoin.next) {
+        return;
+    }
+
+    if (!autojoin.asked) {
+        autojoin.asked = true;
+        __atomic_store_n(&keeper.posted, 1, __ATOMIC_RELEASE);
+        (void)kosmos_futex_wake(&keeper.posted, 1);
+        return;
+    }
+
+    kosmos_lock(&keeper.lock);
+    if (!keeper.done) {
+        kosmos_unlock(&keeper.lock);
+        return;
+    }
+    keeper.done = false;
+    ok = keeper.ok;
+    count = keeper.count;
+    memcpy(known, keeper.known, count * sizeof(known[0]));
+    memset(keeper.known, 0, sizeof(keeper.known));
+    kosmos_unlock(&keeper.lock);
+
+    if (!ok || count == 0) {
+        autojoin.asked = false;
+        autojoin.next = now + (ok ? AUTO_LOOK_MS : AUTO_LOCKED_MS);
+        memset(known, 0, sizeof(known));
+        return;
+    }
+
+    /* A scan first; the keyring is read again once it has heard. */
+    if (!autojoin.looking) {
+        struct station_event e;
+
+        memset(&e, 0, sizeof(e));
+        e.kind = STATION_EV_SCAN;
+        e.now = now;
+        autojoin.looking = true;
+        autojoin.asked = false;
+        autojoin.scans = w.scans;
+        step(&e);
+        pump();
+        memset(known, 0, sizeof(known));
+        return;
+    }
+
+    autojoin.looking = false;
+    autojoin.asked = false;
+    autojoin.next = now + AUTO_LOOK_MS;
+
+    for (i = 0; i < listed_count; i++) {
+        for (j = 0; j < count; j++) {
+            if (listed_bss[i].ssid_length == known[j].ssid_length
+                && memcmp(listed_bss[i].ssid, known[j].ssid, known[j].ssid_length) == 0
+                && listed_bss[i].rssi > best_rssi) {
+                best = j;
+                best_rssi = listed_bss[i].rssi;
+            }
+        }
+    }
+
+    if (best < count && w.scans != autojoin.scans) {
+        static struct wifi_reply r;
+        struct wifi_request q;
+        struct say_line line;
+
+        memset(&q, 0, sizeof(q));
+        q.op = WIFI_OP_JOIN;
+        q.ssid_length = known[best].ssid_length;
+        q.passphrase_length = known[best].pass_length;
+        memcpy(q.ssid, known[best].ssid, q.ssid_length);
+        memcpy(q.passphrase, known[best].pass, q.passphrase_length);
+        memcpy(autojoin.ssid, q.ssid, q.ssid_length);
+        autojoin.ssid_length = (uint8_t)q.ssid_length;
+
+        say_begin(&line);
+        say_text(&line, "wifid: joining ");
+        say_ssid(&line, q.ssid, q.ssid_length);
+        say_text(&line, ", remembered");
+        say_send(console, &line);
+
+        memset(&r, 0, sizeof(r));
+        autojoin.tried = true;
+        autojoin.next = now + AUTO_RETRY_MS;
+        join(&q, &r);
+        memset(&q, 0, sizeof(q));
+    }
+
+    memset(known, 0, sizeof(known));
+}
+
 /*----------------------------------------------------------------- main */
 
 static bool busy(void)
@@ -1234,7 +1535,7 @@ static bool radio_ring(void)
 }
 
 void wifid_server(long console_cap, long control_cap, long frames_cap,
-                  long radio_cap)
+                  long radio_cap, long keyring_cap)
 {
     struct sysinfo info;
     struct say_line line;
@@ -1247,6 +1548,7 @@ void wifid_server(long console_cap, long control_cap, long frames_cap,
     control = control_cap;
     frames = frames_cap;
     radio = radio_cap;
+    keyring = keyring_cap;
     memset(&w, 0, sizeof(w));
     w.ring_cap = -1;
     w.wring_cap = -1;
@@ -1306,6 +1608,8 @@ void wifid_server(long console_cap, long control_cap, long frames_cap,
     }
     say_send(console, &line);
 
+    keeper.running = keyring >= 0 && kosmos_thread_start(keeper_main, 0) >= 0;
+
     for (;;) {
         const long ends[2] = { control, frames };
         unsigned long wait = 0;
@@ -1321,6 +1625,8 @@ void wifid_server(long console_cap, long control_cap, long frames_cap,
             if (wait == 0) {
                 wait = 1;
             }
+        } else if (auto_waiting() && !w.joined) {
+            wait = (unsigned long)w.tick_hz;    /* a second, to look again */
         }
 
         woke = kosmos_irq_wait_any(NULL, 0, wait, ends, 2u);
@@ -1339,5 +1645,6 @@ void wifid_server(long console_cap, long control_cap, long frames_cap,
         }
 
         tick();
+        auto_tick();
     }
 }

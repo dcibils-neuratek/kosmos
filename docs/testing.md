@@ -50222,3 +50222,11 @@ Forget asks in a sheet first (`network: wifi asks to forget`), and
 doing nothing, N6 fails, "Forget did not forget". The keepalive held:
 joined at 37 s with the cable carrying, still joined at nine minutes,
 where 0.12.319 was sent away at 331.
+
+W9b, 0.12.323: after a restart the M700 sat at "not joined" with its
+remembered network in reach, though the Wi-Fi page says joined networks
+are joined again at start - nothing did it. `wifid` now holds the
+keyring's `wifi` door and joins by itself (`wifi.md`, *W9b*).
+`x86-wifi-window` N9 restarts the station with `service restart wifid`
+and waits for "wifid: joining Kosmos Open, remembered"; with the loop's
+`auto_tick` call taken out it fails, 1 of 43.

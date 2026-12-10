@@ -7,11 +7,39 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-08, at 0.12.315; pushed to 0.12.305, 0.12.306 to 0.12.315 not yet.
+Last updated: 2026-12-09, at 0.12.323; pushed to 0.12.305, 0.12.306 to 0.12.323 not yet.
 
 ---
 
 ## Where it is
+
+**9 December 2026: Wi-Fi on the M700, used as a person would** (Diego
+gave the M700 over to be restarted, netbooted and used by VNC and Telnet;
+`testing.md` 18.1222). The RTL8192FU joins a WPA2 network every time and
+stays joined:
+
+- **0.12.318-0.12.320**: the handshake at 1 Mbit/s, the dongle's
+  security register cleared at start, `wifid`'s timers held while the
+  driver is behind on its tunes, and a null frame every 30 s, since the
+  router sent the machine away after five quiet minutes. Joined and still
+  joined at nine minutes on the M700.
+- **0.12.320-0.12.322**, from the screen: Forget on every remembered
+  network, asked first; the joined card tinted; the arcs beside the port
+  while a cable carries; the list ordered by signal level, so rows stay
+  put (a click had joined a neighbour's open network); Tracker's `/` no
+  longer listing folders twice.
+- **0.12.323, W9b**: `wifid` joins the strongest remembered network by
+  itself, at start once the login opens the keyring and after a drop
+  (`wifi.md`, *W9b*).
+
+**Next**: 0.12.323 on the M700 - restarted with no window open, joined by
+itself after the login. Then, from the roadmap: unplugging the dongle
+freezes the machine; the second access point answers authentication late;
+the GHz band in the list (W9c); the netboot update stall (`diskfs` one
+request at a time); packages rebuilt only when they changed, and the
+package record's type and icon.
+
+**8 December 2026**
 
 **8 December 2026: the T14's Intel radio, W8c to W8f4** (`wifi.md` W8).
 `iwx` drives the AX201 through the whole of a join, proved against
