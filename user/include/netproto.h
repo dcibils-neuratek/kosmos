@@ -298,6 +298,17 @@
 #define NET_IF_OWN_GATEWAY  8u    /* this router, over a lease's */
 #define NET_IF_ALL         15u
 
+/*
+ * **A Wi-Fi network's own settings** (`NET_IF_NAMED` in `flags`, with
+ * `handle` the radio): `payload` begins with the network's name in
+ * `NET_NETWORK_MAX` bytes, padded with zeros, and its DNS servers follow;
+ * `length` counts both. They are used whenever the radio is joined to that
+ * network, and over the radio's own. Without `NET_IF_SET` the network's
+ * settings are forgotten.
+ */
+#define NET_IF_NAMED       16u
+#define NET_NETWORK_MAX    32u
+
 #define NET_LINK_ON         1u
 
 /* The cable's link in `NET_OP_INFO`, as its driver says it (`ethring.h`):
@@ -400,7 +411,17 @@ _Static_assert(sizeof(struct net_ifconf) == 36, "an interface's settings are 36 
 #define NET_KEPT_DHCP   1u
 #define NET_KEPT_GIVEN  2u
 
-struct net_kept {                           /* 108 bytes, in one page */
+/* A Wi-Fi network's settings, by its name (`NET_IF_NAMED`). */
+struct net_named {                          /* 72 bytes */
+    uint32_t length;                        /* of `name` */
+    uint8_t  name[NET_NETWORK_MAX];
+    struct net_ifconf conf;
+};
+
+/* The networks a restarted stack is given back; init gives every one at boot. */
+#define NET_KEPT_NAMED  48u
+
+struct net_kept {                           /* in one page */
     uint32_t magic;
     uint32_t epoch;                         /* stacks before this one */
     uint32_t how;                           /* NET_KEPT_NONE, _DHCP, _GIVEN */
@@ -411,9 +432,11 @@ struct net_kept {                           /* 108 bytes, in one page */
     uint32_t held;                          /* the kill switch's hold, as `NET_OP_TUN_HOLD` left it */
     uint32_t off;                           /* interfaces turned off, a bit each (`NET_OP_LINK`) */
     struct net_ifconf conf[NET_IFACES];     /* each interface's settings (`NET_OP_IFCONFIG`) */
+    uint32_t named;                         /* how many of `network` are used */
+    struct net_named network[NET_KEPT_NAMED];
 };
 
-_Static_assert(sizeof(struct net_kept) == 108, "the stack's page's shape is 108 bytes");
+_Static_assert(sizeof(struct net_kept) <= 4096, "the stack's kept settings fit their page");
 
 /*
  * **What `NET_OP_POLL` waits on: a list in a region the caller owns.**

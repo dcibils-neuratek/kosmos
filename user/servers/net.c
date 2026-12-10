@@ -563,6 +563,12 @@ static struct {
     unsigned iface;
     uint32_t off;
     bool     told;
+
+    /* Each Wi-Fi network's own settings (`NET_IF_NAMED`), a `struct
+     * net_named` each, and the network the radio last joined. */
+    struct table named;
+    uint8_t      network[NET_NETWORK_MAX];
+    uint32_t     network_length;
 } net;
 
 #define OFF_WIRED  (1u << (NET_IFACE_WIRED - 1u))
@@ -4547,8 +4553,82 @@ static unsigned iface_now(void)
     return wire.at[wire.active].radio ? NET_IFACE_RADIO : NET_IFACE_WIRED;
 }
 
+/*
+ * The settings kept for the network called `name`, or NULL. With `make`, a
+ * free entry for it when there are none, or NULL when the table is full.
+ */
+static struct net_named *named_find(const uint8_t *name, uint32_t length, bool make)
+{
+    struct net_named *free_one = NULL;
+    unsigned i;
+
+    for (i = 0; i < table_count(&net.named); i++) {
+        struct net_named *n = table_at(&net.named, i);
+
+        if (n->length == length && memcmp(n->name, name, length) == 0) {
+            return n;
+        }
+
+        if (n->length == 0 && free_one == NULL) {
+            free_one = n;
+        }
+    }
+
+    if (!make) {
+        return NULL;
+    }
+
+    if (free_one == NULL && table_grow(&net.named)) {
+        free_one = table_at(&net.named, table_count(&net.named) - net.named.per);
+    }
+
+    if (free_one != NULL) {
+        memset(free_one, 0, sizeof(*free_one));
+        free_one->length = length;
+        memcpy(free_one->name, name, length);
+    }
+
+    return free_one;
+}
+
+/*
+ * The name of the network the radio in use is joined to, from its ring,
+ * into `name`. Returns its length, 0 when it is joined to nothing.
+ */
+static uint32_t network_read(uint8_t *name)
+{
+    const struct eth_ring *r = wire.ring;
+    uint32_t length, i;
+
+    if (iface_now() != NET_IFACE_RADIO || r == NULL || r->link != ETH_LINK_UP) {
+        return 0;
+    }
+
+    length = r->network_length;
+
+    if (length > NET_NETWORK_MAX) {
+        return 0;
+    }
+
+    for (i = 0; i < length; i++) {
+        name[i] = r->network[i];
+    }
+
+    return length;
+}
+
+/* The settings of the interface `iface`, or NULL when nothing was said:
+ * for the radio, its network's own before the radio's. */
 static const struct net_ifconf *iface_conf(unsigned iface)
 {
+    if (iface == NET_IFACE_RADIO && net.network_length > 0) {
+        const struct net_named *n = named_find(net.network, net.network_length, false);
+
+        if (n != NULL) {
+            return &n->conf;
+        }
+    }
+
     if (iface < 1u || iface > NET_IFACES || (net.conf[iface - 1u].flags & NET_IF_SET) == 0) {
         return NULL;
     }
@@ -4609,9 +4689,17 @@ static void address_forget(void)
 static void iface_apply(void)
 {
     unsigned now = iface_now();
-    const struct net_ifconf *c = iface_conf(now);
+    const struct net_ifconf *c;
     struct say_line line;
+    uint8_t name[NET_NETWORK_MAX];
+    uint32_t length = network_read(name);
 
+    if (length > 0) {
+        memcpy(net.network, name, length);
+        net.network_length = length;
+    }
+
+    c = iface_conf(now);
     net.iface = now;
 
     if (net.fixed || !net.told) {
@@ -4662,6 +4750,21 @@ static void iface_apply(void)
 }
 
 /*
+ * **A join, followed**: when the radio in use joins a network other than
+ * the one last applied, that network's settings are applied. A drop
+ * changes nothing, so a lease stands across a short one.
+ */
+static void network_follow(void)
+{
+    uint8_t name[NET_NETWORK_MAX];
+    uint32_t length = network_read(name);
+
+    if (length > 0 && (length != net.network_length || memcmp(name, net.network, length) != 0)) {
+        iface_apply();
+    }
+}
+
+/*
  * **The cable's link, as its driver said it** (`ethring.h`): the cable in
  * use, else the first cable held. The kernel's card says nothing of it.
  */
@@ -4697,40 +4800,134 @@ static void wired_said(struct net_reply *r)
 static void iface_keep(void)
 {
     if (net_kept != NULL) {
+        unsigned i, kept = 0;
+
         net_kept->off = net.off;
         memcpy(net_kept->conf, net.conf, sizeof(net_kept->conf));
+
+        for (i = 0; i < table_count(&net.named) && kept < NET_KEPT_NAMED; i++) {
+            const struct net_named *n = table_at(&net.named, i);
+
+            if (n->length > 0) {
+                net_kept->network[kept++] = *n;
+            }
+        }
+
+        net_kept->named = kept;
     }
+}
+
+/*
+ * Settings from a request's addresses and `dns_bytes` of DNS servers at
+ * `dns`, checked, into `c`. Returns NET_OK, or why they were refused.
+ */
+static uint32_t conf_take(const struct net_request *req, const uint8_t *dns,
+                          uint32_t dns_bytes, struct net_ifconf *c)
+{
+    static const uint8_t none[4] = { 0, 0, 0, 0 };
+
+    if ((req->flags & ~(NET_IF_ALL | NET_IF_NAMED)) != 0
+        || dns_bytes > NET_DNS_MAX * 4u || dns_bytes % 4u != 0) {
+        return NET_ERR_BAD_OP;
+    }
+
+    memset(c, 0, sizeof(*c));
+
+    if ((req->flags & NET_IF_SET) == 0) {
+        return NET_OK;
+    }
+
+    c->flags = req->flags & NET_IF_ALL;
+    memcpy(c->address, req->address.byte, 4);
+    memcpy(c->netmask, req->netmask.byte, 4);
+    memcpy(c->gateway, req->gateway.byte, 4);
+    c->dns_count = dns_bytes / 4u;
+    memcpy(c->dns, dns, dns_bytes);
+
+    /* An address by hand is an address and a mask; a router of their own,
+     * or DNS servers of their own, are at least one. */
+    if (((c->flags & NET_IF_MANUAL) != 0
+         && (memcmp(c->address, none, 4) == 0 || memcmp(c->netmask, none, 4) == 0))
+        || ((c->flags & NET_IF_OWN_GATEWAY) != 0 && memcmp(c->gateway, none, 4) == 0)
+        || ((c->flags & NET_IF_OWN_DNS) != 0 && c->dns_count == 0)) {
+        return NET_ERR_BAD_ADDRESS;
+    }
+
+    return NET_OK;
+}
+
+/*
+ * `NET_OP_IFCONFIG` with `NET_IF_NAMED`: a Wi-Fi network's settings, kept
+ * by its name, and applied now if the radio in use is joined to it.
+ */
+static uint32_t network_config(const struct net_request *req)
+{
+    struct net_ifconf c;
+    struct net_named *n;
+    uint32_t length = 0, status;
+    bool set, was_auto;
+
+    if (req->handle != NET_IFACE_RADIO || req->length < NET_NETWORK_MAX) {
+        return NET_ERR_BAD_OP;
+    }
+
+    while (length < NET_NETWORK_MAX && req->payload[length] != 0) {
+        length++;
+    }
+
+    status = length == 0 ? NET_ERR_BAD_OP
+           : conf_take(req, req->payload + NET_NETWORK_MAX, req->length - NET_NETWORK_MAX, &c);
+
+    if (status != NET_OK) {
+        return status;
+    }
+
+    set = (c.flags & NET_IF_SET) != 0;
+    n = named_find(req->payload, length, set);
+
+    if (n == NULL) {
+        return set ? NET_ERR_FULL : NET_OK;
+    }
+
+    was_auto = (n->conf.flags & NET_IF_MANUAL) == 0;
+    n->conf = c;
+
+    if (!set) {
+        n->length = 0;
+    }
+
+    iface_keep();
+
+    if (iface_now() == NET_IFACE_RADIO && net.network_length == length
+        && memcmp(net.network, req->payload, length) == 0) {
+        if (was_auto && (c.flags & NET_IF_MANUAL) == 0 && net.dhcp.on) {
+            iface_own();
+        } else {
+            iface_apply();
+        }
+    }
+
+    return NET_OK;
 }
 
 /* `NET_OP_IFCONFIG`: an interface's settings, checked and taken. */
 static uint32_t iface_config(const struct net_request *req)
 {
     struct net_ifconf c;
-    static const uint8_t none[4] = { 0, 0, 0, 0 };
+    uint32_t status;
 
-    if (req->handle < 1u || req->handle > NET_IFACES || (req->flags & ~NET_IF_ALL) != 0
-        || req->length > NET_DNS_MAX * 4u || req->length % 4u != 0) {
+    if (req->handle < 1u || req->handle > NET_IFACES) {
         return NET_ERR_BAD_OP;
     }
 
-    memset(&c, 0, sizeof(c));
+    if ((req->flags & NET_IF_NAMED) != 0) {
+        return network_config(req);
+    }
 
-    if ((req->flags & NET_IF_SET) != 0) {
-        c.flags = req->flags;
-        memcpy(c.address, req->address.byte, 4);
-        memcpy(c.netmask, req->netmask.byte, 4);
-        memcpy(c.gateway, req->gateway.byte, 4);
-        c.dns_count = req->length / 4u;
-        memcpy(c.dns, req->payload, req->length);
+    status = conf_take(req, req->payload, req->length, &c);
 
-        /* An address by hand is an address and a mask; a router of their
-         * own, or DNS servers of their own, are at least one. */
-        if (((c.flags & NET_IF_MANUAL) != 0
-             && (memcmp(c.address, none, 4) == 0 || memcmp(c.netmask, none, 4) == 0))
-            || ((c.flags & NET_IF_OWN_GATEWAY) != 0 && memcmp(c.gateway, none, 4) == 0)
-            || ((c.flags & NET_IF_OWN_DNS) != 0 && c.dns_count == 0)) {
-            return NET_ERR_BAD_ADDRESS;
-        }
+    if (status != NET_OK) {
+        return status;
     }
 
     {
@@ -6096,6 +6293,8 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
                ceiling_for(sizeof(struct asking), 64));
     table_init(&net.pollers, sizeof(struct poller), 8,
                ceiling_for(sizeof(struct poller), 64));
+    table_init(&net.named, sizeof(struct net_named), 8,
+               ceiling_for(sizeof(struct net_named), 64));
     net.console = console;
     wire.cap = -1;
     wire.active = -1;
@@ -6369,6 +6568,22 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
         net.off = net_kept->off & OFF_WIRED;
         memcpy(net.conf, net_kept->conf, sizeof(net.conf));
 
+        for (k = 0; k < net_kept->named && k < NET_KEPT_NAMED; k++) {
+            const struct net_named *kept = &net_kept->network[k];
+            struct net_named *n;
+
+            if (kept->length == 0 || kept->length > NET_NETWORK_MAX) {
+                continue;
+            }
+
+            n = named_find(kept->name, kept->length, true);
+
+            if (n != NULL) {
+                n->conf = kept->conf;
+                net.told = true;
+            }
+        }
+
         for (k = 0; k < NET_IFACES; k++) {
             net.told = net.told || (net.conf[k].flags & NET_IF_SET) != 0;
         }
@@ -6501,6 +6716,7 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
 
             /* A link that went down or came back, read from the rings. */
             wire_choose();
+            network_follow();
             wire_let_go();
         }
 

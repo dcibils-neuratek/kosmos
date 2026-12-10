@@ -105,6 +105,8 @@ _Static_assert((ETH_RING_SLOTS & (ETH_RING_SLOTS - 1u)) == 0,
  * them - the same reason `tcpring.h` does it. */
 #define ETH_RING_DATA    4096u
 
+#define ETH_NETWORK_MAX  32u        /* a Wi-Fi network's name, at most */
+
 struct eth_ring {
     uint32_t magic;
     uint32_t slots;                 /* ETH_RING_SLOTS, as the maker built it */
@@ -126,6 +128,12 @@ struct eth_ring {
     /* The link's speed and duplex, the driver's to write (above). */
     volatile uint32_t link_mbps;
     volatile uint32_t link_duplex;  /* ETH_DUPLEX_* */
+
+    /* The network a radio joined: its name's bytes and how many, written
+     * before the link goes up. 0 for a cable, and for a radio joined to
+     * nothing. */
+    volatile uint32_t network_length;
+    volatile uint8_t  network[ETH_NETWORK_MAX];
 };
 
 #define ETH_RING_REGION  (ETH_RING_DATA + 2u * ETH_RING_SLOTS * ETH_RING_SLOT)

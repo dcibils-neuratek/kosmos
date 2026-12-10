@@ -1,3 +1,7 @@
+0.12.329  10 December 2026
+Network: Each Wi-Fi network keeps its own addresses
+    The joined network's Addresses sheet sets how this machine has its address on that network: from the router or typed in, with a router and DNS servers of its own if wanted. They are kept by the network's name and used whenever Kosmos joins it, the automatic join at login included.
+
 0.12.328  10 December 2026
 Network: The Forget sheet reads cleanly
     A sheet's rows no longer start over its title and the line under it, which cut Forget's sentence at larger text sizes, and forgetting an open network no longer talks of a password. ls now gives a file's kind from its type, so a package record says package.

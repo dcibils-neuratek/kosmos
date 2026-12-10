@@ -1791,12 +1791,12 @@ local function new_namespace()
     return net.link(capability, iface, on)
   end
 
-  function ns.net_ifconfig(path, iface, settings)
+  function ns.net_ifconfig(path, iface, settings, network)
     local net, capability, why = net_at(path or "/Network")
 
     if not net then return nil, why end
 
-    return net.ifconfig(capability, iface, settings)
+    return net.ifconfig(capability, iface, settings, network)
   end
 
   --
@@ -8157,26 +8157,33 @@ if role == ROLE_INIT then
     -- DNS server its own. And `wired = "off"`: the cable turned off, before
     -- anything is asked through it.
     --
-    local how = saved.ipv4 or (address and "manual") or "dhcp"
-    local dns_from = saved.dns_from or ((saved.ipv4 == nil and address and dns) and "own") or "dhcp"
-    local settings = { manual = how == "manual" or nil }
+    -- What the stack takes for one interface or network, from what is kept.
+    local function settings_of(s, address, netmask, gateway, dns)
+      local how = s.ipv4 or (address and "manual") or "dhcp"
+      local dns_from = s.dns_from or ((s.ipv4 == nil and address and dns) and "own") or "dhcp"
+      local settings = { manual = how == "manual" or nil }
 
-    if how == "manual" then
-      settings.address, settings.netmask = bytes(address), bytes(netmask)
-      settings.gateway = bytes(gateway or "0.0.0.0")
-    elseif saved.gateway_from == "own" and gateway then
-      settings.own_gateway, settings.gateway = true, bytes(gateway)
-    end
-
-    if dns_from == "own" and dns then
-      settings.dns = {}
-
-      for word in tostring(dns):gmatch("[^,%s]+") do
-        if #settings.dns < 4 then settings.dns[#settings.dns + 1] = bytes(word) end
+      if how == "manual" then
+        settings.address, settings.netmask = bytes(address), bytes(netmask)
+        settings.gateway = bytes(gateway or "0.0.0.0")
+      elseif s.gateway_from == "own" and gateway then
+        settings.own_gateway, settings.gateway = true, bytes(gateway)
       end
 
-      if #settings.dns == 0 then settings.dns = nil end
+      if dns_from == "own" and dns then
+        settings.dns = {}
+
+        for word in tostring(dns):gmatch("[^,%s]+") do
+          if #settings.dns < 4 then settings.dns[#settings.dns + 1] = bytes(word) end
+        end
+
+        if #settings.dns == 0 then settings.dns = nil end
+      end
+
+      return settings
     end
+
+    local settings = settings_of(saved, address, netmask, gateway, dns)
 
     if saved.wired == "off" then
       local off, why_off = mine.net_link("/Network", "wired", false)
@@ -8206,6 +8213,21 @@ if role == ROLE_INIT then
     if not ok then
       line("init: the network stack would not take its address: "
            .. tostring(why))
+    end
+
+    -- Each Wi-Fi network's own settings, used when the radio joins it.
+    if type(saved.wifi) == "table" then
+      for name, s in pairs(saved.wifi) do
+        if type(name) == "string" and type(s) == "table" then
+          local ok, why = mine.net_ifconfig("/Network", "radio",
+                            settings_of(s, s.address, s.netmask, s.gateway, s.dns), name)
+
+          if not ok then
+            line("init: the network stack would not take a Wi-Fi network's settings: "
+                 .. tostring(why))
+          end
+        end
+      end
     end
   end
 

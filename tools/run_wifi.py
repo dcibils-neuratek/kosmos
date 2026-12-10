@@ -199,6 +199,56 @@ def main():
         check("wifi: joined Kosmos Open, open, channel 1" in said,
               "the radio on again did not join:\n" + said[-800:])
 
+        # Each network's own addresses (`netsettings.html`, Wi-Fi per
+        # network): kept by the stack for a name, used while the radio is
+        # joined to that network and never for another.
+        def own(name, address):
+            body = ("nil" if address is None else
+                    "{ manual = true, address = string.char(%s), "
+                    "netmask = string.char(255,255,255,0), gateway = string.char(10,77,0,1) }"
+                    % address.replace(".", ","))
+            return run('print("own " .. tostring(fs.net_ifconfig("/Network", "radio", %s, %s)))'
+                       % (body, lua_string(name)), "kosmos> ")
+
+        def address_becomes(want, seconds=20):
+            got = ""
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                said = run('print("addr " .. use("/Kosmos/Libraries/ipv4.lua")'
+                           '.text(fs.net_info("/Network").address))', "kosmos> ")
+                found = re.findall(r"addr (\d+\.\d+\.\d+\.\d+|none)", said)
+                got = found[-1] if found else said[-200:]
+                if got == want:
+                    break
+                time.sleep(0.5)
+            return got
+
+        said = own("Kosmos WPA2", "10.77.0.40")
+        check("own true" in said, "the stack did not take a network's settings:\n" + said[-400:])
+        got = address_becomes("10.77.0.40", 3)
+        check(got != "10.77.0.40",
+              "another network's settings were used on Kosmos Open: " + got)
+
+        said = own("Kosmos Open", "10.77.0.50")
+        got = address_becomes("10.77.0.50")
+        check(got == "10.77.0.50",
+              "the joined network's own address was not applied at once: " + got)
+
+        run("wifi leave", "kosmos> ")
+        said = run('wifi join "Kosmos WPA2" kosmos-wifi', "kosmos> ", 40)
+        got = address_becomes("10.77.0.40")
+        check(got == "10.77.0.40",
+              "joining a network did not use its own address: " + got)
+        said = run("ping 10.77.0.1 2", "kosmos> ", 40)
+        check("bytes from 10.77.0.1:" in said,
+              "the router did not answer from a network's own address:\n" + said[-600:])
+
+        own("Kosmos WPA2", None)
+        own("Kosmos Open", None)
+        got = address_becomes("10.77.0.2")
+        check(got == "10.77.0.2",
+              "forgetting a network's settings did not ask DHCP again: " + got)
+
         # W1: the dongles' firmware is in the image, where their driver
         # reads it (`user/drivers/firmware.c`), at the sizes vendored.
         said = run('print("fw " .. #sys.asset("firmware/rtlwifi/rtl8188eufw.bin") '
@@ -226,7 +276,7 @@ def main():
 
     print("PASS: %d checks on Wi-Fi, on x86-64 (wifisim scanned, an open "
           "join, a wrong password refused, WPA2 joined, a lease, a ping and "
-          "a page over it; a cable unplugged handing over to the radio and "
+          "a page over it; each network's own address; a cable unplugged handing over to the radio and "
           "plugged in taking it back)" % (checks + cable_checks))
     return 0
 

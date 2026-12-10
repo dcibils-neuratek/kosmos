@@ -211,6 +211,32 @@ static void say_ssid(struct say_line *line, const uint8_t *ssid, unsigned n)
     say_text(line, text);
 }
 
+/*
+ * The stack told whether the radio is joined, and to which network: the
+ * name first, then the link, so a link up is read with its network.
+ */
+static void ring_link(bool joined)
+{
+    uint32_t length = 0, i;
+
+    if (w.ring == NULL) {
+        return;
+    }
+
+    if (joined) {
+        length = station.bss.ssid_length > ETH_NETWORK_MAX ? ETH_NETWORK_MAX
+                                                            : station.bss.ssid_length;
+
+        for (i = 0; i < length; i++) {
+            w.ring->network[i] = station.bss.ssid[i];
+        }
+    }
+
+    w.ring->network_length = length;
+    RING_BARRIER();
+    w.ring->link = joined ? ETH_LINK_UP : ETH_LINK_DOWN;
+}
+
 /* An Ethernet frame to the stack, when it holds the ring. */
 static void to_stack(const uint8_t *frame, unsigned length)
 {
@@ -576,9 +602,7 @@ static void act(void)
                 radio_join(a->addr, station.aid);
             }
 
-            if (w.ring != NULL) {
-                w.ring->link = ETH_LINK_UP;
-            }
+            ring_link(true);
 
             say_begin(&line);
             say_text(&line, "wifid: joined ");
@@ -601,9 +625,7 @@ static void act(void)
                 wifisim_clear_keys(&sim);
             }
 
-            if (w.ring != NULL) {
-                w.ring->link = ETH_LINK_DOWN;
-            }
+            ring_link(false);
 
             break;
 
@@ -1162,7 +1184,7 @@ static void answer_frames(const struct message *msg, uint64_t sender, long cap)
 
             w.ring = (struct eth_ring *)(uintptr_t)at;
             w.ring_cap = cap;
-            w.ring->link = w.joined ? ETH_LINK_UP : ETH_LINK_DOWN;
+            ring_link(w.joined);
             cap = -1;
             about(&rep);
             say(console, "wifid: the network stack has the radio");

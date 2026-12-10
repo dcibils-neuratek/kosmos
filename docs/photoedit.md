@@ -1050,6 +1050,14 @@ Kit, the UI kit or `media.elf`'s kits change, since others stand on them.
 
 ## 8. Decisions - agreed
 
+**Decision 12 changed: the drawing Paint stays - 10 December 2026.**
+Diego, on the M700: "kosmos paint is tgotally broken", "I cant draw
+anything now as i used to do", "it became an image editor, rather than a
+paint tool". Asked, he chose to keep both: a simple drawing application of
+its own, the old Paint checked, fixed and given a name of its own, and
+Kosmos Paint as the photo editor, with its brushes (P7) next after P3.
+The drawing application is called **Sketch** (Diego: "call it Sketch").
+
 **Clipping as Photoshop composites it - agreed 6 December 2026** (Diego: "Yes
 to all your recommendations", to the question P1's lane raised). A layer
 clipped to a base, in a mode other than Normal, blends with what lies under

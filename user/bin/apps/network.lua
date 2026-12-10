@@ -1371,6 +1371,136 @@ local function ask_forget(n)
   print("network: wifi asks to forget " .. n.ssid)
 end
 
+--
+-- **A Wi-Fi network's own addresses** (`docs/netsettings.html`, "Wi-Fi,
+-- each network's own"): kept in `saved.wifi[name]`, in the same file as the
+-- cable's, and given to the stack for that network, which uses them
+-- whenever the radio joins it. All automatic forgets them.
+--
+local NET_ASK_NETWORK = [[local a = ...
+local s, why = nil, nil
+if a.own then
+  s, why = use("/Kosmos/Libraries/ipv4.lua").settings(a.own)
+  if not s then return nil, why end
+end
+local ok, nwhy = fs.net_ifconfig("/Network", "radio", s, a.ssid)
+if not ok then return nil, "the stack refused it: " .. tostring(nwhy) end
+local put, pwhy = use("/Kosmos/Libraries/prefs.lua").write("network", a.saved)
+return fs.net_info("/Network"), not put and ("applied, but not kept: " .. tostring(pwhy)) or nil]]
+
+-- The draft's choices, kept for network `ssid` and told to the stack.
+-- Settings that are not addresses call `refused` with why, and go no further.
+local function apply_network(ssid, draft, s, refused)
+  local own = nil
+
+  if draft.ipv4 == "manual" or draft.gateway_from == "own" or draft.dns_from == "own" then
+    own = { ipv4 = draft.ipv4, gateway_from = draft.gateway_from, dns_from = draft.dns_from }
+
+    if draft.ipv4 == "manual" then
+      own.address, own.netmask, own.gateway = draft.address, draft.netmask, draft.gateway
+    elseif draft.gateway_from == "own" then
+      own.gateway = draft.gateway
+    end
+
+    if draft.dns_from == "own" then own.dns = draft.dns end
+
+    local ok, why = ipv4.settings(own)
+
+    if not ok then
+      refused(why)
+      return
+    end
+  end
+
+  s:close()
+  saved.wifi = saved.wifi or {}
+  saved.wifi[ssid] = own
+  if next(saved.wifi) == nil then saved.wifi = nil end
+  wsay(own and "Applying\u{2026}" or "Addresses from the router")
+  print(("network: wifi %s addresses %s"):format(ssid, own and own.ipv4 or "automatic")
+        .. (own and own.address and (" " .. own.address) or "")
+        .. (own and own.dns and (" dns " .. own.dns) or ""))
+
+  win:ask(NET_ASK_NETWORK, { ssid = ssid, own = own, saved = saved }, function(got, why)
+    if got then
+      wl.info = got
+      wsay(why or (own and "Applied" or "Addresses from the router"))
+    else
+      wsay("Not applied: " .. tostring(why))
+      print("network: wifi addresses not applied: " .. tostring(why))
+    end
+  end, "addresses")
+end
+
+local function address_sheet(n, draft)
+  if wsheet then wsheet:close() end
+
+  local kept = (saved.wifi or {})[n.ssid] or {}
+
+  draft = draft or { ipv4 = kept.ipv4 or "dhcp", address = kept.address or "",
+                     netmask = kept.netmask or "255.255.255.0", gateway = kept.gateway or "",
+                     gateway_from = kept.gateway_from or "dhcp",
+                     dns = kept.dns or "", dns_from = kept.dns_from or "dhcp" }
+
+  local s = ui.sheet{ title = ("Addresses on \u{201c}%s\u{201d}"):format(n.ssid), w = 470,
+                      sub = "Kept for this network, and used whenever Kosmos joins it.",
+                      on_close = function(self) if wsheet == self then wsheet = nil end end }
+  local typed = {}
+
+  local function take()
+    for key, f in pairs(typed) do draft[key] = trimmed(f) end
+  end
+
+  local function choice(words, key, a, b)
+    local c = ui.segments{ items = words, name = key, on = draft[key] == b and 2 or 1 }
+
+    c.on_change = function(_, i)
+      take()
+      draft[key] = i == 2 and b or a
+      address_sheet(n, draft)
+    end
+
+    return c
+  end
+
+  local function typing(label, key)
+    typed[key] = field(draft[key], label)
+    s:row(label, typed[key])
+  end
+
+  s:top(52)
+
+  if draft.err then
+    s:text(draft.err, theme.bad)
+    draft.err = nil
+  end
+
+  s:row("Configure IPv4", choice({ "Automatically", "Manually" }, "ipv4", "dhcp", "manual"))
+
+  if draft.ipv4 == "manual" then
+    typing("Address", "address")
+    typing("Subnet mask", "netmask")
+    typing("Router", "gateway")
+  else
+    s:row("Router", choice({ "From DHCP", "Your own" }, "gateway_from", "dhcp", "own"))
+    if draft.gateway_from == "own" then typing("Router's address", "gateway") end
+  end
+
+  s:row("DNS servers", choice({ "From DHCP", "Your own" }, "dns_from", "dhcp", "own"),
+        "Up to four, with commas between them; the first is asked")
+  if draft.dns_from == "own" then typing("DNS addresses", "dns") end
+
+  local function refused(why)
+    draft.err = why
+    address_sheet(n, draft)
+  end
+
+  s:foot{ { "Apply", function() take() apply_network(n.ssid, draft, s, refused) end, true },
+          { "Cancel", function() s:close() end } }
+  wsheet = s
+  win:add(s)
+end
+
 local function set_at_start(n, on)
   local k = known_of(n.ssid)
 
@@ -1664,6 +1794,11 @@ rebuild_wifi = function()
 
       f.x, f.y = PADX + pw + 14 + 14, y + ph - 14 - f.h
       v:add(f)
+
+      local a = row_button("Addresses\u{2026}", "Addresses", function() address_sheet(n) end)
+
+      a.x, a.y = f.x, f.y - 8 - a.h
+      v:add(a)
       y = y + ph + 18
     end
   end

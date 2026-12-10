@@ -279,6 +279,40 @@ Control-click on a link never built.
   rolling checksum in zsync's shape, so the package server stays plain
   HTTP and the machine works out what it lacks. To be designed in
   `packages.md` and agreed.
+  **DECIDED, 10 December - a drawing app beside Kosmos Paint** (Diego:
+  "kosmos paint is tgotally broken", "I cant draw anything now as i used
+  to do", "it became an image editor, rather than a paint tool"; asked,
+  he chose both): the old Paint (`user/bin/apps/paint.lua`) checked,
+  fixed so it draws, kept as **Sketch** (Diego: "call it Sketch") instead of retiring
+  (`photoedit.md` decision 12 changed); and Kosmos Paint's brushes, P7,
+  next after P3.
+  **ASKED, 10 December - drivers as installable packages** (Diego: "could
+  we do hardware drivers as installable packages in the future?").
+  **WANTED, 10 December - undo for files** (Diego: "we need to add undo
+  (ctrl-z, cmd-z) to kosmos", "i mistakenly moved a file into a wrong
+  folder and wanted to revert it but i couldnt", "is undo something we
+  can do system wide?"). Editors have undo; file operations have none.
+  Recommended: a kit keeping the history of moves, renames, copies, new
+  folders and trashing, which Control-Z and Command-Z take back in any
+  Tracker window and on the desktop, the Edit menu naming the step, and
+  refusing cleanly when the file changed or its old place is taken; then
+  Control-Z answered in every window that edits, held by a suite as the
+  clipboard's keys are. To be designed in `undo.md` and agreed.
+  **WANTED again, 10 December - System Monitor's Network page shows the
+  radio** (Diego: "network panel in system monitor still shows only 1
+  ethernet adapter and not the wifi one also"): W9c's second half. The
+  stack counts one set of totals for the machine (`struct net_stats`),
+  so a card and traffic per adapter needs the counts per interface
+  first. To be drawn in `sysmonitor.html` and agreed.
+  **AGREED, 6 December - Wi-Fi per network: IPv4, the router and DNS**
+  (`netsettings.html`, "Wi-Fi per network to be"; Diego asked again on
+  10 December: "does it makes sense to enable manual ip config on wifi
+  networks like we do on ethernet?"): the Ethernet page's rows in the
+  joined network's panel, kept per network name, applied at each join.
+  **Decided, 10 December** (Diego, asked which part applies them): the
+  network server keeps the radio's settings per network name, kept and
+  handed back at boot as the cable's are, and `wifid` says which network
+  the radio joined in the ring they share.
   **BUILT (0.12.327) - a package's record known for what it is**
   (Diego, in Tracker: "the package directory shows packages as no
   extension files and generic icon"). The records in `/Home/Packages`

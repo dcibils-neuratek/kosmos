@@ -327,6 +327,9 @@ static int l_link(lua_State *L)
  *
  * each address four bytes. Without `manual`, DHCP; without `dns`, the
  * network's DNS servers.
+ *
+ * A fourth argument names a Wi-Fi network, with "radio": the settings are
+ * that network's own, used whenever the radio is joined to it.
  */
 static int l_ifconfig(lua_State *L)
 {
@@ -339,8 +342,22 @@ static int l_ifconfig(lua_State *L)
     req.op = NET_OP_IFCONFIG;
     req.handle = iface;
 
+    if (!lua_isnoneornil(L, 4)) {
+        size_t length;
+        const char *name = luaL_checklstring(L, 4, &length);
+
+        if (iface != NET_IFACE_RADIO || length == 0 || length > NET_NETWORK_MAX) {
+            return luaL_error(L, "a network's name is 1 to %d bytes, with \"radio\"",
+                              (int)NET_NETWORK_MAX);
+        }
+
+        req.flags = NET_IF_NAMED;
+        memcpy(req.payload, name, length);
+        req.length = NET_NETWORK_MAX;
+    }
+
     if (lua_istable(L, 3)) {
-        req.flags = NET_IF_SET;
+        req.flags |= NET_IF_SET;
 
         if (lua_getfield(L, 3, "manual") != LUA_TNIL && lua_toboolean(L, -1)) {
             req.flags |= NET_IF_MANUAL;

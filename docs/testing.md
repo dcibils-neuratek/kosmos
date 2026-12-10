@@ -50307,3 +50307,23 @@ from its `type`, so a package record reads "package".
 Run: the gate, 192 suites in 999 s. `x86-queries`, `x86-mail-12`,
 `x86-film-load` and `x86-usb-3` failed there and passed alone; usb-3 said
 the host was too busy for its sound to keep time.
+
+## 18.1228 Each Wi-Fi network's own addresses (0.12.329)
+
+Diego asked whether Wi-Fi should have manual addressing as Ethernet does,
+and chose the network server to apply it. `wifid` writes the joined
+network's name into the ring it shares with the stack, before the link
+goes up. The stack keeps settings per network name (`NET_IF_NAMED`, a
+growable table, the first 48 in its kept page), and applies them when the
+radio joins that network, or at once when the network being set is the one
+joined. A drop applies nothing, so a lease stands across a short one.
+init hands every saved network's settings back at boot, after the
+cable's; Network's joined card has an Addresses sheet.
+
+`x86-wifi` grew nine checks: another network's settings unused, the
+joined network's own address at once, a join taking a network's own
+address, a ping from it, and DHCP again once forgotten. Control: with
+`network_follow` returning at once, the two join checks fail.
+
+Run: the gate, 222 suites in 1082 s; `x86-clipboard-3` and
+`x86-display-4` failed there and passed alone.
