@@ -50378,3 +50378,23 @@ and Kosmos Paint as the photo editor with its brushes next (P7).
   it either. It takes 19, 15, 26 and 25 now, as the Text Editor does; redo
   is Ctrl+Y, the system's pair, since Ctrl+Shift+Z arrives as 26.
 - x86-paint and host pass.
+
+## 18.1231 Kosmos Backlog's library and its way to the Mac, B1 and B2 (0.12.332)
+
+- **B1**, `user/lib/backlog.lua`: an item's file parsed and written back
+  byte for byte, numbered, a note of Diego's, Claude's answer checked
+  (its state one of Claude's, the item there, at most 64 KB) and refused
+  whole, where an item stands by the newest state of either side, and the
+  list with each file's size. Written beside and renamed over. `tools/
+  test_backlog.lua`, 26 checks on a folder in memory, in the host check;
+  its control `trusting` takes any state and fails three.
+- **B2**, `report` (list, show, new, answer) and `tools/backlog.py` (pull,
+  list, show, answer over Telnet, the copy in `~/Kosmos/backlog`).
+  `x86-backlog-pull`: three items written by `report`, pulled and equal
+  byte for byte, a second pull fetching nothing, a rewritten picture
+  fetched alone, an answer shown by `report show`, answers to #99 and with
+  the state `finished` refused. Control `--forgetful`, the second pull
+  given an empty copy: it fetched 4 files, and fails.
+- Found on the way: `report show` used `io.write`, and Kosmos's Lua has no
+  `io`; it prints.
+- Screenshot's design (`docs/screenshot.*`) agreed, every recommendation.

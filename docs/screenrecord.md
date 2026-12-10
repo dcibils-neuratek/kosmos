@@ -146,4 +146,8 @@ first.
 - **R4** - the key and the dot: Super Shift 5, the indicator, the
   notification.
 - **R5** - the window: Record with its count, size, rate, the films.
+  **Changed 10 December 2026**: Screenshot's capture bar has the Record
+  button, the size and the rate, and Super+Shift+5 opens the bar (it
+  still stops a recording), so R5's own window is not built
+  (`screenshot.md` decision 3, agreed).
 - **R6** - the website's film, recorded on the M700.

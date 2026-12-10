@@ -7409,6 +7409,11 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_partition $(HOSTDIR)/tes
 	@# Why an application did not start, in a person's words, for the
 	@# window that says it (docs/launchfail.html).
 	$(HOSTDIR)/lua tools/test_launchwhy.lua
+	@# Kosmos Backlog's items (docs/backlog.md B1), and its control, which
+	@# takes any state in an answer and must fail.
+	$(HOSTDIR)/lua tools/test_backlog.lua
+	@if $(HOSTDIR)/lua tools/test_backlog.lua trusting >/dev/null; then \
+	  echo "FAIL: test_backlog's control passed: the checks do not bite"; exit 1; fi
 	$(HOSTDIR)/lua tools/test_places.lua
 	@# Shares as a window shows them (docs/sharing.md N6): the Network
 	@# group, an address as typed, the status line, the gone-away banner.

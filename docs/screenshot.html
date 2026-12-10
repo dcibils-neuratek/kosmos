@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screenshot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<!--
+  Screenshot, drawn before it is written (CLAUDE.md, "An app is drawn
+  before it is written"), to the Human Interface Guidelines (hig.md): the
+  capture bar, a region being chosen on the frozen screen, a window being
+  picked, the timer's count, and what comes after - the thumbnail, the
+  banner, and a window's picture as it is saved. docs/screenshot.md has
+  the feature set, the architecture, the decisions and the steps.
+
+  Diego, 10 December 2026: "also we need a take screenshot app that alllws
+  me to select a region of the screen, a window, the full screen,". Drawn
+  the same day for him to agree; nothing here is built. The icons are
+  Lucide's, vendored in assets/icons/lucide/, drawn here from the same
+  paths. The windows on the desktop are made up.
+-->
+<style>
+  :root {
+    --ground: #f3f4f7; --ink: #1b2330; --muted: #5b6677; --rule: #dde2ea;
+    --accent: #2a55c9; --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0f141b; --ink: #e6edf3; --muted: #97a3b4;
+      --rule: #283241; --accent: #85a8ff; --card: #171e28;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.6 var(--body); }
+  main { max-width: 1320px; margin: 0 auto; padding: 44px 16px 72px; }
+  .text { max-width: 1100px; margin: 0 auto; }
+  h1 { font: 600 clamp(30px, 5vw, 42px)/1.1 var(--display); margin: 0 0 12px; }
+  h2 { font: 600 24px/1.2 var(--display); margin: 48px 0 10px; }
+  p, li { max-width: 72ch; }
+  p { margin: 0 0 12px; }
+  .lede { font-size: 19px; color: var(--muted); }
+  code { font: 0.88em var(--mono); background: var(--card); border: 1px solid var(--rule); padding: 1px 5px; border-radius: 4px; }
+  .said { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; color: var(--muted); font-style: italic; margin: 16px 0; }
+  .cap { color: var(--muted); font-size: 14px; margin: 10px auto 0; max-width: 1100px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 6px; }
+  .chip { font: 500 14px var(--body); padding: 6px 14px; border-radius: 7px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 900px; }
+  .q b { font-family: var(--display); }
+  table.keys { border-collapse: collapse; font-size: 15px; max-width: 900px; width: 100%; }
+  table.keys td, table.keys th { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  table.keys th { font-weight: 600; color: var(--muted); font-size: 13px; }
+  kbd { font: 500 13px var(--mono); background: var(--card); border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
+
+  /* ---- the screen, in Astra's default look, and in Night ---- */
+  .stage { overflow-x: auto; border-radius: 14px; }
+  .screen {
+    --wall: #2e5cb8; --win: #f6f5f4; --side: #efeeec; --head: #ffffff; --t: #2c2a35; --dim: #7d7884;
+    --line: #dedad5; --quiet: #ebe8e4; --cardb: #ffffff; --acc: #2a62d6; --acc-t: #ffffff; --menu: #ffffff;
+    --strip: rgba(255,255,255,.86); --over: rgba(16,18,28,.46); --plate: rgba(22,24,34,.86); --plate-t: #f2f3f7;
+    position: relative; width: 1280px; height: 720px; margin: 0 auto; border-radius: 14px; overflow: hidden;
+    background: radial-gradient(900px 600px at 70% 20%, #3a6bd0 0, transparent 70%), var(--wall);
+    color: var(--t); font: 13px/1.4 var(--body); user-select: none;
+  }
+  .night .screen {
+    --wall: #070b14; --win: #1e2636; --side: #1a2130; --head: #1e2636; --t: #e6eaf2; --dim: #a3adbf;
+    --line: rgba(255,255,255,.08); --quiet: #2a3446; --cardb: #242d3f; --acc: #a8c7fa; --acc-t: #0a1b38;
+    --menu: rgba(30,38,54,.98); --strip: rgba(20,26,38,.86); --over: rgba(0,0,0,.55);
+    background: radial-gradient(1000px 640px at 25% 10%, #1b2a4a 0, transparent 60%), var(--wall);
+  }
+  svg.i { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .strip { position: absolute; left: 0; right: 0; top: 0; height: 34px; background: var(--strip); display: flex; align-items: center; padding: 0 10px; gap: 6px; font-size: 14px; }
+  .strip .kos { font-weight: 600; padding: 4px 10px; border-radius: 7px; }
+  .strip .w { padding: 4px 10px; border-radius: 7px; }
+  .strip .w.front { background: var(--quiet); }
+  .strip .grow { flex: 1; }
+  .strip .clock { padding: 4px 8px; }
+
+  /* the windows on the desktop, made up */
+  .dw { position: absolute; background: var(--win); border-radius: 10px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.40), 0 0 0 1px var(--line); }
+  .dw .hd { height: 46px; background: var(--head); display: flex; align-items: center; gap: 8px; padding: 0 12px 0 18px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 14px; }
+  .dw .hd .sub { font-weight: 400; color: var(--dim); font-size: 12.5px; }
+  .dw .hd .grow { flex: 1; }
+  .dw .hd .lights { display: flex; gap: 8px; }
+  .dw .hd .lights i { width: 18px; height: 18px; border-radius: 50%; display: block; }
+  .dw .hd .ib { width: 26px; height: 26px; display: grid; place-items: center; color: var(--dim); }
+  .tracker { display: grid; grid-template-columns: 170px 1fr; height: calc(100% - 46px); }
+  .tracker .sd { background: var(--side); border-right: 1px solid var(--line); padding: 8px; }
+  .tracker .sd div { height: 30px; border-radius: 7px; display: flex; align-items: center; padding: 0 10px; color: var(--t); }
+  .tracker .sd div.on { background: var(--acc); color: var(--acc-t); }
+  .tracker .files { padding: 18px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 10px; align-content: start; }
+  .tracker .files span { display: grid; justify-items: center; gap: 6px; font-size: 12px; color: var(--t); }
+  .tracker .files span i { width: 46px; height: 38px; border-radius: 6px; background: #f1c25b; display: block; box-shadow: inset 0 -10px 0 rgba(0,0,0,.06); }
+  .tracker .files span i.pic { background: linear-gradient(160deg, #7fb0ff, #3a6bd0 60%, #2a4d9a); }
+  .editor { padding: 14px 18px; font: 13px/1.7 var(--mono); color: var(--t); white-space: pre; }
+  .editor .k { color: #a43ab0; } .editor .s { color: #2b8a3e; } .editor .c { color: var(--dim); }
+  .night .editor .k { color: #d59bf2; } .night .editor .s { color: #7fd1a8; }
+  .menu-open { position: absolute; background: var(--menu); border-radius: 12px; padding: 6px; width: 210px; box-shadow: 0 18px 44px rgba(0,0,0,.35), 0 0 0 1px var(--line); }
+  .menu-open div { height: 32px; display: flex; align-items: center; padding: 0 10px; border-radius: 7px; }
+  .menu-open div.lit { background: var(--acc); color: var(--acc-t); }
+
+  /* the capture bar: a popup under the strip (hig.md 9) */
+  .bar { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); height: 50px; padding: 0 8px; border-radius: 12px;
+         background: var(--win); box-shadow: 0 18px 44px rgba(0,0,0,.35), 0 0 0 1px var(--line); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .seg { display: inline-flex; background: var(--quiet); border-radius: 8px; padding: 2px; gap: 2px; }
+  .seg span { height: 27px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 6px; color: var(--dim); cursor: pointer; }
+  .seg span.on { background: var(--cardb); color: var(--t); font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  .seg span svg.i { width: 14px; height: 14px; }
+  .bar .rule { width: 1px; height: 26px; background: var(--line); margin: 0 4px; }
+  .drop { height: 31px; border-radius: 8px; background: var(--cardb); box-shadow: inset 0 0 0 1px var(--line); display: inline-flex; align-items: center; padding: 0 8px 0 10px; gap: 7px; cursor: pointer; }
+  .drop .v { color: var(--dim); display: inline-flex; }
+  .drop .v svg.i { width: 13px; height: 13px; }
+  .drop.open { box-shadow: inset 0 0 0 2px var(--acc); }
+  .go { height: 31px; border-radius: 7px; padding: 0 13px; display: inline-flex; align-items: center; gap: 7px; background: var(--acc); color: var(--acc-t); font-weight: 600; margin-left: 4px; }
+  .go svg.i { width: 14px; height: 14px; }
+  .go.rec { background: #d6453d; color: #fff; }
+  .ib2 { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--dim); }
+  .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #d6453d; display: inline-block; }
+
+  /* menus, the window manager's (hig.md 4, 5) */
+  .menu { position: absolute; background: var(--menu); border-radius: 12px; padding: 6px; width: 230px; color: var(--t);
+          box-shadow: 0 18px 44px rgba(0,0,0,.35), 0 0 0 1px var(--line); }
+  .menu h6 { margin: 8px 8px 2px; font: 600 12px var(--body); color: var(--dim); }
+  .menu .mr { display: grid; grid-template-columns: 1fr auto; align-items: center; height: 32px; padding: 0 10px; border-radius: 7px; }
+  .menu .mr .tickm { color: var(--acc); font-weight: 600; }
+  .menu .mr .key { font: 11.5px var(--mono); color: var(--dim); }
+  .menu .mr.lit { background: var(--acc); color: var(--acc-t); }
+  .menu .mr.lit .tickm, .menu .mr.lit .key { color: var(--acc-t); }
+  .menu .sep { height: 1px; background: var(--line); margin: 6px 4px; }
+
+  /* the chooser: the frozen screen, darkened outside the rectangle */
+  .frozen .live-only { display: none; }
+  .sel { position: absolute; outline: 1px solid var(--acc); box-shadow: 0 0 0 4000px var(--over); }
+  .night .sel { outline-color: #a8c7fa; }
+  .h { position: absolute; width: 9px; height: 9px; background: #fff; border: 1.5px solid var(--acc); border-radius: 2px; transform: translate(-50%, -50%); }
+  .readout { position: absolute; display: flex; gap: 8px; align-items: center; transform: translateX(-50%); }
+  .plate { height: 29px; border-radius: 7px; padding: 0 11px; display: inline-flex; align-items: center; background: var(--plate); color: var(--plate-t); font: 500 13px var(--body); font-variant-numeric: tabular-nums; }
+  .plate.go2 { background: var(--acc); color: var(--acc-t); font-weight: 600; gap: 6px; }
+  .cross { position: absolute; width: 23px; height: 23px; transform: translate(-50%, -50%); }
+  .dw.lit::after { content: ""; position: absolute; inset: 0; border-radius: 10px; box-shadow: inset 0 0 0 2px var(--acc); background: color-mix(in srgb, var(--acc) 20%, transparent); }
+  .arrow { position: absolute; width: 18px; height: 24px; }
+  .count { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 150px; height: 150px; border-radius: 50%; background: var(--plate); color: var(--plate-t);
+           display: grid; place-items: center; font: 600 72px/1 var(--display); }
+  .count small { position: absolute; bottom: 26px; font: 500 12px var(--body); opacity: .75; }
+
+  /* after: the thumbnail and the banner */
+  .thumb { position: absolute; right: 22px; bottom: 22px; width: 268px; border-radius: 14px; background: var(--win); padding: 10px;
+           box-shadow: 0 18px 40px rgba(0,0,0,.30), 0 2px 6px rgba(0,0,0,.2), 0 0 0 1px var(--line); }
+  .thumb .pic { position: relative; height: 140px; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+  .thumb .nm { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--dim); }
+  .thumb .nm b { color: var(--t); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .thumb .acts { display: flex; gap: 4px; margin-top: 8px; }
+  .thumb .acts span { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--dim); }
+  .thumb .acts span.lit { background: var(--quiet); color: var(--t); }
+  .thumb .acts .first { width: auto; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center; background: var(--acc); color: var(--acc-t); font-weight: 600; font-size: 12.5px; margin-right: auto; }
+  .tip { position: absolute; background: var(--plate); color: var(--plate-t); font-size: 12px; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
+  .thumb.quiet .acts { visibility: hidden; }
+  .banner { position: absolute; width: 400px; padding: 12px 14px; border-radius: 18px; background: var(--win); box-shadow: 0 18px 40px rgba(0,0,0,.30), 0 2px 6px rgba(0,0,0,.2); display: grid; grid-template-columns: 34px 1fr; gap: 12px; color: var(--t); }
+  .banner .ic { width: 34px; height: 34px; border-radius: 9px; background: var(--quiet); display: grid; place-items: center; }
+  .banner .ic svg.i { width: 19px; height: 19px; }
+  .banner b { display: block; font-size: 14px; }
+  .banner .whob { color: var(--dim); font-size: 12px; }
+  .banner p { margin: 2px 0 0; font-size: 13px; max-width: none; }
+  .banner .bb { display: flex; gap: 8px; margin-top: 10px; }
+  .banner .bb span { height: 29px; border-radius: 7px; padding: 0 12px; display: inline-flex; align-items: center; background: var(--quiet); font-weight: 500; }
+  .banner .bb span.first { background: var(--acc); color: var(--acc-t); }
+
+  /* a window's picture, on a chequered ground to show what is clear */
+  .clear { background: conic-gradient(#e6e6e6 25%, #fff 0 50%, #e6e6e6 0 75%, #fff 0) 0 0/16px 16px; border-radius: 12px; padding: 0; display: grid; place-items: center; position: relative; }
+  .night .clear { background: conic-gradient(#2a2f3a 25%, #20242d 0 50%, #2a2f3a 0 75%, #20242d 0) 0 0/16px 16px; }
+  .saved { position: relative; background: var(--win); border-radius: 10px; overflow: hidden; }
+  .saved.shadow { box-shadow: 0 24px 60px rgba(0,0,0,.40), 0 0 0 1px var(--line); }
+  .note { position: absolute; font: 500 12px var(--mono); color: #fff; background: rgba(0,0,0,.6); padding: 3px 8px; border-radius: 6px; }
+</style>
+</head>
+<body>
+
+<!-- Lucide's shapes, as vendored in assets/icons/lucide/ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="square-dashed" viewBox="0 0 24 24"><path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1-2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/><path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/></symbol>
+    <symbol id="app-window" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></symbol>
+    <symbol id="monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></symbol>
+    <symbol id="circle-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="12" r="10"/></symbol>
+    <symbol id="timer" viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></symbol>
+    <symbol id="settings-2" viewBox="0 0 24 24"><path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+    <symbol id="chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="camera" viewBox="0 0 24 24"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+    <symbol id="pen-line" viewBox="0 0 24 24"><path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></symbol>
+    <symbol id="list-todo" viewBox="0 0 24 24"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><rect x="3" y="4" width="6" height="6" rx="1"/></symbol>
+    <symbol id="folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+    <symbol id="dots" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<!-- The desktop every scene is drawn over; copied into each screen by the script at the end. -->
+<template id="desk">
+  <div class="strip"><span class="kos">Kosmos</span><span class="w">Tracker</span><span class="w front">Text Editor</span><span class="w">Terminal</span><span class="grow"></span><span class="clock">Thu 10 Dec 18:00</span></div>
+  <div class="dw" style="left:70px;top:92px;width:620px;height:430px">
+    <div class="hd">Captures<span class="sub">14 items</span><span class="grow"></span><span class="ib"><svg class="i"><use href="#search"/></svg></span><span class="ib"><svg class="i"><use href="#dots"/></svg></span><span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span></div>
+    <div class="tracker">
+      <div class="sd"><div>Home</div><div>Documents</div><div>Photos</div><div class="on">Captures</div><div>Music</div></div>
+      <div class="files">
+        <span><i class="pic"></i>screenshot-…1742.png</span><span><i class="pic"></i>screenshot-…1748.png</span><span><i></i>Camera</span><span><i class="pic"></i>screen-…1630.mp4</span>
+        <span><i class="pic"></i>screenshot-…1751.png</span><span><i></i>Old</span><span><i class="pic"></i>screenshot-…1755.png</span><span><i class="pic"></i>screenshot-…1757.png</span>
+      </div>
+    </div>
+  </div>
+  <div class="dw" style="left:560px;top:180px;width:620px;height:400px">
+    <div class="hd">notes.lua<span class="sub">saved</span><span class="grow"></span><span class="ib"><svg class="i"><use href="#dots"/></svg></span><span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span></div>
+<div class="editor"><span class="c">-- The week's notes, one a line.</span>
+<span class="k">local</span> files = use(<span class="s">"/Kosmos/Libraries/files.lua"</span>)
+<span class="k">local</span> notes = {}
+
+<span class="k">for</span> line <span class="k">in</span> fs.read(<span class="s">"/Home/notes.txt"</span>):gmatch(<span class="s">"[^\n]+"</span>) <span class="k">do</span>
+  notes[#notes + 1] = line
+<span class="k">end</span>
+
+print(#notes .. <span class="s">" notes"</span>)</div>
+  </div>
+</template>
+
+<main>
+<div class="text">
+  <h1>Screenshot</h1>
+  <p class="lede">A picture of a region of the screen, one window, or the whole screen. Chosen with the pointer or a key, saved as a PNG in Captures, and offered at once for what comes next: Copy, Mark Up, Add to Backlog, Show in Tracker. Drawn to the Human Interface Guidelines, for Diego to agree; not built.</p>
+  <p class="said">"also we need a take screenshot app that alllws me to select a region of the screen, a window, the full screen," - Diego, 10 December 2026</p>
+  <p>Today Print Screen, Control Alt 1 and Super+Shift+3 take the whole screen into <code>/Home/Captures</code> and post a banner. This adds the region, the window, a bar to choose between them, a timer, and what happens after. The chooser is one piece in the window manager that the Screen Recorder uses too; marking a picture is Backlog's <code>annotate.lua</code>, used here and not copied.</p>
+  <div class="chips" role="group" aria-label="The look">
+    <button class="chip" type="button" data-look="light" aria-pressed="true">Astra's default look</button>
+    <button class="chip" type="button" data-look="night" aria-pressed="false">Night</button>
+  </div>
+</div>
+
+<!-- 1. The capture bar -->
+<div class="text"><h2>The capture bar</h2></div>
+<div class="stage"><div class="screen" data-desk>
+  <div class="bar">
+    <div class="seg">
+      <span class="on" data-mode="region"><svg class="i"><use href="#square-dashed"/></svg>Region</span>
+      <span data-mode="window"><svg class="i"><use href="#app-window"/></svg>Window</span>
+      <span data-mode="screen"><svg class="i"><use href="#monitor"/></svg>Screen</span>
+    </div>
+    <span class="rule"></span>
+    <div class="seg"><span data-mode="record"><svg class="i"><use href="#circle-dot"/></svg>Record Screen</span></div>
+    <span class="rule"></span>
+    <span class="drop"><svg class="i"><use href="#timer"/></svg><span id="timerv">No Timer</span><span class="v"><svg class="i"><use href="#chevron-down"/></svg></span></span>
+    <span class="drop open"><svg class="i"><use href="#settings-2"/></svg>Options<span class="v"><svg class="i"><use href="#chevron-down"/></svg></span></span>
+    <span class="go" id="gobtn"><svg class="i"><use href="#camera"/></svg>Capture</span>
+    <span class="ib2"><svg class="i"><use href="#x"/></svg></span>
+  </div>
+  <div class="menu" id="opts" style="left:793px;top:102px">
+    <h6>Save to</h6>
+    <div class="mr">Captures<span class="tickm">&#10003;</span></div>
+    <div class="mr">Desktop<span></span></div>
+    <div class="mr lit">Photos<span></span></div>
+    <div class="mr">Clipboard<span></span></div>
+    <div class="mr">Other&hellip;<span></span></div>
+    <div class="sep"></div>
+    <h6>Show</h6>
+    <div class="mr">Show Pointer<span></span></div>
+    <div class="mr">Window Shadow<span></span></div>
+    <div class="mr">Show Thumbnail<span class="tickm">&#10003;</span></div>
+  </div>
+  <div class="menu" id="recopts" style="left:793px;top:102px;display:none">
+    <h6>Size</h6>
+    <div class="mr">The Screen's Own<span class="tickm">&#10003;</span></div>
+    <div class="mr">Half<span></span></div>
+    <div class="sep"></div>
+    <h6>Frames a second</h6>
+    <div class="mr">30<span class="tickm">&#10003;</span></div>
+    <div class="mr">60<span></span></div>
+    <div class="sep"></div>
+    <h6>Save to</h6>
+    <div class="mr">Captures<span class="tickm">&#10003;</span></div>
+  </div>
+</div></div>
+<p class="cap">Super+Shift+5 or Super+Shift+S, the Screenshot application in the launcher pad, or quick settings' Screenshot tile. A popup under the strip, centred: Region, Window and Screen as segments, then Record Screen, the timer (No Timer, 3 Seconds, 5 Seconds, 10 Seconds), Options, and Capture. Press a segment above to see the bar change: with Record Screen chosen, the go button reads Record and Options holds the recorder's size and rate (decision 3). The bar goes away before anything is chosen or taken, so it is never in a picture. Escape or &times; closes it.</p>
+
+<!-- 2. A region -->
+<div class="text"><h2>Choosing a region</h2></div>
+<div class="stage"><div class="screen frozen" data-desk>
+  <div class="menu-open" style="left:610px;top:226px"><div>Undo</div><div class="lit">Cut</div><div>Copy</div><div>Paste</div></div>
+  <div class="sel" style="left:540px;top:150px;width:420px;height:262px"></div>
+  <span class="h" style="left:540px;top:150px"></span><span class="h" style="left:750px;top:150px"></span><span class="h" style="left:960px;top:150px"></span>
+  <span class="h" style="left:540px;top:281px"></span><span class="h" style="left:960px;top:281px"></span>
+  <span class="h" style="left:540px;top:412px"></span><span class="h" style="left:750px;top:412px"></span><span class="h" style="left:960px;top:412px"></span>
+  <div class="readout" style="left:750px;top:424px"><span class="plate">840 &times; 524</span><span class="plate go2"><svg class="i"><use href="#camera"/></svg>Capture</span></div>
+  <svg class="cross" style="left:960px;top:412px" viewBox="0 0 23 23"><path d="M11.5 0v9M11.5 14v9M0 11.5h9M14 11.5h9" stroke="#fff" stroke-width="3"/><path d="M11.5 0v9M11.5 14v9M0 11.5h9M14 11.5h9" stroke="#111" stroke-width="1.2"/></svg>
+  <span class="note" style="left:30px;bottom:22px">the screen frozen at the key: the menu open then is still open</span>
+</div></div>
+<p class="cap">Super+Shift+4, or Region in the bar. The screen stops and darkens; a drag draws the rectangle, and the size in pixels follows it (at the machine's pixels, here twice the drawing's). Let go and the rectangle stays, with eight handles and its middle to move it. Capture, Return or a double click inside takes it; Escape puts it away. The arrows move it a pixel, Shift and the arrows resize it; Space turns to choosing a window. The next region starts where this one was. Nothing explains the keys on the screen; Shortcuts lists them (<code>hig.md</code> 11).</p>
+
+<!-- 3. A window -->
+<div class="text"><h2>Choosing a window</h2></div>
+<div class="stage"><div class="screen frozen" data-desk data-lit>
+  <div class="readout" style="left:380px;top:534px"><span class="plate">Captures &middot; 1240 &times; 860</span></div>
+  <svg class="arrow" style="left:330px;top:300px" viewBox="0 0 18 24"><path d="M1 1v19l5-5 4 8 3-1.5-4-8h7z" fill="#111" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>
+</div></div>
+<p class="cap">Space while choosing a region, Window in the bar, or Super+Shift+4 then Space. The window under the pointer is tinted with the accent where it shows, and its size is under it; a click takes it, Tab steps through the windows front to back. Here Tracker is half under Text Editor: its picture is taken whole, with Tracker raised for one frame first (decision 4). The strip, the dock and the desktop are not windows and are not lit.</p>
+
+<!-- 4. The timer -->
+<div class="text"><h2>The timer's count</h2></div>
+<div class="stage"><div class="screen" data-desk style="height:560px">
+  <div class="sel" style="left:560px;top:180px;width:560px;height:330px;box-shadow:none;outline-style:dashed"></div>
+  <div class="count">3</div>
+</div></div>
+<p class="cap">With a timer, the region or window is chosen first, on the live screen, and then the count runs in the middle, over everything, so a menu or a tip can be opened meanwhile. Escape stops it. The chosen rectangle stays outlined. The count and the outline are the window manager's and are taken away a frame before the copy, so neither is in the picture.</p>
+
+<!-- 5. After -->
+<div class="text">
+  <h2>After the picture</h2>
+  <div class="chips" role="group" aria-label="The thumbnail">
+    <button class="chip" type="button" data-hover="on" aria-pressed="true">The pointer on the thumbnail</button>
+    <button class="chip" type="button" data-hover="off" aria-pressed="false">The pointer away</button>
+  </div>
+</div>
+<div class="stage"><div class="screen" data-desk>
+  <div class="banner" style="left:24px;top:470px">
+    <span class="ic"><svg class="i"><use href="#camera"/></svg></span>
+    <div><span class="whob">Screenshot</span><b>Screenshot saved</b><p>screenshot-2026-12-10-180012.png in Captures - press to open it</p>
+      <div class="bb"><span class="first">Add to Backlog</span></div></div>
+  </div>
+  <span class="note" style="left:24px;top:440px">with Show Thumbnail off: the banner, as now</span>
+  <div class="thumb" id="thumb">
+    <div class="pic" style="background:var(--win)">
+      <div style="position:absolute;left:0;right:0;top:0;height:22px;background:var(--head);border-bottom:1px solid var(--line)"></div>
+      <div style="position:absolute;left:10px;top:34px;right:40px;height:6px;border-radius:3px;background:var(--quiet)"></div>
+      <div style="position:absolute;left:10px;top:48px;right:80px;height:6px;border-radius:3px;background:var(--quiet)"></div>
+      <div style="position:absolute;left:10px;top:62px;right:60px;height:6px;border-radius:3px;background:var(--quiet)"></div>
+      <div style="position:absolute;left:60px;top:58px;width:70px;height:62px;border-radius:5px;background:var(--menu);box-shadow:0 4px 12px rgba(0,0,0,.3)"></div>
+    </div>
+    <div class="nm"><b>Captures</b><span>840 &times; 524</span></div>
+    <div class="acts">
+      <span class="first"><svg class="i"><use href="#copy"/></svg>Copy</span>
+      <span class="lit"><svg class="i"><use href="#pen-line"/></svg></span>
+      <span><svg class="i"><use href="#list-todo"/></svg></span>
+      <span><svg class="i"><use href="#folder-open"/></svg></span>
+      <span><svg class="i"><use href="#trash"/></svg></span>
+    </div>
+  </div>
+  <span class="tip" id="tip" style="right:100px;bottom:72px">Mark Up</span>
+  <span class="note" style="right:22px;bottom:270px">at once, before the file is written; six seconds</span>
+</div></div>
+<p class="cap">The thumbnail appears in the bottom right corner the moment the picture is taken, from the pixels the program already holds, and the file is written while it shows. It stays six seconds, and as long as the pointer is on it. Copy puts the picture and the file on the clipboard; then Mark Up (Photo Viewer, on <code>annotate.lua</code>), Add to Backlog, Show in Tracker and Move to Trash, each named in a tip. A press opens the picture in Photo Viewer; a drag drops the file into a Mail message, a Tracker folder or a Write document. With Show Thumbnail off, the banner on the left says where it went, with Backlog's Add to Backlog (decision 7).</p>
+
+<!-- 6. A window's picture as saved -->
+<div class="text"><h2>A window's picture, as it is saved</h2></div>
+<div class="stage" style="display:grid;grid-template-columns:1fr 1fr;gap:24px;max-width:1280px;margin:0 auto">
+  <div class="clear screen-ish" style="height:360px">
+    <div class="screen" style="width:auto;height:auto;background:none;overflow:visible;border-radius:0">
+      <div class="saved" style="width:420px;height:270px">
+        <div class="dw" style="position:static;width:420px;height:270px;box-shadow:none">
+          <div class="hd">Captures<span class="grow"></span><span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span></div>
+          <div class="tracker"><div class="sd"><div>Home</div><div class="on">Captures</div></div><div class="files" style="grid-template-columns:repeat(3,1fr)"><span><i class="pic"></i>shot.png</span><span><i></i>Old</span><span><i class="pic"></i>film.mp4</span></div></div>
+        </div>
+      </div>
+    </div>
+    <span class="note" style="left:12px;top:12px">Window Shadow off: the corners clear</span>
+  </div>
+  <div class="clear screen-ish" style="height:360px">
+    <div class="screen" style="width:auto;height:auto;background:none;overflow:visible;border-radius:0">
+      <div class="saved shadow" style="width:420px;height:270px">
+        <div class="dw" style="position:static;width:420px;height:270px;box-shadow:none">
+          <div class="hd">Captures<span class="grow"></span><span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span></div>
+          <div class="tracker"><div class="sd"><div>Home</div><div class="on">Captures</div></div><div class="files" style="grid-template-columns:repeat(3,1fr)"><span><i class="pic"></i>shot.png</span><span><i></i>Old</span><span><i class="pic"></i>film.mp4</span></div></div>
+        </div>
+      </div>
+    </div>
+    <span class="note" style="left:12px;top:12px">Window Shadow on: the shadow on a clear ground</span>
+  </div>
+</div>
+<p class="cap">The chequer is what a PNG with an alpha channel leaves clear. The window alone, its rounded corners clear so it sits on any page without four specks of wallpaper; with Window Shadow, the picture grows by the shadow's reach and the shadow is drawn on the clear ground under it, as the desktop draws it (decision 5).</p>
+
+<!-- 7. The keys -->
+<div class="text">
+  <h2>The keys</h2>
+  <table class="keys">
+    <tr><th>Key</th><th>What it does</th><th>Today</th></tr>
+    <tr><td><kbd>Super+Shift+3</kbd> <kbd>PrtSc</kbd> <kbd>Ctrl+Alt+1</kbd></td><td>The whole screen, at once</td><td>as now</td></tr>
+    <tr><td><kbd>Super+Shift+4</kbd></td><td>Choose a region; <kbd>Space</kbd> for a window</td><td>new</td></tr>
+    <tr><td><kbd>Super+Shift+5</kbd> <kbd>Super+Shift+S</kbd></td><td>The capture bar; while recording, Super+Shift+5 stops the recording</td><td>new; Super+Shift+5 was the Screen Recorder's alone (<code>screenrecord.md</code> R4, not built)</td></tr>
+    <tr><td><kbd>Super+B</kbd></td><td>The whole screen into a new Backlog item</td><td>Backlog's, agreed today</td></tr>
+  </table>
+  <p class="cap" style="margin-left:0">While choosing: <kbd>Return</kbd> takes it, <kbd>Esc</kbd> puts it away, <kbd>Space</kbd> switches between a region and a window, <kbd>Tab</kbd> steps through windows, the arrows move a region and <kbd>Shift</kbd> with them resizes it. All of them are listed in Shortcuts under The screen.</p>
+</div>
+
+<!-- Questions -->
+<div class="text">
+  <h2>Decisions for Diego</h2>
+  <div class="q"><b>1. Frozen or live while choosing.</b> Frozen at the key, as Windows' Snipping Tool, so menus and tips stay; or live, as macOS. <i>Recommended: frozen</i>, and live only with a timer.</div>
+  <div class="q"><b>2. The keys.</b> Super+Shift+3 the screen, Super+Shift+4 a region (Space for a window), Super+Shift+5 and Super+Shift+S the bar. <i>Recommended: all four.</i> None is taken today.</div>
+  <div class="q"><b>3. One bar for pictures and films.</b> The Screen Recorder's Record in this bar, its size and rate in Options, and no recorder window of its own (its R5). <i>Recommended: one bar.</i></div>
+  <div class="q"><b>4. A covered window.</b> Its frame as the screen showed it; raised for one frame and taken then; or its own pixels from the window manager. <i>Recommended: raised for one frame</i> - it uses only what exists.</div>
+  <div class="q"><b>5. Corners and shadow.</b> <i>Recommended: corners clear, the shadow off by default</i>, Window Shadow in Options.</div>
+  <div class="q"><b>6. The pointer.</b> <i>Recommended: left out, Show Pointer in Options.</i> Today whether it is in the picture depends on the display.</div>
+  <div class="q"><b>7. After a capture.</b> The thumbnail with five buttons and a drag, or the banner with two. <i>Recommended: the thumbnail</i>, the banner when it is turned off.</div>
+  <div class="q"><b>8. Where a picture goes.</b> <i>Recommended: Captures, Copy on the thumbnail</i>, and Clipboard as a choice in Save to.</div>
+  <div class="q"><b>9. Mark Up.</b> In Photo Viewer on Backlog's <code>annotate.lua</code>, written over the capture on Done; or a window of Screenshot's own. <i>Recommended: Photo Viewer.</i></div>
+  <div class="q"><b>10. Super+B.</b> <i>Recommended: Backlog's key stays the whole screen at once, as agreed</i>; a region goes to Backlog by Super+Shift+4 and Add to Backlog.</div>
+  <div class="q"><b>11. When.</b> <i>Recommended: S1 to S5 after Backlog's B5, S6 after B6</i>, in the image for Release 1, since it replaces what Print Screen does now.</div>
+</div>
+</main>
+
+<script>
+  // The desktop, copied into every screen that asks for it.
+  var desk = document.getElementById("desk");
+  document.querySelectorAll("[data-desk]").forEach(function (s) {
+    s.insertBefore(desk.content.cloneNode(true), s.firstChild);
+    // The window being picked: Tracker, half under Text Editor.
+    if (s.hasAttribute("data-lit")) s.querySelector(".dw").classList.add("lit");
+  });
+
+  // The look, chosen whole (hig.md 13).
+  document.querySelectorAll(".chip[data-look]").forEach(function (c) {
+    c.addEventListener("click", function () {
+      document.querySelectorAll(".chip[data-look]").forEach(function (o) { o.setAttribute("aria-pressed", String(o === c)); });
+      document.body.classList.toggle("night", c.dataset.look === "night");
+    });
+  });
+
+  // The bar's segments: one mode at a time; Record Screen turns Capture into Record.
+  var modes = document.querySelectorAll(".bar [data-mode]");
+  modes.forEach(function (m) {
+    m.addEventListener("click", function () {
+      modes.forEach(function (o) { o.classList.toggle("on", o === m); });
+      var rec = m.dataset.mode === "record";
+      var go = document.getElementById("gobtn");
+      go.classList.toggle("rec", rec);
+      go.innerHTML = rec ? '<span class="rec-dot" style="background:#fff"></span>Record'
+                         : '<svg class="i"><use href="#camera"/></svg>Capture';
+      document.getElementById("opts").style.display = rec ? "none" : "";
+      document.getElementById("recopts").style.display = rec ? "" : "none";
+    });
+  });
+
+  // The thumbnail's buttons show while the pointer is on it.
+  document.querySelectorAll(".chip[data-hover]").forEach(function (c) {
+    c.addEventListener("click", function () {
+      document.querySelectorAll(".chip[data-hover]").forEach(function (o) { o.setAttribute("aria-pressed", String(o === c)); });
+      var on = c.dataset.hover === "on";
+      document.getElementById("thumb").classList.toggle("quiet", !on);
+      document.getElementById("tip").style.display = on ? "" : "none";
+    });
+  });
+</script>
+</body>
+</html>

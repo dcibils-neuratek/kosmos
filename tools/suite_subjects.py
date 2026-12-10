@@ -610,6 +610,11 @@ suite("x86-paint", "app", ["files:user/installed/Paint/*", "lib:paintdoc.lua", "
                            "files:tools/installed.py"],
       "run_paint.py: Kosmos Paint in media.elf - a picture and a Multiply layer on the screen as the "
       "host composes them, saved as a .paint and opened again")
+suite("x86-backlog-pull", "app", ["lib:backlog.lua", "files:user/bin/programs/report.lua",
+                                  "files:tools/backlog.py", "files:tools/run_backlog_pull.py",
+                                  "files:tools/kosmos_telnet.py"],
+      "run_backlog_pull.py: Kosmos Backlog's report and tools/backlog.py - items written, pulled "
+      "byte for byte, only what changed fetched again, answers checked")
 suite("x86-paintbrush", "app", ["files:user/installed/Paint/*", "kit:canvas", "kit:brush",
                                 "lib:undo.lua", "files:tools/run_paintbrush.py",
                                 "files:tools/run_paint.py", "files:tools/installed.py"],

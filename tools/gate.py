@@ -871,6 +871,10 @@ SUITES = [
     # redone, and the eraser's. Its control is `--no-tool`.
     Suite("x86-paintbrush", ["python3", "tools/run_paintbrush.py", X86,
                              "build/user-x86_64-test/apps"], x86=True),
+    # **Kosmos Backlog's way to the Mac** (`docs/backlog.md` B2): `report`
+    # on the machine, `tools/backlog.py` pulling and answering over Telnet.
+    # Its control is `--forgetful`.
+    Suite("x86-backlog-pull", ["python3", "tools/run_backlog_pull.py", X86], x86=True),
     # **The Picture Kit inside Kosmos** (`docs/photoedit.md` P2): the
     # pictures test_picture checks on this Mac, decoded in media.elf to the
     # same size, depth and pixels. Its control is `--ignore-orientation`.

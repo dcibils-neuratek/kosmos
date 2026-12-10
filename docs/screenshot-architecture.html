@@ -1,0 +1,208 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Screenshot, and what it stands on, as one picture: the capture bar and
+  the `screenshot` program on top, with Photo Viewer, Backlog and the
+  Screen Recorder beside them; the window manager with its new chooser;
+  the Lua libraries and C kits as they are, with what is new marked; the
+  files on /Home; the servers; Nebula at the bottom. Its busiest path - a
+  key to a saved PNG - drawn through it (P). Drawn on 10 December 2026,
+  before any of it is built; `docs/screenshot.md` is the argument and
+  `docs/screenshot.html` the windows.
+
+  Rendered to docs/screenshot-architecture.png by headless Chrome at twice
+  its size, as docs/stack.png is:
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+      --disable-gpu --screenshot=docs/screenshot-architecture.png \
+      --window-size=1400,H --hide-scrollbars --force-device-scale-factor=2 \
+      file:///Users/diego/Code/kosmos/docs/screenshot-architecture.html
+
+  where H is the page's height, which the script at the end puts in the
+  title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Screenshot architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --wm: #f3ecfb; --wm-line: #c9b3ea; --wm-ink: #55308a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --other: #0e8f6a; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 980px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .grows { border-color: var(--new) !important; border-style: dashed !important; }
+  .theirs { border-color: var(--other) !important; box-shadow: 0 0 0 2px rgba(14,143,106,.14); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.later { background: var(--later); }
+  .tag.theirs-tag { background: var(--other); }
+  .later-box { border-style: dashed !important; opacity: .85; }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .wm { background: var(--wm); border-color: var(--wm-line); } .wm h2 { color: var(--wm-ink); } .wm .box { border-color: var(--wm-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .files { background: #f4f2ec; border-color: #d6d0c0; } .files h2 { color: #5e5640; } .files .box { border-color: #d6d0c0; }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+  .side .foot { font-size: 13px; color: var(--dim); margin-top: 6px; }
+</style>
+</head>
+<body>
+<h1>Screenshot - what it stands on</h1>
+<p class="sub">A region, a window or the whole screen, chosen on a frozen copy of the screen and saved as a PNG. The choosing is one new part of the window manager, behind one door, which the Screen Recorder uses next; marking is Backlog's library. Everything else exists: the screen lent, the clipboard's pictures, the window's drag, the Graphics Kit. No server, no protocol header and no kit are added.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new</span>
+  <span><i style="border-color:var(--new);border-style:dashed;background:#fff"></i>grows</span>
+  <span><i style="border-color:var(--other);background:#fff"></i>built by Backlog</span>
+  <span><i style="border-color:var(--later);border-style:dashed;background:#fff"></i>later</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications and programs</span>
+  <span><i style="border-color:var(--wm-line);background:var(--wm)"></i>the window manager</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>C kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">P</span><span>a key to a saved PNG</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications and programs</h2>
+      <div class="row" style="grid-template-columns:1fr 2fr">
+        <div class="box new"><span class="tag">NEW</span><b>Screenshot - <code>capture.lua</code></b><p>The capture bar: Region, Window, Screen, Record Screen, the timer, Options, Capture. A popup the kit draws. Runs <code>screenshot</code> or <code>record-screen</code> and closes first.</p></div>
+        <div class="box grows"><span class="tag">GROWS</span><b><code>screenshot</code></b><p>Today the whole screen. Gains <code>region</code>, <code>window</code>, <code>bar</code>, <code>--timer</code>, <code>--pointer</code>, <code>--shadow</code>, <code>--clipboard</code>, <code>--backlog</code>. Borrows the screen <span class="f">P2</span>, asks the chooser <span class="f">P3</span>, crops, shows the thumbnail <span class="f">P5</span>, encodes and writes <span class="f">P6</span>. The thumbnail's Copy, Mark Up, Add to Backlog, Show in Tracker, Move to Trash, and its drag.</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:repeat(4,1fr);margin-top:10px">
+        <div class="box grows"><span class="tag">GROWS</span><b>Photo Viewer</b><p>Mark Up, on <code>annotate.lua</code>; Done writes over the capture</p></div>
+        <div class="box theirs"><span class="tag theirs-tag">BACKLOG</span><b>Backlog</b><p><code>backlog new &lt;path&gt;</code> (B5): Add to Backlog</p></div>
+        <div class="box"><b><code>record-screen</code></b><p>Record Screen in the bar; Super+Shift+5 stops it</p></div>
+        <div class="box"><b>quick settings</b><p>its Screenshot tile opens the bar</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr;margin-top:10px">
+        <div class="box later-box"><span class="tag later">LATER</span><b>The Screen Recorder, a region or a window</b><p>the same <code>choose</code>; the Record Kit converts only the chosen rectangle</p></div>
+      </div>
+    </div>
+    <div class="layer wm"><h2>The window manager (Astra) - Lua, owns every pixel, the pointer and the keys</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>wm/choose.lua</code> - the chooser</b><p>Asked by <code>choose</code> on <code>/Running/wm/remote</code>; the reply held until a person chooses <span class="f">P3</span>. Draws the frozen copy darkened, the rectangle, eight handles, the size and Capture into one picture in the scene's top layer, where the switcher's panel goes. Takes the keys and presses while it shows. Lights the window under the pointer from <code>frame_of</code>. The crosshair.</p></div>
+        <div class="box grows"><span class="tag">GROWS</span><b><code>watch</code></b><p>the screen copied into the caller's region <span class="f">P2</span>; gains <code>arrow</code>, the pointer in the copy or out of it, whatever the display does</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:repeat(4,1fr);margin-top:10px">
+        <div class="box grows"><span class="tag">GROWS</span><b><code>wm/keys.lua</code></b><p>Super+Shift+4, Super+Shift+5, Super+Shift+S <span class="f">P1</span></p></div>
+        <div class="box"><b><code>raise</code></b><p>a covered window brought up for one frame</p></div>
+        <div class="box"><b>the clipboard</b><p>a picture and a file in one region</p></div>
+        <div class="box"><b>drags, menus</b><p>the thumbnail's file dragged out; Options and Timer</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries (in each user's process)</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box grows"><span class="tag">GROWS</span><b><code>wmproto.lua</code></b><p><code>choose(screen, modes)</code> beside <code>screen</code>, <code>watch</code>, <code>unwatch</code>; <code>copy_kinds</code></p></div>
+        <div class="box theirs"><span class="tag theirs-tag">BACKLOG B6</span><b><code>annotate.lua</code></b><p>Box, Arrow, Pen, Hide as marks over a surface; one library for Backlog, Photo Viewer, Mail</p></div>
+        <div class="box"><b><code>ui.lua</code></b><p>the bar's popup, segments, dropdowns; the thumbnail's window</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:repeat(6,1fr);margin-top:10px">
+        <div class="box"><b>settings.lua</b><p>Options kept</p></div>
+        <div class="box"><b>files.lua</b><p><code>make_folder</code>, <code>to_trash</code></p></div>
+        <div class="box"><b>clock.lua</b><p>the name's stamp</p></div>
+        <div class="box"><b>panel.lua</b><p>Save to Other&hellip;</p></div>
+        <div class="box"><b>notify.lua</b><p>the banner when the thumbnail is off</p></div>
+        <div class="box"><b>filetypes.lua</b><p>open, Show in Tracker</p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>C kits</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr 1fr">
+        <div class="box grows"><span class="tag">GROWS</span><b>gfx</b><p><code>encode_png</code> gains an alpha channel <span class="f">P6</span>; new <code>cut_round</code> clears a window's corners. As they are: <code>blit</code>, <code>wash</code>, <code>view</code> (the crop) <span class="f">P4</span>, <code>stretch</code> (the thumbnail) <span class="f">P5</span>, <code>shadow</code></p></div>
+        <div class="box"><b>gfx scene</b><p>composes the chooser's picture as it composes the switcher's</p></div>
+        <div class="box later-box"><span class="tag later">IF S1 SAYS</span><b>Compress Kit</b><p><code>tdefl</code> under <code>encode_png</code> when stb's deflate is too slow</p></div>
+      </div>
+    </div>
+    <div class="layer files"><h2>Files on /Home</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr">
+        <div class="box"><b><code>/Home/Captures</code></b><p><code>screenshot-2026-12-10-180012.png</code> <span class="f">P6</span>, beside the films and the camera's; or Desktop, Photos, Other</p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>/Home/Preferences/screenshot</code></b><p>Save to, the timer, Show Pointer, Window Shadow, Show Thumbnail, the last region</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers (as they are)</h2>
+      <div class="row" style="grid-template-columns:repeat(3,1fr)">
+        <div class="box"><b>window server</b><p>composes the scene, the chooser's picture among it</p></div>
+        <div class="box"><b>diskfs</b><p><code>/Home</code>, one write per picture <span class="f">P6</span></p></div>
+        <div class="box"><b>notify</b><p>the banner</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr"><div class="box"><b>threads, address spaces, IPC, capabilities</b><p>the region the screen is lent in, mapped by the window manager twice (copy, then frozen ground); the reply held</p></div></div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>P - a key to a saved PNG</h3>
+      <ol>
+        <li><b>P1</b> Super+Shift+4: the window manager runs <code>screenshot region</code>.</li>
+        <li><b>P2</b> <code>watch</code>: the whole frame blitted into the program's region, the arrow out; <code>unwatch</code>. About 1.5 ms at 1720 by 1440.</li>
+        <li><b>P3</b> <code>choose</code> with that region: the window manager draws it frozen and dimmed and holds the reply. A person drags, lets go, presses Return. The reply: a mode and a rectangle.</li>
+        <li><b>P4</b> The crop: a view of the region, no copy. A window covered: raised, one frame, P2 again.</li>
+        <li><b>P5</b> The thumbnail, scaled in C from the pixels held. The person sees it taken here.</li>
+        <li><b>P6</b> <code>encode_png</code>, then one write to <code>/Home/Captures</code>. <b>The cost</b>, measured in S1.</li>
+        <li><b>P7</b> Copy, Mark Up, Add to Backlog, Show in Tracker, Move to Trash, from the thumbnail.</li>
+      </ol>
+      <p class="foot">Nothing on the desktop waits: the window manager holds one reply and goes on drawing.</p>
+    </div>
+    <div class="card"><h3>Shared, and who builds it</h3>
+      <table>
+        <tr><td>The chooser, <code>choose</code></td><td>Screenshot (S2); the Screen Recorder next</td></tr>
+        <tr><td><code>annotate.lua</code></td><td>Backlog (B6); Screenshot's Mark Up after</td></tr>
+        <tr><td><code>backlog new</code>, the banner's Add to Backlog</td><td>Backlog (B5)</td></tr>
+        <tr><td>The bar</td><td>Screenshot (S4); Record Screen in it</td></tr>
+        <tr><td>Super+B</td><td>Backlog's, the whole screen</td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>What crosses where</h3>
+      <table>
+        <tr><td>The screen</td><td>a region lent; mapped again as the frozen ground</td></tr>
+        <tr><td>The choice</td><td>a message: mode, rectangle, radius</td></tr>
+        <tr><td>The picture</td><td>a PNG, once: a Lua string, one write</td></tr>
+        <tr><td>To the clipboard</td><td>one region: picture and path</td></tr>
+        <tr><td>Streams</td><td>none</td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>C or Lua</h3>
+      <table>
+        <tr><td>Chooser, bar, program, thumbnail</td><td>Lua: where and what, no pixel loops</td></tr>
+        <tr><td>Copy, dim, crop, corners, shadow, scale, encode</td><td>C, in gfx</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+<script>document.title = document.title + " - " + document.body.scrollHeight;</script>
+</body>
+</html>

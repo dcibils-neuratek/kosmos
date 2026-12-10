@@ -279,10 +279,13 @@ Control-click on a link never built.
   rolling checksum in zsync's shape, so the package server stays plain
   HTTP and the machine works out what it lacks. To be designed in
   `packages.md` and agreed.
-  **WANTED, 10 December - a screenshot app** (Diego: "also we need a take
+  **AGREED, 10 December - Screenshot** (Diego: "also we need a take
   screenshot app that alllws me to select a region of the screen, a
-  window, the full screen"): feature set, mockup, architecture and
-  diagram in `docs/screenshot.*`, to be agreed before any code. Its
+  window, the full screen"; then "agree all screenshot recommendations,
+  build it"): `docs/screenshot.md`, `.html` and the diagram, every
+  decision as recommended - frozen while choosing, Super+Shift+3, 4, 5
+  and S, one bar for pictures and films (the Screen Recorder's own window
+  dropped), a thumbnail after. S1 to S5 being built, S6 after Backlog's B6. Its
   choosing of a region or a window is wanted by the Screen Recorder
   (`screenrecord.md`) and Backlog's Super+B too.
   **AGREED, 10 December - Kosmos Backlog**, every recommendation of

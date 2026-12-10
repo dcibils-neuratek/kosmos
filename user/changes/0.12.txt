@@ -1,3 +1,7 @@
+0.12.332  10 December 2026
+Backlog: Requests and bug reports kept on the machine
+    `report new` writes an item into /Home/Backlog, `report list` and `report show` read them, and Claude's answers come back with `report answer`. The window comes next.
+
 0.12.331  10 December 2026
 Paint: Kosmos Paint has a brush and an eraser
     The tool bar has Move, Brush and Eraser (V, B and E), with the brush's size, hardness, opacity and colour beside them. A stroke never gets stronger than the brush's opacity however its dabs overlap, a locked layer can be painted, and Ctrl+Z and Ctrl+Y undo and redo each stroke. Ctrl+S and Ctrl+O, which never reached Paint, now save and open.
