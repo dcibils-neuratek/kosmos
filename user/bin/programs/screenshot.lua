@@ -9,6 +9,10 @@
 --   screenshot region          a rectangle chosen over the frozen screen
 --   screenshot region X Y W H  that rectangle, chosen by nobody
 --   screenshot window          a window chosen with the pointer or Tab
+--   screenshot --timer 5       a count of five seconds first
+--
+-- Show Pointer and Save to are the capture bar's Options, kept in
+-- `/Home/Preferences/screenshot`.
 --
 -- It prints how long each stage took (`docs/screenshot.md` 2.8).
 --
@@ -32,6 +36,10 @@ local began = sys.ticks()
 local clock = use("/Kosmos/Libraries/clock.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+local opts = use("/Kosmos/Libraries/prefs.lua").open("screenshot", { save_to = "Captures",
+                                                                       pointer = false })
+
+local FOLDERS = { Captures = "/Home/Captures", Desktop = "/Home/Desktop", Photos = "/Home/Photos" }
 
 -- The screen asked for as `vncd` asks for it (`wmproto.lua`): its size,
 -- a region that size, and the region handed over and filled.
@@ -53,13 +61,54 @@ local function stage(name)
   last = now
 end
 
-local pointer = tostring(args or ""):find("%-%-pointer") ~= nil
+local pointer = tostring(args or ""):find("%-%-pointer") ~= nil or opts.pointer == true
 local for_backlog = tostring(args or ""):find("%-%-backlog") ~= nil
-local words = files.words(tostring(args or ""))
+local timer = tonumber(tostring(args or ""):match("%-%-timer%s+(%d+)")) or 0
+local words = files.words((tostring(args or ""):gsub("%-%-timer%s+%d+", ""):gsub("%-%-%a+", "")))
 local mode = (words[1] == "region" or words[1] == "window") and words[1] or "screen"
 local given = mode == "region" and tonumber(words[5])
               and { x = tonumber(words[2]), y = tonumber(words[3]), w = tonumber(words[4]),
                     h = tonumber(words[5]) }
+
+-- The count, in a window of its own that is closed before the copy; the
+-- copy waits for a pass composed after it.
+if timer > 0 then
+  local ui = use("/Kosmos/Libraries/ui.lua")
+  local S = 150
+  local count = ui.window{ title = "Screenshot timer", w = S, h = S, x = (screen.w - S) // 2,
+                           y = (screen.h - S) // 2, popup = true }
+
+  if count then
+    local left = timer
+    local face = ui.view{ x = 0, y = 0, w = S, h = S }
+
+    function face:draw(g)
+      g:fill(0, 0, S, S, "window")
+      local text, face = tostring(left), ui.type("display", "bold")
+      g:text((S - gfx.measure(text, face)) // 2, (S - gfx.height(face)) // 2, text, ui.theme.text, nil, face)
+    end
+
+    count:add(face)
+    print("screenshot: counting " .. timer)
+
+    local second = sys.ticks()
+
+    count.on_frame = function()
+      if sys.ticks() - second >= hz then
+        second = second + hz
+        left = left - 1
+        if left <= 0 then count:close() return end
+        count.dirty = true
+      end
+    end
+
+    count:run()
+  else
+    sys.sleep(timer * ((sys.info() or {}).tick_hz or 250))
+  end
+
+  stage("counted")
+end
 
 stage("started")
 lent, why = wmproto.watch(screen, { arrow = pointer })
@@ -117,6 +166,26 @@ if mode ~= "screen" then
   if chosen.mode == "window" then picture:cut_round(math.floor(tonumber(chosen.corner) or 0)) end
 end
 
+local save_to = for_backlog and "Captures" or tostring(opts.save_to or "Captures")
+
+-- Into the clipboard and no file.
+if save_to == "Clipboard" then
+  local copied, refused = wmproto.copy_kinds{ picture = picture }
+
+  wmproto.unwatch(screen)
+  if not copied then
+    print("screenshot: not copied: " .. tostring(refused))
+    return
+  end
+
+  local pw, ph = picture:size()
+
+  print(("screenshot: copied, %dx%d"):format(pw, ph))
+  use("/Kosmos/Libraries/notify.lua").post{ title = "Screenshot copied",
+                                            body = ("%d by %d, in the clipboard"):format(pw, ph) }
+  return
+end
+
 local png = gfx.encode_png(picture, { alpha = mode == "window" })
 
 stage("encoded")
@@ -127,7 +196,7 @@ wmproto.unwatch(screen)
 
 local t = clock.now()
 local stamp = t and clock.stamp(t) or tostring(sys.ticks())
-local folder = "/Home/Captures"
+local folder = FOLDERS[save_to] or FOLDERS.Captures
 
 files.make_folder(folder)
 
@@ -164,5 +233,6 @@ end
 local notify = use("/Kosmos/Libraries/notify.lua")
 local name = path:match("([^/]+)$") or path
 
-notify.post{ title = "Screenshot saved", body = name .. " in Captures - press to open it",
+notify.post{ title = "Screenshot saved", body = name .. " in " .. (FOLDERS[save_to] and save_to or "Captures")
+                                             .. " - press to open it",
              open = path }

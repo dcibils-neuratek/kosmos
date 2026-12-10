@@ -3749,17 +3749,19 @@ remote.handlers.watch = function(req, who, cap)
   remote.watch_number = (remote.watch_number or 0) + 1
 
   local number = remote.watch_number
+  -- Clean once a pass has been composed after this: a window closed just
+  -- before, as the capture bar is, is then gone from the copy.
   local watcher = { cap = cap, surface = gfx.wrap{ at = at, w = W, h = H },
-                    rects = {}, asked = sys.ticks(), clean = true }
+                    rects = {}, asked = sys.ticks(), clean = false }
 
   watchers[number] = watcher
   watcher.surface:blit(back, 0, 0, W, H, 0, 0)
   watch_add(watcher, 0, 0, W, H)
 
-  -- Without the arrow, where this process draws it, until it is let go:
-  -- `watched` says `clean` once a pass has been composed without it.
+  -- Without the arrow, where this process draws it, until it is let go.
+  add_damage(0, 0, 1, 1)
+
   if req.arrow == false and OUT.cursor_picture then
-    watcher.clean = false
     watcher.arrowless = true
     OUT.arrow_off = OUT.arrow_off + 1
     add_damage(PT.x, PT.y, CURSOR_W, CURSOR_H)

@@ -2568,7 +2568,7 @@ function ui.dropdown(spec)
         if c.icon then
           g:icon(tx, (self.h - ICON) // 2, c.icon .. ".png", ICON)
         else
-          g:line_icon(tx, (self.h - ICON) // 2, c.line, c.ink or theme.text_dim, ICON)
+          g:line_icon(tx, (self.h - 15) // 2, c.line, c.ink or theme.text_dim)
         end
         tx = tx + ICON + ICON_GAP
       end

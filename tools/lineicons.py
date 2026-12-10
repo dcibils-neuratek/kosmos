@@ -227,6 +227,13 @@ ICONS = {
     "idea":       ("lightbulb", None),
     "done":       ("circle-check", None),
     "all":        ("list-todo", None),
+    # Screenshot's capture bar (`docs/screenshot.html`).
+    "capregion":  ("square-dashed", None),
+    "capwindow":  ("app-window", None),
+    "capscreen":  ("monitor", None),
+    "record":     ("circle-dot", None),
+    "timer":      ("timer", None),
+    "options":    ("settings-2", None),
     "reply":      ("reply", None),
     "replyall":   ("reply-all", None),
     "forwardmail": ("forward", None),

@@ -884,6 +884,8 @@ SUITES = [
     # picture and put in with --pointer, and each stage timed. Its control
     # is `--arrow-in`.
     Suite("x86-screenshot-app", ["python3", "tools/run_screenshot_app.py", X86], x86=True),
+    # Screenshot S4: the capture bar, its keys, the timer and Record Screen.
+    Suite("x86-capture-bar", ["python3", "tools/run_capture_bar.py", X86], x86=True),
     # **The Picture Kit inside Kosmos** (`docs/photoedit.md` P2): the
     # pictures test_picture checks on this Mac, decoded in media.elf to the
     # same size, depth and pixels. Its control is `--ignore-orientation`.

@@ -478,6 +478,19 @@ get` from the stopped machine's disk, as Cafesa3D's render is.
   screendump before it opened); the count is in no picture; Record Screen
   and then Super+Shift+5 leaves a film `run_record_screen.py`'s reader
   accepts.
+  **Built 10 December** (0.12.346): `capture.lua`, a popup under the strip
+  with the drawing's segments, rules, Timer, Options, Capture and ×;
+  Super+Shift+4 is `screenshot region`, Super+Shift+5 and Super+Shift+S
+  open the bar, and stop a recording while there is one. Options holds
+  Save to (Captures, Desktop, Photos, Clipboard) and Show Pointer; Window
+  Shadow and Show Thumbnail wait for S5. The timer's count is a window of
+  `screenshot`'s own, closed before the copy, and every copy now waits for
+  a pass composed after it was asked for (`watch` starts unclean), so a
+  window closed just before is gone from it. Quick settings' tile opens the
+  bar. The dropdown drew no line icon at all - it asked for a 16-pixel
+  picture and they come at 15 - which Backlog's About had shown blank too.
+  The choice surviving is checked across two openings of the bar, which
+  read the file again; a restart of the desktop is not part of the suite.
 
 - **S5 - after the picture.** The thumbnail: Copy, Add to Backlog, Show in
   Tracker, Delete, a press, a drag; the banner when it is off.

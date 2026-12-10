@@ -272,8 +272,14 @@ def main():
             if third:
                 mark = len(guest.seen)
                 click(*tile_at(int(third[0]), int(third[1]), "shot"))
-                said["shot asked"] = line(r"quick: a screenshot asked for", mark, 10)
+                said["shot asked"] = line(r"quick: the capture bar asked for", mark, 10)
                 said["shot closed"] = line(r"wm: closed Quick Settings", mark, 10)
+                # The bar: Screen, then Capture.
+                at = line(r"capture: at Region \d+,\d+, Window \d+,\d+, Screen (\d+),(\d+), "
+                          r"Record \d+,\d+, Capture (\d+),(\d+)", mark, 20)
+                if at:
+                    click(int(at.group(1)), int(at.group(2)))
+                    click(int(at.group(3)), int(at.group(4)))
                 said["shot"] = line(r"screenshot: (/Home/Captures/\S+), (\d+)x(\d+)", mark, 40)
                 said["captures"] = session.run("/Temporary/captures.lua").decode(errors="replace")
                 if not said.get("shot asked"):

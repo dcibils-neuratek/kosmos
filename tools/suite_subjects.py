@@ -617,6 +617,11 @@ suite("x86-screenshot-app", "app", ["files:user/bin/programs/screenshot.lua", "l
                                     "files:tools/run_screenshot_app.py"],
       "run_screenshot_app.py: Screenshot S1 - the arrow left out of a picture and put in with "
       "--pointer, and each stage of the path timed")
+suite("x86-capture-bar", "app", ["app:capture", "files:user/bin/programs/screenshot.lua",
+                                 "files:user/bin/programs/record-screen.lua", "lib:wm/keys.lua",
+                                 "files:tools/run_capture_bar.py"],
+      "run_capture_bar.py: Screenshot S4 - the capture bar on Super+Shift+5 and S, Screen kept, "
+      "the bar and the timer's count out of the picture, Super+Shift+4, Record Screen stopped")
 suite("x86-backlog-pull", "app", ["lib:backlog.lua", "files:user/bin/programs/report.lua",
                                   "files:tools/backlog.py", "files:tools/run_backlog_pull.py",
                                   "files:tools/kosmos_telnet.py"],

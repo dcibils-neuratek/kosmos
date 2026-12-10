@@ -386,6 +386,18 @@ return function(ctx)
       what = "Take Screenshot",
       run = function() handlers.launch{ program = "screenshot" } end },
 
+    -- Screenshot's keys (`docs/screenshot.md` decision 2): Shift 4 and 5
+    -- make $ and %, and the bar opens on Shift 5 and Shift S alike.
+    { key = 36, shown = "Super+Shift+4", action = "capture_region", group = "screen",
+      what = "Screenshot of a Region",
+      run = function() handlers.launch{ program = "screenshot", args = "region" } end },
+    { key = 37, shown = "Super+Shift+5", action = "capture_bar", group = "screen",
+      what = "Screenshot and Recording Bar",
+      run = function() handlers.launch{ program = "capture" } end },
+    { key = 83, shown = "Super+Shift+S", action = "capture_bar_s", group = "screen",
+      what = "Screenshot and Recording Bar",
+      run = function() handlers.launch{ program = "capture" } end },
+
     --
     -- **Super B** (`docs/backlog.md` B5): the screen as it is into a new
     -- Backlog item, the picture taken before Backlog's window is drawn.

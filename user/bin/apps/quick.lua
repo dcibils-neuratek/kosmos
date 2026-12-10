@@ -806,7 +806,7 @@ local JOINING = { scanning = true, authenticating = true, associating = true, ha
 
 local function state_of(id)
   if id == "dnd" then return dnd, dnd and "Banners hidden" or "Banners shown" end
-  if id == "shot" then return false, "Whole screen" end
+  if id == "shot" then return false, "Region, window or screen" end
 
   if id == "wifi" then
     if net.kind == "wired" then
@@ -920,12 +920,11 @@ local press = {
         or ("Do Not Disturb not kept: " .. tostring(why)))
   end,
 
-  -- After the panel has gone, so it is not in the picture: as Print
-  -- Screen does, by the program of its own (`screenshot.lua`).
+  -- The capture bar, as Super Shift 5 opens it (`docs/screenshot.md` S4).
   shot = function()
     win:close()
-    fs.send("/Running/wm", { type = "launch", program = "screenshot" })
-    say("a screenshot asked for")
+    fs.send("/Running/wm", { type = "launch", program = "capture" })
+    say("the capture bar asked for")
   end,
 }
 

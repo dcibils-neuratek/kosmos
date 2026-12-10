@@ -50605,3 +50605,24 @@ screen after the raise (5 points of the inner samples differ). Control in
 the same run: against the screen before the key it differs at 1,769. The
 suites the change reaches: 205; `x86-player` and `x86-usb-2` failed under
 load and passed alone. Window Shadow waits for Options (S4).
+
+## 18.1245 Screenshot S4: the capture bar (0.12.346)
+
+`capture.lua`, a popup under the strip, opened by Super+Shift+5 and
+Super+Shift+S, and by quick settings' Screenshot tile; Super+Shift+4 is
+`screenshot region`. `screenshot` takes `--timer N`, whose count is a
+window of its own closed before the copy, and reads Show Pointer and Save
+to from `/Home/Preferences/screenshot`. A `watch` now starts unclean, so
+a copy always waits for a pass composed after it was asked for.
+`x86-capture-bar`, new: the bar opens on both keys and keeps Screen; Return
+takes the screen and the picture equals the screen before the bar where
+the bar was (0 points; control in the run, the bar open differs at 7,434);
+the timer counted 3,265 ms by the counter and the count is not in the
+picture (0; control 1,225); Super+Shift+4 shows the region chooser; Record
+Screen and Super+Shift+5 keep a film of 30 frames. `x86-quick` presses
+Screen and Capture in the bar its tile opens. The dropdown drew line
+icons at 16 pixels, a size not rendered, so none showed - Backlog's About
+too; they are drawn at 15. First gate: the new Utilities section broke
+`x86-queries` and `x86-dock-1` (Screenshot is in System now) and the
+count's 84-pixel face broke `test_typescale`; after those, `x86-dock-1`
+failed once on Preferences' height and passed alone, as did `x86-usb-3`.

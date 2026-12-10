@@ -1,3 +1,7 @@
+0.12.346  10 December 2026
+Screenshot: the capture bar
+    Super+Shift+5 or Super+Shift+S opens a bar to take a region, a window or the screen, or to record the screen, with a timer and a choice of where pictures go. Super+Shift+4 takes a region at once.
+
 0.12.345  10 December 2026
 Screenshot: a window whole
     A window taken with screenshot window comes to the front first if something covers it, and is saved with its rounded corners clear.
