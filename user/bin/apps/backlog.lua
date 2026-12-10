@@ -1,17 +1,18 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
 -- kosmos: copies text
--- kosmos: pastes text
+-- kosmos: pastes text picture
 -- kosmos: icon backlog
 -- kosmos: name Kosmos Backlog
 -- kosmos: section Development
 -- kosmos: about Bugs, fixes and ideas for Kosmos, written down while using it
 --
--- Kosmos Backlog's window (`docs/backlog.md` B3, drawn in `docs/backlog.html`).
--- The sidebar chooses what the list shows, the list holds the items, and
--- the pane on the right shows the chosen one with its pictures, facts and
--- conversation. Every file is read on the window's worker, and the folder's
--- watch says when one changed.
+-- Kosmos Backlog's window (`docs/backlog.md` B3 and B4, drawn in
+-- `docs/backlog.html`). The sidebar chooses what the list shows, the list
+-- holds the items, and the pane on the right shows the chosen one with its
+-- pictures, facts and conversation. New Item opens a sheet that writes a
+-- new item. Every file is read and written on the window's worker, and the
+-- folder's watch says when one changed.
 --
 --   backlog            the window, on Open
 --   backlog 12         the window at item 12 (or a path to 12.md)
@@ -154,6 +155,124 @@ local a = ...
 return use("/Kosmos/Libraries/prefs.lua").open("backlog", { looked = "", sort = "date" }):set("sort", a.sort)
 ]]
 
+-- What the New Item sheet shows besides what is typed: every application
+-- with its icon, the one used last, the newest captures, and the facts.
+local SHEET = [[
+local a = ...
+local files =use("/Kosmos/Libraries/files.lua")
+local types = use("/Kosmos/Libraries/filetypes.lua")
+local recent = use("/Kosmos/Libraries/recent.lua")
+local apps, seen = {}, {}
+
+local function short(path) return ((tostring(path):match("([^/]+)$") or ""):gsub("%.lua$", ""):lower()) end
+
+local function app(s, title, icon)
+  if seen[s] then return end
+  seen[s] = title
+  apps[#apps + 1] = { title = title, icon = tostring(icon or ""):match("^[%l%d%-]+$") and icon or "app" }
+end
+
+for _, file in ipairs(fs.list("/Kosmos/Apps") or {}) do
+  local at = fs.getattr("/Kosmos/Apps/" .. file) or {}
+  local s = short(file)
+
+  if at.kind == "application" and at.section ~= "none" then
+    app(s, (at.title and at.title ~= "") and at.title or (s:sub(1, 1):upper() .. s:sub(2)),
+        files.program_icon("/Kosmos/Apps/" .. file))
+  end
+end
+
+for _, e in ipairs(types.installed(fs)) do
+  app(e.name, types.declared(e.source, "name") or e.folder, types.declared(e.source, "icon"))
+end
+
+table.sort(apps, function(x, y) return x.title:lower() < y.title:lower() end)
+
+local about = "Other"
+local passed = { backlog = true, launchpad = true, deskbar = true }
+
+for _, e in ipairs(recent.parse(use("/Kosmos/Libraries/prefs.lua").read(recent.NAME))) do
+  local s = short(e.program)
+  if not passed[s] and seen[s] then about = seen[s] break end
+end
+
+local captures, listed = {}, fs.list("/Home/Captures")
+
+for _, name in ipairs(listed or {}) do
+  local l = name:lower()
+  if l:match("%.png$") or l:match("%.jpe?g$") then captures[#captures + 1] = name end
+end
+
+table.sort(captures, function(x, y) return x > y end)
+
+local recents = {}
+
+for i = 1, math.min(6, #captures) do
+  local name = captures[i]
+  local y, mo, d, h, mi = name:match("(%d%d%d%d)%-(%d%d)%-(%d%d)%-(%d%d)(%d%d)")
+  recents[i] = { path = "/Home/Captures/" .. name, name = name,
+                 when = y and ("%s-%s-%s %s:%s"):format(y, mo, d, h, mi) or nil }
+end
+
+local screen = fs.read("/Devices/screen")
+
+return { apps = apps, about = about, recents = recents, captures = listed ~= nil,
+         machine = use("/Kosmos/Libraries/hardware.lua").name(sys.info() or {}),
+         version = (sys.build() or {}).version,
+         screen = type(screen) == "table" and screen.width and (screen.width .. "x" .. screen.height) or nil,
+         now = use(a.lib).open(a.folder).store.now() }
+]]
+
+-- A new item: its pictures copied in, the log's tail written, the item
+-- written through the library. Its number, or nil and why.
+local ADD = [[
+local a = ...
+local b = use(a.lib).open(a.folder)
+local files = use("/Kosmos/Libraries/files.lua")
+local n = b:next_number()
+local names, log = {}, nil
+
+for i, from in ipairs(a.pictures) do
+  local name = ("%d-%d.%s"):format(n, i, from:lower():match("%.(%a+)$") or "png")
+  local ok, why = files.copy(from, b:path(name))
+  if not ok then return nil, ("%s was not copied: %s"):format(from, tostring(why)) end
+  names[#names + 1] = name
+end
+
+if a.log then
+  local lines = {}
+
+  for line in ((sys.log(262144) or "") .. "\n"):gmatch("([^\n]*)\n") do lines[#lines + 1] = line end
+  if lines[#lines] == "" then lines[#lines] = nil end
+
+  log = n .. ".log"
+  local ok, why = use("/Kosmos/Libraries/regions.lua").write_string(b:path(log),
+                    table.concat(lines, "\n", math.max(1, #lines - 399)) .. "\n")
+  if not ok then return nil, "the log was not written: " .. tostring(why) end
+end
+
+local screen = fs.read("/Devices/screen")
+local got, why = b:add{
+  kind = a.kind, title = a.title, body = a.body, about = a.about, soon = a.soon,
+  machine = use("/Kosmos/Libraries/hardware.lua").name(sys.info() or {}),
+  version = (sys.build() or {}).version,
+  screen = type(screen) == "table" and screen.width and (screen.width .. "x" .. screen.height) or nil,
+  pictures = table.concat(names, " "), log = log,
+}
+
+if not got then return nil, why end
+if got ~= n then print(("backlog: #%d written with its files named for #%d"):format(got, n)) end
+return { number = got, written = b.store.now(), pictures = #names, log = log ~= nil }
+]]
+
+-- A pasted picture, already a PNG, kept in /Temporary until Add copies it.
+local PUT = [[
+local a = ...
+local ok, why = use("/Kosmos/Libraries/regions.lua").write_string(a.path, a.bytes)
+if not ok then return nil, why end
+return a.path
+]]
+
 --------------------------------------------------------------------------
 -- What the window knows.
 --------------------------------------------------------------------------
@@ -269,7 +388,7 @@ end
 -- The window and its views.
 --------------------------------------------------------------------------
 
-local win, err = ui.window{ title = "Backlog", w = W, h = H, x = 100, y = 60, header = true }
+local win, err = ui.window{ title = "Backlog", w = W, h = H, x = 100, y = 60, header = true, drops = true }
 
 if not win then
   print("backlog: " .. tostring(err))
@@ -295,8 +414,7 @@ local side                  -- made below, once `refresh` exists
 
 local toggle = ui.iconbutton{ icon = "sidebar", name = "Sidebar" }
 local search = ui.field{ w = 200, text = "", hint = "Search", icon = "search", name = "Search" }
--- New Item opens the sheet, which arrives with B4.
-local new_item = ui.button{ text = "New Item", icon = "plus", go = true, disabled = true }
+local new_item = ui.button{ text = "New Item", icon = "plus", go = true }
 local dots_items
 local dots = ui.dots(function() return dots_items() end)
 local header = ui.header{ x = SIDE, y = 0, w = W - SIDE, title = "Open", sub = "", title_bar = true,
@@ -457,6 +575,7 @@ local function conversation(t)
 end
 
 local want_thumb             -- below: a thumbnail made on a later pass
+local open_sheet             -- below: the New Item sheet
 local said_thumbs = {}
 
 -- The kind's badge, the title, and kind, number, part, how soon and state.
@@ -624,8 +743,10 @@ function pane:draw(g)
   g:fill(0, 0, self.w, self.h, theme.window)
   self.spots = {}
 
+  self.empty_box = nil
+
   if not loading and count == 0 then
-    ui.empty(g, 0, 0, self.w, self.h, "No items yet")
+    self.empty_box = ui.empty(g, 0, 0, self.w, self.h, "No items yet", "New Item\u{2026}")
     return
   end
 
@@ -653,9 +774,17 @@ function pane:wheel(n)
   return true
 end
 
--- A thumbnail opens in Photo Viewer, the log in Text Editor.
+-- A thumbnail opens in Photo Viewer, the log in Text Editor; the empty
+-- state's button opens the New Item sheet.
 function pane:mouse(action, x, y)
   if action ~= "press" then return true end
+
+  local b = self.empty_box
+
+  if b and x >= b.x and x < b.x + b.w and y >= b.y and y < b.y + b.h then
+    open_sheet()
+    return true
+  end
 
   for _, s in ipairs(self.spots) do
     if x >= s.x and x < s.x + s.w and y >= s.y and y < s.y + s.h then
@@ -876,7 +1005,7 @@ local function folder_changed()
     end
 
     for n in pairs(items) do
-      if not here[n] then
+      if not here[n] and not items[n].pending then
         items[n], count = nil, count - 1
         print(("backlog: #%d gone"):format(n))
       end
@@ -955,17 +1084,567 @@ local function to_trash()
   end, "trash")
 end
 
+--------------------------------------------------------------------------
+-- The New Item sheet (B4): kind, title, text, About, How Soon, pictures,
+-- the log, and the facts. Add writes it on the worker, and its row is in
+-- the list at the press.
+--------------------------------------------------------------------------
+
+local SW = 740                         -- the sheet's width, as drawn
+local LABEL_R, CX = 114, 124           -- labels end at 114, controls start at 124
+local CW = SW - CX - 22
+local THUMB_SW, THUMB_SH = 96, 60      -- a recent capture
+local ABOUT_W = 210
+local SOON_WORDS = { "Later", "Soon", "Now" }
+local PLACES = { { "The desktop", "The desktop", line = "monitor" },
+                 { "The system", "The system", line = "cpu" },
+                 { "Other", "Other", line = "more" } }
+
+local sheet, confirm = nil, nil
+local form = nil              -- the sheet's controls and what it holds
+
+local function is_picture(path)
+  local l = tostring(path):lower()
+
+  return l:match("%.png$") or l:match("%.jpe?g$")
+end
+
+-- A capture's caption: the time today, Yesterday, else the short date.
+local function capture_words(stamp)
+  local day, t = day_of(stamp)
+  local now = day_of(today)
+
+  if not day then return nil end
+  if day == now then return t.hm end
+  if now and day == now - 1 then return "Yesterday" end
+  return short_date(stamp)
+end
+
+-- The machine, the version, the screen and the time, as one dim line.
+local function facts_line()
+  local f = form and form.facts
+
+  if not f then return "\u{2026}" end
+
+  local parts = {}
+
+  if f.machine then parts[#parts + 1] = f.machine end
+  if f.version then parts[#parts + 1] = "Kosmos " .. f.version end
+  if f.screen then parts[#parts + 1] = (f.screen:gsub("x", " \u{00d7} ")) end
+  parts[#parts + 1] = long_date(f.now)
+  return table.concat(parts, " \u{00b7} ")
+end
+
+-- A rectangle's edge in dashes, for Add Picture's box.
+local function dashed(g, x, y, w, h, ink)
+  for i = 0, w - 1, 7 do
+    g:fill(x + i, y, math.min(4, w - i), 1, ink)
+    g:fill(x + i, y + h - 1, math.min(4, w - i), 1, ink)
+  end
+
+  for i = 0, h - 1, 7 do
+    g:fill(x, y + i, 1, math.min(4, h - i), ink)
+    g:fill(x + w - 1, y + i, 1, math.min(4, h - i), ink)
+  end
+end
+
+local function attach(path, how)
+  if not form then return end
+
+  for _, p in ipairs(form.pictures) do
+    if p == path then return end
+  end
+
+  form.pictures[#form.pictures + 1] = path
+  print(("backlog: attached %s (%s)"):format(path, how))
+  win.dirty = true
+end
+
+local function detach(path)
+  for i, p in ipairs(form and form.pictures or {}) do
+    if p == path then
+      table.remove(form.pictures, i)
+      print("backlog: took off " .. path)
+      win.dirty = true
+      return
+    end
+  end
+end
+
+-- Add Picture…: the Open window, at the captures when there are any.
+local function choose_picture()
+  local chooser = use("/Kosmos/Libraries/panel.lua").open{
+    start = form and form.captures and "/Home/Captures" or "/Home", title = "Add a picture",
+    filter = is_picture,
+    on_choose = function(path) attach(path, "chosen") end,
+  }
+
+  if chooser then chooser:run() end
+end
+
 --
--- The three dots: every command. New Item, Edit, Add Note and Add Picture
--- are dimmed until the sheets that do them arrive (B4, B7).
+-- A picture from the clipboard: a grey frame at once, then encoded and
+-- kept in /Temporary by the worker, then attached. False when the
+-- clipboard holds no picture.
+--
+local function paste_picture()
+  if not form then return false end
+
+  local got = use("/Kosmos/Libraries/wmproto.lua").paste_into("picture")
+
+  if not got then return false end
+
+  local f = form
+
+  f.pending = f.pending + 1
+  win.dirty = true
+
+  win:soon(function()
+    local ok, png = pcall(gfx.encode_png, got.surface)
+
+    use("/Kosmos/Libraries/regions.lua").free(got.region)
+
+    if not ok then
+      f.pending = f.pending - 1
+      print("backlog: the pasted picture could not be kept: " .. tostring(png))
+      return
+    end
+
+    ask(PUT, { path = ("/Temporary/backlog-paste-%d.png"):format(sys.ticks()), bytes = png },
+        function(path, why)
+          f.pending = f.pending - 1
+          if path and form == f then attach(path, "pasted") end
+          if not path then print("backlog: the pasted picture could not be kept: " .. tostring(why)) end
+          win.dirty = true
+        end, "paste")
+  end)
+
+  return true
+end
+
+-- Whether anything was typed or attached, which closing would lose.
+local function typed()
+  return form ~= nil and (form.title.text:find("%S") ~= nil or form.text:content():find("%S") ~= nil
+                          or #form.pictures > 0)
+end
+
+-- What the sheet holds, to open it again as it was.
+local function draft_of()
+  local pictures = {}
+
+  for i, p in ipairs(form.pictures) do pictures[i] = p end
+
+  return { kind = form.kind, title = form.title.text, body = form.text:content(),
+           about = form.about.value, soon = backlog.SOON[form.soon.on], pictures = pictures,
+           log = form.log.checked }
+end
+
+local function close_sheet(how)
+  if confirm then confirm:close() end
+  confirm = nil
+  if not sheet then return end
+
+  sheet:close()
+  sheet, form = nil, nil
+  print("backlog: new item sheet closed, " .. how)
+  win:focus_on(list)
+  win.dirty = true
+end
+
+local function keep_editing()
+  if confirm then confirm:close() end
+  confirm = nil
+  if form then win:focus_on(form.title) end
+  print("backlog: kept editing")
+end
+
+-- Escape or Cancel with something typed: asked before it is thrown away.
+local function ask_throw()
+  if confirm then return end
+
+  local c = ui.sheet{ title = "Throw away this item?", sub = "What you wrote is not kept.", w = 420 }
+
+  c:foot{ { "Keep Editing", keep_editing, true },
+          { "Throw Away", function() close_sheet("thrown away") end, stop = true } }
+  confirm = c
+  win:add(c)
+
+  local at = {}
+
+  for _, b in ipairs(c.panel.children or {}) do
+    local which = b.text == "Throw Away" and "throw" or b.text == "Keep Editing" and "keep"
+
+    if which then
+      at[#at + 1] = ("%s %d,%d"):format(which, c.panel.x + b.x + b.w // 2, c.panel.y + b.y + b.h // 2)
+      if which == "keep" then win:focus_on(b) end
+    end
+  end
+
+  print("backlog: asking before throwing away the new item; " .. table.concat(at, " "))
+end
+
+local function cancel()
+  if typed() then ask_throw() else close_sheet("cancelled") end
+end
+
+--
+-- Add: the sheet closes at the press and the row is in the list from what
+-- the window knows, under the number after the highest it has. The worker
+-- copies the pictures, writes the log and the item, and the folder's pulse
+-- reads it back. If it is refused, the sheet opens again as it was.
+-- `after`, when given, is called once the item is written.
+--
+local function add(after)
+  if not form then return end
+
+  local title = form.title.text:match("^%s*(.-)%s*$")
+
+  if title == "" then
+    win:focus_on(form.title)
+    return
+  end
+
+  local draft = draft_of()
+  local body = (draft.body:gsub("%s+$", ""))
+  local n = 1
+
+  for k in pairs(items) do
+    if k >= n then n = k + 1 end
+  end
+
+  local e = { number = n, kind = draft.kind, title = title, about = draft.about, soon = draft.soon,
+              written = today, state = "new", changed = today, pictures = #draft.pictures,
+              answered = "", read = "", stamp = "", pending = true,
+              words = table.concat({ title, draft.about, body }, "\n"):lower() }
+
+  close_sheet("added")
+  if not items[n] then count = count + 1 end
+  items[n] = e
+
+  if query ~= "" then query, search.text, search.caret, search.anchor = "", "", 1, nil end
+  if not fits(e) then choice, side.selected = "open", "open" end
+
+  choose(n)
+  refresh()
+  print(("backlog: adding #%d, %s, %d pictures, log %s"):format(n, draft.kind, #draft.pictures,
+        draft.log and "on" or "off"))
+
+  ask(ADD, { kind = draft.kind, title = title, body = body, about = draft.about, soon = draft.soon,
+             pictures = draft.pictures, log = draft.log }, function(got, why)
+    e.pending = nil
+
+    if got and got.number == n then
+      e.written, e.changed = got.written or e.written, got.written or e.changed
+      print(("backlog: added #%d, %d pictures, %s"):format(n, got.pictures,
+            got.log and "the log attached" or "no log"))
+      win.dirty = true
+      if after then after() end
+      return
+    end
+
+    if items[n] == e then items[n], count = nil, count - 1 end
+
+    if got then
+      -- Written under another number: the folder's pulse brings that one.
+      print(("backlog: added as #%d, not #%d"):format(got.number, n))
+      refresh()
+      if after then after() end
+      return
+    end
+
+    print("backlog: not added: " .. tostring(why))
+    refresh()
+    open_sheet(draft)
+  end, "add")
+end
+
+--
+-- The sheet, as `docs/backlog.html` draws it: labels right-aligned in a
+-- column of 92, the controls beside them, the pictures, the log's tick,
+-- the facts under a rule, and Cancel and Add Item. `draft` fills it again.
+--
+function open_sheet(draft)
+  if sheet then
+    win:focus_on(form.title)
+    return
+  end
+
+  draft = draft or {}
+
+  local small = ui.type("small")
+  local y_kind, y_title, y_text, y_about, y_pics = 52, 93, 134, 228, 269
+  local y_sub = y_pics + THUMB_H + 4
+  local y_log = y_sub + gfx.height(small) + 8
+  local y_rule = y_log + 24 + 12
+  local y_facts = y_rule + 10
+  local y_buttons = y_facts + gfx.height(small) + 14
+  local s = ui.sheet{ title = "New Item", w = SW, h = y_buttons + 31 + 16 }
+  local kind = draft.kind or "bug"
+  local names, icons, inks, on = {}, {}, {}, 1
+
+  for i, k in ipairs(backlog.KINDS) do
+    names[i], icons[i], inks[i] = backlog.KIND_NAMES[k], KIND[k].icon, kind_ink(k)
+    if k == kind then on = i end
+  end
+
+  local soon_on = 2
+
+  for i, w in ipairs(backlog.SOON) do
+    if w == draft.soon then soon_on = i end
+  end
+
+  local log_on = kind == "bug"
+
+  if draft.log ~= nil then log_on = draft.log end
+
+  local about_value = draft.about or "Other"
+  local about_choices = {}
+
+  for _, p in ipairs(PLACES) do about_choices[#about_choices + 1] = p end
+  if about_value ~= "Other" then table.insert(about_choices, 1, { about_value, about_value }) end
+
+  local f = {
+    kind = kind, pictures = draft.pictures or {}, pending = 0, recents = {}, said = {},
+    about_touched = draft.about ~= nil, log_touched = draft.log ~= nil,
+    kinds = ui.segments{ x = CX, y = y_kind, items = names, icons = icons, inks = inks, on = on, name = "Kind" },
+    title = ui.field{ x = CX, y = y_title, w = CW, text = draft.title or "", hint = "What it is, in a line",
+                      name = "Title" },
+    text = ui.editor{ x = CX, y = y_text, w = CW, h = 84, text = draft.body or "", gutter = false },
+    about = ui.dropdown{ x = CX, y = y_about, w = ABOUT_W, value = about_value, choices = about_choices,
+                         name = "About" },
+    soon = ui.segments{ x = CX + ABOUT_W + 18 + gfx.measure("How soon") + 18, y = y_about,
+                        items = SOON_WORDS, on = soon_on, name = "How Soon" },
+    strip = ui.view{ x = CX, y = y_pics - 8, w = CW, h = 8 + THUMB_H },
+    log = ui.checkbox{ x = CX, y = y_log, h = 24, text = "Attach the log's last 400 lines",
+                       checked = log_on, name = "Attach the Log" },
+    cancel = ui.button{ text = "Cancel", name = "Cancel" },
+    add = ui.button{ text = "Add Item", go = true, name = "Add Item" },
+  }
+
+  form, sheet = f, s
+
+  -- Escape is the sheet's, so the title field does not empty itself on it.
+  local field_key = f.title.key
+
+  function f.title:key(c)
+    if c == 27 then return false end
+    return field_key(self, c)
+  end
+
+  f.title.on_enter = function() win:focus_on(f.text) end
+  f.title.on_change = function()
+    f.add.disabled = f.title.text:find("%S") == nil
+    win.dirty = true
+  end
+  f.add.disabled = f.title.text:find("%S") == nil
+
+  f.kinds.on_change = function(_, i)
+    f.kind = backlog.KINDS[i]
+    if not f.log_touched then f.log.checked = f.kind == "bug" end
+    print(("backlog: kind %s, log %s"):format(f.kind, f.log.checked and "on" or "off"))
+    win.dirty = true
+  end
+  f.log.on_change = function(_, ticked)
+    f.log_touched = true
+    print("backlog: log " .. (ticked and "on" or "off"))
+  end
+  f.about.on_change = function() f.about_touched = true end
+
+  f.cancel.on_click = cancel
+  f.add.on_click = function() add() end
+  f.cancel:fit()
+  f.add:fit()
+  f.add.x, f.add.y = SW - 22 - f.add.w, y_buttons
+  f.cancel.x, f.cancel.y = f.add.x - 8 - f.cancel.w, y_buttons
+
+  -- The labels, the line under the pictures, the rule and the facts.
+  local panel_draw = s.panel.draw
+
+  function s.panel:draw(g)
+    panel_draw(self, g)
+
+    local fh = gfx.height()
+    local hint = #f.recents > 0 and "Drop a picture here or paste one. The dimmed ones are your latest captures."
+                 or "Drop a picture here or paste one."
+
+    local function label(words, y, middle)
+      g:text(LABEL_R - gfx.measure(words), middle and y + (31 - fh) // 2 or y + 6, words, theme.text_dim)
+    end
+
+    label("Kind", y_kind, true)
+    label("Title", y_title, true)
+    label("What happened", y_text)
+    label("About", y_about, true)
+    label("Pictures", y_pics - 2)
+    g:text(CX + ABOUT_W + 18, y_about + (31 - fh) // 2, "How soon", theme.text_dim)
+    g:text(CX, y_sub, ui.fitted(hint, CW, small), theme.text_dim, nil, small)
+    g:fill(22, y_rule, SW - 44, 1, theme.line_soft)
+    g:text(22, y_facts, ui.fitted(facts_line(), SW - 44, small), theme.text_dim, nil, small)
+  end
+
+  --
+  -- The pictures: each attached one with an × to take it off, a grey frame
+  -- for a paste on its way, the recent captures dimmed, and Add Picture….
+  --
+  local strip = f.strip
+
+  strip.focusable = true
+
+  function strip:draw(g)
+    local top, x = 8, 0
+    local room = self.w - THUMB_SW
+    local shown = {}
+
+    self.spots = {}
+
+    local function thumb(path, w, h)
+      local name = ("thumb:%dx%d:%s"):format(w, h, path)
+
+      if ready[name] then
+        g:lent(x, top, w, h, name, w, h)
+      else
+        g:fill_round(x, top, w, h, theme.line_soft, 6)
+        if ready[name] == nil then want_thumb(name) end
+      end
+
+      g:frame_round(x, top, w, h, theme.line_soft, 6)
+    end
+
+    for _, path in ipairs(f.pictures) do
+      shown[path] = true
+
+      if x + THUMB_W <= room then
+        local bx = x + THUMB_W - 13
+
+        thumb(path, THUMB_W, THUMB_H)
+        g:fill_round(bx, 1, 20, 20, theme.text, 20 // 2)
+        g:line_icon(bx + 2, 3, "close", theme.window, 15)
+        self.spots[#self.spots + 1] = { x = bx, y = 1, w = 20, h = 20, remove = path }
+        x = x + THUMB_W + 10
+      end
+    end
+
+    for _ = 1, f.pending do
+      if x + THUMB_W <= room then
+        g:fill_round(x, top, THUMB_W, THUMB_H, theme.line_soft, 6)
+        x = x + THUMB_W + 10
+      end
+    end
+
+    for i, r in ipairs(f.recents) do
+      if not shown[r.path] and x + THUMB_SW + 10 <= room then
+        thumb(r.path, THUMB_SW, THUMB_SH)
+        g:wash(x, top, THUMB_SW, THUMB_SH, (theme.raised & 0xffffff) | 0x60000000)
+        g:text(x, top + THUMB_SH + 4, ui.fitted(capture_words(r.when) or r.name, THUMB_SW, small),
+               theme.text_dim, nil, small)
+        self.spots[#self.spots + 1] = { x = x, y = top, w = THUMB_SW, h = THUMB_SH, recent = r.path }
+
+        if not f.said[r.path] then
+          f.said[r.path] = true
+          print(("backlog: sheet recent %d at %d,%d %s"):format(i, s.panel.x + self.x + x + THUMB_SW // 2,
+                s.panel.y + self.y + top + THUMB_SH // 2, r.path))
+        end
+
+        x = x + THUMB_SW + 10
+      end
+    end
+
+    x = math.min(x, room)
+    dashed(g, x, top, THUMB_SW, THUMB_SH, theme.line)
+    g:line_icon(x + (THUMB_SW - 15) // 2, top + 12, "pictures", theme.text_dim)
+
+    local words = "Add Picture\u{2026}"
+
+    g:text(x + (THUMB_SW - gfx.measure(words, small)) // 2, top + 33, words, theme.text_dim, nil, small)
+    self.spots[#self.spots + 1] = { x = x, y = top, w = THUMB_SW, h = THUMB_SH, choose = true }
+
+    if self.focused and self.keyed then g:frame_round(0, 0, self.w, self.h, theme.ring, 6) end
+  end
+
+  function strip:mouse(action, x, y)
+    if action ~= "press" then return true end
+
+    for _, spot in ipairs(self.spots or {}) do
+      if x >= spot.x and x < spot.x + spot.w and y >= spot.y and y < spot.y + spot.h then
+        if spot.remove then detach(spot.remove)
+        elseif spot.recent then attach(spot.recent, "recent")
+        else choose_picture() end
+        return true
+      end
+    end
+
+    return true
+  end
+
+  -- Control-V here takes a picture from the clipboard.
+  function strip:edit(kind_)
+    return kind_ == "paste" and paste_picture()
+  end
+
+  for _, v in ipairs({ f.kinds, f.title, f.text, f.about, f.soon, f.strip, f.log, f.cancel, f.add }) do
+    s:put(v)
+  end
+
+  win:add(s)
+  win:focus_on(f.title)
+
+  local function at(v, dx)
+    return ("%d,%d"):format(s.panel.x + v.x + (dx or v.w // 2), s.panel.y + v.y + v.h // 2)
+  end
+
+  local spots = {}
+
+  for i, k in ipairs(backlog.KINDS) do
+    local sx, w = f.kinds:segment(i)
+    spots[#spots + 1] = "kind:" .. k .. " " .. at(f.kinds, sx + w // 2)
+  end
+
+  print(("backlog: new item sheet at %d,%d; %s title %s text %s log %s cancel %s add %s"):format(
+        s.panel.x, s.panel.y, table.concat(spots, " "), at(f.title), at(f.text), at(f.log, 9),
+        at(f.cancel), at(f.add)))
+
+  ask(SHEET, nil, function(got, why)
+    if form ~= f then return end
+
+    if not got then
+      print("backlog: the sheet's facts could not be read: " .. tostring(why))
+      return
+    end
+
+    today = got.now or today
+    f.facts, f.recents, f.captures = got, got.recents or {}, got.captures
+
+    local choices = {}
+
+    for _, a in ipairs(got.apps or {}) do choices[#choices + 1] = { a.title, a.title, icon = a.icon } end
+    for _, p in ipairs(PLACES) do choices[#choices + 1] = p end
+
+    f.about.choices = choices
+    if not f.about_touched then f.about.value = got.about or "Other" end
+
+    print(("backlog: sheet ready, about %s, %d recent captures, %d applications"):format(
+          f.about.value, #f.recents, #(got.apps or {})))
+    win.dirty = true
+  end, "sheet")
+end
+
+-- The ⋮ tile: a new item, with the Open window over it for its picture.
+local function add_picture()
+  open_sheet()
+  choose_picture()
+end
+
+--
+-- The three dots: every command. Edit, Add Note and the chosen item's Add
+-- Picture are dimmed until the sheets that do them arrive (B7).
 --
 function dots_items()
   local e = chosen and items[chosen]
   local none = (e == nil) or nil
 
   return {
-    { tile = true, text = "New Item", line = "plus", disabled = true },
-    { tile = true, text = "Add Picture", line = "pictures", disabled = true },
+    { tile = true, text = "New Item", line = "plus", hint = "Ctrl N", on_choose = function() open_sheet() end },
+    { tile = true, text = "Add Picture", line = "pictures", on_choose = add_picture },
     { heading = true, text = "Item" },
     { text = "Edit\u{2026}", line = "compose", hint = "Return", disabled = true },
     { text = "Add Note\u{2026}", line = "comment", disabled = true },
@@ -986,6 +1665,7 @@ side = ui.sidebar{ x = 0, y = L.head + 8, w = SIDE - 1, h = H - L.head - 8, item
 
 side.items = side_items()
 toggle.on_click = toggle_side
+new_item.on_click = function() open_sheet() end
 
 list.on_select = function(_, e)
   if e then choose(e.number) end
@@ -998,15 +1678,60 @@ function search:on_change()
   said_filter(("search %q"):format(query))
 end
 
--- Control B the sidebar, Control F the search, Delete the chosen item.
+--
+-- Over the sheet: Escape is Cancel, Control-Return adds, and so does a
+-- Return nothing else took; the window's own keys do nothing behind it.
+-- Otherwise Control N a new item, Control B the sidebar, Control F the
+-- search, Delete the chosen item.
+--
 function win:on_key(c)
   local k = ui.keyparts(c)
+  local own = c == 2 or c == 6 or c == 14 or k == ui.DELETE or c == 127
 
+  if confirm then
+    if c == 27 or k == 13 or k == 10 then keep_editing() return true end
+    return own
+  end
+
+  if sheet then
+    if c == 27 then cancel() return true end
+    if k == 13 or k == 10 then add() return true end
+    return own
+  end
+
+  if c == 14 then open_sheet() return true end
   if c == 2 then toggle_side() return true end
   if c == 6 then win:focus_on(search) return true end
   if k == ui.DELETE or c == 127 then to_trash() return true end
   return false
 end
+
+-- A picture pasted, or dropped from Tracker, goes into the sheet.
+function win:on_edit(kind)
+  return sheet ~= nil and kind == "paste" and paste_picture()
+end
+
+function win:on_drop(kind, payload)
+  if not sheet or kind ~= "files" then return false end
+
+  local took = false
+
+  for path in tostring(payload):gmatch("[^\n]+") do
+    if is_picture(path) then
+      attach(path, "dropped")
+      took = true
+    end
+  end
+
+  return took
+end
+
+-- Closing the window with something in the sheet asks first; Save adds it.
+win:ask_before_closing{
+  changed = function() return sheet ~= nil and typed() end,
+  name = function() return "the new item" end,
+  save = function(after) add(after) end,
+}
 
 function win:on_resize(w, h)
   W, H = w, h

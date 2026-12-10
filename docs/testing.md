@@ -50500,3 +50500,22 @@ the first picture taken with `--pointer` too, and the check fails. A
 393-462 ms, written 5-10 ms (`screenshot.md` 2.8). The whole gate: 206
 suites; `x86-irc` and `x86-llmmon` failed once on a loaded Mac and passed
 alone, and `x86-llmmon` failed the same way that morning before S1.
+
+## 18.1239 Kosmos Backlog's New Item sheet, B4 (0.12.340)
+
+The sheet from `docs/backlog.html`, written in a lane and folded in: the
+kinds as segments with their icons, Title, What happened, About with every
+application's icon, How Soon, the pictures with the latest captures
+dimmed, the log's tick following the kind, the machine's facts, Cancel
+and Add Item. Add writes through `backlog.lua` on the window's worker and
+the row is in the list at the press. The kit grew icons in `ui.segments`
+and `ui.dropdown` for it. `x86-backlog` adds: a capture attached and the
+item added, the capture then deleted, and `301-1.png` read back byte for
+byte; a Fix with no `301.log`; Escape asking before anything typed is
+thrown away. Control, `--with-log`: the item left a Bug, and the no-log
+check fails. Beside the page, the first build drew no icons in the kinds
+and no × on a picture: both asked for line icons at 14 and 12 pixels,
+which are not made; 15 is. The whole gate: 198 suites; `x86-photos` and
+`x86-bluetooth` failed once on a loaded Mac and passed alone, and
+`x86-film-load` as before. The text box is the kit's editor, monospace
+and unwrapped, until the kit has a wrapping one.

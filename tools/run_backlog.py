@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
-"""Kosmos Backlog's window, B3 (`docs/backlog.md` Part 6, `docs/backlog.html`).
+"""Kosmos Backlog's window, B3 and B4 (`docs/backlog.md` Part 6, `docs/backlog.html`).
 
 300 made-up items in /Home/Backlog: a Bug Claude has answered Built, with
 a picture, a log and a note of Diego's; a New App with a Question; a Fix
@@ -14,14 +14,26 @@ on the screen. Then `report answer` over Telnet makes #4 Built while the
 window is open, and the row changes with no press: the folder's pulse.
 The window manager's lines for a window that waits name no Backlog.
 
-The window is kept as `build/backlog/window.png`, to be put beside its
-page.
+B4, a new item: a capture is put in /Home/Captures, Control N opens the
+New Item sheet, the kind is made Fix with the arrows (which turns the log's
+tick off), the title and the text are typed, Return in the title going to
+the text, the capture is pressed among the recent ones, and Control Return
+adds. The row is #301 at once; the file read back over Telnet has the kind,
+the title, the text and the picture's name and no log; the capture is
+deleted, and #301's own copy is the same bytes and its thumbnail is the
+capture's colour on the screen. Then a sheet with a title typed asks before
+Escape throws it away, Escape again keeps editing, and Throw Away writes
+nothing.
 
-**Control**, `--elsewhere`: the answer is written into a copy of #4 in
+The window is kept as `build/backlog/window.png` and the sheet as
+`build/backlog/sheet.png`, to be put beside the page.
+
+**Controls**: `--elsewhere`: the answer is written into a copy of #4 in
 another folder, so the window's folder never changes and the pulse check
-must fail.
+must fail. `--with-log`: the new item is left a Bug, whose log tick is on,
+so #301.log is written and the check that no log is written must fail.
 
-Usage: run_backlog.py IMAGE [--elsewhere]
+Usage: run_backlog.py IMAGE [--elsewhere | --with-log]
 """
 
 import os
@@ -40,6 +52,11 @@ FOLDER = "/Home/Backlog"
 ITEMS = 300
 KINDS = ["bug", "fix", "feature", "app", "idea", "design"]
 TEAL = (0x20, 0xc0, 0xa0)
+ORANGE = (0xf0, 0x80, 0x20)
+CAPTURE = "/Home/Captures/screenshot-2026-12-10-120000.png"
+TITLE, TEXT = "a word cut short", "the last letter is missing"
+KEY_NAMES = {" ": "spc", ".": "dot", ",": "comma", "-": "minus"}
+NO_LOG = "was written with the log's tick off"
 
 # The fixtures, written on the machine by one script rather than 300 puts.
 MAKE = r'''
@@ -156,6 +173,7 @@ def main():
     image = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") \
         else "build/x86_64/kosmos.elf"
     elsewhere = "--elsewhere" in sys.argv
+    with_log = "--with-log" in sys.argv
     fails, said = [], {}
 
     def check(ok, what):
@@ -229,6 +247,21 @@ def main():
             time.sleep(0.2)
             guest.mouse_button(False)
 
+        def type_text(text):
+            for ch in text:
+                guest.sendkey(KEY_NAMES.get(ch, ch))
+
+        def place(line, name):
+            m_ = re.search(r"\b" + re.escape(name) + r" (\d+),(\d+)", line or "")
+            return (int(m_.group(1)), int(m_.group(2))) if m_ else None
+
+        def keep_window(name):
+            import kosmos_vnc as V                              # noqa: E402
+            w_, h_, rgb = R.parse_ppm(guest.screendump())
+            rows = [rgb[(y * w_ + wx) * 3:(y * w_ + wx + ww) * 3] for y in range(wy, min(h_, wy + wh))]
+            os.makedirs(os.path.join(ROOT, "build", "backlog"), exist_ok=True)
+            V.png(os.path.join(ROOT, "build", "backlog", name), ww, len(rows), b"".join(rows))
+
         # Waiting for Me: the Question and the Built, the newest first.
         m = len(guest.seen)
         click(*spot("waiting"))
@@ -258,11 +291,7 @@ def main():
             check(near(pixel, TEAL, 6), "the thumbnail's middle is %r, not the picture's %r" % (pixel, TEAL))
 
         # The window as it stands, to be put beside its page.
-        import kosmos_vnc as V                                  # noqa: E402
-        w_, h_, rgb = R.parse_ppm(guest.screendump())
-        rows = [rgb[(y * w_ + wx) * 3:(y * w_ + wx + ww) * 3] for y in range(wy, min(h_, wy + wh))]
-        os.makedirs(os.path.join(ROOT, "build", "backlog"), exist_ok=True)
-        V.png(os.path.join(ROOT, "build", "backlog", "window.png"), ww, len(rows), b"".join(rows))
+        keep_window("window.png")
 
         # Claude answers #4 while the window is open: its row changes by itself.
         m = len(guest.seen)
@@ -279,6 +308,96 @@ def main():
         recount = wait("backlog: counts ", m, 5)
         check(recount is not None and " waiting=3 " in recount,
               "after #4 was Built, Waiting for Me does not count three: %r" % recount)
+
+        # B4: a new item, written in the sheet.
+        new = ITEMS + 1
+        capture = png(320, 200, ORANGE)
+        s.run("mkdir /Home/Captures")
+        s.put(capture, CAPTURE)
+
+        m = len(guest.seen)
+        guest.sendkey("ctrl-n")
+        check(wait("backlog: new item sheet at ", m, 15) is not None, "Control N did not open the New Item sheet")
+        check(wait("backlog: sheet ready, ", m, 20) is not None, "the sheet's facts were never read")
+
+        if not with_log:
+            guest.sendkey("shift-tab")
+            guest.sendkey("right")
+            check(wait("backlog: kind fix, log off", m, 10) is not None,
+                  "the arrow on Kind did not make it Fix with the log's tick off")
+            guest.sendkey("tab")
+
+        type_text(TITLE)
+        guest.sendkey("ret")
+        type_text(TEXT)
+
+        recent = None
+        deadline = time.monotonic() + 15
+        while recent is None and time.monotonic() < deadline:
+            guest._read_available()
+            for line in guest.seen[m:].splitlines():
+                line = line.rstrip("\r")
+                if line.startswith("backlog: sheet recent ") and line.endswith(" " + CAPTURE):
+                    recent = place(line, "at")
+            time.sleep(0.1)
+        check(recent is not None, "the capture was not among the sheet's recent ones")
+        if recent:
+            click(*recent)
+            check(wait("backlog: attached %s (recent)" % CAPTURE, m, 10) is not None,
+                  "pressing the recent capture did not attach it")
+        keep_window("sheet.png")
+
+        guest.sendkey("ctrl-ret")
+        check(wait("backlog: adding #%d, %s, 1 pictures" % (new, "bug" if with_log else "fix"), m, 10)
+              is not None, "Control Return did not add #%d with its picture at the press" % new)
+        added = wait("backlog: added #%d, " % new, m, 30)
+        check(added is not None, "#%d was not written" % new)
+        check(wait("backlog: showing #%d" % new, m, 20) is not None, "the new row was not chosen in the list")
+
+        thumb = wait("backlog: thumbnail %d-1.png at " % new, m, 20)
+        s.run("rm " + CAPTURE)
+        item = s.get("%s/%d.md" % (FOLDER, new)).decode(errors="replace")
+        said["new_item"] = item
+        check(("kind: %s\n" % ("bug" if with_log else "fix")) in item, "#%d's kind is wrong: %r" % (new, item))
+        check("title: %s\n" % TITLE in item, "#%d's title is not what was typed: %r" % (new, item))
+        check("\n%s\n" % TEXT in item, "#%d's text is not what was typed: %r" % (new, item))
+        check("pictures: %d-1.png\n" % new in item, "#%d does not name its picture: %r" % (new, item))
+        check(s.get("%s/%d-1.png" % (FOLDER, new)) == capture,
+              "#%d-1.png is not a copy of the capture, byte for byte" % new)
+        listing = s.run("ls " + FOLDER).decode(errors="replace")
+        check("log:" not in item and ("%d.log" % new) not in listing, "#%d.log %s" % (new, NO_LOG))
+
+        check(thumb is not None, "#%d's picture was not drawn as a thumbnail" % new)
+        if thumb:
+            tx, ty = (int(v) for v in re.search(r"at (\d+),(\d+)", thumb).groups())
+            time.sleep(0.5)
+            _, _, at = R.pixel_reader(guest.screendump())
+            pixel = at(wx + tx + 75, wy + ty + 47)
+            said["new_thumbnail"] = pixel
+            check(near(pixel, ORANGE, 6), "with the capture deleted, #%d's thumbnail is %r, not %r"
+                                          % (new, pixel, ORANGE))
+
+        # Escape with a title typed asks; Escape again keeps it; Throw Away writes nothing.
+        m = len(guest.seen)
+        guest.sendkey("ctrl-n")
+        check(wait("backlog: new item sheet at ", m, 15) is not None, "Control N did not open the sheet again")
+        type_text("x")
+        guest.sendkey("esc")
+        asked = wait("backlog: asking before throwing away the new item", m, 10)
+        check(asked is not None, "Escape with a title typed closed the sheet without asking")
+        m = len(guest.seen)
+        guest.sendkey("esc")
+        check(wait("backlog: kept editing", m, 10) is not None, "Escape on the question did not keep editing")
+        guest.sendkey("esc")
+        asked = wait("backlog: asking before throwing away the new item", m, 10)
+        throw = place(asked, "throw")
+        check(throw is not None, "the question said nowhere for Throw Away: %r" % asked)
+        if throw:
+            click(*throw)
+            check(wait("backlog: new item sheet closed, thrown away", m, 10) is not None,
+                  "Throw Away did not close the sheet")
+        listing = s.run("ls " + FOLDER).decode(errors="replace")
+        check(("%d.md" % (new + 1)) not in listing, "a thrown-away item was written as #%d" % (new + 1))
         s.close()
 
         # The gate's lines for a window that waits (`nowait.md`), for this one.
@@ -301,6 +420,14 @@ def main():
         print("backlog: control --elsewhere passed, and a control must fail")
         return 1
 
+    if with_log:
+        bit = [f for f in fails if NO_LOG in f]
+        if bit:
+            print("backlog: control --with-log failed as it must: %s" % bit[0])
+            return 0
+        print("backlog: control --with-log did not fail on the log, and it must: %r" % fails)
+        return 1
+
     if fails:
         for f in fails:
             print("FAIL: " + f)
@@ -310,7 +437,8 @@ def main():
 
     print("PASS: backlog - %d items read on the worker, the first rows painted at %s of them in %s ms, "
           "the counts, Waiting for Me, a search, a conversation in order, a thumbnail on the screen, "
-          "and an answer arriving by the folder's pulse" % (ITEMS, said.get("painted_at"), said.get("read_ms")))
+          "an answer arriving by the folder's pulse, and a new item written in the sheet with a copied "
+          "picture and no log, its row there at the press" % (ITEMS, said.get("painted_at"), said.get("read_ms")))
     return 0
 
 

@@ -2512,6 +2512,21 @@ function ui.dropdown(spec)
   --
   local PAD, GAP, CHEV = 9, 7, 11
 
+  --
+  -- A choice may carry a picture before its words: `icon`, an application's
+  -- icon by name, or `line`, a line icon in `ink` (`docs/backlog.html`'s
+  -- About). The menu shows the same.
+  --
+  local ICON, ICON_GAP = 16, 8
+
+  local function any_icon(self)
+    for _, c in ipairs(self.choices) do
+      if c.icon or c.line then return true end
+    end
+
+    return false
+  end
+
   function v:fit()
     local widest = 0
 
@@ -2519,6 +2534,8 @@ function ui.dropdown(spec)
       local w = gfx.measure(tostring(c[2]))
       if w > widest then widest = w end
     end
+
+    if any_icon(self) then widest = widest + ICON + ICON_GAP end
 
     if not self.fixed_width then
       self.w = 1 + PAD + widest + GAP + CHEV + PAD + 1
@@ -2544,7 +2561,20 @@ function ui.dropdown(spec)
     g:frame_round(0, 0, self.w, self.h,
                   self.focused and self.keyed and theme.ring or theme.line_soft, 7)
 
-    g:text(1 + PAD, centred(self.h), self:shown(), theme.text)
+    local tx = 1 + PAD
+
+    for _, c in ipairs(self.choices) do
+      if c[1] == self.value and (c.icon or c.line) then
+        if c.icon then
+          g:icon(tx, (self.h - ICON) // 2, c.icon .. ".png", ICON)
+        else
+          g:line_icon(tx, (self.h - ICON) // 2, c.line, c.ink or theme.text_dim, ICON)
+        end
+        tx = tx + ICON + ICON_GAP
+      end
+    end
+
+    g:text(tx, centred(self.h), self:shown(), theme.text)
 
     --
     -- The chevron, as the button's (`chevron` above it).
@@ -2601,6 +2631,8 @@ function ui.dropdown(spec)
 
       items[#items + 1] = {
         text = tostring(name),
+        icon = c.icon,
+        line = c.line,
         mark = (value == self.value),
         on_choose = function()
           self.value = value
@@ -3746,24 +3778,42 @@ local L = ui.layout
 -- `on` is a field: set it and the next paint says so. A click on the one
 -- already chosen changes nothing and says nothing.
 --
+-- `icons` puts a line icon before each word, as Backlog's kinds have them
+-- (`docs/backlog.html`); `inks` colours the chosen one's icon.
+--
+--   ui.segments{ items = { "Bug", "Fix" }, icons = { "debug", "fix" },
+--                inks = { 0xffd6453d, 0xffc77a14 } }
+--
 function ui.segments(spec)
   local v = ui.view(spec)
   v.control = v.control or "segments"     -- published by name (`window:controls`)
-  local PAD = 11
+  local PAD, ICON, ICON_GAP = 11, 15, 6
 
   v.items = v.items or {}
   v.on = v.on or 1
   v.h = v.h > 0 and v.h or BUTTON
   v.focusable = true
 
+  local function iconed(i) return v.icons and v.icons[i] end
+
   local function widths()
     local out = {}
 
     for i, word in ipairs(v.items) do
-      out[i] = gfx.measure(tostring(word)) + 2 * PAD
+      out[i] = gfx.measure(tostring(word)) + 2 * PAD + (iconed(i) and ICON + ICON_GAP or 0)
     end
 
     return out
+  end
+
+  -- Where segment `i` is: its left edge and width, for whoever drives it.
+  function v:segment(i)
+    local x = 1
+
+    for n, w in ipairs(widths()) do
+      if n == i then return x, w end
+      x = x + w
+    end
   end
 
   function v:fit()
@@ -3800,8 +3850,17 @@ function ui.segments(spec)
 
       if i > 1 then g:fill(x, 1, 1, self.h - 2, theme.line_soft) end
 
-      g:text(x + (w - gfx.measure(tostring(word))) // 2, centred(self.h),
-             tostring(word), (i == self.on) and theme.text or theme.text_dim)
+      local ink = (i == self.on) and theme.text or theme.text_dim
+      local icon = iconed(i)
+      local tx = x + (w - gfx.measure(tostring(word)) - (icon and ICON + ICON_GAP or 0)) // 2
+
+      if icon then
+        g:line_icon(tx, (self.h - ICON) // 2, icon,
+                    (i == self.on and self.inks and self.inks[i]) or ink, ICON)
+        tx = tx + ICON + ICON_GAP
+      end
+
+      g:text(tx, centred(self.h), tostring(word), ink)
       x = x + w
     end
 
