@@ -52,8 +52,11 @@ for _, it in ipairs(settings.ITEMS) do
 end
 
 for _, c in ipairs(settings.CATEGORIES) do
-  -- File types' rows are the applications' (`filetypes.page`), not ITEMS.
-  check(c.from_applications or #settings.groups(c.id) > 0,
+  check(not (c.program and #settings.groups(c.id) > 0),
+        ("category %q opens a program and also has settings nobody sees"):format(c.id))
+  -- File types' rows are the applications' (`filetypes.page`), not ITEMS,
+  -- and a category with a program opens it instead of a page.
+  check(c.from_applications or c.program or #settings.groups(c.id) > 0,
         ("category %q has no settings in it, so the sidebar would show an "
          .. "empty page"):format(c.id))
 end

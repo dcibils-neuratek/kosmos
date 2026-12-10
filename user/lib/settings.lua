@@ -80,7 +80,11 @@ settings.CATEGORIES = {
   --
   { id = "lock",       name = "Lock",        icon = "secure" },
   { id = "power",      name = "Power",       icon = "power", gap_after = true },
-  { id = "network",    name = "Network",     icon = "network" },
+  --
+  -- **Network** is the Network application, opened from here: it is the one
+  -- place a network is changed (`roadmap.md`, *one place for networks*).
+  --
+  { id = "network",    name = "Network",     icon = "network", program = "network" },
   { id = "keyboard",   name = "Keyboard",    icon = "keyboard" },
   { id = "mouse",      name = "Mouse",       icon = "mouse" },
   { id = "startup",    name = "Startup",     icon = "startup" },
@@ -505,17 +509,6 @@ settings.ITEMS = {
         note = "Saved passwords stay locked; files are kept",
         kind = "value", value = "" },
 
-  ------------------------------------------------------------------ network
-  item{ category = "network", group = "Connection",
-        label = "Card", kind = "fact", fact = "net_card" },
-  item{ category = "network", group = "Connection",
-        label = "Address", kind = "fact", fact = "net_address" },
-  item{ category = "network", group = "Connection",
-        label = "Gateway", kind = "fact", fact = "net_gateway" },
-  item{ category = "network", group = "Connection",
-        label = "Set addresses by hand",
-        kind = "open", program = "network" },
-
   ----------------------------------------------------------------- keyboard
   item{ category = "keyboard", group = "Super key",
         label = "Pressed alone", kind = "choice",
@@ -612,7 +605,7 @@ settings.ITEMS = {
         label = "Network", kind = "rows", rows = "network" },
   item{ category = "system", group = "Network",
         label = "", kind = "buttons",
-        buttons = { { "Network Settings…", page = "network" } } },
+        buttons = { { "Network…", program = "network" } } },
 
   item{ category = "system", group = "Devices",
         label = "Devices", kind = "rows", rows = "devices" },

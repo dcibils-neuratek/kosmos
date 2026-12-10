@@ -511,3 +511,18 @@ With no word, `diskfs` now looks for it:
 `/Sandboxes` and `/Models` are found the same way by their own folders,
 from partitions only, and never formatted unasked. The word still wins
 when it is given, for the suites and for a machine with two homes.
+
+**The wait, measured against what it costs.** The first build of this,
+the same day, waited for a stick on every machine whose kernel disk was
+not a home: `diskfs` gave a USB stick twenty seconds to appear, as it
+did when `opt/kosmos/home=usb` said one would. A machine with no disk at
+all, which is most of the suites' machines and an M700 with its stick
+out, then booted twenty seconds late, and `x86-core` and `x86-storage`
+ran past their time. It was set aside rather than committed.
+
+So without a word there is no wait. The USB driver brings up every port
+before it answers anyone (`xhci_server`'s `bring_up`), TEST UNIT READY and
+its retries included, so by the time `diskfs`'s first question is
+answered every stick that was in at boot is a unit or has failed. A home
+stick is in at boot. `diskfs` therefore looks once. The twenty seconds
+stay for a boot word that names a stick, which says one is coming.

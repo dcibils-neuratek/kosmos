@@ -152,7 +152,7 @@ local function wanted()
   local a = (tostring(args or "")):match("^%s*(%S*)")
 
   for _, c in ipairs(settings.CATEGORIES) do
-    if c.id == a then return c.id end
+    if c.id == a and not c.program then return c.id end
   end
 
   return settings.CATEGORIES[1].id
@@ -290,9 +290,18 @@ end
 
 local items = {}
 
+local opens = {}       -- a category that is an application, by id
+
 for _, c in ipairs(settings.CATEGORIES) do
   items[#items + 1] = { id = c.id, name = c.name, icon = c.icon }
   if c.gap_after then items[#items + 1] = { gap = true } end
+  opens[c.id] = c.program
+end
+
+-- Opens the application a category stands for, leaving the page as it was.
+local function open_category(id)
+  print("preferences: opened " .. opens[id])
+  fs.send("/Running/wm", { type = "launch", program = opens[id] })
 end
 
 --
@@ -304,6 +313,11 @@ side = ui.sidebar{
   x = 0, y = HEAD + 2, w = SIDE - 1, h = H - HEAD - 2,
   items = items, selected = showing,
   on_select = function(_, id)
+    if opens[id] then
+      open_category(id)
+      side.selected = showing
+      return
+    end
     showing, scroll = id, 0
     rebuild()
   end,
@@ -320,6 +334,7 @@ local MOST = { appearance = true, wallpaper = true, displays = true, sound = tru
 function dots_items()
   local function page_row(c)
     return { text = c.name, line = c.icon, mark = (showing == c.id), on_choose = function()
+      if c.program then return open_category(c.id) end
       showing, scroll = c.id, 0
       if side then side.selected = c.id end
       rebuild()
@@ -1685,22 +1700,6 @@ local function facts()
   out.now = clock.now() and ("%s · %s"):format(clock.date_string(clock.now()),
                                                 clock.time_string(clock.now()))
             or "No clock"
-
-  --
-  -- The card as the bus names it, and its address and gateway as the stack
-  -- says them - the same two questions `neofetch` asks, for the reason it
-  -- gives: a card the stack does not answer for is not "no card".
-  --
-  local driven = hardware.network(sys.bus())
-  local net = fs.net_info and fs.net_info("/Network") or nil
-
-  -- An address as a person writes it, or "none" for one not given yet.
-  local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
-  local card = net and net.card
-
-  out.net_card = driven[1] and driven[1].name or "No card found"
-  out.net_address = card and ipv4.given(net.address) and ipv4.text(net.address) or "none"
-  out.net_gateway = card and ipv4.given(net.gateway) and ipv4.text(net.gateway) or "none"
 
   return out
 end

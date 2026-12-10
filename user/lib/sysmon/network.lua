@@ -68,7 +68,7 @@ function M.new(spec)
   local bits = spec.bits or function() return false end
   local W = spec.w or M.WIDTH
 
-  local page = { name = "network", title = "Network", w = W }
+  local page = { name = "network", title = "Network traffic", w = W }
   local MAKER, MODEL, FACTS = M.card(S)
 
   page.maker, page.model, page.facts = MAKER, MODEL, FACTS

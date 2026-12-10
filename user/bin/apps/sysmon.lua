@@ -229,7 +229,7 @@ local function side_items()
   end
 
   if S.card then
-    items[#items + 1] = { id = "network", name = "Network", note = rate(S.net.rin + S.net.rout) }
+    items[#items + 1] = { id = "network", name = "Network traffic", note = rate(S.net.rin + S.net.rout) }
   end
 
   local heat = S.hot.heat

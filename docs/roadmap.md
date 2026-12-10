@@ -279,6 +279,30 @@ Control-click on a link never built.
   rolling checksum in zsync's shape, so the package server stays plain
   HTTP and the machine works out what it lacks. To be designed in
   `packages.md` and agreed.
+  **To fix - Wi-Fi requests the driver cannot keep up with** (found on the
+  T14, 10 December): `wifid: the radio's ring is full` with the RTL8192FU,
+  then joins that read as a wrong password, joined with no DHCP answer.
+  When the ring is full `wifid` drops the request, and a dropped join, key
+  or EAPOL frame fails the join. Holding the requests instead was tried and
+  is worse: after a driver stall the scan's stale tunes are replayed ahead
+  of the join, which times out (10 of 21 Intel checks failed against 3 for
+  dropping, with the simulated driver stalled 3 s). The fix is flow
+  control: the station's scan goes to the next channel only when the
+  driver has finished the tune it was given. Also seen the same day: the
+  network stack kept the Intel radio's wire while the station joined with
+  the dongle; the USB driver after the dongle was pulled out (trackpad
+  buttons stopped, 0.12.325's fix); and the AX201 not yet tried for a join
+  on the machine, though its firmware runs and its scan heard 45 networks.
+
+  **AGREED, 10 December - one place for networks** (Diego: "we have so
+  many places that have a \"network\" panel that is confusing"; yes to
+  every recommendation). The Network app is the one place a network is
+  changed. Preferences' Network page goes, and its entry in Preferences'
+  list opens the Network app. System Monitor's Network page is named
+  Network traffic. This Machine's Network section shows the adapter as
+  hardware, with no addresses. Quick settings and the Deskbar's Wi-Fi list
+  stay shortcuts whose "more" opens the Network app. To be built.
+
   **AGREED, 10 December - one image, no boot words** (Diego: "why we
   need to specify each driver at boot?", "this should be the normal way to
   boot", "so we have 1 generic image that works in t14, m700, macpro,

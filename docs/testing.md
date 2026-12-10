@@ -50438,3 +50438,16 @@ name after it asks DHCP again, keeping the address in use until the
 answer. `x86-wifi` grew a check: leave, join the same network, and DHCP
 asked again with a lease. Control: with that branch off, it fails (1 of
 32).
+
+## 18.1235 One place for networks (0.12.336)
+
+Preferences' Network category opens the Network application instead of a
+page of its own (`program = "network"` in `settings.CATEGORIES`). Its card,
+address and gateway rows are gone, and the System page's button reads
+Network… and opens the same application. System Monitor's page is Network
+traffic. `tools/test_settings.lua` lets a category with a program have no
+rows, and refuses one that has both. Control: with `program` taken off,
+the empty Network category fails it again. The whole gate ran over
+0.12.333 to 0.12.336, 228 suites: `host` failed only on this check before
+it was changed, and `x86-film-load` failed once on a loaded Mac (its input
+ran dry one period in 779) and passed when run again.
