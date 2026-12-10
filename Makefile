@@ -7414,6 +7414,11 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_partition $(HOSTDIR)/tes
 	$(HOSTDIR)/lua tools/test_backlog.lua
 	@if $(HOSTDIR)/lua tools/test_backlog.lua trusting >/dev/null; then \
 	  echo "FAIL: test_backlog's control passed: the checks do not bite"; exit 1; fi
+	@# The marks' geometry (docs/backlog.md B6), and its control, an arrow's
+	@# head drawn along its shaft, which must fail.
+	$(HOSTDIR)/lua tools/test_annotate.lua
+	@if $(HOSTDIR)/lua tools/test_annotate.lua straight >/dev/null; then \
+	  echo "FAIL: test_annotate's control passed: the checks do not bite"; exit 1; fi
 	$(HOSTDIR)/lua tools/test_places.lua
 	@# Shares as a window shows them (docs/sharing.md N6): the Network
 	@# group, an address as typed, the status line, the gone-away banner.

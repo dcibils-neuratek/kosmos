@@ -628,6 +628,12 @@ Built then Still Broken, one with a key the library does not know.
   to the one after two; the picture kept is the marked one, and the
   capture in `/Home/Captures` is untouched.
 
+  *Built in 0.12.348*: `user/lib/annotate.lua` keeps the marks as a list
+  and draws them with gfx (`polyline` for Box, Arrow and Pen, `blur` over
+  a view for Hide); `annotate.sheet` is the window piece, and the strip's
+  Mark opens it. Done writes `<name>-marked.png` in `/Temporary/Backlog`
+  and puts it in the capture's place. `testing.md` 18.1247.
+
 - **B7 - answering back.** Works, Still Broken, the reply to a Question,
   Add Note, and the banner `report answer` posts. *Controls*: Works on an
   item that is not Built is not offered; a note written in the window

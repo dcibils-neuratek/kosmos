@@ -50649,3 +50649,21 @@ is read with `ls`. The gate: `x86-dock-2` expected a banner after three
 screenshots and now turns the thumbnail off first; `test_typescale`
 refused a radius of 8 (`theme.radius.control` now); `x86-queries`,
 `x86-display-4` and `x86-usb-3` failed under load and passed alone.
+
+## 18.1247 Backlog B6: marking a picture (0.12.348)
+
+`annotate.lua`, a list of marks drawn by gfx, and its sheet, opened by
+Mark on a picture in the New Item sheet. `test_annotate` on the Mac, 11
+checks: a box the same from either corner, the stroke 4 on 1920x1080, an
+arrow's head 10 back and 5 either side at 30 degrees, a pen's points
+thinned, Undo taking only the last mark. Its control draws the head along
+the shaft and fails two checks. `x86-backlog`'s second half, on Super+B's
+picture: a box, a hide and a pen line dragged in the sheet, the pen
+undone, Done. The kept picture is the capture's size; the box's top edge
+is red at 23 of 23 points; 3,526 points changed under the hide; none
+under the undone pen; none of the points away from the marks; and the
+capture's bytes are unchanged. Control `--keep-pen` leaves the pen and
+fails on 60 of 60 points. The first runs read the edges on one row and
+missed by the 2.7 picture pixels a pointer pixel spans at this scale, so
+the edge and the pen are read across a band of 17 rows; the control is
+what showed the pen check could not fail.

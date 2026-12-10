@@ -1122,6 +1122,7 @@ local PLACES = { { "The desktop", "The desktop", line = "monitor" },
                  { "Other", "Other", line = "more" } }
 
 local sheet, confirm = nil, nil
+local marking = nil           -- the Mark sheet, while it is open
 local form = nil              -- the sheet's controls and what it holds
 
 local function is_picture(path)
@@ -1190,6 +1191,58 @@ local function detach(path)
       return
     end
   end
+end
+
+-- Mark: the picture large in a sheet of its own. Done keeps a marked copy
+-- in its place, and the file it came from is left as it was.
+local function mark_picture(path)
+  if marking or not form then return end
+
+  local picture = use("/Kosmos/Libraries/pictures.lua").from(path)
+
+  if not picture then
+    print("backlog: could not read " .. path)
+    return
+  end
+
+  local function close_mark()
+    marking:close()
+    marking = nil
+    picture:free()
+    win.dirty = true
+  end
+
+  marking = use("/Kosmos/Libraries/annotate.lua").sheet{
+    win = win, picture = picture, say = print,
+    on_done = function(marked, n)
+      local folder = "/Temporary/Backlog"
+      local base = (path:match("([^/]+)$") or "picture"):gsub("%.%w+$", "")
+
+      files.make_folder(folder)
+
+      local out = files.join(folder, files.free_name(folder, base .. "-marked.png") or (base .. "-marked.png"))
+      local ok, why = fs.write(out, gfx.encode_png(marked))
+
+      marked:free()
+
+      if ok and form then
+        for i, p in ipairs(form.pictures) do
+          if p == path then form.pictures[i] = out end
+        end
+        print(("backlog: marked %s with %d marks, kept as %s"):format(path, n, out))
+      else
+        print("backlog: the marked picture was not written: " .. tostring(why))
+      end
+
+      close_mark()
+    end,
+    on_cancel = function()
+      print("backlog: marking cancelled")
+      close_mark()
+    end }
+
+  win:add(marking)
+  print("backlog: marking " .. path)
 end
 
 -- Add Picture…: the Open window, at the captures when there are any.
@@ -1569,6 +1622,21 @@ function open_sheet(draft)
         g:fill_round(bx, 1, 20, 20, theme.text, 20 // 2)
         g:line_icon(bx + 2, 3, "close", theme.window, 15)
         self.spots[#self.spots + 1] = { x = bx, y = 1, w = 20, h = 20, remove = path }
+
+        -- Mark, on the picture's bottom left.
+        local mw = 8 + 15 + 5 + gfx.measure("Mark", small) + 9
+        local mx, my = x + 6, top + THUMB_H - 6 - 22
+
+        g:fill_round(mx, my, mw, 22, theme.text, 22 // 2)
+        g:line_icon(mx + 8, my + 4, "markpen", theme.window, 15)
+        g:text(mx + 28, my + (22 - gfx.height(small)) // 2, "Mark", theme.window, nil, small)
+        self.spots[#self.spots + 1] = { x = mx, y = my, w = mw, h = 22, mark = path }
+
+        if not f.said["mark " .. path] then
+          f.said["mark " .. path] = true
+          print(("backlog: sheet picture %s, Mark %d,%d"):format(path, s.panel.x + self.x + mx + mw // 2,
+                s.panel.y + self.y + my + 11))
+        end
         x = x + THUMB_W + 10
       end
     end
@@ -1616,6 +1684,7 @@ function open_sheet(draft)
     for _, spot in ipairs(self.spots or {}) do
       if x >= spot.x and x < spot.x + spot.w and y >= spot.y and y < spot.y + spot.h then
         if spot.remove then detach(spot.remove)
+        elseif spot.mark then mark_picture(spot.mark)
         elseif spot.recent then attach(spot.recent, "recent")
         else choose_picture() end
         return true
@@ -1736,6 +1805,11 @@ end
 function win:on_key(c)
   local k = ui.keyparts(c)
   local own = c == 2 or c == 6 or c == 14 or k == ui.DELETE or c == 127
+
+  if marking then
+    marking:key(c)
+    return true
+  end
 
   if confirm then
     if c == 27 or k == 13 or k == 10 then keep_editing() return true end

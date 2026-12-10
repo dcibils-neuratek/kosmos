@@ -234,6 +234,11 @@ ICONS = {
     "record":     ("circle-dot", None),
     "timer":      ("timer", None),
     "options":    ("settings-2", None),
+    # Marking a picture (`docs/backlog.html`, annotate.lua).
+    "markbox":    ("square", None),
+    "markarrow":  ("move-up-right", None),
+    "markpen":    ("pen-line", None),
+    "markhide":   ("eye-off", None),
     "reply":      ("reply", None),
     "replyall":   ("reply-all", None),
     "forwardmail": ("forward", None),

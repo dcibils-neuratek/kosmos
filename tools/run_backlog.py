@@ -175,6 +175,7 @@ def main():
         else "build/x86_64/kosmos.elf"
     elsewhere = "--elsewhere" in sys.argv
     with_log = "--with-log" in sys.argv
+    keep_pen = "--keep-pen" in sys.argv     # the control: Undo never pressed
     fails, said = [], {}
 
     def check(ok, what):
@@ -446,6 +447,82 @@ def main():
             said["super_b_sheet"] = seen_sheet
             check(seen_sheet > 100, "the picture matched the screen with the sheet open too (%d points "
                                     "differ), so the comparison sees nothing" % seen_sheet)
+
+        # B6, marking the picture: a box, a hide and a pen line, the pen
+        # undone, then Done. The kept picture is red on the box's edge,
+        # blurred under the hide and as it was under the undone pen and
+        # everywhere else; the capture is untouched.
+        sheet_line = wait("backlog: sheet picture ", m, 15)
+        mark_at = place(sheet_line, "Mark")
+        check(mark_at is not None, "the attached picture said nowhere for Mark: %r" % sheet_line)
+        if shot and mark_at:
+            capture = shot.split()[1].rstrip(",")
+            original = s.get(capture)
+            m = len(guest.seen)
+            click(*mark_at)
+            opened = wait("annotate: sheet open, ", m, 20)
+            check(opened is not None, "Mark did not open the sheet")
+            g = re.search(r"the picture at (\d+),(\d+) (\d+)x(\d+) of (\d+)x(\d+)", opened or "")
+            if g:
+                ox, oy, dw_, dh_, pw_, ph_ = (int(v) for v in g.groups())
+                k = dw_ / pw_
+
+                def at_pic(px, py):
+                    return ox + round(px * k), oy + round(py * k)
+
+                def drag(points):
+                    x, y = at_pic(*points[0])
+                    guest.mouse_to(*R._to_tablet(wx + x, wy + y, width, height))
+                    time.sleep(0.3)
+                    guest.mouse_button(True)
+                    time.sleep(0.2)
+                    for p_ in points[1:]:
+                        x, y = at_pic(*p_)
+                        guest.mouse_to(*R._to_tablet(wx + x, wy + y, width, height))
+                        time.sleep(0.15)
+                    guest.mouse_button(False)
+                    time.sleep(0.4)
+
+                BOX, HIDE, PEN = (200, 200, 700, 500), (900, 300, 1300, 450), (300, 760, 900, 760)
+                drag([(BOX[0], BOX[1]), (450, 350), (BOX[2], BOX[3])])
+                check(wait("annotate: box 1 marks", m, 10) is not None, "the box was not kept")
+                click(*place(opened, "Hide"))
+                drag([(HIDE[0], HIDE[1]), (HIDE[2], HIDE[3])])
+                check(wait("annotate: hide 2 marks", m, 10) is not None, "the hide was not kept")
+                click(*place(opened, "Pen"))
+                drag([(PEN[0], PEN[1]), (500, PEN[1]), (700, PEN[1]), (PEN[2], PEN[3])])
+                check(wait("annotate: pen 3 marks", m, 10) is not None, "the pen line was not kept")
+                os.makedirs("build/backlog", exist_ok=True)
+                with open("build/backlog/mark.ppm", "wb") as f_:
+                    f_.write(guest.screendump())
+                if not keep_pen:
+                    click(*place(opened, "Undo"))
+                    check(wait("annotate: undone, 2 marks", m, 10) is not None, "Undo did not take the pen away")
+                click(*place(opened, "Done"))
+                kept = wait("backlog: marked ", m, 20)
+                check(kept is not None and ("with 3 marks" if keep_pen else "with 2 marks") in kept,
+                      "Done kept no marked picture: %r" % kept)
+                if kept:
+                    _, _, was = SA.read_png(original)
+                    mw_, mh_, now = SA.read_png(s.get(kept.rsplit(" kept as ", 1)[1]))
+                    red = sum(1 for x in range(BOX[0] + 20, BOX[2] - 20, 20)
+                              if any(c[0] > 200 and c[1] < 90 and c[2] < 80
+                                     for c in (now(x, y) for y in range(BOX[1] - 8, BOX[1] + 9))))
+                    hidden = sum(1 for y in range(HIDE[1] + 4, HIDE[3] - 4, 4)
+                                 for x in range(HIDE[0] + 4, HIDE[2] - 4, 4) if now(x, y) != was(x, y))
+                    pen = sum(1 for x in range(PEN[0], PEN[2], 10)
+                              if any(now(x, y) != was(x, y) for y in range(PEN[1] - 8, PEN[1] + 9)))
+                    inside = [(x, y) for y in range(0, mh_, 37) for x in range(0, mw_, 37)
+                              if not (BOX[0] - 12 <= x <= BOX[2] + 12 and BOX[1] - 12 <= y <= BOX[3] + 12)
+                              and not (HIDE[0] - 40 <= x <= HIDE[2] + 40 and HIDE[1] - 40 <= y <= HIDE[3] + 40)]
+                    away = sum(1 for x, y in inside if now(x, y) != was(x, y))
+                    said["marks"] = dict(red=red, hidden=hidden, pen=pen, away=away)
+                    check((mw_, mh_) == (pw_, ph_), "the marked picture is %dx%d" % (mw_, mh_))
+                    check(red >= 20, "the box's top edge is not red: %d of 23 points" % red)
+                    check(hidden >= 60, "the hide changed %d points under it" % hidden)
+                    check(pen == 0, "the undone pen line left %d points" % pen)
+                    check(away <= 2, "%d points away from the marks changed" % away)
+                    check(s.get(capture) == original, "the capture in /Home/Captures changed")
         s.close()
 
         # The gate's lines for a window that waits (`nowait.md`), for this one.
@@ -466,6 +543,14 @@ def main():
             print("backlog: control --elsewhere failed as it must: %s" % fails[0])
             return 0
         print("backlog: control --elsewhere passed, and a control must fail")
+        return 1
+
+    if keep_pen:
+        bit = [f for f in fails if "undone pen line" in f]
+        if bit:
+            print("backlog: control --keep-pen failed as it must: %s" % bit[0])
+            return 0
+        print("backlog: control --keep-pen did not fail on the pen, and it must: %r" % fails)
         return 1
 
     if with_log:
