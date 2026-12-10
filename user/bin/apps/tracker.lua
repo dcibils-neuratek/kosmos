@@ -1558,6 +1558,8 @@ function open_selected()
                   or ("could not open it: " .. tostring(why))
   elseif e.kind == "directory" then
     visit(path_of(e))
+  elseif e.kind == "service" then
+    status.text = e.name .. " is a service: applications ask it, and it holds no files"
   elseif types.kind_of(path_of(e), e.attrs) == "zip" then
     -- A zip opens by being extracted, here (`roadmap.md` 6v, answer 1).
     extract_zip(path_of(e))

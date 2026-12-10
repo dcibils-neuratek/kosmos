@@ -355,6 +355,7 @@ function filetypes.describe(path, attrs)
 
   if attrs.kind == "directory" then return "Folder" end
   if attrs.kind == "launcher" then return "Launcher" end
+  if attrs.kind == "service" then return "Service" end
 
   -- A person's note in `/Home/Deskbar` that takes a shipped item out of the
   -- menu (`roadmap.md` 6zd), said as what it is: deleting it brings the

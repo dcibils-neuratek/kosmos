@@ -4394,6 +4394,11 @@ local function new_namespace()
     return nil
   end
 
+  -- The protocols that hold names a listing can show. A mount speaking any
+  -- other is a service: programs ask it, and it holds no files.
+  local LISTED = { kits = true, ram = true, disk = true, dev = true,
+                   drives = true, bin = true, app = true, net = true }
+
   function ns.getattr(path)
     local listed = registered(path)
 
@@ -4411,6 +4416,10 @@ local function new_namespace()
     -- tree is the namespace's answer to give.
     for _, m in ipairs(mounts) do
       if m.key == fold(path) then
+        if m.proto and not LISTED[m.proto] and #mounted_under(path) == 0 then
+          return { kind = "service" }
+        end
+
         local r = request("getattr", path)
         local attrs = r and r.attrs or {}
 

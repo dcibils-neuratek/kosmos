@@ -54,6 +54,8 @@ for _, entry in ipairs(entries) do
 
   if attrs and attrs.kind == "directory" then
     size, kind = "--", "folder"
+  elseif attrs and attrs.kind == "service" then
+    size, kind = "--", "service"
   else
     size = attrs and attrs.size and tostring(attrs.size) or ""
     kind = types.kind_of(entry) or "file"

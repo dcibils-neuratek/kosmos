@@ -1,3 +1,7 @@
+0.12.326  10 December 2026
+Tracker: Services are no longer shown as folders
+    Places like Notifications and Discovery are services that programs ask, and hold no files. ls and Tracker now call them services instead of folders that refused to open.
+
 0.12.325  10 December 2026
 Wi-Fi: Unplugging the Wi-Fi dongle no longer holds up the keyboard and mouse
     When the USB Wi-Fi adapter is pulled out, Kosmos notices on the first request that fails and stops talking to it, so the keyboard and mouse, served by the same USB driver, keep working.
