@@ -622,6 +622,10 @@ suite("x86-capture-bar", "app", ["app:capture", "files:user/bin/programs/screens
                                  "files:tools/run_capture_bar.py"],
       "run_capture_bar.py: Screenshot S4 - the capture bar on Super+Shift+5 and S, Screen kept, "
       "the bar and the timer's count out of the picture, Super+Shift+4, Record Screen stopped")
+suite("x86-screenshot-after", "app", ["files:user/bin/programs/screenshot.lua", "lib:screenthumb.lua",
+                                      "lib:wm/pointer.lua", "files:tools/run_screenshot_after.py"],
+      "run_screenshot_after.py: Screenshot S5 - the thumbnail, its buttons under the pointer, Copy, "
+      "Move to Trash, a drag onto Tracker, six seconds, the banner with it off")
 suite("x86-backlog-pull", "app", ["lib:backlog.lua", "files:user/bin/programs/report.lua",
                                   "files:tools/backlog.py", "files:tools/run_backlog_pull.py",
                                   "files:tools/kosmos_telnet.py"],

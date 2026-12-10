@@ -499,6 +499,26 @@ get` from the stopped machine's disk, as Cafesa3D's render is.
   Tracker window copies the file there. *Controls*: a second capture
   while a thumbnail shows has no thumbnail in it; with Show Thumbnail off
   the banner appears and no thumbnail window opens.
+  **Built 10 December, but three pieces** (0.12.347): `screenthumb.lua`, a
+  banner window bottom right, so it takes presses and never the keys; the
+  picture `stretch`ed into 248 by 140 from the surface `screenshot` holds,
+  after the file is written (encoding is most of the time, and it comes
+  before either). Its buttons show while the pointer is on it: the window
+  manager now sends a banner that asks (`track`) the pointer over it and a
+  leave, as it sends the focused window. Copy holds the picture and the
+  path in one copy; Add to Backlog runs `backlog new`; Show in Tracker opens
+  the folder, since Tracker cannot yet select a file it opens on; Move to
+  Trash uses `files.to_trash`; a press opens the file with its opener; a
+  drag carries the path, and Tracker, as with any drop, moves it into the
+  folder it shows. The next capture writes `close` to it first and waits
+  for a pass without it. With Show Thumbnail off (Options), the banner
+  says where the file is and offers Add to Backlog. Not built: Mark Up's
+  button (S6); the buttons' tips, which the kit's icon buttons do not have;
+  the picture's own corners rounded inside its frame; Window Shadow, which
+  needs the shadow written as alpha on a clear ground - `gfx_shadow` only
+  darkens what is under it - and is a step of its own. The suite checks
+  Copy by the clipboard's kinds and sizes, which Write and Tracker read,
+  rather than by pasting into Write.
 
 - **S6 - Mark Up**, after Backlog's B6. Photo Viewer's Mark Up on
   `annotate.lua`; Done writes over the capture. *Checked*: a box drawn and

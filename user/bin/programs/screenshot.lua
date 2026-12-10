@@ -37,7 +37,9 @@ local clock = use("/Kosmos/Libraries/clock.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local opts = use("/Kosmos/Libraries/prefs.lua").open("screenshot", { save_to = "Captures",
-                                                                       pointer = false })
+                                                                       pointer = false,
+                                                                       thumbnail = true })
+local THUMB = "/Running/Screenshot Thumbnail"
 
 local FOLDERS = { Captures = "/Home/Captures", Desktop = "/Home/Desktop", Photos = "/Home/Photos" }
 
@@ -108,6 +110,12 @@ if timer > 0 then
   end
 
   stage("counted")
+end
+
+-- The thumbnail of the capture before, put away so it is not in this one.
+if fs.getattr(THUMB) then
+  pcall(fs.write, THUMB .. "/close", "1")
+  print("screenshot: the thumbnail before put away")
 end
 
 stage("started")
@@ -223,16 +231,18 @@ if for_backlog then
   return
 end
 
---
--- **Said as a notification, which opens it** (Diego, 7 October: "can the
--- grab screenshot function notify the user a screenshot is ready?",
--- "clicking the notification opens the screenshot in image viewer?"). Posted
--- after the picture is taken, so its banner is never in it; a press on the
--- banner opens the file in whatever opens a PNG - Photo Viewer.
---
-local notify = use("/Kosmos/Libraries/notify.lua")
-local name = path:match("([^/]+)$") or path
+local place = FOLDERS[save_to] and save_to or "Captures"
 
-notify.post{ title = "Screenshot saved", body = name .. " in " .. (FOLDERS[save_to] and save_to or "Captures")
-                                             .. " - press to open it",
-             open = path }
+-- With Show Thumbnail off: a banner that opens the file, and Add to Backlog.
+if opts.thumbnail == false then
+  local name = path:match("([^/]+)$") or path
+
+  use("/Kosmos/Libraries/notify.lua").post{
+    title = "Screenshot saved", body = name .. " in " .. place .. " - press to open it", open = path,
+    actions = { { "Add to Backlog", "backlog new " .. files.quote(path) } } }
+  print("screenshot: the banner posted")
+  return
+end
+
+use("/Kosmos/Libraries/screenthumb.lua").show{ picture = picture, path = path, place = place,
+                                                screen_w = screen.w, screen_h = screen.h }

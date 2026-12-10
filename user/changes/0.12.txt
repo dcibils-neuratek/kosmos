@@ -1,3 +1,7 @@
+0.12.347  10 December 2026
+Screenshot: the thumbnail
+    After a capture its picture shows in the corner for a few seconds, with Copy, Add to Backlog, Show in Tracker and Move to Trash, and it can be dragged into a folder. Show Thumbnail in Options brings the banner back.
+
 0.12.346  10 December 2026
 Screenshot: the capture bar
     Super+Shift+5 or Super+Shift+S opens a bar to take a region, a window or the screen, or to record the screen, with a timer and a choice of where pictures go. Super+Shift+4 takes a region at once.

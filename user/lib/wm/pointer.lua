@@ -713,6 +713,20 @@ return function(ctx)
 
       -- And the dock, focused or not (`OUT.hover_dock`).
       OUT.hover_dock(nx, ny, f)
+
+      -- A banner that asked, while the pointer is over it, and once as it
+      -- leaves (-1, -1): it takes no focus, so nothing else would tell it.
+      local b = window_at(nx, ny)
+
+      if b and b.banner and b.tracking and b ~= f then
+        post(b, { type = "mouse", action = "move", hover = true, x = nx - b.x, y = ny - b.y })
+      end
+
+      if PT.over_banner and PT.over_banner ~= b and by_handle[PT.over_banner.handle] then
+        post(PT.over_banner, { type = "mouse", action = "move", hover = true, x = -1, y = -1 })
+      end
+
+      PT.over_banner = b and b.banner and b.tracking and b or nil
     end
 
     --------------------------------------------------------------------------

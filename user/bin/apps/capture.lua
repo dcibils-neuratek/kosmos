@@ -31,7 +31,7 @@ if fs.getattr("/Running/" .. RECORDER) then
 end
 
 local opts = prefs.open("screenshot", { mode = "region", timer = 0, save_to = "Captures",
-                                        pointer = false })
+                                        pointer = false, thumbnail = true })
 
 local MODES = { "region", "window", "screen" }
 local TIMERS = { 0, 3, 5, 10 }
@@ -143,6 +143,11 @@ options.on_click = function()
                         on_choose = function()
                           opts:set("pointer", not opts.pointer)
                           say("show pointer " .. tostring(opts.pointer))
+                        end }
+  items[#items + 1] = { text = "Show Thumbnail", mark = opts.thumbnail ~= false,
+                        on_choose = function()
+                          opts:set("thumbnail", opts.thumbnail == false)
+                          say("show thumbnail " .. tostring(opts.thumbnail ~= false))
                         end }
 
   win:open_menu(win.origin_x + options.x, win.origin_y + H + 6, items)

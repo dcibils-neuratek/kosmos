@@ -1062,12 +1062,18 @@ def main():
             # and Super Shift 3 - each saved into /Home/Captures ----
             shots = []
 
+            # The banner is what follows with Show Thumbnail off (`docs/screenshot.md` S5).
+            session.put(b'use("/Kosmos/Libraries/prefs.lua").open("screenshot", {}):set("thumbnail", false)\n',
+                        "/Temporary/nothumb.lua")
+            session.run("/Temporary/nothumb.lua")
+
             for keys_ in ("print", "ctrl-alt-1", "meta_l-shift-3"):
                 mark = len(guest.seen)
                 guest.sendkey(keys_)
 
                 try:
-                    shots.append((keys_, guest.wait_for_line("screenshot: ", "a screenshot by " + keys_, mark)))
+                    shots.append((keys_, "/Home/Captures/" + guest.wait_for_line(
+                        "screenshot: /Home/Captures/", "a screenshot by " + keys_, mark)))
                 except Exception:              # noqa: BLE001 - said below
                     shots.append((keys_, None))
 

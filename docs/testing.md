@@ -50626,3 +50626,26 @@ too; they are drawn at 15. First gate: the new Utilities section broke
 `x86-queries` and `x86-dock-1` (Screenshot is in System now) and the
 count's 84-pixel face broke `test_typescale`; after those, `x86-dock-1`
 failed once on Preferences' height and passed alone, as did `x86-usb-3`.
+
+## 18.1246 Screenshot S5: the thumbnail (0.12.347)
+
+`screenthumb.lua`: a banner bottom right with the picture stretched into
+248 by 140, the place and the size, and Copy, Add to Backlog, Show in
+Tracker and Move to Trash while the pointer is on it - the window manager
+now sends a banner that asked (`track`) the pointer over it and a leave.
+`x86-screenshot-after`, new: the thumbnail opens bottom right; the pointer
+on it is said; Copy leaves the clipboard holding `picture files`, the
+picture 8,294,400 bytes (1920x1080x4) and the path; Move to Trash moves
+the file out of Captures into the Trash; a drag onto Tracker is answered
+"1 taken" and the file is in the folder it shows (/Home/Documents); a
+press opens it with its opener (`photo`); Add to Backlog and Show in
+Tracker start `backlog` and `tracker`; left alone it went after 6.6 s;
+with Show Thumbnail off the banner is posted and no thumbnail opens.
+Control in the run: a second capture while a thumbnail shows has none in
+it, where the screendump then differs at 2,440 points of its box. Its
+first runs: `open` with a path ran the PNG as Lua, so the press uses the
+file's opener; `find` is the attribute query, so where a dropped file went
+is read with `ls`. The gate: `x86-dock-2` expected a banner after three
+screenshots and now turns the thumbnail off first; `test_typescale`
+refused a radius of 8 (`theme.radius.control` now); `x86-queries`,
+`x86-display-4` and `x86-usb-3` failed under load and passed alone.
