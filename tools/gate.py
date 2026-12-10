@@ -861,6 +861,7 @@ SUITES = [
     # **Photo Viewer** (`docs/photos.md` V1-V3): a folder of pictures
     # opened, stepped through, zoomed and shown full screen, its EXIF in the Info panel.
     Suite("x86-photos", ["python3", "tools/run_photos.py", X86], x86=True),
+    Suite("x86-sketch", ["python3", "tools/run_sketch.py", X86], x86=True),
     # **Kosmos Paint** (`docs/photoedit.md` P3), in media.elf from its disk:
     # a picture and a Multiply layer composed as the host works it out,
     # saved as a .paint and opened again. Its control is `--normal`.

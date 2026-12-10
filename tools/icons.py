@@ -481,6 +481,12 @@ icon("paint", "Paint", SHADOW
      + '<circle cx="7.5" cy="9" r="1.7" fill="%s" stroke="none"/><circle cx="12" cy="6.5" r="1.7" fill="%s" stroke="none"/>'
        '<circle cx="16.5" cy="7.5" r="1.7" fill="%s" stroke="none"/>' % (RED[1], YELLOW, BLUE[1]))
 
+icon("sketch", "Sketch", page('<path d="M13 30c3-9 6-12 8-8s3 7 6 1 4-9 6-7" stroke="%s" stroke-width="2.4" fill="none"/>' % RED[1]
+                              + '<circle cx="17" cy="17" r="3" fill="%s" stroke-width="1"/>' % SKY[1])
+     + pencil(35, 26, 35),
+     s_page('<path d="M7.5 15c1.5-4 3-5.5 4-3.5s1.5 3 3 .5" stroke="%s" stroke-width="1.4" fill="none"/>' % RED[1])
+     + '<path d="M19.5 9.5l-7 7-1 2.5 2.5-1 7-7z" fill="%s" stroke-width="1"/>' % YELLOW)
+
 icon("jetski", "JetSki", SHADOW
      + '<circle cx="24" cy="21" r="16" fill="#2fb8d8"/>'
      + '<path d="M13 11c3-2.6 8-3 10.5-.6 1 1.8-.8 3.8-3 3.8-2.2.1-2.4 3.4-4.6 3.4-2.2 0-3.6-3.2-2.9-6.6z" fill="#4fbf6a"/>'

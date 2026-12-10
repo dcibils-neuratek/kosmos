@@ -105,6 +105,11 @@ KINDS = [("ctrl-a", "selectall"), ("ctrl-c", "copy"), ("ctrl-x", "cut"), ("ctrl-
 # never comes to the front is said as `-`, and the suite fails it rather than
 # pressing keys into whatever was there before.
 #
+# **Its title is waited for until it stops changing**, three polls the
+# same: Photo is "Photo" until its picture is read and then "Photo -
+# test-pattern.png", and keys pressed in between were said to go to two
+# windows.
+#
 # And the next application is opened only once the window manager has said
 # where the paste went - the last of the four keys - and the window has
 # answered it, so a key can never land in a window opened after it was
@@ -164,6 +169,17 @@ for _, name in ipairs(APPS) do
       break
     end
     sys.sleep(math.max(1, tick_hz // 10))
+  end
+  local same = 0
+  for _ = 1, 40 do
+    if not title or same >= 3 then break end
+    sys.sleep(math.max(1, tick_hz // 10))
+    local w = front()
+    if w and w.pid == pid and w.title ~= title and type(w.title) == "string" then
+      title, same = w.title, 0
+    else
+      same = same + 1
+    end
   end
   local mark = "CLIP ready " .. name .. " " .. (title or "-")
   print(mark)

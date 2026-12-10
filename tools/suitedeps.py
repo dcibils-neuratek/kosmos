@@ -7,9 +7,9 @@ servers and drivers it exercises - and this turns them into the files of
 the repository they are made of, so that `tools/gate.py` can run the suite
 when one of those changed rather than when anything did.
 
-    python3 tools/suitedeps.py app:paint server:audio
-    python3 tools/suitedeps.py --why user/lib/ui.lua app:paint
-    python3 tools/suitedeps.py --unresolved app:paint
+    python3 tools/suitedeps.py app:sketch server:audio
+    python3 tools/suitedeps.py --why user/lib/ui.lua app:sketch
+    python3 tools/suitedeps.py --unresolved app:sketch
 
 Subjects:
 

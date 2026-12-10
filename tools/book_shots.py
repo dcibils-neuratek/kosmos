@@ -73,7 +73,7 @@ APPS = [
     ("automations", "automations"), ("calc", "calc"), ("shortcuts", "shortcuts"),
     ("photo:/Home/Pictures/kosmos-nebula.jpg", "photo"), ("camera", "camera"),
     ("Music", "music"), ("Video", "video"), ("groove:--play", "groove"),
-    ("cafesa3d:--rendered", "cafesa3d"), ("paint", "paint"), ("mixer", "mixer"),
+    ("cafesa3d:--rendered", "cafesa3d"), ("sketch", "sketch"), ("mixer", "mixer"),
     ("flight", "flight"),
     ("sysmon", "sysmon"), ("machine", "machine"), ("about", "about"),
     ("logview", "logview"), ("drives", "drives"), ("packages", "packages"),

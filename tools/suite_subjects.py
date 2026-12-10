@@ -602,8 +602,9 @@ suite("x86-weather", "app", ["app:weather", "lib:weather.lua", "lib:tiles.lua", 
 suite("x86-photos", "app", ["app:photo", "lib:photos.lua", "lib:library.lua", "lib:pictures.lua",
                             "files:user/kits/gfx/exif.*", "files:tools/run_photos.py"],
       "run_photos.py: Photo Viewer - a folder stepped through, zoom, full screen, the EXIF Info panel")
-# `files:` for the app: `app:paint` is the demo Paint (`user/bin/apps/paint.lua`)
-# until it retires (`docs/photoedit.md` decision 12).
+suite("x86-sketch", "app", ["app:sketch", "files:tools/run_sketch.py"],
+      "run_sketch.py: Sketch - a drag through the tablet draws a stroke on its canvas")
+# `files:` for the app: `app:sketch` is the drawing app (`user/bin/apps/sketch.lua`).
 suite("x86-paint", "app", ["files:user/installed/Paint/*", "lib:paintdoc.lua", "kit:picture", "kit:canvas",
                            "files:runtime/upstream/skcms/*", "files:tools/run_paint.py",
                            "files:tools/installed.py"],

@@ -34,7 +34,7 @@ SECTIONS = [
     ("Pictures, sound and film", [
         ("photo", "Photo Viewer"), ("camera", "Camera"), ("music", "Music"),
         ("video", "Video Player"), ("groove", "Groove"), ("cafesa3d", "Cafesa3D"),
-        ("paint", "Paint"), ("mixer", "Sound Mixer")]),
+        ("sketch", "Sketch"), ("mixer", "Sound Mixer")]),
     ("Games", [("flight", "Flight")]),
     ("The system", [
         ("sysmon", "System Monitor"), ("machine", "This Machine"),

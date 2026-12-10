@@ -1,3 +1,7 @@
+0.12.330  10 December 2026
+Sketch: The drawing app has a name of its own
+    The quick drawing app, with its brush, shapes and colours, is now Sketch, with its own icon and `sketch` at the prompt. Kosmos Paint is the photo editor, and the two no longer share a name.
+
 0.12.329  10 December 2026
 Network: Each Wi-Fi network keeps its own addresses
     The joined network's Addresses sheet sets how this machine has its address on that network: from the router or typed in, with a router and DNS servers of its own if wanted. They are kept by the network's name and used whenever Kosmos joins it, the automatic join at login included.

@@ -50327,3 +50327,23 @@ address, a ping from it, and DHCP again once forgotten. Control: with
 
 Run: the gate, 222 suites in 1082 s; `x86-clipboard-3` and
 `x86-display-4` failed there and passed alone.
+
+## 18.1229 Sketch, named apart from Kosmos Paint (0.12.330)
+
+Diego found "Kosmos Paint" had become a photo editor he could not draw in.
+The drawing app had not broken: it was `paint.lua` in `/Kosmos/Apps`, and
+Kosmos Paint is `paint.lua` in `/Kosmos/Apps/Paint`, so the name opened
+the photo editor. Diego chose both: the drawing app kept as **Sketch**,
+and Kosmos Paint as the photo editor with its brushes next (P7).
+
+- `user/bin/apps/sketch.lua`, its own icon (`tools/icons.py`), `wm sketch`.
+- `x86-sketch` (`tools/run_sketch.py`): Sketch opened, a drag through the
+  tablet across its canvas, and a stroke 340 pixels long on a row where it
+  was blank. Control `--no-press`, the drag with no button down, fails.
+- The whole gate: 181 of 185 at first. display-2, display-4 and film-load
+  passed alone. **clipboard-2 failed twice**: the rename moved one name in
+  the list of applications, so Photo came into part 2, and its window is
+  "Photo" until its picture is read and "Photo - test-pattern.png" after.
+  The keys were said to go to two windows. `run_clipboard.py` now waits
+  until a window's title is the same for three polls; clipboard-2 passes
+  (52 checks), and the two failures before are its control.

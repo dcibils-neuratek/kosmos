@@ -35,11 +35,11 @@ def refused(subject):
 # The checks that need the follow: each is a file reached only through
 # another file, never named by the subject itself.
 TRANSITIVE = [
-    ("app:paint reaches ui.lua through paint.lua",
-     lambda: reaches(["app:paint"], "user/lib/ui.lua")),
-    ("app:paint reaches regions.lua two steps down (paint.lua -> ui.lua -> regions.lua)",
-     lambda: reaches(["app:paint"], "user/lib/regions.lua")
-     and len(sd.why("user/lib/regions.lua", ["app:paint"])) >= 4),
+    ("app:sketch reaches ui.lua through sketch.lua",
+     lambda: reaches(["app:sketch"], "user/lib/ui.lua")),
+    ("app:sketch reaches regions.lua two steps down (sketch.lua -> ui.lua -> regions.lua)",
+     lambda: reaches(["app:sketch"], "user/lib/regions.lua")
+     and len(sd.why("user/lib/regions.lua", ["app:sketch"])) >= 4),
     ("server:audio reaches user/include/audioproto.h",
      lambda: reaches(["server:audio"], "user/include/audioproto.h")),
     ("server:audio reaches user/include/pcmconvert.h",

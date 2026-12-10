@@ -279,6 +279,15 @@ Control-click on a link never built.
   rolling checksum in zsync's shape, so the package server stays plain
   HTTP and the machine works out what it lacks. To be designed in
   `packages.md` and agreed.
+  **WANTED, 10 December - Kosmos Backlog** (Diego: "lets make an app for
+  kosmos that i will be using to add new requests, bug reports, fixes,
+  features while using kosmos on a daily basis", "i need to be able to
+  upload screenshots, request a new idea, app, product, highlight a bug
+  that i found", "an app that you, claude, will use to add things to the
+  roadmap", "stores all data in a local database or file, and then claude
+  can read it and create a backlog of items", "lets design it first"):
+  feature set, mockup, architecture and diagram in `docs/backlog.*`, to
+  be agreed before any code.
   **DECIDED, 10 December - a drawing app beside Kosmos Paint** (Diego:
   "kosmos paint is tgotally broken", "I cant draw anything now as i used
   to do", "it became an image editor, rather than a paint tool"; asked,

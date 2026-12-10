@@ -1,13 +1,14 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
 -- kosmos: copies nothing
--- kosmos: icon paint
--- kosmos: name Paint
+-- kosmos: icon sketch
+-- kosmos: name Sketch
 -- kosmos: section Media & Graphics
 -- kosmos: about Draw with a brush, shapes and colours
--- Paint.
+-- Sketch: drawing with a brush, shapes and colours. Kosmos Paint is the
+-- photo editor (`docs/photoedit.md`, decision 12 changed).
 --
---   wm paint
+--   wm sketch
 --
 --   drag on the canvas    draw
 --   click a colour        pick it
@@ -37,7 +38,7 @@ local CANVAS_W, CANVAS_H = 520, 380
 local BAR_H  = 24
 local W, H = PAL_W + CANVAS_W, CANVAS_H + BAR_H
 
-local win, err = ui.window{ title = "Paint", w = W, h = H, x = 120, y = 80,
+local win, err = ui.window{ title = "Sketch", w = W, h = H, x = 120, y = 80,
                             direct = true }
 
 if not win then
