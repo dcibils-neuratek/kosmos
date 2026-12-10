@@ -9058,7 +9058,7 @@ OUT.game = use("/Kosmos/Libraries/wm/gamemode.lua"){
 -- The screenshot chooser (`docs/screenshot.md` 2.3).
 OUT.choose = use("/Kosmos/Libraries/wm/choose.lua"){
   OUT = OUT, W = W, H = H, add_damage = add_damage, theme = theme, windows = windows,
-  frame_of = frame_of, picture_from = picture_from, PT = PT,
+  frame_of = frame_of, picture_from = picture_from, PT = PT, raise = raise,
 }
 
 OUT.switcher = use("/Kosmos/Libraries/wm/switcher.lua"){

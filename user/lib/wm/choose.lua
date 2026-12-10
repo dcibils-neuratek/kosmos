@@ -25,6 +25,7 @@ return function(env)
   local M = {}
   local S = nil                 -- what is being chosen, while it shows
   local last = nil              -- the region taken last, offered again
+  local covered                -- below: whether a window above overlaps one
   local camera = env.picture_from and env.picture_from("line/camera-15.png") or nil
 
   -- The crosshair, as `screenshot.html` draws it: white arms with a dark
@@ -181,7 +182,16 @@ return function(env)
     if not r then return end
     print(("wm: chooser took %s %d,%d %dx%d"):format(S.mode, r.x, r.y, r.w, r.h))
     if S.mode == "window" then
-      finish({ ok = true, mode = "window", x = r.x, y = r.y, w = r.w, h = r.h, window = r.handle })
+      -- Raised when anything covers it, so the picture can be taken again whole.
+      local under = covered(r)
+
+      if under then env.raise(r.win) end
+
+      local win = r.win
+      local round = not (win.backdrop or win.strip or win.fullscreen or win.tip)
+
+      finish({ ok = true, mode = "window", x = r.x, y = r.y, w = r.w, h = r.h, window = r.handle,
+               corner = round and (OUT.corner or 0) or 0, raised = under })
     else
       last = { x = r.x, y = r.y, w = r.w, h = r.h }
       finish({ ok = true, mode = "region", x = r.x, y = r.y, w = r.w, h = r.h })
@@ -199,12 +209,36 @@ return function(env)
         local x, y, w, h = env.frame_of(win)
         local r = clamp{ x = x, y = y, w = w, h = h }
 
-        r.handle = win.handle
+        r.handle, r.win, r.at = win.handle, win, i
         list[#list + 1] = r
       end
     end
 
     return list
+  end
+
+  -- Whether a window above this one overlaps it.
+  covered = function(r)
+    for i = r.at + 1, #env.windows do
+      local o = env.windows[i]
+
+      if not (o.hidden or o.tip or o.kind == "menu") then
+        local x, y, w, h = env.frame_of(o)
+
+        if x < r.x + r.w and x + w > r.x and y < r.y + r.h and y + h > r.y then return true end
+      end
+    end
+
+    return false
+  end
+
+  local function said_lit()
+    local r = S.wins[S.lit or 0]
+
+    if r then
+      print(("wm: chooser lit %s, %dx%d, %s"):format(tostring(r.win.title), r.w, r.h,
+            covered(r) and "covered" or "clear"))
+    end
   end
 
   local function window_at(x, y)
@@ -219,6 +253,7 @@ return function(env)
     S.mode = mode
     if mode == "window" then S.lit = window_at(S.px, S.py) or (#S.wins > 0 and 1 or nil) end
     point_with(mode == "region", S.px, S.py)
+    if mode == "window" then said_lit() end
     env.add_damage(S.px - CROSS_HOT, S.py - CROSS_HOT, 64, 64)
     print("wm: chooser choosing a " .. mode)
     changed(before)
@@ -405,6 +440,7 @@ return function(env)
 
       S.lit = (S.lit or 0) % #S.wins + 1
       changed(before)
+      said_lit()
     elseif S.mode == "region" and S.r then
       local dx = (code == KEY.right and 1) or (code == KEY.left and -1) or 0
       local dy = (code == KEY.down and 1) or (code == KEY.up and -1) or 0

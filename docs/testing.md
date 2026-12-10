@@ -50587,3 +50587,21 @@ crosshair's dark upper arm is at the pointer. Control: with the chooser
 drawing the arrow instead, that check fails. The suites the change
 reaches: 205; `x86-photos`, `x86-paintbrush` (QEMU gone before the bar)
 and `x86-usb-2` failed under load and passed alone.
+
+## 18.1244 Screenshot S3: a window's picture (0.12.345)
+
+A window taken is raised when another overlaps it, and `screenshot`
+copies the screen again after a pass. `cut_round` (`draw.c`) sets each
+pixel's alpha to `fill_round`'s coverage, clear outside the corner and
+opaque inside, colours kept; `encode_png(s, { alpha = true })` writes
+RGBA. `test_draw` adds: corner pixels clear with their colour kept, the
+middle and straight edges opaque, every alpha within one of white drawn
+by `fill_round` over black, the four corners alike - its first reference
+was drawn over a clear ground, where `fill_round` writes full white at
+the edge, and failed. `x86-screenshot-app` adds: Tab finds a covered
+window (Tracker, under System Monitor), Return takes it at its frame
+(1060x520), its corner pixels' alpha 0 and middle 255, and it equals the
+screen after the raise (5 points of the inner samples differ). Control in
+the same run: against the screen before the key it differs at 1,769. The
+suites the change reaches: 205; `x86-player` and `x86-usb-2` failed under
+load and passed alone. Window Shadow waits for Options (S4).

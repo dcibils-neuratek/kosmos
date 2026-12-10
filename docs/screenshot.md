@@ -455,6 +455,17 @@ get` from the stopped machine's disk, as Cafesa3D's render is.
   255; with the shadow, the picture is larger by `shadow_reach` each way.
   *Control*: the same window saved with raising turned off by a test word
   contains the covering window's colour - so the check can see it.
+  **Built 10 December, but Window Shadow** (0.12.345): a window taken is
+  raised when another overlaps it, the reply says so, and `screenshot`
+  copies the screen again after a pass; `cut_round` (`draw.c`) sets each
+  pixel's alpha to `fill_round`'s coverage, clear outside the look's
+  corner and opaque inside, the colours kept, and `encode_png{ alpha =
+  true }` writes it. `cut_round` is one loop that touches each pixel once;
+  `test_draw` holds it to `fill_round` within a unit rather than to a
+  vector version of itself, since there is none. The control is the
+  suite's own, in place of a test word: the picture compared with the
+  screen before the key, when the window was covered, differs at 1,769
+  points. Window Shadow waits for Options (S4), where it is chosen.
 
 - **S4 - the bar and the keys.** `capture.lua`, Super+Shift+4, 5 and S in
   `wm/keys.lua` and Shortcuts, the timer, Options kept in

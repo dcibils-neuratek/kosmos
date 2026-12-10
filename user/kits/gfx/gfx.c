@@ -896,6 +896,12 @@ static bool round_view(lua_State *L, struct surface *dst, struct surface *view, 
     return true;
 }
 
+static int l_cut_round(lua_State *L)
+{
+    cut_round_on(check_surface(L, 1), (long)luaL_checkinteger(L, 2));
+    return 0;
+}
+
 static int l_fill_round(lua_State *L)
 {
     struct surface view;
@@ -3504,6 +3510,7 @@ static const luaL_Reg surface_methods[] = {
     { "camera", l_camera },
     { "fill_round",  l_fill_round },
     { "frame_round", l_frame_round },
+    { "cut_round", l_cut_round },
     { "blend",  l_blend },
     { "tint",   l_tint },
     { "stretch", l_stretch },
@@ -3618,23 +3625,29 @@ unsigned char *stbi_write_png_to_mem(const unsigned char *pixels, int stride_byt
                                      int y, int n, int *out_len);
 
 /*
- * `gfx.encode_png(surface)` -> the bytes of a PNG of it: red, green and
- * blue, eight bits each, as `gfx.png` reads them back. A loop over every
- * pixel and a deflate, so here and not in Lua; for a Cafesa3D render saved
- * and, later, the screen kept as a picture.
+ * `gfx.encode_png(surface [, { alpha = true }])` -> the bytes of a PNG of
+ * it: red, green and blue, eight bits each, as `gfx.png` reads them back,
+ * and the alpha as a fourth when asked. A loop over every pixel and a
+ * deflate, so here and not in Lua.
  */
 static int l_encode_png(lua_State *L)
 {
     struct surface *s = check_surface(L, 1);
     unsigned char *rgb, *png;
-    unsigned x, y;
+    unsigned x, y, n = 3;
     int len = 0;
+
+    if (lua_istable(L, 2)) {
+        lua_getfield(L, 2, "alpha");
+        if (lua_toboolean(L, -1)) { n = 4; }
+        lua_pop(L, 1);
+    }
 
     if (s->width == 0 || s->height == 0 || s->width > 16384 || s->height > 16384) {
         return luaL_error(L, "a picture %ux%u is not one to save", s->width, s->height);
     }
 
-    rgb = malloc((size_t)s->width * s->height * 3);
+    rgb = malloc((size_t)s->width * s->height * n);
 
     if (rgb == NULL) return luaL_error(L, "no memory to save a %ux%u picture", s->width,
                                        s->height);
@@ -3642,16 +3655,17 @@ static int l_encode_png(lua_State *L)
     for (y = 0; y < s->height; y++) {
         const uint32_t *row = (const uint32_t *)((const unsigned char *)s->pixels
                                                  + (size_t)y * s->pitch);
-        unsigned char *out = rgb + (size_t)y * s->width * 3;
+        unsigned char *out = rgb + (size_t)y * s->width * n;
 
         for (x = 0; x < s->width; x++) {
-            out[x * 3] = (unsigned char)(row[x] >> 16);
-            out[x * 3 + 1] = (unsigned char)(row[x] >> 8);
-            out[x * 3 + 2] = (unsigned char)row[x];
+            out[x * n] = (unsigned char)(row[x] >> 16);
+            out[x * n + 1] = (unsigned char)(row[x] >> 8);
+            out[x * n + 2] = (unsigned char)row[x];
+            if (n == 4) { out[x * n + 3] = (unsigned char)(row[x] >> 24); }
         }
     }
 
-    png = stbi_write_png_to_mem(rgb, (int)(s->width * 3), (int)s->width, (int)s->height, 3,
+    png = stbi_write_png_to_mem(rgb, (int)(s->width * n), (int)s->width, (int)s->height, (int)n,
                                 &len);
     free(rgb);
 

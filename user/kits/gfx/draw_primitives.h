@@ -37,6 +37,8 @@ void fill_round_on(struct surface *dst, long x, long y, long w, long h,
 void frame_round_on(struct surface *dst, long x, long y, long w, long h,
                            uint32_t colour, long r);
 
+void cut_round_on(struct surface *dst, long r);
+
 void blend_on(struct surface *dst, struct surface *src, long sx, long sy,
                      long w, long h, long dx, long dy, uint32_t global);
 

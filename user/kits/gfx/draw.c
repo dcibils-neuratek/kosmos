@@ -414,6 +414,38 @@ void fill_round_on(struct surface *dst, long x, long y, long w, long h,
 }
 
 /*
+ * `dst:cut_round(radius)`
+ *
+ * Sets every pixel's alpha to how much of it is inside a rounded rectangle
+ * the surface's size, with the same coverage `fill_round` draws with. The
+ * corners outside it become clear and the rest opaque; the colours are
+ * kept, so the alpha is straight, as a PNG wants it.
+ */
+void cut_round_on(struct surface *dst, long r)
+{
+    long w = (long)dst->width, h = (long)dst->height;
+    long row, col;
+
+    if (r * 2 > w) { r = w / 2; }
+    if (r * 2 > h) { r = h / 2; }
+
+    for (row = 0; row < h; row++) {
+        uint32_t *p = row_of(dst, (unsigned)row);
+        bool corner = row < r || row >= h - r;
+
+        for (col = 0; col < w; col++) {
+            uint32_t alpha = 255;
+
+            if (corner && (col < r || col >= w - r)) {
+                alpha = (uint32_t)gfx_round_cover(col, row, 0, 0, w, h, r);
+            }
+
+            p[col] = (p[col] & 0x00ffffffu) | (alpha << 24);
+        }
+    }
+}
+
+/*
  * `dst:frame_round(x, y, w, h, colour, radius)`
  *
  * A one-pixel outline of the same shape.

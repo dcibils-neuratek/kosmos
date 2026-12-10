@@ -92,6 +92,14 @@ if mode ~= "screen" then
     end
 
     stage("chosen")
+
+    -- A covered window was raised: the screen is copied again, whole.
+    if chosen.raised then
+      lent, why = wmproto.watch(screen, { arrow = pointer })
+      if lent then wmproto.settle(screen) end
+      wmproto.unwatch(screen)
+      stage("raised")
+    end
   end
 
   local x, y = math.max(0, math.floor(chosen.x)), math.max(0, math.floor(chosen.y))
@@ -104,9 +112,12 @@ if mode ~= "screen" then
 
   picture = screen.surface:view(x, y, w, h)
   print(("screenshot: %s %d,%d %dx%d"):format(chosen.mode or mode, x, y, w, h))
+
+  -- A window's corners made clear, so it sits on any page.
+  if chosen.mode == "window" then picture:cut_round(math.floor(tonumber(chosen.corner) or 0)) end
 end
 
-local png = gfx.encode_png(picture)
+local png = gfx.encode_png(picture, { alpha = mode == "window" })
 
 stage("encoded")
 

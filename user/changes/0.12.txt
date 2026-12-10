@@ -1,3 +1,7 @@
+0.12.345  10 December 2026
+Screenshot: a window whole
+    A window taken with screenshot window comes to the front first if something covers it, and is saved with its rounded corners clear.
+
 0.12.344  10 December 2026
 Screenshot: Capture, the crosshair and the last region
     Choosing a region, the pointer is a crosshair and a Capture button sits beside the size; the next region starts where the last one was.

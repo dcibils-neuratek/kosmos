@@ -866,9 +866,42 @@ static void fade(void)
     free(top.pixels);
 }
 
+/* A picture's corners cut: clear outside the radius, opaque inside, the
+ * edge as `fill_round` draws it, and the colours kept. */
+static void cut(void)
+{
+    struct surface a = make(40, 30, 0x00123456u);
+    struct surface ref = make(40, 30, 0xff000000u);
+    unsigned x, y, same = 0;
+
+    cut_round_on(&a, 10);
+    fill_round_on(&ref, 0, 0, 40, 30, 0xffffffffu, 10);
+
+    check(at(&a, 0, 0) == 0x00123456u && at(&a, 39, 29) == 0x00123456u,
+          "a corner pixel is clear and keeps its colour");
+    check(at(&a, 20, 15) == 0xff123456u && at(&a, 20, 0) == 0xff123456u && at(&a, 0, 15) == 0xff123456u,
+          "the middle and the straight edges are opaque");
+
+    for (y = 0; y < 30; y++) {
+        for (x = 0; x < 40; x++) {
+            int d = (int)(at(&a, x, y) >> 24) - (int)(at(&ref, x, y) & 0xffu);
+
+            same += d >= -1 && d <= 1;
+        }
+    }
+
+    check(same == 40 * 30, "every pixel's alpha is, within one, the coverage fill_round draws white with");
+    check(at(&a, 0, 0) == at(&a, 39, 0) && (at(&a, 3, 3) >> 24) == (at(&a, 36, 26) >> 24),
+          "the four corners are cut alike");
+
+    free(a.pixels);
+    free(ref.pixels);
+}
+
 int main(void)
 {
     primitives();
+    cut();
     scene();
     glass();
     live();
@@ -886,7 +919,7 @@ int main(void)
     }
 
     printf("PASS: %d checks on the primitives and the scene (fills, copies, a blend, a stretch "
-           "and a triangle; two windows, a menu and a hidden one composed, a corner rounded, a "
+           "and a triangle; a picture's corners cut to fill_round's edge; two windows, a menu and a hidden one composed, a corner rounded, a "
            "drag's label, a panel by its own alpha, and the same again; a glass strip, menu and window frosted with the wallpaper's glass where they draw and not where they do not, a glass window stretched or stale in a resize still glass, and one that is not copied; live glass - a strip and a menu over what is under them, blurred as gfx_blur blurs it, clear glass sharp, and the damage widened to hold the reach; a glass window's rim bent inward and lit toward the light - warm in front, white behind - its colours split amber from indigo, and flat without one; a glass strip's rim bent and lit inside its shape, at its own radius, and flat outside it; a picture from before a resize shown at its size, its edges drawn on; a window, a menu and the switcher's panel fading in, blended over what is under them, and opaque at 0 and 255)\n", passed);
     return 0;
 }

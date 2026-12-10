@@ -71,6 +71,7 @@ def read_png(data):
         o = x * bpp
         return tuple(rows[y][o:o + 3])
 
+    pixel.alpha = lambda x, y: rows[y][x * bpp + 3] if bpp == 4 else 255
     return width, height, pixel
 
 
@@ -219,14 +220,41 @@ def main():
               b'  print("FRAME " .. tostring(w.title) .. " " .. tostring(w.w) .. "x" .. tostring(w.h))\n'
               b'end\n', "/Temporary/frames.lua")
         frames = s.run("/Temporary/frames.lua").decode(errors="replace")
+        # S3: a covered window, stepped to by Tab, taken whole: raised first,
+        # its corners clear and the rest opaque.
+        to(40, height - 200)
+        _, _, under = R.pixel_reader(guest.screendump())
         mark = start("window")
+        lit = wait(re.compile(r"wm: chooser lit ([^\n]*), (covered|clear)"), mark, "a window lit")
+        for _ in range(8):
+            if lit.group(2) == "covered":
+                break
+            at_ = len(guest.seen)
+            guest.sendkey("tab")
+            lit = wait(re.compile(r"wm: chooser lit ([^\n]*), (covered|clear)"), at_, "the next window lit")
+        said["covered"] = lit.group(1)
+        check(lit.group(2) == "covered", "Tab found no covered window to take")
         guest.sendkey("ret")
-        took = wait(re.compile(r"wm: chooser took window \d+,\d+ (\d+)x(\d+)"), mark, "a window taken")
+        took = wait(re.compile(r"wm: chooser took window (\d+),(\d+) (\d+)x(\d+)"), mark, "a window taken")
         m = wait(SAVED, mark, "the window saved")
-        ww, wh, _ = read_png(s.get(m.group(1)))
+        ww, wh, win_at = read_png(s.get(m.group(1)))
+        tx, ty = int(took.group(1)), int(took.group(2))
         said["window"] = (ww, wh)
-        check((ww, wh) == (int(took.group(1)), int(took.group(2))) and ("%dx%d" % (ww, wh)) in frames,
+        check((ww, wh) == (int(took.group(3)), int(took.group(4))) and ("%dx%d" % (ww, wh)) in frames,
               "the window saved is %dx%d, and no window has that frame: %r" % (ww, wh, frames[-300:]))
+        check(win_at.alpha(0, 0) == 0 and win_at.alpha(ww - 1, wh - 1) == 0,
+              "the window's corner pixels are not clear: %d, %d" % (win_at.alpha(0, 0), win_at.alpha(ww - 1, wh - 1)))
+        check(win_at.alpha(ww // 2, wh // 2) == 255, "the window's middle is not opaque")
+        time.sleep(0.5)
+        _, _, raised = R.pixel_reader(guest.screendump())
+        inside = [(x, y) for y in range(16, wh - 16, 5) for x in range(16, ww - 16, 5)]
+        n = sum(1 for x, y in inside if win_at(x, y) != raised(tx + x, ty + y))
+        hidden = sum(1 for x, y in inside if win_at(x, y) != under(tx + x, ty + y))
+        said["window_differ"], said["window_was_covered"] = n, hidden
+        check(n <= 6, "the window saved differs from it raised at %d points" % n)
+        # The control: the same comparison with the screen before, when it
+        # was covered, sees what covered it.
+        check(hidden > 50, "the window was covered, yet its picture equals the screen before (%d points)" % hidden)
 
         # The region taken last is offered again, and Capture takes it.
         mark = start("region")
@@ -272,7 +300,9 @@ def main():
     print("PASS: screenshot-app - the arrow left out of a screenshot and put in with --pointer, "
           "where the window manager draws it, and each stage timed; a region in numbers and one "
           "dragged equal to the screen before the key, the chooser's frame seen round it, the "
-          "arrows moving it a pixel, a window taken at its frame, and Escape saving nothing")
+          "arrows moving it a pixel, the last region offered again and taken by Capture, a covered "
+          "window raised and taken whole at its frame with its corners clear, and Escape saving "
+          "nothing")
     return 0
 
 
