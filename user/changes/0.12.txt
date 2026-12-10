@@ -1,3 +1,7 @@
+0.12.325  10 December 2026
+Wi-Fi: Unplugging the Wi-Fi dongle no longer holds up the keyboard and mouse
+    When the USB Wi-Fi adapter is pulled out, Kosmos notices on the first request that fails and stops talking to it, so the keyboard and mouse, served by the same USB driver, keep working.
+
 0.12.324  10 December 2026
 Wi-Fi: Each network says its band, and 5 GHz networks are heard
     The network list shows 2.4 GHz or 5 GHz beside each channel. Radios that can use 5 GHz now look for networks there too; until now Kosmos only listened on 2.4 GHz.

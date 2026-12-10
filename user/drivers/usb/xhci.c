@@ -8325,6 +8325,7 @@ struct wifi_usb {
     uint64_t          rx_bus;
     unsigned long     last_io;          /* the counter at the last transfer */
     unsigned long     refused;          /* control transfers that failed */
+    bool              lost;             /* its port is empty: nothing sent */
     struct device     dev;
     struct rtl_dev    rtl;
     struct rtl_stepper stepper;
@@ -8427,6 +8428,24 @@ static void wifi_mac(struct say_line *line, const uint8_t *mac)
     }
 }
 
+/*
+ * Whether the dongle is still in its port. A transfer to a chip that was
+ * unplugged fails only when its whole timeout has passed, and a tune makes
+ * dozens, so the first that fails reads the port. Once it is empty every
+ * transfer fails at once, until the port's change is taken and the chip
+ * forgotten (`wifi_gone`).
+ */
+static bool wifi_present(struct wifi_usb *w)
+{
+    if (!w->lost
+        && (mmio_read32(w->c->op + OP_PORTSC(w->port)) & PORTSC_CCS) == 0) {
+        w->lost = true;
+        say(console, "xhci: the Wi-Fi chip left its port; nothing more is sent to it");
+    }
+
+    return !w->lost;
+}
+
 /* The bus `rtl8xxxu.c` drives the chip through (`struct rtl_bus`): a read
  * is a vendor IN request, its setup stage `rtl_reg_setup`'s, `control_in`'s
  * three stages with Linux's timeout for the chip. A refused one
@@ -8438,7 +8457,7 @@ static int wifi_read(void *ctx, uint16_t addr, uint8_t *buf, unsigned length)
     struct rtl_setup s;
     bool ok;
 
-    if (rtl_reg_setup(false, addr, length, &s) != RTL_OK) {
+    if (w->lost || rtl_reg_setup(false, addr, length, &s) != RTL_OK) {
         return -1;
     }
 
@@ -8459,7 +8478,7 @@ static int wifi_read(void *ctx, uint16_t addr, uint8_t *buf, unsigned length)
 
     if (!ok) {
         w->refused++;
-        ep0_recover(w->c, &w->dev);
+        if (wifi_present(w)) ep0_recover(w->c, &w->dev);
         return -1;
     }
 
@@ -8479,7 +8498,8 @@ static int wifi_write(void *ctx, uint16_t addr, const uint8_t *buf,
     uint64_t status;
     bool ok;
 
-    if (rtl_reg_setup(true, addr, length, &s) != RTL_OK || length > PAGE) {
+    if (w->lost || rtl_reg_setup(true, addr, length, &s) != RTL_OK
+        || length > PAGE) {
         return -1;
     }
 
@@ -8501,7 +8521,7 @@ static int wifi_write(void *ctx, uint16_t addr, const uint8_t *buf,
 
     if (!ok) {
         w->refused++;
-        ep0_recover(w->c, d);
+        if (wifi_present(w)) ep0_recover(w->c, d);
         return -1;
     }
 
@@ -9339,7 +9359,7 @@ static bool wifi_send(uint8_t *frame, unsigned length)
     unsigned ep = 0, moved = 0;
     int r;
 
-    if (!wifi.ready || wifi.tx == NULL || length < 24u
+    if (!wifi.ready || wifi.lost || wifi.tx == NULL || length < 24u
         || length > WIFI_FRAME_MAX) {
         wifi.send_failed++;
         return false;
@@ -9385,6 +9405,7 @@ static bool wifi_send(uint8_t *frame, unsigned length)
                  wifi.tx_bus, (unsigned)bytes, &moved, ANSWER_MS)
         || moved != bytes) {
         wifi_trace("sent", frame, length, 0);
+        (void)wifi_present(&wifi);
         wifi.send_failed++;
         return false;
     }
