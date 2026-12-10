@@ -2856,6 +2856,19 @@ function OUT.describe()
     return
   end
 
+  -- **Choosing a part of the screen** (`wm/choose.lua`): its picture of
+  -- the frozen screen, and the pointer over it.
+  if OUT.choose and OUT.choose.picture() then
+    scene:desktop(desktop_colour(), OUT.pic(OUT.choose.picture()), 0, 0, W, H, nil, 0, 0, nil)
+    scene:rim(0, 0, 0)
+    scene:live(nil)
+    scene:windows(0)
+    scene:menus(0)
+    scene:above(nil, 0, 0, 0, 0, nil, 0, 0, 0,
+                OUT.pic(OUT.drawn_arrow()), PT.x, PT.y, nil, 0, 0, nil, 0, 0)
+    return
+  end
+
   local stamped, sx, sy = stamp_now()
 
   scene:desktop(desktop_colour(), pic(wallpaper and (wall_filled or wallpaper) or nil),
@@ -3779,6 +3792,14 @@ end
 
 -- `unwatch`: a copy let go now, by the watcher that is done with it -
 -- `screenshot`, once it has its picture - rather than five seconds on.
+-- `choose`: a region or a window chosen over the caller's copy of the
+-- screen (`wm/choose.lua`). Answered when a person has chosen.
+remote.HELD = {}
+
+remote.handlers.choose = function(req, who, cap)
+  return OUT.choose.start(req, who, cap, remote.HELD)
+end
+
 remote.handlers.unwatch = function(req)
   local number = tonumber(req.number) or -1
 
@@ -8289,6 +8310,9 @@ local function capture_key(code, down)
   -- or starts a capture.
   if OUT.locked then return true end
 
+  -- The screenshot chooser's, while it shows (`wm/choose.lua`).
+  if OUT.choose and OUT.choose.key_event(code, down) then return true end
+
   -- The switcher's first: a Tab with Super held, and every key while it
   -- shows (`wm/switcher.lua`).
   if OUT.switcher and OUT.switcher.key_event(code, down) then return true end
@@ -9030,6 +9054,12 @@ OUT.game = use("/Kosmos/Libraries/wm/gamemode.lua"){
   focused_window = focused_window, windows = windows,
 }
 
+-- The screenshot chooser (`docs/screenshot.md` 2.3).
+OUT.choose = use("/Kosmos/Libraries/wm/choose.lua"){
+  OUT = OUT, W = W, H = H, add_damage = add_damage, theme = theme, windows = windows,
+  frame_of = frame_of,
+}
+
 OUT.switcher = use("/Kosmos/Libraries/wm/switcher.lua"){
   OUT = OUT, windows = windows, raise = raise, post = post, add_damage = add_damage,
   picture_from = picture_from, px = function(n) return scale.px(n) end, W = W, H = H,
@@ -9670,7 +9700,7 @@ while OUT.running do
       reply = ok and result or { ok = false, error = tostring(result) }
     end
 
-    pcall(sys.reply, who, reply)
+    if reply ~= remote.HELD then pcall(sys.reply, who, reply) end
   end
 
   -- 2c. The clipboard's own door, for `needs clipboard`.

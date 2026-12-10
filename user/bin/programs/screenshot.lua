@@ -6,6 +6,9 @@
 --   prompt of a machine whose desktop is running
 --   screenshot --pointer       with the arrow in the picture
 --   screenshot --backlog       Super B: the picture into a new Backlog item
+--   screenshot region          a rectangle chosen over the frozen screen
+--   screenshot region X Y W H  that rectangle, chosen by nobody
+--   screenshot window          a window chosen with the pointer or Tab
 --
 -- It prints how long each stage took (`docs/screenshot.md` 2.8).
 --
@@ -52,6 +55,11 @@ end
 
 local pointer = tostring(args or ""):find("%-%-pointer") ~= nil
 local for_backlog = tostring(args or ""):find("%-%-backlog") ~= nil
+local words = files.words(tostring(args or ""))
+local mode = (words[1] == "region" or words[1] == "window") and words[1] or "screen"
+local given = mode == "region" and tonumber(words[5])
+              and { x = tonumber(words[2]), y = tonumber(words[3]), w = tonumber(words[4]),
+                    h = tonumber(words[5]) }
 
 stage("started")
 lent, why = wmproto.watch(screen, { arrow = pointer })
@@ -67,7 +75,38 @@ end
 
 stage("copied")
 
-local png = gfx.encode_png(screen.surface)
+-- A region or a window: chosen now, over the copy, or given in numbers.
+local picture = screen.surface
+
+if mode ~= "screen" then
+  wmproto.unwatch(screen)
+
+  local chosen = given
+
+  if not chosen then
+    chosen, why = wmproto.choose(screen, { mode = mode })
+
+    if not chosen then
+      print("screenshot: nothing taken, " .. why)
+      return
+    end
+
+    stage("chosen")
+  end
+
+  local x, y = math.max(0, math.floor(chosen.x)), math.max(0, math.floor(chosen.y))
+  local w, h = math.min(math.floor(chosen.w), screen.w - x), math.min(math.floor(chosen.h), screen.h - y)
+
+  if w < 1 or h < 1 then
+    print(("screenshot: %d,%d %dx%d is not on the screen"):format(chosen.x, chosen.y, chosen.w, chosen.h))
+    return
+  end
+
+  picture = screen.surface:view(x, y, w, h)
+  print(("screenshot: %s %d,%d %dx%d"):format(chosen.mode or mode, x, y, w, h))
+end
+
+local png = gfx.encode_png(picture)
 
 stage("encoded")
 
@@ -92,7 +131,9 @@ if not ok then
 end
 
 stage("written")
-print(("screenshot: %s, %dx%d, %d bytes"):format(path, screen.w, screen.h, #png))
+local pw, ph = picture:size()
+
+print(("screenshot: %s, %dx%d, %d bytes"):format(path, pw, ph, #png))
 print("screenshot: " .. table.concat(stages, ", "))
 
 -- Super B: a new Backlog item with the picture, and no banner.

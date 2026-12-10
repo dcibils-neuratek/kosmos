@@ -50550,3 +50550,26 @@ overtook the last keys, which went to the picture strip ("fill" with
 "it" lost), so the suite now waits for the screen to settle before it
 clicks. The suites the change reaches: 197, `x86-film-load` failed as
 before.
+
+## 18.1242 Screenshot S2: the chooser (0.12.343)
+
+`wm/choose.lua` takes `choose` on `/Running/wm/remote` with the caller's
+frozen copy of the screen and holds the reply (`remote.HELD`) until a
+person chooses; its picture is the scene's whole ground, as the lock's
+is, and keys, characters and the pointer are its own while it shows.
+`screenshot region`, `region X Y W H` and `window`. `x86-screenshot-app`
+adds: `region 100 80 640 400` saves 640x400 equal to a screendump there
+(0 differ); a drag from 300,200 to 940,560 is 640x360 (it landed at
+299,199, the tablet's scaling); Right and Left move it a pixel and back;
+the picture equals the chooser's screen inside the rectangle at every
+pixel but the handles' squares (0 differ), and the same comparison
+widened by two pixels sees the frame and darkening (about 35,000) - the
+control; a window taken by Return is 1060x520 and one window has that
+frame; Escape saves nothing. Comparing the drag with a screendump from
+before the key failed at 26,142 points: the Log window under the region
+had scrolled meanwhile. Handles and the size plate drawn as
+`screenshot.html` has them after the first look beside it. The suites
+the change reaches: 205; `x86-display-4`, `x86-player`, `x86-sound` and
+`x86-llmmon` failed under load and passed alone. Still to build: the
+crosshair, the Capture button, the last region offered again; `frames`
+while dragging to be measured.

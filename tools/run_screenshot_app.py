@@ -143,9 +143,95 @@ def main():
               "the picture taken without the pointer has the arrow at %d,%d" % (cx, cy))
         check(not same_box(pointed, away, cx, cy),
               "the picture taken with --pointer has no arrow at %d,%d" % (cx, cy))
+
+        # S2: a region in numbers, then one dragged, then a window, then Escape.
+        def crop_equal(at_pic, at_screen, x0, y0, w, h, step=3, skip=()):
+            return sum(1 for y in range(0, h, step) for x in range(0, w, step)
+                       if at_pic(x, y) != at_screen(x0 + x, y0 + y)
+                       and not any(abs(x - hx) <= 4 and abs(y - hy) <= 4 for hx, hy in skip))
+
+        _, _, before = R.pixel_reader(guest.screendump())
+        rw, rh, given = shoot(s, "region 100 80 640 400")
+        check((rw, rh) == (640, 400), "region 100 80 640 400 saved %dx%d" % (rw, rh))
+        if (rw, rh) == (640, 400):
+            n = crop_equal(given, before, 100, 80, rw, rh)
+            said["given_differ"] = n
+            check(n == 0, "the given region differs from the screen there at %d points" % n)
+
+        def start(args):
+            mark = len(guest.seen)
+            s.put(P.LAUNCH.format(program=PROGRAM, args=args).encode(), "/Temporary/shot.lua")
+            s.run("/Temporary/shot.lua")
+            wait(re.compile(r"wm: chooser shown"), mark, "the chooser shown")
+            return mark
+
+        def to(x, y):
+            guest.mouse_to(*R._to_tablet(x, y, width, height))
+            time.sleep(0.15)
+
+        mark = start("region")
+        to(300, 200)
+        guest.mouse_button(True)
+        to(600, 400)
+        to(940, 560)
+        guest.mouse_button(False)
+        got = wait(re.compile(r"wm: chooser region (\d+),(\d+) 640x360"), mark, "the region dragged, 640x360")
+        gx, gy = int(got.group(1)), int(got.group(2))
+        to(40, height - 200)
+        time.sleep(0.5)
+        dump = guest.screendump()
+        os.makedirs("build/screenshot-app", exist_ok=True)
+        open("build/screenshot-app/chooser.ppm", "wb").write(dump)
+        _, _, choosing = R.pixel_reader(dump)
+        guest.sendkey("right")
+        wait(re.compile(r"wm: chooser region %d,%d 640x360" % (gx + 1, gy)), mark, "the region moved by a pixel")
+        guest.sendkey("left")
+        wait(re.compile(r"wm: chooser region %d,%d 640x360\s*\n[^\n]*\n?[^\n]*%d,%d" % (gx + 1, gy, gx, gy)),
+             mark, "the region moved back")
+        guest.sendkey("ret")
+        m = wait(SAVED, mark, "the dragged region saved")
+        dw, dh, dragged = read_png(s.get(m.group(1)))
+        check((dw, dh) == (640, 360), "the dragged region saved %dx%d, not 640x360" % (dw, dh))
+        if (dw, dh) == (640, 360):
+            # The chooser shows the frozen screen clear inside the rectangle:
+            # the picture is exactly that, with no darkening and no frame.
+            # The chooser's eight handles sit half inside it, on its screen.
+            handles = [(hx, hy) for hx in (0, dw // 2, dw) for hy in (0, dh // 2, dh)]
+            n = crop_equal(dragged, choosing, gx, gy, dw, dh, 1, handles)
+            said["dragged_differ"] = n
+            check(n == 0, "the dragged region differs from the screen it was chosen from at %d points" % n)
+            # The comparison's own control: with the chooser showing, its frame
+            # and darkening are round the same rectangle, and must be seen.
+            seen = crop_equal(lambda x, y: dragged(min(x, dw - 1), min(y, dh - 1)) if x < dw and y < dh
+                              else (-1, -1, -1), choosing, gx - 2, gy - 2, dw + 4, dh + 4, 1)
+            said["chooser_seen"] = seen
+            check(seen > 1000, "the chooser's frame and darkening were not seen (%d points)" % seen)
+
+        mark = len(guest.seen)
+        s.put(b'local wm = use("/Kosmos/Libraries/wmproto.lua")\n'
+              b'for _, w in ipairs((wm.windows() or {}).windows or {}) do\n'
+              b'  print("FRAME " .. tostring(w.title) .. " " .. tostring(w.w) .. "x" .. tostring(w.h))\n'
+              b'end\n', "/Temporary/frames.lua")
+        frames = s.run("/Temporary/frames.lua").decode(errors="replace")
+        mark = start("window")
+        guest.sendkey("ret")
+        took = wait(re.compile(r"wm: chooser took window \d+,\d+ (\d+)x(\d+)"), mark, "a window taken")
+        m = wait(SAVED, mark, "the window saved")
+        ww, wh, _ = read_png(s.get(m.group(1)))
+        said["window"] = (ww, wh)
+        check((ww, wh) == (int(took.group(1)), int(took.group(2))) and ("%dx%d" % (ww, wh)) in frames,
+              "the window saved is %dx%d, and no window has that frame: %r" % (ww, wh, frames[-300:]))
+
+        count = len(s.run("ls /Home/Captures").decode(errors="replace").split())
+        mark = start("region")
+        guest.sendkey("esc")
+        wait(re.compile(r"screenshot: nothing taken, put away"), mark, "Escape putting it away")
+        after = len(s.run("ls /Home/Captures").decode(errors="replace").split())
+        check(after == count, "Escape saved something: %d files, then %d" % (count, after))
         s.close()
     except Exception as e:                  # noqa: BLE001 - said below
         fails.append("the boot stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))
+
     finally:
         guest.close()
 
@@ -164,7 +250,9 @@ def main():
         return 1
 
     print("PASS: screenshot-app - the arrow left out of a screenshot and put in with --pointer, "
-          "where the window manager draws it, and each stage timed")
+          "where the window manager draws it, and each stage timed; a region in numbers and one "
+          "dragged equal to the screen before the key, the chooser's frame seen round it, the "
+          "arrows moving it a pixel, a window taken at its frame, and Escape saving nothing")
     return 0
 
 

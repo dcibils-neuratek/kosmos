@@ -844,6 +844,9 @@ return function(ctx)
       return
     end
 
+    -- While a part of the screen is being chosen, every key is the chooser's.
+    if OUT.choose and OUT.choose.picture() then return end
+
     -- While the app switcher shows, every character is its - its keys are
     -- the events' - and none reaches the window under it.
     if OUT.switcher and OUT.switcher.showing then return end

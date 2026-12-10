@@ -1,3 +1,7 @@
+0.12.343  10 December 2026
+Screenshot: a region or a window
+    screenshot region freezes the screen and lets you drag a rectangle, move it with its handles or the arrows, and take it with Return; screenshot window takes the window you click. Escape puts it away.
+
 0.12.342  10 December 2026
 Backlog: the text wraps
     What happened, in a new Backlog item, wraps long lines in the box, in the same type as the rest of the window.

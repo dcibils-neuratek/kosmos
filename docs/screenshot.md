@@ -426,6 +426,22 @@ get` from the stopped machine's disk, as Cafesa3D's render is.
   folder's count is unchanged; a program started without `needs desktop`
   asking `choose` is refused; `frames` while dragging shows no collecting
   pass over 2 ms more than with the chooser away.
+  **Built 10 December, but the crosshair and `frames`** (0.12.343):
+  `wm/choose.lua` shows the caller's frozen copy as the scene's whole
+  ground, as the lock shows its picture, so the scene needed nothing new;
+  a change draws again only the old and new rectangles with their handles
+  and size. The remote door holds the reply (`remote.HELD`). `screenshot
+  region`, `region X Y W H` and `window`. In QEMU, a drag from 300,200 to
+  940,560 gives 640 by 360 (the far corner is not in it), one pixel off
+  where the tablet's scaling lands. The picture equals the chooser's
+  screen inside the rectangle at every pixel but the handles' squares,
+  and the same comparison widened by two pixels sees the frame and the
+  darkening at about 35,000; the first comparison, with a screendump
+  before the key, failed on the Log window scrolling meanwhile. A program
+  without `needs desktop` cannot ask: the door is not in its namespace at
+  all, which S1's suite already holds. Still to build: the crosshair
+  pointer, the Capture button beside the size, and the last region
+  offered again; `frames` while dragging is to be measured.
 
 - **S3 - a window's picture.** Raised when covered, `cut_round`,
   `encode_png{ alpha = true }`, Window Shadow. Host test

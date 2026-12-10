@@ -470,6 +470,26 @@ function wmproto.unwatch(screen)
 end
 
 --
+-- **A part of the screen chosen by a person** over `screen`'s copy, which
+-- is frozen while they choose (`wm/choose.lua`). Call it after `unwatch`,
+-- so the copy is the screen at the key. `opts.mode` is "region" or
+-- "window"; `opts.x`, `y`, `w`, `h` offer a region to start from. Waits
+-- for the choice: `{ mode, x, y, w, h }`, or nil and why.
+--
+function wmproto.choose(screen, opts)
+  opts = opts or {}
+
+  local r, why = fs.send(wmproto.REMOTE, { type = "choose", mode = opts.mode, x = opts.x, y = opts.y,
+                                           w = opts.w, h = opts.h }, screen.cap)
+
+  if type(r) ~= "table" or not r.ok then
+    return nil, tostring(why or (type(r) == "table" and r.error) or r)
+  end
+
+  return r
+end
+
+--
 -- The rectangles that changed since last asked, each `{ x, y, w, h }`; nil
 -- when the window manager has let the copy go, which `screen.watching`
 -- then says too.

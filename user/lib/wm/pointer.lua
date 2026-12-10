@@ -280,6 +280,13 @@ return function(ctx)
       return
     end
 
+    -- **The screenshot chooser, while it shows** (`wm/choose.lua`): every
+    -- move and press is its own.
+    if OUT.choose and OUT.choose.pointer(nx, ny, is_down, was_down) then
+      PT.buttons = p.buttons
+      return
+    end
+
     --
     -- **The wheel, to the window under the pointer** (`roadmap.md` 5zv) - not
     -- the one with the focus, as every desktop has it: a list is scrolled by
