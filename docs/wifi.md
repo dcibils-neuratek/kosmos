@@ -568,6 +568,36 @@ machine away.
   open ("wifid: joining Kosmos Open, remembered"). With `auto_tick` never
   called it fails, "did not join the remembered network by itself".
 
+## Every radio (0.12.333 and 0.12.334)
+
+Diego, 10 December 2026, after the T14 netbooted and found no Wi-Fi:
+"why we need to specify each driver at boot?", "so we have 1 generic
+image that works in t14, m700, macpro, etc". So the radio is found rather
+than named. init's `wifi_radio` answers `intel+usb` on a machine whose bus
+has an Intel network controller of the "other" subclass (0x0280) and `usb`
+otherwise. `opt/kosmos/wifi` still overrides it, with `simulated`, `usb`,
+`intel`, `intel+usb` or `off`.
+
+With `intel+usb` the station is handed both doors, the USB driver's and
+the Intel driver's, and makes a ring for each. It attaches every radio
+when the first pulse arrives and again whenever a radio says it came or
+went, and the first ring that says the radio is ready is the one the
+station uses. If that radio goes and another is ready, the station moves
+to it. A driver that refuses the attach, or whose process is gone, is not
+asked again.
+
+The attach is the one call the station makes to a driver, so a driver
+must always answer it. `iwx` did not: after a failure it reset the chip
+and slept for ever, keeping its pages for the chip's DMA. It now marks
+the radio gone in the ring and keeps answering its door, with no radio to
+offer.
+
+`x86-wifi-both` boots with `intel+usb` and the Intel chip simulated. QEMU
+has no dongle, so the USB radio never becomes ready and the station has to
+take the Intel one by itself: the scan, the joins, a lease, a ping and a
+page all go through it. With the second door withheld, 19 of its 21
+checks fail.
+
 ## The permanent tests
 
 - `tools/test_wpa.c`: the cryptography against the published vectors.

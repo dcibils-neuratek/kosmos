@@ -50412,3 +50412,17 @@ network controller of the "other" subclass (0x0280), otherwise `usb`.
 radio init hands it. The words came out of both machines' netboot lines.
 The whole gate: 224 of 227 together, `x86-usb-3`, `x86-jetski` and
 `x86-display-4` passing alone, `x86-player` the known tone flake (18.1193).
+
+## 18.1233 Every Wi-Fi radio used (0.12.334)
+
+On the T14, 0.12.333 chose the AX201 by itself and the Network panel said
+no radio was found: the Intel driver never offered one, and the RTL8192FU
+plugged in beside it was never asked. Diego: "use the dongle for now", then
+"do both fixes now". So `wifid` takes every radio's door init hands it,
+attaches each, and uses the first whose ring says ready (`wifi.md`,
+*Every radio*); and `iwx`, which after a failure slept without answering
+its door, now answers it with no radio. `x86-wifi-both`, new: 21 checks
+with `opt/kosmos/wifi=intel+usb`, the Intel chip simulated and no dongle,
+so the station takes the Intel radio by itself. Its control, wifid given
+no second door: 19 of 21 fail. `x86-wifi`, `x86-wifi-intel` and
+`x86-wifi-window` pass.

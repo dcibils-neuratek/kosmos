@@ -486,6 +486,9 @@ suite("x86-wifi", "core", ["server:wifid", "files:user/servers/wifi/*", "driver:
 suite("x86-wifi-intel", "core", ["driver:net/iwx", "server:wifid", "files:user/include/wifiring.h",
                                  "program:wifi"],
       "run_wifi.py --intel: wifid over the Intel driver's door, iwxsim behind it; wifi scan")
+suite("x86-wifi-both", "core", ["driver:net/iwx", "server:wifid", "files:user/include/wifiring.h",
+                                "program:wifi"],
+      "run_wifi.py --both: wifid handed the USB and Intel doors, the Intel radio taken by itself")
 
 # ---------------------------------------------------------------------------
 # Sound, pictures and film.

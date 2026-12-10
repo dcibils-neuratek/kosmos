@@ -599,7 +599,7 @@ local function wifi_radio()
   if word then return word ~= "off" and word or nil end
 
   for _, d in ipairs(sys.bus and sys.bus() or {}) do
-    if d.vendor == 0x8086 and ((d.class or 0) >> 8) == 0x0280 then return "intel" end
+    if d.vendor == 0x8086 and ((d.class or 0) >> 8) == 0x0280 then return "intel+usb" end
   end
 
   return "usb"
@@ -7765,18 +7765,21 @@ if role == ROLE_INIT then
   --
   -- **An Intel Wi-Fi radio** (`docs/wifi.md` W8): the T14's AX201. Gone at
   -- once on a machine without one; with one, W8b brings it as far as its
-  -- firmware saying it is alive, in `log iwx`. With `opt/kosmos/wifi=intel`
-  -- it is handed the station's door, `/Devices/wifi` (W8e) and a wire the
-  -- network stack takes (W8f4), and the USB driver is handed endpoints
-  -- nobody uses in their place.
+  -- firmware saying it is alive, in `log iwx`. Where `wifi_radio` found an
+  -- Intel card it is handed a door of its own the station attaches to,
+  -- `/Devices/wifi` (W8e) and a wire the network stack takes (W8f4). The
+  -- USB driver is handed the station's doors unless the word was `intel`,
+  -- and the station uses whichever radio is ready first.
   --
-  RADIO.usb_radio = RADIO.wifi == "intel" and sys.endpoint() or RADIO.wifi_radio
-  RADIO.usb_door = RADIO.wifi == "intel" and sys.endpoint() or RADIO.wifi_door
-  RADIO.iwx_frames = RADIO.wifi == "intel" and sys.endpoint() or nil
+  RADIO.usb = RADIO.wifi and RADIO.wifi:find("usb") and true
+  RADIO.iwx_radio = RADIO.wifi and RADIO.wifi:find("intel") and sys.endpoint() or nil
+  RADIO.usb_radio = RADIO.usb and RADIO.wifi_radio or sys.endpoint()
+  RADIO.usb_door = RADIO.usb and RADIO.wifi_door or sys.endpoint()
+  RADIO.iwx_frames = RADIO.iwx_radio and sys.endpoint() or nil
   do
     local _, err = spawned("the Intel Wi-Fi driver", 41, -- ROLE_IWX in main.c
-                           RADIO.wifi == "intel"
-                             and { CONSOLE_EP, RADIO.wifi_radio, RADIO.wifi_door, RADIO.iwx_frames }
+                           RADIO.iwx_radio
+                             and { CONSOLE_EP, RADIO.iwx_radio, RADIO.wifi_door, RADIO.iwx_frames }
                              or { CONSOLE_EP }, SPAWN_DEVICES)
 
     if err then line("init: no Intel Wi-Fi driver: " .. tostring(err)) end
@@ -7833,16 +7836,17 @@ if role == ROLE_INIT then
   end
 
   --
-  -- **The Wi-Fi station**, on its word: `simulated` gives it wifisim's
-  -- radio in its own process, `usb` a Realtek dongle through the USB
-  -- driver's door (W7). Only `SPAWN_WIRE` (1024), to wake the stack for a
+  -- **The Wi-Fi station**: `simulated` gives it wifisim's radio in its own
+  -- process; otherwise it is handed the USB driver's door for a Realtek
+  -- dongle (W7) and the Intel driver's, as `wifi_radio` chose. Only `SPAWN_WIRE` (1024), to wake the stack for a
   -- frame in its ring. And the keyring's `wifi` door, to join a remembered
   -- network by itself (W9b).
   --
   if RADIO.wifi then
     local _, err = spawned("the Wi-Fi station", 40, -- ROLE_WIFI in main.c
                            { CONSOLE_EP, RADIO.wifi_door, RADIO.wifi_frames,
-                             RADIO.wifi_radio, KEYRING_SSH.wifi }, 1024)
+                             RADIO.usb and RADIO.wifi_radio or RADIO.iwx_radio or RADIO.wifi_radio,
+                             KEYRING_SSH.wifi, RADIO.usb and RADIO.iwx_radio or nil }, 1024)
 
     if err then line("init: no Wi-Fi station: " .. tostring(err)); RADIO.wifi = nil end
   end

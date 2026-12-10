@@ -64,7 +64,13 @@ N2, N4, N5 and N6's keyring halves need the keyring's `wifi` door (W9a's
 shared change); without it the windows join and say they could not
 remember.
 
-Usage: run_wifi.py IMAGE [--intel | --window]
+**`--both` is two radios** (`docs/wifi.md`, *Every radio*): the same with
+`opt/kosmos/wifi=intel+usb`, what a machine with an Intel card is given
+with no word, so `wifid` holds the USB driver's door and the Intel
+driver's. QEMU has no dongle, so the USB radio never says it is ready,
+and the station has to take the Intel one by itself.
+
+Usage: run_wifi.py IMAGE [--intel | --both | --window]
 """
 
 import os
@@ -646,12 +652,12 @@ def window_main():
     return 0
 
 
-def intel_main():
+def intel_main(word="intel"):
     """W8e: wifid over the Intel driver's door, the chip simulated."""
     import run_screenshot as R
 
     R.extra_args(IMAGE, ["-nic", "none",
-                         "-fw_cfg", "name=opt/kosmos/wifi,string=intel",
+                         "-fw_cfg", "name=opt/kosmos/wifi,string=" + word,
                          "-fw_cfg", "name=opt/kosmos/iwx,string=simulated"])
     guest = R.Guest(IMAGE, 120)
     failed = []
@@ -766,4 +772,6 @@ if __name__ == "__main__":
         sys.exit(window_main())
     if "--intel" in sys.argv[2:]:
         sys.exit(intel_main())
+    if "--both" in sys.argv[2:]:
+        sys.exit(intel_main("intel+usb"))
     sys.exit(main())

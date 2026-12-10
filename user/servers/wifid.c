@@ -64,7 +64,20 @@
 static long console = -1;
 static long control = -1;           /* /Devices/wifi */
 static long frames = -1;            /* the stack's wire */
-static long radio = -1;             /* a real radio's door (`wifiring.h`) */
+static long radio = -1;             /* the radio in use: its driver's door (`wifiring.h`) */
+
+/* Every radio's driver init handed over, each with a ring of its own. The
+ * first one whose ring says it is ready is the one the station uses. */
+struct radio_slot {
+    long door;
+    long ring_cap;
+    struct wifi_ring *ring;
+    bool attached;
+};
+
+static struct radio_slot slots[2];
+static unsigned slot_count;
+static struct radio_slot *active;
 static long keyring = -1;           /* the keyring's `wifi` door */
 
 /* Which radio, on the boot word. */
@@ -102,10 +115,8 @@ static struct {
 
     /* A radio in a driver's process (MODE_DRIVER): the USB driver's or iwx's. */
     enum wifid_mode mode;
-    struct wifi_ring *wring;        /* made here, handed to the driver */
-    long     wring_cap;
-    bool     attached;              /* the driver took it */
-    bool     said_attach;           /* a refused attach said once */
+    struct wifi_ring *wring;        /* the ring of the radio in use */
+    bool     attached;              /* its driver took it */
     bool     ready;                 /* the ring says a radio is there */
     uint32_t generation;            /* the radio's we set the station up for */
     uint32_t failed_seen;           /* the driver's `failed`, as last read */
@@ -382,11 +393,38 @@ static void step(const struct station_event *e);
  * driver could not do is said, and a key or a join that failed leaves the
  * network rather than seeming joined.
  */
+static bool radio_ready(const struct radio_slot *s)
+{
+    return s->attached && wifi_ring_acquire(&s->ring->radio) == WIFI_RADIO_READY;
+}
+
+/* The radio the station uses from now on. */
+static void use_radio(struct radio_slot *s)
+{
+    active = s;
+    radio = s->door;
+    w.wring = s->ring;
+    w.attached = s->attached;
+}
+
 static void radio_look(void)
 {
     struct say_line line;
     uint32_t state, failed;
     unsigned i;
+
+    for (i = 0; i < slot_count; i++) {
+        struct radio_slot *s = &slots[i];
+
+        if (s->attached && (active == NULL || !radio_ready(active))
+            && wifi_ring_acquire(&s->ring->radio) == WIFI_RADIO_READY) {
+            if (s != active) {
+                use_radio(s);
+                w.ready = false;
+            }
+            break;
+        }
+    }
 
     if (w.wring == NULL || !w.attached) {
         return;
@@ -473,40 +511,49 @@ static void radio_attach(void)
     struct wifi_radio_reply rep;
     struct message msg, ans;
     struct say_line line;
+    unsigned i;
 
-    if (w.mode != MODE_DRIVER || w.attached || w.wring == NULL || radio < 0) {
+    if (w.mode != MODE_DRIVER) {
         return;
     }
 
-    memset(&req, 0, sizeof(req));
-    req.op = WIFI_RADIO_OP_ATTACH;
-    memset(&msg, 0, sizeof(msg));
-    msg.length = sizeof(req);
-    msg.cap_plus_one = (uint32_t)(w.wring_cap + 1);
-    memcpy(msg.data, &req, sizeof(req));
-    memset(&ans, 0, sizeof(ans));
-    memset(&rep, 0, sizeof(rep));
+    for (i = 0; i < slot_count; i++) {
+        struct radio_slot *s = &slots[i];
 
-    if (kosmos_call(radio, &msg, &ans) != 0 || ans.length < sizeof(rep)) {
-        rep.error = 0xFFFFFFFFu;
-    } else {
-        memcpy(&rep, ans.data, sizeof(rep));
-    }
+        if (s->attached || s->door < 0) {
+            continue;
+        }
 
-    if (rep.error != WIFI_RADIO_OK) {
-        if (!w.said_attach) {
-            w.said_attach = true;
+        memset(&req, 0, sizeof(req));
+        req.op = WIFI_RADIO_OP_ATTACH;
+        memset(&msg, 0, sizeof(msg));
+        msg.length = sizeof(req);
+        msg.cap_plus_one = (uint32_t)(s->ring_cap + 1);
+        memcpy(msg.data, &req, sizeof(req));
+        memset(&ans, 0, sizeof(ans));
+        memset(&rep, 0, sizeof(rep));
+
+        if (kosmos_call(s->door, &msg, &ans) != 0 || ans.length < sizeof(rep)) {
+            rep.error = 0xFFFFFFFFu;
+        } else {
+            memcpy(&rep, ans.data, sizeof(rep));
+        }
+
+        if (rep.error == WIFI_RADIO_OK) {
+            s->attached = true;
+        } else {
+            s->door = -1;           /* refused, or its driver is gone */
             say_begin(&line);
-            say_text(&line, "wifid: the radio's driver would not take the "
-                            "radio's ring (");
+            say_text(&line, "wifid: a radio's driver would not take its ring (");
             say_dec(&line, rep.error);
             say_text(&line, ")");
             say_send(console, &line);
         }
-        return;
     }
 
-    w.attached = true;
+    if (active != NULL) {
+        w.attached = active->attached;
+    }
     radio_look();
 }
 
@@ -950,9 +997,10 @@ static void pulsed(const struct message *msg)
 
     memcpy(&p, msg->data, sizeof(p));
 
-    if (!w.attached) {
+    /* A radio came or went: any radio not attached yet is handed its ring. */
+    if (!w.attached || p.code == WIFI_PULSE_RADIO) {
         radio_attach();
-    } else if (p.code == WIFI_PULSE_RADIO || p.code == WIFI_PULSE_MORE) {
+    } else if (p.code == WIFI_PULSE_MORE) {
         radio_look();
     }
 
@@ -1544,32 +1592,42 @@ static void station_setup(const uint8_t addr[6], bool simulated,
     station_init(&station, &config, &crypto);
 }
 
-/* The region a real radio's driver is handed, made and stamped here. */
-static bool radio_ring(void)
+/* The region a radio's driver is handed, made and stamped here. */
+static bool radio_ring(long door)
 {
-    long at;
+    struct radio_slot *s = &slots[slot_count];
+    long cap, at;
 
-    w.wring_cap = kosmos_mem_create(WIFI_RING_PAGES);
-    at = w.wring_cap < 0 ? w.wring_cap : kosmos_mem_map(w.wring_cap);
-
-    if (at < 0) {
-        if (w.wring_cap >= 0) {
-            (void)kosmos_cap_drop(w.wring_cap);
-        }
-        w.wring_cap = -1;
+    if (door < 0 || slot_count == sizeof(slots) / sizeof(slots[0])) {
         return false;
     }
 
-    w.wring = (struct wifi_ring *)(uintptr_t)at;
-    memset(w.wring, 0, sizeof(*w.wring));
-    w.wring->magic = WIFI_RING_MAGIC;
-    w.wring->slots = WIFI_RING_SLOTS;
-    w.wring->slot_bytes = WIFI_RING_SLOT;
+    cap = kosmos_mem_create(WIFI_RING_PAGES);
+    at = cap < 0 ? cap : kosmos_mem_map(cap);
+
+    if (at < 0) {
+        if (cap >= 0) {
+            (void)kosmos_cap_drop(cap);
+        }
+        return false;
+    }
+
+    memset(s, 0, sizeof(*s));
+    s->door = door;
+    s->ring_cap = cap;
+    s->ring = (struct wifi_ring *)(uintptr_t)at;
+    memset(s->ring, 0, sizeof(*s->ring));
+    s->ring->magic = WIFI_RING_MAGIC;
+    s->ring->slots = WIFI_RING_SLOTS;
+    s->ring->slot_bytes = WIFI_RING_SLOT;
+    if (slot_count++ == 0) {
+        use_radio(s);
+    }
     return true;
 }
 
 void wifid_server(long console_cap, long control_cap, long frames_cap,
-                  long radio_cap, long keyring_cap)
+                  long radio_cap, long keyring_cap, long second_cap)
 {
     struct sysinfo info;
     struct say_line line;
@@ -1581,11 +1639,9 @@ void wifid_server(long console_cap, long control_cap, long frames_cap,
     console = console_cap;
     control = control_cap;
     frames = frames_cap;
-    radio = radio_cap;
     keyring = keyring_cap;
     memset(&w, 0, sizeof(w));
     w.ring_cap = -1;
-    w.wring_cap = -1;
 
     if (kosmos_sysinfo(&info) == 0) {
         w.hz = info.counter_hz;
@@ -1600,16 +1656,16 @@ void wifid_server(long console_cap, long control_cap, long frames_cap,
         w.tick_hz = 250u;
     }
 
-    /* Which radio: `simulated` by the boot word, and otherwise the real
-     * one whose driver's door init handed over (a USB dongle or an Intel
-     * card, which init chose). */
+    /* Which radio: `simulated` by the boot word, and otherwise every real
+     * one whose driver's door init handed over, a USB dongle's and an
+     * Intel card's. The first to say it is ready is used. */
     memset(word, 0, sizeof(word));
     n = kosmos_boot_option("opt/kosmos/wifi", word, sizeof(word) - 1);
 
     if (n > 0 && strcmp(word, "simulated") == 0) {
         w.mode = MODE_SIMULATED;
         w.radio = true;
-    } else if (radio >= 0 && radio_ring()) {
+    } else if ((radio_ring(radio_cap) | radio_ring(second_cap)) != 0) {
         w.mode = MODE_DRIVER;
     } else {
         w.mode = MODE_NONE;

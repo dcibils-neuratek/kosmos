@@ -92,9 +92,10 @@ void bluetooth_server(long console, long endpoint, long transport, long keyring)
 void e1000_server(long console, long frames);
 /* The Wi-Fi station (`docs/wifi.md`): the console's endpoint, its own -
  * `/Devices/wifi`, which a real radio's driver pulses too - the simulated
- * radio's frames, the real radio's door in the USB driver
- * (`wifiring.h`), or -1, and the keyring's `wifi` door, or -1. */
-void wifid_server(long console, long control, long frames, long radio, long keyring);
+ * radio's frames, a real radio's door (`wifiring.h`) or -1, the keyring's
+ * `wifi` door or -1, and a second radio's door or -1. */
+void wifid_server(long console, long control, long frames, long radio, long keyring,
+                  long second);
 bool iwx_server(long console, long door, long station, long frames);
 bool tg3_server(long console, long frames);        /* false: no Broadcom 57765 class */
 void ahci_server(long console, long disks, long writes);
@@ -1947,7 +1948,8 @@ int main(unsigned long arg)
     if (arg == ROLE_WIFI) {
         named("wifid");
         wifid_server(0, 1, 2, kosmos_cap_check(3) == 0 ? 3 : -1,
-                     kosmos_cap_check(4) == 0 ? 4 : -1);
+                     kosmos_cap_check(4) == 0 ? 4 : -1,
+                     kosmos_cap_check(5) == 0 ? 5 : -1);
         kosmos_exit(0);             /* never into init's chunk below */
     }
 

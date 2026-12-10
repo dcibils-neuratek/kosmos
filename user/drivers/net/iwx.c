@@ -277,6 +277,7 @@ static uint8_t context[IWX_CONTEXT_INFO_BYTES];
 static struct iwx_context_addrs addrs;
 static struct iwx_ctl_facts facts;
 static bool simulated;
+static bool stopped;                /* the chip was reset after a failure */
 static struct iwxsim sim;
 static uint8_t sim_cmd[IWX_CMD_HEADER + IWX_CMD_PAYLOAD_MAX];
 static struct iwx_cmd cmd;
@@ -1262,7 +1263,7 @@ static void station_announce(void)
     struct wifi_ring *r = station.ring;
     unsigned i;
 
-    if (r == NULL || station.announced || radio.ctl.scans == 0) {
+    if (r == NULL || station.announced || stopped || radio.ctl.scans == 0) {
         return;
     }
     for (i = 0; i < 6u; i++) {
@@ -1787,8 +1788,25 @@ static void run(void)
      * is the process, after a reset has stopped the chip's DMA.
      */
     sw_reset();
+    stopped = true;
+    if (station.ring != NULL) {
+        wifi_ring_publish(&station.ring->radio, WIFI_RADIO_NONE);
+        if (station.pulse >= 0) {
+            (void)kosmos_pulse(station.pulse, WIFI_PULSE_RADIO, 1);
+        }
+    }
+
+    /* The station's door is still answered, so its attach never waits. */
     for (;;) {
-        kosmos_sleep(ticks_of_ms(60000));
+        struct message msg;
+        uint64_t sender;
+
+        if (station.door < 0) {
+            kosmos_sleep(ticks_of_ms(60000));
+        } else if (kosmos_receive(station.door, &msg, &sender, 0, ticks_of_ms(60000)) == 0
+                   && msg.tag != KOSMOS_PULSE_TAG) {
+            station_attach(&msg, sender, msg.cap_plus_one > 0 ? (long)msg.cap_plus_one - 1 : -1);
+        }
     }
 }
 

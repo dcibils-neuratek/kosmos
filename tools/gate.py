@@ -1622,6 +1622,9 @@ SUITES = [
     # The Intel radio's door (`docs/wifi.md` W8e): wifid over iwx, the
     # chip simulated, and a scan through it.
     Suite("x86-wifi-intel", ["python3", "tools/run_wifi.py", X86, "--intel"]),
+    # Two radios (`docs/wifi.md`, *Every radio*): the USB driver's door and
+    # the Intel driver's both handed to wifid, and the ready one used.
+    Suite("x86-wifi-both", ["python3", "tools/run_wifi.py", X86, "--both"]),
     # Wi-Fi's window (`docs/wifi.md` W9a): Network's Wi-Fi page over
     # wifisim - joined, refused, remembered in the keyring, forgotten - and
     # the Deskbar's arcs and their list.

@@ -1,3 +1,7 @@
+0.12.334  10 December 2026
+Wi-Fi: Every radio is used
+    A machine with an Intel Wi-Fi card can use a USB Wi-Fi stick as well, and whichever is ready first is the one Kosmos joins with.
+
 0.12.333  10 December 2026
 Wi-Fi: The radio is found by itself
     An Intel Wi-Fi card is used when the machine has one, and a USB Wi-Fi stick otherwise, with nothing to set when the machine starts.
