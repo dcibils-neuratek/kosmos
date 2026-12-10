@@ -439,9 +439,13 @@ get` from the stopped machine's disk, as Cafesa3D's render is.
   darkening at about 35,000; the first comparison, with a screendump
   before the key, failed on the Log window scrolling meanwhile. A program
   without `needs desktop` cannot ask: the door is not in its namespace at
-  all, which S1's suite already holds. Still to build: the crosshair
-  pointer, the Capture button beside the size, and the last region
-  offered again; `frames` while dragging is to be measured.
+  all, which S1's suite already holds. **The crosshair, Capture and the
+  last region** (0.12.344): the crosshair is handed to a display that
+  draws the pointer, and otherwise drawn by the scene in place of the
+  arrow, round its hot spot; a check finds its dark arm at the pointer,
+  and fails with the arrow drawn instead (the control). Capture beside
+  the size takes the region; the next `screenshot region` offers the one
+  taken last. `frames` while dragging is still to be measured.
 
 - **S3 - a window's picture.** Raised when covered, `cut_round`,
   `encode_png{ alpha = true }`, Window Shadow. Host test

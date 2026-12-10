@@ -24,6 +24,33 @@ return function(env)
   local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
   local M = {}
   local S = nil                 -- what is being chosen, while it shows
+  local last = nil              -- the region taken last, offered again
+  local camera = env.picture_from and env.picture_from("line/camera-15.png") or nil
+
+  -- The crosshair, as `screenshot.html` draws it: white arms with a dark
+  -- line down each, a gap in the middle, its hot spot at 11,11. 64 by 64,
+  -- the size a display's own pointer takes.
+  local CROSS_HOT = 11
+  local cross = gfx.surface{ w = 64, h = 64, shared = true }
+
+  for _, arm in ipairs({ { 10, 0, 3, 9 }, { 10, 14, 3, 9 }, { 0, 10, 9, 3 }, { 14, 10, 9, 3 } }) do
+    cross:fill(arm[1], arm[2], arm[3], arm[4], 0xffffffff)
+  end
+
+  for _, arm in ipairs({ { 11, 0, 1, 9 }, { 11, 14, 1, 9 }, { 0, 11, 9, 1 }, { 14, 11, 9, 1 } }) do
+    cross:fill(arm[1], arm[2], arm[3], arm[4], 0xff111111)
+  end
+
+  -- The pointer while choosing: the crosshair for a region, the arrow for
+  -- a window. On a display that draws the pointer, it is handed there.
+  local function point_with(crosshair, x, y)
+    if not OUT.hw_cursor then return end
+    if crosshair then
+      OUT.cursor_set(cross, CROSS_HOT, CROSS_HOT, x, y)
+    else
+      OUT.cursor_set(OUT.arrow, 0, 0, x, y)
+    end
+  end
 
   local function clamp(r)
     local x, y = math.max(0, math.min(r.x, W - 1)), math.max(0, math.min(r.y, H - 1))
@@ -37,14 +64,19 @@ return function(env)
     return S.r
   end
 
+  -- The size and, for a region, the Capture button beside it, centred
+  -- under the rectangle, or over it where there is no room below. The
+  -- button's place is the last two numbers.
   local function label_of(r)
     local words = ("%d × %d"):format(r.w, r.h)
-    local w, h = gfx.measure(words) + 22, 29
+    local sw, h = gfx.measure(words) + 22, 29
+    local cw = S.mode == "region" and (gfx.measure("Capture") + 43) or 0
+    local w = sw + (cw > 0 and cw + 8 or 0)
     local x = math.max(0, math.min(r.x + (r.w - w) // 2, W - w))
-    local y = r.y + r.h + 8
+    local y = r.y + r.h + 12
 
-    if y + h > H then y = math.max(0, r.y - h - 8) end
-    return words, x, y, w, h
+    if y + h > H then y = math.max(0, r.y - h - 12) end
+    return words, x, y, w, h, sw, cw
   end
 
   -- What the choice covers on the screen, its handles and size included.
@@ -105,10 +137,19 @@ return function(env)
         end
       end
 
-      local words, lx, ly, lw, lh = label_of(r)
+      local words, lx, ly, _, lh, sw, cw = label_of(r)
+      local ty = ly + (lh - gfx.height()) // 2
 
-      pic:fill_round(lx, ly, lw, lh, 0xd0202020, 7)
-      pic:text(lx + 11, ly + (lh - gfx.height()) // 2, words, 0xffffffff)
+      pic:fill_round(lx, ly, sw, lh, 0xd0202020, 7)
+      pic:text(lx + 11, ty, words, 0xffffffff)
+
+      if cw > 0 then
+        local cx = lx + sw + 8
+
+        pic:fill_round(cx, ly, cw, lh, theme.accent, 7)
+        if camera then pic:tint(camera, 0, 0, 15, 15, cx + 11, ly + (lh - 15) // 2, 0xffffffff) end
+        pic:text(cx + 32, ty, "Capture", 0xffffffff)
+      end
     end
 
     add_damage(bx, by, bw, bh)
@@ -124,6 +165,8 @@ return function(env)
     local s = S
 
     S = nil
+    point_with(false, s.px, s.py)
+    add_damage(s.px - CROSS_HOT, s.py - CROSS_HOT, 24, 24)
     pcall(sys.reply, s.who, reply)
     s.frozen = nil
     sys.release(s.cap)
@@ -140,6 +183,7 @@ return function(env)
     if S.mode == "window" then
       finish({ ok = true, mode = "window", x = r.x, y = r.y, w = r.w, h = r.h, window = r.handle })
     else
+      last = { x = r.x, y = r.y, w = r.w, h = r.h }
       finish({ ok = true, mode = "region", x = r.x, y = r.y, w = r.w, h = r.h })
     end
   end
@@ -174,6 +218,8 @@ return function(env)
 
     S.mode = mode
     if mode == "window" then S.lit = window_at(S.px, S.py) or (#S.wins > 0 and 1 or nil) end
+    point_with(mode == "region", S.px, S.py)
+    env.add_damage(S.px - CROSS_HOT, S.py - CROSS_HOT, 64, 64)
     print("wm: chooser choosing a " .. mode)
     changed(before)
   end
@@ -202,20 +248,37 @@ return function(env)
 
     S = { who = who, cap = cap, frozen = gfx.wrap{ at = at, w = W, h = H },
           pic = gfx.surface{ w = W, h = H, shared = true },
-          mode = req.mode == "window" and "window" or "region", px = 0, py = 0, shift = false }
+          mode = req.mode == "window" and "window" or "region", px = env.PT.x, py = env.PT.y,
+          shift = false }
     S.wins = windows_now()
 
     if type(req.x) == "number" and type(req.w) == "number" then
       S.r = clamp{ x = req.x, y = req.y or 0, w = req.w, h = req.h or 1 }
+    elseif last then
+      S.r = clamp(last)
     end
 
     draw({ 0, 0, W, H })
-    if S.mode == "window" then set_mode("window") end
+    if S.mode == "window" then set_mode("window") else point_with(true, S.px, S.py) end
     print(("wm: chooser shown, %s, %d windows"):format(S.mode, #S.wins))
+
+    if S.mode == "region" and S.r then
+      local _, lx, ly, _, lh, sw, cw = label_of(S.r)
+
+      print(("wm: chooser offers %d,%d %dx%d, Capture at %d,%d"):format(S.r.x, S.r.y, S.r.w, S.r.h,
+            lx + sw + 8 + cw // 2, ly + lh // 2))
+    end
     return held
   end
 
   function M.picture() return S and S.pic or nil end
+
+  -- What the scene draws as the pointer, and where, where this process
+  -- draws it: the crosshair round its hot spot, or the arrow.
+  function M.pointer_picture(x, y)
+    if S and S.mode == "region" then return not OUT.hw_cursor and cross or nil, x - CROSS_HOT, y - CROSS_HOT end
+    return OUT.drawn_arrow(), x, y
+  end
 
   -- Where a press lands on the region: a handle, the middle, or outside.
   local function part_at(x, y)
@@ -259,6 +322,12 @@ return function(env)
   function M.pointer(x, y, down, was_down)
     if not S then return false end
 
+    -- The crosshair is wider than the arrow the window manager repaints for.
+    if not OUT.hw_cursor and (x ~= S.px or y ~= S.py) then
+      add_damage(S.px - CROSS_HOT, S.py - CROSS_HOT, 24, 24)
+      add_damage(x - CROSS_HOT, y - CROSS_HOT, 24, 24)
+    end
+
     S.px, S.py = x, y
 
     if S.mode == "window" then
@@ -278,6 +347,16 @@ return function(env)
     if down and not was_down then
       local now = sys.ticks()
       local part = part_at(x, y)
+
+      if S.r and not part then
+        local _, lx, ly, _, lh, sw, cw = label_of(S.r)
+        local cx = lx + sw + 8
+
+        if cw > 0 and x >= cx and x < cx + cw and y >= ly and y < ly + lh then
+          take()
+          return true
+        end
+      end
 
       if part and part.i == 2 and part.j == 2 and S.last_press and (now - S.last_press) < DOUBLE_S * hz then
         take()

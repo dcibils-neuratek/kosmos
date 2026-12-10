@@ -2864,8 +2864,9 @@ function OUT.describe()
     scene:live(nil)
     scene:windows(0)
     scene:menus(0)
-    scene:above(nil, 0, 0, 0, 0, nil, 0, 0, 0,
-                OUT.pic(OUT.drawn_arrow()), PT.x, PT.y, nil, 0, 0, nil, 0, 0)
+    local arrow, ax, ay = OUT.choose.pointer_picture(PT.x, PT.y)
+
+    scene:above(nil, 0, 0, 0, 0, nil, 0, 0, 0, OUT.pic(arrow), ax, ay, nil, 0, 0, nil, 0, 0)
     return
   end
 
@@ -9057,7 +9058,7 @@ OUT.game = use("/Kosmos/Libraries/wm/gamemode.lua"){
 -- The screenshot chooser (`docs/screenshot.md` 2.3).
 OUT.choose = use("/Kosmos/Libraries/wm/choose.lua"){
   OUT = OUT, W = W, H = H, add_damage = add_damage, theme = theme, windows = windows,
-  frame_of = frame_of,
+  frame_of = frame_of, picture_from = picture_from, PT = PT,
 }
 
 OUT.switcher = use("/Kosmos/Libraries/wm/switcher.lua"){

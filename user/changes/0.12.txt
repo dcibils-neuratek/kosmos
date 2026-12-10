@@ -1,3 +1,7 @@
+0.12.344  10 December 2026
+Screenshot: Capture, the crosshair and the last region
+    Choosing a region, the pointer is a crosshair and a Capture button sits beside the size; the next region starts where the last one was.
+
 0.12.343  10 December 2026
 Screenshot: a region or a window
     screenshot region freezes the screen and lets you drag a rectangle, move it with its handles or the arrows, and take it with Return; screenshot window takes the window you click. Escape puts it away.

@@ -50573,3 +50573,17 @@ the change reaches: 205; `x86-display-4`, `x86-player`, `x86-sound` and
 `x86-llmmon` failed under load and passed alone. Still to build: the
 crosshair, the Capture button, the last region offered again; `frames`
 while dragging to be measured.
+
+## 18.1243 Screenshot S2: Capture, the crosshair, the last region (0.12.344)
+
+The chooser draws Capture beside the size, with the camera line icon,
+and a press on it takes the region; the next `screenshot region` offers
+the region taken last. While a region is chosen the pointer is a
+crosshair, 23 pixels with its hot spot at 11,11: handed to a display that
+draws the pointer, and otherwise passed to the scene in the arrow's place,
+with the damage widened round it. `x86-screenshot-app` adds: the region
+offered is the one taken (299,199 640x360) and Capture saves 640x360; the
+crosshair's dark upper arm is at the pointer. Control: with the chooser
+drawing the arrow instead, that check fails. The suites the change
+reaches: 205; `x86-photos`, `x86-paintbrush` (QEMU gone before the bar)
+and `x86-usb-2` failed under load and passed alone.

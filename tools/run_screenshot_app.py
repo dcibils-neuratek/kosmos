@@ -183,6 +183,12 @@ def main():
         os.makedirs("build/screenshot-app", exist_ok=True)
         open("build/screenshot-app/chooser.ppm", "wb").write(dump)
         _, _, choosing = R.pixel_reader(dump)
+        # The crosshair at the pointer: a dark line nine pixels long down
+        # its upper arm, which no arrow has.
+        px, py = 40, height - 200
+        cross = any(all(choosing(x, y) == (17, 17, 17) for y in range(yy - 11, yy - 2))
+                    for x in range(px - 3, px + 4) for yy in range(py - 3, py + 4))
+        check(cross, "no crosshair at the pointer while a region is chosen")
         guest.sendkey("right")
         wait(re.compile(r"wm: chooser region %d,%d 640x360" % (gx + 1, gy)), mark, "the region moved by a pixel")
         guest.sendkey("left")
@@ -221,6 +227,20 @@ def main():
         said["window"] = (ww, wh)
         check((ww, wh) == (int(took.group(1)), int(took.group(2))) and ("%dx%d" % (ww, wh)) in frames,
               "the window saved is %dx%d, and no window has that frame: %r" % (ww, wh, frames[-300:]))
+
+        # The region taken last is offered again, and Capture takes it.
+        mark = start("region")
+        offer = wait(re.compile(r"wm: chooser offers (\d+),(\d+) (\d+)x(\d+), Capture at (\d+),(\d+)"),
+                     mark, "the last region offered")
+        check((int(offer.group(1)), int(offer.group(2)), int(offer.group(3)), int(offer.group(4)))
+              == (gx, gy, 640, 360), "the region offered again is %s, not the last one" % offer.group(0))
+        to(int(offer.group(5)), int(offer.group(6)))
+        guest.mouse_button(True)
+        time.sleep(0.15)
+        guest.mouse_button(False)
+        m = wait(SAVED, mark, "Capture pressed")
+        check((int(m.group(2)), int(m.group(3))) == (640, 360), "Capture saved %sx%s" % (m.group(2), m.group(3)))
+        to(40, height - 200)
 
         count = len(s.run("ls /Home/Captures").decode(errors="replace").split())
         mark = start("region")
