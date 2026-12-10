@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+#  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+"""Screenshot, S1 (`docs/screenshot.md`): the pointer in the picture or not.
+
+QEMU, with the desktop drawn the plain way (`rendering 0`), so the window
+manager draws the arrow into the frame. The pointer is parked in the middle
+of the screen and `screenshot` is started: the picture's pixels round the
+arrow equal a screendump taken after the pointer is moved away. With
+`--pointer` they differ there. Each run prints its stages' times.
+
+Control, `--arrow-in`: the first picture is taken with `--pointer` too, so
+the comparison with the pointer away must fail.
+
+Usage: run_screenshot_app.py IMAGE [--arrow-in]
+"""
+
+import os
+import random
+import re
+import struct
+import sys
+import time
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import run_paint as P                                       # noqa: E402
+
+PROGRAM = "screenshot"
+SAVED = re.compile(r"screenshot: (/Home/Captures/\S+), (\d+)x(\d+), \d+ bytes")
+STAGES = re.compile(r"screenshot: (started [^\n]*)")
+BOX = 24                                    # the arrow's square, round its tip
+
+
+def read_png(data):
+    """An 8-bit RGB or RGBA PNG as (width, height, at(x, y) -> (r, g, b))."""
+    assert data[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG"
+    at, idat, width = 8, b"", 0
+    while at < len(data):
+        n, kind = struct.unpack(">I4s", data[at:at + 8])
+        body = data[at + 8:at + 8 + n]
+        if kind == b"IHDR":
+            width, height, depth, colour = struct.unpack(">IIBB", body[:10])
+            assert depth == 8 and colour in (2, 6), "an 8-bit RGB PNG is expected"
+            bpp = 3 if colour == 2 else 4
+        elif kind == b"IDAT":
+            idat += body
+        at += 12 + n
+    raw, stride = zlib.decompress(idat), width * bpp
+    rows, prev = [], bytearray(stride)
+    for y in range(height):
+        f, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        for i in range(stride):
+            a = line[i - bpp] if i >= bpp else 0
+            b, c = prev[i], prev[i - bpp] if i >= bpp else 0
+            if f == 1:
+                line[i] = (line[i] + a) & 255
+            elif f == 2:
+                line[i] = (line[i] + b) & 255
+            elif f == 3:
+                line[i] = (line[i] + (a + b) // 2) & 255
+            elif f == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        rows.append(bytes(line))
+        prev = line
+
+    def pixel(x, y):
+        o = x * bpp
+        return tuple(rows[y][o:o + 3])
+
+    return width, height, pixel
+
+
+def main():
+    image = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") \
+        else "build/x86_64/kosmos.elf"
+    control = "--arrow-in" in sys.argv
+    fails, said = [], {}
+
+    def check(ok, what):
+        if not ok:
+            fails.append(what)
+
+    import run_screenshot as R                                  # noqa: E402
+    import run_servers as S                                     # noqa: E402
+
+    if R.machine(image) != "x86_64":
+        print("FAIL: run_screenshot_app.py runs on x86-64 only for now")
+        return 1
+
+    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    guest = S.boot(image, telnet, web)
+
+    def wait(pattern, since, what, seconds=40):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            guest._read_available()
+            m = pattern.search(guest.seen[since:])
+            if m:
+                return m
+            time.sleep(0.05)
+        raise R.Failure("the guest never said %s within %ds" % (what, seconds))
+
+    def shoot(session, args):
+        mark = len(guest.seen)
+        session.put(P.LAUNCH.format(program=PROGRAM, args=args).encode(), "/Temporary/shot.lua")
+        session.run("/Temporary/shot.lua")
+        m = wait(SAVED, mark, "the picture saved")
+        said.setdefault("stages", []).append(wait(STAGES, mark, "the stages").group(1))
+        return read_png(session.get(m.group(1)))
+
+    def same_box(at_a, at_b, cx, cy):
+        return all(at_a(x, y) == at_b(x, y)
+                   for y in range(cy - 2, cy + BOX) for x in range(cx - 2, cx + BOX))
+
+    try:
+        guest.wait_for("wm: window Deskbar at ", "the bar")
+        guest.wait_for("telnetd: on port ", "telnetd listening")
+        s = S.connect(telnet)
+        s.run("rendering 0")
+        time.sleep(1.0)
+
+        width, height, _ = R.pixel_reader(guest.screendump())
+        cx, cy = width // 2, height // 2 + 40
+        guest.mouse_to(*R._to_tablet(cx, cy, width, height))
+        time.sleep(0.8)
+        _, _, with_arrow = R.pixel_reader(guest.screendump())
+
+        w1, h1, plain = shoot(s, "--pointer" if control else "")
+        _, _, pointed = shoot(s, "--pointer")
+
+        guest.mouse_to(*R._to_tablet(40, height - 200, width, height))
+        time.sleep(0.8)
+        _, _, away = R.pixel_reader(guest.screendump())
+
+        check((w1, h1) == (width, height), "the picture is %dx%d, not %dx%d" % (w1, h1, width, height))
+        check(not same_box(with_arrow, away, cx, cy),
+              "the screen shows no arrow at %d,%d, so nothing here can see one" % (cx, cy))
+        check(same_box(plain, away, cx, cy),
+              "the picture taken without the pointer has the arrow at %d,%d" % (cx, cy))
+        check(not same_box(pointed, away, cx, cy),
+              "the picture taken with --pointer has no arrow at %d,%d" % (cx, cy))
+        s.close()
+    except Exception as e:                  # noqa: BLE001 - said below
+        fails.append("the boot stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))
+    finally:
+        guest.close()
+
+    print("screenshot-app: %r" % said)
+
+    if control:
+        if fails:
+            print("screenshot-app: control --arrow-in failed as it must: %s" % fails[0])
+            return 0
+        print("screenshot-app: control --arrow-in passed, and a control must fail")
+        return 1
+
+    if fails:
+        for f in fails:
+            print("FAIL: " + f)
+        return 1
+
+    print("PASS: screenshot-app - the arrow left out of a screenshot and put in with --pointer, "
+          "where the window manager draws it, and each stage timed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

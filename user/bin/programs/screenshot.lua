@@ -4,6 +4,9 @@
 --
 --   Print Screen, Control Alt 1, or Super Shift 3 - or `screenshot` at the
 --   prompt of a machine whose desktop is running
+--   screenshot --pointer       with the arrow in the picture
+--
+-- It prints how long each stage took (`docs/screenshot.md` 2.8).
 --
 -- Diego, 22 September 2026: "like ctrl+alt+1 full screen screenshots", and
 -- on 3 October "what is the shortcut in kosmos to grab a screenshot and save
@@ -21,6 +24,7 @@
 -- manager fills with the frame as it answers. It lets the copy go by itself
 -- five seconds after nobody asks.
 
+local began = sys.ticks()
 local clock = use("/Kosmos/Libraries/clock.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
@@ -34,14 +38,36 @@ if not screen then
   return
 end
 
-lent, why = wmproto.watch(screen)
+local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+local stages, last = {}, began
+
+-- The milliseconds since the stage before, named.
+local function stage(name)
+  local now = sys.ticks()
+
+  stages[#stages + 1] = ("%s %.1f ms"):format(name, (now - last) * 1000 / hz)
+  last = now
+end
+
+local pointer = tostring(args or ""):find("%-%-pointer") ~= nil
+
+stage("started")
+lent, why = wmproto.watch(screen, { arrow = pointer })
 
 if not lent then
   print("screenshot: " .. why)
   return
 end
 
+if not wmproto.settle(screen) then
+  print("screenshot: the arrow could not be left out; it is in the picture")
+end
+
+stage("copied")
+
 local png = gfx.encode_png(screen.surface)
+
+stage("encoded")
 
 -- The picture is had; the copy is let go now, so the window manager stops
 -- filling it while a viewer or a recording goes on watching.
@@ -63,7 +89,9 @@ if not ok then
   return
 end
 
+stage("written")
 print(("screenshot: %s, %dx%d, %d bytes"):format(path, screen.w, screen.h, #png))
+print("screenshot: " .. table.concat(stages, ", "))
 
 --
 -- **Said as a notification, which opens it** (Diego, 7 October: "can the

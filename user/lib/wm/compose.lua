@@ -112,6 +112,8 @@ return function(ctx)
     -- holds this same list, and a new one here would be a list only this
     -- file had (`roadmap.md` 6zn).
     for i = #damage, 1, -1 do damage[i] = nil end
+
+    if ctx.passed then ctx.passed() end
   end
 
   return compose

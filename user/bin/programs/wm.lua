@@ -131,7 +131,7 @@ local theme = use("/Kosmos/Libraries/theme.lua")
 -- recomputed. So the answer is kept as a flag and the pixels derived from
 -- it, which is the same shape `scale` gives every other metric.
 --
-local OUT = { want_corner = true,
+local OUT = { want_corner = true, arrow_off = 0,
               -- On by default since 6 December 2026 (Diego: "the default
               -- theme for kosmos is the endeavor one ... and drop shadows
               -- on"); off until then, for its cost under TCG.
@@ -2651,10 +2651,29 @@ local function watch_add(watcher, x, y, w, h)
   end
 end
 
+--
+-- The arrow as the next pass draws it: none while a watcher holds a copy
+-- without it (`watch{ arrow = false }`).
+--
+function OUT.drawn_arrow()
+  return OUT.arrow_off == 0 and OUT.cursor_picture or nil
+end
+
+-- A watcher without the arrow is let go: the arrow back.
+function OUT.arrow_back(watcher)
+  if not watcher.arrowless then return end
+
+  watcher.arrowless = false
+  OUT.arrow_off = OUT.arrow_off - 1
+  add_damage(PT.x, PT.y, CURSOR_W, CURSOR_H)
+end
+
 local function unwatch(number, why)
   local watcher = watchers[number]
 
   if not watcher then return end
+
+  OUT.arrow_back(watcher)
 
   -- The surface is a view of the region, not its owner; the release is
   -- what unmaps it, and nothing may draw into it after.
@@ -2687,6 +2706,10 @@ local compose = use("/Kosmos/Libraries/wm/compose.lua"){
   P = P,
   damage = damage,
   mirror = mirror,
+  -- After a pass: a copy that waited for one without the arrow has it.
+  passed = function()
+    for _, watcher in pairs(watchers) do watcher.clean = true end
+  end,
 }
 
 --------------------------------------------------------------------------
@@ -2829,7 +2852,7 @@ function OUT.describe()
     scene:menus(0)
     scene:above(nil, 0, 0, 0, 0,
                 OUT.pic(alpha > 0 and osd.surface or nil), osd.x, osd.y, alpha,
-                OUT.pic(OUT.cursor_picture), PT.x, PT.y, nil, 0, 0, nil, 0, 0)
+                OUT.pic(OUT.drawn_arrow()), PT.x, PT.y, nil, 0, 0, nil, 0, 0)
     return
   end
 
@@ -3031,12 +3054,12 @@ function OUT.describe()
   if o then
     scene:above(o.x, o.y, o.w, o.h, focused_colour(),
                 pic(alpha > 0 and osd.surface or nil), osd.x, osd.y, alpha,
-                pic(OUT.cursor_picture), PT.x, PT.y, pic(badge), bx, by,
+                pic(OUT.drawn_arrow()), PT.x, PT.y, pic(badge), bx, by,
                 pic(panel), panel_x, panel_y, panel_flags, panel_alpha)
   else
     scene:above(nil, 0, 0, 0, 0,
                 pic(alpha > 0 and osd.surface or nil), osd.x, osd.y, alpha,
-                pic(OUT.cursor_picture), PT.x, PT.y, pic(badge), bx, by,
+                pic(OUT.drawn_arrow()), PT.x, PT.y, pic(badge), bx, by,
                 pic(panel), panel_x, panel_y, panel_flags, panel_alpha)
   end
 end
@@ -3713,14 +3736,24 @@ remote.handlers.watch = function(req, who, cap)
 
   local number = remote.watch_number
   local watcher = { cap = cap, surface = gfx.wrap{ at = at, w = W, h = H },
-                    rects = {}, asked = sys.ticks() }
+                    rects = {}, asked = sys.ticks(), clean = true }
 
   watchers[number] = watcher
   watcher.surface:blit(back, 0, 0, W, H, 0, 0)
   watch_add(watcher, 0, 0, W, H)
+
+  -- Without the arrow, where this process draws it, until it is let go:
+  -- `watched` says `clean` once a pass has been composed without it.
+  if req.arrow == false and OUT.cursor_picture then
+    watcher.clean = false
+    watcher.arrowless = true
+    OUT.arrow_off = OUT.arrow_off + 1
+    add_damage(PT.x, PT.y, CURSOR_W, CURSOR_H)
+  end
+
   print(("wm: the screen is watched by %d, %dx%d"):format(number, W, H))
 
-  return { ok = true, w = W, h = H, number = number }
+  return { ok = true, w = W, h = H, number = number, clean = watcher.clean }
 end
 
 --
@@ -3741,7 +3774,7 @@ remote.handlers.watched = function(req)
   watcher.rects = {}
   watcher.asked = sys.ticks()
 
-  return { ok = true, rects = table.concat(parts) }
+  return { ok = true, rects = table.concat(parts), clean = watcher.clean }
 end
 
 -- `unwatch`: a copy let go now, by the watcher that is done with it -

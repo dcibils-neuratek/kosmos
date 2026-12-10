@@ -1,3 +1,7 @@
+0.12.339  10 December 2026
+Screenshot: The pointer left out
+    A screenshot leaves the mouse pointer out of the picture, and screenshot --pointer puts it in.
+
 0.12.338  10 December 2026
 Disks: /Home found by itself
     Kosmos finds the disk or partition that holds your Home folder without being told where it is, so one image starts on every machine.

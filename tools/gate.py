@@ -880,6 +880,10 @@ SUITES = [
     # thumbnail, and an answer arriving by the folder's pulse. Its control
     # is `--elsewhere`.
     Suite("x86-backlog", ["python3", "tools/run_backlog.py", X86], x86=True),
+    # **Screenshot, S1** (`docs/screenshot.md`): the arrow left out of a
+    # picture and put in with --pointer, and each stage timed. Its control
+    # is `--arrow-in`.
+    Suite("x86-screenshot-app", ["python3", "tools/run_screenshot_app.py", X86], x86=True),
     # **The Picture Kit inside Kosmos** (`docs/photoedit.md` P2): the
     # pictures test_picture checks on this Mac, decoded in media.elf to the
     # same size, depth and pixels. Its control is `--ignore-orientation`.

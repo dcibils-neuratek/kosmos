@@ -288,7 +288,15 @@ Control-click on a link never built.
   of the join, which times out (10 of 21 Intel checks failed against 3 for
   dropping, with the simulated driver stalled 3 s). The fix is flow
   control: the station's scan goes to the next channel only when the
-  driver has finished the tune it was given. Also seen the same day: the
+  driver has finished the tune it was given. Tried the same afternoon with the
+  simulated Intel driver slowed to one request a tenth of a second: holding
+  each channel until its tune is taken, and holding when a scan ran four
+  ahead, both still lost the scan, because `wifi scan` waits five seconds
+  and a slow radio's scan takes longer. Set aside, since Diego chose the
+  Intel card over the dongle the same day ("why dont we just make the
+  intel wifi work and forget the dongle in t14?"); it comes back if a
+  dongle is wanted again, with a simulated dongle rather than a slowed
+  Intel driver to hold it. Also seen the same day: the
   network stack kept the Intel radio's wire while the station joined with
   the dongle; the USB driver after the dongle was pulled out (trackpad
   buttons stopped, 0.12.325's fix); and the AX201 not yet tried for a join

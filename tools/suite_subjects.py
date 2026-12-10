@@ -613,6 +613,10 @@ suite("x86-paint", "app", ["files:user/installed/Paint/*", "lib:paintdoc.lua", "
                            "files:tools/installed.py"],
       "run_paint.py: Kosmos Paint in media.elf - a picture and a Multiply layer on the screen as the "
       "host composes them, saved as a .paint and opened again")
+suite("x86-screenshot-app", "app", ["files:user/bin/programs/screenshot.lua", "lib:wmproto.lua",
+                                    "files:tools/run_screenshot_app.py"],
+      "run_screenshot_app.py: Screenshot S1 - the arrow left out of a picture and put in with "
+      "--pointer, and each stage of the path timed")
 suite("x86-backlog-pull", "app", ["lib:backlog.lua", "files:user/bin/programs/report.lua",
                                   "files:tools/backlog.py", "files:tools/run_backlog_pull.py",
                                   "files:tools/kosmos_telnet.py"],

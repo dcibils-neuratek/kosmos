@@ -50484,3 +50484,19 @@ searched on every request when there was no disk, and `x86-display-2`,
 they pass, and `x86-core` and `x86-storage` run in their usual time.
 `x86-film-load` failed with and without this change, under a loaded Mac
 (roadmap).
+
+## 18.1238 Screenshot S1: the arrow left out (0.12.339)
+
+`wmproto.watch(screen, { arrow = false })` asks the window manager for a
+copy without the arrow it draws; it composes without it from the next
+pass until the copy is let go, and `watched` says `clean` once a pass
+has been composed so. `screenshot` asks for that unless `--pointer`, and
+prints its stages. The first build put the arrow back after one pass, and
+the pass after copied it into the picture before `screenshot` read it;
+`x86-screenshot-app` (`tools/run_screenshot_app.py`) found it: the arrow
+at 960,580 in a picture taken without the pointer. Control, `--arrow-in`:
+the first picture taken with `--pointer` too, and the check fails. A
+1920 by 1080 picture under TCG: started 17-46 ms, copied 8-29 ms, encoded
+393-462 ms, written 5-10 ms (`screenshot.md` 2.8). The whole gate: 206
+suites; `x86-irc` and `x86-llmmon` failed once on a loaded Mac and passed
+alone, and `x86-llmmon` failed the same way that morning before S1.

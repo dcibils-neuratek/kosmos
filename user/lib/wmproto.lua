@@ -423,8 +423,9 @@ end
 -- time (`docs/screenrecord.md`, R2); the number the window manager answers
 -- with, kept in `screen.number`, says which copy is this one.
 --
-function wmproto.watch(screen)
-  local r = fs.send(wmproto.REMOTE, { type = "watch" }, screen.cap)
+function wmproto.watch(screen, opts)
+  local r = fs.send(wmproto.REMOTE, { type = "watch", arrow = opts and opts.arrow },
+                    screen.cap)
 
   if type(r) ~= "table" or not r.ok then
     return nil, "the desktop would not share its screen: "
@@ -433,7 +434,26 @@ function wmproto.watch(screen)
 
   screen.watching = true
   screen.number = r.number
+  screen.clean = r.clean ~= false
   return true
+end
+
+--
+-- Waits until a copy asked for without the arrow has its pass without it:
+-- a frame or two. True when it is clean.
+--
+function wmproto.settle(screen)
+  for _ = 1, 100 do
+    if screen.clean then return true end
+
+    local r = fs.send(wmproto.REMOTE, { type = "watched", number = screen.number })
+
+    if type(r) ~= "table" or not r.ok then return false end
+    screen.clean = r.clean ~= false
+    if not screen.clean then sys.sleep(1) end
+  end
+
+  return screen.clean
 end
 
 --

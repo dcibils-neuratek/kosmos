@@ -286,6 +286,13 @@ measures it on the M700 at its 1720 by 1440 and on the T14; if it is over
 `compress.deflate_into` uses it) at a fast level with PNG's row filters,
 held to the old output's pixels by a host test.
 
+**Measured under QEMU (TCG, x86-64) in S1, 10 December**, a whole
+1920 by 1080 screen by `screenshot` with no choosing, four runs: started
+17 to 46 ms, copied 8 to 29 ms, encoded 393 to 462 ms, written 5 to 10 ms.
+The encode is nine tenths of it. TCG is several times slower than the
+M700's cores, so this says where the time goes rather than how long it
+is there; the M700's figure decides whether the encoder moves.
+
 ---
 
 ## Part 3. The windows
