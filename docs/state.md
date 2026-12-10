@@ -7,11 +7,45 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-10, at 0.12.328; pushed to 0.12.305, 0.12.306 to 0.12.328 not yet.
+Last updated: 2026-12-10, at 0.12.340; pushed to 0.12.305, 0.12.306 to 0.12.340 not yet.
 
 ---
 
 ## Where it is
+
+**10 December 2026, afternoon: one image for every machine, and Backlog**
+(`testing.md` 18.1232-18.1239). Diego at the T14 in the morning, then
+away from it.
+
+- **0.12.333-0.12.335, Wi-Fi without boot words**: init finds the radio
+  itself, every radio is used (an Intel card and a dongle together), and
+  DHCP is asked again when the radio joins its network again.
+- **0.12.336**: one place for networks - Preferences' Network opens the
+  Network app; System Monitor's page is Network traffic.
+- **0.12.337, 0.12.340, Backlog B3 and B4**: the window, and the New Item
+  sheet.
+- **0.12.338**: `/Home` found without a boot word - the kernel's disk if
+  it is blank or holds `Home`, else a SATA then a USB partition that
+  does. The netboot lines still carry their words, which win; take them
+  out at the M700's next boot and check it.
+- **0.12.339, Screenshot S1**: the arrow left out unless `--pointer`;
+  encoding the PNG is nine tenths of the time under TCG.
+
+**On the T14** (photos, 10 December): the AX201's firmware runs and its
+scan heard 45 networks; it has not been tried for a join. The dongle
+there failed joins as a wrong password, from requests dropped when its
+ring was full (`roadmap.md`, *Wi-Fi requests the driver cannot keep up
+with*); Diego chose the Intel card over the dongle. Pulling the dongle
+out left the trackpad's buttons dead, so 0.12.325's unplug fix does not
+hold there. The Mac's address changed to 192.168.1.100: `netboot-serve.sh`
+must be started again (sudo, Diego's).
+
+**Next**: the AX201's join and data on the T14 (Diego there); the USB
+unplug with `log xhci`; Backlog B5 (Super+B); a wrapping text area in the
+kit. `x86-film-load` fails on a busy Mac in most gates (roadmap, *steady
+on a busy host*). **Before any push**: 0.12.328's commit carries a
+network's name in `state.md`, taken out at 0.12.340 - the history from
+there is to be rewritten first, Diego's call.
 
 **9 December 2026: Wi-Fi on the M700, used as a person would** (Diego
 gave the M700 over to be restarted, netbooted and used by VNC and Telnet;
@@ -33,13 +67,13 @@ stays joined:
   (`wifi.md`, *W9b*).
 
 **10 December**, each seen on the M700 at 0.12.327 (`testing.md`
-18.1223-18.1226): W9b joined BORREGOS-X by itself 24 s after a restart.
+18.1223-18.1226): W9b joined the home network by itself 24 s after a restart.
 
 - **0.12.324**: every network says its band, "channel 6, 2.4 GHz". It
   showed `wifid` had only ever swept channels 1 to 11; a radio now says
   its bands in the ring, and the AX201's sweep adds the 5 GHz channels
-  that need no radar check. The M700's dongle is 2.4 GHz only, so
-  BORREGOS-X is heard there on its 2.4 GHz side.
+  that need no radar check. The M700's dongle is 2.4 GHz only, so the
+  home network is heard there on its 2.4 GHz side.
 - **0.12.325**: a dongle that leaves fails at once, where each transfer
   had waited 500 ms on the thread that also serves the keyboard and the
   mouse. Not yet confirmed by an unplug.
