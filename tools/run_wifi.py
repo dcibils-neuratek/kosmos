@@ -489,7 +489,11 @@ def window_main():
 
         # N6. Forget: left, and out of the keyring.
         mark = len(guest.seen)
-        step("N6", 'try("forget", net:press("button/Forget this network"))\n')
+        step("N6", 'try("forget", net:press("button/Forget this network"))\n'
+                   'try("asked", until_(10, function() return net:find("button/Forget") end))\n'
+                   'try("sure", net:press("button/Forget"))\n')
+        check(line(r"network: wifi asks to forget Kosmos WPA2", mark, 10),
+              "Forget did not ask first", guest.seen[mark:])
         check(line(r"network: wifi forgot Kosmos WPA2", mark, 20), "Forget did not forget",
               guest.seen[mark:])
         check(line(r"wifid: not joined: left|wifi leaving|network: wifi heard", mark, 20),
@@ -551,6 +555,20 @@ def window_main():
         check(line(r"quick: wifi joining Kosmos Open", mark, 10)
               and line(r"quick: wifi joined Kosmos Open", mark, 40),
               "the list did not join the open network from its row", guest.seen[mark:])
+
+        # N8. Forget on a row: left, then forgotten from the list, after asking.
+        step("N8a", 'try("left", use("/Kosmos/Libraries/wifi.lua").leave())\n', needs_network=False)
+        mark = len(guest.seen)
+        step("N8", 'try("row", until_(30, function() return net:find("button/Forget Kosmos Open") end))\n'
+                   'try("forget", net:press("button/Forget Kosmos Open"))\n'
+                   'try("asked", until_(10, function() return net:find("button/Forget") end))\n'
+                   'try("sure", net:press("button/Forget"))\n')
+        check(line(r"network: wifi asks to forget Kosmos Open", mark, 10)
+              and line(r"network: wifi forgot Kosmos Open", mark, 20),
+              "Forget on a remembered network's row did not forget it", guest.seen[mark:])
+        listed = passwords_list(len(guest.seen))
+        check(listed is not None and "Kosmos Open" not in listed,
+              "Passwords still lists Kosmos Open after Forget on its row", str(listed))
     finally:
         guest.close()
 
@@ -562,7 +580,7 @@ def window_main():
 
     print("PASS: %d checks on Wi-Fi's windows, on x86-64 (Network's Wi-Fi page: wifisim heard, "
           "the open network joined, a wrong password refused with its reason, WPA2 joined and "
-          "kept in the keyring, Forget; the Deskbar's arcs and their list)" % checks)
+          "kept in the keyring, Forget after asking, on the page and on a row; the Deskbar's arcs and their list)" % checks)
     return 0
 
 

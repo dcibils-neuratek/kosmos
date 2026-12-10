@@ -1,3 +1,7 @@
+0.12.322  9 December 2026
+Network: Forget asks first, and the joined network stands out
+    Forget now asks before it takes a network's password out of the keyring, since only you can type it back. The network joined is tinted green strongly enough to see, and remembered networks out of range are listed only once a scan has heard what is around, so the list does not jump when it arrives.
+
 0.12.321  9 December 2026
 Wi-Fi: Networks stay in place in the list
     The list of networks was ordered by exact signal strength, which changes on every scan, so rows swapped places every two seconds and a click could land on the wrong network. Networks are now ordered by signal level and then by name, and only move when the level changes.

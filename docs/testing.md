@@ -50211,3 +50211,14 @@ network, heard or not nearby; the joined network's card tinted in its
 state's colour and a "Not joined" card when nothing is; and Wi-Fi's arcs
 in the Deskbar beside the port while a cable carries (`deskbar: wifi
 wifi-N at X`), opening the list a network is joined from.
+
+On the M700 the same night, 0.12.321 and 0.12.322, used over VNC: the
+Wi-Fi list swapped rows on every scan - sorted by the exact RSSI - and a
+click meant for one network joined a neighbour's open one; `wifi.sorted`
+orders by `wifi.bars`, then by name. The joined card's tint was 4%,
+since `theme.mix` counts in thousandths; it is 12% with a 50% frame.
+Forget asks in a sheet first (`network: wifi asks to forget`), and
+`x86-wifi-window` forgets from a row too (N8); with the sheet's button
+doing nothing, N6 fails, "Forget did not forget". The keepalive held:
+joined at 37 s with the cable carrying, still joined at nine minutes,
+where 0.12.319 was sent away at 331.

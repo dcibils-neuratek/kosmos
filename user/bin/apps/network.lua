@@ -1354,6 +1354,22 @@ local function forget(n)
   end, "forget")
 end
 
+-- Asks before forgetting, since only the person can type the password back.
+local function ask_forget(n)
+  if wsheet then wsheet:close() end
+
+  local s = ui.sheet{ title = ("Forget \u{201c}%s\u{201d}?"):format(n.ssid), w = 420,
+                      sub = "Its password is taken out of the keyring, and it is not joined again.",
+                      on_close = function(self) if wsheet == self then wsheet = nil end end }
+
+  s:top(52)
+  s:foot{ { "Forget", function() s:close() forget(n) end, true },
+          { "Cancel", function() s:close() end } }
+  wsheet = s
+  win:add(s)
+  print("network: wifi asks to forget " .. n.ssid)
+end
+
 local function set_at_start(n, on)
   local k = known_of(n.ssid)
 
@@ -1643,7 +1659,7 @@ rebuild_wifi = function()
       v:add(sw)
 
       local f = row_button("Forget this network", "Forget this network",
-                           function() forget(n) end, not k)
+                           function() ask_forget(n) end, not k)
 
       f.x, f.y = PADX + pw + 14 + 14, y + ph - 14 - f.h
       v:add(f)
@@ -1664,9 +1680,10 @@ rebuild_wifi = function()
     if not n or o.ssid ~= n.ssid then others[#others + 1] = o end
   end
 
+  -- Only after a scan has heard something, so the rows do not jump when it does.
   local away = {}
 
-  for _, k in ipairs(wl.known) do
+  for _, k in ipairs(#wl.nets > 0 and wl.known or {}) do
     if not heard[k.ssid] and not (n and n.ssid == k.ssid) then
       away[#away + 1] = { ssid = k.ssid, security = k.security, away = true }
     end
@@ -1703,7 +1720,7 @@ rebuild_wifi = function()
     end
 
     if known_of(o.ssid) then
-      local f = row_button("Forget", "Forget " .. o.ssid, function() forget(o) end, busy)
+      local f = row_button("Forget", "Forget " .. o.ssid, function() ask_forget(o) end, busy)
 
       f.x, f.y = edge - f.w, ry + (LIST_ROWH - f.h) // 2
       v:add(f)
@@ -1808,8 +1825,8 @@ function wifi_page:draw(g)
     local ink = j.how == "joining" and AMBER or theme.good
 
     -- Tinted in its state's colour, so the network joined is seen at once.
-    g:fill_round(PADX, j.y, right - PADX, ROWH, theme.mix(theme.sunken, ink, 40), L.card_r)
-    g:frame_round(PADX, j.y, right - PADX, ROWH, theme.mix(theme.sunken, ink, 160), L.card_r)
+    g:fill_round(PADX, j.y, right - PADX, ROWH, theme.mix(theme.sunken, ink, 120), L.card_r)
+    g:frame_round(PADX, j.y, right - PADX, ROWH, theme.mix(theme.sunken, ink, 500), L.card_r)
     local pw = pill(g, edge, j.y + (ROWH - 20) // 2,
                     j.how == "joining" and "Joining" or (wl.leaving == n.ssid and "Leaving" or "Joined"),
                     ink)
