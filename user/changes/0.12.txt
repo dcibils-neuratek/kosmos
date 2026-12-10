@@ -1,3 +1,7 @@
+0.12.338  10 December 2026
+Disks: /Home found by itself
+    Kosmos finds the disk or partition that holds your Home folder without being told where it is, so one image starts on every machine.
+
 0.12.337  10 December 2026
 Backlog: The window
     Kosmos Backlog opens on your items, with what each one is, where it stands and Claude's answers beside it, and an answer that arrives shows at once.

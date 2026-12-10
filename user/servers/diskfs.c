@@ -327,6 +327,9 @@ static struct {
     uint32_t stops[DISK_STICK_STEPS];
     uint64_t first_look, found_at;
     bool waited;
+    bool automatic;             /* no word: found by what it holds */
+    bool decided;               /* the kernel's disk was looked at */
+    bool searched_once;         /* no word: the partitions were searched */
 } stick;
 
 static struct diskinfo kernel_disk;
@@ -363,6 +366,54 @@ static bool ask(long endpoint, uint32_t op, uint32_t unit, uint64_t lba,
     return out->error == BLOCK_OK;
 }
 
+static bool stick_found(void);
+static bool blank(void);
+static struct kfs_disk dev;
+
+/*
+ * Whether the filesystem on the device holds this drive's top folder
+ * (`Home`, `Sandboxes` or `Models`). True for a blank one when `fresh`
+ * allows formatting it. Reads only.
+ */
+static bool holds_folder(bool fresh)
+{
+    uint32_t number;
+    struct kfs_inode node;
+    const char *top = drive.layout[0];
+
+    diskcache_init(&A->cache, &dev, DISKCACHE_MOST, 4);
+    A->kfs.disk.most = STICK_MOST / KFS_BLOCK;
+
+    if (blank()) {
+        return fresh;
+    }
+
+    return kfs_mount(&A->kfs, &SB) == KFS_OK
+           && kfs_find(&A->kfs, &SB, top, strlen(top), &number, &node) == KFS_OK;
+}
+
+/*
+ * Whether a partition is this drive, when no word names it: tried as the
+ * device, then put back. A blank one counts only if it is of Kosmos's
+ * type and the drive is `/Home`.
+ */
+static bool holds_drive(unsigned s, uint32_t u, uint64_t lo, uint64_t hi, bool ours)
+{
+    bool yes;
+
+    stick.server = s;
+    stick.unit = u;
+    stick.first = lo;
+    stick.sectors = hi - lo + 1;
+    stick.found = true;
+
+    yes = holds_folder(ours && !drive.named);
+
+    stick.found = false;
+    diskcache_init(&A->cache, &dev, DISKCACHE_MOST, 4);
+    return yes;
+}
+
 /*
  * The first Kosmos partition on a ready stick; how far each look got.
  *
@@ -385,7 +436,7 @@ static bool look(void)
 
     /* `/Sandboxes` and `/Models` are named or are not there: never the
      * first one found. */
-    if (drive.named && !stick.have_wanted) {
+    if (drive.named && !stick.have_wanted && !stick.automatic) {
         return false;
     }
 
@@ -397,7 +448,8 @@ static bool look(void)
 
 #define REACHED(n) do { if ((n) > stop) stop = (n); } while (0)
 
-    for (unsigned s = 0; s < SERVERS; s++) {
+    for (unsigned k = 0; k < SERVERS; k++) {
+    unsigned s = stick.automatic ? SERVERS - 1u - k : k;
     struct blocks_server *srv = &servers[s];
 
     if (srv->rd < 0) {
@@ -500,14 +552,20 @@ static bool look(void)
              * made for `/Home` is a basic data partition (Diego, 15 November
              * 2026: Windows makes it, `roadmap.md`, *SATA*).
              */
-            if (strcmp(type, KOSMOS_PARTITION) != 0
+            bool ours = strcmp(type, KOSMOS_PARTITION) == 0;
+
+            if (!ours && !stick.automatic
                 && !(stick.have_wanted && strcmp(own, stick.wanted) == 0)) {
                 continue;
             }
 
             if (stick.have_wanted && strcmp(own, stick.wanted) != 0) {
                 REACHED(10);
-            } else if (hi < info.blocks) {
+            } else if (hi >= info.blocks) {
+                REACHED(11);
+            } else if (stick.automatic && !holds_drive(s, u, lo, hi, ours)) {
+                REACHED(10);
+            } else {
                 struct say_line line;
 
                 stick.server = s;
@@ -545,8 +603,6 @@ static bool look(void)
                 }
 
                 return true;
-            } else {
-                REACHED(11);
             }
         }
     }
@@ -570,11 +626,20 @@ static bool stick_found(void)
     struct schedinfo s;
     unsigned long tenth = 10;
 
+    /* Without a word the disks are searched once, at the first request. */
+    if (stick.automatic && stick.searched_once) {
+        return stick.found;
+    }
+
+    stick.searched_once = stick.automatic;
+
     if (look()) {
         return true;
     }
 
-    if (stick.waited || (drive.named && !stick.have_wanted)) {
+    /* Only a word that names a stick says one is coming. Without one, the
+     * USB driver has made every stick in at boot a unit before it answers. */
+    if (stick.waited || stick.automatic || (drive.named && !stick.have_wanted)) {
         return false;
     }
 
@@ -598,6 +663,20 @@ static bool stick_found(void)
 /* The disk there is: its sectors and the most one call moves; or why none. */
 static bool device(uint64_t *sectors, uint32_t *most, const char **why)
 {
+    /* No word: the kernel's disk if it is blank or holds `Home`, and
+     * otherwise a partition found by what it holds. */
+    if (stick.automatic && !stick.use && !stick.decided) {
+        stick.decided = true;
+
+        if (kosmos_disk_info(&kernel_disk) != 0 || kernel_disk.sectors == 0
+            || !holds_folder(true)) {
+            kernel_disk.sectors = 0;
+            stick.use = true;
+            diskcache_init(&A->cache, &dev, DISKCACHE_MOST, 4);
+            say(console, "diskfs: the kernel's disk is not /Home; looking for a partition that is\n");
+        }
+    }
+
     if (stick.use) {
         if (!stick_found()) {
             *why = drive.named && !stick.have_wanted
@@ -689,6 +768,11 @@ static int device_read(void *ctx, uint32_t block, uint32_t count, void *to)
     cost.read_bytes += (r == 0) ? bytes : 0;
     return r;
 }
+
+static int device_write(void *ctx, uint32_t block, uint32_t count, const void *from);
+
+/* The device as the filesystem's cache sees it. */
+static struct kfs_disk dev = { NULL, device_read, device_write, 1, NULL };
 
 static int device_write(void *ctx, uint32_t block, uint32_t count, const void *from)
 {
@@ -2270,7 +2354,6 @@ static void serve(long endpoint, long read_ep, long write_ep, long disks_read_ep
                   long console_ep, long keyring_ep, long maps_cache_ep, long models_ep)
 {
     long at = kosmos_map((sizeof(struct arena) + 4095u) / 4096u);
-    struct kfs_disk dev = { NULL, device_read, device_write, 1, NULL };
     char home[64];
     long n;
 
@@ -2299,6 +2382,8 @@ static void serve(long endpoint, long read_ep, long write_ep, long disks_read_ep
     if (drive.named) {
         stick.use = true;
     }
+
+    stick.automatic = n <= 0;
 
     if (n > 0) {
         home[n < (long)sizeof home ? n : (long)sizeof home - 1] = '\0';

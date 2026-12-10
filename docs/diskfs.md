@@ -526,3 +526,11 @@ its retries included, so by the time `diskfs`'s first question is
 answered every stick that was in at boot is a unit or has failed. A home
 stick is in at boot. `diskfs` therefore looks once. The twenty seconds
 stay for a boot word that names a stick, which says one is coming.
+
+The disks are searched once, at the first request, and the answer kept.
+The first build searched again on every request when nothing was found,
+which is every request on a machine with no disk: each one asked the USB
+and SATA drivers for their partitions. The display suites, which boot
+without a disk, stopped drawing within 20 seconds, and `x86-display-2`
+passed again once the search was kept. A stick put in after boot is not
+taken as `/Home` without a word; with `opt/kosmos/home=usb` it still is.

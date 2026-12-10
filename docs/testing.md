@@ -50469,3 +50469,18 @@ library. The kit's sidebar (`ui.lua`) now colours a row's icon by its
 suites, `host` failing on the window's two corners of its own until they
 were the theme's. Not built yet: the application's icon, New Item and
 the sheets (B4), answering back (B7).
+
+## 18.1237 /Home found without a boot word (0.12.338)
+
+With no `opt/kosmos/home`, `diskfs` takes the kernel's disk when it is
+blank or holds a Kosmos filesystem with `Home` at its top, and otherwise
+a SATA partition and then a USB one that holds such a filesystem, of any
+partition type (`diskfs.md`, *Found without a boot word*). It does not
+wait for a stick, and it searches once. `x86-satahome` grew a fourth boot
+with no word that finds the partition Windows made and reads the file in
+it; control: with the search turned off, 1 of 11 fails. The first build
+searched on every request when there was no disk, and `x86-display-2`,
+`-4` and `-5`, which boot with none, failed in 22 s; with the search kept
+they pass, and `x86-core` and `x86-storage` run in their usual time.
+`x86-film-load` failed with and without this change, under a loaded Mac
+(roadmap).

@@ -23,7 +23,10 @@ boots with that partition's GUID named:
     is refused - the disk server's alone - and the table's block 1 is
     answered;
   - the second boot finds the file;
-  - and every byte outside the Kosmos partition is what it was before.
+  - and every byte outside the Kosmos partition is what it was before;
+  - a fourth boot with no word finds the partition by what it holds, a
+    Kosmos filesystem with `Home` at its top, and the file in it
+    (`docs/diskfs.md`, *Found without a boot word*).
 
 Usage: run_sata_home.py IMAGE
 """
@@ -42,7 +45,7 @@ sys.path.insert(0, HERE)
 import run_x86                                              # noqa: E402
 import scratch                                              # noqa: E402
 
-CHECKS = 10
+CHECKS = 11
 SECTOR = 512
 SECTORS = 262144                        # 128 MB
 BASIC_DATA = "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"     # Microsoft basic data
@@ -154,6 +157,10 @@ def main():
                          typed=("diskinfo", "cat /Home/notes.txt"),
                          extra=extra, after="ahci: serving")
 
+    four = run_x86.boot(image, None, 150.0,
+                        typed=("diskinfo", "cat /Home/notes.txt"),
+                        extra=extra[:4], after="ahci: serving")
+
     if one is None or two is None or three is None or zero is None:
         check(False, "the machine would not boot with /Home named on a SATA disk")
         zero, one, two, three = zero or "", one or "", two or "", three or ""
@@ -190,6 +197,13 @@ def main():
           "diskinfo did not say /Home is partition blocks %d to %d on SATA disk 0, "
           "named by its GUID, on all three boots:\n    %s\n    %s"
           % (HOME[0], HOME[1], shown(one), shown(two)))
+
+    four = four or ""
+    check(where in four and "kept on SATA" in four.split("cat /Home/notes.txt")[-1],
+          "with no word, the fourth boot did not find /Home on the SATA partition "
+          "that holds it, or not the file in it:\n    %s" % "\n    ".join(
+              l.strip() for l in four.splitlines()
+              if "disk:" in l or "diskfs" in l or "kept on" in l))
 
     first = re.split(r"^(?:kosmos> )?mkfs --yes\s*$", one, maxsplit=1, flags=re.M)[0]
     check("filesystem: none" in first and "filesystem: version" not in first,
