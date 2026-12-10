@@ -50294,3 +50294,16 @@ hello` and wants the type, version 1.0 and a date (20 checks, PASS). The
 control, with the attributes not written, failed on that one check.
 The check first sat after the window's steps, where the prompt belongs
 to the desktop; typing there broke the nine checks after it.
+
+## 18.1227 A sheet's rows below its title (0.12.328)
+
+On the M700 the Forget sheet's sentence ran into the divider: every sheet
+began its rows at 52 pixels, and at the M700's faces the title and its dim
+line end lower. `ui.sheet` now starts its rows at whichever is lower, the
+place asked for or the end of the title and the dim line. Forget on an
+open network no longer mentions a password, and `ls` gives a file's kind
+from its `type`, so a package record reads "package".
+
+Run: the gate, 192 suites in 999 s. `x86-queries`, `x86-mail-12`,
+`x86-film-load` and `x86-usb-3` failed there and passed alone; usb-3 said
+the host was too busy for its sound to keep time.

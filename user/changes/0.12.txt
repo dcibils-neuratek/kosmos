@@ -1,3 +1,7 @@
+0.12.328  10 December 2026
+Network: The Forget sheet reads cleanly
+    A sheet's rows no longer start over its title and the line under it, which cut Forget's sentence at larger text sizes, and forgetting an open network no longer talks of a password. ls now gives a file's kind from its type, so a package record says package.
+
 0.12.327  10 December 2026
 Packages: An installed package's record shows as a package
     The records in Packages in your home folder now have the Packages icon and the kind Package. Opening one shows it in Packages, and Info gives its version and when it was installed.

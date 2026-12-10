@@ -4431,14 +4431,20 @@ function ui.sheet(spec)
   local INSET = 14                -- a row inside a group, from the card's edge
   local rules, foot_y = {}, nil   -- each { y =, x =, w =, page = }
   local cards, boxes = {}, {}     -- a group's card; a sunken box: { x, y, w, h, page }
-  local next_y = 52
+  -- Where the title and the dim line under it end, at the faces in use.
+  local function head_end()
+    return 16 + gfx.height("label") + (v.sub and 4 + gfx.height("ui") or 0) + 10
+  end
+
+  local next_y = math.max(52, head_end())
   local group = nil               -- the group rows are going into: { y =, first = }
   local page, page_top, shown = nil, nil, 1
   local page_end = {}
 
   v.icon, v.warn = spec.icon, spec.warn
 
-  function v:top(y) next_y = y end
+  -- Rows begin at `y`, and never over the title or its dim line.
+  function v:top(y) next_y = math.max(y, head_end()) end
 
   -- A child of the panel, on the page being built (`v:tabs`).
   local function add(child)

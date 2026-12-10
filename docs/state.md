@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-09, at 0.12.323; pushed to 0.12.305, 0.12.306 to 0.12.323 not yet.
+Last updated: 2026-12-10, at 0.12.328; pushed to 0.12.305, 0.12.306 to 0.12.328 not yet.
 
 ---
 
@@ -32,12 +32,30 @@ stays joined:
   itself, at start once the login opens the keyring and after a drop
   (`wifi.md`, *W9b*).
 
-**Next**: 0.12.323 on the M700 - restarted with no window open, joined by
-itself after the login. Then, from the roadmap: unplugging the dongle
-freezes the machine; the second access point answers authentication late;
-the GHz band in the list (W9c); the netboot update stall (`diskfs` one
-request at a time); packages rebuilt only when they changed, and the
-package record's type and icon.
+**10 December**, each seen on the M700 at 0.12.327 (`testing.md`
+18.1223-18.1226): W9b joined BORREGOS-X by itself 24 s after a restart.
+
+- **0.12.324**: every network says its band, "channel 6, 2.4 GHz". It
+  showed `wifid` had only ever swept channels 1 to 11; a radio now says
+  its bands in the ring, and the AX201's sweep adds the 5 GHz channels
+  that need no radar check. The M700's dongle is 2.4 GHz only, so
+  BORREGOS-X is heard there on its 2.4 GHz side.
+- **0.12.325**: a dongle that leaves fails at once, where each transfer
+  had waited 500 ms on the thread that also serves the keyboard and the
+  mouse. Not yet confirmed by an unplug.
+- **0.12.326**: `/Notifications`, `/Discovery` and the other mounts whose
+  protocol holds no names are services, not folders that refuse to open.
+- **0.12.327**: a package's record has its type, icon, version and date.
+- **0.12.328**: a sheet's rows never start over its title and dim line
+  (Forget's sentence ran into the divider at the M700's sizes); Forget on
+  an open network does not talk of a password; `ls` reads a file's type.
+  The neighbour's smart-bulb network, joined by a misclick on 9 December,
+  is forgotten; it had stayed remembered.
+
+**Next**: an unplug of the dongle on the M700 to confirm 0.12.325; the
+second access point's late authentication. Waiting on Diego: `packages.md`
+for packages rebuilt only when they changed and zsync, and the netboot
+update stall's design (`diskfs` one request at a time).
 
 **8 December 2026**
 

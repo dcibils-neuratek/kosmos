@@ -58,7 +58,7 @@ for _, entry in ipairs(entries) do
     size, kind = "--", "service"
   else
     size = attrs and attrs.size and tostring(attrs.size) or ""
-    kind = types.kind_of(entry) or "file"
+    kind = types.kind_of(entry, attrs) or "file"
   end
 
   out[#out + 1] = ("  %-18s %8s  %s"):format(entry, size, kind)

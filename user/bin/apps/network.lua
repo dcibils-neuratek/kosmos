@@ -1359,7 +1359,8 @@ local function ask_forget(n)
   if wsheet then wsheet:close() end
 
   local s = ui.sheet{ title = ("Forget \u{201c}%s\u{201d}?"):format(n.ssid), w = 420,
-                      sub = "Its password is taken out of the keyring, and it is not joined again.",
+                      sub = n.security == "open" and "It is not joined again."
+                            or "Its password is taken out of the keyring, and it is not joined again.",
                       on_close = function(self) if wsheet == self then wsheet = nil end end }
 
   s:top(52)
