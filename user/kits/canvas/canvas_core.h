@@ -62,6 +62,8 @@ struct canvas;
 /* A document `w` by `h` at `depth` bits a channel, 8 or 16; NULL on refusal. */
 struct canvas *canvas_new(unsigned w, unsigned h, unsigned depth);
 void canvas_free(struct canvas *c);
+/* The document's size, and its bytes a channel (1 or 2). */
+void canvas_size(const struct canvas *c, unsigned *w, unsigned *h, unsigned *bpc);
 
 /*
  * A plane: `channels` 4 is a pixel layer's picture at the document's depth,

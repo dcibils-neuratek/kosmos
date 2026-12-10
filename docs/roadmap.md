@@ -279,22 +279,35 @@ Control-click on a link never built.
   rolling checksum in zsync's shape, so the package server stays plain
   HTTP and the machine works out what it lacks. To be designed in
   `packages.md` and agreed.
-  **WANTED, 10 December - Kosmos Backlog** (Diego: "lets make an app for
+  **WANTED, 10 December - a screenshot app** (Diego: "also we need a take
+  screenshot app that alllws me to select a region of the screen, a
+  window, the full screen"): feature set, mockup, architecture and
+  diagram in `docs/screenshot.*`, to be agreed before any code. Its
+  choosing of a region or a window is wanted by the Screen Recorder
+  (`screenrecord.md`) and Backlog's Super+B too.
+  **AGREED, 10 December - Kosmos Backlog**, every recommendation of
+  `backlog.md` Part 5 (Diego: "agree all backlog recommendations, build
+  it"); B1 the library, B2 `report` and `tools/backlog.py`, B3 the
+  window, B4 a new item, B5 Super+B and the banner, B6 marking a
+  picture, B7 answering back. The request (Diego: "lets make an app for
   kosmos that i will be using to add new requests, bug reports, fixes,
   features while using kosmos on a daily basis", "i need to be able to
   upload screenshots, request a new idea, app, product, highlight a bug
   that i found", "an app that you, claude, will use to add things to the
   roadmap", "stores all data in a local database or file, and then claude
   can read it and create a backlog of items", "lets design it first"):
-  feature set, mockup, architecture and diagram in `docs/backlog.*`, to
-  be agreed before any code.
+  feature set, mockup, architecture and diagram in `docs/backlog.*`,
+  agreed the same day.
   **DECIDED, 10 December - a drawing app beside Kosmos Paint** (Diego:
   "kosmos paint is tgotally broken", "I cant draw anything now as i used
   to do", "it became an image editor, rather than a paint tool"; asked,
   he chose both): the old Paint (`user/bin/apps/paint.lua`) checked,
   fixed so it draws, kept as **Sketch** (Diego: "call it Sketch") instead of retiring
   (`photoedit.md` decision 12 changed); and Kosmos Paint's brushes, P7,
-  next after P3.
+  next after P3. **Sketch built in 0.12.330; P7a and P7b in 0.12.331**:
+  the Brush Kit's core, and the brush and eraser on Paint's tool bar with
+  undo (`testing.md` 18.1230). A lock does not stop the brush (Diego:
+  "yes let the brush paint on locked layers"). P7c and P7d next.
   **ASKED, 10 December - drivers as installable packages** (Diego: "could
   we do hardware drivers as installable packages in the future?").
   **WANTED, 10 December - undo for files** (Diego: "we need to add undo

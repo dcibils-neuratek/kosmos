@@ -1,0 +1,211 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Kosmos Backlog, and what it stands on, as one picture: the window, the
+  `report` program and `screenshot` on top; the Backlog library and the
+  marking library marked new; the Lua libraries and C kits it uses as they
+  are; the folder on /Home that joins them; the servers as they are, Nebula
+  at the bottom, and the Mac outside, where Claude reads and answers. Its
+  busiest path - Super+B to an item kept - drawn through it (P), and
+  Claude's round (C). Drawn on 10 December 2026, before any of it is built;
+  `docs/backlog.md` is the argument and `docs/backlog.html` the window.
+
+  Rendered to docs/backlog-architecture.png by headless Chrome at twice its
+  size, as docs/stack.png is:
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+      --disable-gpu --screenshot=docs/backlog-architecture.png \
+      --window-size=1400,H --hide-scrollbars --force-device-scale-factor=2 \
+      file:///Users/diego/Code/kosmos/docs/backlog-architecture.html
+
+  where H is the page's height, which the script at the end puts in the
+  title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kosmos Backlog architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 980px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.later { background: var(--later); }
+  .later-box { border-style: dashed !important; opacity: .85; }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font-weight: 600; font: 600 13px "Plex Mono", monospace; }
+  .o { color: #1f7a4a; font: 600 13px "Plex Mono", monospace; }
+  .files { background: #f4f2ec; border-color: #d6d0c0; } .files h2 { color: #5e5640; } .files .box { border-color: #d6d0c0; }
+  .ext { background: #f2f0f7; border-color: #c9c3dc; border-style: dashed; } .ext h2 { color: #4f4777; } .ext .box { border-color: #c9c3dc; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+  .mac { background: #eef3ee; border-color: #b9cdb9; border-style: dashed; } .mac h2 { color: #36553a; } .mac .box { border-color: #b9cdb9; }
+</style>
+</head>
+<body>
+<h1>Kosmos Backlog - what it stands on</h1>
+<p class="sub">Items are plain files in one folder on /Home, read and written through a new Backlog library that the window, the <code>report</code> program and later the crash log all use. Claude reaches them from the Mac over Telnet. Everything new is Lua, and everything under it exists: the window kit, the screen lent to <code>screenshot</code>, pictures, folder watches, notifications. No server, no C and no protocol header are added.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new</span>
+  <span><i style="border-color:var(--later);border-style:dashed;background:#fff"></i>later</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications and programs</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>C kits</span>
+  <span><i style="border-color:#d6d0c0;background:#f4f2ec"></i>files on /Home</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">P</span><span>Super+B to an item kept</span>
+  <span class="o">C</span><span>Claude's round</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications and programs</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Backlog - <code>backlog.lua</code></b><p>The sidebar, the list, the item and its conversation, the new item's sheet, marking, &#8942;. Opens with the picture <span class="f">P3</span>; writes on its worker <span class="f">P5</span>; repaints on the folder's pulse <span class="o">C5</span>.</p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>report</code></b><p>A program: <code>list</code>, <code>show</code>, <code>new</code>, <code>answer</code>. Claude's door over Telnet <span class="o">C1</span> <span class="o">C4</span>; posts the banner.</p></div>
+        <div class="box"><b><code>screenshot</code></b><p>Borrows the screen, saves a PNG <span class="f">P2</span>; gains <code>--backlog</code> and Add to Backlog on its banner.</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr;margin-top:10px">
+        <div class="box"><b>window manager's keys</b><p><code>wm/keys.lua</code>: Super+B, one row <span class="f">P1</span></p></div>
+        <div class="box"><b><code>telnetd</code></b><p>runs <code>report</code>, <code>get</code>s and <code>put</code>s files for the Mac</p></div>
+        <div class="box later-box"><span class="tag later">LATER</span><b>The crash log</b><p>R1-12: a program that stops writes a Bug item</p></div>
+        <div class="box later-box"><span class="tag later">LATER</span><b>Did Not Start</b><p>Report&hellip;, a Bug with its facts</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries (in each user's process)</h2>
+      <div class="row" style="grid-template-columns:3fr 2fr">
+        <div class="box new"><span class="tag">NEW</span><b>Backlog library - <code>/Kosmos/Libraries/backlog.lua</code></b>
+          <p><code>parse</code>, <code>format</code>, <code>state</code> (the newest of both sides), <code>next_number</code>, <code>list</code>, <code>write</code> (beside, then renamed) <span class="f">P5</span>, <code>answer</code> (checked, appended) <span class="o">C4</span>. One door: every writer of an item means the same thing by "Planned".</p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>annotate.lua</code></b><p>Box, Arrow, Pen, Hide as a list of marks, drawn over a surface by gfx and flattened on Done. Later: Mail, Photo Viewer, the banner's Mark Up.</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:repeat(6,1fr);margin-top:10px">
+        <div class="box"><b>ui.lua</b><p>window, sheets, lists, <code>window:ask</code>, <code>watch_folder</code></p></div>
+        <div class="box"><b>pictures.lua</b><p>decoded, kept, thumbnails <span class="f">P4</span></p></div>
+        <div class="box"><b>panel.lua</b><p>Add Picture&hellip;</p></div>
+        <div class="box"><b>files.lua</b><p><code>copy</code>, <code>to_trash</code></p></div>
+        <div class="box"><b>notify.lua</b><p>the banners</p></div>
+        <div class="box"><b>wmproto.lua</b><p>the screen lent; a pasted picture</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:repeat(4,1fr);margin-top:10px">
+        <div class="box"><b>hardware.lua</b><p>the machine's name</p></div>
+        <div class="box"><b>recent.lua</b><p>the application used last: About's default</p></div>
+        <div class="box"><b>regions.lua</b><p>the log written through a region</p></div>
+        <div class="box"><b>filetypes.lua</b><p><code>kosmos/backlog-item</code> opens in Backlog</p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>C kits (as they are)</h2>
+      <div class="row" style="grid-template-columns:repeat(3,1fr)">
+        <div class="box"><b>gfx</b><p><code>encode_png</code> <span class="f">P2</span>, <code>stretch</code>, <code>line</code>, <code>polyline</code>, <code>rim</code>, <code>blur</code></p></div>
+        <div class="box"><b>Picture Kit</b><p>PNG and JPEG decoded into a surface <span class="f">P4</span></p></div>
+        <div class="box"><b>runtime</b><p><code>sys.build()</code> the version; <code>sys.log</code> the ring</p></div>
+      </div>
+    </div>
+    <div class="layer files"><h2>Files on /Home - what joins them</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>/Home/Backlog/</code></b><p><code>12.md</code> the item, written only by the window <span class="f">P5</span>; <code>12.answers.md</code> written only by <code>report answer</code> <span class="o">C4</span>; <code>12-1.png</code>, <code>12.log</code> beside. One folder, so one watch sees every change.</p></div>
+        <div class="box"><b><code>/Home/Captures</code></b><p>where <code>screenshot</code> saves <span class="f">P2</span>; the sheet's recent captures</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers (as they are)</h2>
+      <div class="row" style="grid-template-columns:repeat(4,1fr)">
+        <div class="box"><b>diskfs</b><p><code>/Home</code>; a folder watch pulses the window <span class="o">C5</span></p></div>
+        <div class="box"><b>window manager</b><p>lends the screen <span class="f">P2</span>; opens Backlog <span class="f">P3</span>; the clipboard; drops</p></div>
+        <div class="box"><b>notify</b><p>banners; Do Not Disturb</p></div>
+        <div class="box"><b>network</b><p>TCP for <code>telnetd</code></p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr"><div class="box"><b>threads, address spaces, IPC, capabilities</b><p>the window's worker thread; pulses; the region the screen is lent in</p></div></div>
+    </div>
+    <div class="layer mac"><h2>On the Mac - outside Kosmos</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>tools/backlog.py</code></b><p><code>pull</code>, <code>list</code>, <code>show</code>, <code>answer</code>, on <code>kosmos_telnet.py</code>'s session <span class="o">C1</span> <span class="o">C4</span>; a stopped QEMU read with <code>tools/kfs.lua</code></p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>~/Kosmos/backlog/&lt;machine&gt;/</code></b><p>the copy, outside the repository: screenshots are private <span class="o">C2</span></p></div>
+        <div class="box"><b>Claude</b><p>reads the items and pictures, writes <code>docs/roadmap.md</code> <span class="o">C3</span></p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>P - Super+B to an item kept</h3>
+      <ol>
+        <li><b>P1</b> The window manager's key runs <code>screenshot --backlog</code>.</li>
+        <li><b>P2</b> The screen is lent, encoded to PNG in C, and written to <code>/Home/Captures</code> - before Backlog's window exists.</li>
+        <li><b>P3</b> <code>screenshot</code> asks the window manager to open <code>backlog new &lt;path&gt;</code>. The sheet is drawn at once, a grey frame where the picture goes.</li>
+        <li><b>P4</b> On the window's worker the PNG is decoded and scaled; the frame fills when it arrives.</li>
+        <li><b>P5</b> Add: on the worker, <code>12.md</code> written beside and renamed, the picture copied, the log written. The sheet closes at the press.</li>
+      </ol>
+      <p style="font-size:13px;color:var(--dim);margin-top:6px">The window's own thread never reads or writes the disk.</p>
+    </div>
+    <div class="card"><h3>C - Claude's round</h3>
+      <ol>
+        <li><b>C1</b> <code>tools/backlog.py pull</code>: <code>report list</code> over Telnet.</li>
+        <li><b>C2</b> Only files whose size or time differ are <code>get</code>, into the copy.</li>
+        <li><b>C3</b> Claude reads them and puts each on the roadmap: a Bug or Fix as OPEN, the rest as ASKED.</li>
+        <li><b>C4</b> <code>answer</code>: the text <code>put</code> into <code>/Temporary</code>, then <code>report answer</code> checks it and appends it; a banner says so.</li>
+        <li><b>C5</b> The folder pulses; the open window reads the answers file again and the row changes.</li>
+      </ol>
+    </div>
+    <div class="card"><h3>What crosses where</h3>
+      <table>
+        <tr><td>An item</td><td>a few hundred bytes: a file, on Add</td></tr>
+        <tr><td>A picture</td><td>1 to 3 MB, once: a file copied</td></tr>
+        <tr><td>The screen</td><td>a region lent by the window manager</td></tr>
+        <tr><td>"It changed"</td><td>a folder watch's pulse</td></tr>
+        <tr><td>To the Mac</td><td>Telnet <code>get</code>, base64, length checked</td></tr>
+        <tr><td>Streams</td><td>none</td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>C or Lua</h3>
+      <table>
+        <tr><td>Everything new</td><td>Lua: no loop over bytes, no deadline</td></tr>
+        <tr><td>Decode, scale, blur, encode</td><td>C, as they are</td></tr>
+        <tr><td>The Mac's tool</td><td>Python, beside <code>kosmos_telnet.py</code></td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>One writer a file</h3>
+      <table>
+        <tr><td><code>12.md</code></td><td>the window (Diego)</td></tr>
+        <tr><td><code>12.answers.md</code></td><td><code>report answer</code> (Claude)</td></tr>
+        <tr><td>The state shown</td><td>the newest of the two, by time</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+<script>document.title = document.title + " - " + document.body.scrollHeight;</script>
+</body>
+</html>

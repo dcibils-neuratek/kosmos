@@ -45,6 +45,8 @@ local panel    = use("/Kosmos/Libraries/panel.lua")
 local files    = use("/Kosmos/Libraries/files.lua")
 local keys     = use("/Kosmos/Libraries/keys.lua")
 local paintdoc = use("/Kosmos/Libraries/paintdoc.lua")
+local undo     = use("/Kosmos/Libraries/undo.lua")
+local inspector = use("/Kosmos/Libraries/inspector.lua")
 local picture  = use("/Kosmos/Kits/picture")
 local canvas   = use("/Kosmos/Kits/canvas")
 
@@ -127,6 +129,13 @@ local selected = nil            -- a layer's id
 local dirty = false
 
 local scale, fit = 1, true      -- the zoom, and whether it is Fit
+
+-- The tool, the brush's settings, the stroke being painted and the undo
+-- list of strokes (`docs/photoedit.md` P7b).
+local tool = "move"             -- "move", "brush" or "eraser"
+local brush = { size = 24, hardness = 80, opacity = 100, colour = inspector.COLOURS[1][1] }
+local stroke = nil              -- { s = the kit's stroke, layer = id }
+local history = nil
 local cx, cy = 0, 0             -- the document's pixel at the view's middle
 
 local thumbs = {}               -- id -> surface
@@ -233,6 +242,17 @@ local function begin(d, c)
   free_thumbs()
   doc, cv = d, c
   selected = nil
+  history = undo.new{
+    apply = function(step, way)
+      local ok, why = (way == "undo" and cv.undo or cv.redo)(cv, step.id)
+
+      if not ok then print("paint: " .. tostring(why)) end
+      doc:touched(step.layer)
+      canvas_dirty = true
+      win.dirty = true
+    end,
+    drop = function(step) cv:forget(step.id) end,
+  }
 
   local rows = doc:rows()
 
@@ -394,6 +414,31 @@ local actual_tool = ui.iconbutton{ icon = "actual", name = "actual size" }
 
 for _, b in ipairs({ zoom_out, zoom_in, fit_tool, actual_tool }) do tools:add(b) end
 
+-- The tools, each with its key, and the brush's options after them.
+local TOOLS = { { "move", "hand", "V" }, { "brush", "brush", "B" }, { "eraser", "eraser", "E" } }
+local tool_buttons = {}
+
+for i, t in ipairs(TOOLS) do
+  tool_buttons[i] = ui.iconbutton{ icon = t[2], name = t[1] .. " tool" }
+  tools:add(tool_buttons[i])
+end
+
+local colour_choices = {}
+
+for i, c in ipairs(inspector.COLOURS) do colour_choices[i] = { c[1], c[2] } end
+
+local size_slider = ui.slider{ w = 90, max = 300, value = brush.size, name = "brush size" }
+local hard_slider = ui.slider{ w = 70, max = 100, value = brush.hardness, name = "brush hardness" }
+local opacity_slider = ui.slider{ w = 70, max = 100, value = brush.opacity, name = "brush opacity" }
+local colour_drop = ui.dropdown{ choices = colour_choices, value = brush.colour, w = 100,
+                                 name = "brush colour" }
+
+for _, c in ipairs({ size_slider, hard_slider, opacity_slider, colour_drop }) do tools:add(c) end
+
+-- What the options are called, drawn before each by `tools:draw`.
+local OPTION_WORDS = { { size_slider, "Size" }, { hard_slider, "Hardness" },
+                       { opacity_slider, "Opacity" }, { colour_drop, "Colour" } }
+
 local HEAD_ROWS = 42                  -- the layers pane's title
 local LHEAD = 44                      -- its blend and opacity
 local LFOOT = 44                      -- its buttons
@@ -410,9 +455,27 @@ local function place()
 
   local x = 12
 
-  for _, b in ipairs({ zoom_out, zoom_in, fit_tool, actual_tool }) do
+  for _, b in ipairs(tool_buttons) do
     b.x, b.y = x, (TOOLS_H - b.h) // 2
     x = x + b.w + 4
+  end
+
+  x = x + 14
+
+  for _, o in ipairs(OPTION_WORDS) do
+    x = x + gfx.measure(o[2], ui.type("small")) + 8
+    o[1].x, o[1].y = x, (TOOLS_H - o[1].h) // 2
+    x = x + o[1].w + 16
+  end
+
+  x = W - 12
+
+  for i = 4, 1, -1 do
+    local b = ({ zoom_out, zoom_in, fit_tool, actual_tool })[i]
+
+    x = x - b.w
+    b.x, b.y = x, (TOOLS_H - b.h) // 2
+    x = x - 4
   end
 
   blend_drop.x, blend_drop.y = 12, HEAD_ROWS + (LHEAD - blend_drop.h) // 2
@@ -589,8 +652,68 @@ end
 local from_x, from_y, was_cx, was_cy = nil, nil, 0, 0
 local pressed_at = 0
 
+-- The document's pixel under the view's point.
+local function doc_point(x, y)
+  return cx + (x - view.w / 2) / scale, cy + (y - view.h / 2) / scale
+end
+
+-- A press with the brush or the eraser: a stroke on the selected pixel layer.
+local function stroke_begin(x, y)
+  local l = selected and doc:find(selected)
+
+  if not l or l.kind ~= "pixels" then
+    win:notice("Choose a pixel layer to paint on")
+    return
+  end
+
+  local s, why = cv:stroke{
+    plane = l.id, size = math.max(1, brush.size), hardness = brush.hardness / 100,
+    opacity = brush.opacity / 100, colour = 0xff000000 | tonumber(brush.colour:sub(2), 16),
+    erase = tool == "eraser",
+  }
+
+  if not s then
+    print("paint: " .. tostring(why))
+    return
+  end
+
+  stroke = { s = s, layer = l.id, name = l.name }
+  s:to(doc_point(x, y))
+  canvas_dirty = true
+  win.dirty = true
+end
+
+local function stroke_end()
+  local step = stroke.s:finish()
+  local what = tool == "eraser" and "Eraser" or "Brush"
+
+  history:push{ name = ("%s on \"%s\""):format(what, stroke.name), id = step, layer = stroke.layer }
+  doc:touched(stroke.layer)
+  print(("paint: %s stroke on layer %d"):format(tool, stroke.layer))
+  stroke = nil
+  thumbs_stale[selected] = true
+  dirty = true
+  say_sub()
+  canvas_dirty = true
+  win.dirty = true
+end
+
 function view:mouse(action, x, y)
   if not doc then return true end
+
+  if tool ~= "move" then
+    if action == "press" then
+      stroke_begin(x, y)
+    elseif action == "move" and stroke then
+      stroke.s:to(doc_point(x, y))
+      canvas_dirty = true
+      win.dirty = true
+    elseif action == "release" and stroke then
+      stroke_end()
+    end
+
+    return true
+  end
 
   if action == "press" then
     local now = sys.ticks()
@@ -1011,6 +1134,44 @@ end
 function tools:draw(g)
   g:fill(0, 0, self.w, self.h, theme.window)
   g:fill(0, self.h - 1, self.w, 1, theme.line_soft)
+
+  local small = ui.type("small")
+
+  for _, o in ipairs(OPTION_WORDS) do
+    local words = o[2]
+
+    g:text(o[1].x - gfx.measure(words, small) - 8, (self.h - gfx.height(small)) // 2, words,
+           tool == "move" and theme.line or theme.text_dim, nil, small)
+  end
+end
+
+-- The tool chosen: its button shown pressed, and the brush's options live.
+local function choose_tool(name)
+  tool = name
+
+  for i, t in ipairs(TOOLS) do tool_buttons[i].ground = t[1] == name and theme.line_soft or nil end
+  for _, o in ipairs(OPTION_WORDS) do o[1].disabled = name == "move" end
+
+  print("paint: tool " .. name)
+  win.dirty = true
+end
+
+for i, t in ipairs(TOOLS) do tool_buttons[i].on_click = function() choose_tool(t[1]) end end
+
+size_slider.on_change = function(_, v) brush.size = math.max(1, v) end
+hard_slider.on_change = function(_, v) brush.hardness = v end
+opacity_slider.on_change = function(_, v) brush.opacity = v end
+colour_drop.on_change = function(_, v) brush.colour = v end
+
+-- Undo and redo of the strokes: the step's name in the status line.
+local function step_back(way)
+  if not history or stroke then return end
+
+  local name = way == "undo" and history:undo() or history:redo()
+
+  if name then print(("paint: %s %s"):format(way == "undo" and "undid" or "redid", name)) end
+  dirty = true
+  say_sub()
 end
 
 function status:draw(g)
@@ -1159,9 +1320,13 @@ header = ui.header{ x = 0, y = 0, w = W, title = "Kosmos Paint", sub = "",
 function win:on_key(c)
   local k, mods = keys.parts(c)
 
+  -- Control and a letter arrive as one control character.
+  if c == 19 then save() return true end                          -- Ctrl S
+  if c == 15 then open_one() return true end                      -- Ctrl O
+  if c == 26 then step_back("undo") return true end               -- Ctrl Z
+  if c == 25 then step_back("redo") return true end               -- Ctrl Y
+
   if mods == keys.CTRL then
-    if k == 115 or k == 83 then save() return true end            -- S
-    if k == 111 or k == 79 then open_one() return true end        -- O
     if k == 48 then zoom_to(1) return true end                    -- 0
     if k == 57 then to_fit() win.dirty = true return true end     -- 9
     if k == 61 or k == 43 then zoom_by(1) return true end         -- +
@@ -1171,6 +1336,12 @@ function win:on_key(c)
   end
 
   if mods == keys.CTRL | keys.SHIFT and (k == 115 or k == 83) then save_as() return true end
+
+  if mods == 0 or mods == keys.SHIFT then
+    for _, t in ipairs(TOOLS) do
+      if k == t[3]:byte() or k == t[3]:lower():byte() then choose_tool(t[1]) return true end
+    end
+  end
   if mods == 0 and k == keys.DELETE then remove_selected() return true end
 
   return false
@@ -1238,5 +1409,6 @@ if doc and save_as_path then save_to(files.abs(save_as_path)) end
 
 say_sub()
 sync_controls()
+choose_tool("move")
 win:focus_on(view)
 win:run()

@@ -610,6 +610,11 @@ suite("x86-paint", "app", ["files:user/installed/Paint/*", "lib:paintdoc.lua", "
                            "files:tools/installed.py"],
       "run_paint.py: Kosmos Paint in media.elf - a picture and a Multiply layer on the screen as the "
       "host composes them, saved as a .paint and opened again")
+suite("x86-paintbrush", "app", ["files:user/installed/Paint/*", "kit:canvas", "kit:brush",
+                                "lib:undo.lua", "files:tools/run_paintbrush.py",
+                                "files:tools/run_paint.py", "files:tools/installed.py"],
+      "run_paintbrush.py: Kosmos Paint's brush and eraser - a stroke painted, undone and "
+      "redone, and the eraser's, through the tablet")
 suite("x86-picturekit", "core", ["kit:picture", "files:runtime/upstream/skcms/*", "files:tools/run_picturekit.py",
                               "files:tools/test_picture.c", "files:tools/installed.py"],
       "run_picturekit.py: the Picture Kit in media.elf - PNG, JPEG, TIFF, BMP, GIF, WebP and AVIF decoded "

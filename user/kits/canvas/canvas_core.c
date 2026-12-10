@@ -936,6 +936,13 @@ int canvas_fill(struct canvas *c, uint32_t id, long x, long y, unsigned w, unsig
     return CANVAS_OK;
 }
 
+void canvas_size(const struct canvas *c, unsigned *w, unsigned *h, unsigned *bpc)
+{
+    *w = c->w;
+    *h = c->h;
+    *bpc = c->bpc;
+}
+
 int canvas_get(struct canvas *c, uint32_t id, long x, long y, unsigned w, unsigned h,
                void *rows, size_t pitch)
 {

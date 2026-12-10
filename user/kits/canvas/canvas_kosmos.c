@@ -55,6 +55,7 @@
  * runs in the caller's pass. Pixels never cross into Lua.
  */
 
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -63,6 +64,7 @@
 #include "lauxlib.h"
 
 #include "blendmode.h"
+#include "brush_core.h"
 #include "canvas_core.h"
 #include "gfx_draw.h"
 #include "miniz.h"
@@ -70,6 +72,8 @@
 #include "storage.h"
 
 #define CANVAS_MT "kosmos.canvas"
+#define STROKE_MT "kosmos.canvas.stroke"
+#define STROKE_DABS 2048           /* the most dabs one sample can make */
 #define BAND CANVAS_TILE                  /* rows composited or placed at a time */
 #define TILES_MAX ((uint64_t)1 << 32)     /* the most a .tiles file may be: 4 GB */
 
@@ -958,6 +962,193 @@ static int l_blend_name(lua_State *L)
     return 1;
 }
 
+/* ---- strokes ------------------------------------------------------------- */
+
+/*
+ * A stroke being painted on one pixel layer: its tip, the walk through the
+ * pointer's samples, and the paint. The document is held as the stroke's
+ * user value, so it outlives the stroke.
+ */
+struct stroke {
+    struct doc *d;
+    struct brush_tip tip;
+    struct brush_stroke walk;
+    struct brush_paint paint;
+    uint32_t step;
+    int open;
+    float dabs[2 * STROKE_DABS];
+};
+
+static float opt_unit(lua_State *L, const char *key, float fallback)
+{
+    float v;
+
+    lua_getfield(L, 2, key);
+    v = lua_isnil(L, -1) ? fallback : (float)luaL_checknumber(L, -1);
+    lua_pop(L, 1);
+    return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
+}
+
+/* A straight 0xAARRGGBB as 16-bit premultiplied RGBA. */
+static void colour16(uint32_t argb, uint16_t out[4])
+{
+    uint32_t a = (argb >> 24) * 257u;
+
+    out[0] = (uint16_t)((((argb >> 16) & 255u) * 257u * a + 32767u) / 65535u);
+    out[1] = (uint16_t)((((argb >> 8) & 255u) * 257u * a + 32767u) / 65535u);
+    out[2] = (uint16_t)(((argb & 255u) * 257u * a + 32767u) / 65535u);
+    out[3] = (uint16_t)a;
+}
+
+/*
+ * `cv:stroke{ plane = id, size = px, hardness, opacity, flow, spacing,
+ * colour = 0xAARRGGBB, erase = bool }`: a stroke begins, and an undo step
+ * with it. Hardness, opacity and flow are 0 to 1; spacing is a fraction of
+ * the size. Nil and why when the plane is not a pixel layer's.
+ */
+static int l_stroke(lua_State *L)
+{
+    struct doc *d = check_doc(L, 1);
+    struct plane_rec *p;
+    struct stroke *s;
+    uint32_t plane;
+    lua_Integer size;
+    float hardness, opacity, flow, spacing;
+    uint16_t colour[4];
+    int erase, r;
+
+    luaL_checktype(L, 2, LUA_TTABLE);
+    lua_getfield(L, 2, "plane");
+    plane = check_u32(L, -1);
+    lua_getfield(L, 2, "size");
+    size = luaL_checkinteger(L, -1);
+    lua_getfield(L, 2, "colour");
+    colour16((uint32_t)luaL_optinteger(L, -1, 0xff000000), colour);
+    lua_getfield(L, 2, "erase");
+    erase = lua_toboolean(L, -1);
+    lua_pop(L, 4);
+
+    hardness = opt_unit(L, "hardness", 0.8f);
+    opacity = opt_unit(L, "opacity", 1.0f);
+    flow = opt_unit(L, "flow", 1.0f);
+    spacing = opt_unit(L, "spacing", 0.1f);
+
+    if (size < 1 || size > 1000) return fail(L, "a brush is 1 to 1000 pixels");
+    if ((p = plane_find(d, plane)) == NULL || p->channels != 4) return fail(L, "not a pixel layer's plane");
+
+    s = lua_newuserdatauv(L, sizeof *s, 1);
+    memset(s, 0, sizeof *s);
+    luaL_setmetatable(L, STROKE_MT);
+    lua_pushvalue(L, 1);
+    lua_setiuservalue(L, -2, 1);
+
+    if ((r = brush_tip_make(&s->tip, (unsigned)size, hardness)) != CANVAS_OK) return fail(L, said(r));
+
+    s->d = d;
+    s->step = canvas_step_begin(d->c);
+    s->open = 1;
+    brush_stroke_begin(&s->walk, spacing * (float)size);
+    brush_paint_begin(&s->paint, d->c, plane, &s->tip, colour, (uint32_t)lroundf(opacity * 65535.0f),
+                      (uint32_t)lroundf(flow * 65535.0f), erase);
+    return 1;
+}
+
+static struct stroke *check_stroke(lua_State *L)
+{
+    struct stroke *s = luaL_checkudata(L, 1, STROKE_MT);
+
+    if (!s->open) luaL_error(L, "canvas: this stroke is finished");
+    if (s->d->c == NULL) luaL_error(L, "canvas: this document was freed");
+    return s;
+}
+
+static int paint_dabs(lua_State *L, struct stroke *s, unsigned n)
+{
+    for (unsigned i = 0; i < n; i++) {
+        int r = brush_paint_dab(&s->paint, s->dabs[2 * i], s->dabs[2 * i + 1]);
+
+        if (r != CANVAS_OK) return fail(L, said(r));
+    }
+
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* `s:to(x, y)`: the pointer's next sample, in the document's pixels. */
+static int l_stroke_to(lua_State *L)
+{
+    struct stroke *s = check_stroke(L);
+    float x = (float)luaL_checknumber(L, 2), y = (float)luaL_checknumber(L, 3);
+
+    return paint_dabs(L, s, brush_stroke_add(&s->walk, x, y, s->dabs, STROKE_DABS));
+}
+
+static void stroke_close(struct stroke *s)
+{
+    brush_paint_end(&s->paint);
+    brush_tip_free(&s->tip);
+    canvas_step_end(s->d->c);
+    s->open = 0;
+}
+
+/* `s:finish()`: the last dabs, and the stroke's undo step, as a number. */
+static int l_stroke_finish(lua_State *L)
+{
+    struct stroke *s = check_stroke(L);
+    unsigned n = brush_stroke_end(&s->walk, s->dabs, STROKE_DABS);
+    int ok = 1;
+
+    for (unsigned i = 0; i < n && ok; i++) {
+        ok = brush_paint_dab(&s->paint, s->dabs[2 * i], s->dabs[2 * i + 1]) == CANVAS_OK;
+    }
+
+    stroke_close(s);
+    lua_pushinteger(L, s->step);
+    return 1;
+}
+
+static int l_stroke_gc(lua_State *L)
+{
+    struct stroke *s = luaL_checkudata(L, 1, STROKE_MT);
+
+    if (!s->open) return 0;
+    if (s->d->c != NULL) {
+        stroke_close(s);
+    } else {
+        brush_paint_end(&s->paint);
+        brush_tip_free(&s->tip);
+        s->open = 0;
+    }
+    return 0;
+}
+
+/* `cv:undo(step)`, `cv:redo(step)` and `cv:forget(step)`: a stroke's step. */
+static int l_undo(lua_State *L)
+{
+    struct doc *d = check_doc(L, 1);
+    int r = canvas_step_undo(d->c, check_u32(L, 2));
+
+    if (r != CANVAS_OK) return fail(L, said(r));
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_redo(lua_State *L)
+{
+    struct doc *d = check_doc(L, 1);
+    int r = canvas_step_redo(d->c, check_u32(L, 2));
+
+    if (r != CANVAS_OK) return fail(L, said(r));
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int l_forget(lua_State *L)
+{
+    canvas_step_forget(check_doc(L, 1)->c, check_u32(L, 2));
+    return 0;
+}
+
 void kosmos_canvas_kit(lua_State *L)
 {
     static const luaL_Reg methods[] = {
@@ -974,6 +1165,10 @@ void kosmos_canvas_kit(lua_State *L)
         { "write_layer",  l_write_layer },
         { "read_layer",   l_read_layer },
         { "stats",        l_stats },
+        { "stroke",       l_stroke },
+        { "undo",         l_undo },
+        { "redo",         l_redo },
+        { "forget",       l_forget },
         { "free",         l_free },
         { NULL, NULL }
     };
@@ -988,6 +1183,21 @@ void kosmos_canvas_kit(lua_State *L)
         luaL_newlib(L, methods);
         lua_setfield(L, -2, "__index");
         lua_pushcfunction(L, l_free);
+        lua_setfield(L, -2, "__gc");
+    }
+
+    lua_pop(L, 1);
+
+    if (luaL_newmetatable(L, STROKE_MT)) {
+        static const luaL_Reg stroke_methods[] = {
+            { "to",     l_stroke_to },
+            { "finish", l_stroke_finish },
+            { NULL, NULL }
+        };
+
+        luaL_newlib(L, stroke_methods);
+        lua_setfield(L, -2, "__index");
+        lua_pushcfunction(L, l_stroke_gc);
         lua_setfield(L, -2, "__gc");
     }
 

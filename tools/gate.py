@@ -867,6 +867,10 @@ SUITES = [
     # saved as a .paint and opened again. Its control is `--normal`.
     Suite("x86-paint", ["python3", "tools/run_paint.py", X86,
                         "build/user-x86_64-test/apps"], x86=True),
+    # **Its brush and eraser** (P7b): a stroke painted in Ink, undone and
+    # redone, and the eraser's. Its control is `--no-tool`.
+    Suite("x86-paintbrush", ["python3", "tools/run_paintbrush.py", X86,
+                             "build/user-x86_64-test/apps"], x86=True),
     # **The Picture Kit inside Kosmos** (`docs/photoedit.md` P2): the
     # pictures test_picture checks on this Mac, decoded in media.elf to the
     # same size, depth and pixels. Its control is `--ignore-orientation`.

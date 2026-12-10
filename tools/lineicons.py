@@ -257,6 +257,12 @@ ICONS = {
     "pin":        ("map-pin", None),
     "exitfull":   ("minimize", None),
 
+    # Kosmos Paint's tool bar (`docs/photoedit.html`, P7b): Move, Brush and
+    # Eraser.
+    "hand":       ("hand", None),
+    "brush":      ("paintbrush", None),
+    "eraser":     ("eraser", None),
+
     # Weather (`docs/weather.html`, `weather.md` 3.3): the sky by WMO's
     # codes, day and night - clear is `brightness`'s sun and `moon` above,
     # overcast `cloudy` - and the details' cards: wind and its arrow,

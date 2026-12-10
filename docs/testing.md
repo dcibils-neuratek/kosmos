@@ -50347,3 +50347,34 @@ and Kosmos Paint as the photo editor with its brushes next (P7).
   The keys were said to go to two windows. `run_clipboard.py` now waits
   until a window's title is the same for three polls; clipboard-2 passes
   (52 checks), and the two failures before are its control.
+
+## 18.1230 Kosmos Paint's brush and eraser, P7a and P7b (0.12.331)
+
+- **The Brush Kit's core**, `user/kits/brush/brush_core.c`, in
+  `media.elf`: a round tip of a size and a hardness, the dabs a stroke
+  makes along a centripetal Catmull-Rom curve at a spacing, and a stroke's
+  paint, which keeps its own cover and the layer as it was before it, so
+  opacity caps a stroke and flow builds it. `tools/test_brush.c`, 19
+  checks, natively and through Rosetta: tips; eleven dabs a spacing apart
+  on a line, and half a circle at about 63; thirty random strokes at 8 and
+  16 bits through the lanes to the scalar reference, to the bit; a full
+  dab's centre exactly its colour and erased exactly transparent; ten
+  overlapping dabs at half opacity at half, a second stroke at three
+  quarters; a quarter flow building over six dabs; a stroke's step undone.
+  Control `test_brush_shift`, the lanes' dab a pixel right: both reference
+  checks fail.
+- **The door**: `cv:stroke{...}`, `s:to`, `s:finish`, `cv:undo`, `cv:redo`,
+  `cv:forget`; `canvas_size` added to the Canvas Kit.
+- **Paint**: Move, Brush and Eraser, Size, Hardness, Opacity and a colour
+  from `inspector.COLOURS`; each stroke a step on `undo.lua`'s list.
+- `x86-paintbrush` (`tools/run_paintbrush.py`): the base picture at 100%,
+  B, a drag through the tablet: the row Ink in 260 of 260 pixels, a row
+  below untouched; Ctrl+Z gives the base back, Ctrl+Y paints it again; E
+  and a drag take the picture from 260 of 260. Control `--no-tool`, the
+  drags with Move: Ink in 0 of 260, fails.
+- **Found on the way**: the suite's first run never saw the undo. Control
+  and a letter arrive as one control character (Z is 26), and Paint looked
+  for the letter with a modifier, so Ctrl+S and Ctrl+O had never reached
+  it either. It takes 19, 15, 26 and 25 now, as the Text Editor does; redo
+  is Ctrl+Y, the system's pair, since Ctrl+Shift+Z arrives as 26.
+- x86-paint and host pass.

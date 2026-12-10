@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosmos Backlog</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<!--
+  Kosmos Backlog, drawn before it is written (CLAUDE.md, "An app is drawn
+  before it is written"), to the Human Interface Guidelines (hig.md): a
+  browser window with a reading pane, as Mail's - the sidebar's choices, the
+  list, the item with its pictures and its conversation. Then a new item
+  made with Super+B, a picture being marked, the banners and the dots'
+  menu, the empty window, and what Claude sees on the Mac.
+  docs/backlog.md has the feature set, the architecture and the decisions.
+
+  Diego, 10 December 2026: "lets make an app for kosmos that i will be
+  using to add new requests, bug reports, fixes, features while using
+  kosmos on a daily basis". Drawn the same day for him to agree; nothing
+  here is built. The icons are Lucide's, vendored in assets/icons/lucide/,
+  drawn here from the same paths. Every item is made up.
+-->
+<style>
+  :root {
+    --ground: #f3f4f7; --ink: #1b2330; --muted: #5b6677; --rule: #dde2ea;
+    --accent: #2a55c9; --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0f141b; --ink: #e6edf3; --muted: #97a3b4;
+      --rule: #283241; --accent: #85a8ff; --card: #171e28;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.6 var(--body); }
+  main { max-width: 1320px; margin: 0 auto; padding: 44px 16px 72px; }
+  .text { max-width: 1100px; margin: 0 auto; }
+  h1 { font: 600 clamp(30px, 5vw, 42px)/1.1 var(--display); margin: 0 0 12px; }
+  h2 { font: 600 24px/1.2 var(--display); margin: 48px 0 10px; }
+  p, li { max-width: 72ch; }
+  p { margin: 0 0 12px; }
+  .lede { font-size: 19px; color: var(--muted); }
+  code { font: 0.88em var(--mono); background: var(--card); border: 1px solid var(--rule); padding: 1px 5px; border-radius: 4px; }
+  .said { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; color: var(--muted); font-style: italic; margin: 16px 0; }
+  .cap { color: var(--muted); font-size: 14px; margin: 10px auto 0; max-width: 1100px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 6px; }
+  .chip { font: 500 14px var(--body); padding: 6px 14px; border-radius: 7px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 900px; }
+  .q b { font-family: var(--display); }
+
+  /* ---- the screen, in Astra's default look, and in Night ---- */
+  .stage { overflow-x: auto; border-radius: 14px; }
+  .screen {
+    --wall: #2e5cb8; --win: #f6f5f4; --side: #efeeec; --head: #ffffff; --t: #2c2a35; --dim: #7d7884;
+    --line: #dedad5; --quiet: #ebe8e4; --cardb: #ffffff; --acc: #2a62d6; --acc-t: #ffffff; --menu: #ffffff;
+    --strip: rgba(255,255,255,.86); --dimmer: rgba(30,28,40,.28);
+    --k-bug: #d6453d; --k-fix: #c77a14; --k-feat: #2a62d6; --k-app: #7a4fd0; --k-idea: #b8960c; --k-design: #c2407f;
+    --s-new: #2a62d6; --s-q: #d97706; --s-plan: #7a4fd0; --s-built: #0e8f6a; --s-done: #8a8f98;
+    position: relative; width: 1280px; margin: 0 auto; border-radius: 14px; overflow: hidden;
+    background: radial-gradient(900px 600px at 70% 20%, #3a6bd0 0, transparent 70%), var(--wall);
+    color: var(--t); font: 13px/1.4 var(--body);
+  }
+  .night .screen {
+    --wall: #070b14; --win: #1e2636; --side: #1a2130; --head: #1e2636; --t: #e6eaf2; --dim: #a3adbf;
+    --line: rgba(255,255,255,.08); --quiet: #2a3446; --cardb: #242d3f; --acc: #a8c7fa; --acc-t: #0a1b38;
+    --menu: rgba(30,38,54,.98); --strip: rgba(20,26,38,.86); --dimmer: rgba(0,0,0,.45);
+    --k-bug: #f07a72; --k-fix: #f0a95a; --k-feat: #8fb3ff; --k-app: #b79cf2; --k-idea: #e6cc5a; --k-design: #ef8fbd;
+    --s-new: #8fb3ff; --s-q: #f2b25a; --s-plan: #b79cf2; --s-built: #4fd1a5; --s-done: #8a93a3;
+    background: radial-gradient(1000px 640px at 25% 10%, #1b2a4a 0, transparent 60%), var(--wall);
+  }
+  svg.i { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .strip { position: absolute; left: 0; right: 0; top: 0; height: 34px; background: var(--strip); display: flex; align-items: center; padding: 0 10px; gap: 6px; font-size: 14px; }
+  .strip .kos { font-weight: 600; padding: 4px 10px; border-radius: 7px; }
+  .strip .w { padding: 4px 10px; border-radius: 7px; }
+  .strip .w.front { background: var(--quiet); }
+  .strip .grow { flex: 1; }
+  .strip .clock { padding: 4px 8px; }
+
+  /* the window */
+  .win { position: absolute; background: var(--win); border-radius: 10px; overflow: hidden;
+         box-shadow: 0 24px 60px rgba(0,0,0,.40), 0 0 0 1px var(--line); display: grid; grid-template-columns: 214px 1fr; }
+  .side { background: var(--side); border-right: 1px solid var(--line); display: grid; grid-template-rows: 46px 1fr; min-height: 0; }
+  .shead { display: flex; align-items: center; padding: 0 18px; font: 600 15px var(--body); border-bottom: 1px solid var(--line); }
+  .side ul { list-style: none; margin: 0; padding: 8px; }
+  .side .h { height: 24px; display: flex; align-items: center; padding: 0 10px; color: var(--dim); font-size: 12px; font-weight: 500; margin-top: 4px; }
+  .side li.r { height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 7px; }
+  .side li.r svg.i { color: var(--dim); }
+  .side li.r .n { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .side li.r .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--s-q); }
+  .side li.r.on { background: var(--acc); color: var(--acc-t); }
+  .side li.r.on svg.i, .side li.r.on .n { color: var(--acc-t); }
+
+  .main { display: grid; grid-template-rows: 46px 1fr 26px; min-width: 0; min-height: 0; }
+  .header { display: flex; align-items: center; gap: 4px; padding: 0 10px; border-bottom: 1px solid var(--line); background: var(--head); }
+  .ib { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--dim); flex: none; }
+  .ib.on { background: var(--quiet); color: var(--t); }
+  .subject { font: 600 14px var(--body); white-space: nowrap; margin-left: 8px; }
+  .subject span { font-weight: 400; color: var(--dim); font-size: 12.5px; margin-left: 8px; }
+  .grow { flex: 1; align-self: stretch; }
+  .fld { height: 31px; width: 200px; border-radius: 8px; background: var(--quiet); color: var(--dim); display: flex; align-items: center; gap: 8px; padding: 0 10px; flex: none; margin-right: 4px; }
+  .go { height: 31px; border-radius: 7px; padding: 0 13px; display: flex; align-items: center; gap: 7px; background: var(--acc); color: var(--acc-t); font-weight: 600; flex: none; margin: 0 4px; }
+  .go svg.i { width: 14px; height: 14px; }
+  .btn { height: 31px; border-radius: 7px; padding: 0 13px; display: inline-flex; align-items: center; gap: 7px; background: var(--quiet); color: var(--t); font-weight: 500; flex: none; }
+  .btn svg.i { width: 14px; height: 14px; }
+  .lights { display: flex; gap: 8px; margin-left: 10px; margin-right: 2px; }
+  .lights i { width: 18px; height: 18px; border-radius: 50%; display: block; }
+  .foot { display: flex; align-items: center; justify-content: space-between; padding: 0 14px; border-top: 1px solid var(--line); color: var(--dim); font-size: 12px; background: var(--head); }
+
+  /* the list and the reading pane */
+  .split { display: grid; grid-template-columns: 430px 1fr; min-height: 0; }
+  .list { border-right: 1px solid var(--line); overflow: hidden; background: var(--cardb); }
+  .cols { display: grid; grid-template-columns: 22px 34px 1fr 84px; gap: 8px; height: 28px; align-items: center; padding: 0 12px; color: var(--dim); font-size: 11.5px; font-weight: 500; border-bottom: 1px solid var(--line); }
+  .cols .sorted::after { content: " \25BE"; }
+  .row { display: grid; grid-template-columns: 22px 34px 1fr 84px; gap: 8px; height: 50px; align-items: center; padding: 0 12px; border-bottom: 1px solid var(--line); }
+  .row .num { color: var(--dim); font-variant-numeric: tabular-nums; font-size: 12px; }
+  .row .tt { min-width: 0; display: grid; line-height: 1.3; }
+  .row .tt b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .tt small { color: var(--dim); font-size: 11.5px; display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+  .row .tt small svg.i { width: 12px; height: 12px; }
+  .row .st { display: grid; justify-items: end; font-size: 11.5px; line-height: 1.35; }
+  .row .st span { color: var(--dim); }
+  .row.on { background: var(--acc); color: var(--acc-t); }
+  .row.on .num, .row.on .tt small, .row.on .st span, .row.on .st .status { color: var(--acc-t); }
+  .row.on svg.k { color: var(--acc-t) !important; }
+  svg.k { width: 17px; height: 17px; }
+  .k-bug { color: var(--k-bug); } .k-fix { color: var(--k-fix); } .k-feat { color: var(--k-feat); }
+  .k-app { color: var(--k-app); } .k-idea { color: var(--k-idea); } .k-design { color: var(--k-design); }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--s-new)); }
+  .s-new { --c: var(--s-new); } .s-q { --c: var(--s-q); } .s-plan { --c: var(--s-plan); }
+  .s-built { --c: var(--s-built); } .s-done { --c: var(--s-done); } .s-open { --c: var(--k-bug); }
+  .row.on .status::before { box-shadow: 0 0 0 2px var(--acc-t); }
+
+  .item { padding: 18px 22px; overflow: hidden; display: grid; gap: 12px; align-content: start; }
+  .itop { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; }
+  .kbadge { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--quiet); grid-row: 1 / 3; }
+  .kbadge svg.i { width: 20px; height: 20px; }
+  .ititle { font: 600 17px/1.25 var(--body); }
+  .imeta { color: var(--dim); font-size: 12.5px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .card { background: var(--cardb); border-radius: 10px; box-shadow: 0 0 0 1px var(--line); }
+  .ct { color: var(--dim); font-size: 12px; font-weight: 500; padding: 10px 14px 0; display: flex; align-items: center; gap: 6px; }
+  .body { padding: 6px 14px 12px; font-size: 13.5px; line-height: 1.5; }
+  .thumbs { display: flex; gap: 10px; padding: 8px 14px 12px; }
+  .facts { display: grid; grid-template-columns: 64px 1.5fr 58px 1fr; gap: 4px 10px; padding: 8px 14px 12px; font-size: 12.5px; }
+  .facts span:nth-child(odd) { color: var(--dim); }
+  .conv { padding: 4px 0 4px; }
+  .msg { display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding: 8px 14px; border-top: 1px solid var(--line); }
+  .msg:first-child { border-top: 0; }
+  .who { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font: 600 12px var(--body); background: var(--quiet); }
+  .who.c { background: #d97757; color: #fff; }
+  .msg .h2 { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--dim); }
+  .msg .h2 b { color: var(--t); font-weight: 600; font-size: 12.5px; }
+  .msg p { margin: 2px 0 0; font-size: 13px; line-height: 1.45; max-width: none; }
+  .act { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); }
+  .act .hint { color: var(--dim); font-size: 12.5px; margin-right: auto; }
+
+  /* a picture of the screen, drawn small */
+  .shot { position: relative; border-radius: 6px; overflow: hidden; flex: none;
+          background: radial-gradient(120px 80px at 70% 30%, #4a7ad8 0, transparent 70%), #2e5cb8;
+          box-shadow: 0 0 0 1px var(--line); }
+  .shot .sb { position: absolute; left: 0; right: 0; top: 0; height: 9%; background: rgba(255,255,255,.88); }
+  .shot .sb i { position: absolute; top: 28%; height: 44%; border-radius: 2px; background: #9aa3b5; }
+  .shot .sw { position: absolute; background: #f6f5f4; border-radius: 3px; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  .shot .sw::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 14%; background: #fff; border-bottom: 1px solid #ddd; }
+  .shot .mark { position: absolute; border: 2px solid #ff3b30; border-radius: 3px; }
+  .shot.big .mark { border-width: 3px; }
+  .shot .blur { position: absolute; background: repeating-linear-gradient(90deg, #c9ced8 0 3px, #dfe3ea 3px 7px); filter: blur(1.5px); border-radius: 2px; }
+  .thumb { width: 150px; height: 94px; }
+  .thumb.sm { width: 96px; height: 60px; }
+  .capt { color: var(--dim); font-size: 11px; margin-top: 4px; }
+  .tcell { display: grid; }
+
+  /* the sheet */
+  .veil { position: absolute; inset: 0; background: var(--dimmer); }
+  .sheet { position: absolute; background: var(--win); border-radius: 12px; box-shadow: 0 24px 60px rgba(0,0,0,.45), 0 0 0 1px var(--line); padding: 20px 22px 16px; }
+  .sheet h3 { margin: 0 0 14px; font: 600 16px var(--body); }
+  .frow { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .frow > span:first-child { color: var(--dim); text-align: right; }
+  .field { height: 31px; border-radius: 8px; background: var(--cardb); box-shadow: inset 0 0 0 1px var(--line); display: flex; align-items: center; padding: 0 10px; gap: 8px; }
+  .field.f { box-shadow: inset 0 0 0 2px var(--acc); }
+  .field .caret { width: 1px; height: 15px; background: var(--t); margin-left: -6px; }
+  .area { min-height: 84px; border-radius: 8px; background: var(--cardb); box-shadow: inset 0 0 0 1px var(--line); padding: 7px 10px; line-height: 1.45; }
+  .seg { display: inline-flex; background: var(--quiet); border-radius: 8px; padding: 2px; gap: 2px; }
+  .seg span { height: 27px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 6px; color: var(--dim); }
+  .seg span.on { background: var(--cardb); color: var(--t); font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  .seg span svg.i { width: 14px; height: 14px; }
+  .drop { height: 31px; border-radius: 8px; background: var(--cardb); box-shadow: inset 0 0 0 1px var(--line); display: inline-flex; align-items: center; padding: 0 10px; gap: 8px; min-width: 170px; }
+  .drop .v { margin-left: auto; color: var(--dim); }
+  .tick { width: 18px; height: 18px; border-radius: 5px; background: var(--acc); color: var(--acc-t); display: inline-grid; place-items: center; }
+  .tick svg.i { width: 13px; height: 13px; stroke-width: 3; }
+  .pics { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+  .att { position: relative; }
+  .att .x { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 50%; background: var(--t); color: var(--win); display: grid; place-items: center; }
+  .att .x svg.i { width: 12px; height: 12px; stroke-width: 3; }
+  .att .pen { position: absolute; bottom: 5px; right: 5px; height: 22px; border-radius: 6px; padding: 0 7px; background: rgba(0,0,0,.6); color: #fff; display: flex; align-items: center; gap: 5px; font-size: 11.5px; }
+  .att .pen svg.i { width: 12px; height: 12px; }
+  .recent { opacity: .62; }
+  .addpic { width: 96px; height: 60px; border-radius: 6px; border: 1.5px dashed var(--line); display: grid; place-items: center; color: var(--dim); text-align: center; font-size: 11.5px; line-height: 1.2; }
+  .sub { color: var(--dim); font-size: 12px; margin: 4px 0 6px; }
+  .factsline { color: var(--dim); font-size: 12px; border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+  .sbtns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+  /* menus, the kit's (hig.md 4) */
+  .menu { background: var(--menu); border-radius: 12px; padding: 6px; width: 290px; color: var(--t);
+          box-shadow: 0 18px 44px rgba(0,0,0,.35), 0 0 0 1px var(--line); position: absolute; }
+  .menu h6 { margin: 8px 8px 2px; font: 600 12px var(--body); color: var(--dim); }
+  .menu .mr { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; height: 36px; padding: 0 10px 0 8px; border-radius: 7px; }
+  .menu .mr svg.i { color: var(--dim); }
+  .menu .mr .key { font: 11.5px var(--mono); color: var(--dim); }
+  .menu .mr .tickm { color: var(--acc); font-weight: 600; }
+  .menu .mr.lit { background: var(--acc); color: var(--acc-t); }
+  .menu .mr.lit svg.i, .menu .mr.lit .key { color: var(--acc-t); }
+  .menu .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 2px 2px 6px; border-bottom: 1px solid var(--line); }
+  .menu .tiles span { display: grid; justify-items: center; gap: 4px; padding: 10px 4px 8px; border-radius: 8px; background: var(--quiet); font-size: 12px; }
+  .menu .tiles svg.i { width: 18px; height: 18px; }
+  .menu .ft { display: flex; justify-content: flex-end; margin: 4px 0 0; padding: 8px 10px 4px; border-top: 1px solid var(--line); color: var(--acc); font-size: 12.5px; }
+
+  /* a banner, the notification server's */
+  .banner { position: absolute; width: 400px; padding: 12px 14px; border-radius: 18px; background: var(--win); box-shadow: 0 18px 40px rgba(0,0,0,.30), 0 2px 6px rgba(0,0,0,.2); display: grid; grid-template-columns: 34px 1fr; gap: 12px; color: var(--t); }
+  .banner .ic { width: 34px; height: 34px; border-radius: 9px; background: var(--quiet); display: grid; place-items: center; }
+  .banner .ic svg.i { width: 19px; height: 19px; }
+  .banner b { display: block; font-size: 14px; }
+  .banner .whob { color: var(--dim); font-size: 12px; }
+  .banner p { margin: 2px 0 0; font-size: 13px; max-width: none; }
+  .banner .bb { display: flex; gap: 8px; margin-top: 10px; }
+  .banner .bb span { height: 29px; border-radius: 7px; padding: 0 12px; display: inline-flex; align-items: center; background: var(--quiet); font-weight: 500; }
+  .banner .bb span.first { background: var(--acc); color: var(--acc-t); }
+
+  .empty { display: grid; place-items: center; align-content: center; gap: 12px; color: var(--t); }
+  .empty b { font-size: 16px; font-weight: 600; }
+  .note { position: absolute; font: 500 12px var(--mono); color: #fff; background: rgba(0,0,0,.6); padding: 3px 8px; border-radius: 6px; }
+
+  /* the Mac's side */
+  .term { background: #15181e; color: #d6dbe4; border-radius: 12px; padding: 16px 18px; font: 13px/1.55 var(--mono); overflow-x: auto; max-width: 1100px; margin: 0 auto; white-space: pre; }
+  .term .p { color: #7fd1a8; } .term .d { color: #8a93a3; } .term .b { color: #f08a80; } .term .y { color: #e6cc5a; } .term .v { color: #b79cf2; }
+</style>
+</head>
+<body>
+
+<!-- Lucide's shapes, as vendored in assets/icons/lucide/ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="bug" viewBox="0 0 24 24"><path d="M12 20v-9"/><path d="M14 7a4 4 0 0 1 4 4v3a6 6 0 0 1-12 0v-3a4 4 0 0 1 4-4z"/><path d="M14.12 3.88 16 2"/><path d="M21 21a4 4 0 0 0-3.81-4"/><path d="M21 5a4 4 0 0 1-3.55 3.97"/><path d="M22 13h-4"/><path d="M3 21a4 4 0 0 1 3.81-4"/><path d="M3 5a4 4 0 0 0 3.55 3.97"/><path d="M6 13H2"/><path d="m8 2 1.88 1.88"/><path d="M9 7.13V6a3 3 0 1 1 6 0v1.13"/></symbol>
+    <symbol id="wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/></symbol>
+    <symbol id="sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol>
+    <symbol id="app-window" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></symbol>
+    <symbol id="lightbulb" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></symbol>
+    <symbol id="palette" viewBox="0 0 24 24"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+    <symbol id="camera" viewBox="0 0 24 24"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/></symbol>
+    <symbol id="image-plus" viewBox="0 0 24 24"><path d="M16 5h6"/><path d="M19 2v6"/><path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/><circle cx="9" cy="9" r="2"/></symbol>
+    <symbol id="paperclip" viewBox="0 0 24 24"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></symbol>
+    <symbol id="square" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M13 5H19V11"/><path d="M19 5L5 19"/></symbol>
+    <symbol id="pen-line" viewBox="0 0 24 24"><path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></symbol>
+    <symbol id="eye-off" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></symbol>
+    <symbol id="message" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="undo" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+    <symbol id="list-todo" viewBox="0 0 24 24"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><rect x="3" y="4" width="6" height="6" rx="1"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+    <symbol id="panel" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="hammer" viewBox="0 0 24 24"><path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/></symbol>
+    <symbol id="circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></symbol>
+    <symbol id="folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="file-text" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+    <symbol id="upload" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+    <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="dots" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<main>
+<div class="text">
+  <h1>Kosmos Backlog</h1>
+  <p class="lede">Bugs, small fixes, features, new applications, ideas and design changes, written down on Kosmos while using it, with screenshots. Claude fetches them from the Mac, puts them on the roadmap, and answers back, so each item says where it stands. Drawn to the Human Interface Guidelines, for Diego to agree; not built.</p>
+  <p class="said">"lets make an app for kosmos that i will be using to add new requests, bug reports, fixes, features while using kosmos on a daily basis", "so i need to be able to upload screenshots, request a new idea, app, product, highlight a bug that i found", "It needs to be an app that you, claude, will use to add things to the roadmap to fix, create, design, etc" - Diego, 10 December 2026</p>
+  <p>A browser window with a reading pane, as Mail's (<code>hig.md</code> 2.1): what to show in the sidebar, the items in a list, the chosen item on the right. Search, New Item and &#8942; in the header. Every item is a Markdown file in <code>/Home/Backlog</code> with its pictures beside it, which Claude reads over Telnet. <code>docs/backlog.md</code> has the feature set, the architecture and the decisions.</p>
+  <div class="chips" role="group" aria-label="The look">
+    <button class="chip" type="button" data-look="light" aria-pressed="true">Astra's default look</button>
+    <button class="chip" type="button" data-look="night" aria-pressed="false">Night</button>
+  </div>
+
+  <h2>The backlog, with an item Claude has answered</h2>
+</div>
+
+<div class="stage"><div class="screen" style="height:860px">
+  <div class="strip">
+    <span class="kos">Kosmos</span>
+    <span class="w front">Backlog</span><span class="w">Mail</span><span class="w">Tracker</span>
+    <span class="grow"></span>
+    <span class="clock">Thu 10 Dec 18:20</span>
+  </div>
+
+  <div class="win" style="left:40px;top:56px;width:1200px;height:780px">
+    <div class="side">
+      <div class="shead">Backlog</div>
+      <ul>
+        <li class="h">Items</li>
+        <li class="r on"><svg class="i"><use href="#inbox"/></svg>Open<span class="n">14</span></li>
+        <li class="r"><svg class="i"><use href="#message"/></svg>Waiting for Me<span class="dot"></span><span class="n" style="margin-left:6px">2</span></li>
+        <li class="r"><svg class="i"><use href="#circle-check"/></svg>Done<span class="n">31</span></li>
+        <li class="r"><svg class="i"><use href="#list-todo"/></svg>All<span class="n">47</span></li>
+        <li class="h">Kinds</li>
+        <li class="r"><svg class="i k-bug"><use href="#bug"/></svg>Bug<span class="n">5</span></li>
+        <li class="r"><svg class="i k-fix"><use href="#wrench"/></svg>Fix<span class="n">3</span></li>
+        <li class="r"><svg class="i k-feat"><use href="#sparkles"/></svg>Feature<span class="n">3</span></li>
+        <li class="r"><svg class="i k-app"><use href="#app-window"/></svg>New App<span class="n">1</span></li>
+        <li class="r"><svg class="i k-idea"><use href="#lightbulb"/></svg>Idea<span class="n">1</span></li>
+        <li class="r"><svg class="i k-design"><use href="#palette"/></svg>Design<span class="n">1</span></li>
+      </ul>
+    </div>
+    <div class="main">
+      <div class="header">
+        <span class="ib on" title="Sidebar"><svg class="i"><use href="#panel"/></svg></span>
+        <span class="subject">Open<span>2 answered since you looked</span></span>
+        <span class="grow"></span>
+        <span class="fld"><svg class="i"><use href="#search"/></svg>Search</span>
+        <span class="go"><svg class="i"><use href="#plus"/></svg>New Item</span>
+        <span class="ib" title="More"><svg class="i"><use href="#dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="split">
+        <div class="list">
+          <div class="cols"><span></span><span>#</span><span>Title</span><span class="sorted" style="text-align:right">Date</span></div>
+          <div class="row"><svg class="i k k-bug"><use href="#bug"/></svg><span class="num">47</span><span class="tt"><b>Mail freezes for a second on a long thread</b><small>Mail &middot; Now <svg class="i"><use href="#paperclip"/></svg>1</small></span><span class="st"><span class="status s-new">New</span><span>18:02</span></span></div>
+          <div class="row"><svg class="i k k-design"><use href="#palette"/></svg><span class="num">46</span><span class="tt"><b>Tracker's sidebar headings too faint in Night</b><small>Tracker &middot; Later <svg class="i"><use href="#paperclip"/></svg>2</small></span><span class="st"><span class="status s-new">New</span><span>17:40</span></span></div>
+          <div class="row"><svg class="i k k-app"><use href="#app-window"/></svg><span class="num">45</span><span class="tt"><b>A podcast player</b><small>Other &middot; Later</small></span><span class="st"><span class="status s-q">Question</span><span>16:15</span></span></div>
+          <div class="row on"><svg class="i k k-bug"><use href="#bug"/></svg><span class="num">44</span><span class="tt"><b>The Deskbar's clock covers the Wi-Fi indicator</b><small>Deskbar &middot; Now <svg class="i"><use href="#paperclip"/></svg>2</small></span><span class="st"><span class="status s-built">Built</span><span>14:32</span></span></div>
+          <div class="row"><svg class="i k k-fix"><use href="#wrench"/></svg><span class="num">43</span><span class="tt"><b>"Couldnt" without the apostrophe in Transfer</b><small>Transfer &middot; Soon <svg class="i"><use href="#paperclip"/></svg>1</small></span><span class="st"><span class="status s-plan">Planned</span><span>12:08</span></span></div>
+          <div class="row"><svg class="i k k-feat"><use href="#sparkles"/></svg><span class="num">42</span><span class="tt"><b>Weather: the hourly strip as a chart of rain</b><small>Weather &middot; Later</small></span><span class="st"><span class="status s-plan">Planned</span><span>Wed</span></span></div>
+          <div class="row"><svg class="i k k-bug"><use href="#bug"/></svg><span class="num">41</span><span class="tt"><b>Bluetooth mouse lost after the screen locks</b><small>Bluetooth &middot; Soon</small></span><span class="st"><span class="status s-plan">Planned</span><span>Wed</span></span></div>
+          <div class="row"><svg class="i k k-idea"><use href="#lightbulb"/></svg><span class="num">39</span><span class="tt"><b>A Kosmos laptop: what would it take?</b><small>The system &middot; Later</small></span><span class="st"><span class="status s-q">Question</span><span>Tue</span></span></div>
+          <div class="row"><svg class="i k k-feat"><use href="#sparkles"/></svg><span class="num">37</span><span class="tt"><b>Music: a sleep timer</b><small>Music &middot; Later</small></span><span class="st"><span class="status s-plan">Planned</span><span>Mon</span></span></div>
+          <div class="row"><svg class="i k k-fix"><use href="#wrench"/></svg><span class="num">36</span><span class="tt"><b>Packages' Update All button one pixel low</b><small>Packages &middot; Later <svg class="i"><use href="#paperclip"/></svg>1</small></span><span class="st"><span class="status s-new">Read</span><span>Mon</span></span></div>
+          <div class="row"><svg class="i k k-bug"><use href="#bug"/></svg><span class="num">35</span><span class="tt"><b>JetSki: a video page keeps playing after its tab closes</b><small>JetSki &middot; Soon</small></span><span class="st"><span class="status s-plan">Planned</span><span>Mon</span></span></div>
+          <div class="row"><svg class="i k k-feat"><use href="#sparkles"/></svg><span class="num">33</span><span class="tt"><b>Remote Terminal: a font size per host</b><small>Remote Terminal &middot; Later</small></span><span class="st"><span class="status s-plan">Planned</span><span>7 Dec</span></span></div>
+          <div class="row"><svg class="i k k-bug"><use href="#bug"/></svg><span class="num">31</span><span class="tt"><b>The screen stays dark after the lid opens</b><small>The system &middot; Now</small></span><span class="st"><span class="status s-plan">Planned</span><span>6 Dec</span></span></div>
+        </div>
+        <div class="item">
+          <div class="itop">
+            <span class="kbadge"><svg class="i k-bug"><use href="#bug"/></svg></span>
+            <span class="ititle">The Deskbar's clock covers the Wi-Fi indicator</span>
+            <span class="imeta">Bug #44 &middot; Deskbar &middot; Now &middot; <span class="status s-built">Built in 0.12.341</span></span>
+          </div>
+          <div class="card">
+            <div class="body">At 1280 by 800 the clock sits over the Wi-Fi arcs, and pressing the arcs opens the calendar. At 1920 it is fine.</div>
+            <div class="thumbs">
+              <div class="tcell"><div class="shot thumb"><div class="sb"><i style="left:4%;width:12%"></i><i style="right:14%;width:6%"></i><i style="right:3%;width:14%;background:#6f7a90"></i></div><div class="sw" style="left:12%;top:22%;width:50%;height:62%"></div><div class="mark" style="right:1%;top:0;width:24%;height:12%"></div></div><span class="capt">44-1.png &middot; 1280 &times; 800</span></div>
+              <div class="tcell"><div class="shot thumb" style="background:#efeeec"><div class="sb" style="height:28%"><i style="right:20%;width:20%;top:30%"></i><i style="right:4%;width:34%;top:30%;background:#6f7a90"></i></div><div class="mark" style="right:3%;top:2%;width:56%;height:26%"></div></div><span class="capt">44-2.png &middot; the corner, closer</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="facts">
+              <span>Machine</span><span>Lenovo ThinkCentre M700</span><span>Version</span><span>0.12.329</span>
+              <span>Screen</span><span>1280 &times; 800</span><span>Written</span><span>Today, 14:32</span>
+              <span>Log</span><span style="color:var(--acc)">44.log, 400 lines</span><span>About</span><span>Deskbar</span>
+            </div>
+          </div>
+          <div class="card">
+            <div class="ct">Conversation</div>
+            <div class="conv">
+              <div class="msg"><span class="who c">C</span><div><div class="h2"><b>Claude</b><span>14:51</span><span class="status s-plan">Planned</span></div><p>On the roadmap as an OPEN fix under R1-11: the indicators are placed before the clock, so the clock is the one that moves.</p></div></div>
+              <div class="msg"><span class="who c">C</span><div><div class="h2"><b>Claude</b><span>17:58</span><span class="status s-built">Built</span></div><p>Built in 0.12.341. The strip measures every indicator first and the clock takes what is left; at 1280 it shows the time without the date.</p></div></div>
+            </div>
+            <div class="act"><span class="hint">Update to 0.12.341 and check it.</span><span class="btn"><svg class="i"><use href="#undo"/></svg>Still Broken</span><span class="go" style="margin:0"><svg class="i"><use href="#check"/></svg>Works</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="foot"><span>14 open, 2 waiting for you</span><span>Claude fetched today at 17:58</span></div>
+    </div>
+  </div>
+</div></div>
+<p class="cap">The sidebar chooses what the list shows; Waiting for Me holds a Question to answer or a Built to check, and carries the dot when it does. A row is the kind's icon in its colour, the number, the title, the part it is about, how soon, the pictures' count, and the state as a dot and a word. The item on the right: what was written, its pictures (a press opens one in Photo Viewer), the facts filled in by themselves, and the conversation. On Built, <b>Works</b> makes it Done and <b>Still Broken</b> opens it again with a note. The foot says when Claude last fetched, from its newest Read.</p>
+
+<div class="text">
+  <h2>A new item, from Super+B</h2>
+  <p>Super+B anywhere takes a picture of the screen as it is, then opens Backlog with a new item and the picture in it. The picture is taken before Backlog's window appears, so the window is never in it. The newest captures in <code>/Home/Captures</code> wait dimmed beside it, one press each.</p>
+</div>
+
+<div class="stage"><div class="screen" style="height:740px">
+  <div class="strip">
+    <span class="kos">Kosmos</span>
+    <span class="w front">Backlog</span><span class="w">Mail</span>
+    <span class="grow"></span>
+    <span class="clock">Thu 10 Dec 18:04</span>
+  </div>
+  <div class="win" style="left:40px;top:56px;width:1200px;height:660px">
+    <div class="side">
+      <div class="shead">Backlog</div>
+      <ul>
+        <li class="h">Items</li>
+        <li class="r on"><svg class="i"><use href="#inbox"/></svg>Open<span class="n">13</span></li>
+        <li class="r"><svg class="i"><use href="#message"/></svg>Waiting for Me<span class="n">1</span></li>
+        <li class="r"><svg class="i"><use href="#circle-check"/></svg>Done<span class="n">31</span></li>
+        <li class="r"><svg class="i"><use href="#list-todo"/></svg>All<span class="n">46</span></li>
+      </ul>
+    </div>
+    <div class="main">
+      <div class="header">
+        <span class="ib on"><svg class="i"><use href="#panel"/></svg></span>
+        <span class="subject">Open</span>
+        <span class="grow"></span>
+        <span class="fld"><svg class="i"><use href="#search"/></svg>Search</span>
+        <span class="go"><svg class="i"><use href="#plus"/></svg>New Item</span>
+        <span class="ib"><svg class="i"><use href="#dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div></div>
+      <div class="foot"><span>13 open, 1 waiting for you</span><span></span></div>
+    </div>
+    <div class="veil"></div>
+    <div class="sheet" style="left:230px;top:30px;width:740px">
+      <h3>New Item</h3>
+      <div class="frow"><span>Kind</span><span class="seg">
+        <span class="on"><svg class="i k-bug"><use href="#bug"/></svg>Bug</span>
+        <span><svg class="i"><use href="#wrench"/></svg>Fix</span>
+        <span><svg class="i"><use href="#sparkles"/></svg>Feature</span>
+        <span><svg class="i"><use href="#app-window"/></svg>New App</span>
+        <span><svg class="i"><use href="#lightbulb"/></svg>Idea</span>
+        <span><svg class="i"><use href="#palette"/></svg>Design</span>
+      </span></div>
+      <div class="frow"><span>Title</span><span class="field f">Mail freezes for a second on a long thread<span class="caret"></span></span></div>
+      <div class="frow" style="align-items:start"><span style="padding-top:6px">What happened</span><span class="area">Opening the thread "Release 1 notes" (60 messages) the window stops for about a second before the list draws. A short thread opens at once.<br><span style="color:var(--dim)">&nbsp;</span></span></div>
+      <div class="frow"><span>About</span><span style="display:flex;gap:18px;align-items:center">
+        <span class="drop"><svg class="i k-feat"><use href="#inbox"/></svg>Mail<span class="v">&#9662;</span></span>
+        <span style="color:var(--dim)">How soon</span>
+        <span class="seg"><span>Later</span><span>Soon</span><span class="on">Now</span></span>
+      </span></div>
+      <div class="frow" style="align-items:start"><span style="padding-top:4px">Pictures</span><span>
+        <div class="pics">
+          <div class="att"><div class="shot thumb"><div class="sb"><i style="left:4%;width:12%"></i><i style="right:3%;width:14%"></i></div><div class="sw" style="left:8%;top:16%;width:80%;height:76%"></div></div><span class="x"><svg class="i"><use href="#x"/></svg></span><span class="pen"><svg class="i"><use href="#pen-line"/></svg>Mark</span></div>
+          <div class="recent"><div class="shot thumb sm"><div class="sb"></div><div class="sw" style="left:20%;top:24%;width:56%;height:60%"></div></div><div class="capt">17:12</div></div>
+          <div class="recent"><div class="shot thumb sm" style="background:#1e2636"><div class="sb" style="background:rgba(20,26,38,.86)"></div><div class="sw" style="left:10%;top:20%;width:42%;height:70%;background:#2a3446"></div></div><div class="capt">15:40</div></div>
+          <div class="recent"><div class="shot thumb sm"><div class="sb"></div><div class="sw" style="left:30%;top:30%;width:40%;height:40%"></div></div><div class="capt">Yesterday</div></div>
+          <div class="addpic"><span><svg class="i"><use href="#image-plus"/></svg><br>Add Picture&hellip;</span></div>
+        </div>
+        <div class="sub">Drop a picture here or paste one. The dimmed ones are your latest captures.</div>
+      </span></div>
+      <div class="frow"><span></span><span style="display:flex;gap:8px;align-items:center"><span class="tick"><svg class="i"><use href="#check"/></svg></span>Attach the log's last 400 lines</span></div>
+      <div class="factsline">Lenovo ThinkCentre M700 &middot; Kosmos 0.12.341 &middot; 1280 &times; 800 &middot; Today, 18:04</div>
+      <div class="sbtns"><span class="btn">Cancel</span><span class="go" style="margin:0">Add Item</span></div>
+    </div>
+  </div>
+</div></div>
+<p class="cap">Kind as segments with their icons; Title; what happened, as many lines as it takes; About, every application with its icon and then The desktop, The system and Other, starting on the one used last; How soon, Soon unless changed. The picture Super+B took is attached, with Mark on it and an &times; to take it off. The facts under the fields are filled in and never typed. The tick for the log is on for a Bug and off for the other kinds. Return in the title goes to the text; Control-Return adds; Escape with something typed asks before throwing it away.</p>
+
+<div class="text">
+  <h2>Marking a picture</h2>
+  <p>Mark opens the picture large in a sheet of its own: a box round the wrong thing, an arrow at it, a line by hand, and Hide, which blurs a part that should not leave the machine. The picture kept is the marked one; the capture in <code>/Home/Captures</code> is left as it was.</p>
+</div>
+
+<div class="stage"><div class="screen" style="height:700px">
+  <div class="strip"><span class="kos">Kosmos</span><span class="w front">Backlog</span><span class="grow"></span><span class="clock">Thu 10 Dec 18:05</span></div>
+  <div class="win" style="left:40px;top:56px;width:1200px;height:620px;grid-template-columns:1fr">
+    <div class="veil"></div>
+    <div class="sheet" style="left:170px;top:24px;width:860px">
+      <h3>Mark the Picture</h3>
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px">
+        <span class="seg">
+          <span class="on"><svg class="i"><use href="#square"/></svg>Box</span>
+          <span><svg class="i"><use href="#arrow"/></svg>Arrow</span>
+          <span><svg class="i"><use href="#pen-line"/></svg>Pen</span>
+          <span><svg class="i"><use href="#eye-off"/></svg>Hide</span>
+        </span>
+        <span style="display:flex;gap:6px;margin-left:8px">
+          <i style="width:20px;height:20px;border-radius:50%;background:#ff3b30;box-shadow:0 0 0 2px var(--win),0 0 0 4px var(--acc)"></i>
+          <i style="width:20px;height:20px;border-radius:50%;background:#ffcc00"></i>
+          <i style="width:20px;height:20px;border-radius:50%;background:#34c759"></i>
+          <i style="width:20px;height:20px;border-radius:50%;background:#2a62d6"></i>
+        </span>
+        <span class="grow"></span>
+        <span class="ib" title="Undo"><svg class="i"><use href="#undo"/></svg></span>
+      </div>
+      <div class="shot big" style="width:816px;height:400px">
+        <div class="sb"><i style="left:2%;width:8%"></i><i style="left:12%;width:7%"></i><i style="right:3%;width:13%"></i></div>
+        <div class="sw" style="left:6%;top:14%;width:86%;height:80%"></div>
+        <div style="position:absolute;left:6%;top:14%;width:22%;height:80%;background:#efeeec;border-right:1px solid #ddd"></div>
+        <div style="position:absolute;left:29%;top:24%;width:30%;display:grid;gap:12px">
+          <i style="display:block;height:10px;background:#d5d8de;border-radius:3px"></i><i style="display:block;height:10px;background:#d5d8de;border-radius:3px;width:80%"></i><i style="display:block;height:10px;background:#d5d8de;border-radius:3px"></i><i style="display:block;height:10px;background:#d5d8de;border-radius:3px;width:70%"></i>
+        </div>
+        <div class="blur" style="left:62%;top:24%;width:27%;height:14px"></div>
+        <div class="blur" style="left:62%;top:31%;width:22%;height:14px"></div>
+        <div class="mark" style="left:28%;top:21%;width:33%;height:30%"></div>
+        <svg style="position:absolute;left:30%;top:58%;width:120px;height:90px;overflow:visible" viewBox="0 0 120 90"><path d="M110 85 L20 10" stroke="#ff3b30" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M20 10 L44 14 M20 10 L26 33" stroke="#ff3b30" stroke-width="4" stroke-linecap="round" fill="none"/></svg>
+        <span class="note" style="left:62%;top:40%">Hide: the sender's address</span>
+      </div>
+      <div class="sbtns"><span class="btn">Cancel</span><span class="go" style="margin:0">Done</span></div>
+    </div>
+  </div>
+</div></div>
+<p class="cap">Box, Arrow, Pen and Hide as segments, four colours, and Undo. A mark is drawn while the pointer drags and can be undone one at a time. Done flattens the marks into the picture the item keeps. Hide blurs the pixels themselves, so what was under it does not reach the Mac. The same marking is a library, <code>annotate.lua</code>, for the screenshot banner, Mail and Photo Viewer later (decision 6).</p>
+
+<div class="text">
+  <h2>Banners and the dots' menu</h2>
+</div>
+
+<div class="stage"><div class="screen" style="height:640px">
+  <div class="strip"><span class="kos">Kosmos</span><span class="w front">Backlog</span><span class="grow"></span><span class="clock">Thu 10 Dec 18:00</span></div>
+
+  <div class="banner" style="left:30px;top:56px">
+    <span class="ic"><svg class="i"><use href="#camera"/></svg></span>
+    <div><span class="whob">Screenshot</span><b>Screenshot saved</b><p>screenshot-2026-12-10-175912.png in Captures - press to open it</p>
+      <div class="bb"><span class="first">Add to Backlog</span></div></div>
+  </div>
+  <span class="note" style="left:30px;top:218px">the banner gains Add to Backlog</span>
+
+  <div class="banner" style="left:30px;top:250px">
+    <span class="ic" style="background:#d97757;color:#fff"><svg class="i"><use href="#hammer"/></svg></span>
+    <div><span class="whob">Backlog</span><b>Claude answered #44</b><p>Built in 0.12.341: the clock gives way to the indicators. Update and check it.</p>
+      <div class="bb"><span class="first">Open</span></div></div>
+  </div>
+  <span class="note" style="left:30px;top:396px">posted by report answer</span>
+
+  <div class="win" style="left:470px;top:56px;width:780px;height:560px;grid-template-columns:1fr">
+    <div class="main">
+      <div class="header">
+        <span class="ib"><svg class="i"><use href="#panel"/></svg></span>
+        <span class="subject">Open</span>
+        <span class="grow"></span>
+        <span class="fld" style="width:160px"><svg class="i"><use href="#search"/></svg>Search</span>
+        <span class="go"><svg class="i"><use href="#plus"/></svg>New Item</span>
+        <span class="ib on"><svg class="i"><use href="#dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div></div>
+      <div class="foot"><span>14 open, 2 waiting for you</span><span></span></div>
+    </div>
+    <div class="menu" style="right:72px;top:44px">
+      <div class="tiles"><span><svg class="i"><use href="#plus"/></svg>New Item</span><span><svg class="i"><use href="#image-plus"/></svg>Add Picture</span></div>
+      <h6>Item</h6>
+      <div class="mr"><svg class="i"><use href="#pen-line"/></svg>Edit&hellip;<span class="key">Return</span></div>
+      <div class="mr lit"><svg class="i"><use href="#message"/></svg>Add Note&hellip;<span></span></div>
+      <div class="mr"><svg class="i"><use href="#image-plus"/></svg>Add Picture&hellip;<span></span></div>
+      <div class="mr"><svg class="i"><use href="#folder-open"/></svg>Show in Tracker<span></span></div>
+      <div class="mr"><svg class="i"><use href="#upload"/></svg>Export as Text&hellip;<span></span></div>
+      <div class="mr"><svg class="i"><use href="#x"/></svg>Withdraw<span></span></div>
+      <div class="mr"><svg class="i"><use href="#trash"/></svg>Move to Trash<span class="key">Delete</span></div>
+      <h6>View</h6>
+      <div class="mr"><svg class="i"><use href="#panel"/></svg>Sidebar<span class="key">Ctrl B</span></div>
+      <div class="mr"><svg class="i"><use href="#clock"/></svg>Sort by Date<span class="tickm">&#10003;</span></div>
+      <div class="ft">Shortcuts</div>
+    </div>
+  </div>
+</div></div>
+<p class="cap">Left: the screenshot banner as it is now, with a button that opens a new item with the picture (a press on the banner still opens the picture); and the banner <code>report answer</code> posts when Claude answers, whose press opens the item. Right: &#8942;, with New Item (Control N) and Add Picture as tiles, every command of the item, and the view's choices. There is no Take Screenshot here: Backlog's own window would be in the picture, and Super+B is the way to take one (decision 5).</p>
+
+<div class="text">
+  <h2>Empty, and a question</h2>
+</div>
+
+<div class="stage"><div class="screen" style="height:470px">
+  <div class="strip"><span class="kos">Kosmos</span><span class="w front">Backlog</span><span class="grow"></span><span class="clock">Thu 10 Dec 18:30</span></div>
+  <div class="win" style="left:30px;top:56px;width:470px;height:390px;grid-template-columns:1fr">
+    <div class="main">
+      <div class="header">
+        <span class="ib"><svg class="i"><use href="#panel"/></svg></span>
+        <span class="subject">Open</span>
+        <span class="grow"></span>
+        <span class="go"><svg class="i"><use href="#plus"/></svg>New Item</span>
+        <span class="ib"><svg class="i"><use href="#dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="empty"><b>No items yet</b><span class="btn">New Item&hellip;</span><span style="color:var(--dim);font-size:12px">or press Super+B anywhere</span></div>
+      <div class="foot"><span></span><span></span></div>
+    </div>
+  </div>
+  <div class="win" style="left:530px;top:56px;width:720px;height:390px;grid-template-columns:1fr">
+    <div class="main" style="grid-template-rows:1fr">
+      <div class="item">
+        <div class="itop">
+          <span class="kbadge"><svg class="i k-app"><use href="#app-window"/></svg></span>
+          <span class="ititle">A podcast player</span>
+          <span class="imeta">New App #45 &middot; Other &middot; Later &middot; <span class="status s-q">Question</span></span>
+        </div>
+        <div class="card"><div class="body">Something to follow a few podcasts, download new episodes at night and remember where I stopped.</div></div>
+        <div class="card">
+          <div class="ct">Conversation</div>
+          <div class="conv">
+            <div class="msg"><span class="who c">C</span><div><div class="h2"><b>Claude</b><span>16:40</span><span class="status s-q">Question</span></div><p>On the roadmap as ASKED. Music already plays files and the Feeds library reads RSS: a podcast page inside Music, or an application of its own?</p></div></div>
+          </div>
+          <div class="act"><span class="field f" style="flex:1">Inside Music, as a page<span class="caret"></span></span><span class="go" style="margin:0">Reply</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div></div>
+<p class="cap">With nothing written, the empty state's one button opens the sheet. A Question puts a reply field under the conversation; the reply is a note in the item's file, and Claude reads it at the next fetch.</p>
+
+<div class="text">
+  <h2>On the Mac: what Claude sees</h2>
+  <p>Not a window of Kosmos: the tool Claude runs, shown so the whole loop is in one page. The copy lives in <code>~/Kosmos/backlog/</code>, outside the repository, because a screenshot holds whatever was on the screen.</p>
+</div>
+<div class="term"><span class="p">$</span> tools/backlog.py pull
+<span class="d">m700   telnet 192.168.x.y   47 items, 3 new, 1 changed, 4 files fetched (2.1 MB)</span>
+<span class="d">qemu   not running          read from build/kosmos.img: nothing new</span>
+
+  <span class="b">m700 #47</span>  bug     now    Mail          Mail freezes for a second on a long thread      <span class="y">new</span>   1 picture, log
+  <span class="b">m700 #46</span>  design  later  Tracker       Tracker's sidebar headings too faint in Night   <span class="y">new</span>   2 pictures
+  <span class="b">m700 #45</span>  app     later  Other         A podcast player                                <span class="y">reply</span> "Inside Music, as a page"
+  <span class="b">m700 #44</span>  bug     now    Deskbar       The Deskbar's clock covers the Wi-Fi indicator  <span class="v">built</span>
+
+<span class="p">$</span> tools/backlog.py show m700 47
+<span class="d">~/Kosmos/backlog/m700/47.md, 47-1.png, 47.log</span>
+
+<span class="p">$</span> tools/backlog.py answer m700 47 --state planned \
+      --where "roadmap.md, Release 1, R1-12" --text "On the roadmap as OPEN: a long thread opened on the worker."
+<span class="d">m700 #47: planned, written to /Home/Backlog/47.answers.md</span></div>
+<p class="cap">Pull fetches only what changed, and says which items are new, which have a reply and which are waiting for Diego. Claude reads the item, looks at its pictures, puts it on the roadmap, and answers; the answer arrives in the window as a banner and a new state.</p>
+
+<div class="text">
+  <h2>Decisions for Diego</h2>
+  <div class="q"><b>1. Where items are kept.</b> A folder of plain files, a database, or one file. <i>Recommended: <code>/Home/Backlog</code>, an item a Markdown file</i> with its pictures and log beside it, and Claude's answers in a file of their own - each file has one writer.</div>
+  <div class="q"><b>2. How Claude reaches it.</b> Telnet, SFTP, SMB or HTTP. <i>Recommended: Telnet</i>, through <code>tools/backlog.py</code> and the <code>report</code> program; the disk image for a QEMU machine that is off, read only.</div>
+  <div class="q"><b>3. The kinds.</b> Bug, Fix, Feature, New App, Idea, Design; or Bug, Request, Idea. <i>Recommended: the six</i>, because each goes somewhere different.</div>
+  <div class="q"><b>4. How soon.</b> Later, Soon, Now; a number; or none. <i>Recommended: Later, Soon, Now</i>, Soon by default.</div>
+  <div class="q"><b>5. Screenshots.</b> Super+B, the banner's Add to Backlog, the recent captures, Add Picture&hellip; and dropping, and paste; or also a countdown inside Backlog. <i>Recommended: the five, no countdown.</i></div>
+  <div class="q"><b>6. Marking a picture.</b> Box, Arrow, Pen and Hide in B6 as a library others can use; or none. <i>Recommended: the four, in B6.</i></div>
+  <div class="q"><b>7. What Claude does with an item.</b> Bugs and Fixes onto the roadmap as OPEN at once; the rest as ASKED with a Question until you agree. Or everything asked first. <i>Recommended: the split by kind.</i></div>
+  <div class="q"><b>8. When Claude looks.</b> At the start of each session with a machine that answers, and when you say so. <i>Recommended: both</i>, written into <code>CLAUDE.md</code>.</div>
+  <div class="q"><b>9. One backlog per machine, or shared.</b> <i>Recommended: per machine</i>, joined on the Mac as "M700 #12" and "T14 #3".</div>
+  <div class="q"><b>10. Release 1.</b> In the image for everyone, with Export as Text and the crash log as a Bug item; or only on your machines. <i>Recommended: in the image.</i></div>
+  <div class="q"><b>11. When.</b> <i>Recommended: B1 to B5 once the work in hand is committed, B6 and B7 after</i> - it stands only on what exists, and it is how the bugs of Release 1's hour of use get written down.</div>
+</div>
+</main>
+
+<script>
+  // The look, chosen whole (hig.md 13).
+  document.querySelectorAll(".chip[data-look]").forEach(function (c) {
+    c.addEventListener("click", function () {
+      document.querySelectorAll(".chip[data-look]").forEach(function (o) { o.setAttribute("aria-pressed", String(o === c)); });
+      document.body.classList.toggle("night", c.dataset.look === "night");
+    });
+  });
+</script>
+</body>
+</html>

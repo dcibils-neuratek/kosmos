@@ -995,6 +995,41 @@ check has a control that must fail.
     picture with a known blemish.
   - **On the M700**: a dab's latency from event to slot on the same
     fixture.
+  - **Brought forward to follow P3, and built in four parts** (10
+    December 2026, decision 12 changed):
+    - **P7a, the Brush Kit's core** (`user/kits/brush/`): a round tip of
+      a size and a hardness, made once and kept; dabs walked along a stroke
+      at the brush's spacing, through a centripetal Catmull-Rom curve of
+      the samples; each dab laid into a layer's tiles
+      (`canvas_tile_write`) with opacity and flow, painting or erasing, in
+      vector lanes with the scalar loop as the reference. The host test as
+      written above.
+    - **P7b, the brush and the eraser in Kosmos Paint**: the tool bar's
+      first two tools, size, hardness and opacity, the colour chosen, a
+      stroke one undo step (`canvas_step_begin`); a suite draws a stroke
+      through the tablet and reads it back from the saved `.paint`.
+      **P7a and P7b built, 10 December 2026.** The kit's core is
+      `user/kits/brush/brush_core.c`, linked into `media.elf` beside the
+      Canvas Kit, and its Lua door is the canvas's own: `cv:stroke{ plane,
+      size, hardness, opacity, flow, spacing, colour, erase }`, `s:to(x,
+      y)`, `s:finish()` giving the step, and `cv:undo`, `cv:redo` and
+      `cv:forget` for it. A stroke keeps its own cover and the layer as it
+      was before it, so overlapping dabs never pass the brush's opacity and
+      a second stroke builds on the first, as Photoshop's do. Flow is in the
+      door and not yet on the tool bar. `tools/test_brush.c` holds it with
+      19 checks, both ways; its control moves the lanes' dab a pixel.
+      Kosmos Paint has Move (V), Brush (B) and Eraser (E) on its tool bar,
+      then Size, Hardness, Opacity and a colour from Write's list
+      (`inspector.COLOURS`), and the zoom at the right. Every stroke is one
+      step on `undo.lua`'s list, Ctrl+Z and Ctrl+Y, the system's pair.
+      `run_paintbrush.py` (`x86-paintbrush`) paints, undoes, redoes and
+      erases through the tablet; its control drags with Move.
+      **Decided, 10 December:** a lock keeps a layer from being deleted
+      or moved, and the brush and eraser paint on it, as Photoshop lets you
+      paint on its Background (Diego: "yes let the brush paint on locked
+      layers").
+    - **P7c, fill, gradient and the colour picker.**
+    - **P7d, clone stamp and spot heal.**
 - **P8 - selections and masks**: the Selection Kit with the marquees,
   lassos, wand, colour range, add, subtract and intersect, feather, grow
   and shrink, invert, from transparency, marching ants, layer masks

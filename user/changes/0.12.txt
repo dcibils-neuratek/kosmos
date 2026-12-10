@@ -1,3 +1,7 @@
+0.12.331  10 December 2026
+Paint: Kosmos Paint has a brush and an eraser
+    The tool bar has Move, Brush and Eraser (V, B and E), with the brush's size, hardness, opacity and colour beside them. A stroke never gets stronger than the brush's opacity however its dabs overlap, a locked layer can be painted, and Ctrl+Z and Ctrl+Y undo and redo each stroke. Ctrl+S and Ctrl+O, which never reached Paint, now save and open.
+
 0.12.330  10 December 2026
 Sketch: The drawing app has a name of its own
     The quick drawing app, with its brush, shapes and colours, is now Sketch, with its own icon and `sketch` at the prompt. Kosmos Paint is the photo editor, and the two no longer share a name.
