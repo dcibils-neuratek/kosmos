@@ -569,6 +569,7 @@ static struct {
     struct table named;
     uint8_t      network[NET_NETWORK_MAX];
     uint32_t     network_length;
+    bool         network_dropped;   /* the radio left it since */
 } net;
 
 #define OFF_WIRED  (1u << (NET_IFACE_WIRED - 1u))
@@ -4751,16 +4752,30 @@ static void iface_apply(void)
 
 /*
  * **A join, followed**: when the radio in use joins a network other than
- * the one last applied, that network's settings are applied. A drop
- * changes nothing, so a lease stands across a short one.
+ * the one last applied, that network's settings are applied. A join to the
+ * same name after a drop asks DHCP again, since another router may answer
+ * for that name now; the address stays in use until the answer comes.
  */
 static void network_follow(void)
 {
     uint8_t name[NET_NETWORK_MAX];
     uint32_t length = network_read(name);
 
-    if (length > 0 && (length != net.network_length || memcmp(name, net.network, length) != 0)) {
+    if (length == 0) {
+        net.network_dropped = net.network_length > 0;
+    } else if (length != net.network_length || memcmp(name, net.network, length) != 0) {
+        net.network_dropped = false;
         iface_apply();
+    } else if (net.network_dropped) {
+        net.network_dropped = false;
+        if (net.dhcp.on) {
+            struct say_line line;
+
+            say_begin(&line);
+            say_text(&line, "net: the radio joined its network again; asking DHCP");
+            say_send(net.console, &line);
+            dhcp_start();
+        }
     }
 }
 

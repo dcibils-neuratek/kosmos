@@ -1,3 +1,7 @@
+0.12.335  10 December 2026
+Wi-Fi: A new address after joining again
+    Joining a Wi-Fi network again asks for its address again, so a network whose router changed under the same name gives the right one.
+
 0.12.334  10 December 2026
 Wi-Fi: Every radio is used
     A machine with an Intel Wi-Fi card can use a USB Wi-Fi stick as well, and whichever is ready first is the one Kosmos joins with.

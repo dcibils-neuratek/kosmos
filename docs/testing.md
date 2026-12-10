@@ -50426,3 +50426,15 @@ with `opt/kosmos/wifi=intel+usb`, the Intel chip simulated and no dongle,
 so the station takes the Intel radio by itself. Its control, wifid given
 no second door: 19 of 21 fail. `x86-wifi`, `x86-wifi-intel` and
 `x86-wifi-window` pass.
+
+## 18.1234 DHCP asked again on a rejoin (0.12.335)
+
+The T14 joined a network served by a second router at home and was given
+192.168.0.154. Diego changed his network so one router answers for it,
+and the T14 kept the old address: since 0.12.329 a drop applied nothing,
+so a lease stood across it, and a join to the same name was not a change.
+Now the stack remembers that the radio dropped, and a join to the same
+name after it asks DHCP again, keeping the address in use until the
+answer. `x86-wifi` grew a check: leave, join the same network, and DHCP
+asked again with a lease. Control: with that branch off, it fails (1 of
+32).

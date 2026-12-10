@@ -189,6 +189,20 @@ def main():
         check("wifi: joined Kosmos WPA2" in said,
               "the station did not stay joined:\n" + said[-400:])
 
+        # A join to the same network after a drop asks DHCP again, since
+        # another router may answer for that name now.
+        mark = len(guest.seen)
+        run("wifi leave", "kosmos> ")
+        run('wifi join "Kosmos WPA2" kosmos-wifi', "kosmos> ", 40)
+        end = time.monotonic() + 30
+        while time.monotonic() < end and lease not in guest.seen[mark:]:
+            time.sleep(0.3)
+            guest._read_available()
+        check("net: the radio joined its network again; asking DHCP" in guest.seen[mark:]
+              and lease in guest.seen[mark:],
+              "a join to the same network after leaving did not ask DHCP again:\n"
+              + guest.seen[mark:][-1200:])
+
         # The radio off and on (`docs/quicksettings.md` Q2): off leaves the
         # network and says so, a join is refused while it is off, and on
         # again it joins as before.
