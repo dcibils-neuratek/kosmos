@@ -50451,3 +50451,21 @@ the empty Network category fails it again. The whole gate ran over
 0.12.333 to 0.12.336, 228 suites: `host` failed only on this check before
 it was changed, and `x86-film-load` failed once on a loaded Mac (its input
 ran dry one period in 779) and passed when run again.
+
+## 18.1236 Kosmos Backlog's window, B3 (0.12.337)
+
+`user/bin/apps/backlog.lua`, written in a lane to `docs/backlog.html` and
+folded in here. `x86-backlog` (`tools/run_backlog.py`) opens it on 300
+made-up items: every read is on the window's worker, the first 20 rows
+painted at 1.2 s and the last header read at 1.9 s under TCG; the
+sidebar's counts, Waiting for Me, a search narrowing as it is typed, a
+conversation in order, a picture's thumbnail, and `report answer` over
+Telnet turning a row to Built with no press, by the folder's pulse.
+Control, `--elsewhere`: the answer written to a copy of the item, and the
+row does not change. Its window beside the page: the same sidebar, rows,
+cards and conversation; "New App" spelled as the drawing does in the
+library. The kit's sidebar (`ui.lua`) now colours a row's icon by its
+`ink` and draws a `dot` before a count, so the whole gate ran: 198
+suites, `host` failing on the window's two corners of its own until they
+were the theme's. Not built yet: the application's icon, New Item and
+the sheets (B4), answering back (B7).

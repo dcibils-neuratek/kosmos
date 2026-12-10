@@ -875,6 +875,11 @@ SUITES = [
     # on the machine, `tools/backlog.py` pulling and answering over Telnet.
     # Its control is `--forgetful`.
     Suite("x86-backlog-pull", ["python3", "tools/run_backlog_pull.py", X86], x86=True),
+    # **Kosmos Backlog's window** (`docs/backlog.md` B3): 300 items read on
+    # the worker, the sidebar's counts, a search, a conversation, a
+    # thumbnail, and an answer arriving by the folder's pulse. Its control
+    # is `--elsewhere`.
+    Suite("x86-backlog", ["python3", "tools/run_backlog.py", X86], x86=True),
     # **The Picture Kit inside Kosmos** (`docs/photoedit.md` P2): the
     # pictures test_picture checks on this Mac, decoded in media.elf to the
     # same size, depth and pixels. Its control is `--ignore-orientation`.

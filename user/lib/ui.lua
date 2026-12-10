@@ -3505,8 +3505,9 @@ function ui.sidebar(spec)
           -- On a `filled` sidebar the chosen row's ground is the accent, so
           -- its icon is drawn in the words' colour on it - in the accent
           -- it was not there at all (Weather's places, 6 December 2026).
+          -- `ink`: the icon's own colour, Backlog's kinds (`docs/backlog.html`).
           g:line_icon(SIDE_INSET + SIDE_ICON + indent, r.y + (r.h - 15) // 2,
-                      it.icon, (on and self.filled) and theme.text_on
+                      it.icon, (on and self.filled) and theme.text_on or it.ink
                       or (on or it.accent) and theme.accent or theme.text_dim)
         elseif it.light then
           local colour = (it.light == "live") and theme.good
@@ -3518,15 +3519,9 @@ function ui.sidebar(spec)
 
         local bright = on and self.filled
 
-        -- What it says at its right: a dot, a lock, a note.
-        if it.dot then
-          local warn = ui.warning_colours()
-          local colour = (it.dot == "live") and theme.good
-                         or (it.dot == "warn") and warn or theme.line
-
-          g:fill_round(right - 8, r.y + (r.h - 8) // 2, 8, 8, colour, 4)
-          right = right - 8 - 6
-        elseif it.lock then
+        -- What it says at its right: a lock, a badge, a spinner or a note,
+        -- and a dot before any of them (Backlog's Waiting for Me).
+        if it.lock then
           g:line_icon(right - 15, r.y + (r.h - 15) // 2, "secure",
                       theme.text_dim)
           right = right - 15 - 6
@@ -3552,6 +3547,15 @@ function ui.sidebar(spec)
                  tostring(it.note), bright and theme.text_on or theme.text_dim,
                  nil, small())
           right = right - nw - 6
+        end
+
+        if it.dot then
+          local warn = ui.warning_colours()
+          local colour = (it.dot == "live") and theme.good
+                         or (it.dot == "warn") and warn or theme.line
+
+          g:fill_round(right - 8, r.y + (r.h - 8) // 2, 8, 8, colour, 4)
+          right = right - 8 - 6
         end
 
         -- The chosen one's words in `label`, the drawing's weight 500; a row

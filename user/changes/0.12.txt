@@ -1,3 +1,7 @@
+0.12.337  10 December 2026
+Backlog: The window
+    Kosmos Backlog opens on your items, with what each one is, where it stands and Claude's answers beside it, and an answer that arrives shows at once.
+
 0.12.336  10 December 2026
 Network: One place to change it
     Network in Preferences opens the Network application, where every network setting now lives, and System Monitor's page is called Network traffic.

@@ -319,7 +319,7 @@ Me carries the accent dot when something is.
 sidebar's choice ("Open"), with the sub-line "2 answered since you
 looked"; the band; Search; the go button, **New Item**; ⋮ last.
 
-**The list** (`hig.md` 7): rows 32 high - the kind's icon in its colour,
+**The list** (`hig.md` 7): rows 50 high, two lines each - the kind's icon in its colour,
 the number, the title, the part it is about, a picture's mark, how soon,
 the state as a dot and a word, the date. Columns with a sorted one marked.
 
@@ -471,8 +471,10 @@ what changed. The list paints the rows as they come. If B3 measures this
 over 100 ms on the M700, the library keeps an index file of the headers,
 as `mailindex.lua` does; not before.
 
-None of these figures has been measured. B3 and B5 measure them on the
-M700 and write them here.
+**Measured under QEMU (TCG, x86-64) in B3, 10 December**: 300 items, the
+first 20 rows painted after 1.2 s and the last header read at 1.9 s,
+`x86-backlog`'s numbers. TCG says nothing about the M700, where B5
+measures it; the 100 ms rule above is held to that figure, not this one.
 
 ---
 

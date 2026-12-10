@@ -618,6 +618,10 @@ suite("x86-backlog-pull", "app", ["lib:backlog.lua", "files:user/bin/programs/re
                                   "files:tools/kosmos_telnet.py"],
       "run_backlog_pull.py: Kosmos Backlog's report and tools/backlog.py - items written, pulled "
       "byte for byte, only what changed fetched again, answers checked")
+suite("x86-backlog", "app", ["app:backlog", "lib:backlog.lua", "files:user/bin/programs/report.lua",
+                             "files:tools/run_backlog.py"],
+      "run_backlog.py: Kosmos Backlog's window - 300 items read on its worker, the counts, "
+      "Waiting for Me, a search, a conversation, a thumbnail, and an answer arriving by the pulse")
 suite("x86-paintbrush", "app", ["files:user/installed/Paint/*", "kit:canvas", "kit:brush",
                                 "lib:undo.lua", "files:tools/run_paintbrush.py",
                                 "files:tools/run_paint.py", "files:tools/installed.py"],

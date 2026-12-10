@@ -25,7 +25,7 @@
 local backlog = {}
 
 backlog.KINDS = { "bug", "fix", "feature", "app", "idea", "design" }
-backlog.KIND_NAMES = { bug = "Bug", fix = "Fix", feature = "Feature", app = "New app",
+backlog.KIND_NAMES = { bug = "Bug", fix = "Fix", feature = "Feature", app = "New App",
                        idea = "Idea", design = "Design" }
 backlog.SOON = { "later", "soon", "now" }
 

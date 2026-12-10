@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+#  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+"""Kosmos Backlog's window, B3 (`docs/backlog.md` Part 6, `docs/backlog.html`).
+
+300 made-up items in /Home/Backlog: a Bug Claude has answered Built, with
+a picture, a log and a note of Diego's; a New App with a Question; a Fix
+that is Done; and 297 new ones. The window opens on Open and reads the
+heads on its worker, a chunk an ask, so its first rows are painted before
+the last head is read; the time is printed. The sidebar's counts are held
+to the fixtures. Waiting for Me shows the two waiting; a search for
+"clock" leaves the Bug, whose conversation is Diego's note and Claude's
+three answers in time order, and whose thumbnail is the picture's colour
+on the screen. Then `report answer` over Telnet makes #4 Built while the
+window is open, and the row changes with no press: the folder's pulse.
+The window manager's lines for a window that waits name no Backlog.
+
+The window is kept as `build/backlog/window.png`, to be put beside its
+page.
+
+**Control**, `--elsewhere`: the answer is written into a copy of #4 in
+another folder, so the window's folder never changes and the pulse check
+must fail.
+
+Usage: run_backlog.py IMAGE [--elsewhere]
+"""
+
+import os
+import random
+import re
+import struct
+import sys
+import time
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+
+FOLDER = "/Home/Backlog"
+ITEMS = 300
+KINDS = ["bug", "fix", "feature", "app", "idea", "design"]
+TEAL = (0x20, 0xc0, 0xa0)
+
+# The fixtures, written on the machine by one script rather than 300 puts.
+MAKE = r'''
+local F = "/Home/Backlog"
+if not fs.getattr(F) then fs.send(F, { type = "mkdir" }) end
+local function put(name, text) assert(fs.write(F .. "/" .. name, text)) end
+
+put("1.md", [[
+kind: bug
+title: The Deskbar's clock covers the Wi-Fi indicator
+about: Deskbar
+soon: now
+state: new
+machine: Lenovo ThinkCentre M700
+version: 0.12.329
+screen: 1280x800
+written: 2026-11-20 14:32
+pictures: 1-1.png
+log: 1.log
+
+At 1280 by 800 the clock sits over the Wi-Fi arcs.
+
+## 2026-11-21 09:10
+Still there after a boot.
+]])
+put("1.answers.md", [[
+state: built
+version: 0.12.341
+
+## 2026-11-20 16:02 read
+## 2026-11-20 16:05 planned
+On the roadmap as an OPEN fix.
+## 2026-11-22 08:40 built
+Built in 0.12.341.
+]])
+put("1.log", ("a line of the log\n"):rep(400))
+
+put("2.md", [[
+kind: app
+title: A podcast player
+about: Other
+soon: later
+state: new
+written: 2026-11-25 10:00
+
+Something to follow a few podcasts.
+]])
+put("2.answers.md", [[
+## 2026-11-25 16:40 question
+Inside Music, or an application of its own?
+]])
+
+put("3.md", [[
+kind: fix
+title: A word without its apostrophe in Transfer
+about: Transfer
+soon: soon
+state: new
+written: 2026-11-26 10:00
+
+## 2026-11-26 12:00 done
+Works.
+]])
+put("3.answers.md", [[
+## 2026-11-26 11:00 built
+Built.
+]])
+
+local kinds = { "bug", "fix", "feature", "app", "idea", "design" }
+local soons = { "later", "soon", "now" }
+
+for n = 4, %d do
+  put(n .. ".md", ("kind: %%s\ntitle: Made-up item %%d\nabout: Other\nsoon: %%s\nstate: new\n"
+      .. "written: 2026-11-01 12:00\n\nA made-up item for the window's suite.\n"):format(
+      kinds[n %% 6 + 1], n, soons[n %% 3 + 1]))
+end
+print("BACKLOG MADE")
+''' % ITEMS
+
+ANSWER = b"state: built\nversion: 0.12.999\n\nBuilt in 0.12.999.\n"
+
+
+def png(width, height, rgb):
+    """A PNG of one colour."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    row = b"\x00" + bytes(rgb) * width
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(row * height))
+            + chunk(b"IEND", b""))
+
+
+def expected_counts():
+    """The counts the sidebar must say: #1 Built and #2 a Question wait,
+    #3 is Done, and every other item is new."""
+    c = {"open": 0, "waiting": 2, "done": 1, "all": ITEMS}
+    c.update({k: 0 for k in KINDS})
+    c["open"] = ITEMS - 1
+    c["bug"] += 1
+    c["app"] += 1
+    for n in range(4, ITEMS + 1):
+        c[KINDS[n % 6]] += 1
+    kinds = " ".join("%s=%d" % (k, c[k]) for k in KINDS)
+    return "open=%d waiting=%d done=%d all=%d %s" % (c["open"], c["waiting"], c["done"], c["all"], kinds)
+
+
+def near(a, b, by):
+    return all(abs(p - q) <= by for p, q in zip(a, b))
+
+
+def main():
+    image = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") \
+        else "build/x86_64/kosmos.elf"
+    elsewhere = "--elsewhere" in sys.argv
+    fails, said = [], {}
+
+    def check(ok, what):
+        if not ok:
+            fails.append(what)
+
+    import run_screenshot as R                                  # noqa: E402
+    import run_servers as S                                     # noqa: E402
+
+    if R.machine(image) != "x86_64":
+        print("FAIL: run_backlog.py runs on x86-64 only for now")
+        return 1
+
+    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    guest = S.boot(image, telnet, web)
+
+    def wait(text, since, seconds=30):
+        """The line `text` begins, or None after `seconds`."""
+        deadline = time.monotonic() + seconds
+
+        while time.monotonic() < deadline:
+            guest._read_available()
+            at = guest.seen.find(text, since)
+            if at >= 0 and "\n" in guest.seen[at:]:
+                return guest.seen[at:].split("\n", 1)[0].rstrip("\r")
+            time.sleep(0.05)
+
+        return None
+
+    try:
+        guest.wait_for("wm: window Deskbar at ", "the bar")
+        guest.wait_for("telnetd: on port ", "telnetd listening")
+        s = S.connect(telnet)
+        s.put(MAKE.encode(), "/Temporary/backlog-make.lua")
+        made = s.run("/Temporary/backlog-make.lua").decode(errors="replace")
+        check("BACKLOG MADE" in made, "the fixtures were not written: %r" % made[-300:])
+        s.put(png(320, 200, TEAL), FOLDER + "/1-1.png")
+
+        mark = len(guest.seen)
+        s.run("open backlog")
+        placed = guest.wait_for_line("wm: window Backlog at ", "the Backlog window", mark)
+        wx, wy, ww, wh = (int(v) for v in re.match(r"(\d+),(\d+) (\d+)x(\d+)", placed).groups())
+
+        loaded = wait("backlog: %d items in " % ITEMS, mark, 120)
+        check(loaded is not None, "the window never said it had read %d items" % ITEMS)
+        if loaded:
+            ms, at = (int(v) for v in re.search(r"in (\d+) ms, first rows painted at (\d+) read", loaded).groups())
+            said["read_ms"], said["painted_at"] = ms, at
+            check(0 < at < ITEMS, "the first rows were painted with %d of %d heads read, not before "
+                                  "the last" % (at, ITEMS))
+        first = wait("backlog: first rows painted at ", mark, 5)
+        said["first_rows"] = first
+
+        counts = wait("backlog: counts ", mark, 10)
+        check(counts is not None and counts.endswith(expected_counts()),
+              "the sidebar's counts are %r, not %r" % (counts, expected_counts()))
+        check(wait("backlog: showing #%d" % ITEMS, mark, 20) is not None,
+              "the newest item, #%d, was not shown on the right" % ITEMS)
+
+        places = wait("backlog: places ", mark, 10)
+        width, height, _ = R.parse_ppm(guest.screendump())
+
+        def spot(name):
+            m = re.search(r"\b" + re.escape(name) + r" (\d+),(\d+)", places or "")
+            return (int(m.group(1)), int(m.group(2))) if m else None
+
+        def click(x, y):
+            guest.mouse_to(*R._to_tablet(wx + x, wy + y, width, height))
+            time.sleep(0.3)
+            guest.mouse_button(True)
+            time.sleep(0.2)
+            guest.mouse_button(False)
+
+        # Waiting for Me: the Question and the Built, the newest first.
+        m = len(guest.seen)
+        click(*spot("waiting"))
+        check(wait("backlog: filter waiting, 2 shown", m, 15) is not None,
+              "Waiting for Me did not show the two waiting")
+        check(wait("backlog: showing #2", m, 15) is not None, "Waiting for Me did not show #2 first")
+
+        # A search leaves the Bug, read whole: one note and three answers.
+        m = len(guest.seen)
+        guest.sendkey("ctrl-f")
+        for ch in "clock":
+            guest.sendkey(ch)
+        check(wait('backlog: filter search "clock", 1 shown', m, 15) is not None,
+              "the search for clock did not leave one item")
+        shown = wait("backlog: showing #1,", m, 15)
+        check(shown is not None and "4 in the conversation" in shown,
+              "#1's conversation is not Diego's note and Claude's three answers: %r" % shown)
+
+        thumb = wait("backlog: thumbnail 1-1.png at ", m, 20)
+        check(thumb is not None, "#1's picture was not drawn as a thumbnail")
+        if thumb:
+            tx, ty = (int(v) for v in re.search(r"at (\d+),(\d+)", thumb).groups())
+            time.sleep(0.5)
+            _, _, at = R.pixel_reader(guest.screendump())
+            pixel = at(wx + tx + 75, wy + ty + 47)
+            said["thumbnail"] = pixel
+            check(near(pixel, TEAL, 6), "the thumbnail's middle is %r, not the picture's %r" % (pixel, TEAL))
+
+        # The window as it stands, to be put beside its page.
+        import kosmos_vnc as V                                  # noqa: E402
+        w_, h_, rgb = R.parse_ppm(guest.screendump())
+        rows = [rgb[(y * w_ + wx) * 3:(y * w_ + wx + ww) * 3] for y in range(wy, min(h_, wy + wh))]
+        os.makedirs(os.path.join(ROOT, "build", "backlog"), exist_ok=True)
+        V.png(os.path.join(ROOT, "build", "backlog", "window.png"), ww, len(rows), b"".join(rows))
+
+        # Claude answers #4 while the window is open: its row changes by itself.
+        m = len(guest.seen)
+        s.put(ANSWER, "/Temporary/backlog-answer.md")
+        if elsewhere:
+            s.run("mkdir /Temporary/Elsewhere")
+            s.put(s.get(FOLDER + "/4.md"), "/Temporary/Elsewhere/4.md")
+            out = s.run("report answer 4 /Temporary/backlog-answer.md --folder /Temporary/Elsewhere")
+        else:
+            out = s.run("report answer 4 /Temporary/backlog-answer.md")
+        check(b"report: answered #4" in out, "report answer was refused: %r" % out)
+        check(wait("backlog: #4 now Built", m, 20) is not None,
+              "the window did not change #4 to Built after report answer, with no press")
+        recount = wait("backlog: counts ", m, 5)
+        check(recount is not None and " waiting=3 " in recount,
+              "after #4 was Built, Waiting for Me does not count three: %r" % recount)
+        s.close()
+
+        # The gate's lines for a window that waits (`nowait.md`), for this one.
+        for line in guest.seen.splitlines():
+            if "Backlog" in line and ("shown before it had drawn" in line
+                                      or "is not collecting its events" in line):
+                fails.append("the window waited: " + line.strip())
+    except Exception as e:                  # noqa: BLE001 - said below
+        fails.append("the boot stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))
+    finally:
+        seen = guest.seen
+        guest.close()
+
+    print("backlog: %r" % said)
+
+    if elsewhere:
+        if fails:
+            print("backlog: control --elsewhere failed as it must: %s" % fails[0])
+            return 0
+        print("backlog: control --elsewhere passed, and a control must fail")
+        return 1
+
+    if fails:
+        for f in fails:
+            print("FAIL: " + f)
+        print("--- backlog's lines ---")
+        print("\n".join(l for l in seen.splitlines() if "backlog" in l.lower())[-3000:])
+        return 1
+
+    print("PASS: backlog - %d items read on the worker, the first rows painted at %s of them in %s ms, "
+          "the counts, Waiting for Me, a search, a conversation in order, a thumbnail on the screen, "
+          "and an answer arriving by the folder's pulse" % (ITEMS, said.get("painted_at"), said.get("read_ms")))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
