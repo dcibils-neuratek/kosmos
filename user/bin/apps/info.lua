@@ -187,6 +187,14 @@ local function rows()
                       clock.long_string(clock.at(attrs.modified)) }
   end
 
+  -- A package's record says what it installed, and when.
+  if one and attrs.type == "package" then
+    if attrs.version then out[#out + 1] = { "Version", tostring(attrs.version) } end
+    if math.type(attrs.installed) == "integer" then
+      out[#out + 1] = { "Installed", clock.long_string(clock.at(attrs.installed)) }
+    end
+  end
+
   if pinned then
     out[#out + 1] = pinned.gone
                     and { "Sidebar", "In the Trash" }

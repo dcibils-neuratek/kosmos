@@ -118,6 +118,13 @@ def main():
             'if i and i.address and i.address ~= "\\0\\0\\0\\0" then break end sys.sleep(25) end '
             'print("NET" .. "-UP")', "NET-UP", 60)
         run("pkg install hello", "pkg: hello - ")
+
+        # **Its record says what it is**: a Package, of the version installed.
+        said_attrs = run("attr /Home/Packages/hello", "kosmos> ", 20)
+        check(re.search(r"type\s+package", said_attrs) and re.search(r"version\s+1\.0", said_attrs)
+              and re.search(r"installed\s+\d+", said_attrs),
+              "hello's record is not a package of 1.0 with its date:\n" + said_attrs[-600:])
+
         offer("hello", *I.package("Hello", {"hello.txt": "the second\n"},
                                   dict(I.facts("hello", "Hello", "/Home/Apps/Hello"), version="2.0")))
 

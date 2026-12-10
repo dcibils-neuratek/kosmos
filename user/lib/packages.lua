@@ -30,6 +30,7 @@
 -- what is installed, from which version, and every file it put there.
 
 local files = use("/Kosmos/Libraries/files.lua")
+local clock = use("/Kosmos/Libraries/clock.lua")
 
 --
 -- **The network's libraries when they are wanted**, not when this is: the
@@ -396,6 +397,8 @@ function packages.install_held(p, server, progress)
 
   files.make_folder(packages.KEPT)
   fs.write(packages.KEPT .. "/" .. p.name, text)
+  fs.setattr(packages.KEPT .. "/" .. p.name,
+             { type = "package", version = manifest.version, installed = (clock.now() or {}).epoch })
   return true, manifest
 end
 

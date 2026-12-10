@@ -737,6 +737,7 @@ local ICONS = {
   -- A type a file's attributes give rather than its name: a browser's
   -- favorite is an empty file with no extension (`favorites.lua`).
   favorite = "html",
+  package = "packages",
 }
 
 -- Two directories that are not just directories. Every desktop since the

@@ -50251,3 +50251,46 @@ each line's band too. `test_wifisim` holds the access point on channel
 
 Run: `host`, `x86-wifi`, `x86-wifi-intel`, `x86-wifi-window`,
 `x86-radio` and `x86-netsettings`, all PASS in 177 s.
+
+## 18.1224 A dongle that left fails at once (0.12.325)
+
+After an unplug, each control transfer to the Realtek chip waited its
+whole 500 ms (`WIFI_CONTROL_MS`) and then recovered endpoint 0, and a
+tune or a bring-up step makes dozens. The USB driver serves the
+keyboard and the mouse on the same thread and reads a port's change only
+between passes, so a chip that had left could hold everything for
+minutes. Now the first transfer that fails reads the port's `CCS`; if it
+is clear the chip is marked lost, said once on the console, and every
+read, write and frame after it fails at once until the detach forgets
+the chip.
+
+No QEMU machine has this dongle, so this is not tested by unplugging.
+The USB suites hold the rest of the driver (`x86-usb-1` to `-3`,
+`x86-bluetooth`, `x86-midi`, `x86-record`, `x86-fsprobe`, PASS in 256 s).
+An unplug on the M700 is what confirms it.
+
+## 18.1225 A service is not a folder (0.12.326)
+
+`ls /` called `/Notifications` a folder, and `ls /Notifications` and
+Tracker answered "/Notifications speaks a fixed protocol; there is no
+`list` on it". The same held for `/Discovery`, `/Devices/wifi` and every
+mount whose protocol has no listing. `ns.getattr` now returns `kind =
+"service"` for a mount whose protocol is not one that holds names
+(`LISTED`) and that has nothing mounted under it. `ls` prints
+"service", Tracker's Kind column says Service, and opening one says
+what it is.
+
+## 18.1226 A package's record known for what it is (0.12.327)
+
+Records in `/Home/Packages` were files with no extension and a generic
+icon. `packages.install_held` now gives each one `type = "package"`, its
+`version` and `installed`, the time. `files.icon` draws Packages'
+picture for the type, its Kind is Package, Packages `opens package` and
+starts with that package chosen, and Info shows Version and Installed.
+Records already on a disk get these at their next update.
+
+`x86-packages` reads `attr /Home/Packages/hello` after `pkg install
+hello` and wants the type, version 1.0 and a date (20 checks, PASS). The
+control, with the attributes not written, failed on that one check.
+The check first sat after the window's steps, where the prompt belongs
+to the desktop; typing there broke the nine checks after it.

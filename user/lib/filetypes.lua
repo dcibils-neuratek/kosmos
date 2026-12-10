@@ -345,6 +345,7 @@ filetypes.names = {
   smc = "Super Nintendo cartridge", zip = "Archive", theme = "Look",
   scene = "Cafesa3D scene", gltf = "3D scene", glb = "3D scene",
   favorite = "Favorite", htm = "Web page", automation = "Automation",
+  package = "Package",
   flac = "Song", m4a = "Song", ogg = "Song", oga = "Song", opus = "Song",
   aif = "Sound", aiff = "Sound",
   m4v = "Film", mov = "Film", webm = "Film", mkv = "Film",
@@ -401,7 +402,7 @@ filetypes.GROUPS = {
   { "Sound and film", { "mp3", "flac", "m4a", "wav", "aif", "aiff", "ogg", "oga", "opus",
                        "mp4", "m4v", "mov", "webm", "mkv" } },
   { "Games", { "wad", "sfc", "smc" } },
-  { "Kosmos", { "zip", "launcher", "favorite", "automation" } },
+  { "Kosmos", { "zip", "launcher", "favorite", "automation", "package" } },
 }
 
 -- The second spelling of a type, and the first it shares a row with.
@@ -414,6 +415,7 @@ local TOLD = {
   launcher = "Opening starts it; Edit uses this",
   zip = "Opening extracts it",
   automation = "Opening runs it",
+  package = "Opening shows it in Packages",
 }
 
 -- Every type the page lists: what something opens, what a group names and

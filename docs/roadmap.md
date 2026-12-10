@@ -246,9 +246,20 @@ Control-click on a link never built.
   on, by itself, while it is not joined and nobody left on purpose - at
   start once the login opens the keyring, and after a router sends it
   away (`wifi.md`, *W9b*). Forget asks first since 0.12.322.
-  **OPEN**: **unplugging the dongle froze
+  **Unplugging the dongle froze
   the whole machine** - a Wi-Fi device leaving must end its driver, not
-  the system. Also asked, and built in 0.12.320: Forget on every remembered network, not only
+  the system. **A likely cause fixed (0.12.325), to be confirmed by an
+  unplug on the M700**: every register access to a chip that has left
+  waited its whole 500 ms before failing, a tune makes dozens, and the
+  USB driver, which also serves the keyboard and the mouse, reached the
+  port's change only after all of them. Now the first failed transfer
+  reads the port, and once it is empty every transfer fails at once
+  (`wifi_present` in `xhci.c`).
+  **BUILT (0.12.326) - a service is not a folder**: `/Notifications`,
+  `/Discovery`, `/Devices/wifi` and every mount whose protocol holds no
+  names were listed as folders, and opening one in Tracker said
+  "speaks a fixed protocol; there is no `list` on it". `getattr` calls
+  them `service`; `ls`, Tracker's Kind column and opening one say so. Also asked, and built in 0.12.320: Forget on every remembered network, not only
   the joined one (Diego: "there is also no way to fforget a wifi in
   kosmos"); and the second access point's authentication answer
   arriving after wifid has given up.
@@ -268,14 +279,17 @@ Control-click on a link never built.
   rolling checksum in zsync's shape, so the package server stays plain
   HTTP and the machine works out what it lacks. To be designed in
   `packages.md` and agreed.
-  **AGREED, the same night - a package's record known for what it is**
+  **BUILT (0.12.327) - a package's record known for what it is**
   (Diego, in Tracker: "the package directory shows packages as no
   extension files and generic icon"). The records in `/Home/Packages`
   are written with a `type` attribute, `package`, and keep their names;
   the type has an icon of its own; Packages says it opens `package`, so a
   double click shows that package there with Update and Remove; and
   Tracker's Info gives the record's version and installed date. Records
-  already on a disk get the attribute from the next update. After Forget
+  already on a disk get the attribute from the next update.
+  `packages.install_held` writes `type`, `version` and `installed`;
+  `files.icon` draws Packages' picture for it, its Kind is Package, and
+  Packages, which `opens package`, starts with that package chosen. After Forget
   on every remembered network.
   **B5's rest and B6 BUILT, 8 December** (`testing.md` 18.1210): a
   Classic mouse in report protocol, and Low Energy HID with SMP Secure

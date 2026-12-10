@@ -3,6 +3,7 @@
 -- kosmos: copies text
 -- kosmos: pastes text
 -- kosmos: icon packages
+-- kosmos: opens package
 -- kosmos: name Packages
 -- kosmos: section System
 -- kosmos: about Install, update and remove what the package server offers
@@ -58,6 +59,9 @@ local server = FROM or packages.server()
 local index, by_name, problem = nil, {}, nil
 local on_disk = {}                   -- what /Home/Packages has, while there is no index
 local kind, query, chosen, top = "all", "", nil, 0
+
+-- A package's record opened from Tracker names the package to show.
+chosen = tostring(args or ""):match(packages.KEPT:gsub("%p", "%%%0") .. "/([^%s\"']+)")
 local states = {}                    -- name -> { state, manifest }
 local running = nil                  -- the action being followed
 local failures = {}                  -- name -> { word, verb, line, was }

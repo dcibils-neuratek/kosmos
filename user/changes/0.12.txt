@@ -1,3 +1,7 @@
+0.12.327  10 December 2026
+Packages: An installed package's record shows as a package
+    The records in Packages in your home folder now have the Packages icon and the kind Package. Opening one shows it in Packages, and Info gives its version and when it was installed.
+
 0.12.326  10 December 2026
 Tracker: Services are no longer shown as folders
     Places like Notifications and Discovery are services that programs ask, and hold no files. ls and Tracker now call them services instead of folders that refused to open.
