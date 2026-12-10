@@ -1270,6 +1270,8 @@ static void station_announce(void)
     }
     r->vendor = 0x8086u;
     r->product = radio.pci_id;
+    r->bands = (radio.ctl.nvm.band_24 ? WIFI_BAND_24 : 0u)
+               | (radio.ctl.nvm.band_52 ? WIFI_BAND_5 : 0u);
     r->channel = 0;
     r->generation = 1;
     wifi_ring_publish(&r->radio, WIFI_RADIO_READY);

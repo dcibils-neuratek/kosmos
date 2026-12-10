@@ -195,6 +195,18 @@ end
 
 function wifi.strength(rssi) return wifi.STRENGTH[wifi.bars(rssi)] end
 
+-- The band a channel is on: "2.4 GHz" for 1 to 14, "5 GHz" from 32, or nil.
+function wifi.band(channel)
+  if not channel or channel <= 0 then return nil end
+  return channel <= 14 and "2.4 GHz" or "5 GHz"
+end
+
+-- A channel with its band, as "channel 6, 2.4 GHz".
+function wifi.where(channel)
+  local band = wifi.band(channel)
+  return band and ("channel %d, %s"):format(channel, band) or "channel ?"
+end
+
 -- Whether a network can be joined by this Kosmos, and why not in words.
 function wifi.joinable(n)
   if n.security == "WPA3" then return false, "WPA3 only: not yet in Kosmos" end
@@ -232,7 +244,7 @@ end
 
 --
 -- **One row a name**: a router heard on two channels - wifisim's `Kosmos
--- WPA2` on 6 and on 11 - is one network with two access points, and the
+-- WPA2` on 6 and on 36 - is one network with two access points, and the
 -- station joins the stronger itself. So the list keeps the strongest of
 -- each name, by signal level and then by name, with the one joined
 -- (`joined`, a name) on top; each row says how many it heard (`aps`). A hidden network, whose

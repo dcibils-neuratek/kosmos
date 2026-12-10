@@ -77,6 +77,10 @@
 #define WIFI_RADIO_NONE   0u
 #define WIFI_RADIO_READY  1u
 
+/* The bands a radio can tune to, in `bands`. */
+#define WIFI_BAND_24      1u
+#define WIFI_BAND_5       2u
+
 /* A slot's length and what it is, published with its index. */
 struct wifi_slot {
     uint32_t length;
@@ -109,7 +113,7 @@ struct wifi_ring {
     volatile uint8_t  address[6];   /* the radio's own, from its efuse */
     volatile uint16_t vendor;       /* USB's, for the log */
     volatile uint16_t product;
-    uint16_t          reserved2;
+    volatile uint16_t bands;        /* WIFI_BAND_*: what the radio can tune to */
 
     /* The requests the driver has finished, and those that failed - a key
      * the chip would not take, a join or a tune that stopped. */
@@ -132,7 +136,7 @@ _Static_assert((WIFI_RING_SLOTS & (WIFI_RING_SLOTS - 1u)) == 0,
 
 /* The requests, each at the start of its slot. */
 struct wifi_tune {
-    uint32_t channel;           /* 1 to 14 */
+    uint32_t channel;           /* 1 to 14, or 36 and up on 5 GHz */
 };
 
 struct wifi_key {

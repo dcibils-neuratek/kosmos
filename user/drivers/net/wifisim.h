@@ -32,7 +32,7 @@
  *   - `Kosmos Open`, open, on channel 1;
  *   - `Kosmos WPA2`, WPA2-Personal with CCMP and the passphrase
  *     `kosmos-wifi`, on channel 6;
- *   - `Kosmos WPA2` again on channel 11, weaker, so that a station
+ *   - `Kosmos WPA2` again on channel 36, at 5 GHz and weaker, so that a station
  *     choosing the strongest network of a name has a choice to make.
  *
  * The access point beacons on the tuned channel, answers probe requests

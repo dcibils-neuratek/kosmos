@@ -345,7 +345,8 @@ static void radio_join(const uint8_t bssid[6], uint16_t aid)
  * the tune and the probe after it are taken in order, so the dwell starts
  * a tune early. Channels 1 to 11, which every regulatory domain allows.
  */
-static void station_setup(const uint8_t addr[6], bool simulated);
+static void station_setup(const uint8_t addr[6], bool simulated,
+                          unsigned bands);
 static void step(const struct station_event *e);
 
 /*
@@ -379,7 +380,7 @@ static void radio_look(void)
             w.address[i] = w.wring->address[i];
         }
 
-        station_setup(w.address, false);
+        station_setup(w.address, false, w.wring->bands);
 
         say_begin(&line);
         say_text(&line, "wifid: a radio, ");
@@ -394,7 +395,7 @@ static void radio_look(void)
         w.ready = false;
         w.joined = false;
         w.timer = 0;
-        station_setup(w.address, false);   /* idle, its results gone */
+        station_setup(w.address, false, 0);   /* idle, its results gone */
         say(console, "wifid: the radio is gone");
     }
 
@@ -1478,12 +1479,18 @@ static bool busy(void)
            || (w.mode != MODE_DRIVER && sim.client.state != WIFISIM_CLIENT_NONE);
 }
 
+/* The 5 GHz channels swept: those a station may probe without first
+ * listening for radar. */
+static const uint8_t CHANNELS_5[] = { 36, 40, 44, 48, 149, 153, 157, 161, 165 };
+
 /*
  * The station, on an address: wifisim's timings for the simulated radio,
  * and for a real one a dwell that covers the stepped tune before it, and
- * the time a real access point takes to answer over the air.
+ * the time a real access point takes to answer over the air. It sweeps
+ * channels 1 to 11, and the 5 GHz ones when `bands` has WIFI_BAND_5.
  */
-static void station_setup(const uint8_t addr[6], bool simulated)
+static void station_setup(const uint8_t addr[6], bool simulated,
+                          unsigned bands)
 {
     static const uint8_t rates[] = { 0x82, 0x84, 0x8B, 0x96,
                                      0x0C, 0x12, 0x18, 0x24 };
@@ -1496,10 +1503,15 @@ static void station_setup(const uint8_t addr[6], bool simulated)
     config.rate_count = sizeof(rates);
 
     for (i = 0; i < 11u; i++) {
-        config.channels[i] = (uint8_t)(i + 1u);
+        config.channels[config.channel_count++] = (uint8_t)(i + 1u);
     }
 
-    config.channel_count = 11u;
+    if (bands & WIFI_BAND_5) {
+        for (i = 0; i < sizeof(CHANNELS_5); i++) {
+            config.channels[config.channel_count++] = CHANNELS_5[i];
+        }
+    }
+
     config.dwell = simulated ? 40u : 200u;
     config.auth_timeout = simulated ? 300u : 500u;
     config.assoc_timeout = simulated ? 300u : 500u;
@@ -1594,7 +1606,7 @@ void wifid_server(long console_cap, long control_cap, long frames_cap,
     memset(seed, 0, sizeof(seed));
 
     wifisim_address(addr);
-    station_setup(addr, w.mode != MODE_DRIVER);
+    station_setup(addr, w.mode != MODE_DRIVER, WIFI_BAND_24 | WIFI_BAND_5);
 
     say_begin(&line);
     if (w.mode == MODE_DRIVER) {

@@ -16,7 +16,7 @@ the real ones; only the air is pretended.
   scan (W8d), wifisim's three networks heard through `iwxsim`'s RX_MPDU
   packets, each with its channel, security and signal;
 - **a scan**, through `wifi scan` and `wifi.lua`: wifisim's three BSSs -
-  `Kosmos Open` on channel 1, `Kosmos WPA2` on 6 and again, weaker, on 11 -
+  `Kosmos Open` on channel 1, `Kosmos WPA2` on 6 and again, weaker, on 36 -
   each with its security;
 - **an open join**, and leaving it;
 - **a wrong password**, which the access point answers by never sending
@@ -80,7 +80,7 @@ IMAGE = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
 SCANNED = [
     ("Kosmos Open", "open", 1),
     ("Kosmos WPA2", "WPA2", 6),
-    ("Kosmos WPA2", "WPA2", 11),
+    ("Kosmos WPA2", "WPA2", 36),
 ]
 
 
@@ -129,16 +129,17 @@ def main():
               "the Intel driver did not finish its init sequence:\n" + said[-800:])
         for heard in ("iwx: channel 1: Kosmos Open 02:4b:4f:53:57:01 open -48 dBm",
                       "iwx: channel 6: Kosmos WPA2 02:4b:4f:53:57:02 WPA2 -52 dBm",
-                      "iwx: channel 11: Kosmos WPA2 02:4b:4f:53:57:03 WPA2 -71 dBm",
+                      "iwx: channel 36: Kosmos WPA2 02:4b:4f:53:57:03 WPA2 -71 dBm",
                       "iwx: scan complete, 3 networks from 3 beacons"):
             check(heard in said, "the Intel driver's scan did not say %r:\n%s" % (heard, said[-800:]))
 
         said = run("wifi scan", "networks heard")
         for name, security, channel in SCANNED:
-            check(re.search(r"wifi:   %s\s+%s\s+channel %d " % (
-                re.escape(name), security, channel), said),
-                "the scan did not hear %s (%s) on channel %d:\n%s" % (
-                    name, security, channel, said[-900:]))
+            band = "2.4 GHz" if channel <= 14 else "5 GHz"
+            check(re.search(r"wifi:   %s\s+%s\s+channel %d\s+%s " % (
+                re.escape(name), security, channel, re.escape(band)), said),
+                "the scan did not hear %s (%s) on channel %d, %s:\n%s" % (
+                    name, security, channel, band, said[-900:]))
         check("wifi: 3 networks heard" in said,
               "the scan did not end with three networks:\n" + said[-600:])
 
@@ -156,7 +157,7 @@ def main():
               "a wrong password was not called that:\n" + said[-800:])
 
         said = run('wifi join "Kosmos WPA2" kosmos-wifi', "kosmos> ", 40)
-        check("wifi: joined Kosmos WPA2, WPA2, channel 6" in said,
+        check("wifi: joined Kosmos WPA2, WPA2, channel 6, 2.4 GHz" in said,
               "WPA2 was not joined on the stronger channel:\n" + said[-800:])
 
         # The stack takes the radio and asks DHCP through it.
@@ -438,7 +439,7 @@ def window_main():
               guest.seen[mark:])
         o = step("N1", 'show("page", has("Kosmos Open |"))\n')
         page = "\n".join(o.get("page", []))
-        check("Kosmos WPA2 | WPA2 | channel 6 | strong | locked" in page,
+        check("Kosmos WPA2 | WPA2 | channel 6, 2.4 GHz | strong | locked" in page,
               "Kosmos WPA2 is not shown on channel 6, strong, with its lock", page)
         check("Kosmos Open | Open: what you send can be read by others nearby | channel 1" in page
               and "Kosmos Open | Open: what you send can be read by others nearby | channel 1 | strong | locked"

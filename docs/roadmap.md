@@ -102,8 +102,17 @@ Control-click on a link never built.
   the ethernet"). And the Network window's list giving each network's
   band, 2.4 or 5 GHz, beside its name, since one router often has a
   network in each (Diego, the same day: "the network wifi list does not
-  says the ghz of the network"). To be drawn in `wifi.html` and agreed
-  before it is built.
+  says the ghz of the network"). **The band BUILT (0.12.324)**: every row,
+  the joined network's line and `wifi scan` say "channel 6, 2.4 GHz" or
+  "channel 36, 5 GHz", from the channel (`wifi.band`); wifisim's weaker
+  `Kosmos WPA2` moved to channel 36 so the suites hear both bands. Doing
+  it showed `wifid` had only ever swept channels 1 to 11, so no 5 GHz
+  network was heard even by the T14's AX201: a radio now says its bands
+  in the ring (`bands`), and with 5 GHz the sweep adds 36 to 48 and 149
+  to 165, the channels a station may probe without listening for radar
+  first. The M700's Realtek dongle is 2.4 GHz only. The
+  rest of W9c, the status on hover and System Monitor's radio, to be
+  drawn in `wifi.html` and agreed before it is built.
 - **BUILT, the same night - a Bluetooth keyboard pairs and types, B5 in
   QEMU** (`docs/bluetooth.md`, *B5*; `testing.md` 18.1095). `classic.c`,
   `l2cap.c` and `bthid.c`: connection, Secure Simple Pairing with a passkey,

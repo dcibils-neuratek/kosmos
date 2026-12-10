@@ -148,7 +148,7 @@ static void start(bool passive, uint64_t dwell)
     c.rate_count = sizeof RATES;
     c.channels[0] = 1;
     c.channels[1] = 6;
-    c.channels[2] = 11;
+    c.channels[2] = 36;
     c.channel_count = 3;
     c.passive = passive;
     c.dwell = dwell;
@@ -489,8 +489,8 @@ static void test_scan(void)
           && ieee80211_rsn_has_akm(&wpa6->rsn, IEEE80211_AKM_PSK)
           && wpa6->rssi == -52,
           "scan: Kosmos WPA2, CCMP and PSK, channel 6, -52");
-    check(wpa11 && wpa11->channel == 11 && wpa11->rsn.present
-          && wpa11->rssi == -71, "scan: Kosmos WPA2 again, channel 11, -71");
+    check(wpa11 && wpa11->channel == 36 && wpa11->rsn.present
+          && wpa11->rssi == -71, "scan: Kosmos WPA2 again, on 5 GHz channel 36, -71");
     check(wpa6 && wpa6->rsn_element_length == sim.bss[1].rsn_length
           && memcmp(wpa6->rsn_element, sim.bss[1].rsn, sim.bss[1].rsn_length)
              == 0, "scan: the RSN element as the access point keeps it");
@@ -566,7 +566,7 @@ static void test_wpa2(void)
     connect("Kosmos WPA2", WIFISIM_PASSPHRASE);
     advance_until(3000, &link_up);
     check(link_up && memcmp(sta.bss.bssid, sim.bss[2].bssid, 6) == 0,
-          "control: channel 11 chosen when it is the stronger");
+          "control: channel 36 chosen when it is the stronger");
 }
 
 static void test_wrong_password(void)

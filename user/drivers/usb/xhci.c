@@ -8630,6 +8630,7 @@ static void station_publish(void)
     }
     station->vendor = wifi.vendor;
     station->product = wifi.product;
+    station->bands = WIFI_BAND_24;
     station->channel = wifi.rtl.channel;
     station->generation = radio_generation;
     wifi_ring_publish(&station->radio, WIFI_RADIO_READY);

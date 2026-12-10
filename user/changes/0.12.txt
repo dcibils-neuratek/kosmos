@@ -1,3 +1,7 @@
+0.12.324  10 December 2026
+Wi-Fi: Each network says its band, and 5 GHz networks are heard
+    The network list shows 2.4 GHz or 5 GHz beside each channel. Radios that can use 5 GHz now look for networks there too; until now Kosmos only listened on 2.4 GHz.
+
 0.12.323  9 December 2026
 Wi-Fi: Remembered networks are joined by themselves
     Kosmos now joins the strongest remembered network with "Join when Kosmos starts" on, once you have logged in, and joins again if a router sends the machine away. Leaving a network or turning Wi-Fi off stops it until you join one yourself.

@@ -103,7 +103,7 @@ void wifisim_start(struct wifisim *s, const uint8_t seed[32])
     static const char *const names[WIFISIM_BSS_COUNT] = {
         "Kosmos Open", "Kosmos WPA2", "Kosmos WPA2",
     };
-    static const uint8_t channels[WIFISIM_BSS_COUNT] = { 1, 6, 11 };
+    static const uint8_t channels[WIFISIM_BSS_COUNT] = { 1, 6, 36 };
     static const int rssi[WIFISIM_BSS_COUNT] = { -48, -52, -71 };
 
     memset(s, 0, sizeof *s);

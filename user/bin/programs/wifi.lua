@@ -22,8 +22,9 @@ end
 
 local function say_state(s)
   if s.state == "connected" and s.joined then
-    print(("wifi: joined %s, %s, channel %d, %d dBm"):format(
-      s.joined.ssid, s.joined.security, s.joined.channel, s.joined.rssi))
+    print(("wifi: joined %s, %s, channel %d, %s, %d dBm"):format(
+      s.joined.ssid, s.joined.security, s.joined.channel,
+      wifi.band(s.joined.channel) or "?", s.joined.rssi))
   elseif s.state == "off" then
     print("wifi: the radio is off")
   elseif s.state ~= "idle" then
@@ -70,8 +71,9 @@ elseif verb == "scan" then
   if not list then return fail(err) end
 
   for _, n in ipairs(list) do
-    print(("wifi:   %-32s %-6s channel %-3d %4d dBm  %s"):format(
-      n.ssid ~= "" and n.ssid or "(hidden)", n.security, n.channel, n.rssi, n.bssid))
+    print(("wifi:   %-32s %-6s channel %-3d %-7s %4d dBm  %s"):format(
+      n.ssid ~= "" and n.ssid or "(hidden)", n.security, n.channel,
+      wifi.band(n.channel) or "?", n.rssi, n.bssid))
   end
 
   print(("wifi: %d %s heard"):format(#list, #list == 1 and "network" or "networks"))

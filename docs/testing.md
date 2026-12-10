@@ -50230,3 +50230,24 @@ keyring's `wifi` door and joins by itself (`wifi.md`, *W9b*).
 `x86-wifi-window` N9 restarts the station with `service restart wifid`
 and waits for "wifid: joining Kosmos Open, remembered"; with the loop's
 `auto_tick` call taken out it fails, 1 of 43.
+
+## 18.1223 Each network's band, and 5 GHz swept (0.12.324)
+
+Diego asked for the band in the Wi-Fi list. Every row, the joined
+network's line and `wifi scan` now say "channel 6, 2.4 GHz" or "channel
+36, 5 GHz" (`wifi.band`, `wifi.where`). To test both bands, wifisim's
+weaker `Kosmos WPA2` moved from channel 11 to 36.
+
+That move showed `wifid` had only ever swept channels 1 to 11, so no
+5 GHz network had been heard on any radio, the T14's AX201 included.
+With the access point on 36, `x86-wifi` and `x86-wifi-intel` failed:
+two networks heard of three. A radio now writes its bands into the ring
+(`bands`, `WIFI_BAND_24` and `WIFI_BAND_5`): iwx from its NVM, the
+Realtek dongle 2.4 GHz only. With 5 GHz the sweep adds 36 to 48 and 149
+to 165, the channels a station may probe without listening for radar
+first. Both suites then heard three networks, and the scan check reads
+each line's band too. `test_wifisim` holds the access point on channel
+36 (83 checks).
+
+Run: `host`, `x86-wifi`, `x86-wifi-intel`, `x86-wifi-window`,
+`x86-radio` and `x86-netsettings`, all PASS in 177 s.

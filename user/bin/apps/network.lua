@@ -1540,7 +1540,7 @@ local function joined_line(n, how)
 
   local sec = n.security == "open" and "Open" or (n.mixed and "WPA2 (WPA2/WPA3 router)" or n.security)
 
-  return ("Joined. %s, channel %d, %s signal"):format(sec, n.channel or 0, wifi.strength(n.rssi))
+  return ("Joined. %s, %s, %s signal"):format(sec, wifi.where(n.channel), wifi.strength(n.rssi))
 end
 
 local function address_text(a)
@@ -1792,7 +1792,7 @@ local function draw_row(g, y, h, n, sub, right_edge, dim)
   local cx = right_edge
 
   if (n.channel or 0) > 0 then
-    local words = "channel " .. n.channel
+    local words = wifi.where(n.channel)
 
     cx = right_edge - gfx.measure(words, "ui")
     g:text(cx, y + (h - uh) // 2, words, theme.text_dim, nil, "ui")
@@ -1935,8 +1935,8 @@ function wifi_page:read()
   end
 
   for _, r in ipairs(lay.list and lay.list.rows or {}) do
-    out[#out + 1] = ("%s | %s | channel %d | %s%s"):format(r.n.ssid,
-      wifi.describe(r.n, known_of(r.n.ssid) ~= nil), r.n.channel or 0,
+    out[#out + 1] = ("%s | %s | %s | %s%s"):format(r.n.ssid,
+      wifi.describe(r.n, known_of(r.n.ssid) ~= nil), wifi.where(r.n.channel),
       wifi.strength(r.n.rssi), r.n.security ~= "open" and " | locked" or "")
   end
 
