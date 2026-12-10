@@ -294,6 +294,19 @@ local ready = {}            -- a thumbnail's name: true once made, false if it n
 local first = files.words(args)[1] or ""
 local wanted = tonumber(first:match("(%d+)%.md$") or first)
 
+-- `backlog new PATH`, from Super+B: a new item with that picture. One
+-- Backlog is enough, so an open one is handed the picture and this one ends.
+local new_picture = first == "new" and files.words(args)[2] or nil
+
+if new_picture and fs.getattr("/Running/Backlog") then
+  local ok, told = pcall(fs.write, "/Running/Backlog/new", new_picture)
+
+  if ok and told then
+    print("backlog: the open Backlog takes " .. new_picture)
+    return
+  end
+end
+
 local function dark()
   local w = theme.window or 0
 
@@ -388,7 +401,14 @@ end
 -- The window and its views.
 --------------------------------------------------------------------------
 
-local win, err = ui.window{ title = "Backlog", w = W, h = H, x = 100, y = 60, header = true, drops = true }
+local take_picture           -- below: a picture into a new item's sheet
+
+local win, err = ui.window{ title = "Backlog", w = W, h = H, x = 100, y = 60, header = true,
+  drops = true,
+  properties = {
+    -- A picture's path: a new item with it. What a second Backlog hands this one.
+    new = { get = function() return "" end, set = function(v) take_picture(v) end },
+  } }
 
 if not win then
   print("backlog: " .. tostring(err))
@@ -1358,6 +1378,22 @@ local function add(after)
   end, "add")
 end
 
+-- A picture for a new item: the sheet opened with it, or added to the one open.
+take_picture = function(path)
+  path = tostring(path or "")
+  if path == "" then return end
+
+  print("backlog: a new item with " .. path)
+
+  if sheet then
+    form.pictures[#form.pictures + 1] = path
+    win.dirty = true
+    win:focus_on(form.title)
+  else
+    open_sheet{ pictures = { path } }
+  end
+end
+
 --
 -- The sheet, as `docs/backlog.html` draws it: labels right-aligned in a
 -- column of 92, the controls beside them, the pictures, the log's tick,
@@ -1772,6 +1808,8 @@ ask(START, nil, function(got, why)
   end
 
   looked, today, sort = got.looked or "", got.now or "", got.sort or "date"
+
+  if new_picture then take_picture(new_picture) end
 
   read_heads(got.numbers, 1, function()
     loading = false

@@ -605,6 +605,15 @@ Built then Still Broken, one with a key the library does not know.
   Backlog already open, Super+B opens a second sheet in the same window
   and no second window; the time from the key to the sheet is measured on
   the M700 and written into 4.6.
+  **Built 10 December, but the banner** (0.12.341): Super+B runs
+  `screenshot --backlog`, which takes the screen without the arrow, keeps
+  it in `/Home/Captures` with no banner, and starts `backlog new PATH`. One
+  Backlog is enough, as one Chat is: a second one started while a window
+  is open writes the path into its `new` property and ends, and the open
+  window opens the sheet with the picture, or adds it to a sheet already
+  open. The banner's Add to Backlog waits for Screenshot's S5, which draws
+  the banner. The time from the key to the sheet is still to be measured
+  on the M700.
 
 - **B6 - marking a picture** (decision 6). `annotate.lua` and its sheet:
   Box, Arrow, Pen, Hide, a colour, Undo. Held on the Mac by

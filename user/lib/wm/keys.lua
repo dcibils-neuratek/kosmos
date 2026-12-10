@@ -386,6 +386,14 @@ return function(ctx)
       what = "Take Screenshot",
       run = function() handlers.launch{ program = "screenshot" } end },
 
+    --
+    -- **Super B** (`docs/backlog.md` B5): the screen as it is into a new
+    -- Backlog item, the picture taken before Backlog's window is drawn.
+    --
+    { key = 98, shown = "Super+B", action = "backlog", group = "screen",
+      what = "Report to Backlog",
+      run = function() handlers.launch{ program = "screenshot", args = "--backlog" } end },
+
     { key = 96, shown = "Super+º", action = "shortcuts_over", group = "desktop",
       what = "Show All Shortcuts",
       run = function() handlers.launch{ program = "shortcuts", args = "--modal" } end },

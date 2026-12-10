@@ -5,6 +5,7 @@
 --   Print Screen, Control Alt 1, or Super Shift 3 - or `screenshot` at the
 --   prompt of a machine whose desktop is running
 --   screenshot --pointer       with the arrow in the picture
+--   screenshot --backlog       Super B: the picture into a new Backlog item
 --
 -- It prints how long each stage took (`docs/screenshot.md` 2.8).
 --
@@ -50,6 +51,7 @@ local function stage(name)
 end
 
 local pointer = tostring(args or ""):find("%-%-pointer") ~= nil
+local for_backlog = tostring(args or ""):find("%-%-backlog") ~= nil
 
 stage("started")
 lent, why = wmproto.watch(screen, { arrow = pointer })
@@ -92,6 +94,13 @@ end
 stage("written")
 print(("screenshot: %s, %dx%d, %d bytes"):format(path, screen.w, screen.h, #png))
 print("screenshot: " .. table.concat(stages, ", "))
+
+-- Super B: a new Backlog item with the picture, and no banner.
+if for_backlog then
+  fs.send("/Running/wm", { type = "launch", program = "backlog", args = "new " .. files.quote(path),
+                           wait = false })
+  return
+end
 
 --
 -- **Said as a notification, which opens it** (Diego, 7 October: "can the

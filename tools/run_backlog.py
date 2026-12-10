@@ -398,6 +398,43 @@ def main():
                   "Throw Away did not close the sheet")
         listing = s.run("ls " + FOLDER).decode(errors="replace")
         check(("%d.md" % (new + 1)) not in listing, "a thrown-away item was written as #%d" % (new + 1))
+
+        # B5, Super+B with Backlog open: the screen as it was, handed to
+        # this window as a new item's picture, and no second window.
+        import run_lock as K
+        import run_screenshot_app as SA
+        time.sleep(2)                       # the question's sheet gone from the screen
+        dw, dh, before = R.parse_ppm(guest.screendump())
+        m = len(guest.seen)
+        K.chord(guest, "meta_l", "b")
+        shot = wait("screenshot: /Home/Captures/", m, 40)
+        check(shot is not None, "Super+B took no screenshot")
+        check(wait("backlog: the open Backlog takes ", m, 30) is not None,
+              "Super+B's picture was not handed to the open Backlog")
+        check(wait("backlog: new item sheet at ", m, 15) is not None,
+              "Super+B did not open the sheet in the open Backlog")
+        check("wm: window Backlog at" not in guest.seen[m:], "Super+B opened a second Backlog window")
+        if shot:
+            # Backlog's window, where nothing moves by itself; System
+            # Monitor's graphs and the Deskbar do. The screendump has the
+            # arrow and the picture leaves it out, a few points at most.
+            pw, ph, at = SA.read_png(s.get(shot.split()[1].rstrip(",")))
+            points = [(x, y) for y in range(wy, wy + wh, 9) for x in range(wx, wx + ww, 9)]
+            differ = sum(1 for x, y in points
+                         if at(x, y) != tuple(before[(y * dw + x) * 3:(y * dw + x) * 3 + 3]))
+            said["super_b_differ"] = differ
+            check((pw, ph) == (dw, dh) and differ <= 6,
+                  "Super+B's picture is not the screen before the key: %d of %d points in "
+                  "Backlog's window differ" % (differ, len(points)))
+            # The same comparison against the screen with the sheet open must
+            # see the sheet: the check above could otherwise pass on anything.
+            time.sleep(1)
+            _, _, after = R.parse_ppm(guest.screendump())
+            seen_sheet = sum(1 for x, y in points
+                             if at(x, y) != tuple(after[(y * dw + x) * 3:(y * dw + x) * 3 + 3]))
+            said["super_b_sheet"] = seen_sheet
+            check(seen_sheet > 100, "the picture matched the screen with the sheet open too (%d points "
+                                    "differ), so the comparison sees nothing" % seen_sheet)
         s.close()
 
         # The gate's lines for a window that waits (`nowait.md`), for this one.
@@ -437,8 +474,9 @@ def main():
 
     print("PASS: backlog - %d items read on the worker, the first rows painted at %s of them in %s ms, "
           "the counts, Waiting for Me, a search, a conversation in order, a thumbnail on the screen, "
-          "an answer arriving by the folder's pulse, and a new item written in the sheet with a copied "
-          "picture and no log, its row there at the press" % (ITEMS, said.get("painted_at"), said.get("read_ms")))
+          "an answer arriving by the folder's pulse, a new item written in the sheet with a copied "
+          "picture and no log, its row there at the press, and Super+B handing the open window "
+          "the screen as it was" % (ITEMS, said.get("painted_at"), said.get("read_ms")))
     return 0
 
 

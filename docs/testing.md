@@ -50519,3 +50519,20 @@ which are not made; 15 is. The whole gate: 198 suites; `x86-photos` and
 `x86-bluetooth` failed once on a loaded Mac and passed alone, and
 `x86-film-load` as before. The text box is the kit's editor, monospace
 and unwrapped, until the kit has a wrapping one.
+
+## 18.1240 Backlog B5: Super+B (0.12.341)
+
+Super+B (`wm/keys.lua`) runs `screenshot --backlog`: the screen without
+the arrow, kept in `/Home/Captures` with no banner, then `backlog new
+PATH`. A Backlog started while one is open writes the path into the open
+window's `new` property and ends, as Chat does; the open window opens the
+sheet with the picture, or adds it to the sheet open. `x86-backlog` adds,
+with Backlog open: a screenshot taken, handed over, the sheet opened, no
+second Backlog window, and the picture equal to a screendump from before
+the key at every ninth point of Backlog's window (0 differ). The
+comparison's own control in the same run: against a screendump with the
+sheet open, 9,071 points differ. The first comparison over the whole
+screen failed on System Monitor's graphs, the Deskbar's new entry and the
+arrow, which move by themselves. The banner's Add to Backlog waits for
+Screenshot S5. The whole gate: 200 suites; `x86-updating` failed once
+and passed alone, and `x86-film-load` as before.

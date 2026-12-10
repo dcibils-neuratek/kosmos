@@ -1,3 +1,7 @@
+0.12.341  10 December 2026
+Backlog: Super B
+    Super B takes the screen as it is and opens a new Backlog item with it, in the Backlog window that is already open if there is one.
+
 0.12.340  10 December 2026
 Backlog: A new item
     New Item opens a sheet for a bug, a fix, a feature, a new app, an idea or a design, with what it is about, how soon, pictures and the log, and Add Item puts it in the list at once.
