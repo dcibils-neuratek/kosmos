@@ -138,6 +138,7 @@ print("BACKLOG MADE")
 ''' % ITEMS
 
 ANSWER = b"state: built\nversion: 0.12.999\n\nBuilt in 0.12.999.\n"
+PLANNED = b"state: planned\n\nOn the roadmap.\n"
 
 
 def png(width, height, rgb):
@@ -307,6 +308,10 @@ def main():
         check(b"report: answered #4" in out, "report answer was refused: %r" % out)
         check(wait("backlog: #4 now Built", m, 20) is not None,
               "the window did not change #4 to Built after report answer, with no press")
+        if not elsewhere:
+            check(b"report: the banner posted, Built in 0.12.999" in out, "report answer posted no banner: %r" % out)
+            check(wait("notifications: banner ", m, 20) is not None
+                  and "Claude answered #4" in guest.seen[m:], "the banner for #4 was not shown")
         recount = wait("backlog: counts ", m, 5)
         check(recount is not None and " waiting=3 " in recount,
               "after #4 was Built, Waiting for Me does not count three: %r" % recount)
@@ -410,6 +415,79 @@ def main():
                   "Throw Away did not close the sheet")
         listing = s.run("ls " + FOLDER).decode(errors="replace")
         check(("%d.md" % (new + 1)) not in listing, "a thrown-away item was written as #%d" % (new + 1))
+
+        # B7, answering back. `backlog N` hands the open window item N.
+        def show(n):
+            mark = len(guest.seen)
+            s.put(('fs.send("/Running/wm", { type = "launch", program = "backlog", args = "%d", '
+                   'wait = false })\n' % n).encode(), "/Temporary/show.lua")
+            s.run("/Temporary/show.lua")
+            check(wait("backlog: the open Backlog shows #%d" % n, mark, 20) is not None,
+                  "backlog %d did not hand the open window #%d" % (n, n))
+            return mark
+
+        def item(n):
+            return s.get("%s/%d.md" % (FOLDER, n)).decode(errors="replace")
+
+        s.put(PLANNED, "/Temporary/backlog-planned.md")
+
+        # A Question: a reply field, and Works not offered (the control).
+        m = show(2)
+        asked_line = wait("backlog: #2 a question, ", m, 15)
+        check(asked_line is not None, "the Question #2 shows no reply field")
+        check("backlog: #2 built," not in guest.seen[m:], "Works is offered on #2, which is not Built")
+        if asked_line:
+            click(*place(asked_line, "field"))
+            type_text("as a page in music")
+            guest.sendkey("ret")
+            check(wait("backlog: #2 replied", m, 15) is not None, "Return in the reply field wrote nothing")
+            check("as a page in music" in item(2), "the reply is not in 2.md: %r" % item(2)[-200:])
+
+        # Built: Works makes it Done.
+        m = show(4)
+        built = wait("backlog: #4 built, ", m, 15)
+        check(built is not None, "the Built #4 shows no Works")
+        if built:
+            time.sleep(0.5)
+            with open("build/backlog/built.ppm", "wb") as f_:
+                f_.write(guest.screendump())
+            click(*place(built, "Works"))
+            check(wait("backlog: #4 works, Done", m, 15) is not None, "Works wrote nothing")
+            check(re.search(r"## \d{4}-\d\d-\d\d \d\d:\d\d done", item(4)), "4.md has no Done note")
+
+        # Still Broken with a note, written while report answer writes the
+        # answers file: both kept, each by its own writer.
+        m = show(1)
+        built = wait("backlog: #1 built, ", m, 15)
+        check(built is not None, "the Built #1 shows no Still Broken")
+        if built:
+            click(*place(built, "Broken"))
+            sheet_ = wait("backlog: note sheet Still Broken on #1, ", m, 15)
+            check(sheet_ is not None, "Still Broken opened no sheet")
+            if sheet_:
+                click(*place(sheet_, "text"))
+                type_text("still over the arcs")
+                out = s.run("report answer 1 /Temporary/backlog-planned.md")
+                click(*place(sheet_, "Broken"))
+                check(wait("backlog: #1 still broken, Open again", m, 15) is not None,
+                      "Still Broken in the sheet wrote nothing")
+                check(b"report: answered #1" in out, "report answer 1 was refused: %r" % out)
+                check(re.search(r"open\nstill over the arcs", item(1)), "1.md lacks the note: %r" % item(1)[-200:])
+                check("On the roadmap." in s.get(FOLDER + "/1.answers.md").decode(errors="replace"),
+                      "1.answers.md lost the answer written beside the note")
+
+        # Under Do Not Disturb the banner is held and the row still changes.
+        s.put(b'use("/Kosmos/Libraries/prefs.lua").open("notifications", {}):set("dnd", true)\n',
+              "/Temporary/dnd.lua")
+        s.run("/Temporary/dnd.lua")
+        m = len(guest.seen)
+        out = s.run("report answer 5 /Temporary/backlog-planned.md")
+        check(b"report: the banner posted, Planned" in out, "report answer 5 posted no banner: %r" % out)
+        check(wait("backlog: #5 now Planned", m, 20) is not None, "#5's row did not change under Do Not Disturb")
+        check(wait("held, Do Not Disturb", m, 20) is not None, "the banner was not held under Do Not Disturb")
+        s.put(b'use("/Kosmos/Libraries/prefs.lua").open("notifications", {}):set("dnd", false)\n',
+              "/Temporary/dnd.lua")
+        s.run("/Temporary/dnd.lua")
 
         # B5, Super+B with Backlog open: the screen as it was, handed to
         # this window as a new item's picture, and no second window.
@@ -535,6 +613,9 @@ def main():
     finally:
         seen = guest.seen
         guest.close()
+        os.makedirs("build/backlog", exist_ok=True)
+        with open("build/backlog/serial.txt", "w") as f_:
+            f_.write(seen)
 
     print("backlog: %r" % said)
 

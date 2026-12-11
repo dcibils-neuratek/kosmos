@@ -158,7 +158,6 @@ local function system_store()
   return {
     read = function(path) return fs.read(path) end,
     write = function(path, text) return fs.write(path, text) end,
-    rename = function(from, to) return fs.send(from, { type = "rename", to = to }) end,
     list = function(path) return fs.list(path) end,
     size = function(path) return (fs.getattr(path) or {}).size end,
     mkdir = function(path)
@@ -184,13 +183,10 @@ end
 
 function Folder:path(name) return self.folder .. "/" .. name end
 
--- Written beside and renamed over, so a reader never sees half a file.
+-- A file written whole. The disk server takes a whole write as one step,
+-- so a reader sees the old file or the new one.
 function Folder:write(name, text)
-  local beside = self:path("." .. name .. ".new")
-  local ok, why = self.store.write(beside, text)
-
-  if not ok then return nil, why end
-  return self.store.rename(beside, self:path(name))
+  return self.store.write(self:path(name), text)
 end
 
 -- The item numbers in the folder, highest first.

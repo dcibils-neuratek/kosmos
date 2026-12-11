@@ -50683,3 +50683,26 @@ Done run if Done writes nothing.
 The whole gate for it: 199 of 201 suites passed; `x86-screenshot-app`
 passed alone, and `x86-film-load`, a timing check on sound under load,
 passed on its third run.
+
+## 18.1249 Backlog B7: answering back (0.12.350)
+
+`x86-backlog` gained the window's answers, each to an open Backlog that
+`backlog N` hands the item. #2, a Question: the reply field is offered and
+Works is not (the control), and Return writes the reply into `2.md`. #4,
+Built by `report answer` a moment before: Works writes a Done note. #1,
+Built: Still Broken opens its sheet; `report answer 1` writes a Planned
+answer while the sheet is open with words typed, then the sheet's Still
+Broken writes the note: `1.md` holds the note under `open` and
+`1.answers.md` the answer. `report answer` posts "Claude answered #4",
+shown as a banner; with Do Not Disturb on, `report answer 5` posts one
+that is held, and #5's row still turns Planned. The suite's controls,
+`--elsewhere` and `--with-log`, still fail as they must.
+
+Its first run failed with "could not write a note on #4: it is already
+there": the library wrote `.4.md.new` and renamed it over `4.md`, and
+`kfs_rename` refuses a taken name. So no note on an existing item, and no
+second answer, had been written on a disk since B1; `test_backlog`'s
+memory store replaced on rename and passed. Items are written in one
+request now. The second run found each row said only the first time an
+item was chosen, so earlier steps of the suite had used up #1's and
+#2's lines; the record is cleared on each choice.

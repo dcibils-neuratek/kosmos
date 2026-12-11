@@ -393,7 +393,7 @@ applications orchestrate*):
 | The window, sidebar, list, cards, sheets, ⋮, segments, dropdown, empty states | **`ui.lua`**, the Window Kit; menus by the window manager's `win:open_menu` | exists |
 | Reading and writing without the window waiting | **`window:ask`** and its worker (`nowait.md`) | exists |
 | Being told the folder changed | **`window:watch_folder`**, on `diskfs`'s folder watches (`pulses.md` P4) | exists |
-| Items: parse, format, number, state, list, write beside and rename | **the Backlog library**, `user/lib/backlog.lua` | **new**, Lua |
+| Items: parse, format, number, state, list, write | **the Backlog library**, `user/lib/backlog.lua` | **new**, Lua |
 | `report` at the prompt and over Telnet | `user/bin/programs/report.lua`, on the library | **new**, Lua |
 | The window | `user/bin/apps/backlog.lua` | **new**, Lua |
 | The icon | Kosmos's own set, `assets/icons/`, drawn as `tools/appicons.py` draws them | **new**: `backlog.png`, 16, 32, 64 |
@@ -459,7 +459,7 @@ at all.
 3. On the window's worker: the PNG decoded (`pictures.from`, C) and
    scaled to a thumbnail (`gfx.stretch`); the frame is filled when it
    arrives. The window's own thread has already taken the first key.
-4. Add: on the worker, `12.md` written beside and renamed, the picture
+4. Add: on the worker, `12.md` written in one request, the picture
    copied, the log written. The sheet closes at the press; the row is in
    the list from what the window already knows, and the pulse confirms
    it.
@@ -563,7 +563,7 @@ Built then Still Broken, one with a key the library does not know.
 - **B1 - the Backlog library.** `user/lib/backlog.lua`: `parse` and
   `format` for an item and its answers, `state` (the newest of both sides),
   `next_number`, `list` (headers of every item, by name, size and time),
-  `write` (beside, then renamed), `answer` (checks, then appends). Held on
+  `write` (in one request, which the disk server takes as one step), `answer` (checks, then appends). Held on
   the Mac by `tools/test_backlog.lua` against the fixtures, with
   `build/host/lua` as `test_launchwhy.lua` is held. *Controls*: an answer
   with the state `finished` is refused with a sentence and the file is
@@ -640,6 +640,17 @@ Built then Still Broken, one with a key the library does not know.
   while `report answer` writes the answers file leaves both intact (two
   files, two writers); under Do Not Disturb the banner is held and the
   row still changes.
+  *Built in 0.12.350*: under the conversation, Still Broken and Works on
+  a Built item and a reply field on a Question, as the page draws them;
+  Add Note in the menu. Still Broken and Add Note open a sheet for the
+  words. `report answer` posts "Claude answered #N" with Open Item, which
+  runs `backlog N`, and an open Backlog shows the item: a banner's press
+  opens a file with its type's opener, which for `N.md` is Text Editor.
+  Building it found that no note had ever been written over an existing
+  item on the disk: the library wrote beside and renamed over, and `kfs`
+  refuses a rename onto a taken name. The Mac test's memory store
+  replaced on rename, so it never showed. Items are now written in one
+  request, which `diskfs` takes as one step. `testing.md` 18.1249.
 
 ### After
 

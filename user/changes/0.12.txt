@@ -1,3 +1,7 @@
+0.12.350  10 December 2026
+Backlog: answering back
+    A Built item has Works and Still Broken under its conversation, and a Question has a field to reply. Add Note is in the menu. When Claude answers, a banner says so, with Open Item.
+
 0.12.349  10 December 2026
 Screenshot: Mark Up
     The thumbnail's Mark Up opens the capture in Photo Viewer to draw a box, an arrow or a line on it, or hide a part. Done saves it over the file. Photo Viewer has Mark Up in its header and menu for any PNG.

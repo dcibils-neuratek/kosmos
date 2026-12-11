@@ -39,7 +39,6 @@ local files, clock = {}, "2026-12-10 14:32"
 local store = {
   read = function(p) return files[p] end,
   write = function(p, t) files[p] = t return true end,
-  rename = function(a, b) files[b], files[a] = files[a], nil return true end,
   list = function(dir)
     local out = {}
     for p in pairs(files) do
@@ -70,7 +69,6 @@ clock = "2026-12-10 15:00"
 check(b:add{ kind = "idea", title = "A second item" } == 2, "the second item was not number 2")
 check(b:add{ kind = "chore", title = "No such kind" } == nil, "a kind the library does not know was taken")
 check(b:add{ kind = "bug", title = "  " } == nil, "an item with no title was taken")
-check(files["/Home/Backlog/.1.md.new"] == nil, "a file written beside was left behind")
 
 local item = b:read(1)
 check(item.head.kind == "bug" and item.head.soon == "now" and item.head.state == "new",

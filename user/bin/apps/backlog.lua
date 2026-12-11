@@ -133,6 +133,12 @@ return { head = item.head, body = item.body, notes = item.notes, log_lines = lin
          answers = answers and { head = answers.head, notes = answers.notes } or nil }
 ]]
 
+-- A note of Diego's: a reply, Works, Still Broken or a note added.
+local NOTE = [[
+local a = ...
+return use(a.lib).open(a.folder):note(a.number, a.text, a.state)
+]]
+
 local WITHDRAW = [[
 local a = ...
 return use(a.lib).open(a.folder):note(a.number, "", "withdrawn")
@@ -308,6 +314,16 @@ if new_picture and fs.getattr("/Running/Backlog") then
   end
 end
 
+-- `backlog N`, from a banner's Open Item: an open Backlog shows it.
+if wanted and fs.getattr("/Running/Backlog") then
+  local ok, told = pcall(fs.write, "/Running/Backlog/show", tostring(wanted))
+
+  if ok and told then
+    print(("backlog: the open Backlog shows #%d"):format(wanted))
+    return
+  end
+end
+
 local function dark()
   local w = theme.window or 0
 
@@ -403,12 +419,15 @@ end
 --------------------------------------------------------------------------
 
 local take_picture           -- below: a picture into a new item's sheet
+local show_item              -- below: item N chosen, under All
 
 local win, err = ui.window{ title = "Backlog", w = W, h = H, x = 100, y = 60, header = true,
   drops = true,
   properties = {
     -- A picture's path: a new item with it. What a second Backlog hands this one.
     new = { get = function() return "" end, set = function(v) take_picture(v) end },
+    -- An item's number: chosen, under All. What `backlog N` hands this one.
+    show = { get = function() return "" end, set = function(v) return show_item(tonumber(v)) end },
   } }
 
 if not win then
@@ -706,8 +725,75 @@ local function draw_facts(g, t, x, y, w)
   return y + h
 end
 
+--
+-- **Answering back** (B7): under the conversation, Still Broken and Works
+-- on a Built item, a reply field on a Question. Real controls, placed
+-- each time the pane is drawn.
+--
+local ACT_H = 50
+local act = {
+  works = ui.button{ x = 0, y = 0, text = "Works", icon = "check", go = true },
+  broken = ui.button{ x = 0, y = 0, text = "Still Broken", icon = "undo" },
+  reply = ui.field{ x = 0, y = 0, w = 200, text = "", hint = "Reply to Claude", name = "Reply" },
+  send = ui.button{ x = 0, y = 0, text = "Reply", go = true },
+}
+local act_said = {}
+
+for _, k in ipairs{ "works", "broken", "send" } do act[k]:fit() end
+for _, k in ipairs{ "works", "broken", "reply", "send" } do
+  act[k].hidden = true
+  pane:add(act[k])
+end
+
+-- What can be answered on item `e` now: "built", "question" or nil.
+local function act_for(e)
+  return e and (e.state == "built" or e.state == "question") and e.state or nil
+end
+
+local function centre(v)
+  local x, y = v:in_window()
+
+  return ("%d,%d"):format(x + v.w // 2, y + v.h // 2)
+end
+
+-- The row's controls placed in a row at `y`, from `x` to `x + w`.
+local function place_act(g, t, kind, x, y, w)
+  local small = ui.type("small")
+  local cy = y + (ACT_H - 28) // 2
+
+  g:fill(x + 1, y, w - 2, 1, theme.line_soft)
+
+  if kind == "built" then
+    local version = t.answers and t.answers.head.version
+    local running = (sys.build() or {}).version
+    local hint = version and version ~= running and ("Update to %s and check it."):format(version)
+                 or "Check it in this build."
+
+    g:text(x + 14, y + (ACT_H - gfx.height(small)) // 2, hint, theme.text_dim, nil, small)
+    act.works.x, act.works.y = x + w - 14 - act.works.w, cy
+    act.broken.x, act.broken.y = act.works.x - 8 - act.broken.w, cy
+  else
+    act.send.x, act.send.y = x + w - 14 - act.send.w, cy
+    act.reply.x, act.reply.y, act.reply.w = x + 14, cy, act.send.x - 8 - (x + 14)
+  end
+
+  act.works.hidden, act.broken.hidden = kind ~= "built", kind ~= "built"
+  act.reply.hidden, act.send.hidden = kind ~= "question", kind ~= "question"
+
+  local key = kind .. " " .. t.number
+
+  if not act_said[key] then
+    act_said[key] = true
+    if kind == "built" then
+      print(("backlog: #%d built, Works %s, Still Broken %s"):format(t.number, centre(act.works), centre(act.broken)))
+    else
+      print(("backlog: #%d a question, Reply field %s, Reply %s"):format(t.number, centre(act.reply), centre(act.send)))
+    end
+  end
+end
+
 -- The conversation: each note with who wrote it, when, and its state.
-local function draw_talk(g, t, x, y, w)
+local function draw_talk(g, t, x, y, w, kind)
   local small = ui.type("small")
   local talk = conversation(t)
 
@@ -724,7 +810,7 @@ local function draw_talk(g, t, x, y, w)
     h = h + bh
   end
 
-  card(g, x, y, w, h + 4)
+  card(g, x, y, w, h + 4 + (kind and ACT_H or 0))
   g:text(x + 14, y + 10, "Conversation", theme.text_dim, nil, small)
 
   local by = y + 10 + gfx.height(small) + 4
@@ -757,6 +843,11 @@ local function draw_talk(g, t, x, y, w)
     by = by + b.h
   end
 
+  if kind then
+    place_act(g, t, kind, x, y + h + 4, w)
+    return y + h + 4 + ACT_H
+  end
+
   return y + h + 4
 end
 
@@ -774,6 +865,9 @@ function pane:draw(g)
   g:fill(0, 0, 1, self.h, theme.line_soft)
 
   local e = chosen and items[chosen]
+  local kind = full and e and full.number == e.number and act_for(e)
+
+  for _, v in pairs(act) do v.hidden = true end
 
   if not e then return end
 
@@ -783,7 +877,7 @@ function pane:draw(g)
   if full and full.number == e.number then
     y = draw_writing(g, full, x, y, w)
     y = draw_facts(g, full, x, y + 12, w)
-    y = draw_talk(g, full, x, y + 12, w)
+    y = draw_talk(g, full, x, y + 12, w, kind)
   end
 
   self.extent = y + 18 + self.scroll
@@ -928,13 +1022,8 @@ local function since()
   return n > 0 and ("%d answered since you looked"):format(n) or ""
 end
 
-local function choose(n)
-  if n == chosen then return end
-
-  chosen, full, pane.scroll = n, nil, 0
-  win.dirty = true
-  if not n then return end
-
+-- Item `n` read whole for the pane.
+local function load_full(n)
   ask(READ, { number = n }, function(t)
     if chosen ~= n or not t then return end
 
@@ -943,6 +1032,16 @@ local function choose(n)
     print(("backlog: showing #%d, %d in the conversation"):format(n, #conversation(t)))
     win.dirty = true
   end, "read #" .. n)
+end
+
+local function choose(n)
+  if n == chosen then return end
+
+  chosen, full, pane.scroll = n, nil, 0
+  act.reply.text = ""
+  act_said = {}
+  win.dirty = true
+  if n then load_full(n) end
 end
 
 -- The list again from what is known: filtered, sorted, the choice kept.
@@ -1090,6 +1189,93 @@ local function withdraw()
     if not ok then print("backlog: could not withdraw #" .. e.number .. ": " .. tostring(why)) end
   end, "withdraw")
 end
+
+-- A note of Diego's on item `e`, with a state or none. The row changes at
+-- once; the pane is read again once it is written.
+local function write_note(e, text, state, how)
+  if state then e.state = state end
+  refresh()
+  ask(NOTE, { number = e.number, text = text, state = state }, function(ok, why)
+    if ok then
+      print(("backlog: #%d %s"):format(e.number, how))
+      load_full(e.number)
+    else
+      print(("backlog: could not write a note on #%d: %s"):format(e.number, tostring(why)))
+    end
+  end, "note")
+end
+
+local noting = nil                -- the note sheet, while it is open
+
+local function close_note()
+  if not noting then return end
+  noting:close()
+  noting = nil
+  win:focus_on(list)
+  win.dirty = true
+end
+
+-- Still Broken or Add Note: a sheet with the words, written as a note.
+local function note_sheet(spec)
+  local e = chosen and items[chosen]
+
+  if noting or not e then return end
+
+  local s = ui.sheet{ title = spec.title, sub = spec.sub, w = 520 }
+  local text = docview.new(ui, { x = 18, y = 0, w = 520 - 36, h = 120, text = "", wrap = true, column = 1000,
+                                 takes_tab = false, ground = theme.sunken, pad_x = 8, pad_y = 6 })
+
+  s:top(70)
+  text.y = 70
+  s:put(text)
+  s:top(70 + 120 + 8)
+  s:foot{ { spec.go, function()
+            local words = text:content()
+
+            close_note()
+            write_note(e, words, spec.state, spec.how)
+          end, true },
+          { "Cancel", function() close_note() print("backlog: note cancelled") end } }
+  noting = s
+  win:add(s)
+  win:focus_on(text)
+
+  local at = {}
+
+  for _, b in ipairs(s.panel.children or {}) do
+    if b.text == spec.go or b.text == "Cancel" then at[#at + 1] = b.text .. " " .. centre(b) end
+  end
+
+  print(("backlog: note sheet %s on #%d, text %s, %s"):format(spec.title, e.number, centre(text),
+        table.concat(at, ", ")))
+end
+
+local function add_note()
+  note_sheet{ title = "Add Note", go = "Add", how = "a note added" }
+end
+
+act.works.on_click = function()
+  local e = chosen and items[chosen]
+
+  if e and e.state == "built" then write_note(e, "", "done", "works, Done") end
+end
+
+act.broken.on_click = function()
+  note_sheet{ title = "Still Broken", sub = "What is still wrong. The item opens again.",
+              go = "Still Broken", state = "open", how = "still broken, Open again" }
+end
+
+local function send_reply()
+  local e = chosen and items[chosen]
+  local words = act.reply.text
+
+  if not (e and e.state == "question" and words:find("%S")) then return end
+  act.reply.text = ""
+  write_note(e, words, nil, "replied")
+end
+
+act.send.on_click = send_reply
+act.reply.on_enter = send_reply
 
 local function to_trash()
   local n = chosen
@@ -1433,6 +1619,15 @@ local function add(after)
 end
 
 -- A picture for a new item: the sheet opened with it, or added to the one open.
+show_item = function(n)
+  if not (n and items[n]) then return false end
+
+  set_choice("all")
+  choose(n)
+  refresh()
+  return true
+end
+
 take_picture = function(path)
   path = tostring(path or "")
   if path == "" then return end
@@ -1753,8 +1948,8 @@ local function add_picture()
 end
 
 --
--- The three dots: every command. Edit, Add Note and the chosen item's Add
--- Picture are dimmed until the sheets that do them arrive (B7).
+-- The three dots: every command. Edit and the chosen item's Add Picture
+-- are dimmed until the sheets that do them arrive.
 --
 function dots_items()
   local e = chosen and items[chosen]
@@ -1765,7 +1960,7 @@ function dots_items()
     { tile = true, text = "Add Picture", line = "pictures", on_choose = add_picture },
     { heading = true, text = "Item" },
     { text = "Edit\u{2026}", line = "compose", hint = "Return", disabled = true },
-    { text = "Add Note\u{2026}", line = "comment", disabled = true },
+    { text = "Add Note\u{2026}", line = "comment", disabled = none, on_choose = add_note },
     { text = "Add Picture\u{2026}", line = "pictures", disabled = true },
     { text = "Show in Tracker", line = "open", on_choose = show_in_tracker },
     { text = "Withdraw", line = "close", disabled = (none or closed(e)) or nil, on_choose = withdraw },
@@ -1809,6 +2004,11 @@ function win:on_key(c)
   if marking then
     marking:key(c)
     return true
+  end
+
+  if noting then
+    if c == 27 then close_note() print("backlog: note cancelled") return true end
+    return own
   end
 
   if confirm then
@@ -1905,11 +2105,7 @@ ask(START, nil, function(got, why)
           (sys.ticks() - started) * 1000 // counter_hz, painted_at or 0))
     said_counts()
 
-    if wanted and items[wanted] then
-      set_choice("all")
-      choose(wanted)
-      refresh()
-    end
+    if wanted then show_item(wanted) end
 
     local ok, no = win:watch_folder(FOLDER, folder_changed)
 

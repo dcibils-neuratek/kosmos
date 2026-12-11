@@ -79,6 +79,20 @@ elseif verb == "answer" and tonumber(words[2]) and words[3] then
   end
 
   print(ok and ("report: answered #%s"):format(words[2]) or ("report: refused: " .. tostring(why)))
+
+  -- Told in a banner, which Do Not Disturb holds as any other.
+  if ok then
+    local n = tonumber(words[2])
+    local _, answers = b:read(n)
+    local last = answers and answers.notes[#answers.notes] or {}
+    local version = answers and answers.head.version
+    local said = backlog.STATE_NAMES[last.state or ""] or "Answered"
+
+    if last.state == "built" and version then said = said .. " in " .. version end
+    use("/Kosmos/Libraries/notify.lua").post{ title = ("Claude answered #%d"):format(n), body = said,
+                                              actions = { { "Open Item", "backlog " .. n } } }
+    print(("report: the banner posted, %s"):format(said))
+  end
 else
   usage()
 end
