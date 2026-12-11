@@ -1,0 +1,183 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  The Android application, and what it stands on, as one picture: the
+  application on top, the sandbox screen kit moved out of the Linux window,
+  the new Android library, the files it exchanges with the guest, the
+  servers, what runs inside the sandbox, and Nebula. Two paths drawn: a
+  frame (A) and an APK installed (B). Drawn on 11 December 2026, before any
+  of it is built; `docs/androidapp.md` is the argument and
+  `docs/androidapp.html` the window.
+
+  Rendered to docs/androidapp-architecture.png by headless Chrome at twice
+  its size, as docs/stack.png is:
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+      --disable-gpu --screenshot=docs/androidapp-architecture.png \
+      --window-size=1400,H --hide-scrollbars --force-device-scale-factor=2 \
+      file:///Users/diego/Code/kosmos/docs/androidapp-architecture.html
+
+  where H is the page's height, which the script at the end puts in the
+  title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kosmos Android architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --file: #f4eefb; --file-line: #c9b3ea; --file-ink: #4b2a85;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --guest: #eef6f2; --guest-line: #a9d3be; --guest-ink: #1f5c43; --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --path-a: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 980px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .file { background: var(--file); border-color: var(--file-line); } .file h2 { color: var(--file-ink); } .file .box { border-color: var(--file-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .a { color: var(--path-a); font: 600 13px "Plex Mono", monospace; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+  .guest { background: #f1f1ee; border-color: #c9c6bd; } .guest h2 { color: #4d4a42; } .guest .box { border-color: #c9c6bd; }
+  .moved { border-color: #b4790f !important; box-shadow: 0 0 0 2px rgba(180,121,15,.15); }
+  .moved .tag { background: #b4790f; }
+</style>
+</head>
+<body>
+<h1>Android - what it stands on</h1>
+<p class="sub">Android's screen in a Kosmos window, and its applications as Kosmos launchers. The application is the thinnest layer: the screen and the input come from a sandbox screen kit moved out of the Linux window, installing and listing from a new Android library, and Android itself from Waydroid in a Linux sandbox the monitor already runs.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new</span>
+  <span><i style="border-color:#b4790f;background:#fff"></i>moved out of <code>linux.lua</code></span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--file-line);background:var(--file)"></i>files</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers</span>
+  <span><i style="border-color:#c9c6bd;background:#f1f1ee"></i>inside the sandbox</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="a">A</span><span>a frame drawn</span>
+  <span class="a">B</span><span>an APK installed</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Android - <code>android.lua</code></b><p>A canvas window: Android's screen under the header, Back, Home, Recent Applications, Install APK&#8230; and &#8942;; the setup, install and Applications sheets <span class="a">A5 B1</span></p></div>
+        <div class="box"><b>Linux</b><p>the screen kit's first user, its suites unchanged</p></div>
+        <div class="box"><b>Tracker, Deskbar, launcher pad</b><p>an <code>.apk</code> opened <span class="a">B1</span>; Android's launchers listed</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries (in the application's process)</h2>
+      <div class="row" style="grid-template-columns:repeat(3,1fr)">
+        <div class="box moved"><span class="tag">MOVED</span><b>sandboxscreen.lua</b><p>the screen region as a surface, blitted when its frame count moves <span class="a">A5</span>; its size following the window; keys and the pointer into the input ring; setup's stages and bars</p></div>
+        <div class="box new"><span class="tag">NEW</span><b>android.lua</b><p><code>apps()</code>, <code>install(path)</code>, <code>remove(pkg)</code>, <code>open(pkg)</code>, <code>peek(path)</code> - an APK read through <code>zip.lua</code> <span class="a">B2</span></p></div>
+        <div class="box"><b>sandboxes.lua</b><p>the sandbox's memory, disk, folders, network; start, stop, state</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:repeat(4,1fr);margin-top:10px">
+        <div class="box"><b>ui.lua</b><p>header, &#8942;, sheets, rows</p></div>
+        <div class="box"><b>deskbarmenu.lua</b><p>merges <code>/Home/Deskbar</code></p></div>
+        <div class="box"><b>filetypes.lua</b><p>a new type: <code>.apk</code></p></div>
+        <div class="box"><b>prefs.lua</b><p><code>android</code>: memory, startup</p></div>
+      </div>
+    </div>
+    <div class="layer file"><h2>Files</h2>
+      <div class="row" style="grid-template-columns:repeat(3,1fr)">
+        <div class="box new"><span class="tag">NEW</span><b>/Sandboxes/Android/control</b><p>a request a file, its answer beside it, shared read-write with the guest <span class="a">B3 B5</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>/Sandboxes/Android/apps</b><p>each application's name and icon, from Waydroid <span class="a">B5</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>/Home/Deskbar/Android</b><p>a launcher per application, written by <code>android.lua</code> <span class="a">B6</span></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:repeat(2,1fr);margin-top:10px">
+        <div class="box"><b>/Sandboxes/android.img</b><p>Android's own disk: Alpine, Waydroid, its data</p></div>
+        <div class="box"><b>/Home/Downloads</b><p>Android's Download folder, both ways</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers</h2>
+      <div class="row" style="grid-template-columns:repeat(3,1fr)">
+        <div class="box"><b>vmm, the monitor</b><p>virtio-gpu into the screen region <span class="a">A3 A4</span>; virtio-input from the ring; folders, disk, network</p></div>
+        <div class="box"><b>window manager</b><p>composes the window; <code>launch</code> from a launcher</p></div>
+        <div class="box"><b>diskfs</b><p><code>/Sandboxes</code>, <code>/Home</code></p></div>
+      </div>
+    </div>
+    <div class="layer guest"><h2>Inside the sandbox (Alpine, the lts kernel)</h2>
+      <div class="row" style="grid-template-columns:repeat(3,1fr)">
+        <div class="box"><b>Waydroid and LXC</b><p>Android 13 in a container, binder from the kernel, the <code>arm64_only</code> images</p></div>
+        <div class="box"><b>SwiftShader, cage</b><p>Android drawn in software <span class="a">A1</span>, handed to virtio-gpu by <code>cage</code> <span class="a">A2</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>the agent, in <code>android.sh</code></b><p>looks in <code>control</code> every 200 ms; <code>waydroid app install</code>, remove, launch, list <span class="a">B4</span></p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr"><div class="box"><b>threads, address spaces, IPC, capabilities, EL2</b><p>the guest at EL1 under Nebula's hypervisor; the screen region shared between the monitor and the window</p></div></div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>A - a frame drawn</h3>
+      <ol>
+        <li><b>A1</b> An Android application draws; SwiftShader renders it in the guest.</li>
+        <li><b>A2</b> <code>cage</code> hands the frame to virtio-gpu.</li>
+        <li><b>A3</b> The monitor lays it into the screen region as Kosmos's pixels.</li>
+        <li><b>A4</b> It counts the frame in the region's header.</li>
+        <li><b>A5</b> The window sees the count move on its own clock and blits.</li>
+      </ol>
+      <p style="font-size:13px;color:var(--dim);margin-top:6px">Linux's path exactly. What is slow on it is SwiftShader on one processor (A4, A5, A9 in <code>android.md</code>); nothing the application adds is on it.</p>
+    </div>
+    <div class="card"><h3>B - an APK installed</h3>
+      <ol>
+        <li><b>B1</b> An <code>.apk</code> opened in Tracker, or Install APK&#8230;</li>
+        <li><b>B2</b> <code>peek</code> reads its name, version and icon for the sheet.</li>
+        <li><b>B3</b> Install writes a request file in <code>control</code>.</li>
+        <li><b>B4</b> The agent runs <code>waydroid app install</code>.</li>
+        <li><b>B5</b> It writes the answer, the name and the icon.</li>
+        <li><b>B6</b> <code>android.lua</code> writes the launcher; the menu has it.</li>
+      </ol>
+    </div>
+    <div class="card"><h3>What crosses where</h3>
+      <table>
+        <tr><td>Android's frames</td><td>the screen region, a count in its header</td></tr>
+        <tr><td>Keys, the pointer</td><td>the ring in the region's first page</td></tr>
+        <tr><td>Install, remove, open, list</td><td>small files in <code>control</code>, when a person asks</td></tr>
+        <tr><td>Names and icons</td><td>files in <code>apps</code></td></tr>
+        <tr><td>Files</td><td><code>/Home/Downloads</code>, shared</td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>C or Lua</h3>
+      <table>
+        <tr><td>Window, kits, library</td><td>Lua: requests and sheets, a few hundred bytes when a person acts</td></tr>
+        <tr><td>Pixels</td><td>the kit's blit and SwiftShader, already C</td></tr>
+        <tr><td>The monitor</td><td>C, as it is</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+<script>document.title = document.title + " - " + document.body.scrollHeight;</script>
+</body>
+</html>

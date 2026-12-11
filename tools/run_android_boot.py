@@ -3,7 +3,7 @@
 """Android booted in a sandbox, no screen asked of it: Android's A2
 (`docs/android.md`).
 
-The ARM machine at EL2, 4 GB, with Android's sandbox image on its `/Home`
+The ARM machine at EL2, 7 GB, with Android's sandbox image on its `/Home`
 - Alpine's `lts` kernel, for binder, and LineageOS 20's system and vendor
 images held to the sums Waydroid publishes (`tools/android_suite.py`) - and
 Alpine's packages served from this Mac. The Linux window opened on Android's

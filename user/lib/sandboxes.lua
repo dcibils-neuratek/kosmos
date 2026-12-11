@@ -395,7 +395,9 @@ function sandboxes.start(s)
   local token = ("kosmos-end-%x"):format(sys.ticks() % 0x7fffffff)
   -- `quiet` and no `earlycon`: a sandbox's console is its command's, and
   -- the kernel's boot is in it only when the kernel has something to say.
-  local line = (x86 and "console=ttyS0" or "console=ttyAMA0") .. " quiet panic=-1 kosmos.name=" .. s.name
+  -- `psi=1`: Alpine's kernels build memory pressure in but leave it off,
+  -- and Android's low-memory killer stops without it.
+  local line = (x86 and "console=ttyS0" or "console=ttyAMA0") .. " quiet panic=-1 psi=1 kosmos.name=" .. s.name
 
   if s.command and s.command ~= "" then
     line = line .. " kosmos.run=" .. hex(s.command) .. " kosmos.end=" .. token

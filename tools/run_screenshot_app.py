@@ -151,11 +151,14 @@ def main():
                        if at_pic(x, y) != at_screen(x0 + x, y0 + y)
                        and not any(abs(x - hx) <= 4 and abs(y - hy) <= 4 for hx, hy in skip))
 
+        # Inside Tracker, which stays still: Log scrolls as the capture is
+        # launched and System Monitor redraws, so a region over either can
+        # differ from the screen a moment before.
         _, _, before = R.pixel_reader(guest.screendump())
-        rw, rh, given = shoot(s, "region 100 80 640 400")
-        check((rw, rh) == (640, 400), "region 100 80 640 400 saved %dx%d" % (rw, rh))
+        rw, rh, given = shoot(s, "region 200 620 640 400")
+        check((rw, rh) == (640, 400), "region 200 620 640 400 saved %dx%d" % (rw, rh))
         if (rw, rh) == (640, 400):
-            n = crop_equal(given, before, 100, 80, rw, rh)
+            n = crop_equal(given, before, 200, 620, rw, rh)
             said["given_differ"] = n
             check(n == 0, "the given region differs from the screen there at %d points" % n)
 

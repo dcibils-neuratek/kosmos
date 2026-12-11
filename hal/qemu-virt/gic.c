@@ -19,6 +19,7 @@
 
 #include <stdint.h>
 
+#include "hyp.h"
 #include "mmio.h"
 #include "hal.h"
 #include "percpu.h"
@@ -259,6 +260,11 @@ void hal_irq_init_here(void)
     /* And finally let Group 1 interrupts reach this core. */
     __asm__ volatile("msr icc_igrpen1_el1, %0" : : "r"((uint64_t)1));
     __asm__ volatile("isb" ::: "memory");
+
+    /* EL2, where Nebula has it, gives guests the virtual interface. */
+    if (hyp_present()) {
+        hyp_call(HYP_GIC_ON);
+    }
 
     /*
      * Say who this core is, so another one can address it, and open the door

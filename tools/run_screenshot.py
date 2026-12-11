@@ -225,7 +225,8 @@ def device(image, kind):
 def virtualize(memory="1G"):
     """The ARM machine started at EL2, with the processor's virtualization on
     and room for a guest beside it (`docs/virtualization.md`): a sandbox's
-    harness, before its `Guest` is made."""
+    harness, before its `Guest` is made. With KOSMOS_HVF=1 it runs on this
+    Mac's own cores, which give a guest EL2 on M3 and later."""
     global QEMU_ARGS
     args = []
 
@@ -234,6 +235,9 @@ def virtualize(memory="1G"):
             a = "virt,gic-version=3,virtualization=on"
         elif a == "512M":
             a = memory
+        elif a == "cortex-a72" and _HVF:
+            args[-1:] = ["-accel", "hvf", "-cpu"]
+            a = "host"
         args.append(a)
 
     QEMU_ARGS = args
@@ -257,6 +261,7 @@ def extra_args(image, more):
 # places.
 #
 _VIRTIO_GPU = os.environ.get("KOSMOS_GPU") == "virtio"
+_HVF = os.environ.get("KOSMOS_HVF") == "1"
 
 #
 # The devices, per board, and they are the same devices.
@@ -516,7 +521,7 @@ class Guest:
                  "-serial", "stdio",
                  "-kernel", image],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL, bufsize=0,
+                stderr=open(os.path.join(self.dir, "stderr"), "wb"), bufsize=0,
             )
         except FileNotFoundError:
             raise Failure(f"{binary} not found. See docs/setup.md.")
@@ -573,6 +578,9 @@ class Guest:
         # under a gate's load it did (`testing.md` 18.294). An incremental
         # decoder keeps the first half until the second arrives.
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        # KOSMOS_LIVE=<file>: a copy of the serial line as it arrives.
+        live = os.environ.get("KOSMOS_LIVE")
+        live = open(live, "ab", buffering=0) if live else None
 
         while True:
             try:
@@ -588,6 +596,9 @@ class Guest:
                 if not chunk:
                     return
 
+                if live:
+                    live.write(chunk)
+
                 with self._lock:
                     self.seen += decoder.decode(chunk)
             except (BlockingIOError, OSError, ValueError):
@@ -602,6 +613,15 @@ class Guest:
         """
         return
 
+    def said_on_exit(self):
+        """QEMU's last lines on stderr, for a failure that says why it quit."""
+        try:
+            with open(os.path.join(self.dir, "stderr"), "rb") as f:
+                said = f.read()[-600:].decode(errors="replace").strip()
+        except OSError:
+            return ""
+        return " QEMU said: " + said if said else ""
+
     def wait_for(self, text, what, since=0):
         """Until `text` is in `seen`, at `since` or after it."""
         deadline = time.monotonic() + self.timeout
@@ -611,7 +631,7 @@ class Guest:
             if self.seen.find(text, since) >= 0:
                 return
             if self.proc.poll() is not None:
-                raise Failure(f"QEMU exited before {what}.")
+                raise Failure(f"QEMU exited before {what}.{self.said_on_exit()}")
             # A look every hundredth of a second, not a spin: `_drain` reads
             # all along, and a loop that never sleeps holds the interpreter's
             # lock from every other thread a suite runs - `run_vpn.py`'s
@@ -644,7 +664,7 @@ class Guest:
                 return self.seen[at + len(text):].split("\n", 1)[0].strip()
 
             if self.proc.poll() is not None:
-                raise Failure(f"QEMU exited before {what}.")
+                raise Failure(f"QEMU exited before {what}.{self.said_on_exit()}")
 
             time.sleep(0.05)
 

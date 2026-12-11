@@ -42,6 +42,7 @@ _Static_assert(offsetof(struct hyp_vcpu, lr) == HYP_OFF_LR, "hyp.h");
 _Static_assert(offsetof(struct hyp_vcpu, vmcr) == HYP_OFF_VMCR, "hyp.h");
 _Static_assert(offsetof(struct hyp_vcpu, cntv_ctl) == HYP_OFF_CNTV_CTL, "hyp.h");
 _Static_assert(offsetof(struct hyp_vcpu, cntv_cval) == HYP_OFF_CNTV_CVAL, "hyp.h");
+_Static_assert(offsetof(struct hyp_vcpu, keys) == HYP_OFF_KEYS, "hyp.h");
 _Static_assert(sizeof(struct hyp_vcpu) == HYP_VCPU_BYTES, "hyp.h");
 _Static_assert(HYP_CSSELR == 22, "hyp.S saves 23 registers");
 
@@ -138,6 +139,24 @@ static uint64_t *below(uint64_t *table, unsigned index, bool make)
     return next;
 }
 
+/*
+ * Cleans and invalidates [start, start + bytes) to the point of coherency.
+ * EL2 runs with its translation off and a guest may start with its own off,
+ * so both read memory beneath the kernel's caches.
+ */
+static void to_memory(const void *start, unsigned long bytes)
+{
+    uintptr_t at = (uintptr_t)start & ~(uintptr_t)63;
+    uintptr_t end = (uintptr_t)start + bytes;
+
+    for (; at < end; at += 64) {
+        __asm__ volatile("dc civac, %0" :: "r"(at) : "memory");
+    }
+
+    __asm__ volatile("dsb ish" ::: "memory");
+}
+
+/* Maps a page into a guest, its contents put in memory first. */
 bool stage2_map(uint64_t *root, uint64_t ipa, uintptr_t pa)
 {
     uint64_t *l2, *l3;
@@ -151,6 +170,7 @@ bool stage2_map(uint64_t *root, uint64_t ipa, uintptr_t pa)
         return false;
     }
 
+    to_memory(phys_to_virt(pa), PAGE_SIZE);
     l3[(ipa >> 12) & 511] = (pa & S2_ADDR) | S2_AF | S2_INNER | S2_RW
                             | S2_NORMAL_WB | S2_PAGE | S2_VALID;
     return true;
@@ -324,7 +344,9 @@ long arch_vcpu_run(void *state, struct vcpu_regs *io)
 
     daif = cpu_interrupts_save();
     fp_lend(fp);
+    to_memory(v, sizeof(*v));           /* EL2 reads it uncached */
     why = hyp_run(v);
+    to_memory(v, sizeof(*v));           /* and wrote it so */
     fp_take_back(fp);
     cpu_interrupts_restore(daif);
 

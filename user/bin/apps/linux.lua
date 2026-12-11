@@ -682,9 +682,13 @@ while win.running do
   if id and sys.ticks() - looked >= hz // 2 then
     looked = sys.ticks()
 
-    local text, next_at, r = sandboxes.read(s.name, heard)
-
-    if text and #text > 0 then
+    -- Read until nothing is waiting, so a burst is not left behind.
+    local text, next_at, r, got
+    for _ = 1, 32 do
+      text, next_at, r = sandboxes.read(s.name, heard)
+      heard = next_at or heard
+      if not text or #text == 0 then break end
+      got = true
       partial = partial .. text
 
       for line in partial:gmatch("([^\n]*)\n") do
@@ -696,9 +700,8 @@ while win.running do
       partial = partial:match("([^\n]*)$") or ""
     end
 
-    heard = next_at or heard
-
-    if not r or not r.running then
+    -- Ended: stopped only once its last lines have been read.
+    if (not r or not r.running) and not got then
       sandboxes.stop(s.name)
       id = nil
 

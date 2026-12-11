@@ -1,3 +1,7 @@
+0.12.352  11 December 2026
+Linux: Android gets further on Apple silicon
+    A Linux sandbox runs on a Mac's own cores under Apple's hypervisor, and its kernel reports memory pressure, which Android needs. The Linux window keeps a guest's last lines when it stops, so the reason is shown.
+
 0.12.351  10 December 2026
 Backlog: its own icon
     A clipboard holding a short list, two items ticked and one still open, in the Deskbar, the launcher pad and Tracker.

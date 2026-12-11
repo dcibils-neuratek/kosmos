@@ -23,7 +23,8 @@
  * (`fp.c`, `vcpu.c`). **Its interrupts** go through the GIC's virtual CPU
  * interface - the list registers and ICH_VMCR, below - and **its timer** is
  * the core's virtual one, the guest's while it runs and switched off while
- * the host does.
+ * the host does. **Its pointer authentication keys**, on a core that has
+ * them, are loaded as it enters and kept as it leaves; Nebula uses none.
  *
  * The offsets are written out because the assembly reads them; the static
  * assertions in `vcpu.c` hold the struct to them.
@@ -32,6 +33,7 @@
 /* What the kernel asks of EL2, in x0 of an `hvc #0`. */
 #define HYP_PING            0           /* answers HYP_PING_ANSWER */
 #define HYP_RUN             1           /* x1: a struct hyp_vcpu, physical */
+#define HYP_GIC_ON          2           /* this core's GICv3 interface works */
 #define HYP_PING_ANSWER     0x4b4f534d4f53ul    /* "KOSMOS" */
 #define HYP_UNKNOWN         ((unsigned long)-1)
 
@@ -71,7 +73,8 @@
 #define HYP_OFF_VMCR        (HYP_OFF_LR + 8 * HYP_LRS)              /* 848 */
 #define HYP_OFF_CNTV_CTL    (HYP_OFF_VMCR + 8)
 #define HYP_OFF_CNTV_CVAL   (HYP_OFF_CNTV_CTL + 8)
-#define HYP_VCPU_BYTES      (HYP_OFF_CNTV_CVAL + 16)                /* 880, with a pad */
+#define HYP_OFF_KEYS        (HYP_OFF_CNTV_CVAL + 8)                 /* 872: ten */
+#define HYP_VCPU_BYTES      (HYP_OFF_KEYS + 8 * 10 + 8)             /* 960, with a pad */
 
 /* How many cores the stub keeps a flag for - a byte each, for every index
  * there can be; `vcpu.c` holds it to `CPU_MAX`, which the assembly cannot
@@ -100,6 +103,7 @@ struct hyp_vcpu {
     uint64_t lr[HYP_LRS];               /* ICH_LR0-3_EL2, in and out */
     uint64_t vmcr;                      /* ICH_VMCR_EL2: its priority mask, groups on */
     uint64_t cntv_ctl, cntv_cval;       /* its virtual timer */
+    uint64_t keys[10];                  /* its pointer authentication keys */
     uint64_t pad;                       /* to the struct's 16-byte alignment */
 } __attribute__((aligned(16)));
 

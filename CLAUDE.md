@@ -162,6 +162,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - Threads in a process, written before they were built - steps 0 to 3 built, the rest in parts: `docs/threads.md`
 - LuaJIT, measured against Lua 5.4 for Diego to decide: `docs/luajit.md`
 - Android applications on Kosmos - Waydroid in the Linux sandbox, what it needs and what blocks it - agreed 29 November (route (a), Waydroid in a sandbox of its own), A1-A3 begun: `docs/android.md`
+- The Android application - Android's screen in a window, Install APK, Applications, a launcher per Android application, on a sandbox screen kit shared with Linux - its feature set and architecture, the window, the diagram - agreed 11 December 2026, AA1-AA5 as recommended, not built: `docs/androidapp.md`, `docs/androidapp.html`, `docs/androidapp-architecture.png`
 - Virtual machines and sandboxes - small operating systems for a task - explored for Diego to decide: `docs/virtualization.md`, drawn in `docs/sandboxes.html`; the Sandboxes application's feature set and architecture: `docs/sandboxes.md`, `docs/sandboxes-architecture.png`
 - The Scheduler redesigned and a game mode, investigated for Diego to decide: `docs/scheduler.md`, drawn in `docs/scheduler.html`
 - Xavier - an assistant answering in a window and aloud, on an LLM engine run here - agreed, X1 and X3 to X6 built, X2 under way: `docs/xavier.md`, drawn in `docs/xavier.html`, its architecture `docs/xavier-architecture.png`

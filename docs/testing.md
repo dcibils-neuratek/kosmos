@@ -50717,3 +50717,104 @@ and `user/desktops` and asks for the picture at 16, 32 and 64: 64 names,
 all there. Its control, `--absent`, declares a name nobody drew and must
 fail; with `16x16/backlog.png` moved away the check named `backlog.lua`
 and the missing file.
+
+## 18.1251 Android A1 and A2 under Apple's hypervisor (0.12.352)
+
+`arm-android-binder` (A1) had passed only under TCG. Run with
+`KOSMOS_HVF=1` on an M4, the machine is `-accel hvf -cpu host` with
+`virtualization=on`, so Nebula runs at EL2 on real cores and the Linux
+guest at EL1 beside it. Three faults stood in the way, and TCG forgives
+all three.
+
+**Pointer authentication.** The M4 has it and the guest kernel uses it.
+With HCR_EL2.API and APK clear, the guest's first `paciasp` trapped to
+EL2 as EC 0x09. Nebula now sets both bits when ISAR1 or ISAR2 says the
+processor has keys, and saves and loads the guest's ten key registers on
+every entry and exit (`hyp.S`, `HYP_OFF_KEYS`).
+
+**Caches.** EL2 runs with its own translation and caches off, so it
+reads memory directly while EL1 wrote the `hyp_vcpu` and the guest's
+pages through the cache. `arch_vcpu_run` cleans and invalidates the
+vcpu to the point of coherency before and after `hyp_run`, and
+`stage2_map` does the same for each page before mapping it.
+
+**The virtual interrupt interface.** Under hvf ID_AA64PFR0_EL1 reports
+no GIC system registers, although they work. Nebula read that field and
+never enabled ICH_HCR_EL2, so an interrupt sat in LR0 that the guest
+could never take, and the guest spun on one instruction: 20,000 exits
+in a row at the same PC, EC 0x07. The interrupt controller's driver now
+asks EL2 to turn the interface on (`HYP_GIC_ON`) once it has the
+interface working itself, so the answer comes from the GIC code and
+not from an ID register.
+
+With the three fixes A1 passes under hvf: 10 checks in 6.7 s, against
+minutes under TCG.
+
+The harness now keeps QEMU's stderr beside the serial log and quotes
+its end when QEMU exits early. A2's first three runs under hvf ended
+with "QEMU exited before reached a prompt" and an empty log; the disk
+was full, and nothing said so.
+
+**A2 under hvf: 6 of 7 checks.** The disk is made, Alpine and Waydroid
+installed, Linux started from the disk into `cage`, Waydroid pointed at
+the image's own Android, and its container service listening in 2 s.
+Android's own boot then failed in four ways, each found from what the
+guest said once the suite could hear it:
+
+- LXC would not start the container: Waydroid's session bind-mounts
+  PulseAudio's socket, `/run/xdg/pulse/native`, and no sound server runs
+  in the sandbox. An empty file stands in (`alpine.py`).
+- Android rebooted itself five seconds in: `boringssl_self_test32_vendor`
+  is 32-bit and `reboot_on_failure`, and an M-series core has no
+  AArch32. The images are the `arm64_only` builds now (`decisions.md`).
+- `lmkd` exited four times and init rebooted: Alpine's kernels build PSI
+  with `CONFIG_PSI_DEFAULT_DISABLED` and have no v1 memory cgroup, so
+  the low-memory killer had nothing to watch. Every sandbox's command
+  line carries `psi=1` (`sandboxes.lua`).
+- Open: `system_server` dies every five minutes, a SIGSEGV on its
+  `android.display` thread in `ActivityThread.acquireProvider`, and the
+  tombstones say "signal 0" with no address. The guest's FAR_EL1 and
+  ESR_EL1 are saved across a world switch, so that is not it. The same
+  run under TCG decides whether it is the real cores or the sandbox.
+
+Hearing it took four fixes to the harness and the window. The Linux
+window read the guest's console twice a second, a bounded amount each
+time, and stopped at the first poll that found the sandbox ended: the
+last lines, the reason among them, were dropped. It reads until nothing
+is waiting now, and once more after the end; a first attempt kept the
+read offset only when text came back, and the run stage, whose new ring
+starts at zero, said nothing at all until the offset was taken from
+every reply. `until` returns at once when the window says Linux
+stopped, where it had waited out 1,200 + 3,600 + 900 + 600 + 1,800
+seconds. The session prints Waydroid's log, LXC's and the kernel's last
+lines when it ends, the watcher prints Android's crash buffer and errors
+every five minutes and the kernel log when the container stops, with
+`printk_devkmsg=on` so init's lines are not rate-limited away. And the
+suite deletes its saved logs before copying new ones: a copy that
+failed left run 4's log in place, which read as the PulseAudio fix not
+working.
+
+The mirror also learned two of `apk`'s rules: install_if companions
+(the `-openrc` and `-pyc` packages, 19 of them) and the provider with
+the highest priority (`ifupdown-ng` for `ifupdown-any`), 149 packages
+where it had 128.
+
+**Space.** The disk filled during the first runs, and QEMU quit with an
+empty log. 21 GB of it was suites' scratch folders left by runs stopped
+from outside: `scratch.py` removes its folder at exit, and SIGTERM
+skipped the exit. It turns SIGTERM into an ordinary exit now (tested:
+gone after SIGTERM; the control, SIGKILL, leaves it), and `make tidy`
+removes a scratch folder left a day, beside old development sticks,
+`stick-home.img`, variants unbuilt for 30 days and loose logs older
+than 14 days (tested in a throwaway folder, with a fresh one kept).
+
+**The gate over it: 227 of 232 at once, and the rest alone but one.**
+`x86-queries`, `x86-mail-10`, `x86-folders` (a host port already taken)
+and `x86-display-4` passed on their own. `x86-screenshot-app` failed
+again: its region, 100,80 640x400, lies over Log View, which the desktop
+opens at login, and the capture's own launch scrolls it - three lines
+between the screen taken for comparison and the capture, 4,573 of the
+points sampled. It failed once at 0.12.348 the same way before passing,
+so the race is older than this change. The region is inside Tracker
+now, which nothing redraws, at 200,620.
+

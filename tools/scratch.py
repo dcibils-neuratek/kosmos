@@ -25,6 +25,7 @@ behind - and `gate.py` looks, after every run, and fails the run if it does.
 import atexit
 import os
 import shutil
+import signal
 import sys
 import tempfile
 import threading
@@ -43,6 +44,14 @@ def _remove_root():
         shutil.rmtree(_root, ignore_errors=True)
 
 
+def _exit_on_terminate():
+    """Turns SIGTERM into an ordinary exit, so the directory goes even when
+    a run is stopped from outside. Python's default leaves it behind."""
+    if (threading.current_thread() is threading.main_thread()
+            and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL):
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+
+
 def root():
     """This process's scratch directory, made on first use."""
     global _root
@@ -57,6 +66,7 @@ def root():
 
             _root = made
             atexit.register(_remove_root)
+            _exit_on_terminate()
 
     return _root
 
@@ -111,6 +121,11 @@ def made_in(name, where=None):
             return line[3:].strip()
 
     return None
+
+
+def temporary():
+    """The temporary directory every process's scratch is made in."""
+    return tempfile.gettempdir()
 
 
 def leftovers(where=None):

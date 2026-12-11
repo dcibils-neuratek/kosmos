@@ -3,19 +3,22 @@
 """Android's system and vendor images, for a sandbox image to carry
 (`docs/android.md` A2).
 
-    python3 tools/android_image.py <folder>            arm64, VANILLA
+    python3 tools/android_image.py <folder>            arm64_only, VANILLA
 
 Waydroid's images are LineageOS 20 - Android 13 - built for its container:
 a system image and a vendor image, each published as a zip on SourceForge
 and listed in Waydroid's OTA channels at ota.waydro.id, where each build's
 `id` is the SHA-256 of its zip (Waydroid's own `images.py` holds a download
-to it). Pinned here to one build of each, read from those channels on 29
-November 2026:
+to it). Pinned here to one build of each, read from those channels on 11
+December 2026:
 
-    system  lineage-20.0-20260927-VANILLA-waydroid_arm64-system.zip
-            912,267,974 bytes, system.img inside 1,994,985,472
-    vendor  lineage-20.0-20261022-MAINLINE-waydroid_arm64-vendor.zip
-            147,676,229 bytes, vendor.img inside 421,629,952
+    system  lineage-20.0-20260927-VANILLA-waydroid_arm64_only-system.zip
+            733,009,660 bytes, system.img inside 1,633,239,040
+    vendor  lineage-20.0-20261022-MAINLINE-waydroid_arm64_only-vendor.zip
+            77,356,908 bytes, vendor.img inside 235,610,112
+
+The `arm64_only` builds carry no 32-bit programs, so they run on a core
+without AArch32 - Apple silicon - as well as on one with it.
 
 Each zip fetched once into `build/downloads/waydroid` and kept, held to its
 sum every time; its image unpacked beside it once, and then hard-linked -
@@ -43,12 +46,12 @@ SOURCEFORGE = "https://sourceforge.net/projects/waydroid/files/images/"
 IMAGES = (
     # (what it is, its path under SOURCEFORGE, the zip's size and SHA-256 -
     #  Waydroid's `id` - and the image in it, with its size)
-    ("system", "system/lineage/waydroid_arm64/lineage-20.0-20260927-VANILLA-waydroid_arm64-system.zip",
-     912267974, "5fb8179ed4455f45919c5a2bfbfdd1591619295994ad321217f03bb1dcfc53a7",
-     "system.img", 1994985472),
-    ("vendor", "vendor/waydroid_arm64/lineage-20.0-20261022-MAINLINE-waydroid_arm64-vendor.zip",
-     147676229, "89d5fb9a5c977adcc9fc7755483d3762c397b9c8579524f9d1df052b51c83fb3",
-     "vendor.img", 421629952),
+    ("system", "system/lineage/waydroid_arm64_only/lineage-20.0-20260927-VANILLA-waydroid_arm64_only-system.zip",
+     733009660, "a7806741ea8ca5be917d0c66b031d97a60abb7a95031ca5b35c40620b6273ccd",
+     "system.img", 1633239040),
+    ("vendor", "vendor/waydroid_arm64_only/lineage-20.0-20261022-MAINLINE-waydroid_arm64_only-vendor.zip",
+     77356908, "b634f6376cd20accfa835a78381e16f076057f8ca9a538a17282f25af04b44cc",
+     "vendor.img", 235610112),
 )
 
 

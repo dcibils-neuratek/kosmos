@@ -40,6 +40,22 @@
  */
 #define HCR_GUEST_LO    0x203b          /* ... and TWI: its `wfi` stops it */
 #define HCR_GUEST_HI    0x8008
+/* HCR_EL2's APK and API, bits 40 and 41: a guest's pointer authentication
+ * instructions and keys are its own, on a core that has them. */
+#define HCR_GUEST_PAUTH 0x300
+
+/* ID_AA64ISAR2_EL1, and the pointer authentication keys, by encoding. */
+#define ID_AA64ISAR2_EL1 S3_0_C0_C6_2
+#define APIAKEYLO_EL1   S3_0_C2_C1_0
+#define APIAKEYHI_EL1   S3_0_C2_C1_1
+#define APIBKEYLO_EL1   S3_0_C2_C1_2
+#define APIBKEYHI_EL1   S3_0_C2_C1_3
+#define APDAKEYLO_EL1   S3_0_C2_C2_0
+#define APDAKEYHI_EL1   S3_0_C2_C2_1
+#define APDBKEYLO_EL1   S3_0_C2_C2_2
+#define APDBKEYHI_EL1   S3_0_C2_C2_3
+#define APGAKEYLO_EL1   S3_0_C2_C3_0
+#define APGAKEYHI_EL1   S3_0_C2_C3_1
 /* CPTR_EL2: the RES1 bits and no traps, for both - a guest's FP registers
  * are in the hardware while it runs, put there by `fp_lend` (`fp.c`). */
 #define CPTR_HOST       0x33ff
@@ -138,6 +154,44 @@
     msr     csselr_el1, x3
 .endm
 
+/* The ten pointer authentication key registers to and from `base`. Saving
+ * spends x3 and x4, loading x6 and x7. Used only on a core that has them. */
+.macro save_keys base
+    mrs     x3, APIAKEYLO_EL1
+    mrs     x4, APIAKEYHI_EL1
+    stp     x3, x4, [\base, #0]
+    mrs     x3, APIBKEYLO_EL1
+    mrs     x4, APIBKEYHI_EL1
+    stp     x3, x4, [\base, #16]
+    mrs     x3, APDAKEYLO_EL1
+    mrs     x4, APDAKEYHI_EL1
+    stp     x3, x4, [\base, #32]
+    mrs     x3, APDBKEYLO_EL1
+    mrs     x4, APDBKEYHI_EL1
+    stp     x3, x4, [\base, #48]
+    mrs     x3, APGAKEYLO_EL1
+    mrs     x4, APGAKEYHI_EL1
+    stp     x3, x4, [\base, #64]
+.endm
+
+.macro load_keys base
+    ldp     x6, x7, [\base, #0]
+    msr     APIAKEYLO_EL1, x6
+    msr     APIAKEYHI_EL1, x7
+    ldp     x6, x7, [\base, #16]
+    msr     APIBKEYLO_EL1, x6
+    msr     APIBKEYHI_EL1, x7
+    ldp     x6, x7, [\base, #32]
+    msr     APDAKEYLO_EL1, x6
+    msr     APDAKEYHI_EL1, x7
+    ldp     x6, x7, [\base, #48]
+    msr     APDBKEYLO_EL1, x6
+    msr     APDBKEYHI_EL1, x7
+    ldp     x6, x7, [\base, #64]
+    msr     APGAKEYLO_EL1, x6
+    msr     APGAKEYHI_EL1, x7
+.endm
+
 .text
 
 /*
@@ -227,6 +281,20 @@ hyp_install:
     msr     vtcr_el2, x1
     msr     vttbr_el2, xzr
 
+    /* Pointer authentication, if ID_AA64ISAR1_EL1's APA, API, GPA or GPI
+     * or ID_AA64ISAR2_EL1's GPA3 or APA3 say the core has it. */
+    mrs     x1, id_aa64isar1_el1
+    movz    x2, #0x0ff0
+    movk    x2, #0xff00, lsl #16
+    tst     x1, x2
+    b.ne    3f
+    mrs     x1, ID_AA64ISAR2_EL1
+    tst     x1, #0xff00
+    b.eq    4f
+3:  adrp    x2, hyp_pauth
+    mov     x3, #1
+    strb    w3, [x2, :lo12:hyp_pauth]
+4:
     movz    x1, #0x8000, lsl #16        /* HCR_HOST */
     msr     hcr_el2, x1
 
@@ -329,6 +397,8 @@ hyp_lower_sync:
     ldp     x0, x1, [sp], #16
     cmp     x0, #HYP_RUN
     b.eq    enter_guest
+    cmp     x0, #HYP_GIC_ON
+    b.eq    gic_on
     cbnz    x0, 2f
     movz    x0, #0x4f53                 /* HYP_PING_ANSWER, "KOSMOS" */
     movk    x0, #0x534d, lsl #16
@@ -361,6 +431,24 @@ hyp_lower_serror:
     cbz     x0, host_interrupt
     mov     x1, #HYP_EXIT_SERROR
     b       guest_exit
+
+/*
+ * The board says this core's GICv3 system registers work, which a core
+ * whose ID registers do not report them can still have (QEMU under Apple's
+ * hypervisor). EL1 may use them, and guests get the virtual interface.
+ */
+gic_on:
+    adrp    x2, hyp_gic
+    mov     x3, #1
+    strb    w3, [x2, :lo12:hyp_gic]
+    mrs     x1, ICC_SRE_EL2
+    orr     x1, x1, #0x1               /* SRE */
+    orr     x1, x1, #0x8               /* Enable: EL1 may use SRE */
+    msr     ICC_SRE_EL2, x1
+    isb
+    msr     ICH_HCR_EL2, xzr
+    mov     x0, #0
+    eret
 
 /* The host's own interrupts are routed to EL1 (HCR.IMO clear while it
  * runs), so this is never reached; if it were, going back is right. */
@@ -427,6 +515,13 @@ enter_guest:
 2:
     movz    x3, #HCR_GUEST_LO
     movk    x3, #HCR_GUEST_HI, lsl #16
+    adrp    x4, hyp_pauth
+    ldrb    w4, [x4, :lo12:hyp_pauth]
+    cbz     w4, 3f
+    movk    x3, #HCR_GUEST_PAUTH, lsl #32
+    add     x5, x1, #HYP_OFF_KEYS
+    load_keys x5
+3:
     msr     hcr_el2, x3
     mov     x3, #CPTR_GUEST
     msr     cptr_el2, x3
@@ -522,6 +617,12 @@ guest_exit:
     str     x3, [x0, #HYP_OFF_VMCR]
     msr     ICH_HCR_EL2, xzr
 3:
+    adrp    x3, hyp_pauth
+    ldrb    w3, [x3, :lo12:hyp_pauth]
+    cbz     w3, 4f
+    add     x5, x0, #HYP_OFF_KEYS
+    save_keys x5
+4:
     add     x2, x0, #HYP_OFF_HOST_SYS
     load_el1 x2
 
@@ -561,6 +662,8 @@ hyp_ready:
     .fill   HYP_CORES, 1, 0
 hyp_gic:
     .byte   0                           /* the core has GICv3 system registers */
+hyp_pauth:
+    .byte   0                           /* the core has pointer authentication */
 .balign 8
 hyp_stuck_esr:
     .quad   0

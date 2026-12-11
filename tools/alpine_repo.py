@@ -12,7 +12,8 @@ gives. Laid out as a mirror is - `v3.24/<repo>/<arch>/APKINDEX.tar.gz` and
 the packages beside it - so `apk -X http://<here>/v3.24/main` reads it as
 it reads Alpine's, and checks every package against the signed index
 itself. **Kept as fetched**: a second run uses what is there, so a suite
-installs the same packages every time, however Alpine's branch moves on.
+installs the same packages until the mirror drops one. The mirror keeps
+only each package's newest build, so a 404 fetches the indexes again once.
 
 Usage: alpine_repo.py <aarch64|x86_64> <package>...    (prints the folder)
 """
@@ -21,6 +22,7 @@ import os
 import re
 import sys
 import tarfile
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -62,14 +64,35 @@ def index(top, arch):
 
             packages.setdefault(record["P"], record)
 
-            for p in record.get("p", "").split():
-                provides.setdefault(re.split(r"[=<>~]", p)[0], record["P"])
+            for p in provided(record):
+                provides.setdefault(p, []).append(record)
 
-    return packages, provides
+    # Of several providers apk takes the highest provider_priority.
+    best = {p: max(rs, key=lambda r: int(r.get("k", "0")))["P"] for p, rs in provides.items()}
+    return packages, best
 
 
 def closure(packages, provides, wanted):
-    """Every package `wanted` needs, by name."""
+    """Every package `wanted` needs, by name, and every package whose
+    install_if is met by them, as `apk` adds those itself."""
+    names = needs(packages, provides, wanted)
+
+    while True:
+        held = names | {p for n in names for p in provided(packages[n])}
+        more = [n for n, r in packages.items()
+                if n not in names and r.get("i")
+                and all(re.split(r"[=<>~]", c)[0] in held for c in r["i"].split())]
+        if not more:
+            return sorted(names)
+        names |= needs(packages, provides, more)
+
+
+def provided(record):
+    return [re.split(r"[=<>~]", p)[0] for p in record.get("p", "").split()]
+
+
+def needs(packages, provides, wanted):
+    """Every package `wanted` depends on, by name."""
     seen, stack = set(), list(wanted)
 
     while stack:
@@ -95,7 +118,7 @@ def closure(packages, provides, wanted):
 
             stack.append(found)
 
-    return sorted(seen)
+    return seen
 
 
 def main(argv):
@@ -104,9 +127,36 @@ def main(argv):
 
     arch, wanted = argv[1], argv[2:]
     top = os.path.join(ROOT, "build", "downloads", "alpine-repo")
+
+    try:
+        names, packages = fetch_all(top, arch, wanted)
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        # The mirror keeps only a branch's newest packages, so a kept index
+        # goes stale. Fetch it again once and resolve again.
+        print("alpine_repo: %s is gone from the mirror; fetching the indexes again" % e.url,
+              file=sys.stderr, flush=True)
+        for repo in REPOS:
+            at = os.path.join(top, BRANCH, repo, arch, "APKINDEX.tar.gz")
+            if os.path.exists(at):
+                os.remove(at)
+        names, packages = fetch_all(top, arch, wanted)
+
+    total = sum(os.path.getsize(os.path.join(top, BRANCH, packages[n]["repo"], arch,
+                                             "%s-%s.apk" % (n, packages[n]["V"])))
+                for n in names)
+    print("alpine_repo: %d packages, %.1f MB, for %s" % (len(names), total / 1e6, " ".join(wanted)),
+          file=sys.stderr)
+    print(top)
+    return 0
+
+
+def fetch_all(top, arch, wanted):
+    """Resolves what is wanted and fetches each package not kept yet.
+    Returns the names and the index records."""
     packages, provides = index(top, arch)
     names = closure(packages, provides, wanted)
-    total = 0
 
     for name in names:
         record = packages[name]
@@ -122,12 +172,7 @@ def main(argv):
             os.remove(at)
             sys.exit("alpine_repo: %s is not the size its index says; removed" % file)
 
-        total += os.path.getsize(at)
-
-    print("alpine_repo: %d packages, %.1f MB, for %s" % (len(names), total / 1e6, " ".join(wanted)),
-          file=sys.stderr)
-    print(top)
-    return 0
+    return names, packages
 
 
 if __name__ == "__main__":

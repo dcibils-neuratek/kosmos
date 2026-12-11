@@ -506,7 +506,10 @@ be corrected when R5 lands.
 - **Several people on one machine** (`multiuser.md`).
 - **The installer** (`installer.md`). A stick with `/Home` in its own
   partition is how Release 1 is tried (question 15).
-- **Android** A2 onwards, and **Sandboxes'** further steps.
+- **Sandboxes'** further steps. **Android** was here, A2 onwards, until
+  11 December 2026, when Diego chose to start it ("Ok let's start with
+  android apps in kosmos"): A2 to A4 are being worked on beside the
+  release, and Android itself is not a Release 1 requirement.
 - **The media graph** G4 to G8, the **Screen Recorder**, and **Remote
   Screen**.
 - **Sheets, Present** and **Kosmos Paint**.

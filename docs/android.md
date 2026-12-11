@@ -14,6 +14,8 @@ on the PCs only - on an ARM machine Android's arm64 image runs ARM
 applications as they are, with nothing translated (Diego: "If kosmos is
 running on arm then no need for translation") - one Android screen in one window - and A1-A3 started under QEMU
 by a lane. A1-A3 are written and not yet booted (*A1-A3, written*).
+**Started again on 11 December 2026** (Diego: "Ok let's start with
+android apps in kosmos"): A2 and A3 run under QEMU, then A4 on the M700.
 
 The short answer: **much easier than in October, because the hard half -
 a hypervisor, a Linux guest with a disk, a screen, a keyboard, a pointer
@@ -412,15 +414,23 @@ the session lets Waydroid fetch from its servers instead, with a
 `channels.cfg` from `android/` when one is there - that path is written,
 and no suite uses it yet.
 
-The pins, read from `ota.waydro.id` on 29 November:
+The pins, read from `ota.waydro.id` on 11 December:
 
 | | Zip | Bytes | SHA-256 | Image inside |
 |---|---|---|---|---|
-| system | `lineage-20.0-20260927-VANILLA-waydroid_arm64-system.zip` | 912,267,974 | `5fb8179e...dfdd1591619295994ad321217f03bb1dcfc53a7` | `system.img`, 1,994,985,472 |
-| vendor | `lineage-20.0-20261022-MAINLINE-waydroid_arm64-vendor.zip` | 147,676,229 | `89d5fb9a...9524f9d1df052b51c83fb3` | `vendor.img`, 421,629,952 |
+| system | `lineage-20.0-20260927-VANILLA-waydroid_arm64_only-system.zip` | 733,009,660 | `a7806741...b7a95031ca5b35c40620b6273ccd` | `system.img`, 1,633,239,040 |
+| vendor | `lineage-20.0-20261022-MAINLINE-waydroid_arm64_only-vendor.zip` | 77,356,908 | `b634f637...ca9a538a17282f25af04b44cc` | `vendor.img`, 235,610,112 |
 
-The sums are given whole in `tools/android_image.py`. The images' sizes
-came from each zip's central directory, its last 64 KB fetched by range.
+The sums are given whole in `tools/android_image.py`.
+
+**`arm64_only`, and not `arm64`** (11 December). The pins were the
+`waydroid_arm64` builds until A2 ran under Apple's hypervisor. An M-series
+core has no AArch32, and that build's `boringssl_self_test32_vendor` is a
+32-bit program with `reboot_on_failure`: Android shut itself down five
+seconds into every boot. The `arm64_only` builds are the same releases
+without 32-bit programs, and Waydroid's own `arch.py` asks for them on
+such a processor. They run on every AArch64 core and give up only
+32-bit-only applications (`decisions.md`).
 
 **Waydroid's packages**, from Alpine 3.24's index as kept on the Mac:
 `waydroid` 1.6.2-r0 in `community` depends on `dnsmasq gbinder-python

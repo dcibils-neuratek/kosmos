@@ -301,6 +301,12 @@ udevd --daemon && udevadm trigger && udevadm settle
 seatd -g video >/dev/null 2>&1 &
 export XDG_RUNTIME_DIR=/run/xdg HOME=/root WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 mkdir -p \\$XDG_RUNTIME_DIR && chmod 700 \\$XDG_RUNTIME_DIR
+# Waydroid's session bind-mounts PulseAudio's socket into its container,
+# and LXC refuses to start when there is nothing to mount. No sound server
+# runs here, so an empty file stands in and Android finds no server.
+if [ -n "\\$ANDROID" ]; then
+    mkdir -p \\$XDG_RUNTIME_DIR/pulse && : > \\$XDG_RUNTIME_DIR/pulse/native
+fi
 [ -n "\\$ANDROID" ] && android_start
 # The browser is Kosmos's only one here: not asked to be the default.
 if command -v glib-compile-schemas >/dev/null && [ -d /usr/share/glib-2.0/schemas ]; then
@@ -328,6 +334,16 @@ else
 fi
 ended=\\$?
 tail -n 30 /root/Downloads/.kosmos-cage.log > /dev/@CONSOLE@
+# Waydroid's and LXC's accounts, and the kernel's last word, which stay in
+# the guest otherwise: a container that would not start says why there.
+for f in /var/lib/waydroid/waydroid.log /var/lib/waydroid/lxc/waydroid/*.log; do
+    [ -f "\\$f" ] || continue
+    echo "kosmos-session: \\$f:"
+    tail -n 25 "\\$f"
+done > /dev/@CONSOLE@ 2>&1
+cat /var/lib/waydroid/waydroid.log > /root/Downloads/.kosmos-waydroid-lxc.log 2>/dev/null
+echo "kosmos-session: the kernel's last lines:" > /dev/@CONSOLE@
+dmesg | tail -n 20 > /dev/@CONSOLE@
 echo "kosmos-session: ended, cage said \\$ended" > /dev/@CONSOLE@
 poweroff -f
 SESSION
@@ -385,6 +401,12 @@ android_start() {
     LOGS=/root/Downloads
     [ -d "$LOGS" ] || LOGS=/tmp
     began=$(cut -d. -f1 /proc/uptime)
+    # Busybox's shell runs its own modprobe, but Waydroid is Python and
+    # needs a file on the path: kmod's, or busybox's.
+    export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+    for t in modprobe lsmod insmod rmmod; do
+        [ -e /sbin/$t ] || ln -s "$(command -v kmod || echo /bin/busybox)" /sbin/$t
+    done
     # Its network's bridge and NAT, its root's overlay and loop: modules
     # from the modloop, loaded before Waydroid asks rather than on demand.
     for m in loop overlay erofs bridge veth tun nf_tables nft_chain_nat nft_masq nft_compat \
@@ -429,6 +451,19 @@ with open(p, "w") as f:
         waydroid upgrade --offline >> "$LOGS/.kosmos-waydroid-init.log" 2>&1
         android_say "set up in $(( $(cut -d. -f1 /proc/uptime) - began )) s"
     fi
+    # LXC's own account and Android's console, which say why a container
+    # stopped. Added after init and upgrade, which write this config.
+    lxc=/var/lib/waydroid/lxc/waydroid
+    grep -q "^lxc.log.file" $lxc/config 2>/dev/null || cat >> $lxc/config <<LXC
+lxc.log.file = $lxc/lxc.log
+lxc.log.level = 1
+lxc.console.logfile = $lxc/console.log
+LXC
+    # Every line Android's init writes to the kernel's log, without the
+    # rate limit that hides the ones before a stop.
+    echo on > /proc/sys/kernel/printk_devkmsg 2>/dev/null
+    # Android's low-memory killer needs the kernel's memory pressure.
+    if [ -e /proc/pressure/memory ]; then android_say "memory pressure: on"; else android_say "memory pressure: off"; fi
     rm -f "$LOGS/.kosmos-waydroid.log"
     waydroid container start > "$LOGS/.kosmos-waydroid.log" 2>&1 &
     # Listening before anything asks it: `session start` gives up at once
@@ -453,6 +488,20 @@ android_watch() {
     until [ "$(android_prop sys.boot_completed)" = 1 ]; do
         sleep 10; t=$((t + 10))
         [ $((t % 60)) = 0 ] && android_say "booting, $t s"
+        if [ "$(lxc-info -P /var/lib/waydroid/lxc -n waydroid -sH 2>/dev/null)" = STOPPED ]; then
+            for f in console.log lxc.log; do
+                tail -n 30 /var/lib/waydroid/lxc/waydroid/$f 2>&1 | while read -r l; do android_say "$f: $l"; done
+            done
+            tail -n 15 /var/lib/waydroid/waydroid.log 2>&1 | while read -r l; do android_say "waydroid: $l"; done
+            dmesg | grep -v "binder\|apexd: Bind\|veth\|waydroid0" | tail -n 80 | while read -r l; do android_say "kernel: $l"; done
+            android_say "failed: the container stopped after $t s"
+            return
+        fi
+        # While it boots, every five minutes: what crashed, and the last errors.
+        if [ $((t % 300)) = 120 ]; then
+            waydroid shell -- logcat -d -b crash 2>&1 | tail -n 15 | while read -r l; do android_say "crash: $l"; done
+            waydroid shell -- logcat -d '*:E' 2>&1 | tail -n 25 | while read -r l; do android_say "error: $l"; done
+        fi
         if [ "$t" -ge 7200 ]; then
             android_say "failed: not booted after $t s - $(tail -n 1 /var/lib/waydroid/waydroid.log 2>/dev/null)"
             return

@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Android</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Mono:wght@400;500&family=Roboto:wght@300;400;500&display=swap">
+<!--
+  The Android application, drawn before it is written (CLAUDE.md, "An app
+  is drawn before it is written"), to the Human Interface Guidelines
+  (hig.md): a canvas window, Android's screen under the header, Back, Home
+  and Recent Applications as the header's tools. docs/androidapp.md has the
+  feature set and the architecture. 11 December 2026, for Diego to agree.
+  In Endeavour, the default look, from user/themes/Endeavour.theme.
+-->
+<style>
+  :root {
+    --ground: #f3f4f7; --ink: #1b2330; --muted: #5b6677; --rule: #dde2ea;
+    --accent: #2a55c9; --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    --droid: "Roboto", system-ui, sans-serif;
+
+    /* Endeavour */
+    --e-wall: #2e5cb8; --e-window: #f6f5f4; --e-side: #eeecea; --e-raised: #ffffff;
+    --e-line: #cdc7c2; --e-soft: #e3e0dd; --e-ink: #241f31; --e-dim: #77767b;
+    --e-accent: #3584e4; --e-tint: #e6f0fc; --e-good: #2ec27e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0f141b; --ink: #e6edf3; --muted: #97a3b4;
+      --rule: #283241; --accent: #85a8ff; --card: #171e28;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #0f141b; --ink: #e6edf3; --muted: #97a3b4;
+    --rule: #283241; --accent: #85a8ff; --card: #171e28;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.6 var(--body); }
+  main { max-width: 1320px; margin: 0 auto; padding: 44px 16px 72px; }
+  .text { max-width: 1100px; margin: 0 auto; }
+  h1 { font: 600 clamp(30px, 5vw, 42px)/1.1 var(--display); margin: 0 0 12px; text-wrap: balance; }
+  h2 { font: 600 24px/1.2 var(--display); margin: 52px 0 10px; text-wrap: balance; }
+  p, li { max-width: 72ch; }
+  p { margin: 0 0 12px; }
+  .lede { font-size: 19px; color: var(--muted); }
+  code { font: 0.88em var(--mono); background: var(--card); border: 1px solid var(--rule); padding: 1px 5px; border-radius: 4px; }
+  .notes { margin: 14px auto 0; max-width: 1100px; color: var(--muted); font-size: 15px; }
+  .notes li { margin-bottom: 4px; }
+
+  /* ---- the screen and the window ---- */
+  .stage { overflow-x: auto; border-radius: 14px; margin-top: 18px; }
+  .screen {
+    position: relative; width: 1280px; height: 800px; margin: 0 auto;
+    background: radial-gradient(1100px 700px at 25% 15%, #3d6fd0 0, transparent 60%), var(--e-wall);
+    border-radius: 14px; overflow: hidden; color: var(--e-ink); font: 13px/1.45 var(--body);
+  }
+  .win {
+    position: absolute; left: 150px; top: 34px; width: 980px; height: 732px;
+    background: var(--e-window); border-radius: 10px; overflow: hidden;
+    box-shadow: 0 22px 54px rgba(10,30,80,.45), 0 0 0 1px rgba(0,0,0,.12);
+    display: grid; grid-template-rows: 46px 1fr;
+  }
+  .header { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 18px; border-bottom: 1px solid var(--e-soft); }
+  .subject { font: 600 15px var(--body); white-space: nowrap; }
+  .subject span { font-weight: 400; color: var(--e-dim); font-size: 12.5px; margin-left: 8px; }
+  .subject span .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--e-good); margin-right: 6px; vertical-align: 0; }
+  .grow { flex: 1; }
+  .ib { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--e-dim); }
+  .ib svg { width: 15px; height: 15px; }
+  .ib.open { background: #e8e6e3; color: var(--e-ink); }
+  .sep { width: 1px; height: 18px; background: var(--e-soft); margin: 0 6px; }
+  .lights { display: flex; gap: 8px; margin-left: 10px; margin-right: 2px; }
+  .lights i { width: 18px; height: 18px; border-radius: 50%; display: block; }
+
+  /* ---- Android's own screen, drawn by Android inside the window ---- */
+  .droid { position: relative; overflow: hidden; font-family: var(--droid); color: #fff;
+    background:
+      radial-gradient(600px 420px at 18% 22%, #5b7fd6 0, transparent 65%),
+      radial-gradient(700px 500px at 85% 80%, #1f8a7a 0, transparent 60%),
+      linear-gradient(160deg, #24305e 0%, #173a4f 100%); }
+  .bar { height: 26px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font-size: 12.5px; font-weight: 500; }
+  .bar .ic { display: flex; gap: 6px; align-items: center; }
+  .bar svg { width: 13px; height: 13px; }
+  .clock { position: absolute; left: 44px; top: 74px; }
+  .clock b { display: block; font-weight: 300; font-size: 64px; line-height: 1; letter-spacing: -1px; }
+  .clock span { font-size: 15px; opacity: .9; }
+  .search { position: absolute; left: 50%; transform: translateX(-50%); bottom: 34px; width: 520px; height: 46px; border-radius: 23px; background: rgba(255,255,255,.92); color: #44474e; display: flex; align-items: center; gap: 12px; padding: 0 18px; font-size: 15px; }
+  .search svg { width: 18px; height: 18px; color: #5f6368; }
+  .grid { position: absolute; left: 50%; transform: translateX(-50%); top: 236px; display: grid; grid-template-columns: repeat(6, 92px); gap: 22px 26px; }
+  .app { display: grid; justify-items: center; gap: 7px; font-size: 12.5px; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  .app i { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+  .app i svg { width: 26px; height: 26px; color: #fff; }
+  .dock { position: absolute; left: 50%; transform: translateX(-50%); bottom: 100px; display: grid; grid-template-columns: repeat(5, 92px); gap: 26px; }
+
+  /* a sheet over the window (hig.md 9) */
+  .dim { position: absolute; inset: 46px 0 0 0; background: rgba(20,24,32,.35); }
+  .sheet { position: absolute; left: 50%; transform: translateX(-50%); top: 92px; width: 520px; background: #fff; border-radius: 12px; box-shadow: 0 18px 48px rgba(10,30,80,.35), 0 0 0 1px rgba(0,0,0,.08); padding: 22px 24px 18px; font-family: var(--body); color: var(--e-ink); }
+  .sheet h3 { margin: 0 0 4px; font: 600 17px var(--body); }
+  .sheet .say { color: var(--e-dim); margin: 0 0 16px; font-size: 13px; max-width: none; }
+  .field { display: grid; grid-template-columns: 150px 1fr; align-items: center; min-height: 44px; border-top: 1px solid var(--e-soft); gap: 12px; }
+  .field:first-of-type { border-top: 0; }
+  .field label { color: var(--e-dim); }
+  .seg { display: inline-flex; border: 1px solid var(--e-line); border-radius: 7px; overflow: hidden; height: 31px; }
+  .seg span { padding: 0 13px; display: flex; align-items: center; color: var(--e-dim); border-left: 1px solid var(--e-line); }
+  .seg span:first-child { border-left: 0; }
+  .seg span.on { background: #eceae7; color: var(--e-ink); font-weight: 500; }
+  .note { color: var(--e-dim); font-size: 12.5px; margin-top: 6px; }
+  .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  .btn { display: inline-flex; align-items: center; height: 31px; padding: 0 13px; border-radius: 7px; font: 500 13px var(--body); border: 1px solid var(--e-line); background: #fff; color: var(--e-ink); }
+  .btn.go { background: var(--e-accent); border-color: var(--e-accent); color: #fff; }
+  .step { margin: 0 0 14px; }
+  .step .top { display: flex; justify-content: space-between; }
+  .step .top b { font-weight: 500; }
+  .step .top span { color: var(--e-dim); }
+  .step .track { height: 8px; border-radius: 4px; background: #e9e7e4; margin: 7px 0 4px; overflow: hidden; }
+  .step .track i { display: block; height: 100%; background: var(--e-accent); border-radius: 4px; }
+  .step.done .top b { color: #1d8a57; }
+  .step.done .track i { background: var(--e-good); }
+  .step .what { color: var(--e-dim); font-size: 12.5px; }
+
+  .apk { display: grid; grid-template-columns: 64px 1fr; gap: 16px; align-items: center; margin: 4px 0 14px; }
+  .apk i { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; }
+  .apk i svg { width: 30px; height: 30px; color: #fff; }
+  .apk b { font: 600 17px var(--body); display: block; }
+  .apk span { color: var(--e-dim); font-size: 13px; }
+
+  /* the Applications list, rows of 52 (hig.md 7) */
+  .list { border: 1px solid var(--e-soft); border-radius: 10px; overflow: hidden; }
+  .list .r { display: grid; grid-template-columns: 36px 1fr 90px 70px auto; align-items: center; gap: 12px; min-height: 52px; padding: 0 12px; border-top: 1px solid var(--e-soft); }
+  .list .r:first-child { border-top: 0; }
+  .list .r i { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; }
+  .list .r i svg { width: 16px; height: 16px; color: #fff; }
+  .list .r .n { font-weight: 500; }
+  .list .r .p { color: var(--e-dim); font: 11.5px var(--mono); display: block; }
+  .list .r .v, .list .r .s { color: var(--e-dim); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .list .r.on { background: var(--e-tint); }
+  .list .r .rm { height: 27px; font-size: 12.5px; }
+
+  /* the menu, the window manager's (hig.md 4) */
+  .menu { position: absolute; right: 104px; top: 80px; width: 280px; z-index: 5; background: #fff; border-radius: 12px; padding: 6px; box-shadow: 0 16px 40px rgba(10,30,80,.28), 0 0 0 1px rgba(0,0,0,.10); color: var(--e-ink); font-family: var(--body); }
+  .menu h6 { margin: 8px 10px 2px; font: 600 11px var(--body); color: var(--e-dim); letter-spacing: .04em; }
+  .menu .row { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; height: 36px; padding: 0 10px 0 8px; border-radius: 7px; }
+  .menu .row svg { width: 15px; height: 15px; color: var(--e-dim); }
+  .menu .row .key { font: 11.5px var(--mono); color: var(--e-dim); }
+  .menu .row.lit { background: var(--e-accent); color: #fff; }
+  .menu .row.lit svg, .menu .row.lit .key { color: #fff; }
+  .menu .grp { background: #f7f6f5; border-radius: 9px; margin: 4px 0; padding: 2px 0 4px; }
+  .menu .ft { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin: 4px 0 0; padding: 8px 10px 4px; border-top: 1px solid var(--e-soft); color: var(--e-dim); font-size: 12.5px; }
+  .menu .ft svg { width: 14px; height: 14px; }
+
+  /* the launcher pad, Astra's own */
+  .pad { position: absolute; inset: 0; background: rgba(14, 28, 64, .55); backdrop-filter: blur(14px); color: #fff; padding: 46px 120px; }
+  .pad .find { width: 420px; height: 38px; margin: 0 auto 34px; border-radius: 19px; background: rgba(255,255,255,.18); display: flex; align-items: center; gap: 10px; padding: 0 16px; color: rgba(255,255,255,.8); }
+  .pad .find svg { width: 16px; height: 16px; }
+  .pad h4 { font: 600 15px var(--body); margin: 0 0 14px; display: flex; align-items: baseline; gap: 10px; }
+  .pad h4 span { font-weight: 400; font-size: 12.5px; opacity: .75; }
+  .pad .row { display: grid; grid-template-columns: repeat(8, 1fr); gap: 18px; margin-bottom: 30px; }
+  .pad .a { display: grid; justify-items: center; gap: 8px; font-size: 12.5px; }
+  .pad .a i { width: 60px; height: 60px; border-radius: 16px; display: grid; place-items: center; background: rgba(255,255,255,.14); }
+  .pad .a i.k { background: linear-gradient(160deg, #6b9cf0, #2f63c8); }
+  .pad .a i.d { border-radius: 50%; }
+  .pad .a i svg { width: 28px; height: 28px; color: #fff; }
+  .pad .a.on i { outline: 3px solid rgba(255,255,255,.85); outline-offset: 3px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/></symbol>
+    <symbol id="i-recent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-install" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-package" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-calc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8"/><path d="M16 14v4"/><path d="M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M8 18h.01M12 18h.01"/></symbol>
+    <symbol id="i-contacts" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-msg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.99-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 14.99 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.86a10 10 0 0 1 14 0"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/></symbol>
+    <symbol id="i-battery" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/><path d="M6 11v2M10 11v2"/></symbol>
+    <symbol id="i-shot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-sandbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 22h8M12 18v4"/></symbol>
+    <symbol id="i-droid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="9" width="14" height="10" rx="2"/><path d="M8 9a4 4 0 0 1 8 0"/><path d="m7.5 4.5 1.5 2.5M16.5 4.5 15 7"/><circle cx="9.5" cy="13" r=".6" fill="currentColor"/><circle cx="14.5" cy="13" r=".6" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<main>
+  <div class="text">
+    <h1>Android</h1>
+    <p class="lede">Android's screen in a Kosmos window, and every Android application with a launcher of its own in the Deskbar and the launcher pad. Waydroid runs Android in a Linux sandbox; this window shows its screen and carries the keys and the pointer to it.</p>
+    <p>Drawn to the Human Interface Guidelines (<code>hig.md</code>), in Endeavour. A canvas window: Android draws everything under the header. The feature set and the architecture are in <code>docs/androidapp.md</code>, and the diagram in <code>docs/androidapp-architecture.png</code>. Designed 11 December 2026, for Diego to agree.</p>
+  </div>
+
+  <!-- ===================================================== 1 -->
+  <div class="text"><h2>Android in its window, ⋮ open</h2>
+    <p>Back, Home and Recent Applications are the header's first tools, the three Android puts at the bottom of a phone. Android's own bar is hidden, so the picture is all application. Install APK… is the next tool, and ⋮ holds every command.</p>
+  </div>
+  <div class="stage"><div class="screen">
+    <div class="win">
+      <div class="header">
+        <div class="subject">Android<span><i class="dot"></i>Running</span></div>
+        <div class="grow"></div>
+        <span class="ib" title="Back"><svg><use href="#i-back"/></svg></span>
+        <span class="ib" title="Home"><svg><use href="#i-home"/></svg></span>
+        <span class="ib" title="Recent Applications"><svg><use href="#i-recent"/></svg></span>
+        <span class="sep"></span>
+        <span class="ib" title="Install APK…"><svg><use href="#i-install"/></svg></span>
+        <span class="ib open" title="More"><svg><use href="#i-more"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="droid">
+        <div class="bar"><span>14:32</span><span class="ic"><svg><use href="#i-wifi"/></svg><svg><use href="#i-battery"/></svg></span></div>
+        <div class="clock"><b>14:32</b><span>Friday, 11 December</span></div>
+        <div class="grid">
+          <div class="app"><i style="background:#1976d2"><svg><use href="#i-package"/></svg></i>F-Droid</div>
+          <div class="app"><i style="background:#455a64"><svg><use href="#i-settings"/></svg></i>Settings</div>
+          <div class="app"><i style="background:#f9a825"><svg><use href="#i-folder"/></svg></i>Files</div>
+          <div class="app"><i style="background:#00897b"><svg><use href="#i-map"/></svg></i>OsmAnd</div>
+          <div class="app"><i style="background:#6a1b9a"><svg><use href="#i-music"/></svg></i>Music</div>
+          <div class="app"><i style="background:#c62828"><svg><use href="#i-image"/></svg></i>Gallery</div>
+          <div class="app"><i style="background:#2e7d32"><svg><use href="#i-msg"/></svg></i>Element</div>
+          <div class="app"><i style="background:#37474f"><svg><use href="#i-clock"/></svg></i>Clock</div>
+          <div class="app"><i style="background:#5d4037"><svg><use href="#i-calc"/></svg></i>Calculator</div>
+          <div class="app"><i style="background:#0277bd"><svg><use href="#i-contacts"/></svg></i>Contacts</div>
+        </div>
+        <div class="dock">
+          <div class="app"><i style="background:#ef6c00"><svg><use href="#i-globe"/></svg></i>Browser</div>
+          <div class="app"><i style="background:#ad1457"><svg><use href="#i-camera"/></svg></i>Camera</div>
+          <div class="app"><i style="background:#1565c0"><svg><use href="#i-msg"/></svg></i>Messaging</div>
+          <div class="app"><i style="background:#4527a0"><svg><use href="#i-music"/></svg></i>Podcasts</div>
+          <div class="app"><i style="background:#546e7a"><svg><use href="#i-grid"/></svg></i>All apps</div>
+        </div>
+        <div class="search"><svg><use href="#i-search"/></svg>Search apps and the web</div>
+      </div>
+    </div>
+    <div class="menu">
+      <h6>Android</h6>
+      <div class="row lit"><svg><use href="#i-list"/></svg>Applications…<span class="key"></span></div>
+      <div class="row"><svg><use href="#i-install"/></svg>Install APK…<span class="key">Ctrl O</span></div>
+      <div class="row"><svg><use href="#i-shot"/></svg>Screenshot<span class="key">Ctrl Shift S</span></div>
+      <div class="row"><svg><use href="#i-stop"/></svg>Stop Android<span class="key"></span></div>
+      <div class="grp">
+        <h6>Go</h6>
+        <div class="row"><svg><use href="#i-back"/></svg>Back<span class="key">Esc</span></div>
+        <div class="row"><svg><use href="#i-home"/></svg>Home<span class="key">Ctrl H</span></div>
+        <div class="row"><svg><use href="#i-recent"/></svg>Recent Applications<span class="key">Ctrl R</span></div>
+      </div>
+      <h6>Files</h6>
+      <div class="row"><svg><use href="#i-folder"/></svg>Show Downloads<span class="key"></span></div>
+      <div class="ft"><svg><use href="#i-settings"/></svg>Android Settings…</div>
+    </div>
+  </div></div>
+  <ul class="notes">
+    <li>The sub-line is Android's state: Starting, Running or Stopped, with a dot and one word (<code>hig.md</code> 11, rule 1).</li>
+    <li>Escape goes to Android as Back. Super and its shortcuts stay Kosmos's and never reach Android.</li>
+    <li>Android's screen follows the window's size, as Linux's does.</li>
+  </ul>
+
+  <!-- ===================================================== 2 -->
+  <div class="text"><h2>Setting it up, the first time</h2>
+    <p>Two questions and one button. F-Droid is always there; Google Play is offered beside it (<code>android.md</code>, D4). Set Up turns the sheet into its steps, each with its own bar, and Android starts when they are done.</p>
+  </div>
+  <div class="stage"><div class="screen" style="height:620px">
+    <div class="win" style="height:552px">
+      <div class="header">
+        <div class="subject">Android<span>Not set up</span></div>
+        <div class="grow"></div>
+        <span class="ib" style="opacity:.35"><svg><use href="#i-back"/></svg></span>
+        <span class="ib" style="opacity:.35"><svg><use href="#i-home"/></svg></span>
+        <span class="ib" style="opacity:.35"><svg><use href="#i-recent"/></svg></span>
+        <span class="sep"></span>
+        <span class="ib" style="opacity:.35"><svg><use href="#i-install"/></svg></span>
+        <span class="ib"><svg><use href="#i-more"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div style="background:#1f2430"></div>
+      <div class="dim" style="background:rgba(20,24,32,.2)"></div>
+      <div class="sheet" style="top:84px">
+        <h3>Set Up Android</h3>
+        <p class="say">Android runs in a sandbox of its own, on a disk in /Sandboxes.</p>
+        <div class="field"><label>Applications from</label><div><span class="seg"><span class="on">F-Droid</span><span>F-Droid and Google Play</span></span></div></div>
+        <div class="field"><label>Room</label><div><span class="seg"><span class="on">16 GB</span><span>32 GB</span><span>64 GB</span></span><div class="note">Taken from /Sandboxes when it is made. 212 GB free.</div></div></div>
+        <div class="buttons"><span class="btn">Cancel</span><span class="btn go">Set Up</span></div>
+      </div>
+    </div>
+  </div></div>
+  <div class="stage"><div class="screen" style="height:620px">
+    <div class="win" style="height:552px">
+      <div class="header">
+        <div class="subject">Android<span>Setting up</span></div>
+        <div class="grow"></div>
+        <span class="ib" style="opacity:.35"><svg><use href="#i-back"/></svg></span>
+        <span class="ib" style="opacity:.35"><svg><use href="#i-home"/></svg></span>
+        <span class="ib" style="opacity:.35"><svg><use href="#i-recent"/></svg></span>
+        <span class="sep"></span>
+        <span class="ib" style="opacity:.35"><svg><use href="#i-install"/></svg></span>
+        <span class="ib"><svg><use href="#i-more"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div style="background:#1f2430"></div>
+      <div class="dim" style="background:rgba(20,24,32,.2)"></div>
+      <div class="sheet" style="top:66px">
+        <h3>Setting Up Android</h3>
+        <p class="say">This takes a few minutes the first time.</p>
+        <div class="step done"><div class="top"><b>Disk</b><span>16 GB</span></div><div class="track"><i style="width:100%"></i></div><div class="what">/Sandboxes/android.img</div></div>
+        <div class="step done"><div class="top"><b>Linux</b><span>149 of 149</span></div><div class="track"><i style="width:100%"></i></div><div class="what">Alpine and Waydroid installed</div></div>
+        <div class="step"><div class="top"><b>Android</b><span>Starting</span></div><div class="track"><i style="width:62%"></i></div><div class="what">Waiting for Android to finish starting</div></div>
+        <div class="step"><div class="top"><b>F-Droid</b><span></span></div><div class="track"><i style="width:0"></i></div><div class="what">&nbsp;</div></div>
+        <div class="buttons"><span class="btn">Stop</span></div>
+      </div>
+    </div>
+  </div></div>
+
+  <!-- ===================================================== 3 -->
+  <div class="text"><h2>Installing an APK</h2>
+    <p>From a double-click on an <code>.apk</code> in Tracker, from Install APK…, or from a file dropped on the window. The sheet reads the APK's name, version, size and icon before anything is installed. When it is done, the application has a launcher in the Deskbar's menu under Android.</p>
+  </div>
+  <div class="stage"><div class="screen" style="height:620px">
+    <div class="win" style="height:552px">
+      <div class="header">
+        <div class="subject">Android<span><i class="dot"></i>Running</span></div>
+        <div class="grow"></div>
+        <span class="ib"><svg><use href="#i-back"/></svg></span>
+        <span class="ib"><svg><use href="#i-home"/></svg></span>
+        <span class="ib"><svg><use href="#i-recent"/></svg></span>
+        <span class="sep"></span>
+        <span class="ib open"><svg><use href="#i-install"/></svg></span>
+        <span class="ib"><svg><use href="#i-more"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="droid"></div>
+      <div class="dim"></div>
+      <div class="sheet" style="top:96px">
+        <h3>Install This Application?</h3>
+        <div class="apk" style="margin-top:14px"><i style="background:#00897b"><svg><use href="#i-map"/></svg></i><div><b>OsmAnd</b><span>net.osmand.plus · version 5.2.4 · 41.8 MB</span></div></div>
+        <div class="field"><label>From</label><div>/Home/Downloads/net.osmand.plus.apk</div></div>
+        <div class="field"><label>For</label><div>ARM 64-bit, Android 7 and later</div></div>
+        <div class="buttons"><span class="btn">Cancel</span><span class="btn go">Install</span></div>
+      </div>
+    </div>
+  </div></div>
+  <ul class="notes">
+    <li>An APK that does not run here says so in the sheet with Install dimmed: one built only for 32-bit ARM, on a machine whose processor has no 32-bit mode (<code>decisions.md</code>, 11 December).</li>
+  </ul>
+
+  <!-- ===================================================== 4 -->
+  <div class="text"><h2>Applications…</h2>
+    <p>Every Android application, its icon, version and size. Remove takes it out of Android and its launcher out of the menu; Open brings it to the front. Applications that are part of Android itself have no Remove.</p>
+  </div>
+  <div class="stage"><div class="screen" style="height:700px">
+    <div class="win" style="height:632px">
+      <div class="header">
+        <div class="subject">Android<span><i class="dot"></i>Running</span></div>
+        <div class="grow"></div>
+        <span class="ib"><svg><use href="#i-back"/></svg></span>
+        <span class="ib"><svg><use href="#i-home"/></svg></span>
+        <span class="ib"><svg><use href="#i-recent"/></svg></span>
+        <span class="sep"></span>
+        <span class="ib"><svg><use href="#i-install"/></svg></span>
+        <span class="ib"><svg><use href="#i-more"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="droid"></div>
+      <div class="dim"></div>
+      <div class="sheet" style="top:66px; width:620px">
+        <h3>Applications</h3>
+        <p class="say">6 installed · 214 MB</p>
+        <div class="list">
+          <div class="r"><i style="background:#1976d2"><svg><use href="#i-package"/></svg></i><div><span class="n">F-Droid</span><span class="p">org.fdroid.fdroid</span></div><span class="v">1.21</span><span class="s">12.1 MB</span><span class="btn rm">Open</span></div>
+          <div class="r on"><i style="background:#00897b"><svg><use href="#i-map"/></svg></i><div><span class="n">OsmAnd</span><span class="p">net.osmand.plus</span></div><span class="v">5.2.4</span><span class="s">88.0 MB</span><span class="btn rm">Remove</span></div>
+          <div class="r"><i style="background:#2e7d32"><svg><use href="#i-msg"/></svg></i><div><span class="n">Element</span><span class="p">im.vector.app</span></div><span class="v">1.6.30</span><span class="s">61.4 MB</span><span class="btn rm">Remove</span></div>
+          <div class="r"><i style="background:#4527a0"><svg><use href="#i-music"/></svg></i><div><span class="n">Podcasts</span><span class="p">de.danoeh.antennapod</span></div><span class="v">3.8.0</span><span class="s">27.9 MB</span><span class="btn rm">Remove</span></div>
+          <div class="r"><i style="background:#455a64"><svg><use href="#i-settings"/></svg></i><div><span class="n">Settings</span><span class="p">com.android.settings</span></div><span class="v">13</span><span class="s">16.3 MB</span><span class="btn rm">Open</span></div>
+          <div class="r"><i style="background:#f9a825"><svg><use href="#i-folder"/></svg></i><div><span class="n">Files</span><span class="p">com.android.documentsui</span></div><span class="v">13</span><span class="s">8.6 MB</span><span class="btn rm">Open</span></div>
+        </div>
+        <div class="buttons"><span class="btn">Done</span></div>
+      </div>
+    </div>
+  </div></div>
+
+  <!-- ===================================================== 5 -->
+  <div class="text"><h2>Android's applications in Kosmos</h2>
+    <p>The launcher pad, with Android's applications in a section of their own, each with its icon from Android. The Deskbar's menu has the same section. Opening one starts Android if it is stopped and brings that application to the front of the Android window.</p>
+  </div>
+  <div class="stage"><div class="screen" style="height:560px">
+    <div class="pad">
+      <div class="find"><svg><use href="#i-search"/></svg>Search</div>
+      <h4>System</h4>
+      <div class="row">
+        <div class="a"><i class="k"><svg><use href="#i-folder"/></svg></i>Tracker</div>
+        <div class="a"><i class="k"><svg><use href="#i-settings"/></svg></i>Preferences</div>
+        <div class="a"><i class="k"><svg><use href="#i-sandbox"/></svg></i>Linux</div>
+        <div class="a"><i class="k"><svg><use href="#i-droid"/></svg></i>Android</div>
+        <div class="a"><i class="k"><svg><use href="#i-package"/></svg></i>Packages</div>
+        <div class="a"><i class="k"><svg><use href="#i-sandbox"/></svg></i>Sandboxes</div>
+      </div>
+      <h4>Android <span>6 applications</span></h4>
+      <div class="row">
+        <div class="a"><i class="d" style="background:#1976d2"><svg><use href="#i-package"/></svg></i>F-Droid</div>
+        <div class="a on"><i class="d" style="background:#00897b"><svg><use href="#i-map"/></svg></i>OsmAnd</div>
+        <div class="a"><i class="d" style="background:#2e7d32"><svg><use href="#i-msg"/></svg></i>Element</div>
+        <div class="a"><i class="d" style="background:#4527a0"><svg><use href="#i-music"/></svg></i>Podcasts</div>
+        <div class="a"><i class="d" style="background:#455a64"><svg><use href="#i-settings"/></svg></i>Settings</div>
+        <div class="a"><i class="d" style="background:#f9a825"><svg><use href="#i-folder"/></svg></i>Files</div>
+      </div>
+    </div>
+  </div></div>
+  <ul class="notes">
+    <li>Each launcher is a file in <code>/Home/Deskbar/Android/</code>, written when the application is installed and removed with it.</li>
+    <li>Android's icons are round because Android draws them round; they keep Android's shape.</li>
+  </ul>
+
+  <!-- ===================================================== 6 -->
+  <div class="text"><h2>Android Settings…</h2>
+    <p>From ⋮'s foot. Its memory, whether it starts with Kosmos, and its disk.</p>
+  </div>
+  <div class="stage"><div class="screen" style="height:520px">
+    <div class="win" style="height:452px">
+      <div class="header">
+        <div class="subject">Android<span><i class="dot"></i>Running</span></div>
+        <div class="grow"></div>
+        <span class="ib"><svg><use href="#i-back"/></svg></span>
+        <span class="ib"><svg><use href="#i-home"/></svg></span>
+        <span class="ib"><svg><use href="#i-recent"/></svg></span>
+        <span class="sep"></span>
+        <span class="ib"><svg><use href="#i-install"/></svg></span>
+        <span class="ib"><svg><use href="#i-more"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="droid"></div>
+      <div class="dim"></div>
+      <div class="sheet" style="top:70px">
+        <h3>Android Settings</h3>
+        <div class="field" style="margin-top:10px"><label>Memory</label><div><span class="seg"><span>2 GB</span><span class="on">3 GB</span><span>4 GB</span></span><div class="note">Used from the next start.</div></div></div>
+        <div class="field"><label>Start with Kosmos</label><div><span style="display:inline-block;width:40px;height:23px;border-radius:12px;background:#d3cfcb;position:relative;vertical-align:middle"><i style="position:absolute;left:3px;top:2.5px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)"></i></span></div></div>
+        <div class="field"><label>Disk</label><div>16 GB · 4.2 GB used</div></div>
+        <div class="buttons"><span class="btn go">Done</span></div>
+      </div>
+    </div>
+  </div></div>
+
+  <div class="text">
+    <h2>For Diego to decide</h2>
+    <p><code>androidapp.md</code> Part 3 has each with its reason: the name (Android), a section of their own for Android's applications, the three buttons in the header with Android's bar hidden, Packages left out, and 16 GB by default.</p>
+  </div>
+</main>
+</body>
+</html>

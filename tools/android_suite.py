@@ -111,7 +111,9 @@ def serve(folder):
 
 
 def machine(image, disk):
-    R.virtualize("4G")
+    # A region is at most half the machine's memory (`memobj_pages_max`),
+    # so Android's 3 GB needs more than 6 GB here.
+    R.virtualize("7G")
     R.extra_args(image, ["-drive", "file=%s,format=raw,if=none,id=home" % disk,
                          "-device", R.device(image, "blk") + ",drive=home",
                          "-netdev", "user,id=net0",
@@ -119,15 +121,24 @@ def machine(image, disk):
     return R.Guest(image, 120)
 
 
+# What the Linux window says when its sandbox has gone.
+GONE = r"linux: (Linux stopped|Linux didn't start|Couldn't create the disk)"
+
+
 def until(guest, pattern, since, seconds):
-    """A pattern in what the machine said since a point, or None in time."""
+    """A pattern in what the machine said since a point, or None in time,
+    or at once when Linux has stopped."""
     end = time.monotonic() + seconds
 
     while time.monotonic() < end:
-        found = re.search(pattern, guest.seen[since:].replace("\r", ""))
+        said = guest.seen[since:].replace("\r", "")
+        found = re.search(pattern, said)
 
         if found:
             return found
+
+        if re.search(GONE, said):
+            return None
 
         time.sleep(1)
         guest._read_available()
@@ -191,8 +202,12 @@ def keep(transcript, disk, name):
     with open(os.path.join(logs(), name + ".serial"), "w", errors="replace") as f:
         f.write(transcript)
 
-    for log in (".kosmos-waydroid-init.log", ".kosmos-waydroid.log", ".kosmos-cage.log"):
+    for log in (".kosmos-waydroid-init.log", ".kosmos-waydroid.log", ".kosmos-waydroid-lxc.log",
+                ".kosmos-cage.log"):
+        out = os.path.join(logs(), name + log.replace(".kosmos-", "."))
+        if os.path.exists(out):
+            os.remove(out)                  # never a stale copy from an earlier run
         subprocess.run([os.path.join(ROOT, "build", "host", "lua"), os.path.join(HERE, "kfs.lua"),
                         "get", disk, "/Home/Downloads/" + log,
-                        os.path.join(logs(), name + log.replace(".kosmos-", "."))],
+                        out],
                        capture_output=True, cwd=ROOT)

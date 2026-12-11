@@ -14024,6 +14024,26 @@ hook-up lands:
   the PCs, A8 Android as Kosmos sees it (drawn first, as every app is),
   A9 3D by venus, A10 a window per application. Begun the same night: a
   lane on A1-A3's scripts, the main session running them.
+  **Started again on 11 December 2026, ahead of Release 1** (Diego:
+  "Ok let's start with android apps in kosmos"): A1 in the gate since
+  0.12.161, A2 and A3 run now under QEMU, then A4 on the M700.
+  **A8 drawn on 11 December 2026** (Diego: "yes, draw the Android app"):
+  `docs/androidapp.md`, `androidapp.html` and its diagram, agreed the same day,
+  AA1-AA5 as recommended - a canvas window with Back, Home and Recent Applications in the
+  header, setup, Install APK and Applications sheets, and a launcher per
+  Android application in `/Home/Deskbar/Android`. Its first piece is the
+  Linux window's screen and input moved into `lib/sandboxscreen.lua`, so
+  Android does not copy them; then `lib/android.lua`, one door to
+  install, remove, list and open, and the guest's agent behind it.
+- **The ARM sandbox on this Mac's own cores, and the Mac mini M1 as an
+  ARM machine - AGREED, 11 December 2026** (Diego: "We have a Mac mini m1
+  which we can use as an arm target for kosmos", then "Ok" to both
+  recommendations). First, Kosmos under `hvf` with EL2 on the M4 that
+  builds it - QEMU 11.1 accepts `virtualization=on` there, and M3 and later
+  give a guest EL2 - running A2 again; if it holds, the ARM sandbox suites
+  move off TCG. Second, `docs/macmini.md`: Kosmos on the M1 Mac mini by
+  Asahi's m1n1, a design document for Diego to agree before any code (a
+  new machine is a decision, `targets.md`).
 - **Telnet stays on by default** (Diego, 29 November 2026: "Telnet
   shouldn't be opened by default when installujy kosmos", then, the same
   evening, "Leave Telnet on"). A stick keeps `USB_TELNETD ?= 23`; the

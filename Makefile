@@ -7080,8 +7080,9 @@ x86-usb-image: x86-build $(HOSTDIR)/lua $(EFI_LOADER)
 
 # **Old development sticks taken out of build/** (`tools/tidy.py`): every
 # `-stable` stick and the newest development one kept, the rest's image,
-# pieces and symbols deleted. Run after every stick, and by itself here;
-# `make tidy DRY=1` says what it would delete.
+# pieces and symbols deleted; with them the stick's `/Home` copy, variants
+# unbuilt for 30 days and loose logs older than 14. Run after every stick,
+# and by itself here; `make tidy DRY=1` says what it would delete.
 .PHONY: tidy
 tidy:
 	python3 tools/tidy.py $(if $(DRY),--dry)

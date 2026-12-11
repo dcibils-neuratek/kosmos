@@ -1,0 +1,189 @@
+# Android
+
+The Android application: Android's screen in a Kosmos window, and Android's
+applications installed, opened and removed from Kosmos as if they were its
+own. It is step A8 of `docs/android.md` ("Android as Kosmos sees it"),
+drawn before it is built. Diego, 11 December 2026, asking where its mockup
+was: "yes, draw the Android app".
+
+What it stands on was agreed on 29 November (`android.md`, D1-D7): Waydroid
+in a Linux sandbox and a disk of its own, SwiftShader, F-Droid first and
+Google Play offered at setup, one Android screen in one window, and a Kosmos
+launcher per Android application. Drawn in `docs/androidapp.html`; what it
+stands on in `docs/androidapp-architecture.png`, from
+`docs/androidapp-architecture.html`. **Agreed on 11 December 2026, AA1
+to AA5 as recommended** (Diego: "all as recommended"); not built.
+
+---
+
+## Part 1. What a person can do
+
+1. **Set Android up once.** The first time it opens, a sheet asks two
+   things and has one button: where its applications come from (F-Droid,
+   or Google Play as well), and how much room it gets (16 GB, 32 GB or
+   64 GB on `/Sandboxes`, the drive Linux's disk is on). Set Up makes the disk, installs Alpine and
+   Waydroid, and starts Android, each step with its own bar.
+2. **Use Android in a window.** Android's own screen fills the window
+   under the header, at the window's size: its home screen, its
+   applications, its notifications. The pointer works as a finger, the
+   keyboard types, and the wheel scrolls.
+3. **Go back, home, or to recent applications** from three buttons in the
+   header, the three Android puts at the bottom of a phone. Escape is Back
+   as well.
+4. **Open an Android application from Kosmos.** Every installed Android
+   application has a launcher in the Deskbar's menu under Android and in
+   the launcher pad, with its own icon and name.
+   Opening one starts Android if it is stopped and brings that application
+   to the front of the window.
+5. **Install an APK.** Double-click an `.apk` in Tracker, choose Install
+   APK… in ⋮, or drop the file on the window. A sheet shows the
+   application's icon, name, version and size before Install. F-Droid,
+   and Google Play if chosen, install the usual way inside Android.
+6. **See and remove what is installed.** Applications… in ⋮ lists every
+   Android application with its icon, version and size. Remove takes it
+   out of Android and its launcher out of the menu. Removing from inside
+   Android does the same.
+7. **Share files.** Kosmos's Downloads is Android's Download folder, both
+   ways: a picture saved in Android is in `/Home/Downloads`, and a file put
+   there is in Android's Files.
+8. **Stop it, and choose how it runs.** Stop Android in ⋮ ends it and
+   gives its memory back. Android Settings… has its memory (3 GB), whether
+   it starts with Kosmos, and the disk's size and room left.
+9. **Take a screenshot** of Android's screen into `/Home/Captures`, from ⋮.
+
+What it does not do, not yet: a Kosmos window for each Android application
+(A10); copy and paste between Kosmos and Android (L5, Linux's, which
+Android gets through the same door); sound (A6); applications that check
+Play Integrity, which refuse every Android that is not a certified phone
+(`android.md`, *Everything else Android needs*).
+
+---
+
+## Part 2. The architecture
+
+### 2.1 Its shape
+
+A **canvas window** (`hig.md` 2.1): Android draws everything below the
+header, and the header is the window's only chrome. The subject is
+"Android", and the sub-line says its state: Starting, Running, Stopped,
+or what setup is doing. The tools are one group of three, Back, Home and
+Recent Applications, then Install APK…, then ⋮ (`hig.md` 3.3).
+
+⋮ holds, in groups (`hig.md` 4.2):
+
+- **Android**: Applications…, Install APK…, Screenshot, Stop Android (Start
+  Android when it is stopped).
+- **Files**: Show Downloads.
+- **Go**: Back, Home, Recent Applications, with Escape for Back.
+- The foot: Android Settings… on the right.
+
+### 2.2 Every piece, and what supplies it
+
+| Piece | Supplied by | New? |
+|---|---|---|
+| The header, ⋮, the sheets, the Applications list | the UI kit: `ui.header`, `win:open_app_menu`, sheets, rows (`hig.md` 1.1) | no |
+| Android's screen in the window, at the window's size | **the sandbox screen kit**, `lib/sandboxscreen.lua`: the screen region wrapped as a surface, blitted when its frame count moves, the size following the window | **new, moved out of `linux.lua`** |
+| Keys, the pointer and the wheel to Android | the same kit: the input ring in the region's first page, events held while the ring is full | **moved out of `linux.lua`** |
+| The sandbox: its memory, disk, folders, network, start and stop | the sandboxes library (`lib/sandboxes.lua`) and the monitor, `vmm` | no |
+| Setup's disk, Alpine on it, and its bars | `sandbox disk new` and the Linux setup stages, which `linux.lua` runs today | **moved into the sandbox screen kit's setup half, or a `sandboxsetup.lua` beside it** |
+| Android itself | Waydroid in the guest, the `arm64_only` images (`android_image.py`), `android.sh` | no: A2 |
+| Install, remove, list, open an application | **the Android library**, `lib/android.lua`: `install(path)`, `remove(package)`, `apps()`, `open(package)` | **new, a kit from the start** |
+| The requests reaching Waydroid | a folder of the sandbox's own, `/Sandboxes/Android/control`, shared read-write; the guest's agent, a loop in `android.sh`, runs `waydroid app install` and the rest and writes the answer beside the request | **new: the agent's loop** |
+| An application's name and icon | Waydroid writes a `.desktop` file and a PNG per application; the agent copies both into `/Sandboxes/Android/apps/` | **new** |
+| A launcher per application | a launcher file per application in `/Home/Deskbar/Android/`, written by the Android library, which the Deskbar's menu and the launcher pad already merge with `/Kosmos/Deskbar` (`deskbarmenu.lua`) | **new: launchers written, not served** |
+| `.apk` in Tracker: its icon, Open with Android | the file types kit (`filetypes.lua`): a new type, `application/vnd.android.package-archive` | one entry |
+| An APK's name, version and icon before it is installed | **the APK reader**, in `lib/android.lua`: an APK is a ZIP, and its manifest is Android's binary XML; `zip.lua` reads the archive | **new, in the Android library** |
+| Downloads, both ways | the sandbox's share of `/Home/Downloads`, as Linux's | no |
+| Screenshot | the screen region's pixels written as a PNG by the Picture Kit's encoder (`user/kits/picture/encode.c`), as the Screenshot application writes them | no |
+| Its settings | the settings kit, `prefs.open("android")`: memory, startup | two settings |
+
+### 2.3 One screen kit for Linux and Android
+
+`linux.lua` draws the guest's screen, follows the window's size and carries
+keys and the pointer into the guest, in about 250 lines that know nothing
+about Linux. The Android window needs exactly those lines. Copying them
+would be the second copy the premise forbids (CLAUDE.md, *Kits, servers
+and drivers supply*), so the first piece of work is moving them into
+`lib/sandboxscreen.lua`, with `linux.lua` its first user and its suites
+unchanged. Remote Screen, a VNC client (`docs/screens.md`), draws another
+machine's screen in a window and carries keys and the pointer to it; it
+is a third user if its frames arrive in a region too.
+
+The setup stages - the disk made in a process of its own, Alpine
+installed, the bars - are the same story. Android's setup runs Linux's
+first and then its own steps, so they move as well.
+
+### 2.4 The Android library
+
+`lib/android.lua` is one door to Android for every Kosmos program:
+
+- `android.apps()` - the installed applications: package, name, version,
+  size and icon path.
+- `android.install(path)` and `android.remove(package)` - each a request
+  in the control folder; the answer arrives when Waydroid has finished.
+- `android.open(package)` - starts the sandbox if needed, then
+  `waydroid app launch`, and brings the Android window to the front.
+- `android.peek(path)` - an APK's name, version, size and icon, read
+  without installing it.
+
+Who else wants it: Tracker (Open with Android, an APK's icon and Get
+Info), Packages (Android applications beside Kosmos's own, if Diego
+wants them listed there), Automations (open an Android application as a
+step), and the launchers themselves. Lua is right for it: requests and
+answers are a few hundred bytes, written when a person does something.
+
+### 2.5 What travels where
+
+- **Android's screen** is a region the monitor writes and the window
+  reads, as Linux's is (`vmmscreen.h`). A frame is never a message.
+- **Keys and the pointer** go through the ring in that region's first
+  page.
+- **Requests** (install, remove, open, list) are small files in the
+  control folder, and their answers files beside them. They happen when
+  a person asks, so a file each is fine; nothing there recurs on a clock.
+- **Icons and names** are files in `/Sandboxes/Android/apps/`, written by
+  the agent when an application is installed or removed.
+- **The state** (starting, running, stopped) is what the sandboxes
+  library already reports, read on the window's own clock.
+
+### 2.6 C and Lua
+
+All Lua above the monitor: the window, the two kits and the library. The
+pixels are the kit's blit and SwiftShader's, already C. The APK's binary
+XML is a few kilobytes read once per sheet, so it is Lua too; if Tracker's
+icons for a folder of APKs ever make it slow, that loop moves to C.
+
+### 2.7 The busiest path
+
+Android drawing while a person scrolls: SwiftShader draws in the guest,
+virtio-gpu hands the frame to the monitor, the monitor lays it into the
+region, and the window blits it when the frame count moves. That is
+Linux's path exactly, measured in `linux.md` L6a; what makes Android
+slower is SwiftShader on one processor, which A4 measures and A5 and A9
+answer. Nothing the application adds is on it.
+
+The second busiest is opening an application from the menu: one request
+file, the agent's next turn (it looks every 200 ms), `waydroid app
+launch`, and Android's own start, which is most of the wait.
+
+---
+
+## Part 3. Decided
+
+All five as recommended, 11 December 2026.
+
+1. **AA1 - the name.** "Android" in the menu, the window and the
+   launchers' section. Proposed: **Android**.
+2. **AA2 - where Android applications appear.** Proposed: **a section of
+   their own in the Deskbar's menu and the launcher pad, named Android**,
+   with each application's own icon. The alternative mixes them into
+   Kosmos's sections, which Android does not describe.
+3. **AA3 - the navigation buttons.** Proposed: **Back, Home and Recent
+   Applications in the header** and Android's own bar hidden, so the
+   picture is all application. The alternative keeps Android's bar at the
+   bottom of the picture and the header empty.
+4. **AA4 - Packages.** Proposed: **not listed there**; Android has
+   Applications… and F-Droid. Listing them in Packages is a later choice.
+5. **AA5 - the room it gets.** Proposed: **16 GB by default**, 32 and 64
+   offered. A disk in `/Sandboxes` is written whole when it is made, so
+   the size is taken at once.
