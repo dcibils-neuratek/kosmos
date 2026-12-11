@@ -50667,3 +50667,19 @@ fails on 60 of 60 points. The first runs read the edges on one row and
 missed by the 2.7 picture pixels a pointer pixel spans at this scale, so
 the edge and the pen are read across a band of 17 rows; the control is
 what showed the pen check could not fail.
+
+## 18.1248 Screenshot S6: Mark Up (0.12.349)
+
+The thumbnail's Mark Up starts `photo --markup <file>`; Photo Viewer opens
+`annotate.sheet` on the file and writes the marked PNG over it on Done.
+`ui.forget_picture` drops the file's decoded picture and thumbnails so
+Photo reads the new bytes. `x86-screenshot-after` gained two runs. Mark Up
+then Cancel: the file is byte for byte as it was. Mark Up, a box dragged,
+Done: Photo says it wrote the file with one mark and shows it again; the
+box's top edge is red at 28 of 28 points (read across 17 rows, as B6's
+are), and none of the points away from the box changed. Each run is the
+other's control: the Cancel run fails if a sheet writes without Done, the
+Done run if Done writes nothing.
+The whole gate for it: 199 of 201 suites passed; `x86-screenshot-app`
+passed alone, and `x86-film-load`, a timing check on sound under load,
+passed on its third run.

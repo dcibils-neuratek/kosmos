@@ -326,14 +326,16 @@ Control-click on a link never built.
   build it"): `docs/screenshot.md`, `.html` and the diagram, every
   decision as recommended - frozen while choosing, Super+Shift+3, 4, 5
   and S, one bar for pictures and films (the Screen Recorder's own window
-  dropped), a thumbnail after. S1 to S5 being built, S6 after Backlog's B6. Its
+  dropped), a thumbnail after. **S1 to S6 BUILT, 0.12.343-0.12.349**
+  (`testing.md` 18.1244-18.1248); left: Window Shadow, the buttons' tips,
+  and S2's `frames` measurement. Its
   choosing of a region or a window is wanted by the Screen Recorder
   (`screenrecord.md`) and Backlog's Super+B too.
   **AGREED, 10 December - Kosmos Backlog**, every recommendation of
   `backlog.md` Part 5 (Diego: "agree all backlog recommendations, build
   it"); B1 the library, B2 `report` and `tools/backlog.py`, B3 the
   window, B4 a new item, B5 Super+B and the banner, B6 marking a
-  picture, B7 answering back. The request (Diego: "lets make an app for
+  picture (**BUILT, 0.12.348**, `annotate.lua`), B7 answering back. The request (Diego: "lets make an app for
   kosmos that i will be using to add new requests, bug reports, fixes,
   features while using kosmos on a daily basis", "i need to be able to
   upload screenshots, request a new idea, app, product, highlight a bug

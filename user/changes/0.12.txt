@@ -1,3 +1,7 @@
+0.12.349  10 December 2026
+Screenshot: Mark Up
+    The thumbnail's Mark Up opens the capture in Photo Viewer to draw a box, an arrow or a line on it, or hide a part. Done saves it over the file. Photo Viewer has Mark Up in its header and menu for any PNG.
+
 0.12.348  10 December 2026
 Backlog: mark a picture
     Mark on an attached picture opens it large: draw a box round something, an arrow at it, a line by hand, or hide a part under a blur, in one of four colours, with Undo. The item keeps the marked copy and the capture stays as it was.

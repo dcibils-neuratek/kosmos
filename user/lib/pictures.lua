@@ -236,6 +236,17 @@ function pictures.kept(bound)
     return made
   end
 
+  -- Drops a file's picture, so the next get reads it again.
+  function keep:forget(name)
+    local gone = cache[name]
+
+    cache[name] = nil
+    for i, f in ipairs(files) do
+      if f == name then table.remove(files, i) break end
+    end
+    if gone then gone:free() end
+  end
+
   return keep
 end
 

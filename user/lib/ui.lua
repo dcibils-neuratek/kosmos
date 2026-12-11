@@ -10354,6 +10354,18 @@ do
   -- the carousel's thumbnails, one a pass, outside a paint.
   ui.picture = picture
 
+  -- Drops what is held for a file and its thumbnails, after the file changed.
+  function ui.forget_picture(path)
+    if files_kept then files_kept:forget(path) end
+
+    for name, s in pairs(thumbs) do
+      if name:sub(-#path - 1) == ":" .. path then
+        thumbs[name] = nil
+        if s then s:free() end
+      end
+    end
+  end
+
   --
   -- **A frame's commands, drawn here** (`docs/astra-display.md` D2): what a
   -- window that draws itself does with the list it would have sent - the

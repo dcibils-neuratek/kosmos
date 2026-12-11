@@ -512,9 +512,9 @@ get` from the stopped machine's disk, as Cafesa3D's render is.
   drag carries the path, and Tracker, as with any drop, moves it into the
   folder it shows. The next capture writes `close` to it first and waits
   for a pass without it. With Show Thumbnail off (Options), the banner
-  says where the file is and offers Add to Backlog. Not built: Mark Up's
-  button (S6); the buttons' tips, which the kit's icon buttons do not have;
-  the picture's own corners rounded inside its frame; Window Shadow, which
+  says where the file is and offers Add to Backlog. Not built: the
+  buttons' tips, which the kit's icon buttons do not have; the picture's
+  own corners rounded inside its frame; Window Shadow, which
   needs the shadow written as alpha on a clear ground - `gfx_shadow` only
   darkens what is under it - and is a step of its own. The suite checks
   Copy by the clipboard's kinds and sizes, which Write and Tracker read,
@@ -524,6 +524,15 @@ get` from the stopped machine's disk, as Cafesa3D's render is.
   `annotate.lua`; Done writes over the capture. *Checked*: a box drawn and
   Done changes the file and the thumbnail. *Control*: Cancel leaves the
   file byte for byte as it was.
+  *Built in 0.12.349*: the thumbnail's Mark Up (the pen, after Copy)
+  starts `photo --markup <file>`, and the thumbnail goes, as its other
+  buttons do. Photo Viewer has Mark Up in its header and its menu, for
+  PNG files, since Done writes a PNG; the sheet is `annotate.sheet`, and
+  Done writes over the file and shows it again. The kit gained
+  `ui.forget_picture(path)`, which drops a file's decoded picture and its
+  thumbnails, so a file changed on disk is read again. What is checked
+  changed with the thumbnail going: Photo shows the file again after
+  Done, in place of the thumbnail. `testing.md` 18.1248.
 
 ### After
 

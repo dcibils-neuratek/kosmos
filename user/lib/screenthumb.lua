@@ -7,8 +7,8 @@
 --
 -- A banner in the bottom right corner: it takes a press and never the
 -- keys. It stays six seconds, and while the pointer is on it, when its
--- buttons show: Copy, Add to Backlog, Show in Tracker and Move to Trash. A
--- press on the picture opens it; a drag carries the file. Writing `close`
+-- buttons show: Copy, Mark Up, Add to Backlog, Show in Tracker and Move to
+-- Trash. A press on the picture opens it; a drag carries the file. Writing `close`
 -- to /Running/Screenshot Thumbnail puts it away, which the next capture
 -- does.
 
@@ -113,10 +113,11 @@ function M.show(spec)
 
   local by = H - PAD - BTN
   local copy = ui.button{ text = "Copy", icon = "copy", go = true, x = PAD, y = by, h = BTN }
+  local markup = ui.iconbutton{ icon = "markpen", name = "Mark Up" }
   local backlog = ui.iconbutton{ icon = "all", name = "Add to Backlog" }
   local tracker = ui.iconbutton{ icon = "folder", name = "Show in Tracker" }
   local trash = ui.iconbutton{ icon = "trash", name = "Move to Trash" }
-  local buttons = { copy, backlog, tracker, trash }
+  local buttons = { copy, markup, backlog, tracker, trash }
 
   if copy.fit then copy:fit() end
   copy.h = BTN
@@ -148,6 +149,12 @@ function M.show(spec)
     local ok, why = wmproto.copy_kinds{ picture = picture, files = { path } }
 
     say(ok and "copied, the picture and the file" or ("not copied: " .. tostring(why)))
+    win:close()
+  end
+
+  markup.on_click = function()
+    launch("photo", "--markup " .. files.quote(path))
+    say("marked up in Photo")
     win:close()
   end
 
@@ -198,9 +205,9 @@ function M.show(spec)
     end
   end
 
-  say(("thumbnail at %d,%d %dx%d, Copy at %d,%d, Add to Backlog at %d,%d, Show in Tracker at %d,%d, "
-       .. "Move to Trash at %d,%d"):format(X, Y, W, H,
-       X + copy.x + copy.w // 2, Y + by + BTN // 2, X + backlog.x + 13, Y + by + 13,
+  say(("thumbnail at %d,%d %dx%d, Copy at %d,%d, Mark Up at %d,%d, Add to Backlog at %d,%d, "
+       .. "Show in Tracker at %d,%d, Move to Trash at %d,%d"):format(X, Y, W, H,
+       X + copy.x + copy.w // 2, Y + by + BTN // 2, X + markup.x + 13, Y + by + 13, X + backlog.x + 13, Y + by + 13,
        X + tracker.x + 13, Y + by + 13, X + trash.x + 13, Y + by + 13))
   win:run()
 

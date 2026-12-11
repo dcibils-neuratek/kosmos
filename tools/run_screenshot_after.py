@@ -31,9 +31,16 @@ import run_servers as S                                     # noqa: E402
 from run_screenshot_app import read_png                     # noqa: E402
 
 SAVED = re.compile(r"screenshot: (/Home/Captures/\S+), (\d+)x(\d+), \d+ bytes")
-THUMB = re.compile(r"screenshot: thumbnail at (\d+),(\d+) (\d+)x(\d+), Copy at (\d+),(\d+), "
-                   r"Add to Backlog at (\d+),(\d+), Show in Tracker at (\d+),(\d+), "
-                   r"Move to Trash at (\d+),(\d+)")
+THUMB = re.compile(r"screenshot: thumbnail at (?P<x>\d+),(?P<y>\d+) (?P<w>\d+)x(?P<h>\d+), "
+                   r"Copy at (?P<copy>\d+,\d+), Mark Up at (?P<markup>\d+,\d+), "
+                   r"Add to Backlog at (?P<backlog>\d+,\d+), Show in Tracker at (?P<tracker>\d+,\d+), "
+                   r"Move to Trash at (?P<trash>\d+,\d+)")
+OPENED = re.compile(r"annotate: sheet open, the picture at (\d+),(\d+) (\d+)x(\d+) of (\d+)x(\d+); ([^\n]*)")
+
+
+def spot(t, name):
+    """A button's centre from the thumbnail's line."""
+    return tuple(int(v) for v in t.group(name).split(","))
 CLIP = 'local k = use("/Kosmos/Libraries/wmproto.lua").clip_kinds() or {}\n' \
        'local s = k.sizes or {}\n' \
        'print(("CLIP %s %s %s"):format(tostring(k.kinds), tostring(s.picture), tostring(s.files)))\n'
@@ -102,7 +109,7 @@ def main():
         # The thumbnail, and its buttons while the pointer is on it.
         mark, saved = shoot()
         t = wait(THUMB, mark, "the thumbnail shown")
-        tx, ty, tw, th = (int(t.group(i)) for i in range(1, 5))
+        tx, ty, tw, th = (int(t.group(k)) for k in ("x", "y", "w", "h"))
         check(tx + tw <= width and ty + th <= height and tx > width // 2 and ty > height // 2,
               "the thumbnail is not in the bottom right: %d,%d %dx%d" % (tx, ty, tw, th))
         to(tx + tw // 2, ty + 40)
@@ -128,9 +135,9 @@ def main():
 
         # Copy: the picture and the file on the clipboard.
         t = wait(THUMB, mark2, "the second thumbnail")
-        to(int(t.group(5)), int(t.group(6)))
+        to(*spot(t, "copy"))
         wait(re.compile(r"screenshot: the pointer on the thumbnail"), mark2, "the pointer on it")
-        press(int(t.group(5)), int(t.group(6)))
+        press(*spot(t, "copy"))
         wait(re.compile(r"screenshot: copied, the picture and the file"), mark2, "Copy")
         clip = re.search(r"CLIP (\S+ ?\S*) (\d+|nil) (\d+|nil)", lua(CLIP))
         said["clip"] = clip.group(0) if clip else None
@@ -144,9 +151,9 @@ def main():
         to(40, 300)
         mark, saved = shoot()
         t = wait(THUMB, mark, "a thumbnail for Move to Trash")
-        to(int(t.group(11)), int(t.group(12)))
+        to(*spot(t, "trash"))
         wait(re.compile(r"screenshot: the pointer on the thumbnail"), mark, "the pointer on it")
-        press(int(t.group(11)), int(t.group(12)))
+        press(*spot(t, "trash"))
         trashed = wait(re.compile(r"screenshot: moved to the Trash, (\S+)"), mark, "Move to Trash")
         name = os.path.basename(saved.group(1))
         listing = s.run("ls /Home/Captures").decode(errors="replace")
@@ -160,7 +167,7 @@ def main():
             mark, saved = shoot()
             t = wait(THUMB, mark, "a thumbnail to drag")
             name = os.path.basename(saved.group(1))
-            ax, ay = int(t.group(1)) + 60, int(t.group(2)) + 60
+            ax, ay = int(t.group("x")) + 60, int(t.group("y")) + 60
             to(ax, ay)
             guest.mouse_button(True)
             time.sleep(0.15)
@@ -187,7 +194,7 @@ def main():
         to(40, 300)
         mark, saved = shoot()
         t = wait(THUMB, mark, "a thumbnail to press")
-        press(int(t.group(1)) + 60, int(t.group(2)) + 60)
+        press(int(t.group("x")) + 60, int(t.group("y")) + 60)
         wait(re.compile(r"screenshot: the picture opened"), mark, "the press on the picture")
         opened = wait(re.compile(r"screenshot: the picture opened with (\S+)"), mark, "the opener")
         said["opener"] = opened.group(1)
@@ -195,18 +202,75 @@ def main():
         check(not re.search(r"Did Not Start", guest.seen[mark:]), "the picture's opener did not start")
 
         # Add to Backlog and Show in Tracker start what they name.
-        for group, program, said_ in ((7, "backlog", "added to Backlog"), (9, "tracker", "shown in Tracker")):
+        for group, program, said_ in (("backlog", "backlog", "added to Backlog"),
+                                      ("tracker", "tracker", "shown in Tracker")):
             to(40, 300)
             mark, saved = shoot()
             t = wait(THUMB, mark, "a thumbnail for " + said_)
-            to(int(t.group(group)), int(t.group(group + 1)))
+            to(*spot(t, group))
             wait(re.compile(r"screenshot: the pointer on the thumbnail"), mark, "the pointer on it")
-            press(int(t.group(group)), int(t.group(group + 1)))
+            press(*spot(t, group))
             wait(re.compile(r"screenshot: " + said_), mark, said_)
             wait(re.compile(r"wm: launched %s -> true" % program), mark, program + " started")
             if program == "backlog":
                 wait(re.compile(r"wm: window Backlog at "), mark, "Backlog's window", 60)
             time.sleep(1.0)
+
+        # Mark Up (S6): Photo Viewer's sheet on the capture. Cancel leaves the
+        # file byte for byte; a box and Done write it over, red on the box's
+        # edge, and Photo shows it again.
+        def mark_up(done):
+            to(40, 300)
+            mark, saved = shoot()
+            t = wait(THUMB, mark, "a thumbnail for Mark Up")
+            to(*spot(t, "markup"))
+            wait(re.compile(r"screenshot: the pointer on the thumbnail"), mark, "the pointer on it")
+            path = saved.group(1)
+            original = s.get(path)
+            press(*spot(t, "markup"))
+            wait(re.compile(r"screenshot: marked up in Photo"), mark, "Mark Up")
+            win = wait(re.compile(r"wm: window Photo[^\n]* at (\d+),(\d+) (\d+)x(\d+)"), mark, "Photo's window", 60)
+            opened = wait(OPENED, mark, "the Mark Up sheet", 60)
+            wx, wy = int(win.group(1)), int(win.group(2))
+            ox, oy, dw, dh, pw, ph = (int(opened.group(i)) for i in range(1, 7))
+            at = {k: (wx + int(x), wy + int(y)) for k, x, y in re.findall(r"(\w+) (\d+),(\d+)", opened.group(7))}
+            k = dw / pw
+            box = (300, 300, 900, 700)
+            if done:
+                to(wx + ox + round(box[0] * k), wy + oy + round(box[1] * k))
+                guest.mouse_button(True)
+                time.sleep(0.2)
+                for i in range(1, 6):
+                    to(wx + ox + round((box[0] + (box[2] - box[0]) * i / 5) * k),
+                       wy + oy + round((box[1] + (box[3] - box[1]) * i / 5) * k))
+                guest.mouse_button(False)
+                wait(re.compile(r"annotate: box 1 marks"), mark, "the box kept")
+                press(*at["Done"])
+                wait(re.compile(r"photo: marked up " + re.escape(path) + r", 1 marks"), mark, "the file written")
+                wait(re.compile(r"photo: showing " + re.escape(path)), mark, "Photo showing it again")
+            else:
+                press(*at["Cancel"])
+                wait(re.compile(r"photo: mark up cancelled"), mark, "Cancel")
+            time.sleep(0.5)
+            now = s.get(path)
+            return original, now, box
+
+        original, now, _ = mark_up(False)
+        check(now == original, "Cancel changed the file (%d bytes, was %d)" % (len(now), len(original)))
+        original, now, box = mark_up(True)
+        check(now != original, "Done left the file as it was")
+        if now != original:
+            mw, mh, marked = read_png(now)
+            _, _, was = read_png(original)
+            red = sum(1 for x in range(box[0] + 20, box[2] - 20, 20)
+                      if any(c[0] > 200 and c[1] < 90 and c[2] < 80
+                             for c in (marked(x, y) for y in range(box[1] - 8, box[1] + 9))))
+            away = sum(1 for y in range(0, mh, 41) for x in range(0, mw, 41)
+                       if not (box[0] - 12 <= x <= box[2] + 12 and box[1] - 12 <= y <= box[3] + 12)
+                       and marked(x, y) != was(x, y))
+            said["markup"] = dict(red=red, away=away)
+            check(red >= 25, "the box's edge is red at %d of 28 points" % red)
+            check(away == 0, "%d points away from the box changed" % away)
 
         # Left alone, it goes after six seconds.
         to(40, 300)
@@ -237,7 +301,8 @@ def main():
 
     print("PASS: screenshot-after - the thumbnail in the bottom right with its buttons under the "
           "pointer, out of the next capture, Copy holding the picture and the file, Move to Trash, "
-          "a drag onto Tracker, a press opening Photo Viewer, Add to Backlog and Show in Tracker, six seconds left alone, and the "
+          "a drag onto Tracker, a press opening Photo Viewer, Add to Backlog and Show in Tracker, Mark Up's Cancel "
+          "and Done, six seconds left alone, and the "
           "banner with Show Thumbnail off")
     return 0
 

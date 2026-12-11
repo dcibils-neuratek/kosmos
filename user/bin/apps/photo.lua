@@ -63,6 +63,7 @@ local HZ = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
 --------------------------------------------------------------------------
 
 local full, play_every = false, nil
+local markup = false             -- --markup: the sheet opens with the picture
 local name = nil
 
 do
@@ -74,6 +75,8 @@ do
 
     if w == "--full" then
       full, i = true, i + 1
+    elseif w == "--markup" then
+      markup, i = true, i + 1
     elseif w == "--play" and words[i + 1] then
       play_every = tonumber(words[i + 1])
       full, i = true, i + 2
@@ -265,6 +268,7 @@ local forward = ui.iconbutton{ icon = "forward", name = "next" }
 local zoom_tool = ui.iconbutton{ icon = "zoom", name = "zoom" }
 local info_tool = ui.iconbutton{ icon = "info", name = "info" }
 local full_tool = ui.iconbutton{ icon = "fullscreen", name = "full screen" }
+local mark_tool = ui.iconbutton{ icon = "markpen", name = "Mark Up" }
 
 local function count() return folder and folder:count() or 1 end
 local function where() return folder and folder:where() or "" end
@@ -1152,6 +1156,62 @@ end
 -- group, as every window's is (`docs/clipboard.md` C2).
 --------------------------------------------------------------------------
 
+--
+-- **Mark Up** (`docs/screenshot.md` S6): Box, Arrow, Pen and Hide on
+-- `annotate.lua`, written over the file on Done. PNG files only, since
+-- Done writes a PNG.
+--
+local marking = nil
+
+local function markable()
+  return is_file(current) and iw > 0 and current:lower():match("%.png$") ~= nil
+end
+
+local function mark_up()
+  if marking or not markable() then return end
+
+  local path = current
+  local picture = pictures.from(path)
+
+  if not picture then
+    print("photo: could not read " .. path)
+    return
+  end
+
+  local function close_mark()
+    marking:close()
+    marking = nil
+    picture:free()
+    win:focus_on(view)
+    win.dirty = true
+  end
+
+  marking = use("/Kosmos/Libraries/annotate.lua").sheet{
+    win = win, picture = picture, say = print,
+    on_done = function(marked, n)
+      local ok, why = fs.write(path, gfx.encode_png(marked))
+      local mw, mh = marked:size()
+
+      marked:free()
+      close_mark()
+
+      if ok then
+        ui.forget_picture(path)
+        print(("photo: marked up %s, %d marks, %dx%d"):format(path, n, mw, mh))
+        show(path)
+      else
+        print("photo: the marked picture was not written: " .. tostring(why))
+      end
+    end,
+    on_cancel = function()
+      print("photo: mark up cancelled")
+      close_mark()
+    end }
+
+  win:add(marking)
+  print("photo: marking up " .. path)
+end
+
 local function zoom_items()
   local none = iw == 0 or nil
 
@@ -1177,6 +1237,7 @@ local dots = ui.dots(function()
 
     { heading = true, text = "File" },
     { text = "Open With", line = "openwith", submenu = with, disabled = (#with == 0) or nil },
+    { text = "Mark Up", line = "markpen", disabled = (not markable()) or nil, on_choose = mark_up },
     { text = "Set as Wallpaper", line = "wallpaper", disabled = (not file) or nil,
       on_choose = set_wallpaper },
     { text = "Move to Trash", line = "trash", hint = "Delete", disabled = (not file) or nil,
@@ -1205,12 +1266,13 @@ back.on_click = function() step(-1) end
 forward.on_click = function() step(1) end
 info_tool.on_click = function() toggle_info() end
 full_tool.on_click = function() go_full(false) end
+mark_tool.on_click = function() mark_up() end
 zoom_tool.on_click = function(self) win:open_app_menu(self, zoom_items()) end
 
 if not full then
   header = ui.header{ x = 0, y = 0, w = W, title = base(name), sub = "",
                       left = { back, forward },
-                      right = { zoom_tool, ui.tool_gap(), info_tool, full_tool, dots },
+                      right = { mark_tool, ui.tool_gap(), zoom_tool, ui.tool_gap(), info_tool, full_tool, dots },
                       title_bar = true }
 end
 
@@ -1234,6 +1296,11 @@ end
 
 function win:on_key(c)
   local k, mods = keys.parts(c)
+
+  if marking then
+    marking:key(c)
+    return true
+  end
 
   if full then
     bar_up()
@@ -1322,4 +1389,5 @@ end
 
 retime()
 win:focus_on(view)
+if markup and not full then mark_up() end
 win:run()
