@@ -1,3 +1,7 @@
+0.12.351  10 December 2026
+Backlog: its own icon
+    A clipboard holding a short list, two items ticked and one still open, in the Deskbar, the launcher pad and Tracker.
+
 0.12.350  10 December 2026
 Backlog: answering back
     A Built item has Works and Still Broken under its conversation, and a Question has a field to reply. Add Note is in the menu. When Claude answers, a banner says so, with Open Item.

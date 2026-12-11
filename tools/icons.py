@@ -986,6 +986,26 @@ icon("bug", "Stuck Window", SHADOW
      '<ellipse cx="12" cy="13.5" rx="6" ry="7" fill="%s"/><circle cx="12" cy="6" r="3" fill="%s"/>'
      '<path d="M12 7v13.5M6 13.5H2.5M18 13.5h3.5" fill="none"/>' % (GREEN[1], GREEN[2]))
 
+# Backlog: a clipboard holding a list, two items ticked and one still open
+# (`docs/backlog.md`).
+TICK = '<path d="M%g %gl2 2 3.6-4" stroke="%s" stroke-width="2" fill="none"/>'
+icon("backlog", "Kosmos Backlog", SHADOW
+     + '<rect x="7" y="6" width="34" height="37" rx="3" fill="%s"/>' % BROWN[1]
+     + '<path d="M9.5 9.5v30" stroke="%s" stroke-width="1.6" fill="none"/>' % BROWN[0]
+     + '<rect x="11" y="10" width="26" height="29" rx="1" fill="%s"/>' % PAPER
+     + TICK % (14, 18, GREEN[1]) + lines(22, 18, (11,), w=1.6)
+     + TICK % (14, 25, GREEN[1]) + lines(22, 25, (9,), w=1.6)
+     + '<circle cx="16.8" cy="32" r="2.2" fill="%s" stroke-width="1"/>' % RED[1]
+     + lines(22, 32, (12,), colour="#7d8794", w=1.6)
+     + '<rect x="17" y="3" width="14" height="7" rx="2" fill="%s"/>' % GREY[1]
+     + '<path d="M19 5h10" stroke="%s" stroke-width="1.2" fill="none"/>' % GREY[0],
+     '<rect x="3.5" y="3.5" width="17" height="18.5" rx="1.8" fill="%s"/>' % BROWN[1]
+     + '<rect x="6" y="6" width="12" height="13.5" fill="%s" stroke-width="1"/>' % PAPER
+     + '<path d="M7.4 10.4l1.5 1.5 2.4-3" stroke="%s" stroke-width="1.9" fill="none"/>' % GREEN[2]
+     + '<circle cx="9" cy="15.6" r="1.7" fill="%s" stroke="none"/>' % RED[1]
+     + '<path d="M12.8 10.6h3.2M12.8 15.6h3.2" stroke="#5f6a76" stroke-width="1.6" fill="none"/>'
+     + '<rect x="8.5" y="2" width="7" height="3.5" rx="1" fill="%s"/>' % GREY[1])
+
 
 # --------------------------------------------------------------------------
 

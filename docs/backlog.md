@@ -396,7 +396,7 @@ applications orchestrate*):
 | Items: parse, format, number, state, list, write | **the Backlog library**, `user/lib/backlog.lua` | **new**, Lua |
 | `report` at the prompt and over Telnet | `user/bin/programs/report.lua`, on the library | **new**, Lua |
 | The window | `user/bin/apps/backlog.lua` | **new**, Lua |
-| The icon | Kosmos's own set, `assets/icons/`, drawn as `tools/appicons.py` draws them | **new**: `backlog.png`, 16, 32, 64 |
+| The icon | Kosmos's own set, `assets/icons/`, drawn in `tools/icons.py`: a clipboard holding a list, two items ticked and one open | **built** 0.12.351: `backlog.png`, 16, 32, 64 |
 | The kinds' icons | **Lucide's line icons** (`assets/icons/lucide/`): `bug`, `wrench`, `sparkles`, `app-window`, `lightbulb`, `palette`, plus `camera`, `image-plus`, `paperclip`, `square`, `move-up-right`, `pen-line`, `eye-off` | art exists; names added to `tools/lineicons.py` |
 | A picture of the screen | **`screenshot`**, on `wmproto.screen` | exists; gains `--backlog` and an Add to Backlog button on its banner |
 | Super+B | **`wm/keys.lua`**'s table of desktop keys, beside Super+Shift+3 | one row added |

@@ -50706,3 +50706,14 @@ memory store replaced on rename and passed. Items are written in one
 request now. The second run found each row said only the first time an
 item was chosen, so earlier steps of the suite had used up #1's and
 #2's lines; the record is cleared on each choice.
+
+## 18.1250 Every declared icon has a picture (0.12.351)
+
+Backlog said `-- kosmos: icon backlog` from B1 and there was no
+`backlog.png`, so it wore nothing and no suite saw it. Its icon is drawn
+now, in `tools/icons.py`, and `tools/test_declared_icons.py`, in the host
+check, reads every `kosmos: icon` line under `user/bin`, `user/installed`
+and `user/desktops` and asks for the picture at 16, 32 and 64: 64 names,
+all there. Its control, `--absent`, declares a name nobody drew and must
+fail; with `16x16/backlog.png` moved away the check named `backlog.lua`
+and the missing file.

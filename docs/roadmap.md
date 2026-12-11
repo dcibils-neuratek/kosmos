@@ -336,7 +336,7 @@ Control-click on a link never built.
   it"); B1 the library, B2 `report` and `tools/backlog.py`, B3 the
   window, B4 a new item, B5 Super+B and the banner, B6 marking a
   picture (**BUILT, 0.12.348**, `annotate.lua`), B7 answering back
-  (**BUILT, 0.12.350**). The request (Diego: "lets make an app for
+  (**BUILT, 0.12.350**); its icon drawn in 0.12.351. The request (Diego: "lets make an app for
   kosmos that i will be using to add new requests, bug reports, fixes,
   features while using kosmos on a daily basis", "i need to be able to
   upload screenshots, request a new idea, app, product, highlight a bug

@@ -7236,6 +7236,9 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_partition $(HOSTDIR)/tes
 	@# (`docs/linux.md` L1).
 	python3 tools/test_stick_drive.py
 	python3 tools/test_init_caps.py
+	python3 tools/test_declared_icons.py
+	@if python3 tools/test_declared_icons.py --absent >/dev/null; then \
+	  echo "FAIL: test_declared_icons's control passed: the check does not bite"; exit 1; fi
 	@# The disk server's reader of `sys.pack`'s tables, held to the
 	@# serialiser itself (step 3).
 	$(HOSTDIR)/lua tools/test_packflat.lua
