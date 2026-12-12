@@ -482,6 +482,8 @@ function sandboxes.start(s)
 
     sys.region_write(region.cap, 0, string.pack("<I4I4I4I4", 0x7263734b, w, h, w * 4))
     sys.region_write(region.cap, 40, string.pack("<I4I4", mw, mh))
+    -- A touchscreen in place of the tablet when `pointer` is "touch".
+    sys.region_write(region.cap, 56, string.pack("<I4", s.pointer == "touch" and 1 or 0))
     screen = region
     s.screen_region = { cap = region.cap, at = region.at, width = w, height = h }
     line = line .. " kosmos.screen=1"

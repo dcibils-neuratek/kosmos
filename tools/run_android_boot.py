@@ -4,7 +4,8 @@
 (`docs/android.md`).
 
 The ARM machine at EL2, 7 GB, with Android's sandbox image on its `/Home`
-- Alpine's `lts` kernel, for binder, and LineageOS 20's system and vendor
+- Alpine's `lts` kernel built here, for binder and `process_vm_readv`
+(`tools/linuxkernel.py`), and LineageOS 20's system and vendor
 images held to the sums Waydroid publishes (`tools/android_suite.py`) - and
 Alpine's packages served from this Mac. The Linux window opened on Android's
 own disk, 3 GB of memory, with `cage` running `waydroid session start`:
@@ -17,7 +18,8 @@ Android starts in the background and draws nothing. Held to:
   * **Android booted**: `sys.boot_completed` 1, asked in its container -
     which is binder, LXC and memfd working on Kosmos's devices;
   * **as decided**: `sys.use_memfd` true (no ashmem since Linux 5.18),
-    and `ro.hardware.egl` SwiftShader, `ro.hardware.gralloc` default (D3);
+    `ro.hardware.gralloc` default, and SwiftShader drawing (D3) - under
+    the image's own EGL, which is ANGLE over SwiftShader's Vulkan;
   * **its network**: Kosmos's gateway, 10.0.3.2, answering a ping from
     inside Android - through Waydroid's bridge and NAT, the guest's
     virtio-net and Kosmos's stack.
@@ -72,9 +74,13 @@ def main():
         took = A.booted(guest, at, check, 7200)
 
         if took is not None:
-            props = A.until(guest, r"kosmos-android: memfd (\S*), egl (\S*), gralloc (\S*)", at, 300)
-            check(props is not None and props.groups() == ("true", "swiftshader", "default"),
-                  "Android was not on memfd and SwiftShader: %r" % (props.group(0) if props else None))
+            props = A.until(guest, r"kosmos-android: memfd (\S*), egl (\S*), gralloc ([^,\s]*)", at, 300)
+            check(props is not None and props.group(1) == "true" and props.group(3) == "default",
+                  "Android was not on memfd and the default gralloc: %r"
+                  % (props.group(0) if props else None))
+            gles = A.until(guest, r"kosmos-android: vulkan [^\n]*GLES: ([^\n]*)", at, 300)
+            check(gles is not None and "SwiftShader" in gles.group(1),
+                  "Android was not drawn by SwiftShader: %r" % (gles.group(0) if gles else None))
             net = A.until(guest, r"kosmos-android: network: ([^\n]*)", at, 300)
             check(net is not None and net.group(1) == "the gateway answered",
                   "Android's network did not reach Kosmos's gateway: %r" % (net.group(0) if net else None))
@@ -97,7 +103,7 @@ def main():
         print("--- the guest said ---\n" + transcript[-4000:])
         return 1
 
-    print("PASS: %d checks on Android booted in a sandbox (Waydroid on Alpine's lts kernel at "
+    print("PASS: %d checks on Android booted in a sandbox (Waydroid on the lts kernel built here, at "
           "EL2 under Kosmos: set up from this Mac, LineageOS 20 booted in %s s by its own "
           "sys.boot_completed, on memfd and SwiftShader, its network reaching Kosmos's gateway)"
           % (checks, took))

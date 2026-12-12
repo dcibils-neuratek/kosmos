@@ -1,3 +1,7 @@
+0.12.353  12 December 2026
+Linux: Android opens its applications in a window
+    Android starts on a Linux sandbox built for it, and its home screen, Settings, the browser and Contacts are drawn in the Kosmos window. A click opens an application, because the pointer reaches Android as a finger on a touchscreen.
+
 0.12.352  11 December 2026
 Linux: Android gets further on Apple silicon
     A Linux sandbox runs on a Mac's own cores under Apple's hypervisor, and its kernel reports memory pressure, which Android needs. The Linux window keeps a guest's last lines when it stops, so the reason is shown.

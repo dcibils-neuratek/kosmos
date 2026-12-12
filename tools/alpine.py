@@ -32,7 +32,12 @@ which Android needs and `virt` leaves out. ARM only: on x86-64 it cannot
 be told where its devices are, and says so. `--no-modloop` leaves the
 modloop out, for a suite that never mounts it.
 
-    python3 tools/alpine.py --kernel lts build/sandboxes/android
+**And `--kernel kosmos`** (`docs/android.md` D8, 11 December): `lts` built
+here by `tools/linuxkernel.py`, with `process_vm_readv`, which Android's
+runtime needs and Alpine leaves out. Its `Image`, modloop and the modules
+the initramfs carries come from `build/linux/aarch64`. ARM only.
+
+    python3 tools/alpine.py --kernel kosmos build/sandboxes/android
 
 Fetched into `build/downloads/alpine` once and kept; written to the folder
 given as `Image` and `initramfs` - the minirootfs as a newc archive with an
@@ -50,6 +55,7 @@ import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOWNLOADS = os.path.join(ROOT, "build", "downloads", "alpine")
+BUILT = os.path.join(ROOT, "build", "linux", "aarch64")
 RELEASES = {
     "aarch64": {
         "netboot": ("alpine-netboot-3.24.2-aarch64.tar.gz",
@@ -74,7 +80,7 @@ ARCH = "aarch64"
 # binderfs built in, with `binder`, `hwbinder` and `vndbinder` made at mount.
 # Both are in the netboot tarball, held to its one sum; each brings its own
 # initramfs and modloop, whose modules load only into it.
-KERNELS = ("virt", "lts")
+KERNELS = ("virt", "lts", "kosmos")
 KERNEL = "virt"
 
 
@@ -109,9 +115,23 @@ def fetched(name, sha):
     return path
 
 
+def built(name):
+    """A file of the kernel `tools/linuxkernel.py` built."""
+    path = os.path.join(BUILT, name)
+
+    if not os.path.exists(path):
+        raise SystemExit("alpine: no %s - run tools/linuxkernel.py first" % path)
+
+    with open(path, "rb") as f:
+        return f.read()
+
+
 def kernel():
     """The arm64 Image inside the netboot tarball's zboot `vmlinuz-<kernel>`
-    - or, for x86-64, the bzImage itself."""
+    - or, for x86-64, the bzImage itself, or the one built here."""
+    if KERNEL == "kosmos":
+        return built("Image")
+
     with tarfile.open(fetched(*release("netboot"))) as t:
         zboot = t.extractfile("boot/vmlinuz-%s" % KERNEL).read()
 
@@ -445,6 +465,10 @@ if "properties" not in c:
     c["properties"] = {}
 c["properties"]["ro.hardware.gralloc"] = "default"
 c["properties"]["ro.hardware.egl"] = "swiftshader"
+# One processor and software drawing: the timeouts for starting a service
+# or answering input, made five times longer as in the Android emulator,
+# so a slow boot is not reported as not responding.
+c["properties"]["ro.hw_timeout_multiplier"] = "5"
 with open(p, "w") as f:
     c.write(f)
 '
@@ -464,6 +488,7 @@ LXC
     echo on > /proc/sys/kernel/printk_devkmsg 2>/dev/null
     # Android's low-memory killer needs the kernel's memory pressure.
     if [ -e /proc/pressure/memory ]; then android_say "memory pressure: on"; else android_say "memory pressure: off"; fi
+    android_say "processor: $(grep -m1 Features /proc/cpuinfo)"
     rm -f "$LOGS/.kosmos-waydroid.log"
     waydroid container start > "$LOGS/.kosmos-waydroid.log" 2>&1 &
     # Listening before anything asks it: `session start` gives up at once
@@ -502,13 +527,29 @@ android_watch() {
             waydroid shell -- logcat -d -b crash 2>&1 | tail -n 15 | while read -r l; do android_say "crash: $l"; done
             waydroid shell -- logcat -d '*:E' 2>&1 | tail -n 25 | while read -r l; do android_say "error: $l"; done
         fi
+        # The first time system_server dies: its own last lines, every level,
+        # which say what it was doing, and the tombstone's head.
+        if [ -z "$told" ] && [ $((t % 30)) = 0 ]; then
+            pid=$(waydroid shell -- logcat -d -b crash 2>/dev/null | tr -d '\r' \
+                  | grep -m1 ">>> system_server <<<" | sed -n 's/.*pid: \([0-9]*\),.*/\1/p')
+            if [ -n "$pid" ]; then
+                told=1
+                waydroid shell -- logcat -d -b main,system,events -v threadtime 2>/dev/null | tr -d '\r' \
+                    | awk -v p="$pid" '$3 == p' | tail -n 150 | while read -r l; do android_say "dying: $l"; done
+                waydroid shell -- sh -c 'cat /data/tombstones/tombstone_0*' 2>/dev/null | tr -d '\r' \
+                    | head -n 60 | while read -r l; do android_say "tombstone: $l"; done
+            fi
+        fi
         if [ "$t" -ge 7200 ]; then
             android_say "failed: not booted after $t s - $(tail -n 1 /var/lib/waydroid/waydroid.log 2>/dev/null)"
             return
         fi
     done
     android_say "booted, sys.boot_completed=1 after $(( $(cut -d. -f1 /proc/uptime) - began )) s"
-    android_say "memfd $(android_prop sys.use_memfd), egl $(android_prop ro.hardware.egl), gralloc $(android_prop ro.hardware.gralloc)"
+    android_say "memfd $(android_prop sys.use_memfd), egl $(android_prop ro.hardware.egl), gralloc $(android_prop ro.hardware.gralloc), timeouts x$(android_prop ro.hw_timeout_multiplier)"
+    # What draws: the GLES line SurfaceFlinger reports names the renderer
+    # beneath EGL, which is SwiftShader whether EGL is its own or ANGLE's.
+    android_say "vulkan $(android_prop ro.hardware.vulkan), $(waydroid shell -- dumpsys SurfaceFlinger 2>/dev/null | tr -d '\r' | grep -m1 '^GLES:')"
     # The container's network, through Waydroid's bridge and NAT, to the
     # sandbox's gateway - Kosmos's.
     if waydroid shell -- ping -c 1 -W 10 10.0.3.2 >/dev/null 2>&1; then
@@ -520,9 +561,39 @@ android_watch() {
     android_say "display $(waydroid shell -- wm size 2>/dev/null | tr -d '\r' | tail -n 1)"
     # The launcher's icons, and where each is: what uiautomator sees on the
     # screen, a line an icon - its bounds and its label.
+    # On one processor System UI can be slow enough for Android to ask
+    # whether to close it, and that dialog is all uiautomator sees. So Wait
+    # is pressed, as a person would, and the screen read again. The first
+    # time, Android's reasons and System UI's main thread are said.
     sleep 20
-    waydroid shell -- uiautomator dump /data/local/tmp/kosmos-ui.xml > /tmp/kosmos-ui.say 2>&1
-    waydroid shell -- cat /data/local/tmp/kosmos-ui.xml > /tmp/kosmos-ui.xml 2>/dev/null
+    told=
+    for try in 1 2 3 4 5 6; do
+        # `waydroid shell` starts without Android's environment, and
+        # uiautomator's dump builds a path from EXTERNAL_STORAGE as it loads.
+        waydroid shell -- sh -c 'EXTERNAL_STORAGE=/sdcard uiautomator dump /data/local/tmp/kosmos-ui.xml 2>&1; echo "exit $?"' > /tmp/kosmos-ui.say 2>&1
+        waydroid shell -- cat /data/local/tmp/kosmos-ui.xml > /tmp/kosmos-ui.xml 2>/dev/null
+        wait=$(python3 -c '
+import re, sys
+m = re.search(r"text=\"Wait\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", open(sys.argv[1]).read())
+print("%d %d" % ((int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2) if m else "")
+' /tmp/kosmos-ui.xml 2>/dev/null)
+        if [ -z "$wait" ]; then
+            grep -q "<node" /tmp/kosmos-ui.xml 2>/dev/null && break
+            android_say "uiautomator, try $try: $(tr -d '\r' < /tmp/kosmos-ui.say | tr '\n' ' ' | tail -c 300)"
+            sleep 20
+            continue
+        fi
+        android_say "not responding: Wait pressed at $wait, try $try"
+        if [ -z "$told" ]; then
+            told=1
+            waydroid shell -- logcat -d -b main,system -v brief 2>/dev/null | tr -d '\r' \
+                | grep -A 3 "ANR in" | head -n 16 | while read -r l; do android_say "anr: $l"; done
+            waydroid shell -- sh -c 'cat $(grep -l "Cmd line: com.android.systemui" /data/anr/anr_* 2>/dev/null | head -n 1)' 2>/dev/null | tr -d '\r' \
+                | awk '/^"main"/ { on = 1 } on { print; if (++n == 40) exit }' | while read -r l; do android_say "anr main: $l"; done
+        fi
+        waydroid shell -- input tap $wait > /dev/null 2>&1
+        sleep 20
+    done
     python3 -c '
 import sys, xml.etree.ElementTree as E
 try:
@@ -540,6 +611,9 @@ if n == 0:
     print("no icons: none clickable with a label")
 ' 2>&1 | while read -r line; do android_say "$line"; done
     [ -s /tmp/kosmos-ui.xml ] || android_say "uiautomator said: $(tail -n 1 /tmp/kosmos-ui.say)"
+    # The input devices Linux has: a keyboard, and a touchscreen when the
+    # window was started with `--pointer touch`.
+    android_say "linux input: $(grep -h '^N: Name' /proc/bus/input/devices | cut -d'"' -f2 | tr '\n' ',')"
     # What is in front, each time it changes.
     front=
     while sleep 10; do
@@ -590,6 +664,9 @@ RELEASE = "6.18.52-0"
 
 
 def kernel_version():
+    if KERNEL == "kosmos":
+        return built("version").decode().strip()
+
     return "%s-%s" % (RELEASE, KERNEL)
 
 
@@ -597,6 +674,20 @@ def modules():
     """{name: bytes} of `MODULES`, out of the netboot's `initramfs-<kernel>`
     - a gzip of a newc archive."""
     import gzip
+
+    if KERNEL == "kosmos":
+        builtin = set(built("initmods/modules.builtin").decode().split())
+        found = {}
+
+        for m in MODULES:
+            name = m.rsplit("/", 1)[1]
+
+            if os.path.exists(os.path.join(BUILT, "initmods", name)):
+                found[name] = built("initmods/" + name)
+            elif name not in OPTIONAL and m not in builtin:
+                raise SystemExit("alpine: the kernel built here has no %s" % name)
+
+        return found
 
     with tarfile.open(fetched(*release("netboot"))) as t:
         archive = gzip.decompress(t.extractfile("boot/initramfs-%s" % KERNEL).read())
@@ -711,6 +802,9 @@ def initramfs():
 
 def config():
     """The chosen kernel's own configuration, from the same tarball."""
+    if KERNEL == "kosmos":
+        return built("config").decode()
+
     with tarfile.open(fetched(*release("netboot"))) as t:
         return t.extractfile("boot/config-%s" % kernel_version()).read().decode()
 
@@ -743,6 +837,9 @@ def main():
     # which a kernel built without `VIRTIO_MMIO_CMDLINE_DEVICES` ignores.
     # Alpine's `lts` for x86-64 is such a kernel: it would boot and find no
     # disk, no network and no screen (`docs/android.md`, A4).
+    if ARCH == "x86_64" and KERNEL == "kosmos":
+        raise SystemExit("alpine: the kernel built here is for aarch64 only")
+
     if ARCH == "x86_64" and "CONFIG_VIRTIO_MMIO_CMDLINE_DEVICES=y" not in config():
         raise SystemExit("alpine: Alpine's %s kernel for x86_64 cannot be told where its "
                          "virtio devices are - it has no VIRTIO_MMIO_CMDLINE_DEVICES, and a "
@@ -769,8 +866,11 @@ def main():
     modloop = b""
 
     if "--no-modloop" not in args:
-        with tarfile.open(fetched(*release("netboot"))) as t:
-            modloop = t.extractfile("boot/modloop-%s" % KERNEL).read()
+        if KERNEL == "kosmos":
+            modloop = built("modloop")
+        else:
+            with tarfile.open(fetched(*release("netboot"))) as t:
+                modloop = t.extractfile("boot/modloop-%s" % KERNEL).read()
 
         with open(os.path.join(out, "modloop"), "wb") as f:
             f.write(modloop)

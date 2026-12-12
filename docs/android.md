@@ -222,11 +222,19 @@ resource already is.
 
 ## Everything else Android needs
 
-- **Input.** The tablet `vmminput.c` already offers arrives in Android as
-  a mouse through Wayland, which Android applications accept as touches on
-  the whole; the keyboard works as Epiphany's does. What is missing is
-  multi-touch (pinch, two-finger rotate) - a second virtio-input device
-  speaking multi-touch, fed from a trackpad when Kosmos has one. Not first.
+- **Input.** The pointer reaches Android as a touchscreen. A window
+  started with `--pointer touch` has the sandbox's second virtio-input
+  device say it is a "Kosmos touchscreen" (`vmmscreen.h`'s `pointer`, read
+  by `vmminput.c` when Linux asks), and sends a left press as a finger
+  down, a move while it is held as a drag, and the release as the finger
+  lifted. As a tablet it arrived through Waydroid as a mouse, and Android
+  runs a mouse in `POINTER` mode, placing it by relative steps from where
+  it began: the pointer drifted off the screen, and a click pulled the
+  notification shade down rather than pressing an icon (`testing.md`
+  18.1252). The keyboard works as Epiphany's does. The wheel is not
+  carried yet, since a touchscreen has none; nor is multi-touch (pinch,
+  two-finger rotate), which wants a device speaking multi-touch, fed from
+  a trackpad when Kosmos has one.
 - **Sound.** **None today**, for Linux either (`linux.md`: "Not in the
   first version: sound"). Needed: a **virtio-sound device in `vmm`**, its
   PCM in a single-producer single-consumer ring the audio server reads -
@@ -556,6 +564,38 @@ person opens and not only a suite:
 - Installing the image as a package (`pkg install android`) is A8's, with
   the 2.4 GB of images in it.
 
+## Why `system_server` dies (11 December 2026)
+
+A2 stopped at the same place under Apple's hypervisor and under TCG:
+`system_server`'s `android.display` thread dies about seven seconds after
+it starts, at `ActivityThread.acquireProvider`, with a tombstone saying
+"signal 0 (SIGSEGV)" and no fault address.
+
+**The fault itself is normal.** Android 13 starts the display service
+before it publishes the activity manager. `DisplayModeDirector` asks
+`DeviceConfig` for the default peak refresh rate. That asks the settings
+provider, so `acquireProvider` calls `ActivityManager.getService()`, which
+is still null. The call sits in `catch (Exception)` with the comment "Do
+nothing": every Android device throws this `NullPointerException` at boot.
+
+**What fails is the step that makes it an exception.** ART compiles a
+null check as a plain load and catches the SIGSEGV. Its handler first
+checks that the fault is in Java code by reading the method's class with
+`process_vm_readv` on its own process (`SafeCopy`). With
+`-verbose:signals` on, ART logged "Checking for generated code", "not a
+class", and "Caught unknown SIGSEGV in ART fault handler - chaining to
+next handler". So the copy failed, the fault went to the crash handler,
+and the process died.
+
+**`process_vm_readv` is not in the kernel.** Alpine's `lts` configuration
+has `# CONFIG_CROSS_MEMORY_ATTACH is not set`, on both architectures.
+Distributions that run Waydroid have it on. No Alpine kernel has both it
+and binder: `virt` has neither, and `asahi` has it without binder, built
+for 16 KB pages.
+
+So A2 needs a kernel that Alpine does not ship. The ways to get one are
+under *For Diego to decide*, D8.
+
 ## Recommendation
 
 **Route (a), Waydroid in the Linux sandbox, built to A4 and then decided
@@ -594,3 +634,14 @@ rejected.
    processors) and A6 (sound) are worth doing for Linux whatever is decided
    here. Proposed: A1-A3 under QEMU as a lane-sized piece when the queue
    allows, A4 on the M700 straight after.
+8. **D8 - the sandbox's kernel for Android** (11 December 2026, from *Why
+   `system_server` dies*). **Decided 11 December: Linux built here.** Alpine's `lts` lacks `process_vm_readv`, which
+   ART needs for every null check. Proposed: **Linux built here**, from
+   the source of Alpine's `lts` release with its configuration and
+   `CONFIG_CROSS_MEMORY_ATTACH=y` added, the source fetched into
+   `build/downloads` and pinned by its sum. The same build answers A4's
+   x86-64 problem (binder added to `virt`'s devices). The alternative is
+   Debian's arm64 kernel, which has both options, with its modules put into
+   the Alpine image: a download with no build, but a second distribution's
+   kernel and module layout to keep in step.
+

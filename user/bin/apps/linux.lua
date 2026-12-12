@@ -72,6 +72,8 @@ local MEMORY = math.tointeger(tonumber(option("memory") or "")) or 2048
 -- Inside a D-Bus session of its own: Epiphany ends at once without one
 -- ("Cannot autolaunch D-Bus without X11 $DISPLAY", the M700).
 local APP = option("app") or "dbus-run-session epiphany"
+-- `--pointer touch`: the pointer as a finger, for Android (`docs/android.md`).
+local TOUCH = option("pointer") == "touch"
 local PACKAGES = option("packages")
                  or "alpine-base eudev seatd cage wlr-randr dbus mesa-dri-gallium font-dejavu epiphany"
 local REPO = option("repo") or "http://dl-cdn.alpinelinux.org/alpine/v3.24"
@@ -255,6 +257,7 @@ local function start(how)
   s.image, s.memory = "alpine", MEMORY
   s.screen = ("%dx%d"):format(SW, SH)
   s.screen_most = ("%dx%d"):format(MOST_W, MOST_H)
+  s.pointer = TOUCH and "touch" or nil
   s.words = {}
 
   if how == "console" then
@@ -347,6 +350,8 @@ end
 local INPUT_AT, KEYBOARD, TABLET = 1024, 0, 1
 local EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
 local BUTTON = { left = 0x110, right = 0x111, middle = 0x112 }
+local BTN_TOUCH = 0x14a
+local touching = false
 
 -- **Held, not lost, when the ring is full** (`testing.md` 18.655): the
 -- ring to Linux holds 128 events and a key is four - its press, its
@@ -735,6 +740,20 @@ while win.running do
       dots_menu()
     elseif ev.type == "mouse" and not ev.menu and ev.action == "press" and ev.y < L.head then
       win:take_hold(ev.x, ev.y)
+    elseif ev.type == "mouse" and not ev.menu and TOUCH then
+      -- A left press is a finger down, a move while it is held a drag.
+      if ev.action == "press" and (ev.button or "left") == "left" and point(ev.x or 0, ev.y or 0) then
+        touching = true
+        push(TABLET, EV_KEY, BTN_TOUCH, 1)
+        push(TABLET, EV_SYN, 0, 0)
+      elseif touching and ev.action == "release" then
+        touching = false
+        point(ev.x or 0, ev.y or 0)
+        push(TABLET, EV_KEY, BTN_TOUCH, 0)
+        push(TABLET, EV_SYN, 0, 0)
+      elseif touching and point(ev.x or 0, ev.y or 0) then
+        push(TABLET, EV_SYN, 0, 0)
+      end
     elseif ev.type == "mouse" and not ev.menu then
       if point(ev.x or 0, ev.y or 0) and (ev.action == "press" or ev.action == "release") then
         push(TABLET, EV_KEY, BUTTON[ev.button or "left"] or BUTTON.left,

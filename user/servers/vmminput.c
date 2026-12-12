@@ -4,7 +4,8 @@
  *
  * Two devices, as QEMU's are: a keyboard, and a tablet - an absolute
  * pointer, because the window knows where the pointer is over the picture
- * and a mouse's movements would have to be steered there. Each tells the
+ * and a mouse's movements would have to be steered there. The tablet is a
+ * touchscreen instead when the screen region's header says so. Each tells the
  * guest what it is through its configuration space, asked by `select` and
  * `subsel` (VIRTIO 1.2 §5.8.2): its name, its ids, the events it can send
  * and, for the tablet, the range of each axis.
@@ -29,6 +30,7 @@
 #define CFG_UNSET           0x00u
 #define CFG_ID_NAME         0x01u
 #define CFG_ID_DEVIDS       0x03u
+#define CFG_PROP_BITS       0x10u
 #define CFG_EV_BITS         0x11u
 #define CFG_ABS_INFO        0x12u
 
@@ -38,6 +40,8 @@
 #define REL_WHEEL           0x08u
 #define BTN_LEFT            0x110u
 #define BTN_MIDDLE          0x112u
+#define BTN_TOUCH           0x14au
+#define INPUT_PROP_DIRECT   0x01u
 
 struct device {
     struct vdev dev;
@@ -48,6 +52,7 @@ struct device {
 
 static struct device D[VMM_INPUT_DEVICES];
 static struct vmm_input_ring *ring;
+static const struct vmm_screen *screen;
 static bool on;
 
 static void bit(uint8_t *bits, unsigned n)
@@ -59,14 +64,16 @@ static void bit(uint8_t *bits, unsigned n)
 static uint8_t answer(const struct device *d, uint8_t *data)
 {
     bool keyboard = d == &D[VMM_INPUT_KEYBOARD];
+    bool touch = !keyboard && screen->pointer == VMM_POINTER_TOUCH;
+    const char *name = touch ? "Kosmos touchscreen" : d->name;
     uint8_t size = 0;
 
     memset(data, 0, 128);
 
     switch (d->select) {
     case CFG_ID_NAME:
-        size = (uint8_t)strlen(d->name);
-        memcpy(data, d->name, size);
+        size = (uint8_t)strlen(name);
+        memcpy(data, name, size);
         break;
     case CFG_ID_DEVIDS:
         data[0] = 0x06;                     /* BUS_VIRTUAL */
@@ -75,10 +82,19 @@ static uint8_t answer(const struct device *d, uint8_t *data)
         data[6] = 1;
         size = 8;
         break;
+    case CFG_PROP_BITS:
+        if (touch) {
+            bit(data, INPUT_PROP_DIRECT);
+            size = 1;
+        }
+        break;
     case CFG_EV_BITS:
         if (keyboard && d->subsel == EV_KEY) {
             for (unsigned k = 1; k < 248; k++) bit(data, k);
             size = 31;
+        } else if (touch && d->subsel == EV_KEY) {
+            bit(data, BTN_TOUCH);
+            size = BTN_TOUCH / 8 + 1;
         } else if (!keyboard && d->subsel == EV_KEY) {
             for (unsigned k = BTN_LEFT; k <= BTN_MIDDLE; k++) bit(data, k);
             size = BTN_MIDDLE / 8 + 1;
@@ -86,7 +102,7 @@ static uint8_t answer(const struct device *d, uint8_t *data)
             bit(data, 0);                   /* ABS_X */
             bit(data, 1);                   /* ABS_Y */
             size = 1;
-        } else if (!keyboard && d->subsel == EV_REL) {
+        } else if (!keyboard && !touch && d->subsel == EV_REL) {
             bit(data, REL_WHEEL);
             size = 2;
         }
@@ -149,6 +165,7 @@ bool vmminput_start(void *screen_page)
 {
     static const char *const names[VMM_INPUT_DEVICES] = { "Kosmos keyboard", "Kosmos tablet" };
 
+    screen = (const struct vmm_screen *)screen_page;
     ring = (struct vmm_input_ring *)((uint8_t *)screen_page + VMM_INPUT_AT);
 
     for (unsigned i = 0; i < VMM_INPUT_DEVICES; i++) {

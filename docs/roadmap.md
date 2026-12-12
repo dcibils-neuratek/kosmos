@@ -14035,6 +14035,25 @@ hook-up lands:
   Linux window's screen and input moved into `lib/sandboxscreen.lua`, so
   Android does not copy them; then `lib/android.lua`, one door to
   install, remove, list and open, and the guest's agent behind it.
+  **D8, the sandbox's own Linux - AGREED, 11 December 2026** (Diego:
+  "Build Linux here"): A2 stopped because Alpine's `lts` has no
+  `process_vm_readv`, which ART's null checks need (`android.md`, *Why
+  `system_server` dies*). `tools/linuxkernel.py` builds Alpine's `lts`
+  6.18.67 from its own aports commit with `CONFIG_CROSS_MEMORY_ATTACH=y`
+  added, in Docker, into `build/linux/aarch64`; `alpine.py --kernel kosmos`
+  boots it and the Android suites use it. The x86-64 build for A4 follows
+  the same tool. **A2 and A3 pass under Apple's hypervisor, 0.12.353**
+  (`testing.md` 18.1252): LineageOS 20 boots in about 150 s, its
+  launcher, Settings, the browser and Contacts are drawn in the Kosmos
+  window, and a click on an icon opens its application. The pointer
+  reaches Android as a touchscreen (`--pointer touch`): as a mouse,
+  Android placed it by relative steps and lost it off the screen.
+  Left: the scroll wheel, which a touchscreen does not carry, and A2
+  and A3 under TCG.
+- **`x86-mail-12` fails under a busy gate** (0.12.327 and 0.12.353):
+  Load Pictures not offered and the picture not held, then 26 of 26 alone.
+  Find what it waits on by time rather than for the thing (`testing.md`
+  18.1252).
 - **The ARM sandbox on this Mac's own cores, and the Mac mini M1 as an
   ARM machine - AGREED, 11 December 2026** (Diego: "We have a Mac mini m1
   which we can use as an arm target for kosmos", then "Ok" to both

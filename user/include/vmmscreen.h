@@ -57,9 +57,20 @@ struct vmm_screen {
      * window drawing at its own pace draws what changed and nothing more.
      */
     volatile uint32_t cleared;
+
+    /*
+     * **What the pointer is to the guest**, written by whoever makes the
+     * region before the guest starts: a tablet, or a touchscreen where a
+     * press is a finger down - Android's, which takes a mouse's position
+     * as relative and drifts (`docs/android.md`).
+     */
+    uint32_t pointer;
 };
 
-_Static_assert(sizeof(struct vmm_screen) == 56, "fourteen words");
+#define VMM_POINTER_TABLET  0u
+#define VMM_POINTER_TOUCH   1u
+
+_Static_assert(sizeof(struct vmm_screen) == 60, "fifteen words");
 
 /*
  * **The keyboard and the pointer, the other way** (`docs/linux.md` L3): a
@@ -81,7 +92,7 @@ _Static_assert(sizeof(struct vmm_screen) == 56, "fourteen words");
 #define VMM_INPUT_ABS_MOST  32767u
 
 struct vmm_input_event {
-    uint16_t device;                /* VMM_INPUT_KEYBOARD or _TABLET */
+    uint16_t device;                /* VMM_INPUT_KEYBOARD or _TABLET (a touchscreen too) */
     uint16_t type, code;            /* EV_KEY, EV_ABS, EV_REL, EV_SYN */
     uint16_t reserved;
     uint32_t value;

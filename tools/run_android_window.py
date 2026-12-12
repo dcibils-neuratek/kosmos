@@ -14,8 +14,9 @@ screen region the Linux window shows. Held to:
   * **a click opens an application**: the launcher's icons and where each
     is, as Android itself reports them (uiautomator, through the guest's
     watcher); one of them clicked with QEMU's tablet - through Kosmos's
-    pointer, the window, virtio-input, `cage` and Waydroid - and the
-    activity in front changing from the launcher to another package's;
+    pointer, the window started with `--pointer touch`, virtio-input as a
+    touchscreen, `cage` and Waydroid - and the activity in front changing
+    from the launcher to another package's;
   * **the picture following it**: the window's picture changed after.
 
 **Long, and outside the gate**, like A2, and longer: Android draws its
@@ -61,6 +62,23 @@ def main():
     def colours(px, py, pw, ph):
         width, height, pixel = R.pixel_reader(guest.screendump())
         return {pixel(x, y) for y in range(py, py + ph, 8) for x in range(px, px + pw, 8)}
+
+    # With KOSMOS_SHOTS set, the screen is saved there each time Android
+    # says a different application is in front.
+    shots = os.environ.get("KOSMOS_SHOTS")
+    shot = {"seen": 0, "n": 0}
+
+    def shoot():
+        if not shots:
+            return
+        new = fronts(shot["seen"])
+        shot["seen"] = len(guest.seen)
+        if new:
+            time.sleep(20)
+            shot["n"] += 1
+            name = "%02d-%s.ppm" % (shot["n"], new[-1].split("/")[0])
+            open(os.path.join(shots, name), "wb").write(guest.screendump())
+            print("saved %s" % name, flush=True)
 
     def fronts(since):
         return re.findall(r"kosmos-android: front (\S+)", guest.seen[since:].replace("\r", ""))
@@ -128,6 +146,7 @@ def main():
                     while time.monotonic() < end and opened is None:
                         time.sleep(5)
                         guest._read_available()
+                        shoot()
                         opened = next((f for f in fronts(mark) if f.split("/")[0] != home), None)
 
                     if opened:

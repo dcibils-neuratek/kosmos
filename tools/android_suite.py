@@ -6,7 +6,8 @@ packages, the ARM machine started, and the Linux window opened on Android's
 own disk - set up the first time, then booted from it into `cage`.
 
 **The image** is the one the Linux window starts, `Sandboxes/Images/alpine`,
-made with Alpine's `lts` kernel (`tools/alpine.py --kernel lts`: binder, A1)
+made with Alpine's `lts` kernel built here with `process_vm_readv` (`tools/alpine.py
+--kernel kosmos`, `tools/linuxkernel.py`: binder, A1, and ART's null checks, D8)
 and carrying Android's images in `android/` (`tools/android_image.py`), which
 the session points Waydroid at. The Linux window names that image itself, so
 a suite gives it Android's under that name; Linux and Android side by side,
@@ -74,7 +75,12 @@ def prepare(name, tell=False):
 
     repo = None
 
-    for step in ([sys.executable, os.path.join(HERE, "alpine.py"), "--kernel", "lts", image],
+    # The kernel, built once (Docker) and kept in build/linux.
+    if not os.path.exists(os.path.join(HERE, "..", "build", "linux", "aarch64", "Image")):
+        if subprocess.run([sys.executable, os.path.join(HERE, "linuxkernel.py")]).returncode != 0:
+            raise SystemExit("FAIL: linuxkernel.py would not build Linux")
+
+    for step in ([sys.executable, os.path.join(HERE, "alpine.py"), "--kernel", "kosmos", image],
                  [sys.executable, os.path.join(HERE, "android_image.py"), os.path.join(image, "android")],
                  [sys.executable, os.path.join(HERE, "alpine_repo.py"), "aarch64"]
                  + PACKAGES.split() + ["e2fsprogs"]):
@@ -156,7 +162,7 @@ def open_android(guest, port, app, screen):
     until(guest, r"NET-UP", at, 60)
 
     at = len(guest.seen)
-    guest.type('wm linux:--tell %s --memory %d --disk %s --disk-mb %d --app "%s" '
+    guest.type('wm linux:--tell %s --memory %d --disk %s --disk-mb %d --pointer touch --app "%s" '
                '--packages "%s" --repo http://10.0.2.2:%d/v3.24'
                % (screen, MEMORY, DISK, DISK_MB, app, PACKAGES, port))
     return at

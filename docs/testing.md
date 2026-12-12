@@ -50818,3 +50818,84 @@ points sampled. It failed once at 0.12.348 the same way before passing,
 so the race is older than this change. The region is inside Tracker
 now, which nothing redraws, at 200,620.
 
+
+## 18.1252 Android boots on a Linux built here (0.12.353)
+
+**What stopped A2.** `system_server` died about seven seconds after it
+started, on its `android.display` thread, at
+`ActivityThread.acquireProvider`, under Apple's hypervisor and under TCG
+alike. The tombstone said "signal 0 (SIGSEGV)" with no fault address.
+The null itself is one every Android meets at boot: the display service
+asks `DeviceConfig` for a refresh rate before the activity manager is
+published, and catches the exception on purpose. What failed is ART
+turning the fault into that exception. With `-verbose:signals` set
+through `dalvik.vm.extra-opts`, ART logged "Checking for generated
+code", "not a class" and "Caught unknown SIGSEGV in ART fault handler".
+Its `SafeCopy` reads the method's class with `process_vm_readv` on its
+own process, and Alpine's `lts` is built with `# CONFIG_CROSS_MEMORY_ATTACH
+is not set`, so the call does not exist and every implicit null check in
+Java code killed its process (`android.md`, *Why `system_server` dies*).
+
+**The kernel.** `tools/linuxkernel.py` (D8) builds Alpine's `lts` 6.18.67
+from aports commit `1a7a86f1` - kernel.org's 6.18, the stable patch,
+Alpine's seven patches and `lts.aarch64.config`, each held to the sha512
+in Alpine's APKBUILD - with `CONFIG_CROSS_MEMORY_ATTACH=y`, in an arm64
+`alpine:3.24` container under Docker on the M4, about 25 minutes. It
+writes `Image` (36.6 MB), a 101.8 MB modloop, the configuration and the
+18 modules the initramfs carries, copied by `alpine.py`'s own list so
+the two tools share it. `alpine.py --kernel kosmos` boots it, and the
+Android suites build it when it is missing. Two builds failed first on
+packages left out - GCC's plugin headers, then the `openssl` program for
+the signing key - and the list is now Alpine's makedepends.
+
+**A2 passes, 10 checks.** LineageOS 20 reaches `sys.boot_completed` in
+153 s under `KOSMOS_HVF=1`, on memfd, its network answering from
+Kosmos's gateway. One check changed. The image's own vendor properties
+set `ro.hardware.egl=angle` before Waydroid's `swiftshader`, and the
+first value of a read-only property wins, so EGL is ANGLE. What draws
+under it is SurfaceFlinger's GLES line, "ANGLE (Google, Vulkan 1.2.0
+(SwiftShader Device (LLVM 10.0.0)))", so the check now reads that line
+and asks for SwiftShader, which is what D3 decided.
+
+**A3 passes, 13 checks.** The launcher's pixels are in the Linux window,
+its icons are read, and a click on one opens its application. Four things
+stood in the way, found in this order:
+
+- **System UI not responding.** On one processor Android asked whether
+  to close System UI, and that dialog was all `uiautomator` saw.
+  `ro.hw_timeout_multiplier=5` in Waydroid's properties gives services and
+  input five times longer, as the Android emulator does; the session also
+  presses Wait if the dialog comes anyway.
+- **`uiautomator dump` exited 137.** `waydroid shell` starts without
+  Android's environment, and the dump builds a path from
+  `EXTERNAL_STORAGE` as it loads. It is now given `/sdcard`.
+- **The window seemed to keep the launcher** when Settings opened. Its
+  middle read 58 145 152, the wallpaper, while Android's own `screencap`
+  and cage's `grim` both read 44 47 48, Settings. Tracing every
+  transfer and flush in `vmmgpu.c`, with the colour of what each flush
+  carried, showed Settings reaching the monitor whole. The screenshot was
+  the late one: the window says Linux's lines twice a second, so the
+  harness saw "Settings in front" after the demonstration had already
+  pressed Home. Held 30 s in front, Settings, the browser and Contacts
+  were all in the window. Nothing in the display path was wrong.
+- **A click did nothing.** The press reached Linux at the icon's centre
+  (the tablet's 30347, 16520 is 741, 302 of 800 by 600), and cage had
+  both devices open. Android got five pointer events, and a tenth of a
+  second later its focus was the notification shade, whose touchable
+  region covered the screen. Waydroid writes a motion as an absolute
+  position and a relative step from the last, and a button with no
+  position; Android runs its `wayland_pointer` in `POINTER` mode and
+  moves it by the steps, so the pointer was elsewhere
+  ("updatePointerIcon called with position out of bounds"). An
+  injected `input mouse tap` at the icon was caught the same way.
+  `persist.waydroid.fake_touch` did not help either: its pass came from
+  the injected tap, not the click. The fix is the window's
+  `--pointer touch` (`android.md`, *Input*): Linux sees a "Kosmos
+  touchscreen" (`ID_INPUT_TOUCHSCREEN`), cage passes touches to
+  Waydroid's touch pipe with their positions, and the click opened
+  Contacts, whose first question is the screen kept as the run's last
+  picture.
+
+Run: the gate, 231 suites in 1261 s. `x86-mail-12` failed there (Load
+Pictures not offered, its picture not held) and passed alone, 26 checks,
+as it did at 0.12.327: twice now under a busy gate.
