@@ -50899,3 +50899,8 @@ stood in the way, found in this order:
 Run: the gate, 231 suites in 1261 s. `x86-mail-12` failed there (Load
 Pictures not offered, its picture not held) and passed alone, 26 checks,
 as it did at 0.12.327: twice now under a busy gate.
+
+**Under TCG as well** (0.12.354, no `KOSMOS_HVF`): A3 passes, 13
+checks. Android booted in 1396 s against about 150 s under Apple's
+hypervisor, Linux saw the "Kosmos touchscreen", and the click opened
+Contacts as before.

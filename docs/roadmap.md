@@ -14048,8 +14048,11 @@ hook-up lands:
   window, and a click on an icon opens its application. The pointer
   reaches Android as a touchscreen (`--pointer touch`): as a mouse,
   Android placed it by relative steps and lost it off the screen.
-  Left: the scroll wheel, which a touchscreen does not carry, and A2
-  and A3 under TCG.
+  A3 passes under TCG too (0.12.354, Android booted in 1396 s). Left:
+  the scroll wheel, which a touchscreen does not carry. Sent as a short
+  drag it would fling, since the ring delivers every step at once; it
+  wants the drag spread over the window's passes, or a pointer device
+  beside the touchscreen for the wheel alone.
 - **`x86-mail-12` fails under a busy gate** (0.12.327 and 0.12.353):
   Load Pictures not offered and the picture not held, then 26 of 26 alone.
   Find what it waits on by time rather than for the thing (`testing.md`
