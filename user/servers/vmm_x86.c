@@ -107,8 +107,16 @@ bool vmm_machine_start(void)
 }
 
 /* The kernel inside the RAM, the initramfs too, and RAM below the devices. */
+/* A PC's guest has one processor until A4; more is said and set to one. */
+static bool fewer_processors;
+
 bool vmm_machine_setup_ok(void)
 {
+    if (vmm_cfg.processors > 1) {
+        vmm_cfg.processors = 1;
+        fewer_processors = true;
+    }
+
     return vmm_cfg.ram_bytes >= 64ul << 20 && vmm_cfg.ram_bytes <= 0xc0000000ul
         && vmm_cfg.kernel_offset + vmm_cfg.kernel_bytes <= vmm_cfg.ram_bytes
         && vmm_cfg.initrd_offset + vmm_cfg.initrd_bytes <= vmm_cfg.ram_bytes;
@@ -525,13 +533,18 @@ static void wait_for_guest(struct vcpu_regs *r)
 
 /* ------------------------------------------------------------ the run */
 
-void vmm_machine_run(unsigned long unused)
+void vmm_machine_run(unsigned long index)
 {
     struct vcpu_regs r;
     uint64_t before;
     long why;
 
-    (void)unused;
+    (void)index;
+
+    if (fewer_processors) {
+        vmm_note("one processor: a PC's sandbox has one for now");
+    }
+
     memset(&r, 0, sizeof(r));
     r.rip = boot.rip;
     r.gpr[6] = boot.rsi;                    /* rsi: the zero page */
@@ -553,7 +566,7 @@ void vmm_machine_run(unsigned long unused)
 
         deliver(&r);
         before = kosmos_ticks();
-        why = kosmos_vcpu_run(vmm_vcpu, &r);
+        why = kosmos_vcpu_run(vmm_vcpus[0], &r);
         vmm_guest_ticks += kosmos_ticks() - before;
         vmm_exits++;
         r.flags &= ~(uint64_t)VCPU_SET_SYSTEM;

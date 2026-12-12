@@ -69,6 +69,8 @@ do
 end
 
 local MEMORY = math.tointeger(tonumber(option("memory") or "")) or 2048
+-- `--processors N`: the guest's, one to eight (`docs/android.md` A5).
+local PROCESSORS = math.tointeger(tonumber(option("processors") or "")) or 1
 -- Inside a D-Bus session of its own: Epiphany ends at once without one
 -- ("Cannot autolaunch D-Bus without X11 $DISPLAY", the M700).
 local APP = option("app") or "dbus-run-session epiphany"
@@ -258,7 +260,7 @@ local function start(how)
   end
 
   s = sandboxes.parse("", "linux")
-  s.image, s.memory = "alpine", MEMORY
+  s.image, s.memory, s.processors = "alpine", MEMORY, PROCESSORS
   s.screen = ("%dx%d"):format(SW, SH)
   s.screen_most = ("%dx%d"):format(MOST_W, MOST_H)
   s.pointer = TOUCH and "touch" or nil

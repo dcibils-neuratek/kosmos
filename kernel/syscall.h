@@ -748,7 +748,15 @@ bool dev_range_ok(uintptr_t phys, size_t pages);
  * QNX's death pulse. A negative `cap` stops it. 0, or -1 (`IPC_ERR_BAD_CAP`).
  */
 #define SYS_CHILD_PULSE 84  /* (cap, code)            -> 0 or error         */
-#define SYS_MAX         85
+/*
+ * **A vCPU told to come out** (`docs/android.md` A5): when it is in its
+ * guest, the core it runs on is interrupted, which brings it back to its
+ * monitor at once rather than at that core's next tick. So an interrupt
+ * one processor of a guest sends another arrives when it is sent. Not
+ * running, nothing. 0, or an error.
+ */
+#define SYS_VCPU_KICK   85  /* (vcpu)                 -> 0 or error         */
+#define SYS_MAX         86
 
 #define RESERVE_NONE    0
 #define RESERVE_READ    1

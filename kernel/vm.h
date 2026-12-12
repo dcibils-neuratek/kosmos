@@ -50,6 +50,7 @@ long vm_guest_create(struct thread *t);
 long vm_guest_map(struct thread *t, long guest, long region, uint64_t ipa);
 long vm_vcpu_create(struct thread *t, long guest);
 long vm_vcpu_run(struct thread *t, long vcpu, uintptr_t regs);
+long vm_vcpu_kick(struct thread *t, long vcpu);
 
 /* Everything a process made, ended with it: before its capabilities go. */
 void vm_release_owned_by(struct process *p);
@@ -74,7 +75,8 @@ unsigned arch_vm_tags(void);            /* VMIDs there are, beside the host's */
 void *arch_guest_tables(void);
 bool  arch_guest_map(void *tables, uint64_t ipa, uintptr_t pa);
 void  arch_guest_free(void *tables);
-void *arch_vcpu_new(void *tables, unsigned tag);
+/* `index` is the vCPU's number in its guest, from 0: its processor's. */
+void *arch_vcpu_new(void *tables, unsigned tag, unsigned index);
 void  arch_vcpu_free(void *state);
 long  arch_vcpu_run(void *state, struct vcpu_regs *io);
 /* Whether the exit in `io` is the second stage finding nothing at a guest

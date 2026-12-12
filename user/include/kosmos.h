@@ -850,6 +850,12 @@ static inline long kosmos_vcpu_run(long vcpu, struct vcpu_regs *regs)
     return sys2(SYS_VCPU_RUN, vcpu, (long)(uintptr_t)regs);
 }
 
+/* Brings a vCPU out of its guest now, if it is in it (`SYS_VCPU_KICK`). */
+static inline long kosmos_vcpu_kick(long vcpu)
+{
+    return sys1(SYS_VCPU_KICK, vcpu);
+}
+
 /*
  * The disk, in sectors.
  *

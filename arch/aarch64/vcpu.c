@@ -288,7 +288,7 @@ void arch_guest_free(void *tables)
  * system expects to be started. Its tables' translations dropped on its
  * first entry, since its VMID may have been somebody else's.
  */
-void *arch_vcpu_new(void *tables, unsigned tag)
+void *arch_vcpu_new(void *tables, unsigned tag, unsigned index)
 {
     struct hyp_vcpu *v = pmm_alloc_page();
     unsigned char *b = (unsigned char *)v;
@@ -304,7 +304,7 @@ void *arch_vcpu_new(void *tables, unsigned tag)
 
     v->vttbr = virt_to_phys(tables) | ((uint64_t)tag << 48);
     v->flush = 1;
-    v->mpidr = 1ul << 31;               /* processor 0 of its own, bit 31 RES1 */
+    v->mpidr = (1ul << 31) | (index & 0xff);   /* its number in Aff0; bit 31 RES1 */
     v->pstate = 0x3c5;                  /* EL1h, D A I F masked */
     v->sys[HYP_SCTLR] = 0x30d00800;
     v->vmcr = 0;                        /* everything masked until it says */

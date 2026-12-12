@@ -14,9 +14,11 @@
 --                                       ... given a screen: virtio-gpu, /dev/fb0
 --   sandbox disk new /Sandboxes/linux.img 4096
 --                                       a disk, 4096 MB of zeroes, to give one
+--   sandbox run alpine --processors 4 -- nproc
+--                                       ... on four processors (one to eight)
 --   sandbox run alpine                  a shell in a new one, until it ends
 --   sandbox list                        every sandbox, and how it is doing
---   sandbox new web --image alpine [--memory 256] [--service] [--at-start] [--network]
+--   sandbox new web --image alpine [--memory 256] [--processors 2] [--service] [--at-start] [--network]
 --                   [--share FOLDER] [--port N:M] [--disk FILE] [-- COMMAND]
 --   sandbox start web | stop web | console web | delete web
 --   sandbox images                      the images there are to start from
@@ -122,13 +124,14 @@ end
 if verb == "run" then
   local image = options[1] or "alpine"
   local memory = math.tointeger(tonumber(options.memory or "")) or 256
+  local processors = math.tointeger(tonumber(options.processors or "")) or 1
 
   if command then
     local began = sys.ticks()
     local code, up, took, last, screen = sandboxes.run(image, command, memory, say,
                                                              options.shares, options.network,
                                                              options.ports, options.disk,
-                                                             options.screen)
+                                                             options.screen, processors)
 
     -- Refused before it started: `sandboxes.run` answers nil and why - a
     -- folder outside /Home, a name in use - and the why is its second value.
@@ -159,7 +162,7 @@ if verb == "run" then
   -- No command: a shell in a sandbox of its own, until it ends.
   local s = sandboxes.parse("", ("shell-%d"):format(sys.ticks() % 100000))
 
-  s.image, s.memory = image, memory
+  s.image, s.memory, s.processors = image, memory, processors
   s.folders = options.shares or {}
   s.network = options.network and "outgoing" or "none"
   s.ports = options.ports or {}
@@ -253,6 +256,7 @@ if verb == "new" then
 
   s.image = options.image or "alpine"
   s.memory = math.tointeger(tonumber(options.memory or "")) or 256
+  s.processors = math.tointeger(tonumber(options.processors or "")) or 1
   s.kind = options.service and "service" or (command and "task" or "shell")
   s.starts = options["at-start"] and "with Kosmos" or "by hand"
   s.network = options.network and "outgoing" or "none"

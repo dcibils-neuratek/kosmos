@@ -532,12 +532,13 @@ static void pass(uint8_t *bitmap, uint32_t msr)
     bitmap[2048 + high + bit / 8] &= (uint8_t)~(1u << (bit % 8));     /* writes */
 }
 
-void *arch_vcpu_new(void *tables, unsigned tag)
+void *arch_vcpu_new(void *tables, unsigned tag, unsigned index)
 {
     struct vmx_vcpu *v = (struct vmx_vcpu *)zeroed_page();
     unsigned i;
 
     (void)tag;
+    (void)index;                        /* one processor a guest, until A4 */
 
     if (v == NULL) {
         return NULL;

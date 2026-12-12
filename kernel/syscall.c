@@ -3061,6 +3061,10 @@ void syscall_dispatch(struct syscall_frame *sc)
         result = vm_vcpu_run(thread_current(), (long)sc->arg[0], sc->arg[1]);
         break;
 
+    case SYS_VCPU_KICK:
+        result = vm_vcpu_kick(thread_current(), (long)sc->arg[0]);
+        break;
+
     case SYS_WAIT: {
         /*
          * x1 bit 0 asks not to block. A shell draining the processes it

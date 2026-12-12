@@ -9,16 +9,23 @@
  *   the size and whether it was a write (ESR's ISV): a byte written to its
  *   data register is a byte in the console the monitor keeps, and what is
  *   typed comes back to its receiver;
- * - **PSCI**, by `hvc`, the firmware calls Linux makes - its version, and
- *   switching the machine off;
- * - **a GICv3**: its distributor and its one redistributor as register
- *   files here, which say what is enabled and how it is configured - and
- *   delivery through the processor's own virtual CPU interface: an
- *   interrupt the guest should take is written into a list register, and
- *   the guest acknowledges and ends it without a word to this process;
- * - **its timer**, the core's virtual one, which is the guest's while it
- *   runs: when it is due the timer's interrupt is injected, and when the
- *   guest waits (`wfi`, trapped) this process sleeps until it is;
+ * - **its processors**, one to eight, each a vCPU run by a thread of this
+ *   process. The first starts at the kernel; the others wait until the
+ *   guest starts them;
+ * - **PSCI**, by `hvc`, the firmware calls Linux makes - its version, a
+ *   processor started, stopped and asked about, and the machine off;
+ * - **a GICv3**: its distributor and a redistributor a processor as
+ *   register files here, which say what is enabled and how it is
+ *   configured - and delivery through each processor's own virtual CPU
+ *   interface: an interrupt the guest should take is written into a list
+ *   register, and the guest acknowledges and ends it without a word to
+ *   this process. A processor's interrupt for another (an SGI) traps here
+ *   and is put in the other's list. Every shared interrupt goes to the
+ *   first processor;
+ * - **each processor's timer**, the core's virtual one, which is the
+ *   guest's while it runs: when it is due the timer's interrupt is
+ *   injected, and when the guest waits (`wfi`, trapped) its thread sleeps
+ *   until it is, or until another processor sends it something;
  * - and everything else is said and stops the guest.
  */
 
@@ -50,11 +57,16 @@
 #define EC_DABT_LOW     0x24u
 
 #define PSCI_VERSION        0x84000000u
+#define PSCI_CPU_OFF        0x84000002u
+#define PSCI_CPU_ON         0x84000003u     /* and 0xc4000003, its 64-bit form */
+#define PSCI_AFFINITY_INFO  0x84000004u     /* and 0xc4000004 */
 #define PSCI_MIGRATE_INFO   0x84000006u
 #define PSCI_SYSTEM_OFF     0x84000008u
 #define PSCI_SYSTEM_RESET   0x84000009u
 #define PSCI_FEATURES       0x8400000au
 #define PSCI_NOT_SUPPORTED  ((uint64_t)-1)
+#define PSCI_INVALID        ((uint64_t)-2)
+#define PSCI_ALREADY_ON     ((uint64_t)-4)
 
 
 /*
@@ -71,11 +83,34 @@
 /* Allocated when the monitor starts, not in the system image's static data,
  * which every process carries. */
 #define GICD_BYTES      0x10000u
-#define GICR_BYTES      0x20000u
+#define GICR_FRAME      0x20000u            /* a processor's redistributor */
 
 static uint8_t *gicd;
-static uint8_t *gicr;
-static uint64_t gic_enabled;            /* a bit an interrupt */
+static uint8_t *gicr;                   /* a frame a processor */
+static uint64_t gic_enabled;            /* the shared interrupts', 32 to 63 */
+
+/*
+ * **A processor**: its registers, which only its own thread touches, and
+ * what the others leave for it. `on` and `wake` are futex words its thread
+ * sleeps on, stopped and waiting. `sgis` is a bit an SGI sent to it and not
+ * yet in a list register.
+ */
+struct cpu {
+    struct vcpu_regs r;
+    volatile uint32_t on;
+    volatile uint32_t wake;
+    volatile uint32_t sgis;
+    uint32_t enabled;                   /* its private interrupts, 0 to 31 */
+};
+
+static struct cpu cpus[VMM_PROCESSORS_MAX];
+
+/* Held for the devices and the GIC's registers, which every processor
+ * reaches; never while a vCPU runs or a thread sleeps. */
+static kosmos_lock_t machine = KOSMOS_LOCK_INIT;
+
+/* Set once the guest has ended, so every processor's thread ends too. */
+static volatile uint32_t over;
 
 /* The PL011's interrupt state: what is masked in, and what is raised. */
 static uint32_t uart_imsc;
@@ -125,12 +160,19 @@ static size_t write_tree(uint8_t *at, size_t cap)
     fdt_node(&f, "cpus");
     fdt_prop_u32(&f, "#address-cells", 1);
     fdt_prop_u32(&f, "#size-cells", 0);
-    fdt_node(&f, "cpu@0");
-    fdt_prop_str(&f, "device_type", "cpu");
-    fdt_prop_str(&f, "compatible", "arm,armv8");
-    fdt_prop_u32(&f, "reg", 0);
-    fdt_prop_str(&f, "enable-method", "psci");
-    fdt_end_node(&f);
+
+    for (unsigned i = 0; i < vmm_cfg.processors; i++) {
+        char node[8] = "cpu@0";
+
+        node[4] = (char)('0' + i);
+        fdt_node(&f, node);
+        fdt_prop_str(&f, "device_type", "cpu");
+        fdt_prop_str(&f, "compatible", "arm,armv8");
+        fdt_prop_u32(&f, "reg", i);
+        fdt_prop_str(&f, "enable-method", "psci");
+        fdt_end_node(&f);
+    }
+
     fdt_end_node(&f);
 
     fdt_node(&f, "psci");
@@ -157,7 +199,7 @@ static size_t write_tree(uint8_t *at, size_t cap)
     fdt_prop_u32(&f, "phandle", 1);
     {
         uint32_t reg[8] = { 0, (uint32_t)VMM_GICD_BASE, 0, 0x10000,
-                            0, (uint32_t)VMM_GICR_BASE, 0, 0x20000 };
+                            0, (uint32_t)VMM_GICR_BASE, 0, GICR_FRAME * vmm_cfg.processors };
 
         fdt_prop_cells(&f, "reg", reg, 8);
     }
@@ -347,32 +389,36 @@ static void put_le(uint8_t *p, unsigned size, uint64_t v)
 }
 
 /*
- * Set-enable and clear-enable, for the distributor's shared interrupts and
- * the redistributor's private ones alike: `first` is the interrupt the
- * word's bit 0 names. A read of either says what is enabled.
+ * Set-enable and clear-enable: `first` is the interrupt the word's bit 0
+ * names, and below 32 they are processor `c`'s own. A read of either says
+ * what is enabled.
  */
-static uint64_t enables(unsigned first)
+static uint64_t enables(unsigned c, unsigned first)
 {
+    if (first == 0) {
+        return cpus[c].enabled;
+    }
+
     return first < GIC_IRQS ? (uint32_t)(gic_enabled >> first) : 0;
 }
 
-static void enable(unsigned first, uint64_t bits, bool on)
+static void enable(unsigned c, unsigned first, uint64_t bits, bool on)
 {
-    if (first >= GIC_IRQS) {
-        return;
-    }
+    if (first == 0) {
+        cpus[c].enabled = on ? cpus[c].enabled | (uint32_t)bits : cpus[c].enabled & ~(uint32_t)bits;
+    } else if (first < GIC_IRQS) {
+        uint64_t mask = (uint64_t)(uint32_t)bits << first;
 
-    if (on) {
-        gic_enabled |= (uint64_t)(uint32_t)bits << first;
-    } else {
-        gic_enabled &= ~((uint64_t)(uint32_t)bits << first);
+        gic_enabled = on ? gic_enabled | mask : gic_enabled & ~mask;
     }
 }
 
-static uint64_t gicd_read(uint64_t off, unsigned size)
+/* The distributor, as processor `c` reaches it. */
+static uint64_t gicd_read(unsigned c, uint64_t off, unsigned size)
 {
     if (off == 0x0004) {
-        return (9u << 19) | 1u;             /* TYPER: 10 ID bits, 64 lines */
+        /* TYPER: 10 ID bits, 64 lines, and how many processors less one */
+        return (9u << 19) | ((vmm_cfg.processors - 1) << 5) | 1u;
     }
 
     if (off == 0x0008) {
@@ -383,19 +429,19 @@ static uint64_t gicd_read(uint64_t off, unsigned size)
         return 0x3b;                        /* PIDR2: GICv3 */
     }
 
-    if ((off >= 0x100 && off < 0x180) || (off >= 0x180 && off < 0x200)) {
-        return enables((unsigned)((off & 0x7f) * 8));
+    if (off >= 0x100 && off < 0x200) {
+        return enables(c, (unsigned)((off & 0x7f) * 8));
     }
 
     return get_le(gicd + off, size);
 }
 
-static void gicd_write(uint64_t off, unsigned size, uint64_t v)
+static void gicd_write(unsigned c, uint64_t off, unsigned size, uint64_t v)
 {
     if (off >= 0x100 && off < 0x180) {
-        enable((unsigned)((off - 0x100) * 8), v, true);
+        enable(c, (unsigned)((off - 0x100) * 8), v, true);
     } else if (off >= 0x180 && off < 0x200) {
-        enable((unsigned)((off - 0x180) * 8), v, false);
+        enable(c, (unsigned)((off - 0x180) * 8), v, false);
     } else if (off == 0x0000) {
         put_le(gicd, 4, v & 0x37);          /* CTLR; RWP reads 0 */
     } else if (off >= 0x0004 && off < 0x0010) {
@@ -405,35 +451,50 @@ static void gicd_write(uint64_t off, unsigned size, uint64_t v)
     }
 }
 
+/*
+ * The redistributors, a frame each: which one is the offset's, whoever
+ * reaches it. TYPER says its processor's number and affinity, and Last on
+ * the last, which is how Linux finds its own.
+ */
 static uint64_t gicr_read(uint64_t off, unsigned size)
 {
+    unsigned f = (unsigned)(off / GICR_FRAME);
+    uint64_t typer = ((uint64_t)f << 32) | (f << 8)
+                     | (f + 1 == vmm_cfg.processors ? 0x10u : 0);
+
+    off %= GICR_FRAME;
+
     switch (off) {
     case 0x0004: return 0x43b;              /* IIDR */
-    case 0x0008: return size == 8 ? 0x10 : 0x10;    /* TYPER: the last, CPU 0 */
-    case 0x000c: return 0;                  /* TYPER's high word: affinity 0 */
-    case 0x0014: return get_le(gicr + 0x14, 4) & ~4u;   /* WAKER: awake */
+    case 0x0008: return size == 8 ? typer : (uint32_t)typer;
+    case 0x000c: return typer >> 32;        /* TYPER's high word: affinity */
+    case 0x0014: return get_le(gicr + f * GICR_FRAME + 0x14, 4) & ~4u;  /* WAKER: awake */
     case 0xffe8: return 0x3b;               /* PIDR2: GICv3 */
     default:
         break;
     }
 
     if (off == 0x10100 || off == 0x10180) {
-        return enables(0);                  /* ISENABLER0, ICENABLER0 */
+        return enables(f, 0);               /* ISENABLER0, ICENABLER0 */
     }
 
-    return get_le(gicr + off, size);
+    return get_le(gicr + f * GICR_FRAME + off, size);
 }
 
 static void gicr_write(uint64_t off, unsigned size, uint64_t v)
 {
+    unsigned f = (unsigned)(off / GICR_FRAME);
+
+    off %= GICR_FRAME;
+
     if (off == 0x10100) {
-        enable(0, v, true);
+        enable(f, 0, v, true);
     } else if (off == 0x10180) {
-        enable(0, v, false);
+        enable(f, 0, v, false);
     } else if (off >= 0x0004 && off < 0x0010) {
         /* IIDR, TYPER: read only */
     } else {
-        put_le(gicr + off, size, v);
+        put_le(gicr + f * GICR_FRAME + off, size, v);
     }
 }
 
@@ -443,7 +504,7 @@ static void gicr_write(uint64_t off, unsigned size, uint64_t v)
  * comes from HPFAR and the offset in it from FAR. Answers false for an
  * access it cannot describe or a place nothing is.
  */
-static bool emulate(struct vcpu_regs *r)
+static bool emulate(unsigned c, struct vcpu_regs *r)
 {
     uint64_t iss = r->syndrome & 0x1ffffff;
     uint64_t at = r->ipa | (r->address & 0xfff);
@@ -510,11 +571,12 @@ static bool emulate(struct vcpu_regs *r)
         got = v;
     } else if (at >= VMM_GICD_BASE && at + size <= VMM_GICD_BASE + GICD_BYTES) {
         if (write) {
-            gicd_write(at - VMM_GICD_BASE, size, value);
+            gicd_write(c, at - VMM_GICD_BASE, size, value);
         } else {
-            got = gicd_read(at - VMM_GICD_BASE, size);
+            got = gicd_read(c, at - VMM_GICD_BASE, size);
         }
-    } else if (at >= VMM_GICR_BASE && at + size <= VMM_GICR_BASE + GICR_BYTES) {
+    } else if (at >= VMM_GICR_BASE
+               && at + size <= VMM_GICR_BASE + GICR_FRAME * vmm_cfg.processors) {
         if (write) {
             gicr_write(at - VMM_GICR_BASE, size, value);
         } else {
@@ -532,10 +594,10 @@ static bool emulate(struct vcpu_regs *r)
     return true;
 }
 
-/* An interrupt's priority, as the guest set it in its IPRIORITYR byte. */
-static unsigned priority_of(unsigned irq)
+/* An interrupt's priority for processor `c`, as the guest set it. */
+static unsigned priority_of(unsigned c, unsigned irq)
 {
-    return irq < 32 ? gicr[0x10400 + irq] : gicd[0x400 + irq];
+    return irq < 32 ? gicr[c * GICR_FRAME + 0x10400 + irq] : gicd[0x400 + irq];
 }
 
 /* Whether the guest's timer is due: enabled, not masked, compare passed. */
@@ -546,11 +608,11 @@ static bool timer_due(const struct vcpu_regs *r)
 }
 
 /*
- * **What the guest should take next, into the list registers.** An
+ * **What a processor should take next, into its list registers.** An
  * interrupt that is raised, enabled, and in none of them already goes into
- * a free one, pending, group 1, at the priority the guest gave it. Both
- * sources are levels: they are offered again once the guest has ended them
- * (its list register reads free) and only if they are still raised.
+ * a free one, pending, group 1, at the priority the guest gave it. Levels
+ * are offered again once the guest has ended them (its list register reads
+ * free) and only if they are still raised. Returns whether it is in one.
  */
 static bool in_a_list(const struct vcpu_regs *r, unsigned irq)
 {
@@ -565,53 +627,90 @@ static bool in_a_list(const struct vcpu_regs *r, unsigned irq)
     return false;
 }
 
-static void offer(struct vcpu_regs *r, unsigned irq)
+static bool offer(unsigned c, struct vcpu_regs *r, unsigned irq)
 {
     unsigned i;
+    bool on = irq < 32 ? ((cpus[c].enabled >> irq) & 1) != 0 : ((gic_enabled >> irq) & 1) != 0;
 
-    if (((gic_enabled >> irq) & 1) == 0 || in_a_list(r, irq)) {
-        return;
+    if (!on) {
+        return false;
+    }
+
+    if (in_a_list(r, irq)) {
+        return true;
     }
 
     for (i = 0; i < 4; i++) {
         if ((r->lr[i] >> 62) == 0) {
             r->lr[i] = (1ul << 62)              /* pending */
                        | (1ul << 60)            /* group 1 */
-                       | ((uint64_t)priority_of(irq) << 48)
+                       | ((uint64_t)priority_of(c, irq) << 48)
                        | irq;
-            return;
+            return true;
         }
     }
+
+    return false;
 }
 
-static bool deliver(struct vcpu_regs *r)
+/* Whether any device has its interrupt raised. Under the lock. */
+static bool devices_raised(void)
+{
+    bool any = uart_raised() || vmmnet_raised() || vmmblk_raised() || vmmgpu_raised();
+
+    for (unsigned i = 0; i < 2; i++) {
+        any = any || vmminput_raised(i);
+    }
+
+    for (unsigned i = 0; i < VMM_SHARES; i++) {
+        any = any || vmmfs_raised(i);
+    }
+
+    return any;
+}
+
+/* Processor `c`'s interrupts, and the devices' on the first. Under the lock. */
+static bool deliver(unsigned c, struct vcpu_regs *r)
 {
     bool any = false;
+    uint32_t sgis = __atomic_load_n(&cpus[c].sgis, __ATOMIC_ACQUIRE);
 
     if (timer_due(r)) {
-        offer(r, IRQ_TIMER);
+        offer(c, r, IRQ_TIMER);
         any = true;
     }
 
+    /* An SGI is an edge: taken off once it is in a list register. */
+    for (unsigned irq = 0; sgis != 0 && irq < 16; irq++) {
+        if (((sgis >> irq) & 1) != 0 && offer(c, r, irq)) {
+            __atomic_and_fetch(&cpus[c].sgis, ~(1u << irq), __ATOMIC_ACQ_REL);
+            any = true;
+        }
+    }
+
+    if (c != 0) {
+        return any;
+    }
+
     if (uart_raised()) {
-        offer(r, IRQ_UART);
+        offer(c, r, IRQ_UART);
         any = true;
     }
 
     vmmnet_pump();
 
     if (vmmnet_raised()) {
-        offer(r, VMM_NET_IRQ);
+        offer(c, r, VMM_NET_IRQ);
         any = true;
     }
 
     if (vmmblk_raised()) {
-        offer(r, VMM_BLK_IRQ);
+        offer(c, r, VMM_BLK_IRQ);
         any = true;
     }
 
     if (vmmgpu_raised()) {
-        offer(r, VMM_GPU_IRQ);
+        offer(c, r, VMM_GPU_IRQ);
         any = true;
     }
 
@@ -620,14 +719,14 @@ static bool deliver(struct vcpu_regs *r)
 
     for (unsigned i = 0; i < 2; i++) {
         if (vmminput_raised(i)) {
-            offer(r, VMM_INPUT_IRQ + i);
+            offer(c, r, VMM_INPUT_IRQ + i);
             any = true;
         }
     }
 
     for (unsigned i = 0; i < VMM_SHARES; i++) {
         if (vmmfs_raised(i)) {
-            offer(r, VMM_SHARE_IRQ + i);
+            offer(c, r, VMM_SHARE_IRQ + i);
             any = true;
         }
     }
@@ -635,46 +734,131 @@ static bool deliver(struct vcpu_regs *r)
     return any;
 }
 
-/*
- * **The guest is waiting for an interrupt** (`wfi`, trapped by HCR.TWI).
- * If one is already due it simply goes on; otherwise this sleeps until its
- * timer is, a scheduler tick at the least and a tenth of a second at the
- * most, so a guest with nothing to do costs this machine nothing.
- */
-static void wait_for_guest(const struct vcpu_regs *r)
+/* Processor `c` told to look: its thread woken if it waits in `wfi`, and
+ * brought out of the guest if it is in it, to take what it was sent. */
+static void kick(unsigned c)
 {
-    uint64_t now = kosmos_ticks(), ticks = 1;
+    __atomic_add_fetch(&cpus[c].wake, 1, __ATOMIC_RELEASE);
+    (void)kosmos_futex_wake(&cpus[c].wake, 1);
+    (void)kosmos_vcpu_kick(vmm_vcpus[c]);
+}
 
-    /* A prompt has no newline after it: what the guest said goes in the
-     * ring now, before it is waited on. */
-    vmm_flush_out();
+/*
+ * **An SGI, sent by processor `c`** through ICC_SGI1R_EL1: its number in
+ * bits 24-27, and either every other processor (IRM, bit 40) or a list of
+ * them by Aff0 (bits 0-15) at Aff1, Aff2 and Aff3 zero, which are all
+ * there are here.
+ */
+static void send_sgi(unsigned c, uint64_t v)
+{
+    unsigned irq = (unsigned)(v >> 24) & 15;
+    bool all = ((v >> 40) & 1) != 0;
 
-    if (!vmm_rx_empty() || deliver((struct vcpu_regs *)r)
-        || (r->lr[0] | r->lr[1] | r->lr[2] | r->lr[3]) >> 62) {
+    if (!all && (((v >> 16) & 0xff) != 0 || ((v >> 32) & 0xff) != 0
+                 || ((v >> 44) & 0xf) != 0 || ((v >> 48) & 0xff) != 0)) {
         return;
     }
 
-    /*
-     * Until its timer is due, and one scheduler tick at the most - 4 ms -
-     * which is how soon a key typed is seen: keys arrive on the other
-     * thread, which has no way to wake this one but to be looked at. It was
-     * two, and a key could wait 8 ms before the guest saw it (13 October).
-     */
+    for (unsigned t = 0; t < vmm_cfg.processors; t++) {
+        if (all ? t != c : ((v >> t) & 1) != 0) {
+            __atomic_or_fetch(&cpus[t].sgis, 1u << irq, __ATOMIC_RELEASE);
+            kick(t);
+        }
+    }
+}
+
+/*
+ * **A processor is waiting for an interrupt** (`wfi`, trapped by HCR.TWI).
+ * If one is already due it simply goes on; otherwise its thread sleeps on
+ * its `wake` until its timer is due, or another processor kicks it. The
+ * first wakes every scheduler tick (4 ms) at the most, since keys arrive on
+ * the serving thread, which does not kick it; the others, a tenth of a
+ * second.
+ */
+static void wait_for_guest(unsigned c, struct vcpu_regs *r)
+{
+    uint64_t now = kosmos_ticks(), ticks = c == 0 ? 1 : vmm_tick_hz / 10;
+    uint32_t seen = __atomic_load_n(&cpus[c].wake, __ATOMIC_ACQUIRE);
+    bool due;
+
+    kosmos_lock(&machine);
+
+    /* A prompt has no newline after it: what the guest said goes in the
+     * ring before it is waited on, once nothing is adding to it. */
+    vmm_flush_quiet();
+    due = (c == 0 && !vmm_rx_empty()) || deliver(c, r)
+          || (r->lr[0] | r->lr[1] | r->lr[2] | r->lr[3]) >> 62;
+    kosmos_unlock(&machine);
+
+    if (due) {
+        return;
+    }
+
     if ((r->timer_ctl & 1) != 0 && (r->timer_ctl & 2) == 0 && r->timer_cval > now) {
         uint64_t wait = (r->timer_cval - now) * vmm_tick_hz / vmm_counter_hz;
 
         ticks = wait < ticks ? wait : ticks;
     }
 
-    kosmos_sleep(ticks > 0 ? (unsigned long)ticks : 1);
+    (void)kosmos_futex_wait(&cpus[c].wake, seen, ticks > 0 ? (unsigned long)ticks : 1);
 }
 
-/* A PSCI call, in x0, answered in x0. False: the guest asked to stop. */
-static bool psci(struct vcpu_regs *r)
+/* The guest has ended: every processor's thread is told, and this one ends. */
+static void __attribute__((noreturn)) stop(void)
 {
-    switch ((uint32_t)r->x[0]) {
+    __atomic_store_n(&over, 1, __ATOMIC_RELEASE);
+
+    for (unsigned i = 0; i < vmm_cfg.processors; i++) {
+        __atomic_store_n(&cpus[i].on, 2, __ATOMIC_RELEASE);
+        (void)kosmos_futex_wake(&cpus[i].on, 1);
+        kick(i);
+    }
+
+    vmm_finish();
+}
+
+/* A processor named in x1 by its MPIDR: its number, or -1 if none. */
+static int target(uint64_t mpidr)
+{
+    mpidr &= 0xff00ffffffull;
+    return mpidr < vmm_cfg.processors ? (int)mpidr : -1;
+}
+
+/*
+ * A PSCI call from processor `c`, in x0, answered in x0. CPU_ON starts
+ * another at x2 with x3 in its x0, as Linux's secondaries are entered.
+ * False: the guest asked to stop.
+ */
+static bool psci(unsigned c, struct vcpu_regs *r)
+{
+    uint32_t fn = (uint32_t)r->x[0];
+    int t;
+
+    switch (fn & ~0x40000000u) {
     case PSCI_VERSION:
         r->x[0] = 0x10000;                  /* 1.0 */
+        return true;
+    case PSCI_CPU_ON:
+        if ((t = target(r->x[1])) < 0) {
+            r->x[0] = PSCI_INVALID;
+        } else if (__atomic_load_n(&cpus[t].on, __ATOMIC_ACQUIRE) != 0) {
+            r->x[0] = PSCI_ALREADY_ON;
+        } else {
+            memset(&cpus[t].r, 0, sizeof(cpus[t].r));
+            cpus[t].r.pc = r->x[2];
+            cpus[t].r.x[0] = r->x[3];
+            cpus[t].r.pstate = 0x3c5;       /* EL1h, D A I F masked */
+            __atomic_store_n(&cpus[t].on, 1, __ATOMIC_RELEASE);
+            (void)kosmos_futex_wake(&cpus[t].on, 1);
+            r->x[0] = 0;
+        }
+        return true;
+    case PSCI_CPU_OFF:
+        __atomic_store_n(&cpus[c].on, 0, __ATOMIC_RELEASE);
+        return true;
+    case PSCI_AFFINITY_INFO:
+        t = target(r->x[1]);
+        r->x[0] = t < 0 ? PSCI_INVALID : __atomic_load_n(&cpus[t].on, __ATOMIC_ACQUIRE) != 0 ? 0 : 1;
         return true;
     case PSCI_MIGRATE_INFO:
         r->x[0] = 2;                        /* nothing to migrate */
@@ -692,73 +876,127 @@ static bool psci(struct vcpu_regs *r)
     }
 }
 
+/* ICC_SGI1R_EL1 as ESR's ISS names a trapped system register: Op0 3, Op1
+ * 0, CRn 12, CRm 11, Op2 5, without Rt and the direction. */
+#define ISS_SGI1R       ((3u << 20) | (5u << 17) | (0u << 14) | (12u << 10) | (11u << 1))
+#define ISS_SYSREG_MASK ((3u << 20) | (7u << 17) | (7u << 14) | (15u << 10) | (15u << 1))
 
-/* The vCPU's thread: run, answer, run again, until the guest stops. */
-void vmm_machine_run(unsigned long unused)
+/* Processor `index`'s thread: run, answer, run again, until the guest stops. */
+void vmm_machine_run(unsigned long index)
 {
-    struct vcpu_regs r;
-    uint64_t dtb_at = vmm_cfg.ram_bytes - DTB_SPACE;
+    unsigned c = (unsigned)index;
+    struct vcpu_regs *r = &cpus[c].r;
     uint64_t before;
     long why;
 
-    (void)unused;
-    memset(&r, 0, sizeof(r));
-    r.pc = VMM_RAM_BASE + vmm_cfg.kernel_offset;
-    r.pstate = 0x3c5;                       /* EL1h, D A I F masked */
-    r.x[0] = VMM_RAM_BASE + dtb_at;         /* the device tree, as Linux wants */
+    if (c == 0) {
+        memset(r, 0, sizeof(*r));
+        r->pc = VMM_RAM_BASE + vmm_cfg.kernel_offset;
+        r->pstate = 0x3c5;                  /* EL1h, D A I F masked */
+        r->x[0] = VMM_RAM_BASE + vmm_cfg.ram_bytes - DTB_SPACE;   /* the device tree */
+        __atomic_store_n(&cpus[c].on, 1, __ATOMIC_RELEASE);
+    }
 
     for (;;) {
-        if (vmm_stop_asked) {
-            vmm_note("stopped, as asked");
+        uint32_t on;
+
+        /* Stopped until CPU_ON, which sets its registers first. */
+        while ((on = __atomic_load_n(&cpus[c].on, __ATOMIC_ACQUIRE)) == 0) {
+            (void)kosmos_futex_wait(&cpus[c].on, 0, 0);
+        }
+
+        if (on == 2 || __atomic_load_n(&over, __ATOMIC_ACQUIRE)) {
             vmm_finish();
         }
 
-        deliver(&r);
+        if (vmm_stop_asked) {
+            vmm_note("stopped, as asked");
+            stop();
+        }
+
+        kosmos_lock(&machine);
+        deliver(c, r);
+        kosmos_unlock(&machine);
+
         before = kosmos_ticks();
-        why = kosmos_vcpu_run(vmm_vcpu, &r);
-        vmm_guest_ticks += kosmos_ticks() - before;
-        vmm_exits++;
+        why = kosmos_vcpu_run(vmm_vcpus[c], r);
+        __atomic_add_fetch(&vmm_guest_ticks, kosmos_ticks() - before, __ATOMIC_RELAXED);
+        __atomic_add_fetch(&vmm_exits, 1, __ATOMIC_RELAXED);
 
         if (why == VCPU_EXIT_HOST) {
             continue;
         }
 
         if (why != VCPU_EXIT_TRAP) {
-            vmm_tell("the vCPU would not run: ", (unsigned long)why, 0);
-            vmm_finish();
+            vmm_tell("the vCPU would not run: ", (unsigned long)why, c);
+            stop();
         }
 
-        switch ((unsigned)(r.syndrome >> 26)) {
+        switch ((unsigned)(r->syndrome >> 26)) {
         case EC_WFX:
-            r.pc += 4;
-            wait_for_guest(&r);
+            /* `wfe` (ISS bit 0) is a spin on a lock another processor
+             * holds: this one gives way and goes on. `wfi` waits. */
+            r->pc += 4;
+
+            if ((r->syndrome & 1) != 0) {
+                kosmos_yield();
+            } else {
+                wait_for_guest(c, r);
+            }
             break;
-        case EC_SYSREG:
-            /* A GIC system register the virtual interface leaves to EL2 -
-             * a software-generated interrupt, which one processor never
-             * needs. Done as nothing. */
-            r.pc += 4;
+        case EC_SYSREG: {
+            /* An SGI sent, which the virtual interface leaves to EL2; any
+             * other GIC register trapped is done as nothing. */
+            uint32_t iss = (uint32_t)r->syndrome & 0x1ffffff;
+            unsigned rt = (iss >> 5) & 31;
+
+            if ((iss & ISS_SYSREG_MASK) == ISS_SGI1R && (iss & 1) == 0) {
+                send_sgi(c, rt == 31 ? 0 : r->x[rt]);
+            }
+
+            r->pc += 4;
             break;
+        }
         case EC_HVC:
-            if (!psci(&r)) {
-                vmm_finish();
+        case EC_SMC: {
+            bool on_still;
+
+            if (((r->syndrome >> 26) & 0x3f) == EC_SMC) {
+                r->pc += 4;
+            }
+
+            kosmos_lock(&machine);
+            on_still = psci(c, r);
+            kosmos_unlock(&machine);
+
+            if (!on_still) {
+                stop();
             }
             break;
-        case EC_SMC:
-            r.pc += 4;
-            if (!psci(&r)) {
-                vmm_finish();
+        }
+        case EC_DABT_LOW: {
+            bool done, raised;
+
+            kosmos_lock(&machine);
+            done = emulate(c, r);
+            raised = c != 0 && devices_raised();
+            kosmos_unlock(&machine);
+
+            /* A device's interrupt goes to the first processor: it is told
+             * now, rather than when it next leaves the guest. */
+            if (raised) {
+                kick(0);
+            }
+
+            if (!done) {
+                vmm_tell("the guest touched what is not there, at ", r->ipa | (r->address & 0xfff), r->pc);
+                stop();
             }
             break;
-        case EC_DABT_LOW:
-            if (!emulate(&r)) {
-                vmm_tell("the guest touched what is not there, at ", r.ipa | (r.address & 0xfff), r.pc);
-                vmm_finish();
-            }
-            break;
+        }
         default:
-            vmm_tell("the guest stopped: syndrome and pc ", r.syndrome, r.pc);
-            vmm_finish();
+            vmm_tell("the guest stopped: syndrome and pc ", r->syndrome, r->pc);
+            stop();
         }
     }
 }
@@ -766,7 +1004,7 @@ void vmm_machine_run(unsigned long unused)
 bool vmm_machine_start(void)
 {
     gicd = calloc(1, GICD_BYTES);
-    gicr = calloc(1, GICR_BYTES);
+    gicr = calloc(VMM_PROCESSORS_MAX, GICR_FRAME);
     return gicd != NULL && gicr != NULL;
 }
 

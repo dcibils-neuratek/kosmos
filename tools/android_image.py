@@ -3,7 +3,8 @@
 """Android's system and vendor images, for a sandbox image to carry
 (`docs/android.md` A2).
 
-    python3 tools/android_image.py <folder>            arm64_only, VANILLA
+    python3 tools/android_image.py <folder>                  arm64_only, VANILLA
+    python3 tools/android_image.py --arch x86_64 <folder>   x86_64, VANILLA
 
 Waydroid's images are LineageOS 20 - Android 13 - built for its container:
 a system image and a vendor image, each published as a zip on SourceForge
@@ -18,7 +19,14 @@ December 2026:
             77,356,908 bytes, vendor.img inside 235,610,112
 
 The `arm64_only` builds carry no 32-bit programs, so they run on a core
-without AArch32 - Apple silicon - as well as on one with it.
+without AArch32 - Apple silicon - as well as on one with it. For a PC
+(`docs/android.md` A4), the same two builds for x86_64, read from the
+channels on 12 December 2026:
+
+    system  lineage-20.0-20260927-VANILLA-waydroid_x86_64-system.zip
+            847,449,341 bytes, system.img inside 1,827,717,120
+    vendor  lineage-20.0-20261022-MAINLINE-waydroid_x86_64-vendor.zip
+            189,818,691 bytes, vendor.img inside 562,388,992
 
 Each zip fetched once into `build/downloads/waydroid` and kept, held to its
 sum every time; its image unpacked beside it once, and then hard-linked -
@@ -43,16 +51,23 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOWNLOADS = os.path.join(ROOT, "build", "downloads", "waydroid")
 SOURCEFORGE = "https://sourceforge.net/projects/waydroid/files/images/"
 
-IMAGES = (
-    # (what it is, its path under SOURCEFORGE, the zip's size and SHA-256 -
-    #  Waydroid's `id` - and the image in it, with its size)
+# Per architecture: (what it is, its path under SOURCEFORGE, the zip's size
+# and SHA-256 - Waydroid's `id` - and the image in it, with its size)
+IMAGES = {"aarch64": (
     ("system", "system/lineage/waydroid_arm64_only/lineage-20.0-20260927-VANILLA-waydroid_arm64_only-system.zip",
      733009660, "a7806741ea8ca5be917d0c66b031d97a60abb7a95031ca5b35c40620b6273ccd",
      "system.img", 1633239040),
     ("vendor", "vendor/waydroid_arm64_only/lineage-20.0-20261022-MAINLINE-waydroid_arm64_only-vendor.zip",
      77356908, "b634f6376cd20accfa835a78381e16f076057f8ca9a538a17282f25af04b44cc",
      "vendor.img", 235610112),
-)
+), "x86_64": (
+    ("system", "system/lineage/waydroid_x86_64/lineage-20.0-20260927-VANILLA-waydroid_x86_64-system.zip",
+     847449341, "053552725bf4ae25e2d3f7e6f1947203294aa9d73dc17fe1f3abe646e5d3bd8a",
+     "system.img", 1827717120),
+    ("vendor", "vendor/waydroid_x86_64/lineage-20.0-20261022-MAINLINE-waydroid_x86_64-vendor.zip",
+     189818691, "91663c337013145208b6c533d7e1fa2a915a9864ddc8fc56966f40cd759648ac",
+     "vendor.img", 562388992),
+)}
 
 
 def sha256(path):
@@ -102,13 +117,18 @@ def unpacked(zip_path, member, size):
 
 
 def main(argv):
+    arch = "aarch64"
+
+    if len(argv) == 4 and argv[1] == "--arch" and argv[2] in IMAGES:
+        arch, argv = argv[2], argv[:1] + argv[3:]
+
     if len(argv) != 2:
         raise SystemExit(__doc__)
 
     folder = argv[1]
     os.makedirs(folder, exist_ok=True)
 
-    for what, where, size, sha, member, image_size in IMAGES:
+    for what, where, size, sha, member, image_size in IMAGES[arch]:
         image = unpacked(fetched(where, size, sha), member, image_size)
         to = os.path.join(folder, member)
 

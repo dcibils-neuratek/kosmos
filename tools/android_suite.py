@@ -53,9 +53,10 @@ def logs():
     return os.path.join(ROOT, "build", "gate")
 
 
-def prepare(name, tell=False, install=(), open_package=None):
+def prepare(name, tell=False, install=(), open_package=None, arch="aarch64"):
     """The /Home folder and its disk image, and this Mac's copy of Alpine's
-    packages. Answers (disk image, repository folder), or exits saying why."""
+    packages, for `arch`. Answers (disk image, repository folder), or exits
+    saying why."""
     folder = scratch.path(name + "-home")
     disk = scratch.path(name + "-home.img")
     image = os.path.join(folder, "Sandboxes", "Images", "alpine")
@@ -85,13 +86,15 @@ def prepare(name, tell=False, install=(), open_package=None):
     repo = None
 
     # The kernel, built once (Docker) and kept in build/linux.
-    if not os.path.exists(os.path.join(HERE, "..", "build", "linux", "aarch64", "Image")):
-        if subprocess.run([sys.executable, os.path.join(HERE, "linuxkernel.py")]).returncode != 0:
+    if not os.path.exists(os.path.join(HERE, "..", "build", "linux", arch, "Image")):
+        if subprocess.run([sys.executable, os.path.join(HERE, "linuxkernel.py"),
+                           "--arch", arch]).returncode != 0:
             raise SystemExit("FAIL: linuxkernel.py would not build Linux")
 
-    for step in ([sys.executable, os.path.join(HERE, "alpine.py"), "--kernel", "kosmos", image],
-                 [sys.executable, os.path.join(HERE, "android_image.py"), os.path.join(image, "android")],
-                 [sys.executable, os.path.join(HERE, "alpine_repo.py"), "aarch64"]
+    for step in ([sys.executable, os.path.join(HERE, "alpine.py"), "--arch", arch, "--kernel", "kosmos", image],
+                 [sys.executable, os.path.join(HERE, "android_image.py"), "--arch", arch,
+                  os.path.join(image, "android")],
+                 [sys.executable, os.path.join(HERE, "alpine_repo.py"), arch]
                  + PACKAGES.split() + ["e2fsprogs"]):
         made = subprocess.run(step, capture_output=True, text=True)
 
@@ -161,9 +164,10 @@ def until(guest, pattern, since, seconds):
     return None
 
 
-def open_android(guest, port, app, screen):
+def open_android(guest, port, app, screen, processors=1):
     """The network up, then the Linux window opened on Android's disk with
-    `app` in `cage`. Answers where in the transcript it began."""
+    `app` in `cage`, on `processors`. Answers where in the transcript it
+    began."""
     guest.wait_for("kosmos> ", "reached a prompt")
     at = len(guest.seen)
     guest.type('for _ = 1, 100 do local i = fs.net_info("/Network") if i and i.address '
@@ -171,9 +175,9 @@ def open_android(guest, port, app, screen):
     until(guest, r"NET-UP", at, 60)
 
     at = len(guest.seen)
-    guest.type('wm linux:--tell %s --memory %d --disk %s --disk-mb %d --pointer touch --app "%s" '
-               '--packages "%s" --repo http://10.0.2.2:%d/v3.24'
-               % (screen, MEMORY, DISK, DISK_MB, app, PACKAGES, port))
+    guest.type('wm linux:--tell %s --memory %d --processors %d --disk %s --disk-mb %d --pointer touch '
+               '--app "%s" --packages "%s" --repo http://10.0.2.2:%d/v3.24'
+               % (screen, MEMORY, processors, DISK, DISK_MB, app, PACKAGES, port))
     return at
 
 

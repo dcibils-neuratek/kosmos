@@ -1,21 +1,24 @@
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 """Linux for the Android sandbox, built here (`docs/android.md`, D8).
 
-Alpine's `lts` kernel for aarch64 as Alpine builds it: kernel.org's 6.18,
-the 6.18.67 patch, Alpine's own patches and its `lts.aarch64.config`, all
-taken from one aports commit and held to the sha512 sums in its APKBUILD.
-The one change is in `EXTRA`. Alpine leaves `process_vm_readv` out, and
-ART reads memory through it in its signal handler, so without it every
-Java null check in Android kills the process.
+Alpine's `lts` kernel as Alpine builds it: kernel.org's 6.18, the 6.18.67
+patch, Alpine's own patches and its `lts.<arch>.config`, all taken from one
+aports commit and held to the sha512 sums in its APKBUILD. The changes are
+in `ARCHES`. Alpine leaves `process_vm_readv` out, and ART reads memory
+through it in its signal handler, so without it every Java null check in
+Android kills the process. On x86-64 the monitor names its virtio devices
+on the command line, since a PC's sandbox has no device tree, so the kernel
+takes `virtio_mmio.device=` (`docs/android.md`, A4).
 
-The build runs in an arm64 Alpine container under Docker. It writes
-`build/linux/aarch64/` with `Image`, `modloop` (a squashfs holding
+The build runs in an Alpine container of the architecture under Docker. It
+writes `build/linux/<arch>/` with `Image`, `modloop` (a squashfs holding
 `modules/<version>/`, as Alpine's modloop does), `version`, and in
 `initmods/` the modules alpine.py puts in the initramfs, with
 `modules.builtin`.
 `tools/alpine.py --kernel kosmos` boots them.
 
-    python3 tools/linuxkernel.py
+    python3 tools/linuxkernel.py                  aarch64
+    python3 tools/linuxkernel.py --arch x86_64
 """
 
 import hashlib
@@ -28,7 +31,6 @@ import alpine
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOWNLOADS = os.path.join(ROOT, "build", "downloads", "linux")
-OUT = os.path.join(ROOT, "build", "linux", "aarch64")
 
 APORTS = ("https://gitlab.alpinelinux.org/alpine/aports/-/raw/"
           "1a7a86f11db6fd9f4e7f136ab5af4b2c78e98f2c/main/linux-lts/")
@@ -65,13 +67,27 @@ SOURCES = (
     ("sophgo-fixes.patch", None,
      "855522b816bbb2b0738251cf24714c2566c7aacad39aaf6adcebd0a256d11f64"
      "ff2762ecdace0ab1bac38db87fd579863f852f799356a368f057c166e4deb03c"),
-    ("lts.aarch64.config", None,
-     "2a80c98aeac63bab061b799440a575524d128679d56fa819659952e703d4693c"
-     "0a7f82b79e5d6edf4dd0f7b6c0c5b8465e3a05aa73b99bfcb07d75b466f44a8f"),
 )
 
-# What Kosmos adds to Alpine's configuration.
-EXTRA = ("CONFIG_CROSS_MEMORY_ATTACH=y",)
+# Each architecture: its configuration, Docker's platform, Linux's name for
+# it, the image make builds, and what Kosmos adds to Alpine's configuration.
+ARCHES = {
+    "aarch64": {
+        "config": ("lts.aarch64.config",
+                   "2a80c98aeac63bab061b799440a575524d128679d56fa819659952e703d4693c"
+                   "0a7f82b79e5d6edf4dd0f7b6c0c5b8465e3a05aa73b99bfcb07d75b466f44a8f"),
+        "platform": "linux/arm64", "linux": "arm64", "image": "Image",
+        "extra": ("CONFIG_CROSS_MEMORY_ATTACH=y",),
+    },
+    "x86_64": {
+        "config": ("lts.x86_64.config",
+                   "85ff8229b3ba540defe93406b472d5d34c158727e6c01dbd964c0bafe413dacb"
+                   "d807b0c030beac0addcd19d0575607c391a95b10826ec909d033ef62f0289825"),
+        "platform": "linux/amd64", "linux": "x86_64", "image": "bzImage",
+        "extra": ("CONFIG_CROSS_MEMORY_ATTACH=y", "CONFIG_VIRTIO_MMIO=y",
+                  "CONFIG_VIRTIO_MMIO_CMDLINE_DEVICES=y"),
+    },
+}
 
 IMAGE = "alpine:3.24"
 # Alpine's makedepends for linux-lts, with build-base, the openssl program
@@ -90,18 +106,18 @@ cd linux-6.18
 xzcat /src/patch-6.18.67.patch.xz | patch -p1 -s
 for p in %(patches)s; do patch -p1 -s < /src/$p; done
 rm -f localversion*
-cp /src/lts.aarch64.config .config
+cp /src/%(config)s .config
 for c in %(extra)s; do
     sed -i "/^# ${c%%%%=*} is not set$/d; /^${c%%%%=*}=/d" .config
     echo "$c" >> .config
 done
 echo "%(localversion)s" > localversion-kosmos
-make -s ARCH=arm64 olddefconfig
+make -s ARCH=%(linux)s olddefconfig
 for c in %(extra)s; do grep -qx "$c" .config || { echo "linuxkernel: $c did not hold"; exit 1; }; done
-make -s ARCH=arm64 -j$(nproc) Image modules
+make -s ARCH=%(linux)s -j$(nproc) %(image)s modules
 rm -rf /tmp/mods
-make -s ARCH=arm64 INSTALL_MOD_PATH=/tmp/mods INSTALL_MOD_STRIP=1 modules_install
-v=$(make -s ARCH=arm64 kernelrelease)
+make -s ARCH=%(linux)s INSTALL_MOD_PATH=/tmp/mods INSTALL_MOD_STRIP=1 modules_install
+v=$(make -s ARCH=%(linux)s kernelrelease)
 rm -f /tmp/mods/lib/modules/$v/build
 rm -rf /out/initmods && mkdir -p /out/initmods
 cp /tmp/mods/lib/modules/$v/modules.builtin /out/initmods/
@@ -116,7 +132,7 @@ done
 mkdir -p /tmp/loop && mv /tmp/mods/lib/modules /tmp/loop/modules
 rm -f /out/modloop
 mksquashfs /tmp/loop /out/modloop -comp xz -all-root -quiet
-cp arch/arm64/boot/Image /out/Image
+cp arch/%(linuxdir)s/boot/%(image)s /out/Image
 cp .config /out/config
 echo "$v" > /out/version
 """
@@ -145,30 +161,40 @@ def fetched(name, url, sha):
 
 
 def main():
-    for name, url, sha in SOURCES:
+    arch = sys.argv[sys.argv.index("--arch") + 1] if "--arch" in sys.argv else "aarch64"
+
+    if arch not in ARCHES:
+        raise SystemExit("linuxkernel: --arch is %s" % " or ".join(ARCHES))
+
+    a = ARCHES[arch]
+    out = os.path.join(ROOT, "build", "linux", arch)
+
+    for name, url, sha in SOURCES + ((a["config"][0], None, a["config"][1]),):
         fetched(name, url, sha)
 
-    os.makedirs(OUT, exist_ok=True)
+    os.makedirs(out, exist_ok=True)
     patches = " ".join(n for n, _, _ in SOURCES if n.endswith(".patch"))
     script = BUILD % {"packages": PACKAGES, "patches": patches,
-                      "extra": " ".join(EXTRA), "localversion": LOCALVERSION,
-                      "initmods": " ".join(alpine.MODULES)}
+                      "extra": " ".join(a["extra"]), "localversion": LOCALVERSION,
+                      "initmods": " ".join(alpine.MODULES), "config": a["config"][0],
+                      "linux": a["linux"], "image": a["image"],
+                      "linuxdir": "x86" if arch == "x86_64" else "arm64"}
 
-    print("linuxkernel: building Linux %s%s for aarch64 in %s" % (VERSION, LOCALVERSION, IMAGE),
+    print("linuxkernel: building Linux %s%s for %s in %s" % (VERSION, LOCALVERSION, arch, IMAGE),
           flush=True)
-    run = subprocess.run(["docker", "run", "--rm", "--platform", "linux/arm64",
-                          "-v", DOWNLOADS + ":/src:ro", "-v", OUT + ":/out",
+    run = subprocess.run(["docker", "run", "--rm", "--platform", a["platform"],
+                          "-v", DOWNLOADS + ":/src:ro", "-v", out + ":/out",
                           IMAGE, "sh", "-c", script])
 
     if run.returncode != 0:
         raise SystemExit("linuxkernel: the build failed")
 
-    with open(os.path.join(OUT, "version")) as f:
+    with open(os.path.join(out, "version")) as f:
         version = f.read().strip()
 
     print("linuxkernel: Image %d bytes, modloop %d bytes, Linux %s, in %s"
-          % (os.path.getsize(os.path.join(OUT, "Image")),
-             os.path.getsize(os.path.join(OUT, "modloop")), version, OUT))
+          % (os.path.getsize(os.path.join(out, "Image")),
+             os.path.getsize(os.path.join(out, "modloop")), version, out))
 
 
 if __name__ == "__main__":

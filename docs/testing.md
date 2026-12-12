@@ -50988,3 +50988,59 @@ from Start and passes, 19 checks.
 
 Run: `arm-sandbox`, `-linux`, `-linuxsetup`, `-linuxwin`,
 `-androidbinder` and `host` passed; `arm-sandboxwin` passed with its fix.
+
+## 18.1255 A sandbox of up to eight processors (0.12.357)
+
+**`--processors N`** on `sandbox run` and `new`, and on the Linux window,
+from one to eight, on ARM (`docs/android.md` A5). Each vCPU is numbered in
+its guest by Nebula and given that number as its MPIDR. The device tree
+names a `cpu@N` for each, the GICv3 has a redistributor frame each, and
+PSCI's `CPU_ON`, `CPU_OFF` and `AFFINITY_INFO` start and stop them. An SGI
+the guest writes to `ICC_SGI1R_EL1` traps to the monitor, which sets it on
+its targets. The devices' interrupts all go to the first processor. A PC's
+sandbox stays at one processor and says so.
+
+**The suite's check:** `nproc` says 4, `/sys/devices/system/cpu/online`
+says `0-3`, four shell loops run side by side, and `/proc/interrupts`
+counts rescheduling interrupts on all four (`arm-sandbox-linux`, 38 checks).
+
+**Three faults the timings found.** Alpine jobs timed on 1, 2 and 4
+processors under Apple's hypervisor:
+
+| Job | 1 | 4, first | 4, now |
+|---|---|---|---|
+| a shell loop | 0.5 s | 3.2 s | 0.9 s |
+| 200 processes started | 0.5 s | 18.2 s | 1.0 s |
+| `sleep 2` | 2.5 s | 2.8 s | 2.8 s |
+
+- **All four vCPU threads on one core.** None is runnable when it is
+  created, so placement put them together, and a guest processor spinning
+  for another's answer held the core that other one needed. Each now
+  starts on a core of its own, core zero last (`vmm.c`).
+- **An SGI or a device's completion waited for the target's next exit**, a
+  guest tick away. `SYS_VCPU_KICK` interrupts the core a vCPU runs on, and
+  the monitor kicks a processor it sends an SGI to, and the first
+  processor when another leaves a device's interrupt raised.
+- **An end line cut in two.** A processor waiting flushed the serial line
+  another was still writing, and a task's exit code was lost ("exited
+  without saying"). A partial line now waits until it has stopped growing
+  for 5 ms (`vmm_flush_quiet`).
+
+`wfe` now traps (`HCR_EL2.TWE`) and the processor gives way, as KVM does.
+
+The disk reads less fast as processors are added: a 128 MB read at 135,
+65 and 45 MB/s on 1, 2 and 4.
+
+**Android on four processors is still slow**: its first boot took 2184 s,
+against 158 s on one. Counters in the monitor, every 20 s, showed each of
+the four in its guest 97% of the time, the lock under 1% and few exits,
+while QEMU used about one of this Mac's cores. Linux's own setup on the
+same disk took 140 s against 120 s on one, so the slowness is Android's
+alone. Four busy loops do run side by side (400% of the Mac, 9.7 s against
+8.4 s for one), so the platform runs nested guests in parallel. The
+suspect is what Android does most and Linux's setup little: TLB
+invalidations, which a nested guest's hypervisor has to carry for it. One
+Android boot under TCG on four processors will say whether it is this
+platform or Kosmos.
+
+Run: the gate, 231 suites in 1217 s; `x86-display-2` failed there and passed alone, 59 checks, and `x86-usb-3`, starved, passed again on its own.

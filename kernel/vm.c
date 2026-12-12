@@ -13,6 +13,8 @@
 
 #include "vm.h"
 #include "console.h"
+#include "hal.h"
+#include "percpu.h"
 #include "syscall.h"
 #include "ipc.h"
 #include "memobj.h"
@@ -48,6 +50,7 @@ struct guest {
     void            *tables;            /* the architecture's second stage */
     struct guest_map *maps;             /* the regions it holds */
     unsigned         nmaps;
+    unsigned         vcpus;             /* made so far: the next one's number */
 };
 
 struct vcpu {
@@ -57,6 +60,7 @@ struct vcpu {
     struct guest    *guest;
     void            *state;             /* the architecture's registers */
     bool             running;
+    unsigned         cpu;               /* the core it runs on, while it does */
 };
 
 static struct pool guests, vcpus;
@@ -199,6 +203,7 @@ long vm_guest_create(struct thread *t)
 
     g->owner = t->process;
     g->nmaps = 0;
+    g->vcpus = 0;
     g->tables = arch_guest_tables();
     g->maps = pmm_alloc_page();
 
@@ -347,6 +352,7 @@ long vm_vcpu_create(struct thread *t, long guest)
     struct vcpu *v;
     long cap;
     unsigned long flags;
+    unsigned index;
 
     if (g == NULL) {
         return SYS_ERR_DENIED;
@@ -359,7 +365,10 @@ long vm_vcpu_create(struct thread *t, long guest)
     v->owner = t->process;
     v->guest = g;
     v->running = false;
-    v->state = arch_vcpu_new(g->tables, g->tag);
+    flags = spin_lock(&vm_lock);
+    index = g->vcpus++;
+    spin_unlock(&vm_lock, flags);
+    v->state = arch_vcpu_new(g->tables, g->tag, index);
 
     if (v->state == NULL
         || (cap = ipc_install_object(t, CAP_VCPU, v, v->generation)) < 0) {
@@ -411,6 +420,7 @@ long vm_vcpu_run(struct thread *t, long vcpu, uintptr_t regs)
     }
 
     v->running = true;
+    v->cpu = this_cpu()->index;
     spin_unlock(&vm_lock, flags);
 
     io = *(const struct vcpu_regs *)regs;
@@ -443,6 +453,35 @@ long vm_vcpu_run(struct thread *t, long vcpu, uintptr_t regs)
     spin_unlock(&vm_lock, flags);
 
     return why;
+}
+
+/*
+ * Interrupts the core a running vCPU is on, which brings it out of its
+ * guest. A vCPU not running is left alone; its monitor sees what was meant
+ * for it before it enters again. Its thread runs on that core with
+ * interrupts masked while in the guest, so `cpu` is right while it runs.
+ */
+long vm_vcpu_kick(struct thread *t, long vcpu)
+{
+    struct vcpu *v = vcpu_of(t, vcpu);
+    unsigned long flags;
+    bool running;
+    unsigned cpu;
+
+    if (v == NULL) {
+        return SYS_ERR_DENIED;
+    }
+
+    flags = spin_lock(&vm_lock);
+    running = v->running;
+    cpu = v->cpu;
+    spin_unlock(&vm_lock, flags);
+
+    if (running && cpu != this_cpu()->index) {
+        hal_cpu_wake(cpu);
+    }
+
+    return 0;
 }
 
 /*

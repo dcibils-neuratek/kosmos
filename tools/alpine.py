@@ -34,10 +34,12 @@ modloop out, for a suite that never mounts it.
 
 **And `--kernel kosmos`** (`docs/android.md` D8, 11 December): `lts` built
 here by `tools/linuxkernel.py`, with `process_vm_readv`, which Android's
-runtime needs and Alpine leaves out. Its `Image`, modloop and the modules
-the initramfs carries come from `build/linux/aarch64`. ARM only.
+runtime needs and Alpine leaves out, and on x86-64 the command line's
+virtio devices. Its `Image`, modloop and the modules the initramfs carries
+come from `build/linux/<arch>`.
 
     python3 tools/alpine.py --kernel kosmos build/sandboxes/android
+    python3 tools/alpine.py --arch x86_64 --kernel kosmos build/sandboxes/android-x86
 
 Fetched into `build/downloads/alpine` once and kept; written to the folder
 given as `Image` and `initramfs` - the minirootfs as a newc archive with an
@@ -55,7 +57,6 @@ import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOWNLOADS = os.path.join(ROOT, "build", "downloads", "alpine")
-BUILT = os.path.join(ROOT, "build", "linux", "aarch64")
 RELEASES = {
     "aarch64": {
         "netboot": ("alpine-netboot-3.24.2-aarch64.tar.gz",
@@ -115,9 +116,14 @@ def fetched(name, sha):
     return path
 
 
+def built_path(*names):
+    """Where a file of the kernel built for this architecture is."""
+    return os.path.join(ROOT, "build", "linux", ARCH, *names)
+
+
 def built(name):
     """A file of the kernel `tools/linuxkernel.py` built."""
-    path = os.path.join(BUILT, name)
+    path = os.path.join(ROOT, "build", "linux", ARCH, name)
 
     if not os.path.exists(path):
         raise SystemExit("alpine: no %s - run tools/linuxkernel.py first" % path)
@@ -510,10 +516,15 @@ android_prop() { waydroid shell -- getprop "$1" 2>/dev/null | tr -d '\r' | tail 
 
 android_watch() {
     t=0
+    ran=
     until [ "$(android_prop sys.boot_completed)" = 1 ]; do
         sleep 10; t=$((t + 10))
         [ $((t % 60)) = 0 ] && android_say "booting, $t s"
-        if [ "$(lxc-info -P /var/lib/waydroid/lxc -n waydroid -sH 2>/dev/null)" = STOPPED ]; then
+        # Stopped once it has run, or never started in five minutes. Before
+        # the session starts it, it is stopped and that is no failure.
+        state=$(lxc-info -P /var/lib/waydroid/lxc -n waydroid -sH 2>/dev/null)
+        [ "$state" = RUNNING ] && ran=1
+        if [ "$state" = STOPPED ] && { [ -n "$ran" ] || [ "$t" -ge 300 ]; }; then
             for f in console.log lxc.log; do
                 tail -n 30 /var/lib/waydroid/lxc/waydroid/$f 2>&1 | while read -r l; do android_say "$f: $l"; done
             done
@@ -708,7 +719,7 @@ def modules():
         for m in MODULES:
             name = m.rsplit("/", 1)[1]
 
-            if os.path.exists(os.path.join(BUILT, "initmods", name)):
+            if os.path.exists(built_path("initmods", name)):
                 found[name] = built("initmods/" + name)
             elif name not in OPTIONAL and m not in builtin:
                 raise SystemExit("alpine: the kernel built here has no %s" % name)
@@ -863,9 +874,6 @@ def main():
     # which a kernel built without `VIRTIO_MMIO_CMDLINE_DEVICES` ignores.
     # Alpine's `lts` for x86-64 is such a kernel: it would boot and find no
     # disk, no network and no screen (`docs/android.md`, A4).
-    if ARCH == "x86_64" and KERNEL == "kosmos":
-        raise SystemExit("alpine: the kernel built here is for aarch64 only")
-
     if ARCH == "x86_64" and "CONFIG_VIRTIO_MMIO_CMDLINE_DEVICES=y" not in config():
         raise SystemExit("alpine: Alpine's %s kernel for x86_64 cannot be told where its "
                          "virtio devices are - it has no VIRTIO_MMIO_CMDLINE_DEVICES, and a "

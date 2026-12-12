@@ -19,7 +19,7 @@
 #include <stdint.h>
 
 #define VMM_SETUP_MAGIC     0x4b766d6du     /* "Kvmm" */
-#define VMM_SETUP_VERSION   3u
+#define VMM_SETUP_VERSION   4u
 #define VMM_CMDLINE_MAX     512u
 
 /* Where things are in every guest's physical address space - QEMU `virt`'s
@@ -117,7 +117,14 @@ struct vmm_setup {
      */
     uint32_t screen;
     uint32_t screen_reserved;
+
+    /* **Its processors**, 1 to `VMM_PROCESSORS_MAX`: a vCPU and a thread
+     * each. A PC's machine has one until A4. */
+    uint32_t processors;
+    uint32_t processors_reserved;
 };
+
+#define VMM_PROCESSORS_MAX  8u
 
 #define VMM_NET_NONE        0u
 #define VMM_NET_OUT         1u
@@ -130,8 +137,8 @@ struct vmm_setup {
 #define VMM_INPUT_BASE      (VMM_GPU_BASE + 0x200ul)    /* two, 0x200 apart */
 #define VMM_INPUT_IRQ       (VMM_GPU_IRQ + 1u)          /* and two lines */
 
-_Static_assert(sizeof(struct vmm_setup) == 600 + VMM_SHARES * 264 + 8 + VMM_PORTS * 4 + 8 + 264 + 8,
-               "six words, a magic, a version, a line, a name, a token, its folders, its network, its ports, the time, its disk, its screen");
+_Static_assert(sizeof(struct vmm_setup) == 600 + VMM_SHARES * 264 + 8 + VMM_PORTS * 4 + 8 + 264 + 8 + 8,
+               "six words, a magic, a version, a line, a name, a token, its folders, its network, its ports, the time, its disk, its screen, its processors");
 _Static_assert(sizeof(struct vmm_setup) <= 4096, "a setup is a page");
 
 /*

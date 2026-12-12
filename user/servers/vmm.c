@@ -54,7 +54,7 @@ bool vmm_networked(void)
 
     return vmm_cfg.network != VMM_NET_NONE;
 }
-long vmm_vcpu = -1;
+long vmm_vcpus[VMM_PROCESSORS_MAX];
 
 /* The machine's two clocks, from `sysinfo`: the counter the guest's timer
  * compares against, and the scheduler's, which a sleep is in. */
@@ -172,9 +172,10 @@ static volatile int exit_code = -1;         /* its command's, by its end line */
 volatile uint64_t vmm_guest_ticks, vmm_exits;
 static volatile uint64_t started;
 
-/* The guest's serial output, a line at a time. */
+/* The guest's serial output, a line at a time, and when it last grew. */
 static char out[257];
 static size_t out_len;
+static uint64_t out_at;
 
 /*
  * A line, or what there is of one, into the console's ring - unless it is
@@ -269,8 +270,21 @@ void vmm_guest_byte(char c)
     }
 
     out[out_len++] = c;
+    out_at = kosmos_ticks();
 
     if (c == '\n' || out_len == sizeof(out) - 1) {
+        vmm_flush_out();
+    }
+}
+
+/*
+ * A line without its newline, such as a prompt, into the ring once the
+ * guest has stopped adding to it for 5 ms. Sooner, another processor could
+ * cut the line one of its neighbours is still writing.
+ */
+void vmm_flush_quiet(void)
+{
+    if (out_len > 0 && kosmos_ticks() - out_at > vmm_counter_hz / 200) {
         vmm_flush_out();
     }
 }
@@ -460,6 +474,7 @@ void vmm_server(long running_cap, long ram_cap, long setup_cap, long more1, long
 
     if (vmm_cfg.magic != VMM_SETUP_MAGIC || vmm_cfg.version != VMM_SETUP_VERSION
         || vmm_cfg.name[0] == '\0'
+        || vmm_cfg.processors < 1 || vmm_cfg.processors > VMM_PROCESSORS_MAX
         || vmm_cfg.ram_bytes != (uint64_t)kosmos_mem_size(ram_cap) * 4096u
         || !vmm_machine_setup_ok()) {
         kosmos_exit(VMM_BAD_SETUP);
@@ -565,9 +580,15 @@ void vmm_server(long running_cap, long ram_cap, long setup_cap, long more1, long
         kosmos_exit(guest == SYS_ERR_NO_DEVICE ? VMM_NO_EL2 : VMM_NO_GUEST);
     }
 
-    if (kosmos_guest_map(guest, ram_cap, VMM_GUEST_RAM) != 0
-        || (vmm_vcpu = kosmos_vcpu_create(guest)) < 0) {
+    if (kosmos_guest_map(guest, ram_cap, VMM_GUEST_RAM) != 0) {
         kosmos_exit(VMM_REFUSED);
+    }
+
+    /* Its vCPUs in order: Nebula numbers each as it is made. */
+    for (unsigned i = 0; i < vmm_cfg.processors; i++) {
+        if ((vmm_vcpus[i] = kosmos_vcpu_create(guest)) < 0) {
+            kosmos_exit(VMM_REFUSED);
+        }
     }
 
     if ((endpoint = register_name(running_cap)) < 0) {
@@ -575,29 +596,30 @@ void vmm_server(long running_cap, long ram_cap, long setup_cap, long more1, long
     }
 
     /*
-     * **On core zero on ARM**, which is the one core every way of starting
-     * the ARM machine leaves at EL2: QEMU's PSCI starts the others at EL1
-     * (`hyp.S`, `hyp_present`). A board's firmware that starts every core at
-     * EL2 would let it run anywhere.
-     *
-     * **Anywhere on a PC**, whose every core has VT-x: the least busy, as
-     * every thread is placed. It was core zero here too, and on the M700
-     * that put the guest beside the USB driver and the core the kernel
-     * wakes input's readers from - and keys typed on the USB keyboard into
-     * a sandbox's console arrived missing and repeated while VNC's, which
-     * pass neither, arrived whole (Diego, 13 October 2026: "it feels like
-     * some process is polling the keyboard every x miliseconds").
+     * **A thread a vCPU, each on a core of its own** where there are enough.
+     * Placed as any thread is, they all landed on one core, since none is
+     * runnable when they start, and a guest processor spinning for another's
+     * answer then held the core that other needed. Core zero is used last:
+     * on the M700 a guest beside the USB driver there had keys arrive
+     * missing and repeated (13 October 2026).
      */
     guest_running = true;
 
-#if defined(__x86_64__)
-    thread = kosmos_thread_start(vmm_machine_run, 0);
-#else
-    thread = kosmos_thread_start_on(vmm_machine_run, 0, 0);
-#endif
+    {
+        struct sysinfo info;
+        unsigned cores = kosmos_sysinfo(&info) == 0 && info.cpus > 0 ? info.cpus : 1;
 
-    if (thread < 0) {
-        kosmos_exit(VMM_NO_THREAD);
+        for (unsigned i = 0; i < vmm_cfg.processors; i++) {
+            unsigned core = cores > 1 ? 1 + i % (cores - 1) : 0;
+
+            if (vmm_cfg.processors >= cores) {
+                core = (i + 1) % cores;
+            }
+
+            if ((thread = kosmos_thread_start_on(vmm_machine_run, i, core)) < 0) {
+                kosmos_exit(VMM_NO_THREAD);
+            }
+        }
     }
 
     /*

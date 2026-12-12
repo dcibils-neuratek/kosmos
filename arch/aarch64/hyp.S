@@ -36,9 +36,13 @@
  * physical interrupt to EL2, so a guest that never stops is still stopped
  * by the host's tick), SWIO, TWI (a guest waiting for an interrupt stops,
  * so its monitor can wait for it rather than the core spinning in the
- * guest), and VM - the second stage of translation on.
+ * guest), TWE (a guest spinning on a lock with `wfe` comes out and gives
+ * way, so the processor holding the lock can run, as KVM does), VM - the
+ * second stage of translation on - and FB with BSU inner
+ * shareable: its TLB and cache maintenance and its barriers reach every
+ * core, since its vCPUs' threads move between them.
  */
-#define HCR_GUEST_LO    0x203b          /* ... and TWI: its `wfi` stops it */
+#define HCR_GUEST_LO    0x663b          /* ... TWI and TWE: `wfi` and `wfe` stop it */
 #define HCR_GUEST_HI    0x8008
 /* HCR_EL2's APK and API, bits 40 and 41: a guest's pointer authentication
  * instructions and keys are its own, on a core that has them. */

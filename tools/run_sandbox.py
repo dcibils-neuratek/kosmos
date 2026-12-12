@@ -232,6 +232,19 @@ def main():
               "the task's exit code, 3, was not the program's: %r" % said[-400:])
         check("kosmos-end-" not in said, "the guest's end line reached the console")
 
+        # **Four processors** (`docs/android.md` A5): Linux brings up the
+        # three it starts by PSCI, four loops share them, and the
+        # rescheduling interrupts between them are SGIs the monitor carried.
+        said = do("sandbox run alpine --processors 4 -- nproc; cat /sys/devices/system/cpu/online; "
+                  "for i in 1 2 3 4; do (n=0; while [ $n -lt 20000 ]; do n=$((n+1)); done) & done; "
+                  "wait; grep -m1 IPI0 /proc/interrupts",
+                  "the sandbox is gone", 240)
+        check("\n4\n" in said and "\n0-3\n" in said,
+              "a sandbox of four processors did not have four: %r" % said[-600:])
+        ipis = re.search(r"IPI0:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)", said)
+        check(ipis is not None and sum(int(n) for n in ipis.groups()) > 0,
+              "no rescheduling interrupt went between its processors: %r" % said[-400:])
+
         said = do("sandbox run alpine", ":~# ", 240)
         check(re.search(r"\nshell-\d+:~# ", said) is not None,
               "a shell sandbox's prompt never came: %r" % said[-400:])

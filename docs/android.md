@@ -331,7 +331,9 @@ wait*): the ARM sandbox under TCG with EL2.
    VT-x: time to the launcher, frames a second scrolling Settings at
    1280x800, on one vCPU. **This is the decision point**: if one core is
    bearable, go on; if not, A5 before anything else.
-5. **A5 - more processors (Q for ARM, two to four weeks).** L6, which
+5. **A5 - more processors (Q for ARM, two to four weeks). ARM built in
+   0.12.357 (`testing.md` 18.1255); Android on four still slow under Apple's
+   hypervisor, the cause open.** L6, which
    Linux wanted already: on ARM, PSCI `CPU_ON` and a redistributor per vCPU
    in the emulated GICv3; on x86, a local APIC per vCPU (timer, IPIs) and an
    IOAPIC in `vmm_x86.c`, dropping `noapic nolapic`. A vCPU a thread. The

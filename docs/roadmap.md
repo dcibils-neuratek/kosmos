@@ -14056,7 +14056,12 @@ hook-up lands:
   window, and a click on an icon opens its application. The pointer
   reaches Android as a touchscreen (`--pointer touch`): as a mouse,
   Android placed it by relative steps and lost it off the screen.
-  A3 passes under TCG too (0.12.354, Android booted in 1396 s). Left:
+  A3 passes under TCG too (0.12.354, Android booted in 1396 s).
+  **A4 before the rest, 12 December 2026** (Diego, asked what if Android
+  ran on the M700 at native speed: "Yes"): after A5, the x86-64 build -
+  `tools/linuxkernel.py --arch x86_64`, with the command line's virtio
+  devices, and Waydroid's x86_64 images - booted under QEMU's x86 and then
+  on the M700, ahead of the scroll wheel, dropping an APK and A8. Left:
   the scroll wheel, which a touchscreen does not carry. Sent as a short
   drag it would fling, since the ring delivers every step at once; it
   wants the drag spread over the window's passes, or a pointer device

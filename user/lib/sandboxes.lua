@@ -317,6 +317,10 @@ function sandboxes.start(s)
 
   -- Its RAM given on touch: a page at a time as Linux or its monitor first
   -- touches it, so a sandbox given 256 MB costs what it uses.
+  if (s.processors or 1) < 1 or (s.processors or 1) > 8 then
+    return nil, "a sandbox has one to eight processors"
+  end
+
   local ram_bytes = s.memory * MB
   local ram, window, setup = sys.memory(ram_bytes // 4096, "on touch"), sys.memory(64), sys.memory(1)
 
@@ -503,7 +507,7 @@ function sandboxes.start(s)
 
   if #line > 511 then return nil, "its command and folders are too long for a kernel's command line" end
 
-  sys.region_write(setup, 0, string.pack("<I4I4I8I8I8I8I8", 0x4b766d6d, 3, ram_bytes,
+  sys.region_write(setup, 0, string.pack("<I4I4I8I8I8I8I8", 0x4b766d6d, 4, ram_bytes,
                                           kernel_at, kernel.size, initrd_at, initrd_bytes)
                              .. line .. ("\0"):rep(512 - #line)
                              .. s.name .. ("\0"):rep(16 - #s.name)
@@ -514,7 +518,8 @@ function sandboxes.start(s)
                              .. string.pack("<I8", math.tointeger(clock_epoch()) or 0)
                              .. (disk_path or "") .. ("\0"):rep(256 - #(disk_path or ""))
                              .. string.pack("<I4I4", disk_ro and 1 or 0, 0)
-                             .. string.pack("<I4I4", screen and 1 or 0, 0))
+                             .. string.pack("<I4I4", screen and 1 or 0, 0)
+                             .. string.pack("<I4I4", s.processors or 1, 0))
 
   local id, why = fs.vm_start(ram, setup, #(s.folders or {}) > 0, outgoing or #ports > 0,
                               disk_path, screen and screen.cap)
@@ -626,13 +631,14 @@ function sandboxes.screen_probe(s)
            middle = ("#%06x"):format(p & 0xffffff) }
 end
 
-function sandboxes.run(image, command, memory, say, folders, network, ports, disk, screen)
+function sandboxes.run(image, command, memory, say, folders, network, ports, disk, screen, processors)
   local name = ("task-%d"):format(sys.ticks() % 100000)
   local s = sandboxes.parse("", name)
   local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
   local began = sys.ticks()
 
   s.image, s.command, s.kind, s.memory = image, command or "", "task", memory or 256
+  s.processors = processors or 1
   s.folders = folders or {}
   s.network = network and "outgoing" or "none"
   s.ports = ports or {}
