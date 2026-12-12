@@ -74,6 +74,10 @@ local MEMORY = math.tointeger(tonumber(option("memory") or "")) or 2048
 local APP = option("app") or "dbus-run-session epiphany"
 -- `--pointer touch`: the pointer as a finger, for Android (`docs/android.md`).
 local TOUCH = option("pointer") == "touch"
+-- What the header says is running: the browser, unless `--app` names another.
+local RUNNING = APP:find("waydroid", 1, true) and "Android"
+                or APP == "dbus-run-session epiphany" and "Web browser"
+                or APP:match("(%S+)%s*$")
 local PACKAGES = option("packages")
                  or "alpine-base eudev seatd cage wlr-randr dbus mesa-dri-gallium font-dejavu epiphany"
 local REPO = option("repo") or "http://dl-cdn.alpinelinux.org/alpine/v3.24"
@@ -329,7 +333,7 @@ local function dots_menu()
           tell("stopped")
         else
           stage = "run"
-          if start("run") then say("Web browser") end
+          if start("run") then say(RUNNING) end
         end
       end },
     { heading = true, text = "Files" },
@@ -562,7 +566,7 @@ if not draw_all() then return end
 
 if stage == "console" or stage == "run" then
   if start(stage) then
-    say(stage == "console" and "Console" or "Web browser")
+    say(stage == "console" and "Console" or RUNNING)
   end
 elseif stage == "disk" and fs.getattr(DISK) then
   -- A disk there from a setup that did not finish. Whole: set up again on
@@ -714,7 +718,7 @@ while win.running do
       if stage == "setup" and fs.getattr(READY) then
         stage = "run"
         sys.sleep(25)
-        if start("run") then say("Web browser") end
+        if start("run") then say(RUNNING) end
       elseif stage ~= "failed" then
         say("Linux stopped")
         tell("stopped")

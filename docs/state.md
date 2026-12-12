@@ -7,11 +7,33 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-10, at 0.12.340; pushed to 0.12.305, 0.12.306 to 0.12.340 not yet.
+Last updated: 2026-12-12, at 0.12.354; pushed to 0.12.305, 0.12.306 to 0.12.354 not yet.
 
 ---
 
 ## Where it is
+
+**11-12 December 2026: Android applications in a Kosmos window**
+(`testing.md` 18.1252, `android.md`). Diego away for two days, asked for
+pictures of Android applications opened.
+
+- **0.12.352-0.12.353, A2 and A3 pass under `KOSMOS_HVF=1`**: Alpine's
+  `lts` built here with `process_vm_readv` (D8, `tools/linuxkernel.py`,
+  Docker, about 25 min, kept in `build/linux/aarch64`). LineageOS 20 boots
+  in about 150 s; Settings, the browser and Contacts were drawn in the
+  window, and a click on an icon opens its application (13 checks).
+- **The pointer is a touchscreen for Android** (`--pointer touch`,
+  `vmmscreen.h`'s `pointer`, `vmminput.c`): as a mouse Android drifted it
+  off the screen. The wheel is not carried yet.
+- **0.12.354**: the Linux window's header says "Android" when it runs
+  Waydroid.
+
+**Next for Android**: A2 and A3 under TCG, the wheel, then A4 (the x86-64
+kernel by the same tool, on the M700) and A8, the Android application,
+whose first step is `lib/sandboxscreen.lua` out of `linux.lua`.
+`x86-mail-12` fails under a busy gate and passes alone (roadmap).
+**Not committed, on purpose**: `docs/corona*` and `tools/appicons.py`;
+`stash@{0}` holds `vmm.c` work in progress, to be popped.
 
 **10 December 2026, afternoon: one image for every machine, and Backlog**
 (`testing.md` 18.1232-18.1239). Diego at the T14 in the morning, then
