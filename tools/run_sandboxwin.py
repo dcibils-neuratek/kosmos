@@ -131,7 +131,7 @@ def main():
         first = (ox + cx, oy + cy)
         second = (ox + cx + card_w + GAP, oy + cy)
 
-        at = len(guest.seen)
+        at = started = len(guest.seen)
         click(first[0] + 18 + 22, first[1] + CARD_H - 46 + 14)
         check(until(r"sandboxes: starting shell1", at, 10) is not None, "Start on shell1's card was not heard")
         check(until(r"sandboxes: states [^\n]*shell1=running", at, 240) is not None,
@@ -156,8 +156,9 @@ def main():
                 # **The guest's shell first** (`testing.md` 18.788): "running"
                 # is the monitor, not Alpine, and a line typed before its
                 # shell opens the terminal is thrown away there, as on any
-                # serial line. Under a gate's load the boot came after it.
-                check(until(r"sandboxes: console shell1: shell1:~# ", at, 120) is not None,
+                # serial line. Under a gate's load the boot came after it,
+                # and on the Mac's own cores before the tab: so from Start.
+                check(until(r"sandboxes: console shell1: shell1:~# ", started, 120) is not None,
                       "shell1's shell never gave its prompt in the Console tab")
                 time.sleep(0.5)
 

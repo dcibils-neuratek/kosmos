@@ -488,6 +488,10 @@ enter_guest:
 
     ldr     x3, [x1, #HYP_OFF_VTTBR]
     msr     vttbr_el2, x3
+    /* Which processor it is, its own number rather than this core's: a
+     * guest whose MPIDR its device tree does not list has no memory node. */
+    ldr     x3, [x1, #HYP_OFF_MPIDR]
+    msr     vmpidr_el2, x3
     isb
     /* A guest whose tables are new or changed: its VMID's translations
      * dropped, this core only - a vCPU runs where its thread does. */
@@ -632,6 +636,8 @@ guest_exit:
 4:
     add     x2, x0, #HYP_OFF_HOST_SYS
     load_el1 x2
+    mrs     x2, mpidr_el1               /* EL2 reads the core's own */
+    msr     vmpidr_el2, x2
 
     movz    x2, #0x8000, lsl #16        /* HCR_HOST */
     msr     hcr_el2, x2

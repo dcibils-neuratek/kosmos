@@ -1,3 +1,7 @@
+0.12.356  12 December 2026
+Sandboxes: a Linux sandbox on any processor
+    A sandbox's Linux started only on Kosmos's first processor, and crashed while booting on any other. Each sandbox processor now has its own number, so Linux starts wherever Kosmos runs it.
+
 0.12.355  12 December 2026
 Sandboxes: Kosmos keeps all its processors
     With a sandbox's hypervisor on, Kosmos started on one processor of four. It now starts every one, so a Linux or Android sandbox no longer shares its one processor with the whole desktop.

@@ -43,6 +43,7 @@ _Static_assert(offsetof(struct hyp_vcpu, vmcr) == HYP_OFF_VMCR, "hyp.h");
 _Static_assert(offsetof(struct hyp_vcpu, cntv_ctl) == HYP_OFF_CNTV_CTL, "hyp.h");
 _Static_assert(offsetof(struct hyp_vcpu, cntv_cval) == HYP_OFF_CNTV_CVAL, "hyp.h");
 _Static_assert(offsetof(struct hyp_vcpu, keys) == HYP_OFF_KEYS, "hyp.h");
+_Static_assert(offsetof(struct hyp_vcpu, mpidr) == HYP_OFF_MPIDR, "hyp.h");
 _Static_assert(sizeof(struct hyp_vcpu) == HYP_VCPU_BYTES, "hyp.h");
 _Static_assert(HYP_CSSELR == 22, "hyp.S saves 23 registers");
 
@@ -303,6 +304,7 @@ void *arch_vcpu_new(void *tables, unsigned tag)
 
     v->vttbr = virt_to_phys(tables) | ((uint64_t)tag << 48);
     v->flush = 1;
+    v->mpidr = 1ul << 31;               /* processor 0 of its own, bit 31 RES1 */
     v->pstate = 0x3c5;                  /* EL1h, D A I F masked */
     v->sys[HYP_SCTLR] = 0x30d00800;
     v->vmcr = 0;                        /* everything masked until it says */

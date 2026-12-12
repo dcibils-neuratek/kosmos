@@ -74,7 +74,8 @@
 #define HYP_OFF_CNTV_CTL    (HYP_OFF_VMCR + 8)
 #define HYP_OFF_CNTV_CVAL   (HYP_OFF_CNTV_CTL + 8)
 #define HYP_OFF_KEYS        (HYP_OFF_CNTV_CVAL + 8)                 /* 872: ten */
-#define HYP_VCPU_BYTES      (HYP_OFF_KEYS + 8 * 10 + 8)             /* 960, with a pad */
+#define HYP_OFF_MPIDR       (HYP_OFF_KEYS + 8 * 10)                 /* 952 */
+#define HYP_VCPU_BYTES      (HYP_OFF_MPIDR + 8)                     /* 960 */
 
 /* How many cores the stub keeps a flag for - a byte each, for every index
  * there can be; `vcpu.c` holds it to `CPU_MAX`, which the assembly cannot
@@ -104,7 +105,7 @@ struct hyp_vcpu {
     uint64_t vmcr;                      /* ICH_VMCR_EL2: its priority mask, groups on */
     uint64_t cntv_ctl, cntv_cval;       /* its virtual timer */
     uint64_t keys[10];                  /* its pointer authentication keys */
-    uint64_t pad;                       /* to the struct's 16-byte alignment */
+    uint64_t mpidr;                     /* what it reads as MPIDR_EL1 */
 } __attribute__((aligned(16)));
 
 /* The index of each EL1 register in `sys[]`, as `hyp.S` saves them. */

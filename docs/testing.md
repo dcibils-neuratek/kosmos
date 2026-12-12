@@ -50941,3 +50941,50 @@ sha256 5a56e0e3...) installed; opening it is still being found.
 
 Run: the gate, 194 suites in 913 s. `x86-ssh` failed there (scp copied
 nothing) and passed alone, 16 checks.
+
+## 18.1254 A guest's own MPIDR, and Notes opened in Android (0.12.356)
+
+**A guest on core 2 died before its first line.** With `vmm.c`'s machine
+thread pinned to core 2, Alpine's kernel said "Booting Linux on physical
+CPU 0x0000000002" and took a translation fault in `nr_free_zone_pages`,
+at address 0x1808, with -1 in x2. The same happened under TCG, so caches
+were not the cause. `hyp_install` set `VMPIDR_EL2` once a core, to that
+core's MPIDR, and nothing changed it on guest entry. So a guest read the
+host core's number. Its device tree lists one processor with reg 0, so on
+core 2 the boot processor had no NUMA node, and node -1 indexed
+`NODE_DATA`. On core 0 the two happened to agree.
+
+`hyp_vcpu` now carries `mpidr` (the struct's pad word, so it stays 960
+bytes). `arch_vcpu_new` sets it to processor 0 with bit 31, `enter_guest`
+loads it into `VMPIDR_EL2`, and the exit puts back the core's own. On core
+2 Alpine booted on "physical CPU 0x0000000000" and 35 of 36 sandbox checks
+passed; the one miss was the end line, on a diagnostic build whose command
+line had `earlycon` in place of `quiet`. A5's vCPUs will each get their own
+number in this field. The monitor stays on core 0 until A5.
+
+**Fossify Notes opened and typed into.** The watcher installs every APK in
+Downloads with `pm install -S`, the bytes on its input, which answers
+Success once the package is there. It opens a named package with
+`monkey`. Four ways failed first, each costing a ten-minute boot:
+
+- `am` and `monkey` are shell scripts, and `waydroid shell` reports "Exec
+  format error" for a script. Through `sh -c` they run.
+- `am start` and `cmd activity start-activity` exited 255 with no output,
+  even through `sh -c`, and Android's log had no START line for them.
+- `monkey` refused with "SYS_KEYS has no physical keys": Waydroid has none.
+  `--pct-syskeys 0` opens Notes.
+- Output piped from `waydroid shell` arrived empty. Written to a file in
+  Android and read back with `cat`, it arrives.
+
+Notes showed its editor with Android's keyboard, and the click and the
+Kosmos keyboard typed "from Kosmos! This note was typed on the Kosmos
+keyboard." The first word, "Hello ", typed in the first moment after the
+click, was lost.
+
+**`arm-sandboxwin` looked for shell1's prompt too late.** It searched from
+the Console tab's click, and on the Mac's own cores Alpine's prompt came
+before that click. Run alone under HVF, it failed twice. It now searches
+from Start and passes, 19 checks.
+
+Run: `arm-sandbox`, `-linux`, `-linuxsetup`, `-linuxwin`,
+`-androidbinder` and `host` passed; `arm-sandboxwin` passed with its fix.

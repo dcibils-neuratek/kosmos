@@ -618,19 +618,27 @@ if n == 0:
     # `.kosmos-android-open` opened, as a person would from its icon.
     for apk in "$LOGS"/*.apk; do
         [ -f "$apk" ] || continue
-        if waydroid app install "$apk" > /tmp/kosmos-apk.say 2>&1; then
+        # Android's own installer, handed the bytes on its input: it
+        # answers Success only once the package is there, where
+        # `waydroid app install` returns before.
+        said=$(waydroid shell -- pm install -r -S "$(wc -c < "$apk" | tr -d ' ')" < "$apk" 2>&1 | tr -d '\r' | tail -n 1)
+        if [ "$said" = Success ]; then
             android_say "installed $(basename "$apk")"
         else
-            android_say "failed: $(basename "$apk") would not install - $(tail -n 1 /tmp/kosmos-apk.say)"
+            android_say "failed: $(basename "$apk") would not install - $said"
         fi
     done
     if [ -e "$LOGS/.kosmos-android-open" ]; then
         sleep 10
         package=$(cat "$LOGS/.kosmos-android-open")
         android_say "open: $package"
-        main=$(waydroid shell -- cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$package" 2>&1 | tr -d '\r' | tail -n 1)
-        android_say "open: its activity is $main"
-        waydroid shell -- am start -n "$main" 2>&1 | tr -d '\r' | while read -r l; do android_say "open: $l"; done
+        # Monkey's one event opens it, as its icon would. Monkey is a shell
+        # script, which `waydroid shell` runs only through `sh`, and it asks
+        # for no hardware keys, which Waydroid has none of. Its answer is
+        # written in Android and read back.
+        waydroid shell -- sh -c "monkey -p $package -c android.intent.category.LAUNCHER --pct-syskeys 0 1 > /data/local/tmp/kosmos-open.txt 2>&1; echo status \$? >> /data/local/tmp/kosmos-open.txt"
+        said=$(waydroid shell -- cat /data/local/tmp/kosmos-open.txt 2>&1 | tr -d '\r' | tail -n 1)
+        android_say "open: $package - $said"
     fi
     # What is in front, each time it changes.
     front=
