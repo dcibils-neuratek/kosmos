@@ -15,6 +15,9 @@
  * A board whose firmware sits at EL3 says `smc` instead, and that is a
  * different board and a different file.
  *
+ * With `virtualization=on` EL2 is Nebula's, and QEMU's PSCI moves behind
+ * `smc`. The `hvc` still works: `hyp.S` passes a PSCI call on with `smc`.
+ *
  * The function numbers are the specification's rather than the board's -
  * PSCI fixes them, which is the point of having a specification for this -
  * and they are 32-bit calls, which is what the 0x84 prefix means.

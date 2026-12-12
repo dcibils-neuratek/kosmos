@@ -12,8 +12,8 @@
  *   vector, a stack, and the EL2 settings EL1 needs to run as it always has
  *   - the counter and its timer, the GIC's system registers, no FP traps.
  *   Then `boot/start.S` drops to EL1 as before.
- * - **An `hvc #0` from the kernel**: `HYP_PING` answers, and `HYP_RUN`
- *   enters a guest.
+ * - **An `hvc #0` from the kernel**: `HYP_PING` answers, `HYP_RUN`
+ *   enters a guest, and a PSCI call is passed on to the firmware.
  * - **The guest stopping**: anything EL2 traps while a guest runs - an
  *   `hvc`, a stage-2 fault, the host's own interrupt - puts the host back
  *   exactly as it called and returns from its `hvc` with why.
@@ -399,6 +399,7 @@ hyp_lower_sync:
     b.eq    enter_guest
     cmp     x0, #HYP_GIC_ON
     b.eq    gic_on
+    tbnz    w0, #31, 3f
     cbnz    x0, 2f
     movz    x0, #0x4f53                 /* HYP_PING_ANSWER, "KOSMOS" */
     movk    x0, #0x534d, lsl #16
@@ -406,6 +407,12 @@ hyp_lower_sync:
     eret
 2:
     movn    x0, #0                      /* HYP_UNKNOWN */
+    eret
+3:
+    /* A firmware call (SMCCC, bit 31 set): PSCI, passed on with `smc`,
+     * which is the firmware's door once EL2 is ours. A core it starts is
+     * started from EL2, and arrives there. */
+    smc     #0
     eret
 1:
     mov     x1, #HYP_EXIT_SYNC

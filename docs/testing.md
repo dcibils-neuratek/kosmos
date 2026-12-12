@@ -50904,3 +50904,40 @@ as it did at 0.12.327: twice now under a busy gate.
 checks. Android booted in 1396 s against about 150 s under Apple's
 hypervisor, Linux saw the "Kosmos touchscreen", and the click opened
 Contacts as before.
+
+## 18.1253 Every processor at EL2, and the sandboxes' suites on this Mac's cores (0.12.355)
+
+**One processor of four.** Booted with `virtualization=on`, Kosmos said
+"1 processor" and "1 core". `hal_cpu_count` asks PSCI's `AFFINITY_INFO`
+by `hvc`, and with EL2 Nebula's own that `hvc` reached `hyp.S`, which
+answered every unknown call with `HYP_UNKNOWN`. Read as a refusal, it left
+one core, so every sandbox run - Android's included - had the desktop, the
+servers and the guest on one processor. QEMU's PSCI is behind `smc` once
+EL2 is the guest's. `hyp.S` now passes a host call with bit 31 set (an
+SMCCC fast call) on with `smc`, and Kosmos says "4 processors" under
+Apple's hypervisor at EL2.
+
+**The secondaries arrive at EL2**, since the `CPU_ON` comes from EL2 now.
+A guest pinned to core 2 as an experiment was entered there, and switched
+itself off before printing a line, so core 2's EL2 is not yet what core
+0's is; the monitor stays on core 0 (`vmm.c`) until A5 finds why.
+
+**`vmm.c` on a PC** places its machine's thread as any thread is placed,
+the least busy core, where on ARM it stays on core 0. Written in October
+after keys typed into a sandbox on the M700 arrived missing and repeated
+with the guest beside the USB driver on core 0; committed now.
+
+**The gate runs the sandboxes on this Mac's cores** (Diego: "Its too slow
+to test now under pure emulation"). `arm-sandbox-*` and `arm-sandboxwin`
+get `KOSMOS_HVF=1` on Apple silicon from M3, where Apple's hypervisor gives
+a guest EL2 (`gate.py`, `hvf_el2`); `arm-sandbox` stays on TCG, and
+`KOSMOS_HVF=0` keeps all of them there. All six passed:
+`arm-sandbox-linuxsetup` 211 s, the rest 7 to 33 s.
+
+**APKs in Downloads**: with `.kosmos-android-tell`, the session installs
+every `.apk` in Linux's Downloads once Android has booted, and opens the
+package `.kosmos-android-open` names. Fossify Notes (F-Droid, 9.5 MB,
+sha256 5a56e0e3...) installed; opening it is still being found.
+
+Run: the gate, 194 suites in 913 s. `x86-ssh` failed there (scp copied
+nothing) and passed alone, 16 checks.

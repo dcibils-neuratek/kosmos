@@ -614,6 +614,24 @@ if n == 0:
     # The input devices Linux has: a keyboard, and a touchscreen when the
     # window was started with `--pointer touch`.
     android_say "linux input: $(grep -h '^N: Name' /proc/bus/input/devices | cut -d'"' -f2 | tr '\n' ',')"
+    # Every APK in Downloads installed, and the package named in
+    # `.kosmos-android-open` opened, as a person would from its icon.
+    for apk in "$LOGS"/*.apk; do
+        [ -f "$apk" ] || continue
+        if waydroid app install "$apk" > /tmp/kosmos-apk.say 2>&1; then
+            android_say "installed $(basename "$apk")"
+        else
+            android_say "failed: $(basename "$apk") would not install - $(tail -n 1 /tmp/kosmos-apk.say)"
+        fi
+    done
+    if [ -e "$LOGS/.kosmos-android-open" ]; then
+        sleep 10
+        package=$(cat "$LOGS/.kosmos-android-open")
+        android_say "open: $package"
+        main=$(waydroid shell -- cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$package" 2>&1 | tr -d '\r' | tail -n 1)
+        android_say "open: its activity is $main"
+        waydroid shell -- am start -n "$main" 2>&1 | tr -d '\r' | while read -r l; do android_say "open: $l"; done
+    fi
     # What is in front, each time it changes.
     front=
     while sleep 10; do

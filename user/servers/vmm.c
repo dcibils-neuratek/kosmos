@@ -575,14 +575,26 @@ void vmm_server(long running_cap, long ram_cap, long setup_cap, long more1, long
     }
 
     /*
-     * **On core zero**, which is the one core every way of starting the ARM
-     * machine leaves at EL2: QEMU's PSCI starts the others at EL1 (`hyp.S`,
-     * `hyp_present`). A board's firmware that starts every core at EL2 would
-     * let it run anywhere, and so would a PC, whose every core has VT-x.
+     * **On core zero on ARM**, which is the one core every way of starting
+     * the ARM machine leaves at EL2: QEMU's PSCI starts the others at EL1
+     * (`hyp.S`, `hyp_present`). A board's firmware that starts every core at
+     * EL2 would let it run anywhere.
+     *
+     * **Anywhere on a PC**, whose every core has VT-x: the least busy, as
+     * every thread is placed. It was core zero here too, and on the M700
+     * that put the guest beside the USB driver and the core the kernel
+     * wakes input's readers from - and keys typed on the USB keyboard into
+     * a sandbox's console arrived missing and repeated while VNC's, which
+     * pass neither, arrived whole (Diego, 13 October 2026: "it feels like
+     * some process is polling the keyboard every x miliseconds").
      */
     guest_running = true;
 
+#if defined(__x86_64__)
+    thread = kosmos_thread_start(vmm_machine_run, 0);
+#else
     thread = kosmos_thread_start_on(vmm_machine_run, 0, 0);
+#endif
 
     if (thread < 0) {
         kosmos_exit(VMM_NO_THREAD);

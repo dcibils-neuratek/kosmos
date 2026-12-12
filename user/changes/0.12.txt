@@ -1,3 +1,7 @@
+0.12.355  12 December 2026
+Sandboxes: Kosmos keeps all its processors
+    With a sandbox's hypervisor on, Kosmos started on one processor of four. It now starts every one, so a Linux or Android sandbox no longer shares its one processor with the whole desktop.
+
 0.12.354  12 December 2026
 Linux: the window names what it runs
     The Linux window's header says Android when it runs Android, the web browser when it runs Epiphany, and otherwise the program's name.

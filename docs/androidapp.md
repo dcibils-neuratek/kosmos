@@ -1,6 +1,6 @@
-# Android
+# Android on Kosmos
 
-The Android application: Android's screen in a Kosmos window, and Android's
+The Android application, Android on Kosmos: Android's screen in a Kosmos window, and Android's
 applications installed, opened and removed from Kosmos as if they were its
 own. It is step A8 of `docs/android.md` ("Android as Kosmos sees it"),
 drawn before it is built. Diego, 11 December 2026, asking where its mockup
@@ -65,13 +65,13 @@ Play Integrity, which refuse every Android that is not a certified phone
 
 A **canvas window** (`hig.md` 2.1): Android draws everything below the
 header, and the header is the window's only chrome. The subject is
-"Android", and the sub-line says its state: Starting, Running, Stopped,
+"Android on Kosmos", and the sub-line says its state: Starting, Running, Stopped,
 or what setup is doing. The tools are one group of three, Back, Home and
 Recent Applications, then Install APK…, then ⋮ (`hig.md` 3.3).
 
 ⋮ holds, in groups (`hig.md` 4.2):
 
-- **Android**: Applications…, Install APK…, Screenshot, Stop Android (Start
+- **Android on Kosmos**: Applications…, Install APK…, Screenshot, Stop Android (Start
   Android when it is stopped).
 - **Files**: Show Downloads.
 - **Go**: Back, Home, Recent Applications, with Escape for Back.
@@ -172,8 +172,12 @@ launch`, and Android's own start, which is most of the wait.
 
 All five as recommended, 11 December 2026.
 
-1. **AA1 - the name.** "Android" in the menu, the window and the
-   launchers' section. Proposed: **Android**.
+1. **AA1 - the name.** **Android on Kosmos**, in the menu, the window's
+   header and its own menu (Diego, 12 December 2026: "The app should be
+   called Android on Kosmos"; it was Android, as proposed, on the 11th).
+   The section of Android's own applications in the menu and the launcher
+   pad keeps the name Android, since it lists Android's applications
+   rather than this one.
 2. **AA2 - where Android applications appear.** Proposed: **a section of
    their own in the Deskbar's menu and the launcher pad, named Android**,
    with each application's own icon. The alternative mixes them into

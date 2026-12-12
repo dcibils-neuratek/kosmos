@@ -28,6 +28,10 @@ pictures of Android applications opened.
 - **0.12.354**: the Linux window's header says "Android" when it runs
   Waydroid.
 
+**The order, Diego 12 December 2026**: "Let's finish the Android on kosmos
+work first which i need", "Then continue with release 1 work". So the
+Android list below first, then Release 1 from the clipboard's C3b and C4,
+K4 and time T2-T5.
 **Next for Android**: A2 and A3 under TCG, the wheel, then A4 (the x86-64
 kernel by the same tool, on the M700) and A8, the Android application,
 whose first step is `lib/sandboxscreen.lua` out of `linux.lua`.

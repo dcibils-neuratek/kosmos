@@ -53,7 +53,7 @@ def logs():
     return os.path.join(ROOT, "build", "gate")
 
 
-def prepare(name, tell=False):
+def prepare(name, tell=False, install=(), open_package=None):
     """The /Home folder and its disk image, and this Mac's copy of Alpine's
     packages. Answers (disk image, repository folder), or exits saying why."""
     folder = scratch.path(name + "-home")
@@ -72,6 +72,15 @@ def prepare(name, tell=False):
 
     if tell:
         open(os.path.join(folder, "Downloads", ".kosmos-android-tell"), "w").close()
+
+    # APKs the session installs once Android has booted, and the package it
+    # opens (alpine.py): `install` is a list of files, `open` a package name.
+    for apk in install:
+        shutil.copy(apk, os.path.join(folder, "Downloads"))
+
+    if open_package:
+        with open(os.path.join(folder, "Downloads", ".kosmos-android-open"), "w") as f:
+            f.write(open_package)
 
     repo = None
 

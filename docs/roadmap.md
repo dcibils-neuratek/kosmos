@@ -14029,12 +14029,20 @@ hook-up lands:
   0.12.161, A2 and A3 run now under QEMU, then A4 on the M700.
   **A8 drawn on 11 December 2026** (Diego: "yes, draw the Android app"):
   `docs/androidapp.md`, `androidapp.html` and its diagram, agreed the same day,
-  AA1-AA5 as recommended - a canvas window with Back, Home and Recent Applications in the
+  AA1-AA5 as recommended (named Android on Kosmos since 12 December) - a canvas window with Back, Home and Recent Applications in the
   header, setup, Install APK and Applications sheets, and a launcher per
   Android application in `/Home/Deskbar/Android`. Its first piece is the
   Linux window's screen and input moved into `lib/sandboxscreen.lua`, so
   Android does not copy them; then `lib/android.lua`, one door to
   install, remove, list and open, and the guest's agent behind it.
+  **An APK dropped on the window is installed** (Diego, 12 December 2026:
+  "Can we drag and drop An apk from kosmos into the android emulator and
+  get it installed?", then "Just put it where you can / It's not urgent"):
+  `androidapp.md` feature 5's drop, built first in the Linux window. The
+  window copies a dropped `.apk` into `/Home/Downloads`, the guest finds
+  it (Kosmos's writes there raise no event in Linux, so it looks every few
+  seconds) and installs it, and a notification says what happened. After
+  A5's first step; the sheet and Install APK… come with the app.
   **D8, the sandbox's own Linux - AGREED, 11 December 2026** (Diego:
   "Build Linux here"): A2 stopped because Alpine's `lts` has no
   `process_vm_readv`, which ART's null checks need (`android.md`, *Why
@@ -14057,6 +14065,21 @@ hook-up lands:
   Load Pictures not offered and the picture not held, then 26 of 26 alone.
   Find what it waits on by time rather than for the thing (`testing.md`
   18.1252).
+- **Windows programs by Wine in the Linux sandbox - AGREED, 12 December
+  2026** (Diego: "How hard is to run Windows on kosmos?", then "Let's add
+  wine in Linux Sandbox for now to see how it enable kosmos to run windows
+  apps"). Windows itself would need a sandbox that is a whole PC - UEFI by
+  OVMF, ACPI, an APIC and IOAPIC, a PCI bus with AHCI or NVMe, e1000 and
+  PS/2 or USB input - a second kind of sandbox, months, and a departure
+  from `sandboxes.md`'s microVM; not chosen. Wine instead: Alpine's
+  `wine` in the Linux sandbox, a Windows program started as the Linux
+  window's application in `cage`, on the screen and input A8 moves into
+  `lib/sandboxscreen.lua`. On a PC its code runs on the processor as it is;
+  on ARM it needs a translator (box64 or FEX, with Wine's ARM64EC), which
+  is slower and is a step of its own. Proved on the M700 by netboot, since
+  QEMU here emulates no VT-x: a small Windows program opened, a click and
+  typing, measured. After A8 and A4; a design note in `linux.md` first,
+  saying what runs where and how a `.exe` is opened from Tracker.
 - **The ARM sandbox on this Mac's own cores, and the Mac mini M1 as an
   ARM machine - AGREED, 11 December 2026** (Diego: "We have a Mac mini m1
   which we can use as an arm target for kosmos", then "Ok" to both

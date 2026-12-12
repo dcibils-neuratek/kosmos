@@ -1783,6 +1783,27 @@ def reap(proc, limit):
         time.sleep(0.2)
 
 
+def hvf_el2():
+    """True on a Mac whose hypervisor gives a guest EL2: Apple silicon from M3."""
+    try:
+        brand = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"],
+                               capture_output=True, text=True).stdout
+    except OSError:
+        return False
+
+    found = re.match(r"Apple M(\d+)", brand)
+    return found is not None and int(found.group(1)) >= 3
+
+
+# **The sandboxes on this Mac's own cores** (Diego, 12 December 2026: "Its
+# too slow to test now under pure emulation"): a suite whose machine is
+# started at EL2 by `run_screenshot.virtualize` runs under Apple's
+# hypervisor where it can give a guest EL2. `arm-sandbox` stays on TCG: its
+# harness is `run_tests.py`, which keeps the emulator's timing. KOSMOS_HVF=0
+# keeps every suite on TCG.
+HVF_SUITES = hvf_el2() and os.environ.get("KOSMOS_HVF") != "0"
+
+
 def run(suite, lock, started):
     begin = time.monotonic()
 
@@ -1793,6 +1814,8 @@ def run(suite, lock, started):
         # Unbuffered, so a suite the gate kills has said what it had: its
         # log was the FAIL line alone, Python's buffer lost with it.
         env = dict(os.environ, KOSMOS_SUITE=suite.name, PYTHONUNBUFFERED="1")
+        if HVF_SUITES and (suite.name.startswith("arm-sandbox-") or suite.name == "arm-sandboxwin"):
+            env["KOSMOS_HVF"] = "1"
         proc = subprocess.Popen(suite.cmd, cwd=ROOT, stdout=out,
                                 stderr=subprocess.STDOUT,
                                 start_new_session=True, env=env)
