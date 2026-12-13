@@ -14061,15 +14061,41 @@ hook-up lands:
   ran on the M700 at native speed: "Yes"): after A5, the x86-64 build -
   `tools/linuxkernel.py --arch x86_64`, with the command line's virtio
   devices, and Waydroid's x86_64 images - booted under QEMU's x86 and then
-  on the M700, ahead of the scroll wheel, dropping an APK and A8. Left:
+  on the M700, ahead of the scroll wheel, dropping an APK and A8. The
+  kernel and the `alpine` and `android` packages for a PC are built
+  (0.12.358); the run on the M700 waits for the machine. Left:
   the scroll wheel, which a touchscreen does not carry. Sent as a short
   drag it would fling, since the ring delivers every step at once; it
   wants the drag spread over the window's passes, or a pointer device
   beside the touchscreen for the wheel alone.
+- **`x86-netsettings` fails under a busy gate** (0.12.358): E4, the
+  adapter's choice of DHCP not kept, then 18 of 18 alone. Find what it
+  waits on by time.
 - **`x86-mail-12` fails under a busy gate** (0.12.327 and 0.12.353):
   Load Pictures not offered and the picture not held, then 26 of 26 alone.
   Find what it waits on by time rather than for the thing (`testing.md`
   18.1252).
+- **Android, one optional package - AGREED, 12 December 2026** (Diego: "I
+  want the entire Android on kosmos to be an installable optional
+  package in kosmos"). Built in this order:
+  - **What it holds:** `android`, made by `tools/packages.py` from
+    `user/installed/Android/`. It carries the Android application, its icon
+    and LineageOS's `system.img` and `vendor.img`, installs into
+    `/Home/Apps/Android`, and depends on `alpine`, the sandbox image it
+    boots.
+  - **The application:** it opens the Linux window with Android's
+    settings: Waydroid in `cage`, 3 GB, the pointer as a finger, and its
+    own disk, `/Home/Sandboxes/android.img`. Options given to it go to the
+    window first, so the suites can name a local repository.
+  - **The images:** the window's `--android FOLDER` shares the package's
+    folder with the guest as `/kosmos/android`, which the session reads
+    before `/kosmos/image/android`. Installing `alpine` again no longer
+    removes Android's images.
+  - **Optional:** `tools/installed.py` leaves it off disks and sticks.
+    It is on a machine only when someone installs it.
+  - **Later:** the Android application as drawn (`docs/androidapp.md`,
+    AA1-AA5) replaces the small one in the same package. Waydroid's
+    Alpine packages still come from the internet at the first start.
 - **Windows programs by Wine in the Linux sandbox - AGREED, 12 December
   2026** (Diego: "How hard is to run Windows on kosmos?", then "Let's add
   wine in Linux Sandbox for now to see how it enable kosmos to run windows

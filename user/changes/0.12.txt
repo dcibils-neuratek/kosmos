@@ -1,3 +1,7 @@
+0.12.358  12 December 2026
+Packages: Android for a PC
+    The package server now offers Android's system and vendor images for a PC, beside the Alpine image they run on, with a Linux kernel built for them.
+
 0.12.357  12 December 2026
 Sandboxes: up to eight processors
     A Linux sandbox can now have up to eight processors, chosen with --processors. Linux uses them all and its programs run side by side.

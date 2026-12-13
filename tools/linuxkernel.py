@@ -70,7 +70,9 @@ SOURCES = (
 )
 
 # Each architecture: its configuration, Docker's platform, Linux's name for
-# it, the image make builds, and what Kosmos adds to Alpine's configuration.
+# it, the image make builds, and what Kosmos changes in Alpine's
+# configuration. An option written =n is turned off. x86-64 drops debug
+# info, which takes about 20 GB across its modules.
 ARCHES = {
     "aarch64": {
         "config": ("lts.aarch64.config",
@@ -85,7 +87,8 @@ ARCHES = {
                    "d807b0c030beac0addcd19d0575607c391a95b10826ec909d033ef62f0289825"),
         "platform": "linux/amd64", "linux": "x86_64", "image": "bzImage",
         "extra": ("CONFIG_CROSS_MEMORY_ATTACH=y", "CONFIG_VIRTIO_MMIO=y",
-                  "CONFIG_VIRTIO_MMIO_CMDLINE_DEVICES=y"),
+                  "CONFIG_VIRTIO_MMIO_CMDLINE_DEVICES=y",
+                  "CONFIG_DEBUG_INFO_DWARF5=n", "CONFIG_DEBUG_INFO_NONE=y"),
     },
 }
 
@@ -109,11 +112,14 @@ rm -f localversion*
 cp /src/%(config)s .config
 for c in %(extra)s; do
     sed -i "/^# ${c%%%%=*} is not set$/d; /^${c%%%%=*}=/d" .config
-    echo "$c" >> .config
+    case $c in *=n) echo "# ${c%%%%=*} is not set" ;; *) echo "$c" ;; esac >> .config
 done
 echo "%(localversion)s" > localversion-kosmos
 make -s ARCH=%(linux)s olddefconfig
-for c in %(extra)s; do grep -qx "$c" .config || { echo "linuxkernel: $c did not hold"; exit 1; }; done
+for c in %(extra)s; do
+    case $c in *=n) ! grep -q "^${c%%%%=*}=" .config ;; *) grep -qx "$c" .config ;; esac ||
+        { echo "linuxkernel: $c did not hold"; exit 1; }
+done
 make -s ARCH=%(linux)s -j$(nproc) %(image)s modules
 rm -rf /tmp/mods
 make -s ARCH=%(linux)s INSTALL_MOD_PATH=/tmp/mods INSTALL_MOD_STRIP=1 modules_install

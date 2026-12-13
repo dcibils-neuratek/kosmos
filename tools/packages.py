@@ -57,6 +57,15 @@ ALPINE = {
     "icon": "sandboxes", "needs": "", "depends": "",
 }
 
+# **Android's two images** (`docs/android.md` A4): LineageOS 20's system and
+# vendor, in the Alpine image's `android/`, where the Linux window's
+# `--app` finds them.
+ANDROID = {
+    "name": "android", "title": "Android", "kind": "sandbox",
+    "about": "LineageOS 20's images for Android in the Linux sandbox, by Waydroid",
+    "icon": "sandboxes", "needs": "", "depends": "alpine",
+}
+
 DEVELOPER = {
     "name": "developer", "title": "Developer files", "kind": "developer",
     "about": "The runtime and headers New Project builds C programs with",
@@ -308,12 +317,25 @@ def main():
            for p in I.developer("x86_64")]
     made.append(make(dict(common, into="/Home/Developer", **DEVELOPER), "Developer", dev))
 
-    # For a PC, as every package here is: the M700 runs it (`docs/sandboxes.md` X3).
+    # For a PC, as every package here is: the M700 runs it (`docs/sandboxes.md`
+    # X3), on the kernel built here, which Android needs (`docs/android.md` A4).
+    tools = os.path.join(ROOT, "tools")
+
+    if not os.path.exists(os.path.join(ROOT, "build", "linux", "x86_64", "Image")):
+        subprocess.run([sys.executable, os.path.join(tools, "linuxkernel.py"), "--arch", "x86_64"],
+                       check=True)
+
     alpine = os.path.join(ROOT, "build", "sandboxes", "alpine-x86_64")
-    subprocess.run([sys.executable, os.path.join(ROOT, "tools", "alpine.py"), "--arch", "x86_64",
-                    alpine], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, os.path.join(tools, "alpine.py"), "--arch", "x86_64",
+                    "--kernel", "kosmos", alpine], check=True, stdout=subprocess.DEVNULL)
     made.append(make(dict(common, into="/Home/Sandboxes/Images/alpine", **ALPINE), "alpine",
                      [(os.path.join(alpine, f), f) for f in ("Image", "initramfs", "modloop")]))
+
+    android = os.path.join(ROOT, "build", "sandboxes", "android-x86_64")
+    subprocess.run([sys.executable, os.path.join(tools, "android_image.py"), "--arch", "x86_64",
+                    android], check=True, stdout=subprocess.DEVNULL)
+    made.append(make(dict(common, into="/Home/Sandboxes/Images/alpine/android", **ANDROID),
+                     "android", [(os.path.join(android, f), f) for f in ("system.img", "vendor.img")]))
 
     with open(os.path.join(OUT, "index.txt"), "w") as f:
         f.write("# The packages, a paragraph each; tools/packages.py.\n")

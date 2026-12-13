@@ -330,7 +330,12 @@ wait*): the ARM sandbox under TCG with EL2.
 4. **A4 - on the M700 (days, then a measurement).** The x86_64 image under
    VT-x: time to the launcher, frames a second scrolling Settings at
    1280x800, on one vCPU. **This is the decision point**: if one core is
-   bearable, go on; if not, A5 before anything else.
+   bearable, go on; if not, A5 before anything else. **Built, not run,
+   0.12.358**: `tools/linuxkernel.py --arch x86_64` builds the kernel
+   (debug info off, which took about 20 GB across its modules), and
+   `tools/packages.py` makes `alpine` and `android` for a PC. `alpine`
+   is installed first: installing it again replaces its folder, and
+   `android/` with it. The measurement waits for the M700.
 5. **A5 - more processors (Q for ARM, two to four weeks). ARM built in
    0.12.357 (`testing.md` 18.1255); Android on four still slow under Apple's
    hypervisor, the cause open.** L6, which
