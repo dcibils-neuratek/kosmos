@@ -2,12 +2,13 @@
 -- kosmos: application
 -- kosmos: copies nothing
 -- kosmos: icon sandboxes
--- kosmos: name Android
+-- kosmos: name Android on Kosmos
 -- kosmos: section System
 -- kosmos: about LineageOS 20 by Waydroid, in a Linux sandbox
 -- kosmos: depends alpine
--- **Android** (`docs/android.md`): the Linux window started with Android's
--- settings, its images the ones in this application's folder.
+-- **Android on Kosmos** (`docs/androidapp.md`, AA1): the Linux window
+-- started with Android's settings, its images the ones in this
+-- application's folder.
 --
 --   android                 Android, 1280 by 800
 --   android --tell ...      options of the Linux window's, which come first

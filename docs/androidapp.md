@@ -12,7 +12,10 @@ Google Play offered at setup, one Android screen in one window, and a Kosmos
 launcher per Android application. Drawn in `docs/androidapp.html`; what it
 stands on in `docs/androidapp-architecture.png`, from
 `docs/androidapp-architecture.html`. **Agreed on 11 December 2026, AA1
-to AA5 as recommended** (Diego: "all as recommended"); not built.
+to AA5 as recommended** (Diego: "all as recommended"). **Being built**: the sandbox screen kit
+(2.3) in 0.12.361; the Android package with a small application, the
+wheel and a dropped APK in 0.12.359-0.12.360 (`android.md`, *The Android
+package*).
 
 ---
 
@@ -105,7 +108,11 @@ about Linux. The Android window needs exactly those lines. Copying them
 would be the second copy the premise forbids (CLAUDE.md, *Kits, servers
 and drivers supply*), so the first piece of work is moving them into
 `lib/sandboxscreen.lua`, with `linux.lua` its first user and its suites
-unchanged. Remote Screen, a VNC client (`docs/screens.md`), draws another
+unchanged. **Built in 0.12.361**: 355 lines - the frames drawn at most 60
+times a second, the size following the window, the input ring with what it
+cannot hold kept in order, keys, the pointer as a mouse or a finger, the
+wheel as a held drag, and the meter `--tell` prints. `linux.lua` went from
+905 lines to 615, and its suites pass unchanged. Remote Screen, a VNC client (`docs/screens.md`), draws another
 machine's screen in a window and carries keys and the pointer to it; it
 is a third user if its frames arrive in a region too.
 

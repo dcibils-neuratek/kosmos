@@ -14033,8 +14033,9 @@ hook-up lands:
   header, setup, Install APK and Applications sheets, and a launcher per
   Android application in `/Home/Deskbar/Android`. Its first piece is the
   Linux window's screen and input moved into `lib/sandboxscreen.lua`, so
-  Android does not copy them; then `lib/android.lua`, one door to
-  install, remove, list and open, and the guest's agent behind it.
+  Android does not copy them (built 0.12.361); then `lib/android.lua`,
+  one door to install, remove, list and open, and the guest's agent
+  behind it.
   **An APK dropped on the window is installed** (Diego, 12 December 2026:
   "Can we drag and drop An apk from kosmos into the android emulator and
   get it installed?", then "Just put it where you can / It's not urgent"):

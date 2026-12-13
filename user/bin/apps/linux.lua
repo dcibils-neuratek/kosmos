@@ -47,6 +47,7 @@ local sandboxes = use("/Kosmos/Libraries/sandboxes.lua")
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local notify = use("/Kosmos/Libraries/notify.lua")
+local sandboxscreen = use("/Kosmos/Libraries/sandboxscreen.lua")
 local L = ui.layout
 
 local ARGS = tostring(args or "")
@@ -109,10 +110,10 @@ local W, H = SW, L.head + SH
 local MOST_W, MOST_H
 
 do
-  local screen = fs.read("/Devices/screen") or {}
+  local display = fs.read("/Devices/screen") or {}
 
-  MOST_W = math.max(SW, ((screen.width or 1920) + 15) // 16 * 16)
-  MOST_H = math.max(SH, screen.height or 1080)
+  MOST_W = math.max(SW, ((display.width or 1920) + 15) // 16 * 16)
+  MOST_H = math.max(SH, display.height or 1080)
 end
 
 -- **One Linux**: a second opened brings the first forward and goes, rather
@@ -133,6 +134,10 @@ end
 local win = ui.window{ title = "Linux", w = W, h = H, x = 80, y = 60,
                        direct = true, header = true, resizable = true }
 
+-- Linux's screen in the window, and keys and the pointer into it.
+local screen = sandboxscreen.new{ w = SW, h = SH, top = L.head, most_w = MOST_W, most_h = MOST_H,
+                                  touch = TOUCH, name = "linux", tell = TELL, keys = KEYS }
+
 if not win or not win:surface() then
   print("linux: no window")
   return
@@ -143,7 +148,7 @@ end
 --------------------------------------------------------------------------
 
 local state = "Starting..."
-local s, id, picture, region, last = nil, nil, nil, nil, -1
+local s, id = nil, nil
 local stage = CONSOLE and "console" or (fs.getattr(READY) and "run" or "disk")
 local made = 0                          -- MB of its disk made so far
 
@@ -204,22 +209,6 @@ local function panel(surface)
   end
 end
 
--- Whole frames still owed: a change to the header or the size is drawn
--- into both surfaces, a frame each.
-local whole = 2
-
---
--- **How Linux feels, measured** (`docs/linux.md` L6a; Diego, 15 October
--- 2026: "lets make the measurements and understand if its a real thing").
--- Each second: the frames Linux handed over, the longest wait between two
--- of them while it was drawing, and the time from each key handed to Linux
--- to the next frame it drew - said with `--tell`.
--- A frame after a key is not proof it was the key's (a cursor blinks), so
--- the key's time is an upper bound only when nothing else is drawing.
---
-local meter = { seen = -1, frames = 0, last_at = nil, gap = 0, key_at = nil,
-                keys = {}, second_at = 0, shown = "" }
-
 -- The meter is said with `--tell` and kept off the window
 -- (`docs/uireview.md`, rule 8).
 local function header_text()
@@ -239,9 +228,7 @@ local function draw_all()
 
   surface:fill(0, L.head, W, H - L.head, 0xff101114)
 
-  if picture then
-    surface:blit(picture, 0, 0, SW, SH, 0, L.head)
-  end
+  screen:blit(surface)
 
   if stage == "disk" or stage == "setup" or (stage == "failed" and steps[1].done > 0) then
     panel(surface)
@@ -252,7 +239,7 @@ end
 
 local function say(text)
   state = text
-  whole = 2
+  screen:redraw()
   tell(text)
   draw_all()
 end
@@ -260,14 +247,11 @@ end
 -- A sandbox for this stage: `console`, the disk's `setup`, or `run` from it.
 local function start(how)
   -- The last one's screen given back: a new one is made for this.
-  if s and s.screen_region then
-    picture = nil
-    sys.release(s.screen_region.cap)
-  end
+  if s and s.screen_region then screen:release() end
 
   s = sandboxes.parse("", "linux")
   s.image, s.memory, s.processors = "alpine", MEMORY, PROCESSORS
-  s.screen = ("%dx%d"):format(SW, SH)
+  s.screen = ("%dx%d"):format(screen.sw, screen.sh)
   s.screen_most = ("%dx%d"):format(MOST_W, MOST_H)
   s.pointer = TOUCH and "touch" or nil
   s.words = {}
@@ -316,10 +300,7 @@ local function start(how)
   end
 
   id = got
-  region = s.screen_region
-  picture = gfx.wrap{ at = region.at + 4096, w = region.width, h = region.height,
-                      region = region.cap, offset = 4096 }
-  last, whole = -1, 2
+  screen:attach(s.screen_region)
   return true
 end
 
@@ -338,6 +319,7 @@ local function dots_menu()
         if id then
           sandboxes.stop(s.name)
           id = nil
+          screen:stopped()
           say("Linux stopped")
           tell("stopped")
         else
@@ -357,109 +339,6 @@ local function dots_menu()
 end
 
 --------------------------------------------------------------------------
--- Keys and the pointer, to Linux (`vmmscreen.h`'s input ring).
---------------------------------------------------------------------------
-
-local INPUT_AT, KEYBOARD, TABLET = 1024, 0, 1
-local EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
-local BUTTON = { left = 0x110, right = 0x111, middle = 0x112 }
-local BTN_TOUCH = 0x14a
-local touching = false
-
--- **Held, not lost, when the ring is full** (`testing.md` 18.655): the
--- ring to Linux holds 128 events and a key is four - its press, its
--- release and a sync after each - so an address typed at full speed filled
--- it, and every event after was dropped: on the M700 an address arrived as
--- one letter, and a Shift released in the lost part stayed held in Linux.
--- What does not fit waits here, in order, and goes as the ring empties.
-local waiting, first, after = {}, 1, 1     -- events held: [first, after)
-local held = 0                             -- how many have been, said with --keys
-
-local function drain()
-  while first < after do
-    if not (region and id) then
-      waiting, first, after = {}, 1, 1
-      return
-    end
-
-    if not sys.ring_push(region.cap, INPUT_AT, waiting[first]) then return end
-
-    waiting[first] = nil
-    first = first + 1
-  end
-
-  waiting, first, after = {}, 1, 1
-end
-
-local function push(device, type, code, value)
-  if region and id then
-    local event = string.pack("<I2I2I2I2I4I4", device, type, code, 0, value & 0xffffffff, 0)
-
-    if first < after or not sys.ring_push(region.cap, INPUT_AT, event) then
-      waiting[after] = event
-      after = after + 1
-      held = held + 1
-    end
-  end
-end
-
-local function key(code, down)
-  if down and region and id and not meter.key_at then meter.key_at = sys.ticks() end
-
-  push(KEYBOARD, EV_KEY, code, down and 1 or 0)
-  push(KEYBOARD, EV_SYN, 0, 0)
-end
-
--- Where the pointer is over the picture, as the tablet's 0 to 32767; false
--- outside it.
-local function point(x, y)
-  local px, py = x, y - L.head
-
-  if px < 0 or py < 0 or px >= SW or py >= SH then return false end
-
-  push(TABLET, EV_ABS, 0, px * 32767 // (SW - 1))
-  push(TABLET, EV_ABS, 1, py * 32767 // (SH - 1))
-  return true
-end
-
---------------------------------------------------------------------------
--- **Its size, following the window's** (`docs/linux.md` L5).
---------------------------------------------------------------------------
-
-local sized = 0
-
--- The picture the window's size less its header, the width a multiple of
--- 16, inside the room the region has: said in the header and counted, which
--- the monitor tells the guest as its display changing.
-local function follow(w, h)
-  local nw = math.max(64, math.min(MOST_W, w // 16 * 16))
-  local nh = math.max(64, math.min(MOST_H, h - L.head))
-
-  W, H = w, h
-
-  if nw == SW and nh == SH then return end
-
-  SW, SH = nw, nh
-
-  if region then
-    sys.region_write(region.cap, 4, string.pack("<I4I4I4", SW, SH, SW * 4))
-    sized = sized + 1
-    sys.region_write(region.cap, 48, string.pack("<I4", sized))
-    picture = gfx.wrap{ at = region.at + 4096, w = SW, h = SH,
-                        region = region.cap, offset = 4096 }
-  end
-
-  tell(("size %dx%d"):format(SW, SH))
-end
-
--- How many frames the monitor has laid in: four bytes of its header.
-local function frames()
-  local head = region and sys.region_read(region.cap, 16, 4)
-
-  return head and string.unpack("<I4", head) or -1
-end
-
---------------------------------------------------------------------------
 -- The stages, a step each pass, so the window keeps drawing.
 --------------------------------------------------------------------------
 
@@ -471,54 +350,6 @@ end
 local REPORT = "/Temporary/linux-disk.txt"
 local launched, make_disk_at = false, nil
 local hz = (sys.info() or {}).counter_hz or 62500000
-
--- **The wheel as a finger** (`docs/android.md`): a touchscreen has no
--- wheel, so a notch is a drag of NOTCH pixels over a few passes, held still
--- before the finger lifts so Android scrolls without a fling.
-local NOTCH, STEP, STILL = 96, 16, hz // 10
-local swipe                                -- { x, y, left, at, still }
-
-local function lift()
-  push(TABLET, EV_KEY, BTN_TOUCH, 0)
-  push(TABLET, EV_SYN, 0, 0)
-  swipe = nil
-end
-
-local function wheel(x, y, n)
-  if not swipe then
-    if not point(x, y) then return end
-    push(TABLET, EV_KEY, BTN_TOUCH, 1)
-    push(TABLET, EV_SYN, 0, 0)
-    swipe = { x = x, y = y, left = 0, at = 0 }
-  end
-
-  -- A turn away from the person moves the finger down, which scrolls up.
-  swipe.left, swipe.still = swipe.left + n * NOTCH, nil
-end
-
--- A step of the drag every sixtieth of a second, then the finger lifted.
-local function swiping()
-  local t = sys.ticks()
-
-  if not swipe or t - swipe.at < hz // 60 then return end
-  swipe.at = t
-
-  if swipe.left ~= 0 then
-    local d = math.max(-STEP, math.min(STEP, swipe.left))
-
-    swipe.left = swipe.left - d
-    if point(swipe.x, swipe.y + d) then
-      swipe.y = swipe.y + d
-      push(TABLET, EV_SYN, 0, 0)
-    else
-      swipe.left = 0
-    end
-  elseif not swipe.still then
-    swipe.still = t
-  elseif t - swipe.still >= STILL then
-    lift()
-  end
-end
 
 local function make_disk()
   if not launched then
@@ -697,104 +528,12 @@ end
 wmproto.track(win.handle, true)
 
 local looked, heard, partial = sys.ticks(), 0, ""
-local drew_at, prev = 0, { 0, 0, 0, 0 }
 
 while win.running do
   if stage == "disk" then make_disk() end
 
-  -- **At most sixty times a second, and only what changed** (the M700, 15
-  -- October 2026: the window drew and handed over its whole 3 MB each time
-  -- the guest flushed, up to 250 times a second, in the display band - and
-  -- held its core, and the network with it). The monitor keeps everything
-  -- flushed since `cleared`; the window draws that and what it drew last
-  -- time, since a commit flips two surfaces and each must catch up.
-  local now = id and frames() or last
-
-  swiping()
-  drain()
-
-  -- The meter: every frame Linux hands over counted as it is seen, drawn
-  -- or not, and a second's worth said.
-  do
-    local t = sys.ticks()
-
-    if id and meter.seen >= 0 and now > meter.seen then
-      if meter.last_at and t - meter.last_at < hz then
-        meter.gap = math.max(meter.gap, t - meter.last_at)
-      end
-
-      if meter.key_at then
-        if t - meter.key_at < 2 * hz then
-          meter.keys[#meter.keys + 1] = (t - meter.key_at) * 1000 // hz
-        end
-        meter.key_at = nil
-      end
-
-      meter.frames, meter.last_at = meter.frames + (now - meter.seen), t
-    end
-
-    meter.seen = id and now or -1
-
-    if t - meter.second_at >= hz then
-      local keys, shown = meter.keys, ""
-
-      if meter.frames > 0 or #keys > 0 then
-        shown = ("%d fps, gap %d ms"):format(meter.frames, meter.gap * 1000 // hz)
-
-        if #keys > 0 then
-          table.sort(keys)
-          shown = shown .. (", key %d ms"):format(keys[(#keys + 1) // 2])
-        end
-
-        if TELL then
-          print(("linux: meter fps=%d gap=%d keys=%s"):format(meter.frames,
-                meter.gap * 1000 // hz, table.concat(keys, ",")))
-        end
-      end
-
-      if shown ~= meter.shown then
-        meter.shown, whole = shown, 2
-      end
-
-      meter.frames, meter.gap, meter.keys, meter.second_at = 0, 0, {}, t
-    end
-  end
-
-  -- A changed header is the whole window twice, not the header alone: a
-  -- commit flips the two surfaces, and one of the header only would leave
-  -- the other a frame of the picture behind.
-  if region and (now ~= last or whole > 0) and sys.ticks() - drew_at >= hz // 60 then
-    if TELL and last <= 0 and now > 0 then
-      print(("linux: picture at %d,%d, %dx%d; frames %d")
-            :format(win.origin_x, win.origin_y + L.head, SW, SH, now))
-    end
-
-    local head = sys.region_read(region.cap, 16, 24)
-    local _, _, x, y, w, h = string.unpack("<I4I4I4I4I4I4", head)
-
-    sys.region_write(region.cap, 52, string.pack("<I4", now))
-    last, drew_at = now, sys.ticks()
-
-    if whole > 0 or w == 0 then
-      whole = math.max(0, whole - 1)
-      draw_all()
-    else
-      local ux, uy = math.min(x, prev[1]), math.min(y, prev[2])
-      local ur = math.max(x + w, prev[1] + prev[3])
-      local ub = math.max(y + h, prev[2] + prev[4])
-      local surface = win:surface()
-
-      ux, uy = math.max(0, ux), math.max(0, uy)
-      ur, ub = math.min(SW, ur), math.min(SH, ub)
-
-      if ur > ux and ub > uy then
-        surface:blit(picture, ux, uy, ur - ux, ub - uy, ux, L.head + uy)
-        win:commit{ x = ux, y = L.head + uy, w = ur - ux, h = ub - uy }
-      end
-    end
-
-    prev = { x, y, w, h }
-  end
+  screen:tick()
+  screen:show(win, draw_all)
 
   -- Twice a second: what Linux said on its serial line - the setup's
   -- progress, a test's lines - and whether it is still running.
@@ -824,6 +563,7 @@ while win.running do
     if (not r or not r.running) and not got then
       sandboxes.stop(s.name)
       id = nil
+      screen:stopped()
 
       -- Set up: started again, from its disk.
       if stage == "setup" and fs.getattr(READY) then
@@ -848,35 +588,13 @@ while win.running do
     elseif ev.type == "close" then
       win:close()
     elseif ev.type == "resize" and ev.w and ev.h then
-      follow(ev.w, ev.h)
-      whole = 2
+      W, H = ev.w, ev.h
+      screen:follow(ev.w, ev.h)
       draw_all()
     elseif ev.type == "mouse" and not ev.menu and ev.action == "press" and pk.inside(dots, ev.x, ev.y) then
       dots_menu()
     elseif ev.type == "mouse" and not ev.menu and ev.action == "press" and ev.y < L.head then
       win:take_hold(ev.x, ev.y)
-    elseif ev.type == "mouse" and not ev.menu and TOUCH then
-      -- A left press is a finger down, a move while it is held a drag.
-      if ev.action == "press" and swipe then lift() end
-
-      if ev.action == "press" and (ev.button or "left") == "left" and point(ev.x or 0, ev.y or 0) then
-        touching = true
-        push(TABLET, EV_KEY, BTN_TOUCH, 1)
-        push(TABLET, EV_SYN, 0, 0)
-      elseif touching and ev.action == "release" then
-        touching = false
-        point(ev.x or 0, ev.y or 0)
-        push(TABLET, EV_KEY, BTN_TOUCH, 0)
-        push(TABLET, EV_SYN, 0, 0)
-      elseif touching and point(ev.x or 0, ev.y or 0) then
-        push(TABLET, EV_SYN, 0, 0)
-      end
-    elseif ev.type == "mouse" and not ev.menu then
-      if point(ev.x or 0, ev.y or 0) and (ev.action == "press" or ev.action == "release") then
-        push(TABLET, EV_KEY, BUTTON[ev.button or "left"] or BUTTON.left,
-             ev.action == "press" and 1 or 0)
-      end
-      push(TABLET, EV_SYN, 0, 0)
     elseif ev.type == "drop" then
       -- Files dropped from Tracker, a path a line: APKs into Android.
       local n = 0
@@ -888,16 +606,8 @@ while win.running do
       end
 
       pcall(ui.dropped, win, n > 0, n)
-    elseif ev.type == "wheel" and TOUCH then
-      if not touching then wheel(ev.x or 0, ev.y or 0, ev.n or 0) end
-    elseif ev.type == "wheel" and point(ev.x or 0, ev.y or 0) then
-      push(TABLET, EV_REL, 8, ev.n or 0)
-      push(TABLET, EV_SYN, 0, 0)
-    elseif ev.type == "rawkey" and ev.code then
-      if KEYS then
-        print(("linux: key %d %s, %d held so far"):format(ev.code, ev.down and "down" or "up", held))
-      end
-      key(ev.code, ev.down)
+    else
+      screen:event(ev)
     end
   end
 end

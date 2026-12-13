@@ -51105,3 +51105,17 @@ A drag from Tracker inside QEMU is not scripted, so the drop itself is
 proved only through the door it shares with `--install`.
 
 Run: the gate, 193 suites in 1062 s; `x86-film-load` failed there and passed alone, and `x86-usb-3`, starved, passed again on its own.
+
+## 18.1259 The sandbox screen kit (0.12.361)
+
+`user/lib/sandboxscreen.lua` holds what `linux.lua` did for its guest's
+screen: the frames drawn at most sixty times a second and only where they
+changed, the picture following the window, the input ring with what it
+cannot hold kept in order, keys, the pointer as a mouse or a finger, the
+wheel as a held drag, and the meter. `linux.lua` is its first user, 905
+lines to 615. The meter no longer redraws the header when its figures
+change: the header never showed them.
+
+Run: the suites it reaches, 71 in 406 s, `arm-sandbox-linuxwin` and
+`arm-sandbox-linuxsetup` among them, unchanged; and `run_android_window.py`
+under `KOSMOS_HVF=1`, 18 of 18, the wheel's 182 pixels the same.
