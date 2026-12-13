@@ -142,7 +142,8 @@ function Life:start(how)
     return false
   end
 
-  self.id = got
+  self.id, self.started, self.answered = got, sys.ticks(), false
+  self.heard, self.partial = 0, ""
   screen:attach(s.screen_region)
   return true
 end
@@ -310,13 +311,17 @@ function Life:listen()
     self.partial = self.partial:match("([^\n]*)$") or ""
   end
 
+  -- A new guest has no name in /Running until its memory is ready, which
+  -- takes seconds on a real machine. Until it first answers, it is waited for.
+  if r then self.answered = true end
+  if not r and not self.answered and sys.ticks() - self.started < 30 * hz then return end
+
   -- Ended: stopped only once its last lines have been read.
   if (not r or not r.running) and not got then
     self:stop()
 
     if self.stage == "setup" and fs.getattr(self.ready) then
-      sys.sleep(25)
-      if self:run() then self:say(self.running or self.title) end
+      self.next_run = true
     elseif self.stage ~= "failed" then
       self:say(self.title .. " stopped")
       self:note("stopped")
@@ -365,6 +370,13 @@ end
 function Life:tick()
   if self.stage == "disk" then self:make_disk() end
   self:listen()
+
+  -- After its setup, run from its disk once the setup's guest and its name
+  -- have gone. A new guest under a name still held could not register.
+  if self.next_run and not sandboxes.state(self.name) then
+    self.next_run = nil
+    if self:run() then self:say(self.running or self.title) end
+  end
 end
 
 return sandboxsetup

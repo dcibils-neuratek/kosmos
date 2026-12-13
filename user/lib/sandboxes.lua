@@ -24,6 +24,24 @@ sandboxes.IMAGES = "/Home/Sandboxes/Images"
 
 local MB, ALIGN = 1024 * 1024, 2 * 1024 * 1024
 
+-- Where the guest disk called `name` goes: on the sandboxes drive when one
+-- is mounted with a filesystem on it, otherwise in /Home/Sandboxes. A boot
+-- line can name /Sandboxes while its drive is out of the machine.
+function sandboxes.disk_path(name)
+  local sb = fs.read("/Sandboxes/.super")
+  local drive = type(sb) == "table" and sb.formatted and "/Sandboxes" or sandboxes.ROOT
+
+  return drive .. "/" .. name .. ".img"
+end
+
+-- The bytes free on the drive that holds `path`, or nil where it does not say.
+function sandboxes.free(path)
+  local sb = fs.read((path:match("^(/[^/]+)") or "/Home") .. "/.super")
+
+  if type(sb) ~= "table" or not sb.free_blocks or not sb.block_size then return nil end
+  return sb.free_blocks * sb.block_size
+end
+
 -- The time now, seconds since 1970 in UTC, for a guest's clock; 0 unknown.
 local function clock_epoch()
   local dev = fs.read("/Devices/clock")

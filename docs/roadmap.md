@@ -14074,7 +14074,15 @@ hook-up lands:
   devices, and Waydroid's x86_64 images - booted under QEMU's x86 and then
   on the M700, ahead of the scroll wheel, dropping an APK and A8. The
   kernel and the `alpine` and `android` packages for a PC are built
-  (0.12.358); the run on the M700 waits for the machine. **The scroll
+  (0.12.358). **Run on the M700, 0.12.370** (`testing.md` 18.1268): set
+  up from the sheet and running in about 2 minutes, F-Droid installed by
+  itself, 24 frames a second scrolling Settings on one processor; and two
+  faults found there and fixed - a `/Sandboxes` named and absent, and the
+  first run after setup stopped before its guest had registered.
+  **A5 on x86-64 next** (Diego, 13 December, after A4's numbers: "yes do
+  A5 first", "i want to use it fast in m700"): a local APIC per
+  processor, an IOAPIC, an MP table, and Nebula entering a vCPU in real
+  mode for a SIPI - A5a to A5d in `android.md`. **The scroll
   wheel, built 0.12.359**: a touchscreen carries none, so the window makes
   each notch a drag of 96 pixels over six of its passes, held still a
   tenth of a second before the finger lifts, and Android scrolls without

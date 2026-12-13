@@ -20,12 +20,13 @@
 local files = use("/Kosmos/Libraries/files.lua")
 local zip = use("/Kosmos/Libraries/zip.lua")
 local apk = use("/Kosmos/Libraries/apk.lua")
+local sandboxes = use("/Kosmos/Libraries/sandboxes.lua")
 
 local android = {}
 
 -- Android's disk, on the drive for sandboxes where the machine has one,
 -- and the control folder beside it.
-android.DISK = fs.getattr("/Sandboxes") and "/Sandboxes/android.img" or "/Home/Sandboxes/android.img"
+android.DISK = sandboxes.disk_path("android")
 android.CONTROL = files.parent(android.DISK) .. "/Android"
 
 -- Where each Android application's launcher is, and its icon at 64.
@@ -134,13 +135,9 @@ function android.room()
   return tonumber(used) * 1024, tonumber(all) * 1024
 end
 
--- The bytes free on the drive Android's disk is made on, from its disk
--- server's superblock, or nil where the drive does not say.
+-- The bytes free on the drive Android's disk is made on, or nil.
 function android.free()
-  local sb = fs.read((android.DISK:match("^(/[^/]+)") or "/Home") .. "/.super")
-
-  if type(sb) ~= "table" or not sb.free_blocks or not sb.block_size then return nil end
-  return sb.free_blocks * sb.block_size
+  return sandboxes.free(android.DISK)
 end
 
 -- The applications Android has a launcher for, as the agent last listed

@@ -1,3 +1,7 @@
+0.12.370  13 December 2026
+Android and Linux: their disks where the drive is
+    Android on Kosmos and Linux make their disks on the Sandboxes drive only when that drive is really in the machine, and in your Home otherwise, with the free space shown. And the first start after setting up no longer stops at once on a real machine, and Android set up again gets F-Droid again.
+
 0.12.369  13 December 2026
 Android on Kosmos: setting it up, and F-Droid
     The first time Android on Kosmos opens, it asks how much room Android gets, 16, 32 or 64 GB, and where its applications come from, and makes nothing until you press Set Up. F-Droid comes with it and is installed the first time Android starts; remove it and it stays removed.

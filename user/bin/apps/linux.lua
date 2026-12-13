@@ -43,6 +43,7 @@ local ui = use("/Kosmos/Libraries/ui.lua")
 local pk = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local sandboxscreen = use("/Kosmos/Libraries/sandboxscreen.lua")
+local sandboxes = use("/Kosmos/Libraries/sandboxes.lua")
 local sandboxsetup = use("/Kosmos/Libraries/sandboxsetup.lua")
 local L = ui.layout
 
@@ -87,9 +88,7 @@ local DISK_MB = math.tointeger(tonumber(option("disk-mb") or "")) or 4096
 local IMAGE = "/Home/Sandboxes/Images/alpine"
 
 -- Its disk: in `/Sandboxes`, its own drive, where the machine has one.
-local DISK = option("disk")
-             or (fs.getattr("/Sandboxes") and "/Sandboxes/linux.img"
-                 or "/Home/Sandboxes/linux.img")
+local DISK = option("disk") or sandboxes.disk_path("linux")
 
 local function tell(text)
   if TELL then print("linux: " .. text) end

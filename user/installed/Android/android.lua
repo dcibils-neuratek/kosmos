@@ -650,6 +650,8 @@ local function setup_event(ev)
     elseif room then
       choosing.room = room
     elseif not choosing.go.disabled and pk.inside(choosing.go, ev.x, ev.y) then
+      -- A new disk is a new Android: F-Droid is installed on it again.
+      opts:set("fdroid", false)
       life:resize(room_mb())
       choosing = nil
       tell("set up chosen")

@@ -335,7 +335,10 @@ wait*): the ARM sandbox under TCG with EL2.
    (debug info off, which took about 20 GB across its modules), and
    `tools/packages.py` makes `alpine` and `android` for a PC. `alpine`
    is installed first: installing it again replaces its folder, and
-   `android/` with it. The measurement waits for the M700.
+   `android/` with it. **Run on the M700, 0.12.370** (`testing.md`
+   18.1268): the launcher 129 s after the start, about 33 frames a second
+   on the home screen and 16 to 33, about 24, scrolling Settings, with
+   gaps up to half a second. Whether one core is bearable is Diego's.
 5. **A5 - more processors (Q for ARM, two to four weeks). ARM built in
    0.12.357 (`testing.md` 18.1255); Android on four still slow under Apple's
    hypervisor, the cause open.** L6, which
@@ -344,6 +347,29 @@ wait*): the ARM sandbox under TCG with EL2.
    IOAPIC in `vmm_x86.c`, dropping `noapic nolapic`. A vCPU a thread. The
    largest single piece of monitor work here, and the one that most changes
    how Android feels in software.
+
+   **A5 on x86-64 next, 13 December 2026** (Diego, shown A4's numbers on
+   the M700 - 24 frames a second scrolling Settings on one processor, with
+   pauses up to half a second: "yes do A5 first", "i want to use it fast
+   in m700"). The steps, each tried on the M700, since QEMU's TCG has no
+   VT-x and the Mac cannot run an x86 guest:
+
+   - **A5a, the models** (`x86dev.c`, held on the Mac by
+     `tools/test_x86dev.c` as the 8259 is): a local APIC - its ID, TPR,
+     EOI, the ISR and IRR, the spurious vector, the ICR, and the LVT timer
+     one-shot and periodic - and an IOAPIC with its 24 redirection entries,
+     edge and level, and remote IRR.
+   - **A5b, Nebula**: VT-x's unrestricted guest, where the processor has
+     it, and a flag on `SYS_VCPU_RUN` that enters a vCPU in real mode at
+     the page a SIPI names - how Linux starts a processor.
+   - **A5c, one processor on the APIC**: an MP table in the guest's low
+     memory (no ACPI), `noapic nolapic` dropped, CPUID saying there is an
+     APIC, the local APIC's and the IOAPIC's pages answered by EPT exits,
+     and the timer the local APIC's: the same Android, booted that way.
+   - **A5d, more processors**: INIT and SIPI from the ICR starting the
+     others, an IPI kicking the vCPU it is for (`SYS_VCPU_KICK`), a vCPU a
+     thread, and `processors` no longer forced to 1. Measured on the M700
+     with two and four, against A4's one.
 6. **A6 - sound (Q, one to two weeks).** virtio-sound in `vmm`, playback
    first, PCM in a ring into the audio server; PipeWire in the guest. Linux
    gains sound at the same moment.

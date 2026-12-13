@@ -51295,3 +51295,50 @@ The gate for it: 200 suites in 1148 s, three failing there: `x86-dock-2`
 (hung, stopped at 532 s), `x86-film-load` (the sound dry once) and
 `x86-display-4` (no replicant green found). None reaches what changed;
 the three passed alone together in 188 s.
+
+## 18.1268 Android on Kosmos on the M700, A4 (0.12.370)
+
+The first run of Android on a real machine: the M700, netbooted with
+0.12.370, the `android` package (912 MB) installed through `pkg` in 52 s,
+Android given one virtual processor and 3072 MB under VT-x.
+
+Setup, with the defaults (F-Droid, 16 GB): the disk made in `/Home`
+in 55 s (about 300 MB/s), formatted, and Alpine with cage and Waydroid
+installed from Alpine's servers in about a minute. Then Android: its
+window's picture 6.6 s after the guest started, Waydroid's container
+up after 2 s, and the launcher in front and "Running" 129 s after the
+start. Its twelve applications got launchers with their icons, and
+F-Droid was installed by itself in 7 s and given one too.
+
+Frames, as the window's meter counts them: about 33 a second on the
+home screen; scrolling Settings with the wheel at 1280x800, 16 to 33,
+about 24, with gaps up to half a second, SwiftShader drawing on the one
+processor.
+
+Two faults the M700 showed and QEMU had not:
+
+- **`/Sandboxes` named and absent.** The M700's boot line names its
+  partition while the drive is out of the machine, so `/Sandboxes` is
+  mounted with no filesystem behind it. Android and Linux took the name
+  answering for the drive being there: the sheet said the disk would be
+  made in `/Sandboxes`, with no free space shown. `sandboxes.disk_path`
+  now chooses `/Sandboxes` only when its `.super` says formatted, and
+  `/Home/Sandboxes` otherwise; `sandboxes.free` is the one free-space
+  read, both used by Android and Linux.
+- **The first run after setup stopped at once.** Setup's guest ended, the
+  kit stopped it, slept 100 ms and started Android's under the same name.
+  Half a second later the window asked `/Running/sandbox-android`, which
+  the new guest had not registered yet (3 GB of memory to make first),
+  took the silence for an ended guest and stopped it: both monitors ended
+  with code 0. The kit now starts the run once the old name has gone
+  (`next_run`, in `tick`, without sleeping), gives a new guest 30 s to
+  answer before deciding it ended, and reads its console from 0.
+  Set up again from a deleted disk on the fixed build: setup ended at
+  264 s, Android booted in 96 s and was "Running" 116 s after setup,
+  with nobody opening it again.
+- **F-Droid not installed on a new disk.** The preference that F-Droid
+  was installed outlived the disk it was installed on, so the second
+  Android had none. Set Up now clears it: a new disk is a new Android.
+  Set up a third time with the package carrying that, F-Droid was in
+  Android's drawer again.
+
