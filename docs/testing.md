@@ -51218,3 +51218,23 @@ The gate for it: 201 suites in 928 s, two failing there. `host`, because
 the changes entry had no subject before a colon, which it now has. And
 `x86-backlog-pull`, whose report had not yet said the first item was
 planned when it looked, which passed alone with `host` in 188 s.
+
+## 18.1265 Android on Kosmos, Screenshot and Android Settings (0.12.367)
+
+Screenshot, in ⋮ and on Control Shift S, writes Android's screen region
+as a PNG in `/Home/Captures` with `gfx.encode_png`. Android Settings...,
+⋮'s foot, keeps the memory in `prefs.open("android")` and Start with
+Kosmos in the startup list, through `startup.has` and `startup.set`, new
+in the startup kit so Preferences' Startup page and this switch read one
+list. The disk's use comes from the guest's agent, which writes `df -k`
+of `/var/lib/waydroid` to `room.txt` in the control folder every ten
+seconds; `android.room()` reads it.
+
+`run_android_window.py` adds six checks: the dots offer Screenshot and
+it saves a PNG; the dots' foot offers Android Settings..., which opens on
+3 GB and off, shows the disk used (2.0 GB, 349 MB used), and keeps 4 GB
+and the switch turned on. 36 checks under HVF.
+
+The gate for it: 200 suites in 949 s, one failing there:
+`x86-film-load`, whose sound ran dry once under the spinners, which
+passed alone in 20 s. Nothing in this revision reaches the sound path.

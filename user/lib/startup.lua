@@ -61,6 +61,27 @@ function M.items()
   return M.DEFAULT, true
 end
 
+-- Whether program `name` opens with the desktop.
+function M.has(name)
+  for _, item in ipairs((M.items())) do
+    if item == name then return true end
+  end
+  return false
+end
+
+-- Program `name` added to what opens with the desktop, or taken out.
+-- Returns what the settings kit returned.
+function M.set(name, on)
+  local items = {}
+
+  for _, item in ipairs((M.items())) do
+    if item ~= name then items[#items + 1] = item end
+  end
+  if on then items[#items + 1] = name end
+
+  return use("/Kosmos/Libraries/prefs.lua").write(M.NAME, { items = items })
+end
+
 --
 -- **Welcome, by itself** (`docs/welcome.md` W4): which of its pages the
 -- desktop opens it on, or nil. On a /Home that has never seen it, its

@@ -31,6 +31,8 @@ screen region the Linux window shows. Held to:
   * **the header's tools**: Escape is Back from Settings; Home clicked
     brings the launcher back in front, and Recent Applications clicked
     changes Android's screen;
+  * **Screenshot** and **Android Settings...**: a PNG in Captures, and
+    4 GB and Start with Kosmos chosen and kept.
   * **Applications...**: from the dots, every application listed, Notes
     with Remove, and Remove taking it out of Android;
   * **the wheel scrolls**: Settings, opened by name before the click, moved
@@ -362,6 +364,54 @@ def main():
 
                             if listed:
                                 click(int(listed.group(2)), int(listed.group(3)))
+
+                        # Screenshot, from the dots: a PNG in Captures.
+                        time.sleep(3)
+                        mark = len(guest.seen)
+                        click(dx, dy)
+                        item = A.until(guest, r"menu item Screenshot at (\d+),(\d+)", mark, 30)
+                        check(item is not None, "the dots did not offer Screenshot")
+
+                        if item:
+                            mark = len(guest.seen)
+                            click(int(item.group(1)), int(item.group(2)))
+                            shot = A.until(guest, r"android: screenshot (/Home/Captures/android-\S+\.png)",
+                                           mark, 30)
+                            check(shot is not None, "Screenshot saved nothing: %r" % guest.seen[-600:])
+
+                        # Android Settings..., from the dots' foot: 4 GB
+                        # chosen and Start with Kosmos turned on, both kept.
+                        time.sleep(3)
+                        mark = len(guest.seen)
+                        click(dx, dy)
+                        item = A.until(guest, r"menu item Android Settings\.\.\. at (\d+),(\d+)", mark, 30)
+                        check(item is not None, "the dots did not offer Android Settings...")
+
+                        if item:
+                            mark = len(guest.seen)
+                            click(int(item.group(1)), int(item.group(2)))
+                            told = (r"android: settings memory (\d+) startup (\w+) disk ([^;]*); "
+                                    r"4 GB at (\d+),(\d+); switch at (\d+),(\d+); Done at (\d+),(\d+)")
+                            first = A.until(guest, told, mark, 30)
+                            check(first is not None and first.group(1) == "3072" and first.group(2) == "off",
+                                  "Android Settings did not open on 3 GB, off: %r"
+                                  % (first.group(0) if first else guest.seen[-600:]))
+
+                            if first:
+                                check("used" in first.group(3),
+                                      "Android Settings did not show the disk's use: %r" % first.group(3))
+                                mark = len(guest.seen)
+                                click(int(first.group(4)), int(first.group(5)))
+                                click(int(first.group(6)), int(first.group(7)))
+                                after = A.until(guest, r"android: settings memory 4096 startup on", mark, 30)
+                                check(after is not None, "4 GB and Start with Kosmos were not taken: %r"
+                                      % re.findall(r"android: settings [^;]*", guest.seen[mark:]))
+                                time.sleep(3)
+
+                                with open(os.path.join(A.logs(), "arm-android-window-settings.ppm"), "wb") as f:
+                                    f.write(guest.screendump())
+
+                                click(int(first.group(8)), int(first.group(9)))
 
             with open(os.path.join(A.logs(), "arm-android-window.ppm"), "wb") as f:
                 f.write(guest.screendump())

@@ -11,6 +11,7 @@
 --   android.open("org.fossify.notes")
 --   android.apps()          { { package, name, icon }, ... }
 --   android.peek(path)      an APK's name, version, icon and whether it runs
+--   android.room()          Android's disk: bytes used and whole, or nil
 
 local files = use("/Kosmos/Libraries/files.lua")
 local zip = use("/Kosmos/Libraries/zip.lua")
@@ -80,6 +81,15 @@ function android.answer(n)
 
   fs.send(at, { type = "delete" })
   return (tostring(text or ""):gsub("%s+$", ""))
+end
+
+-- Android's disk as the agent last measured it: bytes used and bytes in
+-- all, or nil before Android has run.
+function android.room()
+  local used, all = tostring(fs.read(android.CONTROL .. "/room.txt") or ""):match("^(%d+)%s+(%d+)")
+
+  if not used then return nil end
+  return tonumber(used) * 1024, tonumber(all) * 1024
 end
 
 -- The applications Android has a launcher for, as the agent last listed

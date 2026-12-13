@@ -97,8 +97,15 @@ package and throws. **The Install sheet, built in 0.12.366**: a drop, Install AP
 and the resource table for the label and the icon, `zip.read_some` takes
 both from one read of the archive, and `android.peek` is the door. An APK
 with native code only for a processor this machine lacks has Install
-dimmed. Not yet: Screenshot, Android Settings..., and the setup sheet's
-two choices; until they are built, ⋮ leaves them out. The Linux window
+dimmed. **Screenshot and Android Settings..., built in 0.12.367**:
+Screenshot (Control Shift S) writes Android's screen as
+`/Home/Captures/android-<time>.png` with `gfx.encode_png`, and says so in a
+banner that opens it. Android Settings..., ⋮'s foot, keeps the memory in
+`prefs.open("android")`, used from the next start, and Start with Kosmos
+in the startup list, through `startup.set`, which Preferences' Startup page
+reads too. The disk's room comes from the agent, which writes `df` of
+Waydroid's folder to `room.txt` in the control folder every ten seconds,
+and `android.room()` reads it. Not yet: the setup sheet's two choices. The Linux window
 carries nothing of Android's any more.
 
 ### 2.2 Every piece, and what supplies it

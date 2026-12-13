@@ -25,6 +25,9 @@ local notify = use("/Kosmos/Libraries/notify.lua")
 local panel = use("/Kosmos/Libraries/panel.lua")
 local android = use("/Kosmos/Libraries/android.lua")
 local files = use("/Kosmos/Libraries/files.lua")
+local startup = use("/Kosmos/Libraries/startup.lua")
+local opts = use("/Kosmos/Libraries/prefs.lua").open("android", { memory = 3072 })
+local clock = use("/Kosmos/Libraries/clock.lua")
 local sandboxscreen = use("/Kosmos/Libraries/sandboxscreen.lua")
 local sandboxsetup = use("/Kosmos/Libraries/sandboxsetup.lua")
 local L = ui.layout
@@ -101,7 +104,7 @@ local draw_all, draw_sheet
 local life = sandboxsetup.new{
   name = "android", title = "Android", disk = android.DISK, disk_mb = 2048,
   image = "/Home/Sandboxes/Images/alpine",
-  memory = math.tointeger(tonumber(option("memory") or "")) or 3072,
+  memory = math.tointeger(tonumber(option("memory") or "")) or math.tointeger(opts.memory) or 3072,
   processors = math.tointeger(tonumber(option("processors") or "")) or 1,
   touch = true, repo = option("repo") or "http://dl-cdn.alpinelinux.org/alpine/v3.24",
   packages = PACKAGES, app = option("app") or "dbus-run-session waydroid show-full-ui",
@@ -265,7 +268,7 @@ end
 -- it, dimmed, while it is open.
 --------------------------------------------------------------------------
 
-local sheet, confirm = nil, nil
+local sheet, confirm, settings = nil, nil, nil
 local ROW, ICON = 52, 32
 
 local function open_apps()
@@ -300,10 +303,11 @@ local function rows_shown()
   return math.max(1, math.min(#sheet.apps, (H - L.head - 200) // ROW))
 end
 
-local draw_confirm
+local draw_confirm, draw_settings
 
 function draw_sheet(s)
   if confirm then return draw_confirm(s) end
+  if settings then return draw_settings(s) end
   if not sheet then return end
 
   local theme = ui.theme
@@ -537,8 +541,129 @@ local function confirm_event(ev)
 end
 
 --------------------------------------------------------------------------
+-- **Android Settings** (`docs/androidapp.html` 6): its memory, used from
+-- the next start, whether it starts with Kosmos, and its disk.
+--------------------------------------------------------------------------
+
+local MEMORY = { 2048, 3072, 4096 }
+
+local function open_settings()
+  settings = { startup = startup.has("android") }
+  screen:redraw()
+  draw_all()
+end
+
+local function close_settings()
+  settings = nil
+  screen:redraw()
+  draw_all()
+end
+
+function draw_settings(s)
+  local theme = ui.theme
+  local cw, ch = math.min(460, W - 40), 236
+  local cx, cy = (W - cw) // 2, L.head + 20
+  local lx, vx = cx + 22, cx + 170
+  local used, all = android.room()
+  local disk = fs.getattr(android.DISK)
+  local chosen = 2
+
+  for i, mb in ipairs(MEMORY) do
+    if mb == math.tointeger(opts.memory) then chosen = i end
+  end
+
+  s:fill_round(0, L.head, W, H - L.head, (0x48 << 24) | (theme.text & 0xffffff), 1)
+  s:fill_round(cx, cy, cw, ch, theme.window, theme.radius.window)
+  s:frame_round(cx, cy, cw, ch, theme.line_soft, theme.radius.window)
+  s:text(lx, cy + 16, "Android Settings", theme.text, nil, "title")
+
+  local mem = { x = vx, y = cy + 54, w = 180, chosen = chosen,
+                items = { { text = "2 GB" }, { text = "3 GB" }, { text = "4 GB" } } }
+
+  s:text(lx, mem.y + 6, "Memory", theme.text, nil, "ui")
+  pk.segments(s, mem)
+  s:text(vx, mem.y + 34, "Used from the next start.", theme.text_dim, nil, "ui")
+
+  local start = { x = vx, y = cy + 108, on = settings.startup }
+
+  s:text(lx, start.y + 6, "Start with Kosmos", theme.text, nil, "ui")
+  pk.switch(s, start)
+
+  local room = disk and files.size(disk.size or 0) or "not made yet"
+
+  if disk and used then room = room .. " · " .. files.size(used) .. " used" end
+  s:text(lx, cy + 152, "Disk", theme.text, nil, "ui")
+  s:text(vx, cy + 152, room, theme.text_dim, nil, "ui")
+
+  local done = { text = "Done", go = true, y = cy + ch - 46, h = 30 }
+
+  done.w = pk.button_width(done.text)
+  done.x = cx + cw - 22 - done.w
+  s:fill(cx, cy + ch - 62, cw, 1, theme.line_soft)
+  pk.button(s, done)
+  settings.mem, settings.start, settings.done = mem, start, done
+
+  if TELL then
+    local said = ("settings memory %d startup %s disk %s; 4 GB at %d,%d; switch at %d,%d; Done at %d,%d"):format(
+      MEMORY[chosen], settings.startup and "on" or "off", room,
+      win.origin_x + mem.x + mem.w * 5 // 6, win.origin_y + mem.y + 14,
+      win.origin_x + start.x + 20, win.origin_y + start.y + start.h // 2,
+      win.origin_x + done.x + done.w // 2, win.origin_y + done.y + 15)
+
+    if said ~= settings.told then
+      settings.told = said
+      tell(said)
+    end
+  end
+end
+
+-- An event while Android Settings shows: a memory, the switch, Done or
+-- Escape.
+local function settings_event(ev)
+  if ev.type == "rawkey" and ev.code == KEY_ESC and ev.down then
+    close_settings()
+  elseif ev.type == "mouse" and ev.action == "press" and not ev.menu then
+    local i = settings.mem and pk.segment_at(settings.mem, ev.x, ev.y)
+
+    if i then
+      opts:set("memory", MEMORY[i])
+    elseif settings.start and pk.inside(settings.start, ev.x, ev.y) then
+      settings.startup = not settings.startup
+      startup.set("android", settings.startup)
+    elseif settings.done and pk.inside(settings.done, ev.x, ev.y) then
+      return close_settings()
+    else
+      return
+    end
+
+    draw_all()
+  end
+end
+
+--------------------------------------------------------------------------
 -- **The dots** (`docs/androidapp.html`): Android on Kosmos, Go, Files.
 --------------------------------------------------------------------------
+
+-- Android's screen as a PNG in /Home/Captures, announced by a banner that
+-- opens it.
+local function screenshot()
+  if not (life.id and screen.picture) then return end
+
+  local t = clock.now()
+  local path = "/Home/Captures/android-" .. (t and clock.stamp(t) or tostring(sys.ticks())) .. ".png"
+  local ok, png = pcall(gfx.encode_png, screen.picture)
+
+  files.make_folder("/Home/Captures")
+  if ok then ok, png = fs.write(path, png) end
+  if not ok then
+    notify.post{ title = "Couldn't save the screenshot", body = tostring(png) }
+    return
+  end
+
+  tell("screenshot " .. path)
+  notify.post{ title = "Screenshot saved", body = path:match("[^/]+$") .. " in Captures - press to open it",
+               open = path }
+end
 
 local function dots_menu()
   local running = life.id ~= nil
@@ -546,6 +671,8 @@ local function dots_menu()
     { heading = true, text = "Android on Kosmos" },
     { text = "Applications...", line = "all", on_choose = open_apps },
     { text = "Install APK...", line = "download", hint = "Ctrl O", on_choose = choose_apk },
+    { text = "Screenshot", line = "camera", hint = "Ctrl Shift S", disabled = not running,
+      on_choose = screenshot },
     { text = running and "Stop Android" or "Start Android", line = running and "stop" or "play",
       disabled = not running and life.stage == "disk",
       on_choose = function()
@@ -569,7 +696,7 @@ local function dots_menu()
       fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/tracker.lua",
                                args = "/Home/Downloads", wait = false })
     end },
-    ui.shortcuts_foot(),
+    { foot = "right", text = "Android Settings...", line = "settings", on_choose = open_settings },
   }
 
   win:open_app_menu(dots, items)
@@ -594,15 +721,21 @@ local function header_press(x, y)
   return true
 end
 
--- Escape is Back, and Control with O, H or R the menu's shortcuts. True if
--- the key was one of those, and was answered.
+-- Escape is Back; Control with O, H or R and Control Shift S are the menu's
+-- shortcuts. True if the key was one of those, and was answered.
 local CTRL = { [24] = choose_apk,                                    -- O
                [35] = function() press(KEY_HOMEPAGE) end,             -- H
                [19] = function() press(KEY_APPSELECT) end }           -- R
-local ctrl = false
+local ctrl, shift = false, false
 
 local function own_key(ev)
   if ev.code == 29 or ev.code == 97 then ctrl = ev.down end
+  if ev.code == 42 or ev.code == 54 then shift = ev.down end
+
+  if ctrl and shift and ev.code == 31 then
+    if ev.down then screenshot() end
+    return true
+  end
 
   if ev.code == KEY_ESC then
     screen:key(KEY_BACK, ev.down)
@@ -640,7 +773,7 @@ while win.running do
   screen:tick()
   if sheet then
     if next(sheet.busy) then removals() end
-  elseif not confirm then
+  elseif not confirm and not settings then
     screen:show(win, draw_all)
   end
   if next(asked) then answers() end
@@ -654,6 +787,8 @@ while win.running do
       -- a menu's own
     elseif confirm and ev.type ~= "close" and ev.type ~= "resize" and ev.type ~= "drop" then
       confirm_event(ev)
+    elseif settings and ev.type ~= "close" and ev.type ~= "resize" and ev.type ~= "drop" then
+      settings_event(ev)
     elseif sheet and ev.type ~= "close" and ev.type ~= "resize" then
       sheet_event(ev)
     elseif ev.type == "close" then

@@ -764,6 +764,9 @@ android_watch() {
     front=
     while sleep 10; do
         [ -d /kosmos/control ] && android_apps
+        # Android's disk, used and whole, in KB, for Android Settings.
+        [ -d /kosmos/control ] && df -k /var/lib/waydroid | awk 'NR==2 { print $3, $2 }' \
+            > /kosmos/control/room.tmp && mv /kosmos/control/room.tmp /kosmos/control/room.txt
         android_apks
         if [ -e "$LOGS/.kosmos-android-open" ]; then
             package=$(cat "$LOGS/.kosmos-android-open")
