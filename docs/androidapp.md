@@ -118,7 +118,11 @@ is a third user if its frames arrive in a region too.
 
 The setup stages - the disk made in a process of its own, Alpine
 installed, the bars - are the same story. Android's setup runs Linux's
-first and then its own steps, so they move as well.
+first and then its own steps, so they move as well. **Built in 0.12.363** as `lib/sandboxsetup.lua`: a guest's life -
+its stages, the three steps with their bars, starting it for the console,
+the setup or a run from its disk, the serial line read twice a second, and
+the setup that ended started again from its disk. Drawing stays with each
+window. `linux.lua` is 379 lines now.
 
 ### 2.4 The Android library
 

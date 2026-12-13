@@ -51143,3 +51143,14 @@ The gate for it: 200 suites in 948 s, three failing there and passing
 alone - `x86-player` (a break in the tone at the join, 3.0 s in, under a
 loaded machine), `x86-ssh` and `x86-clipboard-1`; none of them reaches the
 Android files.
+
+## 18.1261 The sandbox setup kit (0.12.363)
+
+`user/lib/sandboxsetup.lua` holds a Linux guest's life, moved out of
+`linux.lua` (615 lines to 379): the disk made by `sandbox disk new`, the
+setup's serial lines into its three steps, Linux started from the disk
+after, and the serial line read twice a second for whoever listens.
+
+Run: the suites it reaches, 71 in 416 s, `arm-sandbox-linuxsetup` and
+`arm-sandbox-linuxwin` among them; `x86-usb-3` failed there and passed
+alone. `run_android_window.py` under `KOSMOS_HVF=1`, 21 of 21.

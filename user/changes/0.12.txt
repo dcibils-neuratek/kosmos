@@ -1,3 +1,7 @@
+0.12.363  13 December 2026
+Linux: its setup shared with Android
+    Under the hood: making a sandbox's disk, installing Alpine onto it and starting Linux from it is now one library, which the Linux window uses and Android on Kosmos will.
+
 0.12.362  13 December 2026
 Android: one door for installing, removing and opening apps
     Under the hood: a library any program can use to install an Android application, remove one, open one, or list them with their names and icons, answered by a small agent inside Android's sandbox through a shared folder beside Android's disk.

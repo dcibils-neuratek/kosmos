@@ -44,11 +44,11 @@
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local pk = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
-local sandboxes = use("/Kosmos/Libraries/sandboxes.lua")
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local notify = use("/Kosmos/Libraries/notify.lua")
 local sandboxscreen = use("/Kosmos/Libraries/sandboxscreen.lua")
+local sandboxsetup = use("/Kosmos/Libraries/sandboxsetup.lua")
 local L = ui.layout
 
 local ARGS = tostring(args or "")
@@ -99,7 +99,6 @@ local CONTROL = option("control")
 local DISK = option("disk")
              or (fs.getattr("/Sandboxes") and "/Sandboxes/linux.img"
                  or "/Home/Sandboxes/linux.img")
-local READY = DISK .. ".ready"
 
 local function tell(text)
   if TELL then print("linux: " .. text) end
@@ -150,26 +149,22 @@ end
 --------------------------------------------------------------------------
 
 local state = "Starting..."
-local s, id = nil, nil
-local stage = CONSOLE and "console" or (fs.getattr(READY) and "run" or "disk")
-local made = 0                          -- MB of its disk made so far
+local say
 
--- **Setting Linux up, shown** (Diego, 14 October 2026: "a progress bar
--- showing the disk creation process", "a modal window", "from the linux
--- app", "to show the progress of the filesystem being created"): a panel
--- over the picture while it is set up, a step a row - its disk, its
--- filesystem, Linux and the browser - each with a bar, as the mockup's
--- setup page draws it (`docs/linux.html`).
--- Each step says what it is doing now, under its bar (Diego: "why dont the
--- setting up linux says what is doing in every step").
-local steps = {
-  { name = "Create disk", done = 0, of = 1, said = "",
-    detail = ("Reserving %d MB on %s"):format(DISK_MB, DISK:match("^(/[^/]+)") or DISK) },
-  { name = "Format disk", done = 0, of = 1, said = "",
-    detail = "Waiting for the disk" },
-  { name = "Install Linux and browser", done = 0, of = 100, said = "",
-    detail = "Waiting" },
+-- Linux's life: its disk, its setup and Linux run from it (`sandboxsetup`).
+local life = sandboxsetup.new{
+  name = "linux", title = "Linux", disk = DISK, disk_mb = DISK_MB, image = IMAGE,
+  memory = MEMORY, processors = PROCESSORS, touch = TOUCH, console = CONSOLE,
+  repo = REPO, packages = PACKAGES, app = APP, running = RUNNING,
+  installs = "Install Linux and browser",
+  folders = {},
+  screen = screen, most = ("%dx%d"):format(MOST_W, MOST_H), tell = TELL,
+  on_say = function(text) say(text) end,
 }
+local steps = life.steps
+
+if ANDROID then life.folders[#life.folders + 1] = ANDROID .. ":/kosmos/android:ro" end
+if CONTROL then life.folders[#life.folders + 1] = CONTROL .. ":/kosmos/control" end
 
 local function panel(surface)
   local pw, ph = math.min(480, W - 40), 64 + #steps * 74
@@ -232,79 +227,19 @@ local function draw_all()
 
   screen:blit(surface)
 
-  if stage == "disk" or stage == "setup" or (stage == "failed" and steps[1].done > 0) then
+  if life:setting_up() then
     panel(surface)
   end
 
   return win:commit{ x = 0, y = 0, w = W, h = H }
 end
 
-local function say(text)
+-- What it is doing now, in the header.
+function say(text)
   state = text
-  screen:redraw()
   tell(text)
+  screen:redraw()
   draw_all()
-end
-
--- A sandbox for this stage: `console`, the disk's `setup`, or `run` from it.
-local function start(how)
-  -- The last one's screen given back: a new one is made for this.
-  if s and s.screen_region then screen:release() end
-
-  s = sandboxes.parse("", "linux")
-  s.image, s.memory, s.processors = "alpine", MEMORY, PROCESSORS
-  s.screen = ("%dx%d"):format(screen.sw, screen.sh)
-  s.screen_most = ("%dx%d"):format(MOST_W, MOST_H)
-  s.pointer = TOUCH and "touch" or nil
-  s.words = {}
-
-  if how == "console" then
-    -- A shell on its screen's console - tty1 - for its prompt to be seen.
-    s.kind = "shell"
-    s.command = "setsid sh -c 'exec sh -l <>/dev/tty1 >&0 2>&0' & "
-                .. "echo 'Alpine Linux in a Kosmos window' > /dev/tty1; wait"
-
-    -- With `--tell`, the guest says its virtio interrupts on its serial line
-    -- once a second, which this passes on (`tools/run_linuxwin.py`).
-    if TELL then
-      s.command = "(while sleep 1; do grep -i virtio /proc/interrupts | tr -s ' ' > /dev/console; done) & "
-                  .. s.command
-    end
-  else
-    s.kind = "shell"
-    s.network = "outgoing"
-    s.disk = DISK
-    s.folders = { IMAGE .. ":/kosmos/image:ro" }
-    if ANDROID then s.folders[#s.folders + 1] = ANDROID .. ":/kosmos/android:ro" end
-    if CONTROL and how == "run" then s.folders[#s.folders + 1] = CONTROL .. ":/kosmos/control" end
-
-    -- Kosmos's Downloads as Linux's own, read and write: what the browser
-    -- saves is where Kosmos keeps what it saves (`docs/linux.md`).
-    if how == "run" then
-      if not fs.getattr("/Home/Downloads") then fs.send("/Home/Downloads", { type = "mkdir" }) end
-      s.folders[#s.folders + 1] = "/Home/Downloads:/root/Downloads"
-    end
-    s.words[#s.words + 1] = "kosmos.modloop=" .. sandboxes.hex("/kosmos/image/modloop")
-
-    if how == "setup" then
-      s.words[#s.words + 1] = "kosmos.setup=" .. sandboxes.hex(REPO)
-      s.words[#s.words + 1] = "kosmos.packages=" .. sandboxes.hex(PACKAGES)
-    else
-      s.words[#s.words + 1] = "kosmos.root=1"
-      s.words[#s.words + 1] = "kosmos.app=" .. sandboxes.hex(APP)
-    end
-  end
-
-  local got, why = sandboxes.start(s)
-
-  if not got then
-    say("Linux didn't start: " .. tostring(why))
-    return false
-  end
-
-  id = got
-  screen:attach(s.screen_region)
-  return true
 end
 
 --
@@ -316,18 +251,15 @@ end
 local function dots_menu()
   local items = {
     { heading = true, text = "Linux" },
-    { text = id and "Stop" or "Start",
-      disabled = not id and not (stage ~= "disk" and fs.getattr(READY)),
+    { text = life.id and "Stop" or "Start",
+      disabled = not life.id and not (life.stage ~= "disk" and fs.getattr(life.ready)),
       on_choose = function()
-        if id then
-          sandboxes.stop(s.name)
-          id = nil
-          screen:stopped()
+        if life.id then
+          life:stop()
           say("Linux stopped")
           tell("stopped")
-        else
-          stage = "run"
-          if start("run") then say(RUNNING) end
+        elseif life:run() then
+          say(RUNNING)
         end
       end },
     { heading = true, text = "Files" },
@@ -341,74 +273,6 @@ local function dots_menu()
   win:open_app_menu(dots, items)
 end
 
---------------------------------------------------------------------------
--- The stages, a step each pass, so the window keeps drawing.
---------------------------------------------------------------------------
-
--- **Its disk made by `sandbox disk new`, in a process of its own**: a
--- drive that is writing zeroes answers nobody else until it is done, so a
--- window that made the disk itself waited, and dropped the pointer, a step
--- at a time (the M700, 14 October 2026). The program says how far it has
--- got in a file in `/Temporary`, which this reads a pass at a time.
-local REPORT = "/Temporary/linux-disk.txt"
-local launched, make_disk_at = false, nil
-local hz = (sys.info() or {}).counter_hz or 62500000
-
-local function make_disk()
-  if not launched then
-    launched = true
-    fs.write(REPORT, "")
-    steps[1].of = DISK_MB
-
-    local reply, why = fs.send("/Running/wm", { type = "launch", program = "sandbox",
-                                                args = ("disk new %s %d --report %s")
-                                                       :format(DISK, DISK_MB, REPORT),
-                                                wait = false })
-
-    if not reply or not reply.ok then
-      stage = "failed"
-      say("Couldn't create the disk: " .. tostring(why or (reply and reply.error)))
-    else
-      say("Creating disk")
-    end
-
-    return
-  end
-
-  -- Four times a second is often enough to move a bar, and a read every
-  -- pass made `/Temporary` the busiest drive on the machine.
-  if sys.ticks() - (make_disk_at or 0) < hz // 4 then return end
-
-  make_disk_at = sys.ticks()
-
-  local text = fs.read(REPORT) or ""
-  local failed = text:match("^failed (.*)")
-  local done, of = text:match("^(%d+) (%d+)")
-
-  if failed then
-    stage = "failed"
-    say("Couldn't create the disk: " .. failed)
-    return
-  end
-
-  done = math.tointeger(tonumber(done or ""))
-
-  if not done or done == made then return end
-
-  made = done
-  steps[1].done, steps[1].said = made, ("%d of %d MB"):format(made, DISK_MB)
-  steps[1].detail = "Clearing the disk"
-  say(("Creating disk, %d of %d MB"):format(made, DISK_MB))
-
-  if made >= DISK_MB then
-    stage = "setup"
-    steps[1].detail = "Done"
-    steps[2].said, steps[2].detail = "", "Starting Linux"
-    if start("setup") then say("Setting up Linux") end
-  end
-end
-
--- What the setup says on its serial line, as the header's state.
 -- **An APK into Android** (`docs/android.md`): copied into Downloads,
 -- which Linux shares, where the guest's watcher finds and installs it and
 -- says so on the serial line. Asked before Android is up, it waits, as
@@ -461,127 +325,26 @@ local function heard_android(line)
   end
 end
 
-local function heard_setup(line)
-  local what = line:match("^kosmos%-setup: (.*)$")
-
-  if not what then return end
-
-  if what == "done" then
-    steps[3].done, steps[3].said = 100, "done"
-    fs.write(READY, "set up from " .. REPO .. " with " .. PACKAGES .. "\n")
-    tell("set up")
-  elseif what:match("^failed") then
-    stage = "failed"
-    say("Setting up Linux " .. what)
-  elseif what == "preparing the disk" then
-    -- ext4 being made: the filesystem's step, half way while it runs.
-    steps[2].done, steps[2].said = 0.5, ""
-    steps[2].detail = "Formatting"
-    say("Formatting disk")
-  elseif what:match("^package ") then
-    -- The package apk is on: downloaded, then unpacked onto the disk.
-    local name, n, of = what:match("^package (%S+) (%d+) (%d+)")
-
-    if name then
-      steps[2].done, steps[2].said, steps[2].detail = 1, "ext4", "Done"
-      steps[3].detail = ("Installing %s, %s of %s"):format(name, n, of)
-    end
-  else
-    local percent = math.tointeger(tonumber(what:match("^(%d+)%%$") or ""))
-
-    -- Installing begins once the filesystem is made.
-    if what:match("^installing") or percent then
-      steps[2].done, steps[2].said, steps[2].detail = 1, "ext4", "Done"
-    end
-
-    if percent then
-      steps[3].done, steps[3].said = percent, percent .. "%"
-      say(("Installing Linux, %d%%"):format(percent))
-    else
-      say("Setting up Linux: " .. what)
-    end
-  end
-
-  draw_all()
-end
+life.on_line = heard_android
 
 if not draw_all() then return end
 
-if stage == "console" or stage == "run" then
-  if start(stage) then
-    say(stage == "console" and "Console" or RUNNING)
-  end
-elseif stage == "disk" and fs.getattr(DISK) then
-  -- A disk there from a setup that did not finish. Whole: set up again on
-  -- it. Part made, its window closed while it grew: made again.
-  local there = fs.getattr(DISK)
+do
+  local began = life:begin()
 
-  if (there.size or 0) >= DISK_MB * 1024 * 1024 then
-    made, stage = DISK_MB, "setup"
-    steps[1].done, steps[1].of, steps[1].said = DISK_MB, DISK_MB, DISK_MB .. " MB"
-    steps[1].detail = "Done"
-    steps[2].detail = "Starting Linux"
-    if start("setup") then say("Setting up Linux") end
-  else
-    fs.send(DISK, { type = "delete" })
-  end
+  if began then say(began == "console" and "Console" or began == "run" and RUNNING or "Setting up Linux") end
 end
 
 -- Moves with no button held too: Linux draws its own pointer's hover.
 wmproto.track(win.handle, true)
 
-local looked, heard, partial = sys.ticks(), 0, ""
-
 while win.running do
-  if stage == "disk" then make_disk() end
-
+  life:tick()
   screen:tick()
   screen:show(win, draw_all)
 
-  -- Twice a second: what Linux said on its serial line - the setup's
-  -- progress, a test's lines - and whether it is still running.
-  if id and sys.ticks() - looked >= hz // 2 then
-    looked = sys.ticks()
-
-    -- Read until nothing is waiting, so a burst is not left behind.
-    local text, next_at, r, got
-    for _ = 1, 32 do
-      text, next_at, r = sandboxes.read(s.name, heard)
-      heard = next_at or heard
-      if not text or #text == 0 then break end
-      got = true
-      partial = partial .. text
-
-      for line in partial:gmatch("([^\n]*)\n") do
-        line = line:gsub("\r", "")
-        if TELL then print("linux: serial: " .. line) end
-        heard_android(line)
-        if stage == "setup" then heard_setup(line) end
-      end
-
-      partial = partial:match("([^\n]*)$") or ""
-    end
-
-    -- Ended: stopped only once its last lines have been read.
-    if (not r or not r.running) and not got then
-      sandboxes.stop(s.name)
-      id = nil
-      screen:stopped()
-
-      -- Set up: started again, from its disk.
-      if stage == "setup" and fs.getattr(READY) then
-        stage = "run"
-        sys.sleep(25)
-        if start("run") then say(RUNNING) end
-      elseif stage ~= "failed" then
-        say("Linux stopped")
-        tell("stopped")
-      end
-    end
-  end
-
   -- Resting when there is nothing to watch: Linux stopped, or failed.
-  local reply = wmproto.poll(win.handle, (id or stage == "disk") and 1 or 25)
+  local reply = wmproto.poll(win.handle, (life.id or life.stage == "disk") and 1 or 25)
 
   if not reply then break end
 
@@ -615,4 +378,4 @@ while win.running do
   end
 end
 
-if id then sandboxes.stop(s.name) end
+life:stop()
