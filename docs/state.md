@@ -7,11 +7,29 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-12, at 0.12.354; pushed to 0.12.305, 0.12.306 to 0.12.354 not yet.
+Last updated: 2026-12-13, at 0.12.369; pushed to 0.12.305, 0.12.306 to 0.12.369 not yet.
 
 ---
 
 ## Where it is
+
+**13 December 2026: Android on Kosmos, A8 built** (`testing.md`
+18.1262-18.1267, `androidapp.md`). 0.12.364 the window of its own;
+0.12.365 Applications...; 0.12.366 the Install sheet (`lib/apk.lua`);
+0.12.367 Screenshot and Android Settings...; 0.12.368 a launcher per
+Android application (`android.launchers`, `gc:icon` drawing a path) and
+the `.apk` type in Tracker; 0.12.369 the setup sheet and F-Droid, pinned
+and installed once. `run_android_window.py`, 45 checks under
+`KOSMOS_HVF=1`, outside the gate.
+
+**Diego, 13 December**: when A8 is done, push (`make prepush` first), and
+asked how hard Proton games would be: answered, nothing agreed (Wine
+first as agreed 12 December, then Proton on lavapipe, Venus last).
+**Diego's to decide**: commit 0.12.328 names his network, before the push
+makes it public; Google Play at setup, which needs a package with
+LineageOS's GApps images (about 1 GB); A6, sound; A4 on the M700 when he
+has it. **Next**: the push, then Release 1 - the clipboard's C3b and C4,
+K4, time T2-T5.
 
 **11-12 December 2026: Android applications in a Kosmos window**
 (`testing.md` 18.1252, `android.md`). Diego away for two days, asked for

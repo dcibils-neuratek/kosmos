@@ -14040,7 +14040,9 @@ hook-up lands:
   Back, Home and Recent Applications in its header, Install APK and ⋮,
   Android's bar hidden. Applications... built 0.12.365, the Install sheet 0.12.366, Screenshot
   and Android Settings 0.12.367, a launcher per application and the `.apk`
-  type in Tracker 0.12.368. To come: the setup sheet.
+  type in Tracker 0.12.368, the setup sheet and F-Droid 0.12.369: A8 is
+  built. Google Play at setup waits on a package with LineageOS's GApps
+  images, Diego's to decide.
   **An APK dropped on the window is installed** (Diego, 12 December 2026:
   "Can we drag and drop An apk from kosmos into the android emulator and
   get it installed?", then "Just put it where you can / It's not urgent"):

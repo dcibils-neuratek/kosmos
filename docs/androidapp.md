@@ -123,7 +123,19 @@ so Tracker's double-click and Open with hand the window the APK's path and
 it asks with the Install sheet. A second copy opened while the window is
 open hands the path over through the control folder's `handed/`
 (`android.hand_over`, read by `android.handed` once a second) and goes.
-Not yet: the setup sheet's two choices. The Linux window
+**The setup sheet, built in 0.12.369**: the first time, before any disk
+exists, the window asks where applications come from and how much room
+Android gets (16, 32 or 64 GB, with the drive's free space from its
+superblock, `android.free()`), and makes nothing until Set Up; Cancel or
+Escape closes it. `life:resize` sets the disk's size, and `--disk MB`
+replaces the choice for a suite. F-Droid 2.0.3's APK, pinned by its size
+and SHA-256 from F-Droid's index, is fetched by `android_image.py` and
+carried in the package as `fdroid.apk`; the window installs it the first
+time Android is up and remembers it did, so F-Droid removed stays removed.
+**Google Play is offered and dimmed**: it needs LineageOS's GApps images, a
+second download of about a gigabyte that the package does not carry yet;
+the sheet takes it once a `gapps` folder is beside the images. That
+package is a step of its own, for Diego to decide. The Linux window
 carries nothing of Android's any more.
 
 ### 2.2 Every piece, and what supplies it

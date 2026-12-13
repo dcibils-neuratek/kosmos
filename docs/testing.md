@@ -51273,3 +51273,25 @@ The gate for it: 200 suites in 954 s, three failing there: `x86-mail-12`
 (Load Pictures not offered when it looked), `x86-motion` (Calculator not
 closed under Reduce motion in time) and `x86-usb-3` (the speaker's beeps
 not said). All three passed alone together in 166 s.
+
+## 18.1267 Android on Kosmos, the setup sheet and F-Droid (0.12.369)
+
+The first time, before any disk exists, the window asks where
+applications come from and how much room Android gets, and holds the
+setup kit (`life:tick` is not called) until Set Up; `life:resize` sets the
+disk's size. F-Droid 2.0.3 (`org.fdroid.fdroid_2000053.apk`, 12,774,751
+bytes) is pinned in `android_image.py` by the size and SHA-256 that
+F-Droid's `index-v2.json` gave on 13 December 2026, checked against the
+download before it was pinned, and carried in the package.
+
+`android_suite.set_up` now waits for the sheet, checks it at the suite's
+2048 MB (`--disk`), photographs it and presses Set Up, for both Android
+suites; `run_android_window.py` adds F-Droid installed the first time
+Android is up: 45 checks under HVF. Its picture showed the setup steps'
+panel showing through under the sheet, now drawn only after Set Up; a
+draw condition, not run again under the suite.
+
+The gate for it: 200 suites in 1148 s, three failing there: `x86-dock-2`
+(hung, stopped at 532 s), `x86-film-load` (the sound dry once) and
+`x86-display-4` (no replicant green found). None reaches what changed;
+the three passed alone together in 188 s.

@@ -12,6 +12,7 @@
 --   android.apps()          { { package, name, icon }, ... }
 --   android.peek(path)      an APK's name, version, icon and whether it runs
 --   android.room()          Android's disk: bytes used and whole, or nil
+--   android.free()          bytes free on the drive its disk goes on, or nil
 --   android.launchers(program)  a launcher per application, kept in step
 --   android.hand_over(path)  an APK handed to the window already open
 --   android.handed()         the APKs handed over since last asked
@@ -131,6 +132,15 @@ function android.room()
 
   if not used then return nil end
   return tonumber(used) * 1024, tonumber(all) * 1024
+end
+
+-- The bytes free on the drive Android's disk is made on, from its disk
+-- server's superblock, or nil where the drive does not say.
+function android.free()
+  local sb = fs.read((android.DISK:match("^(/[^/]+)") or "/Home") .. "/.super")
+
+  if type(sb) ~= "table" or not sb.free_blocks or not sb.block_size then return nil end
+  return sb.free_blocks * sb.block_size
 end
 
 -- The applications Android has a launcher for, as the agent last listed

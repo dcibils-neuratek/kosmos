@@ -19,7 +19,7 @@
 --   android --install PATH   the same
 --   android --open PACKAGE   that application in front once Android is up
 --   android --tell           and say what it does, for a test to see
---   android --processors N, --memory MB, --repo URL, --app COMMAND
+--   android --processors N, --memory MB, --disk MB, --repo URL, --app COMMAND
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local pk = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
@@ -29,7 +29,7 @@ local panel = use("/Kosmos/Libraries/panel.lua")
 local android = use("/Kosmos/Libraries/android.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local startup = use("/Kosmos/Libraries/startup.lua")
-local opts = use("/Kosmos/Libraries/prefs.lua").open("android", { memory = 3072 })
+local opts = use("/Kosmos/Libraries/prefs.lua").open("android", { memory = 3072, source = "fdroid" })
 local clock = use("/Kosmos/Libraries/clock.lua")
 local sandboxscreen = use("/Kosmos/Libraries/sandboxscreen.lua")
 local sandboxsetup = use("/Kosmos/Libraries/sandboxsetup.lua")
@@ -112,10 +112,10 @@ local screen = sandboxscreen.new{ w = SW, h = SH, top = L.head, most_w = MOST_W,
 files.make_folder(android.CONTROL)
 
 local state = "Starting"
-local draw_all, draw_sheet
+local draw_all, draw_sheet, choosing
 
 local life = sandboxsetup.new{
-  name = "android", title = "Android", disk = android.DISK, disk_mb = 2048,
+  name = "android", title = "Android", disk = android.DISK, disk_mb = 16384,
   image = "/Home/Sandboxes/Images/alpine",
   memory = math.tointeger(tonumber(option("memory") or "")) or math.tointeger(opts.memory) or 3072,
   processors = math.tointeger(tonumber(option("processors") or "")) or 1,
@@ -197,7 +197,7 @@ function draw_all()
   surface:fill(0, L.head, W, H - L.head, 0xff101114)
   screen:blit(surface)
 
-  if life:setting_up() then life:panel(surface, 0, L.head, W, H - L.head) end
+  if life:setting_up() and not choosing then life:panel(surface, 0, L.head, W, H - L.head) end
   draw_sheet(surface)
 
   return win:commit{ x = 0, y = 0, w = W, h = H }
@@ -230,7 +230,8 @@ local function install(path)
   end
 
   asked[n] = name
-  notify.post{ title = "Installing " .. name, body = "Android installs it in a few seconds." }
+  notify.post{ title = "Installing " .. (name == "fdroid.apk" and "F-Droid" or name),
+               body = "Android installs it in a few seconds." }
   tell("installing " .. name)
   return true
 end
@@ -243,7 +244,11 @@ local function answers()
     if said then
       asked[n] = nil
 
-      if said == "ok" then
+      if said == "ok" and name == "fdroid.apk" then
+        opts:set("fdroid", true)
+        notify.post{ title = "F-Droid installed", body = "Android's applications can be found and installed from it." }
+        tell("installed " .. name)
+      elseif said == "ok" then
         notify.post{ title = name .. " installed", body = "It is in Android's applications." }
         tell("installed " .. name)
       else
@@ -270,6 +275,9 @@ life.on_line = function(line)
     up = true
     say("Running")
     if OPEN then android.open(OPEN) end
+    -- F-Droid, carried beside Android's images, installed once: removed
+    -- after that, it stays removed.
+    if not opts.fdroid and fs.getattr(FOLDER .. "/fdroid.apk") then install(FOLDER .. "/fdroid.apk") end
     for _, path in ipairs(waiting) do install(path) end
     waiting = {}
   end
@@ -317,11 +325,12 @@ local function rows_shown()
   return math.max(1, math.min(#sheet.apps, (H - L.head - 200) // ROW))
 end
 
-local draw_confirm, draw_settings
+local draw_confirm, draw_settings, draw_setup
 
 function draw_sheet(s)
   if confirm then return draw_confirm(s) end
   if settings then return draw_settings(s) end
+  if choosing then return draw_setup(s) end
   if not sheet then return end
 
   local theme = ui.theme
@@ -555,6 +564,108 @@ local function confirm_event(ev)
 end
 
 --------------------------------------------------------------------------
+-- **Setting it up, the first time** (`docs/androidapp.html` 2): where its
+-- applications come from and how much room it gets, then Set Up. Nothing
+-- is made until Set Up is pressed. `--disk MB` sets the room instead.
+--------------------------------------------------------------------------
+
+local ROOMS = { 16, 32, 64 }
+local DISK_MB = math.tointeger(tonumber(option("disk") or ""))
+local GAPPS = fs.getattr(FOLDER .. "/gapps") ~= nil
+
+choosing = life.stage == "disk" and not fs.getattr(android.DISK) and { room = 1 } or nil
+
+-- The room chosen, in MB.
+local function room_mb()
+  return DISK_MB or ROOMS[choosing.room] * 1024
+end
+
+function draw_setup(s)
+  local theme = ui.theme
+  local cw, ch = math.min(520, W - 40), 292
+  local cx, cy = (W - cw) // 2, L.head + 20
+  local lx, vx = cx + 22, cx + 170
+  local drive = android.DISK:match("^(/[^/]+)") or "/Home"
+  local free = android.free()
+  local fits = not free or free >= room_mb() * 1024 * 1024
+
+  s:fill_round(0, L.head, W, H - L.head, (0x48 << 24) | (theme.text & 0xffffff), 1)
+  s:fill_round(cx, cy, cw, ch, theme.window, theme.radius.window)
+  s:frame_round(cx, cy, cw, ch, theme.line_soft, theme.radius.window)
+  s:text(lx, cy + 16, "Set Up Android", theme.text, nil, "title")
+  s:text(lx, cy + 48, ui.fitted("Android runs in a sandbox of its own, on a disk in " .. drive .. ".",
+                                cw - 44, "ui"), theme.text_dim, nil, "ui")
+
+  local from = { x = vx, y = cy + 82, w = cw - 192, chosen = opts.source == "play" and GAPPS and 2 or 1,
+                 items = { { text = "F-Droid" }, { text = "F-Droid and Google Play" } } }
+
+  s:text(lx, from.y + 6, "Applications from", theme.text, nil, "ui")
+  pk.segments(s, from)
+  if not GAPPS then
+    s:text(vx, from.y + 34, ui.fitted("Google Play's images are not in this package.", cw - 192, "ui"),
+           theme.text_dim, nil, "ui")
+  end
+
+  local room = { x = vx, y = cy + 146, w = 210, chosen = choosing.room,
+                 items = { { text = "16 GB" }, { text = "32 GB" }, { text = "64 GB" } } }
+  local said = "Taken from " .. drive .. " when it is made."
+
+  if free then said = said .. " " .. files.size(free) .. " free." end
+  if DISK_MB then said = ("%d MB, as asked."):format(DISK_MB) end
+  s:text(lx, room.y + 6, "Room", theme.text, nil, "ui")
+  pk.segments(s, room)
+  s:text(vx, room.y + 34, ui.fitted(fits and said or ("Not enough room on " .. drive .. ": "
+                                                      .. files.size(free or 0) .. " free."), cw - 192, "ui"),
+         fits and theme.text_dim or theme.bad, nil, "ui")
+
+  local go = { text = "Set Up", go = true, disabled = not fits, y = cy + ch - 46, h = 30 }
+  local no = { text = "Cancel", y = go.y, h = 30 }
+
+  go.w, no.w = pk.button_width(go.text), pk.button_width(no.text)
+  go.x = cx + cw - 22 - go.w
+  no.x = go.x - 10 - no.w
+  s:fill(cx, cy + ch - 62, cw, 1, theme.line_soft)
+  pk.button(s, no)
+  pk.button(s, go)
+  choosing.from, choosing.rooms, choosing.go, choosing.no = from, room, go, no
+
+  if TELL and not choosing.told then
+    choosing.told = true
+    tell(("setup sheet %d MB fits %s; Set Up at %d,%d; Cancel at %d,%d"):format(
+         room_mb(), fits and "yes" or "no", win.origin_x + go.x + go.w // 2, win.origin_y + go.y + 15,
+         win.origin_x + no.x + no.w // 2, win.origin_y + no.y + 15))
+  end
+end
+
+-- An event while it asks: a choice, Set Up, Cancel or Escape.
+local function setup_event(ev)
+  if ev.type == "rawkey" and ev.code == KEY_ESC and ev.down then
+    win:close()
+  elseif ev.type == "mouse" and ev.action == "press" and not ev.menu then
+    local from = pk.segment_at(choosing.from, ev.x, ev.y)
+    local room = pk.segment_at(choosing.rooms, ev.x, ev.y)
+
+    if from then
+      if from == 1 or GAPPS then opts:set("source", from == 2 and "play" or "fdroid") end
+    elseif room then
+      choosing.room = room
+    elseif not choosing.go.disabled and pk.inside(choosing.go, ev.x, ev.y) then
+      life:resize(room_mb())
+      choosing = nil
+      tell("set up chosen")
+      life:begin()
+      say("Setting up Android")
+    elseif pk.inside(choosing.no, ev.x, ev.y) then
+      return win:close()
+    else
+      return
+    end
+
+    draw_all()
+  end
+end
+
+--------------------------------------------------------------------------
 -- **Android Settings** (`docs/androidapp.html` 6): its memory, used from
 -- the next start, whether it starts with Kosmos, and its disk.
 --------------------------------------------------------------------------
@@ -770,13 +881,17 @@ end
 -- Started, and the window's loop.
 --------------------------------------------------------------------------
 
-if not draw_all() then return end
-
-do
+if choosing then
+  state = "Not set up"
+elseif not draw_all() then
+  return
+else
   local began = life:begin()
 
   if began == "setup" then say("Setting up Android") elseif began then say("Starting") end
 end
+
+draw_all()
 
 wmproto.track(win.handle, true)
 
@@ -789,7 +904,7 @@ local HZ = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
 local looked, handed_at = 0, 0
 
 while win.running do
-  life:tick()
+  if not choosing then life:tick() end
   if sys.ticks() - handed_at > HZ then
     handed_at = sys.ticks()
     for _, path in ipairs(android.handed()) do offer(path) end
@@ -801,7 +916,7 @@ while win.running do
   screen:tick()
   if sheet then
     if next(sheet.busy) then removals() end
-  elseif not confirm and not settings then
+  elseif not confirm and not settings and not choosing then
     screen:show(win, draw_all)
   end
   if next(asked) then answers() end
@@ -817,6 +932,8 @@ while win.running do
       confirm_event(ev)
     elseif settings and ev.type ~= "close" and ev.type ~= "resize" and ev.type ~= "drop" then
       settings_event(ev)
+    elseif choosing and ev.type ~= "close" and ev.type ~= "resize" and ev.type ~= "drop" then
+      setup_event(ev)
     elseif sheet and ev.type ~= "close" and ev.type ~= "resize" then
       sheet_event(ev)
     elseif ev.type == "close" then

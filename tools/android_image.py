@@ -38,6 +38,11 @@ never copied onto the guest's disk.
 
 VANILLA, without Google's applications: F-Droid first, as Diego decided
 (D4). A GApps build is the same tool with another pin.
+
+F-Droid's own APK goes beside them as `fdroid.apk`, which the window
+installs the first time Android is up (`docs/androidapp.md` A8 g): F-Droid
+2.0.3, version code 2000053, from f-droid.org's repository, its size and
+SHA-256 as the repository's index gave them on 13 December 2026.
 """
 
 import hashlib
@@ -68,6 +73,15 @@ IMAGES = {"aarch64": (
      189818691, "91663c337013145208b6c533d7e1fa2a915a9864ddc8fc56966f40cd759648ac",
      "vendor.img", 562388992),
 )}
+
+
+# (the file under F_DROID, its size and SHA-256, its name in the folder)
+APKS = (
+    ("org.fdroid.fdroid_2000053.apk", 12774751,
+     "dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959", "fdroid.apk"),
+)
+F_DROID = "https://f-droid.org/repo/"
+APK_DOWNLOADS = os.path.join(ROOT, "build", "downloads", "apk")
 
 
 def sha256(path):
@@ -142,6 +156,25 @@ def main(argv):
 
         print("android_image: %s, %d bytes, from %s" % (member, image_size, os.path.basename(where)),
               file=sys.stderr)
+
+    for name, size, sha, member in APKS:
+        path = os.path.join(APK_DOWNLOADS, name)
+
+        if not os.path.exists(path):
+            os.makedirs(APK_DOWNLOADS, exist_ok=True)
+            print("android_image: fetching %s, %d MB" % (name, size // 1000000), file=sys.stderr, flush=True)
+            urllib.request.urlretrieve(F_DROID + name, path + ".part")
+            os.replace(path + ".part", path)
+
+        if os.path.getsize(path) != size or sha256(path) != sha:
+            raise SystemExit("android_image: %s is not the file F-Droid published (sha256 %s)"
+                             % (path, sha256(path)))
+
+        to = os.path.join(folder, member)
+
+        if os.path.exists(to):
+            os.remove(to)
+        shutil.copyfile(path, to)
 
     print(folder)
     return 0

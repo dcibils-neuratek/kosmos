@@ -31,6 +31,7 @@ screen region the Linux window shows. Held to:
   * **the header's tools**: Escape is Back from Settings; Home clicked
     brings the launcher back in front, and Recent Applications clicked
     changes Android's screen;
+  * **The setup sheet**, Set Up pressed, and F-Droid installed once.
   * **An APK handed over** by a second copy of the window, through the
     control folder: asked about after the first, and cancelled.
   * **A launcher per application**: Notes's written once installed, the
@@ -492,6 +493,12 @@ def main():
                                                          + r"[^\n]*", guest.seen[at:])))
             check(re.search(r"android: installing " + re.escape(name), guest.seen[at:]) is not None,
                   "the window never copied the APK into Downloads")
+
+        # F-Droid, carried in the package, installed the first time.
+        if took is not None:
+            check(A.until(guest, r"android: installed fdroid\.apk", at, 300) is not None,
+                  "F-Droid was not installed the first time Android was up: %r"
+                  % re.findall(r"android: [^\r\n]*fdroid[^\r\n]*", guest.seen[at:]))
 
         # The agent: the request answered, and the applications listed
         # before and after the APK.

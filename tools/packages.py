@@ -296,7 +296,7 @@ def main():
     subprocess.run([sys.executable, os.path.join(tools, "android_image.py"), "--arch", "x86_64",
                     android], check=True, stdout=subprocess.DEVNULL)
     apps[("Android", I.APPS + "/Android")] += [(os.path.join(android, f), f)
-                                              for f in ("system.img", "vendor.img")]
+                                              for f in ("system.img", "vendor.img", "fdroid.apk")]
 
     for folder, into in sorted(apps):
         made.append(make(app_facts(folder, into), folder, apps[(folder, into)]))

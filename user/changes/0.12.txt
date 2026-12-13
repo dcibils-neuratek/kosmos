@@ -1,3 +1,7 @@
+0.12.369  13 December 2026
+Android on Kosmos: setting it up, and F-Droid
+    The first time Android on Kosmos opens, it asks how much room Android gets, 16, 32 or 64 GB, and where its applications come from, and makes nothing until you press Set Up. F-Droid comes with it and is installed the first time Android starts; remove it and it stays removed.
+
 0.12.368  13 December 2026
 Android on Kosmos: its applications in the menu, and APKs from Tracker
     Every Android application has a launcher in an Android section of the Deskbar's menu and the launcher pad, with its own icon; opening one brings it to the front of Android on Kosmos, starting Android first if it isn't running. An APK opened in Tracker is an Android application, and opening it asks to install it.

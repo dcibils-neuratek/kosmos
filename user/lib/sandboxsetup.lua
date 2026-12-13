@@ -59,6 +59,12 @@ function sandboxsetup.new(o)
   return self
 end
 
+-- Its disk's size in MB, chosen before the disk is made.
+function Life:resize(mb)
+  self.disk_mb = mb
+  self.steps[1].detail = ("Reserving %d MB on %s"):format(mb, self.disk:match("^(/[^/]+)") or self.disk)
+end
+
 -- Says `text` as `NAME: text` when it was asked to tell.
 function Life:note(text)
   if self.tell then print(self.name .. ": " .. text) end

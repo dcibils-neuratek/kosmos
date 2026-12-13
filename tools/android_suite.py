@@ -200,14 +200,34 @@ def open_android(guest, port, app, screen, processors=1, more=""):
 
     at = len(guest.seen)
     # The Android application, its options given first so they win.
-    guest.type('wm android:--tell %s --processors %d --app "%s" --repo http://10.0.2.2:%d/v3.24 %s'
-               % (screen, processors, app, port, more))
+    guest.type('wm android:--tell %s --processors %d --disk %d --app "%s" --repo http://10.0.2.2:%d/v3.24 %s'
+               % (screen, processors, DISK_MB, app, port, more))
     return at
 
 
+def press(guest, x, y):
+    """A click at a place on the screen."""
+    w, h, _ = R.pixel_reader(guest.screendump())
+    guest.mouse_to(*R._to_tablet(x, y, w, h))
+    time.sleep(0.5)
+    guest.mouse_button(True)
+    time.sleep(0.1)
+    guest.mouse_button(False)
+
+
 def set_up(guest, at, check, app):
-    """The window's first run, said as it goes: its disk made, Alpine and
-    Waydroid installed, and Linux booted from the disk into `cage`."""
+    """The window's first run, said as it goes: the setup sheet's Set Up
+    pressed, its disk made, Alpine and Waydroid installed, and Linux booted
+    from the disk into `cage`."""
+    sheet = until(guest, r"android: setup sheet (\d+) MB fits (\w+); Set Up at (\d+),(\d+)", at, 300)
+    check(sheet is not None and sheet.group(1) == str(DISK_MB) and sheet.group(2) == "yes",
+          "the setup sheet did not ask, at %d MB: %r" % (DISK_MB, sheet.group(0) if sheet else guest.seen[-800:]))
+    if sheet:
+        time.sleep(2)
+        with open(os.path.join(logs(), "android-setup-sheet.ppm"), "wb") as f:
+            f.write(guest.screendump())
+        press(guest, int(sheet.group(3)), int(sheet.group(4)))
+        check(until(guest, r"android: set up chosen", at, 60) is not None, "Set Up was not taken")
     check(until(guest, r"android: Creating disk, %d of %d MB" % (DISK_MB, DISK_MB), at, 1200)
           is not None, "the window did not make Android's disk: %r" % guest.seen[-800:])
     check(until(guest, r"android: set up", at, 3600) is not None,
