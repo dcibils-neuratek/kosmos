@@ -25,8 +25,7 @@ and installed once. `run_android_window.py`, 45 checks under
 **Diego, 13 December**: when A8 is done, push (`make prepush` first), and
 asked how hard Proton games would be: answered, nothing agreed (Wine
 first as agreed 12 December, then Proton on lavapipe, Venus last).
-**Diego's to decide**: commit 0.12.328 names his network, before the push
-makes it public; Google Play at setup, which needs a package with
+**Diego's to decide**: Google Play at setup, which needs a package with
 LineageOS's GApps images (about 1 GB); A6, sound; A4 on the M700 when he
 has it. **Next**: the push, then Release 1 - the clipboard's C3b and C4,
 K4, time T2-T5.
