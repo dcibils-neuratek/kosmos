@@ -373,6 +373,47 @@ the M700 (A4 answers it, cheaply); whether venus can be made to run on
 Kosmos's `anv` (A9, expensive to answer); Play Integrity, which cannot be
 answered and should be expected to fail.
 
+## The Android package (12 December 2026)
+
+Diego, 12 December 2026: "I want the entire Android on kosmos to be an
+installable optional package in kosmos". So Android is one package,
+`android`, made by `tools/packages.py` from `user/installed/Android/`:
+
+- **What it holds:** the Android application, `android.lua`, and
+  LineageOS 20's `system.img` and `vendor.img`, in `/Home/Apps/Android`.
+  It depends on `alpine`, the sandbox image Android boots in.
+- **What the application does:** it opens the Linux window with Android's
+  settings: Waydroid in `cage` at 1280x800, 3 GB, the pointer as a
+  finger, and Android's own disk, `/Home/Sandboxes/android.img`. Options
+  given to it reach the window first, so a suite can name a local
+  repository.
+- **How Linux finds the images:** the window's `--android FOLDER` shares the
+  package's folder with the guest as `/kosmos/android`. The session points
+  Waydroid at it, and at `/kosmos/image/android` only when the package's
+  folder is not there.
+- **Optional:** `tools/installed.py` keeps it off disks and sticks
+  (`OPTIONAL`). It is on a machine when someone installs it, and removing
+  it removes all of Android but its disk.
+- **The suites** install it the way the package does and open the Android
+  application, so the path they prove is the one a person takes.
+
+**The scroll wheel** (0.12.359). Android's pointer is a touchscreen,
+which has no wheel, and a second device would not help: Android counts a
+device with only a wheel as nothing, and a whole mouse scrolls where its
+own pointer is, not where the wheel turned. So the Linux window makes each
+notch a finger: pressed where the pointer is, moved 96 pixels over six of
+its passes, held still a tenth of a second and lifted. Android's velocity
+tracker takes a finger that stopped for more than 40 ms as still, so the
+list scrolls by the drag and does not fling. A turn toward the person moves
+the finger up and the list down, as a wheel does; more notches during a
+drag lengthen it. `run_android_window.py` turns three notches over Settings
+and measures 182 pixels, and the list at rest.
+
+Still outside the package: Waydroid's Alpine packages, which the first
+start installs from Alpine's servers, as the Linux window's own do. The
+Android application as drawn (`docs/androidapp.md`, AA1-AA5) replaces the
+small one inside the same package.
+
 ## A1-A3, written (29 November 2026)
 
 **A1 runs in the gate since 0.12.161** (`arm-sandbox-androidbinder`,

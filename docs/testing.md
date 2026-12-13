@@ -51044,3 +51044,48 @@ Android boot under TCG on four processors will say whether it is this
 platform or Kosmos.
 
 Run: the gate, 231 suites in 1217 s; `x86-display-2` failed there and passed alone, 59 checks, and `x86-usb-3`, starved, passed again on its own.
+
+## 18.1256 Android for a PC, built (0.12.358)
+
+The x86-64 kernel for A4 (`tools/linuxkernel.py --arch x86_64`) filled this
+Mac's disk on its first build: Alpine's configuration keeps DWARF5 debug
+information, about 20 GB across the modules. `CONFIG_DEBUG_INFO_NONE` is now
+among the x86-64 extras, and an extra written `=n` is turned off and checked
+off. `tools/packages.py` then built 17 packages in 4:03, Alpine and Android
+for a PC among them. The M700 was not reachable, so A4's measurement waits.
+
+Run: the gate, 193 suites in 991 s; `x86-netsettings` failed there (E4) and
+passed alone, 18 checks.
+
+## 18.1257 Android, one package, and the mouse wheel (0.12.359)
+
+**The package.** `user/installed/Android/android.lua` opens the Linux
+window with Android's settings and `--android /Home/Apps/Android`, which
+the window shares with the guest as `/kosmos/android`. `packages.py` puts
+the system and vendor images beside it, and `installed.py` leaves it off
+disks (`OPTIONAL`). Both Android suites now install it the way the package
+does and open the Android application: `run_android_boot.py`, 10 of 10
+under `KOSMOS_HVF=1`, Waydroid pointed at `/kosmos/android` and LineageOS
+booted in 165 s.
+
+**The wheel.** Android's pointer is a touchscreen, so the window makes each
+notch a drag of 96 pixels over six passes, held still 100 ms before the
+finger lifts. The first try at the check compared two pictures five seconds
+apart and failed with 1564 points changed: software drawing on one
+processor was still settling 15 s after the scroll. The check now waits
+for two equal pictures, up to 90 s, and measures the shift that lines up
+the rows with something drawn in them: 182 pixels for three notches,
+inside 32 to half the picture, so it scrolled and did not fling. On the
+two saved pictures the same measure reads 182 offline.
+
+A first run found no Settings icon on this launcher, so the click opened
+Contacts and the wheel was never tried. The guest's watcher now opens the
+package named in `.kosmos-android-open` whenever the file appears, and
+removes it, so the suite has Settings opened first, turns the wheel,
+presses Back and clicks the launcher. Typing a request at the Kosmos
+prompt does not work in these suites: `wm` holds the serial console.
+
+`run_android_window.py`: 16 of 16 under `KOSMOS_HVF=1`.
+
+Run: the gate, 197 suites in 954 s; `x86-film-load` failed there and passed
+alone, 10 checks.

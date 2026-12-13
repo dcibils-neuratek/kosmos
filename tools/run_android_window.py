@@ -11,13 +11,17 @@ screen region the Linux window shows. Held to:
   * **the launcher's pixels in the window**: QEMU's own screen, read where
     the window says its picture is, drawn in many colours - Android's home
     screen, not cage's black or Linux's console;
-  * **a click opens an application**: the launcher's icons and where each
-    is, as Android itself reports them (uiautomator, through the guest's
-    watcher); one of them clicked with QEMU's tablet - through Kosmos's
-    pointer, the window started with `--pointer touch`, virtio-input as a
-    touchscreen, `cage` and Waydroid - and the activity in front changing
-    from the launcher to another package's;
-  * **the picture following it**: the window's picture changed after.
+  * **a click opens an application**, after Back from Settings: the
+    launcher's icons and where each is, as Android itself reports them
+    (uiautomator, through the guest's watcher); one of them clicked with
+    QEMU's tablet - through Kosmos's pointer, the window started with
+    `--pointer touch`, virtio-input as a touchscreen, `cage` and Waydroid -
+    and the activity in front changing from the launcher to another
+    package's;
+  * **the picture following it**: the window's picture changed after;
+  * **the wheel scrolls**: Settings, opened by name before the click, moved
+    by three notches of QEMU's wheel - the window's short drag of a finger
+    on a touchscreen - and still five seconds later, so it did not fling.
 
 **Long, and outside the gate**, like A2, and longer: Android draws its
 launcher in software after it boots, and uiautomator and dumpsys each take
@@ -48,7 +52,7 @@ PREFERRED = ("Settings", "Files", "Clock", "Calculator", "Gallery", "Contacts", 
 
 def main():
     image = sys.argv[1]
-    disk, repo = A.prepare("android-window", tell=True)
+    disk, repo = A.prepare("android-window", tell=True, open_package="com.android.settings")
     httpd = A.serve(repo)
     guest = A.machine(image, disk)
     failed, checks = [], 0
@@ -62,6 +66,11 @@ def main():
     def colours(px, py, pw, ph):
         width, height, pixel = R.pixel_reader(guest.screendump())
         return {pixel(x, y) for y in range(py, py + ph, 8) for x in range(px, px + pw, 8)}
+
+    # Each row of the picture, sampled every eighth pixel across.
+    def strips(px, py, pw, ph):
+        width, height, pixel = R.pixel_reader(guest.screendump())
+        return [tuple(pixel(x, y) for x in range(px, px + pw, 8)) for y in range(py, py + ph)]
 
     # With KOSMOS_SHOTS set, the screen is saved there each time Android
     # says a different application is in front.
@@ -119,12 +128,72 @@ def main():
                                guest.seen[at:].replace("\r", ""))
             check(icons, "Android reported no icons on its launcher: %r"
                   % (listed.group(0) if listed else guest.seen[-800:]))
-            launcher = A.until(guest, r"kosmos-android: front (\S+)", at, 600)
-            check(launcher is not None, "Android never said what is in front: %r" % guest.seen[-800:])
+
+            # The wheel over Settings, which the session opens first: three
+            # notches toward the person scroll it, and once the finger lifts
+            # it stays where it stopped - a short drag held still, not a
+            # fling. The status bar is left out, since its clock can change.
+            settings = A.until(guest, r"kosmos-android: front com\.android\.settings", at, 600)
+            check(settings is not None, "Settings did not open by name: %r" % fronts(at)[-3:])
+
+            if settings:
+                time.sleep(30)
+                width, height, _ = R.pixel_reader(guest.screendump())
+                gy, gh = py + ph // 10, ph - ph // 10
+                top = strips(px, gy, pw, gh)
+
+                with open(os.path.join(A.logs(), "arm-android-window-settings.ppm"), "wb") as f:
+                    f.write(guest.screendump())
+
+                guest.mouse_to(*R._to_tablet(px + pw // 2, py + ph // 2, width, height))
+                time.sleep(0.5)
+
+                for _ in range(3):
+                    guest.mouse_button(True, "wheel-down")
+                    time.sleep(0.05)
+                    guest.mouse_button(False, "wheel-down")
+                    time.sleep(0.1)
+
+                # Still: two pictures five seconds apart the same.
+                scrolled, still = strips(px, gy, pw, gh), False
+                end = time.monotonic() + 90
+
+                while time.monotonic() < end and not still:
+                    time.sleep(5)
+                    now = strips(px, gy, pw, gh)
+                    still, scrolled = now == scrolled, now
+
+                check(still, "Settings did not come to rest after the wheel")
+
+                # How far it moved: the shift that lines most of the first
+                # picture's rows up with the last's. A row of one colour
+                # lines up anywhere, so only rows with something drawn count.
+                drawn = [r for r in range(gh) if len(set(top[r])) > 1]
+
+                def matching(d):
+                    return sum(1 for r in drawn if r >= d and top[r] == scrolled[r - d])
+
+                shift = max(range(gh // 2 + 32), key=matching)
+                check(32 <= shift <= gh // 2,
+                      "three notches of the wheel moved Settings %d pixels, not 32 to %d: "
+                      "not scrolled, or flung" % (shift, gh // 2))
+                print("android-window: three notches scrolled Settings %d pixels" % shift, flush=True)
+
+                with open(os.path.join(A.logs(), "arm-android-window-wheel.ppm"), "wb") as f:
+                    f.write(guest.screendump())
+
+                # Back to the launcher for the click.
+                mark = len(guest.seen)
+                guest.sendkey("esc")
+                A.until(guest, r"kosmos-android: front (?!com\.android\.settings)\S+", mark, 120)
+
+            fronted = re.findall(r"kosmos-android: front (\S+)", guest.seen[at:].replace("\r", ""))
+            launcher = next((f for f in reversed(fronted) if "launcher" in f), None)
+            check(launcher is not None, "Android never said its launcher is in front: %r" % fronted[-3:])
 
             if icons and size and launcher:
                 aw, ah = int(size.group(1)), int(size.group(2))
-                home = launcher.group(1).split("/")[0]
+                home = launcher.split("/")[0]
                 pick = next((i for i in icons if i[4].strip() in PREFERRED), icons[0])
                 l, t, r, b = (int(v) for v in pick[:4])
                 x, y = px + (l + r) // 2 * pw // aw, py + (t + b) // 2 * ph // ah
@@ -188,7 +257,8 @@ def main():
 
     print("PASS: %d checks on Android's screen in a Kosmos window (LineageOS 20 by Waydroid in "
           "cage, drawn by SwiftShader into the Linux window; an icon clicked through Kosmos's "
-          "pointer and virtio-input, and its application in front)" % checks)
+          "pointer and virtio-input, and its application in front; the wheel over Settings "
+          "scrolling it without a fling)" % checks)
     return 0
 
 

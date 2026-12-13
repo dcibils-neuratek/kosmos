@@ -36,6 +36,7 @@
 --   linux --packages "..." what the first run installs
 --   linux --repo URL       the Alpine repository it installs from
 --   linux --disk PATH      its disk (`/Sandboxes/linux.img`), --disk-mb N
+--   linux --android PATH   Android's images in that folder (`docs/android.md`)
 --   linux --console        Linux's console on its screen, no disk (L2, L3)
 --   linux --tell           and say what it does, for a test to see
 
@@ -85,6 +86,8 @@ local PACKAGES = option("packages")
 local REPO = option("repo") or "http://dl-cdn.alpinelinux.org/alpine/v3.24"
 local DISK_MB = math.tointeger(tonumber(option("disk-mb") or "")) or 4096
 local IMAGE = "/Home/Sandboxes/Images/alpine"
+-- The Android package's folder, shared with Linux as `/kosmos/android`.
+local ANDROID = option("android")
 
 -- Its disk: in `/Sandboxes`, its own drive, where the machine has one.
 local DISK = option("disk")
@@ -283,6 +286,7 @@ local function start(how)
     s.network = "outgoing"
     s.disk = DISK
     s.folders = { IMAGE .. ":/kosmos/image:ro" }
+    if ANDROID then s.folders[#s.folders + 1] = ANDROID .. ":/kosmos/android:ro" end
 
     -- Kosmos's Downloads as Linux's own, read and write: what the browser
     -- saves is where Kosmos keeps what it saves (`docs/linux.md`).
@@ -465,6 +469,54 @@ local REPORT = "/Temporary/linux-disk.txt"
 local launched, make_disk_at = false, nil
 local hz = (sys.info() or {}).counter_hz or 62500000
 
+-- **The wheel as a finger** (`docs/android.md`): a touchscreen has no
+-- wheel, so a notch is a drag of NOTCH pixels over a few passes, held still
+-- before the finger lifts so Android scrolls without a fling.
+local NOTCH, STEP, STILL = 96, 16, hz // 10
+local swipe                                -- { x, y, left, at, still }
+
+local function lift()
+  push(TABLET, EV_KEY, BTN_TOUCH, 0)
+  push(TABLET, EV_SYN, 0, 0)
+  swipe = nil
+end
+
+local function wheel(x, y, n)
+  if not swipe then
+    if not point(x, y) then return end
+    push(TABLET, EV_KEY, BTN_TOUCH, 1)
+    push(TABLET, EV_SYN, 0, 0)
+    swipe = { x = x, y = y, left = 0, at = 0 }
+  end
+
+  -- A turn away from the person moves the finger down, which scrolls up.
+  swipe.left, swipe.still = swipe.left + n * NOTCH, nil
+end
+
+-- A step of the drag every sixtieth of a second, then the finger lifted.
+local function swiping()
+  local t = sys.ticks()
+
+  if not swipe or t - swipe.at < hz // 60 then return end
+  swipe.at = t
+
+  if swipe.left ~= 0 then
+    local d = math.max(-STEP, math.min(STEP, swipe.left))
+
+    swipe.left = swipe.left - d
+    if point(swipe.x, swipe.y + d) then
+      swipe.y = swipe.y + d
+      push(TABLET, EV_SYN, 0, 0)
+    else
+      swipe.left = 0
+    end
+  elseif not swipe.still then
+    swipe.still = t
+  elseif t - swipe.still >= STILL then
+    lift()
+  end
+end
+
 local function make_disk()
   if not launched then
     launched = true
@@ -603,6 +655,7 @@ while win.running do
   -- time, since a commit flips two surfaces and each must catch up.
   local now = id and frames() or last
 
+  swiping()
   drain()
 
   -- The meter: every frame Linux hands over counted as it is seen, drawn
@@ -748,6 +801,8 @@ while win.running do
       win:take_hold(ev.x, ev.y)
     elseif ev.type == "mouse" and not ev.menu and TOUCH then
       -- A left press is a finger down, a move while it is held a drag.
+      if ev.action == "press" and swipe then lift() end
+
       if ev.action == "press" and (ev.button or "left") == "left" and point(ev.x or 0, ev.y or 0) then
         touching = true
         push(TABLET, EV_KEY, BTN_TOUCH, 1)
@@ -766,6 +821,8 @@ while win.running do
              ev.action == "press" and 1 or 0)
       end
       push(TABLET, EV_SYN, 0, 0)
+    elseif ev.type == "wheel" and TOUCH then
+      if not touching then wheel(ev.x or 0, ev.y or 0, ev.n or 0) end
     elseif ev.type == "wheel" and point(ev.x or 0, ev.y or 0) then
       push(TABLET, EV_REL, 8, ev.n or 0)
       push(TABLET, EV_SYN, 0, 0)

@@ -70,6 +70,11 @@ disagree. A package's dependencies are one new header word, `-- kosmos:
 depends quake`. The developer files, which have no header, have their facts
 in `packages.py`.
 
+**Some applications are only a package.** Android carries 1.8 GB of
+images, more than a stick's `/Home` has room for, so `tools/installed.py`
+leaves it off disks and sticks (`OPTIONAL`) and `packages.py` packages it
+with its images (`docs/android.md`, *The Android package*).
+
 **The server's index** is every manifest's facts but its files, a package a
 paragraph, as APT's Packages file is - so the list costs one small request,
 and a package's files are read from its own manifest once it is chosen.

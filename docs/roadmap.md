@@ -14063,11 +14063,11 @@ hook-up lands:
   devices, and Waydroid's x86_64 images - booted under QEMU's x86 and then
   on the M700, ahead of the scroll wheel, dropping an APK and A8. The
   kernel and the `alpine` and `android` packages for a PC are built
-  (0.12.358); the run on the M700 waits for the machine. Left:
-  the scroll wheel, which a touchscreen does not carry. Sent as a short
-  drag it would fling, since the ring delivers every step at once; it
-  wants the drag spread over the window's passes, or a pointer device
-  beside the touchscreen for the wheel alone.
+  (0.12.358); the run on the M700 waits for the machine. **The scroll
+  wheel, built 0.12.359**: a touchscreen carries none, so the window makes
+  each notch a drag of 96 pixels over six of its passes, held still a
+  tenth of a second before the finger lifts, and Android scrolls without
+  a fling - three notches move Settings 182 pixels (`run_android_window.py`).
 - **`x86-netsettings` fails under a busy gate** (0.12.358): E4, the
   adapter's choice of DHCP not kept, then 18 of 18 alone. Find what it
   waits on by time.

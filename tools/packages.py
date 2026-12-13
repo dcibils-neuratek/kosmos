@@ -57,15 +57,6 @@ ALPINE = {
     "icon": "sandboxes", "needs": "", "depends": "",
 }
 
-# **Android's two images** (`docs/android.md` A4): LineageOS 20's system and
-# vendor, in the Alpine image's `android/`, where the Linux window's
-# `--app` finds them.
-ANDROID = {
-    "name": "android", "title": "Android", "kind": "sandbox",
-    "about": "LineageOS 20's images for Android in the Linux sandbox, by Waydroid",
-    "icon": "sandboxes", "needs": "", "depends": "alpine",
-}
-
 DEVELOPER = {
     "name": "developer", "title": "Developer files", "kind": "developer",
     "about": "The runtime and headers New Project builds C programs with",
@@ -257,7 +248,7 @@ def main():
     media = []
     ntfs = []
 
-    for pair in I.pairs("x86_64", home):
+    for pair in I.pairs("x86_64", home, optional=True):
         here, guest = pair.split(":", 1)
 
         if guest.startswith(I.LLM + "/"):
@@ -297,6 +288,15 @@ def main():
                     apps.setdefault((folder, into + "/" + folder), []).append((here, inside))
 
     made = []
+    tools = os.path.join(ROOT, "tools")
+
+    # Android's images, in its application's folder (`docs/android.md`):
+    # LineageOS 20's system and vendor for a PC.
+    android = os.path.join(ROOT, "build", "sandboxes", "android-x86_64")
+    subprocess.run([sys.executable, os.path.join(tools, "android_image.py"), "--arch", "x86_64",
+                    android], check=True, stdout=subprocess.DEVNULL)
+    apps[("Android", I.APPS + "/Android")] += [(os.path.join(android, f), f)
+                                              for f in ("system.img", "vendor.img")]
 
     for folder, into in sorted(apps):
         made.append(make(app_facts(folder, into), folder, apps[(folder, into)]))
@@ -319,8 +319,6 @@ def main():
 
     # For a PC, as every package here is: the M700 runs it (`docs/sandboxes.md`
     # X3), on the kernel built here, which Android needs (`docs/android.md` A4).
-    tools = os.path.join(ROOT, "tools")
-
     if not os.path.exists(os.path.join(ROOT, "build", "linux", "x86_64", "Image")):
         subprocess.run([sys.executable, os.path.join(tools, "linuxkernel.py"), "--arch", "x86_64"],
                        check=True)
@@ -331,11 +329,6 @@ def main():
     made.append(make(dict(common, into="/Home/Sandboxes/Images/alpine", **ALPINE), "alpine",
                      [(os.path.join(alpine, f), f) for f in ("Image", "initramfs", "modloop")]))
 
-    android = os.path.join(ROOT, "build", "sandboxes", "android-x86_64")
-    subprocess.run([sys.executable, os.path.join(tools, "android_image.py"), "--arch", "x86_64",
-                    android], check=True, stdout=subprocess.DEVNULL)
-    made.append(make(dict(common, into="/Home/Sandboxes/Images/alpine/android", **ANDROID),
-                     "android", [(os.path.join(android, f), f) for f in ("system.img", "vendor.img")]))
 
     with open(os.path.join(OUT, "index.txt"), "w") as f:
         f.write("# The packages, a paragraph each; tools/packages.py.\n")

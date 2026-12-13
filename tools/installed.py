@@ -35,6 +35,11 @@ INSTALLED = os.path.join(ROOT, "user", "installed")
 # built for x86-64 alone while AArch64's suites wait (`CLAUDE.md`).
 ONLY = {"JetSki": "x86_64", "Quake3": "x86_64"}
 
+# Applications offered only as a package, never put on a disk or a stick:
+# Android's images alone are 1.8 GB (`docs/android.md`). `packages.py`
+# asks for them with `optional=True`.
+OPTIONAL = {"Android"}
+
 APPS = "/Home/Apps"
 
 # **Kosmos's own applications, on the disk** (Diego, 15 November 2026:
@@ -302,9 +307,10 @@ def images_of(program):
     return plain + gpus
 
 
-def pairs(arch, home, apps=None):
+def pairs(arch, home, apps=None, optional=False):
     """The pairs, with the images from `apps` - the lean userland's by
-    default; the gate's suites give the test userland's, which it builds."""
+    default; the gate's suites give the test userland's, which it builds.
+    The applications in OPTIONAL only with `optional`."""
     apps = apps or os.path.join(ROOT, "build", "user-x86_64" if arch == "x86_64" else "user",
                                 "apps")
     staged = os.path.join(ROOT, "build", "installed", arch)
@@ -318,6 +324,9 @@ def pairs(arch, home, apps=None):
             continue
 
         if ONLY.get(name, arch) != arch:
+            continue
+
+        if name in OPTIONAL and not optional:
             continue
 
         guest = (SYSTEM_APPS if name in SYSTEM else APPS) + "/" + name

@@ -1,3 +1,7 @@
+0.12.359  13 December 2026
+Android: one package, and the mouse wheel
+    Android is now an application of its own, installed as one package with its system images, and it is never put on a disk or a stick unless someone installs it. The mouse wheel scrolls Android's lists, by a short drag of a finger that stops without flinging.
+
 0.12.358  12 December 2026
 Packages: Android for a PC
     The package server now offers Android's system and vendor images for a PC, beside the Alpine image they run on, with a Linux kernel built for them.

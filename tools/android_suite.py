@@ -7,16 +7,14 @@ own disk - set up the first time, then booted from it into `cage`.
 
 **The image** is the one the Linux window starts, `Sandboxes/Images/alpine`,
 made with Alpine's `lts` kernel built here with `process_vm_readv` (`tools/alpine.py
---kernel kosmos`, `tools/linuxkernel.py`: binder, A1, and ART's null checks, D8)
-and carrying Android's images in `android/` (`tools/android_image.py`), which
-the session points Waydroid at. The Linux window names that image itself, so
-a suite gives it Android's under that name; Linux and Android side by side,
-on two images and two sandboxes, waits on the window learning `--image` and
-`--name` (`docs/android.md`, *For the main session*).
+--kernel kosmos`, `tools/linuxkernel.py`: binder, A1, and ART's null checks, D8).
+**Android** is its package as it installs: the Android application and its
+images (`tools/android_image.py`) in `/Home/Apps/Android`, which the window
+shares with Linux and the session points Waydroid at. The suites open the
+Android application, which opens the Linux window.
 
 **The disk** is `/Home/Sandboxes/android.img`, 2 GB - Alpine, Waydroid and
-Android's userdata; the images stay in the image's folder. **The memory** is
-3 GB, D2's figure, in a 4 GB machine.
+Android's userdata. **The memory** is the application's 3 GB, D2's figure.
 
 Not a suite itself: `run_android_boot.py` and `run_android_window.py` are.
 """
@@ -39,13 +37,13 @@ import scratch                                               # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-# What the first run installs: Linux's session, a bus, and Waydroid - which
-# brings LXC, Python, dnsmasq, iptables and gbinder with it (`waydroid` in
-# Alpine 3.24's community repository, 1.6.2-r0).
-PACKAGES = "alpine-base eudev seatd cage wlr-randr dbus font-dejavu waydroid"
+# What the first run installs, as the Android application says it: Linux's
+# session, a bus, and Waydroid - which brings LXC, Python, dnsmasq, iptables
+# and gbinder with it (`waydroid` in Alpine 3.24's community repository).
+with open(os.path.join(ROOT, "user", "installed", "Android", "android.lua")) as _f:
+    PACKAGES = re.search(r'local PACKAGES = "([^"]+)"', _f.read()).group(1)
 DISK = "/Home/Sandboxes/android.img"
 DISK_MB = 2048
-MEMORY = 3072
 
 
 def logs():
@@ -65,8 +63,8 @@ def prepare(name, tell=False, install=(), open_package=None, arch="aarch64"):
     os.makedirs(image)
 
     with open(os.path.join(image, "package.txt"), "w") as f:
-        f.write("name        alpine\ntitle       Android, by Waydroid\nkind        sandbox\n"
-                "about       Alpine Linux 3.24.2's lts kernel, with LineageOS 20's images\n")
+        f.write("name        alpine\ntitle       Alpine Linux\nkind        sandbox\n"
+                "about       Alpine Linux 3.24.2, on a kernel built here\n")
 
     # What the guest's watcher reads to say more than "booted" (alpine.py).
     os.makedirs(os.path.join(folder, "Downloads"))
@@ -91,9 +89,14 @@ def prepare(name, tell=False, install=(), open_package=None, arch="aarch64"):
                            "--arch", arch]).returncode != 0:
             raise SystemExit("FAIL: linuxkernel.py would not build Linux")
 
+    # The Android package as it installs (`docs/android.md`): its
+    # application and its images in /Home/Apps/Android.
+    app = os.path.join(folder, "Apps", "Android")
+    os.makedirs(app)
+    shutil.copy(os.path.join(ROOT, "user", "installed", "Android", "android.lua"), app)
+
     for step in ([sys.executable, os.path.join(HERE, "alpine.py"), "--arch", arch, "--kernel", "kosmos", image],
-                 [sys.executable, os.path.join(HERE, "android_image.py"), "--arch", arch,
-                  os.path.join(image, "android")],
+                 [sys.executable, os.path.join(HERE, "android_image.py"), "--arch", arch, app],
                  [sys.executable, os.path.join(HERE, "alpine_repo.py"), arch]
                  + PACKAGES.split() + ["e2fsprogs"]):
         made = subprocess.run(step, capture_output=True, text=True)
@@ -175,9 +178,9 @@ def open_android(guest, port, app, screen, processors=1):
     until(guest, r"NET-UP", at, 60)
 
     at = len(guest.seen)
-    guest.type('wm linux:--tell %s --memory %d --processors %d --disk %s --disk-mb %d --pointer touch '
-               '--app "%s" --packages "%s" --repo http://10.0.2.2:%d/v3.24'
-               % (screen, MEMORY, processors, DISK, DISK_MB, app, PACKAGES, port))
+    # The Android application, its options given first so they win.
+    guest.type('wm android:--tell %s --processors %d --app "%s" --repo http://10.0.2.2:%d/v3.24'
+               % (screen, processors, app, port))
     return at
 
 

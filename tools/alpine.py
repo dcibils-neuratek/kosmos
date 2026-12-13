@@ -443,10 +443,15 @@ android_start() {
     mkdir -p /run/dbus /var/lib/dbus
     dbus-uuidgen --ensure
     dbus-daemon --system --fork || android_say "failed: the system bus would not start"
-    # Its images: carried by the sandbox's image, or fetched by Waydroid.
-    if [ -f /kosmos/image/android/system.img ] && [ -f /kosmos/image/android/vendor.img ]; then
-        mkdir -p /etc/waydroid-extra && ln -sfn /kosmos/image/android /etc/waydroid-extra/images
-        android_say "images: the sandbox image's own"
+    # Its images: the Android package's, the sandbox image's, or fetched by
+    # Waydroid.
+    images=
+    for at in /kosmos/android /kosmos/image/android; do
+        if [ -f $at/system.img ] && [ -f $at/vendor.img ]; then images=$at; break; fi
+    done
+    if [ -n "$images" ]; then
+        mkdir -p /etc/waydroid-extra && ln -sfn $images /etc/waydroid-extra/images
+        android_say "images: $images"
     else
         if [ -f /kosmos/image/android/channels.cfg ]; then
             mkdir -p /usr/share/waydroid-extra
@@ -625,8 +630,7 @@ if n == 0:
     # The input devices Linux has: a keyboard, and a touchscreen when the
     # window was started with `--pointer touch`.
     android_say "linux input: $(grep -h '^N: Name' /proc/bus/input/devices | cut -d'"' -f2 | tr '\n' ',')"
-    # Every APK in Downloads installed, and the package named in
-    # `.kosmos-android-open` opened, as a person would from its icon.
+    # Every APK in Downloads installed.
     for apk in "$LOGS"/*.apk; do
         [ -f "$apk" ] || continue
         # Android's own installer, handed the bytes on its input: it
@@ -639,21 +643,23 @@ if n == 0:
             android_say "failed: $(basename "$apk") would not install - $said"
         fi
     done
-    if [ -e "$LOGS/.kosmos-android-open" ]; then
-        sleep 10
-        package=$(cat "$LOGS/.kosmos-android-open")
-        android_say "open: $package"
-        # Monkey's one event opens it, as its icon would. Monkey is a shell
-        # script, which `waydroid shell` runs only through `sh`, and it asks
-        # for no hardware keys, which Waydroid has none of. Its answer is
-        # written in Android and read back.
-        waydroid shell -- sh -c "monkey -p $package -c android.intent.category.LAUNCHER --pct-syskeys 0 1 > /data/local/tmp/kosmos-open.txt 2>&1; echo status \$? >> /data/local/tmp/kosmos-open.txt"
-        said=$(waydroid shell -- cat /data/local/tmp/kosmos-open.txt 2>&1 | tr -d '\r' | tail -n 1)
-        android_say "open: $package - $said"
-    fi
-    # What is in front, each time it changes.
+    # What is in front, each time it changes, and the package named in
+    # `.kosmos-android-open` opened whenever the file appears, as a person
+    # would from its icon. The file is removed once it is read.
     front=
     while sleep 10; do
+        if [ -e "$LOGS/.kosmos-android-open" ]; then
+            package=$(cat "$LOGS/.kosmos-android-open")
+            rm -f "$LOGS/.kosmos-android-open"
+            android_say "open: $package"
+            # Monkey's one event opens it, as its icon would. Monkey is a
+            # shell script, which `waydroid shell` runs only through `sh`,
+            # and it asks for no hardware keys, which Waydroid has none of.
+            # Its answer is written in Android and read back.
+            waydroid shell -- sh -c "monkey -p $package -c android.intent.category.LAUNCHER --pct-syskeys 0 1 > /data/local/tmp/kosmos-open.txt 2>&1; echo status \$? >> /data/local/tmp/kosmos-open.txt"
+            said=$(waydroid shell -- cat /data/local/tmp/kosmos-open.txt 2>&1 | tr -d '\r' | tail -n 1)
+            android_say "open: $package - $said"
+        fi
         now=$(waydroid shell -- dumpsys activity activities 2>/dev/null | grep -m 1 -E 'topResumedActivity|mResumedActivity' \
               | grep -o '[A-Za-z][A-Za-z0-9_.]*/[A-Za-z0-9_.$]*' | head -n 1)
         if [ -n "$now" ] && [ "$now" != "$front" ]; then

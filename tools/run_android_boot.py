@@ -13,7 +13,7 @@ Android starts in the background and draws nothing. Held to:
 
   * **set up**: the disk made, Alpine and Waydroid installed onto it
     through Kosmos's network, and Linux booted from it into `cage`;
-  * **Waydroid initialised** from the image's own Android, SwiftShader set,
+  * **Waydroid initialised** from the Android package's images, SwiftShader set,
     and its container service listening on the guest's system bus;
   * **Android booted**: `sys.boot_completed` 1, asked in its container -
     which is binder, LXC and memfd working on Kosmos's devices;
@@ -67,8 +67,8 @@ def main():
         A.set_up(guest, at, check, APP)
 
         said = A.until(guest, r"kosmos-android: images: ([^\n]*)", at, 600)
-        check(said is not None and said.group(1) == "the sandbox image's own",
-              "Waydroid was not pointed at the image's own Android: %r"
+        check(said is not None and said.group(1) == "/kosmos/android",
+              "Waydroid was not pointed at the Android package's images: %r"
               % (said.group(0) if said else guest.seen[-1500:]))
 
         took = A.booted(guest, at, check, 7200)
