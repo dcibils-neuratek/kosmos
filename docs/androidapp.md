@@ -105,7 +105,25 @@ banner that opens it. Android Settings..., ⋮'s foot, keeps the memory in
 in the startup list, through `startup.set`, which Preferences' Startup page
 reads too. The disk's room comes from the agent, which writes `df` of
 Waydroid's folder to `room.txt` in the control folder every ten seconds,
-and `android.room()` reads it. Not yet: the setup sheet's two choices. The Linux window
+and `android.room()` reads it. **A launcher per application, built in
+0.12.368**: `android.launchers(program)` keeps `/Home/Deskbar/Android` to
+one launcher per application, each starting Android on Kosmos with
+`--open PACKAGE`, titled with the application's name and drawn with its
+own icon, which the library scales to 64 by 64 into the control folder's
+`icons/`. The window calls it every ten seconds while Android runs, and it
+does nothing while the list is the one it last saw. `gc:icon` in the kit
+draws a name that is a path as that picture at any size, so the menu, the
+launcher pad and the dock show Android's icons with no change of their
+own. A launcher opened while the window is open asks it to bring the
+application forward; opened without it, the window starts Android and
+opens the application once it is up. **The `.apk` type, built in
+0.12.368 as well**: Android on Kosmos says `opens apk`, the file types kit
+names it Android application with Packages' icon and Android's MIME type,
+so Tracker's double-click and Open with hand the window the APK's path and
+it asks with the Install sheet. A second copy opened while the window is
+open hands the path over through the control folder's `handed/`
+(`android.hand_over`, read by `android.handed` once a second) and goes.
+Not yet: the setup sheet's two choices. The Linux window
 carries nothing of Android's any more.
 
 ### 2.2 Every piece, and what supplies it

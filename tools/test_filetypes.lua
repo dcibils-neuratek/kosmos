@@ -345,6 +345,16 @@ check(types.opener("/Home/hello.wav") == "music"
       and types.opener("/Home/song.mp3") == "music",
       "a .wav and a .mp3 are not the Music's - the table this replaced sent a "
       .. ".wav to Play, which plays films")
+-- An APK opens in Android on Kosmos, which asks before installing it.
+local apk = types.how_to_open("/Home/Downloads/notes.apk")
+
+check(types.opener("/Home/Downloads/notes.apk") == "android"
+      and apk and apk.program == "android" and apk.args:find("notes.apk", 1, true)
+      and types.describe("/Home/Downloads/notes.apk") == "Android application"
+      and types.mime_type("/x/notes.apk") == "application/vnd.android.package-archive",
+      "an APK is not an Android application opened by Android on Kosmos: "
+      .. tostring(types.opener("/Home/Downloads/notes.apk")))
+
 check(types.opener("/Home/doom1.wad") == "doom"
       and types.opener("/Home/roms/zelda.sfc") == "snes"
       and types.opener("/Home/roms/mario.SMC") == "snes",

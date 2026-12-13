@@ -12,6 +12,9 @@
 --   android.apps()          { { package, name, icon }, ... }
 --   android.peek(path)      an APK's name, version, icon and whether it runs
 --   android.room()          Android's disk: bytes used and whole, or nil
+--   android.launchers(program)  a launcher per application, kept in step
+--   android.hand_over(path)  an APK handed to the window already open
+--   android.handed()         the APKs handed over since last asked
 
 local files = use("/Kosmos/Libraries/files.lua")
 local zip = use("/Kosmos/Libraries/zip.lua")
@@ -23,6 +26,10 @@ local android = {}
 -- and the control folder beside it.
 android.DISK = fs.getattr("/Sandboxes") and "/Sandboxes/android.img" or "/Home/Sandboxes/android.img"
 android.CONTROL = files.parent(android.DISK) .. "/Android"
+
+-- Where each Android application's launcher is, and its icon at 64.
+android.LAUNCHERS = "/Home/Deskbar/Android"
+android.ICONS = android.CONTROL .. "/icons"
 
 local sent = 0
 
@@ -58,6 +65,40 @@ function android.install(path)
   if not ok then return nil, why end
 
   return request("install " .. copy)
+end
+
+-- An APK handed to the Android window that is already open, which asks
+-- whether to install it. Written under a name the window ignores until it
+-- is renamed. Returns true, or nil and why.
+function android.hand_over(path)
+  local folder = android.CONTROL .. "/handed"
+  local ok, why = files.make_folder(folder)
+
+  if not ok then return nil, why end
+
+  sent = sent + 1
+  local at = ("%s/%d-%d"):format(folder, sys.ticks() % 1000000000, sent)
+
+  ok, why = fs.write(at .. ".tmp", path)
+  if ok then ok, why = files.move(at .. ".tmp", at .. ".apk") end
+  return ok, why
+end
+
+-- The paths handed over since the last call, each taken once.
+function android.handed()
+  local folder = android.CONTROL .. "/handed"
+  local out = {}
+
+  for _, name in ipairs(fs.list(folder) or {}) do
+    if name:match("%.apk$") then
+      local path = fs.read(folder .. "/" .. name)
+
+      fs.send(folder .. "/" .. name, { type = "delete" })
+      if type(path) == "string" and path ~= "" then out[#out + 1] = path end
+    end
+  end
+
+  return out
 end
 
 -- An application removed, by its package name.
@@ -177,6 +218,76 @@ function android.peek(path)
   end
 
   return out
+end
+
+-- Android's icon at `from`, at 64 by 64, written to `to`. Returns true if
+-- it was written.
+local function icon64(from, to)
+  local ok, p = pcall(gfx.png, fs.read(from) or "")
+
+  if not ok or not p then return false end
+
+  local pw, ph = p:size()
+  local out = gfx.surface{ w = 64, h = 64 }
+
+  out:fill(0, 0, 64, 64, 0)
+  out:stretch(p, 0, 0, pw, ph, 0, 0, 64, 64, 255, true)
+  return fs.write(to, gfx.encode_png(out, { alpha = true })) == true
+end
+
+local last
+
+-- Keeps `/Home/Deskbar/Android` to one launcher per application, each
+-- starting `program --open PACKAGE` with the application's own icon.
+-- Returns what changed, as lines such as "wrote org.fossify.notes" and
+-- "removed org.fossify.notes", or nil when nothing did.
+function android.launchers(program)
+  local apps = android.apps()
+  local said = {}
+
+  for _, app in ipairs(apps) do said[#said + 1] = app.package .. "=" .. app.name end
+  said = table.concat(said, "\n")
+  if said == last then return nil end
+  last = said
+
+  files.make_folder(android.LAUNCHERS)
+  files.make_folder(android.ICONS)
+
+  local wanted, changed = {}, {}
+
+  for _, app in ipairs(apps) do
+    local name = app.name:gsub("[/%c]", " ")
+    local path = android.LAUNCHERS .. "/" .. name
+    local icon = android.ICONS .. "/" .. app.package
+
+    wanted[name] = true
+    if app.icon and not fs.getattr(icon .. ".png") then icon64(app.icon, icon .. ".png") end
+
+    local args = "--open " .. app.package
+    local had = fs.getattr(path)
+
+    if not (had and had.kind == "launcher" and had.args == args) then
+      if not had then fs.write(path, "") end
+      fs.setattr(path, { kind = "launcher", type = "launcher", program = program, args = args,
+                         icon = fs.getattr(icon .. ".png") and icon or nil, title = app.name })
+      changed[#changed + 1] = "wrote " .. app.package
+    end
+  end
+
+  for _, name in ipairs(fs.list(android.LAUNCHERS) or {}) do
+    local attrs = fs.getattr(android.LAUNCHERS .. "/" .. name)
+
+    local package = attrs and tostring(attrs.args or ""):match("^%-%-open (%S+)")
+
+    if not wanted[name] and package then
+      fs.send(android.LAUNCHERS .. "/" .. name, { type = "delete" })
+      changed[#changed + 1] = "removed " .. package
+    end
+  end
+
+  if #changed == 0 then return nil end
+  fs.write("/Running/Deskbar/menu", "reload")
+  return changed
 end
 
 return android

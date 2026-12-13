@@ -345,7 +345,7 @@ filetypes.names = {
   smc = "Super Nintendo cartridge", zip = "Archive", theme = "Look",
   scene = "Cafesa3D scene", gltf = "3D scene", glb = "3D scene",
   favorite = "Favorite", htm = "Web page", automation = "Automation",
-  package = "Package",
+  package = "Package", apk = "Android application",
   flac = "Song", m4a = "Song", ogg = "Song", oga = "Song", opus = "Song",
   aif = "Sound", aiff = "Sound",
   m4v = "Film", mov = "Film", webm = "Film", mkv = "Film",
@@ -402,7 +402,7 @@ filetypes.GROUPS = {
   { "Sound and film", { "mp3", "flac", "m4a", "wav", "aif", "aiff", "ogg", "oga", "opus",
                        "mp4", "m4v", "mov", "webm", "mkv" } },
   { "Games", { "wad", "sfc", "smc" } },
-  { "Kosmos", { "zip", "launcher", "favorite", "automation", "package" } },
+  { "Kosmos", { "zip", "launcher", "favorite", "automation", "package", "apk" } },
 }
 
 -- The second spelling of a type, and the first it shares a row with.
@@ -416,6 +416,7 @@ local TOLD = {
   zip = "Opening extracts it",
   automation = "Opening runs it",
   package = "Opening shows it in Packages",
+  apk = "Opening asks to install it in Android",
 }
 
 -- Every type the page lists: what something opens, what a group names and
@@ -764,6 +765,7 @@ local MIME = {
   png = "image/png", jpg = "image/jpeg", jpeg = "image/jpeg", gif = "image/gif",
   ico = "image/x-icon", svg = "image/svg+xml", webp = "image/webp", bmp = "image/bmp",
   pdf = "application/pdf", zip = "application/zip", gz = "application/gzip",
+  apk = "application/vnd.android.package-archive",
   wav = "audio/wav", mp3 = "audio/mpeg", flac = "audio/flac", ogg = "audio/ogg",
   mp4 = "video/mp4", mov = "video/quicktime", webm = "video/webm",
   docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

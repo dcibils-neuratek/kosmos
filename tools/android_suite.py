@@ -52,7 +52,7 @@ def logs():
 
 
 def prepare(name, tell=False, install=(), open_package=None, arch="aarch64", place=(),
-            requests=()):
+            requests=(), handed=()):
     """The /Home folder and its disk image, and this Mac's copy of Alpine's
     packages, for `arch`. Answers (disk image, repository folder), or exits
     saying why."""
@@ -89,6 +89,14 @@ def prepare(name, tell=False, install=(), open_package=None, arch="aarch64", pla
     for n, line in enumerate(requests, 1):
         with open(os.path.join(control, "suite%d.req" % n), "w") as f:
             f.write(line + "\n")
+
+    # Paths handed to the window as a second copy of it would hand them
+    # (`android.hand_over`), each a file in the control folder's `handed`.
+    if handed:
+        os.makedirs(os.path.join(control, "handed"))
+    for n, path in enumerate(handed, 1):
+        with open(os.path.join(control, "handed", "suite%d.apk" % n), "w") as f:
+            f.write(path)
 
     # Files put at the top of /Home, for a suite to hand the window later.
     for path in place:

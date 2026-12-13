@@ -738,6 +738,7 @@ local ICONS = {
   -- favorite is an empty file with no extension (`favorites.lua`).
   favorite = "html",
   package = "packages",
+  apk = "packages",
 }
 
 -- Two directories that are not just directories. Every desktop since the

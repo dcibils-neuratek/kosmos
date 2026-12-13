@@ -6,6 +6,7 @@
 -- kosmos: section System
 -- kosmos: about LineageOS 20 by Waydroid, in a Linux sandbox
 -- kosmos: depends alpine
+-- kosmos: opens apk
 -- **Android on Kosmos** (`docs/androidapp.md`, `docs/androidapp.html`):
 -- Android's screen in a canvas window, Back, Home and Recent Applications
 -- in its header, and APKs installed by a drop or Install APK. Waydroid runs
@@ -14,7 +15,9 @@
 --
 --   android                  Android, 1280 by 800
 --   android 800x600          at that size (a width a multiple of 16)
---   android --install PATH   that APK installed once Android is up
+--   android PATH.apk         asks whether to install that APK
+--   android --install PATH   the same
+--   android --open PACKAGE   that application in front once Android is up
 --   android --tell           and say what it does, for a test to see
 --   android --processors N, --memory MB, --repo URL, --app COMMAND
 
@@ -61,12 +64,22 @@ local function tell(text)
   if TELL then print("android: " .. text) end
 end
 
--- **One Android**: a second opened brings the first forward and goes.
+-- **One Android**: a second opened brings the first forward and goes,
+-- asking it to open the application named, which the agent does once
+-- Android is up.
+local OPEN = option("open")
+
+-- An APK handed to it, as Tracker hands a file it opens, or by --install.
+local APK = option("install") or ARGS:match('^%s*"([^"]+%.[Aa][Pp][Kk])"')
+            or ARGS:match("^%s*(%S+%.[Aa][Pp][Kk])")
+
 do
   local open = wmproto.windows()
 
   for _, w in ipairs(open and open.windows or {}) do
     if w.title == "Android on Kosmos" and w.handle then
+      if OPEN then android.open(OPEN) end
+      if APK then android.hand_over(APK) end
       fs.send("/Running/wm", { type = "raise", window = w.handle })
       tell("already open; brought forward")
       return
@@ -256,6 +269,7 @@ life.on_line = function(line)
   if not up and line:match("^kosmos%-android: front ") then
     up = true
     say("Running")
+    if OPEN then android.open(OPEN) end
     for _, path in ipairs(waiting) do install(path) end
     waiting = {}
   end
@@ -766,10 +780,24 @@ end
 
 wmproto.track(win.handle, true)
 
-offer(option("install"))
+offer(APK)
+
+-- The launchers in the menu kept in step with Android's applications,
+-- looked at every ten seconds while it runs.
+local PROGRAM = FOLDER .. "/android.lua"
+local HZ = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+local looked, handed_at = 0, 0
 
 while win.running do
   life:tick()
+  if sys.ticks() - handed_at > HZ then
+    handed_at = sys.ticks()
+    for _, path in ipairs(android.handed()) do offer(path) end
+  end
+  if up and sys.ticks() - looked > 10 * HZ then
+    looked = sys.ticks()
+    for _, line in ipairs(android.launchers(PROGRAM) or {}) do tell("launcher " .. line) end
+  end
   screen:tick()
   if sheet then
     if next(sheet.busy) then removals() end

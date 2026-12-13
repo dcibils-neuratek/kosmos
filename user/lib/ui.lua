@@ -480,6 +480,10 @@ function gc:icon(x, y, name, size, fade)
   local ax, ay = self.ox + x, self.oy + y
   local export = ICON_EXPORTS[size]
 
+  -- A path is a picture of 64 by 64 on the disk - an Android application's
+  -- - drawn at any size.
+  if name:sub(1, 1) == "/" then export = nil end
+
   if not export then
     if ax < self.cx or ay < self.cy or ax + size > self.cx + self.cw
        or ay + size > self.cy + self.ch or size <= 0 then
@@ -487,7 +491,8 @@ function gc:icon(x, y, name, size, fade)
     end
 
     self.ops[#self.ops + 1] = {
-      op = "image", asset = "64x64/" .. name, alpha = true, smooth = true,
+      op = "image", asset = name:sub(1, 1) == "/" and name or "64x64/" .. name,
+      alpha = true, smooth = true,
       sx = 0, sy = 0, w = 64, h = 64,
       x = ax, y = ay, dw = size, dh = size, fade = fade,
     }

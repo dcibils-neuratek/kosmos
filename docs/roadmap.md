@@ -14039,8 +14039,8 @@ hook-up lands:
   **The window, built 0.12.364**: Android on Kosmos's own canvas window,
   Back, Home and Recent Applications in its header, Install APK and ⋮,
   Android's bar hidden. Applications... built 0.12.365, the Install sheet 0.12.366, Screenshot
-  and Android Settings 0.12.367. To come: a launcher per application, the
-  `.apk` type in Tracker, and the setup sheet.
+  and Android Settings 0.12.367, a launcher per application and the `.apk`
+  type in Tracker 0.12.368. To come: the setup sheet.
   **An APK dropped on the window is installed** (Diego, 12 December 2026:
   "Can we drag and drop An apk from kosmos into the android emulator and
   get it installed?", then "Just put it where you can / It's not urgent"):

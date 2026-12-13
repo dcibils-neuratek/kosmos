@@ -51238,3 +51238,38 @@ and the switch turned on. 36 checks under HVF.
 The gate for it: 200 suites in 949 s, one failing there:
 `x86-film-load`, whose sound ran dry once under the spinners, which
 passed alone in 20 s. Nothing in this revision reaches the sound path.
+
+## 18.1266 Android on Kosmos, launchers and the `.apk` type (0.12.368)
+
+`android.launchers(program)` keeps `/Home/Deskbar/Android` to one
+launcher per application, each `--open PACKAGE` with the application's
+icon scaled to 64 by 64 into the control folder's `icons/`; `gc:icon`
+draws a name that is a path as that picture at any size. The `.apk` type
+is Android on Kosmos's (`opens apk`), named Android application;
+`test_filetypes.lua` holds it, 80 checks, and fails when the header's
+`opens apk` is taken out. A second copy of the window hands its APK or
+its package over through the control folder (`android.hand_over`,
+`android.handed`) and goes.
+
+`run_android_window.py` adds six checks, 42 under HVF: a launcher written
+for Notes once it was installed and taken out once it was removed; the
+launcher list (the bare desktop has no dock, so Super Space opens the
+pad's list rather than its grid) opening Notes by name, the agent opening
+it and Notes in front; and an APK placed in `handed/` before boot asked
+about after the `--install` one, and cancelled.
+
+Two faults the runs found. The suite listened for the second sheet after
+the button came up, and the window shows it as the button goes down. And
+the agent's `room.txt`, written to a temporary name and renamed, was said
+once: the share refuses a rename over a file that exists, so 0.12.367's
+disk figure never changed after the first. It is written in place now.
+The rest of the agent's renames are to names that do not exist yet.
+
+The pictures in the list are not checked: its rows have no icons. The
+grid's, which draw Android's icons through `gc:icon`, need a desktop
+with the Deskbar, which this suite does not boot.
+
+The gate for it: 200 suites in 954 s, three failing there: `x86-mail-12`
+(Load Pictures not offered when it looked), `x86-motion` (Calculator not
+closed under Reduce motion in time) and `x86-usb-3` (the speaker's beeps
+not said). All three passed alone together in 166 s.

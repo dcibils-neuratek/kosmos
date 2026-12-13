@@ -31,6 +31,10 @@ screen region the Linux window shows. Held to:
   * **the header's tools**: Escape is Back from Settings; Home clicked
     brings the launcher back in front, and Recent Applications clicked
     changes Android's screen;
+  * **An APK handed over** by a second copy of the window, through the
+    control folder: asked about after the first, and cancelled.
+  * **A launcher per application**: Notes's written once installed, the
+    launcher list opening it by name, and taken out when Notes is removed.
   * **Screenshot** and **Android Settings...**: a PNG in Captures, and
     4 GB and Start with Kosmos chosen and kept.
   * **Applications...**: from the dots, every application listed, Notes
@@ -72,7 +76,8 @@ PREFERRED = ("Settings", "Files", "Clock", "Calculator", "Gallery", "Contacts", 
 def main():
     image = sys.argv[1]
     disk, repo = A.prepare("android-window", tell=True, open_package="com.android.settings",
-                           place=[APK], requests=["open com.android.settings"])
+                           place=[APK], requests=["open com.android.settings"],
+                           handed=["/Home/" + os.path.basename(APK)])
     httpd = A.serve(repo)
     guest = A.machine(image, disk)
     failed, checks = [], 0
@@ -132,11 +137,28 @@ def main():
                 f.write(sheet)
 
             sw, sh, _ = R.pixel_reader(sheet)
+            # Before the press: the next sheet is said as Install is pressed.
+            mark = len(guest.seen)
             guest.mouse_to(*R._to_tablet(int(asked.group(4)), int(asked.group(5)), sw, sh))
             time.sleep(0.5)
             guest.mouse_button(True)
             time.sleep(0.1)
             guest.mouse_button(False)
+
+            # The same APK handed over as a second window would hand it,
+            # asked about next, and Cancel pressed.
+            again = A.until(guest, r"android: install sheet org\.fossify\.notes \S* runs \w+; "
+                            r"Install at \d+,\d+; Cancel at (\d+),(\d+)", mark, 60)
+            check(again is not None, "an APK handed over was not asked about: %r"
+                  % re.findall(r"android: [^\n]*", guest.seen[mark:])[-5:])
+
+            if again:
+                time.sleep(2)
+                guest.mouse_to(*R._to_tablet(int(again.group(1)), int(again.group(2)), sw, sh))
+                time.sleep(0.5)
+                guest.mouse_button(True)
+                time.sleep(0.1)
+                guest.mouse_button(False)
         A.set_up(guest, at, check, APP)
         took = A.booted(guest, at, check, 7200)
         shown = A.until(guest, r"android: picture at (\d+),(\d+), (\d+)x(\d+)", at, 60)
@@ -313,6 +335,47 @@ def main():
                         with open(os.path.join(A.logs(), "arm-android-window-recent.ppm"), "wb") as f:
                             f.write(guest.screendump())
 
+                        # A launcher for Notes, written once it was
+                        # installed, and the launcher pad showing it.
+                        wrote = A.until(guest, r"android: launcher wrote org\.fossify\.notes", at, 120)
+                        check(wrote is not None, "no launcher was written for Notes: %r"
+                              % re.findall(r"android: launcher [^\r\n]*", guest.seen[at:]))
+
+                        # Opened from the launcher list (the bare desktop
+                        # has no dock for the grid): "notes" typed and
+                        # Return, which starts Notes's launcher, and Notes
+                        # in front of Android's screen.
+                        if wrote:
+                            import run_lock as K
+                            time.sleep(12)
+                            mark = len(guest.seen)
+                            K.chord(guest, "meta_l", "spc")
+                            check(A.until(guest, r"wm: launched launchpad", mark, 60) is not None,
+                                  "Super Space did not open the launcher list")
+                            time.sleep(4)
+                            K.typed(guest, "notes")
+                            time.sleep(4)
+
+                            with open(os.path.join(A.logs(), "arm-android-window-pad.ppm"), "wb") as f:
+                                f.write(guest.screendump())
+
+                            guest.sendkey("ret")
+                            opened = A.until(guest, r"kosmos-android: agent: open org\.fossify\.notes - (.*)",
+                                             mark, 120)
+                            check(opened is not None and opened.group(1).strip() == "ok",
+                                  "Notes's launcher did not open Notes: %r"
+                                  % (opened.group(0) if opened else
+                                     re.findall(r"(?:wm|android): [^\r\n]*", guest.seen[mark:])[-8:]))
+                            check(A.until(guest, r"kosmos-android: front org\.fossify\.notes", mark, 60)
+                                  is not None, "Notes did not come to the front: %r" % fronts(mark))
+                            time.sleep(3)
+
+                            with open(os.path.join(A.logs(), "arm-android-window-opened.ppm"), "wb") as f:
+                                f.write(guest.screendump())
+
+                            click(hx, hy)
+                            time.sleep(5)
+
                         # Applications..., from the dots: Notes in its list
                         # with Remove, and removed by it.
                         click(hx, hy)
@@ -361,6 +424,8 @@ def main():
                                       % (gone.group(0) if gone else guest.seen[-600:]))
                                 check(A.until(guest, r"android: removed org\.fossify\.notes", mark, 30)
                                       is not None, "the sheet did not take Notes's row away")
+                                check(A.until(guest, r"android: launcher removed org\.fossify\.notes", mark, 60)
+                                      is not None, "Notes's launcher stayed after it was removed")
 
                             if listed:
                                 click(int(listed.group(2)), int(listed.group(3)))

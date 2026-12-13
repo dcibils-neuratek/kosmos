@@ -1,3 +1,7 @@
+0.12.368  13 December 2026
+Android on Kosmos: its applications in the menu, and APKs from Tracker
+    Every Android application has a launcher in an Android section of the Deskbar's menu and the launcher pad, with its own icon; opening one brings it to the front of Android on Kosmos, starting Android first if it isn't running. An APK opened in Tracker is an Android application, and opening it asks to install it.
+
 0.12.367  13 December 2026
 Android on Kosmos: Screenshot and Android Settings
     Screenshot in the dots, or Control Shift S, saves Android's screen as a picture in Captures. Android Settings, at the foot of the dots, chooses its memory for the next start, whether it starts with Kosmos, and shows how much of its disk is used.
