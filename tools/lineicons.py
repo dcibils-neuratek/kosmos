@@ -68,6 +68,9 @@ ICONS = {
     "menu":       ("menu", None),
     "close":      ("x", None),
     "back":       ("chevron-left", None),
+    # Android's own marks for Home and Recent Applications (`androidapp.md`).
+    "navhome":    ("circle", None),
+    "navrecent":  ("square", None),
     "forward":    ("chevron-right", None),
     "more":       ("ellipsis-vertical", None),
     "reload":     ("rotate-cw", None),

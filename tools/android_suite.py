@@ -155,8 +155,8 @@ def machine(image, disk):
     return R.Guest(image, 120)
 
 
-# What the Linux window says when its sandbox has gone.
-GONE = r"linux: (Linux stopped|Linux didn't start|Couldn't create the disk)"
+# What the window says when its sandbox has gone.
+GONE = r"android: (Android stopped|Android didn't start|Couldn't create the disk)"
 
 
 def until(guest, pattern, since, seconds):
@@ -200,11 +200,11 @@ def open_android(guest, port, app, screen, processors=1, more=""):
 def set_up(guest, at, check, app):
     """The window's first run, said as it goes: its disk made, Alpine and
     Waydroid installed, and Linux booted from the disk into `cage`."""
-    check(until(guest, r"linux: Creating disk, %d of %d MB" % (DISK_MB, DISK_MB), at, 1200)
+    check(until(guest, r"android: Creating disk, %d of %d MB" % (DISK_MB, DISK_MB), at, 1200)
           is not None, "the window did not make Android's disk: %r" % guest.seen[-800:])
-    check(until(guest, r"linux: set up", at, 3600) is not None,
+    check(until(guest, r"android: set up", at, 3600) is not None,
           "Alpine and Waydroid were not installed onto Android's disk: %r" % guest.seen[-2000:])
-    check(until(guest, r"linux: serial: kosmos-session: cage " + re.escape(app), at, 900) is not None,
+    check(until(guest, r"android: serial: kosmos-session: cage " + re.escape(app), at, 900) is not None,
           "Linux did not start from Android's disk into cage: %r" % guest.seen[-2000:])
 
 

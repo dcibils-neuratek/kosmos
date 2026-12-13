@@ -15,6 +15,7 @@
 --   life.id                      the sandbox while it runs, else nil
 
 local sandboxes = use("/Kosmos/Libraries/sandboxes.lua")
+local ui = use("/Kosmos/Libraries/ui.lua")
 
 local sandboxsetup = {}
 local Life = {}
@@ -314,6 +315,43 @@ function Life:listen()
       self:say(self.title .. " stopped")
       self:note("stopped")
     end
+  end
+end
+
+-- **Setting it up, shown** (`docs/linux.html`'s setup page): a panel over
+-- the picture in the box `x, y, w, h`, a step a row, each with its bar and
+-- what it is doing now under it.
+function Life:panel(surface, x, y, w, h)
+  local steps = self.steps
+  local pw, ph = math.min(480, w - 40), 64 + #steps * 74
+  local px, py = x + (w - pw) // 2, y + math.max(20, (h - ph) // 2)
+  local th = gfx.height()
+  local radius = ui.theme.radius.card
+
+  surface:fill_round(px - 1, py - 1, pw + 2, ph + 2, 0xff3a3f4a, radius + 1)
+  surface:fill_round(px, py, pw, ph, 0xfff7f8fa, radius)
+  surface:text(px + 22, py + 18, "Setting up " .. self.title, 0xff1b1d22, 0xfff7f8fa, "heading")
+
+  for i, step in ipairs(steps) do
+    local sy = py + 52 + (i - 1) * 74
+    local whole = step.of > 0 and step.done >= step.of
+    local share = step.of > 0 and math.min(1, step.done / step.of) or 0
+
+    surface:text(px + 22, sy, step.name, whole and 0xff2f9e5b or 0xff1b1d22, 0xfff7f8fa, "ui")
+
+    if step.said ~= "" then
+      surface:text(px + pw - 22 - gfx.measure(step.said), sy, step.said, 0xff6b7484, 0xfff7f8fa, "ui")
+    end
+
+    surface:fill_round(px + 22, sy + th + 8, pw - 44, 8, 0xffdfe3ea, 4)
+
+    if share > 0 then
+      surface:fill_round(px + 22, sy + th + 8, math.max(8, math.floor((pw - 44) * share)), 8,
+                         whole and 0xff2f9e5b or 0xff3b82f6, 4)
+    end
+
+    surface:text(px + 22, sy + th + 22, ui.fitted(tostring(step.detail or ""), pw - 44, "ui"),
+                 0xff6b7484, 0xfff7f8fa, "ui")
   end
 end
 

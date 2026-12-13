@@ -51154,3 +51154,28 @@ after, and the serial line read twice a second for whoever listens.
 Run: the suites it reaches, 71 in 416 s, `arm-sandbox-linuxsetup` and
 `arm-sandbox-linuxwin` among them; `x86-usb-3` failed there and passed
 alone. `run_android_window.py` under `KOSMOS_HVF=1`, 21 of 21.
+
+## 18.1262 Android on Kosmos, its own window (0.12.364)
+
+`user/installed/Android/android.lua` is a window now, on the screen kit,
+the setup kit and the Android library, where it was a launcher for the
+Linux window with Android's settings. Back, Home and Recent Applications
+are keys through the input ring; `vmminput.c` declares the keyboard's keys
+to KEY_APPSELECT (580), less the buttons from 0x100 to 0x15f, which would
+make it look like a pointer. The setup panel moved into the setup kit.
+The suites read `android:` where they read `linux:`.
+
+`run_android_window.py` adds three checks: the window says where its tools
+are, Home clicked brings the launcher back in front, and Recent
+Applications clicked changes Android's screen. 24 of 24 under HVF.
+
+**A quote in the guest's script.** The first run with Android's navigation
+bar hidden stopped 0.8 s into Linux's boot: a comment said "window's"
+inside `python3 -c '...'`, the apostrophe closed the quote, and the
+script did not parse. `alpine.py` now has both scripts read by `sh -n`
+as it builds them, and stops on one that does not parse; the same
+apostrophe put back is caught as a control.
+
+The gate for it: 200 suites in 948 s, `x86-shell` failing there - the
+producer of a pipe whose reader had ended still running when it looked -
+and passing alone in 62 s.

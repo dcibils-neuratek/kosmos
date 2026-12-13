@@ -85,7 +85,7 @@ def main():
             check(net is not None and net.group(1) == "the gateway answered",
                   "Android's network did not reach Kosmos's gateway: %r" % (net.group(0) if net else None))
 
-        check("linux: serial: kosmos-session: ended" not in guest.seen[at:],
+        check("android: serial: kosmos-session: ended" not in guest.seen[at:],
               "the session ended while Android was running: %r" % guest.seen[-1500:])
     finally:
         transcript = guest.seen

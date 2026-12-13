@@ -26,6 +26,9 @@ screen region the Linux window shows. Held to:
     the control folder before boot, `open com.android.settings`, answered
     `ok`; Android's applications listed there with their icons, and listed
     again with Notes added after the APK is installed;
+  * **the header's tools**: Escape is Back from Settings; Home clicked
+    brings the launcher back in front, and Recent Applications clicked
+    changes Android's screen;
   * **the wheel scrolls**: Settings, opened by name before the click, moved
     by three notches of QEMU's wheel - the window's short drag of a finger
     on a touchscreen - and still five seconds later, so it did not fling.
@@ -108,7 +111,7 @@ def main():
                             more="--install /Home/" + os.path.basename(APK))
         A.set_up(guest, at, check, APP)
         took = A.booted(guest, at, check, 7200)
-        shown = A.until(guest, r"linux: picture at (\d+),(\d+), (\d+)x(\d+)", at, 60)
+        shown = A.until(guest, r"android: picture at (\d+),(\d+), (\d+)x(\d+)", at, 60)
         check(shown is not None, "the window never said where its picture is: %r" % guest.seen[-800:])
 
         if took is not None and shown:
@@ -246,6 +249,42 @@ def main():
                     check(len(before ^ after) >= 10,
                           "the window's picture did not change when %s opened" % opened)
 
+                    # The header's Home, then Recent Applications: the
+                    # launcher in front again, then its picture changed.
+                    tools = A.until(guest, r"android: tools back (\d+),(\d+) home (\d+),(\d+) "
+                                    r"recent (\d+),(\d+)", at, 5)
+                    check(tools is not None, "the window never said where its tools are")
+
+                    if tools:
+                        hx, hy, rx, ry = (int(v) for v in tools.groups()[2:])
+
+                        def click(cx, cy):
+                            guest.mouse_to(*R._to_tablet(cx, cy, width, height))
+                            time.sleep(0.5)
+                            guest.mouse_button(True)
+                            time.sleep(0.1)
+                            guest.mouse_button(False)
+
+                        mark = len(guest.seen)
+                        click(hx, hy)
+                        went = A.until(guest, r"kosmos-android: front " + re.escape(home), mark, 120)
+                        check(went is not None, "Home in the header did not bring the launcher "
+                              "back: %r" % fronts(mark)[-3:])
+                        time.sleep(20)
+                        homed = strips(px, py + ph // 10, pw, ph - ph // 10)
+                        click(rx, ry)
+                        end, moved = time.monotonic() + 90, False
+
+                        while time.monotonic() < end and not moved:
+                            time.sleep(5)
+                            moved = strips(px, py + ph // 10, pw, ph - ph // 10) != homed
+
+                        check(moved, "Recent Applications in the header did not change "
+                              "Android's screen")
+
+                        with open(os.path.join(A.logs(), "arm-android-window-recent.ppm"), "wb") as f:
+                            f.write(guest.screendump())
+
             with open(os.path.join(A.logs(), "arm-android-window.ppm"), "wb") as f:
                 f.write(guest.screendump())
 
@@ -253,12 +292,12 @@ def main():
         # guest's watcher while it ran, installed, and said by the window.
         if took is not None:
             name = os.path.basename(APK)
-            got = A.until(guest, r"linux: (installed|not installed) " + re.escape(name), at, 600)
+            got = A.until(guest, r"android: (installed|not installed) " + re.escape(name), at, 600)
             check(got is not None and got.group(1) == "installed",
                   "the APK handed to the window was not installed: %r"
                   % (got.group(0) if got else re.findall(r"kosmos-android: [^\n]*" + re.escape(name)
                                                          + r"[^\n]*", guest.seen[at:])))
-            check(re.search(r"linux: installing " + re.escape(name), guest.seen[at:]) is not None,
+            check(re.search(r"android: installing " + re.escape(name), guest.seen[at:]) is not None,
                   "the window never copied the APK into Downloads")
 
         # The agent: the request answered, and the applications listed
@@ -274,7 +313,7 @@ def main():
             check(any("org.fossify.notes" in added.split() for _, _, added in lists),
                   "Notes was not added to the list once installed: %r" % lists)
 
-        check("linux: serial: kosmos-session: ended" not in guest.seen[at:],
+        check("android: serial: kosmos-session: ended" not in guest.seen[at:],
               "the session ended while Android was running: %r" % guest.seen[-1500:])
     finally:
         transcript = guest.seen

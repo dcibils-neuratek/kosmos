@@ -14036,6 +14036,11 @@ hook-up lands:
   Android does not copy them (built 0.12.361); then `lib/android.lua`,
   one door to install, remove, list and open, and the guest's agent
   behind it (built 0.12.362; `peek`, with the APK reader, to come).
+  **The window, built 0.12.364**: Android on Kosmos's own canvas window,
+  Back, Home and Recent Applications in its header, Install APK and ⋮,
+  Android's bar hidden. To come: the Applications and Install sheets,
+  Screenshot, Android Settings, a launcher per application, the `.apk`
+  type in Tracker, and the setup sheet.
   **An APK dropped on the window is installed** (Diego, 12 December 2026:
   "Can we drag and drop An apk from kosmos into the android emulator and
   get it installed?", then "Just put it where you can / It's not urgent"):

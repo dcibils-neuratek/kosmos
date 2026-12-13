@@ -80,6 +80,18 @@ Recent Applications, then Install APK…, then ⋮ (`hig.md` 3.3).
 - **Go**: Back, Home, Recent Applications, with Escape for Back.
 - The foot: Android Settings… on the right.
 
+**Built in 0.12.364**: the canvas window, its header's Back, Home and
+Recent Applications (KEY_BACK, KEY_HOMEPAGE and KEY_APPSELECT through the
+input ring; the guest's keyboard declares keys to 580 for the last), Install
+APK and ⋮ with Android on Kosmos, Go and Files, Escape as Back, and Control
+O, H and R. Android's own navigation bar is hidden (`qemu.hw.mainkeys=1`).
+The sub-line is Starting while Linux and Android come up, Running with a
+green dot once Android says what is in front, and Stopped with a grey one.
+Not yet: Applications... and its sheet, the Install sheet with the APK's
+icon and version, Screenshot, Android Settings..., and the setup sheet's
+two choices; until they are built, ⋮ leaves them out. The Linux window
+carries nothing of Android's any more.
+
 ### 2.2 Every piece, and what supplies it
 
 | Piece | Supplied by | New? |

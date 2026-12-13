@@ -36,17 +36,12 @@
 --   linux --packages "..." what the first run installs
 --   linux --repo URL       the Alpine repository it installs from
 --   linux --disk PATH      its disk (`/Sandboxes/linux.img`), --disk-mb N
---   linux --android PATH   Android's images in that folder (`docs/android.md`)
---   linux --control PATH   that folder as `/kosmos/control`, read and write
---   linux --install PATH   an APK installed in Android once it is up
 --   linux --console        Linux's console on its screen, no disk (L2, L3)
 --   linux --tell           and say what it does, for a test to see
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local pk = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
-local files = use("/Kosmos/Libraries/files.lua")
-local notify = use("/Kosmos/Libraries/notify.lua")
 local sandboxscreen = use("/Kosmos/Libraries/sandboxscreen.lua")
 local sandboxsetup = use("/Kosmos/Libraries/sandboxsetup.lua")
 local L = ui.layout
@@ -83,17 +78,13 @@ local APP = option("app") or "dbus-run-session epiphany"
 -- `--pointer touch`: the pointer as a finger, for Android (`docs/android.md`).
 local TOUCH = option("pointer") == "touch"
 -- What the header says is running: the browser, unless `--app` names another.
-local RUNNING = APP:find("waydroid", 1, true) and "Android"
-                or APP == "dbus-run-session epiphany" and "Web browser"
+local RUNNING = APP == "dbus-run-session epiphany" and "Web browser"
                 or APP:match("(%S+)%s*$")
 local PACKAGES = option("packages")
                  or "alpine-base eudev seatd cage wlr-randr dbus mesa-dri-gallium font-dejavu epiphany"
 local REPO = option("repo") or "http://dl-cdn.alpinelinux.org/alpine/v3.24"
 local DISK_MB = math.tointeger(tonumber(option("disk-mb") or "")) or 4096
 local IMAGE = "/Home/Sandboxes/Images/alpine"
--- The Android package's folder, shared with Linux as `/kosmos/android`.
-local ANDROID = option("android")
-local CONTROL = option("control")
 
 -- Its disk: in `/Sandboxes`, its own drive, where the machine has one.
 local DISK = option("disk")
@@ -161,50 +152,6 @@ local life = sandboxsetup.new{
   screen = screen, most = ("%dx%d"):format(MOST_W, MOST_H), tell = TELL,
   on_say = function(text) say(text) end,
 }
-local steps = life.steps
-
-if ANDROID then life.folders[#life.folders + 1] = ANDROID .. ":/kosmos/android:ro" end
-if CONTROL then life.folders[#life.folders + 1] = CONTROL .. ":/kosmos/control" end
-
-local function panel(surface)
-  local pw, ph = math.min(480, W - 40), 64 + #steps * 74
-  local px, py = (W - pw) // 2, L.head + math.max(20, (H - L.head - ph) // 2)
-  local th = gfx.height()
-
-  surface:fill_round(px - 1, py - 1, pw + 2, ph + 2, 0xff3a3f4a, ui.theme.radius.card + 1)
-  surface:fill_round(px, py, pw, ph, 0xfff7f8fa, ui.theme.radius.card)
-  surface:text(px + 22, py + 18, "Setting up Linux", 0xff1b1d22, 0xfff7f8fa, "heading")
-
-  for i, step in ipairs(steps) do
-    local y = py + 52 + (i - 1) * 74
-    local whole = step.of > 0 and step.done >= step.of
-    local share = step.of > 0 and math.min(1, step.done / step.of) or 0
-    local ink = whole and 0xff2f9e5b or 0xff1b1d22
-
-    surface:text(px + 22, y, step.name, ink, 0xfff7f8fa, "ui")
-
-    if step.said ~= "" then
-      local sw = gfx.measure(step.said)
-      surface:text(px + pw - 22 - sw, y, step.said, 0xff6b7484, 0xfff7f8fa, "ui")
-    end
-
-    surface:fill_round(px + 22, y + th + 8, pw - 44, 8, 0xffdfe3ea, 4)
-
-    if share > 0 then
-      surface:fill_round(px + 22, y + th + 8, math.max(8, math.floor((pw - 44) * share)), 8,
-                         whole and 0xff2f9e5b or 0xff3b82f6, 4)
-    end
-
-    -- What it is doing now, cut to the panel's width.
-    local detail = tostring(step.detail or "")
-
-    while #detail > 3 and gfx.measure(detail) > pw - 44 do
-      detail = detail:sub(1, -5) .. "..."
-    end
-
-    surface:text(px + 22, y + th + 22, detail, 0xff6b7484, 0xfff7f8fa, "ui")
-  end
-end
 
 -- The meter is said with `--tell` and kept off the window
 -- (`docs/uireview.md`, rule 8).
@@ -227,9 +174,7 @@ local function draw_all()
 
   screen:blit(surface)
 
-  if life:setting_up() then
-    panel(surface)
-  end
+  if life:setting_up() then life:panel(surface, 0, L.head, W, H - L.head) end
 
   return win:commit{ x = 0, y = 0, w = W, h = H }
 end
@@ -273,59 +218,6 @@ local function dots_menu()
   win:open_app_menu(dots, items)
 end
 
--- **An APK into Android** (`docs/android.md`): copied into Downloads,
--- which Linux shares, where the guest's watcher finds and installs it and
--- says so on the serial line. Asked before Android is up, it waits, as
--- `--install`'s does.
-local android_up, to_install = false, { option("install") }
-
-local function install(path)
-  local name = path:match("([^/]+)$") or path
-
-  if not name:lower():match("%.apk$") then return false end
-
-  if not android_up then
-    to_install[#to_install + 1] = path
-    return true
-  end
-
-  local into = "/Home/Downloads/" .. name
-
-  if path ~= into then
-    local ok, why = files.copy(path, into .. ".part")
-
-    if ok then ok, why = files.move(into .. ".part", into) end
-    if not ok then
-      notify.post{ title = "Couldn't install " .. name, body = tostring(why) }
-      return false
-    end
-  end
-
-  notify.post{ title = "Installing " .. name, body = "Android installs it in a few seconds." }
-  tell("installing " .. name)
-  return true
-end
-
-local function heard_android(line)
-  if line:match("^kosmos%-android: front ") and not android_up then
-    android_up = true
-    for _, path in ipairs(to_install) do install(path) end
-    to_install = {}
-  end
-
-  local done = line:match("^kosmos%-android: installed (.+)$")
-  local failed, why = line:match("^kosmos%-android: failed: (.+) would not install %- (.*)$")
-
-  if done then
-    notify.post{ title = done .. " installed", body = "It is in Android's applications." }
-    tell("installed " .. done)
-  elseif failed then
-    notify.post{ title = "Couldn't install " .. failed, body = why }
-    tell("not installed " .. failed)
-  end
-end
-
-life.on_line = heard_android
 
 if not draw_all() then return end
 
@@ -362,16 +254,7 @@ while win.running do
     elseif ev.type == "mouse" and not ev.menu and ev.action == "press" and ev.y < L.head then
       win:take_hold(ev.x, ev.y)
     elseif ev.type == "drop" then
-      -- Files dropped from Tracker, a path a line: APKs into Android.
-      local n = 0
-
-      if ev.kind == "files" and RUNNING == "Android" then
-        for path in tostring(ev.payload or ""):gmatch("[^\n]+") do
-          if install(path) then n = n + 1 end
-        end
-      end
-
-      pcall(ui.dropped, win, n > 0, n)
+      pcall(ui.dropped, win, false, 0)
     else
       screen:event(ev)
     end

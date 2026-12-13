@@ -41,6 +41,7 @@
 #define BTN_LEFT            0x110u
 #define BTN_MIDDLE          0x112u
 #define BTN_TOUCH           0x14au
+#define KEY_APPSELECT       580u
 #define INPUT_PROP_DIRECT   0x01u
 
 struct device {
@@ -90,8 +91,14 @@ static uint8_t answer(const struct device *d, uint8_t *data)
         break;
     case CFG_EV_BITS:
         if (keyboard && d->subsel == EV_KEY) {
-            for (unsigned k = 1; k < 248; k++) bit(data, k);
-            size = 31;
+            /*
+             * Every key to KEY_APPSELECT, 580, Android's Recent Applications,
+             * less the buttons from 0x100 to 0x15f, which would make the
+             * keyboard look like a pointer to Linux.
+             */
+            for (unsigned k = 1; k <= KEY_APPSELECT; k++)
+                if (k < 0x100 || k >= 0x160) bit(data, k);
+            size = KEY_APPSELECT / 8 + 1;
         } else if (touch && d->subsel == EV_KEY) {
             bit(data, BTN_TOUCH);
             size = BTN_TOUCH / 8 + 1;

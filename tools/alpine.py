@@ -50,6 +50,7 @@ holds one - `/Home/Sandboxes/Images/alpine` once installed as a package.
 import hashlib
 import os
 import struct
+import subprocess
 import sys
 import tarfile
 import urllib.request
@@ -635,6 +636,9 @@ c["properties"]["ro.hardware.egl"] = "swiftshader"
 # or answering input, made five times longer as in the Android emulator,
 # so a slow boot is not reported as not responding.
 c["properties"]["ro.hw_timeout_multiplier"] = "5"
+# Keys of its own, as far as Android knows: no navigation bar, since the
+# header of the Kosmos window has Back, Home and Recent Applications.
+c["properties"]["qemu.hw.mainkeys"] = "1"
 with open(p, "w") as f:
     c.write(f)
 '
@@ -796,6 +800,17 @@ OPTIONAL = ("backlight.ko",)
 RELEASE = "6.18.52-0"
 
 
+
+def checked(name, script):
+    """`script`, once the shell has read it without running it: a quote
+    left open stops the build here rather than the guest at boot."""
+    said = subprocess.run(["sh", "-n"], input=script, capture_output=True)
+
+    if said.returncode != 0:
+        raise SystemExit("alpine: %s does not parse: %s" % (name, said.stderr.decode().strip()))
+
+    return script
+
 def kernel_version():
     if KERNEL == "kosmos":
         return built("version").decode().strip()
@@ -909,7 +924,8 @@ def initramfs():
             ino += 1
 
     console = release("console").encode()
-    parts.append(newc("init", 0o100755, INIT.replace(b"@CONSOLE@", console), ino=ino))
+    parts.append(newc("init", 0o100755, checked("init", INIT.replace(b"@CONSOLE@", console)),
+                      ino=ino))
 
     # In a folder of their own: Alpine's `/lib` is a link to `usr/lib`,
     # which the kernel's unpacker does not follow - archived under it, they
@@ -917,7 +933,8 @@ def initramfs():
     parts.append(newc("kosmos", 0o040755, ino=ino + 8, nlink=2))
     parts.append(newc("kosmos/modules", 0o040755, ino=ino + 9, nlink=2))
     # What the session runs for Android, on a disk with Waydroid (A2).
-    parts.append(newc("kosmos/android.sh", 0o100755, ANDROID.replace(b"@CONSOLE@", console),
+    parts.append(newc("kosmos/android.sh", 0o100755,
+                      checked("android.sh", ANDROID.replace(b"@CONSOLE@", console)),
                       ino=ino + 3))
 
     for k, (module, data) in enumerate(sorted(modules().items())):
