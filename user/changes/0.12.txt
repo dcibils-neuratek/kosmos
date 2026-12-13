@@ -1,3 +1,7 @@
+0.12.360  13 December 2026
+Android: drop an APK on the window to install it
+    An Android application file dropped from Tracker on the Android window is installed, and a notification says when it is done. The Android application can be opened with a file to install as well.
+
 0.12.359  13 December 2026
 Android: one package, and the mouse wheel
     Android is now an application of its own, installed as one package with its system images, and it is never put on a disk or a stick unless someone installs it. The mouse wheel scrolls Android's lists, by a short drag of a finger that stops without flinging.

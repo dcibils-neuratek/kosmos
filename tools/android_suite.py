@@ -51,7 +51,7 @@ def logs():
     return os.path.join(ROOT, "build", "gate")
 
 
-def prepare(name, tell=False, install=(), open_package=None, arch="aarch64"):
+def prepare(name, tell=False, install=(), open_package=None, arch="aarch64", place=()):
     """The /Home folder and its disk image, and this Mac's copy of Alpine's
     packages, for `arch`. Answers (disk image, repository folder), or exits
     saying why."""
@@ -80,6 +80,10 @@ def prepare(name, tell=False, install=(), open_package=None, arch="aarch64"):
     if open_package:
         with open(os.path.join(folder, "Downloads", ".kosmos-android-open"), "w") as f:
             f.write(open_package)
+
+    # Files put at the top of /Home, for a suite to hand the window later.
+    for path in place:
+        shutil.copy(path, folder)
 
     repo = None
 
@@ -167,7 +171,7 @@ def until(guest, pattern, since, seconds):
     return None
 
 
-def open_android(guest, port, app, screen, processors=1):
+def open_android(guest, port, app, screen, processors=1, more=""):
     """The network up, then the Linux window opened on Android's disk with
     `app` in `cage`, on `processors`. Answers where in the transcript it
     began."""
@@ -179,8 +183,8 @@ def open_android(guest, port, app, screen, processors=1):
 
     at = len(guest.seen)
     # The Android application, its options given first so they win.
-    guest.type('wm android:--tell %s --processors %d --app "%s" --repo http://10.0.2.2:%d/v3.24'
-               % (screen, processors, app, port))
+    guest.type('wm android:--tell %s --processors %d --app "%s" --repo http://10.0.2.2:%d/v3.24 %s'
+               % (screen, processors, app, port, more))
     return at
 
 

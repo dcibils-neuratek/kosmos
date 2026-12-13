@@ -51089,3 +51089,19 @@ prompt does not work in these suites: `wm` holds the serial console.
 
 Run: the gate, 197 suites in 954 s; `x86-film-load` failed there and passed
 alone, 10 checks.
+
+## 18.1258 An APK dropped on Android's window (0.12.360)
+
+A drop of files on the window and `--install PATH` call one function,
+which copies an `.apk` into `/Home/Downloads` once Android has said what is
+in front, and the guest's watcher installs any APK there it has not
+recorded in `/var/lib/kosmos-apks`. `run_android_window.py` starts Android
+with `--install /Home/org.fossify.notes_13.apk`; the window copied it when
+Settings came to the front, the guest installed it on a later pass while
+the wheel and click checks ran, and the window posted "installed" as a
+notification. 18 of 18 under `KOSMOS_HVF=1`.
+
+A drag from Tracker inside QEMU is not scripted, so the drop itself is
+proved only through the door it shares with `--install`.
+
+Run: the gate, 193 suites in 1062 s; `x86-film-load` failed there and passed alone, and `x86-usb-3`, starved, passed again on its own.

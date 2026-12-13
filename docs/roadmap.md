@@ -14042,7 +14042,10 @@ hook-up lands:
   window copies a dropped `.apk` into `/Home/Downloads`, the guest finds
   it (Kosmos's writes there raise no event in Linux, so it looks every few
   seconds) and installs it, and a notification says what happened. After
-  A5's first step; the sheet and Install APK… come with the app.
+  A5's first step; the sheet and Install APK… come with the app. **Built
+  0.12.360**: the drop and the window's `--install PATH` share one door,
+  an install asked before Android is up waits for it, and the guest
+  remembers each APK by name and size so a restart installs none again.
   **D8, the sandbox's own Linux - AGREED, 11 December 2026** (Diego:
   "Build Linux here"): A2 stopped because Alpine's `lts` has no
   `process_vm_readv`, which ART's null checks need (`android.md`, *Why

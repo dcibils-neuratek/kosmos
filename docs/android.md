@@ -409,6 +409,18 @@ the finger up and the list down, as a wheel does; more notches during a
 drag lengthen it. `run_android_window.py` turns three notches over Settings
 and measures 182 pixels, and the list at rest.
 
+**An APK dropped on the window** (0.12.360). Files dropped from Tracker
+on the Android window, and the window's `--install PATH`, take one door:
+an `.apk` is copied into `/Home/Downloads` under a `.part` name and then
+renamed, so the guest never sees half of one. Asked before Android is up,
+it waits for the watcher's first word. The watcher looks in Downloads on
+every pass, ten seconds apart, installs what it has not seen with
+`pm install`, and remembers each by name and size in `/var/lib/kosmos-apks`
+on the disk, so a restart installs none again and a failed one is not
+tried until it changes. It says `installed NAME` or why not, and the
+window posts that as a notification. `android --install PATH` is the door
+Tracker's Open with Android will use (`androidapp.md`, feature 5).
+
 Still outside the package: Waydroid's Alpine packages, which the first
 start installs from Alpine's servers, as the Linux window's own do. The
 Android application as drawn (`docs/androidapp.md`, AA1-AA5) replaces the

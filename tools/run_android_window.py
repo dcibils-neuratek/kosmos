@@ -19,6 +19,9 @@ screen region the Linux window shows. Held to:
     and the activity in front changing from the launcher to another
     package's;
   * **the picture following it**: the window's picture changed after;
+  * **an APK installed while Android runs**: `--install`, the drop's door,
+    copies one into Downloads once Android is up, the guest's watcher
+    finds it on a later pass, and the window says it was installed;
   * **the wheel scrolls**: Settings, opened by name before the click, moved
     by three notches of QEMU's wheel - the window's short drag of a finger
     on a touchscreen - and still five seconds later, so it did not fling.
@@ -47,12 +50,16 @@ APP = "dbus-run-session waydroid show-full-ui"
 SCREEN = "800x600"
 # An icon clicked is one of these where the launcher has one, so a run is
 # like the last; any labelled icon when it has none of them.
+# An APK handed to the window to install, as a drop on it would be.
+APK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                   "build", "downloads", "apk", "org.fossify.notes_13.apk")
 PREFERRED = ("Settings", "Files", "Clock", "Calculator", "Gallery", "Contacts", "Calendar")
 
 
 def main():
     image = sys.argv[1]
-    disk, repo = A.prepare("android-window", tell=True, open_package="com.android.settings")
+    disk, repo = A.prepare("android-window", tell=True, open_package="com.android.settings",
+                           place=[APK])
     httpd = A.serve(repo)
     guest = A.machine(image, disk)
     failed, checks = [], 0
@@ -93,7 +100,8 @@ def main():
         return re.findall(r"kosmos-android: front (\S+)", guest.seen[since:].replace("\r", ""))
 
     try:
-        at = A.open_android(guest, httpd.server_address[1], APP, SCREEN)
+        at = A.open_android(guest, httpd.server_address[1], APP, SCREEN,
+                            more="--install /Home/" + os.path.basename(APK))
         A.set_up(guest, at, check, APP)
         took = A.booted(guest, at, check, 7200)
         shown = A.until(guest, r"linux: picture at (\d+),(\d+), (\d+)x(\d+)", at, 60)
@@ -236,6 +244,18 @@ def main():
 
             with open(os.path.join(A.logs(), "arm-android-window.ppm"), "wb") as f:
                 f.write(guest.screendump())
+
+        # The APK, copied into Downloads once Android was up, found by the
+        # guest's watcher while it ran, installed, and said by the window.
+        if took is not None:
+            name = os.path.basename(APK)
+            got = A.until(guest, r"linux: (installed|not installed) " + re.escape(name), at, 600)
+            check(got is not None and got.group(1) == "installed",
+                  "the APK handed to the window was not installed: %r"
+                  % (got.group(0) if got else re.findall(r"kosmos-android: [^\n]*" + re.escape(name)
+                                                         + r"[^\n]*", guest.seen[at:])))
+            check(re.search(r"linux: installing " + re.escape(name), guest.seen[at:]) is not None,
+                  "the window never copied the APK into Downloads")
 
         check("linux: serial: kosmos-session: ended" not in guest.seen[at:],
               "the session ended while Android was running: %r" % guest.seen[-1500:])

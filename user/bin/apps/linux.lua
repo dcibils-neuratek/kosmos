@@ -37,6 +37,7 @@
 --   linux --repo URL       the Alpine repository it installs from
 --   linux --disk PATH      its disk (`/Sandboxes/linux.img`), --disk-mb N
 --   linux --android PATH   Android's images in that folder (`docs/android.md`)
+--   linux --install PATH   an APK installed in Android once it is up
 --   linux --console        Linux's console on its screen, no disk (L2, L3)
 --   linux --tell           and say what it does, for a test to see
 
@@ -44,6 +45,8 @@ local ui = use("/Kosmos/Libraries/ui.lua")
 local pk = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
 local sandboxes = use("/Kosmos/Libraries/sandboxes.lua")
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+local files = use("/Kosmos/Libraries/files.lua")
+local notify = use("/Kosmos/Libraries/notify.lua")
 local L = ui.layout
 
 local ARGS = tostring(args or "")
@@ -572,6 +575,58 @@ local function make_disk()
 end
 
 -- What the setup says on its serial line, as the header's state.
+-- **An APK into Android** (`docs/android.md`): copied into Downloads,
+-- which Linux shares, where the guest's watcher finds and installs it and
+-- says so on the serial line. Asked before Android is up, it waits, as
+-- `--install`'s does.
+local android_up, to_install = false, { option("install") }
+
+local function install(path)
+  local name = path:match("([^/]+)$") or path
+
+  if not name:lower():match("%.apk$") then return false end
+
+  if not android_up then
+    to_install[#to_install + 1] = path
+    return true
+  end
+
+  local into = "/Home/Downloads/" .. name
+
+  if path ~= into then
+    local ok, why = files.copy(path, into .. ".part")
+
+    if ok then ok, why = files.move(into .. ".part", into) end
+    if not ok then
+      notify.post{ title = "Couldn't install " .. name, body = tostring(why) }
+      return false
+    end
+  end
+
+  notify.post{ title = "Installing " .. name, body = "Android installs it in a few seconds." }
+  tell("installing " .. name)
+  return true
+end
+
+local function heard_android(line)
+  if line:match("^kosmos%-android: front ") and not android_up then
+    android_up = true
+    for _, path in ipairs(to_install) do install(path) end
+    to_install = {}
+  end
+
+  local done = line:match("^kosmos%-android: installed (.+)$")
+  local failed, why = line:match("^kosmos%-android: failed: (.+) would not install %- (.*)$")
+
+  if done then
+    notify.post{ title = done .. " installed", body = "It is in Android's applications." }
+    tell("installed " .. done)
+  elseif failed then
+    notify.post{ title = "Couldn't install " .. failed, body = why }
+    tell("not installed " .. failed)
+  end
+end
+
 local function heard_setup(line)
   local what = line:match("^kosmos%-setup: (.*)$")
 
@@ -758,6 +813,7 @@ while win.running do
       for line in partial:gmatch("([^\n]*)\n") do
         line = line:gsub("\r", "")
         if TELL then print("linux: serial: " .. line) end
+        heard_android(line)
         if stage == "setup" then heard_setup(line) end
       end
 
@@ -821,6 +877,17 @@ while win.running do
              ev.action == "press" and 1 or 0)
       end
       push(TABLET, EV_SYN, 0, 0)
+    elseif ev.type == "drop" then
+      -- Files dropped from Tracker, a path a line: APKs into Android.
+      local n = 0
+
+      if ev.kind == "files" and RUNNING == "Android" then
+        for path in tostring(ev.payload or ""):gmatch("[^\n]+") do
+          if install(path) then n = n + 1 end
+        end
+      end
+
+      pcall(ui.dropped, win, n > 0, n)
     elseif ev.type == "wheel" and TOUCH then
       if not touching then wheel(ev.x or 0, ev.y or 0, ev.n or 0) end
     elseif ev.type == "wheel" and point(ev.x or 0, ev.y or 0) then

@@ -423,6 +423,28 @@ android_prepare() {
 
 android_say() { echo "kosmos-android: $*" > /dev/@CONSOLE@; }
 
+# Every APK in Downloads not installed before, installed: a dropped one is
+# found on the watcher's next pass. Each is remembered by its name and size
+# on the disk, so a restart installs none again, and one that failed is not
+# tried again until it changes.
+android_apks() {
+    for apk in "$LOGS"/*.apk; do
+        [ -f "$apk" ] || continue
+        key="$(basename "$apk") $(wc -c < "$apk" | tr -d ' ')"
+        grep -qxF "$key" /var/lib/kosmos-apks 2>/dev/null && continue
+        # Android's own installer, handed the bytes on its input: it
+        # answers Success only once the package is there, where
+        # `waydroid app install` returns before.
+        said=$(waydroid shell -- pm install -r -S "$(wc -c < "$apk" | tr -d ' ')" < "$apk" 2>&1 | tr -d '\r' | tail -n 1)
+        if [ "$said" = Success ]; then
+            android_say "installed $(basename "$apk")"
+        else
+            android_say "failed: $(basename "$apk") would not install - $said"
+        fi
+        echo "$key" >> /var/lib/kosmos-apks
+    done
+}
+
 android_start() {
     LOGS=/root/Downloads
     [ -d "$LOGS" ] || LOGS=/tmp
@@ -630,24 +652,13 @@ if n == 0:
     # The input devices Linux has: a keyboard, and a touchscreen when the
     # window was started with `--pointer touch`.
     android_say "linux input: $(grep -h '^N: Name' /proc/bus/input/devices | cut -d'"' -f2 | tr '\n' ',')"
-    # Every APK in Downloads installed.
-    for apk in "$LOGS"/*.apk; do
-        [ -f "$apk" ] || continue
-        # Android's own installer, handed the bytes on its input: it
-        # answers Success only once the package is there, where
-        # `waydroid app install` returns before.
-        said=$(waydroid shell -- pm install -r -S "$(wc -c < "$apk" | tr -d ' ')" < "$apk" 2>&1 | tr -d '\r' | tail -n 1)
-        if [ "$said" = Success ]; then
-            android_say "installed $(basename "$apk")"
-        else
-            android_say "failed: $(basename "$apk") would not install - $said"
-        fi
-    done
+    android_apks
     # What is in front, each time it changes, and the package named in
     # `.kosmos-android-open` opened whenever the file appears, as a person
     # would from its icon. The file is removed once it is read.
     front=
     while sleep 10; do
+        android_apks
         if [ -e "$LOGS/.kosmos-android-open" ]; then
             package=$(cat "$LOGS/.kosmos-android-open")
             rm -f "$LOGS/.kosmos-android-open"
