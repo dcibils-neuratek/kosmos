@@ -51197,3 +51197,24 @@ The sheet's wheel first went the wrong way; it follows the kit's sign,
 where a turn toward the person is negative.
 
 The gate for it: 200 suites in 951 s, all passing.
+
+## 18.1264 Android on Kosmos, the Install sheet (0.12.366)
+
+`user/lib/apk.lua` reads an APK's binary manifest and its resource
+table; `tools/test_apk.lua` holds it to Fossify Notes's real manifest
+(`tools/fixtures/apk/`, 24 KB) and to the rule for which processors'
+code runs here, 15 checks. Its control: reading a value's data one byte
+late, the bug its first run on Notes had, fails six of them. The table
+(5.4 MB for Notes, too large for a fixture) is held by the guest suite:
+`run_android_window.py` now waits for the sheet the window opens for
+`--install`, checks it read Notes 1.7.0 as able to run here, and presses
+Install, which waits for Android to be up: 30 checks under HVF.
+
+Notes's resources are obfuscated (`res/BW.xml`, `res/sK.webp`), so the
+icon is found only through the table: the densest PNG or WebP among the
+icon resource's values, decoded by `gfx.picture`.
+
+The gate for it: 201 suites in 928 s, two failing there. `host`, because
+the changes entry had no subject before a colon, which it now has. And
+`x86-backlog-pull`, whose report had not yet said the first item was
+planned when it looked, which passed alone with `host` in 188 s.

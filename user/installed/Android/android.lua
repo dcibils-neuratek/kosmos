@@ -193,7 +193,8 @@ end
 -- is up waits for it.
 --------------------------------------------------------------------------
 
-local up, waiting, asked = false, { option("install") }, {}
+local up, waiting, asked = false, {}, {}
+local offer
 
 local function install(path)
   local name = path:match("([^/]+)$") or path
@@ -241,7 +242,7 @@ local function choose_apk()
   local chooser = panel.open{
     start = "/Home/Downloads", title = "Install APK",
     filter = function(name) return name:lower():match("%.apk$") ~= nil end,
-    on_choose = function(path) install(path) end,
+    on_choose = function(path) offer(path) end,
   }
 
   if chooser then chooser:run() end
@@ -258,17 +259,13 @@ life.on_line = function(line)
 end
 
 --------------------------------------------------------------------------
--- **The dots** (`docs/androidapp.html`): Android on Kosmos, Go, Files.
---------------------------------------------------------------------------
-
---------------------------------------------------------------------------
 -- **Applications...** (`docs/androidapp.html`): every Android application
 -- with its icon, version and size; Open brings it to the front, Remove takes
 -- it out, and Android's own have no Remove. Android's picture waits behind
 -- it, dimmed, while it is open.
 --------------------------------------------------------------------------
 
-local sheet = nil
+local sheet, confirm = nil, nil
 local ROW, ICON = 52, 32
 
 local function open_apps()
@@ -303,7 +300,10 @@ local function rows_shown()
   return math.max(1, math.min(#sheet.apps, (H - L.head - 200) // ROW))
 end
 
+local draw_confirm
+
 function draw_sheet(s)
+  if confirm then return draw_confirm(s) end
   if not sheet then return end
 
   local theme = ui.theme
@@ -428,6 +428,118 @@ local function sheet_event(ev)
   end
 end
 
+--------------------------------------------------------------------------
+-- **Installing an APK, asked first** (`docs/androidapp.html`): its icon,
+-- name, version and size, where it came from and what it needs, read before
+-- anything is installed. One this machine cannot run says why, with Install
+-- dimmed. Several dropped at once are asked in turn.
+--------------------------------------------------------------------------
+
+local queue = {}
+
+-- The next APK in the queue, read; one that cannot be read is said and
+-- skipped.
+local function next_confirm()
+  confirm = nil
+
+  while not confirm and #queue > 0 do
+    local path = table.remove(queue, 1)
+    local facts, why = android.peek(path)
+
+    if facts then
+      local ok, picture = false, nil
+
+      if facts.icon then ok, picture = pcall(gfx.picture, facts.icon) end
+      confirm = { path = path, facts = facts, picture = ok and picture or nil }
+    else
+      notify.post{ title = "Couldn't read " .. (path:match("([^/]+)$") or path), body = tostring(why) }
+    end
+  end
+
+  screen:redraw()
+  draw_all()
+end
+
+-- Asks whether to install the APK at `path`. Returns false for a file that
+-- is not one.
+function offer(path)
+  if not path or not path:lower():match("%.apk$") then return false end
+
+  queue[#queue + 1] = path
+  if not confirm then next_confirm() end
+  return true
+end
+
+function draw_confirm(s)
+  local theme, f = ui.theme, confirm.facts
+  local cw = math.min(500, W - 40)
+  local ch = f.runs and 236 or 262
+  local cx, cy = (W - cw) // 2, L.head + 20
+  local inner = cw - 44
+
+  s:fill_round(0, L.head, W, H - L.head, (0x48 << 24) | (theme.text & 0xffffff), 1)
+  s:fill_round(cx, cy, cw, ch, theme.window, theme.radius.window)
+  s:frame_round(cx, cy, cw, ch, theme.line_soft, theme.radius.window)
+  s:text(cx + 22, cy + 16, "Install This Application?", theme.text, nil, "title")
+
+  if confirm.picture then
+    local pw, ph = confirm.picture:size()
+
+    s:stretch(confirm.picture, 0, 0, pw, ph, cx + 22, cy + 54, 48, 48, 255, true)
+  end
+
+  local facts = ("%s · version %s · %s"):format(f.package, f.version ~= "" and f.version or "unknown",
+                                               files.size(f.size))
+  local needs = ("For %s%s"):format(f.needs ~= "" and f.needs or "any processor",
+                                    f.android and (", Android " .. f.android .. " and later") or "")
+
+  s:text(cx + 84, cy + 58, ui.fitted(f.name, inner - 62, "label"), theme.text, nil, "label")
+  s:text(cx + 84, cy + 80, ui.fitted(facts, inner - 62, "ui"), theme.text_dim, nil, "ui")
+  s:text(cx + 22, cy + 120, ui.fitted("From " .. confirm.path, inner, "ui"), theme.text_dim, nil, "ui")
+  s:text(cx + 22, cy + 142, ui.fitted(needs, inner, "ui"), theme.text_dim, nil, "ui")
+
+  if not f.runs then
+    s:text(cx + 22, cy + 168, ui.fitted("Built only for " .. f.needs .. ", which this machine can't run.",
+                                        inner, "ui"), theme.bad, nil, "ui")
+  end
+
+  local go = { text = "Install", go = true, disabled = not f.runs, y = cy + ch - 46, h = 30 }
+  local no = { text = "Cancel", y = go.y, h = 30 }
+
+  go.w, no.w = pk.button_width(go.text), pk.button_width(no.text)
+  go.x = cx + cw - 22 - go.w
+  no.x = go.x - 10 - no.w
+  s:fill(cx, cy + ch - 62, cw, 1, theme.line_soft)
+  pk.button(s, no)
+  pk.button(s, go)
+  confirm.go, confirm.no = go, no
+
+  if TELL and not confirm.told then
+    confirm.told = true
+    tell(("install sheet %s %s runs %s; Install at %d,%d; Cancel at %d,%d"):format(
+         f.package, f.version, f.runs and "yes" or "no", win.origin_x + go.x + go.w // 2,
+         win.origin_y + go.y + 15, win.origin_x + no.x + no.w // 2, win.origin_y + no.y + 15))
+  end
+end
+
+-- An event while it asks: Install, Cancel or Escape, and nothing else.
+local function confirm_event(ev)
+  if ev.type == "rawkey" and ev.code == KEY_ESC and ev.down then
+    next_confirm()
+  elseif ev.type == "mouse" and ev.action == "press" and not ev.menu then
+    if confirm.go and not confirm.go.disabled and pk.inside(confirm.go, ev.x, ev.y) then
+      install(confirm.path)
+      next_confirm()
+    elseif confirm.no and pk.inside(confirm.no, ev.x, ev.y) then
+      next_confirm()
+    end
+  end
+end
+
+--------------------------------------------------------------------------
+-- **The dots** (`docs/androidapp.html`): Android on Kosmos, Go, Files.
+--------------------------------------------------------------------------
+
 local function dots_menu()
   local running = life.id ~= nil
   local items = {
@@ -521,12 +633,14 @@ end
 
 wmproto.track(win.handle, true)
 
+offer(option("install"))
+
 while win.running do
   life:tick()
   screen:tick()
   if sheet then
     if next(sheet.busy) then removals() end
-  else
+  elseif not confirm then
     screen:show(win, draw_all)
   end
   if next(asked) then answers() end
@@ -538,6 +652,8 @@ while win.running do
   for _, ev in ipairs(reply.events or {}) do
     if win:direct_event(ev) then
       -- a menu's own
+    elseif confirm and ev.type ~= "close" and ev.type ~= "resize" and ev.type ~= "drop" then
+      confirm_event(ev)
     elseif sheet and ev.type ~= "close" and ev.type ~= "resize" then
       sheet_event(ev)
     elseif ev.type == "close" then
@@ -553,7 +669,7 @@ while win.running do
 
       if ev.kind == "files" then
         for path in tostring(ev.payload or ""):gmatch("[^\n]+") do
-          if install(path) then n = n + 1 end
+          if offer(path) then n = n + 1 end
         end
       end
 

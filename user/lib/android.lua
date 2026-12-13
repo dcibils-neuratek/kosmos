@@ -10,8 +10,11 @@
 --   android.answer(n)       nil until answered, then "ok" or "failed ..."
 --   android.open("org.fossify.notes")
 --   android.apps()          { { package, name, icon }, ... }
+--   android.peek(path)      an APK's name, version, icon and whether it runs
 
 local files = use("/Kosmos/Libraries/files.lua")
+local zip = use("/Kosmos/Libraries/zip.lua")
+local apk = use("/Kosmos/Libraries/apk.lua")
 
 local android = {}
 
@@ -105,6 +108,64 @@ function android.apps()
   end
 
   table.sort(out, function(a, b) return a.name:lower() < b.name:lower() end)
+  return out
+end
+
+-- Android's version for an SDK level, as a person knows it.
+local VERSIONS = { [21] = "5", [22] = "5.1", [23] = "6", [24] = "7", [25] = "7.1", [26] = "8",
+                   [27] = "8.1", [28] = "9", [29] = "10", [30] = "11", [31] = "12", [32] = "12L",
+                   [33] = "13", [34] = "14", [35] = "15", [36] = "16" }
+
+local ABIS = { ["arm64-v8a"] = "ARM 64-bit", ["armeabi-v7a"] = "ARM 32-bit",
+               armeabi = "ARM 32-bit", x86_64 = "x86 64-bit", x86 = "x86 32-bit" }
+
+--
+-- **What an APK is, before it is installed**: `{ package, name, version,
+-- size, android, needs, runs, icon }` - `android` the oldest Android it
+-- takes ("8"), `needs` the processors it has code for in words, `runs`
+-- whether this machine can run it, and `icon` its picture's bytes, PNG or
+-- WebP, or nil. Nil and why when it is not an APK.
+--
+function android.peek(path)
+  local got, list = zip.read_some(path, { "AndroidManifest.xml", "resources.arsc" }, 64 << 20)
+
+  if not got then return nil, list end
+  if not got["AndroidManifest.xml"] then return nil, path .. " is not an APK" end
+
+  local m, why = apk.manifest(got["AndroidManifest.xml"])
+
+  if not m then return nil, path .. ": " .. why end
+
+  local t = got["resources.arsc"] and apk.table(got["resources.arsc"])
+  local names = {}
+
+  for _, e in ipairs(list) do names[#names + 1] = e.name end
+
+  local abis, needs = apk.abis(names), {}
+  local seen = {}
+
+  for _, abi in ipairs(abis) do
+    local words = ABIS[abi] or abi
+
+    if not seen[words] then seen[words] = true needs[#needs + 1] = words end
+  end
+
+  local cpu = fs.read("/Devices/cpu") or {}
+  local out = { package = m.package, name = apk.string(t, m.label) or m.package,
+                version = tostring(apk.string(t, m.version) or ""),
+                size = (fs.getattr(path) or {}).size or 0,
+                android = VERSIONS[m.min_sdk] or (m.min_sdk and ("SDK " .. m.min_sdk)),
+                needs = table.concat(needs, ", "), runs = apk.runs_on(abis, cpu.arch) }
+
+  for _, file in ipairs(apk.files(t, m.icon)) do
+    if file:match("%.png$") or file:match("%.webp$") then
+      local some = zip.read_some(path, { file }, 4 << 20)
+
+      out.icon = some and some[file]
+      break
+    end
+  end
+
   return out
 end
 

@@ -19,6 +19,8 @@ screen region the Linux window shows. Held to:
     and the activity in front changing from the launcher to another
     package's;
   * **the picture following it**: the window's picture changed after;
+  * **the Install sheet**: the APK handed over read before Android is up -
+    Notes, version 1.7.0, able to run here - and Install pressed;
   * **an APK installed while Android runs**: `--install`, the drop's door,
     copies one into Downloads once Android is up, the guest's watcher
     finds it on a later pass, and the window says it was installed;
@@ -111,6 +113,28 @@ def main():
     try:
         at = A.open_android(guest, httpd.server_address[1], APP, SCREEN,
                             more="--install /Home/" + os.path.basename(APK))
+
+        # The Install sheet for the APK handed over, read before Android is
+        # up, and Install pressed.
+        asked = A.until(guest, r"android: install sheet (\S+) (\S*) runs (\w+); Install at (\d+),(\d+)",
+                        at, 300)
+        check(asked is not None and asked.groups()[:3] == ("org.fossify.notes", "1.7.0", "yes"),
+              "the Install sheet did not read Notes's APK: %r"
+              % (asked.group(0) if asked else re.findall(r"android: [^\n]*", guest.seen[at:])[-5:]))
+
+        if asked:
+            time.sleep(3)
+            sheet = guest.screendump()
+
+            with open(os.path.join(A.logs(), "arm-android-window-install.ppm"), "wb") as f:
+                f.write(sheet)
+
+            sw, sh, _ = R.pixel_reader(sheet)
+            guest.mouse_to(*R._to_tablet(int(asked.group(4)), int(asked.group(5)), sw, sh))
+            time.sleep(0.5)
+            guest.mouse_button(True)
+            time.sleep(0.1)
+            guest.mouse_button(False)
         A.set_up(guest, at, check, APP)
         took = A.booted(guest, at, check, 7200)
         shown = A.until(guest, r"android: picture at (\d+),(\d+), (\d+)x(\d+)", at, 60)

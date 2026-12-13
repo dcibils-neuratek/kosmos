@@ -501,6 +501,49 @@ function zip.read(path, name, most)
 end
 
 --
+-- **Several entries at once**, from one read of the archive: a table of
+-- each name found to its bytes, and the archive's whole list of entries.
+-- A name it does not hold is left out; one over `most` bytes is refused.
+--
+function zip.read_some(path, names, most)
+  local list, whole = read_directory(path)
+
+  if not list then return nil, whole end
+
+  local want, got = {}, {}
+
+  for _, name in ipairs(names) do want[name] = true end
+
+  for _, e in ipairs(list) do
+    if want[e.name] and not e.dir then
+      if most and e.usize > most then
+        free(whole)
+        return nil, ("%s: its %s is %d KB, more than the %d KB it may be")
+                    :format(path, e.name, e.usize // 1024, most // 1024)
+      end
+
+      if e.usize == 0 then
+        got[e.name] = ""
+      else
+        local out, why = region(e.usize)
+
+        if not out then free(whole) return nil, why end
+
+        local ok
+        ok, why = unpack_entry(whole, e, out)
+        got[e.name] = ok and sys.region_read(out.cap, 0, e.usize) or nil
+        free(out)
+
+        if not ok then free(whole) return nil, path .. ": " .. why end
+      end
+    end
+  end
+
+  free(whole)
+  return got, list
+end
+
+--
 -- **One folder at the top is the archive's folder**: a zip made from `roms`
 -- holds `roms/...`, and opened into a folder called `roms` it should not be
 -- `roms/roms/...`. So when every name is under one folder, that folder is

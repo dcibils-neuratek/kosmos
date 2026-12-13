@@ -92,8 +92,12 @@ application's icon, name, package, version and size, Open for Android's
 own and Remove for the rest, read from what the agent records beside each
 icon (`pm list packages -3`, `dumpsys package`, `du`). Remove runs `pm
 uninstall` as Android's shell user: as root, Android 13 finds no calling
-package and throws. Not yet: the Install sheet with the APK's
-icon and version, Screenshot, Android Settings..., and the setup sheet's
+package and throws. **The Install sheet, built in 0.12.366**: a drop, Install APK... and
+`--install` all ask first. `lib/apk.lua` reads the manifest's binary XML
+and the resource table for the label and the icon, `zip.read_some` takes
+both from one read of the archive, and `android.peek` is the door. An APK
+with native code only for a processor this machine lacks has Install
+dimmed. Not yet: Screenshot, Android Settings..., and the setup sheet's
 two choices; until they are built, ⋮ leaves them out. The Linux window
 carries nothing of Android's any more.
 
@@ -151,7 +155,7 @@ window. `linux.lua` is 379 lines now.
   in the control folder; the answer arrives when Waydroid has finished.
 - `android.open(package)` - starts the sandbox if needed, then
   `waydroid app launch`, and brings the Android window to the front.
-- `android.peek(path)` - an APK's name, version, size and icon, read
+- `android.peek(path)` (built 0.12.366) - an APK's name, version, size and icon, read
   without installing it.
 
 **Built in 0.12.362, without `peek`**: `apps()` gives the package, name

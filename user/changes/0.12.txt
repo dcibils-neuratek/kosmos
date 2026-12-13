@@ -1,3 +1,7 @@
+0.12.366  13 December 2026
+Android on Kosmos: asking before installing
+    An APK dropped on Android on Kosmos, chosen with Install APK, or opened from elsewhere is shown first: its icon, name, version and size, where it came from, and which processors and Android versions it needs. One this machine can't run says so, and Install stays dimmed.
+
 0.12.365  13 December 2026
 Android on Kosmos: Applications...
     Android on Kosmos lists every Android application under Applications... in the dots, with its icon, version and size. Open brings one to the front, and Remove takes out one you installed; Android's own applications have no Remove.
