@@ -530,8 +530,15 @@ android_agent() {
                 [ "$said" = Success ] && answer=ok || answer="failed $said"
                 android_apps ;;
             remove)
-                said=$(waydroid shell -- pm uninstall "$arg" 2>&1 | tr -d '\r' | tail -n 1)
-                [ "$said" = Success ] && answer=ok || answer="failed $said"
+                # As Android's shell user: as root the uninstall finds no
+                # calling package and throws.
+                said=$(waydroid shell -u 2000 -- pm uninstall "$arg" 2>&1 | tr -d '\r')
+                if [ "$(echo "$said" | tail -n 1)" = Success ]; then
+                    answer=ok
+                else
+                    answer="failed $(echo "$said" | grep -v '^Exception occurred' | grep -m1 -E 'Exception|Failure|Error' || echo "$said" | head -n 1)"
+                    echo "$said" | head -n 8 | sed 's/^/kosmos-android: agent:   /'
+                fi
                 android_apps ;;
             open)
                 waydroid shell -- sh -c "monkey -p $arg -c android.intent.category.LAUNCHER --pct-syskeys 0 1 > /data/local/tmp/kosmos-open.txt 2>&1; echo status \$? >> /data/local/tmp/kosmos-open.txt"
@@ -551,7 +558,7 @@ android_agent() {
 # (`waydroid.PACKAGE.desktop`, its Name and Icon). Said only when it changed.
 android_apps() {
     python3 - /root/.local/share/applications /home/*/.local/share/applications <<'PY' 2>&1 | while read -r line; do android_say "$line"; done
-import glob, os, shutil, sys
+import glob, os, shutil, subprocess, sys
 control = "/kosmos/control/apps"
 os.makedirs(control, exist_ok=True)
 apps = {}
@@ -565,9 +572,25 @@ for folder in sys.argv[1:]:
             apps[package] = entry
 had = {os.path.splitext(f)[0] for f in os.listdir(control) if f.endswith(".txt")}
 if apps and set(apps) != had:
+    # Each one's version and size, and whether it can be removed - Android's
+    # own are not - asked of Android in one shell.
+    ask = ("third=\" $(pm list packages -3 | tr -d '\\r' | sed s/package:// | tr '\\n' ' ') \"; "
+           "for p in %s; do "
+           "v=$(dumpsys package $p | grep -m1 versionName= | sed 's/.*versionName=//'); "
+           "a=$(pm path $p | head -n 1 | sed s/package://); "
+           "s=$(du -sk \"${a%%/*}\" | cut -f1); "
+           "case \"$third\" in *\" $p \"*) t=1;; *) t=0;; esac; "
+           "echo \"$p|$v|$s|$t\"; done") % " ".join(sorted(apps))
+    facts = {}
+    said = subprocess.run(["waydroid", "shell", "--", "sh", "-c", ask], capture_output=True,
+                          text=True, timeout=120).stdout
+    for line in said.replace("\r", "").split("\n"):
+        parts = line.split("|")
+        if len(parts) == 4 and parts[0] in apps:
+            facts[parts[0]] = "\t".join(parts[1:])
     for package, entry in apps.items():
         with open(os.path.join(control, package + ".txt"), "w") as f:
-            f.write(entry["Name"] + "\n")
+            f.write(entry["Name"] + "\n" + facts.get(package, "\t0\t0") + "\n")
         if os.path.exists(entry.get("Icon", "")):
             shutil.copy(entry["Icon"], os.path.join(control, package + ".png"))
     for f in os.listdir(control):

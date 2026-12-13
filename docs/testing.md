@@ -51179,3 +51179,21 @@ apostrophe put back is caught as a control.
 The gate for it: 200 suites in 948 s, `x86-shell` failing there - the
 producer of a pipe whose reader had ended still running when it looked -
 and passing alone in 62 s.
+
+## 18.1263 Android on Kosmos, Applications... (0.12.365)
+
+The sheet lists what the agent writes beside each icon: a name, then the
+version, the size in kilobytes and whether it can be removed. The window
+says where each row's button is, and `run_android_window.py` opens the
+dots, chooses Applications..., turns the wheel until Notes's row shows,
+and presses Remove: 29 checks under HVF.
+
+**Remove as root threw.** `pm uninstall` from `waydroid shell` ended in a
+`NullPointerException` in `AppOpsService.checkPackage`: Android 13 asks
+for the calling package, and root has none. `--user 0` changed nothing.
+As the shell user, `waydroid shell -u 2000`, it answers Success. The
+agent now prints the first lines of a failure, which is what showed it.
+The sheet's wheel first went the wrong way; it follows the kit's sign,
+where a turn toward the person is negative.
+
+The gate for it: 200 suites in 951 s, all passing.

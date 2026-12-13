@@ -29,6 +29,8 @@ screen region the Linux window shows. Held to:
   * **the header's tools**: Escape is Back from Settings; Home clicked
     brings the launcher back in front, and Recent Applications clicked
     changes Android's screen;
+  * **Applications...**: from the dots, every application listed, Notes
+    with Remove, and Remove taking it out of Android;
   * **the wheel scrolls**: Settings, opened by name before the click, moved
     by three notches of QEMU's wheel - the window's short drag of a finger
     on a touchscreen - and still five seconds later, so it did not fling.
@@ -252,11 +254,11 @@ def main():
                     # The header's Home, then Recent Applications: the
                     # launcher in front again, then its picture changed.
                     tools = A.until(guest, r"android: tools back (\d+),(\d+) home (\d+),(\d+) "
-                                    r"recent (\d+),(\d+)", at, 5)
+                                    r"recent (\d+),(\d+) dots (\d+),(\d+)", at, 5)
                     check(tools is not None, "the window never said where its tools are")
 
                     if tools:
-                        hx, hy, rx, ry = (int(v) for v in tools.groups()[2:])
+                        hx, hy, rx, ry, dx, dy = (int(v) for v in tools.groups()[2:])
 
                         def click(cx, cy):
                             guest.mouse_to(*R._to_tablet(cx, cy, width, height))
@@ -284,6 +286,58 @@ def main():
 
                         with open(os.path.join(A.logs(), "arm-android-window-recent.ppm"), "wb") as f:
                             f.write(guest.screendump())
+
+                        # Applications..., from the dots: Notes in its list
+                        # with Remove, and removed by it.
+                        click(hx, hy)
+                        time.sleep(10)
+                        mark = len(guest.seen)
+                        click(dx, dy)
+                        item = A.until(guest, r"menu item Applications\.\.\. at (\d+),(\d+)", mark, 30)
+                        check(item is not None, "the dots did not offer Applications...")
+
+                        if item:
+                            mark = len(guest.seen)
+                            click(int(item.group(1)), int(item.group(2)))
+                            listed = A.until(guest, r"android: sheet (\d+) applications; Done at "
+                                             r"(\d+),(\d+)", mark, 30)
+                            notes = r"android: row org\.fossify\.notes (\w+) at (\d+),(\d+)"
+                            row = re.search(notes, guest.seen[mark:])
+
+                            # Turned toward the person until Notes's row shows.
+                            for _ in range(20):
+                                if row or not listed:
+                                    break
+                                guest.mouse_to(*R._to_tablet(int(listed.group(2)), py + ph // 2,
+                                                             width, height))
+                                guest.mouse_button(True, "wheel-down")
+                                guest.mouse_button(False, "wheel-down")
+                                row = A.until(guest, notes, mark, 3)
+                            check(listed is not None and int(listed.group(1)) >= 5,
+                                  "the Applications sheet did not list Android's applications: %r"
+                                  % guest.seen[-600:])
+                            check(row is not None and row.group(1) == "Remove",
+                                  "Notes was not in the sheet with Remove: %r"
+                                  % (row.group(0) if row else re.findall(r"android: row [^\n]*",
+                                                                         guest.seen[mark:])))
+                            time.sleep(5)
+
+                            with open(os.path.join(A.logs(), "arm-android-window-apps.ppm"), "wb") as f:
+                                f.write(guest.screendump())
+
+                            if row:
+                                mark = len(guest.seen)
+                                click(int(row.group(2)), int(row.group(3)))
+                                gone = A.until(guest, r"kosmos-android: agent: remove "
+                                               r"org\.fossify\.notes - (.*)", mark, 180)
+                                check(gone is not None and gone.group(1).strip() == "ok",
+                                      "Remove did not take Notes out: %r"
+                                      % (gone.group(0) if gone else guest.seen[-600:]))
+                                check(A.until(guest, r"android: removed org\.fossify\.notes", mark, 30)
+                                      is not None, "the sheet did not take Notes's row away")
+
+                            if listed:
+                                click(int(listed.group(2)), int(listed.group(3)))
 
             with open(os.path.join(A.logs(), "arm-android-window.ppm"), "wb") as f:
                 f.write(guest.screendump())

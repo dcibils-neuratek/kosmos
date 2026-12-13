@@ -14038,7 +14038,7 @@ hook-up lands:
   behind it (built 0.12.362; `peek`, with the APK reader, to come).
   **The window, built 0.12.364**: Android on Kosmos's own canvas window,
   Back, Home and Recent Applications in its header, Install APK and ⋮,
-  Android's bar hidden. To come: the Applications and Install sheets,
+  Android's bar hidden. Applications... built 0.12.365. To come: the Install sheet,
   Screenshot, Android Settings, a launcher per application, the `.apk`
   type in Tracker, and the setup sheet.
   **An APK dropped on the window is installed** (Diego, 12 December 2026:

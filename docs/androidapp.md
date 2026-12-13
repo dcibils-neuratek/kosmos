@@ -87,7 +87,12 @@ APK and ⋮ with Android on Kosmos, Go and Files, Escape as Back, and Control
 O, H and R. Android's own navigation bar is hidden (`qemu.hw.mainkeys=1`).
 The sub-line is Starting while Linux and Android come up, Running with a
 green dot once Android says what is in front, and Stopped with a grey one.
-Not yet: Applications... and its sheet, the Install sheet with the APK's
+**Applications..., built in 0.12.365**: the sheet over the window, each
+application's icon, name, package, version and size, Open for Android's
+own and Remove for the rest, read from what the agent records beside each
+icon (`pm list packages -3`, `dumpsys package`, `du`). Remove runs `pm
+uninstall` as Android's shell user: as root, Android 13 finds no calling
+package and throws. Not yet: the Install sheet with the APK's
 icon and version, Screenshot, Android Settings..., and the setup sheet's
 two choices; until they are built, ⋮ leaves them out. The Linux window
 carries nothing of Android's any more.

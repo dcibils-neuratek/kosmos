@@ -96,7 +96,7 @@ local screen = sandboxscreen.new{ w = SW, h = SH, top = L.head, most_w = MOST_W,
 files.make_folder(android.CONTROL)
 
 local state = "Starting"
-local draw_all
+local draw_all, draw_sheet
 
 local life = sandboxsetup.new{
   name = "android", title = "Android", disk = android.DISK, disk_mb = 2048,
@@ -169,9 +169,10 @@ function draw_all()
 
   if TELL and not told_tools then
     told_tools = true
-    tell(("tools back %d,%d home %d,%d recent %d,%d"):format(
+    tell(("tools back %d,%d home %d,%d recent %d,%d dots %d,%d"):format(
          win.origin_x + back.x + 13, win.origin_y + back.y + 13, win.origin_x + home.x + 13,
-         win.origin_y + home.y + 13, win.origin_x + recent.x + 13, win.origin_y + recent.y + 13))
+         win.origin_y + home.y + 13, win.origin_x + recent.x + 13, win.origin_y + recent.y + 13,
+         win.origin_x + dots.x + 13, win.origin_y + dots.y + 13))
   end
 
   -- The rule between the three and Install APK (`hig.md` 3.3).
@@ -181,6 +182,7 @@ function draw_all()
   screen:blit(surface)
 
   if life:setting_up() then life:panel(surface, 0, L.head, W, H - L.head) end
+  draw_sheet(surface)
 
   return win:commit{ x = 0, y = 0, w = W, h = H }
 end
@@ -259,10 +261,178 @@ end
 -- **The dots** (`docs/androidapp.html`): Android on Kosmos, Go, Files.
 --------------------------------------------------------------------------
 
+--------------------------------------------------------------------------
+-- **Applications...** (`docs/androidapp.html`): every Android application
+-- with its icon, version and size; Open brings it to the front, Remove takes
+-- it out, and Android's own have no Remove. Android's picture waits behind
+-- it, dimmed, while it is open.
+--------------------------------------------------------------------------
+
+local sheet = nil
+local ROW, ICON = 52, 32
+
+local function open_apps()
+  sheet = { apps = android.apps(), top = 0, busy = {}, pictures = {} }
+  draw_all()
+end
+
+local function close_apps()
+  sheet = nil
+  screen:redraw()
+  draw_all()
+end
+
+-- An application's icon at 32 pixels, read once.
+local function picture_of(app)
+  local p = sheet.pictures[app.package]
+
+  if p == nil then
+    local bytes = app.icon and fs.read(app.icon)
+    local ok, made = false, nil
+
+    if type(bytes) == "string" then ok, made = pcall(gfx.png, bytes) end
+    p = ok and made or false
+    sheet.pictures[app.package] = p
+  end
+
+  return p or nil
+end
+
+-- How many rows fit the window.
+local function rows_shown()
+  return math.max(1, math.min(#sheet.apps, (H - L.head - 200) // ROW))
+end
+
+function draw_sheet(s)
+  if not sheet then return end
+
+  local theme = ui.theme
+  local list, shown = sheet.apps, rows_shown()
+  local cw = math.min(620, W - 40)
+  local ch = 72 + math.max(1, shown) * ROW + 64
+  local cx, cy = (W - cw) // 2, L.head + 20
+  local total = 0
+
+  for _, app in ipairs(list) do total = total + app.size end
+
+  s:fill_round(0, L.head, W, H - L.head, (0x48 << 24) | (theme.text & 0xffffff), 1)
+  s:fill_round(cx, cy, cw, ch, theme.window, theme.radius.window)
+  s:frame_round(cx, cy, cw, ch, theme.line_soft, theme.radius.window)
+  s:text(cx + 22, cy + 16, "Applications", theme.text, nil, "title")
+  s:text(cx + 22, cy + 42, #list == 0 and "Android has not listed its applications yet"
+         or ("%d installed · %s"):format(#list, files.size(total)), theme.text_dim, nil, "ui")
+
+  sheet.rows = {}
+
+  for i = sheet.top + 1, math.min(#list, sheet.top + shown) do
+    local app = list[i]
+    local y = cy + 72 + (i - sheet.top - 1) * ROW
+    local p = picture_of(app)
+    local busy = sheet.busy[app.package]
+    local b = { x = 0, y = y + (ROW - 28) // 2, h = 28,
+                text = busy and "Removing..." or (app.removable and "Remove" or "Open"),
+                disabled = busy ~= nil }
+
+    s:fill(cx + 22, y, cw - 44, 1, theme.line_soft)
+
+    if p then
+      local pw, ph = p:size()
+
+      s:stretch(p, 0, 0, pw, ph, cx + 22, y + (ROW - ICON) // 2, ICON, ICON, 255, true)
+    end
+
+    s:text(cx + 66, y + 8, ui.fitted(app.name, cw - 360, "label"), theme.text, nil, "label")
+    s:text(cx + 66, y + 28, ui.fitted(app.package, cw - 360, "ui"), theme.text_dim, nil, "ui")
+
+    b.w = pk.button_width(b.text)
+    b.x = cx + cw - 22 - b.w
+    s:text(b.x - 16 - 76 - gfx.measure(app.version), y + 18, app.version, theme.text_dim, nil, "ui")
+
+    local size = app.size > 0 and files.size(app.size) or ""
+
+    s:text(b.x - 16 - gfx.measure(size), y + 18, size, theme.text_dim, nil, "ui")
+    pk.button(s, b)
+    sheet.rows[#sheet.rows + 1] = { app = app, b = b }
+
+    if TELL and sheet.told ~= sheet.top then
+      tell(("row %s %s at %d,%d"):format(app.package, b.text, win.origin_x + b.x + b.w // 2,
+                                         win.origin_y + b.y + b.h // 2))
+    end
+  end
+
+  local done = { text = "Done", go = true, y = cy + ch - 46, h = 30 }
+
+  done.w = pk.button_width(done.text)
+  done.x = cx + cw - 22 - done.w
+  s:fill(cx, cy + ch - 62, cw, 1, theme.line_soft)
+  pk.button(s, done)
+  sheet.done = done
+
+  if TELL and sheet.told ~= sheet.top then
+    sheet.told = sheet.top
+    tell(("sheet %d applications; Done at %d,%d"):format(#list, win.origin_x + done.x + done.w // 2,
+                                                         win.origin_y + done.y + done.h // 2))
+  end
+end
+
+-- A remove's answers: the row gone once Android has taken it out.
+local function removals()
+  for package, n in pairs(sheet.busy) do
+    local said = android.answer(n)
+
+    if said then
+      sheet.busy[package] = nil
+
+      if said == "ok" then
+        for i, app in ipairs(sheet.apps) do
+          if app.package == package then table.remove(sheet.apps, i) break end
+        end
+        tell("removed " .. package)
+      else
+        notify.post{ title = "Couldn't remove " .. package, body = said:gsub("^failed%s*", "") }
+      end
+
+      draw_all()
+    end
+  end
+end
+
+-- An event while the sheet is open: it takes them all. Escape and Done put
+-- it away, and the wheel scrolls its rows.
+local function sheet_event(ev)
+  if ev.type == "rawkey" and ev.code == KEY_ESC and ev.down then
+    close_apps()
+  elseif ev.type == "wheel" then
+    sheet.top = math.max(0, math.min(#sheet.apps - rows_shown(), sheet.top - (ev.n or 0)))
+    draw_all()
+  elseif ev.type == "mouse" and ev.action == "press" and not ev.menu then
+    if sheet.done and pk.inside(sheet.done, ev.x, ev.y) then
+      close_apps()
+      return
+    end
+
+    for _, row in ipairs(sheet.rows or {}) do
+      if not row.b.disabled and pk.inside(row.b, ev.x, ev.y) then
+        if row.app.removable then
+          sheet.busy[row.app.package] = android.remove(row.app.package)
+          tell("removing " .. row.app.package)
+          draw_all()
+        else
+          android.open(row.app.package)
+          tell("opening " .. row.app.package)
+          close_apps()
+        end
+        return
+      end
+    end
+  end
+end
+
 local function dots_menu()
   local running = life.id ~= nil
   local items = {
     { heading = true, text = "Android on Kosmos" },
+    { text = "Applications...", line = "all", on_choose = open_apps },
     { text = "Install APK...", line = "download", hint = "Ctrl O", on_choose = choose_apk },
     { text = running and "Stop Android" or "Start Android", line = running and "stop" or "play",
       disabled = not running and life.stage == "disk",
@@ -354,7 +524,11 @@ wmproto.track(win.handle, true)
 while win.running do
   life:tick()
   screen:tick()
-  screen:show(win, draw_all)
+  if sheet then
+    if next(sheet.busy) then removals() end
+  else
+    screen:show(win, draw_all)
+  end
   if next(asked) then answers() end
 
   local reply = wmproto.poll(win.handle, (life.id or life.stage == "disk") and 1 or 25)
@@ -364,6 +538,8 @@ while win.running do
   for _, ev in ipairs(reply.events or {}) do
     if win:direct_event(ev) then
       -- a menu's own
+    elseif sheet and ev.type ~= "close" and ev.type ~= "resize" then
+      sheet_event(ev)
     elseif ev.type == "close" then
       win:close()
     elseif ev.type == "resize" and ev.w and ev.h then

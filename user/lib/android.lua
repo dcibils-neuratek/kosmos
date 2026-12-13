@@ -80,8 +80,9 @@ function android.answer(n)
 end
 
 -- The applications Android has a launcher for, as the agent last listed
--- them: each `{ package, name, icon }`, `icon` a PNG's path or nil, sorted
--- by name.
+-- them: each `{ package, name, icon, version, size, removable }`, `icon` a
+-- PNG's path or nil and `size` in bytes, sorted by name. Android's own
+-- applications are not removable.
 function android.apps()
   local out = {}
   local folder = android.CONTROL .. "/apps"
@@ -92,9 +93,14 @@ function android.apps()
     if package then
       local icon = folder .. "/" .. package .. ".png"
 
-      out[#out + 1] = { package = package,
-                        name = (tostring(fs.read(folder .. "/" .. e.name) or ""):match("^[^\n]+") or package),
-                        icon = fs.getattr(icon) and icon or nil }
+      local text = tostring(fs.read(folder .. "/" .. e.name) or "")
+      local name, facts = text:match("^([^\n]*)\n?([^\n]*)")
+      local version, kb, removable = (facts or ""):match("^([^\t]*)\t(%d*)\t(%d*)")
+
+      out[#out + 1] = { package = package, name = (name ~= "" and name) or package,
+                        icon = fs.getattr(icon) and icon or nil, version = version or "",
+                        size = (math.tointeger(tonumber(kb or "")) or 0) * 1024,
+                        removable = removable == "1" }
     end
   end
 

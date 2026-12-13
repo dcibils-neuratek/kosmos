@@ -1,3 +1,7 @@
+0.12.365  13 December 2026
+Android on Kosmos: Applications...
+    Android on Kosmos lists every Android application under Applications... in the dots, with its icon, version and size. Open brings one to the front, and Remove takes out one you installed; Android's own applications have no Remove.
+
 0.12.364  13 December 2026
 Android on Kosmos: a window of its own
     Android on Kosmos opens its own window, with Back, Home and Recent Applications in its header in place of Android's bar, Install APK beside them, and the rest in the dots. Escape is Back, and Control with O, H or R installs an APK, goes home or shows recent applications.
