@@ -51119,3 +51119,27 @@ change: the header never showed them.
 Run: the suites it reaches, 71 in 406 s, `arm-sandbox-linuxwin` and
 `arm-sandbox-linuxsetup` among them, unchanged; and `run_android_window.py`
 under `KOSMOS_HVF=1`, 18 of 18, the wheel's 182 pixels the same.
+
+## 18.1260 One door to Android, and its agent (0.12.362)
+
+`user/lib/android.lua` installs, removes, opens and lists Android's
+applications through a control folder beside Android's disk, shared with
+the guest as `/kosmos/control`; `android_agent` in `tools/alpine.py`
+answers each request with a file beside it, and writes every application's
+name and icon into `apps/` from the desktop files Waydroid's session keeps.
+`run_android_window.py` leaves `open com.android.settings` there before
+boot and holds the agent to it: answered `ok`, the list made with an icon
+for each application, and Notes named in it once its APK is installed.
+
+`waydroid app list`, the first source tried, listed nothing: it asks the
+session over a bus whose address only `waydroid show-full-ui` has. The
+first list a run makes can be partial, written while the session is still
+writing its files, so the check takes any list rather than the first.
+
+Run: `run_android_window.py` under `KOSMOS_HVF=1`, 21 of 21: 13
+applications, 13 icons, Notes added.
+
+The gate for it: 200 suites in 948 s, three failing there and passing
+alone - `x86-player` (a break in the tone at the join, 3.0 s in, under a
+loaded machine), `x86-ssh` and `x86-clipboard-1`; none of them reaches the
+Android files.

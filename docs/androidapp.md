@@ -133,6 +133,29 @@ first and then its own steps, so they move as well.
 - `android.peek(path)` - an APK's name, version, size and icon, read
   without installing it.
 
+**Built in 0.12.362, without `peek`**: `apps()` gives the package, name
+and icon (version and size wait for the APK reader), and nothing in it
+waits. `install`, `remove` and `open` return a request's name at once,
+and `android.answer(n)` is asked on the caller's own clock: nil until the
+agent has written `n.ans`, then `ok`, or `failed` and why. A request is
+written as `n.tmp` and renamed to `n.req`, so the agent never reads half
+of one. `open` asks Android's own launcher intent through `monkey`, the
+way the guest's watcher already opened Settings; it does not start the
+sandbox, which the window does.
+
+The control folder is `/Sandboxes/Android` where the machine has a drive
+for sandboxes and `/Home/Sandboxes/Android` where it has not, beside
+Android's disk, shared with the guest read and write as `/kosmos/control`
+(`linux --control`). It is the fourth share the guest mounts, after
+Alpine's image, Android's images and Downloads, and the last one there is
+room for. The agent (`android_agent` in `tools/alpine.py`) looks once a
+second. The list of applications comes from the desktop file Waydroid's
+session writes for each one, `waydroid.PACKAGE.desktop`, with its name and
+its icon's path, read on every pass of the guest's watcher and said only
+when it changed. `waydroid app list` was the first try and listed nothing:
+it asks the session over a bus only the window's `waydroid show-full-ui`
+knows the address of.
+
 Who else wants it: Tracker (Open with Android, an APK's icon and Get
 Info), Packages (Android applications beside Kosmos's own, if Diego
 wants them listed there), Automations (open an Android application as a

@@ -51,7 +51,8 @@ def logs():
     return os.path.join(ROOT, "build", "gate")
 
 
-def prepare(name, tell=False, install=(), open_package=None, arch="aarch64", place=()):
+def prepare(name, tell=False, install=(), open_package=None, arch="aarch64", place=(),
+            requests=()):
     """The /Home folder and its disk image, and this Mac's copy of Alpine's
     packages, for `arch`. Answers (disk image, repository folder), or exits
     saying why."""
@@ -80,6 +81,14 @@ def prepare(name, tell=False, install=(), open_package=None, arch="aarch64", pla
     if open_package:
         with open(os.path.join(folder, "Downloads", ".kosmos-android-open"), "w") as f:
             f.write(open_package)
+
+    # Requests waiting in the control folder for the guest's agent
+    # (`docs/androidapp.md` 2.4), a line each, answered once Android is up.
+    control = os.path.join(folder, "Sandboxes", "Android")
+    os.makedirs(control, exist_ok=True)
+    for n, line in enumerate(requests, 1):
+        with open(os.path.join(control, "suite%d.req" % n), "w") as f:
+            f.write(line + "\n")
 
     # Files put at the top of /Home, for a suite to hand the window later.
     for path in place:

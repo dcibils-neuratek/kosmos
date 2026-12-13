@@ -14035,7 +14035,7 @@ hook-up lands:
   Linux window's screen and input moved into `lib/sandboxscreen.lua`, so
   Android does not copy them (built 0.12.361); then `lib/android.lua`,
   one door to install, remove, list and open, and the guest's agent
-  behind it.
+  behind it (built 0.12.362; `peek`, with the APK reader, to come).
   **An APK dropped on the window is installed** (Diego, 12 December 2026:
   "Can we drag and drop An apk from kosmos into the android emulator and
   get it installed?", then "Just put it where you can / It's not urgent"):

@@ -1,3 +1,7 @@
+0.12.362  13 December 2026
+Android: one door for installing, removing and opening apps
+    Under the hood: a library any program can use to install an Android application, remove one, open one, or list them with their names and icons, answered by a small agent inside Android's sandbox through a shared folder beside Android's disk.
+
 0.12.361  13 December 2026
 Android: named Android on Kosmos
     The Android application is called Android on Kosmos in the menu, as agreed for it. Under the hood, the code that draws a sandbox's screen and carries keys, the pointer and the wheel into it is now one library, which Linux uses and Android on Kosmos will.

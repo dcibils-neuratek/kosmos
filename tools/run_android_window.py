@@ -22,6 +22,10 @@ screen region the Linux window shows. Held to:
   * **an APK installed while Android runs**: `--install`, the drop's door,
     copies one into Downloads once Android is up, the guest's watcher
     finds it on a later pass, and the window says it was installed;
+  * **the agent answers** (`docs/androidapp.md` 2.4): a request left in
+    the control folder before boot, `open com.android.settings`, answered
+    `ok`; Android's applications listed there with their icons, and listed
+    again with Notes added after the APK is installed;
   * **the wheel scrolls**: Settings, opened by name before the click, moved
     by three notches of QEMU's wheel - the window's short drag of a finger
     on a touchscreen - and still five seconds later, so it did not fling.
@@ -59,7 +63,7 @@ PREFERRED = ("Settings", "Files", "Clock", "Calculator", "Gallery", "Contacts", 
 def main():
     image = sys.argv[1]
     disk, repo = A.prepare("android-window", tell=True, open_package="com.android.settings",
-                           place=[APK])
+                           place=[APK], requests=["open com.android.settings"])
     httpd = A.serve(repo)
     guest = A.machine(image, disk)
     failed, checks = [], 0
@@ -256,6 +260,19 @@ def main():
                                                          + r"[^\n]*", guest.seen[at:])))
             check(re.search(r"linux: installing " + re.escape(name), guest.seen[at:]) is not None,
                   "the window never copied the APK into Downloads")
+
+        # The agent: the request answered, and the applications listed
+        # before and after the APK.
+        if took is not None:
+            said = A.until(guest, r"kosmos-android: agent: open com\.android\.settings - (.*)", at, 120)
+            check(said is not None and said.group(1).strip() == "ok",
+                  "the agent did not open Settings: %r" % (said.group(0) if said else guest.seen[-800:]))
+            lists = re.findall(r"kosmos-android: apps: (\d+), (\d+) with an icon; added ([^\r\n]*)",
+                               guest.seen[at:])
+            check(any(int(n) >= 5 and int(n) == int(icons) for n, icons, _ in lists),
+                  "the agent did not list Android's applications with icons: %r" % lists)
+            check(any("org.fossify.notes" in added.split() for _, _, added in lists),
+                  "Notes was not added to the list once installed: %r" % lists)
 
         check("linux: serial: kosmos-session: ended" not in guest.seen[at:],
               "the session ended while Android was running: %r" % guest.seen[-1500:])

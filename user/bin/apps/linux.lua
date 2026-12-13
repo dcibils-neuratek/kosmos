@@ -37,6 +37,7 @@
 --   linux --repo URL       the Alpine repository it installs from
 --   linux --disk PATH      its disk (`/Sandboxes/linux.img`), --disk-mb N
 --   linux --android PATH   Android's images in that folder (`docs/android.md`)
+--   linux --control PATH   that folder as `/kosmos/control`, read and write
 --   linux --install PATH   an APK installed in Android once it is up
 --   linux --console        Linux's console on its screen, no disk (L2, L3)
 --   linux --tell           and say what it does, for a test to see
@@ -92,6 +93,7 @@ local DISK_MB = math.tointeger(tonumber(option("disk-mb") or "")) or 4096
 local IMAGE = "/Home/Sandboxes/Images/alpine"
 -- The Android package's folder, shared with Linux as `/kosmos/android`.
 local ANDROID = option("android")
+local CONTROL = option("control")
 
 -- Its disk: in `/Sandboxes`, its own drive, where the machine has one.
 local DISK = option("disk")
@@ -274,6 +276,7 @@ local function start(how)
     s.disk = DISK
     s.folders = { IMAGE .. ":/kosmos/image:ro" }
     if ANDROID then s.folders[#s.folders + 1] = ANDROID .. ":/kosmos/android:ro" end
+    if CONTROL and how == "run" then s.folders[#s.folders + 1] = CONTROL .. ":/kosmos/control" end
 
     -- Kosmos's Downloads as Linux's own, read and write: what the browser
     -- saves is where Kosmos keeps what it saves (`docs/linux.md`).

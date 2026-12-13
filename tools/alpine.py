@@ -423,6 +423,67 @@ android_prepare() {
 
 android_say() { echo "kosmos-android: $*" > /dev/@CONSOLE@; }
 
+# What a suite reads, with `.kosmos-android-tell` in Downloads: the display's
+# size, the launcher's icons and where each is, and the input devices.
+android_tell() {
+    android_say "display $(waydroid shell -- wm size 2>/dev/null | tr -d '\r' | tail -n 1)"
+    # The launcher's icons, and where each is: what uiautomator sees on the
+    # screen, a line an icon - its bounds and its label.
+    # On one processor System UI can be slow enough for Android to ask
+    # whether to close it, and that dialog is all uiautomator sees. So Wait
+    # is pressed, as a person would, and the screen read again. The first
+    # time, Android's reasons and System UI's main thread are said.
+    sleep 20
+    told=
+    for try in 1 2 3 4 5 6; do
+        # `waydroid shell` starts without Android's environment, and
+        # uiautomator's dump builds a path from EXTERNAL_STORAGE as it loads.
+        waydroid shell -- sh -c 'EXTERNAL_STORAGE=/sdcard uiautomator dump /data/local/tmp/kosmos-ui.xml 2>&1; echo "exit $?"' > /tmp/kosmos-ui.say 2>&1
+        waydroid shell -- cat /data/local/tmp/kosmos-ui.xml > /tmp/kosmos-ui.xml 2>/dev/null
+        wait=$(python3 -c '
+import re, sys
+m = re.search(r"text=\"Wait\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", open(sys.argv[1]).read())
+print("%d %d" % ((int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2) if m else "")
+' /tmp/kosmos-ui.xml 2>/dev/null)
+        if [ -z "$wait" ]; then
+            grep -q "<node" /tmp/kosmos-ui.xml 2>/dev/null && break
+            android_say "uiautomator, try $try: $(tr -d '\r' < /tmp/kosmos-ui.say | tr '\n' ' ' | tail -c 300)"
+            sleep 20
+            continue
+        fi
+        android_say "not responding: Wait pressed at $wait, try $try"
+        if [ -z "$told" ]; then
+            told=1
+            waydroid shell -- logcat -d -b main,system -v brief 2>/dev/null | tr -d '\r' \
+                | grep -A 3 "ANR in" | head -n 16 | while read -r l; do android_say "anr: $l"; done
+            waydroid shell -- sh -c 'cat $(grep -l "Cmd line: com.android.systemui" /data/anr/anr_* 2>/dev/null | head -n 1)' 2>/dev/null | tr -d '\r' \
+                | awk '/^"main"/ { on = 1 } on { print; if (++n == 40) exit }' | while read -r l; do android_say "anr main: $l"; done
+        fi
+        waydroid shell -- input tap $wait > /dev/null 2>&1
+        sleep 20
+    done
+    python3 -c '
+import sys, xml.etree.ElementTree as E
+try:
+    nodes = E.parse("/tmp/kosmos-ui.xml").iter("node")
+except Exception as e:
+    print("no icons: %s" % e)
+    sys.exit()
+n = 0
+for x in nodes:
+    label = x.get("text") or x.get("content-desc") or ""
+    if x.get("clickable") == "true" and label and "launcher" in (x.get("package") or ""):
+        print("icon %s %s" % (x.get("bounds"), label))
+        n += 1
+if n == 0:
+    print("no icons: none clickable with a label")
+' 2>&1 | while read -r line; do android_say "$line"; done
+    [ -s /tmp/kosmos-ui.xml ] || android_say "uiautomator said: $(tail -n 1 /tmp/kosmos-ui.say)"
+    # The input devices Linux has: a keyboard, and a touchscreen when the
+    # window was started with `--pointer touch`.
+    android_say "linux input: $(grep -h '^N: Name' /proc/bus/input/devices | cut -d'"' -f2 | tr '\n' ',')"
+}
+
 # Every APK in Downloads not installed before, installed: a dropped one is
 # found on the watcher's next pass. Each is remembered by its name and size
 # on the disk, so a restart installs none again, and one that failed is not
@@ -443,6 +504,78 @@ android_apks() {
         fi
         echo "$key" >> /var/lib/kosmos-apks
     done
+}
+
+# **The agent** (`docs/androidapp.md` 2.4): Kosmos's requests, a file each
+# in the control folder - `N.req`, one line, `install FILE`, `remove
+# PACKAGE` or `open PACKAGE` - answered by `N.ans` beside it, `ok` or
+# `failed` and why. `apps/` holds a `PACKAGE.txt` for every application with
+# a launcher, its name on the first line, and its icon as `PACKAGE.png`.
+android_agent() {
+    C=/kosmos/control
+    [ -d $C ] || return
+    mkdir -p $C/apps
+    android_apps
+    while sleep 1; do
+        for req in $C/*.req; do
+            [ -f "$req" ] || continue
+            n=${req%.req}
+            read -r op arg < "$req"
+            rm -f "$req"
+            case $op in
+            install)
+                said=$(waydroid shell -- pm install -r -S "$(wc -c < "$C/$arg" | tr -d ' ')" < "$C/$arg" 2>&1 | tr -d '\r' | tail -n 1)
+                rm -f "$C/$arg"
+                [ "$said" = Success ] && answer=ok || answer="failed $said"
+                android_apps ;;
+            remove)
+                said=$(waydroid shell -- pm uninstall "$arg" 2>&1 | tr -d '\r' | tail -n 1)
+                [ "$said" = Success ] && answer=ok || answer="failed $said"
+                android_apps ;;
+            open)
+                waydroid shell -- sh -c "monkey -p $arg -c android.intent.category.LAUNCHER --pct-syskeys 0 1 > /data/local/tmp/kosmos-open.txt 2>&1; echo status \$? >> /data/local/tmp/kosmos-open.txt"
+                said=$(waydroid shell -- cat /data/local/tmp/kosmos-open.txt 2>&1 | tr -d '\r' | tail -n 1)
+                [ "$said" = "status 0" ] && answer=ok || answer="failed $said" ;;
+            *)
+                answer="failed no such request: $op" ;;
+            esac
+            android_say "agent: $op $arg - $answer"
+            echo "$answer" > "$n.tmp" && mv "$n.tmp" "$n.ans"
+        done
+    done
+}
+
+# Every application with a launcher, its name and icon, into the control
+# folder's `apps/`, from the desktop file Waydroid's session writes for each
+# (`waydroid.PACKAGE.desktop`, its Name and Icon). Said only when it changed.
+android_apps() {
+    python3 - /root/.local/share/applications /home/*/.local/share/applications <<'PY' 2>&1 | while read -r line; do android_say "$line"; done
+import glob, os, shutil, sys
+control = "/kosmos/control/apps"
+os.makedirs(control, exist_ok=True)
+apps = {}
+for folder in sys.argv[1:]:
+    for path in glob.glob(os.path.join(folder, "waydroid.*.desktop")):
+        package, entry = os.path.basename(path)[9:-8], {}
+        for line in open(path, errors="replace"):
+            key, _, value = line.rstrip("\n").partition("=")
+            entry.setdefault(key, value)
+        if entry.get("Name"):
+            apps[package] = entry
+had = {os.path.splitext(f)[0] for f in os.listdir(control) if f.endswith(".txt")}
+if apps and set(apps) != had:
+    for package, entry in apps.items():
+        with open(os.path.join(control, package + ".txt"), "w") as f:
+            f.write(entry["Name"] + "\n")
+        if os.path.exists(entry.get("Icon", "")):
+            shutil.copy(entry["Icon"], os.path.join(control, package + ".png"))
+    for f in os.listdir(control):
+        if os.path.splitext(f)[0] not in apps:
+            os.remove(os.path.join(control, f))
+    print("apps: %d, %d with an icon; added %s" % (len(apps),
+          sum(os.path.exists(os.path.join(control, p + ".png")) for p in apps),
+          " ".join(sorted(set(apps) - had)) or "none"))
+PY
 }
 
 android_start() {
@@ -595,69 +728,15 @@ android_watch() {
     else
         android_say "network: the gateway did not answer"
     fi
-    [ -e "$LOGS/.kosmos-android-tell" ] || return
-    android_say "display $(waydroid shell -- wm size 2>/dev/null | tr -d '\r' | tail -n 1)"
-    # The launcher's icons, and where each is: what uiautomator sees on the
-    # screen, a line an icon - its bounds and its label.
-    # On one processor System UI can be slow enough for Android to ask
-    # whether to close it, and that dialog is all uiautomator sees. So Wait
-    # is pressed, as a person would, and the screen read again. The first
-    # time, Android's reasons and System UI's main thread are said.
-    sleep 20
-    told=
-    for try in 1 2 3 4 5 6; do
-        # `waydroid shell` starts without Android's environment, and
-        # uiautomator's dump builds a path from EXTERNAL_STORAGE as it loads.
-        waydroid shell -- sh -c 'EXTERNAL_STORAGE=/sdcard uiautomator dump /data/local/tmp/kosmos-ui.xml 2>&1; echo "exit $?"' > /tmp/kosmos-ui.say 2>&1
-        waydroid shell -- cat /data/local/tmp/kosmos-ui.xml > /tmp/kosmos-ui.xml 2>/dev/null
-        wait=$(python3 -c '
-import re, sys
-m = re.search(r"text=\"Wait\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", open(sys.argv[1]).read())
-print("%d %d" % ((int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2) if m else "")
-' /tmp/kosmos-ui.xml 2>/dev/null)
-        if [ -z "$wait" ]; then
-            grep -q "<node" /tmp/kosmos-ui.xml 2>/dev/null && break
-            android_say "uiautomator, try $try: $(tr -d '\r' < /tmp/kosmos-ui.say | tr '\n' ' ' | tail -c 300)"
-            sleep 20
-            continue
-        fi
-        android_say "not responding: Wait pressed at $wait, try $try"
-        if [ -z "$told" ]; then
-            told=1
-            waydroid shell -- logcat -d -b main,system -v brief 2>/dev/null | tr -d '\r' \
-                | grep -A 3 "ANR in" | head -n 16 | while read -r l; do android_say "anr: $l"; done
-            waydroid shell -- sh -c 'cat $(grep -l "Cmd line: com.android.systemui" /data/anr/anr_* 2>/dev/null | head -n 1)' 2>/dev/null | tr -d '\r' \
-                | awk '/^"main"/ { on = 1 } on { print; if (++n == 40) exit }' | while read -r l; do android_say "anr main: $l"; done
-        fi
-        waydroid shell -- input tap $wait > /dev/null 2>&1
-        sleep 20
-    done
-    python3 -c '
-import sys, xml.etree.ElementTree as E
-try:
-    nodes = E.parse("/tmp/kosmos-ui.xml").iter("node")
-except Exception as e:
-    print("no icons: %s" % e)
-    sys.exit()
-n = 0
-for x in nodes:
-    label = x.get("text") or x.get("content-desc") or ""
-    if x.get("clickable") == "true" and label and "launcher" in (x.get("package") or ""):
-        print("icon %s %s" % (x.get("bounds"), label))
-        n += 1
-if n == 0:
-    print("no icons: none clickable with a label")
-' 2>&1 | while read -r line; do android_say "$line"; done
-    [ -s /tmp/kosmos-ui.xml ] || android_say "uiautomator said: $(tail -n 1 /tmp/kosmos-ui.say)"
-    # The input devices Linux has: a keyboard, and a touchscreen when the
-    # window was started with `--pointer touch`.
-    android_say "linux input: $(grep -h '^N: Name' /proc/bus/input/devices | cut -d'"' -f2 | tr '\n' ',')"
+    [ -e "$LOGS/.kosmos-android-tell" ] && android_tell
+    android_agent &
     android_apks
     # What is in front, each time it changes, and the package named in
     # `.kosmos-android-open` opened whenever the file appears, as a person
     # would from its icon. The file is removed once it is read.
     front=
     while sleep 10; do
+        [ -d /kosmos/control ] && android_apps
         android_apks
         if [ -e "$LOGS/.kosmos-android-open" ]; then
             package=$(cat "$LOGS/.kosmos-android-open")
