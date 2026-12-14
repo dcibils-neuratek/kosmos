@@ -51447,3 +51447,22 @@ shared Lua library changes, since an installed application's image
 carries every library - which is the next change (`roadmap.md`,
 *Installed applications use the system's libraries*).
 
+## 18.1271 One door to a guest, Windows' W1 (0.12.373)
+
+What a window asks its sandbox's guest - a request a file, the agent's
+answer beside it, a file copied in for a request, a file handed to a
+window already open - moved out of `android.lua` into
+`user/lib/guestcontrol.lua` (`docs/windows.md` W1), for Android and the
+Windows application to share. The file names are the ones Android's agent
+reads, and a handed file keeps its own extension, so a `.exe` is handed as
+an `.apk` is. `android.lua`'s functions keep their names and do what they
+did.
+
+`run_android_window.py` under `KOSMOS_HVF=1`: 44 of 45. Every check
+through the door passed - the request left before boot answered `ok`, the
+APK copied in and installed, the APK handed over by a second window asked
+about and cancelled, Notes's launcher written and taken out. The one that
+failed is the wheel: three notches moved Settings 0 pixels, where 32 to
+270 are wanted. The wheel goes from `sandboxscreen` to virtio-input and
+reaches nothing that moved; it is in `roadmap.md` to find.
+

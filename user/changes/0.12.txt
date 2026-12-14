@@ -1,3 +1,7 @@
+0.12.373  13 December 2026
+Android on Kosmos: ready to share with Windows
+    How Kosmos asks Android to install, open or remove an application now lives in a library of its own, so the Windows programs coming next can use the same one. Android works as before.
+
 0.12.372  13 December 2026
 Android on Kosmos: four processors, and updates that fetch only what changed
     Android and Linux sandboxes on a PC can now use several processors: Android starts in about 50 seconds on four, where it took nearly two minutes on one. And updating packages after Kosmos is updated fetches only the packages whose files really changed, instead of all of them.

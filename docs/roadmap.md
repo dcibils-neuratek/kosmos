@@ -14121,6 +14121,10 @@ hook-up lands:
   still decides, and an application built for other protocols is still
   refetched. Done beside it in 0.12.372: `pkg update` and `systemapps`
   keep a package whose files' sum matches, whatever commit built it.
+- **The wheel in Android's window moved nothing** (0.12.373, 13 December):
+  `run_android_window.py`'s three notches scrolled Settings 0 pixels,
+  44 of 45 otherwise. 0.12.359 measured 182. Find whether the notches
+  reached Android before blaming the drag's timing.
 - **`x86-usb-3` starves on an idle Mac** (since 0.12.369, 13 December):
   the USB speaker's transfer descriptors come back late six times, about
   112 ms each, run after run with the Mac's load near 2, and pass on a
@@ -14242,6 +14246,14 @@ hook-up lands:
   Windows program's code on the processor as it is). Programs that draw
   in 2D work drawn by the processor; Direct3D needs DXVK on Vulkan, so
   games wait for venus.
+  **Designed 13 December 2026, for Diego to agree**: the application is
+  *Windows*, its own window and disk, one Wine desktop in it, a package
+  (his four answers, `linux.md`), and `docs/windows.md`, `windows.html`
+  and `windows-architecture.png` are its feature set, architecture, window
+  and diagram. Steps W1-W5: the guest's control door out of `android.lua`
+  into `guestcontrol.lua`; Windows' sandbox with Notepad on the M700; a
+  `.exe` opened from Tracker, read by a new `pe.lua`; installed programs
+  with launchers; the package and its settings.
 - **The ARM sandbox on this Mac's own cores, and the Mac mini M1 as an
   ARM machine - AGREED, 11 December 2026** (Diego: "We have a Mac mini m1
   which we can use as an arm target for kosmos", then "Ok" to both

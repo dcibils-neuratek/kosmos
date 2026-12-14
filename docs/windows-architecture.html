@@ -1,0 +1,166 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  The Windows application, and what it stands on: drawn on 13 December
+  2026, before any of it is built; docs/windows.md is the argument and
+  docs/windows.html the window. Rendered to docs/windows-architecture.png
+  by headless Chrome at twice its size, as androidapp-architecture.png is.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kosmos Windows architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --file: #f4eefb; --file-line: #c9b3ea; --file-ink: #4b2a85;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --guest: #eef6f2; --guest-line: #a9d3be; --guest-ink: #1f5c43; --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --path-a: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 980px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .file { background: var(--file); border-color: var(--file-line); } .file h2 { color: var(--file-ink); } .file .box { border-color: var(--file-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .a { color: var(--path-a); font: 600 13px "Plex Mono", monospace; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+  .guest { background: #f1f1ee; border-color: #c9c6bd; } .guest h2 { color: #4d4a42; } .guest .box { border-color: #c9c6bd; }
+  .moved { border-color: #b4790f !important; box-shadow: 0 0 0 2px rgba(180,121,15,.15); }
+  .moved .tag { background: #b4790f; }
+</style>
+</head>
+<body>
+<h1>Windows - what it stands on</h1>
+<p class="sub">Windows programs in a Kosmos window. The application is the thinnest layer: the screen and the input come from the sandbox screen kit Linux and Android use, asking the guest from a door moved out of the Android library, and the programs from Wine in a Linux sandbox the monitor already runs, on four processors since A5d.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new</span>
+  <span><i style="border-color:#b4790f;background:#fff"></i>moved out of <code>android.lua</code></span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--file-line);background:var(--file)"></i>files</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers</span>
+  <span><i style="border-color:#c9c6bd;background:#f1f1ee"></i>inside the sandbox</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="a">A</span><span>a frame drawn</span>
+  <span class="a">B</span><span>a .exe run</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Windows - <code>windows.lua</code></b><p>a canvas window: Wine's desktop under the header, Run Program&#8230;, Programs&#8230; and &#8942;; the setup, run and Programs sheets <span class="a">A5 B2</span></p></div>
+        <div class="box"><b>Linux, Android</b><p>the same sandbox and screen kit; Android's suites unchanged</p></div>
+        <div class="box"><b>Tracker, Deskbar, launcher pad</b><p>an <code>.exe</code> opened <span class="a">B1</span>; Windows' launchers listed</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries (in the application's process)</h2>
+      <div class="row" style="grid-template-columns:repeat(3,1fr)">
+        <div class="box moved"><span class="tag">MOVED</span><b>guestcontrol.lua</b><p>a request a file, its answer beside it; a file handed to a window already open - Android's and Windows' one door to a guest <span class="a">B3</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>wine.lua</b><p><code>run</code>, <code>programs</code>, <code>open</code>, <code>peek</code>, <code>launchers</code>, <code>room</code> <span class="a">B3 B6</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>pe.lua</b><p>a Windows executable's name, version, icon and processor, for the sheet <span class="a">B2</span></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:repeat(4,1fr);margin-top:10px">
+        <div class="box"><b>sandboxscreen.lua</b><p>the screen, keys, pointer <span class="a">A5</span></p></div>
+        <div class="box"><b>sandboxsetup.lua</b><p>disk, setup, start, stop</p></div>
+        <div class="box"><b>filetypes.lua</b><p>new types: <code>.exe</code>, <code>.msi</code></p></div>
+        <div class="box"><b>ui.lua, prefs.lua</b><p>header, sheets; <code>windows</code> settings</p></div>
+      </div>
+    </div>
+    <div class="layer file"><h2>Files</h2>
+      <div class="row" style="grid-template-columns:repeat(3,1fr)">
+        <div class="box new"><span class="tag">NEW</span><b>/Sandboxes/Windows/control</b><p>requests and answers, shared with the guest <span class="a">B3 B5</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>/Sandboxes/windows.img</b><p>Alpine, Wine and drive C:</p></div>
+        <div class="box new"><span class="tag">NEW</span><b>/Home/Deskbar/Windows</b><p>a launcher per installed program <span class="a">B6</span></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr;margin-top:10px">
+        <div class="box"><b>/Home/Downloads</b><p>drive D: in Windows, both ways; more folders only if given</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers</h2>
+      <div class="row" style="grid-template-columns:repeat(3,1fr)">
+        <div class="box"><b>vmm, the monitor</b><p>a thread per vCPU (A5d); virtio-gpu into the screen region <span class="a">A3 A4</span>; input; folders, disk, network</p></div>
+        <div class="box"><b>window manager</b><p>composes the window; <code>launch</code> from a launcher</p></div>
+        <div class="box"><b>diskfs</b><p><code>/Sandboxes</code>, <code>/Home</code></p></div>
+      </div>
+    </div>
+    <div class="layer guest"><h2>Inside the sandbox (Alpine)</h2>
+      <div class="row" style="grid-template-columns:repeat(3,1fr)">
+        <div class="box"><b>Wine</b><p>a Windows program as a Linux process; its x86 code on the processor as it is <span class="a">A1</span></p></div>
+        <div class="box"><b>Xwayland, cage</b><p>Wine's desktop composed with pixman, handed to virtio-gpu <span class="a">A2</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>the agent, <code>windows.sh</code></b><p>runs, lists the Start menu, extracts icons <span class="a">B4</span></p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr"><div class="box"><b>threads, address spaces, IPC, capabilities, VT-x</b><p>the guest under Nebula's hypervisor on a PC; the screen region shared between the monitor and the window</p></div></div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>A - a frame drawn</h3>
+      <ol>
+        <li><b>A1</b> A Windows program draws through GDI in Wine.</li>
+        <li><b>A2</b> Xwayland and <code>cage</code> compose it and hand it to virtio-gpu.</li>
+        <li><b>A3</b> The monitor lays it into the screen region.</li>
+        <li><b>A4</b> It counts the frame in the region's header.</li>
+        <li><b>A5</b> The window sees the count move and blits.</li>
+      </ol>
+      <p style="font-size:13px;color:var(--dim);margin-top:6px">Linux's and Android's path. Direct3D would need DXVK on Vulkan, so it waits for venus.</p>
+    </div>
+    <div class="card"><h3>B - a .exe run</h3>
+      <ol>
+        <li><b>B1</b> An <code>.exe</code> opened in Tracker, or Run Program&#8230;</li>
+        <li><b>B2</b> <code>pe.lua</code> reads its name, version, icon and processor.</li>
+        <li><b>B3</b> Run writes a request in <code>control</code>.</li>
+        <li><b>B4</b> The agent runs <code>wine start</code> on it.</li>
+        <li><b>B5</b> It answers, and lists what an installer added.</li>
+        <li><b>B6</b> <code>wine.lua</code> writes the launchers.</li>
+      </ol>
+    </div>
+    <div class="card"><h3>What crosses where</h3>
+      <table>
+        <tr><td>Frames</td><td>the screen region, a count in its header</td></tr>
+        <tr><td>Keys, the pointer</td><td>the ring in the region's first page</td></tr>
+        <tr><td>Run, list, icons</td><td>small files in <code>control</code>, when a person acts</td></tr>
+        <tr><td>Files</td><td>Downloads, shared as D:</td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>C or Lua</h3>
+      <table>
+        <tr><td>Window, libraries</td><td>Lua, a few hundred bytes when a person acts</td></tr>
+        <tr><td>Pixels</td><td>the kit's blit and the monitor's copy, already C</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+<script>document.title = document.title + " - " + document.body.scrollHeight;</script>
+</body>
+</html>

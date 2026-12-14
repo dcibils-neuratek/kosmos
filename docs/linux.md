@@ -219,3 +219,102 @@ ring. Then each step is tried on the M700 before the next, as X1-X3 were.
    shells. It is Safari's engine, which runs Gmail-sized sites. What `cage`
    runs stays a setting, so Firefox or Chromium can be added for a site that
    wants one.
+
+## Windows programs, by Wine
+
+Agreed on 12 December 2026 (`roadmap.md`, *Windows programs by Wine in
+the Linux sandbox*), and scheduled on 13 December ahead of venus. This is
+the design note the roadmap asks for before any code: what runs where,
+and how a `.exe` opens from Tracker. Its questions are at the end, for
+Diego.
+
+### What it does
+
+- **A Windows program opens in a Kosmos window.** Double-click a `.exe`
+  or `.msi` in Tracker, or choose Open With > Windows. The first time,
+  Wine is installed into the sandbox, with progress shown as Linux's
+  setup does.
+- **Installers work.** An installer run this way installs into the
+  sandbox's own `C:` drive, kept on its disk between starts, and the
+  program it installed opens again from the window's Programs list.
+- **Files both ways.** `/Home/Downloads` is a drive inside Windows, and
+  more folders can be given in its settings, each read only or read and
+  write, as Linux's are - so a program opens and saves files where Tracker
+  sees them, and reaches nothing it was not given.
+- **Typed into and pointed at** like any window, resized with the window,
+  and on the network through Kosmos's stack, as the Linux window is.
+- **Stopped and started** from its menu or from Sandboxes, where it is a
+  card like Linux and Android.
+
+Not in the first version: **Direct3D**, which needs DXVK on Vulkan and so
+waits for venus (A9) - programs that draw in 2D, by GDI or DirectDraw,
+work; **sound**, which waits for A6; **ARM**, where Wine needs a
+translator (box64 or FEX), a step of its own; **each Windows program in a
+Kosmos window of its own** (below, question 2).
+
+### What it is made of
+
+Everything but a small window is already in Kosmos. Every
+piece below is in use by Linux or Android today.
+
+| Piece | What supplies it | New? |
+|---|---|---|
+| The sandbox: Alpine on a disk of its own, processors, memory, the network | the monitor `vmm`, `sandboxsetup` (Linux's and Android's) | no |
+| Wine itself | Alpine's `wine` package, installed onto the disk by the first run | a package name |
+| One window showing Wine's screen, keys and the pointer into it | `sandboxscreen` (Linux's and Android's) | no |
+| Downloads as a drive | virtio-fs (`vmmfs.c`), a folder shared; a `dosdevices` link in the Wine prefix | a link |
+| A `.exe` handed in | the shared folder: the window passes its path, the guest runs `wine` on it | small |
+| Tracker opening `.exe` and `.msi` | `filetypes.lua`, as `.apk` opens in Android | two lines |
+| The window: its header, Programs, Stop | **a new application, `windows.lua`**, Lua, on the two kits above | **new, small** |
+
+**What is C and what is Lua.** C: nothing new. Lua: the window and the
+file types.
+
+**What runs where.** Inside the guest: Linux, `cage`, and in it Wine's own
+desktop (`wine explorer /desktop=Kosmos,WxH`), which holds every Windows
+window the programs open, with Windows' taskbar along its bottom. Each
+program is a Linux process under Wine; its x86 code runs on the M700's
+processor as it is, under VT-x. Outside, in Kosmos: the window drawing the
+sandbox's screen, as Linux's does.
+
+### Its busiest path
+
+A Windows program drawing: GDI into Wine's X11 or Wayland surface,
+`cage` composing it with pixman, virtio-gpu's flush into the screen
+region, the window's blit - the same path as Epiphany in the Linux window,
+with less to draw. Starting a program is Wine's own start, a second or two
+once the prefix exists; the first run makes the prefix, about half a
+minute.
+
+### How it is tested
+
+The ARM sandbox suites cannot hold it as they hold Linux's devices,
+since Wine on ARM needs a translator. So the gate holds the window and the
+file type, and the M700 holds the rest by netboot - a small Windows
+program opened, a click and typing, its output read back from Downloads, and
+the time to open measured.
+
+### Questions for Diego
+
+1. **A window of its own, or the Linux window?** Recommended: its own,
+   *Windows*, with its own disk (`windows.img`) and `C:` drive, so a
+   Windows installer never touches the Linux you browse with, and both can
+   run at once. The other way is the Linux window running Wine instead of
+   Epiphany, which is less to build and one sandbox's memory, but one
+   thing at a time.
+2. **One desktop for every program, or a Kosmos window per program?**
+   Recommended for now: one, Wine's desktop in one Kosmos window, which
+   `cage` can show today. A Kosmos window per Windows program needs each
+   guest window sent out on its own - A10's work for Android, shared when
+   it is built.
+3. **What it is called.** Recommended: *Windows*, in the Deskbar beside
+   Linux and Android, with the window's header saying which program runs.
+4. **A package, like Android.** Recommended: yes, *Windows* installed
+   from Packages, so Kosmos stays small for whoever does not want it, and
+   Wine itself is fetched into the sandbox on its first run.
+
+**Answered by Diego on 13 December 2026, all four as recommended**: its
+own window and disk; one Wine desktop in it; called *Windows*; a package,
+as Android is. The application's feature set and architecture are now
+`docs/windows.md`, its window `docs/windows.html` and its diagram
+`docs/windows-architecture.png`, to be agreed before any code.

@@ -21,6 +21,7 @@ local files = use("/Kosmos/Libraries/files.lua")
 local zip = use("/Kosmos/Libraries/zip.lua")
 local apk = use("/Kosmos/Libraries/apk.lua")
 local sandboxes = use("/Kosmos/Libraries/sandboxes.lua")
+local guestcontrol = use("/Kosmos/Libraries/guestcontrol.lua")
 
 local android = {}
 
@@ -33,97 +34,43 @@ android.CONTROL = files.parent(android.DISK) .. "/Android"
 android.LAUNCHERS = "/Home/Deskbar/Android"
 android.ICONS = android.CONTROL .. "/icons"
 
-local sent = 0
-
--- Writes a request whole, under a name the agent ignores until it is
--- renamed. Returns its name, or nil and why.
-local function request(line)
-  local ok, why = files.make_folder(android.CONTROL)
-
-  if not ok then return nil, why end
-
-  sent = sent + 1
-  local n = ("%d-%d"):format(sys.ticks() % 1000000000, sent)
-  local at = android.CONTROL .. "/" .. n
-
-  ok, why = fs.write(at .. ".tmp", line .. "\n")
-  if ok then ok, why = files.move(at .. ".tmp", at .. ".req") end
-  if not ok then return nil, why end
-
-  return n
-end
+local control = guestcontrol.new(android.CONTROL)
 
 -- An APK installed: copied into the control folder, then asked for.
 -- Returns the request's name, or nil and why.
 function android.install(path)
-  local ok, why = files.make_folder(android.CONTROL)
+  local copy, why = control:copy_in(path)
 
-  if not ok then return nil, why end
+  if not copy then return nil, why end
 
-  sent = sent + 1
-  local copy = ("%d-%d.apk"):format(sys.ticks() % 1000000000, sent)
-
-  ok, why = files.copy(path, android.CONTROL .. "/" .. copy)
-  if not ok then return nil, why end
-
-  return request("install " .. copy)
+  return control:request("install " .. copy)
 end
 
 -- An APK handed to the Android window that is already open, which asks
--- whether to install it. Written under a name the window ignores until it
--- is renamed. Returns true, or nil and why.
+-- whether to install it. Returns true, or nil and why.
 function android.hand_over(path)
-  local folder = android.CONTROL .. "/handed"
-  local ok, why = files.make_folder(folder)
-
-  if not ok then return nil, why end
-
-  sent = sent + 1
-  local at = ("%s/%d-%d"):format(folder, sys.ticks() % 1000000000, sent)
-
-  ok, why = fs.write(at .. ".tmp", path)
-  if ok then ok, why = files.move(at .. ".tmp", at .. ".apk") end
-  return ok, why
+  return control:hand_over(path)
 end
 
 -- The paths handed over since the last call, each taken once.
 function android.handed()
-  local folder = android.CONTROL .. "/handed"
-  local out = {}
-
-  for _, name in ipairs(fs.list(folder) or {}) do
-    if name:match("%.apk$") then
-      local path = fs.read(folder .. "/" .. name)
-
-      fs.send(folder .. "/" .. name, { type = "delete" })
-      if type(path) == "string" and path ~= "" then out[#out + 1] = path end
-    end
-  end
-
-  return out
+  return control:handed()
 end
 
 -- An application removed, by its package name.
 function android.remove(package)
-  return request("remove " .. package)
+  return control:request("remove " .. package)
 end
 
 -- An application brought to the front of Android's screen.
 function android.open(package)
-  return request("open " .. package)
+  return control:request("open " .. package)
 end
 
 -- The agent's answer to request `n`: nil while there is none, then "ok" or
 -- "failed" and why, read once.
 function android.answer(n)
-  local at = android.CONTROL .. "/" .. n .. ".ans"
-
-  if not fs.getattr(at) then return nil end
-
-  local text = fs.read(at)
-
-  fs.send(at, { type = "delete" })
-  return (tostring(text or ""):gsub("%s+$", ""))
+  return control:answer(n)
 end
 
 -- Android's disk as the agent last measured it: bytes used and bytes in
