@@ -51623,3 +51623,17 @@ D:\drop-test.txt`, and Downloads held its line (both removed after).
 Tracker then said "moved 1 item" over a file still there: it says
 "dropped" now. Host and the six Tracker suites passed.
 
+
+## 18.1277 The gate before pushing 0.12.306 to 0.12.378
+
+`make prepush` at 0.12.378 on 14 December: 234 of 238 suites passed in
+1081 s. Four failed with the Mac's load between 5 and 7: `x86-film-load`
+(the kit's input ran dry once in 4 s, the known flake), `x86-wifi-intel`
+(no "joined" from the simulated Intel radio), `x86-display-1` (the
+gallery's selection bar not drawn) and `x86-display-4` (no replicant
+green). Run again alone, the last three passed at once; `x86-film-load`
+failed once more at load 5 and passed at load 2. The MEGA link and
+`make shot` then ran, and 0.12.306 to 0.12.378 were pushed. All four are
+the same shape: a suite that holds to time on a busy host. R1-12 in
+`release1.md` has the two known ones; `x86-wifi-intel` and
+`x86-display-1` are added to them.
