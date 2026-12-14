@@ -760,6 +760,17 @@ colours; a Wallpaper & Screensaver page beside Appearance, holding the
 wallpaper's carousel and its size, and the screensaver's group when it is
 built (`screensaver.md` S5).
 
+**The wallpapers as a grid - asked for on 14 December 2026** ("can we
+make the wallpaper selector a big grid of images instead if a single row
+carrousel?", "it is not using the app real estate efficiently"). Built in
+0.12.385: `ui.carousel`'s `wrap`, three columns across the page, the page
+scrolling down through every card (`testing.md` 18.1284).
+
+**The zone set from where the machine is - asked for again on 14 December
+2026** ("it should be -3 based on my location. montevideo", "it is not
+getting the geolocation", "automatically"). That is `timesync.md` T6, on
+T5's real zones; next after T4.
+
 **Two sound suites made steady - noticed 1 December 2026.** `x86-player`
 hears the album's tone at 983 to 994 Hz rather than 997, and
 `x86-film-load` runs dry once in four seconds, in about one run in three

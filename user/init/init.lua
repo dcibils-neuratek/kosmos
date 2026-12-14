@@ -5398,7 +5398,8 @@ local function spawn_grants(ns, path, caps, held)
 
   for _, want in ipairs(attrs and attrs.needs or {}) do
     if want == "processes" then flags = flags | SPAWN_PROCCTL end
-    if want == "clock" then flags = flags | 2048 end   -- SPAWN_CLOCK, `timed`'s (`docs/timesync.md` T2)
+    -- SPAWN_CLOCK, `timed`'s (`docs/timesync.md` T2), where it can be handed on.
+    if want == "clock" and held.clock then flags = flags | 2048 end
     if want == "audio" then flags = flags | SPAWN_AUDIO_BAND end         -- its threads may take the band
     if want == "profile" then flags = flags | SPAWN_PROFILE end          -- where every processor is
     if want == "network" and may_pass_net() then flags = flags | SPAWN_NET end
@@ -6435,6 +6436,7 @@ query. `find` and `watch` are built on exactly these two calls.
                    blocks_cap, drives_cap, backlight_cap, notify_cap,
                    share_cap }
     local flags, at = spawn_grants(ns, path, caps, {
+      clock = true,   -- the shell holds SPAWN_CLOCK; a runner does not
       camera = camera_cap, midi = midi_cap, bluetooth = bluetooth_cap,
       keyring = keyring_cap, tiles = tiles_cap, mailkeys = mail_keys_cap,
       windowserver = window_cap, sharing = sharing_cap, mdns = mdns_cap,

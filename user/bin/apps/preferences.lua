@@ -40,6 +40,7 @@ local files = use("/Kosmos/Libraries/files.lua")
 local hardware = use("/Kosmos/Libraries/hardware.lua")
 local audio = use("/Kosmos/Libraries/audio.lua")
 local clock = use("/Kosmos/Libraries/clock.lua")
+local timesync = use("/Kosmos/Libraries/timesync.lua")
 local types = use("/Kosmos/Libraries/filetypes.lua")
 local notify = use("/Kosmos/Libraries/notify.lua")
 local backlight_ok, backlight = pcall(use, "/Kosmos/Libraries/backlight.lua")
@@ -687,6 +688,8 @@ local function swatches(it)
 end
 
 local now_label = nil               -- the clock's row, which keeps time
+local time_watch = nil              -- Set Now waiting for `timed` (`time_ask`)
+local time_ask                      -- below, with the window's tick
 
 --------------------------------------------------------------------------
 -- **Rendering modes** (`docs/rendering.md` R2, `docs/rendering.html`):
@@ -997,12 +1000,10 @@ local function rendering_now()
 end
 
 --
--- **The Wallpaper row: a carousel of cards** (`docs/wallpapers.html`;
--- Diego, 10 October 2026: "yes to small preview of the picture is great as
--- now is impossible to tell which is which"). None, the desk's own colour;
--- the pictures in `/Home/Wallpapers`, newest first; the ones Kosmos
--- carries; and Choose Picture… last - also a button at the row's right,
--- there whichever way the row is scrolled. One click sets it at once.
+-- **The Wallpaper row: a grid of cards** across the page. None, the
+-- desk's own colour; the pictures in `/Home/Wallpapers`, newest first; the
+-- ones Kosmos carries; and Choose Picture… last, also a button at the
+-- row's right. One click sets it at once.
 --
 local function wallpaper_cards(current)
   local cards, listed = {}, false
@@ -1081,6 +1082,7 @@ local function choose_wallpaper(it, row)
 
       row:set_cards(wallpaper_cards(dest), dest)
       print(("preferences: wallpaper chosen %s, kept as %s"):format(path, dest))
+      rebuild()
       win:paint()
     end,
   }
@@ -1098,6 +1100,7 @@ local function wallpaper_row(it)
 
   row = ui.carousel{
     w = row_room, window = win, cards = wallpaper_cards(current), chosen = current,
+    wrap = true,
     on_choose = function(self, card)
       if card.add then return choose_wallpaper(it, self) end
 
@@ -1495,6 +1498,26 @@ local function control_for(it, x, y, changed)
 
     it.note = "The keyring did not answer"
     return nil
+  end
+
+  --
+  -- **The time from a time server** (`docs/timesync.md` T4). The server is
+  -- written as it is typed; Return, or Set Now, has `timed` ask at once,
+  -- and the page reads what it kept on its tick until that changes.
+  --
+  if it.kind == "time_server" then
+    return ui.field{ x = x, y = y, w = 220, text = settings.get(it) or "",
+                     on_change = function(_, text) settings.set(it, text) end,
+                     on_enter = function() time_ask() end }
+  end
+
+  if it.kind == "time_last" then
+    local now = (sys.info() or {}).epoch or 0
+
+    it.note = timesync.said(timesync.read(), function(e) return clock.relative(e, now) end)
+    return ui.button{ x = x, y = y, w = gfx.measure("Set Now") + 28, h = 26,
+                      text = time_watch and "Asking…" or "Set Now",
+                      on_click = function() time_ask() end }
   end
 
   if it.kind == "ssh_open" then
@@ -2825,6 +2848,9 @@ rebuild = function()
           elseif c.ssh_open then
             print(("preferences ssh open servers at %d,%d"):format(SIDE + c.x + c.w // 2,
                   c.y + c.h // 2))
+          elseif it.kind == "time_last" then
+            print(("preferences time set now at %d,%d"):format(SIDE + c.x + c.w // 2,
+                  c.y + c.h // 2))
           end
         elseif sh and #lines > 0 then
           value_lines(lines, sh, right, y, h)
@@ -3032,9 +3058,27 @@ to_pinned_row()
 --
 local ticker = ui.view{ x = 0, y = 0, w = 0, h = 0 }
 
+-- Set Now: `timed` asked, and the page drawn again once what it kept
+-- changes, or after ten seconds.
+time_ask = function()
+  local ok, why = timesync.ask()
+
+  print("preferences: time asked for: " .. tostring(ok or why))
+  if not ok then return end
+
+  time_watch = { asked = timesync.read().asked, till = sys.ticks() + 10 * HZ }
+  rebuild()
+end
+
 local lock_read_at = 0
 
 function ticker:tick()
+  if time_watch and (sys.ticks() > time_watch.till
+                     or timesync.read().asked ~= time_watch.asked) then
+    time_watch = nil
+    rebuild()
+  end
+
   -- The Lock page, read again each second: a sheet the window manager
   -- closed - set, changed, removed, cancelled - is seen here by itself.
   if showing == "lock" and sys.ticks() - lock_read_at >= HZ then

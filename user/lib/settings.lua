@@ -164,7 +164,8 @@ end
 --             which only a dock the whole width has (`settings.groups`) -
 --             or `is_not` that; or a list of those, offered while any one
 --             of them holds - the Alignment again, which the one bar has
---             whatever the dock's Style
+--             whatever the dock's Style. `file` names the setting's file
+--             when the row itself stores nothing
 --
 -- **Every row does something or says something true** (24 September,
 -- Diego: "go thrpugh all the settings options and make sure they do
@@ -556,6 +557,19 @@ settings.ITEMS = {
   ---------------------------------------------------------------- date/time
   item{ category = "datetime", group = "Clock",
         label = "Now", kind = "fact", fact = "now" },
+  -- The time from a time server (`docs/timesync.md` T4): `timed` reads
+  -- `auto` and `server`, and keeps what happened for Last set.
+  item{ category = "datetime", group = "Clock",
+        label = "Set automatically",
+        note = "From a time server, at start and every four hours",
+        kind = "switch", file = settings.CLOCK, key = "auto", default = true },
+  item{ category = "datetime", group = "Clock",
+        label = "Time server", kind = "time_server",
+        file = settings.CLOCK, key = "server", default = "pool.ntp.org",
+        only_when = { key = "auto", is = true } },
+  item{ category = "datetime", group = "Clock",
+        label = "Last set", kind = "time_last",
+        only_when = { key = "auto", is = true, file = settings.CLOCK } },
   item{ category = "datetime", group = "Clock",
         label = "Time zone",
         kind = "stepper", file = settings.CLOCK, key = "offset", default = 0,
@@ -682,7 +696,7 @@ end
 
 local function holds(c, it, read)
   for _, other in ipairs(settings.ITEMS) do
-    if other.key == c.key and other.file == it.file then
+    if other.key == c.key and other.file == (c.file or it.file) then
       local v = settings.get(other, read)
 
       if c.is_not ~= nil then return v ~= c.is_not end
@@ -711,7 +725,7 @@ end
 function settings.governs(it)
   for _, other in ipairs(settings.ITEMS) do
     for _, c in ipairs(conditions(other.only_when)) do
-      if it and c.key == it.key and other.file == it.file then return true end
+      if it and c.key == it.key and (c.file or other.file) == it.file then return true end
     end
   end
 

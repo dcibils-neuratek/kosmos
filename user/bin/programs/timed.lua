@@ -16,6 +16,7 @@
 local sntp = use("/Kosmos/Libraries/sntp.lua")
 local prefs = use("/Kosmos/Libraries/prefs.lua")
 local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
+local timesync = use("/Kosmos/Libraries/timesync.lua")
 
 local SERVER = "pool.ntp.org"
 local EVERY = 4 * 3600           -- seconds between asks after a success
@@ -49,9 +50,9 @@ local function locate(server)
   return ipv4.bytes(name) or fs.resolve(name, 5 * tick_hz), port
 end
 
-local function status() return prefs.read("timesync") end
+local function status() return timesync.read() end
 
-local function keep(t) prefs.write("timesync", t) end
+local function keep(t) prefs.write(timesync.FILE, t) end
 
 -- Eight random bytes for the request's stamp, or the counter's where the
 -- Crypto Kit has no generator.
@@ -155,25 +156,15 @@ local function sync(server)
   return true
 end
 
--- What happened, in a line a person reads.
-local function said(t)
-  if t.why then
-    return ("not set: %s (%s)"):format(t.why, t.server or SERVER)
-  elseif t.set then
-    return ("set from %s (%s); the clock was %.1f s %s"):format(
-      t.server or SERVER, t.address or "?", math.abs(t.offset or 0),
-      (t.offset or 0) >= 0 and "slow" or "fast")
-  end
-
-  return "never set"
-end
-
 -- One ask, noted whether it worked. A server is asked at most once every
--- fifteen seconds; a try that sent nothing does not count.
+-- fifteen seconds; a try that sent nothing does not count. An ask that
+-- seems to be in the future was made by a clock that was later corrected,
+-- so it does not hold the next one back.
 local function once(server)
   local last = status()
+  local since = last.asked and now() - last.asked
 
-  if last.server == server and last.asked and now() - last.asked < NEVER_SOONER then
+  if last.server == server and since and since >= 0 and since < NEVER_SOONER then
     return last.why == nil, last
   end
 
@@ -189,50 +180,100 @@ local function once(server)
 end
 
 local verb = tostring(args or ""):match("%S+")
+local named = tostring(args or ""):match("^%S+%s+(%S+)")
 
 if verb == "status" then
-  print(("timed: %s; the clock reads %d"):format(said(status()), now()))
+  print(("timed: %s; the clock reads %d"):format(timesync.said(status()), now()))
   return
 end
 
 if verb == "now" then
-  local _, t = once(tostring(args):match("^%S+%s+(%S+)") or select(2, settings()))
+  local before = status().asked
 
-  print("timed: " .. said(t))
+  -- The `timed` started at boot holds the right to set the clock, so it is
+  -- asked when it is there; a named server is asked from here.
+  if not named and timesync.ask() then
+    local deadline = sys.ticks() + 8 * counter_hz
+
+    while status().asked == before and sys.ticks() < deadline do
+      sys.sleep(tick_hz // 4)
+    end
+
+    print("timed: " .. timesync.said(status()))
+    return
+  end
+
+  local _, t = once(named or select(2, settings()))
+
+  print("timed: " .. timesync.said(t))
   return
 end
 
 if verb then
-  print("timed: [now | status]")
+  print("timed: [now [SERVER] | status]")
   return
 end
 
 if sys.boot("opt/kosmos/timeserver") == "off" then return end
 
+local control = sys.endpoint()
+
+if control then fs.send("/Running", { type = "register", name = "timed" }, control) end
+
+-- Waits `seconds`, or less when somebody asks for the time now (`timesync.ask`).
+-- True when asked.
+local function rest(seconds)
+  if not control then
+    sys.sleep(math.max(1, math.floor(seconds * tick_hz)))
+    return false
+  end
+
+  local deadline = sys.ticks() + seconds * counter_hz
+
+  while sys.ticks() < deadline do
+    local left = math.max(1, math.floor((deadline - sys.ticks()) / counter_hz * tick_hz))
+    local req, who = sys.receive(control, false, left)
+
+    if type(req) == "table" and not req.pulse then
+      if req.type == "now" then
+        pcall(sys.reply, who, { ok = true })
+        return true
+      end
+
+      pcall(sys.reply, who, { ok = false, error = "timed answers now" })
+    elseif req == nil then
+      return false
+    end
+  end
+
+  return false
+end
+
 -- At boot the network may not have an address yet: asked every two seconds
 -- for a minute, then left to the schedule.
 local wait = RETRY_FIRST
 local started = now()
+local asked = false
 
 while true do
   local auto, server = settings()
   local ok, _, kiss
 
-  if auto then
+  if auto or asked then
     ok, _, kiss = once(server)
   end
 
   if not auto then
-    sys.sleep(60 * tick_hz)
+    asked = rest(60)
   elseif ok then
     wait = RETRY_FIRST
-    sys.sleep((EVERY + (sys.ticks() % (JITTER + 1))) * tick_hz)
+    asked = rest(EVERY + sys.ticks() % (JITTER + 1))
   elseif not synced_this_boot and now() - started < 60 then
-    sys.sleep(2 * tick_hz)
+    asked = rest(2)
   else
     if kiss == "RATE" then wait = wait * 2 end
 
-    sys.sleep(wait * tick_hz)
+    asked = rest(wait)
     wait = math.min(wait * 2, RETRY_MOST)
   end
 end

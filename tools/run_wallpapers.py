@@ -10,7 +10,7 @@ opened on Appearance, and:
 
   - the row's cards: None, the folder's picture, the six Kosmos carries,
     and Choose a picture... last;
-  - thumbnails made by the window manager, each once, at 150 by 94;
+  - thumbnails made by the window manager, each once, at the grid's card size;
   - a click on the folder's picture making it the wallpaper;
   - Choose a picture... opening the Open window, Return choosing the
     picture in Photos, and that picture set and copied into
@@ -120,13 +120,13 @@ def main():
         check(count == 29, "the row did not hold None, the folder's one, the six carried, "
               "the twenty colours and Choose a picture...: %d cards" % count)
 
-        # The thumbnails of the cards in view, each made once, at 150 by 94.
-        thumbs = line(r"ui: thumbnail 150x94 of /Home/Wallpapers/mine.jpg, from (\d+)x(\d+), in (\d+) ms",
+        # The thumbnails of the cards in view, each made once, at the grid's card size.
+        thumbs = line(r"ui: thumbnail \d+x\d+ of /Home/Wallpapers/mine.jpg, from (\d+)x(\d+), in (\d+) ms",
                       mark, 90)
         check(thumbs is not None, "no thumbnail was made of the folder's picture")
         time.sleep(3)
         guest._read_available()
-        made_of = re.findall(r"ui: thumbnail 150x94 of (\S+),", guest.seen[mark:])
+        made_of = re.findall(r"ui: thumbnail \d+x\d+ of (\S+),", guest.seen[mark:])
         check(len(made_of) >= 3 and len(made_of) == len(set(made_of)),
               "the thumbnails were not each made once: %r" % made_of)
 
@@ -207,7 +207,7 @@ def main():
                 print("  | " + l.strip()[:200])
         return 1
 
-    times = ", ".join("%s ms" % t for t in re.findall(r"ui: thumbnail 150x94 of \S+, from \S+, in (\d+) ms", seen))
+    times = ", ".join("%s ms" % t for t in re.findall(r"ui: thumbnail \d+x\d+ of \S+, from \S+, in (\d+) ms", seen))
     print("PASS: %d checks on the Wallpaper row (Wallpapers beside Photos; the row's 35 cards; "
           "thumbnails made once each - %s; a click choosing; Choose a picture... setting one "
           "from Photos and copying it into Wallpapers whole; a solid colour drawn as the desk)" % (CHECKS, times))

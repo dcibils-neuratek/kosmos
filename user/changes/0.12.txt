@@ -1,3 +1,9 @@
+0.12.385  14 December 2026
+Preferences: the time server in Date & Time
+    Date & Time has Set automatically, the time server to ask, when the clock was last set and by how much, and a Set Now button.
+Preferences: wallpapers as a grid
+    Preferences' Wallpaper page shows every wallpaper in a grid across the window, which scrolls down, instead of one row with arrows.
+
 0.12.384  14 December 2026
 Date and time: set from the network
     Kosmos asks a time server for the time when it starts and every four hours after, and sets the clock from the answer. `timed now` at the prompt asks at once, and `timed status` says when the clock was last set and from where.

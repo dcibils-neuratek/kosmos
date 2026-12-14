@@ -8045,6 +8045,11 @@ end
 -- **It scrolls** by the wheel, by dragging, and by an arrow at either end
 -- when there is more that way, and opens scrolled to the card chosen. A
 -- click - a press and a release on the same card, not moved - chooses.
+--
+-- **`wrap = true` makes it a grid**: as many columns as cards of `card_w`
+-- fit in `w`, the cards widened to fill the row, and the view as tall as
+-- its rows, so the page scrolls rather than the row. Its height is set at
+-- `set_cards`; a page that adds a card builds itself again.
 --------------------------------------------------------------------------
 
 function ui.carousel(spec)
@@ -8052,10 +8057,26 @@ function ui.carousel(spec)
   local GAP, RING, ARROW_R = 12, 5, 14
   local name_h = gfx.height("label") + 2
   local note_h = gfx.height("label") + 2
+  local wrap, cols = spec.wrap, 1
+
+  if wrap then
+    cols = math.max(1, (spec.w - 2 * RING + GAP) // (CW + GAP))
+    CH = CH * ((spec.w - 2 * RING - (cols - 1) * GAP) // cols) // CW
+    CW = (spec.w - 2 * RING - (cols - 1) * GAP) // cols
+  end
+
+  local ROW = CH + 6 + name_h + note_h + GAP
+
+  -- Its height for `n` cards.
+  local function height(n)
+    local rows = wrap and math.max(1, (n + cols - 1) // cols) or 1
+
+    return RING + rows * ROW - GAP + RING
+  end
 
   -- Its height before it is a view: `ui.view` makes the spec the view, and
   -- gives one with no height a default that would then stand.
-  spec.h = spec.h or (RING + CH + 6 + name_h + note_h + RING)
+  spec.h = spec.h or height(#(spec.cards or {}))
 
   local v = ui.view(spec)
 
@@ -8069,9 +8090,17 @@ function ui.carousel(spec)
     return card.picture and ("thumb:%dx%d:%s"):format(CW, CH, card.picture) or nil
   end
 
-  local function card_x(i) return RING + (i - 1) * (CW + GAP) - v.scroll end
+  local function card_x(i)
+    if wrap then return RING + (i - 1) % cols * (CW + GAP) end
+
+    return RING + (i - 1) * (CW + GAP) - v.scroll
+  end
+
+  local function card_y(i) return RING + (wrap and (i - 1) // cols * ROW or 0) end
 
   local function most()
+    if wrap then return 0 end
+
     return math.max(0, RING * 2 + #v.cards * (CW + GAP) - GAP - v.w)
   end
 
@@ -8125,6 +8154,7 @@ function ui.carousel(spec)
   function v:set_cards(cards, chosen)
     self.cards = cards
     self.chosen = chosen
+    if wrap then self.h = height(#cards) end
     self:show_chosen()
   end
 
@@ -8146,7 +8176,7 @@ function ui.carousel(spec)
     self.scroll = math.max(0, math.min(self.scroll, most()))
 
     for i, card in ipairs(self.cards) do
-      local x, y = card_x(i), RING
+      local x, y = card_x(i), card_y(i)
 
       if x + CW + RING > 0 and x - RING < self.w then
         local on = card.value ~= nil and card.value == self.chosen
@@ -8247,16 +8277,20 @@ function ui.carousel(spec)
     for i, card in ipairs(self.cards) do
       local cx = card_x(i)
 
-      if x >= cx and x < cx + CW and y >= RING and y < RING + CH + 6 + name_h then return card, i end
+      local cy = card_y(i)
+
+      if x >= cx and x < cx + CW and y >= cy and y < cy + CH + 6 + name_h then return card, i end
     end
   end
 
   -- Where card `i`'s middle is, in the view: for a harness.
   function v:card_middle(i)
-    return card_x(i) + CW // 2, RING + CH // 2
+    return card_x(i) + CW // 2, card_y(i) + CH // 2
   end
 
   function v:wheel(n)
+    if wrap then return false end
+
     self.scroll = math.max(0, math.min(most(), self.scroll - n * (CW + GAP)))
     return true
   end

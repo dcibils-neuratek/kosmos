@@ -12,7 +12,14 @@ network takes the guest's datagrams for 10.0.2.2 to:
   - one never answers.
 
 Each of the last three is asked with `timed now`, which has to say the clock
-was not set, and the clock has to stay where the first one put it.
+was not set, and the clock has to stay where the first one put it. Then
+`timed now` with no server, which is Set Now's way, has to reach the
+`timed` the shell started and have it ask the first server again.
+
+And a second boot on the same disk, whose clock starts from 2026 again: the
+first boot's record of its last ask is then in the future, and must not hold
+the boot's `timed` back - on the M700 it did, for every boot after the
+first.
 
 Usage: run_timed.py IMAGE
 """
@@ -20,6 +27,7 @@ Usage: run_timed.py IMAGE
 import os
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -27,7 +35,18 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+# A disk for /Home, so the first boot's record is there for the second.
+# Named before `run_screenshot` is imported, which reads KOSMOS_DISK once.
+import scratch                                              # noqa: E402
+
+_DISK = os.path.join(scratch.directory("timed"), "disk.img")
+subprocess.run([os.path.join(os.path.dirname(HERE), "build", "host", "lua"),
+                os.path.join(HERE, "kfs.lua"), "create", _DISK, "32"],
+               check=True, capture_output=True, cwd=os.path.dirname(HERE))
+os.environ["KOSMOS_DISK"] = _DISK
+
 import run_screenshot as R                                  # noqa: E402
+import run_lock as K                                        # noqa: E402
 
 MOMENT = 1893456000           # 1 January 2030, 00:00 UTC
 EPOCH_1900 = 2208988800
@@ -104,20 +123,24 @@ def main():
     servers = {kind: Server(kind) for kind in ("good", "refuses", "stranger", "silent")}
     good = "10.0.2.2:%d" % servers["good"].port
 
-    board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
-    saved = getattr(R, board)
-    setattr(R, board, R.without_word(saved, "timeserver")
-            + ["-fw_cfg", "name=opt/kosmos/timeserver,string=" + good])
+    def boot():
+        board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
+        saved = getattr(R, board)
+        setattr(R, board, R.without_word(saved, "timeserver")
+                + ["-fw_cfg", "name=opt/kosmos/timeserver,string=" + good])
 
-    try:
-        guest = R.Guest(image, 90)
-    finally:
-        setattr(R, board, saved)
+        try:
+            guest = R.Guest(image, 90)
+        finally:
+            setattr(R, board, saved)
+
+        guest.wait_for(R.PROMPT, "reached the shell prompt")
+        return guest
 
     fails, said = [], {}
+    guest = boot()
 
     try:
-        guest.wait_for(R.PROMPT, "reached the shell prompt")
 
         # The boot's own ask: the shell started `timed`, which asked the
         # server it was told to and set the clock.
@@ -126,15 +149,16 @@ def main():
         while time.monotonic() < end:
             line = answer(guest, "timed status")
 
-            if "set from " + good in line:
+            if "from " + good in line:
                 break
 
             time.sleep(2)
 
         said["boot"] = line
+        set_at = time.monotonic()
         set_to = clock_of(line)
 
-        if "set from " + good not in line:
+        if "from " + good not in line:
             fails.append("at boot: %s - wanted the clock set from %s (asked %d times)"
                          % (line, good, servers["good"].asked))
         elif set_to is None or not MOMENT <= set_to < MOMENT + 120:
@@ -148,8 +172,8 @@ def main():
             line = answer(guest, "timed now " + server)
             said[kind] = line
 
-            if not line.startswith("timed: not set") or why not in line:
-                fails.append("%s: %s - wanted 'not set' and %r" % (kind, line, why))
+            if not line.startswith("timed: Not set") or why not in line:
+                fails.append("%s: %s - wanted 'Not set' and %r" % (kind, line, why))
 
             if servers[kind].asked == 0:
                 fails.append("%s: the server was never asked" % kind)
@@ -160,15 +184,87 @@ def main():
 
         if after is None or not MOMENT <= after < MOMENT + 300:
             fails.append("after the three: the clock reads %s, which moved off 2030" % after)
+
+        # Set Now's way: `timed now` with no server reaches the `timed` the
+        # shell started, which asks its own server again - once fifteen
+        # seconds have passed since it last did.
+        time.sleep(max(0.0, 16 - (time.monotonic() - set_at)))
+        before = servers["good"].asked
+        line = answer(guest, "timed now")
+        said["now"] = line
+
+        if servers["good"].asked <= before or "from " + good not in line:
+            fails.append("timed now: %s - wanted the boot's timed to ask %s again "
+                         "(asked %d times before, %d after)"
+                         % (line, good, before, servers["good"].asked))
+
+        # Preferences' Date & Time page: Set Now, clicked, has the boot's
+        # `timed` ask again, and Last set says so.
+        time.sleep(16)
+        mark, before = len(guest.seen), servers["good"].asked
+        guest.type("wm preferences:datetime")
+        win = K.wait_line(guest, r"wm: window Preferences at (\d+),(\d+)", mark, 90)
+        at = K.wait_line(guest, r"preferences time set now at (\d+),(\d+)", mark, 30)
+        time.sleep(1)
+
+        if win and at:
+            w, h = R.parse_ppm(guest.screendump())[:2]
+            guest.mouse_to(*R._to_tablet(int(win.group(1)) + int(at.group(1)),
+                                         int(win.group(2)) + int(at.group(2)), w, h))
+            time.sleep(0.3)
+            guest.mouse_button(True)
+            time.sleep(0.1)
+            guest.mouse_button(False)
+
+        asked = K.wait_line(guest, r"preferences: time asked for: (\S+)", mark, 20)
+        again = K.wait_line(guest, r"preferences time set now at",
+                            mark + asked.end() if asked else len(guest.seen), 20)
+        said["set now"] = asked.group(0) if asked else None
+
+        if not (win and at and asked and asked.group(1) == "true" and again
+                and servers["good"].asked > before):
+            fails.append("Set Now: window %s, button %s, %s, page drawn again %s, "
+                         "asked %d times before and %d after"
+                         % (bool(win), at and at.groups(), asked and asked.group(0),
+                            bool(again), before, servers["good"].asked))
     except Exception as e:                  # noqa: BLE001 - said as a failure
         fails.append("%s: %s" % (type(e).__name__, str(e).splitlines()[0]))
+    finally:
+        guest.close()
+
+    # The second boot: the clock starts from the RTC, years before the
+    # record's last ask, and the boot's `timed` still has to ask.
+    before = servers["good"].asked
+
+    try:
+        guest = boot()
+        end, line = time.monotonic() + 40, ""
+
+        while time.monotonic() < end:
+            line = answer(guest, "timed status")
+            at = clock_of(line)
+
+            if servers["good"].asked > before and at and at >= MOMENT:
+                break
+
+            time.sleep(2)
+
+        said["second boot"] = line
+        at = clock_of(line)
+
+        if servers["good"].asked <= before or at is None or at < MOMENT:
+            fails.append("second boot: %s - the record of an ask in the future held "
+                         "timed back (asked %d times before it, %d after)"
+                         % (line, before, servers["good"].asked))
+    except Exception as e:                  # noqa: BLE001 - said as a failure
+        fails.append("second boot: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))
     finally:
         guest.close()
 
         for s in servers.values():
             s.close()
 
-    checks = 9
+    checks = 12
 
     if fails:
         print("FAIL: %d of %d checks on the time from a server:" % (len(fails), checks))
@@ -183,7 +279,7 @@ def main():
 
     print("PASS: %d checks on the time from a server (timed set the clock to 2030 "
           "at boot from the server it was told; a refusal, a stranger's stamp and "
-          "silence each said and the clock left alone)." % checks)
+          "silence each said and the clock left alone; timed now and Preferences' Set Now reaching the boot's timed; and a second boot asking again with the first one's record in its future)." % checks)
     return 0
 
 

@@ -51836,3 +51836,37 @@ on it. `tools/test_sntp.lua`, T1's 46 checks, now runs in the host suite.
 
 `make test` at 0.12.384: 233 of 233 in 1233 s, `x86-usb-3` starved beside
 the others and passed alone.
+
+## 18.1283 Date & Time's time server rows
+
+0.12.385 builds `timesync.md` T4. Preferences' Date & Time page has Set
+automatically, Time server and Last set with a Set Now button. `timed`
+registers as `/Running/timed` and answers `now` before it asks, so neither
+the page nor the prompt waits on the network; `user/lib/timesync.lua` is
+the door to it.
+
+**Two faults the M700 found.** `timed status` over Telnet failed to start
+at all: the runner held no `SPAWN_CLOCK`, and the kernel refuses a flag the
+parent lacks. Now only the shell hands it on. And after the first boot,
+`timed` never asked again: the M700's RTC holds Montevideo's time, three
+hours behind UTC, so the next boot found the last ask three hours in its
+future and took it as "less than fifteen seconds ago". An ask in the future
+no longer counts.
+
+**`x86-timed`** grows to 12 checks: `timed now` with no server reaching the
+boot's `timed`; Preferences opened by `wm preferences:datetime` and Set Now
+clicked, at the place the page prints, the server asked again and the page
+drawn again; and a second boot on the same disk, starting from the RTC
+years before the first boot's 2030 record, still asking. Its control, the
+future check removed: "the record of an ask in the future held timed back
+(asked 2 times before it, 2 after)". 12 checks in about 3 minutes.
+
+## 18.1284 The wallpapers as a grid
+
+0.12.385 also: `ui.carousel{ wrap = true }` lays its cards in rows across its
+width, as many columns as `card_w` allows and each widened to fill the
+row, and is as tall as its rows; the page scrolls, and the wheel and arrows
+are the page's. Preferences' Wallpaper row uses it: three columns at the
+page's width, all 35 cards a scroll away. `x86-wallpapers` held the
+thumbnails to 150 by 94; it now takes the grid's size, 154 by 96, and
+passes 8 of 8.

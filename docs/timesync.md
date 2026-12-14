@@ -364,6 +364,13 @@ bytes in all; the full files hold 26,932 transitions, 11,903 of them since
 2000, most of which are yearly summer-time changes a slim file leaves to the
 rule. The real size of the slim set is measured when it is built.
 
+**Measured, 14 December 2026**, with release 2026f's own `zic` built on the
+Mac (`zic -b slim`, every region file and `backward`): 597 files, 346,522
+bytes, the links included; `zone1970.tab` lists 312 zones. Montevideo's
+is 969 bytes and closes on `<-03>3`, no summer time. And the location
+service named above answers `https://ipapi.co/timezone/` with
+`America/Montevideo` and nothing else, as plain text.
+
 **Without tzdata**, location can still fill in today's offset: the service
 can be asked for the offset now as well as the name, and asked again at
 every sync. That is right on the day it is asked, wrong for old files' dates,
@@ -465,6 +472,15 @@ over one zone's table, held in the process after the first read.
   `x86-timed` (`tools/run_timed.py`) is the suite, with four servers on
   the Mac.
 - **T4** - Preferences: Set automatically, Time server, Last set, Set now.
+  *Built, 14 December 2026*: three rows under Clock on the Date & Time
+  page. The server is written as it is typed. Set Now and Return in the
+  field reach the `timed` the shell started, which registers as
+  `/Running/timed` and answers `now` at once, then asks; `timesync.lua`
+  is the one door to it and says what it kept as a sentence. Only the
+  shell hands `SPAWN_CLOCK` on, so a `timed` started from Telnet or a
+  Terminal runs without it: `timed now` there asks the boot's `timed`,
+  and `timed status` reads. An ask recorded in the future, which a later
+  boot sees when the RTC is behind, no longer holds the next ask back.
 - **T5** - tzdata (decision 6): vendored, built by `zic`, `tzif.lua`,
   `clock.lua` by zone, the city list in Preferences. Held to the Mac's own
   zoneinfo on a set of moments across summer-time changes.
