@@ -47,7 +47,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-4 | Bluetooth on a real adapter: the T14's AX201 never tried, no Realtek RTL8761B firmware | M, needs a machine |
 | R1-3 | The Mac Pro over the dongle; the AX201 joining on the T14; a café sign-in page in JetSki. WPA3 (W5) last, if ready | M-L |
 | R1-11 | Which of `uireview.md`'s rows are done, counted | M |
-| R1-12 | `make stress` on the release image, an hour per application, `x86-film-load` and `x86-player` made steady, a crash log on `/Home` | M |
+| R1-12 | `make stress` on the release image, an hour per application, `x86-film-load`, `x86-player`, `x86-wifi-intel` and `x86-display-1` made steady on a busy Mac (`testing.md` 18.1277), a crash log on `/Home` | M |
 
 **Left, clean-up** (section 3): Reader into Text Editor, Clock and Adopt as
 an IDE example, 3D Cube into the IDE's examples, Linux into Sandboxes, LLM
