@@ -51402,3 +51402,48 @@ rather than that it could not be downloaded (`launchwhy`, held by
 Servers had shown "start with the machine" on without keeping it, so its
 defaults are now off, and the M700's boot line's `opt/kosmos/vnc` starts
 it.
+
+## 18.1270 Android on several processors, A5d (0.12.372)
+
+A PC's sandbox now has as many processors as it is given, one to eight,
+where it was held to one. Each vCPU is a thread of the monitor on a core
+of its own. The first is entered in long mode at Linux's entry; the others
+wait on a futex word until the guest's local APIC sends them INIT and a
+SIPI, and are then entered in real mode at the page the SIPI names, as a
+PC starts a processor (A5b's `VCPU_SET_REAL`). One lock, `machine`, holds
+the 8259s, the PIT, the APICs, the IOAPIC, the serial port and the virtio
+devices, and is never held while a vCPU runs or sleeps. An interrupt for
+another processor kicks it: its thread woken if it waits, and its core
+interrupted if it is in the guest (`SYS_VCPU_KICK`). A processor that
+halts with interrupts off waits for a SIPI again; the first doing it
+switches the machine off. A fault any thread finds stops them all.
+
+On the way: a `mov cr0` that turned paging on with LME set now sets LMA,
+as the processor would, since each started processor makes that switch
+itself.
+
+On the M700, Android from `open` to Running, twice each on one boot with
+Android stopped between:
+
+| processors | first | second |
+|---|---|---|
+| 1 | 113.0 s | 114.7 s |
+| 2 | 78.5 s | 77.8 s |
+| 4 | 50.2 s | 65.6 s |
+| 8 | 51.7 s | 62.4 s |
+
+One and two repeat within two seconds. Four and eight do not, and eight
+is no faster than four: past four the vCPUs wait on each other, at the
+one lock every device access takes, and on the screen drawn by the
+processor. System Monitor showed four processors' load spread over four
+of the M700's cores.
+
+Beside it, the packages: `pkg update` and the boot's `systemapps` keep a
+package whose files' sum is the one offered and whose protocols match,
+whatever commit built it. Before, every netboot fetched every package
+again because the commit's name in each manifest had changed; now only
+those whose bytes did come down. Those are still most of them when a
+shared Lua library changes, since an installed application's image
+carries every library - which is the next change (`roadmap.md`,
+*Installed applications use the system's libraries*).
+

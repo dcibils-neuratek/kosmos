@@ -60,6 +60,10 @@ local function stale(m, p)
            :format(tostring(m.protocols), tostring(sys.protostamp))
   end
 
+  -- With a sum of the files on both, only other files count: a later
+  -- commit that built the same bytes is kept.
+  if p and p.sums and m.sums == p.sums then return nil end
+
   if p and (m.build or "") ~= (p.build or "") then
     return ("build %s, and the server's is %s"):format(tostring(m.build), tostring(p.build))
   end

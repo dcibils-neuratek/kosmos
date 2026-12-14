@@ -26,7 +26,11 @@
  *   tree to put them in;
  * - **`hlt`**: with interrupts on, the guest waits and this process sleeps
  *   until its timer is due; with them off, it has stopped - which is how
- *   Linux switches a PC off that has no ACPI.
+ *   Linux switches a PC off that has no ACPI;
+ * - **processors**, a thread a vCPU: the first entered in long mode, the
+ *   others waiting until the guest sends them INIT and a SIPI through its
+ *   local APIC, then entered in real mode at the page the SIPI names. One
+ *   lock, `machine`, covers the 8259s, the PIT, the APICs and the devices.
  *
  * The devices themselves are `x86dev.c`, pure and held on the Mac by
  * `tools/test_x86dev.c`; this file is the glue, and is only ever run on a
@@ -71,7 +75,6 @@ static const unsigned input_irq[2] = { 15, 6 };
 #define X86_UART_IRQ        4u
 #define X86_UART_PORT       0x3f8u
 
-#define EXIT_EXCEPTION      0u
 #define EXIT_TRIPLE_FAULT   2u
 #define EXIT_WINDOW         7u
 #define EXIT_CPUID          10u
@@ -81,21 +84,42 @@ static const unsigned input_irq[2] = { 15, 6 };
 #define EXIT_RDMSR          31u
 #define EXIT_WRMSR          32u
 #define EXIT_EPT            48u
-#define EXIT_XSETBV         55u
 
 #define RFLAGS_IF           (1ul << 9)
+#define EFER_LME            (1ul << 8)
 #define EFER_LMA            (1ul << 10)
+#define CR0_PG              (1ul << 31)
 
 static struct x86_pic pic;
 static struct x86_pit pit;
 static struct x86_ioapic ioapic;
 
-/* Each vCPU's own: what CPUID tells it, its local APIC, its APIC base MSR. */
+/*
+ * Each vCPU's own: its registers, which only its thread touches once it
+ * runs; what CPUID tells it; its local APIC and APIC base MSR. `on` is 0
+ * while it waits for a SIPI, 1 running and 2 over; `wake` is bumped by a
+ * kick. Both are futex words its thread sleeps on.
+ */
 static struct {
+    struct vcpu_regs r;
     struct x86_cpu cpu;
     struct x86_lapic lapic;
     uint64_t apic_base;
+    volatile uint32_t on;
+    volatile uint32_t wake;
 } cpus[VMM_PROCESSORS_MAX];
+
+/* Held for everything the processors share; never while a vCPU runs or sleeps. */
+static kosmos_lock_t machine = KOSMOS_LOCK_INIT;
+
+/* Set once the guest has ended, or the monitor found it cannot go on. */
+static volatile uint32_t over;
+
+/* Marks the guest over; the thread that found it stops every vCPU. */
+static void fault(void)
+{
+    __atomic_store_n(&over, 1, __ATOMIC_RELEASE);
+}
 
 /* The lines its virtio devices raise, held high until served: level-triggered. */
 static uint32_t level_lines;
@@ -119,16 +143,8 @@ bool vmm_machine_start(void)
 }
 
 /* The kernel inside the RAM, the initramfs too, and RAM below the devices. */
-/* A PC's guest has one processor until A4; more is said and set to one. */
-static bool fewer_processors;
-
 bool vmm_machine_setup_ok(void)
 {
-    if (vmm_cfg.processors > 1) {
-        vmm_cfg.processors = 1;
-        fewer_processors = true;
-    }
-
     return vmm_cfg.ram_bytes >= 64ul << 20 && vmm_cfg.ram_bytes <= 0xc0000000ul
         && vmm_cfg.kernel_offset + vmm_cfg.kernel_bytes <= vmm_cfg.ram_bytes
         && vmm_cfg.initrd_offset + vmm_cfg.initrd_bytes <= vmm_cfg.ram_bytes;
@@ -210,6 +226,7 @@ bool vmm_machine_prepare(void)
         cpus[i].lapic.lvt[3] = i == 0 ? 0x700u : 0x10700u;
         cpus[i].lapic.lvt[4] = 0x400u;
         cpus[i].apic_base = X86_LAPIC_BASE | 1u << 11 | (i == 0 ? 1u << 8 : 0);
+        cpus[i].on = i == 0 ? 1 : 0;
     }
 
     x86_ioapic_reset(&ioapic, vmm_cfg.processors);
@@ -334,7 +351,8 @@ static void io(struct vcpu_regs *r)
 
     if (q & 0x10) {
         vmm_tell("string port I/O the monitor does not do, port and rip ", port, r->rip);
-        vmm_finish();
+        fault();
+        return;
     }
 
     if (q & 8) {
@@ -343,7 +361,8 @@ static void io(struct vcpu_regs *r)
         *rax = size == 4 ? v : size == 2 ? (*rax & ~0xffffull) | v : (*rax & ~0xffull) | v;
     } else if (!port_out(port, size, (uint32_t)*rax)) {
         vmm_note("the guest reset its machine");
-        vmm_finish();
+        fault();
+        return;
     }
 
     r->rip += r->length;
@@ -410,7 +429,10 @@ static void control_register(struct vcpu_regs *r)
     unsigned cr = (unsigned)(q & 15), type = (unsigned)(q >> 4) & 3, reg = (unsigned)(q >> 8) & 15;
 
     if (type == 0 && cr == 0) {
+        /* Paging turned on with LME set is long mode, as the processor would make it. */
         r->cr0 = r->gpr[reg];
+        r->efer = (r->cr0 & CR0_PG) != 0 && (r->efer & EFER_LME) != 0
+                  ? r->efer | EFER_LMA : r->efer & ~EFER_LMA;
     } else if (type == 0 && cr == 4) {
         r->cr4 = r->gpr[reg];
     } else if (type == 2) {
@@ -419,7 +441,8 @@ static void control_register(struct vcpu_regs *r)
         r->cr0 = (r->cr0 & ~0xeul) | ((q >> 16) & 0xe);   /* LMSW cannot clear PE */
     } else {
         vmm_tell("a control register the monitor does not keep, qualification and rip ", q, r->rip);
-        vmm_finish();
+        fault();
+        return;
     }
 
     r->rip += r->length;
@@ -465,7 +488,8 @@ static void mmio(unsigned cpu, struct vcpu_regs *r)
         }
 
         vmm_tell("an access the monitor cannot decode, at and its bytes ", r->rip, first);
-        vmm_finish();
+        fault();
+        return;
     }
 
     if (m.write) {
@@ -514,7 +538,8 @@ static void mmio(unsigned cpu, struct vcpu_regs *r)
 
     if (!done) {
         vmm_tell("the guest touched what is not there, at ", gpa, r->rip);
-        vmm_finish();
+        fault();
+        return;
     }
 
     if (!m.write) {
@@ -533,12 +558,21 @@ static void set_line(unsigned irq, bool high)
     x86_ioapic_set(&ioapic, irq == 0 ? 2 : irq, high);
 }
 
+/* Processor `c` told to look: its thread woken if it waits, and brought out of the guest if in it. */
+static void kick(unsigned c)
+{
+    __atomic_add_fetch(&cpus[c].wake, 1, __ATOMIC_RELEASE);
+    (void)kosmos_futex_wake(&cpus[c].wake, 1);
+    (void)kosmos_vcpu_kick(vmm_vcpus[c]);
+}
+
 /*
  * **An interrupt to the APICs it names**: fixed to every one that matches,
  * lowest priority to the first. `shorthand` 1 is the sender alone, 2 all,
- * 3 all but the sender.
+ * 3 all but the sender. Each one taken by another processor than `self`,
+ * the thread sending, is kicked.
  */
-static void send(unsigned from, unsigned shorthand, unsigned dest, bool logical,
+static void send(unsigned self, unsigned from, unsigned shorthand, unsigned dest, bool logical,
                  unsigned mode, unsigned vector, bool level)
 {
     for (unsigned i = 0; i < vmm_cfg.processors; i++) {
@@ -549,6 +583,9 @@ static void send(unsigned from, unsigned shorthand, unsigned dest, bool logical,
 
         if (to) {
             x86_lapic_accept(&cpus[i].lapic, vector, level);
+            if (i != self) {
+                kick(i);
+            }
             if (mode == 1) {
                 return;
             }
@@ -556,11 +593,52 @@ static void send(unsigned from, unsigned shorthand, unsigned dest, bool logical,
     }
 }
 
-/* An IPI one APIC sent through its ICR. INIT and SIPI start processors (A5d). */
+/* Whether processor `i` is one an IPI from `from` names. */
+static bool named(unsigned i, unsigned from, const struct x86_lapic_event *ev)
+{
+    return ev->shorthand == 1 ? i == from
+         : ev->shorthand == 2 ? true
+         : ev->shorthand == 3 ? i != from
+         : x86_lapic_match(&cpus[i].lapic, ev->dest, ev->logical);
+}
+
+/*
+ * **A processor started by a SIPI**: real mode, CS at the page the vector
+ * names and IP 0, as a PC's processor begins (`VCPU_SET_REAL`), and its
+ * thread woken. Only one waiting for it, so a second SIPI does nothing.
+ */
+static void start(unsigned t, unsigned vector)
+{
+    struct vcpu_regs *r = &cpus[t].r;
+
+    if (__atomic_load_n(&cpus[t].on, __ATOMIC_ACQUIRE) != 0) {
+        return;
+    }
+
+    memset(r, 0, sizeof(*r));
+    r->rip = (uint64_t)vector << 12;
+    r->rflags = 2;
+    r->cr0 = 0x30;                          /* NE, ET */
+    r->flags = VCPU_SET_REAL;
+    __atomic_store_n(&cpus[t].on, 1, __ATOMIC_RELEASE);
+    (void)kosmos_futex_wake(&cpus[t].on, 1);
+}
+
+/*
+ * An IPI one APIC sent through its ICR: fixed and lowest priority as
+ * interrupts; a SIPI starting each processor it names that waits. INIT
+ * needs nothing, since a processor not started waits already.
+ */
 static void ipi(unsigned from, const struct x86_lapic_event *ev)
 {
     if (ev->mode == 0 || ev->mode == 1) {
-        send(from, ev->shorthand, ev->dest, ev->logical, ev->mode, ev->vector, false);
+        send(from, from, ev->shorthand, ev->dest, ev->logical, ev->mode, ev->vector, false);
+    } else if (ev->mode == 6) {
+        for (unsigned i = 0; i < vmm_cfg.processors; i++) {
+            if (i != from && named(i, from, ev)) {
+                start(i, ev->vector);
+            }
+        }
     }
 }
 
@@ -610,7 +688,7 @@ static void deliver(unsigned cpu, struct vcpu_regs *r)
 
     while (x86_ioapic_next(&ioapic, &irq)) {
         if (irq.mode <= 1) {
-            send(0, 0, irq.dest, irq.logical, irq.mode, irq.vector, irq.level);
+            send(cpu, 0, 0, irq.dest, irq.logical, irq.mode, irq.vector, irq.level);
         }
     }
 
@@ -641,7 +719,7 @@ static void deliver(unsigned cpu, struct vcpu_regs *r)
 /* When this vCPU's next timer is due, the PIT's or its APIC's; 0 for never. */
 static uint64_t next_timer(unsigned cpu, uint64_t now)
 {
-    uint64_t pit_at = x86_pit_next(&pit, now);
+    uint64_t pit_at = cpu == 0 ? x86_pit_next(&pit, now) : ~0ull;
     uint64_t apic_at = x86_lapic_next(&cpus[cpu].lapic, now);
     uint64_t next = apic_at < pit_at ? apic_at : pit_at;
 
@@ -649,23 +727,30 @@ static uint64_t next_timer(unsigned cpu, uint64_t now)
 }
 
 /*
- * **The guest is waiting** (`hlt` with interrupts on): back at once if
- * something is already there for it, otherwise asleep until its next timer
- * is due - one scheduler tick at the most, 4 ms, which is how soon a key
- * typed is seen, since keys arrive on the other thread.
+ * **A processor is waiting** (`hlt` with interrupts on): back at once if
+ * something is already there for it, otherwise its thread sleeps on its
+ * `wake` until its next timer is due or another processor kicks it. The
+ * first wakes every scheduler tick (4 ms) at the most, since keys arrive
+ * on the serving thread, which does not kick it; the others, a tenth of a
+ * second.
  */
 static void wait_for_guest(unsigned cpu, struct vcpu_regs *r)
 {
-    uint64_t now = kosmos_ticks(), next, ticks = 1;
+    uint64_t now = kosmos_ticks(), next, ticks = cpu == 0 ? 1 : vmm_tick_hz / 10;
+    uint32_t seen = __atomic_load_n(&cpus[cpu].wake, __ATOMIC_ACQUIRE);
+    bool due;
 
+    kosmos_lock(&machine);
     vmm_flush_out();
     deliver(cpu, r);
+    due = r->inject != 0 || (r->flags & VCPU_WANT_WINDOW) != 0
+          || (cpu == 0 && !vmm_rx_empty());
+    next = next_timer(cpu, now);
+    kosmos_unlock(&machine);
 
-    if (r->inject != 0 || (r->flags & VCPU_WANT_WINDOW) != 0 || !vmm_rx_empty()) {
+    if (due) {
         return;
     }
-
-    next = next_timer(cpu, now);
 
     if (next != 0 && next > now) {
         uint64_t wait = (next - now) * vmm_tick_hz / vmm_counter_hz;
@@ -673,108 +758,168 @@ static void wait_for_guest(unsigned cpu, struct vcpu_regs *r)
         ticks = wait < ticks ? wait : ticks;
     }
 
-    kosmos_sleep(ticks > 0 ? (unsigned long)ticks : 1);
+    (void)kosmos_futex_wait(&cpus[cpu].wake, seen, ticks > 0 ? (unsigned long)ticks : 1);
+}
+
+/* The guest has ended: every processor's thread is told, and this one ends. */
+static void __attribute__((noreturn)) stop(void)
+{
+    __atomic_store_n(&over, 1, __ATOMIC_RELEASE);
+
+    for (unsigned i = 0; i < vmm_cfg.processors; i++) {
+        __atomic_store_n(&cpus[i].on, 2, __ATOMIC_RELEASE);
+        (void)kosmos_futex_wake(&cpus[i].on, 1);
+        kick(i);
+    }
+
+    vmm_finish();
+}
+
+/* A line of the monitor's, said under the lock, since every processor's thread says them. */
+static void note(const char *text)
+{
+    kosmos_lock(&machine);
+    vmm_note(text);
+    kosmos_unlock(&machine);
 }
 
 /* ------------------------------------------------------------ the run */
 
+/* Processor `index`'s thread: run, answer, run again, until the guest stops. */
 void vmm_machine_run(unsigned long index)
 {
-    struct vcpu_regs r;
-    uint64_t before;
     unsigned cpu = (unsigned)index;
+    struct vcpu_regs *r = &cpus[cpu].r;
+    uint64_t before;
     long why;
 
-    if (fewer_processors) {
-        vmm_note("one processor: a PC's sandbox has one for now");
+    if (cpu == 0) {
+        memset(r, 0, sizeof(*r));
+        r->rip = boot.rip;
+        r->gpr[6] = boot.rsi;               /* rsi: the zero page */
+        r->gpr[VCPU_GPR_RSP] = boot.rsp;
+        r->rflags = 2;                      /* interrupts off, as Linux is entered */
+        r->cr0 = 0x80000031ul;              /* PG, NE, ET, PE */
+        r->cr3 = boot.cr3;
+        r->cr4 = 0x20;                      /* PAE */
+        r->efer = 0x500;                    /* LME, LMA */
+        r->gdt_base = boot.gdt_base;
+        r->gdt_limit = boot.gdt_limit;
+        r->flags = VCPU_SET_SYSTEM;
     }
 
-    memset(&r, 0, sizeof(r));
-    r.rip = boot.rip;
-    r.gpr[6] = boot.rsi;                    /* rsi: the zero page */
-    r.gpr[VCPU_GPR_RSP] = boot.rsp;
-    r.rflags = 2;                           /* interrupts off, as Linux is entered */
-    r.cr0 = 0x80000031ul;                   /* PG, NE, ET, PE */
-    r.cr3 = boot.cr3;
-    r.cr4 = 0x20;                           /* PAE */
-    r.efer = 0x500;                         /* LME, LMA */
-    r.gdt_base = boot.gdt_base;
-    r.gdt_limit = boot.gdt_limit;
-    r.flags = VCPU_SET_SYSTEM;
-
     for (;;) {
-        if (vmm_stop_asked) {
-            vmm_note("stopped, as asked");
+        uint32_t on;
+
+        /* Waiting until a SIPI, which sets its registers first. */
+        while ((on = __atomic_load_n(&cpus[cpu].on, __ATOMIC_ACQUIRE)) == 0) {
+            (void)kosmos_futex_wait(&cpus[cpu].on, 0, 0);
+        }
+
+        if (on == 2) {
             vmm_finish();
+        }
+
+        if (__atomic_load_n(&over, __ATOMIC_ACQUIRE)) {
+            stop();
+        }
+
+        if (vmm_stop_asked) {
+            note("stopped, as asked");
+            stop();
         }
 
         if (vmm_panicked) {
-            vmm_note("its kernel panicked");
-            vmm_finish();
+            note("its kernel panicked");
+            stop();
         }
 
-        deliver(cpu, &r);
-        r.deadline = next_timer(cpu, kosmos_ticks());
+        kosmos_lock(&machine);
+        deliver(cpu, r);
+        r->deadline = next_timer(cpu, kosmos_ticks());
+        kosmos_unlock(&machine);
+
         before = kosmos_ticks();
-        why = kosmos_vcpu_run(vmm_vcpus[cpu], &r);
-        vmm_guest_ticks += kosmos_ticks() - before;
-        vmm_exits++;
-        r.flags &= ~(uint64_t)VCPU_SET_SYSTEM;
+        why = kosmos_vcpu_run(vmm_vcpus[cpu], r);
+        __atomic_add_fetch(&vmm_guest_ticks, kosmos_ticks() - before, __ATOMIC_RELAXED);
+        __atomic_add_fetch(&vmm_exits, 1, __ATOMIC_RELAXED);
+        r->flags &= ~(uint64_t)(VCPU_SET_SYSTEM | VCPU_SET_REAL);
 
         if (why == VCPU_EXIT_HOST) {
             continue;
         }
 
         if (why != VCPU_EXIT_TRAP) {
-            vmm_tell("the vCPU would not run: ", (unsigned long)why, 0);
-            vmm_finish();
+            kosmos_lock(&machine);
+            vmm_tell("the vCPU would not run: ", (unsigned long)why, cpu);
+            kosmos_unlock(&machine);
+            stop();
         }
 
-        if (r.reason == 0xffffffffu || (r.reason & 0x80000000u) != 0) {
-            vmm_tell("the guest could not be entered: reason and error ", r.reason, r.error);
-            vmm_finish();
+        if (r->reason == 0xffffffffu || (r->reason & 0x80000000u) != 0) {
+            kosmos_lock(&machine);
+            vmm_tell("the guest could not be entered: reason and error ", r->reason, r->error);
+            kosmos_unlock(&machine);
+            stop();
         }
 
-        switch ((unsigned)(r.reason & 0xffff)) {
+        switch ((unsigned)(r->reason & 0xffff)) {
         case EXIT_WINDOW:
             break;                          /* it can take one now: next pass */
         case EXIT_CPUID:
-            cpuid(cpu, &r);
+            cpuid(cpu, r);
             break;
         case EXIT_HLT:
-            r.rip += r.length;
+            r->rip += r->length;
 
-            if ((r.rflags & RFLAGS_IF) == 0) {
-                vmm_note("the guest switched itself off");
-                vmm_finish();
+            /*
+             * With interrupts off it has stopped: the first processor
+             * switching the machine off, another parked by Linux, waiting
+             * for a SIPI again.
+             */
+            if ((r->rflags & RFLAGS_IF) == 0) {
+                if (cpu == 0) {
+                    note("the guest switched itself off");
+                    stop();
+                }
+
+                __atomic_store_n(&cpus[cpu].on, 0, __ATOMIC_RELEASE);
+                break;
             }
 
-            wait_for_guest(cpu, &r);
+            wait_for_guest(cpu, r);
             break;
         case EXIT_IO:
-            io(&r);
+            kosmos_lock(&machine);
+            io(r);
+            kosmos_unlock(&machine);
             break;
         case EXIT_RDMSR:
-            msr(cpu, &r, false);
-            break;
         case EXIT_WRMSR:
-            msr(cpu, &r, true);
+            kosmos_lock(&machine);
+            msr(cpu, r, (r->reason & 0xffff) == EXIT_WRMSR);
+            kosmos_unlock(&machine);
             break;
         case EXIT_CR:
-            control_register(&r);
+            kosmos_lock(&machine);
+            control_register(r);
+            kosmos_unlock(&machine);
             break;
         case EXIT_EPT:
-            mmio(cpu, &r);
+            kosmos_lock(&machine);
+            mmio(cpu, r);
+            kosmos_unlock(&machine);
             break;
         case EXIT_TRIPLE_FAULT:
-            vmm_tell("the guest reset itself (a triple fault) at ", r.rip, 0);
-            vmm_finish();
-            break;
-        case EXIT_XSETBV:
-        case EXIT_EXCEPTION:
+            kosmos_lock(&machine);
+            vmm_tell("the guest reset itself (a triple fault) at ", r->rip, cpu);
+            kosmos_unlock(&machine);
+            stop();
         default:
-            vmm_tell("the guest stopped: exit reason and rip ", r.reason, r.rip);
-            vmm_finish();
+            kosmos_lock(&machine);
+            vmm_tell("the guest stopped: exit reason and rip ", r->reason, r->rip);
+            kosmos_unlock(&machine);
+            stop();
         }
     }
 }

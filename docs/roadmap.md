@@ -14087,6 +14087,40 @@ hook-up lands:
   each notch a drag of 96 pixels over six of its passes, held still a
   tenth of a second before the finger lifts, and Android scrolls without
   a fling - three notches move Settings 182 pixels (`run_android_window.py`).
+- **A sandbox paused, and a sandbox saved - AGREED 13 December 2026**
+  (Diego: "cant we save the sandbox state and just pause and resume it?",
+  "instead of a full reboot", "yes add both, pause first"). Android takes
+  about 90 s from open to Running on one processor; neither of these
+  boots it again. Every sandbox gets them: Android, Alpine, Arch.
+  - **S1, paused in memory, first** of the two, after venus (A9). Closing the window keeps the
+    sandbox: its vCPUs' threads park (A5d's `on` word), so it takes no
+    processor and keeps its memory - 3 GB for Android by default - and
+    opening the window again resumes it within a second. Lost with a
+    restart or a netboot. Stop in its menu still ends it. Quick settings
+    and Sandboxes show a paused one, with what it holds.
+  - **S2, saved to disk, after.** Stop writes the guest's RAM, each
+    vCPU's registers and every device's state - the PIC, PIT, APICs,
+    IOAPIC, UART and the virtio queues - to a file in
+    `/Home/Sandboxes`, and open reads it back, never booting. Pages
+    never touched or all zeros are left out; on the M700's SATA disk a
+    3 GB guest is about 6 s each way. The guest's clock jumps forward on
+    resume, its connections are made again, the state names the disk
+    images it was taken with and the monitor that took it, and either
+    being different means a cold boot. Held by a host test that saves a
+    machine and resumes it.
+- **Installed applications use the system's libraries - AGREED 13
+  December 2026** (Diego: "yes, apps should use the system's
+  libraries"). An image in `/Home/Apps` links `USER_OBJS`, so it carries
+  every Lua library and program and `version.c`; a change to any shared
+  library gives Flight, JSC, Quake, Quake 3, SNES, WebKit, Media, NTFS,
+  LLM and Developer new bytes, and every netboot fetched them again (about
+  95 s of `pkg update` on the M700). An application's image is to carry
+  its own C and its own Lua, and read the rest from `/Kosmos/Libraries`
+  and `/Kosmos/Programs` of the system it runs on, so a package changes
+  only when its own files do. What it costs: the protocols fingerprint
+  still decides, and an application built for other protocols is still
+  refetched. Done beside it in 0.12.372: `pkg update` and `systemapps`
+  keep a package whose files' sum matches, whatever commit built it.
 - **`x86-usb-3` starves on an idle Mac** (since 0.12.369, 13 December):
   the USB speaker's transfer descriptors come back late six times, about
   112 ms each, run after run with the Mac's load near 2, and pass on a
@@ -14132,7 +14166,9 @@ hook-up lands:
   top. The M700's Gen9 is the only GPU it can use, and nobody has run
   venus on a host that is not Linux, so it is the riskiest step there is.
   Its steps are drawn up in `android.md` A9 before any of it is built.
-  Not scheduled: A5 and Release 1 first.
+  **Scheduled after Wine and before the paused sandbox (S1)** - Diego, 13
+  December: "so lets do venus prior to pause sandbox", and then Wine
+  ahead of it (below).
 - **Python, in the Linux sandbox - AGREED, 13 December 2026** (Diego: "I
   would like to have Python available to run", then "Let's go with Python
   in Linux sandbox", over a native CPython port, which would have meant no
@@ -14201,6 +14237,11 @@ hook-up lands:
   QEMU here emulates no VT-x: a small Windows program opened, a click and
   typing, measured. After A8 and A4; a design note in `linux.md` first,
   saying what runs where and how a `.exe` is opened from Tracker.
+  **Scheduled next, after A5d and before venus** (Diego, 13 December:
+  "Yes", to Wine first because it needs little new in Kosmos and runs a
+  Windows program's code on the processor as it is). Programs that draw
+  in 2D work drawn by the processor; Direct3D needs DXVK on Vulkan, so
+  games wait for venus.
 - **The ARM sandbox on this Mac's own cores, and the Mac mini M1 as an
   ARM machine - AGREED, 11 December 2026** (Diego: "We have a Mac mini m1
   which we can use as an arm target for kosmos", then "Ok" to both

@@ -150,7 +150,9 @@ function packages.installed(name)
   return { name = name, version = kept:gsub("%s+$", ""), files = {} }
 end
 
--- Whether what is installed is the version offered. A package with no kept
+-- Whether what is installed is what is offered. With a sum of their files
+-- on both, that and the protocols decide, so a package rebuilt the same by
+-- a later version or commit is not taken again. A package with no kept
 -- manifest is held to the one in its folder: a stick writes JetSki and
 -- WebKit into /Home/System with theirs and keeps none in `KEPT`.
 function packages.current(p)
@@ -162,7 +164,13 @@ function packages.current(p)
     m = type(text) == "string" and packages.parse(text)[1] or nil
   end
 
-  return m ~= nil and m.version == p.version and (m.build or "") == (p.build or "")
+  if m == nil then return false end
+
+  if m.sums and p.sums then
+    return m.sums == p.sums and (m.protocols or "") == (p.protocols or "")
+  end
+
+  return m.version == p.version and (m.build or "") == (p.build or "")
          and (p.sums == nil or m.sums == p.sums)
 end
 

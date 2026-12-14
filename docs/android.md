@@ -371,7 +371,12 @@ wait*): the ARM sandbox under TCG with EL2.
    - **A5d, more processors**: INIT and SIPI from the ICR starting the
      others, an IPI kicking the vCPU it is for (`SYS_VCPU_KICK`), a vCPU a
      thread, and `processors` no longer forced to 1. Measured on the M700
-     with two and four, against A4's one.
+     with two and four, against A4's one. **Built in 0.12.372**
+     (`testing.md` 18.1270): from `open` to Running, twice each on one
+     boot, 113 and 115 s on one processor, 79 and 78 on two, 50 and 66 on
+     four, 52 and 62 on eight. Four is as far as it goes for now: past it
+     the vCPUs wait on each other at the monitor's one lock, and on
+     drawing done by the processor until A9.
 6. **A6 - sound (Q, one to two weeks).** virtio-sound in `vmm`, playback
    first, PCM in a ring into the audio server; PipeWire in the guest. Linux
    gains sound at the same moment.
