@@ -1365,9 +1365,10 @@ end
 local function keyboard_picture(map, w)
   local GAP = 4
   local unit = (w + GAP) / 15
-  local kh = math.floor(unit) - GAP
-  local v = ui.view{ w = w, h = 5 * (kh + GAP) - GAP }
   local lh = gfx.height("label")
+  local kh = math.max(math.floor(unit) - GAP, 2 * lh + 8)    -- two lines a key
+  local v = ui.view{ w = w, h = 5 * (kh + GAP) - GAP }
+  local SHORT = { Backspace = "Back", Shift = "Shift", Super = "Sup", AltGr = "AltGr" }
 
   local function ink(key, l)
     if key.dead[l] then return DEAD_INK end
@@ -1394,7 +1395,10 @@ local function keyboard_picture(map, w)
         g:fill_round(kx + 1, y + 1, kw - 2, kh - 3, "raised", 4)
 
         if k[3] then
-          put(g, kx + 6, y + kh - 4 - lh, k[3], theme.text_dim)
+          local word = k[3]
+
+          if gfx.measure(word, "label") > kw - 10 then word = SHORT[word] or "" end
+          put(g, kx + 6, y + kh - 4 - lh, word, theme.text_dim)
         elseif key then
           local one, two = key[1] or "", key[2] or ""
           local letter = utf8.len(one) == 1 and one:upper() == two and two ~= one

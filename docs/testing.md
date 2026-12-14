@@ -51735,3 +51735,10 @@ for K6.
 starved in the gate and again on its own retry, six late transfers of
 about 110 ms each, the shape `roadmap.md` already has; run alone a third
 time, with the Mac's load near 2, it passed.
+
+**On the M700** the window is narrower, and at 0.12.380 the keys were
+shorter than two lines of the label face, so a key's Shift character ran
+into its plain one and "Backspace" ran out of its key. 0.12.381 takes a
+key's height from the face (two lines and 8 points at the least) and
+shortens a word that does not fit. Latin American was chosen there by
+the page, and `x86-mouse` passed again, 19 of 19.

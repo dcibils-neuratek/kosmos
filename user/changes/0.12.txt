@@ -1,3 +1,7 @@
+0.12.381  14 December 2026
+Preferences: the keyboard drawn at any size
+    On a smaller window each key keeps room for both its characters, and a word too long for its key, like Backspace, is shortened.
+
 0.12.380  14 December 2026
 Preferences: the Keyboard page
     Keyboard in Preferences chooses the layout - Latin American, Spanish, US or US International - and draws the keyboard as it types, with the AltGr characters and the dead keys marked. A field to try it, the dead keys listed with what each makes, and how fast a held key repeats, on every keyboard.
