@@ -51782,3 +51782,30 @@ gets Control-V as a key, which is decision 6 as agreed; it reads either.
 probe; `x86-mail-10` chose two with two Shift-Downs, the load case its
 own comment names, and passed alone; `x86-film-load` heard a gap in the
 film's sound beside the busiest suites and passed twice alone.
+
+## 18.1281 The kernel's wall clock
+
+0.12.383 builds `timesync.md` T2. The time is a moment since 1970 and the
+counter's value at it, in `kernel/wallclock.c`, seeded from the RTC once a
+boot once the counter's rate is known; `sysinfo.epoch` is worked out from
+the counter on every read, where it used to read the RTC each time.
+`SYS_CLOCK_SET` (86) moves it, gated on `SPAWN_CLOCK` (2048), which init
+holds and gives a program in the image declaring `needs clock`. Lua calls
+it as `sys.clock_set(seconds, ns)`.
+
+**Two kernel tests.** `clock: runs on the counter, and is set` reads the
+clock twice 10 ms apart, sets a moment and reads it back. `clock: setting
+it needs its grant` runs init's `clock_role` twice: without the grant the
+call is refused with `SYS_ERR_DENIED`; with it, nanoseconds past a second
+are refused with the new `SYS_ERR_RANGE`, and a moment in 2030 is what
+`sysinfo` reads next. Both put the clock back from the RTC after.
+
+**A fault on the first run.** The first test slept between its two reads,
+and the kernel suite runs before a processor has an idle thread to sleep
+against: `thread_block: this processor has no idle thread`. It waits on
+the counter instead.
+
+`make test` at 0.12.383: 230 of 231 in 1206 s. `x86-usb-3` failed its
+first run and passed its retry, as in 18.1279. `x86-display-4` found no
+replicant clock on the screen under the gate's load and passed alone, with
+both clocks drawn.

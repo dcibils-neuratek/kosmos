@@ -5398,6 +5398,7 @@ local function spawn_grants(ns, path, caps, held)
 
   for _, want in ipairs(attrs and attrs.needs or {}) do
     if want == "processes" then flags = flags | SPAWN_PROCCTL end
+    if want == "clock" then flags = flags | 2048 end   -- SPAWN_CLOCK, `timed`'s (`docs/timesync.md` T2)
     if want == "audio" then flags = flags | SPAWN_AUDIO_BAND end         -- its threads may take the band
     if want == "profile" then flags = flags | SPAWN_PROFILE end          -- where every processor is
     if want == "network" and may_pass_net() then flags = flags | SPAWN_NET end

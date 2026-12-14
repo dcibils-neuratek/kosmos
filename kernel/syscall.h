@@ -756,7 +756,15 @@ bool dev_range_ok(uintptr_t phys, size_t pages);
  * running, nothing. 0, or an error.
  */
 #define SYS_VCPU_KICK   85  /* (vcpu)                 -> 0 or error         */
-#define SYS_MAX         86
+/*
+ * **The wall clock set** (`docs/timesync.md` T2): the time now becomes
+ * `seconds` since 1970 and `ns` past them, and `sysinfo.epoch` follows at
+ * once. Gated on `SPAWN_CLOCK`, since whoever sets the clock decides which
+ * certificates have expired. 0, SYS_ERR_DENIED, or SYS_ERR_RANGE for
+ * nanoseconds past a second.
+ */
+#define SYS_CLOCK_SET   86  /* (seconds, ns)          -> 0 or error         */
+#define SYS_MAX         87
 
 #define RESERVE_NONE    0
 #define RESERVE_READ    1
@@ -898,6 +906,13 @@ bool dev_range_ok(uintptr_t phys, size_t pages);
  * same reason `SPAWN_INPUT` was.
  */
 #define SPAWN_WIRE    1024u
+
+/*
+ * **Setting the wall clock** (`SYS_CLOCK_SET`), for `timed` alone: the time
+ * decides which certificates are valid and what date every file is written
+ * with, so it is a grant of its own (`docs/timesync.md`, decision 4).
+ */
+#define SPAWN_CLOCK   2048u
 
 /*
  * What SYS_SCHED_INFO reports: which policy is running, how long a turn is,
@@ -1866,6 +1881,7 @@ struct diskinfo {
 #define SYS_ERR_FLAGS     (-114)    /* flags that cannot be had together */
 #define SYS_NO_CHANGE     (-115)    /* a futex's word was not what was expected; not an error */
 #define SYS_TIMED_OUT     (-116)    /* a futex wait's deadline came; not an error */
+#define SYS_ERR_RANGE     (-117)    /* a value outside what the call takes */
 
 /*
  * Everything above is plain preprocessor because user programs written in
@@ -1912,6 +1928,7 @@ static inline void sys_result_codes_are_distinct(long result)
     case SYS_ERR_FLAGS:
     case SYS_NO_CHANGE:
     case SYS_TIMED_OUT:
+    case SYS_ERR_RANGE:
     default:
         break;
     }

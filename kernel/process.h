@@ -563,6 +563,8 @@ struct process {
     /* May wake the network stack for a frame in a wire's ring without
      * driving hardware (`SPAWN_WIRE`): `wifid`. */
     bool              owns_wire;
+    /* The right to set the wall clock (`SPAWN_CLOCK`): `timed`. */
+    bool              owns_clock;
 
     /*
      * **May claim a piece of hardware, and may ask where memory physically
@@ -738,6 +740,7 @@ void process_grant_audio_band(struct process *p);
 void process_grant_profile(struct process *p);
 void process_grant_input(struct process *p);
 void process_grant_wire(struct process *p);
+void process_grant_clock(struct process *p);
 
 /*
  * Hands a process the disk. Like the console and unlike the screen, there is

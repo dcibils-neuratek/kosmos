@@ -30,6 +30,7 @@
 #include "vm.h"
 #include "futex.h"
 #include "reserve.h"
+#include "wallclock.h"
 
 #include <errno.h>
 #include <string.h>
@@ -6137,6 +6138,84 @@ static bool test_spawn_image_refuses_through_the_syscall(void)
     return code == 0;
 }
 
+#define CTEST_CLOCK_DENIED 919UL
+#define CTEST_CLOCK_SET    920UL
+
+/* Runs `clock_role` in a process, with or without the clock's grant, and
+ * returns its exit code, or -1 if it did not run. */
+static int clock_role_run(bool granted)
+{
+    extern const unsigned char init_image[];
+    extern const unsigned long init_image_len;
+    struct process *p = process_create("t-clock", init_image, (size_t)init_image_len,
+                                       granted ? CTEST_CLOCK_SET : CTEST_CLOCK_DENIED);
+    unsigned i;
+    int code;
+
+    if (p == NULL) {
+        return -1;
+    }
+
+    if (granted) {
+        process_grant_clock(p);
+    }
+
+    process_start(p);
+
+    for (i = 0; i < LUATEST_SLICES && !p->exited; i++) {
+        thread_yield();
+    }
+
+    if (!p->exited) {
+        return -1;
+    }
+
+    code = p->exit_code;
+    process_reap(p);
+    return code;
+}
+
+/* The wall clock follows the counter between two reads, and moves to what
+ * is set. */
+static bool test_wallclock_runs_and_is_set(void)
+{
+    uint64_t s0, s1, s2;
+    uint32_t n0, n1, n2;
+
+    uint64_t until = cpu_cycles() + thread_counter_hz() / 100;
+
+    wallclock_now(&s0, &n0);
+    while (cpu_cycles() < until) {
+    }
+    wallclock_now(&s1, &n1);
+    wallclock_set(2000000000ull, 999999999u);
+    wallclock_now(&s2, &n2);
+    wallclock_seed();
+
+    return (s1 > s0 || (s1 == s0 && n1 > n0)) && n0 < 1000000000u
+           && n1 < 1000000000u && s2 >= 2000000000ull && s2 < 2000000002ull;
+}
+
+/* `SYS_CLOCK_SET` from a process: refused without the grant, and with it
+ * a moment set is what `sysinfo` reads. */
+static bool test_clock_set_needs_its_grant(void)
+{
+    int denied = clock_role_run(false);
+    int set = clock_role_run(true);
+
+    wallclock_seed();
+
+    if (denied != 0 || set != 0) {
+        kputs("\n   (clock: refused check ");
+        kputu((unsigned)denied);
+        kputs(", granted check ");
+        kputu((unsigned)set);
+        kputs(")\n");
+    }
+
+    return denied == 0 && set == 0;
+}
+
 static bool test_lua_arithmetic(void)          { return luatest_role(0); }
 static bool test_lua_floats(void)              { return luatest_role(1); }
 static bool test_lua_strings_and_tables(void)  { return luatest_role(2); }
@@ -11741,6 +11820,8 @@ static const struct test tests[] = {
     { "spawn: an image from a region runs",    test_an_image_from_a_region_runs },
     { "spawn: bytes not an image, refused",    test_bytes_that_are_not_an_image_are_refused },
     { "spawn: the syscall refuses them too",   test_spawn_image_refuses_through_the_syscall },
+    { "clock: runs on the counter, and is set", test_wallclock_runs_and_is_set },
+    { "clock: setting it needs its grant",     test_clock_set_needs_its_grant },
     { "el0: a null deref kills only it",       test_a_null_dereference_kills_only_the_process },
     { "el0: it cannot read the kernel",        test_a_process_cannot_read_the_kernel },
     { "el0: it cannot write its own code",     test_a_process_cannot_write_its_own_code },

@@ -62,6 +62,7 @@ static const char *ipc_error(long status)
     case SYS_ERR_NO_DEVICE: return "this machine has nothing of that kind";
     case SYS_ERR_NOT_IMAGE: return "those bytes are not a program image";
     case SYS_ERR_BUSY:      return "one at a time, and another has it";
+    case SYS_ERR_RANGE:     return "a value outside what the call takes";
     default:   return "unknown error";
     }
 }
@@ -2256,6 +2257,27 @@ static int l_entropy(lua_State *L)
     return 1;
 }
 
+/* sys.clock_set(seconds, ns): sets the wall clock. True, or nil and why. */
+static int l_clock_set(lua_State *L)
+{
+    lua_Integer s = luaL_checkinteger(L, 1);
+    lua_Integer ns = luaL_optinteger(L, 2, 0);
+    long r;
+
+    if (s < 0 || ns < 0) {
+        return fail(L, SYS_ERR_RANGE);
+    }
+
+    r = kosmos_clock_set((unsigned long)s, (unsigned long)ns);
+
+    if (r != 0) {
+        return fail(L, r);
+    }
+
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 static int l_profile(lua_State *L)
 {
     static const char *const ops[] = { "start", "read", "lost", "stop",
@@ -3541,6 +3563,7 @@ static const luaL_Reg sys_functions[] = {
     { "sender",   l_sender },
     { "processes", l_processes },
     { "entropy",     l_entropy },
+    { "clock_set",   l_clock_set },
     { "profile",  l_profile },
     { "pointer",  l_pointer },
     { "bus",      l_bus },

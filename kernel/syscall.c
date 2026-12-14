@@ -36,6 +36,7 @@
 #include "ipc.h"
 #include "memobj.h"
 #include "vm.h"
+#include "wallclock.h"
 #include "sharemap.h"
 #include "console.h"
 #include "screen.h"
@@ -452,6 +453,10 @@ static long spawn_allowed(struct process *p, uintptr_t caps_ptr, size_t ncaps,
         return SYS_ERR_DENIED;
     }
 
+    if ((flags & SPAWN_CLOCK) != 0 && !p->owns_clock) {
+        return SYS_ERR_DENIED;
+    }
+
     if ((flags & SPAWN_SCREEN) != 0 && !p->owns_screen) {
         return SYS_ERR_DENIED;
     }
@@ -515,6 +520,10 @@ static long spawn_finish(struct process *child, uintptr_t caps_ptr, size_t ncaps
 
     if ((flags & SPAWN_WIRE) != 0) {
         process_grant_wire(child);
+    }
+
+    if ((flags & SPAWN_CLOCK) != 0) {
+        process_grant_clock(child);
     }
 
     if ((flags & SPAWN_AUDIO) != 0 && !process_grant_audio(child)) {
@@ -889,7 +898,7 @@ static long sys_sysinfo(struct process *p, uintptr_t out_ptr)
 
     info.guests = arch_vm_available() ? 1u : 0u;
     info.virt = vm_virt();
-    info.epoch = (uint64_t)hal_rtc_seconds();
+    wallclock_now(&info.epoch, NULL);
 
     if (hal_snd_present()) {
         info.audio_rate     = HAL_SND_RATE;
@@ -3063,6 +3072,17 @@ void syscall_dispatch(struct syscall_frame *sc)
 
     case SYS_VCPU_KICK:
         result = vm_vcpu_kick(thread_current(), (long)sc->arg[0]);
+        break;
+
+    case SYS_CLOCK_SET:
+        if (!p->owns_clock) {
+            result = SYS_ERR_DENIED;
+        } else if (sc->arg[1] >= 1000000000ul) {
+            result = SYS_ERR_RANGE;
+        } else {
+            wallclock_set((uint64_t)sc->arg[0], (uint32_t)sc->arg[1]);
+            result = 0;
+        }
         break;
 
     case SYS_WAIT: {

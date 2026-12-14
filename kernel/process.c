@@ -1851,6 +1851,14 @@ void process_grant_input(struct process *p)
 }
 
 /* Waking the network stack, with no hardware and no band (`SPAWN_WIRE`). */
+/* Setting the wall clock (`SPAWN_CLOCK`). */
+void process_grant_clock(struct process *p)
+{
+    if (p != NULL) {
+        p->owns_clock = true;
+    }
+}
+
 void process_grant_wire(struct process *p)
 {
     if (p != NULL) {

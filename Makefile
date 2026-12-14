@@ -310,6 +310,7 @@ SRCS := boot/start.S \
         kernel/syscall.c \
         kernel/profile.c \
         kernel/entropy.c \
+        kernel/wallclock.c \
         kernel/main.c \
         $(GEN)/init_bin.c
 
@@ -6595,6 +6596,7 @@ X86_SRCS  := boot/x86_64/start.S \
              kernel/syscall.c \
              kernel/profile.c \
              kernel/entropy.c \
+             kernel/wallclock.c \
              kernel/main.c \
              $(X86_BUILD)/init_bin.c
 

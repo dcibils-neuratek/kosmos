@@ -328,8 +328,9 @@ in whichever order question 2 says.
 - **Why**: a stranger in Madrid sees Montevideo's time, because the zone is
   a fixed offset (`UTC-03:00`). A machine whose clock is wrong also judges
   TLS certificates wrongly.
-- **State**: T1 is built, `user/lib/sntp.lua` with 46 checks. Ten decisions
-  wait on Diego.
+- **State**: T1 is built, `user/lib/sntp.lua` with 46 checks. The ten
+  decisions agreed as recommended on 14 December. T2, the kernel's wall
+  clock, built in 0.12.383; T3 to T5 next.
 - **Size**: M-L. **Depends on**: the ten decisions (question 16).
 
 ### R1-7. Copy and paste everywhere
@@ -724,7 +725,7 @@ Intel firmware licence (9) are checked before anything ships.
     on it is how people try it. I1 to I13 follow once Release 1 is out.
 16. **The ten time decisions in `timesync.md`?** *Recommended: as
     recommended there,* with the zone from location on by default and the
-    service named on the page.
+    service named on the page. **Answered 14 December 2026: as recommended.**
 17. **The three writing decisions in `drivewrite.md`?** *Recommended: A, A
     and A, as written there.*
 18. **What is Release 1 called?** *Recommended: Kosmos 1.0.0, the major bump

@@ -1395,6 +1395,40 @@ static int reserve_none_role(void)
 #define CTEST_IMAGE             905UL
 #define CTEST_SPAWN_IMAGE       906UL
 
+/*
+ * The wall clock (`docs/timesync.md` T2). `CTEST_CLOCK_DENIED` runs without
+ * the grant and must be refused. `CTEST_CLOCK_SET` holds it: a moment past
+ * a second is refused, and a moment set is what `sysinfo` reads next. Each
+ * returns 0, or the number of the check that failed.
+ */
+#define CTEST_CLOCK_DENIED      919UL
+#define CTEST_CLOCK_SET         920UL
+#define CLOCK_MOMENT            1900000000UL
+
+static int clock_role(bool granted)
+{
+    struct sysinfo info;
+
+    if (!granted) {
+        return kosmos_clock_set(CLOCK_MOMENT, 0) == SYS_ERR_DENIED ? 0 : 1;
+    }
+
+    if (kosmos_clock_set(CLOCK_MOMENT, 1000000000UL) != SYS_ERR_RANGE) {
+        return 2;
+    }
+
+    if (kosmos_clock_set(CLOCK_MOMENT, 0) != 0) {
+        return 3;
+    }
+
+    if (kosmos_sysinfo(&info) != 0) {
+        return 4;
+    }
+
+    /* The read comes a moment after the set, and never a minute. */
+    return (info.epoch >= CLOCK_MOMENT && info.epoch < CLOCK_MOMENT + 60) ? 0 : 5;
+}
+
 static int spawn_image_role(void)
 {
     struct spawn_image req;
@@ -1818,6 +1852,10 @@ int main(unsigned long arg)
 
     if (arg == CTEST_SPAWN_IMAGE) {
         return spawn_image_role();
+    }
+
+    if (arg == CTEST_CLOCK_DENIED || arg == CTEST_CLOCK_SET) {
+        return clock_role(arg == CTEST_CLOCK_SET);
     }
 
     if (arg == CTEST_SHARE) {

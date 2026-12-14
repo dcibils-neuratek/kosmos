@@ -850,6 +850,13 @@ static inline long kosmos_vcpu_run(long vcpu, struct vcpu_regs *regs)
     return sys2(SYS_VCPU_RUN, vcpu, (long)(uintptr_t)regs);
 }
 
+/* Sets the wall clock to `seconds` since 1970 and `ns` past them
+ * (`SYS_CLOCK_SET`). 0, or an error. */
+static inline long kosmos_clock_set(unsigned long seconds, unsigned long ns)
+{
+    return sys2(SYS_CLOCK_SET, (long)seconds, (long)ns);
+}
+
 /* Brings a vCPU out of its guest now, if it is in it (`SYS_VCPU_KICK`). */
 static inline long kosmos_vcpu_kick(long vcpu)
 {

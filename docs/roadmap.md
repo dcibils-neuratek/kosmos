@@ -743,7 +743,8 @@ machine is - asked for on 1 December 2026** ("i want date and time to be
 able to be set automatically via a time server based on location"). SNTP
 over UDP at boot and every few hours, on by default in Preferences > Date &
 Time, and the zone from the machine's location. **Designed in
-`docs/timesync.md`, ten decisions for Diego**, steps T1 to T7; the packet
+`docs/timesync.md`**, its ten decisions agreed as recommended on 14
+December 2026, steps T1 to T7, T2 to T5 for Release 1; the packet
 and its arithmetic built ahead of them (`user/lib/sntp.lua`, 46 checks in
 `tools/test_sntp.lua`, not yet in the gate or wired in).
 

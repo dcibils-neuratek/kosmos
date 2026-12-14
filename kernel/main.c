@@ -24,6 +24,7 @@
 #include "ipc.h"
 #include "memobj.h"
 #include "vm.h"
+#include "wallclock.h"
 #include "sharemap.h"
 #include "reserve.h"
 #include "irq.h"
@@ -1177,6 +1178,9 @@ void kmain(void)
         thread_set_tick_interval(counted.counter_hz / TICK_HZ);
     }
 
+    /* The wall clock, from the RTC, once the counter's rate is known. */
+    wallclock_seed();
+
     /*
      * And now the other processors.
      *
@@ -1456,6 +1460,9 @@ void kmain(void)
          * to Wi-Fi's (`SPAWN_INPUT`, `SPAWN_WIRE`). */
         process_grant_input(init);
         process_grant_wire(init);
+
+        /* And the clock, which init hands to `timed` (`SPAWN_CLOCK`). */
+        process_grant_clock(init);
 
         /*
          * And the network card, on the same terms as the disk: init holds

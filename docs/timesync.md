@@ -1,6 +1,8 @@
 # Date and time from the network
 
-*Designed 1 December 2026, for Diego to decide. Built so far: `user/lib/sntp.lua`,
+*Designed 1 December 2026. **Agreed 14 December 2026, all ten decisions as
+recommended** (Diego: "Yes, as recommended"); T2 to T5 being built. Built
+before that: `user/lib/sntp.lua`,
 the time server's packet and arithmetic, held by `tools/test_sntp.lua` (46
 checks). Nothing is wired in: Preferences, `clock.lua`, init and the kernel
 are as they were.*
@@ -393,6 +395,8 @@ over one zone's table, held in the process after the first read.
 
 ## Decisions for Diego
 
+**Agreed 14 December 2026: every one as recommended.**
+
 1. **Where the corrected time is kept.** (a) the devices server, (b) a
    correction in the kernel, (c) a wall clock in the kernel on the counter.
    *Recommended: (c).* (a) leaves `time()` and the TLS kit on the wrong time.
@@ -437,7 +441,15 @@ over one zone's table, held in the process after the first read.
   the host suite yet.
 - **T2** - the kernel's wall clock (decision 1), `SYS_CLOCK_SET`, the grant
   (decision 4), and a guest test: a granted process sets a moment and
-  `sysinfo.epoch` follows; one without the grant is refused.
+  `sysinfo.epoch` follows; one without the grant is refused. *Built, 14 December 2026*:
+  `kernel/wallclock.c` keeps a moment and the counter's value at it, seeded
+  from the RTC once at boot; `SYS_CLOCK_SET` (86) moves it, refusing
+  nanoseconds past a second with the new `SYS_ERR_RANGE`; `SPAWN_CLOCK`
+  (2048) is held by init and handed to a program in the image that declares
+  `needs clock`; Lua calls `sys.clock_set(seconds, ns)`. The kernel suite's
+  two tests: the clock runs on the counter and moves when set, and a process
+  without the grant is refused while one with it sets a moment `sysinfo`
+  then reads.
 - **T3** - `timed`: at boot, the schedule, kisses of death, the status
   file, and `timed now` at the prompt. A suite with a fake time server on
   the Mac (QEMU's user network reaches it as 10.0.2.2) that answers a moment

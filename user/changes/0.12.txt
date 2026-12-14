@@ -1,3 +1,7 @@
+0.12.383  14 December 2026
+Date and time: the clock kept by the system
+    The time is kept in one place for every program and can be set, which is what lets Kosmos take the right time from the network in the next steps. Only the program that asks the network may set it.
+
 0.12.382  14 December 2026
 Keys: Control-W given back, the desktop on Super
     Control-W closes the window, or the tab, and Control-C, X, V and A reach every application as the keys they are, with copy, cut, paste and select all done by the controls that take them. Super+Control+Q ends the desktop, Super+Control and an arrow moves a window, and Super with the key left of 1 shows every shortcut on any layout.
