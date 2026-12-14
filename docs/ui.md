@@ -183,24 +183,25 @@ interface moves between controls and the arrows are how every list is used,
 so a manager holding them has decided no application may have a second
 control.
 
-It takes the approach `screen` and `tmux` took: one key is reserved and it
-*introduces* a command rather than being one. (This said Control-arrow was
-a sequence the system did not speak; since 26 September it does - see
-*Keys with their modifiers* below - and the prefix stays, because a key an
-application might want is not the window manager's to take.)
+It took the approach `screen` and `tmux` took: one key reserved, Control-W,
+*introducing* a command rather than being one - Control-W then an arrow,
+Tab, Q, C or Control-W. **That prefix is gone** (14 December 2026,
+`keys.md` K5). The desktop's keys are Super chords, and Control-W is the
+application's again:
 
-    Control-W then an arrow    move the focused window
-    Control-W then Tab         focus the next window
-    Control-W then Q           end the desktop
-    Control-W then C           a literal Control-C to the application
-    Control-W then Control-W   a literal Control-W to the application
+    Super+Control+arrow        move the focused window 16 points
+    Alt+Tab                    focus the next window
+    Super+Control+Q            end the desktop
+    Control-W                  the application's; the kit closes the
+                               window when nothing in it takes the key
 
 **This paragraph used to open "there are no modifiers to escape into - no
 Alt, no Super", and that is no longer true.** `hal/keys.c` reads the Windows
 key on a PC keyboard and the Command key on an Apple one - the same HID usage
 - and carries it up as an escape sequence, so there is a modifier now and
-Super owns the desktop commands. What is left behind the prefix is the small
-set that has to work on a keyboard with no Super key at all.
+Super owns the desktop commands. The prefix kept a few for a keyboard with
+no Super key at all, and K5 gave them to Super too: every keyboard Kosmos
+runs on has one.
 
 **And a Super key the window manager has no binding for reaches the window,
 held with Super** (1 October 2026, `roadmap.md` 6zz d2). The manager always
@@ -902,9 +903,8 @@ Control-V    paste
 
 and ending the desktop moved to `Control-W Q`, behind the prefix, because it
 is the most destructive thing this keyboard can do and two deliberate presses
-is the right price for it. `Control-W C` sends a literal Control-C through,
-which nothing needs yet - the Terminal has never interrupted a child - and
-which exists so that the day it does, the key is reachable.
+is the right price for it. Since K5 it is **Super+Control+Q**, three keys,
+and the four reach the window as keys, which the kit makes edits of.
 
 **What a person has to learn is the system commands, not the editing ones.**
 That is the whole of the change: §16.6's argument for one reserved key rather
@@ -969,10 +969,12 @@ there in `textbuf`, so a field had only to borrow it.
 
 ### What crosses, and what does not
 
-**The window manager is told the intent, not the text.** The prefix posts
-`{type = "copy"}` to the focused window; the window hands it to the focused
-widget; the widget decides what its selection is and sends the bytes back
-as a `clip_put`. So the window manager holds a string it never looked
+**The window manager hands on the key, never the text.** Control-C reaches
+the focused window as a key; the kit offers it to the focused widget as
+`copy`, then to the window's `on_edit`, then as a key to `on_key`
+(`keys.md` decision 6); the widget decides what its selection is and sends
+the bytes back as a `clip_put`. Until K5 the window manager made the
+intent itself and posted `{type = "copy"}`. So the window manager holds a string it never looked
 inside, which is the same division it already keeps with pixels, and a
 widget never has to know which keys a board happens to have.
 

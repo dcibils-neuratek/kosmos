@@ -51742,3 +51742,43 @@ into its plain one and "Backspace" ran out of its key. 0.12.381 takes a
 key's height from the face (two lines and 8 points at the least) and
 shortens a word that does not fit. Latin American was chosen there by
 the page, and `x86-mouse` passed again, 19 of 19.
+
+
+## 18.1280 Control-W given back, and the desktop on Super
+
+0.12.382 builds `keys.md` K5. The Control-W prefix is gone from the window
+manager; Control-A, C, X and V reach the window as keys and the kit makes
+the edits; Control-W closes a window that takes no Control-W of its own;
+Super+Control+Q ends the desktop and Super+Control with an arrow moves
+the window in front.
+
+**How the keys arrive.** Super with Control and a letter is sent by the
+Keymap Kit as `ESC [ 27 ; 9 ; c ~` with `c` the control character, 17
+for Q, so the binding is 17. An arrow carries Control in its modifier
+number, `ESC [ 1 ; 13 C`, which `super_chord` refused until now. Super
+with the key left of 1 is sent as 96 whatever the layout prints, so
+Super+º works on Latin American, whose key types `|`; `test_keymap`
+holds both layouts to it.
+
+**What the suites send.** `STOP_DESKTOP` in `run_screenshot.py` is the
+Super+Control+Q sequence, and every suite that ended the desktop with
+`\x17q` uses it. System Monitor's move is `ESC [ 1 ; 13 C`, the IDE's tab
+closes on one Control-W, Quake ends on `meta_l-ctrl-q`, and the display
+check's next window is QEMU's Alt+Tab, since Alt+Tab needs the left Alt
+held.
+
+**Two faults on the first run.** Super+Tab was heard as "Super+Ctrl+I",
+because Tab is byte 9 and the new naming of control characters took it;
+Tab is left out. And the Terminal's Control-X at the prompt and Tracker's
+Control-A were taken as keys by the application and said nothing, which
+`run_clipboard.py` counts as no answer: the kit now says `ui: edit cut in
+Terminal: done, as a key`.
+
+A third fault, in the gate: the display check's clipboard probe runs a
+loop of its own with no kit, and waited for a `paste` event where it now
+gets Control-V as a key, which is decision 6 as agreed; it reads either.
+
+`make test` at 0.12.382: 228 of 231 in 1072 s. `x86-display-4` was the
+probe; `x86-mail-10` chose two with two Shift-Downs, the load case its
+own comment names, and passed alone; `x86-film-load` heard a gap in the
+film's sound beside the busiest suites and passed twice alone.

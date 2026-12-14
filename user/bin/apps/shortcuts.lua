@@ -33,6 +33,22 @@
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local keys = use("/Kosmos/Libraries/keys.lua")
+local keyboard = use("/Kosmos/Libraries/keyboard.lua")
+
+-- The key left of 1, as the chosen layout prints it: | on Latin American,
+-- º on Spanish. Its chords are named with º (`keys.md`, K5).
+local LEFT_OF_1 = (function()
+  local map = keyboard.keys(keyboard.chosen())
+  local tlde = map and map.keys and map.keys.TLDE
+  local cap = tlde and tlde[1]
+
+  return (type(cap) == "string" and utf8.len(cap) == 1 and cap ~= "+" and cap ~= ",") and cap or "º"
+end)()
+
+-- A row's keys as this keyboard's caps print them.
+local function as_printed(chord)
+  return chord and (chord:gsub("º", LEFT_OF_1)) or chord
+end
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local prefs = use("/Kosmos/Libraries/prefs.lua")
 local menu = use("/Kosmos/Libraries/deskbarmenu.lua")
@@ -535,7 +551,7 @@ function main:draw(g)
         right = right - lw - 12
       end
 
-      local chord = is_edit and editing.heard or r.keys
+      local chord = as_printed(is_edit and editing.heard or r.keys)
       local ky = y + (rh - ui.keycaps_height()) // 2
 
       if chord and chord ~= "" then

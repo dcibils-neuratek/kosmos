@@ -1,17 +1,14 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- Keys the window manager keeps: Super and its bindings, Control-W and
--- what follows it, the windows round with the keyboard - a part of
--- `wm.lua` in a file of its own (`roadmap.md` 6zn). The section as it
--- stood there, made by a function handed what it reads of the rest; the
--- loop's `running` is `OUT`'s, since Control-W Q is what ends it. It
--- answers `handlers.shortcuts` itself, and returns `key`.
+-- Keys the window manager keeps: Super and its bindings, and Alt+Tab
+-- round the windows - a part of `wm.lua` in a file of its own
+-- (`roadmap.md` 6zn), made by a function handed what it reads of the
+-- rest. The loop's `running` is `OUT`'s, since Super+Control+Q ends it.
+-- It answers `handlers.shortcuts` itself, and returns `key`.
 --
 
 return function(ctx)
-  local EDIT_KEYS, EDIT_BINDINGS, KEY_CTRL_C, KEY_ESC, KEY_PREFIX =
-    ctx.EDIT_KEYS, ctx.EDIT_BINDINGS, ctx.KEY_CTRL_C, ctx.KEY_ESC, ctx.KEY_PREFIX
-  local KEY_TAB, OUT, focused_window, handlers =
-    ctx.KEY_TAB, ctx.OUT, ctx.focused_window, ctx.handlers
+  local EDIT_KEYS, EDIT_BINDINGS = ctx.EDIT_KEYS, ctx.EDIT_BINDINGS
+  local OUT, focused_window, handlers = ctx.OUT, ctx.focused_window, ctx.handlers
   local move_window, post, raise, to_focused =
     ctx.move_window, ctx.post, ctx.raise, ctx.to_focused
   local windows, edit_key =
@@ -21,8 +18,6 @@ return function(ctx)
   local prefs = use("/Kosmos/Libraries/prefs.lua")
 
   local STEP = 16
-  local prefix = false
-  local pending_escape = {}
 
   local function move_focused(dx, dy)
     local win = focused_window()
@@ -34,42 +29,6 @@ return function(ctx)
     print(("wm: moved %s to %d,%d"):format(tostring(win.title), win.x, win.y))
   end
 
-  --
-  -- A prefix key, rather than a set of reserved ones.
-  --
-  -- The first version took Tab for "next window" and the arrows for "move the
-  -- window". Both were wrong, and the gallery showed it in one screenshot:
-  -- Tab is how every user interface ever built moves between controls, and
-  -- the arrows are how every list is used. A window manager that keeps them
-  -- has decided that no application may have a second control.
-  --
-  -- When this was written there were no modifiers to escape into: a virtio
-  -- keyboard gave Control plus a letter and nothing else. So it took the
-  -- approach screen and tmux took for the same reason: **one** key is
-  -- reserved, and it introduces a command rather than being one.
-  --
-  --   Control-W then an arrow    move the focused window
-  --   Control-W then Tab         focus the next window
-  --   Control-W then Q           end the desktop
-  --   Control-W then C           send a literal Control-C to the application
-  --   Control-W then Control-W   send a literal Control-W to the application
-  --
-  -- One key out of the application's vocabulary instead of five, and the one
-  -- taken is the one applications want least.
-  --
-  -- **Super and Alt exist now** (below, and `alt_tab`), and the clipboard's
-  -- four that were behind the prefix - `Control-W c` to copy - are the
-  -- ordinary Control-A, C, X and V, in `EDIT_KEYS` (`wm.lua` has why they
-  -- moved). The prefix keeps what needs two deliberate presses, or a key
-  -- the window manager would otherwise have taken from the application.
-  --
-  -- **What crosses to the application is the intent, not the text.** This
-  -- process does not know what a selection is; a text field does. So a copy
-  -- key posts `{type = "copy"}` and the application answers by sending back
-  -- a `clip_put` with whatever it decided that meant. The window manager
-  -- holds the bytes and stays ignorant of them, which is the same division
-  -- it already keeps with pixels.
-  --
   --------------------------------------------------------------------------
   -- Round the open windows, without the pointer.
   --
@@ -83,8 +42,9 @@ return function(ctx)
   -- **Scenery is not a window you can be hidden behind**, and this is the bug
   -- that was here: `raise(windows[1])` was written when `windows[1]` was an
   -- ordinary window, and by the time anybody pressed it `windows[1]` was the
-  -- backdrop - which `raise` refuses outright, by design. So Control-W Tab
-  -- had done nothing at all for as long as there had been a desktop. The same
+  -- backdrop - which `raise` refuses outright, by design. So the key that
+  -- stepped the windows then had done nothing at all for as long as there
+  -- had been a desktop. The same
   -- three flags `focusable` and the placement search already use.
   --
   -- A minimised window counts. It is an open application, which is what was
@@ -98,57 +58,6 @@ return function(ctx)
         raise(win)
         return
       end
-    end
-  end
-
-  local function prefixed(c)
-    prefix = false
-
-    if c == KEY_TAB then
-      cycle_windows()
-      return
-    end
-
-    if c == KEY_PREFIX then
-      to_focused(KEY_PREFIX)
-      return
-    end
-
-    if c == KEY_ESC then
-      -- An arrow after the prefix. The escape belongs to the sequence, not to
-      -- the application, so the prefix stays on until the sequence finishes.
-      prefix = true
-      pending_escape = { KEY_ESC }
-      return
-    end
-
-    --
-    -- **Q ends the desktop**, and it is behind the prefix because ending the
-    -- desktop is the most destructive thing this keyboard can do and should
-    -- take two deliberate presses. It used to be Control-C, at the top of
-    -- `key`, which is one press and the same one people use to copy.
-    --
-    -- Either case of the letter, because a prefix command is a command and
-    -- nobody should have to notice the shift key to give one.
-    --
-    if c == 113 or c == 81 then                 -- q, Q
-      OUT.running = false
-      return
-    end
-
-    --
-    -- And a literal Control-C through to the application, which is the same
-    -- escape hatch `Control-W Control-W` is for the prefix itself.
-    --
-    -- Nothing needs it yet: the Terminal answers the console's `poll` with
-    -- "no Control-C" and has never interrupted a child. It will one day, and
-    -- on that day the key is already reachable - which is cheaper than
-    -- discovering that the window manager has quietly taken the only way to
-    -- stop a running program.
-    --
-    if c == 99 or c == 67 then                  -- c, C
-      to_focused(KEY_CTRL_C)
-      return
     end
   end
 
@@ -200,7 +109,7 @@ return function(ctx)
       return keys.with(p[3], mods & keys.ALT)    -- Shift is in the character
     end
 
-    if ARROW[final] and (p[1] == 1) and (mods & keys.CTRL) == 0 then
+    if ARROW[final] and p[1] == 1 then
       return keys.with(ARROW[final], mods)
     end
 
@@ -433,6 +342,29 @@ return function(ctx)
       what = "Close Window",
       run = function() close_focused() end },
 
+    --
+    -- **Ending the desktop** (`keys.md` decision 5): three keys on purpose,
+    -- so a slipped Shift on Super+Q never ends it. Control with a letter
+    -- arrives as the control character, 17 for Q.
+    --
+    { key = 17, shown = "Super+Ctrl+Q", action = "quit", group = "desktop", fixed = true,
+      what = "Quit Desktop",
+      run = function() OUT.running = false end },
+
+    -- The window in front moved a step, as Super+Control and a drag moves it.
+    { key = keys.with(keys.UP, keys.CTRL), shown = "Super+Ctrl+Up", action = "move_up",
+      group = "windows", what = "Move Window Up",
+      run = function() move_focused(0, -STEP) end },
+    { key = keys.with(keys.DOWN, keys.CTRL), shown = "Super+Ctrl+Down", action = "move_down",
+      group = "windows", what = "Move Window Down",
+      run = function() move_focused(0, STEP) end },
+    { key = keys.with(keys.LEFT, keys.CTRL), shown = "Super+Ctrl+Left", action = "move_left",
+      group = "windows", what = "Move Window Left",
+      run = function() move_focused(-STEP, 0) end },
+    { key = keys.with(keys.RIGHT, keys.CTRL), shown = "Super+Ctrl+Right", action = "move_right",
+      group = "windows", what = "Move Window Right",
+      run = function() move_focused(STEP, 0) end },
+
     { key = 104, shown = "Super+H", action = "hide", group = "desktop",
       what = "Hide Window",
       run = function() minimise_focused() end },
@@ -502,23 +434,13 @@ return function(ctx)
   }
 
   --
-  -- And the prefix, which this process does not dispatch from a table - it is
-  -- a chain of comparisons in `prefixed` - but which a person learning the
-  -- keyboard needs in the same list. Named here rather than discovered,
-  -- which is a copy and is admitted as one: the alternative is restructuring
-  -- `prefixed` around a table to serve a window, and the four clipboard keys
-  -- already live in `EDIT_BINDINGS`, in `wm.lua`.
+  -- The keys dispatched elsewhere, named here so Shortcuts lists them:
+  -- Alt+Tab in `alt_tab`, Control-W in the kit, the captures in `wm.lua`.
   --
-  local PREFIX_BINDINGS = {
-    -- And Alt+Tab, dispatched in `alt_tab` and named here for the same
-    -- reason as the prefix's.
+  local OTHER_BINDINGS = {
     { shown = "Alt+Tab",         group = "windows", what = "Next Window" },
     { shown = "Alt+Shift+Tab",   group = "windows", what = "Previous Window" },
-    { shown = "Ctrl+W,Q",        group = "desktop", what = "Quit Desktop" },
-    { shown = "Ctrl+W,Tab",      group = "windows", what = "Next Window" },
-    { shown = "Ctrl+W,Arrows",   group = "windows", what = "Move Window" },
-    { shown = "Ctrl+W,C",        group = "windows", what = "Send Ctrl+C" },
-    { shown = "Ctrl+W,Ctrl+W",   group = "windows", what = "Send Ctrl+W" },
+    { shown = "Ctrl+W",          group = "windows", what = "Close Window" },
 
     -- And a capture's other two keys (`capture_key` in `wm.lua`): Print
     -- Screen, a full-size keyboard's, and Control Alt 1, Diego's of 22
@@ -577,23 +499,27 @@ return function(ctx)
                        [keys.RIGHT] = "Right", [keys.LEFT] = "Left" }
 
   -- A chord's code (`super_chord`) as the chord a person pressed: a
-  -- character, or an arrow, with Alt or Shift where they were held.
+  -- character, a control character, or an arrow, with Control, Alt or
+  -- Shift where they were held.
   local function byte_chord(code)
     if code == 126 then return "Super" end
 
     local key, mods = keys.parts(code)
+    local ctrl = (mods & keys.CTRL) ~= 0 and "Ctrl+" or ""
     local alt = (mods & keys.ALT) ~= 0 and "Alt+" or ""
     local word, shift
 
     if ARROW_WORD[key] then
       word, shift = ARROW_WORD[key], (mods & keys.SHIFT) ~= 0
+    elseif key >= 1 and key <= 26 and key ~= keys.TAB then
+      word, ctrl = string.char(64 + key), "Ctrl+"
     elseif key >= 0 then
       word, shift = key_word(key)
     end
 
     if not word then return nil end
 
-    return "Super+" .. (shift and "Shift+" or "") .. alt .. word
+    return "Super+" .. ctrl .. (shift and "Shift+" or "") .. alt .. word
   end
 
   -- And a chord back into its code; nil for one that is not Super and one
@@ -609,8 +535,12 @@ return function(ctx)
     end
   end
 
+  for byte = 1, 26 do
+    if byte ~= keys.TAB then BYTE_OF[byte_chord(byte)] = byte end
+  end
+
   for arrow in pairs(ARROW_WORD) do
-    for _, mods in ipairs({ 0, keys.ALT, keys.SHIFT }) do
+    for _, mods in ipairs({ 0, keys.ALT, keys.SHIFT, keys.CTRL }) do
       BYTE_OF[byte_chord(keys.with(arrow, mods))] = keys.with(arrow, mods)
     end
   end
@@ -784,7 +714,7 @@ return function(ctx)
     rows[#rows + 1] = { keys = "Super+Ctrl+Drag", what = "Move Window",
                         group = "windows", fixed = true }
 
-    for _, b in ipairs(PREFIX_BINDINGS) do
+    for _, b in ipairs(OTHER_BINDINGS) do
       rows[#rows + 1] = { keys = b.shown, what = b.what, group = b.group, fixed = true }
     end
 
@@ -849,8 +779,8 @@ return function(ctx)
 
   local function key(c)
     -- **The lock first** (`wm/lock.lua`, `docs/login.md` L3): while it
-    -- shows, every byte is the password field's - before Super, before the
-    -- prefix, the shortcuts and the window in front.
+    -- shows, every byte is the password field's - before Super, the
+    -- shortcuts and the window in front.
     if OUT.locked then
       OUT.lock.key(c)
       return
@@ -926,75 +856,13 @@ return function(ctx)
       end
     end
 
-    --
-    -- Halfway through an escape sequence that began after the prefix: an
-    -- arrow, to move the window in front. **Before Super's collecting**, and
-    -- that order is the fix: Super's begins with the same Escape and took it
-    -- first, so `Control-W` then an arrow handed the arrow to the application
-    -- and moved nothing, from the day Super arrived - nothing tested it.
-    --
-    -- **Read whole**, parameters and all: an arrow held with Shift is
-    -- `ESC [ 1 ; 2 C` since the board carries modifiers (`roadmap.md` 6n,
-    -- step 0), and a sequence read as three bytes left `;2C` behind to be
-    -- typed. Only a plain arrow moves the window; any other is dropped.
-    --
-    if #pending_escape > 0 then
-      if #pending_escape == 1 then
-        if c == 91 then                                   -- '['
-          pending_escape[2] = c
-          return
-        end
-
-        pending_escape = {}
-        prefix = false
-        to_focused(c)
-        return
-      end
-
-      if c >= 0x20 and c <= 0x3f and #pending_escape < 16 then
-        pending_escape[#pending_escape + 1] = c           -- a parameter
-        return
-      end
-
-      local plain = (#pending_escape == 2)
-
-      pending_escape = {}
-      prefix = false
-
-      if not plain then return end
-
-      if c == 65 then move_focused(0, -STEP) return end   -- A, up
-      if c == 66 then move_focused(0,  STEP) return end   -- B, down
-      if c == 67 then move_focused( STEP, 0) return end   -- C, right
-      if c == 68 then move_focused(-STEP, 0) return end   -- D, left
-      return
-    end
-
-    if prefix then
-      prefixed(c)
-      return
-    end
-
     if c == 27 and not held_seq then
       held_seq = { 27 }
       return
     end
 
-    if c == KEY_PREFIX then
-      prefix = true
-      return
-    end
-
-    --
-    -- Copy, cut, paste and select-all, after the prefix has had its say so
-    -- that `Control-W c` can still mean something else.
-    --
-    -- **What crosses is the intent, not the key.** This process does not know
-    -- what a selection is; a text field does. So it posts `{type = "copy"}`
-    -- and the application answers with whatever it decided that meant - which
-    -- is why an application not built on the widget kit at all gets these
-    -- without a line of its own, if it reads the intent.
-    --
+    -- Copy, cut, paste and select-all: handed on as keys, which the kit
+    -- makes edits of (`keys.md` decision 6), and noted for the clipboard.
     local edit = EDIT_KEYS[c]
 
     if edit then

@@ -43,7 +43,7 @@ shows, and a process for its End to end.
 - **Monitor's checks, moved here with its window** from `run_sysapps.py`:
   each pace held to the counter, the processor named in a card with its
   chip and features, each core's bar shown and put away with the window
-  growing and shrinking, and Control-W then Right moving the window.
+  growing and shrinking, and Super+Control+Right moving the window.
 - **Processes' checks, moved here with its table** from `run_sysapps.py`
   (S4): the page opened from the sidebar, each heading that sorts by
   something new pressed - and one twice - and the order held to what this
@@ -1519,18 +1519,18 @@ def main():
             rows_now = told(guest.seen[start:])
             holds(nebula_wrong(rows_now, x86), "Nebula's row")
 
-        # Control-W then an arrow moves the window in front - the window
-        # manager's own keys (`roadmap.md` 6n, step 0).
+        # Super+Control and an arrow moves the window in front, as the
+        # keyboard sends it: `ESC [ 1 ; 13 C` (`keys.md`, K5).
         placed = said("wm: window System Monitor at ", start, 5)
         r = re.match(r"(\d+),(\d+)", placed or "")
         mark = len(guest.seen)
-        guest.proc.stdin.write(b"\x17\x1b[C")
+        guest.proc.stdin.write(b"\x1b[1;13C")
         guest.proc.stdin.flush()
         got = said("wm: moved ", mark, 10)
         moved = re.match(r"System Monitor to (\d+),(\d+)", got or "")
         check(moved is not None and r is not None
               and (int(moved.group(1)), int(moved.group(2))) == (int(r.group(1)) + 16, int(r.group(2))),
-              "Control-W then Right did not move System Monitor 16 to the right of %r: %r"
+              "Super+Control+Right did not move System Monitor 16 to the right of %r: %r"
               % (placed, got))
 
         # ---- The grip: the Overview laid out at the size a person drags ----
@@ -1667,7 +1667,7 @@ def main():
           "tiles and the sidebar opening their pages, three paces kept by the clock, the "
           "processor's card, each core's bar "
           "shown and put away, Processes' headings sorting, End ending spin and its strip "
-          "holding its minute, Control-W moving it, and the Deskbar's meters opening the "
+          "holding its minute, Super+Control+Right moving it, and the Deskbar's meters opening the "
           "Overview; every check's control bit)" % (checks, ROWS[0], ROWS[-1]))
     return 0
 

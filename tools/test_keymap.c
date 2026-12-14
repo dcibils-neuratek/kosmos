@@ -731,6 +731,12 @@ static void bytes(const struct keymap *us, const struct keymap *latam)
     CHECK(strcmp(out, "\xc3\xa9") == 0, "bytes: dead acute and e did not make e acute");
     (void)typing(latam, C, 39, out);
     CHECK(strcmp(out, "\x1b[241;5u") == 0, "bytes: Control and n tilde was not CSI u");
+
+    /* Super and the key left of 1 is one chord, whatever it prints (K5). */
+    (void)typing(latam, W, 41, out);
+    CHECK(strcmp(out, "\x1b[27;9;96~") == 0, "bytes: Super and latam's | key was not Super+º");
+    (void)typing(us, W, 41, out);
+    CHECK(strcmp(out, "\x1b[27;9;96~") == 0, "bytes: Super and us's ` key was not Super+º");
 }
 
 int main(int argc, char **argv)

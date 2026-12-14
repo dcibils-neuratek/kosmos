@@ -314,7 +314,9 @@ in whichever order question 2 says.
   December (`testing.md` 18.1180); K2, the characters out of Nebula, the
   same day (18.1181); K3, Latin American chosen and typed, every
   character, the same day (18.1182). K4, Preferences' Keyboard page,
-  built 14 December (0.12.380, 18.1279). K5 next. Diego still has to say
+  built 14 December (0.12.380, 18.1279). K5, the Control-W prefix gone
+  and the desktop's keys on Super, built the same day (0.12.382, 18.1280).
+  K6 next. Diego still has to say
   which three characters his key left of 1 prints.
 - **Size**: L. **Depends on**: nothing.
 

@@ -124,6 +124,7 @@ end
 
 local win = ui.window{ title = "Windows", w = W, h = H, x = 80, y = 60,
                        direct = true, header = true, resizable = true, drops = true }
+win.takes_keys = true         -- Control-C and the rest are the guest's
 
 local screen = sandboxscreen.new{ w = SW, h = SH, top = L.head, most_w = MOST_W, most_h = MOST_H,
                                   name = "windows", tell = TELL }

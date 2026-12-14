@@ -759,7 +759,7 @@ win:publish("magnify",
 --
 -- **Told, not asked on a clock.** This asked on its tick, which is once a
 -- second, so a focus that moved anywhere but here - a click on a window,
--- Control-W Tab, a window opening - reached the bar up to a second late:
+-- Alt+Tab, a window opening - reached the bar up to a second late:
 -- 290 to 1029 ms measured under QEMU, about 600 on average, and "like half
 -- a second" on the ThinkPad. Every request for the list now says `watch`,
 -- and the window manager posts a `windows` event whenever its answer would

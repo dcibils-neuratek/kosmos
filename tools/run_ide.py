@@ -16,8 +16,8 @@ The picture has Lua's keyword colour in it, from either of the drawing's
 two palettes, where the editor is.
 
 Then `wm ide` alone opens the same project with the same file, from what it
-remembered in /Home/Preferences/ide; and Control-W twice - the window manager's prefix,
-then itself - closes the tab, which the IDE says.
+remembered in /Home/Preferences/ide; and Control-W closes the tab, which
+the IDE says.
 
 Then Run and Stop, checking, suggestions, the text's size and the scrollbar,
 each below where it is done; and last, Find a file: Ctrl P and part of a
@@ -284,10 +284,10 @@ def main():
         check(said("ide: p.lua parses", mark, 20) is not None,
               "undoing the stray end did not make the file parse again")
 
-        # Control-W twice: the prefix, then itself to the window - the tab closed.
+        # Control-W: the tab closed.
         time.sleep(1.5)
         mark = len(guest.seen)
-        guest.proc.stdin.write(b"\x17\x17")
+        guest.proc.stdin.write(b"\x17")
         guest.proc.stdin.flush()
         # p.lua still has the new line the stray `end` was typed on, so the
         # first close is refused with a word, and the second closes it.
@@ -296,10 +296,10 @@ def main():
               "closing p.lua with a change in it did not ask first")
 
         mark = len(guest.seen)
-        guest.proc.stdin.write(b"\x17\x17")
+        guest.proc.stdin.write(b"\x17")
         guest.proc.stdin.flush()
         check(said("ide: closed ", mark, 10) == "p.lua",
-              "Control-W twice, again, did not close the tab in front, p.lua")
+              "Control-W, again, did not close the tab in front, p.lua")
 
         # **Suggestions** (step 5): a file that asks ui.lua for a name it has
         # not got - checked as one error, asked of the library - and then,

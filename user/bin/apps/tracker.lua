@@ -1895,11 +1895,8 @@ function rows:key(c)
     return true
   end
 
-  --
-  -- Control plus a letter is the only modifier this hardware gives - see
-  -- `wm.lua` - so the shortcuts are the ones that fit in it. Control-W is
-  -- the window manager's and is not available.
-  --
+  -- Tracker's Control keys. Control-W, which nothing here takes, closes
+  -- the window in the kit.
   if c == 1 then                       -- Control-A
     select_all()
     return true

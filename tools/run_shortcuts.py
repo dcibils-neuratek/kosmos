@@ -419,7 +419,7 @@ def main():
 
         # ---- the desktop again: the setting read at its start ----
         mark = len(guest.seen)
-        guest.proc.stdin.write(b"\x17q")
+        guest.proc.stdin.write(b"\x1b[27;9;17~")      # Super+Control+Q
         guest.proc.stdin.flush()
         line(r"kosmos> ", mark, 20)
         time.sleep(1)

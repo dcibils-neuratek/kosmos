@@ -748,6 +748,7 @@ uint32_t keymap_typed(const struct keymap *km, unsigned code, uint8_t mods)
  * Shift does without being a command.
  */
 enum {
+    K_GRAVE = 41,
     K_TAB = 15,
     K_F1 = 59, K_F10 = 68, K_F11 = 87, K_F12 = 88,
     K_HOME = 102, K_UP, K_PAGEUP, K_LEFT, K_RIGHT, K_END, K_DOWN, K_PAGEDOWN,
@@ -937,6 +938,11 @@ size_t keymap_bytes(struct keymap_bytes_state *st, const struct keymap *km,
         c = (base >= 'a' && base <= 'z') ? base - 'a' + 1u : 0;
     else
         c = ch;
+    /* With Super, the key left of 1 is the grave accent whatever the
+     * layout prints on it, so the desktop binds one key (keys.md). */
+    if (super && !ctrl && code == K_GRAVE)
+        c = '`';
+
     if (c == 0)
         return 0;
 

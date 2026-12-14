@@ -1,3 +1,7 @@
+0.12.382  14 December 2026
+Keys: Control-W given back, the desktop on Super
+    Control-W closes the window, or the tab, and Control-C, X, V and A reach every application as the keys they are, with copy, cut, paste and select all done by the controls that take them. Super+Control+Q ends the desktop, Super+Control and an arrow moves a window, and Super with the key left of 1 shows every shortcut on any layout.
+
 0.12.381  14 December 2026
 Preferences: the keyboard drawn at any size
     On a smaller window each key keeps room for both its characters, and a word too long for its key, like Backspace, is shortened.

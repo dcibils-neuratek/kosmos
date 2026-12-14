@@ -58,7 +58,9 @@ they need.
   `user/lib/wm/keys.lua` posts `{ type = <kind> }` to the focused window,
   after the Control-W prefix has had its turn. Control-W Q ends the
   desktop. Control-W C sends a literal Control-C through, "which nothing
-  needs yet".
+  needs yet". **Since `keys.md` K5** (14 December 2026) the keys reach the
+  window as keys and the kit makes the intent (`window:key_in`); the
+  prefix is gone, and Super+Control+Q ends the desktop.
 - **The kit routes the intent.** In `user/lib/ui.lua`, the window's run
   loop sees an event named in `EDITS` and calls `window:dispatch_edit`.
   That calls `:edit(kind)` on the focused widget and falls back to the
@@ -521,7 +523,10 @@ their header says, for the 21 that run their own loop. One rule covers both:
   and the window manager reads it when it launches the window.
 - **A window that copies nothing is never sent the intent.** The window
   manager shows the notice itself, and passes the key to the window as a
-  key when the window asked for raw keys (decision 6). Doom, the GL demos
+  key when the window asked for raw keys (decision 6). Since K5 a kit
+  window with a loop of its own whose keys are all its own - the Linux and
+  Windows screens, the Super Nintendo - says `win.takes_keys`, and the kit
+  leaves its Control keys alone. Doom, the GL demos
   and Solar System need one header line and nothing else.
 - **A window on the kit answers every intent**: `dispatch_edit` ends in
   the notice when neither the focused widget nor `on_edit` took it. So
@@ -643,8 +648,7 @@ Control-Shift.
 The Terminal answers the `copy` intent itself, in its `on_edit`. With a
 selection, it copies. Without one, it answers the console's `POLL` with
 "Control-C" set. That is the interrupt the shell's rework reads through
-`ns.interrupted` (`docs/shell.md`), and the one Control-W C exists for
-today. **Control-A, in the Terminal only, is the line editor's start of
+`ns.interrupted` (`docs/shell.md`). **Control-A, in the Terminal only, is the line editor's start of
 line** (readline's, which `docs/shell.md`'s editor binds). Select All is
 Control-Shift-A and the menu.
 

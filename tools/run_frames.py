@@ -34,7 +34,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from run_screenshot import Guest, Failure, PROMPT, GEOMETRY   # noqa: E402
+from run_screenshot import Guest, Failure, PROMPT, GEOMETRY, STOP_DESKTOP   # noqa: E402
 
 # The tablet's range, which is what `mouse_to` speaks.
 ABS = 32767
@@ -194,11 +194,8 @@ def main():
             text = run()
             show(title, text)
 
-            # Back to a prompt for the next one. `Control-W Q` is what `wm`
-            # documents as giving the screen back - Control-C is copy, and
-            # was taken off this job when it turned out that copying in any
-            # window closed the desktop.
-            guest.proc.stdin.write(b"\x17q")
+            # Back to a prompt for the next one: Super+Control+Q.
+            guest.proc.stdin.write(STOP_DESKTOP)
             guest.proc.stdin.flush()
             time.sleep(2)
             guest._read_available()

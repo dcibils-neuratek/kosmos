@@ -1320,9 +1320,8 @@ end
 -- everything: the Terminal's own keys are Control-Shift (`shortcuts.md`).
 -- Control-A is the line editor's start of line, as readline's is.
 --
--- The window manager turns Control-C, X, V and A into intents before a
--- window sees them, so they arrive at `on_edit` and not as keys; Control-W
--- C still sends a Control-C as a key, which interrupts and never copies.
+-- The kit offers Control-C, X, V and A to `on_edit` before `on_key`, so
+-- they arrive here as edits.
 --------------------------------------------------------------------------
 
 -- The selection to the clipboard, and cleared: whether there was one.
@@ -1551,7 +1550,7 @@ local function key(c)
     return true
   end
 
-  -- Control-C as a key (Control-W C): the interrupt, never a copy.
+  -- Control-C reaching the keys: the interrupt, never a copy.
   if c == 3 then return interrupt_foreground() end
 
   -- Control-L: the window cleared, the line kept.

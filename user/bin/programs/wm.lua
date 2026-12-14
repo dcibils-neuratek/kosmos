@@ -33,7 +33,7 @@
 --   wm gallery,setprop:/Running/gallery/title=hello
 --                         and one that changes the other's title
 --
--- Control-W then Q gives the screen back to the shell.
+-- Super+Control+Q gives the screen back to the shell.
 --
 --------------------------------------------------------------------------
 -- Why this is a separate process from the applications it draws.
@@ -57,37 +57,11 @@
 -- buffers and an index, each side touching only its own.
 --------------------------------------------------------------------------
 
-local KEY_TAB    = 9
-local KEY_ESC    = 27
-local KEY_CTRL_C = 3
-local KEY_PREFIX = 23      -- Control-W
-
 --------------------------------------------------------------------------
--- **The four everybody's fingers already know.**
---
--- These were behind the prefix - `Control-W c` to copy - and the argument
--- for that was written down and was good at the time: *there are no
--- modifiers to escape into, so Control-C is a key an application can see,
--- and in this system it is already the key that stops one.*
---
--- Both halves of that have since stopped being true. There **is** a
--- modifier now: the Super key is read by the board and carried up as an
--- escape sequence, so the window manager has somewhere of its own to put a
--- command. And Control-C ending the desktop was never a decision so much as
--- the oldest line in this file - it sat at the top of `key`, before
--- anything else could look at the byte, so pressing copy in any window
--- closed the whole desktop.
---
--- So the ordinary keys do the ordinary thing, and what a person has to
--- learn is the *system* commands rather than the editing ones.
---
--- A table rather than a chain of comparisons because it is a lookup. There
--- is no upper case here and there does not need to be: Control plus a
--- letter is one control character whichever way the shift key is held.
---
--- **Declared with their words**, as the Super keys are (`wm/keys.lua`), so
--- Shortcuts lists them from here: the list it showed was a copy kept beside
--- this one, `EDIT_BINDINGS`, which a key added here would have missed.
+-- **The four everybody's fingers already know.** Control-A, C, X and V
+-- reach the window as keys, and the kit makes edits of them (`keys.md`
+-- decision 6). They are listed here for Shortcuts, and `CLIP.edit_key`
+-- notes each one, since a paste key is a person acting in that window.
 --------------------------------------------------------------------------
 local EDIT_BINDINGS = {
   { code = 1,  kind = "selectall", keys = "Ctrl+A", what = "Select All" },
@@ -976,7 +950,7 @@ local function step(what)
   --
   -- Unbounded is *correct* here because the kernel's ring is bounded: it
   -- holds 64 KB and evicts the oldest, so what survives is the last few
-  -- hundred passes before you ended the desktop with Control-W Q. That is
+  -- hundred passes before you ended the desktop with Super+Control+Q. That is
   -- the state worth having, and a prefix of the boot is the state that is
   -- not.
   --
@@ -5870,7 +5844,7 @@ end
 -- **Told when the list changes, rather than asking on a clock.**
 --
 -- The Deskbar learned where the focus was by asking `windows` on its tick,
--- which is once a second, so a click on a window or a Control-W Tab sat on
+-- which is once a second, so a click on a window or an Alt+Tab sat on
 -- the bar unchanged until the tick came round. Measured under QEMU with the
 -- two notes this writes under `trace`: from the focus moving to the bar's
 -- next frame took 290 to 1029 ms, about 600 on average - which is Diego's
@@ -6542,7 +6516,7 @@ local KEEP = 48
 
 --
 -- **A window put somewhere, in the screen's pixels.** The drag and the
--- keyboard's Control-W arrows call this; an application's `move` asks in
+-- keyboard's Super+Control arrows call this; an application's `move` asks in
 -- points and is converted first (`handlers.move`). They were one function
 -- until the scale: the drag called the application's handler with pixels,
 -- which since 0.10.115 multiplies what it is given, so at 150 per cent a
@@ -6775,7 +6749,7 @@ local function events_for(win)
     else
       out[#out + 1] = ev
 
-      if ev.type == "paste" or ev.pasting
+      if ev.type == "paste" or ev.pasting or (ev.type == "key" and ev.code == 22)
          or (ev.type == "mouse" and ev.action == "press") then
         CLIP.acted[win.handle] = sys.ticks()
       end
@@ -9122,13 +9096,12 @@ OUT.lock = use("/Kosmos/Libraries/wm/lock.lua"){
 }
 
 --
--- **Control-C, X, V and A for a window that copies nothing**
--- (`docs/clipboard.md`, decision 6): its header said so, so the intent is
--- never sent. `copies keys` - Doom, Quake, the Super Nintendo - has the
--- key as a key, since a game's keys are its own; `copies nothing` has the
--- kit's notice, drawn here because that window has no kit to draw it. One
--- line in the log for every intent, which is what `run_clipboard.py`
--- reads. Answered from a table filled at launch: nothing is asked here.
+-- **Control-A, C, X or V on its way to a window.** A window whose header
+-- says `copies nothing` gets the notice here, drawn over it, and never the
+-- key; every other window gets the key, and the kit in it decides what it
+-- means. Each is noted, so the window may draw a notice of its own
+-- (`clip_notice`) and a paste may read. One line in the log for every
+-- key, which `run_clipboard.py` reads.
 --
 function CLIP.edit_key(win, kind, c)
   local title = win and tostring(win.title or win.program or "?") or "nothing"
@@ -9137,12 +9110,6 @@ function CLIP.edit_key(win, kind, c)
 
   if not win then
     print(("wm: edit %s -> nothing: no window"):format(kind))
-    return
-  end
-
-  if word == "keys" then
-    print(("wm: edit %s -> %s: a key"):format(kind, title))
-    to_focused(c)
     return
   end
 
@@ -9155,9 +9122,11 @@ function CLIP.edit_key(win, kind, c)
     return
   end
 
-  post(win, { type = kind })
+  -- "a key" to a window whose keys are all its own, which answers
+  -- nothing; "sent" to the rest, whose kit answers.
+  to_focused(c)
   CLIP.edited[win.handle] = sys.ticks()
-  print(("wm: edit %s -> %s: sent"):format(kind, title))
+  print(("wm: edit %s -> %s: %s"):format(kind, title, word == "keys" and "a key" or "sent"))
 end
 
 -- The plate over `win`, as `copies nothing` has it above.
@@ -9176,10 +9145,6 @@ end
 local key = use("/Kosmos/Libraries/wm/keys.lua"){
   EDIT_KEYS = EDIT_KEYS, EDIT_BINDINGS = EDIT_BINDINGS,
   edit_key = CLIP.edit_key,
-  KEY_CTRL_C = KEY_CTRL_C,
-  KEY_ESC = KEY_ESC,
-  KEY_PREFIX = KEY_PREFIX,
-  KEY_TAB = KEY_TAB,
   OUT = OUT,
   focused_window = focused_window,
   handlers = handlers,

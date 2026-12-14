@@ -602,6 +602,25 @@ Each leaves a permanent test, and each suite names its subjects in
   window; Super+Control+Q ends the desktop; Shortcuts has no Ctrl+W row.
   (`sandbox.lua`'s console keeps Control-W D, which is a program at the
   prompt and has no window manager in front of it.)
+
+  **Built** (14 December 2026, 0.12.382, `testing.md` 18.1280). The prefix
+  is out of `wm/keys.lua`. The window manager hands Control-A, C, X and V
+  on as keys and notes them for the clipboard's second; the kit's
+  `window:key_in` offers each to the focused widget's `edit`, then the
+  window's `on_edit`, then `on_key`, then shows the notice. A Control-W
+  nothing takes closes the window through `try_close`, so a window with
+  changes asks first. Super+Control+Q (17, the control character Q makes)
+  and Super+Control and an arrow are bindings like the others, and
+  Super with the key left of 1 is sent as the grave accent whatever the
+  layout prints there, which Shortcuts draws with the layout's own cap.
+
+  Where it departs from the step: **Shortcuts has a Ctrl+W row**, Close
+  Window, among the windows' keys, since the key does that now; the rows
+  that went are the prefix's five. **A window with its own loop on the
+  kit** (`direct_event`) gets the four as edits, as it got the intents;
+  Control-W is its application's to read. And the Linux and Windows
+  screens and the Super Nintendo, whose keys are all their own, say
+  `win.takes_keys`, which the kit could not tell from their headers.
 - **K6 - Press and release to every window that asks.** `keys =
   "events"`; `keydown` and `keyup` in the kit; `KW_RAWKEY`'s new fields;
   WebKit's events as the key goes down and comes up. *Test*, `x86-jetski`:

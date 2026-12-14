@@ -559,6 +559,8 @@ if not win then
   return
 end
 
+win.takes_keys = true         -- every key is the game's
+
 if not win:surface() then
   print("snes: this window did not get a shared surface")
   return

@@ -126,6 +126,7 @@ end
 
 local win = ui.window{ title = "Linux", w = W, h = H, x = 80, y = 60,
                        direct = true, header = true, resizable = true }
+win.takes_keys = true         -- Control-C and the rest are the guest's
 
 -- Linux's screen in the window, and keys and the pointer into it.
 local screen = sandboxscreen.new{ w = SW, h = SH, top = L.head, most_w = MOST_W, most_h = MOST_H,

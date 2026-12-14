@@ -10,19 +10,20 @@ the keys go to - asked of the window manager, never guessed from a name in
 last of the four keys to it (`wm: edit paste -> <title>:` in `sys.log`).
 Every key has to reach the window the line names. The four keys are then
 pressed through QEMU's keyboard, so they take the path a person's do: the
-board, the console, the window manager's `EDIT_KEYS`. And each one has to be
-answered, in the log:
+board, the console, the window manager, and the kit in the window, which
+makes edits of them (`keys.md` K5). And each one has to be answered, in the
+log:
 
   - the window manager says what it did with it - `wm: edit copy -> Clock:
     nothing` for a window whose header says `copies nothing`, which it
     answers itself with the kit's notice; `a key` for `copies keys`; `sent`
-    for the rest;
+    for the rest, which get the key;
   - and a window it was sent to says what it made of it - `ui: edit copy in
     Calculator: notice ...`, the kit; or PDF Viewer's and Mail's own lines,
     which take some of the four themselves; or `wm: edit notice`, the
     plate a window with its own loop asked the window manager to draw.
 
-Silence fails: an intent sent and nothing said back is the window that
+Silence fails: a key sent and nothing said back is the window that
 never answers, which is what C2 is there to end. The applications installed
 on the disk rather than carried in the image - Doom, Quake, JetSki and the
 rest - are not booted here; `tools/clipcheck.py` holds their headers.

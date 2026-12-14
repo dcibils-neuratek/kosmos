@@ -12862,6 +12862,24 @@ function window:direct_event(ev)
     return true
   end
 
+  --
+  -- **Control-A, C, X and V as keys** (`keys.md` decision 6): the edit
+  -- they name, answered as an intent is above, or handed on as that
+  -- intent when the application takes it itself. A window whose keys are
+  -- all its own, a game or a sandbox's screen, says `takes_keys`.
+  --
+  local kind = ev.type == "key" and not self.takes_keys and ui.EDIT_KEYS[ev.code]
+
+  if kind then
+    if self.takes_edits and self.takes_edits[kind] then
+      ev.type, ev.code = kind, nil
+      return false
+    end
+
+    self:edit_command(kind)
+    return true
+  end
+
   if ev.type == "menubar" then
     local m = self.direct_menus and self.direct_menus[ev.index]
 
@@ -13743,6 +13761,12 @@ local EDITS = {
 }
 ui.EDIT_INTENTS = EDITS     -- the same four, for `direct_event` above
 
+-- Control-A, C, X and V, as the edits they name (`keys.md` decision 6).
+local EDIT_KEYS = { [1] = "selectall", [3] = "copy", [24] = "cut", [22] = "paste" }
+ui.EDIT_KEYS = EDIT_KEYS
+
+local CLOSE_KEY = 23        -- Control-W
+
 --------------------------------------------------------------------------
 -- **The Edit items, from one list** (`docs/clipboard.md` C2, decision 1).
 -- Cut, Copy, Paste and Select All, put by the kit into every window's ⋮
@@ -13963,6 +13987,44 @@ function window:dispatch_edit(kind)
   end
 
   if self.on_edit then return self.on_edit(self, kind) end
+
+  return false
+end
+
+--
+-- A key from the run loop. Control-A, C, X and V go to the focused widget
+-- and the window as the edit they name, then as keys, and nobody taking
+-- one is the notice. Control-W that nothing takes closes the window, as
+-- its close box does (`keys.md` decision 7). True when something changed.
+--
+function window:key_in(c)
+  local kind = EDIT_KEYS[c]
+
+  if kind and self:dispatch_edit(kind) then
+    print(("ui: edit %s in %s: done"):format(kind, tostring(self.title)))
+    return true
+  end
+
+  if dispatch(self, c) then
+    if kind then
+      print(("ui: edit %s in %s: done, as a key"):format(kind, tostring(self.title)))
+    end
+    return true
+  end
+
+  if kind then
+    local why = self:edit_refusal(kind)
+
+    print(("ui: edit %s in %s: notice %s"):format(kind, tostring(self.title), why))
+    self:notice(why)
+    return true
+  end
+
+  if c == CLOSE_KEY then
+    print(("ui: Control-W closes %s"):format(tostring(self.title)))
+    self.close_asked = true
+    return true
+  end
 
   return false
 end
@@ -14489,16 +14551,11 @@ function window:run()
           changed, b = true, nil
         end
 
-        if a and dispatch(self, a) then changed = true end
-        if b and dispatch(self, b) then changed = true end
+        if a and self:key_in(a) then changed = true end
+        if b and self:key_in(b) then changed = true end
       elseif EDITS[ev.type] then
-        -- Select-all, copy, cut, paste, from the window manager's prefix.
-        --
-        -- **Not a key**, even though a key is what produced it. The keys
-        -- are the window manager's - it is the process that decided this
-        -- machine has no Control-C to spare - and what arrives here is the
-        -- intent it decided on. So a widget implements `edit`, and never
-        -- has to know which keys a board happens to have.
+        -- Select-all, copy, cut or paste asked for by name, as an
+        -- automation does (`docs/automations.md`).
         self:edit_command(ev.type)
         changed = true
       elseif self.on_event then
@@ -14533,7 +14590,15 @@ function window:run()
         changed, held = true, nil
       end
 
-      if held and dispatch(self, held) then changed = true end
+      if held and self:key_in(held) then changed = true end
+    end
+
+    -- Control-W, taken by nothing: the window closes as its close box
+    -- closes it, asking first when it holds changes.
+    if self.close_asked then
+      self.close_asked = nil
+      if self:try_close() then return end
+      changed = true
     end
 
     -- The notice's second and a half over (`window:notice`).

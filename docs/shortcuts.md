@@ -57,11 +57,13 @@ it is better than Super for both, which was written here first:
   declare their keys.
 
 **What Control is not free for**:
-- **Control W** is the desktop's prefix (Control-W Q ends the desktop,
-  Control-W and an arrow moves a window). An application never sees it;
-  Control-W Control-W sends one through.
 - **Control C, X, V and A** are text editing's: copy, cut, paste, select
-  everything. An application uses them for exactly that and nothing else.
+  everything. The kit offers each to the focused control as that edit
+  before the application sees it as a key (`keys.md` decision 6).
+- **Control W** closes: the tab in a window with tabs, else the window,
+  which the kit does when the application takes no Control-W of its own
+  (decision 7). It was the desktop's prefix until K5, 14 December 2026;
+  the desktop's keys are Super chords now, and Super+Control+Q ends it.
 - **In the Terminal**, Control belongs to the program running inside it:
   Control C stops it and Control D ends input. The Terminal's own keys are
   Control Shift (Control Shift T for a new tab), as a terminal's are

@@ -1185,19 +1185,13 @@ def check_boot_screen(geometry, data, stages):
 
 
 #
-# **What ends the desktop, as two bytes on the serial line.**
+# **What ends the desktop, as bytes on the serial line**: Super+Control+Q,
+# as the keyboard sends it - Super with the control character Q makes,
+# `ESC [ 27 ; 9 ; 17 ~` (`keys.md` decision 5). It was Control-C, then
+# Control-W Q. A name rather than the bytes at every call site, for the
+# day it changes again.
 #
-# It was `\x03` - Control-C - and that was the first line of the window
-# manager's key handler, before anything else could look at the byte. Which
-# meant copy closed the desktop, so Control-C became `Control-W Q`: a prefix
-# and a letter, two deliberate presses for the most destructive thing this
-# keyboard can do.
-#
-# A name rather than the bytes at eighteen call sites, because eighteen
-# copies of `b"\x17q"` is eighteen places to be wrong on the day it changes
-# again - and it has now changed once.
-#
-STOP_DESKTOP = b"\x17q"
+STOP_DESKTOP = b"\x1b[27;9;17~"
 
 
 def check_bars(data):
@@ -4031,7 +4025,7 @@ def check_budget(guest):
 
         time.sleep(0.3)
     else:
-        raise Failure("Control-W Q did not get the screen back.")
+        raise Failure("Super+Control+Q did not get the screen back.")
 
     return 2
 
@@ -4999,7 +4993,7 @@ def check_appearance(guest):
 
         time.sleep(0.3)
     else:
-        raise Failure("Control-W Q did not get the screen back after the "
+        raise Failure("Super+Control+Q did not get the screen back after the "
                       "Appearance panel")
 
     checks += check_theme_plex(guest)
@@ -5060,7 +5054,7 @@ def check_deskbar_fixed(guest):
 
 
 def stop_desktop(guest):
-    """Control-W Q, and the prompt back - the phases above spell it out."""
+    """Super+Control+Q, and the prompt back - the phases above spell it out."""
     back = len(guest.seen)
     guest.proc.stdin.write(STOP_DESKTOP)
     guest.proc.stdin.flush()
@@ -6969,7 +6963,7 @@ def check_programs_by_file(guest):
 
         time.sleep(0.3)
     else:
-        raise Failure("Control-W Q did not get the screen back from the "
+        raise Failure("Super+Control+Q did not get the screen back from the "
                       "Terminals.")
 
     return 3
@@ -7545,7 +7539,7 @@ def check_log_view(guest):
 
         time.sleep(0.3)
     else:
-        failures.append("Control-W Q did not get the screen back.")
+        failures.append("Super+Control+Q did not get the screen back.")
 
     # The size chosen above is this phase's, not the next one's.
     guest.type('fs.write("/Home/Preferences/logview", {}) print("log-view" .. "-done")')
@@ -7999,7 +7993,7 @@ def check_clipboard(guest):
     as an arrow. So the pointer is what makes a range, the press is the
     anchor, and the drag is the cursor.
 
-    **Control-W c and Control-W v carry it across a process.** The
+    **Control-C and Control-V carry it across a process.** The
     clipboard lives in the window manager, which is the one process both
     applications already talk to, and the keys are behind the prefix for
     the same reason the window-moving keys are: Control-C is not available
@@ -8028,7 +8022,7 @@ def check_clipboard(guest):
     # the report, and the window manager moves a window that would be more
     # than a third buried into a free quarter (`taken_at` in `wm.lua`). So
     # when `machine` gets its window first the gallery opens bottom right,
-    # every click aimed at it lands in the report, and Control-W v pastes
+    # every click aimed at it lands in the report, and Control-V pastes
     # into a read-only editor - "changed nothing", for a reason that has
     # nothing to do with the clipboard. Which of the two gets its window
     # first is a race, and it went the wrong way four runs in a row.
@@ -8425,7 +8419,7 @@ local got
 
 for _ = 1, 1200 do
   for _, ev in ipairs(events(25)) do
-    if ev.type == "paste" then
+    if ev.type == "paste" or (ev.type == "key" and ev.code == 22) then
       local t, w = wmproto.paste()
 
       got = t and (#t .. " " .. t:sub(-7)) or ("nil " .. tostring(w))
@@ -9445,8 +9439,7 @@ def check_focus_shown(guest):
         return [t for t in apps if t != current][0]
 
     def next_window():
-        guest.proc.stdin.write(b"\x17\t")          # Control-W, Tab
-        guest.proc.stdin.flush()
+        guest.sendkey("alt-tab")
 
     # The first window opened is never the last, so this always moves it.
     change("a press on a window's tab", lambda: click(*tab_point(apps[0])))
@@ -9454,7 +9447,7 @@ def check_focus_shown(guest):
     for _ in range(3):
         change("a press on the other window's tab",
                lambda: click(*tab_point(other())))
-        change("Control-W Tab", next_window)
+        change("Alt+Tab", next_window)
         change("a press on the other window's Deskbar button",
                lambda: click(button_x(apps.index(other())) + 60, 18))
 
@@ -11402,7 +11395,7 @@ def check_window_manager(guest):
         )
 
     # Dragged by its title bar, with the mouse, which is what the milestone
-    # actually asks for. The keyboard path still exists - Control-W then an
+    # actually asks for. The keyboard path still exists - Super+Control and an
     # arrow - and is checked by the widget phase using the same window
     # manager; this is the one that matters.
     #
@@ -11510,7 +11503,7 @@ def check_wm_latency(guest):
 
         time.sleep(0.3)
     else:
-        raise Failure("Control-W Q did not get the screen back after wmlatency.")
+        raise Failure("Super+Control+Q did not get the screen back after wmlatency.")
 
     if not any(l.startswith("PASS:") for l in said):
         raise Failure("an application's request does not wake the window "

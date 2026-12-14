@@ -27,8 +27,7 @@
 --                one dropped on the window opens as well
 --   Control-Alt-I  Web Inspector, docked to the right, and away again
 --
--- A tab closes by its close; Control-W is the desktop's own prefix
--- (`wm.lua`, Control-W then Q), so it is never a browser's here.
+-- A tab closes by its close, by Control-W and by Super+W.
 --
 -- The page takes the pointer, the wheel and keys once it is clicked, and
 -- after an address is typed.
@@ -748,9 +747,7 @@ local function zoom_key(c)
   return nil
 end
 
--- **The tab shown closed**: Super-W, as the Mac's Command-W, and a real
--- Control-W - which the desktop hands through as Control-W twice, since one
--- Control-W begins its own window keys (`wm/keys.lua`).
+-- **The tab shown closed**: Super-W, as the Mac's Command-W, and Control-W.
 local function close_key(c)
   local key, mods = keys.parts(c)
   return key == 119 and mods & keys.SUPER ~= 0 and mods & (keys.CTRL | keys.ALT) == 0
@@ -2359,7 +2356,7 @@ win.on_key = function(_, c)
     end
   end
 
-  -- Super-W or a real Control-W: the tab shown closed, and the window
+  -- Super-W or Control-W: the tab shown closed, and the window
   -- with the last one (`close_key`).
   if c == 23 or close_key(c) then close_tab(web.shown_id()) return true end
 
