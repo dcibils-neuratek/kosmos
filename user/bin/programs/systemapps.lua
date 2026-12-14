@@ -295,7 +295,7 @@ for _, t in ipairs(order) do
 end
 
 local report = { state = "running", list = items }
-local banner = nil
+local banner = packages.banner()
 local told_at = 0
 
 local function mb(bytes)
@@ -359,11 +359,7 @@ local function tell(now)
                         ("%s of %s MB"):format(mb(u.got), mb(u.total)) },
               actions = { DETAILS } }
 
-  if banner then
-    if not notify.update(banner, t) then banner = notify.post(t) end
-  else
-    banner = notify.post(t)
-  end
+  banner.show(t, true)
 end
 
 if #items > 0 then
@@ -449,7 +445,7 @@ if #items > 0 then
   fs.write(packages.UPDATING, packages.update_text(report))
   pcall(fs.send, "/Running/wm", { type = "updating", changed = true })
 end
-if banner then notify.remove(banner) end
+banner.done()
 
 local left = {}
 

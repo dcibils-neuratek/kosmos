@@ -118,7 +118,8 @@ exists; making `C:` on the first run takes about half a minute.
 2. **W2 - Windows' sandbox.** `windows.lua` on `sandboxsetup` and
    `sandboxscreen`, Alpine with `wine`, `cage` and Xwayland on
    `windows.img`, Wine's desktop in the window, Downloads as `D:`. Proved by
-   Notepad on the M700.
+   Notepad on the M700. **Built in 0.12.374** (`testing.md` 18.1272); the desktop
+   following the window's size is in the roadmap.
 3. **W3 - a `.exe` opened.** `pe.lua`, the sheet, `.exe` and `.msi` in
    `filetypes.lua`, a file handed to the window already open, the agent
    running it.

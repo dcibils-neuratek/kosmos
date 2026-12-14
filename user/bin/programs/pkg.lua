@@ -52,9 +52,11 @@ for i = #words, 1, -1 do
 end
 
 local said = {}
+local last = ""
 
 local function say(line)
   print("pkg: " .. line)
+  last = line
 
   if report then
     said[#said + 1] = line
@@ -62,8 +64,19 @@ local function say(line)
   end
 end
 
--- What only the report wants: how far an install has come (P6).
+-- An install or an update says how far it has come in a banner, as
+-- `systemapps` does, and to the report when there is one (P6).
+local banner = packages.banner()
+local doing = words[1] == "update" and "Updating packages" or "Installing packages"
+
 local function note(line)
+  local got, of = line:match("^progress (%d+) (%d+)")
+
+  if got then
+    banner.show({ title = doing, body = last, progress = tonumber(got) / math.max(1, tonumber(of)),
+                  under = { ("%.1f of %.1f MB"):format(got / 1048576, of / 1048576) } })
+  end
+
   if report then
     said[#said + 1] = line
     fs.write(report, table.concat(said, "\n") .. "\n")
@@ -71,6 +84,7 @@ local function note(line)
 end
 
 local ok, brought = packages.command(words, say, note)
+banner.done()
 
 if report then
   said[#said + 1] = ok and "done ok" or "done failed"

@@ -14121,6 +14121,13 @@ hook-up lands:
   still decides, and an application built for other protocols is still
   refetched. Done beside it in 0.12.372: `pkg update` and `systemapps`
   keep a package whose files' sum matches, whatever commit built it.
+- **Windows' desktop following its window** (W2, 14 December): Wine's
+  virtual desktop keeps the size it began with. Starting it again at the
+  new size closed Notepad; asking for it again did nothing. Inside Wine a
+  desktop resizes when a program calls `ChangeDisplaySettings`, so a tiny
+  `kosmos-size.exe` run on each change may do it, if Wine takes a size
+  outside its list of modes. Building it needs clang's Windows target and
+  lld, which this Mac does not have yet.
 - **The wheel in Android's window moved nothing** (0.12.373, 13 December):
   `run_android_window.py`'s three notches scrolled Settings 0 pixels,
   44 of 45 otherwise. 0.12.359 measured 182. Find whether the notches

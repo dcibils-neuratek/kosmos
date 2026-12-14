@@ -32,13 +32,15 @@ INSTALLED = os.path.join(ROOT, "user", "installed")
 # WAD is (Diego, 27 September); a ROM is a person's own and stays in
 # /Home/roms.
 # What only one architecture builds: JetSki stands on WebCore, which is
-# built for x86-64 alone while AArch64's suites wait (`CLAUDE.md`).
-ONLY = {"JetSki": "x86_64", "Quake3": "x86_64"}
+# built for x86-64 alone while AArch64's suites wait (`CLAUDE.md`); Windows
+# runs Wine, which needs a translator on ARM (`docs/windows.md`).
+ONLY = {"JetSki": "x86_64", "Quake3": "x86_64", "Windows": "x86_64"}
 
 # Applications offered only as a package, never put on a disk or a stick:
-# Android's images alone are 1.8 GB (`docs/android.md`). `packages.py`
+# Android's images alone are 1.8 GB (`docs/android.md`), and Windows is
+# one by Diego's choice (`docs/windows.md`). `packages.py`
 # asks for them with `optional=True`.
-OPTIONAL = {"Android"}
+OPTIONAL = {"Android", "Windows"}
 
 APPS = "/Home/Apps"
 
@@ -143,11 +145,13 @@ def aircraft():
 
 
 def programs(name):
-    """An application's own Lua, every `.lua` at the top of its folder, as
-    (here, inside): its program and what it loads beside it - Flight's
-    `model.lua` (F10b). The install, Flight's suite and the gallery take it."""
+    """An application's own files, every `.lua` and `.sh` at the top of its
+    folder, as (here, inside): its program, what it loads beside it -
+    Flight's `model.lua` (F10b) - and a script its sandbox runs - Windows'
+    `windows.sh`. The install, Flight's suite and the gallery take it."""
     folder = os.path.join(INSTALLED, name)
-    return [(os.path.join(folder, f), f) for f in sorted(os.listdir(folder)) if f.endswith(".lua")]
+    return [(os.path.join(folder, f), f) for f in sorted(os.listdir(folder))
+            if f.endswith((".lua", ".sh"))]
 
 
 def flight_made():

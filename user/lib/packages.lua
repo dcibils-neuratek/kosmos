@@ -797,6 +797,30 @@ function packages.remove(name)
   return true, m
 end
 
+-- A banner that stays while packages come in and fills as they do
+-- (`docs/updating.md`). `show(t)` posts it the first time and changes it
+-- after, at most four times a second unless `now` is true. `done()`
+-- takes it away. `systemapps` and `pkg` both show one.
+function packages.banner()
+  local ok, notify = pcall(use, "/Kosmos/Libraries/notify.lua")
+  local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 1
+  local id, at = nil, 0
+  local b = {}
+
+  function b.show(t, now)
+    if not ok or (not now and sys.ticks() - at < hz // 4) then return end
+    at = sys.ticks()
+    if not (id and notify.update(id, t)) then id = notify.post(t) end
+  end
+
+  function b.done()
+    if ok and id then notify.remove(id) end
+    id = nil
+  end
+
+  return b
+end
+
 --
 -- **`pkg`, at the prompt** - and `install`, its short form: what is asked in
 -- `words`, said through `say`, and whether all of it went. The window calls

@@ -1,3 +1,9 @@
+0.12.374  14 December 2026
+Windows programs, by Wine
+    A new Windows application, offered as a package, runs Windows programs in a sandbox of its own. The first start sets it up in a couple of minutes; after that it starts in seconds, with Wine's desktop, its Start menu and Notepad.
+Updates you can see
+    Installing or updating packages at the prompt now shows the same banner as updating at login, filling as the packages come in.
+
 0.12.373  13 December 2026
 Android on Kosmos: ready to share with Windows
     How Kosmos asks Android to install, open or remove an application now lives in a library of its own, so the Windows programs coming next can use the same one. Android works as before.

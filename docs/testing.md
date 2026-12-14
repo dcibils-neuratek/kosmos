@@ -51466,3 +51466,25 @@ failed is the wheel: three notches moved Settings 0 pixels, where 32 to
 270 are wanted. The wheel goes from `sandboxscreen` to virtio-input and
 reaches nothing that moved; it is in `roadmap.md` to find.
 
+## 18.1272 Windows' sandbox, W2, and one update banner (0.12.374)
+
+`user/installed/Windows/` is the Windows application (`docs/windows.md`
+W2): `windows.lua` on `sandboxsetup` and `sandboxscreen`, and
+`windows.sh`, which `cage` runs in the guest - drive C: made the first
+time, Downloads as D:, and `wine explorer /desktop` with `EnableShell` so
+the desktop has its taskbar and Start menu. A package, optional and
+x86-64 only; `installed.py` carries an application's `.sh` beside its Lua.
+
+On the M700: the first start made the 8 GB disk, installed Alpine and
+Wine (156 packages) and made C: in about 150 s; a start after took 6 s to
+Wine's desktop. Notepad opened from Start, Run, and keys reached it.
+Starting the desktop again at a new size closed Notepad, and asking for
+it at a new size did nothing, so the desktop keeps its first size; that
+is in the roadmap. No suite runs it: a PC sandbox needs VT-x, which QEMU
+on this Mac does not give a guest, as for Android's A5.
+
+`packages.banner()` is the banner `systemapps` showed while it updated,
+moved into the packages library; `pkg install` and `pkg update` show it
+too, where they showed nothing until the notification at the end.
+`x86-install`, `x86-packages`, `x86-onrequest` and `x86-updating`: 4 of 4.
+
