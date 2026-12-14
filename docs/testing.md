@@ -51637,3 +51637,57 @@ failed once more at load 5 and passed at load 2. The MEGA link and
 the same shape: a suite that holds to time on a busy host. R1-12 in
 `release1.md` has the two known ones; `x86-wifi-intel` and
 `x86-display-1` are added to them.
+
+
+## 18.1278 Windows' Programs… finished, and its installers clicked
+
+0.12.379 closes three of the Windows window's open items from W4, on the
+M700.
+
+**A program's folder.** Wine's menu builder writes no `Path=` for some
+shortcuts, so the folder under each row was empty. `windows.sh` now reads
+the first path in the `.lnk` that is deeper than a drive's root, and
+drops its file name. Busybox's `tr` does not take `[:print:]`, so the set
+of characters is written out; this was tried against Alpine's busybox
+before it went to the guest. Both 7-Zip rows say `C:\Program Files\7-Zip`.
+
+**Remove.** Each row has Remove beside Open (`pk.list`'s `second`
+button). The agent finds the uninstaller entry named by the shortcut's
+Start menu folder, or by its own name, and runs `wine uninstaller
+--remove` on its key. `wine uninstaller --list` prints on stderr, which
+the first try threw away and answered "no uninstaller".
+
+**Installers and uninstallers took no click.** A program the agent
+started got a Wine desktop of its own, and cage stretched it over the
+screen, so the pointer landed away from the buttons while the keys still
+worked. Every program the agent starts, by `start`, `msiexec` or
+`uninstaller`, now runs as `wine explorer /desktop=Kosmos,<size> ...`
+and joins the window's desktop. 7-Zip was uninstalled by clicking
+Uninstall, and installed again by clicking Install; PuTTY's About and
+7-Zip from Programs… opened inside the desktop and took clicks.
+
+The first way tried was to store the desktop in the registry
+(`HKCU\Software\Wine\Explorer`, `Desktop=Kosmos`). It worked for that
+start, and every later start of the window stayed black: the desktop
+drew nothing until a program opened on it. Taking the value out, and
+naming the desktop on each command instead, made three starts in a row
+draw the desktop and its Start button. Neither Wine's kept display modes
+(1024x768, the right size) nor anything on Kosmos's side was the cause.
+
+**The desktop following the window was tried and taken out.**
+`kosmos-size.exe`, built with MinGW in an Alpine container, called
+`ChangeDisplaySettings` when the window changed size. Wine accepted
+1216x918, one of its 18 modes, and answered success; the guest sent no
+frame after it, and the window kept its old picture and then went black.
+The helper and its build script are gone, and the item stays in the
+roadmap with the next thing to try.
+
+**Android's wheel.** The 0 pixels of 0.12.373 did not come back:
+`run_android_window.py` under hvf passed 45 of 45, three notches
+scrolling Settings 182 pixels.
+
+`make test` at 0.12.379: 199 of 200 suites passed in 1091 s, with
+`x86-usb-3` passing on its own retry. `x86-wifi-window` never booted:
+QEMU could not forward host port 55555, which no tool asks for by number,
+so two suites most likely chose the same free port at once. Run alone it
+passed, 43 checks.

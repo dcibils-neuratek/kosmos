@@ -94,6 +94,7 @@ function wine.programs()
       local letter, rest = dir:match("dosdevices/(%a):(.*)$")
 
       if not letter then rest = dir:match("/drive_c(.*)$") letter = rest and "c" end
+      if not letter then letter, rest = dir:match("^(%a):(\\.*)$") end
       out[#out + 1] = { id = id, name = name ~= "" and name or id,
                         folder = letter and (letter:upper() .. ":" .. (rest ~= "" and rest or "/")):gsub("/", "\\") or "",
                         icon = fs.getattr(icon) and icon or nil }
@@ -107,6 +108,10 @@ end
 -- Opens the installed program `id`. Returns the request's name, or nil and
 -- why.
 function wine.open(id) return control:request("open " .. id) end
+
+-- Runs the uninstaller of the program `id`. Returns the request's number,
+-- or nil and why.
+function wine.remove(id) return control:request("remove " .. id) end
 
 -- Keeps `/Home/Deskbar/Windows` to one launcher per program, each starting
 -- `program --open ID`. Returns what changed, or nil when nothing did, or

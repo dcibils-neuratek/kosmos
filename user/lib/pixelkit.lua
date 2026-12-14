@@ -268,8 +268,9 @@ function pixelkit.new(ui)
   -- **A list on a sheet**: a title and a dim line, a row each with a picture
   -- at 32, a name, a dim line under it, a version, a size and a button, and
   -- Done at the foot. `sh.top` is the first row shown; as many rows as fit
-  -- under `h` are drawn. Each row's button and Done get their places, and
-  -- `sh.shown` says how many rows fit, for the wheel.
+  -- under `h` are drawn. A row may have a `second` button left of its
+  -- button. Each button and Done get their places, and `sh.shown` says how
+  -- many rows fit, for the wheel.
   --
   --   pk.list(s, W, H, L.head, { title = "Programs", sub = "2 installed",
   --           top = 0, rows = { { picture = p, name = "7-Zip", sub = "C:\\...",
@@ -306,10 +307,20 @@ function pixelkit.new(ui)
       b.w, b.h, b.y = pk.button_width(b.text), 28, y + (LIST_ROW - 28) // 2
       b.x = cx + cw - 22 - b.w
 
+      local left = b.x
+      local second = row.second
+
+      if second then
+        second.w, second.h, second.y = pk.button_width(second.text), 28, b.y
+        second.x = b.x - 8 - second.w
+        left = second.x
+        pk.button(s, second)
+      end
+
       local version, size = row.version or "", row.size or ""
 
-      s:text(b.x - 16 - 76 - gfx.measure(version), y + 18, version, theme.text_dim, nil, "ui")
-      s:text(b.x - 16 - gfx.measure(size), y + 18, size, theme.text_dim, nil, "ui")
+      s:text(left - 16 - 76 - gfx.measure(version), y + 18, version, theme.text_dim, nil, "ui")
+      s:text(left - 16 - gfx.measure(size), y + 18, size, theme.text_dim, nil, "ui")
       pk.button(s, b)
     end
 

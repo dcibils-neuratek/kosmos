@@ -71,6 +71,9 @@ programs() {
             [ -f "$desktop" ] || wine winemenubuilder -w "$(winepath -w "$lnk")" >/dev/null 2>&1
             id=$(echo "${rel%.lnk}" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9' '-' | sed 's/^-//; s/-$//')
             dir=$(sed -n 's/^Path=//p' "$desktop" 2>/dev/null | head -n 1)
+            # The menu builder writes no Path= for some shortcuts; the
+            # target's own folder is the first file path in the .lnk.
+            [ -n "$dir" ] || dir=$(tr -c 'A-Za-z0-9:\\ ._()+,&-' '\n' < "$lnk" | grep -m 1 -E '^[A-Za-z]:\\[^\\]' | sed 's/\\[^\\]*$//; s/^\(.:\)$/\1\\/')
             printf '%s\t%s\t%s\t%s\n' "$id" "$name" "$lnk" "$dir"
             icon=$(sed -n 's/^Icon=//p' "$desktop" 2>/dev/null | head -n 1)
             for size in 48x48 256x256 64x64 32x32; do
@@ -85,10 +88,16 @@ programs() {
     say "programs listed"
 }
 
+# Runs a Windows command on the Kosmos desktop. On a desktop of its own,
+# cage would stretch it over the screen and the pointer would miss its
+# buttons.
+desk() { wine explorer /desktop=Kosmos,"$size" "$@"; }
+
 # The agent (docs/windows.md 2.4): each request the window leaves in the
 # control folder, a line in a .req file, done and answered beside it in a
 # .ans file. "run PATH" starts a program, or an installer by msiexec;
-# "open ID" a program listed in the control folder.
+# "open ID" a program listed in the control folder, and "remove ID" runs
+# that program's own uninstaller.
 # Copies the window made more than a day ago are taken away first.
 agent() {
     c=/kosmos/control
@@ -109,8 +118,8 @@ agent() {
                         answer="failed: $path is not there"
                     else
                         case "$path" in
-                            *.msi|*.MSI) wine msiexec /i "$path" >/dev/null 2>&1 & ;;
-                            *) (cd "${path%/*}" && wine start /unix "$path") >/dev/null 2>&1 & ;;
+                            *.msi|*.MSI) desk msiexec /i "$path" >/dev/null 2>&1 & ;;
+                            *) (cd "${path%/*}" && desk start /unix "$path") >/dev/null 2>&1 & ;;
                         esac
                         say "running $path"
                         answer=ok
@@ -118,11 +127,31 @@ agent() {
                 "open "*)
                     lnk=$(awk -F '\t' -v id="${line#open }" '$1 == id { print $3 }' "$c/programs.txt" 2>/dev/null)
                     if [ -f "$lnk" ]; then
-                        wine start /unix "$lnk" >/dev/null 2>&1 &
+                        desk start /unix "$lnk" >/dev/null 2>&1 &
                         say "opening $lnk"
                         answer=ok
                     else
                         answer="failed: ${line#open } is not installed"
+                    fi ;;
+                "remove "*)
+                    # The uninstaller entry whose name holds the shortcut's
+                    # Start menu folder, or else its own name.
+                    lnk=$(awk -F '\t' -v id="${line#remove }" '$1 == id { print $3 }' "$c/programs.txt" 2>/dev/null)
+                    name=$(basename "$lnk" .lnk)
+                    group=$(basename "$(dirname "$lnk")")
+                    case "$group" in Programs) group=$name ;; esac
+                    # The uninstaller lists on stderr, "KEY|||NAME" a line.
+                    list=$(wine uninstaller --list 2>&1 | grep -F '|||')
+                    entry=$(echo "$list" | grep -i -F "|||$group" | head -n 1)
+                    [ -n "$entry" ] || entry=$(echo "$list" | grep -i -F "|||$name" | head -n 1)
+                    if [ -z "$lnk" ]; then
+                        answer="failed: ${line#remove } is not installed"
+                    elif [ -z "$entry" ]; then
+                        answer="failed: Windows lists no uninstaller for $name"
+                    else
+                        desk uninstaller --remove "${entry%%|||*}" >/dev/null 2>&1 &
+                        say "removing ${entry#*|||}"
+                        answer=ok
                     fi ;;
                 *) answer="failed: not understood: $line" ;;
             esac
@@ -131,11 +160,10 @@ agent() {
     done
 }
 
+size=$(mode)
 agent &
 
 # Wine's desktop, at the window's size when it starts. It keeps that size
-# when the window changes: starting it again would close the programs on
-# it, and asking for it again at a new size does nothing (roadmap).
-size=$(mode)
+# when the window changes (roadmap).
 say "desktop $size"
 exec wine explorer /desktop=Kosmos,"$size"

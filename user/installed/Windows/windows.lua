@@ -150,6 +150,7 @@ local life = sandboxsetup.new{
   screen = screen, most = ("%dx%d"):format(MOST_W, MOST_H), tell = TELL,
   on_say = function(text) say(text) end,
   on_line = function(line)
+    if line:find("windows: ", 1, true) then tell("guest: " .. line:match("windows: (.*)")) end
     if line:find("windows: making C:", 1, true) then say("Making drive C:")
     elseif line:find("windows: desktop", 1, true) then say("Running") end
   end,
@@ -349,6 +350,7 @@ local function draw_programs(s)
 
   for _, p in ipairs(shelf.programs) do
     rows[#rows + 1] = { picture = picture_of(p), name = p.name, sub = p.folder, program = p,
+                        second = { text = "Remove", disabled = not life.id },
                         button = { text = "Open", disabled = not life.id } }
   end
 
@@ -362,8 +364,11 @@ local function draw_programs(s)
     for i = shelf.top + 1, math.min(#rows, shelf.top + shelf.sheet.shown) do
       local b = rows[i].button
 
-      tell(("row %s Open at %d,%d"):format(rows[i].program.id, win.origin_x + b.x + b.w // 2,
-                                          win.origin_y + b.y + b.h // 2))
+      local r = rows[i].second
+
+      tell(("row %s Open at %d,%d, Remove at %d,%d"):format(rows[i].program.id,
+           win.origin_x + b.x + b.w // 2, win.origin_y + b.y + b.h // 2,
+           win.origin_x + r.x + r.w // 2, win.origin_y + r.y + r.h // 2))
     end
     local done = shelf.sheet.done
 
@@ -386,6 +391,36 @@ local function open_program(id)
   tell(n and ("asked to open " .. id) or ("could not ask: " .. tostring(why)))
 end
 
+-- Asks Windows to run the uninstaller of program `p`, which asks the
+-- person itself. Programs… lists it no longer once its shortcut is gone.
+local removing = {}
+
+local function remove_program(p)
+  local n, why = wine.remove(p.id)
+
+  tell(n and ("asked to remove " .. p.id) or ("could not ask: " .. tostring(why)))
+  if n then
+    removing[n] = p
+  else
+    notify.post{ title = "Couldn't remove " .. p.name, body = tostring(why) }
+  end
+end
+
+-- The agent's answers to Remove: a banner when it could not start one.
+local function removed()
+  for n, p in pairs(removing) do
+    local said = wine.answer(n)
+
+    if said then
+      removing[n] = nil
+      tell("remove " .. p.id .. ": " .. said)
+      if said ~= "ok" then
+        notify.post{ title = "Couldn't remove " .. p.name, body = said:gsub("^failed:?%s*", "") }
+      end
+    end
+  end
+end
+
 -- An event while Programs… is open: it takes them all. Escape and Done put
 -- it away, and the wheel scrolls its rows.
 local function programs_event(ev)
@@ -404,6 +439,11 @@ local function programs_event(ev)
 
       if not row.button.disabled and pk.inside(row.button, ev.x, ev.y) then
         open_program(row.program.id)
+        return close_programs()
+      end
+
+      if not row.second.disabled and pk.inside(row.second, ev.x, ev.y) then
+        remove_program(row.program)
         return close_programs()
       end
     end
@@ -669,6 +709,7 @@ wmproto.track(win.handle, true)
 
 while win.running do
   life:tick()
+  if next(removing) then removed() end
   screen:tick()
   screen:show(win, draw_all)
 

@@ -14123,23 +14123,24 @@ hook-up lands:
   keep a package whose files' sum matches, whatever commit built it.
 - **Windows' desktop following its window** (W2, 14 December): Wine's
   virtual desktop keeps the size it began with. Starting it again at the
-  new size closed Notepad; asking for it again did nothing. Inside Wine a
-  desktop resizes when a program calls `ChangeDisplaySettings`, so a tiny
-  `kosmos-size.exe` run on each change may do it, if Wine takes a size
-  outside its list of modes. Building it needs clang's Windows target and
-  lld, which this Mac does not have yet.
-- **A Windows installer's button ignored the pointer** (W4, 14 December):
-  7-Zip's installer, under Wine on the M700, took no click on Install,
-  twice; Return pressed it, and the Start menu and Programs took clicks
-  the same minute. Find whether the click reached Wine's window, or
-  reached it before the dialog had the focus.
-- **A Windows program's folder in Programs…** (W4): the mockup shows
-  where each is installed. Wine's menu builder writes no `Path=` for a
-  shortcut it is asked about with `-w`, so the line is empty; read the
-  working folder from the `.lnk` itself.
-- **Removing a Windows program** (W4): the mockup's Programs… has Open
-  only, and says Remove runs the program's own uninstaller. Offer it, by
-  `wine uninstaller --remove` on the entry whose name matches.
+  new size closed Notepad; asking for it again did nothing. Tried in
+  0.12.379 with `kosmos-size.exe`, a program built with MinGW that calls
+  `ChangeDisplaySettings`: Wine took 1216x918, one of its modes, and
+  answered success, and the guest sent no frame after it - the window
+  kept the old picture, then went black. The helper is gone (`testing.md`
+  18.1278). What is left to try: Xwayland's own output resized by cage,
+  so Wine sees a new screen rather than a new mode.
+- **A Windows installer's button ignored the pointer - FIXED in
+  0.12.379** (W4): an installer the agent started had a desktop of its
+  own, which cage stretched over the screen, so a click landed away from
+  the button. Every program the agent starts now runs on the Kosmos
+  desktop (`desk` in `windows.sh`); 7-Zip installed and uninstalled by
+  clicks on the M700.
+- **A Windows program's folder in Programs… - BUILT in 0.12.379** (W4):
+  read from the `.lnk` when the menu builder writes no `Path=`.
+- **Removing a Windows program - BUILT in 0.12.379** (W4): Remove beside
+  Open runs `wine uninstaller --remove` on the entry named by the
+  shortcut's Start menu folder, or by its own name.
 - **Any file dropped on Windows - AGREED and BUILT 14 December 2026** (0.12.378) (Diego: "Can I
   drag and drop files from kosmos into windows?", then "I think option 1 is
   fine for now"): a file that is not a program, dropped on the window, is
@@ -14153,8 +14154,9 @@ hook-up lands:
   near 5. Find what else held the cores before calling it the suite.
 - **The wheel in Android's window moved nothing** (0.12.373, 13 December):
   `run_android_window.py`'s three notches scrolled Settings 0 pixels,
-  44 of 45 otherwise. 0.12.359 measured 182. Find whether the notches
-  reached Android before blaming the drag's timing.
+  44 of 45 otherwise. **Not seen again**: on 14 December the same run
+  passed 45 of 45 and the notches scrolled 182 pixels, as in 0.12.359.
+  Kept here in case it returns.
 - **`x86-usb-3` starves on an idle Mac** (since 0.12.369, 13 December):
   the USB speaker's transfer descriptors come back late six times, about
   112 ms each, run after run with the Mac's load near 2, and pass on a

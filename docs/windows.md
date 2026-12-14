@@ -60,7 +60,7 @@ into a library of its own.
 | Asking the guest: a request a file, its answer beside it; a file handed to an open window | **`guestcontrol.lua`**, moved out of `android.lua` | **moved** |
 | Run, list programs, icons, launchers | **`wine.lua`**, the one door to Windows programs for any Kosmos program, on `guestcontrol` | **new** |
 | What a `.exe` says about itself: its name, version, icon and processor | **`pe.lua`**, a reader of Windows' executable format, as `apk.lua` reads an APK | **new** |
-| The agent in the guest: runs, lists and reports | `windows.sh`, beside Android's `android.sh` | **new** |
+| The agent in the guest: runs, lists, removes and reports; every program it starts joins the Kosmos desktop | `windows.sh`, beside Android's `android.sh` | **new** |
 | Downloads as `D:` | virtio-fs (`vmmfs.c`), and a `dosdevices` link in the Wine prefix | a link |
 | Tracker opening `.exe` and `.msi` | `filetypes.lua` | two types |
 | The window: header, Run Program…, Programs…, settings | **`windows.lua`**, an application | **new** |

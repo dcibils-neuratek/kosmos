@@ -1,3 +1,11 @@
+0.12.379  14 December 2026
+Windows: Remove, beside Open
+    Programs... has a Remove button for each program, which runs the program's own uninstaller in Windows.
+Windows: each program's folder
+    Programs... shows where every program is installed, read from its shortcut when Windows does not say.
+Windows: installers answer the mouse
+    A program the Windows window starts - an installer, an uninstaller - opens inside Windows' desktop with its title bar and taskbar button, and its buttons take clicks. It used to fill the screen, and only the keyboard reached it.
+
 0.12.378  14 December 2026
 Windows: any file dropped on it
     A file dropped on the Windows window is copied into Downloads, which is drive D: in Windows, and a banner says where. A program dropped there is asked about as before - which never worked until now, because the window did not say it takes drops.
