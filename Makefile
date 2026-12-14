@@ -7215,6 +7215,8 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_partition $(HOSTDIR)/tes
 	@# Welcome's What's new: the changes library and the tree's own files
 	@# (`docs/welcome.md` 2.3, W1).
 	$(HOSTDIR)/lua tools/test_changes.lua
+	@# A time server's packet and arithmetic (`docs/timesync.md` T1).
+	$(HOSTDIR)/lua tools/test_sntp.lua
 	$(HOSTDIR)/lua tools/test_apk.lua
 	$(HOSTDIR)/lua tools/test_pe.lua
 	$(HOSTDIR)/lua tools/test_wine.lua

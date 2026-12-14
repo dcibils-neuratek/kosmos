@@ -773,6 +773,7 @@ SUITES = [
     Suite("x86-tcpfar", ["python3", "tools/run_tcpin.py", X86, "--far"], x86=True),
     Suite("x86-tcpmtu", ["python3", "tools/run_tcploss.py", X86, "--mtu"], x86=True),
     Suite("x86-udp", ["python3", "tools/run_udp.py", X86], x86=True),
+    Suite("x86-timed", ["python3", "tools/run_timed.py", X86], x86=True),
     Suite("x86-tun", ["python3", "tools/run_tun.py", X86], x86=True),
     Suite("x86-vpn", ["python3", "tools/run_vpn.py", X86], x86=True),
     Suite("x86-vpnwin", ["python3", "tools/run_vpnwin.py", X86], x86=True),

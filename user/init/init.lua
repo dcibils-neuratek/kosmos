@@ -6912,6 +6912,16 @@ query. `find` and `watch` are built on exactly these two calls.
     end
   end
 
+  -- The time from the network (`docs/timesync.md` T3), in the background:
+  -- `timed` waits for an address itself.
+  if ns.getattr("/Network") then
+    local ok, why = run_program("timed", "", true)
+
+    if not ok then
+      out("boot: timed: " .. tostring(why) .. "\n")
+    end
+  end
+
   --
   -- **And the sandboxes that start with Kosmos** (`docs/sandboxes.md` S5):
   -- each definition in `/Home/Sandboxes` whose `starts` line says so,
@@ -8466,7 +8476,8 @@ if role == ROLE_INIT then
                       | SPAWN_AUDIO_BAND
                       | (may_pass_net() and SPAWN_NET or 0)
                       | SPAWN_PROCCTL
-                      | SPAWN_PROFILE)
+                      | SPAWN_PROFILE
+                      | 2048)  -- SPAWN_CLOCK, to hand on to `timed`
 
   --
   -- **Started again, three times a minute** (`docs/restart.md`, step 2). A

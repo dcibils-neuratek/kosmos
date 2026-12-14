@@ -1,3 +1,7 @@
+0.12.384  14 December 2026
+Date and time: set from the network
+    Kosmos asks a time server for the time when it starts and every four hours after, and sets the clock from the answer. `timed now` at the prompt asks at once, and `timed status` says when the clock was last set and from where.
+
 0.12.383  14 December 2026
 Date and time: the clock kept by the system
     The time is kept in one place for every program and can be set, which is what lets Kosmos take the right time from the network in the next steps. Only the program that asks the network may set it.

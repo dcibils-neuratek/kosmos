@@ -51809,3 +51809,30 @@ the counter instead.
 first run and passed its retry, as in 18.1279. `x86-display-4` found no
 replicant clock on the screen under the gate's load and passed alone, with
 both clocks drawn.
+
+## 18.1282 The time from a time server
+
+0.12.384 builds `timesync.md` T3. `timed`, a Lua program the shell starts
+at boot with `SPAWN_CLOCK` to hand on, asks `pool.ntp.org` (or the setting's
+server, or the boot option `opt/kosmos/timeserver`) and sets the clock; at
+boot every two seconds for a minute while there is no address, then every
+four hours with up to ten minutes added, backing off from a minute to an
+hour after a failure, doubling on RATE and never asking an address again
+after DENY or RSTR. A jump of over an hour after this boot's first sync
+needs a second address to agree within a second.
+
+**`x86-timed`**, `tools/run_timed.py`: four servers on the Mac, which the
+guest reaches as 10.0.2.2. The machine boots told to ask the first, which
+answers 1 January 2030; `timed status` has to say it was set from there and
+the clock read 2030. Then `timed now` asks the other three, which refuse
+with RSTR, answer with a stamp nobody sent, and say nothing: each has to
+say "not set" with its reason, and the clock stays in 2030. 9 checks in
+10 s. Its control, the 2030 server made silent: the boot check failed with
+"no answer" and the clock read 14 December 2026, its RTC.
+
+**No suite asks the real pool.** Every machine the harness boots carries
+`opt/kosmos/timeserver=off`, beside Chat's `off`, and `timed` ends at once
+on it. `tools/test_sntp.lua`, T1's 46 checks, now runs in the host suite.
+
+`make test` at 0.12.384: 233 of 233 in 1233 s, `x86-usb-3` starved beside
+the others and passed alone.

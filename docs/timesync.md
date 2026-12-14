@@ -437,8 +437,8 @@ over one zone's table, held in the process after the first read.
 
 ## Steps
 
-- **T1** - `user/lib/sntp.lua` and `tools/test_sntp.lua`. *Built*; not in
-  the host suite yet.
+- **T1** - `user/lib/sntp.lua` and `tools/test_sntp.lua`. *Built*; in the
+  host suite since 0.12.384.
 - **T2** - the kernel's wall clock (decision 1), `SYS_CLOCK_SET`, the grant
   (decision 4), and a guest test: a granted process sets a moment and
   `sysinfo.epoch` follows; one without the grant is refused. *Built, 14 December 2026*:
@@ -454,7 +454,16 @@ over one zone's table, held in the process after the first read.
   file, and `timed now` at the prompt. A suite with a fake time server on
   the Mac (QEMU's user network reaches it as 10.0.2.2) that answers a moment
   in 2030; the guest's `/Devices/clock` has to move there, and a refusal,
-  a wrong stamp and a silent server each have to leave it alone.
+  a wrong stamp and a silent server each have to leave it alone. *Built,
+  14 December 2026*: `user/bin/programs/timed.lua`, started by the shell at
+  boot, which holds `SPAWN_CLOCK` to hand on. `timed now [SERVER]` asks
+  once and `timed status` says what happened; a server may carry `:PORT`.
+  The boot option `opt/kosmos/timeserver` names the server in place of the
+  setting, and `off` stops `timed`; every suite's machine boots with `off`,
+  as with Chat's network, so no suite asks `pool.ntp.org`. The fifteen
+  seconds are per server, and a try that sent nothing does not count.
+  `x86-timed` (`tools/run_timed.py`) is the suite, with four servers on
+  the Mac.
 - **T4** - Preferences: Set automatically, Time server, Last set, Set now.
 - **T5** - tzdata (decision 6): vendored, built by `zic`, `tzif.lua`,
   `clock.lua` by zone, the city list in Preferences. Held to the Mac's own

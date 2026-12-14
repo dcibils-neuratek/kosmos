@@ -299,6 +299,9 @@ X86_ARGS = [
     # desktop starts none, so no suite's machine looks up or reaches the
     # real Kosmos network. `run_chat.py --login` takes the word out.
     "-fw_cfg", "name=opt/kosmos/chat,string=off",
+    # **No time server** (`docs/timesync.md` T3): `timed` asks nobody, so
+    # no suite's clock moves under it. `run_timed.py` names its own.
+    "-fw_cfg", "name=opt/kosmos/timeserver,string=off",
     "-display", "none",
     "-vga", "none",
     "-device", "virtio-gpu-pci" if _VIRTIO_GPU else "ramfb",
@@ -328,6 +331,7 @@ QEMU_ARGS = [
     "-fw_cfg", "name=opt/kosmos/lock,string=none",               # and the lock's
     "-fw_cfg", "name=opt/kosmos/welcome,string=off",             # and Welcome's
     "-fw_cfg", "name=opt/kosmos/chat,string=off",                # and Chat's network
+    "-fw_cfg", "name=opt/kosmos/timeserver,string=off",          # and the time server
     "-cpu", "cortex-a72",
     "-m", "512M",
     #
