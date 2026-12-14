@@ -1,7 +1,13 @@
+0.12.375  14 December 2026
+Windows: open a Windows program from Tracker
+    Double-click a .exe or .msi in Tracker, drop it on the Windows window or choose Run Program, and Windows asks first: the program's name, maker, version and size, and whether this machine can run it. PuTTY runs this way.
+Android on Kosmos: x86 applications offered on a PC
+    An Android application with code only for x86-64 was said to be one this machine can't run, on the very machines that run it. It is offered now.
+
 0.12.374  14 December 2026
-Windows programs, by Wine
+Windows: Windows programs, run by Wine
     A new Windows application, offered as a package, runs Windows programs in a sandbox of its own. The first start sets it up in a couple of minutes; after that it starts in seconds, with Wine's desktop, its Start menu and Notepad.
-Updates you can see
+Packages: updates you can see
     Installing or updating packages at the prompt now shows the same banner as updating at login, filling as the packages come in.
 
 0.12.373  13 December 2026

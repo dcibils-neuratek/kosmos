@@ -271,13 +271,13 @@ function apk.abis(names)
   return out
 end
 
--- Whether native code for these ABIs runs on a machine of `arch` ("aarch64"
--- or "x86_64"): it needs its own 64-bit code, since neither has a 32-bit
--- mode or a translator here.
+-- Whether native code for these ABIs runs on a machine of `arch`
+-- (`/Devices/cpu`'s, "aarch64" or "x86-64"): it needs its own 64-bit code,
+-- since neither has a 32-bit mode or a translator here.
 function apk.runs_on(abis, arch)
   if #abis == 0 then return true end
 
-  local want = arch == "x86_64" and "x86_64" or "arm64-v8a"
+  local want = (arch == "x86-64" or arch == "x86_64") and "x86_64" or "arm64-v8a"
 
   for _, abi in ipairs(abis) do
     if abi == want then return true end

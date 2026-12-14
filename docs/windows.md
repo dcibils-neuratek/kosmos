@@ -122,7 +122,8 @@ exists; making `C:` on the first run takes about half a minute.
    following the window's size is in the roadmap.
 3. **W3 - a `.exe` opened.** `pe.lua`, the sheet, `.exe` and `.msi` in
    `filetypes.lua`, a file handed to the window already open, the agent
-   running it.
+   running it. **Built in 0.12.375** (`testing.md` 18.1273), the sheet as
+   `pk.sheet`, shared with Android.
 4. **W4 - installed programs.** Programs…, icons from Windows' Start menu,
    a launcher each in `/Home/Deskbar/Windows`.
 5. **W5 - a package, and its settings.** `tools/packages.py`, Windows

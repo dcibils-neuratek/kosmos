@@ -1,0 +1,4 @@
+Windows executables for tools/test_pe.lua: the launchers distlib 0.4.0
+ships, as pip vendors them (pip/_vendor/distlib/w32.exe, t64.exe,
+w64-arm.exe), byte for byte. Python Software Foundation License; the
+text is LICENSE.txt beside them.

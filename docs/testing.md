@@ -51488,3 +51488,40 @@ moved into the packages library; `pkg install` and `pkg update` show it
 too, where they showed nothing until the notification at the end.
 `x86-install`, `x86-packages`, `x86-onrequest` and `x86-updating`: 4 of 4.
 
+## 18.1273 A Windows program opened, W3 (0.12.375)
+
+`user/lib/pe.lua` reads a Windows executable: its processor, whether it
+opens a window, is a library or is .NET, and the name, company and
+version in its version resource. `tools/test_pe.lua` holds it to three
+of distlib's launchers, x86, x86-64 and ARM64, kept in
+`tools/fixtures/pe/` with their licence: 29 checks, and a copy with x86
+and x86-64 swapped fails two. `user/lib/wine.lua` is the one door to
+Windows programs - run, peek, hand over - on `guestcontrol`; a file in
+Downloads runs where it is, and anything else is copied into the control
+folder. `windows.sh`'s agent answers `run PATH`, by `msiexec` for an
+installer. `.exe` and `.msi` are types in `filetypes.lua`, opened by
+Windows (`-- kosmos: opens exe msi`).
+
+**`pk.sheet`** is a sheet in `pixelkit` for windows that draw their own
+pixels. Windows' Run This Program? and Android's Install This
+Application? both draw with it; Android's own copy is gone.
+
+On the M700: PuTTY 0.85's `putty.exe`, checked against its published
+SHA-256 and put in Downloads, opened Windows with the sheet - "SSH,
+Telnet, Rlogin, and SUPDUP client", Simon Tatham, 1.6 MB, x86-64 - and
+Run asked the agent, which started it; PuTTY's window came up inside
+Windows.
+
+Three faults the runs found. `/Devices/cpu` names a PC's processor
+`x86-64`, and `pe.runs_on` compared it with `x86_64`, so PuTTY was said
+not to run; `apk.runs_on` had the same comparison, so an x86-64 APK was
+refused on the very machines that run it. Both take the machine's word
+now, and both host tests hold it. The control folder was never made, and
+the sandbox refuses to share a folder that is not there. And the sheet
+said "version Release 0.85".
+
+The whole gate ran for the shared pieces: 204 of 205, the host suite's
+changes check failing on two headlines 0.12.374 wrote without saying what
+they were about, fixed here. `x86-usb-3` failed once and passed again
+(roadmap).
+

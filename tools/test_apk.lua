@@ -37,6 +37,8 @@ check(apk.runs_on({ "arm64-v8a" }, "aarch64"), "ARM 64-bit code on ARM")
 check(not apk.runs_on({ "armeabi-v7a" }, "aarch64"), "ARM 32-bit code has no mode to run in")
 check(not apk.runs_on({ "arm64-v8a" }, "x86_64"), "ARM code on x86-64 has no translator")
 check(apk.runs_on({ "x86", "x86_64" }, "x86_64"), "x86-64 code on x86-64")
+check(apk.runs_on({ "x86_64" }, "x86-64"), "x86-64 code on x86-64, as /Devices/cpu names it")
+check(not apk.runs_on({ "arm64-v8a" }, "x86-64"), "ARM code on x86-64, as /Devices/cpu names it")
 
 if #failed > 0 then
   print(("FAIL: %d of %d checks on the APK reader:"):format(#failed, checks))

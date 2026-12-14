@@ -33,6 +33,41 @@ mode() {
     echo 1024x768
 }
 
+# The agent (docs/windows.md 2.4): each request the window leaves in the
+# control folder, a line in a .req file, done and answered beside it in a
+# .ans file. "run PATH" starts a program, or an installer by msiexec.
+# Copies the window made more than a day ago are taken away first.
+agent() {
+    c=/kosmos/control
+    find "$c" -maxdepth 1 -type f -name '*-*.*' ! -name '*.req' ! -name '*.ans' -mtime +1 -delete 2>/dev/null
+    while sleep 1; do
+        for req in "$c"/*.req; do
+            [ -e "$req" ] || continue
+            n=${req%.req}
+            line=$(cat "$req")
+            rm -f "$req"
+            case "$line" in
+                "run "*)
+                    path=${line#run }
+                    if [ ! -f "$path" ]; then
+                        answer="failed: $path is not there"
+                    else
+                        case "$path" in
+                            *.msi|*.MSI) wine msiexec /i "$path" >/dev/null 2>&1 & ;;
+                            *) (cd "${path%/*}" && wine start /unix "$path") >/dev/null 2>&1 & ;;
+                        esac
+                        say "running $path"
+                        answer=ok
+                    fi ;;
+                *) answer="failed: not understood: $line" ;;
+            esac
+            echo "$answer" > "$n.tmp" && mv "$n.tmp" "$n.ans"
+        done
+    done
+}
+
+agent &
+
 # Wine's desktop, at the window's size when it starts. It keeps that size
 # when the window changes: starting it again would close the programs on
 # it, and asking for it again at a new size does nothing (roadmap).

@@ -346,6 +346,7 @@ filetypes.names = {
   scene = "Cafesa3D scene", gltf = "3D scene", glb = "3D scene",
   favorite = "Favorite", htm = "Web page", automation = "Automation",
   package = "Package", apk = "Android application",
+  exe = "Windows program", msi = "Windows installer",
   flac = "Song", m4a = "Song", ogg = "Song", oga = "Song", opus = "Song",
   aif = "Sound", aiff = "Sound",
   m4v = "Film", mov = "Film", webm = "Film", mkv = "Film",
@@ -403,6 +404,7 @@ filetypes.GROUPS = {
                        "mp4", "m4v", "mov", "webm", "mkv" } },
   { "Games", { "wad", "sfc", "smc" } },
   { "Kosmos", { "zip", "launcher", "favorite", "automation", "package", "apk" } },
+  { "Windows", { "exe", "msi" } },
 }
 
 -- The second spelling of a type, and the first it shares a row with.
@@ -417,6 +419,8 @@ local TOLD = {
   automation = "Opening runs it",
   package = "Opening shows it in Packages",
   apk = "Opening asks to install it in Android",
+  exe = "Opening asks to run it in Windows",
+  msi = "Opening asks to install it in Windows",
 }
 
 -- Every type the page lists: what something opens, what a group names and
@@ -766,6 +770,7 @@ local MIME = {
   ico = "image/x-icon", svg = "image/svg+xml", webp = "image/webp", bmp = "image/bmp",
   pdf = "application/pdf", zip = "application/zip", gz = "application/gzip",
   apk = "application/vnd.android.package-archive",
+  exe = "application/vnd.microsoft.portable-executable", msi = "application/x-msi",
   wav = "audio/wav", mp3 = "audio/mpeg", flac = "audio/flac", ogg = "audio/ogg",
   mp4 = "video/mp4", mov = "video/quicktime", webm = "video/webm",
   docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

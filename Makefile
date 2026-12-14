@@ -7214,6 +7214,7 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_partition $(HOSTDIR)/tes
 	@# (`docs/welcome.md` 2.3, W1).
 	$(HOSTDIR)/lua tools/test_changes.lua
 	$(HOSTDIR)/lua tools/test_apk.lua
+	$(HOSTDIR)/lua tools/test_pe.lua
 	$(HOSTDIR)/lua tools/test_airports.lua build/airports/airports.tsv
 	@# Flight's model flown on this machine (`docs/flight.md` F10b): both
 	@# aircraft under the autopilot, then the control - its integrators

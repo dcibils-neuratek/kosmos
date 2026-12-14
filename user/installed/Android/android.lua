@@ -500,47 +500,21 @@ function offer(path)
 end
 
 function draw_confirm(s)
-  local theme, f = ui.theme, confirm.facts
-  local cw = math.min(500, W - 40)
-  local ch = f.runs and 236 or 262
-  local cx, cy = (W - cw) // 2, L.head + 20
-  local inner = cw - 44
-
-  s:fill_round(0, L.head, W, H - L.head, (0x48 << 24) | (theme.text & 0xffffff), 1)
-  s:fill_round(cx, cy, cw, ch, theme.window, theme.radius.window)
-  s:frame_round(cx, cy, cw, ch, theme.line_soft, theme.radius.window)
-  s:text(cx + 22, cy + 16, "Install This Application?", theme.text, nil, "title")
-
-  if confirm.picture then
-    local pw, ph = confirm.picture:size()
-
-    s:stretch(confirm.picture, 0, 0, pw, ph, cx + 22, cy + 54, 48, 48, 255, true)
-  end
-
+  local f = confirm.facts
   local facts = ("%s · version %s · %s"):format(f.package, f.version ~= "" and f.version or "unknown",
                                                files.size(f.size))
   local needs = ("For %s%s"):format(f.needs ~= "" and f.needs or "any processor",
                                     f.android and (", Android " .. f.android .. " and later") or "")
-
-  s:text(cx + 84, cy + 58, ui.fitted(f.name, inner - 62, "label"), theme.text, nil, "label")
-  s:text(cx + 84, cy + 80, ui.fitted(facts, inner - 62, "ui"), theme.text_dim, nil, "ui")
-  s:text(cx + 22, cy + 120, ui.fitted("From " .. confirm.path, inner, "ui"), theme.text_dim, nil, "ui")
-  s:text(cx + 22, cy + 142, ui.fitted(needs, inner, "ui"), theme.text_dim, nil, "ui")
+  local lines = { { text = "From " .. confirm.path }, { text = needs } }
 
   if not f.runs then
-    s:text(cx + 22, cy + 168, ui.fitted("Built only for " .. f.needs .. ", which this machine can't run.",
-                                        inner, "ui"), theme.bad, nil, "ui")
+    lines[3] = { text = "Built only for " .. f.needs .. ", which this machine can't run.", bad = true }
   end
 
-  local go = { text = "Install", go = true, disabled = not f.runs, y = cy + ch - 46, h = 30 }
-  local no = { text = "Cancel", y = go.y, h = 30 }
+  local no, go = { text = "Cancel" }, { text = "Install", go = true, disabled = not f.runs }
 
-  go.w, no.w = pk.button_width(go.text), pk.button_width(no.text)
-  go.x = cx + cw - 22 - go.w
-  no.x = go.x - 10 - no.w
-  s:fill(cx, cy + ch - 62, cw, 1, theme.line_soft)
-  pk.button(s, no)
-  pk.button(s, go)
+  pk.sheet(s, W, H, L.head, { title = "Install This Application?", picture = confirm.picture,
+                             name = f.name, facts = facts, lines = lines, buttons = { no, go } })
   confirm.go, confirm.no = go, no
 
   if TELL and not confirm.told then

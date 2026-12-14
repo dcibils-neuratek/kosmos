@@ -185,6 +185,68 @@ function pixelkit.new(ui)
   end
 
   --
+  -- **A sheet** over a window that draws its own pixels: the window dimmed
+  -- below `top`, a panel with a title, a picture with a name and a dim line
+  -- beside it, lines under them (dim, or `bad` in the theme's colour), and
+  -- buttons at the foot, laid right to left so the last is rightmost. Each
+  -- button gets its place, for `pk.inside`.
+  --
+  --   pk.sheet(s, W, H, L.head, { title = "Run This Program?", picture = p,
+  --            name = "Notepad", facts = "1.0 · 120 KB",
+  --            lines = { { text = "From ..." }, { text = "...", bad = true } },
+  --            buttons = { { text = "Cancel" }, { text = "Run", go = true } } })
+  --
+  function pk.sheet(s, w, h, top, sh)
+    local cw = math.min(500, w - 40)
+    local lines = sh.lines or {}
+    local ch = 54 + (sh.name and 66 or 0) + #lines * 22 + 8 + 62
+    local cx, cy = (w - cw) // 2, top + 20
+    local y = cy + 54
+
+    s:fill_round(0, top, w, h - top, (0x48 << 24) | (theme.text & 0xffffff), 1)
+    s:fill_round(cx, cy, cw, ch, theme.window, theme.radius.window)
+    s:frame_round(cx, cy, cw, ch, theme.line_soft, theme.radius.window)
+    s:text(cx + 22, cy + 16, sh.title, theme.text, nil, "title")
+
+    if sh.name then
+      local tx = cx + 22
+
+      if sh.picture then
+        local pw, ph = sh.picture:size()
+
+        s:stretch(sh.picture, 0, 0, pw, ph, tx, y, 48, 48, 255, true)
+        tx = tx + 62
+      end
+
+      s:text(tx, y + 4, ui.fitted(sh.name, cx + cw - 22 - tx, "label"), theme.text, nil, "label")
+      if sh.facts then
+        s:text(tx, y + 26, ui.fitted(sh.facts, cx + cw - 22 - tx, "ui"), theme.text_dim, nil, "ui")
+      end
+      y = y + 66
+    end
+
+    for _, line in ipairs(lines) do
+      s:text(cx + 22, y, ui.fitted(line.text, cw - 44, "ui"), line.bad and theme.bad or theme.text_dim,
+             nil, "ui")
+      y = y + 22
+    end
+
+    s:fill(cx, cy + ch - 62, cw, 1, theme.line_soft)
+
+    local x = cx + cw - 22
+
+    for i = #sh.buttons, 1, -1 do
+      local b = sh.buttons[i]
+
+      b.w, b.h, b.y = pk.button_width(b.text), 30, cy + ch - 46
+      x = x - b.w
+      b.x = x
+      x = x - 10
+      pk.button(s, b)
+    end
+  end
+
+  --
   -- **A field's box**: the button's well and rule, the ring when it has the
   -- keyboard. The words are the caller's, because what of them shows - a
   -- URL scrolled to its caret - is the caller's to decide.
