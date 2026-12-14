@@ -1,0 +1,274 @@
+<!--
+  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+  Each program in its own folders, drawn on 14 December 2026 from
+  docs/confine.md, for Diego to read and agree. Nothing here is built.
+-->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Each Program in Its Own Folders</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6; --card: #ffffff;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --open: #2f6bdc; --open-bg: #e7eefc;
+  --shut: #a7afbc; --shut-bg: #f1f3f6;
+  --danger: #c4442f; --danger-bg: #fbe9e5;
+  --safe: #24875a; --safe-bg: #e3f3ea;
+  --new: #8a5a00; --new-bg: #fdf1d6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25;
+    --open: #7ea6f2; --open-bg: #1d2a44; --shut: #59616e; --shut-bg: #1f232a;
+    --danger: #f08a75; --danger-bg: #3a1f1a; --safe: #6fcf9e; --safe-bg: #17302a;
+    --new: #f0c060; --new-bg: #3a2f14;
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25;
+  --open: #7ea6f2; --open-bg: #1d2a44; --shut: #59616e; --shut-bg: #1f232a;
+  --danger: #f08a75; --danger-bg: #3a1f1a; --safe: #6fcf9e; --safe-bg: #17302a;
+  --new: #f0c060; --new-bg: #3a2f14;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 40px 18px 80px; }
+h1 { font-family: var(--display); font-size: 34px; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 22px; max-width: 72ch; }
+h2 { font-family: var(--display); font-size: 21px; margin: 46px 0 12px; padding-top: 22px; border-top: 1px solid var(--rule); }
+h3 { font-family: var(--display); font-size: 16px; margin: 0 0 6px; }
+p, li { max-width: 74ch; }
+code { font-family: var(--mono); font-size: 13px; }
+.cap { color: var(--muted); font-size: 13px; margin: 10px 0 0; max-width: 86ch; }
+.card { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 16px 18px; }
+.quote { border-left: 3px solid var(--open); padding: 2px 0 2px 14px; color: var(--muted); margin: 0 0 22px; max-width: 74ch; }
+
+/* Before and after: a program's view of /Home. */
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+.view h3 { display: flex; align-items: center; gap: 8px; }
+.tag { font-family: var(--display); font-size: 12px; padding: 2px 8px; border-radius: 99px; letter-spacing: .02em; }
+.tag.bad { background: var(--danger-bg); color: var(--danger); }
+.tag.good { background: var(--safe-bg); color: var(--safe); }
+.tree { font-family: var(--mono); font-size: 13px; margin: 10px 0 0; padding: 0; list-style: none; }
+.tree li { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border-radius: 6px; margin: 2px 0; }
+.tree li.sub1 { margin-left: 22px; }
+.tree .dot { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+.tree .on { background: var(--open-bg); }
+.tree .on .dot { background: var(--open); }
+.tree .off { color: var(--shut); }
+.tree .off .dot { background: var(--shut); opacity: .5; }
+.tree .why { margin-left: auto; font-family: var(--body); font-size: 12px; color: var(--muted); }
+.tree .off .why { color: var(--shut); }
+
+/* The flow of a narrowed door. */
+.flow { display: grid; grid-template-columns: 1fr 70px 1fr 70px 1fr; align-items: center; gap: 0; min-width: 820px; }
+.node { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; min-height: 118px; }
+.node .who { font-family: var(--display); font-size: 16px; font-weight: 600; }
+.node .what { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.node.kern { border-color: var(--new); background: var(--new-bg); }
+.node.kern .what { color: var(--ink); }
+.arrow { text-align: center; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.arrow::after { content: "\2192"; display: block; font-size: 22px; color: var(--open); line-height: 1; }
+.scroller { overflow-x: auto; padding-bottom: 6px; }
+.lanes { display: grid; gap: 14px; }
+.lane-title { font-family: var(--display); font-size: 14px; color: var(--muted); margin: 18px 0 6px; }
+
+/* The badge itself. */
+.badge-demo { display: flex; flex-wrap: wrap; gap: 14px; align-items: stretch; }
+.capbox { flex: 1 1 220px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); padding: 12px 14px; }
+.capbox .k { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.capbox .v { font-family: var(--mono); font-size: 14px; }
+.capbox.x { border-style: dashed; }
+.capbox.x .v { color: var(--danger); text-decoration: line-through; }
+
+table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--card); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--display); font-weight: 600; font-size: 13px; color: var(--muted); background: var(--shut-bg); }
+tr:last-child td { border-bottom: none; }
+td.step { font-family: var(--display); font-weight: 600; white-space: nowrap; }
+.tablewrap { overflow-x: auto; }
+
+.decisions { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.dec { display: flex; flex-direction: column; gap: 6px; }
+.dec .n { font-family: var(--display); font-size: 13px; color: var(--muted); }
+.dec .rec { margin-top: auto; font-size: 13px; padding: 6px 10px; border-radius: 7px; background: var(--safe-bg); color: var(--safe); }
+.dec .rec b { font-family: var(--display); }
+.dec p { margin: 0; font-size: 14px; }
+
+.tries { columns: 2 300px; column-gap: 28px; padding-left: 18px; }
+.tries li { break-inside: avoid; margin-bottom: 6px; }
+.tries li::marker { color: var(--danger); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Each Program in Its Own Folders</h1>
+<p class="sub">A design for Kosmos, 14 December 2026, for Diego to read and agree. Nothing on this page is built. The full text is <code>docs/confine.md</code>.</p>
+<p class="quote">"Meaning we can make our os very safe for running sandboxed apps. Today cybersecurity is a big problem so sandboxing apps means whatever happens inside the sandbox it won't affect the host."</p>
+
+<div class="card">
+<p style="margin-top:0"><b>The problem.</b> Kosmos says a program reaches only what it was handed. For files that isn't true today. The program runner gives every program all of <code>/Home</code>, whatever the program declares, so any application can read, change or delete every file you have.</p>
+<p style="margin-bottom:0"><b>The change.</b> Each program gets its own folder, the folders it names in its header, and the files you give it by opening them or dropping them on its window. Tracker, Terminal and a few other system applications still get everything. The windows, the paths and the Open panel look the same as before.</p>
+</div>
+
+<h2>What Music sees of /Home</h2>
+<div class="pair">
+  <div class="card view">
+    <h3>Today <span class="tag bad">everything</span></h3>
+    <ul class="tree">
+      <li class="on"><span class="dot"></span>/Home</li>
+      <li class="on sub1"><span class="dot"></span>Documents<span class="why">tax returns, letters</span></li>
+      <li class="on sub1"><span class="dot"></span>Photos</li>
+      <li class="on sub1"><span class="dot"></span>Mail<span class="why">every message</span></li>
+      <li class="on sub1"><span class="dot"></span>raw blocks<span class="why">every disk's sectors</span></li>
+      <li class="on sub1"><span class="dot"></span>Downloads</li>
+      <li class="on sub1"><span class="dot"></span>Music</li>
+      <li class="on sub1"><span class="dot"></span>Preferences<span class="why">every app's</span></li>
+    </ul>
+    <p class="cap">A bug or something malicious in Music could encrypt your documents or read your mail. Raw disk access gets round any folder rule at all.</p>
+  </div>
+  <div class="card view">
+    <h3>After <span class="tag good">what it was handed</span></h3>
+    <ul class="tree">
+      <li class="on"><span class="dot"></span>/Home</li>
+      <li class="off sub1"><span class="dot"></span>Documents<span class="why">not there</span></li>
+      <li class="off sub1"><span class="dot"></span>Photos<span class="why">not there</span></li>
+      <li class="off sub1"><span class="dot"></span>Mail<span class="why">not there</span></li>
+      <li class="off sub1"><span class="dot"></span>raw blocks<span class="why">not there</span></li>
+      <li class="on sub1"><span class="dot"></span>Library/Music<span class="why">its own folder</span></li>
+      <li class="on sub1"><span class="dot"></span>Music<span class="why">it declares it</span></li>
+      <li class="on sub1"><span class="dot"></span>Preferences/music<span class="why">its settings</span></li>
+      <li class="on sub1"><span class="dot"></span>Downloads/song.flac<span class="why">you dropped it</span></li>
+    </ul>
+    <p class="cap">The same paths as before, only fewer of them. <code>ls /Home</code> in Music lists only these, so it never sees a folder that would then refuse it.</p>
+  </div>
+</div>
+
+<h2>What a program is handed</h2>
+<div class="tablewrap">
+<table>
+<tr><th>What</th><th>Who gets it</th><th>How</th></tr>
+<tr><td>Its own folder, <code>/Home/Library/&lt;name&gt;</code></td><td>Every application and program</td><td>init makes it the first time</td></tr>
+<tr><td>Its settings, <code>/Home/Preferences/&lt;name&gt;</code></td><td>Every one</td><td><code>prefs.lua</code> already keeps one file per name</td></tr>
+<tr><td>Folders it names, <code>-- kosmos: folders Music</code></td><td>Whoever names them</td><td>Read from its header, as <code>needs</code> is</td></tr>
+<tr><td>A file chosen in the Open or Save panel</td><td>The program that asked</td><td>The panel hands over a door to that file</td></tr>
+<tr><td>Files dropped on its window</td><td>The window they land on</td><td>Tracker hands over a door with the drop</td></tr>
+<tr><td>All of <code>/Home</code>, <code>-- kosmos: needs home</code></td><td>Tracker, Terminal, the IDE, Packages, Transfer, the desktop</td><td>Only for system applications</td></tr>
+<tr><td>All of <code>/Home</code>, the shell's</td><td>A command typed at a prompt</td><td>Unchanged: you named the files yourself</td></tr>
+</table>
+</div>
+<p class="cap">For an application installed from a package, a declared folder is only a request. It gets its own folders, and anything wider waits for the consent step, where you decide.</p>
+
+<h2>How it works</h2>
+<p>A <b>narrowed door</b> is a capability to <code>diskfs</code> that reaches only some folders. It is built from one small addition to Nebula, a <b>badge</b>: a number fixed onto a capability, which the kernel delivers with every message sent through it. A program can't forge it, change it or remove it.</p>
+
+<div class="badge-demo">
+  <div class="capbox"><div class="k">the shell's door</div><div class="v">diskfs, badge 0</div><div class="cap">all of /Home</div></div>
+  <div class="capbox"><div class="k">Music's door</div><div class="v">diskfs, badge 17</div><div class="cap">17 = Library/Music, Music, Preferences/music</div></div>
+  <div class="capbox"><div class="k">what Music can hand a helper</div><div class="v">diskfs, badge 23</div><div class="cap">23 = Music/Album, a part of 17</div></div>
+  <div class="capbox x"><div class="k">what Music can't make</div><div class="v">badge 17 → /Home/Documents</div><div class="cap">wider than its own: refused</div></div>
+</div>
+
+<div class="lane-title">At start: init hands a program its folders</div>
+<div class="scroller"><div class="flow">
+  <div class="node"><div class="who">init</div><div class="what">reads <code>-- kosmos: folders Music</code> and asks for those folders, its own folder and its settings</div></div>
+  <div class="arrow">NARROW</div>
+  <div class="node"><div class="who">diskfs</div><div class="what">writes the list as narrowing 17 and replies with a capability badged 17</div></div>
+  <div class="arrow">badge 17</div>
+  <div class="node"><div class="who">Music</div><div class="what">mounts the door at those paths; every request is answered only inside them</div></div>
+</div></div>
+
+<div class="lane-title">A drop: the file travels with a door of its own</div>
+<div class="scroller"><div class="flow">
+  <div class="node"><div class="who">Tracker</div><div class="what">holds all of <code>/Home</code>; narrows a door to exactly the dragged files</div></div>
+  <div class="arrow">drop + door</div>
+  <div class="node"><div class="who">window manager</div><div class="what">passes the door on with the <code>drop</code> event, the paths unchanged</div></div>
+  <div class="arrow">drop + door</div>
+  <div class="node"><div class="who">Windows, Mail, Paint</div><div class="what">mount it and read the file; <code>copy_in</code> and Mail's attach work as they do now</div></div>
+</div></div>
+
+<div class="lane-title">Open and Save: the panel is the one piece that sees everything</div>
+<div class="scroller"><div class="flow">
+  <div class="node"><div class="who">Write</div><div class="what">asks to open a document; can't list <code>/Home</code> itself</div></div>
+  <div class="arrow">open</div>
+  <div class="node kern"><div class="who">panels <span class="tag" style="background:var(--card);color:var(--new)">new</span></div><div class="what">a process of its own holding <code>/Home</code>; draws the same sheet over Write's window and remembers Recents</div></div>
+  <div class="arrow">door to the file</div>
+  <div class="node"><div class="who">Write</div><div class="what">opens the file you chose, and only that file</div></div>
+</div></div>
+<p class="cap">This is what security people call a <i>powerbox</i>. macOS's sandbox does the same with its Open panel. The panel's look and every agreed step in <code>openpanel.md</code> stay as they are, drawn by a different process from the same code.</p>
+
+<h3 style="margin-top:22px">What diskfs checks on every request</h3>
+<ul>
+  <li>Every path a request names: a rename's destination, a copy's source and target, a listing, a parent's attributes.</li>
+  <li>Paths are split into parts before the check, so <code>..</code> and doubled slashes can't climb out.</li>
+  <li>An open file keeps the narrowing it was opened under.</li>
+  <li>A narrowing ends with the process it was made for. init tells <code>diskfs</code>, and an old badge can't reach a reused slot.</li>
+</ul>
+<p class="cap">The check is a comparison on a path <code>diskfs</code> already splits, a few hundred nanoseconds against a round trip of tens of microseconds. The three fixed doors it has today (keyring, map tiles, models) become ordinary narrowings, and their threads go.</p>
+
+<h2>The steps</h2>
+<div class="tablewrap">
+<table>
+<tr><th>Step</th><th>What</th><th>Where</th></tr>
+<tr><td class="step">C1</td><td>Badged capabilities in Nebula, and a test that a badge can't be forged, changed or removed</td><td><code>kernel/ipc.c</code>, <code>syscall.h</code></td></tr>
+<tr><td class="step">C2</td><td>Narrowings and <code>DISK_OP_NARROW</code>; the three doors become narrowings</td><td><code>diskfs.c</code>, <code>diskproto.h</code></td></tr>
+<tr><td class="step">C3</td><td>Mounting a narrowed door, made-up parent folders, <code>fs.narrow</code></td><td>namespace kit, <code>files.lua</code></td></tr>
+<tr><td class="step">C4</td><td>init hands out folders; every application's header gets its <code>folders</code> line</td><td><code>init.lua</code>, every app</td></tr>
+<tr><td class="step">C5</td><td>Drops carry a door</td><td>Tracker, <code>fileview.lua</code>, <code>wm.lua</code></td></tr>
+<tr><td class="step">C6</td><td><code>panels</code>: the Open and Save panel as a process of its own, with remembered Recents</td><td><code>panel.lua</code>, a new program</td></tr>
+<tr><td class="step">C7</td><td>Raw disk blocks, <code>/Sandboxes</code>, <code>/Models</code>, USB and the GPU only for programs that declare them</td><td><code>init.lua</code></td></tr>
+<tr><td class="step">C8</td><td><code>x86-confine</code>, a suite that tries every way out</td><td><code>tools/run_confine.py</code></td></tr>
+</table>
+</div>
+
+<h3 style="margin-top:22px">What C8's program tries, and must be refused</h3>
+<ul class="tries">
+  <li>Read <code>/Home/Documents</code></li>
+  <li>Rename its own file into <code>/Home/Documents</code></li>
+  <li>Open <code>../../Documents</code> from its folder</li>
+  <li>Ask for a narrowing wider than its own</li>
+  <li>Put a badge on its badged capability</li>
+  <li>Hand its door to a child, and the child widen it</li>
+  <li>Keep a file open after its narrowing is dropped</li>
+  <li>Read raw sectors from <code>/Devices/disks</code></li>
+</ul>
+<p class="cap">And the other half: a drop and an Open panel choice do reach the file, and Tracker and a Terminal still see everything.</p>
+
+<h2>What breaks along the way</h2>
+<ul>
+  <li><b>Applications that read a folder they never named.</b> The audit in C4 finds them. One that's missed fails with "no such file", in its suite or the first time it's used.</li>
+  <li><b>Suites that click through the Open panel</b> drive a separate window. <code>apptest</code> learns to answer it.</li>
+  <li><b>Installed applications</b> (Doom, Quake, JetSki and the rest) are rebuilt once by <code>make apps</code>, as for any protocol change.</li>
+  <li><b>Automations</b> that touch files need the folders they name.</li>
+</ul>
+
+<h2>Seven decisions for you</h2>
+<div class="decisions">
+  <div class="card dec"><div class="n">1</div><h3>Badges in Nebula, or a list in diskfs?</h3><p>A list needs no kernel change: init tells diskfs "process 91 may see these folders". But then access depends on who is asking. A program couldn't hand part of what it has to a helper, and the keyring's rule is "by door, never by a caller's name".</p><div class="rec"><b>Recommended:</b> badges</div></div>
+  <div class="card dec"><div class="n">2</div><h3>Where a program's own folder lives</h3><p>One folder for every application's data, as macOS has it. The folders that exist, such as <code>/Home/Mail</code> and <code>/Home/Chat</code>, stay where they are as declared folders.</p><div class="rec"><b>Recommended:</b> <code>/Home/Library/&lt;name&gt;</code></div></div>
+  <div class="card dec"><div class="n">3</div><h3>Who gets all of /Home</h3><p>The applications whose job is your files: the file manager, the command line, the IDE, installing packages, and sending files to other computers.</p><div class="rec"><b>Recommended:</b> Tracker, Terminal, the IDE, Packages, Transfer, the desktop</div></div>
+  <div class="card dec"><div class="n">4</div><h3>Commands typed at a prompt</h3><p>Whoever types <code>cp</code> names the files with their own hands, so <code>ls</code>, <code>cp</code> and <code>rm</code> keep working everywhere.</p><div class="rec"><b>Recommended:</b> they keep the shell's <code>/Home</code></div></div>
+  <div class="card dec"><div class="n">5</div><h3>The Open and Save panel in its own process</h3><p>Without it a confined program can't open a file it wasn't born with. It changes how <code>openpanel.md</code> is built, never how it looks.</p><div class="rec"><b>Recommended:</b> yes</div></div>
+  <div class="card dec"><div class="n">6</div><h3>Recents across restarts</h3><p>A program given a file yesterday expects it in Recents today. The panel's process remembers what it handed each program, and a Privacy page in Preferences lists and removes them later.</p><div class="rec"><b>Recommended:</b> yes</div></div>
+  <div class="card dec"><div class="n">7</div><h3>When</h3><p>C1 to C4 alone close the hole for every program that declares its folders. Drops, the panel and raw blocks follow.</p><div class="rec"><b>Recommended:</b> C1–C4 and C8 after the agreed queue, before News ships; then C5–C7</div></div>
+</div>
+
+<h2>Not in this design</h2>
+<ul>
+  <li><b>The consent step:</b> you deciding what an installed program gets. It sits on top of this, and needs narrowed doors to have something smaller to grant.</li>
+  <li><b>The network,</b> which is already given only by declaration.</li>
+  <li><b>A review of Nebula and <code>vmm</code>.</b> A bug in either lets everything out, whatever this design does. That review is its own piece of work.</li>
+</ul>
+
+</div>
+</body>
+</html>
