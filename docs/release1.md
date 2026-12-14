@@ -14,6 +14,55 @@ This is that review and that roadmap. It was written on 1 December 2026 at
 Where a claim comes from a document and the code was not read, it says
 "unverified". The decisions at the end are Diego's.
 
+## Where it stands, 14 December 2026
+
+Checked against the code at 0.12.378, after Android's A8 and Windows' W1
+to W5 (Diego, 14 December: "lets park this feature for now. i want to
+focus on release 1 roadmap"). The sections below keep their plan; this is
+what is built and what is left. Every question in section 7 is answered
+(1 December, "as recommended"), so nothing left is waiting on a decision.
+
+**Built since 1 December**: Wi-Fi joins real networks on the M700 over the
+dongle, on 2.4 and 5 GHz, remembered networks at start, every radio used,
+per-network addresses, hidden networks (W1-W4, W6, W7, W9); Intel's AX201
+driver against its simulator (W8a-W8f); Bluetooth's Classic and Low Energy
+keyboards and mice against `btsim`, keys in the keyring, and the Bluetooth
+app (B5, B6, B7's first half); keyboard layouts out of Nebula with Latin
+American typed (K1-K3); the clipboard in every window, selection in every
+readable text and the Terminal's selection and paste (C1-C3a, most of C4);
+asking before closing in Text Editor, the IDE and Backlog.
+
+**Left, must-have**:
+
+| | Left | Size |
+|---|---|---|
+| R1-5 | K4, the layout chosen in Preferences and on the first-start sheet; K5, Control-W and Control-I given back | M |
+| R1-6 | T2-T5: the kernel's wall clock, `timed` over SNTP, Date & Time in Preferences, real zones from tzdata (still a fixed `UTC-03:00`) | M-L |
+| R1-1 | The first-start sheet's keyboard and zone rows, the known-limits page, the three downloads from a clean tree, the version | M |
+| R1-7 | C3b (LLM Monitor, System Monitor's numbers), C5 files in Tracker and the desktop, C6 pictures in the rest, C8 JetSki | L |
+| R1-8 | Kosmos Paint asks before closing; Mail's composer keeps a draft, which is enough | S |
+| R1-10 | Writing to FAT and exFAT sticks, and Eject (`drivewrite.md`, decided A, A, A) | L |
+| R1-9 | A signed package index on GitHub for strangers (question 10) | M |
+| R1-2 | The Realtek r8169 driver, an AMD boot, KVM and WHPX in the run scripts, the tested-machines list | L |
+| R1-4 | Bluetooth on a real adapter: the T14's AX201 never tried, no Realtek RTL8761B firmware | M, needs a machine |
+| R1-3 | The Mac Pro over the dongle; the AX201 joining on the T14; a café sign-in page in JetSki. WPA3 (W5) last, if ready | M-L |
+| R1-11 | Which of `uireview.md`'s rows are done, counted | M |
+| R1-12 | `make stress` on the release image, an hour per application, `x86-film-load` and `x86-player` made steady, a crash log on `/Home` | M |
+
+**Left, clean-up** (section 3): Reader into Text Editor, Clock and Adopt as
+an IDE example, 3D Cube into the IDE's examples, Linux into Sandboxes, LLM
+Monitor into System Monitor, and Drives' nine disabled menu items hidden.
+JetSki's disabled items are done (0.12.187). Paint is now Kosmos Paint,
+installed from Packages; the old Paint is Sketch.
+
+**The order from here**: what every application stands on first - K4 and
+K5, T2 to T5, then the first-start sheet's two rows; then the clipboard's
+rest and Paint's close; then the clean-up merges; then writing to sticks
+and packages for strangers; then the r8169 driver and the machines; and
+last R1-12 and the candidates, 0.13.x.
+
+---
+
 Sizes: **S** is one revision, **M** is a few revisions over a day or two,
 **L** is a design and several steps over a week or so, **XL** is a season
 of its own.
@@ -234,7 +283,7 @@ in whichever order question 2 says.
   - **Missing**: ACL data, L2CAP, pairing and HID. `bluetooth.c` has no
     L2CAP code.
   - **No firmware**: B3 is blocked on a T14 boot (roadmap, *Bluetooth*).
-  - **No Bluetooth app**: none in `user/bin/apps/`. Its mockup is agreed.
+  - **The Bluetooth app** is built (`bluetooth.lua`, `testing.md` 18.1100).
 - **Steps**:
   - **B3, firmware** (M), on W1's package. Intel's bootloader and `ibt-`
     files (`8087:0026` on the AX201, `0029` on the AX200, `0032` on the
