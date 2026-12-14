@@ -1,6 +1,8 @@
 # Each program in its own folders
 
-Designed 14 December 2026, for Diego to agree. Nothing here is built.
+Designed 14 December 2026. **Parked the same day** (Diego: "this is good
+but lets park this feature for now. i want to focus on release 1
+roadmap"): the decisions are still his, and nothing here is built.
 
 Diego, the same day, on the sandboxes: "Meaning we can make our os very
 safe for running sandboxed apps", "Today cybersecurity is a big problem so
