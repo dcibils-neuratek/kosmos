@@ -51604,3 +51604,22 @@ since W2.
 The gate: 224 of 225; `x86-display-4` found none of its replicant bands
 under the gate's load and passed alone at once.
 
+## 18.1276 Any file dropped on Windows (0.12.378)
+
+Agreed with Diego the same day (roadmap). A dropped file that is not a
+program is copied into `/Home/Downloads` under a free name, a banner
+saying `D:\name`; one already in Downloads is only named; a folder is
+refused, with Windows Settings named as the way to give one.
+
+**Neither Windows nor Android had ever taken a drop.** `ui.window`'s
+`drops` decides whether the window manager delivers one, and both
+windows handled `drop` events without saying `drops = true`, so Tracker
+answered "nothing there takes a drop" - for an `.exe` on Windows and an
+APK on Android too. Both say it now.
+
+On the M700: `drop-test.txt` dragged from Tracker's Documents onto
+Windows' desktop, `windows: copied /Home/Documents/drop-test.txt to
+D:\drop-test.txt`, and Downloads held its line (both removed after).
+Tracker then said "moved 1 item" over a file still there: it says
+"dropped" now. Host and the six Tracker suites passed.
+

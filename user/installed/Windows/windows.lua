@@ -123,7 +123,7 @@ do
 end
 
 local win = ui.window{ title = "Windows", w = W, h = H, x = 80, y = 60,
-                       direct = true, header = true, resizable = true }
+                       direct = true, header = true, resizable = true, drops = true }
 
 local screen = sandboxscreen.new{ w = SW, h = SH, top = L.head, most_w = MOST_W, most_h = MOST_H,
                                   name = "windows", tell = TELL }
@@ -197,6 +197,37 @@ local function offer(path)
 
   queue[#queue + 1] = path
   if not confirm then next_confirm() end
+  return true
+end
+
+-- A file that is not a program, dropped on the window, copied into
+-- Downloads, which is Windows' D:, and the banner saying where. A folder
+-- is refused: Windows Settings gives one. Returns whether it is there.
+local function copy_in(path)
+  local name = path:match("([^/]+)$") or path
+  local attrs = fs.getattr(path)
+
+  if attrs and attrs.kind == "directory" then
+    notify.post{ title = "Windows can't take a folder dropped",
+                 body = "Give " .. name .. " to Windows in Windows Settings, as a drive of its own." }
+    return false
+  end
+
+  if files.parent(path) == "/Home/Downloads" then
+    notify.post{ title = name .. " is in D:", body = "Downloads is drive D: in Windows." }
+    return true
+  end
+
+  local as = files.free_name("/Home/Downloads", name)
+  local ok, why = files.copy(path, "/Home/Downloads/" .. as)
+
+  if not ok then
+    notify.post{ title = "Couldn't copy " .. name, body = tostring(why) }
+    return false
+  end
+
+  tell("copied " .. path .. " to D:\\" .. as)
+  notify.post{ title = "Copied to D:\\" .. as, body = "Downloads is drive D: in Windows." }
   return true
 end
 
@@ -673,7 +704,7 @@ while win.running do
 
       if ev.kind == "files" then
         for path in tostring(ev.payload or ""):gmatch("[^\n]+") do
-          if offer(path) then n = n + 1 end
+          if offer(path) or copy_in(path) then n = n + 1 end
         end
       end
 

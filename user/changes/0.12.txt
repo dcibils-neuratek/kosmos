@@ -1,3 +1,11 @@
+0.12.378  14 December 2026
+Windows: any file dropped on it
+    A file dropped on the Windows window is copied into Downloads, which is drive D: in Windows, and a banner says where. A program dropped there is asked about as before - which never worked until now, because the window did not say it takes drops.
+Android: files dropped on it
+    The Android window says it takes drops, so an APK dropped on it reaches it.
+Tracker: dropped, not moved
+    After another window takes files dragged from Tracker, its status says they were dropped. It said moved, which they usually were not.
+
 0.12.377  14 December 2026
 Windows: Windows Settings
     Windows Settings, at the foot of the ⋮ menu, chooses its memory and processors for the next start, gives Windows folders of /Home as drives from E:, each read only or read and write, and starts Windows with Kosmos.

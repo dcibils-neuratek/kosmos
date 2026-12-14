@@ -3936,10 +3936,9 @@ end
 --
 -- What became of a drag that left this window.
 --
--- The destination did the moving and this is the only way to hear about
--- it: the files are gone from here and nothing else would say so. A window
--- that showed a file it no longer has is a file manager that lies, and it
--- lies until you happen to press Refresh.
+-- The folder is shown again, since the window that took them may have
+-- moved them away, and the status says they were dropped: Mail attaches
+-- them, Paint opens them and Windows copies them, which moves nothing.
 --
 function win:on_dropped(ok, count, err)
   fv.dragged = nil
@@ -3955,9 +3954,9 @@ function win:on_dropped(ok, count, err)
 
   if ok and count > 0 then
     show(where)
-    status.text = ("moved %d item%s"):format(count, count == 1 and "" or "s")
+    status.text = ("dropped %d item%s"):format(count, count == 1 and "" or "s")
   elseif ok then
-    status.text = "nothing moved"
+    status.text = "nothing dropped"
   else
     -- Refreshed even so. A drop that moved four of six and then failed has
     -- still changed this directory.

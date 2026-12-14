@@ -14140,7 +14140,7 @@ hook-up lands:
 - **Removing a Windows program** (W4): the mockup's Programs… has Open
   only, and says Remove runs the program's own uninstaller. Offer it, by
   `wine uninstaller --remove` on the entry whose name matches.
-- **Any file dropped on Windows - AGREED 14 December 2026** (Diego: "Can I
+- **Any file dropped on Windows - AGREED and BUILT 14 December 2026** (0.12.378) (Diego: "Can I
   drag and drop files from kosmos into windows?", then "I think option 1 is
   fine for now"): a file that is not a program, dropped on the window, is
   copied into Downloads - Windows' `D:` - with a banner naming where it

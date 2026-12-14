@@ -100,7 +100,7 @@ do
 end
 
 local win = ui.window{ title = "Android on Kosmos", w = W, h = H, x = 80, y = 60,
-                       direct = true, header = true, resizable = true }
+                       direct = true, header = true, resizable = true, drops = true }
 
 if not win or not win:surface() then
   print("android: no window")
