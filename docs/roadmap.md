@@ -14128,6 +14128,22 @@ hook-up lands:
   `kosmos-size.exe` run on each change may do it, if Wine takes a size
   outside its list of modes. Building it needs clang's Windows target and
   lld, which this Mac does not have yet.
+- **A Windows installer's button ignored the pointer** (W4, 14 December):
+  7-Zip's installer, under Wine on the M700, took no click on Install,
+  twice; Return pressed it, and the Start menu and Programs took clicks
+  the same minute. Find whether the click reached Wine's window, or
+  reached it before the dialog had the focus.
+- **A Windows program's folder in Programs…** (W4): the mockup shows
+  where each is installed. Wine's menu builder writes no `Path=` for a
+  shortcut it is asked about with `-w`, so the line is empty; read the
+  working folder from the `.lnk` itself.
+- **Removing a Windows program** (W4): the mockup's Programs… has Open
+  only, and says Remove runs the program's own uninstaller. Offer it, by
+  `wine uninstaller --remove` on the entry whose name matches.
+- **`x86-film-load` runs dry once under a loaded Mac** (14 December): its
+  input ran dry once in 4 s, three runs in a row, on 0.12.376's tree and
+  on 0.12.375's, which had passed the same morning; the Mac's load was
+  near 5. Find what else held the cores before calling it the suite.
 - **The wheel in Android's window moved nothing** (0.12.373, 13 December):
   `run_android_window.py`'s three notches scrolled Settings 0 pixels,
   44 of 45 otherwise. 0.12.359 measured 182. Find whether the notches

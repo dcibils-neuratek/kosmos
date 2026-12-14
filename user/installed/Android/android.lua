@@ -293,7 +293,6 @@ end
 --------------------------------------------------------------------------
 
 local sheet, confirm, settings = nil, nil, nil
-local ROW, ICON = 52, 32
 
 local function open_apps()
   sheet = { apps = android.apps(), top = 0, busy = {}, pictures = {} }
@@ -322,11 +321,6 @@ local function picture_of(app)
   return p or nil
 end
 
--- How many rows fit the window.
-local function rows_shown()
-  return math.max(1, math.min(#sheet.apps, (H - L.head - 200) // ROW))
-end
-
 local draw_confirm, draw_settings, draw_setup
 
 function draw_sheet(s)
@@ -335,72 +329,35 @@ function draw_sheet(s)
   if choosing then return draw_setup(s) end
   if not sheet then return end
 
-  local theme = ui.theme
-  local list, shown = sheet.apps, rows_shown()
-  local cw = math.min(620, W - 40)
-  local ch = 72 + math.max(1, shown) * ROW + 64
-  local cx, cy = (W - cw) // 2, L.head + 20
-  local total = 0
+  local list, rows, total = sheet.apps, {}, 0
 
-  for _, app in ipairs(list) do total = total + app.size end
-
-  s:fill_round(0, L.head, W, H - L.head, (0x48 << 24) | (theme.text & 0xffffff), 1)
-  s:fill_round(cx, cy, cw, ch, theme.window, theme.radius.window)
-  s:frame_round(cx, cy, cw, ch, theme.line_soft, theme.radius.window)
-  s:text(cx + 22, cy + 16, "Applications", theme.text, nil, "title")
-  s:text(cx + 22, cy + 42, #list == 0 and "Android has not listed its applications yet"
-         or ("%d installed · %s"):format(#list, files.size(total)), theme.text_dim, nil, "ui")
-
-  sheet.rows = {}
-
-  for i = sheet.top + 1, math.min(#list, sheet.top + shown) do
-    local app = list[i]
-    local y = cy + 72 + (i - sheet.top - 1) * ROW
-    local p = picture_of(app)
+  for _, app in ipairs(list) do
     local busy = sheet.busy[app.package]
-    local b = { x = 0, y = y + (ROW - 28) // 2, h = 28,
-                text = busy and "Removing..." or (app.removable and "Remove" or "Open"),
-                disabled = busy ~= nil }
 
-    s:fill(cx + 22, y, cw - 44, 1, theme.line_soft)
-
-    if p then
-      local pw, ph = p:size()
-
-      s:stretch(p, 0, 0, pw, ph, cx + 22, y + (ROW - ICON) // 2, ICON, ICON, 255, true)
-    end
-
-    s:text(cx + 66, y + 8, ui.fitted(app.name, cw - 360, "label"), theme.text, nil, "label")
-    s:text(cx + 66, y + 28, ui.fitted(app.package, cw - 360, "ui"), theme.text_dim, nil, "ui")
-
-    b.w = pk.button_width(b.text)
-    b.x = cx + cw - 22 - b.w
-    s:text(b.x - 16 - 76 - gfx.measure(app.version), y + 18, app.version, theme.text_dim, nil, "ui")
-
-    local size = app.size > 0 and files.size(app.size) or ""
-
-    s:text(b.x - 16 - gfx.measure(size), y + 18, size, theme.text_dim, nil, "ui")
-    pk.button(s, b)
-    sheet.rows[#sheet.rows + 1] = { app = app, b = b }
-
-    if TELL and sheet.told ~= sheet.top then
-      tell(("row %s %s at %d,%d"):format(app.package, b.text, win.origin_x + b.x + b.w // 2,
-                                         win.origin_y + b.y + b.h // 2))
-    end
+    total = total + app.size
+    rows[#rows + 1] = { picture = picture_of(app), name = app.name, sub = app.package,
+                        version = app.version, size = app.size > 0 and files.size(app.size) or "",
+                        app = app,
+                        button = { text = busy and "Removing..." or (app.removable and "Remove" or "Open"),
+                                   disabled = busy ~= nil } }
   end
 
-  local done = { text = "Done", go = true, y = cy + ch - 46, h = 30 }
-
-  done.w = pk.button_width(done.text)
-  done.x = cx + cw - 22 - done.w
-  s:fill(cx, cy + ch - 62, cw, 1, theme.line_soft)
-  pk.button(s, done)
-  sheet.done = done
+  sheet.list = { title = "Applications", top = sheet.top, rows = rows,
+                 sub = #list == 0 and "Android has not listed its applications yet"
+                       or ("%d installed · %s"):format(#list, files.size(total)) }
+  pk.list(s, W, H, L.head, sheet.list)
+  sheet.done = sheet.list.done
 
   if TELL and sheet.told ~= sheet.top then
     sheet.told = sheet.top
-    tell(("sheet %d applications; Done at %d,%d"):format(#list, win.origin_x + done.x + done.w // 2,
-                                                         win.origin_y + done.y + done.h // 2))
+    for i = sheet.top + 1, math.min(#rows, sheet.top + sheet.list.shown) do
+      local b = rows[i].button
+
+      tell(("row %s %s at %d,%d"):format(rows[i].app.package, b.text, win.origin_x + b.x + b.w // 2,
+                                         win.origin_y + b.y + b.h // 2))
+    end
+    tell(("sheet %d applications; Done at %d,%d"):format(#list, win.origin_x + sheet.done.x + sheet.done.w // 2,
+                                                         win.origin_y + sheet.done.y + sheet.done.h // 2))
   end
 end
 
@@ -432,7 +389,9 @@ local function sheet_event(ev)
   if ev.type == "rawkey" and ev.code == KEY_ESC and ev.down then
     close_apps()
   elseif ev.type == "wheel" then
-    sheet.top = math.max(0, math.min(#sheet.apps - rows_shown(), sheet.top - (ev.n or 0)))
+    local shown = sheet.list and sheet.list.shown or 1
+
+    sheet.top = math.max(0, math.min(#sheet.apps - shown, sheet.top - (ev.n or 0)))
     draw_all()
   elseif ev.type == "mouse" and ev.action == "press" and not ev.menu then
     if sheet.done and pk.inside(sheet.done, ev.x, ev.y) then
@@ -440,8 +399,12 @@ local function sheet_event(ev)
       return
     end
 
-    for _, row in ipairs(sheet.rows or {}) do
-      if not row.b.disabled and pk.inside(row.b, ev.x, ev.y) then
+    local rows = sheet.list and sheet.list.rows or {}
+
+    for i = sheet.top + 1, math.min(#rows, sheet.top + sheet.list.shown) do
+      local row = rows[i]
+
+      if not row.button.disabled and pk.inside(row.button, ev.x, ev.y) then
         if row.app.removable then
           sheet.busy[row.app.package] = android.remove(row.app.package)
           tell("removing " .. row.app.package)

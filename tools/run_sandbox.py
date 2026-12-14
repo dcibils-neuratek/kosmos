@@ -314,6 +314,16 @@ def main():
         check("\nshort\n" in said and "alpine" not in said.split("cat /Home/Projects/site/out.txt")[-1],
               "a file rewritten shorter in a shared folder kept its old tail: %r" % said[-300:])
 
+        # **Renamed over a file that is there** (`testing.md` 18.1274): as
+        # an editor saves, and as Windows' agent puts its list in place. The
+        # disk refuses a rename onto a name that exists; the guest is owed
+        # POSIX's replace.
+        do("sandbox run alpine --share /Home/Projects/site:/work -- "
+           "echo replaced > /work/n.tmp && mv /work/n.tmp /work/out.txt && echo moved",
+           "the sandbox is gone", 240)
+        said = do("cat /Home/Projects/site/out.txt", "\nkosmos> ", 120)
+        check("\nreplaced\n" in said, "a rename over a file in a shared folder did not replace it: %r" % said[-300:])
+
         # **A disk of its own** (`docs/linux.md` L1): made by `sandbox disk
         # new`, zeroes; the guest writing its first sector and one far into
         # it as /dev/vda; a second sandbox reading both back; the bytes in

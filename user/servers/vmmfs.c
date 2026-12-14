@@ -720,6 +720,32 @@ static long fuse(struct share *s, uint32_t op, uint64_t nodeid, const uint8_t *i
             return err;
         }
 
+        if (diskask(&disk, DISK_OP_RENAME, path, 0, 0, 0, -1, path2, (uint32_t)strlen(path2)) == DISK_OK) {
+            return 0;
+        }
+
+        /*
+         * The disk refuses a rename over a name that exists; POSIX replaces
+         * it, and editors save that way. So the old one is deleted and the
+         * rename tried again, unless RENAME_NOREPLACE was asked for or the
+         * source is not there.
+         */
+        if (diskask(&disk, DISK_OP_GETATTR, path, 0, 0, 0, -1, NULL, 0) != DISK_OK) {
+            return -E_NOENT;
+        }
+
+        if (diskask(&disk, DISK_OP_GETATTR, path2, 0, 0, 0, -1, NULL, 0) != DISK_OK) {
+            return -E_IO;
+        }
+
+        if (op == FUSE_RENAME2 && (get_le32(in + 8) & 1u) != 0) {
+            return -E_EXIST;
+        }
+
+        if (diskask(&disk, DISK_OP_DELETE, path2, 0, 0, 0, -1, NULL, 0) != DISK_OK) {
+            return -E_NOTEMPTY;
+        }
+
         return diskask(&disk, DISK_OP_RENAME, path, 0, 0, 0, -1, path2, (uint32_t)strlen(path2)) == DISK_OK ? 0 : -E_IO;
     }
 

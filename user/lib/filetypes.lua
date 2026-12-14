@@ -403,8 +403,7 @@ filetypes.GROUPS = {
   { "Sound and film", { "mp3", "flac", "m4a", "wav", "aif", "aiff", "ogg", "oga", "opus",
                        "mp4", "m4v", "mov", "webm", "mkv" } },
   { "Games", { "wad", "sfc", "smc" } },
-  { "Kosmos", { "zip", "launcher", "favorite", "automation", "package", "apk" } },
-  { "Windows", { "exe", "msi" } },
+  { "Kosmos", { "zip", "launcher", "favorite", "automation", "package", "apk", "exe", "msi" } },
 }
 
 -- The second spelling of a type, and the first it shares a row with.

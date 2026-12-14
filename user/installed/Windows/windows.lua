@@ -14,6 +14,7 @@
 --
 --   windows                 Wine's desktop, 1024 by 768
 --   windows PATH.exe        asks whether to run that program (or .msi)
+--   windows --open ID       opens an installed program, as its launcher does
 --   windows 1280x800        at that size (a width a multiple of 16)
 --   windows --memory MB     with that much memory (2048)
 --   windows --processors N  with that many processors (4)
@@ -54,6 +55,10 @@ local PACKAGES = "alpine-base eudev seatd cage wlr-randr dbus mesa-dri-gallium "
 local REPO = "http://dl-cdn.alpinelinux.org/alpine/v3.24"
 local DISK = wine.DISK
 local KEY_ESC = 1
+local HZ = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+
+-- An installed program to open, as its launcher asks.
+local OPEN = ARGS:match("%-%-open%s+(%S+)")
 
 -- A program handed to it, as Tracker hands a file it opens.
 local PROGRAM = ARGS:match('^%s*"([^"]+%.[EeMm][XxSs][EeIi])"') or ARGS:match("^%s*(%S+%.[EeMm][XxSs][EeIi])")
@@ -83,6 +88,7 @@ do
     if w.title == "Windows" and w.handle
        and not tostring(w.program or ""):find("launchfail", 1, true) then
       if PROGRAM then wine.hand_over(PROGRAM) end
+      if OPEN then wine.open(OPEN) end
       fs.send("/Running/wm", { type = "raise", window = w.handle })
       tell("already open; brought forward")
       return
@@ -123,7 +129,10 @@ local life = sandboxsetup.new{
   end,
 }
 
--- The dots, at the header's right, left of the three (`hig.md` 4).
+-- The header's tools: Run Program…, Programs… and the dots, at its right,
+-- left of the three (`hig.md` 4).
+local runtool = { icon = "run", w = 26, h = 26 }
+local programstool = { icon = "all", w = 26, h = 26 }
 local dots = { icon = "more", w = 26, h = 26 }
 
 --
@@ -241,18 +250,122 @@ local function choose_program()
   if chooser then chooser:run() end
 end
 
+--
+-- **Programs…** (`docs/windows.html`): everything installed, each with its
+-- icon from Windows and its folder; Open brings it up in the window.
+-- Windows' picture waits behind it, dimmed.
+--
+local shelf = nil
+
+local function open_programs()
+  shelf = { programs = wine.programs() or {}, top = 0, pictures = {} }
+  draw_all()
+end
+
+local function close_programs()
+  shelf = nil
+  screen:redraw()
+  draw_all()
+end
+
+-- A program's icon, read once.
+local function picture_of(p)
+  local got = shelf.pictures[p.id]
+
+  if got == nil then
+    local bytes = p.icon and fs.read(p.icon)
+    local ok, made = false, nil
+
+    if type(bytes) == "string" then ok, made = pcall(gfx.png, bytes) end
+    got = ok and made or false
+    shelf.pictures[p.id] = got
+  end
+
+  return got or nil
+end
+
+local function draw_programs(s)
+  local rows = {}
+
+  for _, p in ipairs(shelf.programs) do
+    rows[#rows + 1] = { picture = picture_of(p), name = p.name, sub = p.folder, program = p,
+                        button = { text = "Open", disabled = not life.id } }
+  end
+
+  shelf.sheet = { title = "Programs", top = shelf.top, rows = rows,
+                 sub = #rows == 0 and "Nothing installed yet. An installer run from Downloads adds its programs here."
+                       or (#rows == 1 and "1 installed" or ("%d installed"):format(#rows)) }
+  pk.list(s, W, H, L.head, shelf.sheet)
+
+  if TELL and shelf.told ~= shelf.top then
+    shelf.told = shelf.top
+    for i = shelf.top + 1, math.min(#rows, shelf.top + shelf.sheet.shown) do
+      local b = rows[i].button
+
+      tell(("row %s Open at %d,%d"):format(rows[i].program.id, win.origin_x + b.x + b.w // 2,
+                                          win.origin_y + b.y + b.h // 2))
+    end
+    local done = shelf.sheet.done
+
+    tell(("programs %d; Done at %d,%d"):format(#rows, win.origin_x + done.x + done.w // 2,
+                                              win.origin_y + done.y + done.h // 2))
+  end
+end
+
+-- Opens the program `id` once Windows runs.
+local opening = {}
+
+local function open_program(id)
+  if not life.id or state ~= "Running" then
+    opening[#opening + 1] = id
+    return
+  end
+
+  local n, why = wine.open(id)
+
+  tell(n and ("asked to open " .. id) or ("could not ask: " .. tostring(why)))
+end
+
+-- An event while Programs… is open: it takes them all. Escape and Done put
+-- it away, and the wheel scrolls its rows.
+local function programs_event(ev)
+  local sh = shelf.sheet
+
+  if ev.type == "rawkey" and ev.code == KEY_ESC and ev.down then
+    close_programs()
+  elseif ev.type == "wheel" and sh then
+    shelf.top = math.max(0, math.min(#sh.rows - sh.shown, shelf.top - (ev.n or 0)))
+    draw_all()
+  elseif ev.type == "mouse" and ev.action == "press" and not ev.menu and sh then
+    if pk.inside(sh.done, ev.x, ev.y) then return close_programs() end
+
+    for i = shelf.top + 1, math.min(#sh.rows, shelf.top + sh.shown) do
+      local row = sh.rows[i]
+
+      if not row.button.disabled and pk.inside(row.button, ev.x, ev.y) then
+        open_program(row.program.id)
+        return close_programs()
+      end
+    end
+  end
+end
+
 function draw_all()
   local surface = win:surface()
   local three = (win.lights and win.lights.w) or 68
 
   dots.x, dots.y = W - L.lights_in - three - L.head_edge - 26, (L.head - 1 - 26) // 2
-  pk.header(surface, 0, 0, W, "Windows", state, dots.x - 8)
+  programstool.x, programstool.y = dots.x - 8 - 26, dots.y
+  runtool.x, runtool.y = programstool.x - 4 - 26, dots.y
+  pk.header(surface, 0, 0, W, "Windows", state, runtool.x - 8)
+  pk.iconbutton(surface, runtool)
+  pk.iconbutton(surface, programstool)
   pk.iconbutton(surface, dots)
   surface:fill(0, L.head, W, H - L.head, 0xff101114)
   screen:blit(surface)
 
   if life:setting_up() then life:panel(surface, 0, L.head, W, H - L.head) end
-  if confirm then draw_confirm(surface) end
+  if confirm then draw_confirm(surface) elseif shelf then draw_programs(surface) end
 
   return win:commit{ x = 0, y = 0, w = W, h = H }
 end
@@ -263,11 +376,12 @@ function say(text)
   state = text
   tell(text)
 
-  if text == "Running" and #waiting > 0 then
-    local list = waiting
+  if text == "Running" then
+    local paths, ids = waiting, opening
 
-    waiting = {}
-    for _, path in ipairs(list) do run(path) end
+    waiting, opening = {}, {}
+    for _, path in ipairs(paths) do run(path) end
+    for _, id in ipairs(ids) do open_program(id) end
   end
 
   screen:redraw()
@@ -288,7 +402,8 @@ local function dots_menu()
           say("Starting...")
         end
       end },
-    { text = "Run Program…", on_choose = choose_program },
+    { text = "Run Program…", line = "run", on_choose = choose_program },
+    { text = "Programs…", line = "all", on_choose = open_programs },
     { heading = true, text = "Files" },
     { text = "Show Downloads", on_choose = function()
       fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/tracker.lua",
@@ -307,7 +422,11 @@ do
 
   if began then say(began == "run" and "Starting..." or "Setting up Windows") end
   if PROGRAM then offer(PROGRAM) end
+  if OPEN then open_program(OPEN) end
 end
+
+local PROGRAM_FILE = FOLDER .. "/windows.lua"
+local looked, handed_at = 0, 0
 
 wmproto.track(win.handle, true)
 
@@ -325,6 +444,8 @@ while win.running do
       -- a menu's own
     elseif confirm and ev.type ~= "close" and ev.type ~= "resize" and ev.type ~= "drop" then
       confirm_event(ev)
+    elseif shelf and ev.type ~= "close" and ev.type ~= "resize" and ev.type ~= "drop" then
+      programs_event(ev)
     elseif ev.type == "close" then
       win:close()
     elseif ev.type == "resize" and ev.w and ev.h then
@@ -333,6 +454,10 @@ while win.running do
       draw_all()
     elseif ev.type == "mouse" and not ev.menu and ev.action == "press" and pk.inside(dots, ev.x, ev.y) then
       dots_menu()
+    elseif ev.type == "mouse" and not ev.menu and ev.action == "press" and pk.inside(runtool, ev.x, ev.y) then
+      choose_program()
+    elseif ev.type == "mouse" and not ev.menu and ev.action == "press" and pk.inside(programstool, ev.x, ev.y) then
+      open_programs()
     elseif ev.type == "mouse" and not ev.menu and ev.action == "press" and ev.y < L.head then
       win:take_hold(ev.x, ev.y)
     elseif ev.type == "drop" then
@@ -350,8 +475,16 @@ while win.running do
     end
   end
 
-  -- Programs a second copy of the window handed over.
-  for _, path in ipairs(wine.handed()) do offer(path) end
+  -- Programs a second copy of the window handed over, once a second, and
+  -- the launchers kept to what is installed, every ten.
+  if sys.ticks() - handed_at > HZ then
+    handed_at = sys.ticks()
+    for _, path in ipairs(wine.handed()) do offer(path) end
+  end
+  if state == "Running" and sys.ticks() - looked > 10 * HZ then
+    looked = sys.ticks()
+    for _, line in ipairs(wine.launchers(PROGRAM_FILE) or {}) do tell("launcher " .. line) end
+  end
 end
 
 life:stop()

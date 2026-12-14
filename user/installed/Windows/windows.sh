@@ -33,14 +33,58 @@ mode() {
     echo 1024x768
 }
 
+# The programs installed (docs/windows.md W4): every shortcut in Windows'
+# Start menu but uninstallers, with the folder and the icon Wine's menu
+# builder takes out of it, asked of it once per shortcut. They are written
+# to the control folder only when the menu changed: programs.txt, a line
+# each of an ID, a name, the shortcut's path and the program's folder
+# between tabs, put in place whole, and each icon as programs/ID.png.
+APPS=/root/.local/share/applications/wine/Programs
+ICONS=/root/.local/share/icons/hicolor
+MENUS="$WINEPREFIX/drive_c/ProgramData/Microsoft/Windows/Start Menu/Programs
+$WINEPREFIX/drive_c/users/root/AppData/Roaming/Microsoft/Windows/Start Menu/Programs"
+listed=
+programs() {
+    out=/kosmos/control/programs
+    now=$(echo "$MENUS" | while IFS= read -r m; do ls -lR "$m" 2>/dev/null; done | md5sum)
+    [ "$now" = "$listed" ] && return
+    listed=$now
+    mkdir -p "$out"
+    echo "$MENUS" | while IFS= read -r m; do
+        find "$m" -name '*.lnk' 2>/dev/null | while IFS= read -r lnk; do
+            rel=${lnk#$m/}
+            name=$(basename "$rel" .lnk)
+            case "$name" in Uninstall*) continue ;; esac
+            desktop="$APPS/${rel%.lnk}.desktop"
+            [ -f "$desktop" ] || wine winemenubuilder -w "$(winepath -w "$lnk")" >/dev/null 2>&1
+            id=$(echo "${rel%.lnk}" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9' '-' | sed 's/^-//; s/-$//')
+            dir=$(sed -n 's/^Path=//p' "$desktop" 2>/dev/null | head -n 1)
+            printf '%s\t%s\t%s\t%s\n' "$id" "$name" "$lnk" "$dir"
+            icon=$(sed -n 's/^Icon=//p' "$desktop" 2>/dev/null | head -n 1)
+            for size in 48x48 256x256 64x64 32x32; do
+                [ -n "$icon" ] && [ -f "$ICONS/$size/apps/$icon.png" ] &&
+                    cp "$ICONS/$size/apps/$icon.png" "$out/$id.png" && break
+            done
+        done
+    done > "$out.tmp" || return
+    # The shared folder refuses a rename over a file, so the old list goes
+    # first; while it is missing the window keeps the launchers it has.
+    rm -f "$out.txt" && mv "$out.tmp" "$out.txt"
+    say "programs listed"
+}
+
 # The agent (docs/windows.md 2.4): each request the window leaves in the
 # control folder, a line in a .req file, done and answered beside it in a
-# .ans file. "run PATH" starts a program, or an installer by msiexec.
+# .ans file. "run PATH" starts a program, or an installer by msiexec;
+# "open ID" a program listed in the control folder.
 # Copies the window made more than a day ago are taken away first.
 agent() {
     c=/kosmos/control
     find "$c" -maxdepth 1 -type f -name '*-*.*' ! -name '*.req' ! -name '*.ans' -mtime +1 -delete 2>/dev/null
+    i=0
     while sleep 1; do
+        i=$((i + 1))
+        [ $((i % 5)) = 1 ] && programs
         for req in "$c"/*.req; do
             [ -e "$req" ] || continue
             n=${req%.req}
@@ -58,6 +102,15 @@ agent() {
                         esac
                         say "running $path"
                         answer=ok
+                    fi ;;
+                "open "*)
+                    lnk=$(awk -F '\t' -v id="${line#open }" '$1 == id { print $3 }' "$c/programs.txt" 2>/dev/null)
+                    if [ -f "$lnk" ]; then
+                        wine start /unix "$lnk" >/dev/null 2>&1 &
+                        say "opening $lnk"
+                        answer=ok
+                    else
+                        answer="failed: ${line#open } is not installed"
                     fi ;;
                 *) answer="failed: not understood: $line" ;;
             esac

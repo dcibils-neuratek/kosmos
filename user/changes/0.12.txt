@@ -1,3 +1,9 @@
+0.12.376  14 December 2026
+Windows: installed programs with their own icons
+    A program installed in Windows now shows in Programs, with the icon Windows takes out of it, and gets a launcher in the Deskbar's menu and the launcher pad. Opening the launcher starts Windows if it is stopped and opens the program in its window. 7-Zip installs and opens this way.
+Sandboxes: saving over a file in a shared folder
+    A Linux or Windows program in a sandbox that saves by writing a new file and renaming it over the old one, as editors do, now replaces the old file. It used to fail.
+
 0.12.375  14 December 2026
 Windows: open a Windows program from Tracker
     Double-click a .exe or .msi in Tracker, drop it on the Windows window or choose Run Program, and Windows asks first: the program's name, maker, version and size, and whether this machine can run it. PuTTY runs this way.

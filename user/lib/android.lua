@@ -22,6 +22,7 @@ local zip = use("/Kosmos/Libraries/zip.lua")
 local apk = use("/Kosmos/Libraries/apk.lua")
 local sandboxes = use("/Kosmos/Libraries/sandboxes.lua")
 local guestcontrol = use("/Kosmos/Libraries/guestcontrol.lua")
+local launcherfolder = use("/Kosmos/Libraries/launcherfolder.lua")
 
 local android = {}
 
@@ -176,72 +177,17 @@ end
 
 -- Android's icon at `from`, at 64 by 64, written to `to`. Returns true if
 -- it was written.
-local function icon64(from, to)
-  local ok, p = pcall(gfx.png, fs.read(from) or "")
-
-  if not ok or not p then return false end
-
-  local pw, ph = p:size()
-  local out = gfx.surface{ w = 64, h = 64 }
-
-  out:fill(0, 0, 64, 64, 0)
-  out:stretch(p, 0, 0, pw, ph, 0, 0, 64, 64, 255, true)
-  return fs.write(to, gfx.encode_png(out, { alpha = true })) == true
-end
-
-local last
-
 -- Keeps `/Home/Deskbar/Android` to one launcher per application, each
 -- starting `program --open PACKAGE` with the application's own icon.
--- Returns what changed, as lines such as "wrote org.fossify.notes" and
--- "removed org.fossify.notes", or nil when nothing did.
+-- Returns what changed, or nil when nothing did.
 function android.launchers(program)
-  local apps = android.apps()
-  local said = {}
+  local apps = {}
 
-  for _, app in ipairs(apps) do said[#said + 1] = app.package .. "=" .. app.name end
-  said = table.concat(said, "\n")
-  if said == last then return nil end
-  last = said
-
-  files.make_folder(android.LAUNCHERS)
-  files.make_folder(android.ICONS)
-
-  local wanted, changed = {}, {}
-
-  for _, app in ipairs(apps) do
-    local name = app.name:gsub("[/%c]", " ")
-    local path = android.LAUNCHERS .. "/" .. name
-    local icon = android.ICONS .. "/" .. app.package
-
-    wanted[name] = true
-    if app.icon and not fs.getattr(icon .. ".png") then icon64(app.icon, icon .. ".png") end
-
-    local args = "--open " .. app.package
-    local had = fs.getattr(path)
-
-    if not (had and had.kind == "launcher" and had.args == args) then
-      if not had then fs.write(path, "") end
-      fs.setattr(path, { kind = "launcher", type = "launcher", program = program, args = args,
-                         icon = fs.getattr(icon .. ".png") and icon or nil, title = app.name })
-      changed[#changed + 1] = "wrote " .. app.package
-    end
+  for _, app in ipairs(android.apps()) do
+    apps[#apps + 1] = { id = app.package, name = app.name, icon = app.icon }
   end
 
-  for _, name in ipairs(fs.list(android.LAUNCHERS) or {}) do
-    local attrs = fs.getattr(android.LAUNCHERS .. "/" .. name)
-
-    local package = attrs and tostring(attrs.args or ""):match("^%-%-open (%S+)")
-
-    if not wanted[name] and package then
-      fs.send(android.LAUNCHERS .. "/" .. name, { type = "delete" })
-      changed[#changed + 1] = "removed " .. package
-    end
-  end
-
-  if #changed == 0 then return nil end
-  fs.write("/Running/Deskbar/menu", "reload")
-  return changed
+  return launcherfolder.keep(android.LAUNCHERS, android.ICONS, program, apps)
 end
 
 return android

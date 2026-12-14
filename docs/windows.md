@@ -125,7 +125,8 @@ exists; making `C:` on the first run takes about half a minute.
    running it. **Built in 0.12.375** (`testing.md` 18.1273), the sheet as
    `pk.sheet`, shared with Android.
 4. **W4 - installed programs.** Programs…, icons from Windows' Start menu,
-   a launcher each in `/Home/Deskbar/Windows`.
+   a launcher each in `/Home/Deskbar/Windows`. **Built in 0.12.376** (`testing.md` 18.1274),
+   on `launcherfolder.lua` and `pk.list`, shared with Android.
 5. **W5 - a package, and its settings.** `tools/packages.py`, Windows
    Settings: memory, processors, folders, start with Kosmos.
 

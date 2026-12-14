@@ -8,16 +8,24 @@
 --   wine.peek(path)                { name, arch, version, company, size, runs, installer }
 --   wine.hand_over(path)           to the window already open, which asks first
 --   wine.handed()                  the paths handed over since last asked
+--   wine.programs()                { { id, name, folder, icon }, ... }, or nil
+--   wine.open(id)                  an installed program opened
+--   wine.launchers(program)        a launcher per program, kept in step
 
 local files = use("/Kosmos/Libraries/files.lua")
 local sandboxes = use("/Kosmos/Libraries/sandboxes.lua")
 local guestcontrol = use("/Kosmos/Libraries/guestcontrol.lua")
 local pe = use("/Kosmos/Libraries/pe.lua")
+local launcherfolder = use("/Kosmos/Libraries/launcherfolder.lua")
 
 local wine = {}
 
 wine.DISK = sandboxes.disk_path("windows")
 wine.CONTROL = files.parent(wine.DISK) .. "/Windows"
+
+-- Where each program's launcher is, and its icon at 64.
+wine.LAUNCHERS = "/Home/Deskbar/Windows"
+wine.ICONS = wine.CONTROL .. "/icons"
 
 local control = guestcontrol.new(wine.CONTROL)
 local DOWNLOADS = "/Home/Downloads/"
@@ -64,6 +72,50 @@ function wine.peek(path)
   p.name = p.name or name
   p.runs = pe.runs_on(p.arch, cpu) and not p.dll
   return p
+end
+
+-- The programs installed, as the agent last listed them from Windows'
+-- Start menu: each `{ id, name, folder, icon }`, `folder` where it is
+-- installed, as Windows names it (C:\Program Files\...), and `icon` a
+-- PNG's path or nil, sorted by name. Nil when Windows has not listed them
+-- yet.
+function wine.programs()
+  local text = fs.read(wine.CONTROL .. "/programs.txt")
+
+  if type(text) ~= "string" then return nil end
+
+  local out = {}
+
+  for line in text:gmatch("[^\n]+") do
+    local id, name, _, dir = line:match("^([^\t]+)\t([^\t]*)\t([^\t]*)\t?(.*)$")
+
+    if id then
+      local icon = wine.CONTROL .. "/programs/" .. id .. ".png"
+      local letter, rest = dir:match("dosdevices/(%a):(.*)$")
+
+      if not letter then rest = dir:match("/drive_c(.*)$") letter = rest and "c" end
+      out[#out + 1] = { id = id, name = name ~= "" and name or id,
+                        folder = letter and (letter:upper() .. ":" .. (rest ~= "" and rest or "/")):gsub("/", "\\") or "",
+                        icon = fs.getattr(icon) and icon or nil }
+    end
+  end
+
+  table.sort(out, function(a, b) return a.name:lower() < b.name:lower() end)
+  return out
+end
+
+-- Opens the installed program `id`. Returns the request's name, or nil and
+-- why.
+function wine.open(id) return control:request("open " .. id) end
+
+-- Keeps `/Home/Deskbar/Windows` to one launcher per program, each starting
+-- `program --open ID`. Returns what changed, or nil when nothing did, or
+-- when Windows has not listed its programs yet.
+function wine.launchers(program)
+  local programs = wine.programs()
+
+  if not programs then return nil end
+  return launcherfolder.keep(wine.LAUNCHERS, wine.ICONS, program, programs)
 end
 
 return wine

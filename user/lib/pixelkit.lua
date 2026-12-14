@@ -247,6 +247,68 @@ function pixelkit.new(ui)
   end
 
   --
+  -- **A list on a sheet**: a title and a dim line, a row each with a picture
+  -- at 32, a name, a dim line under it, a version, a size and a button, and
+  -- Done at the foot. `sh.top` is the first row shown; as many rows as fit
+  -- under `h` are drawn. Each row's button and Done get their places, and
+  -- `sh.shown` says how many rows fit, for the wheel.
+  --
+  --   pk.list(s, W, H, L.head, { title = "Programs", sub = "2 installed",
+  --           top = 0, rows = { { picture = p, name = "7-Zip", sub = "C:\\...",
+  --           version = "24.09", size = "5.6 MB", button = { text = "Open" } } } })
+  --
+  local LIST_ROW, LIST_ICON = 52, 32
+
+  function pk.list(s, w, h, top, sh)
+    local rows = sh.rows
+    local shown = math.max(1, math.min(#rows, (h - top - 200) // LIST_ROW))
+    local cw = math.min(620, w - 40)
+    local ch = 72 + shown * LIST_ROW + 64
+    local cx, cy = (w - cw) // 2, top + 20
+
+    sh.shown = shown
+    s:fill_round(0, top, w, h - top, (0x48 << 24) | (theme.text & 0xffffff), 1)
+    s:fill_round(cx, cy, cw, ch, theme.window, theme.radius.window)
+    s:frame_round(cx, cy, cw, ch, theme.line_soft, theme.radius.window)
+    s:text(cx + 22, cy + 16, sh.title, theme.text, nil, "title")
+    s:text(cx + 22, cy + 42, ui.fitted(sh.sub or "", cw - 44, "ui"), theme.text_dim, nil, "ui")
+
+    for i = sh.top + 1, math.min(#rows, sh.top + shown) do
+      local row = rows[i]
+      local y = cy + 72 + (i - sh.top - 1) * LIST_ROW
+      local b = row.button
+
+      s:fill(cx + 22, y, cw - 44, 1, theme.line_soft)
+
+      if row.picture then
+        local pw, ph = row.picture:size()
+
+        s:stretch(row.picture, 0, 0, pw, ph, cx + 22, y + (LIST_ROW - LIST_ICON) // 2, LIST_ICON, LIST_ICON, 255, true)
+      end
+
+      s:text(cx + 66, y + 8, ui.fitted(row.name, cw - 360, "label"), theme.text, nil, "label")
+      s:text(cx + 66, y + 28, ui.fitted(row.sub or "", cw - 360, "ui"), theme.text_dim, nil, "ui")
+
+      b.w, b.h, b.y = pk.button_width(b.text), 28, y + (LIST_ROW - 28) // 2
+      b.x = cx + cw - 22 - b.w
+
+      local version, size = row.version or "", row.size or ""
+
+      s:text(b.x - 16 - 76 - gfx.measure(version), y + 18, version, theme.text_dim, nil, "ui")
+      s:text(b.x - 16 - gfx.measure(size), y + 18, size, theme.text_dim, nil, "ui")
+      pk.button(s, b)
+    end
+
+    local done = { text = "Done", go = true, y = cy + ch - 46, h = 30 }
+
+    done.w = pk.button_width(done.text)
+    done.x = cx + cw - 22 - done.w
+    s:fill(cx, cy + ch - 62, cw, 1, theme.line_soft)
+    pk.button(s, done)
+    sh.done = done
+  end
+
+  --
   -- **A field's box**: the button's well and rule, the ring when it has the
   -- keyboard. The words are the caller's, because what of them shows - a
   -- URL scrolled to its caret - is the caller's to decide.

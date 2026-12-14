@@ -51525,3 +51525,44 @@ changes check failing on two headlines 0.12.374 wrote without saying what
 they were about, fixed here. `x86-usb-3` failed once and passed again
 (roadmap).
 
+## 18.1274 Windows' installed programs, W4 (0.12.376)
+
+`windows.sh`'s agent lists every shortcut in Windows' Start menu but
+uninstallers, asks Wine's menu builder (`winemenubuilder -w`) for each
+new one, and copies the icon it takes out of the program; the list is
+`programs.txt` in the control folder, a line each of an ID, a name, the
+shortcut and the program's folder, and `open ID` starts one.
+`wine.programs()` reads it, held by `tools/test_wine.lua` (10 checks; a
+copy that misreads `dosdevices` fails two). `launcherfolder.lua` keeps a
+folder of launchers to a list, out of `android.lua`, so Android's
+applications and Windows' programs are kept by one piece of code, in
+`/Home/Deskbar/Android` and `/Home/Deskbar/Windows`. `pk.list` draws a
+list on a sheet, and Android's Applications and Windows' Programs both
+draw with it. The window's header has Run Program… and Programs…, as
+`docs/windows.html` draws them; Ctrl O is not taken, since every Windows
+program's Open is Ctrl O.
+
+On the M700: 7-Zip 24.09's installer (from its GitHub release, its size
+as published; GitHub gives no digest) read as "7-Zip Installer", x86,
+32-bit - Wine ran it, so 32-bit programs run too. Install was pressed by
+Return: two clicks on it did nothing, though the Start menu took clicks
+(roadmap). Programs… then listed 7-Zip File Manager and 7-Zip Help with
+their own icons, two launchers were written, and `open Windows --open
+7-zip-7-zip-file-manager`, as the launcher runs it, opened 7-Zip in the
+window.
+
+**A rename over a file in a shared folder failed.** The agent's
+`programs.txt` stayed empty: `programs.tmp` was written and the `mv` over
+the old list refused, because `/Home`'s server will not rename onto a
+name that exists. Editors save that way too. `vmmfs` now deletes the old
+file and renames again when the source is there and the guest did not
+ask for `RENAME_NOREPLACE`. `run_sandbox.py` holds it - a file renamed
+over `out.txt` and Kosmos reading the new line - and the suite on the old
+`vmmfs` fails exactly that check.
+
+The suites for what changed: 198 of 200, then the host suite again after
+`.exe` and `.msi` moved into the drawing's Kosmos group, where `.apk` is
+(the File types page is held to its drawing). `x86-film-load` failed
+three times, on this tree and on 0.12.375's, with the Mac's load near 5
+(roadmap).
+
