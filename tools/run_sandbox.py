@@ -324,6 +324,16 @@ def main():
         said = do("cat /Home/Projects/site/out.txt", "\nkosmos> ", 120)
         check("\nreplaced\n" in said, "a rename over a file in a shared folder did not replace it: %r" % said[-300:])
 
+        # **Eight folders** (`testing.md` 18.1275): the image's and seven
+        # more, the last on the eighth device and its line, written by the
+        # guest and read by Kosmos. A sandbox had four.
+        shares = " ".join("--share /Home/Projects/site:/s%d%s" % (i, "" if i == 7 else ":ro")
+                          for i in range(1, 8))
+        do("sandbox run alpine %s -- cat /s1/hello.txt && echo eighth > /s7/eight.txt" % shares,
+           "the sandbox is gone", 240)
+        said = do("cat /Home/Projects/site/eight.txt", "\nkosmos> ", 120)
+        check("\neighth\n" in said, "a sandbox's eighth folder was not written: %r" % said[-300:])
+
         # **A disk of its own** (`docs/linux.md` L1): made by `sandbox disk
         # new`, zeroes; the guest writing its first sector and one far into
         # it as /dev/vda; a second sandbox reading both back; the bytes in

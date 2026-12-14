@@ -12,7 +12,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define VMMFS_MOST      4u
+#define VMMFS_MOST      8u
 
 bool vmmfs_add(unsigned i, const char *tag, const char *root, bool read_only);
 void vmmfs_start(long home_cap);

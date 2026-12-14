@@ -14140,6 +14140,13 @@ hook-up lands:
 - **Removing a Windows program** (W4): the mockup's Programs… has Open
   only, and says Remove runs the program's own uninstaller. Offer it, by
   `wine uninstaller --remove` on the entry whose name matches.
+- **Any file dropped on Windows - AGREED 14 December 2026** (Diego: "Can I
+  drag and drop files from kosmos into windows?", then "I think option 1 is
+  fine for now"): a file that is not a program, dropped on the window, is
+  copied into Downloads - Windows' `D:` - with a banner naming where it
+  went; a program is asked about as before. **Later**: the drop carried
+  into the Windows program under the pointer, which needs Kosmos to be an
+  X11 drag source inside the sandbox for Wine.
 - **`x86-film-load` runs dry once under a loaded Mac** (14 December): its
   input ran dry once in 4 s, three runs in a row, on 0.12.376's tree and
   on 0.12.375's, which had passed the same morning; the Mac's load was

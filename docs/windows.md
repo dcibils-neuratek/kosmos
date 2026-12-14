@@ -128,6 +128,25 @@ exists; making `C:` on the first run takes about half a minute.
    a launcher each in `/Home/Deskbar/Windows`. **Built in 0.12.376** (`testing.md` 18.1274),
    on `launcherfolder.lua` and `pk.list`, shared with Android.
 5. **W5 - a package, and its settings.** `tools/packages.py`, Windows
-   Settings: memory, processors, folders, start with Kosmos.
+   Settings: memory, processors, folders, start with Kosmos. **Built in
+   0.12.377** (`testing.md` 18.1275).
+
+   How Settings works, decided while building it (14 December 2026):
+   - Memory 1, 2 or 4 GB and processors 1, 2 or 4, as drawn, kept in
+     `/Home/Preferences/windows` and used from the next start. `--memory`
+     and `--processors` still win for one run.
+   - **Add Folder…** opens the Open panel in folder mode. Each folder
+     added takes the next letter from `E:`, is read only until its row is
+     switched to read and write, and has a Remove button. A folder is a
+     share the sandbox mounts at `/kosmos/drives/<letter>`, and the agent
+     links Wine's drive letter to it at start, taking away a letter whose
+     folder was removed.
+   - **Four folders at most.** A sandbox had four shares in all, and
+     Windows used every one of them: the Alpine image, its own folder, the
+     control folder and Downloads. A sandbox now has eight (`vmmproto.h`
+     version 5): on ARM four more interrupt lines; on a PC IOAPIC pins 16
+     to 19, which the MP table lists as lines of their own. The guest's
+     command line went from 512 bytes to 1024 for their names.
+   - Start with Kosmos is the Startup list's, as Android's switch is.
 
 Each step is a revision with its suite, as every other application's are.

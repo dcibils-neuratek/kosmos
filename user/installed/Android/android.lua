@@ -626,47 +626,36 @@ local function close_settings()
 end
 
 function draw_settings(s)
-  local theme = ui.theme
-  local cw, ch = math.min(460, W - 40), 236
-  local cx, cy = (W - cw) // 2, L.head + 20
-  local lx, vx = cx + 22, cx + 170
-  local used, all = android.room()
+  local dim = ui.theme.text_dim
+  local used = android.room()
   local disk = fs.getattr(android.DISK)
+  local room = disk and files.size(disk.size or 0) or "not made yet"
   local chosen = 2
 
   for i, mb in ipairs(MEMORY) do
     if mb == math.tointeger(opts.memory) then chosen = i end
   end
-
-  s:fill_round(0, L.head, W, H - L.head, (0x48 << 24) | (theme.text & 0xffffff), 1)
-  s:fill_round(cx, cy, cw, ch, theme.window, theme.radius.window)
-  s:frame_round(cx, cy, cw, ch, theme.line_soft, theme.radius.window)
-  s:text(lx, cy + 16, "Android Settings", theme.text, nil, "title")
-
-  local mem = { x = vx, y = cy + 54, w = 180, chosen = chosen,
-                items = { { text = "2 GB" }, { text = "3 GB" }, { text = "4 GB" } } }
-
-  s:text(lx, mem.y + 6, "Memory", theme.text, nil, "ui")
-  pk.segments(s, mem)
-  s:text(vx, mem.y + 34, "Used from the next start.", theme.text_dim, nil, "ui")
-
-  local start = { x = vx, y = cy + 108, on = settings.startup }
-
-  s:text(lx, start.y + 6, "Start with Kosmos", theme.text, nil, "ui")
-  pk.switch(s, start)
-
-  local room = disk and files.size(disk.size or 0) or "not made yet"
-
   if disk and used then room = room .. " · " .. files.size(used) .. " used" end
-  s:text(lx, cy + 152, "Disk", theme.text, nil, "ui")
-  s:text(vx, cy + 152, room, theme.text_dim, nil, "ui")
 
-  local done = { text = "Done", go = true, y = cy + ch - 46, h = 30 }
+  local mem = { w = 180, chosen = chosen, items = { { text = "2 GB" }, { text = "3 GB" }, { text = "4 GB" } } }
+  local start = { on = settings.startup }
+  local form = { title = "Android Settings", rows = {
+    { label = "Memory", h = 54, draw = function(_, x, y)
+      mem.x, mem.y = x, y
+      pk.segments(s, mem)
+      s:text(x, y + 34, "Used from the next start.", dim, nil, "ui")
+    end },
+    { label = "Start with Kosmos", h = 44, draw = function(_, x, y)
+      start.x, start.y = x, y
+      pk.switch(s, start)
+    end },
+    { label = "Disk", h = 22, draw = function(_, x, y) s:text(x, y + 6, room, dim, nil, "ui") end },
+  } }
 
-  done.w = pk.button_width(done.text)
-  done.x = cx + cw - 22 - done.w
-  s:fill(cx, cy + ch - 62, cw, 1, theme.line_soft)
-  pk.button(s, done)
+  pk.form(s, W, H, L.head, form)
+
+  local done = form.done
+
   settings.mem, settings.start, settings.done = mem, start, done
 
   if TELL then

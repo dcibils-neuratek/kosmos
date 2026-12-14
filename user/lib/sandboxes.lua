@@ -433,7 +433,7 @@ function sandboxes.start(s)
     local f, why = sandboxes.folder(text)
 
     if not f then return nil, why end
-    if i > 4 then return nil, "four folders at most" end
+    if i > 8 then return nil, "eight folders at most" end
     if not fs.getattr(f.host) then return nil, f.host .. " is not there" end
 
     shares = shares .. f.host .. ("\0"):rep(256 - #f.host) .. string.pack("<I4I4", f.read_only and 1 or 0, 0)
@@ -523,14 +523,14 @@ function sandboxes.start(s)
     line = line .. " " .. word
   end
 
-  if #line > 511 then return nil, "its command and folders are too long for a kernel's command line" end
+  if #line > 1023 then return nil, "its command and folders are too long for a kernel's command line" end
 
-  sys.region_write(setup, 0, string.pack("<I4I4I8I8I8I8I8", 0x4b766d6d, 4, ram_bytes,
+  sys.region_write(setup, 0, string.pack("<I4I4I8I8I8I8I8", 0x4b766d6d, 5, ram_bytes,
                                           kernel_at, kernel.size, initrd_at, initrd_bytes)
-                             .. line .. ("\0"):rep(512 - #line)
+                             .. line .. ("\0"):rep(1024 - #line)
                              .. s.name .. ("\0"):rep(16 - #s.name)
                              .. token .. ("\0"):rep(24 - #token)
-                             .. shares .. ("\0"):rep((4 - #(s.folders or {})) * 264)
+                             .. shares .. ("\0"):rep((8 - #(s.folders or {})) * 264)
                              .. string.pack("<I4I4", outgoing and 1 or 0, 0)
                              .. ports .. ("\0"):rep(16 - #ports)
                              .. string.pack("<I8", math.tointeger(clock_epoch()) or 0)

@@ -1,3 +1,9 @@
+0.12.377  14 December 2026
+Windows: Windows Settings
+    Windows Settings, at the foot of the ⋮ menu, chooses its memory and processors for the next start, gives Windows folders of /Home as drives from E:, each read only or read and write, and starts Windows with Kosmos.
+Sandboxes: eight folders
+    A sandbox can be given eight folders instead of four.
+
 0.12.376  14 December 2026
 Windows: installed programs with their own icons
     A program installed in Windows now shows in Programs, with the icon Windows takes out of it, and gets a launcher in the Deskbar's menu and the launcher pad. Opening the launcher starts Windows if it is stopped and opens the program in its window. 7-Zip installs and opens this way.

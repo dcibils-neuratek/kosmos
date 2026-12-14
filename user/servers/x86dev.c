@@ -1546,6 +1546,21 @@ void x86_mptable(uint8_t *ram, uint64_t ram_bytes, unsigned processors, uint32_t
         e[7] = (uint8_t)pin;
     }
 
+    /* Its pins above the ISA lines that `level` names, each as its own line. */
+    for (unsigned pin = 16; pin < X86_IOAPIC_PINS; pin++) {
+        if ((level & BIT(pin)) == 0) {
+            continue;
+        }
+        e[0] = 3;
+        e[1] = 0;
+        put16(e + 2, 0x0d);
+        e[4] = 0;
+        e[5] = (uint8_t)pin;
+        e[6] = (uint8_t)ioapic;
+        e[7] = (uint8_t)pin;
+        e += 8, entries++;
+    }
+
     /* Every local APIC's LINT0 as ExtINT and LINT1 as NMI. */
     for (unsigned lint = 0; lint < 2; lint++, entries++, e += 8) {
         e[0] = 4;

@@ -196,17 +196,35 @@ function pixelkit.new(ui)
   --            lines = { { text = "From ..." }, { text = "...", bad = true } },
   --            buttons = { { text = "Cancel" }, { text = "Run", go = true } } })
   --
-  function pk.sheet(s, w, h, top, sh)
-    local cw = math.min(500, w - 40)
-    local lines = sh.lines or {}
-    local ch = 54 + (sh.name and 66 or 0) + #lines * 22 + 8 + 62
+  -- The window dimmed below `top` and a panel `cw` by `ch` on it with its
+  -- title. Returns the panel's left and top.
+  local function panel(s, w, h, top, cw, ch, title)
     local cx, cy = (w - cw) // 2, top + 20
-    local y = cy + 54
 
     s:fill_round(0, top, w, h - top, (0x48 << 24) | (theme.text & 0xffffff), 1)
     s:fill_round(cx, cy, cw, ch, theme.window, theme.radius.window)
     s:frame_round(cx, cy, cw, ch, theme.line_soft, theme.radius.window)
-    s:text(cx + 22, cy + 16, sh.title, theme.text, nil, "title")
+    s:text(cx + 22, cy + 16, title, theme.text, nil, "title")
+    return cx, cy
+  end
+
+  -- Done at the foot of a panel, under a rule. Returns the button.
+  local function done_button(s, cx, cy, cw, ch)
+    local done = { text = "Done", go = true, y = cy + ch - 46, h = 30 }
+
+    done.w = pk.button_width(done.text)
+    done.x = cx + cw - 22 - done.w
+    s:fill(cx, cy + ch - 62, cw, 1, theme.line_soft)
+    pk.button(s, done)
+    return done
+  end
+
+  function pk.sheet(s, w, h, top, sh)
+    local cw = math.min(500, w - 40)
+    local lines = sh.lines or {}
+    local ch = 54 + (sh.name and 66 or 0) + #lines * 22 + 8 + 62
+    local cx, cy = panel(s, w, h, top, cw, ch, sh.title)
+    local y = cy + 54
 
     if sh.name then
       local tx = cx + 22
@@ -264,13 +282,9 @@ function pixelkit.new(ui)
     local shown = math.max(1, math.min(#rows, (h - top - 200) // LIST_ROW))
     local cw = math.min(620, w - 40)
     local ch = 72 + shown * LIST_ROW + 64
-    local cx, cy = (w - cw) // 2, top + 20
+    local cx, cy = panel(s, w, h, top, cw, ch, sh.title)
 
     sh.shown = shown
-    s:fill_round(0, top, w, h - top, (0x48 << 24) | (theme.text & 0xffffff), 1)
-    s:fill_round(cx, cy, cw, ch, theme.window, theme.radius.window)
-    s:frame_round(cx, cy, cw, ch, theme.line_soft, theme.radius.window)
-    s:text(cx + 22, cy + 16, sh.title, theme.text, nil, "title")
     s:text(cx + 22, cy + 42, ui.fitted(sh.sub or "", cw - 44, "ui"), theme.text_dim, nil, "ui")
 
     for i = sh.top + 1, math.min(#rows, sh.top + shown) do
@@ -299,13 +313,35 @@ function pixelkit.new(ui)
       pk.button(s, b)
     end
 
-    local done = { text = "Done", go = true, y = cy + ch - 46, h = 30 }
+    sh.done = done_button(s, cx, cy, cw, ch)
+  end
 
-    done.w = pk.button_width(done.text)
-    done.x = cx + cw - 22 - done.w
-    s:fill(cx, cy + ch - 62, cw, 1, theme.line_soft)
-    pk.button(s, done)
-    sh.done = done
+  --
+  -- **A form on a sheet**, as an application's Settings: a title, a row
+  -- each of a label and the caller's controls beside it, and Done at the
+  -- foot. A row is `{ label, h, draw }`, and `draw(s, x, y, w)` draws its
+  -- controls from `x`, `w` wide, its label's line at `y`. Done gets its
+  -- place, for `pk.inside`.
+  --
+  --   pk.form(s, W, H, L.head, { title = "Android Settings", w = 460, rows = {
+  --           { label = "Memory", h = 54, draw = function(s, x, y, w) ... end } } })
+  --
+  function pk.form(s, w, h, top, sh)
+    local cw = math.min(sh.w or 460, w - 40)
+    local ch = 54 + 8 + 62
+
+    for _, row in ipairs(sh.rows) do ch = ch + row.h end
+
+    local cx, cy = panel(s, w, h, top, cw, ch, sh.title)
+    local vx, y = cx + 170, cy + 54
+
+    for _, row in ipairs(sh.rows) do
+      s:text(cx + 22, y + 6, row.label, theme.text, nil, "ui")
+      row.draw(s, vx, y, cx + cw - 22 - vx)
+      y = y + row.h
+    end
+
+    sh.done = done_button(s, cx, cy, cw, ch)
   end
 
   --

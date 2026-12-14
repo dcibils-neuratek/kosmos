@@ -43,6 +43,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 LETTERS = "qwertyuiopasdfghjklzxcvbnm" * 2
 
+# The tablet's interrupt line, as `vmmproto.h` lays them out: the folders
+# from 48, eight of them, then the network, the disk, the screen, and the
+# keyboard and the tablet.
+TABLET_LINE = 48 + 8 + 3 + 1
+
 def main():
     image = sys.argv[1]
     folder = scratch.path("linuxwin-home")
@@ -174,22 +179,22 @@ def main():
                 time.sleep(0.2)
 
             # The tablet's interrupts, as the guest says them a second at a
-            # time: its line is SPI 24, 56 on the GIC (`VMM_INPUT_IRQ` + 1) -
+            # time: its line is `TABLET_LINE` on the GIC (`VMM_INPUT_IRQ` + 1) -
             # named rather than taken as the highest-numbered device, which a
             # read that had not yet reached its line took to be the screen's.
             def tablet_count(since):
-                counts = re.findall(r"linux: serial: [^\n]*?(\d+) GICv3 56 Edge virtio\d+",
+                counts = re.findall(r"linux: serial: [^\n]*?(\d+) GICv3 %d Edge" % TABLET_LINE + r" virtio\d+",
                                     guest.seen[since:])
                 return int(counts[-1]) if counts else None
 
-            until(r"linux: serial: [^\n]*GICv3 56 Edge", 0, 30)
+            until(r"linux: serial: [^\n]*GICv3 %d Edge" % TABLET_LINE, 0, 30)
             before = tablet_count(0) or 0
             at = len(guest.seen)
 
             for i in range(4):
                 click(px + 40 + 60 * i, py + 120 + 30 * i)
 
-            until(r"linux: serial: [^\n]*GICv3 56 Edge", at, 10)
+            until(r"linux: serial: [^\n]*GICv3 %d Edge" % TABLET_LINE, at, 10)
             time.sleep(2.5)
             guest._read_available()
             after = tablet_count(at)

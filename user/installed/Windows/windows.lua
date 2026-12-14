@@ -16,8 +16,8 @@
 --   windows PATH.exe        asks whether to run that program (or .msi)
 --   windows --open ID       opens an installed program, as its launcher does
 --   windows 1280x800        at that size (a width a multiple of 16)
---   windows --memory MB     with that much memory (2048)
---   windows --processors N  with that many processors (4)
+--   windows --memory MB     with that much memory, not Settings' (2048)
+--   windows --processors N  with that many processors, not Settings' (4)
 --   windows --tell          and say what it does, for a test to see
 
 local ui = use("/Kosmos/Libraries/ui.lua")
@@ -29,6 +29,8 @@ local sandboxsetup = use("/Kosmos/Libraries/sandboxsetup.lua")
 local wine = use("/Kosmos/Libraries/wine.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local panel = use("/Kosmos/Libraries/panel.lua")
+local startup = use("/Kosmos/Libraries/startup.lua")
+local opts = use("/Kosmos/Libraries/prefs.lua").open("windows", { memory = 2048, processors = 4 })
 local L = ui.layout
 
 local ARGS = tostring(args or "")
@@ -47,8 +49,6 @@ do
   if w then SW, SH = math.tointeger(tonumber(w)), math.tointeger(tonumber(h)) end
 end
 
-local MEMORY = math.tointeger(tonumber(option("memory") or "")) or 2048
-local PROCESSORS = math.tointeger(tonumber(option("processors") or "")) or 4
 local FOLDER = "/Home/Apps/Windows"
 local PACKAGES = "alpine-base eudev seatd cage wlr-randr dbus mesa-dri-gallium "
                  .. "font-dejavu xwayland wine"
@@ -65,6 +65,32 @@ local PROGRAM = ARGS:match('^%s*"([^"]+%.[EeMm][XxSs][EeIi])"') or ARGS:match("^
 
 local function tell(text)
   if TELL then print("windows: " .. text) end
+end
+
+-- Its memory in MB and its processors: the command line's, or Settings'.
+local function memory()
+  return math.tointeger(tonumber(option("memory") or "")) or math.tointeger(opts.memory) or 2048
+end
+
+local function processors()
+  return math.tointeger(tonumber(option("processors") or "")) or math.tointeger(opts.processors) or 4
+end
+
+-- The sandbox's folders: Windows' own, the control folder, and each given
+-- in Settings at `/kosmos/drives/<letter>`, which the agent makes that
+-- drive. One that is no longer there is left out.
+local function shares()
+  local list = { FOLDER .. ":/kosmos/windows:ro", wine.CONTROL .. ":/kosmos/control" }
+
+  for _, f in ipairs(opts.folders or {}) do
+    if fs.getattr(f.path) then
+      list[#list + 1] = f.path .. ":/kosmos/drives/" .. f.letter .. (f.write and "" or ":ro")
+    else
+      tell("folder " .. f.path .. " is not there")
+    end
+  end
+
+  return list
 end
 
 local W, H = SW, L.head + SH
@@ -117,10 +143,10 @@ local say
 local life = sandboxsetup.new{
   name = "windows", title = "Windows", disk = DISK, disk_mb = 8192,
   image = "/Home/Sandboxes/Images/alpine",
-  memory = MEMORY, processors = PROCESSORS,
+  memory = memory(), processors = processors(),
   repo = REPO, packages = PACKAGES, app = "sh /kosmos/windows/windows.sh",
   running = "Running", installs = "Install Linux and Wine",
-  folders = { FOLDER .. ":/kosmos/windows:ro", wine.CONTROL .. ":/kosmos/control" },
+  folders = shares(),
   screen = screen, most = ("%dx%d"):format(MOST_W, MOST_H), tell = TELL,
   on_say = function(text) say(text) end,
   on_line = function(line)
@@ -257,6 +283,9 @@ end
 --
 local shelf = nil
 
+-- Windows Settings, while it shows, and how it is drawn (below).
+local settings, draw_settings = nil, nil
+
 local function open_programs()
   shelf = { programs = wine.programs() or {}, top = 0, pictures = {} }
   draw_all()
@@ -365,7 +394,9 @@ function draw_all()
   screen:blit(surface)
 
   if life:setting_up() then life:panel(surface, 0, L.head, W, H - L.head) end
-  if confirm then draw_confirm(surface) elseif shelf then draw_programs(surface) end
+  if confirm then draw_confirm(surface)
+  elseif shelf then draw_programs(surface)
+  elseif settings then draw_settings(surface) end
 
   return win:commit{ x = 0, y = 0, w = W, h = H }
 end
@@ -385,6 +416,181 @@ function say(text)
   end
 
   screen:redraw()
+  draw_all()
+end
+
+--------------------------------------------------------------------------
+-- **Windows Settings** (`docs/windows.html`): memory and processors, used
+-- from the next start; the folders Windows may use, each a drive from E:,
+-- read only until switched; and whether it starts with Kosmos.
+--------------------------------------------------------------------------
+
+local MEMORIES, COUNTS, LETTERS = { 1024, 2048, 4096 }, { 1, 2, 4 }, { "e", "f", "g", "h" }
+
+local function index_of(list, value)
+  for i, v in ipairs(list) do
+    if v == value then return i end
+  end
+end
+
+local function open_settings()
+  settings = { startup = startup.has("windows") }
+  screen:redraw()
+  draw_all()
+end
+
+-- Closed, and what was chosen handed to the next start.
+local function close_settings()
+  settings = nil
+  life.memory, life.processors, life.folders = memory(), processors(), shares()
+  screen:redraw()
+  draw_all()
+end
+
+-- A folder of /Home chosen, given the first free letter, read only.
+local function add_folder()
+  local chooser = panel.folder{
+    start = "/Home", title = "Give Windows a Folder", button = "Add",
+    on_choose = function(path)
+      local given, used = opts.folders or {}, {}
+
+      if not path:match("^/Home/[^%s:]+$") then
+        notify.post{ title = "Windows can't use " .. path,
+                     body = "Windows can use a folder in /Home whose path has no spaces or colons." }
+        return
+      end
+
+      for _, f in ipairs(given) do
+        if f.path == path then return end
+        used[f.letter] = true
+      end
+
+      for _, letter in ipairs(LETTERS) do
+        if not used[letter] then
+          given[#given + 1] = { path = path, letter = letter, write = false }
+          opts:set("folders", given)
+          tell("folder " .. path .. " as " .. letter:upper() .. ":")
+          break
+        end
+      end
+
+      draw_all()
+    end,
+  }
+
+  if chooser then chooser:run() end
+end
+
+function draw_settings(s)
+  local theme = ui.theme
+  local given = opts.folders or {}
+  local mem = { w = 180, chosen = index_of(MEMORIES, memory()),
+                items = { { text = "1 GB" }, { text = "2 GB" }, { text = "4 GB" } } }
+  local cpus = { w = 180, chosen = index_of(COUNTS, processors()),
+                 items = { { text = "1" }, { text = "2" }, { text = "4" } } }
+  local add = { text = "Add Folder…", h = 28, disabled = #given >= #LETTERS }
+  local start = { on = settings.startup }
+  local rows = {}
+
+  local function draw_folders(_, x, y, w)
+    s:text(x, y + 6, "Downloads as D: · read and write", theme.text_dim, nil, "ui")
+
+    for i, f in ipairs(given) do
+      local ry = y + 30 + (i - 1) * 36
+      local remove = { text = "Remove", h = 28, y = ry }
+      local mode = { w = 200, y = ry, chosen = f.write and 2 or 1,
+                     items = { { text = "Read Only" }, { text = "Read and Write" } } }
+
+      remove.w = pk.button_width(remove.text)
+      remove.x = x + w - remove.w
+      mode.x = remove.x - 10 - mode.w
+      s:text(x, ry + 6, ui.fitted((f.path:match("[^/]+$") or f.path) .. " as " .. f.letter:upper() .. ":",
+                                  mode.x - 10 - x, "ui"), theme.text, nil, "ui")
+      pk.segments(s, mode)
+      pk.button(s, remove)
+      rows[i] = { mode = mode, remove = remove }
+    end
+
+    add.x, add.y, add.w = x, y + 30 + #given * 36, pk.button_width(add.text)
+    pk.button(s, add)
+  end
+
+  local form = { title = "Windows Settings", w = 620, rows = {
+    { label = "Memory", h = 44, draw = function(_, x, y)
+      mem.x, mem.y = x, y
+      pk.segments(s, mem)
+    end },
+    { label = "Processors", h = 54, draw = function(_, x, y)
+      cpus.x, cpus.y = x, y
+      pk.segments(s, cpus)
+      s:text(x, y + 34, "Used from the next start.", theme.text_dim, nil, "ui")
+    end },
+    { label = "Folders", h = 30 + #given * 36 + 40, draw = draw_folders },
+    { label = "Start with Kosmos", h = 44, draw = function(_, x, y)
+      start.x, start.y = x, y
+      pk.switch(s, start)
+    end },
+  } }
+
+  pk.form(s, W, H, L.head, form)
+  settings.mem, settings.cpus, settings.rows, settings.add = mem, cpus, rows, add
+  settings.start, settings.done = start, form.done
+
+  if TELL then
+    local function at(b, dx) return ("%d,%d"):format(win.origin_x + b.x + dx, win.origin_y + b.y + b.h // 2) end
+    local said = ("settings memory %d processors %d folders %d startup %s; 4 GB at %s; 1 processor at %s; "
+                  .. "Add Folder at %s; switch at %s; Done at %s"):format(
+      memory(), processors(), #given, settings.startup and "on" or "off", at(mem, mem.w * 5 // 6),
+      at(cpus, cpus.w // 6), at(add, add.w // 2), at(start, 20), at(form.done, form.done.w // 2))
+
+    for i, f in ipairs(given) do
+      said = said .. ("; %s: %s %s, Read and Write at %s, Remove at %s"):format(f.letter:upper(), f.path,
+        f.write and "write" or "read", at(rows[i].mode, rows[i].mode.w * 3 // 4), at(rows[i].remove, 20))
+    end
+
+    if said ~= settings.told then
+      settings.told = said
+      tell(said)
+    end
+  end
+end
+
+-- An event while Windows Settings shows.
+local function settings_event(ev)
+  if ev.type == "rawkey" and ev.code == KEY_ESC and ev.down then return close_settings() end
+  if not (ev.type == "mouse" and ev.action == "press" and not ev.menu) then return end
+
+  local given = opts.folders or {}
+  local m = pk.segment_at(settings.mem, ev.x, ev.y)
+  local c = pk.segment_at(settings.cpus, ev.x, ev.y)
+
+  if m then
+    opts:set("memory", MEMORIES[m])
+  elseif c then
+    opts:set("processors", COUNTS[c])
+  elseif pk.inside(settings.start, ev.x, ev.y) then
+    settings.startup = not settings.startup
+    startup.set("windows", settings.startup)
+  elseif not settings.add.disabled and pk.inside(settings.add, ev.x, ev.y) then
+    return add_folder()
+  elseif pk.inside(settings.done, ev.x, ev.y) then
+    return close_settings()
+  else
+    for i, row in ipairs(settings.rows) do
+      local mode = pk.segment_at(row.mode, ev.x, ev.y)
+
+      if mode then
+        given[i].write = mode == 2
+        opts:set("folders", given)
+        break
+      elseif pk.inside(row.remove, ev.x, ev.y) then
+        table.remove(given, i)
+        opts:set("folders", #given > 0 and given or nil)
+        break
+      end
+    end
+  end
+
   draw_all()
 end
 
@@ -409,7 +615,7 @@ local function dots_menu()
       fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/tracker.lua",
                                args = "/Home/Downloads", wait = false })
     end },
-    ui.shortcuts_foot(),
+    { foot = "right", text = "Windows Settings…", line = "settings", on_choose = open_settings },
   }
 
   win:open_app_menu(dots, items)
@@ -446,6 +652,8 @@ while win.running do
       confirm_event(ev)
     elseif shelf and ev.type ~= "close" and ev.type ~= "resize" and ev.type ~= "drop" then
       programs_event(ev)
+    elseif settings and ev.type ~= "close" and ev.type ~= "resize" and ev.type ~= "drop" then
+      settings_event(ev)
     elseif ev.type == "close" then
       win:close()
     elseif ev.type == "resize" and ev.w and ev.h then

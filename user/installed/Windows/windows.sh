@@ -21,6 +21,18 @@ fi
 
 ln -sfn /root/Downloads "$WINEPREFIX/dosdevices/d:"
 
+# The folders given in Windows Settings, a drive each from E:; a letter
+# whose folder was taken away goes with it.
+for l in e f g h; do
+    if [ -d "/kosmos/drives/$l" ]; then
+        ln -sfn "/kosmos/drives/$l" "$WINEPREFIX/dosdevices/$l:"
+    else
+        case "$(readlink "$WINEPREFIX/dosdevices/$l:")" in
+            /kosmos/drives/*) rm -f "$WINEPREFIX/dosdevices/$l:" ;;
+        esac
+    fi
+done
+
 # The desktop with Wine's taskbar and Start menu.
 wine reg add 'HKCU\Software\Wine\Explorer\Desktops\Kosmos' /v EnableShell /t REG_DWORD /d 1 /f >/dev/null 2>&1
 

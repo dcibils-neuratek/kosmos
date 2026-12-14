@@ -63,7 +63,9 @@
 #define X86_VIRTIO_BASE     0xd0000000ul
 #define X86_NET_BASE        (X86_VIRTIO_BASE + 0x200ul * VMM_SHARES)
 
-static const unsigned share_irq[VMM_SHARES] = { 5, 7, 9, 10 };
+/* The first four on ISA lines; the rest on the IOAPIC's pins above them,
+ * which the MP table lists and only the IOAPIC carries. */
+static const unsigned share_irq[VMM_SHARES] = { 5, 7, 9, 10, 16, 17, 18, 19 };
 
 #define X86_NET_IRQ         11u
 #define X86_BLK_BASE        (X86_NET_BASE + 0x200ul)   /* its disk (`docs/linux.md` L1) */

@@ -51566,3 +51566,41 @@ The suites for what changed: 198 of 200, then the host suite again after
 three times, on this tree and on 0.12.375's, with the Mac's load near 5
 (roadmap).
 
+## 18.1275 Windows Settings, W5, and eight folders in a sandbox (0.12.377)
+
+**Eight folders.** A sandbox had four shares, and Windows used every one
+of them: the Alpine image, its own folder, the control folder and
+Downloads. Add Folder… had nowhere to go. `vmmproto.h` is version 5:
+`VMM_SHARES` 8 and the guest's command line 1024 bytes. On ARM the four
+new devices take GIC lines 52 to 55, and the network, disk, screen and
+input move up four, to 56-60. On a PC they take IOAPIC pins 16 to 19,
+which only the IOAPIC carries; the MP table now lists each pin above 15
+that a device uses as a line of its own, level and active high, and
+Linux maps pin 16 to interrupt 16. `alpine.py` mounts `share0` to
+`share7`. `run_sandbox.py` runs a guest with the image's folder and seven
+more, the last written by the guest and read by Kosmos (40 checks).
+`run_linuxwin.py` had the tablet's line written as 56; it is worked out
+from the layout now, 60, and that was its only failure.
+
+**Settings.** `pk.form` draws a form on a sheet, a label and the caller's
+controls a row. Android Settings is drawn with it, and Windows Settings is
+the second: memory 1, 2 or 4 GB, processors 1, 2 or 4, folders, and Start
+with Kosmos, kept in `/Home/Preferences/windows` and handed to the next
+start when the sheet closes. A folder added takes the first free letter
+from `E:`, read only until switched, and is mounted at
+`/kosmos/drives/<letter>`; `windows.sh` links Wine's drive to it at start
+and takes away a letter whose folder was removed. `pk.sheet`, `pk.list`
+and `pk.form` share one panel and one Done.
+
+On the M700: Settings as `docs/windows.html` draws it; Add Folder… opened
+the folder chooser, `/Home/Photos` came back as `E:`, switched to read and
+write; Windows stopped and started from ⋮; a batch file run in Windows
+wrote `E:\from-windows.txt` and listed `E:`, and Kosmos read both in
+`/Home/Photos` (removed after).
+
+The package was already there: `tools/packages.py` has made `windows`
+since W2.
+
+The gate: 224 of 225; `x86-display-4` found none of its replicant bands
+under the gate's load and passed alone at once.
+

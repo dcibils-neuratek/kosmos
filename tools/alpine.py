@@ -210,7 +210,7 @@ fi
 # path and in the mode its command line says.
 if grep -q kosmos.share /proc/cmdline; then
     insmod /kosmos/modules/fuse.ko && insmod /kosmos/modules/virtiofs.ko
-    for i in 0 1 2 3; do
+    for i in 0 1 2 3 4 5 6 7; do
         share=$(arg kosmos.share$i)
         [ -n "$share" ] || continue
         at=$(unhex "${share%%:*}")
@@ -267,7 +267,7 @@ if [ "$(arg kosmos.root)" = 1 ]; then
     mkdir -p /newroot/lib/modules /newroot/kosmos && mount --bind /.modloop/modules /newroot/lib/modules
     # Its folders of /Home, carried into its root where they were - Kosmos's
     # Downloads as its own, among them.
-    for i in 0 1 2 3; do
+    for i in 0 1 2 3 4 5 6 7; do
         share=$(arg kosmos.share$i)
         [ -n "$share" ] || continue
         at=$(unhex "${share%%:*}")

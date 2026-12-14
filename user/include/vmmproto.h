@@ -19,8 +19,8 @@
 #include <stdint.h>
 
 #define VMM_SETUP_MAGIC     0x4b766d6du     /* "Kvmm" */
-#define VMM_SETUP_VERSION   4u
-#define VMM_CMDLINE_MAX     512u
+#define VMM_SETUP_VERSION   5u
+#define VMM_CMDLINE_MAX     1024u
 
 /* Where things are in every guest's physical address space - QEMU `virt`'s
  * map, which Linux has no opinion about and a reader of a boot log does. */
@@ -31,7 +31,7 @@
 
 #define VMM_NAME_MAX        16u         /* `/Running/sandbox-<name>` fits APP_NAME_MAX */
 #define VMM_TOKEN_MAX       24u
-#define VMM_SHARES          4u
+#define VMM_SHARES          8u
 #define VMM_PORTS           4u
 #define VMM_SHARE_BASE      0x0a000000ul    /* virtio-mmio, 0x200 apart */
 #define VMM_SHARE_IRQ       48u             /* SPI 16, as QEMU's first virtio-mmio */
@@ -137,7 +137,7 @@ struct vmm_setup {
 #define VMM_INPUT_BASE      (VMM_GPU_BASE + 0x200ul)    /* two, 0x200 apart */
 #define VMM_INPUT_IRQ       (VMM_GPU_IRQ + 1u)          /* and two lines */
 
-_Static_assert(sizeof(struct vmm_setup) == 600 + VMM_SHARES * 264 + 8 + VMM_PORTS * 4 + 8 + 264 + 8 + 8,
+_Static_assert(sizeof(struct vmm_setup) == 88 + VMM_CMDLINE_MAX + VMM_SHARES * 264 + 8 + VMM_PORTS * 4 + 8 + 264 + 8 + 8,
                "six words, a magic, a version, a line, a name, a token, its folders, its network, its ports, the time, its disk, its screen, its processors");
 _Static_assert(sizeof(struct vmm_setup) <= 4096, "a setup is a page");
 
