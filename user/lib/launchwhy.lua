@@ -103,6 +103,8 @@ function why.explain(f)
 
     if said:find("did not answer", 1, true) or said:find("no package server", 1, true) then
       out.why = "Couldn't reach the package server."
+    elseif said:find("made for other protocols", 1, true) then
+      out.why = "The package server has a version made for another Kosmos."
     else
       out.why = "Couldn't download it from the package server."
     end

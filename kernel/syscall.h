@@ -1766,9 +1766,15 @@ _Static_assert(sizeof(struct sender_info) == 152, "a sender is two words and two
  * protocol asks - and the GDT are written only when `flags` says
  * `VCPU_SET_SYSTEM`, on its first run; after that they are the guest's. `inject` asks for an external interrupt -
  * its vector with `VCPU_INJECT` - delivered as the guest is entered, and is
- * 0 again once it was; `VCPU_WANT_WINDOW` asks for an exit as soon as the
+ * 0 again once it was, or set again to one the exit cut off mid-delivery,
+ * which the next run delivers; `VCPU_WANT_WINDOW` asks for an exit as soon as the
  * guest can take one, when it could not now (`interruptible` says which).
  * `reason` is the basic exit reason (SDM vol. 3, appendix C),
+ * `VCPU_SET_REAL` instead enters it in real mode, CS based at the page
+ * `rip` names below 1 MB and IP 0, as a SIPI starts a processor; it needs
+ * VT-x's unrestricted guest, and an entry without it fails.
+ * `deadline` is a counter value by which the run ends with
+ * `VCPU_EXIT_HOST`, for a guest timer due then, or 0 for none.
  * `qualification` and `gpa` what that exit says, `length` the instruction's
  * that caused it - for the monitor to step past - and `error` the VM
  * instruction error of an entry that failed.
@@ -1788,9 +1794,10 @@ struct vcpu_regs {
     uint64_t length;
     uint64_t interruptible;
     uint64_t error;
+    uint64_t deadline;                  /* counter value to exit by, or 0 */
 };
 
-_Static_assert(sizeof(struct vcpu_regs) == 33 * 8, "thirty-three words");
+_Static_assert(sizeof(struct vcpu_regs) == 34 * 8, "thirty-four words");
 
 #define VCPU_GPR_RAX        0
 #define VCPU_GPR_RCX        1
@@ -1801,6 +1808,7 @@ _Static_assert(sizeof(struct vcpu_regs) == 33 * 8, "thirty-three words");
 #define VCPU_SEL_CODE       0x10        /* __BOOT_CS */
 #define VCPU_SEL_DATA       0x18        /* __BOOT_DS */
 #define VCPU_WANT_WINDOW    2u
+#define VCPU_SET_REAL       4u          /* real mode at the page `rip`, as a SIPI starts one */
 #define VCPU_INJECT         (1u << 31)
 #else
 struct vcpu_regs {

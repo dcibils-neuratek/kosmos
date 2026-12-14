@@ -11,9 +11,10 @@
  * - **ports**, every `in` and `out` exiting: the two 8259s, the 8254 and
  *   port 0x61, a 16550 at 0x3F8 that is the guest's console, and the rest
  *   answered as a PC with nothing there answers - all ones;
- * - **CPUID**, the processor's own answer filtered (`x86_cpuid`): no APIC,
- *   which is why Linux is told `noapic nolapic` and runs on the 8259 and the
- *   8254; and **MSRs**, every one exiting but those `syscall` and TLS use,
+ * - **CPUID**, the processor's own answer filtered (`x86_cpuid`), with a
+ *   local APIC a processor and an IOAPIC (`x86_lapic`, `x86_ioapic`), found
+ *   through an MP table at 0xF0000, the 8259s passed through until Linux
+ *   switches to them; and **MSRs**, every one exiting but those `syscall` and TLS use,
  *   EFER and PAT kept, the rest read as 0 and written to nothing - on the
  *   M700, Linux 6.18 asked seven others (0x8b, 0x3a, 0x140, 0xce, 0x64e,
  *   0x34, 0xc0011029) and booted on the zeros;
@@ -87,6 +88,17 @@ static const unsigned input_irq[2] = { 15, 6 };
 
 static struct x86_pic pic;
 static struct x86_pit pit;
+static struct x86_ioapic ioapic;
+
+/* Each vCPU's own: what CPUID tells it, its local APIC, its APIC base MSR. */
+static struct {
+    struct x86_cpu cpu;
+    struct x86_lapic lapic;
+    uint64_t apic_base;
+} cpus[VMM_PROCESSORS_MAX];
+
+/* The lines its virtio devices raise, held high until served: level-triggered. */
+static uint32_t level_lines;
 static struct x86_uart uart;
 static struct x86_boot boot;
 static uint64_t pat = 0x0007040600070406ull;    /* the reset value */
@@ -166,7 +178,8 @@ static void append_device(uint64_t base, unsigned irq)
 
 /*
  * **The machine, said on the command line**, after what the sandbox asked:
- * no APIC and no ACPI, since there are none; no PCI bus to look for; the
+ * no ACPI, since there is none; no PCI bus to look for; a reset at the first
+ * panic, which ends the sandbox with the fault the last thing it said; the
  * kernel where it was put, unmoved; the TSC as the clock, its frequency in
  * CPUID; one serial port; and each virtio device, where and on which line.
  */
@@ -178,7 +191,28 @@ bool vmm_machine_prepare(void)
     rtc_started = kosmos_ticks();
     memset(line, 0, sizeof(line));
     append(vmm_cfg.cmdline);
-    append(" noapic nolapic acpi=off pci=off nokaslr tsc=reliable 8250.nr_uarts=1");
+    append(" acpi=off pci=off nokaslr tsc=reliable 8250.nr_uarts=1 panic=-1");
+    level_lines = 1u << X86_NET_IRQ | 1u << X86_BLK_IRQ | 1u << X86_GPU_IRQ
+                  | 1u << input_irq[0] | 1u << input_irq[1];
+
+    for (unsigned i = 0; i < VMM_SHARES; i++) {
+        level_lines |= 1u << share_irq[i];
+    }
+
+    /*
+     * A local APIC a processor, as firmware leaves them: the first's LINT0
+     * passing the 8259s through (ExtINT) and each LINT1 an NMI; and the
+     * IOAPIC, its ID after theirs.
+     */
+    for (unsigned i = 0; i < vmm_cfg.processors; i++) {
+        cpus[i].cpu = (struct x86_cpu){ true, i, vmm_cfg.processors, vmm_counter_hz };
+        x86_lapic_reset(&cpus[i].lapic, i, vmm_counter_hz);
+        cpus[i].lapic.lvt[3] = i == 0 ? 0x700u : 0x10700u;
+        cpus[i].lapic.lvt[4] = 0x400u;
+        cpus[i].apic_base = X86_LAPIC_BASE | 1u << 11 | (i == 0 ? 1u << 8 : 0);
+    }
+
+    x86_ioapic_reset(&ioapic, vmm_cfg.processors);
 
     for (unsigned i = 0; i < VMM_SHARES; i++) {
         if (vmm_cfg.shares[i].root[0] != '\0') {
@@ -208,6 +242,7 @@ bool vmm_machine_prepare(void)
         return false;
     }
 
+    x86_mptable(vmm_ram, vmm_cfg.ram_bytes, vmm_cfg.processors, level_lines);
     return true;
 }
 
@@ -316,13 +351,13 @@ static void io(struct vcpu_regs *r)
 
 /* -------------------------------------------------------- CPUID and MSRs */
 
-static void cpuid(struct vcpu_regs *r)
+static void cpuid(unsigned cpu, struct vcpu_regs *r)
 {
     uint32_t v[4], leaf = (uint32_t)r->gpr[VCPU_GPR_RAX], sub = (uint32_t)r->gpr[VCPU_GPR_RCX];
 
     __asm__ volatile("cpuid" : "=a"(v[0]), "=b"(v[1]), "=c"(v[2]), "=d"(v[3])
                      : "a"(leaf), "c"(sub));
-    x86_cpuid(leaf, sub, v);
+    x86_cpuid(&cpus[cpu].cpu, leaf, sub, v);
     r->gpr[VCPU_GPR_RAX] = v[0];
     r->gpr[VCPU_GPR_RBX] = v[1];
     r->gpr[VCPU_GPR_RCX] = v[2];
@@ -331,11 +366,12 @@ static void cpuid(struct vcpu_regs *r)
 }
 
 #define MSR_TSC             0x10u
+#define MSR_APIC_BASE       0x1bu
 #define MSR_PAT             0x277u
 #define MSR_MISC_ENABLE     0x1a0u
 #define MSR_EFER            0xc0000080u
 
-static void msr(struct vcpu_regs *r, bool write)
+static void msr(unsigned cpu, struct vcpu_regs *r, bool write)
 {
     uint32_t index = (uint32_t)r->gpr[VCPU_GPR_RCX];
     uint64_t value = (r->gpr[VCPU_GPR_RDX] & 0xffffffffu) << 32
@@ -345,12 +381,16 @@ static void msr(struct vcpu_regs *r, bool write)
         switch (index) {
         case MSR_EFER: r->efer = (value & ~EFER_LMA) | (r->efer & EFER_LMA); break;
         case MSR_PAT:  pat = value; break;
+        case MSR_APIC_BASE:        /* the place is fixed; enabled, and which is first, kept */
+            cpus[cpu].apic_base = (cpus[cpu].apic_base & ~(1ull << 11)) | (value & 1ull << 11);
+            break;
         default:       break;      /* written to nothing */
         }
     } else {
         switch (index) {
         case MSR_EFER: value = r->efer; break;
         case MSR_PAT:  value = pat; break;
+        case MSR_APIC_BASE: value = cpus[cpu].apic_base; break;
         case MSR_TSC:  value = kosmos_ticks(); break;
         case MSR_MISC_ENABLE: value = 1u | 1u << 11 | 1u << 12; break;  /* fast strings; no BTS, PEBS */
         default:       value = 0; break;
@@ -392,7 +432,9 @@ static void control_register(struct vcpu_regs *r)
  * its own page tables - up to the fifteen bytes an instruction may have,
  * stopping where they stop being mapped - decoded, and done.
  */
-static void mmio(struct vcpu_regs *r)
+static void ipi(unsigned from, const struct x86_lapic_event *ev);
+
+static void mmio(unsigned cpu, struct vcpu_regs *r)
 {
     uint8_t code[15];
     unsigned avail = 0;
@@ -430,7 +472,30 @@ static void mmio(struct vcpu_regs *r)
         v = x86_mov_value(&m, r->gpr);
     }
 
-    if (gpa >= X86_NET_BASE && gpa < X86_NET_BASE + 0x200 && vmm_networked()) {
+    if (gpa >= X86_LAPIC_BASE && gpa < X86_LAPIC_BASE + 0x1000 && m.size == 4) {
+        unsigned off = (unsigned)(gpa - X86_LAPIC_BASE);
+        struct x86_lapic_event ev;
+
+        if (m.write) {
+            x86_lapic_write(&cpus[cpu].lapic, off, (uint32_t)v, kosmos_ticks(), &ev);
+            if (ev.eoi >= 0) {
+                x86_ioapic_eoi(&ioapic, (unsigned)ev.eoi);
+            }
+            if (ev.ipi) {
+                ipi(cpu, &ev);
+            }
+        } else {
+            v = x86_lapic_read(&cpus[cpu].lapic, off, kosmos_ticks());
+        }
+        done = true;
+    } else if (gpa >= X86_IOAPIC_BASE && gpa < X86_IOAPIC_BASE + 0x20 && m.size == 4) {
+        if (m.write) {
+            x86_ioapic_write(&ioapic, (unsigned)(gpa - X86_IOAPIC_BASE), (uint32_t)v);
+        } else {
+            v = x86_ioapic_read(&ioapic, (unsigned)(gpa - X86_IOAPIC_BASE));
+        }
+        done = true;
+    } else if (gpa >= X86_NET_BASE && gpa < X86_NET_BASE + 0x200 && vmm_networked()) {
         done = vmmnet_mmio(gpa - X86_NET_BASE, m.size, m.write, &v);
     } else if (gpa >= X86_BLK_BASE && gpa < X86_BLK_BASE + 0x200 && vmmblk_on()) {
         done = vmmblk_mmio(gpa - X86_BLK_BASE, m.size, m.write, &v);
@@ -461,68 +526,148 @@ static void mmio(struct vcpu_regs *r)
 
 /* ------------------------------------------------------- interrupts */
 
+/* A line, as both the 8259s and the IOAPIC see it; ISA line 0 is its pin 2. */
+static void set_line(unsigned irq, bool high)
+{
+    x86_pic_level(&pic, irq, high);
+    x86_ioapic_set(&ioapic, irq == 0 ? 2 : irq, high);
+}
+
+/*
+ * **An interrupt to the APICs it names**: fixed to every one that matches,
+ * lowest priority to the first. `shorthand` 1 is the sender alone, 2 all,
+ * 3 all but the sender.
+ */
+static void send(unsigned from, unsigned shorthand, unsigned dest, bool logical,
+                 unsigned mode, unsigned vector, bool level)
+{
+    for (unsigned i = 0; i < vmm_cfg.processors; i++) {
+        bool to = shorthand == 1 ? i == from
+                : shorthand == 2 ? true
+                : shorthand == 3 ? i != from
+                : x86_lapic_match(&cpus[i].lapic, dest, logical);
+
+        if (to) {
+            x86_lapic_accept(&cpus[i].lapic, vector, level);
+            if (mode == 1) {
+                return;
+            }
+        }
+    }
+}
+
+/* An IPI one APIC sent through its ICR. INIT and SIPI start processors (A5d). */
+static void ipi(unsigned from, const struct x86_lapic_event *ev)
+{
+    if (ev->mode == 0 || ev->mode == 1) {
+        send(from, ev->shorthand, ev->dest, ev->logical, ev->mode, ev->vector, false);
+    }
+}
+
+/* Whether the 8259s still reach processor 0: its APIC off, or LINT0 passing them through. */
+static bool through_pic(unsigned cpu)
+{
+    const struct x86_lapic *l = &cpus[cpu].lapic;
+
+    return cpu == 0 && ((l->svr & 0x100u) == 0
+                        || (l->lvt[3] & 0x10700u) == 0x700u);
+}
+
 /*
  * **The lines, as they are now, and the next one in**: the timer's edge if
- * it came round, the serial port's and each device's level; then, if the
- * 8259s have one to give, it goes in with the entry - when the guest can
- * take it - or the guest is asked to stop as soon as it can.
+ * it came round, the serial port's and each device's level, through the
+ * IOAPIC to the local APICs and their timers; then the vCPU's APIC, or the
+ * 8259s while they still reach it, gives the next one - with the entry when
+ * the guest can take it, or the guest is asked to stop as soon as it can.
  */
-static void deliver(struct vcpu_regs *r)
+static void deliver(unsigned cpu, struct vcpu_regs *r)
 {
-    if (x86_pit_due(&pit, kosmos_ticks())) {
+    uint64_t now = kosmos_ticks();
+    struct x86_irq irq;
+    bool apic, legacy;
+
+    if (x86_pit_due(&pit, now)) {
         x86_pic_edge(&pic, 0);
+        x86_ioapic_set(&ioapic, 2, true);
+        x86_ioapic_set(&ioapic, 2, false);
     }
 
-    x86_pic_level(&pic, X86_UART_IRQ, x86_uart_raised(&uart, &console));
+    set_line(X86_UART_IRQ, x86_uart_raised(&uart, &console));
     vmmnet_pump();
-    x86_pic_level(&pic, X86_NET_IRQ, vmm_networked() && vmmnet_raised());
-    x86_pic_level(&pic, X86_BLK_IRQ, vmmblk_raised());
-    x86_pic_level(&pic, X86_GPU_IRQ, vmmgpu_raised());
+    set_line(X86_NET_IRQ, vmm_networked() && vmmnet_raised());
+    set_line(X86_BLK_IRQ, vmmblk_raised());
+    set_line(X86_GPU_IRQ, vmmgpu_raised());
     vmmgpu_pump();
     vmminput_pump();
 
     for (unsigned i = 0; i < 2; i++) {
-        x86_pic_level(&pic, input_irq[i], vmminput_raised(i));
+        set_line(input_irq[i], vmminput_raised(i));
     }
 
     for (unsigned i = 0; i < VMM_SHARES; i++) {
-        x86_pic_level(&pic, share_irq[i], vmmfs_raised(i));
+        set_line(share_irq[i], vmmfs_raised(i));
     }
 
-    r->flags &= ~(uint64_t)VCPU_WANT_WINDOW;
-    r->inject = 0;
+    while (x86_ioapic_next(&ioapic, &irq)) {
+        if (irq.mode <= 1) {
+            send(0, 0, irq.dest, irq.logical, irq.mode, irq.vector, irq.level);
+        }
+    }
 
-    if (!x86_pic_pending(&pic)) {
+    x86_lapic_timer(&cpus[cpu].lapic, now);
+
+    /* One already taken goes in first: its APIC or the 8259s hold it in service. */
+    if ((r->inject & VCPU_INJECT) != 0) {
         return;
     }
 
-    if (r->interruptible) {
-        r->inject = (uint64_t)(unsigned)x86_pic_take(&pic) | VCPU_INJECT;
-    } else {
-        r->flags |= VCPU_WANT_WINDOW;
+    r->flags &= ~(uint64_t)VCPU_WANT_WINDOW;
+    apic = x86_lapic_pending(&cpus[cpu].lapic);
+    legacy = !apic && through_pic(cpu) && x86_pic_pending(&pic);
+
+    if (!apic && !legacy) {
+        return;
     }
+
+    if (!r->interruptible) {
+        r->flags |= VCPU_WANT_WINDOW;
+    } else if (apic) {
+        r->inject = (uint64_t)(unsigned)x86_lapic_take(&cpus[cpu].lapic) | VCPU_INJECT;
+    } else {
+        r->inject = (uint64_t)(unsigned)x86_pic_take(&pic) | VCPU_INJECT;
+    }
+}
+
+/* When this vCPU's next timer is due, the PIT's or its APIC's; 0 for never. */
+static uint64_t next_timer(unsigned cpu, uint64_t now)
+{
+    uint64_t pit_at = x86_pit_next(&pit, now);
+    uint64_t apic_at = x86_lapic_next(&cpus[cpu].lapic, now);
+    uint64_t next = apic_at < pit_at ? apic_at : pit_at;
+
+    return next == ~0ull ? 0 : next;
 }
 
 /*
  * **The guest is waiting** (`hlt` with interrupts on): back at once if
- * something is already there for it, otherwise asleep until its timer is
- * due - one scheduler tick at the most, 4 ms, which is how soon a key
+ * something is already there for it, otherwise asleep until its next timer
+ * is due - one scheduler tick at the most, 4 ms, which is how soon a key
  * typed is seen, since keys arrive on the other thread.
  */
-static void wait_for_guest(struct vcpu_regs *r)
+static void wait_for_guest(unsigned cpu, struct vcpu_regs *r)
 {
     uint64_t now = kosmos_ticks(), next, ticks = 1;
 
     vmm_flush_out();
-    deliver(r);
+    deliver(cpu, r);
 
     if (r->inject != 0 || (r->flags & VCPU_WANT_WINDOW) != 0 || !vmm_rx_empty()) {
         return;
     }
 
-    next = x86_pit_next(&pit, now);
+    next = next_timer(cpu, now);
 
-    if (next != ~0ull && next > now) {
+    if (next != 0 && next > now) {
         uint64_t wait = (next - now) * vmm_tick_hz / vmm_counter_hz;
 
         ticks = wait < ticks ? wait : ticks;
@@ -537,9 +682,8 @@ void vmm_machine_run(unsigned long index)
 {
     struct vcpu_regs r;
     uint64_t before;
+    unsigned cpu = (unsigned)index;
     long why;
-
-    (void)index;
 
     if (fewer_processors) {
         vmm_note("one processor: a PC's sandbox has one for now");
@@ -564,9 +708,15 @@ void vmm_machine_run(unsigned long index)
             vmm_finish();
         }
 
-        deliver(&r);
+        if (vmm_panicked) {
+            vmm_note("its kernel panicked");
+            vmm_finish();
+        }
+
+        deliver(cpu, &r);
+        r.deadline = next_timer(cpu, kosmos_ticks());
         before = kosmos_ticks();
-        why = kosmos_vcpu_run(vmm_vcpus[0], &r);
+        why = kosmos_vcpu_run(vmm_vcpus[cpu], &r);
         vmm_guest_ticks += kosmos_ticks() - before;
         vmm_exits++;
         r.flags &= ~(uint64_t)VCPU_SET_SYSTEM;
@@ -589,7 +739,7 @@ void vmm_machine_run(unsigned long index)
         case EXIT_WINDOW:
             break;                          /* it can take one now: next pass */
         case EXIT_CPUID:
-            cpuid(&r);
+            cpuid(cpu, &r);
             break;
         case EXIT_HLT:
             r.rip += r.length;
@@ -599,22 +749,22 @@ void vmm_machine_run(unsigned long index)
                 vmm_finish();
             }
 
-            wait_for_guest(&r);
+            wait_for_guest(cpu, &r);
             break;
         case EXIT_IO:
             io(&r);
             break;
         case EXIT_RDMSR:
-            msr(&r, false);
+            msr(cpu, &r, false);
             break;
         case EXIT_WRMSR:
-            msr(&r, true);
+            msr(cpu, &r, true);
             break;
         case EXIT_CR:
             control_register(&r);
             break;
         case EXIT_EPT:
-            mmio(&r);
+            mmio(cpu, &r);
             break;
         case EXIT_TRIPLE_FAULT:
             vmm_tell("the guest reset itself (a triple fault) at ", r.rip, 0);

@@ -107,6 +107,14 @@ end
 --
 function netprogram.open(spec)
   local name, port = spec.name, spec.port
+
+  -- One of each: a second copy would take the port from the first, and
+  -- each take it back in turn. A name in `/Running` ends with its process.
+  if spec.named and fs.getattr("/Running/" .. name) then
+    print(name .. ": running already")
+    return nil
+  end
+
   local info = fs.net_info("/Network")
 
   if not info or not info.card then

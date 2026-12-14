@@ -135,6 +135,21 @@ function Life:start(how)
 
   self.s = s
 
+  -- One still running has no window, since its window checked for one of
+  -- its own before starting: one whose window was ended, not closed. It
+  -- is stopped, and this waits up to two seconds for it to go.
+  if sandboxes.state(s.name) then
+    self:say("Stopping the " .. self.title .. " left running")
+    sandboxes.stop(s.name)
+
+    local tick_hz = (sys.info() or {}).tick_hz or 250
+
+    for _ = 1, 40 do
+      if not sandboxes.state(s.name) then break end
+      sys.sleep(math.max(1, tick_hz // 20))
+    end
+  end
+
   local got, why = sandboxes.start(s)
 
   if not got then

@@ -1,3 +1,7 @@
+0.12.371  13 December 2026
+Android on Kosmos: ready to use more processors
+    Android now runs on the interrupt controllers a PC with several processors has, the first step to giving it more than one; it starts in the same time and its clock keeps time. Opening Android or Linux again after their window was ended starts them afresh instead of saying they are running already, a package made for another version of Kosmos says so, buttons in a window that changes size stay where they belong, and screen sharing no longer turns itself off at every restart.
+
 0.12.370  13 December 2026
 Android and Linux: their disks where the drive is
     Android on Kosmos and Linux make their disks on the Sandboxes drive only when that drive is really in the machine, and in your Home otherwise, with the free space shown. And the first start after setting up no longer stops at once on a real machine, and Android set up again gets F-Droid again.

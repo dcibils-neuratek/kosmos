@@ -28,6 +28,7 @@ extern uint8_t *vmm_ram;                    /* the guest's RAM, mapped here */
 extern long vmm_vcpus[VMM_PROCESSORS_MAX];  /* one a processor, `vmm_cfg.processors` */
 extern uint64_t vmm_counter_hz, vmm_tick_hz;
 extern volatile bool vmm_stop_asked;
+extern volatile bool vmm_panicked;
 extern volatile uint64_t vmm_guest_ticks, vmm_exits;
 
 bool vmm_networked(void);                   /* a virtio-net device, outgoing or ports */

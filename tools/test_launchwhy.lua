@@ -81,6 +81,12 @@ e = why.explain{ title = "JetSki", kind = "install", server = "192.168.1.34:4770
                  said = "webkit - not installed: it would not open: bad zip" }
 check(e.why == "Couldn't download it from the package server.", "install, other: why " .. e.why)
 
+e = why.explain{ title = "Android on Kosmos", kind = "install", server = "192.168.1.34:47701",
+                 said = "android - not installed: it was made for other protocols (58dae127f1f5f89d; "
+                        .. "this is 19bf38a8d0fe1901) - build its package again from this tree" }
+check(e.why == "The package server has a version made for another Kosmos.",
+      "install, other protocols: why " .. e.why)
+
 -- The facts through their file: a newline in what was said stays one line.
 local facts = { program = "/Home/Apps/Quake3/quake3.lua", title = "Quake III Arena",
                 icon = "App_Quake", kind = "start", said = "line one\nline two",

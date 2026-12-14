@@ -14087,6 +14087,11 @@ hook-up lands:
   each notch a drag of 96 pixels over six of its passes, held still a
   tenth of a second before the finger lifts, and Android scrolls without
   a fling - three notches move Settings 182 pixels (`run_android_window.py`).
+- **`x86-usb-3` starves on an idle Mac** (since 0.12.369, 13 December):
+  the USB speaker's transfer descriptors come back late six times, about
+  112 ms each, run after run with the Mac's load near 2, and pass on a
+  retry. Its message blames a busy host, which this was not; find what
+  the six have in common before trusting that sentence again.
 - **`x86-netsettings` fails under a busy gate** (0.12.358): E4, the
   adapter's choice of DHCP not kept, then 18 of 18 alone. Find what it
   waits on by time.
@@ -14115,6 +14120,72 @@ hook-up lands:
   - **Later:** the Android application as drawn (`docs/androidapp.md`,
     AA1-AA5) replaces the small one in the same package. Waydroid's
     Alpine packages still come from the internet at the first start.
+- **Vulkan in every Linux sandbox, by venus - AGREED, 13 December 2026**
+  (Diego: "A7 yes", to the proposal named A7 that day; asked first "the
+  vulkan rendering will help not only android but other linux as well
+  right? like alpine"). It is `android.md`'s A9 made a feature of the
+  sandbox rather than of Android: virtio-gpu's 3D half in `vmm` -
+  context-init, blob resources, the Vulkan capset, host-visible memory
+  given to the guest as a region - and virglrenderer's `vkr` on the
+  M700's `anv` in a process of its own, so that Mesa's `venus` in any
+  guest, Alpine's or Android's, draws on the GPU. Android adds ANGLE on
+  top. The M700's Gen9 is the only GPU it can use, and nobody has run
+  venus on a host that is not Linux, so it is the riskiest step there is.
+  Its steps are drawn up in `android.md` A9 before any of it is built.
+  Not scheduled: A5 and Release 1 first.
+- **Python, in the Linux sandbox - AGREED, 13 December 2026** (Diego: "I
+  would like to have Python available to run", then "Let's go with Python
+  in Linux sandbox", over a native CPython port, which would have meant no
+  `fork` or `subprocess`, every C extension compiled into one image since
+  nothing links dynamically, and bindings before a script could use a
+  kit). Real CPython, `pip` and C-extension packages, from Alpine's
+  `python3`. A program at the prompt, so no mockup. Built in this order:
+  - **Py1:** `python3` and `py3-pip` in the Linux sandbox's disk, added
+    to its packages so a new setup has them and an existing disk gets
+    them on its next start.
+  - **Py2:** `python` at the prompt and in a Terminal: `python script.py`
+    runs it in the Linux sandbox with the current folder of `/Home`
+    shared as its working folder and its output in the console; `python`
+    alone is the interpreter's own prompt. Built on `sandboxes.lua`'s
+    `run`, as `sandbox run` is, booting the sandbox if it is not running.
+  - **Py3:** `pip install` kept: packages on the sandbox's disk, so they
+    are there next time.
+  - **Py4:** Tracker opens a `.py` file by running it, as it runs a Lua
+    file.
+  - **Python in the IDE** (Diego, the same day: "Let's add Python to the
+    supported languages to kosmos ide"), after Py2, which it runs through:
+    - **Py5:** `pylex.lua`, Python a line at a time as the editor colours
+      it, on `lualex.lua`'s and `clex.lua`'s contract and colour kinds,
+      its state carrying a triple-quoted string across lines; the editor
+      picks it for `.py`, and completes Python's keywords and the names a
+      file defines.
+    - **Py6:** Run on a Python project - a `.py` file, or a folder with a
+      `main.py` - runs it in the Linux sandbox (Diego: "clicking run from
+      kosmos on a Python project should run it on a Linux sandbox"), by
+      `python`: the project's folder shared as its working folder, so what
+      it writes lands in the project; its output in the IDE's console
+      pane, what is typed there its input; Stop ends it. A traceback's
+      `File "...", line N` lines are links to that line, as a Lua error's
+      are.
+    - **Py7:** problems as you type, from `python3 -m py_compile` in the
+      sandbox once the file is saved, shown as Lua's `lint` findings are;
+      and a Python project among the IDE's templates.
+    No new window, so no mockup: the IDE's own panes, as drawn.
+  Its suite runs a script that reads and writes a shared file. After A5.
+  `python` names no distribution: when Arch's image comes, Python is one
+  more package in its list (`python`, which Arch's `base` leaves out), and
+  the command runs in whichever Linux sandbox is chosen.
+- **Arch Linux in a sandbox - AGREED, 13 December 2026** (Diego: "Arch
+  yes", after "how hard is to run a ubuntu or arch distro under our
+  sandboxes?"). The sandbox boots Alpine because its image is built by
+  one script around Alpine's packages; Arch needs that made neutral: an
+  image builder that takes a distribution's root filesystem, its kernel
+  with the options the sandbox's devices need (virtio, binder where
+  wanted), and the session agent that `kosmos-session` is in Alpine,
+  ported to systemd's world. Then Arch's image as a package of its own
+  beside `alpine`, chosen in Sandboxes, x86-64 first (Arch Linux ARM is
+  another project's). Days of work, most of it the builder. Ubuntu was
+  asked about too and not agreed. Not scheduled: A5 and Release 1 first.
 - **Windows programs by Wine in the Linux sandbox - AGREED, 12 December
   2026** (Diego: "How hard is to run Windows on kosmos?", then "Let's add
   wine in Linux Sandbox for now to see how it enable kosmos to run windows

@@ -167,6 +167,7 @@ static uint64_t ring_get(uint64_t offset, char *into, size_t max, size_t *got)
 
 /* What the serving thread and the vCPU's thread vmm_tell each other. */
 volatile bool vmm_stop_asked;            /* VMM_OP_STOP while it runs */
+volatile bool vmm_panicked;              /* its kernel said it panicked */
 static volatile bool ended;                 /* the guest is gone */
 static volatile int exit_code = -1;         /* its command's, by its end line */
 volatile uint64_t vmm_guest_ticks, vmm_exits;
@@ -232,6 +233,15 @@ void vmm_flush_out(void)
 
     ring_put(out, out_len);
     out_len = 0;
+
+    /*
+     * **A kernel that panicked has ended**, whatever it does next: one whose
+     * panic faults again prints the same oops for ever, and buries how it
+     * began. So each vCPU stops at its next exit (`vmm_panicked`).
+     */
+    if (strstr(out, "Kernel panic - not syncing") != NULL) {
+        vmm_panicked = true;
+    }
 }
 
 /*

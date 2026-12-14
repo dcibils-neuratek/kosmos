@@ -65,6 +65,7 @@ long vmx_run(uint64_t *gpr);                        /* vmx.S */
 #define MSR_VMX_PROCBASED       0x482u
 #define MSR_VMX_EXIT            0x483u
 #define MSR_VMX_ENTRY           0x484u
+#define MSR_VMX_MISC            0x485u
 #define MSR_VMX_CR0_FIXED0      0x486u
 #define MSR_VMX_CR0_FIXED1      0x487u
 #define MSR_VMX_CR4_FIXED0      0x488u
@@ -102,6 +103,7 @@ long vmx_run(uint64_t *gpr);                        /* vmx.S */
 /* The controls asked for (§24.6 to §24.8). */
 #define PIN_EXTERNAL            (1u << 0)
 #define PIN_NMI                 (1u << 3)
+#define PIN_PREEMPT             (1u << 6)
 #define PROC_WINDOW             (1u << 2)
 #define PROC_HLT                (1u << 7)
 #define PROC_CR3_LOAD           (1u << 15)
@@ -110,6 +112,9 @@ long vmx_run(uint64_t *gpr);                        /* vmx.S */
 #define PROC_MSR_BITMAP         (1u << 28)
 #define PROC_SECONDARY          (1u << 31)
 #define PROC2_EPT               (1u << 1)
+#define PROC2_UNRESTRICTED      (1u << 7)
+#define CR0_PE                  (1ul << 0)
+#define CR0_PG                  (1ul << 31)
 #define EXIT_HOST_64            (1u << 9)
 #define EXIT_SAVE_EFER          (1u << 20)
 #define EXIT_LOAD_EFER          (1u << 21)
@@ -141,6 +146,8 @@ long vmx_run(uint64_t *gpr);                        /* vmx.S */
 #define F_INSTRUCTION_ERROR     0x4400u
 #define F_EXIT_REASON           0x4402u
 #define F_EXIT_INTERRUPT        0x4404u
+#define F_IDT_VECTORING         0x4408u
+#define F_PREEMPT_TIMER         0x482Eu
 #define F_EXIT_LENGTH           0x440Cu
 #define F_GUEST_ES_LIMIT        0x4800u     /* then CS SS DS FS GS LDTR TR, 2 apart */
 #define F_GUEST_GDTR_LIMIT      0x4810u
@@ -186,6 +193,7 @@ enum { SEG_ES, SEG_CS, SEG_SS, SEG_DS, SEG_FS, SEG_GS, SEG_LDTR, SEG_TR };
 
 #define EXIT_EXCEPTION_NMI      0u
 #define EXIT_EXTERNAL           1u
+#define EXIT_PREEMPT            52u
 #define EXIT_FAILED_ENTRY       (1u << 31)
 #define INTERRUPT_TYPE_NMI      (2u << 8)
 
@@ -202,6 +210,9 @@ static struct {
     uint32_t revision;
     uint32_t pin, proc, proc2, exit, entry;
     bool window;                    /* the interrupt window may be asked for */
+    bool unrestricted;              /* a guest may run in real mode, and set PE and PG itself */
+    bool preempt;                   /* the preemption timer may be armed */
+    unsigned preempt_shift;         /* it counts the TSC shifted right by this */
     uint64_t cr0_must, cr0_may, cr4_must, cr4_may;
 } vmx;
 
@@ -330,8 +341,27 @@ unsigned arch_vm_probe(void)
 
     vmx.window = (rdmsr(true_msrs ? MSR_VMX_TRUE_PROC : MSR_VMX_PROCBASED) >> 32
                   & PROC_WINDOW) != 0;
+
+    /*
+     * Unrestricted guest, where it is offered (§26.3.1.1): a guest may run
+     * in real mode, which is how a processor a SIPI starts begins, and PE
+     * and PG are then the guest's own rather than fixed.
+     */
+    /* The preemption timer, where offered (§25.5.1): a run that ends by a deadline. */
+    vmx.preempt = (rdmsr(true_msrs ? MSR_VMX_TRUE_PIN : MSR_VMX_PINBASED) >> 32
+                   & PIN_PREEMPT) != 0;
+    vmx.preempt_shift = (unsigned)(rdmsr(MSR_VMX_MISC) & 0x1f);
+
+    vmx.unrestricted = (rdmsr(MSR_VMX_PROCBASED2) >> 32 & PROC2_UNRESTRICTED) != 0;
+    if (vmx.unrestricted) {
+        vmx.proc2 |= PROC2_UNRESTRICTED;
+    }
+
     vmx.cr0_must = rdmsr(MSR_VMX_CR0_FIXED0);
     vmx.cr0_may = rdmsr(MSR_VMX_CR0_FIXED1);
+    if (vmx.unrestricted) {
+        vmx.cr0_must &= ~(CR0_PE | CR0_PG);
+    }
     vmx.cr4_must = rdmsr(MSR_VMX_CR4_FIXED0);
     vmx.cr4_may = rdmsr(MSR_VMX_CR4_FIXED1);
     return state;
@@ -659,6 +689,43 @@ static bool write_system(const struct vcpu_regs *io)
         && vmwrite(F_GUEST_PENDING_DEBUG, 0);
 }
 
+/*
+ * **Real mode, as a SIPI leaves a processor** (§9.4.4.1): CS based at the
+ * page the SIPI named, `io->rip`, and IP 0; the other segments at 0 with
+ * 64 KB limits; no paging. Only with unrestricted guest.
+ */
+static bool write_real(const struct vcpu_regs *io)
+{
+    unsigned s;
+    bool ok = vmx.unrestricted && io->rip < 0x100000 && (io->rip & 0xfff) == 0;
+
+    for (s = SEG_ES; ok && s <= SEG_TR; s++) {
+        uint64_t selector = s == SEG_CS ? io->rip >> 4 : 0;
+        uint64_t base = s == SEG_CS ? io->rip : 0;
+        uint64_t rights = s == SEG_CS ? 0x9B : s == SEG_LDTR ? 0x10000
+                        : s == SEG_TR ? 0x8B : 0x93;
+
+        ok = vmwrite(F_GUEST_ES_SELECTOR + 2 * s, selector)
+             && vmwrite(F_GUEST_ES_LIMIT + 2 * s, 0xffff)
+             && vmwrite(F_GUEST_ES_RIGHTS + 2 * s, rights)
+             && vmwrite(F_GUEST_ES_BASE + 2 * s, base);
+    }
+
+    return ok
+        && vmwrite(F_GUEST_GDTR_BASE, 0)
+        && vmwrite(F_GUEST_GDTR_LIMIT, 0xffff)
+        && vmwrite(F_GUEST_IDTR_BASE, 0)
+        && vmwrite(F_GUEST_IDTR_LIMIT, 0xffff)
+        && vmwrite(F_GUEST_DR7, 0x400)
+        && vmwrite(F_GUEST_DEBUGCTL, 0)
+        && vmwrite(F_GUEST_SYSENTER_CS, 0)
+        && vmwrite(F_GUEST_SYSENTER_ESP, 0)
+        && vmwrite(F_GUEST_SYSENTER_EIP, 0)
+        && vmwrite(F_GUEST_INTERRUPTIBILITY, 0)
+        && vmwrite(F_GUEST_ACTIVITY, 0)
+        && vmwrite(F_GUEST_PENDING_DEBUG, 0);
+}
+
 struct table_register {
     uint16_t limit;
     uint64_t base;
@@ -720,7 +787,18 @@ static bool write_host(const struct table_register *gdt,
  */
 static bool write_guest(const struct vcpu_regs *io)
 {
-    uint32_t proc = vmx.proc, entry = vmx.entry;
+    uint32_t proc = vmx.proc, entry = vmx.entry, pin = vmx.pin;
+    uint64_t now, left = 0;
+
+    if (io->deadline != 0 && vmx.preempt) {
+        now = cpu_cycles();
+        pin |= PIN_PREEMPT;
+
+        if (io->deadline > now) {
+            left = (io->deadline - now) >> vmx.preempt_shift;
+            left = left > 0xffffffffu ? 0xffffffffu : left;
+        }
+    }
 
     if ((io->flags & VCPU_WANT_WINDOW) != 0 && vmx.window) {
         proc |= PROC_WINDOW;
@@ -730,12 +808,14 @@ static bool write_guest(const struct vcpu_regs *io)
         entry |= ENTRY_IA32E;
     }
 
-    return vmwrite(F_PROC, proc)
+    return vmwrite(F_PIN, pin)
+        && ((pin & PIN_PREEMPT) == 0 || vmwrite(F_PREEMPT_TIMER, left))
+        && vmwrite(F_PROC, proc)
         && vmwrite(F_ENTRY, entry)
         && vmwrite(F_ENTRY_INTERRUPT,
                    (io->inject & VCPU_INJECT) != 0 ? (uint32_t)io->inject & 0x800000ffu : 0)
         && vmwrite(F_GUEST_RSP, io->gpr[VCPU_GPR_RSP])
-        && vmwrite(F_GUEST_RIP, io->rip)
+        && vmwrite(F_GUEST_RIP, (io->flags & VCPU_SET_REAL) != 0 ? 0 : io->rip)
         && vmwrite(F_GUEST_RFLAGS, io->rflags | 2)
         && vmwrite(F_GUEST_CR0, (io->cr0 | vmx.cr0_must) & vmx.cr0_may)
         && vmwrite(F_CR0_SHADOW, io->cr0)
@@ -759,7 +839,7 @@ long arch_vcpu_run(void *state, struct vcpu_regs *io)
     struct table_register gdt, idt;
     uint64_t host_msr[SWAPPED], flags, pa = virt_to_phys(v->vmcs), interruption;
     uint16_t ds, es;
-    uint32_t reason;
+    uint32_t reason, vectoring;
     long failed;
     unsigned i;
 
@@ -782,6 +862,7 @@ long arch_vcpu_run(void *state, struct vcpu_regs *io)
 
     if ((v->written || (v->written = write_controls(v)))
         && ((io->flags & VCPU_SET_SYSTEM) == 0 || write_system(io))
+        && ((io->flags & VCPU_SET_REAL) == 0 || write_real(io))
         && write_host(&gdt, &idt)
         && write_guest(io)) {
         /* What nothing else swaps, and the FP registers, eagerly. */
@@ -835,11 +916,24 @@ long arch_vcpu_run(void *state, struct vcpu_regs *io)
         io->inject = 0;
 
         /*
-         * The host's: an interrupt, which is still pending at its
-         * controller and taken as soon as this restores the flags, and an
-         * NMI, which nothing in Kosmos sends.
+         * An external interrupt the exit cut off while it was being
+         * delivered (§27.2.4) - on a guest page given on touch, say - goes
+         * in again with the next entry, or it is lost while the guest's
+         * interrupt controller holds it in service. Exceptions come back by
+         * themselves when the instruction runs again.
          */
-        io->exit = (reason == EXIT_EXTERNAL
+        vectoring = (uint32_t)vmread(F_IDT_VECTORING);
+
+        if ((vectoring & 0x80000000u) != 0 && (vectoring & 0x700u) == 0) {
+            io->inject = (vectoring & 0xffu) | VCPU_INJECT;
+        }
+
+        /*
+         * The host's: an interrupt, which is still pending at its
+         * controller and taken as soon as this restores the flags, an NMI,
+         * which nothing in Kosmos sends, and the deadline passing.
+         */
+        io->exit = (reason == EXIT_EXTERNAL || reason == EXIT_PREEMPT
                     || (reason == EXIT_EXCEPTION_NMI
                         && (interruption & 0x700) == INTERRUPT_TYPE_NMI))
                    ? VCPU_EXIT_HOST : VCPU_EXIT_TRAP;

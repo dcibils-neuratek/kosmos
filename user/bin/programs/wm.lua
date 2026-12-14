@@ -9421,11 +9421,13 @@ OUT.lock.boot(D.start_wanted)
 --
 do
   local kept = prefs.read("servers")
-  local vnc = type(kept) == "table" and kept.vnc
+  local vnc = type(kept) == "table" and type(kept.vnc) == "table" and kept.vnc or nil
 
-  if type(vnc) == "table" and vnc.at_start == true then
+  -- `opt/kosmos/vnc` on the boot line starts it too: a machine booted over
+  -- the network is watched from the machine that booted it.
+  if (vnc and vnc.at_start == true) or (sys.boot and sys.boot("opt/kosmos/vnc")) then
     handlers.launch({ program = "vncd", wait = false,
-                      args = tostring(math.floor(tonumber(vnc.port) or 5900)) })
+                      args = tostring(math.floor(tonumber(vnc and vnc.port) or 5900)) })
   end
 end
 

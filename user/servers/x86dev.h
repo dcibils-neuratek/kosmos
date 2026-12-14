@@ -104,8 +104,20 @@ uint8_t x86_rtc(uint64_t t, unsigned index);
 
 /* ----------------------------------------------------------------- CPUID */
 
+/*
+ * The vCPU a CPUID answer is for. With `apic` false it has no local APIC
+ * and is the only processor; with it true it has APIC `apic_id` of
+ * `processors`, and leaf 0x15 says the TSC runs at `tsc_hz` from a crystal
+ * at X86_LAPIC_HZ, the rate its APIC timer counts at.
+ */
+struct x86_cpu {
+    bool apic;
+    unsigned apic_id, processors;
+    uint64_t tsc_hz;
+};
+
 /* The host's answer to `leaf`, `sub` in r[0..3] (eax ebx ecx edx), filtered in place. */
-void x86_cpuid(uint32_t leaf, uint32_t sub, uint32_t r[4]);
+void x86_cpuid(const struct x86_cpu *cpu, uint32_t leaf, uint32_t sub, uint32_t r[4]);
 
 /* ----------------------------------------------------------- the boot */
 
@@ -161,5 +173,81 @@ struct x86_mov {
 bool     x86_decode_mov(const uint8_t *code, unsigned avail, struct x86_mov *m);
 uint64_t x86_mov_value(const struct x86_mov *m, const uint64_t gpr[16]);      /* what a store writes */
 void     x86_mov_load(const struct x86_mov *m, uint64_t gpr[16], uint64_t value); /* a load's result */
+
+/* -------------------------------------------------------- a local APIC */
+
+#define X86_LAPIC_BASE      0xfee00000ul
+#define X86_LAPIC_HZ        10000000u           /* its timer's clock before the divider */
+
+struct x86_lapic {
+    uint32_t id;                        /* its APIC ID, 0 to 254 */
+    uint32_t tpr, ldr, dfr, svr, esr;
+    uint32_t icr_lo, icr_hi;
+    uint32_t lvt[6];                    /* timer, thermal, performance, LINT0, LINT1, error */
+    uint32_t irr[8], isr[8], tmr[8];
+    uint32_t initial, divide;           /* the timer's initial count and divide register */
+    uint64_t start, fired;              /* the counter when it was loaded; periods turned into interrupts */
+    uint64_t counter_hz;
+};
+
+/* What a write to a local APIC asks of the others and of the IOAPIC. */
+struct x86_lapic_event {
+    int     eoi;                        /* a level vector's EOI, for the IOAPIC; -1 none */
+    bool    ipi;                        /* the ICR was written */
+    uint8_t mode;                       /* 0 fixed, 1 lowest priority, 4 NMI, 5 INIT, 6 SIPI */
+    uint8_t vector;
+    uint8_t shorthand;                  /* 0 the destination, 1 self, 2 all, 3 all but self */
+    bool    logical;
+    bool    assert;                     /* the level bit: an INIT de-assert is 0 */
+    uint8_t dest;
+};
+
+void     x86_lapic_reset(struct x86_lapic *l, unsigned id, uint64_t counter_hz);
+uint32_t x86_lapic_read(struct x86_lapic *l, unsigned offset, uint64_t now);
+void     x86_lapic_write(struct x86_lapic *l, unsigned offset, uint32_t value, uint64_t now,
+                         struct x86_lapic_event *ev);
+void     x86_lapic_accept(struct x86_lapic *l, unsigned vector, bool level);
+bool     x86_lapic_match(const struct x86_lapic *l, unsigned dest, bool logical);
+bool     x86_lapic_timer(struct x86_lapic *l, uint64_t now);       /* fired since asked */
+uint64_t x86_lapic_next(const struct x86_lapic *l, uint64_t now);  /* when it next fires; ~0 never */
+bool     x86_lapic_pending(const struct x86_lapic *l);             /* one to deliver */
+int      x86_lapic_take(struct x86_lapic *l);                      /* its vector, in service */
+
+/* ------------------------------------------------------------ an IOAPIC */
+
+#define X86_IOAPIC_BASE     0xfec00000ul
+#define X86_IOAPIC_PINS     24u
+
+struct x86_ioapic {
+    uint32_t id, select;
+    uint64_t redir[X86_IOAPIC_PINS];
+    uint32_t line;                      /* each pin's input, high or low */
+    uint32_t edge;                      /* edges seen and not yet delivered */
+};
+
+/* An interrupt an IOAPIC sends, for the local APICs it names. */
+struct x86_irq {
+    uint8_t vector, mode, dest;
+    bool    logical, level;
+};
+
+void     x86_ioapic_reset(struct x86_ioapic *io, unsigned id);
+uint32_t x86_ioapic_read(struct x86_ioapic *io, unsigned offset);
+void     x86_ioapic_write(struct x86_ioapic *io, unsigned offset, uint32_t value);
+void     x86_ioapic_set(struct x86_ioapic *io, unsigned pin, bool high);
+bool     x86_ioapic_next(struct x86_ioapic *io, struct x86_irq *out);  /* one to send */
+void     x86_ioapic_eoi(struct x86_ioapic *io, unsigned vector);
+
+/* ------------------------------------------------------------ the MP table */
+
+#define X86_MPTABLE         0xf0000ul
+
+/*
+ * The MultiProcessor Specification's tables at `X86_MPTABLE`, how Linux
+ * finds processors and the IOAPIC without ACPI: `processors` local APICs
+ * numbered from 0, one ISA bus, the IOAPIC, ISA line n on its pin n (the
+ * timer's on pin 2), level and active high on the pins `level` names.
+ */
+void x86_mptable(uint8_t *ram, uint64_t ram_bytes, unsigned processors, uint32_t level);
 
 #endif /* USER_SERVERS_X86DEV_H */

@@ -10,8 +10,9 @@ desktop by itself, `telnetd` beside it - driven from here by the Mac's own
 client, since this is what it is for:
 
   1. `open servers` over Telnet opens the window, which says the command
-     line is running with the one session that opened it and the web
-     server and the screen stopped; `telnetd`'s name in `/Running` answers
+     line is running with the one session that opened it, the web server
+     stopped and the screen started by the boot line's `opt/kosmos/vnc`, a
+     second `vncd` refused; `telnetd`'s name in `/Running` answers
      a Disconnect by ending the session asked about; and the web server
      (port 8080) and the screen are set to start with the machine, as the
      window keeps them, in `/Home/Preferences/servers`.
@@ -739,9 +740,12 @@ def main():
         guest.wait_for("ssh=stopped|telnet=", "the window's SSH row, sshd not running")
         said["keep"] = session.run("/Home/keep.lua").decode(errors="replace")
 
-        said["vncd"] = session.run("open vncd").decode(errors="replace")
         guest.wait_for("vncd: keys and the pointer lent to every viewer, as "
                        "opt/kosmos/vnc asks", "the boot's word taken")
+        # A second copy is refused while the boot's runs, not left to fight it
+        # for the port.
+        said["vncd"] = session.run("open vncd").decode(errors="replace")
+        guest.wait_for("vncd: running already", "a second vncd refused")
         import kosmos_vnc as V
         import run_screenshot as R
 
@@ -833,10 +837,14 @@ def main():
     if "open: started servers" not in said.get("open", ""):
         fails.append("open servers did not start the window: %r" % said.get("open"))
 
-    if "vnc=stopped" not in first or "web=stopped" not in first:
-        fails.append("the window did not say the web server and the screen "
-                     "stopped:\n" + "\n".join(l for l in first.splitlines()
-                                                if "servers:" in l)[:600])
+    # This boot's line says `opt/kosmos/vnc`, which starts the screen; the web
+    # server, which nothing asked for, stays stopped (`decisions.md`, 13 Dec).
+    if "vnc=running" not in first or "web=stopped" not in first:
+        fails.append("the window did not say the web server stopped and the "
+                     "screen started by the boot line:\n"
+                     + "\n".join(l for l in first.splitlines()
+                                  if "servers:" in l)[:600])
+
 
     stripes = re.match(r"(\d+)x(\d+), granted (\d+)x(\d+)", said.get("stripes", ""))
 

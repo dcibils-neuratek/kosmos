@@ -640,9 +640,9 @@ uint8_t x86_rtc(uint64_t t, unsigned index)
  */
 #define BIT(n)  (1u << (n))
 
-void x86_cpuid(uint32_t leaf, uint32_t sub, uint32_t r[4])
+void x86_cpuid(const struct x86_cpu *cpu, uint32_t leaf, uint32_t sub, uint32_t r[4])
 {
-    (void)sub;
+    unsigned n = cpu->apic && cpu->processors > 1 ? cpu->processors : 1;
 
     switch (leaf) {
     case 0:
@@ -651,20 +651,39 @@ void x86_cpuid(uint32_t leaf, uint32_t sub, uint32_t r[4])
         }
         return;
     case 1:
-        r[1] &= 0x0000ffffu;                            /* APIC id 0, one logical processor */
-        r[1] |= 1u << 16;
+        r[1] &= 0x0000ffffu;                            /* its APIC id, how many processors */
+        r[1] |= (cpu->apic ? cpu->apic_id : 0) << 24 | n << 16;
         r[2] &= ~(BIT(3) | BIT(5) | BIT(6) | BIT(7) | BIT(8) | BIT(15) | BIT(17)
                   | BIT(18) | BIT(21) | BIT(24) | BIT(26) | BIT(27) | BIT(28));
         r[2] |= BIT(31);                                /* a hypervisor */
         r[3] &= ~(BIT(7) | BIT(9) | BIT(12) | BIT(14) | BIT(18) | BIT(21) | BIT(22)
                   | BIT(27) | BIT(28) | BIT(29) | BIT(31));
+        if (cpu->apic) {
+            r[3] |= BIT(9);
+        }
+        if (n > 1) {
+            r[3] |= BIT(28);                            /* several logical processors */
+        }
+        return;
+    case 0x15:
+        /*
+         * TSC = crystal * ebx / eax, and Linux takes the crystal as its APIC
+         * timer's rate. Linux multiplies the crystal in kHz by ebx in 32 bits,
+         * so eax is kept small: 100 holds to a TSC of 42 GHz, within 100 kHz.
+         */
+        if (cpu->apic && cpu->tsc_hz != 0) {
+            r[0] = 100;
+            r[1] = (uint32_t)((cpu->tsc_hz * 100 + X86_LAPIC_HZ / 2) / X86_LAPIC_HZ);
+            r[2] = X86_LAPIC_HZ;
+            r[3] = 0;
+        }
         return;
     case 2:
-    case 0x15:
     case 0x16:
         return;
     case 4:
-        r[0] &= 0x00003fffu;                            /* one core, one thread a cache */
+        r[0] &= 0x00003fffu;                            /* one thread a cache, n cores */
+        r[0] |= (n - 1) << 26;
         if ((r[0] & 0x1f) == 0) {
             r[1] = r[2] = r[3] = 0;
         }
@@ -1043,4 +1062,512 @@ void x86_mov_load(const struct x86_mov *m, uint64_t gpr[16], uint64_t value)
     } else {
         gpr[m->reg] = (gpr[m->reg] & ~mask_of(m->dest_size)) | v;
     }
+}
+
+/* ------------------------------------------------------- a local APIC */
+
+/*
+ * Intel's SDM vol. 3, chapter 11: the registers Linux's `apic.c` uses, at
+ * their offsets in the APIC's page. Version 0x14 with six LVT entries.
+ */
+#define LAPIC_ID        0x020u
+#define LAPIC_VERSION   0x030u
+#define LAPIC_TPR       0x080u
+#define LAPIC_APR       0x090u
+#define LAPIC_PPR       0x0a0u
+#define LAPIC_EOI       0x0b0u
+#define LAPIC_LDR       0x0d0u
+#define LAPIC_DFR       0x0e0u
+#define LAPIC_SVR       0x0f0u
+#define LAPIC_ISR       0x100u
+#define LAPIC_TMR       0x180u
+#define LAPIC_IRR       0x200u
+#define LAPIC_ESR       0x280u
+#define LAPIC_ICR_LO    0x300u
+#define LAPIC_ICR_HI    0x310u
+#define LAPIC_LVT       0x320u          /* six entries 16 bytes apart */
+#define LAPIC_INITIAL   0x380u
+#define LAPIC_CURRENT   0x390u
+#define LAPIC_DIVIDE    0x3e0u
+
+#define LVT_MASKED      BIT(16)
+#define LVT_PERIODIC    BIT(17)
+
+void x86_lapic_reset(struct x86_lapic *l, unsigned id, uint64_t counter_hz)
+{
+    memset(l, 0, sizeof(*l));
+    l->id = id;
+    l->dfr = 0xffffffffu;
+    l->svr = 0xff;
+    l->counter_hz = counter_hz ? counter_hz : 1;
+
+    for (unsigned i = 0; i < 6; i++) {
+        l->lvt[i] = LVT_MASKED;
+    }
+}
+
+/* The divide register as a divisor: 2, 4, 8, 16, 32, 64, 128 or 1. */
+static uint64_t lapic_divisor(const struct x86_lapic *l)
+{
+    unsigned code = (l->divide & 3u) | ((l->divide >> 1) & 4u);
+
+    return code == 7 ? 1 : 2ull << code;
+}
+
+/* Timer clocks since it was loaded. */
+static uint64_t lapic_elapsed(const struct x86_lapic *l, uint64_t now)
+{
+    unsigned __int128 t = (unsigned __int128)(now - l->start) * X86_LAPIC_HZ;
+
+    return (uint64_t)(t / l->counter_hz / lapic_divisor(l));
+}
+
+/* The highest vector set in a 256-bit register, or -1. */
+static int highest(const uint32_t r[8])
+{
+    for (int w = 7; w >= 0; w--) {
+        if (r[w]) {
+            return w * 32 + 31 - __builtin_clz(r[w]);
+        }
+    }
+
+    return -1;
+}
+
+static uint32_t lapic_ppr(const struct x86_lapic *l)
+{
+    int isr = highest(l->isr);
+    uint32_t isr_class = isr < 0 ? 0 : (uint32_t)isr & 0xf0u;
+
+    return (l->tpr & 0xf0u) >= isr_class ? l->tpr & 0xffu : isr_class;
+}
+
+uint32_t x86_lapic_read(struct x86_lapic *l, unsigned offset, uint64_t now)
+{
+    if (offset >= LAPIC_ISR && offset < LAPIC_ISR + 0x80) {
+        return l->isr[(offset - LAPIC_ISR) >> 4];
+    }
+    if (offset >= LAPIC_TMR && offset < LAPIC_TMR + 0x80) {
+        return l->tmr[(offset - LAPIC_TMR) >> 4];
+    }
+    if (offset >= LAPIC_IRR && offset < LAPIC_IRR + 0x80) {
+        return l->irr[(offset - LAPIC_IRR) >> 4];
+    }
+    if (offset >= LAPIC_LVT && offset < LAPIC_LVT + 0x60) {
+        return l->lvt[(offset - LAPIC_LVT) >> 4];
+    }
+
+    switch (offset) {
+    case LAPIC_ID:      return l->id << 24;
+    case LAPIC_VERSION: return 0x00050014u;
+    case LAPIC_TPR:     return l->tpr;
+    case LAPIC_PPR:     return lapic_ppr(l);
+    case LAPIC_LDR:     return l->ldr;
+    case LAPIC_DFR:     return l->dfr;
+    case LAPIC_SVR:     return l->svr;
+    case LAPIC_ESR:     return l->esr;
+    case LAPIC_ICR_LO:  return l->icr_lo & ~BIT(12);    /* sent at once: never pending */
+    case LAPIC_ICR_HI:  return l->icr_hi;
+    case LAPIC_INITIAL: return l->initial;
+    case LAPIC_DIVIDE:  return l->divide;
+    case LAPIC_CURRENT: {
+        uint64_t e;
+
+        if (!l->initial) {
+            return 0;
+        }
+
+        e = lapic_elapsed(l, now);
+
+        if (l->lvt[0] & LVT_PERIODIC) {
+            return l->initial - (uint32_t)(e % l->initial);
+        }
+
+        return e >= l->initial ? 0 : l->initial - (uint32_t)e;
+    }
+    default:
+        return 0;
+    }
+}
+
+void x86_lapic_write(struct x86_lapic *l, unsigned offset, uint32_t value, uint64_t now,
+                     struct x86_lapic_event *ev)
+{
+    memset(ev, 0, sizeof(*ev));
+    ev->eoi = -1;
+
+    if (offset >= LAPIC_LVT && offset < LAPIC_LVT + 0x60) {
+        unsigned i = (offset - LAPIC_LVT) >> 4;
+
+        /* Masked while the APIC is software disabled. */
+        l->lvt[i] = (l->svr & BIT(8)) ? value : value | LVT_MASKED;
+        return;
+    }
+
+    switch (offset) {
+    case LAPIC_TPR:
+        l->tpr = value & 0xffu;
+        return;
+    case LAPIC_EOI: {
+        int v = highest(l->isr);
+
+        if (v >= 0) {
+            l->isr[v >> 5] &= ~BIT(v & 31);
+            if (l->tmr[v >> 5] & BIT(v & 31)) {
+                ev->eoi = v;
+            }
+        }
+        return;
+    }
+    case LAPIC_LDR:
+        l->ldr = value & 0xff000000u;
+        return;
+    case LAPIC_DFR:
+        l->dfr = value | 0x0fffffffu;
+        return;
+    case LAPIC_SVR:
+        l->svr = value & 0x1ffu;
+        if (!(value & BIT(8))) {
+            for (unsigned i = 0; i < 6; i++) {
+                l->lvt[i] |= LVT_MASKED;
+            }
+        }
+        return;
+    case LAPIC_ESR:
+        l->esr = 0;
+        return;
+    case LAPIC_ICR_HI:
+        l->icr_hi = value & 0xff000000u;
+        return;
+    case LAPIC_ICR_LO:
+        l->icr_lo = value;
+        ev->ipi = true;
+        ev->vector = (uint8_t)value;
+        ev->mode = (uint8_t)((value >> 8) & 7u);
+        ev->logical = (value & BIT(11)) != 0;
+        ev->assert = (value & BIT(14)) != 0;
+        ev->shorthand = (uint8_t)((value >> 18) & 3u);
+        ev->dest = (uint8_t)(l->icr_hi >> 24);
+        return;
+    case LAPIC_INITIAL:
+        l->initial = value;
+        l->start = now;
+        l->fired = 0;
+        return;
+    case LAPIC_DIVIDE:
+        l->divide = value & 0xbu;
+        return;
+    default:
+        return;
+    }
+}
+
+void x86_lapic_accept(struct x86_lapic *l, unsigned vector, bool level)
+{
+    vector &= 0xffu;
+    l->irr[vector >> 5] |= BIT(vector & 31);
+
+    if (level) {
+        l->tmr[vector >> 5] |= BIT(vector & 31);
+    } else {
+        l->tmr[vector >> 5] &= ~BIT(vector & 31);
+    }
+}
+
+/* Physical: the APIC ID, or 0xff for all. Logical, the flat model: a bit of the LDR's top byte. */
+bool x86_lapic_match(const struct x86_lapic *l, unsigned dest, bool logical)
+{
+    if (!logical) {
+        return dest == 0xffu || dest == l->id;
+    }
+
+    return ((l->ldr >> 24) & dest) != 0;
+}
+
+bool x86_lapic_timer(struct x86_lapic *l, uint64_t now)
+{
+    uint64_t e, n;
+
+    if (!l->initial) {
+        return false;
+    }
+
+    e = lapic_elapsed(l, now);
+
+    if (l->lvt[0] & LVT_PERIODIC) {
+        n = e / l->initial;
+    } else {
+        n = e >= l->initial ? 1 : 0;
+    }
+
+    if (n <= l->fired) {
+        return false;
+    }
+
+    l->fired = n;
+
+    if (!(l->lvt[0] & LVT_MASKED)) {
+        x86_lapic_accept(l, l->lvt[0] & 0xffu, false);
+    }
+
+    return true;
+}
+
+uint64_t x86_lapic_next(const struct x86_lapic *l, uint64_t now)
+{
+    unsigned __int128 clocks;
+    uint64_t at;
+
+    if (!l->initial || (!(l->lvt[0] & LVT_PERIODIC) && l->fired)) {
+        return ~0ull;
+    }
+
+    /* The counter value at which period fired + 1 ends. */
+    clocks = (unsigned __int128)(l->fired + 1) * l->initial * lapic_divisor(l);
+    at = l->start + (uint64_t)((clocks * l->counter_hz + X86_LAPIC_HZ - 1) / X86_LAPIC_HZ);
+
+    return at > now ? at : now;
+}
+
+bool x86_lapic_pending(const struct x86_lapic *l)
+{
+    int v = highest(l->irr);
+
+    return (l->svr & BIT(8)) && v >= 0 && ((uint32_t)v & 0xf0u) > (lapic_ppr(l) & 0xf0u);
+}
+
+int x86_lapic_take(struct x86_lapic *l)
+{
+    int v = highest(l->irr);
+
+    if (v < 0) {
+        return -1;
+    }
+
+    l->irr[v >> 5] &= ~BIT(v & 31);
+    l->isr[v >> 5] |= BIT(v & 31);
+    return v;
+}
+
+/* ------------------------------------------------------------ an IOAPIC */
+
+#define REDIR_MASKED    BIT(16)
+#define REDIR_LEVEL     BIT(15)
+#define REDIR_REMOTE    BIT(14)
+#define REDIR_LOW       BIT(13)
+
+void x86_ioapic_reset(struct x86_ioapic *io, unsigned id)
+{
+    memset(io, 0, sizeof(*io));
+    io->id = id;
+
+    for (unsigned i = 0; i < X86_IOAPIC_PINS; i++) {
+        io->redir[i] = REDIR_MASKED;
+    }
+}
+
+/* Offset 0 selects a register, offset 0x10 reads or writes it. */
+uint32_t x86_ioapic_read(struct x86_ioapic *io, unsigned offset)
+{
+    unsigned r = io->select;
+
+    if (offset != 0x10) {
+        return offset == 0 ? r : 0;
+    }
+
+    if (r == 0) {
+        return io->id << 24;
+    }
+    if (r == 1) {
+        return ((X86_IOAPIC_PINS - 1) << 16) | 0x11u;
+    }
+    if (r == 2) {
+        return io->id << 24;
+    }
+    if (r >= 0x10 && r < 0x10 + 2 * X86_IOAPIC_PINS) {
+        uint64_t e = io->redir[(r - 0x10) / 2];
+
+        return (r & 1) ? (uint32_t)(e >> 32) : (uint32_t)e;
+    }
+
+    return 0;
+}
+
+void x86_ioapic_write(struct x86_ioapic *io, unsigned offset, uint32_t value)
+{
+    unsigned r = io->select;
+
+    if (offset == 0) {
+        io->select = value & 0xffu;
+        return;
+    }
+    if (offset != 0x10) {
+        return;
+    }
+
+    if (r == 0) {
+        io->id = (value >> 24) & 0x0fu;
+    } else if (r >= 0x10 && r < 0x10 + 2 * X86_IOAPIC_PINS) {
+        uint64_t *e = &io->redir[(r - 0x10) / 2];
+
+        if (r & 1) {
+            *e = (*e & 0xffffffffu) | ((uint64_t)value << 32);
+        } else {
+            /* Delivery status and remote IRR are the IOAPIC's own. */
+            *e = (*e & (0xffffffff00000000ull | REDIR_REMOTE))
+                 | (value & ~(uint32_t)(REDIR_REMOTE | BIT(12)));
+        }
+    }
+}
+
+void x86_ioapic_set(struct x86_ioapic *io, unsigned pin, bool high)
+{
+    uint32_t bit;
+    bool active;
+
+    if (pin >= X86_IOAPIC_PINS) {
+        return;
+    }
+
+    bit = BIT(pin);
+    active = high != ((io->redir[pin] & REDIR_LOW) != 0);
+
+    if (active && !(io->line & bit)) {
+        io->edge |= bit;
+    }
+
+    io->line = active ? io->line | bit : io->line & ~bit;
+}
+
+bool x86_ioapic_next(struct x86_ioapic *io, struct x86_irq *out)
+{
+    for (unsigned pin = 0; pin < X86_IOAPIC_PINS; pin++) {
+        uint64_t *e = &io->redir[pin];
+        uint32_t bit = BIT(pin);
+        bool level = (*e & REDIR_LEVEL) != 0;
+
+        if (*e & REDIR_MASKED) {
+            continue;
+        }
+
+        if (level) {
+            if (!(io->line & bit) || (*e & REDIR_REMOTE)) {
+                continue;
+            }
+            *e |= REDIR_REMOTE;
+        } else {
+            if (!(io->edge & bit)) {
+                continue;
+            }
+            io->edge &= ~bit;
+        }
+
+        out->vector = (uint8_t)*e;
+        out->mode = (uint8_t)((*e >> 8) & 7u);
+        out->logical = (*e & BIT(11)) != 0;
+        out->level = level;
+        out->dest = (uint8_t)(*e >> 56);
+        return true;
+    }
+
+    return false;
+}
+
+void x86_ioapic_eoi(struct x86_ioapic *io, unsigned vector)
+{
+    for (unsigned pin = 0; pin < X86_IOAPIC_PINS; pin++) {
+        if ((io->redir[pin] & 0xffu) == vector) {
+            io->redir[pin] &= ~(uint64_t)REDIR_REMOTE;
+        }
+    }
+}
+
+/* ---------------------------------------------------------- the MP table */
+
+static void mp_checksum(uint8_t *p, unsigned len, unsigned at)
+{
+    uint8_t sum = 0;
+
+    p[at] = 0;
+    for (unsigned i = 0; i < len; i++) {
+        sum = (uint8_t)(sum + p[i]);
+    }
+    p[at] = (uint8_t)-sum;
+}
+
+
+void x86_mptable(uint8_t *ram, uint64_t ram_bytes, unsigned processors, uint32_t level)
+{
+    uint8_t *fp = ram + X86_MPTABLE, *t = fp + 16, *e = t + 44;
+    unsigned entries = 0, ioapic = processors;
+
+    if (ram_bytes < X86_MPTABLE + 0x1000 || processors == 0 || processors > 16) {
+        return;
+    }
+
+    memset(fp, 0, 0x1000);
+
+    /* Processors: their APIC IDs, enabled, the first the bootstrap one. */
+    for (unsigned i = 0; i < processors; i++, entries++, e += 20) {
+        e[0] = 0;
+        e[1] = (uint8_t)i;
+        e[2] = 0x14;
+        e[3] = (uint8_t)(1u | (i == 0 ? 2u : 0u));
+        put32(e + 4, 0x600);
+        put32(e + 8, BIT(0) | BIT(9));                  /* an FPU, an APIC */
+    }
+
+    /* One bus, ISA. */
+    e[0] = 1;
+    memcpy(e + 2, "ISA   ", 6);
+    e += 8, entries++;
+
+    /* The IOAPIC. */
+    e[0] = 2;
+    e[1] = (uint8_t)ioapic;
+    e[2] = 0x11;
+    e[3] = 1;
+    put32(e + 4, (uint32_t)X86_IOAPIC_BASE);
+    e += 8, entries++;
+
+    /* ISA lines to its pins: line n on pin n, the timer's on pin 2. */
+    for (unsigned irq = 0; irq < 16; irq++, entries++, e += 8) {
+        unsigned pin = irq == 0 ? 2 : irq;
+
+        if (irq == 2) {
+            pin = 0;                                    /* the cascade has no device */
+        }
+        e[0] = 3;
+        e[1] = 0;                                       /* INT */
+        put16(e + 2, (level & BIT(pin)) ? 0x0d : 0);    /* level, active high; or the bus's */
+        e[4] = 0;
+        e[5] = (uint8_t)irq;
+        e[6] = (uint8_t)ioapic;
+        e[7] = (uint8_t)pin;
+    }
+
+    /* Every local APIC's LINT0 as ExtINT and LINT1 as NMI. */
+    for (unsigned lint = 0; lint < 2; lint++, entries++, e += 8) {
+        e[0] = 4;
+        e[1] = lint == 0 ? 3 : 1;
+        e[4] = 0;
+        e[5] = 0;
+        e[6] = 0xff;
+        e[7] = (uint8_t)lint;
+    }
+
+    memcpy(t, "PCMP", 4);
+    put16(t + 4, (uint16_t)(e - t));
+    t[6] = 4;
+    memcpy(t + 8, "KOSMOS  ", 8);
+    memcpy(t + 16, "SANDBOX     ", 12);
+    put16(t + 34, (uint16_t)entries);
+    put32(t + 36, (uint32_t)X86_LAPIC_BASE);
+    mp_checksum(t, (unsigned)(e - t), 7);
+
+    memcpy(fp, "_MP_", 4);
+    put32(fp + 4, (uint32_t)(X86_MPTABLE + 16));
+    fp[8] = 1;
+    fp[9] = 4;
+    mp_checksum(fp, 16, 10);
 }

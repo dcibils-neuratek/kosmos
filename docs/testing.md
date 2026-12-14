@@ -51342,3 +51342,63 @@ Two faults the M700 showed and QEMU had not:
   Set up a third time with the package carrying that, F-Droid was in
   Android's drawer again.
 
+
+## 18.1269 Android on the local APIC and the IOAPIC, A5c (0.12.371)
+
+A PC's sandbox now gives its guest a local APIC per processor at
+0xFEE00000, an IOAPIC at 0xFEC00000, both answered by EPT exits, and an
+MP table at 0xF0000 in place of ACPI; `noapic nolapic` are gone from its
+command line. Every device line reaches both the 8259s and the IOAPIC,
+and the 8259s reach a processor only while its APIC is off or LINT0 is
+an unmasked ExtINT, as firmware leaves it. Still one processor.
+
+`tools/test_x86dev.c` holds the models on the Mac: 151 checks, the APIC
+timer, EOI and the TMR, the IOAPIC's remote IRR, the MP table's sums, and
+CPUID leaf 0x15 put through Linux's own 32-bit arithmetic.
+
+What the M700 found on the way, each fixed:
+
+- **The guest's clock 80 times fast.** Leaf 0x15 said a 100 MHz crystal
+  and a ratio near the TSC's; Linux multiplies the two in 32 bits, which
+  overflowed. The crystal is now 10 MHz with a denominator of 100.
+- **"IO-APIC + timer doesn't work!"**, now and then. Linux's check spins
+  10 ms and wants more than four timer ticks; the monitor delivered a
+  tick only when the guest happened to exit, about every 4 ms. Each run
+  now has a deadline, the next PIT or APIC timer, carried out by VT-x's
+  preemption timer (`vcpu_regs.deadline`; 34 words).
+- **An interrupt cut off mid-delivery was lost.** An exit during its
+  delivery, on a page given on touch say, left the guest's controller
+  holding it in service. Nebula now gives it back in `inject` from the
+  IDT-vectoring field, and the monitor delivers it before anything else.
+- **A panic printed for ever.** A kernel that faults in its panic repeats
+  the oops until its stack is gone, burying how it began; the monitor now
+  stops the sandbox at "Kernel panic - not syncing", on both
+  architectures.
+
+Four starts of Android in a row on the fixed build, each judged by the
+lines logged after it began: all four "Running", 90, 89, 88 and 102 s
+from `open`.
+
+Three faults in the windows around it:
+
+- **Try Again in the corner, Cancel under it.** `view:resize` put every
+  child back where it was added, and the window that says an application
+  did not start adds its buttons at 0,0 and places them after, so the
+  window's growing to its text sent both to the top left. A child held by
+  its left and top edges now keeps the place it has; one following the
+  right or bottom still keeps its distance from them.
+- **"Already open" from the window saying it did not start.** Android and
+  Linux took any window with their title for their own; that window has
+  the same title. A window whose program is `launchfail` is not theirs.
+- **"Running already" after a window was ended.** A guest is a process of
+  its own and outlives a window ended by force. A window starting a guest
+  it finds already running stops it first, as no window of its own is
+  open: on the M700 the leftover stopped in 53 ms and Android was Running
+  99 s later.
+
+And two at the edges: a package made for other protocols now says so
+rather than that it could not be downloaded (`launchwhy`, held by
+`test_launchwhy.lua`), and screen sharing stays on through a restart -
+Servers had shown "start with the machine" on without keeping it, so its
+defaults are now off, and the M700's boot line's `opt/kosmos/vnc` starts
+it.

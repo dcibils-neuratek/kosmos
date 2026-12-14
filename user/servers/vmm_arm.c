@@ -914,6 +914,11 @@ void vmm_machine_run(unsigned long index)
             stop();
         }
 
+        if (vmm_panicked) {
+            vmm_note("its kernel panicked");
+            stop();
+        }
+
         kosmos_lock(&machine);
         deliver(c, r);
         kosmos_unlock(&machine);

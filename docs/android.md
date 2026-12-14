@@ -366,6 +366,8 @@ wait*): the ARM sandbox under TCG with EL2.
      memory (no ACPI), `noapic nolapic` dropped, CPUID saying there is an
      APIC, the local APIC's and the IOAPIC's pages answered by EPT exits,
      and the timer the local APIC's: the same Android, booted that way.
+     **Built in 0.12.371** (`testing.md` 18.1269): four starts of four on
+     the M700 reached Running, 88 to 102 s from `open`, on one processor.
    - **A5d, more processors**: INIT and SIPI from the ICR starting the
      others, an IPI kicking the vCPU it is for (`SYS_VCPU_KICK`), a vCPU a
      thread, and `processors` no longer forced to 1. Measured on the M700
@@ -386,6 +388,9 @@ wait*): the ARM sandbox under TCG with EL2.
    `anv` in a process of its own, Mesa's `venus` and ANGLE in the guest.
    The riskiest step by far: nobody has run venus on a host that is not
    Linux, and the M700's Gen9 is the only GPU it could use.
+   **Widened on 13 December 2026** (Diego: "A7 yes", to it proposed under
+   that name): a feature of every Linux sandbox, Alpine's as much as
+   Android's, with only ANGLE Android's own (`roadmap.md`).
 10. **A10 - a window per Android application (later, if wanted).** A
     scanout per toplevel, a region per scanout, a Kosmos window each.
 

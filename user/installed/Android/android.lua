@@ -77,7 +77,9 @@ do
   local open = wmproto.windows()
 
   for _, w in ipairs(open and open.windows or {}) do
-    if w.title == "Android on Kosmos" and w.handle then
+    -- The window saying it did not start has this title too, and is not it.
+    if w.title == "Android on Kosmos" and w.handle
+       and not tostring(w.program or ""):find("launchfail", 1, true) then
       if OPEN then android.open(OPEN) end
       if APK then android.hand_over(APK) end
       fs.send("/Running/wm", { type = "raise", window = w.handle })

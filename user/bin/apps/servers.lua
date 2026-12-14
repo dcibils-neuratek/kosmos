@@ -85,33 +85,35 @@ end
 -- `program`, and running is what `smbd` says rather than a process existing.
 --
 
+-- Each server's defaults are what init, the window manager and `vncd` take
+-- when nothing is kept: nothing starts with the machine until it is chosen.
 local SERVERS = {
   { id = "web", name = "Web", icon = "network", program = "httpd",
     what = "HTTP", protocol = "HTTP/1.1, not encrypted", status = "/Temporary/httpd/status", log = "/Temporary/httpd/log",
-    defaults = { port = 80, folder = "/Home/www", at_start = true },
+    defaults = { port = 80, folder = "/Home/www", at_start = false },
     args = function(c) return ("%d %s"):format(c.port, files.quote(c.folder)) end,
     reach = function(a, c) return ("http://%s%s"):format(a, c.port == 80 and "" or (":" .. c.port)) end },
   { id = "ssh", name = "SSH", icon = "run", program = "sshd",
     what = "SSH",
     protocol = "SSH 2, encrypted; scp and sftp",
     status = "/Temporary/sshd/status", log = "/Temporary/sshd/log",
-    defaults = { port = 22, at_start = true, keys_only = false },
+    defaults = { port = 22, at_start = false, keys_only = false },
     args = function(c) return tostring(c.port) .. (c.keys_only and " keys" or "") end,
     reach = function(a, c) return ("ssh %s%s"):format(a, c.port == 22 and "" or (" -p " .. c.port)) end },
   { id = "telnet", name = "Telnet", icon = "run", program = "telnetd",
     what = "Telnet",
     status = "/Temporary/telnetd/status", log = "/Temporary/telnetd/log",
-    defaults = { port = 23, at_start = true },
+    defaults = { port = 23, at_start = false },
     args = function(c) return tostring(c.port) end,
     reach = function(a, c) return ("telnet %s%s"):format(a, c.port == 23 and "" or (" " .. c.port)) end },
   { id = "vnc", name = "Screen sharing", icon = "display", program = "vncd",
     what = "VNC", protocol = "RFB 3.8", status = "/Temporary/vncd/status", log = "/Temporary/vncd/log",
-    defaults = { port = 5900, at_start = true, password = "", control = false },
+    defaults = { port = 5900, at_start = false, password = "", control = false },
     args = function(c) return tostring(c.port) end,
     reach = function(a, c) return ("vnc://%s%s"):format(a, c.port == 5900 and "" or (":" .. c.port)) end },
   { id = "sharing", name = "File sharing", icon = "folder", door = true,
     what = "SMB", protocol = "SMB 2 and 3, signed",
-    defaults = { port = 445, at_start = true, account = "", hostname = "KOSMOS",
+    defaults = { port = 445, at_start = false, account = "", hostname = "KOSMOS",
                  shares = {}, local_only = true },
     reach = function(a) return ("smb://%s"):format(a) end },
 }

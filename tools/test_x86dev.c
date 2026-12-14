@@ -256,8 +256,9 @@ static void test_cpuid(void)
 {
     uint32_t r[4] = { 0x000906e3, 0x08100800, 0x7ffafbff, 0xbfebfbff };    /* an i7-6700's leaf 1 */
     uint32_t seven[4] = { 0, 0x029c6fbf, 0x40000000, 0xbc002e00 };
+    const struct x86_cpu alone = { false, 0, 1, 0 };
 
-    x86_cpuid(1, 0, r);
+    x86_cpuid(&alone, 1, 0, r);
     check(r[0] == 0x000906e3, "the processor's signature changed");
     check((r[3] & (1u << 9)) == 0, "the APIC was not hidden");
     check((r[2] & (1u << 21)) == 0 && (r[2] & (1u << 26)) == 0 && (r[2] & (1u << 28)) == 0,
@@ -269,15 +270,38 @@ static void test_cpuid(void)
           == ((1u << 0) | (1u << 4) | (1u << 24) | (1u << 25) | (1u << 26)),
           "FPU, TSC, FXSR, SSE or SSE2 went with them");
 
-    x86_cpuid(7, 0, seven);
+    x86_cpuid(&alone, 7, 0, seven);
     check((seven[1] & (1u << 5)) == 0 && (seven[1] & (1u << 10)) == 0 && seven[3] == 0,
           "AVX2, INVPCID or the speculation controls were not hidden");
 
     {
         uint32_t hv[4] = { 1, 2, 3, 4 };
 
-        x86_cpuid(0x40000000u, 0, hv);
+        x86_cpuid(&alone, 0x40000000u, 0, hv);
         check(hv[0] == 0 && hv[1] == 0, "a hypervisor's signature was said");
+    }
+
+    /* The third of four processors on APICs, its TSC at 3.2 GHz. */
+    {
+        const struct x86_cpu third = { true, 2, 4, 3200000000ull };
+        uint32_t one[4] = { 0x000906e3, 0x08100800, 0x7ffafbff, 0xbfebfbff };
+        uint32_t crystal[4] = { 2, 200, 0, 0 };
+        uint32_t cache[4] = { 0x1c004121, 0x01c0003f, 0x3f, 0 };
+
+        x86_cpuid(&third, 1, 0, one);
+        check((one[3] & (1u << 9)) && (one[3] & (1u << 28)), "the APIC, or several processors, were not said");
+        check((one[1] >> 24) == 2 && ((one[1] >> 16) & 0xff) == 4, "not APIC id 2 of four");
+        check((one[2] & ((1u << 21) | (1u << 24))) == 0, "x2APIC or the TSC deadline were said");
+
+        x86_cpuid(&third, 0x15, 0, crystal);
+        /* As Linux's native_calibrate_tsc computes it, in 32 bits. */
+        check(crystal[2] == X86_LAPIC_HZ
+              && (uint32_t)(crystal[2] / 1000 * crystal[1]) / crystal[0] == 3200000u,
+              "leaf 0x15 did not give the APIC timer's crystal and the TSC's 3.2 GHz in 32 bits");
+
+        x86_cpuid(&third, 4, 0, cache);
+        check((cache[0] >> 26) == 3 && ((cache[0] >> 14) & 0xfff) == 0,
+              "leaf 4 did not say four cores, one thread a cache");
     }
 }
 
@@ -448,6 +472,239 @@ static void test_decode(void)
     check(m.high8 && x86_mov_value(&m, gpr) == 0x12, "a store of BH did not take BH");
 }
 
+/* ------------------------------------------------------- a local APIC */
+
+static void test_lapic(void)
+{
+    const uint64_t hz = 24000000;                       /* a counter at 24 MHz */
+    struct x86_lapic l;
+    struct x86_lapic_event ev;
+    uint64_t now = 1000;
+
+    x86_lapic_reset(&l, 3, hz);
+    check(x86_lapic_read(&l, 0x20, now) == 3u << 24, "the APIC ID did not read as 3 in its top byte");
+    check((x86_lapic_read(&l, 0x30, now) & 0xff) == 0x14 && ((x86_lapic_read(&l, 0x30, now) >> 16) & 0xff) == 5,
+          "the version is not 0x14 with six LVT entries");
+
+    /* Software disabled: an interrupt is held, not offered. */
+    x86_lapic_accept(&l, 0x31, false);
+    check(!x86_lapic_pending(&l), "an APIC software disabled offered an interrupt");
+
+    /* `setup_local_APIC`: SVR enabled, spurious 0xff; the TPR at 0. */
+    x86_lapic_write(&l, 0xf0, 0x1ff, now, &ev);
+    check(x86_lapic_pending(&l) && x86_lapic_take(&l) == 0x31, "0x31 was not offered once the APIC was enabled");
+    x86_lapic_accept(&l, 0x32, false);
+    check(!x86_lapic_pending(&l), "0x32 was offered while 0x31, in the same class, was in service");
+    x86_lapic_accept(&l, 0x41, false);
+    check(x86_lapic_pending(&l) && x86_lapic_take(&l) == 0x41, "0x41, a higher class, did not preempt 0x31");
+    x86_lapic_write(&l, 0xb0, 0, now, &ev);
+    check(ev.eoi == -1 && (x86_lapic_read(&l, 0x100 + 0x20, now) & 0x2u) == 0,
+          "an EOI did not end 0x41, or said an edge needed the IOAPIC");
+    x86_lapic_write(&l, 0xb0, 0, now, &ev);
+    check(x86_lapic_pending(&l) && x86_lapic_take(&l) == 0x32, "0x32 was not offered after 0x31's EOI");
+    x86_lapic_write(&l, 0xb0, 0, now, &ev);
+
+    /* The TPR holds back a class at or below it. */
+    x86_lapic_write(&l, 0x80, 0x50, now, &ev);
+    x86_lapic_accept(&l, 0x45, false);
+    check(!x86_lapic_pending(&l), "the TPR at 0x50 did not hold back 0x45");
+    x86_lapic_write(&l, 0x80, 0, now, &ev);
+    check(x86_lapic_take(&l) == 0x45, "0x45 was lost behind the TPR");
+    x86_lapic_write(&l, 0xb0, 0, now, &ev);
+
+    /* A level interrupt's EOI goes to the IOAPIC. */
+    x86_lapic_accept(&l, 0x61, true);
+    x86_lapic_take(&l);
+    x86_lapic_write(&l, 0xb0, 0, now, &ev);
+    check(ev.eoi == 0x61, "a level interrupt's EOI was not handed to the IOAPIC");
+
+    /* The timer, one-shot: divide by 16, 10000 clocks at 10 MHz / 16 = 16 ms. */
+    x86_lapic_write(&l, 0x3e0, 0x3, now, &ev);
+    x86_lapic_write(&l, 0x320, 0xec, now, &ev);
+    x86_lapic_write(&l, 0x380, 10000, now, &ev);
+    check(!x86_lapic_timer(&l, now + hz / 100), "the one-shot timer fired at 10 ms of 16");
+    {
+        uint32_t cur = x86_lapic_read(&l, 0x390, now + hz / 100);
+
+        check(cur > 3700 && cur < 3800, "the current count at 10 ms is not about 3750");
+    }
+    check(x86_lapic_next(&l, now) == now + hz * 16 / 1000, "the one-shot timer's next is not 16 ms on");
+    check(x86_lapic_timer(&l, now + hz * 16 / 1000), "the one-shot timer did not fire at 16 ms");
+    check(x86_lapic_pending(&l) && x86_lapic_take(&l) == 0xec, "the timer's vector 0xec was not offered");
+    x86_lapic_write(&l, 0xb0, 0, now, &ev);
+    check(!x86_lapic_timer(&l, now + hz), "the one-shot timer fired twice");
+    check(x86_lapic_next(&l, now + hz) == ~0ull, "a spent one-shot timer still has a next");
+
+    /* Periodic: several periods missed make one interrupt, and the next is the period after. */
+    x86_lapic_write(&l, 0x320, 0x200ec, now, &ev);
+    x86_lapic_write(&l, 0x380, 10000, now, &ev);
+    check(x86_lapic_timer(&l, now + hz * 50 / 1000), "the periodic timer did not fire by 50 ms");
+    check(!x86_lapic_timer(&l, now + hz * 50 / 1000), "the periodic timer fired twice for one pass");
+    check(x86_lapic_next(&l, now + hz * 50 / 1000) == now + hz * 64 / 1000,
+          "the periodic timer's next after 50 ms is not 64 ms");
+    x86_lapic_take(&l);
+    x86_lapic_write(&l, 0xb0, 0, now, &ev);
+
+    /* Masked: it counts, and offers nothing. */
+    x86_lapic_write(&l, 0x320, 0x100ec, now, &ev);
+    x86_lapic_timer(&l, now + hz);
+    check(!x86_lapic_pending(&l), "a masked timer offered its vector");
+
+    /* An IPI: INIT, then SIPI with vector 0x9a, to APIC 1. */
+    x86_lapic_write(&l, 0x310, 1u << 24, now, &ev);
+    x86_lapic_write(&l, 0x300, 0x4500, now, &ev);
+    check(ev.ipi && ev.mode == 5 && ev.dest == 1 && ev.assert && !ev.logical && ev.shorthand == 0,
+          "an INIT to APIC 1 was not read from the ICR");
+    x86_lapic_write(&l, 0x300, 0x469a, now, &ev);
+    check(ev.ipi && ev.mode == 6 && ev.vector == 0x9a, "a SIPI with vector 0x9a was not read from the ICR");
+    check((x86_lapic_read(&l, 0x300, now) & (1u << 12)) == 0, "the ICR's delivery status said pending");
+    x86_lapic_write(&l, 0x300, 0xc00fd, now, &ev);
+    check(ev.ipi && ev.shorthand == 3 && ev.vector == 0xfd, "an IPI to all but self was not read");
+
+    /* Destinations: physical by ID or 0xff; logical flat by the LDR's bit. */
+    x86_lapic_write(&l, 0xd0, 0x08u << 24, now, &ev);
+    check(x86_lapic_match(&l, 3, false) && x86_lapic_match(&l, 0xff, false) && !x86_lapic_match(&l, 2, false),
+          "a physical destination did not match by APIC ID");
+    check(x86_lapic_match(&l, 0x08, true) && x86_lapic_match(&l, 0x0f, true) && !x86_lapic_match(&l, 0x01, true),
+          "a logical flat destination did not match by the LDR's bit");
+
+    /* Disabling it masks every LVT. */
+    x86_lapic_write(&l, 0x320, 0xec, now, &ev);
+    x86_lapic_write(&l, 0xf0, 0xff, now, &ev);
+    check(x86_lapic_read(&l, 0x320, now) & (1u << 16), "disabling the APIC did not mask the timer");
+}
+
+/* ------------------------------------------------------------ an IOAPIC */
+
+static void test_ioapic(void)
+{
+    struct x86_ioapic io;
+    struct x86_irq irq;
+
+    x86_ioapic_reset(&io, 4);
+
+    /* `io_apic_get_version`: 24 pins, version 0x11; the ID. */
+    x86_ioapic_write(&io, 0, 1);
+    check(x86_ioapic_read(&io, 0x10) == ((23u << 16) | 0x11), "the IOAPIC's version is not 0x11 with 24 pins");
+    x86_ioapic_write(&io, 0, 0);
+    check(x86_ioapic_read(&io, 0x10) == 4u << 24, "the IOAPIC's ID did not read as 4");
+
+    /* Masked at reset: nothing goes. */
+    x86_ioapic_set(&io, 4, true);
+    check(!x86_ioapic_next(&io, &irq), "a masked pin sent an interrupt");
+    x86_ioapic_set(&io, 4, false);
+
+    /* Pin 4 edge, vector 0x34, to logical 0x01; pin 11 level, 0x3b, to APIC 2. */
+    x86_ioapic_write(&io, 0, 0x10 + 2 * 4);
+    x86_ioapic_write(&io, 0x10, 0x834);
+    x86_ioapic_write(&io, 0, 0x11 + 2 * 4);
+    x86_ioapic_write(&io, 0x10, 0x01u << 24);
+    x86_ioapic_write(&io, 0, 0x10 + 2 * 11);
+    x86_ioapic_write(&io, 0x10, 0x803bu & ~0x800u);
+    x86_ioapic_write(&io, 0, 0x11 + 2 * 11);
+    x86_ioapic_write(&io, 0x10, 0x02u << 24);
+    x86_ioapic_write(&io, 0, 0x10 + 2 * 4);
+    check(x86_ioapic_read(&io, 0x10) == 0x834, "pin 4's entry did not read back");
+
+    x86_ioapic_set(&io, 4, true);
+    check(x86_ioapic_next(&io, &irq) && irq.vector == 0x34 && irq.logical && irq.dest == 1 && !irq.level,
+          "pin 4's edge did not go as 0x34 to logical 0x01");
+    check(!x86_ioapic_next(&io, &irq), "pin 4's one edge went twice");
+    x86_ioapic_set(&io, 4, false);
+    x86_ioapic_set(&io, 4, true);
+    check(x86_ioapic_next(&io, &irq) && irq.vector == 0x34, "pin 4's second edge did not go");
+
+    /* A level: once, again only after its EOI while still high. */
+    x86_ioapic_set(&io, 11, true);
+    check(x86_ioapic_next(&io, &irq) && irq.vector == 0x3b && irq.level && !irq.logical && irq.dest == 2,
+          "pin 11's level did not go as 0x3b to APIC 2");
+    check(!x86_ioapic_next(&io, &irq), "pin 11 went again before its EOI");
+    x86_ioapic_write(&io, 0, 0x10 + 2 * 11);
+    check(x86_ioapic_read(&io, 0x10) & (1u << 14), "pin 11's remote IRR was not set");
+    x86_ioapic_eoi(&io, 0x3b);
+    check(x86_ioapic_next(&io, &irq) && irq.vector == 0x3b, "pin 11, still high, did not go again after its EOI");
+    x86_ioapic_set(&io, 11, false);
+    x86_ioapic_eoi(&io, 0x3b);
+    check(!x86_ioapic_next(&io, &irq), "pin 11 went after it went low");
+
+    /* A guest's write keeps the IOAPIC's own remote IRR. */
+    x86_ioapic_set(&io, 11, true);
+    x86_ioapic_next(&io, &irq);
+    x86_ioapic_write(&io, 0, 0x10 + 2 * 11);
+    x86_ioapic_write(&io, 0x10, 0x803bu & ~0x800u);
+    check(x86_ioapic_read(&io, 0x10) & (1u << 14), "a guest's write to pin 11 cleared its remote IRR");
+}
+
+/* ---------------------------------------------------------- the MP table */
+
+static uint8_t sum(const uint8_t *p, unsigned n)
+{
+    uint8_t s = 0;
+
+    for (unsigned i = 0; i < n; i++) {
+        s = (uint8_t)(s + p[i]);
+    }
+    return s;
+}
+
+static void test_mptable(void)
+{
+    static uint8_t ram[0x100000];
+    const uint8_t *fp = ram + X86_MPTABLE, *t, *e;
+    unsigned entries, cpus = 0, ioapics = 0, ints = 0, lints = 0, bsp = 0, timer_pin = 99, level11 = 0;
+
+    x86_mptable(ram, sizeof(ram), 4, (1u << 11) | (1u << 12));
+
+    /* `smp_scan_config`: "_MP_" on a 16-byte boundary in 0xF0000-0xFFFFF, summing to 0. */
+    check(memcmp(fp, "_MP_", 4) == 0 && fp[8] == 1 && sum(fp, 16) == 0,
+          "the floating pointer is not \"_MP_\", 16 bytes, summing to 0");
+    t = ram + (fp[4] | fp[5] << 8 | fp[6] << 16 | (unsigned)fp[7] << 24);
+    check(memcmp(t, "PCMP", 4) == 0 && sum(t, (unsigned)(t[4] | t[5] << 8)) == 0,
+          "the configuration table is not \"PCMP\" summing to 0");
+    check((t[36] | t[37] << 8 | t[38] << 16 | (unsigned)t[39] << 24) == 0xfee00000u,
+          "the configuration table does not put the local APICs at 0xFEE00000");
+
+    entries = (unsigned)(t[34] | t[35] << 8);
+    e = t + 44;
+
+    for (unsigned i = 0; i < entries; i++) {
+        switch (e[0]) {
+        case 0:
+            cpus++;
+            if (e[3] & 2) {
+                bsp = e[1] == 0;
+            }
+            e += 20;
+            break;
+        case 2:
+            ioapics++;
+            e += 8;
+            break;
+        case 3:
+            ints++;
+            if (e[5] == 0) {
+                timer_pin = e[7];
+            }
+            if (e[5] == 11 && (e[2] & 0x0c) == 0x0c) {
+                level11 = 1;
+            }
+            e += 8;
+            break;
+        case 4:
+            lints++;
+            e += 8;
+            break;
+        default:
+            e += 8;
+        }
+    }
+
+    check(cpus == 4 && bsp, "the table does not list four processors with APIC 0 the bootstrap one");
+    check(ioapics == 1 && ints == 16 && lints == 2, "the table does not list one IOAPIC, 16 ISA lines and two LINTs");
+    check(timer_pin == 2, "ISA line 0, the timer, is not on the IOAPIC's pin 2");
+    check(level11, "line 11 is not level-triggered, as a virtio line is");
+}
+
 int main(void)
 {
     test_pic();
@@ -457,6 +714,9 @@ int main(void)
     test_cpuid();
     test_boot();
     test_decode();
+    test_lapic();
+    test_ioapic();
+    test_mptable();
 
     if (fails != 0) {
         printf("FAIL: %d of %d checks on the sandbox's PC\n", fails, checks);
@@ -467,6 +727,7 @@ int main(void)
            "levels and the cascade; the 8254's periodic and one-shot ticks and channel 2 behind "
            "port 0x61; the 16550 found, its THRE test passed, a byte out and a key in; the RTC's date; CPUID "
            "without APIC, XSAVE or VMX; Linux's 64-bit boot - zero page, e820, GDT, page tables; "
-           "the guest's tables walked; the MMIO movs decoded)\n", checks);
+           "the guest's tables walked; the MMIO movs decoded; a local APIC's priorities, EOI, timer and IPIs; "
+           "an IOAPIC's edges and levels; the MP table)\n", checks);
     return 0;
 }

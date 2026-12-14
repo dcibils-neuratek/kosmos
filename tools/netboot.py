@@ -59,6 +59,10 @@ ESP_AT = 34 * 512           # the ESP starts at the GPT's first usable sector
 HEAD_BYTES = 36 * 1024      # the loader's `head`, in `boot/efi/loader.c`
 
 
+# The words for a machine with no line of its own, when there is no stick.
+DEFAULT_WORDS = "opt/kosmos/boot=wm opt/kosmos/telnetd=23"
+
+
 def stick_words(image):
     """What the stick tells the kernel, off its ESP, or None."""
     got = subprocess.run(["mtype", "-i", "%s@@%d" % (image, ESP_AT),
@@ -168,14 +172,17 @@ def main():
     if words is None:
         stick = stick or newest_stick()
 
-        if stick is None or not os.path.isfile(stick):
+        if stick is not None and os.path.isfile(stick):
+            words = stick_words(stick)
+
+            if words is None:
+                sys.exit("netboot: %s has no boot/kosmos.cmdline to take" % stick)
+        elif listed is not None and machines(listed):
+            # With no stick, a machine that is not listed gets the desktop alone.
+            words = DEFAULT_WORDS
+        else:
             sys.exit("netboot: no stick image to take the command line from; "
-                     "give --stick, or --words")
-
-        words = stick_words(stick)
-
-        if words is None:
-            sys.exit("netboot: %s has no boot/kosmos.cmdline to take" % stick)
+                     "give --stick, --words or --machines")
 
     if added:
         words = (words + " " + added).strip()

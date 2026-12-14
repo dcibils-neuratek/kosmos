@@ -1682,6 +1682,11 @@ function view:add(child)
   return child
 end
 
+--
+-- Resizes the view and moves or stretches each child by its `follow`. A
+-- child held only by its left or top edge keeps the place it has, which
+-- may be one its application gave it after adding it.
+--
 function view:resize(w, h)
   self.w, self.h = w, h
 
@@ -1693,8 +1698,6 @@ function view:resize(w, h)
       c.w = w - (i.left or 0) - (i.right or 0)
     elseif f.right then
       c.x = w - (i.right or 0) - c.w
-    else
-      c.x = i.left or c.x
     end
 
     if f.top and f.bottom then
@@ -1702,8 +1705,6 @@ function view:resize(w, h)
       c.h = h - (i.top or 0) - (i.bottom or 0)
     elseif f.bottom then
       c.y = h - (i.bottom or 0) - c.h
-    else
-      c.y = i.top or c.y
     end
 
     if c.w < 0 then c.w = 0 end
