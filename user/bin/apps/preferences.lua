@@ -34,6 +34,7 @@
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local settings = use("/Kosmos/Libraries/settings.lua")
+local keyboard = use("/Kosmos/Libraries/keyboard.lua")
 local panel = use("/Kosmos/Libraries/panel.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local hardware = use("/Kosmos/Libraries/hardware.lua")
@@ -1311,6 +1312,165 @@ local function page_buttons(list)
   return row
 end
 
+--
+-- **The Keyboard page** (`docs/keys.md` K4). A layout is asked of the
+-- window manager, which hands it to the console. The picture is drawn from
+-- the layout's own file, so it and the typing cannot disagree.
+--
+local DEAD_INK = 0xffc77a14
+
+-- The keyboard's rows, ISO's shape, 15 units wide: xkb's name for a key, or
+-- a key that types no character with its word and width.
+local KB_ROWS = (function()
+  local function run(prefix, from, to, out)
+    for n = from, to do out[#out + 1] = { ("%s%02d"):format(prefix, n), 1 } end
+    return out
+  end
+
+  local r1 = run("AE", 1, 12, { { "TLDE", 1 } })
+  r1[#r1 + 1] = { "", 2, "Backspace" }
+  local r2 = run("AD", 1, 12, { { "", 1.5, "Tab" } })
+  r2[#r2 + 1] = { "", 1.5, "Enter" }
+  local r3 = run("AC", 1, 11, { { "", 1.75, "Caps" } })
+  r3[#r3 + 1] = { "BKSL", 1 }
+  r3[#r3 + 1] = { "", 1.25, "" }
+  local r4 = run("AB", 1, 10, { { "", 1.25, "Shift" }, { "LSGT", 1 } })
+  r4[#r4 + 1] = { "", 2.75, "Shift" }
+  local r5 = {}
+  for _, k in ipairs({ { "Ctrl", 1.25 }, { "Super", 1.25 }, { "Alt", 1.25 }, { "", 6.25 },
+                       { "AltGr", 1.25 }, { "Super", 1.25 }, { "Menu", 1.25 }, { "Ctrl", 1.25 } }) do
+    r5[#r5 + 1] = { "", k[2], k[1] }
+  end
+  return { r1, r2, r3, r4, r5 }
+end)()
+
+local kb_read = {}
+
+-- What layout `name`'s keys type, read once.
+local function kb_keys(name)
+  if kb_read[name] == nil then kb_read[name] = keyboard.keys(name) or false end
+  return kb_read[name] or nil
+end
+
+-- Whether any key of `map` types something with AltGr.
+local function has_altgr(map)
+  for _, key in pairs(map.keys) do
+    if (key[3] or "") ~= "" then return true end
+  end
+  return false
+end
+
+-- The keyboard drawn `w` wide: what a key types alone at its foot, with
+-- Shift above it, with AltGr at its right in the accent, a dead key amber.
+local function keyboard_picture(map, w)
+  local GAP = 4
+  local unit = (w + GAP) / 15
+  local kh = math.floor(unit) - GAP
+  local v = ui.view{ w = w, h = 5 * (kh + GAP) - GAP }
+  local lh = gfx.height("label")
+
+  local function ink(key, l)
+    if key.dead[l] then return DEAD_INK end
+    if l >= 3 then return theme.accent end
+    return l == 2 and theme.text_dim or theme.text
+  end
+
+  local function put(g, x, y, s, colour)
+    if s ~= "" then g:text(x, y, s, colour, "raised", "label") end
+  end
+
+  function v:draw(g)
+    local y = 0
+
+    for _, row in ipairs(KB_ROWS) do
+      local at = 0
+
+      for _, k in ipairs(row) do
+        local kx = math.floor(at * unit)
+        local kw = math.floor((at + k[2]) * unit) - kx - GAP
+        local key = map.keys[k[1]]
+
+        g:fill_round(kx, y, kw, kh, "line", 5)
+        g:fill_round(kx + 1, y + 1, kw - 2, kh - 3, "raised", 4)
+
+        if k[3] then
+          put(g, kx + 6, y + kh - 4 - lh, k[3], theme.text_dim)
+        elseif key then
+          local one, two = key[1] or "", key[2] or ""
+          local letter = utf8.len(one) == 1 and one:upper() == two and two ~= one
+
+          if letter then
+            put(g, kx + 6, y + 3, two, ink(key, 2))
+          else
+            put(g, kx + 6, y + 3, two, ink(key, 2))
+            put(g, kx + 6, y + kh - 4 - lh, one, ink(key, 1))
+          end
+
+          local three, four = key[3] or "", key[4] or ""
+          local right = kx + kw - 6
+
+          if three ~= "" and three ~= one then
+            put(g, right - gfx.measure(three, "label"), y + kh - 4 - lh, three, ink(key, 3))
+          end
+          if four ~= "" and four ~= three and four ~= two then
+            put(g, right - gfx.measure(four, "label"), y + 3, four, ink(key, 4))
+          end
+        end
+
+        at = at + k[2]
+      end
+
+      y = y + kh + GAP
+    end
+  end
+
+  return v
+end
+
+-- The layout `name` asked of the window manager, and the page built again.
+local function choose_layout(name)
+  local r = fs.send("/Running/wm", { type = "keyboard", layout = name })
+
+  print(("preferences keyboard: %s %s"):format(name,
+        type(r) == "table" and r.ok and ("types " .. tostring(r.name))
+        or ("refused: " .. tostring(type(r) == "table" and r.error or r))))
+  rebuild()
+end
+
+-- The dead keys of `map`, a line each: the key, its name, and the first
+-- letters it accents.
+local function dead_list(map, w)
+  local lh = gfx.height()
+  local v = ui.view{ w = w, h = math.max(1, #map.dead) * (lh + 10) }
+
+  function v:draw(g)
+    if #map.dead == 0 then
+      g:text(0, 5, "This layout has none.", theme.text_dim)
+      return
+    end
+
+    for i, d in ipairs(map.dead) do
+      local y = (i - 1) * (lh + 10) + 5
+      local shown = {}
+
+      -- The vowels and a few common letters, which every face draws.
+      for _, m in ipairs(d.makes) do
+        if #shown < 8 and m[1]:match("^[aeioucnsyz]$") then shown[#shown + 1] = m[1] .. " " .. m[2] end
+      end
+
+      local cap = ui.keycaps_height()
+
+      g:fill_round(0, y - 2, 28, cap, "line", 5)
+      g:fill_round(1, y - 1, 26, cap - 3, "raised", 4)
+      g:text((28 - gfx.measure(d.alone)) // 2, y, d.alone, DEAD_INK, "raised")
+      g:text(40, y, (d.name:gsub("^dead_", ""):gsub("_", " ")), theme.text)
+      g:text(160, y, table.concat(shown, "   "), theme.text_dim)
+    end
+  end
+
+  return v
+end
+
 local function control_for(it, x, y, changed)
   --
   -- **The Lock page's own rows.** The password's buttons are the window
@@ -1532,6 +1692,88 @@ local function control_for(it, x, y, changed)
 
     box:add(folder)
     box:add(said)
+    return box
+  end
+
+  if it.kind == "keyboard_layout" then
+    local now = keyboard.chosen()
+    local map = kb_keys(now)
+    local names, on = {}, 1
+
+    for i, o in ipairs(keyboard.OFFERED) do
+      names[i] = o[2]
+      if o[1] == now then on = i end
+    end
+
+    local seg = ui.segments{ items = names, on = on,
+                             on_change = function(_, i) choose_layout(keyboard.OFFERED[i][1]) end }
+
+    if not map then
+      it.note = "No picture of this layout"
+      return seg
+    end
+
+    it.note = has_altgr(map) and "Right Alt is AltGr" or "No keys use AltGr"
+
+    local pic = keyboard_picture(map, row_room)
+
+    pic.below, pic.aside, pic.segments = true, seg, seg
+    return pic
+  end
+
+  if it.kind == "keyboard_try" then
+    local field = ui.field{ w = 260, text = "", hint = "¿Qué año?",
+                            on_change = function(_, text)
+                              print("preferences keyboard: typed " .. text)
+                            end }
+
+    field.try = true
+    return field
+  end
+
+  if it.kind == "keyboard_dead" then
+    local map = kb_keys(keyboard.chosen())
+
+    if not map then return nil end
+    it.note = "Press one, then the letter: ´ then e is é. Then Space, for the mark alone."
+
+    local list = dead_list(map, row_room)
+
+    list.below = true
+    return list
+  end
+
+  if it.kind == "key_repeat" then
+    local delay, interval = keyboard.repeat_chosen()
+    local delay_step = it.key == "repeat_delay_ms"
+    local steps = delay_step and keyboard.DELAYS or keyboard.INTERVALS
+    local now = delay_step and delay or interval
+    local at = 1
+
+    for i, ms in ipairs(steps) do
+      if math.abs(ms - now) < math.abs(steps[at] - now) then at = i end
+    end
+
+    local box = ui.view{ x = x, y = y, w = 200, h = 20 + gfx.height() }
+    local slider = ui.slider{ x = 0, y = 0, w = 200, max = #steps - 1, value = at - 1,
+                              on_change = function(_, v)
+                                local d, n = keyboard.repeat_chosen()
+
+                                if delay_step then d = steps[v + 1] else n = steps[v + 1] end
+
+                                local r = fs.send("/Running/wm", { type = "keyboard",
+                                                                    delay = d, interval = n })
+
+                                print(("preferences keyboard: repeat %d %d %s"):format(d, n,
+                                      tostring(type(r) == "table" and r.ok)))
+                              end }
+
+    box:add(slider)
+    box:add(ui.label{ x = 0, y = 20, text = delay_step and "Long" or "Slow",
+                      color = theme.text_dim, role = "ui" })
+    local far = delay_step and "Short" or "Fast"
+    box:add(ui.label{ x = 200 - gfx.measure(far, "ui"), y = 20, text = far,
+                      color = theme.text_dim, role = "ui" })
     return box
   end
 
@@ -2508,6 +2750,20 @@ rebuild = function()
             page:add(c.aside)
           end
 
+          -- Where the layouts are, for a harness.
+          if c.segments then
+            local seg = c.segments
+            local places = {}
+
+            for i, o in ipairs(keyboard.OFFERED) do
+              local sx, sw = seg:segment(i)
+
+              places[#places + 1] = ("%s at %d,%d"):format(o[1], SIDE + seg.x + sx + sw // 2,
+                                                           seg.y + seg.h // 2)
+            end
+            print("preferences keyboard: layouts " .. table.concat(places, ", "))
+          end
+
           -- Where the wallpapers' cards are, for a harness.
           if it.key == "wallpaper" and c.card_middle then
             local mx, my = c:card_middle(2)
@@ -2545,6 +2801,12 @@ rebuild = function()
           elseif it.kind == "pointer_speed" or it.kind == "double_click" then
             print(("preferences slider: %s at %d,%d, %d wide"):format(
                   it.key, SIDE + c.x, c.y + 10, 200))
+          elseif it.kind == "key_repeat" then
+            print(("preferences slider: %s at %d,%d, %d wide"):format(
+                  it.key, SIDE + c.x, c.y + 10, 200))
+          elseif c.try then
+            print(("preferences keyboard: field at %d,%d"):format(SIDE + c.x + c.w // 2,
+                  c.y + c.h // 2))
           elseif it.kind == "try_double_click" then
             print(("preferences folder at %d,%d"):format(SIDE + c.x + 19, c.y + 17))
           elseif c.named then

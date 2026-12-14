@@ -51691,3 +51691,47 @@ scrolling Settings 182 pixels.
 QEMU could not forward host port 55555, which no tool asks for by number,
 so two suites most likely chose the same free port at once. Run alone it
 passed, 43 checks.
+
+
+## 18.1279 Preferences' Keyboard page
+
+0.12.380 builds `keys.md` K4. Keyboard in Preferences has the layout as
+four segments, the keyboard drawn from the layout's `.keys` file, a field
+to try it, the dead keys with what each makes, and repeat's delay and
+rate.
+
+**The picture is the layout's own file.** `con.layout_keys` parses a
+`.keys` file with the Keymap Kit in the caller's process and answers each
+key by xkb's name: its four levels as text, which of them are dead, and
+each dead key's name, the mark it types alone and its combinations.
+Preferences draws from that, so it and the console read the same bytes.
+On Spanish the AltGr characters show in the accent and AC11's ´ and ¨ in
+amber; on US the LSGT key's ¦ and | are AltGr's, because xkb's `us` has
+them, so the note says Right Alt is AltGr there too.
+
+**Repeat is a request of its own.** `CON_OP_REPEAT` carries `delay_ms`
+and `interval_ms`, two fields added to `struct con_request` after
+`colour`; the console holds them to 150-2000 and 10-500 and calls
+`keymap_set_repeat`. `keyboard.apply` sends the kept repeat with the
+layout, so init's `keyboard apply` at boot gives both.
+
+**Preferences asks the window manager**, `{ type = "keyboard", layout =
+"es" }` or `{ delay = 500, interval = 20 }`, which keeps it in
+`/Home/Preferences/keyboard` and hands it to the console.
+
+`x86-mouse`, which drives the Mouse page, drives this one: 19 of 19. The
+rate's fast end gives "keys repeat after 500 ms, every 20 ms"; Spanish
+chosen gives "the keyboard types Spanish"; AC11 then `a`, sent as
+scancodes, type á in the field; the file says `es` and 20, and the next
+boot finds them. The first run clicked the rate after choosing Spanish,
+whose longer dead-key list had pushed the slider under the window's edge,
+so the rate is set first.
+
+The field does not show a dead key waiting, as the mockup has it: a
+window gets the bytes a key typed, and a dead key types none. That waits
+for K6.
+
+`make test` at 0.12.380: 230 of 231 suites passed in 1223 s. `x86-usb-3`
+starved in the gate and again on its own retry, six late transfers of
+about 110 ms each, the shape `roadmap.md` already has; run alone a third
+time, with the Mac's load near 2, it passed.

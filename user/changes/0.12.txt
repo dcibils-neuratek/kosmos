@@ -1,3 +1,7 @@
+0.12.380  14 December 2026
+Preferences: the Keyboard page
+    Keyboard in Preferences chooses the layout - Latin American, Spanish, US or US International - and draws the keyboard as it types, with the AltGr characters and the dead keys marked. A field to try it, the dead keys listed with what each makes, and how fast a held key repeats, on every keyboard.
+
 0.12.379  14 December 2026
 Windows: Remove, beside Open
     Programs... has a Remove button for each program, which runs the program's own uninstaller in Windows.

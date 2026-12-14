@@ -73,6 +73,13 @@ KEEP_SPEED = ('local prefs = use("/Kosmos/Libraries/prefs.lua")\n'
 # What the running window manager has in force: focus following the pointer.
 FOCUS = ('local r = fs.send("/Running/wm", { type = "keys" }) or {}\n'
          'print(("FOCUS %s %s"):format(tostring(r.focus_follows), tostring(r.focus_delay_ms)))\n')
+# The Keyboard page (`docs/keys.md` K4), and what its file keeps.
+KBD = ('local r = fs.send("/Running/wm", { type = "launch", '
+       'program = "/Kosmos/Apps/preferences.lua", args = "keyboard" })\n'
+       'print("KBD " .. tostring(r and r.ok))\n')
+KEPT_KBD = ('local f = fs.read("/Home/Preferences/keyboard")\n'
+            'print(("KB %s %s"):format(tostring(type(f) == "table" and f.layout), '
+            'tostring(type(f) == "table" and f.repeat_interval_ms)))\n')
 ASK = ('local r = fs.send("/Running/wm", { type = "mouse", speed = 48 })\n'
        'print(("ASKED %s %s %s"):format(tostring(r and r.ok), tostring(r and r.speed), '
        'tostring(sys.pointer_speed())))\n')
@@ -122,7 +129,7 @@ def first(image, fails, said):
         size["w"], size["h"] = R.parse_ppm(guest.screendump())[:2]
 
         for name, text in (("prefs", PREFS), ("kept", KEPT), ("keep", KEEP_SPEED),
-                           ("looks", LOOKS)):
+                           ("looks", LOOKS), ("kbd", KBD), ("keptkbd", KEPT_KBD)):
             session.put(text.encode(), "/Temporary/%s.lua" % name)
 
         mark = len(guest.seen)
@@ -202,11 +209,61 @@ def first(image, fails, said):
                 said["scrolled"] = got
                 if (got and int(got[0]) >= 60) or (got and time.time() - quiet > 2):
                     break
+
+        keyboard_page(guest, session, click, found, size, said)
     except Exception as e:                  # noqa: BLE001 - said below
         fails.append("the first boot stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))
     finally:
         said["first seen"] = guest.seen
         guest.close()
+
+
+def keyboard_page(guest, session, click, found, size, said):
+    """The Keyboard page: Spanish chosen, á typed by its dead key, repeat
+    made fast, and both kept."""
+    mark = len(guest.seen)
+    session.run("/Temporary/kbd.lua")
+    win = found(r"wm: window Preferences at (\d+),(\d+)", mark)
+    layouts = found(r"preferences keyboard: layouts ([^\r\n]*)", mark)
+    said["kbd page"] = bool(win and layouts)
+
+    if not (win and layouts):
+        return
+
+    time.sleep(1)
+    wx, wy = int(win[0]), int(win[1])
+    places = dict((m[0], (int(m[1]), int(m[2])))
+                  for m in re.findall(r"([\w-]+) at (\d+),(\d+)", layouts))
+    rate = found(r"preferences slider: repeat_interval_ms at (\d+),(\d+), (\d+) wide", mark, 10)
+    said["kbd rate at"] = rate
+    said["kbd window"] = win
+
+    # The rate first, while the page is US's and the slider in the window:
+    # Spanish's dead keys make the page longer.
+    if rate:
+        mark = len(guest.seen)
+        click(wx + int(rate[0]) + int(rate[2]) - 2, wy + int(rate[1]))
+        said["kbd repeat"] = found(r"wm: keys repeat after (\d+ ms, every \d+ ms)", mark, 10)
+
+    mark = len(guest.seen)
+    click(wx + places["es"][0], wy + places["es"][1])
+    said["kbd chose"] = found(r"wm: the keyboard types ([^\r\n]*)", mark, 10)
+    field = found(r"preferences keyboard: field at (\d+),(\d+)", mark, 10)
+
+    if field:
+        time.sleep(1)
+        click(wx + int(field[0]), wy + int(field[1]))
+        time.sleep(0.5)
+        mark = len(guest.seen)
+        guest.sendkey("apostrophe")
+        guest.sendkey("a")
+        said["kbd typed"] = found(r"preferences keyboard: typed ([^\r\n]*)", mark, 10)
+
+    if os.environ.get("KOSMOS_KBD_SHOT"):
+        with open(os.environ["KOSMOS_KBD_SHOT"], "wb") as f:
+            f.write(guest.screendump())
+
+    said["kbd kept"] = session.run("/Temporary/keptkbd.lua").decode(errors="replace")
 
 
 def second(image, fails, said):
@@ -246,7 +303,8 @@ def second(image, fails, said):
 
         session = S.connect(telnet)
 
-        for name, text in (("prefs", PREFS), ("ask", ASK), ("focus", FOCUS)):
+        for name, text in (("prefs", PREFS), ("ask", ASK), ("focus", FOCUS),
+                           ("keptkbd", KEPT_KBD)):
             session.put(text.encode(), "/Temporary/%s.lua" % name)
 
         mark = len(guest.seen)
@@ -260,6 +318,7 @@ def second(image, fails, said):
         said["speed slider on a mouse"] = "preferences slider: speed at" in guest.seen[mark:]
         said["asked"] = session.run("/Temporary/ask.lua").decode(errors="replace")
         said["focus at the start"] = session.run("/Temporary/focus.lua").decode(errors="replace")
+        said["kbd at the start"] = session.run("/Temporary/keptkbd.lua").decode(errors="replace")
     except Exception as e:                  # noqa: BLE001 - said below
         fails.append("the second boot stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))
     finally:
@@ -304,6 +363,22 @@ def main():
         fails.append("a speed asked of the window manager did not reach the board: %r"
                      % said.get("asked", "")[-200:])
 
+    if said.get("kbd page") is not True:
+        fails.append("the Keyboard page did not open with its layouts")
+    if said.get("kbd chose") != "Spanish":
+        fails.append("Spanish chosen on the page did not reach the console: %r" % said.get("kbd chose"))
+    if said.get("kbd typed") != "\u00e1":
+        fails.append("the dead acute then a typed %r in the try field, not \u00e1"
+                     % said.get("kbd typed"))
+    if said.get("kbd repeat") != "500 ms, every 20 ms":
+        fails.append("the rate's fast end was not given to the console: %r (slider %r, window %r)"
+                     % (said.get("kbd repeat"), said.get("kbd rate at"), said.get("kbd window")))
+    if "KB es 20" not in said.get("kbd kept", ""):
+        fails.append("the layout and repeat were not kept: %r" % said.get("kbd kept", "")[-200:])
+    if "KB es 20" not in said.get("kbd at the start", ""):
+        fails.append("the next boot did not find the layout and repeat kept: %r"
+                     % said.get("kbd at the start", "")[-200:])
+
     scrolled = said.get("scrolled")
     if not said.get("thumb"):
         fails.append("Appearance, taller than its window, showed no scrollbar")
@@ -316,7 +391,7 @@ def main():
         if " died: " in seen:
             fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
-    checks = 13
+    checks = 19
 
     if fails:
         print("FAIL: %d of %d checks on the Mouse page:" % (len(fails), checks))
@@ -329,7 +404,9 @@ def main():
           "presses then two clicks; both settings applied at the next desktop's start on a PS/2 "
           "mouse, which has a speed slider; a speed asked of the window manager on the board; "
           "focus following the pointer kept across the restart; Appearance's scrollbar shown and "
-          "its thumb dragged, the page scrolled %s px)."
+          "its thumb dragged, the page scrolled %s px; the Keyboard page: Spanish chosen and given "
+          "to the console, its dead acute then a typing \u00e1, the rate's fast end given, and both kept "
+          "for the next boot)."
           % (checks, (said.get("scrolled") or ("?",))[0]))
     return 0
 

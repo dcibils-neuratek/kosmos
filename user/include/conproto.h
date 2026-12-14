@@ -91,6 +91,16 @@
  */
 #define CON_OP_LAYOUT   12u
 
+/* **How a held key repeats** (`docs/keys.md` K4): after `delay_ms`, then
+ * every `interval_ms`, for every keyboard. Out of range is
+ * `CON_ERR_BAD_OP`, and the repeat before it stays. */
+#define CON_OP_REPEAT   13u
+
+#define CON_REPEAT_DELAY_MIN      150u
+#define CON_REPEAT_DELAY_MAX     2000u
+#define CON_REPEAT_INTERVAL_MIN    10u
+#define CON_REPEAT_INTERVAL_MAX   500u
+
 #define CON_OK              0u
 #define CON_ERR_BUSY        1u   /* the console already has a reader */
 #define CON_ERR_NO_POINTER  2u
@@ -215,6 +225,9 @@ struct con_request {
      * would be a second way to say something the protocol can already say.
      */
     uint32_t colour;
+
+    uint32_t delay_ms;          /* repeat: before the first      */
+    uint32_t interval_ms;       /* repeat: between the rest      */
 
     char     text[CON_TEXT_MAX];
 };

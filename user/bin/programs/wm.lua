@@ -7856,6 +7856,34 @@ handlers.rendering = function(req)
            most = OUT.rendering_most }
 end
 
+-- The keyboard, from Preferences (`docs/keys.md` K4): `{ type = "keyboard",
+-- layout = "es" }` keeps a layout and types with it; `{ type = "keyboard",
+-- delay = 400, interval = 25 }` keeps a repeat. The console is reached
+-- from here, as init reaches it at boot.
+handlers.keyboard = function(req)
+  local keyboard = use("/Kosmos/Libraries/keyboard.lua")
+
+  if req.layout ~= nil then
+    local full, why = keyboard.choose(req.layout)
+
+    if not full then return { ok = false, error = tostring(why) } end
+    print("wm: the keyboard types " .. full)
+    return { ok = true, name = full }
+  end
+
+  local delay, interval = req.delay, req.interval
+
+  if math.type(delay) ~= "integer" or math.type(interval) ~= "integer" then
+    return { ok = false, error = "a layout, or a delay and an interval" }
+  end
+
+  local ok, why = keyboard.set_repeat(delay, interval)
+
+  if not ok then return { ok = false, error = tostring(why) } end
+  print(("wm: keys repeat after %d ms, every %d ms"):format(delay, interval))
+  return { ok = true }
+end
+
 handlers.wallpaper_fit = function(req)
   local fit = (req.fit == "fill" or req.fit == "centre") and req.fit or nil
 

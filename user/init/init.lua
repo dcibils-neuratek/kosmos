@@ -4974,6 +4974,28 @@ local function new_namespace()
     return con.layout(capability, text)
   end
 
+  -- How a held key repeats, in milliseconds (`docs/keys.md` K4). True, or
+  -- nil and why.
+  function ns.keyboard_repeat(path, delay_ms, interval_ms)
+    local con = console_kit()
+    local capability, _, _, proto = resolve(path)
+
+    if not (con and capability and proto == "console") then
+      return nil, "only the console repeats keys"
+    end
+
+    return con.set_repeat(capability, delay_ms, interval_ms)
+  end
+
+  -- What each key of a `.keys` file types, for a picture of the keyboard
+  -- (`con.layout_keys`), or nil and why.
+  function ns.keyboard_keys(text)
+    local con = console_kit()
+
+    if not con then return nil, "no console kit" end
+    return con.layout_keys(text)
+  end
+
   function ns.pointer(path)
     local r, e = request("pointer", path)
     if not r then return nil, e end

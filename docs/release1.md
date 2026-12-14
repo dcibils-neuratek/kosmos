@@ -313,7 +313,8 @@ in whichever order question 2 says.
 - **State**: agreed 30 November. K1, the Keymap Kit on the Mac, built 5
   December (`testing.md` 18.1180); K2, the characters out of Nebula, the
   same day (18.1181); K3, Latin American chosen and typed, every
-  character, the same day (18.1182). K4, Preferences' page, next. Diego still has to say
+  character, the same day (18.1182). K4, Preferences' Keyboard page,
+  built 14 December (0.12.380, 18.1279). K5 next. Diego still has to say
   which three characters his key left of 1 prints.
 - **Size**: L. **Depends on**: nothing.
 

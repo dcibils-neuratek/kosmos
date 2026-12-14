@@ -13877,7 +13877,7 @@ caps his key left of 1 prints, asked again; **keys' K1 done** (5 December,
 the Keymap Kit on the Mac, `testing.md` 18.1180), **K2 done** (the same
 day, 0.12.276: the characters out of Nebula, the console making them,
 18.1181), **K3 done** (0.12.277: Latin American chosen with `keyboard`, every
-character typed, 18.1182) - and JetSki's History list
+character typed, 18.1182), **K4 done** (0.12.380: Preferences' Keyboard page - the layout, the keyboard drawn, dead keys, repeat - 18.1279) - and JetSki's History list
 agreed as drawn (`docs/jetskihistory.html`). Write R1, Mail N1 and the web platform after;
 the laptop's Wi-Fi, touchpad and sleep a season of their own.
 **Three of them next, after the VPN** (Diego, 28 November 2026: "After
@@ -14162,6 +14162,7 @@ hook-up lands:
   112 ms each, run after run with the Mac's load near 2, and pass on a
   retry. Its message blames a busy host, which this was not; find what
   the six have in common before trusting that sentence again.
+  At 0.12.380 it failed its retry as well, and passed a third run.
 - **`x86-netsettings` fails under a busy gate** (0.12.358): E4, the
   adapter's choice of DHCP not kept, then 18 of 18 alone. Find what it
   waits on by time.

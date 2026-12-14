@@ -570,6 +570,26 @@ Each leaves a permanent test, and each suite names its subjects in
   Spanish chosen on
   the page, `sendkey` of AC11 then `a` gives á in the test field, the file
   says `layout = "es"`.
+
+  **Built** (14 December 2026, 0.12.380, `testing.md` 18.1279). The page
+  has the layout as four segments, the keyboard drawn from the layout's
+  file - what a key types alone at its foot, with Shift above it, AltGr at
+  its right in the accent and a dead key in amber - a field to try it, the
+  dead keys with what each makes, repeat's delay and rate, and the Super
+  rows as they were. The Keymap Kit's `struct keymap` reaches Lua through
+  `con.layout_keys`, read in Preferences' own process. A layout and a
+  repeat are asked of the window manager (`{ type = "keyboard" }`), which
+  hands them to the console as init does at boot; repeat is a request of
+  its own, `CON_OP_REPEAT`, held to 150-2000 ms before the first and
+  10-500 ms between, and kept in `/Home/Preferences/keyboard` as
+  `repeat_delay_ms` and `repeat_interval_ms`. `x86-mouse` drives it: the
+  rate's fast end gives 500 and 20 ms, Spanish chosen reaches the console,
+  AC11 then `a` types á in the field, and the next boot finds both kept.
+
+  Where it departs from the step: **the field does not show a dead key
+  waiting.** A window is handed the bytes a key typed, and a dead key
+  types none, so nothing tells the field one is waiting; that arrives with
+  K6, when a window can ask for the events themselves.
 - **K5 - Control-W given back, and the desktop on Super.** The prefix
   deleted; Super+Control+Q and Super+Control+arrows; text editing's keys
   in the kit; Control-W's default in the kit; JetSki's `close_key` on

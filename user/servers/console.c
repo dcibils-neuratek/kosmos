@@ -1125,6 +1125,17 @@ static void answer(const struct message *msg, uint64_t sender)
 
         break;
 
+    case CON_OP_REPEAT:
+        if (req.delay_ms < CON_REPEAT_DELAY_MIN || req.delay_ms > CON_REPEAT_DELAY_MAX ||
+            req.interval_ms < CON_REPEAT_INTERVAL_MIN ||
+            req.interval_ms > CON_REPEAT_INTERVAL_MAX) {
+            fail(sender, CON_ERR_BAD_OP);
+            return;
+        }
+
+        keymap_set_repeat(&keys, req.delay_ms, req.interval_ms);
+        break;
+
     case CON_OP_WATCH:
         if (msg->cap_plus_one == 0) {
             fail(sender, CON_ERR_BAD_OP);   /* no endpoint came with it */

@@ -715,6 +715,138 @@ static int l_layout(lua_State *L)
     return 1;
 }
 
+/* A code point as a Lua string, or "" for none. */
+static void push_cp(lua_State *L, uint32_t cp)
+{
+    if (cp == 0 || cp > 0x10ffffu) {
+        lua_pushliteral(L, "");
+    } else {
+        lua_pushfstring(L, "%U", (long)cp);
+    }
+}
+
+/*
+ * con.layout_keys(text) - what each key of a `.keys` file types, for a
+ * picture of the keyboard; or nil and why. Returns
+ *   { name = "Spanish (Latin American)",
+ *     keys = { AD01 = { "q", "Q", "@", "", dead = { [3] = true } }, ... },
+ *     dead = { { name = "acute", alone = "´", makes = { { "e", "é" }, ... } } } }
+ * A dead level holds what the dead key types alone.
+ */
+static int l_layout_keys(lua_State *L)
+{
+    size_t len;
+    const char *text = luaL_checklstring(L, 1, &len);
+    struct keymap *km = lua_newuserdatauv(L, sizeof(*km), 0);
+    struct keymap_error err;
+
+    if (keymap_parse(text, len, km, &err) != 0) {
+        lua_pushnil(L);
+        lua_pushfstring(L, "line %d: %s", (int)err.line, err.message);
+        return 2;
+    }
+
+    lua_createtable(L, 0, 3);
+    lua_pushstring(L, km->name);
+    lua_setfield(L, -2, "name");
+
+    lua_newtable(L);
+    for (unsigned code = 0; code < KEYMAP_KEYS; code++) {
+        const char *name = keymap_key_name(code);
+        bool any = false;
+
+        for (unsigned l = 0; l < KEYMAP_LEVELS; l++) {
+            any = any || km->sym[code][l] != 0;
+        }
+        if (name == NULL || !any) {
+            continue;
+        }
+
+        lua_createtable(L, KEYMAP_LEVELS, 1);
+        lua_newtable(L);                                /* dead levels */
+        for (unsigned l = 0; l < KEYMAP_LEVELS; l++) {
+            uint32_t sym = km->sym[code][l];
+
+            if ((sym & KEYMAP_DEAD) && (sym & ~KEYMAP_DEAD) < km->ndead) {
+                push_cp(L, km->dead_alone[sym & ~KEYMAP_DEAD]);
+                lua_pushboolean(L, 1);
+                lua_rawseti(L, -3, (lua_Integer)l + 1);
+            } else {
+                push_cp(L, sym);
+            }
+            lua_rawseti(L, -3, (lua_Integer)l + 1);
+        }
+        lua_setfield(L, -2, "dead");
+        lua_setfield(L, -2, name);
+    }
+    lua_setfield(L, -2, "keys");
+
+    lua_createtable(L, (int)km->ndead, 0);
+    for (uint32_t d = 0; d < km->ndead && d < KEYMAP_DEADS; d++) {
+        lua_Integer n = 0;
+
+        lua_createtable(L, 0, 3);
+        lua_pushlstring(L, km->dead_name[d],
+                        strnlen(km->dead_name[d], KEYMAP_DEADNAME));
+        lua_setfield(L, -2, "name");
+        push_cp(L, km->dead_alone[d]);
+        lua_setfield(L, -2, "alone");
+        lua_newtable(L);
+        for (uint32_t c = 0; c < km->ncombo && c < KEYMAP_COMBOS; c++) {
+            if (km->combo[c].dead != d) {
+                continue;
+            }
+            lua_createtable(L, 2, 0);
+            push_cp(L, km->combo[c].base);
+            lua_rawseti(L, -2, 1);
+            push_cp(L, km->combo[c].result);
+            lua_rawseti(L, -2, 2);
+            lua_rawseti(L, -2, ++n);
+        }
+        lua_setfield(L, -2, "makes");
+        lua_rawseti(L, -2, (lua_Integer)d + 1);
+    }
+    lua_setfield(L, -2, "dead");
+    return 1;
+}
+
+/*
+ * con.set_repeat(console, delay_ms, interval_ms) - how a held key repeats, for
+ * every keyboard. True, or nil and why.
+ */
+static int l_repeat(lua_State *L)
+{
+    long cap = (long)luaL_checkinteger(L, 1);
+    lua_Integer delay = luaL_checkinteger(L, 2);
+    lua_Integer interval = luaL_checkinteger(L, 3);
+    struct message msg, rep;
+    struct con_request *req = (struct con_request *)msg.data;
+    struct con_reply *r = (struct con_reply *)rep.data;
+
+    if (delay < CON_REPEAT_DELAY_MIN || delay > CON_REPEAT_DELAY_MAX ||
+        interval < CON_REPEAT_INTERVAL_MIN || interval > CON_REPEAT_INTERVAL_MAX) {
+        lua_pushnil(L);
+        lua_pushliteral(L, "a repeat out of range");
+        return 2;
+    }
+
+    memset(&msg, 0, sizeof(msg));
+    msg.length = sizeof(*req);
+    req->op = CON_OP_REPEAT;
+    req->delay_ms = (uint32_t)delay;
+    req->interval_ms = (uint32_t)interval;
+
+    if (kosmos_call(cap, &msg, &rep) != 0 || rep.length < sizeof(*r) ||
+        r->error != CON_OK) {
+        lua_pushnil(L);
+        lua_pushliteral(L, "the console would not take the repeat");
+        return 2;
+    }
+
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 void kosmos_console_kit(lua_State *L)
 {
     static const luaL_Reg api[] = {
@@ -726,6 +858,8 @@ void kosmos_console_kit(lua_State *L)
         { "wait",           l_wait },
         { "watch",          l_watch },
         { "layout",         l_layout },
+        { "layout_keys",    l_layout_keys },
+        { "set_repeat",     l_repeat },
         { NULL, NULL }
     };
 
@@ -744,6 +878,7 @@ void kosmos_console_kit(lua_State *L)
     set_int(L, "SIZE",    CON_OP_SIZE);
     set_int(L, "GRID",    CON_OP_GRID);
     set_int(L, "LAYOUT",  CON_OP_LAYOUT);
+    set_int(L, "REPEAT",  CON_OP_REPEAT);
 
     set_int(L, "OK",             CON_OK);
     set_int(L, "ERR_BUSY",       CON_ERR_BUSY);
