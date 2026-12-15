@@ -24,6 +24,7 @@ first.
 Usage: run_timed.py IMAGE
 """
 
+import http.server
 import os
 import socket
 import struct
@@ -118,16 +119,53 @@ def clock_of(line):
         return None
 
 
+class ZoneService:
+    """Stands in for ipapi.co: answers every GET with `answer`, and counts."""
+
+    def __init__(self):
+        service = self
+        self.answer, self.asked = "America/Montevideo", 0
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                service.asked += 1
+                body = (service.answer + "\n").encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_):
+                pass
+
+        self.http = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.http.server_address[1]
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.http.shutdown()
+
+
+def zone_of(line):
+    """The zone `timed status` names, or None."""
+    m = line.split("the zone is ", 1)
+    return m[1].split(";")[0].strip() if len(m) > 1 else None
+
+
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     servers = {kind: Server(kind) for kind in ("good", "refuses", "stranger", "silent")}
     good = "10.0.2.2:%d" % servers["good"].port
+    zones = ZoneService()
 
     def boot():
         board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
         saved = getattr(R, board)
         setattr(R, board, R.without_word(saved, "timeserver")
-                + ["-fw_cfg", "name=opt/kosmos/timeserver,string=" + good])
+                + ["-fw_cfg", "name=opt/kosmos/timeserver,string=" + good,
+                   "-fw_cfg", "name=opt/kosmos/zoneservice,string=http://10.0.2.2:%d/timezone/"
+                   % zones.port])
 
         try:
             guest = R.Guest(image, 90)
@@ -163,6 +201,30 @@ def main():
                          % (line, good, servers["good"].asked))
         elif set_to is None or not MOMENT <= set_to < MOMENT + 120:
             fails.append("at boot: the clock reads %s, not 2030" % set_to)
+
+        # The zone, asked once the clock was set: the service's answer kept.
+        end = time.monotonic() + 30
+
+        while zone_of(line) is None and time.monotonic() < end:
+            time.sleep(1)
+            line = answer(guest, "timed status")
+
+        said["zone"] = line
+
+        if zone_of(line) != "America/Montevideo" or zones.asked != 1:
+            fails.append("the zone: %s - wanted America/Montevideo, asked once (asked %d)"
+                         % (line, zones.asked))
+
+        # A name that is not a zone is not kept.
+        zones.answer = "Mars/Olympus"
+        line = answer(guest, "timed zone")
+        said["not a zone"] = line
+        kept = zone_of(answer(guest, "timed status"))
+
+        if "no zone" not in line or "Mars/Olympus" not in line or kept != "America/Montevideo":
+            fails.append("a name that is not a zone: %s, the zone now %s" % (line, kept))
+
+        zones.answer = "America/Montevideo"
 
         # The three that must leave the clock alone.
         for kind, why in (("refuses", "refused (RSTR)"),
@@ -233,8 +295,9 @@ def main():
         guest.close()
 
     # The second boot: the clock starts from the RTC, years before the
-    # record's last ask, and the boot's `timed` still has to ask.
-    before = servers["good"].asked
+    # record's last ask, and the boot's `timed` still has to ask. The
+    # network is the same one, so the zone is not asked again.
+    before, zones_before = servers["good"].asked, zones.asked
 
     try:
         guest = boot()
@@ -256,6 +319,11 @@ def main():
             fails.append("second boot: %s - the record of an ask in the future held "
                          "timed back (asked %d times before it, %d after)"
                          % (line, before, servers["good"].asked))
+
+        time.sleep(3)
+        if zones.asked != zones_before or zone_of(line) != "America/Montevideo":
+            fails.append("second boot, the same network: the zone asked %d more times, "
+                         "the zone %s" % (zones.asked - zones_before, zone_of(line)))
     except Exception as e:                  # noqa: BLE001 - said as a failure
         fails.append("second boot: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))
     finally:
@@ -263,8 +331,9 @@ def main():
 
         for s in servers.values():
             s.close()
+        zones.close()
 
-    checks = 12
+    checks = 15
 
     if fails:
         print("FAIL: %d of %d checks on the time from a server:" % (len(fails), checks))
@@ -279,7 +348,7 @@ def main():
 
     print("PASS: %d checks on the time from a server (timed set the clock to 2030 "
           "at boot from the server it was told; a refusal, a stranger's stamp and "
-          "silence each said and the clock left alone; timed now and Preferences' Set Now reaching the boot's timed; and a second boot asking again with the first one's record in its future)." % checks)
+          "silence each said and the clock left alone; timed now and Preferences' Set Now reaching the boot's timed; a second boot asking again with the first one's record in its future; the zone kept from the service once the clock was set, a name that is not a zone refused, and the zone not asked again on the same network)." % checks)
     return 0
 
 

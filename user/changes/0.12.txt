@@ -1,3 +1,9 @@
+0.12.386  14 December 2026
+Date and time: the time zone found by itself
+    Kosmos asks where the network is when it first connects, and sets the time zone from the answer: Montevideo, Berlin, wherever the machine is. It asks again only when the network changes, and the setting can be turned off in Date & Time.
+Date and time: real time zones
+    A time zone is a city now, with its summer time and its history, so the clock changes by itself twice a year where it should, and an old file shows the time it had on its day. Date & Time lists the cities to search and choose from, and a fixed offset is still there for anyone who wants one.
+
 0.12.385  14 December 2026
 Preferences: the time server in Date & Time
     Date & Time has Set automatically, the time server to ask, when the clock was last set and by how much, and a Set Now button.

@@ -769,7 +769,7 @@ scrolling down through every card (`testing.md` 18.1284).
 **The zone set from where the machine is - asked for again on 14 December
 2026** ("it should be -3 based on my location. montevideo", "it is not
 getting the geolocation", "automatically"). That is `timesync.md` T6, on
-T5's real zones; next after T4.
+T5's real zones. Built in 0.12.386 (`testing.md` 18.1285).
 
 **Two sound suites made steady - noticed 1 December 2026.** `x86-player`
 hears the album's tone at 983 to 994 Hz rather than 997, and

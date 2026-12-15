@@ -41,6 +41,17 @@ local hardware = use("/Kosmos/Libraries/hardware.lua")
 local audio = use("/Kosmos/Libraries/audio.lua")
 local clock = use("/Kosmos/Libraries/clock.lua")
 local timesync = use("/Kosmos/Libraries/timesync.lua")
+local tzif = use("/Kosmos/Libraries/tzif.lua")
+
+local zone_filter = ""              -- what the city list was searched for
+
+-- A zone as a person reads it: "Montevideo, America".
+local function zone_words(name)
+  local region, place = tostring(name):match("^([^/]+)/(.+)$")
+
+  if not place then return tostring(name) end
+  return ("%s, %s"):format(place:gsub("_", " "):gsub("/", ", "), region)
+end
 local types = use("/Kosmos/Libraries/filetypes.lua")
 local notify = use("/Kosmos/Libraries/notify.lua")
 local backlight_ok, backlight = pcall(use, "/Kosmos/Libraries/backlight.lua")
@@ -261,6 +272,20 @@ end
 -- other window's title is.
 --
 local rebuild                      -- forward, so the list can call it
+
+-- Keeps `name` as the zone, or none for the fixed offset, and draws the
+-- page again.
+local function set_zone(name)
+  local prefs = use("/Kosmos/Libraries/prefs.lua")
+  local t = prefs.read(settings.CLOCK) or {}
+
+  t.zone = name
+  local ok, why = prefs.write(settings.CLOCK, t)
+
+  print(("preferences: time zone %s%s"):format(tostring(name or "fixed"),
+        ok and "" or (" - not kept: " .. tostring(why))))
+  rebuild()
+end
 local dock_words                   -- forward: the dock's rows' words (below)
 
 -- How far down the page is scrolled, and how tall it is (`page:wheel`).
@@ -1578,6 +1603,7 @@ local function control_for(it, x, y, changed)
     local sw = ui.switch{ x = x, y = y, on = settings.get(it) == true,
                           on_change = function(_, on)
                             if live(it, on) then settings.set(it, on) end
+                            if settings.governs(it) then rebuild() end
                             if it.sender then
                               print(("preferences: %s notifications %s"):format(
                                     it.sender, on and "on" or "off"))
@@ -1860,8 +1886,59 @@ local function control_for(it, x, y, changed)
                            print("preferences: the time zone was not kept: "
                                  .. tostring(why))
                          end
-                         if changed then changed() end
+                         set_zone(nil)
                        end }
+  end
+
+  --
+  -- **A city, from the tz database's list**: a field to search it and the
+  -- matching cities under it. Choosing one keeps its zone.
+  --
+  if it.kind == "zone_city" then
+    local LIST_H = 4 + 6 * ui.metrics.row
+    local box = ui.view{ x = x, y = y, w = row_room, h = 34 + LIST_H }
+    local list = ui.list{ x = 0, y = 34, w = row_room, h = LIST_H, items = {}, bare = true }
+    local names = {}
+    local current = clock.zone()
+
+    local function fill(text)
+      local items, want = {}, text:lower()
+
+      names = {}
+      list.selected = 0
+
+      for _, c in ipairs(tzif.cities()) do
+        local said = zone_words(c.name)
+
+        if want == "" or said:lower():find(want, 1, true) then
+          items[#items + 1] = said
+          names[#items] = c.name
+          if c.name == current then list.selected = #items end
+        end
+      end
+
+      list.items = items
+    end
+
+    local field = ui.field{ x = 0, y = 0, w = row_room, text = zone_filter,
+                            hint = "Search cities",
+                            on_change = function(_, text)
+                              zone_filter = text
+                              fill(text)
+                              win:paint()
+                            end }
+
+    list.on_chosen = function(self)
+      local name = names[self.selected]
+
+      if name and name ~= current then set_zone(name) end
+    end
+
+    fill(zone_filter)
+    box:add(field)
+    box:add(list)
+    box.below = true
+    return box
   end
 
   --
@@ -1966,6 +2043,10 @@ local function facts()
                                         and "stereo"
                                         or (fmt.channels .. " channels"))
 
+  local zone, off = clock.zone(), clock.offset()
+
+  out.zone = zone and ("%s · %s"):format(zone_words(zone), clock.offset_name(off))
+             or ("%s, fixed"):format(clock.offset_name(off))
   out.now = clock.now() and ("%s · %s"):format(clock.date_string(clock.now()),
                                                 clock.time_string(clock.now()))
             or "No clock"

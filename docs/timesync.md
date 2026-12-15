@@ -483,8 +483,22 @@ over one zone's table, held in the process after the first read.
   boot sees when the RTC is behind, no longer holds the next ask back.
 - **T5** - tzdata (decision 6): vendored, built by `zic`, `tzif.lua`,
   `clock.lua` by zone, the city list in Preferences. Held to the Mac's own
-  zoneinfo on a set of moments across summer-time changes.
-- **T6** - the zone from location (decision 7).
+  zoneinfo on a set of moments across summer-time changes. *Built, 14
+  December 2026*: release 2026f in `assets/tzdata/`, `zic` built from it
+  on the host, its slim files packed by `tools/tzpack.py` into
+  `zoneinfo/zones` in the image, 222 KB for 597 names. `user/lib/tzif.lua`
+  reads them and their closing rules; `clock.offset(epoch)` uses the zone
+  in the settings file's `zone` when there is one, and `clock.at` the
+  offset of the moment's own day. `tools/test_tzif.py`, in the host suite,
+  holds the reader to Python's `zoneinfo` reading the same files: 2.2
+  million offsets in 312 zones, 1970 to 2060. Date & Time has a Time zone
+  group: what is in force, the automatic switch, a city list to search
+  when it is off, and the fixed offset.
+- **T6** - the zone from location (decision 7). *Built, 14 December 2026*:
+  `timed`, after a sync that worked, asks `https://ipapi.co/timezone/` when
+  the network's address or router differs from the last ask, and keeps
+  the zone when the image carries it. `timed zone` asks at once. The boot
+  option `opt/kosmos/zoneservice` names another service, for the suite.
 - **T7**, if decision 2 says so - `hal_rtc_set`.
 
 ## What wiring it in changes

@@ -330,7 +330,7 @@ in whichever order question 2 says.
   TLS certificates wrongly.
 - **State**: T1 is built, `user/lib/sntp.lua` with 46 checks. The ten
   decisions agreed as recommended on 14 December. T2, the kernel's wall
-  clock, built in 0.12.383; T3, `timed`, in 0.12.384; T4, Preferences, in 0.12.385; T5 and T6 next.
+  clock, built in 0.12.383; T3, `timed`, in 0.12.384; T4, Preferences, in 0.12.385; T5 and T6, real zones and the zone from the network, in 0.12.386.
 - **Size**: M-L. **Depends on**: the ten decisions (question 16).
 
 ### R1-7. Copy and paste everywhere

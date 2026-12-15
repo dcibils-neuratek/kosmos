@@ -51870,3 +51870,34 @@ are the page's. Preferences' Wallpaper row uses it: three columns at the
 page's width, all 35 cards a scroll away. `x86-wallpapers` held the
 thumbnails to 150 by 94; it now takes the grid's size, 154 by 96, and
 passes 8 of 8.
+
+## 18.1285 Real time zones, and the zone from the network
+
+0.12.386 builds `timesync.md` T5 and T6. tz 2026f is vendored in
+`assets/tzdata/`; its own `zic` is built on the host and its slim files
+packed into `zoneinfo/zones`, 597 names in 222,351 bytes. `tzif.lua`
+reads a file's transitions and its closing POSIX rule; `clock.lua` takes
+the zone from the settings file when there is one.
+
+**`tools/test_tzif.py`**, in the host suite: Python's `zoneinfo`, pointed at
+the same files, against `tzif.lua` reading the pack, for every zone in
+`zone1970.tab` from 1970 to 2060, a step of 23 days and an hour so every
+hour of the day comes round: 2,226,120 offsets in 3 s, all equal. Seven
+rules no zone has today, four strings that are not rules, and the city
+list. Its control, a "last Sunday" one week early: 12,582 of 6.8 million
+offsets differed.
+
+**`x86-timed`** grows to 15 checks, with a zone service on the Mac in place
+of ipapi.co: the zone kept once the clock was set, asked once; a
+`Mars/Olympus` answer refused and the zone left; and a second boot on the
+same network not asking again. Its control, the daemon asking at every
+sync: "the zone asked 1 more times".
+
+Found on the way: Preferences' switches never rebuilt the page when they
+govern other rows, so turning Set automatically off left the time server's
+rows until the page was opened again. A switch now rebuilds, as a
+dropdown did.
+
+On the M700 the boot's `timed` set the clock from `pool.ntp.org`, asked
+ipapi.co, and kept `America/Montevideo`; the page says "Montevideo,
+America · UTC-03:00".

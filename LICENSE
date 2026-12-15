@@ -118,6 +118,10 @@ Vendored third-party code keeps its own licence, which travels beside it:
       in the LICENSE file beside it, and where they came from in
       README.kosmos.md
 
+  The tz database, IANA's release 2026f, public domain
+      assets/tzdata/: the zones' data and the compiler zic, which the
+      build runs; the image carries the zones it writes, packed
+
   Spelling dictionaries from LibreOffice's Hunspell dictionaries
       assets/dictionaries/: US English from Kevin Atkinson's SCOWL, under
       the permissive terms in README_en_US.txt, and Spanish from the RLA-ES

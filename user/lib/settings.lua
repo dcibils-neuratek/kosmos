@@ -570,10 +570,22 @@ settings.ITEMS = {
   item{ category = "datetime", group = "Clock",
         label = "Last set", kind = "time_last",
         only_when = { key = "auto", is = true, file = settings.CLOCK } },
-  item{ category = "datetime", group = "Clock",
-        label = "Time zone",
+  -- The zone (`docs/timesync.md` T5, T6): found from the network by
+  -- `timed` while `auto_zone` is on, else a city chosen from the list, or
+  -- a fixed offset. A zone in the file wins over the offset.
+  item{ category = "datetime", group = "Time zone",
+        label = "Time zone", kind = "fact", fact = "zone" },
+  item{ category = "datetime", group = "Time zone",
+        label = "Set time zone automatically",
+        note = "Asks ipapi.co where this network is, when the network changes",
+        kind = "switch", file = settings.CLOCK, key = "auto_zone", default = true },
+  item{ category = "datetime", group = "Time zone",
+        label = "City", kind = "zone_city",
+        only_when = { key = "auto_zone", is = false, file = settings.CLOCK } },
+  item{ category = "datetime", group = "Time zone",
+        label = "Or a fixed offset", note = "Never changes for summer time",
         kind = "stepper", file = settings.CLOCK, key = "offset", default = 0,
-        choices = nil },   -- filled at run time from `clock.OFFSETS`
+        only_when = { key = "auto_zone", is = false } },
 
   ------------------------------------------------------------------- system
   --

@@ -5,20 +5,29 @@
 --   timed                 asks at boot and every four hours, until stopped
 --   timed now [SERVER]    asks once, says what it found, and ends
 --   timed status          says when the clock was last set, and from where
+--   timed zone            asks where this network is, and keeps the zone
 --
 -- A server is a name or an address, with `:PORT` when it is not 123. The
--- shell starts it at boot. It reads `auto` and `server` from
+-- shell starts it at boot. It reads `auto`, `server` and `auto_zone` from
 -- `/Home/Preferences/clock`, or the server from the boot option
 -- `opt/kosmos/timeserver` (`off`: none), and writes what happened to
 -- `/Home/Preferences/timesync`, which Preferences shows.
+--
+-- The zone (`docs/timesync.md` T6) is asked of a web service once the clock
+-- is right, since HTTPS checks dates, and again only when the network's
+-- address or router changes. The boot option `opt/kosmos/zoneservice`
+-- names another service, for a test.
 --
 
 local sntp = use("/Kosmos/Libraries/sntp.lua")
 local prefs = use("/Kosmos/Libraries/prefs.lua")
 local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
 local timesync = use("/Kosmos/Libraries/timesync.lua")
+local http = use("/Kosmos/Libraries/http.lua")
+local tzif = use("/Kosmos/Libraries/tzif.lua")
 
 local SERVER = "pool.ntp.org"
+local ZONE_SERVICE = "https://ipapi.co/timezone/"
 local EVERY = 4 * 3600           -- seconds between asks after a success
 local JITTER = 600               -- up to this many seconds added to each
 local RETRY_FIRST, RETRY_MOST = 60, 3600
@@ -52,7 +61,13 @@ end
 
 local function status() return timesync.read() end
 
-local function keep(t) prefs.write(timesync.FILE, t) end
+-- Writes what a sync found, keeping what the zone's ask left there.
+local function keep(t)
+  local was = status()
+
+  t.network, t.zone, t.zone_from = was.network, was.zone, was.zone_from
+  prefs.write(timesync.FILE, t)
+end
 
 -- Eight random bytes for the request's stamp, or the counter's where the
 -- Crypto Kit has no generator.
@@ -179,11 +194,51 @@ local function once(server)
   return ok, status(), kiss
 end
 
+-- The network as the zone was last asked for: its address and router.
+local function network_key()
+  local ok, net = pcall(fs.net_info, "/Network")
+
+  if not ok or type(net) ~= "table" or not ipv4.given(net.address) then return nil end
+  return ipv4.text(net.address) .. " " .. ipv4.text(net.gateway, "none")
+end
+
+-- Asks the zone service where this network is and keeps the zone it
+-- names, when this image carries it. The zone, or nil and why.
+local function ask_zone()
+  local booted = sys.boot("opt/kosmos/zoneservice")
+  local service = booted and booted ~= "" and booted or ZONE_SERVICE
+  local reply, why = http.get(service)
+
+  if not reply then return nil, tostring(why) end
+
+  local code, _, body = http.parse(reply)
+  local name = tostring(body):match("^%s*(%S+)%s*$")
+
+  if code ~= 200 then return nil, "the service answered " .. code end
+  if not name or not tzif.known(name) then
+    return nil, ("%q is not a zone"):format(tostring(name or body):sub(1, 40))
+  end
+
+  local t = prefs.read("clock")
+
+  t.zone = name
+  prefs.write("clock", t)
+
+  local kept = status()
+
+  kept.network, kept.zone, kept.zone_from = network_key(), name, service
+  prefs.write(timesync.FILE, kept)
+  return name
+end
+
 local verb = tostring(args or ""):match("%S+")
 local named = tostring(args or ""):match("^%S+%s+(%S+)")
 
 if verb == "status" then
-  print(("timed: %s; the clock reads %d"):format(timesync.said(status()), now()))
+  local zone = prefs.read("clock").zone
+
+  print(("timed: %s;%s the clock reads %d"):format(timesync.said(status()),
+        type(zone) == "string" and (" the zone is " .. zone .. ";") or "", now()))
   return
 end
 
@@ -209,8 +264,15 @@ if verb == "now" then
   return
 end
 
+if verb == "zone" then
+  local name, why = ask_zone()
+
+  print("timed: " .. (name and ("the zone is " .. name) or ("no zone: " .. why)))
+  return
+end
+
 if verb then
-  print("timed: [now [SERVER] | status]")
+  print("timed: [now [SERVER] | status | zone]")
   return
 end
 
@@ -261,6 +323,17 @@ while true do
 
   if auto or asked then
     ok, _, kiss = once(server)
+  end
+
+  -- The zone, once the clock is right, when the network is a new one.
+  if ok and prefs.read("clock").auto_zone ~= false then
+    local key = network_key()
+
+    if key and key ~= status().network then
+      local name, why = ask_zone()
+
+      print("timed: " .. (name and ("the zone is " .. name) or ("no zone: " .. why)))
+    end
   end
 
   if not auto then

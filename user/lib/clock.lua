@@ -1,23 +1,12 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- What time it is here, as opposed to what time it is.
 --
--- `/Devices/clock` reads the board's RTC and answers in UTC, because that is
--- what the hardware knows. This turns that into the time on the wall in
--- front of whoever is looking at the screen.
---
--- **An offset, not a timezone, and the difference is not pedantry.** A
--- timezone is a table of political decisions - when a country moved its
--- clocks, which year it stopped doing so, the half-hour zones, the one that
--- is 45 minutes off - and it changes several times a year. Carrying one
--- means carrying the tzdata and saying which release, the way this system
--- carries a font and names its licence. Until that happens, calling a fixed
--- offset "your timezone" would be claiming a thing that is only true until
--- the next time the rules change under it.
---
--- So this is `UTC-03:00`, said in those words, and it does not move itself
--- twice a year. Somewhere that observes summer time will need setting
--- twice a year until there is a database, and that is the honest cost of
--- not having one.
+-- `/Devices/clock` answers in UTC. This turns that into the time on the wall
+-- where the machine is: by a zone from the tz database (`tzif.lua`,
+-- `docs/timesync.md` T5), which knows each place's summer time and its
+-- history, or by a fixed offset when that is what was chosen. The settings
+-- file "clock" keeps `zone`, a name like `America/Montevideo`, or `offset`,
+-- minutes east of UTC; a zone wins.
 
 local clock = {}
 
@@ -62,21 +51,33 @@ clock.FULL_MONTHS = { "January", "February", "March", "April", "May", "June",
                       "December" }
 
 --
--- Minutes east of UTC. Montevideo is -180, Berlin is 60, Kathmandu is 345.
+-- Minutes east of UTC at `epoch`, or now: Montevideo is -180, Berlin 60 in
+-- winter and 120 in summer. The settings are read each time, so a change
+-- shows in the bar at once; a zone's file is read once a process.
 --
--- Read from the disk every time rather than cached, so changing it in the
--- settings takes effect in the bar at the top of the screen without either
--- of them knowing about the other. It is one small read a second, against a
--- clock that would otherwise be wrong until you restarted the desktop.
---
-function clock.offset()
+function clock.offset(epoch)
   local saved = prefs().read("clock")
+  local zone = type(saved.zone) == "string" and use("/Kosmos/Libraries/tzif.lua").zone(saved.zone)
+
+  if zone then
+    epoch = epoch or (sys.info() or {}).epoch or 0
+    return use("/Kosmos/Libraries/tzif.lua").offset(zone, epoch) // 60
+  end
 
   if type(saved.offset) == "number" then
     return saved.offset
   end
 
   return 0
+end
+
+-- The zone's name when one is chosen, `America/Montevideo`, or nil.
+function clock.zone()
+  local saved = prefs().read("clock")
+
+  if type(saved.zone) == "string" and use("/Kosmos/Libraries/tzif.lua").known(saved.zone) then
+    return saved.zone
+  end
 end
 
 --
@@ -122,7 +123,7 @@ end
 -- date the disk kept rather than the time it is.
 --
 function clock.at(epoch, offset)
-  offset = offset or clock.offset()
+  offset = offset or clock.offset(epoch)
   local local_epoch = epoch + offset * 60
 
   -- Floor division, so a machine set west of UTC on the first hours of the
