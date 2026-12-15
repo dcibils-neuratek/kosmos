@@ -36,8 +36,9 @@ asking before closing in Text Editor, the IDE and Backlog.
 
 | | Left | Size |
 |---|---|---|
-| R1-5 | K4, the layout chosen in Preferences and on the first-start sheet; K5, Control-W and Control-I given back | M |
-| R1-6 | T2-T5: the kernel's wall clock, `timed` over SNTP, Date & Time in Preferences, real zones from tzdata (still a fixed `UTC-03:00`) | M-L |
+| R1-5 | K6, and the first-start sheet's layout row (K4 and K5 built in 0.12.380-0.12.382) | S |
+| R1-6 | Built: T2-T6 in 0.12.383-0.12.386, the zone from the network included | - |
+| R1-13 | The everyday applications finished to their mockups, Chat first (`mockup-audit.md`) | L |
 | R1-1 | The first-start sheet's keyboard and zone rows, the known-limits page, the three downloads from a clean tree, the version | M |
 | R1-7 | C3b (LLM Monitor, System Monitor's numbers), C5 files in Tracker and the desktop, C6 pictures in the rest, C8 JetSki | L |
 | R1-8 | Kosmos Paint asks before closing; Mail's composer keeps a draft, which is enough | S |
@@ -56,8 +57,9 @@ JetSki's disabled items are done (0.12.187). Paint is now Kosmos Paint,
 installed from Packages; the old Paint is Sketch.
 
 **The order from here**: what every application stands on first - K4 and
-K5, T2 to T5, then the first-start sheet's two rows; then the clipboard's
-rest and Paint's close; then the clean-up merges; then writing to sticks
+K5, T2 to T5 (all built by 0.12.386), then the first-start sheet's two
+rows; then R1-13, the everyday applications finished to their mockups,
+Chat first; then the clipboard's rest and Paint's close; then the clean-up merges; then writing to sticks
 and packages for strangers; then the r8169 driver and the machines; and
 last R1-12 and the candidates, 0.13.x.
 
@@ -413,6 +415,21 @@ in whichever order question 2 says.
 - **Why**: a stranger never sees a bug twice. They leave after the first
   one.
 - **Size**: M.
+
+### R1-13. The everyday applications finished to their mockups
+
+- **What**: Diego, 15 December 2026: "We did a lot of mockups of apps like
+  the chat app (irc client) which is was never truly completed", "We need
+  to review those and others and make sure are finished as well", and then
+  "R1 apps first": what Release 1's applications are missing against
+  their agreed mockups is built as part of Release 1, Chat first, and the
+  rest of the audit after the release. The list is `mockup-audit.md`'s
+  first part: Chat, Music, Photos, Write, Mail, Text Editor, JetSki, the
+  Wi-Fi and Bluetooth pages, Preferences and the first start, and Drives.
+- **Why**: a window that looks like its drawing from a distance and lacks
+  half of it up close is what `CLAUDE.md`'s rule about matching mockups
+  was written against.
+- **Size**: L.
 
 ---
 

@@ -282,6 +282,7 @@ class Peer:
         self.pongs = []
         self.listeners = []
         self.connections = 0
+        self.banned = None          # the reason given to every connection, while set
         self.context = None
         if work:
             self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -319,6 +320,15 @@ class Peer:
         with self.lock:
             self.clients.append(client)
             self.connections += 1
+        if self.banned:
+            client.send("ERROR :Closing Link: kosmos.test (%s)" % self.banned)
+            client.alive = False
+            try:
+                conn.close()
+            except OSError:
+                pass
+            self.gone(client)
+            return
         client.run()
 
     def start(self, tls_port=0, plain_port=0):
@@ -336,6 +346,18 @@ class Peer:
                 pass
         self.listeners = []
         self.drop()
+
+    def ban(self, reason):
+        """Every connection told it is banned and cut, and every new one too."""
+        self.banned = reason
+        with self.lock:
+            clients = list(self.clients)
+        for c in clients:
+            c.send("ERROR :Closing Link: kosmos.test (%s)" % reason)
+        self.drop()
+
+    def unban(self):
+        self.banned = None
 
     def drop(self):
         """Every connection cut, as a network that goes away cuts them."""

@@ -1,3 +1,9 @@
+0.12.387  15 December 2026
+Chat: a ban is taken as one
+    When a server says it has banned this computer, Chat stops connecting to it and says so beside the network, with the server's own words. It tries again only when you press Connect.
+Chat: only networks in the sidebar
+    A folder in Chat's place on the disk that isn't a network no longer shows in the sidebar as one that is "Not running".
+
 0.12.386  14 December 2026
 Date and time: the time zone found by itself
     Kosmos asks where the network is when it first connects, and sets the time zone from the answer: Montevideo, Berlin, wherever the machine is. It asks again only when the network changes, and the setting can be turned off in Date & Time.

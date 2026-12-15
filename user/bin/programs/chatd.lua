@@ -167,6 +167,7 @@ local QUIET_ASK_S, QUIET_GIVE_UP_S = 90, 180
 local REGISTER_S = 60
 -- A reconnect's pause: doubled each failure, from and up to these.
 local RETRY_FIRST_S, RETRY_MOST_S = 5, 300
+local STEADY_S = 60              -- a connection this long resets the wait
 -- What is kept in memory, every conversation together; the files keep all.
 local KEEP_EVENTS = 4000
 -- History is written in batches this far apart.
@@ -1242,9 +1243,25 @@ end
 handlers["PRIVMSG"] = function(n, m) said(n, m, "message") end
 handlers["NOTICE"] = function(n, m) said(n, m, "notice") end
 
+-- Whether a server's closing words say this client is banned from it.
+local function says_banned(text)
+  local t = tostring(text):lower()
+
+  return t:find("banned", 1, true) or t:find("[kgz]%-lined") or t:find("akill", 1, true)
+end
+
 handlers["ERROR"] = function(n, m)
-  note(n, "the server said: " .. tostring(m.params[1]))
-  if n.session then n.session:fail("the server said: " .. tostring(m.params[1])) end
+  local said = tostring(m.params[1])
+
+  note(n, "the server said: " .. said)
+  if says_banned(said) then n.banned = said end
+  if n.session then n.session:fail("the server said: " .. said) end
+end
+
+-- ERR_YOUREBANNEDCREEP: banned before registering.
+handlers["465"] = function(n, m)
+  n.banned = tostring(m.params[#m.params])
+  note(n, "the server refused this client: " .. n.banned)
 end
 
 --------------------------------------------------------------------------
@@ -1483,6 +1500,7 @@ local function run_network(n)
     end
 
     set_state(n, "connecting")
+    n.asked_again = nil
     note(n, ("connecting to %s:%d%s"):format(n.config.host, n.config.port or 6697,
                                              n.config.tls == false and ", without TLS" or ""))
 
@@ -1493,6 +1511,8 @@ local function run_network(n)
     -- ended the new connection on its first pass, before a byte had gone,
     -- and the pause after that one was the doubled one.
     n.reconnect = false
+
+    local started = sys.ticks()
 
     if s then
       n.session = s
@@ -1534,10 +1554,24 @@ local function run_network(n)
     set_state(n, "reconnecting", tostring(why))
     event(n, server_conv(n), "error", nil, "Disconnected: " .. tostring(why))
 
-    if n.registered or n.fresh then
-      n.retry_s = RETRY_FIRST_S
-      n.registered, n.fresh = false, false
+    -- A server that bans this client is not asked again until a person
+    -- presses Connect.
+    if n.banned then
+      note(n, "banned by the server; waiting for Connect")
+      set_state(n, "banned", n.banned)
+      event(n, server_conv(n), "error", nil, "Banned by the server: " .. n.banned)
+      repeat pause(n, 3600) until n.stopped or n.asked_again
+      n.banned, n.asked_again = nil, nil
+      if n.stopped then break end
+      n.retry_s = 0
     end
+
+    -- Only a connection that stayed up starts the waits over; one ended
+    -- just after registering keeps doubling them.
+    local steady = sys.ticks() - started > ticks_in(STEADY_S)
+
+    if (n.registered and steady) or n.fresh then n.retry_s = RETRY_FIRST_S end
+    n.registered, n.fresh = false, false
 
     -- Signing in again is this machine's own doing: straight back, whether
     -- or not the connection it ended had finished registering.
@@ -2206,6 +2240,8 @@ local function answer_one(req, who, cap)
     after_event()
     return { ok = true }
   elseif t == "connect" then
+    n.asked_again = true
+
     if n.stopped then
       n.stopped = false
       n.co = coroutine.create(function() return run_network(n) end)

@@ -147,7 +147,8 @@ for _, entry in ipairs(fs.list(a.home) or {}) do
   local net = name(entry)
   local attrs = fs.getattr(a.home .. "/" .. net)
 
-  if attrs and attrs.kind == "directory" then
+  -- A folder is a network when it holds chatd's `network` file.
+  if attrs and attrs.kind == "directory" and fs.getattr(a.home .. "/" .. net .. "/network") then
     local convs = {}
 
     for _, f in ipairs(fs.list(a.home .. "/" .. net) or {}) do

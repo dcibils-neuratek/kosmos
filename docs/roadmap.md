@@ -527,6 +527,14 @@ unblocks.
 
 ### Being built now
 
+**The applications finished to their mockups - AGREED 15 December 2026,
+Release 1's R1-13.** Diego: "We did a lot of mockups of apps like the chat
+app (irc client) which is was never truly completed", "We need to review
+those and others and make sure are finished as well". `mockup-audit.md`
+lists what each mockup shows that its application lacks; Diego chose
+Release 1's applications first, Chat first, and the rest after the
+release.
+
 **The Kosmos Human Interface Guidelines - AGREED on 4 December 2026, first
 of everything that touches a window.** Diego, after Write's File menu
 showed no highlight under the pointer and looked unlike the rest: "app

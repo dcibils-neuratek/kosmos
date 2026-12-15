@@ -196,6 +196,11 @@ elseif what == "password" then
     return x and x.state == "connected" and x.signed_in and x
   end)
   say("signed", tostring(n ~= nil))
+elseif what == "state" then
+  local n = net() or {}
+  say("state", tostring(n.state), tostring(n.why))
+elseif what == "connect" then
+  say("connect", tostring(ask{ type = "connect", network = "Peer" }.ok))
 elseif what == "history" then
   local h = fs.read("/Home/Chat/Peer/#kosmos.chat")
   h = type(h) == "string" and h or ""
@@ -460,6 +465,25 @@ def main():
         parts = (hi.get("history") or "").split()
         check(len(parts) == 3 and parts[1] == "true" and parts[2] == "true",
               "the history file keeps ana's line and the action", hi.get("history", ""))
+
+        # 10. Banned (K-Lined): no more tries until Connect is pressed.
+        mark = len(guest.seen)
+        peer.ban("K-Lined")
+        before, end = peer.connections, time.monotonic() + 15
+        while time.monotonic() < end:
+            time.sleep(1)
+            guest._read_available()
+        check("chatd: Peer: banned by the server; waiting for Connect" in guest.seen[mark:],
+              "chatd did not say it was banned", guest.seen[mark:][-800:])
+        check(peer.connections <= before,
+              "chatd connected %d more times after a ban" % (peer.connections - before))
+        st = run("state").get("state", "").split(" ", 1)
+        check(st[0] == "banned" and "K-Lined" in (st[1] if len(st) > 1 else ""),
+              "the network's state after a ban: %r" % st)
+        peer.unban()
+        mark = len(guest.seen)
+        run("connect")
+        guest.wait_for_line("chatd: Peer: registered as dan", "back after Connect", since=mark)
     except Exception as e:                  # noqa: BLE001 - said below
         check(False, "the steps stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0][:300]))
     finally:
@@ -872,6 +896,11 @@ show("side", has("Conversations", "Peer2/#linux-help"))
 ''')
         check(peer2.wait(lambda: peer2.member("dan", "#linux-help"), 15),
               "#linux-help not joined from Browse Channels")
+
+        # A picture of the window, to put beside docs/irc.html.
+        if os.environ.get("KOSMOS_CHAT_SHOT"):
+            time.sleep(2)
+            R.write_png(os.environ["KOSMOS_CHAT_SHOT"], guest.screendump())
     except Exception as e:                  # noqa: BLE001 - said below
         check(False, "the steps stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0][:300]))
     finally:

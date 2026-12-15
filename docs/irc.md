@@ -642,7 +642,7 @@ Each leaves a permanent test.
   quiet joins, mentions. In `x86-irc`: the window opens on the history
   file at once, a line typed shows before Ergo echoes it, a mention marks
   the sidebar, and a screen is compared.
-  **Written, 2 December, not yet run in a guest**:
+  **Built, 2 December, and run in a guest since** (`x86-irc-window`):
   `user/bin/apps/chat.lua` - the sidebar with unread counts, the topic,
   the conversation with joins and parts folded and mentions tinted, the
   people by rank, the input with the nickname beside it, recall on Up and
@@ -655,7 +655,7 @@ Each leaves a permanent test.
 - **C4. Banners, links, copy and paste, several networks**: a mention with
   the window behind gives a banner; two Ergo instances on two ports as two
   networks.
-  **Written, 2 December, not yet run in a guest**: `chatd` posts a banner
+  **Built, 2 December, held by `x86-irc-window`**: `chatd` posts a banner
   for a mention or a private message unless a window said in the last
   minute it shows that conversation, at most one per conversation in ten
   seconds, and none for a notice; the banner opens the conversation's
@@ -683,7 +683,7 @@ Each leaves a permanent test.
   asked again after it returns.
 - **C7. Automations' "post to a channel" and "when a message mentions
   me"**, in `x86-automations`, against the Mac's Ergo.
-  **Written, 3 December, not yet run in a guest**: a step `post`
+  **Built, 3 December, held by `x86-automations`** (its fifth part): a step `post`
   (`network`, `channel`, `text`) in `automations.lua`, which hands
   `chatd` an `input` and takes its answer - always as words, a line that
   starts with `/` sent as it reads - and a trigger `mention` (`network`

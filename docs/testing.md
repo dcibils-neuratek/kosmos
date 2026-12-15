@@ -51901,3 +51901,25 @@ dropdown did.
 On the M700 the boot's `timed` set the clock from `pool.ntp.org`, asked
 ipapi.co, and kept `America/Montevideo`; the page says "Montevideo,
 America · UTC-03:00".
+
+## 18.1286 Chat and a ban
+
+Opening Chat on the M700 on 15 December showed Libera answering
+`Closing Link: ... (K-Lined)` and then `(*** Banned )`, and `chatd`
+connecting again every few seconds. Two faults: a ban was taken as any
+dropped connection, and a connection that registered reset the wait to
+its shortest, so a server that let it register and then banned it was
+asked again at five seconds. `chatd` now keeps a network that said
+`banned`, a K-, G- or Z-line, or 465 in state `banned` until Connect, and
+only a connection that stayed up a minute starts the waits over.
+
+**`x86-irc`** step 10, 31 checks: `ircpeer.py`'s `ban()` sends `ERROR`
+and cuts every connection, new ones too; `chatd` says it is banned,
+connects no more in fifteen seconds, reports `banned` and the server's
+words, and is back on Connect after `unban()`. Its control, the ban's
+words not looked for: "chatd did not say it was banned".
+
+Chat also listed every folder in `/Home/Chat` as a network; the M700 had
+a `Captures` folder there. It lists those with a `network` file, as
+`chatd` does. `KOSMOS_CHAT_SHOT` makes `run_chat.py --window` keep a
+picture of the window, which was put beside `irc.html` and matches.
