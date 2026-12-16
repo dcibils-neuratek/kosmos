@@ -51923,3 +51923,28 @@ Chat also listed every folder in `/Home/Chat` as a network; the M700 had
 a `Captures` folder there. It lists those with a `network` file, as
 `chatd` does. `KOSMOS_CHAT_SHOT` makes `run_chat.py --window` keep a
 picture of the window, which was put beside `irc.html` and matches.
+
+## 18.1287 One command line for every machine over the network
+
+Diego, 16 December 2026, about to boot the Surface Go through the T14's USB
+Ethernet adapter: "just use 1 single image for all with no specifics for
+each device that makes it all harder to test" (`boot.md`, *One command line
+for every machine*).
+
+The loader no longer asks for `boot/<address>.cmdline`; `make netboot`
+writes one `boot/kosmos.cmdline` from `netboot.py`'s words, which name no
+partition, and `~/Kosmos/netboot-machines` is gone. `diskfs` takes
+`search` as a drive's word to look for its partition by what it holds, as
+`/Home` already did with no word, so the M700's `/Sandboxes` is found the
+same way.
+
+`x86-netboot` changed with it: the served line is checked to name no
+`/Home`, `/Home` is still found on the stick in the machine - by searching
+now - and the long line is read from the shared file, its tail reaching the
+kernel, then refused at 385 characters. PASS, 9 checks, and `x86-satahome`
+still finds a SATA `/Home` with no word.
+
+The whole gate, 195 suites in 903 s: 192 passed. `x86-player` (a tone heard
+at 993 Hz), `x86-film-load` (its input dry once) and `x86-tour` (its program
+read while the image was being linked) failed under the gate's load and
+passed alone, 3 suites in 154 s.

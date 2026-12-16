@@ -7,8 +7,9 @@ qemu so i dont have to build sticks all the time?", then "lets try network
 boot" (`roadmap.md`, the M700 booted over the network). The M700's firmware
 fetches Kosmos's loader by PXE, the loader fetches the kernel beside it by
 TFTP through the firmware's own protocol (`boot/efi/loader.c`,
-`source_read`), and `/Home` stays on the stick in the machine, named by the
-command line `tools/netboot.py` took off that stick.
+`source_read`), and `/Home` stays on the stick in the machine, found by
+what it holds: the served command line names no partition, and is the same
+for every machine (`boot.md`).
 
 This is that, under OVMF: QEMU's own DHCP and TFTP serving the folder
 `netboot.py` laid out, the network card first in the boot order, and the
@@ -18,17 +19,13 @@ boots. Checked, in the order it happens:
 - the firmware fetched the loader over the network, not off the stick;
 - the loader said where it came from and fetched the kernel from there;
 - the kernel was the build's, page for page, and said so on its own line;
-- `/Home` is the stick's Kosmos partition, where its command line points;
+- the served line names no `/Home`, and `/Home` is still the stick's Kosmos
+  partition, found by searching;
 - a command line longer than 200 characters reaches the kernel to its last
   word - the loader read 200 bytes of it, and over the network a longer
   file failed to read at all, so on 11 October the M700 came up with no
   `/Home`, no desktop and no Telnet from a line of 278;
-- that line is the machine's own, `boot/<address>.cmdline`, with the
-  shared one beside it lacking the last word (`boot.md`, a command line per
-  machine) - the card given a fixed address so the name is known;
-- and a line longer than the loader's 384 is refused in words, not cut -
-  read from the shared file once the machine's is gone, which is the
-  fallback a machine nobody listed takes.
+- and a line longer than the loader's 384 is refused in words, not cut.
 
 **OVMF's network stack starts only with a source of randomness** - EDK II
 has required one since its TCP and DHCP were made unpredictable - and
@@ -54,7 +51,6 @@ from run_uefi import firmware                               # noqa: E402
 
 QEMU = "qemu-system-x86_64"
 CARD = "52:54:00:12:34:56"
-OWN = CARD.replace(":", "") + ".cmdline"
 
 
 def main():
@@ -90,20 +86,18 @@ def main():
     served = os.path.join(work, "served")
     shutil.copytree(folder, served)
     line_file = os.path.join(served, "boot", "kosmos.cmdline")
-    own_file = os.path.join(served, "boot", OWN)
     with open(line_file) as f:
         words = f.read().strip()
+    check("opt/kosmos/home" not in words,
+          "the served command line names a /Home: " + words)
     pad = " ".join("opt/kosmos/pad%02d=%s" % (n, "x" * 8) for n in range(1, 99))
     room = 384 - len(words) - len(" opt/kosmos/tail=reached") - 1
     long_words = (words + " " + pad[:room].rsplit(" ", 1)[0]
                   + " opt/kosmos/tail=reached")
-    # The machine's own file holds the long line; the shared one keeps the
-    # words without its tail, so the tail reaching the kernel says which
-    # file the loader read.
-    with open(own_file, "w") as f:
+    with open(line_file, "w") as f:
         f.write(long_words + "\n")
 
-    # The partition the stick names, off its GPT as `run_uefi.py` reads it.
+    # The stick's Kosmos partition, off its GPT as `run_uefi.py` reads it.
     with open(stick, "rb") as f:
         f.seek(512)
         header = f.read(92)
@@ -189,7 +183,7 @@ def main():
 
     check(("on the Kosmos partition on USB unit 0, blocks %d to %d"
            % (first, last)) in said,
-          "/Home was not the stick's Kosmos partition, blocks %d to %d:\n    %s"
+          "/Home was not found on the stick's Kosmos partition, blocks %d to %d:\n    %s"
           % (first, last, shown))
 
     check("tail:\treached" in said,
@@ -197,16 +191,14 @@ def main():
           "kernel:\n    %s" % (len(long_words), "\n    ".join(
               l.strip() for l in said.splitlines() if "tail" in l or "cmdline" in l)))
 
-    check(("the command line: boot/%s, %d characters" % (OWN, len(long_words)))
+    check(("the command line: boot/kosmos.cmdline, %d characters" % len(long_words))
           in said,
-          "the loader did not say it read this machine's own command line, "
-          "boot/%s:\n    %s" % (OWN, shown))
+          "the loader did not say it read boot/kosmos.cmdline:\n    " + shown)
 
     elapsed = time.time() - start
 
     # Longer than the loader reads: refused, with its sentence, and no
     # kernel started.
-    os.remove(own_file)
     with open(line_file, "w") as f:
         f.write(long_words + " opt/kosmos/over=" + "y" * 40 + "\n")
     shutil.copy(varsfd, writable)
@@ -239,9 +231,9 @@ def main():
         return 1
 
     print("PASS: %d checks on booting over the network (the loader by PXE, "
-          "the kernel by TFTP and held to the build's sums, /Home on the "
-          "stick, the machine's own command line of %d characters to its last "
-          "word, the shared one when it has none, refused when too long), %.0f s to the prompt." % (checks, len(long_words), elapsed))
+          "the kernel by TFTP and held to the build's sums, /Home found on "
+          "the stick, one command line of %d characters to its last "
+          "word, refused when too long), %.0f s to the prompt." % (checks, len(long_words), elapsed))
     return 0
 
 

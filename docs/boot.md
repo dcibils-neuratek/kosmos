@@ -313,7 +313,7 @@ wherever the firmware loads it. `make build/x86_64/BOOTX64.EFI`.
 | `9d6a9c1e`, 0.12.197-development - everything through 0.12.197: Bluetooth B3, Intel's firmware sent and booted (`ibt-19-0-4` in the image), ACL on a real adapter's bulk endpoints, Apple's and Broadcom's vendor-specific HCI interface, and the Bluetooth app - MEGA, from `make MEGA=1 x86-usb-image`, for the **ThinkPad T14** and the **Mac Pro 2013** | 2048 MB, in a partition of its own | Built and handed over on 2 December: 32 checks under OVMF (`run_uefi.py`, its damaged copy now an APFS clone after a full disk refused a 2.3 GB one), the gate 187 suites in 17:34 (`testing.md` 18.1101). The layout 0.11.149 booted on the T14 and 0.11.391 on the Mac Pro. What to look at: `log bluetooth` and `lsusb`; on the T14 the firmware's lines - `sending intel/ibt-19-0-4.sfi`, then `Intel firmware running` or `not loaded` and why; then `bt scan`, `bt pair ADDRESS` with a keyboard, and the Bluetooth app |
 | `0f7206dc` + its bump, 0.12.281-development - everything through 0.12.280: Wi-Fi W8b, the AX201 (`8086:a0f0`) given its firmware and asked for ALIVE (`iwx.c`, 0.12.199), Bluetooth B3's Intel firmware as in 0.12.197, keys K1-K3 (Latin American), the clipboard C1-C3a - MEGA, from `make MEGA=1 x86-usb-image`, for the **ThinkPad T14** | 2048 MB, in a partition of its own | Built and handed over on 6 December: 32 checks under OVMF (`run_uefi.py`); the whole gate on 0.12.280, its sixteen failures one name clash, fixed and run again (`testing.md` 18.1185). 0.12.197's stick had no report back. What to look at: `log iwx` - `iwx: alive, firmware 77...` or where it stopped, with four registers, and the radio switch; `log bluetooth` - `sending intel/ibt-19-0-4.sfi`, then `Intel firmware running` or `not loaded` and why; `lsusb`; `bt scan`; then `log save`. The layout 0.11.149 booted there |
 | `8aa6196f` + its bump, 0.12.316-development - everything through 0.12.315: Wi-Fi W8c to W8f4 on the AX201 - scanning, an open network and a WPA2 network joined with the keys held by the card, and data over it to the network stack - proved against the simulated card only, plus everything since 0.12.281 - MEGA, from `make MEGA=1 x86-usb-image`, for the **ThinkPad T14** | 2048 MB, in a partition of its own | Built and handed over on 8 December: 32 checks under OVMF (`run_uefi.py`). The full gate on 0.12.315, 221 of 223, its two failures passing alone or the known `x86-film-load` flake (`testing.md` 18.1219). 0.12.281's stick had no report back. What to look at: `log iwx` - alive, then the scan; `wifi scan`; `wifi join` a network, its password typed by Diego; then a page in JetSki; `log save` if any of it stops. The layout 0.11.149 booted there |
-| `1238ef92` + its bump, 0.12.388-development - everything through 0.12.387: the time from a time server and real time zones, Chat's ban handling, plus everything since 0.12.316 - MEGA, from `make MEGA=1 x86-usb-image`, for a **Microsoft Surface Go**, the first boot there (a Pentium, 8 GB; which generation not yet known) | 2048 MB, in a partition of its own | Built and handed over on 16 December: 32 checks under OVMF (`run_uefi.py`). Secure Boot has to be off; Volume Down and Power boots the stick. Nothing has booted on a Surface before. What to look at: whether it reaches the desktop; then `log loader`, photographed; whether the Type Cover's keys and touchpad work; `lsdev` for the Wi-Fi chip; `log save` if it stops |
+| `1238ef92` + its bump, 0.12.388-development - everything through 0.12.387: the time from a time server and real time zones, Chat's ban handling, plus everything since 0.12.316 - MEGA, from `make MEGA=1 x86-usb-image`, for a **Microsoft Surface Go** (model 1824, the first generation: Pentium Gold 4415Y, 8 GB, a Toshiba NVMe SSD) | 2048 MB, in a partition of its own | Built and handed over on 16 December: 32 checks under OVMF (`run_uefi.py`). Secure Boot has to be off; Volume Down and Power boots the stick. **Booted to the desktop on the first try** (16 December): the Type Cover driven by `xhci`, HD Audio by `hda`, the processor's heat and power read, `/Home` found on the stick; the GPU recognised by `intelgpu` but the desktop drawn in software; the QCA6174's Wi-Fi (`168c:003e`) and its Bluetooth on USB (`0cf3:e302`) with no driver. What to look at: whether it reaches the desktop; then `log loader`, photographed; whether the Type Cover's keys and touchpad work; `lsdev` for the Wi-Fi chip; `log save` if it stops |
 
 The black panel was a refusal: only `refuse()` waits for a key, and what it
 printed went through a console that machine does not show. **Why it refused
@@ -439,54 +439,65 @@ restart takes whatever the Mac serves. From 0.10.213 the I219 is reset
 before Kosmos uses it and the M700 is on the network (`testing.md` 18.353),
 so the restart can come from the Mac: `kosmos_telnet.py 192.168.1.40
 restart` - "Kosmos 0.10.212 -> Kosmos 0.10.213, answering again after 59
-s". **The served command line is the stick's plus `opt/kosmos/vnc=control`**
+s". **The served command line ends with `opt/kosmos/vnc=control`**
 (`NETBOOT_ADD`), which lends the screen's keys and pointer to a viewer;
 `build/netboot/boot/kosmos.cmdline` can be edited by hand for one boot -
 that is how the I219's reset was first tried - and `make netboot` writes
 it again.
 
-### A command line per machine (2 December 2026)
+### One command line for every machine (16 December 2026)
 
-Diego, 2 December: "cant the t14 boot from network as well? so i dont need
-to write a usb?", then "go ahead, make the netboot work for the t14 too".
-One served command line was enough while one machine booted over the
-network. The M700's names `/Home` and `/Sandboxes` on its own SATA disk,
-and the T14's `/Home` is on its stick, so a second machine needs words of
-its own.
+Diego, 16 December, when the Surface Go was to boot through the T14's USB
+Ethernet adapter: "I don't understand why can't we have 1 single image for
+all computers", then "just use 1 single image for all with no specifics for
+each device that makes it all harder to test".
 
-**The loader asks for the machine's own file first.** Booted over the
-network, it takes the card's address from the DHCP answer the firmware kept
-(`chaddr`, 28 bytes in) and fetches `boot/<address>.cmdline`, twelve
-lowercase hex digits with no colons, `boot/704f57678897.cmdline` for the
-M700. When the server has none it fetches `boot/kosmos.cmdline` as before,
-and its line says which one it used. A stick never looks for one: its own
-`\boot\kosmos.cmdline` is already the machine's.
+The image was already one: the same kernel and userland on every machine.
+What differed was the command line. From 2 December the loader asked the
+boot server first for `boot/<address>.cmdline`, named by the network card,
+and `make netboot` wrote one per machine from `~/Kosmos/netboot-machines`,
+because the M700's `/Home` and `/Sandboxes` were on its SATA disk and the
+T14's `/Home` on its stick, each named by its partition's GUID. Since
+0.12.338 (10 December) `diskfs` finds `/Home` without a word, so the list
+had nothing left to say about `/Home`; it had stayed anyway. And it was
+keyed by the adapter, so one adapter moved between two machines took the
+first machine's line with it.
 
-**`make netboot` writes them from `~/Kosmos/netboot-machines`**
-(`NETBOOT_MACHINES`), one line a machine, kept outside the repository with
-the addresses in it:
+**Now there is one line, and it names no partition.** The loader reads
+`boot/kosmos.cmdline` and nothing else; `make netboot` writes it from
+`tools/netboot.py`'s words, `opt/kosmos/boot=wm opt/kosmos/telnetd=23
+opt/kosmos/sandboxes=search`, with `NETBOOT_ADD` after them. It is no
+longer taken from a stick. Each machine finds its own drives by what they
+hold:
 
-    70:4f:57:67:88:97  opt/kosmos/boot=wm opt/kosmos/home=... (the words)
-    xx:xx:xx:xx:xx:xx  stick=build/x86_64/kosmos-usb-0.12.200-development.img
+- `/Home`: the kernel's disk if it holds one, otherwise the first SATA
+  partition with a Kosmos `Home` at its top, then the first on USB
+  (`diskfs.md`). The M700 finds its SATA disk; the T14 and the Surface
+  find their sticks, which stay plugged in.
+- `/Sandboxes`: `search` is the same search for a partition with
+  `Sandboxes` at its top. A machine without one has a `/Sandboxes` that
+  says "no partition on this machine holds this drive".
 
-A line is either the words themselves or `stick=` and an image, whose
-words are read off its ESP; `NETBOOT_ADD` goes after each, as it does after
-the shared file's. The shared file stays the newest development stick's
-words, for a machine nobody listed.
+A machine with two `/Home`s - the M700 with a Kosmos stick in it - takes
+the SATA one, every boot. A stick still carries its own line, with its own
+partition's GUID, since that names the stick it is written on rather than
+a machine.
 
-**The T14 boots through a USB Ethernet adapter**, since it has no network
-port of its own: the firmware's PXE drives the adapter, and the loader
-fetches the kernel through it like any other card. In the T14's setup,
-Config > Network > "UEFI IPv4 Network Stack" on; then F12 at power-on, and
-the network entry. `/Home` stays on its stick, which goes in as before and
-is no longer written for each build. The first boot puts the adapter's
-address in `netboot-serve`'s log (`DHCPDISCOVER(en0) xx:xx:...`), which is
-the line to add to the file.
+**What it costs**: the Drives window names a partition Kosmos, Home or
+Sandboxes by the GUID in the boot words, so a drive found by searching is
+listed as held by Kosmos rather than as Home or Sandboxes (`roadmap.md`).
 
-Held by `x86-netboot` (`testing.md` 18.1104): QEMU's card given a fixed
-address, the long line with its last word in that machine's file and the
-shared file without it, the word reaching the kernel; and with the
-machine's file gone, the shared one read, refused for being too long.
+Held by `x86-netboot`: the served line names no `/Home`, `/Home` is found
+on the stick in the machine anyway, a long line reaches the kernel to its
+last word, and one over 384 characters is refused.
+
+**The T14 and the Surface boot through a USB Ethernet adapter**, since
+neither has a network port of its own: the firmware's PXE drives the
+adapter, and the loader fetches the kernel through it like any other card.
+In the T14's setup, Config > Network > "UEFI IPv4 Network Stack" on; then
+F12 at power-on, and the network entry. On the Surface, Network Boot-IPV4
+in Boot configuration, with the stick and the adapter in a hub on its one
+USB-C port.
 
 ---
 

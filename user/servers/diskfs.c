@@ -679,7 +679,9 @@ static bool device(uint64_t *sectors, uint32_t *most, const char **why)
 
     if (stick.use) {
         if (!stick_found()) {
-            *why = drive.named && !stick.have_wanted
+            *why = drive.named && stick.automatic
+                   ? "no partition on this machine holds this drive"
+                   : drive.named && !stick.have_wanted
                    ? "this machine was not started with this drive"
                    : "the USB stick's Kosmos partition is not there yet";
             return false;
@@ -2372,10 +2374,10 @@ static void serve(long endpoint, long read_ep, long write_ep, long disks_read_ep
     A = (struct arena *)(uintptr_t)at;
 
     /*
-     * `/Home` on a stick: `usb` for the first Kosmos partition, or one by
-     * GUID. `/Sandboxes` by GUID only, and nothing at all without one: a
-     * drive that is not there says so to every request, rather than being
-     * served from a disk that is somebody else's.
+     * `/Home` with no word, or `search`: found by what a partition holds.
+     * `usb` is the first Kosmos partition on a stick, and a GUID that one
+     * partition. Init starts `/Sandboxes` and `/Models` only on a word,
+     * a GUID or `search`.
      */
     n = kosmos_boot_option(drive.option, home, sizeof home - 1);
 
@@ -2383,11 +2385,13 @@ static void serve(long endpoint, long read_ep, long write_ep, long disks_read_ep
         stick.use = true;
     }
 
-    stick.automatic = n <= 0;
-
     if (n > 0) {
         home[n < (long)sizeof home ? n : (long)sizeof home - 1] = '\0';
+    }
 
+    stick.automatic = n <= 0 || strcmp(home, "search") == 0;
+
+    if (n > 0 && !stick.automatic) {
         if (strcmp(home, "usb") == 0 && !drive.named) {
             stick.use = true;
         } else if (strlen(home) == 36) {

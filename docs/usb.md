@@ -2792,6 +2792,65 @@ pads showing clips and scenes, or lighting as the drums hit.
   so a key waits for no window. The window's page is for what it shows,
   the Launchkey's lights and recording.
 
+## 13. Hubs
+
+**Why now.** The Surface Go has one USB-C port, and on 16 December
+everything plugged into the hub in it - the `/Home` stick, a mouse - was
+invisible: the driver spoke only to devices on the controller's own ports,
+with a route string of 0 in every slot context (`address_once`). The
+ThinkPad and the M700 have ports enough that nobody had plugged in a hub.
+Diego: "let's make the surface work first".
+
+**What a hub needs from the driver** (USB 2.0 chapter 11, xHCI 4.3 and 6.2.2):
+
+1. **It is recognised** by its class, 09h, as a device or as its one
+   interface, and configured like any device.
+2. **Its hub descriptor** (GET_DESCRIPTOR of type 29h, a class request):
+   how many ports, whether it has one transaction translator or one per
+   port, and how long its ports take to power up.
+3. **The controller is told it is a hub**: Hub, MTT, Number of Ports and
+   the TT Think Time in its slot context, by Evaluate Context, before any
+   device behind it is addressed (6.2.2, 4.6.7).
+4. **Its ports powered** (SET_FEATURE PORT_POWER), and the time its
+   descriptor names waited.
+5. **Its ports watched.** The proper way is the hub's interrupt endpoint,
+   one bit per port that changed. This polls GET_PORT_STATUS instead, every
+   `HUB_POLL_MS`, from the watch: a hub has a handful of ports, a status is
+   four bytes, and it keeps the hub out of the event path every other kind
+   of device shares. The interrupt endpoint is the later improvement.
+6. **A device on a hub port**: debounced, the port reset by SET_FEATURE
+   PORT_RESET until C_PORT_RESET, its speed read from the port's status -
+   low, full or high - and then addressed like any device, with three
+   fields a root port's device does not need:
+   - the **route string**, four bits a tier, the hub port at each level
+     below the root (8.9);
+   - the **root port** it is reached through, the hub's own;
+   - for a low- or full-speed device behind a high-speed hub, the **TT hub
+     slot and port**: the hub whose transaction translator carries its
+     split transactions. A device behind a full-speed hub inherits its
+     hub's TT, if that hub had one.
+7. **Unplugged**: a device leaving a hub port is detached as a root port's
+   device is, its slot given back; and a hub leaving takes every device
+   behind it, deepest first.
+
+**What stays the same.** Everything after the address - what the device
+is, a stick, a mouse, Ethernet - does not know where the device is plugged
+in, and a hub behind a hub is the same code a level down.
+
+**Slots.** `DEVICES_MAX` is eight, and a hub makes it easier to reach: the
+Surface with its Type Cover, its Bluetooth adapter, a hub, a stick, a mouse
+and an Ethernet adapter is six. It stays eight in this step, because
+`usb_hotplug` plugs a keyboard once per slot enabled and would take four
+times as long at 32; growing it, with that test reshaped, is in
+`roadmap.md`.
+
+**Tested** in QEMU, whose `usb-hub` is a full-speed hub with eight ports:
+a stick and a mouse behind it on `qemu-xhci`, found at boot and plugged in
+later, and the hub taken away with both behind it. QEMU has no high-speed
+hub, so the transaction translator's fields are exercised only on a real
+machine - the Surface's hub, a Terminus FE1.1s (`1a40:0101`), high-speed
+with one TT.
+
 ## Sources
 
 - Microsoft, *FAT32 File System Specification*, version 1.03, 6 December 2000

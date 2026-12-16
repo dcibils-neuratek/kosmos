@@ -7013,22 +7013,21 @@ endif
 # is the list, for this and for `install-apps`.
 #
 #
-# **The M700 booted over the network** (`roadmap.md`; Diego, 2 October: "lets
-# try network boot"). `netboot` lays out what a boot server hands it - the
-# loader, the kernel, the kernel's sums and the command line of the stick in
-# the machine, whose `/Home` stays there (`STICK=`, the newest development
-# stick by default) - and `netboot-serve` starts `dnsmasq` as a proxy to
-# serve it, which asks for Diego's password (`tools/netboot-serve.sh`).
+# **A machine booted over the network** (`roadmap.md`; Diego, 2 October:
+# "lets try network boot"). `netboot` lays out what a boot server hands it -
+# the loader, the kernel, the kernel's sums and the command line - and
+# `netboot-serve` starts `dnsmasq` as a proxy to serve it, which asks for
+# Diego's password (`tools/netboot-serve.sh`).
 #
 .PHONY: netboot netboot-serve
 
-# `NETBOOT_ADD` - words after the stick's: the screen's keys and pointer lent
+# `NETBOOT_ADD` - words after the shared ones: the screen's keys and pointer lent
 # to a viewer from boot, for the build, boot and test loop (Diego, 3
 # October), and **word to this Mac once the machine is up** (`ready.lua`,
 # Diego, 10 October: "send a small message to the mac ... to let it know
 # the kosmos is booted and ready") - to this Mac's address on its network,
 # port `READY_PORT`, where `kosmos_telnet.py restart` listens. `make netboot
-# NETBOOT_ADD=` serves the stick's words alone.
+# NETBOOT_ADD=` serves the shared words alone.
 READY_PORT ?= 47700
 MAC_ADDRESS := $(shell ipconfig getifaddr en0 2>/dev/null)
 PACKAGES_PORT ?= 47701
@@ -7037,15 +7036,11 @@ NETBOOT_ADD ?= opt/kosmos/vnc=control $(if $(MAC_ADDRESS),opt/kosmos/ready=$(MAC
 # **And the packages this build offers, served** (`docs/packages.md` P6): a
 # boot that names a package server finds one - its applications brought up
 # to this build at login, and any it does not have installed on a click.
-# **A command line per machine** (`docs/boot.md`; Diego, 2 December 2026:
-# "make the netboot work for the t14 too"): `NETBOOT_MACHINES` lists each
-# machine by its card's address, with its words or `stick=IMAGE`, outside the
-# repository since the addresses are his machines'. One not listed is served
-# the newest development stick's words.
-NETBOOT_MACHINES ?= $(HOME)/Kosmos/netboot-machines
+# **One command line for every machine** (`docs/boot.md`): it names no
+# partition, and each machine finds its own `/Home` and `/Sandboxes`.
 
 netboot: x86-build $(EFI_LOADER)
-	python3 tools/netboot.py $(X86_BUILD)/kosmos.bin --loader $(EFI_LOADER) $(if $(STICK),--stick $(STICK)) $(if $(NETBOOT_ADD),--add "$(NETBOOT_ADD)") --machines "$(NETBOOT_MACHINES)" --out build/netboot
+	python3 tools/netboot.py $(X86_BUILD)/kosmos.bin --loader $(EFI_LOADER) $(if $(NETBOOT_ADD),--add "$(NETBOOT_ADD)") --out build/netboot
 	$(if $(MAC_ADDRESS),python3 tools/packages.py $(HOME_DIR) && bash tools/packages_up.sh $(PACKAGES_PORT))
 
 netboot-serve:
@@ -7883,7 +7878,7 @@ gate-images: $(TARGET) $(HOSTDIR)/lua $(HOSTDIR)/llm_answer $(HOSTDIR)/test_llm 
 	        python3 tools/mkusb_image.py build/x86_64/kosmos.bin build/x86_64/kosmos-uefi-video.img --loader $(EFI_LOADER) video=1024x768 >/dev/null & s2=$$!; \
 	        python3 tools/mkusb_image.py build/x86_64/uefi-zeros.bin build/x86_64/kosmos-refusal.img --loader $(EFI_LOADER) >/dev/null & s3=$$!; \
 	        python3 tools/mkusb_image.py build/x86_64/kosmos.bin build/x86_64/kosmos-uefi-home.img --loader $(EFI_LOADER) --home build/x86_64/uefi-disk.img >/dev/null && \
-	        python3 tools/netboot.py build/x86_64/kosmos.bin --loader $(EFI_LOADER) --stick build/x86_64/kosmos-uefi-home.img --out build/x86_64/netboot-test >/dev/null; \
+	        python3 tools/netboot.py build/x86_64/kosmos.bin --loader $(EFI_LOADER) --words opt/kosmos/sandboxes=search --out build/x86_64/netboot-test >/dev/null; \
 	        s4=$$?; wait $$s1 && wait $$s2 && wait $$s3 && [ $$s4 = 0 ]; } || sticks=1; \
 	fi; \
 	wait $$arm && [ $$sticks = 0 ]

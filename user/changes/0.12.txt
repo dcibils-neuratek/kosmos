@@ -1,4 +1,6 @@
-0.12.388  16 December 2026
+0.12.389  16 December 2026
+Network boot: one setup for every computer
+    Every computer that starts Kosmos over the network gets the same setup, and finds its own Home and Sandboxes by looking at its disks. Moving the network adapter from one computer to another needs no change.
 
 0.12.387  15 December 2026
 Chat: a ban is taken as one

@@ -422,6 +422,22 @@ Control-click on a link never built.
   `~/Kosmos/netboot-machines` (`boot.md`, `testing.md` 18.1104). The T14
   boots through a USB Ethernet adapter with its firmware's PXE; its
   address goes in the file after its first boot.
+- **DONE in 0.12.389 - one command line for every machine** (Diego, 16
+  December: "just use 1 single image for all with no specifics for each
+  device"). The per-machine lines are gone; the served line names no
+  partition, and `/Home` and `/Sandboxes` are found by searching (`boot.md`,
+  `testing.md` 18.1287).
+- **OPEN, the Surface Go (16 December)**: it boots to the desktop
+  (`boot.md`, 0.12.388). Not yet working there: the touchscreen, the
+  camera, Wi-Fi (Qualcomm QCA6174, Linux's `ath10k` - after Release 1,
+  Diego's call; the USB dongle meanwhile), Bluetooth on its Qualcomm USB
+  adapter (`0cf3:e302`, needs Qualcomm's firmware), and the GPU drawing
+  the desktop. This Machine lists a "virtio type 40245, window 152" there
+  that is no device of the Surface's - a listing fault to find.
+- **OPEN, from the same change**: the Drives window names Home, Sandboxes
+  and Models by the GUID in the boot words, so a drive `diskfs` found by
+  searching is listed as held by Kosmos. The drive server should learn
+  which partition each disk server chose (`drives.c`, `place_role`).
 - **OPEN, from the same night**: `x86-player` hears its tone a few hertz
   off under a whole gate's load, three gates running (passes alone); `wpa.c` has no PSK-SHA256 key derivation
   yet (the station knows the AKM, the Crypto Kit cannot derive its PTK);
