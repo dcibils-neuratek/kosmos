@@ -322,7 +322,7 @@ def main():
         files.append((script, GUEST + "/" + name + ".lua"))
     disk = os.path.join(WORK, "disk.img")
     subprocess.run([os.path.join(ROOT, "build", "host", "lua"), os.path.join(HERE, "kfs.lua"),
-                    "create", disk, "64"] + ["%s:%s" % f for f in files],
+                    "create", disk, "128"] + ["%s:%s" % f for f in files],
                    check=True, capture_output=True, cwd=ROOT)
     os.environ["KOSMOS_DISK"] = disk
 

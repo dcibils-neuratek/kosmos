@@ -27,7 +27,7 @@
 
 set -euo pipefail
 
-FILE="${1:-/home/diagnose.txt}"
+FILE="${1:-/Home/diagnose.txt}"
 LUA="${2:-build/host/lua}"
 OUT="build/stick-$(basename "$FILE")"
 HERE="$(dirname "$0")"
@@ -88,6 +88,11 @@ trap 'rm -f "$COPY"' EXIT
 
 printf 'Reading the Kosmos partition of /dev/%s - read only; sudo asks for your password.\n' "$CHOSEN"
 sudo "$PYTHON" "$HERE/sticklog.py" "/dev/r$CHOSEN" > "$COPY"
+
+case "$FILE" in
+    /*) ;;
+    *) FILE="/Home/$FILE" ;;
+esac
 
 if [ "${FILE%/}" != "$FILE" ]; then
     mkdir -p "$OUT"

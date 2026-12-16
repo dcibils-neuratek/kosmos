@@ -156,6 +156,28 @@ check(wrote and wrote.scale == nil,
       .. "freeze today's default instead of following tomorrow's")
 
 --
+-- **Every scale offered is one the window manager takes** (16 December
+-- 2026: 125% was offered and refused, and nothing on the screen changed).
+--
+do
+  local source = io.open("user/bin/programs/wm.lua"):read("a")
+  local steps = {}
+
+  for n in (source:match("STEPS = (%b{})") or ""):gmatch("%d+") do
+    steps[tonumber(n)] = true
+  end
+
+  for _, it in ipairs(settings.ITEMS) do
+    if it.key == "scale" then
+      for _, c in ipairs(it.choices) do
+        check(steps[c[1]], ("%s offers %d%%, which the window manager "
+                            .. "refuses"):format(it.category, c[1]))
+      end
+    end
+  end
+end
+
+--
 -- **The look is written by name even when it is the default** (0.10.148):
 -- the file is what a desktop starting up reads, and a machine on Plex says
 -- so. It was stored as nothing for a version, and the display harness's

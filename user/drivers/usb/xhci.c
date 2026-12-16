@@ -264,7 +264,7 @@
 #define DEVICES_MAX         16u
 #define NAME_MAX_CHARS      48u         /* of a product string, kept */
 #define PORT_FAILED         0xFFu       /* a port whose device was not named */
-#define PAGES_A_DEVICE      10u
+#define PAGES_A_DEVICE      13u
 #define PAGE_DCBAA          0u
 #define PAGE_COMMANDS       1u
 #define PAGE_EVENTS         2u
@@ -291,6 +291,9 @@
                                          * packets of 64 or 512 */
 #define DEVICE_PAGE_POINT_RING   8u   /* a keyboard's own mouse: its ring */
 #define DEVICE_PAGE_POINT_REPORT 9u   /* ...and its reports */
+#define DEVICE_PAGE_DRAIN       10u   /* two set-aside interfaces' rings */
+#define DEVICE_PAGE_DRAINED     12u   /* ...and what both of them send */
+#define DRAINS_MAX              2u
 #define DEVICE_PAGE_BT_OUT    6u        /* ...its ACL OUT ring */
 #define DEVICE_PAGE_BT_IN     7u        /* ...and its ACL IN ring */
 #define PAD_SAY_SLOT        64u         /* bytes a message, a page of them */
@@ -813,6 +816,18 @@ struct controller {
     /* ...and the mouse on a keyboard's other interface: a receiver's, or a
      * cover's touchpad (`usb.md` 9f). */
     struct mouse  pointer[DEVICES_MAX + 1];
+
+    /* ...and the interfaces of a keyboard nothing here uses, read and set
+     * aside so nothing waits on them (`usb.md` 9g). */
+    struct drain {
+        unsigned      dci;
+        unsigned      length;
+        unsigned      interface;
+        unsigned long reports;
+        struct ring   ring;
+    } drain[DEVICES_MAX + 1][DRAINS_MAX];
+    uint8_t      *drained[DEVICES_MAX + 1];
+    uint64_t      drained_bus[DEVICES_MAX + 1];
 };
 
 static long console = -1;
@@ -2939,6 +2954,64 @@ static void pointer_report(struct controller *c, unsigned slot,
     ask_for_pointer(c, slot);
 }
 
+/* A request for one report of an interface set aside. */
+static void ask_for_drain(struct controller *c, unsigned slot, unsigned k)
+{
+    struct drain *dr = &c->drain[slot][k];
+
+    (void)ring_push(&dr->ring, (uint32_t)c->drained_bus[slot],
+                    (uint32_t)(c->drained_bus[slot] >> 32), dr->length,
+                    TRB_TYPE(TRB_NORMAL) | TRB_ISP | TRB_IOC);
+    mmio_write32(c->doorbells + 4u * slot, dr->dci);
+}
+
+/*
+ * A report of an interface set aside: its first three said, so a log shows
+ * what the device was sending, and the next asked for. One that fails stops
+ * that interface.
+ */
+static void drain_report(struct controller *c, unsigned slot, unsigned k,
+                         const uint32_t *event)
+{
+    struct drain *dr = &c->drain[slot][k];
+    struct say_line line;
+    uint32_t code = TRB_CODE_OF(event[2]), left = TRB_LEFT_OF(event[2]);
+
+    if (code != CC_SUCCESS && code != CC_SHORT_PACKET) {
+        about(&line, c);
+        say_text(&line, " port ");
+        say_dec(&line, c->mouse[slot].port);
+        say_text(&line, ": interface ");
+        say_dec(&line, dr->interface);
+        say_text(&line, "'s report failed: ");
+        say_text(&line, completion_name(code));
+        say_text(&line, "; it is not read again");
+        say_send(console, &line);
+        dr->dci = 0;
+        return;
+    }
+
+    if (++dr->reports <= 3u && left < dr->length) {
+        unsigned got = dr->length - left;
+
+        about(&line, c);
+        say_text(&line, " port ");
+        say_dec(&line, c->mouse[slot].port);
+        say_text(&line, ": interface ");
+        say_dec(&line, dr->interface);
+        say_text(&line, " sent:");
+
+        for (unsigned i = 0; i < got && i < 16u; i++) {
+            say_text(&line, " ");
+            say_hex(&line, c->drained[slot][i], 2);
+        }
+
+        say_send(console, &line);
+    }
+
+    ask_for_drain(c, slot, k);
+}
+
 static void take_report(struct controller *c, const uint32_t *event)
 {
     unsigned slot = TRB_SLOT_OF(event[3]);
@@ -2964,6 +3037,14 @@ static void take_report(struct controller *c, const uint32_t *event)
         && TRB_ENDPOINT_OF(event[3]) == c->pointer[slot].dci) {
         pointer_report(c, slot, event);
         return;
+    }
+
+    for (unsigned k = 0; k < DRAINS_MAX; k++) {
+        if (c->drain[slot][k].dci != 0
+            && TRB_ENDPOINT_OF(event[3]) == c->drain[slot][k].dci) {
+            drain_report(c, slot, k, event);
+            return;
+        }
     }
 
     if (!m->reading || TRB_ENDPOINT_OF(event[3]) != m->dci) {
@@ -10234,6 +10315,86 @@ static void use_pointer(struct controller *c, struct device *d,
 }
 
 /*
+ * **A keyboard's other interfaces, read and set aside** (`usb.md` 9g): the
+ * Surface's Type Cover resets itself when an interface's reports are never
+ * collected. Every HID interface with an interrupt IN endpoint that the
+ * typing, the media keys and the mouse did not take is read, up to
+ * `DRAINS_MAX`, into one page whose contents are not used.
+ */
+static void use_drains(struct controller *c, struct device *d,
+                       const struct usb_hid_interface *hid, unsigned nhid,
+                       unsigned keyboard, uintptr_t page,
+                       struct say_line *line)
+{
+    unsigned taken[2] = { c->mouse[d->slot].media_dci, c->pointer[d->slot].dci };
+    unsigned i, k = 0;
+
+    c->drained[d->slot] = (uint8_t *)(c->mem + (page + DEVICE_PAGE_DRAINED) * PAGE);
+    c->drained_bus[d->slot] = c->bus + (page + DEVICE_PAGE_DRAINED) * PAGE;
+
+    for (i = 0; i < nhid && k < DRAINS_MAX; i++) {
+        const struct usb_hid_interface *t = &hid[i];
+        struct drain *dr = &c->drain[d->slot][k];
+        unsigned dci = 2u * t->endpoint + 1u, last;
+        uint32_t done[4];
+        uint32_t *icc, *slot, *ep;
+
+        if (t->interface == keyboard || t->endpoint == 0 || t->packet == 0
+            || t->packet > PAGE || dci == taken[0] || dci == taken[1]) {
+            continue;
+        }
+
+        memset(dr, 0, sizeof(*dr));
+        ring_start(&dr->ring,
+                   (uint32_t *)(c->mem + (page + DEVICE_PAGE_DRAIN + k) * PAGE),
+                   c->bus + (page + DEVICE_PAGE_DRAIN + k) * PAGE);
+
+        icc = context(c, d->input, 0);
+        slot = context(c, d->input, 1);
+        ep = context(c, d->input, dci + 1u);
+
+        icc[0] = 0;
+        icc[1] = 1u | (1u << dci);
+        last = (slot[0] >> 27) & 0x1Fu;
+
+        if (dci > last) {
+            slot[0] = (slot[0] & ~(0x1Fu << 27)) | (dci << 27);
+        }
+
+        memset(ep, 0, c->context);
+        ep[0] = interval_for(d->speed, t->interval) << 16;
+        ep[1] = ((uint32_t)t->packet << 16) | ((uint32_t)t->extra << 8)
+              | (7u << 3) | (3u << 1);
+        ep[2] = (uint32_t)dr->ring.bus | 1u;
+        ep[3] = (uint32_t)(dr->ring.bus >> 32);
+        ep[4] = ((t->packet * (t->extra + 1u)) << 16) | t->packet;
+
+        if (!command(c, (uint32_t)d->input_bus, (uint32_t)(d->input_bus >> 32),
+                     TRB_TYPE(TRB_CONFIGURE) | TRB_SLOT(d->slot), done)) {
+            say_failure(c, d->port, "Configure Endpoint for an interface set "
+                        "aside", "", line);
+            continue;
+        }
+
+        dr->dci = dci;
+        dr->length = t->packet;
+        dr->interface = t->interface;
+        ask_for_drain(c, d->slot, k);
+        k++;
+
+        about(line, c);
+        say_text(line, " port ");
+        say_where(line, d);
+        say_text(line, ": interface ");
+        say_dec(line, t->interface);
+        say_text(line, " read from endpoint ");
+        say_dec(line, t->endpoint);
+        say_text(line, ", its reports set aside");
+        say_send(console, line);
+    }
+}
+
+/*
  * **A keyboard's media keys** (`usb.md` 9d): its other HID interfaces, in
  * order, each Report descriptor asked for and read until one lays out the
  * Consumer page or Apple's Fn - then that interface's endpoint added to the
@@ -10783,6 +10944,7 @@ static void use_device(struct controller *c, struct device *d,
         m->apple = c->vendor[d->slot] == 0x05ACu;
         use_media(c, d, hid, nhid, found.interface, page, line);
         use_pointer(c, d, hid, nhid, found.interface, page, line);
+        use_drains(c, d, hid, nhid, found.interface, page, line);
         return;
     }
 
@@ -11217,6 +11379,7 @@ static void forget(struct controller *c, unsigned slot, struct say_line *line)
     }
 
     memset(&c->pointer[slot], 0, sizeof(c->pointer[slot]));
+    memset(c->drain[slot], 0, sizeof(c->drain[slot]));
 
     camera_gone(c, slot);
     speaker_gone(c, slot);

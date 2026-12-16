@@ -328,7 +328,7 @@ settings.ITEMS = {
         label = "Scale",
         kind = "choice", file = settings.APPEARANCE, key = "scale",
         default = 100,
-        choices = { { 100, "100%" }, { 125, "125%" }, { 150, "150%" },
+        choices = { { 100, "100%" }, { 125, "125%" }, { 150, "150%" }, { 175, "175%" },
                     { 200, "200%" } } },
 
   --
@@ -427,7 +427,7 @@ settings.ITEMS = {
         label = "Scale",
         kind = "choice", file = settings.APPEARANCE, key = "scale",
         default = 100,
-        choices = { { 100, "100%" }, { 125, "125%" }, { 150, "150%" },
+        choices = { { 100, "100%" }, { 125, "125%" }, { 150, "150%" }, { 175, "175%" },
                     { 200, "200%" } } },
 
   item{ category = "displays", group = "Screen",

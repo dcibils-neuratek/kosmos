@@ -51987,3 +51987,31 @@ QEMU has no USB 3 hub, so the SuperSpeed half is first seen on a dock.
 What QEMU checks is everything else: `x86-usb-2`'s `usb_hotplug` now runs
 16 rounds, one per slot, and 154 checks pass where 138 did; `x86-usb-1` 64
 and `x86-bluetooth` 65. PASS, 3 suites in 280 s.
+
+## 18.1290 125% scale, and the Type Cover's unused interfaces read
+
+**125% did nothing** on the Surface (Diego, 16 December: "125% scale does
+nothing in preferences", "Only 150 and 200 works"). Preferences offered
+100, 125, 150 and 200; the window manager took 100, 110, 120, 135, 150,
+175 and 200, refused 125, and Preferences put the refusal in the log
+only. The two lists were written apart and never compared. The manager
+takes 125 now and Preferences offers 175 too; `test_settings.lua` holds
+every scale Preferences offers to the manager's `STEPS`, read from
+`wm.lua`. Without the fix it fails twice, Appearance's and Displays'.
+
+**The Type Cover disconnecting** while its touchpad was used, every three
+to five seconds (`usb.md` 9g, from `make stick-log` on the 0.12.390
+stick): its interface 2, a vendor channel, was the one HID interface not
+read. Every unused HID interface of a keyboard is now read and its reports
+set aside, the first three of each said. QEMU has no such keyboard; the
+Surface is the test.
+
+**`x86-curl` had stopped fitting its disk**: `curltest.elf` is 66 MB and
+the suite made a 64 MB disk, "the disk is full" from `kfs.lua`. A library
+suite runs when what it stands on changes, so the file grew past it
+unseen; the disk is 128 MB. The whole gate after the scale fix: 230 of 233,
+`x86-lock` (a host port already taken) and `x86-usb-3` (beeps short under
+load) passing alone.
+
+`x86-usb-1`, `-2`, `-3`, `x86-bluetooth`, `x86-curl` and `host`: PASS, 6
+suites in 278 s.

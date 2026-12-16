@@ -207,7 +207,7 @@ OUT.RUN        = OUT.BOX_W * 2 + OUT.BOX    -- the three, end to end
 -- The chrome - the title bar, its boxes, the border and the grip - is this
 -- process's own, so its sizes are rewritten here, in pixels at the scale.
 --
-local scale = { pct = 100, STEPS = { 100, 110, 120, 135, 150, 175, 200 },
+local scale = { pct = 100, STEPS = { 100, 110, 120, 125, 135, 150, 175, 200 },
                 MIN_W = 120, MIN_H = 60 }
 
 -- Points to pixels, to the nearest.
@@ -7965,7 +7965,7 @@ handlers.scale = function(req)
   local pct = math.tointeger(tonumber(req.pct) or 0)
 
   if not pct or not scale.valid(pct) then
-    return { ok = false, error = "a scale is 100, 110, 120, 135, 150, 175 "
+    return { ok = false, error = "a scale is 100, 110, 120, 125, 135, 150, 175 "
                                  .. "or 200 per cent" }
   end
 

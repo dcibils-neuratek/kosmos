@@ -1,3 +1,9 @@
+0.12.392  16 December 2026
+Preferences: 125% and 175% scale
+    Choosing 125% in Preferences now makes everything larger; before, the desktop refused it and nothing changed. 175% is offered too.
+USB: the Surface Type Cover's other interfaces
+    Kosmos now reads every part of a keyboard, including the ones it has no use for, so a keyboard cover that resets when nobody listens stays connected.
+
 0.12.391  16 December 2026
 USB: USB 3 hubs and docks
     The fast half of a USB 3 hub or a USB-C dock works too, where its Ethernet and fast sticks are, and a computer takes up to sixteen USB devices at once.

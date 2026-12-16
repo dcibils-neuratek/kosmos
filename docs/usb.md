@@ -2125,6 +2125,25 @@ QEMU has no device with a keyboard and a mouse on one connection, so this
 is first seen on a machine: the log names every interface and its
 descriptor, which is what to read when one is not taken.
 
+### 9g: the interfaces nobody uses, read all the same
+
+On the Surface with 0.12.390 the touchpad moved the pointer, and the Type
+Cover then disconnected and came back every three to five seconds while it
+was used (16 December, `make stick-log`). Its four HID interfaces: 0 the
+keyboard, 1 the media keys and two vendor reports, 2 a vendor channel of
+64-byte reports in and out (usage page FF00h), and 3 a Precision Touchpad
+- a mouse under report ID 1, five fingers under ID 4, and its Input Mode
+feature under ID 8, which starts at 0, the mouse. Before 0.12.390 the
+touchpad's interface was not read either, and clicking it reset the cover.
+
+The likeliest reading is that the cover resets itself when an interface's
+reports are never collected, which Linux and Windows never show because
+both read every interface they bind. So `use_drains` reads every HID
+interface of a keyboard that the typing, the media keys and the mouse did
+not take - two at most, on the device's eleventh to thirteenth pages
+(`PAGES_A_DEVICE` 13) - and sets their reports aside, saying the first
+three of each so the next log shows what the cover sent there.
+
 ## 10. Step 7: Ethernet
 
 **Agreed with Diego on 21 September** (`roadmap.md` 5m), for what a
