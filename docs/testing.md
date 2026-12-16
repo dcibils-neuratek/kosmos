@@ -51973,3 +51973,17 @@ the log names every interface and its Report descriptor.
 
 `x86-usb-1` 64 checks, `x86-usb-2` 138, `x86-bluetooth` 65 and `host`:
 PASS, 4 suites in 258 s.
+
+## 18.1289 USB 3 hubs, and sixteen devices a controller
+
+A USB-C dock, which the Surface Go needs for Ethernet and a stick at once,
+is a USB 2 hub and a SuperSpeed hub in one box, and its Ethernet chip sits
+on the SuperSpeed half (`usb.md` §13). That half is read now: its type 2Ah
+descriptor, SET_HUB_DEPTH, and SuperSpeed for every device on it.
+`DEVICES_MAX` went from 8 to 16, since a dock is two hubs and what is in
+them.
+
+QEMU has no USB 3 hub, so the SuperSpeed half is first seen on a dock.
+What QEMU checks is everything else: `x86-usb-2`'s `usb_hotplug` now runs
+16 rounds, one per slot, and 154 checks pass where 138 did; `x86-usb-1` 64
+and `x86-bluetooth` 65. PASS, 3 suites in 280 s.

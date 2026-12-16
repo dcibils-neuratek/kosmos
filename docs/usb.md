@@ -2861,17 +2861,22 @@ in, and a hub behind a hub is the same code a level down.
 
 **Slots.** `DEVICES_MAX` is eight, and a hub makes it easier to reach: the
 Surface with its Type Cover, its Bluetooth adapter, a hub, a stick, a mouse
-and an Ethernet adapter is six. It stays eight in this step, because
-`usb_hotplug` plugs a keyboard once per slot enabled and would take four
-times as long at 32; growing it, with that test reshaped, is in
-`roadmap.md`.
+and an Ethernet adapter is six. It became sixteen in 0.12.391, with
+USB 3 hubs: a USB-C dock is two hubs, a USB 2 one and a USB 3 one, and
+what is in them. `usb_hotplug` plugs a keyboard once per slot enabled, so
+it takes about twenty seconds more.
 
 **Built in 0.12.390** (`use_hub`, `hub_look`, `hub_attach`, `hub_reset`,
 `hub_drop` in `xhci.c`). A device behind a hub is named by both ports, the
 root port first: `port 5, hub port 2`. When a hub leaves, the devices behind
 it are said to leave first and the hub last, which is the order they go
-in. A SuperSpeed hub is named and not read: its descriptor and requests are
-USB 3's own (10.13), and the Surface's is USB 2.
+in. **A USB 3 hub** (0.12.391) is two hubs in one box: a USB 2 hub on the
+root's USB 2 port, for slow devices, and a SuperSpeed hub on its USB 3
+port, for fast ones - a dock's Ethernet chip, a USB 3 stick. The
+SuperSpeed half has a descriptor of its own, type 2Ah, is told its depth
+by SET_HUB_DEPTH (USB 3.2 10.16.2.9), and every device on it is SuperSpeed
+with no transaction translator. QEMU has no USB 3 hub, so this is first
+seen on a dock.
 
 **Tested** by `usb_hub` in `x86-usb-2`, on QEMU's `usb-hub`, a full-speed
 hub with eight ports on `qemu-xhci`: a stick holding `/Home` on hub port 1

@@ -255,12 +255,13 @@
  *       with what it is sent and sends back in the buffer
  *   then a page for each scratchpad buffer the controller asks for (4.20)
  *
- * Eight devices a controller, as a start: the slots enabled are that many,
- * so a slot ID is also the device's place in the region.
+ * Sixteen devices a controller: the slots enabled are that many, so a slot
+ * ID is also the device's place in the region. A dock alone is two hubs and
+ * what is in it.
  */
 #define PAGE                4096u
 #define RING_TRBS           256u
-#define DEVICES_MAX         8u
+#define DEVICES_MAX         16u
 #define NAME_MAX_CHARS      48u         /* of a product string, kept */
 #define PORT_FAILED         0xFFu       /* a port whose device was not named */
 #define PAGES_A_DEVICE      10u
@@ -413,6 +414,7 @@ struct device {
 
 struct hub {
     bool          used;
+    bool          superspeed;           /* a USB 3 hub, every device on it too */
     struct device dev;
     unsigned      ports;
     unsigned      power_ms;
@@ -11264,6 +11266,8 @@ static void detach(struct controller *c, unsigned port, struct say_line *line)
 #define SET_PORT_FEATURE    (0x23u | (3u << 8))
 #define CLEAR_PORT_FEATURE  (0x23u | (1u << 8))
 #define DESC_HUB            0x2900u
+#define DESC_SS_HUB         0x2A00u
+#define SET_HUB_DEPTH       (0x20u | (12u << 8))
 #define PORT_RESET          4u
 #define PORT_POWER          8u
 #define C_PORT_CONNECTION   16u
@@ -11319,7 +11323,8 @@ static bool hub_reset(struct controller *c, struct hub *h, unsigned port,
         return false;
     }
 
-    *speed = (status & HUB_LOW_SPEED) != 0 ? 2u
+    *speed = h->superspeed ? 4u
+           : (status & HUB_LOW_SPEED) != 0 ? 2u
            : (status & HUB_HIGH_SPEED) != 0 ? 3u : 1u;
     (void)wait_serving(c, RESET_RECOVERY_MS, NULL);
     return true;
@@ -11457,27 +11462,20 @@ static void hub_look(struct controller *c, unsigned slot, struct say_line *line)
  * A hub (`usb.md` §13): its descriptor read, the controller told it is a hub
  * and how many ports it has (6.2.2, by Evaluate Context, as Linux does on a
  * controller past 0.95), its configuration set, its ports powered, and each
- * looked at. A SuperSpeed hub has a descriptor and requests of its own and
- * is not read yet.
+ * looked at. A SuperSpeed hub's descriptor is type 2Ah, and it is told how
+ * deep it is by SET_HUB_DEPTH (USB 3.2 10.15.2.1, 10.16.2.9); every device
+ * on it is SuperSpeed and needs no transaction translator.
  */
 static void use_hub(struct controller *c, struct device *d,
                     struct say_line *line)
 {
     struct hub *h = &c->hub[d->slot];
+    bool super = d->speed >= 4u;
     uint32_t done[4];
     uint32_t *icc, *slot;
     unsigned total, ports, think;
 
     c->kind_of[d->slot] = USB_KIND_HUB;
-
-    if (d->speed >= 4u) {
-        about(line, c);
-        say_text(line, " port ");
-        say_where(line, d);
-        say_text(line, ": a SuperSpeed hub, which this does not read yet");
-        say_send(console, line);
-        return;
-    }
 
     if (!read_configuration(c, d, 0, line, &total)) {
         return;
@@ -11488,20 +11486,27 @@ static void use_hub(struct controller *c, struct device *d,
         return;
     }
 
-    if (!control_in(c, d, GET_HUB_DESCRIPTOR, DESC_HUB, 0, 9u)
-        || d->buffer[1] != 0x29u) {
+    if (!control_in(c, d, GET_HUB_DESCRIPTOR, super ? DESC_SS_HUB : DESC_HUB,
+                    0, super ? 12u : 9u)
+        || d->buffer[1] != (super ? 0x2Au : 0x29u)) {
         say_failure(c, d->port, "GET_DESCRIPTOR for the hub", "", line);
         return;
     }
 
     ports = d->buffer[2];
     ports = ports > HUB_PORTS_MAX ? HUB_PORTS_MAX : ports;
-    think = (d->buffer[3] >> 5) & 0x3u;
+    think = super ? 0u : (d->buffer[3] >> 5) & 0x3u;
 
     memset(h, 0, sizeof(*h));
     h->dev = *d;
     h->ports = ports;
     h->power_ms = 2u * d->buffer[5];
+    h->superspeed = super;
+
+    if (super && !control_nodata(c, d, SET_HUB_DEPTH, (uint16_t)d->tier, 0)) {
+        say_failure(c, d->port, "SET_HUB_DEPTH", "", line);
+        return;
+    }
 
     icc = context(c, d->input, 0);
     slot = context(c, d->input, 1);
@@ -11531,7 +11536,7 @@ static void use_hub(struct controller *c, struct device *d,
     about(line, c);
     say_text(line, " port ");
     say_where(line, d);
-    say_text(line, ": a hub with ");
+    say_text(line, super ? ": a SuperSpeed hub with " : ": a hub with ");
     say_dec(line, ports);
     say_text(line, ports == 1 ? " port" : " ports");
     say_send(console, line);

@@ -1,3 +1,7 @@
+0.12.391  16 December 2026
+USB: USB 3 hubs and docks
+    The fast half of a USB 3 hub or a USB-C dock works too, where its Ethernet and fast sticks are, and a computer takes up to sixteen USB devices at once.
+
 0.12.390  16 December 2026
 USB: hubs, and a keyboard's own mouse
     Sticks, mice and keyboards plugged into a USB hub now work, and a device that is both a keyboard and a mouse, like a wireless receiver or a tablet's keyboard cover with a touchpad, moves the pointer too.
