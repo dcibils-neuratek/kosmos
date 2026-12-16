@@ -1506,7 +1506,7 @@ SUITES = [
     Suite("x86-usb-2", ["python3", "tools/run_x86.py", X86, "--parts",
                         "usb_home_named,usb_sandboxes,usb_models,usb_home_large,usb_drives,usb_exfat,"
                         "usb_flush_refused,"
-                        "cmdline_long,usb_hotplug,usb_mouse,usb_mouse_recovers,"
+                        "cmdline_long,usb_hotplug,usb_mouse,usb_mouse_recovers,usb_hub,"
                         "usb_keyboard,usb_list,usb_list_none,usb_audio,"
                         "pointer"],
           x86=True),

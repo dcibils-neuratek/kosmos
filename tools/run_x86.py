@@ -2745,6 +2745,91 @@ def usb_hotplug(image, check):
         proc.wait()
 
 
+def usb_hub(image, check):
+    """**Devices behind a hub** (`usb.md` §13): the Surface Go's one port
+    takes a hub, and nothing behind it was seen.
+
+    QEMU's hub, eight ports, on the first controller: a stick holding
+    `/Home` on hub port 1 and a mouse on port 2 at boot, with no word naming
+    `/Home`, so the disk server has to find it by searching. The mouse moves
+    the pointer, `diskinfo` names the stick's partition, and a file is saved
+    there. A keyboard plugged into port 3 while the machine runs is named;
+    then the hub is pulled out, and every device behind it is said to have
+    left with it.
+    """
+    stick = scratch.path("x86-usb-hub.img")
+    stick_with_home(stick)
+
+    machine = PluggedMachine(image, (
+        "-device", "qemu-xhci,id=usb0",
+        "-device", "usb-hub,bus=usb0.0,port=1,id=hub",
+        "-drive", "file=%s,format=raw,if=none,id=stick" % stick,
+        "-device", "usb-storage,bus=usb0.0,port=1.1,drive=stick,id=st",
+        "-device", "usb-mouse,bus=usb0.0,port=1.2,id=m0"))
+
+    try:
+        if not machine.wait_for(0, r"xhci: watching for devices plugged in and out", 90):
+            check(False, "the USB driver never said it was watching")
+            return
+
+        said = machine.since(0)
+        check(re.search(r"port \d+: a hub with 8 ports", said) is not None,
+              "the hub was not named with its 8 ports: %r"
+              % [l for l in said.splitlines() if "xhci" in l][-6:])
+        check(re.search(r"port \d+, hub port 1: a Full-speed device, route 00001", said)
+              is not None
+              and re.search(r"port \d+, hub port 2: a Full-speed device, route 00002", said)
+              is not None,
+              "the stick and the mouse behind the hub were not found: %r"
+              % [l for l in said.splitlines() if "hub port" in l])
+
+        listed = re.search(r"Mouse #(\d+): QEMU HID Mouse", machine.monitor.ask("info mice", quiet=0.3))
+
+        if listed:
+            machine.monitor.ask("mouse_set " + listed.group(1), quiet=0.3)
+
+        mark = machine.mark()
+
+        for i in range(20):
+            machine.monitor.ask("mouse_move %d 0" % (3 if i % 2 == 0 else -3), quiet=0.05)
+
+            if "the mouse's first report" in machine.since(mark):
+                break
+
+        check(re.search(r"the mouse's first report: buttons 0, moved -?3,0",
+                        machine.since(mark)) is not None,
+              "the mouse behind the hub sent nothing the driver read")
+
+        came, out = machine.typed("diskinfo", r"disk:")
+        check(came and "on the Kosmos partition on USB unit 0" in out,
+              "diskinfo did not find /Home on the stick behind the hub: %r"
+              % [l for l in out.splitlines() if "disk" in l])
+
+        came, out = machine.typed("save behind.txt behind a hub", r"saved|save:")
+        came2, out2 = machine.typed("cat /Home/behind.txt", r"behind a hub|cat:")
+        check(came2 and "behind a hub" in out2,
+              "a file saved to the stick behind the hub did not read back: %r %r"
+              % (out[-200:], out2[-200:]))
+
+        mark = machine.mark()
+        machine.monitor.ask("device_add usb-kbd,bus=usb0.0,port=1.3,id=k0")
+        check(machine.wait_for(mark, r"port \d+, hub port 3: 0627:0001, USB 2.0, class 0, \"QEMU USB Keyboard\"", 15),
+              "a keyboard plugged into the hub while it ran was not named: %r"
+              % [l for l in machine.since(mark).splitlines() if "xhci" in l][-4:])
+
+        mark = machine.mark()
+        machine.monitor.ask("device_del hub")
+        gone = machine.wait_for(mark, r"port \d+: unplugged, 0409:55aa", 15)
+        left = machine.since(mark)
+        check(gone and all(re.search(r"port \d+, hub port %d: unplugged[^\n]*\n[\s\S]*"
+                                     r"port \d+: unplugged, 0409:55aa" % p, left)
+                           for p in (1, 2, 3)),
+              "pulling the hub out did not say the three devices behind it left: %r"
+              % [l for l in left.splitlines() if "unplugged" in l])
+    finally:
+        machine.close()
+
+
 def usb_mouse_recovers(image, check):
     """**A mouse's report that fails is asked for again** (`testing.md`
     18.376; Diego's M700, whose mouse the driver gave up after one USB
@@ -7536,7 +7621,7 @@ def memory(image, check):
           "range is being counted and not adopted: %r" % said)
 
 
-PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'audio_restart', 'audio_clock', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_keyboard', 'keys_ps2', 'keys_latam', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
+PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'audio_restart', 'audio_clock', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_hub', 'usb_keyboard', 'keys_ps2', 'keys_latam', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
     'memory', 'memory_home', 'restart', 'notifications', 'settings_text', 'identity', 'firmware', 'machine_report', 'pointer', 'power_button', 'battery']
 
 
@@ -7643,6 +7728,8 @@ def main():
     #
     if 'usb_mouse_recovers' in wanted:
         usb_mouse_recovers(image, check)
+    if 'usb_hub' in wanted:
+        usb_hub(image, check)
     if 'usb_mouse' in wanted:
         usb_mouse(image, check)
     if 'usb_keyboard' in wanted:

@@ -30,6 +30,7 @@
 #define USB_KIND_STORAGE     9u     /* mass storage this does not speak to */
 #define USB_KIND_BLUETOOTH   10u    /* a Bluetooth adapter (`bluetooth.md`) */
 #define USB_KIND_AUDIO       11u    /* a speaker, a microphone (`usbaudio.md`) */
+#define USB_KIND_HUB         12u    /* a hub (`usb.md` §13) */
 
 #define USB_LIST_MAX         16u    /* devices a reply holds */
 #define USB_NAME_MAX         32u

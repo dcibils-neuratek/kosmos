@@ -263,7 +263,7 @@
 #define DEVICES_MAX         8u
 #define NAME_MAX_CHARS      48u         /* of a product string, kept */
 #define PORT_FAILED         0xFFu       /* a port whose device was not named */
-#define PAGES_A_DEVICE      8u
+#define PAGES_A_DEVICE      10u
 #define PAGE_DCBAA          0u
 #define PAGE_COMMANDS       1u
 #define PAGE_EVENTS         2u
@@ -288,6 +288,8 @@
 #define BT_ACL_BYTES        1536u       /* each, in the page */
 #define BT_ACL_READ         1024u       /* one bulk read: a whole number of
                                          * packets of 64 or 512 */
+#define DEVICE_PAGE_POINT_RING   8u   /* a keyboard's own mouse: its ring */
+#define DEVICE_PAGE_POINT_REPORT 9u   /* ...and its reports */
 #define DEVICE_PAGE_BT_OUT    6u        /* ...its ACL OUT ring */
 #define DEVICE_PAGE_BT_IN     7u        /* ...and its ACL IN ring */
 #define PAD_SAY_SLOT        64u         /* bytes a message, a page of them */
@@ -389,6 +391,33 @@ struct device {
      * for, since no LANGID is 0. */
     unsigned  configurations;
     uint16_t  language;
+
+    /*
+     * Where it is behind hubs (8.9, 6.2.2): its route string, how many hubs
+     * deep, the hub slot and port it is on, and for a low- or full-speed
+     * device behind a high-speed hub, the hub and port whose transaction
+     * translator carries it. All 0 on a root port, whose number is `port`.
+     */
+    uint32_t  route;
+    unsigned  tier;
+    unsigned  hub_slot, hub_port;
+    unsigned  tt_slot, tt_port;
+};
+
+/*
+ * A USB 2 hub (USB 2.0 chapter 11, `usb.md` §13): its control pipe, its
+ * ports, the time they take to power up, and the slot of the device on each
+ * port, 0 for none or PORT_FAILED. Its ports are polled every `HUB_POLL_MS`.
+ */
+#define HUB_PORTS_MAX       15u         /* a route string's tier is four bits */
+
+struct hub {
+    bool          used;
+    struct device dev;
+    unsigned      ports;
+    unsigned      power_ms;
+    unsigned char child[HUB_PORTS_MAX + 1];
+    unsigned long next_look;
 };
 
 /*
@@ -775,6 +804,13 @@ struct controller {
 
     /* ...and its Bluetooth adapter. */
     struct btadapter bt[DEVICES_MAX + 1];
+
+    /* ...and its hub. */
+    struct hub    hub[DEVICES_MAX + 1];
+
+    /* ...and the mouse on a keyboard's other interface: a receiver's, or a
+     * cover's touchpad (`usb.md` 9f). */
+    struct mouse  pointer[DEVICES_MAX + 1];
 };
 
 static long console = -1;
@@ -1629,6 +1665,17 @@ static bool no_op(struct controller *c, struct say_line *line)
  * when it is, USB 2.0's reset recovery before anything is asked of the device
  * (`RESET_RECOVERY_MS`).
  */
+/* A device's root port, and its hub port when it is behind a hub. */
+static void say_where(struct say_line *line, const struct device *d)
+{
+    say_dec(line, d->port);
+
+    if (d->hub_port != 0) {
+        say_text(line, ", hub port ");
+        say_dec(line, d->hub_port);
+    }
+}
+
 static bool reset_port(struct controller *c, unsigned port)
 {
     uintptr_t reg = c->op + OP_PORTSC(port);
@@ -1794,13 +1841,15 @@ static const char *address_once(struct controller *c, struct device *d)
     icc[1] = 0x3u;                          /* A0, A1: slot and endpoint 0 */
 
     /*
-     * Context Entries 1, and the speed in 23:20 - which 1.2 calls deprecated
+     * Context Entries 1, the speed in 23:20 - which 1.2 calls deprecated
      * and reserved (Table 6-4), and which controllers written to earlier
-     * revisions still read. The root port in 23:16 of the next word, and a
-     * route string of 0 for a device on the root hub.
+     * revisions still read - and the route string, 0 on a root port. The
+     * root port in 23:16 of the next word, and the transaction translator's
+     * hub slot and port in the third (6.2.2).
      */
-    slot[0] = (1u << 27) | (d->speed << 20);
+    slot[0] = (1u << 27) | (d->speed << 20) | d->route;
     slot[1] = d->port << 16;
+    slot[2] = d->tt_slot | (d->tt_port << 8);
 
     /* Control endpoint, three errors allowed, the default packet (6.2.3). */
     ep0[1] = (default_packet(d->speed) << 16) | (4u << 3) | (3u << 1);
@@ -1832,6 +1881,9 @@ static const char *address_once(struct controller *c, struct device *d)
  * recovery and the address's - so that a photograph of the ThinkPad still
  * says which of the two a device needed.
  */
+static bool hub_reset(struct controller *c, struct hub *h, unsigned port,
+                      unsigned *speed);
+
 static bool address_device(struct controller *c, struct device *d,
                            struct say_line *line)
 {
@@ -1847,17 +1899,26 @@ static bool address_device(struct controller *c, struct device *d,
         disable_slot(c, d->slot);
     }
 
-    if (c->usb[d->port] == 2 && !reset_port(c, d->port)) {
+    if (d->route != 0) {
+        if (!hub_reset(c, &c->hub[d->hub_slot], d->hub_port, &d->speed)) {
+            say_failure(c, d->port, "the hub port's reset for a second "
+                        "attempt", "", line);
+            return false;
+        }
+    } else if (c->usb[d->port] == 2 && !reset_port(c, d->port)) {
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, ": would not reset for a second attempt");
         say_send(console, line);
         return false;
     }
 
     (void)wait_serving(c, RECOVERY_MS, NULL);
-    d->speed = PORTSC_SPEED(mmio_read32(c->op + OP_PORTSC(d->port)));
+
+    if (d->route == 0) {
+        d->speed = PORTSC_SPEED(mmio_read32(c->op + OP_PORTSC(d->port)));
+    }
 
     failed = address_once(c, d);
 
@@ -1881,7 +1942,7 @@ static bool address_device(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": addressed at a second attempt, after a reset and a pause");
     say_send(console, line);
     return true;
@@ -2091,7 +2152,7 @@ static bool describe(struct controller *c, struct device *d,
     if (d->buffer[0] < 18u || d->buffer[1] != 1u) {
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, ": answered with something that is not a device "
                        "descriptor");
         say_send(console, line);
@@ -2124,7 +2185,7 @@ static bool describe(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": ");
     say_hex(line, vendor, 4);
     say_text(line, ":");
@@ -2201,7 +2262,8 @@ static uint32_t all_buttons(void)
 
     for (i = 0; i < controllers_found; i++) {
         for (slot = 1; slot <= DEVICES_MAX; slot++) {
-            held |= controllers[i].mouse[slot].buttons;
+            held |= controllers[i].mouse[slot].buttons
+                    | controllers[i].pointer[slot].buttons;
         }
     }
 
@@ -2807,6 +2869,74 @@ static void media_report(struct controller *c, unsigned slot,
     ask_for_media(c, slot);
 }
 
+/* A request for one report of a keyboard's own mouse. */
+static void ask_for_pointer(struct controller *c, unsigned slot)
+{
+    struct mouse *p = &c->pointer[slot];
+
+    (void)ring_push(&p->ring, (uint32_t)p->report_bus,
+                    (uint32_t)(p->report_bus >> 32), p->length,
+                    TRB_TYPE(TRB_NORMAL) | TRB_ISP | TRB_IOC);
+    mmio_write32(c->doorbells + 4u * slot, p->dci);
+}
+
+/*
+ * A report of a keyboard's own mouse, moving the pointer as a mouse's does.
+ * One that fails stops it and says so; the typing goes on.
+ */
+static void pointer_report(struct controller *c, unsigned slot,
+                           const uint32_t *event)
+{
+    struct mouse *p = &c->pointer[slot];
+    struct say_line line;
+    uint32_t code = TRB_CODE_OF(event[2]), left = TRB_LEFT_OF(event[2]);
+    uint32_t buttons;
+    int dx, dy, wheel;
+
+    if (code != CC_SUCCESS && code != CC_SHORT_PACKET) {
+        bool held = p->buttons != 0;
+
+        p->reading = false;
+        p->buttons = 0;
+
+        if (held) {
+            to_pointer(0, 0, 0);
+        }
+
+        about(&line, c);
+        say_text(&line, " port ");
+        say_dec(&line, p->port);
+        say_text(&line, ": its mouse's report failed: ");
+        say_text(&line, completion_name(code));
+        say_text(&line, "; not read again until it is plugged in again");
+        say_send(console, &line);
+        return;
+    }
+
+    if (left < p->length
+        && read_report(p, p->length - left, &buttons, &dx, &dy, &wheel)) {
+        if (++p->reports == 1u) {
+            about(&line, c);
+            say_text(&line, " port ");
+            say_dec(&line, p->port);
+            say_text(&line, ": its mouse's first report: buttons ");
+            say_dec(&line, buttons);
+            say_text(&line, ", moved ");
+            say_count(&line, dx);
+            say_text(&line, ",");
+            say_count(&line, dy);
+            say_send(console, &line);
+        }
+
+        if (dx != 0 || dy != 0 || wheel != 0 || buttons != p->buttons) {
+            p->buttons = buttons;
+            to_pointer(dx, dy, wheel);
+        }
+    }
+
+    ask_for_pointer(c, slot);
+}
+
 static void take_report(struct controller *c, const uint32_t *event)
 {
     unsigned slot = TRB_SLOT_OF(event[3]);
@@ -2825,6 +2955,12 @@ static void take_report(struct controller *c, const uint32_t *event)
     if (m->keyboard && m->media_dci != 0
         && TRB_ENDPOINT_OF(event[3]) == m->media_dci) {
         media_report(c, slot, event);
+        return;
+    }
+
+    if (c->pointer[slot].reading
+        && TRB_ENDPOINT_OF(event[3]) == c->pointer[slot].dci) {
+        pointer_report(c, slot, event);
         return;
     }
 
@@ -3494,7 +3630,7 @@ static const char *transact(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": the stick is reset, and the ");
     say_text(line, command);
     say_text(line, " sent again");
@@ -3573,7 +3709,7 @@ static void say_failed(struct controller *c, struct device *d,
 {
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": the ");
     say_text(line, command);
     say_text(line, ", which the stick failed");
@@ -3718,7 +3854,7 @@ static void first_blocks(struct controller *c, struct device *d,
     if (asked) {
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, ": the stick said ");
         say_sense(line, &first);
 
@@ -3758,7 +3894,7 @@ static void first_blocks(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
 
     if (capacity.too_many) {
         say_text(line, ": the stick has more blocks than READ CAPACITY (10) "
@@ -3821,7 +3957,7 @@ static void first_blocks(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, primary ? ": block 1 holds a" : ": block 1 holds no");
     say_text(line, " GUID partition table's header, and block ");
     say_dec(line, end);
@@ -3921,7 +4057,7 @@ static void use_stick(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": a stick: SCSI over Bulk-Only, bulk IN endpoint ");
     say_dec(line, found->bulk_in);
     say_text(line, " and OUT endpoint ");
@@ -3942,7 +4078,7 @@ static void use_stick(struct controller *c, struct device *d,
         s->spoil = true;
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, ": its first command goes out with a wrong signature, "
                        "as opt/kosmos/stickfault asks");
         say_send(console, line);
@@ -3969,7 +4105,7 @@ static void use_stick(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": the stick says it is ");
     say_field(line, data + INQUIRY_VENDOR, 8u);
     say_text(line, " ");
@@ -4611,7 +4747,7 @@ static void use_ethernet(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": USB Ethernet, CDC-ECM, in configuration ");
     say_dec(line, ecm->configuration);
 
@@ -4636,7 +4772,7 @@ static void use_ethernet(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": its frames on interface ");
     say_dec(line, ecm->data);
     say_text(line, " setting ");
@@ -4768,7 +4904,7 @@ static void use_ethernet(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": configured, ");
     say_text(line, confirmed ? "on setting " : "setting ");
     say_dec(line, on);
@@ -5023,7 +5159,7 @@ static void use_midi(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": MIDI, device ");
     say_dec(line, m->id);
     say_text(line, ", ");
@@ -5643,7 +5779,7 @@ static void use_bluetooth(struct controller *c, struct device *d,
     if (info->event_packet > BT_EVENT_BYTES) {
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, ": a Bluetooth adapter whose event endpoint is ");
         say_dec(line, info->event_packet);
         say_text(line, " bytes, more than this driver reads; not driven");
@@ -5718,7 +5854,7 @@ static void use_bluetooth(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": a Bluetooth adapter, events on ");
     say_dec(line, info->event_endpoint);
     say_text(line, " and ACL on ");
@@ -6476,7 +6612,7 @@ static bool camera_start(struct camera *k, int size, uint8_t *target,
     if (alt < 0) {
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, ": camera: no isochronous setting carries its ");
         say_dec(line, got.max_payload);
         say_text(line, "-byte payload");
@@ -6594,7 +6730,7 @@ static bool camera_start(struct camera *k, int size, uint8_t *target,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": camera: streaming ");
     say_camera_size(line, f);
     say_text(line, ", ");
@@ -6644,7 +6780,7 @@ static void use_camera(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": a camera, USB Video Class ");
     say_dec(line, info->uvc >> 8);
     say_text(line, ".");
@@ -6671,7 +6807,7 @@ static void use_camera(struct controller *c, struct device *d,
     if (k == NULL) {
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, ": camera: two are driven already; this one is not");
         say_send(console, line);
         return;
@@ -6711,7 +6847,7 @@ static void use_camera(struct controller *c, struct device *d,
     if (size < 0) {
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, ": camera: no size in YUY2 or MJPEG; it is not driven");
         say_send(console, line);
         return;
@@ -6754,7 +6890,7 @@ static void camera_stop(struct camera *k, struct say_line *line)
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": camera: stopped after ");
     say_dec(line, k->frames);
     say_text(line, k->frames == 1 ? " frame" : " frames");
@@ -7727,7 +7863,7 @@ static bool speaker_start(struct controller *c, struct device *d,
     if (!tone && (usb_ring == NULL || usb_ring_owner != NULL)) {
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, usb_ring == NULL
                        ? ": speaker: no ring from the audio server; it plays nothing"
                        : ": speaker: another speaker has the mix; it plays nothing");
@@ -7903,7 +8039,7 @@ static bool speaker_open(struct speaker *s, int which, uint32_t rate,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     if (tone) {
         say_text(line, ": speaker: playing ");
         say_dec(line, SPEAKER_BEEPS);
@@ -7977,7 +8113,7 @@ static void speaker_switch(struct speaker *s, struct say_line *line)
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": speaker: switched ");
     say_dec(line, s->alt.interface);
     say_text(line, ".");
@@ -8165,7 +8301,7 @@ static void use_audio(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": a ");
     say_text(line, uac_kind(info));
     say_text(line, ", USB Audio Class ");
@@ -8186,7 +8322,7 @@ static void use_audio(struct controller *c, struct device *d,
         a = &info->alts[i];
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, a->in ? ":   records on " : ":   plays on ");
         say_dec(line, a->interface);
         say_text(line, ".");
@@ -8246,7 +8382,7 @@ static void use_audio(struct controller *c, struct device *d,
         if (which < 0 || rate == 0) {
             about(line, c);
             say_text(line, " port ");
-            say_dec(line, d->port);
+            say_where(line, d);
             say_text(line, ": speaker: nothing it plays at a rate it said");
             say_send(console, line);
             return;
@@ -8990,7 +9126,7 @@ static bool use_wifi(struct controller *c, struct device *d,
     if (!eps.ok) {
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, ": rtl8xxxu: a Realtek ");
         say_text(line, info.name);
         say_text(line, " without a vendor interface (FF FF FF) in its first configuration");
@@ -9005,7 +9141,7 @@ static bool use_wifi(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": rtl8xxxu: a Realtek ");
     say_text(line, info.name);
     say_text(line, " Wi-Fi chip");
@@ -9967,6 +10103,135 @@ static bool usable(enum usb_config_kind kind)
  * mass storage it cannot speak to is said.
  */
 /*
+ * **A keyboard's own mouse** (`usb.md` 9f): a receiver that pairs a mouse
+ * and a keyboard, or a cover whose touchpad starts as a mouse. Every HID
+ * interface but the keyboard's and the media keys' has its Report
+ * descriptor read and said; the first that lays out relative X and Y, or is
+ * a boot mouse, is read as a mouse on the device's last two pages.
+ */
+static void use_pointer(struct controller *c, struct device *d,
+                        const struct usb_hid_interface *hid, unsigned nhid,
+                        unsigned keyboard, uintptr_t page,
+                        struct say_line *line)
+{
+    struct mouse *p = &c->pointer[d->slot];
+    unsigned media_dci = c->mouse[d->slot].media_dci;
+    uint32_t done[4];
+    uint32_t *icc, *slot, *ep;
+    unsigned i, dci, last, payload;
+    const struct usb_hid_interface *h = NULL;
+    bool boot = false;
+
+    memset(p, 0, sizeof(*p));
+
+    for (i = 0; i < nhid; i++) {
+        const struct usb_hid_interface *t = &hid[i];
+
+        if (t->interface == keyboard || 2u * t->endpoint + 1u == media_dci
+            || t->endpoint == 0 || t->packet == 0 || t->packet > PAGE
+            || t->report_length == 0 || t->report_length > PAGE
+            || !control_in(c, d, GET_HID_DESCRIPTOR, DESC_REPORT,
+                           t->interface, t->report_length)) {
+            continue;
+        }
+
+        about(line, c);
+        say_text(line, " port ");
+        say_where(line, d);
+        say_text(line, ": interface ");
+        say_dec(line, t->interface);
+        say_text(line, ", subclass ");
+        say_dec(line, t->subclass);
+        say_text(line, ", protocol ");
+        say_dec(line, t->protocol);
+        say_send(console, line);
+        say_descriptor(c, d->port, "its Report descriptor", d->buffer,
+                       t->report_length, 1024u, line);
+
+        usb_decode_mouse_report(d->buffer, t->report_length, &p->layout);
+
+        if (p->layout.ok || (t->subclass == 1u && t->protocol == 2u)) {
+            h = t;
+            boot = !p->layout.ok;
+            break;
+        }
+    }
+
+    if (h == NULL) {
+        memset(p, 0, sizeof(*p));
+        return;
+    }
+
+    dci = 2u * h->endpoint + 1u;
+    payload = h->packet * (h->extra + 1u);
+    p->port = d->port;
+    p->dci = dci;
+    p->length = h->packet;
+    p->report = (uint8_t *)(c->mem + (page + DEVICE_PAGE_POINT_REPORT) * PAGE);
+    p->report_bus = c->bus + (page + DEVICE_PAGE_POINT_REPORT) * PAGE;
+    ring_start(&p->ring,
+               (uint32_t *)(c->mem + (page + DEVICE_PAGE_POINT_RING) * PAGE),
+               c->bus + (page + DEVICE_PAGE_POINT_RING) * PAGE);
+
+    icc = context(c, d->input, 0);
+    slot = context(c, d->input, 1);
+    ep = context(c, d->input, dci + 1u);
+
+    icc[0] = 0;
+    icc[1] = 1u | (1u << dci);
+    last = (slot[0] >> 27) & 0x1Fu;
+
+    if (dci > last) {
+        slot[0] = (slot[0] & ~(0x1Fu << 27)) | (dci << 27);
+    }
+
+    memset(ep, 0, c->context);
+    ep[0] = interval_for(d->speed, h->interval) << 16;
+    ep[1] = ((uint32_t)h->packet << 16) | ((uint32_t)h->extra << 8)
+          | (7u << 3) | (3u << 1);
+    ep[2] = (uint32_t)p->ring.bus | 1u;
+    ep[3] = (uint32_t)(p->ring.bus >> 32);
+    ep[4] = (payload << 16) | p->length;
+
+    if (!command(c, (uint32_t)d->input_bus, (uint32_t)(d->input_bus >> 32),
+                 TRB_TYPE(TRB_CONFIGURE) | TRB_SLOT(d->slot), done)) {
+        memset(p, 0, sizeof(*p));
+        say_failure(c, d->port, "Configure Endpoint for its mouse",
+                    "; it is not read", line);
+        return;
+    }
+
+    if (!control_nodata(c, d, SET_PROTOCOL,
+                        boot ? PROTOCOL_BOOT : PROTOCOL_REPORT, h->interface)) {
+        ep0_recover(c, d);
+    }
+
+    p->reading = true;
+    ask_for_pointer(c, d->slot);
+
+    about(line, c);
+    say_text(line, " port ");
+    say_where(line, d);
+    say_text(line, ": and a mouse, read from endpoint ");
+    say_dec(line, h->endpoint);
+    say_text(line, " of interface ");
+    say_dec(line, h->interface);
+
+    if (p->layout.ok) {
+        say_text(line, ", report ID ");
+        say_dec(line, p->layout.id);
+        say_text(line, ", X from bit ");
+        say_dec(line, p->layout.x_at);
+        say_text(line, " in ");
+        say_dec(line, p->layout.x_bits);
+    } else {
+        say_text(line, ", as a boot mouse");
+    }
+
+    say_send(console, line);
+}
+
+/*
  * **A keyboard's media keys** (`usb.md` 9d): its other HID interfaces, in
  * order, each Report descriptor asked for and read until one lays out the
  * Consumer page or Apple's Fn - then that interface's endpoint added to the
@@ -10007,7 +10272,7 @@ static void use_media(struct controller *c, struct device *d,
     if (h == NULL) {
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, m->apple ? ": no media keys of its own; F7 to F12 are"
                                   " them, as on a Mac"
                                 : ": no media keys this reads");
@@ -10075,7 +10340,7 @@ static void use_media(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": its media keys, read from endpoint ");
     say_dec(line, h->endpoint);
     say_text(line, " of interface ");
@@ -10099,7 +10364,7 @@ static void use_media(struct controller *c, struct device *d,
 
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, ": media list under ID ");
         say_dec(line, a->id);
         say_text(line, ", ");
@@ -10116,6 +10381,9 @@ static void use_media(struct controller *c, struct device *d,
     }
 }
 
+static void use_hub(struct controller *c, struct device *d,
+                    struct say_line *line);
+
 static void use_device(struct controller *c, struct device *d,
                        struct say_line *line)
 {
@@ -10130,6 +10398,11 @@ static void use_device(struct controller *c, struct device *d,
 
     memset(m, 0, sizeof(*m));
     memset(&first, 0, sizeof(first));
+
+    if (c->class_of[d->slot][0] == 9u) {
+        use_hub(c, d, line);
+        return;
+    }
 
     count = d->configurations == 0u ? 1u : d->configurations;
     count = count > CONFIGS_TRIED ? CONFIGS_TRIED : count;
@@ -10272,7 +10545,7 @@ static void use_device(struct controller *c, struct device *d,
     if (found.kind == USB_CONFIG_NEITHER) {
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, ": class ");
         say_hex(line, found.first_class, 2);
         say_text(line, "/");
@@ -10302,7 +10575,7 @@ static void use_device(struct controller *c, struct device *d,
          && found.kind != USB_CONFIG_XBOXONE) || d->speed >= 4u) {
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
 
         if (found.kind == USB_CONFIG_MALFORMED) {
             say_text(line, ": a configuration descriptor that does not add "
@@ -10440,7 +10713,7 @@ static void use_device(struct controller *c, struct device *d,
 
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, ": an Xbox One or Series controller, read from "
                        "endpoint ");
         say_dec(line, found.endpoint);
@@ -10458,7 +10731,7 @@ static void use_device(struct controller *c, struct device *d,
 
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, ": an Xbox 360 controller, read from endpoint ");
         say_dec(line, found.endpoint);
         say_text(line, ", up to ");
@@ -10495,7 +10768,7 @@ static void use_device(struct controller *c, struct device *d,
 
         about(line, c);
         say_text(line, " port ");
-        say_dec(line, d->port);
+        say_where(line, d);
         say_text(line, ": a keyboard, read from endpoint ");
         say_dec(line, found.endpoint);
         say_text(line, ", up to ");
@@ -10507,6 +10780,7 @@ static void use_device(struct controller *c, struct device *d,
 
         m->apple = c->vendor[d->slot] == 0x05ACu;
         use_media(c, d, hid, nhid, found.interface, page, line);
+        use_pointer(c, d, hid, nhid, found.interface, page, line);
         return;
     }
 
@@ -10547,7 +10821,7 @@ static void use_device(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
     say_text(line, ": a mouse, read from endpoint ");
     say_dec(line, found.endpoint);
     say_text(line, ", up to ");
@@ -10566,7 +10840,7 @@ static void use_device(struct controller *c, struct device *d,
 
     about(line, c);
     say_text(line, " port ");
-    say_dec(line, d->port);
+    say_where(line, d);
 
     if (m->layout.ok) {
         say_text(line, ": its reports, by its descriptor: ");
@@ -10838,23 +11112,27 @@ static void attach(struct controller *c, unsigned port, bool running,
 }
 
 /*
- * A device gone from a port: a line saying what left, then its slot given
- * back. A controller hands out only slots that are not enabled, so a slot kept
- * is one fewer for every device after it - QEMU forgets which port the slot
- * was for, addresses the next device on that port in another, and runs out.
+ * The line saying a device left: where it was, what it said it was, and for
+ * a mouse how many reports it sent.
  */
-static void detach(struct controller *c, unsigned port, struct say_line *line)
+static void say_gone(struct controller *c, unsigned port, unsigned hub_port,
+                     unsigned slot, struct say_line *line)
 {
-    unsigned slot = c->port_slot[port];
     struct mouse *m = (slot != 0 && slot != PORT_FAILED) ? &c->mouse[slot]
                                                           : NULL;
 
     about(line, c);
     say_text(line, " port ");
     say_dec(line, port);
+
+    if (hub_port != 0) {
+        say_text(line, ", hub port ");
+        say_dec(line, hub_port);
+    }
+
     say_text(line, ": unplugged");
 
-    if (slot != 0 && slot != PORT_FAILED && c->described[slot]) {
+    if (m != NULL && c->described[slot]) {
         say_text(line, ", ");
         say_hex(line, c->vendor[slot], 4);
         say_text(line, ":");
@@ -10877,7 +11155,28 @@ static void detach(struct controller *c, unsigned port, struct say_line *line)
     }
 
     say_send(console, line);
+}
+
+static void hub_drop(struct controller *c, struct hub *h, unsigned port,
+                     struct say_line *line);
+
+/*
+ * A device that left, forgotten: what it was reading stopped, a hub's own
+ * devices first, and its slot given back. A controller hands out only slots
+ * that are not enabled, so a slot kept is one fewer for every device after
+ * it - QEMU forgets which port the slot was for, addresses the next device
+ * on that port in another, and runs out.
+ */
+static void forget(struct controller *c, unsigned slot, struct say_line *line)
+{
+    struct mouse *m;
+
+    if (slot == 0 || slot == PORT_FAILED) {
+        return;
+    }
+
     announce(c, slot, false);
+    m = &c->mouse[slot];
 
     /*
      * **A mouse stops being read before its slot goes**, so a report the
@@ -10886,7 +11185,7 @@ static void detach(struct controller *c, unsigned port, struct say_line *line)
      * is let go, or the pointer would go on holding it until something else
      * pressed and released that button.
      */
-    if (m != NULL) {
+    {
         bool held = m->buttons != 0;
 
         if (m->pad) {
@@ -10908,21 +11207,336 @@ static void detach(struct controller *c, unsigned port, struct say_line *line)
         }
     }
 
-    if (slot != 0 && slot != PORT_FAILED) {
-        camera_gone(c, slot);
-        speaker_gone(c, slot);
-        midi_gone(c, slot, line);
-        bluetooth_gone(c, slot, line);
-        wifi_gone(c, slot, line);
-        stick_release_buffer(&c->stick[slot]);
-        memset(&c->stick[slot], 0, sizeof(c->stick[slot]));
-        disable_slot(c, slot);
-        c->described[slot] = false;
-        c->kind_of[slot] = USB_KIND_NONE;
-        c->driven_of[slot] = false;
+    memset(&c->hub[slot], 0, sizeof(c->hub[slot]));
+
+    if (c->pointer[slot].buttons != 0) {
+        c->pointer[slot].buttons = 0;
+        to_pointer(0, 0, 0);
     }
 
+    memset(&c->pointer[slot], 0, sizeof(c->pointer[slot]));
+
+    camera_gone(c, slot);
+    speaker_gone(c, slot);
+    midi_gone(c, slot, line);
+    bluetooth_gone(c, slot, line);
+    wifi_gone(c, slot, line);
+    stick_release_buffer(&c->stick[slot]);
+    memset(&c->stick[slot], 0, sizeof(c->stick[slot]));
+    disable_slot(c, slot);
+    c->described[slot] = false;
+    c->kind_of[slot] = USB_KIND_NONE;
+    c->driven_of[slot] = false;
+}
+
+/* The devices behind a hub that left, said and forgotten before it is. */
+static void hub_children_gone(struct controller *c, unsigned slot,
+                              struct say_line *line)
+{
+    struct hub *h = slot != 0 && slot != PORT_FAILED ? &c->hub[slot] : NULL;
+
+    for (unsigned p = 1; h != NULL && h->used && p <= h->ports; p++) {
+        hub_drop(c, h, p, line);
+    }
+}
+
+/* A device gone from a root port. */
+static void detach(struct controller *c, unsigned port, struct say_line *line)
+{
+    unsigned slot = c->port_slot[port];
+
+    hub_children_gone(c, slot, line);
+    say_gone(c, port, 0, slot, line);
+    forget(c, slot, line);
     c->port_slot[port] = 0;
+}
+
+/* ------------------------------------------------------------------ a hub */
+
+/*
+ * A hub's class requests (USB 2.0 11.24.2): its descriptor, type 29h, asked
+ * of the device as a class request; a port's status and its features, to
+ * the port as the "other" recipient, the port in wIndex. Feature selectors
+ * from Table 11-17; status and change bits from 11.24.2.7.
+ */
+#define GET_HUB_DESCRIPTOR  (0xA0u | (6u << 8))
+#define GET_PORT_STATUS     (0xA3u | (0u << 8))
+#define SET_PORT_FEATURE    (0x23u | (3u << 8))
+#define CLEAR_PORT_FEATURE  (0x23u | (1u << 8))
+#define DESC_HUB            0x2900u
+#define PORT_RESET          4u
+#define PORT_POWER          8u
+#define C_PORT_CONNECTION   16u
+#define HUB_CONNECTED       0x0001u
+#define HUB_ENABLED         0x0002u
+#define HUB_LOW_SPEED       0x0200u
+#define HUB_HIGH_SPEED      0x0400u
+#define HUB_C_RESET         0x0010u
+#define HUB_POLL_MS         250u
+
+/* A port's status and change bits, or false when the hub did not answer. */
+static bool hub_status(struct controller *c, struct hub *h, unsigned port,
+                       uint16_t *status, uint16_t *change)
+{
+    if (!control_in(c, &h->dev, GET_PORT_STATUS, 0, (uint16_t)port, 4u)) {
+        ep0_recover(c, &h->dev);
+        return false;
+    }
+
+    *status = (uint16_t)(h->dev.buffer[0] | h->dev.buffer[1] << 8);
+    *change = (uint16_t)(h->dev.buffer[2] | h->dev.buffer[3] << 8);
+    return true;
+}
+
+/*
+ * A hub port reset (11.24.2.13), its change awaited and cleared, and the
+ * speed the device then has, as an xHCI speed ID: 2 low, 1 full, 3 high.
+ * False when the port did not come back enabled.
+ */
+static bool hub_reset(struct controller *c, struct hub *h, unsigned port,
+                      unsigned *speed)
+{
+    unsigned long start = kosmos_ticks();
+    uint16_t status = 0, change = 0;
+
+    if (!control_nodata(c, &h->dev, SET_PORT_FEATURE, PORT_RESET, port)) {
+        ep0_recover(c, &h->dev);
+        return false;
+    }
+
+    do {
+        (void)wait_serving(c, 10u, NULL);
+
+        if (kosmos_ticks() - start >= counter_for(ANSWER_MS)) {
+            return false;
+        }
+    } while (!hub_status(c, h, port, &status, &change)
+             || (change & HUB_C_RESET) == 0);
+
+    (void)control_nodata(c, &h->dev, CLEAR_PORT_FEATURE, PORT_RESET + 16u, port);
+
+    if ((status & HUB_ENABLED) == 0) {
+        return false;
+    }
+
+    *speed = (status & HUB_LOW_SPEED) != 0 ? 2u
+           : (status & HUB_HIGH_SPEED) != 0 ? 3u : 1u;
+    (void)wait_serving(c, RESET_RECOVERY_MS, NULL);
+    return true;
+}
+
+/*
+ * A device on a hub port: debounced, the port reset, then addressed with its
+ * route string and, behind a high-speed hub at low or full speed, the
+ * hub's transaction translator - or its hub's, behind a full-speed hub -
+ * and named and used as any device is.
+ */
+static void hub_attach(struct controller *c, struct hub *h, unsigned port,
+                       struct say_line *line)
+{
+    struct device d;
+    uint16_t status, change;
+    const struct device *hd = &h->dev;
+
+    h->child[port] = PORT_FAILED;
+
+    (void)wait_serving(c, ATTACH_MS, NULL);
+
+    if (!hub_status(c, h, port, &status, &change)
+        || (status & HUB_CONNECTED) == 0) {
+        h->child[port] = 0;
+        return;
+    }
+
+    memset(&d, 0, sizeof(d));
+    d.port = hd->port;
+    d.tier = hd->tier + 1u;
+    d.route = hd->route | (port << (4u * hd->tier));
+    d.hub_slot = hd->slot;
+    d.hub_port = port;
+
+    if (d.tier > 5u || !hub_reset(c, h, port, &d.speed)) {
+        about(line, c);
+        say_text(line, " port ");
+        say_dec(line, hd->port);
+        say_text(line, ", hub port ");
+        say_dec(line, port);
+        say_text(line, d.tier > 5u ? ": more than five hubs deep; not read"
+                                   : ": a device whose hub port would not reset");
+        say_send(console, line);
+        return;
+    }
+
+    if (d.speed <= 2u && hd->speed == 3u) {
+        d.tt_slot = hd->slot;
+        d.tt_port = port;
+    } else if (d.speed <= 2u) {
+        d.tt_slot = hd->tt_slot;
+        d.tt_port = hd->tt_port;
+    }
+
+    about(line, c);
+    say_text(line, " port ");
+    say_dec(line, hd->port);
+    say_text(line, ", hub port ");
+    say_dec(line, port);
+    say_text(line, ": a ");
+    say_text(line, speed_name(d.speed));
+    say_text(line, " device, route ");
+    say_hex(line, d.route, 5);
+    say_send(console, line);
+
+    if (!address_device(c, &d, line)) {
+        return;
+    }
+
+    h->child[port] = (unsigned char)d.slot;
+    c->described[d.slot] = false;
+
+    if (!describe(c, &d, line)) {
+        return;
+    }
+
+    announce(c, d.slot, true);
+    use_device(c, &d, line);
+}
+
+/* A device gone from a hub port, said and forgotten. */
+static void hub_drop(struct controller *c, struct hub *h, unsigned port,
+                     struct say_line *line)
+{
+    unsigned slot = h->child[port];
+
+    if (slot == 0) {
+        return;
+    }
+
+    h->child[port] = 0;
+    hub_children_gone(c, slot, line);
+    say_gone(c, h->dev.port, port, slot, line);
+    forget(c, slot, line);
+}
+
+/*
+ * Every port of a hub looked at: a connection change cleared, a device that
+ * left forgotten, and one that arrived attached. Run when the hub is first
+ * configured and every `HUB_POLL_MS` from the watch after.
+ */
+static void hub_look(struct controller *c, unsigned slot, struct say_line *line)
+{
+    struct hub *h = &c->hub[slot];
+
+    h->next_look = kosmos_ticks() + counter_for(HUB_POLL_MS);
+
+    for (unsigned port = 1; port <= h->ports && c->hub[slot].used; port++) {
+        uint16_t status, change;
+        bool here;
+
+        if (!hub_status(c, h, port, &status, &change)) {
+            continue;
+        }
+
+        here = (status & HUB_CONNECTED) != 0;
+
+        if ((change & 1u) != 0) {
+            (void)control_nodata(c, &h->dev, CLEAR_PORT_FEATURE,
+                                 C_PORT_CONNECTION, port);
+        }
+
+        if (h->child[port] != 0 && (!here || (change & 1u) != 0)) {
+            hub_drop(c, h, port, line);
+        }
+
+        if (here && h->child[port] == 0) {
+            hub_attach(c, h, port, line);
+        }
+    }
+}
+
+/*
+ * A hub (`usb.md` §13): its descriptor read, the controller told it is a hub
+ * and how many ports it has (6.2.2, by Evaluate Context, as Linux does on a
+ * controller past 0.95), its configuration set, its ports powered, and each
+ * looked at. A SuperSpeed hub has a descriptor and requests of its own and
+ * is not read yet.
+ */
+static void use_hub(struct controller *c, struct device *d,
+                    struct say_line *line)
+{
+    struct hub *h = &c->hub[d->slot];
+    uint32_t done[4];
+    uint32_t *icc, *slot;
+    unsigned total, ports, think;
+
+    c->kind_of[d->slot] = USB_KIND_HUB;
+
+    if (d->speed >= 4u) {
+        about(line, c);
+        say_text(line, " port ");
+        say_where(line, d);
+        say_text(line, ": a SuperSpeed hub, which this does not read yet");
+        say_send(console, line);
+        return;
+    }
+
+    if (!read_configuration(c, d, 0, line, &total)) {
+        return;
+    }
+
+    if (!control_nodata(c, d, SET_CONFIGURATION, d->buffer[5], 0)) {
+        say_failure(c, d->port, "SET_CONFIGURATION for the hub", "", line);
+        return;
+    }
+
+    if (!control_in(c, d, GET_HUB_DESCRIPTOR, DESC_HUB, 0, 9u)
+        || d->buffer[1] != 0x29u) {
+        say_failure(c, d->port, "GET_DESCRIPTOR for the hub", "", line);
+        return;
+    }
+
+    ports = d->buffer[2];
+    ports = ports > HUB_PORTS_MAX ? HUB_PORTS_MAX : ports;
+    think = (d->buffer[3] >> 5) & 0x3u;
+
+    memset(h, 0, sizeof(*h));
+    h->dev = *d;
+    h->ports = ports;
+    h->power_ms = 2u * d->buffer[5];
+
+    icc = context(c, d->input, 0);
+    slot = context(c, d->input, 1);
+
+    icc[0] = 0;
+    icc[1] = 1u;                            /* A0: the slot alone */
+    slot[0] |= 1u << 26;                    /* Hub */
+    slot[1] = (slot[1] & 0x00FFFFFFu) | (ports << 24);
+    slot[2] = (slot[2] & ~(0x3u << 16)) | (think << 16);
+
+    if (!command(c, (uint32_t)d->input_bus, (uint32_t)(d->input_bus >> 32),
+                 TRB_TYPE(TRB_EVALUATE) | TRB_SLOT(d->slot), done)) {
+        say_failure(c, d->port, "Evaluate Context for the hub", "", line);
+        return;
+    }
+
+    for (unsigned port = 1; port <= ports; port++) {
+        (void)control_nodata(c, d, SET_PORT_FEATURE, PORT_POWER, port);
+    }
+
+    (void)wait_serving(c, h->power_ms + ATTACH_MS, NULL);
+
+    h->dev = *d;
+    h->used = true;
+    c->driven_of[d->slot] = true;
+
+    about(line, c);
+    say_text(line, " port ");
+    say_where(line, d);
+    say_text(line, ": a hub with ");
+    say_dec(line, ports);
+    say_text(line, ports == 1 ? " port" : " ports");
+    say_send(console, line);
+
+    hub_look(c, d->slot, line);
 }
 
 /* One controller, start to finish. Answers how many ports have a device. */
@@ -11072,6 +11686,12 @@ static void service(struct controller *c, struct say_line *line)
 
     camera_bells(c);
     speaker_bells(c);
+
+    for (unsigned slot = 1; slot <= DEVICES_MAX; slot++) {
+        if (c->hub[slot].used && kosmos_ticks() >= c->hub[slot].next_look) {
+            hub_look(c, slot, line);
+        }
+    }
 
     for (port = 1; port <= c->ports; port++) {
         uint32_t sc = mmio_read32(c->op + OP_PORTSC(port));
@@ -13044,45 +13664,64 @@ static void midi_answer(const struct message *in, uint64_t sender, long cap,
  * is with the others, above, where the waits that watch it are.
  */
 
+/* One device in a list reply, when its place is past `first` and there is room. */
+static void usb_list_one(const struct controller *c, unsigned ci,
+                         unsigned port, unsigned slot, uint32_t first,
+                         unsigned *index, struct usb_reply *rep)
+{
+    struct usb_device_info *u;
+
+    if ((*index)++ < first || rep->count >= USB_LIST_MAX) {
+        return;
+    }
+
+    u = &rep->devices[rep->count++];
+    memset(u, 0, sizeof(*u));
+    u->controller = (uint8_t)ci;
+    u->port = (uint8_t)port;
+    u->pci = c->where;
+
+    if (slot != PORT_FAILED && c->described[slot]) {
+        u->speed = c->speed_of[slot];
+        u->kind = c->kind_of[slot];
+        u->driven = c->driven_of[slot] ? 1u : 0u;
+        u->class_code = c->class_of[slot][0];
+        u->subclass = c->class_of[slot][1];
+        u->protocol = c->class_of[slot][2];
+        u->vendor = c->vendor[slot];
+        u->product = c->product[slot];
+        memcpy(u->name, c->name[slot],
+               sizeof(u->name) - 1 < sizeof(c->name[slot])
+               ? sizeof(u->name) - 1 : sizeof(c->name[slot]));
+        u->name[sizeof(u->name) - 1] = '\0';
+    }
+}
+
+/* Every device on every controller: the root ports', then each hub's, under
+ * the root port the hub is on. */
 static void usb_list(uint32_t first, struct usb_reply *rep)
 {
-    unsigned ci, port, index = 0;
+    unsigned ci, port, slot, index = 0;
 
     for (ci = 0; ci < controllers_found; ci++) {
         const struct controller *c = &controllers[ci];
 
         for (port = 1; port <= c->ports && port <= PORTS_MAX; port++) {
-            unsigned slot = c->port_slot[port];
-            struct usb_device_info *u;
-
-            if (slot == 0) {
-                continue;
+            if (c->port_slot[port] != 0) {
+                usb_list_one(c, ci, port, c->port_slot[port], first, &index,
+                             rep);
             }
+        }
 
-            if (index >= first && rep->count < USB_LIST_MAX) {
-                u = &rep->devices[rep->count++];
-                memset(u, 0, sizeof(*u));
-                u->controller = (uint8_t)ci;
-                u->port = (uint8_t)port;
-                u->pci = c->where;
+        for (slot = 1; slot <= DEVICES_MAX; slot++) {
+            const struct hub *h = &c->hub[slot];
 
-                if (slot != PORT_FAILED && c->described[slot]) {
-                    u->speed = c->speed_of[slot];
-                    u->kind = c->kind_of[slot];
-                    u->driven = c->driven_of[slot] ? 1u : 0u;
-                    u->class_code = c->class_of[slot][0];
-                    u->subclass = c->class_of[slot][1];
-                    u->protocol = c->class_of[slot][2];
-                    u->vendor = c->vendor[slot];
-                    u->product = c->product[slot];
-                    memcpy(u->name, c->name[slot],
-                           sizeof(u->name) - 1 < sizeof(c->name[slot])
-                           ? sizeof(u->name) - 1 : sizeof(c->name[slot]));
-                    u->name[sizeof(u->name) - 1] = '\0';
+            for (port = 1; h->used && port <= h->ports; port++) {
+                if (h->child[port] != 0) {
+                    usb_list_one(c, ci, h->dev.port, h->child[port], first,
+                                 &index, rep);
                 }
             }
-
-            index++;
         }
     }
 

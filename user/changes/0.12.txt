@@ -1,3 +1,7 @@
+0.12.390  16 December 2026
+USB: hubs, and a keyboard's own mouse
+    Sticks, mice and keyboards plugged into a USB hub now work, and a device that is both a keyboard and a mouse, like a wireless receiver or a tablet's keyboard cover with a touchpad, moves the pointer too.
+
 0.12.389  16 December 2026
 Network boot: one setup for every computer
     Every computer that starts Kosmos over the network gets the same setup, and finds its own Home and Sandboxes by looking at its disks. Moving the network adapter from one computer to another needs no change.

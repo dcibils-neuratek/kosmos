@@ -55,6 +55,11 @@ rules between them, and nothing that can find a file by what it says.
     Shortcuts, Passwords, Preferences' File types, Mail's box, the IDE's
     Find a file and JetSki's suggestions all match the way the Search
     window does, accents and all.
+13. **Go straight to a place inside an application** (Diego, 16 December
+    2026): `wallpaper` or `screen` lists Preferences' Wallpaper page,
+    `ethernet` Network's Ethernet page, and an application's menu commands
+    by their names, under Settings and Commands in the launcher pad; Return
+    opens the application at that page or runs that command.
 
 ## What exists, read from the code
 
@@ -422,6 +427,17 @@ Each ends with a permanent test, and each suite names its subjects in
   kinds read, progress, Rebuild; Mail's All on the index. *Test*: a folder
   left out leaves the answers in `x86-search`; Mail's suite finds a
   message in another mailbox by a word in its text.
+
+- **Q8 - Places inside applications** (wanted 16 December 2026, after the
+  Surface Go). An application declares its pages and commands with the
+  words that find them - Preferences' Wallpaper page with `wallpaper`,
+  `background`, `screen`, `desktop` - read by the launcher pad as it reads
+  icons and categories; choosing one starts the application, or tells the
+  one running, to open that place. Its door is to be decided with the
+  design: a word on the command line, as `open` passes a file, or a
+  message to `/Running`. *Test*: `test_launchgrid.lua` finding the
+  Wallpaper page by `wallpap` and by `screen`, and the display harness
+  opening Preferences on that page from the pad.
 
 ## Decided (30 November 2026)
 

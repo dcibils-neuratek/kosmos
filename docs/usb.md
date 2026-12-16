@@ -2103,6 +2103,28 @@ The PS/2 keyboard sends the same keys, e0 19, e0 10, e0 22 and e0 24
   choice by a stream making a noise needs a sound device the suite does not
   give the machine.
 
+### 9f: a keyboard's own mouse
+
+A Logitech receiver pairs a keyboard and a mouse, so it says it is both: a
+boot keyboard on interface 0 and a mouse on interface 1. The Surface's Type
+Cover is a keyboard on interface 0, its media keys on 1, and its touchpad
+on another, which starts as a plain relative mouse until a host switches it
+to report fingers. The driver took the first input interface it found and
+stopped, so both were a keyboard and nothing else (16 December, the
+Surface Go: the touchpad and an M270's receiver did nothing).
+
+So after a keyboard and its media keys, `use_pointer` reads the Report
+descriptor of every other HID interface, says each one, and takes the first
+that lays out relative X and Y, or is a boot mouse, as a mouse of the same
+device: its endpoint added by Configure Endpoint, as the media keys' is, on
+the device's ninth and tenth pages (`PAGES_A_DEVICE` grew from 8 to 10), and
+its reports moving the pointer as a mouse's do. A report that fails stops
+it and says so; the typing goes on.
+
+QEMU has no device with a keyboard and a mouse on one connection, so this
+is first seen on a machine: the log names every interface and its
+descriptor, which is what to read when one is not taken.
+
 ## 10. Step 7: Ethernet
 
 **Agreed with Diego on 21 September** (`roadmap.md` 5m), for what a
@@ -2844,9 +2866,19 @@ and an Ethernet adapter is six. It stays eight in this step, because
 times as long at 32; growing it, with that test reshaped, is in
 `roadmap.md`.
 
-**Tested** in QEMU, whose `usb-hub` is a full-speed hub with eight ports:
-a stick and a mouse behind it on `qemu-xhci`, found at boot and plugged in
-later, and the hub taken away with both behind it. QEMU has no high-speed
+**Built in 0.12.390** (`use_hub`, `hub_look`, `hub_attach`, `hub_reset`,
+`hub_drop` in `xhci.c`). A device behind a hub is named by both ports, the
+root port first: `port 5, hub port 2`. When a hub leaves, the devices behind
+it are said to leave first and the hub last, which is the order they go
+in. A SuperSpeed hub is named and not read: its descriptor and requests are
+USB 3's own (10.13), and the Surface's is USB 2.
+
+**Tested** by `usb_hub` in `x86-usb-2`, on QEMU's `usb-hub`, a full-speed
+hub with eight ports on `qemu-xhci`: a stick holding `/Home` on hub port 1
+and a mouse on port 2 at boot, with no word naming `/Home`, so the disk
+server finds it by searching; the mouse moves the pointer, a file saved
+there reads back, a keyboard plugged into port 3 while the machine runs is
+named, and pulling the hub out says all three left. QEMU has no high-speed
 hub, so the transaction translator's fields are exercised only on a real
 machine - the Surface's hub, a Terminus FE1.1s (`1a40:0101`), high-speed
 with one TT.

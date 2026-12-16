@@ -51948,3 +51948,28 @@ The whole gate, 195 suites in 903 s: 192 passed. `x86-player` (a tone heard
 at 993 Hz), `x86-film-load` (its input dry once) and `x86-tour` (its program
 read while the image was being linked) failed under the gate's load and
 passed alone, 3 suites in 154 s.
+
+## 18.1288 Hubs, and a keyboard's own mouse
+
+The Surface Go's one USB-C port holds a hub, and on 16 December nothing
+behind it was seen: the `/Home` stick, a mouse. The Type Cover's touchpad
+and a Logitech M270's receiver did nothing either, because the driver read
+one input interface of a device and stopped (`usb.md` §13 and 9f).
+
+`usb_hub`, new in `x86-usb-2`: QEMU's eight-port full-speed `usb-hub` on
+`qemu-xhci` at root port 5, a stick with a blank Kosmos partition on hub
+port 1 and a mouse on port 2 at boot, no word naming `/Home`. The hub named
+with its 8 ports, both devices found by route `00001` and `00002`, the
+mouse's first report moving the pointer, `/Home` found on the stick by
+searching and formatted, a file saved and read back, a keyboard plugged
+into hub port 3 while running named as `0627:0001 "QEMU USB Keyboard"`,
+and the hub pulled out saying the three devices left before it. PASS, 7
+checks. The first run passed everything but the test's own patterns, which
+expected root port 1 and lower-case speed names.
+
+A keyboard's own mouse has no QEMU device to test it on: QEMU's HID
+devices have one interface each. It is first seen on the Surface, where
+the log names every interface and its Report descriptor.
+
+`x86-usb-1` 64 checks, `x86-usb-2` 138, `x86-bluetooth` 65 and `host`:
+PASS, 4 suites in 258 s.

@@ -427,6 +427,21 @@ Control-click on a link never built.
   device"). The per-machine lines are gone; the served line names no
   partition, and `/Home` and `/Sandboxes` are found by searching (`boot.md`,
   `testing.md` 18.1287).
+- **WANTED 16 December 2026, after the Surface Go works - the launcher
+  finds the places inside applications** (Diego, typing `scr` into the
+  launcher pad: "I want the system to search for everything that matches a
+  screen, not only application names, but application menus", "I wanted to
+  change my screen wallpaper, so I type screen, or even I type wallpaper,
+  and it should also match the wallpaper panel inside preferences", "We can
+  do this later, but just make sure we get it done afterwards. We get the
+  surface thing working"). Typing in the launcher pad also lists each
+  application's pages and commands - Preferences' Wallpaper page under
+  `wallpaper` and `screen`, Network's Ethernet page, a menu's command -
+  and choosing one opens the application at that place. Each application
+  declares its places and the words for them, as it declares its icon; the
+  pad matches them with the one rule of `search.md` Q1 and opens one by
+  the application's own door. Step Q8 of `docs/search.md`; drawn in
+  `search.html` first.
 - **OPEN, the Surface Go (16 December)**: it boots to the desktop
   (`boot.md`, 0.12.388). Not yet working there: the touchscreen, the
   camera, Wi-Fi (Qualcomm QCA6174, Linux's `ath10k` - after Release 1,

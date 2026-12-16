@@ -210,7 +210,7 @@ suite("x86-usb-2", "core",
        "program:lsusb", "program:lsdev", "files:hal/pc/pointer.c", "files:hal/pc/i8042*",
        "files:kernel/boot.c", "app:deskbar"],
       "run_x86.py parts usb_home_named, usb_sandboxes, usb_models, usb_home_large, usb_drives, usb_exfat "
-      "(FAT at /Drives), flush_refused, cmdline_long, hotplug, usb_mouse(+recovers), usb_keyboard, "
+      "(FAT at /Drives), flush_refused, cmdline_long, hotplug, usb_mouse(+recovers), usb_hub, usb_keyboard, "
       "usb_list(+none), usb_audio, pointer (PS/2)")
 suite("x86-keys", "core",
       ["core", "server:console", "kit:keymap", "files:user/kits/console/*", "files:hal/pc/i8042*",
