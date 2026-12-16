@@ -1,3 +1,5 @@
+0.12.388  16 December 2026
+
 0.12.387  15 December 2026
 Chat: a ban is taken as one
     When a server says it has banned this computer, Chat stops connecting to it and says so beside the network, with the server's own words. It tries again only when you press Connect.
