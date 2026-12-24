@@ -538,7 +538,7 @@ function up(html) { $('up').innerHTML = html; $('up').scrollTop = 0; $('up').cla
 function closeUp() { if (!shown.up) return; $('up').classList.remove('open'); $('scrim').classList.remove('open'); shown.up = false; hush(); }
 const menu = (title, list) => { hush(); up(`<h1>${esc(title)}</h1>${list.filter(Boolean).map(([t, a, s]) => row(a, t, s)).join('')}${btns(btn('closeup', 'Cancel'))}`); };
 const confirm = (title, text, t, a) => { hush(); up(`<h1>${esc(title)}</h1><p class="small" style="padding:0 4px">${text}</p>${btns(btn(a, t, 'no'), btn('closeup', 'Cancel'))}`); };
-const asked = (title, id, hint, v, a, t) => { up(`<h1>${esc(title)}</h1>${field(id, hint, v, `data-enter="${esc(a)}"`)}${btns(btn(a, t, 'go'), btn('closeup', 'Cancel'))}`); $(id).focus(); $(id).select(); };
+const asked = (title, id, hint, v, a, t) => { up(`<h1>${esc(title)}</h1>${field(id, hint, v, `data-enter="${esc(a)}"`)}${btns(btn(a, t, 'go'), btn('closeup', 'Cancel'))}`); $(id).focus({ preventScroll: true }); $(id).select(); };
 const typed = id => { const f = $(id); return f ? f.value.trim() : ''; };
 function layers() {
   const off = (id, b) => { $(id).inert = b; $(id).setAttribute('aria-hidden', b); }; off('page', S.locked || !!S.cur || !!shown.sheet); off('foot', S.locked); off('apps', S.locked || !!shown.sheet); SHEETS.forEach(s => off(s, S.locked || shown.sheet !== s)); off('lock', !S.locked);
@@ -1367,7 +1367,8 @@ screen.addEventListener('click', e => {
 });
 /* A button pressed while somebody types must not take the keyboard away under the finger. */
 screen.addEventListener('mousedown', e => { if (!e.target.closest('input,textarea')) e.preventDefault(); });
-document.addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('dragstart', e => e.preventDefault()); document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('input,textarea')) e.preventDefault(); });
+/* Focus may scroll the screen itself to a field in a panel that is still coming in. It never moves. */
+screen.addEventListener('scroll', e => { if (e.target === screen) screen.scrollTop = screen.scrollLeft = 0; }); document.addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('dragstart', e => e.preventDefault()); document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('input,textarea')) e.preventDefault(); });
 const slideTo = (t, v, end) => { t.dataset.v = v; putTrack(t, v); const x = SLIDE[t.dataset.slide](v, end); if (x !== null && t.nextElementSibling) t.nextElementSibling.textContent = x; if (end) save(); };
 const hushClicks = () => { quietClick = true; clearTimeout(hushClicks.t); hushClicks.t = setTimeout(() => { quietClick = false; }, 60); };
 screen.addEventListener('pointerdown', e => {
