@@ -440,8 +440,17 @@ Control-click on a link never built.
   and choosing one opens the application at that place. Each application
   declares its places and the words for them, as it declares its icon; the
   pad matches them with the one rule of `search.md` Q1 and opens one by
-  the application's own door. Step Q8 of `docs/search.md`; drawn in
-  `search.html` first.
+  the application's own door. Step Q8 of `docs/search.md`. **Drawn in
+  `search.html` and agreed on 24 December** (P1 to P4 there); next to be
+  built.
+- **ASKED 24 December 2026 - Kosmos on phones** (Diego: "ANALYZE the effort
+  to convert kosmos into a mobile OS for devices like samsung S9 plus
+  google pixel phones and others which we could root and install kosmos
+  OS", "the UI will need some reworking for touch based interfaces"). An
+  analysis, `mobile.md`, and a prototype with Kosmos's own applications in
+  it, `mobile-astra.html`, on top of October's plan and design (*Kosmos
+  Mobile, on ARM phones* below, `mobile.html`). Nothing is agreed to be
+  built.
 - **OPEN, the Surface Go (16 December)**: it boots to the desktop
   (`boot.md`, 0.12.388). Not yet working there: the touchscreen, the
   camera, Wi-Fi (Qualcomm QCA6174, Linux's `ath10k` - after Release 1,

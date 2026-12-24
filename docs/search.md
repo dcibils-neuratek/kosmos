@@ -437,7 +437,8 @@ Each ends with a permanent test, and each suite names its subjects in
   design: a word on the command line, as `open` passes a file, or a
   message to `/Running`. *Test*: `test_launchgrid.lua` finding the
   Wallpaper page by `wallpap` and by `screen`, and the display harness
-  opening Preferences on that page from the pad.
+  opening Preferences on that page from the pad. Drawn and decided on 24
+  December 2026 (P1 to P4, below); it does not wait for Q1 to Q7.
 
 ## Decided (30 November 2026)
 
@@ -475,6 +476,26 @@ Searching tells a program nothing it could not read.
 
 **D8. Super+Space stays the launcher pad, which finds files too; Super+F
 opens the Search window.** Super+F is free.
+
+## Decided: places inside applications (Q8, 24 December 2026)
+
+Drawn in `search.html`, *The launcher pad, finding places inside
+applications*, which answers as it is typed into. Diego, 24 December 2026:
+"go with your recommendations for the launcher search".
+
+- **P1. A row is a page, a single setting or a command.** Preferences'
+  Wallpaper is a page; Scale is a setting, and opens Displays with that row
+  lit for a moment. The settings' names come from `settings.lua`.
+- **P2. Only commands that make sense with nothing open**, each application
+  naming its own. Photo Viewer's Set as Wallpaper needs a picture, so it is
+  not listed.
+- **P3. The door is the one each application has.** A page is a word on the
+  command line (`wm preferences:wallpaper`), which Preferences, Network,
+  Servers, System Monitor and Mail Settings already take; a command is the
+  menu item pressed by its name, as Automations does it. What an
+  application already running does with the word is checked for each.
+- **P4. Return takes the best match in any group**, so `lock` opens the
+  Lock page. An application wins a tie.
 
 ## Not here
 

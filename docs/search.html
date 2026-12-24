@@ -167,6 +167,30 @@ table { border-collapse: collapse; font-size: 14px; margin-top: 8px; }
 td, th { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
 th { font-family: var(--display); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .r.new { animation: none; } }
+/* The launcher pad as it is drawn today, for the places inside applications. */
+.lp-screen { position: relative; height: 640px; min-width: 860px; border-radius: 12px; overflow: hidden; background: linear-gradient(120deg, #1c3fa8, #2d55cf 55%, #6a3fb0); }
+.lp { position: absolute; left: 50%; top: 26px; transform: translateX(-50%); width: 760px; height: 520px; background: #fbfaf5; color: #26302b; border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.38); display: flex; flex-direction: column; overflow: hidden; font: 14px var(--body); }
+.lp-search { margin: 14px 18px 10px; height: 44px; border-radius: 999px; background: #f1f0ea; display: flex; align-items: center; gap: 10px; padding: 0 18px; border: 2px solid transparent; }
+.lp-search:focus-within { border-color: #2f8f4e; }
+.lp-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: 17px var(--body); color: #26302b; }
+.lp-list { flex: 1; overflow-y: auto; padding: 0 12px 8px; }
+.lp-h { font-size: 12.5px; font-weight: 600; color: #66716a; padding: 10px 10px 5px; }
+.lp-apps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.lp-tile { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 11px 4px 9px; border-radius: 10px; font-size: 12.5px; text-align: center; cursor: pointer; }
+.lp-row { display: grid; grid-template-columns: 32px 1fr auto; gap: 12px; align-items: center; padding: 6px 10px; border-radius: 9px; cursor: pointer; }
+.lp-row .wh { color: #66716a; font-size: 12.5px; }
+.lp-row .why { color: #66716a; font-size: 12.5px; }
+.lp-tile.sel, .lp-row.sel { background: #cfe5d3; }
+.lp-row.sel .wh, .lp-row.sel .why { color: #3d4b42; }
+.lp img { width: 32px; height: 32px; image-rendering: auto; }
+.lp mark { background: #f6e5a0; color: inherit; border-radius: 2px; }
+.lp-none { padding: 60px 20px; text-align: center; color: #66716a; }
+.lp-foot { border-top: 1px solid #e6e4da; padding: 11px 20px; display: flex; gap: 22px; color: #66716a; font-size: 13px; }
+.lp-foot .lp-ver { flex: 1; }
+.lp-dock { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); height: 50px; border-radius: 14px; background: #fbfaf5; display: flex; align-items: center; gap: 12px; padding: 0 14px; }
+.lp-dock b { background: #2f8f4e; color: #fff; border-radius: 999px; padding: 8px 16px; font: 500 13px var(--body); }
+.lp-dock img { width: 28px; height: 28px; }
+.lp-opens { margin: 12px 0 0; padding: 11px 14px; border-radius: 9px; background: var(--card); border: 1px solid var(--rule); font-size: 14px; max-width: 88ch; }
 </style>
 </head>
 <body>
@@ -197,6 +221,21 @@ th { font-family: var(--display); font-weight: 600; }
 </div>
 </div>
 <p class="cap" id="cap"></p>
+
+<h2>The launcher pad, finding places inside applications</h2>
+<div class="states" id="lpstates"></div>
+<div class="scroller">
+<div class="lp-screen">
+  <div class="lp">
+    <label class="lp-search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#66716a" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="lpin" value="screen" placeholder="Search applications and settings" aria-label="Search applications and settings" autocomplete="off" spellcheck="false"></label>
+    <div class="lp-list" id="lplist"></div>
+    <div class="lp-foot"><span class="lp-ver">Kosmos 0.12.392</span><span>Restart</span><span>Shut Down</span></div>
+  </div>
+  <div class="lp-dock"><b>Kosmos</b><img src="../assets/icons/tracker.png" alt=""><img src="../assets/icons/jetski.png" alt=""><img src="../assets/icons/terminal.png" alt=""><img src="../assets/icons/audio.png" alt=""><img src="../assets/icons/preferences.png" alt=""></div>
+</div>
+</div>
+<p class="lp-opens" id="lpopens" aria-live="polite"></p>
+<p class="cap">Type in the box: it answers as the pad would. Applications come first, then <b>Settings</b>, the pages and the single settings inside applications, then <b>Commands</b>, things done at once. Each row says where the place is. When a row was found by a word that is not in its name, the word is on the right. The best match is chosen wherever it is listed, so <code>lock</code> and Return is the Lock page and leaves Clock alone. The arrows move, Return opens, and with nothing typed the pad is the grid it is today. Every name here is one Kosmos has now.</p>
 
 <h2>The launcher pad, finding files</h2>
 <div class="scroller">
@@ -409,6 +448,130 @@ function tshow(t) {
 }
 document.querySelectorAll("#tstates button").forEach(b => b.addEventListener("click", () => tshow(b.dataset.t)));
 tshow("folder");
+
+// The launcher pad's places. Names are the system's own; the words after
+// them are the ones each application would declare.
+const LP_APPS = [
+  ["Remote Screen", "connect", ""], ["Screenshot", "camera", "screen capture picture"], ["Preferences", "preferences", "settings"],
+  ["Network", "network", "internet ethernet wifi"], ["System Monitor", "sysmon", "cpu memory processes"], ["Servers", "servers", "sharing"],
+  ["This Machine", "machine", "hardware devices"], ["Tracker", "tracker", "files folders"], ["Photo Viewer", "photo", "pictures"],
+  ["Text Editor", "texteditor", "notes"], ["Clock", "clock", "time"], ["Shortcuts", "shortcuts", "keys"], ["Terminal", "terminal", "shell"]
+];
+const P = "Preferences", LP_PLACES = [
+  ["Wallpaper", P, "preferences", "wallpaper background screen desktop picture", "preferences:wallpaper"],
+  ["Displays", P, "preferences", "screen monitor", "preferences:displays"],
+  ["Resolution", P + " \u203a Displays", "preferences", "screen size", "preferences:displays"],
+  ["Scale", P + " \u203a Displays", "preferences", "screen size bigger text zoom", "preferences:displays"],
+  ["Brightness", P + " \u203a Displays", "preferences", "screen dim light", "preferences:displays"],
+  ["Appearance", P, "preferences", "look colours dark", "preferences:appearance"],
+  ["Theme", P + " \u203a Appearance", "preferences", "look colours dark", "preferences:appearance"],
+  ["Magnet", P, "preferences", "snap windows halves", "preferences:magnet"],
+  ["Sound", P, "preferences", "audio speaker", "preferences:sound"],
+  ["Volume", P + " \u203a Sound", "preferences", "loud audio", "preferences:sound"],
+  ["Lock", P, "preferences", "password screen idle", "preferences:lock"],
+  ["Lock when idle for", P + " \u203a Lock", "preferences", "screen password", "preferences:lock"],
+  ["Keyboard", P, "preferences", "layout keys language", "preferences:keyboard"],
+  ["Mouse", P, "preferences", "pointer touchpad speed", "preferences:mouse"],
+  ["Date & Time", P, "preferences", "clock zone", "preferences:datetime"],
+  ["Time zone", P + " \u203a Date & Time", "preferences", "clock city", "preferences:datetime"],
+  ["Do Not Disturb", P + " \u203a Notifications", "preferences", "quiet banners", "preferences:notifications"],
+  ["Ethernet", "Network", "network", "cable wired ip dhcp router", "network:ethernet"],
+  ["Wi-Fi", "Network", "network", "wireless wifi internet", "network:wifi"],
+  ["VPN", "Network", "network", "wireguard private", "network:vpn"],
+  ["Screen sharing", "Servers", "servers", "vnc remote", "servers:vnc"],
+  ["File sharing", "Servers", "servers", "smb folder network", "servers:sharing"],
+  ["SSH", "Servers", "servers", "remote terminal", "servers:ssh"],
+  ["Processes", "System Monitor", "sysmon", "running programs end", "sysmon:processes"],
+  ["Memory", "System Monitor", "sysmon", "ram", "sysmon:memory"],
+  ["Signatures", "Mail Settings", "mail", "email", "mailsettings:signatures"]
+];
+const LP_CMDS = [
+  ["Lock Screen", "Kosmos", "passwords", "password", "locks the screen", "Super L"],
+  ["Restart", "Kosmos", "power", "reboot", "restarts the machine", ""],
+  ["Shut Down", "Kosmos", "power", "off power", "turns the machine off", ""],
+  ["Empty Trash", "Tracker", "tracker", "delete files", "asks before it empties the Trash", ""],
+  ["Connect to Server\u2026", "Tracker", "tracker", "network smb share", "opens Tracker with that sheet", ""],
+  ["New Window", "Tracker", "tracker", "files folder", "opens a second Tracker window", ""],
+  ["Join a Hidden Network\u2026", "Network", "network", "wifi wireless", "opens Network with that sheet", ""]
+];
+let lpSel = -1, lpHits = [];   // -1: the best match, wherever it is listed
+const lpIn = document.getElementById("lpin"), lpList = document.getElementById("lplist");
+const lpEsc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+// 0: the name starts with it. 1: a word of the name does. 2: it is inside
+// the name. 3: one of the declared words starts with it. -1: no match.
+function lpRank(name, words, q) {
+  const n = name.toLowerCase(), at = n.indexOf(q);
+  if (at === 0 || n.replace(/-/g, "").startsWith(q.replace(/-/g, ""))) return 0;
+  if (at > 0) return /[a-z0-9]/.test(n[at - 1]) ? 2 : 1;
+  return words.split(" ").some(w => w.startsWith(q)) ? 3 : -1;
+}
+function lpFind(list, q) {
+  return list.map((e, i) => ({ e, i, r: lpRank(e[0], e[e.length === 3 ? 2 : 3], q) })).filter(x => x.r >= 0).sort((a, b) => a.r - b.r || a.i - b.i);
+}
+function lpMark(name, q) {
+  const at = name.toLowerCase().indexOf(q);
+  return at < 0 || !q ? lpEsc(name) : lpEsc(name.slice(0, at)) + "<mark>" + lpEsc(name.slice(at, at + q.length)) + "</mark>" + lpEsc(name.slice(at + q.length));
+}
+const lpImg = i => `<img src="../assets/icons/${i}.png" alt="">`;
+function lpDraw() {
+  const q = lpIn.value.trim().toLowerCase();
+  const apps = q ? lpFind(LP_APPS, q) : LP_APPS.map(e => ({ e, r: 0 }));
+  const places = q ? lpFind(LP_PLACES, q) : [], cmds = q ? lpFind(LP_CMDS, q) : [];
+  if (lpSel < 0) {
+    const all = [...apps, ...places, ...cmds], best = Math.min(...all.map(x => x.r));
+    lpSel = Math.max(0, all.findIndex(x => x.r === best));
+  }
+  lpHits = [];
+  const cls = () => (lpHits.length - 1 === lpSel ? " sel" : "");
+  const rows = (found, kind) => found.map(({ e, r }) => {
+    lpHits.push([kind, e]);
+    const why = r === 3 ? e[3].split(" ").find(w => w.startsWith(q)) : (kind === "cmd" ? e[5] : "");
+    return `<div class="lp-row${cls()}" data-i="${lpHits.length - 1}">${lpImg(e[2])}<div>${lpMark(e[0], q)}<div class="wh">${lpEsc(e[1])}</div></div><div class="why">${why || ""}</div></div>`;
+  }).join("");
+  let out = "";
+  if (apps.length) out += `<div class="lp-h">Applications</div><div class="lp-apps">` + apps.map(({ e }) => {
+    lpHits.push(["app", e]);
+    return `<div class="lp-tile${cls()}" data-i="${lpHits.length - 1}">${lpImg(e[1])}<span>${lpMark(e[0], q)}</span></div>`;
+  }).join("") + "</div>";
+  if (places.length) out += `<div class="lp-h">Settings</div>` + rows(places, "place");
+  if (cmds.length) out += `<div class="lp-h">Commands</div>` + rows(cmds, "cmd");
+  lpList.innerHTML = out || `<div class="lp-none">Nothing found for \u201c${lpEsc(lpIn.value)}\u201d</div>`;
+  const s = lpList.querySelector(".sel");
+  if (s) { const a = s.getBoundingClientRect(), b = lpList.getBoundingClientRect(); if (a.bottom > b.bottom) lpList.scrollTop += a.bottom - b.bottom + 8; if (a.top < b.top) lpList.scrollTop -= b.top - a.top + 34; }
+  lpSay("Return ");
+}
+function lpSay(lead) {
+  const hit = lpHits[lpSel], el = document.getElementById("lpopens");
+  if (!hit) { el.textContent = "Return does nothing: there is no match."; return; }
+  const [kind, e] = hit;
+  if (kind === "app") el.innerHTML = `${lead}opens <b>${lpEsc(e[0])}</b>.`;
+  else if (kind === "cmd") el.innerHTML = `${lead}${e[4]}.`;
+  else { const whole = e[1].split(" \u203a "); el.innerHTML = whole[1] ? `${lead}opens <b>${lpEsc(whole[0])}</b> on ${lpEsc(whole[1])}, with the <b>${lpEsc(e[0])}</b> row lit for a moment.` : `${lead}opens <b>${lpEsc(e[1])}</b> on <b>${lpEsc(e[0])}</b>.`; }
+}
+lpIn.addEventListener("input", () => { lpSel = -1; lpDraw(); lpStates(); });
+lpIn.addEventListener("keydown", ev => {
+  // On the tiles, up and down move a row of six.
+  const tiles = lpHits.filter(h => h[0] === "app").length, on = lpSel < tiles;
+  const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: on ? Math.min(6, tiles - lpSel) : 1, ArrowUp: on ? -6 : -1 }[ev.key];
+  if (ev.key === "Enter") { lpSay("Pressed: "); return; }
+  if (step === undefined || (!on && ev.key.match(/Left|Right/))) return;
+  ev.preventDefault();
+  lpSel = Math.max(0, Math.min(lpHits.length - 1, lpSel + step));
+  lpDraw();
+});
+lpList.addEventListener("click", ev => {
+  const row = ev.target.closest("[data-i]");
+  if (row) { lpSel = +row.dataset.i; lpDraw(); lpSay("Clicked: "); }
+});
+function lpStates() {
+  document.getElementById("lpstates").innerHTML = ["", "screen", "wallpaper", "wifi", "scale", "lock", "zzz"].map(w =>
+    `<button data-w="${w}" class="${w === lpIn.value ? "on" : ""}">${w || "Nothing typed"}</button>`).join("");
+}
+document.getElementById("lpstates").addEventListener("click", ev => {
+  if (ev.target.dataset.w === undefined) return;
+  lpIn.value = ev.target.dataset.w; lpSel = -1; lpDraw(); lpStates();
+});
+lpStates(); lpDraw();
 </script>
 </body>
 </html>
