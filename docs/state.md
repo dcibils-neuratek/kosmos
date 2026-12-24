@@ -7,11 +7,29 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-13, at 0.12.369; pushed to 0.12.305, 0.12.306 to 0.12.369 not yet.
+Last updated: 2026-12-24, at 0.12.392.
 
 ---
 
 ## Where it is
+
+**16 December 2026: Kosmos on a Surface Go** (`boot.md`, `usb.md` §13, 9f
+and 9g, `testing.md` 18.1287-18.1290). A Surface Go 1824 booted a stick to
+the desktop on the first try. 0.12.389 one command line for every machine
+over the network; 0.12.390 USB hubs and a keyboard's own mouse; 0.12.391
+USB 3 hubs, sixteen devices a controller; 0.12.392 125% and 175% scale,
+and a keyboard's unused HID interfaces read.
+
+- **Seen on the Surface with 0.12.390**: the keyboard, an M270 mouse and
+  `/Home` on a stick, both behind a hub, and the touchpad moving the
+  pointer - with the Type Cover disconnecting every 3 to 5 s while used.
+- **Not seen yet**: whether 0.12.392 stops that (its cause is a guess, the
+  unread interface 2), a USB 3 dock, and network boot, which that firmware
+  did not ask for with the T14's adapter.
+- **Next**: Diego's word on 0.12.392 on the Surface, and a log if the cover
+  still disconnects; then the launcher finding places inside applications
+  (`search.md` Q8, drawn first); then Music, for R1-13.
+- **No driver there**: Wi-Fi (QCA6174), the touchscreen, the camera.
 
 **13 December 2026: Android on Kosmos, A8 built** (`testing.md`
 18.1262-18.1267, `androidapp.md`). 0.12.364 the window of its own;
