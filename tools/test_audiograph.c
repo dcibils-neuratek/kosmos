@@ -69,7 +69,7 @@ static uint32_t add(uint32_t kind)
         p.u.limiter.lookahead_ms = 1;
     }
 
-    CHECK(ag_add(&p, &id) == AUDIO_OK && id >= AUDIO_NODE_FIRST, "an effect of kind %u was "
+    CHECK(ag_add(&p, 0, &id) == AUDIO_OK && id >= AUDIO_NODE_FIRST, "an effect of kind %u was "
           "not made", kind);
     return id;
 }
@@ -233,7 +233,7 @@ int main(void)
 
     memset(&bad, 0, sizeof bad);
     bad.kind = 99;
-    CHECK(ag_add(&bad, &id) == AUDIO_ERR_PARAMS, "an effect of no kind was made");
+    CHECK(ag_add(&bad, 0, &id) == AUDIO_ERR_PARAMS, "an effect of no kind was made");
     bad.kind = AUDIO_KIND_REVERB;
     CHECK(ag_set(eq, &bad) == AUDIO_ERR_PARAMS, "an EQ was set as a reverb");
     CHECK(ag_get(eq, &bad) == AUDIO_OK && bad.kind == AUDIO_KIND_EQ &&
@@ -264,6 +264,29 @@ int main(void)
           ag_remove(eq) == AUDIO_OK && ag_stream_plain(5),
           "an EQ removed did not leave its stream wired to the mix");
 
+    /* Two EQs of stream 5's go when it closes, and one of nobody's stays. */
+    {
+        struct audio_node_params p;
+        uint32_t first = 0, second = 0, stays = 0;
+
+        memset(&p, 0, sizeof p);
+        p.kind = AUDIO_KIND_EQ;
+        p.u.eq.preamp_db = -6;
+        CHECK(ag_add(&p, 5, &first) == AUDIO_OK && ag_add(&p, 0, &stays) == AUDIO_OK &&
+              ag_add(&p, 5, &second) == AUDIO_OK, "an EQ with an owner was not made");
+        CHECK(ag_connect(S(5), first, is_open) == AUDIO_OK &&
+              ag_connect(first, AUDIO_NODE_MIX, is_open) == AUDIO_OK, "it was not wired");
+
+        double at1k = tone_db(1000, 48000, 512);
+
+        CHECK(fabs(at1k + 6) < 0.1, "a preamp of -6 dB gave %.2f dB", at1k);
+        ag_stream_closed(5);
+        CHECK(ag_get(first, &p) == AUDIO_ERR_NO_NODE && ag_get(second, &p) == AUDIO_ERR_NO_NODE &&
+              ag_get(stays, &p) == AUDIO_OK && ag_stream_plain(5),
+              "a stream closed kept its own effects, or took another's");
+        (void)ag_remove(stays);
+    }
+
     free(rep);
 
     if (failures) {
@@ -274,6 +297,6 @@ int main(void)
     printf("PASS: %d checks on the audio graph (plain untouched, an EQ at rest bit for bit, "
            "a 12 dB cut at 1 kHz at 48 and 96 kHz, a wire removed is silence, a limiter on "
            "the mix holds its ceiling, loops and wrong ends refused, NODES, a path closed "
-           "behind what is taken out)\n", checks);
+           "behind what is taken out, a preamp, a stream's own effects gone with it)\n", checks);
     return 0;
 }

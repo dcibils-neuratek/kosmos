@@ -70,7 +70,8 @@ void ag_stream_closed(uint32_t stream);
  * Each answers AUDIO_OK or an AUDIO_ERR_*. `stream_open` says whether a
  * stream number is one that is open now, which only `audio.c` knows.
  */
-uint32_t ag_add(const struct audio_node_params *p, uint32_t *id);
+/* `owner` is the stream the node goes with when that closes; 0 for none. */
+uint32_t ag_add(const struct audio_node_params *p, uint32_t owner, uint32_t *id);
 uint32_t ag_set(uint32_t id, const struct audio_node_params *p);
 uint32_t ag_get(uint32_t id, struct audio_node_params *out);
 uint32_t ag_remove(uint32_t id);

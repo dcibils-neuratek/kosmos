@@ -657,6 +657,8 @@ header = ui.header{ x = SIDE, y = 0, w = W - SIDE, title = "Songs",
 local nowv = ui.view{ x = 0, y = H - NOW_H, w = W, h = NOW_H,
                       follow = { "left", "right", "bottom" } }
 
+nowv.eq = use("/Kosmos/Libraries/equaliser.lua").open("music")
+
 -- The transport's places, in the band, laid out by `place_now`.
 local spots = {}
 local TOOLS_W = 340
@@ -689,6 +691,15 @@ local function place_now(w)
 
   spots.mini = { x = spots.vol.x + spots.vol.w - small, y = 9, w = small, h = 22 }
   spots.queue = { x = spots.mini.x - 8 - pill, y = 9, w = pill, h = 22 }
+  local eq = gfx.measure("EQ", "ui") + 18
+
+  spots.eq = { x = spots.queue.x - 8 - eq, y = 9, w = eq, h = 22 }
+
+  if nowv.panel then
+    nowv.panel.x = math.max(12, math.min(spots.eq.x, w - nowv.panel.w - 12))
+    nowv.panel.y = H - NOW_H - nowv.panel.h - 10
+  end
+
   spots.spec = { x = w - TOOLS_W + 10, y = 6, w = TOOLS_W - 26, h = NOW_H - 12 }
 end
 
@@ -768,7 +779,7 @@ function nowv:draw(g)
   nowv.cover(g, s, 16, 14, 68)
 
   local x = 16 + 68 + 14
-  local room = spots.queue.x - x - 16
+  local room = spots.eq.x - x - 16
 
   if s then
     local title = ui.fitted(s.title or "", math.min(room, 320), "text")
@@ -843,6 +854,14 @@ function nowv:draw(g)
   g:frame_round(u.x, u.y, u.w, u.h, queue_shown and theme.accent or theme.line, 6)
   g:text(u.x + 9, u.y + (u.h - gfx.height("ui")) // 2, "Up Next", theme.text, nil, "ui")
 
+  local e = spots.eq
+  local open = nowv.panel and not nowv.panel.hidden
+
+  if open then g:fill_round(e.x, e.y, e.w, e.h, theme.mix(theme.raised, theme.accent, 220), 6) end
+  g:frame_round(e.x, e.y, e.w, e.h, (open or nowv.eq.on) and theme.accent or theme.line, 6)
+  g:text(e.x + 9, e.y + (e.h - gfx.height("ui")) // 2, "EQ",
+         nowv.eq.on and theme.accent or theme.text, nil, "ui")
+
   local m = spots.mini
 
   g:frame_round(m.x, m.y, m.w, m.h, theme.line, 6)
@@ -901,6 +920,7 @@ end
 function band_act(name, mode)
   if name == "queue" then return show_queue(not queue_shown) end
   if name == "mini" then return win:fold(true) end
+  if name == "eq" then return nowv.show_eq(nowv.panel.hidden) end
   if not q then return end
 
   if name == "play" then
@@ -2871,6 +2891,8 @@ dots = ui.dots(function()
                         on_choose = show_playing }
   items[#items + 1] = { text = "Up Next", hint = "Ctrl U", mark = queue_shown,
                         on_choose = function() band_act("queue") end }
+  items[#items + 1] = { text = "Equaliser", hint = "Ctrl E", mark = not nowv.panel.hidden,
+                        on_choose = function() band_act("eq") end }
   items[#items + 1] = { text = "Column Browser", hint = "Ctrl B", mark = browse.shown,
                         on_choose = function() browse.show(not browse.shown) end }
   items[#items + 1] = { text = "Mini Player", on_choose = function() win:fold(true) end }
@@ -2916,6 +2938,12 @@ function win:on_key(c)
     return true
   elseif c == 21 then
     band_act("queue")
+    return true
+  elseif c == 5 then
+    band_act("eq")
+    return true
+  elseif c == 27 and not nowv.panel.hidden then
+    band_act("eq")
     return true
   elseif c == 12 then
     show_playing()
@@ -3047,6 +3075,8 @@ function win:on_frame()
 
     self:now_playing(s and song_title(s) .. (s.artist and " \u{2014} " .. s.artist or ""), not q.playing)
 
+    nowv.eq:follow(q:stream_id())
+
     -- Four times a second: what the server did to this stream.
     if now.song and t - asked_server > hz // 4 then
       asked_server = t
@@ -3056,6 +3086,7 @@ function win:on_frame()
       for _, st in ipairs(audio.streams() or {}) do
         if st.stream == id then
           verdict = { exact = st.exact, why = st.why }
+          nowv.eq:check(st.why)
         end
       end
 
@@ -3111,6 +3142,23 @@ win:watch_folder(MUSIC, function() start_refresh() end)
 for _, v in ipairs({ side_ground, side, header, nowv, main, browse.view, queue_v, finding_v, stop_btn, play_btn,
                      shuffle_btn, album_sort_box, said_now, said_badge }) do
   win:add(v)
+end
+
+-- The equaliser (`equaliser.lua`): its panel over the strip, by EQ.
+nowv.panel = nowv.eq:panel{ x = 0, y = 0, follow = { "right", "bottom" }, ask = function(done)
+  ask_name("Save preset", "", "Save", function(name)
+    if name == "" then return nil, "a preset needs a name" end
+    return done(name)
+  end)
+end }
+win:add(nowv.panel)
+
+function nowv.show_eq(on)
+  nowv.panel.hidden = not on
+  win:focus_on(on and nowv.panel.children[4] or main)
+  print("music: equaliser " .. (on and ("shown at %d,%d"):format(nowv.panel.x, nowv.panel.y)
+                                or "hidden"))
+  win.dirty = true
 end
 
 --

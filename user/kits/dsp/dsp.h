@@ -137,10 +137,11 @@ struct dsp_biquad {
     double b0, b1, b2, a1, a2;
 };
 
-#define DSP_EQ_BANDS    8u
+#define DSP_EQ_BANDS    10u
 
 struct dsp_eq {
     uint32_t          rate;
+    double            preamp;               /* a gain before the bands; 1 is none */
     struct dsp_band   band[DSP_EQ_BANDS];
     struct dsp_biquad coef[DSP_EQ_BANDS];
     double            z1[DSP_EQ_BANDS][2], z2[DSP_EQ_BANDS][2];
@@ -155,6 +156,9 @@ void dsp_eq_init(struct dsp_eq *eq, uint32_t rate);
  * turned while playing is not a click. False for a band index or a kind
  * that is not one, and nothing changes. */
 bool dsp_eq_set(struct dsp_eq *eq, unsigned index, const struct dsp_band *band);
+
+/* The gain before the bands, in dB, held to -36 .. +36. */
+void dsp_eq_set_preamp(struct dsp_eq *eq, double db);
 
 void dsp_eq_process(struct dsp_eq *eq, double *x, unsigned frames);
 void dsp_eq_process_scalar(struct dsp_eq *eq, double *x, unsigned frames);

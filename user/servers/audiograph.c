@@ -27,6 +27,7 @@
 struct node {
     uint32_t id;
     uint32_t kind;                      /* AUDIO_KIND_*, an effect's */
+    uint32_t owner;                     /* the stream it closes with; 0 for none */
     uint32_t input;                     /* what feeds it, or AUDIO_NODE_NONE */
     uint32_t output;                    /* where it goes, or AUDIO_NODE_NONE */
     struct audio_node_params p;         /* as last set, for NODE_GET */
@@ -254,6 +255,8 @@ static void apply(struct node *n)
 
     switch (n->kind) {
     case AUDIO_KIND_EQ:
+        dsp_eq_set_preamp(n->s.eq, p->u.eq.preamp_db);
+
         for (unsigned b = 0; b < AUDIO_EQ_BANDS && b < DSP_EQ_BANDS; b++) {
             struct dsp_band band = {
                 p->u.eq.band[b].kind < DSP_BAND_KINDS ? p->u.eq.band[b].kind : DSP_BAND_OFF,
@@ -450,11 +453,17 @@ void ag_stream_closed(uint32_t stream)
     if (to != AUDIO_NODE_MIX && to != AUDIO_NODE_NONE) unfeed(to);
 
     (void)set_stream_out(id, AUDIO_NODE_MIX);
+
+    /* `ag_remove` puts the last node in the place of the one it takes. */
+    for (unsigned i = 0; i < nodes_count;) {
+        if (nodes[i]->owner == stream) (void)ag_remove(nodes[i]->id);
+        else i++;
+    }
 }
 
 /* ---------------------------------------------------------- requests */
 
-uint32_t ag_add(const struct audio_node_params *p, uint32_t *id)
+uint32_t ag_add(const struct audio_node_params *p, uint32_t owner, uint32_t *id)
 {
     size_t size = state_size(p->kind);
     struct node *n;
@@ -484,6 +493,7 @@ uint32_t ag_add(const struct audio_node_params *p, uint32_t *id)
 
     n->id = next_node++;
     n->kind = p->kind;
+    n->owner = owner;
     n->p = *p;
     n->p.bypass = p->bypass ? 1u : 0u;
     make(n);

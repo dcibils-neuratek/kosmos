@@ -45,7 +45,8 @@ not in Release 1; *parked* is parked by a decision.
 - The column browser and Up Next; making and editing playlists, ratings
   (P8).
 - ~~The mini player, the Deskbar's buttons, media keys acting (P9)~~: built in 0.12.398.
-- The equaliser (P10b), ReplayGain and crossfade (P11), Info, radio and
+- ~~The equaliser (P10b)~~: built in 0.12.399.
+- ReplayGain and crossfade (P11), Info, radio and
   the output chooser (P12), gapless across sample rates (P7),
   `x86-player-exact` (P6).
 - An unlistable folder skipped without saying so; a missing path

@@ -52136,3 +52136,32 @@ of 16 on this Mac: 229 of 238 suites passed at once. The nine others -
 `x86-shell`, `x86-usb-3`, `x86-flight-747` and `x86-vulkan-cts` - failed by a
 gap in the sound, a late frame or a time limit, and all nine passed when run
 again by themselves, on the same build.
+
+## 18.1297 Music's equaliser (24 December 2026)
+
+`x86-equaliser` (25 checks) plays two songs, each of a 250 Hz and a 1 kHz
+tone, and measures both tones in the WAV QEMU records from the sound card.
+The songs are at 48 and 44.1 kHz, so the second plays on a stream of its own.
+
+- The control is in the run: the 1 kHz band is set to -12 dB with the
+  equaliser off, and both tones must stay within 0.05 dB.
+- On, 1 kHz falls by 12 dB and 250 Hz stays, and the badge says the sound is
+  changed. The preamp at -12 dB takes both down by 12, and a second press
+  puts it back.
+- The next song is cut the same, and off again gives the first levels.
+- Bass is chosen, a band of it moved, the result saved under a name, Flat
+  chosen, then the saved one.
+
+`test_audiograph` (46 checks, native and x86-64) holds the preamp's level,
+and that a stream closed takes its own effects and leaves another's.
+`test_dsp` holds the vector loop to its twin with ten bands and a preamp.
+
+Not tested: the equaliser put back after the audio server restarts, and the
+arrow keys on the sliders.
+
+`make test` ran all 239 suites, and 235 passed. `x86-mediagraph` packed its
+messages by hand in the eight-band size and was refused; it packs ten bands
+and the preamp now, and passes. `x86-player` and `x86-llmmon` passed when
+repeated. `x86-film-load` failed twice, its input dry once each time, while
+the Mac was doing other work, and then passed six runs of six on the same
+build with the Mac quiet.

@@ -1631,7 +1631,11 @@ static void do_graph(const struct audio_request *req, struct audio_reply *rep)
         do_nodes(req, rep);
         break;
     case AUDIO_OP_NODE_ADD:
-        rep->error = ag_add(&req->params, &rep->node);
+        if (req->stream != 0 && !stream_is_open(req->stream)) {
+            rep->error = AUDIO_ERR_NO_STREAM;
+        } else {
+            rep->error = ag_add(&req->params, req->stream, &rep->node);
+        }
         break;
     case AUDIO_OP_NODE_SET:
         rep->error = ag_set(req->node, &req->params);

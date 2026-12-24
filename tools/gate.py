@@ -1441,6 +1441,9 @@ SUITES = [
     # Genre, artist and album over the song list.
     Suite("x86-columns", ["python3", "tools/run_columns.py", X86,
                           "build/user-x86_64-test/apps"], x86=True),
+    # Two tones measured in the recording, with a band cut and without.
+    Suite("x86-equaliser", ["python3", "tools/run_equaliser.py", X86,
+                            "build/user-x86_64-test/apps"], x86=True),
     # The window folded to the mini player, and the Deskbar's buttons.
     Suite("x86-miniplayer", ["python3", "tools/run_miniplayer.py", X86,
                              "build/user-x86_64-test/apps"], x86=True),

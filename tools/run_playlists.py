@@ -128,10 +128,11 @@ def hands(R, guest, place, check, shots):
     return hand
 
 
-def on_music(name, make, count, act, about, start="wm music"):
+def on_music(name, make, count, act, about, start="wm music", wav=None):
     """Runs `act(guest, hand, check)` on Music, opened over the `count` songs
     `make(folder)` gives, with the image, the applications and `--shots` from
-    the command line; `start` is what is typed at the prompt. Returns the exit
+    the command line; `start` is what is typed at the prompt, and `wav` a file
+    in the folder for what the sound card plays. Returns the exit
     code, and says `about` when it passed."""
     image = sys.argv[1]
     shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
@@ -148,9 +149,12 @@ def on_music(name, make, count, act, about, start="wm music"):
     os.environ["KOSMOS_DISK"] = disk
     import run_screenshot as R                              # noqa: E402
 
-    R.extra_args(image, ["-audiodev", "none,id=snd0", "-device", "ich9-intel-hda",
+    sound = "wav,id=snd0,path=" + os.path.join(work, wav) if wav else "none,id=snd0"
+
+    R.extra_args(image, ["-audiodev", sound, "-device", "ich9-intel-hda",
                          "-device", "hda-output,audiodev=snd0"])
     guest = R.Guest(image, 180)
+    guest.wav = os.path.join(work, wav) if wav else None
 
     try:
         guest.wait_for("kosmos>", "a shell prompt")

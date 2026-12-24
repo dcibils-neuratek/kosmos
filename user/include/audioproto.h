@@ -67,7 +67,8 @@
  *   NODES       the graph, `node_count` nodes from the `node`-th, in
  *               `graph.nodes`; `node_total` says how many there are
  *   NODE_ADD    an effect of `params.kind`, set to `params`, wired to
- *               nothing; answered with its number in `node`
+ *               nothing; answered with its number in `node`. With `stream`
+ *               named it belongs to that stream and goes when it closes
  *   NODE_SET    `node`'s parameters, from the next period
  *   NODE_GET    `node`'s parameters, in `graph.params`
  *   NODE_REMOVE `node` taken out, and its wires with it
@@ -142,7 +143,7 @@
 #define AUDIO_KIND_REVERB      21u
 #define AUDIO_KIND_METER       22u
 
-#define AUDIO_EQ_BANDS          8u
+#define AUDIO_EQ_BANDS         10u
 
 /* An equalizer's band: `kind` is the DSP Kit's `enum dsp_band_kind`,
  * 0 for off, 1 a bell, 2 and 3 the shelves, 4 and 5 low- and high-pass,
@@ -166,7 +167,7 @@ struct audio_node_params {
     uint32_t kind;              /* AUDIO_KIND_* */
     uint32_t bypass;            /* 1: passed through untouched */
     union {
-        struct { struct audio_band band[AUDIO_EQ_BANDS]; } eq;
+        struct { double preamp_db; struct audio_band band[AUDIO_EQ_BANDS]; } eq;
         struct {
             double threshold_db, ratio, knee_db, attack_ms, release_ms, makeup_db;
         } compressor;

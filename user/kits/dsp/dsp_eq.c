@@ -1,6 +1,7 @@
 /* Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. */
 /*
- * The DSP Kit's equalizer (`dsp.h`): up to eight biquad sections in a row,
+ * The DSP Kit's equalizer (`dsp.h`): a gain, then up to ten biquad
+ * sections in a row,
  * each one of Robert Bristow-Johnson's Audio EQ Cookbook filters.
  *
  * A biquad is a recursion - each output needs the last two - so it cannot
@@ -111,6 +112,7 @@ void dsp_eq_init(struct dsp_eq *eq, uint32_t rate)
 {
     memset(eq, 0, sizeof *eq);
     eq->rate = rate;
+    eq->preamp = 1.0;
 
     for (unsigned i = 0; i < DSP_EQ_BANDS; i++) {
         eq->band[i].kind = DSP_BAND_OFF;
@@ -135,6 +137,11 @@ bool dsp_eq_set(struct dsp_eq *eq, unsigned index, const struct dsp_band *band)
     return true;
 }
 
+void dsp_eq_set_preamp(struct dsp_eq *eq, double db)
+{
+    eq->preamp = pow(10.0, clamp(db, -36.0, 36.0) / 20.0);
+}
+
 /*
  * A memory that has decayed below anything a 32-bit sample can say is
  * made nought, after each block, the same way on both paths: a recursion
@@ -149,6 +156,10 @@ static void settle(double *z)
 
 void dsp_eq_process_scalar(struct dsp_eq *eq, double *x, unsigned frames)
 {
+    if (eq->preamp != 1.0) {
+        for (unsigned i = 0; i < 2u * frames; i++) x[i] *= eq->preamp;
+    }
+
     for (unsigned s = 0; s < DSP_EQ_BANDS; s++) {
         if (eq->band[s].kind == DSP_BAND_OFF) continue;
 
@@ -177,6 +188,14 @@ void dsp_eq_process_scalar(struct dsp_eq *eq, double *x, unsigned frames)
 
 void dsp_eq_process(struct dsp_eq *eq, double *x, unsigned frames)
 {
+    if (eq->preamp != 1.0) {
+        const v2d gain = lanes_splat(eq->preamp);
+
+        for (unsigned i = 0; i < frames; i++) {
+            lanes_store(x + 2u * i, lanes_load(x + 2u * i) * gain);
+        }
+    }
+
     for (unsigned s = 0; s < DSP_EQ_BANDS; s++) {
         if (eq->band[s].kind == DSP_BAND_OFF) continue;
 
@@ -207,7 +226,7 @@ double dsp_eq_response_db(const struct dsp_eq *eq, double freq)
     double fs = eq->rate ? (double)eq->rate : 48000.0;
     double w = 2.0 * PI * freq / fs;
     double c1 = cos(w), s1 = sin(w), c2 = cos(2 * w), s2 = sin(2 * w);
-    double db = 0;
+    double db = 20.0 * log10(eq->preamp);
 
     for (unsigned s = 0; s < DSP_EQ_BANDS; s++) {
         if (eq->band[s].kind == DSP_BAND_OFF) continue;

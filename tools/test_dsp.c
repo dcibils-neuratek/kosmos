@@ -315,7 +315,7 @@ static void check_eq(void)
     CHECK(!dsp_eq_set(&e1, 0, &bad) && !dsp_eq_set(&e1, DSP_EQ_BANDS, &cut),
           "a band that is not one was taken");
 
-    /* The twins, eight bands of every kind, random settings, every length. */
+    /* The twins, every band, of every kind, with a preamp, random settings, every length. */
     for (unsigned len = 0; len <= 1300; len += (len < 40 ? 1 : 97)) {
         dsp_eq_init(&e1, rate);
         dsp_eq_init(&e2, rate);
@@ -332,6 +332,8 @@ static void check_eq(void)
             dsp_eq_set(&e2, k, &band);
         }
 
+        dsp_eq_set_preamp(&e1, -7.5);
+        dsp_eq_set_preamp(&e2, -7.5);
         fill_noise(len, 0.5);
         dsp_eq_process(&e1, a, len);
         dsp_eq_process_scalar(&e2, b, len);

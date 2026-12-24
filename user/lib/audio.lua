@@ -17,6 +17,7 @@ local audio = {}
 local OP_OPEN, OP_CLOSE, OP_SET, OP_STREAMS = 1, 2, 3, 4
 local OP_DEVICES, OP_CHOOSE, OP_WATCH, OP_UNWATCH = 5, 6, 7, 8
 local OP_CLOCK = 9
+local OP_NODE_ADD, OP_NODE_SET, OP_NODE_REMOVE, OP_CONNECT = 11, 12, 14, 15
 
 --
 -- The format, asked rather than assumed.
@@ -328,7 +329,8 @@ local INFO      = "<I4I4i4I4I4I4I4I4I4I4c24"
 local INFO_SIZE = 64
 
 -- AUDIO_INEXACT_*, in the order a badge says them
-local INEXACT = { { 1, "rate" }, { 2, "volume" }, { 4, "mixed" }, { 8, "narrowed" } }
+local INEXACT = { { 1, "rate" }, { 2, "volume" }, { 4, "mixed" }, { 8, "narrowed" },
+                  { 16, "effects" } }
 
 -- struct audio_reply, as far as the list
 local REPLY      = "<I4I4I4I4I4I4I4I4I4I4I4I4I4I4"   -- ..., late, kept, device_dry,
@@ -341,6 +343,9 @@ local DEVICES_AT   = REPLY_HEAD + 8 * INFO_SIZE
 local DEVICES_HEAD = "<I4c32"
 local DEVICE       = "<I4I4I4I4I4I4I4I4I4I4I4I4I4I4c32"
 local DEVICE_SIZE  = 88
+
+-- `node`, after the four devices.
+local NODE_AT = DEVICES_AT + 36 + 4 * DEVICE_SIZE + 1
 
 assert(#string.pack(DEVICE, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "") == DEVICE_SIZE,
        "audio: the device layout does not match audioproto.h")
@@ -364,6 +369,10 @@ local ERRORS = {
   [4] = "too many streams already",
   [5] = "the audio server did not understand that",
   [6] = "the audio server cannot take that format",
+  [7] = "no such effect",
+  [8] = "the effect cannot go there",
+  [9] = "those are not that effect's settings",
+  [10] = "the audio server is out of memory",
 }
 
 function request(op, fields, pass)
@@ -387,7 +396,7 @@ function request(op, fields, pass)
                             fields.master_muted or -1,
                             name, device,
                             fields.rate or 0, fields.bits or 0,
-                            fields.channels or 0)
+                            fields.channels or 0) .. (fields.graph or "")
 
   local reply, why = fs.raw("/Devices/audio", bytes, pass, "audio")
 
@@ -702,6 +711,75 @@ function audio.clock()
   the_clock = setmetatable({ at = at, cap = cap }, clock)
 
   return the_clock
+end
+
+--------------------------------------------------------------------------
+-- Effects on one program's stream, run in the server (`audioproto.h`'s
+-- graph).
+--------------------------------------------------------------------------
+
+local NODE_MIX, NODE_STREAM, KIND_EQ = 1, 0x80000000, 16
+local EQ_BANDS, BAND_PEAK, BAND_OFF = 10, 1, 0
+local GRAPH_SIZE = 16 + 8 + EQ_BANDS * 32   -- node, to, kind, bypass; the equaliser
+
+-- What follows `channels` in a graph request.
+local function graph(node, to, kind, settings)
+  local bytes = string.pack("<I4I4I4I4", node or 0, to or 0, kind or 0, 0) .. (settings or "")
+
+  return bytes .. ("\0"):rep(GRAPH_SIZE - #bytes)
+end
+
+-- A preamp and up to ten bells an octave wide: `freqs` in Hz, `gains` in dB.
+local function eq_settings(preamp, freqs, gains)
+  local out = { string.pack("<d", preamp) }
+
+  for i = 1, EQ_BANDS do
+    local on = freqs[i] and gains[i] ~= 0
+
+    out[#out + 1] = string.pack("<I4I4ddd", on and BAND_PEAK or BAND_OFF, 0,
+                                freqs[i] or 1000, gains[i] or 0, 1.41)
+  end
+
+  return table.concat(out)
+end
+
+-- Takes an effect off its stream.
+function audio.remove_effect(node)
+  return request(OP_NODE_REMOVE, { graph = graph(node) }) ~= nil
+end
+
+-- Puts an equaliser on `stream`, which it is gone with. Returns its
+-- number, or nil and why.
+function audio.equalise(stream, preamp, freqs, gains)
+  local r, why = request(OP_NODE_ADD, { stream = stream,
+                         graph = graph(0, 0, KIND_EQ, eq_settings(preamp, freqs, gains)) })
+
+  if not r then return nil, why end
+
+  local node = string.unpack("<I4", r.bytes, NODE_AT)
+  local ok
+
+  -- Into the mix first, so the stream is never wired to nothing.
+  ok, why = request(OP_CONNECT, { graph = graph(node, NODE_MIX) })
+  if ok then ok, why = request(OP_CONNECT, { graph = graph(NODE_STREAM | stream, node) }) end
+
+  if not ok then
+    audio.remove_effect(node)
+    return nil, why
+  end
+
+  return node
+end
+
+-- Sets an equaliser again, heard from the next period. Returns its number,
+-- or nil and why.
+function audio.set_equaliser(node, preamp, freqs, gains)
+  local ok, why = request(OP_NODE_SET,
+                          { graph = graph(node, 0, KIND_EQ, eq_settings(preamp, freqs, gains)) })
+
+  if not ok then return nil, why end
+
+  return node
 end
 
 function audio.watch(code, door)

@@ -1,3 +1,7 @@
+0.12.399  24 December 2026
+Music: an equaliser
+    Press EQ beside Up Next for ten bands and a preamp. Pick a preset such as Bass, Rock or Voice, or move the sliders and save your own. Click a slider twice to put it back to 0. With the equaliser off, the sound is as it was.
+
 0.12.398  24 December 2026
 Music: the mini player, and buttons in the Deskbar
     Press Mini to fold Music into a small player with the cover, the buttons and the time bar. Right-click it to keep it on top, and click the song to open Music again. While a song is on, the Deskbar shows its name with previous, pause and next.

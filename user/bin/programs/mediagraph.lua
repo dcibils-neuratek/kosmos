@@ -24,7 +24,7 @@ local MIX, OUTPUT, STREAM = 1, 2, 0x80000000
 local EQ, LIMITER = 16, 18
 
 local BASE = "<I4I4i4i4i4i4i4c24c32I4I4I4"          -- the 96 bytes before the graph
-local PARAMS_BYTES = 264                            -- struct audio_node_params
+local PARAMS_BYTES = 336                            -- struct audio_node_params
 
 local function base(op)
   return string.pack(BASE, op, 0, -1, -101, -1, -1, -1, "", "", 0, 0, 0)
@@ -40,10 +40,11 @@ local function ask(op, node, to, params)
   return string.unpack("<I4", reply), reply
 end
 
--- struct audio_node_params for an equalizer: kind, bypass, eight bands.
+-- struct audio_node_params for an equalizer: kind, bypass, the preamp, ten
+-- bands.
 local function eq_params(bands, bypass)
-  local s = string.pack("<I4I4", EQ, bypass and 1 or 0)
-  for b = 1, 8 do
+  local s = string.pack("<I4I4d", EQ, bypass and 1 or 0, 0)
+  for b = 1, 10 do
     local band = bands[b] or { 0, 1000, 0, 0.7071 }
     s = s .. string.pack("<I4I4ddd", band[1], 0, band[2], band[3], band[4])
   end

@@ -593,6 +593,13 @@ repository. **Every check has a control that must fail.**
 - **P10b - the equaliser** (`music.md` M4, in the server). A tone through
   a band cut by 12 dB, measured in QEMU's WAV.
   - Control: the band set and not applied must fail.
+  - Built in 0.12.399 (`testing.md` 18.1297). The audio server's EQ effect
+    has ten bands and a preamp, and an effect made for a stream goes when
+    the stream closes. `audio.lua` puts one on a stream; `equaliser.lua`
+    keeps the settings and the presets and draws the panel, for any
+    application that plays sound. Each band is a bell an octave wide, up to
+    12 dB either way in steps of a half. A preset lowers the preamp by its
+    highest band. The badge says *converted (effects)* in the log.
 - **P11 - ReplayGain and crossfade.** Host tests: ReplayGain's scale with
   TPDF dither, held to a reference within one LSB; a crossfade's curve held
   to its formula.
