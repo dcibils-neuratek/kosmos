@@ -1,0 +1,1059 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--
+  Kosmos Mobile, the second prototype: October's design (docs/mobile.html,
+  the Paper look, nine modes, every gesture also a word to tap) with
+  Kosmos's own applications running in it, real phones' sizes, a lock
+  screen, a keyboard that types, places inside applications in the search,
+  and the phone on its side. Drawn on 24 December 2026; docs/mobile.md is
+  the analysis. Nothing here is agreed to be built. Everyone and everything
+  in it is made up.
+-->
+<title>Kosmos Mobile, with its applications</title>
+<link rel="icon" href="../assets/icons/deskbar.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&display=swap" rel="stylesheet">
+<style>
+@font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+@font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+@font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+:root { --ground: #eef0f4; --ink: #18202c; --muted: #566072; --rule: #d5dae3; --card: #fff; --accent: #2f6bdc; --body: "Plex", system-ui, sans-serif; }
+@media (prefers-color-scheme: dark) { :root { --ground: #12151b; --ink: #e6e9ee; --muted: #a0a9b7; --rule: #2a303b; --card: #1a1e25; --accent: #7da8f7; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--ground); color: var(--ink); font: 400 15px/1.55 var(--body); }
+a { color: var(--accent); }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 32px 20px 80px; }
+h1 { font-size: 30px; font-weight: 600; margin: 0 0 4px; }
+.sub { color: var(--muted); margin: 0 0 24px; max-width: 76ch; }
+h2 { font-size: 20px; font-weight: 600; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); }
+.wrap > p, .wrap > ul li { max-width: 78ch; }
+table.plain { border-collapse: collapse; margin: 10px 0; width: 100%; font-size: 14px; }
+table.plain td, table.plain th { text-align: left; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.plain th { font-weight: 600; }
+.tablewrap { overflow-x: auto; }
+.play { display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start; }
+.stage { flex: none; padding: 0 6px; max-width: 100%; }
+.panel { flex: 1 1 320px; min-width: 300px; }
+.panel h3 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
+.panel section { margin-bottom: 24px; }
+.panel .small { font-size: 13.5px; color: var(--muted); margin: 8px 0 0; }
+.gest { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; font-size: 14px; }
+.gest b { font-weight: 600; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.controls button { font: 500 13.5px var(--body); color: var(--ink); background: var(--card); border: 1px solid var(--rule); border-radius: 7px; padding: 7px 12px; cursor: pointer; }
+.controls button:hover { border-color: var(--accent); }
+.controls button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.log { font-size: 14px; color: var(--muted); min-height: 44px; }
+
+/* ---- the phone's body ---- */
+.phone { position: relative; background: #0d0c0b; box-shadow: 0 20px 50px rgba(0,0,0,.28), inset 0 0 0 1.5px #35322d; display: grid; place-items: center; }
+.key { position: absolute; background: #2b2925; border: 0; padding: 0; cursor: pointer; }
+.key:focus-visible { outline: 2px solid var(--accent); }
+.phone:not(.side) .key { right: -5px; width: 5px; border-radius: 0 3px 3px 0; }
+.phone:not(.side) .kpower { top: 26%; height: 56px; } .phone:not(.side) .kup { top: 38%; height: 40px; } .phone:not(.side) .kdown { top: 45%; height: 40px; }
+.phone.side .key { top: -5px; height: 5px; border-radius: 3px 3px 0 0; }
+.phone.side .kpower { left: 26%; width: 56px; } .phone.side .kup { left: 38%; width: 40px; } .phone.side .kdown { left: 45%; width: 40px; }
+
+/* ---- the screen ---- */
+.screen { --paper: #f4efe6; --pink: #221d17; --pdim: #75695d; --prule: #d9cfc2; --pfaint: #8a7d70; --pcard: #fbf8f2;
+  --grain: rgba(120,95,60,.07); --lift: rgba(40,30,20,.18); --m: #c2632a; --onm: #fff; --bad: #a8321f;
+  --sans: "Geist", "Plex", system-ui, sans-serif; --serif: "Fraunces", Georgia, serif; --mono: "Plex Mono", ui-monospace, monospace;
+  position: relative; overflow: hidden; overflow: clip; background: var(--paper); color: var(--pink); font: 400 16px/1.4 var(--sans);
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; transition: background .5s, color .5s; }
+.screen.dark { --paper: #171512; --pink: #e8e0d3; --pdim: #a4998a; --prule: #35302a; --pfaint: #8b8072; --pcard: #211e1a; --grain: rgba(255,235,210,.035); --lift: rgba(0,0,0,.55); --onm: #171512; --bad: #f0907c; }
+.screen.lamp { --paper: #1b1915; --pink: #d6cdbf; --pdim: #9a8f80; --prule: #34302a; --pfaint: #857b6e; --pcard: #24211c; --onm: #171512; }
+.screen.dark.lamp { --paper: #0f0e0c; --pink: #b9b0a2; --pdim: #8d8375; --prule: #26231f; }
+.screen.grey { filter: grayscale(1); }
+.screen.kosmos { --sans: "Plex", system-ui, sans-serif; --serif: "Plex", system-ui, sans-serif; --grain: transparent; }
+:where(.screen button, .screen input, .screen textarea) { font: inherit; color: inherit; letter-spacing: inherit; }
+:where(.screen button) { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+.screen :focus-visible { outline: 2px solid var(--m); outline-offset: 1px; }
+.screen *, .screen { scrollbar-width: none; } .screen *::-webkit-scrollbar { display: none; }
+.grain::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5; background-image: radial-gradient(var(--grain) .6px, transparent .7px); background-size: 3px 3px; }
+.scroll { overflow: auto; touch-action: pan-y; overscroll-behavior: contain; }
+.wall { position: absolute; inset: 0; background-size: cover; background-position: center; }
+.wall::after { content: ""; position: absolute; inset: 0; background: var(--paper); opacity: .8; }
+.dimmer { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 90; }
+.cam { position: absolute; background: #0d0c0b; z-index: 80; pointer-events: none; }
+.handle { position: absolute; bottom: 7px; left: 50%; width: 110px; height: 4px; margin-left: -55px; border-radius: 2px; background: var(--pink); opacity: .45; z-index: 70; pointer-events: none; }
+.strip { position: absolute; top: 0; left: 0; right: 0; height: 38px; display: flex; align-items: center; justify-content: space-between; padding: 6px 24px 0; font-size: 13px; font-weight: 500; color: var(--pdim); z-index: 56; pointer-events: none; font-variant-numeric: tabular-nums; }
+.lease { position: absolute; top: 38px; left: 24px; right: 24px; height: 2px; background: var(--prule); z-index: 30; display: none; }
+.lease i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--m); }
+
+/* Home: a page. */
+.page { position: absolute; inset: 44px 26px 70px; display: flex; flex-direction: column; z-index: 2; }
+.date { font-size: 14px; color: var(--pdim); margin-top: 6px; }
+.clock { font-size: 80px; font-weight: 200; line-height: 1; letter-spacing: -4px; margin-top: 4px; font-variant-numeric: lining-nums; }
+.sentence { display: block; min-height: 44px; font-size: 26px; line-height: 1.22; letter-spacing: -.4px; margin-top: 12px; }
+.sentence em { font-family: var(--serif); font-size: 1.12em; color: var(--m); letter-spacing: 0; }
+.kosmos .sentence em { font-style: normal; font-weight: 600; font-size: 1em; }
+.things { margin-top: 18px; border-top: 1px solid var(--prule); }
+.thing { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--prule); }
+.thing b { font-weight: 500; font-size: 20px; letter-spacing: -.3px; }
+.thing span.what { margin-left: auto; font-size: 13px; color: var(--pdim); max-width: 46%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.new::after { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--m); margin-left: 7px; vertical-align: middle; }
+.index { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; border-top: 1px solid var(--prule); padding-top: 4px; min-height: 0; }
+.index .thing { min-height: 46px; border-bottom: 0; gap: 9px; } .index .thing b { font-size: 15.5px; white-space: nowrap; } .index .what { display: none; }
+.people { margin-top: auto; padding-top: 10px; font-size: 14px; color: var(--pink); }
+.people i { font-family: var(--serif); font-size: 15.5px; }
+.wait { min-height: 34px; font-size: 13.5px; color: var(--pdim); display: flex; align-items: center; gap: 8px; }
+.lampclock { font-size: 64px; font-weight: 200; letter-spacing: -2px; color: var(--pdim); text-align: center; margin-top: 18%; }
+.lampline { display: block; width: 100%; text-align: center !important; color: var(--pdim); font: italic 300 17px/1.5 var(--serif) !important; margin-top: 12px; }
+.tile { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--hue) 15%, var(--paper)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) 22%, var(--paper)); }
+.tile svg { width: 20px; height: 20px; fill: none; stroke: var(--hue); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.dark .tile { background: color-mix(in srgb, var(--hue) 24%, var(--paper)); } .dark .tile svg { stroke: color-mix(in srgb, var(--hue) 50%, #fff); }
+.kosmos .tile { background: none; box-shadow: none; } .tile img { width: 32px; height: 32px; }
+.nav { position: absolute; left: 20px; right: 20px; bottom: 16px; height: 46px; z-index: 22; display: flex; justify-content: space-between; border-top: 1px solid var(--prule); font-size: 14px; font-weight: 500; color: var(--pdim); }
+.nav button { min-width: 48px; height: 46px; } .nav .modeword { font: italic 400 18px var(--serif); color: var(--m); }
+.kosmos .nav .modeword { font-style: normal; font-weight: 600; font-size: 15px; }
+
+/* Pages laid over the page. */
+.sheet { position: absolute; z-index: 25; background: var(--paper); transition: transform .32s cubic-bezier(.2,.8,.2,1), visibility .32s; visibility: hidden; display: flex; flex-direction: column; padding: 46px 24px 26px; }
+.sheet.open { transform: none !important; visibility: visible; }
+.sheet h4, .ask h4, .allows h4 { font: 300 32px/1.12 var(--serif); margin: 0; letter-spacing: -.4px; }
+.sheet h5 { font-size: 15px; font-weight: 600; margin: 18px 0 4px; }
+.sheet h4 em, .ask h4 em, .allows h4 em { color: var(--m); }
+.toprow { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
+.word { min-height: 44px; min-width: 44px; font-size: 14.5px !important; font-weight: 500 !important; color: var(--m) !important; }
+.toprow .word { text-align: right; }
+.people-sheet { top: 0; bottom: 0; left: 0; width: min(88%, 420px); transform: translateX(-104%); box-shadow: 8px 0 30px var(--lift); }
+.index-sheet { top: 0; bottom: 0; right: 0; width: min(90%, 460px); transform: translateX(104%); box-shadow: -8px 0 30px var(--lift); }
+.day-sheet { top: 0; left: 0; right: 0; height: 94%; transform: translateY(-104%); box-shadow: 0 8px 30px var(--lift); }
+.small { font-size: 13.5px; color: var(--pdim); line-height: 1.4; margin: 2px 0 6px; }
+.row { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--prule); }
+.row > div, .row > .grow { flex: 1; min-width: 0; }
+.row b { display: block; font-weight: 500; font-size: 17px; letter-spacing: -.2px; overflow: hidden; text-overflow: ellipsis; }
+.row .s { display: block; font-size: 13.5px; color: var(--pdim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .t { font-size: 13px; color: var(--pdim); flex: none; }
+.row.out .tile { filter: grayscale(.85); opacity: .55; } .row.out b { color: var(--pdim); font-weight: 400; }
+.row.lit { animation: lit 2s; } .row.sel { box-shadow: inset 3px 0 0 var(--m); padding-left: 10px; }
+@keyframes lit { 0%, 60% { background: color-mix(in srgb, var(--m) 22%, transparent); } }
+.letter { font-size: 13.5px; font-weight: 600; color: var(--pdim); padding: 14px 0 2px; }
+.field { width: 100%; min-height: 44px; font-size: 17px !important; background: transparent; border: 0; border-bottom: 1px solid var(--prule); padding: 6px 0; outline: none !important; user-select: text; -webkit-user-select: text; border-radius: 0; }
+.field:focus { border-bottom-color: var(--m); } .field::placeholder { color: var(--pfaint); }
+.end { text-align: center; color: var(--pdim); font: italic 300 14.5px var(--serif); padding: 18px 0 10px; }
+.kosmos .end { font-style: normal; font-weight: 400; }
+.ribbon { flex: none; display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin: 6px 0 4px; position: relative; }
+.ribbon .now { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--pink); }
+.switches { flex: none; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 4px; }
+.switches button { min-height: 56px; padding: 8px 10px; border: 1px solid var(--prule); border-radius: 10px; font-size: 14px; font-weight: 500; line-height: 1.25; }
+.switches span { display: block; font-size: 13px; font-weight: 400; color: var(--pdim); }
+.switches [aria-pressed="true"] { border-color: var(--m); background: color-mix(in srgb, var(--m) 12%, transparent); }
+.slide { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; }
+.slide > span:first-child { width: 84px; flex: none; } .slide > .val { width: 40px; text-align: right; color: var(--pdim); font-variant-numeric: tabular-nums; }
+.track { flex: 1; height: 44px; position: relative; cursor: pointer; touch-action: none; }
+.track::before { content: ""; position: absolute; left: 0; right: 0; top: 20px; height: 4px; border-radius: 2px; background: var(--prule); }
+.track i { position: absolute; left: 0; top: 20px; height: 4px; border-radius: 2px; background: var(--m); }
+.track u { position: absolute; top: 13px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: var(--m); }
+.go { min-height: 44px; padding: 0 20px !important; border-radius: 8px; background: var(--m) !important; color: var(--onm) !important; font-weight: 500 !important; }
+.quiet { min-height: 44px; padding: 0 14px !important; border-radius: 8px; border: 1px solid var(--prule) !important; font-size: 15px !important; }
+.quiet[aria-pressed="true"] { border-color: var(--m) !important; color: var(--m) !important; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+
+/* The dial. */
+.dial { position: absolute; inset: 0; z-index: 26; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.dial.open { opacity: 1; } .dial .veil { position: absolute; inset: 0; background: linear-gradient(to top, var(--paper) 66%, transparent); }
+.dial .words { position: absolute; left: 0; right: 0; }
+.dial .w { position: absolute; left: 50%; transform: translateX(-50%); font-size: 17px; color: var(--pdim); white-space: nowrap; }
+.dial .w.sel { font: italic 400 30px/1 var(--serif); color: var(--c); }
+.dial .says { position: absolute; left: 24px; right: 24px; bottom: 26px; text-align: center; font: italic 300 15.5px/1.35 var(--serif); }
+
+.ask { position: absolute; inset: 0; z-index: 27; background: var(--paper); display: none; padding: 46px 28px 30px; } .ask.open { display: flex; flex-direction: column; }
+.ask > .mid { margin: auto 0; }
+.ask .opt { width: 100%; min-height: 54px; font-size: 20px !important; border-bottom: 1px solid var(--prule) !important; display: flex; justify-content: space-between; align-items: center; }
+.ask .opt span { font-size: 13px; color: var(--pdim); }
+.mrow b { color: var(--c); font-size: 19px !important; } .mrow .s { white-space: normal; } .mrow.now b { font: italic 400 23px var(--serif); }
+.allows { position: absolute; left: 0; right: 0; bottom: 0; z-index: 28; background: var(--paper); border-top: 1px solid var(--prule); padding: 18px 26px 30px; transform: translateY(104%); visibility: hidden; transition: transform .3s, visibility .3s; box-shadow: 0 -10px 30px var(--lift); max-height: 80%; }
+.allows.open { transform: none; visibility: visible; } .allows ul { margin: 8px 0; padding-left: 18px; } .allows li { margin: 6px 0; }
+.scrim { position: absolute; inset: 0; z-index: 27; background: rgba(0,0,0,.28); display: none; } .scrim.open { display: block; }
+
+/* An application. */
+.app { position: absolute; inset: 0; z-index: 15; background: var(--paper); display: flex; flex-direction: column; padding: 38px 0 62px; transform: translateY(104%); visibility: hidden; transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .26s, visibility .32s; transform-origin: 50% 40%; }
+.app.open { transform: none; visibility: visible; } .app.drag { transition: none; visibility: visible; } .app.shrink { transform: translateY(-14%) scale(.55); opacity: 0; }
+.head { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 24px; min-height: 46px; } .head .sp { flex: 1; } .head .word { padding: 0 6px !important; } .head .word:first-child { padding-left: 0 !important; }
+.title { flex: none; font: 300 32px/1.15 var(--serif); letter-spacing: -.5px; padding: 0 24px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kosmos .title { font-weight: 600; font-size: 24px; }
+.content { flex: 1; min-height: 0; padding: 0 24px 16px; position: relative; }
+.split { flex: 1; min-height: 0; display: flex; } .split > .content { flex: 1; } .split > .content:first-child { flex: 0 0 40%; border-right: 1px solid var(--prule); }
+.wide .title { font-size: 22px; padding-bottom: 4px; } .wide .head { min-height: 44px; } .wide .app { padding-top: 32px; }
+.full { padding: 0; } .fill { height: 100%; display: flex; flex-direction: column; }
+.bubble { max-width: 82%; padding: 9px 13px; border-radius: 13px; background: var(--pcard); border: 1px solid var(--prule); margin: 8px 0; width: fit-content; overflow-wrap: anywhere; }
+.bubble small { display: block; font-size: 12.5px; color: var(--pdim); } .bubble.me { margin-left: auto; border-color: color-mix(in srgb, var(--m) 45%, var(--prule)); }
+.compose { flex: none; display: flex; gap: 10px; align-items: center; padding: 4px 24px 8px; }
+.doc { width: 100%; height: 100%; min-height: 160px; resize: none; border: 0; outline: none !important; background: transparent; font: 400 17px/1.6 var(--serif) !important; user-select: text; -webkit-user-select: text; }
+.track-name { font-size: 28px; font-weight: 300; letter-spacing: -.5px; line-height: 1.15; }
+.cover { width: min(100%, 210px); aspect-ratio: 1; border-radius: 8px; background-size: cover; margin: 4px 0 14px; }
+.wide .player { display: flex; gap: 24px; } .wide .cover { width: 150px; flex: none; } .player > div:last-child { flex: 1; }
+.transport { display: flex; gap: 10px; align-items: center; margin: 6px 0 10px; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.pic { aspect-ratio: 4/3; background-size: cover; background-position: center; border-radius: 6px; width: 100%; } .pic[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--m); }
+.pic + span { display: block; font-size: 13px; color: var(--pdim); text-align: center; margin-top: 4px; }
+.pic.none { border: 1px solid var(--prule) !important; }
+.zoom { position: relative; flex: 1; overflow: hidden; background: #14120f; touch-action: none; min-height: 0; } .zoom > * { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 0 0; pointer-events: none; } .zoom img { object-fit: contain; } .zoom.mapv { background: var(--pcard); }
+.tools { flex: none; display: flex; gap: 8px; justify-content: center; align-items: center; padding: 8px 16px; }
+.term { flex: 1; min-height: 0; background: #1c1917; color: #eee7db; font: 14px/1.5 var(--mono); padding: 12px 16px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; } .kosmos .term { background: #241f31; }
+.promptline { flex: none; display: flex; align-items: center; background: #1c1917; color: #eee7db; font: 15px var(--mono); padding: 0 16px; } .kosmos .promptline { background: #241f31; } .promptline .field { font: 15px var(--mono) !important; border: 0; padding-left: 8px; }
+.calc { display: flex; flex-direction: column; height: 100%; } .calc .disp { flex: 1; min-height: 58px; display: flex; flex-direction: column; justify-content: flex-end; text-align: right; font-size: 44px; font-weight: 300; line-height: 1.1; overflow: hidden; } .disp small { font-size: 15px; color: var(--pdim); min-height: 20px; }
+.keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-top: 10px; } .keys button { min-height: 54px; border-radius: 8px; background: var(--pcard); border: 1px solid var(--prule); font-size: 21px; text-align: center; } .keys .op { color: var(--m); } .keys .eq { background: var(--m); color: var(--onm); } .keys .two { grid-column: span 2; }
+.wide .calc { flex-direction: row; gap: 20px; } .wide .keys { flex: 1.5; margin: 0; } .wide .keys button { min-height: 36px; font-size: 18px; }
+.pad { display: grid; grid-template-columns: repeat(3, 74px); gap: 10px 20px; justify-content: center; } .pad button { height: 58px; font-size: 28px; font-weight: 300; text-align: center; border-radius: 10px; } .pad button:active, .keys button:active { background: color-mix(in srgb, var(--m) 22%, transparent); }
+.wide .pad { grid-template-columns: repeat(3, 64px); gap: 2px 14px; } .wide .pad button { height: 44px; font-size: 22px; }
+.sw { flex: none; width: 44px; height: 26px; border-radius: 13px; background: var(--prule); position: relative; } .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--paper); transition: left .15s; } [aria-checked="true"] .sw { background: var(--m); } [aria-checked="true"] .sw::after { left: 21px; }
+.article { max-width: 62ch; } .article h6 { font: 400 26px/1.2 var(--serif); margin: 8px 0 12px; } .article p { font: 400 16.5px/1.6 var(--serif); margin: 0 0 14px; } .link { color: var(--m) !important; text-decoration: underline !important; min-height: 44px; }
+
+/* What comes in: a slip from the top. */
+.slip { position: absolute; top: 44px; left: 14px; right: 14px; z-index: 45; background: var(--paper) !important; border: 1px solid var(--prule) !important; border-left: 3px solid var(--m) !important; padding: 10px 14px !important; transform: translateY(-160px); visibility: hidden; box-shadow: 0 10px 26px var(--lift); transition: transform .32s, visibility .32s; } .slip.open { transform: none; visibility: visible; }
+.slip b { display: block; font-weight: 600; } .slip span { font: italic 300 15px var(--serif); }
+.note { position: absolute; bottom: 70px; left: 20px; right: 20px; z-index: 46; text-align: center; font: italic 400 15px/1.35 var(--serif); background: var(--pcard); border: 1px solid var(--prule); border-radius: 10px; padding: 11px 12px; opacity: 0; transition: opacity .25s; pointer-events: none; } .note.open { opacity: 1; }
+.osd { position: absolute; right: 14px; top: 30%; z-index: 60; background: var(--pcard); border: 1px solid var(--prule); border-radius: 10px; padding: 10px 14px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; } .osd.open { opacity: 1; }
+
+/* Locked. */
+.lock { position: absolute; inset: 0; z-index: 50; background: var(--paper); transition: transform .32s, visibility .32s; display: flex; flex-direction: column; padding: 46px 28px 26px; } .lock.gone { transform: translateY(-104%); visibility: hidden; }
+.lock .code { text-align: center; margin: auto 0; } .dots { display: flex; gap: 14px; justify-content: center; margin: 14px 0 18px; } .dots i { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid var(--pdim); } .dots i.on { background: var(--m); border-color: var(--m); } .shake { animation: shake .3s; } @keyframes shake { 25% { transform: translateX(-9px); } 75% { transform: translateX(9px); } }
+.lock .unlock { margin-top: auto; align-self: center; } .lockslip { width: 100%; border: 1px solid var(--prule) !important; border-left: 3px solid var(--m) !important; padding: 10px 14px !important; margin-top: 10px; min-height: 48px; background: var(--pcard) !important; }
+.wide .lock .code { display: flex; gap: 40px; align-items: center; justify-content: center; } .wide .dots { margin: 8px 0; }
+
+/* The keyboard. */
+.kb { position: absolute; left: 0; right: 0; bottom: 0; z-index: 44; background: var(--pcard); border-top: 1px solid var(--prule); padding: 6px 4px 18px; transform: translateY(104%); visibility: hidden; transition: transform .22s, visibility .22s; touch-action: none; } .kbup .kb { transform: none; visibility: visible; }
+.kbr { display: flex; justify-content: center; gap: 5px; margin-top: 6px; padding: 0 2px; } .kb .k1 { flex: 1; max-width: 62px; height: 42px; border-radius: 6px; background: var(--paper) !important; border: 1px solid var(--prule) !important; text-align: center; font-size: 19px; } .kb .k1.w { max-width: none; flex: 1.5; font-size: 14px; } .kb .k1.sp { max-width: none; flex: 4.6; font-size: 13.5px; color: var(--pdim); } .kb .k1.down, .kb .k1.on { background: color-mix(in srgb, var(--m) 26%, var(--paper)) !important; }
+.wide .kb .k1 { height: 32px; max-width: none; font-size: 16px; } .wide .kb { padding: 2px 30px 16px; } .wide .kbr { margin-top: 4px; }
+.alts { position: absolute; bottom: 100%; background: var(--paper); border: 1px solid var(--m); border-radius: 8px; display: flex; z-index: 3; } .alts span { width: 38px; height: 44px; display: grid; place-items: center; font-size: 20px; } .alts .on { background: var(--m); color: var(--onm); }
+.kbup .nav, .kbup .note { visibility: hidden; } .kbup .allows { padding-bottom: calc(var(--kb) + 8px); max-height: none; }
+.kbup .app, .kbup .ask, .kbup .index-sheet { padding-bottom: var(--kb); }
+
+/* On its side. */
+.wide .lease { top: 31px; } .wide .page { inset: 40px calc(26px + var(--cut)) 62px calc(26px + var(--cut)); display: block; } .wide .page > * { width: 42%; } .wide .page > .right { position: absolute; top: 0; bottom: 0; right: 0; width: 54%; margin: 0; align-content: start; } .wide .clock { font-size: 60px; } .wide .sentence { font-size: 21px; } .wide.kbup .split > .content:first-child, .wide.kbup .title { display: none; } .wide .page > .lampclock, .wide .page > .lampline { width: 100%; margin-top: 10px; }
+.wide .head, .wide .title, .wide .strip, .wide .nav, .wide .compose { padding-left: calc(24px + var(--cut)); padding-right: calc(24px + var(--cut)); } .wide .nav { left: 0; right: 0; } .wide .split > .content:first-child { padding-left: calc(24px + var(--cut)); }
+.wide .switches { grid-template-columns: repeat(6, 1fr); } .wide .date { margin: 0; }
+
+@media (prefers-reduced-motion: reduce) { .screen, .screen *, .screen *::after { transition: none !important; animation: none !important; } }
+/* On a phone the prototype is the phone. */
+@media (max-width: 560px), (max-height: 500px) {
+  body { overflow: hidden; } .wrap { padding: 0; max-width: none; } .wrap > *:not(.play), .panel, .key { display: none !important; } .play { display: block; } .stage { padding: 0; }
+  .phone { box-shadow: none; border-radius: 0 !important; } .screen { border-radius: 0 !important; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5.5 4h3.2l1.8 4.6-2.3 1.4a10.5 10.5 0 0 0 5.8 5.8l1.4-2.3 4.6 1.8v3.2A1.6 1.6 0 0 1 18.4 20 15.4 15.4 0 0 1 4 5.6 1.6 1.6 0 0 1 5.5 4z"/></symbol>
+  <symbol id="i-messages" viewBox="0 0 24 24"><path d="M4.5 5.5h15v10h-9l-4.5 3.5v-3.5h-1.5z"/><path d="M8 9.5h8M8 12.3h5"/></symbol>
+  <symbol id="i-write" viewBox="0 0 24 24"><path d="M5 19.5h3.5L18.5 9.5l-3.5-3.5-10 10z"/><path d="M13.5 7.5l3.5 3.5M5 19.5h14"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></symbol>
+  <symbol id="i-maps" viewBox="0 0 24 24"><path d="M12 20.5s6-5.6 6-10.5a6 6 0 0 0-12 0c0 4.9 6 10.5 6 10.5z"/><circle cx="12" cy="10" r="2.2"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5h3.2L9 6h6l1.8 2.5H20v10H4z"/><circle cx="12" cy="13.3" r="3.3"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="1.5"/><path d="M4 7l8 6 8-6"/></symbol>
+  <symbol id="i-web" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 2.6 14.6 0 17M12 3.5c-2.6 2.4-2.6 14.6 0 17"/></symbol>
+  <symbol id="i-files" viewBox="0 0 24 24"><path d="M3.5 7.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"/></symbol>
+  <symbol id="i-photos" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8.5 8.5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.3 2.3M5 4.5L2.5 7M19 4.5L21.5 7"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M7.5 9.5l3 2.5-3 2.5M12.5 15h4"/></symbol>
+  <symbol id="i-calc" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M8 7.5h8M8.5 12h.1M12 12h.1M15.5 12h.1M8.5 16h.1M12 16h.1M15.5 16h.1"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M10 4l-2 16M16 4l-2 16M4.5 9h16M3.5 15h16"/></symbol>
+  <symbol id="i-prefs" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h9M17 17h3"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="17" r="2"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M9 12h6M9 15.5h6"/></symbol>
+</svg>
+<div class="wrap">
+<h1>Kosmos Mobile, with its applications</h1>
+<p class="sub">October's phone (<a href="mobile.html">mobile.html</a>) with Kosmos's own applications running in it. Use the pointer here, or open the page on a phone and use your fingers. It starts locked; the passcode is 1234. This is a drawing to try out: nothing in it is built, and every person, message and file is made up. The analysis is in <a href="mobile.md">mobile.md</a>.</p>
+<div class="play">
+  <div class="stage"><div class="phone" id="phone">
+    <button class="key kpower" id="kpower" aria-label="Power key" title="Power: lock or wake"></button>
+    <button class="key kup" id="kup" aria-label="Volume up" title="Volume up"></button>
+    <button class="key kdown" id="kdown" aria-label="Volume down" title="Volume down"></button>
+    <div class="screen grain" id="screen">
+      <div class="wall" id="wall"></div>
+      <div class="cam" id="cam"></div>
+      <div class="strip"><span id="stime"></span><span id="sright"></span></div>
+      <div class="lease" id="lease"><i id="leasebar"></i></div>
+      <div class="page" id="page"></div>
+      <div id="apps"></div>
+      <nav class="nav" id="nav" aria-label="Places"><button data-go="people">People</button><button data-go="day">The day</button><button class="modeword" data-go="modes" id="navmode"></button><button data-go="everything">Everything</button></nav>
+      <div class="sheet people-sheet grain" id="people"></div>
+      <div class="sheet day-sheet grain" id="day"></div>
+      <div class="sheet index-sheet grain" id="index"></div>
+      <div class="dial" id="dial"></div>
+      <div class="ask grain" id="ask"></div>
+      <div class="scrim" id="scrim"></div>
+      <div class="allows scroll" id="allows"></div>
+      <button class="slip" id="slip"></button>
+      <div class="note" id="note" role="status"></div>
+      <div class="osd" id="osd"></div>
+      <div class="kb" id="kb" aria-label="Keyboard"></div>
+      <div class="lock grain" id="lock"></div>
+      <div class="handle"></div>
+      <div class="dimmer" id="dimmer"></div>
+    </div>
+  </div></div>
+  <div class="panel">
+    <section><h3>The phone</h3><div class="controls" id="devices"></div>
+      <div class="controls" style="margin-top:8px"><button id="turn">Turn it on its side</button><button id="lockit">Lock it</button><button data-sim="face">Lay it face down</button></div>
+      <p class="small" id="devsays"></p></section>
+    <section><h3>The gestures</h3>
+      <div class="gest">
+        <b>Up from the bottom</b><span>Home. The application follows your finger.</span>
+        <b>Up and hold</b><span>The modes. Slide to one and let go.</span>
+        <b>Along the bottom</b><span>The next open application, or the one before.</span>
+        <b>In from the left</b><span>Back, inside an application. At home, your people.</span>
+        <b>Down from the top</b><span>The day: the phone's switches, the day's modes and the post.</span>
+        <b>In from the right</b><span>Everything: applications, and the places inside them.</span>
+        <b>Hold a row</b><span>Its menu, which is the desktop's right click.</span>
+        <b>Hold a letter</b><span>Its accents.</span>
+      </div>
+      <p class="small">Each one is also something to tap: the words at the foot of the page, Back and Home at the top, Open now in Everything, and the ⋮ on a row. With this computer's keyboard: H home, M modes, P people, D the day, A everything, B back, L lock, and the left and right arrows change application. Tab and Return work inside the phone.</p></section>
+    <section><h3>Make something happen</h3>
+      <div class="controls"><button data-sim="circle">Ana writes</button><button data-sim="call">Tomás calls</button><button data-sim="mail">A shop sends mail</button><button data-sim="news">News comes</button><button data-sim="post">Deliver the post now</button><button data-sim="fast">Time: ×60</button></div></section>
+    <section><h3>What it just did</h3><div class="log" id="log" role="status"></div></section>
+  </div>
+</div>
+
+<h2>What differs from the desktop</h2>
+<div class="tablewrap"><table class="plain">
+  <tr><th>On the desktop</th><th>On the phone</th><th>Drawn by</th></tr>
+  <tr><td>Windows, moved and resized</td><td>One application at a time, filling the screen</td><td>the window manager</td></tr>
+  <tr><td>Sidebar on the left, content on the right</td><td>The sidebar is the first page and the content the second. On its side, both show again</td><td>the kit</td></tr>
+  <tr><td>Rows 32 high, buttons 31</td><td>Rows 52, and nothing to press under 44 but the keyboard's own keys, and Calculator's at 36 when the phone is on its side</td><td>the kit</td></tr>
+  <tr><td>Right click</td><td>Hold, or the ⋮ on the row: a sheet from the bottom</td><td>the window manager</td></tr>
+  <tr><td>Tips under the pointer</td><td>None. A name is always written</td><td>the kit</td></tr>
+  <tr><td>Deskbar, dock and launcher pad</td><td>The page, the words at its foot, and Everything</td><td>Astra</td></tr>
+  <tr><td>Quick settings under the strip</td><td>At the top of the day</td><td>Astra</td></tr>
+  <tr><td>Keys, and shortcuts on Super</td><td>A keyboard on the screen, with Preferences' layouts</td><td>the console server's Keymap Kit</td></tr>
+</table></div>
+<h2>What changed since October's prototype</h2>
+<ul>
+  <li>The applications run. Tracker, Kosmos Write, Mail, Music, Photo Viewer, Chat, JetSki, Terminal, Calculator, Camera, Maps, Clock and Preferences are applications Kosmos has; Phone and Messages are the two it would need.</li>
+  <li>Wallet, Calendar, Reader and Cafesa3D are out. The first two do not exist in Kosmos, and the other two are not things for a small screen.</li>
+  <li>Everything searches places inside applications as well. Type <i>wall</i>, <i>screen</i> or <i>alarm</i>.</li>
+  <li>The left edge goes back when an application has somewhere to go back to. In October it was always your people.</li>
+  <li>The day carries the switches, the brightness and the sound, which October's phone did not have anywhere.</li>
+  <li>Words are in sentence case, and everything to press is 44 high or more, but for the keys named above. October's small spaced capitals came before the guidelines of 4 December.</li>
+  <li>Each mode's applications are chosen in Preferences, Modes.</li>
+</ul>
+<h2>The phones, as published</h2>
+<div class="tablewrap"><table class="plain" id="devtable"></table></div>
+<p>The drawing keeps their real sizes beside each other, at 5.2 pixels a millimetre. Corner shapes, borders and the places of the cut-outs and keys are drawn by eye.</p>
+<h2>What is not real</h2>
+<p>Music makes no sound, Phone dials nothing, the camera's picture is a wallpaper, JetSki reads five pages kept in this file, and nobody is at the other end of Messages, Mail or Chat. The passcode protects nothing.</p>
+</div>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), screen = $('screen'), phone = $('phone');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const still = matchMedia('(prefers-reduced-motion: reduce)'), nightly = matchMedia('(prefers-color-scheme: dark)');
+
+/* ---- the world, made up ------------------------------------------------ */
+/* id: name, the line beside it, colour, Kosmos's icon, words that find it */
+const APPS = {
+  phone: ['Phone', 'Keypad', '#3f7d4e', 'connect', 'call dial'],
+  messages: ['Messages', 'Four people', '#2f5fb3', 'notifications', 'write sms text'],
+  write: ['Kosmos Write', 'Chapter four', '#c2632a', 'writer', 'document pdf'],
+  music: ['Music', 'First light', '#b04a6e', 'music', 'songs play'],
+  maps: ['Maps', 'To the lake', '#2f7f86', 'maps', 'route directions'],
+  camera: ['Camera', 'Ready', '#5a534c', 'camera', 'picture photograph'],
+  mail: ['Mail', 'By post', '#46558a', 'mail', 'email inbox'],
+  web: ['JetSki', 'Pages that end', '#2c6f8f', 'jetski', 'web browser internet'],
+  files: ['Tracker', 'Your files', '#8a6d1f', 'tracker', 'files folders'],
+  photos: ['Photo Viewer', 'Six pictures', '#b57a17', 'photo', 'pictures photographs'],
+  clock: ['Clock', 'Seven o’clock', '#6a55c7', 'clock', 'alarm timer time'],
+  terminal: ['Terminal', '/Home', '#3a3633', 'terminal', 'shell commands'],
+  calc: ['Calculator', 'Ready', '#7a5a2c', 'calculator', 'sums numbers'],
+  chat: ['Chat', '#kosmos', '#4c7a3a', 'chat', 'irc channel'],
+  prefs: ['Preferences', 'Looks, modes, sound', '#5b5f66', 'preferences', 'settings'],
+};
+const name = id => APPS[id][0];
+/* name, where, application, words, view */
+const PLACES = [
+  ['Wallpaper', 'Preferences', 'prefs', 'background screen picture', 'wallpaper'],
+  ['Look', 'Preferences › Appearance', 'prefs', 'theme colours paper dark light screen', 'appearance'],
+  ['Icons', 'Preferences › Appearance', 'prefs', 'tiles look', 'appearance'],
+  ['Brightness', 'Preferences › Display', 'prefs', 'screen dim light', 'display'],
+  ['Volume', 'Preferences › Sound', 'prefs', 'loud audio quiet', 'sound'],
+  ['Modes', 'Preferences', 'prefs', 'essential focus rest work applications', 'modes'],
+  ['Keyboard', 'Preferences', 'prefs', 'layout language keys spanish', 'keyboard'],
+  ['Wi-Fi', 'Preferences › Network', 'prefs', 'wireless internet network', 'network'],
+  ['Bluetooth', 'Preferences › Network', 'prefs', 'headphones wireless', 'network'],
+  ['Passcode', 'Preferences › Lock', 'prefs', 'password screen lock', 'lock'],
+  ['About this phone', 'Preferences', 'prefs', 'version device', 'about'],
+  ['Alarms', 'Clock', 'clock', 'wake morning', 'root'],
+  ['Stopwatch', 'Clock', 'clock', 'time lap', 'stopwatch'],
+  ['Documents', 'Tracker', 'files', 'folder files', '/Home/Documents'],
+  ['Trash', 'Tracker', 'files', 'delete bin', '/Home/Trash'],
+  ['Sent', 'Mail', 'mail', 'email outbox', 'sent'],
+];
+const CMDS = [['New Message', 'Mail', 'mail', 'write email compose', 'compose'], ['Lock Screen', 'Kosmos', 'prefs', 'password', 'lock'], ['Turn the Screen', 'Kosmos', 'prefs', 'rotate landscape side', 'turn']];
+const CIRCLE = [['Ana', 'Partner'], ['Tomás', 'Brother'], ['Sofía', 'Daughter'], ['Leo', 'Friend']];
+const MODES = {
+  sleep: { name: 'Sleep', color: '#46558a', night: '#8fa0d6', apps: ['clock'], lamp: true, lampline: 'Asleep until seven.<br>Only your alarm, or someone<br>calling twice within three minutes.',
+    lock: 'Asleep until <em>seven</em>.', says: 'Your alarm, and a second call within three minutes.', allows: ['Your alarm', 'Someone in your circle calling twice within three minutes', 'Everything else waits for morning'] },
+  rest: { name: 'Rest', color: '#6a55c7', night: '#a99cf8', apps: [], lamp: true, lampline: 'Resting until seven.<br>Your circle can call.<br>Everything else waits for morning.',
+    lock: 'Resting until <em>seven</em>.', says: 'Your circle’s calls, and your alarms.', allows: ['Your circle’s calls, and only calls', 'Your alarms', 'The post waits for morning'] },
+  essential: { name: 'Essential', color: '#4a4540', night: '#bdb5aa', apps: ['phone', 'messages'], grey: true, people: true,
+    sentence: 'Calls and messages. <em>Nothing else.</em>', says: 'Calls and messages. Nothing else.', allows: ['Calls and messages, from anyone', 'Nothing else is handed the network', 'Everything else waits until you leave'] },
+  driving: { name: 'Driving', color: '#25717a', night: '#6fc0c6', apps: ['maps', 'music', 'phone'],
+    sentence: 'You are <em>driving</em>. Eyes on the road.', says: 'Maps, music and calls. Whoever writes is told you are driving.', allows: ['Maps, Music, and calls by voice', 'Messages wait; whoever writes is told you are driving', 'Mail and news wait for the post'] },
+  focus: { name: 'Focus', color: '#a94f1b', night: '#e58c55', apps: ['write', 'music'],
+    sentence: 'You are <em>writing</em> until noon.', says: 'One thing, and music. Your circle can still reach you.', allows: ['Kosmos Write, and Music', 'Messages and calls from your circle', 'Mail and news wait for the post'] },
+  family: { name: 'Family', color: '#a63f63', night: '#e486a6', apps: ['photos', 'camera', 'music', 'messages', 'phone'],
+    sentence: 'You are <em>at home</em>, with the family.', says: 'Photos, the camera, music, and the people at home.', allows: ['Photo Viewer, Camera, Music, Messages, Phone', 'Your circle reaches you', 'Work mail waits for Monday'] },
+  work: { name: 'Work', color: '#5d6b26', night: '#a9bb63', apps: ['mail', 'write', 'files', 'web', 'chat', 'messages', 'phone'],
+    sentence: 'You are <em>working</em> until six.', says: 'Mail, documents and chat. News waits for the evening.', allows: ['Mail, Kosmos Write, Tracker, JetSki, Chat, Messages, Phone', 'Everyone reaches you, and mail comes as it is sent', 'News waits for the evening post'] },
+  out: { name: 'Out', color: '#387147', night: '#76b386', apps: ['maps', 'camera', 'music', 'phone', 'messages'],
+    sentence: 'You are <em>out</em>. The lake, at two.', says: 'Maps, the camera, music, and the people who matter.', allows: ['Maps, Camera, Music, Phone, Messages', 'Your circle reaches you; others wait', 'Mail and news wait for the post'] },
+  open: { name: 'Open', color: '#2f5fb3', night: '#7ea6ec', apps: Object.keys(APPS), lease: true, lock: 'Everything, for a while.', says: 'All of Kosmos, for as long as you say.',
+    allows: ['Every application', 'Everyone reaches you, and mail comes as it is sent', 'News still comes by post, in one list that ends'] },
+};
+const ORDER = Object.keys(MODES);
+const DAYMODES = [[0, 7, 'sleep'], [7, 8, 'essential'], [8, 9, 'driving'], [9, 12, 'focus'], [12, 13, 'out'], [13, 17, 'work'], [17, 18, 'driving'], [18, 22, 'family'], [22, 24, 'rest']];
+const ALWAYS = { sleep: [], rest: [], driving: ['phone'] };
+/* Kosmos's own looks, as user/themes has them. */
+const LOOKS = {
+  paper: { name: 'Paper' },
+  endeavour: { name: 'Endeavour', v: ['#f6f5f4', '#241f31', '#66656b', '#cdc7c2', '#ffffff', '#1c66c4', '#ffffff', '#c01620'], wall: 'kosmos-horizon' },
+  meadow: { name: 'Meadow', v: ['#f5f7f2', '#1c2a20', '#5b6a5f', '#cfd8cb', '#ffffff', '#2f7a48', '#ffffff', '#c8322a'], wall: 'kosmos-shards' },
+  aurora: { name: 'Aurora', dark: true, v: ['#10262a', '#e2f3f0', '#93b5af', '#2c4b4a', '#183439', '#5eead4', '#032b26', '#fda4af'], wall: 'kosmos-bands' },
+  starlight: { name: 'Starlight', dark: true, v: ['#191b31', '#ebe8f7', '#a29fc0', '#3a3d61', '#22253f', '#8a93ff', '#0d0f2a', '#ff9f97'], wall: 'kosmos-nebula' },
+};
+const WALLS = ['none', 'kosmos-bands', 'kosmos-horizon', 'kosmos-mosaic', 'kosmos-nebula', 'kosmos-orbit', 'kosmos-shards'];
+const wallUrl = w => `url("../assets/wallpapers/${w}.jpg")`;
+/* Published sizes in millimetres; the rest drawn by eye. */
+const DEVICES = {
+  s9: { name: 'Galaxy S9+', body: [73.8, 158.1], inch: 6.2, px: [1440, 2960], r: [34, 22], says: 'Rounded corners, and the cameras in the border.' },
+  p3a: { name: 'Pixel 3a', body: [70.1, 151.3], inch: 5.6, px: [1080, 2220], r: [30, 12], says: 'The narrowest screen here, with a border above and below.' },
+  p6a: { name: 'Pixel 6a', body: [71.8, 152.2], inch: 6.1, px: [1080, 2400], r: [30, 20], hole: true, says: 'The camera looks through a hole in the screen.' },
+  op6t: { name: 'OnePlus 6T', body: [74.8, 157.5], inch: 6.41, px: [1080, 2340], r: [36, 26], drop: true, says: 'A drop-shaped notch at the top, and the phone the analysis recommends first.' },
+};
+const FS = { '/Home': ['Captures', 'Documents', 'Downloads', 'Music', 'Photos', 'Trash', 'Reading list.txt'], '/Home/Captures': [], '/Home/Documents': ['Work', 'Chapter four.odt', 'Notes.txt', 'Shopping.txt'], '/Home/Documents/Work': ['Plan.txt'],
+  '/Home/Downloads': ['Ticket.txt'], '/Home/Music': ['First light.mp3', 'The long way.mp3', 'Harbour.mp3'], '/Home/Photos': ['bands.jpg', 'horizon.jpg', 'mosaic.jpg', 'nebula.jpg', 'orbit.jpg', 'shards.jpg'], '/Home/Trash': [] };
+const TEXT = { 'Reading list.txt': 'The river book\nTwo about bread\nThe one Leo lent me', 'Notes.txt': 'Ask Sofía about Saturday.\nBattery for the torch.', 'Shopping.txt': 'Bread\nLemons\nCoffee', 'Plan.txt': 'Draft by Friday.\nRead it once aloud.', 'Ticket.txt': 'One seat, by the window.\nLeaves at ten past two.' };
+const SONGS = [['First light', 'The Lanterns', 214, 'kosmos-horizon'], ['The long way', 'The Lanterns', 187, 'kosmos-orbit'], ['Harbour', 'Small Hours', 256, 'kosmos-bands'], ['Paper boats', 'Small Hours', 171, 'kosmos-shards']];
+const PAGES = {
+  'start': { title: 'Start', links: ['news.example', 'lake.example', 'bread.example', 'weather.example'] },
+  'news.example': { title: 'The Morning Paper', p: ['Five stories, and nothing after them.', 'The bridge opens on Monday. The library keeps its longer hours. The river is clean enough to swim in, for the first time in thirty years.', 'The market moves to the square, and the last tram is painted green.'], links: ['lake.example', 'weather.example'] },
+  'lake.example': { title: 'The lake, on foot', p: ['Take the path by the river. It is longer by four minutes and quieter by a good deal.', 'There is a bench at the far end, in the shade after two.'], links: ['weather.example'] },
+  'bread.example': { title: 'A plain loaf', p: ['Five hundred grams of flour, three hundred and fifty of water, ten of salt, two of yeast.', 'Mix it at night. Fold it in the morning. Bake it at noon, very hot, with the lid on.'], links: ['news.example'] },
+  'weather.example': { title: 'Weather', p: ['Sunny, nineteen degrees. A light wind from the south in the afternoon.'], links: ['lake.example'] },
+};
+
+const st = { mode: 'focus', back: 'focus', leaseStart: 0, leaseEnd: 0, appLease: {}, speed: 1, held: [], post: [], lit: new Set(['messages']), locked: true, code: '', asking: false, after: null,
+  look: 'paper', paper: nightly.matches ? 'dark' : 'light', icons: 'look', wall: 'none', bright: 1, vol: .6, wifi: true, bt: true, air: false, vpn: false, layout: 'es',
+  dev: 's9', side: false, open: [], cur: null, sheet: null, face: null, slips: [{ who: 'Ana', s: 'Lunch at one?', t: '9:38' }] };
+const data = {
+  threads: { Ana: [[0, 'Are you still writing?', '9:36'], [0, 'Lunch at one?', '9:38']], 'Tomás': [[0, 'Found the old photographs. Bringing them on Sunday.', '8:12']], 'Sofía': [[0, 'Can you pick me up at six?', 'Tuesday']], Leo: [[1, 'Football on Sunday?', 'Monday'], [0, 'If it does not rain.', 'Monday']] },
+  chat: { '#kosmos': [['mara', 'The new build starts in two seconds here.'], ['ivo', 'Mine too, on the old laptop.']], '#music': [['nel', 'Has anyone tried the new mixer?']], '#help': [['ivo', 'How do I find a setting quickly?'], ['mara', 'Type its name in Everything.']] },
+  mail: [{ from: 'Library', s: 'Your book is here', t: '8:50', b: 'The river book you asked for has come in. We keep it for you until Saturday.' }, { from: 'Marta Ruiz', s: 'Draft of the plan', t: 'Yesterday', b: 'Here is where I got to. The second part is thin; tell me what you would cut.', }, { from: 'Tomás', s: 'Photographs', t: 'Monday', b: 'I scanned the first twenty. The one by the harbour is the best of them.' }],
+  sent: [], doc: 'The lake was flat enough to hold the whole sky, and Ana had stopped talking for the first time since the car. Neither of them looked at a phone. Afterwards, nobody could say how long they had stayed.\n\nI want the next part to begin there',
+  song: 0, pos: 42, playing: false, photos: WALLS.slice(1).map((w, i) => ({ w, n: ['Bands', 'Horizon', 'Mosaic', 'Nebula', 'Orbit', 'Shards'][i] })), alarms: [['7:00', 'Weekdays', true], ['8:30', 'Weekend', false]],
+  sw: { on: false, t: 0, at: 0 }, term: 'Kosmos. Type help.\n', cwd: '/Home', hist: [], calls: [['Ana', 'Yesterday, 18:20'], ['Tomás', 'Monday, 9:05']], call: null, calc: { d: '0', a: null, op: null, fresh: true, line: '' },
+};
+
+/* ---- the clock: starts at 9:41, and can be quickened ------------------- */
+let base = Date.now(), virt = new Date().setHours(9, 41, 0, 0);
+const now = () => virt + (Date.now() - base) * st.speed;
+const hm = t => { const d = new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const ms = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const longDate = () => new Date(now()).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const hour = () => { const d = new Date(now()); return d.getHours() + d.getMinutes() / 60; };
+const segment = () => DAYMODES.find(s => hour() < s[1])[2];
+const nextPost = () => ({ 9: 'nine', 13: 'one o’clock', 18: 'six' })[[9, 13, 18].find(p => hour() < p) || 9];
+const online = () => st.wifi && !st.air;
+const log = s => { $('log').textContent = s; };
+const flash = (el, s, t) => { el.textContent = s; el.classList.add('open'); clearTimeout(el.timer); el.timer = setTimeout(() => el.classList.remove('open'), t); };
+const note = s => flash($('note'), s, 2800);
+
+/* ---- drawing ----------------------------------------------------------- */
+const M = () => MODES[st.mode];
+const isDark = () => LOOKS[st.look].v ? !!LOOKS[st.look].dark : st.paper === 'dark' || (st.paper === 'auto' && (hour() >= 20 || hour() < 7));
+const ink = m => isDark() || M().lamp ? MODES[m].night : MODES[m].color;
+const inMode = id => M().apps.includes(id) || (ALWAYS[st.mode] || ['phone', 'messages']).includes(id) || (st.appLease[id] || 0) > now();
+const picture = id => (st.icons === 'kosmos' || (st.icons === 'look' && st.look !== 'paper'))
+  ? `<span class="tile" style="background:none;box-shadow:none"><img src="../assets/icons/${APPS[id][3]}.png" srcset="../assets/icons/64x64/${APPS[id][3]}.png 2x" alt=""></span>`
+  : `<span class="tile" style="--hue:${APPS[id][2]}"><svg><use href="#i-${id}"/></svg></span>`;
+const row = (act, title, sub, more = '') => `<button class="row" data-a="${esc(act)}" ${more}><span class="grow"><b>${title}</b>${sub ? `<span class="s">${sub}</span>` : ''}</span></button>`;
+const toggle = (act, title, sub, on) => `<button class="row" role="switch" aria-checked="${!!on}" data-a="${esc(act)}"><span class="grow"><b>${title}</b>${sub ? `<span class="s">${sub}</span>` : ''}</span><span class="sw"></span></button>`;
+const slider = (id, label, v, val) => `<div class="slide"><span>${label}</span><div class="track" data-slide="${id}" role="slider" tabindex="0" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(v * 100)}"><i style="width:${v * 100}%"></i><u style="left:${v * 100}%"></u></div><span class="val">${val}</span></div>`;
+const wide = () => screen.classList.contains('wide');
+
+function paint() {
+  const L = LOOKS[st.look], s = screen.style, vars = ['--paper', '--pink', '--pdim', '--prule', '--pcard', '--m', '--onm', '--bad'];
+  screen.classList.toggle('kosmos', !!L.v); screen.classList.toggle('dark', isDark()); screen.classList.toggle('lamp', !L.v && !!M().lamp); screen.classList.toggle('grey', !!M().grey);
+  vars.forEach((v, i) => L.v ? s.setProperty(v, L.v[i]) : s.removeProperty(v));
+  if (!L.v) s.setProperty('--m', ink(st.mode));
+  $('wall').style.backgroundImage = st.wall === 'none' ? 'none' : wallUrl(st.wall); $('wall').style.display = st.wall === 'none' ? 'none' : '';
+  $('dimmer').style.opacity = (1 - st.bright) * .75; $('navmode').textContent = M().name; $('lease').style.display = M().lease ? 'block' : 'none';
+  drawPage(); drawStrip(); if (st.locked) drawLock();
+}
+function drawStrip() {
+  $('stime').textContent = hm(now());
+  $('sright').textContent = [st.vpn && online() ? 'VPN' : '', st.air ? 'Aeroplane' : st.wifi ? 'Wi-Fi' : 'No Wi-Fi', '82%'].filter(Boolean).join('  ');
+}
+const minutesLeft = () => Math.max(0, Math.ceil((st.leaseEnd - now()) / 60000));
+const sentence = () => M().lease ? `Everything, for <em>${minutesLeft()} ${minutesLeft() === 1 ? 'minute' : 'minutes'}</em>.` : M().sentence;
+function drawPage() {
+  const m = M(), head = `<div class="date">${longDate()}</div>`;
+  if (m.lamp) { $('page').innerHTML = `${head}<div class="lampclock clk">${hm(now())}</div><button class="lampline" data-a="allows">${m.lampline}</button>`; return; }
+  const thing = id => `<button class="thing" data-a="open:${id}" data-h="app:${id}">${picture(id)}<b class="${st.lit.has(id) ? 'new' : ''}">${name(id)}</b><span class="what">${esc(sub(id))}</span></button>`;
+  const things = m.people
+    ? CIRCLE.slice(0, 3).map(([n]) => `<button class="thing" data-a="write:${n}"><b>${n}</b><span class="what">Call or write</span></button>`).join('') + `<button class="thing" data-a="open:phone"><b>Everyone else</b><span class="what">Keypad</span></button>`
+    : m.apps.map(thing).join('');
+  $('page').innerHTML = `${head}<div class="clock clk">${hm(now())}</div><button class="sentence" data-a="allows" data-h="allows">${sentence()}</button>
+    <div class="right ${!m.people && m.apps.length > 4 ? 'index' : 'things'} scroll">${things}</div>
+    <div class="people">${st.mode === 'driving' ? 'Whoever writes is told you are driving.' : st.mode === 'essential' ? 'Essential until nine.' : '<i>Ana, Tomás, Sofía</i> and <i>Leo</i> can reach you.'}</div>
+    <div class="wait">${st.held.length ? `<button data-a="go:day" style="min-height:44px">${st.held.length === 1 ? 'Something waits' : 'A few things wait'} for ${nextPost()}</button>` : ''}</div>`;
+}
+function sub(id) {
+  if (id === 'music') return (data.playing ? 'Playing ' : '') + SONGS[data.song][0];
+  if (id === 'mail') return data.mail.some(m => m.fresh) ? 'New' : 'By post';
+  if (id === 'terminal') return data.cwd;
+  if (id === 'photos') return data.photos.length + ' pictures';
+  return APPS[id][1];
+}
+
+/* ---- sheets ------------------------------------------------------------ */
+const SHEETS = { people: drawPeople, day: drawDay, index: () => { $('index').innerHTML = ''; drawIndex(''); } };
+function openSheet(id) { closeSheets(); SHEETS[id](); st.sheet = id; $(id).classList.add('open'); layers();
+  log({ people: 'Your people.', day: 'The day: switches, modes and the post.', index: 'Everything. Type to find an application, a setting or a command.' }[id]); }
+function closeSheets() { for (const id in SHEETS) $(id).classList.remove('open'); $('ask').classList.remove('open'); st.sheet = null; hush(); closeUp(); layers(); }
+function closeUp() { $('allows').classList.remove('open'); $('scrim').classList.remove('open'); }
+/* What lies underneath takes no focus. */
+function layers() {
+  const over = !!st.sheet || $('ask').classList.contains('open');
+  $('page').inert = over || st.locked || !!st.cur; $('nav').inert = over || st.locked; $('apps').inert = over || st.locked;
+  for (const id of ['people', 'day', 'index', 'ask', 'allows', 'slip']) $(id).inert = st.locked;
+}
+function hush() { if (screen.contains(document.activeElement) && document.activeElement.matches('input,textarea')) document.activeElement.blur(); }
+function up(html) { $('allows').innerHTML = html; $('allows').classList.add('open'); $('scrim').classList.add('open'); }
+const menu = (title, items) => { hush(); up(`<h4>${title}</h4>${items.map(([t, a, s]) => row(a, t, s)).join('')}<button class="word" data-a="closeup">Cancel</button>`); };
+const closer = '<div class="toprow"><span></span><button class="word" data-a="close">Close</button></div>';
+function drawPeople() {
+  $('people').innerHTML = `${closer}<h4>People</h4><p class="small">Your circle reaches you in every mode. Rest and Driving take only their calls, and Sleep only a second one.</p><div class="scroll">${CIRCLE.map(([n, s]) => `<div class="row"><div><b>${n}</b><span class="s">${s}</span></div><button class="word" data-a="call:${n}">Call</button><button class="word" data-a="write:${n}">Write</button></div>`).join('')}</div>`;
+}
+function drawDay() {
+  const sws = [['wifi', 'Wi-Fi', st.wifi ? 'Home' : 'Off'], ['bt', 'Bluetooth', st.bt ? 'Headphones' : 'Off'], ['air', 'Aeroplane', st.air ? 'On' : 'Off'], ['vpn', 'VPN', st.vpn ? 'On' : 'Off'], ['dark', 'Dark', isDark() ? 'On' : 'Off'], ['side', 'On its side', st.side ? 'On' : 'Off']];
+  $('day').innerHTML = `${closer}<div class="scroll"><h4>${new Date(now()).toLocaleDateString('en-GB', { weekday: 'long' })}</h4>
+    <div class="switches" style="margin-top:12px">${sws.map(([k, n, s]) => `<button data-a="sw:${k}" aria-pressed="${k === 'dark' ? isDark() : !!st[k]}">${n}<span>${s}</span></button>`).join('')}</div>
+    ${slider('bright', 'Brightness', st.bright, Math.round(st.bright * 100))}${slider('vol', 'Sound', st.vol, Math.round(st.vol * 100))}
+    <h5>The modes today</h5><div class="ribbon">${DAYMODES.map(([a, b, m]) => `<div style="width:${(b - a) / .24}%;background:${ink(m)}"></div>`).join('')}<div class="now" style="left:${hour() / .24}%"></div></div>
+    <p class="small">${MODES[segment()].name} now by the plan, and it moves on by itself. Choosing a mode holds until the next one.</p>
+    <h5>The post</h5><p class="small">${st.held.length ? `${st.held.length} held, coming together at ${nextPost()}.` : `Nothing waits. The next post is at ${nextPost()}.`}</p>
+    ${st.held.length ? '<button class="quiet" data-a="deliver">Have it now</button>' : ''}
+    ${st.post.map(p => row(p.kind === 'mail' ? 'open:mail' : p.kind === 'news' ? 'news' : 'write:' + p.t, esc(p.t), esc(p.s))).join('')}
+    <div class="end">${st.post.length ? 'That is everything.' : 'Nothing has come yet today.'}</div></div>`;
+}
+
+/* ---- Everything -------------------------------------------------------- */
+/* 0: starts with it. 1: a word of the name does. 2: inside the name. 3: a declared word does. */
+function rank(n, words, q) {
+  n = n.toLowerCase(); const at = n.indexOf(q);
+  if (at === 0 || n.replace(/-/g, '').startsWith(q.replace(/-/g, ''))) return 0;
+  if (at > 0) return /[a-z0-9]/.test(n[at - 1]) ? 2 : 1;
+  return words.split(' ').some(w => w.startsWith(q)) ? 3 : -1;
+}
+const found = (list, q, words) => list.map((e, i) => ({ e, i, r: rank(e[0], e[words], q) })).filter(x => x.r >= 0).sort((a, b) => a.r - b.r || a.i - b.i);
+let best = null;
+function drawIndex(q) {
+  const el = $('index');
+  if (!el.firstChild) el.innerHTML = `${closer}<h4>Everything</h4><input class="field" id="find" inputmode="none" autocomplete="off" spellcheck="false" placeholder="Find" aria-label="Find applications, settings and commands"><div class="scroll" id="alist" style="flex:1"></div>`;
+  q = q.trim().toLowerCase();
+  const list = Object.keys(APPS).map(id => [name(id), APPS[id][4], id]).sort((a, b) => a[0].localeCompare(b[0]));
+  const appRow = (id, sel) => `<button class="row ${inMode(id) ? '' : 'out'} ${sel ? 'sel' : ''}" data-a="open:${id}" data-h="app:${id}">${picture(id)}<span class="grow"><b>${name(id)}</b><span class="s">${st.appLease[id] > now() ? 'For a few minutes' : inMode(id) ? 'In ' + M().name : 'Not in ' + M().name}</span></span></button>`;
+  let html = '';
+  if (!q) {
+    if (st.open.length) html += `<div class="letter">Open now</div>` + st.open.map(id => `<div class="row">${picture(id)}<button class="grow" data-a="open:${id}" style="min-height:44px"><b>${name(id)}</b></button><button class="word" data-a="quit:${id}">Close</button></div>`).join('');
+    let last = ''; for (const [n, , id] of list) { if (n[0] !== last) html += `<div class="letter">${last = n[0]}</div>`; html += appRow(id); }
+    best = null;
+  } else {
+    const a = found(list, q, 1), p = found(PLACES, q, 3), c = found(CMDS, q, 3), all = [...a, ...p, ...c], top = Math.min(...all.map(x => x.r));
+    const first = all.find(x => x.r === top), act = x => a.includes(x) ? 'open:' + x.e[2] : p.includes(x) ? `place:${x.e[2]}:${x.e[4]}` : 'cmd:' + x.e[4];
+    best = first ? act(first) : null;
+    const other = x => `<button class="row ${x === first ? 'sel' : ''}" data-a="${act(x)}">${picture(x.e[2])}<span class="grow"><b>${x.e[0]}</b><span class="s">${x.e[1]}</span></span></button>`;
+    if (a.length) html += `<div class="letter">Applications</div>` + a.map(x => appRow(x.e[2], x === first)).join('');
+    if (p.length) html += `<div class="letter">Inside applications</div>` + p.map(other).join('');
+    if (c.length) html += `<div class="letter">Commands</div>` + c.map(other).join('');
+    if (!all.length) html = `<div class="end">Nothing is called that.</div>`;
+  }
+  $('alist').innerHTML = html; $('alist').scrollTop = 0;
+}
+
+/* ---- modes ------------------------------------------------------------- */
+function setMode(m, minutes) {
+  if (MODES[m].lease && !minutes) return askOpen();
+  if (MODES[m].lease) { if (st.mode !== 'open') st.back = st.mode; st.leaseStart = now(); st.leaseEnd = now() + minutes * 60000; }
+  st.mode = m; closeSheets(); leaveStrangers(); paint();
+  log(`${MODES[m].name}. ${MODES[m].says}`);
+}
+/* An application the mode leaves out goes away; it stays open underneath. */
+function leaveStrangers() { if (st.cur && !inMode(st.cur)) { const n = name(st.cur); goHome(); note(`${n} is not part of ${M().name}. It is kept as you left it.`); } }
+function askPage(html) { hush(); $('ask').innerHTML = `<div class="mid scroll">${html}<button class="word" data-a="close" style="margin-top:12px">Not now</button></div>`; $('ask').classList.add('open'); layers(); }
+const askOpen = () => { closeSheets(); askPage(`<h4>Everything, for <em>how long</em>?</h4><p class="small">All of Kosmos opens, and ${MODES[st.mode === 'open' ? st.back : st.mode].name} comes back when the time is over.</p>${[5, 15, 30].map(n => `<button class="opt" data-a="lease:${n}">${n} minutes</button>`).join('')}`); };
+const askApp = (id, view) => { st.want = [id, view]; askPage(`<h4><em>${name(id)}</em> is not part of ${M().name}.</h4><p class="small">Open it for a while. The rest of the phone stays in ${M().name}.</p>${[5, 15].map(n => `<button class="opt" data-a="applease:${n}">${n} minutes</button>`).join('')}`); };
+function showModes() { closeSheets(); askPage(`<h4>The modes</h4><p class="small">What the phone shows, and what it lets through. It holds until the day's next one.</p>${ORDER.map(m => `<button class="row mrow ${m === st.mode ? 'now' : ''}" style="--c:${ink(m)}" data-a="mode:${m}"><span class="grow"><b>${MODES[m].name}</b><span class="s">${MODES[m].says}</span></span></button>`).join('')}`); }
+const showAllows = () => up(`<h4>${M().name} <em>lets through</em></h4><ul>${M().allows.map(a => `<li>${a}</li>`).join('')}</ul><div class="btns"><button class="quiet" data-a="place:prefs:mode/${st.mode}">Change it</button><button class="quiet" data-a="closeup">Close</button></div>`);
+function drawDial(sel) {
+  const h = screen.clientHeight, step = Math.min(46, (h - 130) / ORDER.length);
+  $('dial').innerHTML = `<div class="veil"></div><div class="words" style="inset:0">${ORDER.map((m, i) => `<div class="w ${m === sel ? 'sel' : ''}" style="--c:${ink(m)};bottom:${92 + i * step}px">${MODES[m].name}</div>`).join('')}</div><div class="says">${sel ? MODES[sel].says : 'Slide up to a mode, and let go.'}</div>`;
+  return y => { const i = Math.round((h - y - 104) / step); return i < 0 ? null : ORDER[Math.min(i, ORDER.length - 1)]; };
+}
+
+/* ---- what arrives ------------------------------------------------------ */
+function arrive(kind) {
+  if (!online() && kind !== 'call') return log('The radios are off, so nothing arrives. It would come when they are on again.');
+  const [p] = kind === 'call' ? CIRCLE[1] : CIRCLE[0], text = 'Are you nearly done?';
+  if (kind === 'circle' || kind === 'call') {
+    if (st.air) return log('Aeroplane mode: no calls.');
+    const hold = why => { st.held.push({ kind: 'msg', t: p, s: kind === 'call' ? 'Called at ' + hm(now()) : text }); if (kind !== 'call') addText(p, 0, text); log(why); paint(); };
+    if (st.mode === 'sleep') {
+      if (kind === 'call' && now() - (st.lastCall || 0) < 180000) { st.lastCall = 0; log(`${p} called twice within three minutes, so Sleep lets it ring.`); return slip(p, 'is calling again', 'call'); }
+      if (kind === 'call') st.lastCall = now();
+      return hold(kind === 'call' ? `${p} called. Sleep held it; a second call within three minutes rings.` : `${p} wrote. It waits for morning.`);
+    }
+    if (st.mode === 'rest' && kind !== 'call') return hold(`${p} wrote. Rest lets only calls through.`);
+    if (st.mode === 'driving' && kind !== 'call') { addText(p, 1, 'Driving. I will answer when I stop.'); return hold(`${p} wrote, and was told you are driving.`); }
+    if (kind !== 'call') addText(p, 0, text);
+    st.lit.add('messages'); log(`${p} is in your circle: straight through, in ${M().name}.`); paint(); return slip(p, kind === 'call' ? 'is calling' : text, kind);
+  }
+  const it = kind === 'mail' ? { kind, t: 'Northwind Outfitters', s: 'Your order has been sent' } : { kind, t: 'The Morning Paper', s: 'Five stories, and nothing after them' };
+  if (kind === 'mail' && (st.mode === 'work' || st.mode === 'open')) { bringMail(it); log(`Mail comes as it is sent in ${M().name}.`); paint(); return slip(it.t, it.s, 'mail'); }
+  st.held.push(it); log(`${it.t}: held for the post at ${nextPost()}. No sound, and one quiet line on the page.`); paint();
+}
+const bringMail = it => { data.mail.unshift({ from: it.t, s: it.s, t: hm(now()), b: 'It left this morning and arrives on Thursday.', fresh: true }); st.lit.add('mail'); if (st.cur === 'mail') draw('mail'); };
+function deliver() {
+  if (!st.held.length) return log('The post had nothing to bring.');
+  st.held.filter(h => h.kind === 'mail').forEach(bringMail);
+  st.post = st.held.concat(st.post).slice(0, 12); st.held = []; note('The post has come. It is in the day.'); log('Delivered together, as one list that ends.'); paint(); if (st.sheet === 'day') drawDay();
+}
+function slip(who, text, kind) {
+  if (st.locked) { st.slips.unshift({ who, s: text, t: hm(now()), kind }); st.slips.length = Math.min(3, st.slips.length); drawLock(); return; }
+  const s = $('slip'); s.innerHTML = `<b>${esc(who)}</b><span>${esc(text)}</span>`; s.dataset.a = kind === 'call' ? 'answer:' + who : kind === 'mail' ? 'open:mail' : 'write:' + who;
+  s.classList.add('open'); clearTimeout(slip.t); slip.t = setTimeout(() => s.classList.remove('open'), kind === 'call' ? 9000 : 5000);
+}
+function addText(who, me, text) { data.threads[who].push([me, text, hm(now())]); if (st.cur === 'messages') draw('messages', true); }
+
+/* ---- applications: open, close, back ----------------------------------- */
+const run = {};
+function openApp(id, view) {
+  if (st.locked) { st.after = () => openApp(id, view); return askCode(); }
+  if (!inMode(id)) return askApp(id, view);
+  closeSheets(); $('slip').classList.remove('open'); st.lit.delete(id);
+  if (!run[id]) {
+    const el = document.createElement('section'); el.className = 'app grain'; el.setAttribute('aria-label', name(id)); $('apps').append(el);
+    run[id] = { el, stack: ['root'] }; st.open.push(id);
+  }
+  if (view && view !== 'root') run[id].stack = ['root', ...parents(id, view), view]; else if (view) run[id].stack = ['root'];
+  if (id === 'files' && !view && run[id].stack.length === 1) run[id].stack = ['root', '/Home'];
+  draw(id); show(id); log(`${name(id)}. Up from the bottom, or Home, to leave it.`);
+}
+const parents = (id, v) => id === 'prefs' && v.startsWith('mode/') ? ['modes'] : id === 'files' ? v.split('/').slice(1, -1).map((_, i, a) => '/' + a.slice(0, i + 1).join('/')) : [];
+function show(id, from) {
+  const was = st.cur; st.cur = id;
+  for (const k in run) { const e = run[k].el; e.classList.toggle('open', k === id); e.classList.remove('shrink'); e.inert = k !== id; e.style.zIndex = k === id ? 16 : 15; }
+  if (from && !still.matches) {
+    run[id].el.animate([{ transform: `translateX(${from * 100}%)` }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+    if (was) run[was].el.animate([{ transform: 'none', visibility: 'visible' }, { transform: `translateX(${-from * 100}%)`, visibility: 'visible' }], { duration: 260, easing: 'ease-out' });
+  }
+  layers();
+}
+function goHome() {
+  hush(); closeSheets(); if (!st.cur) return; const e = run[st.cur].el; st.cur = null;
+  e.style.transform = ''; e.style.borderRadius = ''; e.classList.remove('drag', 'open'); e.classList.add('shrink'); e.inert = true; setTimeout(() => e.classList.remove('shrink'), 330); layers(); drawPage();
+}
+function quit(id) {
+  if (st.cur === id) goHome(); if (run[id]) { run[id].el.remove(); delete run[id]; } st.open = st.open.filter(o => o !== id);
+  if (id === 'music') { data.playing = false; drawPage(); }
+}
+function neighbour(step) {
+  const list = st.open.filter(inMode); if (!list.length) return note('No application is open.');
+  const i = st.cur ? list.indexOf(st.cur) + step : step > 0 ? 0 : list.length - 1;
+  if (i < 0 || i >= list.length) return note(step > 0 ? 'That is the last one open.' : 'That is the first one open.');
+  hush(); draw(list[i]); show(list[i], step); log(name(list[i]));
+}
+const push = v => { hush(); run[st.cur].stack.push(v); draw(st.cur); };
+function back() {
+  if (st.locked) { st.asking = false; return drawLock(); }
+  if ($('allows').classList.contains('open')) return closeUp();
+  if (st.sheet || $('ask').classList.contains('open')) return closeSheets();
+  if (!st.cur) return openSheet('people');
+  const s = run[st.cur].stack; hush(); if (s.length > 1) { s.pop(); draw(st.cur); } else goHome();
+}
+/* One application drawn: its page, or on a wide screen its list and its page. */
+function draw(id, toEnd) {
+  const a = run[id]; if (!a) return;
+  const d = BODY[id], v = a.stack.at(-1), two = wide() && SPLIT.has(id), old = a.el.querySelector('.content.main')?.scrollTop, same = a.last === v, left = two ? d('root', a) : null;
+  const p = two && a.stack.length === 1 ? { title: name(id), html: '<div class="end">Choose something on the left.</div>' } : d(v, a), words = [...(left && left !== p ? left.words || [] : []), ...(p.words || [])];
+  const part = (q, main) => q.full ? `<div class="fill" style="flex:1;min-height:0;min-width:0">${q.html}</div>` : `<div class="content scroll ${main ? 'main' : ''}">${q.html}</div>`;
+  a.el.innerHTML = `<div class="head">${a.stack.length > (two ? 2 : 1) ? '<button class="word" data-a="back">Back</button>' : ''}<button class="word" data-a="home">Home</button><span class="sp"></span>${words.map(([t, x]) => `<button class="word" data-a="${esc(x)}">${t}</button>`).join('')}</div>
+    ${p.title ? `<div class="title">${esc(p.title)}</div>` : ''}${two ? `<div class="split">${part(left)}${part(p, true)}</div>` : part(p, true)}${p.foot || ''}`;
+  const c = a.el.querySelector('.content.main'); if (c) c.scrollTop = p.end || toEnd ? 1e6 : same ? old || 0 : 0; a.last = v; a.el.querySelector('.term')?.scrollTo(0, 1e6);
+  if (p.then) p.then(a.el);
+}
+const SPLIT = new Set(['messages', 'mail', 'chat', 'prefs', 'files', 'music']);
+const entry = (id, ph, act, label = 'Send') => `<div class="compose"><input class="field" id="${id}" data-enter="${act}" inputmode="none" autocomplete="off" placeholder="${ph}" aria-label="${ph}"><button class="word" data-a="${act}">${label}</button></div>`;
+const items = l => l.length === 1 ? '1 item' : l.length + ' items';
+const kindOf = f => /\.txt$/.test(f) ? 'Text' : /\.mp3$/.test(f) ? 'Sound' : /\.jpg$/.test(f) ? 'Picture' : /\.odt$/.test(f) ? 'Document' : 'File';
+const BODY = {
+  phone: v => {
+    if (v === 'call' && data.call) return { title: data.call.who, html: `<p id="calltime">0:00</p><div class="btns"><button class="quiet" data-a="mute" aria-pressed="${data.call.mute}">Mute</button><button class="quiet" data-a="loud" aria-pressed="${data.call.loud}">Speaker</button></div><button class="go" data-a="hang" style="background:var(--bad)!important">End call</button>` };
+    if (v === 'recent') return { title: 'Recent', html: data.calls.map(([n, t]) => row('call:' + n, esc(n), t)).join('') };
+    return { title: data.dial || 'Phone', words: [['Recent', 'push:recent']], html: `<div class="pad">${[...'123456789*0#'].map(k => `<button data-a="dial:${k}">${k}</button>`).join('')}</div><div class="btns" style="justify-content:center"><button class="go" data-a="call:${esc(data.dial || '')}">Call</button><button class="quiet" data-a="dial:del">Delete</button></div>` };
+  },
+  messages: v => v === 'root' ? { title: 'Messages', html: Object.entries(data.threads).map(([n, l]) => row('conv:' + n, n, esc(l.at(-1)[1]))).join('') + '<div class="end">That is everyone.</div>' }
+    : { title: v, end: true, words: [['Call', 'call:' + v]], html: data.threads[v].map(([me, t, at]) => `<div class="bubble ${me ? 'me' : ''}"><small>${at}</small>${esc(t)}</div>`).join(''), foot: entry('say', 'Write to ' + v, 'send') },
+  write: () => ({ title: 'Chapter four', html: `<textarea class="doc" id="doc" inputmode="none" spellcheck="false" aria-label="Chapter four">${esc(data.doc)}</textarea>`, foot: `<div class="compose small" id="words">${wordsIn()}</div>` }),
+  music: v => {
+    const s = SONGS[data.song];
+    if (v === 'root') return { title: 'Music', html: SONGS.map((x, i) => row('song:' + i, x[0], `${x[1]}, ${ms(x[2])}`)).join('') };
+    return { title: '', html: `<div class="player"><div class="cover" style="background-image:${esc(wallUrl(s[3]))}"></div><div><div class="track-name">${s[0]}</div><p class="small">${s[1]}. Through ${st.bt && !st.air ? 'the headphones' : 'the speaker'}.</p>${slider('seek', ms(data.pos), data.pos / s[2], ms(s[2]))}
+      <div class="transport"><button class="quiet" data-a="skip:-1">Previous</button><button class="go" data-a="play">${data.playing ? 'Pause' : 'Play'}</button><button class="quiet" data-a="skip:1">Next</button></div></div></div>` };
+  },
+  maps: () => ({ title: 'To the lake', full: true, html: `<div class="zoom mapv" data-zoom="map"><svg viewBox="0 0 300 360" preserveAspectRatio="xMidYMid slice"><path d="M210 40 Q300 30 300 110 T230 110 Q180 90 210 40z" fill="#7fb3c4" opacity=".6"/><path d="M-10 290Q80 230 150 250T310 200" stroke="#7fb3c4" stroke-width="14" fill="none" opacity=".6"/><path d="M40-10L90 400M200-10Q170 200 260 400M-10 120L310 160M-10 210L310 330" stroke="var(--prule)" stroke-width="7" fill="none"/><path d="M80 320Q120 210 165 180T215 100" stroke="var(--m)" stroke-width="3.5" fill="none" stroke-dasharray="1 7" stroke-linecap="round"/><circle cx="80" cy="320" r="6" fill="var(--pink)"/><circle cx="215" cy="100" r="7" fill="var(--m)"/><text x="232" y="75" font-size="11" fill="var(--pink)">The lake</text></svg></div>
+    <div class="tools"><button class="quiet" data-a="zoom:out">Smaller</button><button class="quiet" data-a="zoom:in">Larger</button></div><p class="small" style="padding:0 24px">Twenty-four minutes on foot, by the river.</p>`, then: zoomStart }),
+  camera: () => ({ title: 'Camera', full: true, html: `<div class="zoom" data-zoom="cam"><img src="../assets/wallpapers/kosmos-horizon.jpg" alt="What the camera sees: a horizon" style="object-fit:cover"></div><div class="tools"><button class="go" data-a="shoot">Take the picture</button><button class="quiet" data-a="open:photos">Pictures</button></div>`, then: zoomStart }),
+  mail: v => {
+    if (v === 'compose') { const r = data.reply; return { title: r ? 'Reply' : 'New message', words: [['Send', 'mailsend']], html: `<div class="fill"><input class="field" id="mto" inputmode="none" autocomplete="off" placeholder="To" aria-label="To" value="${esc(r ? r.from : '')}"><input class="field" id="msub" inputmode="none" autocomplete="off" placeholder="Subject" aria-label="Subject" value="${esc(r ? 'Re: ' + r.s : '')}"><textarea class="doc" id="mbody" inputmode="none" placeholder="Write here" aria-label="Message" style="padding-top:12px"></textarea></div>` }; }
+    if (v === 'sent') return { title: 'Sent', html: data.sent.map(m => row('note:Sent to ' + m.from, esc(m.s || 'No subject'), 'To ' + esc(m.from))).join('') || '<div class="end">Nothing sent yet.</div>' };
+    if (v !== 'root') { const m = data.mail[+v]; return { title: m.s, words: [['Reply', 'reply:' + v]], html: `<p class="small">${esc(m.from)}, ${m.t}</p><div class="article"><p>${esc(m.b)}</p></div>` }; }
+    return { title: 'Inbox', words: [['Sent', 'push:sent'], ['Write', 'compose']], html: data.mail.map((m, i) => `<button class="row" data-a="read:${i}"><span class="grow"><b class="${m.fresh ? 'new' : ''}">${esc(m.from)}</b><span class="s">${esc(m.s)}</span></span><span class="t">${m.t}</span></button>`).join('') + `<div class="end">${st.held.some(h => h.kind === 'mail') ? `More waits for ${nextPost()}.` : 'That is everything.'}</div>` };
+  },
+  web: v => {
+    const url = v === 'root' ? 'start' : v, p = PAGES[url], text = !online() ? '<div class="article"><h6>No network</h6><p>Wi-Fi is off. Turn it on in the day, from the top.</p></div>'
+      : !p ? `<div class="article"><h6>Not found</h6><p>There is no page at ${esc(url)} in this drawing.</p></div>` : `<div class="article"><h6>${p.title}</h6>${(p.p || []).map(x => `<p>${x}</p>`).join('')}</div>`;
+    return { title: '', html: `<input class="field" id="addr" data-enter="visit" inputmode="none" autocomplete="off" spellcheck="false" aria-label="Address" placeholder="Address" value="${url === 'start' ? '' : esc(url)}">${text}${online() && p ? p.links.map(l => `<button class="link" style="display:block" data-a="link:${l}">${PAGES[l].title}</button>`).join('') + '<div class="end">The page ends here.</div>' : ''}` };
+  },
+  files: v => {
+    if (v === 'root') return { title: 'Tracker', html: '<div class="letter">Places</div>' + ['', '/Documents', '/Downloads', '/Music', '/Photos', '/Captures', '/Trash'].map(p => row('folder:/Home' + p, p.slice(1) || 'Home', `${items(FS['/Home' + p])}`)).join('') };
+    if (v.startsWith('text:')) { const n = v.slice(5); return { title: n, html: `<div class="article"><p style="white-space:pre-wrap">${esc(TEXT[n] || 'Empty.')}</p></div>` }; }
+    return { title: v.split('/').pop(), words: [['New folder', 'mkdir']], html: `<p class="small">${v}</p>` + FS[v].map(f => { const k = FS[v + '/' + f] ? 'Folder' : kindOf(f); return `<div class="row"><span class="tile" style="--hue:${k === 'Folder' ? '#8a6d1f' : '#5b5f66'}"><svg><use href="#i-${k === 'Folder' ? 'folder' : 'doc'}"/></svg></span><button class="grow" style="min-height:44px" data-a="file:${esc(f)}" data-h="file:${esc(f)}"><b>${esc(f)}</b><span class="s">${k === 'Folder' ? items(FS[v + '/' + f]) : k}</span></button><button class="word" style="text-align:center" data-a="filemenu:${esc(f)}" aria-label="More for ${esc(f)}">⋮</button></div>`; }).join('') + (FS[v].length ? '' : '<div class="end">Nothing here.</div>') };
+  },
+  photos: v => v === 'root' ? { title: 'Photo Viewer', html: `<div class="grid3">${data.photos.map((p, i) => `<button class="pic" style="background-image:${esc(wallUrl(p.w))}" data-a="photo:${i}" aria-label="${p.n}"></button>`).join('')}</div>` }
+    : { title: data.photos[+v].n, full: true, words: [['Wallpaper', 'aswall:' + data.photos[+v].w]], html: `<div class="zoom" data-zoom="photo"><img src="../assets/wallpapers/${data.photos[+v].w}.jpg" alt="${data.photos[+v].n}" draggable="false"></div><div class="tools"><button class="quiet" data-a="step:-1">Previous</button><button class="quiet" data-a="zoom:out" aria-label="Smaller">−</button><button class="quiet" data-a="zoom:in" aria-label="Larger">+</button><button class="quiet" data-a="step:1">Next</button></div>`, then: zoomStart },
+  clock: v => v === 'stopwatch' ? { title: 'Stopwatch', html: `<div class="clock" id="swt" style="font-size:64px">0.0</div><div class="btns"><button class="go" data-a="swgo">${data.sw.on ? 'Stop' : 'Start'}</button><button class="quiet" data-a="swzero">Reset</button></div>` }
+    : { title: 'Clock', words: [['Stopwatch', 'push:stopwatch']], html: `<div class="clock clk" style="font-size:64px">${hm(now())}</div><h5>Alarms</h5>${data.alarms.map(([t, d, on], i) => toggle('alarm:' + i, t, d, on)).join('')}` },
+  terminal: () => ({ title: '', full: true, html: `<div class="term scroll">${esc(data.term)}</div><div class="promptline"><label for="cmd" id="prompt">kosmos&gt;</label><input class="field" id="cmd" data-enter="run" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Command"></div>` }),
+  calc: () => ({ title: '', html: `<div class="calc"><div class="disp"><small>${data.calc.line}</small><span>${data.calc.d}</span></div><div class="keys">${[['C', 'C'], ['±', 'n'], ['%', '%'], ['÷', '/', 'op'], 7, 8, 9, ['×', '*', 'op'], 4, 5, 6, ['−', '-', 'op'], 1, 2, 3, ['+', '+', 'op'], ['0', '0', 'two'], ['.', '.'], ['=', '=', 'eq']].map(k => Array.isArray(k) ? k : [k, k]).map(([t, k, c]) => `<button class="${c || ''}" data-a="calc:${k}">${t}</button>`).join('')}</div></div>` }),
+  chat: v => v === 'root' ? { title: 'Chat', html: Object.entries(data.chat).map(([n, l]) => row('conv:' + n, n, esc(`${l.at(-1)[0]}: ${l.at(-1)[1]}`))).join('') }
+    : { title: v, end: true, html: data.chat[v].map(([w, t]) => `<p style="margin:8px 0;overflow-wrap:anywhere"><b style="font-weight:600;color:var(--m)">${w}</b> ${esc(t)}</p>`).join(''), foot: entry('say', 'Write in ' + v, 'send') },
+  prefs: v => {
+    const pages = [['appearance', 'Appearance', LOOKS[st.look].name], ['wallpaper', 'Wallpaper', st.wall === 'none' ? 'None' : 'A picture'], ['display', 'Display', 'Brightness'], ['sound', 'Sound', 'Volume'], ['modes', 'Modes', 'What each one opens'], ['keyboard', 'Keyboard', st.layout === 'es' ? 'Latin American' : 'US English'], ['network', 'Network', online() ? 'Wi-Fi on' : 'Off'], ['lock', 'Lock', 'Passcode'], ['about', 'About this phone', DEVICES[st.dev].name]];
+    const pick = (act, items, cur) => `<div class="btns">${items.map(([k, n]) => `<button class="quiet" data-a="${act}:${k}" aria-pressed="${k === cur}">${n}</button>`).join('')}</div>`;
+    if (v.startsWith('mode/')) { const m = v.slice(5); return { title: MODES[m].name, html: `<p class="small">${MODES[m].says}</p>` + (m === 'open' ? '<p>Open always has everything.</p>' : Object.keys(APPS).map(id => toggle(`modeapp:${m}:${id}`, name(id), '', MODES[m].apps.includes(id))).join('')) }; }
+    return { title: v === 'root' ? 'Preferences' : pages.find(p => p[0] === v)[1], html: {
+      root: () => pages.map(([k, n, s]) => row('pref:' + k, n, s)).join(''),
+      appearance: () => `<h5>Look</h5>${pick('look', Object.entries(LOOKS).map(([k, l]) => [k, l.name]), st.look)}${st.look === 'paper' ? `<h5>Paper</h5>${pick('paper', [['light', 'Light'], ['dark', 'Dark'], ['auto', 'With the day']], st.paper)}` : ''}<h5>Icons</h5>${pick('icons', [['look', 'As the look has them'], ['line', 'Lines'], ['kosmos', 'Kosmos’s own']], st.icons)}`,
+      wallpaper: () => `<p class="small">A picture lies faintly under the page, so the words stay readable.</p><div class="grid3">${WALLS.map(w => `<div><button class="pic ${w === 'none' ? 'none' : ''}" ${w === 'none' ? '' : `style="background-image:${esc(wallUrl(w))}"`} data-a="wall:${w}" aria-pressed="${st.wall === w}" aria-label="${w === 'none' ? 'None' : w.slice(7)}"></button><span>${w === 'none' ? 'None' : w[7].toUpperCase() + w.slice(8)}</span></div>`).join('')}</div>`,
+      display: () => slider('bright', 'Brightness', st.bright, Math.round(st.bright * 100)) + toggle('sw:side', 'On its side', 'The screen lies wide', st.side),
+      sound: () => slider('vol', 'Sound', st.vol, Math.round(st.vol * 100)),
+      modes: () => ORDER.map(m => row('pref:mode/' + m, MODES[m].name, MODES[m].says)).join(''),
+      keyboard: () => `<h5>Layout</h5>${pick('layout', [['es', 'Latin American'], ['us', 'US English']], st.layout)}<input class="field" inputmode="none" autocomplete="off" placeholder="Try it here" aria-label="Try the keyboard">`,
+      network: () => toggle('sw:wifi', 'Wi-Fi', st.wifi ? 'Joined to Home' : 'Off', st.wifi) + toggle('sw:bt', 'Bluetooth', st.bt ? 'Headphones' : 'Off', st.bt) + toggle('sw:vpn', 'VPN', '', st.vpn) + toggle('sw:air', 'Aeroplane mode', 'Every radio off', st.air),
+      lock: () => '<p>The passcode in this drawing is 1234.</p><button class="quiet" data-a="cmd:lock">Lock now</button>',
+      about: () => { const d = DEVICES[st.dev]; return `<p>Kosmos, drawn on a ${d.name}.</p><p class="small">${d.inch} inches, ${d.px[0]} by ${d.px[1]}. Nothing here is built.</p>`; },
+    }[v]() };
+  },
+};
+const wordsIn = () => `${data.doc.trim().split(/\s+/).filter(Boolean).length} words. Saved as you type.`;
+
+/* ---- pinch, pan and swipe inside a picture ----------------------------- */
+const Z = { s: 1, x: 0, y: 0 };
+function zoomStart() { Object.assign(Z, { s: 1, x: 0, y: 0 }); zoomPut(); }
+const zoomEl = () => st.cur && run[st.cur].el.querySelector('.zoom');
+function zoomPut() {
+  const e = zoomEl(); if (!e) return; const w = e.clientWidth, h = e.clientHeight;
+  Z.x = Math.min(0, Math.max(w - w * Z.s, Z.x)); Z.y = Math.min(0, Math.max(h - h * Z.s, Z.y)); e.firstElementChild.style.transform = `translate(${Z.x}px,${Z.y}px) scale(${Z.s})`;
+}
+function zoomTo(s, cx, cy) { s = Math.min(5, Math.max(1, s)); Z.x = cx - (cx - Z.x) * s / Z.s; Z.y = cy - (cy - Z.y) * s / Z.s; Z.s = s; zoomPut(); }
+const zoomBy = k => { const e = zoomEl(); zoomTo(Z.s * k, e.clientWidth / 2, e.clientHeight / 2); };
+function photoStep(n) {
+  const s = run.photos.stack, i = +s.at(-1) + n; if (i < 0 || i >= data.photos.length) return note(n > 0 ? 'That is the last one.' : 'That is the first one.');
+  s[s.length - 1] = String(i); draw('photos'); if (!still.matches) zoomEl().animate([{ transform: `translateX(${n * 60}%)`, opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' });
+}
+
+/* ---- the lock ---------------------------------------------------------- */
+function drawLock() {
+  const dots = [0, 1, 2, 3].map(i => `<i class="${i < st.code.length ? 'on' : ''}"></i>`).join('');
+  $('lock').innerHTML = st.asking
+    ? `<div class="toprow"><button class="word" data-a="lockback" style="text-align:left">Back</button></div><div class="code"><div><div>Passcode</div><div class="dots" id="dots">${dots}</div></div><div class="pad">${'123456789'.split('').map(n => `<button data-a="code:${n}">${n}</button>`).join('')}<span></span><button data-a="code:0">0</button><button data-a="code:del" style="font-size:15px" aria-label="Delete">Delete</button></div></div>`
+    : `<div class="date">${longDate()}</div><div class="clock clk">${hm(now())}</div><div class="sentence">${M().lock || M().sentence}</div>${st.slips.map((s, i) => `<button class="lockslip" data-a="lockslip:${i}"><b style="font-weight:600">${esc(s.who)}</b> <span class="small">${s.t}</span><br>${esc(s.s)}</button>`).join('')}<button class="word unlock" data-a="askcode">Swipe up, or tap to unlock</button>`;
+}
+function askCode() { st.asking = true; st.code = ''; drawLock(); }
+function lock() { hush(); closeSheets(); st.locked = true; st.asking = false; st.code = ''; st.after = null; drawLock(); $('lock').classList.remove('gone'); $('lock').inert = false; layers(); log('Locked. The passcode is 1234.'); }
+function unlock() { st.locked = false; st.asking = false; st.slips = []; $('lock').classList.add('gone'); $('lock').inert = true; layers(); const f = st.after; st.after = null; drawPage(); log('Unlocked. The page shows what the mode is for.'); if (f) f(); }
+function codeKey(k) {
+  if (k === 'del') st.code = st.code.slice(0, -1); else if (st.code.length < 4) st.code += k;
+  drawLock(); if (st.code.length < 4) return;
+  if (st.code === '1234') return setTimeout(unlock, 120);
+  st.code = ''; $('dots').classList.add('shake'); log('That is not the passcode. It is 1234 here.'); setTimeout(() => st.locked && drawLock(), 350);
+}
+
+/* ---- the keyboard ------------------------------------------------------ */
+const LETTERS = { es: ['qwertyuiop', 'asdfghjklñ', 'zxcvbnm'], us: ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'] }, SIGNS = ['1234567890', '@#$&*()\'"', '-+=/;:!?'];
+const ALT = { a: 'áàäâã', e: 'éèëê', i: 'íìï', o: 'óòöôõ', u: 'úùüû', n: 'ñ', c: 'ç', '?': '¿', '!': '¡', $: '€£', '-': '–—', '/': '\\|' };
+const kb = { shift: false, signs: false, field: null, held: null };
+function drawKb() {
+  const rows = kb.signs ? SIGNS : LETTERS[st.layout], cap = c => kb.shift && !kb.signs ? c.toUpperCase() : c;
+  const k = (key, label, cls = '') => `<button class="k1 ${cls}" tabindex="-1" data-k="${esc(key)}" aria-label="${{ shift: 'Shift', del: 'Delete', ' ': 'Space', signs: 'Signs', enter: 'Return' }[key] || esc(label)}">${label}</button>`, ks = r => [...r].map(c => k(cap(c), esc(cap(c)))).join('');
+  $('kb').innerHTML = `<div class="kbr">${ks(rows[0])}</div><div class="kbr">${ks(rows[1])}</div><div class="kbr">${k('shift', '⇧', 'w' + (kb.shift ? ' on' : ''))}${ks(rows[2])}${k('del', '⌫', 'w')}</div>
+    <div class="kbr">${k('signs', kb.signs ? 'abc' : '?123', 'w')}${k(',', ',')}${k(' ', st.layout === 'es' ? 'Español' : 'English', 'sp')}${k('.', '.')}${k('enter', '↵', 'w')}${k('hide', 'Hide', 'w')}</div>`;
+}
+const sentenceStart = f => f.matches('.doc,#say') && /(^|[.!?]\s+|\n)$/.test(f.value.slice(0, f.selectionStart));
+function kbShow(f) { kb.field = f; kb.signs = false; kb.shift = sentenceStart(f); drawKb(); screen.classList.add('kbup'); screen.style.setProperty('--kb', $('kb').offsetHeight + 'px'); requestAnimationFrame(() => { const c = f.closest('.app')?.querySelector('.content.main'); if (c && c.querySelector('.bubble')) c.scrollTop = 1e6; run[st.cur]?.el.querySelector('.term')?.scrollTo(0, 1e6); }); }
+function kbHide() { kb.field = null; screen.classList.remove('kbup'); }
+function put(text, over = 0) {
+  const f = kb.field; if (!f) return; let a = f.selectionStart, b = f.selectionEnd; if (over && a === b) a = Math.max(0, a - over);
+  f.setRangeText(text, a, b, 'end'); f.dispatchEvent(new Event('input', { bubbles: true })); if (f.tagName === 'INPUT') f.scrollLeft = 1e6;
+}
+function kbKey(k) {
+  const f = kb.field; if (!f) return;
+  if (k === 'shift') { kb.shift = !kb.shift; return drawKb(); }
+  if (k === 'signs') { kb.signs = !kb.signs; return drawKb(); }
+  if (k === 'hide') return f.blur();
+  if (k === 'enter') { if (f.tagName === 'TEXTAREA') put('\n'); else return enter(f); } else if (k === 'del') put('', 1); else put(k);
+  const s = k === 'del' ? kb.shift : sentenceStart(f); if (s !== kb.shift) { kb.shift = s; kb.late = true; }
+}
+function enter(f) {
+  if (f.id === 'find') { if (best) act(best); return; }
+  if (f.dataset.enter) return act(f.dataset.enter);
+  const all = [...f.closest('.app,.sheet,.allows').querySelectorAll('input,textarea')], n = all[all.indexOf(f) + 1]; n ? n.focus() : f.blur();
+}
+$('kb').addEventListener('pointerdown', e => {
+  e.preventDefault(); const b = e.target.closest('[data-k]'); if (!b) return; e.stopPropagation();
+  const k = b.dataset.k, alts = ALT[k.toLowerCase()]; b.classList.add('down'); kbKey(k);
+  const h = kb.held = { id: e.pointerId, b, pick: null }; if (k === 'del') h.rep = setTimeout(() => { h.rep = setInterval(() => put('', 1), 70); }, 420);
+  if (alts) h.t = setTimeout(() => {
+    const box = document.createElement('div'); box.className = 'alts'; box.innerHTML = [...alts].map(c => `<span>${esc(k === k.toLowerCase() ? c : c.toUpperCase())}</span>`).join(''); $('kb').append(box);
+    const x = b.offsetLeft + b.offsetWidth / 2 - 19; box.style.left = Math.max(4, Math.min(x, $('kb').clientWidth - box.offsetWidth - 4)) + 'px'; box.style.bottom = $('kb').clientHeight - b.offsetTop + 6 + 'px'; h.box = box; pickAlt(h, e.clientX);
+  }, 380);
+});
+const pickAlt = (h, x) => { const s = [...h.box.children]; let i = s.findIndex(c => x < c.getBoundingClientRect().right); if (i < 0) i = s.length - 1; s.forEach((c, j) => c.classList.toggle('on', j === i)); h.pick = s[i].textContent; };
+addEventListener('pointermove', e => { if (kb.held?.box && kb.held.id === e.pointerId) pickAlt(kb.held, e.clientX); });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => { const h = kb.held; if (!h || h.id !== e.pointerId) return; clearTimeout(h.t); clearTimeout(h.rep); clearInterval(h.rep); h.b.classList.remove('down'); if (h.box) { put(h.pick, 1); h.box.remove(); } if (kb.late) { kb.late = false; drawKb(); } kb.held = null; });
+/* A tap on a button keeps the field, so the keyboard does not leave and move the button away. */
+screen.addEventListener('mousedown', e => { if (kb.field && !e.target.closest('input,textarea')) e.preventDefault(); });
+screen.addEventListener('focusin', e => { if (e.target.matches('input,textarea')) kbShow(e.target); });
+screen.addEventListener('focusout', e => { if (e.target.matches('input,textarea')) setTimeout(() => { if (!screen.contains(document.activeElement) || !document.activeElement.matches('input,textarea')) kbHide(); }, 0); });
+screen.addEventListener('input', e => {
+  if (e.target.id === 'find') drawIndex(e.target.value);
+  if (e.target.id === 'doc') { data.doc = e.target.value; $('words').textContent = wordsIn(); }
+});
+
+/* ---- the terminal and the calculator ------------------------------------ */
+function shell(line) {
+  const [c, ...w] = line.trim().split(/\s+/), arg = w.join(' '), at = p => !p ? data.cwd : p === '..' ? data.cwd.replace(/\/[^/]+$/, '') || '/Home' : p[0] === '/' ? p : data.cwd + '/' + p;
+  if (!c) return '';
+  if (c === '=') { const s = arg.replace(/\s/g, ''); return /^[-+*/().\d]+$/.test(s) ? String(sum(s)) : 'Only numbers and + - * / ( ) here.'; }
+  return ({ help: () => 'ls  cd  pwd  cat  echo  date  = 7 / 2  mode NAME  open NAME  clear', pwd: () => data.cwd, echo: () => arg, date: () => `${longDate()}, ${hm(now())}`,
+    ls: () => FS[at(arg)] ? FS[at(arg)].join('\n') : `ls: no folder ${arg}`,
+    cd: () => { const p = arg ? at(arg) : '/Home'; if (!FS[p]) return `cd: no folder ${arg}`; data.cwd = p; return ''; },
+    cat: () => { const f = at(arg).split('/').pop(); return FS[at(arg).replace(/\/[^/]+$/, '')]?.includes(f) && TEXT[f] !== undefined ? TEXT[f] : `cat: cannot read ${arg}`; },
+    mode: () => { const m = arg.toLowerCase(); if (!MODES[m]) return ORDER.join('  '); setTimeout(() => setMode(m), 500); return MODES[m].says; },
+    open: () => { const id = Object.keys(APPS).find(i => name(i).toLowerCase().includes(arg.toLowerCase())); if (!arg || !id) return 'open: which application?'; setTimeout(() => openApp(id), 300); return ''; },
+    clear: () => { data.term = ''; return null; } }[c] || (() => `${c}: not found. Type help.`))();
+}
+/* A sum by hand: numbers, the four signs and brackets. */
+function sum(s) {
+  let i = 0; const atom = () => { if (s[i] === '-') { i++; return -atom(); } if (s[i] === '(') { i++; const v = add(); if (s[i++] !== ')') throw 0; return v; } const m = /^\d*\.?\d+/.exec(s.slice(i)); if (!m) throw 0; i += m[0].length; return +m[0]; };
+  const mul = () => { let v = atom(); while (s[i] === '*' || s[i] === '/') { const o = s[i++], r = atom(); v = o === '*' ? v * r : v / r; } return v; }, add = () => { let v = mul(); while (s[i] === '+' || s[i] === '-') { const o = s[i++], r = mul(); v = o === '+' ? v + r : v - r; } return v; };
+  try { const v = add(); return i < s.length ? 'That sum is not finished.' : tidy(v); } catch { return 'That sum is not finished.'; }
+}
+const tidy = v => Number.isFinite(v) ? String(+v.toPrecision(10)) : 'Cannot divide by zero';
+function calcKey(k) {
+  const c = data.calc, bad = !Number.isFinite(+c.d); if (k === 'C' || bad) Object.assign(c, { d: '0', a: null, op: null, fresh: true, line: '' });
+  if (/^\d$/.test(k)) { c.d = c.fresh || c.d === '0' ? k : (c.d + k).slice(0, 12); c.fresh = false; } else if (k === '.') { if (c.fresh) c.d = '0.'; else if (!c.d.includes('.')) c.d += '.'; c.fresh = false; }
+  else if (k === 'n') c.d = tidy(-c.d); else if (k === '%') c.d = tidy(c.d / 100); else if (k === 'del') { c.d = c.fresh ? '0' : c.d.slice(0, -1) || '0'; }
+  else if ('+-*/='.includes(k)) {
+    const sign = { '+': '+', '-': '−', '*': '×', '/': '÷' };
+    if (c.op && !c.fresh) { const b = +c.d, r = { '+': c.a + b, '-': c.a - b, '*': c.a * b, '/': c.a / b }[c.op]; c.line = `${tidy(c.a)} ${sign[c.op]} ${tidy(b)}`; c.d = tidy(r); }
+    if (k === '=') c.op = null; else { c.a = +c.d; c.op = k; c.line = `${c.d} ${sign[k]}`; } c.fresh = true;
+  }
+  draw('calc');
+}
+
+/* ---- what a tap does ---------------------------------------------------- */
+const seg = () => st.cur && run[st.cur].stack.at(-1);
+const redraw = () => { paint(); if (st.cur) draw(st.cur); if (st.sheet === 'day') { const y = $('day').querySelector('.scroll').scrollTop; drawDay(); $('day').querySelector('.scroll').scrollTop = y; } };
+function changeFolder(f) { const at = seg(); f(FS[at], at); FS[at].sort((a, b) => !FS[at + '/' + a] - !FS[at + '/' + b] || a.localeCompare(b)); closeUp(); draw('files'); }
+function moveTree(from, to) { for (const k of Object.keys(FS)) if (k === from || k.startsWith(from + '/')) { FS[to + k.slice(from.length)] = FS[k]; delete FS[k]; } }
+const freeName = (at, f) => { let n = f, i = 2; while (FS[at].includes(n)) n = f.replace(/(\.\w+)?$/, ` ${i++}$1`); return n; };
+const ACT = {
+  open: openApp, place: (id, v) => openApp(id, v), push, back, home: goHome, close: closeSheets, closeup: closeUp, quit: id => { quit(id); drawIndex($('find').value); }, allows: showAllows, deliver, note,
+  go: s => s === 'modes' ? showModes() : openSheet(s === 'everything' ? 'index' : s), mode: m => { closeSheets(); setMode(m); }, lease: n => setMode('open', +n),
+  applease: n => { const [id, v] = st.want; st.appLease[id] = now() + n * 60000; closeSheets(); openApp(id, v); log(`${name(id)} for ${n} minutes. ${M().name} goes on around it.`); },
+  news: () => openApp('web', 'news.example'), cmd: c => { if (c === 'lock') lock(); else if (c === 'turn') { closeSheets(); turn(); } else openApp('mail', 'compose'); },
+  sw: k => { if (k === 'dark') { if (st.look !== 'paper') st.look = isDark() ? 'endeavour' : 'aurora'; else st.paper = isDark() ? 'light' : 'dark'; } else if (k === 'side') return turn(); else st[k] = !st[k]; redraw(); },
+  look: l => { st.look = l; if (LOOKS[l].wall) st.wall = LOOKS[l].wall; else st.wall = 'none'; redraw(); log(`${LOOKS[l].name}. The whole phone changes at once.`); }, paper: p => { st.paper = p; redraw(); }, icons: i => { st.icons = i; redraw(); }, wall: w => { st.wall = w; redraw(); log('The wallpaper is behind the page. Go home to see it.'); },
+  aswall: w => { st.wall = w; paint(); note('It is the wallpaper now.'); }, layout: l => { st.layout = l; redraw(); }, pref: p => { const s = run.prefs.stack; if (wide() && !p.startsWith('mode/')) s.length = 1; s.push(p); draw('prefs'); },
+  modeapp: (m, id) => { const a = MODES[m].apps, i = a.indexOf(id); if (i < 0) a.push(id); else a.splice(i, 1); redraw(); },
+  conv: who => { const s = run[st.cur].stack; s.length = 1; s.push(who); draw(st.cur); }, write: who => openApp('messages', who),
+  send: () => {
+    const f = run[st.cur].el.querySelector('#say'), t = f.value.trim(), id = st.cur, who = seg(); if (!t) return;
+    if (!online()) return note('There is no network. It is still in the field.');
+    if (id === 'chat') data.chat[who].push(['you', t]); else data.threads[who].push([1, t, hm(now())]);
+    draw(id, true); run[id].el.querySelector('#say').focus();
+    setTimeout(() => { if (!run[id]) return; id === 'chat' ? data.chat[who].push(['mara', 'Noted. I will try it tonight.']) : data.threads[who].push([0, 'Good. See you then.', hm(now())]);
+      if (st.cur === id && !st.locked) { const old = run[id].el.querySelector('#say'), v = old?.value, on = old === document.activeElement; draw(id, true); const n = run[id].el.querySelector('#say'); if (n && v) n.value = v; if (n && on) n.focus(); } else if (id === 'messages') slip(who, 'Good. See you then.', 'circle'); }, 1500);
+  },
+  dial: k => { data.dial = k === 'del' ? (data.dial || '').slice(0, -1) : ((data.dial || '') + k).slice(0, 14); draw('phone'); },
+  call: who => { if (!who) return note('Dial a number first.'); if (st.air) return note('Aeroplane mode is on.'); data.call = { who, at: Date.now(), mute: false, loud: false }; data.calls.unshift([who, 'Today, ' + hm(now())]); openApp('phone', 'call'); }, answer: who => ACT.call(who),
+  mute: () => { data.call.mute = !data.call.mute; draw('phone'); }, loud: () => { data.call.loud = !data.call.loud; draw('phone'); }, hang: () => { const c = data.call; data.call = null; data.dial = ''; run.phone.stack = ['root']; draw('phone'); note(`${ms((Date.now() - c.at) / 1000)} with ${c.who}.`); },
+  song: i => { data.song = +i; data.pos = 0; data.playing = true; run.music.stack = ['root', 'player']; draw('music'); }, play: () => { data.playing = !data.playing; draw('music'); }, skip: n => { data.song = (data.song + +n + SONGS.length) % SONGS.length; data.pos = 0; draw('music'); },
+  read: i => { data.mail[i].fresh = false; const s = run.mail.stack; s.length = 1; push(i); }, compose: () => { data.reply = null; push('compose'); }, reply: i => { data.reply = data.mail[i]; push('compose'); },
+  mailsend: () => { const el = run.mail.el, v = i => el.querySelector(i).value.trim(); if (!v('#mto')) return note('Who is it for?'); if (!online()) return note('There is no network, so it was not sent.'); data.sent.unshift({ from: v('#mto'), s: v('#msub'), b: v('#mbody') }); hush(); run.mail.stack = ['root']; draw('mail'); note(`Sent to ${data.sent[0].from}.`); },
+  visit: () => { const u = run.web.el.querySelector('#addr').value.trim().toLowerCase().replace(/^https?:\/\//, ''); if (u) push(u); }, link: push,
+  folder: p => { const s = run.files.stack; s.length = 1; s.push(p); draw('files'); },
+  file: f => { const at = seg(), p = at + '/' + f, k = FS[p] ? 'Folder' : kindOf(f); if (k === 'Folder') return push(p); if (k === 'Text' || k === 'File') return push('text:' + f); if (k === 'Document') return openApp('write');
+    if (k === 'Sound') { data.song = Math.max(0, SONGS.findIndex(s => f.startsWith(s[0]))); data.pos = 0; data.playing = true; return openApp('music', 'player'); } const i = data.photos.findIndex(x => f.toLowerCase().startsWith(x.n.toLowerCase())); openApp('photos', String(Math.max(0, i))); },
+  filemenu: f => menu(esc(f), seg() === '/Home/Trash' ? [['Put back', 'untrash:' + f, 'Into Home']] : f === 'Trash' && seg() === '/Home' ? [['Open', 'file:' + f]] : [['Open', 'file:' + f], ['Rename', 'rename:' + f], ['Info', 'info:' + f], ['Move to Trash', 'trash:' + f]]),
+  info: f => { closeUp(); note(`${f}. ${FS[seg() + '/' + f] ? 'A folder' : kindOf(f)}, in ${seg()}.`); },
+  trash: f => changeFolder((l, at) => { const n = freeName('/Home/Trash', f); l.splice(l.indexOf(f), 1); moveTree(at + '/' + f, '/Home/Trash/' + n); FS['/Home/Trash'].push(n); note('It is in the Trash.'); }), untrash: f => changeFolder((l, at) => { const n = freeName('/Home', f); l.splice(l.indexOf(f), 1); moveTree(at + '/' + f, '/Home/' + n); FS['/Home'].push(n); note('It is back, in Home.'); }),
+  rename: f => { data.renaming = f; up(`<h4>Rename</h4><input class="field" id="newname" data-enter="renamed" inputmode="none" autocomplete="off" aria-label="Name" value="${esc(f)}"><div class="btns"><button class="go" data-a="renamed">Rename</button><button class="quiet" data-a="closeup">Cancel</button></div>`); $('newname').focus(); },
+  renamed: () => { const n = $('newname').value.trim().replace(/\//g, ''), f = data.renaming; if (!n || n === f) return hush(), closeUp(); if (FS[seg()].includes(n)) return note('That name is taken.'); hush(); if (TEXT[f] !== undefined) TEXT[n] = TEXT[f]; changeFolder((l, at) => { l[l.indexOf(f)] = n; moveTree(at + '/' + f, at + '/' + n); }); },
+  mkdir: () => changeFolder((l, at) => { const n = freeName(at, 'New folder'); l.push(n); FS[at + '/' + n] = []; }),
+  photo: push, step: n => photoStep(+n), zoom: d => zoomBy(d === 'in' ? 1.5 : 1 / 1.5), shoot: () => { const n = data.photos.filter(p => p.n.startsWith('Picture')).length + 1; data.photos.push({ w: 'kosmos-horizon', n: 'Picture ' + n }); FS['/Home/Photos'].push(`Picture ${n}.jpg`); if (!still.matches) zoomEl().animate([{ opacity: 0 }, { opacity: 1 }], 220); note('Taken. It is in Photo Viewer.'); },
+  alarm: i => { data.alarms[i][2] = !data.alarms[i][2]; draw('clock'); }, swgo: () => { const s = data.sw; if (s.on) s.t += Date.now() - s.at; else s.at = Date.now(); s.on = !s.on; draw('clock'); tickFast(); }, swzero: () => { data.sw = { on: false, t: 0, at: 0 }; draw('clock'); tickFast(); },
+  run: () => { const f = run.terminal.el.querySelector('#cmd'), l = f.value, r = shell(l); if (l.trim()) data.hist.push(l); if (r !== null) data.term += `kosmos> ${l}\n${r ? r + '\n' : ''}`; draw('terminal'); run.terminal.el.querySelector('#cmd').focus(); }, calc: calcKey,
+  askcode: askCode, lockback: () => { st.asking = false; st.after = null; drawLock(); }, code: codeKey, lockslip: i => { const s = st.slips[i]; st.after = () => s.kind === 'call' ? ACT.call(s.who) : s.kind === 'mail' ? openApp('mail') : openApp('messages', s.who); askCode(); },
+};
+function act(s) { const [k, ...a] = s.split(':'); const own = ['file', 'filemenu', 'info', 'trash', 'untrash', 'rename', 'push', 'note', 'link'].includes(k) ? [a.join(':')] : a;
+  if (['place', 'open', 'write', 'file', 'answer'].includes(k)) closeUp(); if (k !== 'slip') $('slip').classList.remove('open'); ACT[k](...own); }
+const HOLD = { app: id => menu(name(id), [['Open', 'open:' + id], ...(run[id] ? [['Close it', 'quitnow:' + id]] : []), ...(st.mode === 'open' ? [] : [[M().apps.includes(id) ? `Take out of ${M().name}` : `Add to ${M().name}`, `modeapp2:${id}`]])]), file: f => ACT.filemenu(f), allows: showAllows };
+ACT.quitnow = id => { quit(id); closeUp(); if (st.sheet === 'index') drawIndex(''); }; ACT.modeapp2 = id => { ACT.modeapp(st.mode, id); closeUp(); if (st.sheet === 'index') drawIndex(''); };
+
+/* ---- fingers ------------------------------------------------------------ */
+let g = null, ended = { at: -1e9, moved: false }, lastTap = 0; const fingers = new Map();
+/* Where on the screen, and how much larger a unit is drawn. */
+const at = e => { const r = screen.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top, r.width, r.height]; };
+screen.addEventListener('pointerdown', e => {
+  if (e.button) return; const [x, y, W, H] = at(e), t = e.target, sl = t.closest('.track'), z = t.closest('.zoom');
+  if (sl) { g = { k: 'slide', el: sl, id: e.pointerId }; slideTo(sl, e); return; }
+  const low = y > H - 26 || !!t.closest('.nav'), zone = st.locked ? 'lock' : low ? 'low' : y < 34 ? 'top' : x < 18 ? 'left' : x > W - 18 ? 'right' : z ? 'zoom' : 'in';
+  if (zone === 'zoom') { const r = z.getBoundingClientRect(); fingers.set(e.pointerId, [e.clientX - r.left, e.clientY - r.top]); }
+  if (g && g.k === 'zoom' && zone === 'zoom') return;
+  const h = t.closest('[data-h]'), sc = t.closest('.scroll'); g = { k: zone, id: e.pointerId, x, y, W, H, h, sc: e.pointerType === 'mouse' && !t.matches('input,textarea') ? sc : null, top: sc?.scrollTop, app: st.cur && !st.sheet && !$('ask').classList.contains('open') ? run[st.cur].el : null, t: e.timeStamp };
+  if (h && !low) g.timer = setTimeout(() => { if (g && !g.moved) { g.moved = g.held = true; const [k, ...a] = h.dataset.h.split(':'); HOLD[k](a.join(':')); } }, 480);
+});
+addEventListener('pointermove', e => {
+  if (!g) return;
+  if (g.k === 'zoom' && fingers.has(e.pointerId)) return pinch(e);
+  if (g.id !== e.pointerId) return; if (g.k === 'slide') return slideTo(g.el, e);
+  const [x, y] = at(e), dx = x - g.x, dy = y - g.y, ax = Math.abs(dx), ay = Math.abs(dy);
+  if (ax + ay > 9 && !g.moved) { g.moved = true; clearTimeout(g.timer); } if (!g.moved || g.done || g.held) return;
+  if (g.k === 'low') {
+    if (g.pick) { const m = g.pick(y); if (m !== g.sel) { g.sel = m; drawDial(m); } return; }
+    if (ax > 44 && ax > ay * 1.3) { settle(); g.done = true; closeSheets(); return neighbour(dx < 0 ? 1 : -1); }
+    if (g.app && dy < 0) { const p = Math.min(1, -dy / g.H); g.app.classList.add('drag'); g.app.style.transform = `translate(${dx * .5}px,${dy * .55}px) scale(${1 - p * .5})`; g.app.style.borderRadius = '20px'; }
+    if (dy < -36 && Math.hypot(x - (g.hx ?? -99), y - (g.hy ?? -99)) > 7) { g.hx = x; g.hy = y; clearTimeout(g.hold); g.hold = setTimeout(() => { if (!g) return; settle(); hush(); closeSheets(); g.pick = drawDial(null); $('dial').classList.add('open'); g.sel = null; }, 330); }
+  } else if (g.k === 'lock') { if (dy < -50 && !st.asking) { g.done = true; askCode(); } }
+  else if (g.k === 'top') { if (dy > 40) { g.done = true; openSheet('day'); } }
+  else if (g.k === 'left') { if (dx > 44 && ax > ay) { g.done = true; back(); } }
+  else if (g.k === 'right') { if (dx < -44 && ax > ay) { g.done = true; openSheet('index'); } }
+  else if (ax > 60 && ax > ay * 1.6 && ((st.sheet === 'people' && dx < 0) || (st.sheet === 'index' && dx > 0))) { g.done = true; closeSheets(); }
+  else if (g.sc) g.sc.scrollTop = g.top - dy;
+});
+const settle = () => { if (g?.app) { g.app.classList.remove('drag'); g.app.style.transform = ''; g.app.style.borderRadius = ''; } };
+function finish(e) {
+  const was = fingers.delete(e.pointerId); if (!g) return;
+  if (g.k === 'zoom' && was) { if (fingers.size) { g.two = true; g.last = null; return; } const w = g; ended = { at: e.timeStamp, moved: true }; g = null; zoomEnd(w, e); return; }
+  if (g.id !== e.pointerId) return; const w = g; clearTimeout(w.timer); clearTimeout(w.hold); ended = { at: e.timeStamp, moved: !!w.moved };
+  if (w.k === 'slide') { ended.moved = true; g = null; return; }
+  if (w.k === 'low' && w.moved && !w.done) {
+    if (w.pick) { $('dial').classList.remove('open'); if (w.sel && e.type === 'pointerup') setMode(w.sel); }
+    else if (e.type === 'pointerup' && w.y - at(e)[1] > 44) goHome(); else settle();
+  }
+  g = null;
+}
+addEventListener('pointerup', finish); addEventListener('pointercancel', finish);
+screen.addEventListener('click', e => {
+  if (e.detail && ended.moved && e.timeStamp - ended.at < 120) { e.stopPropagation(); e.preventDefault(); return; }
+  if (e.target.closest('#scrim')) return closeUp();
+  const n = e.target.closest('[data-go]'); if (n) return ACT.go(n.dataset.go); const b = e.target.closest('[data-a]'); if (b) act(b.dataset.a);
+}, true);
+screen.addEventListener('contextmenu', e => { e.preventDefault(); const h = e.target.closest('[data-h]'); if (h && e.pointerType !== 'touch') { const [k, ...a] = h.dataset.h.split(':'); HOLD[k](a.join(':')); } });
+screen.addEventListener('dragstart', e => e.preventDefault());
+screen.addEventListener('wheel', e => { const z = e.target.closest('.zoom'); if (!z) return; e.preventDefault(); const r = z.getBoundingClientRect(); zoomTo(Z.s * Math.exp(-e.deltaY / 300), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+function pinch(e) {
+  const r = zoomEl()?.getBoundingClientRect(); if (!r) return; const old = fingers.get(e.pointerId), p = [e.clientX - r.left, e.clientY - r.top];
+  if (fingers.size === 1) { g.dx = (g.dx || 0) + p[0] - old[0]; g.dy = (g.dy || 0) + p[1] - old[1]; if (Math.abs(g.dx) + Math.abs(g.dy) > 9) g.moved = true; if (Z.s > 1) { Z.x += p[0] - old[0]; Z.y += p[1] - old[1]; zoomPut(); } fingers.set(e.pointerId, p); return; }
+  fingers.set(e.pointerId, p); const [a, b] = [...fingers.values()], far = Math.hypot(a[0] - b[0], a[1] - b[1]), cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2; g.two = g.moved = true;
+  if (g.last) { Z.x += cx - g.last[1]; Z.y += cy - g.last[2]; zoomTo(Z.s * far / g.last[0], cx, cy); } g.last = [far, cx, cy];
+}
+function zoomEnd(w, e) {
+  if (!zoomEl()) return;
+  if (!w.two && Z.s === 1 && st.cur === 'photos' && Math.abs(w.dx || 0) > 50) return photoStep(w.dx < 0 ? 1 : -1);
+  if (!w.moved) { if (e.timeStamp - lastTap < 320) { const r = zoomEl().getBoundingClientRect(); Z.s > 1 ? zoomStart() : zoomTo(2.5, e.clientX - r.left, e.clientY - r.top); lastTap = 0; } else lastTap = e.timeStamp; }
+}
+function slideTo(el, e) { const r = el.getBoundingClientRect(); slideSet(el, (e.clientX - r.left) / r.width); }
+function slideSet(el, v) {
+  const k = el.dataset.slide; v = Math.min(1, Math.max(0, v)); if (k === 'bright') { st.bright = v = Math.max(.05, v); $('dimmer').style.opacity = (1 - v) * .75; } else if (k === 'vol') st.vol = v; else data.pos = v * SONGS[data.song][2];
+  el.children[0].style.width = el.children[1].style.left = v * 100 + '%'; el.setAttribute('aria-valuenow', Math.round(v * 100)); if (k === 'seek') el.previousElementSibling.textContent = ms(data.pos); else el.nextElementSibling.textContent = Math.round(v * 100);
+}
+
+/* ---- keys on a real keyboard -------------------------------------------- */
+addEventListener('keydown', e => {
+  const t = e.target; if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (t.matches?.('input,textarea')) {
+    if (e.key === 'Escape') t.blur(); if (e.key === 'Enter' && t.tagName === 'INPUT') { e.preventDefault(); enter(t); }
+    if (t.id === 'cmd' && e.key === 'ArrowUp' && data.hist.length) { e.preventDefault(); t.value = data.hist.at(-1); } return;
+  }
+  if (t.dataset?.slide && /Arrow(Left|Right)/.test(e.key)) { e.preventDefault(); return slideSet(t, +t.getAttribute('aria-valuenow') / 100 + (e.key === 'ArrowRight' ? .05 : -.05)); }
+  if (st.locked) { if (/^\d$/.test(e.key)) { if (!st.asking) askCode(); return codeKey(e.key); } if (e.key === 'Backspace' && st.asking) return codeKey('del'); if (e.key === 'ArrowUp') { e.preventDefault(); return askCode(); } if (e.key === 'Escape') return back(); return; }
+  if (st.cur === 'calc' && !st.sheet) { const k = e.key === 'Enter' && !t.closest('.screen button') ? '=' : e.key === 'Backspace' ? 'del' : e.key; if (/^[\d.+\-*/=%]$|^del$/.test(k)) { e.preventDefault(); return calcKey(k); } }
+  const k = e.key.toLowerCase(), f = { h: goHome, m: showModes, p: () => openSheet('people'), d: () => openSheet('day'), a: () => { openSheet('index'); setTimeout(() => $('find').focus(), 60); }, b: back, escape: back, l: lock, arrowleft: () => seg() !== undefined && st.cur === 'photos' && seg() !== 'root' ? photoStep(-1) : neighbour(-1), arrowright: () => st.cur === 'photos' && seg() !== 'root' ? photoStep(1) : neighbour(1) }[k];
+  if (f) { e.preventDefault(); f(); }
+});
+
+/* ---- the phone itself --------------------------------------------------- */
+const MM = 5.2, small = matchMedia('(max-width: 560px), (max-height: 500px)');
+const sizeOf = d => { const mm = d.inch * 25.4 / Math.hypot(...d.px); return d.px.map(p => p * mm); };
+function layout() {
+  const d = DEVICES[st.dev], fill = small.matches; let [w, h] = sizeOf(d).map(v => Math.round(v * MM)), [bw, bh] = d.body.map(v => Math.round(v * MM));
+  if (fill) { w = bw = innerWidth; h = bh = innerHeight; } else if (st.side) { [w, h] = [h, w]; [bw, bh] = [bh, bw]; }
+  phone.classList.toggle('side', st.side); phone.style.cssText = `width:${bw}px;height:${bh}px;border-radius:${d.r[0]}px`;
+  screen.style.width = w + 'px'; screen.style.height = h + 'px'; screen.style.borderRadius = d.r[1] + 'px'; screen.classList.toggle('wide', w > h);
+  const c = $('cam'), wideNow = w > h; c.style.cssText = 'display:none'; let cut = 0;
+  if (!fill && (d.hole || d.drop)) { const s = d.hole ? [22, 22, 12, '50%'] : [34, 24, 0, '0 0 17px 17px']; cut = wideNow ? 26 : 0;
+    c.style.cssText = wideNow ? `left:${s[2]}px;top:50%;width:${s[1]}px;height:${s[0]}px;margin-top:${-s[0] / 2}px;border-radius:${d.hole ? '50%' : '0 17px 17px 0'}` : `top:${s[2]}px;left:50%;width:${s[0]}px;height:${s[1]}px;margin-left:${-s[0] / 2}px;border-radius:${s[3]}`; }
+  screen.style.setProperty('--cut', cut + 'px');
+  $('devsays').textContent = `${d.name}: ${d.body[1]} by ${d.body[0]} mm, ${d.inch} inches. ${d.says}`;
+  document.querySelectorAll('[data-dev]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dev === st.dev)); $('turn').textContent = st.side ? 'Stand it up' : 'Turn it on its side'; $('turn').setAttribute('aria-pressed', st.side);
+  hush(); paint(); if (st.cur) draw(st.cur); if (st.locked) drawLock();
+}
+function turn() { if (small.matches) return note('Turn the phone in your hand.'); st.side = !st.side; layout(); if (st.sheet === 'day') drawDay(); log(st.side ? 'On its side: a list and its page show together.' : 'Standing up: one page at a time.'); }
+$('devices').innerHTML = Object.entries(DEVICES).map(([k, d]) => `<button data-dev="${k}">${d.name}</button>`).join('');
+$('devices').onclick = e => { const b = e.target.closest('[data-dev]'); if (b) { st.dev = b.dataset.dev; layout(); } };
+$('turn').onclick = turn; $('lockit').onclick = $('kpower').onclick = () => st.locked ? log('It is locked. Swipe up, and the passcode is 1234.') : lock();
+const loud = d => () => { st.vol = Math.min(1, Math.max(0, st.vol + d)); flash($('osd'), 'Sound ' + Math.round(st.vol * 100), 1200); if (st.sheet === 'day') drawDay(); }; $('kup').onclick = loud(.1); $('kdown').onclick = loud(-.1);
+document.querySelectorAll('[data-sim]').forEach(b => { b.onclick = () => {
+  const k = b.dataset.sim;
+  if (k === 'post') deliver();
+  else if (k === 'fast') { virt = now(); base = Date.now(); st.speed = st.speed === 1 ? 60 : 1; b.setAttribute('aria-pressed', st.speed > 1); log(st.speed > 1 ? 'An hour a minute. The modes and the post follow the clock.' : 'The clock keeps time again.'); }
+  else if (k === 'face') { if (st.face) { const m = st.face; st.face = null; b.textContent = 'Lay it face down'; st.mode = m; closeSheets(); paint(); log(`Picked up. ${M().name} again.`); } else { st.face = st.mode === 'open' ? st.back : st.mode; b.textContent = 'Pick it up'; st.mode = 'rest'; closeSheets(); leaveStrangers(); paint(); log('Face down is Rest, for as long as it lies there.'); } }
+  else arrive(k); }; });
+$('devtable').innerHTML = '<tr><th>Phone</th><th>Body, mm</th><th>Screen</th><th>Pixels</th><th>Drawn here</th></tr>' + Object.values(DEVICES).map(d => `<tr><td>${d.name}</td><td>${d.body[1]} × ${d.body[0]}</td><td>${d.inch} inches</td><td>${d.px[1]} × ${d.px[0]}</td><td>${sizeOf(d).map(v => Math.round(v * MM)).reverse().join(' × ')}</td></tr>`).join('');
+
+/* ---- time passing ------------------------------------------------------- */
+let wasSeg = segment(), wasHour = hour(), wasMinute = '';
+function tickFast() { const s = data.sw, e = $('swt'); if (!e) return; e.textContent = ((s.t + (s.on ? Date.now() - s.at : 0)) / 1000).toFixed(1); if (s.on) requestAnimationFrame(tickFast); }
+setInterval(() => {
+  const t = hm(now()); if (t !== wasMinute) { wasMinute = t; screen.querySelectorAll('.clk').forEach(c => { c.textContent = t; }); drawStrip(); if (M().lease) screen.querySelectorAll('.page .sentence').forEach(s => { s.innerHTML = sentence(); }); }
+  if (M().lease) { $('leasebar').style.width = Math.max(0, 100 * (st.leaseEnd - now()) / (st.leaseEnd - st.leaseStart)) + '%'; if (now() >= st.leaseEnd) { const b = st.back; setMode(b); note(`Open is over. ${MODES[b].name} is back.`); } }
+  else if (st.cur && !inMode(st.cur)) leaveStrangers();
+  const h = hour(); if ([9, 13, 18].some(p => wasHour < p && h >= p)) deliver(); wasHour = h;
+  const s = segment(); if (s !== wasSeg) { wasSeg = s; if (M().lease) st.back = s; else if (!st.face) { setMode(s); log(`${MODES[s].name}, by the day's plan. ${MODES[s].says}`); } }
+  if (data.call && $('calltime')) $('calltime').textContent = ms((Date.now() - data.call.at) / 1000);
+  if (data.playing) { data.pos += .25; if (data.pos >= SONGS[data.song][2]) { data.song = (data.song + 1) % SONGS.length; data.pos = 0; if (st.cur === 'music') draw('music'); }
+    const e = st.cur === 'music' && run.music.el.querySelector('[data-slide=seek]'); if (e && g?.k !== 'slide') slideSet(e, data.pos / SONGS[data.song][2]); }
+}, 250);
+addEventListener('resize', () => { if (small.matches || layout.was) layout(); layout.was = small.matches; }); small.addEventListener('change', layout);
+$('lock').inert = false; layout(); layers(); log('Swipe up on the phone, or tap, and type 1234.');
+})();
+</script>
+</body>
+</html>

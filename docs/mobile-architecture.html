@@ -1,0 +1,108 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Kosmos on a phone, and what each layer would need, as one picture: the
+  applications on top, Astra and the kit, kits, servers, drivers, Nebula and
+  hal/, and the phone at the bottom, a OnePlus 6T. Drawn on 24 December
+  2026, before any of it is agreed; docs/mobile.md is the argument and
+  docs/mobile-astra.html the prototype.
+
+  Rendered to docs/mobile-architecture.png by headless Chrome at twice its
+  size, as docs/welcome-architecture.png is:
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+      --disable-gpu --screenshot=docs/mobile-architecture.png \
+      --window-size=1400,H --hide-scrollbars --force-device-scale-factor=2 \
+      file:///Users/diego/Code/kosmos/docs/mobile-architecture.html
+
+  where H is the page's height, which the script at the end puts in the title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kosmos on a phone</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  :root { --ink: #1b2330; --dim: #566072; --new: #2a55c9; --change: #b06a00; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: #fbfaf7; color: var(--ink); font: 400 15px/1.42 "Plex", sans-serif; padding: 40px 48px 44px; }
+  h1 { font-size: 30px; font-weight: 600; }
+  .sub { color: var(--dim); font-size: 16px; margin: 4px 0 18px; max-width: 980px; }
+  .legend { display: flex; gap: 26px; font-size: 14px; color: var(--dim); margin-bottom: 18px; }
+  .legend i { display: inline-block; width: 16px; height: 16px; border-radius: 4px; border: 2px solid #b9bfca; background: #fff; vertical-align: -3px; margin-right: 7px; }
+  .grid { display: grid; grid-template-columns: 1fr 340px; gap: 26px; }
+  .layer { border-radius: 12px; border: 1.5px solid var(--l); background: var(--b); padding: 11px 16px 14px; margin-bottom: 11px; }
+  .layer h2 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+  .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .box { background: #fff; border: 1.5px solid #b9bfca; border-radius: 8px; padding: 8px 11px; }
+  .box b { display: block; font-weight: 600; }
+  .box p { font-size: 13px; color: var(--dim); }
+  .new { border: 2px solid var(--new); } .change { border: 2px dashed var(--change); }
+  .box em { font-style: normal; font-weight: 600; font-size: 13px; color: var(--new); } .change em { color: var(--change); }
+  aside .box { margin-bottom: 14px; padding: 13px 15px; } aside p { margin-top: 5px; font-size: 13.8px !important; } aside ol { margin: 6px 0 0 18px; font-size: 13.8px; color: var(--dim); } aside li { margin: 5px 0; }
+</style>
+</head>
+<body>
+<h1>Kosmos on a phone</h1>
+<p class="sub">What stays, what changes and what has to be written, for a OnePlus 6T with a Snapdragon 845. Nothing here is agreed or built.</p>
+<div class="legend"><span><i></i>As it is</span><span><i style="border:2px dashed var(--change)"></i>Exists, and changes</span><span><i style="border-color:var(--new)"></i>New</span></div>
+<div class="grid"><div>
+  <div class="layer" style="--b:#e8f0fd;--l:#9fbbe8"><h2>Applications, in Lua</h2><div class="row">
+    <div class="box"><b>Mail, Music, Tracker, Chat, Preferences</b><p>From the kit's sidebar, lists and sheets</p></div>
+    <div class="box"><b>Calculator, Clock, Weather</b><p>Narrow windows already</p></div>
+    <div class="box change"><b>JetSki, Maps, Terminal, Write</b><p>Draw their own middle, so they learn fingers</p></div>
+    <div class="box new"><b>Phone and Messages</b><p>Over the network: Video Call and Chat</p></div></div></div>
+  <div class="layer" style="--b:#e9f4ef;--l:#9fd4c1"><h2>Astra, and the UI kit</h2><div class="row">
+    <div class="box change"><b>Window manager</b><p>One application at a time, edges, several fingers</p></div>
+    <div class="box change"><b>UI kit</b><p>Large rows, a sidebar as the first page, hold for the menu</p></div>
+    <div class="box new"><b>Page, day and Everything</b><p>October's design, in the Paper look</p></div>
+    <div class="box new"><b>Keyboard on the screen</b><p>Layouts from the Keymap Kit</p></div></div></div>
+  <div class="layer" style="--b:#f4eefb;--l:#c9b3ea"><h2>Kits</h2><div class="row">
+    <div class="box"><b>Crypto, Playback, Storage, Network</b><p>And most of the others</p></div>
+    <div class="box"><b>Keymap Kit</b><p>Accents and dead keys</p></div>
+    <div class="box"><b>gfx</b><p>Draws by the processor at first</p></div>
+    <div class="box change"><b>Vulkan Kit</b><p>Mesa's Turnip added for the Adreno</p></div></div></div>
+  <div class="layer" style="--b:#fdf6dc;--l:#e2cf7f"><h2>Servers, in C</h2><div class="row">
+    <div class="box"><b>Network, audio, console</b><p>As on the desktop</p></div>
+    <div class="box change"><b>diskfs</b><p>Files encrypted under the passcode</p></div>
+    <div class="box change"><b>notify</b><p>Holds the post until its hour</p></div>
+    <div class="box new"><b>Modes</b><p>Which applications hold the network and may notify</p></div></div></div>
+  <div class="layer" style="--b:#fdece6;--l:#e8b9a5"><h2>Drivers, each a process</h2><div class="row">
+    <div class="box new"><b>Touch</b><p>I2C, and a Synaptics chip</p></div>
+    <div class="box new"><b>USB as a device</b><p>The cable to the Mac: Telnet, netboot</p></div>
+    <div class="box new"><b>Storage</b><p>UFS</p></div>
+    <div class="box new"><b>Battery, buttons</b><p>Charging after them</p></div>
+    <div class="box new"><b>Wi-Fi</b><p>Its firmware loads through the modem's processor. WPA2 is shared</p></div>
+    <div class="box change"><b>Bluetooth</b><p>A serial line under the stack we have</p></div>
+    <div class="box new"><b>Screen and Adreno</b><p>Off, on, brightness, then graphics</p></div>
+    <div class="box new"><b>Clocks, power, pins</b><p>What every other driver here asks first</p></div></div></div>
+  <div class="layer" style="--b:#efedfb;--l:#b9b2ee"><h2>Nebula, arch/ and hal/</h2><div class="row">
+    <div class="box"><b>Threads, memory, IPC, capabilities</b><p>No change to what it knows</p></div>
+    <div class="box change"><b>Scheduler and idle</b><p>Fast and slow cores, and real sleep</p></div>
+    <div class="box new"><b>Device-tree reader</b><p>Shared with the Raspberry Pi 5</p></div>
+    <div class="box new"><b>IOMMU</b><p>Opens memory to one device at a time</p></div>
+    <div class="box change"><b>GICv3, timer, PSCI</b><p>Addresses and numbers from the device tree</p></div>
+    <div class="box"><b>hal_fb_init</b><p>The screen the loader left lit</p></div>
+    <div class="box change"><b>Pointer</b><p>One point today, several fingers then</p></div>
+    <div class="box change"><b>boot/</b><p>arm64 header, and another address</p></div></div></div>
+  <div class="layer" style="--b:#eceff3;--l:#b4bcc9;margin-bottom:0"><h2>The phone</h2><div class="row">
+    <div class="box"><b>Its own loader</b><p>Unlocked, started by fastboot</p></div>
+    <div class="box"><b>U-Boot</b><p>Between the two at first</p></div>
+    <div class="box"><b>Snapdragon 845</b><p>Four fast cores, four slow ones, Adreno 630</p></div>
+    <div class="box"><b>Modem</b><p>Needed for Wi-Fi. Calls are out of scope</p></div></div></div>
+</div>
+<aside>
+  <div class="box"><b>The order</b><ol>
+    <li>Astra for touch, in QEMU and on the Surface Go</li><li>hal/ by the device tree, shared with the Pi 5</li><li>The desktop on the 6T's lit screen</li><li>The cable, touch, buttons and battery</li><li>Storage, then Wi-Fi</li><li>Sleep, charging, graphics, sound, encryption</li></ol></div>
+  <div class="box"><b>From a finger to the screen</b><p>The busiest path, and it is the desktop's own.</p><ol>
+    <li>The touch chip raises its interrupt, and the driver reads the fingers by I2C</li><li>It pushes them to Nebula, in the input band</li><li>The window manager decides: an edge is the system's, the rest goes to the application</li><li>The application draws into its shared surface and says which buffer is live</li><li>The compositor puts it on the screen, in the display band</li></ol>
+    <p>Positions travel as messages and pixels stay in regions. At 60 pictures a second there are 16 ms for all of it, and drawing 1080 by 2340 pixels without the Adreno is where they would go.</p></div>
+  <div class="box"><b>What travels where</b><p>In regions: pixels, sound, packets, disk blocks.</p><p>In messages: a finger's place, a key, which mode it is, what to open.</p></div>
+  <div class="box"><b>In C and in Lua</b><p>Drivers, servers and pixel loops are C. The page, the day, the keyboard's face and the applications are Lua.</p></div>
+  <div class="box"><b>Modes as capabilities</b><p>In Focus, Mail does not hold the network. It cannot ask, so nothing has to refuse it.</p></div>
+  <div class="box"><b>Sandboxes</b><p>They need EL2. If the maker's hypervisor keeps it, which is expected and not confirmed, there is no Linux or Android guest on this phone.</p></div>
+</aside></div>
+<script>document.fonts.ready.then(() => { document.title += ' ' + document.documentElement.scrollHeight; });</script>
+</body>
+</html>
