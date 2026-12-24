@@ -128,6 +128,60 @@ def hands(R, guest, place, check, shots):
     return hand
 
 
+def on_music(name, make, count, act, about):
+    """Runs `act(guest, hand, check)` on Music, opened over the `count` songs
+    `make(folder)` gives, with the image, the applications and `--shots` from
+    the command line. Returns the exit code, and says `about` when it passed."""
+    image = sys.argv[1]
+    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+    work = scratch.directory(name)
+    disk = os.path.join(work, "disk.img")
+    passed, fails = [], []
+
+    def check(ok, complaint):
+        (passed if ok else fails).append(complaint)
+
+    if not P.make_disk(image, disk, make(work)):
+        return 1
+
+    os.environ["KOSMOS_DISK"] = disk
+    import run_screenshot as R                              # noqa: E402
+
+    R.extra_args(image, ["-audiodev", "none,id=snd0", "-device", "ich9-intel-hda",
+                         "-device", "hda-output,audiodev=snd0"])
+    guest = R.Guest(image, 180)
+
+    try:
+        guest.wait_for("kosmos>", "a shell prompt")
+        mark = len(guest.seen)
+        guest.type("wm music")
+        place = P.window_of(guest, mark)
+
+        if place is None:
+            raise R.Failure("Music's window never opened")
+
+        guest.wait_for_line("music: library %d songs" % count, "Music to read its library", mark)
+        time.sleep(1)
+        act(guest, hands(R, guest, place, check, shots), check)
+        check(not re.search(r"process \d+ \(music\) ended", guest.seen[mark:]), "Music stopped")
+    except R.Failure as e:
+        fails.append(str(e))
+    finally:
+        if shots:
+            with open(os.path.join(shots, "guest.log"), "w") as f:
+                f.write(guest.seen)
+
+        guest.close()
+
+    for f in fails:
+        print("FAIL: " + f)
+
+    if not fails:
+        print("PASS: %d checks on %s" % (len(passed), about))
+
+    return 1 if fails else 0
+
+
 def main():
     image = sys.argv[1]
     shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None

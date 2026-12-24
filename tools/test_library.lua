@@ -901,6 +901,46 @@ do
   check(tree[A] and lib2:song(A), "its songs are where they were")
 end
 
+-- The column browser over songs of its own.
+do
+  local function s(title, genre, artist, album, album_artist)
+    return { title = title, genre = genre, artist = artist, album = album,
+             album_artist = album_artist }
+  end
+
+  local all = { s("a", "Jazz", "Mina", "Blue"), s("b", "folk", "Ana", "Night"),
+                s("c", "Folk", "Ana", "Paper"), s("d", "folk", "Delia", "Night"),
+                s("e", nil, nil, nil), s("f", "Jazz", "Guest", "Blue", "Mina") }
+
+  local function titles(list)
+    local out = {}
+
+    for i, x in ipairs(list) do out[i] = x.title end
+    return table.concat(out)
+  end
+
+  local left, has = library.browse(all, {})
+
+  check(titles(left) == "abcdef", "nothing picked, every song in its order")
+  check(#has.genre == 4 and has.genre[1] == "" and has.genre[4] == "Jazz", "the genres, sorted")
+  check(table.concat(has.artist, ",") == ",Ana,Delia,Mina", "a guest is under the album's artist")
+
+  left, has = library.browse(all, { genre = "folk" })
+  check(titles(left) == "bd", "one genre")
+  check(#has.genre == 4 and #has.artist == 2 and #has.album == 1, "the columns after it narrow")
+
+  left = library.browse(all, { genre = "folk", artist = "Delia", album = "Night" })
+  check(titles(left) == "d", "all three")
+
+  local pick = { genre = "Jazz", artist = "Ana", album = "Blue" }
+
+  left = library.browse(all, pick)
+  check(titles(left) == "af" and pick.artist == nil and pick.album == "Blue",
+        "a pick the genre does not offer is dropped, and one it does stays")
+  check(titles((library.browse(all, { genre = "" }))) == "e", "songs with no genre")
+  check(#library.browse({}, { genre = "folk" }) == 0, "no songs at all")
+end
+
 print(("library: %d passed, %d failed"):format(passed, failed))
 
 os.exit(failed == 0 and 0 or 1)

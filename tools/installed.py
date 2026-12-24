@@ -162,7 +162,10 @@ MADE = {"Flight": flight_made}
 
 
 def stripped(image, apps, staged, objcopy):
-    """`image` from `apps`, stripped of its debugging sections into `staged`."""
+    """`image` from `apps`, stripped of its debugging sections into `staged`.
+
+    Suites running side by side stage the same file, so it is written under a
+    name of its own and put in place whole."""
     built = os.path.join(apps, image)
 
     if not os.path.exists(built):
@@ -170,7 +173,9 @@ def stripped(image, apps, staged, objcopy):
 
     os.makedirs(staged, exist_ok=True)
     out = os.path.join(staged, image)
-    subprocess.run([objcopy, "--strip-debug", built, out], check=True)
+    mine = "%s.%d" % (out, os.getpid())
+    subprocess.run([objcopy, "--strip-debug", built, mine], check=True)
+    os.replace(mine, out)
     return out
 
 

@@ -52091,3 +52091,16 @@ pressed. The two suites share `run_playlists.py`'s `hands`.
 Showing the panel narrows the song list, which now gives up Plays, Rating and
 Quality in that order. The first version gave up Plays at the window's
 ordinary width as well, and `x86-playlists` failed on the stars it moved.
+
+## 18.1294 Music's column browser, and two suites staging one file (24 December 2026)
+
+`x86-columns` (10 checks) narrows four songs by genre, artist and album,
+widens them with All, and picks a genre that does not have the artist picked.
+Its control presses the same place with the columns hidden. `test_library.lua`
+holds the kit's half, now 149 checks.
+
+Its first run failed with `media.elf: not an ELF file`, and the next two
+passed. Three Music suites had started together, and each strips `media.elf`
+into the same file under `build/installed` before copying it to its disk, so
+one copied it while another was writing it. `tools/installed.py` now writes it
+under a name of its own and puts it in place whole.

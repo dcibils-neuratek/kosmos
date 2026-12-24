@@ -531,6 +531,8 @@ suite("x86-player", "app", [["app:music", "lib:playqueue.lua", "lib:library.lua"
       "run_player.py: the new Music in media.elf - an album played and heard, badges, library, mute")
 suite("x86-playlists", "app", ["app:music", "lib:library.lua"],
       "run_playlists.py: a playlist made, filled, ordered, renamed and thrown away; a song rated")
+suite("x86-columns", "app", ["app:music", "lib:library.lua"],
+      "run_columns.py: the song list narrowed by genre, artist and album")
 suite("x86-upnext", "app", ["app:music", "lib:playqueue.lua", "lib:library.lua"],
       "run_upnext.py: songs put next, moved, taken out and cleared, and heard in that order")
 suite("arm-media", "app", ["app:music", "lib:media.lua", "lib:wav.lua", "lib:tags.lua", "kit:playback",

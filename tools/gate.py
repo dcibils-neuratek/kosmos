@@ -1438,6 +1438,9 @@ SUITES = [
     # keys, and what is left on the disk.
     Suite("x86-playlists", ["python3", "tools/run_playlists.py", X86,
                             "build/user-x86_64-test/apps"], x86=True),
+    # Genre, artist and album over the song list.
+    Suite("x86-columns", ["python3", "tools/run_columns.py", X86,
+                          "build/user-x86_64-test/apps"], x86=True),
     # What plays next, arranged with a pointer while a song plays.
     Suite("x86-upnext", ["python3", "tools/run_upnext.py", X86,
                          "build/user-x86_64-test/apps"], x86=True),

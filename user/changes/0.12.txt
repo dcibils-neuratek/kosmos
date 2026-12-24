@@ -1,3 +1,7 @@
+0.12.396  24 December 2026
+Music: the column browser
+    Press Control B to see Genre, Artist and Album over your songs. Click one in each to narrow the list, and All to widen it again. It works in playlists and folders too.
+
 0.12.395  24 December 2026
 Music: Up Next
     Press Control U, or Up Next beside the volume, to see what plays after this song and what you played before. Right-click a song or an album to play it next or later, and drag the songs into the order you want.

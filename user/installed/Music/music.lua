@@ -144,6 +144,9 @@ local source = "songs"           -- the sidebar's choice the songs come from
 local sort, descending = "artist", false
 local album_sort = "artist"
 local rows = {}                  -- the songs shown, in order
+local browse = {                 -- the column browser over them
+  shown = false, pick = {}, offered = {}, top = { genre = 0, artist = 0, album = 0 },
+}
 local albums, artists = {}, {}
 local opened                     -- the album opened
 local artist_on                  -- the artist chosen
@@ -243,7 +246,14 @@ local place_buttons
 
 -- Everything shown, from the library as it is now.
 local function reshow()
+  -- What was picked is of the list it was picked in.
+  if browse.source ~= source then
+    browse.source, browse.pick = source, {}
+    browse.top = { genre = 0, artist = 0, album = 0 }
+  end
+
   rows = songs_of(source)
+  if browse.shown then rows, browse.offered = library.browse(rows, browse.pick) end
   albums = {}
 
   for i, a in ipairs(lib:albums()) do albums[i] = a end
@@ -973,6 +983,8 @@ end
 -- The main view under the band, or where it was.
 local function place_main()
   local band = finding and BAND or 0
+
+  if browse.shown and view == "songs" then band = band + browse.HEIGHT end
 
   main.y = TOP + band
   main.h = H - TOP - NOW_H - band
@@ -2214,12 +2226,91 @@ end
 
 function show_queue(on)
   queue_shown, queue_v.hidden = on, not on
-  place_main()
-  queue_v.x, queue_v.w, queue_v.h = W - QUEUE_W, QUEUE_W, H - TOP - NOW_H
-  queue_v.y = main.y
-  queue_v.h = main.h
   relayout()
   print("music: up next " .. (on and "shown" or "hidden"))
+end
+end
+
+--------------------------------------------------------------------------
+-- The column browser: Genre, Artist and Album over the song list.
+--------------------------------------------------------------------------
+
+do
+local LINE, NAMES = 24, 28
+local NONE = { genre = "No genre", artist = "Unknown artist", album = "No album" }
+
+browse.HEIGHT = NAMES + 7 * LINE
+browse.view = ui.view{ x = SIDE, y = TOP, w = W - SIDE, h = browse.HEIGHT, hidden = true }
+
+local v = browse.view
+
+-- Column `i`: its name, what it offers, where it starts and how wide it is.
+local function column(i)
+  local name = library.COLUMNS[i].name
+  local w = v.w // 3
+
+  return name, browse.offered[name] or {}, (i - 1) * w, i == 3 and v.w - 2 * w or w
+end
+
+local function at(x) return math.max(1, math.min(3, x // (v.w // 3) + 1)) end
+
+function v:draw(g)
+  local th = gfx.height("ui")
+
+  g:fill(0, 0, self.w, self.h, theme.window)
+
+  for i = 1, 3 do
+    local name, values, x, w = column(i)
+    local first = browse.top[name]
+
+    for n = first, math.min(#values, first + 6) do
+      local y = NAMES + (n - first) * LINE
+      local on = browse.pick[name] == values[n]
+      local words = n == 0 and ("All (%s)"):format(count(#values, name))
+                    or values[n] ~= "" and values[n] or NONE[name]
+
+      if on then g:fill(x, y, w, LINE, theme.accent) end
+
+      g:text(x + 12, y + (LINE - th) // 2, ui.fitted(words, w - 24, "ui"),
+             on and theme.text_on or n == 0 and theme.text or theme.text_dim, nil, "ui")
+    end
+
+    g:text(x + 12, (NAMES - th) // 2, name:sub(1, 1):upper() .. name:sub(2), theme.text_dim, nil, "ui")
+    if i > 1 then g:fill(x, 0, 1, self.h, theme.line_soft) end
+  end
+
+  g:fill(0, NAMES - 1, self.w, 1, theme.line_soft)
+  g:fill(0, self.h - 1, self.w, 1, theme.line_soft)
+end
+
+function v:wheel(n, x)
+  local name, values = column(at(x or 0))
+
+  browse.top[name] = math.max(0, math.min(#values - 6, browse.top[name] - n * ui.WHEEL_ROWS))
+  win.dirty = true
+  return true
+end
+
+function v:mouse(action, x, y)
+  if action ~= "press" or y < NAMES then return true end
+
+  local name, values = column(at(x))
+  local n = browse.top[name] + (y - NAMES) // LINE
+
+  if n > #values then return true end
+
+  browse.pick[name] = values[n]
+  top, selected = 0, 1
+  reshow()
+  print(("music: %s %s, %s"):format(name, values[n] or "all", count(#rows, "song")))
+  return true
+end
+
+function browse.show(on)
+  browse.shown = on
+  if on and view ~= "songs" then choose_view("songs") end
+  reshow()
+  print("music: columns " .. (on and "shown" or "hidden"))
 end
 end
 
@@ -2350,11 +2441,28 @@ function place_buttons()
 end
 
 function relayout()
+  place_main()
+
+  local under = TOP + (finding and BAND or 0)
+
+  queue_v.x, queue_v.y = W - QUEUE_W, under
+  queue_v.w, queue_v.h = QUEUE_W, H - NOW_H - under
+  browse.view.hidden = not (browse.shown and view == "songs")
+  browse.view.y, browse.view.w, browse.view.h = under, main.w, browse.HEIGHT
+
   if view == "songs" then
     local names = { songs = "Songs" }
     local title = names[source] or source:gsub("^%a+:", "")
 
-    header.title, header.sub = title, nil
+    local picked = {}
+
+    for _, c in ipairs(browse.shown and library.COLUMNS or {}) do
+      local v = browse.pick[c.name]
+
+      if v and v ~= "" then picked[#picked + 1] = v end
+    end
+
+    header.title, header.sub = title, picked[1] and table.concat(picked, " \u{b7} ") or nil
   elseif view == "albums" then
     header.title, header.sub = "Albums", nil
   elseif view == "album" and opened then
@@ -2692,6 +2800,8 @@ dots = ui.dots(function()
                         on_choose = show_playing }
   items[#items + 1] = { text = "Up Next", hint = "Ctrl U", mark = queue_shown,
                         on_choose = function() band_act("queue") end }
+  items[#items + 1] = { text = "Column Browser", hint = "Ctrl B", mark = browse.shown,
+                        on_choose = function() browse.show(not browse.shown) end }
   items[#items + 1] = { text = "Big Spectrum", mark = big, on_choose = function() band_act("spec") end }
   items[#items + 1] = { heading = true, text = "Library" }
   items[#items + 1] = { text = "New playlist\u{2026}", on_choose = function() new_playlist() end }
@@ -2721,6 +2831,9 @@ function win:on_key(c)
     return true
   elseif c == 6 then
     win:focus_on(search)
+    return true
+  elseif c == 2 then
+    browse.show(not browse.shown)
     return true
   elseif c == 21 then
     band_act("queue")
@@ -2911,7 +3024,7 @@ end
 -- A folder's pulse: what changed in it read again, a slice at a time.
 win:watch_folder(MUSIC, function() start_refresh() end)
 
-for _, v in ipairs({ side_ground, side, header, nowv, main, queue_v, finding_v, stop_btn, play_btn,
+for _, v in ipairs({ side_ground, side, header, nowv, main, browse.view, queue_v, finding_v, stop_btn, play_btn,
                      shuffle_btn, album_sort_box, said_now, said_badge }) do
   win:add(v)
 end

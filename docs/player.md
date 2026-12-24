@@ -550,9 +550,12 @@ repository. **Every check has a control that must fail.**
     is dragged to another place, removed, or all are cleared. The queue owns
     the order (`playqueue.lua`: `insert`, `coming`, `move`, `remove`,
     `clear`). The song already decoded ahead, in the last seconds of the one
-    playing, stays the next and cannot be moved. Suite `x86-upnext`. Left:
-    the column browser, smart playlists made and edited, and dragging
-    several songs at once.
+    playing, stays the next and cannot be moved. Suite `x86-upnext`.
+  - **The column browser the same day (0.12.396)**: Control B puts Genre,
+    Artist and Album over the song list, of Songs or of any playlist or
+    folder. The narrowing is the kit's (`library.browse`); a guest's song is
+    under its album's artist. Suite `x86-columns`. Left: smart playlists
+    made and edited, and dragging several songs at once.
 - **P9 - the mini player, the replicant, the media keys.** The display
   harness opens both and presses the keys.
 - **P10a - the spectrum** (agreed 24 November 2026, built the same day):

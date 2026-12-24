@@ -1436,6 +1436,50 @@ library.SMART = {
 }
 
 --------------------------------------------------------------------------
+-- The column browser: genre, then artist, then album.
+--------------------------------------------------------------------------
+
+library.COLUMNS = {
+  { name = "genre", of = function(s) return s.genre or "" end },
+  { name = "artist", of = function(s) return s.album_artist or s.artist or "" end },
+  { name = "album", of = function(s) return s.album or "" end },
+}
+
+--
+-- Narrows `songs` by `pick`, `{ genre =, artist =, album = }`, each nil for
+-- all. Returns the songs left, in the order given, and what each column
+-- offers by its name: the values among the songs the columns before it
+-- left, "" for a song without one. A pick that is not offered is taken
+-- out of `pick`.
+--
+function library.browse(songs, pick)
+  local offered = {}
+
+  for _, column in ipairs(library.COLUMNS) do
+    local values, seen, left = {}, {}, {}
+    local want = pick[column.name]
+
+    for _, s in ipairs(songs) do
+      local v = column.of(s)
+
+      if not seen[v] then
+        seen[v] = true
+        values[#values + 1] = v
+      end
+
+      if v == want then left[#left + 1] = s end
+    end
+
+    table.sort(values, function(x, y) return fold(x) < fold(y) end)
+    offered[column.name] = values
+
+    if want and seen[want] then songs = left else pick[column.name] = nil end
+  end
+
+  return songs, offered
+end
+
+--------------------------------------------------------------------------
 -- Playlists.
 --------------------------------------------------------------------------
 
