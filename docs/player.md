@@ -525,6 +525,9 @@ repository. **Every check has a control that must fail.**
   - Controls, three of them, each of which must fail bit-perfect and must
     make the badge say *converted* with the right reason: volume at 99%; a
     beep from another program mixed in; a 44.1 kHz file (resampled).
+  - **Built 24 December 2026 (0.12.406)**, with P7 in the same suite
+    (`testing.md` 18.1305). Left: another program's sound mixed in, and
+    the M700:
   - On the M700, the M60 at 96/24: the server's `exact` read over Telnet
     while a 96/24 file plays, and by ear. The M60 cannot be read back, so
     the bits beyond the server are not proved (*What I could not check*).
@@ -533,6 +536,8 @@ repository. **Every check has a control that must fail.**
   silence no longer than one format change, measured and written down.
   Two songs at the same rate show none.
   - Control: inserting a period of silence at a same-format join must fail.
+  - **Built with P6 (0.12.406)**: 5.1 ms of silence at each change of rate,
+    none between two songs at one rate.
 - **P8 - playlists, smart playlists, Up Next, ratings, plays and history,
   the column browser.** `test_library.lua` grows. `x86-player` adds a
   playlist made, a song rated and a play counted only at the song's end.

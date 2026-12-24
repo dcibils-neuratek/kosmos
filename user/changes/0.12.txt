@@ -1,3 +1,7 @@
+0.12.406  24 December 2026
+Music: the right song is shown when the next one has another sample rate
+    For a moment it showed the song before, and could count it as played.
+
 0.12.405  24 December 2026
 Music: see what happens to a song on its way to the speaker
     Press the song's format beside its name, or Signal Path in Music's menu.

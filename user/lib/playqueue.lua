@@ -788,7 +788,7 @@ function Queue:set(songs, first)
 
     if not p then return false, tostring(why) end
 
-    self.player = p
+    self.player, self.left_ring = p, nil
   end
 
   -- A list of the queue's own: songs are added to it (`insert`).
@@ -993,6 +993,7 @@ function Queue:follow_change(h)
   if self.stream then self.stream:close() end
 
   self.stream, self.stream_format = stream, fmt
+  self.left_ring = h.ring
 end
 
 --
@@ -1065,6 +1066,10 @@ function Queue:now()
   if not self.player or not self.pos then return out end
 
   local played = self.stream and self.stream:position() or 0
+
+  -- The marks are still those of the stream just closed, which played out.
+  if self.left_ring == h.ring then played = h.ring_frames end
+
   local id, at, from
 
   if (h.marks or 0) > 0 and h.song_ring == h.ring and played >= h.song_at then

@@ -539,6 +539,9 @@ suite("x86-equaliser", "app", ["app:music", "lib:equaliser.lua", "lib:audio.lua"
       "run_equaliser.py: a tone cut by the equaliser, measured in the recording; the preamp, presets, the next song")
 suite("x86-outputs", "app", ["app:music", "lib:audio.lua", "driver:usb/xhci", "driver:usb/uac"],
       "run_outputs.py: Music's sound moved between a USB speaker and the machine's own")
+suite("x86-player-exact", "app", ["app:music", "lib:playqueue.lua", "lib:audio.lua", "kit:playback",
+                                  "server:audio", "driver:usb/xhci", "driver:usb/uac"],
+      "run_playerexact.py: a USB speaker sent two songs bit for bit, and the silence at a change of rate")
 suite("x86-signalpath", "app", ["app:music", "lib:signalpath.lua", "lib:playqueue.lua", "lib:audio.lua"],
       "run_signalpath.py: a song bit-perfect, then changed by the volume, the equaliser and Even Volume")
 suite("x86-crossfade", "app", ["app:music", "lib:playqueue.lua", "lib:tags.lua", "kit:playback"],

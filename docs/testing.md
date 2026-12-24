@@ -52308,3 +52308,25 @@ between two of its requests, where 50 is allowed. The four runs of that part
 afterwards, on a quieter Mac, passed. The change touches no driver and the
 Mac was busy, so a held-up emulator is likely, but this check does not say
 when its machine was held up, as the sound suites do, so it is not proven.
+
+## 18.1305 Bit for bit, and two songs at different rates (24 December 2026)
+
+`x86-player-exact` is `player.md`'s P6 and P7 in one suite. Eight seconds of
+noise, cut in two songs at frame 190,123, are played through QEMU's USB speaker
+at 48 kHz / 16-bit: its recording holds all 384,000 frames byte for byte, the
+join included. A tone at 44.1 kHz and one at 48 follow. Each change of rate
+puts 5.1 ms of silence in the recording, and the clock says at most 8 ms more
+passed over both with nothing sent, in runs where the Mac did not hold the
+emulator off.
+
+Its first run found a fault. When the stream was opened again at the next
+song's rate its position went back to nought, and for one tick it was compared
+with the old stream's marks: the song before the last was said to be heard
+again, and `on_heard` ran for it. It took two songs at one rate and then one
+at another. The queue keeps the old marks at their end until the kit has moved
+on, and the suite fails without that.
+
+Controls: the volume lowered and the noise at 44.1 kHz must not be found in the
+recording, and the badge must say why; a period of silence at the join must be
+found. Not covered: another program's sound mixed in, which only
+`test_signalpath.lua` holds, and a real speaker at 96/24.
