@@ -1,3 +1,7 @@
+0.12.401  24 December 2026
+Music and Video: no gap when a film or a song starts again
+    When a film went round again, or a song was moved to another place, its sound could miss a moment on a busy machine. It waits now until it has something to play.
+
 0.12.400  24 December 2026
 Music: songs at an even volume
     Choose Even Volume in Music's menu, By Song or By Album, and quiet and loud songs play at the same level. It uses the loudness written in the files (ReplayGain), so a song without it plays as it is. It is off until you choose it.

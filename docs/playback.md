@@ -140,7 +140,8 @@ p:frame(at, bytes)      -- a frame from a region's address: true, or false when 
 p:frame_string(s)       -- the same from a string (WAV's samples, tests)
 p:ended()               -- no more frames will come
 p:play()  p:pause()
-p:seek(stream.ring)     -- a new stream's ring, and everything before forgotten
+p:seek(stream.ring)     -- a new stream's ring, and everything before forgotten;
+                        -- it stops, and `play` comes once the input is filled
 p:state(t)              -- what is heard, into t: periods, frames_in,
                         -- frames_out, dry, refused, finished, playing,
                         -- worst_pass (counter ticks), audio_band, why

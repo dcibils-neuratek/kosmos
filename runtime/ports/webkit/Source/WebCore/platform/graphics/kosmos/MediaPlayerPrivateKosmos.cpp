@@ -436,6 +436,9 @@ bool MediaPlayerPrivateKosmos::deliverSound(int64_t pts, const struct media_fram
         *m_stream = fresh;
         m_streamGeneration = m_soundGeneration;
         m_soundBase = pts;
+        // A seek stops the player.
+        if (m_soundPlaying)
+            playback_play(m_playback);
         applyVolume();
         WTFLogAlways("media: sound, %d Hz in %d channels, into the audio server's stream %u at %u Hz",
             m_soundRate, m_soundChannels, m_stream->id, m_stream->format.rate);

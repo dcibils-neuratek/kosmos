@@ -347,6 +347,7 @@ function player:seek(seconds)
   self.base = seconds
   restart(self, at)
   fill(self)
+  if self.playing then self.player:play() end      -- a seek stops the kit
   return true
 end
 

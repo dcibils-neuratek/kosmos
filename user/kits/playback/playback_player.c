@@ -131,6 +131,8 @@ static void take_commands(struct playback *pl)
             break;
 
         case CMD_SEEK:
+            /* Stopped until the caller has filled the input and says play. */
+            pl->playing = false;
             pb_restart(&pl->core, c->generation);
             pl->ring = c->ring;
 

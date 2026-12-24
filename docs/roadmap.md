@@ -831,7 +831,12 @@ T5's real zones. Built in 0.12.386 (`testing.md` 18.1285).
 hears the album's tone at 983 to 994 Hz rather than 997, and
 `x86-film-load` runs dry once in four seconds, in about one run in three
 since 0.12.114, alone as well as under the gate. Find what the guest
-misses, then hold the suites to it.
+misses, then hold the suites to it. **`x86-film-load` fixed in 0.12.401**
+(`testing.md` 18.1299): Video refilled the kit's input while the kit played
+when the film went round again. `x86-player` is left: with four machines
+running at once one lost 40 ms of the album at one place, and alone it is
+whole (18.1299). The tone's part should run alone as a suite of its own,
+or say that its machine was held off, as `run_x86.Starved` does.
 
 **`ui.cards` owns its scrolling - noticed 1 December 2026.** Servers,
 This Machine and Preferences each scroll a column of cards with their own
@@ -4698,7 +4703,7 @@ should be for the line's end - the regex itself - as `K.wait_line` does.
 18.1056): the film's sound under four display-band spinners, the Playback
 Kit's input empty for one period. Measured on 0.12.136's sources as well, so
 it predates step 4's servers; to be found, with the kit's pass and the audio
-server's turn beside it.
+server's turn beside it. **Fixed in 0.12.401** (`testing.md` 18.1299).
 
 Order: after the I219's stick (*Nothing waits on hardware* step 5, its
 reset done as Linux's `e1000e` does it), then 1 to 3 with the network pair of step 4, then the
@@ -14220,6 +14225,7 @@ hook-up lands:
   input ran dry once in 4 s, three runs in a row, on 0.12.376's tree and
   on 0.12.375's, which had passed the same morning; the Mac's load was
   near 5. Find what else held the cores before calling it the suite.
+  **Fixed in 0.12.401** (`testing.md` 18.1299).
 - **The wheel in Android's window moved nothing** (0.12.373, 13 December):
   `run_android_window.py`'s three notches scrolled Settings 0 pixels,
   44 of 45 otherwise. **Not seen again**: on 14 December the same run
@@ -15145,6 +15151,8 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   the kit's input run dry once. The feeding belongs on the sound thread's
   side (`docs/playback.md`), or ahead of play for a short film; the suite's
   comment that the window hands over the whole film first is not true.
+  **Fixed in 0.12.401** (`testing.md` 18.1299): every dry spell measured
+  came as the film went round again, none at 72%.
 - **Kosmos Launcher - Kosmos downloaded, kept up to date and started on a
   Mac or a PC** (`docs/hostlauncher.md`, `hostlauncher.html`,
   `hostlauncher-architecture.png`; designed 2 December 2026). Diego: "a

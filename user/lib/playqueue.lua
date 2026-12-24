@@ -745,9 +745,8 @@ function Queue:restart(pos, from_s)
   -- the next tick, and until then the song begun is the one shown.
   self.heard = {}
 
-  if self.playing then p:play() end
-
   self:feed(sys.ticks() + self.hz * playqueue.BUDGET_MS // 1000)
+  if self.playing then p:play() end      -- a seek stopped the kit
   return true
 end
 
@@ -782,12 +781,13 @@ end
 function Queue:play()
   if not self.player then return false end
 
+  self.playing = true
+
   -- After the end: on to a song added since, or the last one again.
   if self.ended and self.pos then
     return self:restart(self.more and self:after(self.pos) or self.pos, 0)
   end
 
-  self.playing = true
   return self.player:play()
 end
 

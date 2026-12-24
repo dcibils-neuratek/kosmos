@@ -8,6 +8,7 @@
  *
  * The order a caller follows: `open`, then `seek` with the ring of a
  * stream it opened (the first start and every seek), `frame`s, `play`;
+ * a seek stops the player, so it is not run dry while its input fills;
  * `ended` once no frame will follow; `state` to see what is heard;
  * `close`. Every call but `close` is the caller's thread's and none of
  * them waits but `seek` and `continue`, which wait for the player's thread

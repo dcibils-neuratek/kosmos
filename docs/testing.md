@@ -52183,3 +52183,25 @@ peak leaves 6, -3 dB by album, and unchanged again.
 port on the Mac, and it and `x86-player` (994.50 Hz for 997) passed when
 repeated. `x86-film-load` ran dry once, as before this change, and failed two
 of four runs by hand; it is looked into next.
+
+## 18.1299 A film's sound when it goes round again (24 December 2026)
+
+`x86-film-load` had failed in about half its runs since November, the kit's
+input dry once. Video was made to say when: in eight runs, six failed, and
+all nine dry spells came 0.02 to 0.04 s after the film went round again. Video,
+Music's queue and `media.lua` sought while the kit played, so its thread took
+the first frames before the next were there. A seek stops the kit now, and
+each caller plays it again once its input is filled; JetSki's media player,
+which played before it sought, plays after too. Ten runs of ten passed on
+the changed kit, on the same Mac. `x86-film-load` is the check that holds it.
+
+The first run of every suite caught the change's own fault: Play after the end
+of a queue started it again and never played it. `x86-player` and
+`x86-upnext` press Play there.
+
+`make test` ran 239 suites; five failed: those two, `host` (a line of the
+changes library), `x86-desktops` and `x86-evenvolume`. All but `x86-player`
+passed when repeated side by side. It heard 989 Hz for 997 there and passed
+alone. The album recorded six times, twice alone and four at once, was whole
+five times; the sixth, one of the four, had skipped 40 ms at 0.28 s, about
+twice what the device holds.

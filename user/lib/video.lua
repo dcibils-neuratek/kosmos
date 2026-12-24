@@ -1095,6 +1095,7 @@ function film:seek(at)
       -- What is heard starts at the frame that holds `at`, a few
       -- milliseconds before it: the picture waits for the sound.
       c.at = v.base
+      if c.playing then v:play() end      -- a seek stops the kit
     end
   end
 end
