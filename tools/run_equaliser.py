@@ -48,13 +48,17 @@ def level(x, freq):
     return 20 * math.log10(max(2 * math.hypot(re_, im) / len(x) / 32768, 1e-9))
 
 
+def heard(guest):
+    """The two tones' levels over half a second, a second from now."""
+    time.sleep(1.5)
+    end = os.path.getsize(guest.wav)
+    x = P.samples(guest.wav, end - 4 * RATE, end)[-RATE // 2:]
+    return level(x, 250), level(x, 1000)
+
+
 def act(guest, hand, check):
     def tones():
-        """The two tones' levels over half a second, a second from now."""
-        time.sleep(1.5)
-        end = os.path.getsize(guest.wav)
-        x = P.samples(guest.wav, end - 4 * RATE, end)[-RATE // 2:]
-        return level(x, 250), level(x, 1000)
+        return heard(guest)
 
     def near(got, want, what, by=0.3):
         check(all(abs(g - w) <= by for g, w in zip(got, want)),

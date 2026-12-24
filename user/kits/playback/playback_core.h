@@ -141,7 +141,7 @@ struct pb_song {
     uint32_t rate;                          /* 8000 .. 192000 */
     uint32_t channels;                      /* 1 or 2 */
     uint32_t bits;                          /* the source's: 16, 24, 32, or 0 for lossy */
-    uint32_t reserved;
+    int32_t  gain;                          /* hundredths of a dB; 0 leaves the samples alone */
     uint64_t delay;
     uint64_t length;
     uint64_t first;
@@ -151,6 +151,7 @@ struct pb_song {
 _Static_assert(sizeof(struct pb_song) == 56, "a song record is part of the ring's agreement");
 
 #define PB_MP3_DECODER_DELAY 529u           /* FFmpeg's and LAME's: 528 + 1 */
+#define PB_GAIN_MOST         6000           /* a song's gain, either way: 60 dB */
 #define PB_PAD_MOST          8192u          /* frames past `length` an encoder may pad */
 
 /* The bits a song's stream is opened at; 0 for a format there is none for. */
@@ -270,6 +271,8 @@ struct pb {
     int      marked;                        /* this song's mark made */
     uint32_t rec_at;                        /* bytes of the head record already taken */
     uint32_t slot_fill;                     /* bytes in the ring's slot being filled */
+    double   scale;                         /* the song's gain as a factor; 1 for none */
+    uint32_t noise;                         /* the dither's generator */
 
     struct pb_heard heard;
     const char *why;                        /* the last refusal, for a person */

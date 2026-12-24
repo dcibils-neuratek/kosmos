@@ -74,7 +74,7 @@ struct playback_song {
     uint32_t rate;
     uint32_t channels;              /* 1 or 2 */
     uint32_t bits;                  /* the source's: 16, 24, 32; 0 for lossy */
-    uint32_t reserved;
+    int32_t  gain;                  /* hundredths of a dB; 0 leaves the samples alone */
     uint64_t delay;
     uint64_t length;
     uint64_t first;                 /* decoded index of the first frame to follow */

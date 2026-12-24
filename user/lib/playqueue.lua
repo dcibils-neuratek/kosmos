@@ -235,6 +235,7 @@ function playqueue.open(o)
     repeat_mode = "off",
     shuffled = false,
     gain = nil,           -- 0 to 256 once `volume` is set
+    even_by = o.even or "off",
     serial = 0,           -- every song handed to the kit has a number of its own
     ids = {},             -- that number -> { pos, index, rate }
     heard = {},           -- the kit's state, read into one table
@@ -415,6 +416,25 @@ end
 -- handed before its samples. Nil and why for a song that cannot be
 -- played, which the queue passes over and says.
 --
+-- The gain that evens a song's loudness, in hundredths of a dB: its own or
+-- its album's, from the file's ReplayGain tags, and never past full scale.
+-- 0 when a file has no such tags.
+local function gain_of(by, rg)
+  if by == "off" or type(rg) ~= "table" then return 0 end
+
+  local gain, peak = rg.track_gain, rg.track_peak
+
+  if (by == "album" and rg.album_gain) or not gain then
+    gain, peak = rg.album_gain, rg.album_peak
+  end
+
+  if not gain then return 0 end
+
+  local most = (peak or 0) > 0 and -20 * math.log(peak, 10) or 0
+
+  return math.floor(math.max(-60, math.min(gain, most, 60)) * 100 + 0.5)
+end
+
 function Queue:open_song(pos, from_s)
   local index = self.order[pos]
   local song = self.list[index]
@@ -470,6 +490,7 @@ function Queue:open_song(pos, from_s)
     length = g.length or 0
   end
 
+  local gain = gain_of(self.even_by, t.replaygain)
   local from = 0
 
   if from_s and from_s > 0 then
@@ -484,6 +505,7 @@ function Queue:open_song(pos, from_s)
     rate = st.rate, channels = st.channels, bits = bits ~= 0 and bits or nil,
     lossless = st.lossless and true or false, bitrate = st.bitrate,
     duration = (st.duration_us or 0) / 1e6,
+    gain = gain ~= 0 and gain / 100 or nil,
   }
 
   if type(song) == "table" then song.source = source end
@@ -495,7 +517,7 @@ function Queue:open_song(pos, from_s)
     fmt = fmt, rate = st.rate, channels = st.channels, bits = bits,
     stream_bits = playback.stream_bits(fmt, bits),
     record = { song = self.serial, format = fmt, rate = st.rate, channels = st.channels,
-               bits = bits, delay = delay, length = length, first = 0, from = from },
+               bits = bits, gain = gain, delay = delay, length = length, first = 0, from = from },
     from = from, sent = false, pending = nil, held = nil, sent_end = false,
     drained = false, source = source,
   }
@@ -874,6 +896,18 @@ function Queue:volume(level)
   self.gain = math.floor(math.max(0, math.min(1, level or 1)) * 256 + 0.5)
 
   if self.stream then return audio.set{ stream = self.stream.id, gain = self.gain } end
+
+  return true
+end
+
+-- Songs played at an even loudness: "off", "song" or "album". The song
+-- heard starts again from where it is.
+function Queue:even(by)
+  self.even_by = by
+
+  if self.pos and self.stream and not self.ended then
+    return self:restart(self.pos, self:now().at or 0)
+  end
 
   return true
 end

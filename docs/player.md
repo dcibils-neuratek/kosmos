@@ -605,6 +605,13 @@ repository. **Every check has a control that must fail.**
   to its formula.
   - Control: ReplayGain *off* must leave the samples bit-identical, so
     applying it unasked fails.
+  - ReplayGain built in 0.12.400 (`testing.md` 18.1298), as *Even Volume*
+    in Music's menu: Off, By Song, By Album. A song's record carries its
+    gain, so it changes at the join, and the kit applies it in the one
+    place samples are written; a song with none is copied as before. The
+    gain is held to what the song's peak leaves. The badge says *evened by*
+    and how much. A file without the tags plays as it is.
+  - Crossfade is next.
 - **P12 - Info, internet radio, the output chooser in the signal path.**
 
 Each step's suites pass before the next. **The whole gate runs after P3 and

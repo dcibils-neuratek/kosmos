@@ -22,12 +22,14 @@
  *   - nothing to play yet: nothing written, not finished, and not dry -
  *     the input runs dry only once a frame has come;
  *   - a full ring: the pass stops, and goes on when the server has taken;
+ *   - a song's gain: to its formula, dithered, and the next song untouched;
  *   - decoded songs joined (`docs/player.md` P3): *gapless*, below.
  *
  * Usage: test_playback
  *   PLAYBACKTEST_DIR     where the gapless files are made (build/host/playback)
  *   PLAYBACKTEST_BROKEN  "untrimmed": the control, which must fail
  */
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -823,6 +825,94 @@ static void lossy_pair(const char *ext, const char *what)
     free(fa); free(fb); free(ra); free(rb); free(ta); free(tb); free(o); free(in);
 }
 
+/* A sample of `bytes` bytes, little-endian and signed. */
+static int32_t sample_at(const uint8_t *b, uint32_t bytes)
+{
+    uint32_t v = 0;
+
+    for (uint32_t i = 0; i < bytes; i++) v |= (uint32_t)b[i] << (8 * (i + 4 - bytes));
+
+    return (int32_t)v >> (8 * (4 - bytes));
+}
+
+/*
+ * A song at `gain` hundredths of a dB and the same song at none after it:
+ * the first is the samples times the gain, dithered below 32 bits, and the
+ * second the samples themselves.
+ */
+static void gain_check(uint32_t format, uint32_t bits, int32_t gain, const char *what)
+{
+    enum { FRAMES = 60000 };
+    static struct pb c;
+    uint32_t sb = pb_sample_bytes(format), out = pb_stream_bits(format, bits), ob = out / 8;
+    size_t n = (size_t)FRAMES * 2 * sb;
+    uint8_t *data = malloc(n);
+    struct pb_input *in = malloc(pb_input_bytes(1, 48000, 2, format));
+    struct audio_ring *ring = pcm_ring(48000, out, 2);
+    struct bytes h = { 0 };
+    double scale = pow(10, gain / 2000.0), top = ldexp(1, (int)out - 1);
+    double sum = 0, squares = 0, worst = 0, dithered = out < 32;
+    size_t wrong = 0, counted = 0, full = 0;
+
+    for (uint32_t i = 0; i < FRAMES * 2; i++) {
+        double x = 0.7 * sin(i * 0.0371) + 0.2 * sin(i * 0.31);
+        int16_t s = (int16_t)(x * 32767);
+        int32_t w = (int32_t)(x * 8388607) * 256;
+        float f = (float)x;
+
+        memcpy(data + i * sb, format == PB_PCM_S16 ? (void *)&s
+                              : format == PB_PCM_S32 ? (void *)&w : (void *)&f, sb);
+    }
+
+    struct step st[] = {
+        { 1, { 1, format, 48000, 2, bits, gain, 0, FRAMES, 0, 0 }, 0, 0 },
+        { 0, { 1, format, 48000, 2, bits, gain, 0, FRAMES, 0, 0 }, data, n },
+        { 1, { 2, format, 48000, 2, bits, 0, 0, FRAMES, 0, 0 }, 0, 0 },
+        { 0, { 2, format, 48000, 2, bits, 0, 0, FRAMES, 0, 0 }, data, n },
+    };
+    struct feed f = { st, 4, 0, 0, 5, 1, 0 };
+
+    pb_input_init(in, pb_input_bytes(1, 48000, 2, format));
+    CHECK(pb_open(&c, PB_PCM, 0, 0, 0) == 0
+          && pb_ring_format(&c, 48000, out, 2, ring->period_bytes), "%s: not opened", what);
+    pb_restart(&c, 1);
+    pb_ring_format(&c, 48000, out, 2, ring->period_bytes);
+    play_pcm(&c, in, ring, &f, &h);
+    CHECK(c.heard.finished && h.n >= (size_t)FRAMES * 4 * ob, "%s: %zu bytes heard", what, h.n);
+
+    if (h.n < (size_t)FRAMES * 4 * ob) return;
+
+    for (uint32_t i = 0; i < FRAMES * 2; i++) {
+        int32_t got = sample_at(h.b + i * ob, ob);
+        int32_t plain = sample_at(h.b + (i + FRAMES * 2) * ob, ob);
+        double x = format == PB_PCM_F32 ? *(float *)(void *)(data + i * sb)
+                   : sample_at(data + i * sb, sb) / ldexp(1, (int)sb * 8 - 1);
+        double want = x * scale * top;
+        double same = format == PB_PCM_F32 ? floor(x * top + 0.5) : x * top;
+
+        if (fabs(plain - same) > (format == PB_PCM_F32 ? 1 : 0)) wrong++;
+
+        if (want > top - 3 || want < 2 - top) {
+            full++;
+            if (fabs(got - (want > 0 ? top - 1 : -top)) > 4) worst = 1e9;
+            continue;
+        }
+
+        sum += got - want;
+        squares += (got - want) * (got - want);
+        worst = fmax(worst, fabs(got - want));
+        counted++;
+    }
+
+    CHECK(worst <= (dithered ? 1.5 : 0.51), "%s: %.2f steps from the formula at most", what, worst);
+    CHECK(fabs(sum / counted) < 0.01, "%s: off by %.4f steps on average", what, sum / counted);
+    CHECK(!dithered || fabs(squares / counted - 0.25) < 0.01,
+          "%s: the dither's power is %.3f steps, wanted 0.25", what, squares / counted);
+    CHECK(gain < 200 || full > 100, "%s: nothing reached full scale", what);
+    CHECK(wrong == 0, "%s: %zu samples of the next song, with no gain, were changed", what, wrong);
+    free(h.b); free(ring); free(in); free(data);
+}
+
 static void gapless_checks(void)
 {
     const char *d = getenv("PLAYBACKTEST_DIR");
@@ -841,6 +931,10 @@ static void gapless_checks(void)
         return;
     }
 
+    gain_check(PB_PCM_S16, 16, -654, "16-bit at -6.54 dB");
+    gain_check(PB_PCM_S16, 16, 600, "16-bit at +6 dB");
+    gain_check(PB_PCM_S32, 24, -325, "24-bit at -3.25 dB");
+    gain_check(PB_PCM_F32, 0, -900, "a lossy song at -9 dB");
     lossless_pair();
     lossy_pair("mp3", "MP3");
     lossy_pair("m4a", "AAC");

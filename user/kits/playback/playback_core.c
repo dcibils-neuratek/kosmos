@@ -19,6 +19,7 @@
  * by the Media Kit in `media.elf` and arrives here as a WAV's PCM, so the
  * old FFmpeg closure it was decoded by is gone.
  */
+#include <math.h>
 #include <string.h>
 
 #include "audioproto.h"
@@ -396,7 +397,8 @@ static int song_valid(const struct pb_song *s)
 
     return bits != 0 && audio_format_valid(s->rate, bits, s->channels)
            && (s->format != PB_PCM_S16 || s->bits == 0 || s->bits <= 16)
-           && s->bits <= 32;
+           && s->bits <= 32
+           && s->gain >= -PB_GAIN_MOST && s->gain <= PB_GAIN_MOST;
 }
 
 /* A song's record taken: what is heard of it, and whether the ring suits it. */
@@ -422,6 +424,7 @@ static void song_begin(struct pb *p, const struct pb_record *r)
 
     p->song = s;
     p->have_song = 1;
+    p->scale = s.gain != 0 ? pow(10.0, s.gain / 2000.0) : 1.0;
     p->index = s.first;
     p->keep_from = s.delay + s.from;
     p->keep_to = s.length != 0 ? s.delay + s.length : UINT64_MAX;
@@ -507,16 +510,76 @@ static int32_t float_sample(float f)
     return (int32_t)(x < 0 ? x - 0.5 : x + 0.5);
 }
 
+/* Two random numbers added, from -1 to 1 step: the dither of a sample. */
+static double dither(struct pb *p)
+{
+    double sum = 0;
+
+    for (int i = 0; i < 2; i++) {
+        p->noise = p->noise * 1664525u + 1013904223u;
+        sum += (p->noise >> 8) / 16777216.0;
+    }
+
+    return sum - 1.0;
+}
+
+/*
+ * `n` frames of a song with a gain. Each sample is multiplied, dithered
+ * when the stream has 16 or 24 bits, rounded and held to full scale.
+ */
+static void put_scaled(struct pb *p, uint8_t *slot, const uint8_t *src, uint32_t n)
+{
+    uint32_t samples = n * p->song.channels;
+    uint32_t bytes = p->out_bits / 8u;
+    double top = ldexp(1.0, (int)p->out_bits - 1);
+
+    for (uint32_t i = 0; i < samples; i++) {
+        double x;
+
+        if (p->song.format == PB_PCM_S16) {
+            int16_t v;
+
+            memcpy(&v, src + 2u * i, 2);
+            x = v / 32768.0;
+        } else if (p->song.format == PB_PCM_S32) {
+            int32_t v;
+
+            memcpy(&v, src + 4u * i, 4);
+            x = v / 2147483648.0;
+        } else {
+            float f;
+
+            memcpy(&f, src + 4u * i, 4);
+            x = f;
+        }
+
+        x *= p->scale * top;
+
+        if (p->out_bits < 32) {
+            x += dither(p);
+        }
+
+        x = floor(x + 0.5);
+        x = x > top - 1 ? top - 1 : x < -top ? -top : x;
+        put_le(slot + bytes * i, (uint32_t)(int32_t)x, bytes);
+    }
+}
+
 /*
  * `n` frames of the song into the ring's slot at `slot`: the container of a
  * sample changed, never its value - s16 as itself, s32 to its top 24 bits
  * when the stream is 24-bit (a 24-bit source has noughts below them), f32
  * rounded to 32-bit integers. A copy of a few kilobytes a millisecond.
  */
-static void put_frames(const struct pb *p, uint8_t *slot, const uint8_t *src, uint32_t n)
+static void put_frames(struct pb *p, uint8_t *slot, const uint8_t *src, uint32_t n)
 {
     uint32_t samples = n * p->song.channels;
     uint32_t ob = p->out_bits / 8u;
+
+    if (p->scale != 1.0) {
+        put_scaled(p, slot, src, n);
+        return;
+    }
 
     switch (p->song.format) {
     case PB_PCM_S16:

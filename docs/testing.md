@@ -52165,3 +52165,21 @@ and the preamp now, and passes. `x86-player` and `x86-llmmon` passed when
 repeated. `x86-film-load` failed twice, its input dry once each time, while
 the Mac was doing other work, and then passed six runs of six on the same
 build with the Mac quiet.
+
+## 18.1298 Music's songs at an even volume (24 December 2026)
+
+`test_playback` (81 checks) plays a song with a gain and the same song
+without one after it, in 16 bits, 24 bits and floating point. The first is
+the samples times the gain, within the dither's one and a half steps, off by
+less than a hundredth of a step on average, and held to full scale. The
+second, the control, must come out as it went in.
+
+`x86-evenvolume` (13 checks) plays two songs with ReplayGain tags in Music
+and measures them in QEMU's recording: unchanged and bit-perfect with Even
+Volume off, -6.54 dB by song, +6 dB for a song that asks for 9 and whose
+peak leaves 6, -3 dB by album, and unchanged again.
+
+`make test` ran 210 suites and three failed. `x86-network` could not have its
+port on the Mac, and it and `x86-player` (994.50 Hz for 997) passed when
+repeated. `x86-film-load` ran dry once, as before this change, and failed two
+of four runs by hand; it is looked into next.

@@ -537,6 +537,8 @@ suite("x86-miniplayer", "app", [WM, "app:music", "app:deskbar", "lib:miniplayer.
       "run_miniplayer.py: Music folded, kept on top and opened again; the Deskbar's previous, pause and next")
 suite("x86-equaliser", "app", ["app:music", "lib:equaliser.lua", "lib:audio.lua", AUDIO_X86],
       "run_equaliser.py: a tone cut by the equaliser, measured in the recording; the preamp, presets, the next song")
+suite("x86-evenvolume", "app", ["app:music", "lib:playqueue.lua", "lib:tags.lua", "kit:playback"],
+      "run_evenvolume.py: ReplayGain by song and by album, measured in the recording, and off")
 suite("x86-upnext", "app", ["app:music", "lib:playqueue.lua", "lib:library.lua"],
       "run_upnext.py: songs put next, moved, taken out and cleared, and heard in that order")
 suite("arm-media", "app", ["app:music", "lib:media.lua", "lib:wav.lua", "lib:tags.lua", "kit:playback",

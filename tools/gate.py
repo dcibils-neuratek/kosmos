@@ -1444,6 +1444,9 @@ SUITES = [
     # Two tones measured in the recording, with a band cut and without.
     Suite("x86-equaliser", ["python3", "tools/run_equaliser.py", X86,
                             "build/user-x86_64-test/apps"], x86=True),
+    # Two songs with ReplayGain tags, measured in the recording.
+    Suite("x86-evenvolume", ["python3", "tools/run_evenvolume.py", X86,
+                             "build/user-x86_64-test/apps"], x86=True),
     # The window folded to the mini player, and the Deskbar's buttons.
     Suite("x86-miniplayer", ["python3", "tools/run_miniplayer.py", X86,
                              "build/user-x86_64-test/apps"], x86=True),

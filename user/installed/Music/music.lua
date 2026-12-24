@@ -457,7 +457,8 @@ end
 -- What is playing.
 --------------------------------------------------------------------------
 
-local q, qwhy = playqueue.open{ name = "Music" }
+local q, qwhy = playqueue.open{ name = "Music", even = use("/Kosmos/Libraries/prefs.lua").open(
+                                "music/playing", { even = "off" }).even }
 
 if not q then print("music: " .. tostring(qwhy)) end
 
@@ -499,6 +500,11 @@ local function badge_of(src)
 
   if not words then return nil, nil end
   if not verdict then return words, nil end
+
+  if src.gain then
+    return ("%s \u{00b7} converted (evened by %+.1f dB%s)"):format(words, src.gain,
+           verdict.exact and "" or ", " .. verdict.why), false
+  end
 
   if verdict.exact then
     return words .. (src.lossless and " \u{00b7} bit-perfect"
@@ -656,6 +662,23 @@ header = ui.header{ x = SIDE, y = 0, w = W - SIDE, title = "Songs",
 
 local nowv = ui.view{ x = 0, y = H - NOW_H, w = W, h = NOW_H,
                       follow = { "left", "right", "bottom" } }
+
+-- The dots' Even Volume: songs at one loudness, each by itself or by album.
+function nowv.even_menu()
+  local items = {}
+  local kept = use("/Kosmos/Libraries/prefs.lua").open("music/playing", { even = "off" })
+
+  for _, c in ipairs({ { "off", "Off" }, { "song", "By Song" }, { "album", "By Album" } }) do
+    items[#items + 1] = { text = c[2], mark = kept.even == c[1], on_choose = function()
+      kept:set("even", c[1])
+      if q then q:even(c[1]) end
+      print("music: even volume " .. c[1])
+      win.dirty = true
+    end }
+  end
+
+  return items
+end
 
 nowv.eq = use("/Kosmos/Libraries/equaliser.lua").open("music")
 
@@ -2879,6 +2902,7 @@ dots = ui.dots(function()
       on_choose = function() band_act("repeat", mode == "all" and "off" or "all") end },
     { text = "Repeat One", mark = mode == "one",
       on_choose = function() band_act("repeat", mode == "one" and "off" or "one") end },
+    { text = "Even Volume", submenu = nowv.even_menu() },
     { heading = true, text = "View" },
   }
 

@@ -222,7 +222,7 @@ static uint64_t field_count(lua_State *L, const char *key)
     return (uint64_t)v;
 }
 
-/* p:song{ song, format, rate, channels, bits, delay, length, first, from } */
+/* p:song{ song, format, rate, channels, bits, gain, delay, length, first, from } */
 static int l_song(lua_State *L)
 {
     struct playback *p = check(L);
@@ -240,6 +240,7 @@ static int l_song(lua_State *L)
     s.rate = (uint32_t)field_integer(L, "rate");
     s.channels = (uint32_t)field_integer(L, "channels");
     s.bits = (uint32_t)field_integer(L, "bits");
+    s.gain = (int32_t)field_integer(L, "gain");
     s.delay = field_count(L, "delay");
     s.length = field_count(L, "length");
     s.first = field_count(L, "first");
