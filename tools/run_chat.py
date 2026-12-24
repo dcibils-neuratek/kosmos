@@ -888,9 +888,22 @@ show("back", chat:read("menu/more/Show People"))
               "the filter did not narrow the list to #linux and #linux-help: %r" % (narrowed,))
         check(len(peer2.lists) == asked, "the filter asked the server again", repr(peer2.lists))
 
-        # A row joined.
+        # A row chosen, and still chosen when the list is asked for again.
+        mark = len(guest.seen)
         step("W13d", r'''
 try("row", chat:choose("Channels", "#linux-help"))
+try("again", chat:press("button/Ask Again"))
+''')
+        for _ in range(60):
+            seen = guest.seen[mark:]
+            if "channels listed: " in seen and "chat: browsing" in seen.split("channels listed: ")[-1]:
+                break
+            time.sleep(0.25)
+            guest._read_available()
+        else:
+            check(False, "Ask Again did not read the list again", guest.seen[mark:][-1500:])
+
+        step("W13e", r'''
 try("join", chat:press("button/Join"))
 show("side", has("Conversations", "Peer2/#linux-help"))
 ''')

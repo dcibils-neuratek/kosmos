@@ -1,3 +1,7 @@
+0.12.403  24 December 2026
+Chat: the channel you choose stays chosen
+    In Browse Channels, the list could go back to its first row while it was being refreshed, and Join then joined that one.
+
 0.12.402  24 December 2026
 Music: crossfade
     Choose Crossfade in Music's menu, from 2 to 12 seconds, and each song fades in over the end of the one before. The songs of an album played in order are joined as before. It is off until you choose it.

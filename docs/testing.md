@@ -52227,3 +52227,12 @@ and passed five times after. `x86-irc-window` found a fault of Chat's own
 six, then after two, and the driver said nothing for 150 seconds. The same
 part passed 21 times by itself, six at once among them. The cause is not
 known; it is on the roadmap.
+
+## 18.1301 Chat joined the wrong channel (24 December 2026)
+
+`x86-irc-window` failed once: `#linux-help` was chosen in Browse Channels and
+`#linux` joined. Every read of the list lit its first row again, and the list
+is read whenever the server sends more of it. The sheet now keeps the channel
+by its name, also while the list is short or empty. The suite chooses a row,
+presses Ask Again and then Join: the old sheet fails that, the new one passed
+three times of three (52 checks).

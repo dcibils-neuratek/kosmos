@@ -2197,11 +2197,30 @@ browse_sheet = function()
     win.dirty = true
   end
 
+  -- The channel chosen, kept by name while the list is read again: it is
+  -- short or empty while the server is still sending it. `placed` is the
+  -- row lit by a read, which is not a choice until it is moved or pressed.
+  local shown_for, wanted, placed
+
+  local function chosen()
+    local it = f.list.items[f.list.selected or 0]
+
+    if it and it.name ~= placed then wanted = it.name end
+
+    return wanted or (it and it.name)
+  end
+
+  f.list.on_select = function(_, it) wanted = it and it.name end
+
   -- The file read on the worker, narrowed and sorted.
+
   local function read_rows()
     if reading then read_again = true return end
 
     reading = true
+
+    local question = table.concat({ current(), tostring(f.least.value), f.filter.text or "" }, "\n")
+
     win:ask(READ_CHANNELS, { home = HOME, net = current(), filter = f.filter.text or "",
                              least = f.least.value or 1, shown = SHOWN }, function(r)
       reading = false
@@ -2213,11 +2232,21 @@ browse_sheet = function()
           items[i] = { text = row.name, name = row.name, people = row.people, topic = row.topic }
         end
 
+        local row = 1
+
+        chosen()
+
+        if question ~= shown_for then
+          shown_for, wanted, f.list.top = question, nil, 1
+        end
+
+        for i, it in ipairs(items) do
+          if it.name == wanted then row = i end
+        end
+
         f.list.items = items
-        -- The first row, as a new list starts: the kit's list keeps a row
-        -- number, and nil stopped Chat when a list came back empty.
-        f.list.selected = 1
-        f.list.top = 1
+        f.list.selected = row
+        placed = items[row] and items[row].name
 
         local names = {}
 
@@ -2265,19 +2294,19 @@ browse_sheet = function()
   end
 
   local function join_row(it)
-    it = it or f.list.items[f.list.selected or 0]
+    local name = it and it.name or chosen()
 
-    if not it then
+    if not name then
       sheet_error(sheet, "Choose a channel first")
       return
     end
 
     local where = current()
 
-    ask({ type = "join", network = where, channel = it.name }, function(r, why)
+    ask({ type = "join", network = where, channel = name }, function(r, why)
       if r and r.ok then
         close_sheet()
-        choose(know_conv(where, it.name, "channel"))
+        choose(know_conv(where, name, "channel"))
         due = true
       else
         sheet_error(sheet, "Not joined: " .. tostring(r and r.why or why))
