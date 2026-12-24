@@ -265,6 +265,7 @@ local function reshow()
   if query ~= "" then found = lib:search(query) end
 
   selected = math.max(1, math.min(selected, #rows))
+  if browse.keep_chosen then browse.keep_chosen() end
 
   if relayout then relayout() end
 
@@ -1208,14 +1209,29 @@ local function sort_arrow(g, c, col, y)
   end
 end
 
+-- The songs chosen in the list shown: `selected` is the row the keyboard is
+-- on, and this is more than that row only when several are chosen.
+main.picked = ui.list_choice(function(s) return s.path end)
+
+-- Chosen songs no longer in the list are let go.
+function browse.keep_chosen()
+  if view == "songs" then main.picked:keep(rows) end
+end
+
+function main.is_chosen(s, i)
+  if main.picked:count() > 1 then return main.picked:has(s) end
+
+  return i == selected
+end
+
 local STARS_COLUMN = 8
 local drop_row                   -- the row a dragged song would go before
 
 --
--- A list of songs from `y`, every column or the short ones; `list` and the
--- row chosen. Returns the height drawn.
+-- A list of songs from `y`, every column or the short ones; `choosing` when
+-- its chosen rows are shown. Returns the height drawn.
 --
-local function draw_songs(g, list, y, w, chosen, short, numbered)
+local function draw_songs(g, list, y, w, choosing, short, numbered)
   local cols = column_widths(w)
   local th = gfx.height("ui")
 
@@ -1251,7 +1267,7 @@ local function draw_songs(g, list, y, w, chosen, short, numbered)
     if ry + ROW >= 0 and ry < main.h + top then
       local s = list[i]
       local playing = is_playing(s)
-      local on = i == chosen
+      local on = choosing and main.is_chosen(s, i)
       local ink = on and theme.text_on or theme.text
       local dim = on and theme.text_on or theme.text_dim
 
@@ -1404,7 +1420,7 @@ local function draw_album(g, w)
     end
 
     local playing = is_playing(s)
-    local on = view == "album" and i == selected
+    local on = view == "album" and main.is_chosen(s, i)
 
     if on then
       g:fill(x, y, w - x - 20, ROW, theme.accent)
@@ -1546,7 +1562,7 @@ local function draw_results(g, w)
 
   if #r.songs > 0 then
     heading("SONGS")
-    y = y + draw_songs(g, r.songs, y, w, view == "search" and selected or -1, true)
+    y = y + draw_songs(g, r.songs, y, w, view == "search", true)
     y = y + 14
   end
 
@@ -1598,7 +1614,7 @@ function main:draw(g)
            theme.text_dim, nil, "text")
     content_h = 0
   elseif view == "songs" then
-    content_h = draw_songs(g, rows, 0, self.w, selected, false, source ~= "songs")
+    content_h = draw_songs(g, rows, 0, self.w, true, false, source ~= "songs")
   elseif view == "albums" then
     content_h = TOOLBAR + draw_cards(g, albums, TOOLBAR + 6, self.w, CARD, album_sub)
     g:text(20, 12, "Sort", theme.text_dim, nil, "ui")
@@ -1639,6 +1655,7 @@ local function open_album(a)
   opened = a
   view = "album"
   selected = 1
+  main.picked:clear()
   top = 0
   relayout()
   print(("music: opened %s, %s"):format(a.title or "?", count(a.count or #a.songs, "song")))
@@ -1648,6 +1665,7 @@ local function choose_view(name)
   view = name
   top = 0
   selected = 1
+  main.picked:clear()
 
   if name == "artists" and not artist_on then artist_on = artists[1] end
 
@@ -1862,21 +1880,42 @@ local function remove_playlist(name)
   relayout()
 end
 
--- A song of the playlist shown moved to before row `to`, drawn there at
--- once and put back when the disk refuses.
-local function move_song(from, to)
-  local name, s = playlist_shown(), rows[from]
+-- What a list of songs is called: the song's title, or how many.
+function main.words_of(songs)
+  return #songs == 1 and song_title(songs[1]) or count(#songs, "song")
+end
 
-  if not name or not s or to == from or to == from + 1 then return end
+function main.paths_of(songs)
+  local out = {}
 
-  local ok, why = lib:move_in_playlist(name, s.path, rows[to] and rows[to].path)
+  for i, s in ipairs(songs) do out[i] = s.path end
 
-  if ok then
-    print(("music: moved %s in %s"):format(song_title(s), name))
-    selected = to > from and to - 1 or to
-  end
+  return out
+end
+
+-- Songs of the playlist shown moved to before row `to`, drawn there at once
+-- and put back when the disk refuses.
+local function move_songs(songs, to)
+  local name = playlist_shown()
+  local going = {}
+
+  for _, s in ipairs(songs) do going[s] = true end
+
+  local after = to
+
+  while going[rows[after]] do after = after + 1 end
+
+  if not name or (#songs == 1 and (after ~= to or rows[to - 1] == songs[1])) then return end
+
+  local ok, why = lib:move_in_playlist(name, main.paths_of(songs), rows[after] and rows[after].path)
+
+  if ok then print(("music: moved %s in %s"):format(main.words_of(songs), name)) end
 
   rows = songs_of(source)
+
+  for i, s in ipairs(rows) do
+    if s.path == songs[1].path then selected = i end
+  end
   say(ok and "" or tostring(why))
 end
 
@@ -1921,30 +1960,44 @@ local function play_soon(songs, next)
     return
   end
 
-  local what = #songs == 1 and song_title(songs[1]) or count(#songs, "song")
+  local what = main.words_of(songs)
 
   print(("music: %s plays %s"):format(what, next and "next" or "later"))
   say(("%s plays %s"):format(what, next and "next" or "later"))
 end
 
+-- The songs a command acts on: all the chosen ones when song `i` of the list
+-- shown is among several, and otherwise that song.
+function main.targets(i)
+  local list = current_list()
+
+  if main.picked:count() > 1 and main.picked:has(list[i]) then return main.picked:list(list) end
+
+  return { list[i] }
+end
+
 local function song_menu(s, i)
-  local lists = { { text = "New playlist\u{2026}", on_choose = function() new_playlist({ s.path }) end } }
+  local songs = main.targets(i)
+  local paths = main.paths_of(songs)
+  local lists = { { text = "New playlist\u{2026}", on_choose = function() new_playlist(paths) end } }
 
   for _, name in ipairs(lib:playlists()) do
-    lists[#lists + 1] = { text = name, on_choose = function() add_to(name, { s.path }) end }
+    lists[#lists + 1] = { text = name, on_choose = function() add_to(name, paths) end }
   end
 
   local stars = {}
 
   for n = 0, 5 do
-    stars[#stars + 1] = { text = n == 0 and "No rating" or count(n, "star"), mark = (s.rating or 0) == n,
-                          on_choose = function() rate(s, n) end }
+    stars[#stars + 1] = { text = n == 0 and "No rating" or count(n, "star"), mark = #songs == 1 and (s.rating or 0) == n,
+                          on_choose = function() for _, x in ipairs(songs) do rate(x, n) end end }
   end
 
   local items = {
-    { text = "Play", on_choose = function() play_list(current_list(), i) end },
-    { text = "Play next", on_choose = function() play_soon({ s }, true) end },
-    { text = "Play later", on_choose = function() play_soon({ s }, false) end },
+    { text = "Play", on_choose = function()
+      if #songs > 1 then play_list(songs, 1) else play_list(current_list(), i) end
+    end },
+    { text = "Play next", on_choose = function() play_soon(songs, true) end },
+    { text = "Play later", on_choose = function() play_soon(songs, false) end },
     { text = "Add to playlist", submenu = lists },
     { text = "Rating", submenu = stars },
   }
@@ -1953,11 +2006,12 @@ local function song_menu(s, i)
 
   if name then
     items[#items + 1] = { text = "Remove from playlist", on_choose = function()
-      local ok, why = lib:take_from_playlist(name, s.path)
+      local ok, why = lib:take_from_playlist(name, paths)
 
-      if ok then print(("music: %s taken out of %s"):format(song_title(s), name)) end
+      if ok then print(("music: %s taken out of %s"):format(main.words_of(songs), name)) end
 
       rows = songs_of(source)
+      main.picked:clear()
       selected = math.max(1, math.min(selected, #rows))
       say(ok and "" or tostring(why))
     end }
@@ -1980,7 +2034,7 @@ local function dropped_songs(kind, payload)
   return out
 end
 
-local held                       -- a song pressed: { row, x, y, song }
+local held                       -- a song pressed: { row, x, y, alone, moving }
 
 -- Files from Tracker dropped on the playlist shown join it.
 function main:drop(kind, payload)
@@ -1993,8 +2047,48 @@ function main:drop(kind, payload)
 end
 
 --
--- A pressed song followed: up and down its own playlist it is moved, with a
--- line where it would go; out of the list it becomes the desktop's drag,
+-- A press on song `i` of the list shown: alone, Control adds it or takes it
+-- away, Shift reaches to it. A plain press on one of several waits for the
+-- release, since it may be a drag of them all.
+--
+function main.press_song(i, x, y, mods)
+  local list, picked = current_list(), main.picked
+
+  mods = (mods or 0) & (ui.SHIFT | ui.CTRL)
+  held = { row = i, x = x, y = y, alone = mods == 0 and picked:count() > 1 and picked:has(list[i]) }
+
+  if not held.alone then
+    if mods ~= 0 and picked:count() == 0 then picked:only(list, selected) end
+    picked:press(list, i, mods)
+    selected = i
+  end
+
+  if mods ~= 0 then
+    print(("music: %s chosen"):format(count(picked:count(), "song")))
+  elseif double(i) then
+    play_list(list, i)
+  end
+
+  win.dirty = true
+end
+
+function main:edit(kind)
+  if kind ~= "selectall" or #current_list() == 0 then return false end
+
+  self.picked:all(current_list())
+  print(("music: %s chosen"):format(count(self.picked:count(), "song")))
+  win.dirty = true
+  return true
+end
+
+function main:can_edit(kind)
+  return kind == "selectall" and (view == "songs" or view == "album" or view == "search")
+         and #current_list() > 0
+end
+
+--
+-- Pressed songs followed: up and down their own playlist they are moved, with
+-- a line where they would go; out of the list they become the desktop's drag,
 -- which the sidebar's playlists take. Returns true when it took the event.
 --
 local function follow_held(action, x, y)
@@ -2004,7 +2098,9 @@ local function follow_held(action, x, y)
     held.moving = true
 
     if x < 0 or x >= main.w then
-      ui.drag(win, "songs", held.song.path, song_title(held.song))
+      local songs = main.targets(held.row)
+
+      ui.drag(win, "songs", table.concat(main.paths_of(songs), "\n"), main.words_of(songs))
       held, drop_row = nil, nil
     elseif playlist_shown() and own_order then
       drop_row = math.max(1, math.min(#rows + 1, (y + top - HEAD_ROW + ROW // 2) // ROW + 1))
@@ -2015,10 +2111,16 @@ local function follow_held(action, x, y)
   end
 
   if action == "release" then
-    local from, to = held.row, drop_row
+    local was, to = held, drop_row
 
     held, drop_row = nil, nil
-    if to then move_song(from, to) end
+
+    if to then
+      move_songs(main.targets(was.row), to)
+    elseif was.alone and not was.moving then
+      main.picked:only(current_list(), was.row)
+      selected = was.row
+    end
     win.dirty = true
     return true
   end
@@ -2027,7 +2129,7 @@ local function follow_held(action, x, y)
   return false
 end
 
-function main:mouse(action, x, y)
+function main:mouse(action, x, y, mods)
   if held and follow_held(action, x, y) then return true end
 
   if action == "move" then
@@ -2090,21 +2192,19 @@ function main:mouse(action, x, y)
     local i = (cy - HEAD_ROW) // ROW + 1
 
     if rows[i] then
-      selected = i
-
       -- A press on the stars rates; on the star that is the rating, clears it.
       local c = column_widths(self.w)[STARS_COLUMN]
 
       if not c.hidden and x >= c.x and x < c.x + 5 * 13 then
         local n = (x - c.x) // 13 + 1
 
+        selected = i
+        self.picked:only(rows, i)
         rate(rows[i], n == rows[i].rating and 0 or n)
         return true
       end
 
-      held = { row = i, x = x, y = y, song = rows[i] }
-      if double(i) then play_list(rows, i) end
-      win.dirty = true
+      self.press_song(i, x, y, mods)
     end
   elseif view == "albums" then
     local a = card_at(albums, x, cy, TOOLBAR + 6, self.w)
@@ -2123,9 +2223,7 @@ function main:mouse(action, x, y)
 
     for i, s in ipairs(opened.songs) do
       if s.row_y and cy >= s.row_y and cy < s.row_y + ROW and x > 24 + BIG + 26 then
-        selected = i
-        if double(i) then play_list(opened.songs, i) end
-        win.dirty = true
+        self.press_song(i, x, y, mods)
       end
     end
   elseif view == "artists" then
@@ -2166,9 +2264,7 @@ function main:mouse(action, x, y)
       local i = (cy - y0) // ROW + 1
 
       if cy >= y0 and found.songs[i] then
-        selected = i
-        if double(i) then play_list(found.songs, i) end
-        win.dirty = true
+        self.press_song(i, x, y, mods)
       end
     end
   end
@@ -2494,6 +2590,7 @@ function main:on_context(x, y)
   local s, i = song_at(x, y)
 
   if s then
+    if not self.picked:has(s) then self.picked:only(current_list(), i) end
     selected = i
     win.dirty = true
     win:open_menu(win.origin_x + self.x + x, win.origin_y + self.y + y, song_menu(s, i))
@@ -2522,10 +2619,10 @@ function main:key(c)
   local k, mods = ui.keyparts(c)
   local list = current_list()
 
-  if k == ui.UP and selected > 1 then
-    selected = selected - 1
-  elseif k == ui.DOWN and selected < #list then
-    selected = selected + 1
+  if (k == ui.UP and selected > 1) or (k == ui.DOWN and selected < #list) then
+    if self.picked.cursor ~= selected then self.picked:only(list, selected) end
+    self.picked:move(list, k == ui.UP and -1 or 1, mods)
+    selected = self.picked.cursor
   elseif (c == 13 or c == 10) and list[selected] then
     play_list(list, selected)
   elseif k == ui.PAGEDOWN then
@@ -2804,7 +2901,10 @@ function show_playing()
   choose_view("songs")
 
   for i, s in ipairs(rows) do
-    if s.path == now.song.path then selected = i end
+    if s.path == now.song.path then
+      selected = i
+      main.picked:only(current_list(), i)
+    end
   end
 
   keep_in_view()

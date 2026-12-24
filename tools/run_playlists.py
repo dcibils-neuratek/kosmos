@@ -55,6 +55,13 @@ def hands(R, guest, place, check, shots):
         guest.mouse_button(False, button)
         time.sleep(0.25)
 
+    def holding(key, act):
+        """`act` run while `key` is held down."""
+        guest.monitor.sendall(("sendkey %s 1500\n" % key).encode())
+        time.sleep(0.4)
+        act()
+        time.sleep(1.4)
+
     def drag(x0, y0, x1, y1, name=None):
         to(hand.place[0] + x0, hand.place[1] + y0)
         guest.mouse_button(True)
@@ -122,7 +129,7 @@ def hands(R, guest, place, check, shots):
             time.sleep(0.1)
         raise R.Failure("no menu showed %r" % words)
 
-    for f in (click, drag, says, step, keys, shot, first_menu, item):
+    for f in (click, drag, holding, says, step, keys, shot, first_menu, item):
         setattr(hand, f.__name__, f)
 
     return hand
@@ -310,8 +317,37 @@ def main():
              lambda: click(60, hand.place[3] - P.NOW_H - 15), "what could not be read")
         shot("7-unread")
         keys("\x1b")
+
+        # Several songs: reached with Shift, dragged to the end together.
+        click(60, LISTS + 17)
+        first = [p.rsplit("/", 1)[1] for p, _ in kept]
+        click(400, row(1))
+        step("music: 2 songs chosen", lambda: hand.holding("shift", lambda: click(400, row(2))),
+             "Shift and a press on the second song")
+        step("music: moved 2 songs in Monday",
+             lambda: drag(400, row(1), 400, row(3) + 12, "7-two"), "two songs dragged together")
+
+        # Control takes one away; a plain press on one of them leaves only it.
+        step("music: 1 song chosen", lambda: hand.holding("ctrl", lambda: click(400, row(2))),
+             "Control and a press on a chosen song")
+
+        # Every song, by Control A, dropped on New playlist.
+        step("music: 3 songs chosen", lambda: guest.sendkey("ctrl-a"), "Control A")
+        shot("7-all")
+        drag(400, row(2), 60, LISTS + 17 + 30, "7-drag")
+        step("music: playlist made, Every, 3 songs", lambda: keys("Every\r"),
+             "three songs dropped on New playlist")
+        swapped = read_disk("SWAP")
+        check([p.rsplit("/", 1)[1] for p, _ in swapped] == first[2:] + first[:2],
+              "two songs moved to the end: %r, from %r" % (swapped, first))
+
+        mark = len(guest.seen)
+        guest.type("wm music")
+        hand.place = P.window_of(guest, mark)
+        guest.wait_for_line("music: library 3 songs", "Music to open a third time", mark)
+        time.sleep(1)
         at = len(guest.seen)
-        click(60, LISTS + 17, "right")
+        click(60, LISTS + 17 + 35, "right")
         step("music: playlist Monday in the Trash", lambda: first_menu(2, at),
              "a playlist thrown away")
         shot("7-gone")

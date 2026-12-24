@@ -1777,14 +1777,23 @@ function Library:add_to_playlist(name, paths)
   return added
 end
 
--- Takes a song out of a playlist.
-function Library:take_from_playlist(name, path)
+local function set_of(paths)
+  local out = {}
+
+  for _, p in ipairs(type(paths) == "table" and paths or { paths }) do out[p] = true end
+
+  return out
+end
+
+-- Takes a song, or several, out of a playlist.
+function Library:take_from_playlist(name, paths)
   local songs, out = self:playlist(name), {}
+  local going = set_of(paths)
 
   if not songs then return nil, "there is no playlist called " .. tostring(name) end
 
   for _, p in ipairs(songs) do
-    if p ~= path then out[#out + 1] = p end
+    if not going[p] then out[#out + 1] = p end
   end
 
   if #out == #songs then return nil, "it is not in " .. name end
@@ -1792,29 +1801,37 @@ function Library:take_from_playlist(name, path)
   return write_playlist(self, name, out)
 end
 
--- Moves a song to just before `before`, or to the end when that is nil.
+-- Moves a song, or several in the playlist's order, to just before `before`,
+-- which is none of them, or to the end when that is nil.
 -- Songs are named by path because a playlist can hold songs on a drive that
 -- is not plugged in, which a window does not show.
-function Library:move_in_playlist(name, path, before)
-  local songs, out = self:playlist(name), {}
+function Library:move_in_playlist(name, paths, before)
+  local songs, moved, rest = self:playlist(name), {}, {}
+  local going = set_of(paths)
 
   if not songs then return nil, "there is no playlist called " .. tostring(name) end
-  if path == before then return true end
+  if before and going[before] then return true end
 
-  local found, placed = false, false
+  local at
 
   for _, p in ipairs(songs) do
-    if p == before then
-      out[#out + 1] = path
-      placed = true
+    if going[p] then
+      moved[#moved + 1] = p
+    else
+      rest[#rest + 1] = p
+      if p == before then at = #rest end
     end
-
-    if p == path then found = true else out[#out + 1] = p end
   end
 
-  if not found then return nil, "it is not in " .. name end
-  if before and not placed then return nil, "the song to put it before is not in " .. name end
-  if not placed then out[#out + 1] = path end
+  if #moved == 0 then return nil, "it is not in " .. name end
+  if before and not at then return nil, "the song to put it before is not in " .. name end
+
+  at = at or #rest + 1
+
+  local out = table.move(rest, 1, at - 1, 1, {})
+
+  table.move(moved, 1, #moved, #out + 1, out)
+  table.move(rest, at, #rest, #out + 1, out)
 
   return write_playlist(self, name, out)
 end

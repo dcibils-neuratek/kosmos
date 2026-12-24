@@ -419,13 +419,21 @@ def surface_grey(shot, place):
     return grey, own
 
 
+def held_off(guest, since=0):
+    """How long Kosmos measured its whole machine held off, in ms, each time
+    since `since`. Music looks every two seconds, so its last look is waited
+    for."""
+    time.sleep(2.5)
+    guest._read_available()
+    return [float(m) for m in
+            re.findall(r"music: the machine was held off ([\d.]+) ms", guest.seen[since:])]
+
+
 def say_starved(guest):
     """After a failure: says so when Kosmos measured its whole machine held
     off for longer than the sound device holds, and `gate.py` runs the suite
-    again alone. Music looks every two seconds, so its last look is waited for."""
-    time.sleep(2.5)
-    guest._read_available()
-    off = [float(m) for m in re.findall(r"music: the machine was held off ([\d.]+) ms", guest.seen)]
+    again alone."""
+    off = held_off(guest)
 
     if off:
         print("STARVED: the machine was held off %d times, the longest %.0f ms - longer than "
@@ -516,11 +524,21 @@ def main():
         guest.type(FACE)
         guest.wait_for("music-face-ready", "chose a scalable face")
 
-        mark, end, seen = play_album(R, guest, wav, "the album")
+        # Heard whole in one playing. It is played again only when Kosmos
+        # measured its machine held off during a broken one, at most twice.
+        for playing in range(3):
+            mark, end, seen = play_album(R, guest, wav, "the album")
+            why, facts = tone_check(samples(wav, mark, end))
+            off = held_off(guest, seen) if why else []
+
+            if not off:
+                break
+
+            print("playing %d: %s; the machine was held off %d times, the longest %.0f ms"
+                  % (playing + 1, why, len(off), max(off)))
+
         first_seen = seen
         said = guest.seen[seen:]
-
-        why, facts = tone_check(samples(wav, mark, end))
         check(why is None, "the album as heard: %s" % why)
 
         # **The spectrum** (`player.md` P10a): what the audio server measured

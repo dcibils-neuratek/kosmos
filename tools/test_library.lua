@@ -897,6 +897,18 @@ do
   check(not lib2:move_in_playlist(name, A, "/nowhere"), "before a song not there is refused")
   holds(name, { A, B, AWAY, C }, "and nothing is lost by it")
 
+  -- Several at once, in the playlist's order whatever order they are named in.
+  check(lib2:move_in_playlist(name, { C, A }, B), "two moved before one between them")
+  holds(name, { A, C, B, AWAY }, "together")
+  check(lib2:move_in_playlist(name, { A, B }, nil), "two moved to the end")
+  holds(name, { C, AWAY, A, B }, "together at the end")
+  check(lib2:move_in_playlist(name, { A, C }, C), "before one of themselves changes nothing")
+  holds(name, { C, AWAY, A, B }, "unchanged by it")
+  check(lib2:take_from_playlist(name, { C, AWAY }), "two taken out at once")
+  holds(name, { A, B }, "and the others left")
+  check(lib2:add_to_playlist(name, { AWAY, C }) == 2, "and put back")
+  holds(name, { A, B, AWAY, C }, "after them")
+
   check(lib2:take_from_playlist(name, B), "a song taken out")
   holds(name, { A, AWAY, C }, "the rest in order")
   check(not lib2:take_from_playlist(name, B), "and not twice")

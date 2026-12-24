@@ -52342,3 +52342,23 @@ its reason and Try Again. `test_library.lua` refuses one folder's listing, then
 allows it again; `x86-playlists` opens Music on a path that is not there and
 reads the reason. An unreadable folder has not been tried in the running system,
 where no test can make one yet.
+
+## 18.1307 Several songs at once in Music (24 December 2026)
+
+Songs are chosen with the kit's `ui.list_choice`, as Mail's messages are: Shift
+reaches, Control adds or takes away, Control A takes them all, and a plain press
+on one of several waits for the release, since it may be a drag. The chosen
+songs are dragged, moved inside a playlist, played, queued, rated, added and
+taken out together. `test_library.lua` moves and takes out several, in the
+playlist's order whatever order they are named in; `x86-playlists` chooses two
+with Shift and drags them to the end, takes one away with Control, and drops
+three chosen with Control A on New playlist, then reads both files from the
+disk. Not driven by a suite: the right click's menu over several songs, and
+choosing in an album or in search results.
+
+**`x86-player` plays the album again after a measured hold-up.** One hold of the
+emulator, by a busy Mac, broke the 6 s tone and cost a run of 140 s, then
+another alone. When the tone is broken and Kosmos measured its machine held off
+during that playing, the album is played again in the same boot, twice at most,
+and one playing has to be whole. The control cuts 900 frames out of every
+recording: it fails on the first, with no hold measured while it played.

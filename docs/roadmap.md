@@ -835,8 +835,9 @@ misses, then hold the suites to it. **`x86-film-load` fixed in 0.12.401**
 (`testing.md` 18.1299): Video refilled the kit's input while the kit played
 when the film went round again. `x86-player` is left: with four machines
 running at once one lost 40 ms of the album at one place, and alone it is
-whole (18.1299). The tone's part should run alone as a suite of its own,
-or say that its machine was held off, as `run_x86.Starved` does.
+whole (18.1299). Since 0.12.408 the
+suite plays the album again when Kosmos measured its machine held off
+(18.1307), and one playing has to be whole.
 
 ~~**The USB speaker's test beeps stop part way**~~: fixed in 0.12.404
 (`testing.md` 18.1302).

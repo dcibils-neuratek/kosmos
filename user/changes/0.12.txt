@@ -1,3 +1,7 @@
+0.12.408  24 December 2026
+Music: several songs at once
+    Choose them with Shift, Control or Control A, then drag, play, rate or add them together.
+
 0.12.407  24 December 2026
 Music: says what it couldn't read, and why
     Under the sidebar. A folder that can't be read for now keeps its songs in the library.

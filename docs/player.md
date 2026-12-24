@@ -565,8 +565,10 @@ repository. **Every check has a control that must fail.**
     playlist or a right click. It counts the songs that match as the rules
     change. Each is a file in `/Home/Music/Smart Playlists`. One of the five
     that ship can be edited, and put back as it was. A rule inside a rule,
-    as Hi-Res has, is shown in words and kept whole. Left of P8: dragging
-    several songs at once.
+    as Hi-Res has, is shown in words and kept whole.
+  - **Several songs at once, the same day (0.12.408)**: chosen with Shift,
+    Control or Control A, by the kit's `ui.list_choice`, and dragged, moved,
+    played, rated, added and taken out together. That finishes P8.
 - **P9 - the mini player, the Deskbar's buttons, the media keys**: built on
   24 December (0.12.398). Suite `x86-miniplayer`; the media keys had worked
   since 1 December (`x86-mediakeys`).

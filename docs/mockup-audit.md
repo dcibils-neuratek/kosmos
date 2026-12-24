@@ -43,7 +43,7 @@ not in Release 1; *parked* is parked by a decision.
 
 - ~~The signal-path panel behind the bit-perfect badge~~ (0.12.405).
 - ~~The column browser and Up Next; making and editing playlists, ratings
-  (P8)~~ (0.12.394 to 0.12.397). Left: dragging several songs at once.
+  (P8)~~ (0.12.394 to 0.12.397); several songs at once in 0.12.408.
 - ~~The mini player, the Deskbar's buttons, media keys acting (P9)~~: built in 0.12.398.
 - ~~The equaliser (P10b)~~: built in 0.12.399.
 - ~~ReplayGain (P11)~~: built in 0.12.400.
