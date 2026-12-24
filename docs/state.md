@@ -30,11 +30,11 @@ and a keyboard's unused HID interfaces read.
   still disconnects; then Music, for R1-13.
 
 **24 December: Music's playlists, Up Next, column browser and mini player**
-(0.12.394 to 0.12.401, `testing.md` 18.1292 to 18.1299): playlists made, filled, ordered,
+(0.12.394 to 0.12.402, `testing.md` 18.1292 to 18.1300): playlists made, filled, ordered,
 renamed and thrown away, ratings by the stars, a panel of what plays next,
 Genre, Artist and Album over the songs, smart playlists made and edited, the
 window folded to a mini player, what plays in the Deskbar, the
-equaliser and songs at an even volume. Next in Music: crossfade (P11), the
+equaliser and songs at an even volume and crossfade. Next in Music: the
 output chooser, radio and Info (P12); several songs dragged at once is left of P8.
 
 **24 December: the launcher finds places inside applications** (0.12.393,

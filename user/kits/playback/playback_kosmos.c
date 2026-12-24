@@ -222,7 +222,7 @@ static uint64_t field_count(lua_State *L, const char *key)
     return (uint64_t)v;
 }
 
-/* p:song{ song, format, rate, channels, bits, gain, delay, length, first, from } */
+/* p:song{ song, format, rate, channels, bits, gain, delay, length, first, from, fade } */
 static int l_song(lua_State *L)
 {
     struct playback *p = check(L);
@@ -245,6 +245,7 @@ static int l_song(lua_State *L)
     s.length = field_count(L, "length");
     s.first = field_count(L, "first");
     s.from = field_count(L, "from");
+    s.fade = (uint32_t)field_count(L, "fade");
 
     r = playback_song(p, &s, &why);
 
@@ -254,6 +255,13 @@ static int l_song(lua_State *L)
 
     lua_pushboolean(L, r);
     return 1;
+}
+
+/* p:fade(ms) - crossfades of up to `ms` from the next seek on; 0 for none. */
+static int l_fade(lua_State *L)
+{
+    playback_fade(check(L), (unsigned)luaL_checkinteger(L, 2));
+    return 0;
 }
 
 /* playback.stream_bits(format, source_bits) - the bits a song's stream is opened at. */
@@ -390,6 +398,7 @@ void kosmos_playback_kit(lua_State *L)
         { "seek",         l_seek },
         { "continue",     l_continue },
         { "song",         l_song },
+        { "fade",         l_fade },
         { "play",         l_play },
         { "pause",        l_pause },
         { "room",         l_room },

@@ -80,6 +80,8 @@ struct playback_song {
     uint64_t length;
     uint64_t first;                 /* decoded index of the first frame to follow */
     uint64_t from;                  /* the song's frame to be heard first */
+    uint32_t fade;                  /* frames faded over the song before; 0 joins them */
+    uint32_t reserved;
 };
 
 /* Where a song begins: `at` frames into the stream of start `ring`, from its frame `from`. */
@@ -158,6 +160,12 @@ bool playback_seek_format(struct playback *p, struct audio_ring *ring,
  */
 bool playback_continue(struct playback *p, struct audio_ring *ring,
                        long rate, long bits, long channels);
+
+/*
+ * Crossfades of up to `ms` from the next seek on; 0 for none. A song says
+ * how much of it is faded (`fade`), and is faded no longer than half of it.
+ */
+void playback_fade(struct playback *p, unsigned ms);
 
 /* A song begins: 1 taken, 0 the input ring is full, -1 not one it plays. */
 int playback_song(struct playback *p, const struct playback_song *song, const char **why);

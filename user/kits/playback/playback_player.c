@@ -61,6 +61,8 @@ struct cmd {
     uint32_t generation;
     struct audio_ring *ring;
     uint32_t rate, bits, channels;      /* the ring's, for decoded sound */
+    uint8_t *line;                      /* the crossfade's, and its bytes */
+    uint32_t line_bytes;
 };
 
 #define CMDS 64u
@@ -90,6 +92,11 @@ struct playback {
     uint32_t cmd_head;                  /* written by the window */
     uint32_t cmd_tail;                  /* written by the thread */
     uint32_t applied;                   /* the thread's: commands done */
+
+    /* The caller's: how long a crossfade may be, and its memory. */
+    unsigned fade_ms;
+    uint8_t *line;
+    uint32_t line_bytes;
 
     int quit;
     long thread;
@@ -139,6 +146,7 @@ static void take_commands(struct playback *pl)
             if (pl->core.kind == PB_PCM) {
                 (void)pb_ring_format(&pl->core, c->rate, c->bits, c->channels,
                                      c->ring->period_bytes);
+                pb_line(&pl->core, c->line, c->line_bytes);
             }
             break;
 
@@ -146,6 +154,7 @@ static void take_commands(struct playback *pl)
             pl->ring = c->ring;
             (void)pb_ring_format(&pl->core, c->rate, c->bits, c->channels,
                                  c->ring->period_bytes);
+            pb_line(&pl->core, c->line, c->line_bytes);
             break;
         }
 
@@ -228,7 +237,8 @@ static bool post_format(struct playback *pl, enum cmd_kind kind, uint32_t genera
         return false;                   /* the thread is far behind */
     }
 
-    pl->cmds[pl->cmd_head % CMDS] = (struct cmd){ kind, generation, ring, rate, bits, channels };
+    pl->cmds[pl->cmd_head % CMDS] = (struct cmd){ kind, generation, ring, rate, bits, channels,
+                                                  pl->line, pl->line_bytes };
     __atomic_store_n(&pl->cmd_head, pl->cmd_head + 1, __ATOMIC_RELEASE);
     return true;
 }
@@ -256,9 +266,35 @@ static bool applied(struct playback *pl)
     return false;
 }
 
+/*
+ * A new ring, with memory for its crossfades, and the old memory freed once
+ * the thread has let go of it. Songs are joined without one if there is no
+ * memory for it.
+ */
+static bool post_ring(struct playback *pl, enum cmd_kind kind, uint32_t generation,
+                      struct audio_ring *ring, uint32_t rate, uint32_t bits,
+                      uint32_t channels)
+{
+    uint8_t *old = pl->line;
+
+    /* The ring's length more: it is filled from the line before a song is read. */
+    pl->line_bytes = (uint32_t)((uint64_t)pl->fade_ms * rate / 1000u) * channels * (bits / 8u);
+    pl->line_bytes += pl->line_bytes != 0 ? ring->periods * ring->period_bytes : 0;
+    pl->line = pl->line_bytes != 0 ? (uint8_t *)malloc(pl->line_bytes) : NULL;
+    pl->line_bytes = pl->line != NULL ? pl->line_bytes : 0;
+
+    if (!post_format(pl, kind, generation, ring, rate, bits, channels) || !applied(pl)) {
+        return false;                   /* `old` may still be in use: not freed */
+    }
+
+    free(old);
+    return true;
+}
+
 static void player_free(struct playback *pl)
 {
     pb_close(&pl->core);
+    free(pl->line);
     free(pl->in);
     free(pl);
 }
@@ -385,12 +421,8 @@ bool playback_seek_format(struct playback *pl, struct audio_ring *r,
     pl->ended = false;
     pl->song_frame = 0;                 /* a song's record comes first again */
 
-    if (!post_format(pl, CMD_SEEK, pl->generation, r, (uint32_t)rate, (uint32_t)bits,
-                     (uint32_t)channels)) {
-        return false;
-    }
-
-    return applied(pl);
+    return post_ring(pl, CMD_SEEK, pl->generation, r, (uint32_t)rate, (uint32_t)bits,
+                     (uint32_t)channels);
 }
 
 bool playback_seek(struct playback *pl, struct audio_ring *r)
@@ -405,11 +437,12 @@ bool playback_continue(struct playback *pl, struct audio_ring *r,
         return false;
     }
 
-    if (!post_format(pl, CMD_RING, 0, r, (uint32_t)rate, (uint32_t)bits, (uint32_t)channels)) {
-        return false;
-    }
+    return post_ring(pl, CMD_RING, 0, r, (uint32_t)rate, (uint32_t)bits, (uint32_t)channels);
+}
 
-    return applied(pl);
+void playback_fade(struct playback *pl, unsigned ms)
+{
+    pl->fade_ms = ms < 60000 ? ms : 60000;
 }
 
 int playback_song(struct playback *pl, const struct playback_song *song, const char **why)

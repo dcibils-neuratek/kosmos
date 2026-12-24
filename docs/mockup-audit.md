@@ -47,7 +47,7 @@ not in Release 1; *parked* is parked by a decision.
 - ~~The mini player, the Deskbar's buttons, media keys acting (P9)~~: built in 0.12.398.
 - ~~The equaliser (P10b)~~: built in 0.12.399.
 - ~~ReplayGain (P11)~~: built in 0.12.400.
-- Crossfade (P11), Info, radio and
+- ~~Crossfade (P11)~~: built in 0.12.402. Left, Info, radio and
   the output chooser (P12), gapless across sample rates (P7),
   `x86-player-exact` (P6).
 - An unlistable folder skipped without saying so; a missing path

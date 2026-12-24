@@ -202,6 +202,7 @@ void pb_restart(struct pb *p, uint32_t generation)
     p->slot_fill = 0;
     p->out_rate = p->out_bits = p->out_channels = 0;
     p->heard.change = 0;
+    pb_line(p, NULL, 0);
 
     if (p->kind == PB_MP3) {
         mp3dec_init(&p->mp3);
@@ -388,7 +389,18 @@ int pb_ring_format(struct pb *p, uint32_t rate, uint32_t bits, uint32_t channels
     p->heard.ring_frames = 0;
     p->heard.change = 0;
     p->heard.finished = 0;
+    pb_line(p, NULL, 0);
     return 1;
+}
+
+void pb_line(struct pb *p, uint8_t *line, uint32_t bytes)
+{
+    uint32_t fb = p->out_channels * (p->out_bits / 8u);
+
+    p->line_size = fb != 0 ? bytes / fb * fb : 0;
+    p->line = p->line_size != 0 ? line : NULL;
+    p->line_at = p->line_n = 0;
+    p->mix_at = p->mix_len = p->mix_left = 0;
 }
 
 static int song_valid(const struct pb_song *s)
@@ -635,10 +647,144 @@ static void mark(struct pb *p)
 
     m->song = p->song.song;
     m->ring = p->heard.ring;
-    m->at = p->heard.ring_frames + p->slot_fill / fb;
+    m->at = p->heard.ring_frames
+            + (p->slot_fill + (p->mix_left != 0 ? p->mix_at : p->line_n)) / fb;
     m->from = p->index - p->song.delay;
     p->heard.marks++;
     p->marked = 1;
+}
+
+/* ------------------------------------------------------------ crossfade */
+
+/* What waits in the line, into the ring while it has room; the periods written. */
+static uint32_t line_drain(struct pb *p, struct audio_ring *ring)
+{
+    uint32_t written = 0;
+
+    while (audio_ring_space(ring) > 0) {
+        /* Frames still to be faded stay until the next song reaches them. */
+        uint32_t ready = p->mix_left != 0 ? p->mix_at : p->line_n;
+        uint32_t n = ring->period_bytes - p->slot_fill;
+
+        n = n < ready ? n : ready;
+        n = n < p->line_size - p->line_at ? n : p->line_size - p->line_at;
+
+        if (n == 0) {
+            break;
+        }
+
+        memcpy(audio_ring_slot(ring, ring->write) + p->slot_fill, p->line + p->line_at, n);
+        p->slot_fill += n;
+        p->line_at = (p->line_at + n) % p->line_size;
+        p->line_n -= n;
+        p->mix_at -= p->mix_left != 0 ? n : 0;
+
+        if (p->slot_fill >= ring->period_bytes) {
+            pcm_publish(p, ring);
+            written++;
+        }
+    }
+
+    return written;
+}
+
+/* A song that ended inside its own fade: what it did not reach is not heard. */
+static void fade_cut(struct pb *p)
+{
+    if (p->mix_left != 0) {
+        p->line_n = p->mix_at;
+        p->mix_left = 0;
+    }
+}
+
+/* The song just begun, over the end of the one before it. */
+static void fade_begin(struct pb *p)
+{
+    uint32_t ofb = p->out_channels * (p->out_bits / 8u);
+    uint64_t fade = p->song.fade;
+
+    if (p->song.length > p->song.from && fade > (p->song.length - p->song.from) / 2) {
+        fade = (p->song.length - p->song.from) / 2;
+    }
+
+    if (fade > p->line_n / ofb) {
+        fade = p->line_n / ofb;
+    }
+
+    p->mix_len = p->mix_left = (uint32_t)fade;
+    p->mix_at = p->line_n - (uint32_t)fade * ofb;
+}
+
+static double sample_le(const uint8_t *b, uint32_t bytes)
+{
+    uint32_t v = 0;
+
+    for (uint32_t i = 0; i < bytes; i++) {
+        v |= (uint32_t)b[i] << (8u * (i + 4u - bytes));
+    }
+
+    return (int32_t)v / (double)(1u << (32u - 8u * bytes));
+}
+
+/*
+ * Up to `n` frames of the song into the line: added at its end, or faded
+ * over what is there at equal power, the old by a cosine and the new by a
+ * sine. Returns the frames taken.
+ */
+static uint32_t line_put(struct pb *p, const uint8_t *src, uint32_t n)
+{
+    uint32_t bytes = p->out_bits / 8u, ofb = p->out_channels * bytes;
+    uint32_t at = (p->line_at + (p->mix_left != 0 ? p->mix_at : p->line_n)) % p->line_size;
+    uint32_t room = (p->line_size - at) / ofb;
+    double top = ldexp(1.0, (int)p->out_bits - 1);
+    uint8_t fresh[256 * 8];
+
+    n = n < room ? n : room;
+
+    if (p->mix_left == 0) {
+        room = (p->line_size - p->line_n) / ofb;
+        n = n < room ? n : room;
+        put_frames(p, p->line + at, src, n);
+        p->line_n += n * ofb;
+        return n;
+    }
+
+    n = n < p->mix_left ? n : p->mix_left;
+    n = n < 256 ? n : 256;
+    put_frames(p, fresh, src, n);
+
+    for (uint32_t i = 0; i < n; i++) {
+        double turn = (p->mix_len - p->mix_left + i + 0.5) / p->mix_len * 1.5707963267948966;
+        double old = cos(turn), new = sin(turn);
+
+        for (uint32_t c = 0; c < p->out_channels; c++) {
+            uint8_t *s = p->line + at + i * ofb + c * bytes;
+            double x = sample_le(s, bytes) * old
+                       + sample_le(fresh + i * ofb + c * bytes, bytes) * new;
+
+            x = floor(x + (p->out_bits < 32 ? dither(p) : 0) + 0.5);
+            x = x > top - 1 ? top - 1 : x < -top ? -top : x;
+            put_le(s, (uint32_t)(int32_t)x, bytes);
+        }
+    }
+
+    p->mix_at += n * ofb;
+    p->mix_left -= n;
+    return n;
+}
+
+/* Whether the song in the record at the input's head is of the ring's format. */
+static int same_format(const struct pb *p, const struct pb_record *r)
+{
+    struct pb_song s;
+
+    if (r->bytes != sizeof s) {
+        return 1;                       /* `song_begin` refuses it */
+    }
+
+    memcpy(&s, (const uint8_t *)r + sizeof(*r), sizeof s);
+    return s.rate == p->out_rate && s.channels == p->out_channels
+           && pb_stream_bits(s.format, s.bits) == p->out_bits;
 }
 
 /*
@@ -650,7 +796,7 @@ static void mark(struct pb *p)
  */
 static uint32_t pcm_pass(struct pb *p, struct pb_input *in, struct audio_ring *ring)
 {
-    uint32_t written = 0;
+    uint32_t written = 0, taken = 0;
     uint32_t period = ring->period_bytes;
 
     if (p->out_bits == 0) {
@@ -667,14 +813,20 @@ static uint32_t pcm_pass(struct pb *p, struct pb_input *in, struct audio_ring *r
             continue;
         }
 
-        if (audio_ring_space(ring) == 0) {
+        if (p->line != NULL) {
+            written += line_drain(p, ring);
+
+            if (taken >= PB_LINE_PASS) {
+                break;
+            }
+        } else if (audio_ring_space(ring) == 0) {
             break;
         }
 
         r = input_next(p, in);
 
         if (r == NULL) {
-            if (p->fed) {
+            if (p->fed && audio_ring_space(ring) > 0) {
                 p->heard.dry++;
             }
             break;
@@ -682,7 +834,19 @@ static uint32_t pcm_pass(struct pb *p, struct pb_input *in, struct audio_ring *r
 
         p->fed = 1;
 
+        /* The end, and a song of another format, wait for the line to empty. */
+        if (p->line != NULL && ((r->flags & PB_END)
+                                || ((r->flags & PB_SONG) && !same_format(p, r)))) {
+            fade_cut(p);
+            written += line_drain(p, ring);
+
+            if (p->line_n > 0) {
+                break;
+            }
+        }
+
         if (r->flags & PB_SONG) {
+            fade_cut(p);
             song_begin(p, r);
             input_done(in, r);
             p->rec_at = 0;
@@ -701,6 +865,8 @@ static uint32_t pcm_pass(struct pb *p, struct pb_input *in, struct audio_ring *r
                 p->heard.change_rate = p->song.rate;
                 p->heard.change_bits = pb_stream_bits(p->song.format, p->song.bits);
                 p->heard.change_channels = p->song.channels;
+            } else if (p->have_song && p->line != NULL) {
+                fade_begin(p);
             }
             continue;
         }
@@ -761,9 +927,18 @@ static uint32_t pcm_pass(struct pb *p, struct pb_input *in, struct audio_ring *r
                     mark(p);
                 }
 
-                put_frames(p, audio_ring_slot(ring, ring->write) + p->slot_fill, src,
-                           (uint32_t)n);
-                p->slot_fill += (uint32_t)n * ofb;
+                if (p->line != NULL) {
+                    n = line_put(p, src, (uint32_t)(avail < left ? avail : left));
+                    taken += (uint32_t)n;
+
+                    if (n == 0) {
+                        break;          /* the line is full */
+                    }
+                } else {
+                    put_frames(p, audio_ring_slot(ring, ring->write) + p->slot_fill, src,
+                               (uint32_t)n);
+                    p->slot_fill += (uint32_t)n * ofb;
+                }
             }
 
             p->heard.frames_in += n;

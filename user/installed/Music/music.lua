@@ -457,8 +457,13 @@ end
 -- What is playing.
 --------------------------------------------------------------------------
 
-local q, qwhy = playqueue.open{ name = "Music", even = use("/Kosmos/Libraries/prefs.lua").open(
-                                "music/playing", { even = "off" }).even }
+local q, qwhy
+
+do
+  local kept = use("/Kosmos/Libraries/prefs.lua").open("music/playing", { even = "off", fade = 0 })
+
+  q, qwhy = playqueue.open{ name = "Music", even = kept.even, crossfade = kept.fade }
+end
 
 if not q then print("music: " .. tostring(qwhy)) end
 
@@ -663,16 +668,17 @@ header = ui.header{ x = SIDE, y = 0, w = W - SIDE, title = "Songs",
 local nowv = ui.view{ x = 0, y = H - NOW_H, w = W, h = NOW_H,
                       follow = { "left", "right", "bottom" } }
 
--- The dots' Even Volume: songs at one loudness, each by itself or by album.
-function nowv.even_menu()
+-- A menu of one setting's choices, each { value, words }: kept, and handed
+-- to the queue's method `name`.
+function nowv.setting_menu(key, name, choices)
   local items = {}
-  local kept = use("/Kosmos/Libraries/prefs.lua").open("music/playing", { even = "off" })
+  local kept = use("/Kosmos/Libraries/prefs.lua").open("music/playing", { even = "off", fade = 0 })
 
-  for _, c in ipairs({ { "off", "Off" }, { "song", "By Song" }, { "album", "By Album" } }) do
-    items[#items + 1] = { text = c[2], mark = kept.even == c[1], on_choose = function()
-      kept:set("even", c[1])
-      if q then q:even(c[1]) end
-      print("music: even volume " .. c[1])
+  for _, c in ipairs(choices) do
+    items[#items + 1] = { text = c[2], mark = kept[key] == c[1], on_choose = function()
+      kept:set(key, c[1])
+      if q then q[name](q, c[1]) end
+      print(("music: %s %s"):format(key, c[1]))
       win.dirty = true
     end }
   end
@@ -2902,7 +2908,10 @@ dots = ui.dots(function()
       on_choose = function() band_act("repeat", mode == "all" and "off" or "all") end },
     { text = "Repeat One", mark = mode == "one",
       on_choose = function() band_act("repeat", mode == "one" and "off" or "one") end },
-    { text = "Even Volume", submenu = nowv.even_menu() },
+    { text = "Even Volume", submenu = nowv.setting_menu("even", "even", {
+      { "off", "Off" }, { "song", "By Song" }, { "album", "By Album" } }) },
+    { text = "Crossfade", submenu = nowv.setting_menu("fade", "crossfade", {
+      { 0, "Off" }, { 2, "2 Seconds" }, { 4, "4 Seconds" }, { 8, "8 Seconds" }, { 12, "12 Seconds" } }) },
     { heading = true, text = "View" },
   }
 

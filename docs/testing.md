@@ -52205,3 +52205,25 @@ passed when repeated side by side. It heard 989 Hz for 997 there and passed
 alone. The album recorded six times, twice alone and four at once, was whole
 five times; the sixth, one of the four, had skipped 40 ms at 0.28 s, about
 twice what the device holds.
+
+## 18.1300 Music's crossfade (24 December 2026)
+
+`test_playback` (107 checks) plays three songs with crossfade on, in 16 and 24
+bits, one of them shorter than the fade: each fade is within 1.51 steps of its
+curve, every sample outside the fades is as it went in, each song is marked at
+the frame it begins, and a song told not to fade is joined. A song of another
+rate waits for the whole of the one before it. Before the kit's line was made
+a ring longer than the fade, fifteen of these failed: each fade was 1104
+frames short.
+
+`x86-crossfade` (8 checks) plays an album's two songs and one from another
+album with 4 seconds chosen, a tone each, and measures QEMU's recording: the
+first two joined, the third over the second for 3.84 s at 30 dB down, both
+3 dB down halfway, 23 seconds in all.
+
+`make test`: 211 suites, three failed. `x86-evenvolume` was 1.7 dB low once
+and passed five times after. `x86-irc-window` found a fault of Chat's own
+(18.1301). `x86-usb-3` failed in the repeat too: the test beeps stopped after
+six, then after two, and the driver said nothing for 150 seconds. The same
+part passed 21 times by itself, six at once among them. The cause is not
+known; it is on the roadmap.

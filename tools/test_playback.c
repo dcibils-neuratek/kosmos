@@ -22,6 +22,7 @@
  *   - nothing to play yet: nothing written, not finished, and not dry -
  *     the input runs dry only once a frame has come;
  *   - a full ring: the pass stops, and goes on when the server has taken;
+ *   - crossfades: held to their curve, the rest untouched, an album's songs joined;
  *   - a song's gain: to its formula, dithered, and the next song untouched;
  *   - decoded songs joined (`docs/player.md` P3): *gapless*, below.
  *
@@ -569,7 +570,7 @@ static int best_lag(const uint8_t *joined, uint32_t joined_bits, size_t joined_f
 static struct pb_song song_of(uint32_t id, uint32_t format, uint32_t rate, uint32_t bits,
                               uint64_t delay, uint64_t length)
 {
-    struct pb_song s = { id, format, rate, 2, bits, 0, delay, length, 0, 0 };
+    struct pb_song s = { id, format, rate, 2, bits, 0, delay, length, 0, 0, 0, 0 };
 
     if (broken_untrimmed) {
         s.delay = 0;
@@ -865,10 +866,10 @@ static void gain_check(uint32_t format, uint32_t bits, int32_t gain, const char 
     }
 
     struct step st[] = {
-        { 1, { 1, format, 48000, 2, bits, gain, 0, FRAMES, 0, 0 }, 0, 0 },
-        { 0, { 1, format, 48000, 2, bits, gain, 0, FRAMES, 0, 0 }, data, n },
-        { 1, { 2, format, 48000, 2, bits, 0, 0, FRAMES, 0, 0 }, 0, 0 },
-        { 0, { 2, format, 48000, 2, bits, 0, 0, FRAMES, 0, 0 }, data, n },
+        { 1, { 1, format, 48000, 2, bits, gain, 0, FRAMES, 0, 0, 0, 0 }, 0, 0 },
+        { 0, { 1, format, 48000, 2, bits, gain, 0, FRAMES, 0, 0, 0, 0 }, data, n },
+        { 1, { 2, format, 48000, 2, bits, 0, 0, FRAMES, 0, 0, 0, 0 }, 0, 0 },
+        { 0, { 2, format, 48000, 2, bits, 0, 0, FRAMES, 0, 0, 0, 0 }, data, n },
     };
     struct feed f = { st, 4, 0, 0, 5, 1, 0 };
 
@@ -913,6 +914,131 @@ static void gain_check(uint32_t format, uint32_t bits, int32_t gain, const char 
     free(h.b); free(ring); free(in); free(data);
 }
 
+/*
+ * Three songs with crossfade on: the first over the second, and the second
+ * joined to a short third or faded over by it. Held to the formula in the
+ * fades and to the samples themselves outside them.
+ */
+static void fade_check(uint32_t format, uint32_t bits, uint32_t fade, uint32_t fade3,
+                       uint32_t third, const char *what)
+{
+    enum { FRAMES = 60000 };
+    static struct pb c;
+    uint32_t frames[3] = { FRAMES, FRAMES, third };
+    uint32_t sb = pb_sample_bytes(format), out = pb_stream_bits(format, bits), ob = out / 8;
+    uint32_t line_n = fade * 2 * ob + AUDIO_RING_PERIODS * audio_period_frames(256, 44100, 48000) * 2 * ob;
+    uint8_t *line = malloc(line_n), *data[3];
+    struct pb_input *in = malloc(pb_input_bytes(1, 48000, 2, format));
+    struct audio_ring *ring = pcm_ring(48000, out, 2);
+    struct bytes h = { 0 };
+    struct step st[6];
+    double top = ldexp(1, (int)out - 1), worst = 0;
+    double *want = calloc(2 * (2 * FRAMES + third), sizeof *want);
+    char *mixed = calloc(2 * FRAMES + third, 1);
+    uint64_t begin[3] = { 0 }, total = 0;
+    size_t wrong = 0, faded = 0;
+
+    for (uint32_t k = 0; k < 3; k++) {
+        uint32_t f = k == 0 ? 0 : k == 1 ? fade : fade3;
+
+        if (f > frames[k] / 2) f = frames[k] / 2;
+        data[k] = malloc((size_t)frames[k] * 2 * sb);
+        begin[k] = total - f;
+
+        for (uint32_t i = 0; i < frames[k]; i++) {
+            double turn = i < f ? (i + 0.5) / f * acos(0) : 0;
+
+            for (uint32_t ch = 0; ch < 2; ch++) {
+                double x = 0.6 * sin((i * 2 + ch) * (0.021 + 0.013 * k));
+                uint64_t at = (begin[k] + i) * 2 + ch;
+                uint32_t j = i * 2 + ch;
+                int16_t s = (int16_t)(x * 32767);
+                int32_t w = (int32_t)(x * 8388607) * 256;
+
+                if (format == PB_PCM_S16) memcpy(data[k] + j * sb, &s, 2);
+                else memcpy(data[k] + j * sb, &w, 4);
+
+                x = format == PB_PCM_S16 ? s : w / 256;
+                want[at] = i < f ? want[at] * cos(turn) + x * sin(turn) : x;
+            }
+
+            if (i < f) mixed[begin[k] + i] = 1;
+        }
+
+        total = begin[k] + frames[k];
+        st[k * 2] = (struct step){ 1, { k + 1, format, 48000, 2, bits, 0, 0, frames[k], 0, 0,
+                                        k == 0 ? fade : k == 1 ? fade : fade3, 0 }, 0, 0 };
+        st[k * 2 + 1] = (struct step){ 0, st[k * 2].s, data[k], (size_t)frames[k] * 2 * sb };
+    }
+
+    struct feed f = { st, 6, 0, 0, 9, 1, 0 };
+
+    pb_input_init(in, pb_input_bytes(1, 48000, 2, format));
+    CHECK(pb_open(&c, PB_PCM, 0, 0, 0) == 0, "%s: not opened", what);
+    pb_restart(&c, 1);
+    pb_ring_format(&c, 48000, out, 2, ring->period_bytes);
+    pb_line(&c, line, line_n);
+    play_pcm(&c, in, ring, &f, &h);
+    CHECK(c.heard.finished && c.heard.frames_out == total && c.heard.dry == 0,
+          "%s: %llu frames heard of %llu, dry %u", what, (unsigned long long)c.heard.frames_out,
+          (unsigned long long)total, c.heard.dry);
+
+    for (uint32_t k = 0; k < 3 && c.heard.marks == 3; k++) {
+        CHECK(c.heard.mark[k].song == k + 1 && c.heard.mark[k].at == begin[k],
+              "%s: song %u marked at %llu, begins at %llu", what, k + 1,
+              (unsigned long long)c.heard.mark[k].at, (unsigned long long)begin[k]);
+    }
+
+    CHECK(c.heard.marks == 3, "%s: %u marks", what, c.heard.marks);
+
+    for (uint64_t i = 0; i < total * 2 && (i + 1) * ob <= h.n; i++) {
+        int32_t got = sample_at(h.b + i * ob, ob);
+        double w = fmax(-top, fmin(top - 1, want[i]));
+
+        if (mixed[i / 2]) {
+            worst = fmax(worst, fabs(got - w));
+            faded++;
+        } else if (got != (int32_t)want[i]) {
+            wrong++;
+        }
+    }
+
+    CHECK(wrong == 0, "%s: %zu samples outside the fades were changed", what, wrong);
+    CHECK(worst <= 1.51 && (fade == 0 || faded > 0), "%s: %.2f steps from the curve", what, worst);
+    free(h.b); free(ring); free(in); free(line); free(want); free(mixed);
+    for (uint32_t k = 0; k < 3; k++) free(data[k]);
+}
+
+/* Crossfade on, and the next song of another format: all of the first, then the change. */
+static void fade_change(void)
+{
+    enum { FRAMES = 30000 };
+    static struct pb c;
+    static int16_t a[FRAMES * 2];
+    static uint8_t line[8000 * 4];
+    struct pb_input *in = malloc(pb_input_bytes(1, 48000, 2, PB_PCM_S16));
+    struct audio_ring *ring = pcm_ring(48000, 16, 2);
+    struct bytes h = { 0 };
+    struct pb_song one = song_of(1, PB_PCM_S16, 48000, 16, 0, 0);
+    struct pb_song two = song_of(2, PB_PCM_S16, 44100, 16, 0, 0);
+
+    for (int i = 0; i < FRAMES * 2; i++) a[i] = (int16_t)(i * 7 + 1);
+
+    two.fade = 8000;
+    struct step st[] = { { 1, one, 0, 0 }, { 0, one, (uint8_t *)a, sizeof a }, { 1, two, 0, 0 } };
+    struct feed f = { st, 3, 0, 0, 3, 1, 0 };
+
+    pb_input_init(in, pb_input_bytes(1, 48000, 2, PB_PCM_S16));
+    pb_open(&c, PB_PCM, 0, 0, 0);
+    pb_restart(&c, 1);
+    pb_ring_format(&c, 48000, 16, 2, ring->period_bytes);
+    pb_line(&c, line, sizeof line);
+    play_pcm(&c, in, ring, &f, &h);
+    CHECK(c.heard.change && c.heard.change_rate == 44100, "crossfade: no change of format said");
+    same_bytes(&h, (uint8_t *)a, sizeof a, 4, ring->period_bytes, "crossfade before a change of format");
+    free(h.b); free(ring); free(in);
+}
+
 static void gapless_checks(void)
 {
     const char *d = getenv("PLAYBACKTEST_DIR");
@@ -935,6 +1061,10 @@ static void gapless_checks(void)
     gain_check(PB_PCM_S16, 16, 600, "16-bit at +6 dB");
     gain_check(PB_PCM_S32, 24, -325, "24-bit at -3.25 dB");
     gain_check(PB_PCM_F32, 0, -900, "a lossy song at -9 dB");
+    fade_check(PB_PCM_S16, 16, 12000, 12000, 60000, "16-bit crossfades");
+    fade_check(PB_PCM_S32, 24, 12000, 0, 60000, "a 24-bit crossfade, then a join");
+    fade_check(PB_PCM_S16, 16, 12000, 12000, 9000, "a song shorter than the fade");
+    fade_change();
     lossless_pair();
     lossy_pair("mp3", "MP3");
     lossy_pair("m4a", "AAC");

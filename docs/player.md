@@ -611,7 +611,13 @@ repository. **Every check has a control that must fail.**
     place samples are written; a song with none is copied as before. The
     gain is held to what the song's peak leaves. The badge says *evened by*
     and how much. A file without the tags plays as it is.
-  - Crossfade is next.
+  - Crossfade built in 0.12.402 (`testing.md` 18.1300): Off, 2, 4, 8 or 12
+    seconds, in Music's menu. With it on, the kit keeps the fade's length
+    of sound between the songs and the ring, and a song that fades is mixed
+    onto the end of what waits there, the old by a cosine and the new by a
+    sine. Nothing is held back, so Play answers as before. An album's songs
+    in their order are joined. A song of another rate or depth is joined
+    too: its stream is another. Outside a fade the samples are untouched.
 - **P12 - Info, internet radio, the output chooser in the signal path.**
 
 Each step's suites pass before the next. **The whole gate runs after P3 and

@@ -8,7 +8,7 @@
 --   q:play()  q:pause()  q:toggle()
 --   q:next()  q:previous()  q:seek(seconds)  q:jump(index)
 --   q:repeating("off" | "all" | "one")  q:shuffle(true | false)
---   q:volume(0.8)
+--   q:volume(0.8)  q:even("off" | "song" | "album")  q:crossfade(seconds)
 --   q:tick()                 -- on the caller's clock: decode ahead, follow
 --   q:now()                  -- what is heard: { index, song, at, length,
 --                            --   playing, ended, source, stream, why }
@@ -236,6 +236,7 @@ function playqueue.open(o)
     shuffled = false,
     gain = nil,           -- 0 to 256 once `volume` is set
     even_by = o.even or "off",
+    fade_s = o.crossfade or 0,
     serial = 0,           -- every song handed to the kit has a number of its own
     ids = {},             -- that number -> { pos, index, rate }
     heard = {},           -- the kit's state, read into one table
@@ -435,6 +436,20 @@ local function gain_of(by, rg)
   return math.floor(math.max(-60, math.min(gain, most, 60)) * 100 + 0.5)
 end
 
+-- Whether a song with tags `t` is the next of the album `was` is from.
+local function follows(was, t)
+  local n, m = was and tonumber(was.track_number), tonumber(t.track_number)
+
+  if not n or not m or not t.album or t.album ~= was.album
+     or (t.album_artist or t.artist) ~= (was.album_artist or was.artist) then
+    return false
+  end
+
+  local d, e = tonumber(was.disc_number) or 1, tonumber(t.disc_number) or 1
+
+  return (d == e and m == n + 1) or (e == d + 1 and m == 1)
+end
+
 function Queue:open_song(pos, from_s)
   local index = self.order[pos]
   local song = self.list[index]
@@ -491,6 +506,11 @@ function Queue:open_song(pos, from_s)
   end
 
   local gain = gain_of(self.even_by, t.replaygain)
+
+  -- An album's songs in their order are joined, never faded.
+  local fade = follows(self.before, t) and 0 or math.floor(self.fade_s * st.rate)
+
+  self.before = t
   local from = 0
 
   if from_s and from_s > 0 then
@@ -517,7 +537,8 @@ function Queue:open_song(pos, from_s)
     fmt = fmt, rate = st.rate, channels = st.channels, bits = bits,
     stream_bits = playback.stream_bits(fmt, bits),
     record = { song = self.serial, format = fmt, rate = st.rate, channels = st.channels,
-               bits = bits, gain = gain, delay = delay, length = length, first = 0, from = from },
+               bits = bits, gain = gain, delay = delay, length = length, first = 0, from = from,
+               fade = fade },
     from = from, sent = false, pending = nil, held = nil, sent_end = false,
     drained = false, source = source,
   }
@@ -684,6 +705,8 @@ function Queue:restart(pos, from_s)
   self.decoding, self.decoded_last, self.ended_sent = nil, false, false
   self.failed, self.why = 0, nil
   self.ended, self.more = false, false
+  self.before = nil
+  p:fade(math.floor(self.fade_s * 1000))
 
   if not pos then
     self.playing = false
@@ -904,7 +927,17 @@ end
 -- heard starts again from where it is.
 function Queue:even(by)
   self.even_by = by
+  return self:afresh()
+end
 
+-- Each song faded over the end of the one before, for `seconds`; 0 for off.
+function Queue:crossfade(seconds)
+  self.fade_s = seconds
+  return self:afresh()
+end
+
+-- The song heard started again from where it is, as the queue is set now.
+function Queue:afresh()
   if self.pos and self.stream and not self.ended then
     return self:restart(self.pos, self:now().at or 0)
   end

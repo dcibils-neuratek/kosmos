@@ -146,12 +146,15 @@ struct pb_song {
     uint64_t length;
     uint64_t first;
     uint64_t from;
+    uint32_t fade;                          /* frames faded over the song before; 0 joins them */
+    uint32_t reserved;
 };
 
-_Static_assert(sizeof(struct pb_song) == 56, "a song record is part of the ring's agreement");
+_Static_assert(sizeof(struct pb_song) == 64, "a song record is part of the ring's agreement");
 
 #define PB_MP3_DECODER_DELAY 529u           /* FFmpeg's and LAME's: 528 + 1 */
 #define PB_GAIN_MOST         6000           /* a song's gain, either way: 60 dB */
+#define PB_LINE_PASS         4096u          /* frames taken in a pass while crossfading */
 #define PB_PAD_MOST          8192u          /* frames past `length` an encoder may pad */
 
 /* The bits a song's stream is opened at; 0 for a format there is none for. */
@@ -274,6 +277,18 @@ struct pb {
     double   scale;                         /* the song's gain as a factor; 1 for none */
     uint32_t noise;                         /* the dither's generator */
 
+    /*
+     * Crossfade: the last frames of what is played, in the stream's format,
+     * on their way to the ring. A song that fades begins on the end of what
+     * waits here. NULL without crossfade.
+     */
+    uint8_t *line;
+    uint32_t line_size;                     /* bytes, whole frames */
+    uint32_t line_at;                       /* the oldest byte */
+    uint32_t line_n;                        /* bytes waiting */
+    uint32_t mix_at;                        /* from the oldest: the next frame faded */
+    uint32_t mix_len, mix_left;             /* the fade's frames, and those to come */
+
     struct pb_heard heard;
     const char *why;                        /* the last refusal, for a person */
 };
@@ -303,6 +318,13 @@ void pb_restart(struct pb *p, uint32_t generation);
  */
 int  pb_ring_format(struct pb *p, uint32_t rate, uint32_t bits, uint32_t channels,
                     uint32_t period_bytes);
+
+/*
+ * PB_PCM: crossfades in the ring just named, `bytes` at `line` being the
+ * longest and the ring's own length. The memory is the caller's until the next `pb_restart` or
+ * `pb_ring_format`, which forget it.
+ */
+void pb_line(struct pb *p, uint8_t *line, uint32_t bytes);
 
 /*
  * **One pass**: periods into `ring` while it has room, from frames in `in`.

@@ -53,7 +53,7 @@ def act(guest, hand, check):
         hand.item("Even Volume", at)
         hand.shot("menu")
         hand.item(words, at)
-        check(hand.says("music: even volume " + says, at), "%s was not chosen" % words)
+        check(hand.says("music: even " + says, at), "%s was not chosen" % words)
 
     def next_song(name):
         hand.step("music: heard " + name,

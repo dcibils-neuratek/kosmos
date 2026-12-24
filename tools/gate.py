@@ -1444,6 +1444,9 @@ SUITES = [
     # Two tones measured in the recording, with a band cut and without.
     Suite("x86-equaliser", ["python3", "tools/run_equaliser.py", X86,
                             "build/user-x86_64-test/apps"], x86=True),
+    # Crossfade on: an album's two songs joined, and another faded over them.
+    Suite("x86-crossfade", ["python3", "tools/run_crossfade.py", X86,
+                            "build/user-x86_64-test/apps"], x86=True),
     # Two songs with ReplayGain tags, measured in the recording.
     Suite("x86-evenvolume", ["python3", "tools/run_evenvolume.py", X86,
                              "build/user-x86_64-test/apps"], x86=True),
