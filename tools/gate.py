@@ -235,7 +235,6 @@ def system_print(suites):
 # stands on every server and driver as well.
 #
 SHARED = tuple(RUNTIME) + ("kernel/", "arch/", "hal/", "boot/", "lua/", "Makefile",
-                           "tools/gate.py", "tools/suitedeps.py", "tools/suite_subjects.py",
                            "user/lib/ui.lua", "user/lib/keys.lua", "user/lib/theme.lua",
                            "user/lib/wmproto.lua", "user/lib/files.lua",
                            "user/lib/filetypes.lua", "user/lib/wm/", "user/kits/gfx/",
@@ -245,16 +244,39 @@ APP_LEVEL = ("user/bin/", "user/lib/", "user/installed/", "user/desktops/",
              "user/examples/", "tools/")
 
 
+def image_makefile(text):
+    """The Makefile less the commands of `host-check`, which only the host
+    suite runs: what an image is made by."""
+    kept, inside = [], False
+
+    for line in text.splitlines():
+        if line.startswith("host-check:"):
+            inside = True
+        elif inside and line and not line.startswith("\t"):
+            inside = False
+        elif inside:
+            continue
+
+        kept.append(line)
+
+    return "\n".join(kept)
+
+
+@functools.lru_cache(maxsize=None)
+def makefile_now():
+    with open(os.path.join(ROOT, "Makefile")) as f:
+        return image_makefile(f.read())
+
+
 @functools.lru_cache(maxsize=None)
 def build_tools():
     """The scripts under tools/ the Makefile runs to make an image: shared,
     since each changes what every image holds. Any other script reaches
     only the suites that run it."""
-    with open(os.path.join(ROOT, "Makefile")) as f:
-        named = set(re.findall(r"tools/[\w./-]+\.(?:py|lua|sh|c)", f.read()))
+    named = set(re.findall(r"tools/[\w./-]+\.(?:py|lua|sh|c)", makefile_now()))
 
-    # A runner or a host test the Makefile names is a suite's, not a builder.
-    return tuple(sorted(p for p in named if not re.match(r"tools/(run_|test_)", p)))
+    # A runner, a host test or the gate itself is not a builder.
+    return tuple(sorted(p for p in named if not re.match(r"tools/(run_|test_|gate\.py|suite)", p)))
 SMOKE = ("x86-display-5", "x86-headless", "x86-disk", "x86-network", "x86-scene")
 
 
@@ -320,6 +342,7 @@ def subject_prints(suites, system):
     exclude = tuple(p for p in WRITING) + tuple(owned(suites))
     index = {p: h for p, h in tree_index(exclude).items()}
     index.update({p: h for p, h in tree_index(()).items() if p in docs})
+    index["Makefile"] = hashlib.sha256(makefile_now().encode()).hexdigest()
     # And `VERSION`, which every commit with a bump changes: a suite that
     # stood on it would run on every commit for a number no suite reads.
     untested = sorted(p for p in index if p not in claimed
@@ -336,9 +359,11 @@ def subject_prints(suites, system):
         base.update(_version(tuple(cmd)))
 
     prints = {}
+    commands = {s.name: s.cmd for s in suites}
 
     for name, files in mine.items():
         h = base.copy()
+        h.update(repr(commands[name]).encode())
 
         for p in sorted(files):
             h.update(("%s %s\n" % (p, index.get(p, "absent"))).encode())
@@ -362,6 +387,13 @@ def changed_since(since):
                        capture_output=True)
     names |= {l[3:] for l in r.stdout.decode().splitlines() if len(l) > 3}
     return names
+
+
+@functools.lru_cache(maxsize=None)
+def same_build_since(since):
+    """Whether commit `since` made its images by the Makefile's same lines."""
+    r = subprocess.run(["git", "-C", ROOT, "show", "%s:Makefile" % since], capture_output=True)
+    return r.returncode == 0 and image_makefile(r.stdout.decode()) == makefile_now()
 
 
 SSL = library("tools/run_ssl.py", "user/kits/ssltest", *W5)
@@ -2244,6 +2276,8 @@ def main():
             elif s.name in mine:
                 files = {p for p in files if p in mine[s.name]
                          or (p not in claimed and p not in loose)}
+                if "Makefile" in files and same_build_since(passed_at.get(s.name)):
+                    files.remove("Makefile")
             key = ", ".join(sorted(files)[:3]) + (" and %d more" % (len(files) - 3)
                                                   if len(files) > 3 else "")
             reasons.setdefault(key or "(never passed here, or ALL)", []).append(s.name)

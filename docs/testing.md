@@ -52279,3 +52279,32 @@ Music: a 44.1 kHz 16-bit FLAC is bit-perfect, then the volume, a 48 kHz
 24-bit song and the equaliser are each named as they come. Its first run
 expected a 48 kHz song to be exact, and the panel was right: QEMU's sound card
 runs at 44.1.
+
+## 18.1304 What every version edits, and the suites it ran (24 December 2026)
+
+0.12.405 changed Music and ran 212 suites in 20 minutes, twice the budget.
+The suites need 5062 s of processor, so all of them cannot fit in ten
+minutes on ten cores; what was wrong is that a small change ran them all:
+
+- `user/changes/0.12.txt`, edited by every version, was claimed by no suite
+  and so reached every one. `x86-welcome` claims it, and `host` reads it.
+- One line added to `host-check` changed the Makefile. The Makefile now
+  counts without that target's commands, which only `host` runs.
+- `tools/gate.py` and `suite_subjects.py` change when a suite is added. A
+  suite's fingerprint now holds its own command, and those two files reach
+  `host-gate` and the smoke tier.
+- `packages.lua`, `meters.lua` and `weather.lua` loaded libraries by a name
+  put together as they ran, which `suitedeps.py` must read as any library.
+  `playqueue.lua` reached 81 suites that way and reaches 10 with the names
+  written out.
+
+`test_gatelibs.py` holds the first three, and that a real change to the
+build still reaches every suite; `test_suitedeps.py` refuses a library's
+name that is computed.
+
+The complete run after it: 211 of 212 suites passed in 1003 s. `x86-usb-2`
+failed one check of 154, on the mouse while a keyboard is plugged in: 130 ms
+between two of its requests, where 50 is allowed. The four runs of that part
+afterwards, on a quieter Mac, passed. The change touches no driver and the
+Mac was busy, so a held-up emulator is likely, but this check does not say
+when its machine was held up, as the sound suites do, so it is not proven.

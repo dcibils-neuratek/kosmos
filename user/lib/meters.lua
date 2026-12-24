@@ -51,10 +51,6 @@
 
 local meters = {}
 
-local function library(name)
-  return use("/Kosmos/Libraries/" .. name .. ".lua")
-end
-
 -- How much a counter grew from `a` to `b`: nought when it went backwards.
 local function grew(a, b)
   return b >= a and b - a or 0
@@ -136,7 +132,7 @@ function meters.cpu(counter_hz, first, cores)
   local self = made(CPU, nil, { hz = counter_hz, last = first or {}, cores = cores,
                                 user = {}, kernel = {}, taken = {},
                                 all_user = 0, all_kernel = 0, speeds = nil,
-                                pulse = library("pulse") })
+                                pulse = use("/Kosmos/Libraries/pulse.lua") })
 
   for c = 1, cores do self.user[c], self.kernel[c], self.taken[c] = 0, 0, false end
 
@@ -188,7 +184,7 @@ HEAT.__index = HEAT
 --
 function meters.heat(counter_hz, info, at)
   return made(HEAT, nil, { hz = counter_hz, info = info, at = at, heat = nil,
-                           pulse = library("pulse") })
+                           pulse = use("/Kosmos/Libraries/pulse.lua") })
 end
 
 function HEAT:take(info, at, load)
@@ -275,7 +271,7 @@ PROCS.__index = PROCS
 --
 function meters.processes()
   return made(PROCS, nil, { state = {}, count = 0, threads = 0, kernel_threads = 0,
-                            share = library("procshare") })
+                            share = use("/Kosmos/Libraries/procshare.lua") })
 end
 
 -- `procshare`'s rows for this reading.
@@ -312,7 +308,7 @@ GPU.__index = GPU
 --
 function meters.gpu(counter_hz)
   return made(GPU, nil, { hz = counter_hz, now = nil, rate = nil, busy = nil, bytes = nil,
-                          watts = nil, last = nil, last_info = nil, gpu = library("gpu") })
+                          watts = nil, last = nil, last_info = nil, gpu = use("/Kosmos/Libraries/gpu.lua") })
 end
 
 -- `s` a snapshot or nil, `info` `sys.info()`'s (a table); true when there

@@ -276,7 +276,7 @@ suite("x86-fieldselect", "core", [WM, "lib:keys.lua"],
       "run_fieldselect.py: ui.field's selection by double click, drag and keys, and a text emptied")
 suite("x86-switcher", "core", [WM, "app:calc", "app:preferences"],
       "run_switcher.py: Super+Tab panel (lib/wm/switcher.lua) and Alt+Tab, with Calculator/Preferences")
-suite("x86-welcome", "app", ["app:welcome", "lib:changes.lua", "lib:deskbarmenu.lua", "lib:prefs.lua"],
+suite("x86-welcome", "app", ["app:welcome", "lib:changes.lua", "files:user/changes/*", "lib:deskbarmenu.lua", "lib:prefs.lua"],
       "run_welcome.py: Welcome's five pages - its files, the menu's applications, What's new")
 suite("x86-quick", "app", ["app:quick", "lib:kosmosmenu.lua", "lib:audio.lua", "lib:backlight.lua",
                            "lib:prefs.lua", "program:screenshot"],

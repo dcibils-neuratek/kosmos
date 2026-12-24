@@ -134,7 +134,26 @@ def check_no_unresolved_literals():
     return not left
 
 
+def check_libraries_named():
+    """No Lua file loads a library by a name it computes: such a line stands
+    for every library there is, and so does everything that uses the file."""
+    import re
+
+    bad = []
+    for top in ("user/lib", "user/bin", "user/installed", "user/init"):
+        for d, _, names in os.walk(os.path.join(sd.ROOT, top)):
+            for n in names:
+                if n.endswith(".lua"):
+                    with open(os.path.join(d, n), encoding="utf-8", errors="replace") as f:
+                        if re.search(r'^(?!\s*--).*use\(\s*"/Kosmos/Libraries/"\s*\.\.', f.read(), re.M):
+                            bad.append(n)
+    for n in bad:
+        print("# %s: write the library's whole name in use()" % n)
+    return not bad
+
+
 CHECKS = TRANSITIVE + [
+    ("every library is loaded by its whole name", check_libraries_named),
     ("kit names map to the folder their build function is in", check_kit_names),
     ("a subject that does not exist is refused: app:nosuchapp",
      lambda: refused("app:nosuchapp")),

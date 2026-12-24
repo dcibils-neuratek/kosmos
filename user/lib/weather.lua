@@ -74,10 +74,6 @@ local weather = {}
 -- The other libraries this one stands on, each loaded when first wanted.
 local json, http, prefs, files, clock
 
-local function library(name)
-  return use("/Kosmos/Libraries/" .. name .. ".lua")
-end
-
 local SECONDS_PER_MINUTE = 60
 local SECONDS_PER_HOUR = 3600
 local SECONDS_PER_DAY = 86400
@@ -140,7 +136,7 @@ weather.METRIC = { temperature = "C", wind = "kmh", pressure = "hPa", rain = "mm
 -- The settings as kept on disk, with a default filled in for anything
 -- missing or of the wrong type.
 function weather.settings()
-  prefs = prefs or library("prefs")
+  prefs = prefs or use("/Kosmos/Libraries/prefs.lua")
 
   local settings = prefs.read("weather")
 
@@ -176,7 +172,7 @@ end
 -- One setting changed and written. It reads the file again first, so every
 -- other key stays as it is on disk.
 function weather.set(key, value)
-  prefs = prefs or library("prefs")
+  prefs = prefs or use("/Kosmos/Libraries/prefs.lua")
 
   local settings = prefs.read("weather")
 
@@ -548,7 +544,7 @@ end
 -- the table does not have, no weather now. Each would draw something wrong,
 -- and a window showing nothing new is better than one showing a mistake.
 function weather.decode(text, now)
-  json = json or library("json")
+  json = json or use("/Kosmos/Libraries/json.lua")
 
   if type(text) ~= "string" or text == "" then
     return nil, "there is no answer"
@@ -699,7 +695,7 @@ end
 -- A moment as the clock library breaks it down (`clock.at`), at the
 -- forecast's own offset from UTC.
 function weather.at(epoch, forecast)
-  clock = clock or library("clock")
+  clock = clock or use("/Kosmos/Libraries/clock.lua")
 
   local offset_minutes = ((forecast and forecast.offset) or 0) // 60
 
@@ -1177,7 +1173,7 @@ end
 -- file, so the old one is deleted just before; for that instant there is
 -- no file, and a reader keeps what it already had.
 local function keep_on_disk(path, text)
-  files = files or library("files")
+  files = files or use("/Kosmos/Libraries/files.lua")
 
   local ok, why = files.make_folder(weather.CACHE)
 
@@ -1220,7 +1216,7 @@ end
 -- nothing is written to disk.
 function weather.fetch(place, opts)
   opts = opts or {}
-  http = http or library("http")
+  http = http or use("/Kosmos/Libraries/http.lua")
 
   local source = opts.source or weather.settings().source
   local address = weather.address(place, source)

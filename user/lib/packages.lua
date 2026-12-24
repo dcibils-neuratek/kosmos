@@ -37,11 +37,17 @@ local clock = use("/Kosmos/Libraries/clock.lua")
 -- Deskbar's menu reads what is offered (`offered_apps`) and never fetches,
 -- and should not carry HTTP and zip to do it.
 --
-local lazy = {}
+local network = {}
+
+function network.http() return use("/Kosmos/Libraries/http.lua") end
+function network.download() return use("/Kosmos/Libraries/download.lua") end
+function network.zip() return use("/Kosmos/Libraries/zip.lua") end
+
+local loaded = {}
 
 local function lib(name)
-  lazy[name] = lazy[name] or use("/Kosmos/Libraries/" .. name .. ".lua")
-  return lazy[name]
+  loaded[name] = loaded[name] or network[name]()
+  return loaded[name]
 end
 
 local packages = {}
