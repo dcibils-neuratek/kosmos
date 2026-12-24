@@ -9,7 +9,8 @@ a working prototype in HTML.
 
 This is the analysis. The prototype is `mobile-astra.html`, which continues
 October's design (`mobile.html`), and the parts are drawn in
-`mobile-architecture.png`. October's plan, P0 to P6, is in `roadmap.md`
+`mobile-architecture.png`. `mobile-phone.html` is a version to use on a real
+phone (section 9). October's plan, P0 to P6, is in `roadmap.md`
 (*Kosmos Mobile, on ARM phones*). Nothing here is agreed to be built.
 
 ## In short
@@ -291,6 +292,13 @@ decide what it shows and who gets through, gestures as the way in, and every
 gesture also something to tap. The prototype keeps it and puts Kosmos's
 applications inside.
 
+**The Paper look is dropped.** October drew the phone in a look of its own:
+cream ground, serif type, ruled lines. Diego, 24 December 2026: "i dont like
+the paper look on the mobile os version", "it was an experiment i wanted to
+see but i dont love it". The phone wears Astra's looks, with Endeavour as the
+default. `mobile.html`, `mobile-looks.html` and `mobile-astra.html` still show
+Paper, and stay as they were.
+
 ### What changes in Astra
 
 - **One application at a time**, filling the screen. The window manager already
@@ -356,6 +364,46 @@ people; on a phone without a modem they would be Chat and Video Call.
 9. **The prototype's changes to October's design.** Its page lists them. The
    main ones are the switches at the top of the day and the left edge going
    back inside an application. Recommended: both.
+
+## 9. The page to use on a phone
+
+`docs/mobile-phone.html` fills a Pixel 8's or an S9+'s screen and works like a
+phone: it keeps what you do, and every control does something. It wears
+Endeavour, light and dark, with Kosmos's other looks in Preferences.
+`docs/mobile-astra.html` stays as the version for a desk.
+
+`python3 tools/mobilebundle.py` makes one file of it,
+`build/mobile/kosmos-phone.html`, with the icons, fonts and wallpapers inside.
+It needs no network. Three ways to open that file on a phone:
+
+| How | What to expect |
+|---|---|
+| The private page on claude.ai | The easiest. The page sits in a frame, which may refuse full screen, the camera or storage. Preferences, Storage says whether it remembers |
+| From the Mac over USB: `python3 -m http.server 8000` in `build/mobile`, then `adb reverse tcp:8000 tcp:8000`, and `http://localhost:8000/kosmos-phone.html` in the phone's Chrome | Everything is allowed, the camera too |
+| The same server over Wi-Fi, by the Mac's address | It remembers. Chrome keeps the camera, the clipboard and Stay awake from a page without HTTPS |
+
+Tap once and it fills the screen, where the browser allows it. The passcode is
+1234.
+
+**Real:** the time, the battery where the browser tells it, documents and
+folders with a Trash, the calculator, the camera and pictures from the phone,
+music made by the page or brought from the phone, search, Terminal's commands
+over the same files, the modes and their plan, and every setting. Alarms and
+the timer ring only while the page is open on the screen.
+
+**Pretend:** the people and what they say. Calls, messages, mail and chat come
+from a small script and never leave the page. The network switch is Kosmos's
+own. Maps draws a town that does not exist, and JetSki carries a few pages.
+Preferences, About this mockup says the same.
+
+It uses nothing newer than Chrome 88 and Samsung Internet 15 (2021). That was
+checked against the page's code, and tried only on this Mac's Chrome.
+
+**Android keeps the edges.** A page cannot take the back and home gestures, so
+Kosmos's start further in: across the page for back, People and Everything, and
+from the bar above Android's own for home, the modes and the last application.
+Android's Back goes back inside Kosmos and warns before leaving. A real Kosmos
+would own the edges, as section 7 has it.
 
 ## What is not known
 
