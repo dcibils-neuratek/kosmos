@@ -5866,7 +5866,7 @@ local SPECTRUM_LEGEND = { { 2, "31" }, { 5, "63" }, { 8, "125" }, { 11, "250" },
 function ui.spectrum.draw(g, x, y, w, h, sp, spec)
   spec = spec or {}
 
-  local foot = spec.levels and 18 or 0
+  local foot = spec.levels and 30 or 0
   local legend = spec.legend and gfx.height("ui") + 6 or 0
   local top, gh = y + 2, h - foot - legend - 2
   local gap = spec.gap or (w >= 600 and 6 or 3)
@@ -5903,10 +5903,10 @@ function ui.spectrum.draw(g, x, y, w, h, sp, spec)
     local lw = x0 + bw * 31 + gap * 30 - lx
 
     for c = 1, 2 do
-      local yy = ly + (c - 1) * 8
+      local yy = ly + 4 + (c - 1) * 14
       local p = sp.peak[c]
 
-      g:text(x0, yy - (gfx.height("ui") - 4) // 2 - 1, c == 1 and "L" or "R", theme.text_dim, nil, "ui")
+      g:text(x0, yy + 2 - gfx.height("ui") // 2, c == 1 and "L" or "R", theme.text_dim, nil, "ui")
       g:fill(lx, yy, lw, 4, theme.track)
       g:fill(lx, yy, math.floor(lw * spectrum_frac(sp.level[c]) + 0.5), 4, SPECTRUM_GREEN)
 

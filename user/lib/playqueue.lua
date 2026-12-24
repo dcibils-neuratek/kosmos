@@ -230,6 +230,7 @@ function playqueue.open(o)
     hz = hz,
     list = {},            -- the songs, as given
     order = {},           -- the order they play in: indices into `list`
+    added = {},           -- those `insert` put there and not heard yet
     pos = nil,            -- where in `order` the song heard is
     repeat_mode = "off",
     shuffled = false,
@@ -289,6 +290,119 @@ local function make_order(n, first, shuffled)
   for _, i in ipairs(rest) do order[#order + 1] = i end
 
   return order, 1
+end
+
+--------------------------------------------------------------------------
+-- What comes next, changed while a song plays. None of it touches the song
+-- heard, nor one already decoded ahead of it, which stays the next.
+--------------------------------------------------------------------------
+
+-- The last place that cannot be changed: the song heard, or the one after
+-- it once its samples have been handed to the kit.
+local function fixed(self)
+  local pos = self.pos or 0
+
+  return self.ended and pos or math.max(pos, self.decode_pos or 0)
+end
+
+-- A new order, with every place kept by the song that is in it.
+local function reorder(self, order)
+  local heard, decoded = self.order[self.pos], self.order[self.decode_pos]
+  local place = {}
+
+  for pos, i in ipairs(order) do place[i] = pos end
+
+  self.order = order
+  self.pos, self.decode_pos = place[heard], place[decoded]
+  if self.decoding then self.decoding.pos = place[self.decoding.index] end
+  for _, known in pairs(self.ids) do known.pos = place[known.index] end
+
+  -- There may be more than when the end was reached. Once the kit has been
+  -- told of the end, `tick` starts the rest itself.
+  if self.ended_sent then self.more = true else self.decoded_last = false end
+end
+
+--
+-- Songs put among those to come: `next` straight after the song playing,
+-- otherwise after the songs added before them. Returns the place of the
+-- first, or nil when nothing has been played yet.
+--
+function Queue:insert(songs, next)
+  if not self.pos then return nil end
+
+  local at = fixed(self) + 1
+
+  while not next and self.added[self.order[at]] do at = at + 1 end
+
+  local order = table.move(self.order, 1, #self.order, 1, {})
+
+  for n, song in ipairs(songs) do
+    local index = #self.list + 1
+
+    self.list[index] = song
+    self.added[index] = true
+    table.insert(order, at + n - 1, index)
+  end
+
+  reorder(self, order)
+  return at
+end
+
+-- The songs to come: `{ pos, song, added, fixed }` each, at most `most`.
+function Queue:coming(most)
+  local out, last = {}, fixed(self)
+
+  for pos = (self.pos or #self.order) + 1, #self.order do
+    if #out >= (most or #self.order) then break end
+
+    local index = self.order[pos]
+
+    out[#out + 1] = { pos = pos, song = self.list[index], added = self.added[index],
+                      fixed = pos <= last }
+  end
+
+  return out
+end
+
+-- Takes the song at `pos` out. False for one that cannot be changed.
+function Queue:remove(pos)
+  if pos <= fixed(self) or pos > #self.order then return false end
+
+  local order = table.move(self.order, 1, #self.order, 1, {})
+
+  self.added[table.remove(order, pos)] = nil
+  reorder(self, order)
+  return true
+end
+
+-- Moves the song at `pos` to just before the one at `before`. It counts as
+-- added when it lands among those that were.
+function Queue:move(pos, before)
+  local first = fixed(self) + 1
+
+  if pos < first or pos > #self.order then return false end
+
+  before = math.max(first, math.min(#self.order + 1, before))
+  if before > pos then before = before - 1 end
+  if before == pos then return false end
+
+  local order = table.move(self.order, 1, #self.order, 1, {})
+  local index = table.remove(order, pos)
+
+  table.insert(order, before, index)
+  self.added[index] = before == first or self.added[order[before - 1]] or nil
+  reorder(self, order)
+  return true
+end
+
+-- Takes out every song to come that can be. Returns how many went.
+function Queue:clear()
+  local last = fixed(self)
+  local n = #self.order - last
+
+  self.added = {}
+  if n > 0 then reorder(self, table.move(self.order, 1, last, 1, {})) end
+  return math.max(0, n)
 end
 
 --------------------------------------------------------------------------
@@ -547,7 +661,7 @@ function Queue:restart(pos, from_s)
   self:close_song(self.decoding)
   self.decoding, self.decoded_last, self.ended_sent = nil, false, false
   self.failed, self.why = 0, nil
-  self.ended = false
+  self.ended, self.more = false, false
 
   if not pos then
     self.playing = false
@@ -631,7 +745,9 @@ function Queue:set(songs, first)
     self.player = p
   end
 
-  self.list = songs or {}
+  -- A list of the queue's own: songs are added to it (`insert`).
+  self.list = table.move(songs or {}, 1, songs and #songs or 0, 1, {})
+  self.added, self.left = {}, nil
 
   local start
 
@@ -644,7 +760,10 @@ end
 function Queue:play()
   if not self.player then return false end
 
-  if self.ended and self.pos then return self:restart(self.pos, 0) end
+  -- After the end: on to a song added since, or the last one again.
+  if self.ended and self.pos then
+    return self:restart(self.more and self:after(self.pos) or self.pos, 0)
+  end
 
   self.playing = true
   return self.player:play()
@@ -667,6 +786,14 @@ function Queue:seek(seconds)
   if not self.pos then return false end
 
   return self:restart(self.pos, math.max(0, seconds or 0))
+end
+
+-- The song at place `pos` of the order, from its start.
+function Queue:go(pos)
+  if not self.order[pos] then return false end
+
+  self.playing = true
+  return self:restart(pos, 0)
 end
 
 -- The song at `index` of the list, from its start.
@@ -719,23 +846,26 @@ function Queue:shuffle(on)
 
   if not index then return self.shuffled end
 
-  local order, start = make_order(#self.list, index, self.shuffled)
+  -- What stays next: the song already decoded ahead, then those added.
+  local first, keep = {}, {}
 
-  if not self.shuffled then
-    start = index
+  for pos = self.pos + 1, #self.order do
+    local i = self.order[pos]
+
+    if pos <= fixed(self) or self.added[i] then
+      first[#first + 1] = i
+      keep[i] = true
+    end
   end
 
-  self.order, self.pos = order, start
+  local order = {}
 
-  -- What is being decoded ahead is renumbered into the new order, so the
-  -- song after it follows the new one.
-  local d = self.decoding
-
-  for pos, i in ipairs(order) do
-    if d and i == d.index then d.pos = pos self.decode_pos = pos end
+  for _, i in ipairs((make_order(#self.list, index, self.shuffled))) do
+    if not keep[i] then order[#order + 1] = i end
+    if i == index then table.move(first, 1, #first, #order + 1, order) end
   end
 
-  if not d then self.decode_pos = self.pos end
+  reorder(self, order)
 
   return self.shuffled
 end
@@ -825,14 +955,27 @@ function Queue:tick()
     self.heard_id = now.id
     self.pos = now.pos
 
-    if self.on_heard then
-      self.on_heard(self, now.index, was and was.index, was ~= nil)
-    end
+    self.added[now.index] = nil
+
+    -- `left` is the song that played out before the queue went on by itself.
+    local before = was and was.index or self.left
+
+    self.left = nil
+    if self.on_heard then self.on_heard(self, now.index, before, before ~= nil) end
   end
 
   -- The end: everything decoded and written, and the ring played out.
   if self.ended_sent and h.finished and not h.change
      and (not self.stream or self.stream:queued() == 0) and not self.ended then
+    local more = self.more and self:after(self.pos)
+
+    -- Songs were added after the kit had been told of the end.
+    if more then
+      self.left = now.index
+      self:restart(more, 0)
+      return
+    end
+
     self.ended, self.playing = true, false
 
     if self.on_heard then self.on_heard(self, nil, now.index, true) end

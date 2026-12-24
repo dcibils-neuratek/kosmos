@@ -48,7 +48,7 @@
 -- paints its new state at the click, from what this window already knows.
 --
 -- **Left for later steps**, as `player.md` orders them: the signal path,
--- Up Next, the column browser, smart playlists made and edited (P8), the
+-- the column browser, smart playlists made and edited (P8), the
 -- mini player and the replicant (P9); the equaliser (P10b - the
 -- spectrum and its L/R levels are P10a's, here); ReplayGain and crossfade
 -- (P11); Info, radio and the output
@@ -81,6 +81,7 @@ local CARD = 150                -- an album's cover in a grid
 local BIG = 240                 -- an album's cover, opened
 local GAP = 18                  -- between two cards
 local FACE = 28                 -- an artist's face
+local QUEUE_W = 330             -- Up Next, at the right of the main view
 local BAND = 34                 -- the line under the header while covers are found
 
 --------------------------------------------------------------------------
@@ -514,6 +515,8 @@ end
 -- **The queue, given**: the songs in the order shown, from the one chosen.
 -- The window says what it did at the click; what is heard follows.
 --
+local header                     -- below: the window's title and search
+
 local function play_list(list, from)
   if not q then
     said = tostring(qwhy)
@@ -527,6 +530,8 @@ local function play_list(list, from)
 
   if not ok and why then said = tostring(why) end
 
+  -- What Up Next says the songs after this one come from.
+  q.from = opened and list == opened.songs and opened.title or header.title
   now = q:now()
   verdict = nil
   print(("music: playing %d of %d, %s"):format(from or 1, #list, song_title(list[from or 1])))
@@ -632,7 +637,7 @@ end
 
 local search = ui.field{ w = 240, text = "", hint = "Search the library", name = "Search" }
 local dots                      -- below, once what it does is made
-local header = ui.header{ x = SIDE, y = 0, w = W - SIDE, title = "Songs",
+header = ui.header{ x = SIDE, y = 0, w = W - SIDE, title = "Songs",
                           title_bar = true, right = { search } }
 
 --------------------------------------------------------------------------
@@ -652,6 +657,8 @@ local TOOLS_W = 340
 -- of the main view while `big` - a click on either changes which.
 local spectrum = ui.spectrum.new()
 local big = false
+local queue_shown = false        -- Up Next, open
+local show_queue                 -- below, with its panel
 
 local function place_now(w)
   local x = 16 + 68 + 14
@@ -664,10 +671,13 @@ local function place_now(w)
   spots["repeat"] = { x = x + 144, y = ty + 6, w = 20, h = 20 }
 
   local bx = x + 190
-  local bw = math.max(80, w - TOOLS_W - bx - 200)
+  local bw = math.max(80, w - TOOLS_W - bx - 280)
 
   spots.bar = { x = bx + 44, y = ty + 12, w = bw - 88, h = 8 }
   spots.vol = { x = w - TOOLS_W - 130, y = ty + 12, w = 100, h = 8 }
+  local pill = gfx.measure("Up Next", "ui") + 18
+
+  spots.queue = { x = spots.vol.x - 24 - 14 - pill, y = ty + 5, w = pill, h = 22 }
   spots.spec = { x = w - TOOLS_W + 10, y = 6, w = TOOLS_W - 26, h = NOW_H - 12 }
 end
 
@@ -804,6 +814,13 @@ function nowv:draw(g)
   -- and which device plays, above it.
   local v = spots.vol
 
+  local u = spots.queue
+
+  if queue_shown then
+    g:fill_round(u.x, u.y, u.w, u.h, theme.mix(theme.raised, theme.accent, 220), 6)
+  end
+  g:frame_round(u.x, u.y, u.w, u.h, queue_shown and theme.accent or theme.line, 6)
+  g:text(u.x + 9, u.y + (u.h - gfx.height("ui")) // 2, "Up Next", theme.text, nil, "ui")
   g:line_icon(v.x - 24, v.y - 4, level > 0 and "sound" or "muted", theme.text_dim)
   g:fill_round(v.x, v.y, v.w, 4, theme.track, 2)
   g:fill_round(v.x, v.y, math.floor(v.w * level), 4, theme.text, 2)
@@ -856,6 +873,7 @@ end
 
 -- What a press on the band does, and the dots' Playback rows with it.
 function band_act(name, mode)
+  if name == "queue" then return show_queue(not queue_shown) end
   if not q then return end
 
   if name == "play" then
@@ -958,6 +976,7 @@ local function place_main()
 
   main.y = TOP + band
   main.h = H - TOP - NOW_H - band
+  main.w = W - SIDE - (queue_shown and QUEUE_W or 0)
   if main._insets then main._insets.top = main.y end
 
   finding_v.hidden, stop_btn.hidden = not finding, not finding
@@ -987,18 +1006,33 @@ local COLUMNS = {
   { key = "plays", name = "Plays", w = 50, right = true },
 }
 
+-- Where each column goes in `w`. A narrow list gives up Plays, Rating and
+-- Quality, in that order, before its title gets less than 120.
 local function column_widths(w)
-  local fixed = 0
+  local wide, fixed = {}, 0
 
-  for _, c in ipairs(COLUMNS) do fixed = fixed + c.w end
+  for i, c in ipairs(COLUMNS) do
+    wide[i] = c.w
+    fixed = fixed + c.w
+  end
+
+  for i = #COLUMNS, 7, -1 do
+    if w - fixed - 20 < 120 then fixed, wide[i] = fixed - wide[i], nil end
+  end
+
+  -- Then the artist and the album give a little each.
+  local short = math.max(0, math.min(60, (120 - (w - fixed - 20) + 1) // 2))
+
+  wide[3], wide[4] = wide[3] - short, wide[4] - short
+  wide[2] = math.max(120, w - fixed + 2 * short - 20)
 
   local out, x = {}, 0
 
-  for i, c in ipairs(COLUMNS) do
-    local cw = c.w > 0 and c.w or math.max(120, w - fixed - 20)
+  for i in ipairs(COLUMNS) do
+    local cw = wide[i]
 
-    out[i] = { x = x + 10, w = cw - 10 }
-    x = x + cw
+    out[i] = { x = x + 10, w = cw and cw - 10 or 0, hidden = not cw }
+    x = x + (cw or 0)
   end
 
   return out
@@ -1057,6 +1091,9 @@ local function draw_songs(g, list, y, w, chosen, short, numbered)
 
   local function cell(i, text, colour, ry)
     local c, col = cols[i], COLUMNS[i]
+
+    if c.hidden then return end
+
     local t = ui.fitted(text or "", c.w - 6, "ui")
     local tx = col.right and (c.x + c.w - 6 - gfx.measure(t, "ui")) or c.x
 
@@ -1068,7 +1105,7 @@ local function draw_songs(g, list, y, w, chosen, short, numbered)
       local on = col.key == sort and not (playlist_shown() and own_order)
 
       cell(i, col.name, on and theme.text or theme.text_dim, y)
-      if on then sort_arrow(g, cols[i], col, y) end
+      if on and not cols[i].hidden then sort_arrow(g, cols[i], col, y) end
     end
 
     g:fill(0, y + HEAD_ROW - 1, w, 1, theme.line_soft)
@@ -1108,8 +1145,11 @@ local function draw_songs(g, list, y, w, chosen, short, numbered)
       cell(5, s.duration_ms and minutes(s.duration_ms) or "", dim, ry)
       format_chip(g, cols[6].x, ry + (ROW - 18) // 2, s, on)
       cell(7, quality(s), dim, ry)
-      draw_stars(g, cols[8].x, ry + (ROW - 15) // 2, s.rating,
-                 theme.mix(on and theme.accent or theme.window, on and theme.text_on or theme.text, on and 500 or 220))
+      if not cols[8].hidden then
+        draw_stars(g, cols[8].x, ry + (ROW - 15) // 2, s.rating,
+                   theme.mix(on and theme.accent or theme.window,
+                             on and theme.text_on or theme.text, on and 500 or 220))
+      end
       cell(9, tostring(s.plays or 0), dim, ry)
 
       if drop_row == i then g:fill(0, ry - 1, w, 2, theme.accent) end
@@ -1703,6 +1743,24 @@ local function song_at(x, y)
   return nil
 end
 
+--
+-- Songs put in Up Next: straight after the one playing, or after those put
+-- there before. With nothing played yet they are played.
+--
+local function play_soon(songs, next)
+  if not q then return say(tostring(qwhy)) end
+
+  if not q:insert(songs, next) then
+    play_list(songs, 1)
+    return
+  end
+
+  local what = #songs == 1 and song_title(songs[1]) or count(#songs, "song")
+
+  print(("music: %s plays %s"):format(what, next and "next" or "later"))
+  say(("%s plays %s"):format(what, next and "next" or "later"))
+end
+
 local function song_menu(s, i)
   local lists = { { text = "New playlist\u{2026}", on_choose = function() new_playlist({ s.path }) end } }
 
@@ -1719,6 +1777,8 @@ local function song_menu(s, i)
 
   local items = {
     { text = "Play", on_choose = function() play_list(current_list(), i) end },
+    { text = "Play next", on_choose = function() play_soon({ s }, true) end },
+    { text = "Play later", on_choose = function() play_soon({ s }, false) end },
     { text = "Add to playlist", submenu = lists },
     { text = "Rating", submenu = stars },
   }
@@ -1841,7 +1901,7 @@ function main:mouse(action, x, y)
           return true
         end
 
-        if x >= c.x - 10 and x < c.x + c.w and COLUMNS[i].name ~= "" then
+        if not c.hidden and x >= c.x - 10 and x < c.x + c.w and COLUMNS[i].name ~= "" then
           local key = COLUMNS[i].key
 
           if sort == key and not (playlist_shown() and own_order) then
@@ -1869,7 +1929,7 @@ function main:mouse(action, x, y)
       -- A press on the stars rates; on the star that is the rating, clears it.
       local c = column_widths(self.w)[STARS_COLUMN]
 
-      if x >= c.x and x < c.x + 5 * 13 then
+      if not c.hidden and x >= c.x and x < c.x + 5 * 13 then
         local n = (x - c.x) // 13 + 1
 
         rate(rows[i], n == rows[i].rating and 0 or n)
@@ -1974,6 +2034,195 @@ local function album_at(x, y)
   return nil
 end
 
+--------------------------------------------------------------------------
+-- Up Next: what plays after this song, and what was played before it.
+--------------------------------------------------------------------------
+
+local queue_v = ui.view{ x = W - QUEUE_W, y = TOP, w = QUEUE_W, h = H - TOP - NOW_H,
+                         follow = { "right", "top", "bottom" }, hidden = true }
+
+do
+local QUEUE_ROW, QUEUE_HEAD = 44, 28
+local QUEUE_MOST, HISTORY_MOST = 200, 25
+local queue_top = 0
+local queue_held                 -- a row pressed: { pos, x, y, moving, to }
+
+-- What the panel lists, each with its place: headings, songs to come and
+-- songs played, the last first.
+local function queue_rows()
+  local out, y, group = {}, QUEUE_HEAD + 10, nil
+
+  local function heading(words)
+    out[#out + 1] = { heading = words, y = y, h = QUEUE_HEAD }
+    y = y + QUEUE_HEAD
+  end
+
+  for _, c in ipairs(q and q:coming(QUEUE_MOST) or {}) do
+    local name = c.added and "Played next, by you" or "Playing from " .. (q.from or "Songs")
+
+    if name ~= group then
+      heading(name)
+      group = name
+    end
+
+    out[#out + 1] = { song = c.song, pos = c.pos, fixed = c.fixed, y = y, h = QUEUE_ROW }
+    y = y + QUEUE_ROW
+  end
+
+  if not group then heading("Nothing after this song") end
+
+  local played = lib:songs{ where = { field = "plays", op = ">", value = 0 },
+                            sort = "played", descending = true, from = 1, count = HISTORY_MOST }
+
+  if #played > 0 then heading("History") end
+
+  for _, s in ipairs(played) do
+    out[#out + 1] = { song = s, past = true, y = y, h = QUEUE_ROW }
+    y = y + QUEUE_ROW
+  end
+
+  return out, y
+end
+
+local function queue_row_at(y)
+  for _, r in ipairs((queue_rows())) do
+    if r.song and y + queue_top >= r.y and y + queue_top < r.y + r.h then return r end
+  end
+
+  return nil
+end
+
+function queue_v:draw(g)
+  local list, tall = queue_rows()
+
+  queue_top = math.max(0, math.min(queue_top, tall - self.h))
+  g:fill(0, 0, self.w, self.h, "panel")
+
+  for _, r in ipairs(list) do
+    local y = r.y - queue_top
+
+    if y + r.h > QUEUE_HEAD and y < self.h then
+      if r.heading then
+        g:text(16, y + 8, ui.fitted(r.heading, self.w - 32, "ui"), theme.text_dim, nil, "ui")
+      else
+        local s = lib:song(r.song.path) or r.song
+        local a = s.album_id and lib:album(s.album_id) or { title = s.album or s.title }
+        local t = s.duration_ms and minutes(s.duration_ms) or ""
+        local tw = gfx.measure(t, "ui")
+        local room = self.w - 60 - tw - 26
+        local ink = r.past and theme.text_dim or theme.text
+
+        draw_cover(g, a, 16, y + 5, 34, CARD)
+        g:text(60, y + 5, ui.fitted(song_title(s), room, "ui"), ink, nil, "ui")
+        g:text(60, y + 5 + gfx.height("ui"), ui.fitted(s.artist or "", room, "ui"),
+               theme.text_dim, nil, "ui")
+        g:text(self.w - 16 - tw, y + (r.h - gfx.height("ui")) // 2, t, theme.text_dim, nil, "ui")
+
+        if queue_held and queue_held.to == r.pos and r.pos then
+          g:fill(0, y - 1, self.w, 2, theme.accent)
+        elseif queue_held and queue_held.to == (r.pos or -2) + 1 and r.pos == #q.order then
+          g:fill(0, y + r.h - 1, self.w, 2, theme.accent)
+        end
+      end
+    end
+  end
+
+  -- The title and Clear stay as the rest scrolls under them.
+  g:fill(0, 0, self.w, QUEUE_HEAD + 8, "panel")
+  g:text(16, 12, "Up Next", theme.text, nil, "label")
+
+  if q and q:coming(1)[1] then
+    g:text(self.w - 16 - gfx.measure("Clear", "ui"), 12, "Clear", theme.accent, nil, "ui")
+  end
+
+  g:fill(0, 0, 1, self.h, theme.line_soft)
+end
+
+function queue_v:wheel(n)
+  queue_top = math.max(0, queue_top - n * ui.WHEEL_ROWS * QUEUE_ROW)
+  win.dirty = true
+  return true
+end
+
+function queue_v:mouse(action, x, y)
+  local h = queue_held
+
+  if action == "press" then
+    if y < QUEUE_HEAD + 8 then
+      if q and x > self.w - 24 - gfx.measure("Clear", "ui") then
+        print(("music: up next cleared of %s"):format(count(q:clear(), "song")))
+      end
+    else
+      local r = queue_row_at(y)
+
+      if r and double("queue" .. (r.pos or r.song.path)) then
+        if r.past then play_soon({ r.song }, true) q:next() else q:go(r.pos) end
+        now = q:now()
+      elseif r and r.pos and not r.fixed then
+        queue_held = { pos = r.pos, x = x, y = y }
+      end
+    end
+  elseif action == "move" and h then
+    if h.moving or math.abs(y - h.y) > 4 then
+      h.moving = true
+      local r = queue_row_at(y - QUEUE_ROW // 2)
+
+      h.to = r and r.pos and r.pos + 1 or queue_row_at(y) and queue_row_at(y).pos or h.to
+    end
+  elseif action == "release" and h then
+    queue_held = nil
+
+    if h.to and q:move(h.pos, h.to) then print("music: up next moved") end
+  end
+
+  win.dirty = true
+  return true
+end
+
+function queue_v:on_context(x, y)
+  local r = queue_row_at(y)
+
+  if not r then return false end
+
+  local items = { { text = "Play now", on_choose = function()
+    if r.past then play_soon({ r.song }, true) q:next() else q:go(r.pos) end
+  end } }
+
+  if r.past then
+    items[2] = { text = "Play next", on_choose = function() play_soon({ r.song }, true) end }
+  else
+    items[2] = { text = "Remove", disabled = r.fixed, on_choose = function()
+      if q:remove(r.pos) then print("music: up next lost " .. song_title(r.song)) end
+      win.dirty = true
+    end }
+  end
+
+  win:open_menu(win.origin_x + self.x + x, win.origin_y + self.y + y, items)
+  return true
+end
+
+-- Songs dropped on Up Next play later.
+function queue_v:drop(kind, payload)
+  local songs = {}
+
+  for i, path in ipairs(dropped_songs(kind, payload) or {}) do songs[i] = lib:song(path) end
+
+  if #songs > 0 then play_soon(songs, false) end
+  ui.dropped(win, #songs > 0, 0, #songs == 0 and "drop songs of the library here" or nil)
+  return #songs > 0
+end
+
+function show_queue(on)
+  queue_shown, queue_v.hidden = on, not on
+  place_main()
+  queue_v.x, queue_v.w, queue_v.h = W - QUEUE_W, QUEUE_W, H - TOP - NOW_H
+  queue_v.y = main.y
+  queue_v.h = main.h
+  relayout()
+  print("music: up next " .. (on and "shown" or "hidden"))
+end
+end
+
 local remove_cover               -- below, with the dots
 
 -- The playlists an album's songs can go into.
@@ -2015,6 +2264,8 @@ function main:on_context(x, y)
     { text = "Find cover", disabled = a.cover ~= nil and not found_one,
       on_choose = function() find_cover(a) end },
     { text = "Remove cover", disabled = not found_one, on_choose = function() remove_cover(a) end },
+    { text = "Play next", on_choose = function() play_soon(a.songs, true) end },
+    { text = "Play later", on_choose = function() play_soon(a.songs, false) end },
     { text = "Add to playlist", submenu = album_lists(a) },
   }
 
@@ -2439,6 +2690,8 @@ dots = ui.dots(function()
 
   items[#items + 1] = { text = "The Song Playing", hint = "Ctrl L", disabled = not now.song,
                         on_choose = show_playing }
+  items[#items + 1] = { text = "Up Next", hint = "Ctrl U", mark = queue_shown,
+                        on_choose = function() band_act("queue") end }
   items[#items + 1] = { text = "Big Spectrum", mark = big, on_choose = function() band_act("spec") end }
   items[#items + 1] = { heading = true, text = "Library" }
   items[#items + 1] = { text = "New playlist\u{2026}", on_choose = function() new_playlist() end }
@@ -2468,6 +2721,9 @@ function win:on_key(c)
     return true
   elseif c == 6 then
     win:focus_on(search)
+    return true
+  elseif c == 21 then
+    band_act("queue")
     return true
   elseif c == 12 then
     show_playing()
@@ -2655,7 +2911,7 @@ end
 -- A folder's pulse: what changed in it read again, a slice at a time.
 win:watch_folder(MUSIC, function() start_refresh() end)
 
-for _, v in ipairs({ side_ground, side, header, nowv, main, finding_v, stop_btn, play_btn,
+for _, v in ipairs({ side_ground, side, header, nowv, main, queue_v, finding_v, stop_btn, play_btn,
                      shuffle_btn, album_sort_box, said_now, said_badge }) do
   win:add(v)
 end

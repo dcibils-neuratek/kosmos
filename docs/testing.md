@@ -52076,3 +52076,18 @@ nothing in Songs. The first run found that Music took no drop at all, its
 window never having said that it does (`drops`). `test_library.lua` holds
 the kit's half (140 checks), with a full disk among them: the playlist is as
 it was, and the reason is said.
+
+## 18.1293 Music's Up Next (24 December 2026)
+
+`test_playqueue.lua` (135 checks, on the host) holds the queue's order: songs
+put next and later, moved, removed, cleared and shuffled while one is heard
+and another is already decoded, which has to stay the next. `x86-upnext` (14
+checks) does the same with a pointer in Music over five songs of 70 seconds,
+longer than the kit's ring, and reads what is heard: the song put next when
+Next is pressed, the one after it when a song ends by itself, the end of the
+queue once it is cleared, and a song put next after the end when Play is
+pressed. The two suites share `run_playlists.py`'s `hands`.
+
+Showing the panel narrows the song list, which now gives up Plays, Rating and
+Quality in that order. The first version gave up Plays at the window's
+ordinary width as well, and `x86-playlists` failed on the stars it moved.

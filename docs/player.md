@@ -542,9 +542,17 @@ repository. **Every check has a control that must fail.**
     has `new_playlist`, `rename_playlist`, `remove_playlist` (to the Trash),
     `add_to_playlist`, `take_from_playlist` and `move_in_playlist`; a song
     is in a playlist once, and is named by its path, so one on a drive that
-    is not plugged in keeps its place. Suite `x86-playlists`. Left: Up Next
-    and history, the column browser, smart playlists made and edited, and
-    dropping several songs at once.
+    is not plugged in keeps its place. Suite `x86-playlists`.
+  - **Up Next built the same day (0.12.395)**: Control U or its button opens
+    a panel of what plays next, in two parts: the songs put there by hand
+    and the rest of the list, with what was played before under them. Play
+    next and Play later are in a song's and an album's right click; a song
+    is dragged to another place, removed, or all are cleared. The queue owns
+    the order (`playqueue.lua`: `insert`, `coming`, `move`, `remove`,
+    `clear`). The song already decoded ahead, in the last seconds of the one
+    playing, stays the next and cannot be moved. Suite `x86-upnext`. Left:
+    the column browser, smart playlists made and edited, and dragging
+    several songs at once.
 - **P9 - the mini player, the replicant, the media keys.** The display
   harness opens both and presses the keys.
 - **P10a - the spectrum** (agreed 24 November 2026, built the same day):

@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import time
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -33,6 +34,98 @@ SONGS_ROW = SIDEBAR + 24 + 17             # Songs, the sidebar's first row
 LISTS = SIDEBAR + 24 + 4 * 35 + 12 + 24 + 4 * 35   # below the five that ship
 RATING_X = SIDE + 744 + 3 * 13 + 4              # the fourth star
 WARM = "/Home/Music/Playlists/"
+
+
+def hands(R, guest, place, check, shots):
+    """A pointer and a keyboard on Music's window, in pixels from its corner.
+
+    `hand.place` is where the window is, to be set again when it is opened
+    again."""
+    width, height, _ = R.parse_ppm(guest.screendump())
+    hand = types.SimpleNamespace(place=place)
+
+    def to(x, y):
+        guest.mouse_to(*R._to_tablet(x, y, width, height))
+        time.sleep(0.12)
+
+    def click(dx, dy, button="left"):
+        to(hand.place[0] + dx, hand.place[1] + dy)
+        guest.mouse_button(True, button)
+        time.sleep(0.1)
+        guest.mouse_button(False, button)
+        time.sleep(0.25)
+
+    def drag(x0, y0, x1, y1, name=None):
+        to(hand.place[0] + x0, hand.place[1] + y0)
+        guest.mouse_button(True)
+        time.sleep(0.1)
+        for i in range(1, 9):
+            to(hand.place[0] + x0 + (x1 - x0) * i // 8, hand.place[1] + y0 + (y1 - y0) * i // 8)
+        if name:
+            shot(name)
+        guest.mouse_button(False)
+        time.sleep(0.4)
+
+    def says(words, mark, seconds=8):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            guest._read_available()
+            if words in guest.seen[mark:]:
+                return True
+            time.sleep(0.1)
+        return False
+
+    def step(words, act, complaint):
+        at = len(guest.seen)
+        act()
+        check(says(words, at), "%s: Music never said %r, but %r"
+              % (complaint, words, [l for l in guest.seen[at:].splitlines()
+                                    if "music:" in l][-4:]))
+
+    def keys(text):
+        guest.proc.stdin.write(text.encode())
+        guest.proc.stdin.flush()
+        time.sleep(0.5)
+
+    def shot(name):
+        if shots:
+            time.sleep(0.4)
+            import run_gallery
+
+            with open(os.path.join(shots, name + ".png"), "wb") as f:
+                f.write(run_gallery.png(*R.parse_ppm(guest.screendump())))
+
+    def first_menu(n, at):
+        """Presses row `n` of the menu a right click opened."""
+        end = time.monotonic() + 8
+        while time.monotonic() < end:
+            guest._read_available()
+            m = re.search(r"menu, rows of (\d+), (\d+) wide at (\d+),(\d+)", guest.seen[at:])
+            if m:
+                tall, _, x, y = (int(v) for v in m.groups())
+                time.sleep(0.3)
+                click(x + 40 - hand.place[0], y + 2 + (n - 1) * tall + tall // 2 - hand.place[1])
+                return
+            time.sleep(0.1)
+        raise R.Failure("a right click opened no menu")
+
+    def item(words, at):
+        """Presses the submenu item `words`, where the kit says it is."""
+        end = time.monotonic() + 8
+        while time.monotonic() < end:
+            guest._read_available()
+            m = re.findall(r"menu item %s at (\d+),(\d+)" % re.escape(words), guest.seen[at:])
+            if m:
+                time.sleep(0.3)
+                click(int(m[-1][0]) - hand.place[0], int(m[-1][1]) - hand.place[1])
+                return
+            time.sleep(0.1)
+        raise R.Failure("no menu showed %r" % words)
+
+    for f in (click, drag, says, step, keys, shot, first_menu, item):
+        setattr(hand, f.__name__, f)
+
+    return hand
 
 
 def main():
@@ -70,85 +163,10 @@ def main():
 
         guest.wait_for_line("music: library 3 songs", "Music to read its library", mark)
         time.sleep(1)
-        width, height, _ = R.parse_ppm(guest.screendump())
 
-        def to(x, y):
-            guest.mouse_to(*R._to_tablet(x, y, width, height))
-            time.sleep(0.12)
-
-        def click(dx, dy, button="left"):
-            to(place[0] + dx, place[1] + dy)
-            guest.mouse_button(True, button)
-            time.sleep(0.1)
-            guest.mouse_button(False, button)
-            time.sleep(0.25)
-
-        def drag(x0, y0, x1, y1, name=None):
-            to(place[0] + x0, place[1] + y0)
-            guest.mouse_button(True)
-            time.sleep(0.1)
-            for i in range(1, 9):
-                to(place[0] + x0 + (x1 - x0) * i // 8, place[1] + y0 + (y1 - y0) * i // 8)
-            if name:
-                shot(name)
-            guest.mouse_button(False)
-            time.sleep(0.4)
-
-        def says(words, mark, seconds=8):
-            end = time.monotonic() + seconds
-            while time.monotonic() < end:
-                guest._read_available()
-                if words in guest.seen[mark:]:
-                    return True
-                time.sleep(0.1)
-            return False
-
-        def step(words, act, complaint):
-            at = len(guest.seen)
-            act()
-            check(says(words, at), "%s: Music never said %r, but %r"
-                  % (complaint, words, [l for l in guest.seen[at:].splitlines()
-                                        if "music:" in l][-4:]))
-
-        def keys(text):
-            guest.proc.stdin.write(text.encode())
-            guest.proc.stdin.flush()
-            time.sleep(0.5)
-
-        def shot(name):
-            if shots:
-                time.sleep(0.4)
-                import run_gallery
-
-                with open(os.path.join(shots, name + ".png"), "wb") as f:
-                    f.write(run_gallery.png(*R.parse_ppm(guest.screendump())))
-
-        def first_menu(n, at):
-            """Presses row `n` of the menu a right click opened."""
-            end = time.monotonic() + 8
-            while time.monotonic() < end:
-                guest._read_available()
-                m = re.search(r"menu, rows of (\d+), (\d+) wide at (\d+),(\d+)", guest.seen[at:])
-                if m:
-                    tall, _, x, y = (int(v) for v in m.groups())
-                    time.sleep(0.3)
-                    click(x + 40 - place[0], y + 2 + (n - 1) * tall + tall // 2 - place[1])
-                    return
-                time.sleep(0.1)
-            raise R.Failure("a right click opened no menu")
-
-        def item(words, at):
-            """Presses the submenu item `words`, where the kit says it is."""
-            end = time.monotonic() + 8
-            while time.monotonic() < end:
-                guest._read_available()
-                m = re.findall(r"menu item %s at (\d+),(\d+)" % re.escape(words), guest.seen[at:])
-                if m:
-                    time.sleep(0.3)
-                    click(int(m[-1][0]) - place[0], int(m[-1][1]) - place[1])
-                    return
-                time.sleep(0.1)
-            raise R.Failure("no menu showed %r" % words)
+        hand = hands(R, guest, place, check, shots)
+        click, drag, step, keys = hand.click, hand.drag, hand.step, hand.keys
+        shot, first_menu, item = hand.shot, hand.first_menu, hand.item
 
         def row(n):
             return TOP + HEAD_ROW + (n - 1) * ROW + ROW // 2
@@ -176,7 +194,7 @@ def main():
         def from_menu(n, words):
             at = len(guest.seen)
             click(400, row(n), "right")
-            first_menu(2, at)                   # Add to playlist
+            first_menu(4, at)                   # Add to playlist
             shot("3-menu")
             item(words, at)
 
@@ -220,7 +238,7 @@ def main():
         # Opened again, it is there; then thrown away, and its songs stay.
         mark = len(guest.seen)
         guest.type("wm music")
-        place = P.window_of(guest, mark)
+        hand.place = P.window_of(guest, mark)
         guest.wait_for_line("music: library 3 songs", "Music to open again", mark)
         time.sleep(1)
         at = len(guest.seen)

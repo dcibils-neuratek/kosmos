@@ -1,3 +1,7 @@
+0.12.395  24 December 2026
+Music: Up Next
+    Press Control U, or Up Next beside the volume, to see what plays after this song and what you played before. Right-click a song or an album to play it next or later, and drag the songs into the order you want.
+
 0.12.394  24 December 2026
 Music: playlists and ratings
     Make a playlist with New playlist in the sidebar, then drag songs onto it or right-click a song or an album. Drag songs up and down inside it to put them in order, and right-click a playlist to rename it or move it to the Trash. Click the stars beside a song to rate it.

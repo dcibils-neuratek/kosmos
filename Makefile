@@ -7309,6 +7309,8 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	@# read again only when its stamp or size moved, search and smart rules
 	@# (`docs/player.md` P4).
 	$(HOSTDIR)/lua tools/test_library.lua
+	@# And what comes next in the play queue, changed while a song plays.
+	$(HOSTDIR)/lua tools/test_playqueue.lua
 	@# And Photo Viewer's folder, zoom and facts in words, and the Library
 	@# kit's photo: facts kept on a file (docs/photos.md V1, V2), with its
 	@# controls: a folder reversed, a pan that moves nothing, a stamp moved.
