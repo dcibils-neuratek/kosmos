@@ -222,6 +222,32 @@ function fs.read(path)
   return n and n.data
 end
 
+local disk_full = false
+
+function fs.write(path, value)
+  if disk_full then return false, "the disk is full" end
+
+  local copy = { songs = {} }
+
+  for i, p in ipairs(value.songs) do copy.songs[i] = p end
+
+  put(path, "", { data = copy })
+  return true
+end
+
+function fs.send(path, m)
+  if m.type == "rename" then
+    if not tree[path] then return nil, "no such file" end
+    tree[m.to], tree[path] = tree[path], nil
+    return true
+  elseif m.type == "mkdir" or m.type == "make" or m.type == "directory" then
+    add_dirs(path .. "/x")
+    return true
+  end
+
+  return nil, "not here: " .. tostring(m.type)
+end
+
 -- The tag reader, as the machine has it, reads counted.
 local reads, reads_of = 0, {}
 
@@ -810,6 +836,69 @@ do
   local all = lib2:songs{ sort = "plays", descending = true }
 
   check(all[1].path == M .. "/Ana Sol/Mar/02 Night Fever.mp3", "the column sort, most played first")
+end
+
+--------------------------------------------------------------------------
+-- Playlists made, renamed, filled, put in order and thrown away.
+--------------------------------------------------------------------------
+
+do
+  local A, B, C = M .. "/Ana Sol/Mar/01 Ola.mp3", M .. "/Hits/02.mp3", M .. "/Hits/03.mp3"
+  local AWAY = "/Drive/Gone/away.mp3"
+
+  local function holds(name, want, what)
+    check(table.concat(lib2:playlist(name) or { "none" }, "|") == table.concat(want, "|"),
+          what .. ": " .. table.concat(lib2:playlist(name) or { "none" }, "|"))
+  end
+
+  local name = lib2:new_playlist("  Sunday morning ", { A, B, A })
+
+  check(name == "Sunday morning", "a playlist made, its name trimmed: " .. tostring(name))
+  holds("Sunday morning", { A, B }, "a song is in it once")
+  check(lib2:new_playlist("Sunday morning") == "Sunday morning 2", "a name taken gains a number")
+  lib2:new_playlist("Vol. 2")
+  check(lib2:new_playlist("Vol. 2") == "Vol. 2 2", "numbered after a full stop in the name")
+  check(#lib2:playlists() == 5, "five playlists listed")
+
+  check(lib2:add_to_playlist(name, { B, C, AWAY }) == 2, "two of three were new")
+  holds(name, { A, B, C, AWAY }, "added at the end")
+  check(lib2:add_to_playlist(name, { A }) == 0, "one already there adds nothing")
+
+  check(lib2:move_in_playlist(name, C, A), "moved to the front")
+  holds(name, { C, A, B, AWAY }, "in front")
+  check(lib2:move_in_playlist(name, C, nil), "moved to the end")
+  holds(name, { A, B, AWAY, C }, "at the end, the song on a drive not here kept")
+  check(lib2:move_in_playlist(name, A, A), "before itself changes nothing")
+  holds(name, { A, B, AWAY, C }, "unchanged")
+  check(not lib2:move_in_playlist(name, A, "/nowhere"), "before a song not there is refused")
+  holds(name, { A, B, AWAY, C }, "and nothing is lost by it")
+
+  check(lib2:take_from_playlist(name, B), "a song taken out")
+  holds(name, { A, AWAY, C }, "the rest in order")
+  check(not lib2:take_from_playlist(name, B), "and not twice")
+
+  disk_full = true
+  local ok, why = lib2:add_to_playlist(name, { B })
+  disk_full = false
+
+  check(ok == nil and tostring(why):find("full"), "a full disk says so: " .. tostring(why))
+  holds(name, { A, AWAY, C }, "and the playlist is as it was")
+
+  local no, taken = lib2:rename_playlist(name, "Road")
+
+  check(no == nil and tostring(taken):find("already"), "a name taken is refused: " .. tostring(taken))
+  check(lib2:rename_playlist(name, "sunday Morning") == "sunday Morning", "only its case changed")
+  check(lib2:rename_playlist("sunday Morning", "Lunes") == "Lunes", "renamed")
+  holds("Lunes", { A, AWAY, C }, "its songs with it")
+
+  for _, bad in ipairs({ "", "   ", "a/b", ".hidden", ("x"):rep(65) }) do
+    check(lib2:new_playlist(bad) == nil and lib2:rename_playlist("Lunes", bad) == nil,
+          ("%q is not a name"):format(bad))
+  end
+
+  check(lib2:remove_playlist("Lunes"), "thrown away")
+  check(lib2:playlist("Lunes") == nil and tree["/Home/Desktop/Trash/Lunes"], "it is in the Trash")
+  check(tree[A] and lib2:song(A), "its songs are where they were")
 end
 
 print(("library: %d passed, %d failed"):format(passed, failed))

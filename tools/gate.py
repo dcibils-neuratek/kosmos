@@ -1434,6 +1434,10 @@ SUITES = [
     # master muted - and its control, the queue never fed.
     Suite("x86-player", ["python3", "tools/run_player.py", X86,
                            "build/user-x86_64-test/apps"], x86=True),
+    # Music's playlists and ratings (`docs/player.md` P8), by pointer and
+    # keys, and what is left on the disk.
+    Suite("x86-playlists", ["python3", "tools/run_playlists.py", X86,
+                            "build/user-x86_64-test/apps"], x86=True),
     # **And with every core busy** (`docs/playback.md`, step 3): the Video
     # app's sound on the Playback Kit's thread in the audio band, under four
     # display-band spinners - on a quiet machine, as `arm-synth-load` is,

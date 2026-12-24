@@ -52064,3 +52064,15 @@ a time while a banner went away; the list moved up between two pages and
 Calculator was in neither, so it was never asked to close. A title not found
 is now looked for again, five times at most. What each of them checks is
 unchanged.
+
+## 18.1292 Music's playlists, by pointer and keys (24 December 2026)
+
+`x86-playlists` (15 checks) makes a playlist from Music's sidebar, drags a
+song onto it, adds two from their right click, drags one to another place,
+gives a song four stars, renames the playlist and moves it to the Trash. The
+shell then reads the playlist and the rating from the disk. Its controls: a
+name with a / makes nothing, and the drag that orders a playlist changes
+nothing in Songs. The first run found that Music took no drop at all, its
+window never having said that it does (`drops`). `test_library.lua` holds
+the kit's half (140 checks), with a full disk among them: the playlist is as
+it was, and the reason is said.

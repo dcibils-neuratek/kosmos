@@ -529,6 +529,8 @@ suite("x86-film-load", "app", [FILM, "program:listen", "program:spin", AUDIO_X86
 suite("x86-player", "app", [["app:music", "lib:playqueue.lua", "lib:library.lua", "lib:covers.lua", "lib:tags.lua",
                              "lib:pictures.lua", "kit:playback", "kit:media"], AUDIO_X86],
       "run_player.py: the new Music in media.elf - an album played and heard, badges, library, mute")
+suite("x86-playlists", "app", ["app:music", "lib:library.lua"],
+      "run_playlists.py: a playlist made, filled, ordered, renamed and thrown away; a song rated")
 suite("arm-media", "app", ["app:music", "lib:media.lua", "lib:wav.lua", "lib:tags.lua", "kit:playback",
                            "kit:mp3", AUDIO_ARM],
       "run_media.py: media.lua plays, seeks and finishes a tone, heard in the WAV; Music's bar seeks")

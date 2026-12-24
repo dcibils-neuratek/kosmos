@@ -1442,8 +1442,7 @@ library.SMART = {
 --
 -- **A playlist is a small file in the playlists folder** (decision 3),
 -- named as the playlist is, holding `{ songs = { path, ... } }` as
--- `fs.write` stores a table. Read here for *is in a playlist*; making,
--- renaming and reordering them is P8's.
+-- `fs.write` stores a table. A song is in a playlist once.
 --
 function Library:playlists()
   local names = fs.list(self.playlist_dir) or {}
@@ -1469,6 +1468,161 @@ function Library:playlist(name)
   end
 
   return out
+end
+
+-- The longest name a playlist takes, which is the disk's.
+library.NAME_MOST = 64
+
+-- A playlist's file, or nil and why the name cannot be one.
+local function playlist_file(self, name)
+  name = tostring(name or ""):match("^%s*(.-)%s*$")
+
+  if name == "" then return nil, "A playlist needs a name." end
+  if name:find("/", 1, true) then return nil, "A playlist's name cannot have a / in it." end
+  if name:sub(1, 1) == "." then return nil, "A playlist's name cannot begin with a full stop." end
+  if #name > library.NAME_MOST then return nil, "That name is too long." end
+
+  return files.join(self.playlist_dir, name), name
+end
+
+local function write_playlist(self, name, songs)
+  local path, why = playlist_file(self, name)
+
+  if not path then return nil, why end
+
+  return fs.write(path, { songs = songs })
+end
+
+-- Makes a playlist holding `songs`. Returns its name, which gains a number
+-- when `name` is taken, or nil and why.
+function Library:new_playlist(name, songs)
+  local path, said = playlist_file(self, name)
+
+  if not path then return nil, said end
+
+  local ok, why = files.make_folder(self.playlist_dir)
+
+  if not ok then return nil, why end
+
+  -- `files.free_name` would number "Vol. 2" before its full stop.
+  local free, n = said, 1
+
+  while fs.getattr(files.join(self.playlist_dir, free)) do
+    n = n + 1
+    free = ("%s %d"):format(said, n)
+  end
+
+  ok, why = write_playlist(self, free, {})
+
+  if not ok then return nil, why end
+
+  if songs then
+    ok, why = self:add_to_playlist(free, songs)
+    if not ok then return nil, why end
+  end
+
+  return free
+end
+
+-- Returns the new name as it was stored, or nil and why.
+function Library:rename_playlist(from, to)
+  local old, why = playlist_file(self, from)
+
+  if not old then return nil, why end
+
+  local new, said = playlist_file(self, to)
+
+  if not new then return nil, said end
+  if new == old then return said end
+
+  if new:lower() ~= old:lower() and fs.getattr(new) then
+    return nil, ("There is already a playlist called \u{201c}%s\u{201d}."):format(said)
+  end
+
+  local ok, failed = files.move(old, new)
+
+  if not ok then return nil, failed end
+
+  return said
+end
+
+-- Moves a playlist to the Trash. Its songs stay where they are.
+function Library:remove_playlist(name)
+  local path, why = playlist_file(self, name)
+
+  if not path then return nil, why end
+
+  return files.to_trash(path)
+end
+
+-- Adds songs at the end, leaving out those already there. Returns how many
+-- were added, or nil and why.
+function Library:add_to_playlist(name, paths)
+  local songs = self:playlist(name)
+
+  if not songs then return nil, "there is no playlist called " .. tostring(name) end
+
+  local there, added = {}, 0
+
+  for _, p in ipairs(songs) do there[p] = true end
+
+  for _, p in ipairs(paths) do
+    if not there[p] then
+      there[p] = true
+      songs[#songs + 1] = p
+      added = added + 1
+    end
+  end
+
+  if added == 0 then return 0 end
+
+  local ok, why = write_playlist(self, name, songs)
+
+  if not ok then return nil, why end
+
+  return added
+end
+
+-- Takes a song out of a playlist.
+function Library:take_from_playlist(name, path)
+  local songs, out = self:playlist(name), {}
+
+  if not songs then return nil, "there is no playlist called " .. tostring(name) end
+
+  for _, p in ipairs(songs) do
+    if p ~= path then out[#out + 1] = p end
+  end
+
+  if #out == #songs then return nil, "it is not in " .. name end
+
+  return write_playlist(self, name, out)
+end
+
+-- Moves a song to just before `before`, or to the end when that is nil.
+-- Songs are named by path because a playlist can hold songs on a drive that
+-- is not plugged in, which a window does not show.
+function Library:move_in_playlist(name, path, before)
+  local songs, out = self:playlist(name), {}
+
+  if not songs then return nil, "there is no playlist called " .. tostring(name) end
+  if path == before then return true end
+
+  local found, placed = false, false
+
+  for _, p in ipairs(songs) do
+    if p == before then
+      out[#out + 1] = path
+      placed = true
+    end
+
+    if p == path then found = true else out[#out + 1] = p end
+  end
+
+  if not found then return nil, "it is not in " .. name end
+  if before and not placed then return nil, "the song to put it before is not in " .. name end
+  if not placed then out[#out + 1] = path end
+
+  return write_playlist(self, name, out)
 end
 
 --------------------------------------------------------------------------

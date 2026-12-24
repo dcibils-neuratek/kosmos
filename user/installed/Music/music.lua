@@ -48,8 +48,8 @@
 -- paints its new state at the click, from what this window already knows.
 --
 -- **Left for later steps**, as `player.md` orders them: the signal path,
--- Up Next, the column browser, playlists made and edited, ratings set, the
--- mini player and the replicant (P8, P9); the equaliser (P10b - the
+-- Up Next, the column browser, smart playlists made and edited (P8), the
+-- mini player and the replicant (P9); the equaliser (P10b - the
 -- spectrum and its L/R levels are P10a's, here); ReplayGain and crossfade
 -- (P11); Info, radio and the output
 -- chooser (P12). The window draws none of their controls until they do
@@ -115,7 +115,7 @@ for _, word in ipairs(files.words(args or "")) do
 end
 
 local win, err = ui.window{ title = "Music", w = W, h = H, x = 140, y = 70,
-                            header = true }
+                            header = true, drops = true }
 
 if not win then
   print("music: " .. tostring(err))
@@ -148,6 +148,7 @@ local opened                     -- the album opened
 local artist_on                  -- the artist chosen
 local found                      -- search's results
 local query = ""
+local own_order = true           -- a playlist shown as it was arranged, unsorted
 local selected = 1               -- a row of `rows`
 local top = 0                    -- pixels scrolled, the main view's
 local said = ""                  -- a sentence for the foot when something went wrong
@@ -182,6 +183,11 @@ local function songs_of(choice)
   local list = choice:match("^playlist:(.*)$")
 
   if list then
+    if not own_order then
+      return (lib:songs{ where = { field = "playlist", op = "in", value = list },
+                         sort = sort, descending = descending })
+    end
+
     local out = {}
 
     for _, path in ipairs(lib:playlist(list) or {}) do
@@ -206,6 +212,11 @@ local function songs_of(choice)
   end
 
   return {}
+end
+
+-- The playlist shown, by its name; nil for anything else.
+local function playlist_shown()
+  return view == "songs" and source:match("^playlist:(.*)$") or nil
 end
 
 local ALBUM_SORTS = {
@@ -602,6 +613,8 @@ local function sidebar_items()
     items[#items + 1] = { id = "playlist:" .. name, name = name, icon = "document" }
   end
 
+  items[#items + 1] = { id = "new_playlist", name = "New playlist\u{2026}", link = true }
+
   items[#items + 1] = { gap = true }
   items[#items + 1] = { heading = true, name = "Places" }
 
@@ -991,10 +1004,11 @@ local function column_widths(w)
   return out
 end
 
-local function format_chip(g, x, y, s)
+local function format_chip(g, x, y, s, on)
   if not s.format then return end
 
-  local colour = hi_res(s) and theme.good or s.lossless and theme.ring or theme.text_dim
+  local colour = on and theme.text_on or hi_res(s) and theme.good
+                 or s.lossless and theme.ring or theme.text_dim
   local w = gfx.measure(s.format, "ui") + 10
 
   g:frame_round(x, y, w, 18, colour, 4)
@@ -1007,9 +1021,31 @@ local function eq_bars(g, x, y)
   g:fill(x + 10, y + 3, 3, 8, theme.accent)
 end
 
-local function draw_stars(g, x, y, n)
-  for i = 1, n or 0 do g:line_icon(x + (i - 1) * 13, y, "starred", theme.io_out, 15) end
+-- A song's stars, the ones it has not been given as faint outlines.
+local function draw_stars(g, x, y, n, empty)
+  for i = 1, 5 do
+    local has = i <= (n or 0)
+
+    g:line_icon(x + (i - 1) * 13, y, has and "starred" or "star", has and theme.io_out or empty, 15)
+  end
 end
+
+-- The arrow beside the sorted column's name: a small triangle, up or down,
+-- before the name where the column is set to the right.
+local function sort_arrow(g, c, col, y)
+  local w = gfx.measure(col.name, "ui")
+  local x = col.right and (c.x + c.w - 6 - w - 13) or (c.x + w + 6)
+  local mid = y + ROW // 2
+
+  for i = 0, 3 do
+    local line = descending and (3 - i) or i
+
+    g:fill(x + 3 - line, mid - 2 + i, 2 * line + 1, 1, theme.text)
+  end
+end
+
+local STARS_COLUMN = 8
+local drop_row                   -- the row a dragged song would go before
 
 --
 -- A list of songs from `y`, every column or the short ones; `list` and the
@@ -1029,10 +1065,10 @@ local function draw_songs(g, list, y, w, chosen, short, numbered)
 
   if not short then
     for i, col in ipairs(COLUMNS) do
-      local on = col.key == sort
-      local name = col.name .. (on and (descending and " \u{25be}" or " \u{25b4}") or "")
+      local on = col.key == sort and not (playlist_shown() and own_order)
 
-      cell(i, name, on and theme.text or theme.text_dim, y)
+      cell(i, col.name, on and theme.text or theme.text_dim, y)
+      if on then sort_arrow(g, cols[i], col, y) end
     end
 
     g:fill(0, y + HEAD_ROW - 1, w, 1, theme.line_soft)
@@ -1070,12 +1106,17 @@ local function draw_songs(g, list, y, w, chosen, short, numbered)
       cell(3, s.artist or "", dim, ry)
       cell(4, s.album or "", dim, ry)
       cell(5, s.duration_ms and minutes(s.duration_ms) or "", dim, ry)
-      format_chip(g, cols[6].x, ry + (ROW - 18) // 2, s)
+      format_chip(g, cols[6].x, ry + (ROW - 18) // 2, s, on)
       cell(7, quality(s), dim, ry)
-      draw_stars(g, cols[8].x, ry + (ROW - 15) // 2, s.rating)
+      draw_stars(g, cols[8].x, ry + (ROW - 15) // 2, s.rating,
+                 theme.mix(on and theme.accent or theme.window, on and theme.text_on or theme.text, on and 500 or 220))
       cell(9, tostring(s.plays or 0), dim, ry)
+
+      if drop_row == i then g:fill(0, ry - 1, w, 2, theme.accent) end
     end
   end
+
+  if drop_row == #list + 1 then g:fill(0, first_y + #list * ROW - 1, w, 2, theme.accent) end
 
   return (short and 0 or HEAD_ROW) + #list * ROW
 end
@@ -1486,7 +1527,283 @@ end
 
 local find_cover                 -- below, with the dots
 
+--------------------------------------------------------------------------
+-- Playlists made and edited, and ratings set.
+--------------------------------------------------------------------------
+
+local sheet                      -- the sheet open, if one is
+
+local function say(words)
+  said = words or ""
+  win.dirty = true
+end
+
+local function rate(s, stars)
+  local ok, why = lib:rate(s.path, stars)
+
+  if ok then
+    print(("music: rated %s %d"):format(song_title(s), stars))
+  end
+
+  say(ok and "" or tostring(why))
+end
+
+-- Asks for a playlist's name. `done(name)` returns nil and why to keep the
+-- sheet open with the reason under the field.
+local function ask_name(title, name, button, done)
+  local field = ui.field{ w = 240, text = name, name = "Playlist name" }
+  local s = ui.sheet{ title = title, w = 420 }
+  local why = ui.label{ x = 18, y = 0, w = 384, h = gfx.height("ui"), text = "", role = "ui",
+                        color = "bad" }
+
+  local function close()
+    sheet = nil
+    s:close()
+    win:focus_on(main)
+    win.dirty = true
+  end
+
+  local function go()
+    local ok, reason = done(field.text)
+
+    if ok then close() return end
+
+    why.text = tostring(reason)
+    win.dirty = true
+  end
+
+  field.on_enter = go
+  s:row("Name", field)
+  s:text(" ")
+  s:put(why)
+  s:foot{ { button, go, true }, { "Cancel", close } }
+  why.y = s.panel.h - 56 - gfx.height("ui") - 8
+
+  sheet = { view = s, close = close }
+  win:add(s)
+  field.caret = #field.text + 1
+  win:focus_on(field)
+  win.dirty = true
+end
+
+local function show_playlist(name)
+  query, search.text = "", ""
+  source, own_order = "playlist:" .. name, true
+  rows = songs_of(source)
+  choose_view("songs")
+end
+
+-- A new playlist, holding `songs` when it is made from some.
+local function new_playlist(songs)
+  ask_name("New playlist", "", "Create", function(name)
+    local made, why = lib:new_playlist(name, songs)
+
+    if not made then return nil, why end
+
+    print(("music: playlist made, %s, %s"):format(made, count(songs and #songs or 0, "song")))
+    say("")
+    if songs then relayout() else show_playlist(made) end
+    return true
+  end)
+end
+
+local function add_to(name, songs)
+  local added, why = lib:add_to_playlist(name, songs)
+
+  if not added then
+    say(tostring(why))
+    return false
+  end
+
+  print(("music: %s added to %s"):format(count(added, "song"), name))
+  say(added == 0 and ("Already in %s"):format(name)
+      or ("Added %s to %s"):format(count(added, "song"), name))
+
+  if source == "playlist:" .. name then rows = songs_of(source) end
+
+  return true
+end
+
+local function rename_playlist(name)
+  ask_name("Rename playlist", name, "Rename", function(to)
+    local new, why = lib:rename_playlist(name, to)
+
+    if not new then return nil, why end
+
+    print(("music: playlist %s renamed %s"):format(name, new))
+    if source == "playlist:" .. name then source = "playlist:" .. new end
+    relayout()
+    return true
+  end)
+end
+
+local function remove_playlist(name)
+  local ok, why = lib:remove_playlist(name)
+
+  if not ok then
+    say(tostring(why))
+    return
+  end
+
+  print(("music: playlist %s in the Trash"):format(name))
+  say(("%s is in the Trash"):format(name))
+
+  if source == "playlist:" .. name then
+    source = "songs"
+    rows = songs_of(source)
+  end
+
+  relayout()
+end
+
+-- A song of the playlist shown moved to before row `to`, drawn there at
+-- once and put back when the disk refuses.
+local function move_song(from, to)
+  local name, s = playlist_shown(), rows[from]
+
+  if not name or not s or to == from or to == from + 1 then return end
+
+  local ok, why = lib:move_in_playlist(name, s.path, rows[to] and rows[to].path)
+
+  if ok then
+    print(("music: moved %s in %s"):format(song_title(s), name))
+    selected = to > from and to - 1 or to
+  end
+
+  rows = songs_of(source)
+  say(ok and "" or tostring(why))
+end
+
+-- The song under a point, wherever songs are listed, and its row.
+local function song_at(x, y)
+  local cy = y + top
+
+  if view == "songs" then
+    local i = (cy - HEAD_ROW) // ROW + 1
+
+    return cy >= HEAD_ROW and rows[i] or nil, i
+  elseif view == "album" and opened then
+    for i, s in ipairs(opened.songs) do
+      if s.row_y and cy >= s.row_y and cy < s.row_y + ROW and x > 24 + BIG + 26 then return s, i end
+    end
+  elseif view == "search" and found and #found.songs > 0 then
+    local y0 = 14 + 24
+
+    if #found.albums > 0 then
+      local n = per_row(main.w, 120)
+
+      y0 = y0 + 24 + ((#found.albums + n - 1) // n) * card_h(120)
+    end
+
+    local i = (cy - y0) // ROW + 1
+
+    return cy >= y0 and found.songs[i] or nil, i
+  end
+
+  return nil
+end
+
+local function song_menu(s, i)
+  local lists = { { text = "New playlist\u{2026}", on_choose = function() new_playlist({ s.path }) end } }
+
+  for _, name in ipairs(lib:playlists()) do
+    lists[#lists + 1] = { text = name, on_choose = function() add_to(name, { s.path }) end }
+  end
+
+  local stars = {}
+
+  for n = 0, 5 do
+    stars[#stars + 1] = { text = n == 0 and "No rating" or count(n, "star"), mark = (s.rating or 0) == n,
+                          on_choose = function() rate(s, n) end }
+  end
+
+  local items = {
+    { text = "Play", on_choose = function() play_list(current_list(), i) end },
+    { text = "Add to playlist", submenu = lists },
+    { text = "Rating", submenu = stars },
+  }
+
+  local name = playlist_shown()
+
+  if name then
+    items[#items + 1] = { text = "Remove from playlist", on_choose = function()
+      local ok, why = lib:take_from_playlist(name, s.path)
+
+      if ok then print(("music: %s taken out of %s"):format(song_title(s), name)) end
+
+      rows = songs_of(source)
+      selected = math.max(1, math.min(selected, #rows))
+      say(ok and "" or tostring(why))
+    end }
+  end
+
+  return items
+end
+
+-- The songs a drop carries: Music's own, or files from Tracker that are
+-- in the library.
+local function dropped_songs(kind, payload)
+  if kind ~= "songs" and kind ~= "files" then return nil end
+
+  local out = {}
+
+  for path in tostring(payload or ""):gmatch("[^\n]+") do
+    if lib:song(path) then out[#out + 1] = path end
+  end
+
+  return out
+end
+
+local held                       -- a song pressed: { row, x, y, song }
+
+-- Files from Tracker dropped on the playlist shown join it.
+function main:drop(kind, payload)
+  local name, songs = playlist_shown(), dropped_songs(kind, payload)
+
+  local ok = kind == "files" and name and songs and #songs > 0 and add_to(name, songs) or false
+
+  ui.dropped(win, ok, 0, not ok and "drop songs of the library on a playlist" or nil)
+  return ok
+end
+
+--
+-- A pressed song followed: up and down its own playlist it is moved, with a
+-- line where it would go; out of the list it becomes the desktop's drag,
+-- which the sidebar's playlists take. Returns true when it took the event.
+--
+local function follow_held(action, x, y)
+  if action == "move" then
+    if not held.moving and math.abs(x - held.x) + math.abs(y - held.y) <= 4 then return true end
+
+    held.moving = true
+
+    if x < 0 or x >= main.w then
+      ui.drag(win, "songs", held.song.path, song_title(held.song))
+      held, drop_row = nil, nil
+    elseif playlist_shown() and own_order then
+      drop_row = math.max(1, math.min(#rows + 1, (y + top - HEAD_ROW + ROW // 2) // ROW + 1))
+    end
+
+    win.dirty = true
+    return true
+  end
+
+  if action == "release" then
+    local from, to = held.row, drop_row
+
+    held, drop_row = nil, nil
+    if to then move_song(from, to) end
+    win.dirty = true
+    return true
+  end
+
+  held, drop_row = nil, nil
+  return false
+end
+
 function main:mouse(action, x, y)
+  if held and follow_held(action, x, y) then return true end
+
   if action == "move" then
     local over = on_big_cover(x, y) and not opened.cover
 
@@ -1517,10 +1834,23 @@ function main:mouse(action, x, y)
       local cols = column_widths(self.w)
 
       for i, c in ipairs(cols) do
+        if i == 1 and x < c.x + c.w and playlist_shown() then
+          own_order = true
+          reshow()
+          print("music: in the playlist's order")
+          return true
+        end
+
         if x >= c.x - 10 and x < c.x + c.w and COLUMNS[i].name ~= "" then
           local key = COLUMNS[i].key
 
-          if sort == key then descending = not descending else sort, descending = key, false end
+          if sort == key and not (playlist_shown() and own_order) then
+            descending = not descending
+          else
+            sort, descending = key, false
+          end
+
+          own_order = false
 
           reshow()
           print(("music: sorted by %s%s"):format(key, descending and ", descending" or ""))
@@ -1535,6 +1865,18 @@ function main:mouse(action, x, y)
 
     if rows[i] then
       selected = i
+
+      -- A press on the stars rates; on the star that is the rating, clears it.
+      local c = column_widths(self.w)[STARS_COLUMN]
+
+      if x >= c.x and x < c.x + 5 * 13 then
+        local n = (x - c.x) // 13 + 1
+
+        rate(rows[i], n == rows[i].rating and 0 or n)
+        return true
+      end
+
+      held = { row = i, x = x, y = y, song = rows[i] }
       if double(i) then play_list(rows, i) end
       win.dirty = true
     end
@@ -1634,12 +1976,36 @@ end
 
 local remove_cover               -- below, with the dots
 
+-- The playlists an album's songs can go into.
+local function album_lists(a)
+  local paths = {}
+
+  for i, s in ipairs(a.songs) do paths[i] = s.path end
+
+  local out = { { text = "New playlist\u{2026}", on_choose = function() new_playlist(paths) end } }
+
+  for _, name in ipairs(lib:playlists()) do
+    out[#out + 1] = { text = name, on_choose = function() add_to(name, paths) end }
+  end
+
+  return out
+end
+
 --
 -- **An album's right click** (`covers.html`): Find cover when it has none
 -- or only a found one, Remove cover when the one it has was found here.
 -- Choose picture... is C4's, and is not offered until it does something.
 --
 function main:on_context(x, y)
+  local s, i = song_at(x, y)
+
+  if s then
+    selected = i
+    win.dirty = true
+    win:open_menu(win.origin_x + self.x + x, win.origin_y + self.y + y, song_menu(s, i))
+    return true
+  end
+
   local a = album_at(x, y)
 
   if not a then return false end
@@ -1649,6 +2015,7 @@ function main:on_context(x, y)
     { text = "Find cover", disabled = a.cover ~= nil and not found_one,
       on_choose = function() find_cover(a) end },
     { text = "Remove cover", disabled = not found_one, on_choose = function() remove_cover(a) end },
+    { text = "Add to playlist", submenu = album_lists(a) },
   }
 
   win:open_menu(win.origin_x + self.x + x, win.origin_y + self.y + y, items)
@@ -1818,11 +2185,47 @@ side = ui.sidebar{ x = 0, y = TOP + 8, w = SIDE - 1, h = H - TOP - FOOT - 12 - N
                      if id == "albums" or id == "artists" then
                        choose_view(id)
                      else
-                       source = id
+                       source, own_order = id, true
                        rows = songs_of(source)
                        choose_view("songs")
                      end
                    end }
+
+function side:on_action(id)
+  if id == "new_playlist" then new_playlist() end
+end
+
+function side:on_context(x, y)
+  local item = self:item_at(y)
+  local name = item and tostring(item.id):match("^playlist:(.*)$")
+
+  if not name then return false end
+
+  win:open_menu(win.origin_x + self.x + x, win.origin_y + self.y + y, {
+    { text = "Rename\u{2026}", on_choose = function() rename_playlist(name) end },
+    { text = "Move to Trash", on_choose = function() remove_playlist(name) end },
+  })
+  return true
+end
+
+-- Songs dropped on a playlist join it; on New playlist, begin one.
+function side:drop(kind, payload, _, y)
+  local item = self:item_at(y)
+  local name = item and tostring(item.id):match("^playlist:(.*)$")
+  local songs = dropped_songs(kind, payload)
+
+  local ok = false
+
+  if songs and #songs > 0 and name then
+    ok = add_to(name, songs)
+  elseif songs and #songs > 0 and item and item.id == "new_playlist" then
+    new_playlist(songs)
+    ok = true
+  end
+
+  ui.dropped(win, ok, 0, not ok and "drop songs of the library on a playlist" or nil)
+  return ok
+end
 
 function win:on_resize(w, h)
   W, H = w, h
@@ -1921,7 +2324,7 @@ stop_btn.on_click = stop_covers
 -- to six pictures, each with the release it came from, one chosen;
 -- None of these remembered; Escape puts it away for the next time.
 --
-local sheet
+
 local SHEET_W, CELL, CELL_GAP = 640, 150, 18
 
 local function show_ask(ask)
@@ -2038,6 +2441,7 @@ dots = ui.dots(function()
                         on_choose = show_playing }
   items[#items + 1] = { text = "Big Spectrum", mark = big, on_choose = function() band_act("spec") end }
   items[#items + 1] = { heading = true, text = "Library" }
+  items[#items + 1] = { text = "New playlist\u{2026}", on_choose = function() new_playlist() end }
   items[#items + 1] = { text = "Search", hint = "Ctrl F", on_choose = function() win:focus_on(search) end }
   items[#items + 1] = finder:busy()
                       and { text = "Stop finding covers", on_choose = stop_covers }
@@ -2053,7 +2457,7 @@ header:add(dots)
 function win:on_key(c)
   -- Escape puts the candidates away, unanswered: asked again next time.
   if c == 27 and sheet then
-    finder:later(sheet.ask)
+    if sheet.ask then finder:later(sheet.ask) end
     sheet.close()
     return true
   end

@@ -1,3 +1,7 @@
+0.12.394  24 December 2026
+Music: playlists and ratings
+    Make a playlist with New playlist in the sidebar, then drag songs onto it or right-click a song or an album. Drag songs up and down inside it to put them in order, and right-click a playlist to rename it or move it to the Trash. Click the stars beside a song to rate it.
+
 0.12.393  24 December 2026
 The launcher: settings and commands, found by typing
     Typing in the launcher now finds pages, single settings and commands as well as applications. Type wallpaper to open that page of Preferences, scale to go straight to the setting, or lock, VPN and Empty Trash, and press Return.

@@ -537,6 +537,14 @@ repository. **Every check has a control that must fail.**
   the column browser.** `test_library.lua` grows. `x86-player` adds a
   playlist made, a song rated and a play counted only at the song's end.
   - Control: a play counted at a skip must fail.
+  - **The first half built, 24 December 2026 (0.12.394)**: playlists made,
+    filled, put in order, renamed and thrown away, and ratings set. The kit
+    has `new_playlist`, `rename_playlist`, `remove_playlist` (to the Trash),
+    `add_to_playlist`, `take_from_playlist` and `move_in_playlist`; a song
+    is in a playlist once, and is named by its path, so one on a drive that
+    is not plugged in keeps its place. Suite `x86-playlists`. Left: Up Next
+    and history, the column browser, smart playlists made and edited, and
+    dropping several songs at once.
 - **P9 - the mini player, the replicant, the media keys.** The display
   harness opens both and presses the keys.
 - **P10a - the spectrum** (agreed 24 November 2026, built the same day):
