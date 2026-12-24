@@ -577,6 +577,53 @@ What a real Kosmos would need for it:
 - **An order for actions.** Here each has a fixed rank. What a person chooses most
   could move up, kept on the phone.
 
+**On a tablet.** The same page, opened on a tablet, takes a layout of its own. It is
+one page with one state and one set of applications: each is drawn once, and only
+the space it is given changes. A touch screen whose shorter side is 600 px or more
+counts as a tablet. A phone on its side does not, and keeps the layout it had. On a
+computer the page is a phone, with Phone and Tablet to choose from above it.
+Settings, Display can fix either.
+
+- *The five places* stand in a column at the side, always there, on the left or on
+  the right. On an upright tablet they are the bar at the foot, as on the phone.
+- *Home* has the clock and the mode beside the mode's applications and today's events.
+- *Lists and their pages side by side.* Inbox, Contacts, Mail, Messages, Chat, Notes,
+  Kosmos Write, Tracker, Settings, Packages and Music keep the list on the left with
+  the chosen row marked. Choosing another changes the page beside it. Back leaves the
+  application in one step, unless something deeper was opened.
+- *Two applications beside each other.* The sign with two panes at the top of an
+  application asks which one goes beside it. The cards and an icon's menu offer it
+  too. The bar between them is dragged to share the width, and neither side goes
+  under 320 px. Tapped, it swaps them, evens them or leaves one. The cross on a side,
+  Back, and the bar dragged to an edge all leave one. Each side has its own Back. What
+  is opened from one side opens on the other, and what is opened from Everything takes
+  the side last touched. Going Home keeps the pair, and opening either brings both.
+- *Dragging across.* Hold a picture, a file, a message, a mail's date or an underlined
+  word, and carry it to the other side. That side says what it would do before the
+  finger lifts: add the date to the calendar, put the picture in the message to Ana,
+  put the words in the open note. It is the same entry the menu shows, from the
+  application's own actions, which are now told where the thing was let go. An
+  application with no use for it says so. Nothing is sent by dragging: a picture waits
+  in the message until Send.
+- *Typing.* Both sides end above the keyboard, so the field stays in view. The keys can
+  be split in two halves, near both thumbs (Settings, Language and keyboard). A real
+  key pressed puts the drawn keyboard away. Tab, the arrows, Enter and Escape work in
+  lists, in menus and on the bar between two applications.
+
+A phone on its side changed in one thing: the menu of a thing has two columns there,
+and no longer scrolls.
+
+What a real Kosmos would need for it:
+
+- **An application drawn at the size it is given**, told when that changes, and told
+  whether there is room for a list and its page. Astra's windows are already sized
+  this way, so the phone's and the tablet's could be one application.
+- **Two applications in front at once.** Both are drawn and both answer, and input goes
+  to the one last touched. The scheduler has to treat both as on the screen.
+- **A thing carried between two processes.** Astra holds it and asks the application
+  underneath what it would do with that kind of thing. The application is handed the
+  file or the words only when the finger lifts.
+
 **What is open, as cards.** Swipe up from the bar and hold. Each open
 application is a card with its own page on it and the current one is in the
 middle. Swipe sideways to move, tap a card to open it, and swipe it up to close
@@ -609,11 +656,9 @@ from the bar above Android's own for home, the open applications and the next on
 Android's Back goes back inside Kosmos and warns before leaving. A real Kosmos
 would own the edges, as section 7 has it.
 
-**Agreed, and not in the page yet**, in this order:
-
-1. Marks for delivered and read, speed dial, a bedside mode, on and off by the clock,
-   shortcuts of one letter for a keyboard, and a bold look.
-2. A layout for a tablet on its side.
+**Agreed, and not in the page yet:** marks for delivered and read, speed dial, a
+bedside mode, on and off by the clock, shortcuts of one letter for a keyboard, and a
+bold look.
 
 ## What is not known
 
