@@ -48,7 +48,7 @@ not in Release 1; *parked* is parked by a decision.
 - ~~The equaliser (P10b)~~: built in 0.12.399.
 - ~~ReplayGain (P11)~~: built in 0.12.400.
 - ~~Crossfade (P11)~~: built in 0.12.402. Left, Info, radio and
-  ~~the output chooser (P12)~~ (0.12.404), gapless across sample rates (P7),
+  ~~the output chooser (P12)~~ (0.12.404), ~~the signal path~~ (0.12.405), gapless across sample rates (P7),
   `x86-player-exact` (P6).
 - An unlistable folder skipped without saying so; a missing path
   reported without its reason.

@@ -508,6 +508,7 @@ function Queue:open_song(pos, from_s)
   local gain = gain_of(self.even_by, t.replaygain)
 
   -- An album's songs in their order are joined, never faded.
+  local first = self.before == nil
   local fade = follows(self.before, t) and 0 or math.floor(self.fade_s * st.rate)
 
   self.before = t
@@ -530,7 +531,8 @@ function Queue:open_song(pos, from_s)
 
   if type(song) == "table" then song.source = source end
 
-  self.ids[self.serial] = { pos = pos, index = index, rate = st.rate, source = source }
+  self.ids[self.serial] = { pos = pos, index = index, rate = st.rate, source = source,
+                            fade = (first or from > 0) and 0 or fade / st.rate }
 
   return {
     pos = pos, index = index, path = path, src = src, dec = dec, si = si,
@@ -1077,6 +1079,7 @@ function Queue:now()
     out.id, out.pos, out.index = id, known.pos, known.index
     out.at = (from + math.max(0, played - at)) / known.rate
     out.source = known.source
+    out.fading = out.at < known.fade
   else
     -- Nothing of this start heard yet: the song it starts with, where it
     -- starts.

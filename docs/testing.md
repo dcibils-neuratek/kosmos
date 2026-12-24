@@ -52269,3 +52269,13 @@ the measure stays one.
 
 With that, the 14 suites the last changes reach pass (193 s), the six among
 them or passed on their own since; the other suites passed in the first run.
+
+## 18.1303 Music's signal path (24 December 2026)
+
+`test_signalpath.lua` (host, 21 checks) holds the stages and the verdict to
+each thing that changes a sound, alone and together, and to a song, a stream
+or a speaker that is missing. `x86-signalpath` (13 checks) opens the panel in
+Music: a 44.1 kHz 16-bit FLAC is bit-perfect, then the volume, a 48 kHz
+24-bit song and the equaliser are each named as they come. Its first run
+expected a 48 kHz song to be exact, and the panel was right: QEMU's sound card
+runs at 44.1.

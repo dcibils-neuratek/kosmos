@@ -1,3 +1,7 @@
+0.12.405  24 December 2026
+Music: see what happens to a song on its way to the speaker
+    Press the song's format beside its name, or Signal Path in Music's menu.
+
 0.12.404  24 December 2026
 Music: choose where it plays
     Press the speaker's name beside the volume, or Output in Music's menu.

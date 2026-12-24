@@ -621,8 +621,13 @@ repository. **Every check has a control that must fail.**
 - **P12 - Info, internet radio, the output chooser in the signal path.**
   - The output chooser built in 0.12.404: the speaker's name beside the
     volume opens it, and Output in Music's menu. Its rows are
-    `audio.output_rows`, which Mixer's menu uses too. The signal path
-    itself is still to be.
+    `audio.output_rows`, which Mixer's menu uses too.
+  - The signal path built in 0.12.405: the song's format in the strip
+    opens it, and Signal Path in Music's menu. `signalpath.lua` puts in
+    order what `audio.streams` and the queue say, and is a library so that
+    Video can use it. Against `player.html` 2: the decoder's name, the
+    MD5 and the seconds decoded ahead are left out, since they do not say
+    what a person hears; advice is given when one thing changed the sound.
   - Internet radio and Info drawn on 24 December 2026 (`player.html` 11 to
     14), for Diego to agree. Not built.
     - Radio stands on `radio.lua`, which plays MP3 over HTTP and HTTPS and

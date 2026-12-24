@@ -7231,6 +7231,7 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	$(HOSTDIR)/lua tools/test_oauth.lua
 	$(HOSTDIR)/lua tools/test_mailsigs.lua
 	$(HOSTDIR)/lua tools/test_weather.lua
+	$(HOSTDIR)/lua tools/test_signalpath.lua
 	@# And the address book a composer completes from, which crosses back
 	@# from Mail's window's worker as a list (`docs/mailrework.md` R2).
 	$(HOSTDIR)/lua tools/test_addresses.lua

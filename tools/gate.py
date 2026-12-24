@@ -1447,6 +1447,9 @@ SUITES = [
     # A USB speaker and the machine's own, chosen from Music's band and dots.
     Suite("x86-outputs", ["python3", "tools/run_outputs.py", X86,
                           "build/user-x86_64-test/apps"], x86=True),
+    # The panel that says what reached the speaker, held to what was changed.
+    Suite("x86-signalpath", ["python3", "tools/run_signalpath.py", X86,
+                             "build/user-x86_64-test/apps"], x86=True),
     # Crossfade on: an album's two songs joined, and another faded over them.
     Suite("x86-crossfade", ["python3", "tools/run_crossfade.py", X86,
                             "build/user-x86_64-test/apps"], x86=True),

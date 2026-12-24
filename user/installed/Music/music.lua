@@ -829,10 +829,16 @@ function nowv:draw(g)
       tx = tx + gfx.measure(meta, "ui") + 10
     end
 
+    spots.path = nil
+
     if badge then
       g:text(tx, 16, badge, theme.text_dim, nil, "ui")
+      bw = bw - 10
+      g:triangle(tx + bw + 6, 21, tx + bw + 15, 21, tx + bw + 10.5, 26, theme.text_dim)
+      spots.path = { x = tx, y = 18, w = bw + 15, h = 12 }
     end
   else
+    spots.path = nil
     g:text(x, 14, "Nothing playing", theme.text_dim, nil, "text")
   end
 
@@ -975,6 +981,7 @@ function band_act(name, mode)
   if name == "queue" then return show_queue(not queue_shown) end
   if name == "mini" then return win:fold(true) end
   if name == "eq" then return nowv.show_eq(nowv.panel.hidden) end
+  if name == "path" then return nowv.show_path(nowv.path.hidden) end
 
   if name == "out" then
     if #nowv.devices > 0 then
@@ -2961,6 +2968,8 @@ dots = ui.dots(function()
                         on_choose = function() band_act("queue") end }
   items[#items + 1] = { text = "Equaliser", hint = "Ctrl E", mark = not nowv.panel.hidden,
                         on_choose = function() band_act("eq") end }
+  items[#items + 1] = { text = "Signal Path", mark = not nowv.path.hidden, disabled = not now.song,
+                        on_choose = function() band_act("path") end }
   items[#items + 1] = { text = "Column Browser", hint = "Ctrl B", mark = browse.shown,
                         on_choose = function() browse.show(not browse.shown) end }
   items[#items + 1] = { text = "Mini Player", on_choose = function() win:fold(true) end }
@@ -3012,6 +3021,9 @@ function win:on_key(c)
     return true
   elseif c == 27 and not nowv.panel.hidden then
     band_act("eq")
+    return true
+  elseif c == 27 and not nowv.path.hidden then
+    band_act("path")
     return true
   elseif c == 12 then
     show_playing()
@@ -3150,12 +3162,22 @@ function win:on_frame()
 
       local id = q:stream_id()
 
-      for _, st in ipairs(audio.streams() or {}) do
+      local others = {}
+      local list, server = audio.streams()
+
+      nowv.reach = nil
+
+      for _, st in ipairs(list) do
         if st.stream == id then
           verdict = { exact = st.exact, why = st.why }
+          nowv.reach = { stream = st, others = others, server = server or {} }
           nowv.eq:check(st.why)
+        elseif st.peak > 0 then
+          others[#others + 1] = st.name
         end
       end
+
+      if not nowv.path.hidden then nowv.show_path(true) end
 
       local badge = badge_of(now.source)
 
@@ -3216,7 +3238,53 @@ nowv.panel = nowv.eq:panel{ x = 0, y = 0, follow = { "right", "bottom" }, ask = 
 end }
 win:add(nowv.panel)
 
+-- The signal path (`signalpath.lua`): its panel over the strip, by the
+-- song's format. It says what the server last said, four times a second.
+do
+  local signalpath = use("/Kosmos/Libraries/signalpath.lua")
+
+  nowv.path = signalpath.panel{ x = 98, follow = { "bottom" },
+    bottom = function() return H - NOW_H - 10 end,
+    outputs = function() return nowv.output_rows() end,
+    read = function()
+      local reach = nowv.reach or { server = {} }
+
+      return signalpath.of{
+        path = now.song and now.song.path, source = now.source, fading = now.fading,
+        stream = reach.stream, others = reach.others,
+        master = reach.server.master, master_muted = reach.server.master_muted,
+        device = audio.playing(audio.devices()),
+        equaliser = nowv.eq.on and (nowv.eq:preset() or "Custom") or nil }
+    end }
+  win:add(nowv.path)
+
+  local said_path = ""
+
+  function nowv.show_path(on)
+    if on then
+      nowv.panel.hidden = true
+      nowv.path:refresh()
+    end
+
+    local words = on and nowv.path:read() or "hidden"
+
+    if words ~= said_path then
+      said_path = words
+      if on then
+        print(("music: signal path at %d,%d, %d tall"):format(nowv.path.x, nowv.path.y, nowv.path.h))
+        for _, line in ipairs(nowv.path:said()) do print("music: path " .. line) end
+      else
+        print("music: signal path hidden")
+      end
+    end
+
+    nowv.path.hidden = not on
+    win.dirty = true
+  end
+end
+
 function nowv.show_eq(on)
+  if on and not nowv.path.hidden then nowv.show_path(false) end
   nowv.panel.hidden = not on
   win:focus_on(on and nowv.panel.children[4] or main)
   print("music: equaliser " .. (on and ("shown at %d,%d"):format(nowv.panel.x, nowv.panel.y)
