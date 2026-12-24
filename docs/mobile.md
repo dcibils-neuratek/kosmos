@@ -455,6 +455,27 @@ do not offer one to a personal application, which is the open question here.
 the colour of the person or the service, and goes out when the Inbox has been
 seen. It blinks on the lock screen and on the dark one.
 
+**Typing on Kosmos's keyboard** (24 December 2026). The help is in the keys, and
+none of it guesses a word.
+
+| Do | What it does | The same with a tap |
+|---|---|---|
+| Hold a letter a moment | Its capital | Shift |
+| Keep holding, and slide | Its accents. They were at the first hold before, and Settings can put them back there | The keys behind `?123` |
+| Two spaces | A full stop, a space and a capital | |
+| Space in a mail address | `@`, and after it the full stops. The space bar shows which is next | Their own keys |
+| A short word and a space | AutoText writes the long one: "omw" becomes "on my way" | |
+| Backspace right after | Puts back what was typed, after AutoText or two spaces | |
+| Slide along the space bar | Moves the cursor a letter for every 9 pixels, with a short vibration where the phone has one | `‹` and `›` behind `?123` |
+
+AutoText works at a space, a sign or Return, in messages, mail, notes and other
+writing. It leaves names, addresses, passwords, searches and Terminal alone, and
+the Send key sends a message as it is shown. Its words are in Settings, Language
+and keyboard, where they are added, changed and removed. In a field that takes a
+name or an address, the space bar stays a space while a known person's name goes on,
+and Backspace turns an unwanted `@` into a space. The phone's own keyboard, for
+whoever chooses it, keeps its own ways.
+
 **The applications a phone is expected to have** are Calendar, Contacts, Notes,
 Weather, Recorder and Packages, beside the ones there were. Contacts are the
 people of Phone, Messages and Mail. Calendar's events show in The day and on
@@ -493,6 +514,15 @@ Kosmos's start further in: across the page for back, the Inbox and Everything, a
 from the bar above Android's own for home, the open applications and the next one.
 Android's Back goes back inside Kosmos and warns before leaving. A real Kosmos
 would own the edges, as section 7 has it.
+
+**Agreed, and not in the page yet**, in this order:
+
+1. One page for a person, the same actions on anything that is held, and a table of
+   what each application adds to the Inbox, People, The day, the actions and search,
+   with a parcel tracker as the proof.
+2. Marks for delivered and read, speed dial, a bedside mode, on and off by the clock,
+   shortcuts of one letter for a keyboard, and a bold look.
+3. A layout for a tablet on its side.
 
 ## What is not known
 
