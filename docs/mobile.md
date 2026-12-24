@@ -369,7 +369,7 @@ people; on a phone without a modem they would be Chat and Video Call.
 
 `docs/mobile-phone.html` fills a Pixel 8's or an S9+'s screen and works like a
 phone: it keeps what you do, and every control does something. It wears
-Endeavour, light and dark, with Kosmos's other looks in Preferences.
+Endeavour, light and dark, with Kosmos's other looks in Settings.
 `docs/mobile-astra.html` stays as the version for a desk.
 
 `python3 tools/mobilebundle.py` makes one file of it,
@@ -378,30 +378,63 @@ It needs no network. Three ways to open that file on a phone:
 
 | How | What to expect |
 |---|---|
-| The private page on claude.ai | The easiest. The page sits in a frame, which may refuse full screen, the camera or storage. Preferences, Storage says whether it remembers |
-| From the Mac over USB: `python3 -m http.server 8000` in `build/mobile`, then `adb reverse tcp:8000 tcp:8000`, and `http://localhost:8000/kosmos-phone.html` in the phone's Chrome | Everything is allowed, the camera too |
-| The same server over Wi-Fi, by the Mac's address | It remembers. Chrome keeps the camera, the clipboard and Stay awake from a page without HTTPS |
+| The private page on claude.ai | The easiest. The page sits in a frame, which may refuse full screen, the camera, the microphone or storage. Settings, Storage says whether it remembers |
+| From the Mac over USB: `python3 -m http.server 8000` in `build/mobile`, then `adb reverse tcp:8000 tcp:8000`, and `http://localhost:8000/kosmos-phone.html` in the phone's Chrome | Everything is allowed, the camera and microphone too |
+| The same server over Wi-Fi, by the Mac's address | It remembers. Chrome keeps the camera, the microphone, the clipboard and Stay awake from a page without HTTPS |
 
 Tap once and it fills the screen, where the browser allows it. The passcode is
 1234.
 
-**Real:** the time, the battery where the browser tells it, documents and
-folders with a Trash, the calculator, the camera and pictures from the phone,
-music made by the page or brought from the phone, search, Terminal's commands
-over the same files, the modes and their plan, and every setting. Alarms and
-the timer ring only while the page is open on the screen.
+**Settings** is Preferences under the name a phone uses, with the same icon.
+It is on Home in every mode and a tap from The day. It opens on a search field
+over every setting, then six groups: networks, look and sound, modes and
+notifications, applications and privacy, you, and this phone. "preferences"
+still finds it. A page used before this version keeps everything it had, and
+Settings and the new applications are added to its modes once.
+
+A setting acts where it matters. Aeroplane mode shows in the bar, stops calls
+and holds messages until it is off. An application refused the camera, the
+microphone, the place or the contacts does without and says so. Battery saver
+dims the screen and stops the movement.
+
+**The applications a phone is expected to have** are Calendar, Contacts, Notes,
+Weather, Recorder and Packages, beside the ones there were. Contacts are the
+people of Phone, Messages and Mail. Calendar's events show in The day and on
+the lock screen. Notes keeps files in `/Home/Notes`, as text or as a list to
+tick, and Recorder keeps them in `/Home/Recordings`. Packages installs and
+removes five small applications that are already inside the page.
+
+**What is open, as cards.** Swipe up from the bar and hold. Each open
+application is a card with its own page on it and the current one is in the
+middle. Swipe sideways to move, tap a card to open it, and swipe it up to close
+it. Close all is at the top. The same view has a button in Everything and one in
+The day. An application outside the mode is faint, names the mode it is not part
+of, and asks before it opens. The quick choice of modes had this gesture; it is
+now a hold on the mode's button, to slide from or to let go and tap. A short
+swipe up still goes Home, and a swipe along the bar still changes application.
+
+**Real:** the time, the battery where the browser tells it, documents, notes and
+folders with a Trash, events and contacts, the calculator, the camera, the
+recorder, pictures from the phone, music made by the page or brought from the
+phone, search, Terminal's commands over the same files, the modes and their
+plan, the time each application spent on the screen, the back up, and every
+setting. Alarms, reminders and the timer ring only while the page is open on the
+screen.
 
 **Pretend:** the people and what they say. Calls, messages, mail and chat come
-from a small script and never leave the page. The network switch is Kosmos's
-own. Maps draws a town that does not exist, and JetSki carries a few pages.
-Preferences, About this mockup says the same.
+from a small script and never leave the page. Wi-Fi, Bluetooth, the SIM, the
+hotspot, the VPN, accounts and the update are Kosmos's own and touch nothing of
+the phone's. Any finger opens the fingerprint lock, because a page cannot read
+one. Emergency calls go nowhere, and the page says to use the phone's own
+dialler. Weather and Maps describe towns that do not exist, and JetSki carries a
+few pages. Settings, About this mockup says the same.
 
 It uses nothing newer than Chrome 88 and Samsung Internet 15 (2021). That was
 checked against the page's code, and tried only on this Mac's Chrome.
 
 **Android keeps the edges.** A page cannot take the back and home gestures, so
 Kosmos's start further in: across the page for back, People and Everything, and
-from the bar above Android's own for home, the modes and the last application.
+from the bar above Android's own for home, the open applications and the next one.
 Android's Back goes back inside Kosmos and warns before leaving. A real Kosmos
 would own the edges, as section 7 has it.
 

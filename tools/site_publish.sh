@@ -22,6 +22,10 @@ mkdir -p "$out"
 rsync -a --exclude README.md website/ "$out/"
 rsync -a --delete --exclude '*.md' book/ "$out/book/"
 cp run-kosmos-x86.ps1 "$out/"
+# The phone mockup, as one file at /phone/.
+python3 tools/mobilebundle.py
+mkdir -p "$out/phone"
+cp build/mobile/kosmos-phone.html "$out/phone/index.html"
 touch "$out/.nojekyll"
 
 # `RELEASE=0.12.185 sh tools/site_publish.sh`: the downloads pointed at an
