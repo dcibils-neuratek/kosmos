@@ -905,6 +905,76 @@ local function picture(program)
 end
 
 --
+-- **What is playing** (`docs/player.md` P9): previous, pause and next, and
+-- the song's words, for the window that said it plays something
+-- (`window:now_playing`). A button goes to that window as a media key does,
+-- and the words bring it to the front.
+--
+local tune = { STEP = 26, WORDS = 220, glyph = use("/Kosmos/Libraries/miniplayer.lua").glyph }
+
+-- The window whose music it is: one that plays before one that is paused.
+function tune.choose(rows)
+  local pick
+
+  for _, w_ in ipairs(rows) do
+    if w_.playing and (not pick or (pick.paused and not w_.paused)) then pick = w_ end
+  end
+
+  local now = pick and { handle = pick.handle, words = pick.playing, paused = pick.paused } or nil
+  local was = tune.now
+  local changed = (now and now.handle) ~= (was and was.handle) or (now and now.words) ~= (was and was.words)
+                  or (now and now.paused) ~= (was and was.paused)
+
+  if changed then tune.now = now end
+  return changed
+end
+
+-- How wide it is, and nought when nothing plays.
+function tune.width()
+  if not tune.now then return 0 end
+
+  tune.shown = ui.fitted(tune.now.words, tune.WORDS)
+  return 3 * tune.STEP + 4 + gfx.measure(tune.shown)
+end
+
+-- Drawn from `x`, in a line whose middle is `mid`; `words` writes the text.
+function tune.draw(g, x, mid, ink, words)
+  for i, name in ipairs({ "prev", tune.now.paused and "play" or "pause", "next" }) do
+    tune.glyph(g, name, x + (i - 1) * tune.STEP + 9, mid, 13, ink)
+  end
+
+  words(g, x + 3 * tune.STEP + 4, mid - gfx.font.h // 2, tune.shown, ink)
+
+  local said = ("%s, %s at %d"):format(tune.now.words, tune.now.paused and "paused" or "playing", x)
+
+  if tune.said ~= said then
+    tune.said = said
+    print("deskbar: " .. said)
+  end
+end
+
+-- What a click `dx` in from its left does: a key and the function.
+function tune.target(dx)
+  local at = tune.now
+
+  if not at then return nil end
+
+  local n = dx // tune.STEP
+
+  if n > 2 then
+    return "tune:words", function() fs.send("/Running/wm", { type = "raise", window = at.handle }) end
+  end
+
+  return "tune:" .. n, function()
+    -- The picture changes on the click; the window's own word follows.
+    if n == 1 then at.paused = not at.paused or nil end
+
+    fs.send("/Running/wm", { type = "media", window = at.handle,
+                             action = ({ [0] = "previous", "play", "next" })[n] })
+  end
+end
+
+--
 -- The list, asked for again, and whether anything the bar draws from it
 -- changed - which is what a caller hands back to the kit, so an answer that
 -- moved nothing repaints nothing.
@@ -1000,6 +1070,8 @@ local function refresh()
   end
 
   local changed = (#rows ~= #running) or update_changed
+
+  if tune.choose(list) then changed = true end
 
   if quick_up ~= tray_open.quick or history_up ~= tray_open.clock then
     tray_open.quick, tray_open.clock = quick_up, history_up
@@ -1859,6 +1931,16 @@ function bar:draw(g)
     self.meters_x = nil
   end
 
+  self.tune_x = nil
+
+  -- Only where the windows' buttons keep room of their own.
+  if tune.now and x - tune.width() - kosmos_w() > 400 then
+    x = x - PAD - tune.width()
+    self.tune_x = x
+    tune.draw(g, x, self.h // 2, (theme.strip_text or theme.tab_text),
+              function(on, tx, y, text, ink) on:text(tx, y, text, ink) end)
+  end
+
   right_x = x - PAD
 
   --
@@ -2003,6 +2085,10 @@ local function vpn_menu(at_x)
 end
 
 local function bar_target(self, x)
+  if self.tune_x and x >= self.tune_x and x < self.tune_x + tune.width() then
+    return tune.target(x - self.tune_x)
+  end
+
   if self.volume_x and x >= self.volume_x - 4 and x < self.volume_x + LINE + 4 then
     return "volume", open_quick
   end
@@ -2419,6 +2505,8 @@ if DOCKED then
       p.w = LINE + (p.label and (p.gap + gfx.measure(p.label)) or 0)
     end
 
+    if labels and tune.now then out[#out + 1] = { key = "tune", w = tune.width() } end
+
     return out
   end
 
@@ -2429,7 +2517,9 @@ if DOCKED then
   -- over the wallpaper on the strip, plain on the one bar's ground.
   --
   local function draw_piece(g, p, x, ly, ty, ink, words)
-    if p.network then
+    if p.key == "tune" then
+      tune.draw(g, x, ly + LINE // 2, ink, words)
+    elseif p.network then
       draw_network(g, x, ly, p.network, ink, LINE)
     elseif p.ring then
       -- A ring, as the drawing's: its track the accent faint, filled
@@ -2462,7 +2552,7 @@ if DOCKED then
   -- Every piece's key, whose place on the strip is `<key>_x`; and the three
   -- the strip says when they move, by the names its log has always used.
   local PIECE_KEYS = { "battery", "volume", "vpn", "network", "usb", "bell", "vnc", "telnet",
-                       "update" }
+                       "update", "tune" }
   local SAID_AT = { volume = "speaker", network = "network", bell = "bell", update = "update ring" }
 
   --
@@ -2578,6 +2668,7 @@ if DOCKED then
       return key, function() tray_lit("clock") open_history(from) end
     end
 
+    if key == "tune" then return tune.target(px - t.pieces[hit].x) end
     if key == "usb" then return key, open_usb end
     if key == "vnc" or key == "telnet" then return key, open_servers end
 
@@ -3612,6 +3703,9 @@ if DOCKED then
     local function near(at_) return at_ and x >= at_ - 6 and x < at_ + LINE + 6 end
 
     if near(strip.bell_x) then return "bell", open_history end
+    if strip.tune_x and x >= strip.tune_x and x < strip.tune_x + tune.width() then
+      return tune.target(x - strip.tune_x)
+    end
 
     local reach, reach_act = reach_at(strip, x)
 
@@ -3681,10 +3775,12 @@ if DOCKED then
       if time ~= S[1] or count ~= S[2] or heard.level ~= S[3]
          or heard.muted ~= S[4] or heard.network ~= S[5] or percent ~= S[6]
          or theme.desktop_text ~= S[7] or update_progress ~= S[8]
-         or update_banner ~= S[9] or heard.wifi ~= S[10] then
+         or update_banner ~= S[9] or heard.wifi ~= S[10] or tune.now ~= S[11]
+         or (tune.now and tune.now.paused) ~= S[12] then
         S[1], S[2], S[3], S[4] = time, count, heard.level, heard.muted
         S[5], S[6], S[7] = heard.network, percent, theme.desktop_text
         S[8], S[9], S[10] = update_progress, update_banner, heard.wifi
+        S[11], S[12] = tune.now, tune.now and tune.now.paused
         topstrip:paint()
       end
     end

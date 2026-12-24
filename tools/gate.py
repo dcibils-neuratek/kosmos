@@ -1441,6 +1441,9 @@ SUITES = [
     # Genre, artist and album over the song list.
     Suite("x86-columns", ["python3", "tools/run_columns.py", X86,
                           "build/user-x86_64-test/apps"], x86=True),
+    # The window folded to the mini player, and the Deskbar's buttons.
+    Suite("x86-miniplayer", ["python3", "tools/run_miniplayer.py", X86,
+                             "build/user-x86_64-test/apps"], x86=True),
     # What plays next, arranged with a pointer while a song plays.
     Suite("x86-upnext", ["python3", "tools/run_upnext.py", X86,
                          "build/user-x86_64-test/apps"], x86=True),

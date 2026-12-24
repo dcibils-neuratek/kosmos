@@ -128,10 +128,11 @@ def hands(R, guest, place, check, shots):
     return hand
 
 
-def on_music(name, make, count, act, about):
+def on_music(name, make, count, act, about, start="wm music"):
     """Runs `act(guest, hand, check)` on Music, opened over the `count` songs
     `make(folder)` gives, with the image, the applications and `--shots` from
-    the command line. Returns the exit code, and says `about` when it passed."""
+    the command line; `start` is what is typed at the prompt. Returns the exit
+    code, and says `about` when it passed."""
     image = sys.argv[1]
     shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
     work = scratch.directory(name)
@@ -154,7 +155,7 @@ def on_music(name, make, count, act, about):
     try:
         guest.wait_for("kosmos>", "a shell prompt")
         mark = len(guest.seen)
-        guest.type("wm music")
+        guest.type(start)
         place = P.window_of(guest, mark)
 
         if place is None:

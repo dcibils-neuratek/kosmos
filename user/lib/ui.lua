@@ -11973,6 +11973,41 @@ function window:place_lights(view, x, y)
   end
 end
 
+-- The three taken away, for a window folded to something small. A header
+-- shown again puts them back.
+function window:hide_lights()
+  self.lights_told = nil
+  fs.send("/Running/wm", { type = "lights", window = self.handle, off = true })
+end
+
+-- Kept above the other windows, or no longer.
+function window:keep_above(on)
+  self.above = on and true or false
+  fs.send("/Running/wm", { type = "keep_above", window = self.handle, on = self.above })
+end
+
+-- What this window plays, for the Deskbar's previous, pause and next, which
+-- arrive at `win:on_media` as the keyboard's do. No words: nothing. Told to
+-- the desktop only when it changes, so it may be called on every frame.
+function window:now_playing(words, paused)
+  local key = words and (words .. (paused and "\0paused" or "\0")) or ""
+
+  if key == (self.playing_told or "") then return end
+
+  self.playing_told = key
+
+  -- 96 bytes at most, cut between two letters.
+  if words and #words > 96 then
+    local cut = 97
+
+    while cut > 1 and words:byte(cut) & 0xC0 == 0x80 do cut = cut - 1 end
+    words = words:sub(1, cut - 1)
+  end
+
+  fs.send("/Running/wm", { type = "now_playing", window = self.handle,
+                           words = words, paused = paused and true or nil })
+end
+
 --
 -- **A press on a band that moves the window** (`moves_window`), in a
 -- window whose header is its title bar: the rest of the press is handed to

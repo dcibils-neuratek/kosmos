@@ -52115,3 +52115,24 @@ follows, is refused a name with a /, saves it, edits it and moves it to the
 Trash. The first pictures showed the refusal's reason being replaced by the
 count on the next pass of the window's loop; it now stays until something on
 the sheet changes.
+
+## 18.1296 Music's mini player and the Deskbar's buttons (24 December 2026)
+
+`x86-miniplayer` (17 checks) plays five songs. It presses next, pause and play
+in the Deskbar, folds Music, and presses the small player's own buttons and
+bar. It moves it by an empty place, sends it a keyboard's media key, keeps it
+on top of Shortcuts, and opens it again. Its control turns Keep on top off,
+brings Shortcuts to the front, and presses the same place: nothing is heard.
+
+The dock's strip and the one bar were looked at by hand, playing and paused,
+and have no suite. The first pictures showed Music's time bar squeezed to 34
+points by the new Mini button. Up Next and Mini are on the strip's top row
+now, and the bar is 204, from 84 before. They also showed the small player
+with no edge over a white window, so it draws one.
+
+The whole gate ran on it beside the phone mockup's own checks, with a load
+of 16 on this Mac: 229 of 238 suites passed at once. The nine others -
+`x86-player`, `x86-film-load`, `x86-photos`, `x86-motion`, `x86-wallpapers`,
+`x86-shell`, `x86-usb-3`, `x86-flight-747` and `x86-vulkan-cts` - failed by a
+gap in the sound, a late frame or a time limit, and all nine passed when run
+again by themselves, on the same build.

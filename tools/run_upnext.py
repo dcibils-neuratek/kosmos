@@ -28,7 +28,7 @@ import run_playlists as L                                   # noqa: E402
 NAMES = ("Alder", "Birch", "Cedar", "Damson", "Elm")
 SECONDS = 70                    # more than the kit's ring holds
 WIDE = 330                      # the panel's width
-BAR = (332, 84)                 # the time bar: where it starts, how long
+BAR = (332, 204)                # the time bar: where it starts, how long
 HEAD, HEADING, QROW = 38, 28, 44
 
 

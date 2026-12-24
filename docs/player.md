@@ -264,7 +264,7 @@ supply it?
 | Places, USB drives appearing | `places.lua`, `drivelist.lua` | as it is |
 | Internet radio | `radio.lua` (Flight's F9) | as it is |
 | Media keys system-wide | the window manager's bound keys (`shortcuts.md`) | as it is |
-| The Deskbar replicant | replicants, as `clock-replicant.lua` | as it is |
+| The song in the Deskbar | `window:now_playing`, and the bar's own piece (P9) | **new** - any player says what it plays |
 | **Containers and decoders**: FLAC, MP3, AAC, Vorbis, Opus, PCM; MP4/M4A, Ogg, FLAC, WAV | **the Media Kit**, `user/kits/media/media.h`, FFmpeg 9.0.2 built whole (`tools/w5_build.py`) | **grows**: the `alac` decoder, the `aiff` demuxer and its PCM decoders (`pcm_s16be`, `pcm_s24be`), the `pcm_f64le`/`pcm_s24be` stragglers; a sound's **source depth** in `struct media_stream`; **integer samples out** (below); the container's tags passed through (`AVFormatContext.metadata`) for formats `tags.lua` does not read |
 | **Tags and art**: ID3v2/v1 and WAV `LIST` today | **the tag reader**, `tags.lua` | **grows**: Vorbis comments (FLAC, Ogg), FLAC's `PICTURE` block, MP4's `moov/udta/meta/ilst` (`©nam ©ART aART ©alb trkn disk ©day ©gen ©wrt cpil covr`), iTunes's `iTunSMPB`, LAME's delay/padding, ReplayGain's tags, AIFF's `ID3 ` chunk. Lua, as now: a file's header is read once, and the reader cannot read past what it was given |
 | **The library**: songs, albums, artists, playlists, smart rules, ratings, plays, history | **the Library kit**, `user/lib/library.lua` (`music.md` M2's, grown) | **new** - Video's films, Tracker's search and Info, the Open window's preview and Automations want the same facts |
@@ -562,8 +562,23 @@ repository. **Every check has a control that must fail.**
     that ship can be edited, and put back as it was. A rule inside a rule,
     as Hi-Res has, is shown in words and kept whole. Left of P8: dragging
     several songs at once.
-- **P9 - the mini player, the replicant, the media keys.** The display
-  harness opens both and presses the keys.
+- **P9 - the mini player, the Deskbar's buttons, the media keys**: built on
+  24 December (0.12.398). Suite `x86-miniplayer`; the media keys had worked
+  since 1 December (`x86-mediakeys`).
+  - **The mini player** is Music's own window folded to 380 by 118: Mini in
+    the strip or the dots' menu folds it, and a click on the cover or the
+    song, or Escape, opens it as it was. Its right click has Keep on top.
+    It shows "96/24" and leaves out the drawing's "exact", by `uireview.md`,
+    as the strip does. The view is `miniplayer.lua`; `window:keep_above`
+    and `window:hide_lights` are the kit's, for any window.
+  - **The Deskbar's buttons are the Deskbar's own, and no replicant.** A
+    window says what it plays with `window:now_playing(words, paused)`; the
+    window manager puts that in its list of windows, and the bar draws
+    previous, pause, next and the words for whichever window plays. A press
+    reaches the window as a media key does. A replicant would have needed a
+    way to reach Music from its sandbox, and one per player. It is in the
+    bar at the top, the dock's strip and the one bar along the foot; an
+    upright bar has no room for it.
 - **P10a - the spectrum** (agreed 24 November 2026, built the same day):
   the bands in the server (`audiobands.h`), the ring's field, `ui.spectrum`,
   the strip and the big view in Music. A host test holds the filter bank

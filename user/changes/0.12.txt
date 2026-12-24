@@ -1,3 +1,7 @@
+0.12.398  24 December 2026
+Music: the mini player, and buttons in the Deskbar
+    Press Mini to fold Music into a small player with the cover, the buttons and the time bar. Right-click it to keep it on top, and click the song to open Music again. While a song is on, the Deskbar shows its name with previous, pause and next.
+
 0.12.397  24 December 2026
 Music: smart playlists of your own
     Choose New smart playlist in the sidebar and say what belongs in it, such as a genre, a rating or how often you played it. The sheet counts the songs that match as you type. Right-click any smart playlist to edit it, including the ones that come with Music.

@@ -1813,20 +1813,43 @@ end
 --
 local drawing_order = {}
 
+-- Whether `w` is one kept above the others (`handlers.keep_above`). Not
+-- while the window in front is full screen.
+function OUT.is_above(w)
+  if not w.above then return false end
+
+  for i = #windows, 1, -1 do
+    local front = windows[i]
+
+    if not (front.tip or front.strip or front.hidden) then return not front.fullscreen end
+  end
+
+  return false
+end
+
 function OUT.order()
-  local dock, tips = false, false
+  local dock, tips, above = false, false, false
 
   for _, w in ipairs(windows) do
     if docks.is(w) then dock = true end
     if w.tip then tips = true end
+    if w.above then above = true end
   end
 
-  if not dock and not tips then return nil end
+  if not dock and not tips and not above then return nil end
 
   local n = 0
 
   for i, w in ipairs(windows) do
-    if not docks.is(w) and not w.tip then n = n + 1; drawing_order[n] = i end
+    if not docks.is(w) and not w.tip and not OUT.is_above(w) then
+      n = n + 1; drawing_order[n] = i
+    end
+  end
+
+  for i, w in ipairs(windows) do
+    if not docks.is(w) and not w.tip and OUT.is_above(w) then
+      n = n + 1; drawing_order[n] = i
+    end
   end
 
   for i, w in ipairs(windows) do
@@ -1975,7 +1998,7 @@ local function boxes_x(win)
   -- (`handlers.lights`), and where every header leaves it until it has said
   -- (`OUT.lights_at`).
   --
-  if win.headed then
+  if win.headed and not win.lights_off then
     return win.x + OUT.lights_at(win).x
   end
 
@@ -2027,7 +2050,7 @@ function OUT.boxes_rect(win)
 
   if not bx then return nil end
 
-  if win.headed then
+  if win.headed and bx then
     local at = OUT.lights_at(win)
 
     return bx, win.y + at.y, OUT.RUN, OUT.BOX
@@ -2933,7 +2956,7 @@ function OUT.describe()
 
     local bx, by, held = 0, 0, -1
 
-    if win.headed and not win.pinned then
+    if win.headed and not win.pinned and not win.lights_off then
       local x, y = OUT.boxes_rect(win)
 
       if x then
@@ -5810,6 +5833,9 @@ handlers.windows = function(req)
                -- private window, which is otherwise a JetSki like the rest.
                badge = win.badge,
 
+               -- What it plays, for the bar's buttons.
+               playing = win.playing, paused = win.paused,
+
                -- And whether it is minimised, which the bar needs for two
                -- reasons: to draw the button differently, and to know that
                -- clicking it should bring the window back rather than put
@@ -5876,7 +5902,7 @@ end
 -- pass, and it allocates nothing unless something changed - it is on the
 -- frame path.
 --
-local told = { n = 0, handle = {}, title = {}, hidden = {}, starting = "", update = "" }
+local told = { n = 0, handle = {}, title = {}, hidden = {}, playing = {}, paused = {}, starting = "", update = "" }
 local told_focus = nil
 
 local function already_told(win)
@@ -5896,14 +5922,17 @@ local function tell_watchers()
     local hidden = w.hidden or false
 
     if told.handle[i] ~= w.handle or told.title[i] ~= w.title
-       or told.hidden[i] ~= hidden then
+       or told.hidden[i] ~= hidden or told.playing[i] ~= w.playing
+       or told.paused[i] ~= w.paused then
       told.handle[i], told.title[i], told.hidden[i] = w.handle, w.title, hidden
+      told.playing[i], told.paused[i] = w.playing, w.paused
       changed = true
     end
   end
 
   for i = n + 1, told.n do
     told.handle[i], told.title[i], told.hidden[i] = nil, nil, nil
+    told.playing[i], told.paused[i] = nil, nil
   end
 
   told.n = n
@@ -6060,6 +6089,49 @@ handlers.track = function(req)
   if not win then return { ok = false, error = "no such window" } end
 
   win.tracking = req.on and true or nil
+  return { ok = true }
+end
+
+-- A window kept above the others, or no longer (`window:keep_above`).
+handlers.keep_above = function(req)
+  local win = by_handle[req.window]
+  if not win then return { ok = false, error = "no such window" } end
+
+  win.above = req.on == true or nil
+  damage_window(win)
+  print(("wm: %s %s above the others"):format(tostring(win.title), win.above and "kept" or "no longer"))
+
+  return { ok = true }
+end
+
+-- What a window is playing, for the Deskbar's buttons (`window:now_playing`):
+-- a few words and whether it is paused, or no words when it plays nothing.
+handlers.now_playing = function(req)
+  local win = by_handle[req.window]
+  if not win then return { ok = false, error = "no such window" } end
+
+  local words = type(req.words) == "string" and req.words or ""
+
+  -- Short, since it travels in the `windows` page.
+  if #words > 96 then return { ok = false, error = "at most 96 bytes of words" } end
+
+  win.playing = words ~= "" and words or nil
+  win.paused = win.playing and req.paused == true or nil
+
+  return { ok = true }
+end
+
+-- One of those buttons pressed: handed to the window as a media key is.
+handlers.media = function(req)
+  local win = by_handle[req.window]
+
+  if not (win and win.playing) then return { ok = false, error = "that window plays nothing" } end
+
+  if req.action ~= "play" and req.action ~= "next" and req.action ~= "previous" then
+    return { ok = false, error = "play, next or previous" }
+  end
+
+  post(win, { type = "media", action = req.action })
   return { ok = true }
 end
 
@@ -6605,6 +6677,13 @@ handlers.lights = function(req)
     return { ok = false, error = "this window wears a title bar" }
   end
 
+  -- A window folded to a small player shows none of the three.
+  if req.off then
+    OUT.damage_boxes(win)
+    win.lights_off = true
+    return { ok = true }
+  end
+
   local x, y = tonumber(req.x), tonumber(req.y)
 
   if not (x and y) then
@@ -6618,7 +6697,7 @@ handlers.lights = function(req)
   local at = { y = y, x = math.max(0, math.min(scale.px(x, pct), win.w - OUT.RUN)) }
 
   OUT.damage_boxes(win)
-  win.lights_at = at
+  win.lights_at, win.lights_off = at, nil
   OUT.damage_boxes(win)
 
   print(("wm: %s's three at %d,%d in it"):format(tostring(win.title), at.x, y))
@@ -8968,18 +9047,23 @@ local function window_at(x, y)
     end
   end
 
-  for i = #windows, 1, -1 do
-    local win = windows[i]
-    local fx, fy, fw, fh = frame_of(win)
+  -- Then the windows kept above, and then the rest.
+  for _, above in ipairs(OUT.TRUE_FALSE) do
+    for i = #windows, 1, -1 do
+      local win = windows[i]
+      local fx, fy, fw, fh = frame_of(win)
 
-    if not win.hidden and not win.tip
-       and x >= fx and x < fx + fw and y >= fy and y < fy + fh then
-      return win, fx, fy
+      if not win.hidden and not win.tip and OUT.is_above(win) == above
+         and x >= fx and x < fx + fw and y >= fy and y < fy + fh then
+        return win, fx, fy
+      end
     end
   end
 
   return nil
 end
+
+OUT.TRUE_FALSE = { true, false }
 
 -- The window whose contents are under a point, for the wheel: none over a
 -- title bar or a menu.

@@ -679,13 +679,16 @@ local function place_now(w)
   spots["repeat"] = { x = x + 144, y = ty + 6, w = 20, h = 20 }
 
   local bx = x + 190
-  local bw = math.max(80, w - TOOLS_W - bx - 280)
+  local bw = math.max(80, w - TOOLS_W - bx - 160)
 
   spots.bar = { x = bx + 44, y = ty + 12, w = bw - 88, h = 8 }
   spots.vol = { x = w - TOOLS_W - 130, y = ty + 12, w = 100, h = 8 }
   local pill = gfx.measure("Up Next", "ui") + 18
 
-  spots.queue = { x = spots.vol.x - 24 - 14 - pill, y = ty + 5, w = pill, h = 22 }
+  local small = gfx.measure("Mini", "ui") + 18
+
+  spots.mini = { x = spots.vol.x + spots.vol.w - small, y = 9, w = small, h = 22 }
+  spots.queue = { x = spots.mini.x - 8 - pill, y = 9, w = pill, h = 22 }
   spots.spec = { x = w - TOOLS_W + 10, y = 6, w = TOOLS_W - 26, h = NOW_H - 12 }
 end
 
@@ -732,30 +735,40 @@ local function draw_repeat(g, r, colour, one)
   if one then g:text(x + s + 1, y + s - gfx.height("ui") + 3, "1", colour, nil, "ui") end
 end
 
+-- The song playing, as the library has it, or nil.
+function nowv.song()
+  return now.song and lib:song(now.song.path) or now.song
+end
+
+-- Its cover, or a note on a plain square when nothing plays.
+function nowv.cover(g, s, x, y, size)
+  if not s then
+    g:fill_round(x, y, size, size, theme.sunken, 6)
+    g:line_icon(x + (size - 16) // 2, y + (size - 16) // 2, "music", theme.text_dim)
+    return
+  end
+
+  local a = s.album_id and lib:album(s.album_id)
+  local shown = a or { title = s.album or s.title }
+
+  -- A song on its own with a cover of its own (`covers.md`, Q3).
+  if s.found_cover and not (a and a.cover) then
+    shown = { title = s.album or s.title, cover = { path = s.found_cover } }
+  end
+
+  draw_cover(g, shown, x, y, size, CARD)
+end
+
 function nowv:draw(g)
   g:fill(0, 0, self.w, self.h, theme.raised)
   g:fill(0, 0, self.w, 1, theme.line_soft)
 
-  local song = now.song
-  local s = song and lib:song(song.path) or song
-  local a = s and s.album_id and lib:album(s.album_id)
+  local s = nowv.song()
 
-  if s then
-    local shown = a or { title = s.album or s.title }
-
-    -- A song on its own with a cover of its own (`covers.md`, Q3).
-    if s.found_cover and not (a and a.cover) then
-      shown = { title = s.album or s.title, cover = { path = s.found_cover } }
-    end
-
-    draw_cover(g, shown, 16, 14, 68, CARD)
-  else
-    g:fill_round(16, 14, 68, 68, theme.sunken, 6)
-    g:line_icon(16 + 26, 14 + 26, "music", theme.text_dim)
-  end
+  nowv.cover(g, s, 16, 14, 68)
 
   local x = 16 + 68 + 14
-  local room = self.w - TOOLS_W - x - 16
+  local room = spots.queue.x - x - 16
 
   if s then
     local title = ui.fitted(s.title or "", math.min(room, 320), "text")
@@ -829,6 +842,11 @@ function nowv:draw(g)
   end
   g:frame_round(u.x, u.y, u.w, u.h, queue_shown and theme.accent or theme.line, 6)
   g:text(u.x + 9, u.y + (u.h - gfx.height("ui")) // 2, "Up Next", theme.text, nil, "ui")
+
+  local m = spots.mini
+
+  g:frame_round(m.x, m.y, m.w, m.h, theme.line, 6)
+  g:text(m.x + 9, m.y + (m.h - gfx.height("ui")) // 2, "Mini", theme.text, nil, "ui")
   g:line_icon(v.x - 24, v.y - 4, level > 0 and "sound" or "muted", theme.text_dim)
   g:fill_round(v.x, v.y, v.w, 4, theme.track, 2)
   g:fill_round(v.x, v.y, math.floor(v.w * level), 4, theme.text, 2)
@@ -882,6 +900,7 @@ end
 -- What a press on the band does, and the dots' Playback rows with it.
 function band_act(name, mode)
   if name == "queue" then return show_queue(not queue_shown) end
+  if name == "mini" then return win:fold(true) end
   if not q then return end
 
   if name == "play" then
@@ -2637,6 +2656,8 @@ function side:drop(kind, payload, _, y)
 end
 
 function win:on_resize(w, h)
+  if self.folded then return end
+
   W, H = w, h
   place_now(w)
   place_main()
@@ -2668,7 +2689,7 @@ function win:on_media(action)
     return false
   end
 
-  print("music: " .. action .. ", from the keyboard")
+  print("music: " .. action .. ", from a media key")
   win.dirty = true
   return true
 end
@@ -2852,6 +2873,7 @@ dots = ui.dots(function()
                         on_choose = function() band_act("queue") end }
   items[#items + 1] = { text = "Column Browser", hint = "Ctrl B", mark = browse.shown,
                         on_choose = function() browse.show(not browse.shown) end }
+  items[#items + 1] = { text = "Mini Player", on_choose = function() win:fold(true) end }
   items[#items + 1] = { text = "Big Spectrum", mark = big, on_choose = function() band_act("spec") end }
   items[#items + 1] = { heading = true, text = "Library" }
   items[#items + 1] = { text = "New playlist\u{2026}", on_choose = function() new_playlist() end }
@@ -2873,6 +2895,12 @@ function win:on_key(c)
   if c == 27 and sheet then
     if sheet.ask then finder:later(sheet.ask) end
     sheet.close()
+    return true
+  end
+
+  -- The mini player: Escape opens the window again, and only Space plays.
+  if self.folded and c ~= 32 then
+    if c == 27 then self:fold(false) end
     return true
   end
 
@@ -3009,11 +3037,15 @@ function win:on_frame()
   end
 
   if sheet and sheet.tick then sheet.tick() end
-  if not sheet and finder:ask() then show_ask(finder:ask()) end
+  if not sheet and not self.folded and finder:ask() then show_ask(finder:ask()) end
 
   if q then
     q:tick()
     now = q:now()
+
+    local s = nowv.song()
+
+    self:now_playing(s and song_title(s) .. (s.artist and " \u{2014} " .. s.artist or ""), not q.playing)
 
     -- Four times a second: what the server did to this stream.
     if now.song and t - asked_server > hz // 4 then
@@ -3051,7 +3083,7 @@ function win:on_frame()
     -- The spectrum read every pass - a load from the ring, no message -
     -- and painted while it moves; the bar and the time ten times a second.
     local live = ui.spectrum.feed(spectrum, q)
-    local moving = ui.spectrum.moving(spectrum)
+    local moving = not self.folded and ui.spectrum.moving(spectrum)
 
     if live and t - spectrum_said > hz * 2 then
       spectrum_said = t
@@ -3079,6 +3111,78 @@ win:watch_folder(MUSIC, function() start_refresh() end)
 for _, v in ipairs({ side_ground, side, header, nowv, main, browse.view, queue_v, finding_v, stop_btn, play_btn,
                      shuffle_btn, album_sort_box, said_now, said_badge }) do
   win:add(v)
+end
+
+--
+-- **The mini player** (`miniplayer.lua`): this window folded to its cover,
+-- its song and its buttons, and opened again as it was. Folded, the window
+-- holds the one view and none of the others.
+--
+do
+  local miniplayer = use("/Kosmos/Libraries/miniplayer.lua")
+
+  -- "96/24" for a lossless song, "320 kbps" for another.
+  local function short_badge(src)
+    if src and src.lossless and src.rate and src.bits then
+      return ("%s/%d"):format(khz(src.rate), src.bits)
+    end
+
+    return src and (src.bitrate or 0) > 0 and ("%d kbps"):format(src.bitrate // 1000) or nil
+  end
+
+  local mini = miniplayer.view{
+    now = function()
+      local s = nowv.song()
+
+      return { title = s and song_title(s), badge = s and short_badge(now.source),
+               by = s and (s.artist or "Unknown artist") .. (s.album and " \u{2014} " .. s.album or ""),
+               at = now.at, length = now.length, playing = q and q.playing }
+    end,
+    cover = function(g, x, y, size) nowv.cover(g, nowv.song(), x, y, size) end,
+    act = function(name) band_act(name) end,
+    seek = function(part)
+      if q and now.song and (now.length or 0) > 0 then
+        now.at = part * now.length
+        q:seek(now.at)
+      end
+    end,
+    open = function() win:fold(false) end,
+    menu = function()
+      return {
+        { text = "Open the player", hint = "Esc", on_choose = function() win:fold(false) end },
+        { text = "Keep on top", mark = win.above, on_choose = function()
+          win:keep_above(not win.above)
+        end },
+        { text = "Close Music", on_choose = function() win:close() end },
+      }
+    end }
+
+  mini.window, mini.parent = win, win.root
+  mini._insets = { left = 0, top = 0, right = 0, bottom = 0 }
+
+  local whole                    -- the window's own views, while it is folded
+
+  function win:fold(on)
+    if on == (self.folded or false) or sheet then return end
+
+    if on then
+      whole = self.root.children
+      self.folded, self.root.children = true, { mini }
+      self:resize(miniplayer.W, miniplayer.H)
+      self:hide_lights()
+      self:focus_on(mini)
+    else
+      if self.above then self:keep_above(false) end
+      self:resize(W, H)
+      self.folded, self.root.children = nil, whole
+      self.root:resize(self.root.w, self.root.h)
+      self:on_resize(self.root.w, self.root.h)
+      self:focus_on(main)
+    end
+
+    print(("music: %s"):format(on and "the mini player" or "the whole player"))
+    self.dirty = true
+  end
 end
 
 place_now(W)

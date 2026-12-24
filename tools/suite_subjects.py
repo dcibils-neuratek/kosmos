@@ -533,6 +533,8 @@ suite("x86-playlists", "app", ["app:music", "lib:library.lua"],
       "run_playlists.py: a playlist made, filled, ordered, renamed and thrown away; a song rated")
 suite("x86-columns", "app", ["app:music", "lib:library.lua"],
       "run_columns.py: the song list narrowed by genre, artist and album")
+suite("x86-miniplayer", "app", [WM, "app:music", "app:deskbar", "lib:miniplayer.lua"],
+      "run_miniplayer.py: Music folded, kept on top and opened again; the Deskbar's previous, pause and next")
 suite("x86-upnext", "app", ["app:music", "lib:playqueue.lua", "lib:library.lua"],
       "run_upnext.py: songs put next, moved, taken out and cleared, and heard in that order")
 suite("arm-media", "app", ["app:music", "lib:media.lua", "lib:wav.lua", "lib:tags.lua", "kit:playback",
