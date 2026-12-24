@@ -481,7 +481,101 @@ Weather, Recorder and Packages, beside the ones there were. Contacts are the
 people of Phone, Messages and Mail. Calendar's events show in The day and on
 the lock screen. Notes keeps files in `/Home/Notes`, as text or as a list to
 tick, and Recorder keeps them in `/Home/Recordings`. Packages installs and
-removes five small applications that are already inside the page.
+removes six small applications that are already inside the page.
+
+**Five places that applications add to** (24 December 2026). Diego: "my problem
+with current mobile systems is that is an app for evrerything". So an application
+puts what it has in places the phone already shows, and its own page is where one
+goes for the rest. In the page this works; on a real Kosmos it is a design, and
+none of it is built.
+
+| Place | What it answers |
+|---|---|
+| The Inbox | What came, and from whom |
+| A person's page | Everything with somebody, whichever application it came from |
+| The day | What happens today |
+| Actions | What can be done with the thing under the finger |
+| Everything | Where something is |
+
+*A person's page* opens with a tap on somebody in People, in Contacts, in
+Everything or in an event. Write, by the way last used, Call and Add a date are at
+the top. Under them come where they are, if they share it, and the next dates. Then
+messages by every service, calls, mail, files, pictures they are in, and the notes
+and documents that name them, newest first and a line each. Messages by one service
+on one day are one line. It opens in every mode, because it is part of the Inbox.
+
+*Actions* are one menu for a message, a mail, a file, a picture, a song, a person,
+a number or an address, whichever application shows it. A message opens it with a
+tap; a row, a picture or an icon with a hold or its three dots. It shows six at
+most, the likeliest first and tinted, and the rest behind More. Dates, addresses,
+numbers, links and mail addresses inside a message are underlined and bring their
+own actions, so "Dinner on Friday at nine, 12 Harbour Street" offers the calendar
+with "Dinner" filled in, and Maps. A mail lists what was found in it under its text.
+Sending puts the thing in a message and leaves the sending to the person.
+
+What each application adds. `ADDS`, in the page's script, is this table, and the
+places are drawn by walking it:
+
+| Application | The Inbox | A person's page | The day | Actions | Everything |
+|---|---|---|---|---|---|
+| Inbox | the nine services | messages by those services | | send, on anything; write, on a person | their conversations |
+| Phone | missed calls | calls with them | | call, on a number or a person | missed calls |
+| Messages | texts | texts with them | | write a text, on a number | texts |
+| Mail | mail | mail with them | | write a mail, on an address | mail |
+| Chat | Kosmos Chat | chats with them | | | what was said |
+| Contacts | | | | their page; keep a number or an address | people |
+| Calendar | | dates with them | events | add to the calendar, on a date or a person | events |
+| Clock | | | alarms | set an alarm, on a time in the next day | |
+| Maps | | where they are, if they share it | | show in Maps, on an address | places |
+| Photo Viewer | | pictures they are in | | who is in it, on a picture | |
+| Tracker | | files sent either way | | show in Tracker, on a file | files |
+| Notes | | notes that name them | | keep as a note, on words | |
+| Kosmos Write | | documents that name them | | begin a document, on words | |
+| JetSki | | | | open, on a link | pages |
+| Music | | | | play next, on a song | |
+| Settings | | | | use as wallpaper, on a picture | |
+| **Parcels** | a line when a parcel moves | parcels they sent | the day it comes | track this, on a parcel's number | parcels |
+
+Settings, Applications shows an application's row of this table in words, with a
+switch for each place. What is switched off goes at once. What applications add,
+beside it, is the same table by place. For the Inbox the switch is the one in
+Accounts in the Inbox.
+
+*Parcels* is the proof. It comes from Packages, which says what it adds before it is
+installed. It has no icon on Home in any mode. It turns up as Track this on a
+parcel's number, as a line in the Inbox when the parcel moves, on The day it comes,
+on the sender's page and in Everything. In a mode that holds mail, its news waits
+for the post. Removing it takes all of that away. To try it: install it, open Nico's
+messages, and tap the one with the number.
+
+**As a declaration in an application's own file**, beside the lines that name its
+icon and what it needs, it could read:
+
+```lua
+-- kosmos: application
+-- kosmos: adds inbox "A line when a parcel moves"
+-- kosmos: adds people "Parcels they sent"
+-- kosmos: adds day "The day a parcel comes, with the hours"
+-- kosmos: adds action "Track this" on "KP%d%d%d%d%d%d"
+-- kosmos: adds search "Parcels, by number, sender or what is in them"
+```
+
+What a real Kosmos would need for it:
+
+- **A server that holds the places.** Each application hands it entries of a fixed
+  shape: a title, a line, a time, a person, and what to open. The places are drawn
+  from those, so a slow or stopped application never holds up the Inbox. In the page
+  the places call the applications' functions directly.
+- **One way only.** An application is handed the right to add to a place and to
+  change its own entries, and none to read the place. That is one capability for
+  each line above, and turning a switch off takes it back.
+- **Kosmos reads the text, and the application does not.** An application gives a
+  pattern to look for. Kosmos finds it in a message and shows the action, and the
+  application is told that one number when the action is chosen.
+- **One idea of who a person is**, so that a number, a mail address and a name in a
+  service lead to the same page. Contacts would hold it.
+- **An order for actions.** Here each has a fixed rank. What a person chooses most
+  could move up, kept on the phone.
 
 **What is open, as cards.** Swipe up from the bar and hold. Each open
 application is a card with its own page on it and the current one is in the
@@ -500,7 +594,7 @@ plan, the time each application spent on the screen, the back up, and every
 setting. Alarms, reminders and the timer ring only while the page is open on the
 screen.
 
-**Pretend:** the people and what they say. Calls, messages, mail and chat come
+**Pretend:** the people and what they say, where Ana and Leo are, and the parcels. Calls, messages, mail and chat come
 from a small script and never leave the page. Wi-Fi, Bluetooth, the SIM, the
 hotspot, the VPN, accounts and the update are Kosmos's own and touch nothing of
 the phone's. Weather and Maps describe towns that do not exist, and JetSki carries a
@@ -517,12 +611,9 @@ would own the edges, as section 7 has it.
 
 **Agreed, and not in the page yet**, in this order:
 
-1. One page for a person, the same actions on anything that is held, and a table of
-   what each application adds to the Inbox, People, The day, the actions and search,
-   with a parcel tracker as the proof.
-2. Marks for delivered and read, speed dial, a bedside mode, on and off by the clock,
+1. Marks for delivered and read, speed dial, a bedside mode, on and off by the clock,
    shortcuts of one letter for a keyboard, and a bold look.
-3. A layout for a tablet on its side.
+2. A layout for a tablet on its side.
 
 ## What is not known
 
