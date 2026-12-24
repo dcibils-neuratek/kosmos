@@ -59,19 +59,25 @@ import run_servers as S                                     # noqa: E402
 
 # Tracker, which the boot opens, put away or raised again by its handle from
 # the window manager's list - every page of it, six windows a page - with
-# the requests the Deskbar's button sends.
+# the requests the Deskbar's button sends. A window that goes while the pages
+# are read moves the rest up, so a title not found is looked for again.
 def ask(what, title="Tracker"):
-    return ('local from, list = 1, {}\n'
-            'while from do\n'
-            '  local r = fs.send("/Running/wm", { type = "windows", from = from }) or {}\n'
-            '  for _, w in ipairs(r.windows or {}) do list[#list + 1] = w end\n'
-            '  from = r.more\n'
-            'end\n'
-            'for _, w in ipairs(list) do\n'
-            '  if w.title == "%s" then\n'
-            '    local a, why = fs.send("/Running/wm", { type = "%s", window = w.handle })\n'
-            '    print("%s " .. tostring(a and a.ok) .. " " .. tostring(a and a.error or why))\n'
+    return ('local found\n'
+            'for _ = 1, 5 do\n'
+            '  local from, list = 1, {}\n'
+            '  while from do\n'
+            '    local r = fs.send("/Running/wm", { type = "windows", from = from }) or {}\n'
+            '    for _, w in ipairs(r.windows or {}) do list[#list + 1] = w end\n'
+            '    from = r.more\n'
             '  end\n'
+            '  for _, w in ipairs(list) do\n'
+            '    if w.title == "%s" then\n'
+            '      found = true\n'
+            '      local a, why = fs.send("/Running/wm", { type = "%s", window = w.handle })\n'
+            '      print("%s " .. tostring(a and a.ok) .. " " .. tostring(a and a.error or why))\n'
+            '    end\n'
+            '  end\n'
+            '  if found then break end\n'
             'end\n') % (title, what, what.upper())
 
 LAUNCH = ('print("LAUNCH " .. tostring(fs.send("/Running/wm", '

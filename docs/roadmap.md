@@ -453,7 +453,12 @@ Control-click on a link never built.
   Release 1, the touch interface first, in QEMU and on the Surface Go; then
   the hardware read from a device tree, which the Pi 5 needs too; then a used
   OnePlus 6T rather than a Pixel or the S9+. Nine questions are Diego's
-  (`mobile.md`, section 8), and nothing is agreed to be built.
+  (`mobile.md`, section 8), and nothing is agreed to be built. **Agreed the
+  same day, the page alone**: "i want a full usable html mockup i can use on
+  my pixel 8 and samsung s9 plus phones. no actual os coding for now".
+  `mobile-phone.html`, made into one file by `tools/mobilebundle.py`. **Without
+  October's Paper look** ("i dont like the paper look on the mobile os
+  version"): it wears Astra's own.
 - **OPEN, the Surface Go (16 December)**: it boots to the desktop
   (`boot.md`, 0.12.388). Not yet working there: the touchscreen, the
   camera, Wi-Fi (Qualcomm QCA6174, Linux's `ath10k` - after Release 1,

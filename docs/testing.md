@@ -52053,3 +52053,14 @@ the answer came. The words are joined in the guest now. `x86-player`
 failed three more times by a break in the tone. Run beside 0.12.392 built
 apart, three rounds, both broke in the first and both passed in the other
 two, so the break is this Mac's and not the revision's.
+
+**The run before the push** (24 December 2026, 240 suites in 1274 s): 238
+passed, and two failed that pass alone, each through its own test.
+`x86-display-4` failed the same way in both whole gates: it took one picture
+0.6 s after the first window appeared, while the clock's window was still
+fading in, so none of its green was the exact green looked for. It now looks
+again for up to 15 s. `x86-motion` read the window manager's list a page at
+a time while a banner went away; the list moved up between two pages and
+Calculator was in neither, so it was never asked to close. A title not found
+is now looked for again, five times at most. What each of them checks is
+unchanged.

@@ -3335,8 +3335,17 @@ def check_replicants(guest):
     guest.type("wm clock,adopt")
     started(guest)
 
-    width, height, before = parse_ppm(guest.screendump())
-    bands = green_bands(width, height, before)
+    # The windows fade in, and the green is its own only once they have.
+    deadline = time.monotonic() + 15
+
+    while True:
+        width, height, before = parse_ppm(guest.screendump())
+        bands = green_bands(width, height, before)
+
+        if len(bands) >= 3 or time.monotonic() >= deadline:
+            break
+
+        time.sleep(0.5)
 
     if len(bands) < 3:
         raise Failure(
