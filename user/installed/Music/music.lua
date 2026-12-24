@@ -159,11 +159,6 @@ local said = ""                  -- a sentence for the foot when something went 
 local refreshing = false
 local began_refresh = 0
 
--- Songs by field: the sidebar's smart playlists are `library.SMART`'s.
-local SMART = {}
-
-for _, s in ipairs(library.SMART) do SMART[s.name] = s.rule end
-
 local function songs_of(choice)
   if choice == "songs" then
     return (lib:songs{ sort = sort, descending = descending })
@@ -171,10 +166,12 @@ local function songs_of(choice)
 
   local name = choice:match("^smart:(.*)$")
 
-  if name and SMART[name] then
+  local smart = name and lib:smart_list(name)
+
+  if smart then
     local rule = {}
 
-    for k, v in pairs(SMART[name]) do rule[k] = v end
+    for k, v in pairs(smart.rule) do rule[k] = v end
 
     -- A column chosen wins over the rule's own order.
     if sort ~= "artist" or descending then
@@ -618,7 +615,7 @@ local function sidebar_items()
     { heading = true, name = "Playlists" },
   }
 
-  for _, s in ipairs(library.SMART) do
+  for _, s in ipairs(lib:smart_lists()) do
     if s.name ~= "Recently added" then
       items[#items + 1] = { id = "smart:" .. s.name, name = s.name, icon = "star" }
     end
@@ -629,6 +626,7 @@ local function sidebar_items()
   end
 
   items[#items + 1] = { id = "new_playlist", name = "New playlist\u{2026}", link = true }
+  items[#items + 1] = { id = "new_smart", name = "New smart playlist\u{2026}", link = true }
 
   items[#items + 1] = { gap = true }
   items[#items + 1] = { heading = true, name = "Places" }
@@ -1689,6 +1687,42 @@ local function rename_playlist(name)
   end)
 end
 
+-- The sheet for the smart playlist `name`, or for a new one.
+local function edit_smart(name)
+  local was = name and lib:smart_list(name)
+
+  sheet = use("/Kosmos/Libraries/smartsheet.lua").open{
+    win = win, lib = lib, name = name, rule = was and was.rule,
+    done = function(to, rule)
+      local kept, why = lib:save_smart(to, rule, name)
+
+      if not kept then return nil, why end
+
+      query, search.text = "", ""
+      source = "smart:" .. kept
+      choose_view("songs")
+      reshow()
+      print(("music: smart playlist %s, %s"):format(kept, count(#rows, "song")))
+      return true
+    end,
+    closed = function()
+      sheet = nil
+      win:focus_on(main)
+    end,
+  }
+end
+
+local function remove_smart(name)
+  local ok, why = lib:remove_smart(name)
+
+  if not ok then return say(tostring(why)) end
+
+  if source == "smart:" .. name and not lib:smart_list(name) then source = "songs" end
+
+  print(("music: smart playlist %s removed"):format(name))
+  reshow()
+end
+
 local function remove_playlist(name)
   local ok, why = lib:remove_playlist(name)
 
@@ -2552,11 +2586,27 @@ side = ui.sidebar{ x = 0, y = TOP + 8, w = SIDE - 1, h = H - TOP - FOOT - 12 - N
 
 function side:on_action(id)
   if id == "new_playlist" then new_playlist() end
+  if id == "new_smart" then edit_smart() end
 end
 
 function side:on_context(x, y)
   local item = self:item_at(y)
   local name = item and tostring(item.id):match("^playlist:(.*)$")
+
+  local smart = item and lib:smart_list(tostring(item.id):match("^smart:(.*)$") or "")
+
+  if smart then
+    local items = { { text = "Edit\u{2026}", on_choose = function() edit_smart(smart.name) end } }
+
+    if not smart.shipped then
+      items[2] = { text = "Move to Trash", on_choose = function() remove_smart(smart.name) end }
+    elseif smart.changed then
+      items[2] = { text = "Put back the original", on_choose = function() remove_smart(smart.name) end }
+    end
+
+    win:open_menu(win.origin_x + self.x + x, win.origin_y + self.y + y, items)
+    return true
+  end
 
   if not name then return false end
 
@@ -2805,6 +2855,7 @@ dots = ui.dots(function()
   items[#items + 1] = { text = "Big Spectrum", mark = big, on_choose = function() band_act("spec") end }
   items[#items + 1] = { heading = true, text = "Library" }
   items[#items + 1] = { text = "New playlist\u{2026}", on_choose = function() new_playlist() end }
+  items[#items + 1] = { text = "New smart playlist\u{2026}", on_choose = function() edit_smart() end }
   items[#items + 1] = { text = "Search", hint = "Ctrl F", on_choose = function() win:focus_on(search) end }
   items[#items + 1] = finder:busy()
                       and { text = "Stop finding covers", on_choose = stop_covers }
@@ -2957,6 +3008,7 @@ function win:on_frame()
     reshow()
   end
 
+  if sheet and sheet.tick then sheet.tick() end
   if not sheet and finder:ask() then show_ask(finder:ask()) end
 
   if q then

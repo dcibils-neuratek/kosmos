@@ -227,11 +227,16 @@ local disk_full = false
 function fs.write(path, value)
   if disk_full then return false, "the disk is full" end
 
-  local copy = { songs = {} }
+  local function copy(v)
+    if type(v) ~= "table" then return v end
 
-  for i, p in ipairs(value.songs) do copy.songs[i] = p end
+    local out = {}
 
-  put(path, "", { data = copy })
+    for k, x in pairs(v) do out[k] = copy(x) end
+    return out
+  end
+
+  put(path, "", { data = copy(value) })
   return true
 end
 
@@ -899,6 +904,64 @@ do
   check(lib2:remove_playlist("Lunes"), "thrown away")
   check(lib2:playlist("Lunes") == nil and tree["/Home/Desktop/Trash/Lunes"], "it is in the Trash")
   check(tree[A] and lib2:song(A), "its songs are where they were")
+end
+
+-- Smart playlists of a person's own, and the sheet's words for a rule.
+do
+  local sheet = assert(loadfile("user/lib/smartsheet.lua"))()
+  local function n(rule) return #(lib2:smart(rule) or {}) end
+
+  check(#lib2:smart_lists() == 5 and not lib2:smart_lists()[1].changed, "the five, as they ship")
+
+  local jazz = { match = "all", rules = { { field = "plays", op = ">", value = 0 } } }
+
+  check(lib2:save_smart("Heard", jazz) == "Heard", "one of a person's own kept")
+  check(lib2:smart_list("Heard") and #lib2:smart_lists() == 6, "it is the sixth")
+  check(lib2:save_smart("Heard", jazz) == nil, "and its name is taken")
+  check(lib2:save_smart("Often", jazz, "Heard") == "Often" and not lib2:smart_list("Heard"),
+        "edited under another name, the old one is gone")
+  check(lib2:save_smart("a/b", jazz) == nil, "a name with a / is refused")
+  check(lib2:save_smart("Bad", { field = "colour", op = "is", value = 1 }) == nil, "and a rule that is not one")
+
+  check(lib2:save_smart("Hi-Res", jazz, "Hi-Res") and lib2:smart_list("Hi-Res").changed, "one that ships, changed")
+  check(lib2:remove_smart("Hi-Res") and lib2:smart_list("Hi-Res").rule == SMART["Hi-Res"], "and put back")
+  check(lib2:remove_smart("Often") and #lib2:smart_lists() == 5, "a person's own thrown away")
+
+  local flac, wav = n{ field = "format", op = "is", value = "FLAC" }, n{ field = "format", op = "is", value = "WAV" }
+
+  check(flac > 0 and wav > 0 and n{ field = "format", op = "is", value = "flac, WAV" } == flac + wav,
+        "a format is one of several")
+
+  local few = lib2:smart{ match = "all", rules = {}, limit = 2 }
+
+  check(#lib2:smart{ match = "all", rules = {}, frozen = { few[1].path, "/gone" } } == 1,
+        "one kept as it was holds the songs it had")
+
+  local here = 0
+
+  for path in pairs(lib2.by_path) do if path:sub(1, 6) == "/Home/" then here = here + 1 end end
+  check(here > 0 and here < SONGS and n{ match = "all", rules = {}, here = true } == here,
+        "songs on a drive left out: " .. here .. " of " .. SONGS)
+
+  for _, s in ipairs(library.SMART) do
+    local st = sheet.read(s.rule)
+    local back = sheet.write(st)
+
+    check(back and n(back) == n(s.rule), s.name .. " read into the sheet and written back chooses the same")
+  end
+
+  check(sheet.words(SMART["Hi-Res"]) == "Lossless yes, and Sample rate is at least 88.2 kHz, or Bit depth is at least 24",
+        "in words: " .. sheet.words(SMART["Hi-Res"]))
+
+  local st = sheet.read(nil)
+
+  check(sheet.write(st) == nil, "a new one says nothing yet")
+  st.lines[1] = { field = "rate", op = ">=", value = "88.2" }
+  check(sheet.write(st).rules[1].value == 88200, "kHz are kept as Hz")
+  st.lines[1].value = "loud"
+  check(sheet.write(st) == nil, "a word is not a sample rate")
+  st.lines[1].value, st.limited, st.limit = "48", true, "none"
+  check(sheet.write(st) == nil, "nor a limit")
 end
 
 -- The column browser over songs of its own.

@@ -554,8 +554,14 @@ repository. **Every check has a control that must fail.**
   - **The column browser the same day (0.12.396)**: Control B puts Genre,
     Artist and Album over the song list, of Songs or of any playlist or
     folder. The narrowing is the kit's (`library.browse`); a guest's song is
-    under its album's artist. Suite `x86-columns`. Left: smart playlists
-    made and edited, and dragging several songs at once.
+    under its album's artist. Suite `x86-columns`.
+  - **Smart playlists made and edited, the same day (0.12.397)**: the sheet
+    of `player.html` section 8, in `smartsheet.lua`, opened by New smart
+    playlist or a right click. It counts the songs that match as the rules
+    change. Each is a file in `/Home/Music/Smart Playlists`. One of the five
+    that ship can be edited, and put back as it was. A rule inside a rule,
+    as Hi-Res has, is shown in words and kept whole. Left of P8: dragging
+    several songs at once.
 - **P9 - the mini player, the replicant, the media keys.** The display
   harness opens both and presses the keys.
 - **P10a - the spectrum** (agreed 24 November 2026, built the same day):

@@ -52,6 +52,7 @@ library.MUSIC = { mp3 = true, flac = true, m4a = true, wav = true,
 
 -- Where playlists live, small files of their own (decision 3).
 library.PLAYLISTS = "/Home/Music/Playlists"
+library.SMART_LISTS = "/Home/Music/Smart Playlists"
 
 -- A folder's own picture, when its songs carry none (`player.md`, Albums).
 local FOLDER_COVERS = { ["cover.jpg"] = 1, ["folder.jpg"] = 2,
@@ -459,6 +460,7 @@ end
 --   tags_of    path -> the table `tags.read` gives, or nil and why
 --   now        () -> seconds since 1970, for a play and a day added
 --   playlists  the folder of playlists; `library.PLAYLISTS`
+--   smart      the folder of smart playlists; `library.SMART_LISTS`
 --   covers     the folder of found covers; `library.COVERS`
 --
 function library.open(o)
@@ -470,6 +472,7 @@ function library.open(o)
     tags_of = o.tags_of or default_tags_of,
     now = o.now or function() return nil end,
     playlist_dir = o.playlists or library.PLAYLISTS,
+    smart_dir = o.smart or library.SMART_LISTS,
     by_path = {},          -- every song, by its path
     covers = {},           -- a folder's own picture, by the folder
     covers_dir = o.covers or library.COVERS,
@@ -615,7 +618,7 @@ function Library:list_folder(folder)
     if e.name:sub(1, 1) == "." then
       -- hidden: not the library's
     elseif e.kind == "directory" then
-      if path ~= self.playlist_dir then pass.folders[#pass.folders + 1] = path end
+      if path ~= self.playlist_dir and path ~= self.smart_dir then pass.folders[#pass.folders + 1] = path end
     elseif self.kinds[extension(e.name)] then
       pass.files[#pass.files + 1] = { path = path, attrs = e.attrs or {} }
     else
@@ -1237,6 +1240,16 @@ local OPS = {
 
 library.FIELDS = FIELDS
 
+-- The rules that choose among a list of values: a format is one of
+-- "FLAC, ALAC, WAV".
+local function one_of(have, want)
+  for w in want:gmatch("[^,]+") do
+    if have == w:match("^%s*(.-)%s*$") then return true end
+  end
+
+  return false
+end
+
 local function check_rule(rule, depth)
   if type(rule) ~= "table" then return nil, "a rule is a table" end
   if depth > 8 then return nil, "rules inside rules, too deep" end
@@ -1337,8 +1350,10 @@ local function chooses(self, rule, s, now, lists)
   if kind == "text" then
     local h, w = fold(have), fold(want)
 
-    if op == "is" then return have ~= nil and h == w end
-    if op == "is_not" then return have == nil or h ~= w end
+    local same = h == w or rule.field == "format" and one_of(h, w)
+
+    if op == "is" then return have ~= nil and same end
+    if op == "is_not" then return have == nil or not same end
     if op == "contains" then return have ~= nil and h:find(w, 1, true) ~= nil end
     if op == "lacks" then return have == nil or h:find(w, 1, true) == nil end
     if op == "starts" then return have ~= nil and h:sub(1, #w) == w end
@@ -1384,7 +1399,8 @@ end
 -- **The songs a rule chooses**, in its `by` order (or the library's) and
 -- cut to its `limit`. `now` is seconds since 1970, for *in the last n
 -- days*; the library's clock when not given. Nil and why for a rule that
--- is not one.
+-- is not one. `here` leaves out songs on a drive, and `frozen`, a list of
+-- paths, is what the rule chose once and still does.
 --
 function Library:smart(rule, now)
   local ok, why = check_rule(rule, 0)
@@ -1397,10 +1413,21 @@ function Library:smart(rule, now)
   now = now or self.now()
   self:group()
 
-  local out, lists = {}, {}
+  local out, lists, frozen = {}, {}, nil
 
-  for _, s in pairs(self.by_path) do
-    if chooses(self, rule, s, now, lists) then out[#out + 1] = s end
+  if rule.frozen then
+    frozen = {}
+    for _, p in ipairs(rule.frozen) do frozen[p] = true end
+  end
+
+  for path, s in pairs(self.by_path) do
+    local yes
+
+    if frozen then yes = frozen[path]
+    else yes = chooses(self, rule, s, now, lists) end
+
+    if yes and rule.here and not under(path, "/Home") then yes = false end
+    if yes then out[#out + 1] = s end
   end
 
   table.sort(out, song_order(rule.by or "artist", rule.descending))
@@ -1517,8 +1544,9 @@ end
 -- The longest name a playlist takes, which is the disk's.
 library.NAME_MOST = 64
 
--- A playlist's file, or nil and why the name cannot be one.
-local function playlist_file(self, name)
+-- A playlist's file, or nil and why the name cannot be one. `folder` for
+-- one that is not in the playlists' own.
+local function playlist_file(self, name, folder)
   name = tostring(name or ""):match("^%s*(.-)%s*$")
 
   if name == "" then return nil, "A playlist needs a name." end
@@ -1526,7 +1554,7 @@ local function playlist_file(self, name)
   if name:sub(1, 1) == "." then return nil, "A playlist's name cannot begin with a full stop." end
   if #name > library.NAME_MOST then return nil, "That name is too long." end
 
-  return files.join(self.playlist_dir, name), name
+  return files.join(folder or self.playlist_dir, name), name
 end
 
 local function write_playlist(self, name, songs)
@@ -1596,6 +1624,95 @@ function Library:remove_playlist(name)
 
   if not path then return nil, why end
 
+  return files.to_trash(path)
+end
+
+--------------------------------------------------------------------------
+-- Smart playlists: the five that ship, and a person's own.
+--------------------------------------------------------------------------
+
+--
+-- **A smart playlist is a small file holding `{ rule = }`**. One named as
+-- one of the five that ship stands in its place, and thrown away gives the
+-- shipped one back. Returns `{ name, rule, shipped, changed }` each: the
+-- five first, then the rest by name.
+--
+function Library:smart_lists()
+  if self.smart_known then return self.smart_known end
+
+  local own, out = {}, {}
+
+  for _, n in ipairs(fs.list(self.smart_dir) or {}) do
+    local t = n:sub(1, 1) ~= "." and fs.read(files.join(self.smart_dir, n))
+
+    if type(t) == "table" and check_rule(t.rule, 0) then own[n] = t.rule end
+  end
+
+  for i, s in ipairs(library.SMART) do
+    out[i] = { name = s.name, rule = own[s.name] or s.rule, shipped = true,
+               changed = own[s.name] ~= nil }
+    own[s.name] = nil
+  end
+
+  local rest = {}
+
+  for name in pairs(own) do rest[#rest + 1] = name end
+
+  table.sort(rest, function(x, y) return fold(x) < fold(y) end)
+  for _, name in ipairs(rest) do out[#out + 1] = { name = name, rule = own[name] } end
+
+  self.smart_known = out
+  return out
+end
+
+-- The smart playlist called `name`, as `smart_lists` gives it, or nil.
+function Library:smart_list(name)
+  for _, s in ipairs(self:smart_lists()) do
+    if s.name == name then return s end
+  end
+
+  return nil
+end
+
+--
+-- Keeps `rule` as the smart playlist `name`. `was` is the name of the one
+-- edited, nil for a new one. Returns the name kept, or nil and why.
+--
+function Library:save_smart(name, rule, was)
+  local path, said = playlist_file(self, name, self.smart_dir)
+
+  if not path then return nil, said end
+
+  local ok, why = check_rule(rule, 0)
+
+  if not ok then return nil, why end
+
+  local other = self:smart_list(said)
+
+  if other and said ~= was then
+    return nil, ("There is already a smart playlist called \u{201c}%s\u{201d}."):format(said)
+  end
+
+  ok, why = files.make_folder(self.smart_dir)
+  if not ok then return nil, why end
+
+  ok, why = fs.write(path, { rule = rule })
+  if not ok then return nil, why end
+
+  self.smart_known = nil
+  if was and was ~= said then self:remove_smart(was) end
+
+  return said
+end
+
+-- Moves a person's smart playlist to the Trash.
+function Library:remove_smart(name)
+  local path, why = playlist_file(self, name, self.smart_dir)
+
+  if not path then return nil, why end
+  if not fs.getattr(path) then return true end
+
+  self.smart_known = nil
   return files.to_trash(path)
 end
 

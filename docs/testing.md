@@ -52104,3 +52104,14 @@ passed. Three Music suites had started together, and each strips `media.elf`
 into the same file under `build/installed` before copying it to its disk, so
 one copied it while another was writing it. `tools/installed.py` now writes it
 under a name of its own and puts it in place whole.
+
+## 18.1295 Smart playlists made and edited (24 December 2026)
+
+`test_library.lua` (172 checks) keeps, renames, refuses, changes and puts back
+smart playlists, and holds that each of the five that ship, read into the
+sheet and written back, chooses the same songs. `x86-columns` (20 checks)
+makes one in the sheet, adds and takes away a rule while the count of songs
+follows, is refused a name with a /, saves it, edits it and moves it to the
+Trash. The first pictures showed the refusal's reason being replaced by the
+count on the next pass of the window's loop; it now stays until something on
+the sheet changes.

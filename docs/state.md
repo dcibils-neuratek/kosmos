@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-24, at 0.12.396.
+Last updated: 2026-12-24, at 0.12.397.
 
 ---
 
@@ -30,11 +30,11 @@ and a keyboard's unused HID interfaces read.
   still disconnects; then Music, for R1-13.
 
 **24 December: Music's playlists, Up Next and column browser** (0.12.394 to
-0.12.396, `testing.md` 18.1292 to 18.1294): playlists made, filled, ordered,
+0.12.397, `testing.md` 18.1292 to 18.1295): playlists made, filled, ordered,
 renamed and thrown away, ratings by the stars, a panel of what plays next,
-and Genre, Artist and Album over the songs. Next in Music: smart playlists
-edited (`player.md` P8),
-then the mini player and media keys.
+Genre, Artist and Album over the songs, and smart playlists made and edited.
+Next in Music:
+the mini player and media keys.
 
 **24 December: the launcher finds places inside applications** (0.12.393,
 `search.md` Q8, `testing.md` 18.1291) - pages, single settings and
