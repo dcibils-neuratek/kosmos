@@ -198,6 +198,80 @@ function pictures.facts(path)
   return facts, why
 end
 
+-- Whether `pictures.turn` can turn a file.
+function pictures.can_turn(path)
+  local suffix = tostring(path):lower():match("%.(%a+)$")
+
+  return suffix == "jpg" or suffix == "jpeg"
+end
+
+-- `insert` put in place of the `remove` bytes at `at` of a file. The same
+-- number of bytes are written where they are, in one piece. Any other number,
+-- or a filesystem that only takes whole files, has the file written again.
+local function change_file(path, size, at, remove, insert)
+  if #insert == remove then
+    local piece, why = regions.unmapped(remove)
+
+    if not piece then return nil, why end
+
+    local put, oops = sys.region_write(piece.cap, 0, insert)
+
+    if put then put, oops = fs.write_from_at(path, piece.cap, at, remove) end
+
+    regions.free(piece)
+    if put then return true end
+    if not tostring(oops):find("no such operation", 1, true) then return nil, oops end
+  end
+
+  local was, why = regions.read_whole(path)
+
+  if not was then return nil, why end
+
+  local new_size = size - remove + #insert
+  local new, oops = regions.unmapped(new_size)
+  local put = new ~= nil
+
+  if put then put, oops = sys.region_copy(new.cap, 0, was.cap, 0, at) end
+  if put then put, oops = sys.region_write(new.cap, at, insert) end
+
+  if put then
+    put, oops = sys.region_copy(new.cap, at + #insert, was.cap, at + remove, size - at - remove)
+  end
+
+  if put then put, oops = regions.write_file(path, new, new_size) end
+
+  regions.free(was, new)
+  return put and true or nil, oops
+end
+
+--
+-- A JPEG turned to `orientation`, 1 to 8, by its EXIF, so its picture is
+-- not encoded again. True, or nil and why.
+--
+function pictures.turn(path, orientation)
+  if not pictures.can_turn(path) then return nil, "only a JPEG can be turned" end
+
+  local size = (fs.getattr(path) or {}).size
+
+  if not size or size == 0 then return nil, "cannot read " .. tostring(path) end
+
+  local want = math.min(size, pictures.FACTS_BYTES)
+  local region, no_room = regions.make(want)
+
+  if not region then return nil, no_room end
+
+  local got, why = regions.read_file(path, region, want)
+  local at, remove, insert
+
+  if got then at, remove, insert = gfx.exif_turn(region.at, got, orientation) end
+
+  regions.free(region)
+
+  if not at then return nil, why or remove or "cannot read it" end
+
+  return change_file(path, size, at, remove, insert)
+end
+
 --
 -- **Kept**: each name decoded once, and a wrong one remembered as wrong so
 -- it is not read again on every paint. An asset is kept for good; a file is

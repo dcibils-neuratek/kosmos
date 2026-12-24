@@ -1,3 +1,7 @@
+0.12.409  24 December 2026
+Photo Viewer: rotate and flip
+    A JPEG is turned in its own file at once, with no quality lost: Ctrl [ and Ctrl ], or the three dots.
+
 0.12.408  24 December 2026
 Music: several songs at once
     Choose them with Shift, Control or Control A, then drag, play, rate or add them together.

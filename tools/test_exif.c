@@ -272,6 +272,69 @@ static void decode_upright(const char *name, const uint8_t *bytes, size_t n,
     }
 }
 
+/*
+ * The file told to stand each of the eight ways: the change is made to a
+ * copy, which must then say so, keep its camera and its thumbnail, and have
+ * the picture's own bytes unchanged. Told 1, a fixture stored upright
+ * decodes upright; told 6 it must not.
+ */
+static void turned_every_way(const char *name, const uint8_t *bytes, size_t n,
+                             const struct gfx_exif *was)
+{
+    static uint8_t insert[GFX_EXIF_CHANGE_MOST];
+    unsigned to;
+
+    for (to = 1; to <= 8; to++) {
+        struct gfx_exif_change c;
+        struct gfx_exif x;
+        const char *why = NULL;
+        size_t rest, m;
+        uint8_t *copy;
+
+        if (gfx_exif_turn(bytes, n, to, &c, insert, &why) < 0) {
+            CHECK(0, "%s: could not be turned to %u: %s", name, to, why ? why : "-");
+            return;
+        }
+
+        rest = c.at + c.remove;
+        CHECK(rest <= n, "%s: a change past its end", name);
+        m = n - c.remove + c.insert;
+        copy = malloc(m);
+        memcpy(copy, bytes, c.at);
+        memcpy(copy + c.at, insert, c.insert);
+        memcpy(copy + c.at + c.insert, bytes + rest, n - rest);
+
+        CHECK(gfx_exif_read(copy, m, &x, &why) == GFX_EXIF_FOUND && x.orientation == to,
+              "%s: turned to %u and reads %u (%s)", name, to, x.orientation, why ? why : "-");
+        CHECK(strcmp(x.make, was->make) == 0 && strcmp(x.model, was->model) == 0
+              && strcmp(x.taken, was->taken) == 0 && x.iso == was->iso
+              && x.thumb_bytes == was->thumb_bytes && x.has_place == was->has_place
+              && memcmp(x.lat, was->lat, sizeof x.lat) == 0,
+              "%s: turning it to %u changed another fact", name, to);
+        CHECK(was->thumb_bytes == 0
+              || memcmp(copy + x.thumb_at, bytes + was->thumb_at, was->thumb_bytes) == 0,
+              "%s: turning it to %u changed its thumbnail", name, to);
+        CHECK(!was->orientation_at || (c.remove == 2 && c.insert == 2),
+              "%s: a tag that is there was not rewritten in place", name);
+
+        if (was->orientation <= 1 && (to == 1 || to == 6)) {
+            uint32_t *px = NULL;
+            unsigned w = 0, h = 0;
+            int r = gfx_jpeg_decode(copy, m, &px, &w, &h, &why);
+
+            CHECK(r == GFX_PICTURE_OK && upright(px, w, h) == (to == 1),
+                  "%s: turned to %u it decodes %ux%u, %s", name, to, w, h,
+                  to == 1 ? "not upright" : "still upright");
+            gfx_picture_free(px);
+        }
+
+        free(copy);
+    }
+
+    CHECK(gfx_exif_turn(bytes, n, 9, &(struct gfx_exif_change){ 0, 0, 0 }, insert, NULL) < 0,
+          "%s: turned to 9, which is no way up", name);
+}
+
 /* Every prefix, and every byte of the EXIF changed: never a crash, and
  * every offset handed back inside what was given. */
 static void shaken(const char *name, const uint8_t *bytes, size_t n)
@@ -310,7 +373,7 @@ int main(int argc, char **argv)
 {
     char path[1024], line[2048];
     FILE *list;
-    unsigned files = 0, turned = 0;
+    unsigned files = 0, turned = 0, in_place = 0, given = 0, none = 0;
 
     if (argc != 2) {
         printf("usage: test_exif FIXTURES\n");
@@ -360,6 +423,12 @@ int main(int argc, char **argv)
         if (field(line, "upright", want, sizeof want)) {
             decode_upright(name, bytes, n, &x);
             if (x.orientation >= 2) turned++;
+            if (r != GFX_EXIF_REFUSED) {
+                turned_every_way(name, bytes, n, &x);
+                if (x.orientation_at) in_place++;
+                else if (r == GFX_EXIF_FOUND) given++;
+                else none++;
+            }
         }
 
         shaken(name, bytes, n);
@@ -370,6 +439,8 @@ int main(int argc, char **argv)
 
     CHECK(files >= 30, "only %u pictures in the manifest", files);
     CHECK(turned == 14, "%u turned pictures checked, not 14", turned);
+    CHECK(in_place && given && none, "turned %u in place, %u given a tag, %u given an EXIF: "
+          "one kind was never tried", in_place, given, none);
 
     if (failures) {
         printf("FAIL: %d of %d checks on EXIF\n", failures, checks);

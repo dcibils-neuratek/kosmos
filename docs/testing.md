@@ -52362,3 +52362,27 @@ another alone. When the tone is broken and Kosmos measured its machine held off
 during that playing, the album is played again in the same boot, twice at most,
 and one playing has to be whole. The control cuts 900 frames out of every
 recording: it fails on the first, with no hold measured while it played.
+
+## 18.1308 A photograph turned (24 December 2026)
+
+Rotate Left and Right and the two flips change a JPEG's orientation tag and
+nothing else (`photos.md`, decision 3). `gfx_exif_turn` (`exif.c`) says which
+bytes to change: the tag's two when it is there, the EXIF made longer when it
+has no such tag, and a 36-byte EXIF put in when the file has none.
+`test_exif.c` makes the change to every fixture, to each of the eight ways,
+natively and through Rosetta: the file reads back as turned, its camera, date,
+place and thumbnail are as they were, and it decodes the way it says.
+`test_photos.lua` works the turns out from a picture's corners and holds the
+kit's table to them. `x86-photos` now has a disk: Ctrl ] and Ctrl [ turn a JPEG
+in memory and one on the disk, each one byte different, and one with no EXIF
+grows by 36 bytes.
+
+The suite found that `/Temporary` cannot write part of a file, so the kit writes
+the whole file there. A file made longer is written whole too, and power lost in
+the middle of that write could cost it; the usual case, a tag that is there, is
+one write of two bytes. Only a JPEG is turned: a PNG needs its pixels
+rewritten, which the Picture Kit can do with 16 bits and the colour profile
+kept. None of the four has been tried on a real camera's file in Kosmos.
+
+The whole gate: 212 of 213 suites in 1126 s. `x86-flight` failed in it, with no
+line about the ground on the runway, and passed alone in 228 s against 339.

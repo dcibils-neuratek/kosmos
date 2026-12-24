@@ -17,9 +17,9 @@
 --
 -- **Steps V1 to V3** (`photos.md` 6): the window to the HIG, the folder
 -- browsed and zoomed (V1), the picture's facts and photographs upright by
--- their EXIF (V2), full screen and the slideshow (V3). The edits - rotate,
--- crop, adjust, Save Copy, Export, Edit in Paint - are V4 and after, on
--- Paint's kits; none of their tools is shown until it works (`hig.md`,
+-- their EXIF (V2), full screen and the slideshow (V3), and a JPEG turned and
+-- flipped by its EXIF. The other edits - crop, adjust, Save Copy, Export,
+-- Edit in Paint - are V4 and after, on Paint's kits; none of their tools is shown until it works (`hig.md`,
 -- principle 5).
 --
 -- **The thinnest layer** (`CLAUDE.md`, kits supply and applications
@@ -269,6 +269,7 @@ local zoom_tool = ui.iconbutton{ icon = "zoom", name = "zoom" }
 local info_tool = ui.iconbutton{ icon = "info", name = "info" }
 local full_tool = ui.iconbutton{ icon = "fullscreen", name = "full screen" }
 local mark_tool = ui.iconbutton{ icon = "markpen", name = "Mark Up" }
+local turn_tool = ui.iconbutton{ icon = "rotateleft", name = "Rotate Left" }
 
 local function count() return folder and folder:count() or 1 end
 local function where() return folder and folder:where() or "" end
@@ -295,6 +296,7 @@ local function say_sub()
 
   back.disabled = not (folder and folder.index > 1)
   forward.disabled = not (folder and folder.index < folder:count())
+  turn_tool.disabled = not (is_file(current) and iw > 0 and pictures.can_turn(current))
   info_tool.ground = info_on and theme.raised or nil
 end
 
@@ -1150,8 +1152,8 @@ end
 
 --------------------------------------------------------------------------
 -- The three dots (`docs/photos.html` 2): tiles for what is used most,
--- then File and View. The Picture group - rotate, flip, crop, adjust - and
--- Save Copy, Export, Revert and Edit in Paint come with the steps that
+-- then Picture, File and View. Crop and Adjust, and
+-- Save Copy, Export, Revert and Edit in Paint, come with the steps that
 -- make them work (`photos.md` V5 to V8). Copy is the kit's, in its Edit
 -- group, as every window's is (`docs/clipboard.md` C2).
 --------------------------------------------------------------------------
@@ -1212,6 +1214,56 @@ local function mark_up()
   print("photo: marking up " .. path)
 end
 
+--
+-- **Turned and flipped** (`docs/photos.md`, decision 3): written to the file
+-- at once, by its EXIF, with no quality lost.
+--
+local TURNS = {
+  { how = "left", text = "Rotate Left", line = "rotateleft", hint = "Ctrl [" },
+  { how = "right", text = "Rotate Right", line = "rotateright", hint = "Ctrl ]" },
+  { how = "across", text = "Flip Horizontal", line = "fliph" },
+  { how = "over", text = "Flip Vertical", line = "flipv" },
+}
+
+local function turnable()
+  return is_file(current) and iw > 0 and pictures.can_turn(current)
+end
+
+local function turn(how)
+  if marking or not turnable() then return end
+
+  local path = current
+  local was, why = pictures.facts(path)
+  local ok, to
+
+  if was then
+    to = photos.turned(was.orientation, how)
+    ok, why = pictures.turn(path, to)
+  end
+
+  if not ok then
+    print(("photo: could not turn %s: %s"):format(path, tostring(why)))
+    notice("Couldn't turn this picture: " .. tostring(why))
+    return
+  end
+
+  ui.forget_picture(path)
+  facts_of = nil
+  print(("photo: turned %s %s, orientation %d"):format(path, how, to))
+  show(path)
+end
+
+local function turn_items()
+  local items = {}
+
+  for i, t in ipairs(TURNS) do
+    items[i] = { text = t.text, line = t.line, hint = t.hint, disabled = (not turnable()) or nil,
+                 on_choose = function() turn(t.how) end }
+  end
+
+  return items
+end
+
 local function zoom_items()
   local none = iw == 0 or nil
 
@@ -1235,6 +1287,12 @@ local dots = ui.dots(function()
     { tile = true, text = "Slideshow", line = "slides", on_choose = function() go_full(true) end },
     { tile = true, text = "Full Screen", line = "fullscreen", on_choose = function() go_full(false) end },
 
+    { heading = true, text = "Picture" },
+  }
+
+  for _, it in ipairs(turn_items()) do items[#items + 1] = it end
+
+  for _, it in ipairs({
     { heading = true, text = "File" },
     { text = "Open With", line = "openwith", submenu = with, disabled = (#with == 0) or nil },
     { text = "Mark Up", line = "markpen", disabled = (not markable()) or nil, on_choose = mark_up },
@@ -1244,7 +1302,9 @@ local dots = ui.dots(function()
       on_choose = to_trash },
 
     { heading = true, text = "View" },
-  }
+  }) do
+    items[#items + 1] = it
+  end
 
   for _, it in ipairs(zoom_items()) do items[#items + 1] = it end
 
@@ -1267,12 +1327,13 @@ forward.on_click = function() step(1) end
 info_tool.on_click = function() toggle_info() end
 full_tool.on_click = function() go_full(false) end
 mark_tool.on_click = function() mark_up() end
+turn_tool.on_click = function() turn("left") end
 zoom_tool.on_click = function(self) win:open_app_menu(self, zoom_items()) end
 
 if not full then
   header = ui.header{ x = 0, y = 0, w = W, title = base(name), sub = "",
                       left = { back, forward },
-                      right = { mark_tool, ui.tool_gap(), zoom_tool, ui.tool_gap(), info_tool, full_tool, dots },
+                      right = { turn_tool, mark_tool, ui.tool_gap(), zoom_tool, ui.tool_gap(), info_tool, full_tool, dots },
                       title_bar = true }
 end
 
@@ -1326,6 +1387,11 @@ function win:on_key(c)
 
   if (k == 70 or k == 102) and mods == keys.SHIFT then toggle_strip() return true end
   if (k == 73 or k == 105) and mods == keys.SHIFT then toggle_info() return true end
+
+  if mods == keys.CTRL and (k == 91 or k == 93) then              -- Ctrl [ and ]
+    turn(k == 91 and "left" or "right")
+    return true
+  end
 
   return zoom_key(k, mods)
 end

@@ -225,6 +225,32 @@ static int l_exif(lua_State *L)
     return 1;
 }
 
+/*
+ * `gfx.exif_turn(address, length, orientation)`, or a string and an
+ * orientation: `gfx_exif_turn`'s change as where, how many bytes go, and
+ * the bytes that take their place; nil and why when it cannot be made.
+ */
+static int l_exif_turn(lua_State *L)
+{
+    size_t length = 0;
+    const unsigned char *data = bytes_of(L, &length);
+    unsigned orientation = (unsigned)luaL_checkinteger(L, lua_type(L, 1) == LUA_TNUMBER ? 3 : 2);
+    struct gfx_exif_change change;
+    const char *why = NULL;
+    uint8_t *out = lua_newuserdatauv(L, GFX_EXIF_CHANGE_MOST, 0);
+
+    if (gfx_exif_turn(data, length, orientation, &change, out, &why) < 0) {
+        lua_pushnil(L);
+        lua_pushstring(L, why);
+        return 2;
+    }
+
+    lua_pushinteger(L, (lua_Integer)change.at);
+    lua_pushinteger(L, (lua_Integer)change.remove);
+    lua_pushlstring(L, (const char *)out, change.insert);
+    return 3;
+}
+
 void kosmos_formats_open(lua_State *L)
 {
     /* Into the `gfx` table, which is on the stack. */
@@ -236,4 +262,6 @@ void kosmos_formats_open(lua_State *L)
     lua_setfield(L, -2, "picture");
     lua_pushcfunction(L, l_exif);
     lua_setfield(L, -2, "exif");
+    lua_pushcfunction(L, l_exif_turn);
+    lua_setfield(L, -2, "exif_turn");
 }

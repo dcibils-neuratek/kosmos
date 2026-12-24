@@ -35,7 +35,7 @@ renamed and thrown away, ratings by the stars, a panel of what plays next,
 Genre, Artist and Album over the songs, smart playlists made and edited, the
 window folded to a mini player, what plays in the Deskbar, the
 equaliser and songs at an even volume, crossfade, the output chooser and the signal path.
-Radio and Info (P12) are drawn, waiting for Diego.
+Radio and Info (P12) are drawn, waiting for Diego. Photo Viewer turns and flips a JPEG (0.12.409, 18.1308).
 
 **24 December: the launcher finds places inside applications** (0.12.393,
 `search.md` Q8, `testing.md` 18.1291) - pages, single settings and

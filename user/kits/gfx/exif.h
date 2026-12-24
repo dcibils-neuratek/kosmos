@@ -114,4 +114,22 @@ int gfx_exif_read_tiff(const uint8_t *tiff, size_t n, size_t base,
  */
 unsigned gfx_exif_orientation(const uint8_t *bytes, size_t n);
 
+/* A change to a file: `remove` bytes at `at` replaced by `insert` others. */
+struct gfx_exif_change {
+    size_t at, remove, insert;
+};
+
+#define GFX_EXIF_CHANGE_MOST (2 + 65535)
+
+/*
+ * The change that makes a JPEG say `orientation`, 1 to 8, with its picture
+ * and every other fact untouched. `bytes` is the file's start, as for
+ * `gfx_exif_read`, and `out` has room for GFX_EXIF_CHANGE_MOST bytes, the
+ * ones to insert. A tag that is there has its two bytes rewritten; an EXIF
+ * without one is given it; a file with no EXIF is given a small one.
+ * Returns 0, or -1 and why.
+ */
+int gfx_exif_turn(const uint8_t *bytes, size_t n, unsigned orientation,
+                  struct gfx_exif_change *change, uint8_t *out, const char **why);
+
 #endif

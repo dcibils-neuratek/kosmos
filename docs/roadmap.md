@@ -827,6 +827,11 @@ scrolling down through every card (`testing.md` 18.1284).
 getting the geolocation", "automatically"). That is `timesync.md` T6, on
 T5's real zones. Built in 0.12.386 (`testing.md` 18.1285).
 
+**`x86-flight` should wait for the runway's ground - noticed 24 December
+2026.** In a whole gate it ended before Flight said the height under the
+wheels, and read the missing line as a wrong height (`testing.md` 18.1308).
+It should wait for that line, and say it never came when it does not.
+
 **Two sound suites made steady - noticed 1 December 2026.** `x86-player`
 hears the album's tone at 983 to 994 Hz rather than 997, and
 `x86-film-load` runs dry once in four seconds, in about one run in three

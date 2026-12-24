@@ -55,7 +55,8 @@ not in Release 1; *parked* is parked by a decision.
 
 ### Photos (`photos.html`)
 
-- V4 to V8: Rotate, Flip, Crop and straighten, Adjust with the live
+- ~~Rotate and Flip for a JPEG~~ (0.12.409); left: for a PNG.
+- V4 to V8: Crop and straighten, Adjust with the live
   histogram, Save Copy, Export..., Revert to Original, Edit in Paint.
 
 ### Write (`write.html`, `write.md`)

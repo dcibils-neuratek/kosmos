@@ -19,6 +19,7 @@
 --   photos.taken_words("2026:11:14 18:42:07")   -- "14 November 2026, 18:42"
 --   photos.exposure_words(facts)           -- { "f/5.6", "1/250", "200", "23 mm" }
 --   photos.place_words(48.42, -4.49)       -- "48.4211° N, 4.4925° W"
+--   photos.turned(6, "right")              -- 3: which way up after a turn
 --
 -- **Pure**: no `fs`, no `gfx`, no window - what it is handed is a folder's
 -- entries as `files.entries` gives them and a picture's facts as `gfx.exif`
@@ -43,6 +44,25 @@ function photos.is_picture(name)
   local ext = tostring(name or ""):match("^.+%.(%w+)$")
 
   return ext ~= nil and photos.KINDS[ext:lower()] == true
+end
+
+-- An EXIF orientation after a quarter turn to the right, and after a flip
+-- from side to side; every other turn is made of these two.
+local RIGHT = { 6, 7, 8, 5, 2, 3, 4, 1 }
+local ACROSS = { 2, 1, 4, 3, 6, 5, 8, 7 }
+
+-- The orientation 1 to 8 a picture has once turned "left" or "right", or
+-- flipped "across" or "over"; nil for any other word.
+function photos.turned(orientation, how)
+  local o = math.tointeger(orientation) or 1
+
+  if o < 1 or o > 8 then o = 1 end
+  if how == "right" then return RIGHT[o] end
+  if how == "left" then return RIGHT[RIGHT[RIGHT[o]]] end
+  if how == "across" then return ACROSS[o] end
+  if how == "over" then return RIGHT[RIGHT[ACROSS[o]]] end
+
+  return nil
 end
 
 local function join(dir, name)

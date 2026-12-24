@@ -276,6 +276,10 @@ ICONS = {
     "openwith":   ("app-window", None),
     "pin":        ("map-pin", None),
     "exitfull":   ("minimize", None),
+    "rotateleft":  ("rotate-ccw", None),
+    "rotateright": ("rotate-cw", None),
+    "fliph":      ("triangles-centerline-dashed-vertical", None),
+    "flipv":      ("triangles-centerline-dashed-horizontal", None),
 
     # Kosmos Paint's tool bar (`docs/photoedit.html`, P7b): Move, Brush and
     # Eraser.

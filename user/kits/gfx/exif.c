@@ -432,3 +432,122 @@ unsigned gfx_exif_orientation(const uint8_t *bytes, size_t n)
 
     return x.orientation;
 }
+
+static void put16(uint8_t *b, int big, unsigned v)
+{
+    b[big ? 0 : 1] = (uint8_t)(v >> 8);
+    b[big ? 1 : 0] = (uint8_t)v;
+}
+
+static void put32(uint8_t *b, int big, uint32_t v)
+{
+    put16(b + (big ? 0 : 2), big, v >> 16);
+    put16(b + (big ? 2 : 0), big, v & 0xffff);
+}
+
+static void put_orientation(uint8_t *entry, int big, unsigned orientation)
+{
+    put16(entry, big, TAG_ORIENTATION);
+    put16(entry + 2, big, T_SHORT);
+    put32(entry + 4, big, 1);
+    put32(entry + 8, big, 0);
+    put16(entry + 8, big, orientation);
+}
+
+/* An APP1 segment holding a TIFF header and an IFD of the one tag. */
+static size_t new_segment(uint8_t *out, unsigned orientation)
+{
+    static const uint8_t head[] = {
+        0xff, 0xe1, 0, 34, 'E', 'x', 'i', 'f', 0, 0, 'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1
+    };
+
+    __builtin_memcpy(out, head, sizeof head);
+    put_orientation(out + sizeof head, 1, orientation);
+    put32(out + sizeof head + 12, 1, 0);
+    return sizeof head + 16;
+}
+
+/*
+ * The APP1 segment again with the tag added: IFD0 is copied to the end of
+ * the TIFF block with one more entry, in the order of the tags, and the
+ * header points there. Every other offset stays as it was.
+ */
+static size_t longer_segment(const uint8_t *tiff, size_t n, int big, unsigned orientation,
+                             uint8_t *out, const char **why)
+{
+    struct tiff t = { tiff, n, 0, big };
+    size_t ifd0 = u32(&t, 4);
+    unsigned count = u16(&t, ifd0), before = 0;
+    size_t at = (n + 1) & ~(size_t)1;
+    size_t total = at + 2 + 12 * ((size_t)count + 1) + 4;
+    uint8_t *block = out + 10;
+    const uint8_t *entries = tiff + ifd0 + 2;
+
+    if (total + 8 > 65535) {
+        *why = "no room left in its EXIF";
+        return 0;
+    }
+
+    while (before < count && u16(&t, ifd0 + 2 + 12 * (size_t)before) < TAG_ORIENTATION) before++;
+
+    __builtin_memcpy(out, "\xff\xe1\0\0Exif\0\0", 10);
+    put16(out + 2, 1, (unsigned)(total + 8));
+    __builtin_memcpy(block, tiff, n);
+    if (at > n) block[n] = 0;
+    put32(block + 4, big, (uint32_t)at);
+    put16(block + at, big, count + 1);
+    at += 2;
+    __builtin_memcpy(block + at, entries, 12 * (size_t)before);
+    at += 12 * (size_t)before;
+    put_orientation(block + at, big, orientation);
+    at += 12;
+    /* The entries after it, and the offset of the next IFD. */
+    __builtin_memcpy(block + at, entries + 12 * (size_t)before, 12 * (size_t)(count - before) + 4);
+    return total + 10;
+}
+
+int gfx_exif_turn(const uint8_t *bytes, size_t n, unsigned orientation,
+                  struct gfx_exif_change *change, uint8_t *out, const char **why_out)
+{
+    struct gfx_exif x;
+    const char *why = NULL;
+    size_t len = 0, start, whole;
+    int found;
+
+    *change = (struct gfx_exif_change){ 0, 0, 0 };
+
+    if (n < 4 || bytes[0] != 0xff || bytes[1] != 0xd8) why = "not a JPEG";
+    else if (orientation < 1 || orientation > 8) why = "not a way up";
+
+    if (why == NULL) {
+        found = gfx_exif_read(bytes, n, &x, &why);
+
+        if (found == GFX_EXIF_NONE) {
+            /* After JFIF's own segment when the file starts with one. */
+            size_t jfif = (bytes[2] == 0xff && bytes[3] == 0xe0 && n >= 6)
+                        ? 2 + ((size_t)bytes[4] << 8 | bytes[5]) : 0;
+
+            change->at = 2 + jfif;
+            change->insert = new_segment(out, orientation);
+        } else if (found == GFX_EXIF_FOUND && x.orientation_at) {
+            change->at = x.orientation_at;
+            change->remove = change->insert = 2;
+            put16(out, x.big_endian, orientation);
+        } else if (found == GFX_EXIF_FOUND) {
+            start = find_app1(bytes, n, &len);
+            whole = ((size_t)bytes[start - 8] << 8 | bytes[start - 7]) - 8;
+
+            if (whole != len) {
+                why = "its EXIF is cut short";
+            } else {
+                change->at = start - 10;
+                change->remove = len + 10;
+                change->insert = longer_segment(bytes + start, len, bytes[start] == 'M',
+                                                orientation, out, &why);
+            }
+        }
+    }
+
+    if (why_out) *why_out = why;
+    return why ? -1 : 0;
+}

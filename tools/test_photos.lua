@@ -320,6 +320,44 @@ do
   check(f.taken == nil, "a reader that raised")
 end
 
+-- Turning: worked out here on a 3 by 2 picture's corners, from what each
+-- orientation means, and held to the kit's table.
+do
+  -- Where the stored corner (x, y) of a w by h picture is seen, for each tag.
+  local SEEN = {
+    function(x, y, w, h) return x, y, w, h end,
+    function(x, y, w, h) return w - 1 - x, y, w, h end,
+    function(x, y, w, h) return w - 1 - x, h - 1 - y, w, h end,
+    function(x, y, w, h) return x, h - 1 - y, w, h end,
+    function(x, y, w, h) return y, x, h, w end,
+    function(x, y, w, h) return h - 1 - y, x, h, w end,
+    function(x, y, w, h) return h - 1 - y, w - 1 - x, h, w end,
+    function(x, y, w, h) return y, w - 1 - x, h, w end,
+  }
+  local THEN = { right = 6, left = 8, across = 2, over = 4 }
+  local wrong = 0
+
+  for how, by in pairs(THEN) do
+    for o = 1, 8 do
+      local to = photos.turned(o, how)
+
+      for x = 0, 2 do
+        for y = 0, 1 do
+          local ax, ay = SEEN[by](SEEN[o](x, y, 3, 2))
+          local bx, by_ = SEEN[to](x, y, 3, 2)
+
+          if ax ~= bx or ay ~= by_ then wrong = wrong + 1 end
+        end
+      end
+    end
+  end
+
+  check(wrong == 0, ("turning: %d corners in the wrong place"):format(wrong))
+  check(photos.turned(nil, "right") == 6 and photos.turned(0, "left") == 8,
+        "a picture that says nothing is upright")
+  check(photos.turned(1, "sideways") == nil, "a word that is no turn")
+end
+
 if failed > 0 then
   print(("FAIL: %d of %d checks on Photo Viewer's model"):format(failed, passed + failed))
   os.exit(1)

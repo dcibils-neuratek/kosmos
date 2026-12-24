@@ -38,6 +38,7 @@ import os
 import random
 import re
 import struct
+import subprocess
 import sys
 import time
 import zlib
@@ -55,6 +56,8 @@ PW, PH = 1600, 1200
 BLUES = [40, 80, 120, 160, 200]
 DIR = "/Temporary/photos"
 TURNED = "/Temporary/turned/turned.jpg"
+TAGGED = "/Home/tagged.jpg"
+PLAIN = "/Home/plain.jpg"
 SLIDE = 3                           # seconds a slide
 
 
@@ -88,6 +91,9 @@ def turned_jpeg(ignore):
     return E.with_app1(body, tiff)
 
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+LUA = os.path.join(os.path.dirname(HERE), "build", "host", "lua")
+
 LAUNCH = ('local r = fs.send("/Running/wm", {{ type = "launch", program = "photo", '
           'args = {args!r} }})\nprint("PHOTOLAUNCH " .. tostring(r and r.ok))\n')
 
@@ -117,6 +123,11 @@ def main():
         if not ok:
             fails.append(what)
 
+    # A disk, since a file there is turned in place and one in memory is not.
+    disk = os.path.join(scratch.directory("photos"), "disk.img")
+    subprocess.run([LUA, os.path.join(HERE, "kfs.lua"), "create", disk, "64"], check=True,
+                   capture_output=True)
+    os.environ["KOSMOS_DISK"] = disk
     guest = S.boot(image, telnet, web)
 
     def wait(pattern, since, what, seconds=40):
@@ -289,7 +300,69 @@ def main():
               and near(corners[1], (0, 255, 0)),
               "the turned JPEG is %r with %r at its top corners, not 64 x 32 with red "
               "and green" % (said["turned size"], corners))
+
+        # ---- Turned: Ctrl ], its tag rewritten and nothing else ---------------
+        before = session.get(TURNED)
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-bracket_right")
+        m = wait(r"photo: showing %s, (\d+) × (\d+)" % re.escape(TURNED), mark, "the JPEG turned")
+        said["right"] = (int(m.group(1)), int(m.group(2)))
+        at = wait_at(mark, "where the turned JPEG landed")
+        _, _, px = screen()
+        x, y = at[0], at[1]
+        # A quarter to the right: blue, which was bottom left, is top left,
+        # and red top right.
+        corners = [tuple(px(x + 8, y + 16)), tuple(px(x + 24, y + 16))]
+        said["right corners"] = corners
+        check(said["right"] == (32, 64) and near(corners[0], (0, 0, 255))
+              and near(corners[1], (255, 0, 0)),
+              "Ctrl ] left the JPEG %r with %r at its top corners, not 32 x 64 with blue "
+              "and red" % (said["right"], corners))
+        after = session.get(TURNED)
+        changed = [i for i, (a, b) in enumerate(zip(before, after)) if a != b]
+        said["bytes changed"] = len(changed)
+        check(len(before) == len(after) and len(changed) == 1,
+              "turning the JPEG changed %d bytes of %d, and its length to %d - not its "
+              "orientation alone" % (len(changed), len(before), len(after)))
         close()
+
+        # On the disk: one with its tag, turned in place, and one with no
+        # EXIF, which is given one in front of the same picture.
+        plain = E.without_app1(before)
+
+        for path, was, key in ((TAGGED, before, "ctrl-bracket_left"),
+                               (PLAIN, plain, "ctrl-bracket_right")):
+            session.put(was, path)
+            mark = launch(path)
+            wait_at(mark, "where %s landed" % path)
+            mark = len(guest.seen)
+            guest.sendkey(key)
+            m = wait(r"photo: turned (\S+) \w+, orientation (\d)", mark, "%s turned" % path)
+            now = session.get(path)
+            said[os.path.basename(path)] = (m.group(2), len(now) - len(was))
+
+            if was is before:
+                check(m.group(2) == "1" and len(now) == len(was)
+                      and sum(a != b for a, b in zip(was, now)) == 1,
+                      "%s on the disk: orientation %s, %d bytes from %d"
+                      % (path, m.group(2), len(now), len(was)))
+            else:
+                extra = len(now) - len(was)
+                at = next((i for i, (a, b) in enumerate(zip(was, now)) if a != b), 0)
+                check(m.group(2) == "6" and extra == 36 and now.endswith(was[at:])
+                      and b"Exif" in now[:at + 40],
+                      "%s was not given an EXIF of 36 bytes in front of its picture: %d more"
+                      % (path, extra))
+
+            wait_at(mark, "where %s landed, turned" % path)
+
+            if os.environ.get("PHOTO_SHOT"):
+                import run_gallery
+
+                with open(os.environ["PHOTO_SHOT"], "wb") as f:
+                    f.write(run_gallery.png(*R.parse_ppm(guest.screendump())))
+
+            close()
 
         # ---- V3: full screen --------------------------------------------------
         mark = launch("--full " + DIR + "/p1.png")
