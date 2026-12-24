@@ -569,6 +569,8 @@ end
 --                           machine's own otherwise; "" for the newest.
 --                           Kept in /Home/Preferences/audio, and sent again
 --                           by `audio.restore()` when the Deskbar starts
+--   audio.playing(devices)  the one of them playing
+--   audio.output_rows(devices, on_chose)  a menu's rows to choose one with
 --   audio.watch(code, door) the server pulses `door` with `code` when the
 --                           list or the one playing changes - the window
 --                           manager's code and door, as a folder's watch;
@@ -622,6 +624,29 @@ function audio.choose(name)
 
   pcall(function() use("/Kosmos/Libraries/prefs.lua").write("audio", { output = name }) end)
   return devices_of(r)
+end
+
+-- The one of `devices` that is playing, or nil.
+function audio.playing(devices)
+  for _, d in ipairs(devices or {}) do
+    if d.playing then return d end
+  end
+end
+
+-- A menu's rows, one a device, the one playing ticked. Choosing one calls
+-- `on_chose` with the list as it is after, the name kept, and the name pressed.
+function audio.output_rows(devices, on_chose)
+  local rows = {}
+
+  for i, d in ipairs(devices) do
+    rows[i] = { text = d.name, mark = d.playing, on_choose = function()
+      local list, chosen = audio.choose(d.name)
+
+      if list then on_chose(list, chosen, d.name) end
+    end }
+  end
+
+  return rows
 end
 
 -- The choice kept, sent again: the server starts knowing none.

@@ -123,8 +123,8 @@ FACE = ('fs.write("/Home/Preferences/appearance", { palette = "dark", fonts = { 
 
 # Everything Music says on the serial line when nothing has gone wrong. A
 # line it says that is none of these is a reason, which here is a fault.
-SAID_WELL = ("playing ", "heard ", "the queue ended", "library ", "badge ",
-             "search ", "opened ", "sorted by ", "spectrum ")
+SAID_WELL = ("playing ", "heard ", "the queue ended", "library ", "badge ", "search ",
+             "opened ", "sorted by ", "spectrum ", "output ", "the machine was held off ")
 
 # The cover's four quarters: none of them a colour `music.lua` gives an
 # album without a picture (its SWATCHES), so the placeholder cannot pass.
@@ -417,6 +417,19 @@ def surface_grey(shot, place):
             own += c == ground and place[3] - NOW_H <= dy < place[3]
 
     return grey, own
+
+
+def say_starved(guest):
+    """After a failure: says so when Kosmos measured its whole machine held
+    off for longer than the sound device holds, and `gate.py` runs the suite
+    again alone. Music looks every two seconds, so its last look is waited for."""
+    time.sleep(2.5)
+    guest._read_available()
+    off = [float(m) for m in re.findall(r"music: the machine was held off ([\d.]+) ms", guest.seen)]
+
+    if off:
+        print("STARVED: the machine was held off %d times, the longest %.0f ms - longer than "
+              "its sound device holds" % (len(off), max(off)))
 
 
 def strange(said):
@@ -766,6 +779,9 @@ def main():
     except R.Failure as e:
         fails.append(str(e))
     finally:
+        if fails:
+            say_starved(guest)
+
         guest.close()
 
     if fails:

@@ -245,6 +245,35 @@ table.plain th { font-size: 13px; color: var(--muted); font-weight: 600; }
 .deskbar .rep { display: flex; align-items: center; gap: 8px; background: #222835; border-radius: 7px; padding: 3px 9px; color: var(--a-ink); }
 .deskbar .rep svg { width: 12px; height: 12px; fill: currentColor; }
 .deskbar .clock { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+/* Radio and Info, drawn as Music is built: the light look, what is playing at the bottom. */
+.win.built { --a-win: #f6f5f4; --a-side: #eeedec; --a-raised: #ffffff; --a-hover: #e0dedb; --a-line: #dcdad7; --a-ink: #1e1e28;
+  --a-dim: #6b6a72; --a-faint: #8d8b91; --a-sel: #3584e4; --a-sel-soft: rgba(53,132,228,.14);
+  height: 640px; grid-template-rows: 46px minmax(0, 1fr) 96px; }
+.built .head .mid, .built .head .right, .built .now { background: #fff; height: 100%; }
+.built .now { border-bottom: 0; border-top: 1px solid var(--a-line); }
+.built .bar { background: #d5d2ce; } .built .play svg { fill: #fff; } .built .vu .ch i { background: #d5d2ce; }
+.built .vu .ch i.g { background: var(--vu-g); } .built .vu .ch i.y { background: var(--vu-y); } .built .bar b { background: var(--a-ink); }
+.built .songs tr:nth-child(even) td { background: none; }
+.built .songs tr.playing td { background: var(--a-sel-soft); }
+.built .songs tr.sel td, .built .songs tr.sel td.ti { background: var(--a-sel); color: #fff; }
+.built .songs td { height: 44px; max-width: 330px; }
+.built .side { position: relative; } .built .side .foot { width: 206px; }
+.built .sheet, .built .menu { background: #fff; border: 1px solid var(--a-line); }
+.built .dim { background: rgba(20,20,26,.28); }
+.st { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 6px; color: #fff; font-weight: 600; font-size: 12px; }
+.live { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--a-ink); }
+.live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #e0463c; }
+.menu { position: absolute; border-radius: 10px; box-shadow: 0 14px 34px rgba(0,0,0,.22); padding: 6px; min-width: 190px; z-index: 5; }
+.menu div { padding: 6px 10px; border-radius: 6px; } .menu div.on { background: var(--a-sel); color: #fff; } .menu hr { border: 0; border-top: 1px solid var(--a-line); margin: 5px 4px; }
+.form { display: grid; grid-template-columns: 96px 1fr; gap: 8px 12px; align-items: center; }
+.form > span:nth-child(odd) { color: var(--a-dim); text-align: right; }
+.form .field { background: #fff; padding: 5px 10px; } .form .two { display: grid; grid-template-columns: 1fr 74px 1fr; gap: 8px 10px; align-items: center; }
+.form .two span { color: var(--a-dim); text-align: right; } .form .two .field { color: var(--a-ink); text-align: left; }
+.group { margin: 16px 0 6px; padding-top: 12px; border-top: 1px solid var(--a-line); font-weight: 600; }
+.known { display: grid; grid-template-columns: 96px 1fr; gap: 4px 12px; } .known > span:nth-child(odd) { color: var(--a-dim); text-align: right; }
+.link { color: var(--a-sel) !important; }
+.built .btn { background: #fff; } .built .btn.primary { background: var(--a-sel); }
 </style>
 </head>
 <body>
@@ -293,6 +322,22 @@ table.plain th { font-size: 13px; color: var(--muted); font-weight: 600; }
 <h2>10. The equaliser</h2>
 <p>EQ on the strip opens it, over the strip. A slider moves in steps of half a decibel and is heard at once; a double click puts it back to 0. Choosing a preset lowers the preamp by its highest boost, so nothing is clipped. Moving a slider makes the preset "Custom", which Save... in the list keeps under a name. Off, the song reaches the output unchanged.</p>
 <div class="miniwrap"><div class="eqstage" id="w10"></div></div>
+
+<h2>11. Internet radio</h2>
+<div class="scroller"><div class="win built" id="w11"></div></div>
+<p class="cap">Radio is in the sidebar. A double click plays a station, and the strip at the bottom shows it as it shows a song, with <b>Live</b> and how long you have listened where the bar was. A station that sends the name of what it is playing has it here and in the Deskbar, while you listen to it. Pause stops the connection, and Play joins it again live. Previous and Next go through the list. If the station you are hearing stops answering, its row says so and it is tried again every five seconds.</p>
+
+<h2>12. Adding a station</h2>
+<div class="scroller"><div class="win built" id="w12"></div></div>
+<p class="cap">Paste the station's address, or the address of its playlist file (<code>.m3u</code> or <code>.pls</code>). Music listens to it for a moment, fills in its name and says what it sends. A station Kosmos cannot play is refused here, with the reason. The same sheet edits one.</p>
+
+<h2>13. Info on a song</h2>
+<div class="scroller"><div class="win built" id="w13"></div></div>
+<p class="cap">Info on the right click, or Control I. What is on top can be changed, and the change is kept in Music's library; <b>the file is never written to</b>. <i>As the File Says</i> puts it back. Below is what the file is, and how often it was played. Up and Down go to the song before and after.</p>
+
+<h2>14. Info on several songs</h2>
+<div class="scroller"><div class="win built" id="w14"></div></div>
+<p class="cap">With several songs chosen, a field they share shows its value and the others say <i>Several</i>. Only what you change is written to all of them.</p>
 
 <h2>What it plays, and how the badge reads</h2>
 <table class="plain">
@@ -497,6 +542,64 @@ const slider = (name, v) => { const y = 75 - v * 75 / 12; return `<div>${db(v)}<
 document.getElementById("w10").innerHTML = `<div class="pop"><div class="row"><h4 style="margin:0">Equaliser</h4><span class="sw"></span><span style="flex:1"></span><span class="field dd" style="width:130px">Bass</span><span class="btn">Reset</span></div>
   <div class="cols">${slider("Preamp", -6)}<span></span>${[["32", 6], ["64", 5], ["125", 4], ["250", 2], ["500", 0], ["1k", 0], ["2k", 0], ["4k", 0], ["8k", 0], ["16k", 0]].map(b => slider(...b)).join("")}</div></div>
   <div class="mini-btns" style="position:absolute;left:24px;bottom:24px"><span class="pill on">EQ</span> <span class="pill">Up Next</span> <span class="pill">Mini</span></div>`;
+
+// 11 to 14. Radio and Info, in the look Music is built in.
+const STATIONS = [
+  ["HB", "#c8622d", "Harbour FM", "Pop and rock", "", "MP3 · 128 kbps"],
+  ["LN", "#3d4f9a", "Late Night Jazz", "Jazz", "The Ninth Bell - Ana Lindqvist", "MP3 · 192 kbps"],
+  ["CL", "#5b4b8a", "Classic Two", "Classical", "", "MP3 · 320 kbps"],
+  ["RN", "#3b5d3a", "River News", "News and talk", "Did not answer", "MP3 · 64 kbps"],
+  ["SM", "#155a6d", "Slow Mornings", "Ambient", "", "MP3 · 256 kbps"],
+];
+const tile = ([l, c], px = 30) => `<span class="st" style="background:${c};width:${px}px;height:${px}px;font-size:${px * .4}px">${l}</span>`;
+const bars = `<span class="eqbars"><i style="height:6px"></i><i style="height:11px"></i><i style="height:8px"></i></span>`;
+const bhead = mid => `<div class="head"><div class="t">Music</div><div class="mid">${mid}</div><div class="right"><span class="dots">⋮</span><div class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></div></div></div>`;
+const find = `<div class="search">Search the library</div>`;
+function bside(on) {
+  const it = n => `<div class="${on === n ? "on" : ""}">${n}</div>`;
+  return `<div class="side"><h5>Library</h5>${["Songs", "Albums", "Artists", "Recently added", "Radio"].map(it).join("")}
+    <h5>Playlists</h5>${["Most played", "Top rated", "Hi-Res", "Never played"].map(it).join("")}
+    <h5>Places</h5>${it("/Home/Music")}<div class="foot">103 songs · 7 h 12 min</div></div>`;
+}
+function bnow(cover, title, meta, middle) {
+  const lamps = n => Array.from({length: 20}, (_, i) => `<i class="${i < n ? (i < 14 ? "g" : "y") : ""}"></i>`).join("");
+  return `<div class="now"><div class="playing">${cover}<div><div class="line1"><span class="title">${title}</span><span class="meta">${meta}</span></div>
+      <div class="ctl"><div class="transport"><span class="tb">${ICON.prev}</span><span class="play">${ICON.pause}</span><span class="tb">${ICON.next}</span></div>${middle}</div></div></div>
+    <div class="tools"><div class="vu"><div class="ch"><span>L</span>${lamps(15)}</div><div class="ch"><span>R</span>${lamps(13)}</div></div>
+      <div class="vol">${ICON.speaker}<div class="bar"><i style="width:80%"></i><b style="left:80%"></b></div></div>
+      <div class="mini-btns"><span class="pill">EQ</span><span class="pill">Up Next</span><span class="pill">Mini</span></div>
+      <span style="color:var(--a-faint);font-size:11px;text-align:right">EDIFIER M60 · USB ▾</span></div></div>`;
+}
+const radioNow = bnow(tile(STATIONS[1], 68), "Late Night Jazz", "The Ninth Bell - Ana Lindqvist · MP3 192 kbps", `<div style="display:flex;gap:14px;color:var(--a-dim)"><span class="live">Live</span><span>12:41</span></div>`);
+const songNow = bnow(cov(ALBUMS[0], 68), "Night Ferry", "Ana Lindqvist · FLAC 96 kHz / 24-bit", `<div class="seek"><span>1:52</span><div class="bar"><i style="width:40%"></i><b style="left:40%"></b></div><span>4:41</span></div>`);
+const stationList = `<table class="songs"><tr><th></th><th>Station</th><th>Kind</th><th>Playing now</th><th>Sends</th></tr>${STATIONS.map((x, i) =>
+  `<tr class="${i === 1 ? "playing" : i === 4 ? "sel" : ""}"><td class="n" style="width:56px">${tile(x)}</td><td class="ti">${x[2]} ${i === 1 ? bars : ""}</td><td>${x[3]}</td><td${i === 3 ? ' style="color:#b3541e"' : ""}>${x[4]}</td><td>${x[5]}</td></tr>`).join("")}</table>`;
+const radioHead = bhead(`<b>Radio</b><span>5 stations</span><span class="btn" style="margin-left:auto;color:var(--a-ink)">＋ Add Station...</span>`);
+document.getElementById("w11").innerHTML = radioHead + bside("Radio") + `<div class="main">${stationList}
+  <div class="menu" style="left:300px;top:252px"><div class="on">Play</div><hr><div>Edit...</div><div>Copy Address</div><hr><div>Remove</div></div></div>` + radioNow;
+document.getElementById("w12").innerHTML = radioHead + bside("Radio") + `<div class="main">${stationList}</div>` + radioNow + `<div class="dim"></div>
+  <div class="sheet" style="width:520px"><h4>Add a station</h4><div class="form">
+    <span>Address</span><span class="field" style="border-color:var(--a-sel)">https://radio.example/coast.m3u|</span>
+    <span>Name</span><span class="field">Coast Radio</span><span>Kind</span><span class="field">Folk</span></div>
+    <div class="foot"><span style="color:#1f8a4c">Answering: MP3, 128 kbps, with song names</span><span><span class="btn" style="color:var(--a-ink)">Cancel</span> <span class="btn primary">Add</span></span></div></div>`;
+const songHead = bhead(`<b>Songs</b><span>103 songs</span>${find}`);
+const songs13 = `<div class="main">${songsTable(SONGS.slice(0, 11), 1, 1, "short")}</div>`;
+document.getElementById("w13").innerHTML = songHead + bside("Songs") + songs13 + songNow + `<div class="dim"></div>
+  <div class="sheet" style="width:620px;top:56px"><div style="display:grid;grid-template-columns:120px 1fr;gap:18px">
+    <div>${cov(ALBUMS[0], 120)}<div style="margin-top:10px;text-align:center;color:var(--a-dim)">${"★".repeat(4)}<span style="opacity:.35">★</span></div></div>
+    <div class="form"><span>Title</span><span class="field">Night Ferry</span><span>Artist</span><span class="field">Ana Lindqvist</span>
+      <span>Album</span><span class="field">Night Ferry</span><span>Album artist</span><span class="field">Ana Lindqvist</span>
+      <span>Genre</span><div class="two"><span class="field">Folk</span><span>Year</span><span class="field">2021</span></div>
+      <span>Track</span><div class="two"><span class="field">2 of 6</span><span>Disc</span><span class="field">1 of 2</span></div></div></div>
+    <div class="group">The file</div><div class="known"><span>Name</span><span>02 Night Ferry.flac &nbsp;<span class="link">Show in Tracker</span></span>
+      <span>Sound</span><span>FLAC, 96 kHz, 24-bit, stereo, 3,412 kbps</span><span>Length, size</span><span>4:41, 119.9 MB</span><span>Even volume</span><span>song −7.2 dB, album −6.8 dB</span></div>
+    <div class="group">Listening</div><div class="known"><span>Played</span><span>48 times, last yesterday at 21:14</span><span>Added</span><span>3 November 2026</span></div>
+    <div class="foot"><span class="link">As the File Says</span><span><span class="btn" style="color:var(--a-ink)">Cancel</span> <span class="btn primary">Save</span></span></div></div>`;
+document.getElementById("w14").innerHTML = songHead + bside("Songs") + songs13 + songNow + `<div class="dim"></div>
+  <div class="sheet" style="width:560px"><h4>3 songs</h4><div class="form"><span>Artist</span><span class="field">Ana Lindqvist</span>
+    <span>Album</span><span class="field">Night Ferry</span><span>Album artist</span><span class="field" style="color:var(--a-faint)">Several</span>
+    <span>Genre</span><div class="two"><span class="field" style="color:var(--a-faint)">Several</span><span>Year</span><span class="field">2021</span></div></div>
+    <div class="foot"><span>11:51 in all, 302 MB</span><span><span class="btn" style="color:var(--a-ink)">Cancel</span> <span class="btn primary">Save</span></span></div></div>`;
 </script>
 </body>
 </html>

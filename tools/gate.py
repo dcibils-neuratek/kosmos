@@ -1444,6 +1444,9 @@ SUITES = [
     # Two tones measured in the recording, with a band cut and without.
     Suite("x86-equaliser", ["python3", "tools/run_equaliser.py", X86,
                             "build/user-x86_64-test/apps"], x86=True),
+    # A USB speaker and the machine's own, chosen from Music's band and dots.
+    Suite("x86-outputs", ["python3", "tools/run_outputs.py", X86,
+                          "build/user-x86_64-test/apps"], x86=True),
     # Crossfade on: an album's two songs joined, and another faded over them.
     Suite("x86-crossfade", ["python3", "tools/run_crossfade.py", X86,
                             "build/user-x86_64-test/apps"], x86=True),
@@ -1544,7 +1547,7 @@ SUITES = [
     # in formats of their own; and the speaker's setting following the best
     # stream (U10d), whether each is heard bit for bit (U10e), and that it is (U10f).
     Suite("x86-usb-3", ["python3", "tools/run_x86.py", X86, "--parts",
-                        "usb_audio_tone,usb_audio_play,usb_audio_choose,usb_audio_mixer,"
+                        "usb_audio_held,usb_audio_tone,usb_audio_play,usb_audio_choose,usb_audio_mixer,"
                         "usb_audio_format,usb_audio_switch,usb_audio_exact,usb_audio_exact_bits"],
           x86=True),
     # The clocks a PC does not state, measured with QEMU stopped as they

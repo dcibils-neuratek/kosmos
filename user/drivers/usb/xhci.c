@@ -7097,9 +7097,6 @@ struct speaker {
     uint32_t      td_room;              /* the most one TD carries */
     unsigned      uframes;
 
-    uint32_t      mfindex;              /* as the camera's */
-    uint32_t      sched;
-
     struct ring   ring;
     unsigned char td_of[RING_TRBS];
     unsigned      oldest;
@@ -7266,31 +7263,12 @@ static void speaker_queue(struct speaker *s, unsigned which)
 
     packets = packets == 0 ? 1u : packets;
     bursts = (packets + burst - 1u) / burst;
-    w3 = TRB_TYPE(TRB_ISOCH) | TRB_IOC
+
+    /* As soon as possible, on QEMU as elsewhere: a Frame ID more than 32 ms
+     * late is read there as the next one, 2 s away, and TDs numbered out of
+     * order after that go on waiting for ever. */
+    w3 = TRB_TYPE(TRB_ISOCH) | TRB_IOC | TRB_SIA
        | TRB_TBC(bursts - 1u) | TRB_TLBPC((packets - 1u) % burst);
-
-    if (s->c->frame_ids) {
-        uint32_t now = mmio_read32(s->c->rt + RT_MFINDEX) & 0x3FFFu, frame;
-
-        s->mfindex += (now - s->mfindex) & 0x3FFFu;
-        now = s->mfindex;
-        s->sched += s->uframes;
-
-        if ((int32_t)(s->sched - now) < 0) {
-            s->sched = now;             /* behind: never a frame passed */
-        }
-
-        frame = s->sched;
-
-        if ((frame & 0x3FFFu) >= 0x4000u - CAMERA_WRAP_GUARD) {
-            frame = (frame | 0x3FFFu) + 1u;
-            s->sched = frame;
-        }
-
-        w3 |= TRB_FRAME_ID(frame >> 3);
-    } else {
-        w3 |= TRB_SIA;
-    }
 
     if (s->queued % SPEAKER_BELL_EVERY != SPEAKER_BELL_EVERY - 1u) {
         w3 |= TRB_BEI;
@@ -8106,8 +8084,6 @@ static bool speaker_open(struct speaker *s, int which, uint32_t rate,
         usb_ring_owner = s;
         s->pulse = true;
     }
-    s->mfindex = mmio_read32(c->rt + RT_MFINDEX) & 0x3FFFu;
-    s->sched = s->mfindex + 8u * s->uframes;   /* a little ahead to start */
     s->oldest = s->ring.enqueue;
     s->streaming = true;
 
@@ -8260,10 +8236,8 @@ static void serve_speakers(struct say_line *line)
          * **A speaker nothing comes back from**, said once and again when
          * it plays. It holds 16 ms in flight and refills only as a TD
          * returns, so one that stops answering stops for good, and the
-         * server's ring with it: a hang that was seen three times on 23
-         * November and never again (`testing.md` 18.1019), and that left
-         * no line to read. This is that line. Not a restart: what would be
-         * restarted, and why it stopped, is not known.
+         * server's ring with it. Only said: nothing is restarted here
+         * (`testing.md` 18.1302).
          */
         if (!s->draining && kosmos_ticks() - s->last_back
                             > counter_for(SPEAKER_SILENT_MS)) {

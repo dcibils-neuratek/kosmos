@@ -537,6 +537,8 @@ suite("x86-miniplayer", "app", [WM, "app:music", "app:deskbar", "lib:miniplayer.
       "run_miniplayer.py: Music folded, kept on top and opened again; the Deskbar's previous, pause and next")
 suite("x86-equaliser", "app", ["app:music", "lib:equaliser.lua", "lib:audio.lua", AUDIO_X86],
       "run_equaliser.py: a tone cut by the equaliser, measured in the recording; the preamp, presets, the next song")
+suite("x86-outputs", "app", ["app:music", "lib:audio.lua", "driver:usb"],
+      "run_outputs.py: Music's sound moved between a USB speaker and the machine's own")
 suite("x86-crossfade", "app", ["app:music", "lib:playqueue.lua", "lib:tags.lua", "kit:playback"],
       "run_crossfade.py: an album's songs joined and another's faded, measured in the recording")
 suite("x86-evenvolume", "app", ["app:music", "lib:playqueue.lua", "lib:tags.lua", "kit:playback"],

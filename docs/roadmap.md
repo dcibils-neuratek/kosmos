@@ -838,14 +838,8 @@ running at once one lost 40 ms of the album at one place, and alone it is
 whole (18.1299). The tone's part should run alone as a suite of its own,
 or say that its machine was held off, as `run_x86.Starved` does.
 
-**The USB speaker's test beeps stop part way - seen 24 December 2026.** Two
-runs of `x86-usb-3` in a row heard six beeps of the ten and then two, and the
-driver said nothing for 150 seconds (`testing.md` 18.1300). The part passed 21
-times by itself. The sound in the WAV ended after 6.4 and 1.94 seconds, near
-three turns and one of the controller's 2.048-second frame counter, so look
-first at how `speaker_queue` numbers its frames where that counter wraps, and
-at what QEMU does with a frame that is late there. Have the driver say when a
-playing speaker has taken nothing for a second.
+~~**The USB speaker's test beeps stop part way**~~: fixed in 0.12.404
+(`testing.md` 18.1302).
 
 **`ui.cards` owns its scrolling - noticed 1 December 2026.** Servers,
 This Machine and Preferences each scroll a column of cards with their own

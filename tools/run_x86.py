@@ -26,6 +26,7 @@ import argparse
 import datetime
 import os
 import re
+import signal
 import socket
 import struct
 import subprocess
@@ -5106,6 +5107,32 @@ def usb_audio(image, check):
           "lsusb did not list QEMU's speaker (46f4:0002) driven as audio:\n    " + shown)
 
 
+def usb_audio_held(image, check):
+    """The ten beeps, with the whole machine stopped for 120 ms five times
+    while they play: the controller's clock goes on and the driver's sound is
+    late. Every beep must still be played, in the time they take."""
+    machine = PluggedMachine(image, (
+        "-device", "qemu-xhci,id=usb0", "-audiodev", "none,id=ua0",
+        "-device", "usb-audio,bus=usb0.0,audiodev=ua0",
+        "-fw_cfg", "name=opt/kosmos/usbaudio,string=tone"))
+
+    try:
+        if not machine.wait_for(0, r"speaker: playing 10 beeps", 90):
+            check(False, "the beeps never began")
+            return
+
+        for _ in range(5):
+            time.sleep(0.7)
+            machine.proc.send_signal(signal.SIGSTOP)
+            time.sleep(0.12)
+            machine.proc.send_signal(signal.SIGCONT)
+
+        check(machine.wait_for(0, r"the beeps played", 20),
+              "held up for 120 ms, the speaker did not play the rest of its beeps")
+    finally:
+        machine.close()
+
+
 def usb_audio_tone(image, check):
     """**A USB speaker played** - `docs/usbaudio.md` U2.
 
@@ -7621,7 +7648,7 @@ def memory(image, check):
           "range is being counted and not adopted: %r" % said)
 
 
-PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'audio_restart', 'audio_clock', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_hub', 'usb_keyboard', 'keys_ps2', 'keys_latam', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
+PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'audio_restart', 'audio_clock', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_hub', 'usb_keyboard', 'keys_ps2', 'keys_latam', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_held', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
     'memory', 'memory_home', 'restart', 'notifications', 'settings_text', 'identity', 'firmware', 'machine_report', 'pointer', 'power_button', 'battery']
 
 
@@ -7745,6 +7772,9 @@ def main():
 
     if 'usb_audio' in wanted:
         usb_audio(image, check)
+    if 'usb_audio_held' in wanted:
+        usb_audio_held(image, check)
+
     if 'usb_audio_tone' in wanted:
         usb_audio_tone(image, check)
     if 'usb_audio_play' in wanted:

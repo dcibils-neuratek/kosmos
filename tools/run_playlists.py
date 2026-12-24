@@ -128,12 +128,12 @@ def hands(R, guest, place, check, shots):
     return hand
 
 
-def on_music(name, make, count, act, about, start="wm music", wav=None):
+def on_music(name, make, count, act, about, start="wm music", wav=None, extra=()):
     """Runs `act(guest, hand, check)` on Music, opened over the `count` songs
     `make(folder)` gives, with the image, the applications and `--shots` from
-    the command line; `start` is what is typed at the prompt, and `wav` a file
-    in the folder for what the sound card plays. Returns the exit
-    code, and says `about` when it passed."""
+    the command line; `start` is what is typed at the prompt, `wav` a file in
+    the folder for what the sound card plays, and `extra` more of QEMU's
+    arguments. Returns the exit code, and says `about` when it passed."""
     image = sys.argv[1]
     shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
     work = scratch.directory(name)
@@ -152,7 +152,7 @@ def on_music(name, make, count, act, about, start="wm music", wav=None):
     sound = "wav,id=snd0,path=" + os.path.join(work, wav) if wav else "none,id=snd0"
 
     R.extra_args(image, ["-audiodev", sound, "-device", "ich9-intel-hda",
-                         "-device", "hda-output,audiodev=snd0"])
+                         "-device", "hda-output,audiodev=snd0", *extra])
     guest = R.Guest(image, 180)
     guest.wav = os.path.join(work, wav) if wav else None
 
@@ -165,13 +165,16 @@ def on_music(name, make, count, act, about, start="wm music", wav=None):
         if place is None:
             raise R.Failure("Music's window never opened")
 
-        guest.wait_for_line("music: library %d songs" % count, "Music to read its library", mark)
+        guest.wait_for_line("music: library %d song" % count, "Music to read its library", mark)
         time.sleep(1)
         act(guest, hands(R, guest, place, check, shots), check)
         check(not re.search(r"process \d+ \(music\) ended", guest.seen[mark:]), "Music stopped")
     except R.Failure as e:
         fails.append(str(e))
     finally:
+        if fails:
+            P.say_starved(guest)
+
         if shots:
             with open(os.path.join(shots, "guest.log"), "w") as f:
                 f.write(guest.seen)
@@ -314,6 +317,9 @@ def main():
     except R.Failure as e:
         fails.append(str(e))
     finally:
+        if fails:
+            P.say_starved(guest)
+
         if shots:
             with open(os.path.join(shots, "guest.log"), "w") as f:
                 f.write(guest.seen)

@@ -714,6 +714,8 @@ local function place_now(w)
 
   spots.bar = { x = bx + 44, y = ty + 12, w = bw - 88, h = 8 }
   spots.vol = { x = w - TOOLS_W - 130, y = ty + 12, w = 100, h = 8 }
+  -- The speaker's name: `inside` reaches six pixels above and below.
+  spots.out = { x = spots.vol.x - 60, y = 45, w = 160, h = 2 }
   local pill = gfx.measure("Up Next", "ui") + 18
 
   local small = gfx.measure("Mini", "ui") + 18
@@ -903,9 +905,15 @@ function nowv:draw(g)
   local out = q and device_name or "No sound output"
 
   if out ~= "" then
-    local d = ui.fitted(out, v.w + 60, "ui")
+    local d = ui.fitted(out, v.w + 44, "ui")
+    local right = v.x + v.w
 
-    g:text(v.x + v.w - gfx.measure(d, "ui"), v.y - 26, d, theme.text_dim, nil, "ui")
+    if #nowv.devices > 0 then
+      g:triangle(right - 9, v.y - 20, right, v.y - 20, right - 4.5, v.y - 15, theme.text_dim)
+      right = right - 14
+    end
+
+    g:text(right - gfx.measure(d, "ui"), v.y - 26, d, theme.text_dim, nil, "ui")
   end
 
   -- The spectrum, as heard: in the strip, or here as the frame it was
@@ -945,11 +953,37 @@ local function volume_to(x)
   if q then q:volume(level) end
 end
 
+-- The outputs as the audio server has just said them.
+nowv.devices = {}
+
+function nowv.hear_devices(list)
+  local d = audio.playing(list)
+
+  nowv.devices = list or {}
+  device_name = d and d.name .. (d.kind == "usb" and " \u{00b7} USB" or "") or ""
+  print(("music: output %s, %d there"):format(device_name, #nowv.devices))
+  if win then win.dirty = true end
+end
+
+-- The menu's rows that choose where the sound goes.
+function nowv.output_rows()
+  return audio.output_rows(nowv.devices, nowv.hear_devices)
+end
+
 -- What a press on the band does, and the dots' Playback rows with it.
 function band_act(name, mode)
   if name == "queue" then return show_queue(not queue_shown) end
   if name == "mini" then return win:fold(true) end
   if name == "eq" then return nowv.show_eq(nowv.panel.hidden) end
+
+  if name == "out" then
+    if #nowv.devices > 0 then
+      win:open_menu(win.origin_x + nowv.x + spots.out.x, win.origin_y + nowv.y + 34,
+                    nowv.output_rows(), true)
+    end
+    return
+  end
+
   if not q then return end
 
   if name == "play" then
@@ -2912,6 +2946,7 @@ dots = ui.dots(function()
       { "off", "Off" }, { "song", "By Song" }, { "album", "By Album" } }) },
     { text = "Crossfade", submenu = nowv.setting_menu("fade", "crossfade", {
       { 0, "Off" }, { 2, "2 Seconds" }, { 4, "4 Seconds" }, { 8, "8 Seconds" }, { 12, "12 Seconds" } }) },
+    { text = "Output", submenu = nowv.output_rows(), disabled = #nowv.devices == 0 },
     { heading = true, text = "View" },
   }
 
@@ -3044,7 +3079,6 @@ local function spectrum_line()
   return ("music: spectrum loudest band %d (%.0f Hz) at %.1f dB, L %.1f R %.1f dB"):format(
     at, 10 ^ ((12 + at) / 10), most, spectrum.reading.rms_l or -96, spectrum.reading.rms_r or -96)
 end
-local asked_device = 0
 local painted = 0
 local first_pass = true
 
@@ -3131,19 +3165,6 @@ function win:on_frame()
       end
     end
 
-    -- Every few seconds: which device plays.
-    if t - asked_device > hz * 3 then
-      asked_device = t
-
-      local devices = audio.devices()
-
-      for _, d in ipairs(devices or {}) do
-        if d.playing then
-          device_name = d.name .. (d.kind == "usb" and " \u{00b7} USB" or "")
-        end
-      end
-    end
-
     -- The spectrum read every pass - a load from the ring, no message -
     -- and painted while it moves; the bar and the time ten times a second.
     local live = ui.spectrum.feed(spectrum, q)
@@ -3152,6 +3173,15 @@ function win:on_frame()
     if live and t - spectrum_said > hz * 2 then
       spectrum_said = t
       print(spectrum_line())
+
+      -- A machine stopped for longer than the device holds is heard as a gap.
+      local off = nowv.held_off and nowv.held_off() or 0
+
+      if off > audio.device_holds() then
+        print(("music: the machine was held off %.1f ms"):format(off))
+      end
+
+      nowv.held_off = audio.held_off_since()
     end
 
     if moving then
@@ -3271,6 +3301,19 @@ relayout()
 win:focus_on(main)
 
 if audio.format().period == 0 then print("music: this machine has no sound device") end
+
+-- The outputs, now and whenever the audio server says they changed.
+do
+  local function hear() nowv.hear_devices(audio.devices()) end
+  local code, door = win:watch_code(hear)
+
+  if code then
+    if not audio.watch(code, door) then win:drop_code(code) end
+    pcall(sys.release, door)
+  end
+
+  hear()
+end
 
 win:run()
 

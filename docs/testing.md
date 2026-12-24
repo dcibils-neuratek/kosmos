@@ -52236,3 +52236,36 @@ is read whenever the server sends more of it. The sheet now keeps the channel
 by its name, also while the list is short or empty. The suite chooses a row,
 presses Ask Again and then Join: the old sheet fails that, the new one passed
 three times of three (52 checks).
+
+## 18.1302 The USB speaker that stopped, and Music's output chooser (24 December 2026)
+
+The hang of 18.1019, seen three times in November, and the beeps that stopped
+in 18.1300 are one fault, and only under QEMU. The driver gave each
+millisecond of sound a Frame ID there, as the camera needs. QEMU reads one
+more than 32 ms late as the next with that number, 2.048 s away. The TD
+queued while it waited was then numbered ahead of those behind it, so the
+next was late too: 16 ms of sound every two seconds, for ever. The driver's
+line, with the frame counter added to it, showed the stall at the same
+place in the counter each time. The speaker now asks for Start ASAP, as it
+always has on real controllers, and QEMU then goes on from the present.
+
+`usb_audio_held` (in `x86-usb-3`) stops the whole machine for 120 ms five
+times while the ten beeps play. The old driver never finishes them; the new
+one does. The other eight sound parts pass: 77 checks.
+
+`x86-outputs` (8 checks) plays a song on a USB speaker, moves it to the
+machine's own sound from the name in Music's band and back from the dots,
+and measures both recordings each time.
+
+`make test` over both: 212 suites, six failed. Two were the change's own
+scripts. `x86-film`, `x86-film-load`, `x86-crossfade` and `x86-evenvolume` had
+gaps in their recordings. `x86-evenvolume` then passed twelve times of twelve,
+four at once, with no silence after a change of setting, and pausing its
+machine for 150 ms made its levels wrong in the same way. So Music now says
+when its machine was held off for longer than the sound device holds, and a
+Music suite that failed prints `STARVED:` with that measure. The gate runs
+such a suite once more alone, and the second run decides; a failure without
+the measure stays one.
+
+With that, the 14 suites the last changes reach pass (193 s), the six among
+them or passed on their own since; the other suites passed in the first run.

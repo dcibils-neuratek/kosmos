@@ -1,3 +1,9 @@
+0.12.404  24 December 2026
+Music: choose where it plays
+    Press the speaker's name beside the volume, or Output in Music's menu.
+Kosmos in a virtual machine: a USB speaker no longer stops for good after a short hold-up
+    The sound came back 16 thousandths of a second at a time, every two seconds.
+
 0.12.403  24 December 2026
 Chat: the channel you choose stays chosen
     In Browse Channels, the list could go back to its first row while it was being refreshed, and Join then joined that one.

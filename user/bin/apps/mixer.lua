@@ -365,7 +365,6 @@ end
 --
 local dots = ui.dots(function()
   local quiet = (fmt.period == 0) or nil
-  local now = playing_device()
   local items = {
     { heading = true, text = "Sound" },
     { text = "Test Tone", line = "sound", disabled = quiet, on_choose = test_tone },
@@ -376,17 +375,12 @@ local dots = ui.dots(function()
   if #devices > 0 then
     items[#items + 1] = { heading = true, text = "Output" }
 
-    for _, d in ipairs(devices) do
-      items[#items + 1] = {
-        text = d.name, mark = (now ~= nil and now.name == d.name),
-        on_choose = function()
-          local list, said = audio.choose(d.name)
-
-          if list then devices, chosen = list, said end
-          print(("mixer: chose %s; playing on %s"):format(d.name,
-                (playing_device() or {}).name or "nothing"))
-        end,
-      }
+    for _, row in ipairs(audio.output_rows(devices, function(list, said, name)
+      devices, chosen = list, said
+      print(("mixer: chose %s; playing on %s"):format(name,
+            (playing_device() or {}).name or "nothing"))
+    end)) do
+      items[#items + 1] = row
     end
   end
 
