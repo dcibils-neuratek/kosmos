@@ -91,6 +91,7 @@ local BAND = 34                 -- the line under the header while covers are fo
 local MUSIC = "/Home/Music"
 local roots = { MUSIC }
 local given                      -- a song to start with, its album next
+local problems = {}              -- what was asked for and is not there: { path, why }
 
 for _, word in ipairs(files.words(args or "")) do
   if word:sub(1, 1) == "/" then
@@ -111,6 +112,7 @@ for _, word in ipairs(files.words(args or "")) do
       if not inside then roots[#roots + 1] = folder end
     else
       print("music: there is nothing at " .. word)
+      problems[#problems + 1] = { path = word, why = "there is nothing there" }
     end
   end
 end
@@ -606,10 +608,19 @@ function side_ground:draw(g)
                or ("%s \u{00b7} %s \u{00b7} %.1f GB"):format(count(n, "song"),
                                                          length_words(total), bytes / 1e9)
 
+  self.unread = not refreshing and said == "" and (#problems > 0 or next(lib.unread) ~= nil)
+  if self.unread then foot = "Couldn't read everything\u{2026}" end
+
   g:fill(0, self.h - FOOT, self.w, 1, theme.line_soft)
   g:text(L.head_in, self.h - FOOT + (FOOT - gfx.height("ui")) // 2,
          ui.fitted(said ~= "" and said or foot, self.w - 2 * L.head_in, "ui"),
-         theme.text_dim, nil, "ui")
+         self.unread and theme.accent or theme.text_dim, nil, "ui")
+end
+
+-- What could not be read is listed by a press on the foot that says so.
+function side_ground:mouse(action, _, y)
+  if action == "press" and self.unread and y >= self.h - FOOT then self.on_unread() end
+  return true
 end
 
 local side
@@ -2930,6 +2941,41 @@ local function show_ask(ask)
   print(("music: which one is %s? %d candidates"):format(ask.what, #ask.candidates))
 end
 
+-- What could not be read, each with why.
+function nowv.show_problems()
+  local s = ui.sheet{ title = "Couldn't read everything", w = 520 }
+  local list = table.move(problems, 1, #problems, 1, {})
+
+  for _, p in ipairs(lib:problems()) do list[#list + 1] = p end
+
+  s:top(52)
+  for i = 1, math.min(#list, 6) do
+    s:text(list[i].path, "text")
+    s:text((list[i].why:gsub("^%l", string.upper):gsub("%.?$", ".", 1)))
+  end
+  if #list > 6 then s:text(("And %d more."):format(#list - 6)) end
+
+  local function close()
+    sheet = nil
+    s:close()
+    win.dirty = true
+  end
+
+  s:foot{ { "Try Again", function()
+              close()
+              for i = #problems, 1, -1 do
+                if fs.getattr(problems[i].path) then table.remove(problems, i) end
+              end
+              nowv.refresh()
+            end },
+          { "Close", close, true } }
+  sheet = { view = s, close = close }
+  win:add(s)
+  print(("music: couldn't read %s: %s"):format(list[1].path, list[1].why))
+end
+
+side_ground.on_unread = nowv.show_problems
+
 --
 -- **The dots** (`hig.md` 4): every command Music has - the band's, the
 -- sidebar's three views, Control L and Control F - in groups, Shortcuts at
@@ -3053,6 +3099,8 @@ local function start_refresh(folders)
   refreshing = true
   began_refresh = sys.ticks()
 end
+
+nowv.refresh = start_refresh
 
 -- Once the library has the song asked for, its album plays from it.
 local function play_given()

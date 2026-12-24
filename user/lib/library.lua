@@ -478,6 +478,7 @@ function library.open(o)
     covers_dir = o.covers or library.COVERS,
     fetched = {},          -- a found cover in `covers_dir`, by its key
     walked = {},           -- every folder the last refresh listed
+    unread = {},           -- those that could not be: folder -> why
     dirty = true,          -- albums and artists to be grouped again
   }, Library)
 
@@ -518,6 +519,12 @@ function Library:start(folders)
   for f in pairs(self.walked) do
     for _, top in ipairs(list) do
       if f == top or under(f, top) then self.walked[f] = nil end
+    end
+  end
+
+  for f in pairs(self.unread) do
+    for _, top in ipairs(list) do
+      if f == top or under(f, top) then self.unread[f] = nil end
     end
   end
 
@@ -601,11 +608,18 @@ end
 -- One folder listed: its songs queued, the folders in it queued after.
 function Library:list_folder(folder)
   local pass = self.pass
-  local entries = files.entries(folder)
+  local entries, why = files.entries(folder)
 
   pass.counts.folders = pass.counts.folders + 1
+  self.unread[folder] = nil
 
-  if not entries then return end
+  if not entries then
+    -- One that is there and cannot be listed keeps its songs.
+    if fs.getattr(folder) then
+      self.unread[folder] = tostring(why or "the disk did not say why")
+    end
+    return
+  end
 
   self.walked[folder] = true
   self.covers[folder] = nil
@@ -737,12 +751,21 @@ function Library:step(budget)
   return false, pass.counts
 end
 
+-- Whether `path` is under a folder that could not be read.
+function Library:hidden_away(path)
+  for folder in pairs(self.unread) do
+    if under(path, folder) then return true end
+  end
+
+  return false
+end
+
 -- The songs under the folders walked and not found there, let go.
 function Library:finish()
   local pass = self.pass
 
   for path in pairs(self.by_path) do
-    if not pass.seen[path] then
+    if not pass.seen[path] and not self:hidden_away(path) then
       for _, top in ipairs(pass.tops) do
         if path == top or under(path, top) then
           self.by_path[path] = nil
@@ -779,6 +802,16 @@ function Library:folders()
   for f in pairs(self.walked) do out[#out + 1] = f end
 
   table.sort(out)
+  return out
+end
+
+-- The folders the last refresh could not read, sorted: { path =, why = }.
+function Library:problems()
+  local out = {}
+
+  for path, why in pairs(self.unread) do out[#out + 1] = { path = path, why = why } end
+
+  table.sort(out, function(a, b) return a.path < b.path end)
   return out
 end
 

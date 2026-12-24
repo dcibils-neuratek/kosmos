@@ -299,10 +299,17 @@ def main():
 
         # Opened again, it is there; then thrown away, and its songs stay.
         mark = len(guest.seen)
-        guest.type("wm music")
+        guest.type("wm music:/Home/nowhere/song.mp3")
         hand.place = P.window_of(guest, mark)
         guest.wait_for_line("music: library 3 songs", "Music to open again", mark)
         time.sleep(1)
+
+        # The path that is not there: the sidebar's foot opens its reason.
+        shot("7-foot")
+        step("music: couldn't read /Home/nowhere/song.mp3: there is nothing there",
+             lambda: click(60, hand.place[3] - P.NOW_H - 15), "what could not be read")
+        shot("7-unread")
+        keys("\x1b")
         at = len(guest.seen)
         click(60, LISTS + 17, "right")
         step("music: playlist Monday in the Trash", lambda: first_menu(2, at),

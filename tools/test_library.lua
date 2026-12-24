@@ -156,7 +156,10 @@ end
 
 fs = {}
 
+local broken = {}                -- folders the disk will not list: why
+
 function fs.list(dir)
+  if broken[dir] then return nil, broken[dir] end
   if not (tree[dir] and tree[dir].dir) then return nil, "no such folder: " .. dir end
 
   local out = {}
@@ -507,6 +510,22 @@ c = lib:refresh()
 
 check(reads == 0 and c.read == 0 and c.kept == SONGS,
       "the same library refreshed reads nothing: " .. reads)
+
+-- A folder that is there and cannot be read keeps its songs and says why;
+-- readable again, it says nothing. One that is gone is no problem to tell.
+broken[M .. "/Hits"] = "the server is not answering"
+c = lib:refresh()
+
+local p = lib:problems()
+
+check(c.removed == 0 and lib:song(M .. "/Hits/01.mp3") ~= nil, "an unreadable folder keeps its songs")
+check(#p == 1 and p[1].path == M .. "/Hits" and p[1].why == "the server is not answering",
+      "and is named with its reason")
+broken = {}
+c = lib:refresh()
+check(#lib:problems() == 0 and c.removed == 0, "readable again, it is no problem")
+lib:refresh(nil, { "/Home/Nowhere" })
+check(#lib:problems() == 0, "a folder that is gone is not one that cannot be read")
 
 -- What the person did, before a new process looks.
 lib:played(M .. "/Ana Sol/Mar/02 Night Fever.mp3", T0 - 3 * DAY)

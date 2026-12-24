@@ -52330,3 +52330,15 @@ Controls: the volume lowered and the noise at 44.1 kHz must not be found in the
 recording, and the badge must say why; a period of silence at the join must be
 found. Not covered: another program's sound mixed in, which only
 `test_signalpath.lua` holds, and a real speaker at 96/24.
+
+## 18.1306 A folder Music cannot read (24 December 2026)
+
+A folder that is there and cannot be listed used to lose its songs from the
+library without a word, as though they had been deleted. The Library kit now
+keeps them and remembers the reason (`Library:problems`); a folder that is gone
+is still let go. Music's foot says "Couldn't read everything…", for that and
+for a path it was opened with that is not there, and a press lists each one with
+its reason and Try Again. `test_library.lua` refuses one folder's listing, then
+allows it again; `x86-playlists` opens Music on a path that is not there and
+reads the reason. An unreadable folder has not been tried in the running system,
+where no test can make one yet.

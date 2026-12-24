@@ -30,7 +30,7 @@ and a keyboard's unused HID interfaces read.
   still disconnects; then Music, for R1-13.
 
 **24 December: Music's playlists, Up Next, column browser and mini player**
-(0.12.394 to 0.12.406, `testing.md` 18.1292 to 18.1305): playlists made, filled, ordered,
+(0.12.394 to 0.12.407, `testing.md` 18.1292 to 18.1306): playlists made, filled, ordered,
 renamed and thrown away, ratings by the stars, a panel of what plays next,
 Genre, Artist and Album over the songs, smart playlists made and edited, the
 window folded to a mini player, what plays in the Deskbar, the
