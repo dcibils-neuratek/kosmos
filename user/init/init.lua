@@ -1597,6 +1597,9 @@ local function new_namespace()
         -- line's words, nil when none (`docs/clipboard.md` C2).
         copies = (trim(copies) ~= "") and trim(copies) or nil,
         pastes = (trim(pastes) ~= "") and trim(pastes) or nil,
+        -- The places inside it the launcher pad finds, a line each
+        -- (`launchplaces.lua`), nil when it declares none.
+        places = (not launcher and length > 0) and reply:sub(BIN_DATA, BIN_DATA + length - 1) or nil,
         type = launcher and "launcher" or nil,
         program = launcher and ("/Kosmos/Apps/" .. starts) or nil,
         args = launcher and (page or "") or nil,

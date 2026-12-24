@@ -5,6 +5,9 @@
 -- kosmos: icon mail
 -- kosmos: name Mail Settings
 -- kosmos: section none
+-- kosmos: place accounts | Mail accounts | email
+-- kosmos: place signatures | Signatures | email
+-- kosmos: place composing | Composing | email
 -- Mail's settings, a window of Mail's own (`docs/mailrework.md` D5).
 --
 --   wm mailsettings                   open on Accounts

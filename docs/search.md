@@ -428,7 +428,8 @@ Each ends with a permanent test, and each suite names its subjects in
   left out leaves the answers in `x86-search`; Mail's suite finds a
   message in another mailbox by a word in its text.
 
-- **Q8 - Places inside applications** (wanted 16 December 2026, after the
+- **Q8 - Places inside applications** - **built in 0.12.393** (`testing.md`
+  18.1291) (wanted 16 December 2026, after the
   Surface Go). An application declares its pages and commands with the
   words that find them - Preferences' Wallpaper page with `wallpaper`,
   `background`, `screen`, `desktop` - read by the launcher pad as it reads
@@ -492,8 +493,10 @@ applications*, which answers as it is typed into. Diego, 24 December 2026:
 - **P3. The door is the one each application has.** A page is a word on the
   command line (`wm preferences:wallpaper`), which Preferences, Network,
   Servers, System Monitor and Mail Settings already take; a command is the
-  menu item pressed by its name, as Automations does it. What an
-  application already running does with the word is checked for each.
+  menu item pressed by its name, as Automations does it. A window already
+  open is raised and turned to the page: `launch` with `show = true` sends
+  it an `open` event with the same words, and the kit answers it for every
+  application with a sidebar.
 - **P4. Return takes the best match in any group**, so `lock` opens the
   Lock page. An application wins a tie.
 

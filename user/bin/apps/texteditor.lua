@@ -7,6 +7,7 @@
 -- kosmos: section Work
 -- kosmos: about Documents in plain text or Markdown
 -- kosmos: opens txt md conf log
+-- kosmos: words notes write
 --
 -- **Text Editor**: documents, in plain text or Markdown (`roadmap.md` 6zs,
 -- drawn first as `docs/texteditor.html`).

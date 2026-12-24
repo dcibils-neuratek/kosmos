@@ -187,26 +187,167 @@ function grid.aim(from_x, from_y, x, y)
   return "now"
 end
 
-function grid.filter(items, typed, category)
-  local want = tostring(typed or ""):lower()
-  local starts, contains = {}, {}
+-- The applications of one section, or every one for All.
+function grid.filter(items, category)
   local only = (category and category ~= grid.ALL) and category or nil
+  local out = {}
 
   for _, item in ipairs(items or {}) do
-    local name = grid.title(item):lower()
+    if not only or item.section == only then out[#out + 1] = item end
+  end
 
-    if only and item.section ~= only then
-      -- Another folder's.
-    elseif want == "" or name:sub(1, #want) == want then
-      starts[#starts + 1] = item
-    elseif name:find(want, 1, true) then
-      contains[#contains + 1] = item
+  return out
+end
+
+--
+-- **How well a name answers what was typed**: 0 when it starts with it, 1
+-- when one of its words does, 2 when it is inside the name, 3 when one of
+-- `words` starts with it - which is returned too - and nil when none does.
+-- Case is ignored, and so are hyphens: `wifi` is Wi-Fi.
+--
+local function folded(s) return (tostring(s or ""):lower():gsub("%-", "")) end
+
+function grid.rank(name, words, typed)
+  local want, has = folded(typed), folded(name)
+  local at = has:find(want, 1, true)
+
+  if at == 1 then return 0 end
+
+  while at do
+    if has:sub(at - 1, at - 1):match("[%s%p]") then return 1 end
+
+    at = has:find(want, at + 1, true)
+  end
+
+  if has:find(want, 1, true) then return 2 end
+
+  for word in tostring(words or ""):gmatch("%S+") do
+    if folded(word):sub(1, #want) == want then return 3, word end
+  end
+
+  return nil
+end
+
+--
+-- **What a search shows** (`docs/search.html`, Q8): the applications, then
+-- the places inside them, then the commands, each group by rank and as it
+-- was listed within one. Returns the found, each `{ kind, item, rank,
+-- word }`, and which of them is the best: the lowest rank, the first of
+-- those.
+--
+function grid.search(apps, places, typed)
+  local found, best = {}, nil
+
+  local function add(kind, list)
+    local from = {}
+
+    for i, item in ipairs(list) do
+      local rank, word = grid.rank(kind == "app" and grid.title(item) or item.name, item.words, typed)
+
+      if rank then from[#from + 1] = { kind = kind, item = item, rank = rank, word = word, at = i } end
+    end
+
+    table.sort(from, function(a, b)
+      if a.rank ~= b.rank then return a.rank < b.rank end
+
+      return a.at < b.at
+    end)
+
+    for _, f in ipairs(from) do
+      found[#found + 1] = f
+      if not best or f.rank < found[best].rank then best = #found end
     end
   end
 
-  for _, item in ipairs(contains) do starts[#starts + 1] = item end
+  local of = { place = {}, command = {} }
 
-  return starts
+  for _, p in ipairs(places or {}) do table.insert(of[p.kind], p) end
+
+  add("app", apps or {})
+  add("place", of.place)
+  add("command", of.command)
+
+  return found, best
+end
+
+--
+-- **Where each of them is**, across the whole panel: a heading over each
+-- group, the applications in tiles, the rest a row each. Sets `x, y, w, h`
+-- on every found, from the top of the list, and returns the headings,
+-- `{ text, y }`, and the height of it all.
+--
+grid.FOUND_TOP  = grid.PAD + grid.SEARCH_H + 10   -- under the search
+grid.FOUND_COLS = 6
+grid.FOUND_HEAD = 32
+grid.FOUND_ROW  = 52
+grid.HEADINGS   = { app = "Applications", place = "Settings", command = "Commands" }
+
+function grid.lay_found(found, w)
+  local heads, y, kind, col = {}, 0, nil, 0
+  local left = grid.PAD - 4
+  local wide = w - 2 * left
+  local cell = wide // grid.FOUND_COLS
+
+  for _, f in ipairs(found) do
+    if f.kind ~= kind then
+      if kind == "app" then y = y + grid.CELL_H end
+
+      kind, col = f.kind, 0
+      heads[#heads + 1] = { text = grid.HEADINGS[kind], y = y }
+      y = y + grid.FOUND_HEAD
+    end
+
+    if kind == "app" then
+      if col == grid.FOUND_COLS then
+        col, y = 0, y + grid.CELL_H
+      end
+
+      f.x, f.y, f.w, f.h = left + col * cell, y, cell, grid.CELL_H
+      col = col + 1
+    else
+      f.x, f.y, f.w, f.h = left, y, wide, grid.FOUND_ROW
+      y = y + grid.FOUND_ROW
+    end
+  end
+
+  if kind == "app" then y = y + grid.CELL_H end
+
+  return heads, y
+end
+
+-- Which of the found is at `x, y`, measured as `lay_found` does, or nil.
+function grid.found_at(found, x, y)
+  for i, f in ipairs(found) do
+    if x >= f.x and x < f.x + f.w and y >= f.y and y < f.y + f.h then return i end
+  end
+end
+
+-- Where an arrow goes from `sel`: along a row of tiles, or to the nearest
+-- one in the next row down or up.
+function grid.found_move(found, sel, key)
+  local from = found[sel]
+
+  if not from then return found[1] and 1 or nil end
+
+  if key == "left" or key == "right" then
+    local to = sel + (key == "right" and 1 or -1)
+
+    return (found[to] and found[to].y == from.y) and to or sel
+  end
+
+  local down, best = key == "down", nil
+
+  for i, f in ipairs(found) do
+    if (down and f.y > from.y) or (not down and f.y < from.y) then
+      local b = best and found[best]
+      local nearer = b and math.abs(f.y - from.y) - math.abs(b.y - from.y)
+      local across = b and math.abs(f.x - from.x) < math.abs(b.x - from.x)
+
+      if not b or nearer < 0 or (nearer == 0 and across) then best = i end
+    end
+  end
+
+  return best or sel
 end
 
 -- How wide a column is, and how many rows a panel `h` tall shows.

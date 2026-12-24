@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-24, at 0.12.392.
+Last updated: 2026-12-24, at 0.12.393.
 
 ---
 
@@ -27,8 +27,11 @@ and a keyboard's unused HID interfaces read.
   unread interface 2), a USB 3 dock, and network boot, which that firmware
   did not ask for with the T14's adapter.
 - **Next**: Diego's word on 0.12.392 on the Surface, and a log if the cover
-  still disconnects; then the launcher finding places inside applications
-  (`search.md` Q8, drawn first); then Music, for R1-13.
+  still disconnects; then Music, for R1-13.
+
+**24 December: the launcher finds places inside applications** (0.12.393,
+`search.md` Q8, `testing.md` 18.1291) - pages, single settings and
+commands, an open window turned to the page asked for.
 - **No driver there**: Wi-Fi (QCA6174), the touchscreen, the camera.
 
 **13 December 2026: Android on Kosmos, A8 built** (`testing.md`

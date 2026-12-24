@@ -1,3 +1,7 @@
+0.12.393  24 December 2026
+The launcher: settings and commands, found by typing
+    Typing in the launcher now finds pages, single settings and commands as well as applications. Type wallpaper to open that page of Preferences, scale to go straight to the setting, or lock, VPN and Empty Trash, and press Return.
+
 0.12.392  16 December 2026
 Preferences: 125% and 175% scale
     Choosing 125% in Preferences now makes everything larger; before, the desktop refused it and nothing changed. 175% is offered too.

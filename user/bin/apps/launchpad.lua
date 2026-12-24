@@ -215,20 +215,77 @@ local function grid_mode(ax, ay, edge)
   -- the panel.
   local mix = theme.mix
 
-  local function search(text)
-    typed = text
+  --
+  -- **What a search finds** (`docs/search.html`): the applications, and the
+  -- places inside them (`launchplaces.lua`), read once, at the first letter.
+  -- `found` is laid out by `launchgrid`, and nil while nothing is typed.
+  --
+  local found, heads, found_h, scroll = nil, {}, 0, 0
+  local all_places
 
-    -- Recently used keeps the order things were started in, and searches
-    -- inside itself as a section does.
-    if category == grid.RECENT then
-      list = grid.filter(recently, typed, nil)
-    else
-      list = grid.filter(apps, typed, category)
+  local function read_places()
+    local launchplaces = use("/Kosmos/Libraries/launchplaces.lua")
+    local words, began = {}, sys.ticks()
+
+    all_places = launchplaces.of_settings(use("/Kosmos/Libraries/settings.lua"), true)
+
+    for _, file in ipairs(fs.list("/Kosmos/Apps") or {}) do
+      local program = "/Kosmos/Apps/" .. file
+      local attrs = fs.getattr(program)
+
+      if attrs and attrs.places then
+        local own, found_by = launchplaces.declared(attrs.places,
+          { title = attrs.title or file, icon = attrs.icon or "app", program = program })
+
+        words[program] = found_by
+        for _, p in ipairs(own) do all_places[#all_places + 1] = p end
+      end
     end
 
-    sel = (#list > 0) and 1 or nil
-    top = 0
+    for _, p in ipairs(launchplaces.of_system()) do all_places[#all_places + 1] = p end
+    for _, item in ipairs(apps) do item.words = words[item.program] end
+
+    print(("launchpad: %d places read in %d ms"):format(#all_places,
+          (sys.ticks() - began) * 1000 // ((fs.read("/Devices/cpu") or {}).counter_hz or 62500000)))
+  end
+
+  -- How much of the found shows, between the search and the power row.
+  local function found_room() return ph - grid.FOUND_TOP - grid.FOOT_H end
+
+  local function show_chosen()
+    local f = found and sel and found[sel]
+
+    if not f then return end
+
+    -- The first of a group brings its heading with it.
+    local first = not found[sel - 1] or found[sel - 1].kind ~= f.kind
+    local from = f.y - (first and grid.FOUND_HEAD or 0)
+
+    if from < scroll then scroll = from end
+    if f.y + f.h > scroll + found_room() then scroll = f.y + f.h - found_room() end
+  end
+
+  local function search(text)
+    typed, top, scroll = text, 0, 0
     win.dirty = true
+
+    if typed == "" then
+      found = nil
+      list = (category == grid.RECENT) and recently or grid.filter(apps, category)
+      sel = (#list > 0) and 1 or nil
+      return
+    end
+
+    if not all_places then read_places() end
+
+    found, sel = grid.search(apps, all_places, typed)
+    heads, found_h = grid.lay_found(found, pw)
+    show_chosen()
+
+    local f = found[sel]
+
+    print(("launchpad: %q finds %d, the best %s"):format(typed, #found,
+          f and (f.kind .. " " .. (f.kind == "app" and grid.title(f.item) or f.item.name)) or "nothing"))
   end
 
   -- A section chosen, by resting on it, a press or the arrows: the grid that folder's alone,
@@ -248,12 +305,44 @@ local function grid_mode(ax, ay, edge)
     win:close()
   end
 
+  -- Opens what was found: an application, a place inside one, or a command.
+  local function open_found(f)
+    if not f then return end
+    if f.kind == "app" then return open(f.item) end
+
+    local p = f.item
+
+    print(("launchpad: %s %s, %s"):format(f.kind, p.name, p.args or ""))
+
+    if p.message then
+      win:close()
+      fs.send("/Running/wm", p.message)
+    elseif p.press then
+      -- Its window, opened when it has none, and that row of its menu
+      -- pressed by name, as an automation presses it.
+      local auto = use("/Kosmos/Libraries/automate.lua")
+
+      win:close()
+      fs.send("/Running/wm", { type = "launch", program = p.program, front = true })
+
+      local pressed, why = auto.press_in(p.where, "menu/" .. p.press, 20)
+
+      print(("launchpad: pressed %s: %s"):format(p.press, pressed and "yes" or tostring(why)))
+    else
+      fs.send("/Running/wm", { type = "launch", program = p.program, args = p.args,
+                               show = true, wait = false })
+      win:close()
+    end
+  end
+
   -- Two points larger than they were drawn first (Diego, 3 October: "the
   -- fonts for the app new drawer is too small, lets increase the size by
   -- 2pts"): the names and the heading, the pills, and the search, which is
   -- the look's own size and two more.
   local SMALL = 16                -- 14 until 7 October: Diego, "increase the font size by 2pts"
   local small = ui.sized("ui", SMALL)
+  local bold = ui.sized("ui", SMALL, "bold")
+  local FOUND_MARK = 0xfff2c94c     -- behind the letters typed, in a name found
   local ROW = 17
   local row_face = ui.sized("ui", ROW)
   local SEARCH = (theme.fonts and theme.fonts.ui and tonumber(theme.fonts.ui.px or theme.fonts.ui.size) or 18) + 4
@@ -333,6 +422,81 @@ local function grid_mode(ax, ay, edge)
     win:close()
   end
 
+  -- What is behind the chosen one: a lighter panel, or on a light panel the
+  -- accent's tint, since white over near-white is no change.
+  local function chosen_colour(face)
+    local r, g, b = (face >> 16) & 0xff, (face >> 8) & 0xff, face & 0xff
+
+    if 0.2126 * r + 0.7152 * g + 0.0722 * b > 150 then return mix(face, theme.accent, 230) end
+
+    return mix(face, 0xffffffff, 78)
+  end
+
+  -- A name with the letters typed marked behind it.
+  local function draw_name(g, x, y, name, font, size, behind)
+    local at = typed ~= "" and name:lower():find(typed:lower(), 1, true)
+
+    if at then
+      local before = gfx.measure(name:sub(1, at - 1), font)
+      local wide = gfx.measure(name:sub(at, at + #typed - 1), font)
+
+      g:fill_round(x + before - 1, y - 1, wide + 2, gfx.height(font) + 2, mix(behind, FOUND_MARK, 550), 3)
+    end
+
+    g:text(x, y, name, theme.text, not at and behind or nil, "ui", size)
+  end
+
+  -- An application's tile in the cell `cx, cy, cw, ch`: its picture on a
+  -- round ground and its name under it. `chosen` is the colour behind it
+  -- when it is the chosen one.
+  local function draw_tile(g, item, cx, cy, cw, ch, chosen, face)
+    local behind = chosen or face
+    local tile = mix(face, 0xffd6e4ff, 102)
+
+    if chosen then g:fill_round(cx + 2, cy, cw - 4, ch - 4, chosen, theme.radius.card) end
+
+    local x0 = cx + (cw - grid.TILE) // 2
+
+    g:fill_round(x0, cy + 6, grid.TILE, grid.TILE, tile, grid.TILE // 2)
+    local ix, iy = x0 + (grid.TILE - grid.ICON) // 2, cy + 6 + (grid.TILE - grid.ICON) // 2
+
+    g:icon(ix, iy, picture(item) .. ".png", grid.ICON,
+           (item.install == "offered" or item.install == "waiting") and ui.OFFERED_FADE or nil)
+
+    -- Offered by the package server, or made for another Kosmos: its
+    -- mark, and what a click brings under the name (`docs/onrequest.html`).
+    if item.install then g:install_mark(ix, iy, grid.ICON, item.install) end
+
+    local under = item.install == "offered" and item.hint
+                  or (item.install == "waiting" or type(item.install) == "number") and item.hint
+                  or item.install == "stale" and "Update" or nil
+
+    -- A name as wide as its cell allows: on two lines, centred, when it
+    -- does not fit on one and nothing else wants the second, and only
+    -- then cut.
+    local ny = cy + 6 + grid.TILE + 6
+    local lines = { grid.title(item) }
+
+    if gfx.measure(lines[1], small) > cw - 8 and not under then
+      lines = two_lines(lines[1], cw - 8)
+    end
+
+    for k, line in ipairs(lines) do
+      local name = ui.fitted(line, cw - 8, small)
+
+      draw_name(g, cx + (cw - gfx.measure(name, small)) // 2, ny + (k - 1) * (SMALL + 1),
+                name, small, SMALL, behind)
+    end
+
+    if under then
+      g:text(cx + (cw - gfx.measure(under, small)) // 2,
+             ny + SMALL + 1, under,
+             (item.install == "offered" or type(item.install) == "number") and (ui.MARK_OFFERED)
+             or theme.text_dim,
+             behind, "ui", SMALL)
+    end
+  end
+
   function view:draw(g)
     local P = grid.PAD
     local face = theme.window
@@ -340,6 +504,7 @@ local function grid_mode(ax, ay, edge)
     -- The ground by name, so the kit answers it with the glass where the
     -- pad is glass (A4b); the colours mixed from `face` below stay solid.
     g:fill(0, 0, self.w, self.h, "window")
+    if found then self:draw_found(g, face) end
 
     -- The search: a pill, the glass, what was typed or what to type, and
     -- the caret where the next letter goes.
@@ -351,12 +516,14 @@ local function grid_mode(ax, ay, edge)
     g:line_icon(sx + 18, sy + (sh_ - 19) // 2, "search", theme.text_dim, 19)
 
     if typed == "" then
-      g:text(tx, ty, "Search applications", theme.text_dim, theme.raised, "ui", SEARCH)
+      g:text(tx, ty, "Search applications and settings", theme.text_dim, theme.raised, "ui", SEARCH)
       g:fill(tx - 2, sy + 14, 2, sh_ - 28, theme.accent)
     else
       g:text(tx, ty, typed, theme.text, theme.raised, "ui", SEARCH)
       g:fill(tx + gfx.measure(typed, search_face) + 1, sy + 14, 2, sh_ - 28, theme.accent)
     end
+
+    if found then return self:draw_foot(g, face, chosen_colour(face)) end
 
     -- The sections: a column of their own, the chosen one lit with the
     -- accent's bar at its edge, and a rule under All. While something is
@@ -391,75 +558,15 @@ local function grid_mode(ax, ay, edge)
       end
     end
 
-    -- How many match, while searching.
-    if typed ~= "" then
-      g:text(grid.GX + 8, grid.HEAD_Y, ("%d of %d"):format(#list, #apps), theme.text_dim, face, "ui", SMALL)
-    end
-
     -- The tiles that show: a round tile, its picture, its name under it -
     -- and the row after the last whole one, cut by the panel's edge, which
     -- says there is more below without anything to say it.
-    local tile, chosen = mix(face, 0xffd6e4ff, 102), mix(face, 0xffffffff, 78)
-
-    -- **On a light panel the chosen cell is the accent's tint** (Diego, 1
-    -- December 2026, of Meadow and Endeavour: "you cant tell now what app
-    -- is being selected"): white over a near-white panel is no change.
-    local fr, fg_, fb = (face >> 16) & 0xff, (face >> 8) & 0xff, face & 0xff
-
-    if 0.2126 * fr + 0.7152 * fg_ + 0.0722 * fb > 150 then
-      chosen = mix(face, theme.accent, 230)
-    end
+    local chosen = chosen_colour(face)
 
     for i = top * grid.COLS + 1, math.min(#list, (top + rows + 1) * grid.COLS) do
-      local item = list[i]
       local cx, cy, cw, ch = grid.place(i, top, self.w)
-      local behind = face
 
-      if i == sel then
-        g:fill_round(cx + 2, cy, cw - 4, ch - 4, chosen, theme.radius.card)
-        behind = chosen
-      end
-
-      local x0 = cx + (cw - grid.TILE) // 2
-
-      g:fill_round(x0, cy + 6, grid.TILE, grid.TILE, tile, grid.TILE // 2)
-      local ix, iy = x0 + (grid.TILE - grid.ICON) // 2, cy + 6 + (grid.TILE - grid.ICON) // 2
-
-      g:icon(ix, iy, picture(item) .. ".png", grid.ICON,
-             (item.install == "offered" or item.install == "waiting") and ui.OFFERED_FADE or nil)
-
-      -- Offered by the package server, or made for another Kosmos: its
-      -- mark, and what a click brings under the name (`docs/onrequest.html`).
-      if item.install then g:install_mark(ix, iy, grid.ICON, item.install) end
-
-      local under = item.install == "offered" and item.hint
-                    or (item.install == "waiting" or type(item.install) == "number") and item.hint
-                    or item.install == "stale" and "Update" or nil
-
-      -- A name as wide as its cell allows: on two lines, centred, when it
-      -- does not fit on one and nothing else wants the second, and only
-      -- then cut.
-      local ny = cy + 6 + grid.TILE + 6
-      local lines = { grid.title(item) }
-
-      if gfx.measure(lines[1], small) > cw - 8 and not under then
-        lines = two_lines(lines[1], cw - 8)
-      end
-
-      for k, line in ipairs(lines) do
-        local name = ui.fitted(line, cw - 8, small)
-
-        g:text(cx + (cw - gfx.measure(name, small)) // 2, ny + (k - 1) * (SMALL + 1), name,
-               theme.text, behind, "ui", SMALL)
-      end
-
-      if under then
-        g:text(cx + (cw - gfx.measure(under, small)) // 2,
-               ny + SMALL + 1, under,
-               (item.install == "offered" or type(item.install) == "number") and (ui.MARK_OFFERED)
-               or theme.text_dim,
-               behind, "ui", SMALL)
-      end
+      draw_tile(g, list[i], cx, cy, cw, ch, i == sel and chosen, face)
     end
 
     if #list == 0 then
@@ -477,6 +584,10 @@ local function grid_mode(ax, ay, edge)
       g:fill_round(tx_, grid.TOP + thumb_y, 4, thumb_len, theme.text_dim, 2)
     end
 
+    self:draw_foot(g, column, lit)
+  end
+
+  function view:draw_foot(g, column, lit)
     -- The power row, over everything above it: its own ground, a rule,
     -- the system and how long it has been up at the left, and Restart and
     -- Shut Down at the right, lit under the pointer.
@@ -484,7 +595,7 @@ local function grid_mode(ax, ay, edge)
 
     g:fill(0, fy, self.w, grid.FOOT_H, column)
     g:fill(0, fy, self.w, 1, theme.line_soft)
-    g:text(P, fy + (grid.FOOT_H - gfx.height(small)) // 2, about_machine(),
+    g:text(grid.PAD, fy + (grid.FOOT_H - gfx.height(small)) // 2, about_machine(),
            theme.text_dim, column, "ui", SMALL)
 
     for _, b in ipairs(foot) do
@@ -504,6 +615,59 @@ local function grid_mode(ax, ay, edge)
     end
   end
 
+  -- What was found, across the panel: a heading over each group, tiles and
+  -- then rows, scrolled by `scroll` between the search and the power row.
+  function view:draw_found(g, face)
+    local room = found_room()
+    local chosen = chosen_colour(face)
+
+    for _, h in ipairs(heads) do
+      g:text(grid.PAD + 6, grid.FOUND_TOP + h.y - scroll + 9, h.text, theme.text_dim, face, bold)
+    end
+
+    for i, f in ipairs(found) do
+      local y = grid.FOUND_TOP + f.y - scroll
+
+      if y + f.h > grid.FOUND_TOP and y < grid.FOUND_TOP + room then
+        if f.kind == "app" then
+          draw_tile(g, f.item, f.x, y, f.w, f.h, i == sel and chosen, face)
+        else
+          local behind = (i == sel) and chosen or face
+          local p, tx = f.item, f.x + 10 + 34 + 12
+          local line = gfx.height(row_face) + gfx.height(small)
+
+          if i == sel then g:fill_round(f.x, y, f.w, f.h - 2, chosen, theme.radius.card) end
+
+          g:icon(f.x + 10, y + (f.h - 2 - 34) // 2, p.icon .. ".png", 34)
+          draw_name(g, tx, y + (f.h - 2 - line) // 2, p.name, row_face, ROW, behind)
+          g:text(tx, y + (f.h - 2 - line) // 2 + gfx.height(row_face), p.where, theme.text_dim, behind, "ui", SMALL)
+
+          -- The word that found it, when it is not in the name; or its key.
+          local right = f.word or p.hint
+
+          if right then
+            g:text(f.x + f.w - 14 - gfx.measure(right, small), y + (f.h - 2 - gfx.height(small)) // 2,
+                   right, theme.text_dim, behind, "ui", SMALL)
+          end
+        end
+      end
+    end
+
+    if #found == 0 then
+      g:text(grid.PAD + 6, grid.FOUND_TOP + 9, "Nothing found for \u{201c}" .. typed .. "\u{201d}", theme.text_dim, face)
+    end
+
+    if found_h > room then
+      local len = math.max(24, room * room // found_h)
+
+      g:fill_round(self.w - 9, grid.FOUND_TOP + (room - len) * scroll // (found_h - room), 4, len,
+                   theme.text_dim, 2)
+    end
+
+    -- The ground again over a row cut at the top, which the search is on.
+    g:fill(0, 0, self.w, grid.FOUND_TOP, "window")
+  end
+
   -- What a click at `x, y` does: a power button or an application, `key,
   -- act` - acted on the release over the same one (`ui.click`; Diego, 9
   -- October: a click is a press and a release, "in all kosmos").
@@ -511,6 +675,16 @@ local function grid_mode(ax, ay, edge)
     local p = grid.foot_hit(foot, x, y)
 
     if p then return "power:" .. tostring(p.name or p), function() power(p) end end
+
+    if found then
+      local i = y >= grid.FOUND_TOP and y < view.h - grid.FOOT_H
+                and grid.found_at(found, x, y - grid.FOUND_TOP + scroll)
+      local f = i and found[i]
+
+      if f then return "found:" .. i .. typed, function() open_found(f) end end
+
+      return nil
+    end
 
     local i = grid.hit(#list, top, view.w, view.h, x, y)
 
@@ -526,7 +700,7 @@ local function grid_mode(ax, ay, edge)
   function view:mouse(action, x, y)
     -- A press on a section does what resting on it does, so a click is
     -- never wrong either - a section is browsed, not acted on.
-    if action == "press" then
+    if action == "press" and not found then
       local cat = grid.side_hit(side, x, y)
 
       if cat then
@@ -559,6 +733,18 @@ local function grid_mode(ax, ay, edge)
     if p ~= lit_power then
       lit_power = p
       win.dirty = true
+    end
+
+    if found then
+      local over = y >= grid.FOUND_TOP and y < view.h - grid.FOOT_H
+                   and grid.found_at(found, x, y - grid.FOUND_TOP + scroll)
+
+      if over and over ~= sel then
+        sel = over
+        return true
+      end
+
+      return false
     end
 
     local name = grid.side_hit(side, x, y)
@@ -637,6 +823,8 @@ local function grid_mode(ax, ay, edge)
   -- address rather than an application of its own.
   --
   function view:on_context(x, y)
+    if found then return true end
+
     --
     -- **Recent's right press**: Clear Recent (agreed 8
     -- October), the one thing a person would want to do to it. The list
@@ -682,6 +870,11 @@ local function grid_mode(ax, ay, edge)
   end
 
   function view:wheel(n, _, _)
+    if found then
+      scroll = math.max(0, math.min(found_h - found_room(), scroll - n * grid.FOUND_ROW))
+      return true
+    end
+
     top = grid.scroll(top, #list, rows, -n)
     return true
   end
@@ -703,9 +896,12 @@ local function grid_mode(ax, ay, edge)
       -- Tab goes between the sections and the grid.
       where = (where == "side") and "grid" or "side"
     elseif c == 10 or c == 13 then
-      open(sel and list[sel])
+      if found then open_found(found[sel]) else open(sel and list[sel]) end
     elseif c == 8 or c == 127 then
       search(typed:sub(1, (utf8.offset(typed, -1) or 1) - 1))
+    elseif ARROW[c] and found then
+      sel = grid.found_move(found, sel, ARROW[c])
+      show_chosen()
     elseif ARROW[c] and where == "side" then
       -- Up and Down through the sections, each shown as it is reached;
       -- Right into the grid.

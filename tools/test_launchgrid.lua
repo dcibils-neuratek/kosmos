@@ -48,11 +48,18 @@ check(grid.title("about") == "About" and grid.title("Groove") == "Groove",
       "a tile's name was not given its capital")
 
 -- 2. A search: beginning before containing, A to Z within each.
-check(names(grid.filter(all, "te")) == "Terminal,Test,Notes",
-      "`te` kept " .. names(grid.filter(all, "te")))
-check(names(grid.filter(all, "TE")) == "Terminal,Test,Notes", "a search cared about case")
-check(#grid.filter(all, "") == #all, "nothing typed did not keep everything")
-check(#grid.filter(all, "zzz") == 0, "a name nothing has kept something")
+local function found_names(typed, places)
+  local out = {}
+
+  for _, f in ipairs((grid.search(all, places, typed))) do out[#out + 1] = f.item.name end
+
+  return table.concat(out, ",")
+end
+
+check(found_names("te") == "Terminal,Test,Notes", "`te` found " .. found_names("te"))
+check(found_names("TE") == "Terminal,Test,Notes", "a search cared about case")
+check(found_names("zzz") == "" and select(2, grid.search(all, {}, "zzz")) == nil,
+      "a name nothing has found something")
 
 -- 3. Where the tiles are: five to a row, right of the sections' column
 --    (7 October, `docs/launcher.html`).
@@ -108,9 +115,8 @@ local filed = {
 local cats = grid.categories(filed, { "Applications", "System", "Development", "Demos", "Preferences" })
 check(table.concat(cats, ",") == "All,Applications,System,Demos,Games",
       "the categories were " .. table.concat(cats, ","))
-check(names(grid.filter(filed, "", "Demos")) == "GL Gears,Plasma", "Demos kept " .. names(grid.filter(filed, "", "Demos")))
-check(names(grid.filter(filed, "pl", "Demos")) == "Plasma", "a search inside Demos left Demos")
-check(#grid.filter(filed, "", "All") == 5 and #grid.filter(filed, "") == 5, "All was not everything")
+check(names(grid.filter(filed, "Demos")) == "GL Gears,Plasma", "Demos kept " .. names(grid.filter(filed, "Demos")))
+check(#grid.filter(filed, "All") == 5 and #grid.filter(filed) == 5, "All was not everything")
 
 -- 8. The sections as rows down the column: All, a rule, the rest.
 local rows_ = grid.side_rows(cats)
@@ -234,6 +240,49 @@ local ty, tl = grid.thumb(40, 0, 4)
 check(ty == 0 and tl == 4 * grid.CELL_H * 4 // 8, ("the thumb at the top is %s, %s long"):format(ty, tl))
 ty, tl = grid.thumb(40, 4, 4)
 check(ty + tl == 4 * grid.CELL_H, "scrolled to the end, the thumb is not at the track's foot")
+
+-- 14. How well a name answers: its start, a word's start, inside, a word
+-- declared for it; a hyphen is nothing.
+check(grid.rank("Screenshot", "", "scr") == 0 and grid.rank("Remote Screen", "", "scr") == 1
+      and grid.rank("Notes", "", "te") == 2 and grid.rank("Photo", "", "te") == nil, "a name's rank is wrong")
+check(grid.rank("Wi-Fi", "", "wifi") == 0, "`wifi` is not the start of Wi-Fi")
+do
+  local rank, word = grid.rank("Wallpaper", "background screen", "scr")
+
+  check(rank == 3 and word == "screen", "a declared word did not find its page")
+end
+
+-- 15. The best is the lowest rank in any group, an application on a tie;
+-- the groups are laid one under another, tiles six to a row.
+do
+  local apps = { { name = "clock", title = "Clock", program = "c" }, { name = "locks", title = "Locks", program = "l" } }
+  local places = { { kind = "command", name = "Lock Screen", words = "" },
+                   { kind = "place", name = "Lock", words = "password" } }
+  local found, best = grid.search({ apps[1] }, places, "lock")
+
+  check(#found == 3 and found[1].kind == "app" and found[2].kind == "place" and found[3].kind == "command",
+        "the groups are not applications, places, commands")
+  check(found[best].item.name == "Lock", "`lock` chose " .. found[best].item.name)
+  found, best = grid.search(apps, places, "lock")
+  check(found[best].item.title == "Locks", "an application did not win a tie")
+
+  local many = {}
+
+  for i = 1, 8 do many[i] = { name = "app" .. i, title = "App " .. i, program = tostring(i) } end
+
+  found = grid.search(many, { { kind = "place", name = "Appearance", words = "" } }, "app")
+
+  local heads, h = grid.lay_found(found, 820)
+
+  check(#heads == 2 and heads[2].text == "Settings" and found[7].y == found[1].y + grid.CELL_H
+        and found[9].y == heads[2].y + grid.FOUND_HEAD and h == found[9].y + grid.FOUND_ROW,
+        "the found are not laid one group under another")
+  check(grid.found_at(found, found[8].x + 5, found[8].y + 5) == 8 and grid.found_at(found, 5, 2) == nil,
+        "a press on what was found landed elsewhere")
+  check(grid.found_move(found, 2, "down") == 8 and grid.found_move(found, 8, "down") == 9
+        and grid.found_move(found, 9, "up") == 7 and grid.found_move(found, 6, "right") == 6
+        and grid.found_move(found, 9, "down") == 9, "an arrow among the found went elsewhere")
+end
 
 if fails == 0 then
   print(("PASS: %d checks on the launcher grid's arithmetic (every application once and "

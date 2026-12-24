@@ -52015,3 +52015,41 @@ load) passing alone.
 
 `x86-usb-1`, `-2`, `-3`, `x86-bluetooth`, `x86-curl` and `host`: PASS, 6
 suites in 278 s.
+
+## 18.1291 The launcher finds places inside applications
+
+**Wanted** (Diego, 16 December: "if I type in screen in the app launcher, I
+want the system to search for everything that matches a screen, not only
+application names"). `search.md` Q8. The pad finds applications, then pages
+and settings, then commands: 78 places, read in about 60 ms under TCG at the
+first letter typed. Return takes the best match in any group.
+
+- An application says its places in its header - `kosmos: place wallpaper |
+  Name | words`, `kosmos: command`, `kosmos: words` - which `binfs` sends
+  with its attributes. Preferences' come from `settings.lua`, and Lock,
+  Restart and Shut Down from `launchplaces.lua`.
+- **An application already open is turned to the page.** `launch` with
+  `show = true` raises its window and sends it an `open` event with the
+  words; the kit chooses the sidebar row they name (`window:on_open`).
+  Preferences lights the row of a single setting for two seconds.
+
+**`x86-launcher`, new**: Wallpaper, Scale at its row, Lock chosen over
+Clock, VPN by the pointer, `screen` and Down twice, the grid back when the
+letters are rubbed out, Empty Trash, Calculator, and one Preferences window
+at the end of it all. 25 checks. It failed twice on the way: Tracker's dots
+published nothing by name, and then the desktop, which is a Tracker window
+with no header, was asked in place of the window beside it
+(`auto.press_in`). On the Mac, `test_launchplaces.lua` reads every
+application's header (151 checks: every line parses and fits a reply, and
+the words above find what they should) and `test_launchgrid.lua` holds the
+ranks and the layout.
+
+**The whole gate failed 9 of 234**, and each was looked at before the
+commit. Seven passed when run without the rest: `x86-ssh`, `x86-desktops`,
+`x86-photos`, `x86-film-load` and `x86-display-1`, `-2` and `-4`.
+`x86-tour` failed again, and was the test's fault: it waited for `TOUR-`,
+which the typed line holds, and a boot message cut that echo in two before
+the answer came. The words are joined in the guest now. `x86-player`
+failed three more times by a break in the tone. Run beside 0.12.392 built
+apart, three rounds, both broke in the first and both passed in the other
+two, so the break is this Mac's and not the revision's.

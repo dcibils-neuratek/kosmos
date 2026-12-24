@@ -40,11 +40,15 @@ local settings = {}
 -- gap goes, which is how the sidebar groups them without a second list.
 --
 --
+-- `words` are other words the launcher pad finds the page by
+-- (`launchplaces.lua`).
+--
 -- `icon` names a line icon the mockup draws beside the category
 -- (`assets/icons/line/`, `tools/lineicons.py`).
 --
 settings.CATEGORIES = {
-  { id = "appearance", name = "Appearance",  icon = "appearance" },
+  { id = "appearance", name = "Appearance",  icon = "appearance",
+    words = "look colours dark theme" },
   --
   -- **Wallpaper & Screensaver** (Diego, 1 December 2026: "lets remove the
   -- wallpaper carrousel from the appearance panel and create a new one for
@@ -57,13 +61,16 @@ settings.CATEGORIES = {
   -- page nothing on it does yet - `hig.md` 11, rules 6 and 8. It takes the
   -- screensaver's name back with its group.
   --
-  { id = "wallpaper",  name = "Wallpaper", icon = "pictures" },
+  { id = "wallpaper",  name = "Wallpaper", icon = "pictures",
+    words = "background screen desktop picture" },
   --
   -- **Magnet** (`docs/magnet.html`): windows snapped to halves, quarters
   -- and the whole room - beside Appearance, as the drawing has it.
   --
-  { id = "magnet",     name = "Magnet",      icon = "sidebar" },
-  { id = "displays",   name = "Displays",    icon = "display" },
+  { id = "magnet",     name = "Magnet",      icon = "sidebar",
+    words = "snap windows halves tile" },
+  { id = "displays",   name = "Displays",    icon = "display",
+    words = "screen monitor" },
   --
   -- **Notifications** (`roadmap.md`, *Notifications*, step 3): Do Not
   -- Disturb and how long and how many, from `ITEMS`; and a switch for
@@ -71,23 +78,30 @@ settings.CATEGORIES = {
   -- are whoever posted (`settings.notifiers`), so a new one brings its own.
   --
   { id = "notifications", name = "Notifications", icon = "bell",
+    words = "banners alerts",
     from_notifications = true },
-  { id = "sound",      name = "Sound",       icon = "sound" },
+  { id = "sound",      name = "Sound",       icon = "sound",
+    words = "audio speaker volume" },
   --
   -- **Lock** (`docs/login.md` L4, `docs/login.html`): the machine's one
   -- password, set, changed and removed through the window manager's own
   -- sheets; signing in at boot (D18); *Lock after*; and what a check costs.
   --
-  { id = "lock",       name = "Lock",        icon = "secure" },
-  { id = "power",      name = "Power",       icon = "power", gap_after = true },
+  { id = "lock",       name = "Lock",        icon = "secure",
+    words = "password screen security" },
+  { id = "power",      name = "Power",       icon = "power",
+    words = "button off", gap_after = true },
   --
   -- **Network** is the Network application, opened from here: it is the one
   -- place a network is changed (`roadmap.md`, *one place for networks*).
   --
   { id = "network",    name = "Network",     icon = "network", program = "network" },
-  { id = "keyboard",   name = "Keyboard",    icon = "keyboard" },
-  { id = "mouse",      name = "Mouse",       icon = "mouse" },
-  { id = "startup",    name = "Startup",     icon = "startup" },
+  { id = "keyboard",   name = "Keyboard",    icon = "keyboard",
+    words = "keys layout language typing" },
+  { id = "mouse",      name = "Mouse",       icon = "mouse",
+    words = "pointer touchpad trackpad" },
+  { id = "startup",    name = "Startup",     icon = "startup",
+    words = "login open" },
   --
   -- **File types** (`roadmap.md` 6z): what opens what, whose rows are not
   -- here - every type the system knows, each with what opens it and a
@@ -95,10 +109,13 @@ settings.CATEGORIES = {
   -- its own.
   --
   { id = "filetypes",  name = "File types",  icon = "document",
+    words = "extensions default opens",
     from_applications = true },
   { id = "datetime",   name = "Date & Time", icon = "datetime",
+    words = "clock time zone",
     gap_after = true },
-  { id = "system",     name = "System",      icon = "system" },
+  { id = "system",     name = "System",      icon = "system",
+    words = "about version memory processor" },
 }
 
 --
@@ -420,18 +437,18 @@ settings.ITEMS = {
 
   ----------------------------------------------------------------- displays
   item{ category = "displays", group = "Screen",
-        label = "Resolution",
+        label = "Resolution", words = "size", row = "resolution",
         kind = "fact", fact = "resolution" },
 
   item{ category = "displays", group = "Screen",
-        label = "Scale",
+        label = "Scale", words = "size bigger text zoom",
         kind = "choice", file = settings.APPEARANCE, key = "scale",
         default = 100,
         choices = { { 100, "100%" }, { 125, "125%" }, { 150, "150%" }, { 175, "175%" },
                     { 200, "200%" } } },
 
   item{ category = "displays", group = "Screen",
-        label = "Brightness", kind = "brightness" },
+        label = "Brightness", words = "dim light", row = "brightness", kind = "brightness" },
 
   --
   -- **How the desktop is drawn** (`docs/rendering.md`, `docs/rendering.html`):
@@ -477,9 +494,9 @@ settings.ITEMS = {
   item{ category = "sound", group = "Output",
         label = "Device", kind = "fact", fact = "sound" },
   item{ category = "sound", group = "Output",
-        label = "Volume", kind = "volume" },
+        label = "Volume", words = "loud", row = "volume", kind = "volume" },
   item{ category = "sound", group = "Output",
-        label = "Mute",
+        label = "Mute", row = "mute",
         kind = "mute" },
 
   -------------------------------------------------------------------- power

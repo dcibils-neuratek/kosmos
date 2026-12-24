@@ -6,6 +6,13 @@
 -- kosmos: section System
 -- kosmos: about Processors, memory, disks, network and GPU, as they are used
 -- kosmos: needs network processes
+-- kosmos: place cpu | CPU | processor busy
+-- kosmos: place memory | Memory | ram
+-- kosmos: place processes | Processes | running programs end
+-- kosmos: place gpu | GPU | graphics
+-- kosmos: place disks | Disks | drives storage
+-- kosmos: place network | Network traffic | internet
+-- kosmos: place heat | Heat and power | temperature battery fan
 -- Every monitor Kosmos has, in one window: the whole machine at a glance,
 -- and a page for each part of it (`docs/sysmonitor.md`, drawn in
 -- `docs/sysmonitor.html`).

@@ -11592,6 +11592,31 @@ function window:controls()
   return out
 end
 
+-- Shows what a second launch asked for (`show`, wm.lua): `args` begins with
+-- a sidebar row's id, and that row is chosen as a click chooses it. Returns
+-- true when it was. An application with more to show replaces this.
+function window:on_open(args)
+  local id = args:match("^%s*(%S+)")
+
+  local function walk(v)
+    if v.control == "sidebar" and not v.hidden then
+      for _, it in ipairs(v.items or {}) do
+        if id and it.id == id and not (it.gap or it.heading) then
+          v.selected = id
+          if v.on_select then v:on_select(id) end
+          return true
+        end
+      end
+    end
+
+    for _, child in ipairs(v.children or {}) do
+      if walk(child) then return true end
+    end
+  end
+
+  return walk(self.root) or false
+end
+
 -- What a window that draws itself publishes beside its views: `fn` returns
 -- its controls as `controls()` lists them - each `{ kind =, label =, read =,
 -- write =, press =, disabled = }`, `menu` entries labelled `<menu>/<item>` -
@@ -14460,6 +14485,9 @@ function window:run()
         -- A keyboard's play, next, previous or stop, which the desktop
         -- sends to the window making sound (`wm.lua`, `media_key`).
         if self.on_media and self:on_media(ev.action) then changed = true end
+      elseif ev.type == "open" then
+        -- Launched again with `show`: this window goes to what was asked.
+        if self:on_open(tostring(ev.args or "")) then changed = true end
       elseif ev.type == "clicks" then
         -- Preferences' double-click speed, for every double click here.
         set_double_click(ev.double_click_ms)

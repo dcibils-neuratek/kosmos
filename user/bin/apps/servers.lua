@@ -7,6 +7,11 @@
 -- kosmos: section System
 -- kosmos: about Web, Telnet, VNC and file sharing, served from this machine
 -- kosmos: needs processes sharing
+-- kosmos: place web | Web server | http site
+-- kosmos: place ssh | SSH | remote terminal
+-- kosmos: place telnet | Telnet | remote terminal
+-- kosmos: place vnc | Screen sharing | vnc remote
+-- kosmos: place sharing | File sharing | smb folders network
 -- Every network server this machine can run, in one window.
 --
 --   wm servers

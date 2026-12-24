@@ -369,6 +369,28 @@ function App:press(label)
   return r and c.address, no
 end
 
+-- Presses `label` in whichever window of the application has it, waiting up
+-- to `seconds` for one: the desktop is a Tracker window with no header.
+-- Returns what was pressed, or nil and why.
+function auto.press_in(wanted, label, seconds)
+  local t0, last = sys.ticks(), nil
+
+  repeat
+    for _, app in ipairs(auto.windows(wanted)) do
+      local list, why = app:controls()
+      local c, no
+
+      if list then c, no = auto.resolve(list, label) end
+      if c then return app:press(c.address) end
+      last = no or why
+    end
+
+    nap(0.1)
+  until seconds_since(t0) >= (seconds or auto.PATIENCE)
+
+  return nil, last or ("%s is not open"):format(tostring(wanted))
+end
+
 -- A menu's item: `menu/<menu>/<item>`.
 function App:menu(menu, item)
   return self:press("menu/" .. tostring(menu) .. "/" .. tostring(item))

@@ -64,7 +64,9 @@ def main():
 
     try:
         guest.wait_for("kosmos>", "a shell prompt")
-        guest.type('print(load(fs.read("/Kosmos/Programs/tour.lua")) and "TOUR-LOADS" or "TOUR-BROKEN")')
+        # Joined here, so the line as typed never holds the answer: a boot
+        # message in the middle of its echo was once taken for it.
+        guest.type('print(load(fs.read("/Kosmos/Programs/tour.lua")) and "TOUR" .. "-LOADS" or "TOUR" .. "-BROKEN")')
         guest.wait_for_line("TOUR-", "the tour program read")
         check("TOUR-LOADS" in guest.seen, "/Kosmos/Programs/tour.lua does not load as Lua")
 

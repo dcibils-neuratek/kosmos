@@ -8,6 +8,9 @@
 -- kosmos: about Wired, Wi-Fi and VPN: what this machine is on and how to change it
 -- kosmos: needs network vpn keyring-wifi
 -- kosmos: opens conf
+-- kosmos: place ethernet | Ethernet | cable wired address router dns
+-- kosmos: place wifi | Wi-Fi | wireless internet
+-- kosmos: place vpn | VPN | wireguard private
 -- What this machine is on the network, and how to change it.
 --
 --   wm network

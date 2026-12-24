@@ -7,6 +7,7 @@
 -- kosmos: section System
 -- kosmos: about The look, the sound, the keys and the rest of Kosmos, set
 -- kosmos: needs network
+-- kosmos: words settings options
 -- One place to configure Kosmos, divided by part.
 --
 --   wm preferences
@@ -172,6 +173,8 @@ local function wanted()
 end
 
 local showing = wanted()
+local pinned_row                    -- the row `--row` keeps at the top (below)
+local lit_until                     -- until when that row is lit, in counter ticks
 
 --
 -- The page: cards of rows, drawn by the view and filled with controls.
@@ -232,6 +235,12 @@ function page:draw(g)
     g:fill_round(x, c.y, width, c.h, theme.sunken, CARD_R)
     g:frame_round(x, c.y, width, c.h, theme.line_soft, CARD_R)
 
+    -- The row the launcher pad opened, lit for a moment.
+    if c.lit and lit_until then
+      g:fill_round(x + 4, c.lit.y + 3, width - 8, c.lit.h - 6,
+                   theme.mix(theme.sunken, theme.accent, 200), CARD_R)
+    end
+
     -- The lines between rows, not around them: one card, several rows. They
     -- stop a pixel short so a rule does not run into the arc.
     for _, at in ipairs(c.rules) do
@@ -291,7 +300,6 @@ local dock_words                   -- forward: the dock's rows' words (below)
 -- How far down the page is scrolled, and how tall it is (`page:wheel`).
 local scroll, page_h = 0, 0
 local row_at = {}                   -- each row's top on the page, by its key
-local pinned_row                    -- the row `--row` keeps at the top (below)
 
 -- Taken hold of like the header beside it, in a look with no title bars:
 -- one band across the top of the window, as `docs/nochrome.html` draws it.
@@ -3002,6 +3010,10 @@ rebuild = function()
                                       #lines > 0 and table.concat(lines, " / ") or "-")
         end
 
+        if pinned_row and (it.key == pinned_row or it.row == pinned_row) then
+          card.lit = { y = y, h = h }
+        end
+
         y = y + h
 
         if i < n then
@@ -3131,7 +3143,31 @@ local function to_pinned_row()
   end
 end
 
-to_pinned_row()
+-- The row asked for, lit for two seconds and at the top of the page.
+local function show_row()
+  if pinned_row and row_at[pinned_row] then
+    lit_until = sys.ticks() + 2 * HZ
+    rebuild()
+    print("preferences: opened at " .. pinned_row)
+  end
+
+  to_pinned_row()
+end
+
+show_row()
+
+-- Launched again while open: the page, and its row.
+function win:on_open(words)
+  args = words
+  showing, scroll = wanted(), 0
+  side.selected = showing
+  pinned_row = words:match("%-%-row%s+(%S+)")
+  rebuild()
+  show_row()
+  print("preferences: turned to " .. showing)
+
+  return true
+end
 
 --
 -- **The time, kept**: twice a second the clock's row says it again, placed
@@ -3154,6 +3190,12 @@ end
 local lock_read_at = 0
 
 function ticker:tick()
+  if lit_until and sys.ticks() > lit_until then
+    lit_until = nil
+    page.dirty = true
+    win.dirty = true
+  end
+
   if time_watch and (sys.ticks() > time_watch.till
                      or timesync.read().asked ~= time_watch.asked) then
     time_watch = nil

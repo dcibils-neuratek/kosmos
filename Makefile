@@ -7415,6 +7415,8 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	@# what is pinned and what runs, where each goes, what a press does.
 	$(HOSTDIR)/lua tools/test_dock.lua
 	$(HOSTDIR)/lua tools/test_launchgrid.lua
+	@# The places inside applications the launcher pad finds (search.md Q8).
+	$(HOSTDIR)/lua tools/test_launchplaces.lua $(sort $(wildcard user/bin/apps/*.lua))
 	@# A table as text, values only: what a settings file is.
 	$(HOSTDIR)/lua tools/test_tabletext.lua
 	@# The settings kit every application keeps its settings with.

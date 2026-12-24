@@ -686,6 +686,47 @@ static void fill_attrs(const struct source_entry *e, struct bin_reply *rep)
 }
 
 /*
+ * Copies an application's `kosmos: place`, `command` and `words` lines into
+ * `data`, a line each without the `kosmos:`, for the launcher pad
+ * (`user/lib/launchplaces.lua`). A line that does not fit is left out, and
+ * `tools/test_launchplaces.lua` fails for a program with too many.
+ */
+static void fill_places(const struct source_entry *e, struct bin_reply *rep)
+{
+    static const char *const kinds[] = { "place ", "command ", "words " };
+    unsigned long stop = header_end(e->text, e->length);
+    unsigned long at = 0;
+
+    while (at < stop) {
+        const char *line = e->text + at;
+        const char *nl = memchr(line, '\n', stop - at);
+        unsigned long len = (nl != NULL) ? (unsigned long)(nl - line) : stop - at;
+        static const char mark[] = "-- kosmos: ";
+        const unsigned long skip = sizeof(mark) - 1;
+
+        at += len + 1;
+
+        if (len <= skip || memcmp(line, mark, skip) != 0) {
+            continue;
+        }
+
+        line += skip;
+        len -= skip;
+
+        for (unsigned i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {
+            size_t k = strlen(kinds[i]);
+
+            if (len > k && memcmp(line, kinds[i], k) == 0
+                && rep->length + len + 1 <= BIN_CHUNK) {
+                memcpy(rep->data + rep->length, line, len);
+                rep->data[rep->length + len] = '\n';
+                rep->length += (uint32_t)len + 1;
+            }
+        }
+    }
+}
+
+/*
  * **A launcher in the shipped menu**: `kind` launcher, the application's
  * picture, and the application it starts - its name in the store, in
  * `data`, which the namespace turns into the path it has there
@@ -959,6 +1000,10 @@ static void answer(const struct message *in, uint64_t sender)
         }
 
         fill_attrs(e, rep);
+
+        if (rep->windowed) {
+            fill_places(e, rep);
+        }
         break;
 
     default:

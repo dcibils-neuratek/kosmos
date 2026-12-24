@@ -5227,12 +5227,18 @@ handlers.launch = function(req, who)
   -- November 2026: "clicking llm opens a new window every time"). Decided
   -- here, where the windows are, so the click waits on nobody's answer.
   --
-  if req.front then
+  --
+  -- **`show = true` is that and the words with it**: the window raised is
+  -- sent an `open` event holding `args`, and goes to the page they name
+  -- (`window:on_open`, ui.lua). The launcher pad opens places so.
+  --
+  if req.front or req.show then
     for i = #windows, 1, -1 do
       local win = windows[i]
 
       if not win.backdrop and (win.program == path or win.program == req.program) then
         raise(win)
+        if req.show then post(win, { type = "open", args = req.args }) end
         print(("wm: %s has a window, raised rather than started again"):format(tostring(req.program)))
         return { ok = true, raised = win.handle }
       end

@@ -7,6 +7,8 @@
 -- kosmos: section Work
 -- kosmos: about Your files and drives, opened, moved and found
 -- kosmos: opens zip
+-- kosmos: words files folders
+-- kosmos: command more/Empty Trash | Empty Trash | delete files
 -- Tracker: the file manager.
 --
 --   wm tracker            opens at /Home
@@ -2579,8 +2581,12 @@ end
 --
 local new_button = ui.iconbutton{ icon = "newfolder",
                                   on_click = function() new_folder() end }
-local view_button = ui.iconbutton{ icon = "menu" }
-local more_button = ui.iconbutton{ icon = "more" }
+local view_button = ui.iconbutton{ icon = "menu", name = "view" }
+local more_button = ui.iconbutton{ icon = "more", name = "more" }
+
+-- What each opens, by name for an automation and the launcher pad.
+view_button.menu = function() return view_menu() end
+more_button.menu = function() return more_menu() end
 
 view_button.on_click = function()
   -- `view_menu` is the function the menu bar used to hand `ui.menu_items`,
