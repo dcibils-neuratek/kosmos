@@ -382,20 +382,78 @@ It needs no network. Three ways to open that file on a phone:
 | From the Mac over USB: `python3 -m http.server 8000` in `build/mobile`, then `adb reverse tcp:8000 tcp:8000`, and `http://localhost:8000/kosmos-phone.html` in the phone's Chrome | Everything is allowed, the camera and microphone too |
 | The same server over Wi-Fi, by the Mac's address | It remembers. Chrome keeps the camera, the microphone, the clipboard and Stay awake from a page without HTTPS |
 
-Tap once and it fills the screen, where the browser allows it. The passcode is
-1234.
+Tap once and it fills the screen, where the browser allows it. The lock screen
+opens without a code while the design is being worked on. `ASK_CODE` near the top
+of the page's script brings the passcode, the fingerprint and their settings back.
+
+**On the home screen.** `python3 tools/mobilebundle.py --out-dir DIR` writes a
+folder for a web server: the page as `index.html`, `manifest.webmanifest` and the
+icons. Android then installs it as an application that fills the screen. On an
+iPhone it is Share, then Add to Home Screen. A page cannot hide an iPhone's own
+time, signal and battery, so there Kosmos leaves its own out and darkens the
+ground behind them. The light and what only Kosmos shows go just under. In a
+phone's own browser the first screen and the foot of Settings say how to add it.
+
+Only the phones can prove the rest: that iOS shows the icon and draws the page
+under its status bar to the very foot of the glass, that its white text reads well
+over the light look, and that Android offers the installation and hides its own
+bars. This was tried with Chrome on a Mac, with an iPhone's sizes and insets.
 
 **Settings** is Preferences under the name a phone uses, with the same icon.
 It is on Home in every mode and a tap from The day. It opens on a search field
-over every setting, then six groups: networks, look and sound, modes and
+over every setting. The groups are networks, look and sound, modes and
 notifications, applications and privacy, you, and this phone. "preferences"
 still finds it. A page used before this version keeps everything it had, and
-Settings and the new applications are added to its modes once.
+Settings and the new applications are added to its modes once. The first page has
+what is changed often, and six groups under it.
 
 A setting acts where it matters. Aeroplane mode shows in the bar, stops calls
 and holds messages until it is off. An application refused the camera, the
 microphone, the place or the contacts does without and says so. Battery saver
 dims the screen and stops the movement.
+
+**The Inbox is a place, beside Home, and always there** (decided 24 December
+2026). It holds mail, texts, Kosmos Chat, missed calls and nine services:
+WhatsApp, Telegram, Signal, Teams, Slack, Discord, Google Chat, LinkedIn and
+Instagram. A person has one row, whatever they write with. Every message says how
+it came, the reply goes out the way the last one came, and one tap changes the
+way. The reason is what phones do today: each service has an application of its
+own, so a conversation with one person is spread over several of them. A place
+that is always there needs no opening and no closing, and is never among the open
+applications.
+
+| To | Do |
+|---|---|
+| Open it from Home, or from the lock screen | Swipe right |
+| Open it from an application | Swipe up from the bar and bend right. The application slides aside and the newest rows show under it |
+| Only look | Bend, and let go early. The application is as it was, with what was being typed |
+| Open it without a gesture | The Inbox button on the bar, which carries how many are new in the light's colour |
+| Go back to where you were | Swipe left, Android's Back, or the button again |
+
+The bend is read when the finger has gone up 26 pixels and then 28 to the right
+at less than about 30 degrees. A swipe up that only leans still goes Home, up and
+hold still shows the cards, and along the bar still changes application. The bar
+keeps five buttons: People gave its place to the Inbox and is now inside it, at
+the top.
+
+Channels are one line each, "#design in Slack, 12 new", and only direct messages
+and mentions count as new, unless Settings says Everything for that service.
+Requests from people one does not know are one line at the end, and light
+nothing. Work lets Teams, Slack, Google Chat and LinkedIn through and holds
+Instagram. The other modes hold those four. What is held comes with the post, and
+one line in the Inbox says how many wait. Accounts in the Inbox, in Settings,
+turns each service on or off. The services are one table in the page, `SERVICE`,
+and a new one is one line there.
+
+The names belong to their owners. The conversations are made up, nothing is
+connected to those services, and the page uses letters and colours of its own
+rather than their logos. A real Kosmos would need each service to offer a way in.
+Mail and texts have one, some of the work services do, and several of the others
+do not offer one to a personal application, which is the open question here.
+
+**A light** at the top of the screen says that something new is in the Inbox, in
+the colour of the person or the service, and goes out when the Inbox has been
+seen. It blinks on the lock screen and on the dark one.
 
 **The applications a phone is expected to have** are Calendar, Contacts, Notes,
 Weather, Recorder and Packages, beside the ones there were. Contacts are the
@@ -424,16 +482,14 @@ screen.
 **Pretend:** the people and what they say. Calls, messages, mail and chat come
 from a small script and never leave the page. Wi-Fi, Bluetooth, the SIM, the
 hotspot, the VPN, accounts and the update are Kosmos's own and touch nothing of
-the phone's. Any finger opens the fingerprint lock, because a page cannot read
-one. Emergency calls go nowhere, and the page says to use the phone's own
-dialler. Weather and Maps describe towns that do not exist, and JetSki carries a
+the phone's. Weather and Maps describe towns that do not exist, and JetSki carries a
 few pages. Settings, About this mockup says the same.
 
 It uses nothing newer than Chrome 88 and Samsung Internet 15 (2021). That was
 checked against the page's code, and tried only on this Mac's Chrome.
 
 **Android keeps the edges.** A page cannot take the back and home gestures, so
-Kosmos's start further in: across the page for back, People and Everything, and
+Kosmos's start further in: across the page for back, the Inbox and Everything, and
 from the bar above Android's own for home, the open applications and the next one.
 Android's Back goes back inside Kosmos and warns before leaving. A real Kosmos
 would own the edges, as section 7 has it.
