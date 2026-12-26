@@ -13,6 +13,7 @@ local function use(path)
 
   -- The clipboard is the window manager's; nothing here copies.
   if name == "wmproto.lua" then return {} end
+  if name == "pagedraw.lua" then return {} end      -- nothing here draws
 
   return assert(loadfile("user/lib/" .. name))()
 end

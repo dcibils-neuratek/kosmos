@@ -78,7 +78,7 @@ not in Release 1; *parked* is parked by a decision.
 - ~~Mailboxes: New Folder..., Rename..., Move to Trash, Move To by a name;
   dropping on a mailbox never run in a guest.~~ (0.12.427)
 - Mail Settings' Reading, Rules and Notifications pages (R7).
-- The composer's Plain Text and Styled choice; spelling and contacts (R8).
+- The composer's Plain Text and Styled choice, and contacts; ~~spelling~~ (0.12.428) (R8).
 
 ### Text Editor (`texteditor.html`)
 

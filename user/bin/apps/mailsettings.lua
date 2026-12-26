@@ -25,7 +25,8 @@
 --   with, and each signature as a name and its text, kept through
 --   `mailsigs.lua` as they are typed, with Remove and Add Signature.
 -- - **Composing**: Undo Send's seconds, Mail's `undo` setting, which the
---   composer reads at Send.
+--   composer reads at Send, and whether spelling is checked, which it
+--   reads when it opens.
 --
 -- It holds nothing: every page is read from the files when it is shown,
 -- and every change is written when it is made. Mail and `maild` read the
@@ -546,7 +547,7 @@ local function page_composing()
 
   return { { name = "Sending", rows = {
     { label = "Undo Send", note = "how long Send waits, so a message can be taken back",
-      control = ui.dropdown{ choices = choices, value = seconds_words(now), name = "Undo Send",
+      control = ui.dropdown{ w = 130, choices = choices, value = seconds_words(now), name = "Undo Send",
         on_change = function(_, value)
           for _, n in ipairs(UNDO) do
             if seconds_words(n) == value then
@@ -554,6 +555,13 @@ local function page_composing()
               print("mailsettings: undo send " .. n)
             end
           end
+        end } },
+  } }, { name = "Writing", rows = {
+    { label = "Check spelling", note = "in English and Spanish",
+      control = ui.switch{ on = mail.check_spelling ~= false, name = "Check spelling",
+        on_change = function(_, on)
+          mail:set("check_spelling", on)
+          print("mailsettings: check spelling " .. (on and "on" or "off"))
         end } },
   } } }
 end

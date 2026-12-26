@@ -3984,6 +3984,161 @@ def part13(image):
     return 0
 
 
+def part14(image):
+    """Spelling in Mail's composer: a wave under what is misspelled, each line in
+    the language it is in, none under the word being typed or somebody else's
+    words; the right button's word put in, Ignore, and Add to Dictionary kept on
+    the disk. MAIL_SHOT=prefix keeps pictures."""
+    import re
+    import time
+
+    fails, error, w = [], None, None
+
+    def check(ok, words):
+        if not ok:
+            fails.append(words)
+
+    def shot(name):
+        if os.environ.get("MAIL_SHOT"):
+            w.R.write_png("%s-%s.png" % (os.environ["MAIL_SHOT"], name), w.guest.screendump())
+
+    def waves(words):
+        """Waits until exactly `words` have a wave; where each is."""
+        deadline = time.time() + 20
+        found = {}
+        while time.time() < deadline:
+            w.guest._read_available()
+            said = re.findall(r"mail: composer \w+ misspells ([^\r\n]*)\r?\n", w.guest.seen)
+            found = {m[0]: (int(m[1]), int(m[2])) for m in re.findall(r"(\S+) (\d+),(\d+)", said[-1] if said else "")}
+            if sorted(found) == sorted(words):
+                return found
+            time.sleep(0.4)
+        check(False, "waves are under %r, not %r" % (sorted(found), sorted(words)))
+        return found
+
+    try:
+        w = mail_window(image, [], 3, {})
+        guest = w.guest
+        mark = len(guest.seen)
+        w.click(*[v + 13 for v in w.at("compose", w.places)])
+        cid, cx, cy, where = w.composer("New Message", mark)
+
+        body = ("Nos vemos el sábado en la estasión.\n"
+                "The train leaves at nine and arrives tomorow, says Zorbla.\n"
+                "\n"
+                "On Friday, Tomasz wrote:\n"
+                "> we wil meet at the statoin\n")
+        w.session.put(('local r, why = fs.send("/Running/New Message/controls/field/Message",'
+                       ' { type = "write", value = %s })\n'
+                       'print("DID", r and "ok" or why)\n' % lua_string(body)).encode(), "/Temporary/did.lua")
+        out = w.session.run("/Temporary/did.lua").decode(errors="replace")
+        check("ok" in out, "the message was not written: %r" % out)
+        at = waves(["estasión", "tomorow", "Zorbla"])
+
+        def choose(word, pick, language):
+            """The right button on `word`, then `pick`: a word offered, or Ignore
+            or Add to Dictionary, the last two rows, under a line."""
+            x, y = at[word]
+            mark = len(guest.seen)
+            guest.mouse_to(*w.R._to_tablet(cx + x + 8, cy + y - 5, w.width, w.height))
+            time.sleep(0.3)
+            guest.mouse_button(True, "right")
+            time.sleep(0.2)
+            guest.mouse_button(False, "right")
+            line = guest.wait_for_line("mail: composer %s spelling menu for %s in " % (cid, word), "the menu", mark)
+            m = re.match(r"(\S+) at (\d+),(\d+), rows of (\d+): ?(.*)", line)
+            mx, my, row = int(m[2]), int(m[3]), int(m[4])
+            offers = [o for o in m[5].strip().split(", ") if o]
+            check(m[1] == language, "%s was checked in %s" % (word, m[1]))
+            time.sleep(0.6)
+            shot("menu-" + word)
+            if pick in offers:
+                down = offers.index(pick) * row
+            else:
+                check(pick in ("Ignore", "Add to Dictionary"), "%s is not offered for %s: %r" % (pick, word, offers))
+                down = (max(1, len(offers)) + (pick != "Ignore")) * row + 10
+            w.click(mx + 24, my + 2 + down + row // 2, ox=0, oy=0)
+
+        def message():
+            w.session.put(b'local r = fs.send("/Running/New Message/controls/field/Message", { type = "read" })\n'
+                          b'print("BODY<" .. tostring(r and r.value) .. ">")\n', "/Temporary/read.lua")
+            return w.session.run("/Temporary/read.lua").decode(errors="replace").replace("\r", "")
+
+        shot("waves")
+        choose("estasión", "estación", "es")
+        at = waves(["tomorow", "Zorbla"])
+        check("en la estación.\n" in message(), "the word chosen is not in the message: %r" % message())
+        choose("tomorow", "Ignore", "en-US")
+        at = waves(["Zorbla"])
+        mark = len(guest.seen)
+        choose("Zorbla", "Add to Dictionary", "en-US")
+        waves([])
+        guest.wait_for_line("mail: Zorbla kept in the dictionary: yes", "the word on the disk", mark)
+        kept = w.session.run("cat /Home/Preferences/spelling").decode(errors="replace")
+        check("Zorbla" in kept and "tomorow" not in kept, "the dictionary has %r" % kept)
+
+        # ---- A word being typed has no wave; a space ends it --------------------------------
+        w.session.put(('fs.send("/Running/New Message/controls/field/Message", { type = "write", value = "" })\n'
+                       ).encode(), "/Temporary/clear.lua")
+        w.session.run("/Temporary/clear.lua")
+        w.click(300, 236, ox=cx, oy=cy)
+        mark = len(guest.seen)
+        w.typed("wensday")
+        time.sleep(2)
+        guest._read_available()
+        check("misspells wensday" not in guest.seen[mark:], "the word being typed has a wave")
+        w.typed(" ")
+        waves(["wensday"])
+
+        # ---- Turned off in Mail Settings: the next message has none --------------------------
+        w.session.run("open mailsettings composing")
+        mark = len(guest.seen)
+        w.session.put(b'for _ = 1, 40 do\n'
+                      b'  local ok, r = pcall(fs.send, "/Running/Mail Settings/controls/switch/Check spelling",'
+                      b' { type = "press" })\n'
+                      b'  if ok and r then break end\n'
+                      b'  sys.sleep(50)\nend\n', "/Temporary/off.lua")
+        w.session.run("/Temporary/off.lua")
+        guest.wait_for_line("mailsettings: check spelling off", "Check spelling off", mark)
+        shot("settings")
+        mark = len(guest.seen)
+        w.click(*[v + 13 for v in w.at("compose", w.places)])
+        nid, nx, ny, _ = w.composer("New Message", mark)
+        w.click(300, 236, ox=nx, oy=ny)
+        w.typed("wensday came ")
+        time.sleep(2)
+        guest._read_available()
+        shot("off")
+        check("mail: composer %s misspells" % nid not in guest.seen, "a wave with Check spelling off")
+        w.session.put(('for _, n in ipairs(fs.list("/Running") or {}) do\n'
+                       '  local ok, r = pcall(fs.send, "/Running/" .. n .. "/controls/field/Message", { type = "read" })\n'
+                       '  if ok and r and r.value then print("BODY<" .. r.value .. ">") end\nend\n').encode(), "/Temporary/all.lua")
+        out = w.session.run("/Temporary/all.lua").decode(errors="replace")
+        check("BODY<wensday came " in out, "the second message was not typed in: %r" % out)
+    except Exception as e:                  # noqa: BLE001 - said below
+        error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
+        if w:
+            shot("stopped")
+
+    seen = window_closed(w, "part14.log")
+
+    if error:
+        fails.append("the machine stopped: " + error + " ... " + seen[-800:])
+    if " died: " in seen or "stopped on an error" in seen:
+        fails.append("something died: " + "".join(re.findall(r"[^\n]*(?: died: |stopped on an error)[^\n]*", seen))[:400])
+
+    if fails:
+        print("FAIL: %d checks on spelling in Mail's composer:" % len(fails))
+        for f in fails:
+            print("  " + f)
+        return 1
+
+    print("PASS: spelling in Mail's composer - Spanish and English each in its own language, a quote left alone, a "
+          "suggestion put in, Ignore, Add to Dictionary kept on the disk, no wave under a word being typed, and the "
+          "switch in Mail Settings.")
+    return 0
+
+
 ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
                  "To: lena@example.com\r\n"
                  "Subject: After an hour\r\n"
@@ -3995,5 +4150,5 @@ ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
 if __name__ == "__main__":
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "1"
-    sys.exit(part13(image) if part == "13" else part12(image) if part == "12" else part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
+    sys.exit(part14(image) if part == "14" else part13(image) if part == "13" else part12(image) if part == "12" else part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
              else part2(image) if part == "2" else part1(image))

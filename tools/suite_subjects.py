@@ -646,6 +646,8 @@ suite("x86-mail-12", "app", [MAIL, "kit:webkit", "lib:weblink.lua", "program:wm"
       "run_mail.py --part 12: a message in WebKit - flex, grid, cid:, Load Pictures, no scripts, links")
 suite("x86-mail-13", "app", [MAIL],
       "run_mail.py --part 13: Mail's folders - a message dragged onto one, made, renamed, moved to the Trash")
+suite("x86-mail-14", "app", [MAIL, "kit:spell", "lib:spelling.lua", "lib:docview.lua", "app:mailsettings"],
+      "run_mail.py --part 14: spelling in the composer - waves, the menu, Add to Dictionary, the switch")
 suite("arm-mail-7 x86-mail-7", "app", [MAIL],
       "run_mail.py --part 7: POP3 over TLS and STLS, and maild keeping a POP3 account")
 suite("x86-maps", "app", ["app:maps", "kit:map", "lib:mapstyle.lua", "lib:tiles.lua", "server:tiles",

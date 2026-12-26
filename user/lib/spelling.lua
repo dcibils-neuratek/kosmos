@@ -39,6 +39,12 @@
 --   marks:forget(s)                  every span `s` now accepts dropped
 --   marks:clear()                    everything forgotten: a new language
 --
+--   local e = spelling.either()      every language there is a dictionary
+--                                    for, for text that does not say which:
+--                                    `e:words(text)` also returns the
+--                                    language it chose, which `e:suggest(
+--                                    word, n, language)` takes
+--
 -- **The dictionary is the kit's and stays in C**: hundreds of thousands of
 -- forms in a word graph the image carries, never a Lua table. What is here
 -- is what a person adds, which is tens of words, so a table is the right
@@ -198,6 +204,60 @@ end
 
 function spelling.languages()
   return spell.languages()
+end
+
+--------------------------------------------------------------------------
+-- Every language at once. A text is checked in the one that finds fewest
+-- words wrong; when two find the same, in the one the last text was in.
+--------------------------------------------------------------------------
+
+local Either = {}
+Either.__index = Either
+
+-- The speller for them all, or nil and why when there is no dictionary.
+function spelling.either()
+  local self = setmetatable({ all = {} }, Either)
+  local why = "there are no dictionaries"
+
+  for _, lang in ipairs(spell.languages()) do
+    local s, no = spelling.open(lang)
+
+    if s then self.all[#self.all + 1] = s else why = no end
+  end
+
+  if #self.all == 0 then return nil, why end
+
+  self.last = self.all[1]
+  return self
+end
+
+function Either:words(text)
+  local best, found = self.last, self.last:words(text)
+
+  for _, s in ipairs(self.all) do
+    if #found == 0 then break end
+
+    local spans = s ~= self.last and s:words(text)
+
+    if spans and #spans < #found then best, found = s, spans end
+  end
+
+  self.last = best
+  return found, best:language()
+end
+
+function Either:suggest(word, n, lang)
+  for _, s in ipairs(self.all) do
+    if s:language() == lang then return s:suggest(word, n) end
+  end
+
+  return self.last:suggest(word, n)
+end
+
+function Either:ignore(word) self.last:ignore(word) end
+
+function Either:accept(word)
+  for _, s in ipairs(self.all) do s:accept(word) end
 end
 
 -- "en-us", as `writedoc` keeps a document's language, is "en-US" to the kit.

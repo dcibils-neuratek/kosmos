@@ -52,12 +52,22 @@
 -- **Pixels, not rows, are what it scrolls by**, since a heading's row is
 -- taller than a paragraph's.
 --
+-- **Spelling**, when it is given a `speller` (`spelling.lua`): a misspelled
+-- word in view has a wave under it, but for the one being typed.
+-- `spell_skip(n, lines)` says which lines are left alone.
+--
+--   page:misspelled(x, y)   { word =, language =, n =, at =, len = } or nil
+--   page:correct(found, w)  the word changed for `w`, one step to undo
+--   page.waves              { word =, x =, y = } for each wave last drawn
+--   page:respell()          every line checked again: a word was added
+--
 -- `docview.wrap`, `next_char` and `prev_char` are pure, and
 -- `tools/test_docview.lua` holds them to a measure on the Mac.
 
 local textbuf = use("/Kosmos/Libraries/textbuf.lua")
 local keys    = use("/Kosmos/Libraries/keys.lua")
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+local pagedraw = use("/Kosmos/Libraries/pagedraw.lua")
 
 local docview = {}
 
@@ -184,6 +194,7 @@ function docview.new(ui, spec)
   v.on_change = spec.on_change
   v.headings = spec.headings or 3   -- the heading levels `faces` has faces for
   v.takes_tab = (spec.takes_tab ~= false)   -- false leaves Tab to the window
+  v.speller, v.spell_skip = spec.speller, spec.spell_skip
   v.ground = spec.ground      -- the page's colour; the sunken well when not said
 
   -- Room round the words: a page's, or less for a box in a form.
@@ -451,6 +462,7 @@ function docview.new(ui, spec)
       buf.changed_from = math.huge
       self.dirty = buf.dirty
       self.words_at = nil
+      self.typed_at = { buf.cy, buf.cx }
 
       if self.on_change then self.on_change(self) end
     else
@@ -984,8 +996,57 @@ function docview.new(ui, spec)
     end
   end
 
+  -- What is misspelled in each line drawn, by the line's text. The lines of
+  -- the last draw are kept, so typing checks only the line typed in.
+  local spelt, spelt_before = {}, {}
+
+  local function misspelled_in(self, n)
+    if not self.speller or (self.spell_skip and self.spell_skip(n, buf.lines)) then return nil end
+
+    local line = buf.lines[n]
+    local e = spelt[line] or spelt_before[line]
+
+    if not e then
+      local spans, language = self.speller:words(line)
+
+      e = { spans = spans, language = language }
+    end
+
+    spelt[line] = e
+    return e
+  end
+
+  -- Whether the caret is still where typing left it, in the word at `sp`.
+  local function being_typed(self, n, sp)
+    local t = self.typed_at
+
+    return t and self.focused and t[1] == buf.cy and t[2] == buf.cx and n == buf.cy
+           and buf.cx >= sp.at and buf.cx <= sp.at + sp.len
+  end
+
+  local function draw_waves(self, g, r, x0, y_base)
+    local e = misspelled_in(self, r.n)
+
+    for _, sp in ipairs(e and e.spans or {}) do
+      local a, b = math.max(sp.at, r.from), math.min(sp.at + sp.len, r.to + 1)
+
+      if b > a and not being_typed(self, r.n, sp) then
+        local x = x_of(x0, r, a)
+
+        pagedraw.wave(g, x, x_of(x0, r, b), y_base - r.entry.gh // 5, GH / 13, pagedraw.MISSPELLED)
+        self.waves[#self.waves + 1] = { word = buf.lines[r.n]:sub(a, b - 1), x = x, y = y_base }
+      end
+    end
+  end
+
+  function v:respell()
+    spelt, spelt_before = {}, {}
+  end
+
   function v:draw(g)
     metrics()
+    spelt, spelt_before = {}, spelt
+    self.waves = {}
     colours()
     layout(self)
     follow(self)
@@ -1054,6 +1115,7 @@ function docview.new(ui, spec)
         end
 
         draw_words(g, r, x0, y_base, r.entry.info.checked)
+        draw_waves(self, g, r, x0, y_base)
       end
     end
 
@@ -1494,6 +1556,28 @@ function docview.new(ui, spec)
     end
 
     return true
+  end
+
+  function v:misspelled(x, y)
+    metrics()
+    layout(self)
+
+    local n, at = place_at(self, x, y)
+    local e = misspelled_in(self, n)
+
+    for _, sp in ipairs(e and e.spans or {}) do
+      if at >= sp.at and at <= sp.at + sp.len then
+        return { word = buf.lines[n]:sub(sp.at, sp.at + sp.len - 1), language = e.language,
+                 n = n, at = sp.at, len = sp.len }
+      end
+    end
+
+    return nil
+  end
+
+  function v:correct(found, with)
+    buf:select(found.n, found.at, found.n, found.at + found.len)
+    return self:insert(with)
   end
 
   function v:wheel(n)

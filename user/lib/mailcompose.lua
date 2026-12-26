@@ -52,6 +52,7 @@ local mailout = use("/Kosmos/Libraries/mailout.lua")
 local sigs = use("/Kosmos/Libraries/mailsigs.lua")
 local prefs = use("/Kosmos/Libraries/prefs.lua")
 local pk = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
+local spelling = use("/Kosmos/Libraries/spelling.lua")
 
 local theme = ui.theme
 local L = ui.layout
@@ -194,7 +195,11 @@ function compose.open(spec)
   -- The composer answers the four edits itself (its `page`, below).
   c.win.takes_edits = { copy = true, cut = true, paste = true, selectall = true }
 
-  c.page = docview.new(ui, { x = 0, y = 0, w = W, h = H, text = body, wrap = true,
+  c.speller = prefs.read("mail").check_spelling ~= false and spelling.either() or nil
+
+  c.page = docview.new(ui, { speller = c.speller,
+                             spell_skip = function(n, lines) return c:not_mine(n, lines) end,
+                             x = 0, y = 0, w = W, h = H, text = body, wrap = true,
                              takes_tab = false,   -- Tab moves between the fields, as it did
                              column = 400, ground = theme.window,
                              on_change = function() c:edited() end })
@@ -1200,6 +1205,8 @@ function C:draw()
   self.page.focused = self.focus == "body"
   ui.paint_view(self.page, s, self.body_at.x, self.body_at.y)
 
+  self:say_waves()
+
   if self.said then
     local w = gfx.measure(self.said) + 24
     local x, y = (self.W - w) // 2, self.H - 44
@@ -1212,6 +1219,22 @@ function C:draw()
   self:draw_later(s)
 
   return self.win:commit{ x = 0, y = 0, w = self.W, h = self.H }
+end
+
+-- The words with a wave under them and where each is, in the log when they change.
+function C:say_waves()
+  local out = {}
+
+  for _, m in ipairs(self.page.waves) do
+    out[#out + 1] = ("%s %d,%d"):format(m.word, self.body_at.x + m.x, self.body_at.y + m.y)
+  end
+
+  local now = #out > 0 and table.concat(out, "; ") or "nothing"
+
+  if now ~= (self.waves_said or "nothing") then
+    self.waves_said = now
+    print(("mail: composer %s misspells %s"):format(self.id, now))
+  end
 end
 
 -- The addresses the typing could be, under the row being typed in.
@@ -1514,6 +1537,82 @@ function C:press(x, y)
 end
 
 --
+-- Whether line `n` is somebody else's words: what a reply quotes, a
+-- forwarded message, or the signature. Those are not checked for spelling.
+--
+function C:not_mine(n, lines)
+  local line = lines[n]
+
+  if line:find("^>") or line:find("wrote:$") then return true end
+
+  for own in ((self.sig_text or "") .. "\n"):gmatch("([^\n]*)\n") do
+    if own ~= "" and own == line then return true end
+  end
+
+  if self.forward_seen ~= self.page.version then
+    self.forward_seen, self.forward_at = self.page.version, nil
+
+    for i, l in ipairs(lines) do
+      if l:find("^%-%-%-%-%-+ Forwarded message") then self.forward_at = i break end
+    end
+  end
+
+  return self.forward_at ~= nil and n >= self.forward_at
+end
+
+--
+-- **The right button on a misspelled word**: up to six words it might be,
+-- then Ignore, until Mail quits, and Add to Dictionary, for every
+-- application. Anywhere else it does nothing.
+--
+function C:spelling_menu(x, y)
+  if not self.speller or self.later_sheet or y < self.body_at.y then return end
+
+  local found = self.page:misspelled(x - self.body_at.x, y - self.body_at.y)
+
+  if not found then return end
+
+  local word, items, names = found.word, {}, {}
+
+  local function accept(act)
+    self.speller[act](self.speller, word)
+    self.page:respell()
+    self.dirty = true
+    print(("mail: composer %s spelling %ss %s"):format(self.id, act, word))
+  end
+
+  for _, with in ipairs(self.speller:suggest(word, 6, found.language) or {}) do
+    names[#names + 1] = with
+    items[#items + 1] = { text = with, on_choose = function()
+      self.page:correct(found, with)
+      self.dirty = true
+      print(("mail: composer %s spelling %s is now %s"):format(self.id, word, with))
+    end }
+  end
+
+  if #items == 0 then items[1] = { text = "No Suggestions", disabled = true } end
+
+  items[#items + 1] = { separator = true }
+  items[#items + 1] = { text = "Ignore", on_choose = function() accept("ignore") end }
+  items[#items + 1] = { text = "Add to Dictionary", on_choose = function()
+    accept("accept")
+
+    if compose.asker then
+      compose.asker:ask_with("/Kosmos/Libraries/spelling.lua", "keep", word, function(ok, why)
+        print(("mail: %s kept in the dictionary: %s"):format(word, ok and "yes" or tostring(why)))
+      end)
+    end
+  end }
+
+  local m = self.win:open_menu((self.win.origin_x or 0) + x, (self.win.origin_y or 0) + y, items)
+
+  if m then
+    print(("mail: composer %s spelling menu for %s in %s at %d,%d, rows of %d: %s"):format(
+          self.id, word, found.language, m.x, m.y, m.row, table.concat(names, ", ")))
+  end
+end
+
+--
 -- **Its turn**: the window's events, a draft kept when the typing has
 -- paused, and a frame when something changed. False once it has closed.
 --
@@ -1585,6 +1684,8 @@ function C:tend()
       if ev.action == "press" and ev.button ~= "right" then
         self:press(ev.x or 0, ev.y or 0)
         self.dirty = true
+      elseif ev.action == "press" then
+        self:spelling_menu(ev.x or 0, ev.y or 0)
       elseif ev.action == "release" and pk.release(ev.x or 0, ev.y or 0) then
         self.dirty = true
       elseif self.holding and (ev.action == "move" or ev.action == "release") then

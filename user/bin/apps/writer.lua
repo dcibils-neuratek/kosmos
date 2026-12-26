@@ -445,7 +445,7 @@ end
 -- turned off.
 --
 
-local WAVE = 0xffe0322b
+local WAVE = pagedraw.MISSPELLED
 
 -- The desk's scale and where a page stands on it: the desk is made below.
 local scale_now, page_now

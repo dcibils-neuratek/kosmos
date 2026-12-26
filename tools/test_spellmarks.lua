@@ -115,5 +115,25 @@ d = assert(writedoc.check{ format = "kosmos-write", version = 1,
 set = pageset.set(d, measure, pageset.cache())
 rects = pageset.spans_on(set, measure, 1, function() return { { at = #long - 3, len = 4 } } end)
 check(#rects == 1 and rects[1].y_pt > set.pages[1].lines[1].baseline_pt, "wrapped span on a later line")
+
+-- Text that says no language: checked in the one that marks fewest words.
+local ES = { el=true, zorro=true, salta=true, no=true }
+local open_one = fakespell.open
+fakespell.open = function(lang)
+  local d = open_one(lang)
+  if lang == "es" then function d:check(w) return ES[w:lower()] or false end end
+  function d:suggest() return { lang } end
+  return d
+end
+local e = spelling.either()
+local found, lang = e:words("the quick fox")
+check(#found == 0 and lang == "en-US", "English read as " .. lang)
+found, lang = e:words("el zorro slta")
+check(show(found, "el zorro slta") == "slta" and lang == "es", "Spanish read as " .. lang)
+check(e:suggest("slta", 3, lang)[1] == "es", "suggestions from another language")
+found, lang = e:words("xyzzy")
+check(#found == 1 and lang == "es", "a tie did not keep the last language")
+e:accept("Xyzzy")
+check(#e:words("xyzzy") == 0 and #e.all[1]:words("xyzzy") == 0, "an accepted word is wrong in one language")
 print(("%d checks, %d failed"):format(checks, fails))
 os.exit(fails == 0 and 0 or 1)

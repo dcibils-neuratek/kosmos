@@ -287,34 +287,39 @@ function Drawer:page(set, page, surface, scale, x, y, paper, marks)
 
   --
   -- **A wave under a word** (`docs/office.md` O3, spelling): `{ wave = true,
-  -- x_pt, w_pt, baseline_pt, colour }`, a zigzag a little below the
-  -- baseline, as wide as the word. Its corners are worked out here, a few
-  -- to a word, and `polyline` strokes it in C: no pixel is touched in Lua.
+  -- x_pt, w_pt, baseline_pt, colour }`, as wide as the word.
   --
   for _, m in ipairs(waves or {}) do
-    local amp = math.max(2, math.floor(1.4 * scale + 0.5))
-    local x0 = math.floor(x + m.x_pt * scale + 0.5)
-    local x1 = math.floor(x + (m.x_pt + m.w_pt) * scale + 0.5)
-    local top = math.floor(y + m.baseline_pt * scale + 0.5) + math.max(1, amp // 2)
-    local points, up = {}, false
-    local px = x0
-
-    while true do
-      points[#points + 1] = px
-      points[#points + 1] = up and top or top + amp
-
-      if px >= x1 then break end
-
-      px = math.min(x1, px + amp)
-      up = not up
-    end
-
-    if #points >= 4 then
-      surface:polyline(points, math.max(1, scale * 0.9), m.colour)
-    end
+    pagedraw.wave(surface, math.floor(x + m.x_pt * scale + 0.5),
+                  math.floor(x + (m.x_pt + m.w_pt) * scale + 0.5),
+                  math.floor(y + m.baseline_pt * scale + 0.5), scale, m.colour)
   end
 
   return drawn
+end
+
+-- The colour of a misspelled word's wave.
+pagedraw.MISSPELLED = 0xffe0322b
+
+-- A wave from `x0` to `x1`, a little below `baseline`, `scale` pixels a point.
+function pagedraw.wave(surface, x0, x1, baseline, scale, colour)
+  local amp = math.max(2, math.floor(1.4 * scale + 0.5))
+  local top = baseline + math.max(1, amp // 2)
+  local points, up, px = {}, false, x0
+
+  while true do
+    points[#points + 1] = px
+    points[#points + 1] = up and top or top + amp
+
+    if px >= x1 then break end
+
+    px = math.min(x1, px + amp)
+    up = not up
+  end
+
+  if #points >= 4 then
+    surface:polyline(points, math.max(1, scale * 0.9), colour)
+  end
 end
 
 return pagedraw

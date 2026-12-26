@@ -610,6 +610,16 @@ suites named here are what the gate has to pass.
   - A name goes to the server in IMAP's own spelling (`imap.name`), and a new
     folder is subscribed to, since some programs show only those.
   - A POP3 account has no folders, and is not offered any.
+- **R8's spelling (0.12.428).** The composer's text is checked as it is
+  written (`office.md` O3). A message does not say its language, so each line
+  is checked in the one that finds fewest words wrong (`spelling.either`),
+  and a tie stays in the last line's. Left alone: the word being typed, what
+  a reply quotes, a forwarded message and the signature. The right button on
+  a marked word offers six others, Ignore and Add to Dictionary, which is one
+  list for every application. Check spelling, in Mail Settings' Composing,
+  turns it off for the next message opened. The marks are `docview`'s, so the
+  Text Editor can have them with one more line; the wave is `pagedraw`'s,
+  Write's own.
 - **R1, the move onto views: not started.** Mail is a window that draws
   its own pixels and runs its own loop. Putting its sidebar on
   `ui.sidebar`, its list on `ui.list` and Add Account on `ui.sheet` is a

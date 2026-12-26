@@ -52911,3 +52911,22 @@ messages moved to the Trash; the connection lost between the move and the delete
 **The gate**: 255 of 256 suites passed on the second run. After Backlog's fix, the 14
 that stood on what had changed since they passed ran again, `x86-backlog-pull`
 among them, and all passed.
+
+## 18.1328 Spelling in Mail's composer (26 December 2026)
+
+**`x86-mail-14`** is new. A message with a line in Spanish, a line in English and
+a quoted one is put in the composer: the wave is under one word of the first and
+two of the second, each checked in its own language, and none of the quote. A
+word offered is put in, one is ignored, and one is added and read back from the
+disk. A word being typed has no wave until a space ends it. With Check spelling
+turned off in Mail Settings, the next message has none.
+
+**`test_spellmarks.lua`** gained five checks of `spelling.either`: the language
+chosen, a tie, suggestions in it, and a word accepted in every language.
+
+Also mended: Undo Send's menu in Mail Settings was too narrow for "10 seconds".
+
+Not covered: a line that mixes both languages, whose other-language words are
+marked; the time a draw takes with a long message on a slow machine.
+
+**The gate**: all 41 suites it ran passed, in 277 s.
