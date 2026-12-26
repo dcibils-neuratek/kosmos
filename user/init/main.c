@@ -71,7 +71,7 @@ void appfs_server(long endpoint);
 void console_server(long endpoint);
 void ramfs_server(long endpoint);
 void net_server(long endpoint, long console, long tun_door, long frames, long frames2, long frames3,
-                long kept);
+                long kept, long fw_door);
 
 /* Not a server anyone asks, and handed the console's endpoint rather than an
  * endpoint of its own: it is a driver, and it reports as a client. */
@@ -129,12 +129,18 @@ void keyring_server(long smb_door, long manage_door, long disk, long devices,
                     long console, long mail_door, long sharing_door, long vpn_door,
                     long lock_door, long login_door, long ssh_door,
                     long bluetooth_door, long sshclient_door, long irc_door,
-                    long wifi_door);
+                    long wifi_door, long firewall);
 
 /* /Notifications (`roadmap.md`, *Notifications*): its own endpoint, the
  * console's to say what it was told, and the page its numbering is kept in
  * across a restart (`struct notify_kept`), or -1. */
 void notify_server(long endpoint, long console, long kept);
+
+/* /Network/Firewall (`docs/firewall.md` F2): its own endpoint, the stack's
+ * firewall door, the disk's, the devices server's, the console's and the
+ * notification server's. */
+void firewalld_server(long endpoint, long stack_door, long disk_cap, long devices_cap,
+                      long console_cap, long notify_cap);
 
 /* Shares over the network (`docs/sharing.md` step N2): its own endpoint,
  * the network stack's to connect through, and the console's. */
@@ -149,7 +155,8 @@ void mdnsd_server(long endpoint, long net, long console, long kept);
  * page init keeps the VPN that is on in (`struct vpn_kept`). */
 void wgd_server(long endpoint, long net_cap, long tun_cap, long console_cap,
                 long keyring_cap, long devices_cap, long kept_cap);
-void smbd_server(long net, long console, long disk, long door, long keyring, long mdns);
+void smbd_server(long net, long console, long disk, long door, long keyring, long mdns,
+                 long firewall);
 void vmm_server(long running, long ram, long setup, long more1, long more2, long more3,
                 long more4);
 
@@ -186,6 +193,7 @@ void vmm_server(long running, long ram, long setup, long more1, long more2, long
 #define ROLE_NTFS     39UL    /* NTFS volumes, for /Drives (`ntfsproto.h`) */
 #define ROLE_WIFI     40UL    /* /Devices/wifi: the Wi-Fi station (`docs/wifi.md`) */
 #define ROLE_IWX      41UL    /* an Intel Wi-Fi radio, where there is one (`wifi.md` W8) */
+#define ROLE_FIREWALL 42UL    /* /Network/Firewall (`docs/firewall.md` F2) */
 
 /*
  * **The NTFS server is in `ntfs.elf` alone** (`user/servers/ntfs.c`): it
@@ -1944,7 +1952,7 @@ int main(unsigned long arg)
 
     if (arg == ROLE_NET) {
         named("net");
-        net_server(0, 1, 2, 4, 5, 6, kosmos_cap_check(3) == 0 ? 3 : -1);
+        net_server(0, 1, 2, 5, 6, 7, kosmos_cap_check(3) == 0 ? 3 : -1, 4);
         kosmos_exit(1);
     }
 
@@ -2073,7 +2081,8 @@ int main(unsigned long arg)
                        kosmos_cap_check(11) == 0 ? 11 : -1,
                        kosmos_cap_check(12) == 0 ? 12 : -1,
                        kosmos_cap_check(13) == 0 ? 13 : -1,
-                       kosmos_cap_check(14) == 0 ? 14 : -1);
+                       kosmos_cap_check(14) == 0 ? 14 : -1,
+                       kosmos_cap_check(15) == 0 ? 15 : -1);
     }
 
     if (arg == ROLE_TILES) {
@@ -2123,7 +2132,14 @@ int main(unsigned long arg)
     if (arg == ROLE_SMBD) {
         named("smbd");
         smbd_server(0, 1, 2, 3, kosmos_cap_check(4) == 0 ? 4 : -1,
-                    kosmos_cap_check(5) == 0 ? 5 : -1);
+                    kosmos_cap_check(5) == 0 ? 5 : -1,
+                    kosmos_cap_check(6) == 0 ? 6 : -1);
+        kosmos_exit(0);
+    }
+
+    if (arg == ROLE_FIREWALL) {
+        named("firewalld");
+        firewalld_server(0, 1, 2, 3, 4, 5);
         kosmos_exit(0);
     }
 

@@ -60,7 +60,7 @@ if not fingerprint then
 end
 
 local net = use("/Kosmos/Libraries/netprogram.lua").open{
-  name = "sshd", port = port, wait = true, named = true, neighbours = true,
+  name = "sshd", port = port, wait = true, named = true,
 }
 
 if not net then return end

@@ -36,8 +36,7 @@
 -- started it (`opt/kosmos/telnetd`, D4) - whoever wrote that line chose it
 -- - and says so to each connection; started from the Servers window or at
 -- start, it refuses until a password is set in Preferences' Lock page.
--- A connection from outside this machine's own subnet is closed
--- unanswered, and nothing beyond the router can make one. Ended with
+-- Who may connect is the firewall's to say (`docs/firewall.md`). Ended with
 -- `kill`.
 -- It does not ask the console for Control-C, which on the M700 would be
 -- the keyboard controller asked ten times a second (`testing.md` 18.287).
@@ -97,7 +96,7 @@ end
 -- window's Disconnect, and only this machine's own subnet let in.
 --
 local net = use("/Kosmos/Libraries/netprogram.lua").open{
-  name = "telnetd", port = port, wait = true, named = true, neighbours = true,
+  name = "telnetd", port = port, wait = true, named = true,
 }
 
 if not net then return end

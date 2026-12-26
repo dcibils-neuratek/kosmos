@@ -53168,3 +53168,36 @@ The test asks for that. Suites that need no network were not run again.
 
 Not covered: a real router and a scan from the internet, and a machine whose
 memory is nearly full during a flood.
+
+## 18.1338 The firewall's second step: `firewalld` (26 December 2026)
+
+0.12.438, F2 of `firewall.md`. The rules, the settings' text and who was
+stopped are held on the Mac by `tools/test_fwrules.c`: 74 checks.
+
+`x86-firewalld` is the machine, with a disk and the test as every other
+computer on the wire, and `fw` typed at the prompt: 39 checks. A new
+network is Public, so a neighbour's connection and ping go unanswered. Marked
+Home, the neighbour gets in and the far machine does not. A program is set for
+anyone, one computer and nobody. A connection already made is ended when the
+network is made Public. One address is blocked and let in again. With
+everything disconnected no ping leaves. A scan of 40 ports is one row of the
+log. The settings hold after `firewalld` is started again and the rules after
+the stack is. Another router is another network. Settings that cannot be read
+let nobody in and are not written over.
+
+**The control**: a build whose stack ends no connection and whose `firewalld`
+does not send the rules to a stack that has none failed two checks of the 39,
+the two about those.
+
+`x86-smbd` (41 checks) and `x86-telnetd` (25) each send wrong passwords until
+the address is blocked, and hold that the next connection hears nothing.
+
+**Every suite's network is Home**: `run_screenshot.py` gives QEMU the word
+`opt/kosmos/network=home`, since the Mac reaches the guest's servers from
+outside. `run_firewall.py` and `run_firewalld.py` take it out.
+
+**Found on the way.** The stack's door for the tunnel kept a copy of every
+capability that went through it, in and out. Asked once a second, as the
+firewall's is, it would have filled the table; both doors drop their copies
+now. Not tried: a real router, Wi-Fi's name on a real radio, and a VPN's
+network marked Home.

@@ -69,7 +69,7 @@ sys.path.insert(0, HERE)
 
 import scratch                                              # noqa: E402
 
-CHECKS = 38
+CHECKS = 41
 PASSWORD = "test-only-word"
 NEW_PASSWORD = "second-test-word"
 SMBCLIENT = "/opt/homebrew/bin/smbclient"
@@ -185,7 +185,7 @@ def visitor_says(p, command, until, seconds=20):
 
 
 def connections(R, guest, port, check):
-    """N12c-3 at the prompt: who is connected, Disconnect, This network only."""
+    """N12c-3 at the prompt: who is connected, Disconnect, and one outside this network."""
     v = visitor(port, PASSWORD)
 
     try:
@@ -231,7 +231,7 @@ def connections(R, guest, port, check):
 
     netmask("255.255.255.255")
     mark = len(guest.seen)
-    guest.type("sharing start kosmos local")
+    guest.type("sharing start kosmos")
     guest.wait_for_line("smbd: sharing on port 445", "smbd serving this network only", mark)
     time.sleep(1)
     far = ask(port, "Projects", "kosmos", PASSWORD, "ls")
@@ -587,8 +587,25 @@ def main():
         check("hello.txt" in restarted, "smbd did not serve when started again: %r"
               % restarted[-200:])
 
-        # N12c-3 at the prompt: who is connected, Disconnect, This network
-        # only.
+        # Ten wrong passwords in a minute, and the address is blocked
+        # (`docs/firewall.md`, F2) until it is let in again.
+        mark = len(guest.seen)
+        blocked = "firewall: 10.0.2.2 blocked for 15 minutes"
+        for _ in range(12):
+            if blocked in guest.seen[mark:]:
+                break
+            ask(port, "Projects", "kosmos", "not-it", "ls")
+            guest._read_available()
+        check(blocked in guest.seen[mark:], "ten wrong passwords did not block the address")
+        kept_out = ask(port, "Projects", "kosmos", PASSWORD, "ls")
+        check("hello.txt" not in kept_out, "a blocked address signed in: %r" % kept_out[-200:])
+        mark = len(guest.seen)
+        guest.type("fw unblock 10.0.2.2")
+        guest.wait_for("(fw) ended, code", "the address let in again", since=mark)
+        back = ask(port, "Projects", "kosmos", PASSWORD, "ls")
+        check("hello.txt" in back, "the address let in again could not sign in: %r" % back[-200:])
+
+        # N12c-3 at the prompt: who is connected, and Disconnect.
         connections(R, guest, port, check)
 
         # N12c-2: the Servers window's File sharing page, driven as a person
@@ -646,7 +663,7 @@ def main():
           "through its sheet that signs in where the old one no longer does, Projects "
           "chosen in the folder window, its switch on serving and off stopping, a visitor "
           "under Connected now ended by its Disconnect; who is connected at the prompt "
-          "and disconnected; This network only refusing the Mac outside it and letting "
+          "and disconnected; ten wrong passwords blocking the address until it is let in again; the firewall refusing the Mac outside this network and letting "
           "it in with the network back; a machine "
           "whose sharing was never started answering nothing)" % (CHECKS, said.get("dialect")))
     return 0

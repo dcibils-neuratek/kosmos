@@ -7,9 +7,9 @@
 --   sharing folders NAME:/Home/FOLDER[:write] ...
 --                                        `:write` read and write (N14)
 --                                        what is shared, in place of what was
---   sharing start ACCOUNT [port N] [name HOST] [local] [patient]
---                                        local: this network only; patient:
---                                        wait for the keyring, as at boot
+--   sharing start ACCOUNT [port N] [name HOST] [patient]
+--                                        patient: wait for the keyring, as
+--                                        at boot
 --   sharing who                          who is connected
 --   sharing disconnect ID                that one, ended
 --   sharing stop
@@ -90,10 +90,9 @@ elseif verb == "start" and words[2] then
   while words[i] do
     if words[i] == "port" then o.port = tonumber(words[i + 1]); i = i + 2
     elseif words[i] == "name" then o.hostname = words[i + 1]; i = i + 2
-    elseif words[i] == "local" then o.local_only = true; i = i + 1
     elseif words[i] == "patient" then o.patient = true; i = i + 1
     else
-      print("sharing: start ACCOUNT [port N] [name HOST] [local] [patient], not " .. words[i])
+      print("sharing: start ACCOUNT [port N] [name HOST] [patient], not " .. words[i])
       return
     end
   end
@@ -126,6 +125,6 @@ elseif verb == "stop" then
 
 else
   print("usage: sharing [account NAME PASSWORD | folders NAME:/Home/FOLDER[:write] ... |")
-  print("                start ACCOUNT [port N] [name HOST] [local] | who |")
+  print("                start ACCOUNT [port N] [name HOST] | who |")
   print("                disconnect ID | stop]")
 end

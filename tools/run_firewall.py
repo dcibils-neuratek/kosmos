@@ -80,55 +80,78 @@ class Wire(U.Segment):
         return out
 
 
-def main():
-    image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
+def start(image, extra):
+    """A guest on a wire of its own, with `extra` for QEMU: the wire, the guest."""
     ours, theirs = random.randint(20000, 40000), random.randint(40001, 60000)
     wire = Wire(ours, theirs)
     board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
     saved = getattr(R, board)
-    setattr(R, board, saved + [
+    setattr(R, board, R.without_word(saved, "network") + [
         "-netdev", "dgram,id=net0,local.type=inet,local.host=127.0.0.1,local.port=%d,"
                    "remote.type=inet,remote.host=127.0.0.1,remote.port=%d" % (theirs, ours),
         "-device", R.device(image, "net") + ",netdev=net0",
-        "-fw_cfg", "name=opt/kosmos/telnetd,string=23",
-    ])
+    ] + extra)
     try:
-        guest = R.Guest(image, 120)
+        return wire, R.Guest(image, 120)
     finally:
         setattr(R, board, saved)
 
-    checks, fails = 0, []
 
-    def check(ok, complaint):
-        nonlocal checks
-        checks += 1
+class Checks:
+    """What was held, what failed, and the prompt they are asked at."""
+
+    def __init__(self, wire, guest):
+        self.wire, self.guest, self.count, self.fails = wire, guest, 0, []
+
+    def check(self, ok, complaint):
+        self.count += 1
         if not ok:
-            fails.append(complaint)
+            self.fails.append(complaint)
 
-    def knock(src, sport, dport=23, seconds=1.5):
+    def knock(self, src, sport, dport=23, seconds=1.5):
         """A SYN sent; the guest's answer to it, or None."""
-        since = len(wire.frames)
-        wire.tcp(src, sport, dport, SYN, 1000)
-        wire.pump(seconds)
-        got = [a for a in wire.answers(since) if a[2] == sport]
+        since = len(self.wire.frames)
+        self.wire.tcp(src, sport, dport, SYN, 1000)
+        self.wire.pump(seconds)
+        got = [a for a in self.wire.answers(since) if a[2] == sport]
         return got[0] if got else None
 
-    def ask(line, want, what):
+    def ask(self, line, want, what):
         """A line typed at the prompt; the line it prints that begins with `want`."""
-        mark = len(guest.seen)
-        guest.type(line)
-        return guest.wait_for_line(want, what, mark)
+        mark = len(self.guest.seen)
+        self.guest.type(line)
+        return self.guest.wait_for_line(want, what, mark)
+
+    def echoed(self, src, ident):
+        """Whether a ping from `src` is answered."""
+        since = len(self.wire.frames)
+        self.wire.ping(src, ident)
+        self.wire.pump(1)
+        return any(p[9] == 1 and p[20] == 0 and p[24:26] == struct.pack("!H", ident)
+                   for _, p in self.wire.frames[since:])
+
+    def address(self):
+        """The guest's address set by hand, and its Ethernet address learned."""
+        self.ask('fs.net_ifconfig("/Network", "wired", { manual = true, address = "\\10\\9\\0\\2", '
+                 'netmask = "\\255\\255\\255\\0", gateway = "\\10\\9\\0\\1", '
+                 'dns = { "\\10\\9\\0\\1" } })',
+                 "net: the cable's address by hand: 10.9.0.2", "the address set")
+        self.wire.wait(lambda dst, p: False, 1)
+        if self.wire.guest_mac is None:
+            self.ask("ping 10.9.0.1", "ping", "a ping, for the guest's Ethernet address")
+            self.wire.pump(1)
+
+
+def main():
+    image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
+    wire, guest = start(image, ["-fw_cfg", "name=opt/kosmos/telnetd,string=23"])
+    c = Checks(wire, guest)
+    check, knock, ask, echoed = c.check, c.knock, c.ask, c.echoed
 
     try:
         guest.wait_for("kosmos> ", "a prompt")
-        ask('fs.net_ifconfig("/Network", "wired", { manual = true, address = "\\10\\9\\0\\2", '
-            'netmask = "\\255\\255\\255\\0", gateway = "\\10\\9\\0\\1", dns = { "\\10\\9\\0\\1" } })',
-            "net: the cable's address by hand: 10.9.0.2", "the address set")
+        c.address()
         guest.wait_for("telnetd: on port ", "telnetd listening")
-        wire.wait(lambda dst, p: False, 1)
-        if wire.guest_mac is None:
-            ask("ping 10.9.0.1", "ping", "a ping, for the guest's Ethernet address")
-            wire.pump(1)
         wire.asked = (ROUTER, NEAR)
 
         # Telnet, from here and from there.
@@ -152,12 +175,6 @@ def main():
         check(23 in open_near, "a neighbour's scan found %r, without Telnet" % open_near)
 
         # Ping.
-        def echoed(src, ident):
-            since = len(wire.frames)
-            wire.ping(src, ident)
-            wire.pump(1)
-            return any(p[9] == 1 and p[20] == 0 and p[24:26] == struct.pack("!H", ident)
-                       for _, p in wire.frames[since:])
         check(echoed(NEAR, 71), "a neighbour's ping was not answered")
         check(not echoed(FAR, 72), "a ping from far away was answered")
 
@@ -247,8 +264,10 @@ def main():
 
     check(" died: " not in seen, "something died: " + seen[seen.find(" died: ") - 80:][:300])
 
+    fails = c.fails
+
     if fails:
-        print("FAIL: %d of %d checks on what reaches the machine from outside:" % (len(fails), checks))
+        print("FAIL: %d of %d checks on what reaches the machine from outside:" % (len(fails), c.count))
         for f in fails:
             print("  " + f)
         print("--- the guest said ---\n" + seen[-2500:])
@@ -256,7 +275,7 @@ def main():
 
     print("PASS: %d checks on what reaches the machine from outside (a neighbour reaches Telnet, ping and a "
           "program's port; from far away a scan finds nothing, ping is silent and only an answer comes in; "
-          "forged addresses refused; Telnet's port kept; and a flood does not keep a neighbour out)" % checks)
+          "forged addresses refused; Telnet's port kept; and a flood does not keep a neighbour out)" % c.count)
     return 0
 
 

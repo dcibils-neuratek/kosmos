@@ -216,7 +216,9 @@ def boot(image, command, setup=None, done=None, shot=None):
                 for q, kind in questions(packet):
                     asked.append((q, kind, packet[8], dst))
                     key = (q.lower(), kind)
-                    if key in answered:
+                    # Until the machine knows its network is Home it lets
+                    # nobody's answer in, and it asks again.
+                    if key in answered or "net: a Home network" not in guest.seen:
                         continue
                     answered.add(key)
                     if q.lower() == "_smb._tcp.local" and kind == 12:

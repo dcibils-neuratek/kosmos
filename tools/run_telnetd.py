@@ -221,6 +221,26 @@ def talk(port):
     results["keyboard"] = again.run("locktest state").decode(errors="replace")
     again.close()
 
+    # Ten tries in a minute, and the firewall blocks the address
+    # (`docs/firewall.md`, F2): a new connection hears nothing.
+    for _ in range(11):
+        try:
+            raw = socket.create_connection(("127.0.0.1", port), timeout=10)
+            if "Password: " not in read_until(raw, b"Password: ", 5).decode(errors="replace"):
+                raw.close()
+                break
+            raw.sendall(b"not-this-either\r\n")
+            read_until(raw, b"seconds", 5)
+            raw.close()
+        except OSError:
+            break
+    try:
+        raw = socket.create_connection(("127.0.0.1", port), timeout=10)
+        results["blocked"] = read_until(raw, b"Password: ", 5).decode(errors="replace")
+        raw.close()
+    except OSError:
+        results["blocked"] = ""
+
 
 def read_until(sock, text, seconds):
     """What a raw connection says, up to `text` or the time."""
@@ -384,6 +404,10 @@ def main():
 
     if " died: " in out:
         fails.append("something died: " + out[out.find(" died: ") - 80:][:400])
+
+    # Too many wrong tries, and the address is blocked.
+    if "Password" in results.get("blocked", "Password") or "firewall: 10.0.2.2 blocked for 15 minutes" not in out:
+        fails.append("too many wrong tries did not block the address: it heard %r" % results.get("blocked"))
 
     # The password (L5).
     if "has no password - set one in Preferences' Lock page first" not in results.get("refused", ""):

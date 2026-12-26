@@ -866,6 +866,8 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/servers/progcount.c \
              user/servers/net.c \
              user/servers/fwrules.c \
+             user/servers/fwconf.c \
+             user/servers/firewalld.c \
              user/servers/drives.c \
              user/servers/drives_decode.c \
              user/servers/fat_decode.c \
@@ -1791,9 +1793,11 @@ $(HOSTDIR)/test_audiobands_x86: tools/test_audiobands.c user/include/audiobands.
 	$(HOST_CC) -arch x86_64 -std=c11 -Wall -Wextra -Werror -O2 -Iuser/include -o $@ tools/test_audiobands.c -lm
 
 # The firewall's decisions, without a machine (`docs/firewall.md`).
-$(HOSTDIR)/test_fwrules: tools/test_fwrules.c user/servers/fwrules.c user/servers/fwrules.h
+$(HOSTDIR)/test_fwrules: tools/test_fwrules.c user/servers/fwrules.c user/servers/fwrules.h \
+                         user/servers/fwconf.c user/servers/fwconf.h user/include/fwproto.h
 	@mkdir -p $(dir $@)
-	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -fsanitize=undefined -fno-sanitize-recover -o $@ tools/test_fwrules.c user/servers/fwrules.c
+	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -fsanitize=undefined -fno-sanitize-recover -Iuser/include -o $@ \
+	    tools/test_fwrules.c user/servers/fwrules.c user/servers/fwconf.c
 
 # **What TCP keeps that arrived out of order** (`user/servers/tcp_reasm.h`,
 # 9 November 2026): streams sent shuffled, doubled, overlapped and lost,

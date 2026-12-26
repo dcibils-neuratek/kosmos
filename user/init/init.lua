@@ -2837,7 +2837,7 @@ local function new_namespace()
     if not host then return nil, why end
 
     return smbd_call("start", string.pack("<I2I2I4c64c16", o.port or 445,
-                                          (o.encrypt and 1 or 0) | (o.local_only and 2 or 0)
+                                          (o.encrypt and 1 or 0)
                                           | (o.patient and 4 or 0),
                                           0, account, host))
   end
@@ -5313,6 +5313,7 @@ local SPAWN_GRANTED = {
   sharing = { "sharing", keyring_grant },                  -- smbd's (`docs/sharing.md` N12c)
   tunnel = { "tunnel", keyring_grant },                    -- `tun0`'s (`docs/vpn.md` V4)
   vpn = { "vpn", keyring_grant },                          -- /Network/VPN, wgd's (V4)
+  firewall = { "firewall", keyring_grant },                -- /Network/Firewall (`docs/firewall.md`)
   services = { "services", keyring_grant },                -- /Services, init's (`restart.md`)
   windowserver = { "windowserver", windowserver_grant },
   -- The keyring's `lock` door, the lock screen's (`docs/login.md` L3): to
@@ -5455,7 +5456,8 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
                           usb_cap, gpu_cap, bluetooth_cap, models_cap, disks_cap,
                           pad_cap, padtest_cap, tunnel_cap, vpn_cap, services_cap,
                           locktest_cap, logintest_cap, sandboxes_cap, sshkeys_cap,
-                          wifi_cap, sshclient_cap, irckeys_cap, wifikeys_cap)
+                          wifi_cap, sshclient_cap, irckeys_cap, wifikeys_cap,
+                          firewall_cap)
   local ns = new_namespace()
   ns.mount("/Devices/console", console_cap, nil, "console")
   ns.mount("/Temporary", ramfs_cap, nil, "ram")
@@ -5580,6 +5582,7 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
   -- through it leak - so the shell holds it to pass on, and mounts it for
   -- itself, the prompt's `vpn` being a program it runs.
   if vpn_cap then ns.mount("/Network/VPN", vpn_cap, nil, "vpn") end
+  if firewall_cap then ns.mount("/Network/Firewall", firewall_cap, nil, "firewall") end
   if services_cap then ns.mount("/Services", services_cap, nil, "services") end
 
   -- The programs this image carries, the looks, the fonts and the menu:
@@ -6449,7 +6452,7 @@ query. `find` and `watch` are built on exactly these two calls.
       locktest = locktest_cap, logintest = logintest_cap, lock = locktest_cap,
       tunnel = tunnel_cap, vpn = vpn_cap, services = services_cap,
       sshkeys = sshkeys_cap, sshclient = sshclient_cap, irckeys = irckeys_cap,
-      wifikeys = wifikeys_cap,
+      wifikeys = wifikeys_cap, firewall = firewall_cap,
     })
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
@@ -6478,7 +6481,7 @@ query. `find` and `watch` are built on exactly these two calls.
       locktest = at.locktest, logintest = at.logintest, lock = at.lock,
       tunnel = at.tunnel, vpn = at.vpn, services = at.services,
       sshkeys = at.sshkeys, sshclient = at.sshclient, irckeys = at.irckeys,
-      wifikeys = at.wifikeys,
+      wifikeys = at.wifikeys, firewall = at.firewall,
       home_in_memory = home_in_memory or nil,
       protostamp = sys.protostamp,
     })
@@ -7001,7 +7004,6 @@ query. `find` and `watch` are built on exactly these two calls.
       if ok then
         ok, why = ns.sharing_start{ account = c.account, hostname = c.hostname,
                                     port = tonumber(c.port) or 445,
-                                    local_only = c.local_only ~= false,
                                     -- `/Home`, and the keyring's file on it,
                                     -- may come after this: waited for.
                                     patient = true }
@@ -7434,7 +7436,10 @@ if role == ROLE_INIT then
   -- to a program that declares `needs keyring-wifi` - Network, the Deskbar
   -- and quick settings - and to `wifid` for W9b.
   local KEYRING_SSH = { host = sys.endpoint(), client = sys.endpoint(), irc = sys.endpoint(),
-                        wifi = sys.endpoint() }
+                        wifi = sys.endpoint(),
+                        -- The firewall's two doors, here for the locals' sake:
+                        -- the stack's, `firewalld`'s alone, and its own.
+                        fw_stack = sys.endpoint(), firewall = sys.endpoint() }
   -- `wgd`'s own door, `/Network/VPN`.
   local VPN_EP = sys.endpoint()
 
@@ -7929,7 +7934,7 @@ if role == ROLE_INIT then
   -- earlier one did (`docs/restart.md`, step 4).
   -- (In the list rather than a local of its own: this chunk is at Lua's
   -- limit of 200 locals.)
-  local wires = { NET_EP, CONSOLE_EP, NET_TUN_EP, sys.memory(1) }
+  local wires = { NET_EP, CONSOLE_EP, NET_TUN_EP, sys.memory(1), KEYRING_SSH.fw_stack }
 
   if ether_driver then wires[#wires + 1] = PCI_FRAMES_EP end
   if usb_driver then wires[#wires + 1] = FRAMES_EP end
@@ -7962,7 +7967,8 @@ if role == ROLE_INIT then
                                        KEYRING_VPN_EP, KEYRING_LOCK_EP,
                                        KEYRING_LOGIN_EP, KEYRING_SSH.host,
                                        RADIO.bt_keys, KEYRING_SSH.client,
-                                       KEYRING_SSH.irc, KEYRING_SSH.wifi })
+                                       KEYRING_SSH.irc, KEYRING_SSH.wifi,
+                                       KEYRING_SSH.firewall })
 
   --
   -- And the keyring's `smb` door, the one that answers passwords (K5): a
@@ -8031,13 +8037,20 @@ if role == ROLE_INIT then
   start("the VPN", ROLE_WGD, { VPN_EP, NET_EP, NET_TUN_EP, CONSOLE_EP,
                                KEYRING_VPN_EP, DEVICES_EP, VPN_KEPT }, 0, true)
 
+  -- **/Network/Firewall** (`docs/firewall.md` F2): who may reach this
+  -- machine. Nothing comes in until it has sent the stack its rules.
+  start("the firewall", 42, { -- ROLE_FIREWALL in main.c
+    KEYRING_SSH.firewall, KEYRING_SSH.fw_stack, DISKFS_EP, DEVICES_EP, CONSOLE_EP, NOTIFY_EP,
+  }, 0, true)
+
   -- **smbd** (`docs/sharing.md` N12c), at every boot and idle: it opens no
   -- port until its own door, lent to the Servers window and `sharing`
   -- alone, says START - with the shares they set and the account whose NT
   -- hash it keeps through the keyring's `sharing` door - and `mdnsd`'s,
   -- to say on the network that this machine shares (N13).
   start("the file sharing server", ROLE_SMBD, { NET_EP, CONSOLE_EP, DISKFS_EP,
-                                                SMBD_EP, KEYRING_SHARING_EP, MDNS_EP })
+                                                SMBD_EP, KEYRING_SHARING_EP, MDNS_EP,
+                                                KEYRING_SSH.firewall })
 
   if may_pass_screen() then
     local id, err = spawned("the window server", ROLE_WINDOWSERVER,
@@ -8445,7 +8458,9 @@ if role == ROLE_INIT then
                         -- The keyring's `irc` door, Chat's (`irc.md` C2).
                         KEYRING_SSH.irc,
                         -- The keyring's `wifi` door (`wifi.md` W9a).
-                        KEYRING_SSH.wifi },
+                        KEYRING_SSH.wifi,
+                        -- `/Network/Firewall` (`docs/firewall.md` F2), to pass on.
+                        KEYRING_SSH.firewall },
                       -- The screen, and authority over processes.
                       --
                       -- The shell needs the second in order to *pass it
@@ -8729,7 +8744,7 @@ if role == ROLE_SHELL then
   sys.name("shell")
   -- The capabilities init granted, in the order it granted them.
   shell_main(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
-             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39)
+             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40)
   return
 end
 
@@ -9116,6 +9131,7 @@ if role == ROLE_RUNNER then
   if req.sharing then ns.sharing_door(req.sharing) end
   if req.tunnel then ns.tunnel_door(req.tunnel) end
   if req.vpn then ns.mount("/Network/VPN", req.vpn, nil, "vpn") end
+  if req.firewall then ns.mount("/Network/Firewall", req.firewall, nil, "firewall") end
   if req.services then ns.mount("/Services", req.services, nil, "services") end
   if req.windowserver then
     ns.mount("/Windowserver", req.windowserver, nil, "windowserver")
@@ -9267,7 +9283,7 @@ if role == ROLE_RUNNER then
       locktest = req.locktest, logintest = req.logintest, lock = req.lock,
       tunnel = req.tunnel, vpn = req.vpn, services = req.services,
       sshkeys = req.sshkeys, sshclient = req.sshclient, irckeys = req.irckeys,
-      wifikeys = req.wifikeys,
+      wifikeys = req.wifikeys, firewall = req.firewall,
     })
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
@@ -9300,7 +9316,7 @@ if role == ROLE_RUNNER then
       pad = at.pad, padtest = at.padtest, tunnel = at.tunnel, vpn = at.vpn,
       services = at.services, locktest = at.locktest, logintest = at.logintest,
       lock = at.lock, sshkeys = at.sshkeys, sshclient = at.sshclient,
-      irckeys = at.irckeys, wifikeys = at.wifikeys,
+      irckeys = at.irckeys, wifikeys = at.wifikeys, firewall = at.firewall,
       mounts = (#mounts > 0) and mounts or nil,
 
       -- Which protocols the system speaks, for an image built for others

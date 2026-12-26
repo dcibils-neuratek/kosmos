@@ -295,6 +295,12 @@ X86_ARGS = [
     # opens what it always opened, and a window over the icons is not one
     # of them. `run_welcome.py` takes the word out to see it open.
     "-fw_cfg", "name=opt/kosmos/welcome,string=off",
+    # **Every network is Home** (`docs/firewall.md`): the host reaches the
+    # guest's servers from outside, and a network never seen before is Public.
+    # `run_firewalld.py` takes the word out.
+    "-fw_cfg", "name=opt/kosmos/network,string=home",
+    # QEMU holds 32 of these words and its own files unless it is told more.
+    "-global", "fw_cfg_io.x-file-slots=64",
     # **No Kosmos network** (`docs/irc.md` C5): `chatd` writes none and the
     # desktop starts none, so no suite's machine looks up or reaches the
     # real Kosmos network. `run_chat.py --login` takes the word out.
@@ -330,6 +336,7 @@ QEMU_ARGS = [
     "-fw_cfg", "name=opt/kosmos/bar,string=top", "-fw_cfg", "name=opt/kosmos/look,string=endeavour", "-fw_cfg", "name=opt/kosmos/shadow,string=off",   # as X86_ARGS says
     "-fw_cfg", "name=opt/kosmos/lock,string=none",               # and the lock's
     "-fw_cfg", "name=opt/kosmos/welcome,string=off",             # and Welcome's
+    "-fw_cfg", "name=opt/kosmos/network,string=home",            # and the firewall's
     "-fw_cfg", "name=opt/kosmos/chat,string=off",                # and Chat's network
     "-fw_cfg", "name=opt/kosmos/timeserver,string=off",          # and the time server
     "-cpu", "cortex-a72",
@@ -11811,6 +11818,8 @@ def main():
         reported = f"{found.group(1)}x{found.group(2)}"
         splash_checks = check_boot_screen(reported, guest.screendump(), stages)
 
+        # The network's last line, which would scroll the bars.
+        guest.wait_for("net: a Home network", "the network's settings")
         guest.type(DRAW)
 
         bar_checks = check_bars(settle(

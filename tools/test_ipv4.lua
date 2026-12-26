@@ -40,12 +40,6 @@ check(ipv4.given("\10\0\2\15") and not ipv4.given("\0\0\0\0") and not ipv4.given
 
 local net = { address = "\192\168\1\40", netmask = "\255\255\255\0", card = true }
 
-check(ipv4.neighbour("\192\168\1\7", net), "the same /24 is a neighbour")
-check(not ipv4.neighbour("\192\168\2\7", net), "the next /24 is not")
-check(not ipv4.neighbour("\192\168\1\7", { address = "\192\168\1\40" }),
-      "with no mask, nobody is")
-check(not ipv4.neighbour(nil, net), "nor is nobody")
-
 --------------------------------------------------------------------------
 -- A network program's scaffolding.
 --------------------------------------------------------------------------
@@ -97,7 +91,7 @@ local real_print = print
 print = function(text) said[#said + 1] = text end
 
 local netprogram = dofile("user/lib/netprogram.lua")
-local p = netprogram.open{ name = "telnetd", port = 23, named = true, neighbours = true }
+local p = netprogram.open{ name = "telnetd", port = 23, named = true }
 
 check(p and p.listener and p.listener.port == 23, "listening on its port")
 check(temporary["/Temporary/telnetd"] == true, "its folder in /Temporary made")
@@ -122,18 +116,12 @@ check(temporary["/Temporary/telnetd/status"].state == "running"
 p:publish{ state = "stopped" }
 check(temporary["/Temporary/telnetd/status"].state == "stopped", "a state it says is kept")
 
-pending = { connection("\8\8\8\8"), connection("\192\168\1\7") }
+pending = { connection("\192\168\1\7") }
 
 do
-  local conn = p:accept(1)
+  local conn, from = p:accept(1)
 
-  check(conn == nil and refused_closed == 1 and said[#said]:find("8.8.8.8  refused, not on this network", 1, true),
-        "one from outside this network closed unanswered, and noted")
-
-  local from
-
-  conn, from = p:accept(1)
-  check(conn and from == "\192\168\1\7", "one from this network let in")
+  check(conn and from == "\192\168\1\7", "a connection handed on, with where it is from")
 end
 
 waiting = { { type = "disconnect", from = "192.168.1.7" }, { type = "other" } }
@@ -224,7 +212,7 @@ end
 
 if failed == 0 then
   print(("PASS: %d checks on addresses and a network program's scaffolding (four "
-         .. "bytes and four numbers both ways, a neighbour by the mask, a listener "
+         .. "bytes and four numbers both ways, a listener "
          .. "waited for, its folder, log and status, a name in /Running, outsiders "
          .. "turned away and a Disconnect answered; an interface's settings file read - "
          .. "DHCP or by hand, DNS servers and a router of its own, an old file as given)."):format(checks))

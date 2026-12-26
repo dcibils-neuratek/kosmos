@@ -62,7 +62,7 @@
 
 static long console = -1;
 static uint32_t connections;        /* clients connected now */
-static bool local_only;             /* This network only, as START said */
+static long firewall = -1;          /* told of each wrong password */
 static struct smb2_server server;   /* the one this serves; its name for the share list */
 
 /* The one account N12a knows: its name, and "ntlm:" and its NT hash. */
@@ -411,6 +411,7 @@ struct visitor {
     char share[64];
     smb2_file_id last;              /* the last file it opened, for a compound */
     bool has_last;
+    bool asked;                     /* a try to sign in, not let in yet */
 };
 
 /*
@@ -598,6 +599,24 @@ static void timeval_of(struct smb2_timeval *tv, uint64_t seconds)
  */
 
 /*
+ * Tells the firewall when a visitor's last try to sign in did not get it in:
+ * asked when it tries again and when it leaves.
+ */
+static void not_let_in(struct visitor *v)
+{
+    if (v != NULL && v->asked && firewall >= 0) {
+        const uint8_t *a = v->address;
+
+        (void)kosmos_pulse(firewall, (uint32_t)a[0] << 24 | (uint32_t)a[1] << 16
+                                     | (uint32_t)a[2] << 8 | a[3], 0);
+    }
+
+    if (v != NULL) {
+        v->asked = false;
+    }
+}
+
+/*
  * **Who may sign in**: the account and nothing else, its password the NT
  * hash libsmb2 checks the client's answer against. Another name is refused
  * here, before any answer is computed; a wrong password is refused by the
@@ -606,44 +625,25 @@ static void timeval_of(struct smb2_timeval *tv, uint64_t seconds)
 static int authorize(struct smb2_server *server, struct smb2_context *smb2,
                      const char *user, const char *domain, const char *workstation)
 {
+    struct visitor *v = visitor_of(smb2);
+
     (void)server;
     (void)domain;
+    not_let_in(v);
 
     if (user == NULL || account[0] == '\0' || strcasecmp(user, account) != 0) {
         said("refused ", user != NULL ? user : "a guest",
              ", who is not this machine's account");
+
+        if (v != NULL) {
+            v->asked = true;
+        }
         return -1;
     }
 
-    /* This network only: an address outside this machine's own subnet is
-     * refused before its answer is checked, as a logon failure. */
-    if (local_only) {
-        struct visitor *v = visitor_of(smb2);
-        uint8_t here[4], mask[4];
-        int i;
-
-        if (v == NULL || net_client_address(here, mask) != NET_OK) {
-            said("refused a visitor whose network is not known", NULL, NULL);
-            return -1;
-        }
-
-        for (i = 0; i < 4; i++) {
-            if ((v->address[i] & mask[i]) != (here[i] & mask[i])) {
-                char from[16];
-
-                address_text(v->address, from, sizeof from);
-                said("refused ", from, ", which is not on this network");
-                return -1;
-            }
-        }
-    }
-
-    {
-        struct visitor *v = visitor_of(smb2);
-
-        if (v != NULL) {
-            put_text(v->account, sizeof v->account, user);
-        }
+    if (v != NULL) {
+        put_text(v->account, sizeof v->account, user);
+        v->asked = true;
     }
 
     smb2_set_user(smb2, user);
@@ -655,9 +655,15 @@ static int authorize(struct smb2_server *server, struct smb2_context *smb2,
 
 static int signed_in(struct smb2_server *server, struct smb2_context *smb2)
 {
+    struct visitor *v = visitor_of(smb2);
     char dialect[16];
 
     (void)server;
+
+    if (v != NULL) {
+        v->asked = false;
+    }
+
     snprintf(dialect, sizeof dialect, "%04x", (unsigned)smb2_get_dialect(smb2));
     said("signed in, SMB dialect ", dialect, NULL);
     return 0;
@@ -1923,6 +1929,8 @@ static int gone(struct smb2_server *server, struct smb2_context *smb2)
     {
         struct visitor *v = visitor_of(smb2);
 
+        not_let_in(v);
+
         if (v != NULL) {
             v->used = false;
         }
@@ -2254,7 +2262,6 @@ static uint32_t start(const struct smbd_start *st)
     }
 
     asked = *st;
-    local_only = (st->flags & SMBD_LOCAL_ONLY) != 0;
     wanted = true;
     listen_error = 0;
     return 0;
@@ -2432,6 +2439,7 @@ static void arrived(struct smb2_context *smb2, void *data)
     if (v != NULL) {
         memset(v->account, 0, sizeof v->account);
         v->has_last = false;
+        v->asked = false;
         memset(v->share, 0, sizeof v->share);
         v->id = next_visitor++;
         v->smb2 = smb2;
@@ -2483,7 +2491,7 @@ static void discovery(uint32_t op)
 }
 
 void smbd_server(long net_cap, long console_cap, long disk_cap, long door_cap,
-                 long keyring_cap, long mdns_cap)
+                 long keyring_cap, long mdns_cap, long firewall_cap)
 {
     static struct message msg;
     uint64_t sender;
@@ -2493,6 +2501,7 @@ void smbd_server(long net_cap, long console_cap, long disk_cap, long door_cap,
     door = door_cap;
     keyring = keyring_cap;
     mdns = mdns_cap;
+    firewall = firewall_cap;
     smb_kit_start(net_cap);
 
     memset(&server, 0, sizeof(server));

@@ -87,7 +87,9 @@ void keyring_server(long smb_door, long manage_door, long disk, long devices,
                     long console, long mail_door, long sharing_door, long vpn_door,
                     long lock_door, long login_door, long ssh_door,
                     long bluetooth_door, long sshclient_door, long irc_door,
-                    long wifi_door);
+                    long wifi_door, long firewall_door);
+
+static long firewall = -1;          /* `/Network/Firewall`, told of wrong passwords */
 
 static const char KEY_PATH[] = "/Keyring/machine-key";
 static const char FILE_PATH[] = "/Keyring/keyring";
@@ -1745,6 +1747,14 @@ static void describe(struct lock_reply *rp, bool login, uint32_t ipv4);
 
 /* A CHECK from the network: counted for its address and the network, and
  * answered - it was held. It unseals nothing. */
+/* Tells the firewall of a wrong password from another machine. */
+static void tell_firewall(uint32_t from_ipv4)
+{
+    if (firewall >= 0 && from_ipv4 != 0) {
+        (void)kosmos_pulse(firewall, from_ipv4, 0);
+    }
+}
+
 static void finish_check(struct job *j)
 {
     static struct message out;
@@ -1767,6 +1777,7 @@ static void finish_check(struct job *j)
         save_tries();
         rp->error = LOCK_ERR_WRONG;
         rp->verdict = LOCK_VERDICT_WRONG;
+        tell_firewall(j->from_ipv4);
     }
 
     describe(rp, true, j->from_ipv4);
@@ -2183,6 +2194,7 @@ static bool login_op(const struct lock_request *rq, struct lock_reply *rp, uint6
     a = address_for(rq->from_ipv4, false);
     if ((a != NULL && wait_left(&a->c) > 0) || wait_left(&network) > 0) {
         rp->error = LOCK_ERR_WAIT;
+        tell_firewall(rq->from_ipv4);
         return false;
     }
 
@@ -3033,9 +3045,11 @@ void keyring_server(long smb_door, long manage_door, long disk_door, long device
                     long console_ep, long mail_door, long sharing_door, long vpn_door,
                     long lock_door, long login_door, long ssh_door,
                     long bluetooth_door, long sshclient_door, long irc_door,
-                    long wifi_door)
+                    long wifi_door, long firewall_door)
 {
     struct sysinfo info;
+
+    firewall = firewall_door;
 
     smb = smb_door;
     doors[0].ep = manage_door;

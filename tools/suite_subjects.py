@@ -400,6 +400,10 @@ suite("x86-udp", "core", [NET, "program:udp"],
       "run_udp.py: datagrams and a multicast group on a wire of its own, IGMP, ARP, echo")
 suite("x86-firewall", "core", [NET, "program:telnetd", "program:host", "files:tools/run_udp.py"],
       "run_firewall.py: a neighbour let in, a stranger's scan, ping and datagrams not; forged addresses, one owner a port, a flood of SYNs")
+suite("x86-firewalld", "core", [NET, "server:firewalld", "server:fwconf", "program:fw", "lib:firewall.lua",
+                               "files:user/include/fwproto.h", "files:tools/run_firewall.py",
+                               "files:tools/run_udp.py"],
+      "run_firewalld.py: Home and Public, who may reach a program, blocked, disconnected, the log; kept across restarts")
 suite("x86-timed", "core", [NET, "program:timed", "lib:sntp.lua", "lib:timesync.lua", "lib:tzif.lua",
                            "files:kernel/wallclock.c"],
       "run_timed.py: timed sets the clock and the zone at boot from fake servers; Set Now; a refusal, a wrong stamp and silence leave it")

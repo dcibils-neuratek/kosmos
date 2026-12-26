@@ -7,7 +7,6 @@
 --   ipv4.text(bytes, "")               "" instead, where a field shows it
 --   ipv4.bytes("10.0.2.15")            four bytes, or nil
 --   ipv4.given(info.address)           four bytes, and not 0.0.0.0
---   ipv4.neighbour(from, info)         on the network `info` says this is on
 --   ipv4.dns_list("1.1.1.1, 8.8.8.8")  { four bytes, four bytes }, or nil, why
 --   ipv4.dns_text(list)                "1.1.1.1, 8.8.8.8"
 --   ipv4.settings(saved)               an interface's settings file, as the
@@ -67,26 +66,6 @@ end
 --
 function ipv4.given(bytes)
   return four(bytes) and bytes ~= "\0\0\0\0"
-end
-
---
--- **Whether `from` is on this machine's own network**: the same bits under
--- the mask as this machine's address, as `info` - what `fs.net_info` says -
--- has them. False for anything that is not four bytes, on either side.
--- What `telnetd` and `vncd` let in, Diego's "no key, local network only".
---
-function ipv4.neighbour(from, info)
-  local mine, mask = info and info.address, info and info.netmask
-
-  if not (four(from) and four(mine) and four(mask)) then return false end
-
-  for i = 1, 4 do
-    if (from:byte(i) & mask:byte(i)) ~= (mine:byte(i) & mask:byte(i)) then
-      return false
-    end
-  end
-
-  return true
 end
 
 --

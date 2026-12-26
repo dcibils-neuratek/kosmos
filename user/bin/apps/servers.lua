@@ -119,7 +119,7 @@ local SERVERS = {
   { id = "sharing", name = "File sharing", icon = "folder", door = true,
     what = "SMB", protocol = "SMB 2 and 3, signed",
     defaults = { port = 445, at_start = false, account = "", hostname = "KOSMOS",
-                 shares = {}, local_only = true },
+                 shares = {} },
     reach = function(a) return ("smb://%s"):format(a) end },
 }
 
@@ -216,8 +216,7 @@ local function start_sharing(c)
   ok, why = fs.sharing_shares(c.shares)
 
   if ok then
-    ok, why = fs.sharing_start{ account = c.account, hostname = c.hostname, port = c.port,
-                                local_only = c.local_only }
+    ok, why = fs.sharing_start{ account = c.account, hostname = c.hostname, port = c.port }
   end
 
   said = ok and "" or ("could not share: " .. tostring(why))
@@ -1218,14 +1217,7 @@ local function page_sharing(s)
           control = account_field_of(c) },
         { label = "Password", control = password_button,
           note = kept and "Set" or "Not set" },
-        { label = "Guests", value = "Off" },
-        { label = "This network only",
-          note = "From the next start",
-          control = ui.switch{ on = c.local_only == true,
-                               on_change = function(_, on)
-                                 c.local_only = on
-                                 keep()
-                               end } } } },
+        { label = "Guests", value = "Off" } } },
     { name = "Set up", rows = {
         protocol_row(s),
         { label = "Name on the network",

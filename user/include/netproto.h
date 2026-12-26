@@ -287,6 +287,14 @@
 #define NET_OP_LINK       21u
 #define NET_OP_IFCONFIG   22u
 
+/*
+ * The firewall's two operations, `firewalld`'s through its own door
+ * (`fwproto.h`). Each comes with a region: the rules, which the stack keeps
+ * and does not expect to change, and room for what the stack knows.
+ */
+#define NET_OP_FW_RULES   23u
+#define NET_OP_FW_SEEN    24u
+
 #define NET_IFACE_NONE    0u
 #define NET_IFACE_WIRED   1u
 #define NET_IFACE_RADIO   2u

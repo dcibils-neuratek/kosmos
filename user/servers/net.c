@@ -134,6 +134,13 @@ static void dhcp_receive(const uint8_t *m, unsigned length);
 static void dhcp_start(void);
 
 #define DHCP_SERVER_PORT  67u
+
+/* UDP's header (RFC 768). */
+#define UDP_HEADER   8u
+#define UDP_SRC      0u
+#define UDP_DST      2u
+#define UDP_LEN      4u
+#define UDP_SUM      6u
 #define DHCP_CLIENT_PORT  68u
 
 /*
@@ -395,9 +402,12 @@ struct conn {
     bool     offer_sack, sack;
     uint32_t sack_latest;
 
-    /* For a listener: the ring each connection it makes is given, and the
-     * file its program runs. */
+    /* For a listener: the ring each connection it makes is given. */
     uint32_t ring_ask;
+
+    /* The program others reach here, for the firewall's rules, and whether
+     * it was the other machine that connected. */
+    bool     inbound;
     char     owner[sizeof(((struct sender_info *)0)->from)];
 
     /*
@@ -553,6 +563,25 @@ static struct {
         long     life;
 
     } tun;
+
+    /*
+     * The firewall (`docs/firewall.md`). `table` points into `region`, the
+     * rules `firewalld` sent last, through a door of its own. `router` is the
+     * hardware address `router_ip` answered with, which tells one network
+     * from another.
+     */
+    struct {
+        long     door;
+        uint64_t token;
+        long     region, at, pages;
+        bool     ruled;
+        struct fw_table table;
+        uint8_t  router[6];
+        struct net_addr router_ip;
+        bool     router_known;
+        uint64_t looked_at;
+        uint32_t said;                  /* FW_HERE_* as last printed */
+    } fw;
 
     /*
      * **Each interface's settings, and the cable turned off**
@@ -858,6 +887,15 @@ static void arp_learn(const struct net_addr *ip, const uint8_t *mac)
     e->ip = *ip;
     memcpy(e->mac, mac, 6);
     e->known = true;
+
+    if (same_addr(ip, &net.gateway)
+        && (!net.fw.router_known || memcmp(net.fw.router, mac, 6) != 0
+            || !same_addr(&net.fw.router_ip, ip))) {
+        memcpy(net.fw.router, mac, 6);
+        net.fw.router_ip = *ip;
+        net.fw.router_known = true;
+        net.fw.looked_at = 0;           /* `fw_look`, on the next pass */
+    }
 }
 
 /*------------------------------------------------------------------------
@@ -1067,6 +1105,7 @@ static void wire_choose(void)
     say_send(net.console, &line);
 
     memset(net.arp, 0, sizeof(net.arp));
+    net.fw.router_known = false;
 
     /*
      * A move between two wires is a move between two networks, most
@@ -1248,14 +1287,19 @@ static uint32_t asker(void)
     return kosmos_sender(&who) == 0 ? who.id : 0;
 }
 
+/* What a rule calls a process: the file it runs, or a server's name. */
+static const char *program_of(const struct sender_info *who)
+{
+    return who->from[0] != '\0' ? who->from : who->name;
+}
+
 /* Whether a listener is the asker's to take over: its own, its file's, or
  * one whose process has ended. */
 static bool owns(const struct conn *listener, const struct sender_info *who)
 {
     return listener->process == who->id || kosmos_process_ended(listener->process)
-        || (who->from[0] != '\0' && strcmp(listener->owner, who->from) == 0);
+        || strcmp(listener->owner, program_of(who)) == 0;
 }
-
 
 static bool send_frame(const uint8_t *dst, uint16_t type,
                        const uint8_t *body, unsigned length)
@@ -1543,6 +1587,12 @@ static const struct net_addr *source_for(unsigned via, const struct net_addr *to
     return via == VIA_TUN ? &net.tun.address : via == VIA_LOOP ? to : &net.address;
 }
 
+/* Everything disconnected, by hand. */
+static bool cut(void)
+{
+    return net.fw.ruled && (net.fw.table.flags & FW_CUT) != 0;
+}
+
 static bool send_ip_via(unsigned via, const struct net_addr *to, uint8_t protocol,
                         const uint8_t *body, unsigned length, uint8_t ttl);
 
@@ -1586,6 +1636,12 @@ static bool send_ip_via(unsigned via, const struct net_addr *to, uint8_t protoco
 
     if (IP_HEADER + length > sizeof(packet)) {
         return false;
+    }
+
+    /* Everything disconnected: only what keeps the address goes out. */
+    if (cut() && via != VIA_LOOP
+        && !(protocol == IP_PROTO_UDP && get_be16(body + UDP_DST) == DHCP_SERVER_PORT)) {
+        return true;
     }
 
     /* Dropped, as though sent: what sent it is not to try again, and a
@@ -1771,15 +1827,107 @@ static struct fw_flows flows;
 
 #define ANSWER_SECONDS 180u
 
-/*
- * Whether `from` may start something here: this machine itself, and the
- * local network. The tunnel is a network of its own, and nobody on it may.
- */
-static bool let_in(const struct net_addr *from, unsigned via)
+static uint32_t network_read(uint8_t *into);
+
+static struct fw_stops stops;
+
+static const struct fw_table *rules(void)
 {
-    return via == VIA_LOOP
-        || (via == VIA_ETH && net.configured
-            && fw_local(from->byte, net.address.byte, net.netmask.byte));
+    return net.fw.ruled ? &net.fw.table : NULL;
+}
+
+/*
+ * The network on the other side of `via`, as the rules tell it from another.
+ * FW_NET_NONE while the router has not answered.
+ */
+static void network_at(unsigned via, struct fw_network *n)
+{
+    static const struct net_addr NONE;
+
+    memset(n, 0, sizeof(*n));
+
+    if (via == VIA_TUN) {
+        if (net.tun.c != NULL) {
+            n->kind = FW_NET_VPN;
+            n->length = 4;
+            memcpy(n->name, net.tun.address.byte, 4);
+        }
+        return;
+    }
+
+    if (!net.configured) {
+        return;
+    }
+
+    if (!same_addr(&net.gateway, &NONE)) {
+        if (!net.fw.router_known || !same_addr(&net.fw.router_ip, &net.gateway)) {
+            return;
+        }
+        memcpy(n->router, net.fw.router, 6);
+    }
+
+    if (iface_now() == NET_IFACE_RADIO) {
+        uint8_t name[NET_NETWORK_MAX];
+        uint32_t length = network_read(name);
+
+        if (length == 0 || length > sizeof(n->name)) {
+            return;
+        }
+        n->length = (uint8_t)length;
+        memcpy(n->name, name, length);
+        n->kind = FW_NET_WIFI;
+    } else {
+        n->kind = FW_NET_CABLE;
+    }
+}
+
+static bool home_at(unsigned via)
+{
+    struct fw_network n;
+
+    network_at(via, &n);
+    return fw_home(rules(), &n);
+}
+
+/*
+ * Whether `from` is on the network it came through. A tunnel's own network
+ * is what is routed into it, or the 256 addresses around this machine's when
+ * everything is.
+ */
+static bool near(const struct net_addr *from, unsigned via)
+{
+    static const uint8_t AROUND[4] = { 255, 255, 255, 0 };
+    unsigned i;
+
+    if (via != VIA_TUN) {
+        return net.configured && fw_local(from->byte, net.address.byte, net.netmask.byte);
+    }
+
+    if (same_addr(from, &net.tun.address)) {
+        return false;
+    }
+
+    for (i = 0; i < net.tun.routes; i++) {
+        if (net.tun.route[i].prefix > 0
+            && in_prefix(from, &net.tun.route[i].addr, net.tun.route[i].prefix)) {
+            return true;
+        }
+    }
+
+    return fw_local(from->byte, net.tun.address.byte, AROUND);
+}
+
+/* Why `from` may not start something with `program` here, or FW_YES. */
+static uint32_t stopped_by(const char *program, const struct net_addr *from, unsigned via)
+{
+    return via == VIA_LOOP ? FW_YES
+                           : fw_reach(rules(), program, from->byte, home_at(via), near(from, via));
+}
+
+/* Remembers who was stopped. */
+static void stopped(const struct net_addr *from, uint32_t why, const char *program, uint16_t port)
+{
+    fw_stopped(&stops, from->byte, why, program, port, kosmos_ticks());
 }
 
 /* Whether a datagram from `from` answers one sent there from `port`. */
@@ -1807,7 +1955,11 @@ static void icmp_receive(const uint8_t *packet, unsigned length,
     }
 
     if (icmp[ICMP_TYPE] == ICMP_ECHO_REQUEST) {
-        if (!let_in(from, via)) {
+        uint32_t why = via == VIA_LOOP ? FW_YES
+                       : fw_ping(rules(), from->byte, home_at(via), near(from, via));
+
+        if (why != FW_YES) {
+            stopped(from, why, "", 0);
             return;
         }
 
@@ -1982,11 +2134,6 @@ static void ip_receive(const uint8_t *packet, unsigned length, unsigned via)
  * whole datagrams each way in a ring, as a connection's bytes are.
  *----------------------------------------------------------------------*/
 
-#define UDP_HEADER   8u
-#define UDP_SRC      0u
-#define UDP_DST      2u
-#define UDP_LEN      4u
-#define UDP_SUM      6u
 
 /* The port this stack asks from. Fixed, because there is one asker. */
 #define DNS_PORT     53u
@@ -3312,8 +3459,8 @@ static struct conn *udp_bound(uint16_t port, const struct net_addr *to)
  * A datagram for a port a program bound: into its ring whole, and the
  * program woken - or dropped, when the ring has no room for all of it,
  * which UDP allows and a half datagram would not be. False when no program
- * has the port, and the stack's own two are asked. One from outside the
- * local network is dropped, unless it answers one the program sent.
+ * has the port, and the stack's own two are asked. One the rules do not let
+ * in is dropped, unless it answers one the program sent.
  */
 static bool udp_deliver(const uint8_t *packet, unsigned total, unsigned via)
 {
@@ -3342,8 +3489,16 @@ static bool udp_deliver(const uint8_t *packet, unsigned total, unsigned via)
     d.port = get_be16(udp + UDP_SRC);
     d.length = (uint16_t)n;
 
-    if (!let_in(&d.addr, via) && !is_answer(c->local_port, &d.addr, d.port)) {
-        return true;
+    if (!is_answer(c->local_port, &d.addr, d.port)) {
+        uint32_t why = stopped_by(c->owner, &d.addr, via);
+
+        if (why != FW_YES) {
+            /* What is said to everybody on the network was not for us. */
+            if (!multicast(&to) && !everybody(&to)) {
+                stopped(&d.addr, why, c->owner, c->local_port);
+            }
+            return true;
+        }
     }
 
     write = c->ring->in_write;
@@ -3789,11 +3944,17 @@ static void tcp_receive(const uint8_t *packet, unsigned total,
         }
 
         if (listener == NULL) {
+            stopped(from, FW_WHY_UNUSED, "", get_be16(tcp + TCP_DPORT));
             return;                 /* a real stack would RST */
         }
 
-        if (!let_in(from, via) && !own_syn(from, via, tcp)) {
-            return;
+        {
+            uint32_t why = stopped_by(listener->owner, from, via);
+
+            if (why != FW_YES && !own_syn(from, via, tcp)) {
+                stopped(from, why, listener->owner, listener->local_port);
+                return;
+            }
         }
 
         if (!half_open_room(from)) {
@@ -3876,6 +4037,8 @@ static void tcp_receive(const uint8_t *packet, unsigned total,
         made->arrived       = kosmos_ticks();
         made->from_listener = (int)listener->slot;
         made->process       = listener->process;
+        made->inbound       = true;
+        memcpy(made->owner, listener->owner, sizeof(made->owner));
         made->sent_at       = kosmos_ticks();
 
         net.next_seq += 0x01000000u;
@@ -4806,6 +4969,7 @@ static void address_forget(void)
     memset(&net.gateway, 0, sizeof(net.gateway));
     memset(&net.dns, 0, sizeof(net.dns));
     memset(net.arp, 0, sizeof(net.arp));
+    net.fw.router_known = false;
     net.configured = false;
     net.addressed_by = NET_ADDRESS_NONE;
 }
@@ -5141,6 +5305,170 @@ static uint32_t iface_link(const struct net_request *req)
     return NET_OK;
 }
 
+/*
+ * The connections the rules no longer allow, ended: those others made to a
+ * program here, and all of them when everything is disconnected. A network
+ * that cannot be told yet ends none, or a cable unplugged for a moment would.
+ */
+static void fw_sweep(void)
+{
+    unsigned i;
+
+    for (i = 0; i < conn_count(); i++) {
+        struct conn *c = conn_slot(i);
+        struct fw_network n;
+
+        if (c->state == ST_FREE || c->state == ST_DEAD || c->state == ST_LISTEN
+            || c->state == ST_UDP || c->state == ST_TUN || c->via == VIA_LOOP) {
+            continue;
+        }
+
+        network_at(c->via, &n);
+
+        if (!cut() && (!c->inbound || n.kind == FW_NET_NONE
+                       || stopped_by(c->owner, &c->remote, c->via) == FW_YES)) {
+            continue;
+        }
+
+        if (c->state == ST_SYN_RCVD) {
+            conn_free(c);
+        } else {
+            conn_die(c, NET_ERR_CLOSED);
+        }
+    }
+}
+
+/* What was last printed of the network this machine is on. */
+#define FW_HERE_NONE   0u
+#define FW_HERE_HOME   1u
+#define FW_HERE_PUBLIC 2u
+
+/*
+ * Once a second, and when the rules or the router change: the router asked
+ * who it is while that is not known, and the connections held to the rules
+ * when the network turned out to be another one.
+ */
+static void fw_look(void)
+{
+    uint64_t now = kosmos_ticks();
+    struct fw_network n;
+    uint32_t here;
+
+    if (net.fw.looked_at != 0 && now - net.fw.looked_at < net.hz) {
+        return;
+    }
+
+    net.fw.looked_at = now;
+    network_at(VIA_ETH, &n);
+
+    if (net.configured && n.kind == FW_NET_NONE) {
+        (void)arp_ask(&net.gateway);
+    }
+
+    here = n.kind == FW_NET_NONE || !net.fw.ruled ? FW_HERE_NONE
+           : fw_home(rules(), &n) ? FW_HERE_HOME : FW_HERE_PUBLIC;
+
+    if (here != net.fw.said && here != FW_HERE_NONE) {
+        struct say_line line;
+
+        say_begin(&line);
+        say_text(&line, here == FW_HERE_HOME
+                 ? "net: a Home network; the services turned on answer"
+                 : "net: a Public network; nobody may connect to this machine");
+        say_send(net.console, &line);
+        net.fw.said = here;
+        fw_sweep();
+    }
+}
+
+/* The rules in `cap`, taken in place of the ones before. */
+static uint32_t fw_take(long cap)
+{
+    long pages = kosmos_mem_size(cap);
+    long at = pages > 0 ? kosmos_mem_map(cap) : -1;
+    struct fw_table table;
+
+    if (at < 0 || !fw_open(&table, (const void *)(uintptr_t)at, (uint64_t)pages * 4096u)) {
+        if (at >= 0) {
+            (void)kosmos_share_unmap((unsigned long)at, (unsigned long)pages);
+        }
+        (void)kosmos_cap_drop(cap);
+        return NET_ERR_BAD_ADDRESS;
+    }
+
+    if (net.fw.ruled) {
+        (void)kosmos_share_unmap((unsigned long)net.fw.at, (unsigned long)net.fw.pages);
+        (void)kosmos_cap_drop(net.fw.region);
+    }
+
+    net.fw.region = cap;
+    net.fw.at = at;
+    net.fw.pages = pages;
+    net.fw.table = table;
+    net.fw.ruled = true;
+    net.fw.looked_at = 0;
+    fw_sweep();
+    return NET_OK;
+}
+
+/* What the stack knows, written into `cap`: as many rows as it has room for. */
+static uint32_t fw_tell(long cap)
+{
+    long pages = kosmos_mem_size(cap);
+    long at = pages > 0 ? kosmos_mem_map(cap) : -1;
+    struct fw_seen *seen = (struct fw_seen *)(uintptr_t)at;
+    struct fw_listener *l;
+    struct fw_stop *s;
+    uint8_t *end;
+    uint64_t now = kosmos_ticks();
+    unsigned i;
+
+    if (at < 0) {
+        (void)kosmos_cap_drop(cap);
+        return NET_ERR_BAD_ADDRESS;
+    }
+
+    end = (uint8_t *)seen + (uint64_t)pages * 4096u;
+    memset(seen, 0, sizeof(*seen));
+    seen->ruled = net.fw.ruled;
+    seen->home = home_at(VIA_ETH);
+    seen->vpn_home = home_at(VIA_TUN);
+    network_at(VIA_ETH, &seen->here);
+    network_at(VIA_TUN, &seen->vpn);
+    l = (struct fw_listener *)(void *)(seen + 1);
+
+    for (i = 0; i < conn_count() && (uint8_t *)(l + 1) <= end; i++) {
+        const struct conn *c = conn_slot(i);
+
+        if ((c->state != ST_LISTEN && c->state != ST_UDP) || kosmos_process_ended(c->process)) {
+            continue;
+        }
+
+        memcpy(l->file, c->owner, sizeof(l->file));
+        l->port = c->local_port;
+        l->datagrams = c->state == ST_UDP;
+        l++;
+        seen->listeners++;
+    }
+
+    s = (struct fw_stop *)(void *)l;
+
+    for (i = 0; i < FW_STOPS && (uint8_t *)(s + 1) <= end; i++) {
+        if (stops.row[i].at != 0) {
+            *s = stops.row[i].s;
+            s->ago_s = (uint32_t)((now - stops.row[i].at) / net.hz);
+            s->fresh = s->count - stops.row[i].told;
+            stops.row[i].told = s->count;
+            s++;
+            seen->stops++;
+        }
+    }
+
+    (void)kosmos_share_unmap((unsigned long)at, (unsigned long)pages);
+    (void)kosmos_cap_drop(cap);
+    return NET_OK;
+}
+
 static void serve(const struct message *msg, uint64_t sender)
 {
     struct net_request req;
@@ -5165,7 +5493,8 @@ static void serve(const struct message *msg, uint64_t sender)
      * sent with anything else is let go of at once rather than kept: this
      * process's table would otherwise fill with whatever callers sent.
      */
-    if (cap >= 0 && req.op != NET_OP_POLL && req.op != NET_OP_STATS && req.op != NET_OP_TUN) {
+    if (cap >= 0 && req.op != NET_OP_POLL && req.op != NET_OP_STATS && req.op != NET_OP_TUN
+        && req.op != NET_OP_FW_RULES && req.op != NET_OP_FW_SEEN) {
         (void)kosmos_cap_drop(cap);
         cap = -1;
     }
@@ -5188,7 +5517,27 @@ static void serve(const struct message *msg, uint64_t sender)
         }
     }
 
+    if ((req.op == NET_OP_FW_RULES || req.op == NET_OP_FW_SEEN)
+        && (net.fw.token == 0 || msg->tag != net.fw.token || cap < 0)) {
+        if (cap >= 0) {
+            (void)kosmos_cap_drop(cap);
+        }
+
+        fail(sender, NET_ERR_REFUSED);
+        return;
+    }
+
     switch (req.op) {
+    case NET_OP_FW_RULES:
+        reply.status = fw_take(cap);
+        answer(sender, &reply);
+        return;
+
+    case NET_OP_FW_SEEN:
+        reply.status = fw_tell(cap);
+        answer(sender, &reply);
+        return;
+
     case NET_OP_INFO:
         reply.status   = NET_OK;
         reply.has_card = net.has_card ? 1u : 0u;
@@ -5732,7 +6081,15 @@ static void serve(const struct message *msg, uint64_t sender)
         c->state         = ST_UDP;
         c->local_port    = (uint16_t)port;
         c->from_listener = -1;
-        c->process       = asker();
+
+        {
+            struct sender_info who;
+
+            if (kosmos_sender(&who) == 0) {
+                c->process = who.id;
+                strncpy(c->owner, program_of(&who), sizeof(c->owner) - 1);
+            }
+        }
 
         if (multicast(&req.to)) {
             c->group   = req.to;
@@ -6011,7 +6368,7 @@ static void serve(const struct message *msg, uint64_t sender)
         c->from_listener = -1;
         c->process       = who.id;
         c->ring_ask      = req.ring_bytes;
-        memcpy(c->owner, who.from, sizeof(c->owner));
+        strncpy(c->owner, program_of(&who), sizeof(c->owner) - 1);
 
         reply.status = NET_OK;
         reply.handle = c->handle;
@@ -6395,44 +6752,70 @@ static void expire(uint64_t hz)
 }
 
 /*
- * The tunnel's door: whatever arrives on it, sent on to this process's own
- * endpoint with the token stamped on, and the answer - with the ring's
- * capability when it carries one - handed back. Its own thread, so the
- * loop below receives on one endpoint as it always has.
+ * A door, the tunnel's or the firewall's: whatever arrives on it, sent on to
+ * this process's own endpoint with the door's token stamped on, and the
+ * answer - with the ring's capability when it carries one - handed back. A
+ * thread each, so the loop below receives on one endpoint as it always has.
  */
 static long net_endpoint = -1;
 
-static void tun_door_main(unsigned long unused)
-{
-    static struct message in, back;
+enum { DOOR_TUN, DOOR_FIREWALL, DOORS };
 
-    (void)unused;
+static void door_main(unsigned long which)
+{
+    static struct message ins[DOORS], backs[DOORS];
+    struct message *in = &ins[which], *back = &backs[which];
+    long door = which == DOOR_TUN ? net.tun.door : net.fw.door;
+    uint64_t token = which == DOOR_TUN ? net.tun.token : net.fw.token;
 
     for (;;) {
         uint64_t caller = 0;
 
-        if (kosmos_receive(net.tun.door, &in, &caller, 0, 0) != 0) {
+        if (kosmos_receive(door, in, &caller, 0, 0) != 0) {
             return;
         }
 
-        in.tag = net.tun.token;
+        in->tag = token;
 
-        if (kosmos_call(net_endpoint, &in, &back) != 0) {
+        if (kosmos_call(net_endpoint, in, back) != 0) {
             struct net_reply reply;
 
-            memset(&back, 0, sizeof(back));
+            memset(back, 0, sizeof(*back));
             memset(&reply, 0, sizeof(reply));
             reply.status = NET_ERR_BAD_OP;
-            back.length = sizeof(reply);
-            memcpy(back.data, &reply, sizeof(reply));
+            back->length = sizeof(reply);
+            memcpy(back->data, &reply, sizeof(reply));
         }
 
-        (void)kosmos_reply(caller, &back);
+        (void)kosmos_reply(caller, back);
+
+        /* Both were sent on as copies. */
+        if (in->cap_plus_one != 0) {
+            (void)kosmos_cap_drop((long)in->cap_plus_one - 1);
+        }
+        if (back->cap_plus_one != 0) {
+            (void)kosmos_cap_drop((long)back->cap_plus_one - 1);
+        }
+    }
+}
+
+/*
+ * The door's thread started, with a token drawn for it. Never 0, which is
+ * what a message nobody stamped has, and 0 again when there is no thread.
+ */
+static void door_open(unsigned which, long door, uint64_t *token)
+{
+    while (door >= 0 && *token == 0
+           && kosmos_entropy(token, sizeof(*token)) == (long)sizeof(*token)) {
+    }
+
+    if (door >= 0 && *token != 0 && kosmos_thread_start(door_main, which) < 0) {
+        *token = 0;
     }
 }
 
 void net_server(long endpoint, long console, long tun_door, long frames, long frames2,
-                long frames3, long kept_cap)
+                long frames3, long kept_cap, long fw_door)
 {
     struct netinfo card;
     uint64_t hz;
@@ -6492,15 +6875,9 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
     net.tun.door = tun_door;
     net.tun.life = -1;
 
-    /* The token, never 0 - a message's tag is 0 unless somebody stamped
-     * one - and the door's thread only once there is one. */
-    while (tun_door >= 0 && net.tun.token == 0
-           && kosmos_entropy(&net.tun.token, sizeof(net.tun.token)) == (long)sizeof(net.tun.token)) {
-    }
-
-    if (tun_door >= 0 && net.tun.token != 0 && kosmos_thread_start(tun_door_main, 0) < 0) {
-        net.tun.token = 0;
-    }
+    net.fw.door = fw_door;
+    door_open(DOOR_TUN, tun_door, &net.tun.token);
+    door_open(DOOR_FIREWALL, fw_door, &net.fw.token);
 
     {
         char drop[12];
@@ -6878,6 +7255,7 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
         }
 
         drain();
+        fw_look();
         expire(hz);
         dhcp_tick();
         release_held();

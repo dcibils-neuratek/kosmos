@@ -1,3 +1,11 @@
+0.12.438  26 December 2026
+Network: Home and Public networks
+    A network this computer has not been on before is Public, and nobody on it can reach this computer. `fw home` lets the services turned on in Servers answer the computers near it. The network it is on when it is updated is Home, if a server was set to start with the machine.
+Network: who may reach each service
+    At the prompt, `fw sshd 192.168.0.31` lets in one computer, and `nobody`, `local` and `anyone` do as they say. `fw log` lists who was stopped in the last seven days, and `fw disconnect` stops everything in and out.
+Network: ten wrong passwords
+    An address that gets ten passwords wrong in a minute, for file sharing, Telnet or SSH, is blocked for 15 minutes.
+
 0.12.437  26 December 2026
 Network: closed from outside
     Only the local network can reach the services turned on in Servers, and only it is answered when it pings. From the internet nothing is found. Answers to what a program sent still come in from anywhere.

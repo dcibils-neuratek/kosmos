@@ -3,14 +3,14 @@
 --
 --   local netprogram = use("/Kosmos/Libraries/netprogram.lua")
 --   local p = netprogram.open{ name = "telnetd", port = 23, wait = true,
---                              named = true, neighbours = true }
+--                              named = true }
 --   if not p then return end            -- it has said why
 --
 --   p.listener, p.port, p.info          what `fs.listen` and `/Network` said
 --   p:note("10.0.2.2  connected")       a line in its log, and printed
 --   p:publish{ sessions = list }        its state, for the Servers window
 --   local ready, arrived, lost = p:poll(reading, writing, ticks)
---   local conn, from = p:accept(1)      a connection, from a neighbour
+--   local conn, from = p:accept(1)      a connection the firewall let in
 --   p:disconnects(function(from) ... return how_many end)
 --
 -- `httpd`, `telnetd` and `vncd` each began the same way: is there a card,
@@ -101,8 +101,8 @@ end
 --
 -- `spec`: `name`, the program's, which its folder in `/Temporary` and its
 -- name in `/Running` are; `port`; `wait`, for an address before listening;
--- `named`, for a name in `/Running` the Servers window's Disconnect asks;
--- and `neighbours`, to let in only this machine's own network. Nil when
+-- and `named`, for a name in `/Running` the Servers window's Disconnect
+-- asks. Who may connect is the firewall's (`docs/firewall.md`). Nil when
 -- there is nothing to serve on, having printed why.
 --
 function netprogram.open(spec)
@@ -134,7 +134,6 @@ function netprogram.open(spec)
 
   local self = setmetatable({
     name = name, port = port, listener = listener, info = info,
-    neighbours = spec.neighbours,
     status = dir .. "/status", log = dir .. "/log", lines = {}, heard = {},
     counter_hz = math.max(1, ((fs.read("/Devices/cpu") or {}).counter_hz or 1)),
   }, methods)
@@ -160,11 +159,6 @@ end
 -- and asked afresh.
 function methods:address()
   return ipv4.text((fs.net_info("/Network") or self.info).address)
-end
-
--- Whether `from` is on this machine's own network, as it is now.
-function methods:neighbour(from)
-  return ipv4.neighbour(from, fs.net_info("/Network") or self.info)
 end
 
 -- A line in the log, with the seconds since the machine started, and
@@ -218,20 +212,10 @@ end
 
 --
 -- **The next connection waiting**, within `wait_ticks`: conn and from, or
--- nil. One from outside this machine's own network, when only neighbours
--- are let in, is closed unanswered and noted - nothing beyond the router
--- can make one.
+-- nil.
 --
 function methods:accept(wait_ticks)
-  local conn, from = fs.accept("/Network", self.listener, wait_ticks)
-
-  if conn and self.neighbours and not self:neighbour(from) then
-    self:note(ipv4.text(from) .. "  refused, not on this network")
-    conn:close()
-    return nil
-  end
-
-  return conn, from
+  return fs.accept("/Network", self.listener, wait_ticks)
 end
 
 --

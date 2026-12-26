@@ -1,7 +1,8 @@
 # A firewall for Kosmos
 
 Designed 26 December 2026. The five questions at the end are answered, all as
-recommended, and the windows are agreed as drawn. F1 is built (0.12.437). Diego,
+recommended, and the windows are agreed as drawn. F1 (0.12.437) and F2
+(0.12.438) are built. Diego,
 the same day: "We need to design and add a firewall service and preferences
 app to Kosmos to protect it from outside attacks and control over input and
 output network connections".
@@ -42,8 +43,7 @@ and any program can be blocked.
 **Activity**
 - See what was stopped in the last seven days, and allow or block from there.
 
-**At the prompt**: `firewall`, `firewall block <address>`,
-`firewall public`, `firewall off`.
+**At the prompt**: `fw`, `fw block <address>`, `fw public`, `fw off`.
 
 ## What the stack did before F1
 
@@ -69,20 +69,20 @@ Read in `user/servers/net.c` before this was written:
 | The decision about a packet or a connection | `user/servers/fwrules.c`, in the stack's process: a table and one function, with no I/O | new |
 | Where it is asked | `net.c`: a SYN for a listener, a datagram for a bound port, a ping; `CONNECT`, `UDP_BIND`, `LISTEN`, `RESOLVE`, and each datagram a program sends | grown |
 | Rules kept, questions asked, activity written | `firewalld`, a C server | new |
-| The rules' file | `/Home/Settings/Firewall` | new |
+| The rules' file | `/Home/Preferences/firewall` | new |
 | Which program is asking | `SYS_SENDER`'s `from`, the file it runs, which the program cannot change | as it is |
 | A network's identity | the Wi-Fi network's name with its router's hardware address; for a cable, the router's hardware address | grown |
-| Wrong passwords | `sshd`, `telnetd`, `vncd` and `smbd` tell `firewalld` | grown |
+| Wrong passwords | the keyring and `smbd` tell `firewalld` | grown |
 | The window | `ui.sidebar`, `ui.cards`, `ui.sheet` | as it is |
 
 **Control by message, data by region.** The rules go to the stack as one
-table in a region, replaced whole. What was stopped comes back through a
-one-writer, one-reader ring. The same address stopped again raises a count,
-so a flood cannot fill the log.
+table in a region, replaced whole. What was stopped comes back in another,
+once a second. The same address stopped again raises a count, so a flood
+cannot fill the log.
 
 **Who may change the rules.** The stack takes rules through a door of its
 own, as it takes the VPN's. Only `firewalld` holds it, and only the Firewall
-window and the `firewall` program are handed `firewalld`'s
+window and the `fw` program are handed `firewalld`'s
 (`kosmos: needs firewall`). A program with the network cannot open a port
 for itself.
 
@@ -120,8 +120,8 @@ tunnel is a network of its own, and its kill switch works as it does now.
   test, the local network rule, half-open limits, one owner per port. A guest
   test scans the machine from a second one. The door moved to F2, where
   `firewalld` is the first to use it.
-- **F2. `firewalld`**, the stack's door for rules, and the `firewall` program: rules kept, Home and
-  Public, activity, wrong passwords.
+- **F2. `firewalld` - built, 0.12.438.** The stack's door for rules, and the
+  `fw` program: rules kept, Home and Public, activity, wrong passwords.
 - **F3. The window**: Overview, Incoming and Activity, and its row in
   Preferences, Network and Servers.
 - **F4. Programs**: rules for what goes out, and the page.
@@ -146,6 +146,50 @@ tunnel is a network of its own, and its kill switch works as it does now.
   switch a rule here.
 - **A machine that is turned away hears nothing**, the same as from a port
   nobody listens on.
+
+## How F2 is made
+
+Settled on 26 December 2026, from reading what the pieces do.
+
+- **The stack decides whether the network is Home.** The rules carry the list
+  of Home networks, each a Wi-Fi name and its router's hardware address, and
+  the stack compares the network it is on. A new network is Public from its
+  first packet, with no moment in which the last one's rules still hold. Until
+  the router's hardware address is known the network counts as Public.
+- **A rule names a program**, by the file it runs, or by its name for a server
+  in C such as `smbd`. The stack knows it for every listener and every bound
+  port. A program that takes Screen's port while Screen is off gets its own
+  rule and none of Screen's.
+- **What was stopped is a table and not a ring**: one row for an address and a
+  reason, with how often, how many ports and when. The stack writes it in a
+  region and `firewalld` reads it. A flood raises counts, and rows nobody
+  added to lately make room.
+- **The keyring reports wrong passwords**, for Telnet and SSH, and `smbd`
+  reports its own. Each sends `firewalld` a pulse with the address, so
+  neither waits for it. **Screen's are not counted yet**: `vncd` checks its
+  own password and holds no way to tell the firewall. F3 gives it one.
+- **The settings are lines a person can read**, in
+  `/Home/Preferences/firewall`, where every other setting is: `home cable`
+  and the router's address, `public wifi`, `program local` and the file,
+  `block` and the address. Networks marked Public are kept too, so a network
+  is new once.
+- **The first network after an update** is Home when there is no such file and
+  a service was already on, in Servers or by the boot's words. A new
+  installation has neither, and starts as Public.
+- **File Sharing's "This network only"** and the checks in `telnetd`, `vncd`
+  and `smbd` give way to the rules, so there is one place that decides.
+- **Who was stopped is kept beside the settings**, in
+  `firewall.activity`, for seven days and at most 2000 rows. The same address
+  stopped for the same reason within an hour is one row. It is written once a
+  minute, so the last minute is lost if the power goes.
+- **An address blocked for wrong passwords** is let in after 15 minutes, or
+  when `firewalld` starts again.
+- **Turning the firewall off lets in everybody a router passes on**, the far
+  machine as well as the neighbour, which is what off means.
+- **Another router's address on the same cable is another network**, and
+  Public. Somebody on the local network who pretends to be the router can
+  close this machine that way. To open it they would need to know the hardware
+  address of a router marked Home.
 
 ## To check while building
 

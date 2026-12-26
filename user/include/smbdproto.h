@@ -41,7 +41,6 @@
 #define SMBD_WAITING  2u        /* asked to serve; the port would not open yet - again each second */
 
 #define SMBD_ENCRYPT     1u     /* SMB 3's AES on the wire, asked of every client */
-#define SMBD_LOCAL_ONLY  2u     /* only from this machine's own network (N12c-3) */
 #define SMBD_PATIENT     4u     /* at boot: an account the keyring cannot answer for yet -
                                  * /Home not there yet - waited for, a second at a time,
                                  * rather than refused */
@@ -55,7 +54,7 @@
 
 struct smbd_start {
     uint16_t port;
-    uint16_t flags;             /* SMBD_ENCRYPT, SMBD_LOCAL_ONLY */
+    uint16_t flags;             /* SMBD_ENCRYPT, SMBD_PATIENT */
     uint32_t reserved;
     char     account[SMBD_NAME_MAX];
     char     hostname[SMBD_HOST_MAX];

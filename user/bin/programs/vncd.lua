@@ -49,8 +49,7 @@
 -- C (`surface:zrle`, `gfx/zrle.c`), deflated on one zlib stream a viewer
 -- (`compress.zstream`), and a desktop comes to a few per cent of its
 -- pixels. Every viewer that matters speaks it: TigerVNC, RealVNC, macOS's
--- Screen Sharing. And the subnet rule `telnetd` keeps: a viewer from
--- outside this machine's own network is closed unanswered.
+-- Screen Sharing. Who may connect is the firewall's to say.
 --
 -- **What RFB is - its messages, the pixel format, VNC Authentication and
 -- a viewer's keysyms - is the RFB kit's** (`rfb.lua`, `docs/screens.md`
@@ -84,7 +83,7 @@ local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 -- window's Disconnect, and only this machine's own subnet let in.
 --
 local net = use("/Kosmos/Libraries/netprogram.lua").open{
-  name = "vncd", port = port, named = true, neighbours = true,
+  name = "vncd", port = port, named = true,
   -- Waiting for an address, as `httpd` and `telnetd` do: it starts with
   -- the machine, perhaps before DHCP has answered.
   wait = true,
