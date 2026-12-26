@@ -2167,6 +2167,52 @@ function ui.button(spec)
   return v
 end
 
+--
+-- One of several answers: a round mark and its words. `on` says whether it
+-- is the one chosen, and `on_change(self)` is told when it is pressed. The
+-- caller turns the others off.
+--
+function ui.radio(spec)
+  local v = ui.view(spec)
+  local MARK = 16
+
+  v.control = v.control or "radio"
+  v.name = v.name or v.text
+  v.focusable = true
+  v.h = v.h > 0 and v.h or 20
+  v.w = v.w > 0 and v.w or MARK + 10 + gfx.measure(tostring(v.text or "")) + 2
+
+  local function choose(self)
+    self.on = true
+    if self.on_change then self.on_change(self) end
+  end
+
+  function v:draw(g)
+    local y = (self.h - MARK) // 2
+    local ring = self.on and theme.accent or self.focused and self.keyed and theme.ring or theme.line
+
+    g:fill_round(0, y, MARK, MARK, ring, MARK // 2)
+    g:fill_round(1, y + 1, MARK - 2, MARK - 2, self.on and theme.accent or theme.sunken, MARK // 2 - 1)
+    if self.on then g:fill_round(5, y + 5, 6, 6, theme.text_on, 3) end
+
+    g:text(MARK + 10, centred(self.h), tostring(self.text or ""), theme.text)
+  end
+
+  function v:key(c)
+    if c ~= 32 and c ~= 10 and c ~= 13 then return false end
+
+    choose(self)
+    return true
+  end
+
+  function v:mouse(action, x, y)
+    if action == "release" and x >= 0 and x < self.w and y >= 0 and y < self.h then choose(self) end
+    return true
+  end
+
+  return v
+end
+
 function ui.checkbox(spec)
   local v = ui.view(spec)
   v.control = v.control or "checkbox"     -- published by name (`window:controls`)
@@ -2534,8 +2580,8 @@ function ui.dropdown(spec)
   --
   local ICON, ICON_GAP = 16, 8
 
-  -- A choice is `{ value, words }`; one given as words alone is its own
-  -- value. Looked at whenever the choices are used, since an application
+  -- A choice is `{ value, words }`, with `more` when it opens something to
+  -- fill in; one given as words alone is its own value. Looked at whenever the choices are used, since an application
   -- may set them again.
   local function pairs_of(self)
     if type(self.choices[1]) ~= "table" then
@@ -2660,7 +2706,7 @@ function ui.dropdown(spec)
       local value, name = c[1], c[2]
 
       items[#items + 1] = {
-        text = tostring(name),
+        text = tostring(name) .. (c.more and "\u{2026}" or ""),
         icon = c.icon,
         line = c.line,
         mark = (value == self.value),
@@ -6607,6 +6653,13 @@ end
 --                     value = "44100 Hz" } } } },
 --             foot = "Test tone plays a second of A." }
 --
+-- A row may also have an `icon`, an application's picture, and a `lead`,
+-- dim words in a column before its name. A group may have a `note` under
+-- its card, `actions`, buttons under it at the right, and a `banner`,
+-- `{ icon, ink, title, note, control }`, in place of a card.
+--
+-- `scrolls = true` lets a page be taller than its view.
+--
 -- A row's `control` is placed; with `fill = true` it takes the width left
 -- after the row's name. `value` is words on the right in the dim `ui` face.
 -- `width` caps the column, centred, as Preferences' 470 does.
@@ -6670,6 +6723,256 @@ function ui.cards(spec)
     return L.page_side + (room - width) // 2, width
   end
 
+  --
+  -- A page taller than its view, with `scrolls`: the wheel and a bar at the
+  -- right move its rows. `scroll` is how far down it is, in pixels. `below`
+  -- returns the height of what the window keeps under the cards, and
+  -- `on_place` is told when the rows have moved, to move that too.
+  --
+  v.scroll = v.scroll or 0
+
+  local bar = ui.view{ x = 0, y = 0, w = ui.SCROLL_W + 4, h = 1, hidden = true }
+
+  local function whole(self) return (self.page_h or 0) + (self.below and self:below() or 0) + L.page_foot end
+  local function most(self) return self.scrolls and math.max(0, whole(self) - self.h) or 0 end
+
+  -- Where each row is with the page at its top.
+  local function remember(self)
+    for _, c in ipairs(self.children) do c.base_y = c.y end
+    for _, k in ipairs(self.cards) do k.base_y, k.base_rules = k.y, { table.unpack(k.rules) } end
+
+    if self.scrolls then self:add(bar) end
+    self:place()
+  end
+
+  function v:place()
+    if not self.scrolls then return end
+
+    self.scroll = math.max(0, math.min(most(self), self.scroll))
+
+    for _, c in ipairs(self.children) do
+      if c.base_y and c ~= bar then c.y = c.base_y - self.scroll end
+    end
+
+    for _, k in ipairs(self.cards) do
+      k.y = k.base_y - self.scroll
+      for i, at in ipairs(k.base_rules) do k.rules[i] = at - self.scroll end
+    end
+
+    bar.hidden = most(self) == 0
+    bar.x, bar.y, bar.h = self.w - bar.w, 0, self.h
+    if self.on_place then self:on_place() end
+  end
+
+  local function scroll_to(self, to)
+    to = math.max(0, math.min(most(self), to))
+    if to == self.scroll then return false end
+
+    self.scroll = to
+    self:place()
+    return true
+  end
+
+  function v:wheel(n)
+    return self.scrolls and scroll_to(self, self.scroll - n * ui.WHEEL_ROWS * 16) or false
+  end
+
+  function bar:draw(g) ui.scrollbar(g, self.w, self.h, whole(v), v.h, v.scroll + 1) end
+
+  function bar:mouse(action, x, y)
+    local to = ui.scrollbar_mouse(self, action, x, y, self.w, self.h, whole(v), v.h, v.scroll + 1)
+
+    if to == nil then return false end
+
+    scroll_to(v, to - 1)
+    return true
+  end
+
+  -- An application's picture before a row's name.
+  local ICON_W = 26
+
+  local function picture(x, y, name)
+    local p = ui.view{ x = x, y = y, w = ICON_W, h = ICON_W }
+
+    p.passes = true
+    function p:draw(g) g:icon(0, 0, name .. ".png", ICON_W) end
+    return p
+  end
+
+  -- One group's rows in their card. Returns where the card ends.
+  local function put_card(self, group, cx, width, y)
+    local card = { y = y, rules = {} }
+    local rows = group.rows or {}
+    local pad = group.compact and 8 or L.row_pad
+    local least = group.compact and 40 or L.row_min
+
+    y = y + 1
+
+    for i, row in ipairs(rows) do
+      local c = row.control
+      local right = cx + width - 1 - L.row_in
+      local left = cx + 1 + L.row_in
+
+      if row.icon then left = left + ICON_W + 12 end
+      if row.lead then left = left + (group.lead_w or 48) end
+
+      local name_w = row.label and gfx.measure(row.label, "label") or 0
+      local ch = c and c.h or (row.value and gfx.height() or 0)
+
+      -- What the row's words have beside its control, known before
+      -- either is placed: a note wraps to it, and the row is as tall
+      -- as its lines - a note cut off mid-word says nothing.
+      local beside = row.value and gfx.measure(tostring(row.value)) or 0
+      if c and c.fill then
+        beside = right - (left + (name_w > 0 and (row.name_w or name_w)
+                                  + L.row_in or 0))
+      elseif c then
+        beside = c.w + (row.value and beside + L.row_in or 0)
+      end
+      local room = right - (beside > 0 and beside + L.row_in or 0) - left
+      local notes = row.note and ui.wrapped(row.note, room, "ui") or {}
+      local words = (row.label and row.label ~= "" and L.line or 0)
+                    + #notes * L.note
+      local h = math.max(least - ((i < #rows) and 1 or 0),
+                         2 * pad + math.max(words, ch))
+      local taken = 0
+
+      -- A row's control is called what the row is called - `switch/Wi-Fi`
+      -- - when it has no words of its own (`window:controls`).
+      if c and row.label and row.label ~= "" and c.label == nil and c.name == nil then
+        c.label = row.label
+      end
+
+      if c then
+        if c.fill then
+          local from = left + (name_w > 0 and (row.name_w or name_w)
+                               + L.row_in or 0)
+          c.x, c.w = from, right - from
+        else
+          c.x = right - c.w
+        end
+
+        c.y = y + (h - c.h) // 2
+        self:add(c)
+        taken = (c.fill and (right - c.x) or c.w) + (row.value and L.row_in or 0)
+      end
+
+      if row.value then
+        local vw = gfx.measure(tostring(row.value))
+        local vh = gfx.height()
+
+        taken = taken + vw
+        self:add(selectable(ui.label{ x = right - taken, y = y + (h - vh) // 2,
+                                 w = vw + 2, text = tostring(row.value),
+                                 color = theme.text_dim, role = "ui" }))
+      end
+
+      room = right - (taken > 0 and taken + L.row_in or 0) - left
+      local top = y + (h - words) // 2
+
+      if row.icon then self:add(picture(cx + 1 + L.row_in, y + (h - ICON_W) // 2, row.icon)) end
+
+      if row.lead then
+        self:add(selectable(ui.label{ x = left - (group.lead_w or 48), y = y + (h - gfx.height()) // 2,
+                                      w = group.lead_w or 48, text = row.lead,
+                                      color = theme.text_dim, role = "ui" }))
+      end
+
+      if row.label and row.label ~= "" then
+        self:add(selectable(ui.label{ x = left,
+                                 y = top + (L.line - gfx.height("label")) // 2,
+                                 w = c and c.fill and (row.name_w or name_w)
+                                     or room,
+                                 text = row.label, role = "label" }))
+      end
+
+      for n, line in ipairs(notes) do
+        self:add(selectable(ui.label{ x = left,
+                                 y = top + L.line + (n - 1) * L.note
+                                     + (L.note - gfx.height()) // 2,
+                                 w = room, text = line,
+                                 color = theme.text_dim, role = "ui" }))
+      end
+
+      y = y + h
+
+      if i < #rows then
+        card.rules[#card.rules + 1] = y
+        y = y + 1
+      end
+    end
+
+    y = y + 1
+    card.h = y - card.y
+    self.cards[#self.cards + 1] = card
+
+    return y
+  end
+
+  -- Dim words under a card. Returns where they end.
+  local function put_note(self, words, cx, width, y)
+    for _, line in ipairs(ui.wrapped(words, width - 3, "ui")) do
+      self:add(ui.label{ x = cx + 3, y = y, w = width - 3, text = line,
+                         color = theme.text_dim, role = "ui" })
+      y = y + gfx.height() + 3
+    end
+
+    return y
+  end
+
+  -- Buttons under a card, against its right edge.
+  local function put_actions(self, buttons, cx, width, y)
+    local x, tall = cx + width, 0
+
+    for i = #buttons, 1, -1 do
+      local b = buttons[i]
+
+      x = x - b.w
+      b.x, b.y = x, y
+      x, tall = x - 8, math.max(tall, b.h)
+      self:add(b)
+    end
+
+    return y + tall
+  end
+
+  -- What the page is about, before its cards. Returns where it ends.
+  local function put_banner(self, b, cx, width, y)
+    local TILE, c = 44, b.control
+    local left = cx + TILE + 14
+    local room = width - TILE - 14 - (c and c.w + 14 or 0)
+    local notes = ui.wrapped(b.note or "", room, "ui")
+    local th = gfx.height("title")
+    local words = th + 2 + #notes * L.note
+    local h = math.max(TILE, words)
+    local tile = ui.view{ x = cx, y = y + (h - TILE) // 2, w = TILE, h = TILE }
+
+    function tile:draw(g)
+      local ink = theme[b.ink or "accent"]
+
+      g:fill_round(0, 0, self.w, self.h, theme.mix(theme.window, ink, 130), theme.radius.card)
+      g:line_icon((self.w - 23) // 2, (self.h - 23) // 2, b.icon, ink, 23)
+    end
+
+    self:add(tile)
+
+    local top = y + (h - words) // 2
+
+    self:add(ui.label{ x = left, y = top, w = room, text = b.title, role = "title" })
+
+    for i, line in ipairs(notes) do
+      self:add(ui.label{ x = left, y = top + th + 2 + (i - 1) * L.note, w = room, text = line,
+                         color = theme.text_dim, role = "ui" })
+    end
+
+    if c then
+      c.x, c.y = cx + width - c.w, y + (h - c.h) // 2
+      self:add(c)
+    end
+
+    return y + h
+  end
+
   function v:set(groups, foot)
     for i = #self.children, 1, -1 do self.children[i] = nil end
 
@@ -6690,93 +6993,14 @@ function ui.cards(spec)
         y = y + L.to_card
       end
 
-      local card = { y = y, rules = {} }
-      local rows = group.rows or {}
-      local pad = group.compact and 8 or L.row_pad
-      local least = group.compact and 40 or L.row_min
+      if group.banner then y = put_banner(self, group.banner, cx, width, y) end
 
-      y = y + 1
-
-      for i, row in ipairs(rows) do
-        local c = row.control
-        local right = cx + width - 1 - L.row_in
-        local left = cx + 1 + L.row_in
-        local name_w = row.label and gfx.measure(row.label, "label") or 0
-        local ch = c and c.h or (row.value and gfx.height() or 0)
-
-        -- What the row's words have beside its control, known before
-        -- either is placed: a note wraps to it, and the row is as tall
-        -- as its lines - a note cut off mid-word says nothing.
-        local beside = row.value and gfx.measure(tostring(row.value)) or 0
-        if c and c.fill then
-          beside = right - (left + (name_w > 0 and (row.name_w or name_w)
-                                    + L.row_in or 0))
-        elseif c then
-          beside = c.w
-        end
-        local room = right - (beside > 0 and beside + L.row_in or 0) - left
-        local notes = row.note and ui.wrapped(row.note, room, "ui") or {}
-        local words = (row.label and row.label ~= "" and L.line or 0)
-                      + #notes * L.note
-        local h = math.max(least - ((i < #rows) and 1 or 0),
-                           2 * pad + math.max(words, ch))
-        local taken = 0
-
-        -- A row's control is called what the row is called - `switch/Wi-Fi`
-        -- - when it has no words of its own (`window:controls`).
-        if c and row.label and row.label ~= "" and c.label == nil and c.name == nil then
-          c.label = row.label
-        end
-
-        if c then
-          if c.fill then
-            local from = left + (name_w > 0 and (row.name_w or name_w)
-                                 + L.row_in or 0)
-            c.x, c.w = from, right - from
-          else
-            c.x = right - c.w
-          end
-
-          c.y = y + (h - c.h) // 2
-          self:add(c)
-          taken = c.fill and (right - c.x) or c.w
-        elseif row.value then
-          taken = gfx.measure(tostring(row.value))
-          self:add(selectable(ui.label{ x = right - taken, y = y + (h - ch) // 2,
-                                   w = taken + 2, text = tostring(row.value),
-                                   color = theme.text_dim, role = "ui" }))
-        end
-
-        room = right - (taken > 0 and taken + L.row_in or 0) - left
-        local top = y + (h - words) // 2
-
-        if row.label and row.label ~= "" then
-          self:add(selectable(ui.label{ x = left,
-                                   y = top + (L.line - gfx.height("label")) // 2,
-                                   w = c and c.fill and (row.name_w or name_w)
-                                       or room,
-                                   text = row.label, role = "label" }))
-        end
-
-        for n, line in ipairs(notes) do
-          self:add(selectable(ui.label{ x = left,
-                                   y = top + L.line + (n - 1) * L.note
-                                       + (L.note - gfx.height()) // 2,
-                                   w = room, text = line,
-                                   color = theme.text_dim, role = "ui" }))
-        end
-
-        y = y + h
-
-        if i < #rows then
-          card.rules[#card.rules + 1] = y
-          y = y + 1
-        end
+      if group.rows or not (group.banner or group.actions) then
+        y = put_card(self, group, cx, width, y)
       end
 
-      y = y + 1
-      card.h = y - card.y
-      self.cards[#self.cards + 1] = card
+      if group.note then y = put_note(self, group.note, cx, width, y + 10) end
+      if group.actions then y = put_actions(self, group.actions, cx, width, y + 14) end
     end
 
     -- Where the last card ends, for a window that puts something of its own
@@ -6788,16 +7012,10 @@ function ui.cards(spec)
     -- clipped at its width, and a sentence that stops mid-word with no sign
     -- it did is the kind of thing this widget exists to prevent.
     --
-    if self.foot and self.foot ~= "" then
-      local ly = y + 10
+    if self.foot and self.foot ~= "" then y = put_note(self, self.foot, cx, width, y + 10) end
 
-      for _, line in ipairs(ui.wrapped(self.foot, width - 3, "ui")) do
-        self:add(ui.label{ x = cx + 3, y = ly, w = width - 3, text = line,
-                           color = theme.text_dim, role = "ui" })
-        ly = ly + gfx.height() + 3
-      end
-    end
-
+    self.page_h = y
+    remember(self)
     self.built_w = self.w
   end
 
@@ -6807,6 +7025,7 @@ function ui.cards(spec)
   --
   function v:measure()
     if self.built_w ~= self.w and self.groups then self:set() end
+    self:place()
   end
 
   function v:draw(g)

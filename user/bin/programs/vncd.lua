@@ -422,6 +422,7 @@ local function take(v)
       v.inb = inb:sub(17)
 
       if answer ~= v.expect then
+        v.conn:wrong_password()
         send(v, string.pack(">I4", 1))
         net:note(ipv4.text(v.from) .. "  refused, the wrong password")
         return false, "the wrong password"

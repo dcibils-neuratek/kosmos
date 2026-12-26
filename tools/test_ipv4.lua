@@ -208,13 +208,17 @@ do
   check(why == "no DNS server", "own DNS with none refused")
   _, why = ip.settings({ ipv4 = "dhcp", gateway_from = "own" })
   check(why and why:find("gateway"), "an own router that is none refused")
+
+  local first, last = ip.range(b("192.168.1.40"), b("255.255.254.0"))
+  check(ip.text(first) == "192.168.0.0" and ip.text(last) == "192.168.1.255",
+        "a network's first and last address")
 end
 
 if failed == 0 then
   print(("PASS: %d checks on addresses and a network program's scaffolding (four "
          .. "bytes and four numbers both ways, a listener "
-         .. "waited for, its folder, log and status, a name in /Running, outsiders "
-         .. "turned away and a Disconnect answered; an interface's settings file read - "
+         .. "waited for, its folder, log and status, a name in /Running "
+         .. "and a Disconnect answered; an interface's settings file read - "
          .. "DHCP or by hand, DNS servers and a router of its own, an old file as given)."):format(checks))
 else
   print(("FAIL: %d of %d checks on ipv4.lua and netprogram.lua"):format(failed, checks))

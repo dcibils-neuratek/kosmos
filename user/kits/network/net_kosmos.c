@@ -856,16 +856,14 @@ static int l_closed(lua_State *L)
     return 1;
 }
 
-/* This end is done sending: the FIN, once the ring has gone. */
-static void send_close(struct ring_handle *h)
+/* One operation on this connection that needs nothing but its handle. */
+static void tell(struct ring_handle *h, uint32_t op)
 {
     struct net_request req;
     struct message msg, out;
 
-    h->closed = 1;
-
     memset(&req, 0, sizeof(req));
-    req.op     = NET_OP_CLOSE;
+    req.op     = op;
     req.handle = h->handle;
 
     memset(&msg, 0, sizeof(msg));
@@ -873,6 +871,20 @@ static void send_close(struct ring_handle *h)
     memcpy(msg.data, &req, sizeof(req));
 
     (void)kosmos_call(h->net_cap, &msg, &out);
+}
+
+/* This end is done sending: the FIN, once the ring has gone. */
+static void send_close(struct ring_handle *h)
+{
+    h->closed = 1;
+    tell(h, NET_OP_CLOSE);
+}
+
+/* `conn:wrong_password()`: the firewall counts one from the other end. */
+static int l_wrong_password(lua_State *L)
+{
+    tell(checkring(L, 1), NET_OP_WRONG_PASSWORD);
+    return 0;
 }
 
 static int l_close(lua_State *L)
@@ -1730,6 +1742,7 @@ void kosmos_net_kit(lua_State *L)
         { "wait",   l_wait },
         { "closed", l_closed },
         { "close",  l_close },
+        { "wrong_password", l_wrong_password },
         { "send",   l_send },
         { "receive", l_receive },
         { "port",   l_port },

@@ -734,6 +734,14 @@ icon("passwords", "Passwords", SHADOW
      '<rect x="5" y="10" width="14" height="11" rx="1.5" fill="%s"/>'
      '<circle cx="12" cy="14.5" r="1.6" fill="%s" stroke="none"/>' % (AMBER[1], O))
 
+icon("firewall", "Firewall", SHADOW
+     + '<path d="M24 5l15 5v12c0 10-6 17-15 21C15 39 9 32 9 22V10z" fill="%s"/>' % RED[1]
+     + '<path d="M24 5.6l14.4 4.8v4.4L24 10 9.6 14.8v-4.4z" fill="%s" stroke="none"/>' % RED[0]
+     + '<path d="M9 19h30M10.4 28h27.2M15 36.4h18M24 10v9M16.5 19v9M31.5 19v9M24 28v8.4" stroke="%s" stroke-width="1.8" fill="none"/>' % PAPER_SHADE
+     + '<path d="M24 5l15 5v12c0 10-6 17-15 21C15 39 9 32 9 22V10z" fill="none"/>',
+     '<path d="M12 2.5l8 2.8v6c0 5-3 8.5-8 10.5-5-2-8-5.500-8-10.500v-6z" fill="%s"/>' % RED[1]
+     + '<path d="M4.500 9.500h15M5 14.500h14M12 4v5.500M8.500 9.500v5M15.500 9.500v5M12 14.500v5" stroke="%s" stroke-width="1.2" fill="none"/>' % PAPER_SHADE)
+
 icon("servers", "Servers", SHADOW
      + '<path d="M10 40.5v2.5M38 40.5v2.5" stroke="%s" stroke-width="2.4"/>' % O
      + '<rect x="7" y="6" width="34" height="15.5" rx="2.2" fill="#6b5bd6"/>'

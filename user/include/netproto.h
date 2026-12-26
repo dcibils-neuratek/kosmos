@@ -295,6 +295,12 @@
 #define NET_OP_FW_RULES   23u
 #define NET_OP_FW_SEEN    24u
 
+/*
+ * Whoever is at the other end of `handle` gave a wrong password. Taken only
+ * for a connection that was accepted here, and counted by the firewall.
+ */
+#define NET_OP_WRONG_PASSWORD 25u
+
 #define NET_IFACE_NONE    0u
 #define NET_IFACE_WIRED   1u
 #define NET_IFACE_RADIO   2u

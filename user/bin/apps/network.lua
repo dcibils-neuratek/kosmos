@@ -122,9 +122,18 @@ local side = ui.sidebar{ x = 0, y = L.head + 2, w = SIDE - 1, h = H - L.head - 2
                          name = "Pages",
                          items = { { id = "ethernet", name = "Ethernet", icon = "wired" },
                                    { id = "wifi", name = "Wi-Fi", icon = "wifi" },
-                                   { id = "vpn", name = "VPN", icon = "shield" } },
+                                   { id = "vpn", name = "VPN", icon = "shield" },
+                                   { gap = true },
+                                   { id = "firewall", name = "Firewall\u{2026}", icon = "secure" } },
                          selected = page,
-                         on_select = function(_, id)
+                         on_select = function(self, id)
+                           -- A window of its own; this one stays on its page.
+                           if id == "firewall" then
+                             self.selected = page
+                             fs.send("/Running/wm", { type = "launch", program = "firewall" })
+                             return
+                           end
+
                            page = id
                            rebuild()
                          end }

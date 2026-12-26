@@ -142,6 +142,16 @@ def main():
         typed("fw unblock 10.9.0.7")
         check(met(NEAR), "an address let in again did not get in")
 
+        # Wrong passwords, said by a server that checks them itself.
+        mark = len(guest.seen)
+        guest.type('do local c = fs.accept("/Network", l, 2000) for i = 1, 10 do c:wrong_password() end print("fw " .. "told") end')
+        c.knock(NEAR, 5100, PORT)
+        wire.tcp(NEAR, 5100, PORT, F.ACK, 1001, (wire.answers(0)[-1])[3] + 1)
+        wire.pump(1)
+        guest.wait_for("firewall: 10.9.0.7 blocked for 15 minutes", "ten wrong passwords counted", since=mark)
+        check(not met(NEAR), "an address that gave ten wrong passwords got in")
+        typed("fw unblock 10.9.0.7")
+
         # Everything disconnected.
         def pings_out():
             since, mark = len(wire.frames), len(guest.seen)

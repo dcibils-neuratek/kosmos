@@ -53201,3 +53201,32 @@ capability that went through it, in and out. Asked once a second, as the
 firewall's is, it would have filled the table; both doors drop their copies
 now. Not tried: a real router, Wi-Fi's name on a real radio, and a VPN's
 network marked Home.
+
+## 18.1339 The firewall's third step: the window (26 December 2026)
+
+`x86-firewallwin` (`tools/run_firewallwin.py`) boots the desktop on
+`run_firewall.py`'s wire with the Web server on. A probe started with the
+desktop uses each control by its name, and at each step the harness knocks
+from the wire. A neighbour is kept out on a Public network, let in once Home
+is chosen, kept out by Nobody, let in as a chosen computer while another is
+not, kept out once blocked and let in once unblocked, and kept out with
+everything disconnected. `fw public` changes the window by itself. The pages
+are saved as pictures when a folder is named, and were put beside
+`firewall.html`; the differences are in `firewall.md`.
+
+`x86-firewalld` has one check more, 40: ten wrong passwords told by a program
+about its own connection block that address.
+
+**Found on the way.** A machine started with Telnet by the boot's words has
+its first network marked Home, which is the rule for an update; the suite
+turns its server on after the network is met. With the desktop up the serial
+line belongs to the desktop, so nothing can be typed at the prompt beside it.
+Not tried: a real screen sharing viewer giving ten wrong passwords, and any of
+this on the real PCs.
+
+The whole run, 264 suites, failed five. `host` found two corners rounded by a
+number of their own, now the theme's. `x86-udp` sent its group a datagram in
+the machine's first second, while the firewall lets nobody in because its
+rules have not been read; it waits for the network to be named now.
+`x86-motion`, `x86-webcore` and `x86-llmmon` failed on the busy Mac and
+passed alone.

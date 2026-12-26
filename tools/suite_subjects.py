@@ -404,6 +404,11 @@ suite("x86-firewalld", "core", [NET, "server:firewalld", "server:fwconf", "progr
                                "files:user/include/fwproto.h", "files:tools/run_firewall.py",
                                "files:tools/run_udp.py"],
       "run_firewalld.py: Home and Public, who may reach a program, blocked, disconnected, the log; kept across restarts")
+suite("x86-firewallwin", "app", [NET, WM, SHELL, "server:firewalld", "server:fwconf", "app:firewall", "app:servers",
+                                 "program:fw", "lib:firewall.lua", "lib:automate.lua",
+                                 "files:tools/firewallwin_probe.lua", "files:tools/run_firewall.py",
+                                 "files:tools/run_udp.py"],
+      "run_firewallwin.py: the Firewall window - Home, nobody, chosen, blocked, disconnected - and what the wire then sees")
 suite("x86-timed", "core", [NET, "program:timed", "lib:sntp.lua", "lib:timesync.lua", "lib:tzif.lua",
                            "files:kernel/wallclock.c"],
       "run_timed.py: timed sets the clock and the zone at boot from fake servers; Set Now; a refusal, a wrong stamp and silence leave it")

@@ -96,6 +96,8 @@ settings.CATEGORIES = {
   -- place a network is changed (`roadmap.md`, *one place for networks*).
   --
   { id = "network",    name = "Network",     icon = "network", program = "network" },
+  { id = "firewall",   name = "Firewall",    icon = "shield", program = "firewall",
+    words = "security protect block ports" },
   { id = "keyboard",   name = "Keyboard",    icon = "keyboard",
     words = "keys layout language typing" },
   { id = "mouse",      name = "Mouse",       icon = "mouse",

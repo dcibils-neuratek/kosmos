@@ -5913,6 +5913,20 @@ static void serve(const struct message *msg, uint64_t sender)
         return;
     }
 
+    case NET_OP_WRONG_PASSWORD: {
+        struct conn *c = conn_at(req.handle);
+
+        if (c == NULL || c->from_listener < 0) {
+            fail(sender, NET_ERR_NO_HANDLE);
+            return;
+        }
+
+        stopped(&c->remote, FW_WHY_PASSWORDS, c->owner, c->local_port);
+        reply.status = NET_OK;
+        answer(sender, &reply);
+        return;
+    }
+
     case NET_OP_CLOSE: {
         struct conn *c = conn_at(req.handle);
 

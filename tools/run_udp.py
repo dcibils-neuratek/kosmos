@@ -174,6 +174,9 @@ def main():
 
         guest_mac = seg.guest_mac
 
+        # The firewall lets nobody in until its rules have been read.
+        guest.wait_for("net: a Home network", "the firewall's rules read")
+
         # To the group: taken, and echoed to the sender.
         seg.udp(group_mac(GROUP), GROUP, PORT, PORT, b"peer to group")
         echo = seg.wait(lambda dst, p: (udp_of(p) or (0, 0, 0, 0, b""))[4] == b"echo: peer to group", 10)

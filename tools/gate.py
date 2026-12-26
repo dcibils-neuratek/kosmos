@@ -812,6 +812,7 @@ SUITES = [
     Suite("x86-udp", ["python3", "tools/run_udp.py", X86], x86=True),
     Suite("x86-firewall", ["python3", "tools/run_firewall.py", X86], x86=True),
     Suite("x86-firewalld", ["python3", "tools/run_firewalld.py", X86], x86=True),
+    Suite("x86-firewallwin", ["python3", "tools/run_firewallwin.py", X86], x86=True),
     Suite("x86-timed", ["python3", "tools/run_timed.py", X86], x86=True),
     Suite("x86-tun", ["python3", "tools/run_tun.py", X86], x86=True),
     Suite("x86-vpn", ["python3", "tools/run_vpn.py", X86], x86=True),

@@ -1,3 +1,11 @@
+0.12.439  26 December 2026
+Firewall: a window of its own
+    Whether this computer is protected, Home or Public for the network it is on, who may reach each service, and who was stopped. It opens from Preferences, Network and Servers, and from the notice about a new network.
+Firewall: one switch disconnects everything
+    In a hurry, on the Overview page, stops everything in and out until it is turned off.
+Screen sharing: ten wrong passwords
+    They block the address for 15 minutes, as they do for file sharing, Telnet and SSH.
+
 0.12.438  26 December 2026
 Network: Home and Public networks
     A network this computer has not been on before is Public, and nobody on it can reach this computer. `fw home` lets the services turned on in Servers answer the computers near it. The network it is on when it is updated is Home, if a server was set to start with the machine.

@@ -6,7 +6,7 @@
 -- kosmos: name Servers
 -- kosmos: section System
 -- kosmos: about Web, Telnet, VNC and file sharing, served from this machine
--- kosmos: needs processes sharing
+-- kosmos: needs processes sharing firewall
 -- kosmos: place web | Web server | http site
 -- kosmos: place ssh | SSH | remote terminal
 -- kosmos: place telnet | Telnet | remote terminal
@@ -58,10 +58,7 @@ local L = ui.layout
 
 -- 900 tall, because the SSH page is: its key, the keys let in and its
 -- sessions (`roadmap.md`, the Servers rework). It was 600 while every page
--- was a few rows. **A page taller than the window scrolls** - the wheel and
--- a scrollbar, as Preferences' do (`place` below) - since Diego, 1 December
--- 2026: "ssh panel is too long and i cant scroll it with the mouse scroll
--- wheel". `ui.cards` does not scroll, so this window moves its rows.
+-- was a few rows. A page taller than the window scrolls.
 local W, H = 760, 900
 local SIDE = 216
 local prefs = use("/Kosmos/Libraries/prefs.lua")
@@ -288,7 +285,7 @@ local header = ui.header{ x = SIDE, y = 0, w = W - SIDE, title = "",
                           right = { dots }, title_bar = true }
 
 local cards = ui.cards{ x = SIDE, y = L.head, w = W - SIDE, h = H - L.head,
-                        width = 500 }
+                        width = 500, scrolls = true }
 
 local log = ui.list{ x = SIDE + L.page_side, y = H - 150, w = W - SIDE - 2 * L.page_side,
                      h = 150 - L.page_foot, items = {}, hidden = true,
@@ -318,13 +315,12 @@ local rebuild                       -- forward: the list calls it
 -- without it a window made taller drew nothing below where it opened, and
 -- what was on the screen there stayed in the window (Diego, 1 December
 -- 2026: "the screen look distorted when resizing").
-local scroll = 0                    -- how far down the page is, in pixels
 
 local side = ui.sidebar{ x = 0, y = L.head + 2, w = SIDE - 1, h = H - L.head - 2,
                          items = items, selected = showing,
                          follow = { "left", "top", "bottom" },
                          on_select = function(_, id)
-                           showing, scroll = id, 0
+                           showing, cards.scroll = id, 0
                            rebuild()
                          end }
 
@@ -338,122 +334,23 @@ function side_ground:draw(g)
          theme.text, nil, "title")
 end
 
---
--- **The page scrolls when it is taller than the window**: the cards, and
--- the log under them, moved up by `scroll`; the header is drawn after them,
--- so what goes up passes under it. `ui.cards` places its rows once, in its
--- own coordinates, so each row's place is kept (`base_y`) when the page is
--- made and `place` puts it `scroll` higher - after every `set`, the kit's
--- own on a width change among them, and after every resize, which puts each
--- row back where it was added.
---
--- **And everything below the cards is placed from the window's height as
--- it is now.** The log was placed from `H`, the height it opened at, at
--- every rebuild, and moved by its bottom edge at a resize with the height
--- the last rebuild gave it - so a shorter window had the log over the
--- cards, and a taller one a gap, until the page was made again.
---
-local LOG_MIN = 120                 -- the log's least height, when the page scrolls
+-- The log under the cards moves with them, and is as tall as the window
+-- leaves it, `LOG_MIN` at the least.
+local LOG_MIN = 120
 
-local bar = ui.view{ x = 0, y = L.head, w = ui.SCROLL_W + 4, h = 10, hidden = true }
+function cards:below() return log.hidden and 0 or L.between + LOG_MIN end
 
--- How tall the whole page is, the log under the cards included.
-local function page_h()
-  local h = cards.content_h or 0
-
-  if not log.hidden then h = h + L.between + LOG_MIN end
-
-  return h + L.page_foot
+function cards:on_place()
+  log.y = self.y + (self.content_h or 0) + L.between - self.scroll
+  log.h = math.max(LOG_MIN, self.y + self.h - L.page_foot - log.y)
 end
 
-local function most() return math.max(0, page_h() - cards.h) end
-
-local function place()
-  scroll = math.max(0, math.min(most(), scroll))
-
-  for _, c in ipairs(cards.children) do
-    if c.base_y then c.y = c.base_y - scroll end
-  end
-
-  for _, k in ipairs(cards.cards) do
-    k.y = k.base_y - scroll
-
-    for i, at in ipairs(k.base_rules) do k.rules[i] = at - scroll end
-  end
-
-  local bottom = cards.y + cards.h
-
-  log.y = cards.y + (cards.content_h or 0) + L.between - scroll
-  log.h = math.max(LOG_MIN, bottom - L.page_foot - log.y)
-
-  bar.hidden = most() == 0
-  bar.x, bar.y = cards.x + cards.w - bar.w, cards.y
-  bar.h = cards.h
-end
-
-local cards_set = cards.set
-
-function cards:set(groups, foot)
-  cards_set(self, groups, foot)
-
-  for _, c in ipairs(self.children) do c.base_y = c.y end
-
-  for _, k in ipairs(self.cards) do
-    k.base_y, k.base_rules = k.y, { table.unpack(k.rules) }
-  end
-
-  place()
-end
-
-function cards:wheel(n)
-  local to = math.max(0, math.min(most(), scroll - n * ui.WHEEL_ROWS * 16))
-
-  if to == scroll then return false end
-
-  scroll = to
-  place()
-  return true
-end
-
--- The system's pill along the page's right edge, for a machine with no
--- wheel: dragged, or pressed above and below its thumb a page at a time.
-local function bar_numbers()
-  local shown = cards.h
-
-  return math.max(shown, page_h()), shown, scroll + 1
-end
-
-function bar:draw(g)
-  local total, shown, top = bar_numbers()
-
-  ui.scrollbar(g, self.w, self.h, total, shown, top)
-end
-
-function bar:mouse(action, x, y)
-  local total, shown, top = bar_numbers()
-  local to = ui.scrollbar_mouse(self, action, x, y, self.w, self.h, total, shown, top)
-
-  if to == nil then return false end
-
-  to = math.max(0, math.min(total - shown, to - 1))
-
-  if to ~= scroll then
-    scroll = to
-    place()
-  end
-
-  return true
-end
-
-function win:on_resize()
-  place()
-end
+function win:on_resize() cards:place() end
 
 win:add(side_ground)
 win:add(side)
 win:add(cards)
 win:add(log)
-win:add(bar)
 win:add(header)
 
 --------------------------------------------------------------------------
@@ -540,6 +437,46 @@ local function state_of(s)
   return "running", status
 end
 
+--
+-- Who may connect to each server, which the firewall decides
+-- (`docs/firewall.md`): asked on the window's worker, and changed in the
+-- Firewall window.
+--
+local reach = {}                    -- a server's id -> the words, as last heard
+local asking_reach = false
+
+local ASK_REACH = [[local firewall = use("/Kosmos/Libraries/firewall.lua")
+local st, why = firewall.look()
+if not st then return nil, why end
+local out = {}
+for _, s in ipairs(firewall.SERVICES) do
+  out[s.id] = firewall.REACH_WORDS["local"]
+  for _, p in ipairs(st.programs) do
+    if p.file == s.file then out[s.id] = firewall.REACH_WORDS[p.reach] end
+  end
+  if not st.on then out[s.id] = "Anyone: the firewall is off"
+  elseif st.cut then out[s.id] = "Nobody: everything is disconnected"
+  elseif not st.home then out[s.id] = "Nobody: this is a Public network" end
+end
+return out]]
+
+local function ask_reach()
+  if asking_reach then return end
+
+  asking_reach = true
+  win:ask(ASK_REACH, nil, function(got)
+    asking_reach = false
+    reach = got or {}
+  end, "who may connect")
+end
+
+local function firewall_button(id)
+  return ui.button{ text = "Change\u{2026}", name = "Who may connect", on_click = function()
+    fs.send("/Running/wm", { type = "launch", program = "firewall",
+                             args = "incoming" .. (id and " " .. id or "") })
+  end }
+end
+
 local function page_all()
   local a, net = address()
   local rows = {}
@@ -564,7 +501,8 @@ local function page_all()
           note = (net and net.addressed_by == "dhcp") and "DHCP"
                  or (net and net.addressed_by == "asking") and "Waiting for DHCP"
                  or "Manual" },
-        { label = "Access", value = "This network only" } } },
+        { label = "Who may connect", note = "Set in Firewall, for each server",
+          control = firewall_button() } } },
   }
 end
 
@@ -1268,7 +1206,17 @@ rebuild = function()
   header.title = s and s.name or "All servers"
   header.sub = said
   log.hidden = not (s and s.log)    -- before the page, which `place` measures with it
-  cards:set(PAGES[showing](s))
+
+  local groups = PAGES[showing](s)
+
+  for _, group in ipairs(groups) do
+    if s and group.name == "Set up" then
+      group.rows[#group.rows + 1] = { label = "Who may connect", note = reach[s.id] or "Asking the firewall",
+                                      control = firewall_button(s.id) }
+    end
+  end
+
+  cards:set(groups)
 
   -- File sharing's page, for the display harness: what it says and where
   -- its switch and its two buttons are, in the window.
@@ -1308,10 +1256,6 @@ rebuild = function()
     end
   end
 
-  -- The log, under the cards, for a server that keeps one, placed with
-  -- them at the window's height as it is now.
-  place()
-
   shown_log = nil
   refresh_log(s)
   shown_cards = nil
@@ -1346,6 +1290,7 @@ function win:on_frame()
   last = now
 
   sharing_state(true)
+  ask_reach()
 
   -- **And who is connected, on File sharing's page**: a visitor is listed
   -- the moment it signs in, before it has opened a share, and the count in
@@ -1380,7 +1325,7 @@ function win:on_frame()
     visitors = visitors .. "|" .. table.concat(seen, ",")
   end
 
-  local state = states() .. said .. visitors
+  local state = states() .. said .. visitors .. "|" .. tostring(reach[showing])
   local changed = false
 
   if state ~= shown_cards then
@@ -1425,7 +1370,7 @@ function dots_items()
     if it.id then
       items[#items + 1] = { text = it.name, line = it.icon, mark = (showing == it.id),
                             on_choose = function()
-                              showing, scroll = it.id, 0
+                              showing, cards.scroll = it.id, 0
                               side.selected = it.id
                               rebuild()
                             end }

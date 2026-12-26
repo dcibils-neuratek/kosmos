@@ -1,8 +1,8 @@
 # A firewall for Kosmos
 
 Designed 26 December 2026. The five questions at the end are answered, all as
-recommended, and the windows are agreed as drawn. F1 (0.12.437) and F2
-(0.12.438) are built. Diego,
+recommended, and the windows are agreed as drawn. F1 (0.12.437), F2
+(0.12.438) and F3 (0.12.439) are built. Diego,
 the same day: "We need to design and add a firewall service and preferences
 app to Kosmos to protect it from outside attacks and control over input and
 output network connections".
@@ -122,8 +122,9 @@ tunnel is a network of its own, and its kill switch works as it does now.
   `firewalld` is the first to use it.
 - **F2. `firewalld` - built, 0.12.438.** The stack's door for rules, and the
   `fw` program: rules kept, Home and Public, activity, wrong passwords.
-- **F3. The window**: Overview, Incoming and Activity, and its row in
-  Preferences, Network and Servers.
+- **F3. The window - built, 0.12.439**: Overview, Incoming and Activity,
+  opened from Preferences, Network, Servers and the notice about a new
+  network.
 - **F4. Programs**: rules for what goes out, and the page.
 - **F5. Ask me**, and Block on a connection in System Monitor.
 
@@ -166,8 +167,11 @@ Settled on 26 December 2026, from reading what the pieces do.
   added to lately make room.
 - **The keyring reports wrong passwords**, for Telnet and SSH, and `smbd`
   reports its own. Each sends `firewalld` a pulse with the address, so
-  neither waits for it. **Screen's are not counted yet**: `vncd` checks its
-  own password and holds no way to tell the firewall. F3 gives it one.
+  neither waits for it. **Screen's go through the stack**: `vncd` checks its
+  own password, and `conn:wrong_password()` tells the stack so about that
+  connection. `firewalld` counts it when it next asks, within a second.
+  `vncd` holds no door to the rules, and can complain only about whoever is at
+  the other end of a connection it accepted.
 - **The settings are lines a person can read**, in
   `/Home/Preferences/firewall`, where every other setting is: `home cable`
   and the router's address, `public wifi`, `program local` and the file,
@@ -190,6 +194,26 @@ Settled on 26 December 2026, from reading what the pieces do.
   Public. Somebody on the local network who pretends to be the router can
   close this machine that way. To open it they would need to know the hardware
   address of a router marked Home.
+
+## The window beside its drawing
+
+Built as `firewall.html` draws it, but for these:
+
+- **Programs**, the "Programs stopped" row and Activity's All, Incoming and
+  Programs wait for F4, which is what fills them.
+- **The services have the names Servers gives them**: File sharing, Screen
+  sharing, SSH, Telnet and Web.
+- **Computers are addresses.** The drawing gives them names, and nothing here
+  knows the name of a computer on the network yet.
+- **A program that waits for others and is no service of Servers** is listed
+  under *Programs that asked to be reached*, this computer's own name on the
+  network (`mdnsd`) among them.
+- **Change... in Servers opens a second window** when one is open already, as
+  every place opened from another window does.
+
+What it needed of the kit is in `ui.cards`: a picture or a time before a row's
+name, a value beside a control, a banner, a note and buttons under a group,
+and scrolling, which Servers uses now in place of its own. `ui.radio` is new.
 
 ## To check while building
 

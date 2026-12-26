@@ -319,6 +319,7 @@ ICONS = {
     "wind":           ("wind", None),
     "droplet":        ("droplet", None),
     "gauge":          ("gauge", None),
+    "activity":       ("activity", None),
     "sunrise":        ("sunrise", None),
     "sunset":         ("sunset", None),
     "eye":            ("eye", None),

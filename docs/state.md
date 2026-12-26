@@ -58,7 +58,7 @@ and a click, and Control-I (0.12.429, 18.1329). The PDF Viewer does not follow l
 Mail writes styled messages (0.12.430, 18.1330) and has contacts
 (0.12.431, 18.1331). JetSki has its History page (0.12.432, 18.1332) and Page
 Source (0.12.433, 18.1333) and the sites' icons (0.12.434, 18.1334); Print is 0.12.436 (18.1336), with Skia's PDF writer. Mail's rules and its Reading page are 0.12.435 (18.1335). Left in Mail: R1, the window onto the kit's views.
-The firewall is designed (`firewall.md`) and agreed, windows and all; F1, closed from outside, is 0.12.437 (18.1337), and F2, `firewalld` and the `fw` program, 0.12.438 (18.1338). F3, the window, is next; until it is built a new network is marked Home at the prompt, with `fw home`.
+The firewall is designed (`firewall.md`) and agreed, windows and all; F1, closed from outside, is 0.12.437 (18.1337), and F2, `firewalld` and the `fw` program, 0.12.438 (18.1338). F3, the window, is 0.12.439 (18.1339), which finishes its part of Release 1. Next on the list is the padlock in JetSki.
 
 **24 December: the launcher finds places inside applications** (0.12.393,
 `search.md` Q8, `testing.md` 18.1291) - pages, single settings and

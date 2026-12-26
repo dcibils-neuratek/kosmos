@@ -162,4 +162,11 @@ function ipv4.settings(saved)
   return out
 end
 
+-- The first and last address of the network `address` is on.
+function ipv4.range(address, netmask)
+  local a, m = string.unpack(">I4", address), string.unpack(">I4", netmask)
+
+  return string.pack(">I4", a & m), string.pack(">I4", (a & m) | (~m & 0xffffffff))
+end
+
 return ipv4

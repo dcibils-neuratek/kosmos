@@ -8,9 +8,10 @@
  * knows: which network the machine is on, which programs wait for others,
  * and who was stopped, which is kept here for seven days.
  *
- * `/Network/Firewall` is its own door, for the Firewall window and the
- * `firewall` program. The keyring and `smbd` pulse it for each wrong
- * password, with the address as the pulse's code.
+ * `/Network/Firewall` is its own door, for the Firewall window and the `fw`
+ * program. The keyring and `smbd` pulse it for each wrong password, with the
+ * address as the pulse's code; the stack counts those of a server that
+ * checks its own.
  */
 #include <stdbool.h>
 #include <stddef.h>
@@ -456,7 +457,10 @@ static void load_events(void)
     free(text);
 }
 
-/* Who the stack stopped since it was last asked. */
+static void wrong_password(struct net_addr from, uint32_t times);
+
+/* Who the stack stopped, and who gave a server that checks its own password
+ * a wrong one, since it was last asked. */
 static void take_stops(void)
 {
     const struct fw_listener *l = (const struct fw_listener *)(const void *)(seen + 1);
@@ -465,7 +469,9 @@ static void take_stops(void)
     uint32_t i;
 
     for (i = 0; i < seen->stops; i++) {
-        if (s[i].fresh > 0) {
+        if (s[i].fresh > 0 && s[i].why == FW_WHY_PASSWORDS) {
+            wrong_password(s[i].from, s[i].fresh);
+        } else if (s[i].fresh > 0) {
             happened(now - s[i].ago_s, s[i].from, s[i].why, s[i].program, s[i].port, s[i].ports,
                      s[i].fresh);
         }
@@ -495,6 +501,7 @@ static void tell_new(const struct fw_network *n)
     struct notify_request *rq = (struct notify_request *)(void *)msg.data;
     static const char NEW[] = "New network", BODY[] = "Treated as Public. Nobody on it can "
                                                       "reach this computer.";
+    static const char CHANGE[] = "Change\u2026", WINDOW[] = "firewall";
 
     memset(&msg, 0, sizeof(msg));
     msg.length = sizeof(*rq);
@@ -507,6 +514,8 @@ static void tell_new(const struct fw_network *n)
     }
 
     append(rq->body, sizeof(rq->body), BODY, strlen(BODY));
+    append(rq->act[0].label, sizeof(rq->act[0].label), CHANGE, strlen(CHANGE));
+    append(rq->act[0].start, sizeof(rq->act[0].start), WINDOW, strlen(WINDOW));
     (void)kosmos_call(notifications, &msg, &back);
 }
 

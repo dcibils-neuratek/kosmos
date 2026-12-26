@@ -17,6 +17,8 @@
 --   firewall.activity(most)     who was stopped, the newest first
 --   firewall.clear()            that forgotten
 --   firewall.reset()            settings that cannot be read, put aside
+--   firewall.look{ log = true } all of it at once, as a window shows it
+--   firewall.SERVICES           what Servers turns on
 --
 -- Addresses are four bytes, as `ipv4.bytes` makes them. A call that fails
 -- returns nil and why. Only a program the image serves that declares
@@ -207,6 +209,90 @@ function M.why(e, service)
   end
 
   return "Nothing was let in"
+end
+
+--
+-- The services Servers turns on: the program that answers, what it speaks
+-- and the port it takes unless a person chose another.
+--
+M.SERVICES = {
+  { id = "sharing", file = "smbd", name = "File sharing", icon = "servers", port = 445,
+    who = "Who may open the shared folders." },
+  { id = "vnc", file = "/Kosmos/Programs/vncd.lua", name = "Screen sharing", icon = "machine",
+    speaks = "VNC", port = 5900, who = "Who may see and control this screen." },
+  { id = "ssh", file = "/Kosmos/Programs/sshd.lua", name = "SSH", icon = "terminal", port = 22,
+    who = "Who may type commands here, over SSH." },
+  { id = "telnet", file = "/Kosmos/Programs/telnetd.lua", name = "Telnet", icon = "terminal",
+    port = 23, who = "Who may type commands here, over Telnet." },
+  { id = "web", file = "/Kosmos/Programs/httpd.lua", name = "Web", icon = "html", port = 80,
+    who = "Who may open the pages here." },
+}
+
+-- What the servers without a Lua file are called.
+local NAMES = { mdnsd = "This computer's name on the network" }
+
+local SERVICE = {}
+
+for _, s in ipairs(M.SERVICES) do SERVICE[s.file] = s end
+
+-- A program's name and picture, from its file's header.
+local faces = {}
+
+local function face(file)
+  if SERVICE[file] then return SERVICE[file].name, SERVICE[file].icon end
+  if NAMES[file] then return NAMES[file], "network" end
+
+  if not faces[file] then
+    local filetypes = use("/Kosmos/Libraries/filetypes.lua")
+    local source = file:sub(1, 1) == "/" and fs.read(file) or nil
+
+    faces[file] = { filetypes.declared(source, "name") or M.name(file),
+                    filetypes.declared(source, "icon") or "source" }
+  end
+
+  return faces[file][1], faces[file][2]
+end
+
+--
+-- All a window shows, in one table: the status; `programs`, `blocks` and,
+-- with `a.log`, `activity`; every program with its `name` and `icon`; the
+-- local network's first and last address in `first` and `last`; and `now`,
+-- seconds since 1970.
+--
+function M.look(a)
+  local now = use("/Kosmos/Libraries/clock.lua").now()
+  local st, why = M.status(now and now.epoch - now.hour * 3600 - now.min * 60 - now.sec or 0)
+
+  if not st then return nil, why end
+
+  local net = fs.net_info("/Network")
+
+  if net and ipv4.given(net.address) and ipv4.given(net.netmask) then
+    st.first, st.last = ipv4.range(net.address, net.netmask)
+  end
+
+  st.now = now and now.epoch
+  st.programs, st.blocks = M.programs() or {}, M.blocks() or {}
+  for _, p in ipairs(st.programs) do p.name, p.icon = face(p.file) end
+
+  if a and a.log then
+    st.activity = M.activity(a.log) or {}
+    for _, e in ipairs(st.activity) do e.name = e.program and face(e.program) end
+  end
+
+  return st
+end
+
+--
+-- One thing done and then a look, for a window's worker: `a.call` is a
+-- function here by name, `a.with` what it is given.
+--
+function M.act(a)
+  local ok, why = M[a.call](table.unpack(a.with or {}, 1, 3))
+
+  if not ok then return nil, why end
+
+  return M.look(a)
 end
 
 return M
