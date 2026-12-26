@@ -1648,6 +1648,17 @@ function pageset.comment_marks(set, measure, body, comments)
   return out
 end
 
+-- Where each link stands: its address and the rectangles its words cover.
+function pageset.link_marks(set, measure, body)
+  local out = {}
+
+  for _, l in ipairs(richtext.links(body)) do
+    out[#out + 1] = { link = l.link, rects = pageset.selection(set, measure, l.a, l.b) }
+  end
+
+  return out
+end
+
 -- Where byte `at` of a line's paragraph stands across it, in points from
 -- the page's left edge, the page's shift not in it: `locate`'s walk over
 -- one line.

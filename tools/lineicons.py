@@ -197,6 +197,8 @@ ICONS = {
     "zoom":       ("zoom-in", None),
     "minus":      ("minus", None),
     "insert":     ("list-plus", None),
+    "link":       ("link", None),
+    "outline":    ("list-tree", None),
     "table":      ("table", None),
     "chart":      ("chart-column", None),
     "textbox":    ("type", None),

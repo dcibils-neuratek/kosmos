@@ -698,6 +698,61 @@ do
   check(same(writedoc.check(checked), checked), "a document with comments checked twice is not itself")
 end
 
+--------------------------------------------------------------------------
+-- Links: an address on words, their look following from it.
+--------------------------------------------------------------------------
+do
+  local la = richtext.link_address
+
+  check(la("example.org") == "https://example.org" and la(" www.example.org/a?b=1 ") == "https://www.example.org/a?b=1"
+        and la("http://a.b") == "http://a.b" and la("ana@example.org") == "mailto:ana@example.org"
+        and la("mailto:a@b.c") == "mailto:a@b.c", "an address made whole")
+  check(la("") == nil and la("two words.org") == nil and la("file:///Home/x") == nil and la("javascript:alert(1)") == nil
+        and la("https://") == nil and la("word") == nil, "what is no web or mail address refused")
+
+  local made = writedoc.new()
+  made.body = {
+    { style = "Body", runs = { { text = "see the " }, { text = "site", link = "https://a.org" }, { text = " now" } } },
+    { style = "Body", runs = { { text = "bad", link = "file:///Home" } } },
+  }
+  local doc = assert(writedoc.check(made))
+  local _, by_name = richtext.styles(doc.styles)
+  local p = doc.body[1]
+
+  check(#p.runs == 3 and p.runs[2].link == "https://a.org" and p.runs[2].underline == nil, "a link kept, its look not written down")
+  check(doc.body[2].runs[1].link == nil, "an address of another kind dropped")
+
+  local look = richtext.look(p.runs[2], by_name.Body)
+  check(look.underline == true and look.colour == richtext.LINK_LOOK.colour, "a link's words underlined and coloured")
+  check(richtext.look(p.runs[1], by_name.Body).underline == false, "and the words before them not")
+
+  -- Its own look over the link's.
+  local bare = richtext.format(doc.body, { para = 1, at = 9 }, { para = 1, at = 13 }, { underline = false }, by_name)
+  check(bare[1].runs[2].underline == false and richtext.look(bare[1].runs[2], by_name.Body).underline == false,
+        "a link's underline taken off")
+  check(richtext.format(bare, { para = 1, at = 9 }, { para = 1, at = 13 }, { underline = true }, by_name)[1].runs[2].underline == nil,
+        "and put back, saying nothing")
+
+  -- One link however many looks it is in, and where it is.
+  local two = richtext.format(doc.body, { para = 1, at = 9 }, { para = 1, at = 11 }, { weight = "Bold" }, by_name)
+  local all = richtext.links(two)
+  check(#all == 1 and all[1].a.at == 9 and all[1].b.at == 13, "a link of two looks is one link")
+  check(richtext.link_at(two, { para = 1, at = 10 }).b.at == 13 and richtext.link_at(two, { para = 1, at = 13 })
+        and not richtext.link_at(two, { para = 1, at = 14 }) and not richtext.link_at(two, { para = 1, at = 8 }),
+        "the link a place is in")
+
+  -- Typed inside it, part of it; at its end, not.
+  check(richtext.type(doc.body, { para = 1, at = 11 }, "X")[1].runs[2].text == "siXte", "typed inside a link")
+  local after = richtext.type(doc.body, { para = 1, at = 13 }, "X")[1]
+  check(after.runs[2].text == "site" and after.runs[3].text == "X now", "typed after a link")
+
+  -- Taken off, the paragraph is plain again.
+  local none = richtext.format(doc.body, { para = 1, at = 9 }, { para = 1, at = 13 }, { link = false }, by_name)
+  check(#none[1].runs == 1 and none[1].runs[1].text == "see the site now", "a link taken off")
+
+  check(same(writedoc.check(doc), doc), "a document with links checked twice is not itself")
+end
+
 if fails > 0 then
   print(("writedoc: %d of %d checks failed"):format(fails, checks + fails))
   os.exit(1)

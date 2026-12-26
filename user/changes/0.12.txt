@@ -1,3 +1,7 @@
+0.12.419  26 December 2026
+Write: links
+    Ctrl K makes the words you chose a link to a web or mail address. Hold Ctrl and press a link to open it. Links go into the PDF, and to and from Word documents.
+
 0.12.418  26 December 2026
 Fixed: an arrow key could be taken for Escape
     When keys came faster than a window read them, one arrow in many could close a sheet or leave an edit.

@@ -23,6 +23,7 @@
 --   ins:draw_menu(s)
 --
 --   y = ins:comment(s, x, w, y, words, focused, on)   on.focus, on.delete
+--   y = ins:link(s, x, w, y, address, typing, on)     on.focus, on.done, on.open, on.remove
 --   ins:picture(s, x, w, y, picture, on)              on.width(mm)
 --   ins:chart(s, x, w, y, t, shown, on)               on.reshape, on.data, on.delete
 --   ins:shape(s, x, w, y, shape, on)                  on.shape(fields), on.delete
@@ -184,32 +185,57 @@ function inspector.new(ui, pk, o)
     return #names > 0 and names or { "Regular" }
   end
 
-  --
-  -- **In words a comment is about** (W7d): the comment's words in a field
-  -- to type into, and the comment taken away.
-  --
-  function ins:comment(s, x0, w0, y, words, focused, on)
-    pk.label(s, x0, y, "Comment")
+  -- A labelled field typed into, its words' end showing. Returns the y
+  -- under it.
+  local function typed_field(self, s, x0, w0, y, label, key, words, hint, focused, on)
+    pk.label(s, x0, y, label)
     y = y + 18
 
     local field = { x = x0, y = y, w = w0, h = 30 }
     pk.field(s, field, focused)
 
     local shown = ui.fitted(words, field.w - 20, "ui", true)
+    local ty = field.y + (30 - gfx.height()) // 2
 
-    if shown == "" and not focused then
-      s:text(field.x + 10, field.y + (30 - gfx.height()) // 2, "Type a comment", theme.text_dim, nil, "ui")
+    if shown == "" then
+      s:text(field.x + 10, ty, hint, theme.text_dim, nil, "ui")
     else
-      s:text(field.x + 10, field.y + (30 - gfx.height()) // 2, shown, theme.text, nil, "ui")
+      s:text(field.x + 10, ty, shown, theme.text, nil, "ui")
     end
 
     if focused then
       s:fill(field.x + 10 + gfx.measure(shown) + 1, field.y + 7, 2, 16, theme.ring)
     end
 
-    self:control("comment_text", field, function() on.focus() end)
+    self:control(key, field, function() on.focus() end)
 
-    y = y + 38
+    return y + 38
+  end
+
+  -- **In a link**, or making one: its address, to change, open or remove.
+  function ins:link(s, x0, w0, y, address, typing, on)
+    y = typed_field(self, s, x0, w0, y, "Link", "link_text", address, "www.example.org", typing, on)
+
+    local x = x0
+
+    for _, b in ipairs(typing and { { "Done", on.done } }
+                       or { { "Open", on.open }, { "Remove Link", on.remove } }) do
+      local box = { x = x, y = y, text = b[1] }
+      pk.button(s, box)
+      self:control("link_" .. b[1]:lower():match("^%a+"), box, function() b[2]() end)
+      x = x + box.w + 8
+    end
+
+    return y + 44
+  end
+
+  --
+  -- **In words a comment is about** (W7d): the comment's words in a field
+  -- to type into, and the comment taken away.
+  --
+  function ins:comment(s, x0, w0, y, words, focused, on)
+    y = typed_field(self, s, x0, w0, y, "Comment", "comment_text", words, "Type a comment",
+                    focused, on)
 
     local del = { x = x0, y = y, text = "Delete comment" }
     pk.button(s, del)
@@ -578,6 +604,15 @@ function inspector.new(ui, pk, o)
         self:open_menu("colour", x0, colour_box.y + 26, 160, labels, chosen,
                        function(i) on.char({ colour = COLOURS[i][1] }) end)
       end)
+
+      if on.link then
+        y = y + sw.h + 18
+        s:text(x0, y + (30 - gfx.height()) // 2, "Link", theme.text_dim, nil, "ui")
+
+        local box = { x = x0 + w0 - 120, y = y, w = 120, text = "Ctrl K" }
+        pk.chooser(s, box)
+        self:control("link", box, function() on.link() end)
+      end
     elseif part == "layout" then
       pk.label(s, x0, y, "Alignment")
       y = y + 18

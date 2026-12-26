@@ -29,6 +29,8 @@
 --   Control-B, Control-U                   bold, underline
 --   Control-S                              save
 --   Control-E                              Export PDF, beside the document
+--   Control-K                              the words chosen made a link; a press
+--                                          with Control opens one
 --   Shift-Return                           a line break, in the paragraph
 --   in a table: Tab, Shift-Tab             the next cell - a new row after
 --                                          the last - and the one before
@@ -946,10 +948,16 @@ local toggle_data, uncomment
 
 -- Once for each panel and part, where each control is - for a harness to
 -- press it by name, as the window manager says where a tab is.
+-- A link being made or changed: `linking.draft` is `{ a, b, text }`, the
+-- words and the address so far.
+local linking = {}
+
 local function say_where()
   local caret = ed.caret
   local here = doc.body[caret.para]
-  local kind = (panel == "text" and richtext.comment_at(doc.body, caret) and ":comment" or "")
+  local kind = (panel == "text" and (linking.draft and ":linking"
+                                    or richtext.link_at(doc.body, caret) and ":link") or "")
+               .. (panel == "text" and richtext.comment_at(doc.body, caret) and ":comment" or "")
                .. (here and (here.picture and ":picture" or here.shape and ":shape"
                          or here.table and (here.table.box and ":box"
                                             or here.table.chart and ":chart" or ":table")) or "")
@@ -1155,6 +1163,17 @@ local function draw_panel(s)
 
   local here = doc.body[caret.para]
 
+  local link = panel == "text" and (linking.draft or richtext.link_at(doc.body, caret))
+
+  if link then
+    y = ins:link(s, x0, w0, y, link.text or link.link, linking.draft ~= nil, {
+      focus = function() linking.start() end,
+      done = function() linking.done() end,
+      open = function() linking.open(link.link) end,
+      remove = function() linking.set(link.a, link.b, false) end,
+    })
+  end
+
   -- **In words a comment is about** (W7d).
   local noted_id = panel == "text" and richtext.comment_at(doc.body, caret)
 
@@ -1217,6 +1236,7 @@ local function draw_panel(s)
     part = function(p) part = p end,
     char = function(fields) ed:format(fields) end,
     para = function(fields) ed:arrange(fields) end,
+    link = not link and function() linking.start() end or nil,
   })
 
   say_where(s)
@@ -1746,6 +1766,7 @@ local function export()
   local to = path and path:gsub("%.write$", "") .. ".pdf" or "/Home/Untitled.pdf"
   local ok, notes = pdf.write(to, set, measure,
                               { title = (name:gsub("%.write$", "")), pictures = picture,
+                                links = pageset.link_marks(set, measure, doc.body),
                                 comments = pageset.comment_marks(set, measure, doc.body,
                                                                  doc.comments) })
 
@@ -2368,7 +2389,9 @@ end
 -- caret is in - a number of its own, its words typed into the panel's
 -- field, which has the keyboard.
 --
-local function insert_comment()
+-- The words selected, or the one the caret is in: two places, or nil with
+-- `else_say` in the header.
+function linking.words(else_say)
   local a, b = ed:range()
 
   if not ed:selected() then
@@ -2384,10 +2407,113 @@ local function insert_comment()
   end
 
   if a.para == b.para and a.at == b.at and a.row == b.row and a.col == b.col then
-    said = "Select the words a comment is about"
+    said = else_say
+    frame()
+    return nil
+  end
+
+  return a, b
+end
+
+-- Control-K: the address of the words chosen, typed in the panel.
+function linking.start()
+  local there = not ed:selected() and richtext.link_at(doc.body, ed.caret)
+  local a, b
+
+  if there then a, b = there.a, there.b else a, b = linking.words("Select the words to link") end
+  if not a then return end
+
+  local was = there or richtext.link_at(doc.body, b)
+
+  linking.draft = { a = a, b = b, text = was and was.link or "" }
+  ed.anchor, ed.caret = a, b
+  panel, part, focus = "text", "style", "link"
+  changed()
+  print(("writer: linking %q"):format(richtext.text(doc.body, a, b)))
+end
+
+-- The words from `a` to `b` made a link to `address`, or plain with false.
+function linking.set(a, b, address)
+  linking.draft, focus = nil, nil
+  ed.anchor = nil
+  ed:edited(richtext.format(doc.body, a, b, { link = address }, by_name), b, "link")
+
+  local x, y, h = caret_px()
+  print(("writer: link on %q to %s, ending at %d,%d"):format(richtext.text(doc.body, a, b),
+        address or "nothing", x or 0, y and y + h // 2 or 0))
+end
+
+function linking.done()
+  local d = linking.draft
+  local address = richtext.link_address(d.text)
+
+  if d.text:match("%S") and not address then
+    said = "That isn't a web or mail address"
+    focus = "link"
     frame()
     return
   end
+
+  linking.set(d.a, d.b, address or false)
+end
+
+function linking.drop()
+  linking.draft, focus = nil, nil
+  frame()
+end
+
+function linking.open(address)
+  print("writer: opening " .. address)
+
+  local ok, why
+
+  if address:lower():match("^mailto:") then
+    ok, why = fs.send("/Running/wm", { type = "launch", program = "mail", wait = false })
+  else
+    ok, why = use("/Kosmos/Libraries/weblink.lua").open(address)
+  end
+
+  if not ok then
+    said = "Couldn't open the link: " .. tostring(why)
+    frame()
+  end
+end
+
+-- A key while the address is typed.
+function linking.key(c)
+  local d = linking.draft
+
+  if c == 27 then
+    linking.drop()
+  elseif c == 13 or c == 10 or c == 9 then
+    linking.done()
+  else
+    if c == 8 or c == 127 then
+      if d.text ~= "" then d.text = d.text:sub(1, utf8.offset(d.text, 0, #d.text) - 1) end
+    elseif keys.printable(c) then
+      d.text = d.text .. keys.text(c)
+    end
+
+    frame()
+  end
+end
+
+-- The link under a point of a page, for a press with Control.
+function linking.under(page, px, py)
+  for _, l in ipairs(pageset.link_marks(set, measure, doc.body)) do
+    for _, r in ipairs(l.rects) do
+      if r.page == page and px >= r.x_pt and px < r.x_pt + r.w_pt
+         and py >= r.y_pt and py < r.y_pt + r.h_pt then
+        return l.link
+      end
+    end
+  end
+end
+
+local function insert_comment()
+  local a, b = linking.words("Select the words a comment is about")
+
+  if not a then return end
 
   local id = 0
   local list = {}
@@ -2633,6 +2759,8 @@ local function dots_items()
     { text = "Text Box", line = "textbox", on_choose = act("textbox") },
     { text = "Shape", line = "shape", submenu = shape_items() },
     { text = "Picture\u{2026}", line = "pictures", on_choose = act("media") },
+    { text = "Link\u{2026}", line = "link", hint = "Ctrl-K",
+      on_choose = function() linking.start() end },
     { text = "Comment", line = "comment", on_choose = act("comment") },
 
     { heading = true, text = "View" },
@@ -2642,7 +2770,7 @@ local function dots_items()
       more = function() zoom_to(math.min(#ZOOMS, desk.zoom + 1)) end },
     { text = "Page Thumbnails", line = "sidebar", mark = side.shown == "pages",
       on_choose = function() show_side("pages") end },
-    { text = "Outline", line = "list", mark = side.shown == "outline",
+    { text = "Outline", line = "outline", mark = side.shown == "outline",
       on_choose = function() show_side("outline") end },
     { text = "Check Spelling as You Type", line = "keyboard", mark = spell.on and true or false,
       on_choose = function() spell_switch(not spell.on) end },
@@ -2760,6 +2888,11 @@ function sink:key(c)
 
   if find and (focus == "find" or focus == "replace") then return find_key(c) end
 
+  if focus == "link" and linking.draft then
+    linking.key(c)
+    return true
+  end
+
   -- **The comment's words**, typed into its field.
   if focus == "comment" then
     local id = richtext.comment_at(doc.body, ed.caret)
@@ -2827,12 +2960,32 @@ function sink:key(c)
   elseif c == 5 then                                     -- Control-E
     export()
     return true
+  elseif c == 11 then                                    -- Control-K
+    linking.start()
+    return true
   end
 
   return ed:key(c)
 end
 
+-- While a field has the keyboard, what is pasted goes into it: its first
+-- line, typed. The document is not cut or copied from under it.
 function sink:edit(kind)
+  if focus then
+    if kind == "paste" then
+      local text = tostring(use("/Kosmos/Libraries/wmproto.lua").paste() or ""):match("[^\r\n]*")
+
+      if focus == "link" and utf8.len(text) then
+        linking.draft.text = linking.draft.text .. text:match("^%s*(.-)%s*$")
+        frame()
+      else
+        for _, c in utf8.codes(utf8.len(text) and text:sub(1, 200) or "", true) do self:key(c) end
+      end
+    end
+
+    return true
+  end
+
   return ed:edit(kind)
 end
 
@@ -2936,7 +3089,7 @@ end
 
 local pressed = false
 
-function sink:mouse(action, x, y)
+function sink:mouse(action, x, y, mods)
   if action == "release" then
     pressed = false
     side:release()
@@ -2965,7 +3118,7 @@ function sink:mouse(action, x, y)
   end
 
   if action == "press" and focus and not (panel and x >= W - PANEL_W) then
-    focus = nil
+    focus, linking.draft = nil, nil
     ed.last_kind = nil
   end
 
@@ -2992,7 +3145,9 @@ function sink:mouse(action, x, y)
   if action == "press" and panel and x >= W - PANEL_W then
     focus = nil
 
-    if ins:press(x, y) then frame() end
+    local took = ins:press(x, y)
+    if focus ~= "link" then linking.draft = nil end
+    if took then frame() end
 
     return true
   end
@@ -3003,6 +3158,15 @@ function sink:mouse(action, x, y)
 
   local page, px, py = desk:point(x, y)
   local place = page and pageset.hit(set, measure, page, px, py)
+
+  if place and action == "press" and (mods or 0) & keys.CTRL ~= 0 then
+    local link = linking.under(page, px, py)
+
+    if link then
+      linking.open(link)
+      return true
+    end
+  end
 
   if place then
     if action == "press" then

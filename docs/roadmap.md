@@ -789,6 +789,10 @@ built.** Each of these is something Diego asked for that evening:
   i can change color schemes", taken from terminalcolors.com - Dracula,
   Nord, Gruvbox Dark, Catppuccin Mocha, Solarized Light and GitHub High
   Contrast, in `termschemes.lua` so the IDE's console can use them.
+- **Two checks that depend on the moment** (26 December 2026): `x86-motion`'s
+  key pressed while a window opens, and `x86-updating`'s banner held under Do
+  Not Disturb. Each failed once in a full gate and passed alone (18.1319).
+  Each should wait for what it needs.
 - **File types: every extension's application chosen in Preferences**:
   "i need to be able to select each extension with what program to be
   opened", "some are already set by default but i want to be able to

@@ -245,6 +245,10 @@ local everything = assert(writedoc.check{ format = "kosmos-write", version = 1,
     { style = "Body", list = "bullet", page_break_before = true, runs = { { text = "dot" } } },
     { style = "Body", runs = {} },
     { style = "Quote", runs = { { text = "said ", comment = 1 }, { text = "twice", comment = 1, italic = false } } },
+    { style = "Body", runs = { { text = "a " }, { text = "link", link = "https://example.org/?a=1&b=2" },
+                               { text = " in", link = "https://example.org/?a=1&b=2", weight = "Bold" },
+                               { text = " two, " }, { text = "bare", link = "mailto:ana@example.org", underline = false,
+                                 colour = "#000000" } } },
     { style = "Caption", runs = { { text = "a caption with a ", comment = 2 }, { text = "note" } } },
     { style = "Body", table = { columns = 3, header = true, rows = {
       { cell("Planet"), cell("Moons"), cell("Rings") },
@@ -412,9 +416,9 @@ do
           "a bold italic run")
 
     local link_runs = body[5].runs
-    check(#link_runs >= 2 and link_runs[#link_runs - 1].underline == true
+    check(#link_runs >= 2 and link_runs[#link_runs - 1].link == "https://example.com/log"
           and link_runs[#link_runs - 1].colour == "#467886",
-          "a link's run in its character style's look")
+          "a link, in its character style's colour")
 
     check(body[6].runs[1].comment == 1 and doc.comments[1].text == "Which camp is second?",
           "the comment and its words")
@@ -504,8 +508,7 @@ do
   end
 end
 
--- Links, as a run's `link` in what `docxread.read` gives - before
--- `writedoc.check`, which keeps it once `richtext` declares the field.
+-- Links in files other programs write, as a run's `link`.
 do
   local function link_of(file, text)
     local raw = docxread.read(assert(ooxml.open(fixtures .. "/" .. file)))

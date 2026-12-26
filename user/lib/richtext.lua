@@ -133,11 +133,31 @@ richtext.CHAR_KEYS, richtext.PARA_KEYS = CHAR_KEYS, PARA_KEYS
 -- **A run's marks that are not its look** (W7d): the comment it is under,
 -- by the comment's number in the document's list. A mark keeps runs apart
 -- as a look does, and is never a style's - a comment is about these words,
--- not about how words of their kind look.
+-- not about how words of their kind look. And the address it is a link to.
 --
-richtext.MARK = { comment = number(1, 100000, true) }
+local LINK_MOST = 2048
 
-local MARK_KEYS = { "comment" }
+local function address(v)
+  if type(v) ~= "string" or #v > LINK_MOST or v:find("[%c%s]") then return nil end
+  if v:lower():match("^https?://[^/]") or v:lower():match("^mailto:.+@") then return v end
+end
+
+richtext.MARK = { comment = number(1, 100000, true), link = address }
+
+local MARK_KEYS = { "comment", "link" }
+
+-- How a link's words look where nothing else was chosen for them.
+richtext.LINK_LOOK = { colour = "#2a55c9", underline = true }
+
+-- What a person typed as an address, whole: "example.org" is a web page
+-- and "ana@example.org" a letter. Nil when it is neither.
+function richtext.link_address(text)
+  text = tostring(text or ""):match("^%s*(.-)%s*$")
+
+  if text:lower():match("^https?:") or text:lower():match("^mailto:") then return address(text) end
+  if text:match("^[^/@]+@[^/@]+%.[^/@]+$") then return address("mailto:" .. text) end
+  if text:match("^[%w%-]+%.[%w%-%.]*%w") or text:match("^localhost") then return address("https://" .. text) end
+end
 
 richtext.MARK_KEYS = MARK_KEYS
 
@@ -259,6 +279,13 @@ end
 
 richtext.alike = alike
 
+-- What a run's field `k` is when it says nothing itself.
+local function plain_look(run, style, k)
+  local v = run.link and richtext.LINK_LOOK[k]
+  if v ~= nil and v then return v end
+  return style[k]
+end
+
 --
 -- One run against its paragraph's style: the text, and the character
 -- fields that are valid and differ from the style's. Nil when it holds no
@@ -273,16 +300,16 @@ function richtext.run(t, style)
 
   local out = { text = text }
 
-  for _, k in ipairs(CHAR_KEYS) do
-    local v = richtext.CHAR[k](t[k])
-
-    if v ~= nil and v ~= style[k] then out[k] = v end
-  end
-
   for _, k in ipairs(MARK_KEYS) do
     local v = richtext.MARK[k](t[k])
 
     if v ~= nil then out[k] = v end
+  end
+
+  for _, k in ipairs(CHAR_KEYS) do
+    local v = richtext.CHAR[k](t[k])
+
+    if v ~= nil and v ~= plain_look(out, style, k) then out[k] = v end
   end
 
   return out
@@ -482,7 +509,7 @@ function richtext.look(run, style)
 
   for _, k in ipairs(CHAR_KEYS) do
     local v = run[k]
-    if v == nil then v = style[k] end
+    if v == nil then v = plain_look(run, style, k) end
     out[k] = v
   end
 
@@ -696,9 +723,9 @@ function richtext.type(body, place, text, with)
   for k, v in pairs(with or {}) do fields[k] = v end
 
   -- **What is typed is under a comment only inside one**: at its end, the
-  -- next words are not what the comment was about.
-  if fields.comment and mark_after(p, place.at, "comment") ~= fields.comment then
-    fields.comment = nil
+  -- next words are not what the comment was about. A link's end is the same.
+  for _, k in ipairs(MARK_KEYS) do
+    if fields[k] and mark_after(p, place.at, k) ~= fields[k] then fields[k] = nil end
   end
   local tail = slice(p, place.at, #plain + 1)
   local head = slice(p, 1, place.at)
@@ -1238,6 +1265,56 @@ local function each_text(body, visit)
 end
 
 richtext.each_text = each_text
+
+-- Each link in a paragraph's text: `{ link, from, to }`, `to` past its last
+-- byte. Runs that differ only in look are one link.
+local function links_in(p)
+  local out, start = {}, 1
+
+  for _, r in ipairs(p.runs or {}) do
+    local stop = start + #r.text
+    local last = out[#out]
+
+    if r.link and last and last.link == r.link and last.to == start then
+      last.to = stop
+    elseif r.link then
+      out[#out + 1] = { link = r.link, from = start, to = stop }
+    end
+
+    start = stop
+  end
+
+  return out
+end
+
+-- Every link in a body, in order: `{ link, a, b }`, two places.
+function richtext.links(body)
+  local out = {}
+
+  each_text(body, function(p, place)
+    for _, l in ipairs(links_in(p)) do
+      out[#out + 1] = { link = l.link, a = place(l.from), b = place(l.to) }
+    end
+  end)
+
+  return out
+end
+
+-- The link a place is in or at either end of, as `richtext.links` gives it.
+function richtext.link_at(body, place)
+  local p = body[place.para]
+
+  if p and place.row then p = p.table.rows[place.row][place.col] end
+  if not p then return nil end
+
+  local function at(n) return { para = place.para, at = n, row = place.row, col = place.col } end
+
+  for _, l in ipairs(links_in(p)) do
+    if place.at >= l.from and place.at <= l.to then
+      return { link = l.link, a = at(l.from), b = at(l.to) }
+    end
+  end
+end
 
 --
 -- **The comment at a place**: the one the text just before the caret is

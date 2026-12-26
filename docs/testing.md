@@ -52672,3 +52672,26 @@ machine.
 temporary folder without `scratch.py`: that version's `host` had stopped at
 WireGuard before it came to the check. Fixed, and `host` and `x86-photoexport`
 pass.
+
+## 18.1319 Links in Write (26 December 2026)
+
+`tools/test_writedoc.lua` holds what an address is, a link's look, typing
+inside one and after it, and taking it off: 14 checks more, 122 in all.
+`tools/test_docxread.lua` sends links to Word's file and back; its first run
+found the addresses written before they had been gathered, so that a document
+named links its package did not have.
+
+**`x86-writelink`**: Control-K in a word, an address refused and then taken,
+the word a link in the saved file and a letter after it outside; pressed with
+Control it opens, and without it does not; the PDF holds one link with four
+numbers for its place; the Word document reads back with it; Remove Link and
+Control-Z. Control: `--escape` ends the address with Escape, and fails.
+
+Not covered: the page arriving in JetSki, which that machine does not have;
+an address pasted; a link in a table's cell, or over two lines, in the
+window; a mail link, which opens Mail without starting a letter.
+
+**The gate**: 218 of 220 in 1025 s. `x86-motion` (a key that must land while
+a window opens, 151 ms) and `x86-updating` (the progress banner held under Do
+Not Disturb) failed there and passed alone afterwards; both had passed in
+0.12.418's gate, and nothing they stand on changed since but the icons.

@@ -321,7 +321,6 @@ Next to Pages and Word, and checked in the code:
 - **Styles cannot be changed or added.** The seven are fixed, so a
   document cannot be made to look like itself except paragraph by
   paragraph. The drawing showed "Character style", and there are none.
-- **No links** in the text.
 - **The header and footer hold almost nothing**: one line of words, and
   page numbers. There is no "page 3 of 12", no date and no different first
   page.
@@ -403,6 +402,11 @@ it.
 - **new - Links**: a run with a `link`. Control-K makes one, a press with
   Control follows it in JetSki (`weblink.lua`), and it is kept in the PDF
   as a link and in DOCX as `w:hyperlink` (`office.md`, *PDF grows links*).
+  *Built on 26 December 2026 (0.12.419)*: a link is a mark on a run, as a
+  comment is, and takes a web address or a mail one. Its blue and its
+  underline follow from it and are not written in the file; a colour or an
+  underline chosen for the words stands over them. The address is typed in
+  the Format panel, where Open and Remove Link are.
 - **new - Headers and footers with words**, each with a left, a middle and a
   right; the page number, "page *n* of *m*", the date, the document's
   title; a different first page; on facing pages, the outsides mirrored.
@@ -456,8 +460,7 @@ it.
   opened from the files through `zip.lua`, and their text and notes are
   checked word for word.
 
-  **Not yet**: a run's `link` is read but `richtext` doesn't declare it
-  yet, so `writedoc.check` drops it until R2's links land. Character styles
+  **Not yet**: character styles
   are flattened, which R2's `char_style` could keep. A header gets one line
   of words, and a footer's words other than the page number are counted
   and left out, until R2's headers with words. Line spacing that is exact

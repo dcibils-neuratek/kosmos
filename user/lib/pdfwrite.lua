@@ -91,6 +91,12 @@ local function text_string(s)
   return table.concat(out) .. ">"
 end
 
+-- An address: ASCII, anything past it as `%` and two digits.
+local function uri_string(s)
+  s = s:gsub("[\128-\255]", function(c) return ("%%%02X"):format(c:byte()) end)
+  return "(" .. s:gsub("[\\()]", "\\%0") .. ")"
+end
+
 -- A PostScript name as a PDF name may hold it.
 local function ps_name(s, n)
   s = type(s) == "string" and s:gsub("[^%w%-_]", "") or ""
@@ -654,6 +660,22 @@ function pdfwrite.write(path, set, measure, info)
   end
 
   notes.comments = #annots
+
+  -- **Links**, each a place to press over its words. `info.links` is
+  -- `pageset.link_marks`'.
+  for _, l in ipairs(info.links or {}) do
+    for _, r in ipairs(l.rects) do
+      local h = set.pages[r.page].height_pt
+
+      annots[#annots + 1] = ("<< /Type /Annot /Subtype /Link /Rect [%s %s %s %s] /Border [0 0 0] "
+        .. "/A << /S /URI /URI %s >> >>"):format(num(r.x_pt), num(h - r.y_pt - r.h_pt),
+        num(r.x_pt + r.w_pt), num(h - r.y_pt), uri_string(l.link))
+      on_page[r.page] = on_page[r.page] or {}
+      table.insert(on_page[r.page], #annots)
+    end
+  end
+
+  notes.links = #(info.links or {})
 
   local room, biggest = 64 * 1024, biggest_content
 

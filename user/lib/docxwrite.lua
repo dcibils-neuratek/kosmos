@@ -247,6 +247,19 @@ end
 -- the space round a paragraph - as Write sets one - and, in a header row,
 -- bold text.
 --
+-- The links' addresses, each once, in the order the document is written: a
+-- relationship apiece, and `w:hyperlink` names them.
+local link_ids = { list = {}, of = {} }
+
+local function link_id(address)
+  if not link_ids.of[address] then
+    link_ids.list[#link_ids.list + 1] = address
+    link_ids.of[address] = "rIdLink" .. #link_ids.list
+  end
+
+  return link_ids.of[address]
+end
+
 local function paragraph_xml(p, style, media, cell, shape_id)
   local own = {}
   for _, k in ipairs(richtext.PARA_KEYS) do
@@ -283,12 +296,26 @@ local function paragraph_xml(p, style, media, cell, shape_id)
       only.weight = true
     end
 
+    -- Word draws a link only as its run says.
+    if raw.link then
+      local said = r
+      r = setmetatable({}, { __index = function(_, k)
+        local v = said[k]
+        if v == nil then v = richtext.LINK_LOOK[k] end
+        return v
+      end })
+      for k in pairs(richtext.LINK_LOOK) do only[k] = true end
+    end
+
     local opens = comment_edges and comment_edges.starts[raw]
     local closes = comment_edges and comment_edges.ends[raw]
 
     if opens then parts[#parts + 1] = ('<w:commentRangeStart w:id="%d"/>'):format(opens) end
 
-    parts[#parts + 1] = "<w:r>" .. rpr(r, only) .. run_text(r.text) .. "</w:r>"
+    local run = "<w:r>" .. rpr(r, only) .. run_text(r.text) .. "</w:r>"
+
+    parts[#parts + 1] = raw.link and ('<w:hyperlink r:id="%s" w:history="1">%s</w:hyperlink>')
+                                     :format(link_id(raw.link), run) or run
 
     if closes then
       parts[#parts + 1] = ('<w:commentRangeEnd w:id="%d"/><w:r><w:commentReference w:id="%d"/></w:r>')
@@ -487,6 +514,7 @@ docxwrite.chart_part = chart_part
 local function document_xml(doc, media)
   media = media or {}
   comment_edges = edges_of(doc)
+  link_ids = { list = {}, of = {} }
 
   local by_name = {}
   for _, st in ipairs(doc.styles) do by_name[st.name] = st end
@@ -678,6 +706,9 @@ function docxwrite.write(path, doc, info)
   types[#types + 1] = "</Types>"
 
   local REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+  -- First, since it is what finds the links.
+  local document = document_xml(doc, media)
+
   local doc_rels = { HEAD, '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
     '<Relationship Id="rIdStyles" Type="', REL, 'styles" Target="styles.xml"/>',
     '<Relationship Id="rIdNumbering" Type="', REL, 'numbering" Target="numbering.xml"/>',
@@ -701,6 +732,11 @@ function docxwrite.write(path, doc, info)
                               :format(k, REL, k)
   end
 
+  for k, address in ipairs(link_ids.list) do
+    doc_rels[#doc_rels + 1] = ('<Relationship Id="rIdLink%d" Type="%shyperlink" Target="%s" TargetMode="External"/>')
+                              :format(k, REL, esc(address))
+  end
+
   if commented then
     doc_rels[#doc_rels + 1] = '<Relationship Id="rIdComments" Type="' .. REL
                               .. 'comments" Target="comments.xml"/>'
@@ -720,7 +756,7 @@ function docxwrite.write(path, doc, info)
       .. 'xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>' .. esc(info.title or "")
       .. "</dc:title><dc:creator>Kosmos Write</dc:creator></cp:coreProperties>" },
     { name = "word/_rels/document.xml.rels", text = table.concat(doc_rels) },
-    { name = "word/document.xml", text = document_xml(doc, media) },
+    { name = "word/document.xml", text = document },
     { name = "word/styles.xml", text = styles_xml(doc) },
     { name = "word/numbering.xml", text = numbering_xml() },
     { name = "word/settings.xml", text = settings_xml(doc) },

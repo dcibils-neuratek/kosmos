@@ -609,6 +609,9 @@ PDF Viewer uses, opens it in JetSki through `weblink.lua`. DOCX writes it
 as `w:hyperlink`. A small addition, listed here because three writers and
 one reader meet in it.
 
+*Write's half is built (0.12.419)*: the PDF's annotation and both ways of
+`w:hyperlink`. The PDF Viewer does not follow a link yet.
+
 ---
 
 ## What crosses in a region, and what in a message
