@@ -53032,3 +53032,19 @@ Not covered: hundreds of days; History in a private window; the dark look.
 
 **The suites**: 15 ran, all passing; `x86-jetski` after its own hook learned the new
 key in the line it changes.
+
+## 18.1333 JetSki: Page Source (26 December 2026)
+
+**`x86-jetski-settings`** opens a page and presses Control-U: WebKit's bytes
+are as many as the server sent, the tab is named after the page, the colours
+of tags, attributes, values and comments are on the screen, the page's script
+does not run there, and an empty line keeps its height. That last was seen in
+the picture first, two numbers on one line; the check failed before the fix.
+
+`x86-jetski`'s own hook now matches only the end of the line it changes, so a
+key added to JetSki does not break it.
+
+Not covered: a page of several megabytes; a page in an encoding other than
+UTF-8 or Latin-1; one that answers with a picture.
+
+**The suites**: 29 ran, all passing.

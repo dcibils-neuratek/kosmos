@@ -204,7 +204,11 @@ function web.shown_id() return shown and shown:id() end
 function web.load(address) shown:load(address) end
 function web.back() shown:back() end
 function web.forward() shown:forward() end
-function web.reload() shown:reload() end
+-- A page's source in a tab of its own, `{ title, address }` by the tab's
+-- id. It was handed to WebKit, so there is nothing to load again.
+web.sources = {}
+function web.reload() if not web.sources[shown:id()] then shown:reload() end end
+function web.source(to) shown:source(views[to]) end
 function web.stop() shown:stop() end
 function web.focus(on) shown:focus(on) end
 web.mouse = function(...) shown:mouse(...) end
@@ -754,7 +758,7 @@ local function close_key(c)
 end
 
 local function windows_key(c)
-  if c == 4 or c == 6 or c == 12 or c == 15 or c == 19 or c == 20 or c == 25 then return true end
+  if c == 4 or c == 6 or c == 12 or c == 15 or c == 19 or c == 20 or c == 21 or c == 25 then return true end
   if c == 23 or close_key(c) then return true end
   if inspector_key(c) or downloads_key(c) or zoom_key(c) or PRIVATE.key(c) then return true end
   local key, mods = keys.parts(c)
@@ -1535,6 +1539,7 @@ win:add(refused_page)
 -- An address as WebKit wants one: a scheme always, `https` when none was
 -- typed; words are a search (`browserprefs.destination`).
 local function visit(text)
+  text = text:gsub("^%s*view%-source:", "")
   if text:match("^%s*" .. prefs.PAGE .. "%s*$") then
     open_settings()
     return
@@ -1588,6 +1593,7 @@ local function visit(text)
     settings_tab = nil
     cover()
   end
+  web.sources[web.shown_id()] = nil
   if J.HP.leave(web.shown_id()) or J.HL.leave(web.shown_id()) then cover() end
 
   page.address = where
@@ -1618,7 +1624,7 @@ local kept_tabs
 local function keep_tabs()
   local list, at, loading = {}, 1, {}
   for _, t in ipairs(tabs) do
-    if t.address ~= "" and t.address ~= "about:blank" then
+    if t.address ~= "" and t.address ~= "about:blank" and not web.sources[t.id] then
       list[#list + 1] = t.address
       loading[#loading + 1] = t.loading and "loading" or "still"
       if t.shown then at = #list end
@@ -1638,7 +1644,7 @@ local function keep_tabs()
   -- shown yet keeps the bytes it is waiting with.
   local bytes = {}
   for _, t in ipairs(tabs) do
-    if t.address ~= "" and t.address ~= "about:blank" then
+    if t.address ~= "" and t.address ~= "about:blank" and not web.sources[t.id] then
       bytes[#bytes + 1] = (t.id ~= settings_tab and not J.HP.is_tab(t.id) and not J.HL.is_tab(t.id))
                           and (had.bytes[t.id] or web.session(t.id)) or ""
     end
@@ -1655,6 +1661,8 @@ local function tabs_changed()
       t.title, t.address, t.loading = "Start page", J.HP.PAGE, false
     elseif J.HL.is_tab(t.id) then
       t.title, t.address, t.loading = "History", J.HL.PAGE, false
+    elseif web.sources[t.id] then
+      t.title, t.address = web.sources[t.id].title, web.sources[t.id].address
     elseif pending[t.id] then
       t.title, t.address = pending[t.id], pending[t.id]
     end
@@ -1784,6 +1792,7 @@ function close_tab(id)
     if id == settings_tab then settings_tab = nil end
     J.HP.leave(id)
     J.HL.leave(id)
+    web.sources[id] = nil
     pending[id] = nil
     had.bytes[id] = nil
     shown_changed()
@@ -1866,6 +1875,9 @@ function view:on_context(x, y)
   items[#items + 1] = { text = "Back", disabled = not page.can_back, on_choose = function() web.back() end }
   items[#items + 1] = { text = "Forward", disabled = not page.can_forward, on_choose = function() web.forward() end }
   items[#items + 1] = { text = "Reload", on_choose = function() web.reload() end }
+  items[#items + 1] = { separator = true }
+  items[#items + 1] = { text = "Save Page As\u{2026}", on_choose = function() MENU.save_page() end }
+  items[#items + 1] = { text = "Page Source", on_choose = function() MENU.source() end }
   if DEVELOPER then
     items[#items + 1] = { text = inspecting and "Hide Web Inspector" or "Show Web Inspector",
                           on_choose = toggle_inspector }
@@ -2188,6 +2200,8 @@ win.on_frame = function()
     st.title, st.address = "Start page", J.HP.PAGE
   elseif J.HL.is_tab(st.tab) then
     st.title, st.address = "History", J.HL.PAGE
+  elseif web.sources[st.tab] then
+    st.title, st.address = web.sources[st.tab].title, web.sources[st.tab].address
   end
 
   -- Anything here that changed is more than the picture, and draws the
@@ -2380,6 +2394,9 @@ win.on_key = function(_, c)
   -- Control-Y: History, as Chrome has it.
   if c == 25 then J.open_history() return true end
 
+  -- Control-U: the page's source.
+  if c == 21 then MENU.source() return true end
+
   -- Control-F: find on the page, as every browser has it.
   if c == 6 then F.open() return true end
 
@@ -2465,6 +2482,7 @@ end
 
 -- What JetSki's files ask for that is made after the first of them.
 J.downloads, J.st, J.page, J.say, J.visit, J.frame = DL, st, page, say, visit, frame
+J.select_tab = select_tab
 J.new_tab, J.open_settings, J.toggle_inspector, J.cover = new_tab, open_settings, toggle_inspector, cover
 J.close_tab, J.lock_close, J.shield_close, J.host_of = close_tab, lock_close, shield_close, host_of
 

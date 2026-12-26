@@ -839,6 +839,14 @@ which JetSki had only as buttons.
 four; drawn whole on 29 November in `docs/jetskihistory.html` (*History's
 own list*, above), and agreed as drawn on 30 November 2026; built in 0.12.432.
 
+**Page Source** (Control-U), built in 0.12.433. WebKit has no source view of
+its own any more, so the WebKit Kit makes one (`webkit_source`): the main
+resource's bytes, escaped and coloured in C++, given to a new tab as a page
+that may run nothing and fetch nothing. The bytes are the ones WebKit already
+holds, so nothing is asked of the site again and nothing is written to disk.
+Past 400,000 characters the rest is without colours. A source tab is not
+among the tabs kept for next time.
+
 **Print, as a PDF** (*Print, as a PDF*, agreed 17 November: "Yes, build
 them"). Control-P lays the page out for paper as WebKit does for printing
 (`WebPage::beginPrinting`, `computePagesForPrinting`) and shows the first

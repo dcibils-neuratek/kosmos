@@ -216,6 +216,12 @@ void webkit_save(int id, const char *path, int complete);
 long long webkit_saved(int id, char *why, unsigned room);
 
 /*
+ * Page Source: the HTML of view `id`'s page as it came, shown in view `to`
+ * with its lines numbered and its tags coloured. The bytes stay in memory.
+ */
+void webkit_source(int id, int to);
+
+/*
  * **A download asked for by its address** - a picture's Save Image, a
  * link's Download Linked File: fetched as the view's page would fetch it,
  * with its cookies and its referrer, and written into the downloads folder

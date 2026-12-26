@@ -18,7 +18,8 @@ return function(J)
   -- (`st.saved`, `save_frame`).
   --
   local function save_page()
-    if not J.page.address or J.page.address == "" or J.page.address:match("^about:") then
+    if not J.page.address or J.page.address == "" or J.page.address:match("^about:")
+       or J.web.sources[J.web.shown_id()] then
       J.say("there is no page here to save", "No page to save")
       return
     end
@@ -49,6 +50,25 @@ return function(J)
     }
 
     if chooser then chooser:run() end
+  end
+
+  -- Page Source: the page's HTML in a new tab.
+  function MENU.source()
+    local address, title = J.page.address or "", J.page.title or ""
+    local start = J.PRIVATE.start and J.PRIVATE.start.is(address)
+
+    if address == "" or address:match("^about:") or start or J.web.sources[J.web.shown_id()] then
+      J.say("there is no page here with a source", "No page to show the source of")
+      return
+    end
+
+    local id = J.web.tab_new()
+    if not id then return end
+    J.web.source(id)
+    J.web.sources[id] = { title = "Source of " .. (title ~= "" and title or address),
+                          address = "view-source:" .. address }
+    J.select_tab(id)
+    print("jetski: the source of " .. address)
   end
 
   -- What a save came to, said once WebKit has written it.
@@ -111,7 +131,7 @@ return function(J)
   -- **The menu** (`docs/webkit.html`, *The menu*): everything JetSki does,
   -- under the drawing's headings, each with its key - one door to each, so
   -- the row and the key do the same thing. A row whose feature is not built
-  -- is not shown (Print, Page Source); *Bookmark this page* is *Add
+  -- is not shown (Print); *Bookmark this page* is *Add
   -- to Favorites*, since on Kosmos they are (`webkit.md`, *Doubts*).
   function MENU.items()
     local function heading(text) return { text = text, heading = true } end
@@ -135,9 +155,10 @@ return function(J)
       row("Find\u{2026}", "Ctrl F", function() J.F.open() end),
       sep, heading("View"),
       { text = ("Zoom: %d%%"):format(J.setting.zoom), hint = "Ctrl + - 0", submenu = zooms },
+      row("Page Source", "Ctrl U", MENU.source),
       row("Downloads", "Ctrl Shift J", function() J.downloads.toggle() end),
+      sep, heading("History and Favorites"),
       row("History", "Ctrl Y", J.open_history),
-      sep, heading("Favorites"),
       row(J.FAV.star.lit and "Remove from Favorites" or "Add to Favorites", "Ctrl D", J.FAV.toggle),
       sep,
       row("Settings", "Ctrl ,", J.open_settings),

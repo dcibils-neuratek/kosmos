@@ -35,6 +35,7 @@
  *   v:inspect(show)  v:inspecting()  v:paint_inspector(surface, x, y, w, h)
  *   v:target(inspector)
  *   v:save(path, complete)  v:saved()   Save page as; `saved` in v:state
+ *   v:source(to)                the page's HTML shown in the view `to`
  *
  * `pump` and `state` fill tables the caller keeps rather than making them:
  * they run on every pass of the window's loop, and a table a pass is
@@ -929,6 +930,15 @@ static int v_found(lua_State *L)
     return 2;
 }
 
+/* v:source(to) - the page's HTML, shown in another view. */
+static int v_source(lua_State *L)
+{
+    struct view *to = luaL_checkudata(L, 2, VIEW);
+
+    webkit_source(id_of(L), to->id);
+    return 0;
+}
+
 /* v:save(path, complete) - Save page as; `saved` in `v:state` when done. */
 static int v_save(lua_State *L)
 {
@@ -1009,7 +1019,7 @@ void kosmos_webkit_kit(lua_State *L)
         { "shown", v_shown },
         { "security", v_security }, { "anyway", v_anyway }, { "kept", v_kept },
         { "under", v_under }, { "find", v_find }, { "found", v_found },
-        { "save", v_save }, { "saved", v_saved }, { "download", v_download },
+        { "save", v_save }, { "saved", v_saved }, { "source", v_source }, { "download", v_download },
         { "session", v_session }, { "restore", v_restore },
         { "html", v_html },       { "remote", v_remote },
         { NULL, NULL },

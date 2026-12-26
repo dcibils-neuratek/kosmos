@@ -1,3 +1,7 @@
+0.12.433  26 December 2026
+JetSki: Page Source
+    Control-U, or Page Source in the menu, shows a page's HTML in a tab of its own, its lines numbered and its tags in colours. The right button on a page has Save Page As as well.
+
 0.12.432  26 December 2026
 JetSki: History
     Every page you have opened, by day, in a tab of its own: Control-Y, or History in the menu. Search it, open a page again here, in a new tab or in a private window, and delete a page, a whole site or the last days.

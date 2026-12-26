@@ -182,6 +182,7 @@ struct View {
     String savePath;                // Save page as: where it is going
     long long saved = 0;            // its bytes written, once it is done
     String saveWhy;                 // or why not
+    int sourceTo = 0;               // the view its source goes to
     char selected[1024] { };
     WTF::MonotonicTime askedAt;
     char going[2048] { };
@@ -2326,6 +2327,179 @@ extern "C" void webkit_save(int id, const char* path, int complete)
         WKPageGetContentsAsMHTMLData(view->page, context, savedPage);
     else
         WKFrameGetMainResourceData(WKPageGetMainFrame(view->page), savedPage, context);
+}
+
+namespace {
+
+// Past this many characters the source is shown without colours, since
+// every coloured word is an element of the page.
+constexpr unsigned COLOURED_MOST = 400000;
+
+// A page's HTML written as a page: a line an element, so CSS numbers them,
+// and tag names, attributes, values and comments in colours.
+class SourcePage {
+public:
+    explicit SourcePage(const String& text)
+        : m_text(text)
+    {
+    }
+
+    String make()
+    {
+        m_out.append("<!doctype html><meta charset=utf-8><meta http-equiv=Content-Security-Policy "
+            "content=\"default-src 'none'; style-src 'unsafe-inline'\"><title>Page Source</title><style>"
+            "body{margin:0;padding:10px 0;background:#fff;color:#1c1f26;font:13px/1.5 monospace;counter-reset:n}"
+            "div{white-space:pre-wrap;overflow-wrap:anywhere;padding:0 12px 0 68px;position:relative;min-height:1.5em}"
+            "div:hover{background:#f3f6fb}"
+            "div:before{counter-increment:n;content:counter(n);position:absolute;left:0;width:52px;"
+            "text-align:right;color:#9aa1ad}"
+            "b,i,u,s{font-style:normal;font-weight:400;text-decoration:none}"
+            "b{color:#8a1f6b}i{color:#8a5200}u{color:#1a4fb5}s{color:#4f7a3a}</style><div>"_s);
+        while (m_at < m_text.length())
+            piece();
+        m_out.append("</div>"_s);
+        return m_out.toString();
+    }
+
+private:
+    void put(char16_t c)
+    {
+        if (c == '\n') {
+            if (m_colour)
+                m_out.append("</"_s, m_colour, '>');
+            m_out.append("</div>\n<div>"_s);
+            if (m_colour)
+                m_out.append('<', m_colour, '>');
+        } else if (c == '&')
+            m_out.append("&amp;"_s);
+        else if (c == '<')
+            m_out.append("&lt;"_s);
+        else if (c == '>')
+            m_out.append("&gt;"_s);
+        else if (c != '\r')
+            m_out.append(c);
+    }
+
+    // The characters up to `end` in one colour: b, i, u or s, or none.
+    void run(unsigned end, char colour)
+    {
+        end = std::min(end, m_text.length());
+        if (m_at >= end)
+            return;
+        m_colour = m_at < COLOURED_MOST ? colour : 0;
+        if (m_colour)
+            m_out.append('<', m_colour, '>');
+        while (m_at < end)
+            put(m_text[m_at++]);
+        if (m_colour)
+            m_out.append("</"_s, m_colour, '>');
+        m_colour = 0;
+    }
+
+    unsigned endOf(ASCIILiteral what, unsigned from)
+    {
+        size_t at = m_text.findIgnoringASCIICase(what, from);
+        return at == notFound ? m_text.length() : static_cast<unsigned>(at);
+    }
+
+    void piece()
+    {
+        size_t open = m_text.find('<', m_at);
+        if (open == notFound) {
+            run(m_text.length(), 0);
+            return;
+        }
+        run(open, 0);
+        if (m_text.substring(m_at, 4) == "<!--"_s) {
+            run(endOf("-->"_s, m_at) + 3, 's');
+            return;
+        }
+        unsigned name = m_at + 1;
+        if (name < m_text.length() && (m_text[name] == '/' || m_text[name] == '!'))
+            name++;
+        if (name >= m_text.length() || !isASCIIAlpha(m_text[name])) {
+            run(m_at + 1, 0);
+            return;
+        }
+        unsigned end = name;
+        while (end < m_text.length() && !isASCIIWhitespace(m_text[end]) && m_text[end] != '>' && m_text[end] != '/')
+            end++;
+        auto word = m_text.substring(name, end - name);
+        bool opening = name == m_at + 1;
+        run(end, 'b');
+        attributes();
+        if (opening && equalLettersIgnoringASCIICase(word, "script"_s))
+            run(endOf("</script"_s, m_at), 0);
+        else if (opening && equalLettersIgnoringASCIICase(word, "style"_s))
+            run(endOf("</style"_s, m_at), 0);
+    }
+
+    // From after a tag's name to its end.
+    void attributes()
+    {
+        while (m_at < m_text.length()) {
+            char16_t c = m_text[m_at];
+            if (c == '>') {
+                run(m_at + 1, 'b');
+                return;
+            }
+            if (c == '"' || c == '\'') {
+                size_t close = m_text.find(c, m_at + 1);
+                run(close == notFound ? m_text.length() : close + 1, 'u');
+                continue;
+            }
+            unsigned end = m_at;
+            if (isASCIIWhitespace(c) || c == '=' || c == '/') {
+                while (end < m_text.length() && (isASCIIWhitespace(m_text[end]) || m_text[end] == '=' || m_text[end] == '/'))
+                    end++;
+                m_valued = m_text[end - 1] == '=';
+                run(end, 0);
+                continue;
+            }
+            while (end < m_text.length() && !isASCIIWhitespace(m_text[end]) && m_text[end] != '>' && m_text[end] != '=')
+                end++;
+            run(end, m_valued ? 'u' : 'i');
+            m_valued = false;
+        }
+    }
+
+    const String& m_text;
+    StringBuilder m_out;
+    unsigned m_at = 0;
+    char m_colour = 0;
+    bool m_valued = false;
+};
+
+void sourceCame(WKDataRef data, WKErrorRef error, void* context)
+{
+    auto* view = views.find(static_cast<int>(reinterpret_cast<intptr_t>(context)));
+    auto* to = view ? views.find(view->sourceTo) : nullptr;
+    if (!to)
+        return;
+    std::span<const uint8_t> bytes;
+    if (!error && data)
+        bytes = WKDataGetSpan(data);
+    String page;
+    if (bytes.empty() || memchr(bytes.data(), 0, std::min<size_t>(bytes.size(), 4096)))
+        page = "<!doctype html><title>Page Source</title><body style='font:15px sans-serif;margin:40px'>This page has no source to show."_s;
+    else
+        page = SourcePage(String::fromUTF8WithLatin1Fallback(bytes)).make();
+    fprintf(stderr, "webkit: view %d's source, %zu bytes, shown in view %d\n", view->id, bytes.size(), to->id);
+    to->pageText = page;
+    to->pageBase = String();
+    to->wrapped = false;
+    givePage(to);
+}
+
+} // namespace
+
+extern "C" void webkit_source(int id, int to)
+{
+    auto* view = views.find(id);
+    if (!view || !view->page || !views.find(to))
+        return;
+    view->sourceTo = to;
+    WKFrameGetMainResourceData(WKPageGetMainFrame(view->page), sourceCame, reinterpret_cast<void*>(static_cast<intptr_t>(id)));
 }
 
 extern "C" long long webkit_saved(int id, char* why, unsigned room)

@@ -59,8 +59,25 @@ CONTROLS = {
 }
 
 PAGES = {
+    "/src.html": b"""<!doctype html>
+<html lang="en">
+<!-- A comment, over
+     two lines: a < b & c -->
+<head><title>Page S</title>
+<style>p { color: #333; }</style></head>
+<body class="wide" id=main data-n='1'>
+<p>Caf\xc3\xa9 &amp; tea</p>
+
+<script>if (1 < 2 && location.href.indexOf("src.html") < 0) document.title = "RAN";</script>
+</body>
+</html>
+""",
     "/a.html": b"<!doctype html><html><head><title>Page A</title></head><body><h1>A</h1></body></html>\n",
 }
+
+# The colours the source's words are in: tag names, attributes, values, comments.
+SOURCE_INKS = {"tags": (0x8a, 0x1f, 0x6b), "attributes": (0x8a, 0x52, 0x00),
+               "values": (0x1a, 0x4f, 0xb5), "comments": (0x4f, 0x7a, 0x3a)}
 
 QEMU_KEYS = {":": "shift-semicolon", "/": "slash", ".": "dot", "-": "minus"}
 
@@ -361,7 +378,45 @@ def main():
         until(guest, r"jetski: history cleared from the list, Today, 1 days", "today cleared", mark)
         listed((2, 2), "the list after today was cleared", mark)
 
-        # 7. Settings' History: Clear..., Every day.
+        # 7. Page Source, of a page opened from History.
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-t")
+        until(guest, START, "a new tab before the source", mark)
+        typed(base + "src.html")
+        mark = len(guest.seen)
+        guest.sendkey("ret")
+        until(guest, r"jetski: title Page S", "Page S shown", mark, 60)
+        time.sleep(1)
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-u")
+        until(guest, r"webkit: view \d+'s source, %d bytes, shown in view \d+" % len(PAGES["/src.html"]),
+              "the source came", mark, 30)
+        until(guest, r"jetski: title Source of Page S", "the source's tab", mark, 30)
+        until(guest, r"jetski: loaded view-source:" + re.escape(base + "src.html"), "the source shown", mark, 30)
+        time.sleep(1.5)
+        shot = guest.screendump()
+        R.write_png(os.path.join(ROOT, "build", "jetski", "source.png"), shot)
+        wide, tall, rgb = R.parse_ppm(shot)
+        inks = {name: 0 for name in SOURCE_INKS}
+        tagged = []
+        for y in range(window[1] + 100, window[1] + 400):
+            for x in range(window[0] + 60, window[0] + 700):
+                i = (y * wide + x) * 3
+                for name, ink in SOURCE_INKS.items():
+                    if all(abs(rgb[i + k] - ink[k]) < 24 for k in range(3)):
+                        inks[name] += 1
+                        if name == "tags":
+                            tagged.append(y)
+        missing = [n for n, count in inks.items() if count < 12]
+        if missing:
+            fails.append("the source's %s not seen in colour: %s" % (", ".join(missing), inks))
+        # From line 1 to line 12, eleven lines of 19.5, the empty one among them.
+        if tagged and tagged[-1] - tagged[0] < 210:
+            fails.append("the source's empty line has no height: %d from first to last" % (tagged[-1] - tagged[0]))
+        if re.search(r"jetski: title RAN", guest.seen[mark:]):
+            fails.append("a script in the page ran in its source")
+
+        # 8. Settings' History: Clear..., Every day.
         mark = len(guest.seen)
         guest.sendkey("ctrl-comma")
         hist = until(guest, r"jetski: settings' history, keep for (\d+) at (\d+),(\d+), clear at (\d+),(\d+); "
@@ -386,7 +441,7 @@ def main():
             fails.append("Clear history, Every day, left %s days (it said %s went)"
                          % (after.group(1), cleared.group(1)))
 
-        # 8. Privacy and Ad Blocking: the allowed sites, one taken off.
+        # 9. Privacy and Ad Blocking: the allowed sites, one taken off.
         listed = priv.group(1)
         if "example.org at" not in listed or "cookies mail.example at" not in listed:
             fails.append("Settings did not list example.org and mail.example: " + listed)
@@ -448,7 +503,7 @@ def main():
     print("PASS: JetSki's start page and Settings - the 23 top sites made favorites and shown "
           "as tiles; a favorite added in Edit, opened from its tile, shown again in a new tab and "
           "removed to the Trash by the right button; History listed by day, searched, a row "
-          "opened, a page and a site deleted and today cleared; History cleared from Settings, every day, "
+          "opened, a page and a site deleted and today cleared; a page's source in colours, its script not run; History cleared from Settings, every day, "
           "and a site allowed past blocking taken off its list there")
     return 0
 
