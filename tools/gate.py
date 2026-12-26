@@ -748,6 +748,7 @@ SUITES = [
     # WebKit image on the disk as JetSki's suites put it: flex and grid and
     # a `cid:` picture by their pixels, nothing fetched before Load
     # Pictures, no script run, a link handed to JetSki.
+    Suite("x86-mail-13", ["python3", "tools/run_mail.py", X86, "--part", "13"], x86=True),
     Suite("x86-mail-12", ["python3", "tools/run_mail.py", X86, "--part", "12"], x86=True),
 
     # **smbfs connects, signed and sealed** (`docs/sharing.md` N2 and N4),

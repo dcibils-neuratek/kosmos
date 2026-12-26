@@ -51,7 +51,8 @@ Markdown opened, and HTML, Markdown and text saved, are 0.12.423 (18.1323),
 and R3 is done. A table of contents is 0.12.424
 (18.1324). Footnotes are 0.12.425 (18.1325). Sections and columns
 are 0.12.426 (18.1326), and R4 is done, the last part of the plan for Write.
-Mail is next (`mockup-audit.md`). The PDF Viewer does not follow links yet.
+Mail is being finished (`mockup-audit.md`): folders made, renamed and
+moved to the Trash are 0.12.427 (18.1327). The PDF Viewer does not follow links yet.
 
 **24 December: the launcher finds places inside applications** (0.12.393,
 `search.md` Q8, `testing.md` 18.1291) - pages, single settings and

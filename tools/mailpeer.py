@@ -156,6 +156,10 @@ class Peer:
         self.oauth = None           # an OAuth provider, by start_oauth()
         self.sessions = []          # IMAP sessions open, for drop()
         self.moves = []             # [(from, to, uids)] each UID MOVE, as asked
+        self.made = 0               # folders made by CREATE
+        self.deleted = []           # [(name, messages it still held)] by DELETE
+        self.refuse_create = None   # why CREATE says no, when it does
+        self.idle_moves = False     # UID MOVE answers OK and moves nothing
 
         for i, (name, use) in enumerate(BOXES):
             self.boxes[name] = Box(name, use, 1000 + i)
@@ -769,6 +773,44 @@ class Session:
                 self.say('* LIST (%s) "/" "%s"' % (attrs, name))
         self.say(tag + " OK done")
 
+    def c_CREATE(self, tag, args):
+        name = tokens(args)[0]
+        with self.peer.lock:
+            if self.peer.refuse_create:
+                self.say(tag + " NO [OVERQUOTA] " + self.peer.refuse_create)
+                return
+            if name in self.peer.boxes:
+                self.say(tag + " NO [ALREADYEXISTS] there is one")
+                return
+            self.peer.made += 1
+            self.peer.boxes[name] = Box(name, None, 3000 + self.peer.made)
+        self.say(tag + " OK made")
+
+    def c_SUBSCRIBE(self, tag, args):
+        self.say(tag + " OK done")
+
+    def c_RENAME(self, tag, args):
+        old, new = tokens(args)[:2]
+        with self.peer.lock:
+            if old not in self.peer.boxes or new in self.peer.boxes:
+                self.say(tag + " NO cannot")
+                return
+            for name in [n for n in self.peer.boxes if n == old or n.startswith(old + "/")]:
+                b = self.peer.boxes.pop(name)
+                b.name = new + name[len(old):]
+                self.peer.boxes[b.name] = b
+        self.say(tag + " OK renamed")
+
+    def c_DELETE(self, tag, args):
+        name = tokens(args)[0]
+        with self.peer.lock:
+            b = self.peer.boxes.pop(name, None)
+            if b is None:
+                self.say(tag + " NO no such mailbox")
+                return
+            self.peer.deleted.append((name, len(b.messages)))
+        self.say(tag + " OK deleted")
+
     def c_STATUS(self, tag, args):
         t = tokens(args)
         with self.peer.lock:
@@ -905,6 +947,9 @@ class Session:
 
     def c_UID_MOVE(self, tag, args):
         t = tokens(args)
+        if self.peer.idle_moves:
+            self.say(tag + " OK done")
+            return
         got = self.take(t[0], t[1], True)
         if not got:
             self.say(tag + " NO [TRYCREATE] no such mailbox")

@@ -946,10 +946,13 @@ static int group_commit(void)
     r = kfs_commit(&A->kfs, &SB, false);
 
     if (r != KFS_OK) {
-        say(console, drive.tag);
-        say(console, "a group of writes could not be committed: ");
-        say(console, kfs_why(r));
-        say(console, "\n");
+        struct say_line line;
+
+        say_begin(&line);
+        say_text(&line, drive.tag);
+        say_text(&line, "a group of writes could not be committed: ");
+        say_text(&line, kfs_why(r));
+        say_send(console, &line);
     }
 
     return r;

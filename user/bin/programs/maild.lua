@@ -61,6 +61,7 @@
 -- refuses it (`oauth.lua`).
 
 local imap = use("/Kosmos/Libraries/imap.lua")
+local mailnames = use("/Kosmos/Libraries/mailnames.lua")
 local pop3 = use("/Kosmos/Libraries/pop3.lua")
 local smtp = use("/Kosmos/Libraries/smtp.lua")
 local files = use("/Kosmos/Libraries/files.lua")
@@ -88,6 +89,7 @@ local FLAGGABLE = { seen = true, flagged = true, answered = true }
 -- Junk and Not Junk are moves too (`docs/mailrework.md` R3): the
 -- keywords `$Junk` and `$NotJunk` set, and the message to the Junk mailbox,
 -- or out of it to the Inbox, where the account has one.
+local FOLDER_ACTS = { new = true, rename = true, trash = true }
 local MOVES = { move = true, archive = true, delete = true, junk = true, notjunk = true }
 
 -- A first look at a mailbox keeps its newest hundred; older mail stays on
@@ -174,7 +176,7 @@ function status()
       local c = a.counts[b.name]
 
       boxes[#boxes + 1] = { name = b.name, title = b.title, use = b.use,
-                            selectable = b.selectable,
+                            selectable = b.selectable, delimiter = b.delimiter,
                             folder = folder_of(a, b), kept = c ~= nil,
                             messages = c and c.messages, unseen = c and c.unseen,
                             on_server = c and c.on_server }
@@ -182,7 +184,7 @@ function status()
 
     out[#out + 1] = { address = a.address, name = a.account.name, state = a.state,
                       why = a.why, messages = a.messages, unseen = a.unseen,
-                      boxes = boxes, tried = a.tried }
+                      boxes = boxes, tried = a.tried, gmail = a.gmail, folder = a.folder }
   end
 
   return { accounts = out, version = version, outbox = outbox_status() }
@@ -855,12 +857,153 @@ function keep_body(a, s, b, uid)
   return true
 end
 
+--------------------------------------------------------------------------
+-- The account's own folders: a new one, one renamed, one moved to the Trash.
+--------------------------------------------------------------------------
+
+-- The account's mailboxes as the server has them now, kept for the window.
+local function list_mailboxes(a, s)
+  local boxes = await(s:mailboxes())
+
+  if not boxes then
+    a.list = a.list or {}
+    return
+  end
+
+  a.list = {}
+
+  for _, b in ipairs(boxes) do
+    a.list[#a.list + 1] = { name = b.name, title = b.title, use = b.use, delimiter = b.delimiter,
+                            selectable = b.selectable }
+  end
+
+  fs.write(a.dir .. "/mailboxes", a.list)
+  publish()
+end
+
+local function answered(r)
+  await(r)
+  return r.ok, r.why
+end
+
+-- What is known here of a mailbox let go, its messages' files left alone.
+local function forget_box(a, b)
+  indexes[folder_of(a, b)] = nil
+  a.counts[b.name], a.wanted[b.name] = nil, nil
+end
+
+-- A folder's mail kept here goes with its new name. A folder that will not
+-- move is taken away, and the server's copy fetched again.
+local function rename_folder(a, s, b, title)
+  local moved = mailnames.below(a.list, b)
+
+  await(s:select("INBOX"))
+
+  local ok, why = answered(s:rename(b.name, imap.name(title)))
+
+  if not ok then return nil, why end
+
+  for _, m in ipairs(moved) do
+    local from = folder_of(a, m)
+    local to = a.dir .. "/" .. title .. m.title:sub(#b.title + 1)
+
+    index_of(from):save()
+    forget_box(a, m)
+
+    if fs.getattr(from) then
+      local at = to:match("^(.*)/")
+
+      if not fs.getattr(at) then files.make_folder(at) end
+      if not files.move(from, to) then files.remove(from) end
+    end
+  end
+
+  return true
+end
+
+--
+-- **A folder to the Trash**: its messages moved to the server's Trash, those of
+-- the folders in it too, and then the empty folders deleted. A folder is
+-- deleted only once the server says nothing is left in it. Gmail keeps every
+-- message in All Mail, so there a folder is a label and only the label goes.
+--
+local function trash_folder(a, s, b)
+  local trash = box_for(a, "trash")
+  local all = mailnames.below(a.list, b)
+
+  if not a.gmail and not trash then return nil, "this account has no Trash" end
+
+  table.sort(all, function(x, y) return #x.title > #y.title end)
+
+  if not a.gmail then
+    for _, m in ipairs(all) do
+      if m.selectable ~= false then
+        local box, why = await(s:select(m.name))
+
+        if box and box.exists > 0 then
+          local ok
+
+          ok, why = answered(s:move("1:*", trash.name))
+          box = ok and await(s:select(m.name))
+        end
+
+        if not box then return nil, why or "the messages could not be moved" end
+        if box.exists > 0 then return nil, "some messages are still in " .. m.title end
+      end
+    end
+  end
+
+  await(s:select("INBOX"))
+
+  for _, m in ipairs(all) do
+    local ok, why = answered(s:delete(m.name))
+
+    if not ok then return nil, why end
+
+    forget_box(a, m)
+    files.remove(folder_of(a, m))
+  end
+
+  return true
+end
+
+-- One of them done, and said in the account's status under the request's id,
+-- which is where the window that asked reads it.
+local function change_folder(a, s, op)
+  local b = op.mailbox and box_named(a, op.mailbox)
+  local title, ok, why
+
+  if op.act == "new" then
+    title, why = mailnames.inside(a.list, b, op.name)
+    if title then ok, why = answered(s:create(imap.name(title))) end
+  elseif not b or b.use then
+    why = "that folder is not there any more"
+  elseif op.act == "rename" then
+    title, why = mailnames.beside(a.list, b, op.name)
+    if title then ok, why = rename_folder(a, s, b, title) end
+  else
+    ok, why = trash_folder(a, s, b)
+  end
+
+  if not s.broken then list_mailboxes(a, s) end
+
+  a.folder = { id = op.id, ok = ok == true, why = why and tostring(why),
+               was = op.act ~= "new" and op.mailbox or nil,
+               name = ok and title and imap.name(title) or nil }
+  note(a, ("folder %s %s: %s"):format(op.act, title or op.name or b and b.title or "?", ok and "done" or tostring(why)))
+  publish()
+end
+
 local function do_ops(a, s)
   while #a.ops > 0 do
     local op = table.remove(a.ops, 1)
     local b = op.mailbox and box_named(a, op.mailbox)
 
-    if op.type == "append" or op.type == "draft" or op.type == "undraft" then
+    if op.type == "folder" then
+      change_folder(a, s, op)
+
+      if s.broken then return nil, s.broken end
+    elseif op.type == "append" or op.type == "draft" or op.type == "undraft" then
       do_written(a, s, op)
     elseif op.type == "older" and b then
       local done, why = keep_older(a, s, b)
@@ -1087,24 +1230,15 @@ local function run_account(a)
       note(a, "signed in")
       set_state(a, "syncing")
 
-      local boxes = await(s:mailboxes()) or {}
-      local kept = {}
-
-      for _, b in ipairs(boxes) do
-        kept[#kept + 1] = { name = b.name, title = b.title, use = b.use,
-                            selectable = b.selectable }
-      end
-
-      fs.write(a.dir .. "/mailboxes", kept)
-      a.list = kept
+      a.gmail = s.can["X-GM-EXT-1"] == true
 
       -- Said at once, so the window's sidebar has the mailboxes before the
       -- first look at the Inbox is done.
-      publish()
+      list_mailboxes(a, s)
 
       local inbox = { name = "INBOX", title = "INBOX" }
 
-      for _, b in ipairs(boxes) do
+      for _, b in ipairs(a.list) do
         if b.use == "inbox" then inbox = b end
       end
 
@@ -1953,6 +2087,17 @@ local function answer()
       a.ops[#a.ops + 1] = { type = "body", mailbox = req.mailbox, uid = math.tointeger(req.uid) }
       a.wake = true
       reply = { ok = true }
+    elseif t == "folder" and a and FOLDER_ACTS[req.act] and type(req.id) == "string" then
+      if a.pop then
+        reply = { ok = false, why = "a POP3 account has no folders" }
+      elseif not a.session or a.session.broken or not a.list then
+        reply = { ok = false, why = "Mail is not connected to the server." }
+      else
+        a.ops[#a.ops + 1] = { type = "folder", act = req.act, id = req.id,
+                              mailbox = type(req.mailbox) == "string" and req.mailbox or nil,
+                              name = type(req.name) == "string" and req.name or nil }
+        reply = { ok = true }
+      end
     elseif MOVES[t] and a and type(req.mailbox) == "string" then
       a.ops[#a.ops + 1] = { type = t, mailbox = req.mailbox, uids = uids_of(req.uids),
                             to = type(req.to) == "string" and req.to or nil }

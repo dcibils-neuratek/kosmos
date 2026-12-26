@@ -15058,8 +15058,8 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   its icon. Mail R2 (every request on the window's worker) and R3
   (`ui.list` choosing several, Move To, Junk and Not Junk, drag onto a
   mailbox, the right button's menus), the window manager giving a press its
-  modifiers. **Left**: Mail R1's views with the WebKit pane, a mailbox's
-  New Folder / Rename / Trash (`maild` has no requests for them); Transfer's
+  modifiers. **Left**: Mail R1's views with the WebKit pane (a mailbox's
+  New Folder, Rename and Move to Trash are built, 0.12.427); Transfer's
   per-row buttons, `ftp://` in Connect to Server, a Lua door to the FTP
   Kit, `remotehosts` with a protocol field; Chat C6 and C7, and the
   reconnect race still to find.

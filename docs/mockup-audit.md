@@ -75,8 +75,8 @@ not in Release 1; *parked* is parked by a decision.
 ### Mail (`mailrework.html`, `mailrework.md`)
 
 - R1: the window onto the kit's views; `mail.lua` still draws itself.
-- Mailboxes: New Folder..., Rename..., Move to Trash, Move To by a name;
-  dropping on a mailbox never run in a guest.
+- ~~Mailboxes: New Folder..., Rename..., Move to Trash, Move To by a name;
+  dropping on a mailbox never run in a guest.~~ (0.12.427)
 - Mail Settings' Reading, Rules and Notifications pages (R7).
 - The composer's Plain Text and Styled choice; spelling and contacts (R8).
 

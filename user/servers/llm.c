@@ -417,10 +417,9 @@ static void load_done(uint32_t error)
     } else {
         model.state = LLM_STATE_READY;
         model.load_us = micros(kosmos_ticks() - model.load_began);
-        say(console, "llm: ");
-        say(console, model.name);
-        say(console, model.m.loops == LLM_KIT_LOOPS_AVX2 ? " is loaded, its loops in AVX2\n"
-                                                          : " is loaded\n");
+        say_joined(console, "llm: ", model.name,
+                   model.m.loops == LLM_KIT_LOOPS_AVX2 ? " is loaded, its loops in AVX2\n"
+                                                       : " is loaded\n");
     }
 
     if (model.loader != 0) {
@@ -741,9 +740,7 @@ static void gpu_offer(void)
 
     if (!gpu_began) {
         if (llm_gpu_begin(&gpu, &gpu_device, why, sizeof why) != 0) {
-            say(console, "llm: the GPU would not take the kernel: ");
-            say(console, why);
-            say(console, "\n");
+            say_joined(console, "llm: the GPU would not take the kernel: ", why, "\n");
             gpu_have = 0;
             return;
         }
@@ -817,16 +814,12 @@ static void vk_look(void)
         posix_console(console);
         kg_device_given(gpu_ep);        /* anv's way to the GPU, where it is Intel's */
         if (!kvk_open(&vk_dev, "llm", KVK_COMPUTE)) {
-            say(console, "llm: no Vulkan device: ");
-            say(console, vk_dev.why);
-            say(console, "\n");
+            say_joined(console, "llm: no Vulkan device: ", vk_dev.why, "\n");
             vk_state = -1;
             return;
         }
         if (!llm_vk_open(&vk_ops, &vk_dev)) {
-            say(console, "llm: Vulkan's pipelines: ");
-            say(console, vk_ops.why);
-            say(console, "\n");
+            say_joined(console, "llm: Vulkan's pipelines: ", vk_ops.why, "\n");
             kvk_close(&vk_dev);
             vk_state = -1;
             return;
@@ -871,9 +864,7 @@ static void vk_apply(void)
 static void vk_tuned(void *ctx, const char *line)
 {
     (void)ctx;
-    say(console, "llm: shapes: ");
-    say(console, line);
-    say(console, "\n");
+    say_joined(console, "llm: shapes: ", line, "\n");
 }
 
 static void vk_offer(void)
@@ -885,9 +876,7 @@ static void vk_offer(void)
     }
 
     if (!llm_vk_model_open(&vk_model, &vk_ops, &model.m)) {
-        say(console, "llm: the model stays on the processor: ");
-        say(console, vk_model.why);
-        say(console, "\n");
+        say_joined(console, "llm: the model stays on the processor: ", vk_model.why, "\n");
         return;
     }
     vk_holding = true;
@@ -900,9 +889,8 @@ static void vk_offer(void)
         if (n > 0 && word[0] == '2') llm_vk_tune(&vk_model, vk_tuned, NULL);
     }
     vk_apply();
-    say(console, vk_active ? "llm: the model on Vulkan, " : "llm: the model on Vulkan, Settings has it on the processor: ");
-    say(console, vk_dev.device_name);
-    say(console, "\n");
+    say_joined(console, vk_active ? "llm: the model on Vulkan, " : "llm: the model on Vulkan, Settings has it on the processor: ",
+               vk_dev.device_name, "\n");
 }
 
 static void vk_unload(void)
@@ -952,9 +940,8 @@ static bool vk_failed(const int32_t *rest, uint32_t n)
 
     if (!vk_active || had + n > model.m.n_ctx) return false;
 
-    say(console, "llm: Vulkan stopped, the processor takes over: ");
-    say(console, vk_model.why[0] ? vk_model.why : "no reason given");
-    say(console, "\n");
+    say_joined(console, "llm: Vulkan stopped, the processor takes over: ",
+               vk_model.why[0] ? vk_model.why : "no reason given", "\n");
 
     memmove(ans.prompt + had, rest, n * sizeof *rest);     /* may be the prompt's own tail */
     memcpy(ans.prompt, held.tokens, had * sizeof *held.tokens);

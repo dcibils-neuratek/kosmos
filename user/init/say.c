@@ -64,23 +64,36 @@ void say_hex(struct say_line *line, unsigned long n, unsigned digits)
 
 void say(long console, const char *s)
 {
+    say_joined(console, s, "", "");
+}
+
+void say_joined(long console, const char *a, const char *b, const char *c)
+{
+    const char *parts[3] = { a, b, c };
     struct message msg, rep;
     struct con_request *req = (struct con_request *)msg.data;
-    size_t n = strlen(s);
+    size_t n = 0;
 
     if (console < 0) {
         return;
     }
 
-    if (n > CON_TEXT_MAX) {
-        n = CON_TEXT_MAX;
-    }
-
     memset(&msg, 0, sizeof(msg));
     msg.length = sizeof(*req);
     req->op = CON_OP_WRITE;
+
+    for (unsigned i = 0; i < 3; i++) {
+        size_t len = strlen(parts[i]);
+
+        if (len > CON_TEXT_MAX - n) {
+            len = CON_TEXT_MAX - n;
+        }
+
+        memcpy(req->text + n, parts[i], len);
+        n += len;
+    }
+
     req->length = (uint32_t)n;
-    memcpy(req->text, s, n);
 
     (void)kosmos_call(console, &msg, &rep);
 }

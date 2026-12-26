@@ -1,3 +1,9 @@
+0.12.427  26 December 2026
+Mail: folders
+    Press the right button on a mailbox to make a folder, rename one or move one to the Trash. Drag messages from the list onto a folder to move them there.
+Backlog: an answer in the same minute counts
+    An answer given in the minute an item was written now changes where the item stands.
+
 0.12.426  26 December 2026
 Write: sections and columns
     Section Break, behind the three dots, begins a part of the document with its own paper, margins, header and footer. The Document panel sets its text in one, two or three columns.

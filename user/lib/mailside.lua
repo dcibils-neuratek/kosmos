@@ -7,7 +7,7 @@
 
 return function(_ENV)
 
-  side_rows = {}
+  side_rows, side_heads = {}, {}
 
   -- How far the sidebar is turned down, in pixels, and how tall all of it
   -- is: Gmail's labels are more than a window holds.
@@ -17,7 +17,7 @@ return function(_ENV)
   side_dots = {}
 
   function draw_sidebar(s)
-    side_rows, side_dots = {}, {}
+    side_rows, side_heads, side_dots = {}, {}, {}
 
     if not sidebar then return end
 
@@ -84,6 +84,7 @@ return function(_ENV)
       local ill = a.state == "error"
 
       if y + 8 >= L.head then
+        side_heads[#side_heads + 1] = { x = 8, y = y + 4, w = SIDE_W - 16, h = gfx.height("label") + 8, account = a }
         s:text(16, y + 8, ui.fitted(words, SIDE_W - 32 - (ill and 20 or 0), "label"), theme.text_dim,
                nil, "label")
 
@@ -107,7 +108,7 @@ return function(_ENV)
     -- Where the first mailboxes are, for whoever drives Mail from outside.
     local where = {}
 
-    for i = 1, math.min(6, #side_rows) do
+    for i = 1, math.min(16, #side_rows) do
       local r = side_rows[i]
 
       where[#where + 1] = ("%s %d,%d"):format(r.box.use or "box", r.x + 40, r.y + r.h // 2)
@@ -125,8 +126,8 @@ return function(_ENV)
   -- **The right button on a mailbox** (`docs/mailrework.md` R3): Get Mail,
   -- and Mark All as Read - its messages read from its index on the worker,
   -- as a mailbox is opened, and `maild` asked once with every unread UID.
-  -- New Folder, Rename and Move to Trash want requests `maild` does not
-  -- answer yet, and are not offered.
+  -- New Folder on any of them, and Rename and Move to Trash on a folder of
+  -- the person's own (`mailfolder.lua`). A POP3 account has no folders.
   --
   function mark_box_read(a, b)
     if not (a and b and b.folder) or b.virtual then return end
@@ -174,20 +175,36 @@ return function(_ENV)
     return false
   end
 
+  function mailbox_items(a, b)
+    local items = { { text = "Get Mail", on_choose = function() ask{ type = "sync" } end } }
+
+    if b and not b.virtual then
+      items[#items + 1] = { text = "Mark All as Read", on_choose = function() mark_box_read(a, b) end }
+    end
+
+    if a and a.kind ~= "pop3" then
+      items[#items + 1] = { separator = true }
+      items[#items + 1] = { text = "New Folder\u{2026}", on_choose = function() open_folder_sheet("new", a, b) end }
+    end
+
+    if a and a.kind ~= "pop3" and b and not (b.use or b.virtual) then
+      items[#items + 1] = { text = "Rename\u{2026}", on_choose = function() open_folder_sheet("rename", a, b) end }
+      items[#items + 1] = { text = "Move to Trash\u{2026}", disabled = not (a.gmail or box_for(a, "trash")),
+                            on_choose = function() open_folder_sheet("trash", a, b) end }
+    end
+
+    return items
+  end
+
   function context_on_side(x, y)
     if not sidebar then return false end
 
-    for _, r in ipairs(side_rows) do
-      if pk.inside(r, x, y) then
-        local items = { { text = "Get Mail", on_choose = function() ask{ type = "sync" } end } }
-
-        if not r.box.virtual then
-          items[#items + 1] = { text = "Mark All as Read",
-                                on_choose = function() mark_box_read(r.account, r.box) end }
+    for _, rows in ipairs({ side_rows, side_heads }) do
+      for _, r in ipairs(rows) do
+        if pk.inside(r, x, y) then
+          menu_at(x, y, mailbox_items(r.account, r.box), "mailbox")
+          return true
         end
-
-        menu_at(x, y, items, "mailbox")
-        return true
       end
     end
 

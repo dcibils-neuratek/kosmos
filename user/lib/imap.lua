@@ -153,6 +153,34 @@ function imap.title(name)
   end))
 end
 
+-- The other way: a name as a person writes it, as the server is told it.
+function imap.name(title)
+  local compress = use("/Kosmos/Kits/compress")
+  local out, held = {}, {}
+
+  local function flush()
+    if #held == 0 then return end
+
+    out[#out + 1] = "&" .. compress.base64(table.concat(held)):gsub("[=%s]", ""):gsub("/", ",") .. "-"
+    held = {}
+  end
+
+  for _, c in utf8.codes(title) do
+    if c >= 0x20 and c <= 0x7E then
+      flush()
+      out[#out + 1] = c == 0x26 and "&-" or string.char(c)
+    elseif c > 0xFFFF then
+      c = c - 0x10000
+      held[#held + 1] = string.pack(">I2I2", 0xD800 + (c >> 10), 0xDC00 + (c & 0x3FF))
+    else
+      held[#held + 1] = string.pack(">I2", c)
+    end
+  end
+
+  flush()
+  return table.concat(out)
+end
+
 --
 -- A response's words: atoms, quoted strings, lists in parentheses, and the
 -- literals that came out of line, marked in the text as `\1` and a number.
@@ -752,6 +780,23 @@ end
 function S:mailboxes()
   return request(self, { 'LIST "" "*"' }, function(_, r) return true, r.list end,
                  { list = {} })
+end
+
+-- A folder made, renamed with every one in it, or deleted. A new one is
+-- subscribed to as well, since some programs show only those.
+function S:create(name)
+  local made = request(self, { "CREATE ", astring(name) })
+
+  request(self, { "SUBSCRIBE ", astring(name) }, nil, { needs = made })
+  return made
+end
+
+function S:rename(name, to)
+  return request(self, { "RENAME ", astring(name), " ", astring(to) })
+end
+
+function S:delete(name)
+  return request(self, { "DELETE ", astring(name) })
 end
 
 function S:status(name)

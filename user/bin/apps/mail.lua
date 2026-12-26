@@ -310,13 +310,14 @@ function read_accounts()
         for _, b in ipairs(fs.read(HOME .. "/" .. name .. "/mailboxes") or {}) do
           boxes[#boxes + 1] = { name = b.name, title = b.title, use = b.use,
                                 folder = HOME .. "/" .. name .. "/" .. (b.title or b.name),
-                                selectable = b.selectable }
+                                selectable = b.selectable, delimiter = b.delimiter }
         end
       end
 
       out[#out + 1] = { address = account.address or name, name = account.name,
                         kind = account.pop3 and "pop3" or account.kind, host = incoming.host, state = st.state,
-                        why = st.why, boxes = sorted_boxes(boxes) }
+                        why = st.why, gmail = st.gmail, folder = st.folder,
+                        boxes = sorted_boxes(boxes) }
     end
   end
 
@@ -460,6 +461,7 @@ use("/Kosmos/Libraries/maillist.lua")(M)
 use("/Kosmos/Libraries/mailpane.lua")(M)
 use("/Kosmos/Libraries/mailsheet.lua")(M)
 use("/Kosmos/Libraries/mailside.lua")(M)
+use("/Kosmos/Libraries/mailfolder.lua")(M)
 
 --------------------------------------------------------------------------
 -- Drawing.
@@ -799,6 +801,7 @@ function draw_all()
   if #accounts > 0 then statusbar.draw(s) end
   draw_sheet(s)
   draw_chooser(s)
+  draw_folder_sheet(s)
 
   return win:commit{ x = 0, y = 0, w = W, h = H }
 end
@@ -830,6 +833,7 @@ function focused_field()
   end
 
   if chooser then return chooser.edit, function() chooser.lit = 1 end end
+  if folder_sheet and folder_sheet.edit then return folder_sheet.edit, function() end end
   if search_focused then return search, searched end
 
   return nil
@@ -840,6 +844,7 @@ function key(c)
 
   if sheet then return sheet_key(k, mods, c) end
   if chooser then return chooser_key(k, mods, c) end
+  if folder_sheet then return folder_key(k, mods, c) end
 
   if search_focused then
     if k == keys.ESCAPE then
@@ -1179,6 +1184,11 @@ win:publish_controls(function()
   local row = chosen_row()
   local out = {}
 
+  if folder_sheet then
+    folder_controls(out)
+    return out
+  end
+
   for _, key in ipairs({ "side", table.unpack(RIGHT) }) do
     local c = controls[key]
 
@@ -1199,6 +1209,13 @@ win:publish_controls(function()
   if not sheet then
     for _, e in ipairs(ui.menu_controls("message", message_items())) do out[#out + 1] = e end
     for _, e in ipairs(ui.menu_controls("Move To", move_items())) do out[#out + 1] = e end
+
+    -- The right button's menu on the mailbox shown.
+    if current then
+      for _, e in ipairs(ui.menu_controls("mailbox", mailbox_items(current.account, current.box))) do
+        out[#out + 1] = e
+      end
+    end
 
     out[#out + 1] = { kind = "button", label = "Choose Every Message", press = function() choose_every() end }
     out[#out + 1] = { kind = "display", label = "Chosen", read = function() return tostring(picked:count()) end }
@@ -1240,6 +1257,11 @@ function press(x, y, mods)
 
   if chooser then
     if y < L.head then win:take_hold(x, y) else press_chooser(x, y, mods) end
+    return
+  end
+
+  if folder_sheet then
+    if y < L.head then win:take_hold(x, y) else press_folder_sheet(x, y, mods) end
     return
   end
 
@@ -1355,7 +1377,7 @@ function press(x, y, mods)
 end
 
 function wheel(x, y, n)
-  if sheet or chooser then return end
+  if sheet or chooser or folder_sheet then return end
 
   if sidebar and x < SIDE_W then
     -- Three rows a notch, as everything the kit scrolls, to where the last
@@ -1401,6 +1423,7 @@ function look()
 
   status = st
   read_accounts()
+  folder_heard()
 
   -- A message shown with only its head: read again once its body is kept.
   if message and message.partial and chosen then
@@ -1516,7 +1539,7 @@ while win.running do
            and ev.button == "right" then
       -- The right button (R3): a message's menu over the list, a mailbox's
       -- over the column.
-      if not sheet and (context_on_list(ev.x or 0, ev.y or 0) or context_on_side(ev.x or 0, ev.y or 0)) then
+      if not (sheet or chooser or folder_sheet) and (context_on_list(ev.x or 0, ev.y or 0) or context_on_side(ev.x or 0, ev.y or 0)) then
         dirty = true
       end
     elseif ev.type == "mouse" and not ev.menu and ev.action == "press"

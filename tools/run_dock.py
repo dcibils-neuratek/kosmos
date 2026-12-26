@@ -584,6 +584,8 @@ def main():
             # old bottom there was no ground and no labels. Dragged 160 down,
             # the page says its new height, and the sidebar's ground near the
             # new bottom is the colour it is near the old one.
+            # The window is on the screen, drawn, before its ground is read.
+            maybe("wm: motion open Preferences done", "Preferences on the screen", mark)
             win_ = re.match(r"(\d+),(\d+) (\d+)x(\d+)", prefs or "")
 
             if win_:

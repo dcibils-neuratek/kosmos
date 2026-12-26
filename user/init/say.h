@@ -44,4 +44,10 @@ void say_send(long console, struct say_line *line);
 /* One string exactly as it stands, newline and all. */
 void say(long console, const char *s);
 
+/*
+ * Three strings as one line, sent in one request: `say` once for each would
+ * let another process's line in between. Cut at CON_TEXT_MAX.
+ */
+void say_joined(long console, const char *a, const char *b, const char *c);
+
 #endif /* KOSMOS_LIB_SAY_H */

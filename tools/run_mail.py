@@ -3795,6 +3795,195 @@ def part10(image):
     return 0
 
 
+def part13(image):
+    """Mail's folders (R3): a message dragged onto one with the pointer, a folder
+    made in another, renamed with what is in it, and moved to the Trash - each
+    at the server, in the window and on the disk. What is refused is said, and a
+    folder whose messages did not move is never deleted.
+    MAIL_SHOT=prefix keeps pictures."""
+    import re
+    import time
+
+    said, error, w = {}, None, None
+    who = mailpeer.USER
+    fails = []
+
+    def check(ok, words):
+        if not ok:
+            fails.append(words)
+
+    def control(verb, address, value=None):
+        w.session.put(('local r, why = fs.send(%s, { type = %s, value = %s })\n'
+                       'print(("DID %%s %%s"):format(r and "ok" or "refused", tostring(r and r.value or why)))\n'
+                       % (lua_string("/Running/Mail/controls/" + address), lua_string(verb),
+                          lua_string(value) if value is not None else "nil")).encode(), "/Temporary/did.lua")
+        return w.session.run("/Temporary/did.lua").decode(errors="replace")
+
+    def must(verb, address, value=None):
+        out = control(verb, address, value)
+        check("DID ok" in out, "%s %s was not taken: %r" % (verb, address, out))
+
+    def names():
+        return re.findall(r"mail: mailboxes ([^\r\n]*)", w.guest.seen)[-1].split(", ")
+
+    def row(name):
+        """Where a mailbox's row is, All Inboxes and Flagged before them."""
+        side = re.findall(r"mail: side ([^\r\n]*)", w.guest.seen)[-1]
+        spots = re.findall(r"\S+ (\d+),(\d+)", side)
+        x, y = spots[2 + names().index(name)]
+        return int(x), int(y)
+
+    def says(words):
+        deadline = time.time() + 15
+        out = ""
+        while time.time() < deadline:
+            out = control("read", "display/Says")
+            if words in out:
+                return
+            time.sleep(0.5)
+        check(False, "the sheet did not say %r: %r" % (words, out))
+
+    def at_screen(x, y):
+        return w.R._to_tablet(w.wx + x, w.wy + y, w.width, w.height)
+
+    def shot(name):
+        if os.environ.get("MAIL_SHOT"):
+            time.sleep(0.8)
+            w.R.write_png("%s-%s.png" % (os.environ["MAIL_SHOT"], name), w.guest.screendump())
+
+    def folders():
+        w.session.put(('local function walk(p, at)\n'
+                       '  for _, n in ipairs(fs.list(p) or {}) do\n'
+                       '    local a = fs.getattr(p .. "/" .. n) or {}\n'
+                       '    if a.kind == "directory" then print("DIR " .. at .. n .. "|") walk(p .. "/" .. n, at .. n .. "/")\n'
+                       '    elseif n:match("%%.eml$") then print("EML " .. at .. n .. "|") end\n'
+                       '  end\nend\nwalk("/Home/Mail/%s", "")\n' % who).encode(), "/Temporary/walk.lua")
+        out = w.session.run("/Temporary/walk.lua").decode(errors="replace")
+        return re.findall(r"DIR (.*?)\|", out), re.findall(r"EML (.*?)\|", out)
+
+    try:
+        w = mail_window(image, [], 3, said)
+        guest, peer = w.guest, w.peer
+        boxes = peer.boxes
+
+        # ---- A message dragged onto a folder ------------------------------------
+        x, y = row("-Kosmos")
+        fx, fy = w.lx + 60, w.ly + w.rh // 2
+        mark = len(guest.seen)
+        guest.mouse_to(*at_screen(fx, fy))
+        time.sleep(0.4)
+        guest.mouse_button(True)
+        time.sleep(0.3)
+        for i in range(1, 9):
+            guest.mouse_to(*at_screen(fx + (x - fx) * i // 8, fy + (y - fy) * i // 8))
+            time.sleep(0.12)
+        shot("drag")
+        guest.mouse_button(False)
+        guest.wait_for_line("maild: %s: move " % who, "the dragged message moved", mark)
+        time.sleep(1)
+        check(len(boxes["Projects/Kosmos"].messages) == 1 and len(boxes["INBOX"].messages) == 2,
+              "the drag left %d in Projects/Kosmos and %d in the Inbox"
+              % (len(boxes["Projects/Kosmos"].messages), len(boxes["INBOX"].messages)))
+
+        mark = len(guest.seen)
+        w.click(x, y)
+        guest.wait_for_line("mail: showing 1, ", "the folder's message shown", mark)
+
+        # ---- The menu, and a folder made inside Projects -----------------------------
+        x, y = row("Projects")
+        w.click(x, y)
+        time.sleep(1)
+        guest.mouse_button(True, "right")
+        time.sleep(0.2)
+        guest.mouse_button(False, "right")
+        time.sleep(0.6)
+        shot("menu")
+        guest.sendkey("esc")
+        time.sleep(0.5)
+
+        mark = len(guest.seen)
+        must("press", "menu/mailbox/New Folder\u2026")
+        must("write", "field/Name", "a/b")
+        must("press", "button/Create")
+        says("cannot have / in it")
+        must("write", "field/Name", "\u00dcberblick & Co")
+        shot("new")
+        must("press", "button/Create")
+        guest.wait_for_line("maild: %s: folder new " % who, "the folder made", mark)
+        time.sleep(2)
+        check("Projects/&ANw-berblick &- Co" in boxes, "the server has %r" % list(boxes))
+        check("-\u00dcberblick & Co" in names(), "the column has %r" % names())
+
+        # ---- Refused by the server, in its words -----------------------------------------
+        peer.refuse_create = "This account has no room for another folder"
+        must("press", "menu/mailbox/New Folder\u2026")
+        must("write", "field/Name", "One more")
+        must("press", "button/Create")
+        says("The server said: This account has no room for another folder")
+        must("press", "button/Cancel")
+        peer.refuse_create = None
+
+        # ---- Renamed, with what is in it ----------------------------------------------------
+        mark = len(guest.seen)
+        must("press", "menu/mailbox/Rename\u2026")
+        must("write", "field/Name", "archive")
+        must("press", "button/Rename")
+        says("already a folder called archive")
+        must("write", "field/Name", "Works")
+        must("press", "button/Rename")
+        guest.wait_for_line("maild: %s: folder rename " % who, "the folder renamed", mark)
+        time.sleep(2)
+        check({"Works", "Works/Kosmos", "Works/&ANw-berblick &- Co"} <= set(boxes) and "Projects" not in boxes,
+              "after the rename the server has %r" % list(boxes))
+        dirs, mail = folders()
+        check("Works/Kosmos" in dirs and "Projects" not in dirs and any(m.startswith("Works/Kosmos/") for m in mail),
+              "after the rename the disk has %r, %r" % (dirs, mail))
+        check("Works" in names() and "Projects" not in names(), "the column has %r" % names())
+
+        # ---- To the Trash: refused while a message is still there, then done ----------------
+        peer.idle_moves = True
+        must("press", "menu/mailbox/Move to Trash\u2026")
+        shot("trash")
+        must("press", "button/Move to Trash")
+        says("Some messages are still in Works/Kosmos")
+        check("Works" in boxes and len(boxes["Works/Kosmos"].messages) == 1 and not peer.deleted,
+              "a folder was deleted with its messages not moved: %r" % peer.deleted)
+        peer.idle_moves = False
+        mark = len(guest.seen)
+        must("press", "button/Move to Trash")
+        guest.wait_for_line("maild: %s: folder trash " % who, "the folder in the Trash", mark)
+        time.sleep(2)
+        check(not any(n.startswith("Works") for n in boxes) and len(boxes["Trash"].messages) == 1,
+              "after the Trash the server has %r, %d in the Trash" % (list(boxes), len(boxes["Trash"].messages)))
+        check(len(peer.deleted) == 3 and all(n == 0 for _, n in peer.deleted), "deleted %r" % peer.deleted)
+        dirs, _ = folders()
+        check(not any(d.startswith("Works") for d in dirs), "the disk still has %r" % dirs)
+        out = control("press", "menu/mailbox/Rename\u2026")
+        check("DID refused" in out, "the window is not back on the Inbox: %r" % out)
+        shot("after")
+    except Exception as e:                  # noqa: BLE001 - said below
+        error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
+        if w:
+            shot("stopped")
+
+    seen = window_closed(w, "part13.log")
+
+    if error:
+        fails.append("the machine stopped: " + error + " ... " + seen[-800:])
+    if " died: " in seen or "stopped on an error" in seen:
+        fails.append("something died: " + "".join(re.findall(r"[^\n]*(?: died: |stopped on an error)[^\n]*", seen))[:400])
+
+    if fails:
+        print("FAIL: %d checks on Mail's folders:" % len(fails))
+        for f in fails:
+            print("  " + f)
+        return 1
+
+    print("PASS: Mail's folders - a message dragged onto one, one made inside another, renamed with its mail, "
+          "refusals in words, and to the Trash only once its messages were there.")
+    return 0
+
+
 ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
                  "To: lena@example.com\r\n"
                  "Subject: After an hour\r\n"
@@ -3806,5 +3995,5 @@ ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
 if __name__ == "__main__":
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "1"
-    sys.exit(part12(image) if part == "12" else part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
+    sys.exit(part13(image) if part == "13" else part12(image) if part == "12" else part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
              else part2(image) if part == "2" else part1(image))

@@ -111,6 +111,13 @@ i2.notes[#i2.notes].time = "2026-12-11 08:39"
 check(backlog.state(i2, a2) == "built", "Still Broken a minute before Built does not read Built")
 i2.notes[#i2.notes].time = "2026-12-11 08:40"
 check(backlog.state(i2, a2) == "open", "at the same minute Diego's state does not win")
+do
+  local fresh = { head = { written = "2026-12-11 08:40" }, notes = {} }
+  local said = { notes = { { time = "2026-12-11 08:40", state = "planned" } } }
+  check(backlog.state(fresh, said) == "planned", "an answer in the minute an item was written is not counted")
+  said.notes[2] = { time = "2026-12-11 08:40", state = "built" }
+  check(backlog.state(fresh, said) == "built", "the second answer of a minute does not replace the first")
+end
 check(b:note(1, "x", "built") == nil, "Diego was let write Claude's state")
 
 -- ---- the list --------------------------------------------------------------

@@ -592,6 +592,24 @@ suites named here are what the gate has to pass.
   R3**: Move To by typing a mailbox's name (it is a menu), and the
   mailbox's New Folder..., Rename... and Move to Trash, which want requests
   `maild` does not answer yet. Dragging has never been run in a guest.
+- **R3, the folders (0.12.427).** The right button on a mailbox, or on an
+  account's name, has New Folder...; a folder of the person's own has
+  Rename... and Move to Trash... too. New Folder on a folder makes one inside
+  it, and on the Inbox or another mailbox with a use, at the top. One sheet
+  (`mailfolder.lua`) asks for the name or says what will go, and stays until
+  the server has answered, with the server's words when it refuses.
+  `mailnames.lua` decides which names can be used and where a folder goes,
+  for the window and for `maild` alike.
+  - **Move to Trash** moves the messages of the folder, and of those inside
+    it, to the server's Trash and deletes the empty folders. `maild` deletes
+    a folder only after the server says it holds nothing. On Gmail a folder
+    is a label: the label goes and the messages stay in All Mail, and the
+    sheet says so.
+  - **Rename** moves the mail kept here with the folder, so nothing is
+    fetched again, and the window follows the folder it was showing.
+  - A name goes to the server in IMAP's own spelling (`imap.name`), and a new
+    folder is subscribed to, since some programs show only those.
+  - A POP3 account has no folders, and is not offered any.
 - **R1, the move onto views: not started.** Mail is a window that draws
   its own pixels and runs its own loop. Putting its sidebar on
   `ui.sidebar`, its list on `ui.list` and Add Account on `ui.sheet` is a

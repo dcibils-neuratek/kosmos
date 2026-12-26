@@ -130,14 +130,16 @@ end
 
 --
 -- Where an item stands: the newest state of either side and its time.
--- The item's own `state` counts from when it was written.
+-- The item's own `state` counts from when it was written, and any later
+-- word replaces it, one in the same minute too. Between a note and an
+-- answer in the same minute, the note wins.
 --
 function backlog.state(item, answers)
-  local best, at, mine = item.head.state or "new", item.head.written or "", true
+  local best, at, mine = item.head.state or "new", item.head.written or "", nil
 
   local function consider(state, time, diego)
     if not state then return end
-    if time > at or (time == at and diego and not mine) then
+    if time > at or (time == at and (diego or not mine)) then
       best, at, mine = state, time, diego
     end
   end

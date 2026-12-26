@@ -670,9 +670,7 @@ static void step(struct source *s)
                 s->paused = true;
             } else {
                 s->ready = true;
-                say(console, "tiles: the source's tiles are at ");
-                say(console, s->template_path);
-                say(console, "\n");
+                say_joined(console, "tiles: the source's tiles are at ", s->template_path, "\n");
             }
         } else if (l->http.status == 200 || l->http.status == 204 || l->http.status == 404) {
             /* A tile there is none of - the sea, beyond the data - is kept

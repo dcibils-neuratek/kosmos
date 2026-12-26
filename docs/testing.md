@@ -52869,3 +52869,45 @@ Not covered: the file opened in Word itself; a section's own header typed in the
 window; facing pages of different widths, looked at.
 
 **The gate**: all 39 suites it ran passed, in 259 s.
+
+## 18.1327 Folders in Mail (26 December 2026)
+
+**`x86-mail-13`** is new, against `mailpeer.py`, which now makes, renames and
+deletes folders. A message is dragged with the pointer onto a folder, the first
+time a drop on a mailbox has run in a guest. A folder is made inside another
+with a name in German and an `&`; one with a `/` is refused by the window, one
+already there too, and one the server has no room for in the server's words. A
+folder is renamed with the two inside it, and its mail is under the new name on
+the disk. Move to Trash is asked while the peer answers a move and moves
+nothing: the folder must still be there with its message. Asked again, the
+message is in the server's Trash, all three folders are gone from the server and
+from the disk, and each was empty when it was deleted.
+
+**`test_mailnames.lua`** is new on the host: 37 checks on where a folder goes and
+which names are refused, with a server that divides names with a dot and keeps
+every folder inside the Inbox.
+
+Found by the suite: Mail turned to a new folder as though the one shown had been
+renamed.
+
+**The first gate failed 2 of 226**, neither in Mail. `x86-clipboard-1` looks for
+its marker at the start of a line, and the tile server had sent one line as
+three requests, so another program's line landed inside it. `say_joined`
+(`say.c`) sends three strings as one request; the tile server, the model
+server and `diskfs` use it or `say_line`. The suite failed 2 runs of 3 before,
+and passed five of five after. `x86-dock-1` read Preferences' ground before the
+window had been drawn, and took the desktop's colour for it; it waits for the
+window to have opened.
+
+**The second failed 1 of 256**, `x86-backlog-pull`, as it had on 13
+December: an answer given in the minute its item was written was not counted,
+since times are kept to the minute, and the item stayed New; the second of two
+answers in one minute was lost the same way. Both count now (`backlog.state`),
+with two checks in `test_backlog.lua` that failed before.
+
+Not covered: a real server, Gmail's labels among them; a folder of thousands of
+messages moved to the Trash; the connection lost between the move and the delete.
+
+**The gate**: 255 of 256 suites passed on the second run. After Backlog's fix, the 14
+that stood on what had changed since they passed ran again, `x86-backlog-pull`
+among them, and all passed.
