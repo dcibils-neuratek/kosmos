@@ -603,6 +603,9 @@ suite("x86-writetext", "app", ["app:writer", "lib:textdoc.lua", "lib:richhtml.lu
 suite("x86-writenote", "app", ["app:writer", "lib:richtext.lua", "lib:pageset.lua", "lib:inspector.lua",
                                "files:tools/run_writenote.py"],
       "run_writenote.py: Write's footnotes - put in, numbered, pressed at the foot, undone, deleted")
+suite("x86-writesection", "app", ["app:writer", "lib:richtext.lua", "lib:pageset.lua", "lib:writedoc.lua",
+                                  "lib:pagedesk.lua", "files:tools/run_writesection.py"],
+      "run_writesection.py: Write's sections - columns under a heading, a landscape page, pressed in, undone, exported")
 suite("x86-writeoutline", "app", ["app:writer", "lib:outline.lua", "lib:pageside.lua", "lib:pagedesk.lua",
                                   "lib:textedit.lua", "files:tools/run_writeoutline.py"],
       "run_writeoutline.py: Write's sidebar - its headings, a section dragged, its pages - and a table of contents")

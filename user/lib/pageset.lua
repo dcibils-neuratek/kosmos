@@ -736,10 +736,64 @@ end
 --------------------------------------------------------------------------
 
 --
+-- **A set line moved across** to stand `across` points from where it was
+-- set: into its column. A line is kept from one set to the next, so where
+-- it was moved to is kept with it.
+--
+local function move_to(line, across)
+  local by = across - (line.moved_pt or 0)
+
+  if by == 0 then return end
+
+  line.moved_pt = across
+  line.x_pt = line.x_pt + by
+  if line.end_pt then line.end_pt = line.end_pt + by end
+  if line.marker then line.marker.x_pt = line.marker.x_pt + by end
+
+  local function pieces(list)
+    for _, piece in ipairs(list) do piece.x_pt = piece.x_pt + by end
+  end
+
+  pieces(line.pieces)
+  if line.cells then pieces(line.cells) end
+
+  for _, lb in ipairs(line.labels or {}) do
+    lb.x_pt = lb.x_pt + by
+    pieces(lb.pieces)
+  end
+
+  for _, a in ipairs(line.art or {}) do
+    for _, k in ipairs({ "x_pt", "x2_pt", "cx_pt" }) do
+      if a[k] then a[k] = a[k] + by end
+    end
+
+    for i = 1, #(a.points or {}), 2 do a.points[i] = a.points[i] + by end
+  end
+end
+
+-- Where a section's text stands on its pages, in points: `column` is how
+-- wide one of its columns is, and `step` how far on the next begins.
+local function flow_of(section, facing, endless)
+  local w, h = writedoc.page_mm(section)
+  local m = section.margins_mm
+  local column, text = writedoc.column_mm(section)
+  local count = endless and 1 or section.columns.count
+
+  return { page_w = writedoc.pt(w), page_h = writedoc.pt(h), left = writedoc.pt(m.left),
+           text = writedoc.pt(text), column = writedoc.pt(endless and text or column), count = count,
+           step = writedoc.pt(column + section.columns.gap_mm), top = writedoc.pt(m.top),
+           bottom = endless and math.huge or writedoc.pt(h) - writedoc.pt(m.bottom),
+           mirror = facing and writedoc.pt(m.right) - writedoc.pt(m.left) or 0 }
+end
+
+--
 -- **`doc` set onto pages**, with `measure` (above). What comes back:
 --
 --   looks     every look a piece wears, by number: a run's look, whole
---   pages     each `{ number, width_pt, height_pt, lines, footer }`
+--   pages     each `{ number, width_pt, height_pt, lines, footer, bands }`
+--     bands     the stretches of the page, down it, in one number of
+--               columns each: `{ top, count, left, column, step }`. A line has the
+--               `band` and the column, its `lane`, it stands in
 --     lines     each `{ para, baseline_pt, ascent_pt, x_pt, width_pt,
 --                       height_pt, extra_space_pt, pieces }` - the line
 --                       stands from `baseline_pt - ascent_pt` down
@@ -765,8 +819,8 @@ end
 -- rather than the document (W4b): each paragraph's lines, by the paragraph
 -- itself - an edit makes a new paragraph table, and those it did not touch
 -- are the same tables (`richtext`'s editing) - with the looks and the widths
--- already asked. Made again whenever the column, the styles or the measure
--- are not the ones it was made for.
+-- already asked. Made again whenever the styles or the measure are not the
+-- ones it was made for, and a paragraph's lines whenever its column is not.
 --
 function pageset.cache()
   return {}
@@ -785,22 +839,21 @@ end
 -- long as what was written - the one thing the engine gained for it.
 --
 function pageset.set(doc, measure, cache, opts)
-  local page_w, page_h = writedoc.page_mm(doc)
-  local m = doc.margins_mm
-
-  page_w, page_h = writedoc.pt(page_w), writedoc.pt(page_h)
-
-  local left = writedoc.pt(m.left)
-  local column = page_w - left - writedoc.pt(m.right)
-  local top, bottom = writedoc.pt(m.top), page_h - writedoc.pt(m.bottom)
   local endless = opts and opts.endless
+  local sections = writedoc.sections(doc)
 
-  if endless then bottom = math.huge end
+  -- A page as tall as its text has nothing to begin a section on.
+  if endless then sections = { sections[1] } end
+
+  local flows = {}
+  for i, section in ipairs(sections) do flows[i] = flow_of(section, doc.facing, endless) end
+
+  -- Where the text of the section being set stands.
+  local left, column = flows[1].left, flows[1].column
 
   local hyphenate = doc.hyphenation and opts and opts.hyphenate or nil
   local data_at = opts and opts.data
-  local geometry = ("%s:%s:%s:%s:%s"):format(left, column, tostring(doc.ligatures),
-                                          tostring(hyphenate ~= nil), doc.language)
+  local geometry = ("%s:%s:%s"):format(tostring(doc.ligatures), tostring(hyphenate ~= nil), doc.language)
 
   cache = cache or pageset.cache()
 
@@ -1139,16 +1192,27 @@ function pageset.set(doc, measure, cache, opts)
   end
 
   -- Every paragraph broken into lines first: the column is the same on
-  -- every page, so where a line breaks does not depend on where it lands,
-  -- and keeping a paragraph with the next needs to know the next.
+  -- every page of a section, so where a line breaks does not depend on where
+  -- it lands, and keeping a paragraph with the next needs to know the next.
   local paras = {}
   local numbered = 0
+  local flow_at, now = {}, 0      -- each paragraph's section's flow
 
   for n, p in ipairs(doc.body) do
+    if sections[now + 1] and sections[now + 1].para == n then
+      now = now + 1
+      left, column = flows[now].left, flows[now].column
+    end
+
+    flow_at[n] = flows[now]
+
     local kept = cache.paras[p]
     local shown = p.table and p.table.chart and data_at == n or nil
 
-    if kept and (kept.shown ~= shown or kept.first_no ~= first_no[p]) then kept = nil end
+    if kept and (kept.shown ~= shown or kept.first_no ~= first_no[p]
+                 or kept.left ~= left or kept.column ~= column) then
+      kept = nil
+    end
 
     if kept then
       for _, line in ipairs(kept.lines) do
@@ -1234,7 +1298,7 @@ function pageset.set(doc, measure, cache, opts)
     local para = paras[n]
     local first = para.lines[1]
 
-    para.first_no = first_no[p]
+    para.first_no, para.left, para.column = first_no[p], left, column
 
     if para.listed then
       if para.layout.list == "number" then
@@ -1246,7 +1310,7 @@ function pageset.set(doc, measure, cache, opts)
       local look = look_of(richtext.look({}, para.style))
       local text = para.layout.list == "number" and (numbered .. ".") or "\u{2022}"
 
-      first.marker = { text = text, look = look, x_pt = para.inner,
+      first.marker = { text = text, look = look, x_pt = para.inner + (first.moved_pt or 0),
                        width_pt = width(look, text) }
     else
       numbered = 0
@@ -1272,7 +1336,9 @@ function pageset.set(doc, measure, cache, opts)
     local layout = richtext.layout(p, note_style)
     layout.list, layout.drop_cap_lines, layout.indent_first_mm = "none", 0, 0
 
-    note.lines = text_lines(p, note_style, layout, left, column)
+    local flow = flow_at[note.a.para]
+
+    note.lines = text_lines(p, note_style, layout, flow.left, flow.column)
     note.height_pt = 0
 
     for _, line in ipairs(note.lines) do
@@ -1312,55 +1378,117 @@ function pageset.set(doc, measure, cache, opts)
   local pages = {}
   local page, y
   local page_of = {}      -- the page each paragraph starts on
-  local carried = {}      -- lines of notes the page before had no room for
+  local carried = {}      -- lines of notes the column before had no room for
 
-  -- Where the text ends on this page with `more` of notes added to its own.
+  -- What is set next: line `k` of paragraph `n`, `first` until one is.
+  local at = { n = 1, k = 1, first = true }
+
+  --
+  -- **A band** is a stretch of a page in one number of columns, and a lane
+  -- one of those columns: text runs down each from the band's top. `from` is
+  -- how everything stood when the band was begun, for it to be set again.
+  --
+  local band
+  local empty             -- nothing is in this lane yet
+
+  -- Where the text ends in this lane with `more` of notes added to its own.
   local function limit(more)
-    local h = page.notes_pt + more
-    return bottom - h - (h > 0 and NOTE_GAP_PT or 0)
+    local h = band.notes_pt + more
+    return math.min(band.stop, page.flow.bottom - h - (h > 0 and NOTE_GAP_PT or 0))
   end
 
   local function add_note(line)
+    move_to(line, (band.lane - 1) * page.flow.step)
+    line.lane = band.lane
     page.notes[#page.notes + 1] = line
     page.notes_pt = page.notes_pt + line.height_pt
+    band.notes_pt = band.notes_pt + line.height_pt
+  end
+
+  local function open_lane()
+    band.lane = band.lane + 1
+    y, empty = band.top, true
+
+    -- One column under another has the notes above it at the same foot.
+    band.notes_pt = band.count == 1 and page.notes_pt or 0
+
+    -- What is left of a long note, on no more than half the lane.
+    local begun = false
+    while carried[1] and (not begun or band.notes_pt + carried[1].height_pt <= (page.flow.bottom - band.top) / 2) do
+      add_note(table.remove(carried, 1))
+      begun = true
+    end
+  end
+
+  local function open_band(top)
+    local flow = page.flow
+
+    band = { top = top, count = flow.count, left = flow.left, column = flow.column,
+             step = flow.step, lane = 0,
+             stop = math.huge, low = top }
+    band.from = band.count > 1 and { n = at.n, k = at.k, first = at.first, lines = #page.lines, notes = #page.notes,
+      notes_pt = page.notes_pt, carried = { table.unpack(carried) } }
+    page.bands[#page.bands + 1] = band
+    open_lane()
   end
 
   -- **Facing pages**: a left-hand page - an even one - has its margins the
   -- other way round, the inside one at its right, so its lines stand over
   -- by the difference. Lines are set once for every page; the shift is the
   -- page's, and what draws or finds a place on it adds it.
-  local mirror = doc.facing and (writedoc.pt(m.right) - writedoc.pt(m.left)) or 0
+  local function open_page(section)
+    local number, flow = #pages + 1, flows[section]
 
-  local function new_page()
-    local number = #pages + 1
+    page = { number = number, width_pt = flow.page_w, height_pt = flow.page_h, lines = {},
+             shift_pt = number % 2 == 0 and flow.mirror or 0, notes = {}, notes_pt = 0,
+             bands = {}, section = section, flow = flow }
+    pages[number] = page
+    open_band(flow.top)
+  end
 
-    page = { number = number, width_pt = page_w, height_pt = page_h,
-             lines = {}, shift_pt = number % 2 == 0 and mirror or 0, notes = {}, notes_pt = 0 }
-    pages[#pages + 1] = page
-    y = top
+  -- On to the next column, or the next page after the last one. False when
+  -- the band is being tried shorter and has no column left.
+  local function advance(section, trial)
+    band.low = math.max(band.low, y)
 
-    -- What is left of a long note, on no more than half the page.
-    while carried[1] and (#page.notes == 0 or page.notes_pt + carried[1].height_pt <= (bottom - top) / 2) do
-      add_note(table.remove(carried, 1))
-    end
+    if band.lane < band.count then open_lane()
+    elseif trial then return false
+    else open_page(section) end
+
+    return true
   end
 
   local function put(line)
+    local across = (band.lane - 1) * page.flow.step
+
     line.baseline_pt = y + line.ascent_pt
 
+    -- Without them, a line is in the one column of its page's one band.
+    if line.lane or band.count > 1 or #page.bands > 1 then
+      line.band, line.lane, line.lanes = #page.bands, band.lane, band.count
+      move_to(line, across)
+    end
+
     for _, cell in ipairs(line.cells or {}) do
-      for _, l in ipairs(cell.lines) do l.baseline_pt = y + l.dy_pt end
+      for _, l in ipairs(cell.lines) do
+        l.baseline_pt = y + l.dy_pt
+
+        if l.lanes or band.count > 1 then
+          l.lanes = band.count
+          move_to(l, across)
+        end
+      end
     end
 
     for _, l in ipairs(line.labels or {}) do l.baseline_pt = y + l.dy_pt end
 
     page.lines[#page.lines + 1] = line
     page_of[line.para] = page_of[line.para] or page.number
-    y = y + line.height_pt
+    y, empty = y + line.height_pt, false
 
     if #notes == 0 then return end
 
-    -- Its notes at the foot, and what does not fit there on the next page.
+    -- Its notes at the foot, and what does not fit there in the next lane.
     for _, k in ipairs(notes_on(line)) do
       for _, l in ipairs(notes[k].lines) do
         if #carried > 0 or y > limit(l.height_pt) then
@@ -1372,6 +1500,17 @@ function pageset.set(doc, measure, cache, opts)
     end
   end
 
+  local function copies(list)
+    local out = {}
+
+    for i, t in ipairs(list or {}) do
+      out[i] = {}
+      for k, v in pairs(t) do out[i][k] = v end
+    end
+
+    return out
+  end
+
   -- **A header row again**, at the head of a page a table runs on to: a
   -- copy, with lines of its own to place, that a caret never stands in.
   local function again(row)
@@ -1379,7 +1518,7 @@ function pageset.set(doc, measure, cache, opts)
     for k, v in pairs(row) do copy[k] = v end
 
     copy.repeated = true
-    copy.cells = {}
+    copy.cells, copy.art = {}, copies(row.art)
 
     for c, cell in ipairs(row.cells) do
       local lines = {}
@@ -1387,6 +1526,7 @@ function pageset.set(doc, measure, cache, opts)
       for i, l in ipairs(cell.lines) do
         local lc = {}
         for k, v in pairs(l) do lc[k] = v end
+        lc.pieces = copies(l.pieces)
         lines[i] = lc
       end
 
@@ -1413,16 +1553,17 @@ function pageset.set(doc, measure, cache, opts)
   -- next**: the next one's space before it and its first lines - or, when
   -- that one is kept with its own next, all of it and what follows that, so
   -- a title, its subtitle and the first lines of the text move together.
+  -- Nothing follows the last paragraph of a section.
   --
   local function following(n)
     local need = 0
 
-    while paras[n + 1] do
+    while paras[n + 1] and flow_at[n + 1] == flow_at[n] do
       local after, nxt = paras[n].layout, paras[n + 1]
 
       need = need + after.after_pt + nxt.layout.before_pt
 
-      if nxt.layout.keep_with_next and paras[n + 2] then
+      if nxt.layout.keep_with_next and paras[n + 2] and flow_at[n + 2] == flow_at[n] then
         need = need + tall(nxt.lines, 1, #nxt.lines)
         n = n + 1
       else
@@ -1433,83 +1574,146 @@ function pageset.set(doc, measure, cache, opts)
     return need
   end
 
-  new_page()
+  --
+  -- **The text from `at` to the end of paragraph `last`**, down the lanes and
+  -- on to pages of `section`. False when a trial runs out of lanes.
+  --
+  local function run(last, section, trial)
+    while at.n <= last do
+      local para = paras[at.n]
+      local lines, layout = para.lines, para.layout
 
-  for n, para in ipairs(paras) do
-    local lines, layout = para.lines, para.layout
-    local k, first = 1, true
+      -- **A page break before it** (Add Page): this paragraph begins a
+      -- page, wherever the one before it ended.
+      if at.first and layout.page_break_before and #page.lines > 0 then open_page(section) end
 
-    -- **A page break before it** (Add Page): this paragraph begins a
-    -- page, wherever the one before it ended.
-    if layout.page_break_before and #page.lines > 0 then
-      new_page()
-    end
+      while at.k <= #lines do
+        local k = at.k
+        local at_top = empty and band.top == page.flow.top
 
-    while k <= #lines do
-      local at_top = #page.lines == 0
+        if empty and k > 1 and para.repeat_header
+           and (at_top or y + lines[1].height_pt + lines[k].height_pt <= limit(0)) then
+          put(again(lines[1]))
+        end
 
-      if at_top and k > 1 and para.repeat_header then put(again(lines[1])) end
+        -- Space before a paragraph, but never at the head of a column.
+        if at.first and not empty then y = y + layout.before_pt end
 
-      -- Space before a paragraph, but never at the head of a page.
-      if first and not at_top then y = y + layout.before_pt end
+        -- How many of the lines left fit here.
+        local rest, fit, h, noted, stop = #lines - k + 1, 0, 0, 0, limit(0)
 
-      -- How many of the lines left fit here.
-      local left, fit, h, noted, stop = #lines - k + 1, 0, 0, 0, limit(0)
+        while fit < rest do
+          local line = lines[k + fit]
+          local more = notes_height(line)
 
-      while fit < left do
-        local line = lines[k + fit]
-        local more = notes_height(line)
+          if more > 0 then stop = limit(noted + more) end
+          if y + h + line.height_pt > stop then break end
 
-        if more > 0 then stop = limit(noted + more) end
-        if y + h + line.height_pt > stop then break end
+          h, noted = h + line.height_pt, noted + more
+          fit = fit + 1
+        end
 
-        h, noted = h + line.height_pt, noted + more
-        fit = fit + 1
-      end
+        if fit < rest then
+          -- **Never one line alone**: at least two left for the next page,
+          -- and at least two here or none - unless this is the head of a
+          -- page already, where moving would gain nothing.
+          if rest - fit < LEAST then fit = rest - LEAST end
+          if fit < LEAST and not at_top then fit = 0 end
+          if at_top then fit = math.max(1, fit) end
+        elseif at.first and layout.keep_with_next and not at_top
+               and y + h + following(at.n) > limit(noted) then
+          -- **Kept with the next**: a heading that would end this page goes
+          -- to the next with what it heads.
+          fit = 0
+        end
 
-      if fit < left then
-        -- **Never one line alone**: at least two left for the next page,
-        -- and at least two here or none - unless this is the head of a
-        -- page already, where moving would gain nothing.
-        if left - fit < LEAST then fit = left - LEAST end
-        if fit < LEAST and not at_top then fit = 0 end
-        if at_top then fit = math.max(1, fit) end
-      elseif first and layout.keep_with_next and not at_top
-             and y + h + following(n) > limit(noted) then
-        -- **Kept with the next**: a heading that would end this page goes
-        -- to the next with what it heads.
-        fit = 0
-      end
-
-      if fit == 0 then
-        new_page()
-      else
         for i = k, k + fit - 1 do put(lines[i]) end
 
-        k = k + fit
-        first = false
+        if fit > 0 then at.k, at.first = k + fit, false end
 
-        if k <= #lines then new_page() end
+        if at.k <= #lines and not advance(section, trial) then return false end
       end
+
+      y = y + layout.after_pt
+      at.n, at.k, at.first = at.n + 1, 1, true
     end
 
-    y = y + layout.after_pt
+    band.low = math.max(band.low, y)
+    return true
   end
 
-  while #carried > 0 do new_page() end
+  --
+  -- **A section's last columns made even**: what the band holds set again in
+  -- the least height that takes it, found by halving.
+  --
+  local function balance(last, section)
+    local from, spare = band.from, #carried
 
-  -- Each page's notes at its foot - under the text on the endless page - with
-  -- a short rule over them.
+    local function try(stop)
+      for i = #page.lines, from.lines + 1, -1 do page.lines[i] = nil end
+      for i = #page.notes, from.notes + 1, -1 do page.notes[i] = nil end
+
+      page.notes_pt, carried = from.notes_pt, { table.unpack(from.carried) }
+      at.n, at.k, at.first = from.n, from.k, from.first
+      band.lane, band.low, band.stop = 0, band.top, stop
+      open_lane()
+
+      return run(last, section, true) and #carried <= spare
+    end
+
+    local lo, hi = 0, band.low - band.top
+
+    while hi - lo > 2 do
+      local mid = (lo + hi) / 2
+      if try(band.top + mid) then hi = mid else lo = mid end
+    end
+
+    if not try(band.top + hi) then try(math.huge) end
+  end
+
+  for i, section in ipairs(sections) do
+    local last = sections[i + 1] and sections[i + 1].para - 1 or #paras
+    local flow = flows[i]
+
+    -- Notes in columns are at the foot of theirs, so columns begin or end on
+    -- a page only where there are no notes yet.
+    if i == 1 or section.new_page
+       or #page.notes > 0 and (flow.count > 1 or page.flow.count > 1) then
+      open_page(i)
+    else
+      page.flow = flow
+      open_band(band.low + paras[section.para].layout.before_pt)
+    end
+
+    run(last, i)
+    if band.count > 1 then balance(last, i) end
+  end
+
+  while #carried > 0 do advance(#sections) end
+
+  -- Each lane's notes at the page's foot - under the text on the endless
+  -- page - with a short rule over them.
   for _, pg in ipairs(pages) do
-    if pg.notes[1] then
-      local ny = endless and y + NOTE_GAP_PT or bottom - pg.notes_pt
+    local tall_of, flow = {}, pg.flow
 
-      pg.notes[1].art = { { kind = "rule", x_pt = left, y_pt = -NOTE_GAP_PT / 2, x2_pt = left + column / 3,
-                            y2_pt = -NOTE_GAP_PT / 2, colour = pageset.RULE, width_pt = pageset.RULE_PT } }
+    for _, line in ipairs(pg.notes) do tall_of[line.lane] = (tall_of[line.lane] or 0) + line.height_pt end
+
+    for lane, h in pairs(tall_of) do
+      local ny = endless and y + NOTE_GAP_PT or flow.bottom - h
+      local x, ruled = flow.left + (lane - 1) * flow.step, false
 
       for _, line in ipairs(pg.notes) do
-        line.baseline_pt = ny + line.ascent_pt
-        ny = ny + line.height_pt
+        if line.lane == lane then
+          if not ruled then
+            line.art = { { kind = "rule", x_pt = x, y_pt = -NOTE_GAP_PT / 2, x2_pt = x + flow.column / 3,
+                           y2_pt = -NOTE_GAP_PT / 2, colour = pageset.RULE, width_pt = pageset.RULE_PT } }
+            ruled = true
+          end
+
+          line.from_pt, line.to_pt = x, x + flow.column
+          line.baseline_pt = ny + line.ascent_pt
+          ny = ny + line.height_pt
+        end
       end
 
       if endless then y = ny end
@@ -1548,21 +1752,21 @@ function pageset.set(doc, measure, cache, opts)
                   title = opts and opts.facts and opts.facts.title }
 
   local function margin_line(pg, which, baseline)
-    local words = headfoot.on_page(doc, which, pg.number)
+    local words = headfoot.on_page(doc, which, pg.number, sections[pg.section][which])
     if not words then return nil end
 
     facts.page = pg.number
 
-    local pieces = {}
+    local pieces, flow = {}, flows[pg.section]
 
     for _, slot in ipairs(headfoot.SLOTS) do
       local text = headfoot.filled(words[slot], facts)
 
       if text ~= "" then
         local w = width(caption, text)
-        local x = slot == "left" and left + pg.shift_pt
-                  or slot == "right" and left + column + pg.shift_pt - w
-                  or (page_w - w) / 2
+        local x = slot == "left" and flow.left + pg.shift_pt
+                  or slot == "right" and flow.left + flow.text + pg.shift_pt - w
+                  or (flow.page_w - w) / 2
 
         pieces[#pieces + 1] = { text = text, look = caption, x_pt = x, width_pt = w }
       end
@@ -1572,16 +1776,15 @@ function pageset.set(doc, measure, cache, opts)
   end
 
   local high = writedoc.pt(doc.header.from_top_mm) + measure.line(looks[caption])
-  local low = page_h - writedoc.pt(doc.footer.from_bottom_mm)
 
   for _, pg in ipairs(pages) do
     pg.header = margin_line(pg, "header", high)
-    pg.footer = margin_line(pg, "footer", low)
+    pg.footer = margin_line(pg, "footer", pg.height_pt - writedoc.pt(doc.footer.from_bottom_mm))
   end
 
   -- The endless page ends where its text does.
   if endless and pages[1] then
-    pages[1].height_pt = y + writedoc.pt(m.bottom)
+    pages[1].height_pt = y + writedoc.pt(doc.margins_mm.bottom)
   end
 
   return { looks = looks, pages = pages, ligatures = doc.ligatures, page_of = page_of,
@@ -1744,6 +1947,32 @@ local function nearest(lines, y_pt)
   return best
 end
 
+-- The lines of `page` in the column a point is in, or in the one before it
+-- when that has none: all of them on a page of one column.
+local function column_under(page, x_pt, y_pt)
+  local bands = page.bands
+  if #bands == 1 and bands[1].count == 1 then return page.lines end
+
+  local n = #bands
+  while n > 1 and bands[n].top > y_pt do n = n - 1 end
+
+  local band = bands[n]
+  local gap = band.step - band.column
+  local lane = math.floor((x_pt - band.left + gap / 2) / band.step) + 1
+
+  for want = math.max(1, math.min(band.count, lane)), 1, -1 do
+    local out = {}
+
+    for _, line in ipairs(page.lines) do
+      if (line.band or 1) == n and (line.lane or 1) == want then out[#out + 1] = line end
+    end
+
+    if #out > 0 then return out end
+  end
+
+  return page.lines
+end
+
 -- The cell of a table row under `x_pt`, or the nearest at either side.
 local function cell_under(row, x_pt)
   for _, cell in ipairs(row.cells) do
@@ -1759,12 +1988,13 @@ end
 -- a table, the cell under it and that cell's nearest line.
 --
 function pageset.hit(set, measure, page, x_pt, y_pt)
-  local lines = set.pages[page] and set.pages[page].lines or {}
-  local best = nearest(lines, y_pt)
-
-  if not best then return nil end
+  if not set.pages[page] then return nil end
 
   x_pt = x_pt - set.pages[page].shift_pt
+
+  local best = nearest(column_under(set.pages[page], x_pt, y_pt), y_pt)
+
+  if not best then return nil end
 
   if best.cells then
     best = nearest(cell_under(best, x_pt).lines, y_pt)
@@ -1786,7 +2016,14 @@ function pageset.vertical(set, measure, place, step, x_pt)
   local lines = all_lines(set)
   local x = x_pt or here.x_pt
 
+  -- From one column to the next, as far into it as into this one.
+  local function beside(entry)
+    local line = entry.line
+    if (line.lanes or 1) == (here.line.lanes or 1) then x = x + (line.moved_pt or 0) - (here.line.moved_pt or 0) end
+  end
+
   local function on(entry, line)
+    beside(entry)
     return pageset.place_on(set, measure, line or entry.line,
                             x - set.pages[entry.page].shift_pt), x
   end
@@ -1794,8 +2031,10 @@ function pageset.vertical(set, measure, place, step, x_pt)
   -- The first or the last line of the cell under x in a table's row:
   -- what Up and Down reach entering a row.
   local function into(entry, last)
+    beside(entry)
     local cell = cell_under(entry.row_line, x - set.pages[entry.page].shift_pt)
-    return on(entry, cell.lines[last and #cell.lines or 1])
+    return pageset.place_on(set, measure, cell.lines[last and #cell.lines or 1],
+                            x - set.pages[entry.page].shift_pt), x
   end
 
   for i, entry in ipairs(lines) do
@@ -1950,7 +2189,13 @@ end
 function pageset.note_under(set, page, x_pt, y_pt)
   for _, line in ipairs(set.pages[page] and set.pages[page].notes or {}) do
     local top = line.baseline_pt - line.ascent_pt
-    if y_pt >= top and y_pt < top + line.height_pt then return line.number end
+    local across = x_pt - set.pages[page].shift_pt
+
+    if y_pt >= top and y_pt < top + line.height_pt
+       and (#set.pages[page].bands == 1 and set.pages[page].flow.count == 1
+            or across >= line.from_pt and across < line.to_pt) then
+      return line.number
+    end
   end
 end
 

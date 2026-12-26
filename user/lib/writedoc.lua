@@ -86,6 +86,9 @@ writedoc.CHAR_STYLES = {
 -- patterns for.
 writedoc.LANGUAGES = { ["en-us"] = "English", es = "Spanish" }
 
+-- The most columns a section's text may be in.
+writedoc.COLUMNS = 3
+
 -- The style a paragraph wears when it names none this document has.
 writedoc.BODY = "Body"
 
@@ -105,6 +108,7 @@ function writedoc.new()
     format = writedoc.FORMAT, version = writedoc.VERSION,
     paper = { name = "A4", width_mm = 210, height_mm = 297, landscape = false },
     margins_mm = { top = 25, bottom = 25, left = 25, right = 25 },
+    columns = { count = 1, gap_mm = 8 },
     header = { on = true, from_top_mm = 9, left = "", middle = "", right = "" },
     footer = { on = true, from_bottom_mm = 6, left = "", middle = "{page}", right = "" },
     first = { on = false, header = headfoot.words(), footer = headfoot.words() },
@@ -164,6 +168,109 @@ function writedoc.page_mm(doc)
   return p.width_mm, p.height_mm
 end
 
+--
+-- **The page's setup**: its paper, its margins and its columns, from what a
+-- file says. The margins leave 20 mm of the page between them, and there
+-- are no more columns than are 15 mm wide.
+--
+local function setup_of(t)
+  local out = { paper = paper_of(t.paper) }
+  local w, h = writedoc.page_mm(out)
+  local m = type(t.margins_mm) == "table" and t.margins_mm or {}
+
+  out.margins_mm = {
+    top = measure(m.top, 0, (h - 20) / 2, 25),
+    bottom = measure(m.bottom, 0, (h - 20) / 2, 25),
+    left = measure(m.left, 0, (w - 20) / 2, 25),
+    right = measure(m.right, 0, (w - 20) / 2, 25),
+  }
+
+  local c = type(t.columns) == "table" and t.columns or {}
+  local count = math.floor(measure(c.count, 1, writedoc.COLUMNS, 1))
+  local gap = measure(c.gap_mm, 2, 50, 8)
+  local room = w - out.margins_mm.left - out.margins_mm.right
+
+  while count > 1 and (room - (count - 1) * gap) / count < 15 do count = count - 1 end
+
+  out.columns = { count = count, gap_mm = gap }
+  return out
+end
+
+--
+-- **A section** (R4), as its first paragraph holds it: the setup of its
+-- pages, whether it begins a page, and its own header's and footer's words
+-- when it has them.
+--
+function writedoc.section(t)
+  local out = setup_of(t)
+
+  out.new_page = flag(t.new_page, true)
+
+  if type(t.header) == "table" or type(t.footer) == "table" then
+    out.header, out.footer = headfoot.words(t.header), headfoot.words(t.footer)
+  end
+
+  return out
+end
+
+-- Whether two sections' pages have the same paper and margins.
+local function same_page(a, b)
+  local aw, ah = writedoc.page_mm(a)
+  local bw, bh = writedoc.page_mm(b)
+
+  if aw ~= bw or ah ~= bh then return false end
+
+  for side, mm in pairs(a.margins_mm) do
+    if b.margins_mm[side] ~= mm then return false end
+  end
+
+  return true
+end
+
+--
+-- **The document's sections**, in order: each its first paragraph's number,
+-- its setup, the header and footer words its pages show, and whether they are
+-- its `own`. The first is the document's own setup. One with another paper or
+-- other margins than the one before it begins a page whatever it says.
+--
+function writedoc.sections(doc)
+  local out = { { para = 1, paper = doc.paper, margins_mm = doc.margins_mm,
+                  columns = doc.columns or { count = 1, gap_mm = 8 }, new_page = true,
+                  header = doc.header, footer = doc.footer, own = true } }
+
+  for n, p in ipairs(doc.body) do
+    local s = p.section
+
+    if s and n > 1 then
+      local was = out[#out]
+
+      out[#out + 1] = { para = n, paper = s.paper, margins_mm = s.margins_mm, columns = s.columns,
+                        header = s.header or was.header, footer = s.footer or was.footer,
+                        own = s.header ~= nil, new_page = s.new_page or not same_page(s, was) }
+    end
+  end
+
+  return out
+end
+
+-- The section paragraph `n` is in: its number, and all of them.
+function writedoc.section_at(doc, n)
+  local all = writedoc.sections(doc)
+  local i = #all
+
+  while all[i].para > n do i = i - 1 end
+  return i, all
+end
+
+-- How wide a column of a section's text is, in millimetres, and all of it.
+function writedoc.column_mm(section)
+  local w = writedoc.page_mm(section)
+  local room = w - section.margins_mm.left - section.margins_mm.right
+  local c = section.columns or { count = 1, gap_mm = 0 }
+
+  return (room - (c.count - 1) * c.gap_mm) / c.count, room
+end
+
 -- A document's styles by name, both kinds, as `richtext` takes them. Into
 -- `into` when given, emptied first.
 function writedoc.by_name(doc, into)
@@ -204,19 +311,9 @@ function writedoc.check(t)
     return nil, "it has no body"
   end
 
-  local doc = { format = writedoc.FORMAT, version = writedoc.VERSION,
-                paper = paper_of(t.paper) }
-  local w, h = writedoc.page_mm(doc)
+  local doc = { format = writedoc.FORMAT, version = writedoc.VERSION }
 
-  -- Margins: no more than leaves 20 mm of the page between them.
-  local m = type(t.margins_mm) == "table" and t.margins_mm or {}
-
-  doc.margins_mm = {
-    top = measure(m.top, 0, (h - 20) / 2, 25),
-    bottom = measure(m.bottom, 0, (h - 20) / 2, 25),
-    left = measure(m.left, 0, (w - 20) / 2, 25),
-    right = measure(m.right, 0, (w - 20) / 2, 25),
-  }
+  for k, v in pairs(setup_of(t)) do doc[k] = v end
 
   local head = type(t.header) == "table" and t.header or {}
   local foot = type(t.footer) == "table" and t.footer or {}
@@ -260,7 +357,11 @@ function writedoc.check(t)
   -- left behind rather than made into an empty one.
   for _, raw in ipairs(t.body) do
     if type(raw) == "table" then
-      doc.body[#doc.body + 1] = richtext.paragraph(raw, by_name, fallback)
+      local p = richtext.paragraph(raw, by_name, fallback)
+
+      -- The first paragraph begins no section: the document's own is there.
+      p.section = p.section and #doc.body > 0 and writedoc.section(p.section) or nil
+      doc.body[#doc.body + 1] = p
     end
   end
 

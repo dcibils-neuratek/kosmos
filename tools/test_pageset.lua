@@ -1294,6 +1294,245 @@ do
   check(numbers(cell.pages[1]) == "1", "a cell's note is not at the foot")
 end
 
+-- 26. **Sections and columns** (R4): a section's own paper, margins, header
+--     and columns; columns of even height at its end; the caret through them;
+--     notes at the foot of their column.
+do
+  local A5 = { name = "A5", width_mm = 148, height_mm = 210 }
+  local function section(p, fields)
+    p.section = writedoc.section(fields)
+    return p
+  end
+
+  local function lots(n, word)
+    local out = {}
+    for i = 1, n do out[i] = para("Body", (word or "line") .. " " .. i) end
+    return out
+  end
+
+  local function edges(line) return line.baseline_pt - line.ascent_pt, line.baseline_pt - line.ascent_pt + line.height_pt end
+
+  -- A landscape page in a portrait report, with a header of its own.
+  local body = lots(3)
+  body[4] = section(para("Body", "wide"), { paper = { name = "A5", width_mm = 148, height_mm = 210, landscape = true },
+                    header = { right = "Tables" }, margins_mm = { top = 10, bottom = 10, left = 10, right = 10 } })
+  body[5] = section(para("Body", "after"), { paper = A5 })
+  local doc = doc_of(body)
+  doc.paper = A5
+  doc.header = { on = true, from_top_mm = 5, left = "", middle = "Report", right = "" }
+  doc = writedoc.check(doc)
+  local set = pageset.set(doc, measure)
+
+  check(#set.pages == 3 and near(set.pages[1].width_pt, PT(148)) and near(set.pages[2].width_pt, PT(210))
+        and near(set.pages[2].height_pt, PT(148)) and near(set.pages[3].width_pt, PT(148)),
+        "a landscape page between two upright ones")
+  check(near(set.pages[2].lines[1].x_pt, PT(10)), "the wide section's margin")
+  local function head(n) return set.pages[n].header.pieces[1].text end
+  check(head(1) == "Report" and head(2) == "Tables" and head(3) == "Tables",
+        "a section's header goes on until another says: " .. head(1) .. head(2) .. head(3))
+
+  -- Two columns on the page a heading in one began, and one after them.
+  body = { para("Body", "Heading") }
+  local text = lots(21, "word")
+  section(text[1], { paper = A5, columns = { count = 2, gap_mm = 10 }, new_page = false })
+  for _, p in ipairs(text) do body[#body + 1] = p end
+  body[#body + 1] = section(para("Body", "End"), { paper = A5, new_page = false })
+  doc = doc_of(body)
+  doc.paper = A5
+  doc = writedoc.check(doc)
+  set = pageset.set(doc, measure)
+  check(#set.pages == 1 and #set.pages[1].bands == 3, "columns under a heading on its page: " .. #set.pages)
+
+  local lanes, low, starts = { 0, 0 }, { 0, 0 }, {}
+  for _, l in ipairs(set.pages[1].lines) do
+    if l.band == 2 then
+      local top, foot = edges(l)
+      lanes[l.lane] = lanes[l.lane] + 1
+      low[l.lane] = math.max(low[l.lane], foot)
+      starts[l.lane] = starts[l.lane] or top
+    end
+  end
+  check(lanes[1] == 11 and lanes[2] == 10 and near(starts[1], starts[2]),
+        ("21 lines in two columns are %d and %d"):format(lanes[1], lanes[2]))
+  local final = set.pages[1].lines[#set.pages[1].lines]
+  check(edges(final) >= low[1] and near(final.x_pt, PT(doc.margins_mm.left)), "what follows columns is under both")
+
+  -- A press in each column, and Down from the first's foot to the second.
+  local function at_word(n)
+    local here = pageset.locate(set, measure, { para = n + 1, at = 3 })
+    local hit = pageset.hit(set, measure, 1, here.x_pt + 0.1, here.baseline_pt - 1)
+    return here, hit and hit.para == n + 1 and hit.at == 3
+  end
+  local first, ok1 = at_word(11)
+  local second, ok2 = at_word(12)
+  check(ok1 and ok2 and second.x_pt > first.x_pt + 50 and second.baseline_pt < first.baseline_pt,
+        "a press in either column")
+  local down, x = pageset.vertical(set, measure, { para = 12, at = 3 }, 1)
+  check(down.para == 13 and down.at == 3, ("Down from a column's foot is at %d, %d"):format(down.para, down.at))
+  local up = pageset.vertical(set, measure, down, -1, x)
+  check(up.para == 12 and up.at == 3, ("and Up back is at %d, %d"):format(up.para, up.at))
+
+  -- Set again from what was kept, with the columns two, one and three: as
+  -- a set from nothing.
+  local function drawn(set_)
+    local out = {}
+    for _, page in ipairs(set_.pages) do
+      for _, list in ipairs({ page.lines, page.notes }) do
+        for _, l in ipairs(list) do
+          out[#out + 1] = ("%d %.3f %.3f"):format(page.number, l.x_pt, l.baseline_pt)
+          for _, p in ipairs(l.pieces) do out[#out + 1] = ("%s %.3f"):format(p.text or "", p.x_pt) end
+          if l.marker then out[#out + 1] = ("m %.3f"):format(l.marker.x_pt) end
+          for _, a in ipairs(l.art or {}) do out[#out + 1] = ("a %.3f"):format(a.x_pt or a.points[1]) end
+          for _, c in ipairs(l.cells or {}) do
+            out[#out + 1] = ("c %.3f"):format(c.x_pt)
+            for _, cl in ipairs(c.lines) do out[#out + 1] = ("%.3f %.3f"):format(cl.x_pt, cl.baseline_pt) end
+          end
+        end
+      end
+    end
+    return table.concat(out, "\n")
+  end
+
+  -- Documents of every kind of paragraph, at random: each line once, in its
+  -- column and its page, clear of the one before it and of the notes.
+  local seed = 7
+  local function roll(n)
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed // 65536 % n + 1
+  end
+
+  local function anything(i)
+    local kind = roll(12)
+    if kind == 1 then return { style = "Body", picture = { name = "a.png", width_mm = 10 + roll(150), height_mm = 5 + roll(60) } } end
+    if kind == 2 then
+      local rows = {}
+      for r = 1, 1 + roll(14) do rows[r] = { para("Body", "cell"), para("Body", ("cell "):rep(roll(20))) } end
+      return { style = "Body", table = { columns = 2, header = roll(2) == 1, rows = rows } }
+    end
+    if kind == 3 then return { style = "Heading 1", runs = { { text = "Heading " .. i } } } end
+    if kind == 4 then return { style = "Body", list = "number", runs = { { text = ("item "):rep(roll(40)) } } } end
+    if kind == 5 then
+      return { style = "Body", runs = { { text = ("noted "):rep(roll(30)) },
+                                        { text = richtext.NOTE, note = ("note "):rep(roll(60)) } } }
+    end
+    if kind == 6 then return { style = "Body", shape = { kind = "star", width_mm = 30, height_mm = 20 }, runs = {} } end
+    return para("Body", ("word "):rep(roll(120)))
+  end
+
+  local bad, sets = {}, 0
+  local cache = pageset.cache()
+
+  for round = 1, 150 do
+    local b = {}
+    for i = 1, 5 + roll(40) do
+      b[i] = anything(i)
+      if roll(9) == 1 then
+        section(b[i], { paper = { name = "A5", width_mm = 148, height_mm = 210, landscape = roll(3) == 1 }, new_page = roll(2) == 1,
+                        columns = { count = roll(3), gap_mm = 4 + roll(10) },
+                        margins_mm = { top = 20, bottom = 20, left = 15 + 5 * roll(2), right = 20 } })
+      end
+    end
+
+    local d = doc_of(b)
+    d.paper, d.columns, d.facing = A5, { count = roll(3), gap_mm = 8 }, roll(2) == 1
+    d = writedoc.check(d)
+
+    local s = pageset.set(d, measure, cache)
+    local function wrong(what) bad[#bad + 1] = ("round %d: %s"):format(round, what) end
+    local want, seen = {}, {}
+
+    for page_n, page in ipairs(s.pages) do
+      local foot, para_was = {}, 0
+
+      for _, l in ipairs(page.notes) do
+        local _, f = edges(l)
+        if f > page.flow.bottom + 0.01 then wrong("a note under the margin on page " .. page_n) end
+      end
+
+      for _, l in ipairs(page.lines) do
+        local band = page.bands[l.band or 1]
+        local lane = l.lane or 1
+        local key = (l.band or 1) .. ":" .. lane
+        local top, f = edges(l)
+
+        if not l.repeated then
+          if seen[l] then wrong("a line set twice") end
+          seen[l] = true
+          if l.para < para_was then wrong("out of order") end
+          para_was = l.para
+        end
+
+        if top < (foot[key] or band.top) - 0.01 then wrong(("page %d: a line over the one above"):format(page_n)) end
+        if (l.band or 1) > 1 then
+          for k, v in pairs(foot) do
+            if tonumber(k:match("^%d+")) < l.band and top < v - 0.01 then wrong("a band over the one above") end
+          end
+        end
+        foot[key] = f
+
+        local from = band.left + (lane - 1) * band.step
+        if l.x_pt < from - 0.01 or l.x_pt + l.width_pt > from + band.column + 0.01 then
+          wrong(("page %d: a line out of its column"):format(page_n))
+        end
+
+        for _, note in ipairs(page.notes) do
+          if l.height_pt < 100 and f > edges(note) + 0.01
+             and l.x_pt < note.to_pt and l.x_pt + l.width_pt > note.from_pt then
+            wrong(("page %d: text over the notes"):format(page_n))
+            break
+          end
+        end
+
+        -- The words where their line is, and a cell's lines in their cell.
+        local function words(line)
+          for _, p in ipairs(line.pieces) do
+            if p.x_pt < line.x_pt - 0.01 or p.x_pt + p.width_pt > line.x_pt + line.width_pt + 0.01 then
+              wrong(("page %d: a word out of its line"):format(page_n))
+            end
+          end
+        end
+
+        words(l)
+        for _, c in ipairs(l.cells or {}) do
+          for _, cl in ipairs(c.lines) do
+            words(cl)
+            if cl.x_pt < c.x_pt or cl.x_pt + cl.width_pt > c.x_pt + c.width_pt + 0.01 then
+              wrong(("page %d: a line out of its cell"):format(page_n))
+            end
+          end
+        end
+      end
+    end
+
+    if drawn(s) ~= drawn(pageset.set(d, measure)) then wrong("a set from the cache differs") end
+
+    -- The same paragraphs in other columns, from the same cache.
+    d.columns = { count = d.columns.count % 3 + 1, gap_mm = 6 }
+    local again = pageset.set(d, measure, cache)
+    if drawn(again) ~= drawn(pageset.set(d, measure)) then wrong("other columns from the cache differ") end
+
+    local lines = 0
+    for _ in pairs(seen) do lines = lines + 1 end
+    sets = sets + lines
+    for n in ipairs(d.body) do
+      if not s.page_of[n] then wrong("paragraph " .. n .. " is on no page") end
+    end
+  end
+
+  check(#bad == 0 and sets > 5000, ("%d of them wrong in 150 documents, %d lines: %s"):format(#bad, sets, table.concat(bad, "; ", 1, math.min(5, #bad))))
+
+  -- How long one column's page and two columns' take.
+  local long = doc_of(lots(3000, "word"))
+  for _, count in ipairs({ 1, 2 }) do
+    long.columns = { count = count, gap_mm = 8 }
+    local c = pageset.cache()
+    pageset.set(long, measure, c)
+    local t = os.clock()
+    for _ = 1, 10 do pageset.set(long, measure, c) end
+    print(("  3000 lines in %d column%s, set again: %.2f ms"):format(count, count > 1 and "s" or "", (os.clock() - t) * 100))
+  end
+end
+
 if fails > 0 then
   print(("pageset: %d of %d checks failed"):format(fails, checks + fails))
   os.exit(1)

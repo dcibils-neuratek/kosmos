@@ -536,6 +536,9 @@ function richtext.paragraph(t, by_name, fallback)
     if v ~= nil and v ~= style[k] then out[k] = v end
   end
 
+  -- The section it begins is the document's to check (`writedoc.section`).
+  if type(t.section) == "table" then out.section = t.section end
+
   out.picture = picture_of(t.picture)
 
   if out.picture then return out end
@@ -905,6 +908,9 @@ function richtext.split(body, place, by_name)
     if p.list and p.list ~= "none" then second.list = p.list end
   else
     second = with_runs(p, slice(p, place.at, #plain + 1))
+
+    -- The first half begins the page or the section, and the second does not.
+    second.page_break_before, second.section = nil, nil
   end
 
   out[place.para] = first
@@ -954,6 +960,7 @@ function richtext.delete(body, a, b)
   if block(first) then keep = block(last) and { style = first.style } or last end
 
   out[a.para] = with_runs(keep, concat(head, tail))
+  out[a.para].section = first.section
 
   for _ = a.para + 1, b.para do table.remove(out, a.para + 1) end
 
@@ -1067,7 +1074,8 @@ function richtext.restyle(body, a, b, name, by_name)
       end)
     else
       out[n] = richtext.paragraph({ style = name, runs = p.runs, picture = p.picture,
-                                    shape = p.shape, contents = p.contents }, by_name, p.style)
+                                    shape = p.shape, contents = p.contents,
+                                    section = p.section }, by_name, p.style)
     end
   end
 

@@ -177,4 +177,13 @@ has(richhtml.markdown(foot, { by_name = by_name }), "One[^1] two[^2]\n\n[^1]: Fi
     "footnotes in Markdown")
 has(richhtml.text(foot, { by_name = by_name }), "One[1] two[2]\n\n[1] First & last\n[2] Second\n", "and in text")
 
+-- Columns, which only a web page keeps.
+local parts = { { style = writedoc.BODY, runs = { { text = "One" } } },
+                { style = writedoc.BODY, list = "bullet", runs = { { text = "Two" } },
+                  section = { columns = { count = 2, gap_mm = 8 } } },
+                { style = writedoc.BODY, list = "bullet", runs = { { text = "Three" } }, section = { columns = { count = 1 } } } }
+html = richhtml.html(parts, { by_name = by_name })
+has(html, '</p>\n<div style="columns:2;column-gap:8mm">\n<ul>\n<li', "columns begin before their list")
+has(html, "Two</li>\n</ul>\n</div>\n<ul>\n<li", "and end after it")
+
 print(("PASS: %d checks on text and Markdown read into a document, and a document written as HTML, Markdown and text"):format(checks))

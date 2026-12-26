@@ -329,6 +329,30 @@ do
   check(d == nil, "a document with footnotes: " .. tostring(d))
 end
 
+-- Sections going round: ended by words, by nothing, by a table and by a table
+-- of contents; in columns, on another paper, with their own words or none.
+do
+  local W = writedoc
+  local A5 = { name = "Custom", width_mm = 150, height_mm = 200 }
+  local grid = { columns = 1, rows = { { { runs = { { text = "Cell" } } } } } }
+  local function words(text, section) return { style = "Body", runs = { { text = text } }, section = section } end
+  local doc = assert(W.check{ format = "kosmos-write", version = 1, paper = { name = "A4" },
+    header = { on = true, middle = "Report" }, first = { on = true, header = { left = "Cover" } },
+    margins_mm = { top = 25, bottom = 25, left = 25, right = 25 }, body = {
+    words("One"), words("Two", { paper = { name = "A4" }, columns = { count = 2, gap_mm = 10 }, new_page = false }),
+    { style = "Body", runs = {} },
+    { style = "Body", section = { paper = { name = "A4", landscape = true }, margins_mm = { top = 12, bottom = 12,
+      left = 15, right = 15 }, header = { right = "Tables" }, footer = { left = "Wide" } }, table = grid },
+    { style = "Body", contents = { levels = 2 }, section = { paper = A5, header = {}, footer = {} } },
+    words("Last", { paper = A5, columns = { count = 3, gap_mm = 5 }, new_page = false }) } })
+  local back, _, counts = round(doc)
+  local d = differ(as_written(doc), back)
+  check(d == nil and next(counts) == nil, "sections going round: " .. tostring(d))
+  local all = W.sections(back)
+  check(#all == 5 and all[3].header.right == "Tables" and all[4].header.right == "" and all[5].columns.count == 3
+        and not all[5].new_page and not all[5].own, "the sections read back")
+end
+
 -- A table of contents going round, and one as Word writes it: a link and a
 -- page field in each entry, and the field's end in a paragraph of its own.
 do

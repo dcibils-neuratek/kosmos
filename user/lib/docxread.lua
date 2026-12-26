@@ -22,8 +22,8 @@
 -- counts are the note Write shows under the title (`docxread.note`): a
 -- floating picture placed where it is anchored, a tracked change accepted,
 -- a field shown as its last result, a text box set in the text, a list's
--- deeper levels made one, a cell merged across columns split, the page
--- setup of all but the last section. Nothing is dropped without a count
+-- deeper levels made one, a cell merged across columns split, a later
+-- section's own first page. Nothing is dropped without a count
 -- but what a person would not miss (bookmarks, proofing marks, Word's
 -- private settings).
 --
@@ -121,7 +121,7 @@ local NOTES = {
   { "charts", "chart drawn as columns", "charts drawn as columns" },
   { "notes", "endnote made a footnote", "endnotes made footnotes" },
   { "equations", "equation shown as its text", "equations shown as their text" },
-  { "sections", "section's page setup made the last one's", "sections' page setups made the last one's" },
+  { "sections", "section's own first page made like the rest", "sections' own first pages made like the rest" },
   { "hidden", "stretch of hidden text left out", "stretches of hidden text left out" },
 }
 
@@ -636,7 +636,18 @@ local function new_reader(ctx, part)
     if carried and out[1] then out[1].page_break_before = true end
 
     local blocks = container().blocks
-    for _, q in ipairs(out) do blocks[#blocks + 1] = q end
+
+    -- An empty paragraph after a table or a table of contents, there only to
+    -- end the section, is Word's and not the document's.
+    local last = blocks[#blocks]
+    local only_ends = own.sect and last and (last.table or last.special) and #p.items == 0
+                      and not own.style_id
+
+    if not only_ends then
+      for _, q in ipairs(out) do blocks[#blocks + 1] = q end
+    end
+
+    if own.sect and blocks[#blocks] then blocks[#blocks].ends = own.sect end
   end
 
   ---------------------------------------------------------------------
@@ -1027,6 +1038,8 @@ local function new_reader(ctx, part)
       local kind = a["w:type"] or "default"
       t.refs[which .. ":" .. kind] = a["r:id"]
     elseif name == "w:titlePg" then t.first = on(a)
+    elseif name == "w:type" then t.continuous = a["w:val"] == "continuous"
+    elseif name == "w:cols" then t.cols, t.space = tonumber(a["w:num"]), tonumber(a["w:space"])
     end
   end
 
@@ -1093,10 +1106,10 @@ local function new_reader(ctx, part)
 
       if t then
         if t.kind == "ppr" and name == "w:sectPr" then
-          -- A section's end inside a paragraph: its page setup gives way
-          -- to the last section's, which is the document's.
-          count("sections")
-          R.skip = R.depth
+          -- The paragraph is its section's last.
+          t.t.sect = { refs = {} }
+          R.targets[R.depth] = t
+          R.target = { kind = "sect", t = t.t.sect }
         elseif t.kind == "ppr" and name == "w:rPr" then
           -- The paragraph mark's own look, not the text's.
           R.skip = R.depth
@@ -1152,8 +1165,8 @@ local function new_reader(ctx, part)
 
       R.taken[depth] = nil
 
-      if R.targets[depth] == true then
-        R.target = nil
+      if R.targets[depth] then
+        R.target = R.targets[depth] ~= true and R.targets[depth] or nil
         R.targets[depth] = nil
         return
       end
@@ -1452,8 +1465,38 @@ local function to_table(ctx, t)
 end
 
 -- The blocks of the body into Write's paragraphs.
-local function to_body(ctx, blocks)
+-- What a section says of its pages: the paper, the margins and the columns.
+local function setup_of(sect)
+  local w_mm, h_mm = mm_of_twips(sect.w) or 210, mm_of_twips(sect.h) or 297
+  local landscape = sect.orient == "landscape" or w_mm > h_mm
+  if landscape and w_mm < h_mm then w_mm, h_mm = h_mm, w_mm end
+  local up_w, up_h = landscape and h_mm or w_mm, landscape and w_mm or h_mm
+
+  local paper = { name = "Custom", width_mm = up_w, height_mm = up_h, landscape = landscape }
+  for _, p in ipairs(writedoc.PAPERS) do
+    if math.abs(p.width_mm - up_w) < 0.6 and math.abs(p.height_mm - up_h) < 0.6 then
+      paper.name = p.name
+    end
+  end
+
+  return { paper = paper,
+           margins_mm = { top = mm_of_twips(sect.top) or 25, bottom = mm_of_twips(sect.bottom) or 25,
+                          left = mm_of_twips(sect.left) or 25, right = mm_of_twips(sect.right) or 25 },
+           columns = { count = sect.cols or 1, gap_mm = mm_of_twips(sect.space) or 12.7 } }
+end
+
+--
+-- `sections` are what the document's sections after the first say, in order:
+-- each goes on the paragraph after the one that ended the section before it.
+--
+local function to_body(ctx, blocks, sections)
   local body = {}
+  local now, begins = 0, nil
+
+  local function push(p)
+    p.section, begins = begins, nil
+    body[#body + 1] = p
+  end
 
   for i, q in ipairs(blocks) do
     local special = q.special
@@ -1462,14 +1505,14 @@ local function to_body(ctx, blocks)
       local p = to_paragraph(ctx, { style_id = nil, align = q.align,
                                     indent_left_mm = q.indent_left_mm })
       p.table = to_table(ctx, q.table)
-      body[#body + 1] = p
+      push(p)
     elseif special and special.kind == "chart" then
       local rel = ctx.pkg:relationships(ctx.main).by_id[special.rid]
       local t = rel and chart_table(ctx, rel.target, special.height_mm)
       if t then
         local p = to_paragraph(ctx, {})
         p.table = to_table(ctx, t)
-        body[#body + 1] = p
+        push(p)
       end
     elseif special and special.kind == "box" then
       local p = to_paragraph(ctx, merge({}, q))
@@ -1477,17 +1520,17 @@ local function to_body(ctx, blocks)
       p.table = to_table(ctx, { columns = 1, header = false,
         box = { width_mm = special.width_mm or 80, border = true, fill = special.fill },
         rows = { { special.cell } } })
-      body[#body + 1] = p
+      push(p)
     elseif special and special.kind == "contents" then
       local p = to_paragraph(ctx, { page_break_before = q.page_break_before })
       p.contents = { levels = special.levels }
-      body[#body + 1] = p
+      push(p)
     elseif special then
       local p = to_paragraph(ctx, q)
       p.runs = {}
       p.picture = special.picture
       p.shape = special.shape
-      body[#body + 1] = p
+      push(p)
     else
       -- Word ends a body, and parts two tables, with an empty paragraph
       -- of no style at all - `docxwrite` too. That paragraph is the
@@ -1496,8 +1539,13 @@ local function to_body(ctx, blocks)
       local bare = #(q.items or {}) == 0 and q.style_id == nil and q.align == nil
                    and q.before_pt == nil and q.num_id == nil
       if not (bare and prev and prev.table and (not nxt or nxt.table)) then
-        body[#body + 1] = to_paragraph(ctx, q)
+        push(to_paragraph(ctx, q))
       end
+    end
+
+    if q.ends then
+      now = now + 1
+      begins = sections[now]
     end
   end
 
@@ -1607,33 +1655,49 @@ function docxread.read(pkg)
   local blocks, sect, oops = read_story(ctx, main)
   if not blocks then return nil, oops end
 
-  local body = to_body(ctx, blocks)
-
-  -- The page: the last section's.
-  sect = sect or { refs = {} }
-
-  local w_mm, h_mm = mm_of_twips(sect.w) or 210, mm_of_twips(sect.h) or 297
-  local landscape = sect.orient == "landscape" or w_mm > h_mm
-  if landscape and w_mm < h_mm then w_mm, h_mm = h_mm, w_mm end
-  local up_w, up_h = landscape and h_mm or w_mm, landscape and w_mm or h_mm
-
-  local paper = { name = "Custom", width_mm = up_w, height_mm = up_h, landscape = landscape }
-  for _, p in ipairs(writedoc.PAPERS) do
-    if math.abs(p.width_mm - up_w) < 0.6 and math.abs(p.height_mm - up_h) < 0.6 then
-      paper.name = p.name
-    end
-  end
-
   -- The headers and footers: the ones most pages have, and the first's.
   local doc_rels = pkg:relationships(main).by_id
 
-  local function words_of(which, kind)
-    local id = sect.refs[which .. ":" .. kind]
+  local function words_of(sect_, which, kind)
+    local id = sect_.refs[which .. ":" .. kind]
     local rel = id and doc_rels[id]
     return margin_words(rel and read_story(ctx, rel.target, true))
   end
 
-  local header, footer = words_of("header", "default"), words_of("footer", "default")
+  -- The sections: those that end at a paragraph, and the last. The first is
+  -- the document's own, and a later one has its own words when it names any.
+  local ends, setups = {}, {}
+
+  for _, q in ipairs(blocks) do ends[#ends + 1] = q.ends end
+  ends[#ends + 1] = sect or { refs = {} }
+  sect = ends[1]
+
+  local shown = { header = words_of(sect, "header", "default"), footer = words_of(sect, "footer", "default") }
+  local header, footer = shown.header, shown.footer
+  local setup = setup_of(sect)
+
+  for i = 2, #ends do
+    local s = ends[i]
+    local own = s.refs["header:default"] or s.refs["footer:default"]
+
+    setups[i - 1] = setup_of(s)
+    setups[i - 1].new_page = not s.continuous
+
+    if own then
+      local now = {}
+      for which, was in pairs(shown) do
+        now[which] = s.refs[which .. ":default"] and words_of(s, which, "default") or was
+      end
+      shown = now
+      setups[i - 1].header, setups[i - 1].footer = now.header, now.footer
+    end
+
+    if s.first and (s.refs["header:first"] or s.refs["footer:first"]) then
+      ctx.counts.sections = (ctx.counts.sections or 0) + 1
+    end
+  end
+
+  local body = to_body(ctx, blocks, setups)
 
   header.on, header.from_top_mm = true, mm_of_twips(sect.header) or 12.5
   footer.on, footer.from_bottom_mm = true, mm_of_twips(sect.footer) or 12.5
@@ -1670,12 +1734,10 @@ function docxread.read(pkg)
 
   local doc = {
     format = writedoc.FORMAT, version = writedoc.VERSION,
-    paper = paper,
-    margins_mm = { top = mm_of_twips(sect.top) or 25, bottom = mm_of_twips(sect.bottom) or 25,
-                   left = mm_of_twips(sect.left) or 25, right = mm_of_twips(sect.right) or 25 },
+    paper = setup.paper, margins_mm = setup.margins_mm, columns = setup.columns,
     header = header, footer = footer,
-    first = { on = sect.first or false, header = words_of("header", "first"),
-              footer = words_of("footer", "first") },
+    first = { on = sect.first or false, header = words_of(sect, "header", "first"),
+              footer = words_of(sect, "footer", "first") },
     facing = settings.facing or false, hyphenation = settings.hyphenation or false,
     ligatures = true, language = language,
     styles = styles, char_styles = chars, body = body, comments = ctx.comments,

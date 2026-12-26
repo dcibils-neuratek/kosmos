@@ -76,9 +76,21 @@ function pagedesk.new(o)
     return i - 1
   end
 
+  -- How wide the widest page is drawn, kept for as long as the pages are.
+  local widest, widest_of, widest_zoom = 0, nil, nil
+
+  local function widest_page(self, list)
+    if widest_of ~= list or widest_zoom ~= self.zoom then
+      widest, widest_of, widest_zoom = 0, list, self.zoom
+      for _, page in ipairs(list) do widest = math.max(widest, (self:page_px(page))) end
+    end
+
+    return widest
+  end
+
   function desk:content_width()
     local list, facing = pages()
-    local w = self:page_px(list[1])
+    local w = widest_page(self, list)
     return facing and (2 * w + SPREAD_GAP) or w
   end
 
@@ -108,10 +120,12 @@ function pagedesk.new(o)
 
     -- What is wider than the desk scrolls across; what is narrower is centred.
     local left = (cw + 2 * GAP > dw) and (dx + GAP - self.across) or (dx + (dw - cw) // 2)
-    local x = left
+    local wide = widest_page(self, list)
+    local x = left + (wide - w) // 2
 
+    -- A spread's two pages meet at its middle.
     if facing then
-      x = (i % 2 == 0) and left or (left + w + SPREAD_GAP)
+      x = (i % 2 == 0) and left + wide - w or left + wide + SPREAD_GAP
     end
 
     return x, dy + y - self.top
@@ -119,10 +133,14 @@ function pagedesk.new(o)
 
   -- How tall all the pages are, with the gaps round them.
   function desk:height()
-    local list = pages()
+    local list, facing = pages()
     local _, dy = area()
     local _, y = self:page_at(#list)
     local _, h = self:page_px(list[#list])
+    local beside = facing and #list % 2 == 1 and list[#list - 1]
+
+    if beside then h = math.max(h, (select(2, self:page_px(beside)))) end
+
     return y + self.top - dy + h + GAP
   end
 

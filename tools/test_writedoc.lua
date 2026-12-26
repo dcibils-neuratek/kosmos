@@ -754,6 +754,33 @@ do
   check(same(writedoc.check(doc), doc), "a document with links checked twice is not itself")
 end
 
+-- Sections (R4): what a paragraph says of the pages it begins, held to what a
+-- page can be, and what each section shows.
+do
+  local wide = { paper = { name = "A4", landscape = true }, columns = { count = 9, gap_mm = 500 }, header = { left = "L" } }
+  local doc = assert(writedoc.check{ format = "kosmos-write", version = 1, columns = { count = 2 }, body = {
+    { runs = { { text = "One" } }, section = wide }, { runs = { { text = "Two" } }, section = wide },
+    { runs = { { text = "Three" } }, section = { paper = { name = "A4" }, new_page = false, columns = "two" } },
+    { runs = { { text = "Four" } }, section = { new_page = false } }, { runs = { { text = "Five" } }, section = 7 } } })
+
+  check(doc.body[1].section == nil, "the first paragraph begins no section")
+  check(doc.columns.count == 2 and doc.columns.gap_mm == 8, "the document's own columns")
+
+  local two = doc.body[2].section
+  check(two.columns.count == 3 and two.columns.gap_mm == 50 and two.paper.width_mm == 210, "columns held to a page")
+  local narrow = writedoc.section{ paper = { width_mm = 60, height_mm = 80 }, columns = { count = 3, gap_mm = 10 } }
+  check(narrow.columns.count == 1, "no columns too narrow to read")
+
+  local all = writedoc.sections(doc)
+  check(#all == 4 and all[2].para == 2 and all[4].para == 4, "the sections are counted: " .. #all)
+  check(all[2].own and all[2].header.left == "L" and all[3].header.left == "L" and not all[3].own,
+        "a header goes on to the next section")
+  check(all[3].new_page and not all[4].new_page, "another paper begins a page whatever it says")
+  check(writedoc.section_at(doc, 1) == 1 and writedoc.section_at(doc, 3) == 3 and writedoc.section_at(doc, 5) == 4,
+        "the section a paragraph is in")
+  check(same(writedoc.check(doc), doc), "a document with sections checked twice is not itself")
+end
+
 if fails > 0 then
   print(("writedoc: %d of %d checks failed"):format(fails, checks + fails))
   os.exit(1)

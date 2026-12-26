@@ -432,5 +432,44 @@ do
   check(richtext.plain(again) == "a" .. N and #again.runs == 2, "a file's stray character is dropped")
 end
 
+-- A section's first paragraph (R4): broken in two, joined and deleted.
+do
+  local mark = writedoc.section{ columns = { count = 2 } }
+  local function three(section)
+    return { { style = "Body", runs = { { text = "one" } } }, { style = "Body", runs = { { text = "two" } }, section = section },
+             { style = "Body", runs = { { text = "three" } } } }
+  end
+
+  local cut = richtext.split(three(mark), { para = 2, at = 2 }, {})
+  check(cut[2].section == mark and cut[3].section == nil, "Return leaves the section with the first half")
+
+  local broken = three()
+  broken[2].page_break_before = true
+  cut = richtext.split(broken, { para = 2, at = 2 }, {})
+  check(cut[2].page_break_before and not cut[3].page_break_before, "and a page break")
+
+  local s = editor(three(mark))
+  s.ed.caret = { para = 2, at = 1 }
+  s.ed:delete(false)
+  check(#s.doc.body == 3 and not s.doc.body[2].section and richtext.plain(s.doc.body[2]) == "two",
+        "Backspace takes the break and no text")
+  s.ed:delete(false)
+  check(#s.doc.body == 2 and richtext.plain(s.doc.body[1]) == "onetwo", "and the next one joins the paragraphs")
+
+  local gone = richtext.delete(three(mark), { para = 1, at = 2 }, { para = 2, at = 2 })
+  check(#gone == 2 and not gone[1].section and richtext.plain(gone[1]) == "owo", "a range over the break takes it")
+  gone = richtext.delete(three(mark), { para = 2, at = 2 }, { para = 3, at = 2 })
+  check(gone[2].section == mark, "a range inside the section leaves it")
+
+  local pictured = three(mark)
+  pictured[2] = { style = "Body", runs = {}, shape = { kind = "oval", width_mm = 9, height_mm = 9 }, section = mark }
+  s = editor(pictured)
+  s.ed:remove(2, { para = 1, at = 1 })
+  check(#s.doc.body == 2 and s.doc.body[2].section == mark, "a shape taken out leaves its section to the next")
+
+  local styled = richtext.restyle(three(mark), { para = 2, at = 1 }, { para = 2, at = 2 }, "Body", { Body = { name = "Body" } })
+  check(styled[2].section == mark, "a style leaves the section")
+end
+
 print(("textedit: %d checks, %d failed"):format(checks, fails))
 os.exit(fails == 0 and 0 or 1)

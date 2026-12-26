@@ -543,6 +543,18 @@ it.
   They go to Word and come back; an endnote from Word is made a footnote, and
   the opening says so. A note is one paragraph, in one look, 4000 bytes at
   most.
+  *Sections and columns were built the same day (0.12.426)*. A section is a
+  field on the paragraph that begins it: its paper, its margins, its columns
+  (up to three, all the same width, and the room between them), whether it
+  begins a page, and a header and footer of its own if it has them. The
+  document's own settings are the first section's. Section Break is behind the
+  three dots; the Document panel then shows the caret's section beside the
+  whole document, and Backspace at a section's start joins it to the one
+  before. Another paper or other margins always begin a page. The columns of a
+  section that ends on a page are made as level as they can be. Text in columns
+  begins on a new page when the page already has footnotes. A later section has
+  no different first page of its own, and one in Word is made like the rest.
+
 - **new - Footnotes**, numbered, set at the foot of their page above the
   footer, with the page's text shortened to make room. This is the one
   item in this document that changes how `pageset` fills a page, and it is

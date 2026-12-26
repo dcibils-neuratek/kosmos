@@ -9,7 +9,8 @@
 --   richhtml.text(body, { by_name = })
 --
 -- Each returns the text and how many pictures and shapes had nowhere to go.
--- `by_name` is the document's styles (`writedoc.by_name`).
+-- `by_name` is the document's styles (`writedoc.by_name`), and `columns` its
+-- first section's columns, which only a web page keeps.
 --
 -- In Markdown, bold, italic, code and links are kept, and a run's face,
 -- size, colour, underline and strike are not: there is nothing to write
@@ -162,7 +163,7 @@ function richhtml.html(body, opts)
   noted = {}
 
   local info = numbers_of(body, opts.by_name or {})
-  local out, left, open = {}, 0, nil
+  local out, left, open, columned = {}, 0, nil, false
 
   -- Headings have names to go to when something lists them.
   local listing = false
@@ -172,7 +173,21 @@ function richhtml.html(body, opts)
     local list = not (p.table or p.picture or p.shape) and info[i].list or "none"
     local kind = list == "bullet" and "ul" or list == "number" and "ol" or nil
 
-    if open and open ~= kind then out[#out + 1] = "</" .. open .. ">\n" end
+    if open and (open ~= kind or p.section) then
+      out[#out + 1], open = "</" .. open .. ">\n", nil
+    end
+
+    -- A section in columns is in a part of its own.
+    if i == 1 or p.section then
+      local c = i == 1 and opts.columns or p.section and p.section.columns
+
+      if columned then out[#out + 1] = "</div>\n" end
+      columned = c and c.count > 1
+      if columned then
+        out[#out + 1] = ('<div style="columns:%d;column-gap:%gmm">\n'):format(c.count, c.gap_mm)
+      end
+    end
+
     if kind and open ~= kind then out[#out + 1] = "<" .. kind .. ">\n" end
     open = kind
 
@@ -211,6 +226,7 @@ function richhtml.html(body, opts)
   end
 
   if open then out[#out + 1] = "</" .. open .. ">\n" end
+  if columned then out[#out + 1] = "</div>\n" end
 
   -- The footnotes last, each with the way back to its number.
   if #noted > 0 then
@@ -227,7 +243,8 @@ function richhtml.html(body, opts)
 end
 
 function richhtml.page(doc, opts)
-  local body, left = richhtml.html(doc.body, { by_name = writedoc.by_name(doc), pictures = opts.pictures })
+  local body, left = richhtml.html(doc.body, { by_name = writedoc.by_name(doc), pictures = opts.pictures,
+                                                      columns = doc.columns })
   local css = { "body{max-width:42em;margin:3em auto;padding:0 1em}",
                 "table{border-collapse:collapse;margin:0 0 8pt}",
                 "td,th{border:1px solid #c5ccd6;padding:4pt 6pt;vertical-align:top}",

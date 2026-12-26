@@ -343,6 +343,8 @@ local asking = {
   note = {},
   style = { book = use("/Kosmos/Libraries/stylebook.lua") },
   margin = { words = use("/Kosmos/Libraries/headfoot.lua") },
+  section = { view = 1, papers = { { name = "A4", label = "A4, 210 by 297 mm" },
+                                   { name = "Letter", label = "Letter, 8.5 by 11 in" } } },
 }
 
 -- What a header's fields say here: today's date, and the document's name
@@ -1001,40 +1003,77 @@ local function say_where()
                                             or here.table.chart and ":chart" or ":table")) or "")
   local key = panel == "text" and ("text:" .. part .. kind)
               or tostring(panel) .. (asking.margin.now and ":" .. asking.margin.now.which or "")
+                 .. (panel == "document" and asking.section.key() or "")
 
   ins:say_where(key)
 end
 
-local PAPERS = {
-  { name = "A4", label = "A4, 210 by 297 mm" },
-  { name = "Letter", label = "Letter, 8.5 by 11 in" },
-}
+-- A stepper with its words at the left, as the Layout part has them. Where
+-- the next control goes.
+function asking.section.row(s, x0, w0, y, key, words, text, step)
+  local st = { x = x0 + 120, y = y, w = w0 - 120, text = text }
 
---
--- **The Document panel** (`docs/write.html`): the paper and which way it
--- lies, a header and a footer and how far each is from the edge, the
--- header's words, the four margins, and page numbers.
---
-local function draw_document(s, x0, w0, y)
-  local paper = doc.paper
+  s:text(x0, y + (30 - gfx.height()) // 2, words, theme.text_dim, nil, "ui")
+  pk.stepper(s, st)
+  ins:control(key, st, function(cx, cy)
+    local d = pk.step_at(st, cx, cy)
+    if d and d ~= 0 then step(d) end
+  end)
+
+  return y + st.h + 8
+end
+
+-- The header's words and the footer's in `from`, pressed to change them.
+function asking.section.words(s, x0, w0, y, from, own)
+  for _, which in ipairs({ "header", "footer" }) do
+    local field = { x = x0, y = y, w = w0, h = 30 }
+    local words = asking.margin.words.summary(from[which])
+
+    pk.field(s, field, false)
+    s:text(field.x + 10, field.y + (30 - gfx.height()) // 2,
+           ui.fitted(words or (which == "header" and "No header" or "No footer"), field.w - 20, "ui"),
+           words and theme.text or theme.text_dim, nil, "ui")
+    ins:control(which .. "_text", field, function() asking.margin.begin(which, false, own) end)
+
+    y = y + 38
+  end
+
+  return y
+end
+
+-- **A section's part of the panel**: where it begins, its paper, its columns
+-- and its margins, and a later section's own header and footer.
+function asking.section.draw(s, x0, w0, y, i, section)
+  local paper = section.paper
+
+  if i > 1 then
+    pk.label(s, x0, y, "Begins")
+
+    local begins = { x = x0, y = y + 18, w = w0, chosen = section.new_page and 1 or 2,
+                     items = { { text = "On a new page" }, { text = "Same page" } } }
+    pk.segments(s, begins)
+    ins:control("section_begins", begins, function(cx, cy)
+      local k = pk.segment_at(begins, cx, cy)
+      if k then asking.section.begins(k == 1) end
+    end)
+
+    y = begins.y + begins.h + 16
+  end
 
   pk.label(s, x0, y, "Paper")
   y = y + 18
 
-  local label = paper.name
-  for _, pp in ipairs(PAPERS) do if pp.name == paper.name then label = pp.label end end
+  local labels, chosen = {}, nil
+  for k, pp in ipairs(asking.section.papers) do
+    labels[k] = pp.label
+    if pp.name == paper.name then chosen = k end
+  end
 
-  local pc = { x = x0, y = y, w = w0, text = label }
+  local pc = { x = x0, y = y, w = w0, text = chosen and labels[chosen] or paper.name }
   pk.chooser(s, pc)
   ins:control("paper", pc, function()
-    local labels, chosen = {}, nil
-    for i, pp in ipairs(PAPERS) do
-      labels[i] = pp.label
-      if pp.name == paper.name then chosen = i end
-    end
-    ins:open_menu("paper", pc.x, pc.y + pc.h + 4, pc.w, labels, chosen, function(i)
-      local name_ = PAPERS[i].name
-      doc_edit("paper", { paper = { name = name_, landscape = paper.landscape } })
+    ins:open_menu("paper", pc.x, pc.y + pc.h + 4, pc.w, labels, chosen, function(k)
+      asking.section.set("paper", { paper = { name = asking.section.papers[k].name, landscape = paper.landscape } })
     end)
   end)
 
@@ -1045,14 +1084,93 @@ local function draw_document(s, x0, w0, y)
                  chosen = paper.landscape and 2 or 1 }
   pk.segments(s, turn)
   ins:control("turn", turn, function(cx, cy)
-    local i = pk.segment_at(turn, cx, cy)
-    if i then
-      doc_edit("paper", { paper = { name = paper.name, width_mm = paper.width_mm,
-                                    height_mm = paper.height_mm, landscape = i == 2 } })
+    local k = pk.segment_at(turn, cx, cy)
+    if k then
+      asking.section.set("paper", { paper = { name = paper.name, width_mm = paper.width_mm,
+                                              height_mm = paper.height_mm, landscape = k == 2 } })
     end
   end)
 
-  y = y + turn.h + 16
+  y = y + turn.h + 12
+
+  -- The columns, and the room between them when there are any.
+  local c = section.columns
+  local cols = { x = x0 + 120, y = y, w = w0 - 120, chosen = c.count,
+                 items = { { text = "1" }, { text = "2" }, { text = "3" } } }
+
+  pk.segments(s, cols)
+  s:text(x0, y + (cols.h - gfx.height()) // 2, "Columns", theme.text_dim, nil, "ui")
+  ins:control("columns", cols, function(cx, cy)
+    local k = pk.segment_at(cols, cx, cy)
+    if k then asking.section.set("columns", { columns = { count = k, gap_mm = c.gap_mm } }) end
+  end)
+
+  y = y + cols.h + 8
+
+  if c.count > 1 then
+    y = asking.section.row(s, x0, w0, y, "column_gap", "Between them", ("%g mm"):format(c.gap_mm), function(d)
+      asking.section.set("columns", { columns = { count = c.count, gap_mm = c.gap_mm + d } })
+    end)
+  end
+
+  pk.label(s, x0, y + 4, "Margins")
+  y = y + 22
+
+  local m = section.margins_mm
+
+  for _, side in ipairs({ { "top", "Top" }, { "bottom", "Bottom" },
+                          { "left", "Left" }, { "right", "Right" } }) do
+    y = asking.section.row(s, x0, w0, y, "margin_" .. side[1], side[2], ("%g mm"):format(m[side[1]]), function(d)
+      local next_m = { top = m.top, bottom = m.bottom, left = m.left, right = m.right }
+      next_m[side[1]] = math.max(0, m[side[1]] + d)
+      asking.section.set("margins", { margins_mm = next_m })
+    end)
+  end
+
+  if i > 1 then
+    local own = { x = x0, y = y + 4, text = "Its own header and footer", on = section.own }
+    pk.check(s, own)
+    ins:control("section_words", own, function()
+      asking.section.set("header", section.own and { header = false, footer = false }
+                                   or { header = section.header, footer = section.footer })
+    end)
+
+    y = y + 34
+    if section.own then y = asking.section.words(s, x0, w0, y, section, i) end
+
+    local join = { x = x0, y = y + 8, text = "Join to the section before" }
+    pk.button(s, join)
+    ins:control("section_join", join, function() ed:join_section(section.para) end)
+  end
+
+  return y + 4
+end
+
+--
+-- **The Document panel** (`docs/write.html`): the paper and which way it
+-- lies, the columns and the margins; then the header and the footer, how
+-- far each is from the edge and what they say, and the page's switches.
+-- With more than one section, the caret's and the whole document apart.
+--
+local function draw_document(s, x0, w0, y)
+  local i, sections = asking.section.now()
+
+  if #sections > 1 then
+    local which = { x = x0, y = y, w = w0, chosen = asking.section.view,
+                    items = { { text = ("Section %d of %d"):format(i, #sections) }, { text = "Whole document" } } }
+    pk.segments(s, which)
+    ins:control("section_view", which, function(cx, cy)
+      asking.section.view = pk.segment_at(which, cx, cy) or asking.section.view
+      frame()
+    end)
+
+    y = y + which.h + 16
+  end
+
+  if #sections == 1 or asking.section.view == 1 then
+    y = asking.section.draw(s, x0, w0, y, i, sections[i])
+    if #sections > 1 then return end
+  end
 
   local hd = { x = x0, y = y, text = "Header", on = doc.header.on }
   pk.check(s, hd)
@@ -1068,43 +1186,16 @@ local function draw_document(s, x0, w0, y)
 
   y = y + 30
 
-  -- A stepper with its words at the left, as the Layout part has them.
-  local function row(key, words, text, step)
-    s:text(x0, y + (30 - gfx.height()) // 2, words, theme.text_dim, nil, "ui")
-
-    local st = { x = x0 + 120, y = y, w = w0 - 120, text = text }
-    pk.stepper(s, st)
-    ins:control(key, st, function(cx, cy)
-      local d = pk.step_at(st, cx, cy)
-      if d and d ~= 0 then step(d) end
-    end)
-
-    y = y + st.h + 8
-  end
-
-  row("from_top", "Header margin", ("%g mm"):format(doc.header.from_top_mm), function(d)
+  y = asking.section.row(s, x0, w0, y, "from_top", "Header margin", ("%g mm"):format(doc.header.from_top_mm), function(d)
     asking.margin.set("header", { from_top_mm = math.max(0, doc.header.from_top_mm + d) })
   end)
-  row("from_bottom", "Footer margin", ("%g mm"):format(doc.footer.from_bottom_mm), function(d)
+  y = asking.section.row(s, x0, w0, y, "from_bottom", "Footer margin", ("%g mm"):format(doc.footer.from_bottom_mm), function(d)
     asking.margin.set("footer", { from_bottom_mm = math.max(0, doc.footer.from_bottom_mm + d) })
   end)
 
-  -- The header's words and the footer's, pressed to change them.
   pk.label(s, x0, y, "Header and footer")
   y = y + 18
-
-  for _, which in ipairs({ "header", "footer" }) do
-    local field = { x = x0, y = y, w = w0, h = 30 }
-    local words = asking.margin.words.summary(doc[which])
-
-    pk.field(s, field, false)
-    s:text(field.x + 10, field.y + (30 - gfx.height()) // 2,
-           ui.fitted(words or (which == "header" and "No header" or "No footer"), field.w - 20, "ui"),
-           words and theme.text or theme.text_dim, nil, "ui")
-    ins:control(which .. "_text", field, function() asking.margin.begin(which) end)
-
-    y = y + 38
-  end
+  y = asking.section.words(s, x0, w0, y, doc)
 
   local own = { x = x0, y = y, text = "Different first page", on = doc.first.on }
   pk.check(s, own)
@@ -1113,21 +1204,7 @@ local function draw_document(s, x0, w0, y)
                                   footer = doc.first.footer } })
   end)
 
-  y = y + 32
-
-  pk.label(s, x0, y, "Margins")
-  y = y + 18
-
-  local m = doc.margins_mm
-
-  for _, side in ipairs({ { "top", "Top" }, { "bottom", "Bottom" },
-                          { "left", "Left" }, { "right", "Right" } }) do
-    row("margin_" .. side[1], side[2], ("%g mm"):format(m[side[1]]), function(d)
-      local next_m = { top = m.top, bottom = m.bottom, left = m.left, right = m.right }
-      next_m[side[1]] = math.max(0, m[side[1]] + d)
-      doc_edit("margins", { margins_mm = next_m })
-    end)
-  end
+  y = y + 28
 
   local lig = { x = x0, y = y + 4, text = "Ligatures", on = doc.ligatures }
   pk.check(s, lig)
@@ -1503,7 +1580,7 @@ local touched
 -- What an undo puts back besides the body and the caret: the document's
 -- settings, each a table no edit changes in place.
 local function settings()
-  return { styles = doc.styles, char_styles = doc.char_styles, paper = doc.paper, comments = doc.comments,
+  return { styles = doc.styles, char_styles = doc.char_styles, paper = doc.paper, columns = doc.columns, comments = doc.comments,
            margins_mm = doc.margins_mm, header = doc.header, footer = doc.footer, first = doc.first,
            facing = doc.facing, hyphenation = doc.hyphenation,
            ligatures = doc.ligatures, language = doc.language }
@@ -1516,7 +1593,7 @@ local function put_back(entry)
   end
 
   doc.comments = entry.comments
-  doc.paper, doc.margins_mm = entry.paper, entry.margins_mm
+  doc.paper, doc.margins_mm, doc.columns = entry.paper, entry.margins_mm, entry.columns
   doc.header, doc.footer, doc.first = entry.header, entry.footer, entry.first
   doc.facing, doc.hyphenation = entry.facing, entry.hyphenation
   doc.ligatures, doc.language = entry.ligatures, entry.language
@@ -1645,7 +1722,8 @@ function doc_edit(kind, fields)
 
   if not checked then return end
 
-  doc.paper, doc.margins_mm = checked.paper, checked.margins_mm
+  doc.paper, doc.margins_mm, doc.columns = checked.paper, checked.margins_mm, checked.columns
+  doc.body = fields.body or doc.body
   doc.header, doc.footer, doc.first = checked.header, checked.footer, checked.first
   doc.facing, doc.hyphenation = checked.facing, checked.hyphenation
   doc.ligatures, doc.language = checked.ligatures, checked.language
@@ -2357,8 +2435,8 @@ local function insert_picture(file)
   local pname = ("pictures/%d.%s"):format(n, ext)
   local pw, ph = surface:size()
   local w_mm = pw * 25.4 / 96
-  local page_w = writedoc.page_mm(doc)
-  local column = page_w - doc.margins_mm.left - doc.margins_mm.right
+  local i, sections = asking.section.now()
+  local column = writedoc.column_mm(sections[i])
 
   if w_mm > column then w_mm = column end
 
@@ -2653,6 +2731,91 @@ function asking.link.open(address)
   end
 end
 
+-- The number of the section the caret is in, and all of them.
+function asking.section.now()
+  return writedoc.section_at(doc, ed.caret.para)
+end
+
+-- What the panel's controls stand by, so the log says where they are again.
+function asking.section.key()
+  local i, all = asking.section.now()
+  return ("%d:%d:%d:%d:%s"):format(asking.section.view, i, #all, all[i].columns.count, tostring(all[i].own))
+end
+
+-- Section `i`, the caret's without one, with `fields` changed: the
+-- document's own setup, or what a later one's first paragraph holds.
+function asking.section.set(kind, fields, i)
+  local at, all = asking.section.now()
+  i = i or at
+
+  if i == 1 then
+    doc_edit(kind, fields)
+  else
+    local n, raw, p, body = all[i].para, {}, {}, {}
+
+    for k, v in pairs(doc.body[n].section) do raw[k] = v end
+    for k, v in pairs(fields) do raw[k] = v end
+    for k, v in pairs(doc.body[n]) do p[k] = v end
+    for k, q in ipairs(doc.body) do body[k] = q end
+
+    p.section, body[n] = writedoc.section(raw), p
+    doc_edit(kind, { body = body })
+  end
+
+  -- The text may have gone to another page.
+  follow()
+  frame()
+  asking.section.say(i)
+end
+
+function asking.section.say(i)
+  local all = writedoc.sections(doc)
+  local c = all[i].columns
+
+  print(("writer: section %d of %d, %d column%s, %d page%s"):format(i, #all, c.count, c.count == 1 and "" or "s",
+                                                                  #set.pages, #set.pages == 1 and "" or "s"))
+end
+
+function asking.section.begins(new_page)
+  asking.section.set("section", { new_page = new_page })
+
+  local i, all = asking.section.now()
+
+  if not new_page and all[i].new_page then
+    said = "Another paper or other margins begin a new page"
+    frame()
+  end
+end
+
+-- **Section Break**: what is after the caret a section of its own, on a new
+-- page and set as this one is, until the panel says otherwise.
+function asking.section.insert()
+  local i, all = asking.section.now()
+  local caret = ed.caret
+  local p = doc.body[caret.para]
+  local body, place = {}, { para = caret.para, at = 1 }
+
+  for k, q in ipairs(doc.body) do body[k] = q end
+
+  if richtext.block(p) then
+    place.para = caret.para + 1
+    table.insert(body, place.para, { style = writedoc.BODY, runs = {} })
+  elseif caret.at > 1 or caret.para == 1 or p.section then
+    body, place = richtext.split(doc.body, caret, by_name)
+  end
+
+  local first = {}
+  for k, v in pairs(body[place.para]) do first[k] = v end
+
+  first.section = writedoc.section(all[i])
+  first.section.new_page, first.section.header, first.section.footer = true, nil, nil
+  body[place.para] = first
+
+  panel, asking.section.view, asking.margin.now = "document", 1, nil
+  ed:edited(body, place, "section")
+  asking.section.say(i + 1)
+end
+
 -- `which`, "header" or "footer", with `fields` changed.
 function asking.margin.set(which, fields, kind)
   local t = {}
@@ -2663,10 +2826,10 @@ function asking.margin.set(which, fields, kind)
 end
 
 -- The header or the footer opened to be typed: a field for each place, on
--- the first page's own words when `first`.
-function asking.margin.begin(which, first)
-  local words = first and doc.first[which] or doc[which]
-  local now = { which = which, first = first or false, edits = {}, at = "middle" }
+-- the first page's own words when `first`, or on section `own`'s.
+function asking.margin.begin(which, first, own)
+  local words = own and writedoc.sections(doc)[own][which] or first and doc.first[which] or doc[which]
+  local now = { which = which, first = first or false, section = own, edits = {}, at = "middle" }
 
   for _, slot in ipairs(asking.margin.words.SLOTS) do
     now.edits[slot] = pk.textfield{ text = words[slot] }
@@ -2689,11 +2852,15 @@ function asking.margin.keep()
   local now = asking.margin.now
   local text = now.edits[now.at].text
   local kind = ("header_text %s %s %s"):format(now.which, now.at, now.first and "first" or "")
-  local was = now.first and doc.first[now.which] or doc[now.which]
+  local own = now.section and writedoc.sections(doc)[now.section]
+  local was = own and own[now.which] or now.first and doc.first[now.which] or doc[now.which]
 
   if text == was[now.at] or not utf8.len(text) then return end
 
-  if now.first then
+  if own then
+    asking.section.set(kind .. now.section, { [now.which] = { left = was.left, middle = was.middle, right = was.right,
+                                                              [now.at] = text } }, now.section)
+  elseif now.first then
     local first = { on = doc.first.on, header = doc.first.header, footer = doc.first.footer }
 
     first[now.which] = { left = was.left, middle = was.middle, right = was.right, [now.at] = text }
@@ -2726,7 +2893,7 @@ function asking.margin.draw(s, x0, w0, y)
   s:text(x0, y, now.which == "header" and "Header" or "Footer", theme.text, nil, "title")
   y = y + gfx.height("title") + 14
 
-  if doc.first.on then
+  if doc.first.on and not now.section then
     local pages = { x = x0, y = y, w = w0, items = { { text = "Other pages" }, { text = "First page" } },
                     chosen = now.first and 2 or 1 }
     pk.segments(s, pages)
@@ -3319,6 +3486,7 @@ local function dots_items()
 
     { heading = true, text = "Insert" },
     { text = "Page Break", line = "new", on_choose = act("addpage") },
+    { text = "Section Break", line = "page", on_choose = function() asking.section.insert() end },
     { text = "Footnote", line = "text", on_choose = function() asking.note.insert() end },
     { text = "Table of Contents", line = "outline",
       on_choose = function() asking.contents.insert() end },

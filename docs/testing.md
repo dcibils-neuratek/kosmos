@@ -52845,3 +52845,27 @@ full of footnotes, for time; a note with bold or a link in it, which Word can
 have and Write makes plain.
 
 **The gate**: all 57 suites it ran passed, in 340 s.
+
+## 18.1326 Sections and columns in Write (26 December 2026)
+
+On the host: `test_pageset.lua` sets a landscape section, columns, the caret
+and a press in them, and 150 random documents, each held to the same rules
+(every line inside its column, none over another, none lost). Five deliberate
+breakages of the setter were each caught; the first way of the random check
+missed three of them. `test_docxread.lua` has sections going to Word's file and
+back, `test_writedoc.lua` nine checks more, `test_textedit.lua` eight and
+`test_textdoc.lua` two, for columns in a web page.
+
+**`x86-writesection`** is new: a break put in from the dots, two columns on the
+heading's page, a press in the second column, a landscape page after them,
+Backspace joining and Control-Z undoing, then the PDF's page sizes and words and
+Word's file. The control, `--one`, leaves one column and fails.
+
+**A keystroke in a hundred pages** without sections, on this Mac: 1.96 ms
+before, 2.23 to 2.30 now. 3000 lines set again take 2.57 ms in one column and
+2.71 in two.
+
+Not covered: the file opened in Word itself; a section's own header typed in the
+window; facing pages of different widths, looked at.
+
+**The gate**: all 39 suites it ran passed, in 259 s.

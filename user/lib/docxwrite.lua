@@ -355,12 +355,10 @@ end
 -- cell, and a header row tinted, bold and repeated on each page - Word's
 -- `w:tblHeader`, which is the same rule.
 --
-local function table_xml(p, style, doc, by_name, media)
+local function table_xml(p, style, by_name, media, column_mm)
   local t = p.table
   local layout = richtext.layout(p, style)
-  local page_w = writedoc.page_mm(doc)
-  local room = page_w - doc.margins_mm.left - doc.margins_mm.right
-               - layout.indent_left_mm - layout.indent_right_mm
+  local room = column_mm - layout.indent_left_mm - layout.indent_right_mm
   local box = t.box
   local pad = twips_pt(box and 8 or 4)
 
@@ -542,11 +540,29 @@ end
 local function margin_lines(doc)
   local out = {}
 
+  -- A later section's own, which are there even with no words in them, or
+  -- Word would show the ones before.
+  for i, section in ipairs(writedoc.sections(doc)) do
+    for _, which in ipairs({ "header", "footer" }) do
+      local w = section[which]
+
+      if i > 1 and section.own and doc[which].on then
+        for _, kind in ipairs(mirrored(doc) and { "default", "even" } or { "default" }) do
+          out[#out + 1] = { which = which, kind = kind, section = i,
+                            words = kind == "default" and w
+                                    or { left = w.right, middle = w.middle, right = w.left },
+                            rid = ("rId_%s_%s_%d"):format(which, kind, i),
+                            file = ("%s_%s_%d.xml"):format(which, kind, i) }
+        end
+      end
+    end
+  end
+
   for _, which in ipairs({ "header", "footer" }) do
     local function add(kind, words)
       if not doc[which].on or headfoot.empty(words) then return end
 
-      out[#out + 1] = { which = which, kind = kind, words = words,
+      out[#out + 1] = { which = which, kind = kind, words = words, section = 1,
                         rid = ("rId_%s_%s"):format(which, kind),
                         file = ("%s_%s.xml"):format(which, kind) }
     end
@@ -567,8 +583,8 @@ local INSTR = { page = "PAGE", pages = "NUMPAGES", title = "TITLE",
 -- One of them: a paragraph in Caption, its three places a tab apart, or
 -- where the paragraph stands when there is only one.
 local function margin_xml(doc, l, facts)
-  local w_mm = writedoc.page_mm(doc)
-  local room = twips_mm(w_mm - doc.margins_mm.left - doc.margins_mm.right)
+  local _, text = writedoc.column_mm(writedoc.sections(doc)[l.section])
+  local room = twips_mm(text)
   local used, only = 0, nil
 
   for _, slot in ipairs(headfoot.SLOTS) do
@@ -626,6 +642,30 @@ local function contents_xml(p, doc, column_mm, page_of)
   return table.concat(out)
 end
 
+-- **A section's page setup**: its headers and footers among `lines`, how it
+-- begins, its paper, its margins and its columns.
+local function section_xml(doc, lines, i, section)
+  local w_mm, h_mm = writedoc.page_mm(section)
+  local m, c = section.margins_mm, section.columns
+  local refs = {}
+
+  for _, l in ipairs(lines) do
+    if l.section == i then
+      refs[#refs + 1] = ('<w:%sReference w:type="%s" r:id="%s"/>'):format(l.which, l.kind, l.rid)
+    end
+  end
+
+  return ('<w:sectPr>%s%s<w:pgSz w:w="%d" w:h="%d"%s/>'
+    .. '<w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" '
+    .. 'w:header="%d" w:footer="%d" w:gutter="0"/>%s%s</w:sectPr>'):format(
+    table.concat(refs), i > 1 and not section.new_page and '<w:type w:val="continuous"/>' or "",
+    twips_mm(w_mm), twips_mm(h_mm), section.paper.landscape and ' w:orient="landscape"' or "",
+    twips_mm(m.top), twips_mm(m.right), twips_mm(m.bottom), twips_mm(m.left),
+    twips_mm(doc.header.from_top_mm), twips_mm(doc.footer.from_bottom_mm),
+    ('<w:cols w:num="%d" w:space="%d"/>'):format(c.count, twips_mm(c.gap_mm)),
+    i == 1 and doc.first.on and "<w:titlePg/>" or "")
+end
+
 local function document_xml(doc, media, page_of)
   media = media or {}
   comment_edges = edges_of(doc)
@@ -636,11 +676,20 @@ local function document_xml(doc, media, page_of)
 
   local body = {}
   local charts = 0
-  local page_w = writedoc.page_mm(doc)
-  local column_mm = page_w - doc.margins_mm.left - doc.margins_mm.right
+  local lines, sections, now = margin_lines(doc), writedoc.sections(doc), 1
+  local column_mm = writedoc.column_mm(sections[1])
 
   for i, p in ipairs(doc.body) do
     local style = by_name[p.style] or doc.styles[1]
+    local words = false
+
+    if sections[now + 1] and sections[now + 1].para == i then
+      now = now + 1
+      column_mm = writedoc.column_mm(sections[now])
+    end
+
+    -- The last of its section carries the section's setup.
+    local ends = sections[now + 1] and sections[now + 1].para == i + 1
 
     if p.table and p.table.chart then
       charts = charts + 1
@@ -648,40 +697,34 @@ local function document_xml(doc, media, page_of)
     elseif p.contents then
       body[#body + 1] = contents_xml(p, doc, column_mm, page_of)
     elseif p.table then
-      body[#body + 1] = table_xml(p, style, doc, by_name, media)
+      body[#body + 1] = table_xml(p, style, by_name, media, column_mm)
 
       -- Word joins two tables that touch, and ends a body on a paragraph:
       -- an empty one after a table that has no paragraph after it.
       local after = doc.body[i + 1]
-      if not after or (after.table and not after.table.chart) then body[#body + 1] = "<w:p/>" end
+      if not ends and (not after or after.table and not after.table.chart) then body[#body + 1] = "<w:p/>" end
     else
       -- A drawing's id is the document's to keep unique: a shape's above
       -- every picture's.
       body[#body + 1] = paragraph_xml(p, style, media, nil, 1000 + i)
+      words = true
+    end
+
+    if ends then
+      local setup = section_xml(doc, lines, now, sections[now])
+
+      if words then
+        body[#body] = body[#body]:gsub("</w:pPr>", function() return setup .. "</w:pPr>" end, 1)
+      else
+        body[#body + 1] = "<w:p><w:pPr>" .. setup .. "</w:pPr></w:p>"
+      end
     end
   end
-
-  local w_mm, h_mm = writedoc.page_mm(doc)
-  local m = doc.margins_mm
-  local refs = {}
-
-  for _, l in ipairs(margin_lines(doc)) do
-    refs[#refs + 1] = ('<w:%sReference w:type="%s" r:id="%s"/>'):format(l.which, l.kind, l.rid)
-  end
-
-  local sect = ('<w:sectPr>%s<w:pgSz w:w="%d" w:h="%d"%s/>'
-    .. '<w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" '
-    .. 'w:header="%d" w:footer="%d" w:gutter="0"/>%s</w:sectPr>'):format(
-    table.concat(refs), twips_mm(w_mm), twips_mm(h_mm),
-    doc.paper.landscape and ' w:orient="landscape"' or "",
-    twips_mm(m.top), twips_mm(m.right), twips_mm(m.bottom), twips_mm(m.left),
-    twips_mm(doc.header.from_top_mm), twips_mm(doc.footer.from_bottom_mm),
-    doc.first.on and "<w:titlePg/>" or "")
 
   comment_edges = nil
 
   return HEAD .. "<w:document " .. W .. "><w:body>" .. table.concat(body)
-         .. sect .. "</w:body></w:document>"
+         .. section_xml(doc, lines, #sections, sections[#sections]) .. "</w:body></w:document>"
 end
 
 --

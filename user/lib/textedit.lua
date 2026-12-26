@@ -512,12 +512,34 @@ function textedit.new(o)
     return body, place
   end
 
-  -- The block paragraph `n` - a picture, a shape, a chart - taken out.
+  -- The block paragraph `n` - a picture, a shape, a chart - taken out. The
+  -- section it began begins at the next one.
   function ed:remove(n, place)
     local out = {}
     for i, p in ipairs(doc.body) do out[i] = p end
     table.remove(out, n)
+
+    local gone, after = doc.body[n], out[n]
+
+    if gone.section and after and not after.section then
+      out[n] = {}
+      for k, v in pairs(after) do out[n][k] = v end
+      out[n].section = gone.section
+    end
+
     self:edited(out, place, "delete")
+  end
+
+  -- The section paragraph `n` begins, joined to the one before it.
+  function ed:join_section(n)
+    local out = {}
+    for i, p in ipairs(doc.body) do out[i] = p end
+
+    out[n] = {}
+    for k, v in pairs(doc.body[n]) do out[n][k] = v end
+    out[n].section = nil
+
+    self:edited(out, self.caret, "section")
   end
 
   function ed:type(text)
@@ -547,6 +569,12 @@ function textedit.new(o)
     end
 
     local here = doc.body[caret.para]
+
+    -- Backspace at a section's start takes the break out and no text.
+    if not forward and here.section and caret.para > 1 and caret.at == 1 and not caret.row then
+      self:join_section(caret.para)
+      return
+    end
 
     if richtext.solid(here) and not caret.row then
       self:remove(caret.para, { para = math.max(1, caret.para - (forward and 0 or 1)), at = 1 })

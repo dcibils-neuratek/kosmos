@@ -56,11 +56,12 @@ end
 
 -- What page `number` shows in its `which`, "header" or "footer": the first
 -- page's own when it has them, and on facing pages a left-hand page's left
--- and right changed over. Nil when it shows nothing.
-function headfoot.on_page(doc, which, number)
+-- and right changed over. `words` are its section's, the document's without
+-- them. Nil when it shows nothing.
+function headfoot.on_page(doc, which, number, words)
   if not doc[which].on then return nil end
 
-  local words = doc[which]
+  words = words or doc[which]
 
   if number == 1 and doc.first and doc.first.on then words = doc.first[which] end
   if headfoot.empty(words) then return nil end
