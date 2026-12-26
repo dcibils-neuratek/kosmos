@@ -752,6 +752,9 @@ static int l_exit(lua_State *L)
 static void budget_spent(lua_State *L, lua_Debug *ar)
 {
     (void)ar;
+    /* From here every instruction is one too many, so a pcall in the
+       script cannot carry on past this. */
+    lua_sethook(L, budget_spent, LUA_MASKCOUNT, 1);
     luaL_error(L, "it ran too long, and was stopped");
 }
 

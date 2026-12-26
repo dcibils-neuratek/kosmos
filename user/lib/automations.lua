@@ -122,6 +122,9 @@ function automations.check(a)
     return nil, a.name .. ": a folder trigger needs the folder"
   end
 
+  -- One written as Lua (`autoscript.lua`) has its text and no steps.
+  if a.script ~= nil and type(a.script) ~= "string" then return nil, a.name .. ": its script is not text" end
+
   -- No steps yet is a draft the window keeps; a run of it says so.
   if type(a.steps) ~= "table" then return nil, a.name .. ": it has no list of steps" end
 
@@ -253,6 +256,9 @@ function automations.said(step)
   if v == "copy" then return ("Copy %s to %s"):format(step.from, step.to) end
   if v == "move" then return ("Move %s to %s"):format(step.from, step.to) end
   if v == "notify" then return "Notify: " .. tostring(step.title) end
+  if v == "key" then return ("Press the keys %s in %s"):format(tostring(step.key), step.app) end
+  if v == "click" then return ("Click in %s"):format(step.app) end
+  if v == "close" then return ("Close %s"):format(step.app) end
   if v == "wait" then return ("Wait %s s"):format(tostring(step.seconds)) end
   if v == "wait_for" then return "Wait for " .. tostring(step.app) end
   if v == "run" then return "Run " .. tostring(step.program) end
@@ -287,6 +293,8 @@ local function post(network, channel, text)
   if not r.ok then return nil, tostring(r.why or "chatd refused it") end
   return true
 end
+
+automations.post = post
 
 local function app_of(name)
   return auto.app(name) or auto.wait_for(name, auto.PATIENCE)

@@ -1,4 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: name Automations
+-- kosmos: icon automations
 -- kosmos: needs network
 -- autod: the automations in /Home/Automations, each run on its trigger
 -- (`docs/automations.md` A3). Started by the Deskbar at login when there is
@@ -425,7 +427,90 @@ end
 
 local serve
 
--- One automation run, kept, and its failure said once.
+-- What a run did, kept in the history, and its failure said once.
+local function ended(name, k, run)
+  automations.keep(name, run)
+  k.last_run = run
+
+  if run.ok then
+    print(("autod: %s %s in %d ms%s"):format(name, run.stopped and "stopped" or "done", run.ms,
+          run.stopped and (" - " .. run.why) or ""))
+    k.failing = false
+  else
+    print(("autod: %s failed - %s"):format(name, run.why))
+
+    if not k.failing and notify_ok then
+      notify.post{ title = name .. " failed", body = run.why }
+    end
+
+    k.failing = true
+  end
+end
+
+-- **The scripts running** (`docs/automations.md` A6), each a process of its
+-- own, by its id: `{ name, k, found, run, t0 }`. They say what they do here
+-- as they go (`answer`), and other automations run beside them.
+local scripts = {}
+local KEPT_STEPS = 100
+
+local function end_script(id, ok, why, line)
+  local s = scripts[id]
+
+  if not s then return end
+
+  scripts[id] = nil
+  s.run.ok = ok
+  s.run.why = why and (line and ("line %d: %s"):format(line, why) or why) or nil
+  s.run.line = line
+  s.run.ms = (sys.ticks() - s.t0) * 1000 // counter_hz
+  ended(s.name, s.k, s.run)
+end
+
+local function start_script(q, k)
+  for _, s in pairs(scripts) do
+    if s.name == q.name then
+      print(("autod: %s is still running"):format(q.name))
+      return
+    end
+  end
+
+  local now = clock.now()
+  local run_of = { at = now and now.epoch or 0, trigger = q.trigger, ok = false, steps = {} }
+  local ok, why, id = run("/Kosmos/Programs/autoscript.lua", q.name, true)
+
+  if not ok then
+    run_of.why, run_of.ms = "it could not be started: " .. tostring(why), 0
+    ended(q.name, k, run_of)
+    return
+  end
+
+  scripts[id] = { name = q.name, k = k, found = q.found, run = run_of, t0 = sys.ticks() }
+end
+
+-- Scripts whose process ended without a word, and those switched off or
+-- deleted while they ran.
+local function watch_scripts()
+  if next(scripts) == nil then return end
+
+  local alive = {}
+
+  for _, p in ipairs(sys.processes() or {}) do alive[p.id] = not p.exited end
+
+  for id, s in pairs(scripts) do
+    local k = known[s.name]
+
+    if not alive[id] then
+      end_script(id, false, "it ended before it was done")
+    elseif not (k and k.a) or (k.a.on == false and s.run.trigger ~= "by hand") then
+      sys.kill(id)
+      end_script(id, false, "it was turned off while it ran")
+    end
+  end
+
+  while sys.wait(true) do end
+end
+
+-- One automation run.
 local function run_one(q)
   local k = known[q.name]
   local a = k and k.a
@@ -436,6 +521,8 @@ local function run_one(q)
   end
 
   print(("autod: %s runs, %s"):format(q.name, q.trigger))
+
+  if a.script then return start_script(q, k) end
 
   auto.meanwhile = function() serve(false) end
 
@@ -450,22 +537,7 @@ local function run_one(q)
   running = nil
   auto.meanwhile = nil
 
-  automations.keep(q.name, run)
-  k.last_run = run
-
-  if run.ok then
-    print(("autod: %s %s in %d ms%s"):format(q.name, run.stopped and "stopped" or "done", run.ms,
-          run.stopped and (" - " .. run.why) or ""))
-    k.failing = false
-  else
-    print(("autod: %s failed - %s"):format(q.name, run.why))
-
-    if not k.failing and notify_ok then
-      notify.post{ title = q.name .. " failed", body = run.why }
-    end
-
-    k.failing = true
-  end
+  ended(q.name, k, run)
 end
 
 control = sys.endpoint()
@@ -492,9 +564,36 @@ local function answer(req)
     end
 
     table.sort(out, function(x, y) return x.name < y.name end)
-    return { ok = true, automations = out, running = running }
+
+    local now = running
+
+    for _, s in pairs(scripts) do now = now or { name = s.name, step = s.done or 0 } end
+
+    return { ok = true, automations = out, running = now }
   elseif req.type == "reload" then
     reload(false)
+    return { ok = true }
+  elseif req.type == "script_start" or req.type == "script_step" or req.type == "script_done" then
+    -- From a script's own process alone, as the kernel says.
+    local from = sys.sender()
+    local s = from and scripts[from.id]
+
+    if not s then return { ok = false, error = "it is not a script autod started" } end
+
+    if req.type == "script_start" then return { ok = true, found = s.found } end
+
+    if req.type == "script_done" then
+      end_script(from.id, req.ok == true, req.why, math.tointeger(req.line))
+      return { ok = true }
+    end
+
+    local steps = s.run.steps
+
+    if #steps >= KEPT_STEPS then table.remove(steps, 1) end
+    steps[#steps + 1] = { said = tostring(req.said), ok = req.ok == true, why = req.why, ms = req.ms }
+    s.done = (s.done or 0) + 1
+    print(("autod: %s step %d %s - %s%s"):format(s.name, s.done, tostring(req.said), req.ok and "ok" or "failed",
+          req.why and (": " .. tostring(req.why)) or ""))
     return { ok = true }
   end
 
@@ -541,7 +640,10 @@ local looked_at = sys.ticks()
 while true do
   while #queue > 0 do run_one(table.remove(queue, 1)) end
 
-  serve(sleep_ticks())
+  -- A script's process is looked at while there is one, and otherwise
+  -- this sleeps until something is due.
+  serve(next(scripts) and math.min(sleep_ticks(), tick_hz // 4) or sleep_ticks())
+  watch_scripts()
 
   if mail_due then take_mail() end
   if chat_due then take_chat() end

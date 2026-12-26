@@ -21,7 +21,11 @@ any application's are - on a machine with a disk for /Home:
      `{sender} said: {text}` in `{conversation}`, and when ana names dan
      the line comes back - once: a line before it that names nobody, and
      the automation's own answer, which names dan too, fire nothing.
-  6. **Its file opened**, as Tracker opens one: the automation chosen and
+  6. **Script** (A6): Answer's steps shown as the script they are, and
+     copied; made a script after its sheet's question; run, done; a mistake
+     typed is kept, said and not run; and one with a trigger of its own
+     gives the automation that trigger.
+  7. **Its file opened**, as Tracker opens one: the automation chosen and
      run.
 
 Usage: run_automationswin.py IMAGE
@@ -99,6 +103,16 @@ def lua_fields(pairs):
     return "{ " + ", ".join("{ %s, %s }" % (q(k), q(v)) for k, v in pairs) + " }"
 
 
+# The script's text replaced, as one typed it.
+def retyped(text):
+    return ('local a = use("/Kosmos/Libraries/automate.lua").app("Automations")\n'
+            'print("WROTE " .. tostring(a:type("text/Script", [[%s]])))\n' % text)
+
+
+BAD = "return automation {\n  when = auto.by_hand(),\n  run = function( end,\n}\n"
+GOOD = ('return automation {\n  when = auto.every(25),\n\n  run = function()\n'
+        '    auto.notify("Every so often")\n  end,\n}\n')
+
 FILE = ('local a = fs.read("/Home/Automations/" .. (args:gsub(\'"\', "")) .. ".automation")\n'
         'print("FILE " .. tostring(type(a) == "table" and a.on) .. " " ..\n'
         '      tostring(type(a) == "table" and a.when.kind) .. " " ..\n'
@@ -131,6 +145,14 @@ def main():
             time.sleep(0.1)
         return None
 
+    # KOSMOS_SHOTS=DIR keeps a picture of each side, to look at.
+    shots = os.environ.get("KOSMOS_SHOTS")
+
+    def shot(name):
+        if shots:
+            with open(os.path.join(shots, name + ".ppm"), "wb") as f:
+                f.write(guest.screendump())
+
     try:
         guest.wait_for("wm: window Deskbar at ", "the bar")
         guest.wait_for("telnetd: on port ", "telnetd listening")
@@ -143,6 +165,8 @@ def main():
 
         session.put(WRITE.encode(), "/Temporary/write.lua")
         session.put(FILE.encode(), "/Temporary/file.lua")
+        session.put(retyped(BAD).encode(), "/Temporary/bad.lua")
+        session.put(retyped(GOOD).encode(), "/Temporary/good.lua")
         session.put(OPENER.encode(), "/Temporary/opener.lua")
         session.put(CHAT.replace("PORT", str(irc_port)).encode(), "/Temporary/chat.lua")
         session.put(TYPE.replace("FIELDS", lua_fields([
@@ -164,6 +188,12 @@ def main():
                      "button/+ New", "button/Change", "button/Add a step", "button/History"):
             check(re.search("^" + re.escape(want) + r"\s", out, re.M) is not None,
                   "the window did not publish %s: %r" % (want, out[-500:]))
+
+        # Its steps copied as a script, while it is the window in use.
+        mark = len(guest.seen)
+        step('press Automations "menu/more/Copy as Script"')
+        check(line("automations: copied Answer as a script", mark) is not None,
+              "Copy as Script copied nothing: %r" % guest.seen[mark:][-600:])
 
         # ---- 2: Run Now, lit and done ----
         mark = len(guest.seen)
@@ -285,7 +315,39 @@ def main():
         check(fired == ["a mention from ana"],
               "a mention fired other than once (a line naming nobody, its own answer): %r" % fired)
 
-        # ---- 6: its file opened, as Tracker opens it: chosen and run ----
+        # ---- 6: as a script ----
+        step("press Automations row/Answer")
+        out = step("press Automations segment/Script")
+        out = step("read Automations text/Script")
+        check('auto.open("Calculator")' in out and 'found.answer = calculator:read("Result")' in out,
+              "the steps were not shown as a script: %r" % out)
+        shot("automations-as-script")
+        step('press Automations "Edit as Script"')
+        mark = len(guest.seen)
+        out = step('press Automations "button/Edit as Script#2"')
+        check(line("automations: Answer is a script now", mark) is not None, "it was not made a script: %r" % out)
+        mark = len(guest.seen)
+        step('press Automations "Run Now"')
+        ran = line("automations: Answer ran - ", mark, 60)
+        check(ran == "done", "the script did not run done: %r" % ran)
+        time.sleep(1)
+        shot("automations-script")
+
+        said["bad"] = session.run("/Temporary/bad.lua").decode(errors="replace")
+        check("WROTE text/Script" in said["bad"], "the script was not typed: %r" % said["bad"])
+        mark = len(guest.seen)
+        step('press Automations "Run Now"')
+        check(line("automations: kept Answer", mark) is not None, "a script with a mistake was not kept")
+        check(line("automations: run now", mark, 3) is None, "a script with a mistake was run")
+        shot("automations-script-mistake")
+        said["good"] = session.run("/Temporary/good.lua").decode(errors="replace")
+        mark = len(guest.seen)
+        step("press Automations row/Answer")
+        check(line("automations: kept Answer", mark) is not None, "leaving a script did not keep it")
+        said["file4"] = session.run("/Temporary/file.lua Answer").decode(errors="replace")
+        check("FILE false every 25 0" in said["file4"], "the script's trigger was not taken: %r" % said["file4"])
+
+        # ---- 7: its file opened, as Tracker opens it: chosen and run ----
         mark = len(guest.seen)
         said["open file"] = session.run("/Temporary/opener.lua /Home/Automations/Answer.automation")\
             .decode(errors="replace")
@@ -315,7 +377,8 @@ def main():
           "Run now ran Answer, lit and done, the row and the history saying so; its switch "
           "off kept and told to autod; + New, Change to every 15 minutes, Add a step's Open of "
           "Calculator kept, all by name; a post to #kosmos made and run, heard by the IRC server, "
-          "then fired by a mention of dan and by nothing else; its file opened as Tracker opens it, "
+          "then fired by a mention of dan and by nothing else; its steps shown and copied as a script, "
+          "made one, run, a mistake said and its own trigger taken; its file opened as Tracker opens it, "
           "chosen and run)" % checks)
     return 0
 

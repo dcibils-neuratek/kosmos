@@ -1,3 +1,7 @@
+0.12.445  26 December 2026
+Automations: write one as a script
+    Automations has Steps and Script. A script presses buttons, fills in fields and sends mail as steps do, and a mistake is shown on its line. Lesson 16 of the IDE's tutorial shows how.
+
 0.12.444  26 December 2026
 Automations: you are asked before one uses an application
     The first time an automation or a program of yours presses something in an application, Kosmos asks. Preferences, Automation has every answer, to change.

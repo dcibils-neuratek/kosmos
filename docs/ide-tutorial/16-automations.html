@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Automations - Kosmos IDE tutorial</title>
+<style>
+body { font-family: "IBM Plex Sans", system-ui, sans-serif; color: #1f2328; background: #fbfaf8;
+       max-width: 46em; margin: 2em auto; padding: 0 1.2em; font-size: 17px; line-height: 1.55; }
+h1 { font-size: 30px; font-weight: 600; color: #1d2a3a; }
+h2 { font-size: 22px; font-weight: 600; color: #1d2a3a; margin-top: 1.6em; }
+h3 { font-size: 18px; font-weight: 600; color: #8a3d1c; }
+p.lead { font-size: 19px; color: #3d4652; }
+p.nav { font-size: 15px; color: #6b7280; }
+p.note { font-style: italic; color: #5b6470; }
+p.tip { color: #1f6b3a; }
+b.ui { color: #1f4e8c; font-weight: 600; }
+kbd { font-family: "IBM Plex Mono", monospace; font-size: 15px; color: #8a3d1c; background: #f0ece6;
+      border: 1px solid #d9d2c7; border-radius: 4px; padding: 0 0.35em; }
+code { font-family: "IBM Plex Mono", monospace; font-size: 15px; color: #1f4e8c; }
+pre { font-family: "IBM Plex Mono", monospace; font-size: 14px; color: #1f2328; background: #f0ece6;
+      border: 1px solid #d9d2c7; border-radius: 6px; padding: 0.6em 0.8em; }
+li { margin: 0.3em 0; }
+img { display: block; max-width: 100%; height: auto; margin: 1.2em 0 0.3em;
+      border: 1px solid #d9d2c7; border-radius: 6px; }
+p.caption { font-size: 14px; color: #6b7280; margin-top: 0; }
+</style>
+</head>
+<body>
+<p class="nav"><a href="15-gpu.html">Previous: A program for the GPU</a> - <a href="index.html">Contents</a></p>
+<h1>16. Automations</h1>
+<p class="lead">A program that opens Calculator, presses its buttons and reads the answer - and then the same thing as a script that Automations runs when you ask, on a schedule, or when a file arrives.</p>
+<img src="automation-ide.png" width="594" height="397" alt="The IDE with sums.lua run, Calculator beside it showing 56">
+<p class="caption">What you will have at the end of the first half: Calculator worked by a program.</p>
+
+<h2>Every application can be driven</h2>
+<p>You press a button by finding its words on the screen. A program can do the same. Every window made with the UI kit tells the system what is on it - its buttons, fields, switches and menus - and a program asks for one by its name. The application needs no code for this.</p>
+<p>Open Calculator, and type this in the Terminal to see its names:</p>
+<pre>automate controls Calculator</pre>
+<p>There is a <code>button/7</code>, a <code>button/=</code> and, for the display, <code>Result</code>.</p>
+
+<h2>Press a button from a program</h2>
+<p>The library is <code>automate.lua</code>:</p>
+<pre>local auto = use("/Kosmos/Libraries/automate.lua")
+
+local calculator, why = auto.open("Calculator")</pre>
+<p><code>auto.open</code> starts the application if it is not open, waits for its window, and gives you the application. If it cannot, it gives you nothing and the reason.</p>
+<pre>calculator:press("7")
+print(calculator:read("Result"))</pre>
+<p>These are the things you can do with an application:</p>
+<ul>
+<li><code>app:press("Send")</code> - press a button.</li>
+<li><code>app:menu("File", "Save")</code> - choose an item of a menu.</li>
+<li><code>app:type("Name", "Groceries")</code> - put words in a field.</li>
+<li><code>app:choose("Theme", "Night")</code> - choose from a list or a row of tabs.</li>
+<li><code>app:set("Wi-Fi", "on")</code> - turn a switch on or off.</li>
+<li><code>app:read("Result")</code> - what a control shows now.</li>
+</ul>
+<p>Each one answers nothing and the reason when it could not be done, so a program can say what went wrong:</p>
+<pre>local ok, no = calculator:press(key)
+
+if not ok then return nil, no end</pre>
+<p class="note">When two controls have the same words, say which kind you mean: <code>button/Save</code> or <code>menu/File/Save</code>.</p>
+
+<h2>Run it</h2>
+<p>The finished program is in <b class="ui">Lesson's Project</b>, under the three dots: <code>16-Automation</code>. Press <kbd>F5</kbd>. Kosmos asks whether Sums may use Calculator, because the program is yours and the window belongs to another application. Press Allow, and the three answers appear in <b class="ui">Output</b>. It asks once; your answer is kept in Preferences, under Automation, where you can take it back.</p>
+
+<h2>The same thing as a script</h2>
+<p>A program runs when you start it. Automations runs a script for you, on a trigger. Open Automations, press <b>+ New</b>, choose <b>Script</b> at the top and press <b>Edit as Script</b>. Then type:</p>
+<pre>return automation {
+  when = auto.at("8:00", { "mon", "tue", "wed", "thu", "fri" }),
+
+  run = function()
+    local calculator = auto.open("Calculator")
+
+    for _, key in ipairs({ "C", "6", "×", "7", "=" }) do
+      calculator:press(key)
+    end
+
+    auto.notify("Calculator says " .. calculator:read("Result"))
+  end,
+}</pre>
+<img src="automation-script.png" width="840" height="720" alt="Automations showing a script, with when it last ran under it">
+<p class="caption">The script in Automations. Ctrl+Enter runs it now.</p>
+<p>A script says two things. <code>when</code> is what starts it, and <code>run</code> is what it does. Two things are different from a program:</p>
+<ul>
+<li>You are given <code>auto</code> and Lua's own functions, and nothing else. A script cannot open a file or reach the network by itself, so what it did is all in its history.</li>
+<li>You do not check each answer. When something cannot be done the script stops there, and the history says which line it was on and why.</li>
+</ul>
+<p>These are the ways to start one:</p>
+<ul>
+<li><code>auto.by_hand()</code> - when you press Run Now.</li>
+<li><code>auto.at("8:00", { "mon", "fri" })</code> - at a time, every day or on the days you name.</li>
+<li><code>auto.every(15)</code> - every fifteen minutes.</li>
+<li><code>auto.at_start()</code> - when Kosmos starts.</li>
+<li><code>auto.on_file("/Home/Downloads")</code> - when a file arrives in a folder. <code>run</code> is handed what was found: write <code>run = function(found)</code> and the file is <code>found.file</code>.</li>
+<li><code>auto.on_drive()</code>, <code>auto.on_mail{ from = "ana" }</code> and <code>auto.on_mention()</code> - when a drive, a mail or a message arrives.</li>
+</ul>
+<p>And besides driving applications, <code>auto</code> can <code>copy</code> and <code>move</code> a file, <code>check</code> a web page for words, send a <code>mail</code>, <code>post</code> to a channel, <code>notify</code> you, <code>wait</code> some seconds and <code>run</code> a program.</p>
+<p class="tip">If you would rather start from steps, make the automation with <b>Add a step</b> and choose <b>Script</b>: it shows the same steps written as Lua.</p>
+
+<h2>Try changing</h2>
+<ul>
+<li>Work out a sum with two numbers taken from the program's words, <code>args</code>.</li>
+<li>Use <code>auto.on_file</code> on a folder of yours, and move each file that arrives into another.</li>
+<li>Drive the Converter you made in lesson 2. You wrote nothing for this, and it works.</li>
+</ul>
+
+<h2>How Kosmos does it</h2>
+<p>An open window answers to its name under <code>/Running</code>, and its controls are listed under that: <code>/Running/Calculator/controls/button/7</code>. Pressing one is a message to that name. The UI kit answers it inside the application, and does what a click would have done.</p>
+<p>A script runs in a process of its own, started by the program that keeps the automations, <code>autod</code>. A script that goes wrong ends by itself and the others go on.</p>
+
+<h2>The real thing</h2>
+<p>Automations is written with the same library. Open the IDE's <b class="ui">System</b> tab, then <code>/Kosmos/Libraries</code>, then <code>automate.lua</code>: the top of the file lists everything it does.</p>
+<p class="nav"><a href="15-gpu.html">Previous: A program for the GPU</a> - <a href="index.html">Contents</a></p>
+</body>
+</html>

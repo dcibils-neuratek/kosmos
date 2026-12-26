@@ -41,6 +41,8 @@ WRITE = r'''
 local automations = use("/Kosmos/Libraries/automations.lua")
 print("WROTE " .. tostring(automations.write{ name = "Sums", when = { kind = "hand" }, steps = {
   { verb = "press", app = "Calculator", control = "7" } } }))
+automations.write{ name = "Script", when = { kind = "hand" }, steps = {}, script =
+  'return automation { when = auto.by_hand(), run = function() auto.app("Calculator"):press("C") end }' }
 '''
 
 # A program of a person's: each word says what it tries.
@@ -138,7 +140,7 @@ def main():
         session.run("automate open Calculator")
         session.put(b"fs.send('/Running/wm', { type = 'launch', program = 'autod' })", "/Temporary/autod.lua")
         session.run("/Temporary/autod.lua")
-        check(line("autod: 1 automation", 0) is not None, "autod did not start")
+        check(line("autod: 2 automation", 0) is not None, "autod did not start")
 
         # ---- 1: the prompt ----
         said = session.run("automate press Calculator 5").decode(errors="replace")
@@ -168,6 +170,13 @@ def main():
         session.run("automate automation Sums")
         check(line("autod: Sums done in ", mark) is not None, "the second run did not finish")
         check("wm: asking whether" not in guest.seen[mark:], "the second run was asked about")
+
+        # One written as Lua runs in a process of its own, and is Automations'
+        # as the rest are.
+        session.run("automate automation Script")
+        check(line("autod: Script done in ", mark) is not None, "a script did not run as Automations")
+        check("wm: asking whether" not in guest.seen[mark:], "a script was asked about apart")
+        session.run("automate press Calculator 7")
 
         # ---- 4: somebody's program ----
         mark = len(guest.seen)

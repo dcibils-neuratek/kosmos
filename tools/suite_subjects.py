@@ -774,13 +774,13 @@ suite("x86-pdfview", "app", ["app:pdfview", "kit:pdf", "lib:pdf.lua", "lib:pdfpa
       "run_pdfview.py: the PDF Viewer - fit width, zoom, menus, sidebar thumbnails, find, copy")
 suite("x86-automate", "app", [AUTOMATE, "app:calc", "app:texteditor", "lib:mailout.lua"],
       "run_automate.py: automation verbs - open, press, read, menu, type, mail, check, copy, notify")
-suite("x86-autod", "app", [AUTOMATE, "program:autod", "lib:automations.lua", "app:calc",
+suite("x86-autod", "app", [AUTOMATE, "program:autod", "lib:automations.lua", "lib:autoscript.lua", "program:autoscript", "app:calc",
                            "lib:notify.lua"],
       "run_autod.py: autod runs automations by hand, on a file appearing, failures said once")
-suite("x86-consent", "app", [AUTOMATE, "app:allowdrive", "program:autod", "lib:automations.lua", "lib:settings.lua",
+suite("x86-consent", "app", [AUTOMATE, "app:allowdrive", "program:autod", "lib:automations.lua", "lib:autoscript.lua", "program:autoscript", "lib:settings.lua",
                              "app:preferences", "app:calc"],
       "run_consent.py: a person asked before a program uses another's window, and the ways round it refused")
-suite("x86-automations", "app", ["app:automations", AUTOMATE, "program:autod", "lib:automations.lua",
+suite("x86-automations", "app", ["app:automations", AUTOMATE, "program:autod", "lib:automations.lua", "lib:autoscript.lua", "program:autoscript",
                                  "app:calc", "program:chatd", "files:tools/ircpeer.py"],
       "run_automationswin.py: the Automations window - Run now, history, switch, new, steps")
 suite("arm-sysmon x86-sysmon", "app", ["app:sysmon", "lib:sysmon", "kit:series", "lib:meters.lua", "lib:pulse.lua",

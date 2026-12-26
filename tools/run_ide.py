@@ -608,6 +608,12 @@ def main():
         check(said("pattern: ", mark, 120) == "no Intel GPU here - no Intel GPU this driver knows",
               "lesson 15's finished project did not say there is no Intel GPU here")
         stop_desktop()
+        # Lesson 16's: Calculator opened and pressed by it, and read.
+        mark = len(guest.seen)
+        guest.type("wm /Kosmos/Tutorial/16-Automation/sums.lua")
+        check(said("sums: 8 times 7 is ", mark, 120) == "56",
+              "lesson 16's finished project did not work a sum out in Calculator")
+        stop_desktop()
         mark = len(guest.seen)
         guest.type("wm ide:/Home/development/asks.lua")
         said("ide: opened /Home/development/asks.lua", mark, 120)

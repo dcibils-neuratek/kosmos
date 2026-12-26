@@ -9191,6 +9191,9 @@ function ui.editor(spec)
   v.lines = buf.lines
   v.dirty = false
 
+  -- Published by name when it has one (`window:controls`).
+  if v.name then v.control = v.control or "text" end
+
   -- A code editor indents with Tab, and Control with Tab still leaves it
   -- (`dispatch`).
   v.takes_tab = (v.code ~= nil)
@@ -11944,6 +11947,15 @@ CONTROLS.sidebar = function(v)
 
                error("no row called " .. want)
              end } }
+end
+
+-- A named editor (`ui.editor{ name = ... }`): its text, read and written.
+CONTROLS.text = function(v)
+  return { { kind = "text", label = v.name, read = function() return v:content() end,
+             write = not v.read_only and function(text)
+               v:edit("selectall")
+               v:insert(tostring(text or ""))
+             end or nil } }
 end
 
 CONTROLS.segments = function(v) return items_of(v, "segment") end

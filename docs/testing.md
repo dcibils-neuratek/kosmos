@@ -53348,3 +53348,34 @@ went on waiting until the gate cut it off. It boots with 1 GB now, as WebKit's
 other suites do, and ends when the test's process dies. Three runs beside the
 host suite passed. How much of the 512 MB WebCore had been using was not
 measured.
+
+## 18.1345 An automation written as Lua (26 December 2026)
+
+A6 of `automations.md`. `tools/test_autoscript.lua` holds the library on the
+host in 51 checks: a script's trigger found without running it, fifteen names
+it is not handed, each verb recorded, a failure with the script's own line, a
+loop stopped even inside `pcall`, and sixteen kinds of card written as a
+script that does the same things in the same order.
+
+`x86-autod` runs them in a guest (32 checks). A script of over 6 KB works a
+sum out in Calculator. A fault and a refused press each give their line. One
+that reaches for `fs` fails. One that never ends goes on beside another
+automation, and deleting it ends its process. A program that is not one of
+`autod`'s scripts is refused when it says it is.
+
+`x86-automations` drives the window (59 checks): the steps shown and copied as
+a script, made one, run, a mistake kept and not run, and the trigger taken
+from the text. `x86-consent` has a script run on the permission Automations
+was given (28 checks). `x86-ide` runs lesson 16's program.
+
+Two things found on the way:
+
+- **The runtime's stop could be outlived.** `sys.budget` raised one error
+  after so many instructions, and a loop around `pcall` caught it and went on.
+  Every instruction after the budget is now an error. Cafesa3D's scripts have
+  the same stop.
+- **The editor counts bytes as columns.** A letter outside ASCII, such as `×`
+  or `ñ`, pushes what follows one place right. It is in `roadmap.md`.
+
+The stop at a thousand million instructions has not been timed on a real
+machine.

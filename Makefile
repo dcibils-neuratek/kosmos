@@ -7792,6 +7792,9 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	@# Which control a label means and which windows are an application's,
 	@# for every automation that presses something by name (A2).
 	$(HOSTDIR)/lua tools/test_automate.lua
+	@# An automation written as Lua: what it is handed, a failure's line, a
+	@# loop stopped, and cards written as a script (A6).
+	$(HOSTDIR)/lua tools/test_autoscript.lua
 	@# Servers and drivers in their directories, and Lua and C on their
 	@# sides of the line. Nothing ran this for two months while three
 	@# documents said it held the gate (`cleanup.md` finding 132).

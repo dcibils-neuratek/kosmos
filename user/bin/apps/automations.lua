@@ -19,6 +19,10 @@
 -- lights them as they run. History shows every run, and a failure's
 -- reason in words.
 --
+-- **Steps and Script** are two ways to see the one chosen. Steps are shown
+-- as the script they are, to be copied or made one; an automation that is
+-- a script (`autoscript.lua`) is edited here, an error marked on its line.
+--
 -- **The application is the thinnest layer there is.** What an automation
 -- is, when it fires and what running one means are `automations.lua`'s;
 -- running them on their triggers is `autod`'s, which this asks; pressing a
@@ -28,6 +32,7 @@
 local ui = use("/Kosmos/Libraries/ui.lua")
 local automations = use("/Kosmos/Libraries/automations.lua")
 local auto = use("/Kosmos/Libraries/automate.lua")
+local autoscript = use("/Kosmos/Libraries/autoscript.lua")
 local clock = use("/Kosmos/Libraries/clock.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
@@ -60,6 +65,10 @@ local status = {}          -- autod's, by name
 local running = nil        -- { name, step } while autod runs one
 local watching = nil       -- what Run Now started, until it ends: { name, runs, last }
 local sheet = nil
+
+-- The Script side: `shown` while it is up, `editor` its text, `of` whose
+-- text that is, `problem` what is wrong with it: { why, line }.
+local code = { shown = false }
 
 local GROUPS = {
   { id = "schedule", name = "On a schedule", kinds = { at = true, every = true } },
@@ -95,6 +104,8 @@ local function load()
   end)() then
     chosen = list[1] and list[1].name
   end
+
+  if code.sync then code.sync() end
 end
 
 local function entry(name)
@@ -301,9 +312,12 @@ end
 local open_step_sheet, open_when_sheet, open_history, add_step
 
 local function run_now()
+  code.keep()
+
   local e = entry(chosen)
 
   if not e or not e.a then return end
+  if e.a.script and code.problem then win:paint() return end
 
   if not ask_autod{ type = "status" } then
     tell_autod()
@@ -325,12 +339,21 @@ local function run_now()
 end
 
 local new_b = ui.button{ text = "+ New", on_click = function()
+  code.keep()
+
   local name = unique("New automation")
 
   save({ name = name, on = true, when = { kind = "hand" }, steps = {} })
 end }
 
 local run_b = ui.button{ text = "Run Now", go = true, on_click = run_now }
+
+local side_b = ui.segments{ items = { "Steps", "Script" }, on = 1, on_change = function(_, i)
+  code.shown = i == 2
+  print("automations: showing the " .. (code.shown and "script" or "steps"))
+  code.sync()
+  win:paint()
+end }
 
 local dots = ui.iconbutton{ icon = "more" }
 
@@ -339,6 +362,9 @@ dots.menu = function()
 
   return {
     { text = "Rename\u{2026}", disabled = not (e and e.a), on_choose = function()
+      code.keep()
+      e = entry(e.name) or e
+
       local s = ui.sheet{ title = "Rename", w = 380, h = 150 }
       local f = ui.field{ x = 18, y = 52, w = 344, text = e.name, hint = "Name" }
       s:put(f)
@@ -356,17 +382,28 @@ dots.menu = function()
       win:focus_on(f)
     end },
     { text = "Duplicate", disabled = not (e and e.a), on_choose = function()
+      code.keep()
       local copy = fs.read(automations.DIR .. "/" .. e.name .. ".automation")
       if type(copy) == "table" then
         copy.name = unique(e.name .. " copy")
         save(copy)
       end
     end },
+    { text = "Copy as Script", disabled = not (e and e.a), on_choose = function()
+      code.keep()
+      e = entry(e.name) or e
+
+      local bytes, why = wmproto.copy(e.a.script or autoscript.write(e.a))
+
+      print(("automations: %s as a script"):format(bytes and "copied " .. e.name
+            or "could not copy " .. e.name .. " (" .. tostring(why) .. ")"))
+    end },
     { text = "History", disabled = not e, on_choose = function() open_history() end },
     { separator = true },
     { text = "Delete", disabled = not e, on_choose = function()
       files.remove(automations.DIR .. "/" .. e.name .. ".automation")
       print("automations: deleted " .. e.name)
+      code.of = nil
       chosen = nil
       load()
       tell_autod()
@@ -379,7 +416,7 @@ dots.on_click = function()
 end
 
 local header = ui.header{ x = 0, y = 0, w = W, title = "Automations", sub = "",
-                          right = { new_b, run_b, dots }, title_bar = true, window = win }
+                          right = { side_b, new_b, run_b, dots }, title_bar = true, window = win }
 
 --------------------------------------------------------------------------
 -- The list.
@@ -462,13 +499,18 @@ local function toggle(name)
 
   if not (e and e.a) then return end
 
+  code.keep()
+  e = entry(name)
   e.a.on = (e.a.on == false)
   print(("automations: %s %s"):format(name, e.a.on and "on" or "off"))
   save(e.a)
 end
 
 local function choose(name)
+  code.keep()
   chosen = name
+  code.shown = false
+  code.sync()
   print("automations: chose " .. tostring(name))
   win:paint()
 end
@@ -544,6 +586,29 @@ local function next_words(w)
   return ("The next is %s at %s."):format(day_of(t), at)
 end
 
+-- How the last run went, in a line, and its colour.
+local function last_run_words(e)
+  local last = e.runs[#e.runs]
+
+  if not last then return "Not run yet.", theme.text_dim end
+
+  local when = ("%s at %s"):format(day_of(last.at), time_of(last.at))
+
+  if not last.ok then return ("Last run %s failed: %s"):format(when, tostring(last.why)), theme.bad end
+  if last.stopped then return ("Last run %s: stopped - %s."):format(when, tostring(last.why)), theme.text_dim end
+  if e.a and e.a.script then
+    return ("Last run %s: done in %.1f s."):format(when, (last.ms or 0) / 1000), theme.text_dim
+  end
+
+  local done = 0
+
+  for _, st in ipairs(last.steps or {}) do if st.ok then done = done + 1 end end
+  return ("Last run %s: %d step%s, all done, in %.1f s."):format(when, done, done == 1 and "" or "s",
+          (last.ms or 0) / 1000), theme.text_dim
+end
+
+local FOOT = 52
+
 function main:draw(g)
   local e = entry(chosen)
   local cw = self.w - 2 * PAD
@@ -572,6 +637,31 @@ function main:draw(g)
   end
 
   local a = e.a
+
+  -- The script's foot; its text is the editor over this view.
+  if code.shown then
+    local foot = self.h - FOOT
+    local words, ink = last_run_words(e)
+
+    g:fill(0, foot, self.w, FOOT, theme.window)
+    g:fill(0, foot, self.w, 1, theme.line_soft)
+
+    if not a.script then
+      words, ink = "These steps, as a script.", theme.text_dim
+    elseif code.problem then
+      words = (code.problem.line and "Line " .. code.problem.line .. ": " or "") .. code.problem.why
+      ink = theme.bad
+    elseif running and running.name == e.name then
+      words, ink = "Running\u{2026}", theme.accent
+    else
+      words = words .. "  \u{00b7}  Ctrl+Enter runs it now."
+    end
+
+    g:text(PAD, foot + (FOOT - gfx.height("label")) // 2, ui.fitted(words, self.w - 2 * PAD - 150, "label"),
+           ink, nil, "label")
+    self.content_h = 0
+    return
+  end
 
   -- When.
   g:text(PAD, y, "When", theme.text_dim, nil, "label")
@@ -662,22 +752,9 @@ function main:draw(g)
   y = y + 60
 
   -- The last run.
-  if last then
-    local done = 0
-    for _, st in ipairs(last.steps or {}) do if st.ok then done = done + 1 end end
+  local said, colour = last_run_words(e)
 
-    local said = last.ok and (last.stopped and ("Last run %s at %s: stopped - %s."):format(
-                   day_of(last.at), time_of(last.at), tostring(last.why))
-                   or ("Last run %s at %s: %d step%s, all done, in %.1f s."):format(
-                   day_of(last.at), time_of(last.at),
-                   done, done == 1 and "" or "s", (last.ms or 0) / 1000))
-                 or ("Last run %s at %s failed: %s"):format(day_of(last.at),
-                   time_of(last.at), tostring(last.why))
-
-    g:text(PAD, y, ui.fitted(said, cw - 90, "label"), last.ok and theme.text_dim or theme.bad, nil, "label")
-  else
-    g:text(PAD, y, "Not run yet.", theme.text_dim, nil, "label")
-  end
+  g:text(PAD, y, ui.fitted(said, cw - 90, "label"), colour, nil, "label")
 
   local hw = gfx.measure("History", "label")
 
@@ -738,6 +815,141 @@ function main:tick()
   end
 
   header.sub = counts()
+end
+
+--------------------------------------------------------------------------
+-- The Script side.
+--------------------------------------------------------------------------
+
+local TOP = 58
+
+code.editor = ui.editor{ x = SIDE_W, y = L.head + TOP, w = W - SIDE_W, h = H - L.head - TOP - FOOT,
+                         follow = { "left", "right", "top", "bottom" }, code = "lua", plain = true,
+                         inset = { 8, 8 }, name = "Script", text = "", hidden = true }
+code.history = ui.button{ text = "History", hidden = true, follow = { "right", "bottom" },
+                          on_click = function() open_history() end }
+code.make = ui.button{ text = "Edit as Script", hidden = true, follow = { "right", "bottom" } }
+
+for _, b in ipairs({ code.history, code.make }) do
+  b.x, b.y = W - PAD - b.w, H - FOOT + (FOOT - b.h) // 2
+end
+
+-- What is wrong with the text, marked on its line; or nothing.
+function code.look()
+  local script, why, line = autoscript.load(code.editor:content())
+
+  code.problem = not script and { why = why, line = line } or nil
+  code.editor:clear_marks()
+  if line then code.editor:mark(line, "error") end
+  return script
+end
+
+-- The text as it is now, kept in the automation, with the trigger it names.
+-- One with a fault in it is kept as well, and runs once it is right.
+function code.keep()
+  local e = entry(code.of)
+  local text = code.editor:content()
+
+  if not (e and e.a and e.a.script) or text == e.a.script then return end
+
+  local script = code.look()
+
+  e.a.script = text
+  if script then e.a.when = script.when end
+
+  local was = chosen
+
+  save(e.a)
+  chosen = was
+end
+
+-- The side chosen, with the text of the automation chosen.
+function code.sync()
+  local e = entry(chosen)
+  local a = e and e.a
+
+  if a and a.script then code.shown = true end
+  if not a then code.shown = false end
+
+  local shown = code.shown
+
+  side_b.on, side_b.disabled = shown and 2 or 1, not a or a.script ~= nil
+  code.editor.hidden = not shown
+  code.history.hidden = not (shown and a.script)
+  code.make.hidden = not (shown and not a.script)
+
+  if not shown then code.of = nil return end
+
+  local text = a.script or autoscript.write(a)
+
+  if code.of ~= chosen or (code.editor:content() ~= text and not code.editor.dirty) then
+    code.editor:set(text)
+  end
+
+  code.of = chosen
+  code.editor.read_only = a.script == nil
+  if code.editor:content() == a.script then code.editor:saved() end
+  code.look()
+
+  -- The line the last run stopped at, while the text is the one that ran.
+  local last = e.runs[#e.runs]
+
+  if a.script and last and not last.ok and last.line and not code.editor.dirty then
+    code.editor:mark(last.line, "error")
+  end
+end
+
+local function make_script()
+  local e = entry(chosen)
+  local a = e and e.a
+
+  if not a or a.script then return end
+
+  local blank = #a.steps == 0 and a.when.kind == "hand"
+
+  a.script, a.steps = blank and autoscript.NEW or autoscript.write(a), {}
+  code.of = nil
+  print("automations: " .. a.name .. " is a script now")
+  save(a)
+  win:focus_on(code.editor)
+end
+
+code.make.on_click = function()
+  local e = entry(chosen)
+
+  if not (e and e.a) then return end
+  if #e.a.steps == 0 then make_script() return end
+
+  local s = ui.sheet{ title = "Edit as Script", w = 420,
+                      sub = "A script cannot be turned back into steps." }
+
+  s:top(56)
+  s:foot{ { "Edit as Script", function() s:close() sheet = nil make_script() end, true },
+          { "Cancel", function() s:close() sheet = nil end } }
+  sheet = s
+  win:add(s)
+end
+
+do
+  local plain_key = code.editor.key
+
+  -- Ctrl+S keeps it and Ctrl+Enter runs it; the rest are the editor's.
+  function code.editor:key(c)
+    local k, mods = ui.keyparts(c)
+
+    if mods == ui.CTRL and (k == 13 or k == 10) then run_now() return true end
+    if c == 19 then code.keep() win:paint() return true end
+
+    local before = self.version
+    local took = plain_key(self, c)
+
+    if self.version ~= before then
+      code.problem = nil
+      self:clear_marks()
+    end
+
+    return took
+  end
 end
 
 --------------------------------------------------------------------------
@@ -1141,6 +1353,9 @@ win:publish_controls(function()
 
   local e = entry(chosen)
 
+  -- The cards are not on the window while the script is.
+  if code.shown then return out end
+
   for i, s in ipairs(e and e.a and e.a.steps or {}) do
     out[#out + 1] = { kind = "step", label = tostring(i), read = function() return automations.said(s) end,
                       press = function() open_step_sheet(i) end }
@@ -1154,7 +1369,7 @@ win:publish_controls(function()
   return out
 end)
 
-for _, v in ipairs({ side, main, header }) do win:add(v) end
+for _, v in ipairs({ side, main, code.editor, code.history, code.make, header }) do win:add(v) end
 
 load()
 
@@ -1167,6 +1382,15 @@ if opened_name and entry(opened_name) then
   chosen = opened_name
   print("automations: opened " .. opened_name .. " from its file")
 end
+
+win:ask_before_closing{
+  changed = function()
+    local e = entry(code.of)
+    return e ~= nil and e.a ~= nil and e.a.script ~= nil and e.a.script ~= code.editor:content()
+  end,
+  name = function() return code.of end,
+  save = function(after) code.keep() after() end,
+}
 
 refresh_status()
 header.sub = counts()

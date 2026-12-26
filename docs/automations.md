@@ -406,10 +406,23 @@ nothing beside a Tracker window that is open.
    write in `/Home` can write its own yes in that file, until each program
    has its own folders (`confine.md`); and one allowed to use Preferences can
    turn on the rest.
-6. **A6 - scripts**: the Script side of the editor, a script run as a
-   process of its own on its trigger, Copy as script; and `automate.lua`
-   documented as the way any program drives an application, with the IDE's
-   tutorial gaining a lesson that opens Calculator and presses its buttons.
+6. **A6 - scripts**: built in 0.12.445 (`testing.md` 18.1345). The library is
+   `autoscript.lua`, and `autod` starts `/Kosmos/Programs/autoscript.lua` for
+   each run. An automation that is a script keeps its text in the same file,
+   under `script`, with the trigger the text named when it was last kept.
+   - **Steps shown as a script are read only**, with **Edit as Script** to
+     make them one. It asks first, because a script cannot go back to steps.
+   - **What the page has and the window differs in**: the list of automations
+     stays on the left beside a script, where the page gives the script the
+     whole window; and the name is over the text rather than in the header.
+   - **A verb that fails stops the script** with its line; `pcall` catches it.
+     `auto.check` answers nil and why when the page lacks the words.
+   - **A script is stopped after a thousand million Lua instructions.** Waiting
+     costs none, so one that waits may run for days. Turning an automation off
+     or deleting it ends its script.
+   - Scripts run beside each other and beside the steps of another automation.
+     One already running is not started again.
+   - Lesson 16 of the IDE's tutorial teaches both ways, a program and a script.
 
 ## For Diego to decide
 

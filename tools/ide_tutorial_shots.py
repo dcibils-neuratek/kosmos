@@ -30,6 +30,14 @@ IDE_X, IDE_Y, IDE_W, IDE_H = 70, 50, 1180, 760
 DW, DH = 760, 460
 
 
+# Lesson 16's script, in two lines for the prompt: `|` ends one of its own.
+LESSON16 = (
+    'return automation {|  when = auto.at("8:00", { "mon", "tue", "wed", "thu", "fri" }),||'
+    '  run = function()|    local calculator = auto.open("Calculator")||',
+    '    for _, key in ipairs({ "C", "6", "TIMES", "7", "=" }) do|      calculator:press(key)|    end||'
+    '    auto.notify("Calculator says " .. calculator:read("Result"))|  end,|}|')
+
+
 class IdeShots(Shots):
     def expect(self, text, since, seconds=60, what=None):
         got = self.said(text, since, seconds)
@@ -252,6 +260,47 @@ class IdeShots(Shots):
         self.screen()
         self.save("counter.png", (wx - 12, wy - 34, wx + 360 + 12, wy + 200 + 12))
 
+    def lesson16(self):
+        """Calculator driven by lesson 16's program, run in the IDE."""
+        g = self.guest
+        g.wait_for("kosmos> ", "a prompt")
+        mark = self.mark()
+        g.type("wm ide:/Kosmos/Tutorial/16-Automation/sums.lua")
+        self.expect("ide: opened /Kosmos/Tutorial/16-Automation/sums.lua", mark, 120,
+                    "the IDE did not open lesson 16's project")
+        time.sleep(3)
+        mark = self.mark()
+        self.key("f5")
+        self.expect("wm: window Calculator", mark, 60, "the program did not open Calculator")
+        time.sleep(14)
+        self.screen()
+        self.save("automation-ide.png", (IDE_X - 4, IDE_Y - 4, IDE_X + IDE_W + 4, IDE_Y + IDE_H + 30),
+                  halve=True)
+
+    def script(self):
+        """Lesson 16's script in Automations, run by hand."""
+        g = self.guest
+        g.wait_for("kosmos> ", "a prompt")
+        mark = self.mark()
+        g.type('s = [[%s]]' % LESSON16[0])
+        g.type('s = s .. [[%s]]' % LESSON16[1])
+        g.type('print("lesson16 " .. tostring(use("/Kosmos/Libraries/automations.lua").write{ name = "Sums", '
+               'steps = {}, when = { kind = "hand" }, script = (s:gsub("|", "\\n"):gsub("TIMES", "\\195\\151")) }))')
+        self.expect("lesson16 true", mark, 60, "lesson 16's script was not kept")
+        g.type("wm automations")
+        where = self.expect("wm: window Automations", mark, 120, "Automations did not open")
+        time.sleep(3)
+        mark = self.mark()
+        self.key("ctrl-ret")
+        self.expect("automations: Sums ran - done", mark, 60, "lesson 16's script did not run")
+        time.sleep(2)
+        self.screen()
+        x, y = self.at(where)
+        self.click(x + 700, y + 600)
+        time.sleep(1)
+        self.screen()
+        self.save("automation-script.png", (x + 280, y, x + 1120, y + 720))
+
     def run(self):
         self.guest.wait_for("kosmos> ", "a prompt")
         self.lesson1()
@@ -272,7 +321,7 @@ def main():
     image, out = sys.argv[1], sys.argv[2]
     problems = []
 
-    for step in ("timer", "lesson5", "notes", "lesson4", "running", "run", "run2", "run3", "counter"):
+    for step in ("timer", "lesson5", "notes", "lesson4", "running", "run", "run2", "run3", "counter", "lesson16", "script"):
         shots = IdeShots(image, out)
 
         try:
@@ -292,7 +341,7 @@ def main():
 
         return 1
 
-    print("PASS: lessons 1 to 5 followed as their pages give them; the pictures are in " + out)
+    print("PASS: lessons 1 to 5 and 16 followed as their pages give them; the pictures are in " + out)
     return 0
 
 

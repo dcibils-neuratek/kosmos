@@ -16,6 +16,12 @@ One boot with a disk for /Home. Automations are written as files in
   4. **Stop unless**: a run that stops where its text lacks the words, as a
      success, not a failure.
   5. **A file that is not an automation** is said so, and not run.
+  6. **Written as Lua** (A6): Calculator driven by a script of over 6 KB, its
+     steps kept as a card's are; a fault and a verb's failure each said with
+     its line; nothing but `auto` in reach; one that never ends left to it
+     while another automation runs, and ended when it is deleted; a program
+     that is no script of autod's told so; and the runtime's own stop of a
+     loop, inside pcall as well.
   A mail arriving, told by `maild`'s pulse, is `x86-mail-2`'s: it needs a
   real `maild` and a mail server (`tools/run_mail.py`).
 
@@ -79,6 +85,39 @@ HISTORY = ('local h = use("/Kosmos/Libraries/automations.lua").history(args)\n'
            'print(("HISTORY %d runs, last %s, %d of %d steps ok%s"):format(#h, r.ok and "ok" or "failed",\n'
            '  ok, #r.steps, r.stopped and ", stopped" or ""))\n')
 
+SCRIPTS = r'''
+local automations = use("/Kosmos/Libraries/automations.lua")
+local function keep(name, body)
+  local text = "return automation {\n  when = auto.by_hand(),\n  run = function(found)\n" .. body .. "\n  end,\n}\n"
+  print("SCRIPT " .. name .. " " .. tostring(automations.write{ name = name, when = { kind = "hand" }, steps = {},
+                                                              script = text }))
+end
+keep("Sums", [[
+    local calculator = auto.open("Calculator")
+    calculator:press("C")
+    for _, key in ipairs{ "6", "×", "9", "=" } do calculator:press(key) end
+    auto.notify("The script says " .. calculator:read("Result"))
+    -- ]] .. ("padding "):rep(800))
+keep("Faulty", "    local x = nil\n    x.y = 1")
+keep("Refused", "    auto.app('Calculator'):press('Launch')")
+keep("Reaches", "    fs.write('/Temporary/reached', 'x')")
+keep("Forever", "    while true do auto.wait(1) end")
+fs.send("/Running/autod", { type = "reload" })
+'''
+
+BUDGET = r'''
+local co = coroutine.create(function() while true do pcall(function() while true do end end) end end)
+sys.budget(co, 100000)
+print("BUDGET " .. tostring(select(2, coroutine.resume(co))))
+local r, why = fs.send("/Running/autod", { type = "script_done", ok = true })
+print("STRANGER " .. tostring(why or (r and r.error)))
+'''
+
+LAST = ('local h = use("/Kosmos/Libraries/automations.lua").history(args)\n'
+        'local r = h[#h]\n'
+        'print(("LAST %s, %d steps, line %s, %s"):format(r and r.ok and "ok" or "failed", r and #r.steps or -1,\n'
+        '  tostring(r and r.line), tostring(r and r.why)))\n')
+
 OUT = 'print("OUT " .. tostring(fs.read("/Temporary/out/note.txt")))\n'
 
 
@@ -111,7 +150,8 @@ def main():
         guest.wait_for("telnetd: on port ", "telnetd listening")
         session = S.connect(telnet)
 
-        for name, text in (("write", WRITE), ("launch", LAUNCH), ("history", HISTORY), ("out", OUT)):
+        for name, text in (("write", WRITE), ("launch", LAUNCH), ("history", HISTORY), ("out", OUT),
+                           ("scripts", SCRIPTS), ("budget", BUDGET), ("last", LAST)):
             session.put(text.encode(), "/Temporary/%s.lua" % name)
 
         session.run("mkdir /Temporary/inbox")
@@ -189,6 +229,54 @@ def main():
         said["stops"] = session.run("/Temporary/history.lua Stops").decode(errors="replace")
         check("last ok, 0 of 1 steps ok, stopped" in said["stops"],
               "a stop was kept as a failure: %r" % said["stops"])
+
+        # ---- 6: written as Lua ----
+        said["scripts"] = session.run("/Temporary/scripts.lua").decode(errors="replace")
+        check(len(re.findall(r"SCRIPT \w+ true", said["scripts"])) == 5,
+              "the scripts were not kept: %r" % said["scripts"])
+
+        def ran(name, how="done in", seconds=60):
+            since = len(guest.seen)
+            session.run("automate automation " + name)
+            got = line("autod: %s %s " % (name, how), name, since, seconds)
+            said[name] = session.run("/Temporary/last.lua " + name).decode(errors="replace")
+            return got, since
+
+        got, mark = ran("Sums")
+        check(got is not None, "the script did not finish")
+        check("LAST ok, 8 steps" in said["Sums"], "its steps were not kept: %r" % said["Sums"])
+        banner = line("notifications: banner ", "the banner", mark, 20)
+        check(banner is not None and "The script says 54" in banner, "the script's banner: %r" % banner)
+
+        got, _ = ran("Faulty", "failed -")
+        check(got is not None and got.startswith("line 5: attempt to index a nil value"),
+              "a fault was not said with its line: %r" % got)
+        check("line 5," in said["Faulty"], "the history did not keep the line: %r" % said["Faulty"])
+        got, _ = ran("Refused", "failed -")
+        check(got is not None and got.startswith("line 4: ") and "no control called Launch" in got,
+              "a verb's failure was not said with its line: %r" % got)
+        got, _ = ran("Reaches", "failed -")
+        check(got is not None and "global 'fs'" in got, "a script reached the files: %r" % got)
+
+        since = len(guest.seen)
+        session.run("automate automation Forever")
+        check(line("autod: Forever step 2 ", "the endless script", since, 30) is not None,
+              "the endless script did not go on")
+        got, _ = ran("Answer")
+        check(got is not None, "another automation did not run beside the endless script")
+        mark = len(guest.seen)
+        session.run("rm /Home/Automations/Forever.automation")
+        got = line("autod: Forever failed - ", "the end of it", mark, 30)
+        check(got is not None and "turned off" in got, "deleting it did not end it: %r" % got)
+        time.sleep(2)
+        said["ps"] = session.run("ps").decode(errors="replace")
+        check("autoscript" not in said["ps"], "a script's process was left: %r" % said["ps"])
+
+        said["budget"] = session.run("/Temporary/budget.lua").decode(errors="replace")
+        check("it ran too long, and was stopped" in said["budget"],
+              "a loop inside pcall was not stopped: %r" % said["budget"])
+        check("STRANGER it is not a script autod started" in said["budget"],
+              "autod listened to a program that is no script of its own: %r" % said["budget"])
     except Exception as e:                  # noqa: BLE001 - said below
         check(False, "the steps stopped: %s: %s" % (type(e).__name__, str(e)[:500]))
     finally:
@@ -207,7 +295,8 @@ def main():
     print("PASS: %d checks on autod (the automations read and a bad file said so; by hand, "
           "Calculator pressed and its answer in a banner, the run in the history; a file "
           "appearing copied by the folder's automation; a failure said once with its "
-          "reason; a stop kept as a stop)" % checks)
+          "reason; a stop kept as a stop; scripts in Lua run in processes of their own, their "
+          "faults said with a line, one that never ends ended when it is deleted)" % checks)
     return 0
 
 
