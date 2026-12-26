@@ -72,24 +72,8 @@ return function(J)
   -- it to today let go; nil, every day. The suggestions' copy is read again
   -- at the next typing, and the page shown may be written again.
   --
-  -- `history.lua` lets days go *before* a day (`prune`) and every day
-  -- (`clear`); the days *from* one are walked here by its own `days` and
-  -- `DIR`. A `history.forget(from)` there is the one door it belongs in
-  -- (`webkit.md`, *For the main session*).
-  --
   local function clear_history(from)
-    local H = J.FAV.history
-    local gone = 0
-    if not from then
-      gone = H.clear()
-    else
-      for _, day in ipairs(H.days()) do
-        if day >= from then
-          fs.send(H.DIR .. "/" .. day, { type = "delete" })
-          gone = gone + 1
-        end
-      end
-    end
+    local gone = J.FAV.history.forget_from(from or "0000-00-00")
     J.S.pages, J.FAV.last = nil, nil
     print(("jetski: history cleared from %s, %d days"):format(from or "the first day", gone))
     return gone

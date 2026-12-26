@@ -1926,7 +1926,7 @@ def main():
     for old, new in CONTROLS.get(BROKEN, []):
         jetski_files.change(texts, old, new, "the control " + BROKEN)
     # The suite's own hook, after the control, which never changes it.
-    jetski_files.change(texts, "if c == 4 or c == 6 or c == 12 or c == 15 or c == 19 or c == 20 then return true end",
+    jetski_files.change(texts, "if c == 4 or c == 6 or c == 12 or c == 15 or c == 19 or c == 20 or c == 25 then return true end",
             "if c == 4 or c == 6 or c == 12 or c == 15 or c == 19 or c == 20"
             " or select(2, keys.parts(c)) == (keys.CTRL | keys.ALT) then return true end", "the suite's own hook")
     jetski_files.change(texts, "win.on_key = function(_, c)\n", "win.on_key = function(_, c)\n"

@@ -704,7 +704,12 @@ first column is S1's three groups as they were; the second holds the rest.
 
 Drawn in **`docs/jetskihistory.html`** on 29 November 2026, and agreed as
 drawn on 30 November 2026 (Diego: "Go ahead with your recommendations");
-to be built. It grows `webkit.html`'s sketch of 18 November.
+**built in 0.12.432** (`testing.md` 18.1332), in `histlist.lua`. It grows
+`webkit.html`'s sketch of 18 November.
+
+As built it differs in this: the days after today are read one a pass from
+when the list opens, since the count needs them all, and headings are written
+as the rest of Kosmos writes them, without capitals throughout.
 
 **What a person can do with it**: open it by Control-Y or the menu's
 *History*, a tab at `about:history`; see every page shown, newest first, a
@@ -832,7 +837,7 @@ which JetSki had only as buttons.
 
 **History's list** (*History*, drawn 18 November). Built last of the
 four; drawn whole on 29 November in `docs/jetskihistory.html` (*History's
-own list*, above), and agreed as drawn on 30 November 2026, to be built.
+own list*, above), and agreed as drawn on 30 November 2026; built in 0.12.432.
 
 **Print, as a PDF** (*Print, as a PDF*, agreed 17 November: "Yes, build
 them"). Control-P lays the page out for paper as WebKit does for printing

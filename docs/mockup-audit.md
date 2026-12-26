@@ -74,7 +74,8 @@ not in Release 1; *parked* is parked by a decision.
 
 ### Mail (`mailrework.html`, `mailrework.md`)
 
-- R1: the window onto the kit's views; `mail.lua` still draws itself.
+- R1: the window onto the kit's views; `mail.lua` still draws itself. It
+  changes nothing a person sees, so it comes after what they do see.
 - ~~Mailboxes: New Folder..., Rename..., Move to Trash, Move To by a name;
   dropping on a mailbox never run in a guest.~~ (0.12.427)
 - Mail Settings' Reading, Rules and Notifications pages (R7).
@@ -89,7 +90,7 @@ not in Release 1; *parked* is parked by a decision.
 
 ### JetSki (`webkit.html`, `padlock.html`, `adblock.html`, `jetskihistory.html`)
 
-- History's own list; Print; Page Source; site icons on the start page.
+- ~~History's own list~~ (0.12.432); Print; Page Source; site icons on the start page.
 - The padlock's Connection and Cookies rows, Show the whole
   certificate..., Settings....
 - The blocker's Manage cookies, Update now, Your own filters, When JetSki

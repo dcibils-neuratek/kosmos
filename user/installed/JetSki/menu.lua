@@ -111,7 +111,7 @@ return function(J)
   -- **The menu** (`docs/webkit.html`, *The menu*): everything JetSki does,
   -- under the drawing's headings, each with its key - one door to each, so
   -- the row and the key do the same thing. A row whose feature is not built
-  -- is not shown (Print, Page Source, History); *Bookmark this page* is *Add
+  -- is not shown (Print, Page Source); *Bookmark this page* is *Add
   -- to Favorites*, since on Kosmos they are (`webkit.md`, *Doubts*).
   function MENU.items()
     local function heading(text) return { text = text, heading = true } end
@@ -136,6 +136,7 @@ return function(J)
       sep, heading("View"),
       { text = ("Zoom: %d%%"):format(J.setting.zoom), hint = "Ctrl + - 0", submenu = zooms },
       row("Downloads", "Ctrl Shift J", function() J.downloads.toggle() end),
+      row("History", "Ctrl Y", J.open_history),
       sep, heading("Favorites"),
       row(J.FAV.star.lit and "Remove from Favorites" or "Add to Favorites", "Ctrl D", J.FAV.toggle),
       sep,

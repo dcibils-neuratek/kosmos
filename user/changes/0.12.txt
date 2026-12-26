@@ -1,3 +1,7 @@
+0.12.432  26 December 2026
+JetSki: History
+    Every page you have opened, by day, in a tab of its own: Control-Y, or History in the menu. Search it, open a page again here, in a new tab or in a private window, and delete a page, a whole site or the last days.
+
 0.12.431  26 December 2026
 Mail: contacts
     Press a sender for their card, and Add to Contacts. A contact has names, addresses, phones and groups, and their name is shown on their mail. Type a group's name in To to write to everyone in it. A .vcf file in a message opens as a card, and Send Card sends one. Load Pictures is always offered when a message's pictures were held back.

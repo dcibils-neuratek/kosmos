@@ -53010,3 +53010,25 @@ by a build whose first count was made nought: the bar came up and the suite
 passed.
 
 **The gate**: 228 of 229 suites passed in 1059 s; `x86-mail-12` after the fix.
+
+## 18.1332 JetSki: History (26 December 2026)
+
+**`x86-jetski-settings`** opens History with Control-Y on five pages over
+three days, two of the days put on the disk beforehand. It holds the list to
+Today and the page just shown, opens a page from its row, types a word and
+gets the two pages that have it, one by its title and one by its address,
+deletes one with the keyboard, a site by the right button, and today through
+Clear History, whose counts it checks.
+
+**On the Mac**: `test_history`, 21 checks, six of them new: a site's host, a
+page taken out of one day only, a site out of every day while another host and
+a file stay, a day's file gone when nothing is left in it, and the days from
+one on cleared. Settings' Clear uses that last one too.
+
+**Found while building**: the list asked for the history library before JetSki
+had loaded it, and JetSki stopped as it opened.
+
+Not covered: hundreds of days; History in a private window; the dark look.
+
+**The suites**: 15 ran, all passing; `x86-jetski` after its own hook learned the new
+key in the line it changes.

@@ -53,7 +53,7 @@ LUA = os.path.join(ROOT, "build", "host", "lua")
 BROKEN = os.environ.get("KOSMOS_JETSKI_SETTINGS_BREAK")
 
 CONTROLS = {
-    "noclear": [("      gone = H.clear()", "      gone = 0")],
+    "noclear": [("J.FAV.history.forget_from(from or \"0000-00-00\")", "0")],
     "noseed": [("if J.PRIVATE.on or fs.getattr(lib.DIR) then return false end",
                 "if true then return false end")],
 }
@@ -73,6 +73,15 @@ fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/JetSki/jetski.
                          args = "", wait = false })
 print("SETTINGS opened")
 """
+
+
+def days_ago(n):
+    return time.strftime("%Y-%m-%d", time.gmtime(time.time() - n * 86400))
+
+
+def day_table(pages):
+    return "-- kosmos: table\n{\n" + "".join(
+        '  { time = "%s", title = "%s", address = "%s" },\n' % p for p in pages) + "}\n"
 
 
 class Page(http.server.BaseHTTPRequestHandler):
@@ -147,6 +156,12 @@ def main():
         (written("settings", '-- kosmos: table\n{ home = "about:start" }\n'),
          "/Home/Settings/JetSki/settings"),
         (written("allowed", '-- kosmos: table\n{ "example.org" }\n'), "/Home/Settings/Filters/allowed"),
+        (written("day1", day_table([("21:30", "Rings of Saturn", "https://planets.example/rings"),
+                                    ("18:02", "Inbox", "https://mail.example/")])),
+         "/Home/Settings/JetSki/History/" + days_ago(1)),
+        (written("day3", day_table([("20:15", "Cassini", "https://news.example/saturn-look"),
+                                    ("09:12", "Moons", "https://www.planets.example/moons")])),
+         "/Home/Settings/JetSki/History/" + days_ago(3)),
         (written("cookies-allowed", "mail.example\n"), "/Home/Settings/Filters/cookies-allowed"),
     ]
     megabytes = sum(os.path.getsize(src) for src, _ in files) // (1 << 20)
@@ -269,7 +284,84 @@ def main():
         if gone.group(1) != "23":
             fails.append("after Remove the start page showed %s tiles, not 23" % gone.group(1))
 
-        # 6. Settings' History: Clear..., Every day.
+        # 6. History's own list: the days, searched, a row opened, a page and a
+        # site deleted, and today cleared.
+        LIST = (r"jetski: history list, (\d+) of (\d+) pages, (\d+) days, field (\d+),(\d+) "
+                r"clear (\d+),(\d+); ([^\r\n]*)")
+
+        def listed(want, what, mark):
+            got = until(guest, LIST, what, mark)
+            if (int(got.group(1)), int(got.group(2))) != want:
+                fails.append("%s: %s of %s pages, not %d of %d (%s)"
+                             % ((what, got.group(1), got.group(2)) + want + (got.group(8)[:200],)))
+            return got
+
+        def picture(name):
+            time.sleep(0.8)
+            R.write_png(os.path.join(ROOT, "build", "jetski", name), guest.screendump())
+
+        def row_of(line, address):
+            m = re.search(r"%s at (\d+),(\d+)" % re.escape(address), line.group(8))
+            if not m:
+                raise RuntimeError("no row for %s: %s" % (address, line.group(8)[:300]))
+            return int(m.group(1)), int(m.group(2))
+
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-y")
+        first = listed((5, 5), "History opened", mark)
+        if not first.group(8).startswith("[Today]; " + base + "a.html at "):
+            fails.append("History did not begin with Today and Page A: " + first.group(8)[:200])
+        picture("history.png")
+        mark = len(guest.seen)
+        press(*row_of(first, base + "a.html"))
+        until(guest, r"jetski: history opens " + re.escape(base + "a.html"), "a row opened", mark)
+        until(guest, r"jetski: title Page A", "Page A shown from History", mark, 60)
+        time.sleep(1)
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-y")
+        first = listed((5, 5), "History opened again", mark)
+        press(int(first.group(4)), int(first.group(5)))
+        mark = len(guest.seen)
+        typed("saturn")
+        while True:
+            some = until(guest, LIST, "the list narrowed", mark)
+            if some.group(1) == "2":
+                break
+            mark = guest.seen.index(some.group(0), mark) + len(some.group(0))
+        mark = len(guest.seen)
+        guest.sendkey("down")
+        until(guest, r"jetski: history row https://planets\.example/rings chosen", "the first row chosen", mark)
+        picture("history-search.png")
+        mark = len(guest.seen)
+        guest.sendkey("delete")
+        until(guest, r"jetski: history forgot https://planets\.example/rings, gone", "a page deleted", mark)
+        listed((1, 4), "the list after a page was deleted", mark)
+        mark = len(guest.seen)
+        guest.sendkey("esc")
+        whole = listed((4, 4), "the whole list after Escape", mark)
+        mark = len(guest.seen)
+        press(*row_of(whole, "https://www.planets.example/moons"), button="right")
+        menu = until(guest, r"jetski: history's menu for [^\r\n]* at (-?\d+),(-?\d+): ([^\r\n]*)",
+                     "a row's menu", mark)
+        picture("history-menu.png")
+        rows = dict((n.strip(), int(y)) for n, y in re.findall(r"([^;]+?) at (\d+)(?:;|$)", menu.group(3)))
+        mark = len(guest.seen)
+        press_screen(int(menu.group(1)) + 40, int(menu.group(2)) + rows["Delete Every Page of This Site"])
+        until(guest, r"jetski: history forgot the site planets\.example, 1 pages", "a site deleted", mark)
+        fewer = listed((3, 3), "the list after a site was deleted", mark)
+        mark = len(guest.seen)
+        press(int(fewer.group(6)), int(fewer.group(7)))
+        asked = until(guest, r"jetski: history's clear asks: Today (\d+) at [^;]*; The last seven days (\d+) at "
+                      r"[^;]*; Every day (\d+) at [^;]*; Clear at (\d+),(\d+)", "Clear History to ask", mark)
+        if asked.group(1, 2, 3) != ("1", "3", "3"):
+            fails.append("Clear History counted %s, %s and %s pages, not 1, 3 and 3" % asked.group(1, 2, 3))
+        picture("history-clear.png")
+        mark = len(guest.seen)
+        press(int(asked.group(4)), int(asked.group(5)))
+        until(guest, r"jetski: history cleared from the list, Today, 1 days", "today cleared", mark)
+        listed((2, 2), "the list after today was cleared", mark)
+
+        # 7. Settings' History: Clear..., Every day.
         mark = len(guest.seen)
         guest.sendkey("ctrl-comma")
         hist = until(guest, r"jetski: settings' history, keep for (\d+) at (\d+),(\d+), clear at (\d+),(\d+); "
@@ -294,7 +386,7 @@ def main():
             fails.append("Clear history, Every day, left %s days (it said %s went)"
                          % (after.group(1), cleared.group(1)))
 
-        # 7. Privacy and Ad Blocking: the allowed sites, one taken off.
+        # 8. Privacy and Ad Blocking: the allowed sites, one taken off.
         listed = priv.group(1)
         if "example.org at" not in listed or "cookies mail.example at" not in listed:
             fails.append("Settings did not list example.org and mail.example: " + listed)
@@ -355,7 +447,8 @@ def main():
 
     print("PASS: JetSki's start page and Settings - the 23 top sites made favorites and shown "
           "as tiles; a favorite added in Edit, opened from its tile, shown again in a new tab and "
-          "removed to the Trash by the right button; History cleared from Settings, every day, "
+          "removed to the Trash by the right button; History listed by day, searched, a row "
+          "opened, a page and a site deleted and today cleared; History cleared from Settings, every day, "
           "and a site allowed past blocking taken off its list there")
     return 0
 

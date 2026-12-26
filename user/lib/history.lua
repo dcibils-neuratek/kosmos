@@ -169,6 +169,67 @@ function history.prune(oldest, dir)
   return gone
 end
 
+-- An address's host, without its port or `www.`; nil for a file.
+function history.host(address)
+  local h = tostring(address or ""):match("^%a[%w+.%-]*://([^/?#]+)")
+  return h and (h:gsub(":%d+$", ""):lower():gsub("^www%.", "")) or nil
+end
+
+-- A day written without the pages `out` says true of, and its file deleted
+-- when none is left. How many pages went; nil when the disk refused.
+local function without(day, out, dir)
+  local left, gone = {}, 0
+
+  for _, e in ipairs(history.day(day, dir)) do
+    if out(e) then gone = gone + 1 else left[#left + 1] = e end
+  end
+
+  if gone == 0 then return 0 end
+
+  local path, ok = dir .. "/" .. day, nil
+
+  if #left == 0 then
+    ok = fs.send(path, { type = "delete" })
+  else
+    ok = fs.write(path, left)
+  end
+
+  return ok and gone or nil
+end
+
+-- One page taken out of one day. False when it was not there.
+function history.forget(address, day, dir)
+  return (without(day, function(e) return e.address == address end, dir or history.DIR) or 0) > 0
+end
+
+-- Every page of a site taken out of every day. How many went.
+function history.forget_site(host, dir)
+  local gone = 0
+
+  for _, day in ipairs(history.days(dir)) do
+    gone = gone + (without(day, function(e) return history.host(e.address) == host end,
+                           dir or history.DIR) or 0)
+  end
+
+  return gone
+end
+
+-- The days from `oldest` on let go. How many went.
+function history.forget_from(oldest, dir)
+  dir = dir or history.DIR
+
+  local gone = 0
+
+  for _, day in ipairs(history.days(dir)) do
+    if day >= oldest then
+      fs.send(dir .. "/" .. day, { type = "delete" })
+      gone = gone + 1
+    end
+  end
+
+  return gone
+end
+
 -- Every day let go: Settings' Clear history (d5).
 function history.clear(dir)
   return history.prune("9999-99-99", dir)

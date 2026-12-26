@@ -166,6 +166,30 @@ do
 end
 
 do
+  local D = "/Home/forget"
+  local function page(address) return { address = address, title = "t", time = "10:00" } end
+
+  files[D .. "/2026-10-03"] = { page("https://www.a.example/1"), page("https://a.example:8443/2"),
+                                page("file:///Home/a.html") }
+  files[D .. "/2026-10-02"] = { page("https://a.example/1"), page("https://b.a.example/") }
+  files[D .. "/2026-10-01"] = { page("https://a.example/1") }
+
+  check(history.host("https://www.A.example:80/x") == "a.example"
+        and history.host("file:///Home/a.html") == nil, "a site's host, and none for a file")
+  check(history.forget("https://a.example/1", "2026-10-02", D)
+        and #history.day("2026-10-02", D) == 1 and #history.day("2026-10-01", D) == 1,
+        "one page deleted from one day, the other days as they were")
+  check(not history.forget("https://a.example/1", "2026-10-02", D), "and once gone, not there")
+  check(history.forget_site("a.example", D) == 3 and #history.day("2026-10-03", D) == 1
+        and history.day("2026-10-02", D)[1].address == "https://b.a.example/",
+        "a site deleted from every day, another host and a file kept")
+  check(files[D .. "/2026-10-01"] == nil, "and a day left with nothing has no file")
+  check(history.forget_from("2026-10-03", D) == 1
+        and table.concat(history.days(D), ",") == "2026-10-02", "the days from one on let go")
+  files[D .. "/2026-10-02"] = nil
+end
+
+do
   local gone = history.prune("2026-09-30")
 
   check(gone == 2 and table.concat(history.days(), ",") == "2026-10-01,2026-09-30",

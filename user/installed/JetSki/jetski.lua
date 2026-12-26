@@ -754,7 +754,7 @@ local function close_key(c)
 end
 
 local function windows_key(c)
-  if c == 4 or c == 6 or c == 12 or c == 15 or c == 19 or c == 20 then return true end
+  if c == 4 or c == 6 or c == 12 or c == 15 or c == 19 or c == 20 or c == 25 then return true end
   if c == 23 or close_key(c) then return true end
   if inspector_key(c) or downloads_key(c) or zoom_key(c) or PRIVATE.key(c) then return true end
   local key, mods = keys.parts(c)
@@ -812,6 +812,9 @@ SET = part("settings")
 -- in a new tab, a new window and as the home page.
 J.HP = part("startpage")
 
+-- History's list, `about:history` (`histlist.lua`).
+J.HL = part("histlist")
+
 -- The suggestions under the address field (`suggest.lua`).
 J.field = field
 J.S = part("suggest")
@@ -823,6 +826,10 @@ win.on_hover = function(_, x, y)
   -- Over the start page: its tile lit, and its address said below.
   if not J.HP.view.hidden then
     if y >= VIEW_Y and y < VIEW_Y + VIEW_H and J.HP.hover(x, y - VIEW_Y) then J.frame() end
+    return false
+  end
+  if not J.HL.view.hidden then
+    if J.HL.hover(x, y - VIEW_Y) then J.frame() end
     return false
   end
   if y >= VIEW_Y and y < VIEW_Y + VIEW_H then
@@ -949,6 +956,7 @@ local refusal = nil                  -- the tab shown's refused page, from `st`
 
 local function how_came()
   if settings_tab and web.shown_id() == settings_tab then return "settings", "JetSki" end
+  if J.HL.is_tab(web.shown_id()) then return "recent", "History" end
   if refusal then return "refused", "Refused" end
   local c = page.came and page.came.came
   if c == "secure" then return "secure", nil end
@@ -1550,6 +1558,11 @@ local function visit(text)
     end
   end
 
+  if text:match("^%s*" .. J.HL.PAGE .. "%s*$") then
+    J.open_history()
+    return
+  end
+
   -- A path is a file of this machine's: `file:` and the path, which
   -- WebKit's network process reads from /Home with the files beside it.
   -- A path is never search words, though a name in it has spaces: they
@@ -1575,7 +1588,7 @@ local function visit(text)
     settings_tab = nil
     cover()
   end
-  if J.HP.leave(web.shown_id()) then cover() end
+  if J.HP.leave(web.shown_id()) or J.HL.leave(web.shown_id()) then cover() end
 
   page.address = where
   local start = PRIVATE.start and PRIVATE.start.is(where)
@@ -1626,7 +1639,7 @@ local function keep_tabs()
   local bytes = {}
   for _, t in ipairs(tabs) do
     if t.address ~= "" and t.address ~= "about:blank" then
-      bytes[#bytes + 1] = (t.id ~= settings_tab and not J.HP.is_tab(t.id))
+      bytes[#bytes + 1] = (t.id ~= settings_tab and not J.HP.is_tab(t.id) and not J.HL.is_tab(t.id))
                           and (had.bytes[t.id] or web.session(t.id)) or ""
     end
   end
@@ -1640,6 +1653,8 @@ local function tabs_changed()
       t.title, t.address, t.loading = "Settings", prefs.PAGE, false
     elseif J.HP.is_tab(t.id) then
       t.title, t.address, t.loading = "Start page", J.HP.PAGE, false
+    elseif J.HL.is_tab(t.id) then
+      t.title, t.address, t.loading = "History", J.HL.PAGE, false
     elseif pending[t.id] then
       t.title, t.address = pending[t.id], pending[t.id]
     end
@@ -1654,14 +1669,18 @@ function cover()
   local id = web.shown_id()
   local here = settings_tab ~= nil and id == settings_tab
   local start = not here and J.HP.is_tab(id)
+  local past = not here and J.HL.is_tab(id)
   SET.view.hidden = not here
   J.HP.view.hidden = not start
-  here = here or start
+  J.HL.view.hidden = not past
+  if J.HL.sheet and not past then J.HL.sheet:close() J.HL.sheet = nil end
+  here = here or start or past
   STOP.view.hidden = here or STOP.now() == nil
   refused_page.hidden = here or STOP.now() ~= nil or refusal == nil
   view.hidden = here or STOP.now() ~= nil or refusal ~= nil
   if not SET.view.hidden then SET.fill() end
   if start then J.HP.fill() end
+  if past then J.HL.fill() end
   if page.wants_keys and not view.hidden then
     page.wants_keys = not win:focus_on(view)
   end
@@ -1680,6 +1699,9 @@ local function take_pending(id)
   elseif a == J.HP.PAGE and not PRIVATE.on then
     J.HP.show(id)
     page.address, field.text = a, ""
+  elseif a == J.HL.PAGE then
+    J.HL.show(id)
+    page.address, field.text = a, a
   elseif bytes and web.restore(id, bytes) then
     -- Its back and forward as they were, and the page they were on.
     page.address, field.text = a, a
@@ -1721,6 +1743,22 @@ function open_settings()
   print("jetski: settings opened")
 end
 
+-- History, in its tab if it has one, or a new one.
+function J.open_history()
+  if J.HL.tab then
+    select_tab(J.HL.tab)
+  else
+    local id = web.tab_new()
+    if not id then return end
+    J.HL.show(id)
+    web.tab_select(id)
+    shown_changed()
+  end
+  web.focus(false)
+  win:focus_on(J.HL.view)
+  print("jetski: history opened")
+end
+
 -- A new tab, shown, its address field waiting for something typed - on the
 -- start page, or a private window's own.
 function new_tab()
@@ -1745,6 +1783,7 @@ function close_tab(id)
   if web.tab_close(id) then
     if id == settings_tab then settings_tab = nil end
     J.HP.leave(id)
+    J.HL.leave(id)
     pending[id] = nil
     had.bytes[id] = nil
     shown_changed()
@@ -1905,7 +1944,7 @@ end
 local inset = { gen = nil, view = nil }        -- gen nil: no inset shown
 
 local function page_clear()
-  return SET.view.hidden and J.HP.view.hidden and not STOP.now() and not refusal
+  return SET.view.hidden and J.HP.view.hidden and J.HL.view.hidden and not STOP.now() and not refusal
          and lockpanel.hidden and shieldpanel.hidden and DL.panel.hidden and J.S.view.hidden
 end
 
@@ -1987,6 +2026,8 @@ local function frame(page_only)
     ui.paint_view(SET.view, s, 0, VIEW_Y)
   elseif not J.HP.view.hidden then
     ui.paint_view(J.HP.view, s, 0, VIEW_Y)
+  elseif not J.HL.view.hidden then
+    ui.paint_view(J.HL.view, s, 0, VIEW_Y)
   elseif STOP.now() then
     ui.paint_view(STOP.view, s, 0, VIEW_Y)
   elseif refusal then
@@ -2017,6 +2058,7 @@ local function frame(page_only)
   s:fill(0, H - STAT, W, 1, theme.line)
   status_drawn = status_text()
   s:text(10, H - STAT + (STAT - gfx.height()) // 2, status_drawn, theme.text_dim)
+  if J.HL.sheet then ui.paint_view(J.HL.sheet, s, 0, 0) end
 
   local slot = win.region and win.region.draw_into
   for other in pairs(owed) do
@@ -2082,6 +2124,7 @@ win.on_resize = function(_, w, h)
   web.frame(X, Y, W, H)
   if not SET.view.hidden then SET.fill() end
   if not J.HP.view.hidden then J.HP.fill() end
+  if not J.HL.view.hidden then J.HL.place() end
   print(("jetski: resized to %dx%d"):format(W, H))
   frame()
 end
@@ -2131,6 +2174,7 @@ win.on_frame = function()
   local downloads_changed = DL.frame()
   if F.frame() then downloads_changed = true end
   if MENU.save_frame() then downloads_changed = true end
+  if J.HL.frame() then downloads_changed = true end
 
   -- Settings' tab is JetSki's: its name and address, whatever the view
   -- under it says.
@@ -2139,9 +2183,11 @@ win.on_frame = function()
   end
   -- The start page's too - until its view goes somewhere by itself, Back
   -- or Reload, when the tab is that page's again.
-  if st.started and J.HP.leave(st.tab) then cover() end
+  if st.started and (J.HP.leave(st.tab) or J.HL.leave(st.tab)) then cover() end
   if J.HP.is_tab(st.tab) then
     st.title, st.address = "Start page", J.HP.PAGE
+  elseif J.HL.is_tab(st.tab) then
+    st.title, st.address = "History", J.HL.PAGE
   end
 
   -- Anything here that changed is more than the picture, and draws the
@@ -2302,7 +2348,7 @@ win.on_frame = function()
 
   if changed then return true end
   if st.picture then
-    if SET.view.hidden and J.HP.view.hidden and not STOP.now() and not refusal and not inspecting
+    if SET.view.hidden and J.HP.view.hidden and J.HL.view.hidden and not STOP.now() and not refusal and not inspecting
        and lockpanel.hidden and shieldpanel.hidden and DL.panel.hidden and J.S.view.hidden
        and status_text() == status_drawn then
       page_frame()
@@ -2317,6 +2363,7 @@ end
 function J.relaid()
   layout()
   if not J.HP.view.hidden then J.HP.fill() end
+  if not J.HL.view.hidden then J.HL.place() end
   web.resize(PAGE_W, VIEW_H)
   if inspecting then web.inspector_size(SPLIT_W - 1, VIEW_H) end
   frame()
@@ -2328,6 +2375,11 @@ MENU = part("menu")
 more.on_click = function() MENU.open() end
 
 win.on_key = function(_, c)
+  if J.HL.key(c) then return true end
+
+  -- Control-Y: History, as Chrome has it.
+  if c == 25 then J.open_history() return true end
+
   -- Control-F: find on the page, as every browser has it.
   if c == 6 then F.open() return true end
 
