@@ -1,3 +1,7 @@
+0.12.450  26 December 2026
+USB sticks: files can be written on them
+    A FAT or exFAT stick takes new files and folders, renaming and deleting. Kosmos says so when a stick was pulled out in the middle of a write.
+
 0.12.449  26 December 2026
 JetSki: Return starts a new line in a box of several lines
     It did nothing before. Shift with Return does the same.

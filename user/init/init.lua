@@ -37,7 +37,7 @@ local ROLE_AUDIO     = 16 -- serves /Devices/audio: the one process that may pla
 local ROLE_NET       = 17 -- serves /Network: the one process that holds the card
 local ROLE_POWERBUTTON = 18 -- drives the power key, where there is one
 local ROLE_XHCI       = 19 -- drives the USB host controllers, where there are any
-local ROLE_DRIVES     = 20 -- serves /Drives: every volume on every drive, read only
+local ROLE_DRIVES     = 20 -- serves /Drives: every volume on every drive
 local ROLE_BACKLIGHT  = 21 -- Intel's backlight PWMs: /Devices/backlight
 local ROLE_INTELGPU   = 34 -- an Intel GPU's display engine, looked at once
 local ROLE_BLUETOOTH  = 35 -- the Bluetooth host stack (`bluetooth.md` B2)
@@ -1090,11 +1090,9 @@ local function new_namespace()
   --------------------------------------------------------------------------
 
   --------------------------------------------------------------------------
-  -- /Drives: every volume on every drive, read only (USB step 6b).
+  -- /Drives: every volume on every drive (USB step 6b, `docs/drivewrite.md`).
   --
   -- `user/servers/drives.c` is the server and `drivesproto.h` the shapes.
-  -- Its own protocol rather than /Temporary's, because a read-only drive server
-  -- would implement three of that one's eleven operations and refuse eight.
   --
   -- **The sizes are the compiler's, not arithmetic done here.** Every field
   -- below was measured with `offsetof` against `drivesproto.h` before these
@@ -1190,7 +1188,9 @@ local function new_namespace()
   end
 
   local DRIVES_OPS = { volumes = 1, list = 2, read = 3, getattr = 4, device = 5,
-                       programs = 6 }
+                       programs = 6, write = 8, mkdir = 9, delete = 10,
+                       rename = 11, eject = 12 }
+  local DRIVES_REGION, DRIVES_CREATE, DRIVES_EMPTY = 1, 2, 4
   local DRIVES_PATH_MAX, DRIVES_DATA_MAX = 256, 1024
   local DRIVES_ENTRIES_MAX, DRIVES_VOLUMES_MAX = 12, 4
 
@@ -1210,7 +1210,20 @@ local function new_namespace()
     [4] = "the drive would not read",
     [5] = "a filesystem this cannot read",
     [6] = "the volume is damaged",
-    [7] = "a read into a region came without one that could be used",
+    [7] = "a region that could not be used",
+    [8] = "this drive can only be read",
+    [9] = "something by that name is already there",
+    [10] = "the drive is full",
+    [11] = "a name this drive cannot hold",
+    [12] = "the drive cannot hold a file that big",
+    [13] = "the folder is not empty",
+    [14] = "that is a folder",
+    [15] = "a write past the end of the file",
+    [16] = "a folder cannot be moved into itself",
+    [17] = "the drive would not write",
+    [18] = "no memory",
+    [19] = "a rename cannot cross a drive",
+    [20] = "Kosmos is running from this drive",
   }
 
   --
@@ -1221,7 +1234,6 @@ local function new_namespace()
   -- still never holds more than this at once.
   --
   local DRIVES_PIECE_MOST = 1024 * 1024
-  local DRIVES_REGION = 1
 
 
   --
@@ -1265,13 +1277,106 @@ local function new_namespace()
   --
   -- A request to the drive server, and its answer.
   --
-  -- Three operations and no fourth: `list`, `read` and `getattr`, plus
-  -- `volumes`, which is what the Drives list asks and no other mount has.
-  -- There is deliberately no write of any kind - `drivesproto.h` has no
-  -- operation for one and this process was never given the endpoint that
-  -- would carry it.
+  -- `drives_change` makes the changes, and this asks for everything else.
   --
+  local function drives_send(capability, op, rest, at, length, flags, data, pass)
+    if #(rest or "") > DRIVES_PATH_MAX - 1 then return nil, DRIVES_ERRORS[11] end
+
+    local reply, why = sys.call_raw(capability,
+      string.pack(DRIVES_REQUEST, DRIVES_OPS[op], 0, at, length, flags,
+                  drives_fixed(rest, DRIVES_PATH_MAX))
+      .. drives_fixed(data, DRIVES_DATA_MAX), pass)
+
+    if not reply then return nil, tostring(why) end
+    if #reply < 1056 then return nil, "a /Drives reply of the wrong size" end
+
+    local err, _, _, done = string.unpack(DRIVES_REPLY, reply)
+
+    if err ~= 0 then
+      return nil, DRIVES_ERRORS[err] or ("the drive server refused it, error " .. err)
+    end
+
+    return { ok = true, bytes = done }
+  end
+
+  -- The changes: `write`, `write_at`, `size` to nothing, `mkdir`, `delete`,
+  -- `rename` and `eject`. Nil for any other operation.
+  local function drives_change(capability, op, rest, extra, pass)
+    extra = extra or {}
+
+    if op == "write_at" then
+      local at = math.tointeger(tonumber(extra.offset))
+      local bytes = math.tointeger(tonumber(extra.bytes))
+
+      if not at or at < 0 or not bytes or bytes < 0 or bytes > 0xffffffff then
+        return nil, "a place and a length are whole numbers of bytes"
+      end
+
+      return drives_send(capability, "write", rest, at, bytes,
+                         DRIVES_REGION | (extra.create and DRIVES_CREATE or 0), nil, pass)
+    end
+
+    if op == "size" then
+      if tonumber(extra.size) ~= 0 then
+        return nil, "a file on a drive can only be made empty"
+      end
+
+      return drives_send(capability, "write", rest, 0, 0,
+                         DRIVES_EMPTY | (extra.create and DRIVES_CREATE or 0))
+    end
+
+    local whole = DRIVES_EMPTY | DRIVES_CREATE
+
+    if op == "write" and extra.from then
+      return drives_send(capability, op, rest, 0, tonumber(extra.bytes) or 0,
+                         whole | DRIVES_REGION, nil, pass)
+    end
+
+    if op == "write" then
+      local body, why = extra.value or "", nil
+
+      if type(body) == "table" then
+        if not tabletext then return nil, "cannot store a table: no table-as-text reader" end
+
+        body, why = tabletext.encode(body)
+        if not body then return nil, "cannot store that: " .. tostring(why) end
+      end
+
+      body = tostring(body)
+
+      if #body < DRIVES_DATA_MAX then
+        return drives_send(capability, op, rest, 0, #body, whole, body)
+      end
+
+      local region = sys.memory((#body + 4095) // 4096)
+
+      if not region then return nil, "no memory for a write of " .. #body .. " bytes" end
+
+      sys.region_write(region, 0, body)
+
+      local r, e = drives_send(capability, op, rest, 0, #body, whole | DRIVES_REGION,
+                               nil, region)
+
+      sys.release(region)
+      return r, e
+    end
+
+    if op == "rename" then
+      if #tostring(extra.to or "") >= DRIVES_PATH_MAX then return nil, DRIVES_ERRORS[11] end
+
+      return drives_send(capability, op, rest, 0, 0, 0, extra.to)
+    end
+
+    if op == "mkdir" or op == "delete" or op == "eject" then
+      return drives_send(capability, op, rest, 0, 0, 0)
+    end
+  end
+
   local function drives_request(capability, op, rest, extra, pass)
+    local changed, cannot = drives_change(capability, op, rest, extra, pass)
+
+    if changed or cannot then return changed, cannot end
+
     -- `<volume>/.device`: what that volume has been read so far, asked as
     -- the drive server's own operation on the volume's path.
     if op == "read" and (rest or ""):lower():match("/%.device$") then
@@ -4725,6 +4830,24 @@ local function new_namespace()
       end
     end
 
+    -- And on a drive, with `eject` for the stick itself.
+    if proto == "drives" then
+      local op = tostring(message.type or "")
+      local to = tostring(message.to or "")
+
+      if op == "rename" and to:find("/", 1, true) then
+        local other, elsewhere = match(to)
+
+        if other ~= capability then return nil, "a rename cannot cross a mount" end
+
+        to = elsewhere
+      end
+
+      if op == "rename" or op == "mkdir" or op == "delete" or op == "eject" then
+        return drives_request(capability, op, rest, { to = to })
+      end
+    end
+
     if proto then
       return nil, ("/" .. tostring(proto) .. " speaks a fixed protocol; "
                    .. "there is no `send` to it")
@@ -8120,9 +8243,9 @@ if role == ROLE_INIT then
   --
   -- And the drive server, which reads what is on those sticks (USB step 6b).
   --
-  -- **It is given `BLOCKS_EP` and never `BLOCKS_WRITE_EP`**, so `/Drives` is
-  -- read-only by what this process holds rather than by what its code agrees
-  -- to. Writing to another machine's filesystem comes later and deliberately.
+  -- `BLOCKS_WRITE_EP` is for the FAT and exFAT volumes on sticks
+  -- (`docs/drivewrite.md`). The USB driver refuses it the partitions the
+  -- disk servers guard.
   --
   -- Started whether or not there is a USB driver, for the disk server's
   -- reason: a machine with no stick is a supported way to run - it is how
@@ -8133,11 +8256,12 @@ if role == ROLE_INIT then
   --
   -- **And `DISKS_EP`, the computer's own disks** (`docs/drives.md`,
   -- *Internal disks*): the M700's Windows volume at `/Drives` beside a
-  -- stick's. Read only, like `BLOCKS_EP`, and the SATA driver refuses a read
+  -- stick's. Read only: it is not given the disks' write endpoint. The SATA driver refuses a read
   -- of `/Home`'s and `/Sandboxes`' partitions to every holder of it.
   --
   start("the drive server", ROLE_DRIVES,
-        { DRIVES_EP, BLOCKS_EP, CONSOLE_EP, DISKS_EP })
+        { DRIVES_EP, BLOCKS_EP, CONSOLE_EP, DISKS_EP, BLOCKS_WRITE_EP, NOTIFY_EP,
+          DEVICES_EP })
 
   -- And the notification server, which needs nothing but the console to say
   -- what it was told: who sent a post is the kernel's to say (`SYS_SENDER`).

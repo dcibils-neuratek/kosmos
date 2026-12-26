@@ -388,11 +388,10 @@ in whichever order question 2 says.
 
 - **What**: `docs/drivewrite.md`. FAT and exFAT written, folders, rename,
   delete, and Eject.
-- **Why**: "copy this to my stick" is ordinary. Today `/Drives` is read-only
-  by construction: the drive server is never handed the write endpoint.
-- **State**: designed 28 November with three decisions (A, A, A
-  recommended), not agreed, not built. The installer's FAT writer is the
-  same piece.
+- **Why**: "copy this to my stick" is ordinary.
+- **State**: agreed 6 December (A, A, A). Writing works through `/Drives`
+  since 0.12.450; Eject, the delete question and the windows are left. The
+  installer's FAT writer is the same piece.
 - **Size**: L. **Depends on**: question 17.
 
 ### R1-11. The UI in plain words, finished

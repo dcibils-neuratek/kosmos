@@ -37,6 +37,9 @@
 #include "drives_decode.h"
 #include "fat_decode.h"
 #include "exfat_decode.h"
+#include "drives_change.h"
+#include "clock_epoch.h"
+#include "notifyproto.h"
 #include "hfsplus_decode.h"
 #include "ntfsproto.h"
 #include "kfs.h"
@@ -116,6 +119,8 @@ _Static_assert((unsigned)DRIVES_ROLE_NONE == (unsigned)ROLE_KIND_NONE
  * plug something in and look, and over the time a window takes to draw
  * itself.
  */
+#define QUIET_SECONDS       2u              /* before a changed stick is put away */
+#define NOTHING_CAME        (-7)            /* `kosmos_receive`, at its timeout */
 #define RESCAN_TICKS        (2u * 250u)     /* TICK_HZ is 250 */
 
 struct volume {
@@ -144,6 +149,7 @@ struct volume {
     char     detail[DRIVES_DETAIL_BYTES];   /* which kind of its format */
     bool     guarded;           /* refused by the driver as a disk server's */
     enum drives_role role;      /* what it is to Kosmos, `drives_part_role` */
+    struct change *change;      /* NULL when it is only read */
 };
 
 static long blocks = -1;        /* the USB driver's read endpoint */
@@ -166,6 +172,9 @@ static long disks = -1;
 static uint8_t *stick_region, *disk_region;
 static uint32_t disk_handle;
 static long console = -1;
+static long writes = -1;        /* the USB driver's write endpoint */
+static long notify = -1;
+static long devices = -1;       /* for the clock */
 
 /*
  * **The NTFS server, once init has said it is there** (`ntfsproto.h`).
@@ -295,14 +304,12 @@ static unsigned len_of(const char *s)
  * it. **Control by message, data by shared memory** - a read says which
  * blocks and the bytes arrive in the region, never in the reply.
  */
-static bool blocks_call(uint32_t op, uint32_t unit, uint64_t lba,
-                        uint32_t count, long pass, struct block_reply *out)
+static bool blocks_ask(long to, uint32_t op, uint32_t unit, uint64_t lba,
+                       uint32_t count, long pass, struct block_reply *out)
 {
     struct message msg, rep;
     struct block_request *req = (struct block_request *)msg.data;
-
     const bool disk = (unit & DRIVES_UNIT_DISK) != 0u;
-    const long to = disk ? disks : blocks;
 
     if (to < 0) {
         return false;
@@ -329,6 +336,14 @@ static bool blocks_call(uint32_t op, uint32_t unit, uint64_t lba,
     copy(out, rep.data, sizeof(*out));
 
     return out->error == BLOCK_OK;
+}
+
+/* The same, on the endpoint that reads the unit. */
+static bool blocks_call(uint32_t op, uint32_t unit, uint64_t lba,
+                        uint32_t count, long pass, struct block_reply *out)
+{
+    return blocks_ask((unit & DRIVES_UNIT_DISK) != 0u ? disks : blocks,
+                      op, unit, lba, count, pass, out);
 }
 
 /* How many unit numbers a driver has given out - the USB driver's, or with
@@ -375,6 +390,68 @@ static bool read_sectors(uint32_t unit, uint64_t lba, uint32_t count)
     last_guarded = !ok && rep.error == BLOCK_ERR_GUARDED;
     return ok;
 }
+
+/* `struct change_drive`'s four: how `drives_change.c` reaches a stick. */
+static bool drive_read(uint32_t unit, uint64_t lba, uint32_t count, uint8_t *to)
+{
+    while (count > 0u) {
+        uint32_t n = count < REGION_SECTORS ? count : REGION_SECTORS;
+
+        if (!read_sectors(unit, lba, n)) {
+            return false;
+        }
+
+        memcpy(to, region, (size_t)n * SECTOR);
+        to += (size_t)n * SECTOR;
+        lba += n;
+        count -= n;
+    }
+
+    return true;
+}
+
+static bool drive_write(uint32_t unit, uint64_t lba, uint32_t count, const uint8_t *from)
+{
+    if ((unit & DRIVES_UNIT_DISK) != 0u) {
+        return false;
+    }
+
+    while (count > 0u) {
+        uint32_t n = count < REGION_SECTORS ? count : REGION_SECTORS;
+        struct block_reply rep;
+
+        memcpy(stick_region, from, (size_t)n * SECTOR);
+
+        if (!blocks_ask(writes, BLOCK_OP_WRITE, unit, lba, n, -1, &rep)) {
+            return false;
+        }
+
+        from += (size_t)n * SECTOR;
+        lba += n;
+        count -= n;
+    }
+
+    return true;
+}
+
+/* A stick that has no command for it has nothing held back. */
+static bool drive_flush(uint32_t unit)
+{
+    struct block_reply rep;
+
+    zero(&rep, sizeof(rep));
+    return blocks_ask(writes, BLOCK_OP_FLUSH, unit, 0u, 0u, -1, &rep)
+        || rep.error == BLOCK_ERR_NO_FLUSH;
+}
+
+static uint64_t drive_epoch(void)
+{
+    return clock_epoch(devices);
+}
+
+static const struct change_drive change_drive = {
+    drive_read, drive_write, drive_flush, drive_epoch,
+};
 
 /*
  * **A question for the NTFS server** (`ntfsproto.h`): `req` about the
@@ -1146,6 +1223,78 @@ static void place_role(struct volume *v, const struct drives_part *p, bool inter
 }
 
 /* Every volume on every drive, named. */
+/* The sticks a person ejected, by unit. A stick plugged in again is a new
+ * unit, so none of these comes back. */
+static uint32_t *ejected;
+static unsigned ejected_count;
+
+static bool is_ejected(uint32_t unit)
+{
+    for (unsigned i = 0; i < ejected_count; i++) {
+        if (ejected[i] == unit) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/* Tells a person that `v` came without having been ejected. */
+static void tell_pulled(const struct volume *v)
+{
+    struct message out, back;
+    struct notify_request *req = (struct notify_request *)(void *)out.data;
+
+    if (notify < 0) {
+        return;
+    }
+
+    zero(&out, sizeof(out));
+    out.length = (uint32_t)sizeof(*req);
+    req->op = NOTIFY_OP_POST;
+    text_copy(req->title, v->name, sizeof(req->title) - 27u);
+    strcat(req->title, " was removed without Eject");
+    text_copy(req->body, "The last file being copied onto it may be incomplete. "
+                         "Everything else is as it was.", sizeof(req->body));
+    (void)kosmos_call(notify, &out, &back);
+}
+
+static void show_free(struct volume *v)
+{
+    uint32_t free = change_free(v->change);
+
+    if (free != 0xFFFFFFFFu) {
+        v->free_bytes = (uint64_t)free * v->fat.cluster_bytes;
+    }
+}
+
+/* Gives a FAT or exFAT volume on a stick what it takes to be changed. */
+static void make_writable(struct volume *v)
+{
+    const bool known = v->free_exact || v->free_bytes != 0u;
+
+    if ((v->unit & DRIVES_UNIT_DISK) != 0u || writes < 0 || v->guarded || !v->readable
+        || v->role != ROLE_KIND_NONE
+        || (v->fs != FS_KIND_FAT16 && v->fs != FS_KIND_FAT32 && v->fs != FS_KIND_EXFAT)) {
+        return;
+    }
+
+    v->change = change_found(v->unit, v->first, &v->fat,
+                             known ? (uint32_t)(v->free_bytes / v->fat.cluster_bytes)
+                                   : 0xFFFFFFFFu);
+
+    if (v->change == NULL) {
+        return;
+    }
+
+    show_free(v);
+
+    if (v->change->was_pulled && !v->change->told) {
+        v->change->told = true;
+        tell_pulled(v);
+    }
+}
+
 static void scan_source(uint32_t base)
 {
     const bool internal = base == DRIVES_UNIT_DISK;
@@ -1156,7 +1305,7 @@ static void scan_source(uint32_t base)
         struct drives_part parts[DRIVES_PARTS_MAX];
         unsigned n, i;
 
-        if (!blocks_call(BLOCK_OP_INFO, u, 0u, 0u, -1, &info)) {
+        if (is_ejected(u) || !blocks_call(BLOCK_OP_INFO, u, 0u, 0u, -1, &info)) {
             continue;           /* a unit that has left */
         }
 
@@ -1229,6 +1378,7 @@ static void scan_source(uint32_t base)
 
             drives_unique_name(v->name, sizeof(v->name), taken, volume_count);
             measure_free(v);
+            make_writable(v);
             volume_count++;
         }
     }
@@ -1241,6 +1391,7 @@ static void scan(void)
     volume_count = 0;
     scan_source(0u);
     scan_source(DRIVES_UNIT_DISK);
+    change_forget();
     scanned_at = kosmos_ticks();
 }
 
@@ -1854,8 +2005,8 @@ static void answer_list(uint64_t sender, const struct volume *v,
  * 128 links on FAT32 and 256 on FAT16, and the one last read is kept here,
  * copied out of the region because the next data read writes over it.
  *
- * Kept across requests, keyed by the unit and the sector: a volume here is
- * only read, and a stick plugged in again is a new unit (`blockproto.h`).
+ * Kept across requests, keyed by the unit and the sector, until a volume is
+ * changed. A stick plugged in again is a new unit (`blockproto.h`).
  */
 static uint8_t  fat_held[SECTOR];
 static uint64_t fat_held_lba = ~(uint64_t)0;
@@ -2479,6 +2630,149 @@ static void hfs_answer(uint64_t sender, struct volume *v, const struct drives_re
     }
 }
 
+/* Whether a program is asking for something to be changed. */
+static bool is_change(uint32_t op)
+{
+    return op == DRIVES_OP_WRITE || op == DRIVES_OP_MKDIR || op == DRIVES_OP_REMOVE
+        || op == DRIVES_OP_RENAME;
+}
+
+/* A file written, a folder made, or a name changed or taken away. `path` is
+ * inside the volume. */
+static void answer_change(const struct message *msg, uint64_t sender, long cap,
+                          struct volume *v, const struct drives_request *req, char *path)
+{
+    const struct drives_change *with = (const struct drives_change *)(const void *)msg->data;
+    const bool into = (req->flags & DRIVES_REGION) != 0u;
+    const uint8_t *bytes = NULL;
+    char to[DRIVES_PATH_MAX + 1u] = "/";
+    char *name = to + 1;
+    long pages = 0, mapped = -1;
+    uint64_t started = kosmos_ticks();
+    struct disk_device *d;
+    struct progcount *p;
+    struct sender_info who;
+    struct drives_reply rep;
+    uint32_t code;
+
+    if (v->change == NULL) {
+        fail(sender, DRIVES_ERR_READ_ONLY);
+        return;
+    }
+
+    if ((req->op == DRIVES_OP_RENAME || (req->op == DRIVES_OP_WRITE && !into))
+        && msg->length < sizeof(*with)) {
+        fail(sender, DRIVES_ERR_BAD_OP);
+        return;
+    }
+
+    if (req->op == DRIVES_OP_RENAME) {
+        text_copy(to + 1, with->data, DRIVES_PATH_MAX);
+
+        if (strchr(name, '/') != NULL) {
+            const char *rest;
+
+            if (volume_for(name, &rest, NULL) != v) {
+                fail(sender, DRIVES_ERR_ELSEWHERE);
+                return;
+            }
+
+            /* With its slash, so that a name at the top is still a path. */
+            memmove(to + 1, rest, strlen(rest) + 1u);
+            name = to;
+        }
+    }
+
+    if (req->op == DRIVES_OP_WRITE && into) {
+        if (cap < 0 || (pages = kosmos_mem_size(cap)) <= 0
+            || req->length > (uint64_t)pages * 4096u
+            || (mapped = kosmos_mem_map(cap)) < 0) {
+            fail(sender, DRIVES_ERR_REGION);
+            return;
+        }
+        bytes = (const uint8_t *)(uintptr_t)mapped;
+    } else if (req->op == DRIVES_OP_WRITE) {
+        bytes = (const uint8_t *)with->data;
+    }
+
+    code = change_make(v->change, req, path, bytes, name);
+    fat_held_lba = ~(uint64_t)0;
+
+    if (mapped >= 0) {
+        kosmos_share_unmap((unsigned long)mapped, (unsigned long)pages);
+    }
+
+    show_free(v);
+
+    if (code != DRIVES_OK) {
+        fail(sender, code);
+        return;
+    }
+
+    d = counts_for(v);
+    p = programs_for(v);
+
+    if (d != NULL && req->op == DRIVES_OP_WRITE) {
+        d->writes++;
+        d->write_bytes += req->length;
+        d->write_counter_ticks += kosmos_ticks() - started;
+    }
+
+    if (p != NULL && req->op == DRIVES_OP_WRITE && kosmos_sender(&who) == 0) {
+        progcount_note(p, who.id, true, req->length, req->path);
+    }
+
+    zero(&rep, sizeof(rep));
+    rep.length = req->op == DRIVES_OP_WRITE ? req->length : 0u;
+    reply_with(sender, &rep);
+}
+
+/* The stick `v` is on put away, every volume of it, and listed no longer. */
+static void answer_eject(uint64_t sender, const struct volume *v)
+{
+    const uint32_t unit = v->unit;
+    struct drives_reply rep;
+    uint32_t *more;
+    unsigned i;
+
+    if ((unit & DRIVES_UNIT_DISK) != 0u) {
+        fail(sender, DRIVES_ERR_READ_ONLY);
+        return;
+    }
+
+    for (i = 0; i < volume_count; i++) {
+        if (volumes[i].unit == unit && volumes[i].guarded) {
+            fail(sender, DRIVES_ERR_HELD);
+            return;
+        }
+    }
+
+    more = realloc(ejected, (ejected_count + 1u) * sizeof(*more));
+
+    if (more == NULL) {
+        fail(sender, DRIVES_ERR_MEMORY);
+        return;
+    }
+
+    ejected = more;
+
+    for (i = 0; i < volume_count; i++) {
+        if (volumes[i].unit == unit && volumes[i].change != NULL) {
+            uint32_t code = change_put_away(volumes[i].change, true);
+
+            if (code != DRIVES_OK) {
+                fail(sender, code);
+                return;
+            }
+        }
+    }
+
+    ejected[ejected_count++] = unit;
+    scanned_at = 0u;
+    zero(&rep, sizeof(rep));
+    reply_with(sender, &rep);
+}
+
 static void answer(const struct message *msg, uint64_t sender, long cap, bool *kept)
 {
     struct drives_request req;
@@ -2500,7 +2794,8 @@ static void answer(const struct message *msg, uint64_t sender, long cap, bool *k
 
     /* A read into a region is bounded by the region; any other answer by
      * the reply it travels in. */
-    if (!(req.op == DRIVES_OP_READ && (req.flags & DRIVES_REGION))
+    if (!((req.op == DRIVES_OP_READ || req.op == DRIVES_OP_WRITE)
+          && (req.flags & DRIVES_REGION))
         && req.length > DRIVES_DATA_MAX) {
         req.length = DRIVES_DATA_MAX;
     }
@@ -2542,7 +2837,8 @@ static void answer(const struct message *msg, uint64_t sender, long cap, bool *k
 
     if (req.op != DRIVES_OP_LIST && req.op != DRIVES_OP_READ
         && req.op != DRIVES_OP_GETATTR && req.op != DRIVES_OP_DEVICE
-        && req.op != DRIVES_OP_PROGRAMS) {
+        && req.op != DRIVES_OP_PROGRAMS && req.op != DRIVES_OP_EJECT
+        && !is_change(req.op)) {
         fail(sender, DRIVES_ERR_BAD_OP);
         return;
     }
@@ -2553,6 +2849,11 @@ static void answer(const struct message *msg, uint64_t sender, long cap, bool *k
      * only when no volume was named. A name that matched nothing is a path
      * that is not there. */
     if (v == NULL) {
+        if (!named && (is_change(req.op) || req.op == DRIVES_OP_EJECT)) {
+            fail(sender, DRIVES_ERR_READ_ONLY);
+            return;
+        }
+
         if (!named && req.op != DRIVES_OP_READ) {
             if (req.op == DRIVES_OP_GETATTR) {
                 zero(&rep, sizeof(rep));
@@ -2598,6 +2899,19 @@ static void answer(const struct message *msg, uint64_t sender, long cap, bool *k
 
         rep.length = (uint32_t)sizeof(struct disk_device);
         reply_with(sender, &rep);
+        return;
+    }
+
+    if (req.op == DRIVES_OP_EJECT) {
+        answer_eject(sender, v);
+        return;
+    }
+
+    if (is_change(req.op)) {
+        char path[DRIVES_PATH_MAX];
+
+        text_copy(path, rest, sizeof(path));
+        answer_change(msg, sender, cap, v, &req, path);
         return;
     }
 
@@ -2719,13 +3033,30 @@ static void answer(const struct message *msg, uint64_t sender, long cap, bool *k
     }
 }
 
-void drives_server(long endpoint, long blocks_cap, long console_cap, long disks_cap)
+/* `caps`: its own endpoint, the USB driver's that reads, the console, the SATA
+ * driver's that reads, the USB driver's that writes, the notification server
+ * and the devices server. */
+void drives_server(const long caps[7])
 {
+    const long endpoint = caps[0];
+    struct sysinfo machine;
+    unsigned long second = 0;
+    uint64_t counter_second = 0;
+    bool resting = true;
     long at;
 
-    blocks = blocks_cap;
-    console = console_cap;
-    disks = disks_cap;
+    blocks = caps[1];
+    console = caps[2];
+    disks = caps[3];
+    writes = caps[4];
+    notify = caps[5];
+    devices = caps[6];
+    change_begin(&change_drive);
+
+    if (kosmos_sysinfo(&machine) == 0) {
+        second = machine.tick_hz;
+        counter_second = machine.counter_hz;
+    }
 
     /*
      * The region the driver copies sectors into, made once.
@@ -2831,9 +3162,18 @@ void drives_server(long endpoint, long blocks_cap, long console_cap, long disks_
         struct message msg;
         uint64_t sender = 0;
         bool kept;
-        long cap;
+        long cap, got;
 
-        if (kosmos_receive(endpoint, &msg, &sender, 0, 0) != 0) {
+        got = kosmos_receive(endpoint, &msg, &sender, 0, resting ? 0 : second);
+
+        /* A stick left alone for a while is put away, so that one pulled out
+         * then has lost nothing and says so. */
+        if (got == NOTHING_CAME) {
+            resting = !change_rest(QUIET_SECONDS * counter_second);
+            continue;
+        }
+
+        if (got != 0) {
             return;
         }
 
@@ -2847,5 +3187,7 @@ void drives_server(long endpoint, long blocks_cap, long console_cap, long disks_
         if (cap >= 0 && !kept) {
             (void)kosmos_cap_drop(cap);
         }
+
+        resting = !change_rest(QUIET_SECONDS * counter_second);
     }
 }

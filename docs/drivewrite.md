@@ -1,14 +1,14 @@
 # Writing to a stick
 
 *Daily driver 8, piece 2 (`roadmap.md`, *A daily driver*). Designed on 28
-November 2026, for Diego to agree before any of it is built. The window is
+November 2026, agreed on 6 December. The writers and the drive server are built
+(0.12.450, `testing.md` 18.1350); Eject and the windows are not. The window is
 `drivewrite.html`; the diagram `drivewrite-architecture.png`, from
 `drivewrite-architecture.html`.*
 
-`/Drives` reads FAT16, FAT32 and exFAT (USB 6a-6f), and writes nothing -
-and the reason is structural rather than a promise: init hands the drive
-server the USB driver's *read* endpoint and never the write one, and
-`drivesproto.h` has no operation for a write. Diego's (8), 28 November:
+Until 0.12.450 `/Drives` read FAT16, FAT32 and exFAT (USB 6a-6f) and wrote
+nothing: init handed the drive server the USB driver's *read* endpoint and
+never the write one. Diego's (8), 28 November:
 "USB drives - exFAT, writing, NTFS read". This is the writing.
 
 ## What a person can do

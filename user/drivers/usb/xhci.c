@@ -583,7 +583,7 @@ struct stick {
      * (`BLOCK_OP_GUARD`, keyring K7). As many as a disk server reads of a
      * stick's GPT, `DRIVES_PARTS_MAX` - a partition past those is never
      * served, so never guarded; `guards` of them used. */
-    struct { uint64_t lba, count; } guard[DRIVES_PARTS_MAX];
+    struct { uint64_t lba, count; uint32_t handle; } guard[DRIVES_PARTS_MAX];
     unsigned      guards;
 
     /* Its bulk endpoints' packets, for a chained transfer's TD Size. */
@@ -11940,12 +11940,13 @@ static bool find_unit(uint32_t unit, struct controller **c_out,
     return false;
 }
 
-/* Whether any of `count` blocks from `lba` is in a partition a disk server
- * guards. */
-static bool guarded(const struct stick *s, uint64_t lba, uint64_t count)
+/* Whether any of `count` blocks from `lba` is in a partition guarded by a disk
+ * server other than the one with `handle`. No handle is 0. */
+static bool guarded(const struct stick *s, uint64_t lba, uint64_t count, uint32_t handle)
 {
     for (unsigned i = 0; i < s->guards; i++) {
-        if (lba < s->guard[i].lba + s->guard[i].count
+        if (s->guard[i].handle != handle
+            && lba < s->guard[i].lba + s->guard[i].count
             && lba + count > s->guard[i].lba) {
             return true;
         }
@@ -12283,7 +12284,7 @@ static void block_answer(const struct message *in, uint64_t sender, long cap,
         case BLOCK_OP_READ:
             /* A disk server's blocks, to anybody but a disk server: refused. */
             if (!may_write && find_unit(req->unit, &c, &s)
-                && guarded(s, req->lba, req->count)) {
+                && guarded(s, req->lba, req->count, 0u)) {
                 rep->error = BLOCK_ERR_GUARDED;
             } else {
                 block_read(req, line, rep);
@@ -12295,14 +12296,24 @@ static void block_answer(const struct message *in, uint64_t sender, long cap,
             } else if (!find_unit(req->unit, &c, &s)) {
                 rep->error = BLOCK_ERR_NO_UNIT;
             } else {
-                if (!guarded(s, req->lba, req->count)) {
-                    if (s->guards == DRIVES_PARTS_MAX) {
-                        rep->error = BLOCK_ERR_BAD_OP;
-                        break;
-                    }
+                unsigned i = 0;
 
-                    s->guard[s->guards].lba = req->lba;
-                    s->guard[s->guards].count = req->count;
+                while (i < s->guards && (s->guard[i].lba != req->lba
+                                         || s->guard[i].count != req->count)) {
+                    i++;
+                }
+
+                if (i == DRIVES_PARTS_MAX) {
+                    rep->error = BLOCK_ERR_BAD_OP;
+                    break;
+                }
+
+                /* A disk server started again takes its partition back. */
+                s->guard[i].lba = req->lba;
+                s->guard[i].count = req->count;
+                s->guard[i].handle = req->handle;
+
+                if (i == s->guards) {
                     s->guards++;
                 }
 
@@ -12318,7 +12329,10 @@ static void block_answer(const struct message *in, uint64_t sender, long cap,
             }
             break;
         case BLOCK_OP_WRITE:
-            if (may_write) {
+            if (may_write && find_unit(req->unit, &c, &s)
+                && guarded(s, req->lba, req->count, req->handle)) {
+                rep->error = BLOCK_ERR_GUARDED;
+            } else if (may_write) {
                 block_write(req, line, rep);
             } else {
                 rep->error = BLOCK_ERR_READ_ONLY;

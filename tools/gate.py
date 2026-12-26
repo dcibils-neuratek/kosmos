@@ -1523,6 +1523,8 @@ SUITES = [
     # piece - and a zeroed partition as its control.
     Suite("x86-hfsplus", ["python3", "tools/run_hfsplus.py", X86,
                           "build/user-x86_64-test/apps"], x86=True),
+    # Sticks changed by Kosmos and read by the Mac (`docs/drivewrite.md`).
+    Suite("x86-drivewrite", ["python3", "tools/run_drivewrite.py", X86], x86=True),
     # The new Music (`docs/player.md` P5), in media.elf from its disk: an
     # album of FLACs played and heard, its badges, the library's words, the
     # master muted - and its control, the queue never fed.

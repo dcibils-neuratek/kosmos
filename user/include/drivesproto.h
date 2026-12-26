@@ -7,8 +7,7 @@
 #include "deviceproto.h"
 
 /*
- * /Drives: every volume on every drive, read only (USB step 6b,
- * `docs/drives.html`).
+ * /Drives: every volume on every drive (USB step 6b, `docs/drives.html`).
  *
  * `audioproto.h`'s shape for `audioproto.h`'s reason - fixed fields, fixed
  * sizes, an error as a number - and `ramproto.h`'s conventions where the two
@@ -36,11 +35,9 @@
  * **NTFS is asked of another server** (`ntfsproto.h`): the same requests,
  * passed on, and the same replies handed back.
  *
- * **Nothing here writes.** There is no write, no delete, no rename, and the
- * server is given the USB driver's *read* endpoint and never the write one -
- * so read-only is what this process can do rather than what it agrees to do.
- * Writing to another machine's filesystem comes later and deliberately
- * (`README.md`).
+ * FAT16, FAT32 and exFAT volumes on a stick can be changed
+ * (`docs/drivewrite.md`). Every other filesystem, and every volume on a
+ * computer's own disk, is read only.
  */
 
 #define DRIVES_OP_VOLUMES   1u  /* what is plugged in, with sizes */
@@ -54,6 +51,16 @@
                                  * `struct disk_program` rows from `offset` */
 #define DRIVES_OP_ATTACH    7u  /* init's alone: the NTFS server's endpoint,
                                  * travelling with the message (`drives.c`) */
+
+/* The changes. WRITE and RENAME are sent as a `struct drives_change`. */
+#define DRIVES_OP_WRITE     8u  /* `length` bytes at `at` of a file, from the
+                                 * message or, with DRIVES_REGION, a region */
+#define DRIVES_OP_MKDIR     9u
+#define DRIVES_OP_REMOVE   10u  /* a file, or a folder with nothing in it */
+#define DRIVES_OP_RENAME   11u  /* to the name in `data`, or the path under
+                                 * `/Drives` on the same volume */
+#define DRIVES_OP_EJECT    12u  /* the volume's whole stick put away and no
+                                 * longer listed until it is plugged in again */
 
 #define DRIVES_OK              0u
 #define DRIVES_ERR_NO_PATH     1u  /* no such volume, directory or file */
@@ -69,6 +76,19 @@
                                     * directory that does not end */
 #define DRIVES_ERR_REGION      7u  /* a read into a region with no region
                                     * with it, or one that would not map */
+#define DRIVES_ERR_READ_ONLY   8u  /* a volume that is only read here */
+#define DRIVES_ERR_EXISTS      9u
+#define DRIVES_ERR_FULL       10u
+#define DRIVES_ERR_NAME       11u  /* a name the filesystem cannot hold */
+#define DRIVES_ERR_TOO_BIG    12u  /* past 4 GB, on FAT */
+#define DRIVES_ERR_NOT_EMPTY  13u
+#define DRIVES_ERR_IS_DIR     14u
+#define DRIVES_ERR_PLACE      15u  /* a write that starts past the end */
+#define DRIVES_ERR_INSIDE     16u  /* a folder moved into itself */
+#define DRIVES_ERR_WRITE      17u  /* the drive would not write */
+#define DRIVES_ERR_MEMORY     18u
+#define DRIVES_ERR_ELSEWHERE  19u  /* a rename to another volume */
+#define DRIVES_ERR_HELD       20u  /* an eject of the stick /Home is on */
 
 /*
  * **A read into the caller's region** (`flags`), as `/Home`'s
@@ -79,6 +99,8 @@
  * speed*); this is a round trip a region.
  */
 #define DRIVES_REGION          1u
+#define DRIVES_CREATE          2u   /* write: make the file if it is not there */
+#define DRIVES_EMPTY           4u   /* write: these bytes in place of the file's */
 
 /*
  * A path is 256 bytes and a name 64, which are `ramproto.h`'s numbers and
@@ -269,6 +291,12 @@ struct drives_request {
     char     path[DRIVES_PATH_MAX];
 };
 
+/* A write or a rename: the request, then the bytes or the new name. */
+struct drives_change {
+    struct drives_request req;
+    char     data[DRIVES_DATA_MAX];
+};
+
 struct drives_reply {
     uint32_t error;             /* DRIVES_OK, or why not */
     uint32_t more;              /* another page follows this one */
@@ -308,6 +336,8 @@ _Static_assert(sizeof(((struct drives_reply *)0)->u) == DRIVES_DATA_MAX,
 
 _Static_assert(sizeof(struct drives_request) <= 2048,
                "a /Drives request must fit in one message");
+_Static_assert(sizeof(struct drives_change) <= 2048,
+               "a /Drives change must fit in one message");
 _Static_assert(sizeof(struct drives_reply) <= 2048,
                "a /Drives reply must fit in one message - lower "
                "DRIVES_VOLUMES_MAX or DRIVES_ENTRIES_MAX");

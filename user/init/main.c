@@ -105,7 +105,7 @@ extern void posix_changes_kept(void) __attribute__((weak));
 /* Its own endpoint, the USB driver's *read* endpoint, and the console's.
  * Never the write endpoint: `/Drives` is read-only by what it was handed
  * rather than by what it agrees to. */
-void drives_server(long endpoint, long blocks, long console, long disks);
+void drives_server(const long caps[7]);
 
 /* /Home (`docs/diskfs.md` step 3): its own endpoint, the USB driver's read
  * and write endpoints for a stick's partition and a SATA disk's, the devices server's for the
@@ -2037,7 +2037,7 @@ int main(unsigned long arg)
 
     if (arg == ROLE_DRIVES) {
         named("drives");
-        drives_server(0, 1, 2, kosmos_cap_check(3) == 0 ? 3 : -1);
+        drives_server((const long[7]){ 0, 1, 2, 3, 4, 5, 6 });
     }
 
     if (arg == ROLE_DISKFS) {

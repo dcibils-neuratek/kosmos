@@ -113,6 +113,16 @@ uint32_t fat_cluster_sector(const struct fat_volume *v, uint32_t cluster);
 /* FAT16's root directory's first sector; it is `root_sectors` long. */
 uint32_t fat_root_sector(const struct fat_volume *v);
 
+/*
+ * Where the volume says whether it was put away properly: a sector, a byte in
+ * it, and that byte's bit. FAT's is in cluster 1's entry in the table
+ * (ClnShutBitMask), exFAT's in its boot sector (VolumeDirty). `fat_mark_clean`
+ * says whether that byte says it was.
+ */
+void fat_mark_place(const struct fat_volume *v, uint32_t *sector, uint32_t *offset,
+                    uint8_t *bit);
+bool fat_mark_clean(const struct fat_volume *v, uint8_t byte);
+
 /* A long name's pieces, gathered before the short entry they belong to. */
 struct fat_names {
     uint16_t units[260];

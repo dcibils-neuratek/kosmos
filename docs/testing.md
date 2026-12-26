@@ -53501,3 +53501,43 @@ The whole gate then ran 270 suites. x86-player and x86-crossfade said they were
 starved, and x86-display-2 and x86-scriptable-2 failed under its load; all four
 passed alone. x86-display-2's two complaints under load, the three bars and the
 gallery's list, are in failed logs back to 0.12.201.
+
+## 18.1350 Writing on USB sticks (26 December 2026)
+
+`drivewrite.md` W1 and W2. FAT16, FAT32 and exFAT volumes on a stick take new
+files and folders, renames and deletes, through `/Drives`.
+
+**The writers** (`fat_write.c`, `fat_entries.c`, `exfat_entries.c`) are pure C
+beside the readers. `test_fatwrite.py`, in the host suite, makes volumes with the
+Mac's `newfs`, does random work on them with `tools/fatput.c`, and has the Mac
+check each volume and read every file back. It then stops the same work after
+chosen counts of writes, as a pulled stick would. Every file finished before the
+stop is there, whole, and a new 9 MB file written afterwards damages none of
+them. Data goes first, then the table or the bitmap, then the name. A replaced
+file's old bytes stay until the new ones are on the stick, so there must be room
+for both. Controls: writing one copy of the table, writing the name before the
+table, and leaving out the chain of a grown exFAT file each fail it.
+
+**`x86-drivewrite`** boots Kosmos with three sticks the Mac made and a FAT32
+partition on a disk inside the computer. A program there makes folders, copies
+3 MB, moves files between sticks, renames, replaces and deletes. The Mac then
+finds the FAT16 and FAT32 volumes whole and every file as it should be. The disk
+inside was refused and its bytes are the same. TRAVEL, ejected, is not listed
+until it is plugged in again. The machine is stopped in the middle of a write to
+PHOTOS: its other files are all there, and the next start says "PHOTOS was
+removed without Eject".
+
+**A stick left alone for two seconds is put away**: written out and marked
+clean, so pulling it out then loses nothing and no notice follows. Control: with
+that turned off, both sticks fail the check and CAMERA gets a notice.
+
+**A volume that arrives marked keeps its mark until it is ejected**, so another
+computer can still offer to check it. The notice therefore comes at each plugging
+in until then. The design says "once"; clearing the mark at the first notice
+would have hidden the damage from a computer that can repair it.
+
+**The USB driver now guards writes as well as reads.** The drive server holds the
+write endpoint, so the driver remembers which disk server guarded a partition and
+refuses writes there from anybody else. Checked by hand with a drive server made
+to write inside `/Home`'s partition on a stick: refused every time, and `/Home`
+went on working. No suite repeats that check.

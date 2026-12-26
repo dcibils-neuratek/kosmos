@@ -19,8 +19,8 @@
  *
  * **Two endpoints, one shape** (USB step 5e). `/Devices/blocks` is for reading,
  * and every program is given it; a write or a flush that arrives there is
- * refused. The write endpoint takes every operation, and only the disk server
- * is given it. Which endpoint a request came in on is the one thing a server
+ * refused. The write endpoint takes every operation, and only the disk servers
+ * and the drive server are given it. Which endpoint a request came in on is the one thing a server
  * knows about who sent it, so the right to write *is* that endpoint - the
  * kernel's disk grant, pointed at a stick.
  *
@@ -41,7 +41,8 @@
 #define BLOCK_OP_CLOSE      5u  /* the region given back */
 #define BLOCK_OP_FLUSH      6u  /* every block the stick caches, written out */
 #define BLOCK_OP_GUARD      7u  /* write endpoint: `count` blocks from `lba` of `unit`
-                                 * refused to reads on `/Devices/blocks` */
+                                 * refused to reads on `/Devices/blocks`, and to
+                                 * writes from any other `handle` */
 
 #define BLOCK_OK            0u
 #define BLOCK_ERR_BAD_OP    1u  /* no such operation, or a request the wrong size */
@@ -60,7 +61,8 @@
  * K7). It sends `BLOCK_OP_GUARD` on the write endpoint, which only it holds,
  * once it has found its partition; from then a read on `/Devices/blocks` that
  * touches those blocks is refused, so the keyring's file and the key beside it
- * are no more readable underneath the disk server than through it. The
+ * are no more readable underneath the disk server than through it. A write that
+ * touches them is refused too, from any handle but the one that guarded them. The
  * guard is the stick's, cleared when a stick is enumerated in its place.
  */
 

@@ -536,6 +536,13 @@ suite("x86-hfsplus", "core",
        "files:user/include/drivesproto.h", "files:tools/hfsls.c"],
       "run_hfsplus.py: a Mac's HFS+ stick (MBR 0xAF) read at /Drives - names, free space, "
       "the film into a region, a file past its eighth piece; a zeroed partition read as nothing")
+suite("x86-drivewrite", "core",
+      [USB, "driver:usb/storage_decode", "server:drives", "lib:files.lua",
+       "files:user/servers/drives_*", "files:user/servers/fat_*", "files:user/servers/exfat_*",
+       "files:user/include/drivesproto.h", "files:user/include/blockproto.h",
+       "files:tools/fatmac.py"],
+      "run_drivewrite.py: FAT16, FAT32 and exFAT sticks changed by Kosmos and read by the Mac, "
+      "ejected, and pulled out in a write")
 suite("x86-film", "app", [FILM, "program:listen", AUDIO_X86],
       "run_film.py: listen plays MJPEG+AAC through video.lua, held sample for sample; Video opens it")
 suite("x86-film-load", "app", [FILM, "program:listen", "program:spin", AUDIO_X86],

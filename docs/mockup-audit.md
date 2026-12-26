@@ -119,7 +119,7 @@ not in Release 1; *parked* is parked by a decision.
 
 ### Drives and sticks (`drivesapp.html`, `drivewrite.html`)
 
-- Writing to FAT and exFAT, and Eject (R1-10); until then the nine greyed
+- Eject and the windows for writing sticks (R1-10; the writing itself is in 0.12.450); until then the nine greyed
   items hidden.
 
 ## After Release 1, agreed

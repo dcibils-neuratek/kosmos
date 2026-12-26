@@ -313,6 +313,23 @@ uint32_t fat_cluster_sector(const struct fat_volume *v, uint32_t cluster)
     return (cluster - 2u) * v->sectors_per_cluster + v->first_data_sector;
 }
 
+void fat_mark_place(const struct fat_volume *v, uint32_t *sector, uint32_t *offset,
+                    uint8_t *bit)
+{
+    *sector = v->kind == FAT_EX ? 0u : v->reserved_sectors;
+    *offset = v->kind == FAT_EX ? 106u : v->kind == FAT_32 ? 7u : 3u;
+    *bit = v->kind == FAT_EX ? 0x02u : v->kind == FAT_32 ? 0x08u : 0x80u;
+}
+
+bool fat_mark_clean(const struct fat_volume *v, uint8_t byte)
+{
+    uint32_t sector, offset;
+    uint8_t bit;
+
+    fat_mark_place(v, &sector, &offset, &bit);
+    return ((byte & bit) != 0u) != (v->kind == FAT_EX);
+}
+
 uint32_t fat_root_sector(const struct fat_volume *v)
 {
     /* FirstRootDirSecNum - FAT Directory Structure. */
