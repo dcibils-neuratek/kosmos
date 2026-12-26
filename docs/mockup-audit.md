@@ -82,8 +82,8 @@ not in Release 1; *parked* is parked by a decision.
 
 ### Text Editor (`texteditor.html`)
 
-- Control-I for italic and its hint in Format; the Heading 1-3 hints.
-- A link opened with Control and a press.
+- ~~Control-I for italic and its hint in Format; the Heading 1-3 hints.~~
+- ~~A link opened with Control and a press.~~ (0.12.429, with spelling)
 
 ### JetSki (`webkit.html`, `padlock.html`, `adblock.html`, `jetskihistory.html`)
 

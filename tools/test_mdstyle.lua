@@ -210,6 +210,14 @@ end
 
 check(blocks[1] and blocks[1].level == 1, "a heading keeps its level for Reader")
 
+-- The link a byte is in, for Control and a click.
+do
+  local s = "see [the plan](plans/one.md) and `[no](x)` or [none]()"
+  check(md.link_at(s, 7) == "plans/one.md" and md.link_at(s, 20) == "plans/one.md", "a link's address")
+  check(md.link_at(s, 2) == nil and md.link_at(s, 36) == nil and md.link_at(s, 48) == nil,
+        "a link outside one, in code, or with no address")
+end
+
 if failed > 0 then
   print(("FAIL: %d of %d checks on Markdown as it is written"):format(failed, passed + failed))
   os.exit(1)

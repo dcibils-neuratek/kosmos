@@ -1235,6 +1235,9 @@ local function bytes_of(c)
   if key >= 0 and key <= keys.LAST then
     local ch = key <= 127 and string.char(key) or keys.text(key)
 
+    -- A terminal has no other byte for Control-I than Tab.
+    if c == keys.with(105, keys.CTRL) then return "\t" end
+
     -- Alt with a character is ESC and the character, as readline reads it.
     if mods & keys.ALT ~= 0 then return "\27" .. ch end
     return ch

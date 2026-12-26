@@ -135,5 +135,16 @@ found, lang = e:words("xyzzy")
 check(#found == 1 and lang == "es", "a tie did not keep the last language")
 e:accept("Xyzzy")
 check(#e:words("xyzzy") == 0 and #e.all[1]:words("xyzzy") == 0, "an accepted word is wrong in one language")
+
+-- The right button's rows for a word.
+local put, told, asked = nil, {}, nil
+local items, words = spelling.menu(e, { word = "wrod", language = "en-US" }, {
+  asker = { ask_with = function(_, _, verb, w) asked = verb .. " " .. w end },
+  correct = function(w) put = w end, accepted = function(act) told[#told + 1] = act end })
+items[1].on_choose()
+check(put == "en-US" and words[1] == "en-US", "the word offered was not put in")
+check(items[#items - 1].text == "Ignore" and items[#items].text == "Add to Dictionary", "the last two rows")
+items[#items].on_choose()
+check(told[1] == "accept" and asked == "keep wrod" and #e:words("wrod") == 0, "Add to Dictionary")
 print(("%d checks, %d failed"):format(checks, fails))
 os.exit(fails == 0 and 0 or 1)

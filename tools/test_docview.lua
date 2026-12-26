@@ -300,6 +300,49 @@ p = docview.new(kit, { x = 0, y = 0, w = 900, h = 600, text = "#### four\n", wra
 check(select(3, p:caret_at()) == 31, "and in its own face when `faces` has one")
 gfx.height = function() return 10 end
 
+-- Control and a click on a link opens it, on the release over the same link.
+-- `ui.click` itself, out of the kit's file.
+do
+  local f = assert(io.open("user/lib/ui.lua"))
+  local source = f:read("a")
+  f:close()
+  local body = assert(source:match("\n(function ui%.click%(.-\nend)\n"), "ui.click is not in ui.lua")
+  assert(load(body, "ui.click", "t", { ui = kit }))()
+end
+
+do
+  local opened = {}
+  local q = docview.new(kit, { x = 0, y = 0, w = 900, h = 600, text = "a [bc](d.md) wrng `wrng`\n```\nwrng\n```\n",
+                               wrap = false, faces = function(kind) return kind end, style = md.line,
+                               link_at = md.link_at, on_link = function(to) opened[#opened + 1] = to end,
+                               speller = { words = function(_, line)
+                                 local out, at = {}, 1
+                                 while true do
+                                   local a = line:find("wrng", at, true)
+                                   if not a then return out, "en-US" end
+                                   out[#out + 1], at = { at = a, len = 4 }, a + 4
+                                 end
+                               end } })
+
+  local function at(x) return 26 + (x - 1) * 10 + 2, 27 end
+  local function send(action, x, mods) local px, py = at(x) q:mouse(action, px, py, mods) end
+
+  send("press", 4) send("release", 4)
+  check(#opened == 0, "a click alone opened a link")
+  send("press", 4, keys.CTRL) send("release", 4)
+  check(opened[1] == "d.md", "Control and a click did not open the link")
+  send("press", 4, keys.CTRL) send("release", 15)
+  check(#opened == 1, "a press let go off the link opened it")
+
+  local px, py = at(15)
+  check((q:misspelled(px, py) or {}).word == "wrng", "the misspelled word is not found")
+  px, py = at(20)
+  check(q:misspelled(px, py) == nil, "code is checked for spelling")
+  q.buf:place(3, 1, false)
+  local bad = q:misspelled(at(1), 27 + 2 * 20)
+  check(bad == nil, "a fenced block is checked for spelling")
+end
+
 if failed > 0 then
   print(("FAIL: %d of %d checks on the document's page"):format(failed, passed + failed))
   os.exit(1)

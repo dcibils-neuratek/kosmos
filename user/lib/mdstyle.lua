@@ -30,6 +30,8 @@
 -- `in_code` is whether a fenced block is open after the line, which the
 -- next line is read with.
 --
+-- `md.link_at(line, at)` is the address of the link that byte is in.
+--
 -- The Markdown people write in notes and no more: tables and images are
 -- left as text (`docs/texteditor.html`, "What it understands"). Pure, and
 -- `tools/test_mdstyle.lua` holds it on the Mac.
@@ -289,6 +291,21 @@ local function styled(s, from)
 end
 
 md.inline = styled
+
+-- The address of the link byte `at` of a line is in, or nil. A link in code is none.
+function md.link_at(s, at)
+  for a, address, e in s:gmatch("()%[[^%]]+%]%(([^%)]*)%)()") do
+    if at >= a and at < e then
+      for _, sp in ipairs(md.line(s, false).spans) do
+        if a >= sp[1] and a <= sp[2] then
+          return sp[3] == "mark" and address ~= "" and address or nil
+        end
+      end
+    end
+  end
+
+  return nil
+end
 
 --------------------------------------------------------------------------
 -- A line.

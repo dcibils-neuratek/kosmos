@@ -45,6 +45,15 @@
 --                                    language it chose, which `e:suggest(
 --                                    word, n, language)` takes
 --
+--   local items, words = spelling.menu(s, found, o)
+--                                    the right button's rows for a misspelled
+--                                    word, and the words they offer. `found`
+--                                    is { word =, language = }. `o.correct(
+--                                    with)` puts a word in, `o.accepted(act)`
+--                                    follows "ignore" or "accept", `o.asker`
+--                                    is the window whose worker keeps the
+--                                    word, and `o.kept(ok, why)` its answer
+--
 -- **The dictionary is the kit's and stays in C**: hundreds of thousands of
 -- forms in a word graph the image carries, never a Lua table. What is here
 -- is what a person adds, which is tens of words, so a table is the right
@@ -263,6 +272,31 @@ end
 -- "en-us", as `writedoc` keeps a document's language, is "en-US" to the kit.
 function spelling.tag(lang)
   return (tostring(lang or "en-US"):gsub("%-(%a+)$", function(r) return "-" .. r:upper() end))
+end
+
+function spelling.menu(s, found, o)
+  local word, items, words = found.word, {}, {}
+
+  local function accept(act)
+    s[act](s, word)
+    o.accepted(act)
+  end
+
+  for _, with in ipairs(s:suggest(word, 6, found.language) or {}) do
+    words[#words + 1] = with
+    items[#items + 1] = { text = with, on_choose = function() o.correct(with) end }
+  end
+
+  if #items == 0 then items[1] = { text = "No Suggestions", disabled = true } end
+
+  items[#items + 1] = { separator = true }
+  items[#items + 1] = { text = "Ignore", on_choose = function() accept("ignore") end }
+  items[#items + 1] = { text = "Add to Dictionary", on_choose = function()
+    accept("accept")
+    if o.asker then o.asker:ask_with("/Kosmos/Libraries/spelling.lua", "keep", word, o.kept) end
+  end }
+
+  return items, words
 end
 
 -- The word added to the person's list on the disk, read and written in one

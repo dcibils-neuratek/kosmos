@@ -652,6 +652,7 @@ static void bytes(const struct keymap *us, const struct keymap *latam)
         /* And what must stay a character stays one. */
         { 30, 0, "a" },               { 30, S, "A" },
         { 30, C, "\x01" },            { 46, C, "\x03" },
+        { 23, C, "\x1b[105;5u" },
         { TAB, 0, "\t" },             { SPACE, S, " " },
         { RET, 0, "\n" },             { RET, S | A, "\n" },
         { ESC, 0, "\x1b" },           { BKSP, 0, "\x08" },

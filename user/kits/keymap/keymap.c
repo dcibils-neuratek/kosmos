@@ -738,7 +738,8 @@ uint32_t keymap_typed(const struct keymap *km, unsigned code, uint8_t mods)
  *   Shift+Tab                      ESC [ Z
  *   Control with a key that is     ESC [ c ; m u, `c` what the key types
  *   not a letter, or with Shift    alone - 47 for /, 13 for Return
- *   and a letter; Shift+Return
+ *   and a letter; Shift+Return;
+ *   Control+I, which is not Tab
  *   a character with Super, or     ESC [ 27 ; m ; c ~
  *   with Control and Alt
  *   Super tapped alone             ESC [ 1 ; 9 ~
@@ -871,7 +872,8 @@ static size_t sequence(const struct keymap *km, unsigned code, uint8_t mods,
     if (ctrl && base != 0) {
         if (!(base >= 'a' && base <= 'z'))
             return csi(out, base == 0x0d ? 13u : base, m, 'u', false);
-        if (shift)
+        /* Control-I's control character is Tab's, so it is sent as itself. */
+        if (shift || (base == 'i' && !(mods & (KEYMAP_ALT | KEYMAP_SUPER))))
             return csi(out, base, m, 'u', false);
     }
 

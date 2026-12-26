@@ -52,6 +52,9 @@
 -- **Pixels, not rows, are what it scrolls by**, since a heading's row is
 -- taller than a paragraph's.
 --
+-- **A link is opened by Control and a click**, when `spec.on_link(address)`
+-- is given and the page is styled: `link_at(line, at)` says which one it is.
+--
 -- **Spelling**, when it is given a `speller` (`spelling.lua`): a misspelled
 -- word in view has a wave under it, but for the one being typed.
 -- `spell_skip(n, lines)` says which lines are left alone.
@@ -195,6 +198,7 @@ function docview.new(ui, spec)
   v.headings = spec.headings or 3   -- the heading levels `faces` has faces for
   v.takes_tab = (spec.takes_tab ~= false)   -- false leaves Tab to the window
   v.speller, v.spell_skip = spec.speller, spec.spell_skip
+  v.on_link, v.link_at = spec.on_link, spec.link_at
   v.ground = spec.ground      -- the page's colour; the sunken well when not said
 
   -- Room round the words: a page's, or less for a box in a form.
@@ -1003,11 +1007,25 @@ function docview.new(ui, spec)
   local function misspelled_in(self, n)
     if not self.speller or (self.spell_skip and self.spell_skip(n, buf.lines)) then return nil end
 
+    local info = info_of(n)
+
+    if info.kind == "code" or info.kind == "fence" then return nil end
+
     local line = buf.lines[n]
     local e = spelt[line] or spelt_before[line]
 
     if not e then
       local spans, language = self.speller:words(line)
+
+      -- Code and addresses are not words.
+      for i = #spans, 1, -1 do
+        for _, sp in ipairs(info.spans or {}) do
+          if (sp[3] == "code" or sp[3] == "url") and spans[i].at >= sp[1] and spans[i].at <= sp[2] then
+            table.remove(spans, i)
+            break
+          end
+        end
+      end
 
       e = { spans = spans, language = language }
     end
@@ -1481,7 +1499,7 @@ function docview.new(ui, spec)
     return nil
   end
 
-  function v:mouse(action, x, y)
+  function v:mouse(action, x, y, mods)
     metrics()
     layout(self)
 
@@ -1513,8 +1531,28 @@ function docview.new(ui, spec)
       return n, function() self:toggle_check(n) end
     end
 
-    if self.click_key ~= nil or (action == "press" and box_at(x, y)) then
-      return ui.click(self, action, x, y, box_at)
+    local function link_at(px, py)
+      if px < 0 or py < 0 or px >= self.w or py >= self.h then return nil end
+
+      local n, at = place_at(self, px, py)
+      local kind = info_of(n).kind
+      local address = kind ~= "code" and kind ~= "fence" and self.link_at(buf.lines[n], at)
+
+      if not address then return nil end
+      return n .. " " .. address, function() self.on_link(address) end
+    end
+
+    if action == "press" then
+      self.click_at = box_at(x, y) and box_at
+                      or (self.on_link and self.style and (mods or 0) & keys.CTRL ~= 0
+                          and link_at(x, y) and link_at) or nil
+    end
+
+    if self.click_at then
+      local handled = ui.click(self, action, x, y, self.click_at)
+
+      if action == "release" then self.click_at = nil end
+      return handled
     end
 
     --
@@ -1593,6 +1631,7 @@ function docview.new(ui, spec)
     self.style, self.continue = style, continue
     self.version = self.version + 1
     self.words_at = nil
+    self:respell()
   end
 
   return v

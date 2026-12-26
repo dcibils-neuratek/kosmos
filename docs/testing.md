@@ -52930,3 +52930,24 @@ Not covered: a line that mixes both languages, whose other-language words are
 marked; the time a draw takes with a long message on a slow machine.
 
 **The gate**: all 41 suites it ran passed, in 277 s.
+
+## 18.1329 Text Editor: spelling, links, and Control-I (26 December 2026)
+
+**`x86-editor`** grew two parts. Control-I, pressed on the keyboard, puts the
+caret between two stars in a Markdown file; it had arrived as Tab. A file with a
+misspelled word inside a link and another in code is opened: the wave is under
+the first alone, found by its colour in the screen; the right button offers
+"station"; and Control with a click opens the file the link names.
+
+**On the Mac**: `test_keymap` has Control-I's bytes; `test_docview` has a link
+opened on the release over it and left alone otherwise, and code and fenced
+blocks not checked; `test_mdstyle` has the link a byte is in; `test_spellmarks`
+has the right button's rows, which Mail and the Text Editor share.
+
+A file that is neither Markdown nor `.txt` is not checked. A link to a program
+opens it as text and never runs it.
+
+Not covered: Control-I in the Terminal and Remote Terminal, by reading alone; a
+web address opened from a link.
+
+**The gate**: all 84 suites it ran passed, in 528 s.

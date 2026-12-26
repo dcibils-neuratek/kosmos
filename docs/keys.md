@@ -512,7 +512,9 @@ Each leaves a permanent test, and each suite names its subjects in
     reading escape sequences until K5 gives it the events to read.
   - **So Control-I is still Tab in a window.** The event says Control and
     `i`; the bytes say Tab, and the window manager reads the bytes. It
-    comes back with K5.
+    comes back with K5. *Mended in 0.12.429*: Control and `i` is sent as
+    `ESC [ 105 ; 5 u`, as Control and Tab already was, and the Terminal and
+    Remote Terminal hand it on as the Tab byte a terminal expects.
   - **Repeat reaches the window manager as a down event with `repeat` set**,
     and a Super chord or a Control-Alt chord makes no repeat bytes, as
     before.

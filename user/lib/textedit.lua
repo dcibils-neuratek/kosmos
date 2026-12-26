@@ -718,8 +718,6 @@ function textedit.new(o)
     elseif (k == 8 or k == 127) and mods == keys.CTRL then
       self:delete_word(false)
     elseif (k == 105 or k == 73) and (mods & ~keys.SHIFT) == keys.CTRL then
-      -- **Control-I, italic** - as the board sends it with Shift, or once it
-      -- sends it without: Control and a lone I is byte 9, which is Tab.
       self:format({ italic = not self:look().italic })
     elseif k == 9 and caret.row and (mods == 0 or mods == keys.SHIFT) then
       self:cell_key(mods == keys.SHIFT and -1 or 1)

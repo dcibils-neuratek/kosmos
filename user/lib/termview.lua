@@ -241,6 +241,8 @@ function termview:key(c)
     b = string.char(c)
   elseif keys.printable(c) then
     b = keys.text(c)                -- past ASCII, its UTF-8 (`keys.md` K3)
+  elseif c == keys.with(105, keys.CTRL) then
+    b = "\t"                        -- the only byte a terminal has for Control-I
   elseif k >= 0 and k <= keys.LAST then
     local ch = k <= 127 and string.char(k) or keys.text(k)
 

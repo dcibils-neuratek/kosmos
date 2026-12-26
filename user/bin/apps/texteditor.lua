@@ -45,6 +45,8 @@ local files    = use("/Kosmos/Libraries/files.lua")
 local L = ui.layout
 
 local prefs    = use("/Kosmos/Libraries/prefs.lua")
+local spelling = use("/Kosmos/Libraries/spelling.lua")
+local filetypes = use("/Kosmos/Libraries/filetypes.lua")
 local recentdocs = use("/Kosmos/Libraries/recentdocs.lua")
 local DOCUMENTS = "/Home/Documents"
 local RECENT    = 8          -- documents Open recent remembers
@@ -90,6 +92,16 @@ local function remember(p)
 end
 
 local size = textsize.new(ui, "texteditor", nil, "ui")
+
+-- Spelling is checked in what is written to be read: Markdown and `.txt`. A
+-- configuration file or a log is not.
+local check_spelling = store.check_spelling ~= false
+
+local function speller_now()
+  if not check_spelling then return nil end
+  if path and not markdown and not path:lower():match("%.txt$") then return nil end
+  return spelling.either()
+end
 
 -- The mono face, when this document asked for it: kept on the document.
 local function asked_mono(p)
@@ -168,6 +180,8 @@ local function faces(kind)
   return ui.sized("ui", px, variant)
 end
 
+local open_link
+
 local page = docview.new(ui, {
   x = 0, y = L.head, w = W, h = H - L.head,
   follow = { "left", "right", "top", "bottom" },
@@ -177,6 +191,9 @@ local page = docview.new(ui, {
   headings = 6,
   style = markdown and md.line or nil,
   continue = markdown and md.continue or nil,
+  speller = speller_now(),
+  link_at = md.link_at,
+  on_link = function(address) open_link(address) end,
   on_change = function(self)
     note = nil
     if header then header.sub = describe(self) end
@@ -184,6 +201,12 @@ local page = docview.new(ui, {
 })
 
 win:add(page)
+
+-- What the page is now, after its name or its format changed.
+local function restyle()
+  page.speller = speller_now()
+  page:restyle(markdown and md.line or nil, markdown and md.continue or nil)
+end
 
 --------------------------------------------------------------------------
 -- Saving and opening.
@@ -286,7 +309,7 @@ function save_as(after)
       end
 
       format.on = markdown and 2 or 1
-      page:restyle(markdown and md.line or nil, markdown and md.continue or nil)
+      restyle()
       retitle()
       save(after)
     end,
@@ -324,7 +347,7 @@ local function open_document(p)
   mono = asked_mono(p)
   format.on = markdown and 2 or 1
   page:set(got)
-  page:restyle(markdown and md.line or nil, markdown and md.continue or nil)
+  restyle()
   remember(p)
   note = nil
   retitle()
@@ -337,6 +360,35 @@ local function open_file()
   }
 
   if chooser then chooser:run() end
+end
+
+-- A link: a page in the browser, or a file beside this one in what opens its
+-- kind. A program is opened as text, never run.
+function open_link(address)
+  local function failed(why)
+    note = ("could not open %s: %s"):format(address, why)
+    header.sub = note
+  end
+
+  print("texteditor: link " .. address)
+
+  if address:match("^https?://") then
+    win:ask_with("/Kosmos/Libraries/weblink.lua", "open", address, function(ok, why)
+      if not ok then failed(tostring(why)) end
+    end)
+    return
+  end
+
+  if address:match("^%a[%w+.-]*:") then return failed("nothing here opens that address") end
+
+  local to = files.abs((address:gsub("#.*$", "")), path and files.parent(path) or DOCUMENTS)
+  local attrs = fs.getattr(to)
+  local program = attrs and (attrs.kind == "directory" and "tracker" or filetypes.opener(to, attrs))
+
+  if not attrs then return failed("there is no such file") end
+  if not program then return failed("nothing opens that kind of file") end
+
+  fs.send("/Running/wm", { type = "launch", program = program, args = files.quote(to), wait = false })
 end
 
 local function show_in_tracker()
@@ -445,8 +497,7 @@ end
 format = ui.segments{ items = { "Text", "Markdown" }, on = markdown and 2 or 1,
                       on_change = function(_, i)
                         markdown = (i == 2)
-                        page:restyle(markdown and md.line or nil,
-                                     markdown and md.continue or nil)
+                        restyle()
                         header.sub = describe(page)
                       end }
 
@@ -484,6 +535,13 @@ more.menu = function()
         page.wrap = not page.wrap
         settings.wrap = page.wrap
         keep_settings()
+      end },
+    { text = "Check Spelling as You Type", mark = check_spelling,
+      on_choose = function()
+        check_spelling = not check_spelling
+        store:set("check_spelling", (not check_spelling) and false or nil)
+        restyle()
+        print("texteditor: spelling " .. (check_spelling and "on" or "off"))
       end },
     { text = "Monospaced Text", mark = mono,
       on_choose = function()
@@ -526,13 +584,13 @@ local FORMAT = {
 local function format_items()
   return {
     { text = "Bold",      hint = "Ctrl B", on_choose = FORMAT.bold },
-    { text = "Italic",    on_choose = FORMAT.italic },
+    { text = "Italic",    hint = "Ctrl I", on_choose = FORMAT.italic },
     { text = "Code",      hint = "Ctrl E", on_choose = FORMAT.code },
     { text = "Link",      hint = "Ctrl K", on_choose = FORMAT.link },
     { separator = true },
-    { text = "Heading 1", on_choose = FORMAT.heading1 },
-    { text = "Heading 2", on_choose = FORMAT.heading2 },
-    { text = "Heading 3", on_choose = FORMAT.heading3 },
+    { text = "Heading 1", hint = "Ctrl 1", on_choose = FORMAT.heading1 },
+    { text = "Heading 2", hint = "Ctrl 2", on_choose = FORMAT.heading2 },
+    { text = "Heading 3", hint = "Ctrl 3", on_choose = FORMAT.heading3 },
     { separator = true },
     { text = "List",      on_choose = FORMAT.list },
     { text = "Checklist", on_choose = FORMAT.checklist },
@@ -546,6 +604,22 @@ function page:on_context(x, y)
   win:focus_on(page)
 
   local items = win:edit_items()
+  local found = page.speller and page:misspelled(x, y)
+
+  if found then
+    local rows, words = spelling.menu(page.speller, found, {
+      asker = win,
+      correct = function(with) page:correct(found, with) end,
+      accepted = function() page:respell() end,
+      kept = function(ok, why)
+        print(("texteditor: %s kept in the dictionary: %s"):format(found.word, ok and "yes" or tostring(why)))
+      end,
+    })
+
+    print(("texteditor: %s in %s could be %s"):format(found.word, found.language, table.concat(words, ", ")))
+    rows[#rows + 1] = { separator = true }
+    items = table.move(items, 1, #items, #rows + 1, rows)
+  end
 
   if markdown then
     items[#items + 1] = { separator = true }
@@ -574,6 +648,7 @@ function win:on_key(c)
   -- The formatting keys, in Markdown; plain text has nothing to format.
   if markdown then
     if c == 2 then FORMAT.bold() return true end                      -- Ctrl B
+    if c == ui.keywith(105, ui.CTRL) then FORMAT.italic() return true end
     if c == 5 then FORMAT.code() return true end                      -- Ctrl E
     if c == 11 then FORMAT.link() return true end                     -- Ctrl K
     if c == ui.keywith(49, ui.CTRL) then FORMAT.heading1() return true end

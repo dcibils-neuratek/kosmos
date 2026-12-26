@@ -55,8 +55,9 @@ WANT = "hello world!\ntwo\n"
 # **And Markdown as it is written** (`roadmap.md` 6zs step 2), into a new
 # `.md`: an item ticked with Control-Return, Return starting the next item
 # with an open box, Return on that empty item ending the list, and Control-B
-# with nothing selected putting the caret between two pairs of stars.
-WANT_MD = "- [x] one\n- [ ] two\nend**b**\n"
+# with nothing selected putting the caret between two pairs of stars - and
+# Control-I between one, which a window took for Tab.
+WANT_MD = "- [x] one\n- [ ] two\nend**b** *i*\n"
 
 
 def letters(text):
@@ -252,12 +253,69 @@ def main():
             press("minus", "spc", "bracket_left", "spc", "bracket_right", "spc",
                   *letters("one"))
             press("ctrl-ret", "end", "ret", *letters("two"), "ret", "ret")
-            press(*letters("end"), "ctrl-b", "b")
+            press(*letters("end"), "ctrl-b", "b", "end", "spc", "ctrl-i", "i")
             mark = len(guest.seen)
             press("ctrl-s")
             saved = said("texteditor: saved ", mark, 20)
             check(saved == "3 lines to /Temporary/list.md",
                   "Control-S did not save the Markdown's three lines: %r" % saved)
+
+        to_the_prompt()
+
+        # Spelling and a link: "statoin" is a link's words and has the one wave,
+        # `wierd` is code. The right button offers a word, and Control and a
+        # click opens the file named beside this one.
+        guest.type('fs.write("/Temporary/other.md", "Here.\\n") '
+                   'fs.write("/Temporary/link.md", "The [statoin](other.md) and `wierd` code.\\n")')
+        time.sleep(1)
+        mark = len(guest.seen)
+        guest.type("wm texteditor:/Temporary/link.md")
+        at = re.match(r"(\d+),(\d+)", said("wm: window link.md - Text Editor at ", mark, 90) or "")
+        check(at is not None, "Text Editor did not open link.md")
+
+        if at:
+            time.sleep(2.5)
+            sw, sh, data = R.parse_ppm(guest.screendump())
+            left, top = int(at.group(1)), int(at.group(2))
+            red = [(x, y) for y in range(top + 46, min(sh, top + 200)) for x in range(left, min(sw, left + 740))
+                   if data[(y * sw + x) * 3] > 200 and data[(y * sw + x) * 3 + 1] < 90
+                   and data[(y * sw + x) * 3 + 2] < 90]
+            if os.environ.get("EDITOR_SHOT"):
+                R.write_png(os.environ["EDITOR_SHOT"] + "-wave.png", guest.screendump())
+            check(len(red) > 20, "no wave under a misspelled word")
+
+            if red:
+                x0, x1 = min(x for x, _ in red), max(x for x, _ in red)
+                y = min(y for _, y in red) - 6
+                check(x1 - x0 < 90, "the waves reach from %d to %d: code is marked too" % (x0, x1))
+                guest.mouse_to(*R._to_tablet((x0 + x1) // 2, y, sw, sh))
+                time.sleep(0.4)
+                mark = len(guest.seen)
+                guest.mouse_button(True, "right")
+                time.sleep(0.2)
+                guest.mouse_button(False, "right")
+                offers = said("texteditor: statoin in en-US could be ", mark, 15)
+                check(offers is not None and "station" in offers, "the menu offers %r" % offers)
+                time.sleep(1)
+                if os.environ.get("EDITOR_SHOT"):
+                    R.write_png(os.environ["EDITOR_SHOT"] + "-menu.png", guest.screendump())
+                press("esc")
+                time.sleep(0.8)
+
+                def control(down):
+                    guest._qmp("input-send-event", {"events": [
+                        {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": "ctrl"}}}]})
+                    time.sleep(0.3)
+
+                mark = len(guest.seen)
+                control(True)
+                guest.mouse_button(True)
+                time.sleep(0.2)
+                guest.mouse_button(False)
+                time.sleep(0.3)
+                control(False)
+                check(said("wm: window other.md - Text Editor at ", mark, 20) is not None,
+                      "Control and a click did not open the link's file:\n" + guest.seen[mark:][-800:])
 
         to_the_prompt()
 
@@ -300,7 +358,8 @@ def main():
           "right, Delete, the page keys typing nothing, Control+Shift+Left by "
           "words, Control-S; each file exactly what the keys meant) - and "
           "Markdown in Text Editor: a box ticked with Control-Return, a list "
-          "going on and ending, Control-B" % checks)
+          "going on and ending, Control-B and Control-I, a misspelled word marked and "
+          "corrected from the right button, a link opened" % checks)
     return 0
 
 

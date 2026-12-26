@@ -1572,37 +1572,24 @@ function C:spelling_menu(x, y)
 
   if not found then return end
 
-  local word, items, names = found.word, {}, {}
+  local word = found.word
 
-  local function accept(act)
-    self.speller[act](self.speller, word)
-    self.page:respell()
-    self.dirty = true
-    print(("mail: composer %s spelling %ss %s"):format(self.id, act, word))
-  end
-
-  for _, with in ipairs(self.speller:suggest(word, 6, found.language) or {}) do
-    names[#names + 1] = with
-    items[#items + 1] = { text = with, on_choose = function()
+  local items, names = spelling.menu(self.speller, found, {
+    asker = compose.asker,
+    correct = function(with)
       self.page:correct(found, with)
       self.dirty = true
       print(("mail: composer %s spelling %s is now %s"):format(self.id, word, with))
-    end }
-  end
-
-  if #items == 0 then items[1] = { text = "No Suggestions", disabled = true } end
-
-  items[#items + 1] = { separator = true }
-  items[#items + 1] = { text = "Ignore", on_choose = function() accept("ignore") end }
-  items[#items + 1] = { text = "Add to Dictionary", on_choose = function()
-    accept("accept")
-
-    if compose.asker then
-      compose.asker:ask_with("/Kosmos/Libraries/spelling.lua", "keep", word, function(ok, why)
-        print(("mail: %s kept in the dictionary: %s"):format(word, ok and "yes" or tostring(why)))
-      end)
-    end
-  end }
+    end,
+    accepted = function(act)
+      self.page:respell()
+      self.dirty = true
+      print(("mail: composer %s spelling %ss %s"):format(self.id, act, word))
+    end,
+    kept = function(ok, why)
+      print(("mail: %s kept in the dictionary: %s"):format(word, ok and "yes" or tostring(why)))
+    end,
+  })
 
   local m = self.win:open_menu((self.win.origin_x or 0) + x, (self.win.origin_y or 0) + y, items)
 

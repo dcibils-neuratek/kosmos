@@ -1,3 +1,7 @@
+0.12.429  26 December 2026
+Text Editor: spelling, links and Control-I
+    Misspelled words in Markdown and text files are marked, with corrections on the right button. Control and a click opens a link. Control-I is italic here and in Write.
+
 0.12.428  26 December 2026
 Mail: spelling as you write
     A misspelled word in a message has a red wave, in English or Spanish, whichever the line is in. Press the right button on it for other words, Ignore and Add to Dictionary. Mail Settings, Composing, turns it off.
