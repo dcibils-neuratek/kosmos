@@ -53261,3 +53261,28 @@ now look for the grey one the flat list draws, and the assistant's suite took
 the network's own line for part of an answer. All four pass since. Two of
 Music's sound suites failed while the machine was busy and passed when the
 gate ran them again.
+
+## 18.1341 The filter lists, chosen and fetched (26 December 2026)
+
+`x86-filterlists` serves a list from this Mac and counts what a page asks for.
+The prompt fetches the list, fetches it again and is told it has not changed,
+and names the filter that blocks an address. In JetSki the page then asks for
+one script of three; with a person's own filters, for a different one; with a
+newer copy of the list by Update Now, for two; and with blocking off
+everywhere, for all three. `KOSMOS_FILTERLISTS_BREAK=undo` leaves a person's
+exceptions out of the lists and fails it. `test_filters.lua` holds which
+filters match which addresses, and what is said of a line that does nothing.
+
+**What it found.** Three lists compiled at once took a machine of 1 GB past
+its memory, and JetSki died; they compile one at a time now. The card was
+rebuilt while an address was being typed, which moved the keys into the
+filters' box half way through; the box now stays the same one. A heading
+scrolled half out of Settings was drawn over the toolbar, since text is never
+cut across its height; JetSki paints its own pages first and the bars over
+them.
+
+EasyList (85,287 rules) and EasyPrivacy (57,139) were fetched from their own
+servers in the emulated machine, 19 s and 15 s each. Language lists were
+checked to be at their addresses and one was added, not fetched. An hour of
+JetSki running, and so a list fetched because its time had come, was not
+waited for.

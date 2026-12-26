@@ -721,6 +721,14 @@ static int l_allow_cookies(lua_State *L)
     return 1;
 }
 
+/* `webkit.rule_lists(off)`: the filter lists turned off, one name a line,
+ * `*` for every one, and the lists' files read again. */
+static int l_rule_lists(lua_State *L)
+{
+    webkit_rule_lists(luaL_checkstring(L, 1));
+    return 0;
+}
+
 /* `v:anyway()`: its refused page loaded, its certificate taken as it is,
  * for this view alone; false when nothing was refused. */
 static int v_anyway(lua_State *L)
@@ -1168,6 +1176,7 @@ void kosmos_webkit_kit(lua_State *L)
         { "settings", l_settings }, { "zoom", l_zoom },
         { "said", l_said },       { "allow", l_allow },
         { "allow_cookies", l_allow_cookies },
+        { "rule_lists", l_rule_lists },
         { "downloads", l_downloads }, { "download_cancel", l_download_cancel },
         { "download_forget", l_download_forget },
         { "inspector_files", l_inspector_files },           { "inspector_size", l_inspector_size },

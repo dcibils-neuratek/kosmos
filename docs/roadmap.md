@@ -2652,6 +2652,22 @@ a file over a call: "Your recommendations are ok", and then, asked why not
 publish and subscribe: "Go ahead with files And then we will design
 pulses".
 
+**NEXT, before the rest of the ad blocker's settings - every application scriptable,
+checked** (Diego, 26 December 2026, asking whether they still are: "Like I
+can add a Bluetooth device using scripts"). The kit's own controls are
+published; what an application draws itself mostly is not. Bluetooth's Add,
+drawn in a row, has no name for `automate press`, though `bt pair` adds a
+device at the prompt. About 40 files draw clickable parts and name none.
+**The kit does all of it** (Diego, the same day: "The ui kit should
+automatically handle all that", "So every app automatically inherits script
+ability"): the kit already holds what each view drew, words and places, so
+words drawn in a view that answers the pointer are published as something to
+press, and pressing them gives that view's own handler a click there. No
+application writes anything. An icon drawn with no words is the one thing
+with no name; the kit takes it from its tooltip. A test opens every
+application and presses a drawn part of each by its name. Then A5 (consent) and
+A6 (scripts), which are not built.
+
 **Pulses - one-way messages in Nebula, to be designed** (Diego, 14 October
 2026). Nebula's IPC is call and reply only, so a publisher that calls
 waits on its subscriber, and a subscriber that holds a call cannot answer

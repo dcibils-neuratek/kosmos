@@ -93,8 +93,10 @@ not in Release 1; *parked* is parked by a decision.
 - ~~History's own list~~ (0.12.432); ~~Print~~ (0.12.436); ~~Page Source~~ (0.12.433); ~~site icons on the start page~~ (0.12.434).
 - ~~The padlock's Connection and Cookies rows, Show the whole
   certificate..., Settings....~~ (0.12.440)
-- The blocker's Manage cookies, Update now, Your own filters, When JetSki
-  closes, a switch per list (B5); lists brought up to date (B6).
+- ~~The blocker's Update now, Your own filters, a switch per list (B5); lists
+  brought up to date (B6).~~ (0.12.441)
+- The blocker's Manage cookies, When JetSki closes, and third-party cookies
+  as a choice (B5).
 
 ### Wi-Fi and Bluetooth (`wifi.html`, `bluetooth.html`)
 

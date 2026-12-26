@@ -349,8 +349,24 @@ M700: requests made, bytes, cookies kept, load time.
   in the panel, read back by the kit; a site's cookies listed, one
   removed, and gone from `cookies.db`. Control: the removal skipped, and
   the cookie is still there.
+  **Half built in 0.12.441** (`testing.md` 18.1341): blocking off
+  everywhere, a switch a list, a list added by language or by its address,
+  a person's own filters. Manage cookies, *When JetSki closes* and the
+  choice of third-party cookies are next.
 - **B6. Lists fetched and kept current**, in the background, when each
-  one's `Expires` says; `filters update` at the prompt.
+  one's `Expires` says; `filters update` at the prompt. **Built in
+  0.12.441.** `filterlists.lua` is the one door to the lists: JetSki's
+  Settings and the `filters` program both use it. JetSki looks a minute
+  after it opens, and every hour, and has `filters` fetch what is due in a
+  process of its own. A list that has not changed is not converted again.
+  EasyList took 19 s to fetch, convert and pack under emulation.
+
+  **Exceptions over every list.** WebKit applies each list alone, so an
+  `@@` rule undoes only what its own list blocked. A person's exceptions,
+  and Acceptable Ads when it is on, are therefore put at the end of every
+  list as it is compiled (`/Home/Settings/Filters/exceptions`), and a
+  change to them compiles every list again. Lists compile one at a time: a
+  large one takes about 100 MB while it does.
 - **B7. Element hiding emulation and snippets**, through WebKit's user
   scripts, if pages show they are missed.
 - **B8. Mail**, from the same compiled files.

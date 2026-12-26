@@ -1405,6 +1405,15 @@ SUITES = [
                         "user/kits/webkit", "user/lib", "user/kits/network",
                         "user/servers/net.c", *WEBKIT, *W5)),
 
+    # **The filter lists** (`docs/adblock.md` B5, B6): one fetched at the
+    # prompt and by Update Now, a person's own filters over every list, and
+    # blocking off everywhere, by what a page asks this Mac for.
+    Suite("x86-filterlists", ["python3", "tools/run_filterlists.py", X86,
+                              "build/user-x86_64-test/apps"], x86=True,
+          watch=library("tools/run_filterlists.py", "user/installed/JetSki",
+                        "user/bin/programs/filters.lua", "user/kits/webkit", "user/lib",
+                        "user/servers/net.c", *WEBKIT, *W5)),
+
     # **JetSki's private window** (`docs/private.md` P1): a page that leaves
     # a cookie, storage and history in a private window, and none of it on
     # /Home's disk once the window closed - where an ordinary window's is.

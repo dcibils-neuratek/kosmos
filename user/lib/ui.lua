@@ -9630,6 +9630,7 @@ function ui.editor(spec)
 
         local vis = line:sub(1, columns)
         local from, to, eol
+        local mark = self.marks[n]
 
         if sy1 and n >= sy1 and n <= sy2 then
           from = (n == sy1) and sx1 or 1
@@ -9672,6 +9673,10 @@ function ui.editor(spec)
           if eol and to < columns then
             g:fill(x0 + to * GW, y, GW, GH, theme.ring)
           end
+        end
+
+        if mark and mark.from then
+          squiggle(g, x0, y, mark.from, math.min(mark.to or #line, columns), theme.bad)
         end
       end
     end

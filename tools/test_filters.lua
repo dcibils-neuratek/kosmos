@@ -319,6 +319,37 @@ check(select(2, text:gsub("\n", "")) == #rules + 2, "a rule a line")
 
 end
 
+-- A line that does nothing says why; a comment and an empty line do not.
+check(filters.wrong("||ads.example^") == nil, "a filter that works was called wrong")
+check(filters.wrong("! a note") == nil and filters.wrong("") == nil, "a comment was called wrong")
+check(filters.wrong("||ads.example^$csp=x") ~= nil, "a filter WebKit cannot say was not told")
+
+-- What is put at the end of every list: exceptions, and nothing that blocks.
+do
+  local _, _, undo = filters.convert("||a.example^\n@@||cdn.example/player.js\nx.example##.ad\n@@||b.example^$document")
+
+  same(#undo, 2, "exceptions taken from a person's filters")
+  for _, r in ipairs(undo) do same(r.action.type, "ignore-previous-rules", "an exception's action") end
+end
+
+-- `filters test`: whether a filter applies to an address a page asked for.
+for _, t in ipairs({
+  { "||pubmatic.com^$third-party", "https://ads.pubmatic.com/a.js", "https://news.example/", true },
+  { "||pubmatic.com^$third-party", "https://ads.pubmatic.com/a.js", "https://www.pubmatic.com/", false },
+  { "||pubmatic.com^", "https://notpubmatic.com/a.js", nil, false },
+  { "||pubmatic.com^", "https://pubmatic.com", nil, true },
+  { "/banner/*/img^", "https://a.example/banner/12/img?x", nil, true },
+  { "/banner/*/img^", "https://a.example/banner/12/imgs", nil, false },
+  { "|https://a.example/x|", "https://a.example/x", nil, true },
+  { "|https://a.example/x|", "https://a.example/x/y", nil, false },
+  { "/ad.js$domain=news.example|~m.news.example", "https://c.example/ad.js", "https://www.news.example/", true },
+  { "/ad.js$domain=news.example|~m.news.example", "https://c.example/ad.js", "https://m.news.example/", false },
+  { "/ad.js$domain=news.example", "https://c.example/ad.js", "https://other.example/", false },
+  { "@@||cdn.example/player.js", "https://cdn.example/player.js", nil, true },
+}) do
+  same(filters.matches(t[1], t[2], t[3]), t[4], t[1] .. " for " .. t[2] .. " on " .. tostring(t[3]))
+end
+
 -- A real list, given: converted whole, every rule one WebKit takes, and
 -- under WebKit's ceiling.
 for _, path in ipairs(arg or {}) do

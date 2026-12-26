@@ -163,6 +163,10 @@ void webkit_allow_sites(const char *list);
  */
 int webkit_allow_cookies(const char *list);
 
+/* Which filter lists are off, one name a line, `*` for every one; the lists
+ * in `/Home/Settings/Filters` are read again. */
+void webkit_rule_lists(const char *off);
+
 /* What happened to the views together since the last pump. */
 struct webkit_events {
     int opened, opener;            /* a view a page opened, and whose page */

@@ -1202,20 +1202,17 @@ local function cookies_allowed(site)
   return false
 end
 
--- The lists in use, by the names people know them by.
-local LIST_NAMES = { easylist = "EasyList", easyprivacy = "EasyPrivacy",
-                     ["easylist-cookie"] = "EasyList Cookie", cookie = "EasyList Cookie" }
--- Said in a line for the shield's panel, or each one as a list for
--- Settings' Privacy and Ad Blocking (`J.privacy.lists`).
-local function list_names(as_list)
+-- The filter lists and which are on (`filterlists.lua`).
+local FL = use("/Kosmos/Libraries/filterlists.lua")
+
+-- The lists in use, in a line, kept for the shield's panel to draw.
+local lists_said = ""
+local function list_names()
   local out = {}
-  for _, folder in ipairs({ "/Kosmos/Filters", "/Home/Settings/Filters" }) do
-    for _, name in ipairs(fs.list(folder) or {}) do
-      local stem = type(name) == "string" and name:match("^(.-)%.json") or nil
-      if stem then out[#out + 1] = LIST_NAMES[stem:lower()] or stem end
-    end
+  if not FL.blocking() then return "Off everywhere" end
+  for _, l in ipairs(FL.all()) do
+    if l.on and l.here then out[#out + 1] = l.title end
   end
-  if as_list then return out end
   return #out > 0 and table.concat(out, ", ") or "no lists"
 end
 
@@ -1265,7 +1262,7 @@ function shieldpanel:draw(g)
   g:fill_round(1, 1, self.w - 2, self.h - 2, theme.window, theme.radius.window - 1)
   g:line_icon(14, 16, shield.off and "unshielded" or "shield", shield.off and theme.text_dim or theme.accent)
   g:text(38, 14, "Privacy and Ad Blocking", theme.text, nil, "ui")
-  g:text(38, 36, ui.fitted(list_names(), self.w - 52), theme.text_dim)
+  g:text(38, 36, ui.fitted(lists_said, self.w - 52), theme.text_dim)
   local y = 66
   g:fill(1, y - 8, self.w - 2, 1, theme.line_soft)
   if shield.off then
@@ -1367,7 +1364,53 @@ end
 J.privacy = { kept = kept, file = KEPT_FILE, month = function() return month_of(month_now()) end,
               allowed = function() return allowed end,
               cookie_sites = function() return cookie_sites end,
-              lists = function() return list_names(true) end }
+              lists = FL }
+
+-- Which lists are off, handed to the kit, which reads the lists again.
+-- A private window has every list on.
+function J.privacy.hand_lists()
+  if have then webkit.rule_lists(PRIVATE.on and "" or FL.off()) end
+  lists_said = list_names()
+end
+J.privacy.hand_lists()
+
+-- Lists fetched by `filters`, a process of its own, whose report `follow`
+-- reads: true once, when it has ended. `failed` is what it could not do.
+local fetching = nil
+function J.privacy.fetch(what)
+  if fetching or PRIVATE.on then return false end
+  local report = ("/Temporary/filters-%d.txt"):format(sys.ticks() % 1000000007)
+  fs.write(report, "")
+  local reply = fs.send("/Running/wm", { type = "launch", program = "filters", wait = false,
+                                         args = ("update %s --report %s"):format(what or "", report) })
+  if not (reply and reply.ok) then return false end
+  fetching = report
+  J.privacy.failed = nil
+  print("jetski: fetching the lists " .. (what or "all"))
+  return true
+end
+-- The lists whose time has come, fetched a minute after JetSki opens and
+-- looked at again every hour.
+local due_at = sys.ticks() + 60 * COUNTER_HZ
+function J.privacy.fetch_due()
+  if sys.ticks() < due_at then return end
+  due_at = sys.ticks() + 3600 * COUNTER_HZ
+  if not PRIVATE.on and #FL.due() > 0 then J.privacy.fetch("--due") end
+end
+function J.privacy.fetching() return fetching ~= nil end
+function J.privacy.follow()
+  if not fetching then return false end
+  local text = fs.read(fetching)
+  if type(text) ~= "string" or not text:find("done %a+\n$") then return false end
+  files.remove(fetching)
+  fetching = nil
+  for id, why in text:gmatch("([^\n:]+): ([^\n]+)") do
+    if why ~= "fetched" and why ~= "not changed" then J.privacy.failed = id .. ": " .. why end
+  end
+  print("jetski: the lists fetched, " .. text:match("done %a+"))
+  J.privacy.hand_lists()
+  return true
+end
 
 function J.privacy.block(site, on)
   if site == "" then return end
@@ -2000,6 +2043,12 @@ local function frame(page_only)
   forward.disabled = not page.can_forward
   reload.icon = page.loading and "close" or "reload"
 
+  -- JetSki's own pages first and the bars over them: a line of text
+  -- scrolled half out of a page is drawn whole.
+  local own_page = not SET.view.hidden and SET.view or not J.HP.view.hidden and J.HP.view
+                   or not J.HL.view.hidden and J.HL.view
+  if own_page then ui.paint_view(own_page, s, 0, VIEW_Y) end
+
   ui.paint_view(strip, s, 0, 0)
   ui.paint_view(header, s, 0, TABS)
   if F.state then F.paint(s) end
@@ -2010,12 +2059,8 @@ local function frame(page_only)
     s:fill(0, HEAD - 3, math.max(math.floor(W * page.progress), W // 16), 3, theme.accent)
   end
 
-  if not SET.view.hidden then
-    ui.paint_view(SET.view, s, 0, VIEW_Y)
-  elseif not J.HP.view.hidden then
-    ui.paint_view(J.HP.view, s, 0, VIEW_Y)
-  elseif not J.HL.view.hidden then
-    ui.paint_view(J.HL.view, s, 0, VIEW_Y)
+  if own_page then
+    -- Painted above.
   elseif STOP.now() then
     ui.paint_view(STOP.view, s, 0, VIEW_Y)
   elseif refusal then
@@ -2166,6 +2211,8 @@ win.on_frame = function()
   if MENU.save_frame() then downloads_changed = true end
   if J.HL.frame() then downloads_changed = true end
   if J.PRINT.frame() then downloads_changed = true end
+  SET.follow()
+  J.privacy.fetch_due()
 
   -- Settings' tab is JetSki's: its name and address, whatever the view
   -- under it says.
@@ -2473,6 +2520,7 @@ function win:on_drop(kind, payload)
 end
 
 -- What JetSki's files ask for that is made after the first of them.
+J.COUNTER_HZ = COUNTER_HZ
 J.downloads, J.st, J.page, J.say, J.visit, J.frame = DL, st, page, say, visit, frame
 J.select_tab = select_tab
 J.new_tab, J.open_settings, J.toggle_inspector, J.cover = new_tab, open_settings, toggle_inspector, cover

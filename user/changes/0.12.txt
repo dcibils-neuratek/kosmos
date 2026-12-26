@@ -1,3 +1,9 @@
+0.12.441  26 December 2026
+JetSki: choose what is blocked
+    Settings turns blocking off everywhere or one list at a time, adds a list by language or by its address, and takes filters of your own. A line that does nothing is underlined and says why.
+JetSki: filter lists kept up to date
+    They are fetched again when each one says, in the background, or with Update Now. filters does the same in a Terminal, and filters test says which filter blocks an address.
+
 0.12.440  26 December 2026
 JetSki: more behind the padlock
     What the connection is, how many cookies the site has kept, the whole certificate with its fingerprint, and a way to Settings.

@@ -17,11 +17,11 @@
 -- (`docs/adblock.html`, *Settings*): what the shield keeps - the lists in
 -- use, the month's and every month's totals, the sites blocking is off on
 -- and the sites allowed cross-site cookies, each taken off its list here
--- (`J.privacy`, the shield's own door). What needs a call the WebKit Kit
--- has not got yet - every site's cookies listed and removed, blocking off
--- everywhere, a list switched off, cookies cleared when JetSki closes, your
--- own filters - is drawn greyed, saying so; `docs/webkit.md`, *For the
--- main session*, says what each needs.
+-- (`J.privacy`, the shield's own door).
+--
+-- **Lists** (B5, B6): blocking off everywhere, each list on or off, one
+-- added by its address, all fetched again, and a person's own filters
+-- (`filterlists.lua`).
 --
 
 return function(J)
@@ -39,6 +39,7 @@ return function(J)
     local most = math.max(0, self.tall - self.h)
     self.scroll = math.max(0, math.min(most, self.scroll - n * 48))
     for _, c in ipairs(self.children) do c.y = c.top - self.scroll end
+    print(("jetski: settings scrolled to %d"):format(self.scroll))
     return true
   end
 
@@ -135,7 +136,6 @@ return function(J)
                           on_change = function(_, v) save(key, v, after) end }
     end
 
-    -- Not built yet: drawn where it will be, faded, answering nothing.
     local home = ui.field{ text = J.setting.home, w = 260 }
     home.on_change = function(_, text)
       if text ~= "" and not text:find("%c") and text ~= J.setting.home then save("home", text) end
@@ -183,13 +183,104 @@ return function(J)
       end
     end
 
-    local lists = {}
-    for _, name in ipairs(P.lists()) do
-      lists[#lists + 1] = { label = name, value = "in use" }
+    local FL = P.lists
+    local private = J.PRIVATE.on
+    local clock_now = clock.now()
+
+    local blocking = ui.switch{ on = private or FL.blocking(), disabled = private }
+    blocking.on_change = function(_, on)
+      FL.set_blocking(on)
+      P.hand_lists()
+      print("jetski: blocking everywhere " .. (on and "on" or "off"))
+      fill()
+      J.frame()
     end
-    if #lists == 0 then
-      lists[1] = { label = "No lists" }
+
+    local lists, list_controls, listed = {}, {}, 0
+    for _, l in ipairs(FL.all()) do
+      if l.on and l.here then listed = listed + 1 end
+      local note = l.what
+      if l.fetched and clock_now then
+        local when = clock.relative(l.fetched, clock_now.epoch)
+        note = ("%s, fetched %s"):format(note, when:gsub("^[TY]", string.lower))
+      elseif l.on and not l.here then
+        note = note .. ", not fetched yet"
+      end
+
+      local c = ui.switch{ on = private or l.on, disabled = private or not FL.blocking() }
+      c.on_change = function(_, on)
+        FL.set(l.id, on)
+        print(("jetski: list %s %s"):format(l.id, on and "on" or "off"))
+        if on and not l.here then P.fetch(l.id) end
+        P.hand_lists()
+        fill()
+        J.frame()
+      end
+      list_controls[#list_controls + 1] = { l.id, c }
+      lists[#lists + 1] = { label = l.title, note = note, control = c,
+                              value = l.rules and thousands(l.rules) .. (l.rules == 1 and " rule" or " rules") or nil }
+      if l.added then
+        local b = ui.button{ text = "Remove", disabled = private }
+        b.on_click = function()
+          FL.remove(l.id)
+          P.hand_lists()
+          fill()
+          J.frame()
+        end
+        lists[#lists + 1] = { label = "", value = l.address, control = b }
+      end
     end
+
+    local function add_list(where)
+      local id, why = FL.add(where)
+      view.trouble = why
+      if id then
+        view.adding = nil
+        print("jetski: list added " .. id)
+        P.fetch(id)
+      end
+      fill()
+      J.frame()
+    end
+
+    -- By language, or by its address, which a row under it asks for.
+    local choices = { { "", "Choose..." }, { "address", "By its address" } }
+    for _, l in ipairs(FL.LANGUAGES) do choices[#choices + 1] = { l[1], l[2] } end
+    local more = ui.dropdown{ choices = choices, value = view.adding and "address" or "",
+                              disabled = private }
+    more.on_change = function(_, code)
+      view.adding, view.trouble = code == "address" and "" or nil, nil
+      for _, l in ipairs(FL.LANGUAGES) do
+        if l[1] == code then return add_list(l[3]) end
+      end
+      fill()
+      J.frame()
+    end
+    lists[#lists + 1] = { label = "Add a list", note = "By language, or by its address", control = more }
+
+    local address, add
+    if view.adding then
+      address = ui.field{ text = view.adding, hint = "https://", w = 260 }
+      address.on_change = function(_, text) view.adding = text end
+      add = ui.button{ text = "Add", go = true }
+      add.on_click = function() add_list(address.text) end
+      lists[#lists + 1] = { label = "Address", control = address }
+    end
+
+    local update = ui.button{ text = P.fetching() and "Updating..." or "Update Now",
+                              disabled = private or P.fetching() }
+    update.on_click = function()
+      P.fetch()
+      fill()
+      J.frame()
+    end
+
+    lists[#lists + 1] = { label = "Fetched again", note = "When each list says", control = update }
+
+    -- Kept a moment after the typing stops (`view.follow`).
+    local own = view.own
+                or ui.editor{ h = 112, gutter = false, text = FL.own(), fill = true, read_only = private }
+    view.own, view.own_kept = own, view.own_kept or own:content()
 
     local jar = fs.getattr("/Home/Settings/JetSki/cookies.db")
 
@@ -215,7 +306,7 @@ return function(J)
           { label = "Stored by sites", value = size_words(jar and jar.size) } } },
       { name = "Privacy and Ad Blocking", rows = {
           { label = "Block adverts and trackers",
-            note = "Off for a site from the shield", value = "On" },
+            note = private and "Always on in a private window" or "In every tab", control = blocking },
           { label = "Blocked this month",
             note = ("%s cookies refused"):format(thousands(month.cookies)),
             value = thousands(month.requests) .. " requests" },
@@ -223,7 +314,8 @@ return function(J)
             note = ("%s cookies refused, over %d %s"):format(thousands(all_cookies), months,
                                                               months == 1 and "month" or "months"),
             value = thousands(all_requests) .. " requests" } } },
-      { name = "Lists", rows = lists },
+      { name = "Lists", rows = lists, actions = add and { add }, note = view.trouble or P.failed },
+      { name = "Your own filters", rows = { { control = own } }, note = view.own_wrong },
       { name = "Allowed sites",
         rows = sites(P.allowed(), nil,
                      function(site) P.block(site, true) end) },
@@ -238,10 +330,11 @@ return function(J)
     local named = {}
     for _, gr in ipairs(groups) do named[gr.name] = gr end
     local two = page.w >= 860
-    local columns = two and { { named["Starting"], named["Pages"], named["Searching"] },
+    local columns = two and { { named["Starting"], named["Pages"], named["Searching"],
+                                named["Lists"], named["Your own filters"] },
                               { named["History"], named["Privacy and Ad Blocking"],
                                 named["Allowed sites"], named["Cookies allowed"],
-                                named["Cookies and site data"], named["Lists"] } }
+                                named["Cookies and site data"] } }
                         or { groups }
     local each = page.w // #columns
 
@@ -263,6 +356,10 @@ return function(J)
       local x, y = v:in_window()
       return ("%d,%d"):format(x + v.w // 2, y + v.h // 2)
     end
+    local where = { "blocking " .. at(blocking), "update " .. at(update), "more " .. at(more),
+                    "own " .. at(own) }
+    for _, c in ipairs(list_controls) do where[#where + 1] = c[1] .. " " .. at(c[2]) end
+    print(("jetski: settings' lists, scrolled %d,0; %s"):format(page.scroll, table.concat(where, "; ")))
     print(("jetski: settings, %d columns, javascript %s, images %s, zoom %s, search %s")
           :format(#columns, at(javascript), at(images), at(zoom), at(search)))
     print(("jetski: settings' history, keep for %s at %s, clear at %s; %d days kept")
@@ -275,9 +372,45 @@ return function(J)
       if r.control then said[#said + 1] = ("cookies %s at %s"):format(r.label, at(r.control)) end
     end
     print(("jetski: settings' privacy, this month %d requests %d cookies, %d lists; %s")
-          :format(month.requests or 0, month.cookies or 0, #P.lists(),
+          :format(month.requests or 0, month.cookies or 0, listed,
                   #said > 0 and table.concat(said, "; ") or "no sites"))
   end
 
-  return { view = view, fill = function() fill() end }
+  -- A person's filters kept once the typing has stopped for a second: the
+  -- lines that do nothing underlined, and the first of them explained.
+  local function keep_own()
+    local own = view.own
+    if not own then return end
+    if own.version ~= view.own_seen then
+      view.own_seen, view.own_since = own.version, sys.ticks()
+      return
+    end
+    if not view.own_since or sys.ticks() - view.own_since < J.COUNTER_HZ then return end
+    view.own_since = nil
+
+    local text = own:content()
+    if text == view.own_kept then return end
+    view.own_kept = text
+
+    local wrong = J.privacy.lists.set_own(text)
+    J.privacy.hand_lists()
+    own:clear_marks()
+    for _, w in ipairs(wrong) do own:mark(w.line, "error", 1, w.length) end
+
+    local why = wrong[1] and ("Line %d does nothing: %s"):format(wrong[1].line, wrong[1].why) or nil
+    if why ~= view.own_wrong then
+      view.own_wrong = why
+      if not view.hidden then fill() end
+    end
+    if not view.hidden then J.frame() end
+    print(("jetski: own filters kept, %d lines do nothing"):format(#wrong))
+  end
+
+  -- Called each pass: filters typed, and lists fetched in the background.
+  local function follow()
+    keep_own()
+    if J.privacy.follow() and not view.hidden then fill() J.frame() end
+  end
+
+  return { view = view, fill = function() fill() end, follow = follow }
 end

@@ -564,7 +564,97 @@ function filters.convert(text)
 
   counts.rules = #rules
 
-  return rules, counts
+  local undo = table.move(places.exception, 1, #places.exception, 1, {})
+
+  table.move(places.document, 1, #places.document, #undo + 1, undo)
+  return rules, counts, undo
+end
+
+-- Why a filter a person wrote does nothing, or nil when it works. A
+-- comment and an empty line work.
+function filters.wrong(line)
+  local _, counts = filters.convert(line)
+
+  if counts.converted > 0 or counts.comments > 0 or not line:find("%S") then return nil end
+
+  for why in pairs(counts) do
+    if why ~= "converted" and why ~= "comments" and why ~= "rules" then return why end
+  end
+end
+
+-- A filter's address pattern as Lua patterns, each a way it can match.
+local function lua_patterns(text)
+  local host, start = text:match("^||(.*)$"), text:match("^|([^|].*)$")
+  local body = host or start or text
+  local shut = body:sub(-1) == "|"
+
+  if shut then body = body:sub(1, -2) end
+
+  local ends = body:sub(-1) == "^"
+  local out = body:gsub("[%^%*%%%.%[%]%$%(%)%+%-%?]", function(c)
+    return c == "*" and ".*" or c == "^" and "[^%w_%%%.%-]" or "%" .. c
+  end) .. (shut and "$" or "")
+  local list = {}
+
+  for _, front in ipairs(host and { "^%a+://", "^%a+://[^/]*%." } or { start and "^" or "" }) do
+    list[#list + 1] = front .. out
+    if ends and not shut then list[#list + 1] = front .. out:sub(1, -#"[^%w_%%%.%-]" - 1) .. "$" end
+  end
+
+  return list
+end
+
+local function host_of(address) return (address:match("^%a+://([^/:]+)") or address):lower() end
+
+local function under(host, name) return host == name or host:sub(-#name - 1) == "." .. name end
+
+-- Two hosts of one site: the last two parts of each are the same, or three
+-- where the second is short (`co.uk`).
+local function same_site(a, b)
+  local function site(h)
+    return h:match("([^.]+%.%a%a%a?%.%a%a)$") or h:match("([^.]+%.[^.]+)$") or h
+  end
+
+  return site(a) == site(b)
+end
+
+-- Whether a request filter applies to `address` asked for by a page of
+-- `page`. Its kinds of request are not looked at.
+function filters.matches(line, address, page)
+  if line:sub(1, 2) == "@@" then line = line:sub(3) end
+  if line:sub(1, 1) == "/" and line:sub(-1) == "/" then return false end
+
+  local text, options = line:match("^(.-)%$([^$/]*)$")
+  local host, from = host_of(address), page and host_of(page) or nil
+
+  text = text or line
+
+  for option in (options or ""):gmatch("[^,]+") do
+    local third = option == "third-party" or option == "~first-party"
+    local list = option:match("^domain=(.*)$")
+
+    if third or option == "~third-party" or option == "first-party" then
+      if from and same_site(host, from) == third then return false end
+    elseif list then
+      local named, on = false, false
+
+      for name in list:gmatch("[^|]+") do
+        local out = name:sub(1, 1) == "~"
+        local here = from and under(from, out and name:sub(2) or name)
+
+        if out and here then return false end
+        named, on = named or not out, on or (here and not out)
+      end
+      if named and not on then return false end
+    end
+  end
+
+  address = address:lower()
+  for _, pattern in ipairs(lua_patterns(text:lower())) do
+    if address:find(pattern) then return true end
+  end
+
+  return false
 end
 
 -- Rules as the JSON WebKit compiles: one rule a line, so a list on the

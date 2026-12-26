@@ -72,6 +72,7 @@
 #include <WebKit/WKWebsitePolicies.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <wtf/Deque.h>
 #include <wtf/FileSystem.h>
 #include <wtf/text/MakeString.h>
 #include <wtf/text/StringBuilder.h>
@@ -1242,7 +1243,19 @@ WKUserContentControllerRef contentController()
  * every load of the network, compiled with the rest and given only to the
  * views holding.
  */
-Vector<WKRetainPtr<WKUserContentFilterRef>> sharedFilters;
+struct SharedFilter {
+    String name;                                // `easylist`
+    String identifier;
+    WKRetainPtr<WKUserContentFilterRef> filter;
+};
+Vector<SharedFilter> sharedFilters;
+
+// Each list wanted now, by its name, and the identifier of its bytes. One
+// that finishes compiling after it was turned off is not used.
+HashMap<String, String> wantedLists;
+
+// The lists turned off, by name; `*` is every one (`webkit_rule_lists`).
+HashSet<String> listsOff;
 WKRetainPtr<WKUserContentFilterRef> holdFilter;
 
 const char holdRules[] = "["
@@ -1258,10 +1271,20 @@ void fillController(View* view)
     if (!view->controller)
         return;
     WKUserContentControllerRemoveAllUserContentFilters(view->controller);
-    for (auto& filter : sharedFilters)
-        WKUserContentControllerAddUserContentFilter(view->controller, filter.get());
+    for (auto& shared : sharedFilters)
+        WKUserContentControllerAddUserContentFilter(view->controller, shared.filter.get());
     if (view->holding && holdFilter)
         WKUserContentControllerAddUserContentFilter(view->controller, holdFilter.get());
+}
+
+// Every controller given the lists in use again.
+void fillControllers()
+{
+    WKUserContentControllerRemoveAllUserContentFilters(contentController());
+    for (auto& shared : sharedFilters)
+        WKUserContentControllerAddUserContentFilter(contentController(), shared.filter.get());
+    for (auto& each : views.all)
+        fillController(each.get());
 }
 
 WKUserContentExtensionStoreRef ruleStore();
@@ -1311,29 +1334,75 @@ uint64_t hashOf(std::span<const uint8_t> bytes)
 struct Pending {
     char identifier[256];
     char base[200];
+    String name;
     String path;
+    bool held = false;                          // loads wait for it
 };
+
+// The person's exceptions to every list, as rules. WebKit applies each list
+// alone, so they are put at the end of each one.
+const char exceptionsFile[] = "/Home/Settings/Filters/exceptions";
+
+void appendExceptions(Vector<uint8_t>& text)
+{
+    auto more = FileSystem::readEntireFile(String::fromLatin1(exceptionsFile));
+    if (!more)
+        return;
+    size_t first = 0, last = more->size(), end = text.size();
+    while (first < last && more->at(first) != '{')
+        first++;
+    while (last > first && more->at(last - 1) != '}')
+        last--;
+    while (end && text[end - 1] != ']')
+        end--;
+    if (first == last || !end)
+        return;
+    text.shrink(end - 1);
+    text.append(',');
+    text.append(more->span().subspan(first, last - first));
+    text.append(']');
+}
+
+void ruleListLookedUp(WKUserContentFilterRef, WKUserContentExtensionStoreResult, void*);
+
+// Lists waiting to be found or compiled, one at a time: a large one takes
+// a hundred megabytes while it compiles.
+Deque<Pending*> listQueue;
+bool listBusy = false;
+
+void nextList()
+{
+    if (listBusy || listQueue.isEmpty())
+        return;
+    listBusy = true;
+    auto* pending = listQueue.takeFirst();
+    auto id = adoptWK(WKStringCreateWithUTF8CString(pending->identifier));
+    WKUserContentExtensionStoreLookup(ruleStore(), id.get(), pending, ruleListLookedUp);
+}
 
 void ruleListAdded(WKUserContentFilterRef filter, WKUserContentExtensionStoreResult result, void* context, bool compiled)
 {
     auto* pending = static_cast<Pending*>(context);
-    if (result == kWKUserContentExtensionStoreSuccess && filter) {
-        WKUserContentControllerAddUserContentFilter(contentController(), filter);
-        sharedFilters.append(filter);
-        for (auto& each : views.all) {
-            if (each->controller)
-                WKUserContentControllerAddUserContentFilter(each->controller, filter);
-        }
+    auto identifier = String::fromUTF8(pending->identifier);
+    if (wantedLists.get(pending->name) != identifier)
+        fprintf(stderr, "webkit: rules %s not wanted any more\n", pending->base);
+    else if (result == kWKUserContentExtensionStoreSuccess && filter) {
+        sharedFilters.removeAllMatching([&](auto& shared) { return shared.name == pending->name; });
+        sharedFilters.append({ pending->name, identifier, filter });
+        fillControllers();
         auto bytes = FileSystem::fileSize(makeString("/Home/Settings/Filters/Rules/ContentRuleList-"_s,
-            String::fromUTF8(pending->identifier)));
+            identifier));
         fprintf(stderr, "webkit: rules %s %s in %.0f ms, %llu KB\n", pending->base,
             compiled ? "ready" : "found compiled", (WTF::MonotonicTime::now() - rules.from).milliseconds(),
             static_cast<unsigned long long>(bytes.value_or(0) / 1024));
     } else
         fprintf(stderr, "webkit: rules %s refused (%u)\n", pending->base, result);
+    bool held = pending->held;
     delete pending;
-    if (rules.compiling && !--rules.compiling)
+    listBusy = false;
+    if (held && rules.compiling && !--rules.compiling)
         releaseHeld();
+    nextList();
 }
 
 void ruleListCompiled(WKUserContentFilterRef filter, WKUserContentExtensionStoreResult result, void* context)
@@ -1356,6 +1425,11 @@ void ruleListLookedUp(WKUserContentFilterRef filter, WKUserContentExtensionStore
         return;
     }
 
+    if (wantedLists.get(pending->name) != String::fromUTF8(pending->identifier)) {
+        ruleListAdded(nullptr, kWKUserContentExtensionStoreLookupFailed, context, false);
+        return;
+    }
+
     // New, or changed: only now is it read as text.
     auto text = readList(pending->path);
     if (!text) {
@@ -1363,6 +1437,7 @@ void ruleListLookedUp(WKUserContentFilterRef filter, WKUserContentExtensionStore
         ruleListAdded(nullptr, kWKUserContentExtensionStoreCompileFailed, context, true);
         return;
     }
+    appendExceptions(*text);
     text->append(0);
     auto json = adoptWK(WKStringCreateWithUTF8CString(reinterpret_cast<const char*>(text->span().data())));
     text = std::nullopt;
@@ -1437,6 +1512,59 @@ void holdCompiled(WKUserContentFilterRef filter, WKUserContentExtensionStoreResu
         releaseHeld();
 }
 
+/*
+ * The lists as their files and `listsOff` have them now: each wanted one
+ * found or compiled, and the rest taken away. A list in /Home stands in
+ * place of the image's of the same name. Loads wait for them at the start,
+ * and never for a list changed later.
+ */
+void readLists(bool starting)
+{
+    struct Found { String path; const char* tag; };
+    HashMap<String, Found> found;
+    for (auto folder : { Found { "/Kosmos/Filters"_s, "kosmos-" }, Found { "/Home/Settings/Filters"_s, "home-" } }) {
+        for (auto& file : FileSystem::listDirectory(folder.path)) {
+            size_t suffix = file.endsWith(".json"_s) ? 5 : file.endsWith(".json.gz"_s) ? 8 : 0;
+            auto name = file.left(file.length() - suffix);
+            if (suffix && !listsOff.contains("*"_s) && !listsOff.contains(name))
+                found.set(name, Found { FileSystem::pathByAppendingComponent(folder.path, file), folder.tag });
+        }
+    }
+
+    auto exceptions = FileSystem::readEntireFile(String::fromLatin1(exceptionsFile));
+    uint64_t more = exceptions && exceptions->size() ? hashOf(exceptions->span()) : 0;
+    Vector<Pending*> missing;
+    wantedLists.clear();
+
+    for (auto& [name, file] : found) {
+        auto bytes = FileSystem::readEntireFile(file.path);
+        if (!bytes)
+            continue;
+        auto* pending = new Pending;
+        pending->path = file.path;
+        pending->name = name;
+        snprintf(pending->base, sizeof pending->base, "%s%s", file.tag, name.utf8().data());
+        snprintf(pending->identifier, sizeof pending->identifier, "%s-%016llx", pending->base,
+            static_cast<unsigned long long>(hashOf(bytes->span()) ^ more));
+        auto identifier = String::fromUTF8(pending->identifier);
+        wantedLists.set(name, identifier);
+        if (sharedFilters.containsIf([&](auto& shared) { return shared.identifier == identifier; }))
+            delete pending;
+        else
+            missing.append(pending);
+    }
+
+    if (sharedFilters.removeAllMatching([](auto& shared) { return !wantedLists.contains(shared.name); }))
+        fillControllers();
+
+    for (auto* pending : missing) {
+        pending->held = starting;
+        rules.compiling += starting;
+        listQueue.append(pending);
+    }
+    nextList();
+}
+
 void startRules()
 {
     if (rules.started)
@@ -1454,26 +1582,7 @@ void startRules()
         WKUserContentExtensionStoreCompile(ruleStore(), id.get(), json.get(), nullptr, holdCompiled);
     }
 
-    struct Folder { const char* path; const char* tag; };
-    for (auto folder : { Folder { "/Kosmos/Filters", "kosmos-" }, Folder { "/Home/Settings/Filters", "home-" } }) {
-        for (auto& name : FileSystem::listDirectory(String::fromLatin1(folder.path))) {
-            size_t suffix = name.endsWith(".json"_s) ? 5 : name.endsWith(".json.gz"_s) ? 8 : 0;
-            if (!suffix)
-                continue;
-            auto path = FileSystem::pathByAppendingComponent(String::fromLatin1(folder.path), name);
-            auto bytes = FileSystem::readEntireFile(path);
-            if (!bytes)
-                continue;
-            auto* pending = new Pending;
-            pending->path = path;
-            snprintf(pending->base, sizeof pending->base, "%s%s", folder.tag, name.left(name.length() - suffix).utf8().data());
-            snprintf(pending->identifier, sizeof pending->identifier, "%s-%016llx", pending->base,
-                static_cast<unsigned long long>(hashOf(bytes->span())));
-            rules.compiling++;
-            auto id = adoptWK(WKStringCreateWithUTF8CString(pending->identifier));
-            WKUserContentExtensionStoreLookup(ruleStore(), id.get(), pending, ruleListLookedUp);
-        }
-    }
+    readLists(true);
 }
 
 /*
@@ -2899,6 +3008,20 @@ extern "C" void webkit_allow_sites(const char* list)
     }
     fprintf(stderr, "webkit: %zu site%s allowed past blocking\n",
         static_cast<size_t>(allowedSites.size()), allowedSites.size() == 1 ? "" : "s");
+}
+
+// Which lists are off, one name a line, `*` for every one, and the lists'
+// files read again. Each open page follows at its next load.
+extern "C" void webkit_rule_lists(const char* off)
+{
+    listsOff.clear();
+    for (auto& name : String::fromUTF8(off ? off : "").split('\n'))
+        listsOff.add(name);
+    if (!rules.started)
+        return;
+    rules.from = WTF::MonotonicTime::now();
+    readLists(false);
+    fprintf(stderr, "webkit: %u rule lists wanted\n", wantedLists.size());
 }
 
 /*
