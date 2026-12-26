@@ -777,6 +777,9 @@ suite("x86-automate", "app", [AUTOMATE, "app:calc", "app:texteditor", "lib:mailo
 suite("x86-autod", "app", [AUTOMATE, "program:autod", "lib:automations.lua", "app:calc",
                            "lib:notify.lua"],
       "run_autod.py: autod runs automations by hand, on a file appearing, failures said once")
+suite("x86-consent", "app", [AUTOMATE, "app:allowdrive", "program:autod", "lib:automations.lua", "lib:settings.lua",
+                             "app:preferences", "app:calc"],
+      "run_consent.py: a person asked before a program uses another's window, and the ways round it refused")
 suite("x86-automations", "app", ["app:automations", AUTOMATE, "program:autod", "lib:automations.lua",
                                  "app:calc", "program:chatd", "files:tools/ircpeer.py"],
       "run_automationswin.py: the Automations window - Run now, history, switch, new, steps")

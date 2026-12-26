@@ -318,7 +318,7 @@ nothing beside a Tracker window that is open.
    themselves; a view an application drew itself says `control`, `label`
    and `read` or `press` - Calculator's keys and display. Two of one
    address are told apart by `#2`; the cards' names (`Network/field/...`)
-   and the consent of A5 are not built, and any process may press today.
+   are not built.
 2. **A2 - the verbs**: `automate.lua`, and `mailout.lua` moved out of Mail;
    a program, `automate`, runs one step at the prompt.
    **Built 0.11.220** (`testing.md` 18.615): `automate.lua` - `open`
@@ -378,22 +378,34 @@ nothing beside a Tracker window that is open.
    mentions me*; `x86-automations` holds both against an IRC server on
    the Mac.
 5. **A5 - consent**: the first press in an application asks, and remembers.
-   Since 0.12.442 every window can be pressed, by any process, so this comes
-   next. **How it is held to**, designed 26 December, not built:
-   - the window manager gives each window a key as it opens, from the
-     machine's entropy. A `press`, `write`, `click`, `keys` or `close` at
-     `/Running/<app>` carries it, and the kit refuses one without. Reading
-     and listing stay open;
-   - the key is had at `/Running/wm/scripts`, a door lent to a program that
-     declares `kosmos: needs automation`, as the clipboard's is lent
-     (`clipboard.md`): `autod`, the Automations window, `automate`;
-   - the first time one asks for an application's key, the question drawn in
-     `automations.html` is shown, in the name of the automation. *Allow* is
-     remembered for that application until taken back in Preferences;
-     *Don't Allow* fails the step and says so in its history;
-   - what a person types at the prompt is their own act: `automate` there is
-     not asked about, and one a script runs is;
-   - a window's own process needs no key for itself.
+   **Built 0.12.444** (`testing.md` 18.1344), `user/lib/wm/consent.lua`:
+   - **a window asks before it does as it is told.** A `press`, `write`,
+     `click`, `keys` or `close` under `controls` is put to the window manager
+     with the process it came from, as the kernel says it (`SYS_SENDER`).
+     Reading and listing stay open. An application's own properties,
+     `/Running/Deskbar/size` and the like, are not covered;
+   - **who is behind it** is found by following who started whom: `autod` is
+     *Automations*, and a program from outside `/Kosmos` is itself, wherever
+     in the chain it stands. So one that starts `automate` to press for it is
+     the one asked about. A program started through the window manager keeps
+     who asked for it. A chain broken by a process that has ended is refused;
+   - with neither in the chain it is the person: `automate` at a prompt, the
+     launcher pad, the system's own applications. Those are not asked about;
+   - **the question** (`allowdrive.lua`) is the one drawn, one at a time, and
+     says what is about to be pressed. The caller is told to try again and
+     does so for a minute, `autod` answering others meanwhile. Only the
+     sheet's own process can answer, and nothing may press its buttons;
+   - **both answers are kept**, in `/Home/Preferences/automation`, and are
+     switches on Preferences' new **Automation** page. *Don't Allow* fails
+     the step with that said. A sheet closed without an answer counts as no
+     for ten seconds, and is asked again after.
+
+   This replaced the design of the same day, a key for each window lent
+   through a door: the kernel already says who is asking, so there was
+   nothing to hand out. **What it does not hold against**: a program that can
+   write in `/Home` can write its own yes in that file, until each program
+   has its own folders (`confine.md`); and one allowed to use Preferences can
+   turn on the rest.
 6. **A6 - scripts**: the Script side of the editor, a script run as a
    process of its own on its trigger, Copy as script; and `automate.lua`
    documented as the way any program drives an application, with the IDE's

@@ -1611,7 +1611,7 @@ local function control_for(it, x, y, changed)
     local sw = ui.switch{ x = x, y = y, on = settings.get(it) == true,
                           on_change = function(_, on)
                             if live(it, on) then settings.set(it, on) end
-                            if settings.governs(it) then rebuild() end
+                            if settings.governs(it) or it.driver then rebuild() end
                             if it.sender then
                               print(("preferences: %s notifications %s"):format(
                                     it.sender, on and "on" or "off"))
@@ -1620,6 +1620,7 @@ local function control_for(it, x, y, changed)
                           end }
 
     sw.sender = it.sender
+    sw.name = it.label
     return sw
   end
 
@@ -2733,6 +2734,8 @@ rebuild = function()
 
     if #apps.items > 0 then groups[#groups + 1] = apps end
   end
+
+  if showing == "automation" then groups = settings.drivers() end
 
   if showing == "lock" then
     local g = ssh_group()

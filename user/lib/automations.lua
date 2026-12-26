@@ -386,6 +386,7 @@ function automations.run(a, found, between, trigger, before)
   local t0 = sys.ticks()
 
   found = found or {}
+  auto.because = a.name
 
   if #(a.steps or {}) == 0 then
     run.ok, run.why, run.ms = false, "it has no steps yet - add one", 0

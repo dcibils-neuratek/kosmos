@@ -56,7 +56,7 @@ for _, c in ipairs(settings.CATEGORIES) do
         ("category %q opens a program and also has settings nobody sees"):format(c.id))
   -- File types' rows are the applications' (`filetypes.page`), not ITEMS,
   -- and a category with a program opens it instead of a page.
-  check(c.from_applications or c.program or #settings.groups(c.id) > 0,
+  check(c.from_applications or c.from_consent or c.program or #settings.groups(c.id) > 0,
         ("category %q has no settings in it, so the sidebar would show an "
          .. "empty page"):format(c.id))
 end
@@ -303,6 +303,26 @@ if theme_item then
   check(theme_item.default == themes.order[1],
         ("Preferences' look defaults to %q and the desktop wears %q")
         :format(tostring(theme_item.default), tostring(themes.order[1])))
+end
+
+-- Preferences' Automation page: a group for each program, a switch for each
+-- application, and turning one off leaves the others as they were.
+do
+  local file = { allowed = {
+    { driver = "automations", driver_name = "Automations", app = "a", app_name = "Mail", on = true },
+    { driver = "/Home/x.lua", driver_name = "x", app = "a", app_name = "Mail", on = false },
+    { driver = "automations", driver_name = "Automations", app = "b", app_name = "Groove", on = true } } }
+  local read = function() return file end
+  local write = function(_, t) file = t return true end
+  local groups = settings.drivers(read, write)
+
+  check(#groups == 2 and groups[1].name == "Automations may use" and #groups[1].items == 2
+        and groups[2].items[1].note == "Not allowed", "the automation page's groups")
+  groups[1].items[1].set(false)
+  check(groups[1].items[1].get() == false and groups[1].items[2].get() == true
+        and file.allowed[2].on == false, "one permission taken back changed another")
+  file = {}
+  check(settings.drivers(read, write)[1].items[1].kind == "value", "the automation page with nothing asked")
 end
 
 --

@@ -4780,6 +4780,9 @@ local function finish_launch(l, ok, err, id)
   -- application before it opens (`D.install`) - is told, and is no button.
   if l.after then return l.after(ok, err, id) end
 
+  if ok and l.driver then OUT.consent.started_for(id, l.driver) end
+  if l.tell then l.tell(ok, id) end
+
   local reply = { ok = true }
 
   if not ok then
@@ -5144,6 +5147,14 @@ end
 handlers.launch = function(req, who)
   local name = tostring(req.program or "")
 
+  -- Who is behind it, for `wm/consent.lua`: worked out only where a message
+  -- asked, and kept in the request while a package is brought.
+  if who then
+    local from = sys.sender()
+
+    req.driver, req.tell = from and OUT.consent.driver(from.id) or nil, nil
+  end
+
   --
   -- A name is letters, digits, `-`, `_` and `.`; **a whole path is any
   -- file's**, spaces and all - a Lua application in `/Home/my programs` is
@@ -5278,6 +5289,7 @@ handlers.launch = function(req, who)
   --
   local l = { who = (req.wait ~= false) and who or nil,
               program = req.program, path = path, args = req.args,
+              driver = req.driver, tell = req.tell,
               person = D.person_asked(req, path) }
 
   -- A failure still on its button is replaced by the new try.
@@ -9184,6 +9196,40 @@ OUT.switcher = use("/Kosmos/Libraries/wm/switcher.lua"){
 -- else hears the password. `lock_door` is the keyring's door, which init
 -- hands this file alone (`windowserver_grant`).
 --
+-- Whether one program may use another's window (`docs/automations.md` A5).
+OUT.consent = use("/Kosmos/Libraries/wm/consent.lua"){
+  prefs = prefs, counter_hz = COUNTER_HZ,
+  launch = function(program, tell)
+    handlers.launch({ program = program, wait = false, quiet = true, tell = tell })
+  end,
+}
+
+handlers.may_drive = function(req)
+  -- Everything is allowed under this word, for the suites that press
+  -- controls from scripts of their own.
+  if sys.boot and sys.boot("opt/kosmos/consent") == "off" then return { ok = true } end
+
+  local target = sys.sender()
+
+  if not target then return { ok = false, error = "the window that asks has gone" } end
+
+  return OUT.consent.may(target, math.tointeger(req.pid) or -1, tostring(req.what),
+                         req.control and tostring(req.control):sub(1, 200),
+                         req.because and tostring(req.because):sub(1, 60))
+end
+
+handlers.drive_asked = function()
+  local from = sys.sender()
+
+  return OUT.consent.asked(from and from.id)
+end
+
+handlers.drive_answer = function(req)
+  local from = sys.sender()
+
+  return OUT.consent.answer(from and from.id, req.on == true)
+end
+
 OUT.lock = use("/Kosmos/Libraries/wm/lock.lua"){
   OUT = OUT, W = W, H = H, px = function(n) return scale.px(n) end,
   add_damage = add_damage, desktop_colour = desktop_colour, door = lock_door,

@@ -299,6 +299,9 @@ X86_ARGS = [
     # guest's servers from outside, and a network never seen before is Public.
     # `run_firewalld.py` takes the word out.
     "-fw_cfg", "name=opt/kosmos/network,string=home",
+    # **Every program may press controls** (`docs/automations.md` A5): suites
+    # do it from scripts of their own. `run_consent.py` takes the word out.
+    "-fw_cfg", "name=opt/kosmos/consent,string=off",
     # QEMU holds 32 of these words and its own files unless it is told more.
     "-global", "fw_cfg_io.x-file-slots=64",
     # **No Kosmos network** (`docs/irc.md` C5): `chatd` writes none and the

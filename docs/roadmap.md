@@ -2666,7 +2666,8 @@ them; Wi-Fi on AX211; and fast and slow cores told apart when a thread is
 given one (`smp.md`).
 
 **Every application scriptable, DONE in 0.12.442** (`automations.md`, `testing.md`
-18.1342): the kit publishes what a window draws. NEXT here: A5, consent, and A6,
+18.1342): the kit publishes what a window draws. **A5, consent, DONE in 0.12.444**
+(`testing.md` 18.1344). NEXT here: A6,
 scripts. As asked: (Diego, 26 December 2026, asking whether they still are: "Like I
 can add a Bluetooth device using scripts"). The kit's own controls are
 published; what an application draws itself mostly is not. Bluetooth's Add,

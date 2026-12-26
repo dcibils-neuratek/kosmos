@@ -28,6 +28,7 @@
 -- none while it goes on failing, and its history has every run.
 
 
+local auto = use("/Kosmos/Libraries/automate.lua")
 local automations = use("/Kosmos/Libraries/automations.lua")
 local clock = use("/Kosmos/Libraries/clock.lua")
 local notify_ok, notify = pcall(use, "/Kosmos/Libraries/notify.lua")
@@ -436,6 +437,8 @@ local function run_one(q)
 
   print(("autod: %s runs, %s"):format(q.name, q.trigger))
 
+  auto.meanwhile = function() serve(false) end
+
   local run = automations.run(a, q.found, function(i, step)
     print(("autod: %s step %d %s - %s%s"):format(q.name, i, step.said, step.ok and "ok" or "failed",
           step.why and (": " .. step.why) or ""))
@@ -445,6 +448,7 @@ local function run_one(q)
   end)
 
   running = nil
+  auto.meanwhile = nil
 
   automations.keep(q.name, run)
   k.last_run = run

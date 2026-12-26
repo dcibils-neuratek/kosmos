@@ -53321,3 +53321,30 @@ machine that register is unknown. SMBIOS's maker and version decide now
 names are held by `test_batterydecode.c`. QEMU has no embedded controller, so
 the line a Dell or a Surface would print - `ec: not a ThinkPad` - has not been
 seen, and the T14's battery has not been looked at again since the change.
+
+## 18.1344 A person asked before a window is used (26 December 2026)
+
+`x86-consent` (`run_consent.py`), one boot, 46 seconds. A press typed at the
+prompt is not asked about. An automation's first press opens the question;
+`autod` lists its automations while it waits, nothing is pressed until Allow,
+and the second run is not asked. A program in `/Home` is asked about by its
+own name. It tries to answer for itself and to press Allow, and both are
+refused. After Don't Allow it is refused again directly, by a longer path to
+the same control, by starting `automate`, and by having the window manager
+start it. Preferences' switch then takes the automation's permission back.
+
+Two faults found writing it. A path such as `x/controls/button/8` reached the
+control without matching the first version of the check: both read the path
+with one function now. And a settings switch published no name, so `automate
+set Preferences ...` could reach none of them: each has its row's label.
+
+The other suites boot with `opt/kosmos/consent=off`, since they press
+controls from scripts of their own.
+
+**`x86-webcore` stopped answering in the gate, and it was memory.** It hung
+twice here and once at 0.12.439. Beside other suites the test died on a
+reserved page the kernel refused ("no room past the reserve"), and the suite
+went on waiting until the gate cut it off. It boots with 1 GB now, as WebKit's
+other suites do, and ends when the test's process dies. Three runs beside the
+host suite passed. How much of the 512 MB WebCore had been using was not
+measured.

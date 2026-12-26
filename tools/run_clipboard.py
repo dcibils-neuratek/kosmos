@@ -54,6 +54,7 @@ LEFT_OUT = {
     "book": "opens the Book in JetSki, which is installed on the disk",
     "loading": "the window the window manager opens for a slow start",
     "launchfail": "says why a program did not start, and needs that program",
+    "allowdrive": "asks a question only the window manager can put to it",
     "info": "Get Info needs a file to tell about",
     "stuck": "the window that never answers, on purpose (`run_nowait.py`)",
     "linux": "needs Alpine's disk, which this image does not carry",

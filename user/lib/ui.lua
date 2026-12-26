@@ -12322,6 +12322,13 @@ function window:control_reply(req, rest)
   return { ok = false, error = "a control is read, written or pressed" }
 end
 
+-- What follows `controls` in a request's path, or nil when it is for one of
+-- the window's properties.
+local function under_controls(path)
+  path = tostring(path or "")
+  return path:match("^/?controls/?(.*)$") or path:match("/controls/?(.*)$")
+end
+
 --
 -- The answer to one request about this window's properties, and whether it
 -- wrote one. From the endpoint below, or from this process asking about its
@@ -12330,7 +12337,7 @@ end
 function window:property_reply(req)
   -- Under `controls`: every control, by what a person sees (above).
   local path = tostring(req.path or "")
-  local rest = path:match("^/?controls/?(.*)$") or path:match("/controls/?(.*)$")
+  local rest = under_controls(path)
 
   if rest ~= nil then
     return self:control_reply(req, (rest:gsub("/$", "")))
@@ -12376,6 +12383,25 @@ function window:property_reply(req)
 end
 
 --
+-- What a request under `controls` may do that a person has to have allowed
+-- (`wm/consent.lua`). Reading and listing are open.
+local DRIVES = { press = true, write = true, click = true, keys = true, close = true }
+
+-- Nil when the request may go on, or the reply that refuses it.
+local function not_allowed(req)
+  local rest = under_controls(req.path)
+
+  if not rest or not DRIVES[req.type] then return nil end
+
+  local from = sys.sender()
+  local r, why = fs.send("/Running/wm", { type = "may_drive", pid = from and from.id or -1, what = req.type,
+                                          control = rest, because = req.because })
+
+  if r and r.ok then return nil end
+  return { ok = false, error = tostring(why or (r and r.error) or "not allowed") }
+end
+
+--
 -- One request from the shell, or from anything else holding this window's
 -- endpoint. Non-blocking, drained every pass of the loop below, so a slow
 -- reader cannot slow the interface down. A write this process made to its
@@ -12396,9 +12422,13 @@ local function serve_properties(self)
 
     if not req then return changed end
 
-    self.answering = true
-    local done, reply, wrote = pcall(self.property_reply, self, req)
-    self.answering = false
+    local done, reply, wrote = true, not_allowed(req), false
+
+    if not reply then
+      self.answering = true
+      done, reply, wrote = pcall(self.property_reply, self, req)
+      self.answering = false
+    end
 
     if not done then reply = { ok = false, error = tostring(reply) } end
     if wrote then changed = true end

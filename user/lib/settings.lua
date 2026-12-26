@@ -104,6 +104,10 @@ settings.CATEGORIES = {
     words = "pointer touchpad trackpad" },
   { id = "startup",    name = "Startup",     icon = "startup",
     words = "login open" },
+  -- What automations and other programs may use, a switch each, once one
+  -- has asked (`docs/automations.md` A5).
+  { id = "automation", name = "Automation",  icon = "wand", from_consent = true,
+    words = "automations allow consent script control permission" },
   --
   -- **File types** (`roadmap.md` 6z): what opens what, whose rows are not
   -- here - every type the system knows, each with what opens it and a
@@ -150,6 +154,7 @@ settings.WELCOME    = "welcome"   -- Welcome's own: `startup`, `seen`
 settings.POINTER_SPEEDS = { 8, 12, 16, 20, 26, 32, 40, 48, 60, 72, 90 }
 settings.DOUBLE_CLICK_MS = { 1000, 800, 650, 500, 400, 300, 200 }
 settings.NOTIFICATIONS = "notifications"
+settings.AUTOMATION = "automation"
 
 -- The settings kit's whole-file read and write, by name: what `get` and
 -- `set` use unless a test hands them its own.
@@ -1014,6 +1019,62 @@ function settings.notifiers(entries, who, key, read, write)
   end
 
   return { name = "Applications", items = items }
+end
+
+-- **What may use what**: a group for each program that has asked to use an
+-- application's window, with a switch for each application, as the person
+-- answered (`wm/consent.lua` keeps and reads the same list).
+function settings.drivers(read, write)
+  read = read or kit_read
+  write = write or kit_write
+
+  local function list()
+    local allowed = (read(settings.AUTOMATION) or {}).allowed
+
+    return type(allowed) == "table" and allowed or {}
+  end
+
+  local groups, by_driver = {}, {}
+
+  for _, a in ipairs(list()) do
+    local g = by_driver[a.driver]
+
+    if not g then
+      g = { name = ("%s may use"):format(a.driver_name or a.driver), items = {} }
+      by_driver[a.driver] = g
+      groups[#groups + 1] = g
+    end
+
+    g.items[#g.items + 1] = {
+      category = "automation", group = g.name, label = a.app_name or a.app,
+      note = a.on and "Presses its buttons, chooses its menu items and types into it" or "Not allowed",
+      kind = "switch", driver = a.driver, app = a.app,
+      get = function()
+        for _, b in ipairs(list()) do
+          if b.driver == a.driver and b.app == a.app then return b.on == true end
+        end
+        return false
+      end,
+      set = function(on)
+        local saved = list()
+
+        for _, b in ipairs(saved) do
+          if b.driver == a.driver and b.app == a.app then b.on = on == true end
+        end
+
+        return write(settings.AUTOMATION, { allowed = saved })
+      end,
+    }
+  end
+
+  if #groups == 0 then
+    groups[1] = { name = "Automation", items = {
+      { category = "automation", group = "Automation", kind = "value", value = "",
+        label = "Nothing has asked yet",
+        note = "You are asked the first time an automation uses an application" } } }
+  end
+
+  return groups
 end
 
 return settings

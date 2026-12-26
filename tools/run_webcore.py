@@ -336,6 +336,11 @@ def main():
 
     import run_screenshot as R                               # noqa: E402
 
+    # 1 GB, as WebKit's other suites have: in 512 MB it ran out when the
+    # desktop's servers started beside it.
+    board = "X86_ARGS" if X86 else "QEMU_ARGS"
+    setattr(R, board, [("1G" if a == "512M" else a) for a in getattr(R, board)])
+
     guest = R.Guest(IMAGE, 300)
     said = []
     done = False
@@ -344,7 +349,8 @@ def main():
         mark = len(guest.seen)
         started = time.monotonic()
         guest.type("run /Home/apps/webcore/webcoretest.lua")
-        while time.monotonic() < started + 240 and not done:
+        while time.monotonic() < started + 150 and not done \
+                and "(webcoretest) ended, code -1" not in guest.seen[mark:]:
             time.sleep(0.2)
             guest._read_available()
             lines = guest.seen[mark:].replace("\r", "").split("\n")[1:]

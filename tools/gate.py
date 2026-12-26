@@ -965,6 +965,8 @@ SUITES = [
     Suite("x86-scriptable-2", ["python3", "tools/run_scriptable.py", X86, "2"], x86=True),
     Suite("x86-automate", ["python3", "tools/run_automate.py", X86], x86=True),
     Suite("x86-autod", ["python3", "tools/run_autod.py", X86], x86=True),
+    # A person asked before a program uses another's window.
+    Suite("x86-consent", ["python3", "tools/run_consent.py", X86], x86=True),
     Suite("x86-automations", ["python3", "tools/run_automationswin.py", X86], x86=True),
     Suite("x86-folders", ["python3", "tools/run_livefolders.py", X86], x86=True),
     # The PDF Kit for the reader (`docs/pdfview.md` step 1): a page's text,

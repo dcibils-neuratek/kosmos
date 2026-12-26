@@ -1,3 +1,7 @@
+0.12.444  26 December 2026
+Automations: you are asked before one uses an application
+    The first time an automation or a program of yours presses something in an application, Kosmos asks. Preferences, Automation has every answer, to change.
+
 0.12.443  26 December 2026
 Battery: safer on other makers' laptops
     The battery is read the ThinkPad's way only on a ThinkPad.

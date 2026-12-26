@@ -38,6 +38,7 @@ local auto = {}
 
 local files = use("/Kosmos/Libraries/files.lua")
 local markup = use("/Kosmos/Libraries/markup.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 
 -- How long a control or a window is waited for when it is not there yet.
 auto.PATIENCE = 5
@@ -370,8 +371,37 @@ function App:wait(label, seconds)
   return c and c.address, why
 end
 
+-- How long a person has to answer whether an application may be used.
+auto.ANSWER = 60
+
+-- Set by whoever runs an automation: its name, which the question says, and
+-- what to go on with while a person decides.
+auto.because = nil
+auto.meanwhile = nil
+
+-- Something done to a window: asked again while a person is being asked
+-- whether it may be (`wm/consent.lua`).
+local function change(path, req)
+  local t0 = sys.ticks()
+
+  req.because = auto.because
+
+  while true do
+    local r, why = ask(path, req)
+
+    if r or why ~= wmproto.ASKING then return r, why end
+
+    if seconds_since(t0) >= auto.ANSWER then
+      return nil, "nobody answered whether it may be used"
+    end
+
+    if auto.meanwhile then auto.meanwhile() end
+    nap(0.3)
+  end
+end
+
 local function act(self, c, req)
-  local r, why = ask(self.path .. "/controls/" .. c.address, req)
+  local r, why = change(self.path .. "/controls/" .. c.address, req)
 
   if not r then return nil, ("%s: %s - %s"):format(self.name, c.address, tostring(why)) end
 
@@ -414,8 +444,8 @@ end
 -- A place in its window clicked, from the top left corner; `button` "right"
 -- for the other one.
 function App:click(x, y, button)
-  local r, why = ask(self.path .. "/controls", { type = "click", x = math.tointeger(tonumber(x)),
-                                                 y = math.tointeger(tonumber(y)), button = button })
+  local r, why = change(self.path .. "/controls", { type = "click", x = math.tointeger(tonumber(x)),
+                                                    y = math.tointeger(tonumber(y)), button = button })
 
   if not r then return nil, ("%s: %s"):format(self.name, tostring(why)) end
   return ("%s at %s,%s"):format(self.name, x, y)
@@ -424,7 +454,7 @@ end
 -- Its window closed, as its close box does: true once it has gone, or nil and
 -- why - a window with changes nobody saved asks first, and stays.
 function App:close()
-  local r, why = ask(self.path .. "/controls", { type = "close" })
+  local r, why = change(self.path .. "/controls", { type = "close" })
 
   if not r then return nil, ("%s: %s"):format(self.name, tostring(why)) end
 
@@ -443,7 +473,7 @@ end
 
 -- A key pressed in its window: "ctrl+n", "enter", "a".
 function App:key(chord)
-  local r, why = ask(self.path .. "/controls", { type = "keys", key = tostring(chord) })
+  local r, why = change(self.path .. "/controls", { type = "keys", key = tostring(chord) })
 
   if not r then return nil, ("%s: %s"):format(self.name, tostring(why)) end
   return tostring(chord)

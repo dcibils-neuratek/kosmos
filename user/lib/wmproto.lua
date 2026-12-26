@@ -399,6 +399,10 @@ end
 
 wmproto.REMOTE = "/Running/wm/remote"
 
+-- What a press is refused with while a person is asked whether it may be
+-- made (`wm/consent.lua`); `automate.lua` waits and tries again.
+wmproto.ASKING = "a person is being asked"
+
 --
 -- A copy of the screen, not yet watched: `{ w, h, cap, at, surface }` -
 -- `surface` the region's pixels to read - or nil, why, and whether the

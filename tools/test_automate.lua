@@ -12,6 +12,7 @@ sys = { info = function() return { tick_hz = 250 } end, ticks = function() retur
 use = function(path)
   if path == "/Kosmos/Libraries/files.lua" then return {} end
   if path == "/Kosmos/Libraries/markup.lua" then return dofile("user/lib/markup.lua") end
+  if path == "/Kosmos/Libraries/wmproto.lua" then return { ASKING = "a person is being asked" } end
   error("no " .. path)
 end
 
