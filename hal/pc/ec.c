@@ -101,6 +101,7 @@
 static bool     acpi_mode;
 static uint16_t pm1_status;
 static bool     ec_on;
+static bool     thinkpad;           /* its battery and F5, F6 are known */
 static uint16_t ec_cmd;
 static uint16_t ec_data;
 static uint16_t gpe_status;     /* the byte holding the controller's GPE */
@@ -341,7 +342,15 @@ void ec_init(void)
 
     ec_on = true;
 
-    if (!battery_fixed) {
+    {
+        struct hal_machine m;
+
+        thinkpad = hal_machine_ident(&m) && battery_is_thinkpad(m.vendor, m.version);
+    }
+
+    if (!thinkpad) {
+        kputs("ec: not a ThinkPad, so its battery and brightness keys are left alone\n");
+    } else if (!battery_fixed) {
         read_battery();
     }
 }
@@ -545,9 +554,9 @@ static void event(int q)
 {
     unsigned code = 0;
 
-    if (q == 0x14) {
+    if (thinkpad && q == 0x14) {
         code = KEY_BRIGHTNESSUP;
-    } else if (q == 0x15) {
+    } else if (thinkpad && q == 0x15) {
         code = KEY_BRIGHTNESSDOWN;
     }
 
@@ -559,8 +568,8 @@ static void event(int q)
         && (code != 0 || (unknown_said[q >> 5] & (1u << (q & 31))) == 0)) {
         kputs("ec: query 0x");
         put_hex8((unsigned)q);
-        kputs(q == 0x14 ? " - brightness up\n"
-              : q == 0x15 ? " - brightness down\n"
+        kputs(code == KEY_BRIGHTNESSUP ? " - brightness up\n"
+              : code == KEY_BRIGHTNESSDOWN ? " - brightness down\n"
               : " - nothing is bound to it, said once\n");
 
         if (code == 0) {
@@ -619,7 +628,7 @@ void ec_tick(unsigned hz)
         pc_out8(gpe_status, gpe_bit);           /* write one to clear */
     }
 
-    if (!battery_fixed) {
+    if (thinkpad && !battery_fixed) {
         if (battery_due == 0) {
             read_battery();
             battery_due = BATTERY_EVERY * hz;

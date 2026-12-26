@@ -12,6 +12,21 @@
 #define STATE_LEVEL        0x07u        /* all set: not ready; clear: critical */
 #define POWER_AC           0x10u
 
+static bool starts(const char *text, const char *with)
+{
+    while (*with != '\0' && *text == *with) {
+        text++;
+        with++;
+    }
+
+    return *with == '\0';
+}
+
+bool battery_is_thinkpad(const char *vendor, const char *version)
+{
+    return starts(vendor, "LENOVO") && starts(version, "ThinkPad");
+}
+
 bool battery_decode(const struct battery_raw *raw, struct hal_battery *out)
 {
     unsigned level = raw->state & STATE_LEVEL;

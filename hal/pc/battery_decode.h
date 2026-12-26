@@ -44,6 +44,13 @@ struct battery_raw {
 };
 
 /*
+ * True when SMBIOS names the machine a ThinkPad: Lenovo puts the word in the
+ * System Information's version. On any other machine these registers mean
+ * something else, and none of them may be written.
+ */
+bool battery_is_thinkpad(const char *vendor, const char *version);
+
+/*
  * `out` from `raw`. False when the reading is not to be believed - no
  * battery is fine and returns true with `present` false; a battery the
  * controller has not finished measuring, or a full capacity of nought, is

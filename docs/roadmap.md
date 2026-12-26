@@ -2652,12 +2652,18 @@ a file over a call: "Your recommendations are ok", and then, asked why not
 publish and subscribe: "Go ahead with files And then we will design
 pulses".
 
-**The battery read only on a ThinkPad, NEXT** (26 December 2026, found assessing
-a Dell Latitude 7420). `hal/pc/ec.c` reads the battery by a ThinkPad's
-registers on every PC with an embedded controller, and writes 0 to
+**The battery read only on a ThinkPad, DONE in 0.12.443** (26 December 2026, found assessing
+a Dell Latitude 7420). `hal/pc/ec.c` read the battery by a ThinkPad's
+registers on every PC with an embedded controller, and wrote 0 to
 `EC_BATTERY_PAGE` to do it, with nothing asking who made the machine. What that
-register is elsewhere is not known. The SMBIOS maker decides, and the other
-machines read nothing. Until then `opt/kosmos/acpi=off` avoids it.
+register is elsewhere is not known. SMBIOS decides now, and on another
+machine nothing is read or written.
+
+**What two Dells lacked, for later** (26 December 2026; a Latitude 7420 and a
+Precision 5570 assessed on paper, neither tried): touchpads on I2C-HID, which
+the T14 would gain from too; an NVMe drive behind Intel's VMD, how Dell ships
+them; Wi-Fi on AX211; and fast and slow cores told apart when a thread is
+given one (`smp.md`).
 
 **Every application scriptable, DONE in 0.12.442** (`automations.md`, `testing.md`
 18.1342): the kit publishes what a window draws. NEXT here: A5, consent, and A6,

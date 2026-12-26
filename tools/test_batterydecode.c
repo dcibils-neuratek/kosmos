@@ -91,6 +91,16 @@ int main(void)
     check(!battery_decode(&r, &b),
           "a full capacity of nought was believed rather than refused");
 
+    /* Only a ThinkPad's controller is read by these registers. */
+    check(battery_is_thinkpad("LENOVO", "ThinkPad T14 Gen 2i"),
+          "the T14 was not a ThinkPad");
+    check(!battery_is_thinkpad("LENOVO", "ThinkCentre M700")
+          && !battery_is_thinkpad("Dell Inc.", "")
+          && !battery_is_thinkpad("Dell Inc.", "ThinkPad")
+          && !battery_is_thinkpad("Microsoft Corporation", "124:00:00")
+          && !battery_is_thinkpad("", ""),
+          "another machine was taken for a ThinkPad");
+
     if (fails) {
         printf("FAIL: %d of %d checks on the ThinkPad's battery registers\n",
                fails, fails + checks);
@@ -100,6 +110,6 @@ int main(void)
     printf("PASS: %d checks on the ThinkPad's battery registers (charging, "
            "discharging, full on the charger, critical, rounded to the "
            "nearest percent and held at 100, no battery, and the readings "
-           "GBST would not trust refused).\n", checks);
+           "GBST would not trust refused; another maker's machine told apart).\n", checks);
     return 0;
 }

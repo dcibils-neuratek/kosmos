@@ -53311,3 +53311,13 @@ closes each.
 program, and on the one processor the suite boots nothing else is answered
 while it runs. Doom, Quake, Linux and the other installed images were not
 opened.
+
+## 18.1343 The battery's registers, on a ThinkPad only (26 December 2026)
+
+`hal/pc/ec.c` read a ThinkPad's battery registers on every PC with an embedded
+controller, and wrote 0 to 81h to do it, every 30 seconds. On another maker's
+machine that register is unknown. SMBIOS's maker and version decide now
+(`battery_is_thinkpad`), and the brightness keys go with it. Six machines'
+names are held by `test_batterydecode.c`. QEMU has no embedded controller, so
+the line a Dell or a Surface would print - `ec: not a ThinkPad` - has not been
+seen, and the T14's battery has not been looked at again since the change.
