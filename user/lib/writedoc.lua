@@ -74,6 +74,14 @@ writedoc.STYLES = {
     next = "Body" },
 }
 
+-- The character styles a new document has, and one saved before there were
+-- any. Each says only what it changes.
+writedoc.CHAR_STYLES = {
+  { name = "Emphasis", italic = true },
+  { name = "Strong", weight = "Bold" },
+  { name = "Code", face = "IBM Plex Mono" },
+}
+
 -- The languages a document may say it is in: those `hyphen.lua` has
 -- patterns for.
 writedoc.LANGUAGES = { ["en-us"] = "English", es = "Spanish" }
@@ -101,7 +109,7 @@ function writedoc.new()
     footer = { on = true, from_bottom_mm = 6, left = "", middle = "{page}", right = "" },
     first = { on = false, header = headfoot.words(), footer = headfoot.words() },
     facing = false, hyphenation = false, ligatures = true, language = "en-us",
-    styles = styles,
+    styles = styles, char_styles = (richtext.char_styles(nil, writedoc.CHAR_STYLES)),
     body = { { style = writedoc.BODY, runs = {} } },
     comments = {},
   }
@@ -154,6 +162,20 @@ function writedoc.page_mm(doc)
   if p.landscape then return p.height_mm, p.width_mm end
 
   return p.width_mm, p.height_mm
+end
+
+-- A document's styles by name, both kinds, as `richtext` takes them. Into
+-- `into` when given, emptied first.
+function writedoc.by_name(doc, into)
+  into = into or {}
+  for k in pairs(into) do into[k] = nil end
+  for _, s in ipairs(doc.styles) do into[s.name] = s end
+
+  local chars = {}
+  for _, s in ipairs(doc.char_styles or {}) do chars[s.name] = s end
+  into[richtext.BY_CHAR] = chars
+
+  return into
 end
 
 --
@@ -224,8 +246,10 @@ function writedoc.check(t)
   -- The language the text is hyphenated in: one there are patterns for.
   doc.language = writedoc.LANGUAGES[t.language] and t.language or "en-us"
 
-  local by_name
-  doc.styles, by_name = richtext.styles(t.styles, writedoc.STYLES)
+  doc.styles = richtext.styles(t.styles, writedoc.STYLES)
+  doc.char_styles = richtext.char_styles(t.char_styles, writedoc.CHAR_STYLES)
+
+  local by_name = writedoc.by_name(doc)
 
   local fallback = by_name[writedoc.BODY] and writedoc.BODY
                    or doc.styles[1].name

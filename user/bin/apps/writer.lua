@@ -295,8 +295,7 @@ else
   doc = writedoc.new()
 end
 
-local by_name = {}
-for _, s in ipairs(doc.styles) do by_name[s.name] = s end
+local by_name = writedoc.by_name(doc)
 
 --
 -- **Recent documents** (R1, `recentdocs.lua`, as the PDF Viewer keeps
@@ -320,10 +319,12 @@ local data_open = nil
 
 -- Words asked for in the panel: `asking.now` is `{ key, label, edit, done }`,
 -- `done` given the words and returning why they won't do, or nil.
--- `asking.link` is what a link does, `asking.style` what a style does, and
+-- `asking.link` is what a link does, `asking.style` what a style does,
+-- `asking.words` a character style, and
 -- `asking.margin` a header and a footer.
 local asking = {
   link = {},
+  words = {},
   style = { book = use("/Kosmos/Libraries/stylebook.lua") },
   margin = { words = use("/Kosmos/Libraries/headfoot.lua") },
 }
@@ -1155,7 +1156,7 @@ local function draw_panel(s)
 
   local px = W - PANEL_W
   local x0, w0 = px + 14, PANEL_W - 28
-  local look, layout, style = ed:look()
+  local look, layout, style, own = ed:look()
   local caret = ed.caret
   local y
 
@@ -1260,10 +1261,11 @@ local function draw_panel(s)
     part = function(p) part = p end,
     char = function(fields) ed:format(fields) end,
     para = function(fields) ed:arrange(fields) end,
+    words = asking.words.choices(own),
     link = not link and function() asking.link.start() end or nil,
     ask = asking.now and asking.now.key ~= "link" and ask or nil,
     add = not caret.row and function() asking.style.new() end or nil,
-    update = asking.style.differs(look, layout, style) and function() asking.style.update() end or nil,
+    update = asking.style.differs() and function() asking.style.update() end or nil,
     rename = asking.style.fixed(style) == nil and function() asking.style.rename() end or nil,
     delete = style ~= writedoc.BODY and function() asking.style.delete() end or nil,
   })
@@ -1461,17 +1463,16 @@ local touched
 -- What an undo puts back besides the body and the caret: the document's
 -- settings, each a table no edit changes in place.
 local function settings()
-  return { styles = doc.styles, paper = doc.paper, comments = doc.comments,
+  return { styles = doc.styles, char_styles = doc.char_styles, paper = doc.paper, comments = doc.comments,
            margins_mm = doc.margins_mm, header = doc.header, footer = doc.footer, first = doc.first,
            facing = doc.facing, hyphenation = doc.hyphenation,
            ligatures = doc.ligatures, language = doc.language }
 end
 
 local function put_back(entry)
-  if doc.styles ~= entry.styles then
-    doc.styles = entry.styles
-    for k in pairs(by_name) do by_name[k] = nil end
-    for _, s in ipairs(doc.styles) do by_name[s.name] = s end
+  if doc.styles ~= entry.styles or doc.char_styles ~= entry.char_styles then
+    doc.styles, doc.char_styles = entry.styles, entry.char_styles
+    writedoc.by_name(doc, by_name)
   end
 
   doc.comments = entry.comments
@@ -1890,8 +1891,7 @@ local function restore(kept)
   -- The same tables, filled again: the editor and the setting hold them.
   for k in pairs(doc) do doc[k] = nil end
   for k, v in pairs(kept_doc) do doc[k] = v end
-  for k in pairs(by_name) do by_name[k] = nil end
-  for _, st in ipairs(doc.styles) do by_name[st.name] = st end
+  writedoc.by_name(doc, by_name)
 
   ed.caret, ed.anchor, ed.column = { para = 1, at = 1 }, nil, nil
   ed.undo_steps, ed.redo_steps = {}, {}
@@ -2667,9 +2667,10 @@ function asking.key(c)
 end
 
 -- The look and the layout at the caret, as a style's fields. A break before
--- a paragraph and a link's look are its own and never a style's.
+-- a paragraph, a link's look and a character style's are never a
+-- paragraph style's.
 function asking.style.fields()
-  local look, layout, name = ed:look()
+  local look, layout, name, own = ed:look()
   local fields = {}
 
   for k, v in pairs(look) do fields[k] = v end
@@ -2679,6 +2680,12 @@ function asking.style.fields()
 
   if richtext.link_at(doc.body, ed.caret) then
     for k in pairs(richtext.LINK_LOOK) do fields[k] = nil end
+  end
+
+  local worn = own.char_style and by_name[richtext.BY_CHAR][own.char_style]
+
+  for _, k in ipairs(worn and richtext.CHAR_KEYS or {}) do
+    if worn[k] ~= nil and own[k] == nil then fields[k] = nil end
   end
 
   return fields, name
@@ -2700,18 +2707,18 @@ function asking.style.fixed(name)
   if name == writedoc.BODY or outline.level(name) then return name end
 end
 
-function asking.style.set(styles, body, what)
-  for k in pairs(by_name) do by_name[k] = nil end
-  for _, s in ipairs(styles) do by_name[s.name] = s end
+function asking.style.set(styles, body, what, chars)
+  chars = chars or doc.char_styles
+  writedoc.by_name({ styles = styles, char_styles = chars }, by_name)
 
   asking.now, focus = nil, nil
-  ed:edited(body, ed.caret, "style", true, { styles = styles })
+  ed:edited(body, ed.caret, "style", true, { styles = styles, char_styles = chars })
   print("writer: style " .. what)
 end
 
 function asking.style.update()
   local fields, name = asking.style.fields()
-  local styles, body = asking.style.book.update(doc.styles, doc.body, name, fields)
+  local styles, body = asking.style.book.update(doc.styles, doc.body, name, fields, doc.char_styles)
 
   asking.style.set(styles, body, ("%q updated"):format(name))
 end
@@ -2725,8 +2732,7 @@ function asking.style.new()
       if not styles then return body end
 
       local new = asking.style.book.good_name(doc.styles, text)
-      local named = {}
-      for _, s in ipairs(styles) do named[s.name] = s end
+      local named = writedoc.by_name({ styles = styles, char_styles = doc.char_styles })
 
       local a, b = ed:range()
       asking.style.set(styles, richtext.restyle(body, a, b, new, named), ("%q added"):format(new))
@@ -2742,7 +2748,7 @@ function asking.style.rename()
     done = function(text)
       if text == name then return nil end
 
-      local styles, body = asking.style.book.rename(doc.styles, doc.body, name, text)
+      local styles, body = asking.style.book.rename(doc.styles, doc.body, name, text, doc.char_styles)
       if not styles then return body end
 
       asking.style.set(styles, body, ("%q renamed"):format(name))
@@ -2752,9 +2758,91 @@ end
 
 function asking.style.delete()
   local _, _, name = ed:look()
-  local styles, body = asking.style.book.delete(doc.styles, doc.body, name, writedoc.BODY)
+  local styles, body = asking.style.book.delete(doc.styles, doc.body, name, writedoc.BODY,
+                                                doc.char_styles)
 
   if styles then asking.style.set(styles, body, ("%q deleted"):format(name)) end
+end
+
+-- The character styles for the panel's list: `names`, the one worn at the
+-- caret, `choose` to wear another or none, and `acts` on the styles
+-- themselves, each `{ words, does }`.
+function asking.words.choices(own)
+  local names, worn = {}, own.char_style or nil
+  local acts, mine = {}, {}
+
+  for i, s in ipairs(doc.char_styles) do names[i] = s.name end
+
+  for _, k in ipairs(richtext.CHAR_KEYS) do mine[k] = own[k] end
+
+  -- Only for words chosen, whose look is what a style is made from.
+  if ed:selected() and not ed.caret.row then
+    if worn and next(mine) then
+      acts[#acts + 1] = { "Update " .. worn, function() asking.words.update(worn, mine) end }
+    end
+
+    if next(mine) then
+      acts[#acts + 1] = { "New Style\u{2026}", function() asking.words.new(worn, mine) end }
+    end
+  end
+
+  if worn then
+    acts[#acts + 1] = { "Rename " .. worn .. "\u{2026}", function() asking.words.rename(worn) end }
+    acts[#acts + 1] = { "Delete " .. worn, function() asking.words.delete(worn) end }
+  end
+
+  return { names = names, worn = worn, acts = acts,
+           choose = function(style_name) ed:format({ char_style = style_name or false }) end }
+end
+
+function asking.words.update(name, fields)
+  local chars, body = asking.style.book.char_update(doc.styles, doc.char_styles, doc.body, name, fields)
+
+  asking.style.set(doc.styles, body, ("of characters %q updated"):format(name), chars)
+end
+
+-- What the words wear already goes into the new one with what is their own.
+function asking.words.new(worn, own)
+  local fields = {}
+  for _, t in ipairs({ worn and by_name[richtext.BY_CHAR][worn] or {}, own }) do
+    for k, v in pairs(t) do fields[k] = v end
+  end
+
+  asking.begin{
+    key = "style_name", label = "New character style's name", hint = "Name",
+    done = function(text)
+      local book = asking.style.book
+      local new = book.good_name(doc.char_styles, text)
+      local chars, body = book.char_add(doc.styles, doc.char_styles, doc.body, text, fields)
+      if not chars then return body end
+
+      local a, b = ed:range()
+      local named = writedoc.by_name({ styles = doc.styles, char_styles = chars })
+
+      asking.style.set(doc.styles, richtext.format(body, a, b, { char_style = new }, named),
+                       ("of characters %q added"):format(new), chars)
+    end,
+  }
+end
+
+function asking.words.rename(name)
+  asking.begin{
+    key = "style_name", label = "Rename " .. name, text = name, hint = "Name",
+    done = function(text)
+      if text == name then return nil end
+
+      local chars, body = asking.style.book.char_rename(doc.styles, doc.char_styles, doc.body, name, text)
+      if not chars then return body end
+
+      asking.style.set(doc.styles, body, ("of characters %q renamed"):format(name), chars)
+    end,
+  }
+end
+
+function asking.words.delete(name)
+  local chars, body = asking.style.book.char_delete(doc.styles, doc.char_styles, doc.body, name)
+
+  asking.style.set(doc.styles, body, ("of characters %q deleted"):format(name), chars)
 end
 
 -- The link under a point of a page, for a press with Control.

@@ -1,3 +1,7 @@
+0.12.422  26 December 2026
+Write: styles for words
+    Character style, in the Format panel, has Emphasis, Strong and Code, and any you make. Change one, and every word that wears it changes.
+
 0.12.421  26 December 2026
 Write: your words in the header and footer
     Each has a left, a middle and a right, in the Format panel under Document. Insert puts in the page number, the number of pages, the date or the document's name. The first page can have words of its own.

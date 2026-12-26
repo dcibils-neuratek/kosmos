@@ -590,7 +590,7 @@ suite("arm-writeapp x86-writeapp", "app", ["app:writer", WRITE, "kit:spell", "li
       " a save's preview, New from Template")
 suite("x86-writestyles", "app", ["app:writer", "lib:stylebook.lua", "lib:richtext.lua", "lib:textedit.lua", "lib:inspector.lua",
                                  "files:tools/run_writestyles.py", "files:tools/test_stylebook.lua"],
-      "run_writestyles.py: Write's own styles - updated, added, renamed, deleted")
+      "run_writestyles.py: Write's own styles, of paragraphs and of words - updated, added, renamed, deleted")
 suite("x86-writehead", "app", ["app:writer", "lib:headfoot.lua", "lib:pageset.lua", "lib:pdfwrite.lua", "lib:docxwrite.lua",
                                "lib:docxread.lua", "files:tools/run_writehead.py", "files:tools/run_write.py"],
       "run_writehead.py: Write's headers and footers - typed, fields, the first page's own")

@@ -136,13 +136,14 @@ function textedit.new(o)
       place = { para = a.para, at = math.min(a.at + 1, #plain + 1), row = a.row, col = a.col }
     end
 
-    local look, layout, style = richtext.look_at(doc.body, place, by_name)
+    local look, layout, style, own = richtext.look_at(doc.body, place, by_name)
 
-    if not self:selected() then
-      for k, v in pairs(self.pending) do look[k] = v end
+    if not self:selected() and next(self.pending) then
+      for k, v in pairs(self.pending) do own[k] = v end
+      look = richtext.look(own, by_name[style] or richtext.PLAIN, by_name)
     end
 
-    return look, layout, style
+    return look, layout, style, own
   end
 
   -- What an undo puts back: the body and the caret, and what `keep` adds -

@@ -52742,3 +52742,25 @@ as the application said it was full screen, which can be before the desktop
 has drawn that frame. It passed three times alone. It waits up to five seconds
 for the black now, and passes; a full screen that never covers the Deskbar
 fails as before.
+
+## 18.1322 Character styles in Write (26 December 2026)
+
+`tools/test_stylebook.lua` has 15 checks more, 38 in all: what a style says is
+not kept again on the run, a run's own field stands over it, typing at a
+word's end goes on in the style, and a style updated, added, renamed and
+deleted, with every paragraph that does not wear it the same table as before.
+`tools/test_docxread.lua` sends Code and Emphasis to Word's file and back.
+
+**`x86-writestyles`** goes on with one line's words: Emphasis worn, underlined
+and updated, put back by Control-Z, a new style made from it, and deleted,
+with the saved file read after each. A second control, `--bare`, does not wear
+Emphasis, and fails. The panel said where its controls are once for each
+layout, so after a name was typed the last positions said were the old
+layout's; it says them at each change of layout now.
+
+Not covered: a style worn in a table's cell; the file opened in Word itself; a
+Word document's own character style that its text does not wear and its gallery
+does not offer, which is left out; Emphasis chosen with nothing selected, for
+the words typed next, in the window.
+
+**The gate**: 36 suites, those this reaches, all passed in 258 s.

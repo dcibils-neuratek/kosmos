@@ -9,9 +9,12 @@ One boot, on a heading and three paragraphs, the second of them bold:
   - Control-Z puts the style and the text back;
   - New Style, a name taken refused and another given: the paragraph wears
     it, and its look is the paragraph's;
-  - Rename and Delete, from the style's list.
+  - Rename and Delete, from the style's list;
+  - a character style, on the words of one line: Emphasis worn, underlined
+    and updated, put back by Control-Z, a new one made from it, and deleted.
 
-Control: `--unnamed` ends the new style's name with Escape; it must fail.
+Controls: `--unnamed` ends the new style's name with Escape; `--bare` does
+not wear Emphasis. Each must fail.
 
 Usage: run_writestyles.py IMAGE [control]
 """
@@ -45,6 +48,11 @@ print("MADE " .. tostring(wd.save("%s", doc)))
 READ = """
 local doc = use("/Kosmos/Libraries/writedoc.lua").open("%s")
 for _, s in ipairs(doc.styles) do print("STYLE " .. s.name .. "|" .. s.weight) end
+for _, s in ipairs(doc.char_styles) do
+  print("CHAR " .. s.name .. "|" .. tostring(s.italic) .. "|" .. tostring(s.underline))
+end
+local r = doc.body[2].runs[1]
+print("WORDS " .. tostring(r.char_style) .. "|" .. tostring(r.italic) .. "|" .. tostring(r.underline))
 for _, p in ipairs(doc.body) do print("PARA " .. p.style .. "|" .. tostring(p.runs[1].weight)) end
 """
 
@@ -115,11 +123,19 @@ def main():
         out = script(READ % FILE)
         return (dict(re.findall(r"STYLE ([^|]*)\|(\w+)", out)), re.findall(r"PARA ([^|]*)\|(\w+)", out))
 
-    def choose(item):
-        """The style's list opened, and its `item`th row pressed."""
+    def characters():
+        """The file after Control-S: its character styles, and what the
+        second paragraph's words say for themselves."""
+        saved()
+        out = script(READ % FILE)
+        return ({m[0]: m[1:] for m in re.findall(r"CHAR ([^|]*)\|(\w+)\|(\w+)", out)},
+                re.findall(r"WORDS ([^|]*)\|(\w+)\|(\w+)", out)[0])
+
+    def choose(item, which="style"):
+        """A style's list opened, and its `item`th row pressed."""
         mark = len(guest.seen)
-        press(*part("style"))
-        m = wait(r"writer: menu style at (\d+),(\d+) (\d+)x(\d+), (\d+) items", mark, "the styles' list")
+        press(*part(which))
+        m = wait(r"writer: menu " + which + r" at (\d+),(\d+) (\d+)x(\d+), (\d+) items", mark, "the styles' list")
         x, y, w, _, n = (int(v) for v in m.groups())
         press(x + w // 2, y + 4 + 30 * ((item if item >= 0 else n + item)) + 15)
 
@@ -210,6 +226,58 @@ def main():
         guest.sendkey("ctrl-z")
         time.sleep(0.5)
         check(saved()[1][2] == ("loud", "nil"), "Control-Z did not put the deleted style back")
+
+        # ---- Of characters -------------------------------------------------------------
+        guest.sendkey("ctrl-home")
+        guest.sendkey("down")
+        guest.sendkey("home")
+        guest.sendkey("shift-end")
+        time.sleep(0.5)
+
+        if control != "--bare":
+            choose(1, "char_style")
+
+        time.sleep(0.5)
+        chars, words = characters()
+        check(chars["Emphasis"] == ("true", "nil") and words == ("Emphasis", "nil", "nil"),
+              "Emphasis worn, the file has %r and %r" % (chars, words))
+        guest.sendkey("ctrl-u")
+        time.sleep(0.5)
+        shot("emphasis")
+
+        # None and the three, then Update, New, Rename and Delete.
+        mark = len(guest.seen)
+        choose(4, "char_style")
+        wait(r'writer: style of characters "Emphasis" updated', mark, "Emphasis updated", 10)
+        chars, words = characters()
+        check(chars["Emphasis"] == ("true", "true") and words == ("Emphasis", "nil", "nil"),
+              "Emphasis updated, the file has %r and %r" % (chars, words))
+        guest.sendkey("ctrl-z")
+        time.sleep(0.5)
+        chars, words = characters()
+        check(chars["Emphasis"] == ("true", "nil") and words == ("Emphasis", "nil", "true"),
+              "Control-Z left %r and %r" % (chars, words))
+
+        # Control-Z leaves nothing chosen.
+        guest.sendkey("home")
+        guest.sendkey("shift-end")
+        time.sleep(0.5)
+        mark = len(guest.seen)
+        choose(5, "char_style")
+        time.sleep(0.5)
+        typed("term")
+        guest.sendkey("ret")
+        wait(r'writer: style of characters "term" added', mark, "the character style added", 10)
+        chars, words = characters()
+        check(chars.get("term") == ("true", "true") and words == ("term", "nil", "nil"),
+              "a character style added, the file has %r and %r" % (chars, words))
+        shot("term")
+        mark = len(guest.seen)
+        choose(-1, "char_style")
+        wait(r'writer: style of characters "term" deleted', mark, "the character style deleted", 10)
+        chars, words = characters()
+        check("term" not in chars and words == ("nil", "nil", "nil"),
+              "a character style deleted, the file has %r and %r" % (chars, words))
     except (R.Failure, TimeoutError) as why:
         fails.append(str(why))
         shot("stopped")
@@ -227,7 +295,7 @@ def main():
         print("\n".join(l for l in seen.splitlines() if "writer" in l or "rror" in l)[-3500:])
         return 1
 
-    print("PASS: writestyles - a style updated, put back, added, a taken name refused, renamed and deleted")
+    print("PASS: writestyles - a style updated, put back, added, a taken name refused, renamed and deleted, and the same for a character style")
     return 0
 
 

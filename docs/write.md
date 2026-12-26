@@ -408,6 +408,13 @@ it.
   look is named rather than spelled out, so changing Emphasis changes
   every emphasised word. A run gains one field, `char_style`, and its own
   fields still win over it, as they win over a paragraph's style.
+  *Built on 26 December 2026 (0.12.422)*: Emphasis, Strong and Code, and
+  one's own, in the document's `char_styles`, each holding only the fields it
+  changes. The Format panel's list has them, with Update and New for words
+  that are chosen, and Rename and Delete. Typing at the end of an emphasised
+  word goes on in the style. In Word's files they are its own character
+  styles, both ways. A link's look stays built in, so Link is not in the
+  list and its blue cannot be changed for a whole document.
 - **new - Links**: a run with a `link`. Control-K makes one, a press with
   Control follows it in JetSki (`weblink.lua`), and it is kept in the PDF
   as a link and in DOCX as `w:hyperlink` (`office.md`, *PDF grows links*).
@@ -477,8 +484,7 @@ it.
   opened from the files through `zip.lua`, and their text and notes are
   checked word for word.
 
-  **Not yet**: character styles
-  are flattened, which R2's `char_style` could keep. A header's or a
+  **Not yet**: a header's or a
   footer's several lines become one, its pictures are left out, and an even
   page's own words give way to the odd ones mirrored. Line spacing that is exact
   or at-least (rather than in lines) is not read. Comments' replies and

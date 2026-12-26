@@ -928,8 +928,7 @@ questions is decided as recommended, and the order is:
   opens a `.docx` and keeps it as a `.write`, with a note of what was
   simplified. R3's DOCX reading is in; opening text and Markdown is
   still R3's.
-- Write R2 (character styles; styles, links, headers and footers are
-  built), R3 (DOCX, text and
+- Write R2 is built (0.12.418 to 0.12.422). R3 (DOCX, text and
   Markdown opened, with O7's XML Kit; ODT later), R4 (outline, contents,
   footnotes, sections).
 - Mail N1-N5 after `mailweb.md` W5 has the window: conversations on by

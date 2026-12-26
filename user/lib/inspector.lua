@@ -16,7 +16,7 @@
 --   ins:begin()                            each frame, before the controls
 --   ins:control(key, box, act)             a control drawn, and what a press does
 --   ins:press(x, y)                        true when a control took the press
---   ins:say_where(key)                     once for each key, where each control is
+--   ins:say_where(key)                     where each control is, when `key` is a new layout
 --   ins:open_menu(kind, x, y, w, items, chosen, pick)
 --   ins.menu                               the list open over the window, or nil
 --   ins:pick(x, y)                         a press while it is open
@@ -34,7 +34,9 @@
 --                                       on.style(name), on.part(p), on.char, on.para;
 --                                       and when given on.update, on.add, on.rename,
 --                                       on.delete for the style, on.ask(y) in place of
---                                       its buttons, and on.link
+--                                       its buttons, on.link, and on.words for
+--                                       the character styles: names, worn, acts
+--                                       and choose(name or nil)
 --
 --   inspector.COLOURS  FILLS  SIZES  SPACINGS  SHAPE_KINDS
 --   inspector.index_of(list, v)  inspector.colour_name(c)  ins:weight_names(family)
@@ -111,7 +113,7 @@ function inspector.new(ui, pk, o)
   -- The controls drawn this frame, each `{ key, box, act }`: a press finds
   -- the one it is on. Rebuilt every frame, since what is shown changes.
   local controls = {}
-  local said_where = {}
+  local said_where = nil
 
   function ins:begin() controls = {} end
 
@@ -131,9 +133,9 @@ function inspector.new(ui, pk, o)
   end
 
   function ins:say_where(key)
-    if said_where[key] then return end
+    if said_where == key then return end
 
-    said_where[key] = true
+    said_where = key
 
     for _, c in ipairs(controls) do
       local b = c.box
@@ -659,8 +661,33 @@ function inspector.new(ui, pk, o)
                        function(i) on.char({ colour = COLOURS[i][1] }) end)
       end)
 
+      y = y + sw.h + 18
+
+      if on.words then
+        s:text(x0, y + (30 - gfx.height()) // 2, "Character style", theme.text_dim, nil, "ui")
+
+        local worn = { x = x0 + w0 - 120, y = y, w = 120, text = on.words.worn or "None" }
+        pk.chooser(s, worn)
+        self:control("char_style", worn, function()
+          local items = { "None" }
+          for _, n in ipairs(on.words.names) do items[#items + 1] = n end
+
+          local first = #items
+          for _, a in ipairs(on.words.acts) do items[#items + 1] = a[1] end
+
+          local at = on.words.worn and index_of(on.words.names, on.words.worn)
+
+          self:open_menu("char_style", x0, worn.y + worn.h + 4, w0, items, at and at + 1 or 1,
+                         function(i)
+            if i > first then on.words.acts[i - first][2]()
+            else on.words.choose(on.words.names[i - 1]) end
+          end)
+        end)
+
+        y = y + 38
+      end
+
       if on.link then
-        y = y + sw.h + 18
         s:text(x0, y + (30 - gfx.height()) // 2, "Link", theme.text_dim, nil, "ui")
 
         local box = { x = x0 + w0 - 120, y = y, w = 120, text = "Ctrl K" }

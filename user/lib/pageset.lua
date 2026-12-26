@@ -78,11 +78,11 @@ end
 -- its look and where its bytes start in the paragraph's text.
 --------------------------------------------------------------------------
 
-local function tokens_of(p, style, look_of)
+local function tokens_of(p, style, look_of, by_name)
   local out, at = {}, 1
 
   for _, run in ipairs(p.runs) do
-    local look = look_of(richtext.look(run, style))
+    local look = look_of(richtext.look(run, style, by_name))
     local text = run.text
     local i = 1
 
@@ -782,8 +782,7 @@ function pageset.set(doc, measure, cache, opts)
 
   local looks, look_of, width = cache.looks, cache.look_of, cache.width
 
-  local by_name = {}
-  for _, s in ipairs(doc.styles) do by_name[s.name] = s end
+  local by_name = writedoc.by_name(doc)
 
   --
   -- **A paragraph's text in lines**, `inner` from the page's left and
@@ -792,7 +791,7 @@ function pageset.set(doc, measure, cache, opts)
   -- table's cells alike.
   --
   local function text_lines(p, style, layout, inner, column_room)
-      local tokens = tokens_of(p, style, look_of)
+      local tokens = tokens_of(p, style, look_of, by_name)
       local empty = look_of(richtext.look({}, style))
 
       -- **A list hangs**: every line in from its marker, the first line's

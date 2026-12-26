@@ -1259,9 +1259,38 @@ local function whole_style(ctx, s)
   return out
 end
 
--- A run's look: its character style's, then its own.
+-- A character style of Word's as Write's, or nil for one that changes
+-- nothing Write has. A link's is left out: a link has its look already.
+local function char_style_of(ctx, id)
+  local s = ctx.styles.by_id[id]
+  if not s or s.type ~= "character" or (s.name or ""):lower() == "hyperlink" then return nil end
+
+  if ctx.chars[id] == nil then
+    local out = look_of(ctx, chain(ctx.styles, id, "rpr"))
+
+    ctx.chars[id] = false
+
+    if next(out) then
+      -- Word names a character style after the paragraph's it goes with.
+      out.name = style_name(ctx, s):gsub(" Char$", "")
+      ctx.chars[id] = out
+    end
+  end
+
+  return ctx.chars[id] or nil
+end
+
+-- A run's look: its character style's name and its own, or both together
+-- when the style is not one Write keeps.
 local function run_fields(ctx, props)
   local rpr = props
+  local worn = props.rstyle_id and char_style_of(ctx, props.rstyle_id)
+
+  if worn then
+    local out = look_of(ctx, props)
+    out.char_style = worn.name
+    return out
+  end
 
   if props.rstyle_id and ctx.styles.by_id[props.rstyle_id] then
     rpr = merge(chain(ctx.styles, props.rstyle_id, "rpr"), props)
@@ -1517,7 +1546,7 @@ function docxread.read(pkg)
   end
 
   local ctx = { pkg = pkg, main = main, counts = {}, pictures = {}, picture_names = {},
-                comment_ids = {}, comments = {}, used = {} }
+                comment_ids = {}, comments = {}, used = {}, chars = {} }
 
   local function related(kind)
     local r = pkg:related(main, kind)
@@ -1580,6 +1609,22 @@ function docxread.read(pkg)
     end
   end
 
+  -- The character styles: those the text wears, then Write's own, as this
+  -- document has them when it does.
+  local known, chars, have = {}, {}, {}
+
+  for _, s in ipairs(ctx.styles.order) do
+    if s.type == "character" and s.quick then char_style_of(ctx, s.id) end
+    if ctx.chars[s.id] then known[#known + 1] = ctx.chars[s.id] end
+  end
+
+  for _, list in ipairs({ known, writedoc.CHAR_STYLES }) do
+    for _, s in ipairs(list) do
+      if not have[s.name] then chars[#chars + 1] = s end
+      have[s.name] = true
+    end
+  end
+
   local doc = {
     format = writedoc.FORMAT, version = writedoc.VERSION,
     paper = paper,
@@ -1590,7 +1635,7 @@ function docxread.read(pkg)
               footer = words_of("footer", "first") },
     facing = settings.facing or false, hyphenation = settings.hyphenation or false,
     ligatures = true, language = language,
-    styles = styles, body = body, comments = ctx.comments,
+    styles = styles, char_styles = chars, body = body, comments = ctx.comments,
   }
 
   return doc, ctx.pictures, ctx.counts

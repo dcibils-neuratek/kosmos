@@ -59,6 +59,9 @@ local function twips_pt(pt) return math.floor(pt * 20 + 0.5) end
 -- A style's name as Word's id for it: its letters and digits.
 local function style_id(name) return (name:gsub("[^%w]", "")) end
 
+-- A character style's, never a paragraph style's.
+local function char_id(name) return "Char" .. style_id(name) end
+
 --------------------------------------------------------------------------
 -- What a run and a paragraph say.
 --------------------------------------------------------------------------
@@ -71,6 +74,10 @@ local LANG = { ["en-us"] = "en-US", es = "es-ES" }
 local function rpr(look, only)
   local out = {}
   local function has(k) return not only or only[k] ~= nil end
+
+  if only and look.char_style then
+    out[#out + 1] = ('<w:rStyle w:val="%s"/>'):format(char_id(look.char_style))
+  end
 
   if has("face") and look.face then
     out[#out + 1] = ('<w:rFonts w:ascii="%s" w:hAnsi="%s" w:cs="%s"/>')
@@ -584,8 +591,7 @@ local function document_xml(doc, media)
   comment_edges = edges_of(doc)
   link_ids = { list = {}, of = {} }
 
-  local by_name = {}
-  for _, st in ipairs(doc.styles) do by_name[st.name] = st end
+  local by_name = writedoc.by_name(doc)
 
   local body = {}
   local charts = 0
@@ -666,6 +672,16 @@ local function styles_xml(doc)
                      .. '<w:qFormat/>%s%s</w:style>'):format(
       style_id(st.name), st.name == writedoc.BODY and ' w:default="1"' or "",
       esc(st.name), ppr(st, nil), rpr(st))
+  end
+
+  -- Word keeps one list of names for both kinds.
+  local taken = {}
+  for _, st in ipairs(doc.styles) do taken[st.name:lower()] = true end
+
+  for _, st in ipairs(doc.char_styles) do
+    out[#out + 1] = ('<w:style w:type="character" w:styleId="%s"><w:name w:val="%s"/>'
+                     .. '<w:qFormat/>%s</w:style>'):format(char_id(st.name),
+      esc(st.name .. (taken[st.name:lower()] and " Char" or "")), rpr(st))
   end
 
   out[#out + 1] = "</w:styles>"

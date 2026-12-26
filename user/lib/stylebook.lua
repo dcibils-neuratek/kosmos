@@ -8,19 +8,24 @@
 --   local styles, body = stylebook.rename(styles, body, "Aside", "Note")
 --   local styles, body = stylebook.delete(styles, body, "Note", "Body")
 --
+-- Each but `add` takes the document's character styles last, or nil.
+--
 -- `fields` is a look and a layout, as `richtext.look_at` gives them. Each
 -- returns a new list and a new body, or nil and why. A paragraph whose style
 -- did not change is the same table as before.
+--
+-- The same four for the character styles, `chars`, which `styles` are worn
+-- under. `fields` is only what the style changes.
+--
+--   local chars, body = stylebook.char_update(styles, chars, body, "Code", fields)
+--   local chars, body = stylebook.char_add(styles, chars, body, "Term", fields)
+--   local chars, body = stylebook.char_rename(styles, chars, body, "Term", "Word")
+--   local chars, body = stylebook.char_delete(styles, chars, body, "Word")
 
 local stylebook = {}
 
 local richtext = use("/Kosmos/Libraries/richtext.lua")
-
-local function named(styles)
-  local by_name = {}
-  for _, s in ipairs(styles) do by_name[s.name] = s end
-  return by_name
-end
+local writedoc = use("/Kosmos/Libraries/writedoc.lua")
 
 local function copy(t)
   local out = {}
@@ -28,13 +33,14 @@ local function copy(t)
   return out
 end
 
--- `body` with each paragraph and cell in the style `from` put in `to`, and
--- checked against `styles`.
-local function worn(body, styles, from, to)
-  local by_name = named(styles)
+-- `body` with each paragraph and cell `wears` says yes to changed by `put`,
+-- and checked against the styles.
+local function over_body(body, styles, chars, wears, put)
+  local by_name = writedoc.by_name({ styles = styles, char_styles = chars })
 
   local function over(p)
-    local q, hit = p, p.style == from
+    local own = wears(p)
+    local q, hit = p, own
 
     if p.table then
       local rows = {}
@@ -57,14 +63,44 @@ local function worn(body, styles, from, to)
 
     if not hit then return p end
     if q == p then q = copy(p) end
-    if q.style == from then q.style = to end
+    if own then put(q) end
 
-    return richtext.paragraph(q, by_name, to)
+    return richtext.paragraph(q, by_name, q.style)
   end
 
   local out = {}
   for n, p in ipairs(body) do out[n] = over(p) end
   return out
+end
+
+-- `body` with each paragraph and cell in the style `from` put in `to`.
+local function worn(body, styles, chars, from, to)
+  return over_body(body, styles, chars, function(p) return p.style == from end,
+                   function(q) q.style = to end)
+end
+
+-- `body` with each run in the character style `from` put in `to`, or in none.
+local function char_worn(body, styles, chars, from, to)
+  return over_body(body, styles, chars, function(p)
+    for _, r in ipairs(p.runs or {}) do
+      if r.char_style == from then return true end
+    end
+
+    return false
+  end, function(q)
+    local runs = {}
+
+    for i, r in ipairs(q.runs) do
+      runs[i] = r
+
+      if r.char_style == from then
+        runs[i] = copy(r)
+        runs[i].char_style = to
+      end
+    end
+
+    q.runs = runs
+  end)
 end
 
 -- A name as a style may have it, or nil and why.
@@ -83,7 +119,7 @@ end
 
 stylebook.good_name = good_name
 
-function stylebook.update(styles, body, name, fields)
+function stylebook.update(styles, body, name, fields, chars)
   local out = {}
 
   for i, s in ipairs(styles) do
@@ -96,7 +132,7 @@ function stylebook.update(styles, body, name, fields)
     end
   end
 
-  return out, worn(body, out, name, name)
+  return out, worn(body, out, chars, name, name)
 end
 
 function stylebook.add(styles, body, name, after, fields)
@@ -119,7 +155,7 @@ function stylebook.add(styles, body, name, after, fields)
   return out, body
 end
 
-function stylebook.rename(styles, body, old, name)
+function stylebook.rename(styles, body, old, name, chars)
   local others, out = {}, {}
 
   for _, s in ipairs(styles) do
@@ -142,10 +178,10 @@ function stylebook.rename(styles, body, old, name)
     out[i] = new
   end
 
-  return out, worn(body, out, old, name)
+  return out, worn(body, out, chars, old, name)
 end
 
-function stylebook.delete(styles, body, name, instead)
+function stylebook.delete(styles, body, name, instead, chars)
   if name == instead then return nil, instead .. " is what the others fall back to" end
 
   local out = {}
@@ -161,7 +197,72 @@ function stylebook.delete(styles, body, name, instead)
     end
   end
 
-  return out, worn(body, out, name, instead)
+  return out, worn(body, out, chars, name, instead)
+end
+
+-- `fields` over what the style said already.
+function stylebook.char_update(styles, chars, body, name, fields)
+  local out = {}
+
+  for i, s in ipairs(chars) do
+    out[i] = s
+
+    if s.name == name then
+      out[i] = copy(s)
+      for k, v in pairs(fields) do out[i][k] = v end
+      out[i].name = name
+    end
+  end
+
+  out = richtext.char_styles(out)
+
+  return out, char_worn(body, styles, out, name, name)
+end
+
+function stylebook.char_add(_, chars, body, name, fields)
+  local why
+  name, why = good_name(chars, name)
+  if not name then return nil, why end
+
+  local out, new = copy(chars), copy(fields)
+  new.name = name
+  out[#out + 1] = new
+
+  return (richtext.char_styles(out)), body
+end
+
+function stylebook.char_rename(styles, chars, body, old, name)
+  local others, out = {}, {}
+
+  for _, s in ipairs(chars) do
+    if s.name ~= old then others[#others + 1] = s end
+  end
+
+  local why
+  name, why = good_name(others, name)
+  if not name then return nil, why end
+
+  for i, s in ipairs(chars) do
+    out[i] = s
+
+    if s.name == old then
+      out[i] = copy(s)
+      out[i].name = name
+    end
+  end
+
+  return out, char_worn(body, styles, out, old, name)
+end
+
+-- Its words go back to how their paragraph looks, but for what is their own.
+function stylebook.char_delete(styles, chars, body, name)
+  local out = {}
+
+  for _, s in ipairs(chars) do
+    if s.name ~= name then out[#out + 1] = s end
+  end
+
+  return out, char_worn(body, styles, out, name, nil)
 end
 
 return stylebook

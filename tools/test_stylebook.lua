@@ -109,5 +109,54 @@ do
   check(stylebook.delete(added, worn, "Body", "Body") == nil, "the one they fall back to stays")
 end
 
+-- Character styles.
+do
+  local raw = writedoc.new()
+  raw.body = {
+    { style = "Body", runs = { { text = "an " }, { text = "odd", char_style = "Emphasis", italic = true },
+                               { text = " word", char_style = "Nobody" } } },
+    { style = "Quote", runs = { { text = "said", char_style = "Emphasis", italic = false, colour = "#ff0000" } } },
+    { style = "Body", runs = { { text = "none" } } },
+  }
+  local d = assert(writedoc.check(raw))
+  local names, b = writedoc.by_name(d), d.body
+
+  check(b[1].runs[2].char_style == "Emphasis" and b[1].runs[2].italic == nil, "what the style says already is not the run's own")
+  check(b[1].runs[3].char_style == nil, "a character style the document does not have is none")
+  check(b[2].runs[1].italic == false, "a run's own field stands over its character style")
+  check(richtext.look(b[1].runs[2], names.Body, names).italic == true
+        and richtext.look(b[2].runs[1], names.Quote, names).italic == false, "and is how the words look")
+
+  -- Typed at its end, the words are emphasised; at a link's they are not.
+  local typed = richtext.type(b, { para = 1, at = 7 }, "er")
+  check(typed[1].runs[2].text == "odder" and typed[1].runs[2].char_style == "Emphasis", "typing goes on in the style")
+  typed = richtext.type(b, { para = 1, at = 7 }, "er", { char_style = false })
+  check(typed[1].runs[2].text == "odd" and typed[1].runs[3].text == "er word", "and out of it when none is chosen")
+
+  local c2, b2 = stylebook.char_update(d.styles, d.char_styles, b, "Emphasis", { colour = "#ff0000" })
+  local n2 = writedoc.by_name({ styles = d.styles, char_styles = c2 })
+  check(c2[1].italic == true and c2[1].colour == "#ff0000" and d.char_styles[1].colour == nil, "updated, and the old one as it was")
+  check(b2[2].runs[1].colour == nil and b2[2].runs[1].italic == false
+        and richtext.look(b2[1].runs[2], n2.Body, n2).colour == "#ff0000", "every word that wears it follows")
+  check(b2[3] == b[3], "a paragraph without it is the same table")
+
+  local styles2, b3 = stylebook.update(d.styles, b, "Quote", { italic = false }, d.char_styles)
+  check(b3[2].runs[1].italic == false and b3[2].runs[1].char_style == "Emphasis"
+        and #styles2 == #d.styles, "a paragraph's style updated under a character style")
+
+  check(stylebook.char_add(d.styles, d.char_styles, b, "strong", {}) == nil, "a name taken is refused")
+  local c4 = stylebook.char_add(d.styles, d.char_styles, b, "Body", { underline = true, align = "left" })
+  check(c4 and c4[#c4].name == "Body" and c4[#c4].align == nil, "a paragraph style's name is free, and a layout is not a character's")
+
+  local c5, b5 = stylebook.char_rename(d.styles, d.char_styles, b, "Emphasis", "Stress")
+  check(c5[1].name == "Stress" and b5[1].runs[2].char_style == "Stress", "renamed where it is worn")
+
+  local c6, b6 = stylebook.char_delete(d.styles, d.char_styles, b, "Emphasis")
+  check(#c6 == #d.char_styles - 1 and #b6[1].runs == 1 and b6[2].runs[1].colour == "#ff0000", "deleted, the words keep only their own")
+
+  local again = assert(writedoc.check(tabletext.decode(tabletext.encode(d))))
+  check(tabletext.encode(again) == tabletext.encode(d), "a document with them is saved and opened equal")
+end
+
 print(("stylebook: %d checks, %d failed"):format(checks, fails))
 os.exit(fails == 0)

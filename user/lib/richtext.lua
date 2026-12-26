@@ -142,9 +142,22 @@ local function address(v)
   if v:lower():match("^https?://[^/]") or v:lower():match("^mailto:.+@") then return v end
 end
 
-richtext.MARK = { comment = number(1, 100000, true), link = address }
+richtext.MARK = { comment = number(1, 100000, true), link = address, char_style = name }
 
-local MARK_KEYS = { "comment", "link" }
+local MARK_KEYS = { "comment", "link", "char_style" }
+
+-- The marks that end where their words do: what is typed after a link is
+-- not part of it, and what is typed after an emphasised word still is.
+local ENDING = { "comment", "link" }
+
+--
+-- **A character style** (`docs/write.md` R2) is a name and only the
+-- character fields it changes. A run wears one by `char_style`: the run's own
+-- fields stand over it, and it stands over a link's look and the
+-- paragraph's style. They are kept in `by_name` under this key, which is no
+-- string, so one may share its name with a paragraph's style.
+--
+richtext.BY_CHAR = {}
 
 -- How a link's words look where nothing else was chosen for them.
 richtext.LINK_LOOK = { colour = "#2a55c9", underline = true }
@@ -252,6 +265,28 @@ function richtext.styles(list, defaults)
   return out, by_name
 end
 
+--
+-- A document's character styles, as a list and by name: those in `list`,
+-- each held to the fields a character has, or `defaults` when there is no
+-- list. One with no name, or a name seen already, is dropped.
+--
+function richtext.char_styles(list, defaults)
+  local out, by_name = {}, {}
+
+  for _, raw in ipairs(type(list) == "table" and list or defaults or {}) do
+    local s = type(raw) == "table" and { name = name(raw.name) } or {}
+
+    if s.name and not by_name[s.name] then
+      for _, k in ipairs(CHAR_KEYS) do s[k] = richtext.CHAR[k](raw[k]) end
+
+      out[#out + 1] = s
+      by_name[s.name] = s
+    end
+  end
+
+  return out, by_name
+end
+
 --------------------------------------------------------------------------
 -- Paragraphs and runs.
 --------------------------------------------------------------------------
@@ -280,7 +315,12 @@ end
 richtext.alike = alike
 
 -- What a run's field `k` is when it says nothing itself.
-local function plain_look(run, style, k)
+local function plain_look(run, style, k, by_name)
+  local worn = run.char_style and by_name and by_name[richtext.BY_CHAR]
+  worn = worn and worn[run.char_style]
+
+  if worn and worn[k] ~= nil then return worn[k] end
+
   local v = run.link and richtext.LINK_LOOK[k]
   if v ~= nil and v then return v end
   return style[k]
@@ -291,7 +331,7 @@ end
 -- fields that are valid and differ from the style's. Nil when it holds no
 -- text.
 --
-function richtext.run(t, style)
+function richtext.run(t, style, by_name)
   if type(t) ~= "table" then return nil end
 
   local text = text_of(t.text)
@@ -306,10 +346,14 @@ function richtext.run(t, style)
     if v ~= nil then out[k] = v end
   end
 
+  -- A character style the document does not have is no style.
+  local chars = by_name and by_name[richtext.BY_CHAR]
+  if out.char_style and not (chars and chars[out.char_style]) then out.char_style = nil end
+
   for _, k in ipairs(CHAR_KEYS) do
     local v = richtext.CHAR[k](t[k])
 
-    if v ~= nil and v ~= plain_look(out, style, k) then out[k] = v end
+    if v ~= nil and v ~= plain_look(out, style, k, by_name) then out[k] = v end
   end
 
   return out
@@ -477,7 +521,7 @@ function richtext.paragraph(t, by_name, fallback)
   local runs = out.runs
 
   for _, raw in ipairs(type(t.runs) == "table" and t.runs or {}) do
-    local r = richtext.run(raw, style)
+    local r = richtext.run(raw, style, by_name)
 
     if r then
       local last = runs[#runs]
@@ -504,12 +548,12 @@ end
 -- What a run looks like, whole: its style's character fields with its own
 -- on top. What a page is set from, and what the Format panel shows.
 --
-function richtext.look(run, style)
+function richtext.look(run, style, by_name)
   local out = {}
 
   for _, k in ipairs(CHAR_KEYS) do
     local v = run[k]
-    if v == nil then v = plain_look(run, style, k) end
+    if v == nil then v = plain_look(run, style, k, by_name) end
     out[k] = v
   end
 
@@ -724,9 +768,13 @@ function richtext.type(body, place, text, with)
 
   -- **What is typed is under a comment only inside one**: at its end, the
   -- next words are not what the comment was about. A link's end is the same.
-  for _, k in ipairs(MARK_KEYS) do
+  for _, k in ipairs(ENDING) do
     if fields[k] and mark_after(p, place.at, k) ~= fields[k] then fields[k] = nil end
   end
+
+  -- `false` says none, as `format` takes it.
+  for _, k in ipairs(MARK_KEYS) do fields[k] = fields[k] or nil end
+
   local tail = slice(p, place.at, #plain + 1)
   local head = slice(p, 1, place.at)
   local lines = {}
@@ -1070,7 +1118,8 @@ end
 --
 -- **The look at a place**, whole: the paragraph's style, its layout, and
 -- the character look of the text just before the caret - what typing there
--- would be, and what the Format panel shows.
+-- would be, and what the Format panel shows. And the fields that text says
+-- for itself, its marks among them.
 --
 function richtext.look_at(body, place, by_name)
   if place.row then
@@ -1081,8 +1130,9 @@ function richtext.look_at(body, place, by_name)
   local p = body[place.para]
   local style = by_name[p.style] or richtext.PLAIN
 
-  return richtext.look(look_at(p, place.at), style),
-         richtext.layout(p, style), p.style
+  local own = look_at(p, place.at)
+
+  return richtext.look(own, style, by_name), richtext.layout(p, style), p.style, own
 end
 
 -- The place one character before or after `place` - across a paragraph's
