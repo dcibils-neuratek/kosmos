@@ -399,5 +399,38 @@ do
          edit_s / N * 1000, set_s / N * 1000, bytes / N / 1024))
 end
 
+-- **Footnotes** (R4) in the text: typed beside, stepped over as one
+-- character, deleted, undone, copied without, counted without and cut in two.
+do
+  local N = richtext.NOTE
+  local body = { { style = "Body", runs = { { text = "ab" } } } }
+  local place
+
+  body, place = richtext.insert_note(body, { para = 1, at = 2 })
+  check(place.at == 2 + #N and richtext.plain(body[1]) == "a" .. N .. "b", "a footnote put in")
+
+  body = richtext.format(body, { para = 1, at = 2 }, place, { note = "Words\nhere" }, {})
+  local note, number = richtext.note_at(body, place)
+  check(note.text == "Words here" and number == 1, "a footnote's words")
+
+  local typed = richtext.type(body, place, "x" .. N .. "y")
+  check(richtext.plain(typed[1]) == "a" .. N .. "xyb" and #richtext.notes(typed) == 1, "typed after a footnote")
+  check(#typed[1].runs == 3 and not typed[1].runs[3].note, "what is typed after one is not one")
+
+  local two, after = richtext.insert_note(body, place)
+  two = richtext.format(two, place, after, { note = "Words here" }, {})
+  check(#richtext.notes(two) == 2, "two alike side by side are two")
+
+  check(richtext.step(body, { para = 1, at = 2 }, true).at == place.at, "a step passes it whole")
+  check(richtext.text(body, { para = 1, at = 1 }, { para = 1, at = 99 }) == "ab", "a copy leaves it out")
+  check(#richtext.notes((richtext.delete(body, { para = 1, at = 1 }, place))) == 0, "deleted with its text")
+
+  local cut = richtext.split(body, { para = 1, at = 2 }, {})
+  check(#richtext.notes(cut) == 1 and richtext.notes(cut)[1].a.para == 2, "it goes with its half of a paragraph")
+
+  local again = richtext.paragraph({ runs = { { text = "a" .. N }, { text = "z", note = "kept" } } }, {}, "Body")
+  check(richtext.plain(again) == "a" .. N and #again.runs == 2, "a file's stray character is dropped")
+end
+
 print(("textedit: %d checks, %d failed"):format(checks, fails))
 os.exit(fails == 0 and 0 or 1)

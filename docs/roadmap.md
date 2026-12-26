@@ -789,10 +789,10 @@ built.** Each of these is something Diego asked for that evening:
   i can change color schemes", taken from terminalcolors.com - Dracula,
   Nord, Gruvbox Dark, Catppuccin Mocha, Solarized Light and GitHub High
   Contrast, in `termschemes.lua` so the IDE's console can use them.
-- **Two checks that depend on the moment** (26 December 2026): `x86-motion`'s
-  key pressed while a window opens, and `x86-updating`'s banner held under Do
-  Not Disturb. Each failed once in a full gate and passed alone (18.1319).
-  Each should wait for what it needs.
+- **A check that depends on the moment** (26 December 2026): `x86-updating`'s
+  banner held under Do Not Disturb failed once in a full gate and passed alone
+  (18.1319). It should wait for what it needs. `x86-motion`'s key, late three
+  times on a busy Mac, is tried again since 0.12.425.
 - **File types: every extension's application chosen in Preferences**:
   "i need to be able to select each extension with what program to be
   opened", "some are already set by default but i want to be able to
@@ -929,8 +929,8 @@ questions is decided as recommended, and the order is:
   simplified. R3's DOCX reading is in, and text and Markdown since
   0.12.423.
 - Write R2 is built (0.12.418 to 0.12.422). R3 is built
-  (0.12.423; ODT later). R4: the outline and the table of contents are
-  built; footnotes and sections are not. PDF and Word exports write over a file of the same name
+  (0.12.423; ODT later). R4: the outline, the table of contents and
+  footnotes are built; sections and columns are not. PDF and Word exports write over a file of the same name
   without asking; Web Page, Markdown and Plain Text ask.
 - Mail N1-N5 after `mailweb.md` W5 has the window: conversations on by
   default, rules in `maild`, the server's Junk folder, Undo Send 10 s, a

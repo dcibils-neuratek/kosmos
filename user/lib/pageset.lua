@@ -47,6 +47,12 @@ pageset.TAB_PT = 36
 -- page numbers.
 local CONTENTS_IN_MM, CONTENTS_ROOM_MM = 6, 12
 
+-- A footnote: its number's size beside the text's and how far up it stands,
+-- its words' size beside Body's, and the room over a page's notes, which has
+-- the rule.
+local NOTE_SIZE, NOTE_UP = 0.62, 0.34
+local NOTE_WORDS, NOTE_GAP_PT = 0.84, 12
+
 -- Lines a paragraph may leave alone on a page: one is a widow or an orphan.
 local LEAST = 2
 
@@ -83,13 +89,27 @@ end
 -- its look and where its bytes start in the paragraph's text.
 --------------------------------------------------------------------------
 
-local function tokens_of(p, style, look_of, by_name)
+-- A footnote is a word of its own: its number, small and raised, which stands
+-- for `bytes` of the text. `note_no` has the number of each run that is one.
+--
+local function tokens_of(p, style, look_of, by_name, note_no)
   local out, at = {}, 1
 
   for _, run in ipairs(p.runs) do
-    local look = look_of(richtext.look(run, style, by_name))
+    local whole = richtext.look(run, style, by_name)
+    local look = not run.note and look_of(whole)
     local text = run.text
     local i = 1
+
+    if run.note then
+      local up = whole.size_pt * NOTE_UP
+      whole.size_pt = math.floor(whole.size_pt * NOTE_SIZE * 10 + 0.5) / 10
+      whole.underline, whole.strike = false, false
+
+      out[#out + 1] = { kind = "word", text = tostring(note_no[run] or 0), look = look_of(whole), at = at,
+                        bytes = #text, note = note_no[run], drop_pt = -up }
+      i = #text + 1
+    end
 
     while i <= #text do
       local c = text:sub(i, i)
@@ -114,6 +134,11 @@ local function tokens_of(p, style, look_of, by_name)
   end
 
   return out
+end
+
+-- How many of its paragraph's bytes a piece stands for.
+local function bytes_of(piece)
+  return piece.bytes or #piece.text
 end
 
 --------------------------------------------------------------------------
@@ -177,13 +202,14 @@ local function break_lines(tokens, room_of, width, hyphenate)
     -- Where the line starts in its paragraph's bytes, for a caret.
     line.from = line.from or at
 
-    if last and last.look == tok.look and last.at + #last.text == at
+    if last and not tok.bytes and last.look == tok.look and last.at + bytes_of(last) == at
        and last.x_pt + last.width_pt == line.width_pt then
       last.text = last.text .. text
       last.width_pt = last.width_pt + w
     else
       line.pieces[#line.pieces + 1] = { text = text, look = tok.look, at = at,
-                                        x_pt = line.width_pt, width_pt = w }
+                                        x_pt = line.width_pt, width_pt = w, bytes = tok.bytes,
+                                        note = tok.note, drop_pt = tok.drop_pt }
     end
 
     line.width_pt = line.width_pt + w
@@ -309,7 +335,7 @@ local function break_lines(tokens, room_of, width, hyphenate)
           local t = tokens[k]
           local at = t.at
 
-          for _, ch in ipairs(chars(t.text)) do
+          for _, ch in ipairs(t.bytes and { t.text } or chars(t.text)) do
             local w = width(t.look, ch)
 
             if line.width_pt + w > room() and #line.pieces > 0 then
@@ -682,7 +708,7 @@ pageset.CAP_GAP_MM = 1.5
 function pageset.drop_cap(tokens, layout, measure, looks, look_of, width)
   local tok = tokens[1]
 
-  if not tok or tok.kind ~= "word" then return nil end
+  if not tok or tok.kind ~= "word" or tok.bytes then return nil end
 
   local ch = tok.text:match("^" .. utf8.charpattern)
   local base = looks[tok.look]
@@ -729,6 +755,8 @@ end
 --                 the `row` and `col` it is in
 --       labels    a chart's words, each a line of one piece, which a caret
 --                 never stands in
+--     notes     the lines of the footnotes at its foot, each with the
+--               `number` of its note, which a caret never stands in
 --     header    the header's `pieces` and its `baseline_pt`, or nil
 --     footer    the footer's, or nil
 --
@@ -783,11 +811,38 @@ function pageset.set(doc, measure, cache, opts)
     cache.width = widths(measure, cache.looks, doc.ligatures)
     cache.paras = setmetatable({}, { __mode = "k" })
     cache.cells = setmetatable({}, { __mode = "k" })
+    cache.noted = setmetatable({}, { __mode = "k" })
   end
 
   local looks, look_of, width = cache.looks, cache.look_of, cache.width
 
   local by_name = writedoc.by_name(doc)
+
+  -- **The footnotes**: each run's number, and the first number each paragraph
+  -- and cell has, which one kept from the last set must still have.
+  local notes, note_no, first_no = {}, {}, {}
+
+  -- Whether each paragraph has any is kept, so a document without them is
+  -- not walked at every key.
+  for _, p in ipairs(doc.body) do
+    local has = cache.noted[p]
+
+    if has == nil then
+      has = richtext.notes({ p })[1] ~= nil
+      cache.noted[p] = has
+    end
+
+    if has then
+      notes = richtext.notes(doc.body)
+      break
+    end
+  end
+
+  for k, note in ipairs(notes) do
+    local p = doc.body[note.a.para]
+    note_no[note.run] = k
+    first_no[p], first_no[note.holder] = first_no[p] or k, first_no[note.holder] or k
+  end
 
   --
   -- **A paragraph's text in lines**, `inner` from the page's left and
@@ -796,7 +851,7 @@ function pageset.set(doc, measure, cache, opts)
   -- table's cells alike.
   --
   local function text_lines(p, style, layout, inner, column_room)
-      local tokens = tokens_of(p, style, look_of, by_name)
+      local tokens = tokens_of(p, style, look_of, by_name, note_no)
       local empty = look_of(richtext.look({}, style))
 
       -- **A list hangs**: every line in from its marker, the first line's
@@ -875,7 +930,8 @@ function pageset.set(doc, measure, cache, opts)
   local function cell_lines(cell, header, x, room)
     local kept = cache.cells[cell]
 
-    if kept and kept.x == x and kept.room == room and kept.header == header then
+    if kept and kept.x == x and kept.room == room and kept.header == header
+       and kept.first_no == first_no[cell] then
       return kept.lines
     end
 
@@ -888,7 +944,7 @@ function pageset.set(doc, measure, cache, opts)
 
     local lines = text_lines(cell, style, layout, x, room)
 
-    cache.cells[cell] = { x = x, room = room, header = header, lines = lines }
+    cache.cells[cell] = { x = x, room = room, header = header, lines = lines, first_no = first_no[cell] }
 
     return lines
   end
@@ -1092,7 +1148,7 @@ function pageset.set(doc, measure, cache, opts)
     local kept = cache.paras[p]
     local shown = p.table and p.table.chart and data_at == n or nil
 
-    if kept and kept.shown ~= shown then kept = nil end
+    if kept and (kept.shown ~= shown or kept.first_no ~= first_no[p]) then kept = nil end
 
     if kept then
       for _, line in ipairs(kept.lines) do
@@ -1178,6 +1234,8 @@ function pageset.set(doc, measure, cache, opts)
     local para = paras[n]
     local first = para.lines[1]
 
+    para.first_no = first_no[p]
+
     if para.listed then
       if para.layout.list == "number" then
         numbered = numbered + 1
@@ -1196,9 +1254,76 @@ function pageset.set(doc, measure, cache, opts)
     end
   end
 
+  -- Each footnote's lines: its number and its words, in the style named
+  -- Footnote if the document has one, else a smaller Body.
+  local note_style = by_name.Footnote
+
+  if #notes > 0 and not note_style then
+    note_style = {}
+    for k, v in pairs(by_name[writedoc.BODY] or doc.styles[1]) do note_style[k] = v end
+    note_style.size_pt = math.max(6, math.floor(note_style.size_pt * NOTE_WORDS * 2 + 0.5) / 2)
+  end
+
+  for k, note in ipairs(notes) do
+    local number = { text = richtext.NOTE, note = note.text }
+    note_no[number] = k
+
+    local p = { style = note_style.name, runs = { number, { text = " " .. note.text } } }
+    local layout = richtext.layout(p, note_style)
+    layout.list, layout.drop_cap_lines, layout.indent_first_mm = "none", 0, 0
+
+    note.lines = text_lines(p, note_style, layout, left, column)
+    note.height_pt = 0
+
+    for _, line in ipairs(note.lines) do
+      line.number = k
+      note.height_pt = note.height_pt + line.height_pt
+    end
+  end
+
+  -- The numbers of the notes a line refers to: its own, or its cells'.
+  local function notes_on(line)
+    local out = {}
+    if line.repeated then return out end
+
+    local function look(l)
+      for _, piece in ipairs(l.pieces) do
+        if piece.note then out[#out + 1] = piece.note end
+      end
+    end
+
+    look(line)
+    for _, cell in ipairs(line.cells or {}) do
+      for _, l in ipairs(cell.lines) do look(l) end
+    end
+
+    return out
+  end
+
+  -- How tall the notes a line refers to are.
+  local function notes_height(line)
+    if #notes == 0 then return 0 end
+
+    local h = 0
+    for _, k in ipairs(notes_on(line)) do h = h + notes[k].height_pt end
+    return h
+  end
+
   local pages = {}
   local page, y
   local page_of = {}      -- the page each paragraph starts on
+  local carried = {}      -- lines of notes the page before had no room for
+
+  -- Where the text ends on this page with `more` of notes added to its own.
+  local function limit(more)
+    local h = page.notes_pt + more
+    return bottom - h - (h > 0 and NOTE_GAP_PT or 0)
+  end
+
+  local function add_note(line)
+    page.notes[#page.notes + 1] = line
+    page.notes_pt = page.notes_pt + line.height_pt
+  end
 
   -- **Facing pages**: a left-hand page - an even one - has its margins the
   -- other way round, the inside one at its right, so its lines stand over
@@ -1210,9 +1335,14 @@ function pageset.set(doc, measure, cache, opts)
     local number = #pages + 1
 
     page = { number = number, width_pt = page_w, height_pt = page_h,
-             lines = {}, shift_pt = number % 2 == 0 and mirror or 0 }
+             lines = {}, shift_pt = number % 2 == 0 and mirror or 0, notes = {}, notes_pt = 0 }
     pages[#pages + 1] = page
     y = top
+
+    -- What is left of a long note, on no more than half the page.
+    while carried[1] and (#page.notes == 0 or page.notes_pt + carried[1].height_pt <= (bottom - top) / 2) do
+      add_note(table.remove(carried, 1))
+    end
   end
 
   local function put(line)
@@ -1227,6 +1357,19 @@ function pageset.set(doc, measure, cache, opts)
     page.lines[#page.lines + 1] = line
     page_of[line.para] = page_of[line.para] or page.number
     y = y + line.height_pt
+
+    if #notes == 0 then return end
+
+    -- Its notes at the foot, and what does not fit there on the next page.
+    for _, k in ipairs(notes_on(line)) do
+      for _, l in ipairs(notes[k].lines) do
+        if #carried > 0 or y > limit(l.height_pt) then
+          carried[#carried + 1] = l
+        else
+          add_note(l)
+        end
+      end
+    end
   end
 
   -- **A header row again**, at the head of a page a table runs on to: a
@@ -1253,10 +1396,15 @@ function pageset.set(doc, measure, cache, opts)
     return copy
   end
 
-  -- How tall lines `from` to `to` of a paragraph are.
+  -- How tall lines `from` to `to` of a paragraph are, with their notes.
   local function tall(lines, from, to)
     local h = 0
-    for i = from, to do h = h + lines[i].height_pt end
+
+    for i = from, to do
+      local n = notes_height(lines[i])
+      h = h + lines[i].height_pt + n + (n > 0 and NOTE_GAP_PT or 0)
+    end
+
     return h
   end
 
@@ -1306,10 +1454,16 @@ function pageset.set(doc, measure, cache, opts)
       if first and not at_top then y = y + layout.before_pt end
 
       -- How many of the lines left fit here.
-      local left, fit, h = #lines - k + 1, 0, 0
+      local left, fit, h, noted, stop = #lines - k + 1, 0, 0, 0, limit(0)
 
-      while fit < left and y + h + lines[k + fit].height_pt <= bottom do
-        h = h + lines[k + fit].height_pt
+      while fit < left do
+        local line = lines[k + fit]
+        local more = notes_height(line)
+
+        if more > 0 then stop = limit(noted + more) end
+        if y + h + line.height_pt > stop then break end
+
+        h, noted = h + line.height_pt, noted + more
         fit = fit + 1
       end
 
@@ -1321,7 +1475,7 @@ function pageset.set(doc, measure, cache, opts)
         if fit < LEAST and not at_top then fit = 0 end
         if at_top then fit = math.max(1, fit) end
       elseif first and layout.keep_with_next and not at_top
-             and y + h + following(n) > bottom then
+             and y + h + following(n) > limit(noted) then
         -- **Kept with the next**: a heading that would end this page goes
         -- to the next with what it heads.
         fit = 0
@@ -1340,6 +1494,26 @@ function pageset.set(doc, measure, cache, opts)
     end
 
     y = y + layout.after_pt
+  end
+
+  while #carried > 0 do new_page() end
+
+  -- Each page's notes at its foot - under the text on the endless page - with
+  -- a short rule over them.
+  for _, pg in ipairs(pages) do
+    if pg.notes[1] then
+      local ny = endless and y + NOTE_GAP_PT or bottom - pg.notes_pt
+
+      pg.notes[1].art = { { kind = "rule", x_pt = left, y_pt = -NOTE_GAP_PT / 2, x2_pt = left + column / 3,
+                            y2_pt = -NOTE_GAP_PT / 2, colour = pageset.RULE, width_pt = pageset.RULE_PT } }
+
+      for _, line in ipairs(pg.notes) do
+        line.baseline_pt = ny + line.ascent_pt
+        ny = ny + line.height_pt
+      end
+
+      if endless then y = ny end
+    end
   end
 
   -- A table of contents' page numbers, and the dots that lead to them.
@@ -1460,6 +1634,8 @@ end
 -- How far into `piece` the byte `at` is, in points: its prefix's advance,
 -- and a justified line's widened spaces in it.
 local function offset_in(set, measure, piece, at, extra)
+  if piece.bytes then return at > piece.at and piece.width_pt or 0 end
+
   local prefix = piece.text:sub(1, at - piece.at)
 
   if prefix == "" then return 0 end
@@ -1474,7 +1650,7 @@ end
 local function line_end(line)
   for k = #line.pieces, 1, -1 do
     local p = line.pieces[k]
-    if not p.soft then return p.at + #p.text end
+    if not p.soft then return p.at + bytes_of(p) end
   end
   return line.from
 end
@@ -1504,11 +1680,11 @@ function pageset.locate(set, measure, place)
   for _, piece in ipairs(line.pieces) do
     if piece.soft then
       -- A hyphen is not a place.
-    elseif place.at >= piece.at and place.at <= piece.at + #piece.text then
+    elseif place.at >= piece.at and place.at <= piece.at + bytes_of(piece) then
       x = piece.x_pt + offset_in(set, measure, piece, place.at,
                                  line.extra_space_pt)
       break
-    elseif place.at > piece.at + #piece.text then
+    elseif place.at > piece.at + bytes_of(piece) then
       x = piece.x_pt + piece.width_pt
     end
   end
@@ -1533,7 +1709,9 @@ function pageset.place_on(set, measure, line, x_pt)
     local look = set.looks[piece.look]
     local pen, at = piece.x_pt, piece.at
 
-    for ch in piece.text:gmatch(utf8.charpattern) do
+    if piece.bytes and x_pt < piece.x_pt + piece.width_pt / 2 then return place_at(line, at) end
+
+    for ch in (piece.bytes and "" or piece.text):gmatch(utf8.charpattern) do
       local w = measure.width(look, ch, set.ligatures)
                 + (ch == " " and line.extra_space_pt or 0)
 
@@ -1543,7 +1721,7 @@ function pageset.place_on(set, measure, line, x_pt)
       at = at + #ch
     end
 
-    place = place_at(line, at)
+    place = place_at(line, at + (piece.bytes or 0))
   end
 
   return place
@@ -1768,6 +1946,14 @@ function pageset.contents_marks(set)
   return out
 end
 
+-- The number of the footnote whose words are under a point at a page's foot.
+function pageset.note_under(set, page, x_pt, y_pt)
+  for _, line in ipairs(set.pages[page] and set.pages[page].notes or {}) do
+    local top = line.baseline_pt - line.ascent_pt
+    if y_pt >= top and y_pt < top + line.height_pt then return line.number end
+  end
+end
+
 -- Where byte `at` of a line's paragraph stands across it, in points from
 -- the page's left edge, the page's shift not in it: `locate`'s walk over
 -- one line.
@@ -1777,9 +1963,9 @@ local function x_on(set, measure, line, at)
   for _, piece in ipairs(line.pieces) do
     if piece.soft or not piece.text then
       -- A hyphen is not a place, and a picture has no bytes.
-    elseif at >= piece.at and at <= piece.at + #piece.text then
+    elseif at >= piece.at and at <= piece.at + bytes_of(piece) then
       return piece.x_pt + offset_in(set, measure, piece, at, line.extra_space_pt)
-    elseif at > piece.at + #piece.text then
+    elseif at > piece.at + bytes_of(piece) then
       x = piece.x_pt + piece.width_pt
     end
   end

@@ -200,20 +200,33 @@ def main():
         time.sleep(1)
 
         # ---- 4: a window opening, and a key to it at once ----
-        mark = len(guest.seen)
-        session.run("/Temporary/launch.lua")
-        end = time.time() + 30
-        started = None
-        while time.time() < end and not started:
-            guest._read_available()
-            started = re.search(r"wm: motion open Calculator\r?\n", guest.seen[mark:])
-        if started:
-            guest._qmp("input-send-event", {"events": [
-                {"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": "5"}}}]})
-            guest._qmp("input-send-event", {"events": [
-                {"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": "5"}}}]})
-        opened_done = line(r"wm: motion open Calculator done, (\d+) frames in (\d+) ms, "
-                           r"(\d+) keys", mark, 10)
+        # The key has 150 ms to land in, and a busy Mac can send it late, which
+        # says nothing of Kosmos: then the window is closed and opened again.
+        for attempt in range(4):
+            mark = len(guest.seen)
+            session.run("/Temporary/launch.lua")
+            end = time.time() + 30
+            started = None
+            while time.time() < end and not started:
+                guest._read_available()
+                started = re.search(r"wm: motion open Calculator\r?\n", guest.seen[mark:])
+            if started:
+                guest._qmp("input-send-event", {"events": [
+                    {"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": "5"}}}]})
+                guest._qmp("input-send-event", {"events": [
+                    {"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": "5"}}}]})
+            opened_done = line(r"wm: motion open Calculator done, (\d+) frames in (\d+) ms, "
+                               r"(\d+) keys", mark, 10)
+
+            if started is None or opened_done is None or int(opened_done.group(3)) >= 1:
+                break
+
+            time.sleep(1)
+            mark = len(guest.seen)
+            session.run("/Temporary/close.lua")
+            line(r"wm: motion close Calculator done", mark, 10)
+            time.sleep(1)
+
         said["open"] = opened_done.group(0).strip() if opened_done else None
 
         check(started is not None, "Calculator opened with no motion")

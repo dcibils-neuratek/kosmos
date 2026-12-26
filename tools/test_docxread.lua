@@ -311,6 +311,24 @@ do
   check(d == nil, "A4 without page numbers going round: " .. tostring(d))
 end
 
+-- Footnotes going round: in a paragraph, against a word in another look, in a
+-- table's cell and with no words; and an endnote made one.
+do
+  local N = richtext.NOTE
+  local doc = assert(writedoc.check{ format = "kosmos-write", version = 1, paper = { name = "A4" }, body = {
+    { style = "Body", runs = { { text = "One" }, { text = N, note = "First & <last>" }, { text = " bold", weight = "Bold" },
+                               { text = N, note = "" }, { text = N, note = "Third" } } },
+    { style = "Body", table = { columns = 2, rows = { { { runs = { { text = "Cell" }, { text = N, note = "Fourth" } } },
+                                                        { runs = { { text = "Next" } } } } } } } } })
+  local back, _, counts = round(doc)
+  local said = {}
+  for i, n in ipairs(richtext.notes(back.body)) do said[i] = n.text .. "@" .. (n.a.row or 0) .. ":" .. n.a.at end
+  check(table.concat(said, "|") == "First & <last>@0:4|@0:12|Third@0:15|Fourth@1:5" and next(counts) == nil,
+        "footnotes going round: " .. table.concat(said, "|"))
+  local d = differ(as_written(doc), back)
+  check(d == nil, "a document with footnotes: " .. tostring(d))
+end
+
 -- A table of contents going round, and one as Word writes it: a link and a
 -- page field in each entry, and the field's end in a paragraph of its own.
 do
@@ -412,7 +430,7 @@ do
       "A Field Report",
       "Written by the survey team",
       "Survey",
-      "The ridge was steeper than the maps said by far.",
+      "The ridge was steeper than the maps said by far." .. richtext.NOTE,
       "Recorded on 3 December 2026 in the log.",
       "Check the second camp",
       "[picture pictures/image1.png]",
@@ -426,8 +444,10 @@ do
     }, "word.docx")
 
     check(note == "1 floating picture placed in the text; 2 tracked changes accepted; "
-          .. "1 field shown as its last result; 1 text box set in the text; "
-          .. "1 footnote or endnote left out", "word.docx's note: " .. tostring(note))
+          .. "1 field shown as its last result; 1 text box set in the text",
+          "word.docx's note: " .. tostring(note))
+    local foot = richtext.notes(doc.body)
+    check(#foot == 1 and foot[1].text == "Measured twice.", "word.docx's footnote")
 
     check(doc.paper.name == "Letter" and not doc.paper.landscape, "Letter, upright")
     check(doc.margins_mm.left == 25.4 and doc.margins_mm.top == 25.4, "an inch of margin")

@@ -1,3 +1,7 @@
+0.12.425  26 December 2026
+Write: footnotes
+    Footnote, behind the three dots, puts a number in the text and the note at the foot of the page. Press a note there to change it.
+
 0.12.424  26 December 2026
 Write: a table of contents
     Table of Contents, behind the three dots, lists the headings and their pages, and keeps up as you write. Press an entry with Control to go there.

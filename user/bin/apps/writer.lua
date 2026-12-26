@@ -334,12 +334,13 @@ local data_open = nil
 -- `asking.link` is what a link does, `asking.style` what a style does,
 -- `asking.words` a character style, and
 -- `asking.margin` a header and a footer, and `asking.contents` a table of
--- contents. `asking.export` writes the document
+-- contents, and `asking.note` a footnote. `asking.export` writes the document
 -- as text.
 local asking = {
   link = {},
   words = {},
   contents = {},
+  note = {},
   style = { book = use("/Kosmos/Libraries/stylebook.lua") },
   margin = { words = use("/Kosmos/Libraries/headfoot.lua") },
 }
@@ -553,7 +554,7 @@ local function check_text(t, para, row, col)
 
   if entry then return entry.spans, entry.text end
 
-  local text = richtext.plain(t)
+  local text = asking.note.spelt(t)
   local spans = spell.marks:check(s, t, text)
 
   say_marks(para, row, col, text, spans)
@@ -694,7 +695,7 @@ local function spell_edited()
     return nil
   end
 
-  local text = richtext.plain(t)
+  local text = asking.note.spelt(t)
   local spans, checked, open
   local t0 = sys.ticks()
 
@@ -772,7 +773,7 @@ local function spell_left()
     end
 
     if para then
-      local text = richtext.plain(t)
+      local text = asking.note.spelt(t)
       say_marks(para, row, col, text, spell.marks:check(s, t, text))
       redraw = true
     end
@@ -993,6 +994,7 @@ local function say_where()
   local kind = (panel == "text" and (asking.now and ":ask-" .. asking.now.key
                                     or richtext.link_at(doc.body, caret) and ":link") or "")
                .. (panel == "text" and richtext.comment_at(doc.body, caret) and ":comment" or "")
+               .. (panel == "text" and richtext.note_at(doc.body, caret) and ":note" or "")
                .. (here and (here.picture and ":picture" or here.shape and ":shape"
                          or here.contents and ":contents"
                          or here.table and (here.table.box and ":box"
@@ -1225,6 +1227,17 @@ local function draw_panel(s)
     y = ins:comment(s, x0, w0, y, words, focus == "comment", {
       focus = function() focus = "comment" end,
       delete = function() uncomment(noted_id) end,
+    })
+  end
+
+  -- **At a footnote** (`docs/write.md` R4).
+  local foot, foot_no = nil, nil
+  if panel == "text" then foot, foot_no = richtext.note_at(doc.body, caret) end
+
+  if foot then
+    y = ins:note(s, x0, w0, y, foot_no, foot.text, focus == "note", {
+      focus = function() focus = "note" end,
+      delete = function() asking.note.delete() end,
     })
   end
 
@@ -2440,6 +2453,12 @@ function insert_shape(kind)
     py + math.floor(top * sc + 0.5)))
 end
 
+-- A paragraph's words for the speller: a footnote's character is no part of
+-- the word before it, and spaces keep the places after it.
+function asking.note.spelt(t)
+  return (richtext.plain(t):gsub(richtext.NOTE, (" "):rep(#richtext.NOTE)))
+end
+
 -- A table of contents put in before the caret's paragraph, which is most
 -- often the document's first heading, the caret on it.
 function asking.contents.insert()
@@ -3007,6 +3026,73 @@ local function insert_comment()
   print(("writer: comment %d on %q"):format(id, richtext.text(doc.body, a, b)))
 end
 
+-- A footnote put in after the caret, or after what is selected, and its
+-- words' field with the keyboard.
+function asking.note.insert()
+  local at = ed.caret
+  if ed.anchor and richtext.before(at, ed.anchor) then at = ed.anchor end
+  if richtext.solid(doc.body[at.para]) then return end
+
+  local body, place = richtext.insert_note(doc.body, at)
+
+  panel, focus = "text", "note"
+  ed:edited(body, place, "note")
+  print(("writer: footnote %d of %d"):format(select(2, richtext.note_at(body, place)), #richtext.notes(body)))
+end
+
+function asking.note.delete()
+  local note = richtext.note_at(doc.body, ed.caret)
+
+  focus = nil
+  if note then ed:edited(richtext.delete(doc.body, note.a, note.b), note.a, "note") end
+end
+
+-- One key in the field with a footnote's words.
+function asking.note.key(c)
+  local note, n = richtext.note_at(doc.body, ed.caret)
+  local words = note and asking.typed(note.text, c)
+
+  if not words then
+    focus = nil
+    ed.last_kind = nil
+    frame()
+
+    -- And where its words are, for a harness to press.
+    for i, page in ipairs(set.pages) do
+      for _, line in ipairs(page.notes) do
+        if line.number == n then
+          local px, py = page_at(i)
+          print(("writer: footnote %d says %q, on page %d at %d,%d"):format(n, note.text, i,
+            px + math.floor((line.x_pt + 20) * scale()), py + math.floor(line.baseline_pt * scale()) - 3))
+          return
+        end
+      end
+    end
+  elseif words ~= note.text and utf8.len(words) then
+    ed:edited(richtext.format(doc.body, note.a, note.b, { note = words }, by_name), ed.caret, "note_text", true)
+  end
+end
+
+-- The caret to a footnote whose words were pressed at the foot of a page,
+-- and the keyboard to them.
+function asking.note.go(n)
+  ed:move(richtext.notes(doc.body)[n].b)
+  panel, focus = "text", "note"
+  frame()
+end
+
+-- `words` after a key in a field of one line: nil when the key leaves it.
+function asking.typed(words, c)
+  if c == 13 or c == 10 or c == 27 or c == 9 then return nil end
+
+  if c == 8 or c == 127 then
+    -- The last character, whatever it is in bytes.
+    return #words > 0 and words:sub(1, utf8.offset(words, 0, #words) - 1) or words
+  end
+
+  return keys.printable(c) and words .. keys.text(c) or words
+end
+
 -- A comment taken away: its mark off the words, its words left behind.
 function uncomment(id)
   local list = {}
@@ -3233,6 +3319,7 @@ local function dots_items()
 
     { heading = true, text = "Insert" },
     { text = "Page Break", line = "new", on_choose = act("addpage") },
+    { text = "Footnote", line = "text", on_choose = function() asking.note.insert() end },
     { text = "Table of Contents", line = "outline",
       on_choose = function() asking.contents.insert() end },
     { text = "Table", line = "table", on_choose = act("table") },
@@ -3384,7 +3471,9 @@ function sink:key(c)
       if cm.id == id then words = list[i] end
     end
 
-    if not words or c == 13 or c == 10 or c == 27 or c == 9 then
+    local typed = words and asking.typed(words.text, c)
+
+    if not typed then
       focus = nil
       ed.last_kind = nil
 
@@ -3394,19 +3483,16 @@ function sink:key(c)
       return true
     end
 
-    if c == 8 or c == 127 then
-      -- The last character, whatever it is in bytes.
-      if #words.text > 0 then
-        words.text = words.text:sub(1, utf8.offset(words.text, 0, #words.text) - 1)
-      end
-    elseif keys.printable(c) then
-      words.text = words.text .. keys.text(c)
-    else
-      return true
-    end
+    if typed == words.text then return true end
 
+    words.text = typed
     if utf8.len(words.text) then doc_edit("comment_text", { comments = list }) end
 
+    return true
+  end
+
+  if focus == "note" then
+    asking.note.key(c)
     return true
   end
 
@@ -3637,6 +3723,12 @@ function sink:mouse(action, x, y, mods)
 
   local page, px, py = desk:point(x, y)
   local place = page and pageset.hit(set, measure, page, px, py)
+  local foot = page and action == "press" and pageset.note_under(set, page, px, py)
+
+  if foot then
+    asking.note.go(foot)
+    return true
+  end
 
   if place and action == "press" and (mods or 0) & keys.CTRL ~= 0 then
     local link = asking.link.under(page, px, py)

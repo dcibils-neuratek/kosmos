@@ -167,4 +167,14 @@ has(html, '<h1 id="h2" class="heading-1">Garden</h1>', "and the heading it goes 
 has(richhtml.markdown(doc.body, { by_name = by_name }), "- Garden\n   - Beds\n\n# Garden", "a list in Markdown")
 has(richhtml.text(doc.body, { by_name = by_name }), "Garden\n  Beds\n\nGarden\n", "lines in text")
 
+-- Footnotes.
+local foot = { { style = writedoc.BODY, runs = { { text = "One" }, { text = richtext.NOTE, note = "First & last" },
+                                                 { text = " two" }, { text = richtext.NOTE, note = "Second" } } } }
+html = richhtml.html(foot, { by_name = by_name })
+has(html, 'One<sup id="r1"><a href="#n1">1</a></sup> two', "a footnote's number")
+has(html, '<li id="n1">First &amp; last <a href="#r1">', "and its words")
+has(richhtml.markdown(foot, { by_name = by_name }), "One[^1] two[^2]\n\n[^1]: First & last\n\n[^2]: Second\n",
+    "footnotes in Markdown")
+has(richhtml.text(foot, { by_name = by_name }), "One[1] two[2]\n\n[1] First & last\n[2] Second\n", "and in text")
+
 print(("PASS: %d checks on text and Markdown read into a document, and a document written as HTML, Markdown and text"):format(checks))

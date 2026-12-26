@@ -90,12 +90,20 @@ local CHAR_TAG = { Emphasis = "em", Strong = "strong", Code = "code" }
 -- A style's name as a class.
 local function class_of(name) return (name:lower():gsub("[^%w]+", "-")) end
 
+-- The words of the footnotes met so far, in the text being written.
+local noted = {}
+
 local function run_html(r)
   local open, close = {}, {}
 
   local function wrap(tag, attrs)
     open[#open + 1] = "<" .. tag .. (attrs or "") .. ">"
     table.insert(close, 1, "</" .. tag .. ">")
+  end
+
+  if r.note then
+    noted[#noted + 1] = r.note
+    return ('<sup id="r%d"><a href="#n%d">%d</a></sup>'):format(#noted, #noted, #noted)
   end
 
   if r.link then wrap("a", (' href="%s"'):format(esc(r.link))) end
@@ -151,6 +159,7 @@ end
 
 function richhtml.html(body, opts)
   opts = opts or {}
+  noted = {}
 
   local info = numbers_of(body, opts.by_name or {})
   local out, left, open = {}, 0, nil
@@ -202,6 +211,17 @@ function richhtml.html(body, opts)
   end
 
   if open then out[#out + 1] = "</" .. open .. ">\n" end
+
+  -- The footnotes last, each with the way back to its number.
+  if #noted > 0 then
+    out[#out + 1] = "<hr>\n<ol>\n"
+
+    for n, words in ipairs(noted) do
+      out[#out + 1] = ('<li id="n%d">%s <a href="#r%d">\u{21A9}</a></li>\n'):format(n, esc(words), n)
+    end
+
+    out[#out + 1] = "</ol>\n"
+  end
 
   return table.concat(out), left
 end
@@ -258,23 +278,36 @@ local function runs_md(p, style, by_name)
   local parts = {}
 
   for _, r in ipairs(p.runs or {}) do
+    if r.note then
+      noted[#noted + 1] = r.note
+      parts[#parts + 1] = { note = #noted }
+      goto next
+    end
+
     local look = richtext.look(r, style, by_name)
     local part = { text = r.text, link = r.link, code = r.char_style == "Code",
                    bold = heavy(look.weight) and not heavy(plain.weight),
                    italic = look.italic and not plain.italic }
     local last = parts[#parts]
 
-    if last and last.link == part.link and last.code == part.code and last.bold == part.bold
+    if last and not last.note and last.link == part.link and last.code == part.code and last.bold == part.bold
        and last.italic == part.italic then
       last.text = last.text .. part.text
     else
       parts[#parts + 1] = part
     end
+
+    ::next::
   end
 
   local out = {}
 
   for _, part in ipairs(parts) do
+    if part.note then
+      out[#out + 1] = ("[^%d]"):format(part.note)
+      goto next
+    end
+
     -- A mark stands against a word, never a space.
     local before, words, after = part.text:match("^(%s*)(.-)(%s*)$")
     local code = part.code and not words:find("[`\n]")
@@ -289,6 +322,8 @@ local function runs_md(p, style, by_name)
     end
 
     out[#out + 1] = before .. words .. after
+
+    ::next::
   end
 
   return table.concat(out)
@@ -323,6 +358,7 @@ local function table_md(t, by_name)
 end
 
 function richhtml.markdown(body, opts)
+  noted = {}
   local by_name = opts and opts.by_name or {}
   local info = numbers_of(body, by_name)
   local out, left, item = {}, 0, false
@@ -375,6 +411,8 @@ function richhtml.markdown(body, opts)
     end
   end
 
+  for n, words in ipairs(noted) do put(("[^%d]: %s"):format(n, plain_md(words))) end
+
   return table.concat(out) .. "\n", left
 end
 
@@ -382,7 +420,21 @@ end
 -- Plain text.
 --------------------------------------------------------------------------
 
+-- A paragraph's words, with its footnotes' numbers in square brackets.
+local function words_of(p)
+  local out = {}
+
+  for i, r in ipairs(p.runs) do
+    if r.note then noted[#noted + 1] = r.note end
+    out[i] = r.note and "[" .. #noted .. "]" or r.text
+  end
+
+  return table.concat(out)
+end
+
 function richhtml.text(body, opts)
+  noted = {}
+
   local by_name = opts and opts.by_name or {}
   local info = numbers_of(body, by_name)
   local out, left, last = {}, 0, nil
@@ -403,7 +455,7 @@ function richhtml.text(body, opts)
       for r, row in ipairs(p.table.rows) do
         local cells = {}
         for c, cell in ipairs(row) do
-          cells[c] = richtext.plain(cell):gsub("[\t\n]", p.table.box and "%0" or " ")
+          cells[c] = words_of(cell):gsub("[\t\n]", p.table.box and "%0" or " ")
         end
         rows[r] = table.concat(cells, "\t")
       end
@@ -412,7 +464,7 @@ function richhtml.text(body, opts)
     else
       local deep = ("  "):rep(math.floor(at.layout.indent_left_mm / 6 + 0.5))
 
-      words = richtext.plain(p)
+      words = words_of(p)
       if at.list == "bullet" then words = deep .. "- " .. words
       elseif at.list == "number" then words = deep .. at.number .. ". " .. words
       elseif p.style == "Quote" then words = "> " .. words:gsub("\n", "\n> ") end
@@ -429,6 +481,10 @@ function richhtml.text(body, opts)
       out[#out + 1] = words
       last = at
     end
+  end
+
+  for n, words in ipairs(noted) do
+    out[#out + 1] = ("%s[%d] %s"):format(n == 1 and "\n\n" or "\n", n, words)
   end
 
   return table.concat(out) .. "\n", left

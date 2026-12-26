@@ -26,7 +26,7 @@ function outline.of(body)
 
   for n, p in ipairs(body) do
     local level = p.runs and outline.level(p.style)
-    local text = level and richtext.plain(p):gsub("%s+", " "):match("^ ?(.-) ?$")
+    local text = level and richtext.plain(p):gsub(richtext.NOTE, ""):gsub("%s+", " "):match("^ ?(.-) ?$")
 
     if level and text ~= "" then
       list[#list + 1] = { para = n, level = level, text = text }

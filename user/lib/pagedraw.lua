@@ -273,6 +273,7 @@ function Drawer:page(set, page, surface, scale, x, y, paper, marks)
   shift = page.shift_pt or 0
 
   for _, line in ipairs(page.lines) do draw_line(line) end
+  for _, line in ipairs(page.notes or {}) do draw_line(line) end
 
   shift = 0
 

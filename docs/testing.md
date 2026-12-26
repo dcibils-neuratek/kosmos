@@ -52817,3 +52817,31 @@ headings, for time.
 **The gate**: 55 of 56 suites passed in 331 s. `x86-motion`'s key arrived
 after Calculator's 152 ms opening, on a loaded Mac, as it has before; it
 passed alone.
+
+## 18.1325 Footnotes in Write (26 December 2026)
+
+On the host: `test_textedit.lua` has ten checks more (a footnote put in, typed
+beside, stepped over, copied without, deleted, split with its paragraph),
+`test_pageset.lua` nine (each note on its number's page, the text ending over
+them, every number after a new one changed, the caret and a press beside one,
+notes that run on, one in a cell), `test_docxread.lua` three and
+`test_textdoc.lua` four. `word.docx`'s footnote used to be left out and said
+so; its words are read now, and the check says that.
+
+**`x86-writenote`** is new: two footnotes put in from the dots, the second put
+in first, its words pressed at the foot and changed, undone, read in the PDF,
+deleted, and read back from Word's file. The control, `--beside`, presses above
+the words and fails.
+
+**A keystroke in a hundred pages** without footnotes, on this Mac: 1.77 ms
+before, 2.54 with the first way of it, 1.97 as it is. The first way walked
+every run at each key; whether a paragraph has notes is now kept.
+
+`x86-motion` opens Calculator again, up to four times, when the Mac was too
+busy to send its key within the 150 ms the window takes to open.
+
+Not covered: the file opened in Word itself; a keystroke in a long document
+full of footnotes, for time; a note with bold or a link in it, which Word can
+have and Write makes plain.
+
+**The gate**: all 57 suites it ran passed, in 340 s.

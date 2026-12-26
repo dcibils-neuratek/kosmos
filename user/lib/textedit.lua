@@ -176,7 +176,7 @@ function textedit.new(o)
   -- be made italic next.
   --
   function ed:edited(body, place, kind, keep, fields)
-    self:step(kind, kind == "type")
+    self:step(kind, kind == "type" or kind == "note_text")
     doc.body = body
 
     for k, v in pairs(fields or {}) do doc[k] = v end
@@ -353,6 +353,7 @@ function textedit.new(o)
   local counted = setmetatable({}, { __mode = "k" })
 
   local function count_text(text)
+    text = text:gsub(richtext.NOTE, "")
     local words = 0
     for _ in text:gmatch("%S+") do words = words + 1 end
     return words, utf8.len(text) or #text

@@ -1201,6 +1201,99 @@ do
   check(#none.pages[1].lines == 2, "an empty one has no line of its own")
 end
 
+-- 25. **Footnotes** (R4): numbered in order, each at the foot of the page its
+-- number is on, the text ending over them, and a caret passing one as one.
+do
+  local N = richtext.NOTE
+
+  local function noted(words, note)
+    return { style = "Body", runs = { { text = words }, { text = N, note = note }, { text = " end" } } }
+  end
+
+  local function numbers(page)
+    local out = {}
+    for _, l in ipairs(page.notes) do out[#out + 1] = l.number end
+    return table.concat(out, ",")
+  end
+
+  local function foot_of(page)
+    local last = 0
+    for _, l in ipairs(page.lines) do last = math.max(last, l.baseline_pt - l.ascent_pt + l.height_pt) end
+    return last
+  end
+
+  local body = {}
+  for i = 1, 60 do body[i] = i % 10 == 0 and noted("Line " .. i, "Note of " .. i) or para("Body", "Line " .. i) end
+
+  local doc = doc_of(body)
+  local cache = pageset.cache()
+  local set = pageset.set(doc, measure, cache)
+  local _, page_h = writedoc.page_mm(doc)
+  local bottom = PT(page_h) - PT(doc.margins_mm.bottom)
+  local seen, right, over = {}, true, false
+
+  for n, page in ipairs(set.pages) do
+    local here = {}
+    for _, l in ipairs(page.lines) do
+      for _, p in ipairs(l.pieces) do if p.note then here[#here + 1] = p.note end end
+    end
+    right = right and table.concat(here, ",") == numbers(page)
+    seen[#seen + 1] = numbers(page)
+
+    if page.notes[1] then
+      local first, last = page.notes[1], page.notes[#page.notes]
+      over = over or foot_of(page) > first.baseline_pt - first.ascent_pt + 0.01
+             or math.abs(last.baseline_pt - last.ascent_pt + last.height_pt - bottom) > 0.01
+    end
+  end
+
+  check(right and table.concat(seen, ","):find("1,2,3,4,5,6", 1, true), "the notes are not on their numbers' pages: "
+        .. table.concat(seen, " | "))
+  check(not over, "the text runs into the notes, or they do not stand on the margin")
+
+  -- One more before them all: every number after it changes, and the
+  -- paragraphs kept from the last set say so.
+  doc.body[1] = noted("Line 1", "New")
+  set = pageset.set(doc, measure, cache)
+  local tenth
+  for _, l in ipairs(set.pages[1].lines) do
+    for _, p in ipairs(l.pieces) do if l.para == 10 and p.note then tenth = p.text end end
+  end
+  check(tenth == "2", "a footnote before it leaves the tenth line's " .. tostring(tenth))
+
+  -- The caret before it, after it and past it, and a press at each side.
+  local at = #"Line 1" + 1
+  local line = pageset.locate(set, measure, { para = 1, at = at }).line
+  local before = pageset.locate(set, measure, { para = 1, at = at }).x_pt
+  local after = pageset.locate(set, measure, { para = 1, at = at + #N }).x_pt
+  check(after > before, "the caret does not pass a footnote")
+  check(pageset.place_on(set, measure, line, before + 0.1).at == at
+        and pageset.place_on(set, measure, line, after - 0.1).at == at + #N, "a press beside a footnote")
+  local _, last = pageset.line_ends(set, measure, { para = 1, at = 1 })
+  check(last.at == at + #N + #" end", "End after a footnote is at " .. last.at)
+
+  local pressed = set.pages[1].notes[1]
+  check(pageset.note_under(set, 1, PT(60), pressed.baseline_pt) == 1 and not pageset.note_under(set, 1, PT(60), 100),
+        "the note under a point")
+
+  -- Notes longer than a page run on to the next ones, and one in a cell.
+  local wordy = { text = N, note = ("word "):rep(800) }
+  local many = { style = "Body", runs = { { text = "Long" }, wordy, { text = "a" } } }
+  for i = 4, 9 do many.runs[i] = { text = N, note = wordy.note } end
+  local long = pageset.set(doc_of{ many, para("Body", "After") }, measure)
+  local lines, tall = 0, false
+  for _, page in ipairs(long.pages) do
+    lines = lines + #page.notes
+    local l = page.notes[#page.notes]
+    tall = tall or l and l.baseline_pt - l.ascent_pt + l.height_pt > bottom + 0.01
+  end
+  check(#long.pages > 2 and lines > 100 and not tall, ("a long note: %d pages, %d lines"):format(#long.pages, lines))
+
+  local cell = pageset.set(doc_of{ { style = "Body", table = { columns = 1, rows = { { noted("Cell", "In a cell") } } } } },
+                           measure)
+  check(numbers(cell.pages[1]) == "1", "a cell's note is not at the foot")
+end
+
 if fails > 0 then
   print(("pageset: %d of %d checks failed"):format(fails, checks + fails))
   os.exit(1)

@@ -530,6 +530,19 @@ it.
   pages are known. A press with Control on an entry goes to its heading, and
   so does one in the PDF and in a web page. In Word it is a `TOC` field,
   both ways. The panel has the levels and Delete.
+
+  *Footnotes were built the same day (0.12.425)*. A footnote is a run of one
+  character, U+FFFC, with its words as the run's `note`: undo, delete, cut and
+  a paragraph split in two need nothing of their own. Its number is its place
+  among the document's, worked out at each setting, and a paragraph or a cell
+  kept from the last one is set again when its first number changes. A line is
+  put on a page only with its notes' room at the foot; a note too long for
+  what is left runs on, on at most half of the next page. Its words are set in
+  the style named Footnote if the document has one, else in Body at 84%. They
+  are typed in the panel, and a press on them at the foot goes to that field.
+  They go to Word and come back; an endnote from Word is made a footnote, and
+  the opening says so. A note is one paragraph, in one look, 4000 bytes at
+  most.
 - **new - Footnotes**, numbered, set at the foot of their page above the
   footer, with the page's text shortened to make room. This is the one
   item in this document that changes how `pageset` fills a page, and it is

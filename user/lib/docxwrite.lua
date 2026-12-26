@@ -269,6 +269,10 @@ local function link_id(address)
   return link_ids.of[address]
 end
 
+-- The footnotes met so far, in the order the document is written: a
+-- footnote's `w:id` is its place among them.
+local footnotes = {}
+
 local function paragraph_xml(p, style, media, cell, shape_id)
   local own = {}
   for _, k in ipairs(richtext.PARA_KEYS) do
@@ -321,7 +325,15 @@ local function paragraph_xml(p, style, media, cell, shape_id)
 
     if opens then parts[#parts + 1] = ('<w:commentRangeStart w:id="%d"/>'):format(opens) end
 
-    local run = "<w:r>" .. rpr(r, only) .. run_text(r.text) .. "</w:r>"
+    local run
+
+    if raw.note then
+      footnotes[#footnotes + 1] = raw.note
+      run = ('<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="%d"/></w:r>')
+            :format(#footnotes)
+    else
+      run = "<w:r>" .. rpr(r, only) .. run_text(r.text) .. "</w:r>"
+    end
 
     parts[#parts + 1] = raw.link and ('<w:hyperlink r:id="%s" w:history="1">%s</w:hyperlink>')
                                      :format(link_id(raw.link), run) or run
@@ -617,6 +629,7 @@ end
 local function document_xml(doc, media, page_of)
   media = media or {}
   comment_edges = edges_of(doc)
+  footnotes = {}
   link_ids = { list = {}, of = {} }
 
   local by_name = writedoc.by_name(doc)
@@ -688,6 +701,23 @@ local function comments_xml(doc)
 
   out[#out + 1] = "</w:comments>"
 
+  return table.concat(out)
+end
+
+-- The footnotes' words, after the two rules Word asks every document for.
+local function footnotes_xml()
+  local out = { HEAD, "<w:footnotes ", W, ">",
+    '<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>',
+    '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p>'
+      .. "</w:footnote>" }
+
+  for n, words in ipairs(footnotes) do
+    out[#out + 1] = ('<w:footnote w:id="%d"><w:p><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr>'
+      .. '<w:footnoteRef/></w:r><w:r><w:rPr><w:sz w:val="18"/></w:rPr>%s</w:r></w:p></w:footnote>')
+      :format(n, run_text(" " .. words))
+  end
+
+  out[#out + 1] = "</w:footnotes>"
   return table.concat(out)
 end
 
@@ -771,6 +801,7 @@ function docxwrite.write(path, doc, info)
 
   local charts = charts_of(doc)
   local commented = next(edges_of(doc).ids) ~= nil
+  local noted = #richtext.notes(doc.body) > 0
   local CT = "application/vnd.openxmlformats-officedocument.wordprocessingml"
   local lines = margin_lines(doc)
   -- What each field last said. Never nothing, or a reader finds no words.
@@ -799,6 +830,10 @@ function docxwrite.write(path, doc, info)
 
   if commented then
     types[#types + 1] = '<Override PartName="/word/comments.xml" ContentType="' .. CT .. '.comments+xml"/>'
+  end
+
+  if noted then
+    types[#types + 1] = '<Override PartName="/word/footnotes.xml" ContentType="' .. CT .. '.footnotes+xml"/>'
   end
 
   types[#types + 1] = "</Types>"
@@ -836,6 +871,11 @@ function docxwrite.write(path, doc, info)
                               .. 'comments" Target="comments.xml"/>'
   end
 
+  if noted then
+    doc_rels[#doc_rels + 1] = '<Relationship Id="rIdFootnotes" Type="' .. REL
+                              .. 'footnotes" Target="footnotes.xml"/>'
+  end
+
   doc_rels[#doc_rels + 1] = "</Relationships>"
 
   local entries = {
@@ -867,6 +907,7 @@ function docxwrite.write(path, doc, info)
   end
 
   if commented then entries[#entries + 1] = { name = "word/comments.xml", text = comments_xml(doc) } end
+  if noted then entries[#entries + 1] = { name = "word/footnotes.xml", text = footnotes_xml() } end
 
   -- The zip when it is written, so the parts can be read on the Mac
   -- without the Compression Kit.

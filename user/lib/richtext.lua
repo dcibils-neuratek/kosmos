@@ -142,9 +142,24 @@ local function address(v)
   if v:lower():match("^https?://[^/]") or v:lower():match("^mailto:.+@") then return v end
 end
 
-richtext.MARK = { comment = number(1, 100000, true), link = address, char_style = name }
+--
+-- **A footnote** (`docs/write.md` R4) is a run of one character, `NOTE`, with
+-- the note's words as its `note`: it is deleted, moved and undone as the
+-- text it stands in is. Its number is its place among the document's.
+--
+richtext.NOTE = "\u{FFFC}"
 
-local MARK_KEYS = { "comment", "link", "char_style" }
+local NOTE_MOST = 4000
+
+local function note_words(v)
+  if type(v) ~= "string" or not utf8.len(v) then return nil end
+  v = v:gsub("[%c]+", " ")
+  return #v <= NOTE_MOST and v or v:sub(1, utf8.offset(v, 0, NOTE_MOST + 1) - 1)
+end
+
+richtext.MARK = { comment = number(1, 100000, true), link = address, char_style = name, note = note_words }
+
+local MARK_KEYS = { "comment", "link", "char_style", "note" }
 
 -- The marks that end where their words do: what is typed after a link is
 -- not part of it, and what is typed after an emphasised word still is.
@@ -301,8 +316,10 @@ local function text_of(v)
 end
 
 -- Whether two runs look the same: every character field equal, and every
--- mark.
+-- mark. Two footnotes are never one.
 local function alike(a, b)
+  if a.note or b.note then return false end
+
   for _, k in ipairs(CHAR_KEYS) do
     if a[k] ~= b[k] then return false end
   end
@@ -345,6 +362,10 @@ function richtext.run(t, style, by_name)
 
     if v ~= nil then out[k] = v end
   end
+
+  -- A footnote is its one character, which no other run has.
+  out.text = out.note and richtext.NOTE or text:gsub(richtext.NOTE, "")
+  if out.text == "" then return nil end
 
   -- A character style the document does not have is no style.
   local chars = by_name and by_name[richtext.BY_CHAR]
@@ -696,7 +717,10 @@ local function look_at(p, at)
   end
 
   local r = before or after
-  return r and fields_of(r) or {}
+  local fields = r and fields_of(r) or {}
+
+  fields.note = nil
+  return fields
 end
 
 -- A copy of a body, so an edit can replace paragraphs in it.
@@ -761,7 +785,7 @@ end
 -- from a clipboard is split there, and bytes below a space are dropped but
 -- a tab.
 local function clean(text)
-  return (text:gsub("\r\n?", "\n"):gsub("[%z\1-\8\11-\31\127]", ""))
+  return (text:gsub("\r\n?", "\n"):gsub("[%z\1-\8\11-\31\127]", ""):gsub(richtext.NOTE, ""))
 end
 
 --
@@ -977,7 +1001,7 @@ function richtext.text(body, a, b)
     ::next::
   end
 
-  return table.concat(parts, "\n")
+  return (table.concat(parts, "\n"):gsub(richtext.NOTE, ""))
 end
 
 --------------------------------------------------------------------------
@@ -1333,6 +1357,62 @@ local function each_text(body, visit)
 end
 
 richtext.each_text = each_text
+
+--
+-- **The footnotes of a body**, in order: `{ text, run, holder, a, b }`, the
+-- run and the paragraph or cell that has it, and the places before and after
+-- its character. A note's number is its place in the list.
+--
+function richtext.notes(body)
+  local out = {}
+
+  each_text(body, function(p, place)
+    local start = 1
+
+    for _, r in ipairs(p.runs or {}) do
+      if r.note then
+        out[#out + 1] = { text = r.note, run = r, holder = p, a = place(start), b = place(start + #r.text) }
+      end
+      start = start + #r.text
+    end
+  end)
+
+  return out
+end
+
+-- The footnote just before a place, or just after it, and its number.
+function richtext.note_at(body, place)
+  local after, number
+
+  for n, note in ipairs(richtext.notes(body)) do
+    if note.a.para == place.para and note.a.row == place.row and note.a.col == place.col then
+      if note.b.at == place.at then return note, n end
+      if note.a.at == place.at then after, number = note, n end
+    end
+  end
+
+  return after, number
+end
+
+-- A footnote with no words yet, put at a place: the new body, and the place
+-- after it.
+function richtext.insert_note(body, place)
+  if place.row then
+    return in_cell(body, place, nil, function(cell, at) return richtext.insert_note(cell, at) end)
+  end
+
+  local out = copy_body(body)
+  local p = body[place.para]
+  local fields = look_at(p, place.at)
+
+  fields.link, fields.comment = nil, nil
+  fields.text, fields.note = richtext.NOTE, ""
+
+  out[place.para] = with_runs(p, concat(slice(p, 1, place.at), { fields },
+                                        slice(p, place.at, #richtext.plain(p) + 1)))
+
+  return out, { para = place.para, at = place.at + #richtext.NOTE }
+end
 
 -- Each link in a paragraph's text: `{ link, from, to }`, `to` past its last
 -- byte. Runs that differ only in look are one link.

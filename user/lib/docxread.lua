@@ -42,6 +42,7 @@ local docxread = {}
 
 local ooxml = use("/Kosmos/Libraries/ooxml.lua")
 local writedoc = use("/Kosmos/Libraries/writedoc.lua")
+local richtext = use("/Kosmos/Libraries/richtext.lua")
 local headfoot = use("/Kosmos/Libraries/headfoot.lua")
 
 -- Word's fields a header may hold, by Write's names.
@@ -118,7 +119,7 @@ local NOTES = {
   { "unshown", "picture in a format Write cannot show left out", "pictures in formats Write cannot show left out" },
   { "shapes", "shape drawn as a rectangle", "shapes drawn as rectangles" },
   { "charts", "chart drawn as columns", "charts drawn as columns" },
-  { "notes", "footnote or endnote left out", "footnotes and endnotes left out" },
+  { "notes", "endnote made a footnote", "endnotes made footnotes" },
   { "equations", "equation shown as its text", "equations shown as their text" },
   { "sections", "section's page setup made the last one's", "sections' page setups made the last one's" },
   { "hidden", "stretch of hidden text left out", "stretches of hidden text left out" },
@@ -881,8 +882,17 @@ local function new_reader(ctx, part)
     if #R.fields > 0 then R.instr = true end
   end
 
-  function open.footnoteReference() count("notes") end
-  function open.endnoteReference() count("notes") end
+  -- A footnote, and an endnote as one.
+  local function note_met(words, ended)
+    if not (words and R.r and R.p) or R.margin or R.in_contents() then return end
+
+    flush_run()
+    if ended then count("notes") end
+    R.p.items[#R.p.items + 1] = { text = richtext.NOTE, props = {}, note = words, comment = R.r.comment }
+  end
+
+  function open.footnoteReference(a) note_met(ctx.footnotes[a["w:id"]]) end
+  function open.endnoteReference(a) note_met(ctx.endnotes[a["w:id"]], true) end
 
   -- Drawings: DrawingML's, and VML's older pictures and boxes.
   local function begin_drawing()
@@ -1338,7 +1348,7 @@ local function to_paragraph(ctx, q, in_header_row)
 
   for _, it in ipairs(q.items or {}) do
     local f = run_fields(ctx, it.props or {})
-    f.text, f.link, f.comment = it.text, it.link, it.comment
+    f.text, f.link, f.comment, f.note = it.text, it.link, it.comment, it.note
 
     -- A header row is bold by its rule (`richtext`): bold there says
     -- nothing of the run's own.
@@ -1520,15 +1530,17 @@ local function margin_words(blocks)
            right = table.concat(found.right, " ") }
 end
 
-local function read_comments(ctx, part)
+-- The words of a part of comments or notes: `put(id, lines)` for each `tag`
+-- in it, but for the rules Word keeps among its notes.
+local function read_words(ctx, part, tag, put)
   local bytes = part and ctx.pkg:part(part)
   if not bytes then return end
 
-  local id, lines, line, reading, n = nil, nil, nil, false, 0
+  local id, lines, line, reading = nil, nil, nil, false
 
   ooxml.parse(bytes, {
     open = function(name, a)
-      if name == "w:comment" then id, lines = a["w:id"], {}
+      if name == tag and not (a["w:type"] or "normal"):lower():find("separat") then id, lines = a["w:id"], {}
       elseif name == "w:p" and lines then line = {}
       elseif name == "w:t" and line then reading = true
       elseif name == "w:tab" and line then line[#line + 1] = "\t"
@@ -1541,10 +1553,8 @@ local function read_comments(ctx, part)
       elseif name == "w:p" and line then
         lines[#lines + 1] = table.concat(line)
         line = nil
-      elseif name == "w:comment" and id then
-        n = n + 1
-        ctx.comment_ids[id] = n
-        ctx.comments[#ctx.comments + 1] = { id = n, text = table.concat(lines, "\n") }
+      elseif name == tag and id then
+        put(id, lines)
         id, lines = nil, nil
       end
     end,
@@ -1569,7 +1579,7 @@ function docxread.read(pkg)
   end
 
   local ctx = { pkg = pkg, main = main, counts = {}, pictures = {}, picture_names = {},
-                comment_ids = {}, comments = {}, used = {}, chars = {} }
+                comment_ids = {}, comments = {}, footnotes = {}, endnotes = {}, used = {}, chars = {} }
 
   local function related(kind)
     local r = pkg:related(main, kind)
@@ -1582,7 +1592,17 @@ function docxread.read(pkg)
 
   local settings = read_settings(related("settings") and pkg:part(related("settings")))
 
-  read_comments(ctx, related("comments"))
+  read_words(ctx, related("comments"), "w:comment", function(id, lines)
+    local n = #ctx.comments + 1
+    ctx.comment_ids[id] = n
+    ctx.comments[n] = { id = n, text = table.concat(lines, "\n") }
+  end)
+
+  for _, kind in ipairs{ "footnote", "endnote" } do
+    read_words(ctx, related(kind .. "s"), "w:" .. kind, function(id, lines)
+      ctx[kind .. "s"][id] = table.concat(lines, " "):gsub("%s+", " "):match("^ ?(.-) ?$")
+    end)
+  end
 
   local blocks, sect, oops = read_story(ctx, main)
   if not blocks then return nil, oops end

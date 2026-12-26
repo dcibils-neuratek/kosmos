@@ -28,6 +28,7 @@
 --   ins:picture(s, x, w, y, picture, on)              on.width(mm)
 --   ins:chart(s, x, w, y, t, shown, on)               on.reshape, on.data, on.delete
 --   ins:shape(s, x, w, y, shape, on)                  on.shape(fields), on.delete
+--   ins:note(s, x, w, y, number, words, focused, on)  on.focus, on.delete
 --   ins:contents(s, x, w, y, contents, on)            on.levels(n), on.delete
 --   y = ins:box(s, x, w, y, box, on)                  on.reshape, on.delete
 --   y = ins:table(s, x, w, y, t, on)                  on.reshape, on.delete
@@ -269,6 +270,18 @@ function inspector.new(ui, pk, o)
     local del = { x = x0, y = y, text = "Delete comment" }
     pk.button(s, del)
     self:control("comment_delete", del, function() on.delete() end)
+
+    return y + 44
+  end
+
+  -- **At a footnote**: its words, and the note taken out.
+  function ins:note(s, x0, w0, y, number, words, focused, on)
+    y = typed_field(self, s, x0, w0, y, "Footnote " .. number, "note_text", words, "Type the note",
+                    focused, on)
+
+    local del = { x = x0, y = y, text = "Delete footnote" }
+    pk.button(s, del)
+    self:control("note_delete", del, function() on.delete() end)
 
     return y + 44
   end
