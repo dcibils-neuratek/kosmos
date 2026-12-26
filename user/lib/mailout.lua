@@ -67,7 +67,7 @@ end
 --
 -- The message at `path`, as `mailkit.build` writes it: `spec` its head and
 -- text - `from`, `to`, `cc` (each `{ address =, name = }`), `subject`,
--- `text`, `id`, `in_reply_to`, `references` - and `list` the files it
+-- `text`, `html` (the text styled, sent beside it), `id`, `in_reply_to`, `references` - and `list` the files it
 -- carries, each `{ path =, name = }`, read into regions and never into a
 -- Lua string. The date and zone are now's.
 --
@@ -94,7 +94,8 @@ function mailout.write(path, spec, list)
     carried = carried + size
   end
 
-  local room = #tostring(spec.text or "") * 3 + carried * 4 // 3 + carried // 38 + 16384
+  local words = #tostring(spec.text or "") + #tostring(spec.html or "")
+  local room = words * 3 + carried * 4 // 3 + carried // 38 + 16384
                + #(list or {}) * 1024
   local r = regions.make(room)
   local n, need, ok, why

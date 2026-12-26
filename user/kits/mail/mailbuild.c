@@ -416,8 +416,8 @@ static void base64_lines(struct out *o, const uint8_t *b, size_t len)
     }
 }
 
-/* The boundary between the parts, from the message's id: unique to it. */
-static void boundary(char *out, size_t room, const char *id)
+/* A boundary between parts: `prefix`, then a number made from the message's id. */
+static void boundary(char *out, size_t room, const char *prefix, const char *id)
 {
     uint32_t h = 2166136261u;
     static const char hex[] = "0123456789abcdef";
@@ -425,18 +425,57 @@ static void boundary(char *out, size_t room, const char *id)
 
     for (const char *p = id; *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
 
-    for (const char *p = "=_kosmos_"; *p && n + 1 < room; p++) out[n++] = *p;
+    for (const char *p = prefix; *p && n + 1 < room; p++) out[n++] = *p;
     for (int i = 7; i >= 0 && n + 1 < room; i--) out[n++] = hex[(h >> (i * 4)) & 15];
     out[n] = '\0';
+}
+
+/* The line that begins a part, or with `last` ends them all. */
+static void delimiter(struct out *o, const char *bound, int last)
+{
+    puts_(o, "--");
+    puts_(o, bound);
+    if (last) puts_(o, "--");
+    crlf(o);
+}
+
+/* The Content-Type of parts that `bound` separates, and the first delimiter. */
+static void multipart(struct out *o, const char *kind, const char *bound)
+{
+    puts_(o, "Content-Type: multipart/");
+    puts_(o, kind);
+    puts_(o, "; boundary=\"");
+    puts_(o, bound);
+    puts_(o, "\"");
+    crlf(o);
+    crlf(o);
+    delimiter(o, bound, 0);
+}
+
+/* One part of text: its headers and its lines. */
+static void text_part(struct out *o, const char *type, const uint8_t *b, size_t len, int qp)
+{
+    puts_(o, "Content-Type: ");
+    puts_(o, type);
+    puts_(o, "; charset=utf-8");
+    crlf(o);
+    puts_(o, qp ? "Content-Transfer-Encoding: quoted-printable" : "Content-Transfer-Encoding: 7bit");
+    crlf(o);
+    crlf(o);
+    body_lines(o, b, len, qp ? qp_line : plain_line);
 }
 
 size_t mail_build(const struct mail_draft *d, uint8_t *out, size_t room)
 {
     struct out o = { out, room, 0, 0 };
-    int qp = d->natt > 0 || !seven_bit(d->text, d->text_len);
-    char bound[40];
+    int styled = d->html_len > 0;
+    /* Quoted-printable writes every "=" as "=3D", so no line can be a boundary. */
+    int qp = d->natt > 0 || styled || !seven_bit(d->text, d->text_len);
+    const char *id = d->message_id ? d->message_id : "";
+    char bound[40], either[40];
 
-    boundary(bound, sizeof bound, d->message_id ? d->message_id : "");
+    boundary(bound, sizeof bound, "=_kosmos_", id);
+    boundary(either, sizeof either, "=_kosmos_text_", id);
 
     date_field(&o, d->date, d->zone);
 
@@ -482,32 +521,23 @@ size_t mail_build(const struct mail_draft *d, uint8_t *out, size_t room)
     puts_(&o, "MIME-Version: 1.0");
     crlf(&o);
 
-    if (d->natt > 0) {
-        puts_(&o, "Content-Type: multipart/mixed; boundary=\"");
-        puts_(&o, bound);
-        puts_(&o, "\"");
-        crlf(&o);
-        crlf(&o);
-        puts_(&o, "--");
-        puts_(&o, bound);
-        crlf(&o);
+    if (d->natt > 0) multipart(&o, "mixed", bound);
+
+    /* The same words twice, the plainest first (RFC 2046, 5.1.4). */
+    if (styled) multipart(&o, "alternative", either);
+    text_part(&o, "text/plain", d->text, d->text_len, qp);
+
+    if (styled) {
+        delimiter(&o, either, 0);
+        text_part(&o, "text/html", d->html, d->html_len, qp);
+        delimiter(&o, either, 1);
     }
-
-    puts_(&o, "Content-Type: text/plain; charset=utf-8");
-    crlf(&o);
-    puts_(&o, qp ? "Content-Transfer-Encoding: quoted-printable" : "Content-Transfer-Encoding: 7bit");
-    crlf(&o);
-    crlf(&o);
-
-    body_lines(&o, d->text, d->text_len, qp ? qp_line : plain_line);
 
     for (size_t i = 0; i < d->natt; i++) {
         const struct mail_attachment *a = &d->att[i];
         const char *name = a->name && a->name[0] ? a->name : "attachment";
 
-        puts_(&o, "--");
-        puts_(&o, bound);
-        crlf(&o);
+        delimiter(&o, bound, 0);
         puts_(&o, "Content-Type: ");
         puts_(&o, a->type && a->type[0] ? a->type : "application/octet-stream");
         name_param(&o, "name", name);
@@ -521,12 +551,7 @@ size_t mail_build(const struct mail_draft *d, uint8_t *out, size_t room)
         base64_lines(&o, a->bytes, a->len);
     }
 
-    if (d->natt > 0) {
-        puts_(&o, "--");
-        puts_(&o, bound);
-        puts_(&o, "--");
-        crlf(&o);
-    }
+    if (d->natt > 0) delimiter(&o, bound, 1);
 
     return o.n;
 }

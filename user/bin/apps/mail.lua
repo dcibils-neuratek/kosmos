@@ -70,6 +70,7 @@ markup = use("/Kosmos/Libraries/markup.lua")
 regions = use("/Kosmos/Libraries/regions.lua")
 clock = use("/Kosmos/Libraries/clock.lua")
 richtext = use("/Kosmos/Libraries/richtext.lua")
+mailtext = use("/Kosmos/Libraries/mailtext.lua")
 writedoc = use("/Kosmos/Libraries/writedoc.lua")
 pageset = use("/Kosmos/Libraries/pageset.lua")
 pagedraw = use("/Kosmos/Libraries/pagedraw.lua")
@@ -221,7 +222,6 @@ sidebar = true
 PAPER = 0xfff7f7f5
 INK = "#22252b"
 QUOTE_INK = "#5b6677"
-LINK = "#2a55c9"
 
 -- Points to pixels: 96 to the inch on a screen, 72 points to it.
 SCALE = 4 / 3

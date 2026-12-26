@@ -791,7 +791,7 @@ built.** Each of these is something Diego asked for that evening:
   Contrast, in `termschemes.lua` so the IDE's console can use them.
 - **A check that depends on the moment** (26 December 2026): `x86-updating`'s
   banner held under Do Not Disturb failed once in a full gate and passed alone
-  (18.1319). It should wait for what it needs. `x86-motion`'s key, late three
+  (18.1319), and again on 0.12.430. It waits for the line now. `x86-motion`'s key, late three
   times on a busy Mac, is tried again since 0.12.425.
 - **File types: every extension's application chosen in Preferences**:
   "i need to be able to select each extension with what program to be

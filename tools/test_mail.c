@@ -428,8 +428,36 @@ int main(void)
             body2 = tp > 0 ? content((size_t)tp, &k2) : "";
             check(tp > 0 && strstr(body2, "--=_kosmos_ is not a boundary here") != NULL,
                   "the text with a boundary-like line did not come back");
-            d.att = NULL;
-            d.natt = 0;
+
+            /* Styled as well: the text twice in a part of its own, plain
+             * first, and the files after it. */
+            {
+                const char *h = "<p>Here <b>they</b> are.</p>\n<p>S\xc3\xa1" "bado = Saturday</p>\n";
+                long hp;
+
+                d.html = (const uint8_t *)h;
+                d.html_len = strlen(h);
+                n = mail_build(&d, out, sizeof out);
+                check(n < sizeof out && mime_parse(&msg, out, n) == 0, "a styled message with files did not parse back");
+                snprintf(said, sizeof said, "a styled message with two files parsed as %zu parts", msg.nparts);
+                check(msg.nparts == 6 && msg.part[0].multipart && msg.part[1].multipart, said);
+                hp = find("text/html");
+                tp = find("text/plain");
+                check(tp > 0 && hp == tp + 1, "the plain text did not come just before the HTML");
+                body2 = hp > 0 ? content((size_t)hp, &k2) : "";
+                check(hp > 0 && strstr(body2, "<b>they</b>") && strstr(body2, "S\xc3\xa1" "bado = Saturday"),
+                      "the HTML did not read back as written");
+                check(find("image/jpeg") > hp, "the files did not come after the text");
+
+                d.att = NULL;
+                d.natt = 0;
+                n = mail_build(&d, out, sizeof out);
+                check(mime_parse(&msg, out, n) == 0 && msg.nparts == 3
+                      && strcmp(msg.part[0].type, "multipart/alternative") == 0,
+                      "a styled message with no files is not multipart/alternative");
+                d.html = NULL;
+                d.html_len = 0;
+            }
         }
 
         {

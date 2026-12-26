@@ -99,6 +99,7 @@ struct mail_draft {
     const struct mime_address *cc;  size_t ncc;
     const char *subject;
     const uint8_t *text;  size_t text_len;      /* lines ended by LF or CRLF */
+    const uint8_t *html;  size_t html_len;      /* the text styled, sent beside it; none is 0 */
     int64_t date;                               /* seconds since 1970, UTC */
     int zone;                                   /* minutes east of UTC */
     const char *message_id;                     /* without its < > */

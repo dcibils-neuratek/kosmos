@@ -335,7 +335,9 @@ def main():
             time.sleep(0.2)
         check(ring is not None and "deskbar: the update at login under way" in guest.seen[mark:],
               "no ring in the strip under Do Not Disturb: %r" % guest.seen[mark:][-1200:])
-        check(re.search(r"notifications: \d+ held, Do Not Disturb", guest.seen[mark:]) is not None
+        # The notifications' own process says it, a moment after the strip.
+        held = maybe(" held, Do Not Disturb", "the banner held", mark, 20)
+        check(held is not None
               and re.search(r"notifications: banner \d+, Updating", guest.seen[mark:]) is None,
               "the progress banner was not held under Do Not Disturb: %r" % guest.seen[mark:][-1200:])
         time.sleep(1.0)

@@ -7254,6 +7254,7 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	$(HOSTDIR)/lua tools/test_mailthreads.lua
 	$(HOSTDIR)/lua tools/test_oauth.lua
 	$(HOSTDIR)/lua tools/test_mailsigs.lua
+	$(HOSTDIR)/lua tools/test_mailtext.lua
 	$(HOSTDIR)/lua tools/test_mailnames.lua
 	$(HOSTDIR)/lua tools/test_weather.lua
 	$(HOSTDIR)/lua tools/test_signalpath.lua

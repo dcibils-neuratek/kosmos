@@ -26,80 +26,12 @@ return function(_ENV)
   measure = faces.measure(catalogue, gfx.typeface)
   drawer = pagedraw.new(measure)
 
-  STYLES = {
-    { name = "Body", face = "IBM Plex Sans", weight = "Regular", size_pt = 11,
-      colour = INK, spacing_lines = 1.25, after_pt = 8, next = "Body" },
-    { name = "Quote", face = "IBM Plex Sans", weight = "Regular", size_pt = 11,
-      colour = QUOTE_INK, spacing_lines = 1.2, after_pt = 8, indent_left_mm = 4,
-      next = "Body" },
-  }
-
-  styles, by_name = richtext.styles(STYLES, writedoc.STYLES)
+  styles, by_name = mailtext.styles(INK, QUOTE_INK)
 
   message = nil             -- the one on the right, read
   scroll = 0                -- how far down its page
   band = nil                -- the page's visible part, drawn
   band_for = nil            -- what `band` was drawn for
-
-  --
-  -- Text's lines as paragraphs: a blank line ends one, lines inside one keep
-  -- their breaks, and `>` lines are quotes. Addresses on the web are runs in
-  -- the link colour, and kept, so a press on one opens it.
-  --
-  URL = "https?://[%w%-%._~:/%?#%[%]@!%$&'%(%)%*%+,;=%%]+"
-
-  function paragraphs(text)
-    local out, links = {}, {}
-    local lines, kind = {}, nil
-
-    local function flush()
-      if #lines == 0 then return end
-
-      local body = table.concat(lines, "\n")
-      local runs, at, found = {}, 1, {}
-
-      while true do
-        local s, e = body:find(URL, at)
-
-        if not s then break end
-
-        -- A sentence's full stop or a bracket around an address is not in it.
-        while e > s and body:sub(e, e):match("[%.,;:%)%]]") do e = e - 1 end
-
-        if s > at then runs[#runs + 1] = { text = body:sub(at, s - 1) } end
-
-        runs[#runs + 1] = { text = body:sub(s, e), colour = LINK, underline = true }
-        found[#found + 1] = { from = s, to = e, url = body:sub(s, e) }
-        at = e + 1
-      end
-
-      if at <= #body then runs[#runs + 1] = { text = body:sub(at) } end
-
-      out[#out + 1] = richtext.paragraph({ style = kind, runs = runs }, by_name, "Body")
-      links[#out] = found
-      lines, kind = {}, nil
-    end
-
-    for line in (text .. "\n"):gmatch("(.-)\r?\n") do
-      local quoted = line:match("^%s*>")
-      local this = quoted and "Quote" or "Body"
-
-      if line:match("^%s*$") then
-        flush()
-      else
-        if kind and kind ~= this then flush() end
-
-        kind = this
-        lines[#lines + 1] = quoted and line:gsub("^%s*>%s?", "") or line
-      end
-    end
-
-    flush()
-
-    if #out == 0 then out[1] = richtext.paragraph({ style = "Body", runs = {} }, by_name, "Body") end
-
-    return out, links
-  end
 
   -- HTML as text, until HTML is drawn (M5): `markup.text`.
   html_text = markup.text
@@ -208,7 +140,7 @@ return function(_ENV)
       as_html = html_source ~= nil and not webkit,
     }
 
-    out.body, out.links = paragraphs(text)
+    out.body = mailtext.paragraphs(text, by_name)
 
     regions.free(r)
 
@@ -266,6 +198,19 @@ return function(_ENV)
     end
 
     return false
+  end
+
+  -- The words given, with a dot between them. One that is nil, false or empty
+  -- is left out: a message to nobody has no "to".
+  function dotted(...)
+    local out = {}
+
+    for i = 1, select("#", ...) do
+      local words = select(i, ...)
+      if words and words ~= "" then out[#out + 1] = words end
+    end
+
+    return table.concat(out, " \u{00b7} ")
   end
 
   -- "you and Ana Kowalski", "Field Notes Weekly", from a list of addresses.
@@ -951,7 +896,7 @@ return function(_ENV)
       end
 
       local to_words = said_list(message.to_list or {})
-      local line = table.concat({ message.from, to_words ~= "" and ("to " .. to_words) or nil, when }, " \u{00b7} ")
+      local line = dotted(message.from, to_words ~= "" and "to " .. to_words, when)
       local tx = x + 20 + 28 + 12
 
       s:text(tx, y + 13, ui.fitted(message.subject, right - tx, "title"), theme.text, nil, "title")
@@ -1065,7 +1010,7 @@ return function(_ENV)
       s:text(kx + 22 + 28 + 10, cy - gfx.height("title"), ui.fitted(message.from, kw - 90, "title"),
              0xff22252b, nil, "title")
       s:text(kx + 22 + 28 + 10, cy + 1,
-             ui.fitted(table.concat({ to_words ~= "" and ("to " .. to_words) or nil, when }, " \u{00b7} "),
+             ui.fitted(dotted(to_words ~= "" and "to " .. to_words, when),
                        kw - 90, "ui"), 0xff6b7280, nil, "ui")
     end
 
@@ -1246,9 +1191,8 @@ return { ok = code >= 200 and code < 300, why = "the server answered " .. code }
     local head = {
       richtext.paragraph({ style = "Title", runs = { { text = m.subject ~= "" and m.subject or "(no subject)" } } },
                          by_name, "Body"),
-      richtext.paragraph({ style = "Body", runs = { { text = table.concat({ m.from,
-        m.to ~= "" and ("to " .. m.to) or nil,
-        m.date and clock.relative(m.date, (clock.now() or {}).epoch or m.date) or nil }, " \u{00b7} ") } } },
+      richtext.paragraph({ style = "Body", runs = { { text = dotted(m.from, m.to ~= "" and "to " .. m.to,
+        m.date and clock.relative(m.date, (clock.now() or {}).epoch or m.date)) } } },
                          by_name, "Body"),
     }
     local body = {}
@@ -1404,9 +1348,9 @@ return { ok = code >= 200 and code < 300, why = "the server answered " .. code }
       local place = pageset.hit(message.set, measure, 1, (x - paper_at.x) / SCALE,
                                 (y - paper_at.y + scroll) / SCALE)
 
-      for _, l in ipairs(place and message.links[place.para] or {}) do
-        if place.at >= l.from and place.at <= l.to + 1 then return l.url end
-      end
+      local link = place and richtext.link_at(message.body, place)
+
+      return link and link.link
     end
 
     return nil

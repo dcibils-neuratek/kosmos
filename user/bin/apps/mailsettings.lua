@@ -557,6 +557,13 @@ local function page_composing()
           end
         end } },
   } }, { name = "Writing", rows = {
+    { label = "New messages", note = "each message can be changed as it is written",
+      control = ui.dropdown{ w = 130, choices = { "Plain Text", "Styled" },
+        value = mail.styled and "Styled" or "Plain Text", name = "New messages",
+        on_change = function(_, value)
+          mail:set("styled", value == "Styled")
+          print("mailsettings: new messages " .. value)
+        end } },
     { label = "Check spelling", note = "in English and Spanish",
       control = ui.switch{ on = mail.check_spelling ~= false, name = "Check spelling",
         on_change = function(_, on)

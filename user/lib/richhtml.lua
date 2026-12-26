@@ -273,6 +273,18 @@ function richhtml.page(doc, opts)
   }, left
 end
 
+-- The body as a mail message's HTML: in the reader's own fonts and colours,
+-- so it is its structure and what was chosen by hand.
+function richhtml.message(body, opts)
+  return table.concat{
+    '<!doctype html>\n<html>\n<head>\n<meta charset="utf-8">\n<style>',
+    "p,li,blockquote{white-space:pre-wrap}</style>\n</head>\n<body>\n",
+    (richhtml.html(body, opts):gsub(' class="[^"]*"', "")
+       :gsub("<blockquote>", '<blockquote style="margin:0 0 1em 0;padding-left:1em;border-left:2px solid #c5ccd6">')),
+    "</body>\n</html>\n",
+  }
+end
+
 --------------------------------------------------------------------------
 -- Markdown.
 --------------------------------------------------------------------------

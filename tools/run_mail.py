@@ -4081,7 +4081,7 @@ def part14(image):
         w.session.put(('fs.send("/Running/New Message/controls/field/Message", { type = "write", value = "" })\n'
                        ).encode(), "/Temporary/clear.lua")
         w.session.run("/Temporary/clear.lua")
-        w.click(300, 236, ox=cx, oy=cy)
+        w.click(300, 280, ox=cx, oy=cy)
         mark = len(guest.seen)
         w.typed("wensday")
         time.sleep(2)
@@ -4104,7 +4104,7 @@ def part14(image):
         mark = len(guest.seen)
         w.click(*[v + 13 for v in w.at("compose", w.places)])
         nid, nx, ny, _ = w.composer("New Message", mark)
-        w.click(300, 236, ox=nx, oy=ny)
+        w.click(300, 280, ox=nx, oy=ny)
         w.typed("wensday came ")
         time.sleep(2)
         guest._read_available()
@@ -4139,6 +4139,199 @@ def part14(image):
     return 0
 
 
+def part15(image):
+    """A styled message: Styled chosen, bold typed by its key, a word made a
+    link, a list and a quote from the tools, sent and read at the server as
+    plain text with HTML beside it; Plain Text and back with the styles kept, a
+    draft closed and opened again styled, and Styled as Mail Settings' choice.
+    MAIL_SHOT=prefix keeps pictures."""
+    import email
+    import re
+    import time
+
+    fails, error, w = [], None, None
+
+    def check(ok, words):
+        if not ok:
+            fails.append(words)
+
+    def shot(name):
+        if os.environ.get("MAIL_SHOT"):
+            time.sleep(0.8)
+            w.R.write_png("%s-%s.png" % (os.environ["MAIL_SHOT"], name), w.guest.screendump())
+
+    try:
+        w = mail_window(image, [], 3, {})
+        guest = w.guest
+
+        def control(window, verb, path, value=None):
+            w.session.put(('local r, why\nfor _ = 1, 40 do\n'
+                           '  local ok, a, b = pcall(fs.send, "/Running/%s/controls/%s", { type = "%s", value = %s })\n'
+                           '  if ok and a then r = a break end\n  why = ok and b or a\n  sys.sleep(50)\nend\n'
+                           'print("DID<" .. tostring(r and (r.value or "ok") or why) .. ">")\n'
+                           % (window, path, verb, lua_string(value) if value is not None else "nil")).encode(),
+                          "/Temporary/did.lua")
+            out = w.session.run("/Temporary/did.lua").decode(errors="replace").replace("\r", "")
+            m = re.search(r"DID<(.*)>", out, re.S)
+            return m[1] if m else out
+
+        def places(cid, mark):
+            line = guest.wait_for_line("mail: composer %s places " % cid, "its places", mark)
+            return {m[0]: (int(m[1]), int(m[2])) for m in re.findall(r"(\w+) (\d+),(\d+)", line)}
+
+        def new(mark):
+            w.click(*[v + 13 for v in w.at("compose", w.places)])
+            cid, cx, cy, _ = w.composer("New Message", mark)
+            return cid, cx, cy, places(cid, mark)
+
+        mark = len(guest.seen)
+        cid, cx, cy, at = new(mark)
+        shot("plain")
+
+        # ---- Styled, by the pointer; the tools come in under it -----------------------------
+        mark = len(guest.seen)
+        w.click(*at["styled"], ox=cx, oy=cy)
+        guest.wait_for_line("mail: composer %s is styled" % cid, "Styled", mark)
+        at = places(cid, mark)
+        check(at["tools"][1] > at["styled"][1], "no tools under Styled: %r" % at)
+
+        def tool(n, said):
+            mark = len(guest.seen)
+            w.click(at["tools"][0] + 30 * n, at["tools"][1], ox=cx, oy=cy)
+            guest.wait_for_line("mail: composer %s %s" % (cid, said), "the tool " + said, mark)
+
+        w.typed("Meet at ")
+        w.key("ctrl-b")
+        w.typed("nine")
+        w.key("ctrl-b")
+        w.typed(" on the bridge")
+
+        # The word the caret is in, a link.
+        w.key("ctrl-k")
+        guest.wait_for_line("mail: composer %s link asked" % cid, "the link sheet", mark)
+        w.typed("nonsense")
+        w.key("ret")
+        shot("link-refused")
+        for _ in range(8):
+            guest.sendkey("backspace")
+        w.typed("example.org/bridge")
+        shot("link")
+        w.key("ret")
+        guest.wait_for_line("mail: composer %s link to https://example.org/bridge" % cid, "the link", mark)
+
+        w.key("end")
+        w.key("ret")
+        tool(3, "list on")
+        w.typed("map")
+        w.key("ret")
+        w.typed("boots")
+        w.key("ret")
+        tool(3, "list off")
+        tool(5, "quote on")
+        w.typed("See you there")
+        shot("styled")
+
+        text = control("New Message", "read", "field/Message")
+        want = "Meet at nine on the bridge\n\n- map\n- boots\n\n> See you there\n"
+        check(text == want, "as plain text it is %r" % text)
+
+        # ---- Plain and back: the styles are still there -------------------------------------
+        mark = len(guest.seen)
+        w.click(*at["plain"], ox=cx, oy=cy)
+        guest.wait_for_line("mail: composer %s is plain" % cid, "Plain Text", mark)
+        time.sleep(0.5)
+        shot("made-plain")
+        check(control("New Message", "read", "field/Message") == want, "made plain it lost words")
+        w.click(*at["styled"], ox=cx, oy=cy)
+        guest.wait_for_line("mail: composer %s is styled" % cid, "Styled again", mark)
+
+        # ---- Sent: the text, and the HTML beside it -----------------------------------------
+        control("New Message", "write", "field/To", "bob@example.org")
+        control("New Message", "write", "field/Subject", "Saturday")
+        check(control("New Message", "press", "button/Send") == "ok", "Send refused")
+        deadline = time.time() + 30
+        while not w.peer.sent and time.time() < deadline:
+            time.sleep(0.3)
+        check(len(w.peer.sent) == 1, "%d messages at the server" % len(w.peer.sent))
+
+        if w.peer.sent:
+            m = email.message_from_string(w.peer.sent[0]["data"])
+            check(m.get_content_type() == "multipart/alternative", "it was sent as " + m.get_content_type())
+            parts = [(p.get_content_type(), p.get_payload(decode=True).decode()) for p in m.walk()
+                     if not p.is_multipart()]
+            check([t for t, _ in parts] == ["text/plain", "text/html"], "its parts are %r" % [t for t, _ in parts])
+            plain, html = parts[0][1].replace("\r", ""), parts[-1][1].replace("\r", "")
+            check(plain.strip() == want.strip(), "its plain text is %r" % plain)
+            for piece in ('<span style="font-weight:700">nine</span>',
+                          '<a href="https://example.org/bridge">bridge</a>',
+                          "<ul>\n<li", ">map</li>", ">boots</li>\n</ul>", ">See you there</blockquote>"):
+                check(piece in html, "the HTML has no %s: %r" % (piece, html))
+
+        # ---- Styled for every new message; a draft kept and opened again as it was ----------
+        time.sleep(1)
+        w.session.run("open mailsettings composing")
+        control("Mail Settings", "write", "dropdown/New messages", "Styled")
+        guest.wait_for_line("mailsettings: new messages Styled", "Mail Settings' choice", mark)
+        shot("settings")
+        # Out of the way of Mail's list, by its red light.
+        sx, sy = (int(v) for v in re.findall(r"wm: window Mail Settings at (\d+),(\d+)", guest.seen)[-1])
+        w.click(738, 22, ox=sx, oy=sy)
+        mark = len(guest.seen)
+        w.click(*[v + 13 for v in w.at("compose", w.places)])
+        cid, cx, cy, _ = w.composer("New Message", mark)
+        at = places(cid, mark)
+        check(at["tools"] != (0, 0), "a new message is not styled")
+        control("New Message", "write", "field/Message", "A wensday walk, then lunch")
+        guest.wait_for_line("mail: composer %s misspells wensday" % cid, "a wave in styled text", mark)
+        control("New Message", "press", "button/Bold")
+        guest.wait_for_line("mail: composer %s bold on" % cid, "Bold by its name", mark)
+        w.typed("Big ")
+        time.sleep(3)
+        shot("draft")
+
+        # Closed, and opened again from Drafts.
+        mark = len(guest.seen)
+        w.click(658, 22, ox=cx, oy=cy)
+        guest.wait_for_line("mail: composer %s closed, kept as a draft" % cid, "the draft closed", mark)
+        guest.wait_for("maild: lena@example.com: draft %s kept in Drafts: done" % cid, "the draft on the server")
+        deadline = time.time() + 20
+        while ".eml" not in w.session.run("ls /Home/Mail/lena@example.com/Drafts").decode(errors="replace") \
+                and time.time() < deadline:
+            time.sleep(0.5)
+        side = re.findall(r"mail: side ([^\n]*drafts[^\n]*)", guest.seen)[-1]
+        w.click(*w.at("drafts", side))
+        time.sleep(1.5)
+        mark = len(guest.seen)
+        w.click(w.lx + 100, w.ly + w.rh // 2)
+        guest.wait_for_line("mail: composer %s open" % cid, "the draft opened again", mark)
+        time.sleep(1.5)
+        shot("reopened")
+        check(control("New Message", "press", "button/Bulleted List") == "ok", "the draft opened again is not styled")
+        check(control("New Message", "read", "field/Message") == "- Big A wensday walk, then lunch\n",
+              "the draft opened again is not as it was left")
+    except Exception as e:                  # noqa: BLE001 - said below
+        error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
+        if w:
+            shot("stopped")
+
+    seen = window_closed(w, "part15.log")
+
+    if error:
+        fails.append("the machine stopped: " + error + " ... " + seen[-800:])
+    if " died: " in seen or "stopped on an error" in seen:
+        fails.append("something died: " + "".join(re.findall(r"[^\n]*(?: died: |stopped on an error)[^\n]*", seen))[:400])
+
+    if fails:
+        print("FAIL: %d checks on styled mail:" % len(fails))
+        for f in fails:
+            print("  " + f)
+        return 1
+
+    print("PASS: a styled message - bold, a link, a list and a quote, sent as plain text with HTML beside it, made "
+          "plain and styled again with nothing lost, spelling, the draft kept, and the choice in Mail Settings.")
+    return 0
+
+
 ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
                  "To: lena@example.com\r\n"
                  "Subject: After an hour\r\n"
@@ -4150,5 +4343,5 @@ ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
 if __name__ == "__main__":
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "1"
-    sys.exit(part14(image) if part == "14" else part13(image) if part == "13" else part12(image) if part == "12" else part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
+    sys.exit(part15(image) if part == "15" else part14(image) if part == "14" else part13(image) if part == "13" else part12(image) if part == "12" else part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
              else part2(image) if part == "2" else part1(image))

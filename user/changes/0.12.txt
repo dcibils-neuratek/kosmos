@@ -1,3 +1,7 @@
+0.12.430  26 December 2026
+Mail: styled messages
+    Choose Styled over a message to write in bold, italic and underline, with lists, links and quotes. It is sent as plain text too, for whoever reads that. Mail Settings, Composing, says which way new messages start. A message with no one in To no longer stops Mail.
+
 0.12.429  26 December 2026
 Text Editor: spelling, links and Control-I
     Misspelled words in Markdown and text files are marked, with corrections on the right button. Control and a click opens a link. Control-I is italic here and in Write.

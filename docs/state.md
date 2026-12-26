@@ -55,6 +55,7 @@ Mail is being finished (`mockup-audit.md`): folders made, renamed and
 moved to the Trash are 0.12.427 (18.1327), and spelling in the composer
 0.12.428 (18.1328). The Text Editor has spelling, links opened with Control
 and a click, and Control-I (0.12.429, 18.1329). The PDF Viewer does not follow links yet.
+Mail writes styled messages (0.12.430, 18.1330); contacts are next.
 
 **24 December: the launcher finds places inside applications** (0.12.393,
 `search.md` Q8, `testing.md` 18.1291) - pages, single settings and

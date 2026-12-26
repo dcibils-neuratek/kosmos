@@ -45,6 +45,10 @@ local markup = use("/Kosmos/Libraries/markup.lua")
 local regions = use("/Kosmos/Libraries/regions.lua")
 local clock = use("/Kosmos/Libraries/clock.lua")
 local docview = use("/Kosmos/Libraries/docview.lua")
+local richview = use("/Kosmos/Libraries/richview.lua")
+local richtext = use("/Kosmos/Libraries/richtext.lua")
+local richhtml = use("/Kosmos/Libraries/richhtml.lua")
+local mailtext = use("/Kosmos/Libraries/mailtext.lua")
 local addresses = use("/Kosmos/Libraries/addresses.lua")
 local panel = use("/Kosmos/Libraries/panel.lua")
 local mailkit = use("/Kosmos/Kits/mail")
@@ -75,6 +79,13 @@ local QUIET_SECONDS = 2
 local FILES_MOST = 25 * 1024 * 1024
 local FILE_H = 34
 local ATTACH_FROM = "/Home/Documents"
+
+-- Styled's tools, as the drawing has them: what each does, its icon, and its
+-- name for a script.
+local TOOLS = { { "bold", "bold", "Bold" }, { "italic", "italic", "Italic" },
+                { "underline", "underline", "Underline" }, { "list", "bullets", "Bulleted List" },
+                { "link", "link", "Link" }, { "quote", "quote", "Quote" } }
+local MODES_W, TOOLS_H = 176, 36
 
 local ARROW_W = 24               -- Send's arrow, the right end of the button
 local FIELDS = { "to", "cc", "bcc", "subject" }
@@ -136,6 +147,13 @@ local function plain_list(list)
   return out
 end
 
+-- The styles a message is written in, in the look's own colours.
+local function look_styles()
+  local function hex(c) return ("#%06x"):format(c & 0xffffff) end
+
+  return mailtext.styles(hex(theme.text), hex(theme.text_dim))
+end
+
 --
 -- `spec` = { account = { address, name }, to, cc, bcc (lists of addresses
 -- or text), subject, body, in_reply_to, references, title, id, replaces =
@@ -157,6 +175,7 @@ function compose.open(spec)
              subject = { text = spec.subject or "" } },
     in_reply_to = spec.in_reply_to, references = spec.references, replaces = spec.replaces,
     reopened = spec.reopened,
+    styled = spec.styled,
     focus = #plain_list(spec.to) == 0 and "to" or "body",
     W = W, H = H, decode = keys.decoder(), dirty = true, changed = false,
     choice = 1, suggestions = {}, said = nil, files = {},
@@ -170,6 +189,8 @@ function compose.open(spec)
   -- opened again has the one it was left with, and keeps it as written.
   --
   local body = spec.body or ""
+
+  if c.styled == nil then c.styled = not spec.reopened and not spec.replaces and prefs.read("mail").styled == true end
 
   c.signatures = sigs.read(c.account and c.account.address)
 
@@ -196,13 +217,10 @@ function compose.open(spec)
   c.win.takes_edits = { copy = true, cut = true, paste = true, selectall = true }
 
   c.speller = prefs.read("mail").check_spelling ~= false and spelling.either() or nil
-
-  c.page = docview.new(ui, { speller = c.speller,
-                             spell_skip = function(n, lines) return c:not_mine(n, lines) end,
-                             x = 0, y = 0, w = W, h = H, text = body, wrap = true,
-                             takes_tab = false,   -- Tab moves between the fields, as it did
-                             column = 400, ground = theme.window,
-                             on_change = function() c:edited() end })
+  c.modes = { items = { { text = "Plain Text" }, { text = "Styled" } }, w = MODES_W }
+  c.tools = {}
+  for i, t in ipairs(TOOLS) do c.tools[i] = { what = t[1], icon = t[2] } end
+  c:make_page(body, spec.rich)
   c:gather_book()
   c.send_b = { text = "Send", go = true }
   c.later_b = {}                  -- Send's arrow: Send Later (D4b)
@@ -215,6 +233,89 @@ function compose.open(spec)
   print(("mail: composer %s open, %s"):format(c.id, c.title))
   c:save()
   return c
+end
+
+--
+-- What the message is written in: `docview` for plain text, `richview` for
+-- styled. `rich` is a styled body kept in a draft; without it the text's own
+-- paragraphs are the body.
+--
+function C:make_page(text, rich)
+  if self.page and self.page.close then self.page:close() end
+
+  if self.styled then
+    local styles, by_name = look_styles()
+    local body = {}
+
+    for i, p in ipairs(type(rich) == "table" and rich or {}) do
+      body[i] = richtext.paragraph(p, by_name, "Body")
+    end
+
+    if #body == 0 then body = mailtext.paragraphs(text, by_name, true) end
+
+    self.page = richview.new(ui, { body = body, styles = styles, by_name = by_name, speller = self.speller,
+                                   spell_skip = function(n, all) return self:not_mine_styled(n, all) end,
+                                   ground = theme.window, inset_x = EDGE,
+                                   on_change = function() self:edited() end })
+  else
+    self.page = docview.new(ui, { speller = self.speller,
+                                  spell_skip = function(n, lines) return self:not_mine(n, lines) end,
+                                  x = 0, y = 0, w = self.W, h = self.H, text = text, wrap = true,
+                                  takes_tab = false,   -- Tab moves between the fields
+                                  column = 400, ground = theme.window,
+                                  on_change = function() self:edited() end })
+  end
+end
+
+-- What is written, as plain text.
+function C:text()
+  if self.styled then return mailtext.text(self.page:body(), self.page.by_name) end
+  return self.page:content()
+end
+
+-- `text` in place of what is written.
+function C:set_text(text)
+  if self.styled then
+    self.page:set(mailtext.paragraphs(text, self.page.by_name, true))
+  else
+    self.page:set(text)
+  end
+end
+
+--
+-- Plain Text or Styled, for this message. Styled text made plain loses its
+-- styles, and they are kept here until the text changes, so changing back
+-- puts them back.
+--
+function C:set_styled(on)
+  if on == self.styled then return end
+
+  local text = self:text()
+
+  if not on then self.styles_kept = { text = text, body = self.page:body() } end
+
+  local kept = on and self.styles_kept
+  local same = kept and kept.text == text
+
+  self.styled = on
+  self:make_page(text, same and kept.body or nil)
+  self.focus = "body"
+  self:edited()
+  print(("mail: composer %s is %s"):format(self.id, on and "styled" or "plain"))
+end
+
+-- One of Styled's tools, on the words chosen or on what is typed next.
+function C:tool(what)
+  self.focus = "body"
+
+  if what == "link" then
+    self:open_link()
+    return
+  end
+
+  self.page:toggle(what)
+  self.dirty = true
+  print(("mail: composer %s %s %s"):format(self.id, what, self.page:look()[what] and "on" or "off"))
 end
 
 --
@@ -306,11 +407,21 @@ function C:published()
                       self:edited()
                     end }
   out[#out + 1] = { kind = "field", label = "Message",
-                    read = function() return self.page:content() end,
+                    read = function() return self:text() end,
                     write = function(text)
-                      self.page:set(tostring(text or ""))
+                      self:set_text(tostring(text or ""))
                       self:edited()
                     end }
+  for i, label in ipairs({ "Plain Text", "Styled" }) do
+    out[#out + 1] = { kind = "button", label = label, press = function() self:set_styled(i == 2) end }
+  end
+
+  for _, t in ipairs(self.styled and TOOLS or {}) do
+    if t[1] ~= "link" then
+      out[#out + 1] = { kind = "button", label = t[3], press = function() self:tool(t[1]) end }
+    end
+  end
+
   out[#out + 1] = { kind = "button", label = "Send",
                     press = function()
                       if not self:send() then error(self.said or "not sent", 0) end
@@ -549,7 +660,8 @@ end
 
 function C:state()
   local out = { account = self.account, title = self.title, subject = self.rows.subject.text,
-                body = self.page:content(), in_reply_to = self.in_reply_to,
+                body = self:text(), styled = self.styled, rich = self.styled and self.page:body() or nil,
+                in_reply_to = self.in_reply_to,
                 references = self.references, replaces = self.replaces, attachments = {},
                 signature = self.sig_name, signature_text = self.sig_text }
 
@@ -644,9 +756,16 @@ end
 --
 function C:choose_signature(one)
   local new = one and one.text or nil
-  local body = sigs.swap(self.page:content(), self.sig_text, new)
+  local body, para
 
-  if body then self.page:set(body) end
+  if self.styled then
+    body, para = mailtext.swap(self.page:body(), self.sig_text, new, self.page.by_name)
+    if body then self.page:put(body, para) end
+  else
+    body = sigs.swap(self.page:content(), self.sig_text, new)
+    if body then self.page:set(body) end
+  end
+
   self.sig_name, self.sig_text = one and one.name or nil, new
   self.dirty = true
   self:edited()
@@ -670,7 +789,9 @@ function C:build(path)
   -- its chips.
   return mailout.write(path, { from = { name = self.account.name or "", address = self.account.address },
                                to = self.rows.to.chips, cc = self.rows.cc.chips, subject = s.subject,
-                               text = s.body, id = self.id .. "@" .. domain,
+                               text = s.body,
+                               html = self.styled and richhtml.message(s.rich, { by_name = self.page.by_name }) or nil,
+                               id = self.id .. "@" .. domain,
                                in_reply_to = self.in_reply_to, references = self.references },
                        self.files)
 end
@@ -962,6 +1083,106 @@ function C:key_later(k)
   return true
 end
 
+--
+-- **Link** (the tool, and Control-K): a sheet asking for the address of the
+-- words chosen or the word the caret is in. With no words there, the
+-- address is written as its own.
+--
+local LINK_W, LINK_H = 400, 160
+
+function C:open_link()
+  local a, b, was = self.page:words()
+  local field = pk.textfield{ text = was or "", hint = "www.example.org" }
+
+  local boxes = { { text = "Done", go = true, act = "done" }, { text = "Cancel", act = "cancel" } }
+
+  if was then boxes[3] = { text = "Remove Link", act = "remove" } end
+  self.link_sheet = { a = a, b = b, was = was, field = field, boxes = boxes }
+  self.dirty = true
+  print(("mail: composer %s link asked"):format(self.id))
+end
+
+function C:draw_link(s)
+  local k = self.link_sheet
+
+  if not k then return end
+
+  s:fill_round(0, L.head, self.W, self.H - L.head, (0x48 << 24) | (theme.text & 0xffffff), 1)
+
+  local cx = (self.W - LINK_W) // 2
+  local cy = L.head + math.max(10, (self.H - L.head - LINK_H) // 3)
+  local gh, f = gfx.height(), k.field
+  local fy = cy + LINK_H - 56
+
+  s:fill_round(cx, cy, LINK_W, LINK_H, theme.window, theme.radius.window)
+  s:frame_round(cx, cy, LINK_W, LINK_H, theme.line_soft, theme.radius.window)
+  s:text(cx + 22, cy + 16, "Link", theme.text, nil, "title")
+  f.x, f.y, f.w = cx + 22, cy + 54, LINK_W - 44
+  f:draw(s, true)
+  s:fill(cx, fy, LINK_W, 1, theme.line_soft)
+
+  if k.said then s:text(cx + 22, fy + (56 - gh) // 2, ui.fitted(k.said, 180, "ui"), theme.text_dim, nil, "ui") end
+
+  local x = cx + LINK_W - 18
+
+  for _, b in ipairs(k.boxes) do
+    b.w = pk.button_width(b.text)
+    x = x - b.w
+    b.x, b.y = x, fy + 12
+    pk.button(s, b)
+    x = x - 8
+  end
+end
+
+-- The sheet answered: "done", "remove" or "cancel".
+function C:end_link(act)
+  local k = self.link_sheet
+  local address = act == "done" and richtext.link_address(k.field.text) or false
+
+  if act == "done" and not address then
+    k.said = "Not a web or mail address"
+    return
+  end
+
+  self.link_sheet = nil
+
+  if act == "cancel" then return end
+
+  if k.a then
+    self.page:link(k.a, k.b, address)
+  elseif address then
+    local at = self.page.ed.caret
+
+    self.page.ed:type(k.field.text)
+    self.page:link(at, self.page.ed.caret, address)
+  end
+
+  print(("mail: composer %s link to %s"):format(self.id, address or "nothing"))
+end
+
+function C:press_link(x, y)
+  local k = self.link_sheet
+
+  if k.field:press(x, y) then return end
+
+  for _, b in ipairs(k.boxes) do
+    if pk.inside(b, x, y) then
+      pk.hold(b, function() self:end_link(b.act) end)
+      return
+    end
+  end
+end
+
+function C:key_link(c, k)
+  self.link_sheet.said = nil
+
+  if k == keys.ESCAPE then self:end_link("cancel")
+  elseif k == keys.ENTER or k == 10 then self:end_link("done")
+  else self.link_sheet.field:key(c) end
+
+  return true
+end
+
 -- Closed: sent, or kept as a draft - here, and on the server by `maild` -
 -- or, when nothing was written, thrown away.
 function C:close()
@@ -976,6 +1197,7 @@ function C:close()
   -- than that, so the whole of Mail was ended for a draft. What is kept
   -- below needs only what is typed, which the window does not hold.
   if self.win and self.win.running then self.win:close() end
+  if self.styled then self.page:close() end
 
   if not self.sent then
     if self:empty() then
@@ -1060,14 +1282,25 @@ function C:layout()
     y = y + p.h
   end
 
-  -- The signature, a row of its own while the account has any (D4c):
-  -- "Signature: Home" at its right, as the drawing has it, and a press for
-  -- the others.
+  -- Plain Text or Styled at the left of one row, and at its right, while the
+  -- account has any, "Signature: Home" with a press for the others.
+  self.modes.x, self.modes.y, self.modes.chosen = EDGE, y + (ROW_H - 28) // 2, self.styled and 2 or 1
   self.sig_at = nil
 
   if #self.signatures.list > 0 then
-    self.sig_at = { x = 0, y = y, w = W, h = ROW_H }
-    y = y + ROW_H
+    self.sig_at = { x = EDGE + MODES_W, y = y, w = W - EDGE - MODES_W, h = ROW_H }
+  end
+
+  self.row_ends = y + ROW_H
+  y = self.row_ends
+
+  -- Styled's tools, a row of their own.
+  if self.styled then
+    for i, b in ipairs(self.tools) do
+      b.x, b.y, b.w, b.h = EDGE - 6 + (i - 1) * 30, y + (TOOLS_H - 26) // 2, 26, 26
+    end
+
+    y = y + TOOLS_H
   end
 
   -- The files, a row of chips under the subject, as many lines as they need.
@@ -1103,14 +1336,16 @@ function C:layout()
   self.later_b.w, self.later_b.h = ARROW_W, 31
   self.attach_b.x, self.attach_b.y = self.send_b.x - 36, pk.centre(26)
 
-  local where = ("to %d,%d cc %d,%d bcc %d,%d subject %d,%d body %d,%d send %d,%d attach %d,%d files %d later %d,%d signature %d,%d")
+  local where = ("to %d,%d cc %d,%d bcc %d,%d subject %d,%d body %d,%d send %d,%d attach %d,%d files %d later %d,%d signature %d,%d plain %d,%d styled %d,%d tools %d,%d")
     :format(self.places.to.fx, self.places.to.y + 19, self.places.cc.fx, self.places.cc.y + 19,
             self.places.bcc.fx, self.places.bcc.y + 19, self.places.subject.fx,
             self.places.subject.y + 19, 40, self.body_at.y + 20,
             self.send_b.x + self.send_b.w // 2, self.send_b.y + 15,
             self.attach_b.x + 13, self.attach_b.y + 13, #self.files,
             self.later_b.x + self.later_b.w // 2, self.later_b.y + 15,
-            self.sig_at and (self.W - EDGE - 40) or 0, self.sig_at and (self.sig_at.y + ROW_H // 2) or 0)
+            self.sig_at and (self.W - EDGE - 40) or 0, self.sig_at and (self.sig_at.y + ROW_H // 2) or 0,
+            self.modes.x + MODES_W // 4, self.modes.y + 14, self.modes.x + MODES_W * 3 // 4, self.modes.y + 14,
+            self.styled and self.tools[1].x + 13 or 0, self.styled and self.tools[1].y + 13 or 0)
 
   if where ~= self.said_where then
     self.said_where = where
@@ -1182,8 +1417,21 @@ function C:draw()
 
     s:text(tx, p.y + (ROW_H - gh) // 2, words, theme.text_dim, nil, "ui")
     for i = 0, 3 do s:fill(self.W - EDGE - 7 + i, cy + i, 7 - 2 * i, 1, theme.text_dim) end
-    s:fill(0, p.y + p.h - 1, self.W, 1, theme.line_soft)
     p.tx = tx
+  end
+
+  pk.segments(s, self.modes)
+  s:fill(0, self.row_ends - 1, self.W, 1, theme.line_soft)
+
+  if self.styled then
+    local look = self.page:look()
+
+    for _, b in ipairs(self.tools) do
+      if look[b.what] then s:fill_round(b.x, b.y, b.w, b.h, theme.raised, theme.radius.control) end
+      pk.iconbutton(s, b)
+    end
+
+    s:fill(0, self.row_ends + TOOLS_H - 1, self.W, 1, theme.line_soft)
   end
 
   -- The files: each a chip, its name and size, an x to take it off.
@@ -1203,7 +1451,12 @@ function C:draw()
   end
 
   self.page.focused = self.focus == "body"
-  ui.paint_view(self.page, s, self.body_at.x, self.body_at.y)
+
+  if self.styled then
+    self.page:draw(s, self.body_at.x, self.body_at.y)
+  else
+    ui.paint_view(self.page, s, self.body_at.x, self.body_at.y)
+  end
 
   self:say_waves()
 
@@ -1217,6 +1470,7 @@ function C:draw()
 
   self:draw_suggestions(s)
   self:draw_later(s)
+  self:draw_link(s)
 
   return self.win:commit{ x = 0, y = 0, w = self.W, h = self.H }
 end
@@ -1341,6 +1595,7 @@ function C:key(c)
   self.said = nil
 
   if self.later_sheet then return self:key_later(k) end
+  if self.link_sheet then return self:key_link(c, k) end
 
   if ctrl and (k == keys.ENTER or k == 10) then
     self:send()
@@ -1350,6 +1605,11 @@ function C:key(c)
 
   if self.focus == "body" then
     if k == keys.TAB and shift then self:move_focus(-1) return true end
+
+    if self.styled and (c == 11 or (ctrl and k == 107)) then
+      self:open_link()
+      return true
+    end
 
     return self.page:key(c)
   end
@@ -1416,6 +1676,11 @@ function C:press(x, y)
     return
   end
 
+  if self.link_sheet then
+    if y >= L.head then self:press_link(x, y) end
+    return
+  end
+
   -- Send, the paperclip, a file's x and a suggestion: held on the press,
   -- done on the release over them (`pk.hold`).
   -- Send's arrow: its menu, opened on the press as every menu is.
@@ -1468,8 +1733,22 @@ function C:press(x, y)
     return
   end
 
+  local mode = pk.segment_at(self.modes, x, y)
+
+  if mode then
+    self:set_styled(mode == 2)
+    return
+  end
+
+  for _, b in ipairs(self.styled and self.tools or {}) do
+    if pk.inside(b, x, y) then
+      pk.hold(b, function() self:tool(b.what) end)
+      return
+    end
+  end
+
   -- The signature: None and each of the account's, the one in use ticked.
-  if self.sig_at and y >= self.sig_at.y and y < self.sig_at.y + self.sig_at.h then
+  if self.sig_at and pk.inside(self.sig_at, x, y) then
     local items = { { text = "None", mark = self.sig_name == nil or nil,
                       on_choose = function() self:choose_signature(nil) end } }
 
@@ -1560,13 +1839,23 @@ function C:not_mine(n, lines)
   return self.forward_at ~= nil and n >= self.forward_at
 end
 
+-- The same of paragraph `n` of a styled message.
+function C:not_mine_styled(n, body)
+  if body[n].style == "Quote" then return true end
+
+  if self.others_of ~= body then self.others_of, self.others_at = body, mailtext.others(body) end
+  if self.others_at and n >= self.others_at then return true end
+
+  return ("\n" .. (self.sig_text or "") .. "\n"):find("\n" .. richtext.plain(body[n]) .. "\n", 1, true) ~= nil
+end
+
 --
 -- **The right button on a misspelled word**: up to six words it might be,
 -- then Ignore, until Mail quits, and Add to Dictionary, for every
 -- application. Anywhere else it does nothing.
 --
 function C:spelling_menu(x, y)
-  if not self.speller or self.later_sheet or y < self.body_at.y then return end
+  if not self.speller or self.later_sheet or self.link_sheet or y < self.body_at.y then return end
 
   local found = self.page:misspelled(x - self.body_at.x, y - self.body_at.y)
 
@@ -1630,6 +1919,7 @@ function C:tend()
       return false
     elseif ev.type == "theme" then
       self.page.ground = theme.window
+      if self.styled then self.page:restyle(look_styles()) end
       self.dirty = true
     elseif ev.type == "key" then
       local a, b = self.decode(ev.code)
@@ -1647,6 +1937,9 @@ function C:tend()
       end
 
       pcall(ui.dropped, self.win, n > 0, n)
+      self.dirty = true
+    elseif self.link_sheet and (ev.type == "paste" or ev.type == "selectall" or ev.type == "copy" or ev.type == "cut") then
+      self.link_sheet.field:edit(ev.type)
       self.dirty = true
     elseif ev.type == "paste" then
       if self.focus == "body" then
@@ -1674,6 +1967,9 @@ function C:tend()
       elseif ev.action == "press" then
         self:spelling_menu(ev.x or 0, ev.y or 0)
       elseif ev.action == "release" and pk.release(ev.x or 0, ev.y or 0) then
+        self.dirty = true
+      elseif self.link_sheet and ev.action ~= "press" then
+        if ev.action == "move" then self.link_sheet.field:drag(ev.x or 0, ev.y or 0) else self.link_sheet.field:release() end
         self.dirty = true
       elseif self.holding and (ev.action == "move" or ev.action == "release") then
         self.page:mouse(ev.action, (ev.x or 0) - self.body_at.x, (ev.y or 0) - self.body_at.y)

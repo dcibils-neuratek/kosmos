@@ -52951,3 +52951,32 @@ Not covered: Control-I in the Terminal and Remote Terminal, by reading alone; a
 web address opened from a link.
 
 **The gate**: all 84 suites it ran passed, in 528 s.
+
+## 18.1330 Mail: styled messages (26 December 2026)
+
+**`x86-mail-15`** is new. Styled is chosen with the pointer and a message typed
+with Control-B, a link by Control-K after a refused address, a list and a quote
+from the tools. It is made plain and styled again with nothing lost, sent, and
+read at the server: `multipart/alternative`, the plain text first, bold, the
+link, the list and the quote in the HTML. Then Styled is chosen in Mail
+Settings, a new message starts styled, a misspelled word has its wave, and the
+draft is closed and opened again from Drafts with its styles.
+
+**On the Mac**: `test_mail` builds a styled message with files and without and
+reads it back; `test_mailtext` (22 checks) has text to paragraphs and back,
+signatures put in, changed and taken away, and the HTML.
+
+**Found by it: a message to nobody stopped Mail.** The reading pane joined "to
+..." with `table.concat` over a list with a hole in it. A draft with no To did
+it, and so would any message received by Bcc. The three places that did it go
+through one function now, which leaves out what is missing.
+
+`x86-mail-14` clicks lower: the new row moved the message down by 38 pixels.
+
+Not covered: how other mail programs draw the HTML; a long styled message's
+typing speed on a slow machine; a link's colour in a dark look.
+
+**The gate**: 227 of the 228 suites passed, in 1049 s. The other,
+`x86-updating`, looked for the held banner the moment the strip showed its
+ring, before the notifications had said it. It waits for the line now, and
+passes alone.

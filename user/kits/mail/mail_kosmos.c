@@ -340,6 +340,7 @@ static int l_build(lua_State *L)
     d.cc = cc;
     d.subject = opt_field(L, 1, "subject", NULL);
     d.text = (const uint8_t *)opt_field(L, 1, "text", &d.text_len);
+    d.html = (const uint8_t *)opt_field(L, 1, "html", &d.html_len);
     d.message_id = opt_field(L, 1, "id", NULL);
     d.in_reply_to = opt_field(L, 1, "in_reply_to", NULL);
     d.references = opt_field(L, 1, "references", NULL);

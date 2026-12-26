@@ -476,6 +476,25 @@ Each leaves a test that is never deleted.
 R1 to R4 need nothing that is not agreed. R2 needs `nowait.md` N3, and R5
 needs the clipboard; both are ahead in the main session's queue.
 
+**R8's styled composer is built** (0.12.430, `testing.md` 18.1330). The row
+over the message has Plain Text and Styled, with the signature at its right,
+and Styled brings a row of tools: bold, italic, underline, a bulleted list, a
+link and a quote.
+
+- `richview.lua` is the view, for any window that draws its own pixels:
+  `textedit` types, `pageset` sets one endless page, `pagedraw` draws it.
+- `mailtext.lua` makes text paragraphs and paragraphs text. The reading pane
+  uses it too, so there is one reader of quotes and addresses.
+- The Mail Kit's `build` takes `html` beside `text` and writes
+  `multipart/alternative`, inside `multipart/mixed` when there are files.
+- A draft keeps the styled body as `rich` beside its text. A styled message
+  made plain keeps its styles until its text changes, so changing back
+  returns them.
+- New messages are plain until Mail Settings, Composing, New messages says
+  Styled. A draft opened on another computer has its text alone.
+- Left of N2: pictures dropped into the text (`cid:`), styled signatures, the
+  size and the colour, and a choice for each account.
+
 ### What is built, 2 December 2026
 
 Written by a lane beside the main session, before its gate ran; the
@@ -742,8 +761,8 @@ differences built, a revision each.
     Signatures are written in Settings' Signatures page (D5); until then
     the file is the way in.
     - Different from the page: the page puts "Signature: Home" on the row
-      of the Plain Text and Styled segments, which wait for
-      `richhtml.lua` (O5, rule 8), so the row holds the signature alone.
+      of the Plain Text and Styled segments, and it has been there since
+      0.12.430.
 - **D5, Settings**: a window of its own, Accounts first, Change Password...
   - **D5a, the window (0.12.247).** `mailsettings.lua`, an application of
     its own kept out of the menu (`kosmos: section none`), opened from

@@ -211,6 +211,8 @@ ICONS = {
     "italic":     ("italic", None),
     "underline":  ("underline", None),
     "strike":     ("strikethrough", None),
+    "bullets":    ("list", None),
+    "quote":      ("text-quote", None),
     "align-left":    ("text-align-start", None),
     "align-center":  ("text-align-center", None),
     "align-right":   ("text-align-end", None),
