@@ -651,8 +651,16 @@ now*) and name their subjects in `tools/suite_subjects.py`.
   keeps the camera's facts, less its thumbnail, which would show what was
   cut away; a WebP copy does not keep them yet. A kind the kit does not
   write is saved as a PNG. The attributes are `photo:original`,
-  `photo:orientation`, `photo:angle` and `photo:crop`; opening a copy to
-  change its crop again, which reads them, comes with Revert.
+  `photo:orientation`, `photo:angle` and `photo:crop`.
+  **Save, Save As Copy, Replace Original and Revert, 25 December
+  (0.12.415)**: `photosave.lua`, on the window's worker. Two more attributes,
+  `photo:was` (the original's bytes, orientation and size) and `photo:bytes`
+  (the copy's), say whether either file was changed since; if one was, or
+  the original is gone, the copy is cropped as a picture of its own and the
+  viewer says so. A lossless turn of a copy turns its recipe too. Save
+  writes beside the copy first and then into it, so its attributes stay.
+  *Replace Original* also puts the edited copy it began from in the Trash,
+  and keeps the original's other attributes. Left of V7: Export….
   - Suite: Save Copy writes "(edited)" beside the fixture; read back
     inside Kosmos, its pixels are within JPEG's tolerance of the host
     reference (above 40 dB); its attributes hold the recipe and the

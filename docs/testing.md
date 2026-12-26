@@ -52524,3 +52524,28 @@ The gate: 216 of 217 suites in 1064 s, `x86-irc` failing. chatd had played the
 two missed lines back; the suite read the count of the sign-in before the cut,
 whose line had arrived late. It reads from the cut on now, and the three
 `x86-irc` suites pass.
+
+## 18.1314 An edited copy opened again (25 December 2026)
+
+`x86-photocrop` goes on from 18.1313's copy. Cropped again, it shows the
+original with the frame where it was left. Save writes a narrower frame over
+the copy, and every pixel is right. The copy turned with nothing lost opens
+with its frame turned. Reset and Save give the whole original back. Save As
+Copy writes `other.jpg`, and Replace Original from there puts the frame's
+pixels under `scene.png`, the untouched original in the Trash and `other.jpg`
+with it, and keeps an attribute the original had. A copy whose original has
+changed is cropped as itself. A photograph's copy opens again as well.
+
+`test_cropframe` loads 500 frames back from the two decimals they are kept
+with, and refuses four that are not a picture's. `test_photos` reads a recipe
+back, refuses one whose file changed, and holds the longest under what one
+`setattr` carries. `test_picture` writes a picture with alpha as each of the
+three kinds, a JPEG with white behind it: 932 checks.
+
+The first run found the worker reading EXIF through `gfx`, which a worker does
+not have; the window passes the orientation in.
+
+Not covered: Revert to Original from the viewing menu, a copy in another
+folder than its original, a full disk, and Save As over an existing file.
+
+The gate: 216 suites in 989 s.

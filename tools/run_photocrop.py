@@ -12,8 +12,12 @@ One boot, with the media image on its disk and two pictures made here:
   - Square, pressed, makes the frame one;
   - Escape with a frame drawn asks before it is lost, and Discard writes
     nothing;
+  - the copy, cropped again, begins from the original and its own frame: Save
+    writes over it, a lossless turn turns its frame, Reset and Save give the
+    whole original, Save As Copy writes a JPEG, and Replace Original puts the
+    result under the original's name with the original in the Trash;
   - a JPEG with a camera's EXIF, turned and straightened: the copy is inside
-    the picture, keeps the camera's name and is upright.
+    the picture, keeps the camera's name, is upright, and opens again.
 
 Controls: `--beside` looks for the frame one column along, and `--no-undo`
 leaves the third drag in; each must fail.
@@ -45,6 +49,7 @@ from run_photos import CLOSE, LAUNCH, LUA, chunk, rgb   # noqa: E402
 W, H = 600, 400
 SCENE, COPY = "/Home/scene.png", "/Home/scene (edited).png"
 CAMERA, CAMERA_COPY = "/Home/camera.jpg", "/Home/camera (edited).jpg"
+MENU_REPLACE = (985, 232)      # its row, in the window's menu
 FRAME = re.compile(r"cropview: frame (-?\d+),(-?\d+) (\d+)x(\d+)")
 
 
@@ -231,6 +236,109 @@ def main():
                          "print('HAS', e.name) end")
         check(listing.count("(edited)") == 1, "what is in /Home after Escape: %r" % listing[-300:])
 
+        # ---- The copy again, by its original --------------------------------------
+        def again(what):
+            mark = len(guest.seen)
+            guest.sendkey("c")
+            wait(r"photo: cropping %s again, for %s" % (re.escape(SCENE), re.escape(COPY)), mark, what)
+            return frame(mark, what)
+
+        def saved(what, to=COPY, key="ctrl-s"):
+            mark = len(guest.seen)
+            guest.sendkey(key)
+            wait(r"photo: saved %s" % re.escape(to), mark, what)
+            wait(r"photo: picture at", mark, what + ", shown")
+
+        def cut(l, t, w, h):
+            return b"".join(pixel(l + i, t + j) for j in range(h) for i in range(w))
+
+        def copy_is(want, size, what):
+            data = session.get("\"%s\"" % COPY)
+            got = struct.unpack(">II", data[16:24])
+            check(got == size and rgb(data) == want, "%s: the copy is %r, not %r, or not its pixels" % (what, got, size))
+
+        session.put(LAUNCH.format(args='"%s"' % COPY).encode(), "/Temporary/photolaunch.lua")
+        mark = len(guest.seen)
+        session.run("/Temporary/photolaunch.lua")
+        wait(r"photo: picture at", mark, "the copy opened")
+        check(again("the copy cropped again")[2:] == (fw, fh), "the frame did not come back")
+        x, y, w, h = frame(mark, "the frame again")
+        check((x, y) == (fx, fy), "the frame came back at %d,%d, not %d,%d" % (x, y, fx, fy))
+        _, _, px = R.pixel_reader(guest.screendump())
+        check(bytes(px(x + 60, y + 50)) == pixel(left + 60, top + 50), "the original is not under the frame")
+        shot("again")
+        nx, ny, nw, nh = drag(x + w, y + h // 2, x + w - 100, y + h // 2)
+        check((nx, ny, nh) == (x, y, h) and nw < w - 80, "the side dragged made %r" % ((nx, ny, nw, nh),))
+        saved("the copy saved over")
+        copy_is(cut(left, top, nw, nh), (nw, nh), "Save")
+
+        # Turned with nothing lost, and its frame with it.
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-bracket_right")
+        wait(r"photo: turned %s right" % re.escape(COPY), mark, "the copy turned")
+        time.sleep(0.5)
+        _, _, w, h = again("the turned copy cropped again")
+        # The view shows it smaller, so its shape and not its size.
+        check(abs(w / h - nh / nw) < 0.01, "the frame did not turn with the copy: %dx%d" % (w, h))
+
+        # Reset in the panel is the whole original again.
+        press(1140, 603)
+        time.sleep(0.5)
+        shot("reverted")
+        saved("the copy saved whole")
+        copy_is(cut(0, 0, W, H), (W, H), "Revert and Save")
+
+        # Save As Copy, as a JPEG.
+        x, y, w, h = again("the copy cropped a third time")
+        drag(x + w, y + h, x + w - 100, y + h - 60)
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-shift-s")
+        wait(r"wm: window Save at ", mark, "the Save window")
+        time.sleep(0.5)
+        shot("saveas")
+        guest.sendkey("ctrl-a")
+        for key in ("o", "t", "h", "e", "r", "dot", "j", "p", "g"):
+            guest.sendkey(key)
+            time.sleep(0.05)
+        mark = len(guest.seen)
+        guest.sendkey("ret")
+        wait(r"photo: saved /Home/other\.jpg", mark, "the other copy")
+        wait(r"photo: showing /Home/other\.jpg, ", mark, "the other copy shown")
+        check(session.get("/Home/other.jpg")[:2] == b"\xff\xd8", "other.jpg is no JPEG")
+
+        # Replace Original, from its own copy.
+        script("fs.setattr('%s', { ['user:note'] = 'kept' })" % SCENE)
+        mark = len(guest.seen)
+        guest.sendkey("c")
+        wait(r"photo: cropping %s again, for /Home/other\.jpg" % re.escape(SCENE), mark, "other.jpg cropped")
+        x, y, w, h = frame(mark, "its frame")
+        press(1186, 92)
+        time.sleep(0.8)
+        shot("menu")
+        mark = len(guest.seen)
+        press(*MENU_REPLACE)
+        wait(r"photo: replaced %s" % re.escape(SCENE), mark, "the original replaced")
+        data = session.get(SCENE)
+        check(rgb(data) == cut(0, 0, w, h) and struct.unpack(">II", data[16:24]) == (w, h),
+              "the replaced original is not the frame's pixels")
+        check(session.get("/Home/Desktop/Trash/scene.png") == scene, "the original is not in the Trash, whole")
+        after = script("local a = fs.getattr('%s') print('NOTE', a['user:note'], a['photo:original'], "
+                       "fs.getattr('/Home/other.jpg') == nil)\n"
+                       "for _, e in ipairs(use('/Kosmos/Libraries/files.lua').entries('/Home')) do "
+                       "print('HAS', e.name) end" % SCENE)
+        check(re.search(r"NOTE\s+kept\s+nil\s+true", after), "after Replace Original: %r" % after[-400:])
+        check(".saving" not in after, "a file was left behind: %r" % after[-400:])
+
+        # The copy's original is another picture now, so the copy is cropped itself.
+        session.put(LAUNCH.format(args='"%s"' % COPY).encode(), "/Temporary/photolaunch.lua")
+        close()
+        mark = len(guest.seen)
+        session.run("/Temporary/photolaunch.lua")
+        wait(r"photo: picture at", mark, "the copy opened again")
+        guest.sendkey("c")
+        wait(r"photo: cropping %s\r?\n" % re.escape(COPY), mark, "the copy cropped as itself")
+        close()
+
         # ---- A photograph, turned and straightened -----------------------------
         work = scratch.directory("cropjpeg")
         os.makedirs(work, exist_ok=True)
@@ -277,6 +385,12 @@ def main():
             c, d = px[(h // 2 * w + w // 8) * 3:][:3], px[(h // 2 * w + w * 7 // 8) * 3:][:3]
             check(b[0] - a[0] > 150 and c[1] - d[1] > 150 and all(abs(p[2] - 90) < 12 for p in (a, b, c, d)),
                   "its colours are %r" % ([tuple(p) for p in (a, b, c, d)],))
+
+        mark = len(guest.seen)
+        guest.sendkey("c")
+        wait(r"photo: cropping %s again, for %s" % (re.escape(CAMERA), re.escape(CAMERA_COPY)), mark,
+             "the photograph's copy cropped again")
+        check(frame(mark, "its frame")[2:] == tilted[2:], "the photograph's frame did not come back")
         close()
     except Exception as e:                  # noqa: BLE001 - said below
         fails.append("the boot stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))
@@ -298,7 +412,8 @@ def main():
         print("\n".join(l for l in seen.splitlines() if "photo" in l or "crop" in l)[-3000:])
         return 1
 
-    print("PASS: photocrop - the frame dragged and taken back, the copy's pixels, Escape, a photograph "
+    print("PASS: photocrop - the frame dragged and taken back, the copy's pixels, Escape, the copy "
+          "edited again, reverted, saved as and put in the original's place, a photograph "
           "turned and straightened")
     return 0
 

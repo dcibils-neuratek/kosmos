@@ -33,6 +33,40 @@ function Frame:reset()
   self.ratio, self.kept = nil, nil
 end
 
+-- The frame a `cut` said, which may have been rounded a little past the
+-- picture. False, and the frame as it began, when it is not one of this
+-- picture's.
+function Frame:load(cut)
+  local numbers = true
+
+  for _, k in ipairs{ "angle", "x", "y", "w", "h" } do
+    local v = tonumber(cut[k])
+
+    numbers = numbers and v ~= nil and v == v and math.abs(v) < 1e6
+  end
+
+  self:reset()
+
+  if not numbers or not RIGHT[cut.orientation] or cut.w < 1 or cut.h < 1 or math.abs(cut.angle) > 45 then
+    return false
+  end
+
+  if cut.orientation >= 5 then self.pw, self.ph = self.ph, self.pw end
+
+  self.orientation, self.angle, self.x, self.y = cut.orientation, cut.angle, cut.x, cut.y
+
+  local k = self:share(cut.w, cut.h, 1)
+
+  if k * math.min(cut.w, cut.h) < math.min(cut.w, cut.h) - 2 then
+    self:reset()
+    return false
+  end
+
+  self.w, self.h = cut.w * k, cut.h * k
+  self.full_w, self.full_h = self.w, self.h
+  return true
+end
+
 -- Whether anything would be cut or turned.
 function Frame:changed()
   return self.angle ~= 0 or self.orientation ~= 1 or self.w ~= self.pw or self.h ~= self.ph
@@ -78,6 +112,8 @@ local function share(f, w, h, most)
 
   return math.max(0, math.min(most, (f.pw / 2 - math.abs(px)) / rx, (f.ph / 2 - math.abs(py)) / ry))
 end
+
+Frame.share = share
 
 -- A point of the picture before its turn, in the turned one.
 local function turned(f, px, py)
@@ -234,11 +270,13 @@ function Frame:turn(how)
   end
 end
 
--- What to cut, in whole pixels: the size, and the middle placed so that at an
+-- What to cut, in whole pixels: the size, rounded down when the picture is
+-- straightened so that it stays inside, and the middle placed so that at an
 -- angle of 0 the frame begins on a pixel.
 function Frame:cut()
-  local w = math.max(1, math.min(self.pw, math.floor(self.w + 0.5)))
-  local h = math.max(1, math.min(self.ph, math.floor(self.h + 0.5)))
+  local up = self.angle == 0 and 0.5 or 1e-6
+  local w = math.max(1, math.min(self.pw, math.floor(self.w + up)))
+  local h = math.max(1, math.min(self.ph, math.floor(self.h + up)))
   local x, y = self.x, self.y
 
   if self.angle == 0 then

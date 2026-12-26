@@ -38,8 +38,24 @@ int picture_crop_kind(int kind)
     return kind == PICTURE_JPEG || kind == PICTURE_WEBP ? kind : PICTURE_PNG;
 }
 
+/* A picture with alpha laid on white, for a kind that has none. */
+static void on_white(uint32_t *rows, size_t n)
+{
+    for (size_t i = 0; i < n; i++) {
+        uint32_t p = rows[i], a = p >> 24, out = 0xff000000u;
+
+        for (int shift = 0; shift <= 16; shift += 8) {
+            uint32_t c = (p >> shift & 255) * a + 255 * (255 - a);
+
+            out |= (c + 127) / 255 << shift;
+        }
+
+        rows[i] = out;
+    }
+}
+
 int picture_crop(const uint8_t *bytes, size_t n, const struct picture_frame *f,
-                 unsigned w, unsigned h, const struct picture_io *io, const char **why)
+                 unsigned w, unsigned h, int kind, const struct picture_io *io, const char **why)
 {
     struct picture_facts facts;
     int r = picture_probe(bytes, n, &facts, why);
@@ -48,14 +64,15 @@ int picture_crop(const uint8_t *bytes, size_t n, const struct picture_frame *f,
         return r;
     }
 
-    int kind = picture_crop_kind(facts.kind);
+    kind = picture_crop_kind(kind ? kind : facts.kind);
+
     struct picture_decode_options read = {
         kind == PICTURE_PNG && facts.depth > 8 ? 16u : 8u, 0, 0
     };
     struct picture_encode_options how = {
         kind, read.depth, COPY_QUALITY,
-        facts.kind == PICTURE_WEBP && n >= 16 && memcmp(bytes + 12, "VP8L", 4) == 0,
-        facts.alpha, NULL, 0
+        kind == PICTURE_WEBP && facts.kind == PICTURE_WEBP && n >= 16 && memcmp(bytes + 12, "VP8L", 4) == 0,
+        facts.alpha && kind != PICTURE_JPEG, NULL, 0
     };
     struct held src = { NULL, 0, 0, 0, 0 }, cut = { NULL, 0, 0, 0, 0 };
     uint8_t *exif = NULL;
@@ -82,6 +99,10 @@ int picture_crop(const uint8_t *bytes, size_t n, const struct picture_frame *f,
         picture_cut(src.rows, src.w, src.h, src.depth, src.pitch, f, cut.rows, w, h, cut.pitch);
         free(src.rows);
         src.rows = NULL;
+
+        if (facts.alpha && kind == PICTURE_JPEG) {
+            on_white(cut.rows, (size_t)w * h);
+        }
 
         /* The camera's facts go with it, and an EXIF that is broken does not. */
         exif = at ? malloc(exif_n) : NULL;

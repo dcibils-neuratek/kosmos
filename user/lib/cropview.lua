@@ -12,6 +12,9 @@
 --   c.frame:cut()             -- what `pictures.crop` is given
 --   c:close()
 --
+-- `frame`, in the call, is a `cut` to begin from: an edited copy's. `changed`
+-- is said against it.
+--
 -- The frame's sums are `cropframe.lua`; the turned picture is drawn in C by
 -- the Picture Kit, from a copy the window's size.
 
@@ -413,7 +416,10 @@ function cropview.new(spec)
   local self = setmetatable({ win = spec.win, picture = spec.picture, on_change = spec.on_change,
                               frame = cropframe.new(spec.w, spec.h), undos = {}, redos = {} }, Crop)
 
+  if spec.frame then self.frame:load(spec.frame) end
+  self.began = copy(self.frame)
   self.view = make_view(self)
+  self.dial.value = math.floor(self.frame.angle * 10 + 450.5)
   self.panel = make_panel(self)
   return self
 end
@@ -429,7 +435,17 @@ function Crop:place(x, y, w, h)
   if v.w ~= was_w or v.h ~= was_h then free(self) end
 end
 
-function Crop:changed() return self.frame:changed() end
+-- Whether the frame is another than the one it began as.
+function Crop:changed()
+  for _, k in ipairs{ "orientation", "angle", "x", "y", "w", "h" } do
+    if self.frame[k] ~= self.began[k] then return true end
+  end
+
+  return false
+end
+
+-- Whether the frame cuts or turns the picture at all.
+function Crop:edited() return self.frame:changed() end
 
 function Crop:key(k, mods)
   if self.busy then return true end

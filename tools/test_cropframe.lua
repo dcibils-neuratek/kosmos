@@ -114,5 +114,39 @@ check(out == 0, out .. " frames left the picture")
 check(thin == 0, thin .. " frames of no size")
 check(off == 0, off .. " frames lost their ratio")
 
+-- A cut loaded again cuts the same, to the two decimals it is kept with.
+math.randomseed(11)
+local lost = 0
+
+for _ = 1, 500 do
+  local pw, ph = math.random(40, 5000), math.random(40, 5000)
+  local g, back = cropframe.new(pw, ph), cropframe.new(pw, ph)
+
+  g:turn(({ "left", "right", "across", "over" })[math.random(4)])
+  g:turn_to(math.random(3) == 1 and 0 or math.random(-450, 450) / 10)
+  g:drag(PARTS[math.random(8)], math.random(-900, 900), math.random(-900, 900))
+
+  local a = g:cut()
+
+  a.x, a.y = tonumber(("%.2f"):format(a.x)), tonumber(("%.2f"):format(a.y))
+
+  local ok = back:load(a)
+  local b = back:cut()
+
+  if not ok or not back:inside() or a.orientation ~= b.orientation or a.angle ~= b.angle
+     or math.abs(a.w - b.w) > 1 or math.abs(a.h - b.h) > 1 or math.abs(a.x - b.x) > 0.02
+     or (a.angle == 0 and (a.w ~= b.w or a.h ~= b.h or a.x ~= b.x or a.y ~= b.y)) then lost = lost + 1 end
+end
+
+check(lost == 0, lost .. " cuts were not the same when loaded")
+
+local g = cropframe.new(100, 80)
+
+check(not g:load{ orientation = 1, angle = 0, x = 0, y = 0, w = 300, h = 80 } and not g:changed(),
+      "a frame larger than the picture was loaded")
+check(not g:load{ orientation = 9, angle = 0, x = 0, y = 0, w = 10, h = 10 }, "an orientation of 9 was loaded")
+check(not g:load{ orientation = 1, angle = 0 / 0, x = 0, y = 0, w = 10, h = 10 }, "an angle of no number was loaded")
+check(not g:load{ orientation = 1 }, "a frame with nothing in it was loaded")
+
 print(("test_cropframe: %d checks, %d failed"):format(checks, failed))
 os.exit(failed == 0)

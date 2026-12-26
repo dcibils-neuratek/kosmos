@@ -20,7 +20,7 @@
  *                                    lossless, alpha }
  *   picture.kinds()                  { read = {...}, write = {...} }
  *   picture.turn(path, spare, orientation)      a PNG turned, nothing lost
- *   picture.crop(path, to, frame)    a frame of it as another file; frame:
+ *   picture.crop(path, to, frame[, kind])   a frame of it as another file; frame:
  *                                    { orientation, angle, x, y, w, h }
  *   picture.look(to, from, frame, scale, outside)   that frame's picture
  *                                    drawn over a surface, for a window
@@ -518,9 +518,9 @@ static struct picture_frame frame_field(lua_State *L, int index)
 }
 
 /*
- * `picture.crop(path, to, frame)`: the frame, with its `w` and `h`, cut out
- * of the picture at `path` and written as the file `to`. True, or nil and
- * why.
+ * `picture.crop(path, to, frame, kind)`: the frame, with its `w` and `h`,
+ * cut out of the picture at `path` and written as the file `to`: "png",
+ * "jpeg" or "webp", or its own kind when `kind` is nil. True, or nil and why.
  */
 static int l_crop(lua_State *L)
 {
@@ -528,7 +528,14 @@ static int l_crop(lua_State *L)
     const char *to = luaL_checkstring(L, 2);
     struct picture_frame f = frame_field(L, 3);
     lua_Integer w = integer_field(L, 3, "w", 0), h = integer_field(L, 3, "h", 0);
+    const char *as = luaL_optstring(L, 4, NULL);
+    int kind = as ? kind_from(as) : PICTURE_UNKNOWN;
     const char *why = NULL;
+
+    if (as && kind == PICTURE_UNKNOWN) {
+        return fail(L, "this kit writes png, jpeg and webp");
+    }
+
     size_t n = 0;
     uint8_t *bytes = picture_file_read(path, FILE_MAX, &n, &why);
     struct held_out o = { NULL, 0, 0 };
@@ -539,7 +546,7 @@ static int l_crop(lua_State *L)
     }
 
     int r = picture_crop(bytes, n, &f, w > 0 && w <= INT32_MAX ? (unsigned)w : 0,
-                         h > 0 && h <= INT32_MAX ? (unsigned)h : 0, &io, &why);
+                         h > 0 && h <= INT32_MAX ? (unsigned)h : 0, kind, &io, &why);
 
     free(bytes);
 

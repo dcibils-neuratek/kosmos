@@ -1,3 +1,7 @@
+0.12.415  25 December 2026
+Photo Viewer: change an edited copy again
+    Crop an edited copy and it starts from the original, with the frame where you left it. Revert to Original, Save As Copy and Replace Original are in the menu.
+
 0.12.414  25 December 2026
 Photo Viewer: crop and straighten
     Press C to crop a picture, straighten it and save the result as a copy beside it. The original is not changed.

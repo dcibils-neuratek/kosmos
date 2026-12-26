@@ -363,6 +363,37 @@ check(photos.edited_name("Harbour (edited).JPG") == "Harbour (edited).JPG", "a c
 check(photos.edited_name("Harbour (edited) 2.png") == "Harbour (edited).png", "a copy of the second copy")
 check(photos.edited_name("cat.gif") == "cat (edited).png", "a GIF's copy is a PNG")
 
+do
+  local r = { original = "Harbour.jpg", was = { bytes = 1234567, orientation = 6, w = 6000, h = 4000 },
+              bytes = 99, frame = { orientation = 3, angle = -2.4, x = -13.25, y = 7.5, w = 4000, h = 3000 } }
+  local attrs = photos.recipe_attrs(r)
+
+  attrs.size = 99
+
+  local back = photos.recipe(attrs)
+  local same = back ~= nil and back.original == r.original and back.bytes == 99
+
+  for _, part in ipairs{ "was", "frame" } do
+    for k, v in pairs(r[part]) do same = same and back[part][k] == v end
+  end
+
+  check(same, "a recipe read back from its attributes")
+
+  attrs.size = 100
+  check(photos.recipe(attrs) == nil, "a copy changed elsewhere has no recipe")
+  check(photos.recipe(nil) == nil and photos.recipe{ size = 3 } == nil, "a picture with no recipe")
+  attrs.size, attrs["photo:crop"] = 99, "1 2 3"
+  check(photos.recipe(attrs) == nil, "a recipe with a broken crop")
+
+  local bytes = 0
+  local long = photos.recipe_attrs{ original = "/" .. ("x"):rep(254), bytes = 9999999999, frame = {
+    orientation = 8, angle = -45, x = -32768.55, y = -32768.55, w = 32768, h = 32768 },
+    was = { bytes = 9999999999, orientation = 8, w = 32768, h = 32768 } }
+
+  for k, v in pairs(long) do bytes = bytes + #k + #tostring(v) + 8 end
+  check(bytes < 768, "the longest recipe is " .. bytes .. " bytes, for one setattr")
+end
+
 if failed > 0 then
   print(("FAIL: %d of %d checks on Photo Viewer's model"):format(failed, passed + failed))
   os.exit(1)

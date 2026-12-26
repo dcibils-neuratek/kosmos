@@ -58,9 +58,9 @@ not in Release 1; *parked* is parked by a decision.
 - ~~Rotate and Flip for a JPEG~~ (0.12.409) ~~and for a PNG~~ (0.12.413);
   left: a WebP, offered as a copy with Save Copy.
 - ~~Crop and straighten, Save Copy~~ (0.12.414). Left of V4 to V8: Adjust
-  with the live histogram, an edited copy opened again with its edits,
-  Revert to Original, Save As and Replace Original, Export..., Edit in Paint,
-  and the camera's facts in a WebP copy.
+  with the live histogram, Export..., Edit in Paint, and the camera's facts
+  in a WebP copy. ~~An edited copy opened again, Revert to Original, Save As
+  Copy, Replace Original~~ (0.12.415).
 
 ### Write (`write.html`, `write.md`)
 

@@ -286,7 +286,8 @@ local turn_tool = ui.iconbutton{ icon = "rotateleft", name = "Rotate Left" }
 local crop_tool = ui.iconbutton{ icon = "crop", name = "Crop" }
 local undo_tool = ui.iconbutton{ icon = "undo", name = "Undo", hidden = true }
 local redo_tool = ui.iconbutton{ icon = "redo", name = "Redo", hidden = true }
-local save_tool = ui.button{ text = "Save Copy", icon = "savecopy", go = true, hidden = true }
+local copy_tool = ui.button{ text = "Save Copy", icon = "savecopy", go = true, hidden = true }
+local save_tool = ui.button{ text = "Save", icon = "save", go = true, hidden = true }
 
 local function count() return folder and folder:count() or 1 end
 local function where() return folder and folder:where() or "" end
@@ -314,14 +315,17 @@ local function say_sub()
     parts = saving and { "Saving\u{2026}" } or { "Editing", ("%d × %d"):format(cut.w, cut.h) }
     undo_tool.disabled = saving or #crop.undos == 0
     redo_tool.disabled = saving or #crop.redos == 0
-    save_tool.disabled = saving or not crop:changed()
+    copy_tool.disabled = saving or not crop:changed()
+    save_tool.disabled = copy_tool.disabled
   end
 
   header.sub = table.concat(parts, " · ")
   header.title = base(current)
 
   for _, t in ipairs{ mark_tool, zoom_tool, info_tool, full_tool } do t.hidden = crop ~= nil end
-  for _, t in ipairs{ undo_tool, redo_tool, save_tool } do t.hidden = crop == nil end
+  for _, t in ipairs{ undo_tool, redo_tool } do t.hidden = crop == nil end
+  copy_tool.hidden = crop == nil or crop.copy ~= nil
+  save_tool.hidden = crop == nil or crop.copy == nil
 
   back.disabled = crop ~= nil or not (folder and folder.index > 1)
   forward.disabled = crop ~= nil or not (folder and folder.index < folder:count())
@@ -1264,7 +1268,9 @@ end
 --
 local TURN_PNG = [[
 local a = ...
-return use("/Kosmos/Libraries/pictures.lua").turn(a.path, a.to)
+local ok, why = use("/Kosmos/Libraries/pictures.lua").turn(a.path, a.to)
+if ok and a.recipe then use("/Kosmos/Libraries/photosave.lua").turned(a.path, a.recipe, a.how) end
+return ok, why
 ]]
 
 -- The pixels from which a PNG's turn is long enough to be said.
@@ -1290,6 +1296,7 @@ local function turn(how)
   if marking or not turnable() then return end
 
   local path = current
+  local recipe = photos.recipe(fs.getattr(path))
   local was, no = pictures.facts(path)
   local to = was and photos.turned(was.orientation, how)
 
@@ -1316,20 +1323,22 @@ local function turn(how)
   elseif path:lower():match("%.png$") then
     turning[path] = (turning[path] or 0) + 1
     if iw * ih >= SLOW_TURN then notice("Turning the picture…") end
-    win:ask(TURN_PNG, { path = path, to = to }, turned, "turn")
+    win:ask(TURN_PNG, { path = path, to = to, recipe = recipe, how = how }, turned, "turn")
   else
-    turned(pictures.turn(path, to))
+    local ok, why = pictures.turn(path, to)
+
+    if ok and recipe then use("/Kosmos/Libraries/photosave.lua").turned(path, recipe, how) end
+    turned(ok, why)
   end
 end
 
 --
 -- **Crop** (`docs/photos.md` V6, V7): the window becomes the crop's until it
--- is saved as a copy beside the picture or left. The worker writes the copy.
+-- is saved or left. An edited copy opens as its original with the frame it
+-- was cut by. The worker writes every file (`photosave.lua`).
 --
-local SAVE_COPY = [[
-local a = ...
-return use("/Kosmos/Libraries/pictures.lua").crop(a.path, a.to, a.frame)
-]]
+local SAVE_COPY = [[ return use("/Kosmos/Libraries/photosave.lua").copy(...) ]]
+local REPLACE = [[ return use("/Kosmos/Libraries/photosave.lua").replace(...) ]]
 
 local asking = nil               -- the sheet that asks before changes are lost
 
@@ -1337,21 +1346,53 @@ local function croppable()
   return not full and is_file(current) and iw > 0 and pictures.can_crop(current)
 end
 
+-- The original of the edited copy at `path` and its recipe, or nil: a
+-- picture that is no copy, or - and why - one whose original has gone or
+-- was changed.
+local function edited_from(path)
+  local recipe = photos.recipe(fs.getattr(path))
+
+  if not recipe then return nil end
+
+  local original = recipe.original:find("/", 1, true) and recipe.original
+                   or files.join(dir_of(path), recipe.original)
+  local now = fs.getattr(original)
+
+  if not now then return nil, "The original isn't there. This crops the copy." end
+
+  if now.size ~= recipe.was.bytes
+     or ((pictures.facts(original) or {}).orientation or 1) ~= recipe.was.orientation then
+    return nil, "The original has changed. This crops the copy."
+  end
+
+  return original, recipe
+end
+
 local function start_crop()
   if crop or marking or turning[current] or not croppable() then return end
 
-  local path = current
+  local original, recipe = edited_from(current)
+  local from = original or current
+  local was = original and recipe.was or { w = iw, h = ih }
+
+  if not ui.picture(from) then
+    notice("Couldn't read " .. base(from))
+    return
+  end
 
   crop = use("/Kosmos/Libraries/cropview.lua").new{
-    win = win, w = iw, h = ih, picture = function() return ui.picture(path) end,
-    on_change = say_sub }
+    win = win, w = was.w, h = was.h, picture = function() return ui.picture(from) end,
+    frame = original and recipe.frame, on_change = say_sub }
+  crop.from, crop.copy = from, original and current
+  crop.orientation = original and was.orientation or (pictures.facts(from) or {}).orientation
   win:add(crop.view)
   win:add(crop.panel)
   place()
   say_sub()
   win:focus_on(crop.view)
   win.dirty = true
-  print(("photo: cropping %s"):format(path))
+  print(("photo: cropping %s%s"):format(from, original and " again, for " .. current or ""))
+  if not original and recipe then notice(recipe) end
 end
 
 local function end_crop()
@@ -1385,53 +1426,113 @@ local function leave_crop()
   print("photo: asking before the crop is lost")
 end
 
-local function save_copy()
-  if not crop or saving or asking or not crop:changed() then return end
-
-  local path = current
-  local dir = dir_of(path)
-  local name_, why = files.free_name(dir, photos.edited_name(base(path)))
-
-  if not name_ then
-    notice("Couldn't save a copy: " .. tostring(why))
-    return
-  end
-
-  local to = files.join(dir, name_)
-
+-- One of the worker's calls, the crop held still meanwhile. `done` is given
+-- its answer when it worked.
+local function write_crop(source, args, done)
+  args.from, args.frame = crop.from, crop.frame:cut()
+  args.w, args.h, args.orientation = crop.frame.was_w, crop.frame.was_h, crop.orientation
   saving, crop.busy = true, true
   say_sub()
 
-  win:ask(SAVE_COPY, { path = path, to = to, frame = crop.frame:cut() }, function(ok, oops)
-    saving = false
-    if crop then crop.busy = false end
+  win:ask(source, args, function(ok, why)
+    saving, crop.busy = false, false
 
     if not ok then
       say_sub()
-      notice("Couldn't save a copy: " .. tostring(oops))
+      notice("Couldn't save it: " .. tostring(why))
+      print("photo: not saved: " .. tostring(why))
       return
     end
 
-    print(("photo: saved %s"):format(to))
     end_crop()
+    done(ok)
+  end, "save an edited picture")
+end
+
+local function save_to(to)
+  write_crop(SAVE_COPY, { to = to }, function()
+    print(("photo: saved %s"):format(to))
+    ui.forget_picture(to)
+    if to == current then
+      facts_of = nil
+      show(to)
+    else
+      open_path(to)
+    end
+    notice("Saved as " .. base(to))
+  end)
+end
+
+-- Save, on an edited copy; Save Copy, on any other picture.
+local function save_crop()
+  if not crop or saving or asking or not crop:changed() then return end
+  if crop.copy then return save_to(crop.copy) end
+
+  local dir = dir_of(crop.from)
+  local free, why = files.free_name(dir, photos.edited_name(base(crop.from)))
+
+  if free then save_to(files.join(dir, free)) else notice("Couldn't save a copy: " .. tostring(why)) end
+end
+
+local function can_save_as() return crop and not saving and not asking and crop:edited() end
+
+local function save_as()
+  if not can_save_as() then return end
+
+  local dir = dir_of(crop.from)
+  local name_ = files.free_name(dir, photos.edited_name(base(crop.from)))
+
+  if not name_ then return end
+
+  local kind = name_:lower():match("%.(%a+)$")
+
+  if kind == "jpeg" then kind = "jpg" end
+
+  local chooser = use("/Kosmos/Libraries/panel.lua").save{
+    start = dir, name = name_, as_value = kind,
+    as = { { "jpg", "JPEG", "jpg" }, { "png", "PNG, nothing lost", "png" }, { "webp", "WebP", "webp" } },
+    on_choose = function(path, as)
+      local ext = path:lower():match("%.(%a+)$")
+
+      if ext ~= "png" and ext ~= "jpg" and ext ~= "jpeg" and ext ~= "webp" then
+        path = path .. "." .. (as or "png")
+      end
+
+      if can_save_as() then save_to(path) end
+    end }
+
+  if chooser then chooser:run() end
+end
+
+local function replace_original()
+  if not can_save_as() then return end
+
+  write_crop(REPLACE, { copy = crop.copy }, function(to)
+    print(("photo: replaced %s"):format(to))
+    ui.forget_picture(to)
+    facts_of = nil
     open_path(to)
-    notice("Saved as " .. name_)
-  end, "save a copy")
+    notice("Saved as " .. base(to) .. ". The original is in the Trash.")
+  end)
 end
 
 local function crop_items()
   local busy = saving or nil
+  local same = busy or (not crop:changed()) or nil
+  local whole = busy or (not crop:edited()) or nil
 
   return {
     { heading = true, text = "Picture" },
-    { text = "Save Copy", line = "savecopy", hint = "Ctrl S", disabled = busy or (not crop:changed()) or nil,
-      on_choose = save_copy },
+    { text = crop.copy and "Save" or "Save Copy", line = crop.copy and "save" or "savecopy", hint = "Ctrl S",
+      disabled = same, on_choose = save_crop },
+    { text = "Save As Copy\u{2026}", line = "saveas", hint = "Shift Ctrl S", disabled = whole, on_choose = save_as },
+    { text = "Replace Original", line = "swap", disabled = whole, on_choose = replace_original },
     { text = "Undo", line = "undo", hint = "Ctrl Z", disabled = busy or #crop.undos == 0 or nil,
       on_choose = function() crop:undo() end },
     { text = "Redo", line = "redo", hint = "Shift Ctrl Z", disabled = busy or #crop.redos == 0 or nil,
       on_choose = function() crop:redo() end },
-    { text = "Reset Crop", line = "crop", disabled = busy or (not crop:changed()) or nil,
-      on_choose = function() crop:reset() end },
+    { text = crop.copy and "Revert to Original" or "Reset Crop", line = crop.copy and "revert" or "crop",
+      disabled = whole, on_choose = function() crop:reset() end },
     { text = "Cancel", line = "close", hint = "Escape", disabled = busy, on_choose = leave_crop },
     ui.shortcuts_foot(),
   }
@@ -1481,6 +1582,14 @@ local dots = ui.dots(function()
   if pictures.can_crop(current) then
     items[#items + 1] = { text = "Crop", line = "crop", hint = "C", disabled = (not croppable()) or nil,
                           on_choose = start_crop }
+
+    local original = croppable() and edited_from(current)
+
+    items[#items + 1] = { text = "Revert to Original", line = "revert", disabled = (not original) or nil,
+                          on_choose = function()
+                            start_crop()
+                            if crop and crop:edited() then crop:reset() end
+                          end }
   end
 
   for _, it in ipairs({
@@ -1522,7 +1631,8 @@ turn_tool.on_click = function() turn("left") end
 crop_tool.on_click = function() if crop then leave_crop() else start_crop() end end
 undo_tool.on_click = function() crop:undo() end
 redo_tool.on_click = function() crop:redo() end
-save_tool.on_click = save_copy
+copy_tool.on_click = save_crop
+save_tool.on_click = save_crop
 zoom_tool.on_click = function(self) win:open_app_menu(self, zoom_items()) end
 
 if not full then
@@ -1530,7 +1640,7 @@ if not full then
                       left = { back, forward },
                       right = { undo_tool, redo_tool, ui.tool_gap(), turn_tool, crop_tool, mark_tool,
                                 ui.tool_gap(), zoom_tool, ui.tool_gap(), info_tool, full_tool,
-                                ui.tool_gap(), save_tool, dots },
+                                ui.tool_gap(), copy_tool, save_tool, dots },
                       title_bar = true }
 end
 
@@ -1567,7 +1677,8 @@ function win:on_key(c)
 
   if crop then
     if k == keys.ESCAPE or ((k == 99 or k == 67) and mods == 0) then leave_crop() return true end
-    if c == 19 then save_copy() return true end                                    -- Ctrl S
+    if c == 19 then save_crop() return true end                                    -- Ctrl S
+    if (k == 115 or k == 83) and mods == keys.CTRL | keys.SHIFT then save_as() return true end
 
     if mods == keys.CTRL and (k == 91 or k == 93) then
       turn(k == 91 and "left" or "right")

@@ -1031,6 +1031,9 @@ static void odd_png(const char *name, int colour, int depth, const char *chunk)
     fclose(f);
 }
 
+/* The kind `crop_file` asks for; 0 is the file's own. */
+static int crop_as;
+
 /* `from` cropped to `t` by the kit. */
 static int crop_file(const char *from, const char *to, const struct picture_frame *f, unsigned w, unsigned h,
                      const char **why)
@@ -1038,7 +1041,7 @@ static int crop_file(const char *from, const char *to, const struct picture_fram
     size_t n;
     uint8_t *b = slurp(path_of(from), &n);
     struct sink_file s = { fopen(path_of(to), "wb"), 0 };
-    int got = picture_crop(b, n, f, w, h, &(struct picture_io){ &s, to_file }, why);
+    int got = picture_crop(b, n, f, w, h, crop_as, &(struct picture_io){ &s, to_file }, why);
 
     fclose(s.f);
     free(b);
@@ -1121,6 +1124,43 @@ static void crop_checks(void)
     CHECK(crop_file("plain.png", "crop.out", &f, W + 1, 5, &why) == PICTURE_REFUSED,
           "a frame wider than its picture was cut");
     CHECK(crop_file("plain.png", "crop.out", &f, 0, 5, &why) == PICTURE_REFUSED, "a frame of nothing was cut");
+
+    /* As another kind, with white behind what a JPEG cannot show through. */
+    static const int kinds[] = { PICTURE_PNG, PICTURE_WEBP, PICTURE_JPEG };
+    struct picture_frame whole = { 1, 0, 0, 0 };
+    struct rows a, b;
+    struct picture_facts fa, fb;
+
+    CHECK(decode("alpha.png", 8, &a, &fa) == PICTURE_OK, "alpha.png did not decode");
+
+    for (int k = 0; k < 3; k++) {
+        crop_as = kinds[k];
+        CHECK(crop_file("alpha.png", "crop.out", &whole, W, H, &why) == PICTURE_OK
+              && decode("crop.out", 8, &b, &fb) == PICTURE_OK, "alpha.png as kind %d: %s", kinds[k], why);
+        CHECK(fb.kind == kinds[k] && fb.alpha == (kinds[k] != PICTURE_JPEG), "it is kind %d, alpha %d", fb.kind,
+              fb.alpha);
+
+        double off = 0;
+
+        for (unsigned y = 0; y < H; y++) {
+            for (unsigned x = 0; x < W; x++) {
+                unsigned p[4], q[4];
+
+                px8(&a, x, y, p);
+                px8(&b, x, y, q);
+                for (int c = 0; c < 3; c++) {
+                    double want = p[c] * p[3] / 255.0 + 255 - p[3], is = q[c] * q[3] / 255.0 + 255 - q[3];
+
+                    off += fabs(want - is);
+                }
+            }
+        }
+        off /= 3.0 * W * H;
+        CHECK(off < 6, "alpha.png as kind %d is %.2f steps out on white", kinds[k], off);
+        free(b.p);
+    }
+    crop_as = 0;
+    free(a.p);
 }
 
 /* The camera's facts in a cropped file, and the new size with them. */
@@ -1131,7 +1171,7 @@ static void crop_facts(const char *from)
     struct sink_file s = { fopen(path_of("crop.jpg"), "wb"), 0 };
     struct picture_frame f = { 1, 0, 0, 0 };
     const char *why = NULL;
-    int got = picture_crop(b, n, &f, 20, 10, &(struct picture_io){ &s, to_file }, &why);
+    int got = picture_crop(b, n, &f, 20, 10, 0, &(struct picture_io){ &s, to_file }, &why);
 
     fclose(s.f);
     CHECK(got == PICTURE_OK, "%s was not cropped: %s", from, why ? why : "?");

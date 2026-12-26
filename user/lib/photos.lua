@@ -79,6 +79,45 @@ function photos.edited_name(name)
   return ("%s (edited).%s"):format(stem, ext)
 end
 
+--
+-- **What was done to an edited copy**, kept as attributes on it: the
+-- original's name, or its path when it is in another folder; how the
+-- original was then - its bytes, its orientation and its upright size - and
+-- the copy's own bytes, so that an edit made elsewhere to either is noticed.
+--
+-- `r` is { original, was = { bytes, orientation, w, h }, bytes, frame },
+-- the frame as `cropframe.lua`'s `cut` says it.
+--
+function photos.recipe_attrs(r)
+  local f = r.frame
+
+  return {
+    ["photo:original"] = r.original,
+    ["photo:was"] = ("%d %d %d %d"):format(r.was.bytes, r.was.orientation, r.was.w, r.was.h),
+    ["photo:bytes"] = r.bytes, ["photo:orientation"] = f.orientation,
+    ["photo:angle"] = ("%.1f"):format(f.angle),
+    ["photo:crop"] = ("%.2f %.2f %d %d"):format(f.x, f.y, f.w, f.h),
+  }
+end
+
+-- The recipe in a file's attributes, or nil: none, or a file changed since.
+function photos.recipe(attrs)
+  local original = attrs and attrs["photo:original"]
+  local bytes, orientation, w, h = tostring(attrs and attrs["photo:was"]):match("^(%d+) (%d) (%d+) (%d+)$")
+  local x, y, cw, ch = tostring(attrs and attrs["photo:crop"]):match("^(%-?[%d.]+) (%-?[%d.]+) (%d+) (%d+)$")
+
+  if type(original) ~= "string" or original == "" or not bytes or not x then return nil end
+  if tonumber(attrs["photo:bytes"]) ~= attrs.size then return nil end
+
+  return {
+    original = original, bytes = attrs.size,
+    was = { bytes = tonumber(bytes), orientation = tonumber(orientation), w = tonumber(w), h = tonumber(h) },
+    frame = { orientation = math.tointeger(tonumber(attrs["photo:orientation"])),
+              angle = tonumber(attrs["photo:angle"]), x = tonumber(x), y = tonumber(y),
+              w = tonumber(cw), h = tonumber(ch) },
+  }
+end
+
 local function join(dir, name)
   if dir:sub(-1) == "/" then return dir .. name end
   return dir .. "/" .. name

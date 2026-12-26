@@ -46,12 +46,13 @@ int picture_crop_kind(int kind);
 
 /*
  * The frame `w` by `h` out of the file in `bytes`, written to `io` as a file
- * of `picture_crop_kind`. `f->orientation` is on top of the file's own. A
+ * of `picture_crop_kind`, of `kind` or, when that is 0, of its own. A JPEG of
+ * a picture with alpha has white behind it. `f->orientation` is on top of the file's own. A
  * PNG keeps its depth, and a JPEG or a PNG the camera's facts, less the
  * camera's thumbnail.
  */
 struct picture_io;
 int picture_crop(const uint8_t *bytes, size_t n, const struct picture_frame *f,
-                 unsigned w, unsigned h, const struct picture_io *io, const char **why);
+                 unsigned w, unsigned h, int kind, const struct picture_io *io, const char **why);
 
 #endif /* KOSMOS_PICTURE_CROP_H */

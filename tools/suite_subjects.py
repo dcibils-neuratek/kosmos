@@ -635,6 +635,7 @@ suite("x86-weather", "app", ["app:weather", "lib:weather.lua", "lib:tiles.lua", 
       "run_weather.py: forecast at the prompt, Weather's window, places found, added and "
       "removed, Offline, the IDE's example")
 suite("x86-photocrop", "app", ["app:photo", "kit:picture", "lib:cropview.lua", "lib:cropframe.lua",
+                               "lib:photosave.lua",
                                "lib:pictures.lua", "lib:photos.lua", "files:user/kits/gfx/exif.*",
                                "files:tools/run_photocrop.py"],
       "run_photocrop.py: Photo Viewer - a frame dragged, Save Copy's pixels, a photograph straightened")
