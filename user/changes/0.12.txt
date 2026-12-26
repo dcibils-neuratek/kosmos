@@ -1,3 +1,9 @@
+0.12.437  26 December 2026
+Network: closed from outside
+    Only the local network can reach the services turned on in Servers, and only it is answered when it pings. From the internet nothing is found. Answers to what a program sent still come in from anywhere.
+Network: one program a port
+    A program cannot take over a port another program is using.
+
 0.12.436  26 December 2026
 JetSki: Print
     Control-P, or Print in the menu, shows the page as it falls on paper and saves it as a PDF: which paper, which pages, with the page's backgrounds or without, and with its title, address, date and page numbers or without.

@@ -215,8 +215,8 @@ def connections(R, guest, port, check):
         os.close(v.terminal)
 
     # This network only: with a netmask of one address, the Mac at 10.0.2.2
-    # is somewhere else - refused; with its own network's back, let in, since
-    # the network is asked at each sign-in.
+    # is somewhere else, and the stack does not answer it (`fwrules.c`), so
+    # smbd never hears of it. With its own network's back, it is let in.
     guest.type("sharing stop")
     guest.wait_for("smbd: stopped sharing", "smbd stopped for This network only")
 
@@ -236,9 +236,9 @@ def connections(R, guest, port, check):
     time.sleep(1)
     far = ask(port, "Projects", "kosmos", PASSWORD, "ls")
     guest._read_available()
-    check("NT_STATUS_LOGON_FAILURE" in far
-          and "smbd: refused 10.0.2.2, which is not on this network" in guest.seen[mark:],
-          "a visitor from outside this network was not refused: %r" % far[-200:])
+    check("hello.txt" not in far and "timed out" in far
+          and "smbd: 10.0.2.2 connected" not in guest.seen[mark:],
+          "a visitor from outside this network was answered: %r" % far[-200:])
 
     netmask("255.255.255.0")
     near = ask(port, "Projects", "kosmos", PASSWORD, "ls")

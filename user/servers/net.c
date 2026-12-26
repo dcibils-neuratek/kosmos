@@ -68,6 +68,7 @@
 #include "tcpring.h"
 #include "dnsmsg.h"
 #include "tcp_reasm.h"
+#include "fwrules.h"
 #include "../init/say.h"
 
 /*------------------------------------------------------------------------
@@ -126,7 +127,7 @@
 
 /* Defined below, beside DNS - the only thing that sends one. */
 static void udp_receive(const uint8_t *packet, unsigned total, unsigned via);
-static bool udp_deliver(const uint8_t *packet, unsigned total);
+static bool udp_deliver(const uint8_t *packet, unsigned total, unsigned via);
 static void igmp_receive(const uint8_t *packet, unsigned total);
 static bool joined(const uint8_t *group);
 static void dhcp_receive(const uint8_t *m, unsigned length);
@@ -330,6 +331,7 @@ struct conn {
      * been handed over yet. */
     int      from_listener;
     bool     handed_over;
+    uint64_t arrived;               /* when its SYN came */
 
     struct net_addr remote;
     uint16_t local_port;
@@ -393,8 +395,10 @@ struct conn {
     bool     offer_sack, sack;
     uint32_t sack_latest;
 
-    /* For a listener: the ring each connection it makes is given. */
+    /* For a listener: the ring each connection it makes is given, and the
+     * file its program runs. */
     uint32_t ring_ask;
+    char     owner[sizeof(((struct sender_info *)0)->from)];
 
     /*
      * **The ring's size, this end's own copy.** The ring's `bytes` is in
@@ -1244,6 +1248,14 @@ static uint32_t asker(void)
     return kosmos_sender(&who) == 0 ? who.id : 0;
 }
 
+/* Whether a listener is the asker's to take over: its own, its file's, or
+ * one whose process has ended. */
+static bool owns(const struct conn *listener, const struct sender_info *who)
+{
+    return listener->process == who->id || kosmos_process_ended(listener->process)
+        || (who->from[0] != '\0' && strcmp(listener->owner, who->from) == 0);
+}
+
 
 static bool send_frame(const uint8_t *dst, uint16_t type,
                        const uint8_t *body, unsigned length)
@@ -1751,8 +1763,34 @@ static void too_big(const uint8_t *icmp, unsigned icmp_len)
     }
 }
 
+/*
+ * What programs have sent, for their answers (`fwrules.h`). One is expected
+ * for three minutes, which is what a home router allows.
+ */
+static struct fw_flows flows;
+
+#define ANSWER_SECONDS 180u
+
+/*
+ * Whether `from` may start something here: this machine itself, and the
+ * local network. The tunnel is a network of its own, and nobody on it may.
+ */
+static bool let_in(const struct net_addr *from, unsigned via)
+{
+    return via == VIA_LOOP
+        || (via == VIA_ETH && net.configured
+            && fw_local(from->byte, net.address.byte, net.netmask.byte));
+}
+
+/* Whether a datagram from `from` answers one sent there from `port`. */
+static bool is_answer(uint16_t port, const struct net_addr *from, uint16_t from_port)
+{
+    return fw_expected(&flows, port, from->byte, from_port, kosmos_ticks(),
+                       (uint64_t)net.hz * ANSWER_SECONDS);
+}
+
 static void icmp_receive(const uint8_t *packet, unsigned length,
-                         const struct net_addr *from, uint8_t ttl)
+                         const struct net_addr *from, uint8_t ttl, unsigned via)
 {
     const uint8_t *icmp = packet + IP_HEADER;
     unsigned icmp_len;
@@ -1769,6 +1807,10 @@ static void icmp_receive(const uint8_t *packet, unsigned length,
     }
 
     if (icmp[ICMP_TYPE] == ICMP_ECHO_REQUEST) {
+        if (!let_in(from, via)) {
+            return;
+        }
+
         /*
          * Somebody pinged us. Answered, because a host that does not is a
          * host nobody can check is alive - and because it is four lines:
@@ -1922,7 +1964,7 @@ static void ip_receive(const uint8_t *packet, unsigned length, unsigned via)
     }
 
     if (packet[IP_PROTO] == IP_PROTO_ICMP) {
-        icmp_receive(packet, total, &from, packet[IP_TTL]);
+        icmp_receive(packet, total, &from, packet[IP_TTL], via);
     } else if (packet[IP_PROTO] == IP_PROTO_TCP) {
         tcp_receive(packet, total, &from, via);
     } else if (packet[IP_PROTO] == IP_PROTO_UDP) {
@@ -2025,7 +2067,15 @@ static bool udp_send(const struct net_addr *to, uint16_t from_port,
 
     /* To a group with a time to live of 255, which multicast DNS asks of
      * everything it sends (RFC 6762) and nothing else here minds. */
-    return send_ip_via(via, to, IP_PROTO_UDP, datagram, total, multicast(to) ? 255 : 64);
+    if (!send_ip_via(via, to, IP_PROTO_UDP, datagram, total, multicast(to) ? 255 : 64)) {
+        return false;
+    }
+
+    if (via != VIA_LOOP && !multicast(to) && !everybody(to)) {
+        fw_sent(&flows, from_port, to->byte, to_port, kosmos_ticks());
+    }
+
+    return true;
 }
 
 /* Somewhere to record a question. NULL when there is no room. */
@@ -2160,6 +2210,7 @@ static void udp_receive(const uint8_t *packet, unsigned total, unsigned via)
 {
     unsigned header = (unsigned)(packet[0] & 0x0fu) * 4u;
     const uint8_t *udp = packet + header;
+    struct net_addr from;
     unsigned length;
 
     if (total < header + UDP_HEADER) {
@@ -2173,7 +2224,7 @@ static void udp_receive(const uint8_t *packet, unsigned total, unsigned via)
     }
 
     /* A port a program bound (N11a), before the stack's own two. */
-    if (udp_deliver(packet, total)) {
+    if (udp_deliver(packet, total, via)) {
         return;
     }
 
@@ -2193,6 +2244,13 @@ static void udp_receive(const uint8_t *packet, unsigned total, unsigned via)
     }
 
     if (get_be16(udp + UDP_DST) != DNS_FROM) {
+        return;
+    }
+
+    /* An answer comes from the server that was asked, or is a forgery. */
+    memcpy(from.byte, packet + IP_SRC, 4);
+
+    if (!is_answer(DNS_FROM, &from, get_be16(udp + UDP_SRC))) {
         return;
     }
 
@@ -3254,9 +3312,10 @@ static struct conn *udp_bound(uint16_t port, const struct net_addr *to)
  * A datagram for a port a program bound: into its ring whole, and the
  * program woken - or dropped, when the ring has no room for all of it,
  * which UDP allows and a half datagram would not be. False when no program
- * has the port, and the stack's own two are asked.
+ * has the port, and the stack's own two are asked. One from outside the
+ * local network is dropped, unless it answers one the program sent.
  */
-static bool udp_deliver(const uint8_t *packet, unsigned total)
+static bool udp_deliver(const uint8_t *packet, unsigned total, unsigned via)
 {
     unsigned header = (unsigned)(packet[0] & 0x0fu) * 4u;
     const uint8_t *udp = packet + header;
@@ -3278,6 +3337,15 @@ static bool udp_deliver(const uint8_t *packet, unsigned total)
         return true;
     }
 
+    memset(&d, 0, sizeof(d));
+    memcpy(d.addr.byte, packet + IP_SRC, 4);
+    d.port = get_be16(udp + UDP_SRC);
+    d.length = (uint16_t)n;
+
+    if (!let_in(&d.addr, via) && !is_answer(c->local_port, &d.addr, d.port)) {
+        return true;
+    }
+
     write = c->ring->in_write;
     space = tcp_ring_space(c->ring_bytes, write, tcp_ring_acquire(&c->ring->in_read));
 
@@ -3287,11 +3355,6 @@ static bool udp_deliver(const uint8_t *packet, unsigned total)
     }
 
     c->bytes_in += n;
-
-    memset(&d, 0, sizeof(d));
-    memcpy(d.addr.byte, packet + IP_SRC, 4);
-    d.port = get_be16(udp + UDP_SRC);
-    d.length = (uint16_t)n;
 
     ring_put(c->ring_bytes, ring_in(c), write, &d, sizeof(d));
     ring_put(c->ring_bytes, ring_in(c), write + sizeof(d), udp + UDP_HEADER, n);
@@ -3584,6 +3647,68 @@ static void window_updates(void)
 }
 
 /*
+ * Whether this SYN is this machine's own, come back through the tunnel from
+ * a program that connected to the tunnel's address here. The address alone
+ * could be forged at the far end.
+ */
+static bool own_syn(const struct net_addr *from, unsigned via, const uint8_t *tcp)
+{
+    unsigned i;
+
+    if (!same_addr(from, source_for(via, from))) {
+        return false;
+    }
+
+    for (i = 0; i < conn_count(); i++) {
+        struct conn *c = conn_slot(i);
+
+        if (c->state == ST_SYN_SENT && c->via == via && same_addr(&c->remote, from)
+            && c->local_port == get_be16(tcp + TCP_SPORT)
+            && c->remote_port == get_be16(tcp + TCP_DPORT)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/*
+ * Whether one more connection from `from` may start. Half the table may be
+ * unfinished; past that the oldest one makes room, so a flood of SYNs from
+ * forged addresses cannot keep everybody else out.
+ */
+static bool half_open_room(const struct net_addr *from)
+{
+    unsigned all = 0, same = 0, i;
+    unsigned most = net.conns.ceiling / 2u;
+    struct conn *oldest = NULL;
+    enum fw_room room;
+
+    for (i = 0; i < conn_count(); i++) {
+        struct conn *c = conn_slot(i);
+
+        if (c->state != ST_SYN_RCVD) {
+            continue;
+        }
+
+        all++;
+        same += same_addr(&c->remote, from);
+
+        if (oldest == NULL || c->arrived < oldest->arrived) {
+            oldest = c;
+        }
+    }
+
+    room = fw_half_open(all, same, most);
+
+    if (room == FW_REPLACE && oldest != NULL) {
+        conn_free(oldest);
+    }
+
+    return room != FW_REFUSE;
+}
+
+/*
  * A segment arrived.
  *
  * The order of the checks is RFC 793's and matters: a reset is honoured
@@ -3667,6 +3792,14 @@ static void tcp_receive(const uint8_t *packet, unsigned total,
             return;                 /* a real stack would RST */
         }
 
+        if (!let_in(from, via) && !own_syn(from, via, tcp)) {
+            return;
+        }
+
+        if (!half_open_room(from)) {
+            return;
+        }
+
         made = conn_claim();
 
         /*
@@ -3686,11 +3819,7 @@ static void tcp_receive(const uint8_t *packet, unsigned total,
          * in the same breath as the final ACK - and there has to be
          * somewhere to put it.
          *
-         * That does mean a flood of SYNs fills the table, which is what a
-         * SYN cookie exists to prevent. The table grows to a sixteenth of
-         * the machine's memory in rings and no further, so the answer is
-         * bounded by that rather than by cleverness, and it is written down
-         * rather than defended against.
+         * A flood of SYNs is bounded by `half_open_room`, above.
          */
         made->ring_bytes = ring_bytes_for(listener->ring_ask);
         region = kosmos_mem_create(tcp_ring_pages(made->ring_bytes));
@@ -3704,6 +3833,7 @@ static void tcp_receive(const uint8_t *packet, unsigned total,
 
         if (at < 0) {
             (void)kosmos_cap_drop(region);
+            conn_clear(made);
             return;
         }
 
@@ -3743,6 +3873,7 @@ static void tcp_receive(const uint8_t *packet, unsigned total,
         made->ssthresh      = 0xffffffffu;
         made->dupacks       = 0;
         made->state         = ST_SYN_RCVD;
+        made->arrived       = kosmos_ticks();
         made->from_listener = (int)listener->slot;
         made->process       = listener->process;
         made->sent_at       = kosmos_ticks();
@@ -5597,6 +5728,7 @@ static void serve(const struct message *msg, uint64_t sender)
         c->ring->magic = TCP_RING_MAGIC;
         c->ring->bytes = c->ring_bytes;
 
+        fw_forget(&flows, (uint16_t)port);  /* what an earlier program sent */
         c->state         = ST_UDP;
         c->local_port    = (uint16_t)port;
         c->from_listener = -1;
@@ -5835,6 +5967,7 @@ static void serve(const struct message *msg, uint64_t sender)
 
     case NET_OP_LISTEN: {
         struct conn *c = NULL;
+        struct sender_info who;
         unsigned i;
 
         if (!net.has_card || !net.configured) {
@@ -5842,15 +5975,23 @@ static void serve(const struct message *msg, uint64_t sender)
             return;
         }
 
-        /* Already listening on that port is not an error and not a second
-         * listener: it is the same one, and answering with it means a
-         * program restarted in a loop does not exhaust the pool. */
+        if (kosmos_sender(&who) != 0) {
+            memset(&who, 0, sizeof(who));
+        }
+
+        /* A port already listened on is taken over by the program that has
+         * it, asking again, and by anyone once that program has ended. */
         for (i = 0; i < conn_count(); i++) {
             if (conn_slot(i)->state == ST_LISTEN
                 && conn_slot(i)->local_port == (uint16_t)req.port) {
                 c = conn_slot(i);
                 break;
             }
+        }
+
+        if (c != NULL && !owns(c, &who)) {
+            fail(sender, NET_ERR_IN_USE);
+            return;
         }
 
         if (c != NULL) {
@@ -5868,8 +6009,9 @@ static void serve(const struct message *msg, uint64_t sender)
         c->state         = ST_LISTEN;
         c->local_port    = (uint16_t)req.port;
         c->from_listener = -1;
-        c->process       = asker();
+        c->process       = who.id;
         c->ring_ask      = req.ring_bytes;
+        memcpy(c->owner, who.from, sizeof(c->owner));
 
         reply.status = NET_OK;
         reply.handle = c->handle;

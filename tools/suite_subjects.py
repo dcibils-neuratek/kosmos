@@ -69,7 +69,7 @@ SHELL = ["app:deskbar", "app:desktop", "app:notifications", "lib:desktops.lua",
 # The disk `/Home` lives on, for the suites that test it.
 DISK = ["server:diskfs", "server:kfs", "files:user/servers/disk*", "files:user/include/diskproto.h"]
 # The network stack and the cards under it.
-NET = ["server:net", "kit:network", "files:user/servers/tcp_reasm.h", "files:hal/virtio/net.c"]
+NET = ["server:net", "kit:network", "files:user/servers/fwrules.*", "files:user/servers/tcp_reasm.h", "files:hal/virtio/net.c"]
 TLS = ["kit:tls", "kit:crypto", "files:assets/ca/*"]
 # Sound, from a program's stream to the device.
 AUDIO = ["server:audio", "kit:audio", "lib:audio.lua", "files:user/include/audioproto.h"]
@@ -398,6 +398,8 @@ suite("x86-tcpin x86-tcpfar", "core", [NET, "program:netspeed"],
       "run_tcpin.py (--far): out-of-order kept in the ring, window scaling; 8 MB SHA-256 whole")
 suite("x86-udp", "core", [NET, "program:udp"],
       "run_udp.py: datagrams and a multicast group on a wire of its own, IGMP, ARP, echo")
+suite("x86-firewall", "core", [NET, "program:telnetd", "program:host", "files:tools/run_udp.py"],
+      "run_firewall.py: a neighbour let in, a stranger's scan, ping and datagrams not; forged addresses, one owner a port, a flood of SYNs")
 suite("x86-timed", "core", [NET, "program:timed", "lib:sntp.lua", "lib:timesync.lua", "lib:tzif.lua",
                            "files:kernel/wallclock.c"],
       "run_timed.py: timed sets the clock and the zone at boot from fake servers; Set Now; a refusal, a wrong stamp and silence leave it")

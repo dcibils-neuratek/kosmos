@@ -1,7 +1,7 @@
 # A firewall for Kosmos
 
 Designed 26 December 2026. The five questions at the end are answered, all as
-recommended, and the windows are agreed as drawn. Nothing here is built. Diego,
+recommended, and the windows are agreed as drawn. F1 is built (0.12.437). Diego,
 the same day: "We need to design and add a firewall service and preferences
 app to Kosmos to protect it from outside attacks and control over input and
 output network connections".
@@ -45,7 +45,7 @@ and any program can be blocked.
 **At the prompt**: `firewall`, `firewall block <address>`,
 `firewall public`, `firewall off`.
 
-## What the stack does today
+## What the stack did before F1
 
 Read in `user/servers/net.c` before this was written:
 
@@ -59,6 +59,8 @@ Read in `user/servers/net.c` before this was written:
 - A flood of half-open connections can hold up to a sixteenth of the
   machine's memory. F1 limits them, in total and per address.
 - Ping is always answered.
+- A DNS answer was taken from any machine that guessed the question's number.
+  Found while F1 was built.
 
 ## What it is made of
 
@@ -114,15 +116,36 @@ tunnel is a network of its own, and its kill switch works as it does now.
 
 ## Steps
 
-- **F1. Closed from outside.** `fwrules.c` with its Mac test, the door, the
-  local network rule, half-open limits, one owner per port. A guest test
-  scans the machine from a second one.
-- **F2. `firewalld`** and the `firewall` program: rules kept, Home and
+- **F1. Closed from outside - built, 0.12.437.** `fwrules.c` with its Mac
+  test, the local network rule, half-open limits, one owner per port. A guest
+  test scans the machine from a second one. The door moved to F2, where
+  `firewalld` is the first to use it.
+- **F2. `firewalld`**, the stack's door for rules, and the `firewall` program: rules kept, Home and
   Public, activity, wrong passwords.
 - **F3. The window**: Overview, Incoming and Activity, and its row in
   Preferences, Network and Servers.
 - **F4. Programs**: rules for what goes out, and the page.
 - **F5. Ask me**, and Block on a connection in System Monitor.
+
+## What F1 decides
+
+- **Local** is an address the cable's or the radio's own mask covers, other
+  than this machine's own and the network's first and last. An office of
+  several networks counts as one network and the internet until F2 lets a
+  person say otherwise.
+- **The tunnel is not local.** Nobody on the VPN reaches this machine until
+  F2 can mark the VPN's network as Home.
+- **An answer is let in** for three minutes after a program's last datagram to
+  that address and port. The stack remembers 4096 of them, and forgets the
+  one used longest ago first.
+- **DNS** is believed only from the server that was asked.
+- **32 connections from one address** may be unfinished. Half the table may be
+  in all, and after that a new one takes the oldest one's place.
+- **File Sharing's "This network only"**, turned off, lets in nobody more
+  until F2, since the stack answers the local network alone. F2 makes that
+  switch a rule here.
+- **A machine that is turned away hears nothing**, the same as from a port
+  nobody listens on.
 
 ## To check while building
 

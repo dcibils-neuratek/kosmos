@@ -226,7 +226,7 @@ return function(_ENV)
       print(("mail: signing in %s at %s with a new password"):format(address, in_s.host))
     else
       ask{ type = "add", account = address }
-      print(("mail: signing in %s at %s"):format(address, in_s.host))
+      print(("mail: signing in %s at %s, port %s"):format(address, in_s.host, in_s.port))
     end
   end
 

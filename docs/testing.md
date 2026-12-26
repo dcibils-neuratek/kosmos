@@ -53141,3 +53141,30 @@ The whole gate ran: 258 of 260 suites passed. `x86-mail-13` and `x86-mail-16`
 stopped as the account signed in, the server closing every connection, and
 both passed when run again. A digit of the port lost while it was typed would
 do that, and the log did not say the port; it says it from 0.12.437.
+
+## 18.1337 The firewall's first step: closed from outside (26 December 2026)
+
+`tools/test_fwrules.c` holds the decisions on the Mac, 26 checks: who is on
+the local network, whose datagram is an answer, and how many connections may
+be unfinished. `x86-firewall` is the machine: the test is every other computer
+on its wire. A neighbour reaches Telnet and ping. From far away 1032 ports are
+tried and none answers, ping is silent, and a datagram comes in only as the
+answer to one that was sent. Addresses forged as the machine's own are
+refused, a name is taken only from the server that was asked, a program cannot
+take Telnet's port, and after 6000 connections left unfinished from 200
+addresses a neighbour still gets Telnet's greeting.
+
+The control, a stack with every new check turned off, fails six ways and stops
+at the forged name.
+
+**The machine's own address is not enough to be let in.** `tun check` connects
+the machine to itself through the tunnel, and trusting that address would have
+let the far end of a VPN forge it. The stack looks for the connection it
+started instead.
+
+The network's 29 suites ran, and `x86-smbd` failed once: its visitor from
+outside was turned away by smbd, and the stack now stops it first, unanswered.
+The test asks for that. Suites that need no network were not run again.
+
+Not covered: a real router and a scan from the internet, and a machine whose
+memory is nearly full during a flood.
