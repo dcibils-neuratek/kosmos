@@ -473,6 +473,13 @@ it.
 - **new - The outline**: View's sidebar gains a second tab, the headings as
   a tree, pressed to go there and dragged to move a section, a heading with
   everything under it.
+
+  *Built on 26 December 2026 (0.12.418)*: `outline.lua` finds the headings
+  and moves a section, for the table of contents as well, and
+  `pageside.lua` is the sidebar, with the pages' tab beside it. A heading is
+  a paragraph in a style called Heading and a number. A section dragged is
+  one step to undo, and it keeps its level wherever it goes. The pages' list
+  scrolls now; it used to stop at the window's foot.
 - **new - A table of contents**, a paragraph of its own kind made from the
   headings and their pages, set again as the pages move. It is a thing in
   the text, like a picture or a table (W5), so the setting, the PDF and

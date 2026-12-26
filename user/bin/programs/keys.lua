@@ -6,9 +6,12 @@
 --   keys --to TITLE TEXT         when a window called TITLE is the one keys
 --                                go to - waited for, a minute at most
 --   keys --after MS TEXT         and that many milliseconds after it
+--   keys --together TEXT         all in one message, as the console hands over
+--                                what was typed while nobody read: 16 bytes
 --
 -- Each character becomes its key's press and release, Shift held round a
--- capital or a shifted mark (a US keyboard's), `\n` is Return - sent
+-- capital or a shifted mark (a US keyboard's), `\n` is Return, `\<` and
+-- `\>` are the Left and Right arrows - sent
 -- through the window manager's remote door, `/Running/wm/remote`, which is
 -- how `vncd` hands it a viewer's keys and why this needs the desktop: it is
 -- lent only to a program the desktop starts (`wm a,keys:...`).
@@ -20,7 +23,7 @@
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local words = use("/Kosmos/Libraries/files.lua").words(args, 99)
 
-local to, after, text = nil, 0, {}
+local to, after, together, text = nil, 0, false, {}
 local i = 1
 
 while i <= #words do
@@ -28,13 +31,18 @@ while i <= #words do
     to, i = words[i + 1], i + 2
   elseif words[i] == "--after" and words[i + 1] then
     after, i = math.tointeger(tonumber(words[i + 1])) or 0, i + 2
+  elseif words[i] == "--together" then
+    together, i = true, i + 1
   else
     text[#text + 1] = words[i]
     i = i + 1
   end
 end
 
-text = table.concat(text, " "):gsub("\\n", "\n")
+-- The arrows are held as two characters nobody types.
+local LEFT, RIGHT = "\1", "\2"
+
+text = table.concat(text, " "):gsub("\\n", "\n"):gsub("\\<", LEFT):gsub("\\>", RIGHT)
 
 if text == "" then
   print("keys: keys [--to TITLE] [--after MS] TEXT")
@@ -62,7 +70,10 @@ row("asdfghjkl;'`", "ASDFGHJKL:\"~", { 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 4
 row("\\zxcvbnm,./", "|ZXCVBNM<>?", { 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53 })
 KEY[" "], KEY["\n"], KEY["\t"] = { 57, false }, { 28, false }, { 15, false }
 
+KEY[LEFT], KEY[RIGHT] = { 105, false }, { 106, false }
+
 local SHIFT = 42
+local CHARS = { ["\n"] = "", ["\t"] = "", [LEFT] = "\27[D", [RIGHT] = "\27[C" }
 
 -- Waits are in the scheduler's ticks: milliseconds turned into them here.
 local tick_hz = (fs.read("/Devices/kernel") or {}).tick_hz or 250
@@ -96,6 +107,13 @@ local function send(code, down, ch)
   fs.send(wmproto.REMOTE, { type = "key", code = code, down = down, chars = ch or "" })
 end
 
+if together then
+  local bytes = text:gsub(".", CHARS)
+  local r = fs.send(wmproto.REMOTE, { type = "key", code = 0, down = true, chars = bytes })
+  print(("keys: %d bytes together, %s"):format(#bytes, r and r.ok and "taken" or "refused"))
+  return
+end
+
 local typed, skipped = 0, 0
 
 for ch in text:gmatch(utf8.charpattern) do
@@ -103,7 +121,7 @@ for ch in text:gmatch(utf8.charpattern) do
 
   if k then
     if k[2] then send(SHIFT, true) end
-    send(k[1], true, ch ~= "\n" and ch ~= "\t" and ch or "")
+    send(k[1], true, CHARS[ch] or ch)
     send(k[1], false)
     if k[2] then send(SHIFT, false) end
     typed = typed + 1

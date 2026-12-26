@@ -42,7 +42,9 @@ and a PNG (0.12.413, 18.1312), and crops, straightens and saves a copy
 (0.12.414, 18.1313) that opens again with its edit (0.12.415, 18.1314). Adjust,
 with the live histogram, the Looks and Auto, is 0.12.416 (18.1315). Export,
 with the place left out unless it is ticked, is 0.12.417 (18.1316). Edit in
-Paint waits for Paint's Develop view (`photoedit.md` P4). Next: Write.
+Paint waits for Paint's Develop view (`photoedit.md` P4). In Write, the
+outline beside the pages is 0.12.418 (18.1318). Next in Write: links on
+Control-K, one's own styles, header and footer words (R2).
 
 **24 December: the launcher finds places inside applications** (0.12.393,
 `search.md` Q8, `testing.md` 18.1291) - pages, single settings and

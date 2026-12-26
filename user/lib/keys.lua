@@ -311,6 +311,37 @@ function keys.decoder()
 end
 
 --
+-- How many of the bytes at the end of `codes` begin a key that is not whole
+-- yet: an Escape with nothing after it, a sequence or a UTF-8 character cut
+-- short. Whoever hands keys over in pieces keeps those for the next piece.
+--
+function keys.unfinished(codes)
+  local n = #codes
+
+  for back = 1, math.min(n, 16) do
+    local c = codes[n - back + 1]
+
+    if c == 27 then
+      local after = codes[n - back + 2]
+
+      if back == 1 then return 1 end
+      if after == 79 then return back == 2 and 2 or 0 end
+      if after ~= 91 then return 0 end
+
+      for i = n - back + 3, n do
+        if codes[i] < 0x20 or codes[i] > 0x3f then return 0 end
+      end
+
+      return back
+    elseif c >= 0xC2 and c <= 0xF4 then
+      return back < (c >= 0xF0 and 4 or c >= 0xE0 and 3 or 2) and back or 0
+    end
+  end
+
+  return 0
+end
+
+--
 -- **A chord as words** (`docs/shortcuts.md`): how a key combination is
 -- written wherever a person reads one - Shortcuts, its setting, a menu.
 --

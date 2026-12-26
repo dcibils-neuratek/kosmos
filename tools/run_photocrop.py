@@ -358,6 +358,16 @@ def main():
 
         time.sleep(1)
         tilted = frame(mark, "the picture straightened")
+
+        # Two letters and four arrows at once: fourteen bytes, and an answer
+        # holds twelve events, so an arrow lies across its end. Cut there,
+        # its first byte was read as Escape.
+        typed = len(guest.seen)
+        script('fs.send("/Running/wm", { type = "launch", program = "keys", args = "--together zz%s" })'
+               % ("\\\\>\\\\<" * 2))
+        wait(r"keys: 14 bytes together, taken", typed, "the arrows typed at once")
+        time.sleep(2)
+        check("photo: asking" not in guest.seen[mark:], "a burst of arrows was read as Escape")
         said["tilted"] = tilted[2:]
         shot("tilted")
         mark = len(guest.seen)

@@ -914,7 +914,7 @@ def main():
             # The page thumbnails, from the dots' View group.
             mark = write_menu(guest, sw, sh, wx, wy, "dots", "Page Thumbnails")
 
-            check(mark is not None and said("writer: thumbnails shown", mark, 10) is not None,
+            check(mark is not None and said("writer: sidebar pages", mark, 10) is not None,
                   "the dots' Page Thumbnails did not show the page thumbnails")
 
             # A numbered list (W4e): at the document's end, Numbers from the

@@ -25,7 +25,6 @@ import re
 import struct
 import subprocess
 import sys
-import tempfile
 import time
 import zlib
 
@@ -56,8 +55,9 @@ def main():
         if not ok:
             fails.append(what)
 
-    with tempfile.TemporaryDirectory() as work:
-        photo = E.with_app1(E.sips_jpeg(work, "photo", png(W, H, pixel)), E.full_tiff(False, b""))
+    work = scratch.directory("exportjpeg")
+    os.makedirs(work, exist_ok=True)
+    photo = E.with_app1(E.sips_jpeg(work, "photo", png(W, H, pixel)), E.full_tiff(False, b""))
 
     disk = os.path.join(scratch.directory("photoexport"), "disk.img")
     pairs = [p for p in installed.player_pairs("x86_64" if "x86_64" in image else "aarch64", apps)

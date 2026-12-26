@@ -52628,3 +52628,47 @@ and says nothing of an exported PNG's or WebP's.
 port to another program between choosing it and using it, and passed when run
 again. `x86-photocrop` failed on a fault older than this change (18.1317), and
 passed twice alone.
+
+## 18.1317 An arrow read as Escape (26 December 2026)
+
+0.12.417's gate failed `x86-photocrop`: 24 presses of Right, and Photo Viewer
+asked whether to discard the edit, which only Escape does. An arrow is three
+bytes, the first of them Escape's, and a window takes an Escape at the end of
+what it read as the key itself. Two places could end a batch inside an arrow:
+
+- the console answers with at most 64 bytes, and 21 arrows are 63;
+- the window manager answers a window with at most 12 events, so a letter or
+  two and a few quick arrows were enough.
+
+The console now leaves a key for its next answer when it might not fit, and
+the window manager holds back the bytes of an unfinished one
+(`keys.unfinished`). `tools/test_keys.lua` cuts every kind of sequence, and
+characters of two, three and four bytes, at every place. `x86-photocrop` sends
+two letters and four arrows in one message (`keys --together`), which puts
+the twelfth event on an arrow's first byte: with the window manager's half
+taken out it fails every time.
+
+Not covered: the console's half has no test that fails without it, since it
+needs 64 bytes typed while nobody reads. And on the serial cable, where bytes
+come one at a time, an arrow can still be read as Escape.
+
+## 18.1318 Write's outline (26 December 2026)
+
+`tools/test_outline.lua` moves every section of a small document to every
+place and holds the result to the same move made by hand, 35 checks.
+**`x86-writeoutline`** opens a report of five headings on several pages:
+Outline lists them; the fourth pressed puts the caret there, and a letter
+typed is in that heading in the saved file; the second dragged to the end
+takes its fourteen paragraphs, and Control-Z puts them back; the wheel over
+the pages' list turns the list and leaves the document still. Control:
+`--still` presses without dragging, and fails.
+
+Not covered: a list of headings longer than the window, a section with a
+table or a picture dragged in the window, and the time a drag takes on a
+machine.
+
+**The gate**: 223 of 224 in 1070 s, `x86-photocrop` among those that passed.
+`host` refused `run_photoexport.py`, committed in 0.12.417, for making a
+temporary folder without `scratch.py`: that version's `host` had stopped at
+WireGuard before it came to the check. Fixed, and `host` and `x86-photoexport`
+pass.

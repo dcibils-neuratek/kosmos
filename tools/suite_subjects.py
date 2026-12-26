@@ -588,6 +588,9 @@ suite("arm-writeapp x86-writeapp", "app", ["app:writer", WRITE, "kit:spell", "li
                                            "files:tools/write_templates.*"],
       "run_writeapp.py: Write's page on the screen is the PDF Control-E exports, line by line;"
       " a save's preview, New from Template")
+suite("x86-writeoutline", "app", ["app:writer", "lib:outline.lua", "lib:pageside.lua", "lib:pagedesk.lua",
+                                  "lib:textedit.lua", "files:tools/run_writeoutline.py"],
+      "run_writeoutline.py: Write's sidebar - its headings, a section dragged, its pages")
 suite("arm-editor x86-editor", "app", ["app:texteditor", "app:ide", "lib:docview.lua", "lib:textbuf.lua",
                                        "lib:keys.lua", "lib:textedit.lua"],
       "run_editor.py: keys typed into Text Editor and the IDE, saved with Control-S, read back")

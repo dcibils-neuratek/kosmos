@@ -6853,6 +6853,23 @@ local function events_for(win)
     end
   end
 
+  -- The bytes of one key go in one reply, or the window takes an arrow cut
+  -- after its first byte for Escape (`keys.unfinished`).
+  if #rest > 0 then
+    local codes = {}
+
+    for i = #out, 1, -1 do
+      if out[i].type ~= "key" then break end
+      table.insert(codes, 1, out[i].code)
+    end
+
+    local cut = use("/Kosmos/Libraries/keys.lua").unfinished(codes)
+
+    if cut < #out then
+      for _ = 1, cut do table.insert(rest, 1, table.remove(out)) end
+    end
+  end
+
   win.events = rest
 
   return reply

@@ -267,6 +267,23 @@ check(keys.spelling("Control") == "ctrl" and keys.spelling("cmd") == "super"
       and keys.spelling("screen") == "screen",
       "a searched word is not spelled as the key it names")
 
+-- What the end of a batch leaves unfinished, against every cut of every
+-- sequence and of a character of two, three and four bytes.
+do
+  local whole = { "\27[C", "\27OP", "\27[5~", "\27[1;2A", "\27[13;5u", "a", "\u{e9}", "\u{20ac}", "\u{1f600}" }
+
+  for _, seq in ipairs(whole) do
+    for n = 1, #seq do
+      local codes = { ("xyz" .. seq:sub(1, n)):byte(1, -1) }
+      check(keys.unfinished(codes) == (n < #seq and n or 0),
+            ("%q cut after %d is %d unfinished"):format(seq, n, keys.unfinished(codes)))
+    end
+  end
+
+  check(keys.unfinished({}) == 0 and keys.unfinished({ 27, 27 }) == 1
+        and keys.unfinished({ 27, 97 }) == 0, "Escapes, or nothing, are counted wrong")
+end
+
 if failed > 0 then
   print(("FAIL: %d of %d checks on the keys"):format(failed, passed + failed))
   os.exit(1)

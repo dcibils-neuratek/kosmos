@@ -25,7 +25,8 @@
 --   desk:scroll_to(y)  desk:scroll_by(dy)  desk:refit()
 --   desk:follow(x, y, h, right)        scrolled to show a caret at x, y
 --   desk:zoom_to(z)                    true when the zoom changed
---   desk:thumbs(s, x, y, w, h, current)   the thumbnails, `current` ringed
+--   desk:thumbs(s, x, y, w, h, current, top)   the thumbnails, `current`
+--                                         ringed, scrolled down by `top`
 --   desk:thumb_at(x, y)                the page whose thumbnail a press is on
 --   desk:show(i)                       scrolled to page i's top
 --
@@ -290,9 +291,32 @@ function pagedesk.new(o)
   --
   -- **The thumbnails**, down a strip at `x`, `y`, `w` by `h`: each page
   -- drawn small by the same `draw` - told it is small - page `current`
-  -- ringed, its number under it.
+  -- ringed, its number under it. Scrolled down by `top`; what stands above
+  -- `y` is for whoever drew the strip to cover.
   --
-  function desk:thumbs(s, x0, y0, w0, h0, current)
+  local function thumb_size(page)
+    local sc = THUMB_W / page.width_pt
+    return math.floor(page.height_pt * sc + 0.5), sc
+  end
+
+  -- How tall all of them are.
+  function desk:thumbs_height()
+    local h = 14
+    for _, page in ipairs(pages()) do h = h + thumb_size(page) + 30 end
+    return h
+  end
+
+  -- Page `i`'s place among them: how far down, and how tall with its number.
+  function desk:thumb_place(i)
+    local y = 14
+    local list = pages()
+
+    for j = 1, i - 1 do y = y + thumb_size(list[j]) + 30 end
+
+    return y - 14, thumb_size(list[i]) + 44
+  end
+
+  function desk:thumbs(s, x0, y0, w0, h0, current, top)
     local list = pages()
     local version = o.version()
     local bottom = y0 + h0
@@ -302,14 +326,13 @@ function pagedesk.new(o)
     s:fill(x0, y0, w0, h0, theme.window)
     s:fill(x0 + w0 - 1, y0, 1, h0, theme.line_soft)
 
-    local y = y0 + 14
+    local y = y0 + 14 - (top or 0)
 
     for i, page in ipairs(list) do
-      local sc = THUMB_W / page.width_pt
-      local th = math.floor(page.height_pt * sc + 0.5)
+      local th, sc = thumb_size(page)
       local x = x0 + (w0 - THUMB_W) // 2
 
-      if y + th > bottom then break end
+      if y >= bottom then break end
 
       local d = thumb_drawn[i]
 

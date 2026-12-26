@@ -474,6 +474,14 @@ static int next_byte(void)
     return device_byte();
 }
 
+/* Puts back the byte `next_byte` just gave, to be the next again. */
+static void unread_byte(uint8_t c)
+{
+    memmove(typed + 1, typed, n_typed);
+    typed[0] = c;
+    n_typed++;
+}
+
 static void reply_with(uint64_t to, const struct con_reply *rep)
 {
     struct message out;
@@ -660,6 +668,9 @@ static void edit(void)
  *
  * The stash goes with them: a character typed just before the window manager
  * started would otherwise be delivered to the shell afterwards.
+ *
+ * A key of several bytes is never split between two replies: with less room
+ * left than the longest takes, one is kept for the next.
  */
 static void drain_keys(struct con_reply *rep)
 {
@@ -673,6 +684,12 @@ static void drain_keys(struct con_reply *rep)
         c = next_byte();
 
         if (c < 0) {
+            return;
+        }
+
+        if ((c == 0x1b || c >= 0xc0)
+            && rep->nkeys > CON_KEYS_MAX - KEYMAP_BYTES_MAX) {
+            unread_byte((uint8_t)c);
             return;
         }
 

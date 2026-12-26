@@ -1,3 +1,9 @@
+0.12.418  26 December 2026
+Fixed: an arrow key could be taken for Escape
+    When keys came faster than a window read them, one arrow in many could close a sheet or leave an edit.
+Write: an outline beside the pages
+    Outline, in the menu, lists the headings. Press one to go there, or drag it to move its whole section.
+
 0.12.417  26 December 2026
 Photo Viewer: export a picture
     Export, with Shift Ctrl E, writes a JPEG, PNG or WebP at the size and quality you choose, and shows how large the file will be. Where a photograph was taken is left out unless you tick Location.

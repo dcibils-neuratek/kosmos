@@ -76,6 +76,8 @@ local pk        = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
 local hyphen    = use("/Kosmos/Libraries/hyphen.lua")
 local textedit  = use("/Kosmos/Libraries/textedit.lua")
 local pagedesk  = use("/Kosmos/Libraries/pagedesk.lua")
+local pageside  = use("/Kosmos/Libraries/pageside.lua")
+local outline   = use("/Kosmos/Libraries/outline.lua")
 local inspector = use("/Kosmos/Libraries/inspector.lua")
 local chart     = use("/Kosmos/Libraries/chart.lua")
 
@@ -93,7 +95,6 @@ local theme = ui.theme
 
 local W, H = 1200, 800
 local PANEL_W = 300             -- Format's and Document's panel, at the right
-local THUMBS_W = 150            -- View's page thumbnails, at the left
 local THUMB_W = 92              -- a thumbnail's width
 local GAP = 24                  -- round each page, on the desk
 
@@ -357,9 +358,9 @@ local version = 1               -- what the pages on screen were drawn from
 local panel, part = "text", "style"
 local shown_panel = "text"      -- the tab the Inspector opens on again
 
--- View's thumbnails shown, and a field with the keyboard - the header's
+-- The sidebar, made below; and a field with the keyboard - the header's
 -- words - when one has it.
-local thumbs = false
+local side
 local focus = nil
 
 -- A frame drawn: made below, and called by what is made before it.
@@ -370,7 +371,7 @@ local frame
 --------------------------------------------------------------------------
 
 local function desk_area()
-  local left = thumbs and THUMBS_W or 0
+  local left = side.shown and pageside.W or 0
   local right = panel and (W - PANEL_W) or W
   local y = work_top()
   return left, y, right - left, H - y
@@ -1303,11 +1304,9 @@ function frame()
 
   ins:begin()
 
-  -- **View's thumbnails**: each page drawn small, the caret's ringed, its
-  -- number under it. A press on one goes to that page.
-  if thumbs then
+  if side.shown then
     local wt = work_top()
-    desk:thumbs(s, 0, wt, THUMBS_W, H - wt, caret_page())
+    side:draw(s, wt, H - wt, caret_page())
   end
 
   -- What was last said, beside the document's name - or its pages, its
@@ -2532,6 +2531,61 @@ end
 -- groups; and Shortcuts at the foot, as Write has no settings window and
 -- no pages of help.
 --
+-- The sidebar opened on "pages" or "outline", or closed when that is open.
+local function show_side(kind)
+  if side.shown == kind then kind = nil end
+
+  side:show(kind)
+  version = version + 1
+  frame()
+
+  local x, y = side:row_at(1)
+  print(("writer: sidebar %s, its first row at %d,%d"):format(kind or "hidden", x, y))
+end
+
+-- The document's headings, found again when its text is another.
+local headings = { body = nil, list = {} }
+
+local function outline_now()
+  if headings.body ~= doc.body then
+    headings.body, headings.list = doc.body, outline.of(doc.body)
+  end
+
+  return headings.list, outline.at(headings.list, ed.caret.para)
+end
+
+side = pageside.new{
+  ui = ui, pk = pk, desk = desk,
+  headings = outline_now,
+  choose = show_side,
+  draw = function() frame() end,
+
+  -- A heading pressed: the caret before its first word, and it at the top
+  -- of the desk.
+  go = function(i)
+    local para = outline_now()[i].para
+
+    ed:move({ para = para, at = 1 })
+    local _, dy = desk_area()
+    local _, cy = caret_px()
+    desk:scroll_by(cy - dy - GAP)
+    frame()
+    print(("writer: at heading %d, paragraph %d"):format(i, para))
+  end,
+
+  -- A section dragged, the caret going with its paragraph.
+  move = function(i, before)
+    local list = outline_now()
+    local body, place = outline.move(doc.body, list, i, before)
+
+    if not body then return end
+
+    local c = ed.caret
+    ed:edited(body, { para = place(c.para), row = c.row, col = c.col, at = c.at }, "section")
+    print(("writer: section %q moved to paragraph %d"):format(list[i].text, place(list[i].para)))
+  end,
+}
+
 local function dots_items()
   local recent_items = {}
 
@@ -2586,13 +2640,10 @@ local function dots_items()
       value = function() return desk:percent() .. "%" end,
       less = function() zoom_to(math.max(1, desk.zoom - 1)) end,
       more = function() zoom_to(math.min(#ZOOMS, desk.zoom + 1)) end },
-    { text = "Page Thumbnails", line = "sidebar", mark = thumbs and true or false,
-      on_choose = function()
-        thumbs = not thumbs
-        version = version + 1
-        print(("writer: thumbnails %s"):format(thumbs and "shown" or "hidden"))
-        frame()
-      end },
+    { text = "Page Thumbnails", line = "sidebar", mark = side.shown == "pages",
+      on_choose = function() show_side("pages") end },
+    { text = "Outline", line = "list", mark = side.shown == "outline",
+      on_choose = function() show_side("outline") end },
     { text = "Check Spelling as You Type", line = "keyboard", mark = spell.on and true or false,
       on_choose = function() spell_switch(not spell.on) end },
     { text = "Format Panel", line = "format", mark = panel ~= nil,
@@ -2662,7 +2713,12 @@ sink.focusable = true
 -- takes it (`ui.lua`), and Control-Tab still does that here.
 sink.takes_tab = true
 
-function sink:wheel(n)
+function sink:wheel(n, x)
+  if side.shown and x and x < pageside.W then
+    side:wheel(n)
+    return true
+  end
+
   desk:scroll_by(-n * 3 * 40)
   frame()
   return true
@@ -2883,8 +2939,11 @@ local pressed = false
 function sink:mouse(action, x, y)
   if action == "release" then
     pressed = false
+    side:release()
     return true
   end
+
+  if action == "move" and not pressed then side:drag(x, y) end
 
   if action ~= "press" and not (action == "move" and pressed) then
     return true
@@ -2910,16 +2969,8 @@ function sink:mouse(action, x, y)
     ed.last_kind = nil
   end
 
-  -- The thumbnails are below the tools; a press on File, over them, is
-  -- File's.
-  if action == "press" and thumbs and x < THUMBS_W and y >= tools_bottom() then
-    local page = desk:thumb_at(x, y)
-
-    if page then
-      desk:show(page)
-      frame()
-    end
-
+  if action == "press" and side.shown and x < pageside.W and y >= work_top() then
+    side:press(x, y)
     return true
   end
 
