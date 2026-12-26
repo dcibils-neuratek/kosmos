@@ -166,6 +166,9 @@ static void mpdu(struct iwxsim *s, const uint8_t *frame, unsigned length, int rs
     }
     put16(p, (uint16_t)length);
     put32(p + 12, status);
+    if ((frame[0] & 0x0cu) == 0x08u) {
+        put32(p + 28, 0x107u);          /* data at 54 Mb/s, OFDM */
+    }
     p[32] = (uint8_t)-rssi;             /* chain A's energy */
     p[34] = channel;
     put32(p + 36, (uint32_t)(s->now * 1000u));  /* gp2, microseconds */

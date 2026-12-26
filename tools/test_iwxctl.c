@@ -392,6 +392,13 @@ static void test_mpdu(void)
     p[34] = 11;
     check(iwx_mpdu_read(p, sizeof(p), &m) == IWX_OK && m.length == 30 && m.channel == 11 &&
           m.rssi == -52 && m.frame == p + IWX_MPDU_DESC_BYTES, "a frame, its channel and the stronger chain");
+    p[28] = 2;
+    check(iwx_mpdu_read(p, sizeof(p), &m) == IWX_OK && m.rate == 55, "CCK at 5.5 Mb/s");
+    p[28] = 7;
+    p[29] = 1;
+    check(iwx_mpdu_read(p, sizeof(p), &m) == IWX_OK && m.rate == 540, "OFDM at 54 Mb/s");
+    p[29] = 2;
+    check(iwx_mpdu_read(p, sizeof(p), &m) == IWX_OK && m.rate == 0, "an HT rate is not named");
     p[33] = 0;
     check(iwx_mpdu_read(p, sizeof(p), &m) == IWX_OK && m.rssi == -60, "a chain that heard nothing is ignored");
     p[12] = 1;

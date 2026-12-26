@@ -634,6 +634,8 @@ static void test_rx_8192f(void)
     check(rx.payload_at == 56 && b[rx.payload_at] == 0x80, "8192F frame at 24 + 32");
     check(rx.next_at == 88, "8192F next packet at 86 rounded to 8");
     check(rx.rate == 0x0B && !rx.ht && !rx.bw40, "8192F 54 Mb/s, legacy, 20 MHz");
+    check(rtl_rate_100kbps(rx.rate) == 540 && rtl_rate_100kbps(2) == 55
+          && rtl_rate_100kbps(RTL_RATE_MCS0) == 0, "a legacy rate as a speed");
     check(rx.has_rssi && rx.rssi == -30, "8192F OFDM RSSI: the stronger path, -30");
     check(rx.tsf_low == 0x11223344, "8192F TSF");
     check(!rx.crc_error && !rx.icv_error && !rx.decrypted, "8192F no errors");

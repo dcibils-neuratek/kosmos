@@ -242,6 +242,9 @@ void wifisim_tune(struct wifisim *s, uint8_t channel);
  */
 int wifisim_send(struct wifisim *s, const uint8_t *frame, unsigned length);
 
+/* The rate its data frames are said to go at, in 100 kb/s units. */
+#define WIFISIM_RATE 540u
+
 /*
  * The next frame heard into `out`, opened when it was protected, and the
  * signal it came at into `*rssi`; its length, or 0 when there is none.

@@ -105,6 +105,8 @@
   .card .r { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; min-height: 52px; padding: 8px 14px; gap: 12px; border-top: 1px solid var(--d-line); }
   .card .r:first-child { border-top: 0; }
   .card .r .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: rgba(168,199,250,.14); color: var(--d-accent); }
+  .dd { background: var(--d-window); border: 1px solid var(--d-line); border-radius: 8px; padding: 5px 11px; font-size: 13px; white-space: nowrap; }
+  .try { border: 1px solid var(--d-line); border-radius: 6px; padding: 1px 8px; margin-left: 4px; color: var(--d-ink); }
   .card .r .ic svg { width: 16px; height: 16px; }
   .card .r .t { font-weight: 500; }
   .card .r .w { color: var(--d-muted); font-size: 12.5px; }
@@ -320,6 +322,54 @@
   </div>
 </div></div>
 <p class="cap">The header is the page's name and the version, and nothing else; there are no tools to show. &#8942; holds the five pages and Welcome's own two commands. The count beside What's new is the changes since this person last looked, under the hood left out.</p>
+
+<div class="text" id="setup-text">
+  <h2>Setting up a new machine</h2>
+  <p><b>Drawn 26 December 2026, for Diego to agree; not built.</b> A new machine starts on the desktop with no question asked (4 December 2026), so the keyboard, the time zone and the password are offered on Welcome's first page. The rows show what is already set. Changing one takes effect at once, and Preferences has the same three settings. The group stays until Welcome's first page is left or the window is closed once; after that it is only in Preferences.</p>
+</div>
+
+
+
+<div class="stage"><div class="screen">
+  <div class="win">
+    <div class="side">
+      <div class="shead">Welcome</div>
+      <ul>
+        <li class="on"><svg><use href="#i-home"/></svg>Welcome</li>
+        <li><svg><use href="#i-desk"/></svg>The desktop</li>
+        <li><svg><use href="#i-grid"/></svg>Applications</li>
+        <li><svg><use href="#i-bulb"/></svg>How Kosmos works</li>
+        <li><svg><use href="#i-spark"/></svg>What's new<span class="n">8</span></li>
+      </ul>
+    </div>
+    <div class="main">
+      <div class="header">
+        <span class="subject">Welcome<span>Kosmos 0.12.242</span></span>
+        <span class="grow"></span>
+        <span class="dots"><svg><use href="#i-dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="page">
+        <p class="lead">Kosmos is an operating system built to feel quick: small programs that each do one job and ask each other for the rest, and a desktop that answers before you wait for it. These are the three things to try first.</p>
+        <p class="grp">Set up this machine</p>
+        <div class="card" id="setup">
+          <div class="r"><span class="ic"><svg><use href="#i-key"/></svg></span><span><div class="t">Keyboard</div><div class="w">Type here to try it: <span class="try">ñ ¿ á</span></div></span><span class="dd">Latin American &#9662;</span></div>
+          <div class="r"><span class="ic"><svg><use href="#a-look"/></svg></span><span><div class="t">Time zone</div><div class="w">Found from your network. It is 21:11 there.</div></span><span class="dd">Montevideo, America &#9662;</span></div>
+          <div class="r"><span class="ic"><svg><use href="#a-check"/></svg></span><span><div class="t">Password</div><div class="w">None, so anyone at this computer can use it.</div></span><span class="go">Set Password...</span></div>
+        </div>
+        <p class="grp">Start here</p>
+        <div class="card">
+          <div class="r"><span class="ic"><svg><use href="#i-menu"/></svg></span><span><div class="t">The Kosmos menu</div><div class="w">Every application and the places on this machine, at the left of the Deskbar.</div></span><span class="k"></span></div>
+          <div class="r"><span class="ic"><svg><use href="#i-key"/></svg></span><span><div class="t">The launcher pad</div><div class="w">Press Super and type the first letters of what you want.</div></span><span class="k">Super</span></div>
+          <div class="r"><span class="ic"><svg><use href="#i-folder"/></svg></span><span><div class="t">Tracker</div><div class="w">Your files in /Home, the drives you plug in, and the network.</div></span><span class="go">Open</span></div>
+        </div>
+      </div>
+      <div class="foot"><b><svg><use href="#i-help"/></svg>Help</b><span>Shortcuts</span></div>
+    </div>
+  </div>
+
+</div></div>
+<p class="cap">Keyboard offers the four layouts Preferences does. Time zone says where it came from, and opens a list of cities with a search field. Every window's group moves below the fold.</p>
 
 <div class="text" id="whatsnew">
   <h2>What's New, after an update</h2>

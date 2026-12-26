@@ -5327,6 +5327,9 @@ static uint32_t hci_generation;         /* the last adapter's number */
 static struct controller *hci_on;       /* the USB adapter, or none */
 static unsigned hci_slot;
 static bool hci_simulated;              /* `btsim` is the adapter */
+static uint64_t hci_type_at;            /* when its slow keyboard types, or 0 */
+
+#define HCI_SLOW_MS          5000u
 static bool hci_intel_sim;              /* ...and it is an Intel chip (B3) */
 static bool hci_bootloader;             /* the stack says: Intel's bootloader */
 static struct btsim hci_sim;
@@ -5344,10 +5347,12 @@ static void hci_options(void)
     long n = kosmos_boot_option("opt/kosmos/bluetooth", option, sizeof(option));
 
     hci_simulated = (n == 9 && memcmp(option, "simulated", 9) == 0)
+                 || (n == 14 && memcmp(option, "simulated-slow", 14) == 0)
                  || (n == 15 && memcmp(option, "simulated-intel", 15) == 0);
 
     if (hci_simulated) {
         btsim_start(&hci_sim);
+        hci_sim.k380.slow = n == 14;
         hci_generation = 1;
     }
 
@@ -5805,11 +5810,31 @@ static void hci_answer(const struct message *msg, uint64_t sender, long cap)
     (void)kosmos_reply(sender, &out);
 }
 
+/* `simulated-slow`: its keyboard types the digits HCI_SLOW_MS after it was
+ * shown them, as a person would. */
+static void hci_slow_typing(void)
+{
+    uint64_t now = kosmos_ticks();
+
+    if (!hci_sim.k380.waiting) {
+        hci_type_at = 0;
+    } else if (hci_type_at == 0) {
+        hci_type_at = now + (uint64_t)HCI_SLOW_MS * counter_hz / 1000u;
+    } else if (now >= hci_type_at) {
+        btsim_type(&hci_sim);
+        hci_sim_up();
+    }
+}
+
 /* Whatever the stack has asked for since the last look, answered. */
 static void serve_hci(void)
 {
     struct message msg;
     uint64_t sender = 0;
+
+    if (hci_simulated) {
+        hci_slow_typing();
+    }
 
     while (hci_endpoint >= 0
            && kosmos_receive(hci_endpoint, &msg, &sender, 1, 0) == 0) {
@@ -9072,6 +9097,10 @@ static void wifi_route(uint8_t *frame, unsigned length, const struct rtl_rx *rx)
     }
 
     if (wifi.joined) {
+        if (station != NULL) {
+            station->rate = rtl_rate_100kbps(rx->rate);
+        }
+
         wifi_to_stack(frame, length);
     }
 }
@@ -9729,6 +9758,7 @@ static void station_task_done(int r, struct say_line *line)
         }
 
         wifi.joined = true;
+        station->rate = 0;
         wifi_link();
         wifi_about(line);
         say_text(line, "joined ");

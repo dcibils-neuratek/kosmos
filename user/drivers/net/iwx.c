@@ -951,6 +951,7 @@ static void route(const struct iwx_mpdu *m)
         if (header == 0 || n < header + sizeof(LLC_EAPOL) ||
             memcmp(f + header, LLC_EAPOL, sizeof(LLC_EAPOL)) != 0) {
             if (!(m->frame[1] & IEEE80211_FC_PROTECTED) && station.keys.pairwise.set) return;
+            if (station.ring != NULL) station.ring->rate = m->rate;
             wire_to_stack(f, n);
             return;
         }
@@ -1406,6 +1407,7 @@ static void station_take(void)
             station.join_pending = false;
             station.aid = 0;
             station.leave_pending = true;
+            r->rate = 0;
             memset(&station.keys, 0, sizeof(station.keys));
             wire_link(false);
             station_finish(r, slot->kind, 0);

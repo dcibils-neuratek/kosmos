@@ -3,7 +3,7 @@
 -- look after the ones that are yours.
 -- kosmos: application
 -- kosmos: copies nothing
--- kosmos: icon app
+-- kosmos: icon bluetooth
 -- kosmos: name Bluetooth
 -- kosmos: section System
 -- kosmos: about Keyboards and mice over Bluetooth, found and added
@@ -464,6 +464,10 @@ end
 
 local shown_step                -- what the sheet last showed
 
+-- The steps of a pairing that is still going on.
+local PAIRING_NOW = { connecting = true, authenticating = true, passkey = true,
+                      encrypting = true, channels = true }
+
 start_adding = function(d)
   adding = d.address            -- "Adding" at once
   win:paint()
@@ -559,6 +563,13 @@ end
 function clock:tick()
   refresh()
   tell()
+
+  -- A pairing begun outside this window - `bt pair`, a script - is shown
+  -- here too, so its digits can be read.
+  if not adding and state and PAIRING_NOW[state.pairing] then
+    adding, shown_step = state.pair_address, nil
+    print("bluetooth: showing the pairing with " .. adding)
+  end
 
   -- The sheet follows the pairing: the digits as they are typed, then
   -- how it ended.

@@ -133,21 +133,9 @@ end
 local function bluetooth_now()
   if not have_bt then return nil end
 
-  local ok, s = pcall(bt.state)
+  local ok, s = pcall(bt.now)
 
-  if not ok or not s or not s.present then return nil end
-
-  local names = {}
-
-  if s.on then
-    local got, list = pcall(bt.devices)
-
-    for _, d in ipairs(got and list or {}) do
-      if d.connected then names[#names + 1] = (d.name ~= "" and d.name or d.address) end
-    end
-  end
-
-  return { on = s.on, names = names }
+  return ok and s or nil
 end
 
 --

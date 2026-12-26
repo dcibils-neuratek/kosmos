@@ -53411,3 +53411,30 @@ Two faults found on the way:
 machine. All 269 suites
 passed; `x86-player-exact` was starved under the others' load and passed when
 the gate ran it again alone.
+
+## 18.1347 The Wi-Fi speed, and the rest of Bluetooth's B7 (26 December 2026)
+
+**The speed** is that of the last data frame from the network: the Realtek
+descriptor's `rxmcs` and the Intel one's `rate_n_flags`, read against Linux's
+and OpenBSD's headers, written by the driver into `wifi_ring.rate` and sent on
+by `wifid` in what was a reserved field. A beacon goes at the network's
+slowest rate and is not counted. It is 54 Mb/s at most until Kosmos joins with
+802.11n. `x86-wifi`, `x86-wifi-intel` and `x86-wifi-window` hold it, and
+`test_iwxctl` and `test_rtl8xxxu` the tables.
+
+**Bluetooth**: `x86-btapp` starts a second machine whose simulated keyboard
+takes five seconds to type (`opt/kosmos/bluetooth=simulated-slow`), since the
+usual one types at once and leaves nothing to see. `bt pair` runs with no
+Bluetooth window open. The Deskbar has to open it, the window to show the six
+digits and then say the keyboard is added, and This Machine to have the
+adapter's card with the keyboard on it.
+
+Controls: no `show_passkey` in the Deskbar fails `x86-btapp` in three checks;
+no rate from `wifid` fails `x86-wifi-window`; no rate from `iwx.c` passed at
+first, because the check was not in the Intel run, and fails it now.
+
+The strip now repaints when the count of USB or Bluetooth devices changes. The
+USB count had waited for the next minute.
+
+A Telnet session has no `/Devices/bluetooth`, so the suite starts `bt` through
+the window manager. Not tried on a real radio of either kind.

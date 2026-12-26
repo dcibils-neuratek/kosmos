@@ -92,6 +92,18 @@ local function usb_now()
   return { count = #list, driven = driven }
 end
 
+-- Bluetooth: the adapter and what is connected (`bluetooth.now`), or nil
+-- where there is no adapter or this process has no door to it.
+local have_bt, bt = pcall(use, "/Kosmos/Libraries/bluetooth.lua")
+
+local function bluetooth_now()
+  if not have_bt then return nil end
+
+  local ok, s = pcall(bt.now)
+
+  return ok and s or nil
+end
+
 -- The battery, from `/Devices/battery`, or nil when the machine reads none -
 -- the devices server lists that node only when the board has a reading.
 local function battery_now()
@@ -260,6 +272,7 @@ function M.new(who)
     heard.vpn, heard.vpn_status = vpn_now()
     heard.battery = battery_now()
     heard.usb = usb_now()
+    heard.bluetooth = bluetooth_now()
     heard.busy = load_now()
     heard.used, heard.total = memory_now()
 

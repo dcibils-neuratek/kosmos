@@ -572,6 +572,15 @@ int rtl_parse_rx(const struct rtl_rx_ctx *ctx, const uint8_t *buf, size_t bytes,
     return RTL_OK;
 }
 
+unsigned rtl_rate_100kbps(uint8_t rate)
+{
+    static const uint16_t speed[RTL_RATE_MCS0] = {
+        10, 20, 55, 110, 60, 90, 120, 180, 240, 360, 480, 540,
+    };
+
+    return rate < RTL_RATE_MCS0 ? speed[rate] : 0u;
+}
+
 int rtl_rx_next(const struct rtl_rx_ctx *ctx, const uint8_t *buf, size_t bytes,
                 struct rtl_rx_walk *walk, struct rtl_rx *out)
 {

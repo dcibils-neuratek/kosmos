@@ -798,6 +798,41 @@ static void paired(struct btsim *s, struct btsim_classic *k, uint8_t type)
     with_handle(s, k, HCI_EVENT_AUTH_COMPLETE, 0, -1);
 }
 
+/* The person types the six digits on the keyboard, and Return. */
+static void type_passkey(struct btsim *s, struct btsim_classic *k)
+{
+    uint8_t p[1];
+    unsigned i;
+
+    p[0] = HCI_KEYPRESS_STARTED;
+    with_address(s, k, HCI_EVENT_KEYPRESS, 0, 0, p, 1);
+    for (i = 0; i < 6u; i++) {
+        p[0] = HCI_KEYPRESS_ENTERED;
+        with_address(s, k, HCI_EVENT_KEYPRESS, 0, 0, p, 1);
+    }
+    p[0] = HCI_KEYPRESS_COMPLETED;
+    with_address(s, k, HCI_EVENT_KEYPRESS, 0, 0, p, 1);
+
+    if (k->wrong_passkey) {
+        with_address(s, k, HCI_EVENT_PAIRING_COMPLETE, 1,
+                     HCI_ERROR_AUTH_FAILURE, 0, 0);
+        with_handle(s, k, HCI_EVENT_AUTH_COMPLETE, HCI_ERROR_AUTH_FAILURE, -1);
+        return;
+    }
+
+    /* Authenticated, P-192, when the host asked for MITM protection
+     * (7.7.24); unauthenticated otherwise. */
+    paired(s, k, (k->host_auth & 1u) != 0 ? 0x05 : 0x04);
+}
+
+void btsim_type(struct btsim *s)
+{
+    if (s->k380.waiting && s->k380.connected) {
+        s->k380.waiting = false;
+        type_passkey(s, &s->k380);
+    }
+}
+
 /*
  * The pairing itself, once the host has said what it can do (Volume 2
  * Part H 7, Volume 3 Part C 5.2.2.6): a host that displays and a keyboard
@@ -807,7 +842,6 @@ static void paired(struct btsim *s, struct btsim_classic *k, uint8_t type)
 static void pair(struct btsim *s, struct btsim_classic *k, uint8_t host_io)
 {
     uint8_t p[8];
-    unsigned i;
 
     /* What it can do, no out-of-band data, general bonding without MITM of
      * its own (7.7.41). */
@@ -831,26 +865,11 @@ static void pair(struct btsim *s, struct btsim_classic *k, uint8_t host_io)
     put_le32(p, BTSIM_PASSKEY);
     with_address(s, k, HCI_EVENT_PASSKEY_NOTIFICATION, 0, 0, p, 4);
 
-    /* The person types the six digits on the keyboard, and Return. */
-    p[0] = HCI_KEYPRESS_STARTED;
-    with_address(s, k, HCI_EVENT_KEYPRESS, 0, 0, p, 1);
-    for (i = 0; i < 6u; i++) {
-        p[0] = HCI_KEYPRESS_ENTERED;
-        with_address(s, k, HCI_EVENT_KEYPRESS, 0, 0, p, 1);
+    if (k->slow) {
+        k->waiting = true;
+    } else {
+        type_passkey(s, k);
     }
-    p[0] = HCI_KEYPRESS_COMPLETED;
-    with_address(s, k, HCI_EVENT_KEYPRESS, 0, 0, p, 1);
-
-    if (k->wrong_passkey) {
-        with_address(s, k, HCI_EVENT_PAIRING_COMPLETE, 1,
-                     HCI_ERROR_AUTH_FAILURE, 0, 0);
-        with_handle(s, k, HCI_EVENT_AUTH_COMPLETE, HCI_ERROR_AUTH_FAILURE, -1);
-        return;
-    }
-
-    /* Authenticated, P-192, when the host asked for MITM protection
-     * (7.7.24); unauthenticated otherwise. */
-    paired(s, k, (k->host_auth & 1u) != 0 ? 0x05 : 0x04);
 }
 
 static void refused(struct btsim *s, struct btsim_classic *k, uint8_t status)

@@ -6478,6 +6478,8 @@ function ui.device_picture(g, x, y, size, kind, label, maker)
 
     g:frame_round(x + at(22), y + at(12), at(14), at(20), 0xff9aa3b2, at(10))
     g:fill(x + at(22), y + at(11), at(7), at(22), PICTURE_TILE)
+  elseif kind == "bluetooth" then
+    g:line_icon(x + (s - 23) // 2, y + (s - 23) // 2, "bluetooth", 0xff7fb0ff, 23)
   elseif kind == "usb" then
     g:fill_round(x + at(9), y + at(14), at(26), at(16), 0xff9aa3b2, 2)
     g:fill(x + at(11), y + at(16), at(22), at(12), 0xff16181d)

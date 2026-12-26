@@ -149,7 +149,7 @@ end
 
 --
 -- Every source into one list. `src` holds what each door answered, any of
--- it missing: { info, cpu, memory, bus, usb, gpu, drives, battery, net }.
+-- it missing: { info, cpu, memory, bus, usb, bluetooth, gpu, drives, battery, net }.
 -- Returns the list, in group order and within a group as found, and the
 -- counts { total, driven, undriven }.
 --
@@ -294,6 +294,21 @@ function devices.gather(src)
   local USB_PICTURE = { keyboard = "keyboard", mouse = "mouse", stick = "stick",
                      storage = "stick", network = "port" }
 
+  -- The Bluetooth adapter, on its USB card or, simulated, on one of its own.
+  local bluetooth = src.bluetooth
+
+  local function add_bluetooth(d)
+    local names = bluetooth.names
+
+    d.picture, d.label = "bluetooth", "BT"
+    d.place = ("%s · Bluetooth %s · %s"):format(d.place or "Simulated", bluetooth.version,
+                                                bluetooth.address)
+    d.detail = not bluetooth.on and "turned off"
+               or #names == 0 and "nothing connected"
+               or table.concat(names, ", ") .. " connected"
+    bluetooth = nil
+  end
+
   local sticks = {}
 
   for _, u in ipairs(src.usb or {}) do
@@ -319,6 +334,12 @@ function devices.gather(src)
     }
 
     if u.kind == "stick" and u.driven then sticks[#sticks + 1] = d end
+    if u.kind == "Bluetooth" and u.driven and bluetooth then add_bluetooth(d) end
+  end
+
+  if bluetooth then
+    add_bluetooth(add { id = "bluetooth", group = "Other", name = "Bluetooth adapter",
+                        driven = true, driver = "btsim", parent = root })
   end
 
   -- The drives: a stick's volumes on its card, the machine's own disk a
@@ -429,6 +450,9 @@ function devices.read(which)
 
   local usb = lib("/Kosmos/Libraries/usb.lua")
   if usb then src.usb = usb.devices() end
+
+  local bt = lib("/Kosmos/Libraries/bluetooth.lua")
+  if bt then src.bluetooth = bt.now() end
 
   local gpu = lib("/Kosmos/Libraries/gpu.lua")
   local stats = gpu and gpu.stats() or nil

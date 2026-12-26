@@ -3,7 +3,7 @@
 -- kosmos: copies nothing
 -- kosmos: icon deskbar
 -- kosmos: name Deskbar
--- kosmos: needs screen network vpn
+-- kosmos: needs screen network vpn bluetooth
 -- The Deskbar: the strip across the top, and everything you reach from it.
 --
 --   wm                  starts this by itself
@@ -1003,11 +1003,13 @@ local function refresh()
   local launcher = false
   local quick_up, history_up = false, false
 
+  heard.bluetooth_open = false
   launcher_handle = nil
 
   for _, w_ in ipairs(reply and reply.windows or {}) do
     if w_.title == "Quick Settings" then quick_up = true end
     if w_.title == "Notification history" then history_up = true end
+    if w_.title == "Bluetooth" then heard.bluetooth_open = true end
 
     if is_launcher(w_.program) then
       launcher = true
@@ -1128,10 +1130,32 @@ end
 -- the whole bar is still repainted every second whether or not the minute
 -- or a meter moved.
 --
+local function open_bluetooth()
+  fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/bluetooth.lua" })
+  print("deskbar: Bluetooth asked for")
+end
+
 local clockwork = ui.view{ x = 0, y = 0, w = 0, h = 0 }
+
+--
+-- A keyboard being added somewhere other than the Bluetooth window, by a
+-- script or `bt pair`, asks for digits: the window is opened to show them.
+--
+local function show_passkey()
+  local b = heard.bluetooth
+  local asks = b and b.pairing == "passkey" and b.pair_address or nil
+
+  if asks and asks ~= heard.passkey_for and not heard.bluetooth_open then
+    print("deskbar: digits to type on " .. asks)
+    open_bluetooth()
+  end
+
+  heard.passkey_for = asks
+end
 
 function clockwork:tick()
   listen()
+  show_passkey()
   pace_breathing()
 
   -- Whether a banner shows the update: when none does, the strip's ring.
@@ -1842,6 +1866,17 @@ function bar:draw(g)
     self.usb_x = nil
   end
 
+  if heard.bluetooth and heard.bluetooth.on then
+    x = x - PAD - LINE
+    g:line_icon(x, ly, "bluetooth", (theme.strip_text or theme.tab_text), LINE)
+
+    -- Said when it moves, so a suite can press it.
+    if self.bluetooth_x ~= x then print(("deskbar: Bluetooth on at %d"):format(x)) end
+    self.bluetooth_x = x
+  else
+    self.bluetooth_x = nil
+  end
+
   x = draw_reach(self, g, x, ly, PAD, (theme.strip_text or theme.tab_text))
 
   --
@@ -2108,6 +2143,10 @@ local function bar_target(self, x)
 
   if self.vpn_x and x >= self.vpn_x - 4 and x < self.vpn_x + LINE + 4 then
     return "vpn", function() vpn_menu(self.vpn_x) end
+  end
+
+  if self.bluetooth_x and x >= self.bluetooth_x - 4 and x < self.bluetooth_x + LINE + 4 then
+    return "bluetooth", open_bluetooth
   end
 
   if self.usb_x and x >= self.usb_x - 4 and x < self.usb_x + LINE + 18 then
@@ -2468,9 +2507,8 @@ if DOCKED then
   -- `{ key, glyph or network, label, gap, dot, count, w }`; `labels` false
   -- leaves the percentage and the count off, for a column with no room.
   --
-  -- There is no Bluetooth piece: nothing in the strip says Bluetooth's
-  -- state yet (`indicators.lua` hears no such thing), though the drawing
-  -- shows one.
+  -- Bluetooth's is there while it is on, with how many devices are
+  -- connected.
   --
   local function indicator_pieces(labels)
     local out = {}
@@ -2483,6 +2521,12 @@ if DOCKED then
 
     if heard.level then
       out[#out + 1] = { key = "volume", glyph = heard.muted and "muted" or "sound" }
+    end
+
+    if heard.bluetooth and heard.bluetooth.on then
+      out[#out + 1] = { key = "bluetooth", glyph = "bluetooth", gap = 3,
+                        label = labels and #heard.bluetooth.names > 0
+                                and tostring(#heard.bluetooth.names) or nil }
     end
 
     if heard.vpn then out[#out + 1] = { key = "vpn", glyph = heard.vpn } end
@@ -2556,9 +2600,9 @@ if DOCKED then
 
   -- Every piece's key, whose place on the strip is `<key>_x`; and the three
   -- the strip says when they move, by the names its log has always used.
-  local PIECE_KEYS = { "battery", "volume", "vpn", "network", "usb", "bell", "vnc", "telnet",
+  local PIECE_KEYS = { "battery", "volume", "vpn", "network", "bluetooth", "usb", "bell", "vnc", "telnet",
                        "update", "tune" }
-  local SAID_AT = { volume = "speaker", network = "network", bell = "bell", update = "update ring" }
+  local SAID_AT = { volume = "speaker", network = "network", bluetooth = "Bluetooth", bell = "bell", update = "update ring" }
 
   --
   -- **The one bar's tray** (`docs/dockposition.html`, *One bar and no
@@ -2675,6 +2719,7 @@ if DOCKED then
 
     if key == "tune" then return tune.target(px - t.pieces[hit].x) end
     if key == "usb" then return key, open_usb end
+    if key == "bluetooth" then return key, open_bluetooth end
     if key == "vnc" or key == "telnet" then return key, open_servers end
 
     if key == "vpn" then
@@ -3718,6 +3763,7 @@ if DOCKED then
     if near(strip.volume_x) then return "volume", open_quick end
     if near(strip.network_x) then return "network", network_click(heard.network) or open_quick end
     if near(strip.wifi_x) then return "wifi", network_click(heard.wifi) end
+    if near(strip.bluetooth_x) then return "bluetooth", open_bluetooth end
     if near(strip.vpn_x) then return "vpn", function() vpn_menu(strip.vpn_x) end end
     if strip.usb_x and x >= strip.usb_x - 6 and x < strip.usb_x + LINE + 20 then return "usb", open_usb end
     if near(strip.battery_x) then return "battery", open_quick end
@@ -3776,16 +3822,20 @@ if DOCKED then
       local time = heard.now and clock.time_string(heard.now) or ""
       local count = news()
       local percent = heard.battery and heard.battery.percent or ""
+      local blue = heard.bluetooth and heard.bluetooth.on and #heard.bluetooth.names
+      local ports = heard.usb and heard.usb.count
 
       if time ~= S[1] or count ~= S[2] or heard.level ~= S[3]
          or heard.muted ~= S[4] or heard.network ~= S[5] or percent ~= S[6]
          or theme.desktop_text ~= S[7] or update_progress ~= S[8]
          or update_banner ~= S[9] or heard.wifi ~= S[10] or tune.now ~= S[11]
-         or (tune.now and tune.now.paused) ~= S[12] then
+         or (tune.now and tune.now.paused) ~= S[12]
+         or blue ~= S[13] or ports ~= S[14] then
         S[1], S[2], S[3], S[4] = time, count, heard.level, heard.muted
         S[5], S[6], S[7] = heard.network, percent, theme.desktop_text
         S[8], S[9], S[10] = update_progress, update_banner, heard.wifi
         S[11], S[12] = tune.now, tune.now and tune.now.paused
+        S[13], S[14] = blue, ports
         topstrip:paint()
       end
     end

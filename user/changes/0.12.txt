@@ -1,3 +1,9 @@
+0.12.447  26 December 2026
+Bluetooth: in the Deskbar, and digits wherever a pairing starts
+    Bluetooth has a sign in the Deskbar while it is on, a card in This Machine and an icon of its own. When a script adds a keyboard, the window opens with the digits to type.
+Wi-Fi: how fast it is
+    Network's Wi-Fi page says the speed of the network you joined.
+
 0.12.446  26 December 2026
 JetSki: cookies, site by site
     Settings has Manage, under Cookies and site data: every site with cookies, to open, remove or star. JetSki can remove the cookies of sites you did not star when it closes, and you choose whether third-party cookies are taken.

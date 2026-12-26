@@ -189,6 +189,22 @@ function bluetooth.state()
   return state_of(reply)
 end
 
+-- What an indicator says of the adapter: `bluetooth.state()` with `names`,
+-- the connected devices' names, added. nil where there is no adapter.
+function bluetooth.now()
+  local s = bluetooth.state()
+
+  if not s or not s.present then return nil end
+
+  s.names = {}
+
+  for _, d in ipairs(s.on and bluetooth.devices() or {}) do
+    if d.connected then s.names[#s.names + 1] = d.name ~= "" and d.name or d.address end
+  end
+
+  return s
+end
+
 -- Look for `ms` more milliseconds: 10 seconds unless said, 30 at most.
 function bluetooth.scan(ms)
   local reply, why = ask(OP.scan, ms or 10000)

@@ -152,6 +152,12 @@ def main():
         said = run('wifi join "Kosmos Open"', "kosmos> ", 40)
         check("wifi: joined Kosmos Open, open, channel 1" in said,
               "the open network was not joined:\n" + said[-800:])
+        # Its speed is a data frame's, so the first may be a moment later.
+        end = time.monotonic() + 20
+        while "dBm, 54 Mb/s" not in said and time.monotonic() < end:
+            time.sleep(1)
+            said = run("wifi", "kosmos> ")
+        check("dBm, 54 Mb/s" in said, "the network's speed was not said:\n" + said[-400:])
         said = run("wifi leave", "kosmos> ")
         check("wifi: not joined: left" in said,
               "leaving did not say so:\n" + said[-600:])
@@ -551,6 +557,7 @@ def window_main():
         # N5. In the keyring: the page says so, and Passwords lists it.
         o = step("N5", 'show("page", has("password kept in the keyring"))\n')
         page = "\n".join(o.get("page", []))
+        check("Speed: 54 Mb/s" in page, "the page does not say how fast it is joined", page)
         check("Security: WPA2, password kept in the keyring" in page
               and "Join when Kosmos starts: on" in page,
               "the page does not say the password is kept, joined at start", page)
@@ -720,6 +727,12 @@ def intel_main(word="intel"):
         said = run('wifi join "Kosmos WPA2" kosmos-wifi', "kosmos> ", 40)
         check("wifi: joined Kosmos WPA2, WPA2, channel 6" in said,
               "WPA2 was not joined over iwx:\n" + said[-800:])
+        # The speed of the last data frame the driver was handed.
+        end = time.monotonic() + 20
+        while "dBm, 54 Mb/s" not in said and time.monotonic() < end:
+            time.sleep(1)
+            said = run("wifi", "kosmos> ")
+        check("dBm, 54 Mb/s" in said, "the network's speed was not said:\n" + said[-400:])
         check("iwx: the firmware holds the pairwise key" in guest.seen
               and re.search(r"iwx: the firmware holds group key [12]", guest.seen),
               "the firmware was not given both keys:\n" + guest.seen[-1200:])

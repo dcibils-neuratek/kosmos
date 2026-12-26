@@ -15,10 +15,19 @@ would:
   - **the switch** turns Bluetooth off - the stack says every link ended -
     and on again.
 
+Then a second machine, whose K380 takes five seconds to type the digits
+(`opt/kosmos/bluetooth=simulated-slow`), paired by `bt pair` with
+no Bluetooth window open:
+
+  - **the Deskbar opens the window**, which shows the six digits;
+  - **the Deskbar's Bluetooth sign** is there, and opens the window;
+  - **This Machine** has the adapter's card, with the K380 on it.
+
 Usage: run_btapp.py IMAGE
 """
 
 import os
+import random
 import re
 import subprocess
 import sys
@@ -32,6 +41,78 @@ import scratch                                              # noqa: E402
 
 LUA = os.path.join(ROOT, "build", "host", "lua")
 K380 = "02:4B:53:00:03:80"
+
+
+def elsewhere(image):
+    """The pairing begun outside the window; the complaints, and how many
+    checks."""
+    import run_screenshot as R
+    import run_servers as S
+
+    R.X86_ARGS = R.without_word(R.X86_ARGS, "bluetooth")
+    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    guest = S.boot(image, telnet, web,
+                   extra=["-fw_cfg", "name=opt/kosmos/bluetooth,string=simulated-slow"])
+    fails, checks = [], 0
+    pictures = os.path.join(ROOT, "build", "btapp")
+    os.makedirs(pictures, exist_ok=True)
+
+    def check(ok, what):
+        nonlocal checks
+        checks += 1
+        if not ok:
+            fails.append(what)
+
+    def line(pattern, mark, seconds=30):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            guest._read_available()
+            text = guest.seen[mark:]
+            m = re.search(pattern, text[:text.rfind("\n") + 1])
+            if m:
+                return m
+            time.sleep(0.2)
+        return None
+
+    def picture(name):
+        R.write_png(os.path.join(pictures, name + ".png"), guest.screendump())
+
+    try:
+        guest.wait_for("wm: window Deskbar at ", "the bar")
+        guest.wait_for("telnetd: on port ", "telnetd listening")
+        session = S.connect(telnet)
+        check(line(r"deskbar: (?:the Bluetooth at \d+|Bluetooth on at \d+)", 0) is not None,
+              "the Deskbar drew no Bluetooth sign")
+
+        def launch(program, words=""):
+            """Started by the window manager, which has Bluetooth to give; a
+            Telnet session has not."""
+            session.put(('fs.send("/Running/wm", { type = "launch", program = "%s", args = "%s" })\n'
+                         % (program, words)).encode(), "/Temporary/btopen.lua")
+            session.run("/Temporary/btopen.lua")
+
+        launch("/Kosmos/Programs/bt.lua", "scan")
+        check(line(r"bt: .*heard", 0, 40) is not None, "bt scan heard nothing")
+        mark = len(guest.seen)
+        launch("/Kosmos/Programs/bt.lua", "pair " + K380)
+        check(line(r"deskbar: digits to type on " + K380, mark) is not None,
+              "the Deskbar did not hear the pairing:\n" + guest.seen[mark:][-800:])
+        check(line(r"bluetooth: adding %s: passkey \d{6}, 0 typed" % K380, mark) is not None,
+              "the window did not show the digits:\n" + guest.seen[mark:][-800:])
+        picture("digits")
+        check(line(r"bluetooth: adding %s: done" % K380, mark) is not None,
+              "the window did not say the K380 was added:\n" + guest.seen[mark:][-800:])
+
+        mark = len(guest.seen)
+        launch("/Kosmos/Apps/machine.lua")
+        check(line(r"machine: Bluetooth adapter, Keyboard K380 connected", mark) is not None,
+              "This Machine has no card for the adapter with the K380:\n" + guest.seen[mark:][-800:])
+        time.sleep(1)
+        picture("machine")
+    finally:
+        guest.close()
+
+    return fails, checks
 
 
 def main():
@@ -54,6 +135,12 @@ def main():
         checks += 1
         if not ok:
             fails.append(what)
+
+    args = R.X86_ARGS
+    more, more_checks = elsewhere(image)
+    R.X86_ARGS = args
+    fails.extend(more)
+    checks += more_checks
 
     guest = WA.with_disk(image, disk)
 
@@ -192,7 +279,8 @@ def main():
         return 1
 
     print("PASS: %d checks on the Bluetooth app (the K380 added with its digits, "
-          "shown connected, forgotten after a question; Bluetooth off and on)" % checks)
+          "shown connected, forgotten after a question; Bluetooth off and on; a pairing begun "
+          "by a script shown with its digits, the Deskbar's sign and This Machine's card)" % checks)
     return 0
 
 

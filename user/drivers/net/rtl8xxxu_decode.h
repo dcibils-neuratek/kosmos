@@ -148,6 +148,10 @@ int rtl_parse_firmware(enum rtl_chip chip, const uint8_t *file, size_t bytes,
 #define RTL_RATE_54M        0x0Bu
 #define RTL_RATE_MCS0       0x0Cu
 
+/* A DESC_RATE_* below MCS0 in units of 100 kb/s. Returns 0 for the rest,
+ * which a network never uses towards a station that joined without HT. */
+unsigned rtl_rate_100kbps(uint8_t rate);
+
 enum rtl_security {
     RTL_SEC_NONE = 0,
     RTL_SEC_RC4,                /* TXDESC_SEC_RC4: WEP and TKIP in the chip */

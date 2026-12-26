@@ -48,6 +48,7 @@ struct iwx_mpdu {
     unsigned length;
     uint8_t  channel;
     int      rssi;               /* dBm */
+    uint16_t rate;               /* 100 kb/s units; 0 for an HT rate or above */
     uint32_t gp2;                /* gp2_on_air_rise */
     uint32_t status;             /* IWX_RX_MPDU_RES_STATUS_* */
     bool     pad;                /* two bytes follow the header (and CCMP header) */

@@ -85,7 +85,7 @@ struct wifi_reply {
     uint32_t listed;                    /* entries in `list` */
     struct wifi_network joined;         /* the network joined, or being joined */
     uint8_t  address[6];                /* the radio's own */
-    uint8_t  reserved[2];
+    uint16_t rate;                      /* the last data frame's, in 100 kb/s; 0 unknown */
     struct wifi_network list[WIFI_LIST_PAGE];
 };
 

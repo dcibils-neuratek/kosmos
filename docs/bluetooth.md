@@ -290,10 +290,18 @@ QEMU dropped its Bluetooth dongle years ago, and this Mac's QEMU has no
   kept for it - with Disconnect and Forget... on its row, Nearby with Add,
   and the sheet with the six digits while a keyboard is added. `bt on`,
   `bt off` and `bt disconnect` are the same doors at the prompt.
-  `x86-btapp` drives the window with the pointer. Still to do in B7:
-  reconnecting on wake, the passkey shown on the desktop when pairing
-  starts somewhere else, an icon of the app's own, This Machine and the
-  devices indicator.
+  `x86-btapp` drives the window with the pointer. **The rest came
+  on 26 December** (0.12.447, `testing.md` 18.1347), but for a device's
+  battery in My devices. The app has its icon.
+  This Machine has the adapter's card, with what is connected. The Deskbar
+  shows Bluetooth while it is on, with the number of devices connected, and
+  a press opens the app. A keyboard being paired by a script or `bt pair`
+  has its digits shown: the Deskbar hears the pairing on its own second and
+  opens the app, which shows any pairing under way, whoever began it. A
+  device that begins a pairing by itself is still turned away, since only a
+  person at this machine may add one. A paired device that wakes is let in
+  again, as it was since B5; the machine itself has no sleep to wake from
+  (`roadmap.md`), so there is nothing to reconnect after.
 
 - **B8, sound to headphones.** Diego, 20 October: "I also have AirPods
   and google airbuds that use Bluetooth for audio". Both play over

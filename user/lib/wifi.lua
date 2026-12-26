@@ -128,6 +128,7 @@ local function ask(op, arg, ssid, passphrase)
     state = wifi.STATES[state] or ("state " .. state),
     reason = reason, why = wifi.REASONS[reason] or "", code = code,
     scans = scans, count = count,
+    mbps = string.unpack("<I2", reply, 32 + 44 + 7) / 10,
     address = (address:gsub(".", function(c) return ("%02x:"):format(c:byte()) end)):sub(1, -2),
     list = {},
   }

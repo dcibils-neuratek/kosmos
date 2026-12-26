@@ -947,8 +947,10 @@ static void state_into(struct wifi_reply *r)
 
     if (w.mode == MODE_DRIVER) {
         memcpy(r->address, w.address, 6);
+        r->rate = station.state == STATION_CONNECTED ? (uint16_t)w.wring->rate : 0u;
     } else {
         wifisim_address(r->address);
+        r->rate = station.state == STATION_CONNECTED ? WIFISIM_RATE : 0u;
     }
 }
 

@@ -5,6 +5,7 @@
 -- kosmos: icon machine
 -- kosmos: name This Machine
 -- kosmos: section System
+-- kosmos: needs bluetooth
 -- kosmos: about Every device in this machine, as a card
 -- What this machine turned out to be.
 --
@@ -668,7 +669,7 @@ end
 
 win:add(bar)
 
-local said = nil
+local said, bluetooth_said
 
 local function say()
   -- What is shown, said when it changes, for `tools/run_machine.py`.
@@ -694,6 +695,13 @@ local function say()
   if line ~= said then
     said = line
     print(line)
+  end
+
+  for _, d in ipairs(devs) do
+    if d.picture == "bluetooth" and d.detail ~= bluetooth_said then
+      print("machine: Bluetooth adapter, " .. d.detail)
+      bluetooth_said = d.detail
+    end
   end
 end
 

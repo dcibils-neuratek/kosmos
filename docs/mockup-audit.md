@@ -100,14 +100,18 @@ not in Release 1; *parked* is parked by a decision.
 
 ### Wi-Fi and Bluetooth (`wifi.html`, `bluetooth.html`)
 
-- The Wi-Fi page's Speed row.
-- Bluetooth's own icon, its This Machine card, an indicator; reconnect on
-  wake; the passkey when pairing starts on the other side. (The radios'
-  real hardware is R1-3 and R1-4.)
+- ~~The Wi-Fi page's Speed row.~~ (0.12.447)
+- ~~Bluetooth's own icon, its This Machine card, an indicator; reconnect on
+  wake; the passkey when pairing starts on the other side.~~ (0.12.447;
+  `bluetooth.md`, *B7*, says how the last two ended.) The radios' real
+  hardware is R1-3 and R1-4.
 
 ### Preferences and the first start (`login.html`, `prefsystem.html`, `keys.html`)
 
-- The first-start sheet's keyboard and time zone rows (R1-1).
+- The keyboard and time zone at a first start (R1-1). They were to be rows on
+  the first-password sheet, which has not opened at a first start since
+  4 December. Drawn on 26 December as a group on Welcome's first page
+  (`welcome.html`, *Setting up a new machine*), for Diego to agree.
 - The lock's "Show notifications on the lock" and "Require the password
   after sleep".
 - System's Name row (answer 1 of `prefsystem.md`).

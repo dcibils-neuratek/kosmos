@@ -175,6 +175,19 @@ void iwx_scan_request(const struct iwx_ctl_facts *f, const struct iwx_nvm *n,
  * struct iwx_rx_mpdu_desc, version 1: the frame's length at 0, its status
  * at 12, the two chains' energy and the channel at 32 to 34. Then the frame.
  */
+/* `rate_n_flags`, version 2: the modulation in bits 8 to 10, 0 for CCK and
+ * 1 for OFDM, and the rate's index in the low four. */
+static uint16_t rate_100kbps(uint32_t flags)
+{
+    static const uint16_t cck[4] = { 10, 20, 55, 110 };
+    static const uint16_t ofdm[8] = { 60, 90, 120, 180, 240, 360, 480, 540 };
+    uint32_t modulation = flags >> 8 & 7u, index = flags & 0xfu;
+
+    if (modulation == 0 && index < 4u) return cck[index];
+    if (modulation == 1 && index < 8u) return ofdm[index];
+    return 0;
+}
+
 int iwx_mpdu_read(const uint8_t *payload, uint32_t length, struct iwx_mpdu *out)
 {
     int a, b;
@@ -188,6 +201,7 @@ int iwx_mpdu_read(const uint8_t *payload, uint32_t length, struct iwx_mpdu *out)
     }
     out->frame = payload + IWX_MPDU_DESC_BYTES;
     out->channel = payload[34];
+    out->rate = rate_100kbps(le32(payload + 28));
     out->gp2 = le32(payload + 36);
     out->status = le32(payload + 12);
     out->pad = (payload[3] & MPDU_PAD) != 0;

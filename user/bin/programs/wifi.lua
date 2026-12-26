@@ -22,9 +22,10 @@ end
 
 local function say_state(s)
   if s.state == "connected" and s.joined then
-    print(("wifi: joined %s, %s, channel %d, %s, %d dBm"):format(
+    print(("wifi: joined %s, %s, channel %d, %s, %d dBm%s"):format(
       s.joined.ssid, s.joined.security, s.joined.channel,
-      wifi.band(s.joined.channel) or "?", s.joined.rssi))
+      wifi.band(s.joined.channel) or "?", s.joined.rssi,
+      s.mbps > 0 and (", %g Mb/s"):format(s.mbps) or ""))
   elseif s.state == "off" then
     print("wifi: the radio is off")
   elseif s.state ~= "idle" then

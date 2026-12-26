@@ -734,6 +734,13 @@ icon("passwords", "Passwords", SHADOW
      '<rect x="5" y="10" width="14" height="11" rx="1.5" fill="%s"/>'
      '<circle cx="12" cy="14.5" r="1.6" fill="%s" stroke="none"/>' % (AMBER[1], O))
 
+icon("bluetooth", "Bluetooth", SHADOW
+     + '<path d="M24 4c10 0 14.500 6.500 14.500 20S34 44 24 44 9.500 37.500 9.500 24 14 4 24 4z" fill="%s"/>' % BLUE[1]
+     + '<path d="M11 18C12 9.500 16 5.200 24 5.200S36 9.500 37 18c-6-4.500-20-4.500-26 0z" fill="%s" stroke="none"/>' % BLUE[0]
+     + '<path d="M16.500 17.500L31 31 24 37V11l7 6-14.500 13.500" stroke="#fff" stroke-width="3" fill="none"/>',
+     '<path d="M12 2c5.500 0 7.500 3.500 7.500 10S17.500 22 12 22 4.500 18.500 4.500 12 6.500 2 12 2z" fill="%s"/>' % BLUE[1]
+     + '<path d="M8.300 8.700l7.200 6.600L12 18.500v-13l3.500 3.200-7.200 6.600" stroke="#fff" stroke-width="1.6" fill="none"/>')
+
 icon("firewall", "Firewall", SHADOW
      + '<path d="M24 5l15 5v12c0 10-6 17-15 21C15 39 9 32 9 22V10z" fill="%s"/>' % RED[1]
      + '<path d="M24 5.6l14.4 4.8v4.4L24 10 9.6 14.8v-4.4z" fill="%s" stroke="none"/>' % RED[0]

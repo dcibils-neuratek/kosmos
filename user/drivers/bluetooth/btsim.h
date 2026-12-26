@@ -184,6 +184,8 @@ struct btsim_classic {
     /* What the suites change. */
     const char *text;           /* typed once boot protocol is on */
     bool     wrong_passkey;     /* types the wrong digits */
+    bool     slow;              /* shown the digits, waits for `btsim_type` */
+    bool     waiting;           /* ...and is waiting */
     bool     eager;             /* opens a channel before any security */
     bool     lazy;              /* calling back, leaves security to the host:
                                  * opens control at once, and authenticates
@@ -278,6 +280,9 @@ void btsim_take(struct btsim *s, const uint8_t *packet, unsigned length);
  * which is when it is paired, not connected, and the host scans pages.
  * Write Scan Enable with page scan on does this by itself, for either. */
 bool btsim_k380_wake(struct btsim *s);
+
+/* Types the digits a `slow` K380 was shown and is waiting to type. */
+void btsim_type(struct btsim *s);
 
 /* The LE mouse wakes and advertises: true when it was asleep. A connection
  * the host has waiting reaches it at once. */

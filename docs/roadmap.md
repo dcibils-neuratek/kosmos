@@ -129,9 +129,10 @@ Control-click on a link never built.
   `xhci.c` gives the adapter to the new one. **Forget** too, the same day
   (`bt forget`, 18.1099). **The Bluetooth app**, as drawn (18.1100):
   on and off, My devices with Disconnect and Forget..., Nearby with Add,
-  the passkey sheet; `x86-btapp` drives it. **NEXT in B7**: the passkey
-  sheet on the desktop when pairing starts elsewhere, reconnecting on
-  wake, a device's battery in My devices, the app's own icon.
+  the passkey sheet; `x86-btapp` drives it. **The rest of B7,
+  26 December** (0.12.447, 18.1347): the digits shown wherever a pairing
+  starts, the app's icon, This Machine's card, the Deskbar's sign. Left: a
+  device's battery in My devices, for one that reports it.
 - **AGREED, 2 December - Preferences' System page, the whole machine.**
   Diego: "i want to rework the system panel in preferences", "righ tnow is
   too basic", "I want to show the entire system specs, devices, etc", with

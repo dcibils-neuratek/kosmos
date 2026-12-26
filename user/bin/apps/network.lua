@@ -1710,6 +1710,7 @@ local function details(n)
     { "Router", address_text(i.gateway) or "-" },
     { "Names asked of", address_text(i.dns) or "-" },
     { "Signal", ("%d dBm, %s"):format(n.rssi or 0, wifi.strength(n.rssi)) },
+    { "Speed", wstate().mbps > 0 and ("%g Mb/s"):format(wstate().mbps) or "-" },
     { "Security", security },
   }
 end

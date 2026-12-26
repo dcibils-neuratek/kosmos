@@ -122,6 +122,10 @@ struct wifi_ring {
     volatile uint32_t failed_kind;  /* the last that failed: WIFI_DOWN_* */
     volatile int32_t  failed_result;
 
+    /* How fast the last data frame from the network came, in units of
+     * 100 kb/s; 0 before the first one after a join. */
+    volatile uint32_t rate;
+
     struct wifi_slot down_slot[WIFI_RING_SLOTS];
     struct wifi_slot up_slot[WIFI_RING_SLOTS];
 };
