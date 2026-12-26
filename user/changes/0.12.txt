@@ -1,3 +1,9 @@
+0.12.412  25 December 2026
+Music: Info on songs
+    Press I on a song to see and change its title, artist and the rest. The file itself is never changed.
+Sheets: Escape closes them
+    Escape in a field of a sheet closes the sheet. It used to empty the field.
+
 0.12.411  25 December 2026
 Music: internet radio
     Radio is in the sidebar. Add an MP3 station by its address, and see the name of what it is playing.

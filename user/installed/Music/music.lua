@@ -2006,6 +2006,35 @@ function main.targets(i)
   return { list[i] }
 end
 
+--
+-- Info on songs, over the window. Up and Down on one song go to the one before
+-- or after it in the list; the lists follow what is changed.
+--
+function main.info(songs)
+  if #songs == 0 or sheet then return end
+
+  sheet = use("/Kosmos/Libraries/infosheet.lua").open{ win = win, lib = lib, songs = songs,
+    cover = nowv.cover,
+    closed = function() sheet = nil win:focus_on(main) end,
+    saved = function() rows = songs_of(source) end,
+    step = function(by)
+      local list, path = current_list(), songs[1].path
+      local i = 1
+
+      while list[i] and list[i].path ~= path do i = i + 1 end
+
+      local s = list[i + by]
+
+      if not s then return end
+
+      sheet.close()
+      selected = i + by
+      main.picked:only(list, selected)
+      keep_in_view()
+      main.info{ s }
+    end }
+end
+
 local function song_menu(s, i)
   local songs = main.targets(i)
   local paths = main.paths_of(songs)
@@ -2030,6 +2059,7 @@ local function song_menu(s, i)
     { text = "Play later", on_choose = function() play_soon(songs, false) end },
     { text = "Add to playlist", submenu = lists },
     { text = "Rating", submenu = stars },
+    { text = "Info", hint = "I", on_choose = function() main.info(songs) end },
   }
 
   local name = playlist_shown()
@@ -2655,6 +2685,9 @@ function main:key(c)
     selected = self.picked.cursor
   elseif (c == 13 or c == 10) and list[selected] then
     play_list(list, selected)
+  elseif (c == 105 or c == 73) and list[selected] then      -- I
+    self.info(self.targets(selected))
+    return true
   elseif k == ui.PAGEDOWN then
     scroll_by(main.h - ROW)
     return true

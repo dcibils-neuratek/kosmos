@@ -52432,3 +52432,27 @@ show a few seconds before the song is heard, since the sound waits in the ring
 after the name is read.
 
 The gate: 27 suites in 206 s (3:25).
+
+## 18.1311 Music's Info, and Escape on a sheet (25 December 2026)
+
+`infosheet.lua`, drawn in `player.html` 13 and 14. What is changed is kept by
+the Library kit as `audio:own_*` attributes, laid over the file's facts when a
+song is made, so albums, artists and rules follow it (`test_library.lua`, 24
+checks more: kept for the next library, kept over a file written again, taken
+away, refused by a drive that keeps no attributes). Up and Down keep what was
+typed before they go to the next song.
+
+The new `x86-info` changes one song's artist and three songs' genre, puts one
+back as its file says, reads the attributes from the disk, and compares each
+file with the bytes it was made from. Its controls are a year that is no
+number, and the fields three songs differ in. 15 checks.
+
+It found that Escape in a filled field of a sheet emptied the field and left
+the sheet open, where `hig.md` has Escape as Cancel. A field on a `ui.sheet`
+now leaves Escape to the window, in every application.
+
+Not covered: Show in Tracker's press, and Search, which still finds a song by
+what its file says.
+
+The gate: 215 suites in 1021 s. `x86-player-exact` was starved beside the
+others and passed alone.

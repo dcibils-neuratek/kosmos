@@ -1473,6 +1473,9 @@ SUITES = [
     # A station added, played, paused and refused on Music's Radio page.
     Suite("x86-radiopage", ["python3", "tools/run_radiopage.py", X86,
                             "build/user-x86_64-test/apps"], x86=True),
+    # Info on one song and on three, and the files left as they were.
+    Suite("x86-info", ["python3", "tools/run_info.py", X86,
+                       "build/user-x86_64-test/apps"], x86=True),
     # Genre, artist and album over the song list.
     Suite("x86-columns", ["python3", "tools/run_columns.py", X86,
                           "build/user-x86_64-test/apps"], x86=True),

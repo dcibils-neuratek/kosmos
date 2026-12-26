@@ -534,6 +534,8 @@ suite("x86-playlists", "app", ["app:music", "lib:library.lua"],
 suite("x86-radiopage", "app", ["app:music", "lib:radiopage.lua", "lib:radio.lua", "lib:stations.lua",
                                  "kit:network", "kit:playback", AUDIO_X86],
       "run_radiopage.py: a station added, played, paused and refused on Music's Radio page")
+suite("x86-info", "app", ["app:music", "lib:infosheet.lua", "lib:library.lua"],
+      "run_info.py: Info on one song and on three, kept by the library and never in the files")
 suite("x86-columns", "app", ["app:music", "lib:library.lua"],
       "run_columns.py: the song list narrowed by genre, artist and album")
 suite("x86-miniplayer", "app", [WM, "app:music", "app:deskbar", "lib:miniplayer.lua"],

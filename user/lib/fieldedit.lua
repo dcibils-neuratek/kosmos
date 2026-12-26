@@ -237,8 +237,8 @@ end
 
 --
 -- **A key.** True when it was the field's. `on_change` fires on every edit
--- and `on_enter` on Return; Escape empties the field, and is not the
--- field's when it is empty already, so a sheet can close on it.
+-- and `on_enter` on Return; Escape empties the field, and is not the field's
+-- when it is empty already, or on a sheet (`on_sheet`), which it closes.
 --
 -- Anything that is not a move ends the selection, and a key that puts a
 -- character in replaces what was selected first. Backspace is finished
@@ -304,6 +304,7 @@ function M:key(c)
     return true
   end
 
+  if c == 27 and self.on_sheet then return false end
   if c == 27 then                       -- Escape empties it
     self.anchor = nil
 

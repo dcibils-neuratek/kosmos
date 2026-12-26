@@ -4494,7 +4494,11 @@ function ui.sheet(spec)
   v.title, v.sub, v.on_close, v.panel = spec.title, spec.sub, spec.on_close, panel
   v:add(panel)
 
-  function v:put(child) return panel:add(child) end
+  -- Escape is Cancel on a sheet, so its fields leave the key to the window.
+  function v:put(child)
+    child.on_sheet = true
+    return panel:add(child)
+  end
 
   local SIDE, LEAST, FOOT = 18, 44, 56
   local INSET = 14                -- a row inside a group, from the card's edge
@@ -4517,7 +4521,7 @@ function ui.sheet(spec)
 
   -- A child of the panel, on the page being built (`v:tabs`).
   local function add(child)
-    child.sheet_page = page
+    child.sheet_page, child.on_sheet = page, true
     if page and page ~= shown then child.hidden = true end
     return panel:add(child)
   end

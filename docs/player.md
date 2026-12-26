@@ -639,7 +639,9 @@ repository. **Every check has a control that must fail.**
     14), and agreed on 25 December. **What radio stands on is built in
     0.12.410** (`testing.md` 18.1309): the names, `.m3u` and `.pls`, the
     refusal of AAC, and the kept list's form in `stations.lua`. **The Radio
-    page is built in 0.12.411** (18.1310), in `radiopage.lua`. Info is next.
+    page is built in 0.12.411** (18.1310), in `radiopage.lua`, **and Info in
+    0.12.412** (18.1311), in `infosheet.lua`. Info opens with I, as Photo
+    Viewer's does: Control I and Tab are one key here.
     - Radio stands on `radio.lua`, which plays MP3 over HTTP and HTTPS and
       begins again by itself. New in it: the station's name and the names
       of what it plays, which come inside the sound every few kilobytes and

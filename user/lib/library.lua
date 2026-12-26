@@ -134,6 +134,13 @@ local FLAG = { "compilation" }
 --
 local PERSON = { "plays", "skips", "rating", "played", "added" }
 
+-- **What the person changed**, kept over the file's own facts and never
+-- written into the file: `audio:own_title` and the rest. A space is a fact
+-- the person emptied.
+local OWN = { title = "text", artist = "text", album = "text", album_artist = "text",
+              genre = "text", year = "number", track = "number", tracks = "number",
+              disc = "number", discs = "number" }
+
 -- The stamp and size the facts were read at.
 local READ_MTIME, READ_SIZE = "audio:read_mtime", "audio:read_size"
 
@@ -144,6 +151,8 @@ library.ATTRIBUTES = {}
 for _, list in ipairs({ TEXT, NUMBER, FLAG, PERSON }) do
   for _, f in ipairs(list) do library.ATTRIBUTES[#library.ATTRIBUTES + 1] = key(f) end
 end
+
+for f in pairs(OWN) do library.ATTRIBUTES[#library.ATTRIBUTES + 1] = key("own_" .. f) end
 
 library.ATTRIBUTES[#library.ATTRIBUTES + 1] = READ_MTIME
 library.ATTRIBUTES[#library.ATTRIBUTES + 1] = READ_SIZE
@@ -302,6 +311,19 @@ local function make_song(path, facts, person, attrs)
   s.format = s.format or FORMAT_BY_EXTENSION[extension(path)]
   s.lossless = LOSSLESS[s.format or ""] or false
   s.plays, s.skips, s.rating = s.plays or 0, s.skips or 0, s.rating or 0
+
+  -- The person's changes over them; `said` is what the file has there, or
+  -- false for nothing.
+  s.said = {}
+
+  for f, kind in pairs(OWN) do
+    local v = attrs[key("own_" .. f)]
+
+    if v ~= nil and v ~= "" then
+      s.said[f] = s[f] or false
+      if kind == "number" then s[f] = tonumber(v) else s[f] = text_of(v) end
+    end
+  end
 
   return s
 end
@@ -1875,6 +1897,61 @@ function Library:skipped(path)
   if not s then return nil, "not in the library: " .. tostring(path) end
 
   return bump(self, path, { skips = (s.skips or 0) + 1 })
+end
+
+--
+-- **A song's facts changed**, in the library and never in the file:
+-- `{ artist = "Ana", year = 2021, genre = "" }`, `""` for none. A value the
+-- file has already is no change, and takes away one made before. True, or nil
+-- and why.
+--
+function Library:edit(path, changes)
+  local s = self.by_path[path]
+
+  if not s then return nil, "not in the library: " .. tostring(path) end
+  if s.stored == false then return nil, "This drive keeps no changes" end
+
+  local attrs, after = {}, {}
+
+  for f, v in pairs(changes) do
+    if not OWN[f] then return nil, "not a fact that can be changed: " .. tostring(f) end
+
+    if OWN[f] == "number" then v = math.tointeger(tonumber(v)) else v = text_of(v) end
+
+    local file = s.said[f]
+
+    if file == nil then file = s[f] or false end
+    -- A song is always called something.
+    if f == "title" and v == nil then v = file or nil end
+
+    if (v or false) == file then
+      if s.said[f] ~= nil then attrs[key("own_" .. f)] = "" end
+      after[f] = { file or nil, nil }
+    else
+      attrs[key("own_" .. f)] = v or " "
+      after[f] = { v, file }
+    end
+  end
+
+  local ok, why = store(path, attrs)
+
+  if not ok then return nil, why end
+
+  for f, now in pairs(after) do s[f], s.said[f] = now[1], now[2] end
+  self.dirty = true
+
+  return true
+end
+
+-- Every change to a song taken away: what the file says again.
+function Library:as_the_file(path)
+  local s, changes = self.by_path[path], {}
+
+  if not s then return nil, "not in the library: " .. tostring(path) end
+
+  for f, v in pairs(s.said) do changes[f] = v or "" end
+
+  return self:edit(path, changes)
 end
 
 -- One to five stars, or 0 for none.

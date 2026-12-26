@@ -1035,6 +1035,55 @@ do
   check(#library.browse({}, { genre = "folk" }) == 0, "no songs at all")
 end
 
+--------------------------------------------------------------------------
+-- What the person changed, over what the file says.
+--------------------------------------------------------------------------
+
+do
+  local P = "/Home/Own/01.mp3"
+  local TAG = { title = "Uno", artist = "Bo", album = "Old", track = "2/9", year = "2018", genre = "Pop" }
+
+  put(P, mp3(TAG), { created = OLD })
+  put("/Drive/Own/01.mp3", mp3(TAG))
+
+  local bytes = tree[P].bytes
+  local lib = open{ "/Home/Own", "/Drive/Own" }
+
+  lib:refresh()
+
+  local function is(s, artist, year, genre, what)
+    check(s and s.artist == artist and s.year == year and s.genre == genre, what)
+  end
+
+  check(lib:edit(P, { artist = "  Ana ", year = "2021", genre = "" }), "three facts changed")
+  is(lib:song(P), "Ana", 2021, nil, "the song has them at once")
+  check(lib:song(P).said.artist == "Bo" and lib:song(P).said.year == 2018, "and what the file says")
+  check(lib:artist("Ana") ~= nil, "the artists follow")
+  check(tree[P].bytes == bytes and tree[P].attrs["audio:artist"] == "Bo", "the file's own are untouched")
+
+  lib = open{ "/Home/Own", "/Drive/Own" }
+  lib:refresh()
+  is(lib:song(P), "Ana", 2021, nil, "kept for the next library")
+
+  put(P, mp3{ title = "Uno", artist = "Bo Rey", album = "New", year = "2019", genre = "Rock" }, { created = OLD })
+  lib:refresh()
+  is(lib:song(P), "Ana", 2021, nil, "over a file written again")
+  check(lib:song(P).album == "New" and lib:song(P).said.artist == "Bo Rey", "whose other facts are its new ones")
+
+  check(lib:edit(P, { artist = "Bo Rey" }) and lib:song(P).said.artist == nil
+        and tree[P].attrs["audio:own_artist"] == nil, "the file's own value typed is no change")
+  check(lib:edit(P, { title = "" }) and lib:song(P).title == "Uno", "an emptied title is the file's")
+  check(lib:as_the_file(P), "as the file says")
+  is(lib:song(P), "Bo Rey", 2019, "Rock", "every change taken away")
+  check(next(lib:song(P).said) == nil, "none left")
+
+  for k in pairs(tree[P].attrs) do check(not k:find("own_"), "nothing left on the disk: " .. k) end
+
+  check(lib:edit(P, { plays = 9 }) == nil, "control: a fact that is not one to change is refused")
+  check(lib:edit("/Drive/Own/01.mp3", { artist = "Ana" }) == nil
+        and lib:song("/Drive/Own/01.mp3").artist == "Bo", "control: a drive that keeps nothing refuses")
+end
+
 print(("library: %d passed, %d failed"):format(passed, failed))
 
 os.exit(failed == 0 and 0 or 1)

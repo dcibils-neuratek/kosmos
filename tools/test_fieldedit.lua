@@ -97,6 +97,10 @@ do
   check(g:key(27), "Escape empties a field with words in it")
   same(g.text, "", "and it is empty")
   check(not g:key(27), "Escape is not an empty field's, so a sheet can close")
+
+  local h = field("Mar", { on_sheet = true })
+
+  check(not h:key(27) and h.text == "Mar", "Escape on a sheet is the sheet's, and the words stay")
 end
 
 --------------------------------------------------------------------------
