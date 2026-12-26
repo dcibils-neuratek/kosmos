@@ -285,9 +285,11 @@ local function open(spec, mode)
         s:put(yes)
         asking = s
         win:add(s)
+        local top = (win.head_h or 0) + s.panel.y
+
         print(("panel: replace %s? replace %d,%d cancel %d,%d"):format(chosen,
-              s.panel.x + yes.x + yes.w // 2, s.panel.y + yes.y + yes.h // 2,
-              s.panel.x + no.x + no.w // 2, s.panel.y + no.y + no.h // 2))
+              s.panel.x + yes.x + yes.w // 2, top + yes.y + yes.h // 2,
+              s.panel.x + no.x + no.w // 2, top + no.y + no.h // 2))
         return
       end
 

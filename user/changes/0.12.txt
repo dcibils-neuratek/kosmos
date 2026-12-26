@@ -1,3 +1,7 @@
+0.12.423  26 December 2026
+Write: text, Markdown and web pages
+    Write opens plain text and Markdown files, and Export has Web Page, Markdown and Plain Text. It asks before it writes over a file.
+
 0.12.422  26 December 2026
 Write: styles for words
     Character style, in the Format panel, has Emphasis, Strong and Code, and any you make. Change one, and every word that wears it changes.

@@ -68,7 +68,8 @@ not in Release 1; *parked* is parked by a decision.
 - ~~Links with Control-K~~ (0.12.419); ~~one's own styles~~ (0.12.420);
   ~~header and footer text~~ (0.12.421); ~~character styles~~ (0.12.422). R2 is done.
 - Footnotes, sections, columns (R4).
-- Opening plain text and Markdown; saving HTML, Markdown and text (R3).
+- ~~Opening plain text and Markdown; saving HTML, Markdown and text (R3).~~
+  0.12.423.
 
 ### Mail (`mailrework.html`, `mailrework.md`)
 

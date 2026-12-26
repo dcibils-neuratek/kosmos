@@ -354,6 +354,9 @@ richhtml.text(body)        -- plain text: lists as "- " and "1. ", quotes as "> 
 richhtml.markdown(body)
 ```
 
+*Built on 26 December 2026 (0.12.423)*, with `richhtml.page` for a whole
+page with the document's styles. Mail does not use it yet.
+
 It is a serialiser and nothing more. Paragraphs become `<p>`, `<h1>`,
 `<blockquote>` and `<li>`. A run's look becomes `<b>`, `<i>`, `<u>`, `<s>`
 and an inline `style` for its face, size and colour. A picture becomes

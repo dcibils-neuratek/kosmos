@@ -5,7 +5,7 @@
 -- kosmos: name Kosmos Write
 -- kosmos: section Work
 -- kosmos: about Documents with pages, as they print
--- kosmos: opens write docx
+-- kosmos: opens write docx txt md
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 --
 -- Kosmos Write: a document's pages, as they print, typed into and
@@ -240,24 +240,36 @@ local from = path or template
 -- saved beside it as a `.write` of the same name - or as a new one, when
 -- that name is taken - and goes back to Word through Export.
 --
-local docx_from = path and not template and path:lower():match("%.docx$") and path or nil
+-- A file of plain text or of Markdown (`textdoc.lua`) is opened the same way.
+--
+local docx_from = path and not template
+                  and (path:lower():match("%.docx$") or use("/Kosmos/Libraries/textdoc.lua").reader(path))
+                  and path or nil
 
 if docx_from then
-  local got, held, note = docxread.open(path)
+  local word = path:lower():match("%.docx$") ~= nil
+  local got, held, note
+
+  if word then
+    got, held, note = docxread.open(path)
+  else
+    got, held = use("/Kosmos/Libraries/textdoc.lua").open(path)
+    note = ""
+  end
 
   print(("writer: opened %s, %s"):format(path, got
-        and ("a Word document" .. (note ~= "" and "; " .. note or "")) or tostring(held)))
+        and ((word and "a Word document" or "text") .. (note ~= "" and "; " .. note or "")) or tostring(held)))
 
   if got then
     doc = got
-    for pname, bytes in pairs(held) do pictures[pname] = { bytes = bytes } end
+    for pname, bytes in pairs(held or {}) do pictures[pname] = { bytes = bytes } end
     said = note ~= "" and note or nil
   else
     doc = writedoc.new()
     said = tostring(held)
   end
 
-  local beside = path:gsub("%.[Dd][Oo][Cc][Xx]$", ".write")
+  local beside = path:gsub("%.%w+$", ".write")
 
   name = beside:match("([^/]+)$")
   path = not fs.getattr(beside) and beside or nil
@@ -321,7 +333,8 @@ local data_open = nil
 -- `done` given the words and returning why they won't do, or nil.
 -- `asking.link` is what a link does, `asking.style` what a style does,
 -- `asking.words` a character style, and
--- `asking.margin` a header and a footer.
+-- `asking.margin` a header and a footer. `asking.export` writes the document
+-- as text.
 local asking = {
   link = {},
   words = {},
@@ -1851,6 +1864,57 @@ local function export_docx()
   frame()
 end
 
+-- The document as HTML, Markdown or plain text (`richhtml.lua`), where the
+-- Save panel says, which asks before it writes over a file. A page's
+-- pictures are inside it, so it is one file to send.
+function asking.export(ext)
+  local rich = use("/Kosmos/Libraries/richhtml.lua")
+  local title = name:gsub("%.%w+$", "")
+
+  local function source(pname)
+    local p = pictures[pname]
+    local mime = use("/Kosmos/Libraries/filetypes.lua").mime_type(pname)
+
+    return p and p.bytes and "data:" .. mime .. ";base64,"
+           .. use("/Kosmos/Kits/compress").base64(p.bytes) or nil
+  end
+
+  local function write(to)
+    if not to:lower():match("%." .. ext .. "$") then to = to .. "." .. ext end
+
+    local text, left
+
+    if ext == "html" then
+      text, left = rich.page(doc, { title = title, pictures = source })
+    else
+      text, left = (ext == "md" and rich.markdown or rich.text)(doc.body, { by_name = by_name })
+    end
+
+    local ok, why = use("/Kosmos/Libraries/regions.lua").write_string(to, text)
+
+    if ok then
+      said = "Exported " .. to:match("([^/]+)$")
+      if left > 0 then
+        said = said .. (" \u{b7} %d picture%s or shape%s left out"):format(left, left == 1 and "" or "s",
+                                                                          left == 1 and "" or "s")
+      end
+      print(("writer: exported %s, %d bytes, %d left out"):format(to, #text, left))
+    else
+      said = "Couldn't export: " .. tostring(why)
+      print("writer: export stopped: " .. tostring(why))
+    end
+  end
+
+  local chooser = use("/Kosmos/Libraries/panel.lua").save{
+    start = (path or docx_from) and (path or docx_from):match("^(.*)/") or "/Home",
+    name = title .. "." .. ext, on_choose = write,
+  }
+
+  if chooser then chooser:run() end
+
+  frame()
+end
+
 -- A copy kept now, as the file would be saved.
 local function keep_now()
   kept_edits = edits
@@ -1966,6 +2030,7 @@ local function open_other()
     filter = function(n)
       local low = n:lower()
       return low:match("%.write$") ~= nil or low:match("%.docx$") ~= nil
+             or use("/Kosmos/Libraries/textdoc.lua").reader(low) ~= nil
     end,
     on_choose = function(chosen) open_recent(chosen) end,
   }
@@ -3097,6 +3162,9 @@ local function dots_items()
           on_choose = function() export() end },
         { text = "Word Document\u{2026}", line = "document",
           on_choose = function() export_docx() end },
+        { text = "Web Page\u{2026}", line = "document", on_choose = function() asking.export("html") end },
+        { text = "Markdown\u{2026}", line = "document", on_choose = function() asking.export("md") end },
+        { text = "Plain Text\u{2026}", line = "document", on_choose = function() asking.export("txt") end },
       } },
 
     { heading = true, text = "Insert" },

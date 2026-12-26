@@ -316,12 +316,10 @@ check(types.opener("/Home/Documents/notes.md") == "texteditor",
 
 local md = types.openers("md")
 
--- One application opens Markdown since the app review's R3 (1 December
--- 2026): Text Editor, which writes it and styles it as typed. Reader was
--- offered after it until then, and becomes Text Editor's read view (R5).
-check(#md == 1 and md[1] == "texteditor",
-      "something beside Text Editor is offered for a .md: "
-      .. table.concat(md, ","))
+-- Text Editor, which writes it as text, and then Write, which makes a
+-- document of it (`docs/write.md` R3).
+check(table.concat(md, " ") == "texteditor writer",
+      "a .md is offered to " .. table.concat(md, ","))
 
 check(types.opener("/Home/boot.log") == "texteditor",
       "and so does a log")

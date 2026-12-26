@@ -494,6 +494,18 @@ it.
   reads exactly these); **HTML, Markdown and plain text out**
   (`richhtml.lua`, `office.md` O5).
 
+  *Built on 26 December 2026 (0.12.423)*: `textdoc.lua` reads both, through
+  the same `markdown.blocks` Reader has. Bold is Strong, italic Emphasis and
+  code Code, so changing the style changes them all. Tables, links and
+  lists inside lists come too; a picture stays its words. The document is
+  saved beside the file as a `.write`, and the file is left as it was.
+  Text Editor still opens `.txt` and `.md` first, and Write is in Open with.
+  Export has Web Page, Markdown and Plain Text, each through the Save panel,
+  which asks before it writes over a file. A web page has its pictures
+  inside it. Headers, footers and comments are not written, nor are shapes,
+  and Markdown and text leave pictures out as well; how many were left out
+  is said. PDF and Word still go beside the document without asking.
+
 **R4 - Long documents.**
 
 - **new - The outline**: View's sidebar gains a second tab, the headings as

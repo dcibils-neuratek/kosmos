@@ -66,6 +66,15 @@ local function styled(s, from)
 
     if not a then break end
 
+    -- An escaped one opens nothing: an odd number of backslashes before it.
+    local before = a - 1
+    while before >= from and s:sub(before, before) == "\\" do before = before - 1 end
+
+    if (a - 1 - before) % 2 == 1 then
+      at = a + 1
+      goto next_tick
+    end
+
     local b = s:find("`", a + 1, true)
 
     if not b then break end
@@ -77,6 +86,8 @@ local function styled(s, from)
     end
 
     at = b + 1
+
+    ::next_tick::
   end
 
   -- **Escapes**: a backslash before a mark is the way to write the mark

@@ -63,68 +63,78 @@ local ITEM = { item = true, number = true, check = true }
 -- the next was two stray marks once the marks were read rather than
 -- guessed at.
 --
-function markdown.parse(source)
+-- Each block is `{ kind, lines }`, its lines as they were written but for
+-- the mark they start with; a heading has its `level`, an item its `indent`
+-- in bytes and `number` when it is numbered, and code its `text`.
+--
+function markdown.blocks(source)
   local blocks = {}
-  local open = nil          -- { kind, parts }: the block still being written
+  local open = nil          -- the block still being written
 
-  local function flush()
-    if open then
-      blocks[#blocks + 1] = { kind = open.kind,
-                              text = words(table.concat(open.parts, " "), 1) }
-      open = nil
-    end
-  end
-
-  local function start(kind, text)
-    flush()
-    open = { kind = kind, parts = { text } }
+  local function start(b)
+    blocks[#blocks + 1] = b
+    open = b
   end
 
   local in_code = false
   local code = {}
+
+  local function end_code()
+    blocks[#blocks + 1] = { kind = "code", text = table.concat(code, "\n") }
+    code = {}
+  end
 
   for line in (tostring(source) .. "\n"):gmatch("([^\n]*)\n") do
     local info, after = md.line(line, in_code)
     local kind = info.kind
 
     if kind == "fence" then
-      if in_code then
-        blocks[#blocks + 1] = { kind = "code", text = table.concat(code, "\n") }
-        code = {}
-      else
-        flush()
-      end
+      open = nil
+      if in_code then end_code() end
     elseif kind == "code" then
       code[#code + 1] = line
     elseif kind == "blank" then
-      flush()
+      open = nil
     elseif kind == "rule" then
-      flush()
       blocks[#blocks + 1] = { kind = "rule" }
+      open = nil
     elseif kind:match("^h%d$") then
-      flush()
       blocks[#blocks + 1] = { kind = "heading", level = #line:match("^#+"),
-                              text = words(line, info.hang + 1) }
+                              lines = { line:sub(info.hang + 1) } }
+      open = nil
     elseif ITEM[kind] then
       -- A checklist's box stays in its words: `[ ] swing`, `[x] done`.
-      start("item", line:sub(kind == "check" and info.box - 1 or info.hang + 1))
+      start{ kind = "item", number = kind == "number", indent = #line:match("^%s*"),
+             lines = { line:sub(kind == "check" and info.box - 1 or info.hang + 1) } }
     elseif kind == "quote" and open and open.kind == "quote" then
-      open.parts[#open.parts + 1] = line:sub(info.hang + 1)
+      open.lines[#open.lines + 1] = line:sub(info.hang + 1)
     elseif kind == "quote" then
-      start("quote", line:sub(info.hang + 1))
+      start{ kind = "quote", lines = { line:sub(info.hang + 1) } }
     elseif open then
-      open.parts[#open.parts + 1] = line:match("^%s*(.-)%s*$")
+      open.lines[#open.lines + 1] = line:match("^%s*(.*)$")
     else
-      start("para", line:match("^%s*(.-)%s*$"))
+      start{ kind = "para", lines = { (line:match("^%s*(.*)$")) } }
     end
 
     in_code = after
   end
 
-  flush()
+  if in_code and #code > 0 then end_code() end
 
-  if in_code and #code > 0 then
-    blocks[#blocks + 1] = { kind = "code", text = table.concat(code, "\n") }
+  return blocks
+end
+
+-- The same blocks for Reader: each one's words as one `text`, the marks out.
+function markdown.parse(source)
+  local blocks = markdown.blocks(source)
+
+  for _, b in ipairs(blocks) do
+    if b.lines then
+      local parts = {}
+      for i, line in ipairs(b.lines) do parts[i] = line:match("^(.-)%s*$") end
+
+      b.text = words(table.concat(parts, " "), 1)
+    end
   end
 
   return blocks

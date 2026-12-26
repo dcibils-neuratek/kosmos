@@ -52764,3 +52764,33 @@ does not offer, which is left out; Emphasis chosen with nothing selected, for
 the words typed next, in the window.
 
 **The gate**: 36 suites, those this reaches, all passed in 258 s.
+
+## 18.1323 Text, Markdown and web pages in Write (26 December 2026)
+
+`tools/test_textdoc.lua` has 101 checks: a plain file read and written back
+the same; headings, lists, quotations, code, tables, links and styles from
+Markdown; the Markdown written, read again and written once more, equal; and
+words that look like marks (`# not a heading`, `1. not a number`) still words
+after it. Six of the project's own documents, `testing.md`'s three megabytes
+among them, came through a round trip with every paragraph's words the same;
+that one was read in 0.76 s on the Mac.
+
+**`x86-writetext`** opens `notes.md` in the window, saves it as `notes.write`,
+exports over `notes.md` and presses Cancel, then Replace, and writes a web
+page; and a text file comes back byte for byte. Its control, `--replace`,
+presses Replace where the check presses Cancel, and fails.
+
+Two faults were found. An escaped backtick still opened a code span, in Text
+Editor and Reader as well (`mdstyle.lua`). And the Save panel said where its
+Replace button is without its header's height.
+
+A page was looked at in a browser on the Mac: the first one lost the spaces
+in code and set its table's header row like any other, and both are fixed.
+
+Not covered: the page opened in JetSki; a picture inside a page, in the
+window; a large file's time to open in Kosmos; a file in an encoding other
+than UTF-8 or Latin-1.
+
+**The gate**: 222 of 223 suites passed in 1018 s. The host suite failed on
+its check that Text Editor alone is offered for a `.md`; Write is offered
+after it now, so the check says that, and the suite passed.

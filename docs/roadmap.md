@@ -926,11 +926,12 @@ questions is decided as recommended, and the order is:
   **0.12.214** (`testing.md` 18.1120): O7's XML Kit (expat behind one
   door), `ooxml.lua` for an Office package, and `docxread.lua` - Write
   opens a `.docx` and keeps it as a `.write`, with a note of what was
-  simplified. R3's DOCX reading is in; opening text and Markdown is
-  still R3's.
-- Write R2 is built (0.12.418 to 0.12.422). R3 (DOCX, text and
-  Markdown opened, with O7's XML Kit; ODT later), R4 (outline, contents,
-  footnotes, sections).
+  simplified. R3's DOCX reading is in, and text and Markdown since
+  0.12.423.
+- Write R2 is built (0.12.418 to 0.12.422). R3 is built
+  (0.12.423; ODT later). R4: the outline is built; contents, footnotes and
+  sections are not. PDF and Word exports write over a file of the same name
+  without asking; Web Page, Markdown and Plain Text ask.
 - Mail N1-N5 after `mailweb.md` W5 has the window: conversations on by
   default, rules in `maild`, the server's Junk folder, Undo Send 10 s, a
   Settings window of Mail's own; its styled composer on Write's
