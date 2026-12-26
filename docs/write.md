@@ -395,6 +395,12 @@ it.
   Style, Rename, Delete. Every paragraph that wears a style changes with
   it, which is what a style is for. A style stays whole, every field
   present (W1), so a new one is a copy of the one it was made from.
+  *Built on 26 December 2026 (0.12.420)*, in `stylebook.lua`: Update and
+  New are under the style's name, Rename and Delete at the end of its list,
+  and each is one step to undo. A paragraph keeps what was its own. Deleted,
+  a style's paragraphs go to Body, which cannot be renamed or deleted; the
+  headings keep their names, since the outline finds them by those. A page
+  break before a paragraph and a link's blue never go into a style.
 - **new - Character styles** (Emphasis, Strong, Code, Link), runs whose
   look is named rather than spelled out, so changing Emphasis changes
   every emphasised word. A run gains one field, `char_style`, and its own

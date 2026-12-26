@@ -32,7 +32,8 @@
 --   ed:find(needle, opts)            every place it occurs, in order
 --   ed:replace(match, text)  ed:replace_all(matches, text)   one step each
 --   ed:selected()  ed:range()  ed:look()
---   ed:edited(body, place, kind, keep, comments)   a new body, for undo
+--   ed:edited(body, place, kind, keep, fields)     a new body, for undo, and
+--                                                  fields of the document
 --   ed:step(kind, joins)             a step to undo, for an edit the window makes
 --   ed:remove(n, place)              a block paragraph taken out
 --   ed:cell_key(step)                Tab, Shift-Tab and Return in a table
@@ -173,11 +174,11 @@ function textedit.new(o)
   -- moved. A format keeps the selection (`keep`), so a word made bold can
   -- be made italic next.
   --
-  function ed:edited(body, place, kind, keep, comments)
+  function ed:edited(body, place, kind, keep, fields)
     self:step(kind, kind == "type")
     doc.body = body
 
-    if comments then doc.comments = comments end
+    for k, v in pairs(fields or {}) do doc[k] = v end
     self.caret, self.column = place, nil
 
     if not keep then self.anchor = nil end

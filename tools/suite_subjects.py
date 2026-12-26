@@ -588,6 +588,9 @@ suite("arm-writeapp x86-writeapp", "app", ["app:writer", WRITE, "kit:spell", "li
                                            "files:tools/write_templates.*"],
       "run_writeapp.py: Write's page on the screen is the PDF Control-E exports, line by line;"
       " a save's preview, New from Template")
+suite("x86-writestyles", "app", ["app:writer", "lib:stylebook.lua", "lib:richtext.lua", "lib:textedit.lua", "lib:inspector.lua",
+                                 "files:tools/run_writestyles.py", "files:tools/test_stylebook.lua"],
+      "run_writestyles.py: Write's own styles - updated, added, renamed, deleted")
 suite("x86-writelink", "app", ["app:writer", "lib:richtext.lua", "lib:pageset.lua", "lib:pdfwrite.lua", "lib:docxwrite.lua",
                                "lib:docxread.lua", "lib:inspector.lua", "files:tools/run_writelink.py"],
       "run_writelink.py: Write's links - made, refused, opened, in the PDF and in Word's file, removed")

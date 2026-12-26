@@ -23,14 +23,18 @@
 --   ins:draw_menu(s)
 --
 --   y = ins:comment(s, x, w, y, words, focused, on)   on.focus, on.delete
---   y = ins:link(s, x, w, y, address, typing, on)     on.focus, on.done, on.open, on.remove
+--   y = ins:ask(s, x, w, y, ask, focused, on)         on.press, on.done, on.cancel
+--   y = ins:link(s, x, w, y, address, on)             on.change, on.open, on.remove
 --   ins:picture(s, x, w, y, picture, on)              on.width(mm)
 --   ins:chart(s, x, w, y, t, shown, on)               on.reshape, on.data, on.delete
 --   ins:shape(s, x, w, y, shape, on)                  on.shape(fields), on.delete
 --   y = ins:box(s, x, w, y, box, on)                  on.reshape, on.delete
 --   y = ins:table(s, x, w, y, t, on)                  on.reshape, on.delete
 --   ins:text(s, x, w, y, look, layout, style, styles, compact, part, on)
---                                       on.style(name), on.part(p), on.char, on.para
+--                                       on.style(name), on.part(p), on.char, on.para;
+--                                       and when given on.update, on.add, on.rename,
+--                                       on.delete for the style, on.ask(y) in place of
+--                                       its buttons, and on.link
 --
 --   inspector.COLOURS  FILLS  SIZES  SPACINGS  SHAPE_KINDS
 --   inspector.index_of(list, v)  inspector.colour_name(c)  ins:weight_names(family)
@@ -212,19 +216,41 @@ function inspector.new(ui, pk, o)
     return y + 38
   end
 
-  -- **In a link**, or making one: its address, to change, open or remove.
-  function ins:link(s, x0, w0, y, address, typing, on)
-    y = typed_field(self, s, x0, w0, y, "Link", "link_text", address, "www.example.org", typing, on)
+  -- **Words asked for**: `ask.label` over `ask.edit`, a `pk.textfield`, with
+  -- Done and Cancel under it. Its controls are named after `ask.key`.
+  function ins:ask(s, x0, w0, y, ask, focused, on)
+    pk.label(s, x0, y, ask.label)
 
-    local x = x0
+    local field = ask.edit
+    field.x, field.y, field.w, field.h = x0, y + 18, w0, 30
+    field:draw(s, focused)
+    self:control(ask.key .. "_text", field, function(cx, cy) on.press(cx, cy) end)
 
-    for _, b in ipairs(typing and { { "Done", on.done } }
-                       or { { "Open", on.open }, { "Remove Link", on.remove } }) do
-      local box = { x = x, y = y, text = b[1] }
-      pk.button(s, box)
-      self:control("link_" .. b[1]:lower():match("^%a+"), box, function() b[2]() end)
-      x = x + box.w + 8
-    end
+    y = y + 56
+
+    local done = { x = x0, y = y, text = "Done" }
+    pk.button(s, done)
+    self:control(ask.key .. "_done", done, function() on.done() end)
+
+    local cancel = { x = x0 + done.w + 8, y = y, text = "Cancel" }
+    pk.button(s, cancel)
+    self:control(ask.key .. "_cancel", cancel, function() on.cancel() end)
+
+    return y + 44
+  end
+
+  -- **In a link**: its address, pressed to change it, and Open and Remove.
+  function ins:link(s, x0, w0, y, address, on)
+    y = typed_field(self, s, x0, w0, y, "Link", "link_change", address, "", false,
+                    { focus = on.change })
+
+    local open = { x = x0, y = y, text = "Open" }
+    pk.button(s, open)
+    self:control("link_open", open, function() on.open() end)
+
+    local remove = { x = x0 + open.w + 8, y = y, text = "Remove Link" }
+    pk.button(s, remove)
+    self:control("link_remove", remove, function() on.remove() end)
 
     return y + 44
   end
@@ -512,11 +538,39 @@ function inspector.new(ui, pk, o)
     self:control("style", sbox, function()
       local names = {}
       for i, st in ipairs(styles) do names[i] = st.name end
+
+      local acts = {}
+
+      if on.rename then
+        names[#names + 1], acts[#names + 1] = "Rename This Style\u{2026}", on.rename
+      end
+
+      if on.delete then
+        names[#names + 1], acts[#names + 1] = "Delete This Style", on.delete
+      end
+
       self:open_menu("style", sbox.x, sbox.y + sbox.h + 4, sbox.w, names,
-                     index_of(names, style), function(i) on.style(names[i]) end)
+                     index_of(names, style), function(i)
+        if acts[i] then acts[i]() else on.style(names[i]) end
+      end)
     end)
 
     y = sbox.y + sbox.h + 14
+
+    if on.ask then
+      y = on.ask(y)
+    elseif on.add then
+      local update = { x = x0, y = y, w = w0, text = "Update Style from Selection",
+                       disabled = not on.update }
+      pk.button(s, update)
+      self:control("style_update", update, function() if on.update then on.update() end end)
+
+      local add = { x = x0, y = y + update.h + 8, w = w0, text = "New Style\u{2026}" }
+      pk.button(s, add)
+      self:control("style_new", add, function() on.add() end)
+
+      y = add.y + add.h + 14
+    end
 
     local parts = { x = x0, y = y, w = w0,
                     items = { { text = "Style" }, { text = "Layout" }, { text = "More" } },

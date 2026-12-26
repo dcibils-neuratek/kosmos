@@ -7459,6 +7459,8 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	$(HOSTDIR)/lua tools/test_spellmarks.lua
 	$(HOSTDIR)/lua tools/test_textedit.lua
 	$(HOSTDIR)/lua tools/test_outline.lua
+	@# And its own styles, updated, added, renamed and deleted (R2).
+	$(HOSTDIR)/lua tools/test_stylebook.lua
 	@# One line edited (fieldedit.lua): what ui.field and pk.textfield share -
 	@# the caret, a word and a line chosen, cut, copy and paste, and a
 	@# password's field refusing to copy.

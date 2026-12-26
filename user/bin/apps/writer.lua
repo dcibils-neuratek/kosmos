@@ -948,14 +948,15 @@ local toggle_data, uncomment
 
 -- Once for each panel and part, where each control is - for a harness to
 -- press it by name, as the window manager says where a tab is.
--- A link being made or changed: `linking.draft` is `{ a, b, text }`, the
--- words and the address so far.
-local linking = {}
+-- Words asked for in the panel: `asking.now` is `{ key, label, edit, done }`,
+-- `done` given the words and returning why they won't do, or nil.
+-- `asking.link` is what a link does, `asking.style` what a style does.
+local asking = { link = {}, style = { book = use("/Kosmos/Libraries/stylebook.lua") } }
 
 local function say_where()
   local caret = ed.caret
   local here = doc.body[caret.para]
-  local kind = (panel == "text" and (linking.draft and ":linking"
+  local kind = (panel == "text" and (asking.now and ":ask-" .. asking.now.key
                                     or richtext.link_at(doc.body, caret) and ":link") or "")
                .. (panel == "text" and richtext.comment_at(doc.body, caret) and ":comment" or "")
                .. (here and (here.picture and ":picture" or here.shape and ":shape"
@@ -1163,14 +1164,23 @@ local function draw_panel(s)
 
   local here = doc.body[caret.para]
 
-  local link = panel == "text" and (linking.draft or richtext.link_at(doc.body, caret))
+  local link = panel == "text" and richtext.link_at(doc.body, caret)
 
-  if link then
-    y = ins:link(s, x0, w0, y, link.text or link.link, linking.draft ~= nil, {
-      focus = function() linking.start() end,
-      done = function() linking.done() end,
-      open = function() linking.open(link.link) end,
-      remove = function() linking.set(link.a, link.b, false) end,
+  local function ask(at)
+    return ins:ask(s, x0, w0, at, asking.now, focus == "ask", {
+      press = function(cx, cy) asking.press(cx, cy) end,
+      done = function() asking.done() end,
+      cancel = function() asking.drop() end,
+    })
+  end
+
+  if panel == "text" and asking.now and asking.now.key == "link" then
+    y = ask(y)
+  elseif link then
+    y = ins:link(s, x0, w0, y, link.link, {
+      change = function() asking.link.start() end,
+      open = function() asking.link.open(link.link) end,
+      remove = function() asking.link.set(link.a, link.b, false) end,
     })
   end
 
@@ -1236,7 +1246,12 @@ local function draw_panel(s)
     part = function(p) part = p end,
     char = function(fields) ed:format(fields) end,
     para = function(fields) ed:arrange(fields) end,
-    link = not link and function() linking.start() end or nil,
+    link = not link and function() asking.link.start() end or nil,
+    ask = asking.now and asking.now.key ~= "link" and ask or nil,
+    add = not caret.row and function() asking.style.new() end or nil,
+    update = asking.style.differs(look, layout, style) and function() asking.style.update() end or nil,
+    rename = asking.style.fixed(style) == nil and function() asking.style.rename() end or nil,
+    delete = style ~= writedoc.BODY and function() asking.style.delete() end or nil,
   })
 
   say_where(s)
@@ -1432,13 +1447,19 @@ local touched
 -- What an undo puts back besides the body and the caret: the document's
 -- settings, each a table no edit changes in place.
 local function settings()
-  return { paper = doc.paper, comments = doc.comments,
+  return { styles = doc.styles, paper = doc.paper, comments = doc.comments,
            margins_mm = doc.margins_mm, header = doc.header, footer = doc.footer,
            facing = doc.facing, hyphenation = doc.hyphenation,
            ligatures = doc.ligatures, language = doc.language }
 end
 
 local function put_back(entry)
+  if doc.styles ~= entry.styles then
+    doc.styles = entry.styles
+    for k in pairs(by_name) do by_name[k] = nil end
+    for _, s in ipairs(doc.styles) do by_name[s.name] = s end
+  end
+
   doc.comments = entry.comments
   doc.paper, doc.margins_mm = entry.paper, entry.margins_mm
   doc.header, doc.footer = entry.header, entry.footer
@@ -2391,7 +2412,7 @@ end
 --
 -- The words selected, or the one the caret is in: two places, or nil with
 -- `else_say` in the header.
-function linking.words(else_say)
+function asking.link.words(else_say)
   local a, b = ed:range()
 
   if not ed:selected() then
@@ -2416,26 +2437,33 @@ function linking.words(else_say)
 end
 
 -- Control-K: the address of the words chosen, typed in the panel.
-function linking.start()
+function asking.link.start()
   local there = not ed:selected() and richtext.link_at(doc.body, ed.caret)
   local a, b
 
-  if there then a, b = there.a, there.b else a, b = linking.words("Select the words to link") end
+  if there then a, b = there.a, there.b else a, b = asking.link.words("Select the words to link") end
   if not a then return end
 
   local was = there or richtext.link_at(doc.body, b)
 
-  linking.draft = { a = a, b = b, text = was and was.link or "" }
   ed.anchor, ed.caret = a, b
-  panel, part, focus = "text", "style", "link"
-  changed()
+  panel, part = "text", "style"
+  version = version + 1
+
+  asking.begin{
+    key = "link", label = "Link", text = was and was.link, hint = "www.example.org",
+    done = function(text)
+      local address = richtext.link_address(text)
+      if text:match("%S") and not address then return "That isn't a web or mail address" end
+      asking.link.set(a, b, address or false)
+    end,
+  }
   print(("writer: linking %q"):format(richtext.text(doc.body, a, b)))
 end
 
 -- The words from `a` to `b` made a link to `address`, or plain with false.
-function linking.set(a, b, address)
-  linking.draft, focus = nil, nil
-  ed.anchor = nil
+function asking.link.set(a, b, address)
+  asking.now, focus, ed.anchor = nil, nil, nil
   ed:edited(richtext.format(doc.body, a, b, { link = address }, by_name), b, "link")
 
   local x, y, h = caret_px()
@@ -2443,26 +2471,7 @@ function linking.set(a, b, address)
         address or "nothing", x or 0, y and y + h // 2 or 0))
 end
 
-function linking.done()
-  local d = linking.draft
-  local address = richtext.link_address(d.text)
-
-  if d.text:match("%S") and not address then
-    said = "That isn't a web or mail address"
-    focus = "link"
-    frame()
-    return
-  end
-
-  linking.set(d.a, d.b, address or false)
-end
-
-function linking.drop()
-  linking.draft, focus = nil, nil
-  frame()
-end
-
-function linking.open(address)
+function asking.link.open(address)
   print("writer: opening " .. address)
 
   local ok, why
@@ -2479,27 +2488,138 @@ function linking.open(address)
   end
 end
 
--- A key while the address is typed.
-function linking.key(c)
-  local d = linking.draft
+function asking.begin(t)
+  t.edit = pk.textfield{ text = t.text or "", hint = t.hint }
+  t.edit:set_text(t.text or "", true)
+  asking.now, focus = t, "ask"
+  frame()
+end
 
+function asking.drop()
+  asking.now, focus = nil, nil
+  frame()
+end
+
+function asking.done()
+  local why = asking.now.done(asking.now.edit.text)
+
+  if why then
+    said, focus = why, "ask"
+    frame()
+  elseif asking.now then
+    asking.drop()
+  end
+end
+
+function asking.press(x, y)
+  focus = "ask"
+  asking.now.edit:press(x, y)
+end
+
+function asking.key(c)
   if c == 27 then
-    linking.drop()
+    asking.drop()
   elseif c == 13 or c == 10 or c == 9 then
-    linking.done()
+    asking.done()
   else
-    if c == 8 or c == 127 then
-      if d.text ~= "" then d.text = d.text:sub(1, utf8.offset(d.text, 0, #d.text) - 1) end
-    elseif keys.printable(c) then
-      d.text = d.text .. keys.text(c)
-    end
-
+    asking.now.edit:key(c)
     frame()
   end
 end
 
+-- The look and the layout at the caret, as a style's fields. A break before
+-- a paragraph and a link's look are its own and never a style's.
+function asking.style.fields()
+  local look, layout, name = ed:look()
+  local fields = {}
+
+  for k, v in pairs(look) do fields[k] = v end
+  for k, v in pairs(layout) do fields[k] = v end
+
+  fields.page_break_before = nil
+
+  if richtext.link_at(doc.body, ed.caret) then
+    for k in pairs(richtext.LINK_LOOK) do fields[k] = nil end
+  end
+
+  return fields, name
+end
+
+-- Whether the words chosen look otherwise than their style.
+function asking.style.differs()
+  local fields, name = asking.style.fields()
+
+  for k, v in pairs(fields) do
+    if by_name[name] and by_name[name][k] ~= v then return true end
+  end
+
+  return false
+end
+
+-- A style other parts of Write look for by name keeps it.
+function asking.style.fixed(name)
+  if name == writedoc.BODY or outline.level(name) then return name end
+end
+
+function asking.style.set(styles, body, what)
+  for k in pairs(by_name) do by_name[k] = nil end
+  for _, s in ipairs(styles) do by_name[s.name] = s end
+
+  asking.now, focus = nil, nil
+  ed:edited(body, ed.caret, "style", true, { styles = styles })
+  print("writer: style " .. what)
+end
+
+function asking.style.update()
+  local fields, name = asking.style.fields()
+  local styles, body = asking.style.book.update(doc.styles, doc.body, name, fields)
+
+  asking.style.set(styles, body, ("%q updated"):format(name))
+end
+
+function asking.style.new()
+  asking.begin{
+    key = "style_name", label = "New style's name", hint = "Name",
+    done = function(text)
+      local fields, name = asking.style.fields()
+      local styles, body = asking.style.book.add(doc.styles, doc.body, text, name, fields)
+      if not styles then return body end
+
+      local new = asking.style.book.good_name(doc.styles, text)
+      local named = {}
+      for _, s in ipairs(styles) do named[s.name] = s end
+
+      local a, b = ed:range()
+      asking.style.set(styles, richtext.restyle(body, a, b, new, named), ("%q added"):format(new))
+    end,
+  }
+end
+
+function asking.style.rename()
+  local _, _, name = ed:look()
+
+  asking.begin{
+    key = "style_name", label = "Rename " .. name, text = name, hint = "Name",
+    done = function(text)
+      if text == name then return nil end
+
+      local styles, body = asking.style.book.rename(doc.styles, doc.body, name, text)
+      if not styles then return body end
+
+      asking.style.set(styles, body, ("%q renamed"):format(name))
+    end,
+  }
+end
+
+function asking.style.delete()
+  local _, _, name = ed:look()
+  local styles, body = asking.style.book.delete(doc.styles, doc.body, name, writedoc.BODY)
+
+  if styles then asking.style.set(styles, body, ("%q deleted"):format(name)) end
+end
+
 -- The link under a point of a page, for a press with Control.
-function linking.under(page, px, py)
+function asking.link.under(page, px, py)
   for _, l in ipairs(pageset.link_marks(set, measure, doc.body)) do
     for _, r in ipairs(l.rects) do
       if r.page == page and px >= r.x_pt and px < r.x_pt + r.w_pt
@@ -2511,7 +2631,7 @@ function linking.under(page, px, py)
 end
 
 local function insert_comment()
-  local a, b = linking.words("Select the words a comment is about")
+  local a, b = asking.link.words("Select the words a comment is about")
 
   if not a then return end
 
@@ -2532,7 +2652,7 @@ local function insert_comment()
   local body = richtext.format(doc.body, a, b, { comment = id }, by_name)
 
   panel, focus = "text", "comment"
-  ed:edited(body, ed.caret, "comment", true, list)
+  ed:edited(body, ed.caret, "comment", true, { comments = list })
   print(("writer: comment %d on %q"):format(id, richtext.text(doc.body, a, b)))
 end
 
@@ -2545,7 +2665,7 @@ function uncomment(id)
 
   focus = nil
   print(("writer: comment %d deleted"):format(id))
-  ed:edited(richtext.uncomment(doc.body, id), ed.caret, "comment", true, list)
+  ed:edited(richtext.uncomment(doc.body, id), ed.caret, "comment", true, { comments = list })
 end
 
 -- The kinds of shape, as a menu's items, for the tool and the dots alike.
@@ -2760,7 +2880,7 @@ local function dots_items()
     { text = "Shape", line = "shape", submenu = shape_items() },
     { text = "Picture\u{2026}", line = "pictures", on_choose = act("media") },
     { text = "Link\u{2026}", line = "link", hint = "Ctrl-K",
-      on_choose = function() linking.start() end },
+      on_choose = function() asking.link.start() end },
     { text = "Comment", line = "comment", on_choose = act("comment") },
 
     { heading = true, text = "View" },
@@ -2888,8 +3008,8 @@ function sink:key(c)
 
   if find and (focus == "find" or focus == "replace") then return find_key(c) end
 
-  if focus == "link" and linking.draft then
-    linking.key(c)
+  if focus == "ask" and asking.now then
+    asking.key(c)
     return true
   end
 
@@ -2961,26 +3081,25 @@ function sink:key(c)
     export()
     return true
   elseif c == 11 then                                    -- Control-K
-    linking.start()
+    asking.link.start()
     return true
   end
 
   return ed:key(c)
 end
 
--- While a field has the keyboard, what is pasted goes into it: its first
--- line, typed. The document is not cut or copied from under it.
+-- A field with the keyboard is what is cut, copied and pasted in. The
+-- header's and a comment's are typed into, a paste's first line.
 function sink:edit(kind)
-  if focus then
+  if focus == "ask" then
+    asking.now.edit:edit(kind)
+    frame()
+    return true
+  elseif focus then
     if kind == "paste" then
       local text = tostring(use("/Kosmos/Libraries/wmproto.lua").paste() or ""):match("[^\r\n]*")
 
-      if focus == "link" and utf8.len(text) then
-        linking.draft.text = linking.draft.text .. text:match("^%s*(.-)%s*$")
-        frame()
-      else
-        for _, c in utf8.codes(utf8.len(text) and text:sub(1, 200) or "", true) do self:key(c) end
-      end
+      for _, c in utf8.codes(utf8.len(text) and text:sub(1, 200) or "") do self:key(c) end
     end
 
     return true
@@ -3093,10 +3212,14 @@ function sink:mouse(action, x, y, mods)
   if action == "release" then
     pressed = false
     side:release()
+    if asking.now then asking.now.edit:release() end
     return true
   end
 
-  if action == "move" and not pressed then side:drag(x, y) end
+  if action == "move" and not pressed then
+    side:drag(x, y)
+    if asking.now and asking.now.edit:drag(x, y) then frame() end
+  end
 
   if action ~= "press" and not (action == "move" and pressed) then
     return true
@@ -3118,7 +3241,7 @@ function sink:mouse(action, x, y, mods)
   end
 
   if action == "press" and focus and not (panel and x >= W - PANEL_W) then
-    focus, linking.draft = nil, nil
+    focus, asking.now = nil, nil
     ed.last_kind = nil
   end
 
@@ -3146,7 +3269,7 @@ function sink:mouse(action, x, y, mods)
     focus = nil
 
     local took = ins:press(x, y)
-    if focus ~= "link" then linking.draft = nil end
+    if focus ~= "ask" then asking.now = nil end
     if took then frame() end
 
     return true
@@ -3160,10 +3283,10 @@ function sink:mouse(action, x, y, mods)
   local place = page and pageset.hit(set, measure, page, px, py)
 
   if place and action == "press" and (mods or 0) & keys.CTRL ~= 0 then
-    local link = linking.under(page, px, py)
+    local link = asking.link.under(page, px, py)
 
     if link then
-      linking.open(link)
+      asking.link.open(link)
       return true
     end
   end

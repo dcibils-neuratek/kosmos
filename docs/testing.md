@@ -52695,3 +52695,20 @@ window; a mail link, which opens Mail without starting a letter.
 a window opens, 151 ms) and `x86-updating` (the progress banner held under Do
 Not Disturb) failed there and passed alone afterwards; both had passed in
 0.12.418's gate, and nothing they stand on changed since but the icons.
+
+## 18.1320 Write's own styles (26 December 2026)
+
+`tools/test_stylebook.lua`, 23 checks: a style updated, added, renamed and
+deleted, over paragraphs with looks of their own, a comment and a table, with
+the old document untouched each time.
+
+**`x86-writestyles`** reads the saved file after each step: Update Style from
+Selection in a bold paragraph makes Body bold and leaves nothing bold of its
+own; Control-Z puts back the style and the text; New Style refuses "body"
+and takes "strong"; Rename and Delete from the list; Control-Z after Delete.
+Control: `--unnamed` ends the name with Escape, and fails. The link's address
+is typed in the kit's own field now, and `x86-writelink` passes with it.
+
+Not covered: Update with several paragraphs chosen, which takes the look of
+the first; a style from Word renamed and written back; a hundred pages in a
+style updated, and how long that takes.
