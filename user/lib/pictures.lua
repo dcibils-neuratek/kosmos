@@ -198,11 +198,29 @@ function pictures.facts(path)
   return facts, why
 end
 
--- Whether `pictures.turn` can turn a file.
+-- Whether `pictures.turn` can turn a file: a JPEG anywhere, and a PNG in an
+-- image with the Picture Kit.
 function pictures.can_turn(path)
   local suffix = tostring(path):lower():match("%.(%a+)$")
 
+  if suffix == "png" then return (pcall(use, "/Kosmos/Kits/picture")) end
+
   return suffix == "jpg" or suffix == "jpeg"
+end
+
+-- A PNG's samples moved and written back as they were. The file is written
+-- beside itself first, and that copy is left when the second write fails.
+local function turn_png(path, orientation)
+  local spare = path .. ".turning"
+
+  if fs.getattr(spare) then return nil, "there is a " .. spare:match("[^/]+$") .. " in the way" end
+
+  local ok, why, broken = use("/Kosmos/Kits/picture").turn(path, spare, orientation)
+
+  if broken then return nil, why .. "; the picture is in " .. spare:match("[^/]+$") end
+  if fs.getattr(spare) then fs.send(spare, { type = "delete" }) end
+
+  return ok, why
 end
 
 -- `insert` put in place of the `remove` bytes at `at` of a file. The same
@@ -246,10 +264,12 @@ end
 
 --
 -- A JPEG turned to `orientation`, 1 to 8, by its EXIF, so its picture is
--- not encoded again. True, or nil and why.
+-- not encoded again; a PNG by its samples, with none changed. True, or nil and
+-- why.
 --
 function pictures.turn(path, orientation)
-  if not pictures.can_turn(path) then return nil, "only a JPEG can be turned" end
+  if not pictures.can_turn(path) then return nil, "only a JPEG or a PNG can be turned" end
+  if tostring(path):lower():match("%.png$") then return turn_png(path, orientation) end
 
   local size = (fs.getattr(path) or {}).size
 

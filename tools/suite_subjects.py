@@ -634,7 +634,7 @@ suite("x86-weather", "app", ["app:weather", "lib:weather.lua", "lib:tiles.lua", 
                              "files:tools/examples.py"],
       "run_weather.py: forecast at the prompt, Weather's window, places found, added and "
       "removed, Offline, the IDE's example")
-suite("x86-photos", "app", ["app:photo", "lib:photos.lua", "lib:library.lua", "lib:pictures.lua",
+suite("x86-photos", "app", ["app:photo", "kit:picture", "lib:photos.lua", "lib:library.lua", "lib:pictures.lua",
                             "files:user/kits/gfx/exif.*", "files:tools/run_photos.py"],
       "run_photos.py: Photo Viewer - a folder stepped through, zoom, full screen, the EXIF Info panel")
 suite("x86-sketch", "app", ["app:sketch", "files:tools/run_sketch.py"],

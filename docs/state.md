@@ -37,7 +37,8 @@ window folded to a mini player, what plays in the Deskbar, the
 equaliser and songs at an even volume, crossfade, the output chooser and the signal path.
 Radio and Info (P12) are drawn and agreed; the station list starts empty. Radio is built
 (0.12.410 and 0.12.411, 18.1309 and 18.1310), and Info in
-0.12.412 (18.1311). Photo Viewer turns and flips a JPEG (0.12.409, 18.1308).
+0.12.412 (18.1311). Photo Viewer turns and flips a JPEG (0.12.409, 18.1308)
+and a PNG (0.12.413, 18.1312).
 
 **24 December: the launcher finds places inside applications** (0.12.393,
 `search.md` Q8, `testing.md` 18.1291) - pages, single settings and

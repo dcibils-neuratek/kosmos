@@ -6,6 +6,7 @@
 -- kosmos: section Media & Graphics
 -- kosmos: about Your pictures, one at a time
 -- kosmos: opens png jpg jpeg gif webp
+-- kosmos: image media optional
 -- Photo Viewer: a picture, its folder, and its facts (`docs/photos.md`,
 -- the window `docs/photos.html`, agreed by Diego on 6 December 2026).
 --
@@ -17,10 +18,10 @@
 --
 -- **Steps V1 to V3** (`photos.md` 6): the window to the HIG, the folder
 -- browsed and zoomed (V1), the picture's facts and photographs upright by
--- their EXIF (V2), full screen and the slideshow (V3), and a JPEG turned and
--- flipped by its EXIF. The other edits - crop, adjust, Save Copy, Export,
--- Edit in Paint - are V4 and after, on Paint's kits; none of their tools is shown until it works (`hig.md`,
--- principle 5).
+-- their EXIF (V2), full screen and the slideshow (V3), and a JPEG or a PNG
+-- turned and flipped with nothing lost. The other edits - crop, adjust, Save
+-- Copy, Export, Edit in Paint - are V4 and after, on Paint's kits; none of
+-- their tools is shown until it works (`hig.md`, principle 5).
 --
 -- **The thinnest layer** (`CLAUDE.md`, kits supply and applications
 -- orchestrate). The folder, the order, the zoom's sums and the facts in
@@ -845,8 +846,17 @@ end
 --
 local BANNER_FOR = 8 * HZ
 
+-- How many turns of each PNG are still being written, by its path.
+local turning = {}
+
 local function to_trash()
   if not is_file(current) or not fs.getattr(current) then return end
+
+  -- The turned picture would be written back after the file had gone.
+  if turning[current] then
+    notice("This picture is still being turned")
+    return
+  end
 
   local from = current
   local to, why = files.to_trash(from)
@@ -1216,8 +1226,18 @@ end
 
 --
 -- **Turned and flipped** (`docs/photos.md`, decision 3): written to the file
--- at once, by its EXIF, with no quality lost.
+-- at once with no quality lost. A JPEG changes by a few bytes, in the window;
+-- a PNG is written again by the window's worker, since a large one takes
+-- seconds.
 --
+local TURN_PNG = [[
+local a = ...
+return use("/Kosmos/Libraries/pictures.lua").turn(a.path, a.to)
+]]
+
+-- The pixels from which a PNG's turn is long enough to be said.
+local SLOW_TURN = 4000000
+
 local TURNS = {
   { how = "left", text = "Rotate Left", line = "rotateleft", hint = "Ctrl [" },
   { how = "right", text = "Rotate Right", line = "rotateright", hint = "Ctrl ]" },
@@ -1233,24 +1253,36 @@ local function turn(how)
   if marking or not turnable() then return end
 
   local path = current
-  local was, why = pictures.facts(path)
-  local ok, to
+  local was, no = pictures.facts(path)
+  local to = was and photos.turned(was.orientation, how)
 
-  if was then
-    to = photos.turned(was.orientation, how)
-    ok, why = pictures.turn(path, to)
+  local function turned(ok, why)
+    if turning[path] then turning[path] = turning[path] > 1 and turning[path] - 1 or nil end
+
+    if not ok then
+      print(("photo: could not turn %s: %s"):format(path, tostring(why)))
+      notice("Couldn't turn this picture: " .. tostring(why))
+      return
+    end
+
+    ui.forget_picture(path)
+    print(("photo: turned %s %s, orientation %d"):format(path, how, to))
+
+    if current == path then
+      facts_of = nil
+      show(path)
+    end
   end
 
-  if not ok then
-    print(("photo: could not turn %s: %s"):format(path, tostring(why)))
-    notice("Couldn't turn this picture: " .. tostring(why))
-    return
+  if not to then
+    turned(nil, no)
+  elseif path:lower():match("%.png$") then
+    turning[path] = (turning[path] or 0) + 1
+    if iw * ih >= SLOW_TURN then notice("Turning the picture…") end
+    win:ask(TURN_PNG, { path = path, to = to }, turned, "turn")
+  else
+    turned(pictures.turn(path, to))
   end
-
-  ui.forget_picture(path)
-  facts_of = nil
-  print(("photo: turned %s %s, orientation %d"):format(path, how, to))
-  show(path)
 end
 
 local function turn_items()

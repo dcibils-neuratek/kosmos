@@ -55,7 +55,8 @@ not in Release 1; *parked* is parked by a decision.
 
 ### Photos (`photos.html`)
 
-- ~~Rotate and Flip for a JPEG~~ (0.12.409); left: for a PNG.
+- ~~Rotate and Flip for a JPEG~~ (0.12.409) ~~and for a PNG~~ (0.12.413);
+  left: a WebP, offered as a copy with Save Copy.
 - V4 to V8: Crop and straighten, Adjust with the live
   histogram, Save Copy, Export..., Revert to Original, Edit in Paint.
 

@@ -52456,3 +52456,34 @@ what its file says.
 
 The gate: 215 suites in 1021 s. `x86-player-exact` was starved beside the
 others and passed alone.
+
+## 18.1312 A PNG turned with nothing lost (25 December 2026)
+
+`picture_turn` (`user/kits/picture/turn.c`) moves a PNG's samples as the file
+stores them and writes its other chunks back. `test_picture` turns eight PNGs
+all eight ways - 8 and 16 bits, alpha, Display P3, a 4-bit palette and 1-bit
+grey, both interlaced - and holds each to libpng's own reading: every sample
+in its place, the palette, the profile, the text and an unknown chunk kept,
+the two resolutions swapped with the sides, and the turn back the same as the
+start. An animated PNG is refused. Cut and damaged files are tried too, and
+the whole test runs clean under libgmalloc's guard pages. 624 checks.
+
+Photo Viewer runs in `media.elf` where it is installed. The PNG is written by
+the window's worker, first beside itself and then in place, so there is a
+whole copy at every moment and the file's attributes stay. If the window
+closes during the second write, the copy is left as `name.png.turning`.
+A 24-megapixel PNG took 1.09 s on this Mac's own processor; no real machine
+was measured.
+
+**`x86-photos` had never used its disk.** It set `KOSMOS_DISK` after importing
+`run_screenshot`, which reads it on import, so 18.1308's "turned in place on
+the disk" ran on a `/Home` in memory. It loads the module again now, as Maps,
+Tiles and Weather do, and the JPEG checks pass on the disk as well. The suite
+turns a PNG there and compares every pixel, its text and its attribute; the
+control `--wrong-way` turns it left and fails. Without the media image the
+viewer opens, turns a JPEG and leaves the PNG as it was.
+
+Not covered: a PNG large enough for "Turning the picture", Move to Trash while
+one is being turned, and a full disk.
+
+The gate: 215 suites in 987 s.

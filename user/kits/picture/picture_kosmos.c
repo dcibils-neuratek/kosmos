@@ -32,6 +32,7 @@
  * piece at a time as the encoder makes it, so it is never whole in memory.
  */
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -406,6 +407,88 @@ static int l_write(lua_State *L)
     return 1;
 }
 
+/* What an encoder writes, held in memory until it is whole. */
+struct held_out {
+    uint8_t *bytes;
+    size_t n, room;
+};
+
+static int held_write(void *user, const void *bytes, size_t n)
+{
+    struct held_out *o = user;
+
+    if (n > o->room - o->n) {
+        size_t room = (o->n + n) * 3 / 2;
+        uint8_t *more = realloc(o->bytes, room);
+
+        if (more == NULL) {
+            return -1;
+        }
+        o->bytes = more;
+        o->room = room;
+    }
+
+    memcpy(o->bytes + o->n, bytes, n);
+    o->n += n;
+    return 0;
+}
+
+/* The whole of `o` as the file `path`; false when it was not written. */
+static bool whole_file(const char *path, const struct held_out *o)
+{
+    long done = storage_write(path, 0, o->bytes, o->n, STORAGE_CREATE | STORAGE_CUT);
+
+    return done >= 0 && (size_t)done == o->n;
+}
+
+/*
+ * `picture.turn(path, spare, orientation)`: the PNG at `path` turned with
+ * nothing lost. It is written to `spare` first and then to `path`, so there
+ * is a whole copy at every moment; the caller deletes `spare`. True, or nil,
+ * why, and true when `path` itself may be broken and `spare` is the picture.
+ */
+static int l_turn(lua_State *L)
+{
+    const char *path = luaL_checkstring(L, 1);
+    const char *spare = luaL_checkstring(L, 2);
+    lua_Integer orientation = luaL_checkinteger(L, 3);
+    const char *why = NULL;
+    size_t n = 0;
+    uint8_t *bytes = picture_file_read(path, FILE_MAX, &n, &why);
+    struct held_out o = { NULL, 0, 0 };
+    struct picture_io io = { &o, held_write };
+    bool broken = false;
+
+    if (bytes == NULL) {
+        return fail(L, why);
+    }
+
+    int r = picture_turn(bytes, n, orientation >= 1 && orientation <= 8 ? (unsigned)orientation : 0,
+                         &io, &why);
+
+    free(bytes);
+
+    if (r == PICTURE_OK && !whole_file(spare, &o)) {
+        why = "there is no room to write it";
+        r = PICTURE_REFUSED;
+    } else if (r == PICTURE_OK && !whole_file(path, &o)) {
+        why = "the file could not be written";
+        r = PICTURE_REFUSED;
+        broken = true;
+    }
+
+    free(o.bytes);
+
+    if (r != PICTURE_OK) {
+        fail(L, why);
+        lua_pushboolean(L, broken);
+        return 3;
+    }
+
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 /* `pic:digest()`: the decoded pixels' fingerprint, as sixteen hex digits. */
 static int l_digest(lua_State *L)
 {
@@ -459,6 +542,7 @@ void kosmos_picture_kit(lua_State *L)
         { "read",  l_read },
         { "write", l_write },
         { "kinds", l_kinds },
+        { "turn",  l_turn },
         { NULL, NULL }
     };
 

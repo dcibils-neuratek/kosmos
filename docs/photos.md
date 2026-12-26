@@ -631,7 +631,10 @@ now*) and name their subjects in `tools/suite_subjects.py`.
 - **V6. Crop, straighten, rotate and flip.** On `resample.c`.
   **Rotate and flip of a JPEG built 24 December (0.12.409)**, ahead of V4
   and V5 since they need none of Paint's kits: `gfx_exif_turn` in
-  `exif.c`, `pictures.turn`. A PNG waits for the Picture Kit.
+  `exif.c`, `pictures.turn`. **A PNG, 25 December (0.12.413)**:
+  `picture_turn` in the Picture Kit, so Photo Viewer runs in `media.elf`
+  (decision 4), and in the system's image, without PNG turns, where that
+  is not installed.
   - Suite: a crop to a known rectangle at angle 0 shows exactly the
     fixture's rectangle; four rotations by 90 return identical pixels;
     a flip twice the same.

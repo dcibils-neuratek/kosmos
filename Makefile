@@ -2759,7 +2759,7 @@ $(eval $(call PFMT_RULE,$(HOSTDIR)/test_picture_formats_x86,-arch x86_64,-DWEBP_
 #
 SKCMS_DIR := runtime/upstream/skcms
 PICTURE_KIT_SRCS := user/kits/picture/picture.c user/kits/picture/encode.c \
-                    user/kits/picture/bmp.c
+                    user/kits/picture/turn.c user/kits/picture/bmp.c
 PICTURE_KIT_HDRS := user/kits/picture/picture.h user/kits/picture/picture_internal.h
 PICTURE_HOST_LIBS := $(W5_HOST)/lib/libtiff.a $(W5_HOST)/lib/libpng.a $(W5_HOST)/lib/libjpeg.a \
                      $(W5_HOST)/lib/libavif.a $(W5_HOST)/lib/libdav1d.a \

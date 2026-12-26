@@ -151,6 +151,15 @@ int picture_encode(const void *rows, unsigned w, unsigned h, unsigned depth, siz
                    const char **why);
 
 /*
+ * A PNG written again as `orientation`, 1 to 8, would show it, with its
+ * samples as the file has them: the same depth, palette and profile, and its
+ * other chunks kept. An orientation it carried becomes 1. An animated PNG is
+ * refused.
+ */
+int picture_turn(const uint8_t *bytes, size_t n, unsigned orientation,
+                 const struct picture_io *io, const char **why);
+
+/*
  * **Colour**, by skcms. A profile read from ICC bytes, and rows at `depth`
  * converted in place from it to sRGB. `picture_profile_ok` says whether
  * skcms could make sense of the bytes at all; a profile it cannot use

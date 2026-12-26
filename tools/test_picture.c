@@ -27,6 +27,9 @@
  * - **Writers**: PNG at 8 and 16 bits, JPEG and WebP written by the kit and
  *   read back by ImageIO: PNG to the word, JPEG and lossy WebP close, WebP
  *   lossless to the word.
+ * - **Turned**: PNGs of every depth and colour, turned all eight ways and
+ *   held to libpng's own reading sample by sample, their chunks kept; an
+ *   animated one refused.
  * - **Hostile**: every file cut at every 97th byte and with bytes flipped,
  *   decoded without a crash, and refused or decoded within its size.
  *
@@ -911,6 +914,225 @@ static void writer_checks(void)
     free(rows16);
 }
 
+/* ---- PNGs turned ---- */
+
+/* A PNG as libpng holds it, its samples a byte each at the least. */
+struct raw {
+    png_structp png;
+    png_infop info;
+    png_uint_32 w, h;
+    int depth, colour;
+    unsigned px;
+    uint8_t *p;
+};
+
+static struct raw raw_png(const char *name)
+{
+    struct raw r = { 0 };
+    FILE *f = fopen(path_of(name), "rb");
+
+    r.png = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
+    r.info = png_create_info_struct(r.png);
+    if (f == NULL || setjmp(png_jmpbuf(r.png))) {
+        printf("FAIL: libpng cannot read %s\n", name);
+        exit(1);
+    }
+    png_init_io(r.png, f);
+    png_set_keep_unknown_chunks(r.png, PNG_HANDLE_CHUNK_ALWAYS, NULL, 0);
+    png_set_packing(r.png);
+    png_read_png(r.png, r.info, PNG_TRANSFORM_PACKING, NULL);
+    fclose(f);
+    png_get_IHDR(r.png, r.info, &r.w, &r.h, &r.depth, &r.colour, NULL, NULL, NULL);
+    r.px = png_get_channels(r.png, r.info) * (r.depth == 16 ? 2u : 1u);
+    r.p = malloc((size_t)r.w * r.h * r.px);
+    for (png_uint_32 y = 0; y < r.h; y++) {
+        memcpy(r.p + (size_t)y * r.w * r.px, png_get_rows(r.png, r.info)[y], (size_t)r.w * r.px);
+    }
+    return r;
+}
+
+static void raw_free(struct raw *r)
+{
+    free(r->p);
+    png_destroy_read_struct(&r->png, &r->info, NULL);
+}
+
+static int turn_file(const char *from, const char *to, unsigned orientation, const char **why)
+{
+    size_t n;
+    uint8_t *b = slurp(path_of(from), &n);
+    struct sink_file s = { fopen(path_of(to), "wb"), 0 };
+    int got = picture_turn(b, n, orientation, &(struct picture_io){ &s, to_file }, why);
+
+    fclose(s.f);
+    free(b);
+    return got;
+}
+
+/* Samples of `b` that are not where EXIF's table for `orientation` puts `a`'s. */
+static unsigned misplaced(const struct raw *a, const struct raw *b, unsigned orientation)
+{
+    unsigned wrong = 0;
+
+    for (unsigned y = 0; y < a->h; y++) {
+        for (unsigned x = 0; x < a->w; x++) {
+            unsigned r = a->w - 1 - x, d = a->h - 1 - y;
+            unsigned to[9][2] = { { 0, 0 }, { x, y }, { r, y }, { r, d }, { x, d },
+                                  { y, x }, { d, x }, { d, r }, { y, r } };
+            const uint8_t *q = b->p + ((size_t)to[orientation][1] * b->w + to[orientation][0]) * b->px;
+
+            wrong += memcmp(a->p + ((size_t)y * a->w + x) * a->px, q, a->px) != 0;
+        }
+    }
+    return wrong;
+}
+
+/* A PNG with what a camera or a person can leave in one: a palette or grey at
+ * `depth` bits, interlaced, sizes, text, and a chunk nobody knows. */
+static void odd_png(const char *name, int colour, int depth, const char *chunk)
+{
+    FILE *f = fopen(path_of(name), "wb");
+    png_structp png = png_create_write_struct(PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
+    png_infop info = png_create_info_struct(png);
+    png_color palette[16];
+    png_byte clear[3] = { 0, 90, 200 };
+    png_text text = { .compression = PNG_TEXT_COMPRESSION_NONE, .key = "Title", .text = "The harbour" };
+    png_unknown_chunk extra = { .data = (png_byte *)"12345678", .size = 8, .location = PNG_HAVE_IHDR };
+    png_byte row[W];
+
+    if (setjmp(png_jmpbuf(png))) {
+        printf("FAIL: libpng cannot write %s\n", name);
+        exit(1);
+    }
+    for (int i = 0; i < 16; i++) palette[i] = (png_color){ (png_byte)(i * 16), (png_byte)(255 - i * 9), 77 };
+    memcpy(extra.name, chunk, 5);
+    png_init_io(png, f);
+    png_set_IHDR(png, info, W, H, depth, colour, PNG_INTERLACE_ADAM7, 0, 0);
+    if (colour == PNG_COLOR_TYPE_PALETTE) {
+        png_set_PLTE(png, info, palette, 1 << depth);
+        png_set_tRNS(png, info, clear, 3, NULL);
+    }
+    png_set_pHYs(png, info, 3000, 2000, PNG_RESOLUTION_METER);
+    png_set_text(png, info, &text, 1);
+    png_set_keep_unknown_chunks(png, PNG_HANDLE_CHUNK_ALWAYS, NULL, 0);
+    png_set_unknown_chunks(png, info, &extra, 1);
+    png_write_info(png, info);
+    png_set_packing(png);
+    for (int pass = png_set_interlace_handling(png); pass > 0; pass--) {
+        for (int y = 0; y < H; y++) {
+            for (int x = 0; x < W; x++) row[x] = (png_byte)((x * 5 + y * 3 + x * y) & ((1 << depth) - 1));
+            png_write_row(png, row);
+        }
+    }
+    png_write_end(png, info);
+    png_destroy_write_struct(&png, &info);
+    fclose(f);
+}
+
+static void turn_checks(void)
+{
+    static const char *const names[] = { "plain.png", "alpha.png", "wide.png", "wide-alpha.png", "p3.png",
+                                         "turned.png", "palette.png", "grey1.png", NULL };
+    static const unsigned back[9] = { 0, 1, 2, 3, 4, 5, 8, 7, 6 };
+    const char *why = NULL;
+
+    odd_png("palette.png", PNG_COLOR_TYPE_PALETTE, 4, "koSm");
+    odd_png("grey1.png", PNG_COLOR_TYPE_GRAY, 1, "koSm");
+    odd_png("moving.png", PNG_COLOR_TYPE_PALETTE, 4, "acTL");
+
+    for (int i = 0; names[i]; i++) {
+        struct raw a = raw_png(names[i]);
+
+        for (unsigned o = 1; o <= 8; o++) {
+            if (turn_file(names[i], "t.png", o, &why) != PICTURE_OK) {
+                CHECK(0, "%s was not turned to %u: %s", names[i], o, why ? why : "?");
+                continue;
+            }
+
+            struct raw b = raw_png("t.png");
+
+            CHECK(b.w == (o >= 5 ? a.h : a.w) && b.h == (o >= 5 ? a.w : a.h) && b.depth == a.depth
+                  && b.colour == a.colour, "%s turned to %u is %ux%u, %d bits, colour %d", names[i], o,
+                  (unsigned)b.w, (unsigned)b.h, b.depth, b.colour);
+            if (b.w == (o >= 5 ? a.h : a.w) && b.px == a.px) {
+                CHECK(misplaced(&a, &b, o) == 0, "%s turned to %u: %u samples out of place", names[i], o,
+                      misplaced(&a, &b, o));
+                if (o == 6 && i == 0) {
+                    CHECK(misplaced(&a, &b, 8) > 1000, "control: a turn the other way passed");
+                }
+            }
+
+            /* Everything else it said. */
+            png_uint_32 kinds = PNG_INFO_PLTE | PNG_INFO_tRNS | PNG_INFO_iCCP | PNG_INFO_sRGB
+                              | PNG_INFO_gAMA | PNG_INFO_pHYs | PNG_INFO_eXIf | PNG_INFO_sBIT;
+
+            CHECK(png_get_valid(a.png, a.info, kinds) == png_get_valid(b.png, b.info, kinds),
+                  "%s turned to %u: its chunks are %x, from %x", names[i], o,
+                  (unsigned)png_get_valid(b.png, b.info, kinds), (unsigned)png_get_valid(a.png, a.info, kinds));
+
+            png_charp nm;
+            int comp, unit, texts;
+            png_bytep ia = NULL, ib = NULL;
+            png_uint_32 na = 0, nb = 0, ax = 0, ay = 0, bx = 0, by = 0;
+            png_textp t;
+            png_unknown_chunkp u;
+
+            png_get_iCCP(a.png, a.info, &nm, &comp, &ia, &na);
+            png_get_iCCP(b.png, b.info, &nm, &comp, &ib, &nb);
+            CHECK(na == nb && (na == 0 || memcmp(ia, ib, na) == 0), "%s: the profile changed", names[i]);
+            png_get_pHYs(a.png, a.info, &ax, &ay, &unit);
+            png_get_pHYs(b.png, b.info, &bx, &by, &unit);
+            CHECK(o >= 5 ? (ax == by && ay == bx) : (ax == bx && ay == by), "%s to %u: pHYs", names[i], o);
+
+            if (names[i][0] == 'g' || names[i][1] == 'a') {
+                CHECK(png_get_text(b.png, b.info, &t, &texts) == 1 && strcmp(t->text, "The harbour") == 0,
+                      "%s: its text is lost", names[i]);
+                CHECK(png_get_unknown_chunks(b.png, b.info, &u) == 1 && memcmp(u->data, "12345678", 8) == 0,
+                      "%s: a chunk nobody knows is lost", names[i]);
+            }
+
+            size_t n;
+            uint8_t *bytes = slurp(path_of("t.png"), &n);
+            struct picture_facts f;
+
+            CHECK(picture_probe(bytes, n, &f, NULL) == PICTURE_OK && f.orientation == 1,
+                  "%s turned to %u still says orientation %u", names[i], o, f.orientation);
+            free(bytes);
+            raw_free(&b);
+
+            if (turn_file("t.png", "tt.png", back[o], &why) == PICTURE_OK) {
+                struct raw c = raw_png("tt.png");
+
+                CHECK(c.w == a.w && c.px == a.px && misplaced(&a, &c, 1) == 0,
+                      "%s turned to %u and back is not what it was", names[i], o);
+                raw_free(&c);
+            } else {
+                CHECK(0, "%s was not turned back from %u", names[i], o);
+            }
+        }
+        raw_free(&a);
+    }
+
+    CHECK(turn_file("moving.png", "t.png", 6, &why) == PICTURE_REFUSED, "an animated PNG was turned");
+    CHECK(turn_file("plain.jpg", "t.png", 6, &why) == PICTURE_REFUSED, "a JPEG was turned as a PNG");
+
+    /* Cut short or damaged: refused or turned, and never past its rows. */
+    size_t n;
+    uint8_t *b = slurp(path_of("palette.png"), &n), *copy = malloc(n);
+    struct sink_file s = { fopen("/dev/null", "wb"), 0 };
+    struct picture_io io = { &s, to_file };
+
+    for (size_t cut = 0; cut < n; cut += 7) {
+        memcpy(copy, b, n);
+        CHECK(cut + 12 >= n || picture_turn(copy, cut, 6, &io, &why) != PICTURE_OK, "cut at %zu, turned", cut);
+        copy[cut] ^= 0xa5;
+        picture_turn(copy, n, 6, &io, &why);
+    }
+    fclose(s.f);
+    free(copy);
+    free(b);
+}
+
 /* ---- hostile files ---- */
 
 static void hostile(const char *name)
@@ -1109,6 +1331,7 @@ int main(int argc, char **argv)
     colour_checks();
     avif_checks(avif_dir);
     writer_checks();
+    turn_checks();
 
     /* The WebPs written above, read back by the kit. */
     lossless("out.webp", 8, 0, 0, 0);

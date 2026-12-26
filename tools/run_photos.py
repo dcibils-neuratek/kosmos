@@ -22,6 +22,11 @@ One boot. The pictures are made here, from known pixels, and put in
     pictures in order, waited for by the "photo: showing" lines; **paused**,
     it does not move on in the same wait.
 
+  - **A PNG turned** on the disk, its size swapped, every pixel where a
+    quarter turn puts it, its text and its attribute kept, and no spare file
+    left. Without APPS there is no media image: Photo Viewer still opens and
+    turns a JPEG, and leaves the PNG alone.
+
 Controls, each of which must fail its check:
 
   --reverse              the folder written so its order by name is the
@@ -30,10 +35,13 @@ Controls, each of which must fail its check:
   --ignore-orientation   the JPEG's tag rewritten to 1: the upright check
                          fails
   --no-pause             Space left out: the paused check fails
+  --wrong-way            the PNG turned left: its pixels are not where a
+                         turn to the right puts them
 
-Usage: run_photos.py IMAGE [control]
+Usage: run_photos.py IMAGE [APPS] [control]
 """
 
+import importlib
 import os
 import random
 import re
@@ -58,6 +66,7 @@ DIR = "/Temporary/photos"
 TURNED = "/Temporary/turned/turned.jpg"
 TAGGED = "/Home/tagged.jpg"
 PLAIN = "/Home/plain.jpg"
+PICTURE = "/Home/picture.png"
 SLIDE = 3                           # seconds a slide
 
 
@@ -108,6 +117,13 @@ CLOSE = ('local wm = use("/Kosmos/Libraries/wmproto.lua")\n'
 AT = re.compile(r"photo: picture at (-?\d+),(-?\d+) (\d+)x(\d+) from (\d+),(\d+), (\d+)%")
 
 
+def rgb(png):
+    """The PNG's pixels as ffmpeg reads them, three bytes each."""
+    return subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "png_pipe", "-i", "-", "-f",
+                           "rawvideo", "-pix_fmt", "rgb24", "-"], input=png, check=True,
+                          capture_output=True).stdout
+
+
 def lua_quote(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -125,9 +141,22 @@ def main():
 
     # A disk, since a file there is turned in place and one in memory is not.
     disk = os.path.join(scratch.directory("photos"), "disk.img")
-    subprocess.run([LUA, os.path.join(HERE, "kfs.lua"), "create", disk, "64"], check=True,
-                   capture_output=True)
+    apps = next((a for a in sys.argv[2:] if not a.startswith("--")), None)
+    pairs = []
+
+    if apps:
+        import installed
+
+        pairs = [p for p in installed.player_pairs("x86_64" if "x86_64" in image else "aarch64", apps)
+                 if "/Media/" in p]
+        if not any(p.endswith("/media.elf") for p in pairs):
+            print("FAIL: no media.elf in %s - `make apps` builds it" % apps)
+            return 1
+
+    subprocess.run([LUA, os.path.join(HERE, "kfs.lua"), "create", disk, "256"] + pairs, check=True,
+                   capture_output=True, cwd=os.path.dirname(HERE))
     os.environ["KOSMOS_DISK"] = disk
+    importlib.reload(R)
     guest = S.boot(image, telnet, web)
 
     def wait(pattern, since, what, seconds=40):
@@ -180,6 +209,11 @@ def main():
 
         while "wm: closed Photo" not in guest.seen[mark:] and time.monotonic() < deadline:
             time.sleep(0.1)
+
+    def script(source):
+        """What a line of Lua prints, run in the guest."""
+        session.put(source.encode() + b"\n", "/Temporary/photo_ask.lua")
+        return session.run("/Temporary/photo_ask.lua")
 
     try:
         guest.wait_for("wm: window Deskbar at ", "the bar")
@@ -363,6 +397,40 @@ def main():
                     f.write(run_gallery.png(*R.parse_ppm(guest.screendump())))
 
             close()
+
+        # A PNG: 48 by 20, every pixel its own, with a line of text in it.
+        w, h = 48, 20
+        rows = b"".join(b"\0" + b"".join(bytes((x * 5, y * 12, x ^ y)) for x in range(w))
+                        for y in range(h))
+        png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+               + chunk(b"tEXt", b"Title\0The harbour") + chunk(b"IDAT", zlib.compress(rows))
+               + chunk(b"IEND", b""))
+        session.put(png, PICTURE)
+        script("fs.setattr('%s', { ['test:kept'] = 'yes' })" % PICTURE)
+        mark = launch(PICTURE)
+        wait_at(mark, "where the PNG landed")
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-bracket_left" if control == "--wrong-way" else "ctrl-bracket_right")
+
+        if apps:
+            wait(r"photo: turned (\S+) \w+, orientation (\d)", mark, "the PNG turned")
+            now = session.get(PICTURE)
+            size = struct.unpack(">II", now[16:24])
+            want = b"".join(bytes((y * 5, (h - 1 - x) * 12, y ^ (h - 1 - x)))
+                            for y in range(w) for x in range(h))
+            said["png"] = size
+            check(size == (h, w) and rgb(now) == want, "the turned PNG is %r, or its pixels moved" % (size,))
+            check(b"The harbour" in now, "the turned PNG lost its text")
+            wait_at(mark, "where the turned PNG landed")
+            left = script("print('KEPT', (fs.getattr('%s') or {})['test:kept'], "
+                          "fs.getattr('%s.turning') == nil)" % (PICTURE, PICTURE))
+            check(re.search(rb"KEPT\s+yes\s+true", left), "its attribute or the spare file: %r" % left)
+        else:
+            time.sleep(2)
+            check("photo: turned" not in guest.seen[mark:] and session.get(PICTURE) == png,
+                  "a PNG was changed with no Picture Kit to turn it")
+
+        close()
 
         # ---- V3: full screen --------------------------------------------------
         mark = launch("--full " + DIR + "/p1.png")
