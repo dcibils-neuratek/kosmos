@@ -1,3 +1,11 @@
+0.12.435  26 December 2026
+Mail: rules
+    Settings, Rules: mail that arrives is moved to a mailbox, marked as read, flagged or kept quiet by what its sender, address, subject, mailing list or attachment says. It is done at the server, so other devices see the same.
+Mail: Reading
+    Settings, Reading: whether messages are grouped by conversation, when one counts as read, and the senders whose pictures load.
+Menus: choices that were missing
+    Undo Send and New messages in Mail Settings, and Network in Chat, opened a menu without its choices.
+
 0.12.434  26 December 2026
 JetSki: sites' icons
     A site you visit shows its own icon on its tab, on the start page, in History and on its favorite in Tracker. Clearing History deletes the icons of sites that are not favorites. A private window keeps none.

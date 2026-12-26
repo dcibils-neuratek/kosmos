@@ -986,6 +986,7 @@ function controls.dots.items()
     text = "By Message", mark = not conversations,
     on_choose = function()
       conversations = not conversations
+      prefs.open("mail", { conversations = true }):set("conversations", conversations)
       filter()
       print("mail: conversations " .. (conversations and "on" or "off"))
     end,
@@ -1428,6 +1429,16 @@ function look()
   if sys.ticks() - looked < counter_hz // 2 then return false end
 
   looked = sys.ticks()
+  read_when_due()
+
+  -- Mail Settings' Group by conversation, changed there.
+  local grouped = (prefs.read("mail") or {}).conversations ~= false
+
+  if grouped ~= conversations then
+    conversations = grouped
+    filter()
+    dirty = true
+  end
 
   local st = fs.read(STATUS)
 

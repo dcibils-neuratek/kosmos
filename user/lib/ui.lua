@@ -2534,6 +2534,21 @@ function ui.dropdown(spec)
   --
   local ICON, ICON_GAP = 16, 8
 
+  -- A choice is `{ value, words }`; one given as words alone is its own
+  -- value. Looked at whenever the choices are used, since an application
+  -- may set them again.
+  local function pairs_of(self)
+    if type(self.choices[1]) ~= "table" then
+      local out = {}
+
+      -- A list of its own: the words' is the application's.
+      for i, c in ipairs(self.choices) do out[i] = { c, tostring(c) } end
+      self.choices = out
+    end
+
+    return self.choices
+  end
+
   local function any_icon(self)
     for _, c in ipairs(self.choices) do
       if c.icon or c.line then return true end
@@ -2545,7 +2560,7 @@ function ui.dropdown(spec)
   function v:fit()
     local widest = 0
 
-    for _, c in ipairs(self.choices) do
+    for _, c in ipairs(pairs_of(self)) do
       local w = gfx.measure(tostring(c[2]))
       if w > widest then widest = w end
     end
@@ -2564,7 +2579,7 @@ function ui.dropdown(spec)
   -- The words of the value shown. `shown`, not `name`: a name is what a
   -- control is published by (`window:controls`), and this took it.
   function v:shown()
-    for _, c in ipairs(self.choices) do
+    for _, c in ipairs(pairs_of(self)) do
       if c[1] == self.value then return tostring(c[2]) end
     end
 
@@ -2641,7 +2656,7 @@ function ui.dropdown(spec)
   function v:open()
     local items = {}
 
-    for _, c in ipairs(self.choices) do
+    for _, c in ipairs(pairs_of(self)) do
       local value, name = c[1], c[2]
 
       items[#items + 1] = {
@@ -2675,7 +2690,7 @@ function ui.dropdown(spec)
     if c == keys.UP or c == keys.DOWN then
       local at = 1
 
-      for i, one in ipairs(self.choices) do
+      for i, one in ipairs(pairs_of(self)) do
         if one[1] == self.value then at = i end
       end
 

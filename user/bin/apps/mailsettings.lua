@@ -8,6 +8,8 @@
 -- kosmos: place accounts | Mail accounts | email
 -- kosmos: place signatures | Signatures | email
 -- kosmos: place composing | Composing | email
+-- kosmos: place reading | Reading | email
+-- kosmos: place rules | Rules | email
 -- Mail's settings, a window of Mail's own (`docs/mailrework.md` D5).
 --
 --   wm mailsettings                   open on Accounts
@@ -27,6 +29,10 @@
 -- - **Composing**: Undo Send's seconds, Mail's `undo` setting, which the
 --   composer reads at Send, and whether spelling is checked, which it
 --   reads when it opens.
+-- - **Reading**: whether messages are grouped by conversation, when one
+--   counts as read, and the senders whose pictures load.
+-- - **Rules** (`mailrules.lua`): what is done with mail as it arrives, each
+--   rule switched, edited in a sheet, and dragged to change the order.
 --
 -- It holds nothing: every page is read from the files when it is shown,
 -- and every change is written when it is made. Mail and `maild` read the
@@ -36,6 +42,7 @@
 local ui = use("/Kosmos/Libraries/ui.lua")
 local prefs = use("/Kosmos/Libraries/prefs.lua")
 local sigs = use("/Kosmos/Libraries/mailsigs.lua")
+local mailrules = use("/Kosmos/Libraries/mailrules.lua")
 local docview = use("/Kosmos/Libraries/docview.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local theme = ui.theme
@@ -43,13 +50,16 @@ local L = ui.layout
 
 local HOME = "/Home/Mail"
 local STATUS = "/Temporary/maild/status"
-local W, H = 760, 560
+local W, H = 760, 610
 local SIDE = 190
 local UNDO = { 0, 5, 10, 20, 30 }
 
 local PAGES = { { id = "accounts", name = "Accounts", icon = "people" },
                 { id = "signatures", name = "Signatures", icon = "textbox" },
-                { id = "composing", name = "Composing", icon = "compose" } }
+                { id = "composing", name = "Composing", icon = "compose" },
+                { id = "reading", name = "Reading", icon = "eye" },
+                { id = "rules", name = "Rules", icon = "sort" },
+                { id = "notifications", name = "Notifications", icon = "bell" } }
 
 local page = "accounts"
 
@@ -139,7 +149,16 @@ local rebuild
 
 local side = ui.sidebar{ x = 0, y = L.head + 2, w = SIDE - 1, h = H - L.head - 2,
                          items = PAGES, selected = page, name = "Pages",
-                         on_select = function(_, id)
+                         on_select = function(self, id)
+                           -- Every application's are in Preferences.
+                           if id == "notifications" then
+                             self.selected = page
+                             fs.send("/Running/wm", { type = "launch", args = "notifications", wait = false,
+                                                      program = "/Kosmos/Apps/preferences.lua" })
+                             print("mailsettings: Preferences asked for, at Notifications")
+                             return
+                           end
+
                            page = id
                            rebuild()
                            print("mailsettings: page " .. id)
@@ -573,7 +592,486 @@ local function page_composing()
   } } }
 end
 
-local SHOW = { accounts = page_accounts, signatures = page_signatures, composing = page_composing }
+--------------------------------------------------------------------------
+-- Reading
+--------------------------------------------------------------------------
+
+local READ_AFTER = { { 0, "Right away" }, { 2, "After 2 seconds" }, { 5, "After 5 seconds" },
+                     { -1, "Only when I say" } }
+
+local function page_reading()
+  local mail = prefs.open("mail", { conversations = true, read_after = 0 })
+  local after, choices = READ_AFTER[1][2], {}
+
+  for _, c in ipairs(READ_AFTER) do
+    choices[#choices + 1] = c[2]
+    if c[1] == mail.read_after then after = c[2] end
+  end
+
+  local senders = {}
+
+  for _, address in ipairs(mail.pictures_from or {}) do
+    local button = ui.button{ text = "Remove", name = "Remove " .. address, on_click = function()
+      local left = {}
+
+      for _, a in ipairs(mail:get("pictures_from") or {}) do
+        if a ~= address then left[#left + 1] = a end
+      end
+
+      mail:set("pictures_from", left)
+      print("mailsettings: pictures no longer from " .. address)
+      rebuild()
+    end }
+
+    button:fit()
+    senders[#senders + 1] = { label = address, control = button }
+  end
+
+  if #senders == 0 then senders[1] = { label = "None yet" } end
+
+  return { { name = "Messages", rows = {
+    { label = "Group by conversation",
+      control = ui.switch{ on = mail.conversations, name = "Group by conversation",
+        on_change = function(_, on)
+          mail:set("conversations", on)
+          print("mailsettings: conversations " .. (on and "on" or "off"))
+        end } },
+    { label = "Mark as read", note = "once a message is open",
+      control = ui.dropdown{ w = 160, choices = choices, value = after, name = "Mark as read",
+        on_change = function(_, value)
+          for _, c in ipairs(READ_AFTER) do
+            if c[2] == value then
+              mail:set("read_after", c[1])
+              print("mailsettings: read after " .. c[1])
+            end
+          end
+        end } },
+  } }, { name = "Senders whose pictures load", rows = senders } },
+  "Pictures from anyone else stay out until you press Load Pictures in the message."
+end
+
+--------------------------------------------------------------------------
+-- Rules
+--------------------------------------------------------------------------
+
+local MOST_CONDITIONS = 4      -- what the sheet has room for
+
+local function rules_kept()
+  local list = (prefs.read("mailrules") or {}).list
+
+  return type(list) == "table" and list or {}
+end
+
+local function keep_rules(list)
+  prefs.write("mailrules", { list = list })
+  rebuild()
+end
+
+-- The mailboxes a rule may move to, each by its name at the server with its
+-- title: one account's, or those every account has.
+local function mailboxes(account)
+  local st = fs.read(STATUS)
+  local count, of, out, title = 0, {}, {}, {}
+
+  for _, a in ipairs(type(st) == "table" and st.accounts or {}) do
+    if not account or a.address == account then
+      count = count + 1
+
+      for _, b in ipairs(a.boxes or {}) do
+        if b.selectable ~= false and b.use ~= "inbox" then
+          of[b.name] = (of[b.name] or 0) + 1
+          title[b.name] = title[b.name] or b.title
+        end
+      end
+    end
+  end
+
+  for name, n in pairs(of) do
+    if n == count then out[#out + 1] = { name = name, title = title[name] } end
+  end
+
+  table.sort(out, function(x, y) return x.title:lower() < y.title:lower() end)
+  return out, count > 0
+end
+
+-- Why a rule cannot do what it says now, or nil.
+local function rule_trouble(rule)
+  if not rule.move then return nil end
+
+  local list, known = mailboxes(rule.account)
+
+  if not known then return nil end
+
+  for _, b in ipairs(list) do
+    if b.name == rule.move then return nil end
+  end
+
+  return ("There is no mailbox called %s now, so this rule does nothing"):format(rule.title or rule.move)
+end
+
+-- The sheet for a rule: the one at `n`, or a new one.
+local function edit_rule(n)
+  close_sheet()
+
+  local kept = n and rules_kept()[n] or {}
+  local draft = { name = kept.name or "", account = kept.account, any = kept.any, off = kept.off,
+                  move = kept.move, title = kept.title, read = kept.read, flag = kept.flag,
+                  quiet = kept.quiet, when = {} }
+  local open, says
+  local typed = {}          -- { field =, into =, key = }, read before the sheet is made again
+
+  for _, c in ipairs(kept.when or {}) do
+    draft.when[#draft.when + 1] = { field = c.field, how = c.how, text = c.text }
+  end
+
+  if #draft.when == 0 then draft.when[1] = { field = "from", how = "contains", text = "" } end
+
+  local function words_of(list)
+    local out = {}
+
+    for i, e in ipairs(list) do out[i] = e[2] end
+    return out
+  end
+
+  local function pick(list, id)
+    for _, e in ipairs(list) do
+      if e[1] == id then return e[2] end
+    end
+  end
+
+  local function id_of(list, words)
+    for _, e in ipairs(list) do
+      if e[2] == words then return e[1] end
+    end
+  end
+
+  -- Built again when a condition is added or taken away, or the account
+  -- changes, since the mailboxes to choose from do.
+  local function gather()
+    for _, t in ipairs(typed) do t.into[t.key] = tostring(t.field.text or "") end
+  end
+
+  open = function(focus)
+    gather()
+    typed = {}
+
+    if sheet then
+      win:remove(sheet)
+      sheet = nil
+    end
+
+    local PW, IN, FIELD = 520, 18, 84
+    local s = ui.sheet{ title = "Rule", w = PW }
+    local y = 48
+
+    sheet = s
+
+    local function text(words, x, at, h, role)
+      s:put(ui.label{ x = x, y = at + (h - gfx.height(role or "label")) // 2, w = PW - x - IN,
+                      h = gfx.height(role or "label"), text = words, role = role or "label" })
+    end
+
+    local name = s:put(ui.field{ x = IN + FIELD, y = y, w = PW - 2 * IN - FIELD, name = "Name", text = draft.name })
+
+    text("Name", IN, y, name.h)
+    typed[1] = { field = name, into = draft, key = "name" }
+    y = y + name.h + 8
+
+    local every = { "Every account" }
+
+    for _, a in ipairs(accounts()) do every[#every + 1] = a.address end
+
+    local whose = s:put(ui.dropdown{ x = IN + FIELD, y = y, choices = every, value = draft.account or every[1],
+                                     name = "Mail to", on_change = function(_, value)
+                                       draft.account = value ~= every[1] and value or nil
+                                       open()
+                                     end })
+
+    text("Mail to", IN, y, whose.h)
+    y = y + whose.h + 12
+
+    local when_w = gfx.measure("When", "label") + 10
+    local which = s:put(ui.dropdown{ x = IN + when_w, y = y, choices = { "all", "any" },
+                                     value = draft.any and "any" or "all", name = "When",
+                                     on_change = function(_, value) draft.any = value == "any" or nil end })
+
+    text("When", IN, y, which.h)
+    text(#draft.when == 1 and "of this is true" or "of these are true", IN + when_w + which.w + 10, y, which.h)
+    y = y + which.h + 8
+
+    local first
+
+    for i, c in ipairs(draft.when) do
+      local field = s:put(ui.dropdown{ x = IN, y = y, choices = words_of(mailrules.FIELDS),
+        value = pick(mailrules.FIELDS, c.field), name = "Field " .. i,
+        on_change = function(_, value) c.field = id_of(mailrules.FIELDS, value) end })
+      local how = s:put(ui.dropdown{ x = field.x + field.w + 8, y = y, choices = words_of(mailrules.HOWS),
+        value = pick(mailrules.HOWS, c.how), name = "Comparison " .. i,
+        on_change = function(_, value) c.how = id_of(mailrules.HOWS, value) end })
+      local x = how.x + how.w + 8
+      local want = s:put(ui.field{ x = x, y = y, w = PW - IN - 34 - x, name = "Text " .. i, text = c.text or "" })
+
+      typed[#typed + 1] = { field = want, into = c, key = "text" }
+      if i == focus then first = want end
+
+      if #draft.when > 1 then
+        s:put(ui.iconbutton{ x = PW - IN - 26, y = y + (want.h - 26) // 2, icon = "close",
+                             name = "Remove condition " .. i, on_click = function()
+                               table.remove(draft.when, i)
+                               open()
+                             end })
+      end
+
+      y = y + math.max(field.h, want.h) + 6
+    end
+
+    if #draft.when < MOST_CONDITIONS then
+      local more = s:put(ui.button{ x = IN, y = y, text = "Add Condition", on_click = function()
+        draft.when[#draft.when + 1] = { field = "subject", how = "contains", text = "" }
+        open(#draft.when)
+      end })
+
+      more:fit()
+      y = y + more.h + 8
+    end
+
+    text("Then", IN, y, 24)
+    y = y + 26
+
+    -- What was wrong is no longer said once something is changed.
+    local function line(words, control)
+      local change = control.on_change
+
+      control.on_change = function(self, value)
+        says.text = ""
+        change(self, value)
+      end
+
+      text(words, IN, y, 32, "ui")
+      control.x, control.y = PW - IN - control.w, y + (32 - control.h) // 2
+      s:put(control)
+      y = y + 33
+    end
+
+    local boxes = mailboxes(draft.account)
+    local names, chosen = { "Nowhere" }, "Nowhere"
+
+    for _, b in ipairs(boxes) do
+      names[#names + 1] = b.title
+      if b.name == draft.move then chosen = b.title end
+    end
+
+    -- One that is gone stays shown, so it is seen and can be changed.
+    if draft.move and chosen == "Nowhere" then
+      chosen = draft.title or draft.move
+      names[#names + 1] = chosen
+    end
+
+    line("Move to", ui.dropdown{ choices = names, value = chosen, name = "Move to", on_change = function(_, value)
+      draft.move, draft.title = nil, nil
+
+      for _, b in ipairs(boxes) do
+        if b.title == value then draft.move, draft.title = b.name, b.title end
+      end
+    end })
+    line("Mark as read", ui.switch{ on = draft.read == true, name = "Mark as read",
+                                    on_change = function(_, on) draft.read = on or nil end })
+    line("Flag", ui.switch{ on = draft.flag == true, name = "Flag",
+                            on_change = function(_, on) draft.flag = on or nil end })
+    line("Notify me", ui.switch{ on = not draft.quiet, name = "Notify me",
+                                 on_change = function(_, on) draft.quiet = not on or nil end })
+
+    says = s:put(ui.label{ x = IN, y = y, w = PW - 2 * IN, h = gfx.height("ui"), text = "", role = "ui", color = "bad" })
+    y = y + gfx.height("ui") + 6
+    s:top(y)
+
+    local function save()
+      gather()
+
+      local why = mailrules.wrong(draft)
+
+      if why then
+        says.text = why
+        win.dirty = true
+        print("mailsettings: rule refused: " .. why)
+        return
+      end
+
+      local list = rules_kept()
+
+      list[n or #list + 1] = draft
+      close_sheet()
+      keep_rules(list)
+      print(("mailsettings: rule %s kept, %s"):format(draft.name, mailrules.words(draft)))
+    end
+
+    local foot = { { "Save", save, true }, { "Cancel", close_sheet } }
+
+    if n then
+      foot[#foot + 1] = { "Remove Rule", function()
+        local list = rules_kept()
+
+        table.remove(list, n)
+        close_sheet()
+        keep_rules(list)
+        print(("mailsettings: rule %s removed"):format(tostring(draft.name)))
+      end, left = true }
+    end
+
+    s:foot(foot)
+    win:add(s)
+    win:focus_on(first or name)
+    win.dirty = true
+  end
+
+  open()
+  print("mailsettings: rule sheet for " .. (n and draft.name or "a new rule"))
+end
+
+local function page_rules()
+  local rows = {}
+
+  for i, rule in ipairs(rules_kept()) do
+    local name = tostring(rule.name)
+    local pair = ui.view{ x = 0, y = 0, w = 1, h = 1 }
+    local edit = ui.button{ x = 0, y = 0, text = "Edit\u{2026}", name = "Edit " .. name,
+                            on_click = function() edit_rule(i) end }
+
+    edit:fit()
+
+    local on = ui.switch{ on = not rule.off, name = name, on_change = function(_, yes)
+      local list = rules_kept()
+
+      if list[i] then
+        list[i].off = not yes or nil
+        prefs.write("mailrules", { list = list })
+      end
+      print(("mailsettings: rule %s %s"):format(name, yes and "on" or "off"))
+    end }
+
+    on.x, on.y = edit.w + 12, (edit.h - on.h) // 2
+    pair:add(edit)
+    pair:add(on)
+    pair.w, pair.h = on.x + on.w, edit.h
+
+    local trouble = rule_trouble(rule)
+
+    if trouble then print(("mailsettings: rule %s: %s"):format(rule.name, trouble)) end
+
+    rows[i] = { label = name, control = pair,
+                note = mailrules.words(rule) .. (trouble and ". " .. trouble or "") }
+  end
+
+  note.text = #rows > 1 and "Drag a rule up or down to change the order. Mail already here is left alone."
+              or "Mail already here is left alone."
+
+  if #rows == 0 then
+    rows[1] = { label = "No rules yet", note = "A rule moves, marks or flags mail as it arrives" }
+  end
+
+  return { { name = "For mail that arrives, in this order", rows = rows } }
+end
+
+-- Add Rule..., in the middle under the rules.
+local plain_set = cards.set
+
+function cards:set(groups, foot)
+  plain_set(self, groups, foot)
+
+  if page == "rules" then
+    local add = ui.button{ y = self.content_h + 14, text = "Add Rule\u{2026}",
+                           on_click = function() edit_rule(nil) end }
+    local cx, width = self:column()
+
+    add:fit()
+    add.x = cx + (width - add.w) // 2
+    self:add(add)
+    self.content_h = add.y + add.h + 4
+  end
+end
+
+--
+-- A rule dragged: `held` is the one under the pointer and `gap` the place it
+-- would go, 1 being above the first, drawn as a line until it is let go.
+--
+local drag = nil
+local plain_mouse, plain_draw = cards.mouse, cards.draw
+
+-- The first card's row edges on the Rules page, or nil when it has none.
+local function rule_edges()
+  local card = page == "rules" and #rules_kept() > 1 and cards.cards[1]
+
+  if not card then return nil end
+
+  local edges = { card.y }
+
+  for _, y in ipairs(card.rules) do edges[#edges + 1] = y end
+  edges[#edges + 1] = card.y + card.h
+  return edges
+end
+
+function cards:mouse(action, x, y)
+  local edges = rule_edges()
+
+  if action == "press" and edges and y >= edges[1] and y < edges[#edges] then
+    for i = 1, #edges - 1 do
+      if y >= edges[i] and y < edges[i + 1] then drag = { held = i, gap = i, from = y } end
+    end
+    return true
+  end
+
+  if not (drag and edges) then
+    drag = nil
+    return plain_mouse(self, action, x, y)
+  end
+
+  if math.abs(y - drag.from) > 4 then
+    drag.moved = true
+    drag.gap = #edges
+
+    for i = 1, #edges - 1 do
+      if y < (edges[i] + edges[i + 1]) // 2 then
+        drag.gap = i
+        break
+      end
+    end
+    win.dirty = true
+  end
+
+  if action == "release" then
+    local held, gap, moved = drag.held, drag.gap, drag.moved
+
+    drag = nil
+    if gap > held then gap = gap - 1 end
+
+    if moved and gap ~= held then
+      local list = rules_kept()
+      local rule = table.remove(list, held)
+
+      table.insert(list, gap, rule)
+      keep_rules(list)
+      print(("mailsettings: rule %s is now %d"):format(tostring(rule.name), gap))
+    end
+    win.dirty = true
+  end
+
+  return true
+end
+
+function cards:draw(g)
+  plain_draw(self, g)
+
+  local edges = drag and drag.moved and rule_edges()
+
+  if edges then
+    local cx, width = self:column()
+
+    g:fill(cx + 6, edges[drag.gap] - 1, width - 12, 2, theme.accent)
+  end
+end
+
+local SHOW = { accounts = page_accounts, signatures = page_signatures, composing = page_composing,
+               reading = page_reading, rules = page_rules }
 
 rebuild = function()
   for _, p in ipairs(PAGES) do
@@ -581,7 +1079,11 @@ rebuild = function()
   end
 
   note.text = ""
-  cards:set(SHOW[page]())
+
+  local groups, foot = SHOW[page]()
+
+  cards:set(groups, foot or "")
+  note.x = SIDE + cards:column() + 3
   note.y = math.min(H - 30, L.head + (cards.content_h or 0) + 10)
   win.dirty = true
 end

@@ -115,7 +115,7 @@ return function(_ENV)
   -- from the index - so gathering never costs a `getattr` a message. On
   -- unless By Message is ticked, as `mailrework.html` draws the list.
   --
-  conversations = true
+  conversations = (prefs.read("mail") or {}).conversations ~= false
   conversation_of = {}      -- path -> { key, newest, rows, count, unseen }
 
   function thread_of(row)
@@ -540,8 +540,30 @@ return out
       end
     end
 
-    -- Read is read the moment it is shown.
-    set_flag(row, "seen", true)
+    -- Read when it is shown, a while after, or only when the person says
+    -- (Mail Settings, Reading).
+    local after = tonumber((prefs.read("mail") or {}).read_after) or 0
+
+    read_due = nil
+
+    if after == 0 then
+      set_flag(row, "seen", true)
+    elseif after > 0 and not facts_of(row).seen then
+      read_due = { path = path, at = sys.ticks() + after * counter_hz }
+    end
+  end
+
+  -- The message on show marked read once it has been there long enough.
+  function read_when_due()
+    if not read_due or sys.ticks() < read_due.at then return end
+
+    local row = chosen_row()
+
+    if row and row.path == read_due.path then
+      set_flag(row, "seen", true)
+      win.dirty = true
+    end
+    read_due = nil
   end
 
   --------------------------------------------------------------------------

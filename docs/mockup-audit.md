@@ -78,7 +78,7 @@ not in Release 1; *parked* is parked by a decision.
   changes nothing a person sees, so it comes after what they do see.
 - ~~Mailboxes: New Folder..., Rename..., Move to Trash, Move To by a name;
   dropping on a mailbox never run in a guest.~~ (0.12.427)
-- Mail Settings' Reading, Rules and Notifications pages (R7).
+- ~~Mail Settings' Reading, Rules and Notifications pages (R7).~~ (0.12.435)
 - ~~Contacts~~ (0.12.431), but for a sender's picture and a .vcf with several
   cards; ~~the Plain Text and Styled choice~~ (0.12.430), ~~spelling~~ (0.12.428) (R8).
 - Pictures dropped into a styled message (N2), and styled signatures.

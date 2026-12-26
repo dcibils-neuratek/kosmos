@@ -53083,3 +53083,33 @@ looked at with a square icon, a round one and a favorite with none.
 application's closure to a second, by the clock, and at the end of a full
 gate with every core busy it took longer. It counts the processor's time now:
 0.26 s for 67 applications.
+
+## 18.1335 Mail: rules and reading (26 December 2026)
+
+Rules and Reading in Mail Settings, as drawn (`mailrework.html`). What a rule
+matches and does is `mailrules.lua`, held by 26 checks on the Mac
+(`tools/test_mailrules.lua`); `maild` applies it as mail arrives, before the
+notification, at the server first and then here.
+
+`x86-mail-17` makes three rules in their sheet, one refused until it does
+something, and delivers four messages: one moved to Archive, one marked as
+read and kept quiet, one flagged, and one no rule is for, left alone, as is
+mail already there. A rule is dragged above another, one is turned off and one
+removed, and the next message follows what is left. A rule whose mailbox is
+gone does nothing, says so in its row, and the rules after it still run. On
+Reading: a sender removed, By Message, and a message marked as read only when
+said and then after two seconds.
+
+**A dropdown given plain words opened a menu without them**: Undo Send, New
+messages and the signature choices in Mail Settings, and Network in Chat. The
+kit takes both shapes now, and the suite chooses from such a menu with the
+pointer.
+
+**The mail suites' Undo Send was never off.** Their settings file lacked its
+first line, `-- kosmos: table`, so Mail read no settings from it.
+
+Not covered: rules on a POP3 account in a guest (they mark, flag and keep
+quiet there, and cannot move), a connection lost halfway through a move, a
+real provider, and the Notifications row, which opens Preferences.
+
+**The suites**: 33 ran, all passing; the whole gate runs before the next push.

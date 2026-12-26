@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-24, at 0.12.398.
+Last updated: 2026-12-26, at 0.12.435.
 
 ---
 
@@ -57,8 +57,8 @@ moved to the Trash are 0.12.427 (18.1327), and spelling in the composer
 and a click, and Control-I (0.12.429, 18.1329). The PDF Viewer does not follow links yet.
 Mail writes styled messages (0.12.430, 18.1330) and has contacts
 (0.12.431, 18.1331). JetSki has its History page (0.12.432, 18.1332) and Page
-Source (0.12.433, 18.1333) and the sites' icons (0.12.434, 18.1334); Print is next there, with Skia's PDF writer. Left in Mail: R1, the window onto the kit's views, and
-R7's pages once Diego agrees them.
+Source (0.12.433, 18.1333) and the sites' icons (0.12.434, 18.1334); Print is next there, with Skia's PDF writer. Mail's rules and its Reading page are 0.12.435 (18.1335). Left in Mail: R1, the window onto the kit's views.
+The firewall is designed (`firewall.md`) and waits for Diego's five answers.
 
 **24 December: the launcher finds places inside applications** (0.12.393,
 `search.md` Q8, `testing.md` 18.1291) - pages, single settings and

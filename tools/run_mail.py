@@ -199,7 +199,7 @@ def undo_off(work):
     is said at once, and the one check that holds a message turns it on."""
     path = os.path.join(work, "mail-settings")
     with open(path, "w") as f:
-        f.write("{ undo = 0 }\n")
+        f.write("-- kosmos: table\n{ undo = 0 }\n")
     return path + ":/Home/Preferences/mail"
 
 
@@ -4546,6 +4546,262 @@ def part16(image):
     return 0
 
 
+def rules_mail(name, sender, to, subject, extra=""):
+    """One made-up message for the rules."""
+    return ("From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: Fri, 9 Oct 2026 14:00:00 +0000\r\n"
+            "Message-ID: <%s@example.org>\r\n%s\r\n%s.\r\n" % (sender, to, subject, name, extra, subject)).encode()
+
+
+def part17(image):
+    """Rules and reading (R7): rules made in Mail Settings as a person makes
+    them, one refused until it is whole; mail that arrives moved, read,
+    flagged and kept quiet by them, at the server and here, and mail no rule
+    is for left alone; a rule dragged above another; the order, a switch and
+    Remove kept; when a message counts as read; and grouping by conversation.
+    MAIL_SHOT=prefix keeps pictures."""
+    fails, error, w = [], None, None
+
+    def check(ok, words):
+        if not ok:
+            fails.append(words)
+
+    def shot(name):
+        if os.environ.get("MAIL_SHOT"):
+            time.sleep(0.8)
+            w.R.write_png("%s-%s.png" % (os.environ["MAIL_SHOT"], name), w.guest.screendump())
+
+    old = rules_mail("old", "Northbank Library <library@example.org>", "lena@example.com", "An older receipt")
+
+    try:
+        w = mail_window(image, [old], 4, {})
+        guest, who = w.guest, w.who
+
+        def control(verb, path, value=None, window="Mail Settings"):
+            w.session.put(('local r, why\nfor _ = 1, 40 do\n'
+                           '  local ok, a, b = pcall(fs.send, "/Running/%s/controls/%s", { type = "%s", value = %s })\n'
+                           '  if ok and a then r = a break end\n  why = ok and b or a\n  sys.sleep(50)\nend\n'
+                           'print("DID<" .. tostring(r and (r.value or "ok") or why) .. ">")\n'
+                           % (window, path, verb, lua_string(value) if value is not None else "nil")).encode(),
+                          "/Temporary/did.lua")
+            out = w.session.run("/Temporary/did.lua").decode(errors="replace").replace("\r", "")
+            m = re.search(r"DID<(.*)>", out, re.S)
+            got = m[1] if m else out
+            if verb != "read":
+                check(got == "ok", "%s %s: %s" % (verb, path, got))
+            return got
+
+        def said(what, words, mark):
+            return guest.wait_for_line(words, what, mark)
+
+        def arrive(*messages):
+            """Delivered, and Mail asked to look, as Check for Mail does."""
+            for m in messages:
+                w.peer.deliver("INBOX", m)
+            w.session.put(b'fs.send("/Running/maild", { type = "sync" })\n', "/Temporary/sync.lua")
+            w.session.run("/Temporary/sync.lua")
+
+        def flags_of(box, name):
+            with w.peer.lock:
+                for m in w.peer.boxes[box].messages:
+                    if ("<%s@example.org>" % name).encode() in m["data"]:
+                        return set(m["flags"])
+            return None
+
+        def until(what, get, good, seconds=25):
+            deadline, got = time.time() + seconds, None
+            while time.time() < deadline:
+                got = get()
+                if good(got):
+                    return got
+                time.sleep(0.3)
+            fails.append("%s: %r" % (what, got))
+            return got
+
+        mark = len(guest.seen)
+        w.session.run("open mailsettings rules")
+        placed = said("Mail Settings", "wm: window Mail Settings at ", mark)
+        sx, sy = (int(v) for v in re.match(r"(\d+),(\d+)", placed).groups())
+        said("the Rules page", "mailsettings: open on rules", mark)
+        time.sleep(1)
+        shot("none")
+
+        # ---- A rule, refused until it is whole ---------------------------------------------
+        def add(name, field, how, text, then, more=()):
+            mark = len(guest.seen)
+            control("press", "button/Add Rule\u2026")
+            said("the rule sheet", "mailsettings: rule sheet for a new rule", mark)
+            control("write", "field/Name", name)
+            control("write", "dropdown/Field 1", field)
+            control("write", "dropdown/Comparison 1", how)
+            control("write", "field/Text 1", text)
+            for i, (f, h, t) in enumerate(more):
+                control("press", "button/Add Condition")
+                control("write", "dropdown/Field %d" % (i + 2), f)
+                control("write", "dropdown/Comparison %d" % (i + 2), h)
+                control("write", "field/Text %d" % (i + 2), t)
+            for path, value in then:
+                control("write", path, value)
+
+        def save(name):
+            mark = len(guest.seen)
+            control("press", "button/Save")
+            return said(name + " kept", "mailsettings: rule %s kept, " % name, mark)
+
+        add("Library receipts", "From", "contains", "Northbank Library", [], [("Subject", "contains", "receipt")])
+        mark = len(guest.seen)
+        control("press", "button/Save")
+        said("a rule that does nothing refused", "mailsettings: rule refused: Choose what the rule does", mark)
+        control("write", "dropdown/Move to", "Archive")
+        shot("sheet")
+        words = save("Library receipts")
+        check(words.strip() == "From contains Northbank Library, Subject contains receipt: move to Archive",
+              "the first rule says %r" % words)
+        add("Rides", "To", "contains", "rides@", [("switch/Mark as read", "on"), ("switch/Notify me", "off")])
+        save("Rides")
+        add("Invoices", "Subject", "contains", "invoice", [("switch/Flag", "on")])
+        save("Invoices")
+        time.sleep(1)
+        shot("rules")
+
+        # ---- Mail arriving -------------------------------------------------------------------
+        mark = len(guest.seen)
+        arrive(rules_mail("book", "Northbank Library <library@example.org>", "lena@example.com",
+                          "Your receipt for two books"),
+               rules_mail("ride", "Marta <marta@example.org>", "rides@example.org", "Sunday, the hill"),
+               rules_mail("bill", "Studio <hello@studio.example>", "lena@example.com", "Invoice 12"),
+               rules_mail("plain", "Bob <bob@example.net>", "lena@example.com", "Lunch?"))
+        until("the receipt in Archive", lambda: flags_of("Archive", "book"), lambda f: f is not None)
+        until("the ride read", lambda: flags_of("INBOX", "ride"), lambda f: f and "\\Seen" in f)
+        until("the invoice flagged", lambda: flags_of("INBOX", "bill"), lambda f: f and "\\Flagged" in f)
+        time.sleep(2)
+        check(flags_of("INBOX", "book") is None, "the receipt is still in the Inbox")
+        check(flags_of("INBOX", "plain") == set(), "the message no rule is for holds %r" % flags_of("INBOX", "plain"))
+        check(flags_of("INBOX", "old") is not None, "a rule moved mail that was already here")
+        check("\\Seen" not in (flags_of("INBOX", "bill") or ()), "the invoice was marked read")
+        told = guest.seen[mark:]
+        said_of = re.findall(r'notify: [^\n]*"([^"]*)" from /Kosmos/Programs/maild.lua', told)
+        check(sorted(said_of) == ["Bob", "Northbank Library", "Studio"], "notified of %r" % said_of)
+        shot("arrived")
+
+        # ---- The order, by dragging the last above the first --------------------------------
+        def drag(x0, y0, x1, y1):
+            to = lambda x, y: guest.mouse_to(*w.R._to_tablet(sx + x, sy + y, w.width, w.height))
+            to(x0, y0); time.sleep(0.3)
+            guest.mouse_button(True); time.sleep(0.2)
+            for k in range(1, 6):
+                to(x0 + (x1 - x0) * k // 5, y0 + (y1 - y0) * k // 5); time.sleep(0.12)
+            shot("dragging")
+            # The line saying where it goes: above the first rule, and only over the rules.
+            _, _, rgb = w.R.parse_ppm(guest.screendump())
+            ink = lambda x, y: tuple(rgb[((sy + y) * w.width + sx + x) * 3 + k] for k in range(3))
+            blue = lambda x: any(ink(x, y)[2] - ink(x, y)[0] > 100 for y in range(90, 98))
+            check(blue(400) and not blue(120), "the line for a dragged rule is not over the rules")
+            guest.mouse_button(False); time.sleep(0.6)
+
+        def order():
+            w.session.put(b'for _, r in ipairs(fs.read("/Home/Preferences/mailrules").list) do\n'
+                          b'  print("RULE<" .. r.name .. ">")\nend\n', "/Temporary/order.lua")
+            return re.findall(r"RULE<([^>]*)>", w.session.run("/Temporary/order.lua").decode(errors="replace"))
+
+        mark = len(guest.seen)
+        drag(240, 238, 240, 96)
+        said("a rule dragged", "mailsettings: rule Invoices is now 1", mark)
+        check(order() == ["Invoices", "Library receipts", "Rides"], "the order is %r" % order())
+
+        # ---- One switched off, one removed -----------------------------------------------------
+        mark = len(guest.seen)
+        control("write", "switch/Library receipts", "off")
+        said("a rule off", "mailsettings: rule Library receipts off", mark)
+        control("press", "button/Edit Rides")
+        time.sleep(0.6)
+        shot("edit")
+        control("press", "button/Remove Rule")
+        said("a rule removed", "mailsettings: rule Rides removed", mark)
+        check(order() == ["Invoices", "Library receipts"], "after Remove, %r" % order())
+        arrive(rules_mail("book2", "Northbank Library <library@example.org>", "lena@example.com",
+                          "Receipt and invoice"))
+        until("the invoice rule alone", lambda: flags_of("INBOX", "book2"), lambda f: f and "\\Flagged" in f)
+
+        # ---- A rule whose mailbox is gone, and a sender whose pictures load ----------------------
+        w.session.put(b'local p = "/Home/Preferences/mailrules"\n'
+                      b'local t = fs.read(p)\n'
+                      b'table.insert(t.list, 1, { name = "Lost", move = "Nowhere", title = "Nowhere", read = true,\n'
+                      b'  when = { { field = "subject", how = "contains", text = "Tax" } } })\n'
+                      b'fs.write(p, t)\n'
+                      b'local m = fs.read("/Home/Preferences/mail") or {}\n'
+                      b'm.pictures_from = { "news@northbank.example", "hello@studio.example" }\n'
+                      b'print("WROTE<" .. tostring(fs.write("/Home/Preferences/mail", m)) .. ">")\n',
+                      "/Temporary/lost.lua")
+        out = w.session.run("/Temporary/lost.lua")
+        check(b"WROTE<true>" in out, "the rule for a gone mailbox was not written: %r" % out)
+        arrive(rules_mail("tax", "Office <office@example.org>", "lena@example.com", "Tax invoice"))
+        until("the rule after the lost one", lambda: flags_of("INBOX", "tax"), lambda f: f and "\\Flagged" in f)
+        check("\\Seen" not in (flags_of("INBOX", "tax") or ()), "a rule whose mailbox is gone marked mail read")
+
+        # ---- Reading ---------------------------------------------------------------------------
+        mark = len(guest.seen)
+        control("write", "list/Pages", "Reading")
+        time.sleep(0.8)
+        shot("senders")
+        control("press", "button/Remove news@northbank.example")
+        said("a sender removed", "mailsettings: pictures no longer from news@northbank.example", mark)
+        w.session.put(b'print("LEFT<" .. table.concat(fs.read("/Home/Preferences/mail").pictures_from, " ") .. ">")\n',
+                      "/Temporary/left.lua")
+        check(b"LEFT<hello@studio.example>" in w.session.run("/Temporary/left.lua"), "the other sender was not kept")
+        control("write", "list/Pages", "Rules")
+        said("the gone mailbox said", "mailsettings: rule Lost: There is no mailbox called Nowhere", mark)
+        time.sleep(0.8)
+        shot("lost")
+        mark = len(guest.seen)
+        control("write", "list/Pages", "Reading")
+        said("the Reading page", "mailsettings: page reading", mark)
+        # Chosen from its menu, by the pointer: the last of its four.
+        time.sleep(0.8)
+        w.click(630, 172, ox=sx, oy=sy)
+        time.sleep(0.8)
+        shot("menu")
+        w.click(630, 187 + 32 * 3 + 20, ox=sx, oy=sy)
+        said("the menu's last choice taken", "mailsettings: read after -1", mark)
+        shot("reading")
+        control("write", "switch/Group by conversation", "off")
+        said("by message", "mailsettings: conversations off", mark)
+        w.session.run("open mail")
+        time.sleep(2)
+        mark = len(guest.seen)
+        w.click(w.lx + 100, w.ly + w.rh // 2)
+        said("the newest shown", "mail: showing ", mark)
+        time.sleep(4)
+        check("\\Seen" not in (flags_of("INBOX", "book2") or ()), "a message was marked read though nobody said")
+        control("write", "dropdown/Mark as read", "After 2 seconds")
+        mark = len(guest.seen)
+        w.click(w.lx + 100, w.ly + w.rh + w.rh // 2)
+        said("the second shown", "mail: showing ", mark)
+        check("mail: seen " not in guest.seen[mark:], "marked read at once")
+        said("marked read after a while", "mail: seen ", mark)
+        shot("read")
+    except Exception as e:                  # noqa: BLE001 - said below
+        error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
+        if w:
+            shot("stopped")
+
+    seen = window_closed(w, "part17.log")
+
+    if error:
+        fails.append("the machine stopped: " + error + " ... " + seen[-600:])
+    if " died: " in seen or "stopped on an error" in seen:
+        fails.append("something died: " + "".join(re.findall(r"[^\n]*(?: died: |stopped on an error)[^\n]*", seen))[:400])
+
+    if fails:
+        print("FAIL: %d checks on Mail's rules and reading:" % len(fails))
+        for f in fails:
+            print("  " + f)
+        return 1
+
+    print("PASS: Mail's rules and reading - rules made in their sheet, mail moved, read, flagged and kept quiet as it "
+          "arrives, the order dragged, one off and one removed, and when a message counts as read.")
+    return 0
+
+
 ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
                  "To: lena@example.com\r\n"
                  "Subject: After an hour\r\n"
@@ -4557,5 +4813,5 @@ ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
 if __name__ == "__main__":
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "1"
-    sys.exit(part16(image) if part == "16" else part15(image) if part == "15" else part14(image) if part == "14" else part13(image) if part == "13" else part12(image) if part == "12" else part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
+    sys.exit(part17(image) if part == "17" else part16(image) if part == "16" else part15(image) if part == "15" else part14(image) if part == "14" else part13(image) if part == "13" else part12(image) if part == "12" else part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
              else part2(image) if part == "2" else part1(image))

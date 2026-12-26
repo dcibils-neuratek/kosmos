@@ -70,6 +70,8 @@ local notify = use("/Kosmos/Libraries/notify.lua")
 local mailindex = use("/Kosmos/Libraries/mailindex.lua")
 local threads = use("/Kosmos/Libraries/mailthreads.lua")
 local oauth = use("/Kosmos/Libraries/oauth.lua")
+local mailrules = use("/Kosmos/Libraries/mailrules.lua")
+local prefs = use("/Kosmos/Libraries/prefs.lua")
 local mailkit = use("/Kosmos/Kits/mail")
 
 local HOME = "/Home/Mail"
@@ -338,6 +340,8 @@ local function where_of(path)
   return folder, math.tointeger(tonumber(uid))
 end
 
+-- A kept message's facts, and what the rules look at (`mailrules.lua`); nil
+-- when it cannot be read.
 local function facts(path, uid, flags, extra)
   local r, size = regions.read_whole(path)
 
@@ -346,14 +350,14 @@ local function facts(path, uid, flags, extra)
   local m = mailkit.parse(r.at, size)
   local out = { type = "mail", uid = uid, seen = flags.seen == true,
                 flagged = flags.flagged == true, facts = FACTS }
+  local about = { to = {}, attachments = {} }
 
   if m then
     local from = m:addresses("from")[1] or {}
-    local attachments = 0
 
     for _, p in ipairs(m:parts()) do
       if p.disposition == "attachment" or (p.name ~= "" and not p.multipart) then
-        attachments = attachments + 1
+        about.attachments[#about.attachments + 1] = p.name
       end
     end
 
@@ -362,7 +366,7 @@ local function facts(path, uid, flags, extra)
     out.subject = m:header("subject") or ""
     out.date = m:date()
     out.preview = m:preview(160)
-    out.attachments = attachments
+    out.attachments = #about.attachments
     out.id = m:header("message-id")
 
     -- Its conversation, once, now (`mailthreads.lua`): Gmail's number when
@@ -379,6 +383,8 @@ local function facts(path, uid, flags, extra)
     for _, field in ipairs({ "to", "cc" }) do
       for _, who in ipairs(m:addresses(field)) do
         if #to < 50 then to[#to + 1] = (who.name or "") .. "\t" .. who.address end
+        about.to[#about.to + 1] = who.name
+        about.to[#about.to + 1] = who.address
       end
     end
 
@@ -388,11 +394,14 @@ local function facts(path, uid, flags, extra)
     -- (`keep_facts`).
     out.to = whole_chars(table.concat(to, "\n"), WORDS_BYTES)
     out.words = whole_chars(m:preview(1000):lower(), WORDS_BYTES)
+
+    about.from, about.from_address, about.subject = from.name, from.address, out.subject
+    about.list = m:header("list-id")
   end
 
   regions.free(r)
 
-  return out
+  return out, about
 end
 
 --
@@ -438,8 +447,8 @@ local function keep(a, s, folder, m, fresh, head)
     return nil
   end
 
-  local f = facts(path, m.uid, got.flags or m.flags or {},
-                  { thrid = got.thrid or m.thrid, partial = head or nil })
+  local f, about = facts(path, m.uid, got.flags or m.flags or {},
+                         { thrid = got.thrid or m.thrid, partial = head or nil })
 
   if f then
     local ok, why = keep_facts(path, f)
@@ -447,7 +456,7 @@ local function keep(a, s, folder, m, fresh, head)
     if not ok then note(a, ("message %d's facts not kept: %s"):format(m.uid, tostring(why))) end
   end
 
-  if fresh then a.arrived[#a.arrived + 1] = { path = path, facts = f or {} } end
+  if fresh then a.arrived[#a.arrived + 1] = { path = path, uid = m.uid, facts = f or {}, about = about } end
 
   return path
 end
@@ -468,10 +477,16 @@ local function say_arrived(a)
   local kept = {}
 
   for _, m in ipairs(list) do
-    kept[#kept + 1] = { account = a.address, from = m.facts.from, subject = m.facts.subject, path = m.path }
+    kept[#kept + 1] = { account = a.address, from = m.facts.from, subject = m.facts.subject,
+                        path = not m.folder and m.path or nil }
   end
 
   pcall(function() use("/Kosmos/Libraries/mailarrived.lua").add(kept) end)
+
+  -- One a rule keeps quiet is not said.
+  for i = #list, 1, -1 do
+    if list[i].quiet then table.remove(list, i) end
+  end
 
   if #list > SAY_EACH then
     notify.post{ title = ("%d new messages"):format(#list),
@@ -481,7 +496,7 @@ local function say_arrived(a)
 
   for _, m in ipairs(list) do
     notify.post{ title = m.facts.from or a.address,
-                 body = m.facts.subject or "", open = m.path }
+                 body = m.facts.subject or "", open = m.folder or m.path }
   end
 end
 
@@ -551,6 +566,8 @@ end
 -- what is gone taken away.
 --------------------------------------------------------------------------
 
+local apply_rules
+
 local function sync(a, s, mailbox, quiet)
   local folder = folder_of(a, mailbox)
   local state_path = folder .. "/state"
@@ -608,6 +625,16 @@ local function sync(a, s, mailbox, quiet)
   end
 
   local changed, gone = 0, 0
+
+  if state and not quiet and #new > 0 then
+    apply_rules(a, s, mailbox)
+
+    -- Not remembered as seen, so they come again and are said then.
+    if s.broken then
+      a.arrived = {}
+      return nil, s.broken
+    end
+  end
 
   redo_facts(a, mailbox, folder)
 
@@ -690,6 +717,76 @@ function forget_files(a, b, uids)
   end
 
   ix:save()
+end
+
+-- Messages kept here marked seen or flagged: the file and the index.
+local function mark_kept(a, b, uids, flag)
+  local folder = folder_of(a, b)
+
+  for _, uid in ipairs(uids) do
+    fs.setattr(("%s/%d.eml"):format(folder, uid), { [flag] = true })
+    index_of(folder):update(uid, { [flag] = true })
+  end
+end
+
+--
+-- The rules applied to what has just arrived in `b` (`mailrules.lua`),
+-- before it is said. With a session `s` each thing is done at the server and
+-- then here; a POP3 account has no mailboxes, so there a rule marks and
+-- flags the copy here, and one that moves does nothing.
+--
+function apply_rules(a, s, b)
+  local rules = (prefs.read("mailrules") or {}).list
+  local flags, moves = { seen = {}, flagged = {} }, {}
+
+  if type(rules) ~= "table" or #rules == 0 then return end
+
+  for _, m in ipairs(a.arrived) do
+    local does = m.about and mailrules.apply(rules, m.about, a.address, function(name)
+      return s ~= nil and box_named(a, name) ~= nil
+    end)
+
+    if does then
+      m.quiet = does.quiet
+      if does.read then flags.seen[#flags.seen + 1] = m.uid end
+      if does.flag then flags.flagged[#flags.flagged + 1] = m.uid end
+
+      if does.move and does.move ~= b.name then
+        moves[does.move] = moves[does.move] or {}
+        table.insert(moves[does.move], m)
+      end
+
+      note(a, ("rules on message %d: %s"):format(m.uid, table.concat(does.names, ", ")))
+    end
+  end
+
+  for flag, uids in pairs(flags) do
+    if #uids > 0 then
+      local r = s and s:flag(uids, flag, true)
+
+      if r then await(r) end
+      if s and s.broken then return end
+      if not r or r.ok then mark_kept(a, b, uids, flag) end
+    end
+  end
+
+  for name, list in pairs(moves) do
+    local to, uids = box_named(a, name), {}
+
+    for i, m in ipairs(list) do uids[i] = m.uid end
+
+    local r = s:move(uids, name)
+
+    await(r)
+    note(a, ("rules: %s to %s: %s"):format(imap.set(uids), to.title, r.ok and "done" or tostring(r.why)))
+
+    if r.ok then
+      forget_files(a, b, uids)
+
+      -- A press on its notification opens the mailbox it is in now.
+      for _, m in ipairs(list) do m.folder = folder_of(a, to) end
+    end
+  end
 end
 
 -- Which server copy each draft has: { [draft id] = uid } in the Drafts
@@ -1456,10 +1553,13 @@ local function pop_sync(a, s, list, quiet)
     state.ids[m.id] = uid
     fetched = fetched + 1
 
-    local f = facts(path, uid, {})
+    local f, about = facts(path, uid, {})
 
     if f then keep_facts(path, f) end
-    if not first and not quiet then a.arrived[#a.arrived + 1] = { path = path, facts = f or {} } end
+
+    if not first and not quiet then
+      a.arrived[#a.arrived + 1] = { path = path, uid = uid, facts = f or {}, about = about }
+    end
 
     -- A long first look is seen arriving, ten at a time, and what it has
     -- kept is remembered as it goes.
@@ -1469,6 +1569,8 @@ local function pop_sync(a, s, list, quiet)
       publish()
     end
   end
+
+  if not first and not quiet and fetched > 0 then apply_rules(a, nil, box) end
 
   -- What the server no longer has is no longer asked about.
   local present = {}
