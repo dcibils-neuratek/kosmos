@@ -45,7 +45,7 @@ local function show(r)
 
   if r.state ~= "stopped" then
     line = line .. (" on port %d as %s, seen as %s"):format(r.port, r.account,
-                                                         r.hostname ~= "" and r.hostname or "KOSMOS")
+                                                         r.hostname)
   end
 
   line = line .. ("; %d folder%s, %d connected"):format(r.shares, r.shares == 1 and "" or "s",
@@ -84,7 +84,8 @@ elseif verb == "folders" then
   if said(r, why) then show(r) end
 
 elseif verb == "start" and words[2] then
-  local o = { account = words[2] }
+  local o = { account = words[2],
+              hostname = use("/Kosmos/Libraries/machinename.lua").get() }
   local i = 3
 
   while words[i] do

@@ -6861,6 +6861,7 @@ function ui.cards(spec)
       local right = cx + width - 1 - L.row_in
       local left = cx + 1 + L.row_in
 
+      if c then c.row_words = c.row_words or row.label end
       if row.icon then left = left + ICON_W + 12 end
       if row.lead then left = left + (group.lead_w or 48) end
 
@@ -11993,16 +11994,23 @@ function window:controls()
     out[#out + 1] = entry
   end
 
-  local function walk(v)
+  -- `row` is the words of the row a view stands in (`row_words`), which
+  -- name a control that has no words of its own.
+  local function walk(v, row)
     if v.hidden then return end
+
+    row = v.row_words or row
 
     local describe = v.control and CONTROLS[v.control]
 
     if describe then
-      for _, e in ipairs(describe(v)) do add(e, v) end
+      for _, e in ipairs(describe(v)) do
+        if e.label == nil or e.label == "" then e.label = row end
+        add(e, v)
+      end
     elseif v.control then
       -- A view the application drew itself, saying what it is.
-      add({ kind = v.control, label = v.name or v.label,
+      add({ kind = v.control, label = v.name or v.label or row,
             read = v.read and function() return tostring(v:read()) end,
             write = v.write and function(value) v:write(value) end,
             press = v.press and function() v:press() end }, v)
@@ -12014,7 +12022,7 @@ function window:controls()
       for _, e in ipairs(items) do add(e, v) end
     end
 
-    for _, child in ipairs(v.children or {}) do walk(child) end
+    for _, child in ipairs(v.children or {}) do walk(child, row) end
   end
 
   local direct = {}

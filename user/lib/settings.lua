@@ -527,6 +527,11 @@ settings.ITEMS = {
         live = "lock_idle", default = 0,
         choices = { { 0, "Never" }, { 1, "1 minute" }, { 5, "5 minutes" },
                     { 10, "10 minutes" }, { 30, "30 minutes" }, { 60, "1 hour" } } },
+  item{ category = "lock", group = "Password",
+        label = "Show notifications on the lock",
+        note = "Only how many arrived, never what they say",
+        kind = "choice", file = settings.LOCK, key = "notifications", default = "count",
+        choices = { { "count", "Count only" }, { "none", "Nothing" } } },
   item{ category = "lock", group = "Checking a password",
         label = "Checking a password", kind = "lock_cost" },
   item{ category = "lock", group = "Checking a password",
@@ -628,14 +633,14 @@ settings.ITEMS = {
   -- a group's first row leaves its name off the page; the name stays here,
   -- for whoever reads this list.
   --
-  -- **No Name row yet** (question 1): one name for the machine, kept in
-  -- the preferences and used by file sharing, is a step of its own after
-  -- this page; until then the row would show a name nothing else uses.
+  -- The Name row is the one thing the page sets (`machinename.lua`).
   --
   item{ category = "system", group = "This machine", heading = false,
         label = "", kind = "machine" },
 
   item{ category = "system", group = "What it is made of", heading = false,
+        label = "Name", note = "How other computers see this one", kind = "machine_name" },
+  item{ category = "system", group = "What it is made of",
         label = "Processor", kind = "fact", fact = "processor" },
   item{ category = "system", group = "What it is made of",
         label = "Memory", kind = "fact", fact = "memory" },

@@ -40,6 +40,7 @@ return function(ctx)
   local crypto = use("/Kosmos/Kits/crypto")
   local clock = use("/Kosmos/Libraries/clock.lua")
   local prefs = use("/Kosmos/Libraries/prefs.lua")
+  local notify = use("/Kosmos/Libraries/notify.lua")
 
   local OP_STATE, OP_UNLOCK, OP_SET, OP_CHANGE, OP_REMOVE = 1, 2, 3, 4, 5
   local OP_MEASURE, OP_AT_BOOT = 7, 9
@@ -68,6 +69,9 @@ return function(ctx)
     wait_until = 0,                 -- the counter when the next try may go
     shake_until = 0,
     minute = -1,
+    arrived = 0,                    -- notifications since it locked
+    newest = nil,                   -- the last one counted; nil: not counting
+    count_at = 0,                   -- the counter when to look again
     after = nil,                    -- what runs at the first unlock: the desktop
     buttons = {},                   -- Restart and Shut Down, where drawn
     hover = nil,
@@ -478,6 +482,34 @@ return function(ctx)
     end
   end
 
+  -- How many notifications arrived since it locked, under the date. Only
+  -- the number: what they say stays behind the lock.
+  local function draw_arrived(s, y)
+    if L.arrived == 0 then return end
+
+    local said = L.arrived == 1 and "1 notification" or L.arrived .. " notifications"
+    local w, h = gfx.measure(said, face_ui) + px(28), gfx.height(face_ui) + px(8)
+
+    s:fill_round((W - w) // 2, y, w, h, 0x2effffff, h // 2)
+    centred(s, said, y + px(4), INK, face_ui)
+  end
+
+  -- Counts those posted since the last look. Something under way, such as
+  -- an update's progress, is not counted. True when the number changed.
+  local function count_arrived()
+    local before = L.arrived
+
+    for _, entry in ipairs(notify.all(L.newest)) do
+      L.newest = entry.id
+      if not entry.progress then L.arrived = L.arrived + 1 end
+    end
+
+    if L.arrived ~= before then
+      print(("wm: the lock: %d arrived"):format(L.arrived))
+    end
+    return L.arrived ~= before
+  end
+
   --
   -- **The whole lock, drawn**: the logo top left, the time and the date,
   -- the field and what is said under it, and Restart and Shut Down. Drawn
@@ -517,6 +549,7 @@ return function(ctx)
 
     centred(s, clock.time_string(now), ty, INK, face_time)
     centred(s, clock.date_string(now), ty + th + px(4), SOFT, face_date)
+    draw_arrived(s, ty + th + px(4) + gfx.height(face_date) + px(16))
 
     L.buttons = {}
 
@@ -655,6 +688,9 @@ return function(ctx)
     L.active, OUT.locked = true, true
     L.checking, L.said, L.hint, L.hover = false, "", "", nil
     L.minute = -1
+    L.arrived = 0
+    L.newest = L.mode == "lock" and prefs.read("lock").notifications ~= "none"
+               and notify.newest() or nil
     if OUT.release_capture then OUT.release_capture("locked") end
     draw()
     if L.mode == "set" then
@@ -1141,8 +1177,14 @@ return function(ctx)
     local wait = seconds_left()
     local t = clock.now()
     local minute = t and (t.hour * 60 + t.min) or 0
+    local more = false
 
-    if now < L.shake_until + HZ // 20 or wait ~= said_wait or minute ~= L.minute then
+    if L.newest and now >= L.count_at then
+      L.count_at = now + HZ
+      more = count_arrived()
+    end
+
+    if more or now < L.shake_until + HZ // 20 or wait ~= said_wait or minute ~= L.minute then
       said_wait, L.minute = wait, minute
       draw()
     end

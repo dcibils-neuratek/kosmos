@@ -1,3 +1,11 @@
+0.12.448  26 December 2026
+Preferences: a name for this computer
+    System has Name first. File sharing shows it to other computers, and the Servers window has the same name.
+Lock: how many notifications arrived
+    The lock says how many notifications arrived while it was locked, and never what they say. Preferences, Lock turns it off.
+Automations: every setting has a name
+    A switch, list or field in a row is found by the row's words, in Preferences and in every other window.
+
 0.12.447  26 December 2026
 Bluetooth: in the Deskbar, and digits wherever a pairing starts
     Bluetooth has a sign in the Deskbar while it is on, a card in This Machine and an icon of its own. When a script adds a keyboard, the window opens with the digits to type.

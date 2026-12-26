@@ -6999,10 +6999,13 @@ query. `find` and `watch` are built on exactly these two calls.
     if type(c) == "table" and c.at_start == true and type(c.shares) == "table" then
       out("starting file sharing\n")
 
+      -- The machine's one name, as `machinename.lua` has it.
+      local machine = ns.read("/Home/Preferences/machine")
       local ok, why = ns.sharing_shares(c.shares)
 
       if ok then
-        ok, why = ns.sharing_start{ account = c.account, hostname = c.hostname,
+        ok, why = ns.sharing_start{ account = c.account, hostname = type(machine) == "table" and machine.name
+                                               or c.hostname,
                                     port = tonumber(c.port) or 445,
                                     -- `/Home`, and the keyring's file on it,
                                     -- may come after this: waited for.

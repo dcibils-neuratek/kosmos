@@ -62,6 +62,7 @@ local L = ui.layout
 local W, H = 760, 900
 local SIDE = 216
 local prefs = use("/Kosmos/Libraries/prefs.lua")
+local machinename = use("/Kosmos/Libraries/machinename.lua")
 local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 
@@ -115,7 +116,7 @@ local SERVERS = {
     reach = function(a, c) return ("vnc://%s%s"):format(a, c.port == 5900 and "" or (":" .. c.port)) end },
   { id = "sharing", name = "File sharing", icon = "folder", door = true,
     what = "SMB", protocol = "SMB 2 and 3, signed",
-    defaults = { port = 445, at_start = false, account = "", hostname = "KOSMOS",
+    defaults = { port = 445, at_start = false, account = "",
                  shares = {} },
     reach = function(a) return ("smb://%s"):format(a) end },
 }
@@ -213,7 +214,7 @@ local function start_sharing(c)
   ok, why = fs.sharing_shares(c.shares)
 
   if ok then
-    ok, why = fs.sharing_start{ account = c.account, hostname = c.hostname, port = c.port }
+    ok, why = fs.sharing_start{ account = c.account, hostname = machinename.get(), port = c.port }
   end
 
   said = ok and "" or ("could not share: " .. tostring(why))
@@ -1147,7 +1148,7 @@ local function page_sharing(s)
         -- As drawn: the state, then where it is reached and its name -
         -- what Finder and Windows are told - in the one line there is.
         { label = "File sharing", control = sharing_switch,
-          note = state .. (a and (" · " .. s.reach(a) .. " · seen as " .. c.hostname) or "") } } },
+          note = state .. (a and (" · " .. s.reach(a) .. " · seen as " .. machinename.get()) or "") } } },
     { name = "Shared folders", rows = folders },
     { name = "Connected now", rows = who },
     { name = "Access", rows = {
@@ -1159,15 +1160,8 @@ local function page_sharing(s)
     { name = "Set up", rows = {
         protocol_row(s),
         { label = "Name on the network",
-          control = ui.field{ w = 160, text = c.hostname,
-                              on_change = function(_, text)
-                                local v = text:match("^%s*(.-)%s*$"):upper()
-
-                                if #v > 0 and #v <= 15 and v:match("^[%w%-]+$") then
-                                  c.hostname = v
-                                  keep()
-                                end
-                              end } },
+          control = ui.field{ w = 160, text = machinename.get(),
+                              on_change = function(_, text) machinename.set(text) end } },
         { label = "Start with the machine", control = start_switch(s) } } },
   }
 end

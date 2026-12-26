@@ -170,6 +170,10 @@ with every answer below as recommended, the choices the mockup shows.
    in `servers.lua`). *Recommendation*: one name for the machine, kept in
    `/Home/Preferences/machine`, shown first on this page and set there, and
    used by SMB and mDNS. As a step after S3; the mockup shows the row.
+   **Built 26 December** (0.12.448, `machinename.lua`, `testing.md`
+   18.1348): 1 to 15 letters, digits and hyphens, in capitals. The Servers
+   window's *Name on the network* is the same name. File sharing uses a new
+   name from its next start.
 2. **The picture from the firmware.** SMBIOS type 3 says whether a machine is
    a laptop, a desktop, a mini or a tower; Nebula reads only type 1 today.
    *Recommendation*: yes - one byte in the HAL's decoder, held by its host

@@ -53438,3 +53438,28 @@ USB count had waited for the next minute.
 
 A Telnet session has no `/Devices/bluetooth`, so the suite starts `bt` through
 the window manager. Not tried on a real radio of either kind.
+
+## 18.1348 The machine's name, and the lock's count (26 December 2026)
+
+**One name for the machine**, in `/Home/Preferences/machine`, through
+`machinename.lua`: Preferences' System page and the Servers window set it, and
+`servers.lua`, `sharing` and init give it to file sharing. A name chosen in the
+Servers window before this is still used. `x86-prefsystem` has an automation
+type `studio-2` into the Name row and reads STUDIO-2 back, and has a name of
+more than 15 characters refused.
+
+**The lock counts notifications** that arrive after it locks; something under
+way is not counted. `x86-lock` posts two behind the lock and waits for "2
+arrived".
+
+**A control is named by its row.** The automation above found no control
+called Name: a field, switch, list or slider with no words of its own was not
+published at all. The kit now passes a row's words down to the control in it
+(`row_words`), in `ui.cards` and in Preferences' pages, so every setting can be
+read and set by a script. A control's own name still comes first.
+
+Controls: with the lock never counting, `x86-lock` fails one of 21; with a
+row's words not passed down, `x86-prefsystem` fails one of 10. The whole gate
+passed, over this and 0.12.447's kit, Deskbar and USB changes;
+`x86-radiopage` and `x86-player-exact` were starved in the crowd and passed
+alone.

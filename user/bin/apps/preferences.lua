@@ -41,6 +41,7 @@ local files = use("/Kosmos/Libraries/files.lua")
 local hardware = use("/Kosmos/Libraries/hardware.lua")
 local audio = use("/Kosmos/Libraries/audio.lua")
 local clock = use("/Kosmos/Libraries/clock.lua")
+local machinename = use("/Kosmos/Libraries/machinename.lua")
 local timesync = use("/Kosmos/Libraries/timesync.lua")
 local tzif = use("/Kosmos/Libraries/tzif.lua")
 
@@ -1783,6 +1784,16 @@ local function control_for(it, x, y, changed)
     return pic
   end
 
+  if it.kind == "machine_name" then
+    return ui.field{ w = 180, text = machinename.get(),
+                     on_change = function(_, text)
+                       local name, why = machinename.set(text)
+
+                       print("preferences: the machine's name "
+                             .. (name and "is " .. name or "was not kept: " .. tostring(why)))
+                     end }
+  end
+
   if it.kind == "keyboard_try" then
     local field = ui.field{ w = 260, text = "", hint = "¿Qué año?",
                             on_change = function(_, text)
@@ -2791,6 +2802,8 @@ rebuild = function()
         local right = cx + width - 1 - ROW_IN
         local c = control_for(it, 0, 0, nil)
         local taken, ch = 0, 0
+
+        if c then c.row_words = it.label end
 
         --
         -- **A value in two lines** - the System page's "Intel Core i5-1145G7"

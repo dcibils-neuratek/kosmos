@@ -112,9 +112,9 @@ not in Release 1; *parked* is parked by a decision.
   the first-password sheet, which has not opened at a first start since
   4 December. Drawn on 26 December as a group on Welcome's first page
   (`welcome.html`, *Setting up a new machine*), for Diego to agree.
-- The lock's "Show notifications on the lock" and "Require the password
-  after sleep".
-- System's Name row (answer 1 of `prefsystem.md`).
+- ~~The lock's "Show notifications on the lock".~~ (0.12.448) "Require the
+  password after sleep" waits for a machine that sleeps.
+- ~~System's Name row (answer 1 of `prefsystem.md`).~~ (0.12.448)
 - The Keyboard page's try-it field showing a dead key waiting (K6).
 
 ### Drives and sticks (`drivesapp.html`, `drivewrite.html`)

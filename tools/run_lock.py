@@ -27,6 +27,7 @@ Then:
      password and Return reach the keyring as a wrong try, and the window is
      sent none of them; a capture key (Print Screen, Super+Shift+3) starts
      no `screenshot`.
+     Two notifications posted then are counted on the lock.
   5. **Three wrong tries, then a wait**: the second is the right password
      with a name that is not the person's, answered as wrong; the third
      says five seconds to wait, and a fourth typed inside them is not sent.
@@ -251,6 +252,17 @@ def main():
               "the window behind the lock was sent keys", guest.seen[mark:])
         check("wm: a screenshot asked for" not in guest.seen[mark:],
               "a capture key started a screenshot behind the lock", guest.seen[mark:])
+
+        # Two notifications while it is locked: the lock says how many.
+        mark = len(guest.seen)
+        session.put(b'local n = use("/Kosmos/Libraries/notify.lua")\n'
+                    b'n.post{ title = "First" } n.post{ title = "Second" }\n', "/Temporary/post.lua")
+        session.run("/Temporary/post.lua")
+        check(wait_line(guest, r"wm: the lock: 2 arrived", mark, 15) is not None,
+              "the lock did not count the two notifications", guest.seen[mark:])
+        if os.environ.get("KOSMOS_LOCK_SHOT"):
+            time.sleep(1)
+            R.write_png(os.environ["KOSMOS_LOCK_SHOT"] + ".arrived.png", guest.screendump())
 
         # 5. Two more wrong ones, then a wait; a fourth inside it is not sent.
         for n in (2, 3):

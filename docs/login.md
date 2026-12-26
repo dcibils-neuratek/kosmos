@@ -582,7 +582,9 @@ Each step leaves the machine working, and a test that is never deleted.
   (`lock_idle`). Return answers a sheet from any field; Escape is Cancel.
   Three rows of the drawing are not on the page: *Over the network* comes
   with L5, when Telnet asks; *Require the password after sleep* when there
-  is sleep; *Show notifications on the lock* when the lock shows any.
+  is sleep. *Show notifications on the lock* is built (0.12.448,
+  `testing.md` 18.1348): the lock asks `/Notifications` once a second for what
+  came after it locked, and shows the number under the date.
 - **L5. `telnetd` asks.** `needs login`, `Password:` with `WILL ECHO`, the
   per-address waits, and the boot word's exception. `kosmos_telnet.py`
   gains the Keychain and `KOSMOS_PASSWORD`. `run_telnetd.py` gains a run

@@ -67,6 +67,13 @@ def buttons_of(text):
     return out
 
 
+NAME = """
+local machinename = use("/Kosmos/Libraries/machinename.lua")
+local _, why = machinename.set("a-name-longer-than-that")
+print(("NAME %s refused %s"):format(machinename.get(), why))
+"""
+
+
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
@@ -173,6 +180,14 @@ def main():
         counted = [(k, v) for k, v in rows.items() if re.match(r"\d+ devices?$", k)]
         check(counted and int(counted[0][0].split()[0]) > 3,
               "the devices were not counted: %r" % counted)
+
+        # The machine's name, typed on the System page by an automation,
+        # which finds the field by its row's words; then a name too long.
+        session.put(NAME.encode(), "/Temporary/name.lua")
+        said_ = session.run('automate type preferences Name studio-2').decode(errors="replace")
+        said_ += session.run("/Temporary/name.lua").decode(errors="replace")
+        check("NAME STUDIO-2 refused At most 15 characters" in said_,
+              "the machine's name was not kept: " + said_)
 
         # 9. Display Settings... turns the window to the Displays page.
         wx, wy = int(win.group(1)), int(win.group(2))
