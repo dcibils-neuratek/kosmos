@@ -53078,3 +53078,8 @@ have put a dark box behind any icon with a clear ground. `gc:lent` takes
 `alpha` now, and an icon that has a shape of its own is not rounded again.
 The suite counts the icon's pixels, so square corners fail it; Tracker was
 looked at with a square icon, a round one and a favorite with none.
+
+**The gate's own speed check failed under the gate.** `host-gate` holds every
+application's closure to a second, by the clock, and at the end of a full
+gate with every core busy it took longer. It counts the processor's time now:
+0.26 s for 67 applications.

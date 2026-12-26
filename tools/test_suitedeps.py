@@ -109,14 +109,15 @@ def check_why():
 
 
 def check_every_app_fast():
-    """Every application's closure, from a cold cache, in under a second."""
+    """Every application's closure, from a cold cache, in under a second of processor.
+    The processor's time, since a gate has every core busy with other suites."""
     sd._cache.clear()
     names = sorted({n[:-4] if n.endswith(".lua") else n
                     for n in os.listdir(os.path.join(sd.ROOT, "user/bin/apps"))})
-    start = time.perf_counter()
+    start = time.process_time()
     for n in names:
         sd.suite_files(["app:" + n])
-    took = time.perf_counter() - start
+    took = time.process_time() - start
     print("# %d applications in %.3f s" % (len(names), took))
     return took < 1.0
 
