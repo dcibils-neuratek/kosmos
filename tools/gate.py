@@ -1167,7 +1167,7 @@ SUITES = [
     # Telnet, its sound counted in the WAV QEMU's HD Audio card wrote, and
     # asked again after the station hangs up.
     Suite("x86-radio", ["python3", "tools/run_radio.py", X86], x86=True,
-          watch=library("tools/run_radio.py", "user/lib/radio.lua", "user/bin/programs/radio.lua",
+          watch=library("tools/run_radio.py", "user/lib/radio.lua", "user/lib/stations.lua", "user/bin/programs/radio.lua",
                         "user/lib/http.lua", "user/lib/netstream.lua", "user/lib/regions.lua",
                         "user/lib/audio.lua", "user/kits/network", "user/kits/playback",
                         "user/kits/tls", "user/servers/audio.c", "user/drivers",

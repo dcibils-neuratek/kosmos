@@ -238,6 +238,33 @@ int main(void)
         check(run(&h) == HTTPC_FAILED, "a body cut short was taken as whole");
         httpc_free(&h);
 
+        /* A radio station of the older kind, and the line that asks for its
+         * names. */
+        {
+            struct pail pl;
+            struct httpc_sink sink = { &pl, pail_room, pail_put };
+            size_t vlen = 0;
+            const char *v;
+
+            memset(&pl, 0, sizeof pl);
+            pl.cap = sizeof pl.room_for;
+            memset(&f, 0, sizeof(f));
+            f.over = 1;
+            f.piece = piece;
+            snprintf(reply, sizeof reply, "ICY 200 OK\r\nicy-metaint:16\r\n\r\nsound until it closes");
+            f.reply = reply;
+            f.reply_len = strlen(reply);
+            httpc_init(&h, io, "radio.example", 16);
+            h.extra = "Icy-MetaData: 1\r\n";
+            httpc_get_into(&h, "/", 0, sink);
+            r = run_into(&h, &pl);
+            v = httpc_header(&h, "Icy-MetaInt", &vlen);
+            check(r == HTTPC_DONE && h.status == 200 && pl.all_len == 21, "an ICY station was not read");
+            check(v != NULL && vlen == 2 && memcmp(v, "16", 2) == 0, "icy-metaint was not found");
+            check(strstr(f.wrote, "\r\nIcy-MetaData: 1\r\nAccept") != NULL, "the names were not asked for");
+            httpc_free(&h);
+        }
+
         /* 8. Streamed: a 206 from byte 6, into a sink of seven bytes' room
          * that fills, the Range asked for and gzip not. */
         {

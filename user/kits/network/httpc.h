@@ -68,6 +68,7 @@ struct httpc {
     size_t   body_len, body_cap, body_most;
     long long got;                  /* the body's bytes so far, held or streamed */
     struct httpc_sink sink;         /* `put` NULL: held */
+    const char *extra;              /* more header lines for the request, or NULL */
 
     /* Chunks: bytes left in this one, or -1 when a size line is next. */
     long long chunk_left;

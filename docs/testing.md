@@ -52386,3 +52386,29 @@ kept. None of the four has been tried on a real camera's file in Kosmos.
 
 The whole gate: 212 of 213 suites in 1126 s. `x86-flight` failed in it, with no
 line about the ground on the runway, and passed alone in 228 s against 339.
+
+## 18.1309 A station's names, and its playlist files (25 December 2026)
+
+What Music's Radio stands on (`player.md`, P12), in the kits. `icy.c` takes the
+names out of a station's sound inside the Network Kit's download, asked for by
+`names = true`: `test_icy.c` cuts one stream into pieces of nine sizes, and the
+sound comes out whole each time; titles are read as UTF-8, or as Latin-1 when
+they are not, and cut to fit. `stations.lua` reads an `.m3u` and a `.pls` and
+packs the kept list (`test_stations.lua`, 18 checks). `radio.lua` follows a
+playlist file to its first station, and refuses a kind of sound it cannot play
+once, with the reason. It asked such a station again every five seconds before.
+
+`x86-radio` now goes through a redirect to a `.pls` to a station that sends two
+names, one in Latin-1, and hears the tone with no frame refused; a station that
+sends AAC is asked once. **It found that a download's Host line left out the
+port**, so an address a server built from it went to port 80. Its control,
+bytes that are not MP3, fails. `httpc` also takes `ICY 200 OK`, which older
+stations answer.
+
+No real station has been played yet. Apple's address sanitiser hangs as it
+starts on this Mac, so `test_icy.c` uses the undefined-behaviour checks; a run
+with each buffer against an unmapped page found no overrun.
+
+The gate: 243 of 244 suites in 1127 s. `x86-remoteterm` failed before Kosmos
+started, since the port it drew at random was in use on the Mac, and passed
+alone.

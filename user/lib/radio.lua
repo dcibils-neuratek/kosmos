@@ -7,7 +7,8 @@
 --   local radio = use("/Kosmos/Libraries/radio.lua")
 --   local r, why = radio.open("http://example.org/stream.mp3", { name = "Flight" })
 --   r:tick()            -- each frame, or each pass of a loop: never waits
---   r:state()           -- { step, status, got, heard, dry, why }
+--   r:state()           -- { step, status, got, heard, dry, why, title, name,
+--                       --   kind, kbps, type }: what the station says of itself
 --   r:close()
 --
 -- **Nothing here is new machinery**; it is three kits put together, which
@@ -40,12 +41,17 @@ local regions = use("/Kosmos/Libraries/regions.lua")
 local audio = use("/Kosmos/Libraries/audio.lua")
 local playback = use("/Kosmos/Kits/playback")
 
+local stations = use("/Kosmos/Libraries/stations.lua")
+
 local radio = {}
 
 radio.REGION = 64 * 1024        -- four seconds of a 128 kbit/s station
 radio.PIECE = 4096              -- what goes to the player at once
 radio.REDIRECTS = 5
 radio.AGAIN_S = 5               -- seconds before a station that stopped is asked again
+radio.LIST_MOST = 64 * 1024     -- a playlist file's most bytes
+radio.PLAYS = { ["audio/mpeg"] = true, ["audio/mp3"] = true, ["audio/x-mpeg"] = true,
+                ["application/octet-stream"] = true }
 radio.PERIODS = 8               -- the audio ring's depth: about 90 ms
 
 local station = {}
@@ -66,7 +72,7 @@ end
 -- The download begun again at `address`: true, or nil and why.
 function station:connect(address)
   if self.d then self.d:close() self.d = nil end
-  self.fed, self.began = 0, false
+  self.fed, self.began, self.list = 0, false, nil
   local parts, bad = http.split(address)
   if not parts then return nil, bad end
   local where, why, said = netstream.address(parts.host)
@@ -77,6 +83,7 @@ function station:connect(address)
     address = where, port = parts.port, host = parts.host, path = parts.path,
     tls = parts.scheme == "https", from = 0, at = self.region.at, bytes = self.region.size,
     anchors = parts.scheme == "https" and netstream.trusted() or nil,
+    names = true,
   })
   if not d then return nil, ("%s: %s"):format(parts.hostport, tostring(refused)) end
   self.d, self.parts, self.address = d, parts, address
@@ -128,10 +135,41 @@ function station:stopped(why)
   self.again_at = sys.ticks() + radio.AGAIN_S * self.hz
 end
 
+-- An address that cannot be played however often it is asked.
+function station:refuse(why)
+  self:stopped(why)
+  self.step, self.again_at = "refused", nil
+end
+
+-- A station's playlist file read whole and its first station begun. The
+-- file is a few lines, so it is a string.
+function station:read_list(d, step)
+  local ready = d:ready()
+  if ready > 0 then
+    self.list = self.list .. sys.region_read(self.region.cap, 0, ready)
+    d:taken()
+  end
+  if #self.list > radio.LIST_MOST then
+    self:refuse("the station's playlist file is too long")
+  elseif step == "done" then
+    local first = stations.read(self.list)[1]
+    self.redirects = self.redirects + 1
+    if not first or self.redirects > radio.REDIRECTS then
+      self:refuse(first and "too many redirects" or "the playlist file names no station")
+      return self.step
+    end
+    self.listed = first.name
+    local began, why = self:connect(first.address)
+    if not began then self:stopped(why) end
+  end
+  return self.step
+end
+
 --
 -- What can move, moved: the download stepped, its bytes given to the
 -- player as far as it has room, the region emptied once all of it went.
--- Returns the step: "sending", "head", "body", "waiting" or "closed".
+-- Returns the step: "sending", "head", "body", "waiting", "refused" or
+-- "closed".
 --
 function station:tick()
   if self.closed then return "closed" end
@@ -170,7 +208,21 @@ function station:tick()
       return self.step
     end
     self.why = nil
+    local kind = (d:header("content-type") or ""):lower():match("^[^;%s]*")
+    if stations.is_list(kind, self.parts.path) then
+      self.list = ""
+    elseif kind ~= "" and not radio.PLAYS[kind] then
+      self:refuse(("the station sends %s, and only MP3 is played"):format(kind))
+      return self.step
+    else
+      self.says = {
+        name = d:header("icy-name"), kind = d:header("icy-genre"),
+        kbps = tonumber((d:header("icy-br") or ""):match("^%d+")), type = kind,
+      }
+    end
   end
+  if self.list then return self:read_list(d, step) end
+  self.title = d:title() or self.title
   -- The bytes the download put in the region, to the player.
   local ready = d:ready()
   while self.fed < ready do
@@ -198,6 +250,10 @@ function station:state()
   return {
     step = self.step, status = self.status, got = self.got + (self.d and self.d:ready() or 0),
     address = self.address, connects = self.connects, why = self.why or (h.why ~= "" and h.why or nil),
+    title = self.title ~= "" and self.title or nil,
+    name = self.says and self.says.name or self.listed,
+    kind = self.says and self.says.kind, kbps = self.says and self.says.kbps,
+    type = self.says and self.says.type,
     frames = h.frames_out, dry = h.dry, refused = h.refused, audio_band = h.audio_band,
   }
 end

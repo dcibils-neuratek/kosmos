@@ -72,8 +72,8 @@ static int request(struct httpc *h, const char *path, long long from, int stream
                   * ask an application to say (`docs/maps.md` M6e). */
                  "GET %s HTTP/1.1\r\nHost: %s\r\n"
                  "User-Agent: Kosmos/1 (+https://github.com/dcibils-neuratek/kosmos)\r\n"
-                 "%sAccept-Encoding: %s\r\nConnection: keep-alive\r\n\r\n",
-                 path, h->host, range, streamed ? "identity" : "gzip");
+                 "%s%sAccept-Encoding: %s\r\nConnection: keep-alive\r\n\r\n",
+                 path, h->host, range, h->extra ? h->extra : "", streamed ? "identity" : "gzip");
 
     if (n < 0 || (size_t)n >= sizeof(h->request)) {
         h->state = HTTPC_FAILED;
@@ -217,11 +217,14 @@ static int parse_head(struct httpc *h)
     const char *v;
     size_t len;
 
-    if (h->head_len < 12 || memcmp(h->head, "HTTP/1.", 7) != 0) {
+    /* An older radio server answers "ICY 200 OK" and is HTTP otherwise. */
+    if (h->head_len >= 12 && memcmp(h->head, "ICY ", 4) == 0) {
+        h->status = atoi(h->head + 4);
+    } else if (h->head_len >= 12 && memcmp(h->head, "HTTP/1.", 7) == 0) {
+        h->status = atoi(h->head + 9);
+    } else {
         return fail(h, "the reply is not HTTP");
     }
-
-    h->status = atoi(h->head + 9);
 
     if ((v = httpc_header(h, "content-length", &len)) != NULL) {
         h->length = strtoll(v, NULL, 10);

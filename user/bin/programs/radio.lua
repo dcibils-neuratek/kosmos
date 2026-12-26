@@ -30,11 +30,21 @@ local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
 local tick_hz = (fs.read("/Devices/kernel") or {}).tick_hz or 250
 local began = sys.ticks()
 local said = began
+local titled
 print("radio: tuned to " .. address)
 
 while true do
   r:tick()
   local now = sys.ticks()
+  local playing = r:state()
+  if playing.title ~= titled then
+    titled = playing.title
+    print(("radio: %s plays %s"):format(playing.name or address, titled or "nothing it names"))
+  end
+  if playing.step == "refused" then
+    print("radio: refused, " .. tostring(playing.why))
+    break
+  end
   if now - said >= hz then
     said = now
     local s = r:state()

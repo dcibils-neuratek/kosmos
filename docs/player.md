@@ -636,7 +636,10 @@ repository. **Every check has a control that must fail.**
     MD5 and the seconds decoded ahead are left out, since they do not say
     what a person hears; advice is given when one thing changed the sound.
   - Internet radio and Info drawn on 24 December 2026 (`player.html` 11 to
-    14), for Diego to agree. Not built.
+    14), and agreed on 25 December. **What radio stands on is built in
+    0.12.410** (`testing.md` 18.1309): the names, `.m3u` and `.pls`, the
+    refusal of AAC, and the kept list's form in `stations.lua`. The window's
+    Radio page and Info are next.
     - Radio stands on `radio.lua`, which plays MP3 over HTTP and HTTPS and
       begins again by itself. New in it: the station's name and the names
       of what it plays, which come inside the sound every few kilobytes and
@@ -647,11 +650,9 @@ repository. **Every check has a control that must fail.**
     - Stations are kept beside the library in `/Home`.
     - Info stands on the Library kit. New in it: a song's own values over
       the file's, and taking them away again (decision 4).
-    - **Questions**: whether the list starts empty (recommended: the
-      addresses of real stations change, and a dead one is a poor start),
-      and whether finding stations by name in an online directory comes
-      later (recommended: later, and only when asked for, since each search
-      tells that service what was typed).
+    - **Decided**: the list starts empty, and finding stations by name in
+      an online directory comes later, since each search tells that service
+      what was typed.
 
 Each step's suites pass before the next. **The whole gate runs after P3 and
 P6**, since the Playback Kit and the audio server are shared by every

@@ -13,6 +13,8 @@
  *   d:taken()       the region emptied: written out, and room again
  *   d:status()      the reply's status; d:length() its Content-Length or -1
  *   d:got()         body bytes so far; d:header(name) a header's value
+ *   d:title()       the name a radio station sent last and how many it sent,
+ *                   when `names = true` was asked for; nil before the first
  *   d:trusted()     over TLS: true, or false and why
  *   d:wait(ticks)   block until the connection has something, or ticks pass
  *   d:close()
@@ -39,6 +41,7 @@
 #include "kosmos.h"
 #include "netclient.h"
 #include "httpc.h"
+#include "icy.h"
 #include "kits/tls/tls_core.h"
 
 #include "lua.h"
@@ -52,6 +55,7 @@ struct dl_parts {
     struct net_conn conn;
     struct tls_conn secure;
     struct httpc    http;
+    struct icy      names;
 };
 
 struct dl {
@@ -59,6 +63,7 @@ struct dl {
     long     region;            /* the parts' pages */
     unsigned long pages;
     bool     tls, open, closed;
+    bool     names_wanted, names_begun;
 
     uint8_t *at;                /* the caller's region */
     size_t   bytes, filled;
@@ -72,13 +77,33 @@ static size_t sink_room(void *user)
     return d->bytes - d->filled;
 }
 
+/* Reads how much sound comes between two names, which the reply's head says. */
+static void names_begin(struct dl *d)
+{
+    size_t len = 0, every = 0;
+    const char *v = httpc_header(&d->p->http, "icy-metaint", &len);
+
+    for (size_t i = 0; v != NULL && i < len && v[i] >= '0' && v[i] <= '9' && every < 1u << 24; i++) {
+        every = every * 10 + (size_t)(v[i] - '0');
+    }
+
+    icy_begin(&d->p->names, every);
+    d->names_begun = true;
+}
+
 static int sink_put(void *user, const uint8_t *b, size_t n)
 {
     struct dl *d = user;
 
     if (n > d->bytes - d->filled) return 0;
 
-    memcpy(d->at + d->filled, b, n);
+    if (d->names_wanted) {
+        if (!d->names_begun) names_begin(d);
+        n = icy_take(&d->p->names, b, n, d->at + d->filled);
+    } else {
+        memcpy(d->at + d->filled, b, n);
+    }
+
     d->filled += n;
     return 1;
 }
@@ -203,6 +228,10 @@ int kosmos_net_download(lua_State *L)
     insecure = lua_toboolean(L, -1);
     lua_pop(L, 1);
 
+    lua_getfield(L, 2, "names");
+    bool names = lua_toboolean(L, -1);
+    lua_pop(L, 1);
+
     port = int_field(L, 2, "port", tls ? 443 : 80);
     from = int_field(L, 2, "from", 0);
     at = int_field(L, 2, "at", 0);
@@ -241,6 +270,7 @@ int kosmos_net_download(lua_State *L)
     d->at = (uint8_t *)(uintptr_t)at;
     d->bytes = (size_t)bytes;
     d->tls = tls;
+    d->names_wanted = names;
 
     net_client_start(cap);
 
@@ -274,7 +304,14 @@ int kosmos_net_download(lua_State *L)
     }
 
     /* A redirect's or a refusal's words, held: a page at most. */
-    httpc_init(&d->p->http, io, host, 4096);
+    char named[sizeof(d->p->http.host)];
+
+    /* A port other than the scheme's own is part of the Host line. */
+    if (port == (tls ? 443 : 80)) snprintf(named, sizeof(named), "%s", host);
+    else snprintf(named, sizeof(named), "%s:%d", host, (int)port);
+
+    httpc_init(&d->p->http, io, named, 4096);
+    d->p->http.extra = names ? "Icy-MetaData: 1\r\n" : NULL;
     sink = (struct httpc_sink){ d, sink_room, sink_put };
 
     if (httpc_get_into(&d->p->http, path, (long long)from, sink) != 0) {
@@ -369,6 +406,20 @@ static int l_body(lua_State *L)
     return 1;
 }
 
+static int l_title(lua_State *L)
+{
+    struct dl *d = check_dl(L);
+
+    if (d->p->names.titles == 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+
+    lua_pushstring(L, d->p->names.title);
+    lua_pushinteger(L, (lua_Integer)d->p->names.titles);
+    return 2;
+}
+
 static int l_trusted(lua_State *L)
 {
     struct dl *d = check_dl(L);
@@ -425,6 +476,7 @@ void kosmos_net_download_methods(lua_State *L)
         { "got",     l_got },
         { "header",  l_header },
         { "body",    l_body },
+        { "title",   l_title },
         { "trusted", l_trusted },
         { "wait",    l_wait },
         { "close",   l_close },

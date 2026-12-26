@@ -14,6 +14,9 @@ whose output QEMU writes to a WAV here. Checked:
   with no frame refused;
 - **the sound card heard the tone**: its loudest sample, and seconds of it,
   counted in the WAV, which no number the guest prints can flatter;
+- the redirect leads to a .pls, whose station is played; its sound carries
+  names every 8000 bytes, which are printed and are not heard as sound;
+- a station that sends AAC is refused, with the reason, and not asked again;
 - a station that stops is asked again: the server closes the first
   connection after a while, and the program says it connected again.
 
@@ -47,6 +50,8 @@ WORK = scratch.directory("radio")
 FFMPEG = "/opt/homebrew/bin/ffmpeg" if os.path.exists("/opt/homebrew/bin/ffmpeg") else "ffmpeg"
 WAV_HEADER = 44
 SECONDS = 10
+NAMES_EVERY = 8000
+TITLES = [b"First Light - Ana", b"Caf\xe9 - Leo"]        # the second in Latin-1
 FIRST_CONNECTION_BYTES = 96 * 1024      # then the server hangs up, once
 
 
@@ -64,8 +69,23 @@ def station_bytes():
     return data
 
 
+def with_names(piece, sent):
+    """`piece` of the station's sound, `sent` bytes in, with the names that
+    fall inside it."""
+    out = b""
+    while piece:
+        left = NAMES_EVERY - sent % NAMES_EVERY
+        out, piece, sent = out + piece[:left], piece[left:], sent + len(piece[:left])
+        if sent % NAMES_EVERY == 0:
+            text = TITLES[min(sent // NAMES_EVERY // 8, 1)]
+            text = b"StreamTitle='%s';" % text if sent // NAMES_EVERY % 4 == 1 else b""
+            blocks = (len(text) + 15) // 16
+            out += bytes([blocks]) + text.ljust(blocks * 16, b"\0")
+    return out
+
+
 def serve(data):
-    asked = {"tune": 0, "station": 0}
+    asked = {"tune": 0, "station": 0, "aac": 0}
 
     class Station(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.0"
@@ -77,8 +97,22 @@ def serve(data):
             if self.path == "/tune":
                 asked["tune"] += 1
                 self.send_response(302)
-                self.send_header("Location", "/station.mp3")
+                self.send_header("Location", "/station.pls")
                 self.end_headers()
+                return
+            if self.path == "/station.pls":
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/x-scpls")
+                self.end_headers()
+                self.wfile.write(("[playlist]\nFile1=http://%s/station.mp3\nTitle1=Listed\n"
+                                  % self.headers["Host"]).encode())
+                return
+            if self.path == "/aac":
+                asked["aac"] += 1
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/aacp")
+                self.end_headers()
+                self.wfile.write(bytes(4096))
                 return
             if self.path != "/station.mp3":
                 self.send_error(404)
@@ -88,6 +122,9 @@ def serve(data):
             self.send_response(200)
             self.send_header("Content-Type", "audio/mpeg")
             self.send_header("icy-name", "Kosmos test station")
+            names = self.headers.get("Icy-MetaData") == "1"
+            if names:
+                self.send_header("icy-metaint", str(NAMES_EVERY))
             self.end_headers()
             sent, began = 0, time.monotonic()
             try:
@@ -98,8 +135,9 @@ def serve(data):
                         due = began + (sent - 64 * 1024) / 16000.0
                         if due > time.monotonic():
                             time.sleep(due - time.monotonic())
-                        self.wfile.write(data[i:i + 4096])
-                        sent += 4096
+                        piece = data[i:i + 4096]
+                        self.wfile.write(with_names(piece, sent) if names else piece)
+                        sent += len(piece)
                         if first and sent >= FIRST_CONNECTION_BYTES:
                             return                       # hung up: asked again
             except (BrokenPipeError, ConnectionResetError):
@@ -144,6 +182,7 @@ def main():
         session = SV.connect(telnet)
         said = session.run("radio http://10.0.2.2:%d/tune %d" % (port, SECONDS)).decode(
             errors="replace")
+        refused = session.run("radio http://10.0.2.2:%d/aac 8" % port).decode(errors="replace")
     except R.Failure as e:
         print("FAIL: %s" % e)
         return 1
@@ -177,6 +216,14 @@ def main():
         if asked["station"] < 2 or int(last[6]) < 3:
             fails.append("the station that hung up was not asked again: asked %d, connects %s"
                          % (asked["station"], last[6]))
+    named = re.findall(r"^radio: Kosmos test station plays (.+?)\s*$", said, re.M)
+    print("radio: names %r; AAC: %r, asked %d times"
+          % (named, re.findall(r"radio: refused.*", refused), asked["aac"]))
+    if named[:2] != ["First Light - Ana", "Caf\u00e9 - Leo"]:
+        fails.append("the names inside the sound were not read: %r" % named)
+    if "refused, the station sends audio/aacp" not in refused or asked["aac"] != 1:
+        fails.append("AAC was not refused once with its reason: %r, asked %d"
+                     % (refused[-200:], asked["aac"]))
     if loudest < 1000 or seconds < 3:
         fails.append("the sound card heard no station: %.1f s, loudest %d" % (seconds, loudest))
 
