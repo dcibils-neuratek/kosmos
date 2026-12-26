@@ -869,6 +869,23 @@ written for this alone. **Decided on 26 December 2026**: Skia's writer,
 inside the WebKit image (Diego: "You may use skia pdf yes"). The PDF Kit
 stays the door for every PDF Kosmos's own code writes.
 
+Built in 0.12.436. `v:print(path, how)` sends the page's process one message
+(`DrawPagesKosmos`, patch 0049), which lays the page out, paints each sheet
+into the PDF and answers with the file. The sheet's preview is that PDF, in
+`/Temporary` while the sheet is open, drawn by the PDF Kit. Saving asks for
+the page again, for only the sheets chosen. A page that calls
+`window.print()` opens the same sheet. A sheet's margin is half an inch, and
+the title, address, date and page number are in it. **Whole fonts go into
+the PDF**, since HarfBuzz's subsetter is not built here, so a file is larger
+than the same page printed elsewhere.
+
+**The PDF Kit learnt to draw what a page paints** for the preview, and the
+PDF Viewer and Quick Look have it too: filled shapes, lines, text in its own
+colour, rectangular clips, and pictures that are plain 8-bit samples with a
+soft mask or without. It drew text in one colour and JPEGs until then. Left
+out: gradients and patterns, forms, and clips that are not rectangles, which
+clip to their box.
+
 ## Decided by Diego, 11 November 2026
 
 1. **The design agreed**: "yes go ahead".

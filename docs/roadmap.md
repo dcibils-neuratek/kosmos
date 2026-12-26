@@ -583,7 +583,7 @@ lists what each mockup shows that its application lacks; Diego chose
 Release 1's applications first, Chat first, and the rest after the
 release.
 
-**A firewall - DESIGNED 26 December 2026, waiting for Diego's answers.**
+**A firewall - DESIGNED 26 December 2026, the five questions answered "yes to all"; F1 to F3 in Release 1, F4 and F5 after; the windows agreed as drawn ("Firewall Mockup is perfect"). F1 follows Print in JetSki.**
 Diego: "We need to design and add a firewall service and preferences app to
 Kosmos to protect it from outside attacks and control over input and output
 network connections". `firewall.md` (F1 to F5), `firewall.html`.

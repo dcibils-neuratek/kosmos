@@ -687,11 +687,97 @@ end
 
 -- **A picture in a page** (`docs/pdfview.md` step 1): an image XObject,
 -- drawn into the rectangle the unit square maps to - the page's matrix at
--- its `Do`. JPEG (`DCTDecode`) only, so far: decoded by `gfx.jpeg` from a
--- region the stream is read into, never a Lua string, since a photo is
--- megabytes and a heap is not; and scaled into place in C. Another filter
--- is left blank, as every picture was before. True when drawn.
+-- its `Do`. A JPEG (`DCTDecode`), or 8-bit grey or red, green and blue
+-- samples, plain or deflated, with a soft mask or without. Read into
+-- regions and scaled in C, never a Lua string. Anything else is left
+-- blank. True when drawn.
 --
+
+-- An image's samples, inflated, in a region of `want` bytes; nil otherwise.
+local function samples_of(doc, ref, want)
+  local offset, length, filter = doc:stream_range(ref)
+
+  if not offset or length <= 0 or #filter > 1 or (filter[1] and filter[1] ~= "FlateDecode") then return nil end
+
+  local raw = regions.make(length)
+
+  if not raw then return nil end
+
+  local done = doc.source.read_into(raw.cap, offset, length) or 0
+
+  if not filter[1] then
+    if done >= want then return raw end
+    regions.free(raw)
+    return nil
+  end
+
+  local out = regions.make(want)
+  local ok, size = false, 0
+
+  if out then ok, size = pcall(compress.inflate_into, raw.at, done, out.at, want) end
+  regions.free(raw)
+
+  if ok and size == want then return out end
+  regions.free(out)
+  return nil
+end
+
+-- How many samples a pixel of this colour space has, when it is one whose
+-- samples are grey or red, green and blue as they are.
+local function channels_of(doc, space)
+  space = doc:resolve(space)
+
+  if space == "DeviceGray" then return 1 end
+  if space == "DeviceRGB" then return 3 end
+
+  if type(space) == "table" then
+    local kind = doc:resolve(space[1])
+
+    if kind == "CalGray" then return 1 end
+    if kind == "CalRGB" then return 3 end
+    if kind == "ICCBased" then
+      local profile = doc:resolve(space[2])
+      local n = profile and profile.dict and doc:resolve(profile.dict.N)
+
+      if n == 1 or n == 3 then return n end
+    end
+  end
+  return nil
+end
+
+-- A picture that is samples, as a surface; nil for one this cannot read.
+local function sampled(doc, ref, dict)
+  local w, h = doc:resolve(dict.Width), doc:resolve(dict.Height)
+  local channels = channels_of(doc, dict.ColorSpace)
+
+  if type(w) ~= "number" or type(h) ~= "number" or w < 1 or h < 1 or not channels
+     or doc:resolve(dict.BitsPerComponent) ~= 8 or doc:resolve(dict.DecodeParms) then
+    return nil
+  end
+
+  w, h = math.floor(w), math.floor(h)
+
+  local r = samples_of(doc, ref, w * h * channels)
+
+  if not r then return nil end
+
+  local mask
+  local soft = doc:resolve(dict.SMask)
+
+  if type(soft) == "table" and soft.dict and doc:resolve(soft.dict.Width) == w
+     and doc:resolve(soft.dict.Height) == h and doc:resolve(soft.dict.BitsPerComponent) == 8 then
+    mask = samples_of(doc, dict.SMask, w * h)
+  end
+
+  local ok, image = pcall(gfx.surface, { w = w, h = h })
+
+  if ok and image then
+    image:samples(r.at, w * h * channels, channels, mask and mask.at, mask and w * h)
+  end
+  regions.free(r, mask)
+  return ok and image or nil
+end
+
 function pdfpage.picture(doc, ref, at, surface, scale, height)
   local xo = doc:resolve(ref)
 
@@ -700,18 +786,25 @@ function pdfpage.picture(doc, ref, at, surface, scale, height)
 
   local offset, length, filter = doc:stream_range(ref)
 
-  if not offset or filter[1] ~= "DCTDecode" or length <= 0 then return false end
+  if not offset or length <= 0 then return false end
 
-  local r = regions.make(length)
+  local image
 
-  if not r then return false end
+  if filter[1] == "DCTDecode" then
+    local r = regions.make(length)
 
-  local done = doc.source.read_into(r.cap, offset, length) or 0
-  local ok, image = pcall(gfx.jpeg, r.at, done)
+    if not r then return false end
 
-  regions.free(r)
+    local done = doc.source.read_into(r.cap, offset, length) or 0
+    local ok, decoded_image = pcall(gfx.jpeg, r.at, done)
 
-  if not ok or not image then return false end
+    regions.free(r)
+    image = ok and decoded_image
+  else
+    image = sampled(doc, ref, xo.dict)
+  end
+
+  if not image then return false end
 
   local iw, ih = image:size()
   local x0, x1 = math.min(at.e, at.e + at.a), math.max(at.e, at.e + at.a)
@@ -722,11 +815,59 @@ function pdfpage.picture(doc, ref, at, surface, scale, height)
   local dh = math.floor((y1 - y0) * scale + 0.5)
 
   if dw > 0 and dh > 0 then
-    surface:stretch(image, 0, 0, iw, ih, dx, dy, dw, dh, 255, true)
+    local c = at.clip
+
+    if c then
+      local cx, cy = math.floor(c[1] * scale + 0.5), math.floor((height - c[4]) * scale + 0.5)
+      local cw = math.floor(c[3] * scale + 0.5) - cx
+      local ch = math.floor((height - c[2]) * scale + 0.5) - cy
+
+      if cw > 0 and ch > 0 then
+        surface:stretch(image, 0, 0, iw, ih, dx, dy, dw, dh, 255, true, cx, cy, cw, ch)
+      end
+    else
+      surface:stretch(image, 0, 0, iw, ih, dx, dy, dw, dh, 255, true)
+    end
   end
 
   image:free()
   return dw > 0 and dh > 0
+end
+
+-- A shape of the page painted: `it.rings` filled, or drawn as lines of
+-- `it.width`, inside its clip.
+local function paint_shape(it, surface, scale, height)
+  local ox, oy, onto = 0, 0, surface
+  local c = it.clip
+
+  if c then
+    local x0, y0 = math.floor(c[1] * scale + 0.5), math.floor((height - c[4]) * scale + 0.5)
+    local x1, y1 = math.floor(c[3] * scale + 0.5), math.floor((height - c[2]) * scale + 0.5)
+
+    x0, y0 = math.max(0, x0), math.max(0, y0)
+    if x1 <= x0 or y1 <= y0 then return end
+    onto = surface:view(x0, y0, x1 - x0, y1 - y0)
+    if not onto then return end
+    ox, oy = x0, y0
+  end
+
+  local rings = {}
+
+  for _, ring in ipairs(it.rings) do
+    local out = {}
+
+    for i = 1, #ring, 2 do
+      out[i] = ring[i] * scale - ox
+      out[i + 1] = (height - ring[i + 1]) * scale - oy
+    end
+    rings[#rings + 1] = out
+  end
+
+  if it.width then
+    for _, ring in ipairs(rings) do onto:polyline(ring, math.max(1, it.width * scale), it.colour) end
+  elseif #rings > 0 then
+    onto:polygon(rings, it.colour)
+  end
 end
 
 function pdfpage.render(doc, page, surface, scale, colour)
@@ -772,19 +913,42 @@ function pdfpage.render(doc, page, surface, scale, colour)
   -- One bucket per face and size actually used on this page.
   local buckets, order = {}, {}
 
-  local pictures = {}
+  -- What is painted under the text, in the page's order.
+  local under = {}
+  local states = doc:resolve(resources.ExtGState) or {}
+  local spaces = doc:resolve(resources.ColorSpace) or {}
 
-  pdfpage.walk(at, size, fonts, function (x, y, px, font, bytes)
+  local sink = {}
+
+  function sink.shape(it) under[#under + 1] = it end
+  function sink.picture(it) under[#under + 1] = it end
+
+  -- How opaque a graphics state makes a fill, or nil when it says nothing.
+  function sink.alpha(name)
+    local state = doc:resolve(states[name])
+    local ca = state and doc:resolve(state.ca)
+
+    return type(ca) == "number" and ca or nil
+  end
+
+  -- True for a space whose one number is how much of an ink, 1 the most.
+  function sink.ink(name)
+    local space = doc:resolve(spaces[name])
+
+    return type(space) == "table" and doc:resolve(space[1]) == "Separation"
+  end
+
+  pdfpage.walk(at, size, fonts, function (x, y, px, font, bytes, tone)
     local at_px = math.floor(px * scale + 0.5)
 
     if at_px < 4 then at_px = 4 end
     if at_px > 200 then at_px = 200 end
 
-    local key = tostring(font) .. ":" .. at_px
+    local key = tostring(font) .. ":" .. at_px .. ":" .. (tone or colour)
     local bucket = buckets[key]
 
     if not bucket then
-      bucket = { font = font, px = at_px, runs = {} }
+      bucket = { font = font, px = at_px, runs = {}, colour = tone or colour }
       buckets[key] = bucket
       order[#order + 1] = bucket
     end
@@ -805,16 +969,16 @@ function pdfpage.render(doc, page, surface, scale, colour)
 
       pen = pen + (pdfpage.width(font, code) / 1000) * px
     end
-  end, function (name, a, _, _, d, e, f)
-    pictures[#pictures + 1] = { name = name, a = a, d = d, e = e, f = f }
-  end)
+  end, sink)
 
-  -- The pictures first: a page's text is drawn over them.
+  -- Shapes and pictures first: a page's text is drawn over them.
   local xobjects = doc:resolve(resources.XObject) or {}
   local shown = 0
 
-  for _, pic in ipairs(pictures) do
-    if pdfpage.picture(doc, xobjects[pic.name], pic, surface, scale, height) then
+  for _, it in ipairs(under) do
+    if it.rings then
+      paint_shape(it, surface, scale, height)
+    elseif pdfpage.picture(doc, xobjects[it.name], it, surface, scale, height) then
       shown = shown + 1
     end
   end
@@ -827,7 +991,7 @@ function pdfpage.render(doc, page, surface, scale, colour)
     local handle = pdfpage.rasteriser(doc, bucket.font, bucket.px)
 
     if handle then
-      drawn = drawn + (handle:draw(surface, colour, bucket.runs) or 0)
+      drawn = drawn + (handle:draw(surface, bucket.colour, bucket.runs) or 0)
       faces = faces + 1
     else
       missing = missing + 1
@@ -921,7 +1085,14 @@ end
 -- plus one per line part, was the 2 MB heap gone before the page finished.
 -- A callback costs nothing and the caller keeps only what it actually
 -- wants, which for reading is one string per line.
-function pdfpage.walk(at, length, fonts, emit, picture)
+-- `sink`, when given, hears what is painted besides text: `shape{ rings,
+-- colour, width, clip }` with points in the page's own, `width` for lines,
+-- and `picture{ name, a, d, e, f, clip }`. A clip is a rectangle
+-- `{ x0, y0, x1, y1 }`: the box of the path that made it. Colours are the
+-- surface's, and a fill that is partly clear is mixed with white paper.
+-- Gradients, patterns and forms are left out.
+--
+function pdfpage.walk(at, length, fonts, emit, sink)
   local NUMBER      = pdfkit.NUMBER
   local NAME        = pdfkit.NAME
   local STRING      = pdfkit.STRING
@@ -948,6 +1119,150 @@ function pdfpage.walk(at, length, fonts, emit, picture)
     return type(v) == "number" and v or 0
   end
 
+  -- The colours in force, `nil` until the page sets one and `false` for a
+  -- pattern; the line's width, the clip, and how opaque a fill is.
+  local state = { width = 1, alpha = 1 }
+  local rings, ring, px, py, clipping = {}, nil, 0, 0, false
+
+  -- Red, green and blue from 0 to 1 as a surface's colour.
+  local function tone_of(r, g, b)
+    local a = state.alpha
+
+    local function part(v)
+      v = math.max(0, math.min(1, v))
+      return math.floor((v * a + 1 - a) * 255 + 0.5)
+    end
+    return 0xff000000 | part(r) << 16 | part(g) << 8 | part(b)
+  end
+
+  -- What was set last with the numbers on the stack: grey, red green and
+  -- blue, or the four inks.
+  local function parts_of(ink)
+    local n = #stack
+
+    if type(stack[n]) ~= "number" then return false end
+    if n == 1 then
+      local v = ink and 1 - stack[1] or stack[1]
+      return { v, v, v }
+    elseif n == 3 then return { number(-2), number(-1), number(0) }
+    elseif n == 4 then
+      local k = 1 - number(0)
+      return { (1 - number(-3)) * k, (1 - number(-2)) * k, (1 - number(-1)) * k }
+    end
+    return false
+  end
+
+  local function painted(parts)
+    return parts and tone_of(parts[1], parts[2], parts[3])
+  end
+
+  local function point(x, y)
+    px, py = x, y
+    if ring then
+      ring[#ring + 1] = ctm.a * x + ctm.c * y + ctm.e
+      ring[#ring + 1] = ctm.b * x + ctm.d * y + ctm.f
+    end
+  end
+
+  local function start(x, y)
+    ring = {}
+    rings[#rings + 1] = ring
+    point(x, y)
+  end
+
+  local function curve(x1, y1, x2, y2, x3, y3)
+    local x0, y0 = px, py
+
+    for i = 1, 12 do
+      local t = i / 12
+      local u = 1 - t
+      local a, b, c, d = u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t
+
+      point(a * x0 + b * x1 + c * x2 + d * x3, a * y0 + b * y1 + c * y2 + d * y3)
+    end
+  end
+
+  local function close()
+    if ring and #ring >= 2 then
+      ring[#ring + 1], ring[#ring + 2] = ring[1], ring[2]
+      ring = nil
+    end
+  end
+
+  -- The path painted, made the clip when `W` asked, and forgotten.
+  local function finish(fill, stroke)
+    if fill and #rings > 0 and state.fill ~= false and state.alpha > 0 then
+      sink.shape{ rings = rings, colour = painted(state.fill) or 0xff000000, clip = state.clip }
+    end
+    if stroke and #rings > 0 and state.stroke ~= false then
+      local wide = state.width * math.sqrt(math.abs(ctm.a * ctm.d - ctm.b * ctm.c))
+
+      sink.shape{ rings = rings, colour = painted(state.stroke) or 0xff000000, width = wide,
+                  clip = state.clip }
+    end
+
+    if clipping then
+      local c = { math.huge, math.huge, -math.huge, -math.huge }
+
+      for _, r in ipairs(rings) do
+        for i = 1, #r, 2 do
+          c[1], c[2] = math.min(c[1], r[i]), math.min(c[2], r[i + 1])
+          c[3], c[4] = math.max(c[3], r[i]), math.max(c[4], r[i + 1])
+        end
+      end
+
+      local was = state.clip
+
+      if was then
+        c[1], c[2] = math.max(c[1], was[1]), math.max(c[2], was[2])
+        c[3], c[4] = math.min(c[3], was[3]), math.min(c[4], was[4])
+      end
+      -- Nothing left inside is a clip of no size.
+      if c[3] <= c[1] or c[4] <= c[2] then c = { 0, 0, 0, 0 } end
+      state.clip, clipping = c, false
+    end
+    rings, ring = {}, nil
+  end
+
+  -- Path and colour operators, by name.
+  local paint = {
+    m = function() start(number(-1), number(0)) end,
+    l = function() point(number(-1), number(0)) end,
+    c = function() curve(number(-5), number(-4), number(-3), number(-2), number(-1), number(0)) end,
+    v = function() curve(px, py, number(-3), number(-2), number(-1), number(0)) end,
+    y = function() curve(number(-3), number(-2), number(-1), number(0), number(-1), number(0)) end,
+    h = close,
+    re = function()
+      local x, y, w, h = number(-3), number(-2), number(-1), number(0)
+
+      start(x, y)
+      point(x + w, y)
+      point(x + w, y + h)
+      point(x, y + h)
+      close()
+    end,
+    f = function() finish(true, false) end,
+    S = function() finish(false, true) end,
+    s = function() close() finish(false, true) end,
+    B = function() finish(true, true) end,
+    b = function() close() finish(true, true) end,
+    n = function() finish(false, false) end,
+    W = function() clipping = true end,
+    w = function() state.width = number(0) end,
+    g = function() state.fill = parts_of() end,
+    G = function() state.stroke = parts_of() end,
+    cs = function() state.fill, state.ink = nil, sink.ink(stack[#stack]) end,
+    CS = function() state.stroke, state.stroke_ink = nil, sink.ink(stack[#stack]) end,
+    sc = function() state.fill = parts_of(state.ink) end,
+    SC = function() state.stroke = parts_of(state.stroke_ink) end,
+    gs = function() state.alpha = sink.alpha(stack[#stack]) or state.alpha end,
+  }
+
+  paint.F, paint["f*"] = paint.f, paint.f
+  paint["B*"], paint["b*"], paint["W*"] = paint.B, paint.b, paint.W
+  paint.rg, paint.k, paint.scn = paint.g, paint.g, paint.sc
+  paint.RG, paint.K, paint.SCN = paint.G, paint.G, paint.SC
+
   -- Where the next glyph lands, and how far the pen then moves.
   local function show(text)
     if not font or #text == 0 then return end
@@ -959,7 +1274,7 @@ function pdfpage.walk(at, length, fonts, emit, picture)
     multiply_into(text_m, step_m, trm)
 
     emit(trm.e, trm.f,
-         math.sqrt(trm.a * trm.a + trm.b * trm.b), font, text)
+         math.sqrt(trm.a * trm.a + trm.b * trm.b), font, text, painted(state.fill) or nil)
 
     -- The pen advances in text space, before the matrices are applied.
     -- Codes are decoded as they are stepped over rather than collected: a
@@ -1032,19 +1347,28 @@ function pdfpage.walk(at, length, fonts, emit, picture)
         -- `q` has to copy, now that `ctm` is written in place. There are a
         -- handful of these on a page against a matrix product per glyph, so
         -- this is the allocation worth keeping.
-        elseif op == "q"  then stored[#stored + 1] = copy_into(ctm, {})
+        elseif op == "q"  then
+          local kept = copy_into(ctm, {})
+
+          kept.state = {}
+          for k, v in pairs(state) do kept.state[k] = v end
+          stored[#stored + 1] = kept
         elseif op == "Q"  then
           if #stored > 0 then
             copy_into(stored[#stored], ctm)
+            state = stored[#stored].state
             stored[#stored] = nil
           end
 
         -- A picture (or a form) by name, in the unit square the current
         -- matrix maps: where it lands is the matrix's, so it goes out as one.
         elseif op == "Do" then
-          if picture and type(stack[#stack]) == "string" then
-            picture(stack[#stack], ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f)
+          if sink and type(stack[#stack]) == "string" then
+            sink.picture{ name = stack[#stack], a = ctm.a, d = ctm.d, e = ctm.e, f = ctm.f,
+                          clip = state.clip }
           end
+
+        elseif sink and paint[op] then paint[op]()
 
         elseif op == "BT" then
           copy_into(IDENTITY, tm)

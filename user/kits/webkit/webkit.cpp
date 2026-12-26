@@ -182,6 +182,9 @@ struct View {
     String savePath;                // Save page as: where it is going
     long long saved = 0;            // its bytes written, once it is done
     String saveWhy;                 // or why not
+    String printPath;               // Print: where to
+    String printWhy;                // why it failed
+    unsigned printPages { 0 };      // how many sheets the page takes
     int sourceTo = 0;               // the view its source goes to
     char iconPage[2048] { };        // the page that offered an icon
     String iconPath;                // where its icon is going
@@ -1674,6 +1677,12 @@ void traceSummary(View* view, const char* how)
 WKPageRef createNewPage(WKPageRef, WKPageConfigurationRef, WKNavigationActionRef, WKWindowFeaturesRef, const void*);
 void closePage(WKPageRef, const void*);
 
+// `window.print()`: the caller shows its Print sheet.
+void printAsked(WKPageRef, WKFrameRef, const void* info)
+{
+    told(viewOf(info), WEBKIT_PRINT_ASKED);
+}
+
 // WebKit says what is under the pointer on every move; the view is told
 // only when it changed, so the status line's address costs nothing between.
 void movedOver(WKPageRef, WKHitTestResultRef hit, WKEventModifiers, WKTypeRef, const void* info)
@@ -1804,6 +1813,7 @@ View* makeView(WKPageConfigurationRef configuration, unsigned width, unsigned he
     ui.createNewPage = createNewPage;
     ui.close = closePage;
     ui.mouseDidMoveOverElement = movedOver;
+    ui.printFrame = printAsked;
     WKPageSetFindHandlerKosmos(view->page, foundOnPage, view.get());
     WKPageSetIconHandlerKosmos(view->page, iconOffered, iconLoaded, view.get());
     WKPageSetPageUIClient(view->page, &ui.base);
@@ -2347,6 +2357,52 @@ extern "C" void webkit_save(int id, const char* path, int complete)
         WKPageGetContentsAsMHTMLData(view->page, context, savedPage);
     else
         WKFrameGetMainResourceData(WKPageGetMainFrame(view->page), savedPage, context);
+}
+
+// The PDF WebKit drew, written where it was asked for.
+static void printedPage(const unsigned char* pdf, size_t length, unsigned pages, void* context)
+{
+    auto* view = views.find(static_cast<int>(reinterpret_cast<intptr_t>(context)));
+    if (!view)
+        return;
+    view->printPages = 0;
+    if (!length)
+        view->printWhy = "the page has nothing to print"_s;
+    else if (!FileSystem::overwriteEntireFile(view->printPath, std::span(pdf, length)))
+        view->printWhy = "the file could not be written"_s;
+    else
+        view->printPages = pages;
+    fprintf(stderr, "webkit: view %d printed, %u pages, %zu bytes\n", view->id, pages, length);
+    told(view, WEBKIT_PRINTED);
+}
+
+extern "C" void webkit_print(int id, const char* path, const struct webkit_paper* paper)
+{
+    auto* view = views.find(id);
+    if (!view || !view->page)
+        return;
+    view->printPath = String::fromUTF8(path);
+    view->printWhy = String();
+    view->printPages = 0;
+
+    WKKosmosPrint how { };
+    how.width = paper->width;
+    how.height = paper->height;
+    how.margin = 36;
+    how.backgrounds = paper->backgrounds;
+    how.words = paper->words;
+    how.date = paper->date ? paper->date : "";
+    how.first = paper->first;
+    how.count = paper->count;
+    WKPagePrintKosmos(view->page, &how, printedPage, reinterpret_cast<void*>(static_cast<intptr_t>(id)));
+}
+
+extern "C" unsigned webkit_printed(int id, char* why, unsigned room)
+{
+    auto* view = views.find(id);
+    if (room)
+        snprintf(why, room, "%s", view ? view->printWhy.utf8().data() : "");
+    return view ? view->printPages : 0;
 }
 
 namespace {

@@ -28,7 +28,11 @@
 #include "WKAPICast.h"
 #include "PageLoadState.h"
 #include "WebFindOptions.h"
+#include "PrintInfo.h"
+#include "WebFrameProxy.h"
+#include "WebPageMessages.h"
 #include "WebPageProxy.h"
+#include "WebProcessProxy.h"
 #include <WebCore/CertificateInfo.h>
 #include <WebCore/CertificateSummary.h>
 #include <WebCore/Color.h>
@@ -472,4 +476,23 @@ void WKPageSetIconHandlerKosmos(WKPageRef pageRef, WKPageIconOfferedKosmos offer
 void WKPageAnswerIconKosmos(WKPageRef pageRef, bool load)
 {
     static_cast<KosmosIconClient&>(WebKit::toImpl(pageRef)->iconLoadingClient()).answer(load);
+}
+
+void WKPagePrintKosmos(WKPageRef pageRef, const WKKosmosPrint* how, WKPagePrintedKosmos printed, void* context)
+{
+    RefPtr page = WebKit::toImpl(pageRef);
+    RefPtr frame = page->mainFrame();
+    if (!frame || !page->hasRunningProcess()) {
+        printed(nullptr, 0, 0, context);
+        return;
+    }
+    float margin = how->margin;
+    WebKit::PrintInfo info(1, how->width - 2 * margin, how->height - 2 * margin, { margin, margin, margin, margin });
+
+    Ref process = page->legacyMainFrameProcess();
+    process->sendWithAsyncReply(Messages::WebPage::DrawPagesKosmos(frame->frameID(), info, how->backgrounds, how->words, String::fromUTF8(how->date), how->first, how->count),
+        [printed, context](RefPtr<WebCore::SharedBuffer>&& data, uint32_t pages) {
+            auto bytes = data ? data->span() : std::span<const uint8_t> { };
+            printed(bytes.data(), bytes.size(), pages, context);
+        }, page->webPageIDInMainFrameProcess());
 }

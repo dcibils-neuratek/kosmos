@@ -36,6 +36,8 @@ enum webkit_happened {
     WEBKIT_SAVED     = 1 << 10,    /* Save page as finished, or failed */
     WEBKIT_ICON_OFFERED = 1 << 11, /* the page has an icon: `webkit_icon` */
     WEBKIT_ICON_KEPT = 1 << 12,    /* its icon was written */
+    WEBKIT_PRINTED   = 1 << 13,    /* `webkit_print` finished, or failed */
+    WEBKIT_PRINT_ASKED = 1 << 14,  /* the page asked to be printed */
 };
 
 /*
@@ -216,6 +218,22 @@ int webkit_found(int id, int *count, int *current);
  */
 void webkit_save(int id, const char *path, int complete);
 long long webkit_saved(int id, char *why, unsigned room);
+
+/*
+ * The page as a PDF, written to `path`: paper of `width` by `height`
+ * points, `count` sheets from `first` (0 for all), with its backgrounds or
+ * without, and with the title, address, `date` and page numbers or without.
+ * `WEBKIT_PRINTED` when it is done; then `webkit_printed` is how many sheets
+ * the whole page takes, or 0 and why not.
+ */
+struct webkit_paper {
+    double width, height;
+    int backgrounds, words;
+    const char *date;
+    unsigned first, count;
+};
+void webkit_print(int id, const char *path, const struct webkit_paper *paper);
+unsigned webkit_printed(int id, char *why, unsigned room);
 
 /*
  * Page Source: the HTML of view `id`'s page as it came, shown in view `to`

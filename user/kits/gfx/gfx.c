@@ -3134,6 +3134,45 @@ static int l_view(lua_State *L)
 }
 
 /*
+ * s:samples(at, bytes, channels [, mask_at, mask_bytes]) - the surface
+ * filled from 8-bit samples in rows with no padding: grey for 1 channel,
+ * red, green and blue for 3. `mask` is a row of alphas for each row, and
+ * without it every pixel is opaque. False when either is too short.
+ */
+static int l_samples(lua_State *L)
+{
+    struct surface *s = check_surface(L, 1);
+    const uint8_t *from = (const uint8_t *)(uintptr_t)luaL_checkinteger(L, 2);
+    lua_Integer bytes = luaL_checkinteger(L, 3);
+    lua_Integer channels = luaL_checkinteger(L, 4);
+    const uint8_t *mask = (const uint8_t *)(uintptr_t)luaL_optinteger(L, 5, 0);
+    lua_Integer mask_bytes = luaL_optinteger(L, 6, 0);
+    lua_Integer count = (lua_Integer)s->width * s->height;
+
+    if (from == NULL || (channels != 1 && channels != 3) || bytes < count * channels
+        || (mask != NULL && mask_bytes < count)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+
+    for (unsigned y = 0; y < s->height; y++) {
+        uint32_t *row = row_of(s, y);
+
+        for (unsigned x = 0; x < s->width; x++, from += channels) {
+            uint32_t r = from[0];
+            uint32_t g = channels == 3 ? from[1] : r;
+            uint32_t b = channels == 3 ? from[2] : r;
+            uint32_t a = mask != NULL ? *mask++ : 255u;
+
+            row[x] = a << 24 | r << 16 | g << 8 | b;
+        }
+    }
+
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/*
  * surface:differs(other[, levels]) - how many pixels differ between two
  * surfaces of one size, and the largest difference of any channel, or nil
  * when their sizes differ. For a check that a window which redrew only
@@ -3496,6 +3535,7 @@ static const luaL_Reg surface_methods[] = {
     { "flush",  l_flush },
     { "view",   l_view },
     { "differs", l_differs },
+    { "samples",  l_samples },
     { "likeness", l_likeness },
     { "pitch",  l_pitch },
     { "fill",   l_fill },

@@ -1,0 +1,44 @@
+Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+
+A page printed as a PDF (docs/webkit.md, *Print*). One message asks the
+page's process to lay the page out for paper and draw its sheets with
+Skia's PDF writer. The drawing is in the port's WebPageKosmos.cpp. The writer
+reaches a debugging file of Skia's, which needs SkPathDump.cpp to link.
+
+diff -ruN a/Source/ThirdParty/skia/CMakeLists.txt b/Source/ThirdParty/skia/CMakeLists.txt
+--- a/Source/ThirdParty/skia/CMakeLists.txt	2026-12-26 10:25:33.615796238 -0300
++++ b/Source/ThirdParty/skia/CMakeLists.txt	2026-12-26 10:25:33.615988991 -0300
+@@ -190,6 +190,7 @@
+     src/core/SkPaint.cpp
+     src/core/SkPaintPriv.cpp
+     src/core/SkPath.cpp
++    src/core/SkPathDump.cpp
+     src/core/SkPathBuilder.cpp
+     src/core/SkPathData.cpp
+     src/core/SkPathEffect.cpp
+diff -ruN a/Source/WebKit/WebProcess/WebPage/WebPage.h b/Source/WebKit/WebProcess/WebPage/WebPage.h
+--- a/Source/WebKit/WebProcess/WebPage/WebPage.h	2026-12-26 10:20:40.941473855 -0300
++++ b/Source/WebKit/WebProcess/WebPage/WebPage.h	2026-12-26 10:20:40.941559438 -0300
+@@ -1489,6 +1489,9 @@
+     void drawPrintingToSnapshotiOS(RemoteSnapshotIdentifier, WebCore::FrameIdentifier, const PrintInfo&, CompletionHandler<void(std::optional<WebCore::FloatSize>)>&&);
+ #endif
+ 
++#if OS(KOSMOS)
++    void drawPagesKosmos(WebCore::FrameIdentifier, const PrintInfo&, bool backgrounds, bool words, String&& date, uint32_t first, uint32_t count, CompletionHandler<void(RefPtr<WebCore::SharedBuffer>&&, uint32_t)>&&);
++#endif
+ #if PLATFORM(GTK)
+     void drawPagesForPrinting(WebCore::FrameIdentifier, const PrintInfo&, CompletionHandler<void(std::optional<WebCore::SharedMemoryHandle>&&, WebCore::ResourceError&&)>&&);
+     void drawPagesForPrintingDuringDOMPrintOperation(WebCore::FrameIdentifier frameID, const PrintInfo& printInfo, CompletionHandler<void(std::optional<WebCore::SharedMemoryHandle>&&, WebCore::ResourceError&&)>&& completionHandler) { drawPagesForPrinting(frameID, printInfo, WTF::move(completionHandler)); }
+diff -ruN a/Source/WebKit/WebProcess/WebPage/WebPage.messages.in b/Source/WebKit/WebProcess/WebPage/WebPage.messages.in
+--- a/Source/WebKit/WebProcess/WebPage/WebPage.messages.in	2026-12-26 10:20:40.941053606 -0300
++++ b/Source/WebKit/WebProcess/WebPage/WebPage.messages.in	2026-12-26 10:20:40.941284189 -0300
+@@ -533,6 +533,9 @@
+ #endif
+     DrawToPDF(std::optional<WebCore::FloatRect> rect, bool allowTransparentBackground) -> (RefPtr<WebCore::SharedBuffer> data)
+ #endif
++#if OS(KOSMOS)
++    DrawPagesKosmos(WebCore::FrameIdentifier frameID, struct WebKit::PrintInfo printInfo, bool backgrounds, bool words, String date, uint32_t first, uint32_t count) -> (RefPtr<WebCore::SharedBuffer> data, uint32_t pages)
++#endif
+ #if PLATFORM(GTK)
+     DrawPagesForPrinting(WebCore::FrameIdentifier frameID, struct WebKit::PrintInfo printInfo) -> (std::optional<WebCore::SharedMemory::Handle> data, WebCore::ResourceError error)
+     DrawPagesForPrintingDuringDOMPrintOperation(WebCore::FrameIdentifier frameID, struct WebKit::PrintInfo printInfo) -> (std::optional<WebCore::SharedMemory::Handle> data, WebCore::ResourceError error) AllowedWhenWaitingForSyncReplyDuringUnboundedIPC

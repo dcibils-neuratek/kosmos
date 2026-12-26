@@ -28,6 +28,7 @@ import random
 import re
 import subprocess
 import sys
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -54,6 +55,79 @@ QUADS = [("red",   122, 242, 0xd02828),
          ("white", 222, 342, 0xf0f0f0)]
 
 PAPER = 0x808080          # neither white nor any quadrant: paper is paper
+
+# A page written by hand: shapes, colours, a clip, a line, and pictures that
+# are samples - each at a place the test knows, at scale 1 from the top.
+def painted_pdf():
+    rgb = bytes([200, 30, 40]) * 2 + bytes([20, 160, 60]) * 2
+    mask = bytes([255, 0, 255, 255])
+    grey = bytes([64, 64, 64, 192])
+    content = b"""1 0 0 -1 0 792 cm
+q 0.0627 0.251 0.7529 rg 20 20 100 60 re f Q
+q 1 0.5 0 rg 140 20 m 240 20 l 240 80 l 140 80 l h 170 35 m 170 65 l 210 65 l 210 35 l h f Q
+q 300 20 40 60 re W* n 0 0.6 0.2 rg 260 20 120 60 re f Q
+0 0 1 RG 6 w 400 50 m 500 50 l S
+q 0 1 1 0 k 20 100 50 50 re f Q
+q /Ink cs 1 scn 90 100 50 50 re f Q
+q /Half gs 1 0 0 rg 160 100 50 50 re f Q
+q /Pat cs /P0 scn 230 100 50 50 re f Q
+q 80 0 0 -80 20 280 cm /Rgb Do Q
+q 80 0 0 -80 140 280 cm /Grey Do Q
+"""
+    def stream(d, data):
+        return b"<< " + d + b" /Length %d >>\nstream\n" % len(data) + data + b"\nendstream"
+    flat = zlib.compress(rgb)
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << "
+        b"/XObject << /Rgb 5 0 R /Grey 7 0 R >> /ExtGState << /Half << /ca 0.5 >> >> "
+        b"/ColorSpace << /Ink [/Separation /Black /DeviceGray 8 0 R] /Pat [/Pattern] >> >> >>",
+        stream(b"", content),
+        stream(b"/Type /XObject /Subtype /Image /Width 2 /Height 2 /BitsPerComponent 8 "
+               b"/ColorSpace /DeviceRGB /SMask 6 0 R /Filter /FlateDecode", flat),
+        stream(b"/Type /XObject /Subtype /Image /Width 2 /Height 2 /BitsPerComponent 8 "
+               b"/ColorSpace /DeviceGray", mask),
+        stream(b"/Type /XObject /Subtype /Image /Width 2 /Height 2 /BitsPerComponent 8 "
+               b"/ColorSpace /DeviceGray", grey),
+        b"<< /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>",
+    ]
+    out, at = b"%PDF-1.4\n", []
+    for n, o in enumerate(objects, 1):
+        at.append(len(out))
+        out += b"%d 0 obj\n" % n + o + b"\nendobj\n"
+    where = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % a for a in at)
+    return out + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, where)
+
+
+PAINTED = [("a filled rectangle", 70, 50, 0x1040c0), ("a shape with a hole", 150, 50, 0xff8000),
+           ("the hole", 190, 50, 0x808080), ("inside a clip", 320, 50, 0x009933),
+           ("left of the clip", 280, 50, 0x808080), ("right of the clip", 360, 50, 0x808080),
+           ("a line", 450, 51, 0x0000ff), ("beside the line", 450, 60, 0x808080),
+           ("a colour of inks", 45, 125, 0xff0000), ("a full ink", 115, 125, 0x000000),
+           ("half clear", 185, 125, 0xff8080), ("a pattern, left out", 255, 125, 0x808080),
+           ("a picture's red", 30, 210, 0xc81e28), ("its clear pixel", 90, 210, 0x808080),
+           ("its green", 90, 270, 0x14a03c), ("a grey picture", 150, 210, 0x404040),
+           ("its light pixel", 210, 270, 0xc0c0c0)]
+
+PAINT_PROBE = r'''
+local pdf = use("/Kosmos/Libraries/pdf.lua")
+local s = gfx.surface{ w = 612, h = 792 }
+s:fill(0, 0, 612, 792, 0xff808080)
+local ok, why = pcall(function()
+  local doc = pdf.open("/Temporary/painted.pdf")
+  pdf.render(doc, doc:page(1), s, 1, 0xff000000)
+  print("PDFKIT painted pictures " .. doc.pictures_drawn)
+end)
+if not ok then print("PDFKIT painted failed " .. tostring(why)) end
+for x, y in ("@POINTS@"):gmatch("(%d+),(%d+)") do
+  x, y = tonumber(x), tonumber(y)
+  print(("PDFKIT at %d %d %06x"):format(x, y, s:get(x, y) & 0xffffff))
+end
+s:free()
+'''.replace("@POINTS@", " ".join("%d,%d" % (x, y) for _, x, y, _ in PAINTED))
 
 PROBE = r'''
 local pdf = use("/Kosmos/Libraries/pdf.lua")
@@ -188,6 +262,19 @@ def main():
             check(got is not None and near(int(got[2], 16), want),
                   "the picture's %s quadrant at (%d, %d) is %s" % (name, x, y, got and got[2]))
 
+        # Shapes, colours, clips and pictures that are samples.
+        session.put(PAINT_PROBE.encode(), "/Temporary/painted.lua")
+        session.put(painted_pdf(), "/Temporary/painted.pdf")
+        out = session.run("/Temporary/painted.lua").decode(errors="replace")
+        said["painted"] = out
+        check("PDFKIT painted pictures 2" in out, "the two sample pictures were not drawn")
+        got = {(int(x), int(y)): int(c, 16)
+               for x, y, c in re.findall(r"PDFKIT at (\d+) (\d+) ([0-9a-f]{6})", out)}
+        for name, x, y, want in PAINTED:
+            have = got.get((x, y))
+            check(have is not None and near(have, want, 12),
+                  "%s at (%d, %d) is %s, not %06x" % (name, x, y, have if have is None else "%06x" % have, want))
+
         # The controls: the same document without each addition.
         out = probe("/Temporary/bare.pdf")
         check("PDFKIT done" in out, "the probe did not finish on the bare PDF")
@@ -219,7 +306,7 @@ def main():
         return 1
 
     print("PASS: %d checks on the PDF Kit (a page's text in reading order with where it is, "
-          "the outline's two chapters and their pages, a JPEG drawn where the page puts it; "
+          "the outline's two chapters and their pages, a JPEG drawn where the page puts it, shapes, colours, clips and pictures of samples; "
           "and without a map, an outline or a picture, none of them)" % checks)
     return 0
 

@@ -53112,4 +53112,32 @@ Not covered: rules on a POP3 account in a guest (they mark, flag and keep
 quiet there, and cannot move), a connection lost halfway through a move, a
 real provider, and the Notifications row, which opens Preferences.
 
-**The suites**: 33 ran, all passing; the whole gate runs before the next push.
+**The suites**: 32 ran, all passing; the whole gate runs before the next push.
+
+## 18.1336 JetSki: Print (26 December 2026)
+
+Control-P prints a page as a PDF (`webkit.md`, *Print*). `x86-jetski-settings`
+opens the sheet on a page of four sheets and reads the saved files back with
+`pdftotext`: one sheet with the margin's title, address, date and number; the
+whole page on US Letter without them, every line's word in it; and sheets 2 to
+3, after 99 was refused. The preview is looked at with backgrounds and
+without. A page that calls `window.print()` opens the sheet, and Escape closes
+it and removes the preview's file.
+
+**The preview showed the PDF Kit's gap.** The saved PDF had its blue heading
+and the preview did not: the kit drew text in one colour and JPEGs, nothing
+else. It draws shapes, lines, colours, rectangular clips and pictures of plain
+samples now. `x86-pdfkit` draws a page written by hand and reads seventeen
+points of it, among them a hole, both sides of a clip, a colour of four inks,
+a half clear fill and a picture's clear pixel.
+
+Two builds reported as passing had failed: the command read the exit code of
+the last thing in it. Each build's own code is read now.
+
+Not covered: a page of many megabytes, pages with frames or gradients (which
+the preview leaves out, and the PDF has), and a real printer.
+
+The whole gate ran: 258 of 260 suites passed. `x86-mail-13` and `x86-mail-16`
+stopped as the account signed in, the server closing every connection, and
+both passed when run again. A digit of the port lost while it was typed would
+do that, and the log did not say the port; it says it from 0.12.437.

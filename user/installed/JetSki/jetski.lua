@@ -230,6 +230,8 @@ function web.under() return shown:under() end
 function web.find(...) if shown then shown:find(...) end end
 function web.found() if shown then return shown:found() end return 0, 0 end
 function web.save(...) if shown then shown:save(...) end end
+function web.print(...) if shown then shown:print(...) end end
+function web.printed() if shown then return shown:printed() end return nil, "no page" end
 function web.saved() if shown then return shown:saved() end return nil, "no page" end
 -- An address downloaded as the page shown would fetch it (`v:download`).
 function web.download(address) return shown ~= nil and shown:download(address) end
@@ -765,7 +767,7 @@ local function close_key(c)
 end
 
 local function windows_key(c)
-  if c == 4 or c == 6 or c == 12 or c == 15 or c == 19 or c == 20 or c == 21 or c == 25 then return true end
+  if c == 4 or c == 6 or c == 12 or c == 15 or c == 16 or c == 19 or c == 20 or c == 21 or c == 25 then return true end
   if c == 23 or close_key(c) then return true end
   if inspector_key(c) or downloads_key(c) or zoom_key(c) or PRIVATE.key(c) then return true end
   local key, mods = keys.parts(c)
@@ -1920,6 +1922,7 @@ function view:on_context(x, y)
   items[#items + 1] = { text = "Reload", on_choose = function() web.reload() end }
   items[#items + 1] = { separator = true }
   items[#items + 1] = { text = "Save Page As\u{2026}", on_choose = function() MENU.save_page() end }
+  items[#items + 1] = { text = "Print\u{2026}", on_choose = function() J.PRINT.open() end }
   items[#items + 1] = { text = "Page Source", on_choose = function() MENU.source() end }
   if DEVELOPER then
     items[#items + 1] = { text = inspecting and "Hide Web Inspector" or "Show Web Inspector",
@@ -2001,6 +2004,7 @@ local inset = { gen = nil, view = nil }        -- gen nil: no inset shown
 local function page_clear()
   return SET.view.hidden and J.HP.view.hidden and J.HL.view.hidden and not STOP.now() and not refusal
          and lockpanel.hidden and shieldpanel.hidden and DL.panel.hidden and J.S.view.hidden
+         and not J.PRINT.sheet
 end
 
 local function inset_off()
@@ -2114,6 +2118,7 @@ local function frame(page_only)
   status_drawn = status_text()
   s:text(10, H - STAT + (STAT - gfx.height()) // 2, status_drawn, theme.text_dim)
   if J.HL.sheet then ui.paint_view(J.HL.sheet, s, 0, 0) end
+  if J.PRINT.sheet then ui.paint_view(J.PRINT.sheet, s, 0, 0) end
 
   local slot = win.region and win.region.draw_into
   for other in pairs(owed) do
@@ -2230,6 +2235,7 @@ win.on_frame = function()
   if F.frame() then downloads_changed = true end
   if MENU.save_frame() then downloads_changed = true end
   if J.HL.frame() then downloads_changed = true end
+  if J.PRINT.frame() then downloads_changed = true end
 
   -- Settings' tab is JetSki's: its name and address, whatever the view
   -- under it says.
@@ -2413,7 +2419,7 @@ win.on_frame = function()
   if st.picture then
     if SET.view.hidden and J.HP.view.hidden and J.HL.view.hidden and not STOP.now() and not refusal and not inspecting
        and lockpanel.hidden and shieldpanel.hidden and DL.panel.hidden and J.S.view.hidden
-       and status_text() == status_drawn then
+       and not J.PRINT.sheet and status_text() == status_drawn then
       page_frame()
     else
       return true
@@ -2435,10 +2441,15 @@ end
 part("find")
 
 MENU = part("menu")
+J.PRINT = part("print")
 more.on_click = function() MENU.open() end
 
 win.on_key = function(_, c)
+  if J.PRINT.key(c) then return true end
   if J.HL.key(c) then return true end
+
+  -- Control-P: Print.
+  if c == 16 then J.PRINT.open() return true end
 
   -- Control-Y: History, as Chrome has it.
   if c == 25 then J.open_history() return true end

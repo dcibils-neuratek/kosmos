@@ -822,7 +822,7 @@ def menued(guest, R, window, sw, sh):
     print("menu: " + menu.group(5))
     time.sleep(0.8)
     R.write_png(os.path.join(KEPT, "jetski-menu.png"), guest.screendump())
-    want = ["New Tab", "Open File\u2026", "Save Page As\u2026", "Find\u2026",
+    want = ["New Tab", "Open File\u2026", "Save Page As\u2026", "Print\u2026", "Find\u2026",
             "Zoom: 100%", "Downloads", "History", "Page Source", "Add to Favorites", "Settings"]
     missing = [w for w in want if w not in rows]
     if missing:

@@ -1,6 +1,7 @@
 # A firewall for Kosmos
 
-Designed 26 December 2026, for Diego to agree; nothing here is built. Diego,
+Designed 26 December 2026. The five questions at the end are answered, all as
+recommended, and the windows are agreed as drawn. Nothing here is built. Diego,
 the same day: "We need to design and add a firewall service and preferences
 app to Kosmos to protect it from outside attacks and control over input and
 output network connections".
@@ -130,15 +131,17 @@ tunnel is a network of its own, and its kill switch works as it does now.
 - An update from a version without a firewall marks the network in use as
   Home, so a machine reached by Telnet or VNC stays reachable.
 
-## For Diego
+## Decided by Diego, 26 December 2026
+
+"Firewall answers: yes to all", "Show me the mockup and design first", then "Firewall Mockup is perfect".
 
 1. **A window of its own**, opened from Preferences, Network and Servers.
-   Recommended, since it has four pages.
+   It has four pages.
 2. **A service answers the local network** when it is turned on, and the
-   internet only when a person says so. Recommended.
-3. **A new network starts as Public.** Recommended.
+   internet only when a person says so.
+3. **A new network starts as Public.**
 4. **Programs may connect without asking**, with Ask me as a choice.
-   Recommended: a question for every program teaches people to press Allow.
-5. **F1 to F3 in Release 1, F4 and F5 after it.** Recommended: protection
+   A question for every program teaches people to press Allow.
+5. **F1 to F3 in Release 1, F4 and F5 after it.** Protection
    from outside matters most to somebody who installs Kosmos, and it is the
    smaller half.

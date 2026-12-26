@@ -165,6 +165,21 @@ typedef void (*WKPageIconLoadedKosmos)(WKPageRef, const unsigned char* png, size
 WK_EXPORT void WKPageSetIconHandlerKosmos(WKPageRef, WKPageIconOfferedKosmos, WKPageIconLoadedKosmos, void* context);
 WK_EXPORT void WKPageAnswerIconKosmos(WKPageRef, bool load);
 
+/*
+ * The page as a PDF, for paper of `width` by `height` points with `margin`
+ * on every side: `count` sheets from `first`, or all from it for 0. `words`
+ * puts the title, address, `date` and page numbers in the margins. `printed`
+ * hears the PDF and how many sheets the whole page takes, or no bytes.
+ */
+struct WKKosmosPrint {
+    float width, height, margin;
+    bool backgrounds, words;
+    const char* date;
+    unsigned first, count;
+};
+typedef void (*WKPagePrintedKosmos)(const unsigned char* pdf, size_t length, unsigned pages, void* context);
+WK_EXPORT void WKPagePrintKosmos(WKPageRef, const struct WKKosmosPrint*, WKPagePrintedKosmos, void* context);
+
 #ifdef __cplusplus
 }
 #endif

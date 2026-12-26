@@ -556,6 +556,8 @@ static int v_state(lua_State *L)
     flag(L, 2, "saved", st.happened & WEBKIT_SAVED);
     flag(L, 2, "icon_offered", st.happened & WEBKIT_ICON_OFFERED);
     flag(L, 2, "icon_kept", st.happened & WEBKIT_ICON_KEPT);
+    flag(L, 2, "printed", st.happened & WEBKIT_PRINTED);
+    flag(L, 2, "print_asked", st.happened & WEBKIT_PRINT_ASKED);
     flag(L, 2, "loading", st.loading);
     flag(L, 2, "can_back", st.can_back);
     flag(L, 2, "can_forward", st.can_forward);
@@ -968,6 +970,63 @@ static int v_save(lua_State *L)
     return 0;
 }
 
+/* A number of `t`, or `other`. */
+static double paper_number(lua_State *L, int t, const char *name, double other)
+{
+    double n;
+
+    lua_getfield(L, t, name);
+    n = luaL_optnumber(L, -1, other);
+    lua_pop(L, 1);
+    return n;
+}
+
+static int paper_flag(lua_State *L, int t, const char *name)
+{
+    int on;
+
+    lua_getfield(L, t, name);
+    on = lua_toboolean(L, -1);
+    lua_pop(L, 1);
+    return on;
+}
+
+/* v:print(path, { width =, height =, backgrounds =, words =, date =, first =,
+ * count = }) - the page as a PDF; `printed` in `v:state` when done. */
+static int v_print(lua_State *L)
+{
+    const char *path = luaL_checkstring(L, 2);
+    struct webkit_paper paper;
+
+    luaL_checktype(L, 3, LUA_TTABLE);
+    paper.width = paper_number(L, 3, "width", 595);
+    paper.height = paper_number(L, 3, "height", 842);
+    paper.first = (unsigned)paper_number(L, 3, "first", 0);
+    paper.count = (unsigned)paper_number(L, 3, "count", 0);
+    paper.backgrounds = paper_flag(L, 3, "backgrounds");
+    paper.words = paper_flag(L, 3, "words");
+    luaL_argcheck(L, paper.width >= 144 && paper.height >= 144, 3, "paper too small");
+    lua_getfield(L, 3, "date");
+    paper.date = luaL_optstring(L, -1, "");
+    webkit_print(id_of(L), path, &paper);
+    return 0;
+}
+
+/* v:printed() - how many sheets the page takes, or nil and why not. */
+static int v_printed(lua_State *L)
+{
+    char why[160];
+    unsigned pages = webkit_printed(id_of(L), why, sizeof why);
+
+    if (pages > 0) {
+        lua_pushinteger(L, (lua_Integer)pages);
+        return 1;
+    }
+    lua_pushnil(L);
+    lua_pushstring(L, why[0] ? why : "nothing was printed");
+    return 2;
+}
+
 /* v:download(address) - Save Image, Download Linked File: the address
  * downloaded as the page would fetch it, into the downloads folder like
  * any download (`downloads`); false for an address it will not fetch. */
@@ -1042,6 +1101,7 @@ void kosmos_webkit_kit(lua_State *L)
         { "security", v_security }, { "anyway", v_anyway }, { "kept", v_kept },
         { "under", v_under }, { "find", v_find }, { "found", v_found },
         { "save", v_save }, { "saved", v_saved }, { "source", v_source },
+        { "print", v_print }, { "printed", v_printed },
         { "icon", v_icon }, { "icon_page", v_icon_page }, { "download", v_download },
         { "session", v_session }, { "restore", v_restore },
         { "html", v_html },       { "remote", v_remote },

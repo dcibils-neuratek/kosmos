@@ -1,3 +1,9 @@
+0.12.436  26 December 2026
+JetSki: Print
+    Control-P, or Print in the menu, shows the page as it falls on paper and saves it as a PDF: which paper, which pages, with the page's backgrounds or without, and with its title, address, date and page numbers or without.
+PDF Viewer: colours and shapes
+    PDFs are shown with their coloured text, backgrounds, lines and more of their pictures. Quick Look shows them the same way.
+
 0.12.435  26 December 2026
 Mail: rules
     Settings, Rules: mail that arrives is moved to a mailbox, marked as read, flagged or kept quiet by what its sender, address, subject, mailing list or attachment says. It is done at the server, so other devices see the same.

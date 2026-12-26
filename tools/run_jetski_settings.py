@@ -32,6 +32,7 @@ Usage: run_jetski_settings.py IMAGE [APPS]
 import http.server
 import os
 import re
+import shutil
 import socketserver
 import struct
 import subprocess
@@ -60,7 +61,17 @@ CONTROLS = {
                 "if true then return false end")],
 }
 
+# A page of several sheets, with a ground printed only when asked, and one
+# that prints itself.
+LINES = b"".join(b"<p>Line %d of the printed page, walrus%d, with enough words after it to cross the paper "
+                 b"and wrap onto a second line of the sheet.</p>" % (n, n) for n in range(1, 61))
+
 PAGES = {
+    "/print.html": b"<!doctype html><html><head><title>Page P</title><style>"
+                   b"h1 { background: #1040c0; color: #fff; padding: 30px; }</style></head>"
+                   b"<body><h1>Printed heading</h1>" + LINES + b"</body></html>\n",
+    "/asks.html": b"<!doctype html><html><head><title>Page Q</title></head><body><h1>Asks</h1>"
+                  b"<script>onload = () => setTimeout(() => print(), 300);</script></body></html>\n",
     "/src.html": b"""<!doctype html>
 <html lang="en">
 <!-- A comment, over
@@ -460,7 +471,159 @@ def main():
         if re.search(r"jetski: title RAN", guest.seen[mark:]):
             fails.append("a script in the page ran in its source")
 
-        # 8. Settings' History: Clear..., Every day.
+        # 8. Print: the sheet, its preview, and what is saved.
+        def shown_page(name, title):
+            at = len(guest.seen)
+            guest.sendkey("ctrl-t")
+            until(guest, START, "a new tab before " + name, at)
+            typed(base + name)
+            at = len(guest.seen)
+            guest.sendkey("ret")
+            until(guest, r"jetski: title " + title, title + " shown", at, 60)
+            time.sleep(1)
+            return at
+
+        PREVIEW = r"jetski: print preview, sheet (\d+) of (\d+), ([^,]+), (\d+) glyphs, (\d+) faces missing"
+
+        def print_sheet(at):
+            asks = until(guest, r"jetski: print sheet asks: ([^\r\n]*)", "the Print sheet", at, 30).group(1)
+            return {n: (int(x), int(y)) for n, x, y in re.findall(r"(?:^|; )([^;]+?) at (\d+),(\d+)", asks)}
+
+        def ground():
+            """How many pixels of the heading's ground the preview shows."""
+            wide, tall, rgb = R.parse_ppm(guest.screendump())
+            x0, y0 = window[0] + at["Preview"][0], window[1] + at["Preview"][1]
+            return sum(rgb[(y * wide + x) * 3 + 2] > 170 and rgb[(y * wide + x) * 3] < 40
+                       for y in range(y0 - 160, y0 + 160) for x in range(x0 - 110, x0 + 110))
+
+        def pdf_saved(name):
+            """A saved PDF's words, sheet by sheet, from the disk."""
+            time.sleep(2)
+            out = os.path.join(ROOT, "build", "jetski", name)
+            if os.path.exists(out):
+                os.remove(out)
+            subprocess.run([LUA, os.path.join(HERE, "kfs.lua"), "get", HOME_DISK,
+                            "/Home/Downloads/" + name, out], capture_output=True, cwd=ROOT)
+            if not os.path.exists(out):
+                fails.append("no /Home/Downloads/%s on the disk" % name)
+                return []
+            if not shutil.which("pdftotext"):
+                raise RuntimeError("pdftotext is not on this machine (Homebrew's poppler)")
+            said = subprocess.run(["pdftotext", "-layout", out, "-"], capture_output=True, text=True)
+            return said.stdout.split("\f")[:-1]
+
+        def choose(name, n):
+            """The `n`th choice, from 0, of one of the sheet's dropdowns."""
+            here = len(guest.seen)
+            press(*at[name])
+            row, x, y = (int(v) for v in until(guest, r"ui: [^\r\n]*'s menu, rows of (\d+), \d+ wide at (-?\d+),(-?\d+)",
+                                               "the %s menu" % name, here).groups())
+            time.sleep(0.6)
+            press_screen(x + 40, y + 2 + n * row + row // 2)
+
+        shown_page("print.html", "Page P")
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-p")
+        at = print_sheet(mark)
+        first = until(guest, PREVIEW, "the preview", mark, 30)
+        sheets = int(first.group(2))
+        if sheets < 3 or int(first.group(4)) < 500 or int(first.group(5)):
+            fails.append("the preview was " + first.group(0))
+        time.sleep(1)
+        R.write_png(os.path.join(ROOT, "build", "jetski", "print.png"), guest.screendump())
+        if ground():
+            fails.append("the preview has a ground with Backgrounds off")
+        mark = len(guest.seen)
+        press(*at["Backgrounds"])
+        until(guest, PREVIEW, "the preview with backgrounds", mark, 30)
+        time.sleep(1)
+        R.write_png(os.path.join(ROOT, "build", "jetski", "print-grounds.png"), guest.screendump())
+        if ground() < 300:
+            fails.append("the preview has no ground with Backgrounds on")
+        mark = len(guest.seen)
+        press(*at["Next page"])
+        if until(guest, PREVIEW, "the second sheet", mark, 30).group(1) != "2":
+            fails.append("Next page did not show sheet 2")
+
+        # The sheet shown, alone.
+        choose("Pages", 1)
+        time.sleep(0.5)
+        press(*at["Save"])
+        time.sleep(2)
+        R.write_png(os.path.join(ROOT, "build", "jetski", "print-save.png"), guest.screendump())
+        mark = len(guest.seen)
+        guest.sendkey("ret")
+        until(guest, r"jetski: printed to /Home/Downloads/Page P\.pdf", "the sheet saved", mark, 30)
+        one = pdf_saved("Page P.pdf")
+        words = " ".join(" ".join(one).split())
+        if len(one) != 1 or "2/%d" % sheets not in words.replace(" ", "") or "Page P" not in words \
+           or base + "print.html" not in words or "walrus" not in words or "Printed heading" in words:
+            fails.append("the PDF of sheet 2 holds %d sheets: %s" % (len(one), words[:200]))
+
+        # The whole page, on US Letter, without the words in the margins.
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-p")
+        at = print_sheet(mark)
+        until(guest, PREVIEW, "the preview again", mark, 30)
+        mark = len(guest.seen)
+        press(*at["Title and page number"])
+        until(guest, PREVIEW, "the preview without its words", mark, 30)
+        mark = len(guest.seen)
+        choose("Paper", 3)
+        letter = until(guest, PREVIEW, "the preview on US Letter", mark, 30)
+        if letter.group(3) != "US Letter":
+            fails.append("the paper chosen was %s, not US Letter" % letter.group(3))
+        press(*at["Save"])
+        time.sleep(2)
+        mark = len(guest.seen)
+        guest.sendkey("ret")
+        until(guest, r"jetski: printed to /Home/Downloads/Page P 2\.pdf", "the page saved", mark, 30)
+        whole = pdf_saved("Page P 2.pdf")
+        words = " ".join(" ".join(whole).split())
+        if len(whole) != int(letter.group(2)) or any("walrus%d," % n not in words for n in range(1, 61)) \
+           or "print.html" in words:
+            fails.append("the PDF of the whole page holds %d sheets of %s: %s"
+                         % (len(whole), letter.group(2), words[:200]))
+
+        # From a sheet to another; a sheet the page does not have is refused.
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-p")
+        at = print_sheet(mark)
+        until(guest, PREVIEW, "the preview a third time", mark, 30)
+        choose("Pages", 2)
+        time.sleep(0.5)
+
+        def fill(name, text):
+            press(*at[name])
+            guest.sendkey("ctrl-a")
+            typed(text)
+
+        fill("From", "2")
+        fill("To page", "99")
+        press(*at["Save"])
+        time.sleep(0.8)
+        R.write_png(os.path.join(ROOT, "build", "jetski", "print-range.png"), guest.screendump())
+        fill("To page", "3")
+        press(*at["Save"])
+        time.sleep(2)
+        mark = len(guest.seen)
+        guest.sendkey("ret")
+        until(guest, r"jetski: printed to /Home/Downloads/Page P 3\.pdf", "the two sheets saved", mark, 30)
+        some = pdf_saved("Page P 3.pdf")
+        if len(some) != 2:
+            fails.append("From 2 to 3 saved %d sheets" % len(some))
+
+        # A page that prints itself opens the sheet, and Escape closes it.
+        mark = shown_page("asks.html", "Page Q")
+        print_sheet(mark)
+        until(guest, PREVIEW, "the preview of the page that asked", mark, 30)
+        mark = len(guest.seen)
+        guest.sendkey("esc")
+        until(guest, r"jetski: print sheet closed, its file (gone|still there)", "the sheet closed", mark)
+        if "still there" in guest.seen[mark:]:
+            fails.append("the preview's file was left in /Temporary")
+
+        # 9. Settings' History: Clear..., Every day.
         mark = len(guest.seen)
         guest.sendkey("ctrl-comma")
         hist = until(guest, r"jetski: settings' history, keep for (\d+) at (\d+),(\d+), clear at (\d+),(\d+); "
@@ -485,7 +648,7 @@ def main():
             fails.append("Clear history, Every day, left %s days (it said %s went)"
                          % (after.group(1), cleared.group(1)))
 
-        # 9. Privacy and Ad Blocking: the allowed sites, one taken off.
+        # 10. Privacy and Ad Blocking: the allowed sites, one taken off.
         listed = priv.group(1)
         if "example.org at" not in listed or "cookies mail.example at" not in listed:
             fails.append("Settings did not list example.org and mail.example: " + listed)
@@ -553,7 +716,7 @@ def main():
     print("PASS: JetSki's start page and Settings - the 23 top sites made favorites and shown "
           "as tiles; a favorite added in Edit, opened from its tile, its site's icon kept and shown, and let go with the history, the page shown again in a new tab and "
           "removed to the Trash by the right button; History listed by day, searched, a row "
-          "opened, a page and a site deleted and today cleared; a page's source in colours, its script not run; History cleared from Settings, every day, "
+          "opened, a page and a site deleted and today cleared; a page's source in colours, its script not run; a page printed as a PDF, its preview, backgrounds, one sheet and all of them, and asked for by the page; History cleared from Settings, every day, "
           "and a site allowed past blocking taken off its list there")
     return 0
 
