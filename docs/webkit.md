@@ -694,7 +694,8 @@ first column is S1's three groups as they were; the second holds the rest.
   button - Today, The last seven days, Every day - and lets them go; the
   suggestions read History again at the next typing. The row says how many
   days are kept and which was the first.
-- **Cookies and site data (S3), what Lua can say.** Third-party cookies are
+- **Cookies and site data (S3), what Lua could say then**, finished in
+  0.12.446 (`adblock.md` B5). Third-party cookies are
   *Refused*, which the kit sets for every window (B3), save on the sites
   under *Cookies allowed*; *Stored by sites* says how large `cookies.db`
   is. **Manage...** is drawn greyed: it needs the cookie store's calls
@@ -766,7 +767,8 @@ done:
 5. **`history.lua`: `forget_since(day)`**, which Settings' Clear walks by
    hand for Today and the last seven days; and `forget(address, day)` and
    `forget_site(host)` for History's own list.
-6. **The WebKit Kit's cookie store** (S3's *Manage...*, adblock's B5):
+6. **The WebKit Kit's cookie store** (S3's *Manage...*, adblock's B5),
+   **built in 0.12.446** with other names (`webkit_kit.c`):
    `webkit.cookies()` - every site's count, bytes and last use, from
    `WKHTTPCookieStoreGetHTTPCookies` - `webkit.cookies_of(site)` with names,
    domains and expiry (never values), and `webkit.cookie_delete(site,

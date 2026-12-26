@@ -53379,3 +53379,35 @@ Two things found on the way:
 
 The stop at a thousand million instructions has not been timed on a real
 machine.
+
+## 18.1346 JetSki's cookies, managed (26 December 2026)
+
+The rest of `adblock.md` B5. `x86-cookies` (`tools/run_cookies.py`) starts a
+guest on a /Home whose `cookies.db` already holds a site's cookies, a shop's,
+a tracker's and one that has expired, and visits a page on this Mac. The
+cookies page then has to list four sites with their counts, name the one
+visited and the tracker, and leave out the expired cookie. One cookie of
+`.example.org` is removed and the other stays. The shop is starred, the
+trackers' cookies go, then every one not starred. Third parties' cookies are
+allowed in Settings and the tracker's comes back to it. JetSki is closed with
+*Remove them* chosen, and the database on the disk holds the shop's cookie
+alone.
+
+Three controls fail it: a cookie removed without its domain's dot
+(`undotted`), a close that removes nothing (`forgetful`), and a choice never
+handed to the kit (`refusing`).
+
+Two faults found on the way:
+
+- **WebKit could not delete a whole domain's cookie.** Its curl port made an
+  address of the cookie first, and `https://.example.org/` is not one, so the
+  cookie stayed. Patch 0051 deletes by name, domain and path.
+- **The Remove All question was not drawn.** JetSki paints its sheets one by
+  one and the new one was not among them. The screenshot showed it, since the
+  words the test waited for were said all the same. The suite now looks at
+  the page behind the question, which a sheet darkens.
+
+*Last used* starts empty, because nothing kept it before. Not tried on a real
+machine. All 269 suites
+passed; `x86-player-exact` was starved under the others' load and passed when
+the gate ran it again alone.

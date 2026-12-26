@@ -102,6 +102,29 @@ WK_EXPORT bool WKPageGetCertificateKosmos(WKPageRef, unsigned index, struct WKCe
 WK_EXPORT void WKPageCountCookiesKosmos(WKPageRef, void* context, void (*answered)(void* context, unsigned count));
 
 /*
+ * Every cookie a data store keeps, less those that have expired. `site` is
+ * the registrable domain, times are seconds since 1970 and 0 for none, and
+ * the strings last as long as the call to `answered`. A cookie's value is
+ * not given.
+ */
+struct WKCookieKosmos {
+    const char* name;
+    const char* domain;
+    const char* path;
+    const char* site;
+    double expires, used;
+    unsigned size;                  /* the name's bytes and the value's */
+    bool secure, httpOnly;
+};
+WK_EXPORT void WKWebsiteDataStoreGetCookiesKosmos(WKWebsiteDataStoreRef, void* context,
+    void (*answered)(void* context, const struct WKCookieKosmos*, size_t count));
+/* One cookie deleted, or every one of `count` domains. */
+WK_EXPORT void WKWebsiteDataStoreDeleteCookieKosmos(WKWebsiteDataStoreRef, const char* name, const char* domain,
+    const char* path, void* context, void (*deleted)(void* context));
+WK_EXPORT void WKWebsiteDataStoreDeleteCookiesOfKosmos(WKWebsiteDataStoreRef, const char* const* domains, size_t count,
+    void* context, void (*deleted)(void* context));
+
+/*
  * **A challenge left to WebKit**, as no client at all would: the C API
  * offers a credential, a cancel and a rejection, and not this - which is
  * what a page owner that answers only some challenges (a certificate

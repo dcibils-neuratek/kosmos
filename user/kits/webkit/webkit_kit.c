@@ -721,6 +721,86 @@ static int l_allow_cookies(lua_State *L)
     return 1;
 }
 
+/* `webkit.third_parties(allowed)`: third parties' cookies on every page. */
+static int l_third_parties(lua_State *L)
+{
+    webkit_third_parties(lua_toboolean(L, 1));
+    return 0;
+}
+
+/* `webkit.ask_jar()` asks for every cookie kept, and `webkit.jar()` is the
+ * answer, once: a list of { name, domain, path, site, expires, used, size,
+ * secure, http_only }, or nil until it has come. */
+static int l_ask_jar(lua_State *L)
+{
+    (void)L;
+    webkit_ask_jar();
+    return 0;
+}
+
+static int l_jar(lua_State *L)
+{
+    struct webkit_cookie c;
+
+    if (!webkit_jar_news()) {
+        lua_pushnil(L);
+        return 1;
+    }
+
+    lua_newtable(L);
+    for (unsigned i = 0; webkit_jar(i, &c); i++) {
+        lua_createtable(L, 0, 9);
+        lua_pushstring(L, c.name);
+        lua_setfield(L, -2, "name");
+        lua_pushstring(L, c.domain);
+        lua_setfield(L, -2, "domain");
+        lua_pushstring(L, c.path);
+        lua_setfield(L, -2, "path");
+        lua_pushstring(L, c.site);
+        lua_setfield(L, -2, "site");
+        lua_pushinteger(L, (lua_Integer)c.expires);
+        lua_setfield(L, -2, "expires");
+        lua_pushinteger(L, (lua_Integer)c.used);
+        lua_setfield(L, -2, "used");
+        lua_pushinteger(L, c.size);
+        lua_setfield(L, -2, "size");
+        lua_pushboolean(L, c.secure);
+        lua_setfield(L, -2, "secure");
+        lua_pushboolean(L, c.http_only);
+        lua_setfield(L, -2, "http_only");
+        lua_rawseti(L, -2, (lua_Integer)i + 1);
+    }
+
+    return 1;
+}
+
+/* `webkit.forget_cookie(name, domain, path)`, `webkit.forget_cookies(domains)`
+ * and `webkit.forget_cookies_but(sites)`, one a line; `webkit.forgetting()`
+ * is how many of those are not finished. */
+static int l_forget_cookie(lua_State *L)
+{
+    webkit_forget_cookie(luaL_checkstring(L, 1), luaL_checkstring(L, 2), luaL_checkstring(L, 3));
+    return 0;
+}
+
+static int l_forget_cookies(lua_State *L)
+{
+    webkit_forget_cookies(luaL_checkstring(L, 1));
+    return 0;
+}
+
+static int l_forget_cookies_but(lua_State *L)
+{
+    webkit_forget_cookies_but(luaL_checkstring(L, 1));
+    return 0;
+}
+
+static int l_forgetting(lua_State *L)
+{
+    lua_pushinteger(L, webkit_forgetting());
+    return 1;
+}
+
 /* `webkit.rule_lists(off)`: the filter lists turned off, one name a line,
  * `*` for every one, and the lists' files read again. */
 static int l_rule_lists(lua_State *L)
@@ -1177,6 +1257,10 @@ void kosmos_webkit_kit(lua_State *L)
         { "said", l_said },       { "allow", l_allow },
         { "allow_cookies", l_allow_cookies },
         { "rule_lists", l_rule_lists },
+        { "third_parties", l_third_parties },
+        { "ask_jar", l_ask_jar }, { "jar", l_jar },
+        { "forget_cookie", l_forget_cookie }, { "forget_cookies", l_forget_cookies },
+        { "forget_cookies_but", l_forget_cookies_but }, { "forgetting", l_forgetting },
         { "downloads", l_downloads }, { "download_cancel", l_download_cancel },
         { "download_forget", l_download_forget },
         { "inspector_files", l_inspector_files },           { "inspector_size", l_inspector_size },

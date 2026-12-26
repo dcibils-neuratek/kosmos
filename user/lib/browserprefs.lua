@@ -34,6 +34,8 @@ prefs.DEFAULTS = {
   javascript = true,            -- JavaScript
   search = "duckduckgo",        -- Search with (d6)
   history_days = 30,            -- Keep history for
+  third_party = "refused",      -- Third-party cookies
+  closes = "keep",              -- When JetSki closes: cookies of sites not starred
 }
 
 -- A choice's value and what it is called, in the order offered.
@@ -48,6 +50,8 @@ prefs.CHOICES = {
   search = { { "duckduckgo", "DuckDuckGo" }, { "google", "Google" } },
   history_days = { { 7, "A week" }, { 30, "30 days" }, { 90, "90 days" },
                    { 365, "A year" } },
+  third_party = { { "refused", "Refused" }, { "allowed", "Allowed" } },
+  closes = { { "keep", "Keep them" }, { "clear", "Remove them" } },
 }
 
 local function valid(key, value)

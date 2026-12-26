@@ -72,7 +72,8 @@ do
   local s = prefs.read(FILE)
 
   check(s.home == BEOS and s.opens == "home" and s.javascript == true
-        and s.zoom == 100 and s.search == "duckduckgo" and s.history_days == 30,
+        and s.zoom == 100 and s.search == "duckduckgo" and s.history_days == 30
+        and s.third_party == "refused" and s.closes == "keep",
         "no file is the defaults, JetSki's home page among them: " .. tostring(s.home))
 end
 
@@ -98,13 +99,14 @@ do
   -- An old file: the browser before JetSki wrote its favorites bar, its
   -- cost line and its user agent here, and they are read as nothing.
   files[FILE] = { zoom = 133, search = "altavista", images = "yes",
-                  history_days = 30.5, home = "", nonsense = 1,
+                  history_days = 30.5, home = "", nonsense = 1, third_party = true, closes = "all",
                   opens = "tabs", bar = false, costs = true, agent = "lynx" }
 
   local s = prefs.read(FILE)
 
   check(s.zoom == 100 and s.search == "duckduckgo" and s.images == true
-        and s.history_days == 30 and s.home == BEOS,
+        and s.history_days == 30 and s.home == BEOS and s.third_party == "refused"
+        and s.closes == "keep",
         "a choice that is not one, the wrong kind, a fraction and an empty "
         .. "home page are the defaults")
   check(s.opens == "tabs" and s.nonsense == nil and s.bar == nil

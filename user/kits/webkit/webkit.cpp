@@ -83,6 +83,10 @@
 #include <wtf/Vector.h>
 #include <memory>
 #include <algorithm>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
 
 extern "C" int kosmos_webkit_role(unsigned long role);
 
@@ -93,6 +97,8 @@ extern "C" int kosmos_project_role(unsigned long role)
 }
 
 namespace {
+
+bool thirdPartiesAllowed = false;    // third parties' cookies, on every page
 
 /*
  * **A view**: WebKit's view and its page, a web process of its own, its
@@ -1482,7 +1488,7 @@ const char cookiesAllowedFile[] = "/Home/Settings/Filters/cookies-allowed";
 
 void cookiePolicySet(void*)
 {
-    fprintf(stderr, "webkit: third parties' cookies refused\n");
+    fprintf(stderr, "webkit: third parties' cookies %s\n", thirdPartiesAllowed ? "allowed" : "refused");
     if (rules.compiling && !--rules.compiling)
         releaseHeld();
 }
@@ -1492,7 +1498,8 @@ void setCookiePolicy(bool holding)
     if (holding)
         rules.compiling++;
     WKHTTPCookieStoreSetHTTPCookieAcceptPolicy(WKWebsiteDataStoreGetHTTPCookieStore(dataStore()),
-        kWKHTTPCookieAcceptPolicyExclusivelyFromMainDocumentDomain, nullptr,
+        thirdPartiesAllowed ? kWKHTTPCookieAcceptPolicyAlways : kWKHTTPCookieAcceptPolicyExclusivelyFromMainDocumentDomain,
+        nullptr,
         holding ? cookiePolicySet : nullptr);
 }
 
@@ -3047,6 +3054,123 @@ extern "C" int webkit_allow_cookies(const char* list)
         sites += strspn(at, " \t\r") != strcspn(at, "\n");
     fprintf(stderr, "webkit: cross-site cookies allowed on %u site%s\n", sites, sites == 1 ? "" : "s");
     return 1;
+}
+
+extern "C" void webkit_third_parties(int allowed)
+{
+    bool now = allowed && !privately;
+    if (now == thirdPartiesAllowed)
+        return;
+    thirdPartiesAllowed = now;
+    if (rules.started)
+        setCookiePolicy(true);
+}
+
+// The cookies as they were last told, and the removals not finished yet.
+struct KeptCookie {
+    std::string name, domain, path, site;
+    double expires, used;
+    unsigned size;
+    bool secure, httpOnly;
+};
+static std::vector<KeptCookie> cookieJar;
+static bool cookieJarNew = false;
+static int cookiesGoing = 0;
+
+extern "C" void webkit_ask_jar(void)
+{
+    WKWebsiteDataStoreGetCookiesKosmos(dataStore(), nullptr, [](void*, const WKCookieKosmos* list, size_t count) {
+        cookieJar.clear();
+        for (size_t i = 0; i < count; i++) {
+            auto& c = list[i];
+            cookieJar.push_back({ c.name, c.domain, c.path, c.site,
+                c.expires, c.used, c.size, c.secure, c.httpOnly });
+        }
+        cookieJarNew = true;
+    });
+}
+
+extern "C" int webkit_jar_news(void)
+{
+    return std::exchange(cookieJarNew, false);
+}
+
+extern "C" int webkit_jar(unsigned index, struct webkit_cookie* out)
+{
+    if (index >= cookieJar.size())
+        return 0;
+    auto& c = cookieJar[index];
+    *out = { c.name.c_str(), c.domain.c_str(), c.path.c_str(), c.site.c_str(), c.expires, c.used, c.size, c.secure, c.httpOnly };
+    return 1;
+}
+
+static void cookiesGone(void*)
+{
+    cookiesGoing--;
+}
+
+static void cookiesGoneAndPagesLetGo(void* context)
+{
+    cookiesGone(context);
+    if (rules.compiling && !--rules.compiling)
+        releaseHeld();
+}
+
+static std::vector<std::string> linesOf(const char* text)
+{
+    std::vector<std::string> lines;
+    std::istringstream in(text ? text : "");
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty())
+            lines.push_back(line);
+    }
+    return lines;
+}
+
+static void forgetCookiesOf(const std::vector<std::string>& domains, void (*done)(void*))
+{
+    std::vector<const char*> list;
+    for (auto& domain : domains)
+        list.push_back(domain.c_str());
+    WKWebsiteDataStoreDeleteCookiesOfKosmos(dataStore(), list.data(), list.size(), nullptr, done);
+}
+
+extern "C" void webkit_forget_cookie(const char* name, const char* domain, const char* path)
+{
+    cookiesGoing++;
+    WKWebsiteDataStoreDeleteCookieKosmos(dataStore(), name, domain, path, nullptr, cookiesGone);
+}
+
+extern "C" void webkit_forget_cookies(const char* domains)
+{
+    cookiesGoing++;
+    forgetCookiesOf(linesOf(domains), cookiesGone);
+}
+
+extern "C" void webkit_forget_cookies_but(const char* sites)
+{
+    static std::vector<std::string> kept;
+    kept = linesOf(sites);
+    cookiesGoing++;
+    rules.compiling++;
+    WKWebsiteDataStoreGetCookiesKosmos(dataStore(), nullptr, [](void*, const WKCookieKosmos* list, size_t count) {
+        std::vector<std::string> domains;
+        unsigned gone = 0;
+        for (size_t i = 0; i < count; i++) {
+            if (std::count(kept.begin(), kept.end(), list[i].site))
+                continue;
+            gone++;
+            if (!std::count(domains.begin(), domains.end(), list[i].domain))
+                domains.push_back(list[i].domain);
+        }
+        fprintf(stderr, "webkit: %u of %zu cookies let go\n", gone, count);
+        forgetCookiesOf(domains, cookiesGoneAndPagesLetGo);
+    });
+}
+
+extern "C" int webkit_forgetting(void)
+{
+    return cookiesGoing;
 }
 
 extern "C" int webkit_anyway(int id)

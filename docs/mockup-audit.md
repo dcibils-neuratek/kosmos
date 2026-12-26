@@ -95,8 +95,8 @@ not in Release 1; *parked* is parked by a decision.
   certificate..., Settings....~~ (0.12.440)
 - ~~The blocker's Update now, Your own filters, a switch per list (B5); lists
   brought up to date (B6).~~ (0.12.441)
-- The blocker's Manage cookies, When JetSki closes, and third-party cookies
-  as a choice (B5).
+- ~~The blocker's Manage cookies, When JetSki closes, and third-party cookies
+  as a choice (B5).~~ (0.12.446)
 
 ### Wi-Fi and Bluetooth (`wifi.html`, `bluetooth.html`)
 

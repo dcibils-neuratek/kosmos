@@ -351,8 +351,23 @@ M700: requests made, bytes, cookies kept, load time.
   the cookie is still there.
   **Half built in 0.12.441** (`testing.md` 18.1341): blocking off
   everywhere, a switch a list, a list added by language or by its address,
-  a person's own filters. Manage cookies, *When JetSki closes* and the
-  choice of third-party cookies are next.
+  a person's own filters. **Finished in 0.12.446** (`testing.md` 18.1346):
+  *Manage cookies* at `about:settings#cookies`, *When JetSki closes*, and
+  third-party cookies refused or allowed. The page is `cookielist.lua`, over
+  the WebKit Kit's `ask_jar` and `jar`, `forget_cookie`, `forget_cookies` and
+  `forget_cookies_but`. When a site's cookies were last sent is kept in
+  `cookies.db`, in a table of Kosmos's own (patch 0051), at most once an hour
+  a domain, so it says a dash until a site is used again.
+  Four things differ from the drawing:
+  - A tracker's tag does not say on how many sites it was seen. Its cookies
+    are refused, so nobody counts that.
+  - A site is a tracker when a list that is on blocks its whole host, and
+    History has no page of it.
+  - *Clear* and *Remove all but kept* read *Remove* and *Remove All but
+    Starred*.
+  - At a close the cookies go when the last ordinary JetSki closes, and at
+    the next start if it was stopped before they had. A private window has no
+    stars, since nothing in it is kept.
 - **B6. Lists fetched and kept current**, in the background, when each
   one's `Expires` says; `filters update` at the prompt. **Built in
   0.12.441.** `filterlists.lua` is the one door to the lists: JetSki's

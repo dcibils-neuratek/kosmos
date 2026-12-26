@@ -1,0 +1,154 @@
+Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+
+Cookies listed and removed by a person (Kosmos docs/adblock.md B5). When
+each domain's cookies were last sent is kept beside them, written at most
+once an hour a domain, and getAllCookies gives it as `created`. One cookie
+is deleted by its own domain: the release made an address of it first, and
+".example.org" makes none, so such a cookie stayed. What a person deletes
+is on the disk before they are told it is gone.
+
+diff -ruN a/Source/WebCore/platform/network/curl/CookieJarDB.cpp b/Source/WebCore/platform/network/curl/CookieJarDB.cpp
+--- a/Source/WebCore/platform/network/curl/CookieJarDB.cpp	2026-11-28 13:59:04.278904981 -0300
++++ b/Source/WebCore/platform/network/curl/CookieJarDB.cpp	2026-12-26 17:20:46.607706723 -0300
+@@ -86,6 +86,13 @@
+     "DELETE FROM Cookie WHERE (domain = ?) AND (httponly = 0);"_s
+ #define DELETE_ALL_COOKIE_SQL \
+     "DELETE FROM Cookie;"_s
++// Kosmos: when each domain's cookies were last sent.
++#define CREATE_USE_TABLE_SQL \
++    "CREATE TABLE IF NOT EXISTS CookieUse (domain TEXT PRIMARY KEY, used INTEGER NOT NULL);"_s
++#define SET_USE_SQL \
++    "INSERT OR REPLACE INTO CookieUse (domain, used) VALUES (?, ?);"_s
++#define DELETE_USE_OF_NOTHING_SQL \
++    "DELETE FROM CookieUse WHERE domain NOT IN (SELECT domain FROM Cookie);"_s
+ 
+ 
+ // If the database schema is updated:
+@@ -202,6 +209,11 @@
+         }
+     }
+ 
++#if OS(KOSMOS)
++    executeSQLStatement(m_database.prepareStatement(CREATE_USE_TABLE_SQL));
++    createPrepareStatement(SET_USE_SQL);
++#endif
++
+     m_database.setSynchronous(SQLiteDatabase::SyncNormal);
+ 
+     // create prepared statements
+@@ -525,16 +537,61 @@
+         results.append(WTF::move(cookie));
+     }
+ 
++#if OS(KOSMOS)
++    markUsed(results);
++#endif
+     return results;
+ }
+ 
++#if OS(KOSMOS)
++// Keeps when these cookies' domains were last used, written at most once an
++// hour for each.
++void CookieJarDB::markUsed(const Vector<Cookie>& cookies)
++{
++    auto now = WallTime::now();
++    for (auto& cookie : cookies) {
++        auto& used = m_used.ensure(cookie.domain, [] { return WallTime(); }).iterator->value;
++        if (used <= now && now - used < 1_h)
++            continue;
++        used = now;
++        beginBatch();
++        auto& statement = preparedStatement(SET_USE_SQL);
++        statement.bindText(1, cookie.domain);
++        statement.bindInt64(2, now.secondsSinceEpoch().secondsAs<int64_t>());
++        checkSQLiteReturnCode(statement.step());
++    }
++}
++
++// Deletes one cookie by its own domain. The function above makes an address
++// of the cookie first, and a domain that begins with a dot makes none.
++bool CookieJarDB::deleteCookie(const Cookie& cookie)
++{
++    if (!isEnabled() || !m_database.isOpen())
++        return false;
++    return deleteCookieInternal(cookie.name, cookie.domain, cookie.path);
++}
++
++// Forgets when the deleted cookies were used, and writes to the disk now.
++void CookieJarDB::deletedByAPerson()
++{
++    if (!m_database.isOpen())
++        return;
++    beginBatch();
++    executeSQLStatement(m_database.prepareStatement(DELETE_USE_OF_NOTHING_SQL));
++    m_used.clear();
++    commitBatch();
++}
++#endif
++
+ Vector<Cookie> CookieJarDB::getAllCookies()
+ {
+     Vector<Cookie> result;
+     if (!isEnabled() || !m_database.isOpen())
+         return result;
+ 
+-    auto pstmt = m_database.prepareStatement("SELECT name, value, domain, path, expires, httponly, secure, session FROM Cookie"_s);
++    // Kosmos: `created` carries when the domain's cookies were last used.
++    auto pstmt = m_database.prepareStatement("SELECT name, value, Cookie.domain, path, expires, httponly, secure, session, "
++        "COALESCE(used, 0) FROM Cookie LEFT JOIN CookieUse ON CookieUse.domain = Cookie.domain"_s);
+     if (!pstmt)
+         return result;
+ 
+@@ -550,6 +607,7 @@
+         cookie.httpOnly = (pstmt->columnInt(5) == 1);
+         cookie.secure = (pstmt->columnInt(6) == 1);
+         cookie.session = (pstmt->columnInt(7) == 1);
++        cookie.created = static_cast<double>(pstmt->columnInt64(8));
+         result.append(WTF::move(cookie));
+     }
+     return result;
+diff -ruN a/Source/WebCore/platform/network/curl/CookieJarDB.h b/Source/WebCore/platform/network/curl/CookieJarDB.h
+--- a/Source/WebCore/platform/network/curl/CookieJarDB.h	2026-11-28 13:59:04.279128942 -0300
++++ b/Source/WebCore/platform/network/curl/CookieJarDB.h	2026-12-26 17:20:46.607259513 -0300
+@@ -69,6 +69,10 @@
+     bool deleteCookies(const String& url);
+     bool deleteCookiesForHostname(const String& hostname, IncludeHttpOnlyCookies);
+     bool deleteAllCookies();
++#if OS(KOSMOS)
++    bool deleteCookie(const Cookie&);
++    void deletedByAPerson();
++#endif
+ 
+     WEBCORE_EXPORT CookieJarDB(const String& databasePath);
+     WEBCORE_EXPORT ~CookieJarDB();
+@@ -78,6 +82,8 @@
+ #if OS(KOSMOS)
+     Vector<String> m_crossSiteAllowed;
+     bool crossSiteAllowed(const URL& firstParty) const;
++    void markUsed(const Vector<Cookie>&);
++    HashMap<String, WallTime> m_used;
+ #endif
+     String m_databasePath;
+ 
+diff -ruN a/Source/WebCore/platform/network/curl/NetworkStorageSessionCurl.cpp b/Source/WebCore/platform/network/curl/NetworkStorageSessionCurl.cpp
+--- a/Source/WebCore/platform/network/curl/NetworkStorageSessionCurl.cpp	2026-12-26 12:59:46.896594634 -0300
++++ b/Source/WebCore/platform/network/curl/NetworkStorageSessionCurl.cpp	2026-12-26 17:20:46.607927266 -0300
+@@ -182,8 +182,8 @@
+ 
+ void NetworkStorageSession::deleteCookie(const Cookie& cookie, CompletionHandler<void()>&& completionHandler)
+ {
+-    String url = makeString(cookie.secure ? "https"_s : "http"_s, "://"_s, cookie.domain, cookie.path);
+-    cookieDatabase().deleteCookie(url, cookie.name);
++    cookieDatabase().deleteCookie(cookie);
++    cookieDatabase().deletedByAPerson();
+     completionHandler();
+ }
+ 
+@@ -209,6 +209,7 @@
+ {
+     for (auto hostname : cookieHostNames)
+         cookieDatabase().deleteCookiesForHostname(hostname, includeHttpOnlyCookies);
++    cookieDatabase().deletedByAPerson();
+     completionHandler();
+ }
+ 

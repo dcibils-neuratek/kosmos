@@ -40,6 +40,7 @@
 #include <WebCore/Color.h>
 #include <WebCore/Cookie.h>
 #include <WebCore/ImageDecoder.h>
+#include <WebCore/PublicSuffixStore.h>
 #include <WebCore/Region.h>
 #include <WebCore/SharedBuffer.h>
 #include <skia/core/SkCanvas.h>
@@ -218,6 +219,63 @@ void WKPageCountCookiesKosmos(WKPageRef pageRef, void* context, void (*answered)
     store->cookiesForURL(URL { page->pageLoadState().activeURL() }, [context, answered](Vector<WebCore::Cookie>&& cookies) {
         answered(context, cookies.size());
     });
+}
+
+void WKWebsiteDataStoreGetCookiesKosmos(WKWebsiteDataStoreRef store, void* context,
+    void (*answered)(void*, const WKCookieKosmos*, size_t))
+{
+    Ref cookies = WebKit::toImpl(store)->cookieStore();
+    cookies->cookies([context, answered](Vector<WebCore::Cookie>&& all) {
+        Vector<WKCookieKosmos> list;
+        Vector<CString> words;
+        double now = WallTime::now().secondsSinceEpoch().seconds();
+        auto word = [&](const String& text) {
+            words.append(text.utf8());
+            return words.last().data();
+        };
+        words.reserveInitialCapacity(all.size() * 4);
+        for (auto& cookie : all) {
+            // The database keeps milliseconds, and 0 for a session's cookie.
+            double expires = cookie.session ? 0 : cookie.expires.value_or(0) / 1000;
+            if (expires && expires < now)
+                continue;
+            auto host = cookie.domain.startsWith('.') ? cookie.domain.substring(1) : cookie.domain;
+            auto site = WebCore::PublicSuffixStore::singleton().topPrivatelyControlledDomain(host);
+            WKCookieKosmos one { };
+            one.name = word(cookie.name);
+            one.domain = word(cookie.domain);
+            one.path = word(cookie.path);
+            one.site = word(site.isEmpty() ? host : site);
+            one.expires = expires;
+            one.used = cookie.created;
+            one.size = words[words.size() - 4].length() + cookie.value.utf8().length();
+            one.secure = cookie.secure;
+            one.httpOnly = cookie.httpOnly;
+            list.append(one);
+        }
+        answered(context, list.span().data(), list.size());
+    });
+}
+
+void WKWebsiteDataStoreDeleteCookieKosmos(WKWebsiteDataStoreRef store, const char* name, const char* domain,
+    const char* path, void* context, void (*deleted)(void*))
+{
+    WebCore::Cookie cookie;
+    cookie.name = String::fromUTF8(name);
+    cookie.domain = String::fromUTF8(domain);
+    cookie.path = String::fromUTF8(path);
+    Ref cookies = WebKit::toImpl(store)->cookieStore();
+    cookies->deleteCookie(cookie, [context, deleted] { deleted(context); });
+}
+
+void WKWebsiteDataStoreDeleteCookiesOfKosmos(WKWebsiteDataStoreRef store, const char* const* domains, size_t count,
+    void* context, void (*deleted)(void*))
+{
+    Vector<String> list;
+    for (size_t i = 0; i < count; i++)
+        list.append(String::fromUTF8(domains[i]));
+    Ref cookies = WebKit::toImpl(store)->cookieStore();
+    cookies->deleteCookiesForHostnames(list, [context, deleted] { deleted(context); });
 }
 
 void WKPageGetSecurityKosmos(WKPageRef pageRef, WKSecurityKosmos* out)

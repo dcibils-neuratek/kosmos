@@ -43,6 +43,12 @@ return function(J)
     return true
   end
 
+  -- Whether third parties' cookies are taken, handed to the kit.
+  local function apply_third_party()
+    J.webkit.third_parties(J.setting.third_party == "allowed")
+  end
+  if J.webkit then apply_third_party() end
+
   J.win:add(view)
 
   local fill                         -- below: the cards laid out again
@@ -59,13 +65,6 @@ return function(J)
       s, done = s:gsub("^(%d+)(%d%d%d)", "%1,%2")
       if done == 0 then return s end
     end
-  end
-
-  local function size_words(bytes)
-    if not bytes then return "None" end
-    if bytes < 1024 then return ("%d bytes"):format(bytes) end
-    if bytes < 1024 * 1024 then return ("%d KB"):format((bytes + 512) // 1024) end
-    return ("%.1f MB"):format(bytes / (1024 * 1024))
   end
 
   --
@@ -282,7 +281,19 @@ return function(J)
                 or ui.editor{ h = 112, gutter = false, text = FL.own(), fill = true, read_only = private }
     view.own, view.own_kept = own, view.own_kept or own:content()
 
-    local jar = fs.getattr("/Home/Settings/JetSki/cookies.db")
+    local jar_words, from_trackers = J.CK.words()
+    view.jar_words = jar_words
+    local third, closes, clear_trackers
+    if private then
+      third = ui.dropdown{ choices = { { "refused", "Refused" } }, value = "refused", disabled = true }
+      closes = ui.dropdown{ choices = { { "clear", "Remove them" } }, value = "clear", disabled = true }
+    else
+      third, closes = choice("third_party", apply_third_party), choice("closes")
+    end
+    clear_trackers = ui.button{ text = "Remove", disabled = from_trackers == 0 }
+    clear_trackers.on_click = function() J.CK.forget_trackers() end
+    local manage = ui.button{ text = "Manage\u{2026}" }
+    manage.on_click = function() J.open_cookies() end
 
     local groups = {
       { name = "Starting", rows = {
@@ -301,9 +312,13 @@ return function(J)
           { label = "Clear history", control = clear } } },
       { name = "Cookies and site data", rows = {
           { label = "Third-party cookies",
-            note = "Mostly advertising",
-            value = "Refused" },
-          { label = "Stored by sites", value = size_words(jar and jar.size) } } },
+            note = "Set by a site other than the one you are on", control = third },
+          { label = "Cookies trackers left",
+            note = from_trackers == 0 and "None" or ("%d of them"):format(from_trackers),
+            control = clear_trackers },
+          { label = "Cookies", note = jar_words, control = manage },
+          { label = "When JetSki closes", note = "Cookies of the sites you did not star",
+            control = closes } } },
       { name = "Privacy and Ad Blocking", rows = {
           { label = "Block adverts and trackers",
             note = private and "Always on in a private window" or "In every tab", control = blocking },
@@ -364,6 +379,8 @@ return function(J)
           :format(#columns, at(javascript), at(images), at(zoom), at(search)))
     print(("jetski: settings' history, keep for %s at %s, clear at %s; %d days kept")
           :format(tostring(J.setting.history_days), at(keep_for), at(clear), #J.FAV.history.days()))
+    print(("jetski: settings' cookies, %s, %d trackers'; third %s, trackers %s, manage %s, closes %s")
+          :format(jar_words, from_trackers, at(third), at(clear_trackers), at(manage), at(closes)))
     local said = {}
     for _, r in ipairs(named["Allowed sites"].rows) do
       if r.control then said[#said + 1] = ("%s at %s"):format(r.label, at(r.control)) end
@@ -412,5 +429,10 @@ return function(J)
     if J.privacy.follow() and not view.hidden then fill() J.frame() end
   end
 
-  return { view = view, fill = function() fill() end, follow = follow }
+  -- The cookies were counted again: laid out again only if the words differ.
+  local function cookies_changed()
+    if not view.hidden and J.CK.words() ~= view.jar_words then fill() end
+  end
+
+  return { view = view, fill = function() fill() end, follow = follow, cookies_changed = cookies_changed }
 end

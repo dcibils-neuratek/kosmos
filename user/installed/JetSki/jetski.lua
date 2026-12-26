@@ -831,6 +831,15 @@ J.HP = part("startpage")
 -- History's list, `about:history` (`histlist.lua`).
 J.HL = part("histlist")
 
+-- Manage cookies, a page of Settings' (`cookielist.lua`).
+J.CK = part("cookielist")
+
+-- True while none of JetSki's own pages is over the tab's.
+function J.own_hidden()
+  return SET.view.hidden and J.CK.view.hidden and J.HP.view.hidden and J.HL.view.hidden
+         and not STOP.now()
+end
+
 -- The suggestions under the address field (`suggest.lua`).
 J.field = field
 J.S = part("suggest")
@@ -846,6 +855,10 @@ win.on_hover = function(_, x, y)
   end
   if not J.HL.view.hidden then
     if J.HL.hover(x, y - VIEW_Y) then J.frame() end
+    return false
+  end
+  if not J.CK.view.hidden then
+    if J.CK.hover(x, y - VIEW_Y) then J.frame() end
     return false
   end
   if y >= VIEW_Y and y < VIEW_Y + VIEW_H then
@@ -1561,6 +1574,11 @@ local function visit(text)
     open_settings()
     return
   end
+  if text:match("^%s*(%S*)%s*$") == J.CK.PAGE then
+    open_settings()
+    J.open_cookies()
+    return
+  end
 
   -- **The start page** (`startpage.lua`), in the tab shown: JetSki's own,
   -- over a view that loads nothing for it. A private window's is its own
@@ -1695,7 +1713,9 @@ function cover()
   local here = settings_tab ~= nil and id == settings_tab
   local start = not here and J.HP.is_tab(id)
   local past = not here and J.HL.is_tab(id)
-  SET.view.hidden = not here
+  SET.view.hidden = not here or J.CK.open
+  J.CK.view.hidden = not (here and J.CK.open)
+  if here then J.CK.ask() else J.CK.drop_sheet() end
   J.HP.view.hidden = not start
   J.HL.view.hidden = not past
   if J.HL.sheet and not past then J.HL.sheet:close() J.HL.sheet = nil end
@@ -1706,6 +1726,7 @@ function cover()
   if not SET.view.hidden then SET.fill() end
   if start then J.HP.fill() end
   if past then J.HL.fill() end
+  if not J.CK.view.hidden then J.CK.place() end
   if page.wants_keys and not view.hidden then
     page.wants_keys = not win:focus_on(view)
   end
@@ -1756,6 +1777,7 @@ end
 
 -- Settings, in its tab if it has one, or a new one.
 function open_settings()
+  J.CK.leave()
   if settings_tab then
     select_tab(settings_tab)
     return
@@ -1766,6 +1788,20 @@ function open_settings()
   web.tab_select(id)
   shown_changed()
   print("jetski: settings opened")
+end
+
+-- Settings' tab turned to Manage cookies, and back to Settings.
+function J.open_cookies()
+  J.CK.show()
+  cover()
+  web.focus(false)
+  win:focus_on(J.CK.view)
+  print("jetski: cookies opened")
+end
+
+function J.settings_again()
+  cover()
+  J.frame()
 end
 
 -- History, in its tab if it has one, or a new one.
@@ -1974,7 +2010,7 @@ end
 local inset = { gen = nil, view = nil }        -- gen nil: no inset shown
 
 local function page_clear()
-  return SET.view.hidden and J.HP.view.hidden and J.HL.view.hidden and not STOP.now() and not refusal
+  return J.own_hidden() and not refusal
          and J.LOCK.panel.hidden and shieldpanel.hidden and DL.panel.hidden and J.S.view.hidden
          and not J.PRINT.sheet and not J.LOCK.sheet
 end
@@ -2046,7 +2082,7 @@ local function frame(page_only)
   -- JetSki's own pages first and the bars over them: a line of text
   -- scrolled half out of a page is drawn whole.
   local own_page = not SET.view.hidden and SET.view or not J.HP.view.hidden and J.HP.view
-                   or not J.HL.view.hidden and J.HL.view
+                   or not J.HL.view.hidden and J.HL.view or not J.CK.view.hidden and J.CK.view
   if own_page then ui.paint_view(own_page, s, 0, VIEW_Y) end
 
   ui.paint_view(strip, s, 0, 0)
@@ -2092,6 +2128,7 @@ local function frame(page_only)
   status_drawn = status_text()
   s:text(10, H - STAT + (STAT - gfx.height()) // 2, status_drawn, theme.text_dim)
   if J.HL.sheet then ui.paint_view(J.HL.sheet, s, 0, 0) end
+  if J.CK.sheet then ui.paint_view(J.CK.sheet, s, 0, 0) end
   if J.PRINT.sheet then ui.paint_view(J.PRINT.sheet, s, 0, 0) end
   if J.LOCK.sheet then ui.paint_view(J.LOCK.sheet, s, 0, 0) end
 
@@ -2160,6 +2197,7 @@ win.on_resize = function(_, w, h)
   if not SET.view.hidden then SET.fill() end
   if not J.HP.view.hidden then J.HP.fill() end
   if not J.HL.view.hidden then J.HL.place() end
+  if not J.CK.view.hidden then J.CK.place() end
   print(("jetski: resized to %dx%d"):format(W, H))
   frame()
 end
@@ -2211,13 +2249,17 @@ win.on_frame = function()
   if MENU.save_frame() then downloads_changed = true end
   if J.HL.frame() then downloads_changed = true end
   if J.PRINT.frame() then downloads_changed = true end
+  if J.CK.frame() then
+    SET.cookies_changed()
+    downloads_changed = true
+  end
   SET.follow()
   J.privacy.fetch_due()
 
   -- Settings' tab is JetSki's: its name and address, whatever the view
   -- under it says.
   if settings_tab and st.tab == settings_tab then
-    st.title, st.address = "Settings", prefs.PAGE
+    st.title, st.address = "Settings", J.CK.open and J.CK.PAGE or prefs.PAGE
   end
   -- The start page's too - until its view goes somewhere by itself, Back
   -- or Reload, when the tab is that page's again.
@@ -2395,7 +2437,7 @@ win.on_frame = function()
 
   if changed then return true end
   if st.picture then
-    if SET.view.hidden and J.HP.view.hidden and J.HL.view.hidden and not STOP.now() and not refusal and not inspecting
+    if J.own_hidden() and not refusal and not inspecting
        and J.LOCK.panel.hidden and shieldpanel.hidden and DL.panel.hidden and J.S.view.hidden
        and not J.PRINT.sheet and not J.LOCK.sheet and status_text() == status_drawn then
       page_frame()
@@ -2411,6 +2453,7 @@ function J.relaid()
   layout()
   if not J.HP.view.hidden then J.HP.fill() end
   if not J.HL.view.hidden then J.HL.place() end
+  if not J.CK.view.hidden then J.CK.place() end
   web.resize(PAGE_W, VIEW_H)
   if inspecting then web.inspector_size(SPLIT_W - 1, VIEW_H) end
   frame()
@@ -2425,7 +2468,7 @@ more.on_click = function() MENU.open() end
 win.on_key = function(_, c)
   if J.PRINT.key(c) then return true end
   if J.LOCK.key(c) then return true end
-  if J.HL.key(c) then return true end
+  if J.HL.key(c) or J.CK.key(c) then return true end
 
   -- Control-P: Print.
   if c == 16 then J.PRINT.open() return true end
@@ -2563,6 +2606,9 @@ end) end
 -- with no Favorites folder (`startpage.lua`, `HP.seed`).
 J.HP.seed()
 
+-- Before the first page: the last window's cookies, if it was never closed.
+J.CK.let_go()
+
 do
   local start = PRIVATE.words[1]
   -- A favorite, handed by Tracker, is the page it keeps (`favorites.lua`);
@@ -2588,3 +2634,4 @@ do
 end
 win:run()
 save_kept()
+J.CK.closing()

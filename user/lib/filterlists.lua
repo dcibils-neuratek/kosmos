@@ -14,6 +14,8 @@
 --   lists.set_own(text)      kept; the lines that do nothing, { line, why }
 --   lists.update(id)         fetched: "new", "same", or nil and why
 --   lists.due()              the ids whose time to be fetched has come
+--   lists.ids_here()         the ids of the lists that are on and on this disk
+--   lists.whole_hosts(id)    the hosts that list blocks whole, as a set
 --   lists.test(address, page)  each { list, filter, allows } that applies
 --
 -- A list is fetched as `<id>.txt` and converted to `<id>.json.gz`, which the
@@ -365,6 +367,38 @@ function M.due()
 
   for _, l in ipairs(M.all()) do
     if l.on and l.address and (l.here or l.added) and (not l.expires or l.expires <= now) then out[#out + 1] = l.id end
+  end
+
+  return out
+end
+
+function M.ids_here()
+  local out = {}
+
+  for _, l in ipairs(M.all()) do
+    if l.on and l.here and not l.undoes then out[#out + 1] = l.id end
+  end
+
+  return out
+end
+
+-- Read from the converted list, the one WebKit has: a rule for a whole host
+-- is `filters.pattern("||host^")`, blocks, and is for every page.
+function M.whole_hosts(id)
+  local out = {}
+  local packed = fs.read(DIR .. "/" .. id .. ".json.gz") or fs.read("/Kosmos/Filters/" .. id .. ".json.gz")
+
+  if type(packed) ~= "string" then return out end
+
+  local room = ((sys.info() or {}).pages_free or 16384) * 4096 // 4
+  local text = use("/Kosmos/Kits/compress").gunzip(packed, room)
+
+  for line in (text or ""):gmatch("[^\n]+") do
+    local host = line:match('%(%[%^/%]%+\\\\%.%)%?([%w%-\\%.]+)%[/:%]"')
+
+    if host and line:find('"block"', 1, true) and not line:find('"if-domain"', 1, true) then
+      out[host:gsub("\\\\", "")] = true
+    end
   end
 
   return out

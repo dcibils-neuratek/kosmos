@@ -12762,7 +12762,8 @@ the applications make the system useful, and is not pulled forward.
       so the user can change settings, manage cookies, etc"): B5 grown to
       JetSki Settings' *Privacy and Ad Blocking* group and a *Manage
       cookies* page - every site's cookies listed, opened, removed, kept -
-      drawn in `docs/adblock.html` (`adblock.md` feature 12).
+      drawn in `docs/adblock.html` (`adblock.md` feature 12). **Built**: the
+      lists in 0.12.441, the cookies in 0.12.446 (`testing.md` 18.1346).
     - *The top 20: JetSki's benchmark* (Diego, 16 November 2026, with a
       list of the twenty most visited sites in the United States: "Once
       done I want to do a test that opens each website of this list which

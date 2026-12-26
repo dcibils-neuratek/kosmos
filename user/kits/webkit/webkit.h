@@ -163,6 +163,39 @@ void webkit_allow_sites(const char *list);
  */
 int webkit_allow_cookies(const char *list);
 
+/* Whether third parties' cookies are taken on every page; they are refused
+ * until this says so, and always in a private window. */
+void webkit_third_parties(int allowed);
+
+/*
+ * **The cookies kept** (`adblock.md` B5): asked for, and when `webkit_jar_news`
+ * says the answer has come - once an answer - read by index, 0 past the
+ * last. Times are seconds since 1970, 0 for none. The strings last until the
+ * next answer.
+ */
+struct webkit_cookie {
+    const char *name, *domain, *path;
+    const char *site;              /* the domain a person would name */
+    double expires;                /* 0 for one kept until JetSki closes */
+    double used;                   /* last sent; 0 when that was never seen */
+    unsigned size;
+    int secure, http_only;
+};
+void webkit_ask_jar(void);
+int webkit_jar_news(void);
+int webkit_jar(unsigned index, struct webkit_cookie *out);
+
+/*
+ * One cookie removed; every cookie of some domains, one a line; and every
+ * cookie but those of some sites, one a line. Pages asked for meanwhile wait
+ * for the last. `webkit_forgetting` is how many removals are not on the disk
+ * yet.
+ */
+void webkit_forget_cookie(const char *name, const char *domain, const char *path);
+void webkit_forget_cookies(const char *domains);
+void webkit_forget_cookies_but(const char *sites);
+int webkit_forgetting(void);
+
 /* Which filter lists are off, one name a line, `*` for every one; the lists
  * in `/Home/Settings/Filters` are read again. */
 void webkit_rule_lists(const char *off);

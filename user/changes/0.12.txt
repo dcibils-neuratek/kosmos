@@ -1,3 +1,7 @@
+0.12.446  26 December 2026
+JetSki: cookies, site by site
+    Settings has Manage, under Cookies and site data: every site with cookies, to open, remove or star. JetSki can remove the cookies of sites you did not star when it closes, and you choose whether third-party cookies are taken.
+
 0.12.445  26 December 2026
 Automations: write one as a script
     Automations has Steps and Script. A script presses buttons, fills in fields and sends mail as steps do, and a mistake is shown on its line. Lesson 16 of the IDE's tutorial shows how.
