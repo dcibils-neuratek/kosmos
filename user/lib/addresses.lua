@@ -5,7 +5,7 @@
 --   local addresses = use("/Kosmos/Libraries/addresses.lua")
 --   local book = addresses.gather()            every account's kept mail
 --   addresses.book(book.list)                  the book again from its list alone
---   addresses.match(book, "pri", 6)            -> { { name =, address =, count = }, ... }
+--   addresses.match(book, "pri", 6)            -> { { name =, address =, count =, since = }, ... }
 --
 -- **Read from the mail itself**, not kept beside it: each message `maild`
 -- keeps carries who sent it (`from`, `from_address`) and whom it went to
@@ -22,7 +22,7 @@ local addresses = {}
 
 local HOME = "/Home/Mail"
 
-local function add(book, name, address, weight)
+local function add(book, name, address, weight, date)
   address = tostring(address or ""):lower()
 
   if not address:match("^[^%s@]+@[^%s@]+$") then return end
@@ -36,6 +36,7 @@ local function add(book, name, address, weight)
   end
 
   e.count = e.count + weight
+  if date and date > 0 and date < (e.since or math.huge) then e.since = date end
 
   -- The longest name it was given: "Priya Nair" over "Priya".
   name = tostring(name or "")
@@ -53,14 +54,14 @@ local function walk(book, folder, depth)
       local f = fs.getattr(path)
 
       if type(f) == "table" and f.type == "mail" then
-        add(book, f.from ~= f.from_address and f.from or "", f.from_address, 1)
+        add(book, f.from ~= f.from_address and f.from or "", f.from_address, 1, tonumber(f.date))
 
         -- And whom it went to: in Sent, the people this person wrote to;
         -- elsewhere, the others a message was shared with.
         for line in tostring(f.to or ""):gmatch("[^\n]+") do
           local n, a = line:match("^(.-)\t(.+)$")
 
-          add(book, n, a, 1)
+          add(book, n, a, 1, tonumber(f.date))
         end
       end
     elseif type(fs.list(path)) == "table" then

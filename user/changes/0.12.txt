@@ -1,3 +1,7 @@
+0.12.431  26 December 2026
+Mail: contacts
+    Press a sender for their card, and Add to Contacts. A contact has names, addresses, phones and groups, and their name is shown on their mail. Type a group's name in To to write to everyone in it. A .vcf file in a message opens as a card, and Send Card sends one. Load Pictures is always offered when a message's pictures were held back.
+
 0.12.430  26 December 2026
 Mail: styled messages
     Choose Styled over a message to write in bold, italic and underline, with lists, links and quotes. It is sent as plain text too, for whoever reads that. Mail Settings, Composing, says which way new messages start. A message with no one in To no longer stops Mail.

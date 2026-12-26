@@ -646,7 +646,8 @@ what `maild` already does, and the cheapest step with the most gain.
 - **Replying to an HTML message** quotes its text as a quote, as today
   (`office.md`, question 5).
 
-**N3 - People.** The People Kit (`office.md`).
+**N3 - People.** The People Kit (`office.md`). **Built in 0.12.431** but
+for the sender's picture; a `.vcf` with several cards opens its first.
 
 - **new - Add to Contacts** from a sender's name; a contact's name shown
   for their address; completion that prefers people who are kept; a group

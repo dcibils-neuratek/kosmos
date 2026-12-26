@@ -50,6 +50,7 @@ local richtext = use("/Kosmos/Libraries/richtext.lua")
 local richhtml = use("/Kosmos/Libraries/richhtml.lua")
 local mailtext = use("/Kosmos/Libraries/mailtext.lua")
 local addresses = use("/Kosmos/Libraries/addresses.lua")
+local people = use("/Kosmos/Libraries/people.lua")
 local panel = use("/Kosmos/Libraries/panel.lua")
 local mailkit = use("/Kosmos/Kits/mail")
 local mailout = use("/Kosmos/Libraries/mailout.lua")
@@ -138,13 +139,30 @@ local function plain_list(list)
   local out = {}
 
   for _, who in ipairs(list or {}) do
-    local a = type(who) == "table" and who.address and { name = who.name or "", address = who.address }
+    local a = type(who) == "table" and who.address
+              and { name = who.name or "", address = who.address, members = who.members }
               or address_of(who)
 
     if a then out[#out + 1] = a end
   end
 
   return out
+end
+
+-- The people of a group who have an address, at their first one.
+local function members_of(group)
+  local out = {}
+
+  for _, p in ipairs(people.in_group(compose.people, group)) do
+    if p.email[1] then out[#out + 1] = { name = p.name, address = p.email[1].address } end
+  end
+
+  return out
+end
+
+-- "ana@example.org · home".
+local function dotted_label(address, label)
+  return (label or "") ~= "" and address .. " \u{00b7} " .. label or address
 end
 
 -- The styles a message is written in, in the look's own colours.
@@ -330,6 +348,7 @@ end
 -- With no window to ask, it is gathered here, as before.
 --
 compose.asker = nil
+compose.people = {}          -- the contacts, given by Mail once they are read
 local last_books = {}       -- account's address -> the newest book gathered for it
 
 local GATHER = [[
@@ -650,6 +669,13 @@ function C:settle(name)
     if not piece:match("^%s*$") then
       local a = address_of(piece)
 
+      if not a then
+        local name = piece:gsub("^%s+", ""):gsub("%s+$", "")
+        local members = members_of(name)
+
+        if #members > 0 then a = { name = name, address = name, members = members } end
+      end
+
       if a then row.chips[#row.chips + 1] = a else left[#left + 1] = piece end
     end
   end
@@ -780,6 +806,33 @@ function C:save()
 end
 
 -- The message as it would be sent, into `path`; true, or nil and why.
+--
+-- Everyone in the rows named, a group as each of its people, and nobody
+-- twice. Those in the rows `but` are left out.
+--
+function C:recipients(rows, but)
+  local out, seen = {}, {}
+
+  local function each(names, take)
+    for _, name in ipairs(names or {}) do
+      for _, chip in ipairs(self.rows[name].chips) do
+        for _, a in ipairs(chip.members or { chip }) do
+          local key = a.address:lower()
+
+          if not seen[key] then
+            seen[key] = true
+            if take then out[#out + 1] = { name = a.name or "", address = a.address } end
+          end
+        end
+      end
+    end
+  end
+
+  each(but, false)
+  each(rows, true)
+  return out
+end
+
 function C:build(path)
   local s = self:state()
   local domain = tostring(self.account and self.account.address or ""):match("@(.+)$") or "kosmos"
@@ -788,7 +841,7 @@ function C:build(path)
   -- mail goes through too: the head and text are this window's, the files
   -- its chips.
   return mailout.write(path, { from = { name = self.account.name or "", address = self.account.address },
-                               to = self.rows.to.chips, cc = self.rows.cc.chips, subject = s.subject,
+                               to = self:recipients({ "to" }), cc = self:recipients({ "cc" }, { "to" }), subject = s.subject,
                                text = s.body,
                                html = self.styled and richhtml.message(s.rich, { by_name = self.page.by_name }) or nil,
                                id = self.id .. "@" .. domain,
@@ -818,9 +871,7 @@ function C:send(send_at)
 
   local rcpt = {}
 
-  for _, name in ipairs({ "to", "cc", "bcc" }) do
-    for _, a in ipairs(self.rows[name].chips) do rcpt[#rcpt + 1] = a.address end
-  end
+  for i, a in ipairs(self:recipients({ "to", "cc", "bcc" })) do rcpt[i] = a.address end
 
   if #rcpt == 0 then
     self.said = "Add a recipient"
@@ -1240,7 +1291,8 @@ local function lay_row(row, x0, w)
   local x, line, placed = x0, 0, {}
 
   for i, a in ipairs(row.chips) do
-    local label = a.name ~= "" and a.name or a.address
+    local label = a.members and ("%s \u{00b7} %d %s"):format(a.name, #a.members, #a.members == 1 and "person" or "people")
+                  or a.name ~= "" and a.name or a.address
     local cw = math.min(gfx.measure(label) + 20, w)
 
     if x > x0 and x + cw > x0 + w then x, line = x0, line + 1 end
@@ -1517,7 +1569,9 @@ function C:draw_suggestions(s)
     end
 
     local name = e.name ~= "" and e.name or e.address
-    local sub = ("%s \u{00b7} %d %s"):format(e.address, e.count, e.count == 1 and "message" or "messages")
+    local sub = e.members and ("Group \u{00b7} %d %s"):format(#e.members, #e.members == 1 and "person" or "people")
+                or e.kept and dotted_label(e.address, e.label)
+                or ("%s \u{00b7} %d %s"):format(e.address, e.count, e.count == 1 and "message" or "messages")
 
     s:text(x + 14, ry + 5, ui.fitted(name, SUGGEST_W - 28, "ui"), theme.text, nil, "ui")
     s:text(x + 14, ry + 7 + gh, ui.fitted(sub, SUGGEST_W - 28, "ui"), theme.text_dim, nil, "ui")
@@ -1554,9 +1608,24 @@ function C:suggest()
     for _, a in ipairs(self.rows[n].chips) do taken[a.address:lower()] = true end
   end
 
-  for _, e in ipairs(addresses.match(self.book, row.text, 8)) do
-    if not taken[e.address] and #self.suggestions < 5 then self.suggestions[#self.suggestions + 1] = e end
+  local function offer(e)
+    if taken[e.address:lower()] or #self.suggestions >= 5 then return end
+
+    taken[e.address:lower()] = true
+    self.suggestions[#self.suggestions + 1] = e
   end
+
+  -- The people kept come first, and their groups; then whom the mail names.
+  for _, e in ipairs(people.find(compose.people, row.text, 8)) do
+    if e.group then
+      local members = members_of(e.name)
+      if #members > 0 then offer({ name = e.name, address = e.name, members = members }) end
+    else
+      offer({ name = e.name, address = e.address, label = e.label, kept = true })
+    end
+  end
+
+  for _, e in ipairs(addresses.match(self.book, row.text, 8)) do offer(e) end
 end
 
 function C:take_suggestion(i)
@@ -1565,7 +1634,7 @@ function C:take_suggestion(i)
 
   if not (e and row and row.chips) then return false end
 
-  row.chips[#row.chips + 1] = { name = e.name, address = e.address }
+  row.chips[#row.chips + 1] = { name = e.name, address = e.address, members = e.members }
   row.text = ""
   self.suggestions = {}
   self:edited()

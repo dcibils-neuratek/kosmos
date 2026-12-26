@@ -94,7 +94,7 @@ return function(_ENV)
     local f = facts_of(row)
     local q = query:lower()
 
-    for _, v in ipairs({ f.from, f.from_address, f.subject, f.preview, words_of(row) }) do
+    for _, v in ipairs({ f.from, who_is("", f.from_address), f.from_address, f.subject, f.preview, words_of(row) }) do
       if tostring(v or ""):lower():find(q, 1, true) then return true end
     end
 
@@ -946,6 +946,10 @@ return out
                           on_choose = function() save_as_pdf() end }
 
     if one and f.from_address then
+      items[#items + 1] = { text = contact_of(f.from_address) and "Show Contact" or "Add to Contacts\u{2026}",
+                            on_choose = function()
+                              open_card({ name = tostring(f.from or ""), address = f.from_address })
+                            end }
       items[#items + 1] = { text = "Copy Address", on_choose = function()
                               local ok = pcall(wmproto.copy, tostring(f.from_address))
 
@@ -1146,7 +1150,7 @@ return out
   function people_of(row, c)
     local f = facts_of(row)
 
-    if not (c and c.count > 1) then return tostring(f.from or "?") end
+    if not (c and c.count > 1) then return who_is(tostring(f.from or "?"), f.from_address) end
 
     local mine = {}
 
@@ -1167,7 +1171,7 @@ return out
       elseif not seen[addr ~= "" and addr or tostring(g.from)] then
         seen[addr ~= "" and addr or tostring(g.from)] = true
 
-        local name = tostring(g.from or "?")
+        local name = who_is(tostring(g.from or "?"), g.from_address)
 
         names[#names + 1] = #names == 0 and name or (name:match("^(%S+)") or name)
       end

@@ -378,6 +378,14 @@ the clipboard's plain text is used. *Diego's to decide* (question 5).
 
 ## The People Kit - contacts, as BeOS kept them
 
+**Built in 0.12.431** (`testing.md` 18.1331), as `user/lib/people.lua`.
+It differs from what follows in three ways. `people.all()` reads everyone
+once and the other calls take that list, so a window asks its worker once.
+Cards are written as vCard 3.0, which phones and Google both take, and read
+as 2.1, 3.0 and 4.0. A name goes whole into N's given name, since which word
+is the family's is not known. Pictures are not kept yet, and neither is a
+Contacts window: Mail has the card and the sheet.
+
 **What a person gets, through Mail first**: a sender pressed in a message
 offers Add to Contacts. A contact's name and picture are what Mail shows
 for an address. Completion in To prefers the people a person keeps over

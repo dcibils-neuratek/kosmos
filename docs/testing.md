@@ -52980,3 +52980,33 @@ typing speed on a slow machine; a link's colour in a dark look.
 `x86-updating`, looked for the held banner the moment the strip showed its
 ring, before the notifications had said it. It waits for the line now, and
 passes alone.
+
+## 18.1331 Mail: contacts (26 December 2026)
+
+**`x86-mail-16`** is new. A sender is pressed and her card says she is not a
+contact and how often she was seen; Add to Contacts keeps her, and the sheet
+refuses what is not an address, then gives her a second one, a phone, a
+company and two groups, read back from her file's attributes. A `.vcf` in the
+message opens as a card and is kept. A group typed in To is one recipient, and
+the server is given each of its people. Her card is sent and arrives as
+`text/vcard`. She is moved to the Trash.
+
+**On the Mac**: `test_people`, 37 checks: files named, a name too long, a
+contact too big leaving no file, found by a word or an address, groups, and
+vCard 2.1, 3.0 and 4.0 with folded lines and quoted-printable.
+
+**What the guest found that the Mac had not**: the Mac's test had made up
+`fs.mkdir` and `fs.remove`, which Kosmos does not have. The kit makes the
+folder through `files.make_folder` now and deletes by message.
+
+Not covered: hundreds of contacts; a card written by a real phone; two windows
+changing one contact.
+
+**Found by the gate: pictures held and not said.** `x86-mail-12` failed once:
+WebKit had held a message's two pictures, and Mail showed no Load Pictures.
+Nothing was fetched. Mail read the count once, as the page finished, and
+WebKit's own word can come a moment later. Mail goes on reading it now, shown
+by a build whose first count was made nought: the bar came up and the suite
+passed.
+
+**The gate**: 228 of 229 suites passed in 1059 s; `x86-mail-12` after the fix.

@@ -221,7 +221,7 @@ return function(_ENV)
       if is_mine(who.address) then
         you = true
       else
-        names[#names + 1] = (who.name or "") ~= "" and who.name or who.address
+        names[#names + 1] = who_is((who.name or "") ~= "" and who.name or who.address, who.address)
       end
     end
 
@@ -259,7 +259,7 @@ return function(_ENV)
       else
         local o = order[extra > 0 and i + extra - 1 or i]
         local f = o.facts
-        local name = is_mine(f.from_address) and "You" or tostring(f.from or "?")
+        local name = is_mine(f.from_address) and "You" or who_is(tostring(f.from or "?"), f.from_address)
         local when = when_of(f.date)
         local ww = gfx.measure(when)
         local initial = utf8.char(utf8.codepoint(name ~= "" and name or "?", 1)):upper()
@@ -564,11 +564,13 @@ return function(_ENV)
 
     local m, changed = message, false
 
-    if st.finished and m and m.html and m.given and not m.finished then
-      m.finished = true
+    -- What the hold kept back is said by the page's own messages, which can
+    -- come after the page has finished, so the count is read until then and on.
+    local held = m and not m.pictures_on and st.blocked or 0
+    local first = st.finished and m and m.html and m.given and not m.finished
 
-      local held = (not m.pictures_on) and st.blocked or 0
-
+    if first or (m and m.finished and held > (m.held or 0)) then
+      m.finished, m.held = true, held
       m.bar = held > 0 and "Pictures not loaded" or nil
       m.loading = false
       m.zoom = st.zoom
@@ -697,6 +699,7 @@ return function(_ENV)
   load_button = nil
   always_button = nil
   add_button = nil
+  sender_spots = {}
   said_at = {}                 -- where the bar's buttons and the chips were last said to be
 
   -- **No account yet** (D3, as the page draws the window behind Add
@@ -720,6 +723,7 @@ return function(_ENV)
   end
 
   function draw_message(s)
+    sender_spots = {}
     local x, y, w, h = pane()
 
     attachment_chips = {}
@@ -853,7 +857,7 @@ return function(_ENV)
         if is_mine(p_.address) then
           you = true
         else
-          named[#named + 1] = (p_.name or "") ~= "" and p_.name or p_.address
+          named[#named + 1] = who_is((p_.name or "") ~= "" and p_.name or p_.address, p_.address)
         end
       end
 
@@ -870,10 +874,11 @@ return function(_ENV)
       s:text(x + 20, y + 13 + gfx.height("title") + 2, ui.fitted(line, w - 40, "ui"),
              theme.text_dim, nil, "ui")
     else
-      local initial = utf8.char(utf8.codepoint(message.from ~= "" and message.from or "?", 1)):upper()
+      local from = who_is(message.from, message.address)
+      local initial = utf8.char(utf8.codepoint(from ~= "" and from or "?", 1)):upper()
       local cx, cy = x + 20 + 14, y + HEAD_H // 2
 
-      s:disc(cx, cy, 14, disc_of(message.from))
+      s:disc(cx, cy, 14, disc_of(from))
       s:text(cx - gfx.measure(initial, "label") // 2, cy - gfx.height("label") // 2, initial,
              0xffffffff, nil, "label")
 
@@ -896,12 +901,13 @@ return function(_ENV)
       end
 
       local to_words = said_list(message.to_list or {})
-      local line = dotted(message.from, to_words ~= "" and "to " .. to_words, when)
+      local line = dotted(from, to_words ~= "" and "to " .. to_words, when)
       local tx = x + 20 + 28 + 12
 
       s:text(tx, y + 13, ui.fitted(message.subject, right - tx, "title"), theme.text, nil, "title")
       s:text(tx, y + 13 + gfx.height("title") + 2, ui.fitted(line, right - tx, "ui"),
              theme.text_dim, nil, "ui")
+      sender_spot(x + 20, cy - 14, tx + gfx.measure(from) - x - 20, 28, message.from, message.address)
     end
 
     local ay = y + HEAD_H
@@ -1000,18 +1006,20 @@ return function(_ENV)
     s:fill_round(kx, ky, kw, kh, PAPER, 6)
 
     if #others > 0 then
-      local initial = utf8.char(utf8.codepoint(message.from ~= "" and message.from or "?", 1)):upper()
+      local from = who_is(message.from, message.address)
+      local initial = utf8.char(utf8.codepoint(from ~= "" and from or "?", 1)):upper()
       local cx, cy = kx + 22 + 14, ky + FROM_H // 2 + 4
       local to_words = said_list(message.to_list or {})
 
-      s:disc(cx, cy, 14, disc_of(message.from))
+      s:disc(cx, cy, 14, disc_of(from))
       s:text(cx - gfx.measure(initial, "label") // 2, cy - gfx.height("label") // 2, initial,
              0xffffffff, nil, "label")
-      s:text(kx + 22 + 28 + 10, cy - gfx.height("title"), ui.fitted(message.from, kw - 90, "title"),
+      s:text(kx + 22 + 28 + 10, cy - gfx.height("title"), ui.fitted(from, kw - 90, "title"),
              0xff22252b, nil, "title")
       s:text(kx + 22 + 28 + 10, cy + 1,
              ui.fitted(dotted(to_words ~= "" and "to " .. to_words, when),
                        kw - 90, "ui"), 0xff6b7280, nil, "ui")
+      sender_spot(kx + 22, cy - 14, 38 + gfx.measure(from, "title"), 28, message.from, message.address)
     end
 
     -- **The files**, as chips under the card: a picture's icon for a
@@ -1312,6 +1320,9 @@ return { ok = code >= 200 and code < 300, why = "the server answered " .. code }
       said = "Not opened: " .. tostring(why)
       return
     end
+
+    -- A person's card, shown here.
+    if to:lower():match("%.vcf$") and open_vcard(to) then return end
 
     local how = filetypes.how_to_open(to)
 

@@ -3394,6 +3394,10 @@ def part12(image):
             keep_window(w, "mail-webkit-nowebkit.png")
         said["given"] = guest.wait_for_line("mail: html given to WebKit, ", "the page given to WebKit", mark)
         said["shown"], m = page(mark, "the page laid out")
+        # The count of what was held can follow the page by a moment.
+        time.sleep(1.5)
+        guest._read_available()
+        said["shown"] = re.findall(r"mail: html shown at ([^\r\n]*)", guest.seen[mark:])[-1]
         time.sleep(2)
         said["before"] = colours(m, WEB_PLACES + [WEB_FAR])
         said["asked_before"] = list(asked)
@@ -4332,6 +4336,216 @@ def part15(image):
     return 0
 
 
+CARD_IN = ("From: Priya <priya@example.org>\r\n"
+           "To: lena@example.com, tomas@example.org\r\n"
+           "Subject: Sam's card\r\n"
+           "Date: Fri, 9 Oct 2026 08:30:00 +0000\r\n"
+           "Message-ID: <card@example.org>\r\n"
+           "MIME-Version: 1.0\r\n"
+           "Content-Type: multipart/mixed; boundary=c\r\n"
+           "\r\n"
+           "--c\r\nContent-Type: text/plain\r\n\r\nHere is Sam.\r\n"
+           "--c\r\nContent-Type: text/vcard; name=\"sam.vcf\"\r\n"
+           "Content-Disposition: attachment; filename=\"sam.vcf\"\r\n\r\n"
+           "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Okoro;Sam;;;\r\nFN:Sam Okoro\r\n"
+           "EMAIL;TYPE=WORK:sam@example.net\r\nTEL;TYPE=CELL:+44 20 7946 0000\r\n"
+           "ORG:Harbour Clinic;Reception\r\nEND:VCARD\r\n--c--\r\n").encode()
+
+
+def part16(image):
+    """Contacts (N3): a sender's card, Add to Contacts, the contact changed in
+    its sheet, its name shown for its address; a .vcf in a message opened as a
+    card and kept; a group written to as one recipient and sent to each of its
+    people; a card sent; and a contact moved to the Trash. MAIL_SHOT=prefix
+    keeps pictures."""
+    import email
+    import re
+    import time
+
+    fails, error, w = [], None, None
+
+    def check(ok, words):
+        if not ok:
+            fails.append(words)
+
+    def shot(name):
+        if os.environ.get("MAIL_SHOT"):
+            time.sleep(0.8)
+            w.R.write_png("%s-%s.png" % (os.environ["MAIL_SHOT"], name), w.guest.screendump())
+
+    try:
+        w = mail_window(image, [CARD_IN], 4, {})
+        guest = w.guest
+
+        def control(window, verb, path, value=None):
+            w.session.put(('local r, why\nfor _ = 1, 40 do\n'
+                           '  local ok, a, b = pcall(fs.send, "/Running/%s/controls/%s", { type = "%s", value = %s })\n'
+                           '  if ok and a then r = a break end\n  why = ok and b or a\n  sys.sleep(50)\nend\n'
+                           'print("DID<" .. tostring(r and (r.value or "ok") or why) .. ">")\n'
+                           % (window, path, verb, lua_string(value) if value is not None else "nil")).encode(),
+                          "/Temporary/did.lua")
+            out = w.session.run("/Temporary/did.lua").decode(errors="replace").replace("\r", "")
+            m = re.search(r"DID<(.*)>", out, re.S)
+            return m[1] if m else out
+
+        def until(what, get, good, seconds=15):
+            deadline, got = time.time() + seconds, None
+            while time.time() < deadline:
+                got = get()
+                if good(got):
+                    return got
+                time.sleep(0.4)
+            fails.append("%s: %r" % (what, got))
+            return got
+
+        def sender(mark):
+            line = guest.wait_for_line("mail: sender at ", "the sender's place", mark)
+            return tuple(int(v) for v in re.match(r"(\d+),(\d+)", line).groups())
+
+        def attributes(name):
+            w.session.put(('local a = fs.getattr("/Home/People/%s.person") or {}\n'
+                           'print("DID<" .. table.concat({ tostring(a.name), tostring(a.email), tostring(a.phone), '
+                           'tostring(a.company), tostring(a.groups) }, "|"):gsub("[\\t\\n]", ";") .. ">")\n'
+                           % name).encode(), "/Temporary/who.lua")
+            out = w.session.run("/Temporary/who.lua").decode(errors="replace").replace("\r", "")
+            m = re.search(r"DID<(.*)>", out, re.S)
+            return m[1] if m else out
+
+        # ---- The sender's card, by a press on her name -------------------------------------
+        mark = 0
+        w.click(w.lx + 100, w.ly + w.rh // 2)
+        guest.wait_for_line("mail: showing ", "the newest message", mark)
+        place = sender(mark)
+        time.sleep(1)
+        w.click(*place)
+        guest.wait_for_line("mail: card of priya@example.org", "Priya's card", mark)
+        until("how often she was seen", lambda: control("Mail", "read", "display/Seen"), lambda v: v.isdigit() and int(v) > 0)
+        check(control("Mail", "read", "display/Contact") == "Priya, not in your contacts", "her card says otherwise")
+        shot("card")
+
+        check(control("Mail", "press", "button/Add to Contacts") == "ok", "Add to Contacts refused")
+        guest.wait_for_line("mail: contact kept in /Home/People/Priya.person", "Priya kept", mark)
+        until("the card once she is kept", lambda: control("Mail", "read", "display/Contact"),
+              lambda v: v == "Priya, in your contacts")
+
+        # ---- Changed: her whole name, a phone and a group -----------------------------------
+        control("Mail", "press", "button/Edit\u2026")
+        guest.wait_for_line("mail: contact sheet of Priya", "the sheet", mark)
+        control("Mail", "write", "field/Email", "not an address")
+        control("Mail", "press", "button/Save")
+        time.sleep(0.5)
+        shot("refused")
+        for field, value in (("Name", "Priya Nair"), ("Email", "priya@example.org, priya@work.example"),
+                             ("Phone", "+598 99 123 456"), ("Company", "Northbank"), ("Groups", "Cycling club, Family")):
+            control("Mail", "write", "field/" + field, value)
+        shot("sheet")
+        mark = len(guest.seen)
+        control("Mail", "press", "button/Save")
+        guest.wait_for_line("mail: contact kept in /Home/People/Priya.person", "her changes kept", mark)
+        got = attributes("Priya")
+        check(got == "Priya Nair|;priya@example.org;;priya@work.example|;+598 99 123 456|Northbank|Cycling club;Family",
+              "her file holds %r" % got)
+        time.sleep(0.6)
+        shot("named")
+
+        # ---- A card in a message, opened and kept -------------------------------------------
+        chip = re.findall(r"mail: attachments ([^\n]*)", guest.seen)[-1]
+        mark = len(guest.seen)
+        w.click(*w.at("at", chip))
+        line = guest.wait_for_line("mail: attachment menu at ", "the attachment's menu", mark)
+        mx, my, _, row = (int(v) for v in re.match(r"(\d+),(\d+), (\d+) wide, rows of (\d+)", line).groups())
+        time.sleep(0.6)
+        w.click(mx + 24, my + 2 + row // 2, ox=0, oy=0)
+        guest.wait_for_line("mail: card of sam@example.net", "Sam's card", mark)
+        time.sleep(0.6)
+        shot("vcf")
+        control("Mail", "press", "button/Add to Contacts")
+        guest.wait_for_line("mail: contact kept in /Home/People/Sam Okoro.person", "Sam kept", mark)
+        got = attributes("Sam Okoro")
+        check(got == "Sam Okoro|work;sam@example.net|mobile;+44 20 7946 0000|Harbour Clinic|nil", "Sam's file holds %r" % got)
+        until("Sam's card once kept", lambda: control("Mail", "read", "display/Contact"),
+              lambda v: v == "Sam Okoro, in your contacts")
+        control("Mail", "press", "button/Edit\u2026")
+        control("Mail", "write", "field/Groups", "Cycling club")
+        mark = len(guest.seen)
+        control("Mail", "press", "button/Save")
+        guest.wait_for_line("mail: contact kept in ", "Sam in the group", mark)
+
+        # ---- A group as one recipient, completed as it is typed -----------------------------
+        time.sleep(0.5)
+        mark = len(guest.seen)
+        w.click(*[v + 13 for v in w.at("compose", w.places)])
+        cid, cx, cy, _ = w.composer("New Message", mark)
+        w.typed("cyc")
+        guest.wait_for_line("mail: composer suggests Cycling club", "the group offered", mark)
+        shot("group")
+        w.key("ret")
+        w.typed("pri")
+        guest.wait_for_line("mail: composer suggests priya@example.org priya@work.example", "Priya's addresses", mark)
+        shot("people")
+        for _ in range(3):
+            guest.sendkey("backspace")
+        control("New Message", "write", "field/Subject", "Saturday's ride")
+        control("New Message", "write", "field/Message", "At nine.")
+        shot("written")
+        control("New Message", "press", "button/Send")
+        until("the ride sent", lambda: len(w.peer.sent), lambda n: n == 1, 40)
+        if w.peer.sent:
+            m = w.peer.sent[0]
+            check(sorted(m["to"]) == ["priya@example.org", "sam@example.net"], "the ride went to %r" % m["to"])
+            to = email.message_from_string(m["data"])["To"]
+            check(to is not None and "Priya Nair <priya@example.org>" in to and "Sam Okoro" in to
+                  and "Cycling" not in to, "its To is %r" % to)
+
+        # ---- Her card sent; and she is moved to the Trash ----------------------------------
+        w.click(*place)
+        until("her card again", lambda: control("Mail", "read", "display/Contact"),
+              lambda v: v == "Priya Nair, in your contacts")
+        shot("kept")
+        mark = len(guest.seen)
+        control("Mail", "press", "button/Send Card")
+        guest.wait_for_line("mail: card sent as /Temporary/Mail/Cards/Priya Nair.vcf", "her card written", mark)
+        time.sleep(1)
+        control("New Message", "write", "field/To", "bob@example.org")
+        check(control("New Message", "press", "button/Send") == "ok", "her card was not sent")
+        until("the card sent", lambda: len(w.peer.sent), lambda n: n == 2, 40)
+        if len(w.peer.sent) == 2:
+            parts = [p for p in email.message_from_string(w.peer.sent[1]["data"]).walk() if p.get_filename()]
+            text = parts[0].get_payload(decode=True).decode() if parts else ""
+            check(parts and parts[0].get_content_type() == "text/vcard" and "FN:Priya Nair\r\n" in text
+                  and "ORG:Northbank" in text, "her card arrived as %r, %r" % (parts and parts[0].get_content_type(), text))
+
+        w.click(*place)
+        time.sleep(0.8)
+        control("Mail", "press", "button/Edit\u2026")
+        mark = len(guest.seen)
+        control("Mail", "press", "button/Move to Trash")
+        guest.wait_for_line("mail: contact in the Trash: /Home/People/Priya.person", "her file in the Trash", mark)
+        check("Priya.person" not in w.session.run("ls /Home/People").decode(errors="replace"), "her file is still there")
+        shot("after")
+    except Exception as e:                  # noqa: BLE001 - said below
+        error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
+        if w:
+            shot("stopped")
+
+    seen = window_closed(w, "part16.log")
+
+    if error:
+        fails.append("the machine stopped: " + error + " ... " + seen[-600:])
+    if " died: " in seen or "stopped on an error" in seen:
+        fails.append("something died: " + "".join(re.findall(r"[^\n]*(?: died: |stopped on an error)[^\n]*", seen))[:400])
+
+    if fails:
+        print("FAIL: %d checks on contacts:" % len(fails))
+        for f in fails:
+            print("  " + f)
+        return 1
+
+    print("PASS: contacts in Mail - a sender's card, Add to Contacts, changed in its sheet, a .vcf opened and kept, "
+          "a group sent to each of its people, a card sent, and a contact in the Trash.")
+    return 0
+
+
 ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
                  "To: lena@example.com\r\n"
                  "Subject: After an hour\r\n"
@@ -4343,5 +4557,5 @@ ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
 if __name__ == "__main__":
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "1"
-    sys.exit(part15(image) if part == "15" else part14(image) if part == "14" else part13(image) if part == "13" else part12(image) if part == "12" else part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
+    sys.exit(part16(image) if part == "16" else part15(image) if part == "15" else part14(image) if part == "14" else part13(image) if part == "13" else part12(image) if part == "12" else part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
              else part2(image) if part == "2" else part1(image))

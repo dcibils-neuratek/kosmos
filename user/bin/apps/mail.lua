@@ -457,11 +457,14 @@ end
 -- first, since the others read its rows.
 --------------------------------------------------------------------------
 
+use("/Kosmos/Libraries/mailperson.lua")(M)
 use("/Kosmos/Libraries/maillist.lua")(M)
 use("/Kosmos/Libraries/mailpane.lua")(M)
 use("/Kosmos/Libraries/mailsheet.lua")(M)
 use("/Kosmos/Libraries/mailside.lua")(M)
 use("/Kosmos/Libraries/mailfolder.lua")(M)
+
+read_people()
 
 --------------------------------------------------------------------------
 -- Drawing.
@@ -802,6 +805,7 @@ function draw_all()
   draw_sheet(s)
   draw_chooser(s)
   draw_folder_sheet(s)
+  draw_person(s)
 
   return win:commit{ x = 0, y = 0, w = W, h = H }
 end
@@ -833,6 +837,7 @@ function focused_field()
   end
 
   if chooser then return chooser.edit, function() chooser.lit = 1 end end
+  if person_sheet then return person_field(), function() end end
   if folder_sheet and folder_sheet.edit then return folder_sheet.edit, function() end end
   if search_focused then return search, searched end
 
@@ -845,6 +850,8 @@ function key(c)
   if sheet then return sheet_key(k, mods, c) end
   if chooser then return chooser_key(k, mods, c) end
   if folder_sheet then return folder_key(k, mods, c) end
+  if (person_card or person_sheet) and person_key(k, mods, c) then return true end
+  if person_sheet then return false end
 
   if search_focused then
     if k == keys.ESCAPE then
@@ -1189,6 +1196,9 @@ win:publish_controls(function()
     return out
   end
 
+  person_controls(out)
+  if person_sheet then return out end
+
   for _, key in ipairs({ "side", table.unpack(RIGHT) }) do
     local c = controls[key]
 
@@ -1265,6 +1275,8 @@ function press(x, y, mods)
     return
   end
 
+  if press_person(x, y, mods) then return end
+
   local row = chosen_row()
 
   -- The header's buttons: held on the press, done on the release over them
@@ -1311,7 +1323,7 @@ function press(x, y, mods)
       if pk.inside(r, x, y) then open_box(r.account, r.box) return end
     end
 
-    if press_conversation(x, y) then return end
+    if press_sender(x, y) or press_conversation(x, y) then return end
 
     if load_older and pk.inside(load_older, x, y) then
       ask_older()
@@ -1377,7 +1389,7 @@ function press(x, y, mods)
 end
 
 function wheel(x, y, n)
-  if sheet or chooser or folder_sheet then return end
+  if sheet or chooser or folder_sheet or person_card or person_sheet then return end
 
   if sidebar and x < SIDE_W then
     -- Three rows a notch, as everything the kit scrolls, to where the last
@@ -1539,7 +1551,7 @@ while win.running do
            and ev.button == "right" then
       -- The right button (R3): a message's menu over the list, a mailbox's
       -- over the column.
-      if not (sheet or chooser or folder_sheet) and (context_on_list(ev.x or 0, ev.y or 0) or context_on_side(ev.x or 0, ev.y or 0)) then
+      if not (sheet or chooser or folder_sheet or person_card or person_sheet) and (context_on_list(ev.x or 0, ev.y or 0) or context_on_side(ev.x or 0, ev.y or 0)) then
         dirty = true
       end
     elseif ev.type == "mouse" and not ev.menu and ev.action == "press"

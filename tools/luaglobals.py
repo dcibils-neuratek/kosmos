@@ -121,7 +121,7 @@ EXACT = {
 GROUPS = [
     ["user/bin/apps/mail.lua", "user/lib/maillist.lua", "user/lib/mailpane.lua",
      "user/lib/mailsheet.lua", "user/lib/mailside.lua",
-     "user/lib/mailfolder.lua"],
+     "user/lib/mailfolder.lua", "user/lib/mailperson.lua"],
 ]
 
 

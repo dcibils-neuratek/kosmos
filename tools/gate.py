@@ -751,6 +751,7 @@ SUITES = [
     Suite("x86-mail-13", ["python3", "tools/run_mail.py", X86, "--part", "13"], x86=True),
     Suite("x86-mail-14", ["python3", "tools/run_mail.py", X86, "--part", "14"], x86=True),
     Suite("x86-mail-15", ["python3", "tools/run_mail.py", X86, "--part", "15"], x86=True),
+    Suite("x86-mail-16", ["python3", "tools/run_mail.py", X86, "--part", "16"], x86=True),
     Suite("x86-mail-12", ["python3", "tools/run_mail.py", X86, "--part", "12"], x86=True),
 
     # **smbfs connects, signed and sealed** (`docs/sharing.md` N2 and N4),
