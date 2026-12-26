@@ -539,6 +539,8 @@ end
 local header                     -- below: the window's title and search
 
 local function play_list(list, from)
+  if browse.radio then browse.radio:stop() end
+
   if not q then
     said = tostring(qwhy)
     win.dirty = true
@@ -634,6 +636,7 @@ local function sidebar_items()
     { id = "albums", name = "Albums", icon = "folder" },
     { id = "artists", name = "Artists", icon = "comment" },
     { id = "smart:Recently added", name = "Recently added", icon = "recent" },
+    { id = "radio", name = "Radio", icon = "globe" },
     { gap = true },
     { heading = true, name = "Playlists" },
   }
@@ -818,13 +821,22 @@ function nowv:draw(g)
   g:fill(0, 0, self.w, 1, theme.line_soft)
 
   local s = nowv.song()
+  local live = browse.radio and browse.radio:now()
 
-  nowv.cover(g, s, 16, 14, 68)
+  if live then browse.radio.cover(g, live.station, 16, 14, 68) else nowv.cover(g, s, 16, 14, 68) end
 
   local x = 16 + 68 + 14
   local room = spots.eq.x - x - 16
 
-  if s then
+  if live then
+    local title = ui.fitted(live.title, math.min(room, 320), "text")
+    local tx = x + gfx.measure(title, "text") + 10
+    local by = live.by .. (live.badge and (live.by ~= "" and " \u{00b7} " or "") .. live.badge or "")
+
+    spots.path = nil
+    g:text(x, 14, title, theme.text, nil, "text")
+    g:text(tx, 16, ui.fitted(by, math.max(0, x + room - tx), "ui"), theme.text_dim, nil, "ui")
+  elseif s then
     local title = ui.fitted(s.title or "", math.min(room, 320), "text")
 
     g:text(x, 14, title, theme.text, nil, "text")
@@ -856,6 +868,8 @@ function nowv:draw(g)
 
   -- The transport, its new state the moment it was pressed.
   local playing = q and q.playing
+
+  if live then playing = live.playing end
   local on = theme.accent
   local idle = theme.text_dim
 
@@ -884,12 +898,19 @@ function nowv:draw(g)
   local at, length = now.at or 0, now.length or 0
   local frac = length > 0 and math.min(1, at / length) or 0
 
+  if live then
+    -- A station has no length: how long it has been heard stands there.
+    g:fill_round(b.x - 44, b.y, 8, 8, live.playing and theme.bad or theme.text_dim, 4)
+    g:text(b.x - 30, b.y - 3, live.playing and "Live" or "Paused", theme.text, nil, "ui")
+    g:text(b.x + 26, b.y - 3, clock.duration(live.seconds), theme.text_dim, nil, "ui")
+  else
   g:text(b.x - 44, b.y - 3, clock.duration(at), theme.text_dim, nil, "ui")
   g:text(b.x + b.w + 10, b.y - 3, clock.duration(length), theme.text_dim, nil, "ui")
   g:fill_round(b.x, b.y + 2, b.w, 4, theme.track, 2)
   g:fill_round(b.x, b.y + 2, math.floor(b.w * frac), 4, theme.text, 2)
 
   if s then g:fill_round(b.x + math.floor(b.w * frac) - 6, b.y - 2, 12, 12, theme.text, 6) end
+  end
 
   -- The volume: this stream's gain at the server, full being unchanged;
   -- and which device plays, above it.
@@ -954,6 +975,8 @@ end
 local dragging
 
 local function seek_to(x)
+  if browse.radio:now() then return end
+
   local b = spots.bar
   local frac = math.max(0, math.min(1, (x - b.x) / b.w))
 
@@ -969,6 +992,7 @@ local function volume_to(x)
   level = math.max(0, math.min(1, (x - v.x) / v.w))
 
   if q then q:volume(level) end
+  browse.radio:volume(level)
 end
 
 -- The outputs as the audio server has just said them.
@@ -1000,6 +1024,11 @@ function band_act(name, mode)
       win:open_menu(win.origin_x + nowv.x + spots.out.x, win.origin_y + nowv.y + 34,
                     nowv.output_rows(), true)
     end
+    return
+  end
+
+  if browse.radio:now() and (name == "play" or name == "next" or name == "prev") then
+    if name == "play" then browse.radio:toggle() else browse.radio:step(name == "next" and 1 or -1) end
     return
   end
 
@@ -1700,6 +1729,7 @@ end
 
 -- Which list the main view's rows are, and the list a play gives the queue.
 local function current_list()
+  if view == "radio" then return {} end
   if view == "album" and opened then return opened.songs end
   if view == "search" and found then return found.songs end
 
@@ -2648,8 +2678,9 @@ end
 local said_now = ui.view{ x = 0, y = 0, w = 0, h = 0, control = "display", name = "Now playing" }
 
 function said_now:read()
-  local s = now.song
+  local s, live = now.song, browse.radio:now()
 
+  if live then return live.title .. " \u{2014} " .. live.by end
   if not s then return "" end
 
   return ("%s \u{2014} %s \u{2014} %s"):format(s.title or "", s.artist or "", s.album or "")
@@ -2670,6 +2701,9 @@ function place_buttons()
 
   play_btn.hidden, shuffle_btn.hidden = not in_album, not in_album
   album_sort_box.hidden = view ~= "albums"
+  browse.radio.view.hidden = view ~= "radio" or big
+  browse.add_station.hidden = view ~= "radio"
+  search.hidden = view == "radio"
 
   if in_album then
     local x = SIDE + 24 + BIG + 26
@@ -2718,6 +2752,8 @@ function relayout()
     header.title, header.sub = "Albums", nil
   elseif view == "album" and opened then
     header.title, header.sub = opened.title or "Album", album_sub(opened)
+  elseif view == "radio" then
+    header.title, header.sub = "Radio", count(#browse.radio.list, "station")
   elseif view == "artists" then
     header.title, header.sub = "Artists", nil
   elseif view == "search" then
@@ -2732,8 +2768,8 @@ function relayout()
 
     if view == "albums" or view == "album" then
       side.selected = "albums"
-    elseif view == "artists" then
-      side.selected = "artists"
+    elseif view == "artists" or view == "radio" then
+      side.selected = view
     elseif view == "songs" then
       side.selected = source
     else
@@ -2792,7 +2828,7 @@ side = ui.sidebar{ x = 0, y = TOP + 8, w = SIDE - 1, h = H - TOP - FOOT - 12 - N
                    on_select = function(_, id)
                      query, search.text = "", ""
 
-                     if id == "albums" or id == "artists" then
+                     if id == "albums" or id == "artists" or id == "radio" then
                        choose_view(id)
                      else
                        source, own_order = id, true
@@ -2873,6 +2909,12 @@ end
 -- the one making sound, or the one open (`wm.lua`, `media_key`).
 --
 function win:on_media(action)
+  if browse.radio:now() then
+    if action == "stop" then browse.radio:stop()
+    else band_act(({ play = "play", next = "next", previous = "prev" })[action]) end
+    return true
+  end
+
   if not q then return false end
 
   if action == "play" then
@@ -2894,6 +2936,7 @@ end
 
 -- Control L, and the dots' row: the song playing, chosen in Songs.
 function show_playing()
+  if browse.radio:now() then return choose_view("radio") end
   if not now.song then return end
 
   source = "songs"
@@ -3103,7 +3146,7 @@ dots = ui.dots(function()
     { heading = true, text = "View" },
   }
 
-  for _, v in ipairs({ { "songs", "Songs" }, { "albums", "Albums" }, { "artists", "Artists" } }) do
+  for _, v in ipairs({ { "songs", "Songs" }, { "albums", "Albums" }, { "artists", "Artists" }, { "radio", "Radio" } }) do
     items[#items + 1] = { text = v[2], mark = shown == v[1],
                           on_choose = function() side.on_select(side, v[1]) end }
   end
@@ -3123,6 +3166,7 @@ dots = ui.dots(function()
   items[#items + 1] = { heading = true, text = "Library" }
   items[#items + 1] = { text = "New playlist\u{2026}", on_choose = function() new_playlist() end }
   items[#items + 1] = { text = "New smart playlist\u{2026}", on_choose = function() edit_smart() end }
+  items[#items + 1] = { text = "Add station\u{2026}", on_choose = function() browse.radio:add() end }
   items[#items + 1] = { text = "Search", hint = "Ctrl F", on_choose = function() win:focus_on(search) end }
   items[#items + 1] = finder:busy()
                       and { text = "Stop finding covers", on_choose = stop_covers }
@@ -3150,10 +3194,13 @@ function win:on_key(c)
   end
 
   if c == 32 then
-    if q and now.song then q:toggle() else play_list(current_list(), selected) end
+    if browse.radio:now() then band_act("play")
+    elseif q and now.song then q:toggle()
+    else play_list(current_list(), selected) end
     win.dirty = true
     return true
   elseif c == 6 then
+    if search.hidden then choose_view("songs") end
     win:focus_on(search)
     return true
   elseif c == 2 then
@@ -3294,13 +3341,21 @@ function win:on_frame()
   if sheet and sheet.tick then sheet.tick() end
   if not sheet and not self.folded and finder:ask() then show_ask(finder:ask()) end
 
+  if browse.radio:tick() then changed = true end
+
+  local live = browse.radio:now()
+
   if q then
     q:tick()
     now = q:now()
 
     local s = nowv.song()
 
-    self:now_playing(s and song_title(s) .. (s.artist and " \u{2014} " .. s.artist or ""), not q.playing)
+    if live then
+      self:now_playing(live.title .. (live.by ~= "" and " \u{2014} " .. live.by or ""), not live.playing)
+    else
+      self:now_playing(s and song_title(s) .. (s.artist and " \u{2014} " .. s.artist or ""), not q.playing)
+    end
 
     nowv.eq:follow(q:stream_id())
 
@@ -3337,7 +3392,7 @@ function win:on_frame()
 
     -- The spectrum read every pass - a load from the ring, no message -
     -- and painted while it moves; the bar and the time ten times a second.
-    local live = ui.spectrum.feed(spectrum, q)
+    local live = ui.spectrum.feed(spectrum, live and browse.radio or q)
     local moving = not self.folded and ui.spectrum.moving(spectrum)
 
     if live and t - spectrum_said > hz * 2 then
@@ -3361,18 +3416,33 @@ function win:on_frame()
       changed = true
     end
 
-    self.poll_wait_ticks = (q.playing or refreshing or moving or finding) and 1 or nil
+    self.poll_wait_ticks = (q.playing or refreshing or moving or finding
+                             or live or browse.radio.probe) and 1 or nil
   else
-    self.poll_wait_ticks = (refreshing or finding) and 1 or nil
+    self.poll_wait_ticks = (refreshing or finding or browse.radio.probe) and 1 or nil
   end
 
   return changed
 end
 
+-- Internet radio (`radiopage.lua`): its page over the main view, and the
+-- header's Add station where the search is on the others.
+browse.radio = use("/Kosmos/Libraries/radiopage.lua").open{
+  win = win, x = SIDE, y = TOP, w = W - SIDE, h = H - TOP - NOW_H,
+  follow = { "left", "right", "top", "bottom" },
+  on_play = function() if q and q.playing then q:pause() end end,
+  sheet = function(handle) sheet = handle end,
+  on_list = function() relayout() end }
+browse.add_station = ui.button{ text = "Add Station\u{2026}", name = "Add station", hidden = true,
+                                on_click = function() browse.radio:add() end }
+browse.add_station:fit()
+table.insert(header.right, 1, browse.add_station)
+header:add(browse.add_station)
+
 -- A folder's pulse: what changed in it read again, a slice at a time.
 win:watch_folder(MUSIC, function() start_refresh() end)
 
-for _, v in ipairs({ side_ground, side, header, nowv, main, browse.view, queue_v, finding_v, stop_btn, play_btn,
+for _, v in ipairs({ side_ground, side, header, nowv, main, browse.view, browse.radio.view, queue_v, finding_v, stop_btn, play_btn,
                      shuffle_btn, album_sort_box, said_now, said_badge }) do
   win:add(v)
 end
@@ -3459,16 +3529,23 @@ do
 
   local mini = miniplayer.view{
     now = function()
-      local s = nowv.song()
+      local s, live = nowv.song(), browse.radio:now()
+
+      if live then return { title = live.title, by = live.by, badge = "Live", at = live.seconds, playing = live.playing } end
 
       return { title = s and song_title(s), badge = s and short_badge(now.source),
                by = s and (s.artist or "Unknown artist") .. (s.album and " \u{2014} " .. s.album or ""),
                at = now.at, length = now.length, playing = q and q.playing }
     end,
-    cover = function(g, x, y, size) nowv.cover(g, nowv.song(), x, y, size) end,
+    cover = function(g, x, y, size)
+      local live = browse.radio:now()
+
+      if live then browse.radio.cover(g, live.station, x, y, size)
+      else nowv.cover(g, nowv.song(), x, y, size) end
+    end,
     act = function(name) band_act(name) end,
     seek = function(part)
-      if q and now.song and (now.length or 0) > 0 then
+      if q and not browse.radio:now() and now.song and (now.length or 0) > 0 then
         now.at = part * now.length
         q:seek(now.at)
       end
@@ -3533,4 +3610,5 @@ end
 
 win:run()
 
+browse.radio:stop()
 if q then q:close() end

@@ -45,6 +45,11 @@ local list = { { address = "http://a.example/x", name = "A\tb\nc" }, { address =
 check(flat(stations.unpack(stations.pack(list))), "http://a.example/x|A b c https://b.example/y|-",
   "the list kept and read")
 check(flat(stations.unpack(stations.pack({}))), "", "an empty list kept")
+local kept = stations.unpack(stations.pack({ { address = "http://a.example/x", kind = "Jazz",
+                                               sends = "MP3 \u{00b7} 128 kbps" } }))[1]
+check(kept.kind, "Jazz", "a station's kind kept")
+check(kept.sends, "MP3 \u{00b7} 128 kbps", "what it sends kept")
+check(kept.name, nil, "no name kept as none")
 check(flat(stations.unpack(nil)), "", "no file")
 check(flat(stations.unpack("something else\nhttp://a/\tb\n")), "", "another file")
 

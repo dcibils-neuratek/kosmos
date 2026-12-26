@@ -122,6 +122,8 @@ def serve(data):
             self.send_response(200)
             self.send_header("Content-Type", "audio/mpeg")
             self.send_header("icy-name", "Kosmos test station")
+            self.send_header("icy-genre", "Test tones")
+            self.send_header("icy-br", "128")
             names = self.headers.get("Icy-MetaData") == "1"
             if names:
                 self.send_header("icy-metaint", str(NAMES_EVERY))
@@ -221,7 +223,7 @@ def main():
           % (named, re.findall(r"radio: refused.*", refused), asked["aac"]))
     if named[:2] != ["First Light - Ana", "Caf\u00e9 - Leo"]:
         fails.append("the names inside the sound were not read: %r" % named)
-    if "refused, the station sends audio/aacp" not in refused or asked["aac"] != 1:
+    if "refused, It sends AAC" not in refused or asked["aac"] != 1:
         fails.append("AAC was not refused once with its reason: %r, asked %d"
                      % (refused[-200:], asked["aac"]))
     if loudest < 1000 or seconds < 3:

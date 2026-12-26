@@ -531,6 +531,9 @@ suite("x86-player", "app", [["app:music", "lib:playqueue.lua", "lib:library.lua"
       "run_player.py: the new Music in media.elf - an album played and heard, badges, library, mute")
 suite("x86-playlists", "app", ["app:music", "lib:library.lua"],
       "run_playlists.py: a playlist made, filled, ordered, renamed and thrown away; a song rated")
+suite("x86-radiopage", "app", ["app:music", "lib:radiopage.lua", "lib:radio.lua", "lib:stations.lua",
+                                 "kit:network", "kit:playback", AUDIO_X86],
+      "run_radiopage.py: a station added, played, paused and refused on Music's Radio page")
 suite("x86-columns", "app", ["app:music", "lib:library.lua"],
       "run_columns.py: the song list narrowed by genre, artist and album")
 suite("x86-miniplayer", "app", [WM, "app:music", "app:deskbar", "lib:miniplayer.lua"],

@@ -31,7 +31,7 @@ import scratch                                              # noqa: E402
 SIDE, TOP, HEAD_ROW, ROW = 206, 46, 30, 31
 SIDEBAR = TOP + 8
 SONGS_ROW = SIDEBAR + 24 + 17             # Songs, the sidebar's first row
-LISTS = SIDEBAR + 24 + 4 * 35 + 12 + 24 + 4 * 35   # below the five that ship
+LISTS = SIDEBAR + 24 + 5 * 35 + 12 + 24 + 4 * 35   # below the four that ship
 RATING_X = SIDE + 744 + 3 * 13 + 4              # the fourth star
 WARM = "/Home/Music/Playlists/"
 
@@ -40,9 +40,10 @@ def hands(R, guest, place, check, shots):
     """A pointer and a keyboard on Music's window, in pixels from its corner.
 
     `hand.place` is where the window is, to be set again when it is opened
-    again."""
+    again; `hand.stopped`, set by a suite that stops the desktop, how much the
+    guest had said by then."""
     width, height, _ = R.parse_ppm(guest.screendump())
-    hand = types.SimpleNamespace(place=place)
+    hand = types.SimpleNamespace(place=place, stopped=None)
 
     def to(x, y):
         guest.mouse_to(*R._to_tablet(x, y, width, height))
@@ -174,8 +175,10 @@ def on_music(name, make, count, act, about, start="wm music", wav=None, extra=()
 
         guest.wait_for_line("music: library %d song" % count, "Music to read its library", mark)
         time.sleep(1)
-        act(guest, hands(R, guest, place, check, shots), check)
-        check(not re.search(r"process \d+ \(music\) ended", guest.seen[mark:]), "Music stopped")
+        hand = hands(R, guest, place, check, shots)
+        act(guest, hand, check)
+        check(not re.search(r"process \d+ \(music\) ended", guest.seen[mark:hand.stopped]),
+              "Music stopped")
     except R.Failure as e:
         fails.append(str(e))
     finally:

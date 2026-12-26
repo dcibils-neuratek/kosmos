@@ -52412,3 +52412,23 @@ with each buffer against an unmapped page found no overrun.
 The gate: 243 of 244 suites in 1127 s. `x86-remoteterm` failed before Kosmos
 started, since the port it drew at random was in use on the Mac, and passed
 alone.
+
+## 18.1310 Music's Radio page (25 December 2026)
+
+`radiopage.lua`, drawn in `player.html` 11 and 12, over `radio.lua`. The sheet
+asks a new address what it sends without a player (`silent`), so nothing is
+heard. The new `x86-radiopage` adds a station on this Mac through its redirect
+and `.pls`, plays it by a double click, reads both names, counts the tone at
+the sound card, pauses it and joins it again, plays a song in its place, and
+reads the kept list from the disk. Its control is a station that sends AAC,
+which the sheet refuses and Add does not keep. 14 checks.
+
+Put beside the drawing, the first build had squares with no colour, a count
+that stayed at nought, a time in the wrong unit and a reason cut short.
+
+Not covered: a real station; Edit, Copy Address and Remove, whose menu was only
+looked at; the mini player and the Deskbar with a station. A song's name can
+show a few seconds before the song is heard, since the sound waits in the ring
+after the name is read.
+
+The gate: 27 suites in 206 s (3:25).

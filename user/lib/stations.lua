@@ -69,12 +69,16 @@ function stations.is_list(content_type, path)
   return ending == "m3u" or ending == "m3u8" or ending == "pls"
 end
 
--- The kept list: a station a line, its address and its name with a tab
--- between them, so neither may hold a tab or a line's end.
+-- The kept list: a station a line, its address, name, kind and what it sends
+-- with tabs between them, so none may hold a tab or a line's end.
 function stations.pack(list)
   local lines = { "kosmos stations 1" }
   for _, s in ipairs(list) do
-    lines[#lines + 1] = s.address:gsub("%c", "") .. "\t" .. (s.name or ""):gsub("%c", " ")
+    local parts = { (s.address:gsub("%c", "")) }
+    for i, field in ipairs({ "name", "kind", "sends" }) do
+      parts[i + 1] = (s[field] or ""):gsub("%c", " ")
+    end
+    lines[#lines + 1] = table.concat(parts, "\t")
   end
   return table.concat(lines, "\n") .. "\n"
 end
@@ -83,9 +87,10 @@ function stations.unpack(text)
   local list = {}
   if not text or not text:match("^kosmos stations 1\n") then return list end
   for line in text:gmatch("[^\n]+") do
-    local address, name = line:match("^([^\t]+)\t(.*)$")
+    local address, name, kind, sends = line:match("^([^\t]+)\t([^\t]*)\t([^\t]*)\t([^\t]*)$")
+    local function said(s) return s ~= "" and s or nil end
     if address and is_address(address) then
-      list[#list + 1] = { address = address, name = name ~= "" and name or nil }
+      list[#list + 1] = { address = address, name = said(name), kind = said(kind), sends = said(sends) }
     end
   end
   return list

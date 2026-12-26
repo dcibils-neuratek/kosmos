@@ -1,3 +1,7 @@
+0.12.411  25 December 2026
+Music: internet radio
+    Radio is in the sidebar. Add an MP3 station by its address, and see the name of what it is playing.
+
 0.12.410  25 December 2026
 Radio: a station's songs named
     The radio program says what a station is playing, and takes a station's .m3u or .pls file as its address.

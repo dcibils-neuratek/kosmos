@@ -6,6 +6,7 @@
 --
 --   local radio = use("/Kosmos/Libraries/radio.lua")
 --   local r, why = radio.open("http://example.org/stream.mp3", { name = "Flight" })
+--                                      -- { silent = true }: asked what it sends, unheard
 --   r:tick()            -- each frame, or each pass of a loop: never waits
 --   r:state()           -- { step, status, got, heard, dry, why, title, name,
 --                       --   kind, kbps, type }: what the station says of itself
@@ -52,6 +53,8 @@ radio.AGAIN_S = 5               -- seconds before a station that stopped is aske
 radio.LIST_MOST = 64 * 1024     -- a playlist file's most bytes
 radio.PLAYS = { ["audio/mpeg"] = true, ["audio/mp3"] = true, ["audio/x-mpeg"] = true,
                 ["application/octet-stream"] = true }
+radio.KINDS = { ["audio/aac"] = "AAC", ["audio/aacp"] = "AAC", ["audio/ogg"] = "Ogg",
+                ["application/ogg"] = "Ogg", ["audio/flac"] = "FLAC", ["text/html"] = "a web page" }
 radio.PERIODS = 8               -- the audio ring's depth: about 90 ms
 
 local station = {}
@@ -77,7 +80,7 @@ function station:connect(address)
   if not parts then return nil, bad end
   local where, why, said = netstream.address(parts.host)
   if not where then
-    return nil, ("cannot look up %s: %s"):format(parts.host, said or tostring(why))
+    return nil, ("Cannot look up %s: %s"):format(parts.host, said or tostring(why))
   end
   local d, refused = fs.download("/Network", {
     address = where, port = parts.port, host = parts.host, path = parts.path,
@@ -99,6 +102,15 @@ function radio.open(address, opts)
   opts = opts or {}
   local region, rwhy = regions.make(radio.REGION)
   if not region then return nil, rwhy end
+  if opts.silent then
+    local self = setmetatable({
+      region = region, first = address, address = address, fed = 0, redirects = 0, connects = 0,
+      got = 0, status = 0, step = "begun", hz = counter_hz(), heard = {},
+    }, station)
+    local began, why = self:connect(address)
+    if not began then self:stopped(why) end
+    return self
+  end
   local player, pwhy = playback.open{ kind = "mp3" }
   if not player then
     regions.free(region)
@@ -150,12 +162,12 @@ function station:read_list(d, step)
     d:taken()
   end
   if #self.list > radio.LIST_MOST then
-    self:refuse("the station's playlist file is too long")
+    self:refuse("Its playlist file is too long")
   elseif step == "done" then
     local first = stations.read(self.list)[1]
     self.redirects = self.redirects + 1
     if not first or self.redirects > radio.REDIRECTS then
-      self:refuse(first and "too many redirects" or "the playlist file names no station")
+      self:refuse(first and "Too many redirects" or "Its playlist file names no station")
       return self.step
     end
     self.listed = first.name
@@ -196,7 +208,7 @@ function station:tick()
       local location = d:header("location")
       self.redirects = self.redirects + 1
       if not location or self.redirects > radio.REDIRECTS then
-        self:stopped(location and "too many redirects" or ("a %d with nowhere to go"):format(self.status))
+        self:stopped(location and "Too many redirects" or ("a %d with nowhere to go"):format(self.status))
         return self.step
       end
       local began, why = self:connect(whole(location, self.parts))
@@ -212,11 +224,12 @@ function station:tick()
     if stations.is_list(kind, self.parts.path) then
       self.list = ""
     elseif kind ~= "" and not radio.PLAYS[kind] then
-      self:refuse(("the station sends %s, and only MP3 is played"):format(kind))
+      self:refuse(("It sends %s, and only MP3 is played"):format(radio.KINDS[kind] or kind))
       return self.step
     else
       self.says = {
         name = d:header("icy-name"), kind = d:header("icy-genre"),
+        names = d:header("icy-metaint") ~= nil,
         kbps = tonumber((d:header("icy-br") or ""):match("^%d+")), type = kind,
       }
     end
@@ -225,6 +238,7 @@ function station:tick()
   self.title = d:title() or self.title
   -- The bytes the download put in the region, to the player.
   local ready = d:ready()
+  if not self.player then self.fed = ready end
   while self.fed < ready do
     local n = math.min(radio.PIECE, ready - self.fed)
     if not self.player:frame(self.region.at + self.fed, n) then break end
@@ -237,7 +251,7 @@ function station:tick()
   end
   -- A station's stream does not end; one that did is asked again.
   if step == "done" then
-    self:stopped("the station ended its stream")
+    self:stopped("The station ended its stream")
     return self.step
   end
   self.step = step
@@ -246,14 +260,14 @@ end
 
 -- What is heard: the download's step and the player's account.
 function station:state()
-  local h = self.player:state(self.heard)
+  local h = self.player and self.player:state(self.heard) or { why = "" }
   return {
     step = self.step, status = self.status, got = self.got + (self.d and self.d:ready() or 0),
     address = self.address, connects = self.connects, why = self.why or (h.why ~= "" and h.why or nil),
     title = self.title ~= "" and self.title or nil,
     name = self.says and self.says.name or self.listed,
     kind = self.says and self.says.kind, kbps = self.says and self.says.kbps,
-    type = self.says and self.says.type,
+    type = self.says and self.says.type, names = self.says and self.says.names,
     frames = h.frames_out, dry = h.dry, refused = h.refused, audio_band = h.audio_band,
   }
 end
@@ -262,8 +276,7 @@ function station:close()
   if self.closed then return end
   self.closed = true
   if self.d then self.d:close() self.d = nil end
-  self.player:close()
-  self.out:close()
+  if self.player then self.player:close() self.out:close() end
   regions.free(self.region)
 end
 
