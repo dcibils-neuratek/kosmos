@@ -1448,6 +1448,15 @@ SUITES = [
                         "user/kits/webkit", "user/lib", "user/kits/network",
                         "user/servers/net.c", *WEBKIT, *W5)),
 
+    # **Keys in a web page** (`docs/keys.md` K6): down and up as they are
+    # pressed and let go, repeats, places on a Latin American keyboard, and
+    # Return in a box of several lines.
+    Suite("x86-webkeys", ["python3", "tools/run_webkeys.py", X86,
+                          "build/user-x86_64-test/apps"], x86=True,
+          watch=library("tools/run_webkeys.py", "tools/run_tracking.py", "user/installed/JetSki",
+                        "user/kits/webkit", "user/lib", "user/kits/keymap", "user/kits/console",
+                        "user/bin/programs/wm.lua", *WEBKIT, *W5)),
+
     # **W5d's OpenSSL** (`docs/w5.md`): its own `evp_test` over every
     # vector file, `bntest` and `sslapitest` over its test certificates,
     # each run's results held line for line to this Mac's. In three parts

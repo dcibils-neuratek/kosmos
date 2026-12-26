@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-26, at 0.12.448.
+Last updated: 2026-12-26, at 0.12.449.
 
 ---
 
@@ -58,7 +58,7 @@ and a click, and Control-I (0.12.429, 18.1329). The PDF Viewer does not follow l
 Mail writes styled messages (0.12.430, 18.1330) and has contacts
 (0.12.431, 18.1331). JetSki has its History page (0.12.432, 18.1332) and Page
 Source (0.12.433, 18.1333) and the sites' icons (0.12.434, 18.1334); Print is 0.12.436 (18.1336), with Skia's PDF writer. Mail's rules and its Reading page are 0.12.435 (18.1335). Left in Mail: R1, the window onto the kit's views.
-The firewall is designed (`firewall.md`) and agreed, windows and all; F1, closed from outside, is 0.12.437 (18.1337), and F2, `firewalld` and the `fw` program, 0.12.438 (18.1338). F3, the window, is 0.12.439 (18.1339), which finishes its part of Release 1. JetSki's padlock is finished in 0.12.440 (18.1340), and every button is the kit's, inside a list too (`g:button`). The blocker's lists are chosen in Settings and kept up to date in 0.12.441 (18.1341; `adblock.md` B6 and half of B5). Every application is scriptable through the kit alone since 0.12.442 (18.1342, `automations.md`). Consent (A5) is 0.12.444 (18.1344), and an automation written as Lua (A6) 0.12.445 (18.1345), which finishes `automations.md`. JetSki's Manage cookies, *When JetSki closes* and the choice of third-party cookies are 0.12.446 (18.1346), which finishes `adblock.md` B5. The Wi-Fi page's Speed row, and Bluetooth's icon, card, sign and digits, are 0.12.447 (18.1347). The machine's name, the lock's count of notifications, and controls named by their rows are 0.12.448 (18.1348). The keyboard and time zone at a first start are drawn on Welcome's first page (`welcome.html`), for Diego to agree. Next: the rest of Preferences and the first start, and Drives (`mockup-audit.md`).
+The firewall is designed (`firewall.md`) and agreed, windows and all; F1, closed from outside, is 0.12.437 (18.1337), and F2, `firewalld` and the `fw` program, 0.12.438 (18.1338). F3, the window, is 0.12.439 (18.1339), which finishes its part of Release 1. JetSki's padlock is finished in 0.12.440 (18.1340), and every button is the kit's, inside a list too (`g:button`). The blocker's lists are chosen in Settings and kept up to date in 0.12.441 (18.1341; `adblock.md` B6 and half of B5). Every application is scriptable through the kit alone since 0.12.442 (18.1342, `automations.md`). Consent (A5) is 0.12.444 (18.1344), and an automation written as Lua (A6) 0.12.445 (18.1345), which finishes `automations.md`. JetSki's Manage cookies, *When JetSki closes* and the choice of third-party cookies are 0.12.446 (18.1346), which finishes `adblock.md` B5. The Wi-Fi page's Speed row, and Bluetooth's icon, card, sign and digits, are 0.12.447 (18.1347). The machine's name, the lock's count of notifications, and controls named by their rows are 0.12.448 (18.1348). Keys pressed and let go in web pages, Return in their text boxes, and an accent shown waiting are 0.12.449 (18.1349, keys.md K6). The keyboard and time zone at a first start are drawn on Welcome's first page (`welcome.html`), for Diego to agree. Next: the rest of Preferences and the first start, and Drives (`mockup-audit.md`).
 
 **24 December: the launcher finds places inside applications** (0.12.393,
 `search.md` Q8, `testing.md` 18.1291) - pages, single settings and

@@ -486,10 +486,15 @@ void webkit_mouse(int id, enum webkit_mouse action, enum webkit_button button, i
 /* `notches` away from the person, as the window manager counts them. */
 void webkit_wheel(int id, int x, int y, int notches, unsigned mods);
 
-/* One key, as `keys.lua` numbers it: a character 0 to 255, or a key that is
- * none - the arrows, Home, the function keys - as a negative number, with
- * its modifiers inside. 0 when it was not one WebKit could be given. */
-int webkit_key(int id, int code);
+/* What a key did: went down, was repeated while held, came up, or the first
+ * and the last at once, for a key nobody holds, such as a script's. */
+enum webkit_stroke { WEBKIT_KEY_BOTH, WEBKIT_KEY_DOWN, WEBKIT_KEY_AGAIN, WEBKIT_KEY_UP };
+
+/* One key, as `keys.lua` numbers it: a character's code point, or a key that
+ * is none - the arrows, Home, the function keys - as a negative number, with
+ * its modifiers inside. `place` is evdev's number for the key, or 0, and
+ * `shift` whether Shift was held with it. Returns 0 when it was not one WebKit could be given. */
+int webkit_key(int id, int code, enum webkit_stroke stroke, int place, int shift);
 
 /* Whether view `id` has the keyboard. */
 void webkit_focus(int id, int focused);

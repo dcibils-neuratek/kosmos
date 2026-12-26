@@ -168,12 +168,6 @@ constexpr EditingKey keyDownCommands[] = {
     { 'Y', Control, "Redo"_s },
 };
 
-// Enter types a line, which is a command rather than its text, "\r".
-constexpr EditingKey keyPressCommands[] = {
-    { 0x0d, 0, "InsertNewline"_s },
-    { 0x0d, Shift, "InsertLineBreak"_s },
-};
-
 template<size_t size>
 std::optional<ASCIILiteral> commandFor(const EditingKey (&table)[size], int virtualKey, unsigned modifiers)
 {
@@ -212,11 +206,15 @@ bool WebPage::handleEditingKeyboardEvent(WebCore::KeyboardEvent& event)
     if (event.type() != eventNames().keypressEvent || !editor.canEdit())
         return false;
 
-    if (auto name = commandFor(keyPressCommands, platformEvent->windowsVirtualKeyCode(), modifiers))
-        return editor.command(*name).execute(&event);
+    if (modifiers & (Control | Alt))
+        return false;
 
-    // Nothing typed by a control character or with Control or Alt held.
-    if (event.charCode() < ' ' || (modifiers & (Control | Alt)))
+    // Enter types a line, which is a command rather than its text, "\r". A
+    // keypress holds the character and no virtual key.
+    if (event.charCode() == '\r')
+        return editor.command(modifiers & Shift ? "InsertLineBreak"_s : "InsertNewline"_s).execute(&event);
+
+    if (event.charCode() < ' ')
         return false;
 
     return editor.insertText(platformEvent->text(), &event);

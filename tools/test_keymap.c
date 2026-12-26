@@ -78,6 +78,16 @@ static void hex(const char *s, char *out)
     out[at] = '\0';
 }
 
+/* The code point of a UTF-8 text of one character, up to three bytes. */
+static uint32_t point_of(const char *s)
+{
+    const unsigned char *b = (const unsigned char *)s;
+
+    if (b[0] < 0x80) return b[0];
+    if (b[0] < 0xe0) return (b[0] & 0x1fu) << 6 | (b[1] & 0x3fu);
+    return (b[0] & 0x0fu) << 12 | (b[1] & 0x3fu) << 6 | (b[2] & 0x3fu);
+}
+
 static uint64_t now;
 
 static void press(struct keymap_state *st, const struct keymap *km,
@@ -206,6 +216,9 @@ static void layout(const char *dir, const char *name, struct keymap *km)
                       strcmp(got, want + 5) == 0,
                       "%s: key %u, modifiers %u, Caps %u: a dead key then Space "
                       "should be %s, is %s", name, code, mods, caps, want + 5, got);
+                CHECK(ev.base != 0 && ev.base == point_of(sp.text),
+                      "%s: key %u, modifiers %u: the accent waiting should be U+%04X, is U+%04X",
+                      name, code, mods, (unsigned)point_of(sp.text), (unsigned)ev.base);
                 keys_ok += (ev.flags & KEYMAP_DEADWAIT) && strcmp(got, want + 5) == 0;
             } else if (strcmp(want, "none") == 0) {
                 CHECK(ev.text[0] == '\0' && !(ev.flags & KEYMAP_DEADWAIT),

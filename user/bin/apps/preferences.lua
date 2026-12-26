@@ -1355,6 +1355,7 @@ end
 -- the layout's own file, so it and the typing cannot disagree.
 --
 local DEAD_INK = 0xffc77a14
+local accent_wait                   -- the Try it row's line under its field
 
 -- The keyboard's rows, ISO's shape, 15 units wide: xkb's name for a key, or
 -- a key that types no character with its word and width.
@@ -1799,9 +1800,14 @@ local function control_for(it, x, y, changed)
                             on_change = function(_, text)
                               print("preferences keyboard: typed " .. text)
                             end }
+    local box = ui.view{ w = 260, h = field.h + 4 + gfx.height() }
 
-    field.try = true
-    return field
+    -- The accent a dead key left waiting, under the field.
+    accent_wait = ui.label{ x = 0, y = field.h + 4, w = 260, text = "", color = DEAD_INK }
+    box:add(field)
+    box:add(accent_wait)
+    box.try = field
+    return box
   end
 
   if it.kind == "keyboard_dead" then
@@ -2938,7 +2944,7 @@ rebuild = function()
                   it.key, SIDE + c.x, c.y + 10, 200))
           elseif c.try then
             print(("preferences keyboard: field at %d,%d"):format(SIDE + c.x + c.w // 2,
-                  c.y + c.h // 2))
+                  c.y + c.try.h // 2))
           elseif it.kind == "try_double_click" then
             print(("preferences folder at %d,%d"):format(SIDE + c.x + 19, c.y + 17))
           elseif c.named then
@@ -3435,6 +3441,20 @@ do
   --
   print(("preferences: %dx%d, %d looks, %s"):format(W, H, #LOOKS.order,
         tostring(settings.get(item_for("palette")))))
+end
+
+-- An accent waiting for its letter is said under the Keyboard page's field.
+function win:on_keydown(ev)
+  if not accent_wait then return false end
+
+  local said = ev.dead and utf8.char(ev.base) .. " waiting: type a letter, or Space" or ""
+
+  -- Shift may be held for the letter, and does not end the wait.
+  if ev.text == "" and not ev.dead and ev.base == 0 then return false end
+  if accent_wait.text == said then return false end
+  accent_wait.text = said
+  if said ~= "" then print("preferences keyboard: " .. said) end
+  return true
 end
 
 win:run()

@@ -216,7 +216,7 @@ function web.stop() shown:stop() end
 function web.focus(on) shown:focus(on) end
 web.mouse = function(...) shown:mouse(...) end
 web.wheel = function(...) shown:wheel(...) end
-web.key = function(c) return shown:key(c) end
+web.key = function(...) return shown:key(...) end
 function web.paint(...) shown:paint(...) end
 function web.damage() if shown then return shown:damage() end end
 function web.shown(...) if shown then return shown:shown(...) end end
@@ -779,9 +779,73 @@ local function windows_key(c)
   return mods & keys.SUPER ~= 0 and key >= 49 and key <= 57
 end
 
+--
+-- **A key goes to the page when it goes down, and again when it comes up.**
+-- The character arrives first and the key that made it after, as a message of
+-- its own, so a keyboard's character (`win.from_key`) waits in `typed` for its
+-- key. Any other, such as a script's, is told as down and up at once, and so
+-- is one whose key has not come in a second.
+--
+local MODIFIERS = { [29] = true, [42] = true, [54] = true, [56] = true, [58] = true,
+                    [97] = true, [100] = true, [125] = true, [126] = true }
+local typed, held = {}, {}          -- characters waiting; a key's code -> what it typed
+local typed_at = 0
+
+-- The first `n` characters waiting, told without their keys.
+local function tap_typed(n)
+  for _ = 1, n do web.key(table.remove(typed, 1)) end
+end
+
+local function flush_typed()
+  if typed[1] and sys.ticks() - typed_at > COUNTER_HZ then tap_typed(#typed) end
+end
+
 function view:key(c)
   if windows_key(c) then return false end
-  return web.key(c)
+
+  typed[#typed + 1] = c
+  typed_at = sys.ticks()
+  if not win.from_key then tap_typed(#typed) end
+  return true
+end
+
+-- Which character waiting is the last that the key of `ev` typed: an accent
+-- that does not join its letter types both. nil when none is.
+local function typed_by(ev)
+  local text = ev.text or ""
+  local types = #text > 0 and text:byte() >= 32 and text:byte() ~= 127
+
+  for i, c in ipairs(typed) do
+    if types and keys.printable(c) then
+      if text:sub(-#keys.text(c)) == keys.text(c) then return i end
+    elseif not types and not keys.printable(c) then
+      return i
+    end
+  end
+end
+
+function view:keyup(ev)
+  local was = held[ev.code]
+
+  held[ev.code] = nil
+  -- Its tab may have been closed while the key was held.
+  if was then pcall(was.page.key, was.page, was.key, "up", ev.code, ev.mods & 1 ~= 0) end
+  return false
+end
+
+function view:keydown(ev)
+  local n = not MODIFIERS[ev.code] and typed_by(ev)
+
+  if n then
+    tap_typed(n - 1)
+
+    local c = table.remove(typed, 1)
+
+    web.key(c, ev.again and "again" or "down", ev.code, ev.mods & 1 ~= 0)
+    held[ev.code] = { page = shown, key = c }
+  end
+
+  return false
 end
 
 win:add(view)
@@ -2242,6 +2306,7 @@ DL = part("downloads")
 if PRIVATE.on then PRIVATE.start = part("start") end
 
 win.on_frame = function()
+  flush_typed()
   web.pump(page.loading and 12 or 4, st)
   if tracing then commits_said() end
   local downloads_changed = DL.frame()

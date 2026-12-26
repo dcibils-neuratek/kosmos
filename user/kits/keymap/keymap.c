@@ -674,6 +674,7 @@ void keymap_key(struct keymap_state *st, const struct keymap *km,
                 put(out, km->dead_alone[st->dead - 1]);
             st->dead = (uint8_t)(d + 1);
             out->flags |= KEYMAP_DEADWAIT;
+            out->base = km->dead_alone[d];  /* the accent that waits */
         }
         return;
     }

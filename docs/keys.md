@@ -628,7 +628,13 @@ Each leaves a permanent test, and each suite names its subjects in
   WebKit's events as the key goes down and comes up. *Test*, `x86-jetski`:
   a page with `keydown` and `keyup` listeners logs `ñ` down, then up 300 ms
   later, with `code` `Semicolon`; `x86-quake3` and `x86-flight` pass
-  unchanged.
+  unchanged. **Built 26 December** (0.12.449, `testing.md` 18.1349), tested
+  by `x86-webkeys`. Where it departs from the step: `rawkey` carries the new
+  fields and still goes to every window, so there is no `keys = "events"` to
+  ask with; the kit turns it into `keydown` and `keyup`. `KW_RAWKEY` is
+  unchanged, since nothing in C reads the new fields yet.
+  The Keyboard page says "´ waiting: type a letter, or Space", shorter than
+  the drawing's line to fit under its field.
 - **K7 - The keys beyond the window.** The VNC server finds a keysym's key
   through the kit; Remote Screen sends keysyms from the event's text; the
   Linux sandbox is told the layout. *Test*: `x86-servers` types "ñandú" by

@@ -115,7 +115,7 @@ not in Release 1; *parked* is parked by a decision.
 - ~~The lock's "Show notifications on the lock".~~ (0.12.448) "Require the
   password after sleep" waits for a machine that sleeps.
 - ~~System's Name row (answer 1 of `prefsystem.md`).~~ (0.12.448)
-- The Keyboard page's try-it field showing a dead key waiting (K6).
+- ~~The Keyboard page's try-it field showing a dead key waiting (K6).~~ (0.12.449)
 
 ### Drives and sticks (`drivesapp.html`, `drivewrite.html`)
 

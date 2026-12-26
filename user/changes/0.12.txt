@@ -1,3 +1,11 @@
+0.12.449  26 December 2026
+JetSki: Return starts a new line in a box of several lines
+    It did nothing before. Shift with Return does the same.
+JetSki: pages know when a key is held and let go
+    Games and editors on the web that watch for a key being held now work, on any layout.
+Preferences: an accent waiting for its letter
+    The Keyboard page shows it under Type here.
+
 0.12.448  26 December 2026
 Preferences: a name for this computer
     System has Name first. File sharing shows it to other computers, and the Servers window has the same name.

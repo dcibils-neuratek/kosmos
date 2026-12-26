@@ -391,6 +391,8 @@ static void key_fields(lua_State *L, const struct con_key *k)
     lua_setfield(L, -2, "down");
     lua_pushboolean(L, (k->flags & CON_KEY_REPEAT) != 0);
     lua_setfield(L, -2, "repeat");
+    lua_pushboolean(L, (k->flags & CON_KEY_DEAD) != 0);
+    lua_setfield(L, -2, "dead");
     lua_pushinteger(L, (lua_Integer)k->mods);
     lua_setfield(L, -2, "mods");
     lua_pushinteger(L, (lua_Integer)k->base);

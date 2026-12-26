@@ -723,12 +723,12 @@ static void give_raw(void)
  * Whatever key transitions the device has, up to what the reply holds.
  *
  * Its own function because `wait` calls it twice - once before deciding
- * whether to sleep, and once after being woken.
+ * whether to sleep, and once after being woken. It follows `drain_keys`, which
+ * has read the device: reading it again here would send a key before the
+ * character it typed.
  */
 static void drain_key_events(struct con_reply *rep)
 {
-    pump_keys();
-
     while (rep->nevents < CON_EVENTS_MAX && evq_tail != evq_head) {
         rep->events[rep->nevents++] = evq[evq_tail];
         evq_tail = (evq_tail + 1u) % KEY_EVENTS;

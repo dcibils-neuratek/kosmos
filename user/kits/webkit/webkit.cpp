@@ -3382,15 +3382,65 @@ const Punctuation punctuation[] = {
 
 const char shiftedDigits[] = ")!@#$%^&*(";
 
-void send(WKPageRef page, const char* key, const char* dom, const char* text, int virtualKey, unsigned mods)
+// The punctuation keys' places, ñ's among them: evdev's number, the DOM's
+// name for the place and Windows's code.
+struct Place {
+    int code;
+    const char* dom;
+    int virtualKey;
+};
+
+const Place places[] = {
+    { 12, "Minus", 0xbd }, { 13, "Equal", 0xbb }, { 26, "BracketLeft", 0xdb },
+    { 27, "BracketRight", 0xdd }, { 39, "Semicolon", 0xba }, { 40, "Quote", 0xde },
+    { 41, "Backquote", 0xc0 }, { 43, "Backslash", 0xdc }, { 51, "Comma", 0xbc },
+    { 52, "Period", 0xbe }, { 53, "Slash", 0xbf }, { 86, "IntlBackslash", 0xe2 },
+};
+
+// The letters and digits by evdev's number, from Escape's, on a US keyboard.
+const char placed[] = "..1234567890....QWERTYUIOP....ASDFGHJKL.....ZXCVBNM";
+
+// The DOM's name for the place of evdev's key `code`, and its virtual key,
+// which stays the letter typed when there was one. False when the key is not
+// in the tables.
+bool placeOf(int code, char* dom, int& virtualKey)
 {
-    WKPageKeyKosmos(page, true, key, dom, text, virtualKey, modifiersOf(mods));
-    WKPageKeyKosmos(page, false, key, dom, nullptr, virtualKey, modifiersOf(mods));
+    bool letter = virtualKey >= 'A' && virtualKey <= 'Z';
+    for (auto& at : places) {
+        if (at.code == code) {
+            strcpy(dom, at.dom);
+            virtualKey = letter ? virtualKey : at.virtualKey;
+            return true;
+        }
+    }
+    if (code <= 0 || code >= (int)sizeof placed - 1 || placed[code] == '.')
+        return false;
+    bool digit = placed[code] <= '9';
+    strcpy(dom, digit ? "Digit0" : "KeyA");
+    dom[digit ? 5 : 3] = placed[code];
+    virtualKey = letter ? virtualKey : placed[code];
+    return true;
+}
+
+// What is told of a key: that it went down, that it came up, or both; and
+// where it is and whether Shift is held, when a keyboard made it.
+struct Stroke {
+    int what;
+    int place;
+    bool shift;
+};
+
+void send(WKPageRef page, Stroke stroke, const char* key, const char* dom, const char* text, int virtualKey, unsigned mods)
+{
+    if (stroke.what != WEBKIT_KEY_UP)
+        WKPageKeyKosmos(page, true, key, dom, text, virtualKey, modifiersOf(mods), stroke.what == WEBKIT_KEY_AGAIN);
+    if (stroke.what == WEBKIT_KEY_UP || stroke.what == WEBKIT_KEY_BOTH)
+        WKPageKeyKosmos(page, false, key, dom, nullptr, virtualKey, modifiersOf(mods), false);
 }
 
 }
 
-static int keyInto(int id, int c)
+static int keyInto(int id, int c, Stroke stroke)
 {
     auto page = input(views.find(id));
     if (!page)
@@ -3404,7 +3454,7 @@ static int keyInto(int id, int c)
 
     for (auto& named : namedKeys) {
         if (named.code == key) {
-            send(page, named.key, named.dom, nullptr, named.virtualKey, mods);
+            send(page, stroke, named.key, named.dom, nullptr, named.virtualKey, mods);
             return 1;
         }
     }
@@ -3416,7 +3466,7 @@ static int keyInto(int id, int c)
             name[2] = (char)('0' + n - 10);
         } else
             name[1] = (char)('0' + n);
-        send(page, name, name, nullptr, 0x6f + n, mods);
+        send(page, stroke, name, name, nullptr, 0x6f + n, mods);
         return 1;
     }
     if (key < 0 || key > 0x10ffff || (key >= 0xd800 && key <= 0xdfff))
@@ -3424,16 +3474,16 @@ static int keyInto(int id, int c)
 
     switch (key) {
     case 8: case 127:
-        send(page, "Backspace", "Backspace", nullptr, 0x08, mods);
+        send(page, stroke, "Backspace", "Backspace", nullptr, 0x08, mods);
         return 1;
     case 9:
-        send(page, "Tab", "Tab", "\t", 0x09, mods);
+        send(page, stroke, "Tab", "Tab", "\t", 0x09, mods);
         return 1;
     case 10: case 13:
-        send(page, "Enter", "Enter", "\r", 0x0d, mods);
+        send(page, stroke, "Enter", "Enter", "\r", 0x0d, mods);
         return 1;
     case 27:
-        send(page, "Escape", "Escape", nullptr, 0x1b, mods);
+        send(page, stroke, "Escape", "Escape", nullptr, 0x1b, mods);
         return 1;
     }
 
@@ -3441,7 +3491,7 @@ static int keyInto(int id, int c)
     if (key >= 1 && key <= 26) {
         char letter[2] = { (char)('a' + key - 1), 0 };
         char dom[5] = { 'K', 'e', 'y', (char)('A' + key - 1), 0 };
-        send(page, letter, dom, nullptr, 'A' + key - 1, mods | 4);
+        send(page, stroke, letter, dom, nullptr, 'A' + key - 1, mods | 4);
         return 1;
     }
     if (key < 32)
@@ -3498,16 +3548,19 @@ static int keyInto(int id, int c)
             }
         }
     }
-    send(page, text, dom[0] ? dom : "Unidentified", text, virtualKey, mods);
+    // From a keyboard, the place and Shift are known, not guessed as above.
+    if (placeOf(stroke.place, dom, virtualKey))
+        mods = (mods & ~1u) | stroke.shift;
+    send(page, stroke, text, dom[0] ? dom : "Unidentified", text, virtualKey, mods);
     return 1;
 }
 
 // A key the page took may have changed what is selected - Control-A,
 // Shift with an arrow - so the page is asked again.
-extern "C" int webkit_key(int id, int c)
+extern "C" int webkit_key(int id, int c, enum webkit_stroke what, int place, int shift)
 {
-    int taken = keyInto(id, c);
-    if (taken)
+    int taken = keyInto(id, c, { what, place, shift != 0 });
+    if (taken && what != WEBKIT_KEY_UP)
         askSelection(views.find(id));
     return taken;
 }

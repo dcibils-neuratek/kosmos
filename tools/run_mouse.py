@@ -256,6 +256,13 @@ def keyboard_page(guest, session, click, found, size, said):
         time.sleep(0.5)
         mark = len(guest.seen)
         guest.sendkey("apostrophe")
+        said["kbd waits"] = found(r"preferences keyboard: (\S+) waiting", mark, 10)
+
+        if os.environ.get("KOSMOS_KBD_SHOT"):
+            time.sleep(0.5)
+            with open(os.environ["KOSMOS_KBD_SHOT"] + ".waiting", "wb") as f:
+                f.write(guest.screendump())
+
         guest.sendkey("a")
         said["kbd typed"] = found(r"preferences keyboard: typed ([^\r\n]*)", mark, 10)
 
@@ -367,6 +374,8 @@ def main():
         fails.append("the Keyboard page did not open with its layouts")
     if said.get("kbd chose") != "Spanish":
         fails.append("Spanish chosen on the page did not reach the console: %r" % said.get("kbd chose"))
+    if said.get("kbd waits") != "\u00b4":
+        fails.append("the acute accent was not shown waiting for its letter: %r" % said.get("kbd waits"))
     if said.get("kbd typed") != "\u00e1":
         fails.append("the dead acute then a typed %r in the try field, not \u00e1"
                      % said.get("kbd typed"))

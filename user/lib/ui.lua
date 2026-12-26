@@ -14360,6 +14360,21 @@ function window:menu_mouse(ev)
   return true
 end
 
+-- A key going down, repeating (`ev.again`) or coming up: to the focused
+-- widget's `keydown` or `keyup`, then the window's `on_keydown` or
+-- `on_keyup`. Returns true when one of them took it; `on_event` has it
+-- otherwise. `ev` holds `code`, `base`, `text` and `mods`.
+function window:key_moved(ev)
+  local name = ev.down and "keydown" or "keyup"
+  local target = apply_focus(self)[self.focus]
+
+  if target and target[name] and target[name](target, ev) then return true end
+
+  local own = self["on_" .. name]
+
+  return own ~= nil and own(self, ev) == true
+end
+
 function window:paint()
   --
   -- **A window that draws itself** (D2): the same frame as below, its
@@ -15302,6 +15317,7 @@ function window:run()
         -- One byte in, up to *two* codes out - see `ui.key_decoder`: an
         -- Escape that turned out not to start a sequence resolves both
         -- itself and the byte that disproved it.
+        self.from_key = ev.keyed
         local a, b = decode_key(ev.code)
 
         -- An open menu has the keys first (`hig.md` 4.5).
@@ -15318,6 +15334,8 @@ function window:run()
         -- Select-all, copy, cut or paste asked for by name, as an
         -- automation does (`docs/automations.md`).
         self:edit_command(ev.type)
+        changed = true
+      elseif ev.type == "rawkey" and self:key_moved(ev) then
         changed = true
       elseif self.on_event then
         --

@@ -53463,3 +53463,41 @@ row's words not passed down, `x86-prefsystem` fails one of 10. The whole gate
 passed, over this and 0.12.447's kit, Deskbar and USB changes;
 `x86-radiopage` and `x86-player-exact` were starved in the crowd and passed
 alone.
+
+## 18.1349 Keys pressed and let go (26 December 2026)
+
+`keys.md` K6. A `rawkey` event now says what the key typed, what it types
+alone, its modifiers, and whether it is a repeat or an accent waiting. The kit
+gives it to the focused widget's `keydown` or `keyup`, then to the window's
+`on_keydown` or `on_keyup`.
+
+**`x86-webkeys`** is new. It chooses Latin American and presses keys over a page
+that logs what it hears: a letter down and up; a letter held for 1.2 s, with its
+repeats marked and one release; `ñ` at `Semicolon`, `<` at `IntlBackslash`, `´`
+then `e` as `é` at `KeyE`; Shift with Left; and Return. JetSki had told a page
+down and up at the same moment, and named a key's place from the character on a
+US keyboard. Controls: telling both at once fails, and so does leaving the place
+out.
+
+**Return did nothing in a `<textarea>`.** The port looked for virtual key 13 on
+the keypress, and WebKit's keypress has none, so the command that starts a new
+line never ran. It looks at the character now. `x86-jetski` had only checked
+that the page heard Return.
+
+**One race on the way**: the window manager posts a character and then its key,
+and JetSki sometimes woke between the two and told the page of a tap. Waiting 50
+ms for the key passed three runs alone and failed in the gate, where the two came
+further apart. The window manager now says on the character that a key made it
+(`keyed`), and JetSki waits for that key. The gate then showed the other half:
+the console read the keyboard twice for one reply, once for characters and once
+for keys, so a key that arrived in between was sent before its character. It
+reads once now.
+
+`x86-mouse` has the Keyboard page say `´` is waiting before `a` makes it `á`,
+and `test_keymap` holds the waiting accent to what Space then types, for every
+dead key of the four layouts.
+
+The whole gate then ran 270 suites. x86-player and x86-crossfade said they were
+starved, and x86-display-2 and x86-scriptable-2 failed under its load; all four
+passed alone. x86-display-2's two complaints under load, the three bars and the
+gallery's list, are in failed logs back to 0.12.201.

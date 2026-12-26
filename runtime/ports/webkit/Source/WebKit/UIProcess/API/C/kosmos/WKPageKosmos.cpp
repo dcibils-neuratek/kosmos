@@ -130,7 +130,7 @@ void WKPageWheelKosmos(WKPageRef pageRef, int x, int y, float dx, float dy, floa
     WebKit::toImpl(pageRef)->handleNativeWheelEvent(WebKit::NativeWebWheelEvent(event));
 }
 
-void WKPageKeyKosmos(WKPageRef pageRef, bool down, const char* key, const char* code, const char* text, int virtualKey, unsigned modifiers)
+void WKPageKeyKosmos(WKPageRef pageRef, bool down, const char* key, const char* code, const char* text, int virtualKey, unsigned modifiers, bool again)
 {
     auto keyName = String::fromUTF8(key ? key : "Unidentified");
     auto codeName = String::fromUTF8(code ? code : "Unidentified");
@@ -143,7 +143,7 @@ void WKPageKeyKosmos(WKPageRef pageRef, bool down, const char* key, const char* 
         identifier = makeString("U+"_s, hex(keyName.convertToASCIIUppercase()[0], 4));
 
     WebKit::WebKeyboardEvent event({ down ? WebKit::WebEventType::KeyDown : WebKit::WebEventType::KeyUp, modifiersOf(modifiers), MonotonicTime::now() },
-        typed, typed, keyName, codeName, identifier, virtualKey, virtualKey, 0, false, false, false);
+        typed, typed, keyName, codeName, identifier, virtualKey, virtualKey, 0, again, false, false);
     WebKit::toImpl(pageRef)->handleKeyboardEvent(WebKit::NativeWebKeyboardEvent(event));
 }
 

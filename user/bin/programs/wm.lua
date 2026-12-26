@@ -8371,7 +8371,9 @@ local function to_focused(c, pasting)
   -- `pasting`: the last byte of Control-Shift-V, which the Terminal reads as
   -- Paste (`docs/clipboard.md` C4) - a person's paste, so collecting it lets
   -- the window read the clipboard as a `paste` intent does (`events_for`).
-  post(win, { type = "key", code = c, pasting = pasting or nil })
+  --
+  -- `keyed`: a keyboard's key made it, and its `rawkey` follows.
+  post(win, { type = "key", code = c, pasting = pasting or nil, keyed = OUT.keyed })
 
   -- A key to a window still opening (A5) is counted, for the test that
   -- it went straight to the window rather than waiting for the motion.
@@ -8455,11 +8457,16 @@ local raw_to_focused
 do
   local pressed_in = {}                      -- a key's code -> its press's window
 
-  function raw_to_focused(code, down)
+  -- `ev` is the console's event, when a keyboard made it: what the key
+  -- typed, what it types alone, its modifiers, and whether it is a repeat
+  -- or an accent waiting for its letter (`docs/keys.md` K6).
+  function raw_to_focused(code, down, ev)
     local win = pressed_in[code] or focused_window()
 
     pressed_in[code] = down and win or nil
-    post(win, { type = "rawkey", code = code, down = down, at = sys.ticks() })
+    ev = ev or scale.EMPTY
+    post(win, { type = "rawkey", code = code, down = down, at = sys.ticks(), text = ev.text,
+                base = ev.base, mods = ev.mods, again = ev["repeat"], dead = ev.dead })
   end
 end
 
@@ -9732,6 +9739,10 @@ while OUT.running do
   end
 
   step("keys")
+  for _, ev in ipairs(input.events or scale.EMPTY) do
+    if ev.down then OUT.keyed = true end
+  end
+
   for _, c in ipairs(input.keys or scale.EMPTY) do
     key(c)
   end
@@ -9740,6 +9751,8 @@ while OUT.running do
     key(nil)
     OUT.lock.touch()
   end
+
+  OUT.keyed = nil
 
   -- The same presses as transitions, for whoever wants them that way.
   for _, ev in ipairs(input.events or scale.EMPTY) do
@@ -9755,7 +9768,7 @@ while OUT.running do
        and not D.media_key(ev.code, ev.down)
        and not machine_keys.take(ev.code, ev.down)
        and not capture_key(ev.code, ev.down) then
-      raw_to_focused(ev.code, ev.down)
+      raw_to_focused(ev.code, ev.down, ev)
     end
   end
 

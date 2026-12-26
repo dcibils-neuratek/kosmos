@@ -52,7 +52,7 @@ WK_EXPORT void WKPageWheelKosmos(WKPageRef, int x, int y, float dx, float dy, fl
  * ("a", "KeyA"; "Enter", "Enter"), `text` what it types, if anything, in
  * UTF-8, `virtualKey` Windows's code, which WebCore's editing commands
  * are keyed by everywhere but the Mac. */
-WK_EXPORT void WKPageKeyKosmos(WKPageRef, bool down, const char* key, const char* code, const char* text, int virtualKey, unsigned modifiers);
+WK_EXPORT void WKPageKeyKosmos(WKPageRef, bool down, const char* key, const char* code, const char* text, int virtualKey, unsigned modifiers, bool again);
 
 /*
  * **Web Inspector, docked** (`docs/webkit.html`, *Developer mode*, agreed

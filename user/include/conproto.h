@@ -150,8 +150,8 @@
  * **One key going down, up or repeating, and what it typed** (`docs/keys.md`,
  * K2): the Keymap Kit's event as the console made it, the same 16 bytes as
  * `struct keymap_event`. `code` is evdev's number - the key's place, not its
- * letter; `base` what the key types alone, which a chord is matched on; and
- * `text` what it typed, UTF-8 and NUL-padded, empty for a modifier, a
+ * letter; `base` what the key types alone, which a chord is matched on, or
+ * the accent itself for a dead key waiting; and `text` what it typed, UTF-8 and NUL-padded, empty for a modifier, a
  * release, a dead key waiting and a key held with Control, Alt or Super.
  * It was a code and a boolean while Nebula made the characters.
  */

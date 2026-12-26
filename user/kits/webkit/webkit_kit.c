@@ -52,6 +52,7 @@
 
 #include "webkit.h"
 #include <kosmos.h>
+#include <limits.h>
 #include <stdio.h>
 #include "kits/gfx/gfx_draw.h"      /* kosmos_surface_pixels */
 #include "kits/kitenv.h"            /* kit_capability, kit_push_spill */
@@ -1006,13 +1007,20 @@ static int v_wheel(lua_State *L)
     return 0;
 }
 
-/* `v:key(code)`, as `keys.lua` numbers a key; whether WebKit was given it. */
+/* `v:key(code [, stroke [, place [, shift]]])`: a key as `keys.lua` numbers it;
+ * "down", "again" or "up", or both down and up when left out; evdev's number
+ * for it; and whether Shift was held. Returns whether WebKit was given it. */
 static int v_key(lua_State *L)
 {
     int id = id_of(L);
+    static const char *const strokes[] = { "both", "down", "again", "up", NULL };
     lua_Integer c = luaL_checkinteger(L, 2);
+    int stroke = luaL_checkoption(L, 3, "both", strokes);
+    lua_Integer place = luaL_optinteger(L, 4, 0);
 
-    lua_pushboolean(L, c >= -1024 * 16 && c <= 255 && webkit_key(id, (int)c));
+    lua_pushboolean(L, c >= INT_MIN && c <= 0x10ffff
+                       && webkit_key(id, (int)c, (enum webkit_stroke)stroke, (int)(place & 0x3ff),
+                                     lua_toboolean(L, 5)));
     return 1;
 }
 
