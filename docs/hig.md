@@ -326,7 +326,7 @@ behave.
 
 | Control | Size | Rules |
 |---|---|---|
-| Button | 31 high, radius 7, 13 either side of the word | the go button is filled with the accent |
+| Button | 31 high, radius 7, 13 either side of the word | the go button is filled with the accent; one inside a drawn row is `g:button`, never drawn by hand |
 | Icon button | 26 square | no border; fill while pressed |
 | Field | 31 high | its placeholder says what goes in it; secret fields show bullets and refuse copy |
 | Dropdown | 31 high | its choices are a menu (section 5) |

@@ -133,9 +133,10 @@ function pixelkit.new(ui)
   end
 
   --
-  -- **A button**: 31 tall, a radius of 7, the words centred - on the
-  -- sunken colour with a one-pixel rule, or filled with the accent when it
-  -- is the verb that starts something (`go`). Held, it goes a shade darker.
+  -- **A button**: 31 tall, a radius of 7, the words centred, drawn as
+  -- `ui.button` draws it: raised with a one-pixel rule, or filled with the
+  -- accent when it is the verb that starts something (`go`). Held, it is the
+  -- accent.
   --
   -- `b` is `{ x, y, text, go, pressed, disabled }`, and gets its `w` and
   -- `h` unless it has them.
@@ -177,11 +178,13 @@ function pixelkit.new(ui)
     end
 
     s:fill_round(b.x, b.y, b.w, b.h,
-                 b.pressed and theme.line_soft or theme.sunken, R)
+                 b.pressed and theme.accent or theme.raised, R)
     s:frame_round(b.x, b.y, b.w, b.h, theme.line_soft, R)
-    s:text(tx, ty, label, b.disabled and theme.text_dim or theme.text, nil,
-           "ui")
-    chevron(b.disabled and theme.text_dim or theme.text)
+
+    local ink = b.disabled and theme.text_dim or b.pressed and theme.text_on or theme.text
+
+    s:text(tx, ty, label, ink, nil, "ui")
+    chevron(ink)
   end
 
   --
@@ -210,7 +213,7 @@ function pixelkit.new(ui)
 
   -- Done at the foot of a panel, under a rule. Returns the button.
   local function done_button(s, cx, cy, cw, ch)
-    local done = { text = "Done", go = true, y = cy + ch - 46, h = 30 }
+    local done = { text = "Done", go = true, y = cy + ch - 46 }
 
     done.w = pk.button_width(done.text)
     done.x = cx + cw - 22 - done.w

@@ -525,12 +525,9 @@ local ask_install, ask_remove, row_menu
 
 -- A button drawn in a row or on a heading, its right edge at `x`.
 local function row_button(g, x, y, text, primary)
-  local w, h = gfx.measure(text) + 24, 26
+  local w, h = ui.button_size(text)
 
-  g:fill_round(x - w, y, w, h, primary and "accent" or "raised", 6)
-  if not primary then g:frame_round(x - w, y, w, h, "line_soft", 6) end
-  g:text(x - w + 12, y + (h - gfx.height()) // 2, text, primary and "text_on" or "text")
-
+  g:button(x - w, y, text, { go = primary })
   return x - w, w, h
 end
 
@@ -659,9 +656,9 @@ function list:draw(g)
     g:text(x0 + 12, y + (bh - gfx.height()) // 2, words, "text", theme.raised, "ui")
 
     if server and problem then
-      local bx, bw, bh2 = row_button(g, x0 + w - 9, y + (bh - 26) // 2, "Try Again", false)
+      local bx, bw, bh2 = row_button(g, x0 + w - 9, y + (bh - 31) // 2, "Try Again", false)
 
-      target(bx, y + (bh - 26) // 2, bw, bh2, "try again", function()
+      target(bx, y + (bh - 31) // 2, bw, bh2, "try again", function()
         print("packages: pressed Try Again on the server")
         fetch_index()
       end)
@@ -790,7 +787,7 @@ function list:draw(g)
         local right = x0 + w - 12
 
         if r.button and r.button ~= "more" then
-          local by = y + (rh - 26) // 2
+          local by = y + (rh - 31) // 2
           local bx, bw, bh = row_button(g, right, by, r.button, r.button == "Install")
           local verb = r.button
 

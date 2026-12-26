@@ -588,6 +588,13 @@ Diego: "We need to design and add a firewall service and preferences app to
 Kosmos to protect it from outside attacks and control over input and output
 network connections". `firewall.md` (F1 to F5), `firewall.html`.
 
+**Every button in the guide's shape - BUILT in 0.12.440.** Diego, 26 December
+2026: "Buttons seem to have different styles", "We should make sure all
+buttons adhere to the ui style guide". The raised edge is gone from a machine
+with no desktop, the buttons five applications drew inside their lists are
+the kit's (`g:button`), and a host check refuses a new one (`testing.md`
+18.1340).
+
 **The Kosmos Human Interface Guidelines - AGREED on 4 December 2026, first
 of everything that touches a window.** Diego, after Write's File menu
 showed no highlight under the pointer and looked unlike the rest: "app

@@ -15,6 +15,7 @@
 
 #include "APIData.h"
 #include "APIFindClient.h"
+#include "APIHTTPCookieStore.h"
 #include "APIIconLoadingClient.h"
 #include "AuthenticationDecisionListener.h"
 #include "DrawingAreaProxyCoordinatedGraphics.h"
@@ -33,9 +34,11 @@
 #include "WebPageMessages.h"
 #include "WebPageProxy.h"
 #include "WebProcessProxy.h"
+#include "WebsiteDataStore.h"
 #include <WebCore/CertificateInfo.h>
 #include <WebCore/CertificateSummary.h>
 #include <WebCore/Color.h>
+#include <WebCore/Cookie.h>
 #include <WebCore/ImageDecoder.h>
 #include <WebCore/Region.h>
 #include <WebCore/SharedBuffer.h>
@@ -48,7 +51,10 @@
 #include <wtf/MonotonicTime.h>
 #include <wtf/text/MakeString.h>
 #include <wtf/text/WTFString.h>
+#include <stdio.h>
 #include <string.h>
+#include <time.h>
+#include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/x509.h>
 
@@ -149,22 +155,10 @@ static void copyInto(const String& string, char* out, size_t room)
     out[length] = '\0';
 }
 
-// Who signed a certificate, as its own issuer field says: the common name,
-// else the organisation, else the whole name. A server sends its own
-// certificate and often nothing above it, so the field is the one place
-// this is always said.
-static void issuerOf(const Vector<uint8_t>& pem, char* out, size_t room)
+// A name in a certificate as a person reads it: the common name, else the
+// organisation, else the whole of it.
+static void nameOf(const X509_NAME* name, char* out, size_t room)
 {
-    out[0] = '\0';
-    BIO* bio = BIO_new_mem_buf(pem.span().data(), static_cast<int>(pem.size()));
-    if (!bio)
-        return;
-    X509* certificate = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
-    BIO_free(bio);
-    if (!certificate)
-        return;
-    const X509_NAME* name = X509_get_issuer_name(certificate);
-    bool said = false;
     for (int nid : { NID_commonName, NID_organizationName }) {
         int index = X509_NAME_get_index_by_NID(name, nid, -1);
         const ASN1_STRING* data = index < 0 ? nullptr : X509_NAME_ENTRY_get_data(X509_NAME_get_entry(name, index));
@@ -174,15 +168,56 @@ static void issuerOf(const Vector<uint8_t>& pem, char* out, size_t room)
             size_t n = std::min<size_t>(length, room - 1);
             memcpy(out, utf8, n);
             out[n] = '\0';
-            said = true;
+            OPENSSL_free(utf8);
+            return;
         }
         OPENSSL_free(utf8);
-        if (said)
-            break;
     }
-    if (!said)
-        X509_NAME_oneline(name, out, static_cast<int>(room));
+    X509_NAME_oneline(name, out, static_cast<int>(room));
+}
+
+static double secondsOf(const ASN1_TIME* time)
+{
+    struct tm t { };
+    return time && ASN1_TIME_to_tm(time, &t) == 1 ? static_cast<double>(timegm(&t)) : 0;
+}
+
+bool WKPageGetCertificateKosmos(WKPageRef pageRef, unsigned index, WKCertificateKosmos* out)
+{
+    memset(out, 0, sizeof *out);
+    RefPtr page = WebKit::toImpl(pageRef);
+    auto& chain = page->pageLoadState().certificateInfo().certificateChain();
+    if (index >= chain.size())
+        return false;
+
+    BIO* bio = BIO_new_mem_buf(chain[index].span().data(), static_cast<int>(chain[index].size()));
+    X509* certificate = bio ? PEM_read_bio_X509(bio, nullptr, nullptr, nullptr) : nullptr;
+    BIO_free(bio);
+    if (!certificate)
+        return false;
+
+    nameOf(X509_get_subject_name(certificate), out->subject, sizeof out->subject);
+    nameOf(X509_get_issuer_name(certificate), out->issuer, sizeof out->issuer);
+    out->validFrom = secondsOf(X509_get0_notBefore(certificate));
+    out->validUntil = secondsOf(X509_get0_notAfter(certificate));
+
+    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned length = 0;
+    if (X509_digest(certificate, EVP_sha256(), digest, &length)) {
+        for (unsigned i = 0; i < length && i < 32; i++)
+            snprintf(out->fingerprint + 2 * i, 3, "%02x", digest[i]);
+    }
     X509_free(certificate);
+    return true;
+}
+
+void WKPageCountCookiesKosmos(WKPageRef pageRef, void* context, void (*answered)(void*, unsigned))
+{
+    RefPtr page = WebKit::toImpl(pageRef);
+    Ref store = page->websiteDataStore().cookieStore();
+    store->cookiesForURL(URL { page->pageLoadState().activeURL() }, [context, answered](Vector<WebCore::Cookie>&& cookies) {
+        answered(context, cookies.size());
+    });
 }
 
 void WKPageGetSecurityKosmos(WKPageRef pageRef, WKSecurityKosmos* out)
@@ -215,7 +250,10 @@ void WKPageGetSecurityKosmos(WKPageRef pageRef, WKSecurityKosmos* out)
         copyInto(names, out->names, sizeof out->names);
     }
 
-    issuerOf(chain[0], out->issuer, sizeof out->issuer);
+    WKCertificateKosmos own;
+    if (WKPageGetCertificateKosmos(pageRef, 0, &own))
+        memcpy(out->issuer, own.issuer, sizeof out->issuer);
+    copyInto(info.connection(), out->connection, sizeof out->connection);
 }
 
 void WKAuthenticationDecisionListenerPerformDefaultHandlingKosmos(WKAuthenticationDecisionListenerRef listener)

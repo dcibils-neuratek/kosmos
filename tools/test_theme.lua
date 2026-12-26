@@ -503,7 +503,7 @@ do
   theme.style = nil
   theme.apply(theme.read(themes.starlight, "dark"))
   check(theme.metrics.corner == 10 and theme.metrics.shadow == theme.SHADOW
-        and theme.flat == false and theme.title_bars == true,
+        and theme.flat == true and theme.title_bars == true,
         ("Starlight with no desktop: corner %s, shadow %s, flat %s, title bars %s"):format(
           tostring(theme.metrics.corner), tostring(theme.metrics.shadow),
           tostring(theme.flat), tostring(theme.title_bars)))
@@ -558,7 +558,7 @@ do
   end
 
   local d, _, told = desktops.parse("shell = deskbar\nshadow = 99\nflat = maybe\n", "Bad")
-  check(d and #told == 2 and d.shadow == theme.SHADOW and d.flat == false,
+  check(d and #told == 2 and d.shadow == theme.SHADOW and d.flat == true,
         "a desktop's bad shadow and flat were told as: " .. table.concat(told or {}, "; "))
   local d2 = desktops.parse("shell = deskbar\n", "Bare")
   for k, v in pairs(theme.STYLE_NONE) do

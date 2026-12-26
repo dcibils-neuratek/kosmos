@@ -3268,15 +3268,28 @@ do
   local kept_fn, back_fn, ends, mode
   local BAR_W, BAR_H = 400, 44
 
+  -- Its two buttons, from the right.
+  local function keep_buttons()
+    local bw, bh = ui.button_size("Go back")
+    local kw = ui.button_size("Keep it")
+    local y = (BAR_H - bh) // 2
+
+    return { { text = "Keep it", go = true, x = BAR_W - 8 - bw - 8 - kw, y = y, w = kw, h = bh },
+             { text = "Go back", go = false, x = BAR_W - 8 - bw, y = y, w = bw, h = bh } }
+  end
+
   function keep_bar.start(m, _, on_keep, on_back)
     mode, kept_fn, back_fn = m, on_keep, on_back
     ends = sys.ticks() + KEEP_SECONDS * HZ
     keep_bar.x, keep_bar.y = (W - BAR_W) // 2, H - BAR_H - 18
     keep_bar.w, keep_bar.h = BAR_W, BAR_H
     keep_bar.hidden = false
+
+    local keep, back = table.unpack(keep_buttons())
+
     print(("preferences: keep bar at %d,%d; keep at %d,%d; go back at %d,%d"):format(
-          keep_bar.x, keep_bar.y, keep_bar.x + BAR_W - 170, keep_bar.y + BAR_H // 2,
-          keep_bar.x + BAR_W - 60, keep_bar.y + BAR_H // 2))
+          keep_bar.x, keep_bar.y, keep_bar.x + keep.x + keep.w // 2, keep_bar.y + BAR_H // 2,
+          keep_bar.x + back.x + back.w // 2, keep_bar.y + BAR_H // 2))
   end
 
   local function finish(keep)
@@ -3308,19 +3321,15 @@ do
     g:frame_round(0, 0, self.w, self.h, theme.accent, theme.radius.card)
     g:text(14, (self.h - gfx.height()) // 2, words, theme.text, theme.raised, "ui")
 
-    g:fill_round(self.w - 170, 8, 92, self.h - 16, theme.accent, 7)
-    g:text(self.w - 170 + (92 - gfx.measure("Keep it", "label")) // 2,
-           (self.h - gfx.height("label")) // 2, "Keep it", 0xffffffff, nil, "label")
-    g:frame_round(self.w - 70, 8, 60, self.h - 16, theme.line_soft, 7)
-    g:text(self.w - 70 + (60 - gfx.measure("Go back", "label")) // 2,
-           (self.h - gfx.height("label")) // 2, "Go back", theme.text, nil, "label")
+    for _, b in ipairs(keep_buttons()) do g:button(b.x, b.y, b.text, { go = b.go }) end
   end
 
   local function button_at(x, y)
-    if y < 8 or y > BAR_H - 8 then return nil end
-    if x >= BAR_W - 170 and x < BAR_W - 78 then return "keep", function() finish(true) end end
-    if x >= BAR_W - 70 and x < BAR_W - 10 then return "back", function() finish(false) end end
-    return nil
+    for _, b in ipairs(keep_buttons()) do
+      if x >= b.x and x < b.x + b.w and y >= b.y and y < b.y + b.h then
+        return b.text, function() finish(b.go) end
+      end
+    end
   end
 
   function keep_bar:mouse(action, x, y)

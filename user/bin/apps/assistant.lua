@@ -1547,20 +1547,13 @@ function page:draw(g)
 
       for i = #r.buttons, 1, -1 do
         local b = r.buttons[i]
-        local bw = gfx.measure(b.text) + 28
+        local bw = ui.button_size(b.text)
         local by = y + (h - BH) // 2
         local held = self.click_key == b.key
 
         bx = bx - bw
 
-        if b.go then
-          g:fill_round(bx, by, bw, BH, held and theme.lift(theme.accent, -24) or theme.accent, 7)
-          g:text(bx + 14, by + (BH - gfx.height()) // 2, b.text, theme.text_on, nil)
-        else
-          if held then g:sunken(bx, by, bw, BH, theme.raised) else g:raised(bx, by, bw, BH, theme.raised) end
-          g:text(bx + 14 + (held and 1 or 0), by + (BH - gfx.height()) // 2 + (held and 1 or 0), b.text,
-                 theme.text, theme.raised)
-        end
+        g:button(bx, by, b.text, { go = b.go, pressed = held })
 
         page_targets[#page_targets + 1] = { x = bx, y = by, w = bw, h = BH, key = b.key, act = b.act,
                                             text = b.text, row = r.title }

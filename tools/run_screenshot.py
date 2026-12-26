@@ -1654,13 +1654,7 @@ def find_colour_anywhere(width, height, px, want):
 
 def find_colour_in(width, px, box, want):
     """Where the first pixel of this colour is inside `box` (x, y, w, h),
-    scanning rows top to bottom and every pixel.
-
-    **For the gallery's list, which is not the only accent on the screen any
-    more**: its verb is a button filled with the accent, and so is a switch
-    that is on - so a scan of the whole screen for the selection found the
-    button first, and an arrow that moved the list moved nothing it could
-    see."""
+    scanning rows top to bottom and every pixel."""
     x0, y0, w, h = box
 
     for y in range(y0, y0 + h):
@@ -1673,8 +1667,18 @@ def find_colour_in(width, px, box, want):
     return None
 
 
-# The list selection in the gallery, 0x1f6feb, which is the accent colour.
-SELECTED = (0x1f, 0x6f, 0xeb)
+# The chosen row's fill in the gallery's list, `line_soft`. The list's own
+# frame is a line of the same colour.
+SELECTED = (0x21, 0x26, 0x2d)
+
+
+def chosen_row(width, px, box):
+    """Where the chosen row starts in the list at `box`, inside its frame
+    and past its rounded corners, or None."""
+    x, y, w, h = box
+
+    return find_colour_in(width, px, (x + 12, y + 2, w - 24, h - 4), SELECTED)
+
 
 # A window's frame down its sides and along its bottom, `BORDER` in
 # `wm.lua`: 4 since 24 September - Diego asked for "some extra chrome to the
@@ -2359,7 +2363,7 @@ def check_widgets(guest):
 
     width, height, px = parse_ppm(guest.screendump())
     box = (60 + lx, 90 + ly, lw, lh)
-    before = find_colour_in(width, px, box, SELECTED)
+    before = chosen_row(width, px, box)
 
     if before is None:
         raise Failure(
@@ -2388,8 +2392,9 @@ def check_widgets(guest):
         at = (y * width + x) * 3
         return (px[at], px[at + 1], px[at + 2])
 
-    for y in range(list_y, list_y + lh - 1):
-        for x in range(list_x + lw - 18, list_x + lw):
+    # Inside the list's frame, which is a line of the raised face's colour.
+    for y in range(list_y + 4, list_y + lh - 5):
+        for x in range(list_x + lw - 18, list_x + lw - 4):
             p = colour(x, y)
 
             if p == TAB:
@@ -2447,7 +2452,7 @@ def check_widgets(guest):
     time.sleep(0.6)
 
     width, height, px = parse_ppm(guest.screendump())
-    bar_before = find_colour_in(width, px, box, SELECTED)
+    bar_before = chosen_row(width, px, box)
 
     #
     # One arrow at a time, and *waited for* rather than slept after.
@@ -2484,7 +2489,7 @@ def check_widgets(guest):
 
         while time.monotonic() < deadline:
             width, height, px = parse_ppm(guest.screendump())
-            after = find_colour_in(width, px, box, SELECTED)
+            after = chosen_row(width, px, box)
 
             if after is not None and after[1] - bar_before[1] >= step * LAYOUT_ROW:
                 break
@@ -5825,7 +5830,7 @@ def check_wheel(guest):
 
     try:
         width, height, px = parse_ppm(guest.screendump())
-        before = find_colour_in(width, px, box, SELECTED)
+        before = chosen_row(width, px, box)
 
         if before is None:
             raise Failure("the gallery's list has no selection bar to scroll "
@@ -5843,7 +5848,7 @@ def check_wheel(guest):
 
             while time.monotonic() < deadline:
                 _, _, px_ = parse_ppm(guest.screendump())
-                bar = find_colour_in(width, px_, box, SELECTED)
+                bar = chosen_row(width, px_, box)
 
                 if (bar is None) == gone and (gone or bar == before):
                     return bar
@@ -6110,7 +6115,10 @@ def check_scale(guest):
 
                     run += 1
                 elif top is not None:
-                    break
+                    if run > 4:
+                        break
+
+                    top = run = None            # the list's frame
 
             return top, run
 
@@ -11151,14 +11159,14 @@ def check_clicks(guest):
     # 2. A list row, checked by where the selection bar lands.
     _, _, px = parse_ppm(guest.screendump())
     box = (wx + lx, wy + ly, lw, lh)
-    bar_before = find_colour_in(width, px, box, SELECTED)
+    bar_before = chosen_row(width, px, box)
 
     click(wx + lx + 60, wy + ly + 2 + 2 * LAYOUT_ROW + LAYOUT_ROW // 2)
 
     settle(guest,
            lambda w, h, px: (lambda at: at if at is not None
                              and at[1] > bar_before[1] else None)(
-                                 find_colour_in(w, px, box, SELECTED)),
+                                 chosen_row(w, px, box)),
            f"clicking the third row of the list did not move the selection "
            f"from {bar_before}.")
 

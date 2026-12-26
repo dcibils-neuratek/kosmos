@@ -557,12 +557,9 @@ local function bar(g, x, y, w, share, ink)
 end
 
 local function button(g, x, y, text, act, primary)
-  local w = gfx.measure(text) + 24
+  local w, h = g:button(x, y, text, { go = primary })
 
-  g:fill_round(x, y, w, 28, primary and theme.accent or theme.raised, 7)
-  g:frame_round(x, y, w, 28, theme.line, 7)
-  g:text(x + 12, y + (28 - gfx.height()) // 2, text, primary and 0xffffffff or theme.text, nil, "ui")
-  buttons[#buttons + 1] = { x = x, y = y, w = w, h = 28, text = text, act = act }
+  buttons[#buttons + 1] = { x = x, y = y, w = w, h = h, text = text, act = act }
   return x + w + 8
 end
 
@@ -839,12 +836,9 @@ function detail:draw(g)
   end
 
   local function act(text, fn, primary, bx, by)
-    local w = gfx.measure(text) + 24
+    local w, h = g:button(bx, by, text, { go = primary })
 
-    g:fill_round(bx, by, w, 28, primary and theme.accent or theme.raised, 7)
-    g:frame_round(bx, by, w, 28, theme.line, 7)
-    g:text(bx + 12, by + (28 - gfx.height()) // 2, text, primary and 0xffffffff or theme.text, nil, "ui")
-    detail_buttons[#detail_buttons + 1] = { x = bx, y = by, w = w, h = 28, text = text, act = fn }
+    detail_buttons[#detail_buttons + 1] = { x = bx, y = by, w = w, h = h, text = text, act = fn }
     return w
   end
 

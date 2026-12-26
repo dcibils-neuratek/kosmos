@@ -38,6 +38,7 @@ enum webkit_happened {
     WEBKIT_ICON_KEPT = 1 << 12,    /* its icon was written */
     WEBKIT_PRINTED   = 1 << 13,    /* `webkit_print` finished, or failed */
     WEBKIT_PRINT_ASKED = 1 << 14,  /* the page asked to be printed */
+    WEBKIT_COOKIES   = 1 << 15,    /* `webkit_ask_cookies` was answered */
 };
 
 /*
@@ -106,11 +107,27 @@ struct webkit_security {
     char subject[256];             /* to whom */
     char issuer[256];              /* by whom */
     char names[512];               /* the names and addresses it is good for */
+    char connection[32];           /* "TLSv1.3, HTTP/2"; empty from the cache */
     double valid_from, valid_until;/* seconds since 1970 */
 };
 
 /* How view `id`'s page came; 0 when there is no such view. */
 int webkit_security(int id, struct webkit_security *out);
+
+/* Certificate `index` of the page's chain, the server's own first; 0 past
+ * the last. */
+struct webkit_certificate {
+    char subject[256];
+    char issuer[256];
+    char fingerprint[65];          /* SHA-256, in hexadecimal */
+    double valid_from, valid_until;
+};
+int webkit_certificate(int id, unsigned index, struct webkit_certificate *out);
+
+/* The cookies kept for the page's address: asked for, and then how many, or
+ * -1 until the answer has come. */
+void webkit_ask_cookies(int id);
+int webkit_cookies(int id);
 
 /*
  * **Open anyway** (Diego, 16 November 2026: "Yes, open anyway"): view

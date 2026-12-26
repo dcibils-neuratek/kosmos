@@ -320,7 +320,7 @@ end
 local WN = {
   icon = 34, big = 52, small = 22,     -- an application's icon, in a row, on a card, in a day
   row_min = 52, row_pad = 9, row_in = 14,
-  button_h = 28, chev = 16,
+  button_h = 31, chev = 16,
   day_h = 40, cmp_h = 30, cmp_most = 6,
   more_w = 520,                        -- the longer words, at most this wide
 }
@@ -459,7 +459,7 @@ lay_out_whatsnew = function(self)
   local function add(it) items[#items + 1] = it; return it end
 
   -- A row's text room: the icon, the Open button and the chevron off it.
-  local open_w = gfx.measure("Open", "ui") + 28
+  local open_w = ui.button_size("Open")
   local text_x = WN.row_in + WN.icon + 14
   local text_room = w - text_x - 14 - open_w - 14 - WN.chev - WN.row_in
 
@@ -522,7 +522,7 @@ lay_out_whatsnew = function(self)
       y = y + uh + 6
 
       for _, r in ipairs(new.fresh) do
-        local go_w = gfx.measure("Open", "ui") + 28
+        local go_w = ui.button_size("Open")
         local room = w - 18 - WN.big - 16 - 16 - go_w - 18
         local lines = ui.wrapped(plain(r.entries[1].headline), room, "ui")
         local h = math.max(WN.big + 32, 32 + hh + 2 + #lines * (uh + 2))
@@ -667,22 +667,6 @@ local function chevron(g, x, y, down)
   end
 end
 
-local function button(g, x, y, text, go)
-  local bw, bh = gfx.measure(text, "ui") + 28, WN.button_h
-  local uh = gfx.height("ui")
-
-  if go then
-    g:fill_round(x, y, bw, bh, theme.accent, theme.radius.control)
-    g:text(x + 14, y + (bh - uh) // 2, text, theme.text_on, theme.accent, "ui")
-  else
-    g:fill_round(x, y, bw, bh, theme.raised, theme.radius.control)
-    g:frame_round(x, y, bw, bh, theme.line, theme.radius.control)
-    g:text(x + 14, y + (bh - uh) // 2, text, theme.text, theme.raised, "ui")
-  end
-
-  return bw, bh
-end
-
 local function draw_whatsnew(self, g)
   local w = self.w - 2 * PAD_X
   local oy = -self.top
@@ -743,10 +727,10 @@ local function draw_whatsnew(self, g)
       end
 
       if it.app and it.app.program then
-        local bw = gfx.measure("Open", "ui") + 28
+        local bw = ui.button_size("Open")
         local bx, by = x + w - 18 - bw, y + (it.h - WN.button_h) // 2
 
-        button(g, bx, by, "Open", true)
+        g:button(bx, by, "Open", { go = true })
         hit(bx, by, bw, WN.button_h, function() open_app(it.app, r.about) end)
       end
     elseif it.kind == "wrow" then
@@ -799,13 +783,13 @@ local function draw_whatsnew(self, g)
 
       chevron(g, x + w - WN.row_in - 10, cy, it.open)
 
-      local bw = gfx.measure("Open", "ui") + 28
+      local bw = ui.button_size("Open")
       local bx = x + w - WN.row_in - WN.chev - 14 - bw
       local by = it.open and (y + WN.row_pad + 2 + (WN.icon - WN.button_h) // 2)
                  or (y + (it.h - WN.button_h) // 2)
 
       if it.can_open then
-        button(g, bx, by, "Open", false)
+        g:button(bx, by, "Open")
         hit(bx, by, bw, WN.button_h, function() open_app(it.app, r.about) end)
       end
 

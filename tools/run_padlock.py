@@ -13,7 +13,9 @@ field says of each read from the log, where the window says it:
 2. A certificate the test's authority signed, which is in
    `/Home/Settings/JetSki/Certificates/` where a person adds one: the green
    padlock alone, the certificate's name and issuer as the network process
-   saw them, and the padlock pressed opens the connection's panel.
+   saw them, and the padlock pressed opens the connection's panel, with the
+   versions of TLS and HTTP and the two cookies the page set. Its button
+   shows the whole certificate, with the fingerprint this Mac works out.
 3. The same authority's certificate out of its dates: refused, "its
    certificate has expired".
 4. Plain HTTP, typed on the refused page: Not encrypted, and its padlock
@@ -39,6 +41,7 @@ asked for, FAIL.
 Usage: run_padlock.py [kernel image] [apps folder]
 """
 
+import hashlib
 import http.server
 import os
 import re
@@ -93,6 +96,9 @@ class Page(http.server.BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
+        if self.server.cookies:
+            self.send_header("Set-Cookie", "first=1; Max-Age=3600; Path=/")
+            self.send_header("Set-Cookie", "second=2; Max-Age=3600; Path=/")
         self.end_headers()
         self.wfile.write(body)
 
@@ -102,6 +108,7 @@ class Page(http.server.BaseHTTPRequestHandler):
 
 class Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
+    cookies = False                         # whether its pages set two
     allow_reuse_address = True
 
     def handle_error(self, request, address):
@@ -168,6 +175,7 @@ def main():
     servers = {name: serve(cert) for name, cert in
                (("untrusted", "untrusted"), ("good", "good"), ("expired", "expired"),
                 ("plain", None))}
+    servers["good"][0].cookies = True
     at = {name: ("%s://10.0.2.2:%d/" % ("http" if name == "plain" else "https", port))
           for name, (_, port) in servers.items()}
 
@@ -276,11 +284,31 @@ def main():
             time.sleep(1)
             pressed = len(guest.seen)
             click(int(padlock.group(1)), int(padlock.group(2)))
-            if not said(guest, pressed, r"jetski: the padlock pressed: Connection is secure, 10\.0\.2\.2(?::\d+)?", 10):
+            if not said(guest, pressed, r"jetski: the padlock pressed: The connection to 10\.0\.2\.2(?::\d+)? is secure", 10):
                 failed.append("the padlock was pressed and its panel did not say the connection is secure: %s"
                               % last_words(guest, pressed))
+            rows = said(guest, pressed, r"jetski: the padlock's rows: ([^\r\n]*site: \d+)", 10)
+            print("its panel: %s" % (rows.group(1) if rows else last_words(guest, pressed)))
+            if not rows or "Connection: TLS 1.3, HTTP/1.0; Cookies kept from this site: 2" not in rows.group(1):
+                failed.append("the panel did not say TLS 1.3, HTTP/1.0 and two cookies")
             time.sleep(1)
             shot("secure")
+
+            # The whole certificate: its fingerprint as this Mac works it out.
+            button = said(guest, pressed, r"the padlock's button Show the whole certificate[^\r\n]* at (\d+),(\d+)", 5)
+            if button:
+                click(int(button.group(1)), int(button.group(2)))
+            shown = said(guest, pressed, r"jetski: certificate 1 of \d+: ([^\r\n]*), by ([^\r\n]*), ([0-9a-f]{64})", 10)
+            with open(os.path.join(PKI, "good.pem")) as f:
+                der = ssl.PEM_cert_to_DER_cert(re.search(r"-----BEGIN CERT.*?END CERTIFICATE-----\n", f.read(), re.S).group(0))
+            if not shown or shown.group(3) != hashlib.sha256(der).hexdigest():
+                failed.append("the whole certificate did not show its fingerprint: %s" % last_words(guest, pressed))
+            time.sleep(1)
+            shot("certificate")
+            closing = len(guest.seen)
+            guest.sendkey("esc")
+            if not said(guest, closing, r"jetski: the certificate closed", 10):
+                failed.append("Escape did not close the certificate")
 
         # 3. Expired.
         since = visit(at["expired"])

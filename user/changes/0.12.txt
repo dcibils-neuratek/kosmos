@@ -1,3 +1,9 @@
+0.12.440  26 December 2026
+JetSki: more behind the padlock
+    What the connection is, how many cookies the site has kept, the whole certificate with its fingerprint, and a way to Settings.
+Buttons: one shape everywhere
+    Buttons inside the lists of Packages, Bluetooth, Sandboxes, Welcome and Xavier were smaller or edged their own way. They are the same button now.
+
 0.12.439  26 December 2026
 Firewall: a window of its own
     Whether this computer is protected, Home or Public for the network it is on, who may reach each service, and who was stopped. It opens from Preferences, Network and Servers, and from the notice about a new network.

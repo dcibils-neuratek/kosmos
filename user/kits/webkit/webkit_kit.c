@@ -558,6 +558,7 @@ static int v_state(lua_State *L)
     flag(L, 2, "icon_kept", st.happened & WEBKIT_ICON_KEPT);
     flag(L, 2, "printed", st.happened & WEBKIT_PRINTED);
     flag(L, 2, "print_asked", st.happened & WEBKIT_PRINT_ASKED);
+    flag(L, 2, "cookies_counted", st.happened & WEBKIT_COOKIES);
     flag(L, 2, "loading", st.loading);
     flag(L, 2, "can_back", st.can_back);
     flag(L, 2, "can_forward", st.can_forward);
@@ -595,7 +596,7 @@ static int v_state(lua_State *L)
  * "secure", "plain", "mixed", "anyway", "file" or "none" - and, when the
  * network process handed it on, the certificate: `subject`, `issuer`,
  * `names`, `valid_from` and `valid_until` in seconds since 1970, `error`,
- * and `chain`, how many the server sent. */
+ * `connection`, what it came over, and `chain`, how many the server sent. */
 static int v_security(lua_State *L)
 {
     static const char *const words[] = { "none", "secure", "plain", "mixed", "anyway", "file" };
@@ -622,11 +623,61 @@ static int v_security(lua_State *L)
         lua_setfield(L, -2, "issuer");
         lua_pushstring(L, sec.names);
         lua_setfield(L, -2, "names");
+        sec.connection[sizeof sec.connection - 1] = '\0';
+        lua_pushstring(L, sec.connection);
+        lua_setfield(L, -2, "connection");
         lua_pushinteger(L, (lua_Integer)sec.valid_from);
         lua_setfield(L, -2, "valid_from");
         lua_pushinteger(L, (lua_Integer)sec.valid_until);
         lua_setfield(L, -2, "valid_until");
     }
+    return 1;
+}
+
+/* `v:certificate(n)`: the chain's nth, the server's own the first -
+ * `subject`, `issuer`, `sha256`, `valid_from`, `valid_until` - or nil. */
+static int v_certificate(lua_State *L)
+{
+    struct webkit_certificate c;
+    lua_Integer n = luaL_checkinteger(L, 2);
+
+    if (n < 1 || !webkit_certificate(id_of(L), (unsigned)(n - 1), &c)) {
+        lua_pushnil(L);
+        return 1;
+    }
+
+    lua_createtable(L, 0, 5);
+    lua_pushstring(L, c.subject);
+    lua_setfield(L, -2, "subject");
+    lua_pushstring(L, c.issuer);
+    lua_setfield(L, -2, "issuer");
+    lua_pushstring(L, c.fingerprint);
+    lua_setfield(L, -2, "sha256");
+    lua_pushinteger(L, (lua_Integer)c.valid_from);
+    lua_setfield(L, -2, "valid_from");
+    lua_pushinteger(L, (lua_Integer)c.valid_until);
+    lua_setfield(L, -2, "valid_until");
+    return 1;
+}
+
+/* `v:ask_cookies()` asks how many cookies its site has here, and
+ * `v:cookies()` is the answer, nil until it has come. */
+static int v_ask_cookies(lua_State *L)
+{
+    webkit_ask_cookies(id_of(L));
+    return 0;
+}
+
+static int v_cookies(lua_State *L)
+{
+    int n = webkit_cookies(id_of(L));
+
+    if (n < 0) {
+        lua_pushnil(L);
+    } else {
+        lua_pushinteger(L, n);
+    }
+
     return 1;
 }
 
@@ -1098,7 +1149,8 @@ void kosmos_webkit_kit(lua_State *L)
         { "paint_inspector", v_paint_inspector },           { "target", v_target },
         { "damage", v_damage },
         { "shown", v_shown },
-        { "security", v_security }, { "anyway", v_anyway }, { "kept", v_kept },
+        { "security", v_security }, { "certificate", v_certificate },
+        { "ask_cookies", v_ask_cookies }, { "cookies", v_cookies }, { "anyway", v_anyway }, { "kept", v_kept },
         { "under", v_under }, { "find", v_find }, { "found", v_found },
         { "save", v_save }, { "saved", v_saved }, { "source", v_source },
         { "print", v_print }, { "printed", v_printed },

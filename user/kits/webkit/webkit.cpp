@@ -198,6 +198,7 @@ struct View {
     char held[2048] { };            // a load waiting for the rule lists
     unsigned blocked = 0;           // what the rule lists kept out of this page
     unsigned cookiesBlocked = 0;
+    int cookiesKept = -1;           // -1 until the network process has said
     // **A certificate refused, or taken anyway** (`docs/padlock.html`):
     // the server, `host:port`, whose certificate this view takes as it
     // is, after Open anyway; and while a page is asked for, the server
@@ -2801,6 +2802,7 @@ extern "C" int webkit_security(int id, struct webkit_security* out)
     memcpy(out->subject, seen.subject, sizeof out->subject);
     memcpy(out->issuer, seen.issuer, sizeof out->issuer);
     memcpy(out->names, seen.names, sizeof out->names);
+    memcpy(out->connection, seen.connection, sizeof out->connection);
     out->valid_from = seen.validFrom;
     out->valid_until = seen.validUntil;
 
@@ -2820,6 +2822,42 @@ extern "C" int webkit_security(int id, struct webkit_security* out)
     } else
         out->came = WEBKIT_CAME_NONE;
     return 1;
+}
+
+extern "C" int webkit_certificate(int id, unsigned index, struct webkit_certificate* out)
+{
+    memset(out, 0, sizeof *out);
+    auto* view = views.find(id);
+    WKCertificateKosmos seen;
+    if (!view || !WKPageGetCertificateKosmos(view->page, index, &seen))
+        return 0;
+    memcpy(out->subject, seen.subject, sizeof out->subject);
+    memcpy(out->issuer, seen.issuer, sizeof out->issuer);
+    memcpy(out->fingerprint, seen.fingerprint, sizeof out->fingerprint);
+    out->valid_from = seen.validFrom;
+    out->valid_until = seen.validUntil;
+    return 1;
+}
+
+extern "C" void webkit_ask_cookies(int id)
+{
+    auto* view = views.find(id);
+    if (!view)
+        return;
+    view->cookiesKept = -1;
+    // The view may be gone when the answer comes, so it is found again.
+    WKPageCountCookiesKosmos(view->page, reinterpret_cast<void*>(static_cast<intptr_t>(id)), [](void* context, unsigned count) {
+        if (auto* asked = views.find(static_cast<int>(reinterpret_cast<intptr_t>(context)))) {
+            asked->cookiesKept = static_cast<int>(count);
+            told(asked, WEBKIT_COOKIES);
+        }
+    });
+}
+
+extern "C" int webkit_cookies(int id)
+{
+    auto* view = views.find(id);
+    return view ? view->cookiesKept : -1;
 }
 
 extern "C" unsigned webkit_kept(int id, struct webkit_kept* out, unsigned room)

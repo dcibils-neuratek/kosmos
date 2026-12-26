@@ -53230,3 +53230,34 @@ the machine's first second, while the firewall lets nobody in because its
 rules have not been read; it waits for the network to be named now.
 `x86-motion`, `x86-webcore` and `x86-llmmon` failed on the busy Mac and
 passed alone.
+
+## 18.1340 The padlock's rows, and one button (26 December 2026)
+
+`x86-padlock` presses the padlock of a page that sets two cookies and reads
+its panel: TLS 1.3, HTTP/1.0 (this Mac's test server speaks 1.0) and 2
+cookies. It opens the whole certificate, whose SHA-256 has to be the one this
+Mac works out from the same file, and closes it with Escape.
+
+WebKit's patch 0050 keeps the versions of TLS and HTTP with a response's
+certificate, and answers which cookies an address has. The curl port returned
+an empty list for that, so the first run counted 0.
+
+**Found on the way.** The certificate's sheet left the keys with the page, so
+Escape never reached it and JetSki answered no key after. A sheet over a page
+takes them from WebKit while it is open.
+
+**The buttons.** Diego saw two shapes side by side on the refused page. A
+window manager with no desktop still drew the old raised edge, and the suites
+that start none showed it in their pictures; it is flat now, as Astra is. Five
+applications also drew buttons of their own inside their lists, 26 or 28
+points tall. They use `g:button`, which is the kit's. `test_typescale.lua`
+fails when an application draws one by hand. Notifications' cards keep their
+own small buttons, which are the banners' (`notifications.html`), and Groove
+and Flight keep their panels'.
+
+**What the gate found.** 257 of 261 suites passed. The four that failed were
+the tests': three display suites looked for the old look's solid blue row and
+now look for the grey one the flat list draws, and the assistant's suite took
+the network's own line for part of an answer. All four pass since. Two of
+Music's sound suites failed while the machine was busy and passed when the
+gate ran them again.

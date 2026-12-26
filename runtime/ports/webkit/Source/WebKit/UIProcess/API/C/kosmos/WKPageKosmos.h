@@ -84,9 +84,22 @@ struct WKSecurityKosmos {
     char subject[256];
     char issuer[256];
     char names[512];
+    char connection[32];            /* "TLSv1.3, HTTP/2"; empty from the cache */
+    double validFrom, validUntil;
+};
+
+/* One certificate of the page's chain, the server's own first. */
+struct WKCertificateKosmos {
+    char subject[256];
+    char issuer[256];
+    char fingerprint[65];           /* SHA-256, in hexadecimal */
     double validFrom, validUntil;
 };
 WK_EXPORT void WKPageGetSecurityKosmos(WKPageRef, struct WKSecurityKosmos*);
+/* Certificate `index` of the chain; false past the last. */
+WK_EXPORT bool WKPageGetCertificateKosmos(WKPageRef, unsigned index, struct WKCertificateKosmos*);
+/* How many cookies are kept for the page's address, told to `answered`. */
+WK_EXPORT void WKPageCountCookiesKosmos(WKPageRef, void* context, void (*answered)(void* context, unsigned count));
 
 /*
  * **A challenge left to WebKit**, as no client at all would: the C API

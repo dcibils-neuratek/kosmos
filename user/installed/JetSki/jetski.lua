@@ -224,6 +224,9 @@ function web.paint_inspector(...) shown:paint_inspector(...) end
 function web.inspect(on) shown:inspect(on) end
 function web.inspecting() return shown:inspecting() end
 function web.security() return shown:security() end
+function web.certificate(n) return shown:certificate(n) end
+function web.ask_cookies() return shown:ask_cookies() end
+function web.cookies() return shown:cookies() end
 function web.anyway() return shown:anyway() end
 function web.kept(n) return shown:kept(n) end
 function web.under() return shown:under() end
@@ -1076,89 +1079,15 @@ do
   end
 end
 
--- **Pressed: the connection and the certificate**, under the padlock. What
--- the certificate says is what WebKit's network process saw.
-local lockpanel = ui.view{ w = 480, h = 10, hidden = true }
+-- **Pressed: the connection and the certificate**, under the padlock
+-- (`padlock.lua`). What the certificate says is what WebKit's network
+-- process saw.
 local lock = ui.view{ w = 1, h = 1 }  -- the padlock's place over the field
 
-local function when(epoch)
-  if not epoch or epoch <= 0 then return "not said" end
-  local t = clock.at(epoch, 0)
-  return ("%d %s %d"):format(t.day, clock.FULL_MONTHS[t.month], t.year)
-end
-
--- The panel's heading, its line under it, and its rows.
-local function lock_words()
-  local kind = how_came()
-  local host = host_of(page.address or "")
-  local c = page.came or {}
-  local head, under
-  if kind == "secure" then
-    head, under = "Connection is secure", host
-  elseif c.came == "anyway" then
-    head = ("The connection to %s is not secure"):format(host)
-    under = "Opened anyway: its certificate did not check out, so this may not be " .. host
-  elseif c.came == "mixed" then
-    head = ("The connection to %s is not secure"):format(host)
-    under = "Something on this page came over plain HTTP, and could have been changed on the way"
-  elseif kind == "plain" then
-    head = ("The connection to %s is not encrypted"):format(host)
-    under = "Anyone on the way can read what is sent, and change it"
-  elseif kind == "drive" then
-    head, under = "File on this computer", ""
-  elseif kind == "refused" then
-    head, under = ("JetSki did not open %s"):format(host_of(refusal.address)), refusal.why
-  else
-    head, under = "JetSki page", ""
-  end
-  local rows = {}
-  if c.chain and c.chain > 0 then
-    rows[#rows + 1] = { "Certificate for", c.names ~= "" and c.names or c.subject }
-    rows[#rows + 1] = { "Issued by", c.issuer ~= "" and c.issuer or "not said" }
-    rows[#rows + 1] = { "Valid until", when(c.valid_until) }
-  end
-  return head, under, rows
-end
-
-local PANEL_LH = 22
-
-function lockpanel:draw(g)
-  local head, under, rows = lock_words()
-  local kind = how_came()
-  local ink = came_ink(kind)
-  g:fill_round(0, 0, self.w, self.h, theme.line, theme.radius.window)
-  g:fill_round(1, 1, self.w - 2, self.h - 2, theme.window, theme.radius.window - 1)
-  if kind then g:line_icon(14, 16, kind, ink) end
-  g:text(38, 14, ui.fitted(head, self.w - 52, "ui"), theme.text, nil, "ui")
-  g:text(38, 36, ui.fitted(under, self.w - 52), theme.text_dim)
-  local y = 64
-  if #rows > 0 then
-    g:fill(1, y - 6, self.w - 2, 1, theme.line_soft)
-    for _, r in ipairs(rows) do
-      g:text(14, y + 2, r[1], theme.text_dim)
-      g:text(140, y + 2, ui.fitted(r[2], self.w - 154), theme.text)
-      y = y + PANEL_LH
-    end
-  end
-end
-
-function lockpanel:mouse() return true end
-
-function lock_close()
-  if lockpanel.hidden then return false end
-  lockpanel.hidden = true
-  return true
-end
-
-local function lock_open()
-  local _, _, rows = lock_words()
-  lockpanel.h = 64 + #rows * PANEL_LH + (#rows > 0 and 10 or 0)
-  lockpanel.x = field.x
-  lockpanel.y = HEAD + 2
-  lockpanel.hidden = false
-  local head, under = lock_words()
-  print(("jetski: the padlock pressed: %s, %s"):format(head, under))
-end
+J.how_came, J.came_ink, J.refusal = how_came, came_ink, function() return refusal end
+J.page, J.HEAD, J.host_of = page, HEAD, host_of
+J.LOCK = part("padlock")
+lock_close = J.LOCK.close
 
 function lock:draw() end
 header:add(lock)
@@ -1166,7 +1095,7 @@ function lock:mouse(action)
   if action ~= "press" then return true end
   if shield_close then shield_close() end
   if DL then DL.close() end
-  if not lock_close() then lock_open() end
+  if not lock_close() then J.LOCK.open() end
   return true
 end
 
@@ -2003,8 +1932,8 @@ local inset = { gen = nil, view = nil }        -- gen nil: no inset shown
 
 local function page_clear()
   return SET.view.hidden and J.HP.view.hidden and J.HL.view.hidden and not STOP.now() and not refusal
-         and lockpanel.hidden and shieldpanel.hidden and DL.panel.hidden and J.S.view.hidden
-         and not J.PRINT.sheet
+         and J.LOCK.panel.hidden and shieldpanel.hidden and DL.panel.hidden and J.S.view.hidden
+         and not J.PRINT.sheet and not J.LOCK.sheet
 end
 
 local function inset_off()
@@ -2105,7 +2034,7 @@ local function frame(page_only)
     web.paint_inspector(s, PAGE_W + 1, VIEW_Y, SPLIT_W - 1, VIEW_H)
   end
 
-  if not lockpanel.hidden then ui.paint_view(lockpanel, s, lockpanel.x, lockpanel.y) end
+  if not J.LOCK.panel.hidden then ui.paint_view(J.LOCK.panel, s, J.LOCK.panel.x, J.LOCK.panel.y) end
   if not shieldpanel.hidden then
     shieldpanel.h = shield_height()
     ui.paint_view(shieldpanel, s, shieldpanel.x, shieldpanel.y)
@@ -2119,6 +2048,7 @@ local function frame(page_only)
   s:text(10, H - STAT + (STAT - gfx.height()) // 2, status_drawn, theme.text_dim)
   if J.HL.sheet then ui.paint_view(J.HL.sheet, s, 0, 0) end
   if J.PRINT.sheet then ui.paint_view(J.PRINT.sheet, s, 0, 0) end
+  if J.LOCK.sheet then ui.paint_view(J.LOCK.sheet, s, 0, 0) end
 
   local slot = win.region and win.region.draw_into
   for other in pairs(owed) do
@@ -2331,6 +2261,7 @@ win.on_frame = function()
     changed = true
   end
   if not shieldpanel.hidden and st.picture then changed = true end
+  if st.cookies_counted then frame() end
   if st.hover then
     local was = page.under.link
     page.under = web.under()
@@ -2418,8 +2349,8 @@ win.on_frame = function()
   if changed then return true end
   if st.picture then
     if SET.view.hidden and J.HP.view.hidden and J.HL.view.hidden and not STOP.now() and not refusal and not inspecting
-       and lockpanel.hidden and shieldpanel.hidden and DL.panel.hidden and J.S.view.hidden
-       and not J.PRINT.sheet and status_text() == status_drawn then
+       and J.LOCK.panel.hidden and shieldpanel.hidden and DL.panel.hidden and J.S.view.hidden
+       and not J.PRINT.sheet and not J.LOCK.sheet and status_text() == status_drawn then
       page_frame()
     else
       return true
@@ -2446,6 +2377,7 @@ more.on_click = function() MENU.open() end
 
 win.on_key = function(_, c)
   if J.PRINT.key(c) then return true end
+  if J.LOCK.key(c) then return true end
   if J.HL.key(c) then return true end
 
   -- Control-P: Print.
@@ -2556,7 +2488,7 @@ function J.tab_behind(address)
   tabs_changed()
 end
 
-win:add(lockpanel)                   -- over everything, while it is open
+win:add(J.LOCK.panel)                   -- over everything, while it is open
 win:add(shieldpanel)
 win:add(DL.panel)
 win:add(J.S.view)                    -- the suggestions, over the page

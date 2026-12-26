@@ -91,8 +91,8 @@ not in Release 1; *parked* is parked by a decision.
 ### JetSki (`webkit.html`, `padlock.html`, `adblock.html`, `jetskihistory.html`)
 
 - ~~History's own list~~ (0.12.432); ~~Print~~ (0.12.436); ~~Page Source~~ (0.12.433); ~~site icons on the start page~~ (0.12.434).
-- The padlock's Connection and Cookies rows, Show the whole
-  certificate..., Settings....
+- ~~The padlock's Connection and Cookies rows, Show the whole
+  certificate..., Settings....~~ (0.12.440)
 - The blocker's Manage cookies, Update now, Your own filters, When JetSki
   closes, a switch per list (B5); lists brought up to date (B6).
 

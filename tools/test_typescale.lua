@@ -135,9 +135,18 @@ for _, path in ipairs(arg) do
     local rcount, rat = 0, {}
     pending, depth = nil, 0
     local i = 0
+    local button_at = -100
 
     for line in f:lines() do
       i = i + 1
+
+      -- A button is drawn by the kit, inside a row too (`g:button`), so
+      -- every one has the size and the edge of `docs/hig.md` 8.
+      if path:match("^user/bin/apps/") then
+        if line:match("function [%w_.]*button[%w_]*%(g,") then button_at = i end
+        check(not (line:match("fill_round%(") and i - button_at < 8),
+              ("%s:%d draws a button of its own; use g:button"):format(path, i))
+      end
 
       if radius_literal(line) then
         rcount = rcount + 1

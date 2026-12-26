@@ -210,20 +210,6 @@ local adapter = ui.view{
 
 --------------------------------------------------------------- the rows
 
--- A button drawn in a row: its box, for a press to find.
-local function row_button(g, x, y, text, primary, busy)
-  local w = gfx.measure(text) + 24
-  local h = 26
-  local fill = busy and "sunken" or primary and "accent" or "raised"
-
-  g:fill_round(x - w, y, w, h, fill, 6)
-  if not primary or busy then g:frame_round(x - w, y, w, h, "line_soft", 6) end
-  g:text(x - w + 12, y + (h - gfx.height()) // 2, text,
-         (primary and not busy) and "text_on" or busy and "text_dim" or "text")
-
-  return x - w, w
-end
-
 local function device_row(g, y, w, d, right)
   g:line_icon(14, y + (ROW - 23) // 2, KIND_ICON[d.kind] or "network", "text", 23)
   g:text(52, y + 7, name_of(d), "text", nil, "label")
@@ -328,8 +314,11 @@ local near_view = ui.view{
 
         if addable(d) then
           local busy = adding == d.address
-          local bx, bw = row_button(g, self.w - 12, y + (ROW - 26) // 2,
-                                    busy and "Adding" or "Add", true, busy)
+          local words = busy and "Adding" or "Add"
+          local bw, bh = ui.button_size(words)
+          local bx = self.w - 12 - bw
+
+          g:button(bx, y + (ROW - bh) // 2, words, { go = true, disabled = busy })
 
           near_hits[#near_hits + 1] = { x = bx, w = bw, y = y, d = d }
         end

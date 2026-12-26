@@ -1,0 +1,127 @@
+Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+
+What the padlock says of a page (docs/padlock.html): the version of TLS and
+of HTTP it came over, kept with the certificate and sent with it to the
+window, and the cookies kept for an address, which the curl port did not
+answer. The versions are not written to the cache, since a page read from
+there came over nothing.
+
+diff -ruN a/Source/WebCore/platform/network/curl/CertificateInfo.h b/Source/WebCore/platform/network/curl/CertificateInfo.h
+--- a/Source/WebCore/platform/network/curl/CertificateInfo.h	2026-12-26 12:10:52.603069650 -0300
++++ b/Source/WebCore/platform/network/curl/CertificateInfo.h	2026-12-26 12:11:06.463106362 -0300
+@@ -42,7 +42,9 @@
+     using CertificateChain = Vector<Certificate>;
+ 
+     CertificateInfo() = default;
+-    WEBCORE_EXPORT CertificateInfo(int verificationError, CertificateChain&&);
++    // `connection` is the version of TLS and of HTTP it was sent over, as
++    // "TLSv1.3, HTTP/2". Empty when the response came from the cache.
++    WEBCORE_EXPORT CertificateInfo(int verificationError, CertificateChain&&, String&& connection = { });
+ 
+     WEBCORE_EXPORT CertificateInfo isolatedCopy() const;
+ 
+@@ -50,6 +52,9 @@
+     WEBCORE_EXPORT String verificationErrorDescription() const;
+     const Vector<Certificate>& certificateChain() const LIFETIME_BOUND { return m_certificateChain; }
+ 
++    const String& connection() const LIFETIME_BOUND { return m_connection; }
++    void setConnection(String&& connection) { m_connection = WTF::move(connection); }
++
+     bool containsNonRootSHA1SignedCertificate() const { notImplemented(); return false; }
+ 
+     std::optional<CertificateSummary> summary() const;
+@@ -63,6 +68,7 @@
+ private:
+     int m_verificationError { 0 };
+     CertificateChain m_certificateChain;
++    String m_connection;
+ };
+ 
+ } // namespace WebCore
+diff -ruN a/Source/WebCore/platform/network/curl/CertificateInfoCurl.cpp b/Source/WebCore/platform/network/curl/CertificateInfoCurl.cpp
+--- a/Source/WebCore/platform/network/curl/CertificateInfoCurl.cpp	2026-12-26 12:10:52.627936718 -0300
++++ b/Source/WebCore/platform/network/curl/CertificateInfoCurl.cpp	2026-12-26 12:11:06.463500235 -0300
+@@ -34,15 +34,16 @@
+ 
+ namespace WebCore {
+ 
+-CertificateInfo::CertificateInfo(int verificationError, CertificateChain&& certificateChain)
++CertificateInfo::CertificateInfo(int verificationError, CertificateChain&& certificateChain, String&& connection)
+     : m_verificationError(verificationError)
+     , m_certificateChain(WTF::move(certificateChain))
++    , m_connection(WTF::move(connection))
+ {
+ }
+ 
+ CertificateInfo CertificateInfo::isolatedCopy() const
+ {
+-    return { m_verificationError, crossThreadCopy(m_certificateChain) };
++    return { m_verificationError, crossThreadCopy(m_certificateChain), m_connection.isolatedCopy() };
+ }
+ 
+ String CertificateInfo::verificationErrorDescription() const
+diff -ruN a/Source/WebCore/platform/network/curl/CurlContext.cpp b/Source/WebCore/platform/network/curl/CurlContext.cpp
+--- a/Source/WebCore/platform/network/curl/CurlContext.cpp	2026-12-26 12:11:17.791793352 -0300
++++ b/Source/WebCore/platform/network/curl/CurlContext.cpp	2026-12-26 12:11:17.817026835 -0300
+@@ -925,6 +925,18 @@
+     networkLoadMetrics.additionalNetworkLoadMetricsForWebInspector = WTF::move(additionalMetrics);
+ }
+ 
++// What a page came over, as "TLSv1.3, HTTP/2".
++static String connectionOf(CURL* handle, std::optional<SSL*> ssl)
++{
++    long version = CURL_HTTP_VERSION_NONE;
++    curl_easy_getinfo(handle, CURLINFO_HTTP_VERSION, &version);
++    if (!ssl || version == CURL_HTTP_VERSION_NONE)
++        return { };
++
++    return makeString(OpenSSL::tlsVersion(*ssl), ", HTTP/"_s,
++        version == CURL_HTTP_VERSION_2_0 ? "2"_s : version == CURL_HTTP_VERSION_1_0 ? "1.0"_s : "1.1"_s);
++}
++
+ std::optional<CertificateInfo> CurlHandle::certificateInfo() const
+ {
+     if (m_certificateInfo)
+@@ -933,6 +945,7 @@
+     if (m_sslVerifier) {
+         if (auto certificateInfo = m_sslVerifier->createCertificateInfo(getSSLVerifyResult())) {
+             m_certificateInfo = WTF::move(certificateInfo);
++            m_certificateInfo->setConnection(connectionOf(m_handle, sslConnection()));
+             return *m_certificateInfo;
+         }
+     }
+@@ -941,6 +954,7 @@
+     if (auto ssl = sslConnection()) {
+         if (auto certificateInfo = OpenSSL::createCertificateInfo(getSSLVerifyResult(), *ssl)) {
+             m_certificateInfo = WTF::move(certificateInfo);
++            m_certificateInfo->setConnection(connectionOf(m_handle, sslConnection()));
+             return *m_certificateInfo;
+         }
+     }
+diff -ruN a/Source/WebCore/platform/network/curl/NetworkStorageSessionCurl.cpp b/Source/WebCore/platform/network/curl/NetworkStorageSessionCurl.cpp
+--- a/Source/WebCore/platform/network/curl/NetworkStorageSessionCurl.cpp	2026-12-26 12:52:35.360316683 -0300
++++ b/Source/WebCore/platform/network/curl/NetworkStorageSessionCurl.cpp	2026-12-26 12:54:24.145507293 -0300
+@@ -222,10 +222,9 @@
+     hostnames = cookieDatabase().allDomains();
+ }
+ 
+-Vector<Cookie> NetworkStorageSession::getCookies(const URL&)
++Vector<Cookie> NetworkStorageSession::getCookies(const URL& url)
+ {
+-    // FIXME: Implement for WebKit to use.
+-    return { };
++    return cookieDatabase().searchCookies(url, url, std::nullopt, std::nullopt, std::nullopt).value_or(Vector<Cookie> { });
+ }
+ 
+ void NetworkStorageSession::hasCookies(const RegistrableDomain&, CompletionHandler<void(bool)>&& completionHandler) const
+diff -ruN a/Source/WebKit/Shared/WebCoreArgumentCodersNetwork.serialization.in b/Source/WebKit/Shared/WebCoreArgumentCodersNetwork.serialization.in
+--- a/Source/WebKit/Shared/WebCoreArgumentCodersNetwork.serialization.in	2026-12-26 12:10:52.579365911 -0300
++++ b/Source/WebKit/Shared/WebCoreArgumentCodersNetwork.serialization.in	2026-12-26 12:11:06.464663730 -0300
+@@ -120,6 +120,7 @@
+ #if USE(CURL)
+     int verificationError()
+     Vector<Vector<uint8_t>> certificateChain()
++    String connection()
+ #endif
+ #if USE(SOUP)
+     GRefPtr<GTlsCertificate> certificate()

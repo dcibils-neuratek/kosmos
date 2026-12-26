@@ -767,7 +767,7 @@ for _, k in ipairs(theme.STYLE) do STYLED[k] = true end
 -- What each is where nothing says it: a desktop file that leaves one out,
 -- and a window manager started with no desktop - the harness's, which
 -- names its programs. Every desktop that ships says all of them.
-theme.STYLE_NONE = { flat = false, title_bars = true, shadow = theme.SHADOW }
+theme.STYLE_NONE = { flat = true, title_bars = true, shadow = theme.SHADOW }
 
 -- One of them as a desktop gives it: the yes or no as true or false, the
 -- shadow as points.

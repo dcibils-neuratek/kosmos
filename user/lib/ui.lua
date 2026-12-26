@@ -1967,6 +1967,32 @@ local function chevron(g, cx, cy)
   g:fill(cx - 1, cy + 2, 3, 1, theme.text_dim)
 end
 
+-- How wide and how tall a button with these words is.
+function ui.button_size(text) return gfx.measure(tostring(text)) + 26, BUTTON end
+
+--
+-- A button drawn inside a view that draws its own rows. It looks as
+-- `ui.button` does, and `o` takes its `go`, `stop`, `disabled` and
+-- `pressed`. The view answers the presses. Returns its width and height.
+--
+local row_button
+
+function gc:button(x, y, text, o)
+  o = o or {}
+  row_button = row_button or ui.button{}
+
+  local b = row_button
+
+  b.text, b.go, b.stop, b.disabled, b.pressed = text, o.go, o.stop, o.disabled, o.pressed
+  b.w, b.h = ui.button_size(text)
+
+  local saved = self:push(x, y, b.w, b.h)
+
+  b:draw(self)
+  self:pop(saved)
+  return b.w, b.h
+end
+
 function ui.button(spec)
   local v = ui.view(spec)
   v.control = v.control or "button"     -- published by name (`window:controls`)
