@@ -1349,6 +1349,7 @@ end
 -- writes every file (`photosave.lua`).
 --
 local SAVE_COPY = [[ return use("/Kosmos/Libraries/photosave.lua").copy(...) ]]
+local EXPORT = [[ return use("/Kosmos/Libraries/photosave.lua").export(...) ]]
 local REPLACE = [[ return use("/Kosmos/Libraries/photosave.lua").replace(...) ]]
 
 local asking = nil               -- the sheet that asks before changes are lost
@@ -1555,6 +1556,44 @@ local function replace_original()
   end)
 end
 
+-- The Export sheet: over the edit when there is one, which stays open, or
+-- over the picture as it is.
+local function export()
+  if asking or saving or marking or not editable() then return end
+
+  local from = edit and edit.from or current
+  local facts = pictures.facts(from) or {}
+  local cropframe = use("/Kosmos/Libraries/cropframe.lua")
+  local cut = (edit and edit.change.frame or cropframe.new(iw, ih)):cut()
+  local look = edit and use("/Kosmos/Libraries/develop.lua").line(edit.change.recipe) or ""
+  local jpeg = from:lower():match("%.jpe?g$")
+  local stem = base(current):match("^(.+)%.[^.]+$") or base(current)
+  local sheet
+
+  local function ask(to, finish, done)
+    win:ask(EXPORT, { from = from, to = to, frame = cut, look = look, finish = finish }, done, "export a picture")
+  end
+
+  sheet = use("/Kosmos/Libraries/exportsheet.lua").open{
+    win = win, name = stem, folder = dir_of(current), w = cut.w, h = cut.h,
+    place = not (jpeg and not facts.lat),
+    kept = use("/Kosmos/Libraries/prefs.lua").open("photo", use("/Kosmos/Libraries/exportsheet.lua").DEFAULTS),
+    count = function(finish, done) ask(nil, finish, done) end,
+    closed = function()
+      asking = nil
+      win:focus_on(edit and edit.part.view or view)
+      win.dirty = true
+    end,
+    export = function(to, finish)
+      notice("Exporting " .. base(to) .. "\u{2026}")
+      ask(to, finish, function(made, why)
+        if made then notice(("Exported %s, %s"):format(base(to), files.size(made.bytes)))
+        else notice("Couldn't export it: " .. tostring(why)) end
+      end)
+    end }
+  asking = sheet.view
+end
+
 local function edit_items()
   local busy = saving or nil
   local same = busy or (not edit.change:changed()) or nil
@@ -1566,6 +1605,7 @@ local function edit_items()
       disabled = same, on_choose = save_edit },
     { text = "Save As Copy\u{2026}", line = "saveas", hint = "Shift Ctrl S", disabled = whole, on_choose = save_as },
     { text = "Replace Original", line = "swap", disabled = whole, on_choose = replace_original },
+    { text = "Export\u{2026}", line = "export", hint = "Shift Ctrl E", disabled = busy, on_choose = export },
     { text = "Undo", line = "undo", hint = "Ctrl Z", disabled = busy or #edit.change.undos == 0 or nil,
       on_choose = function() edit.change:undo() end },
     { text = "Redo", line = "redo", hint = "Shift Ctrl Z", disabled = busy or #edit.change.redos == 0 or nil,
@@ -1636,6 +1676,8 @@ local dots = ui.dots(function()
   for _, it in ipairs({
     { heading = true, text = "File" },
     { text = "Open With", line = "openwith", submenu = with, disabled = (#with == 0) or nil },
+    { text = "Export\u{2026}", line = "export", hint = "Shift Ctrl E", disabled = (not editable()) or nil,
+      on_choose = export },
     { text = "Mark Up", line = "markpen", disabled = (not markable()) or nil, on_choose = mark_up },
     { text = "Set as Wallpaper", line = "wallpaper", disabled = (not file) or nil,
       on_choose = set_wallpaper },
@@ -1716,6 +1758,8 @@ function win:on_key(c)
     if k == keys.ESCAPE then asking.on_cancel() end
     return true
   end
+
+  if (k == 101 or k == 69) and mods == keys.CTRL | keys.SHIFT then export() return true end
 
   if edit then
     if k == keys.ESCAPE then leave_edit() return true end

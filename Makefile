@@ -2761,7 +2761,7 @@ SKCMS_DIR := runtime/upstream/skcms
 PICTURE_KIT_SRCS := user/kits/picture/picture.c user/kits/picture/encode.c \
                     user/kits/picture/turn.c user/kits/picture/bmp.c \
                     user/kits/picture/crop.c user/kits/picture/cropfile.c
-PICTURE_KIT_GFX := user/kits/gfx/develop.c user/kits/gfx/effects.c
+PICTURE_KIT_GFX := user/kits/gfx/develop.c user/kits/gfx/effects.c user/kits/gfx/resample.c
 PICTURE_KIT_HDRS := user/kits/picture/picture.h user/kits/picture/picture_internal.h \
                     user/kits/picture/crop.h
 PICTURE_HOST_LIBS := $(W5_HOST)/lib/libtiff.a $(W5_HOST)/lib/libpng.a $(W5_HOST)/lib/libjpeg.a \
@@ -7637,6 +7637,7 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	$(HOSTDIR)/lua tools/test_params.lua
 	$(HOSTDIR)/lua tools/test_develop.lua
 	$(HOSTDIR)/lua tools/test_photoedit.lua
+	$(HOSTDIR)/lua tools/test_exportsheet.lua
 	@if $(HOSTDIR)/lua tools/test_develop.lua trusting >/dev/null; then \
 	  echo "FAIL: test_develop.lua's control passed: the checks do not bite"; exit 1; fi
 	@if $(HOSTDIR)/lua tools/test_undo.lua no-coalesce >/dev/null; then \

@@ -52590,3 +52590,41 @@ samples in 28.3 s, a second apart as asked; it had taken off the 4 s spent
 printing, which no longer make a tick late, and now allows for either.
 `x86-motion`'s key arrived after a window's 151 ms opening, on a loaded Mac; it
 passes alone. The three pass after that.
+
+## 18.1316 A photograph exported (26 December 2026)
+
+`tools/test_picture.c` makes four pictures two fifths their size, of 8 and 16
+bits, with alpha and without, and holds every pixel to the filter's kernel
+summed directly in doubles: one level at most, counted by how much of the pixel
+can be seen. One pixel along must be more than four levels out. A photograph
+with every fact is written as JPEG, PNG and WebP, with all its facts, without
+the place and with none, in both byte orders, and **ImageIO reads all eighteen
+back**: the camera and the place are there when they should be, and the
+latitude's 24 bytes are nowhere in a file that leaves the place out.
+`tools/test_exif.c` drops the place from every fixture cut at each byte, and
+with each byte changed four ways, in room with marks at both ends.
+`tools/test_exportsheet.lua` holds the sizes and names.
+
+**`x86-photoexport`** exports a PNG at 50% and holds its pixels to the average
+of the four they came from (0.25 of a level at most); exports from Adjust while
+the edit stays open; refuses a name that is taken; and exports a photograph as
+a WebP that names its camera, and says where only when Location is ticked. Each
+file is of the size the sheet said before it was written. Controls: `--whole`
+leaves the size alone, and `--place` ticks Location from the start; both fail.
+
+**A PNG of 16 bits a channel would not open in Photo Viewer**, which the suite
+found when it tried to export one. The desktop's PNG reader takes them now, to
+the nearest of eight bits, held by three fixtures of its own.
+
+**The histogram's teeth.** 18.1315's weights evened a gap at every third value
+and left half of one at every second, which is what an exposure of +1 makes.
+The weights are 1, 2, 2, 2, 1 now, which even both second and fourth values.
+
+Not covered: the folder chosen with the panel, a full disk, a large
+photograph's time on the M700, and Info, which reads the facts of a JPEG only
+and says nothing of an exported PNG's or WebP's.
+
+**The gate**: 217 of 219. `host` failed on WireGuard's helper, which lost its
+port to another program between choosing it and using it, and passed when run
+again. `x86-photocrop` failed on a fault older than this change (18.1317), and
+passed twice alone.

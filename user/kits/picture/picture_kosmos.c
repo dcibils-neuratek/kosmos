@@ -20,9 +20,13 @@
  *                                    lossless, alpha }
  *   picture.kinds()                  { read = {...}, write = {...} }
  *   picture.turn(path, spare, orientation)      a PNG turned, nothing lost
- *   picture.crop(path, to, frame[, kind[, how]])   a frame of it as another
- *                                    file; frame: { orientation, angle, x, y,
- *                                    w, h }; how: `develop.lua`'s numbers
+ *   picture.crop(path, to, frame[, finish[, how]])   a frame of it as another
+ *                                    file, and the file's bytes; `to` nil
+ *                                    only counts them. frame: { orientation,
+ *                                    angle, x, y, w, h }; finish: { kind,
+ *                                    quality, w, h, facts = "all" |
+ *                                    "no place" | "none" }; how:
+ *                                    `develop.lua`'s numbers
  *   picture.look(to, from, frame, scale, outside)   that frame's picture
  *                                    drawn over a surface, for a window
  *   picture.develop(to, from, how, scale)   a surface developed into another
@@ -548,6 +552,29 @@ static struct gfx_develop develop_field(lua_State *L, int index)
     return d;
 }
 
+/* The file a table asks for; false for a kind this kit does not write. */
+static bool finish_field(lua_State *L, int index, struct picture_finish *out)
+{
+    static const char *const facts[] = { "all", "no place", "none", NULL };
+
+    luaL_checktype(L, index, LUA_TTABLE);
+
+    lua_Integer w = integer_field(L, index, "w", 0), h = integer_field(L, index, "h", 0);
+    lua_Integer quality = integer_field(L, index, "quality", 0);
+
+    out->w = w > 0 && w <= PICTURE_MAX_SIDE ? (unsigned)w : 0;
+    out->h = h > 0 && h <= PICTURE_MAX_SIDE ? (unsigned)h : 0;
+    out->quality = quality > 0 && quality <= 100 ? (int)quality : 0;
+
+    lua_getfield(L, index, "facts");
+    out->facts = luaL_checkoption(L, -1, "all", facts);
+    lua_getfield(L, index, "kind");
+    out->kind = lua_isnil(L, -1) ? PICTURE_UNKNOWN : kind_from(luaL_checkstring(L, -1));
+    bool known = lua_isnil(L, -1) || out->kind != PICTURE_UNKNOWN;
+    lua_pop(L, 2);
+    return known;
+}
+
 /*
  * `picture.crop(path, to, frame, kind, how)`: the frame, with its `w` and
  * `h`, cut out of the picture at `path`, developed when there is a `how`, and
@@ -557,11 +584,10 @@ static struct gfx_develop develop_field(lua_State *L, int index)
 static int l_crop(lua_State *L)
 {
     const char *path = luaL_checkstring(L, 1);
-    const char *to = luaL_checkstring(L, 2);
+    const char *to = luaL_optstring(L, 2, NULL);
     struct picture_frame f = frame_field(L, 3);
     lua_Integer w = integer_field(L, 3, "w", 0), h = integer_field(L, 3, "h", 0);
-    const char *as = luaL_optstring(L, 4, NULL);
-    int kind = as ? kind_from(as) : PICTURE_UNKNOWN;
+    struct picture_finish finish = { 0 };
     bool developed = !lua_isnoneornil(L, 5);
     struct gfx_develop d;
     const char *why = NULL;
@@ -570,7 +596,7 @@ static int l_crop(lua_State *L)
         d = develop_field(L, 5);
     }
 
-    if (as && kind == PICTURE_UNKNOWN) {
+    if (!lua_isnoneornil(L, 4) && !finish_field(L, 4, &finish)) {
         return fail(L, "this kit writes png, jpeg and webp");
     }
 
@@ -584,11 +610,11 @@ static int l_crop(lua_State *L)
     }
 
     int r = picture_crop(bytes, n, &f, w > 0 && w <= INT32_MAX ? (unsigned)w : 0,
-                         h > 0 && h <= INT32_MAX ? (unsigned)h : 0, developed ? &d : NULL, kind, &io, &why);
+                         h > 0 && h <= INT32_MAX ? (unsigned)h : 0, developed ? &d : NULL, &finish, &io, &why);
 
     free(bytes);
 
-    if (r == PICTURE_OK && !whole_file(to, &o)) {
+    if (r == PICTURE_OK && to && !whole_file(to, &o)) {
         why = "there is no room to write it";
         r = PICTURE_REFUSED;
     }
@@ -599,7 +625,7 @@ static int l_crop(lua_State *L)
         return fail(L, why);
     }
 
-    lua_pushboolean(L, 1);
+    lua_pushinteger(L, (lua_Integer)o.n);
     return 1;
 }
 
@@ -675,11 +701,12 @@ static int l_bins(lua_State *L)
 
 /*
  * Evens a channel's bins out over five, so the gaps a slider leaves between
- * its values are not drawn as teeth. The two ends stay as they are.
+ * its values are not drawn as teeth: these weights give every second and
+ * every fourth value the same share. The two ends stay as they are.
  */
 static void smooth(uint32_t *bins)
 {
-    static const uint32_t by[5] = { 1, 2, 3, 2, 1 };
+    static const uint32_t by[5] = { 1, 2, 2, 2, 1 };
     uint32_t was[256];
 
     memcpy(was, bins, sizeof was);

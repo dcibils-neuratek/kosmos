@@ -679,7 +679,27 @@ now*) and name their subjects in `tools/suite_subjects.py`.
   viewer says so. A lossless turn of a copy turns its recipe too. Save
   writes beside the copy first and then into it, so its attributes stay.
   *Replace Original* also puts the edited copy it began from in the Trash,
-  and keeps the original's other attributes. Left of V7: Export….
+  and keeps the original's other attributes.
+  **Export…, 26 December (0.12.417)**: Shift Ctrl E, over an edit, which
+  stays open, or over the picture as it is. `exportsheet.lua` is the sheet
+  of `photoedit.html`, for Paint and Cut as well: name, folder, format,
+  size, quality, and *Camera and date* and *Location*, which starts off
+  every time. The size under *File* is the file's own: it is made on the
+  window's worker and not written. `picture.crop` takes the size, the
+  quality and the facts, and makes a picture smaller with the Lanczos
+  filter, never larger. Leaving the place out clears the GPS facts'
+  bytes and the maker note, which some cameras write a place into; when
+  the result cannot be read again, no facts go at all. A WebP carries the
+  camera's facts too, in copies as in exports. What differs from the
+  drawing:
+  - the long side is a field that is always there, in place of a field
+    behind *Custom*;
+  - there is no choice of colour, since the kit writes sRGB;
+  - a notice says when it is exporting and when it is done, since the
+    encoders do not say how far they are, and there is no *More sizes…*
+    (Tier 2);
+  - an edited copy, while it is only being looked at, is exported from its
+    own pixels.
   - Suite: Save Copy writes "(edited)" beside the fixture; read back
     inside Kosmos, its pixels are within JPEG's tolerance of the host
     reference (above 40 dB); its attributes hold the recipe and the
@@ -695,7 +715,9 @@ now*) and name their subjects in `tools/suite_subjects.py`.
     document.
 
 **The permanent tests**: `tools/test_photos.lua`, `tools/test_exif.c`,
-`tools/test_develop.lua`, `x86-photos` and `x86-photos-adjust`. The
+`tools/test_develop.lua`, `tools/test_photoedit.lua`,
+`tools/test_exportsheet.lua`, `x86-photos`, `x86-photocrop`,
+`x86-photoadjust` and `x86-photoexport`. The
 whole gate runs when `exif.c` lands, since the Graphics Kit is shared.
 
 ---

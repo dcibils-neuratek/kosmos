@@ -24,7 +24,7 @@ enum {
     TAG_EXPOSURE = 0x829a, TAG_FNUMBER = 0x829d, TAG_ISO = 0x8827,
     TAG_TAKEN = 0x9003, TAG_FLASH = 0x9209, TAG_FOCAL = 0x920a,
     TAG_COLOUR = 0xa001, TAG_WIDTH = 0xa002, TAG_HEIGHT = 0xa003,
-    TAG_LENS = 0xa434,
+    TAG_LENS = 0xa434, TAG_MAKER_NOTE = 0x927c,
 
     GPS_LAT_REF = 1, GPS_LAT = 2, GPS_LON_REF = 3, GPS_LON = 4,
     GPS_ALT_REF = 5, GPS_ALT = 6
@@ -552,10 +552,40 @@ int gfx_exif_turn(const uint8_t *bytes, size_t n, unsigned orientation,
     return why ? -1 : 0;
 }
 
+/* A WebP's EXIF chunk, past the "Exif" some writers put before the block. */
+static size_t find_riff(const uint8_t *b, size_t n, size_t *len)
+{
+    const struct tiff t = { b, n, 0, 0 };
+    size_t at = 12;
+
+    while (n - at >= 8) {
+        size_t body = u32(&t, at + 4);
+
+        if (body > n - at - 8) return 0;
+
+        if (__builtin_memcmp(b + at, "EXIF", 4) == 0) {
+            size_t skip = body >= 6 && __builtin_memcmp(b + at + 8, "Exif\0", 6) == 0 ? 6 : 0;
+
+            *len = body - skip;
+            return *len ? at + 8 + skip : 0;
+        }
+
+        body += body & 1;
+        if (body > n - at - 8) return 0;
+        at += 8 + body;
+    }
+
+    return 0;
+}
+
 size_t gfx_exif_find(const uint8_t *bytes, size_t n, size_t *len)
 {
     static const uint8_t png[8] = { 0x89, 'P', 'N', 'G', 13, 10, 26, 10 };
     size_t at = 8;
+
+    if (n >= 12 && __builtin_memcmp(bytes, "RIFF", 4) == 0 && __builtin_memcmp(bytes + 8, "WEBP", 4) == 0) {
+        return find_riff(bytes, n, len);
+    }
 
     if (n < 8 || __builtin_memcmp(bytes, png, 8) != 0) {
         return find_app1(bytes, n, len);
@@ -622,4 +652,61 @@ int gfx_exif_for_copy(uint8_t *tiff, size_t n, unsigned w, unsigned h)
     if (x.thumb_bytes) __builtin_memset(tiff + x.thumb_at, 0, x.thumb_bytes);
     put32(tiff + ifd0 + 2 + 12 * (size_t)count, big, 0);
     return 0;
+}
+
+/* The values an IFD's entries point at cleared: all of them, or one tag's. */
+static void wipe_values(uint8_t *tiff, const struct tiff *t, size_t ifd, unsigned tag)
+{
+    if (ifd < 8 || ifd + 2 > t->n) return;
+
+    unsigned count = u16(t, ifd);
+
+    if ((uint64_t)ifd + 2 + 12ull * count > t->n) return;
+
+    for (unsigned i = 0; i < count; i++) {
+        size_t at = ifd + 2 + 12 * (size_t)i;
+        struct entry e = entry_at(t, at);
+
+        if ((tag == 0 || e.tag == tag) && e.ok) {
+            __builtin_memset(tiff + e.value, 0, (size_t)type_size(e.type) * e.count);
+        }
+    }
+}
+
+int gfx_exif_drop_place(uint8_t *tiff, size_t n)
+{
+    struct gfx_exif x;
+
+    if (gfx_exif_read_tiff(tiff, n, 0, &x, NULL) != GFX_EXIF_FOUND) return -1;
+
+    struct tiff t = { tiff, n, 0, tiff[0] == 'M' };
+    size_t ifd0 = u32(&t, 4);
+    unsigned count = u16(&t, ifd0);
+
+    for (unsigned i = 0; i < count; ) {
+        size_t at = ifd0 + 2 + 12 * (size_t)i;
+        struct entry e = entry_at(&t, at);
+        uint32_t v;
+
+        if (e.tag == TAG_EXIF_IFD && number(&t, &e, &v)) wipe_values(tiff, &t, v, TAG_MAKER_NOTE);
+
+        if (e.tag != TAG_GPS_IFD) {
+            i++;
+            continue;
+        }
+
+        if (number(&t, &e, &v)) wipe_values(tiff, &t, v, 0);
+
+        /* The entries after it, and where the next IFD is, move down over it. */
+        size_t after = 12 * (size_t)(count - i - 1) + 4;
+
+        __builtin_memmove(tiff + at, tiff + at + 12, after);
+        __builtin_memset(tiff + at + after, 0, 12);
+        put16(tiff + ifd0, t.big, --count);
+
+        /* Clearing a value can have changed the directory itself. */
+        if (u16(&t, ifd0) != count) return -1;
+    }
+
+    return gfx_exif_read_tiff(tiff, n, 0, &x, NULL) == GFX_EXIF_FOUND && !x.has_place && !x.has_altitude ? 0 : -1;
 }

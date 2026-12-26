@@ -54,6 +54,7 @@
 #include "skcms.h"
 #include "crop.h"
 #include "develop.h"
+#include "resample.h"
 #include "exif.h"
 #include "picture.h"
 
@@ -1033,7 +1034,7 @@ static void odd_png(const char *name, int colour, int depth, const char *chunk)
 }
 
 /* The kind `crop_file` asks for, 0 the file's own, and how it develops. */
-static int crop_as;
+static struct picture_finish crop_as;
 static const struct gfx_develop *crop_develop;
 
 /* `from` cropped to `t` by the kit. */
@@ -1043,7 +1044,7 @@ static int crop_file(const char *from, const char *to, const struct picture_fram
     size_t n;
     uint8_t *b = slurp(path_of(from), &n);
     struct sink_file s = { fopen(path_of(to), "wb"), 0 };
-    int got = picture_crop(b, n, f, w, h, crop_develop, crop_as, &(struct picture_io){ &s, to_file }, why);
+    int got = picture_crop(b, n, f, w, h, crop_develop, &crop_as, &(struct picture_io){ &s, to_file }, why);
 
     fclose(s.f);
     free(b);
@@ -1136,7 +1137,7 @@ static void crop_checks(void)
     CHECK(decode("alpha.png", 8, &a, &fa) == PICTURE_OK, "alpha.png did not decode");
 
     for (int k = 0; k < 3; k++) {
-        crop_as = kinds[k];
+        crop_as.kind = kinds[k];
         CHECK(crop_file("alpha.png", "crop.out", &whole, W, H, &why) == PICTURE_OK
               && decode("crop.out", 8, &b, &fb) == PICTURE_OK, "alpha.png as kind %d: %s", kinds[k], why);
         CHECK(fb.kind == kinds[k] && fb.alpha == (kinds[k] != PICTURE_JPEG), "it is kind %d, alpha %d", fb.kind,
@@ -1161,7 +1162,7 @@ static void crop_checks(void)
         CHECK(off < 6, "alpha.png as kind %d is %.2f steps out on white", kinds[k], off);
         free(b.p);
     }
-    crop_as = 0;
+    crop_as.kind = 0;
     free(a.p);
 }
 
@@ -1228,7 +1229,7 @@ static void crop_facts(const char *from)
     struct sink_file s = { fopen(path_of("crop.jpg"), "wb"), 0 };
     struct picture_frame f = { 1, 0, 0, 0 };
     const char *why = NULL;
-    int got = picture_crop(b, n, &f, 20, 10, NULL, 0, &(struct picture_io){ &s, to_file }, &why);
+    int got = picture_crop(b, n, &f, 20, 10, NULL, &(struct picture_finish){ 0 }, &(struct picture_io){ &s, to_file }, &why);
 
     fclose(s.f);
     CHECK(got == PICTURE_OK, "%s was not cropped: %s", from, why ? why : "?");
@@ -1247,6 +1248,154 @@ static void crop_facts(const char *from)
     }
     free(b);
     free(c);
+}
+
+/* The kit's filter summed directly, over premultiplied colour, for one pixel of `a` made `w` by `h`. */
+static void scaled(const struct rows *a, unsigned depth, unsigned w, unsigned h, unsigned x, unsigned y, double out[4])
+{
+    double sx = (double)a->w / w, sy = (double)a->h / h, u = (x + 0.5) * sx - 0.5, v = (y + 0.5) * sy - 0.5;
+    double kx = sx > 1 ? sx : 1, ky = sy > 1 ? sy : 1, sum = 0, most = depth == 16 ? 65535 : 255;
+
+    for (int c = 0; c < 4; c++) out[c] = 0;
+    for (int j = (int)floor(v - 3 * ky); j <= (int)ceil(v + 3 * ky); j++) {
+        for (int i = (int)floor(u - 3 * kx); i <= (int)ceil(u + 3 * kx); i++) {
+            double weight = gfx_filter_kernel(GFX_FILTER_LANCZOS3, (i - u) / kx)
+                          * gfx_filter_kernel(GFX_FILTER_LANCZOS3, (j - v) / ky);
+            unsigned px = i < 0 ? 0 : i >= (int)a->w ? a->w - 1 : (unsigned)i;
+            unsigned py = j < 0 ? 0 : j >= (int)a->h ? a->h - 1 : (unsigned)j, p[4];
+
+            if (depth == 16) px16(a, px, py, p); else px8(a, px, py, p);
+            for (int c = 0; c < 3; c++) out[c] += weight * p[c] * p[3] / most;
+            out[3] += weight * p[3];
+            sum += weight;
+        }
+    }
+
+    out[3] = fmin(most, fmax(0, out[3] / sum));
+    for (int c = 0; c < 3; c++) {
+        out[c] = out[3] > 0 ? fmin(out[3], fmax(0, out[c] / sum)) * most / out[3] : 0;
+    }
+}
+
+/* A whole picture written smaller, and the sizes and qualities of its files. */
+static void finish_checks(void)
+{
+    static const struct { const char *name; unsigned depth; } from[] = {
+        { "plain.png", 8 }, { "alpha.png", 8 }, { "wide.png", 16 }, { "wide-alpha.png", 16 },
+    };
+    struct picture_frame f = { 1, 0, 0, 0 };
+    const char *why = NULL;
+
+    for (size_t i = 0; i < sizeof from / sizeof from[0]; i++) {
+        struct rows a, b;
+        struct picture_facts fa, fb;
+        unsigned w = W * 2 / 5, h = H * 2 / 5;
+        double worst = 0, beside = 0;
+
+        crop_as = (struct picture_finish){ .w = w, .h = h };
+        int got = crop_file(from[i].name, "small.out", &f, W, H, &why);
+
+        CHECK(got == PICTURE_OK, "%s was not made smaller: %s", from[i].name, why ? why : "?");
+        if (got != PICTURE_OK || decode(from[i].name, from[i].depth, &a, &fa) != PICTURE_OK
+            || decode("small.out", from[i].depth, &b, &fb) != PICTURE_OK) continue;
+        CHECK(b.w == w && b.h == h && fb.alpha == fa.alpha && fb.kind == fa.kind, "%s made %ux%u is %ux%u",
+              from[i].name, w, h, b.w, b.h);
+
+        for (unsigned y = 0; y < h && b.w == w && b.h == h; y++) {
+            for (unsigned x = 0; x < w; x++) {
+                double want[4], next[4], most = from[i].depth == 16 ? 65535 : 255;
+                unsigned is[4];
+
+                scaled(&a, from[i].depth, w, h, x, y, want);
+                scaled(&a, from[i].depth, w, h, x ? x - 1 : 1, y, next);
+                if (from[i].depth == 16) px16(&b, x, y, is); else px8(&b, x, y, is);
+                for (int c = 0; c < 4; c++) {
+                    /* A colour counts for as much as can be seen of it. */
+                    double seen = c == 3 ? 1 : want[3] / most;
+
+                    worst = fmax(worst, fabs(is[c] - want[c]) * seen * 255 / most);
+                    beside = fmax(beside, fabs(is[c] - next[c]) * seen * 255 / most);
+                }
+            }
+        }
+        CHECK(worst <= 1.0, "%s made smaller: %.2f levels out", from[i].name, worst);
+        CHECK(beside > 4, "control: %s one pixel along was only %.2f levels out", from[i].name, beside);
+        free(a.p);
+        free(b.p);
+    }
+
+    for (int k = 0; k < 2; k++) {
+        size_t n[3];
+
+        for (int q = 0; q < 3; q++) {
+            crop_as = (struct picture_finish){ .kind = k ? PICTURE_WEBP : PICTURE_JPEG, .quality = 60 + 17 * q };
+            CHECK(crop_file("plain.png", "small.out", &f, W, H, &why) == PICTURE_OK, "quality %d was not written", q);
+            free(slurp(path_of("small.out"), &n[q]));
+        }
+        CHECK(n[0] < n[1] && n[1] < n[2], "qualities 60, 77 and 94 made %zu, %zu and %zu bytes", n[0], n[1], n[2]);
+    }
+    crop_as = (struct picture_finish){ 0 };
+}
+
+/*
+ * A photograph with every fact written as each kind, with all of them,
+ * without the place and with none, and read back by ImageIO.
+ */
+static void facts_checks(const char *from, int big)
+{
+    static const int kinds[] = { PICTURE_JPEG, PICTURE_PNG, PICTURE_WEBP };
+    size_t n, exif_n, m;
+    uint8_t *b = slurp(from, &n);
+    size_t exif = gfx_exif_find(b, n, &exif_n);
+    struct gfx_exif was;
+
+    gfx_exif_read(b, n, &was, NULL);
+    CHECK(exif && was.has_place, "%s has no place to leave out", from);
+
+    /* The latitude's three rationals, as they lie in the file. */
+    uint8_t lat[24];
+
+    for (int i = 0; i < 6; i++) {
+        uint32_t v = i & 1 ? was.lat[i / 2].den : was.lat[i / 2].num;
+
+        for (int k = 0; k < 4; k++) lat[4 * i + k] = (uint8_t)(v >> 8 * (big ? 3 - k : k));
+    }
+    CHECK(memmem(b, n, lat, sizeof lat) != NULL, "%s: the latitude's bytes were not found", from);
+
+    for (int i = 0; i < 9; i++) {
+        struct picture_frame f = { 1, 0, 0, 0 };
+        struct picture_finish how = { .kind = kinds[i / 3], .facts = i % 3 };
+        struct sink_file s = { fopen(path_of("facts.out"), "wb"), 0 };
+        const char *why = NULL;
+        int got = picture_crop(b, n, &f, 20, 10, NULL, &how, &(struct picture_io){ &s, to_file }, &why);
+
+        fclose(s.f);
+        CHECK(got == PICTURE_OK, "%s as kind %d: %s", from, how.kind, why ? why : "?");
+
+        uint8_t *c = slurp(path_of("facts.out"), &m);
+        CFDataRef data = CFDataCreate(NULL, c, (CFIndex)m);
+        CGImageSourceRef source = CGImageSourceCreateWithData(data, NULL);
+        CFDictionaryRef said = source ? CGImageSourceCopyPropertiesAtIndex(source, 0, NULL) : NULL;
+        CFDictionaryRef tiff = said ? CFDictionaryGetValue(said, kCGImagePropertyTIFFDictionary) : NULL;
+        int camera = tiff && CFDictionaryContainsKey(tiff, kCGImagePropertyTIFFModel);
+        int place = said && CFDictionaryContainsKey(said, kCGImagePropertyGPSDictionary);
+        struct picture_facts back;
+
+        CHECK(said != NULL, "%s as kind %d: ImageIO cannot read it", from, how.kind);
+        CHECK(camera == (how.facts != PICTURE_FACTS_NONE) && place == (how.facts == PICTURE_FACTS_ALL),
+              "%s as kind %d, facts %d: ImageIO found camera %d, place %d", from, how.kind, how.facts, camera, place);
+        CHECK((memmem(c, m, lat, sizeof lat) != NULL) == (how.facts == PICTURE_FACTS_ALL),
+              "%s as kind %d, facts %d: the latitude's bytes", from, how.kind, how.facts);
+        CHECK(picture_probe(c, m, &back, NULL) == PICTURE_OK && back.width == 20 && back.height == 10
+              && (back.camera.model[0] != 0) == (how.facts != PICTURE_FACTS_NONE),
+              "%s as kind %d, facts %d: the kit reads %ux%u, \"%s\"", from, how.kind, how.facts, back.width,
+              back.height, back.camera.model);
+        if (said) CFRelease(said);
+        if (source) CFRelease(source);
+        CFRelease(data);
+        free(c);
+    }
+    free(b);
 }
 
 static void turn_checks(void)
@@ -1556,6 +1705,9 @@ int main(int argc, char **argv)
     develop_checks();
     crop_facts("build/host/exif/full-ii.jpg");
     crop_facts("build/host/exif/full-mm.jpg");
+    finish_checks();
+    facts_checks("build/host/exif/full-ii.jpg", 0);
+    facts_checks("build/host/exif/full-mm.jpg", 1);
 
     /* The WebPs written above, read back by the kit. */
     lossless("out.webp", 8, 0, 0, 0);

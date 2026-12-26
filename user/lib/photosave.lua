@@ -6,6 +6,8 @@
 --   save.copy{ from = original, to = path, frame = cut, w = 5120, h = 3413,
 --              orientation = 6, look = "exposure=0.35" }
 --   save.replace{ from = original, frame = cut, look = "", copy = path or nil }
+--   save.export{ from =, to = path or nil, frame =, look =, finish = { kind = "jpeg",
+--                quality = 88, w = 2560, h = 1707, facts = "no place" } }
 --   save.turned(path, recipe, "left")
 --
 -- `w` and `h` are the original's upright size and `orientation` its EXIF's,
@@ -33,11 +35,11 @@ local function remove(path)
 end
 
 -- The frame of `a.from`, developed, as the file `to`.
-local function write(a, to, kind)
+local function write(a, to, finish)
   local develop = use("/Kosmos/Libraries/develop.lua")
   local recipe = develop.read(a.look)
 
-  return use("/Kosmos/Kits/picture").crop(a.from, to, a.frame, kind,
+  return use("/Kosmos/Kits/picture").crop(a.from, to, a.frame, finish,
                                           not develop.plain(recipe) and develop.struct(recipe) or nil)
 end
 
@@ -46,7 +48,7 @@ local function make(a, to)
 
   if not kind then return nil, "a picture is saved as png, jpg or webp" end
 
-  local ok, why = write(a, to, kind)
+  local ok, why = write(a, to, { kind = kind })
 
   if not ok then remove(to) end
   return ok, why
@@ -100,7 +102,7 @@ function save.copy(a)
     spare, why = beside(a.to)
 
     if spare then
-      ok, why = write(a, spare, kind)
+      ok, why = write(a, spare, { kind = kind })
       if ok then ok, why = put_in_place(spare, a.to) else remove(spare) end
     end
   end
@@ -133,7 +135,7 @@ function save.replace(a)
 
   local ok
 
-  ok, why = write(a, spare, KINDS[to:lower():match("%.(%a+)$")])
+  ok, why = write(a, spare, { kind = KINDS[to:lower():match("%.(%a+)$")] })
 
   if not ok then
     remove(spare)
@@ -168,6 +170,24 @@ function save.replace(a)
   if a.copy and a.copy ~= a.from then files.to_trash(a.copy) end
 
   return to
+end
+
+-- The picture `a.from` as edited, written as `a.finish` says to a new file,
+-- which keeps nothing of the edit. Its { bytes, depth }, or nil and why. With
+-- no `a.to` nothing is written.
+function save.export(a)
+  if a.to and fs.getattr(a.to) then return nil, "there is already a " .. select(2, split(a.to)) end
+
+  local bytes, why = write(a, a.to, a.finish)
+
+  if not bytes then
+    if a.to then remove(a.to) end
+    return nil, why
+  end
+
+  local was = a.finish.kind == "png" and use("/Kosmos/Kits/picture").probe(a.from)
+
+  return { bytes = bytes, depth = was and was.depth > 8 and 16 or 8 }
 end
 
 -- After an edited copy at `path` was turned, its recipe turned with it.

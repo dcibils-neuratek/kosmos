@@ -337,6 +337,53 @@ static void turned_every_way(const char *name, const uint8_t *bytes, size_t n,
 
 /* Every prefix, and every byte of the EXIF changed: never a crash, and
  * every offset handed back inside what was given. */
+/*
+ * A block with its place dropped, in room of just its size with marks at both
+ * ends: nothing outside it is written, and no place is left in it.
+ */
+static int dropped(const uint8_t *tiff, size_t n, uint8_t *room)
+{
+    struct gfx_exif x;
+
+    memset(room, 0x5a, n + 32);
+    memcpy(room + 16, tiff, n);
+
+    int kept = gfx_exif_for_copy(room + 16, n, 10, 10) == 0 && gfx_exif_drop_place(room + 16, n) == 0;
+
+    for (size_t i = 0; i < 16; i++) {
+        if (room[i] != 0x5a || room[16 + n + i] != 0x5a) return 0;
+    }
+
+    return !kept || (gfx_exif_read_tiff(room + 16, n, 0, &x, NULL) == GFX_EXIF_FOUND && !x.has_place && !x.has_altitude);
+}
+
+static void shaken_place(const char *name, const uint8_t *bytes, size_t n)
+{
+    size_t len = 0, at = gfx_exif_find(bytes, n, &len);
+
+    if (at == 0) return;
+    if (len > 4096) len = 4096;
+
+    uint8_t *copy = malloc(len), *room = malloc(len + 32);
+    int good = 1;
+
+    for (size_t cut = 0; cut <= len; cut++) good &= dropped(bytes + at, cut, room);
+    memcpy(copy, bytes + at, len);
+    for (size_t i = 0; i < len; i++) {
+        static const uint8_t with[] = { 0x01, 0x80, 0xa5, 0xff };
+
+        for (size_t k = 0; k < sizeof with; k++) {
+            copy[i] ^= with[k];
+            good &= dropped(copy, len, room);
+            copy[i] ^= with[k];
+        }
+    }
+
+    free(copy);
+    free(room);
+    CHECK(good, "%s: damaged, its place was not dropped cleanly", name);
+}
+
 static void shaken(const char *name, const uint8_t *bytes, size_t n)
 {
     struct gfx_exif x;
@@ -432,6 +479,7 @@ int main(int argc, char **argv)
         }
 
         shaken(name, bytes, n);
+        shaken_place(name, bytes, n);
         free(bytes);
     }
 

@@ -974,8 +974,8 @@ check has a control that must fail.
   - Pixels held to the host reference at level 0; the drag measured at the
     view's level under `-icount` as a regression.
 - **P5 - export and the file language**:
-  - `exportsheet.lua`'s sheet with PNG, JPEG and WebP, sizes, quality and
-    metadata;
+  - ~~`exportsheet.lua`'s sheet with PNG, JPEG and WebP, sizes, quality and
+    metadata~~ (0.12.417, built for Photo Viewer; Paint is to open it);
   - *Edit frame in Paint* from Cut, and a `.paint` placed in Cut and
     updated when saved (needs Cut's V4).
   - Suite: an export read back inside Kosmos, its facts and pixels

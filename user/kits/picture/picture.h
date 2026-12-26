@@ -138,7 +138,7 @@ struct picture_encode_options {
     int quality;
     int lossless;
     int alpha;
-    const uint8_t *exif;            /* a TIFF block for PNG or JPEG to carry, or NULL */
+    const uint8_t *exif;            /* a TIFF block for the file to carry, or NULL */
     size_t exif_n;
 };
 

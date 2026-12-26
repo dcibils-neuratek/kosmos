@@ -3793,6 +3793,8 @@ local L = ui.layout
 -- `on` is a field: set it and the next paint says so. A click on the one
 -- already chosen changes nothing and says nothing.
 --
+-- `disabled` greys its words and makes it answer nothing.
+--
 -- `icons` puts a line icon before each word, as Backlog's kinds have them
 -- (`docs/backlog.html`); `inks` colours the chosen one's icon.
 --
@@ -3842,7 +3844,7 @@ function ui.segments(spec)
   if v.w == 0 then v:fit() end
 
   local function choose(self, i)
-    if i < 1 or i > #self.items or i == self.on then return end
+    if self.disabled or i < 1 or i > #self.items or i == self.on then return end
 
     self.on = i
 
@@ -3860,12 +3862,13 @@ function ui.segments(spec)
 
       if i == self.on then
         g:fill_round(x, 1, w, self.h - 2,
-                     theme.mix(theme.sunken, theme.text_dim, 180), CONTROL_R - 1)
+                     theme.mix(theme.sunken, theme.text_dim, self.disabled and 60 or 180), CONTROL_R - 1)
       end
 
       if i > 1 then g:fill(x, 1, 1, self.h - 2, theme.line_soft) end
 
-      local ink = (i == self.on) and theme.text or theme.text_dim
+      local ink = self.disabled and theme.mix(theme.sunken, theme.text_dim, 550)
+                  or (i == self.on) and theme.text or theme.text_dim
       local icon = iconed(i)
       local tx = x + (w - gfx.measure(tostring(word)) - (icon and ICON + ICON_GAP or 0)) // 2
 

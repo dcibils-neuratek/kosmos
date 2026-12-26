@@ -1,3 +1,9 @@
+0.12.417  26 December 2026
+Photo Viewer: export a picture
+    Export, with Shift Ctrl E, writes a JPEG, PNG or WebP at the size and quality you choose, and shows how large the file will be. Where a photograph was taken is left out unless you tick Location.
+Photo Viewer: PNG pictures with 16 bits a channel
+    They open now.
+
 0.12.416  26 December 2026
 Photo Viewer: adjust a picture
     Press A for sliders over light, colour and detail, eight looks, Auto, and a histogram that follows every change. Save Copy keeps the original, and the copy opens again with its sliders where you left them.

@@ -478,8 +478,8 @@ int gfx_png_decode_into(const uint8_t *data, size_t length,
         goto done;
     }
 
-    if (depth != 8) {
-        why = "only eight bits a channel";
+    if (depth != 8 && (depth != 16 || colour == 3)) {
+        why = "only eight or sixteen bits a channel";
         goto done;
     }
 
@@ -520,8 +520,8 @@ int gfx_png_decode_into(const uint8_t *data, size_t length,
         goto done;
     }
 
-    bpp = channels;                             /* eight bits a channel */
-    stride = (size_t)width * channels;
+    bpp = channels * depth / 8;
+    stride = (size_t)width * bpp;
 
     /*
      * One filter byte a row, which is why this is not width * channels *
@@ -578,8 +578,17 @@ int gfx_png_decode_into(const uint8_t *data, size_t length,
                                      + (size_t)y * pitch);
 
         for (x = 0; x < (unsigned)width; x++) {
-            const unsigned char *p = src + (size_t)x * channels;
+            const unsigned char *p = src + (size_t)x * bpp;
+            unsigned char eight[4];
             uint32_t r, g, b, a;
+
+            /* Sixteen bits a channel, to the nearest of eight. */
+            if (depth == 16) {
+                for (unsigned c = 0; c < channels; c++) {
+                    eight[c] = (unsigned char)(((p[2 * c] << 8 | p[2 * c + 1]) * 255u + 32895u) >> 16);
+                }
+                p = eight;
+            }
 
             if (colour == 3) {
                 unsigned idx = p[0];

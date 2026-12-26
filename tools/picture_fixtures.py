@@ -73,7 +73,7 @@ def write_png(path, width, height, colour, rows, filters, plte=None,
     """`rows` are the unfiltered bytes; `filters(y, line, prev)` names each
     row's filter. `raw_override` replaces the inflated data, for a file
     that must lie about its size."""
-    bpp = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[colour]
+    bpp = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[colour] * max(1, depth // 8)
     stride = width * bpp
     raw = bytearray()
     prev = bytes(stride)
@@ -194,7 +194,7 @@ def main(out):
     lines = []
 
     def png_case(name, width, height, colour, filters, plte=None, trns=None,
-                 split=1, pixel=None):
+                 split=1, pixel=None, depth=8):
         """A PNG of known pixels: `pixel(x, y)` gives the unfiltered bytes
         of a pixel and the word it must decode to."""
         rows, words = [], []
@@ -207,9 +207,22 @@ def main(out):
             rows.append(bytes(line))
         path = os.path.join(out, name + ".png")
         write_png(path, width, height, colour, rows, filters, plte, trns,
-                  split)
+                  split, depth)
         write_argb(os.path.join(out, name + ".argb"), words)
         lines.append("png %s.png %s.argb" % (name, name))
+
+    def deep(channels):
+        """Sixteen bits a channel, and each to the nearest of eight."""
+        def pixel(x, y):
+            v = [rng.choice((0, 65535, 128, 129, rng.randrange(65536))) for _ in range(channels)]
+            e = [(2 * c + 257) // 514 for c in v]
+            r, g, b = e[:3] if channels > 2 else e[:1] * 3
+            return (struct.pack(">%dH" % channels, *v),
+                    (e[3] if channels == 4 else 255) << 24 | r << 16 | g << 8 | b)
+        return pixel
+
+    for channels, colour in ((1, 0), (3, 2), (4, 6)):
+        png_case("deep-%d" % channels, 37, 40, colour, lambda y, line, prev: y % 5, pixel=deep(channels), depth=16)
 
     def noise_rgba(x, y):
         r, g, b, a = (rng.randrange(256) for _ in range(4))
@@ -302,8 +315,8 @@ def main(out):
 
     tiny = [bytes(4 * 3)] * 2
     zero = lambda y, l, p: 0
-    refuse("sixteen.png", "png", -1, "only eight bits a channel",
-           width=3, height=2, colour=6, rows=tiny, filters=zero, depth=16)
+    refuse("four-bits.png", "png", -1, "only eight or sixteen",
+           width=3, height=2, colour=6, rows=tiny, filters=zero, depth=4)
     refuse("interlaced.png", "png", -1, "interlaced",
            width=3, height=2, colour=6, rows=tiny, filters=zero, interlace=1)
     refuse("grey-alpha.png", "png", -1, "grey with alpha",

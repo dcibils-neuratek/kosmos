@@ -644,6 +644,10 @@ suite("x86-photoadjust", "app", ["app:photo", "kit:picture", "lib:adjustview.lua
                                  "files:user/kits/gfx/develop.*", "files:user/kits/gfx/scopes.*",
                                  "files:tools/run_photoadjust.py"],
       "run_photoadjust.py: Photo Viewer - the sliders and Looks on the screen and in the copy, the histogram")
+suite("x86-photoexport", "app", ["app:photo", "kit:picture", "lib:exportsheet.lua", "lib:photosave.lua",
+                                 "files:user/kits/gfx/exif.*", "files:user/kits/gfx/resample.*",
+                                 "files:tools/run_photoexport.py"],
+      "run_photoexport.py: Photo Viewer - the Export sheet: a size, an edit, the camera's facts and the place")
 suite("x86-photos", "app", ["app:photo", "kit:picture", "lib:photos.lua", "lib:library.lua", "lib:pictures.lua",
                             "files:user/kits/gfx/exif.*", "files:tools/run_photos.py"],
       "run_photos.py: Photo Viewer - a folder stepped through, zoom, full screen, the EXIF Info panel")

@@ -904,6 +904,10 @@ SUITES = [
     # `--uneven`.
     Suite("x86-photoadjust", ["python3", "tools/run_photoadjust.py", X86, "build/user-x86_64-test/apps"],
           x86=True),
+    # **Its Export sheet**, in media.elf. Its controls are `--whole` and
+    # `--place`.
+    Suite("x86-photoexport", ["python3", "tools/run_photoexport.py", X86, "build/user-x86_64-test/apps"],
+          x86=True),
     Suite("x86-sketch", ["python3", "tools/run_sketch.py", X86], x86=True),
     # **Kosmos Paint** (`docs/photoedit.md` P3), in media.elf from its disk:
     # a picture and a Multiply layer composed as the host works it out,

@@ -324,13 +324,68 @@ done:
 struct webp_out {
     const struct picture_io *io;
     int failed;
+    uint8_t *held;                  /* the file, when `holding`: it is given EXIF after */
+    size_t n, room;
+    int holding;
 };
+
+static int webp_hold(struct webp_out *o, const uint8_t *data, size_t n)
+{
+    if (n > o->room - o->n) {
+        size_t room = o->room + n + o->room / 2 + 65536;
+        uint8_t *more = realloc(o->held, room);
+
+        if (more == NULL) return -1;
+        o->held = more;
+        o->room = room;
+    }
+
+    memcpy(o->held + o->n, data, n);
+    o->n += n;
+    return 0;
+}
+
+static void le(uint8_t *b, size_t v, int bytes)
+{
+    for (int i = 0; i < bytes; i++) b[i] = (uint8_t)(v >> 8 * i);
+}
+
+/*
+ * The WebP `b` written out with an EXIF chunk after its picture, which needs
+ * the extended header: libwebp has written one, or it is made here.
+ */
+static int webp_with_exif(const uint8_t *b, size_t n, unsigned w, unsigned h, int alpha,
+                          const uint8_t *exif, size_t exif_n, const struct picture_io *io)
+{
+    uint8_t head[30] = "RIFF....WEBPVP8X", chunk[8] = "EXIF";
+    size_t from = 12;
+
+    if (memcmp(b + 12, "VP8X", 4) == 0) {
+        memcpy(head + 12, b + 12, 18);
+        from = 30;
+    } else {
+        le(head + 16, 10, 4);
+        head[20] = alpha ? 0x10 : 0;
+        le(head + 24, w - 1, 3);
+        le(head + 27, h - 1, 3);
+    }
+
+    head[20] |= 0x08;
+    le(head + 4, sizeof head - 8 + (n - from) + sizeof chunk + exif_n + (exif_n & 1), 4);
+    le(chunk + 4, exif_n, 4);
+
+    return io->write(io->user, head, sizeof head) == 0
+        && io->write(io->user, b + from, n - from) == 0
+        && io->write(io->user, chunk, sizeof chunk) == 0
+        && io->write(io->user, exif, exif_n) == 0
+        && ((exif_n & 1) == 0 || io->write(io->user, "", 1) == 0) ? 0 : -1;
+}
 
 static int webp_out_write(const uint8_t *data, size_t n, const WebPPicture *picture)
 {
     struct webp_out *o = picture->custom_ptr;
 
-    if (o->failed || o->io->write(o->io->user, data, n) != 0) {
+    if (o->failed || (o->holding ? webp_hold(o, data, n) : o->io->write(o->io->user, data, n)) != 0) {
         o->failed = 1;
         return 0;
     }
@@ -344,7 +399,7 @@ static int encode_webp(const void *rows, unsigned w, unsigned h, unsigned depth,
 {
     WebPConfig config;
     WebPPicture pic;
-    struct webp_out o = { io, 0 };
+    struct webp_out o = { .io = io, .holding = how->exif && how->exif_n };
     uint8_t *flat = NULL;
     int ok;
 
@@ -396,6 +451,13 @@ static int encode_webp(const void *rows, unsigned w, unsigned h, unsigned depth,
     ok = WebPEncode(&config, &pic);
     free(flat);
     WebPPictureFree(&pic);
+
+    if (ok && o.holding && (o.n < 30 || webp_with_exif(o.held, o.n, w, h, how->alpha, how->exif, how->exif_n, io) != 0)) {
+        o.failed = 1;
+        ok = 0;
+    }
+
+    free(o.held);
 
     if (!ok) {
         *why = o.failed ? "the file could not be written" : "libwebp could not encode it";
