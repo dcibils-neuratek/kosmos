@@ -120,9 +120,9 @@ do
         "an empty line does not stand where Body's first line would")
   check(near(page.width_pt, PAGE_W) and near(page.height_pt, PAGE_H),
         "an A4 page is not 595.28 by 841.89 points")
-  check(page.footer and page.footer.piece.text == "1"
+  check(page.footer and #page.footer.pieces == 1 and page.footer.pieces[1].text == "1"
         and near(page.footer.baseline_pt, PAGE_H - PT(6))
-        and near(page.footer.piece.x_pt + page.footer.piece.width_pt / 2,
+        and near(page.footer.pieces[1].x_pt + page.footer.pieces[1].width_pt / 2,
                  PAGE_W / 2),
         "the page number is not 1, centred, 6 mm from the foot")
 end
@@ -314,7 +314,7 @@ do
     total_pages = total_pages + #set.pages
 
     for _, page in ipairs(set.pages) do
-      numbered = numbered and page.footer.piece.text == tostring(page.number)
+      numbered = numbered and page.footer.pieces[1].text == tostring(page.number)
 
       for _, line in ipairs(page.lines) do
         local top_of = line.baseline_pt - line.ascent_pt
@@ -575,9 +575,9 @@ do
         "a page break at the head of the first page made an empty page")
 
   local h = set.pages[1].header
-  check(h and h.piece.text == "The header" and set.pages[2].header
+  check(h and h.pieces[1].text == "The header" and set.pages[2].header
         and near(h.baseline_pt, PT(9) + 0.8 * 9)
-        and near(h.piece.x_pt + h.piece.width_pt / 2, PAGE_W / 2),
+        and near(h.pieces[1].x_pt + h.pieces[1].width_pt / 2, PAGE_W / 2),
         "the header's words are not centred 9 mm from the top on every page")
 
   local none = doc_of({ para("Body", "x") }, { header = { on = false, text = "Hidden" } })
@@ -586,8 +586,42 @@ do
 
   local raw = writedoc.check{ format = "kosmos-write", version = 1, body = {},
                               header = { text = "a\nb\27[2J" .. ("x"):rep(300) } }
-  check(raw.header.text:sub(1, 6) == "ab[2Jx" and #raw.header.text == 200,
+  check(raw.header.middle:sub(1, 6) == "ab[2Jx" and #raw.header.middle == 200,
         "a header's words from a file were not cleaned and held to 200 bytes")
+
+  -- A left, a middle and a right, with fields, and the first page's own.
+  local hf = use("/Kosmos/Libraries/headfoot.lua")
+  local three = doc_of({ para("Body", "one"), { style = "Body", page_break_before = true, runs = { { text = "two" } } },
+                         { style = "Body", page_break_before = true, runs = { { text = "three" } } } }, {
+    margins_mm = { top = 25, bottom = 25, left = 40, right = 20 },
+    header = { left = "{title}", right = "{date}" },
+    footer = { left = "Draft {x}", middle = "Page {page} of {pages}" },
+    first = { on = true, footer = { right = "First" } } })
+  local facts = { facts = { title = "Letter", date = "26 December 2026" } }
+  local got = pageset.set(three, measure, nil, facts)
+  local two, first = got.pages[2], got.pages[1]
+
+  check(first.header == nil and #first.footer.pieces == 1 and first.footer.pieces[1].text == "First",
+        "the first page does not have its own words")
+  check(near(first.footer.pieces[1].x_pt + first.footer.pieces[1].width_pt, PAGE_W - PT(20)),
+        "a right-hand piece does not end at the right margin")
+  check(two.header.pieces[1].text == "Letter" and near(two.header.pieces[1].x_pt, PT(40))
+        and two.header.pieces[2].text == "26 December 2026", "the title and the date are not at the two sides")
+  check(two.footer.pieces[1].text == "Draft {x}" and two.footer.pieces[2].text == "Page 2 of 3"
+        and got.pages[3].footer.pieces[2].text == "Page 3 of 3", "the page, the count, or braces that are no field")
+
+  -- Facing pages: a left-hand page's sides change over, on its own margins.
+  three.facing = true
+  got = pageset.set(three, measure, nil, facts)
+  check(got.pages[2].header.pieces[1].text == "26 December 2026" and near(got.pages[2].header.pieces[1].x_pt, PT(20))
+        and got.pages[3].header.pieces[1].text == "Letter" and near(got.pages[3].header.pieces[1].x_pt, PT(40)),
+        "a left-hand page's header is not mirrored")
+
+  check(hf.summary(three.header) == "Left: name \u{b7} Right: date" and hf.summary(three.first.header) == nil
+        and hf.shown("Page {page} of {pages}") == "Page n of m" and hf.shown("{page}") == "page number",
+        "a header in a line")
+  check(hf.date(2026, 3, 1, "es") == "1 de marzo de 2026" and hf.date(2026, 3, 1, "en-us") == "1 March 2026", "a date in words")
+  check(hf.words({ left = ("\u{f1}"):rep(150) }).left == ("\u{f1}"):rep(100), "words cut inside a character")
 end
 
 -- 15. **Lists and drop caps** (W4e).

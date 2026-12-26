@@ -30,6 +30,7 @@ where a measurement says a loop over glyphs or bytes is the cost.
 | `richtext.lua` | paragraphs, runs and styles, and their checks | Write's body | Present's text boxes, Sheets' cells |
 | `docfile.lua` | a document file: a zip of the document as text and its pictures | `.write` | `.present`, `.sheets` |
 | `writedoc.lua` | Write's own document: paper, margins, header and footer, a body | Write | - |
+| `headfoot.lua` | a header's and a footer's words: three places, their fields, which page shows which | Write | Sheets' printed pages |
 | `pageset.lua` (W2) | paragraphs set into lines, lines onto pages | Write | Present's slides |
 | `faces.lua` (W2), `gfx.typefaces` | which face a look is set in, and its measure in points | Write | both |
 | PDF writer (W3) | pages out as a PDF, faces embedded | Write | both |
@@ -52,8 +53,10 @@ points.
   format = "kosmos-write", version = 1,
   paper = { name = "A4", width_mm = 210, height_mm = 297, landscape = false },
   margins_mm = { top = 25, bottom = 25, left = 25, right = 25 },
-  header = { on = true, from_top_mm = 9 },
-  footer = { on = true, from_bottom_mm = 6, page_numbers = true },
+  header = { on = true, from_top_mm = 9, left = "", middle = "", right = "{title}" },
+  footer = { on = true, from_bottom_mm = 6, left = "", middle = "{page}", right = "" },
+  first = { on = false, header = { left = "", middle = "", right = "" },
+            footer = { left = "", middle = "", right = "" } },
   facing = false, hyphenation = false, ligatures = true,
   styles = {
     { name = "Title", face = "IBM Plex Sans", weight = "Bold", size_pt = 30,
@@ -416,6 +419,14 @@ it.
 - **new - Headers and footers with words**, each with a left, a middle and a
   right; the page number, "page *n* of *m*", the date, the document's
   title; a different first page; on facing pages, the outsides mirrored.
+  *Built on 26 December 2026 (0.12.421)*, in `headfoot.lua`: the three places
+  are fields in the Document panel, and Insert puts in `{page}`, `{pages}`,
+  `{date}` or `{title}` where the caret is. The date is the day's, set when the
+  pages are, and the title is the file's name. A file from before has its one
+  line of words, or its page number, in the middle. In Word's files the places
+  are a tab apart and the fields are Word's own, both ways; facing pages take a
+  header for even pages. Word keeps one title for a document, in its
+  properties, so Word may show that where Write shows the file's name.
 
 **R3 - Word's files, opened.** Waits for the XML Kit and `ooxml`'s reading
 (`office.md` O7).
@@ -467,9 +478,9 @@ it.
   checked word for word.
 
   **Not yet**: character styles
-  are flattened, which R2's `char_style` could keep. A header gets one line
-  of words, and a footer's words other than the page number are counted
-  and left out, until R2's headers with words. Line spacing that is exact
+  are flattened, which R2's `char_style` could keep. A header's or a
+  footer's several lines become one, its pictures are left out, and an even
+  page's own words give way to the odd ones mirrored. Line spacing that is exact
   or at-least (rather than in lines) is not read. Comments' replies and
   authors are not read.
 - **new - Plain text and Markdown opened**, as a document of Body

@@ -52712,3 +52712,33 @@ is typed in the kit's own field now, and `x86-writelink` passes with it.
 Not covered: Update with several paragraphs chosen, which takes the look of
 the first; a style from Word renamed and written back; a hundred pages in a
 style updated, and how long that takes.
+
+## 18.1321 Headers and footers in Write (26 December 2026)
+
+`tools/test_pageset.lua`, 9 checks more, 140 in all: a left at the left
+margin, a right that ends at the right one, a middle centred on the page; the
+fields filled page by page; braces that are no field left alone; the first
+page's own words; facing pages mirrored; words cut between characters.
+`tools/test_docxread.lua` sends the three places, the fields and the first
+page's words to Word's file and back. Its first run lost a date whose last
+result was empty, since a field with no words in it gives a reader nothing to
+replace: the writer puts a space there now.
+
+**`x86-writehead`**: the footer typed and "Page 1 of 9" put in from the
+Document panel, the first page's own words, then the saved file, the PDF's
+three pages read through their faces' tables, and the Word document read back;
+Control-Z. Its first run found that Control-Z took back everything typed in
+every field, as one step; each field is a step of its own now. Control:
+`--together` leaves Different first page off, and fails.
+
+Not covered: the file opened in Word itself; a Spanish date on the screen; a
+new name shown in the header after Save As; Tab between the fields; a page as
+narrow as its three places' words, which would overlap. Typing a footer does
+not bring the foot of the page into view.
+
+**The gate**: 221 of 222 in 1045 s. `x86-photos` found the Deskbar's colour
+at the corner of a full-screen picture: it looked at the screen once, as soon
+as the application said it was full screen, which can be before the desktop
+has drawn that frame. It passed three times alone. It waits up to five seconds
+for the black now, and passes; a full screen that never covers the Deskbar
+fails as before.

@@ -63,7 +63,8 @@ check(new.margins_mm.top == 25 and new.margins_mm.bottom == 25
       and new.margins_mm.left == 25 and new.margins_mm.right == 25,
       "a new document's margins are not 25 mm")
 check(new.header.on and new.header.from_top_mm == 9 and new.footer.on
-      and new.footer.from_bottom_mm == 6 and new.footer.page_numbers,
+      and new.footer.from_bottom_mm == 6 and new.footer.middle == "{page}"
+      and new.header.middle == "" and not new.first.on,
       "a new document's header and footer are not as drawn")
 check(new.ligatures and not new.facing and not new.hyphenation,
       "a new document's switches are not as drawn")

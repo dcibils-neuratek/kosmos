@@ -439,7 +439,18 @@ def main():
         check(said["full"] == (width, height),
               "full screen is %r, the screen %r" % (said["full"], (width, height)))
         at = wait_at(mark, "where the full-screen picture landed")
-        _, _, px = screen()
+
+        # It says so before the desktop has drawn the frame.
+        drawn = time.monotonic() + 5
+
+        while True:
+            _, _, px = screen()
+
+            if px(2, 2) == (0, 0, 0) or at[0] == 0 or time.monotonic() > drawn:
+                break
+
+            time.sleep(0.2)
+
         check(px(2, 2) == (0, 0, 0) or at[0] == 0,
               "full screen is not on black at its corner: %r" % (tuple(px(2, 2)),))
         back = len(guest.seen)

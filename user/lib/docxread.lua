@@ -42,6 +42,11 @@ local docxread = {}
 
 local ooxml = use("/Kosmos/Libraries/ooxml.lua")
 local writedoc = use("/Kosmos/Libraries/writedoc.lua")
+local headfoot = use("/Kosmos/Libraries/headfoot.lua")
+
+-- Word's fields a header may hold, by Write's names.
+local MARGIN_FIELDS = { PAGE = "page", NUMPAGES = "pages", SECTIONPAGES = "pages", TITLE = "title",
+                        DATE = "date" }
 
 --------------------------------------------------------------------------
 -- Words and numbers as Word writes them.
@@ -117,7 +122,6 @@ local NOTES = {
   { "equations", "equation shown as its text", "equations shown as their text" },
   { "sections", "section's page setup made the last one's", "sections' page setups made the last one's" },
   { "hidden", "stretch of hidden text left out", "stretches of hidden text left out" },
-  { "footer_words", "footer's words left out", "footers' words left out" },
 }
 
 docxread.NOTES = NOTES
@@ -424,7 +428,7 @@ local function new_reader(ctx, part)
     link = nil, comments = {}, fields = {},
     table = nil, tables = {}, row = nil, cell = nil,
     sect = nil, sections = 0,
-    page_field = false, taken = {},
+    taken = {},
   }
 
   local counts = ctx.counts
@@ -461,10 +465,15 @@ local function new_reader(ctx, part)
     end
   end
 
+  -- In a header or a footer, the field of Write's an instruction is.
+  local function margin_field(instr)
+    return R.margin and MARGIN_FIELDS[(instr:match("^%s*(%S+)") or ""):upper()]
+  end
+
   -- An instruction's first word, and a link's address when it is one.
   local function field_ended(instr)
     local word = (instr:match("^%s*(%S+)") or ""):upper()
-    if word == "PAGE" then R.page_field = true
+    if margin_field(instr) then return
     elseif word ~= "HYPERLINK" and word ~= "" then count("fields") end
   end
 
@@ -988,6 +997,7 @@ local function new_reader(ctx, part)
       local which = name == "w:headerReference" and "header" or "footer"
       local kind = a["w:type"] or "default"
       t.refs[which .. ":" .. kind] = a["r:id"]
+    elseif name == "w:titlePg" then t.first = on(a)
     end
   end
 
@@ -1088,7 +1098,16 @@ local function new_reader(ctx, part)
         local f = R.fields[#R.fields]
         if f then f.instr = f.instr .. s end
       elseif R.reading and R.r and not in_instruction() then
-        R.r.pieces[#R.r.pieces + 1] = s
+        local f = R.fields[#R.fields]
+        local named = f and margin_field(f.instr)
+
+        -- The field in place of its last result, once.
+        if named then
+          if not f.given then R.r.pieces[#R.r.pieces + 1] = "{" .. named .. "}" end
+          f.given = true
+        else
+          R.r.pieces[#R.r.pieces + 1] = s
+        end
       end
     end,
 
@@ -1137,17 +1156,19 @@ local function new_reader(ctx, part)
   return R
 end
 
--- One part's story: its blocks, and whether it held a page number.
-local function read_story(ctx, part)
+-- One part's story: its blocks. A header's or a footer's, with `margin`,
+-- has its fields as Write writes them.
+local function read_story(ctx, part, margin)
   local bytes = part and ctx.pkg:part(part)
-  if not bytes then return {}, false, nil end
+  if not bytes then return {}, nil end
 
   local R = new_reader(ctx, part)
+  R.margin = margin
   local ok, why = ooxml.parse(bytes, R.handlers)
 
-  if not ok then return nil, false, nil, part .. ": " .. why end
+  if not ok then return nil, nil, part .. ": " .. why end
 
-  return R.containers[1].blocks, R.page_field, R.sect
+  return R.containers[1].blocks, R.sect
 end
 
 --------------------------------------------------------------------------
@@ -1421,18 +1442,30 @@ local function to_body(ctx, blocks)
   return body
 end
 
--- A story's words, as one line: the header's.
-local function words_of(blocks)
-  local out = {}
+-- A header's or a footer's three places: apart by its tabs, or the one its
+-- paragraph's alignment says. Several lines are one, a space between.
+local function margin_words(blocks)
+  local found = { left = {}, middle = {}, right = {} }
 
   for _, q in ipairs(blocks or {}) do
     local line = {}
     for _, it in ipairs(q.items or {}) do line[#line + 1] = it.text end
-    local s = table.concat(line):gsub("[\t\n]", " ")
-    if s:find("%S") then out[#out + 1] = s end
+
+    local text = table.concat(line):gsub("\n", " ")
+    local slots = q.align == "center" and { "middle" } or q.align == "right" and { "right" }
+                  or headfoot.SLOTS
+    local n = 0
+
+    for part in (text .. "\t"):gmatch("([^\t]*)\t") do
+      n = n + 1
+      local slot = found[slots[math.min(n, #slots)]]
+      part = part:match("^%s*(.-)%s*$")
+      if part ~= "" then slot[#slot + 1] = part end
+    end
   end
 
-  return table.concat(out, " ")
+  return { left = table.concat(found.left, " "), middle = table.concat(found.middle, " "),
+           right = table.concat(found.right, " ") }
 end
 
 local function read_comments(ctx, part)
@@ -1499,7 +1532,7 @@ function docxread.read(pkg)
 
   read_comments(ctx, related("comments"))
 
-  local blocks, _, sect, oops = read_story(ctx, main)
+  local blocks, sect, oops = read_story(ctx, main)
   if not blocks then return nil, oops end
 
   local body = to_body(ctx, blocks)
@@ -1519,23 +1552,19 @@ function docxread.read(pkg)
     end
   end
 
-  -- The header's words and the footer's page number: the default ones.
+  -- The headers and footers: the ones most pages have, and the first's.
   local doc_rels = pkg:relationships(main).by_id
 
-  local function story_of(which)
-    local id = sect.refs[which .. ":default"] or sect.refs[which .. ":first"]
+  local function words_of(which, kind)
+    local id = sect.refs[which .. ":" .. kind]
     local rel = id and doc_rels[id]
-    if not rel then return nil end
-    local b, page = read_story(ctx, rel.target)
-    return b or {}, page
+    return margin_words(rel and read_story(ctx, rel.target, true))
   end
 
-  local head_blocks = story_of("header")
-  local foot_blocks, numbered = story_of("footer")
+  local header, footer = words_of("header", "default"), words_of("footer", "default")
 
-  if foot_blocks and words_of(foot_blocks):gsub("%d", ""):find("%S") then
-    ctx.counts.footer_words = 1
-  end
+  header.on, header.from_top_mm = true, mm_of_twips(sect.header) or 12.5
+  footer.on, footer.from_bottom_mm = true, mm_of_twips(sect.footer) or 12.5
 
   -- The language: the document's default text's.
   local lang = (ctx.styles.defaults.rpr.lang or ""):lower()
@@ -1556,10 +1585,9 @@ function docxread.read(pkg)
     paper = paper,
     margins_mm = { top = mm_of_twips(sect.top) or 25, bottom = mm_of_twips(sect.bottom) or 25,
                    left = mm_of_twips(sect.left) or 25, right = mm_of_twips(sect.right) or 25 },
-    header = { on = true, from_top_mm = mm_of_twips(sect.header) or 12.5,
-               text = words_of(head_blocks) },
-    footer = { on = true, from_bottom_mm = mm_of_twips(sect.footer) or 12.5,
-               page_numbers = numbered or false },
+    header = header, footer = footer,
+    first = { on = sect.first or false, header = words_of("header", "first"),
+              footer = words_of("footer", "first") },
     facing = settings.facing or false, hyphenation = settings.hyphenation or false,
     ligatures = true, language = language,
     styles = styles, body = body, comments = ctx.comments,

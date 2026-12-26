@@ -36,6 +36,7 @@ local docxwrite = {}
 local markup = use("/Kosmos/Libraries/markup.lua")
 local richtext = use("/Kosmos/Libraries/richtext.lua")
 local writedoc = use("/Kosmos/Libraries/writedoc.lua")
+local headfoot = use("/Kosmos/Libraries/headfoot.lua")
 
 --------------------------------------------------------------------------
 -- XML.
@@ -511,6 +512,73 @@ end
 
 docxwrite.chart_part = chart_part
 
+-- Whether a left-hand page's header or footer differs from a right's.
+local function mirrored(doc)
+  return doc.facing and (doc.header.left ~= doc.header.right or doc.footer.left ~= doc.footer.right)
+end
+
+-- The headers and footers the document needs, a part each:
+-- `{ which, kind, words, rid, file }`.
+local function margin_lines(doc)
+  local out = {}
+
+  for _, which in ipairs({ "header", "footer" }) do
+    local function add(kind, words)
+      if not doc[which].on or headfoot.empty(words) then return end
+
+      out[#out + 1] = { which = which, kind = kind, words = words,
+                        rid = ("rId_%s_%s"):format(which, kind),
+                        file = ("%s_%s.xml"):format(which, kind) }
+    end
+
+    local w = doc[which]
+
+    add("default", w)
+    if mirrored(doc) then add("even", { left = w.right, middle = w.middle, right = w.left }) end
+    if doc.first.on then add("first", doc.first[which]) end
+  end
+
+  return out
+end
+
+local INSTR = { page = "PAGE", pages = "NUMPAGES", title = "TITLE",
+                date = 'DATE \\@ &quot;d MMMM yyyy&quot;' }
+
+-- One of them: a paragraph in Caption, its three places a tab apart, or
+-- where the paragraph stands when there is only one.
+local function margin_xml(doc, l, facts)
+  local w_mm = writedoc.page_mm(doc)
+  local room = twips_mm(w_mm - doc.margins_mm.left - doc.margins_mm.right)
+  local used, only = 0, nil
+
+  for _, slot in ipairs(headfoot.SLOTS) do
+    if l.words[slot] ~= "" then used, only = used + 1, slot end
+  end
+
+  local jc = used == 1 and ({ left = "left", middle = "center", right = "right" })[only] or "left"
+  local tabs = used > 1 and ('<w:tabs><w:tab w:val="center" w:pos="%d"/><w:tab w:val="right" w:pos="%d"/></w:tabs>')
+                            :format(room // 2, room) or ""
+  local out = { HEAD, l.which == "header" and "<w:hdr " or "<w:ftr ", W,
+                '><w:p><w:pPr><w:pStyle w:val="Caption"/>', tabs, '<w:jc w:val="', jc, '"/></w:pPr>' }
+
+  for i, slot in ipairs(headfoot.SLOTS) do
+    if used > 1 and i > 1 then out[#out + 1] = "<w:r><w:tab/></w:r>" end
+
+    for _, part in ipairs(headfoot.parts(l.words[slot])) do
+      if part.text then
+        out[#out + 1] = "<w:r>" .. run_text(part.text) .. "</w:r>"
+      else
+        out[#out + 1] = ('<w:fldSimple w:instr="%s"><w:r>%s</w:r></w:fldSimple>')
+                        :format(INSTR[part.field], run_text(facts[part.field] or (part.field:match("^page") and "1" or " ")))
+      end
+    end
+  end
+
+  out[#out + 1] = l.which == "header" and "</w:p></w:hdr>" or "</w:p></w:ftr>"
+
+  return table.concat(out)
+end
+
 local function document_xml(doc, media)
   media = media or {}
   comment_edges = edges_of(doc)
@@ -548,21 +616,18 @@ local function document_xml(doc, media)
   local m = doc.margins_mm
   local refs = {}
 
-  if doc.header.on and doc.header.text ~= "" then
-    refs[#refs + 1] = '<w:headerReference w:type="default" r:id="rIdHeader"/>'
-  end
-
-  if doc.footer.on and doc.footer.page_numbers then
-    refs[#refs + 1] = '<w:footerReference w:type="default" r:id="rIdFooter"/>'
+  for _, l in ipairs(margin_lines(doc)) do
+    refs[#refs + 1] = ('<w:%sReference w:type="%s" r:id="%s"/>'):format(l.which, l.kind, l.rid)
   end
 
   local sect = ('<w:sectPr>%s<w:pgSz w:w="%d" w:h="%d"%s/>'
     .. '<w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" '
-    .. 'w:header="%d" w:footer="%d" w:gutter="0"/></w:sectPr>'):format(
+    .. 'w:header="%d" w:footer="%d" w:gutter="0"/>%s</w:sectPr>'):format(
     table.concat(refs), twips_mm(w_mm), twips_mm(h_mm),
     doc.paper.landscape and ' w:orient="landscape"' or "",
     twips_mm(m.top), twips_mm(m.right), twips_mm(m.bottom), twips_mm(m.left),
-    twips_mm(doc.header.from_top_mm), twips_mm(doc.footer.from_bottom_mm))
+    twips_mm(doc.header.from_top_mm), twips_mm(doc.footer.from_bottom_mm),
+    doc.first.on and "<w:titlePg/>" or "")
 
   comment_edges = nil
 
@@ -629,18 +694,8 @@ local function settings_xml(doc)
   return HEAD .. "<w:settings " .. W .. ">"
          .. (doc.facing and "<w:mirrorMargins/>" or "")
          .. (doc.hyphenation and "<w:autoHyphenation/>" or "")
+         .. (mirrored(doc) and "<w:evenAndOddHeaders/>" or "")
          .. "</w:settings>"
-end
-
-local function header_xml(doc)
-  return HEAD .. "<w:hdr " .. W .. '><w:p><w:pPr><w:pStyle w:val="Caption"/><w:jc w:val="center"/>'
-         .. "</w:pPr><w:r>" .. run_text(doc.header.text) .. "</w:r></w:p></w:hdr>"
-end
-
-local function footer_xml()
-  return HEAD .. "<w:ftr " .. W .. '><w:p><w:pPr><w:pStyle w:val="Caption"/><w:jc w:val="center"/>'
-         .. '</w:pPr><w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple>'
-         .. "</w:p></w:ftr>"
 end
 
 --
@@ -671,8 +726,9 @@ function docxwrite.write(path, doc, info)
   local charts = charts_of(doc)
   local commented = next(edges_of(doc).ids) ~= nil
   local CT = "application/vnd.openxmlformats-officedocument.wordprocessingml"
-  local header = doc.header.on and doc.header.text ~= ""
-  local footer = doc.footer.on and doc.footer.page_numbers
+  local lines = margin_lines(doc)
+  -- What each field last said. Never nothing, or a reader finds no words.
+  local facts = { title = info.title, date = info.date }
 
   local types = { HEAD, '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
@@ -686,12 +742,8 @@ function docxwrite.write(path, doc, info)
     '<Override PartName="/word/settings.xml" ContentType="', CT, '.settings+xml"/>',
     '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' }
 
-  if header then
-    types[#types + 1] = '<Override PartName="/word/header1.xml" ContentType="' .. CT .. '.header+xml"/>'
-  end
-
-  if footer then
-    types[#types + 1] = '<Override PartName="/word/footer1.xml" ContentType="' .. CT .. '.footer+xml"/>'
+  for _, l in ipairs(lines) do
+    types[#types + 1] = ('<Override PartName="/word/%s" ContentType="%s.%s+xml"/>'):format(l.file, CT, l.which)
   end
 
   for k = 1, #charts do
@@ -714,12 +766,8 @@ function docxwrite.write(path, doc, info)
     '<Relationship Id="rIdNumbering" Type="', REL, 'numbering" Target="numbering.xml"/>',
     '<Relationship Id="rIdSettings" Type="', REL, 'settings" Target="settings.xml"/>' }
 
-  if header then
-    doc_rels[#doc_rels + 1] = '<Relationship Id="rIdHeader" Type="' .. REL .. 'header" Target="header1.xml"/>'
-  end
-
-  if footer then
-    doc_rels[#doc_rels + 1] = '<Relationship Id="rIdFooter" Type="' .. REL .. 'footer" Target="footer1.xml"/>'
+  for _, l in ipairs(lines) do
+    doc_rels[#doc_rels + 1] = ('<Relationship Id="%s" Type="%s%s" Target="%s"/>'):format(l.rid, REL, l.which, l.file)
   end
 
   for _, f in ipairs(files) do
@@ -762,7 +810,9 @@ function docxwrite.write(path, doc, info)
     { name = "word/settings.xml", text = settings_xml(doc) },
   }
 
-  if header then entries[#entries + 1] = { name = "word/header1.xml", text = header_xml(doc) } end
+  for _, l in ipairs(lines) do
+    entries[#entries + 1] = { name = "word/" .. l.file, text = margin_xml(doc, l, facts) }
+  end
 
   for _, f in ipairs(files) do entries[#entries + 1] = { name = f.name, text = f.text } end
 
@@ -771,7 +821,6 @@ function docxwrite.write(path, doc, info)
   end
 
   if commented then entries[#entries + 1] = { name = "word/comments.xml", text = comments_xml(doc) } end
-  if footer then entries[#entries + 1] = { name = "word/footer1.xml", text = footer_xml() } end
 
   -- The zip when it is written, so the parts can be read on the Mac
   -- without the Compression Kit.

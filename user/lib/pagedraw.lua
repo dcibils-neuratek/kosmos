@@ -99,7 +99,7 @@ function Drawer:page(set, page, surface, scale, x, y, paper, marks)
   end
 
   -- A left-hand page's lines stand over on facing pages (`pageset`); a
-  -- header and a page number are centred on the page, and do not.
+  -- header's and a footer's pieces have it in them already.
   local shift = 0
 
   local function piece(pc, baseline_pt, extra_pt)
@@ -276,12 +276,8 @@ function Drawer:page(set, page, surface, scale, x, y, paper, marks)
 
   shift = 0
 
-  if page.header then
-    piece(page.header.piece, page.header.baseline_pt, 0)
-  end
-
-  if page.footer then
-    piece(page.footer.piece, page.footer.baseline_pt, 0)
+  for _, line in ipairs({ page.header or false, page.footer or false }) do
+    for _, pc in ipairs(line and line.pieces or {}) do piece(pc, line.baseline_pt, 0) end
   end
 
   for _, b in ipairs(order) do

@@ -37,6 +37,7 @@ local pageset = {}
 
 local richtext = use("/Kosmos/Libraries/richtext.lua")
 local writedoc = use("/Kosmos/Libraries/writedoc.lua")
+local headfoot = use("/Kosmos/Libraries/headfoot.lua")
 
 -- Tab stops every half inch, from the text's left edge.
 pageset.TAB_PT = 36
@@ -723,8 +724,8 @@ end
 --                 the `row` and `col` it is in
 --       labels    a chart's words, each a line of one piece, which a caret
 --                 never stands in
---     header    the header's words as a piece and its baseline, or nil
---     footer    the page number as a piece and its baseline, or nil
+--     header    the header's `pieces` and its `baseline_pt`, or nil
+--     footer    the footer's, or nil
 --
 --
 -- **What a set keeps for the next**, so a keystroke sets one paragraph
@@ -1290,37 +1291,43 @@ function pageset.set(doc, measure, cache, opts)
     y = y + layout.after_pt
   end
 
-  -- The header's words, centred, `from_top_mm` from the page's top to
-  -- their top, in Caption as the page numbers are.
-  if doc.header.on and doc.header.text ~= "" then
-    local style = by_name.Caption or doc.styles[1]
-    local look = look_of(richtext.look({}, style))
-    local ascent = measure.line(looks[look])
-    local baseline = writedoc.pt(doc.header.from_top_mm) + ascent
-    local w = width(look, doc.header.text)
+  -- The headers and footers, in Caption: the left's words from the text's
+  -- left edge, the right's to its right edge, the middle's centred on the
+  -- page. `opts.facts` has the date and the title.
+  local caption = look_of(richtext.look({}, by_name.Caption or doc.styles[1]))
+  local facts = { pages = #pages, date = opts and opts.facts and opts.facts.date,
+                  title = opts and opts.facts and opts.facts.title }
 
-    for _, pg in ipairs(pages) do
-      pg.header = { baseline_pt = baseline,
-                    piece = { text = doc.header.text, look = look,
-                              x_pt = (page_w - w) / 2, width_pt = w } }
+  local function margin_line(pg, which, baseline)
+    local words = headfoot.on_page(doc, which, pg.number)
+    if not words then return nil end
+
+    facts.page = pg.number
+
+    local pieces = {}
+
+    for _, slot in ipairs(headfoot.SLOTS) do
+      local text = headfoot.filled(words[slot], facts)
+
+      if text ~= "" then
+        local w = width(caption, text)
+        local x = slot == "left" and left + pg.shift_pt
+                  or slot == "right" and left + column + pg.shift_pt - w
+                  or (page_w - w) / 2
+
+        pieces[#pieces + 1] = { text = text, look = caption, x_pt = x, width_pt = w }
+      end
     end
+
+    return #pieces > 0 and { baseline_pt = baseline, pieces = pieces } or nil
   end
 
-  -- Page numbers, centred in the footer, in Caption - what a caption and a
-  -- page number both are: small text beside the page's matter.
-  if doc.footer.on and doc.footer.page_numbers then
-    local style = by_name.Caption or doc.styles[1]
-    local look = look_of(richtext.look({}, style))
-    local baseline = page_h - writedoc.pt(doc.footer.from_bottom_mm)
+  local high = writedoc.pt(doc.header.from_top_mm) + measure.line(looks[caption])
+  local low = page_h - writedoc.pt(doc.footer.from_bottom_mm)
 
-    for _, pg in ipairs(pages) do
-      local text = tostring(pg.number)
-      local w = width(look, text)
-
-      pg.footer = { baseline_pt = baseline,
-                    piece = { text = text, look = look,
-                              x_pt = (page_w - w) / 2, width_pt = w } }
-    end
+  for _, pg in ipairs(pages) do
+    pg.header = margin_line(pg, "header", high)
+    pg.footer = margin_line(pg, "footer", low)
   end
 
   -- The endless page ends where its text does.

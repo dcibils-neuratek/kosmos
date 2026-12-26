@@ -1511,17 +1511,15 @@ def main():
         except (R.Failure, OSError, KeyError, zipfile.BadZipFile) as e:
             got, hello, heading = ["could not be read: %s" % e], None, None
 
-        # The file's keys are sorted, so the body's words come before the
-        # header's.
+        # The body's words, in order.
         check(got == ["Yes ", "Hello world!", "A Second text", "Item one",
                       "Item two", "After", "A sea", "Planet", "Moons", "Kind",
                       "Mars", "2", "rock", "Earth", "1", "rock", "Venus!", "0",
                       "rock", "Done", "Note\\ntwo", "End", "Fin",
                       "2025", "2026", "Spring", "40", "18", "Summer", "20", "26",
-                      "Autumn", "15", "21", "Winter", "9", "14", "Last", "Check this",
-                      "Header words"],
+                      "Autumn", "15", "21", "Winter", "9", "14", "Last", "Check this"],
               "the typed document holds %r, not what the keys meant" % got)
-        check(text.count('name = "Letter"') == 1 and 'text = "Header words"' in text
+        check(text.count('name = "Letter"') == 1 and 'middle = "Header words"' in text
               and re.search(r"left = 27[,\n]", text) is not None
               and "page_break_before = true" in text,
               "the Document panel's paper, header words and margin, and Add "

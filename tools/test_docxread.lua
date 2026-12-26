@@ -222,8 +222,9 @@ local PNG = "\137PNG\r\n\26\n-not-a-real-picture-but-bytes-to-carry"
 local everything = assert(writedoc.check{ format = "kosmos-write", version = 1,
   paper = { name = "Letter", landscape = true },
   margins_mm = { top = 20, bottom = 22.5, left = 18, right = 30 },
-  header = { on = true, from_top_mm = 10, text = "Quarterly <notes> & figures" },
-  footer = { on = true, from_bottom_mm = 7, page_numbers = true },
+  header = { on = true, from_top_mm = 10, left = "Quarterly <notes> & figures", middle = "", right = "{date}" },
+  footer = { on = true, from_bottom_mm = 7, left = "", middle = "Page {page} of {pages}", right = "{title}" },
+  first = { on = true, header = { middle = "Only the first" }, footer = {} },
   facing = true, hyphenation = true, language = "es",
   body = {
     { style = "Title", runs = { { text = "A <title> & more" } } },
@@ -300,7 +301,7 @@ end
 -- A4 upright, every style Write has, no comments, page numbers off.
 do
   local doc = assert(writedoc.check{ format = "kosmos-write", version = 1,
-    paper = { name = "A4" }, footer = { on = true, page_numbers = false },
+    paper = { name = "A4" }, footer = { on = true, middle = "" },
     body = { { style = "Heading 2", runs = { { text = "Two" } } },
              { style = "Body", runs = { { text = "x", size_pt = 9, colour = "#000000" } } } } })
   local back = round(doc)
@@ -391,8 +392,8 @@ do
 
     check(doc.paper.name == "Letter" and not doc.paper.landscape, "Letter, upright")
     check(doc.margins_mm.left == 25.4 and doc.margins_mm.top == 25.4, "an inch of margin")
-    check(doc.header.text == "Expedition notes", "the header's words: " .. doc.header.text)
-    check(doc.footer.page_numbers, "the footer numbers the pages")
+    check(doc.header.left == "Expedition notes", "the header's words: " .. doc.header.left)
+    check(doc.footer.middle == "{page}", "the footer numbers the pages: " .. doc.footer.middle)
     check(doc.language == "en-us", "in English")
     check(pictures["pictures/image1.png"] and pictures["pictures/image1.png"]:sub(2, 4) == "PNG",
           "the picture's bytes")
@@ -455,7 +456,7 @@ do
 
     check(note == "", "pages.docx needed a note: " .. tostring(note))
     check(doc.paper.name == "A4" and doc.margins_mm.left == 20, "A4, 20 mm margins")
-    check(doc.footer.page_numbers, "the page number as fldSimple")
+    check(doc.footer.right:find("{page}", 1, true), "the page number as fldSimple: " .. doc.footer.right)
     check(doc.body[3].list == "bullet", "a bulleted item")
     check(doc.body[5].picture.width_mm == 30 and doc.body[5].align == "center",
           "the inline picture, 30 mm, centred")

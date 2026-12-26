@@ -1037,6 +1037,7 @@ SUITES = [
     Suite("x86-writeoutline", ["python3", "tools/run_writeoutline.py", X86], x86=True),
     Suite("x86-writelink", ["python3", "tools/run_writelink.py", X86], x86=True),
     Suite("x86-writestyles", ["python3", "tools/run_writestyles.py", X86], x86=True),
+    Suite("x86-writehead", ["python3", "tools/run_writehead.py", X86], x86=True),
     Suite("x86-editor", ["python3", "tools/run_editor.py", X86], x86=True),
     Suite("x86-fieldselect", ["python3", "tools/run_fieldselect.py", X86], x86=True),
 

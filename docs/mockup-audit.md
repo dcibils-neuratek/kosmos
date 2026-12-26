@@ -66,7 +66,7 @@ not in Release 1; *parked* is parked by a decision.
 
 - ~~The sidebar's Pages and Outline switch~~ (0.12.418); Contents (R4).
 - ~~Links with Control-K~~ (0.12.419); ~~one's own styles~~ (0.12.420);
-  character styles, header and footer text (R2).
+  ~~header and footer text~~ (0.12.421); character styles (R2).
 - Footnotes, sections, columns (R4).
 - Opening plain text and Markdown; saving HTML, Markdown and text (R3).
 

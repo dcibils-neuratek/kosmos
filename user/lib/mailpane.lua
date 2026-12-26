@@ -411,7 +411,7 @@ return function(_ENV)
       paper = { name = "Custom", width_mm = width_mm, height_mm = 297, landscape = false },
       margins_mm = { top = 6, bottom = 8, left = 7, right = 7 },
       header = { on = false, from_top_mm = 9, text = "" },
-      footer = { on = false, from_bottom_mm = 6, page_numbers = false },
+      footer = { on = false, from_bottom_mm = 6, middle = "" },
       facing = false, hyphenation = false, ligatures = true, language = "en-us",
       styles = styles, body = message.body, comments = {},
     }

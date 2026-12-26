@@ -318,12 +318,34 @@ if docx_from then remember(docx_from) end
 -- (W7c): its paragraph's number, or nil. The window's, not the document's.
 local data_open = nil
 
+-- Words asked for in the panel: `asking.now` is `{ key, label, edit, done }`,
+-- `done` given the words and returning why they won't do, or nil.
+-- `asking.link` is what a link does, `asking.style` what a style does, and
+-- `asking.margin` a header and a footer.
+local asking = {
+  link = {},
+  style = { book = use("/Kosmos/Libraries/stylebook.lua") },
+  margin = { words = use("/Kosmos/Libraries/headfoot.lua") },
+}
+
+-- What a header's fields say here: today's date, and the document's name
+-- without its ending.
+function asking.margin.facts()
+  local now = use("/Kosmos/Libraries/clock.lua").now()
+
+  return { title = (name:gsub("%.%w+$", "")),
+           date = now and asking.margin.words.date(now.year, now.month, now.day, doc.language) or "" }
+end
+
 -- The pages set again: with the document's language's hyphenation when it
 -- says so (`hyphen.lua`), and the chart's data when it is shown.
 local function setting()
+  local facts = asking.margin.facts()
+
+  asking.margin.title = facts.title
   return pageset.set(doc, measure, cache,
                      { hyphenate = doc.hyphenation and hyphen.language(doc.language) or nil,
-                       data = data_open })
+                       data = data_open, facts = facts })
 end
 
 local set = setting()
@@ -948,10 +970,6 @@ local toggle_data, uncomment
 
 -- Once for each panel and part, where each control is - for a harness to
 -- press it by name, as the window manager says where a tab is.
--- Words asked for in the panel: `asking.now` is `{ key, label, edit, done }`,
--- `done` given the words and returning why they won't do, or nil.
--- `asking.link` is what a link does, `asking.style` what a style does.
-local asking = { link = {}, style = { book = use("/Kosmos/Libraries/stylebook.lua") } }
 
 local function say_where()
   local caret = ed.caret
@@ -962,7 +980,8 @@ local function say_where()
                .. (here and (here.picture and ":picture" or here.shape and ":shape"
                          or here.table and (here.table.box and ":box"
                                             or here.table.chart and ":chart" or ":table")) or "")
-  local key = panel == "text" and ("text:" .. part .. kind) or tostring(panel)
+  local key = panel == "text" and ("text:" .. part .. kind)
+              or tostring(panel) .. (asking.margin.now and ":" .. asking.margin.now.which or "")
 
   ins:say_where(key)
 end
@@ -1019,17 +1038,13 @@ local function draw_document(s, x0, w0, y)
   local hd = { x = x0, y = y, text = "Header", on = doc.header.on }
   pk.check(s, hd)
   ins:control("header", hd, function()
-    doc_edit("header", { header = { on = not doc.header.on,
-                                    from_top_mm = doc.header.from_top_mm,
-                                    text = doc.header.text } })
+    asking.margin.set("header", { on = not doc.header.on })
   end)
 
   local ft = { x = x0 + w0 // 2, y = y, text = "Footer", on = doc.footer.on }
   pk.check(s, ft)
   ins:control("footer", ft, function()
-    doc_edit("footer", { footer = { on = not doc.footer.on,
-                                    from_bottom_mm = doc.footer.from_bottom_mm,
-                                    page_numbers = doc.footer.page_numbers } })
+    asking.margin.set("footer", { on = not doc.footer.on })
   end)
 
   y = y + 30
@@ -1049,32 +1064,38 @@ local function draw_document(s, x0, w0, y)
   end
 
   row("from_top", "Header margin", ("%g mm"):format(doc.header.from_top_mm), function(d)
-    doc_edit("header", { header = { on = doc.header.on, text = doc.header.text,
-                                    from_top_mm = math.max(0, doc.header.from_top_mm + d) } })
+    asking.margin.set("header", { from_top_mm = math.max(0, doc.header.from_top_mm + d) })
   end)
   row("from_bottom", "Footer margin", ("%g mm"):format(doc.footer.from_bottom_mm), function(d)
-    doc_edit("footer", { footer = { on = doc.footer.on, page_numbers = doc.footer.page_numbers,
-                                    from_bottom_mm = math.max(0, doc.footer.from_bottom_mm + d) } })
+    asking.margin.set("footer", { from_bottom_mm = math.max(0, doc.footer.from_bottom_mm + d) })
   end)
 
-  -- The header's words, typed into a field.
-  s:text(x0, y + (30 - gfx.height()) // 2, "Header text", theme.text_dim, nil, "ui")
+  -- The header's words and the footer's, pressed to change them.
+  pk.label(s, x0, y, "Header and footer")
+  y = y + 18
 
-  local field = { x = x0 + 120, y = y, w = w0 - 120, h = 30 }
-  pk.field(s, field, focus == "header")
+  for _, which in ipairs({ "header", "footer" }) do
+    local field = { x = x0, y = y, w = w0, h = 30 }
+    local words = asking.margin.words.summary(doc[which])
 
-  -- Its end, where the caret is, with `...` before it when the start is cut.
-  local words = ui.fitted(doc.header.text, field.w - 20, "ui", true)
+    pk.field(s, field, false)
+    s:text(field.x + 10, field.y + (30 - gfx.height()) // 2,
+           ui.fitted(words or (which == "header" and "No header" or "No footer"), field.w - 20, "ui"),
+           words and theme.text or theme.text_dim, nil, "ui")
+    ins:control(which .. "_text", field, function() asking.margin.begin(which) end)
 
-  s:text(field.x + 10, field.y + (30 - gfx.height()) // 2, words, theme.text, nil, "ui")
-
-  if focus == "header" then
-    s:fill(field.x + 10 + gfx.measure(words) + 1, field.y + 7, 2, 16, theme.ring)
+    y = y + 38
   end
 
-  ins:control("header_text", field, function() focus = "header" end)
+  local own = { x = x0, y = y, text = "Different first page", on = doc.first.on }
+  pk.check(s, own)
+  ins:control("first_page", own, function()
+    doc_edit("first", { first = { on = not doc.first.on, header = doc.first.header,
+                                  footer = doc.first.footer } })
+  end)
 
-  y = y + 38
+  y = y + 32
+
   pk.label(s, x0, y, "Margins")
   y = y + 18
 
@@ -1089,14 +1110,7 @@ local function draw_document(s, x0, w0, y)
     end)
   end
 
-  local pn = { x = x0, y = y + 4, text = "Page numbers", on = doc.footer.page_numbers }
-  pk.check(s, pn)
-  ins:control("page_numbers", pn, function()
-    doc_edit("footer", { footer = { on = doc.footer.on, from_bottom_mm = doc.footer.from_bottom_mm,
-                                    page_numbers = not doc.footer.page_numbers } })
-  end)
-
-  local lig = { x = x0 + w0 // 2, y = y + 4, text = "Ligatures", on = doc.ligatures }
+  local lig = { x = x0, y = y + 4, text = "Ligatures", on = doc.ligatures }
   pk.check(s, lig)
   ins:control("ligatures", lig, function()
     doc_edit("ligatures", { ligatures = not doc.ligatures })
@@ -1204,7 +1218,7 @@ local function draw_panel(s)
   end
 
   if panel == "document" then
-    draw_document(s, x0, w0, y)
+    if asking.margin.now then asking.margin.draw(s, x0, w0, y) else draw_document(s, x0, w0, y) end
     say_where(s)
     return
   end
@@ -1448,7 +1462,7 @@ local touched
 -- settings, each a table no edit changes in place.
 local function settings()
   return { styles = doc.styles, paper = doc.paper, comments = doc.comments,
-           margins_mm = doc.margins_mm, header = doc.header, footer = doc.footer,
+           margins_mm = doc.margins_mm, header = doc.header, footer = doc.footer, first = doc.first,
            facing = doc.facing, hyphenation = doc.hyphenation,
            ligatures = doc.ligatures, language = doc.language }
 end
@@ -1462,7 +1476,7 @@ local function put_back(entry)
 
   doc.comments = entry.comments
   doc.paper, doc.margins_mm = entry.paper, entry.margins_mm
-  doc.header, doc.footer = entry.header, entry.footer
+  doc.header, doc.footer, doc.first = entry.header, entry.footer, entry.first
   doc.facing, doc.hyphenation = entry.facing, entry.hyphenation
   doc.ligatures, doc.language = entry.ligatures, entry.language
 end
@@ -1577,10 +1591,10 @@ ed = textedit.new{
 -- **A change to the document's settings** - the paper, the margins, a
 -- header or a footer - each a new table in place of the old, checked as a
 -- file's would be, and undone as an edit is. A run of one kind - the
--- header's words typed - is one step to undo.
+-- words typed in one of a header's fields - is one step to undo.
 --
 function doc_edit(kind, fields)
-  ed:step(kind, kind == "header_text" or kind == "comment_text")
+  ed:step(kind, kind:find("^header_text") ~= nil or kind == "comment_text")
 
   local t = {}
   for k, v in pairs(doc) do t[k] = v end
@@ -1591,7 +1605,7 @@ function doc_edit(kind, fields)
   if not checked then return end
 
   doc.paper, doc.margins_mm = checked.paper, checked.margins_mm
-  doc.header, doc.footer = checked.header, checked.footer
+  doc.header, doc.footer, doc.first = checked.header, checked.footer, checked.first
   doc.facing, doc.hyphenation = checked.facing, checked.hyphenation
   doc.ligatures, doc.language = checked.ligatures, checked.language
   doc.comments = checked.comments
@@ -1774,6 +1788,13 @@ local function save()
     kept_edits = edits
     remember(path)
     said = "Saved " .. name
+
+    -- A new name, which a header may show.
+    if asking.margin.facts().title ~= asking.margin.title then
+      set = setting()
+      version = version + 1
+    end
+
     print(("writer: saved %s, %d paragraphs"):format(path, #doc.body))
   else
     said = "Couldn't save: " .. tostring(why)
@@ -1814,6 +1835,7 @@ end
 local function export_docx()
   local to = path and path:gsub("%.write$", "") .. ".docx" or "/Home/Untitled.docx"
   local ok, notes = docxwrite.write(to, doc, { title = (name:gsub("%.write$", "")),
+                                                date = asking.margin.facts().date,
                                                 pictures = picture })
 
   if ok then
@@ -2488,6 +2510,123 @@ function asking.link.open(address)
   end
 end
 
+-- `which`, "header" or "footer", with `fields` changed.
+function asking.margin.set(which, fields, kind)
+  local t = {}
+  for k, v in pairs(doc[which]) do t[k] = v end
+  for k, v in pairs(fields) do t[k] = v end
+
+  doc_edit(kind or which, { [which] = t })
+end
+
+-- The header or the footer opened to be typed: a field for each place, on
+-- the first page's own words when `first`.
+function asking.margin.begin(which, first)
+  local words = first and doc.first[which] or doc[which]
+  local now = { which = which, first = first or false, edits = {}, at = "middle" }
+
+  for _, slot in ipairs(asking.margin.words.SLOTS) do
+    now.edits[slot] = pk.textfield{ text = words[slot] }
+    now.edits[slot]:set_text(words[slot])
+  end
+
+  asking.margin.now, focus = now, "margin"
+  frame()
+  print(("writer: the %s opened%s"):format(which, first and ", the first page's" or ""))
+end
+
+function asking.margin.done()
+  asking.margin.now, focus, ed.last_kind = nil, nil, nil
+  frame()
+end
+
+-- What is in the field in hand, into the document: a step to undo for
+-- each field's typing.
+function asking.margin.keep()
+  local now = asking.margin.now
+  local text = now.edits[now.at].text
+  local kind = ("header_text %s %s %s"):format(now.which, now.at, now.first and "first" or "")
+  local was = now.first and doc.first[now.which] or doc[now.which]
+
+  if text == was[now.at] or not utf8.len(text) then return end
+
+  if now.first then
+    local first = { on = doc.first.on, header = doc.first.header, footer = doc.first.footer }
+
+    first[now.which] = { left = was.left, middle = was.middle, right = was.right, [now.at] = text }
+    doc_edit(kind, { first = first })
+  else
+    asking.margin.set(now.which, { [now.at] = text }, kind)
+  end
+end
+
+function asking.margin.key(c)
+  local now = asking.margin.now
+  local k, mods = keys.parts(c)
+
+  if c == 27 or c == 13 or c == 10 then
+    asking.margin.done()
+  elseif c == 9 or k == 9 then
+    local i = inspector.index_of(asking.margin.words.SLOTS, now.at)
+    now.at = asking.margin.words.SLOTS[(i - 1 + (mods & keys.SHIFT ~= 0 and 2 or 1)) % 3 + 1]
+    frame()
+  else
+    now.edits[now.at]:key(c)
+    asking.margin.keep()
+    frame()
+  end
+end
+
+function asking.margin.draw(s, x0, w0, y)
+  local now = asking.margin.now
+
+  s:text(x0, y, now.which == "header" and "Header" or "Footer", theme.text, nil, "title")
+  y = y + gfx.height("title") + 14
+
+  if doc.first.on then
+    local pages = { x = x0, y = y, w = w0, items = { { text = "Other pages" }, { text = "First page" } },
+                    chosen = now.first and 2 or 1 }
+    pk.segments(s, pages)
+    ins:control("which_pages", pages, function(cx, cy)
+      local i = pk.segment_at(pages, cx, cy)
+      if i then asking.margin.begin(now.which, i == 2) end
+    end)
+    y = y + pages.h + 16
+  end
+
+  for i, slot in ipairs(asking.margin.words.SLOTS) do
+    local f = now.edits[slot]
+
+    pk.label(s, x0, y, ({ "Left", "Middle", "Right" })[i])
+    f.x, f.y, f.w, f.h = x0, y + 18, w0, 30
+    f:draw(s, focus == "margin" and now.at == slot)
+    ins:control("margin_words_" .. slot, f, function(cx, cy)
+      now.at, focus = slot, "margin"
+      f:press(cx, cy)
+    end)
+
+    y = y + 60
+  end
+
+  local put = { x = x0, y = y, text = "Insert", chevron = true }
+  pk.button(s, put)
+  ins:control("margin_insert", put, function()
+    focus = "margin"
+    ins:open_menu("insert", put.x, put.y + put.h + 4, 200,
+                  { "Page Number", "Page 1 of 9", "Date", "Document\u{2019}s Name" }, nil, function(i)
+      now.edits[now.at]:insert(({ "{page}", asking.margin.words.counted(doc.language), "{date}", "{title}" })[i])
+      asking.margin.keep()
+      frame()
+    end)
+  end)
+
+  local done = { x = 0, y = y, text = "Done" }
+  done.w = pk.button_width(done.text)
+  done.x = x0 + w0 - done.w
+  pk.button(s, done)
+  ins:control("margin_done", done, function() asking.margin.done() end)
+end
+
 function asking.begin(t)
   t.edit = pk.textfield{ text = t.text or "", hint = t.hint }
   t.edit:set_text(t.text or "", true)
@@ -3049,23 +3188,8 @@ function sink:key(c)
     return true
   end
 
-  if focus == "header" then
-    local text = doc.header.text
-
-    if c == 13 or c == 10 or c == 27 or c == 9 then
-      focus = nil
-      ed.last_kind = nil
-      frame()
-    elseif c == 8 or c == 127 then
-      if #text > 0 then
-        doc_edit("header_text", { header = { on = doc.header.on, from_top_mm = doc.header.from_top_mm,
-                                             text = text:sub(1, utf8.offset(text, 0, #text) - 1) } })
-      end
-    elseif keys.printable(c) then
-      doc_edit("header_text", { header = { on = doc.header.on, from_top_mm = doc.header.from_top_mm,
-                                           text = text .. keys.text(c) } })
-    end
-
+  if focus == "margin" and asking.margin.now then
+    asking.margin.key(c)
     return true
   end
 
@@ -3088,11 +3212,16 @@ function sink:key(c)
   return ed:key(c)
 end
 
--- A field with the keyboard is what is cut, copied and pasted in. The
--- header's and a comment's are typed into, a paste's first line.
+-- A field with the keyboard is what is cut, copied and pasted in. A
+-- comment's and the find bar's are typed into, a paste's first line.
 function sink:edit(kind)
   if focus == "ask" then
     asking.now.edit:edit(kind)
+    frame()
+    return true
+  elseif focus == "margin" then
+    asking.margin.now.edits[asking.margin.now.at]:edit(kind)
+    asking.margin.keep()
     frame()
     return true
   elseif focus then
@@ -3213,12 +3342,16 @@ function sink:mouse(action, x, y, mods)
     pressed = false
     side:release()
     if asking.now then asking.now.edit:release() end
+    if asking.margin.now then asking.margin.now.edits[asking.margin.now.at]:release() end
     return true
   end
 
   if action == "move" and not pressed then
     side:drag(x, y)
     if asking.now and asking.now.edit:drag(x, y) then frame() end
+
+    local m = asking.margin.now
+    if m and m.edits[m.at]:drag(x, y) then frame() end
   end
 
   if action ~= "press" and not (action == "move" and pressed) then
@@ -3270,6 +3403,7 @@ function sink:mouse(action, x, y, mods)
 
     local took = ins:press(x, y)
     if focus ~= "ask" then asking.now = nil end
+    if panel ~= "document" then asking.margin.now = nil end
     if took then frame() end
 
     return true

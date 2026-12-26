@@ -45,8 +45,8 @@ with the place left out unless it is ticked, is 0.12.417 (18.1316). Edit in
 Paint waits for Paint's Develop view (`photoedit.md` P4). In Write, the
 outline beside the pages is 0.12.418 (18.1318). Links on Control-K are
 0.12.419 (18.1319). One's own styles are 0.12.420
-(18.1320). Next in Write: header and footer words, then character styles
-(R2). The PDF Viewer does not follow links yet.
+(18.1320). Words in the header and the footer are 0.12.421 (18.1321). Next
+in Write: character styles (R2). The PDF Viewer does not follow links yet.
 
 **24 December: the launcher finds places inside applications** (0.12.393,
 `search.md` Q8, `testing.md` 18.1291) - pages, single settings and

@@ -389,7 +389,7 @@ for p, page in ipairs(placed.pages) do
 
   for _, line in ipairs(page.lines) do line_of(line) end
 
-  if page.footer then piece(page.footer.piece, page.footer.baseline_pt) end
+  for _, pc in ipairs(page.footer and page.footer.pieces or {}) do piece(pc, page.footer.baseline_pt) end
 end
 
 -- And read back by Kosmos's own reader, through the PDF Kit's door: every

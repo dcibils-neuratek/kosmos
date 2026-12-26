@@ -1,3 +1,7 @@
+0.12.421  26 December 2026
+Write: your words in the header and footer
+    Each has a left, a middle and a right, in the Format panel under Document. Insert puts in the page number, the number of pages, the date or the document's name. The first page can have words of its own.
+
 0.12.420  26 December 2026
 Write: your own styles
     In the Format panel, Update Style from Selection changes a style and every paragraph in it, and New Style makes one from the words at the cursor. Rename and Delete are at the end of the list of styles.

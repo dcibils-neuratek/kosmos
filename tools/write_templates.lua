@@ -60,7 +60,7 @@ TEMPLATES.Blank = writedoc.new()
 
 TEMPLATES.Letter = doc({
   header = { on = false, from_top_mm = 9, text = "" },
-  footer = { on = false, from_bottom_mm = 6, page_numbers = false },
+  footer = { on = false, from_bottom_mm = 6, middle = "" },
 }, {
   p("Body", { { text = "Your Name", weight = "SemiBold" },
               "\n12 Harbour Street\nMontevideo 11000\nyou@example.com" },
@@ -87,7 +87,7 @@ TEMPLATES.Letter = doc({
 
 TEMPLATES.Report = doc({
   header = { on = true, from_top_mm = 9, text = "Report Title" },
-  footer = { on = true, from_bottom_mm = 6, page_numbers = true },
+  footer = { on = true, from_bottom_mm = 6, middle = "{page}" },
   hyphenation = true,
 }, {
   p("Title", "Report Title", { before_pt = 200, after_pt = 8 }),
@@ -116,7 +116,7 @@ TEMPLATES.Report = doc({
 
 TEMPLATES.Essay = doc({
   header = { on = true, from_top_mm = 9, text = "Your Name" },
-  footer = { on = true, from_bottom_mm = 6, page_numbers = true },
+  footer = { on = true, from_bottom_mm = 6, middle = "{page}" },
   hyphenation = true,
 }, {
   p("Title", "The Title of the Essay", { align = "center", after_pt = 6 }),
@@ -147,7 +147,7 @@ TEMPLATES.Essay = doc({
 TEMPLATES.CV = doc({
   margins_mm = { top = 20, bottom = 20, left = 22, right = 22 },
   header = { on = false, from_top_mm = 9, text = "" },
-  footer = { on = false, from_bottom_mm = 6, page_numbers = false },
+  footer = { on = false, from_bottom_mm = 6, middle = "" },
 }, {
   p("Title", "Your Name", { after_pt = 2 }),
   p("Body", { { text = "The work you do", colour = ACCENT, weight = "Medium" } },

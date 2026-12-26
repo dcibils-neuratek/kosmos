@@ -25,6 +25,7 @@
 local writedoc = {}
 
 local richtext = use("/Kosmos/Libraries/richtext.lua")
+local headfoot = use("/Kosmos/Libraries/headfoot.lua")
 
 writedoc.FORMAT = "kosmos-write"
 writedoc.VERSION = 1
@@ -96,8 +97,9 @@ function writedoc.new()
     format = writedoc.FORMAT, version = writedoc.VERSION,
     paper = { name = "A4", width_mm = 210, height_mm = 297, landscape = false },
     margins_mm = { top = 25, bottom = 25, left = 25, right = 25 },
-    header = { on = true, from_top_mm = 9, text = "" },
-    footer = { on = true, from_bottom_mm = 6, page_numbers = true },
+    header = { on = true, from_top_mm = 9, left = "", middle = "", right = "" },
+    footer = { on = true, from_bottom_mm = 6, left = "", middle = "{page}", right = "" },
+    first = { on = false, header = headfoot.words(), footer = headfoot.words() },
     facing = false, hyphenation = false, ligatures = true, language = "en-us",
     styles = styles,
     body = { { style = writedoc.BODY, runs = {} } },
@@ -197,16 +199,23 @@ function writedoc.check(t)
   local head = type(t.header) == "table" and t.header or {}
   local foot = type(t.footer) == "table" and t.footer or {}
 
-  -- A header's words: one line, printable, short enough for a margin.
-  local words = type(head.text) == "string"
-                and head.text:gsub("[%z\1-\31\127]", ""):sub(1, 200) or ""
+  -- A file from before a header had three places has one text, and its
+  -- footer a page number or none. Both stood in the middle.
+  local function said(t) return t.left ~= nil or t.middle ~= nil or t.right ~= nil end
 
-  doc.header = { on = flag(head.on, true),
-                 from_top_mm = measure(head.from_top_mm, 0, 100, 9),
-                 text = words }
-  doc.footer = { on = flag(foot.on, true),
-                 from_bottom_mm = measure(foot.from_bottom_mm, 0, 100, 6),
-                 page_numbers = flag(foot.page_numbers, true) }
+  doc.header = headfoot.words(said(head) and head or { middle = head.text })
+  doc.header.on = flag(head.on, true)
+  doc.header.from_top_mm = measure(head.from_top_mm, 0, 100, 9)
+
+  doc.footer = headfoot.words(said(foot) and foot
+                              or { middle = flag(foot.page_numbers, true) and "{page}" or "" })
+  doc.footer.on = flag(foot.on, true)
+  doc.footer.from_bottom_mm = measure(foot.from_bottom_mm, 0, 100, 6)
+
+  local first = type(t.first) == "table" and t.first or {}
+
+  doc.first = { on = flag(first.on, false), header = headfoot.words(first.header),
+                footer = headfoot.words(first.footer) }
 
   doc.facing = flag(t.facing, false)
   doc.hyphenation = flag(t.hyphenation, false)
