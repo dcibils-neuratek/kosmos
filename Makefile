@@ -2761,6 +2761,7 @@ SKCMS_DIR := runtime/upstream/skcms
 PICTURE_KIT_SRCS := user/kits/picture/picture.c user/kits/picture/encode.c \
                     user/kits/picture/turn.c user/kits/picture/bmp.c \
                     user/kits/picture/crop.c user/kits/picture/cropfile.c
+PICTURE_KIT_GFX := user/kits/gfx/develop.c user/kits/gfx/effects.c
 PICTURE_KIT_HDRS := user/kits/picture/picture.h user/kits/picture/picture_internal.h \
                     user/kits/picture/crop.h
 PICTURE_HOST_LIBS := $(W5_HOST)/lib/libtiff.a $(W5_HOST)/lib/libpng.a $(W5_HOST)/lib/libjpeg.a \
@@ -2771,7 +2772,8 @@ $(W5_HOST)/lib/libtiff.a: tools/w5_build.py tools/upstream.py
 	python3 tools/w5_build.py host libtiff
 $(HOSTDIR)/test_picture: tools/test_picture.c $(PICTURE_KIT_SRCS) $(PICTURE_KIT_HDRS) \
                          user/kits/gfx/picture_decode.c user/kits/gfx/exif.c \
-                         user/kits/gfx/webp_decode.c $(PICTURE_HOST_LIBS)
+                         user/kits/gfx/webp_decode.c $(PICTURE_KIT_GFX) user/kits/gfx/develop.h \
+                         $(PICTURE_HOST_LIBS)
 	@mkdir -p $@-o
 	$(HOST_CC) $(PICTURE_FLAGS) -c runtime/upstream/stb/stb_impl.c -w -o $@-o/stb.o
 	$(HOST_CC) $(PICTURE_FLAGS) -c runtime/upstream/miniz/miniz.c -w -o $@-o/miniz.o
@@ -2779,7 +2781,7 @@ $(HOSTDIR)/test_picture: tools/test_picture.c $(PICTURE_KIT_SRCS) $(PICTURE_KIT_
 	clang++ -std=c++17 -O2 -ffp-contract=off -w -I$(SKCMS_DIR) -DSKCMS_FORCE_BASELINE -DSKCMS_DISABLE_HSW -DSKCMS_DISABLE_SKX -c $(SKCMS_DIR)/src/skcms_TransformBaseline.cc \
 	        -o $@-o/skcms_baseline.o
 	$(HOST_CC) $(PICTURE_FLAGS) -Wall -Wextra -Werror -I$(W5_HOST)/include -I$(SKCMS_DIR) \
-	        -Iuser/kits/picture -o $@ tools/test_picture.c $(PICTURE_KIT_SRCS) \
+	        -Iuser/kits/picture -Iuser/kits/gfx -o $@ tools/test_picture.c $(PICTURE_KIT_SRCS) $(PICTURE_KIT_GFX) \
 	        user/kits/gfx/picture_decode.c user/kits/gfx/exif.c user/kits/gfx/webp_decode.c \
 	        user/kits/compress/gzip.c $@-o/*.o $(PICTURE_HOST_LIBS) -lc++ \
 	        -framework ApplicationServices -framework ImageIO -framework CoreFoundation
@@ -2926,9 +2928,11 @@ $(HOSTDIR)/test_resample $(HOSTDIR)/test_resample_x86: tools/test_resample.c use
 $(HOSTDIR)/test_scopes $(HOSTDIR)/test_scopes_x86: tools/test_scopes.c user/kits/gfx/scopes.c user/kits/gfx/scopes.h \
                                                     user/kits/gfx/blendmode.c user/kits/gfx/blendmode.h
 $(HOSTDIR)/test_effects $(HOSTDIR)/test_effects_x86: tools/test_effects.c user/kits/gfx/effects.c user/kits/gfx/effects.h
+$(HOSTDIR)/test_develop $(HOSTDIR)/test_develop_x86: tools/test_develop.c user/kits/gfx/develop.c user/kits/gfx/develop.h \
+                                                      user/kits/gfx/effects.c user/kits/gfx/effects.h
 $(HOSTDIR)/test_grade $(HOSTDIR)/test_grade_x86: tools/test_grade.c user/kits/gfx/grade.c user/kits/gfx/grade.h
 
-PAINT_P0_TESTS := blendmode resample scopes effects grade
+PAINT_P0_TESTS := blendmode resample scopes effects grade develop
 $(addprefix $(HOSTDIR)/test_,$(PAINT_P0_TESTS)):
 	@mkdir -p $(dir $@)
 	$(HOST_CC) $(PAINT_HOST_FLAGS) -o $@ $(filter %.c,$^) -lm
@@ -4696,7 +4700,7 @@ MEDIAKIT_OBJS := $(MEDIA_OBJS) $(UBUILD)/user/kits/media/media_kosmos.c.o
 # with the userland's flags on every `make apps`.
 PAINT_KIT_SRCS := user/kits/gfx/blendmode.c user/kits/gfx/resample.c \
                   user/kits/gfx/scopes.c user/kits/gfx/effects.c \
-                  user/kits/gfx/grade.c user/kits/canvas/canvas_core.c \
+                  user/kits/gfx/grade.c user/kits/gfx/develop.c user/kits/canvas/canvas_core.c \
                   user/kits/brush/brush_core.c
 PAINT_KIT_OBJS := $(patsubst %.c,$(UBUILD)/%.c.o,$(PAINT_KIT_SRCS))
 MEDIAKIT_OBJS += $(PAINT_KIT_OBJS)
@@ -7210,7 +7214,7 @@ build/airports/airports.tsv: tools/airports.py
 # semihosting and a timeout.
 # The host half of the tests: every check that boots nothing. Seconds, and
 # run by `tools/gate.py` beside the machines rather than before them.
-host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_iwxctl $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_threadchan $(HOSTDIR)/test_irc $(HOSTDIR)/test_keymap $(KEYMAP_KEYS) $(KEYMAP_REFS) $(HOSTDIR)/test_spell $(SPELL_DICTS) $(HOSTDIR)/test_folderkit $(HOSTDIR)/test_xml $(HOSTDIR)/test_netfs_peer $(HOSTDIR)/test_netfs $(HOSTDIR)/test_ftp $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_btsmp $(HOSTDIR)/test_btle $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_hfsplusdecode $(HOSTDIR)/hfsls $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_exif $(HOSTDIR)/test_exif_x86 $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_crop $(HOSTDIR)/test_crop_x86 $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_blendmode $(HOSTDIR)/test_blendmode_x86 $(HOSTDIR)/test_resample $(HOSTDIR)/test_resample_x86 $(HOSTDIR)/test_scopes $(HOSTDIR)/test_scopes_x86 $(HOSTDIR)/test_effects $(HOSTDIR)/test_effects_x86 $(HOSTDIR)/test_grade $(HOSTDIR)/test_grade_x86 $(HOSTDIR)/test_canvas $(HOSTDIR)/test_canvas_x86 $(HOSTDIR)/test_canvas_nocopy $(HOSTDIR)/test_brush $(HOSTDIR)/test_brush_x86 $(HOSTDIR)/test_brush_shift $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_icy $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86 $(HOSTDIR)/test_picture
+host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_iwxctl $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_threadchan $(HOSTDIR)/test_irc $(HOSTDIR)/test_keymap $(KEYMAP_KEYS) $(KEYMAP_REFS) $(HOSTDIR)/test_spell $(SPELL_DICTS) $(HOSTDIR)/test_folderkit $(HOSTDIR)/test_xml $(HOSTDIR)/test_netfs_peer $(HOSTDIR)/test_netfs $(HOSTDIR)/test_ftp $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_btsmp $(HOSTDIR)/test_btle $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_hfsplusdecode $(HOSTDIR)/hfsls $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_exif $(HOSTDIR)/test_exif_x86 $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_crop $(HOSTDIR)/test_crop_x86 $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_blendmode $(HOSTDIR)/test_blendmode_x86 $(HOSTDIR)/test_resample $(HOSTDIR)/test_resample_x86 $(HOSTDIR)/test_scopes $(HOSTDIR)/test_scopes_x86 $(HOSTDIR)/test_effects $(HOSTDIR)/test_effects_x86 $(HOSTDIR)/test_grade $(HOSTDIR)/test_grade_x86 $(HOSTDIR)/test_develop $(HOSTDIR)/test_develop_x86 $(HOSTDIR)/test_canvas $(HOSTDIR)/test_canvas_x86 $(HOSTDIR)/test_canvas_nocopy $(HOSTDIR)/test_brush $(HOSTDIR)/test_brush_x86 $(HOSTDIR)/test_brush_shift $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_icy $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86 $(HOSTDIR)/test_picture
 	@# No C outside `kosmos_lua_open` puts a name into every Lua state.
 	@# Doom's, Quake's and the Super Nintendo's kits did, and a global with
 	@# a program's name hides the program from the prompt: `snes --scale 3`
@@ -7622,15 +7626,19 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	$(HOSTDIR)/test_blur_x86
 	@# The family's shared pieces and the Canvas Kit (docs/photoedit.md P0,
 	@# P1), both ways, and each one's control, which must fail.
-	@for t in blendmode resample scopes effects grade canvas brush; do \
+	@for t in blendmode resample scopes effects grade develop canvas brush; do \
 	  $(HOSTDIR)/test_$$t || exit 1; $(HOSTDIR)/test_$${t}_x86 || exit 1; done
 	@for c in "blendmode swap" "resample lanczos2" "scopes with-transparent" \
-	          "effects unrounded" "grade order" "canvas_nocopy" "brush_shift"; do \
+	          "effects unrounded" "grade order" "develop order" "canvas_nocopy" "brush_shift"; do \
 	  set -- $$c; \
 	  if $(HOSTDIR)/test_$$1 $$2 >/dev/null; then \
 	    echo "FAIL: test_$$1's control $$2 passed: the checks do not bite"; exit 1; fi; done
 	$(HOSTDIR)/lua tools/test_undo.lua
 	$(HOSTDIR)/lua tools/test_params.lua
+	$(HOSTDIR)/lua tools/test_develop.lua
+	$(HOSTDIR)/lua tools/test_photoedit.lua
+	@if $(HOSTDIR)/lua tools/test_develop.lua trusting >/dev/null; then \
+	  echo "FAIL: test_develop.lua's control passed: the checks do not bite"; exit 1; fi
 	@if $(HOSTDIR)/lua tools/test_undo.lua no-coalesce >/dev/null; then \
 	  echo "FAIL: test_undo's control passed: the checks do not bite"; exit 1; fi
 	@if $(HOSTDIR)/lua tools/test_params.lua lenient >/dev/null; then \

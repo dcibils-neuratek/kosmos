@@ -81,12 +81,12 @@ void gfx_scope_paint(const uint32_t *counts, unsigned cw, unsigned ch, uint32_t 
 
 /*
  * One channel of a histogram drawn as bars, `w` by `h`, each bin's bar as
- * tall as its count against the tallest, in `colour` (`0xAARRGGBB`) laid
+ * tall as its count against `full` (0: the tallest's), in `colour` (`0xAARRGGBB`) laid
  * over what is in `dst`: R, G and B drawn in turn over one another make
  * Photoshop's coloured histogram. Bins are spread across the width by
  * `bin * w / 256`.
  */
 void gfx_histogram_paint(const uint32_t *bins, uint32_t *dst, size_t pitch,
-                         unsigned w, unsigned h, uint32_t colour);
+                         unsigned w, unsigned h, uint32_t full, uint32_t colour);
 
 #endif /* KOSMOS_GFX_SCOPES_H */

@@ -53,6 +53,7 @@
 
 #include "skcms.h"
 #include "crop.h"
+#include "develop.h"
 #include "exif.h"
 #include "picture.h"
 
@@ -1031,8 +1032,9 @@ static void odd_png(const char *name, int colour, int depth, const char *chunk)
     fclose(f);
 }
 
-/* The kind `crop_file` asks for; 0 is the file's own. */
+/* The kind `crop_file` asks for, 0 the file's own, and how it develops. */
 static int crop_as;
+static const struct gfx_develop *crop_develop;
 
 /* `from` cropped to `t` by the kit. */
 static int crop_file(const char *from, const char *to, const struct picture_frame *f, unsigned w, unsigned h,
@@ -1041,7 +1043,7 @@ static int crop_file(const char *from, const char *to, const struct picture_fram
     size_t n;
     uint8_t *b = slurp(path_of(from), &n);
     struct sink_file s = { fopen(path_of(to), "wb"), 0 };
-    int got = picture_crop(b, n, f, w, h, crop_as, &(struct picture_io){ &s, to_file }, why);
+    int got = picture_crop(b, n, f, w, h, crop_develop, crop_as, &(struct picture_io){ &s, to_file }, why);
 
     fclose(s.f);
     free(b);
@@ -1163,6 +1165,61 @@ static void crop_checks(void)
     free(a.p);
 }
 
+/* A frame developed as it is cut is the cut developed afterwards. */
+static void develop_checks(void)
+{
+    static const struct { const char *name; unsigned depth, tol; } from[] = {
+        { "plain.png", 8, 0 }, { "alpha.png", 8, 0 }, { "wide-alpha.png", 16, 0 }, { "plain.jpg", 8, 9 },
+    };
+    struct picture_frame f = { 6, 0, 0, 0 };
+    struct gfx_develop d;
+
+    gfx_develop_identity(&d);
+    d.exposure = 0.4f;
+    d.saturation = -0.3f;
+    d.sharpness = 0.5f;
+    d.vignette = 0.6f;
+
+    for (int i = 0; i < 4; i++) {
+        struct rows a, b;
+        struct picture_facts fa, fb;
+        const char *why = NULL;
+        unsigned worst = 0, moved = 0;
+
+        crop_develop = NULL;
+        int got = crop_file(from[i].name, "crop.out", &f, 30, 20, &why);
+
+        got = got ? got : decode("crop.out", from[i].depth, &a, &fa);
+        crop_develop = &d;
+        got = got ? got : crop_file(from[i].name, "crop.out", &f, 30, 20, &why);
+        got = got ? got : decode("crop.out", from[i].depth, &b, &fb);
+        CHECK(got == PICTURE_OK, "%s was not developed: %s", from[i].name, why ? why : "?");
+        if (got) continue;
+
+        size_t bytes = a.pitch * a.h, row = (size_t)a.w * a.depth / 2;
+        uint8_t *was = malloc(bytes);
+
+        memcpy(was, a.p, bytes);
+        gfx_develop(&d, a.p, a.depth, a.pitch, a.p, a.pitch, a.w, a.h, 1);
+
+        for (size_t k = 0; k < bytes; k += a.depth / 8) {
+            if (k % a.pitch >= row) continue;
+
+            int x = a.depth == 16 ? *(uint16_t *)((uint8_t *)a.p + k) : ((uint8_t *)a.p)[k];
+            int y = b.depth == 16 ? *(uint16_t *)((uint8_t *)b.p + k) : ((uint8_t *)b.p)[k];
+
+            worst = (unsigned)abs(x - y) > worst ? (unsigned)abs(x - y) : worst;
+            moved += was[k] != ((uint8_t *)b.p)[k];
+        }
+        CHECK(worst <= from[i].tol && moved > bytes / 8, "%s developed: %u steps out, %u bytes moved",
+              from[i].name, worst, moved);
+        free(was);
+        free(a.p);
+        free(b.p);
+    }
+    crop_develop = NULL;
+}
+
 /* The camera's facts in a cropped file, and the new size with them. */
 static void crop_facts(const char *from)
 {
@@ -1171,7 +1228,7 @@ static void crop_facts(const char *from)
     struct sink_file s = { fopen(path_of("crop.jpg"), "wb"), 0 };
     struct picture_frame f = { 1, 0, 0, 0 };
     const char *why = NULL;
-    int got = picture_crop(b, n, &f, 20, 10, 0, &(struct picture_io){ &s, to_file }, &why);
+    int got = picture_crop(b, n, &f, 20, 10, NULL, 0, &(struct picture_io){ &s, to_file }, &why);
 
     fclose(s.f);
     CHECK(got == PICTURE_OK, "%s was not cropped: %s", from, why ? why : "?");
@@ -1496,6 +1553,7 @@ int main(int argc, char **argv)
     writer_checks();
     turn_checks();
     crop_checks();
+    develop_checks();
     crop_facts("build/host/exif/full-ii.jpg");
     crop_facts("build/host/exif/full-mm.jpg");
 

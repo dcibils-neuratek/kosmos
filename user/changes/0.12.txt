@@ -1,3 +1,7 @@
+0.12.416  26 December 2026
+Photo Viewer: adjust a picture
+    Press A for sliders over light, colour and detail, eight looks, Auto, and a histogram that follows every change. Save Copy keeps the original, and the copy opens again with its sliders where you left them.
+
 0.12.415  25 December 2026
 Photo Viewer: change an edited copy again
     Crop an edited copy and it starts from the original, with the frame where you left it. Revert to Original, Save As Copy and Replace Original are in the menu.

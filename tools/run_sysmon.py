@@ -688,14 +688,15 @@ def cost_wrong(line):
     return []
 
 
-def pace_wrong(samples, seconds, pace):
+def pace_wrong(samples, seconds, pace, telling=0):
     """The kit ticks at the pace or a little after it, never before, and the
     first sample comes at once: so no more than one over, and a pass slower
     than the pace under TCG costs a little. Half the pace's count would be
-    the old fault, two ticks to a column."""
-    want = seconds / pace
+    the old fault, two ticks to a column. `telling` is what `--tell` took of
+    the seconds: it may make a tick late and need not."""
+    want = (seconds - telling) / pace
 
-    if want * 0.75 - 1 <= samples <= want + 2:
+    if want * 0.75 - 1 <= samples <= seconds / pace + 2:
         return []
 
     return ["every %s s, System Monitor took %d samples in %.1f s - %.1f is the pace's"
@@ -946,8 +947,8 @@ def controls(text, said, doc, temperatures, tiles, gpu_why, battery, cost, pace_
     if not cost_wrong((cost or "").replace("messages", "requests")):
         bitten.append("a cost line not in its shape was not caught")
 
-    for samples, seconds, pace in pace_seen:
-        if not pace_wrong(samples // 2, seconds, pace):
+    for samples, seconds, pace, telling in pace_seen:
+        if not pace_wrong(samples // 2, seconds, pace, telling):
             bitten.append("half the samples of a %s s pace were not caught" % pace)
 
     return bitten
@@ -1279,12 +1280,10 @@ def main():
                 return None
 
             x, y, _, rh, samples = (int(v) for v in n.groups()[:5])
-            # The span less what `--tell` took: a tell is the suite's own
-            # cost, and on TCG it makes the tick that tells late.
-            seconds = float(n.group(6)) - float(n.group(7))
-            pace_seen.append((samples, seconds, pace))
-
-            check(not pace_wrong(samples, seconds, pace), "; ".join(pace_wrong(samples, seconds, pace)))
+            seconds, telling = float(n.group(6)), float(n.group(7))
+            pace_seen.append((samples, seconds, pace, telling))
+            wrong = pace_wrong(samples, seconds, pace, telling)
+            check(not wrong, "; ".join(wrong))
             return x, y, rh
 
         # A second a sample, as it opens; then each pace chosen, and the

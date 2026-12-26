@@ -302,11 +302,11 @@ the second user that makes each one a kit.
 
 ```lua
 local develop = use("/Kosmos/Libraries/develop.lua")
-local r = develop.read(path)          -- the recipe in a file's attributes, or nil
-r = r or develop.new()                -- every parameter at its default
+local r = develop.new()               -- every parameter at its default
+r = develop.read(words)               -- or the recipe an edited copy keeps
 develop.set(r, "exposure", 0.35)      -- clamped to its declared range
 develop.auto(r, hist)                 -- from scopes' bins
-develop.write(path, r, { original = from })  -- photo:edit:* attributes
+develop.line(r)                       -- "exposure=0.35 look=Warm", for photo:develop
 develop.struct(r)                     -- the Develop layer, in canvas.h's struct
 
 local k = use("media.elf")
@@ -366,9 +366,10 @@ of it is inside one process; the rule still decides the shape.
 - **The histogram** is drawn by `scopes.c` into a 256 by 96 surface the
   panel shows. Its bins reach Lua only for Auto: 4 by 256 numbers, once
   a press.
-- **The recipe on disk** is attributes: flat names to numbers
-  (`photo:edit:exposure = 0.35`), under the kilobyte a `setattr`
-  carries. A drive that keeps no attributes (a FAT stick) gets the
+- **The recipe on disk** is one attribute, `photo:develop`, of the values
+  that were changed (`exposure=0.35 look=Warm strength=0.80`), beside the
+  frame's. All of a copy's attributes are 683 bytes at their longest, of
+  the 1024 a `setattr` carries. A drive that keeps no attributes (a FAT stick) gets the
   edited copy's pixels and no recipe; the copy is still a correct
   picture.
 - **A save** goes out in pieces through `picture_io` and
@@ -628,6 +629,24 @@ now*) and name their subjects in `tools/suite_subjects.py`.
   - The drag measured under `-icount` as a regression number, and on the
     M700 from the event to the slot.
   - Control: a fixture split three to one must not give equal spikes.
+  - **Built 26 December (0.12.416)**, ahead of V4. The pixels are
+    `gfx/develop.c`, one pass over the picture in vectors, through
+    `picture.develop`; the recipe, the Looks and Auto are `develop.lua`; the
+    panel is `adjustview.lua`; and `photoedit.lua` holds one edit, with one
+    undo list, that Crop and Adjust both change. The key is A, and `\` shows
+    before and after. What differs from the design above:
+    - Shadows and Highlights follow each pixel's own light rather than a
+      blurred mask of it.
+    - The picture is developed on the window's thread at the size it is
+      shown, so Adjust has no zoom. V4's ring and levels are not needed for
+      it.
+    - Noise reduction softens differences under 6% from a small blur; it is
+      no edge-preserving filter.
+    - The histogram evens each channel over five values, since a slider
+      leaves gaps between them that were drawn as teeth. Clipping is counted
+      before that.
+    - Before is held with the pointer. `\` switches, because a window is not
+      told when a key goes up.
 - **V6. Crop, straighten, rotate and flip.** On `resample.c`.
   **Rotate and flip of a JPEG built 24 December (0.12.409)**, ahead of V4
   and V5 since they need none of Paint's kits: `gfx_exif_turn` in
@@ -718,5 +737,3 @@ Diego agrees.
   `photoedit.md`'s, and V4 and V5 take them as they land.
 - **Whether a lent surface holds 60 frames in a kit window** while it
   changes every frame. Paint's P3 measures it first.
-- **Attribute room.** About 30 numbers under `photo:edit:` should fit in
-  a `setattr`'s kilobyte; V7 checks it with every field at its longest.

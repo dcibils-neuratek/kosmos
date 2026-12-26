@@ -242,11 +242,16 @@ static void painting(void)
     memset(bins, 0, sizeof(bins));
     bins[128] = 500; bins[10] = 100;
     for (i = 0; i < 64 * 20; i++) bars[i] = 0xFF000000u;
-    gfx_histogram_paint(bins, bars, 64, 64, 20, 0xFFFFFFFFu);
+    gfx_histogram_paint(bins, bars, 64, 64, 20, 0, 0xFFFFFFFFu);
     for (y = 0; y < 20; y++) tall += bars[y * 64 + 32] == 0xFFFFFFFFu;
     for (x = 40; x < 64; x++) for (y = 0; y < 20; y++) if (x != 32 && bars[y * 64 + x] != 0xFF000000u) empty = 0;
     check(tall == 20, "the tallest bin's bar is not the full height");
     check(empty, "an empty bin drew a bar");
+
+    for (i = 0; i < 64 * 20; i++) bars[i] = 0xFF000000u;
+    gfx_histogram_paint(bins, bars, 64, 64, 20, 200, 0xFFFFFFFFu);
+    for (tall = 0, y = 0; y < 20; y++) tall += bars[y * 64 + 2] == 0xFFFFFFFFu;
+    check(tall == 10 && bars[32] == 0xFFFFFFFFu, "bars are not drawn against the count asked for");
 }
 
 int main(int argc, char **argv)

@@ -3,24 +3,19 @@
 -- `docs/photos.html` 4): the picture with the frame and the straighten dial
 -- over it, and the panel of ratios, turns and flips beside it.
 --
---   local c = cropview.new{ win = win, w = 5120, h = 3413,
---                           picture = function() return surface end,
---                           on_change = function() end }
+--   local c = cropview.new{ win = win, edit = photoedit.new{...},
+--                           picture = function() return surface end }
 --   win:add(c.view) win:add(c.panel)
 --   c:place(x, y, w, h)       -- and again when the window changes size
 --   c:key(k, mods)            -- true when the key was for it
---   c.frame:cut()             -- what `pictures.crop` is given
 --   c:close()
---
--- `frame`, in the call, is a `cut` to begin from: an edited copy's. `changed`
--- is said against it.
 --
 -- The frame's sums are `cropframe.lua`; the turned picture is drawn in C by
 -- the Picture Kit, from a copy the window's size.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local keys = use("/Kosmos/Libraries/keys.lua")
-local cropframe = use("/Kosmos/Libraries/cropframe.lua")
+local develop = use("/Kosmos/Libraries/develop.lua")
 local kit = use("/Kosmos/Kits/picture")
 local theme = ui.theme
 
@@ -33,7 +28,6 @@ local PANEL_W = 300
 local MARGIN = 28                       -- around the picture
 local DIAL_W, DIAL_H, DIAL_UP = 460, 74, 14
 local NEAR = 12                         -- how near a handle a press may be
-local MOST_STEPS = 100
 
 local WHITE, EDGE, GRID = 0xffffffff, 0xe6ffffff, 0x59ffffff
 local OUTSIDE, CHIP = 0xb806090f, 0x80000000
@@ -52,57 +46,11 @@ end
 local function angle_words(a) return ("%.1f°"):format(a == 0 and 0 or a) end
 
 --------------------------------------------------------------------------
--- Changes, and taking them back.
+-- Changes.
 --------------------------------------------------------------------------
 
-local function copy(t)
-  local out = {}
+function Crop:change(name, f) self.edit:change(name, function(e) f(e.frame) end) end
 
-  for k, v in pairs(t) do out[k] = v end
-  return out
-end
-
-local function restore(self, was)
-  for k in pairs(self.frame) do self.frame[k] = nil end
-  for k, v in pairs(was) do self.frame[k] = v end
-end
-
-local function changed(self)
-  self.dial.value = math.floor(self.frame.angle * 10 + 450.5)
-  self.win.dirty = true
-  if self.on_change then self.on_change(self) end
-end
-
--- `f` run on the frame as one step. Steps of the same `name` one after
--- another are one: the dial's, and a drag's.
-function Crop:change(name, f)
-  if not name or name ~= self.last then
-    self.undos[#self.undos + 1] = copy(self.frame)
-    if #self.undos > MOST_STEPS then table.remove(self.undos, 1) end
-  end
-
-  self.last, self.redos = name, {}
-  f(self.frame)
-  changed(self)
-end
-
-local function back(self, from, to)
-  local was = table.remove(from)
-
-  if not was then return false end
-
-  to[#to + 1] = copy(self.frame)
-  restore(self, was)
-  self.last = nil
-  changed(self)
-  return true
-end
-
-function Crop:undo() return back(self, self.undos, self.redos) end
-function Crop:redo() return back(self, self.redos, self.undos) end
-
-function Crop:turn(how) self:change(nil, function(f) f:turn(how) end) end
-function Crop:reset() self:change(nil, function(f) f:reset() end) end
 function Crop:turn_ratio()
   if self.frame.ratio then self:change(nil, function(f) f:turn_ratio() end) end
 end
@@ -131,8 +79,18 @@ local function free(self)
   self.small, self.shown, self.drawn = nil, nil, nil
 end
 
--- A copy of the picture at the largest size it is shown, and the surface it
--- is drawn turned into.
+-- How the picture is developed here: without the vignette, which goes round
+-- the frame and not the picture.
+local function look(self)
+  local r = {}
+
+  for k, v in pairs(self.edit.recipe) do r[k] = v end
+  r.vignette = 0
+  return r
+end
+
+-- A copy of the picture at the largest size it is shown, developed, and the
+-- surface it is drawn turned into.
 local function make(self)
   local f = self.frame
   local k = math.max(fitted(self, f.was_w, f.was_h, 0), fitted(self, f.was_h, f.was_w, 0))
@@ -145,6 +103,8 @@ local function make(self)
   self.small:stretch(source, 0, 0, sw, sh, 0, 0, w, h, nil, true)
   self.shown = gfx.surface{ w = self.view.w, h = self.view.h }
   self.small_scale = w / f.was_w
+  self.developed = develop.line(look(self))
+  if self.developed ~= "" then kit.develop(self.small, self.small, develop.struct(look(self)), self.small_scale) end
 end
 
 -- The view's pixels to a picture's, and the picture's middle in the view.
@@ -159,7 +119,7 @@ local function draw_picture(self, g)
   local k, cx, cy = where(self)
   local said = ("%d %.1f %d %d"):format(f.orientation, f.angle, v.w, v.h)
 
-  if not self.small then make(self) end
+  if not self.small or develop.line(look(self)) ~= self.developed then make(self) end
 
   if said ~= self.drawn then
     local s = k / self.small_scale
@@ -186,7 +146,7 @@ local function draw_frame(self, g)
   g:wash(r, t, v.w - r, h, OUTSIDE)
 
   -- Thirds, while the frame or the dial is moved.
-  if self.last then
+  if self.edit.last then
     for i = 1, 2 do
       g:wash(l + w * i // 3, t, 1, h, GRID)
       g:wash(l, t + h * i // 3, w, 1, GRID)
@@ -247,6 +207,7 @@ local function make_view(self)
   v.focusable = true
 
   function v.draw(_, g)
+    self.dial.value = math.floor(self.frame.angle * 10 + 450.5)
     draw_picture(self, g)
     draw_frame(self, g)
     draw_dial(self, g)
@@ -268,7 +229,8 @@ local function make_view(self)
       end)
       self.at_x, self.at_y = px, py
     elseif action == "release" then
-      self.part, self.last = nil, nil
+      self.part = nil
+      self.edit:seal()
       self.win.dirty = true
     end
 
@@ -311,12 +273,12 @@ local function make_panel(self)
     { "Horizontal", "fliph", "across" }, { "Vertical", "flipv", "over" },
   }
   local reset = ui.button{ text = "Reset Crop", w = PANEL_W - 32, on_click = function()
-    if not self.busy then self:reset() end
+    if not self.busy then self:change(nil, function(f) f:reset() end) end
   end }
 
   for i, t in ipairs(turns) do
     turns[i] = ui.button{ text = t[1], icon = t[2], w = (PANEL_W - 38) // 2, h = 29, centre = true,
-                          on_click = function() if not self.busy then self:turn(t[3]) end end }
+                          on_click = function() if not self.busy then self.edit:turn(t[3]) end end }
     p:add(turns[i])
   end
 
@@ -413,13 +375,10 @@ Crop.ratios = ratios
 --------------------------------------------------------------------------
 
 function cropview.new(spec)
-  local self = setmetatable({ win = spec.win, picture = spec.picture, on_change = spec.on_change,
-                              frame = cropframe.new(spec.w, spec.h), undos = {}, redos = {} }, Crop)
+  local self = setmetatable({ win = spec.win, picture = spec.picture, edit = spec.edit,
+                              frame = spec.edit.frame }, Crop)
 
-  if spec.frame then self.frame:load(spec.frame) end
-  self.began = copy(self.frame)
   self.view = make_view(self)
-  self.dial.value = math.floor(self.frame.angle * 10 + 450.5)
   self.panel = make_panel(self)
   return self
 end
@@ -435,24 +394,8 @@ function Crop:place(x, y, w, h)
   if v.w ~= was_w or v.h ~= was_h then free(self) end
 end
 
--- Whether the frame is another than the one it began as.
-function Crop:changed()
-  for _, k in ipairs{ "orientation", "angle", "x", "y", "w", "h" } do
-    if self.frame[k] ~= self.began[k] then return true end
-  end
-
-  return false
-end
-
--- Whether the frame cuts or turns the picture at all.
-function Crop:edited() return self.frame:changed() end
-
 function Crop:key(k, mods)
   if self.busy then return true end
-
-  if k == 26 and mods == 0 then self:undo() return true end                        -- Ctrl Z
-  if k == 25 and mods == 0 then self:redo() return true end                        -- Ctrl Y
-  if (k == 122 or k == 90) and mods == keys.CTRL | keys.SHIFT then self:redo() return true end
 
   if mods == 0 then
     if k == keys.LEFT then self:straighten(self.frame.angle - 0.1) return true end

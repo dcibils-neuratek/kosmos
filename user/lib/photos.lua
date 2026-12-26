@@ -86,7 +86,8 @@ end
 -- the copy's own bytes, so that an edit made elsewhere to either is noticed.
 --
 -- `r` is { original, was = { bytes, orientation, w, h }, bytes, frame },
--- the frame as `cropframe.lua`'s `cut` says it.
+-- the frame as `cropframe.lua`'s `cut` says it, and `look`, how it is
+-- developed, as `develop.lua`'s `line` does.
 --
 function photos.recipe_attrs(r)
   local f = r.frame
@@ -97,6 +98,7 @@ function photos.recipe_attrs(r)
     ["photo:bytes"] = r.bytes, ["photo:orientation"] = f.orientation,
     ["photo:angle"] = ("%.1f"):format(f.angle),
     ["photo:crop"] = ("%.2f %.2f %d %d"):format(f.x, f.y, f.w, f.h),
+    ["photo:develop"] = r.look or "",
   }
 end
 
@@ -110,7 +112,7 @@ function photos.recipe(attrs)
   if tonumber(attrs["photo:bytes"]) ~= attrs.size then return nil end
 
   return {
-    original = original, bytes = attrs.size,
+    original = original, bytes = attrs.size, look = tostring(attrs["photo:develop"] or ""),
     was = { bytes = tonumber(bytes), orientation = tonumber(orientation), w = tonumber(w), h = tonumber(h) },
     frame = { orientation = math.tointeger(tonumber(attrs["photo:orientation"])),
               angle = tonumber(attrs["photo:angle"]), x = tonumber(x), y = tonumber(y),

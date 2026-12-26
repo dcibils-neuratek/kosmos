@@ -364,14 +364,14 @@ check(photos.edited_name("Harbour (edited) 2.png") == "Harbour (edited).png", "a
 check(photos.edited_name("cat.gif") == "cat (edited).png", "a GIF's copy is a PNG")
 
 do
-  local r = { original = "Harbour.jpg", was = { bytes = 1234567, orientation = 6, w = 6000, h = 4000 },
+  local r = { original = "Harbour.jpg", look = "exposure=0.35 look=Warm strength=0.80", was = { bytes = 1234567, orientation = 6, w = 6000, h = 4000 },
               bytes = 99, frame = { orientation = 3, angle = -2.4, x = -13.25, y = 7.5, w = 4000, h = 3000 } }
   local attrs = photos.recipe_attrs(r)
 
   attrs.size = 99
 
   local back = photos.recipe(attrs)
-  local same = back ~= nil and back.original == r.original and back.bytes == 99
+  local same = back ~= nil and back.original == r.original and back.bytes == 99 and back.look == r.look
 
   for _, part in ipairs{ "was", "frame" } do
     for k, v in pairs(r[part]) do same = same and back[part][k] == v end
@@ -386,12 +386,19 @@ do
   check(photos.recipe(attrs) == nil, "a recipe with a broken crop")
 
   local bytes = 0
-  local long = photos.recipe_attrs{ original = "/" .. ("x"):rep(254), bytes = 9999999999, frame = {
+  local far = { "look=Faded" }
+
+  for _, name in ipairs{ "exposure", "contrast", "highlights", "shadows", "whites", "blacks", "temperature", "tint",
+                         "vibrance", "saturation", "sharpness", "noise", "vignette", "strength" } do
+    far[#far + 1] = name .. "=-1.00"
+  end
+
+  local long = photos.recipe_attrs{ look = table.concat(far, " "), original = "/" .. ("x"):rep(254), bytes = 9999999999, frame = {
     orientation = 8, angle = -45, x = -32768.55, y = -32768.55, w = 32768, h = 32768 },
     was = { bytes = 9999999999, orientation = 8, w = 32768, h = 32768 } }
 
   for k, v in pairs(long) do bytes = bytes + #k + #tostring(v) + 8 end
-  check(bytes < 768, "the longest recipe is " .. bytes .. " bytes, for one setattr")
+  check(bytes < 1024, "the longest recipe is " .. bytes .. " bytes, for one setattr")
 end
 
 if failed > 0 then

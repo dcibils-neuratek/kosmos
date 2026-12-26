@@ -137,12 +137,12 @@ void gfx_scope_paint(const uint32_t *counts, unsigned cw, unsigned ch, uint32_t 
 }
 
 void gfx_histogram_paint(const uint32_t *bins, uint32_t *dst, size_t pitch,
-                         unsigned w, unsigned h, uint32_t colour)
+                         unsigned w, unsigned h, uint32_t full, uint32_t colour)
 {
-    uint32_t most = 0, ca = colour >> 24;
+    uint32_t most = full, ca = colour >> 24;
     unsigned x, y, bin;
 
-    for (bin = 0; bin < 256; bin++) if (bins[bin] > most) most = bins[bin];
+    for (bin = 0; bin < 256 && full == 0; bin++) if (bins[bin] > most) most = bins[bin];
     if (most == 0 || w == 0 || ca == 0) return;
 
     for (x = 0; x < w; x++) {
@@ -152,6 +152,7 @@ void gfx_histogram_paint(const uint32_t *bins, uint32_t *dst, size_t pitch,
 
         if (b1 <= b0) b1 = b0 + 1;
         for (bin = b0; bin < b1 && bin < 256; bin++) if (bins[bin] > c) c = bins[bin];
+        if (c > most) c = most;
         top = (unsigned)(((uint64_t)c * h + most / 2) / most);
 
         for (y = h - top; y < h; y++) {

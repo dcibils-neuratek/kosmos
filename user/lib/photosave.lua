@@ -4,13 +4,14 @@
 -- on its window's worker.
 --
 --   save.copy{ from = original, to = path, frame = cut, w = 5120, h = 3413,
---              orientation = 6 }
---   save.replace{ from = original, frame = cut, copy = path or nil }
+--              orientation = 6, look = "exposure=0.35" }
+--   save.replace{ from = original, frame = cut, look = "", copy = path or nil }
 --   save.turned(path, recipe, "left")
 --
 -- `w` and `h` are the original's upright size and `orientation` its EXIF's,
 -- which a worker, having no `gfx`, cannot read. `frame` is what
--- `cropframe.lua`'s `cut` says, and what was done is kept as attributes on
+-- `cropframe.lua`'s `cut` says and `look` what `develop.lua`'s `line` does,
+-- and what was done is kept as attributes on
 -- the copy (`photos.lua`, `recipe_attrs`).
 
 local files = use("/Kosmos/Libraries/files.lua")
@@ -31,12 +32,21 @@ local function remove(path)
   if fs.getattr(path) then fs.send(path, { type = "delete" }) end
 end
 
-local function make(from, to, frame)
+-- The frame of `a.from`, developed, as the file `to`.
+local function write(a, to, kind)
+  local develop = use("/Kosmos/Libraries/develop.lua")
+  local recipe = develop.read(a.look)
+
+  return use("/Kosmos/Kits/picture").crop(a.from, to, a.frame, kind,
+                                          not develop.plain(recipe) and develop.struct(recipe) or nil)
+end
+
+local function make(a, to)
   local kind = KINDS[tostring(to:lower():match("%.(%a+)$"))]
 
   if not kind then return nil, "a picture is saved as png, jpg or webp" end
 
-  local ok, why = use("/Kosmos/Kits/picture").crop(from, to, frame, kind)
+  local ok, why = write(a, to, kind)
 
   if not ok then remove(to) end
   return ok, why
@@ -81,7 +91,7 @@ function save.copy(a)
   local ok, why
 
   if not there then
-    ok, why = make(a.from, a.to, a.frame)
+    ok, why = make(a, a.to)
   elseif not kind then
     ok, why = nil, "a picture is saved as png, jpg or webp"
   else
@@ -90,7 +100,7 @@ function save.copy(a)
     spare, why = beside(a.to)
 
     if spare then
-      ok, why = use("/Kosmos/Kits/picture").crop(a.from, spare, a.frame, kind)
+      ok, why = write(a, spare, kind)
       if ok then ok, why = put_in_place(spare, a.to) else remove(spare) end
     end
   end
@@ -102,7 +112,7 @@ function save.copy(a)
   -- A filesystem that keeps no attributes still has the picture.
   fs.setattr(a.to, photos.recipe_attrs{
     original = dir == split(a.to) and name or a.from, bytes = fs.getattr(a.to).size, frame = a.frame,
-    was = { bytes = was.size, orientation = a.orientation or 1, w = a.w, h = a.h } })
+    look = a.look, was = { bytes = was.size, orientation = a.orientation or 1, w = a.w, h = a.h } })
   return true
 end
 
@@ -123,7 +133,7 @@ function save.replace(a)
 
   local ok
 
-  ok, why = use("/Kosmos/Kits/picture").crop(a.from, spare, a.frame, KINDS[to:lower():match("%.(%a+)$")])
+  ok, why = write(a, spare, KINDS[to:lower():match("%.(%a+)$")])
 
   if not ok then
     remove(spare)

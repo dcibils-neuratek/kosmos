@@ -52549,3 +52549,44 @@ Not covered: Revert to Original from the viewing menu, a copy in another
 folder than its original, a full disk, and Save As over an existing file.
 
 The gate: 216 suites in 989 s.
+
+## 18.1315 A photograph adjusted (26 December 2026)
+
+`tools/test_develop.c` develops 400 random pictures at 8 and at 16 bits, in
+place and not, with clear pixels and without, and holds each to the same steps
+written again in doubles: 0.6 of a level at most in 255. It runs natively and
+through Rosetta, and its control, the contrast put before the shadows, fails.
+On this Mac a picture of 1080 by 720 takes 5.3 ms, and 9.3 with sharpness and
+noise. `tools/test_develop.lua` holds the recipe's words, a hostile recipe, the
+Looks against their steps and Auto against known histograms;
+`tools/test_photoedit.lua` holds undo over the frame and the sliders together;
+and `test_picture` crops and develops in one go against one after the other.
+
+**`x86-photoadjust`** sets Exposure and Contrast by name and reads the screen,
+goes through `\`, undo, redo and the crop and back, takes the Vivid look, and
+saves: every third row of the copy is within a level of the arithmetic done in
+the suite. The copy opens again with its sliders set, and a double click puts
+one back. A picture half black and half white has two ends of one height, 50%
+clipped each, and their triangles, held, mark those pixels. Auto lightens a
+dark picture, and Before, held, shows it as it was. Controls: `--unlit` leaves
+the exposure out of the arithmetic, and `--uneven` makes three quarters black;
+both fail.
+
+**The suite's first write by name never came back.** Photo Viewer sets its clock
+to an hour while nothing moves, and the kit looked for another program's request
+only when that clock or an event woke it. A window that can be asked by name now
+wakes four times a second at the least, and still on time for its tick.
+
+The window was put beside `docs/photos.html` 3. The panel is in the desktop's
+own colours rather than the page's dark ones, as Crop's is.
+
+Not covered: a drag's time on the M700 or under `-icount`, a real camera's
+photograph, a picture with parts to see through in the window, and folding a
+section with the pointer.
+
+The gate: 214 of 217 suites in 1006 s. `host` found a corner rounded by a
+number of its own in the new panel, now the look's. `x86-sysmon` counted 27
+samples in 28.3 s, a second apart as asked; it had taken off the 4 s spent
+printing, which no longer make a tick late, and now allows for either.
+`x86-motion`'s key arrived after a window's 151 ms opening, on a loaded Mac; it
+passes alone. The three pass after that.

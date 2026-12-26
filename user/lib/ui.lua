@@ -5093,8 +5093,11 @@ end
 --
 -- **A slider**: the drawings' level - a rail 4 high in `track`, the part up
 -- to the value in the accent, and a white knob 16 across with a faint edge.
--- `value` is 0 to `max` (100 unless said); the arrows step by `step`, or a
--- twentieth, a press or a drag puts the knob where the pointer is.
+-- `value` is `min` to `max` (0 and 100 unless said) in steps of `grain` (1);
+-- the arrows step by `step`, or a twentieth, a press or a drag puts the knob
+-- where the pointer is. A double click returns it to its `rest`, and where
+-- `min` is below 0 the accent runs from there. `rail` is colours the rail runs through instead
+-- of the accent. `on_done` is called when a press or a drag ends.
 --
 function ui.slider(spec)
   local v = ui.view(spec)
@@ -5102,16 +5105,23 @@ function ui.slider(spec)
 
   v.w = v.w > 0 and v.w or 160
   v.h = v.h > 0 and v.h or 20
+  v.min = v.min or 0
   v.max = v.max or 100
-  v.value = v.value or 0
+  v.value = v.value or v.rest or v.min
   v.focusable = true
 
   local KNOB = 16
+  local grain = v.grain or 1
 
   local function span(self) return self.w - KNOB end
 
+  local function place(self, value)
+    return KNOB // 2 + math.floor(span(self) * (value - self.min) / (self.max - self.min))
+  end
+
   local function set(self, value)
-    value = math.max(0, math.min(self.max, value // 1))
+    value = math.max(self.min, math.min(self.max, value // grain * grain))
+    value = math.tointeger(value) or value
 
     if value == self.value then return end
 
@@ -5121,10 +5131,23 @@ function ui.slider(spec)
 
   function v:draw(g)
     local y = self.h // 2 - 2
-    local at = KNOB // 2 + span(self) * self.value // self.max
+    local at, from = place(self, self.value), place(self, self.min < 0 and self.rest or self.min)
 
     g:fill_round(KNOB // 2, y, span(self), 4, theme.track, 2)
-    g:fill_round(KNOB // 2, y, at - KNOB // 2, 4, theme.accent, 2)
+
+    if self.rail then
+      local parts, n = 48, #self.rail - 1
+
+      for i = 0, parts - 1 do
+        local k = i * n // parts
+        local x = KNOB // 2 + span(self) * i // parts
+
+        g:fill(x, y, KNOB // 2 + span(self) * (i + 1) // parts - x, 4,
+               theme.mix(self.rail[k + 1], self.rail[k + 2], i * n * 1000 // parts - k * 1000))
+      end
+    else
+      g:fill_round(math.min(at, from), y, math.abs(at - from), 4, theme.accent, 2)
+    end
 
     local ky = (self.h - KNOB) // 2
 
@@ -5136,17 +5159,29 @@ function ui.slider(spec)
   end
 
   function v:key(c)
-    local step = self.step or math.max(1, self.max // 20)
+    local step = self.step or math.max(grain, (self.max - self.min) // 20)
 
-    if c == -3 or c == -1 then set(self, self.value + step) return true end
-    if c == -4 or c == -2 then set(self, self.value - step) return true end
+    -- Half a grain more, so a value that is not exact is not rounded down.
+    if c == -3 or c == -1 then set(self, self.value + step + grain / 2) return true end
+    if c == -4 or c == -2 then set(self, self.value - step + grain / 2) return true end
 
     return false
   end
 
   function v:mouse(action, x)
-    if action == "press" or action == "move" then
-      set(self, (x - KNOB // 2) * self.max // math.max(1, span(self)))
+    if action == "press" then
+      local now = sys.ticks()
+
+      self.again = self.rest and self.pressed_at and now - self.pressed_at < ui_again()
+      self.pressed_at = not self.again and now or nil
+    end
+
+    if action == "release" then
+      if self.on_done then self.on_done(self) end
+    elseif self.again then
+      set(self, self.rest + grain / 2)
+    elseif action == "press" or action == "move" then
+      set(self, self.min + (x - KNOB // 2) * (self.max - self.min) / math.max(1, span(self)))
     end
 
     return true
@@ -14468,6 +14503,16 @@ function window:run()
       else
         wait = math.max(1, ui_tick_hz() // 4)     -- a quarter of a second
       end
+    end
+
+    -- Another program may ask of it by name, however far off its tick is:
+    -- a quarter of a second at most, and no later than the tick itself.
+    local quarter = math.max(1, ui_tick_hz() // 4)
+
+    if self.control and not self.poll_wait_ticks and wait > quarter then
+      local left = (self.last_tick or 0) + self.tick_every - sys.ticks()
+
+      wait = math.max(1, math.min(quarter, left // ui_per_tick() + 1))
     end
 
     -- Something to do on the next pass (`window:soon`): a tick's wait at

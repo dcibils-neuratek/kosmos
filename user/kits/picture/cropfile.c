@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "crop.h"
+#include "develop.h"
 #include "exif.h"
 #include "picture.h"
 
@@ -55,7 +56,8 @@ static void on_white(uint32_t *rows, size_t n)
 }
 
 int picture_crop(const uint8_t *bytes, size_t n, const struct picture_frame *f,
-                 unsigned w, unsigned h, int kind, const struct picture_io *io, const char **why)
+                 unsigned w, unsigned h, const struct gfx_develop *d, int kind,
+                 const struct picture_io *io, const char **why)
 {
     struct picture_facts facts;
     int r = picture_probe(bytes, n, &facts, why);
@@ -94,11 +96,18 @@ int picture_crop(const uint8_t *bytes, size_t n, const struct picture_frame *f,
     }
 
     if (r == PICTURE_OK) {
-        size_t at = gfx_exif_find(bytes, n, &exif_n);
-
         picture_cut(src.rows, src.w, src.h, src.depth, src.pitch, f, cut.rows, w, h, cut.pitch);
         free(src.rows);
         src.rows = NULL;
+
+        if (d && !gfx_develop(d, cut.rows, cut.depth, cut.pitch, cut.rows, cut.pitch, w, h, 1)) {
+            *why = "no memory for the picture";
+            r = PICTURE_NO_MEMORY;
+        }
+    }
+
+    if (r == PICTURE_OK) {
+        size_t at = gfx_exif_find(bytes, n, &exif_n);
 
         if (facts.alpha && kind == PICTURE_JPEG) {
             on_white(cut.rows, (size_t)w * h);

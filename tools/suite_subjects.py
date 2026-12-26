@@ -635,10 +635,15 @@ suite("x86-weather", "app", ["app:weather", "lib:weather.lua", "lib:tiles.lua", 
       "run_weather.py: forecast at the prompt, Weather's window, places found, added and "
       "removed, Offline, the IDE's example")
 suite("x86-photocrop", "app", ["app:photo", "kit:picture", "lib:cropview.lua", "lib:cropframe.lua",
-                               "lib:photosave.lua",
+                               "lib:photosave.lua", "lib:photoedit.lua",
                                "lib:pictures.lua", "lib:photos.lua", "files:user/kits/gfx/exif.*",
                                "files:tools/run_photocrop.py"],
       "run_photocrop.py: Photo Viewer - a frame dragged, Save Copy's pixels, a photograph straightened")
+suite("x86-photoadjust", "app", ["app:photo", "kit:picture", "lib:adjustview.lua", "lib:develop.lua",
+                                 "lib:photoedit.lua", "lib:photosave.lua", "lib:photos.lua",
+                                 "files:user/kits/gfx/develop.*", "files:user/kits/gfx/scopes.*",
+                                 "files:tools/run_photoadjust.py"],
+      "run_photoadjust.py: Photo Viewer - the sliders and Looks on the screen and in the copy, the histogram")
 suite("x86-photos", "app", ["app:photo", "kit:picture", "lib:photos.lua", "lib:library.lua", "lib:pictures.lua",
                             "files:user/kits/gfx/exif.*", "files:tools/run_photos.py"],
       "run_photos.py: Photo Viewer - a folder stepped through, zoom, full screen, the EXIF Info panel")

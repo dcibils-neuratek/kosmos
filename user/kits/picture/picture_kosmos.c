@@ -20,10 +20,17 @@
  *                                    lossless, alpha }
  *   picture.kinds()                  { read = {...}, write = {...} }
  *   picture.turn(path, spare, orientation)      a PNG turned, nothing lost
- *   picture.crop(path, to, frame[, kind])   a frame of it as another file; frame:
- *                                    { orientation, angle, x, y, w, h }
+ *   picture.crop(path, to, frame[, kind[, how]])   a frame of it as another
+ *                                    file; frame: { orientation, angle, x, y,
+ *                                    w, h }; how: `develop.lua`'s numbers
  *   picture.look(to, from, frame, scale, outside)   that frame's picture
  *                                    drawn over a surface, for a window
+ *   picture.develop(to, from, how, scale)   a surface developed into another
+ *   picture.bins(from)               how many pixels have each value:
+ *                                    { r = {...}, g, b, luma }, 256 of each
+ *   picture.histogram(from, to)      them drawn over the surface `to`; the
+ *                                    shares of its channels at 0 and at 255
+ *   picture.mark(px, "low" | "high", colour)   its clipped pixels painted
  *
  * The facts are a table of plain values: kind, width, height (upright),
  * stored_width, stored_height, depth, channels, alpha, orientation,
@@ -46,9 +53,11 @@
 #include "lauxlib.h"
 
 #include "crop.h"
+#include "develop.h"
 #include "gfx_draw.h"
 #include "picture.h"
 #include "picture_lua.h"
+#include "scopes.h"
 #include "storage.h"
 
 /* The most a picture file may be: 512 MB, which no photograph is near. */
@@ -517,10 +526,33 @@ static struct picture_frame frame_field(lua_State *L, int index)
                                    number_field(L, index, "x"), number_field(L, index, "y") };
 }
 
+/* `develop.lua`'s numbers, a list in the order of `struct gfx_develop`. */
+static struct gfx_develop develop_field(lua_State *L, int index)
+{
+    float v[GFX_DEVELOP_VALUES];
+    struct gfx_develop d;
+
+    luaL_checktype(L, index, LUA_TTABLE);
+
+    for (size_t i = 0; i < GFX_DEVELOP_VALUES; i++) {
+        lua_rawgeti(L, index, (lua_Integer)i + 1);
+
+        double n = luaL_checknumber(L, -1);
+
+        luaL_argcheck(L, n >= -10 && n <= 10, index, "a value is out of range");
+        v[i] = (float)n;
+        lua_pop(L, 1);
+    }
+
+    memcpy(&d, v, sizeof d);
+    return d;
+}
+
 /*
- * `picture.crop(path, to, frame, kind)`: the frame, with its `w` and `h`,
- * cut out of the picture at `path` and written as the file `to`: "png",
- * "jpeg" or "webp", or its own kind when `kind` is nil. True, or nil and why.
+ * `picture.crop(path, to, frame, kind, how)`: the frame, with its `w` and
+ * `h`, cut out of the picture at `path`, developed when there is a `how`, and
+ * written as the file `to`: "png", "jpeg" or "webp", or its own kind when
+ * `kind` is nil. True, or nil and why.
  */
 static int l_crop(lua_State *L)
 {
@@ -530,7 +562,13 @@ static int l_crop(lua_State *L)
     lua_Integer w = integer_field(L, 3, "w", 0), h = integer_field(L, 3, "h", 0);
     const char *as = luaL_optstring(L, 4, NULL);
     int kind = as ? kind_from(as) : PICTURE_UNKNOWN;
+    bool developed = !lua_isnoneornil(L, 5);
+    struct gfx_develop d;
     const char *why = NULL;
+
+    if (developed) {
+        d = develop_field(L, 5);
+    }
 
     if (as && kind == PICTURE_UNKNOWN) {
         return fail(L, "this kit writes png, jpeg and webp");
@@ -546,7 +584,7 @@ static int l_crop(lua_State *L)
     }
 
     int r = picture_crop(bytes, n, &f, w > 0 && w <= INT32_MAX ? (unsigned)w : 0,
-                         h > 0 && h <= INT32_MAX ? (unsigned)h : 0, kind, &io, &why);
+                         h > 0 && h <= INT32_MAX ? (unsigned)h : 0, developed ? &d : NULL, kind, &io, &why);
 
     free(bytes);
 
@@ -579,6 +617,149 @@ static int l_look(lua_State *L)
 
     luaL_argcheck(L, scale > 0, 4, "a scale is more than 0");
     picture_look(from, sw, sh, spitch, &f, scale, (uint32_t)luaL_checkinteger(L, 5), to, w, h, pitch);
+    return 0;
+}
+
+/* `picture.develop(to, from, how, scale)`: two surfaces of one size. */
+static int l_develop(lua_State *L)
+{
+    unsigned w, h, pitch, sw, sh, spitch;
+    uint32_t *to = kosmos_surface_pixels(L, 1, &w, &h, &pitch);
+    const uint32_t *from = kosmos_surface_pixels(L, 2, &sw, &sh, &spitch);
+    struct gfx_develop d = develop_field(L, 3);
+    double scale = luaL_checknumber(L, 4);
+
+    luaL_argcheck(L, w == sw && h == sh, 2, "the two surfaces are of one size");
+    luaL_argcheck(L, scale > 0, 4, "a scale is more than 0");
+
+    if (!gfx_develop(&d, from, 8, spitch, to, pitch, w, h, scale)) {
+        return luaL_error(L, "no memory to develop the picture");
+    }
+
+    return 0;
+}
+
+static void count(lua_State *L, int index, struct gfx_histogram *bins)
+{
+    unsigned w, h, pitch;
+    const uint32_t *px = kosmos_surface_pixels(L, index, &w, &h, &pitch);
+
+    memset(bins, 0, sizeof *bins);
+    gfx_histogram_argb(px, pitch / 4, w, h, bins);
+}
+
+static void push_bins(lua_State *L, const char *name, const uint32_t *bins)
+{
+    lua_createtable(L, 256, 0);
+
+    for (int i = 0; i < 256; i++) {
+        lua_pushinteger(L, bins[i]);
+        lua_rawseti(L, -2, i + 1);
+    }
+
+    lua_setfield(L, -2, name);
+}
+
+static int l_bins(lua_State *L)
+{
+    struct gfx_histogram bins;
+
+    count(L, 1, &bins);
+    lua_createtable(L, 0, 4);
+    push_bins(L, "r", bins.r);
+    push_bins(L, "g", bins.g);
+    push_bins(L, "b", bins.b);
+    push_bins(L, "luma", bins.luma);
+    return 1;
+}
+
+/*
+ * Evens a channel's bins out over five, so the gaps a slider leaves between
+ * its values are not drawn as teeth. The two ends stay as they are.
+ */
+static void smooth(uint32_t *bins)
+{
+    static const uint32_t by[5] = { 1, 2, 3, 2, 1 };
+    uint32_t was[256];
+
+    memcpy(was, bins, sizeof was);
+
+    for (int i = 1; i < 255; i++) {
+        uint64_t sum = 0;
+        uint32_t of = 0;
+
+        for (int j = 0; j < 5; j++) {
+            int at = i + j - 2;
+
+            if (at >= 1 && at < 255) {
+                sum += (uint64_t)by[j] * was[at];
+                of += by[j];
+            }
+        }
+        bins[i] = (uint32_t)(sum / of);
+    }
+}
+
+/*
+ * `picture.histogram(from, to)`: red, green and blue as bars over `to` and
+ * the luma as a line, all against the tallest bin that is not at an end, so
+ * clipped pixels do not flatten the rest. The two ends' shares.
+ */
+static int l_histogram(lua_State *L)
+{
+    struct gfx_histogram bins;
+    unsigned w, h, pitch, was = 0;
+    uint32_t *to = kosmos_surface_pixels(L, 2, &w, &h, &pitch), full = 0;
+
+    count(L, 1, &bins);
+    smooth(bins.r);
+    smooth(bins.g);
+    smooth(bins.b);
+    smooth(bins.luma);
+
+    for (int i = 1; i < 255; i++) {
+        full = bins.r[i] > full ? bins.r[i] : full;
+        full = bins.g[i] > full ? bins.g[i] : full;
+        full = bins.b[i] > full ? bins.b[i] : full;
+    }
+
+    if (full == 0) {
+        full = bins.luma[0] > bins.luma[255] ? bins.luma[0] : bins.luma[255];
+    }
+
+    gfx_histogram_paint(bins.r, to, pitch / 4, w, h, full, 0xbfeb5046u);
+    gfx_histogram_paint(bins.g, to, pitch / 4, w, h, full, 0xb250c86eu);
+    gfx_histogram_paint(bins.b, to, pitch / 4, w, h, full, 0xcc508cfau);
+
+    for (unsigned x = 0; x < w; x++) {
+        size_t bin = (size_t)x * 256 / w, end = ((size_t)x + 1) * 256 / w;
+        uint32_t n = bins.luma[bin];
+
+        while (++bin < end) n = bins.luma[bin] > n ? bins.luma[bin] : n;
+
+        unsigned y = n == 0 ? h - 1 : n >= full ? 0 : h - 1 - (unsigned)((uint64_t)n * (h - 1) / full);
+        unsigned from = x == 0 ? y : was, top = from < y ? from : y, low = from < y ? y : from;
+
+        for (unsigned j = top; j <= low; j++) {
+            to[(size_t)j * (pitch / 4) + x] = 0xfff0f4fau;
+        }
+        was = y;
+    }
+
+    double all = bins.count ? bins.count * 3.0 : 1;
+
+    lua_pushnumber(L, ((double)bins.r[0] + bins.g[0] + bins.b[0]) / all);
+    lua_pushnumber(L, ((double)bins.r[255] + bins.g[255] + bins.b[255]) / all);
+    return 2;
+}
+
+static int l_mark(lua_State *L)
+{
+    static const char *const ends[] = { "low", "high", NULL };
+    unsigned w, h, pitch;
+    uint32_t *px = kosmos_surface_pixels(L, 1, &w, &h, &pitch);
+
+    gfx_mark_clipped(px, pitch, w, h, luaL_checkoption(L, 2, NULL, ends), (uint32_t)luaL_checkinteger(L, 3));
     return 0;
 }
 
@@ -638,6 +819,10 @@ void kosmos_picture_kit(lua_State *L)
         { "turn",  l_turn },
         { "crop",  l_crop },
         { "look",  l_look },
+        { "develop",   l_develop },
+        { "bins",      l_bins },
+        { "histogram", l_histogram },
+        { "mark",      l_mark },
         { NULL, NULL }
     };
 
