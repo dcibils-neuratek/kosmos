@@ -929,8 +929,8 @@ questions is decided as recommended, and the order is:
   simplified. R3's DOCX reading is in, and text and Markdown since
   0.12.423.
 - Write R2 is built (0.12.418 to 0.12.422). R3 is built
-  (0.12.423; ODT later). R4: the outline is built; contents, footnotes and
-  sections are not. PDF and Word exports write over a file of the same name
+  (0.12.423; ODT later). R4: the outline and the table of contents are
+  built; footnotes and sections are not. PDF and Word exports write over a file of the same name
   without asking; Web Page, Markdown and Plain Text ask.
 - Mail N1-N5 after `mailweb.md` W5 has the window: conversations on by
   default, rules in `maild`, the server's Junk folder, Undo Send 10 s, a

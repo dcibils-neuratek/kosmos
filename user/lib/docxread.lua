@@ -437,13 +437,23 @@ local function new_reader(ctx, part)
 
   local function container() return R.containers[#R.containers] end
 
+  -- Whether a table of contents is open: its results are not the document's.
+  function R.in_contents()
+    for _, f in ipairs(R.fields) do
+      if f.contents then return true end
+    end
+    return false
+  end
+
   -- The run's words so far, as an item of the paragraph.
   local function flush_run()
     local r = R.r
     if r and #r.pieces > 0 then
       local text = table.concat(r.pieces)
       r.pieces = {}
-      if r.props.hidden then
+      if R.in_contents() then
+        -- Its entries are made from the headings.
+      elseif r.props.hidden then
         count("hidden")
       elseif text ~= "" then
         R.p.items[#R.p.items + 1] = { text = text, props = r.props, link = r.link,
@@ -473,7 +483,7 @@ local function new_reader(ctx, part)
   -- An instruction's first word, and a link's address when it is one.
   local function field_ended(instr)
     local word = (instr:match("^%s*(%S+)") or ""):upper()
-    if margin_field(instr) then return
+    if margin_field(instr) or word == "TOC" or R.in_contents() then return
     elseif word ~= "HYPERLINK" and word ~= "" then count("fields") end
   end
 
@@ -552,6 +562,8 @@ local function new_reader(ctx, part)
   local function finish_paragraph()
     local p = R.p
     R.p = nil
+
+    if p.in_contents and #p.items == 0 then return end
 
     local own = p.ppr
     local base = {
@@ -763,7 +775,7 @@ local function new_reader(ctx, part)
 
   function open.p()
     if R.p then return end   -- a paragraph inside a paragraph is not one
-    R.p = { ppr = {}, items = {} }
+    R.p = { ppr = {}, items = {}, in_contents = R.in_contents() }
   end
 
   function open.r()
@@ -849,6 +861,13 @@ local function new_reader(ctx, part)
       local f = R.fields[#R.fields]
       f.phase = "result"
       f.link = hyperlink_of(f.instr)
+
+      if f.instr:upper():find("^%s*TOC%f[%W]") and R.p and not R.in_contents() then
+        f.contents = true
+        R.p.items[#R.p.items + 1] = { kind = "contents",
+                                      levels = tonumber(f.instr:match('\\o%s+"%d+%s*%-%s*(%d+)"')) }
+      end
+
       if R.r then R.r.link = f.link or R.r.link end
     elseif kind == "end" and #R.fields > 0 then
       flush_run()
@@ -1448,6 +1467,10 @@ local function to_body(ctx, blocks)
       p.table = to_table(ctx, { columns = 1, header = false,
         box = { width_mm = special.width_mm or 80, border = true, fill = special.fill },
         rows = { { special.cell } } })
+      body[#body + 1] = p
+    elseif special and special.kind == "contents" then
+      local p = to_paragraph(ctx, { page_break_before = q.page_break_before })
+      p.contents = { levels = special.levels }
       body[#body + 1] = p
     elseif special then
       local p = to_paragraph(ctx, q)

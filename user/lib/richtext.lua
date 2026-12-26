@@ -405,6 +405,15 @@ end
 
 richtext.shape_of = shape_of
 
+-- **A table of contents** a paragraph is (R4): how many levels of headings
+-- it lists. Its lines are made from the headings when the pages are set.
+richtext.CONTENTS_LEVELS = 6
+
+local function contents_of(t)
+  if type(t) ~= "table" then return nil end
+  return { levels = math.floor(number(1, richtext.CONTENTS_LEVELS)(t.levels) or 3) }
+end
+
 --
 -- **A table** a paragraph is (W5b): rows of cells, each cell a paragraph of
 -- its own - its style, its own fields and its runs, never a picture or a
@@ -513,6 +522,10 @@ function richtext.paragraph(t, by_name, fallback)
   out.shape = shape_of(t.shape)
 
   if out.shape then return out end
+
+  out.contents = contents_of(t.contents)
+
+  if out.contents then return out end
 
   out.table = table_of(t.table, by_name, style_name)
 
@@ -693,13 +706,18 @@ local function copy_body(body)
   return out
 end
 
--- A paragraph that is a thing rather than text: a picture, a shape or a
--- table. It goes whole or not at all.
+-- A paragraph that is a thing rather than text: a picture, a shape, a table
+-- of contents or a table. It goes whole or not at all.
 local function block(p)
-  return p.picture ~= nil or p.table ~= nil or p.shape ~= nil
+  return p.picture ~= nil or p.table ~= nil or p.shape ~= nil or p.contents ~= nil
 end
 
 richtext.block = block
+
+-- A block with no text to type into, so all but a table's cells.
+function richtext.solid(p)
+  return block(p) and (not p.table or p.table.chart ~= nil)
+end
 
 --
 -- **A place in a table's cell** (W5b) says the cell too: `{ para, at, row,
@@ -1025,7 +1043,7 @@ function richtext.restyle(body, a, b, name, by_name)
       end)
     else
       out[n] = richtext.paragraph({ style = name, runs = p.runs, picture = p.picture,
-                                    shape = p.shape }, by_name, p.style)
+                                    shape = p.shape, contents = p.contents }, by_name, p.style)
     end
   end
 

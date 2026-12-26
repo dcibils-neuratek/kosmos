@@ -522,6 +522,14 @@ it.
   headings and their pages, set again as the pages move. It is a thing in
   the text, like a picture or a table (W5), so the setting, the PDF and
   DOCX each meet one more kind of paragraph and not a second layout.
+
+  *Built on 26 December 2026 (0.12.424)*: a paragraph with `contents`, which
+  holds only how many levels it lists. Its lines come from the headings
+  each time the pages are set, in one pass: room is kept for the page
+  numbers, so they never change where a line breaks, and they go in once the
+  pages are known. A press with Control on an entry goes to its heading, and
+  so does one in the PDF and in a web page. In Word it is a `TOC` field,
+  both ways. The panel has the levels and Delete.
 - **new - Footnotes**, numbered, set at the foot of their page above the
   footer, with the page's text shortened to make room. This is the one
   item in this document that changes how `pageset` fills a page, and it is

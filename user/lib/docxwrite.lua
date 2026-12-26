@@ -34,6 +34,7 @@
 local docxwrite = {}
 
 local markup = use("/Kosmos/Libraries/markup.lua")
+local outline = use("/Kosmos/Libraries/outline.lua")
 local richtext = use("/Kosmos/Libraries/richtext.lua")
 local writedoc = use("/Kosmos/Libraries/writedoc.lua")
 local headfoot = use("/Kosmos/Libraries/headfoot.lua")
@@ -586,7 +587,34 @@ local function margin_xml(doc, l, facts)
   return table.concat(out)
 end
 
-local function document_xml(doc, media)
+--
+-- **A table of contents as Word's `TOC` field**, a paragraph an entry: its
+-- words, dots and page, which Word makes again when asked to update it.
+-- `page_of` gives a paragraph's page, when the pages are known.
+--
+local function contents_xml(p, doc, column_mm, page_of)
+  local out, listed = {}, outline.listed(doc.body, p.contents.levels)
+
+  if #listed == 0 then listed[1] = { text = "Headings are listed here.", deep = 0 } end
+
+  for i, h in ipairs(listed) do
+    local begins = i == 1 and ('<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+      .. '<w:r><w:instrText xml:space="preserve"> TOC \\o "1-%d" \\u </w:instrText></w:r>'
+      .. '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'):format(p.contents.levels) or ""
+    local ends = i == #listed and '<w:r><w:fldChar w:fldCharType="end"/></w:r>' or ""
+    local number = page_of and page_of[h.para]
+
+    out[i] = ('<w:p><w:pPr><w:pStyle w:val="%s"/>%s<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="%d"/>'
+      .. '</w:tabs><w:ind w:left="%d"/></w:pPr>%s<w:r>%s</w:r>%s</w:p>'):format(style_id(p.style),
+      i == 1 and p.page_break_before and "<w:pageBreakBefore/>" or "", twips_mm(column_mm),
+      twips_mm(6 * h.deep), begins,
+      run_text(h.text) .. (number and "<w:tab/><w:t>" .. number .. "</w:t>" or ""), ends)
+  end
+
+  return table.concat(out)
+end
+
+local function document_xml(doc, media, page_of)
   media = media or {}
   comment_edges = edges_of(doc)
   link_ids = { list = {}, of = {} }
@@ -604,6 +632,8 @@ local function document_xml(doc, media)
     if p.table and p.table.chart then
       charts = charts + 1
       body[#body + 1] = chart_drawing(charts, column_mm, p.table.chart.height_mm)
+    elseif p.contents then
+      body[#body + 1] = contents_xml(p, doc, column_mm, page_of)
     elseif p.table then
       body[#body + 1] = table_xml(p, style, doc, by_name, media)
 
@@ -775,7 +805,7 @@ function docxwrite.write(path, doc, info)
 
   local REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
   -- First, since it is what finds the links.
-  local document = document_xml(doc, media)
+  local document = document_xml(doc, media, info.page_of)
 
   local doc_rels = { HEAD, '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
     '<Relationship Id="rIdStyles" Type="', REL, 'styles" Target="styles.xml"/>',

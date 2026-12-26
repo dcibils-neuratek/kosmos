@@ -673,11 +673,25 @@ function pdfwrite.write(path, set, measure, info)
 
   notes.links = #(info.links or {})
 
+  -- **A table of contents**, each entry a press away from its heading.
+  -- `info.contents` is `pageset.contents_marks`'. The page's object number
+  -- is known only below, and put in there.
+  for _, c in ipairs(info.contents or {}) do
+    local h = set.pages[c.page].height_pt
+
+    annots[#annots + 1] = { to_page = c.to_page, text = ("<< /Type /Annot /Subtype /Link "
+      .. "/Rect [%s %s %s %s] /Border [0 0 0] /Dest [%%d 0 R /XYZ null %s null] >>"):format(
+      num(c.x_pt), num(h - c.y_pt - c.h_pt), num(c.x_pt + c.w_pt), num(h - c.y_pt),
+      num(set.pages[c.to_page].height_pt - c.to_y_pt)) }
+    on_page[c.page] = on_page[c.page] or {}
+    table.insert(on_page[c.page], #annots)
+  end
+
   local room, biggest = 64 * 1024, biggest_content
 
   for _, c in ipairs(contents) do room = room + #c + 512 end
   for _, im in ipairs(images) do room = room + #im.data + 1024 end
-  for _, a in ipairs(annots) do room = room + #a + 64 end
+  for _, a in ipairs(annots) do room = room + #(type(a) == "table" and a.text or a) + 64 end
 
   local biggest_program = 1
 
@@ -846,7 +860,9 @@ function pdfwrite.write(path, set, measure, info)
     contents[i] = nil
   end
 
-  for k, a in ipairs(annots) do object(first_note + k - 1, a) end
+  for k, a in ipairs(annots) do
+    object(first_note + k - 1, type(a) == "table" and a.text:format(first_page + 2 * (a.to_page - 1)) or a)
+  end
 
   -- The cross-reference table: twenty bytes an object, the offset of each.
   local xref = at

@@ -52794,3 +52794,26 @@ than UTF-8 or Latin-1.
 **The gate**: 222 of 223 suites passed in 1018 s. The host suite failed on
 its check that Text Editor alone is offered for a `.md`; Write is offered
 after it now, so the check says that, and the suite passed.
+
+## 18.1324 A table of contents in Write (26 December 2026)
+
+`tools/test_pageset.lua` has ten checks more, 150 in all: an entry for each
+heading with its page, the pages in line, the second level further in, a
+heading that takes two lines with its page on the last, the caret's one
+place, Down past it, a selection over it, and where each entry goes.
+`tools/test_docxread.lua` has it going round, and one shaped as Word writes
+it, with a link and a page field in each entry. `tools/test_textdoc.lua` has
+it as links in HTML, and as a list in Markdown and in text.
+
+**`x86-writeoutline`** puts one in a report of five headings, presses the last
+entry with Control and lands on its heading, chooses one level, and finds
+three entries in the PDF that go to three pages and one field in Word's file.
+
+Not covered: Word itself updating the field; a table of contents in Word that
+lists other styles than headings, which is read as one of headings; its page
+numbers when the text before it changes in a document of hundreds of
+headings, for time.
+
+**The gate**: 55 of 56 suites passed in 331 s. `x86-motion`'s key arrived
+after Calculator's 152 ms opening, on a loaded Mac, as it has before; it
+passed alone.

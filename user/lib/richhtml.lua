@@ -20,6 +20,7 @@ local richhtml = {}
 local richtext = use("/Kosmos/Libraries/richtext.lua")
 local writedoc = use("/Kosmos/Libraries/writedoc.lua")
 local markup   = use("/Kosmos/Libraries/markup.lua")
+local outline  = use("/Kosmos/Libraries/outline.lua")
 
 local esc = markup.escape
 
@@ -154,6 +155,10 @@ function richhtml.html(body, opts)
   local info = numbers_of(body, opts.by_name or {})
   local out, left, open = {}, 0, nil
 
+  -- Headings have names to go to when something lists them.
+  local listing = false
+  for _, p in ipairs(body) do listing = listing or p.contents ~= nil end
+
   for i, p in ipairs(body) do
     local list = not (p.table or p.picture or p.shape) and info[i].list or "none"
     local kind = list == "bullet" and "ul" or list == "number" and "ol" or nil
@@ -173,6 +178,15 @@ function richhtml.html(body, opts)
       end
     elseif p.shape then
       left = left + 1
+    elseif p.contents then
+      out[#out + 1] = "<nav>\n"
+
+      for _, h in ipairs(outline.listed(body, p.contents.levels)) do
+        out[#out + 1] = ('<p style="margin:0 0 0 %dmm"><a href="#h%d">%s</a></p>\n'):format(6 * h.deep, h.para,
+                                                                                         esc(h.text))
+      end
+
+      out[#out + 1] = "</nav>\n"
     elseif p.table then
       out[#out + 1] = table_html(p)
     else
@@ -181,7 +195,8 @@ function richhtml.html(body, opts)
                   or p.style == "Quote" and "blockquote" or "p"
       local words = runs_html(p)
 
-      out[#out + 1] = ("<%s%s>%s</%s>\n"):format(tag, attributes(p, class_of(p.style)),
+      out[#out + 1] = ("<%s%s%s>%s</%s>\n"):format(tag, listing and level and (' id="h%d"'):format(i) or "",
+                                                attributes(p, class_of(p.style)),
                                                 words ~= "" and words or "<br>", tag)
     end
   end
@@ -325,6 +340,8 @@ function richhtml.markdown(body, opts)
 
     if p.picture or p.shape then
       left = left + 1
+    elseif p.contents then
+      for _, h in ipairs(outline.listed(body, p.contents.levels)) do put(("   "):rep(h.deep) .. "- " .. plain_md(h.text), true) end
     elseif p.table and p.table.box then
       local cell = p.table.rows[1][1]
       put(runs_md(cell, by_name[cell.style] or richtext.PLAIN, by_name):gsub("\n", "  \n"))
@@ -376,6 +393,10 @@ function richhtml.text(body, opts)
 
     if p.picture or p.shape then
       left = left + 1
+    elseif p.contents then
+      local rows = {}
+      for r, h in ipairs(outline.listed(body, p.contents.levels)) do rows[r] = ("  "):rep(h.deep) .. h.text end
+      words = table.concat(rows, "\n")
     elseif p.table then
       local rows = {}
 

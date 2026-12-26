@@ -501,7 +501,7 @@ function textedit.new(o)
   local function after_block(body, place)
     local p = body[place.para]
 
-    if p and (p.picture or p.shape or (p.table and p.table.chart and not place.row)) then
+    if p and richtext.solid(p) and not place.row then
       local out = {}
       for i, q in ipairs(body) do out[i] = q end
       table.insert(out, place.para + 1, { style = o.body_style, runs = {} })
@@ -547,15 +547,14 @@ function textedit.new(o)
 
     local here = doc.body[caret.para]
 
-    if here.picture or here.shape or (here.table and here.table.chart and not caret.row) then
+    if richtext.solid(here) and not caret.row then
       self:remove(caret.para, { para = math.max(1, caret.para - (forward and 0 or 1)), at = 1 })
       return
     end
 
     local before = caret.para > 1 and doc.body[caret.para - 1]
 
-    if not forward and caret.at == 1 and not caret.row and before
-       and (before.picture or before.shape or (before.table and before.table.chart)) then
+    if not forward and caret.at == 1 and not caret.row and before and richtext.solid(before) then
       self:remove(caret.para - 1, { para = caret.para - 1, at = 1 })
       return
     end

@@ -1,3 +1,7 @@
+0.12.424  26 December 2026
+Write: a table of contents
+    Table of Contents, behind the three dots, lists the headings and their pages, and keeps up as you write. Press an entry with Control to go there.
+
 0.12.423  26 December 2026
 Write: text, Markdown and web pages
     Write opens plain text and Markdown files, and Export has Web Page, Markdown and Plain Text. It asks before it writes over a file.

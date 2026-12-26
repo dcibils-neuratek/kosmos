@@ -64,7 +64,8 @@ not in Release 1; *parked* is parked by a decision.
 
 ### Write (`write.html`, `write.md`)
 
-- ~~The sidebar's Pages and Outline switch~~ (0.12.418); Contents (R4).
+- ~~The sidebar's Pages and Outline switch~~ (0.12.418); ~~contents~~
+  (0.12.424).
 - ~~Links with Control-K~~ (0.12.419); ~~one's own styles~~ (0.12.420);
   ~~header and footer text~~ (0.12.421); ~~character styles~~ (0.12.422). R2 is done.
 - Footnotes, sections, columns (R4).

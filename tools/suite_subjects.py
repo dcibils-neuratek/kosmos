@@ -602,7 +602,7 @@ suite("x86-writetext", "app", ["app:writer", "lib:textdoc.lua", "lib:richhtml.lu
       "run_writetext.py: Write's text and Markdown - opened, saved, written over only when asked, and a web page")
 suite("x86-writeoutline", "app", ["app:writer", "lib:outline.lua", "lib:pageside.lua", "lib:pagedesk.lua",
                                   "lib:textedit.lua", "files:tools/run_writeoutline.py"],
-      "run_writeoutline.py: Write's sidebar - its headings, a section dragged, its pages")
+      "run_writeoutline.py: Write's sidebar - its headings, a section dragged, its pages - and a table of contents")
 suite("arm-editor x86-editor", "app", ["app:texteditor", "app:ide", "lib:docview.lua", "lib:textbuf.lua",
                                        "lib:keys.lua", "lib:textedit.lua"],
       "run_editor.py: keys typed into Text Editor and the IDE, saved with Control-S, read back")

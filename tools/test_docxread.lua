@@ -311,6 +311,43 @@ do
   check(d == nil, "A4 without page numbers going round: " .. tostring(d))
 end
 
+-- A table of contents going round, and one as Word writes it: a link and a
+-- page field in each entry, and the field's end in a paragraph of its own.
+do
+  local doc = assert(writedoc.check{ format = "kosmos-write", version = 1, body = {
+    { style = "Body", contents = { levels = 2 } },
+    { style = "Heading 1", runs = { { text = "One" } } },
+    { style = "Heading 2", runs = { { text = "Two" } } },
+    { style = "Body", runs = { { text = "Words" } } } } })
+  local back, _, counts = round(doc)
+  check(#back.body == 4 and back.body[1].contents and back.body[1].contents.levels == 2
+        and richtext.plain(back.body[2]) == "One" and not counts.fields,
+        "a table of contents going round: " .. #back.body .. " paragraphs")
+
+  local function field(kind) return '<w:r><w:fldChar w:fldCharType="' .. kind .. '"/></w:r>' end
+  local function instr(s) return '<w:r><w:instrText xml:space="preserve">' .. s .. "</w:instrText></w:r>" end
+  local function entry(before, text)
+    return "<w:p>" .. before .. '<w:hyperlink w:anchor="_Toc1"><w:r><w:t>' .. text .. "</w:t></w:r><w:r><w:tab/></w:r>"
+           .. field("begin") .. instr(" PAGEREF _Toc1 \\h ") .. field("separate") .. "<w:r><w:t>7</w:t></w:r>"
+           .. field("end") .. "</w:hyperlink></w:p>"
+  end
+  local toc = "<w:sdt><w:sdtContent><w:p><w:r><w:t>Contents</w:t></w:r></w:p>"
+    .. entry(field("begin") .. instr(' TOC \\o "1-3" \\h \\z \\u ') .. field("separate"), "One")
+    .. entry("", "Two") .. "<w:p>" .. field("end") .. "</w:p></w:sdtContent></w:sdt>"
+
+  for _, f in ipairs(captured) do
+    if f.name == "word/document.xml" then
+      f.text = f.text:gsub("<w:body><w:p>.-</w:p><w:p>.-</w:p>", function() return "<w:body>" .. toc end)
+    end
+  end
+
+  local raw, _, seen = docxread.read(ooxml.package(captured))
+  local words = {}
+  for i, p in ipairs(raw.body) do words[i] = p.contents and "[" .. p.contents.levels .. "]" or richtext.plain(p) end
+  check(table.concat(words, "|") == "Contents|[3]|One|Two|Words" and not seen.fields,
+        "Word's own table of contents: " .. table.concat(words, "|"))
+end
+
 -- The XML Kit's filter: calls only for the names asked for, and text
 -- only inside them.
 do

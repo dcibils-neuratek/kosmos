@@ -333,11 +333,13 @@ local data_open = nil
 -- `done` given the words and returning why they won't do, or nil.
 -- `asking.link` is what a link does, `asking.style` what a style does,
 -- `asking.words` a character style, and
--- `asking.margin` a header and a footer. `asking.export` writes the document
+-- `asking.margin` a header and a footer, and `asking.contents` a table of
+-- contents. `asking.export` writes the document
 -- as text.
 local asking = {
   link = {},
   words = {},
+  contents = {},
   style = { book = use("/Kosmos/Libraries/stylebook.lua") },
   margin = { words = use("/Kosmos/Libraries/headfoot.lua") },
 }
@@ -480,7 +482,7 @@ local function text_of(para, row, col)
     return t and not t.chart and t.rows[row] and t.rows[row][col] or nil
   end
 
-  if p.picture or p.shape or p.table then return nil end
+  if richtext.block(p) then return nil end
 
   return p
 end
@@ -588,7 +590,7 @@ local function sweep_pass()
           end
         end
       end
-    elseif not (p.picture or p.shape or p.table) and not spell.marks:get(p) then
+    elseif not richtext.block(p) and not spell.marks:get(p) then
       local spans = check_text(p, n)
       spell.swept = spell.swept + 1
       spell.swept_marked = spell.swept_marked + #(spans or {})
@@ -992,6 +994,7 @@ local function say_where()
                                     or richtext.link_at(doc.body, caret) and ":link") or "")
                .. (panel == "text" and richtext.comment_at(doc.body, caret) and ":comment" or "")
                .. (here and (here.picture and ":picture" or here.shape and ":shape"
+                         or here.contents and ":contents"
                          or here.table and (here.table.box and ":box"
                                             or here.table.chart and ":chart" or ":table")) or "")
   local key = panel == "text" and ("text:" .. part .. kind)
@@ -1253,6 +1256,17 @@ local function draw_panel(s)
   if here and here.shape then
     ins:shape(s, x0, w0, y, here.shape, {
       shape = function(fields) apply_shape(fields) end,
+      delete = function()
+        ed:remove(ed.caret.para, { para = math.max(1, ed.caret.para - 1), at = 1 })
+      end,
+    })
+    say_where(s)
+    return
+  end
+
+  if here and here.contents then
+    ins:contents(s, x0, w0, y, here.contents, {
+      levels = function(n) asking.contents.set(n) end,
       delete = function()
         ed:remove(ed.caret.para, { para = math.max(1, ed.caret.para - 1), at = 1 })
       end,
@@ -1823,6 +1837,7 @@ local function export()
   local ok, notes = pdf.write(to, set, measure,
                               { title = (name:gsub("%.write$", "")), pictures = picture,
                                 links = pageset.link_marks(set, measure, doc.body),
+                                contents = pageset.contents_marks(set),
                                 comments = pageset.comment_marks(set, measure, doc.body,
                                                                  doc.comments) })
 
@@ -1850,6 +1865,7 @@ local function export_docx()
   local to = path and path:gsub("%.write$", "") .. ".docx" or "/Home/Untitled.docx"
   local ok, notes = docxwrite.write(to, doc, { title = (name:gsub("%.write$", "")),
                                                 date = asking.margin.facts().date,
+                                                page_of = set.page_of,
                                                 pictures = picture })
 
   if ok then
@@ -2422,6 +2438,49 @@ function insert_shape(kind)
     math.floor(line.width_pt * sc + 0.5), math.floor((line.ascent_pt - 2) * sc + 0.5),
     px + math.floor((line.x_pt + set.pages[here.page].shift_pt) * sc + 0.5),
     py + math.floor(top * sc + 0.5)))
+end
+
+-- A table of contents put in before the caret's paragraph, which is most
+-- often the document's first heading, the caret on it.
+function asking.contents.insert()
+  local body = {}
+  for i, p in ipairs(doc.body) do body[i] = p end
+
+  local n = ed.caret.para
+
+  table.insert(body, n, richtext.paragraph({ style = writedoc.BODY, contents = { levels = 3 } }, by_name,
+                                           writedoc.BODY))
+  ed:edited(body, { para = n, at = 1 }, "contents")
+
+  -- And where the last entry is, for a harness to press.
+  local marks = pageset.contents_marks(set)
+  local last = marks[#marks] or { page = 1, x_pt = 0, y_pt = 0, h_pt = 0 }
+  local px, py = page_at(last.page)
+
+  print(("writer: contents at paragraph %d, %d entries, the last at %d,%d"):format(n, #marks,
+    px + math.floor((last.x_pt + 10) * scale()), py + math.floor((last.y_pt + last.h_pt / 2) * scale())))
+end
+
+function asking.contents.set(levels)
+  local n, body = ed.caret.para, {}
+  for i, p in ipairs(doc.body) do body[i] = p end
+
+  local raw = {}
+  for k, v in pairs(body[n]) do raw[k] = v end
+  raw.contents = { levels = levels }
+  body[n] = richtext.paragraph(raw, by_name, raw.style)
+
+  print(("writer: contents of %d levels, %d headings"):format(levels, #outline.listed(body, levels)))
+  ed:edited(body, ed.caret, "format", true)
+end
+
+-- The heading an entry under a point of a page goes to.
+function asking.contents.under(page, px, py)
+  for _, c in ipairs(pageset.contents_marks(set)) do
+    if c.page == page and px >= c.x_pt and px < c.x_pt + c.w_pt and py >= c.y_pt and py < c.y_pt + c.h_pt then
+      return c.para
+    end
+  end
 end
 
 --
@@ -3092,6 +3151,15 @@ local function outline_now()
   return headings.list, outline.at(headings.list, ed.caret.para)
 end
 
+function asking.contents.go(para)
+  ed:move({ para = para, at = 1 })
+  local _, dy = desk_area()
+  local _, cy = caret_px()
+  desk:scroll_by(cy - dy - GAP)
+  frame()
+  print(("writer: gone to paragraph %d, page %d"):format(para, caret_page()))
+end
+
 side = pageside.new{
   ui = ui, pk = pk, desk = desk,
   headings = outline_now,
@@ -3103,11 +3171,7 @@ side = pageside.new{
   go = function(i)
     local para = outline_now()[i].para
 
-    ed:move({ para = para, at = 1 })
-    local _, dy = desk_area()
-    local _, cy = caret_px()
-    desk:scroll_by(cy - dy - GAP)
-    frame()
+    asking.contents.go(para)
     print(("writer: at heading %d, paragraph %d"):format(i, para))
   end,
 
@@ -3169,6 +3233,8 @@ local function dots_items()
 
     { heading = true, text = "Insert" },
     { text = "Page Break", line = "new", on_choose = act("addpage") },
+    { text = "Table of Contents", line = "outline",
+      on_choose = function() asking.contents.insert() end },
     { text = "Table", line = "table", on_choose = act("table") },
     { text = "Chart", line = "chart", submenu = chart_items() },
     { text = "Text Box", line = "textbox", on_choose = act("textbox") },
@@ -3577,6 +3643,13 @@ function sink:mouse(action, x, y, mods)
 
     if link then
       asking.link.open(link)
+      return true
+    end
+
+    local para = asking.contents.under(page, px, py)
+
+    if para then
+      asking.contents.go(para)
       return true
     end
   end

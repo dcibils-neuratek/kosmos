@@ -1138,6 +1138,69 @@ do
         ("an endless page is not as tall as its text and its margins (%.2f over)"):format(after))
 end
 
+-- 24. **A table of contents** (R4): an entry a heading, its page at the right
+-- edge, no caret but at its one place, and the text after it on its page.
+do
+  local function book(levels, words)
+    local body = { { style = "Body", contents = { levels = levels } } }
+
+    for i = 1, 3 do
+      body[#body + 1] = para("Heading 1", words or ("Part " .. i), { page_break_before = i > 1 })
+      body[#body + 1] = para("Body", "text")
+      body[#body + 1] = para("Heading 2", "Inside " .. i)
+      body[#body + 1] = para("Body", "more")
+    end
+
+    return doc_of(body)
+  end
+
+  local two = pageset.set(book(2), measure)
+  local lines = {}
+
+  for _, l in ipairs(two.pages[1].lines) do if l.para == 1 then lines[#lines + 1] = l end end
+
+  local function said(l)
+    local out = {}
+    for _, p in ipairs(l.pieces) do out[#out + 1] = p.text:find("^%.+$") and "..." or p.text end
+    return table.concat(out)
+  end
+
+  check(#lines == 6 and said(lines[1]) == "Part 1...1" and said(lines[4]) == "Inside 2...2"
+        and said(lines[5]) == "Part 3...3",
+        ("the entries are %d, %q, %q"):format(#lines, said(lines[1]), said(lines[4] or lines[1])))
+
+  local last = lines[1].pieces[#lines[1].pieces]
+  local other = lines[4].pieces[#lines[4].pieces]
+  check(math.abs(last.x_pt + last.width_pt - other.x_pt - other.width_pt) < 0.01, "the pages do not line up")
+  check(math.abs(lines[2].x_pt - lines[1].x_pt - PT(6)) < 0.01, "the second level is not further in")
+  check(#pageset.set(book(1), measure).pages[1].lines == 3 + 4, "one level does not list three headings")
+
+  local place = pageset.hit(two, measure, 1, PT(60), lines[4].baseline_pt)
+  check(place.para == 1 and place.at == 1, "a press on an entry is not the contents' one place")
+  local below = pageset.vertical(two, measure, { para = 1, at = 1 }, 1)
+  check(below.para == 2, "Down does not leave the contents: paragraph " .. below.para)
+
+  local marks = pageset.contents_marks(two)
+  check(#marks == 6 and marks[3].para == 6 and marks[3].to_page == 2 and marks[3].page == 1,
+        "an entry does not go to its heading")
+  check(#pageset.selection(two, measure, { para = 1, at = 1 }, { para = 2, at = 2 }) == 7,
+        "a selection over it does not cover its lines")
+
+  -- A heading too long for its line is two, its page on the second.
+  local long = pageset.set(book(1, ("word "):rep(40)), measure)
+  local first, with_page = 0, 0
+  for _, l in ipairs(long.pages[1].lines) do
+    if l.para == 1 then
+      first = first + 1
+      if l.end_pt then with_page = with_page + 1 end
+    end
+  end
+  check(first > 3 and with_page == 3, ("a long heading: %d lines, %d pages"):format(first, with_page))
+
+  local none = pageset.set(doc_of({ { style = "Body", contents = {} }, para("Body", "x") }), measure)
+  check(#none.pages[1].lines == 2, "an empty one has no line of its own")
+end
+
 if fails > 0 then
   print(("pageset: %d of %d checks failed"):format(fails, checks + fails))
   os.exit(1)

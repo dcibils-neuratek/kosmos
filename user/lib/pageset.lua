@@ -38,9 +38,14 @@ local pageset = {}
 local richtext = use("/Kosmos/Libraries/richtext.lua")
 local writedoc = use("/Kosmos/Libraries/writedoc.lua")
 local headfoot = use("/Kosmos/Libraries/headfoot.lua")
+local outline  = use("/Kosmos/Libraries/outline.lua")
 
 -- Tab stops every half inch, from the text's left edge.
 pageset.TAB_PT = 36
+
+-- How far in each level of a table of contents is, and the room kept for its
+-- page numbers.
+local CONTENTS_IN_MM, CONTENTS_ROOM_MM = 6, 12
 
 -- Lines a paragraph may leave alone on a page: one is a widow or an orphan.
 local LEAST = 2
@@ -1034,6 +1039,49 @@ function pageset.set(doc, measure, cache, opts)
     return para
   end
 
+  --
+  -- **A table of contents** (R4): each heading's words, as many lines as they
+  -- take. The page numbers go in when the pages are made, in room kept for
+  -- them, so they never change a line. The first line is the paragraph's one
+  -- place for a caret; the rest are `drawn` only. `goes_to` is the
+  -- heading's paragraph, and `end_pt` the right edge, on its last line.
+  --
+  local function set_contents(p, n)
+    local style = by_name[p.style] or doc.styles[1]
+    local layout = richtext.layout(p, style)
+    local inner = left + writedoc.pt(layout.indent_left_mm)
+    local room = math.max(20, column - writedoc.pt(layout.indent_left_mm)
+                                 - writedoc.pt(layout.indent_right_mm))
+    local flat = {}
+    for k, v in pairs(layout) do flat[k] = v end
+    flat.list, flat.drop_cap_lines, flat.indent_first_mm, flat.align = "none", 0, 0, "left"
+
+    local lines = {}
+
+    local function add(text, deep, goes_to)
+      local run = { text = text }
+      if deep == 0 and goes_to then run.weight = "SemiBold" end
+
+      local in_pt = writedoc.pt(CONTENTS_IN_MM) * deep
+      local entry = text_lines({ style = p.style, runs = { run } }, style, flat, inner + in_pt,
+                               math.max(10, room - in_pt - writedoc.pt(CONTENTS_ROOM_MM)))
+
+      for k, line in ipairs(entry) do
+        for _, piece in ipairs(line.pieces) do piece.soft = true end
+
+        line.para, line.from = n, 1
+        line.goes_to, line.drawn = goes_to, #lines > 0
+        if goes_to and k == #entry then line.end_pt = inner + room end
+        lines[#lines + 1] = line
+      end
+    end
+
+    for _, h in ipairs(outline.listed(doc.body, p.contents.levels)) do add(h.text, h.deep, h.para) end
+    if #lines == 0 then add("Headings are listed here.", 0) end
+
+    return { lines = lines, layout = layout, style = style, inner = inner }
+  end
+
   -- Every paragraph broken into lines first: the column is the same on
   -- every page, so where a line breaks does not depend on where it lands,
   -- and keeping a paragraph with the next needs to know the next.
@@ -1085,6 +1133,8 @@ function pageset.set(doc, measure, cache, opts)
     elseif p.table then
       paras[n] = set_table(p, n)
       cache.paras[p] = paras[n]
+    elseif p.contents then
+      paras[n] = set_contents(p, n)
     elseif p.shape then
       -- **A shape** (W7b): one line as tall as the shape, scaled down to
       -- the column when wider, placed as its paragraph aligns, the shape
@@ -1148,6 +1198,7 @@ function pageset.set(doc, measure, cache, opts)
 
   local pages = {}
   local page, y
+  local page_of = {}      -- the page each paragraph starts on
 
   -- **Facing pages**: a left-hand page - an even one - has its margins the
   -- other way round, the inside one at its right, so its lines stand over
@@ -1174,6 +1225,7 @@ function pageset.set(doc, measure, cache, opts)
     for _, l in ipairs(line.labels or {}) do l.baseline_pt = y + l.dy_pt end
 
     page.lines[#page.lines + 1] = line
+    page_of[line.para] = page_of[line.para] or page.number
     y = y + line.height_pt
   end
 
@@ -1290,6 +1342,30 @@ function pageset.set(doc, measure, cache, opts)
     y = y + layout.after_pt
   end
 
+  -- A table of contents' page numbers, and the dots that lead to them.
+  local function number_entry(line)
+    local last = line.pieces[#line.pieces]
+    local text = tostring(page_of[line.goes_to] or "")
+    local w, dot = width(last.look, text), width(last.look, ".")
+    local from = last.x_pt + last.width_pt
+    local dots = math.floor((line.end_pt - w - from) / dot) - 2
+
+    if dots > 0 then
+      line.pieces[#line.pieces + 1] = { text = ("."):rep(dots), look = last.look, soft = true, at = 1,
+                                        x_pt = line.end_pt - w - (dots + 1) * dot, width_pt = dots * dot }
+    end
+
+    line.pieces[#line.pieces + 1] = { text = text, look = last.look, soft = true, at = 1,
+                                      x_pt = line.end_pt - w, width_pt = w }
+    line.width_pt = line.end_pt - line.x_pt
+  end
+
+  for _, para in ipairs(paras) do
+    for _, line in ipairs(para.lines) do
+      if line.end_pt then number_entry(line) end
+    end
+  end
+
   -- The headers and footers, in Caption: the left's words from the text's
   -- left edge, the right's to its right edge, the middle's centred on the
   -- page. `opts.facts` has the date and the title.
@@ -1334,7 +1410,7 @@ function pageset.set(doc, measure, cache, opts)
     pages[1].height_pt = y + writedoc.pt(m.bottom)
   end
 
-  return { looks = looks, pages = pages, ligatures = doc.ligatures,
+  return { looks = looks, pages = pages, ligatures = doc.ligatures, page_of = page_of,
            facing = doc.facing }
 end
 
@@ -1346,8 +1422,9 @@ end
 
 -- Every line of a set in order, each with the number of its page: a table
 -- row's cells' lines in their place, cell after cell, and a header row
--- repeated on a later page not at all - a caret stands in the first.
-local function all_lines(set)
+-- repeated on a later page not at all - a caret stands in the first. Lines
+-- only drawn are left out, but for `drawn`.
+local function all_lines(set, drawn)
   local out = {}
 
   for n, page in ipairs(set.pages) do
@@ -1360,7 +1437,7 @@ local function all_lines(set)
             end
           end
         end
-      else
+      elseif drawn or not line.drawn then
         out[#out + 1] = { page = n, line = line }
       end
     end
@@ -1605,7 +1682,7 @@ function pageset.selection(set, measure, a, b)
 
   if not from or not to then return out end
 
-  for _, entry in ipairs(all_lines(set)) do
+  for _, entry in ipairs(all_lines(set, true)) do
     local line = entry.line
 
     if line == from.line then inside = true end
@@ -1660,6 +1737,32 @@ function pageset.link_marks(set, measure, body)
 
   for _, l in ipairs(richtext.links(body)) do
     out[#out + 1] = { link = l.link, rects = pageset.selection(set, measure, l.a, l.b) }
+  end
+
+  return out
+end
+
+-- The entries of the tables of contents: each line's rectangle, the paragraph
+-- it goes to, and that paragraph's page and top.
+function pageset.contents_marks(set)
+  local tops, out = {}, {}
+
+  for n, page in ipairs(set.pages) do
+    for _, line in ipairs(page.lines) do
+      tops[line.para] = tops[line.para] or { page = n, y_pt = line.baseline_pt - line.ascent_pt }
+    end
+  end
+
+  for n, page in ipairs(set.pages) do
+    for _, line in ipairs(page.lines) do
+      local to = line.goes_to and tops[line.goes_to]
+
+      if to then
+        out[#out + 1] = { para = line.goes_to, to_page = to.page, to_y_pt = to.y_pt, page = n,
+                          x_pt = line.x_pt + page.shift_pt, y_pt = line.baseline_pt - line.ascent_pt,
+                          w_pt = line.width_pt, h_pt = line.height_pt }
+      end
+    end
   end
 
   return out

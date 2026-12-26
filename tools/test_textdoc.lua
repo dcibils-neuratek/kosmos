@@ -158,4 +158,13 @@ has(whole, "white-space:pre-wrap", "as the page shows them")
 has(whole, ".heading-1{", "its styles")
 has(whole, "strong{font-weight:", "and its characters'")
 
+-- A table of contents.
+table.insert(doc.body, 1, { style = writedoc.BODY, contents = { levels = 2 } })
+doc = assert(writedoc.check(doc))
+html = richhtml.html(doc.body, { by_name = by_name })
+has(html, '<p style="margin:0 0 0 0mm"><a href="#h2">Garden</a></p>', "an entry that goes to its heading")
+has(html, '<h1 id="h2" class="heading-1">Garden</h1>', "and the heading it goes to")
+has(richhtml.markdown(doc.body, { by_name = by_name }), "- Garden\n   - Beds\n\n# Garden", "a list in Markdown")
+has(richhtml.text(doc.body, { by_name = by_name }), "Garden\n  Beds\n\nGarden\n", "lines in text")
+
 print(("PASS: %d checks on text and Markdown read into a document, and a document written as HTML, Markdown and text"):format(checks))

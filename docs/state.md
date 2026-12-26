@@ -48,8 +48,8 @@ outline beside the pages is 0.12.418 (18.1318). Links on Control-K are
 (18.1320). Words in the header and the footer are 0.12.421 (18.1321). Character
 styles are 0.12.422 (18.1322), and R2 is done. Plain text and
 Markdown opened, and HTML, Markdown and text saved, are 0.12.423 (18.1323),
-and R3 is done. Next in Write: R4, a table of contents, footnotes, sections
-and columns. The PDF Viewer does not follow links yet.
+and R3 is done. A table of contents is 0.12.424
+(18.1324). Next in Write: footnotes, then sections and columns (R4). The PDF Viewer does not follow links yet.
 
 **24 December: the launcher finds places inside applications** (0.12.393,
 `search.md` Q8, `testing.md` 18.1291) - pages, single settings and

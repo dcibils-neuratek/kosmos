@@ -28,6 +28,7 @@
 --   ins:picture(s, x, w, y, picture, on)              on.width(mm)
 --   ins:chart(s, x, w, y, t, shown, on)               on.reshape, on.data, on.delete
 --   ins:shape(s, x, w, y, shape, on)                  on.shape(fields), on.delete
+--   ins:contents(s, x, w, y, contents, on)            on.levels(n), on.delete
 --   y = ins:box(s, x, w, y, box, on)                  on.reshape, on.delete
 --   y = ins:table(s, x, w, y, t, on)                  on.reshape, on.delete
 --   ins:text(s, x, w, y, look, layout, style, styles, compact, part, on)
@@ -368,6 +369,30 @@ function inspector.new(ui, pk, o)
   -- **On a shape** (W7b): which shape, its width and height, its colour,
   -- and the shape taken out.
   --
+  -- **A table of contents**: how many levels of headings it lists.
+  --
+  function ins:contents(s, x0, w0, y, contents, on)
+    local function said(n) return n == 1 and "Heading 1" or "Headings 1 to " .. n end
+
+    pk.label(s, x0, y, "Table of contents")
+    y = y + 18
+
+    local levels = { x = x0, y = y, w = w0, text = said(contents.levels) }
+    pk.chooser(s, levels)
+    self:control("contents_levels", levels, function()
+      local labels = {}
+      for i = 1, 4 do labels[i] = said(i) end
+      self:open_menu("contents_levels", levels.x, levels.y + levels.h + 4, levels.w, labels, contents.levels,
+                     function(i) on.levels(i) end)
+    end)
+
+    y = y + levels.h + 14
+
+    local del = { x = x0, y = y, text = "Delete table of contents" }
+    pk.button(s, del)
+    self:control("contents_delete", del, function() on.delete() end)
+  end
+
   function ins:shape(s, x0, w0, y, sh, on)
     pk.label(s, x0, y, "Shape")
     y = y + 18

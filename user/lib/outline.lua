@@ -3,6 +3,7 @@
 --
 --   local outline = use("/Kosmos/Libraries/outline.lua")
 --   local list = outline.of(body)            { { para, level, text }, ... }
+--   outline.listed(body, 3)                  a table of contents' headings
 --   outline.at(list, para)                   the heading a paragraph is under
 --   outline.section(list, i, #body)          the paragraphs of section i
 --   outline.move(body, list, i, before)      section i before heading `before`
@@ -33,6 +34,23 @@ function outline.of(body)
   end
 
   return list
+end
+
+-- The headings of levels 1 to `levels`, each with how far in it stands:
+-- `deep`, 0 for the highest level there is.
+function outline.listed(body, levels)
+  local out, top = {}, math.huge
+
+  for _, h in ipairs(outline.of(body)) do
+    if h.level <= levels then
+      out[#out + 1] = h
+      top = math.min(top, h.level)
+    end
+  end
+
+  for _, h in ipairs(out) do h.deep = h.level - top end
+
+  return out
 end
 
 -- Which heading paragraph `para` is under, or nil above the first.
