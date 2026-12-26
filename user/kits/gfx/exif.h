@@ -132,4 +132,18 @@ struct gfx_exif_change {
 int gfx_exif_turn(const uint8_t *bytes, size_t n, unsigned orientation,
                   struct gfx_exif_change *change, uint8_t *out, const char **why);
 
+/*
+ * Where the TIFF block of a whole JPEG's or PNG's EXIF starts, and its
+ * length in `*len`; 0 when there is none.
+ */
+size_t gfx_exif_find(const uint8_t *bytes, size_t n, size_t *len);
+
+/*
+ * A TIFF block changed for a copy of its picture that is upright and `w` by
+ * `h`: the orientation becomes 1, the size is the copy's, and the camera's
+ * thumbnail is cleared and no longer reached. Returns 0, or -1 when the
+ * block cannot be read and must be left out.
+ */
+int gfx_exif_for_copy(uint8_t *tiff, size_t n, unsigned w, unsigned h);
+
 #endif

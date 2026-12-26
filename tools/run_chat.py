@@ -425,9 +425,12 @@ def main():
         guest.wait_for_line("chatd: Peer: registered as dan", "back after the cut", since=mark)
         check(peer.wait(lambda: peer.member("dan", "#kosmos"), 20), "#kosmos not joined again after the cut")
         back = None
+        # From the cut on: the sign-in before it says how many it missed as well,
+        # and on a busy Mac that line can arrive after `mark`.
+        cut = guest.seen.index("chatd: Peer: connection lost", mark)
         for _ in range(40):
             got = re.search(r"chatd: Peer: missed in #kosmos, played back: (\d+)\r?\n",
-                            guest.seen[mark:])
+                            guest.seen[cut:])
             if got:
                 back = got.group(1)
                 break

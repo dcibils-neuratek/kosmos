@@ -358,6 +358,11 @@ do
   check(photos.turned(1, "sideways") == nil, "a word that is no turn")
 end
 
+check(photos.edited_name("Harbour at dusk.jpg") == "Harbour at dusk (edited).jpg", "an edited copy's name")
+check(photos.edited_name("Harbour (edited).JPG") == "Harbour (edited).JPG", "a copy of a copy")
+check(photos.edited_name("Harbour (edited) 2.png") == "Harbour (edited).png", "a copy of the second copy")
+check(photos.edited_name("cat.gif") == "cat (edited).png", "a GIF's copy is a PNG")
+
 if failed > 0 then
   print(("FAIL: %d of %d checks on Photo Viewer's model"):format(failed, passed + failed))
   os.exit(1)

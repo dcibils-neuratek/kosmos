@@ -19,6 +19,11 @@
  *                                    "jpeg" | "webp", quality, depth,
  *                                    lossless, alpha }
  *   picture.kinds()                  { read = {...}, write = {...} }
+ *   picture.turn(path, spare, orientation)      a PNG turned, nothing lost
+ *   picture.crop(path, to, frame)    a frame of it as another file; frame:
+ *                                    { orientation, angle, x, y, w, h }
+ *   picture.look(to, from, frame, scale, outside)   that frame's picture
+ *                                    drawn over a surface, for a window
  *
  * The facts are a table of plain values: kind, width, height (upright),
  * stored_width, stored_height, depth, channels, alpha, orientation,
@@ -40,6 +45,7 @@
 #include "lua.h"
 #include "lauxlib.h"
 
+#include "crop.h"
 #include "gfx_draw.h"
 #include "picture.h"
 #include "picture_lua.h"
@@ -394,6 +400,7 @@ static int l_write(lua_State *L)
         (int)integer_field(L, 3, "quality", 90),
         boolean_field(L, 3, "lossless"),
         boolean_field(L, 3, "alpha"),
+        NULL, 0,
     };
     struct file_out o = { path, 0 };
     struct picture_io io = { &o, file_write };
@@ -489,6 +496,85 @@ static int l_turn(lua_State *L)
     return 1;
 }
 
+static double number_field(lua_State *L, int index, const char *key)
+{
+    lua_getfield(L, index, key);
+
+    double v = luaL_checknumber(L, -1);
+
+    lua_pop(L, 1);
+    return v;
+}
+
+/* A frame as `cropframe.lua` says it: { orientation, angle, x, y }. */
+static struct picture_frame frame_field(lua_State *L, int index)
+{
+    luaL_checktype(L, index, LUA_TTABLE);
+
+    lua_Integer o = integer_field(L, index, "orientation", 1);
+
+    return (struct picture_frame){ o >= 1 && o <= 8 ? (unsigned)o : 1, number_field(L, index, "angle"),
+                                   number_field(L, index, "x"), number_field(L, index, "y") };
+}
+
+/*
+ * `picture.crop(path, to, frame)`: the frame, with its `w` and `h`, cut out
+ * of the picture at `path` and written as the file `to`. True, or nil and
+ * why.
+ */
+static int l_crop(lua_State *L)
+{
+    const char *path = luaL_checkstring(L, 1);
+    const char *to = luaL_checkstring(L, 2);
+    struct picture_frame f = frame_field(L, 3);
+    lua_Integer w = integer_field(L, 3, "w", 0), h = integer_field(L, 3, "h", 0);
+    const char *why = NULL;
+    size_t n = 0;
+    uint8_t *bytes = picture_file_read(path, FILE_MAX, &n, &why);
+    struct held_out o = { NULL, 0, 0 };
+    struct picture_io io = { &o, held_write };
+
+    if (bytes == NULL) {
+        return fail(L, why);
+    }
+
+    int r = picture_crop(bytes, n, &f, w > 0 && w <= INT32_MAX ? (unsigned)w : 0,
+                         h > 0 && h <= INT32_MAX ? (unsigned)h : 0, &io, &why);
+
+    free(bytes);
+
+    if (r == PICTURE_OK && !whole_file(to, &o)) {
+        why = "there is no room to write it";
+        r = PICTURE_REFUSED;
+    }
+
+    free(o.bytes);
+
+    if (r != PICTURE_OK) {
+        return fail(L, why);
+    }
+
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/*
+ * `picture.look(to, from, frame, scale, outside)`: the surface `from` turned
+ * by `frame`, drawn over the whole of the surface `to`.
+ */
+static int l_look(lua_State *L)
+{
+    unsigned w, h, pitch, sw, sh, spitch;
+    uint32_t *to = kosmos_surface_pixels(L, 1, &w, &h, &pitch);
+    const uint32_t *from = kosmos_surface_pixels(L, 2, &sw, &sh, &spitch);
+    struct picture_frame f = frame_field(L, 3);
+    double scale = luaL_checknumber(L, 4);
+
+    luaL_argcheck(L, scale > 0, 4, "a scale is more than 0");
+    picture_look(from, sw, sh, spitch, &f, scale, (uint32_t)luaL_checkinteger(L, 5), to, w, h, pitch);
+    return 0;
+}
+
 /* `pic:digest()`: the decoded pixels' fingerprint, as sixteen hex digits. */
 static int l_digest(lua_State *L)
 {
@@ -543,6 +629,8 @@ void kosmos_picture_kit(lua_State *L)
         { "write", l_write },
         { "kinds", l_kinds },
         { "turn",  l_turn },
+        { "crop",  l_crop },
+        { "look",  l_look },
         { NULL, NULL }
     };
 

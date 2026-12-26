@@ -52487,3 +52487,40 @@ Not covered: a PNG large enough for "Turning the picture", Move to Trash while
 one is being turned, and a full disk.
 
 The gate: 215 suites in 987 s.
+
+## 18.1313 Crop, straighten and Save Copy (25 December 2026)
+
+`picture_cut` (`user/kits/picture/crop.c`) turns, straightens and cuts a
+picture in one pass. `test_crop` holds an unstraightened cut to an exact copy
+of the samples, and a straightened one to a scalar reference: 30 checks,
+natively and through Rosetta; the control `other-way` turns it the other way
+and fails 12. `test_cropframe` runs the frame's own sums through 8,000 random
+operations and never finds it outside the picture. `test_picture` cuts files
+of each kind it writes, reads the copies back, and checks that the camera's
+facts survive without the old thumbnail: 922 checks, clean under libgmalloc.
+On this Mac's own processor a 19-megapixel cut takes 248 ms and one drawing
+of the preview, 1080 by 720, takes 3.4 ms. No real machine was measured.
+
+**`x86-photocrop`** (`tools/run_photocrop.py`) does it as a person would, on a
+disk. Two corners of the frame are dragged on a PNG whose every pixel is
+different, a third drag is undone, redone and undone, and Ctrl S writes
+`scene (edited).png`: every pixel of the copy is the frame's, the original's
+bytes are unchanged, and the copy's attributes name it. Square makes the
+frame one. Escape asks before the frame is lost; Cancel keeps it, and Discard
+closes the crop and writes nothing. A JPEG
+with a camera's EXIF is turned right and straightened by 2.4 degrees; the copy
+has the size its attributes give, the colours where they should be, and the
+camera's name. Controls: `--beside` looks one column along and `--no-undo`
+leaves the third drag in; both fail.
+
+The window was put beside `docs/photos.html` 4. It has one ratio more than
+the drawing, Classic 3:2.
+
+Not covered: the dial moved with the pointer, a
+full disk during Save Copy, a WebP or a 16-bit PNG through the window, and a
+real camera's photograph.
+
+The gate: 216 of 217 suites in 1064 s, `x86-irc` failing. chatd had played the
+two missed lines back; the suite read the count of the sign-in before the cut,
+whose line had arrived late. It reads from the cut on now, and the three
+`x86-irc` suites pass.

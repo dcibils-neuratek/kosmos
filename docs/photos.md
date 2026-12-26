@@ -634,7 +634,11 @@ now*) and name their subjects in `tools/suite_subjects.py`.
   `exif.c`, `pictures.turn`. **A PNG, 25 December (0.12.413)**:
   `picture_turn` in the Picture Kit, so Photo Viewer runs in `media.elf`
   (decision 4), and in the system's image, without PNG turns, where that
-  is not installed.
+  is not installed. **Crop and straighten, 25 December (0.12.414)**:
+  `picture_cut` turns, straightens and cuts in one pass, `cropframe.lua`
+  is the frame's sums, `cropview.lua` the mode. `resample.c` is not used:
+  it changes a size and does not turn. *Classic*, 3:2, is a sixth ratio,
+  from item 14's list; the drawing has five.
   - Suite: a crop to a known rectangle at angle 0 shows exactly the
     fixture's rectangle; four rotations by 90 return identical pixels;
     a flip twice the same.
@@ -642,6 +646,13 @@ now*) and name their subjects in `tools/suite_subjects.py`.
 - **V7. Saving.** Save Copy, Save, Save As Copy…, Replace Original,
   Revert to Original, Export…, the discard sheet, and the lossless
   rotation.
+  **Save Copy and the discard sheet, 25 December (0.12.414)**:
+  `picture_crop`. A JPEG copy is written at quality 95. A JPEG or a PNG
+  keeps the camera's facts, less its thumbnail, which would show what was
+  cut away; a WebP copy does not keep them yet. A kind the kit does not
+  write is saved as a PNG. The attributes are `photo:original`,
+  `photo:orientation`, `photo:angle` and `photo:crop`; opening a copy to
+  change its crop again, which reads them, comes with Revert.
   - Suite: Save Copy writes "(edited)" beside the fixture; read back
     inside Kosmos, its pixels are within JPEG's tolerance of the host
     reference (above 40 dB); its attributes hold the recipe and the

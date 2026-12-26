@@ -52,6 +52,8 @@
 #include <avif/avif.h>
 
 #include "skcms.h"
+#include "crop.h"
+#include "exif.h"
 #include "picture.h"
 
 static int failures, checks;
@@ -872,7 +874,7 @@ static void writer_checks(void)
     for (size_t i = 0; i < sizeof w / sizeof w[0]; i++) {
         struct sink_file s = { fopen(path_of(w[i].name), "wb"), 0 };
         struct picture_encode_options how = { w[i].kind, (unsigned)w[i].depth, w[i].quality,
-                                              w[i].lossless, w[i].alpha };
+                                              w[i].lossless, w[i].alpha, NULL, 0 };
         const char *why = NULL;
         int got = w[i].depth == 16
                 ? picture_encode(rows16, W, H, 16, pitch16, &how, &(struct picture_io){ &s, to_file }, &why)
@@ -1027,6 +1029,127 @@ static void odd_png(const char *name, int colour, int depth, const char *chunk)
     png_write_end(png, info);
     png_destroy_write_struct(&png, &info);
     fclose(f);
+}
+
+/* `from` cropped to `t` by the kit. */
+static int crop_file(const char *from, const char *to, const struct picture_frame *f, unsigned w, unsigned h,
+                     const char **why)
+{
+    size_t n;
+    uint8_t *b = slurp(path_of(from), &n);
+    struct sink_file s = { fopen(path_of(to), "wb"), 0 };
+    int got = picture_crop(b, n, f, w, h, &(struct picture_io){ &s, to_file }, why);
+
+    fclose(s.f);
+    free(b);
+    return got;
+}
+
+/*
+ * A frame 31 by 22 at 13, 9 of each kind of picture, turned each of the
+ * eight ways: its pixels are the picture's, to the bit where the kind loses
+ * nothing. Read from one column along, they must not be.
+ */
+static void crop_checks(void)
+{
+    static const struct { const char *name; unsigned depth, tol; int kind; } from[] = {
+        { "plain.png", 8, 0, PICTURE_PNG }, { "alpha.png", 8, 0, PICTURE_PNG },
+        { "wide.png", 16, 0, PICTURE_PNG }, { "wide-alpha.png", 16, 0, PICTURE_PNG },
+        { "turned.png", 8, 0, PICTURE_PNG }, { "plain.gif", 8, 0, PICTURE_PNG },
+        { "out.webp", 8, 0, PICTURE_WEBP }, { "plain.jpg", 8, 9, PICTURE_JPEG },
+        { "turned.jpg", 8, 9, PICTURE_JPEG },
+    };
+    const char *why = NULL;
+
+    for (size_t i = 0; i < sizeof from / sizeof from[0]; i++) {
+        struct rows a, b;
+        struct picture_facts fa, fb;
+
+        if (decode(from[i].name, from[i].depth, &a, &fa) != PICTURE_OK) {
+            CHECK(0, "%s did not decode", from[i].name);
+            continue;
+        }
+
+        for (unsigned o = 1; o <= 8; o++) {
+            double uw = o >= 5 ? H : W, uh = o >= 5 ? W : H;
+            struct picture_frame f = { o, 0, 13 + 31 / 2.0 - uw / 2, 9 + 22 / 2.0 - uh / 2 };
+            int got = crop_file(from[i].name, "crop.out", &f, 31, 22, &why);
+
+            CHECK(got == PICTURE_OK, "%s was not cropped: %s", from[i].name, why ? why : "?");
+            if (got != PICTURE_OK || decode("crop.out", from[i].depth, &b, &fb) != PICTURE_OK) continue;
+            CHECK(b.w == 31 && b.h == 22 && fb.kind == from[i].kind && fb.orientation == 1
+                  && (from[i].depth == 8 || fb.depth == 16) && fb.alpha == (fa.alpha && fb.kind != PICTURE_JPEG),
+                  "%s cropped is %ux%u, kind %d, orientation %u, %u bits", from[i].name, b.w, b.h, fb.kind,
+                  fb.orientation, fb.depth);
+
+            unsigned worst = 0, beside = 0;
+
+            for (unsigned y = 0; y < 22 && b.w == 31 && b.h == 22; y++) {
+                for (unsigned x = 0; x < 31; x++) {
+                    int R = W - 1, B = H - 1, X = (int)x + 13, Y = (int)y + 9;
+                    int at[9][2] = { { 0, 0 }, { X, Y }, { R - X, Y }, { R - X, B - Y }, { X, B - Y },
+                                     { Y, X }, { Y, B - X }, { R - Y, B - X }, { R - Y, X } };
+                    unsigned want[4], next[4], is[4];
+
+                    if (from[i].depth == 16) {
+                        px16(&a, (unsigned)at[o][0], (unsigned)at[o][1], want);
+                        px16(&a, (unsigned)at[o][0] - 1, (unsigned)at[o][1], next);
+                        px16(&b, x, y, is);
+                    } else {
+                        px8(&a, (unsigned)at[o][0], (unsigned)at[o][1], want);
+                        px8(&a, (unsigned)at[o][0] - 1, (unsigned)at[o][1], next);
+                        px8(&b, x, y, is);
+                    }
+                    for (int c = 0; c < 4; c++) {
+                        unsigned d = (unsigned)abs((int)is[c] - (int)want[c]);
+                        unsigned e = (unsigned)abs((int)is[c] - (int)next[c]);
+
+                        worst = d > worst ? d : worst;
+                        beside = e > beside ? e : beside;
+                    }
+                }
+            }
+            CHECK(worst <= from[i].tol, "%s turned to %u and cropped: %u steps out", from[i].name, o, worst);
+            CHECK(from[i].tol || beside > 0, "control: %s one column along passed", from[i].name);
+            free(b.p);
+        }
+        free(a.p);
+    }
+
+    struct picture_frame f = { 1, 3, 0, 0 };
+
+    CHECK(crop_file("plain.png", "crop.out", &f, W + 1, 5, &why) == PICTURE_REFUSED,
+          "a frame wider than its picture was cut");
+    CHECK(crop_file("plain.png", "crop.out", &f, 0, 5, &why) == PICTURE_REFUSED, "a frame of nothing was cut");
+}
+
+/* The camera's facts in a cropped file, and the new size with them. */
+static void crop_facts(const char *from)
+{
+    size_t n, m;
+    uint8_t *b = slurp(from, &n);
+    struct sink_file s = { fopen(path_of("crop.jpg"), "wb"), 0 };
+    struct picture_frame f = { 1, 0, 0, 0 };
+    const char *why = NULL;
+    int got = picture_crop(b, n, &f, 20, 10, &(struct picture_io){ &s, to_file }, &why);
+
+    fclose(s.f);
+    CHECK(got == PICTURE_OK, "%s was not cropped: %s", from, why ? why : "?");
+
+    uint8_t *c = slurp(path_of("crop.jpg"), &m);
+    struct gfx_exif was, is;
+    int ra = gfx_exif_read(b, n, &was, NULL), rb = gfx_exif_read(c, m, &is, NULL);
+
+    CHECK(ra == GFX_EXIF_FOUND && rb == GFX_EXIF_FOUND && strcmp(was.model, is.model) == 0
+          && was.model[0] && strcmp(was.taken, is.taken) == 0 && was.iso == is.iso, "%s: its facts did not go with it",
+          from);
+    CHECK(is.orientation <= 1 && is.thumb_bytes == 0 && (is.width == 0 || (is.width == 20 && is.height == 10)),
+          "%s: orientation %u, a thumbnail of %zu, %ux%u", from, is.orientation, is.thumb_bytes, is.width, is.height);
+    if (was.thumb_bytes > 8) {
+        CHECK(memmem(c, m, b + was.thumb_at, was.thumb_bytes) == NULL, "%s: the camera's thumbnail is still in it", from);
+    }
+    free(b);
+    free(c);
 }
 
 static void turn_checks(void)
@@ -1332,6 +1455,9 @@ int main(int argc, char **argv)
     avif_checks(avif_dir);
     writer_checks();
     turn_checks();
+    crop_checks();
+    crop_facts("build/host/exif/full-ii.jpg");
+    crop_facts("build/host/exif/full-mm.jpg");
 
     /* The WebPs written above, read back by the kit. */
     lossless("out.webp", 8, 0, 0, 0);

@@ -1,3 +1,7 @@
+0.12.414  25 December 2026
+Photo Viewer: crop and straighten
+    Press C to crop a picture, straighten it and save the result as a copy beside it. The original is not changed.
+
 0.12.413  25 December 2026
 Photo Viewer: turn and flip a PNG
     Ctrl [ and Ctrl ] turn a PNG as they do a JPEG, and nothing in the picture is lost.

@@ -65,6 +65,20 @@ function photos.turned(orientation, how)
   return nil
 end
 
+-- What an edited copy of the picture `name` is called: "Harbour (edited).jpg".
+-- A copy of a copy is called the same, and a kind that is not written is a PNG.
+function photos.edited_name(name)
+  local stem, ext = name:match("^(.+)%.([^.]+)$")
+
+  stem, ext = stem or name, ext or "png"
+  stem = stem:match("^(.+) %(edited%) %d+$") or stem:match("^(.+) %(edited%)$") or stem
+
+  local kind = ext:lower()
+
+  if kind ~= "jpg" and kind ~= "jpeg" and kind ~= "png" and kind ~= "webp" then ext = "png" end
+  return ("%s (edited).%s"):format(stem, ext)
+end
+
 local function join(dir, name)
   if dir:sub(-1) == "/" then return dir .. name end
   return dir .. "/" .. name

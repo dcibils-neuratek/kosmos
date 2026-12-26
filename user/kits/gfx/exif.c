@@ -551,3 +551,75 @@ int gfx_exif_turn(const uint8_t *bytes, size_t n, unsigned orientation,
     if (why_out) *why_out = why;
     return why ? -1 : 0;
 }
+
+size_t gfx_exif_find(const uint8_t *bytes, size_t n, size_t *len)
+{
+    static const uint8_t png[8] = { 0x89, 'P', 'N', 'G', 13, 10, 26, 10 };
+    size_t at = 8;
+
+    if (n < 8 || __builtin_memcmp(bytes, png, 8) != 0) {
+        return find_app1(bytes, n, len);
+    }
+
+    while (n - at >= 12) {
+        struct tiff t = { bytes, n, 0, 1 };
+        size_t body = u32(&t, at);
+
+        if (body > n - at - 12) return 0;
+
+        if (__builtin_memcmp(bytes + at + 4, "eXIf", 4) == 0) {
+            *len = body;
+            return body ? at + 8 : 0;
+        }
+
+        at += 12 + body;
+    }
+
+    return 0;
+}
+
+/* The tag's one number in the IFD at `at` set to `v`, when it is there. */
+static void set_number(uint8_t *tiff, const struct tiff *t, size_t at, unsigned tag, uint32_t v)
+{
+    unsigned count = u16(t, at);
+
+    for (unsigned i = 0; i < count; i++) {
+        struct entry e = entry_at(t, at + 2 + 12 * (size_t)i);
+
+        if (e.tag != tag || !e.ok || e.count != 1) continue;
+        if (e.type == T_SHORT) put16(tiff + e.value, t->big, v);
+        if (e.type == T_LONG) put32(tiff + e.value, t->big, v);
+    }
+}
+
+int gfx_exif_for_copy(uint8_t *tiff, size_t n, unsigned w, unsigned h)
+{
+    struct gfx_exif x;
+
+    if (gfx_exif_read_tiff(tiff, n, 0, &x, NULL) != GFX_EXIF_FOUND) return -1;
+
+    /* `x.big_endian` is said only of an orientation tag that is there. */
+    int big = tiff[0] == 'M';
+    struct tiff t = { tiff, n, 0, big };
+    size_t ifd0 = u32(&t, 4), exif = 0;
+    unsigned count = u16(&t, ifd0);
+
+    for (unsigned i = 0; i < count; i++) {
+        struct entry e = entry_at(&t, ifd0 + 2 + 12 * (size_t)i);
+        uint32_t v;
+
+        if (e.tag == TAG_EXIF_IFD && number(&t, &e, &v)) exif = v;
+    }
+
+    if (x.orientation_at) put16(tiff + x.orientation_at, big, 1);
+
+    /* The reader has checked the IFDs it followed, this one among them. */
+    if (exif) {
+        set_number(tiff, &t, exif, TAG_WIDTH, w);
+        set_number(tiff, &t, exif, TAG_HEIGHT, h);
+    }
+
+    if (x.thumb_bytes) __builtin_memset(tiff + x.thumb_at, 0, x.thumb_bytes);
+    put32(tiff + ifd0 + 2 + 12 * (size_t)count, big, 0);
+    return 0;
+}

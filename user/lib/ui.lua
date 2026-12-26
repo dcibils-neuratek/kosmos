@@ -1993,6 +1993,9 @@ function ui.button(spec)
   -- button that says where you are and opens a menu of where else. `fit`
   -- sizes it again when its words change, since that is what it is for.
   --
+  -- `centre` puts the icon and the words in the middle of a button given a
+  -- width of its own.
+  --
   -- `dot`, a colour, is a status light in the icon's place - Transfer's
   -- server menu, green while connected (`docs/transfer.html`).
   --
@@ -2085,12 +2088,18 @@ function ui.button(spec)
     local press = self.pressed and 1 or 0
 
     if self.icon or self.dot or self.chevron then
-      tx = 1 + PAD + ((self.icon or self.dot) and ICON + GAP or 0)
+      local left = 1 + PAD
+
+      if self.centre and self.icon then
+        left = (self.w - ICON - GAP - gfx.measure(label, self.role)) // 2
+      end
+
+      tx = left + ((self.icon or self.dot) and ICON + GAP or 0)
 
       if self.dot then
-        g:fill_round(1 + PAD + 4 + press, (self.h - 8) // 2 + press, 8, 8, self.dot, 4)
+        g:fill_round(left + 4 + press, (self.h - 8) // 2 + press, 8, 8, self.dot, 4)
       elseif self.icon then
-        g:line_icon(1 + PAD + press, (self.h - ICON) // 2 + press, self.icon,
+        g:line_icon(left + press, (self.h - ICON) // 2 + press, self.icon,
                     theme.text_dim)
       end
 
@@ -5084,8 +5093,8 @@ end
 --
 -- **A slider**: the drawings' level - a rail 4 high in `track`, the part up
 -- to the value in the accent, and a white knob 16 across with a faint edge.
--- `value` is 0 to `max` (100 unless said); the arrows step by a twentieth,
--- a press or a drag puts the knob where the pointer is.
+-- `value` is 0 to `max` (100 unless said); the arrows step by `step`, or a
+-- twentieth, a press or a drag puts the knob where the pointer is.
 --
 function ui.slider(spec)
   local v = ui.view(spec)
@@ -5127,7 +5136,7 @@ function ui.slider(spec)
   end
 
   function v:key(c)
-    local step = math.max(1, self.max // 20)
+    local step = self.step or math.max(1, self.max // 20)
 
     if c == -3 or c == -1 then set(self, self.value + step) return true end
     if c == -4 or c == -2 then set(self, self.value - step) return true end

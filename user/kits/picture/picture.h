@@ -138,13 +138,15 @@ struct picture_encode_options {
     int quality;
     int lossless;
     int alpha;
+    const uint8_t *exif;            /* a TIFF block for PNG or JPEG to carry, or NULL */
+    size_t exif_n;
 };
 
 /*
  * `rows` as `picture_decode` lands them: at `depth` 8 a word a pixel
  * 0xAARRGGBB, at 16 four `uint16_t` RGBA; `pitch` in bytes. The written
- * picture is sRGB and says so (PNG's `sRGB` chunk); no metadata is copied
- * - an export that keeps the camera's facts is P5's, with its sheet.
+ * picture is sRGB and says so (PNG's `sRGB` chunk), and carries no facts but
+ * `exif`.
  */
 int picture_encode(const void *rows, unsigned w, unsigned h, unsigned depth, size_t pitch,
                    const struct picture_encode_options *how, const struct picture_io *io,

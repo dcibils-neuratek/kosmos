@@ -272,6 +272,8 @@ ICONS = {
     "actual":     ("scan", None),
     "sort":       ("arrow-down-wide-narrow", None),
     "slides":     ("presentation", None),
+    "crop":       ("crop", None),
+    "savecopy":   ("files", None),
     "wallpaper":  ("wallpaper", None),
     "openwith":   ("app-window", None),
     "pin":        ("map-pin", None),

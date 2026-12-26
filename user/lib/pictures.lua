@@ -292,6 +292,34 @@ function pictures.turn(path, orientation)
   return change_file(path, size, at, remove, insert)
 end
 
+-- Whether a frame can be cut out of a file: any picture there is a decoder
+-- for, in an image with the Picture Kit.
+function pictures.can_crop(path)
+  return pictures.decoder(path) ~= nil and (pcall(use, "/Kosmos/Kits/picture"))
+end
+
+--
+-- The frame (`cropframe.lua`'s `cut`) of the picture at `path` written as
+-- the new file `to`, which keeps as attributes the original's name and what
+-- was done to it. True, or nil and why.
+--
+function pictures.crop(path, to, frame)
+  local ok, why = use("/Kosmos/Kits/picture").crop(path, to, frame)
+
+  if not ok then
+    if fs.getattr(to) then fs.send(to, { type = "delete" }) end
+    return nil, why
+  end
+
+  -- A filesystem that keeps no attributes still has the picture.
+  fs.setattr(to, {
+    ["photo:original"] = path:match("[^/]+$"), ["photo:orientation"] = frame.orientation,
+    ["photo:angle"] = ("%.1f"):format(frame.angle),
+    ["photo:crop"] = ("%.2f %.2f %d %d"):format(frame.x, frame.y, frame.w, frame.h),
+  })
+  return true
+end
+
 --
 -- **Kept**: each name decoded once, and a wrong one remembered as wrong so
 -- it is not read again on every paint. An asset is kept for good; a file is

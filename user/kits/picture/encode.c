@@ -116,6 +116,9 @@ static int encode_png(const void *rows, unsigned w, unsigned h, unsigned depth, 
     png_set_IHDR(png, info, w, h, wide ? 16 : 8, alpha ? PNG_COLOR_TYPE_RGB_ALPHA : PNG_COLOR_TYPE_RGB,
                  PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
     png_set_sRGB_gAMA_and_cHRM(png, info, PNG_sRGB_INTENT_PERCEPTUAL);
+    if (how->exif) {
+        png_set_eXIf_1(png, info, (png_uint_32)how->exif_n, (png_bytep)how->exif);
+    }
     png_write_info(png, info);
     if (wide) {
         png_set_swap(png);                      /* from this processor's order */
@@ -273,6 +276,14 @@ static int encode_jpeg(const void *rows, unsigned w, unsigned h, unsigned depth,
     c.optimize_coding = TRUE;
     c.dct_method = JDCT_ISLOW;
     jpeg_start_compress(&c, TRUE);
+
+    if (how->exif && how->exif_n <= 65533 - 6) {
+        static const uint8_t head[6] = { 'E', 'x', 'i', 'f', 0, 0 };
+
+        jpeg_write_m_header(&c, JPEG_APP0 + 1, (unsigned)(how->exif_n + sizeof head));
+        for (size_t i = 0; i < sizeof head; i++) jpeg_write_m_byte(&c, head[i]);
+        for (size_t i = 0; i < how->exif_n; i++) jpeg_write_m_byte(&c, how->exif[i]);
+    }
 
     if (depth == 16) {
         row = malloc((size_t)w * 4);
