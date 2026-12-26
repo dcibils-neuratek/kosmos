@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!-- The firewall and what it stands on; docs/firewall.md is the argument.
+  Rendered to docs/firewall-architecture.png by headless Chrome at twice its size. -->
+<html lang="en"><head><meta charset="utf-8"><title>Kosmos firewall architecture</title><style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --kit: #fdeee6; --kit-line: #eab89c; --kit-ink: #7a3412;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --grown: #0f8a6a; --agreed: #8a5cc7; --path: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 390px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code, td code, li code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .grown { border-color: var(--grown) !important; border-style: dashed !important; }
+  .agreed { border-color: var(--agreed) !important; border-style: dotted !important; border-width: 2px !important; }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.g { background: var(--grown); }
+  .tag.a { background: var(--agreed); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .kit { background: var(--kit); border-color: var(--kit-line); } .kit h2 { color: var(--kit-ink); } .kit .box { border-color: var(--kit-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .p { color: var(--path); font: 600 13px "Plex Mono", monospace; }
+  .apps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .apps span { font-size: 12.5px; background: #fff; border: 1px solid var(--app-line); border-radius: 6px; padding: 1px 7px; color: var(--app-ink); }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 24px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 40%; }
+  .side .note { font-size: 13px; color: var(--dim); margin-top: 6px; }
+  .proc { position: absolute; top: 14px; right: 18px; font-size: 12px; color: var(--lua-ink); }
+</style></head><body>
+<h1>The firewall - what it stands on</h1>
+<p class="sub">Every packet and every connection already passes through one process, the network stack. The decision is made there; a small service keeps the rules and talks to the person.</p>
+<div class="legend"><span><i style="border-color:var(--new);background:#fff"></i>new</span><span><i style="border-color:var(--grown);background:#fff;border-style:dashed"></i>existing, grown</span><span class="p">P</span><span>a packet nobody asked for</span></div>
+<div class="grid"><div><div class="layer app"><h2>Applications</h2><div class="row" style="grid-template-columns:repeat(3,1fr)"><div class="box new"><span class="tag">NEW</span><b>Firewall</b><p>Overview, Incoming, Programs, Activity. Shows and changes rules; holds none</p></div><div class="box grown"><span class="tag g">GROWN</span><b>Servers, Network, Preferences</b><p>each opens Firewall at its page; Servers says a service is closed to the network</p></div><div class="box grown"><span class="tag g">GROWN</span><b>System Monitor</b><p><code>NET_OP_STATS</code> as today; Block on a connection's menu</p></div></div></div><div class="layer lua"><h2>Lua libraries</h2><div class="row" style="grid-template-columns:repeat(2,1fr)"><div class="box new"><span class="tag">NEW</span><b>firewall.lua</b><p>the rules' file in words and tables; asks <code>firewalld</code>; the <code>firewall</code> program at the prompt</p></div><div class="box "><b>ui.lua, notify.lua</b><p>sidebar, cards, dropdowns and sheets; notifications</p></div></div></div><div class="layer srv"><h2>Servers, in C</h2><div class="row" style="grid-template-columns:repeat(3,1fr)"><div class="box new"><span class="tag">NEW</span><b>firewalld</b><p>reads <code>/Home/Settings/Firewall</code>, gives the stack its rules, asks the person, keeps the seven days of activity <span class="p">P4</span></p></div><div class="box grown"><span class="tag g">GROWN</span><b>net.c, the network stack</b><p>asks <code>fwrules</code> about each new connection and each arriving packet; only the firewall's door may change the rules <span class="p">P1</span></p></div><div class="box grown"><span class="tag g">GROWN</span><b>sshd, telnetd, vncd, smbd</b><p>say who failed to sign in, for the temporary block</p></div></div></div><div class="layer kit"><h2>C, inside the network stack</h2><div class="row" style="grid-template-columns:repeat(2,1fr)"><div class="box new"><span class="tag">NEW</span><b>fwrules.c</b><p>the decision: a rule table and one answer - pass, drop or ask. No I/O; tested on the Mac <span class="p">P2</span></p></div><div class="box "><b>tcpring.h, a region</b><p>what was stopped, from the stack to <code>firewalld</code>: one writer, one reader <span class="p">P3</span></p></div></div></div><div class="layer kern"><h2>Nebula</h2><div class="row" style="grid-template-columns:repeat(2,1fr)"><div class="box "><b>SYS_SENDER</b><p>which file the asking program runs; the program cannot change it</p></div><div class="box "><b>Capabilities</b><p>the firewall's door is handed to <code>firewalld</code> alone, and <code>firewalld</code>'s to Firewall alone</p></div></div></div></div><div class="side"><div class="card"><h3>A packet nobody asked for</h3><ol>
+<li><span class="p">P1</span> A SYN arrives. It belongs to no open connection, so <code>net.c</code> asks <code>fwrules</code>.</li>
+<li><span class="p">P2</span> The rule for that port, the network's kind and the sender's address decide. Dropped before any memory is taken for it.</li>
+<li><span class="p">P3</span> One line in the ring, or a count when the same address repeats.</li>
+<li><span class="p">P4</span> <code>firewalld</code> writes it down, and Activity shows it.</li></ol>
+<p class="note">Packets of a connection already open take none of this path, so a download costs nothing more.</p></div>
+<div class="card"><h3>When something is missing</h3><table><tr><td>No rules yet</td><td>nothing comes in; programs go out</td></tr><tr><td>firewalld stops</td><td>the stack keeps the rules it has; init starts it again</td></tr><tr><td>The stack stops</td><td>started again closed, and given the rules again</td></tr><tr><td>Settings unreadable</td><td>nothing comes in, and it says so</td></tr></table></div></div></div></body></html>

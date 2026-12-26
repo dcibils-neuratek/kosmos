@@ -583,6 +583,11 @@ lists what each mockup shows that its application lacks; Diego chose
 Release 1's applications first, Chat first, and the rest after the
 release.
 
+**A firewall - DESIGNED 26 December 2026, waiting for Diego's answers.**
+Diego: "We need to design and add a firewall service and preferences app to
+Kosmos to protect it from outside attacks and control over input and output
+network connections". `firewall.md` (F1 to F5), `firewall.html`.
+
 **The Kosmos Human Interface Guidelines - AGREED on 4 December 2026, first
 of everything that touches a window.** Diego, after Write's File menu
 showed no highlight under the pointer and looked unlike the rest: "app

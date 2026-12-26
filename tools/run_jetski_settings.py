@@ -33,10 +33,12 @@ import http.server
 import os
 import re
 import socketserver
+import struct
 import subprocess
 import sys
 import threading
 import time
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -72,8 +74,27 @@ PAGES = {
 </body>
 </html>
 """,
-    "/a.html": b"<!doctype html><html><head><title>Page A</title></head><body><h1>A</h1></body></html>\n",
+    "/a.html": b"<!doctype html><html><head><title>Page A</title>"
+               b"<link rel=icon href=/small.png><link rel=icon href=/line.svg type=image/svg+xml>"
+               b"<link rel=apple-touch-icon href=/touch.png></head><body><h1>A</h1></body></html>\n",
 }
+
+
+
+def png(side, ink):
+    """A PNG of one colour, `side` by `side`."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = (b"\0" + bytes(ink) * side) * side
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+# Page A's icons: the touch icon is the one to take, and only once.
+TOUCH_INK = (230, 20, 160)
+PAGES["/touch.png"] = png(180, TOUCH_INK)
+PAGES["/small.png"] = png(16, (20, 200, 60))
+ASKED = []
 
 # The colours the source's words are in: tag names, attributes, values, comments.
 SOURCE_INKS = {"tags": (0x8a, 0x1f, 0x6b), "attributes": (0x8a, 0x52, 0x00),
@@ -103,13 +124,14 @@ def day_table(pages):
 
 class Page(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        ASKED.append(self.path)
         body = PAGES.get(self.path)
         if body is None:
             self.send_response(404)
             self.end_headers()
             return
         self.send_response(200)
-        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Type", "image/png" if self.path.endswith(".png") else "text/html")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -222,6 +244,12 @@ def main():
         m = re.search(r"(?:^|; )%s at (\d+),(\d+)" % re.escape(name), line)
         return (int(m.group(1)), int(m.group(2))) if m else None
 
+    def inked(shot, x0, y0, x1, y1):
+        """How many pixels there are in the touch icon's colour."""
+        wide, tall, rgb = R.parse_ppm(shot)
+        return sum(all(abs(rgb[(y * wide + x) * 3 + k] - TOUCH_INK[k]) < 12 for k in range(3))
+                   for y in range(max(0, y0), y1) for x in range(max(0, x0), x1))
+
     START = r"jetski: start page, Favorites, (\d+) tiles, \d+ columns, edit (\w+) at (\d+),(\d+)([^\r\n]*)"
 
     try:
@@ -276,16 +304,31 @@ def main():
         until(guest, r"jetski: start page opens " + re.escape(base + "a.html"), "the tile opened", mark)
         until(guest, r"jetski: title Page A", "Page A shown from its tile", mark, 60)
 
-        # 4. A new tab is the start page.
+        # Its icon: fetched, kept, and on its tab.
+        until(guest, r"webkit: the icon of " + re.escape(base + "a.html") + r" kept", "Page A's icon kept", mark, 30)
         time.sleep(1)
+        if inked(guest.screendump(), window[0], window[1], window[0] + 260, window[1] + 40) < 100:
+            fails.append("Page A's icon is not on its tab")
+
+        # 4. A new tab is the start page.
         mark = len(guest.seen)
         guest.sendkey("ctrl-t")
         again = until(guest, START, "a new tab's start page", mark)
         if again.group(1) != "24":
             fails.append("a new tab's start page showed %s tiles, not 24" % again.group(1))
 
-        # 5. The right button: Remove from favorites, to the Trash.
+        # 5. The right button: Remove from favorites, to the Trash. The
+        # tile has the site's icon.
         ours = tile(again.group(5), host)
+        time.sleep(1)
+        shot = guest.screendump()
+        R.write_png(os.path.join(ROOT, "build", "jetski", "site-icon.png"), shot)
+        x, y = window[0] + ours[0], window[1] + ours[1]
+        seen = inked(shot, x - 40, y - 60, x + 40, y + 60)
+        if seen < 3000:
+            fails.append("the favorite's tile does not show the site's icon")
+        elif seen > 64 * 64 - 40:
+            fails.append("the icon's corners are square: %d of its pixels" % seen)
         mark = len(guest.seen)
         press(*ours, button="right")
         menu = until(guest, r"jetski: start page's menu for [^\r\n]* at (-?\d+),(-?\d+): ([^\r\n]*)",
@@ -376,6 +419,7 @@ def main():
         mark = len(guest.seen)
         press(int(asked.group(4)), int(asked.group(5)))
         until(guest, r"jetski: history cleared from the list, Today, 1 days", "today cleared", mark)
+        until(guest, r"jetski: 1 sites' icons let go", "the site's icon let go with its history", mark)
         listed((2, 2), "the list after today was cleared", mark)
 
         # 7. Page Source, of a page opened from History.
@@ -478,6 +522,12 @@ def main():
     days = ls("/Home/Settings/JetSki/History")
     if days:
         fails.append("History still holds days on the disk: %s" % days)
+    icons = ls("/Home/Settings/Site Icons")
+    if icons is None or icons:
+        fails.append("Site Icons holds %s after the clear, not nothing" % icons)
+    if ASKED.count("/touch.png") != 1 or "/small.png" in ASKED or "/line.svg" in ASKED:
+        fails.append("the icons asked for were %s, not the touch icon once"
+                     % [a for a in ASKED if not a.endswith(".html")])
     favorites = ls("/Home/Favorites")
     if favorites is None or len(favorites) != 23:
         fails.append("/Home/Favorites holds %s, not the 23" % (len(favorites) if favorites is not None else "nothing"))
@@ -501,7 +551,7 @@ def main():
         return 1
 
     print("PASS: JetSki's start page and Settings - the 23 top sites made favorites and shown "
-          "as tiles; a favorite added in Edit, opened from its tile, shown again in a new tab and "
+          "as tiles; a favorite added in Edit, opened from its tile, its site's icon kept and shown, and let go with the history, the page shown again in a new tab and "
           "removed to the Trash by the right button; History listed by day, searched, a row "
           "opened, a page and a site deleted and today cleared; a page's source in colours, its script not run; History cleared from Settings, every day, "
           "and a site allowed past blocking taken off its list there")

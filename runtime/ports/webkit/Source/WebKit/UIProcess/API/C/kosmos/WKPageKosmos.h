@@ -154,6 +154,17 @@ typedef void (*WKPageFoundKosmos)(WKPageRef, unsigned count, int index, bool wra
 WK_EXPORT void WKPageSetFindHandlerKosmos(WKPageRef, WKPageFoundKosmos, void* context);
 WK_EXPORT void WKPageFindKosmos(WKPageRef, const char* words, bool matchCase, bool backwards, unsigned most);
 
+/*
+ * A page's icon. `offered` hears that the page at `address` has one, and
+ * nothing is fetched until WKPageAnswerIconKosmos says whether to. `loaded`
+ * then hears it as a PNG of at most 64 by 64, or no bytes when it could not
+ * be fetched or read. The largest icon that is not an SVG is taken.
+ */
+typedef void (*WKPageIconOfferedKosmos)(WKPageRef, const char* address, void* context);
+typedef void (*WKPageIconLoadedKosmos)(WKPageRef, const unsigned char* png, size_t length, void* context);
+WK_EXPORT void WKPageSetIconHandlerKosmos(WKPageRef, WKPageIconOfferedKosmos, WKPageIconLoadedKosmos, void* context);
+WK_EXPORT void WKPageAnswerIconKosmos(WKPageRef, bool load);
+
 #ifdef __cplusplus
 }
 #endif

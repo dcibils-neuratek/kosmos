@@ -1,0 +1,271 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The Firewall, drawn before it is built. docs/firewall.md is its feature
+  set and architecture. Every name and address in it is made up. -->
+<title>Kosmos Firewall</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ground: #f3f4f7; --ink: #1b2330; --muted: #5b6677; --rule: #dde2ea;
+    --accent: #2a55c9; --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+    --w-desk: #3d63b8; --w-side: #f1f2f4; --w-body: #fafafb; --w-card: #ffffff;
+    --w-line: #e0e2e6; --w-ink: #1d1f24; --w-dim: #74787f; --w-sel: #dfe3ea;
+    --w-accent: #2a55c9; --w-head: #ffffff; --w-ok: #2e8b57; --w-bad: #c0392b;
+    --w-warn: #c98a12; --w-flag: #e0832a; --w-paper: #f7f7f5;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 40px 16px 80px; }
+  h1 { font-family: var(--display); font-size: 30px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 30px; max-width: 76ch; }
+  h2 { font-family: var(--display); font-size: 19px; margin: 42px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); }
+  p { max-width: 80ch; }
+  code { font-family: var(--mono); font-size: .88em; }
+  .cap { color: var(--muted); font-size: 14px; margin: 10px 0 0; max-width: 90ch; }
+  .cap b { color: var(--ink); }
+
+  /* the desktop and a window */
+  .stage {
+    background: radial-gradient(120% 90% at 30% 10%, #5679cc 0%, #3d63b8 45%, #2f4e99 100%);
+    padding: 30px 22px; border-radius: 12px; display: flex; justify-content: center;
+    position: relative; overflow-x: auto;
+  }
+  .win {
+    background: var(--w-body); border-radius: 12px; overflow: hidden; position: relative;
+    box-shadow: 0 18px 40px rgba(0,0,0,.28), 0 2px 6px rgba(0,0,0,.2);
+    font-size: 13px; color: var(--w-ink); flex: none;
+  }
+  .head {
+    height: 46px; background: var(--w-head); border-bottom: 1px solid var(--w-line);
+    display: flex; align-items: center; padding: 0 10px 0 12px; gap: 4px;
+  }
+  .head .t { font-weight: 600; font-size: 14px; margin-left: 6px; }
+  .head .s { color: var(--w-dim); font-size: 12.5px; margin-left: 10px; white-space: nowrap; }
+  .head .sp { flex: 1; }
+  .head .sep { width: 1px; height: 20px; background: var(--w-line); margin: 0 6px; }
+  .ib { width: 30px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: #4b5059; flex: none; }
+  .ib svg { width: 17px; height: 17px; }
+  .ib.on { background: var(--w-sel); color: var(--w-accent); }
+  .ib.off { color: #c2c6cd; }
+  .lights { display: flex; gap: 7px; margin-left: 10px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+
+  /* three columns */
+  .three { display: grid; grid-template-columns: 220px 350px 1fr; height: calc(100% - 46px - 26px); }
+  .stat { height: 26px; border-top: 1px solid var(--w-line); background: var(--w-side); display: flex; align-items: center; padding: 0 14px; gap: 14px; color: var(--w-dim); font-size: 12px; }
+  .stat .sp { flex: 1; }
+  .stat .undo { color: var(--w-accent); font-weight: 500; }
+
+  .side { background: var(--w-side); border-right: 1px solid var(--w-line); padding: 8px 8px; overflow: hidden; }
+  .hd { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 12px; color: var(--w-dim); padding: 12px 10px 4px; }
+  .hd .sp { flex: 1; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+  .dot.ok { background: var(--w-ok); } .dot.bad { background: var(--w-bad); } .dot.warn { background: var(--w-warn); }
+  .dot.u { background: var(--w-accent); }
+  .mb { display: flex; align-items: center; gap: 10px; height: 31px; padding: 0 10px; border-radius: 7px; }
+  .mb svg { width: 15px; height: 15px; color: var(--w-dim); flex: none; }
+  .mb .n { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mb .c { color: var(--w-dim); font-size: 12px; }
+  .mb.on { background: var(--w-sel); font-weight: 500; }
+  .mb.on svg { color: var(--w-accent); }
+  .mb.in { padding-left: 26px; }
+  .mb.drop { outline: 2px solid var(--w-accent); outline-offset: -2px; background: #e6ecfa; }
+
+  .list { border-right: 1px solid var(--w-line); background: var(--w-card); overflow: hidden; }
+  .lhead { padding: 10px 14px 8px; border-bottom: 1px solid var(--w-line); }
+  .lhead .n { font-weight: 600; font-size: 14px; }
+  .lhead .m { color: var(--w-dim); font-size: 12px; }
+  .search { margin-top: 8px; height: 28px; border-radius: 7px; background: #eef0f3; color: var(--w-dim); display: flex; align-items: center; gap: 7px; padding: 0 9px; font-size: 12.5px; }
+  .search svg { width: 13px; height: 13px; }
+  .hsearch { height: 31px; width: 240px; border-radius: 7px; background: #eef0f3; color: var(--w-dim); display: flex; align-items: center; gap: 7px; padding: 0 4px 0 10px; font-size: 12.5px; margin-right: 8px; flex: none; }
+  .hsearch svg { width: 14px; height: 14px; }
+  .hsearch .sp { flex: 1; }
+  .hsearch .all { height: 23px; padding: 0 9px; border-radius: 6px; display: grid; place-items: center; font-size: 12px; }
+  .hsearch .all.on { background: var(--w-accent); color: #fff; }
+  .hsearch.typed { color: var(--w-ink); }
+  .night .hsearch { background: #262d3e; }
+  .narrows { display: flex; flex-direction: column; gap: 18px; align-items: center; }
+  .narrows .lbl { color: rgba(255,255,255,.85); font-size: 12px; align-self: flex-start; margin: 0 0 -12px 4px; }
+  .amenu { position: absolute; right: 62px; top: 42px; width: 268px; background: #2b3242; border: 1px solid #424b5d; border-radius: 10px; padding: 8px; color: #e9ecf1; font-size: 12.5px; box-shadow: 0 14px 30px rgba(0,0,0,.3); }
+  .amenu .h { font-weight: 600; padding: 6px 8px 4px; }
+  .amenu .g { background: #333b4d; border-radius: 8px; }
+  .amenu .r { display: flex; align-items: center; height: 30px; padding: 0 10px 0 30px; border-radius: 7px; }
+  .amenu .r kbd { margin-left: auto; color: #9aa3b2; font-family: inherit; }
+  .amenu .foot2 { display: flex; justify-content: space-between; padding: 8px 8px 2px; color: #4f8cff; }
+  .msg { display: grid; grid-template-columns: 14px 1fr; gap: 6px; padding: 9px 14px 9px 10px; border-bottom: 1px solid #eef0f3; height: 76px; overflow: hidden; }
+  .msg .dot { margin-top: 6px; }
+  .msg .top { display: flex; gap: 8px; align-items: baseline; }
+  .msg .who { font-weight: 600; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .msg .when { color: var(--w-dim); font-size: 12px; white-space: nowrap; }
+  .msg .subj { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .msg .pre { color: var(--w-dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .msg .cnt { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #e8eaee; color: var(--w-dim); font-size: 11px; text-align: center; margin-left: 4px; }
+  .msg.read .who { font-weight: 500; }
+  .msg.on { background: var(--w-accent); color: #fff; border-bottom-color: var(--w-accent); }
+  .msg.on .when, .msg.on .pre { color: rgba(255,255,255,.82); }
+  .msg.on .cnt { background: rgba(255,255,255,.25); color: #fff; }
+  .msg.pick { background: #e3e9f8; }
+  .msg svg.fl { width: 12px; height: 12px; color: var(--w-flag); }
+  .older { padding: 12px 14px; color: var(--w-dim); font-size: 12px; display: flex; align-items: center; gap: 10px; }
+
+  .btn { padding: 3px 11px; border: 1px solid var(--w-line); border-radius: 7px; background: #fff; color: var(--w-ink); font-size: 12.5px; white-space: nowrap; display: inline-block; }
+  .btn.go { background: var(--w-accent); color: #fff; border-color: var(--w-accent); }
+
+  .read { background: var(--w-body); overflow: hidden; display: flex; flex-direction: column; }
+  .rhead { padding: 14px 20px 12px; border-bottom: 1px solid var(--w-line); background: var(--w-card); }
+  .rhead .subj { font-size: 17px; font-weight: 600; font-family: var(--display); }
+  .rhead .to { color: var(--w-dim); font-size: 12px; }
+  .fold { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 8px 20px; border-bottom: 1px solid var(--w-line); background: var(--w-card); }
+  .av { width: 28px; height: 28px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-weight: 600; font-size: 12px; }
+  .fold .p { color: var(--w-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fold .tm { color: var(--w-dim); font-size: 12px; }
+  .bar { display: flex; align-items: center; gap: 10px; padding: 7px 20px; background: #fff8e6; border-bottom: 1px solid #f0e2bb; font-size: 12.5px; }
+  .bar .sp { flex: 1; }
+  .paper { margin: 14px 20px; background: #fff; border: 1px solid var(--w-line); border-radius: 6px; padding: 18px 22px; flex: 1; overflow: hidden; color: #22252b; }
+  .paper .from { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .paper .from .who b { display: block; }
+  .paper .from .who span { color: var(--w-dim); font-size: 12px; }
+  .chips { display: flex; gap: 8px; padding: 0 20px 14px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 7px; background: #fff; border: 1px solid var(--w-line); border-radius: 7px; padding: 5px 10px; font-size: 12.5px; }
+  .chip svg { width: 15px; height: 15px; color: var(--w-dim); }
+  .chip span { color: var(--w-dim); }
+  .held { border: 1px dashed #c9ced6; border-radius: 4px; display: grid; place-items: center; color: #9aa0ab; font-size: 11.5px; background: #f6f7f9; }
+  .inset-mark { position: absolute; font-family: var(--mono); font-size: 10.5px; color: var(--w-accent); background: #eaf0fd; border: 1px solid #c8d6f5; border-radius: 4px; padding: 0 5px; }
+
+  /* menus */
+  .menu { position: absolute; background: #fff; border: 1px solid var(--w-line); border-radius: 9px; box-shadow: 0 10px 28px rgba(0,0,0,.18); padding: 5px; min-width: 228px; font-size: 13px; z-index: 3; }
+  .menu .it { display: flex; align-items: center; gap: 18px; padding: 5px 10px; border-radius: 6px; }
+  .menu .it span { flex: 1; }
+  .menu .it kbd { font-family: var(--body); color: var(--w-dim); font-size: 12px; }
+  .menu .it.on { background: var(--w-accent); color: #fff; }
+  .menu .it.on kbd { color: rgba(255,255,255,.85); }
+  .menu .sl { height: 1px; background: var(--w-line); margin: 4px 6px; }
+  .menu .mh { padding: 6px 10px 2px; font-size: 11.5px; font-weight: 600; color: var(--w-dim); }
+
+  /* several chosen */
+  .multi { flex: 1; display: grid; place-items: center; text-align: center; color: var(--w-dim); }
+  .stack { position: relative; width: 120px; height: 92px; margin: 0 auto 14px; }
+  .stack i { position: absolute; inset: 0; background: #fff; border: 1px solid var(--w-line); border-radius: 6px; box-shadow: 0 2px 5px rgba(0,0,0,.06); }
+  .stack i:nth-child(1) { transform: rotate(-6deg); } .stack i:nth-child(2) { transform: rotate(3deg); }
+  .multi b { color: var(--w-ink); font-size: 15px; display: block; margin-bottom: 10px; }
+
+  /* the composer */
+  .crow { display: flex; align-items: center; gap: 8px; padding: 0 16px; min-height: 40px; border-bottom: 1px solid var(--w-line); background: var(--w-card); flex-wrap: wrap; }
+  .crow .lb { width: 58px; color: var(--w-dim); flex: none; }
+  .addr { display: inline-flex; align-items: center; gap: 6px; background: #e8eef9; color: #1d3f7a; border-radius: 6px; padding: 2px 8px; font-size: 12.5px; }
+  .caret { display: inline-block; width: 1px; height: 15px; background: var(--w-ink); vertical-align: middle; }
+  .seg { display: inline-flex; border: 1px solid var(--w-line); border-radius: 7px; overflow: hidden; font-size: 12px; }
+  .seg span { padding: 3px 10px; color: var(--w-dim); }
+  .seg span + span { border-left: 1px solid var(--w-line); }
+  .seg span.on { background: #e8eaee; color: var(--w-ink); }
+  .tools { display: flex; align-items: center; gap: 2px; padding: 4px 12px; border-bottom: 1px solid var(--w-line); background: var(--w-card); }
+  .tools .ib { width: 28px; height: 26px; }
+  .tools .ib svg { width: 15px; height: 15px; }
+  .body { padding: 14px 18px; background: #fff; flex: 1; line-height: 1.6; }
+  .sugg { position: absolute; background: #fff; border: 1px solid var(--w-line); border-radius: 9px; box-shadow: 0 10px 28px rgba(0,0,0,.16); padding: 5px; width: 340px; z-index: 3; }
+  .sugg .r { display: flex; gap: 10px; align-items: center; padding: 6px 9px; border-radius: 6px; }
+  .sugg .r.on { background: var(--w-sel); }
+  .sugg .r .d { color: var(--w-dim); }
+  .sugg .r .rt { margin-left: auto; color: var(--w-dim); font-size: 11.5px; }
+
+  /* settings, as Preferences */
+  .pref { display: grid; grid-template-columns: 200px 1fr; height: calc(100% - 46px); }
+  .pref .side { padding-top: 6px; }
+  .cards { padding: 20px 26px; overflow: hidden; }
+  .cards .inner { max-width: 480px; margin: 0 auto; }
+  .gl { font-weight: 600; font-size: 12.5px; margin: 18px 0 7px 3px; }
+  .gl:first-child { margin-top: 0; }
+  .group { background: var(--w-card); border: 1px solid var(--w-line); border-radius: 10px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-bottom: 1px solid var(--w-line); min-height: 44px; }
+  .row:last-child { border-bottom: 0; }
+  .row .label { flex: 1; min-width: 0; }
+  .row .val { color: var(--w-dim); font-size: 12.5px; text-align: right; }
+  .row.buttons { justify-content: flex-end; gap: 8px; }
+  .sw { width: 34px; height: 20px; border-radius: 10px; background: var(--w-accent); position: relative; flex: none; }
+  .sw::after { content: ""; position: absolute; top: 2px; right: 2px; width: 16px; height: 16px; background: #fff; border-radius: 50%; }
+  .sw.off { background: #cfd3da; } .sw.off::after { right: auto; left: 2px; }
+  .field { border: 1px solid var(--w-line); border-radius: 6px; padding: 3px 8px; background: #fff; min-width: 180px; font-size: 12.5px; }
+  .drop { border: 1px solid var(--w-line); border-radius: 6px; padding: 3px 8px; background: #fff; font-size: 12.5px; }
+
+  /* a sheet over the window */
+  .dim { position: absolute; inset: 46px 0 0 0; background: rgba(20,24,32,.28); z-index: 2; }
+  .sheet { position: absolute; z-index: 3; background: var(--w-body); border-radius: 12px; box-shadow: 0 18px 44px rgba(0,0,0,.3); padding: 18px 20px; width: 430px; }
+  .sheet h3 { margin: 0 0 4px; font-size: 15px; }
+  .sheet .note { color: var(--w-dim); font-size: 12.5px; margin: 0 0 12px; }
+  .kinds { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 14px; }
+  .kind { border: 1px solid var(--w-line); border-radius: 8px; background: #fff; text-align: center; padding: 8px 2px 6px; font-size: 12px; }
+  .kind svg { width: 20px; height: 20px; color: var(--w-dim); display: block; margin: 0 auto 4px; }
+  .kind.on { border-color: var(--w-accent); box-shadow: 0 0 0 2px rgba(42,85,201,.18); }
+  .kind.on svg { color: var(--w-accent); }
+  .frow { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: center; margin-bottom: 9px; }
+  .frow .field { width: 100%; }
+  .sbtns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .or { display: flex; align-items: center; gap: 10px; color: var(--w-dim); font-size: 12px; margin: 12px 0; }
+  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--w-line); }
+  .google { display: flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--w-line); border-radius: 8px; background: #fff; padding: 7px; font-weight: 500; }
+
+  /* the Starlight look, for one picture */
+  .night { --w-side: #1d2230; --w-body: #161a24; --w-card: #1f2533; --w-line: #2d3446; --w-ink: #e7e9ef;
+           --w-dim: #9aa3b5; --w-sel: #2c3550; --w-accent: #e3a33b; --w-head: #1f2533; }
+  .night .search { background: #262d3e; }
+  .night .msg { border-bottom-color: #262c3b; }
+  .night .msg.on { color: #1b1d22; }
+  .night .msg.on .when, .night .msg.on .pre { color: rgba(0,0,0,.65); }
+  .night .ib { color: #c4cad6; }
+  .night .cnt { background: #2c3446; }
+  .night .btn { background: #262d3e; color: var(--w-ink); }
+  .night .paper { background: #fbfaf7; }
+
+  table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-family: var(--display); font-weight: 600; }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --ground: #14171c; --ink: #e8eaee; --muted: #9aa2ae; --rule: #2a2f38; --card: #1b1f26; }
+  }
+  :root[data-theme="dark"] { --ground: #14171c; --ink: #e8eaee; --muted: #9aa2ae; --rule: #2a2f38; --card: #1b1f26; }
+
+  .nt { color: var(--w-dim); font-size: 12px; }
+  .hint { color: var(--w-dim); font-size: 12.5px; margin: 8px 3px 0; }
+  .ai { width: 26px; height: 26px; flex: none; }
+  .state { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  .state > div { flex: 1; } .state b { font-size: 16px; }
+  .shield { width: 44px; height: 44px; border-radius: 12px; background: #e3f3ea; color: var(--w-ok); display: grid; place-items: center; }
+  .shield svg { width: 28px; height: 28px; }
+  .acts { text-align: right; margin-top: 12px; } .acts2 { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .tools { display: flex; align-items: center; margin-bottom: 12px; } .tools .sp { flex: 1; }
+  .tm { color: var(--w-dim); font-size: 12px; width: 38px; flex: none; }
+  .veil { position: absolute; inset: 46px 0 0 0; background: rgba(20,24,32,.28); }
+  .opts > div { display: flex; align-items: center; gap: 9px; padding: 5px 0; }
+  .r { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid #aab2bf; flex: none; background: #fff; } .r.on { border: 4.5px solid var(--w-accent); }
+  .opts > .pick { margin-left: 24px; justify-content: space-between; border: 1px solid var(--w-line); border-radius: 8px; padding: 6px 10px; background: #fff; margin-bottom: 6px; }
+  .pick em { font-style: normal; color: var(--w-dim); margin-left: 8px; font-size: 12px; } .fld { color: var(--w-dim); }
+  .asks { background: #fff; color: var(--w-ink); border-radius: 12px; box-shadow: 0 18px 44px rgba(0,0,0,.3); padding: 18px 20px; width: 360px; font-size: 13px; }
+  .asks b { display: block; font-size: 15px; } .asks p { margin: 4px 0 0; } .big { width: 40px; height: 40px; float: left; margin: 0 12px 20px 0; } .asks .acts2 { clear: both; }
+  .note2 { align-self: flex-start; margin-left: 40px; background: #fff; color: var(--w-ink); border-radius: 12px; box-shadow: 0 14px 34px rgba(0,0,0,.25); padding: 12px 14px; width: 370px; display: flex; gap: 12px; align-items: center; font-size: 13px; }
+  .note2 p { margin: 2px 0 0; color: var(--w-dim); font-size: 12px; } .note2 > div { flex: 1; }
+</style>
+</head>
+<body><div class="wrap">
+<h1>Firewall</h1>
+<p class="sub">Drawn on 26 December 2026, to be agreed before it is built. A window of its own, opened from Preferences and from Network. What it does and what it stands on are in <code>firewall.md</code>.</p>
+<h2>Overview</h2><div class="stage"><div class="win" style="width:760px;height:590px"><div class="head"><span class="t">Firewall</span><span class="s">Overview</span><span class="sp"></span><span class="ib"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><circle cx="10" cy="4.500" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="10" cy="15.500" r=".9"/></svg></span><span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span></div><div class="pref"><aside class="side"><div class="mb on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M10 2.5 16 5v5c0 4-2.6 6.4-6 7.8C6.600 16.400 4 14 4 10V5Z"/></svg><span class="n">Overview</span></div><div class="mb"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M10 3v9M6.500 8.500 10 12l3.500-3.500M4 16.500h12"/></svg><span class="n">Incoming</span></div><div class="mb"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="3" width="6" height="6" rx="1.500"/><rect x="11" y="3" width="6" height="6" rx="1.500"/><rect x="3" y="11" width="6" height="6" rx="1.500"/><rect x="11" y="11" width="6" height="6" rx="1.500"/></svg><span class="n">Programs</span></div><div class="mb"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 10h3l2-5 4 10 2-5h3"/></svg><span class="n">Activity</span></div></aside><div class="cards"><div class="inner"><div class="state"><span class="shield"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M10 2.5 16 5v5c0 4-2.6 6.4-6 7.8C6.600 16.400 4 14 4 10V5Z"/><path d="m7.300 10 2 2 3.600-4"/></svg></span><div><b>This computer is protected</b><div class="nt">Only what you turned on can be reached, and only from your local network.</div></div><span class="sw"></span></div><div class="gl">This network</div><div class="group"><div class="row"><div class="label">Casa<div class="nt">Wi-Fi, 192.168.0.0 to 192.168.0.255</div></div><span class="drop">Home &#9662;</span></div></div><p class="hint">Home lets the services you turned on answer the computers near you. Public answers nobody, for a caf&eacute;, a hotel or an airport. A network you have not used before starts as Public.</p><div class="gl">Today</div><div class="group"><div class="row"><div class="label">Connections refused<div class="nt">from 3 addresses</div></div><span class="val">41</span><span class="btn">Show</span></div><div class="row"><div class="label">Programs stopped<div class="nt">Weather, once</div></div><span class="val">1</span><span class="btn">Show</span></div></div><div class="gl">In a hurry</div><div class="group"><div class="row"><div class="label">Disconnect everything<div class="nt">Nothing in and nothing out, until you turn it off</div></div><span class="sw off"></span></div></div></div></div></div></div></div>
+<h2>Incoming</h2><div class="stage"><div class="win" style="width:760px;height:690px"><div class="head"><span class="t">Firewall</span><span class="s">Incoming</span><span class="sp"></span><span class="ib"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><circle cx="10" cy="4.500" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="10" cy="15.500" r=".9"/></svg></span><span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span></div><div class="pref"><aside class="side"><div class="mb"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M10 2.5 16 5v5c0 4-2.6 6.4-6 7.8C6.600 16.400 4 14 4 10V5Z"/></svg><span class="n">Overview</span></div><div class="mb on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M10 3v9M6.500 8.500 10 12l3.500-3.500M4 16.500h12"/></svg><span class="n">Incoming</span></div><div class="mb"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="3" width="6" height="6" rx="1.500"/><rect x="11" y="3" width="6" height="6" rx="1.500"/><rect x="3" y="11" width="6" height="6" rx="1.500"/><rect x="11" y="11" width="6" height="6" rx="1.500"/></svg><span class="n">Programs</span></div><div class="mb"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 10h3l2-5 4 10 2-5h3"/></svg><span class="n">Activity</span></div></aside><div class="cards"><div class="inner"><div class="gl">Services on this computer</div><div class="group"><div class="row"><img class="ai" alt="" src="../assets/icons/servers.png"><div class="label">File Sharing<div class="nt">port 445</div></div><span class="drop">Local network &#9662;</span></div><div class="row"><img class="ai" alt="" src="../assets/icons/machine.png"><div class="label">Screen<div class="nt">VNC, port 5900</div></div><span class="drop">Chosen computers &#9662;</span></div><div class="row"><img class="ai" alt="" src="../assets/icons/terminal.png"><div class="label">Command Line<div class="nt">SSH, port 22</div></div><span class="drop">Local network &#9662;</span></div><div class="row"><img class="ai" alt="" src="../assets/icons/html.png"><div class="label">Web Server<div class="nt">off in Servers</div></div><span class="val">Not running</span></div></div><p class="hint">Services are turned on in Servers. Everything else is closed.</p><div class="gl">Programs that asked to be reached</div><div class="group"><div class="row"><img class="ai" alt="" src="../assets/icons/transfer.png"><div class="label">Transfer<div class="nt">receiving a file, port 50012</div></div><span class="drop">Local network &#9662;</span></div></div><div class="gl">How this computer answers</div><div class="group"><div class="row"><div class="label">Answer when another computer looks for it<div class="nt">ping, on a Home network</div></div><span class="sw"></span></div><div class="row"><div class="label">Block an address that fails to sign in<div class="nt">10 tries in a minute, for 15 minutes</div></div><span class="sw"></span></div></div><div class="acts"><span class="btn">Blocked Addresses&hellip;</span></div></div></div></div></div></div>
+<p class="cap">Each service's menu: Nobody, Chosen computers&hellip;, Local network, Anyone. On a Public network they all count as Nobody.</p>
+<h2>Who may reach a service</h2><div class="stage"><div class="win" style="width:760px;height:690px"><div class="head"><span class="t">Firewall</span><span class="s">Incoming</span><span class="sp"></span><span class="ib"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><circle cx="10" cy="4.500" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="10" cy="15.500" r=".9"/></svg></span><span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span></div><div class="pref"><aside class="side"><div class="mb"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M10 2.5 16 5v5c0 4-2.6 6.4-6 7.8C6.600 16.400 4 14 4 10V5Z"/></svg><span class="n">Overview</span></div><div class="mb on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M10 3v9M6.500 8.500 10 12l3.500-3.500M4 16.500h12"/></svg><span class="n">Incoming</span></div><div class="mb"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="3" width="6" height="6" rx="1.500"/><rect x="11" y="3" width="6" height="6" rx="1.500"/><rect x="3" y="11" width="6" height="6" rx="1.500"/><rect x="11" y="11" width="6" height="6" rx="1.500"/></svg><span class="n">Programs</span></div><div class="mb"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 10h3l2-5 4 10 2-5h3"/></svg><span class="n">Activity</span></div></aside><div class="cards"><div class="inner"><div class="gl">Services on this computer</div><div class="group"><div class="row"><img class="ai" alt="" src="../assets/icons/servers.png"><div class="label">File Sharing<div class="nt">port 445</div></div><span class="drop">Local network &#9662;</span></div><div class="row"><img class="ai" alt="" src="../assets/icons/machine.png"><div class="label">Screen<div class="nt">VNC, port 5900</div></div><span class="drop">Chosen computers &#9662;</span></div><div class="row"><img class="ai" alt="" src="../assets/icons/terminal.png"><div class="label">Command Line<div class="nt">SSH, port 22</div></div><span class="drop">Local network &#9662;</span></div><div class="row"><img class="ai" alt="" src="../assets/icons/html.png"><div class="label">Web Server<div class="nt">off in Servers</div></div><span class="val">Not running</span></div></div><p class="hint">Services are turned on in Servers. Everything else is closed.</p><div class="gl">Programs that asked to be reached</div><div class="group"><div class="row"><img class="ai" alt="" src="../assets/icons/transfer.png"><div class="label">Transfer<div class="nt">receiving a file, port 50012</div></div><span class="drop">Local network &#9662;</span></div></div><div class="gl">How this computer answers</div><div class="group"><div class="row"><div class="label">Answer when another computer looks for it<div class="nt">ping, on a Home network</div></div><span class="sw"></span></div><div class="row"><div class="label">Block an address that fails to sign in<div class="nt">10 tries in a minute, for 15 minutes</div></div><span class="sw"></span></div></div><div class="acts"><span class="btn">Blocked Addresses&hellip;</span></div></div></div></div><div class="veil"></div><div class="sheet" style="left:165px;top:120px"><h3>Screen</h3><p class="note">Who may see and control this screen.</p><div class="opts"><div><i class="r"></i>Nobody</div><div><i class="r on"></i>Chosen computers</div><div class="pick"><span>Study Mac<em>192.168.0.31</em></span><span class="btn">Remove</span></div><div class="pick"><span class="fld">192.168.0.</span><span class="btn">Add</span></div><div><i class="r"></i>Local network</div><div><i class="r"></i>Anyone, the internet too</div></div><p class="note" style="margin-top:10px">A computer without a fixed address may get another one later.</p><div class="acts2"><span class="btn">Cancel</span><span class="btn go">Save</span></div></div></div></div>
+<h2>Programs</h2><div class="stage"><div class="win" style="width:760px;height:640px"><div class="head"><span class="t">Firewall</span><span class="s">Programs</span><span class="sp"></span><span class="ib"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><circle cx="10" cy="4.500" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="10" cy="15.500" r=".9"/></svg></span><span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span></div><div class="pref"><aside class="side"><div class="mb"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M10 2.5 16 5v5c0 4-2.6 6.4-6 7.8C6.600 16.400 4 14 4 10V5Z"/></svg><span class="n">Overview</span></div><div class="mb"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M10 3v9M6.500 8.500 10 12l3.500-3.500M4 16.500h12"/></svg><span class="n">Incoming</span></div><div class="mb on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="3" width="6" height="6" rx="1.500"/><rect x="11" y="3" width="6" height="6" rx="1.500"/><rect x="3" y="11" width="6" height="6" rx="1.500"/><rect x="11" y="11" width="6" height="6" rx="1.500"/></svg><span class="n">Programs</span></div><div class="mb"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 10h3l2-5 4 10 2-5h3"/></svg><span class="n">Activity</span></div></aside><div class="cards"><div class="inner"><div class="gl">A program that has not connected before</div><div class="group"><div class="row"><div class="label">Connects<div class="nt">You can stop it below at any time</div></div><span class="drop">Allow it &#9662;</span></div></div><div class="gl">Programs</div><div class="group"><div class="row"><img class="ai" alt="" src="../assets/icons/jetski.png"><div class="label">JetSki<div class="nt">now to 14 addresses</div></div><span class="drop">Allowed &#9662;</span></div><div class="row"><img class="ai" alt="" src="../assets/icons/mail.png"><div class="label">Mail<div class="nt">now to imap.northbank.example</div></div><span class="drop">Allowed &#9662;</span></div><div class="row"><img class="ai" alt="" src="../assets/icons/music.png"><div class="label">Music<div class="nt">last on Tuesday, radio</div></div><span class="drop">Allowed &#9662;</span></div><div class="row"><img class="ai" alt="" src="../assets/icons/weather.png"><div class="label">Weather<div class="nt">stopped once today</div></div><span class="drop">Blocked &#9662;</span></div><div class="row"><img class="ai" alt="" src="../assets/icons/source.png"><div class="label">hello.lua<div class="nt">from /Home/Projects</div></div><span class="drop">Local network &#9662;</span></div><div class="row"><img class="ai" alt="" src="../assets/icons/sandboxes.png"><div class="label">Linux<div class="nt">everything that runs inside it</div></div><span class="drop">Allowed &#9662;</span></div></div><p class="hint">Clicking a program shows where it connects.</p></div></div></div></div></div>
+<p class="cap">Each program's menu: Allowed, Local network, Blocked. A new program: Allow it, Ask me, Block it.</p>
+<h2>Activity</h2><div class="stage"><div class="win" style="width:760px;height:470px"><div class="head"><span class="t">Firewall</span><span class="s">Activity</span><span class="sp"></span><span class="ib"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><circle cx="10" cy="4.500" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="10" cy="15.500" r=".9"/></svg></span><span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span></div><div class="pref"><aside class="side"><div class="mb"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M10 2.5 16 5v5c0 4-2.6 6.4-6 7.8C6.600 16.400 4 14 4 10V5Z"/></svg><span class="n">Overview</span></div><div class="mb"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M10 3v9M6.500 8.500 10 12l3.500-3.500M4 16.500h12"/></svg><span class="n">Incoming</span></div><div class="mb"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="3" width="6" height="6" rx="1.500"/><rect x="11" y="3" width="6" height="6" rx="1.500"/><rect x="3" y="11" width="6" height="6" rx="1.500"/><rect x="11" y="11" width="6" height="6" rx="1.500"/></svg><span class="n">Programs</span></div><div class="mb on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 10h3l2-5 4 10 2-5h3"/></svg><span class="n">Activity</span></div></aside><div class="cards"><div class="inner"><div class="tools"><span class="seg"><span class="on">All</span><span>Incoming</span><span>Programs</span></span><span class="sp"></span><span class="btn">Clear</span></div><div class="group log"><div class="row"><span class="tm">10:42</span><div class="label">192.168.0.31 to port 5900<div class="nt">Screen is only for chosen computers</div></div><span class="btn">Allow&hellip;</span></div><div class="row"><span class="tm">10:40</span><div class="label">Weather to api.weather.example<div class="nt">Weather is blocked</div></div><span class="btn">Allow&hellip;</span></div><div class="row"><span class="tm">10:12</span><div class="label">203.0.113.77, 38 ports<div class="nt">Looked for a way in; nothing answered</div></div><span class="btn">Block&hellip;</span></div><div class="row"><span class="tm">9:58</span><div class="label">192.168.0.44 to port 22<div class="nt">10 wrong passwords; blocked until 10:13</div></div><span class="btn">Unblock</span></div></div><p class="hint">Kept for seven days on this computer. What was sent is never kept, only who and where.</p></div></div></div></div></div>
+<h2>What it asks and says</h2><div class="stage"><div class="asks"><img class="big" alt="" src="../assets/icons/weather.png"><b>Weather wants to connect</b><p>to <strong>api.weather.example</strong>. It has not connected before.</p><div class="acts2"><span class="btn">Block</span><span class="btn">Only This Time</span><span class="btn go">Allow</span></div></div><div class="note2"><img class="ai" alt="" src="../assets/icons/network.png"><div><b>New network: Aeropuerto Libre</b><p>Treated as Public. Nobody on it can reach this computer.</p></div><span class="btn">Change&hellip;</span></div></div>
+<p class="cap">The question comes only with Ask me chosen. The note comes the first time this computer joins a network.</p>
+</div></body></html>

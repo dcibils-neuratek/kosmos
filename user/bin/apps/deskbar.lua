@@ -627,6 +627,10 @@ local function again(bar_is, dock_is, size_is, edge_is)
   size_is = size_is or DOCK_SIZE
   edge_is = edge_is or EDGE
 
+  -- The name first: a new Deskbar that opened before this one had closed
+  -- would be "Deskbar2", and Preferences would not find it.
+  win:give_name()
+
   -- The alignment goes with it as it is now: it is heard live (`align`,
   -- below), and a Deskbar started again must not forget a change it heard.
   local reply = fs.send("/Running/wm", { type = "launch", program = "deskbar",
@@ -641,6 +645,7 @@ local function again(bar_is, dock_is, size_is, edge_is)
     win:close()
   else
     print("deskbar: could not start again: " .. tostring(reply and reply.error))
+    win:take_name("Deskbar")
   end
 end
 

@@ -183,6 +183,8 @@ struct View {
     long long saved = 0;            // its bytes written, once it is done
     String saveWhy;                 // or why not
     int sourceTo = 0;               // the view its source goes to
+    char iconPage[2048] { };        // the page that offered an icon
+    String iconPath;                // where its icon is going
     char selected[1024] { };
     WTF::MonotonicTime askedAt;
     char going[2048] { };
@@ -1729,6 +1731,23 @@ void foundOnPage(WKPageRef, unsigned count, int index, bool, void* context)
     told(view, WEBKIT_FOUND);
 }
 
+void iconOffered(WKPageRef, const char* address, void* context)
+{
+    auto* view = static_cast<View*>(context);
+    snprintf(view->iconPage, sizeof view->iconPage, "%s", address);
+    told(view, WEBKIT_ICON_OFFERED);
+}
+
+void iconLoaded(WKPageRef, const unsigned char* png, size_t length, void* context)
+{
+    auto* view = static_cast<View*>(context);
+    bool kept = length && !view->iconPath.isEmpty()
+        && FileSystem::overwriteEntireFile(view->iconPath, std::span(png, length));
+    fprintf(stderr, "webkit: the icon of %s %s, %zu bytes\n", view->iconPage, kept ? "kept" : "not kept", length);
+    if (kept)
+        told(view, WEBKIT_ICON_KEPT);
+}
+
 /*
  * **A view, from a configuration**: the kit's own for one a caller makes,
  * and the one WebKit hands over for one a page opens - `target=_blank`,
@@ -1786,6 +1805,7 @@ View* makeView(WKPageConfigurationRef configuration, unsigned width, unsigned he
     ui.close = closePage;
     ui.mouseDidMoveOverElement = movedOver;
     WKPageSetFindHandlerKosmos(view->page, foundOnPage, view.get());
+    WKPageSetIconHandlerKosmos(view->page, iconOffered, iconLoaded, view.get());
     WKPageSetPageUIClient(view->page, &ui.base);
 
     auto* made = view.get();
@@ -2500,6 +2520,21 @@ extern "C" void webkit_source(int id, int to)
         return;
     view->sourceTo = to;
     WKFrameGetMainResourceData(WKPageGetMainFrame(view->page), sourceCame, reinterpret_cast<void*>(static_cast<intptr_t>(id)));
+}
+
+extern "C" int webkit_icon_page(int id, char* into, unsigned room)
+{
+    auto* view = views.find(id);
+    return snprintf(into, room, "%s", view ? view->iconPage : "");
+}
+
+extern "C" void webkit_icon(int id, const char* path)
+{
+    auto* view = views.find(id);
+    if (!view || !view->page)
+        return;
+    view->iconPath = path ? String::fromUTF8(path) : String();
+    WKPageAnswerIconKosmos(view->page, path);
 }
 
 extern "C" long long webkit_saved(int id, char* why, unsigned room)

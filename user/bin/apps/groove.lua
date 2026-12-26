@@ -151,6 +151,8 @@ local function again(size)
     return
   end
 
+  win:give_name()
+
   local reply, sent = fs.send("/Running/wm", {
     type = "launch", program = "groove",
     args = ("--size %s --carry %s%s"):format(size, CARRY, E.playing and " --play" or ""),
@@ -161,6 +163,7 @@ local function again(size)
     return
   end
 
+  win:take_name("Groove")
   app.say("Groove could not start again at " .. size .. ": "
           .. tostring(reply and reply.error or sent))
   print("groove: could not start again at " .. size .. ": "

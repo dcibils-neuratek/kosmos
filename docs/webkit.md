@@ -557,6 +557,15 @@ Read in `build/upstream/webkit/webkitgtk-2.54.2`:
 tile, as Safari's start page uses them), else the largest favicon by its
 `size`, else `/favicon.ico`. An SVG icon gets the letter for now.
 
+**Built in 0.12.434.** WebKit offers a page's icons (`WKPageSetIconHandlerKosmos`)
+and holds the fetch until JetSki answers with a path or refuses. The icon is
+decoded and made 64 by 64 at most in the UI process, and written by the
+WebKit Kit. One is fetched once a site while JetSki runs, and again when it
+is thirty days old. Kept icons say which sites were visited, so clearing or
+pruning History deletes those of sites that are neither in it nor favorites.
+A favorite whose address goes on to another host keeps its letter, since the
+icon is kept for the host the page came from.
+
 ### The busiest path: Control-T
 
 1. **The key reaches `new_tab()`** (Lua). Today it makes a WebKit view at
@@ -856,9 +865,9 @@ through Skia, and every WebKit port that prints to a PDF hands that painting
 to Skia's own PDF writer (`SkPDF`, in `WebPrintOperationGtk.cpp`), which
 keeps words as words and pictures as pictures. Through the PDF Kit instead
 would be a second painter - WebCore's drawing replayed as PDF Kit calls -
-written for this alone. **For Diego**: Skia's writer, inside the WebKit
-image, the PDF Kit staying the door for every PDF Kosmos's own code writes
-(recommended); or the PDF Kit, as drawn, and the painter written.
+written for this alone. **Decided on 26 December 2026**: Skia's writer,
+inside the WebKit image (Diego: "You may use skia pdf yes"). The PDF Kit
+stays the door for every PDF Kosmos's own code writes.
 
 ## Decided by Diego, 11 November 2026
 

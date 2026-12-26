@@ -822,7 +822,7 @@ end
 -- **A lent surface, drawn at a size** (`ui.lend_picture`): its own width and
 -- height given, since the window manager has never seen it to say them.
 --
-function gc:lent(x, y, w, h, name, sw, sh)
+function gc:lent(x, y, w, h, name, sw, sh, alpha)
   if not name or w <= 0 or h <= 0 or (sw or 0) <= 0 or (sh or 0) <= 0 then return end
 
   local ax, ay = self.ox + x, self.oy + y
@@ -843,7 +843,7 @@ function gc:lent(x, y, w, h, name, sw, sh)
     if x1 <= x0 or y1 <= y0 then return end
 
     self.ops[#self.ops + 1] = {
-      op = "image", asset = name,
+      op = "image", asset = name, alpha = alpha, smooth = alpha,
       sx = x0 - ax, sy = y0 - ay, w = x1 - x0, h = y1 - y0,
       x = x0, y = y0,
     }
@@ -851,7 +851,7 @@ function gc:lent(x, y, w, h, name, sw, sh)
   end
 
   self.ops[#self.ops + 1] = {
-    op = "image", asset = name,
+    op = "image", asset = name, alpha = alpha, smooth = alpha,
     sx = 0, sy = 0, w = sw, h = sh,
     x = ax, y = ay, dw = w, dh = h,
   }
@@ -10964,29 +10964,7 @@ function ui.window(spec)
     w:publish(name, p.get, p.set)
   end
 
-  local ep = sys.endpoint()
-
-  if ep then
-    local registered = fs.send("/Running", { type = "register",
-                                         name = spec.title or "app" }, ep)
-    if registered then
-      w.control = ep
-      w.name = registered.name
-
-      -- Asked from inside this process, the name is answered here rather
-      -- than through `ep`: a call to its own endpoint would wait for this
-      -- very loop, which is the one waiting (`roadmap.md` 6zb).
-      fs.answer_here("/Running/" .. w.name, function(req)
-        local reply, wrote = w:property_reply(req)
-
-        if wrote then w.written_here = true end
-
-        return reply
-      end)
-    else
-      sys.destroy(ep)
-    end
-  end
+  w:take_name(spec.title or "app")
 
   --
   -- **Buffers at the size granted, not the size asked** (`testing.md`
@@ -11304,6 +11282,46 @@ end
 -- `height` are: a window changes size through `window:resize`, which the
 -- window manager answers, rather than by having a number written to it.
 --
+-- Registers this window under `name` in /Running, where other programs read
+-- and set its properties. The name may come back with a number after it,
+-- when another window has it already.
+function window:take_name(name)
+  local ep = self.control or sys.endpoint()
+
+  if not ep then return end
+
+  local registered = fs.send("/Running", { type = "register", name = name }, ep)
+
+  if not registered then
+    sys.destroy(ep)
+    self.control = nil
+    return
+  end
+
+  self.control = ep
+  self.name = registered.name
+
+  -- Asked from inside this process, the name is answered here rather than
+  -- through `ep`: a call to its own endpoint would wait for this very loop,
+  -- which is the one waiting (`roadmap.md` 6zb).
+  fs.answer_here("/Running/" .. self.name, function(req)
+    local reply, wrote = self:property_reply(req)
+
+    if wrote then self.written_here = true end
+
+    return reply
+  end)
+end
+
+-- Takes this window's name out of /Running. A program that starts itself
+-- again does this first, so that the new one gets the same name.
+function window:give_name()
+  if not self.control then return end
+
+  fs.answer_here("/Running/" .. self.name, nil)
+  fs.send("/Running", { type = "unregister", name = self.name })
+end
+
 function window:publish(name, get, set)
   self.properties[name] = { get = get, set = set }
 end
@@ -12205,8 +12223,7 @@ function window:close()
   end
 
   if self.control then
-    fs.answer_here("/Running/" .. self.name, nil)
-    fs.send("/Running", { type = "unregister", name = self.name })
+    self:give_name()
 
     -- **Closed by the request being answered** - an automation pressing
     -- Cancel - the endpoint stays until the answer has gone: destroyed

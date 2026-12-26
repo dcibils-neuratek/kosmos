@@ -34,6 +34,8 @@ enum webkit_happened {
     WEBKIT_HOVER     = 1 << 8,     /* what is under the pointer changed */
     WEBKIT_FOUND     = 1 << 9,     /* find on the page answered */
     WEBKIT_SAVED     = 1 << 10,    /* Save page as finished, or failed */
+    WEBKIT_ICON_OFFERED = 1 << 11, /* the page has an icon: `webkit_icon` */
+    WEBKIT_ICON_KEPT = 1 << 12,    /* its icon was written */
 };
 
 /*
@@ -220,6 +222,15 @@ long long webkit_saved(int id, char *why, unsigned room);
  * with its lines numbered and its tags coloured. The bytes stay in memory.
  */
 void webkit_source(int id, int to);
+
+/*
+ * The page's icon, after `WEBKIT_ICON_OFFERED`. `webkit_icon` fetches it and
+ * writes it to `path` as a PNG of at most 64 by 64, then `WEBKIT_ICON_KEPT`
+ * is said; a null `path` leaves it. `webkit_icon_page` copies the address of
+ * the page that offered it, and returns its length.
+ */
+int webkit_icon_page(int id, char *into, unsigned room);
+void webkit_icon(int id, const char *path);
 
 /*
  * **A download asked for by its address** - a picture's Save Image, a

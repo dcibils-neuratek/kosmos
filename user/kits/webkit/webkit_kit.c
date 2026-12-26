@@ -35,6 +35,9 @@
  *   v:inspect(show)  v:inspecting()  v:paint_inspector(surface, x, y, w, h)
  *   v:target(inspector)
  *   v:save(path, complete)  v:saved()   Save page as; `saved` in v:state
+ *   v:icon_page()  v:icon(path) the page that offered an icon, after
+ *                                `icon_offered` in v:state; and the icon
+ *                                written to `path`, or left without one
  *   v:source(to)                the page's HTML shown in the view `to`
  *
  * `pump` and `state` fill tables the caller keeps rather than making them:
@@ -551,6 +554,8 @@ static int v_state(lua_State *L)
     flag(L, 2, "hover", st.happened & WEBKIT_HOVER);
     flag(L, 2, "found", st.happened & WEBKIT_FOUND);
     flag(L, 2, "saved", st.happened & WEBKIT_SAVED);
+    flag(L, 2, "icon_offered", st.happened & WEBKIT_ICON_OFFERED);
+    flag(L, 2, "icon_kept", st.happened & WEBKIT_ICON_KEPT);
     flag(L, 2, "loading", st.loading);
     flag(L, 2, "can_back", st.can_back);
     flag(L, 2, "can_forward", st.can_forward);
@@ -930,6 +935,23 @@ static int v_found(lua_State *L)
     return 2;
 }
 
+/* v:icon_page() - the address of the page that offered an icon. */
+static int v_icon_page(lua_State *L)
+{
+    char address[2048];
+
+    webkit_icon_page(id_of(L), address, sizeof address);
+    lua_pushstring(L, address);
+    return 1;
+}
+
+/* v:icon(path) - the page's icon written to `path`; nil leaves it. */
+static int v_icon(lua_State *L)
+{
+    webkit_icon(id_of(L), luaL_optstring(L, 2, NULL));
+    return 0;
+}
+
 /* v:source(to) - the page's HTML, shown in another view. */
 static int v_source(lua_State *L)
 {
@@ -1019,7 +1041,8 @@ void kosmos_webkit_kit(lua_State *L)
         { "shown", v_shown },
         { "security", v_security }, { "anyway", v_anyway }, { "kept", v_kept },
         { "under", v_under }, { "find", v_find }, { "found", v_found },
-        { "save", v_save }, { "saved", v_saved }, { "source", v_source }, { "download", v_download },
+        { "save", v_save }, { "saved", v_saved }, { "source", v_source },
+        { "icon", v_icon }, { "icon_page", v_icon_page }, { "download", v_download },
         { "session", v_session }, { "restore", v_restore },
         { "html", v_html },       { "remote", v_remote },
         { NULL, NULL },

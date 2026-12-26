@@ -76,6 +76,7 @@ return function(J)
     local gone = J.FAV.history.forget_from(from or "0000-00-00")
     J.S.pages, J.FAV.last = nil, nil
     print(("jetski: history cleared from %s, %d days"):format(from or "the first day", gone))
+    J.tidy_icons()
     return gone
   end
 

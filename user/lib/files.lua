@@ -295,6 +295,7 @@ function files.entries(path, slow)
   if not names then return nil, err end
 
   local out = {}
+  local sites = false
 
   for _, name in ipairs(names) do
     local full = files.join(path, name)
@@ -311,11 +312,16 @@ function files.entries(path, slow)
       attrs = attrs,
     }
 
+    sites = sites or (attrs and attrs.type == "favorite")
+
     -- The Trash is drawn full or empty, and one look inside says which.
     if files.join(path, name) == files.TRASH then
       out[#out].full = #(fs.list(files.TRASH) or {}) > 0
     end
   end
+
+  -- A site visited since the last time may have its icon now.
+  if sites then use("/Kosmos/Libraries/siteicons.lua").look_again() end
 
   table.sort(out, function(a, b)
     local a_dir = (a.kind == "directory")
@@ -826,6 +832,12 @@ function files.icon(g, x, y, entry, path, size)
     -- it, and then its name's extension.
     local said = entry.attrs and entry.attrs.type
     local ext = tostring(entry.name):sub(2):match("%.([%w]+)$")
+
+    -- A favorite has its site's icon, when one is kept.
+    if said == "favorite" and use("/Kosmos/Libraries/siteicons.lua")
+         .draw_icon(g, x, y, size or 16, entry.attrs.address) then
+      return
+    end
 
     name = (said and ICONS[tostring(said)])
            or (ext and ICONS[ext:lower()]) or "file"

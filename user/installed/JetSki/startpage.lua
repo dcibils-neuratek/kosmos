@@ -67,11 +67,9 @@ return function(J)
   -- strip being asked in while there is one.
   local function top() return HP.ask and 132 or 76 end
   local HEAD_Y = 30
-  -- The eight colours a letter tile is on, light and dark alike: the
-  -- mockup's `c1` to `c8`.
-  local COLOURS = { 0xff3a7be0, 0xff2b9a66, 0xffe0623a, 0xff8a5cd6,
-                    0xffd08a1e, 0xff1f8fa6, 0xffc2416b, 0xff5a6b7d }
   local BIG = ui.sized("title", 26)
+  local SMALL = ui.type("small")
+  local icons = use("/Kosmos/Libraries/siteicons.lua")
   local COUNTER_HZ = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
 
   local view = ui.view{ x = 0, y = J.view.y, w = J.width(), h = J.view.h, hidden = true }
@@ -82,22 +80,6 @@ return function(J)
   function HP.is(address) return address == HP.PAGE end
   function HP.is_tab(id) return id ~= nil and HP.tabs[id] == true end
 
-  -- A host's own part of an address: without its scheme, port or `www.`.
-  local function host(address)
-    local h = tostring(address or ""):match("^%a[%w+.%-]*://([^/?#]+)") or tostring(address or "")
-    return (h:gsub(":%d+$", ""):lower():gsub("^www%.", ""))
-  end
-
-  -- **A letter tile**: the host's first character, made a capital, on one
-  -- of the eight colours - the same host always the same one.
-  local function letter(address)
-    local h = host(address)
-    local first = h:match("^[%z\1-\127\194-\244][\128-\191]*") or "?"
-    local sum = 0
-    for i = 1, #h do sum = sum + h:byte(i) end
-    return first:upper(), COLOURS[sum % #COLOURS + 1]
-  end
-  HP.letter = letter
 
   --------------------------------------------------------------------------
   -- **The top sites made favorites**, through `favorites.lua`'s one door,
@@ -457,14 +439,14 @@ return function(J)
       local inner = r.inner or {}
       for k = 1, 4 do
         local cx, cy = sx + 8 + ((k - 1) % 2) * 26, ty + 8 + ((k - 1) // 2) * 26
-        local colour = inner[k] and select(2, letter(inner[k])) or theme.line_soft
-        g:fill_round(cx, cy, 22, 22, colour, 5)
+        if inner[k] then
+          icons.draw(g, cx, cy, 22, inner[k], 5, SMALL, theme.window)
+        else
+          g:fill_round(cx, cy, 22, 22, theme.line_soft, 5)
+        end
       end
     else
-      local ch, colour = letter(e.address)
-      g:fill_round(sx, ty, SQ, SQ, colour, theme.radius.card)
-      g:text(sx + (SQ - gfx.measure(ch, BIG)) // 2, ty + (SQ - gfx.height(BIG)) // 2, ch,
-             0xffffffff, nil, BIG)
+      icons.draw(g, sx, ty, SQ, e.address, theme.radius.card, BIG, theme.sunken)
     end
     local name = e and e.name or "Add a favorite"
     local shown = ui.fitted(name, TILE_W)

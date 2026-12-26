@@ -53048,3 +53048,33 @@ Not covered: a page of several megabytes; a page in an encoding other than
 UTF-8 or Latin-1; one that answers with a picture.
 
 **The suites**: 29 ran, all passing.
+
+## 18.1334 JetSki: sites' icons (26 December 2026)
+
+**`x86-jetski-settings`** serves a page with a small icon, an SVG and a touch
+icon: the touch icon alone is asked for, once; it is on the page's tab and on
+the favorite's tile; it goes when the history that named the site is cleared,
+and the folder is empty at the end. `tools/test_siteicons.lua` holds which
+file an address has, which have none, when one is fetched again, what is let
+go, and a favorite's file drawn with its site's icon.
+
+Not covered: an ICO with several sizes, an icon that is damaged, a real
+site's icons, and a private window, whose refusal is one condition in
+`J.icon_offered`.
+
+**And the dock, which could stop hearing its settings.** `x86-dock-2` failed
+once under a full gate: Medium, asked for after Large, never came. The
+Deskbar starts itself again to change size, and the new one had opened before
+the old one closed, so it was registered as `Deskbar2`; `/Running/Deskbar`
+then named nothing, and Preferences could not reach the dock. The old one now
+gives its name up first (`window:give_name`, `take_name`), and Groove, which
+starts itself again the same way, does too. Held by closing the old Deskbar
+late on purpose: without the fix the second change is never heard, and with
+it three in a row are.
+
+**A site's icon keeps its transparency.** Its corners came out square on the
+start page: a lent surface was copied without its alpha, which would also
+have put a dark box behind any icon with a clear ground. `gc:lent` takes
+`alpha` now, and an icon that has a shape of its own is not rounded again.
+The suite counts the icon's pixels, so square corners fail it; Tracker was
+looked at with a square icon, a round one and a favorite with none.

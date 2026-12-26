@@ -10,6 +10,7 @@ return function(J)
   local ui, theme, keys = J.ui, J.theme, J.keys
   local clock = use("/Kosmos/Libraries/clock.lua")
   local H = use("/Kosmos/Libraries/history.lua")
+  local icons = use("/Kosmos/Libraries/siteicons.lua")
 
   local HL = { PAGE = "about:history", tab = nil, days = {}, kept = {}, items = {},
                hot = nil, chosen = nil, sheet = nil }
@@ -203,6 +204,7 @@ return function(J)
 
   local function forget_site(host)
     print(("jetski: history forgot the site %s, %d pages"):format(host, H.forget_site(host)))
+    J.tidy_icons()
     changed()
   end
 
@@ -256,7 +258,7 @@ return function(J)
         g:fill_round(1, 1, self.w - 2, self.h - 2,
                      lit and theme.mix(theme.raised, theme.accent, 120) or theme.raised,
                      theme.radius.control - 1)
-        g:fill_round(12, 11, 16, 16, lit and theme.accent or theme.text_dim, 8)
+        g:fill_round(12, 11, 16, 16, lit and theme.accent or theme.text_dim, 16 // 2)
         g:fill_round(14, 13, 12, 12, theme.raised, 6)
         if lit then g:fill_round(17, 16, 6, 6, theme.accent, 3) end
         local ty = (self.h - gfx.height()) // 2
@@ -274,6 +276,7 @@ return function(J)
     s:foot{ { "Clear", function()
                 local gone = H.forget_from(choices[on][2])
                 print(("jetski: history cleared from the list, %s, %d days"):format(choices[on][1], gone))
+                J.tidy_icons()
                 close_sheet()
                 changed()
               end, stop = true },
@@ -470,14 +473,11 @@ return function(J)
     local shown = shown_address(e.address)
     local wide = math.min(WHERE_W, view.w // 3)
     local where_x = view.w - SIDE - 8 - wide
-    local ch, colour = J.HP.letter(e.address:match("^file:") and shown:gsub("^/+", "") or e.address)
-    local small = ui.type("small")
+    local site = e.address:match("^file:") and shown:gsub("^/+", "") or e.address
     local ix, iy = SIDE + 70, y + (ROW - ICON) // 2
 
     g:text(SIDE + 8, ty, e.time, dim)
-    g:fill_round(ix, iy, ICON, ICON, colour, 5)
-    g:text(ix + (ICON - gfx.measure(ch, small)) // 2, iy + (ICON - gfx.height(small)) // 2, ch,
-           0xffffffff, nil, small)
+    icons.draw(g, ix, iy, ICON, site, 5, ui.type("small"))
     marked(g, SIDE + 100, ty, ui.fitted(e.title ~= "" and e.title or shown, where_x - SIDE - 116), ink)
     marked(g, where_x, ty, ui.fitted(shown, wide), dim)
   end

@@ -7362,6 +7362,8 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	@# And its history on the disk, a file a day: recorded once a day each,
 	@# lately across days, searched, and let go after its days (6zz d4).
 	$(HOSTDIR)/lua tools/test_history.lua
+	@# And the sites' icons: which file, when one is wanted, let go.
+	$(HOSTDIR)/lua tools/test_siteicons.lua
 	@# The documents opened lately and where each was left, one library
 	@# for the Text Editor and the PDF Viewer (`docs/pdfview.md` step 5).
 	$(HOSTDIR)/lua tools/test_recentdocs.lua

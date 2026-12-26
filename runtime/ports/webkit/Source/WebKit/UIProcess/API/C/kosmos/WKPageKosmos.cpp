@@ -13,7 +13,9 @@
 #include "config.h"
 #include "WKPageKosmos.h"
 
+#include "APIData.h"
 #include "APIFindClient.h"
+#include "APIIconLoadingClient.h"
 #include "AuthenticationDecisionListener.h"
 #include "DrawingAreaProxyCoordinatedGraphics.h"
 #include "KosmosFrameTimes.h"
@@ -30,9 +32,14 @@
 #include <WebCore/CertificateInfo.h>
 #include <WebCore/CertificateSummary.h>
 #include <WebCore/Color.h>
+#include <WebCore/ImageDecoder.h>
 #include <WebCore/Region.h>
+#include <WebCore/SharedBuffer.h>
 #include <skia/core/SkCanvas.h>
+#include <skia/core/SkImage.h>
+#include <skia/core/SkStream.h>
 #include <skia/core/SkSurface.h>
+#include <skia/encode/SkPngEncoder.h>
 #include <wtf/HexNumber.h>
 #include <wtf/MonotonicTime.h>
 #include <wtf/text/MakeString.h>
@@ -326,4 +333,143 @@ void WKPageFindKosmos(WKPageRef pageRef, const char* words, bool matchCase, bool
     if (backwards)
         options.add(FindOptions::Backwards);
     WebKit::toImpl(pageRef)->findString(String::fromUTF8(words), options, most);
+}
+
+namespace {
+
+constexpr int iconSide = 64;                    // the most a kept icon measures
+constexpr int iconMost = 2048;                  // the most one that came may
+constexpr size_t iconBytesMost = 2 * 1024 * 1024;
+
+// An icon's bytes decoded, made to fit iconSide without growing, and
+// written as a PNG. Returns nullptr for bytes that are no picture.
+sk_sp<SkData> iconPNG(std::span<const uint8_t> bytes)
+{
+    if (bytes.empty() || bytes.size() > iconBytesMost)
+        return nullptr;
+    Ref data = WebCore::SharedBuffer::create(bytes);
+    RefPtr decoder = WebCore::ImageDecoder::create(data.get(), String(), WebCore::AlphaOption::Premultiplied,
+        WebCore::GammaAndColorProfileOption::Ignored);
+    if (!decoder)
+        return nullptr;
+    decoder->setData(data.get(), true);
+    if (!decoder->isSizeAvailable())
+        return nullptr;
+
+    // An ICO holds several sizes: the largest.
+    size_t best = 0;
+    int bestSide = 0;
+    for (size_t i = 0; i < decoder->frameCount(); i++) {
+        auto size = decoder->frameSizeAtIndex(i, WebCore::SubsamplingLevel::Default);
+        if (size.width() > bestSide && size.width() <= iconMost && size.height() > 0 && size.height() <= iconMost) {
+            best = i;
+            bestSide = size.width();
+        }
+    }
+    if (!bestSide)
+        return nullptr;
+    auto image = decoder->createFrameImageAtIndex(best);
+    if (!image)
+        return nullptr;
+
+    float scale = std::min(1.0f, static_cast<float>(iconSide) / std::max(image->width(), image->height()));
+    int width = std::max(1, static_cast<int>(image->width() * scale + 0.5f));
+    int height = std::max(1, static_cast<int>(image->height() * scale + 0.5f));
+    auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(width, height, SkColorSpace::MakeSRGB()));
+    if (!surface)
+        return nullptr;
+    if (auto smaller = image->withDefaultMipmaps())
+        image = smaller;
+    surface->getCanvas()->drawImageRect(image, SkRect::MakeWH(width, height),
+        SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
+
+    SkPixmap pixels;
+    SkDynamicMemoryWStream png;
+    if (!surface->peekPixels(&pixels) || !SkPngEncoder::Encode(&png, pixels, { }))
+        return nullptr;
+    return png.detachAsData();
+}
+
+class KosmosIconClient final : public API::IconLoadingClient {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(KosmosIconClient);
+public:
+    KosmosIconClient(WKPageRef page, WKPageIconOfferedKosmos offered, WKPageIconLoadedKosmos loaded, void* context)
+        : m_page(page)
+        , m_offered(offered)
+        , m_loaded(loaded)
+        , m_context(context)
+    {
+    }
+
+    ~KosmosIconClient()
+    {
+        answer(false);
+    }
+
+    void answer(bool load)
+    {
+        if (!m_decide)
+            return;
+        HashSet<WebKit::CallbackID> chosen;
+        if (load)
+            chosen.add(m_best);
+        std::exchange(m_decide, nullptr)(WTF::move(chosen));
+    }
+
+private:
+    using Decide = CompletionHandler<void(HashSet<WebKit::CallbackID>&&)>;
+
+    static bool isSVG(const WebCore::LinkIcon& icon)
+    {
+        return icon.mimeType.containsIgnoringASCIICase("svg"_s) || icon.url.path().endsWithIgnoringASCIICase(".svg"_s);
+    }
+
+    // A touch icon before a favicon, and the larger of two alike.
+    static unsigned worth(const WebCore::LinkIcon& icon)
+    {
+        bool favicon = icon.type == WebCore::LinkIconType::Favicon;
+        return (favicon ? 0 : 100000) + std::min(icon.size.value_or(favicon ? 16 : 180), 99999u);
+    }
+
+    void getLoadDecisionForIcons(const HashMap<WebKit::CallbackID, WebCore::LinkIcon>& icons, Decide&& decide) override
+    {
+        answer(false);
+        const WebCore::LinkIcon* best = nullptr;
+        for (auto& [id, icon] : icons) {
+            if (isSVG(icon) || (best && worth(icon) <= worth(*best)))
+                continue;
+            best = &icon;
+            m_best = id;
+        }
+        if (!best)
+            return decide({ });
+        m_decide = WTF::move(decide);
+        m_offered(m_page, WebKit::toImpl(m_page)->pageLoadState().activeURL().string().utf8().data(), m_context);
+    }
+
+    void iconLoaded(const WebKit::CallbackID&, const WebCore::LinkIcon&, API::Data* data) override
+    {
+        auto png = data ? iconPNG(data->span()) : nullptr;
+        m_loaded(m_page, png ? static_cast<const unsigned char*>(png->data()) : nullptr, png ? png->size() : 0, m_context);
+    }
+
+    WKPageRef m_page;
+    WKPageIconOfferedKosmos m_offered;
+    WKPageIconLoadedKosmos m_loaded;
+    void* m_context;
+    Decide m_decide;
+    WebKit::CallbackID m_best;
+};
+
+}
+
+void WKPageSetIconHandlerKosmos(WKPageRef pageRef, WKPageIconOfferedKosmos offered, WKPageIconLoadedKosmos loaded, void* context)
+{
+    WebKit::toImpl(pageRef)->setIconLoadingClient(makeUnique<KosmosIconClient>(pageRef, offered, loaded, context));
+}
+
+// Only for a page WKPageSetIconHandlerKosmos was called on, not yet closed.
+void WKPageAnswerIconKosmos(WKPageRef pageRef, bool load)
+{
+    static_cast<KosmosIconClient&>(WebKit::toImpl(pageRef)->iconLoadingClient()).answer(load);
 }

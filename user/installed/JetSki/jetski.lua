@@ -209,6 +209,9 @@ function web.forward() shown:forward() end
 web.sources = {}
 function web.reload() if not web.sources[shown:id()] then shown:reload() end end
 function web.source(to) shown:source(views[to]) end
+web.icons = use("/Kosmos/Libraries/siteicons.lua")
+function web.icon_page() return shown:icon_page() end
+function web.icon(path) shown:icon(path) end
 function web.stop() shown:stop() end
 function web.focus(on) shown:focus(on) end
 web.mouse = function(...) shown:mouse(...) end
@@ -531,8 +534,12 @@ local function tab_view(i)
     if not t.shown then g:fill(self.w - 1, 7, 1, self.h - 14, theme.line) end
     -- On a private window's violet, what is not the shown tab is light.
     local dim = (PRIVATE.on and not t.shown) and PRIVATE.ink_dim or theme.text_dim
-    local dot = t.loading and theme.accent or dim
-    g:fill_round(10, (self.h - 8) // 2, 8, 8, dot, 4)
+    local site = t.address or ""
+    if not t.loading and site:match("^https?://") then
+      web.icons.draw(g, 7, (self.h - 16) // 2, 16, site, 4, ui.type("small"))
+    else
+      g:fill_round(10, (self.h - 8) // 2, 8, 8, t.loading and theme.accent or dim, 4)
+    end
     local title = t.title ~= "" and t.title or "New tab"
     g:text(26, (self.h - gfx.height()) // 2,
            ui.fitted(title, self.w - 26 - CLOSE - 6),
@@ -944,7 +951,43 @@ function FAV.prune()
   print(("jetski: history before %s let go, %d days"):format(oldest, gone))
   return gone
 end
+
+-- **Sites' icons** (`siteicons.lua`). One is kept as a site is visited, and
+-- only while the site is in History or a favorite. A private window keeps
+-- none.
+J.icons = web.icons
+J.icons_asked = {}
+
+-- The page shown has an icon: fetched once a site, unless it is kept.
+function J.icon_offered()
+  local address = web.icon_page()
+  local host = J.icons.host(address)
+  local now = clock.now()
+  local want = not PRIVATE.on and not J.icons_asked[host]
+               and J.icons.wanted(address, now and now.epoch)
+
+  if want then
+    J.icons_asked[host] = true
+    files.make_folder(J.icons.DIR)
+  end
+  web.icon(want and J.icons.path(address) or nil)
+end
+
+-- The icons of sites in neither History nor the favorites deleted.
+function J.tidy_icons()
+  if PRIVATE.on then return end
+
+  local keep = {}
+  for address in pairs(FAV.lib.all()) do keep[J.icons.host(address)] = true end
+  for _, day in ipairs(FAV.history.days()) do
+    for _, e in ipairs(FAV.history.day(day)) do keep[J.icons.host(e.address)] = true end
+  end
+  J.icons_asked = {}
+  print(("jetski: %d sites' icons let go"):format(J.icons.tidy(keep)))
+end
+
 FAV.prune()
+J.tidy_icons()
 
 --------------------------------------------------------------------------
 -- **The padlock: how the page came** (`docs/padlock.html`, agreed 16
@@ -2308,6 +2351,12 @@ win.on_frame = function()
   -- set at the commit and cleared at the start was not enough: a download's
   -- start need not be said, and the page before's commit stood for it.
   if st.committed then page.committed = st.address end
+  if st.icon_offered then J.icon_offered() end
+  if st.icon_kept then
+    J.icons.forget(web.icon_page())
+    lay_tabs()
+    changed = true
+  end
 
   if st.finished then
     -- The private start page by name: its address is the whole page.
