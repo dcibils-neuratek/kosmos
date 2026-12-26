@@ -1527,7 +1527,7 @@ end
 win.on_paint = function()
   local d = drawn_in
 
-  if not d or d.headed ~= win.headed or d.window ~= theme.window
+  if not d or ui.hearing[win] or d.headed ~= win.headed or d.window ~= theme.window
      or d.text ~= theme.text then
     frame()
   end

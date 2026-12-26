@@ -243,6 +243,7 @@ end
 -- disabled } each, or nil and why.
 function App:controls()
   local out, from = {}, 1
+  local tries = 0
 
   -- A page at a time: four letters, `rwpd` or `-` each, then the address.
   while from do
@@ -259,10 +260,18 @@ function App:controls()
     end
 
     from = r.next
+
+    -- It is drawing itself to answer: asked again from the start.
+    if not from and r.again and tries < 15 then
+      out, from, tries = {}, 1, tries + 1
+      sys.sleep(tick_hz // 10)
+    end
   end
 
   return out
 end
+
+local DRAWN = { words = true, icon = true }
 
 --
 -- The address a label means, among the controls of `kinds` when given: an
@@ -272,19 +281,30 @@ end
 function auto.resolve(list, label, kinds)
   label = tostring(label)
 
-  local found = {}
-
   for _, c in ipairs(list) do
     if c.address == label then return c end
   end
 
-  for _, c in ipairs(list) do
-    local own = c.address:sub(#c.kind + 2):gsub("#%d+$", "")
+  -- What the window only drew answers when no control has the name: a
+  -- control's own words are drawn too, in a list beside it.
+  local function named(drawn)
+    local found = {}
 
-    if (not kinds or kinds[c.kind]) and (own == label or c.address:match("/([^/]+)$") == label) then
-      found[#found + 1] = c
+    for _, c in ipairs(list) do
+      local own = c.address:sub(#c.kind + 2):gsub("#%d+$", "")
+
+      if (DRAWN[c.kind] or false) == drawn and (not kinds or kinds[c.kind])
+         and (own == label or c.address:match("/([^/]+)$") == label) then
+        found[#found + 1] = c
+      end
     end
+
+    return found
   end
+
+  local found = named(false)
+
+  if #found == 0 then found = named(true) end
 
   if #found == 1 then return found[1] end
 
@@ -389,6 +409,44 @@ function auto.press_in(wanted, label, seconds)
   until seconds_since(t0) >= (seconds or auto.PATIENCE)
 
   return nil, last or ("%s is not open"):format(tostring(wanted))
+end
+
+-- A place in its window clicked, from the top left corner; `button` "right"
+-- for the other one.
+function App:click(x, y, button)
+  local r, why = ask(self.path .. "/controls", { type = "click", x = math.tointeger(tonumber(x)),
+                                                 y = math.tointeger(tonumber(y)), button = button })
+
+  if not r then return nil, ("%s: %s"):format(self.name, tostring(why)) end
+  return ("%s at %s,%s"):format(self.name, x, y)
+end
+
+-- Its window closed, as its close box does: true once it has gone, or nil and
+-- why - a window with changes nobody saved asks first, and stays.
+function App:close()
+  local r, why = ask(self.path .. "/controls", { type = "close" })
+
+  if not r then return nil, ("%s: %s"):format(self.name, tostring(why)) end
+
+  local t0 = sys.ticks()
+
+  repeat
+    nap(0.1)
+    local here = false
+
+    for _, n in ipairs(running()) do here = here or n == self.name end
+    if not here then return self.name end
+  until seconds_since(t0) >= auto.PATIENCE
+
+  return nil, ("%s is still open"):format(self.name)
+end
+
+-- A key pressed in its window: "ctrl+n", "enter", "a".
+function App:key(chord)
+  local r, why = ask(self.path .. "/controls", { type = "keys", key = tostring(chord) })
+
+  if not r then return nil, ("%s: %s"):format(self.name, tostring(why)) end
+  return tostring(chord)
 end
 
 -- A menu's item: `menu/<menu>/<item>`.

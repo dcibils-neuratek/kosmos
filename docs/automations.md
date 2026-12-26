@@ -14,7 +14,31 @@ This document is the feature set and the architecture; `automations.html`
 is the window and `automations-architecture.png` the picture of what it
 stands on. Written before any of it is built, for Diego to agree.
 
-## Is every application scriptable? Half.
+## Is every application scriptable? Yes, through the kit (26 December 2026)
+
+Every window the kit makes answers for everything in it, and no application
+writes anything for it (Diego: "The ui kit should automatically handle all
+that", "So every app automatically inherits script ability"):
+
+- **its controls**, by kind and label: `button/Save`, `field/Search`;
+- **what it only drew**, by its words or its icon's name: `words/Add`,
+  `icon/plus`. The kit draws the window into a list, keeps what is in sight
+  over a view that answers the pointer, and a press is a click there. Words
+  drawn twice take the first words of their row: `words/Keyboard K380/Add`;
+- **a window that draws its own pixels** - Maps, Mail, Write, Groove - the
+  same way: the kit listens to `surface:text` and to `pixelkit`'s icons for
+  one redraw, and only while a script is asking;
+- **an open menu's rows**: `menu/open/Rename`;
+- **a place, a key, and closing**, for a canvas with nothing in it to name:
+  `automate click Sketch 200 150`, `automate key Maps +`, `automate close Maps`.
+
+A label alone finds a control first and drawn words second. What it does not
+reach: the inside of a web page in JetSki, a program's own screen (Doom, a
+sandbox) beyond clicks and keys, and rows scrolled out of sight.
+
+The rest of this section is how it was in October, before any of it.
+
+## Is every application scriptable? Half, in October.
 
 **What is true today.** Every window the UI kit makes publishes itself at
 `/Running/<name>` and answers reads and writes there like files - `title`,
@@ -314,7 +338,9 @@ nothing beside a Tracker window that is open.
    that is a step of its own before `mail:press("Send")` works.
    **A1b, a window that draws itself names its controls** - begun 0.11.221
    with Mail (`win:publish_controls`; `roadmap.md`): its header, the dots'
-   menu and its search. The composer next, so a script can write and send.
+   menu and its search. **Done for every window by the kit in 0.12.442**
+   (`testing.md` 18.1342): what a window draws is published by its words.
+   `publish_controls` stays for a name better than the words drawn.
 3. **A3 - `autod`**: triggers, history, `/Home/Automations`; started by the
    desktop.
    **Built 0.11.223** (`testing.md` 18.618): `automations.lua` - the file
@@ -352,6 +378,22 @@ nothing beside a Tracker window that is open.
    mentions me*; `x86-automations` holds both against an IRC server on
    the Mac.
 5. **A5 - consent**: the first press in an application asks, and remembers.
+   Since 0.12.442 every window can be pressed, by any process, so this comes
+   next. **How it is held to**, designed 26 December, not built:
+   - the window manager gives each window a key as it opens, from the
+     machine's entropy. A `press`, `write`, `click`, `keys` or `close` at
+     `/Running/<app>` carries it, and the kit refuses one without. Reading
+     and listing stay open;
+   - the key is had at `/Running/wm/scripts`, a door lent to a program that
+     declares `kosmos: needs automation`, as the clipboard's is lent
+     (`clipboard.md`): `autod`, the Automations window, `automate`;
+   - the first time one asks for an application's key, the question drawn in
+     `automations.html` is shown, in the name of the automation. *Allow* is
+     remembered for that application until taken back in Preferences;
+     *Don't Allow* fails the step and says so in its history;
+   - what a person types at the prompt is their own act: `automate` there is
+     not asked about, and one a script runs is;
+   - a window's own process needs no key for itself.
 6. **A6 - scripts**: the Script side of the editor, a script run as a
    process of its own on its trigger, Copy as script; and `automate.lua`
    documented as the way any program drives an application, with the IDE's

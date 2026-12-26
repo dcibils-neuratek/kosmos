@@ -323,6 +323,9 @@ suite("x86-notify", "core",
       "run_notify.py: banners, alerts, history, Do Not Disturb, Preferences' Notifications, crashes said")
 suite("x86-controls", "core", [WM, "app:calc", "app:texteditor", "lib:findbar.lua"],
       "run_controls.py: every control published by name under /Running/<app>/controls (ui.lua)")
+suite("x86-scriptable-1 x86-scriptable-2", "core", [WM, "program:automate", "lib:automate.lua", "lib:keys.lua",
+                                 "lib:pixelkit.lua", "app:bluetooth", "app:maps", "app:calc"],
+      "run_scriptable.py: every application publishes what it draws, pressed by name (ui.lua)")
 suite("arm-launch x86-launch", "core", [WM, "app:Doom", "files:user/init/elfimage.c", "files:tools/installed.py"],
       "run_launch.py: the wm keeps answering while it reads Doom's installed image a window a pass")
 suite("arm-game", "core", ["kit:game", "app:solar", "lib:solar", "program:frames"],

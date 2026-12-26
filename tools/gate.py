@@ -959,6 +959,10 @@ SUITES = [
     # cross; a press that opens; Do Not Disturb; the history from the clock.
     Suite("x86-notify", ["python3", "tools/run_notify.py", X86], x86=True),
     Suite("x86-controls", ["python3", "tools/run_controls.py", X86], x86=True),
+    # Every application opened, listed and pressed by name, with nothing
+    # written for it in any of them.
+    Suite("x86-scriptable-1", ["python3", "tools/run_scriptable.py", X86, "1"], x86=True),
+    Suite("x86-scriptable-2", ["python3", "tools/run_scriptable.py", X86, "2"], x86=True),
     Suite("x86-automate", ["python3", "tools/run_automate.py", X86], x86=True),
     Suite("x86-autod", ["python3", "tools/run_autod.py", X86], x86=True),
     Suite("x86-automations", ["python3", "tools/run_automationswin.py", X86], x86=True),

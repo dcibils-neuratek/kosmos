@@ -420,6 +420,61 @@ function keys.caps(chord)
   return steps
 end
 
+-- The number a chord written as "ctrl+n", "shift+down", "enter" or "é" is,
+-- as a widget's `key` is handed it; nil and why when it is none.
+local NAMED = {
+  up = keys.UP, down = keys.DOWN, left = keys.LEFT, right = keys.RIGHT,
+  home = keys.HOME, ["end"] = keys.END, pageup = keys.PAGEUP, pagedown = keys.PAGEDOWN,
+  insert = keys.INSERT, delete = keys.DELETE, backspace = 8,
+  tab = keys.TAB, enter = keys.ENTER, escape = keys.ESCAPE, space = keys.SPACE,
+}
+local HELD = { shift = keys.SHIFT, alt = keys.ALT, ctrl = keys.CTRL, control = keys.CTRL,
+               super = keys.SUPER }
+
+function keys.named(chord)
+  local mods, word = 0, tostring(chord or "")
+
+  while true do
+    local held, rest = word:match("^(%a+)%+(.+)$")
+
+    if not (held and HELD[held:lower()]) then break end
+    mods, word = mods | HELD[held:lower()], rest
+  end
+
+  local f = tonumber(word:match("^[fF](%d+)$"))
+  local key = NAMED[word:lower()] or (f and keys.F[f])
+
+  if not key and utf8.len(word) == 1 then key = utf8.codepoint(word) end
+  if not key then return nil, ("%q is not a key"):format(tostring(chord)) end
+
+  -- Control and a letter is the character it has always been: Ctrl+A is 1.
+  if mods == keys.CTRL and key < 128 and key > 0 and string.char(key):match("%a") then
+    return key & 31
+  end
+
+  return mods == 0 and key or keys.with(key, mods)
+end
+
+-- The bytes a key is sent to a window as: what the decoder reads back as `c`.
+function keys.bytes(c)
+  local key, mods = keys.parts(c)
+
+  if key >= 0 then
+    if mods == 0 then return utf8.char(key) end
+    return ("\27[%d;%du"):format(key, mods + 1)
+  end
+
+  for final, k in pairs(BY_FINAL) do
+    if k == key then return ("\27[1;%d%c"):format(mods + 1, final) end
+  end
+
+  for number, k in pairs(BY_NUMBER) do
+    if k == key then return ("\27[%d;%d~"):format(number, mods + 1) end
+  end
+
+  return ""
+end
+
 -- A word as this spells a key, lower case, for matching; the word itself
 -- when it is not a key's.
 function keys.spelling(word)

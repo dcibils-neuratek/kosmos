@@ -146,10 +146,22 @@ wmproto.banded = {}
 --
 wmproto.served = {}
 
+--
+-- **Events a script makes** (`window:click_at`), handed over with the next
+-- the window polls for.
+--
+local injected = {}
+
+function wmproto.inject(handle, ev)
+  injected[handle] = injected[handle] or {}
+  table.insert(injected[handle], ev)
+end
+
 local remember
 
 function wmproto.poll(handle, wait_ticks)
   if handle then remember(handle) end
+  if injected[handle] then wait_ticks = 0 end
 
   local reply = fs.send(wmproto.WM, {
     type = "poll",
@@ -160,6 +172,12 @@ function wmproto.poll(handle, wait_ticks)
   local win = wmproto.banded[handle]
 
   if win and reply and reply.events then win:band_events(reply.events) end
+
+  if injected[handle] and reply then
+    reply.events = reply.events or {}
+    for _, ev in ipairs(injected[handle]) do table.insert(reply.events, ev) end
+    injected[handle] = nil
+  end
 
   local asked = wmproto.served[handle]
 

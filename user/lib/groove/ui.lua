@@ -108,6 +108,7 @@ function R:text(x, y, s, c, _, face)
   if not h then h = gfx.height(face); heights[face] = h end
   rec(6, x - 2, y - 2, x + gfx.measure(s, face) + 2, y + h + 2, x, y, c, nil, nil,
       nil, nil, nil, nil, nil, s, face)
+  ui.hear(REAL, "words", s, x, y, gfx.measure(s, face), h)
 end
 
 function R:triangle(ax, ay, bx, by, cx, cy, c)

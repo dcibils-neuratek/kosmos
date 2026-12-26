@@ -64,6 +64,7 @@ function pixelkit.new(ui)
 
     local p = picture(name, size)
 
+    if ui.hear then ui.hear(s, "icon", name, x, y, size, size) end
     if p then s:tint(p, 0, 0, size, size, x, y, colour or theme.text_dim) end
   end
 

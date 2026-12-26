@@ -6,6 +6,9 @@
 --   automate open Calculator                 opened, or found open
 --   automate open "Text Editor" /Home/notes.md
 --   automate press Calculator 7              a button, a key, by its label
+--   automate press Bluetooth K380/Add        what a window drew in a row
+--   automate click Paint 200 150 [right]     a place in a window
+--   automate key "Text Editor" ctrl+n        a key
 --   automate menu "Text Editor" more "Find and Replace"
 --   automate read Calculator Result          what a control shows
 --   automate type Mail To ana@example.com    a field's text
@@ -37,6 +40,7 @@ local USAGE = {
   "  read <app> <label>         type <app> <label> <text>",
   "  set <app> <label> <value>  choose <app> <label> [item]",
   "  mail <to> <subject> <text> check <url> [words]",
+  "  click <app> <x> <y> [right]  key <app> <key>  close <app>",
   "  copy <from> <to>           move <from> <to>",
   "  notify <title> [line]      wait <seconds>",
   "  run <program> [words]",
@@ -92,6 +96,15 @@ elseif verb == "controls" and a1 then
 elseif verb == "press" and a2 then
   local a = app(a1)
   if a then done(a:press(a2)) end
+elseif verb == "click" and a3 then
+  local a = app(a1)
+  if a then done(a:click(a2, a3, words[4])) end
+elseif verb == "close" and a1 then
+  local a = app(a1)
+  if a then done(a:close()) end
+elseif verb == "key" and a2 then
+  local a = app(a1)
+  if a then done(a:key(a2)) end
 elseif verb == "menu" and a3 then
   local a = app(a1)
   if a then done(a:menu(a2, a3)) end

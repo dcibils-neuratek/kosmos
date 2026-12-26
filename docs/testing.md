@@ -53286,3 +53286,28 @@ servers in the emulated machine, 19 s and 15 s each. Language lists were
 checked to be at their addresses and one was added, not fetched. An hour of
 JetSki running, and so a list fetched because its time had come, was not
 waited for.
+
+## 18.1342 Every application driven by a script (26 December 2026)
+
+`x86-scriptable-1` and `-2` open 33 applications between them with `automate open`, ask each for its
+controls and close it with `automate close`. None of them does anything for
+it, and each but Plasma and Falling Blocks, which have no words in them, has to
+publish something to press. Then by name only: `Keyboard K380/Add` in
+Bluetooth, drawn by the application in a row, begins the pairing over `btsim`;
+Maps, which draws its own pixels in a loop of its own, zooms by its plus icon
+and by a key; Calculator adds 4 and 3 by keys; and a click outside a window is
+refused. With the kit's list of drawn things left out, seven applications
+publish nothing and the K380's Add is not found. `test_keys.lua` holds the
+keys a script names, and that the bytes each is sent as read back as it.
+
+**What it found.** A street's name on the map is drawn five times, outlined,
+and was published five times; once is kept. Write skips a repaint it did not
+ask for, and Groove hands over a frame only when something changed, so neither
+drew for a script: a line in each. Twenty-five windows open at once
+fill a machine of 1 GB and applications die of it, which is why the suite
+closes each.
+
+**Not held.** Solar System is left out: it never sleeps, above every ordinary
+program, and on the one processor the suite boots nothing else is answered
+while it runs. Doom, Quake, Linux and the other installed images were not
+opened.

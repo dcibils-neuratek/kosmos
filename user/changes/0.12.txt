@@ -1,3 +1,7 @@
+0.12.442  26 December 2026
+Automations: every application can be driven by a script
+    Anything a window shows can be pressed by its words, as in automate press Bluetooth "Keyboard K380/Add". click, key and close work in every window.
+
 0.12.441  26 December 2026
 JetSki: choose what is blocked
     Settings turns blocking off everywhere or one list at a time, adds a list by language or by its address, and takes filters of your own. A line that does nothing is underlined and says why.

@@ -284,6 +284,25 @@ do
         and keys.unfinished({ 27, 97 }) == 0, "Escapes, or nothing, are counted wrong")
 end
 
+-- **Keys a script names** (`automate key`): each a number, and the bytes
+-- that number is sent as read back as it.
+for word, code in pairs({ a = 97, ["ctrl+a"] = 1, enter = 13, escape = 27, ["é"] = 233,
+                          up = keys.UP, f5 = keys.F[5], pagedown = keys.PAGEDOWN,
+                          ["shift+down"] = keys.with(keys.DOWN, keys.SHIFT),
+                          ["ctrl+shift+s"] = keys.with(115, keys.CTRL | keys.SHIFT),
+                          ["ctrl+/"] = keys.with(47, keys.CTRL), ["+"] = 43 }) do
+  check(keys.named(word) == code, word .. " was not named " .. code)
+
+  local decode, got = keys.decoder(), {}
+
+  for _, b in ipairs({ keys.bytes(code):byte(1, -1) }) do
+    for _, c in ipairs({ decode(b) }) do got[#got + 1] = c end
+  end
+  got[#got + 1] = decode(nil)
+  check(#got == 1 and got[1] == code, word .. "'s bytes did not read back as it")
+end
+check(keys.named("nothing") == nil and keys.named("ctrl+") == nil, "a word that is no key was one")
+
 if failed > 0 then
   print(("FAIL: %d of %d checks on the keys"):format(failed, passed + failed))
   os.exit(1)

@@ -174,6 +174,20 @@ local function new_gc()
                         cx = 0, cy = 0, cw = 1 << 30, ch = 1 << 30 }, gc)
 end
 
+-- What was drawn and where, in the window: `kind` "words" or "icon", kept
+-- only while a script asks (`window:controls`). Cut to what is in sight.
+function gc:note(kind, label, x, y, w, h)
+  if not self.noted then return end
+
+  local x0, y0 = math.max(x, self.cx), math.max(y, self.cy)
+  local x1, y1 = math.min(x + w, self.cx + self.cw), math.min(y + h, self.cy + self.ch)
+
+  if x1 > x0 and y1 > y0 then
+    self.noted[#self.noted + 1] = { kind = kind, label = label,
+                                    x = x0, y = y0, w = x1 - x0, h = y1 - y0 }
+  end
+end
+
 -- Enters a child's coordinate system, returning what is needed to leave it.
 function gc:push(x, y, w, h)
   local saved = { self.ox, self.oy, self.cx, self.cy, self.cw, self.ch }
@@ -364,6 +378,8 @@ function gc:text(x, y, s, color, bg, role, px)
 
   if ay + GH <= self.cy or ay >= self.cy + self.ch then return end
 
+  if self.noted then self:note("words", s, ax, ay, gfx.measure(s, face), GH) end
+
   --
   -- **Clipped by measuring, which it did by counting cells.**
   --
@@ -479,6 +495,8 @@ function gc:icon(x, y, name, size, fade)
 
   local ax, ay = self.ox + x, self.oy + y
   local export = ICON_EXPORTS[size]
+
+  self:note("icon", name, ax, ay, size, size)
 
   -- A path is a picture of 64 by 64 on the disk - an Android application's
   -- - drawn at any size.
@@ -631,6 +649,8 @@ function gc:line_icon(x, y, name, color, size)
   size = size or 15
 
   local ax, ay = self.ox + x, self.oy + y
+
+  self:note("icon", name, ax, ay, size, size)
 
   if ax < self.cx or ay < self.cy or ax + size > self.cx + self.cw
      or ay + size > self.cy + self.ch then
@@ -11264,6 +11284,7 @@ function window:surface()
   local slot = self.region.draw_into
   local whole = self.region[slot]
 
+  if ui.hearing[self] and not self.band then self.hear_on = whole end
   if not self.band then return whole end
 
   -- The band, drawn into this buffer when it is not there yet or has
@@ -11280,6 +11301,7 @@ function window:surface()
     self.region.views[slot] = below
   end
 
+  if ui.hearing[self] then self.hear_on = below end
   return below
 end
 
@@ -11420,6 +11442,76 @@ function window:band_events(events)
 end
 
 --
+-- **What a window that draws its own pixels drew**, for a script that asks
+-- what it can press: its words and icons, kept as they are drawn, from the
+-- first question until a few seconds after the last. The rest of the time
+-- `surface:text` is the kit's own and nothing is kept.
+--
+ui.hearing = {}
+
+function ui.hear(s, kind, label, x, y, w, h)
+  for win in pairs(ui.hearing) do
+    if win.hear_on == s and #win.hear_now < 600
+       and x + w > 0 and y + h > 0 and x < win.w and y < win.h then
+      win.hear_now[#win.hear_now + 1] = { kind = kind, label = label, x = x, y = y, w = w, h = h }
+    end
+  end
+end
+
+function window:listen()
+  local cpu = fs.read("/Devices/cpu")
+
+  self.hear_until = sys.ticks() + 5 * (cpu and cpu.counter_hz or 62500000)
+  if ui.hearing[self] then return end
+
+  self.hear_now, self.heard = {}, nil
+  ui.hearing[self] = true
+
+  if not ui.surface_text then
+    local methods = getmetatable(self.region[1]).__index
+    local text = methods.text
+
+    ui.surface_text = text
+    methods.text = function(s, x, y, words, color, bg, face, ...)
+      if words and words ~= "" then
+        ui.hear(s, "words", words, x, y, gfx.measure(words, face), gfx.height(face))
+      end
+      return text(s, x, y, words, color, bg, face, ...)
+    end
+  end
+end
+
+function window:stop_listening()
+  ui.hearing[self] = nil
+  self.hear_on, self.hear_now, self.heard = nil, nil, nil
+
+  if ui.surface_text and not next(ui.hearing) then
+    getmetatable(self.region[1]).__index.text = ui.surface_text
+    ui.surface_text = nil
+  end
+end
+
+-- A frame is whole: what it drew replaces what was there before, or joins
+-- it when the frame was a part of the window.
+function window:heard_frame(whole)
+  if sys.ticks() > self.hear_until then return self:stop_listening() end
+
+  if whole or not self.heard then
+    self.heard = self.hear_now
+  else
+    local at = {}
+
+    for i, n in ipairs(self.heard) do at[n.x .. "," .. n.y] = i end
+
+    for _, n in ipairs(self.hear_now) do
+      self.heard[at[n.x .. "," .. n.y] or #self.heard + 1] = n
+    end
+  end
+
+  self.hear_now = {}
+end
+
+--
 -- This frame is finished; show it.
 --
 -- The damage rectangle is not optional in spirit - without one the
@@ -11429,6 +11521,9 @@ end
 --
 function window:commit(damage)
   if not self.region then return false end
+  if ui.hearing[self] then 
+    self:heard_frame(not damage or (damage.w >= self.w and damage.h >= self.h))
+  end
 
   damage = damage or { x = 0, y = 0, w = self.frame.w, h = self.frame.h }
 
@@ -11923,6 +12018,122 @@ function window:controls()
   end
 
   walk(self.root)
+
+  -- An open menu's rows, chosen as a click would.
+  for _, m in ipairs(self.menus or {}) do
+    for i, it in ipairs(m.items or {}) do
+      if it.text and not it.separator and not it.heading and not it.value then
+        add({ kind = "menu", label = "open/" .. tostring(it.text), disabled = it.disabled,
+              press = function()
+                if it.submenu then self:open_submenu(m, i) return end
+                self:close_menus()
+                if it.on_choose then it.on_choose(it) end
+              end }, nil)
+      end
+    end
+  end
+
+  local drawn, again = self:drawn_things()
+
+  for _, e in ipairs(drawn) do add(e, nil) end
+  return out, again
+end
+
+--
+-- **What a window drew that can be clicked**, by its words or its icon's
+-- name, so that an application is driven by a script without writing
+-- anything for it. The window is drawn once into a list and each thing in
+-- sight kept when the view under it answers the pointer. Pressing one is a
+-- click on it. Words drawn twice are named with their row's first words:
+-- `words/K380/Add`.
+--
+local function answers_pointer(v)
+  -- A control is published above, but a list's and a sidebar's rows.
+  if v.control and v.control ~= "list" and v.control ~= "sidebar" then return false end
+  -- A page of cards takes the pointer only to select its words.
+  if v.cards then return false end
+  return v.on_click ~= nil or v.mouse ~= view.mouse
+end
+
+local function row_words(noted, n)
+  local best
+
+  for _, o in ipairs(noted) do
+    if o ~= n and o.view == n.view and o.kind == "words" and o.label ~= n.label
+       and o.x < n.x and o.y < n.y + n.h and n.y < o.y + o.h
+       and (not best or o.x < best.x or (o.x == best.x and o.y < best.y)) then
+      best = o
+    end
+  end
+
+  return best and best.label
+end
+
+function window:drawn_things()
+  if not self.frame then return {} end
+
+  local noted
+  local own = self.region and not self.draws_itself
+
+  if own then
+    -- Heard as it is drawn. A window in `run` draws now; one with a loop of
+    -- its own is asked to, and answers the next time.
+    self:listen()
+    if not self.heard and self.in_run then self:paint() end
+    if not self.heard then
+      wmproto.inject(self.handle, { type = "redraw" })
+      return {}, true
+    end
+    noted = self.heard
+  else
+    local g = new_gc()
+
+    g.cw, g.ch, g.noted = self.frame.w, self.frame.h, {}
+    if not pcall(self.frame.paint, self.frame, g) then return {} end
+    noted = g.noted
+  end
+
+  local kept, times = {}, {}
+
+  for _, n in ipairs(noted) do
+    local label = tostring(n.label):gsub("%c+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+
+    if n.kind == "icon" then label = label:match("([^/]+)$") or label end
+    if #label > 80 then label = label:sub(1, (utf8.offset(label, 0, 81) or 81) - 1) end
+
+    local x, y = n.x + n.w // 2, n.y + n.h // 2
+    local v, vx, vy = nil, nil, nil
+    local bar = false
+
+    if not own then
+      v, vx, vy = self.frame:hit(x, y)
+      bar = v.moves_window
+      if type(bar) == "function" then bar = v:moves_window(vx, vy) end
+    end
+
+    -- A word outlined is drawn several times, a pixel apart: once is enough.
+    local last = kept[#kept]
+    local again = last and last.label == label and last.kind == n.kind
+                  and math.abs(last.x - n.x) <= 3 and math.abs(last.y - n.y) <= 3
+
+    if label ~= "" and not bar and not again and (own or answers_pointer(v)) then
+      n.label, n.view, n.at_x, n.at_y = label, v, x, y
+      kept[#kept + 1] = n
+      times[n.kind .. label] = (times[n.kind .. label] or 0) + 1
+    end
+  end
+
+  local out = {}
+
+  for _, n in ipairs(kept) do
+    local row = times[n.kind .. n.label] > 1 and row_words(kept, n)
+
+    out[#out + 1] = { kind = n.kind, label = row and (row .. "/" .. n.label) or n.label,
+                      disabled = n.view and n.view.disabled,
+                      read = function() return n.label end,
+                      press = function() self:click_at(n.at_x, n.at_y) end }
+  end
+
   return out
 end
 
@@ -11969,9 +12180,51 @@ function ui.menu_controls(title, items)
   return out
 end
 
+-- A place clicked and keys pressed, for a window that is a canvas - Paint's,
+-- a map, a game - where nothing has a name; and any window closed.
+local POINTED = { click = true, keys = true, close = true }
+
+local function pointed(self, req)
+  if req.type == "click" then
+    local x, y = math.tointeger(req.x), math.tointeger(req.y)
+
+    if not (x and y and x >= 0 and y >= 0 and x < self.w and y < self.h) then
+      return { ok = false, error = "outside the window" }
+    end
+
+    self:click_at(x, y, req.button == "right" and "right" or nil)
+    return { ok = true }, true
+  elseif req.type == "keys" then
+    local codes, why = keys.named(req.key)
+
+    if not codes then return { ok = false, error = why } end
+
+    if not self.in_run then
+      for _, c in ipairs({ keys.bytes(codes):byte(1, -1) }) do
+        wmproto.inject(self.handle, { type = "key", code = c })
+      end
+    elseif not (#self.menus > 0 and self:menu_key(codes)) then
+      self:key_in(codes)
+    end
+
+    return { ok = true }, true
+  end
+
+  -- `close`: as its close box does, once this has been answered.
+  if self.in_run then
+    self:soon(function() self:try_close() end)
+  else
+    wmproto.inject(self.handle, { type = "close" })
+  end
+
+  return { ok = true }, true
+end
+
 -- A request under `controls`: `rest` is what follows it, "" for the folder.
 function window:control_reply(req, rest)
-  local list = self:controls()
+  if rest == "" and POINTED[req.type] then return pointed(self, req) end
+
+  local list, again = self:controls()
 
   if rest == "" then
     local kinds, have = {}, {}
@@ -12013,7 +12266,8 @@ function window:control_reply(req, rest)
         size = size + #entry + 8
       end
 
-      return { ok = true, entries = out }
+      -- `again`: a window with a loop of its own is drawing; ask once more.
+      return { ok = true, entries = out, again = again }
     end
 
     return { ok = false, error = "controls is a folder: its kinds" }
@@ -13243,6 +13497,8 @@ function window:menus_gone(handles)
 end
 
 function window:direct_event(ev)
+  if ev.type == "redraw" then return true end
+
   if ev.type == "menus_gone" then
     self:menus_gone(ev.menus)
     return true
@@ -14571,6 +14827,19 @@ local function dispatch_mouse(self, ev)
   end
 
   return handled and true or false
+end
+
+-- A click on a place in the window, as the pointer makes one: into the queue
+-- of a window with a loop of its own, and straight to the view otherwise.
+function window:click_at(x, y, button)
+  local function send(action)
+    local ev = { type = "mouse", action = action, x = x, y = y, button = button, mods = 0 }
+
+    if self.in_run then dispatch_mouse(self, ev) else wmproto.inject(self.handle, ev) end
+  end
+
+  send("press")
+  send("release")
 end
 
 --

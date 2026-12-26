@@ -424,6 +424,10 @@ local function frame(touched)
   local damage = U.flush()
   local drawn = sys.ticks()
 
+  -- Every frame is recorded whole, whatever part of it is handed over: a
+  -- script asking for the window's words is given all of them.
+  if ui.hearing[win] then win:heard_frame(true) end
+
   if damage and not win:commit(damage) then return false end
 
   local handed = sys.ticks()
