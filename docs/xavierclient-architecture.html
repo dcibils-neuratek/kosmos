@@ -1,0 +1,23 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Xavier's architecture</title>
+<!-- Rendered to xavierclient-architecture.png at 1200 by 660, twice the size. -->
+<style>
+*{box-sizing:border-box}body{margin:0;width:1200px;background:#f7f8fa;color:#1b2330;font:15px/1.4 "IBM Plex Sans",system-ui,sans-serif;padding:28px 32px}
+h1{font-size:23px;margin:0 0 3px}.s{color:#5b6677;margin:0 0 16px}
+.r{display:grid;grid-template-columns:128px 1fr;gap:14px;align-items:stretch;margin-bottom:9px}.r>b{color:#5b6677;font-weight:600;align-self:center}
+.g{display:grid;gap:10px;grid-auto-flow:column;grid-auto-columns:1fr}
+.b{background:#fff;border:1px solid #cfd6e1;border-radius:8px;padding:10px 13px}.b strong{display:block}.b span{color:#5b6677;font-size:13.5px}
+.n{border:2px solid #2a55c9;background:#eef3ff}
+.f{margin:0 0 9px 142px;color:#5b6677;font-size:13.5px}
+.k{display:flex;gap:18px;margin-top:14px;color:#5b6677;font-size:13.5px}.k i{display:inline-block;width:20px;height:13px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+</style></head><body>
+<h1>Xavier, a client for models anywhere</h1><p class="s">What the application is put together from. docs/xavierclient.md has the reasons.</p>
+<div class="r"><b>Application</b><div class="g"><div class="b n"><strong>Xavier's window</strong><span>Conversations, projects, the model list, cost, the yes before a change</span></div><div class="b"><strong>Super X</strong><span>The box over whatever is in front</span></div><div class="b" style="border-style:dashed"><strong>Later: Write, Mail, the IDE</strong><span>The same door</span></div></div></div>
+<p class="f">&#8595; ask a question with its files &nbsp;&nbsp; &#8593; text, thinking, tool, cost, done, failed</p>
+<div class="r"><b>One door</b><div class="g"><div class="b n"><strong>/Kosmos/Libraries/models/</strong><span>One file a service. Lists models, writes a question, reads each event. Runs in a worker, so the window never waits</span></div></div></div>
+<div class="r"><b>Services</b><div class="g"><div class="b"><strong>This computer</strong><span>llm.lua</span></div><div class="b n"><strong>Anthropic</strong><span>Messages</span></div><div class="b n"><strong>OpenAI</strong><span>Responses</span></div><div class="b n"><strong>OpenRouter</strong><span>Chat completions</span></div><div class="b n"><strong>Another address</strong><span>Chat completions</span></div></div></div>
+<div class="r"><b>Libraries</b><div class="g"><div class="b n"><strong>sse.lua</strong><span>Events in a stream</span></div><div class="b n"><strong>http.lua, on_part</strong><span>A body as it arrives</span></div><div class="b"><strong>json, oauth</strong><span>Exist</span></div><div class="b"><strong>conversations</strong><span>/Home/Xavier</span></div><div class="b"><strong>automate</strong><span>Controls by name</span></div><div class="b"><strong>docview</strong><span>Markdown laid out</span></div></div></div>
+<div class="r"><b>Kits, C</b><div class="g"><div class="b"><strong>TLS and Crypto</strong><span>Encryption</span></div><div class="b"><strong>Network</strong><span>Rings shared with the stack</span></div><div class="b"><strong>Compression</strong><span>gzip</span></div><div class="b"><strong>PDF, pictures</strong><span>What is attached</span></div></div></div>
+<div class="r"><b>Servers, C</b><div class="g"><div class="b"><strong>LLM server</strong><span>The model in memory; the answer in a shared region</span></div><div class="b n"><strong>Keyring, a door for models</strong><span>Keys, for programs granted it</span></div><div class="b"><strong>Network stack, firewall</strong><span>What may connect</span></div><div class="b"><strong>Disk server</strong><span>Conversations and models</span></div></div></div>
+<div class="k"><span><i style="border:2px solid #2a55c9;background:#eef3ff"></i>New or rewritten</span><span><i style="border:1px solid #cfd6e1;background:#fff"></i>Exists today</span><span>A key travels only from the keyring to the head of a request.</span></div>
+</body></html>
