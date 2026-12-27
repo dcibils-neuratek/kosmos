@@ -35,14 +35,19 @@ local llm = use("/Kosmos/Libraries/llm.lua")
 local conversations = use("/Kosmos/Libraries/conversations.lua")
 local clock = use("/Kosmos/Libraries/clock.lua")
 local files = use("/Kosmos/Libraries/files.lua")
+local services = use("/Kosmos/Libraries/modelservices.lua")
+local picker = use("/Kosmos/Libraries/modelpicker.lua")
+local answertext = use("/Kosmos/Libraries/answertext.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local theme = ui.theme
 local L = ui.layout
 
 local W, H = 1080, 680
 local SIDE = 260
-local FOOT = 30
-local BOX = 52
-local ROWH = 50
+local FOOT = 34                         -- the Models page's foot
+local BOX = 104                         -- the box a question is typed in, and its margins
+local SPENT = 48                        -- the month's total, under the list
+local ROWH = 32
 -- The most an answer may be: 512, or `--tokens N` - which the display
 -- suite gives, so the tiny model's 256 tokens hold a follow-up.
 local ANSWER_TOKENS = tonumber(tostring(args or ""):match("%-%-tokens%s+(%d+)")) or 512
@@ -95,20 +100,37 @@ local function wanted()
   return chosen or llm.choose()
 end
 
--- A model's file name as a person reads it: "phi-2.Q4_0.gguf" is "phi-2 Q4_0".
+local named = {}                        -- a service's model -> its name, from the kept list
+
+local function read_names()
+  for _, m in ipairs(services.models()) do named[m.ref] = m.name end
+end
+
+read_names()
+
+local function away(name) return services.split(name) ~= "here" end
+
+-- A model as a person reads it: "phi-2.Q4_0.gguf" is "phi-2 Q4_0", and a
+-- service's has the name the service gives it.
 local function short(name)
+  local id, there = services.split(name)
+
+  if id ~= "here" then return named[name] or there end
+
   local n = (name or ""):gsub("%.gguf$", "")
   n = n:gsub("%.([^.]*)$", " %1")
   return n
 end
 local live = nil                        -- { turn, answer, began } while one is written
-local said = ""                         -- the foot's word when there is one
+local said = ""                         -- what went wrong, said in the box
 local looked = 0                        -- when STATS was last asked
 local scroll, follow_end = 0, true      -- the conversation's place
 local top = 1                           -- the first row of the list drawn
 local sheet = nil                       -- Settings, while it is open
 local compare = nil                     -- { runs, at, answer, rows, before } while it runs
 local compared = {}                     -- the rows Compare last filled
+local asking = nil                      -- a yes-or-no sheet, while it is open
+local ask_away                          -- a question to a service (below)
 
 local function now_epoch()
   return (clock.now() or {}).epoch or 0
@@ -119,28 +141,42 @@ end
 --------------------------------------------------------------------------
 
 local side_ground = ui.view{ x = 0, y = 0, w = SIDE, h = H, follow = { "left", "top", "bottom" } }
-local new_button = ui.button{ text = "New conversation", x = 16, y = L.head + 12 }
-local list = ui.view{ x = 0, y = L.head + 56, w = SIDE - 1, h = H - L.head - 56,
+local new_button = ui.iconbutton{ icon = "plus", name = "New conversation", x = SIDE - 40,
+                                  y = (L.head - 26) // 2 }
+local finding = ui.field{ x = 10, y = L.head + 2, w = SIDE - 21, h = 30, icon = "search", text = "",
+                         name = "Search conversations", hint = "Search conversations", leaves_escape = true }
+local list = ui.view{ x = 0, y = L.head + 38, w = SIDE - 1, h = H - L.head - 38 - SPENT,
                       follow = { "left", "top", "bottom" } }
 list.focusable = true
 
-local chip = ui.view{ w = 220, h = 24 }
+local spent = ui.view{ x = 0, y = H - SPENT, w = SIDE - 1, h = SPENT, follow = { "left", "bottom" },
+                       control = "button", name = "This month" }
 local menu_items                        -- the three dots' rows (below)
 local more = ui.dots(function() return menu_items() end)
 local header = ui.header{ x = SIDE, y = 0, w = W - SIDE, title = "New conversation",
-                          title_bar = true, right = { chip, more } }
+                          title_bar = true, right = { more } }
 
-local chat = ui.view{ x = SIDE, y = L.head, w = W - SIDE, h = H - L.head - BOX - FOOT,
+local chat = ui.view{ x = SIDE, y = L.head, w = W - SIDE, h = H - L.head - BOX,
                       follow = { "left", "right", "top", "bottom" } }
 
-local stop = ui.button{ text = "Stop", hidden = true, follow = { "right", "bottom" } }
-local field = ui.field{ x = SIDE + 16, y = H - FOOT - BOX + 10,
-                        w = W - SIDE - 32 - stop.w - 8, text = "",
-                        hint = "Ask Xavier\u{2026}", follow = { "left", "right", "bottom" } }
-stop.x, stop.y = W - 16 - stop.w, field.y + (field.h - stop.h) // 2
+-- **The box**: the question, and under it the model it goes to, whether that
+-- is off this computer, and Ask or Stop.
+local box = ui.view{ x = SIDE + 24, y = H - BOX + 4, w = W - SIDE - 48, h = BOX - 20,
+                     follow = { "left", "right", "bottom" } }
+local box_ground = ui.view{ x = SIDE, y = H - BOX, w = W - SIDE, h = BOX, follow = { "left", "right", "bottom" } }
+function box_ground:draw(g) g:fill(0, 0, self.w, self.h, theme.sunken) end
 
-local foot = ui.view{ x = SIDE, y = H - FOOT, w = W - SIDE, h = FOOT,
-                      follow = { "left", "right", "bottom" } }
+local field = ui.field{ x = 8, y = 8, w = box.w - 16, h = 30, text = "", name = "Question", bare = true,
+                        hint = "Ask anything", follow = { "left", "right", "top" } }
+local pick = ui.view{ x = 8, y = 46, w = 240, h = 30, control = "button", name = "Model" }
+local ask_button = ui.button{ text = "Ask", go = true, follow = { "right", "top" } }
+local stop = ui.button{ text = "Stop", hidden = true, follow = { "right", "top" } }
+ask_button.x, ask_button.y = box.w - 8 - ask_button.w, 46
+stop.x, stop.y = box.w - 8 - stop.w, 46
+
+for _, v in ipairs{ field, pick, ask_button, stop } do box:add(v) end
+
+local spent_words = { spent = 0, limit = services.LIMIT, limited = true }
 
 --------------------------------------------------------------------------
 -- The conversation, laid out: each message into lines once for a width,
@@ -196,10 +232,17 @@ local function lines_height(lines)
   return h
 end
 
+-- The column a conversation is read in, and where it starts.
+local function column(w)
+  local cw = math.min(600, w - 48)
+
+  return (w - cw) // 2, cw
+end
+
 -- A turn's two messages, laid out for the conversation's width.
 local function layout(t, w)
-  local you_room = math.floor((w - 48) * 0.62)
-  local xa_room = w - 48 - 56
+  local _, cw = column(w)
+  local you_room = math.floor(cw * 0.85)
 
   if not t.laid or t.laid.w ~= w or t.laid.you ~= #t.you or t.laid.xa ~= #t.xavier then
     local you = lay(t.you, you_room - 24)
@@ -209,29 +252,38 @@ local function layout(t, w)
       widest = math.max(widest, gfx.measure(l.s or "", l.kind == "code" and "mono" or "text"))
     end
 
-    t.laid = { w = w, you = #t.you, xa = #t.xavier, you_lines = you, you_w = widest + 24,
-               xa_lines = lay(t.xavier, xa_room) }
+    local answer = t.laid and t.laid.answer or answertext.new(ui)
+
+    answer:set(t.xavier, cw)
+    t.laid = { w = w, you = #t.you, xa = #t.xavier, you_lines = you, you_w = widest + 24, answer = answer }
   end
 
   return t.laid
 end
 
--- What is said under an answer: the model that wrote it, or how it is going.
+local function dollars(usd)
+  return (usd > 0 and usd < 0.01 and "$%.4f" or usd < 1 and "$%.3f" or "$%.2f"):format(usd)
+end
+
+-- Under an answer: how it is going, or what it cost and how long it took.
 local function note(t)
   if live and live.turn == t then
-    local made = live.answer:tokens() or 0
-
-    if made == 0 then return "Reading\u{2026}" end
-    return "Writing\u{2026}"
+    if live.wait then return "Thinking\u{2026}" end
+    return #t.xavier == 0 and "Reading\u{2026}" or "Writing\u{2026}"
   end
 
-  if (t.tokens or 0) == 0 then return t.stopped and "Stopped" or "" end
+  local words = {}
 
-  -- The model, and no rates (`docs/uireview.md`, rule 8).
-  local by = (t.model or "") ~= "" and short(t.model) or ""
+  if away(t.model) then
+    words[1] = t.usd and (t.about and "about " or "") .. dollars(t.usd) or "price not known"
+    if (t.write_us or 0) > 0 then words[2] = ("%d s"):format(math.max(1, t.write_us // 1000000)) end
+  elseif (t.tokens or 0) > 0 then
+    words[1] = "free"
+  end
 
-  if t.stopped then return by ~= "" and (by .. " \u{00b7} stopped") or "Stopped" end
-  return by
+  if t.stopped then words[#words + 1] = "stopped" end
+  if t.short then words[#words + 1] = "stopped at its longest" end
+  return table.concat(words, " \u{00b7} ")
 end
 
 local GAP = 18
@@ -240,7 +292,7 @@ local function turn_height(t, w)
   local laid = layout(t, w)
 
   return lines_height(laid.you_lines) + 20 + GAP
-         + math.max(28, lines_height(laid.xa_lines) + UI_LH + 8) + GAP
+         + UI_LH + 8 + laid.answer.h + 8 + UI_LH + GAP
 end
 
 local function conversation_height(w)
@@ -261,6 +313,8 @@ end
 local sel = ui.selection()
 
 chat.focusable = true
+
+local copies = {}                       -- what copies a code block or an answer, as last drawn
 
 local function draw_lines(g, x, y, lines, ink, code_ground, room, hidden)
   for i, l in ipairs(lines) do
@@ -284,15 +338,19 @@ local function draw_lines(g, x, y, lines, ink, code_ground, room, hidden)
 end
 
 function chat:draw(g)
-  g:fill(0, 0, self.w, self.h, theme.window)
+  g:fill(0, 0, self.w, self.h, theme.sunken)
 
   get_model.hidden = not (#open.turns == 0 and model.state == "none")
 
   if #open.turns == 0 then
-    local words = (model.state == "ready" and "Ask anything.")
-                  or (model.state == "none" and "No model yet.") or ""
+    if model.state == "none" then
+      g:text(60, 60, "No model yet.", theme.text_dim, nil, "text")
+    else
+      local words, face = "What would you like to know?", ui.type("page")
 
-    g:text(60, 60, words, theme.text_dim, nil, "text")
+      g:text((self.w - gfx.measure(words, face)) // 2, self.h * 2 // 5, words, theme.text, nil, face)
+    end
+
     loading_line(g, self)
     return
   end
@@ -303,9 +361,10 @@ function chat:draw(g)
   scroll = math.max(0, math.min(scroll, math.max(0, total - self.h)))
 
   local y = 20 - scroll
-  local code_ground = theme.mix(theme.window, theme.text, 60)
+  local code_ground = theme.mix(theme.sunken, theme.text, 60)
 
   sel:begin()
+  copies = {}
 
   for _, t in ipairs(open.turns) do
     local h = turn_height(t, self.w)
@@ -316,36 +375,48 @@ function chat:draw(g)
       local laid = layout(t, self.w)
 
       draw_lines(g, 0, y, laid.you_lines, 0, 0, 0, true)
-      draw_lines(g, 64, y, laid.xa_lines, 0, 0, 0, true)
+      laid.answer:draw(g, sel, 0, y, true)
     end
 
     if seen then
       local laid = layout(t, self.w)
-      local bw = math.min(laid.you_w, math.floor((self.w - 48) * 0.62))
+      local x, cw = column(self.w)
+      local bw = math.min(laid.you_w, math.floor(cw * 0.85))
       local bh = lines_height(laid.you_lines) + 20
 
-      -- Yours on the right, in the accent.
-      g:fill_round(self.w - 24 - bw, y, bw, bh, theme.accent, theme.radius.card)
-      draw_lines(g, self.w - 24 - bw + 12, y + 10, laid.you_lines, theme.text_on,
-                 theme.lift(theme.accent, -20), bw - 24)
+      -- Yours on the right, on a wash of the accent.
+      g:fill_round(x + cw - bw, y, bw, bh, theme.mix(theme.sunken, theme.accent, 120), theme.radius.card)
+      draw_lines(g, x + cw - bw + 12, y + 10, laid.you_lines, theme.text, code_ground, bw - 24)
 
-      -- Xavier's on the left, beside its mark, and what it cost under it.
+      -- The answer under the name of the model it came from.
       local ay = y + bh + GAP
+      local by = (t.model or "") ~= "" and t.model or model.name
 
-      g:fill_round(24, ay, 26, 26, theme.mix(theme.accent, theme.window, 400), 26 // 2)
-      g:text(24 + (26 - gfx.measure("X", "ui")) // 2, ay + (26 - UI_LH) // 2, "X",
-             theme.text, nil, "ui")
+      g:fill_round(x, ay + (UI_LH - 9) // 2, 9, 9, picker.colour(by), 4)
+      g:text(x + 16, ay, ui.fitted(short(by), cw - 16, "label"), theme.text, nil, "label")
 
-      local after = draw_lines(g, 64, ay + 3, laid.xa_lines, theme.text, code_ground,
-                               self.w - 64 - 56)
+      local top_y = ay + UI_LH + 8
+      local edge, end_y = laid.answer:draw(g, sel, x, top_y)
+      local after = top_y + laid.answer.h
 
       if live and live.turn == t then
-        g:fill(64 + (laid.xa_lines[#laid.xa_lines] and
-               gfx.measure(laid.xa_lines[#laid.xa_lines].s or "", "text") + 2 or 0),
-               math.max(ay + 3, after - TEXT_LH), 2, TEXT_LH, theme.accent)
+        g:fill(edge + 2, end_y, 2, TEXT_LH, theme.accent)
       end
 
-      g:text(64, after + 4, note(t), theme.text_dim, nil, "ui")
+      for _, b in ipairs(laid.answer.blocks) do
+        copies[#copies + 1] = { x = b.x + b.w - 60, y = b.y, w = 60, h = b.h, text = b.text, name = "Copy Code" }
+      end
+
+      local under = note(t)
+
+      g:text(x, after + 8, under, theme.text_dim, nil, "ui")
+
+      if t.xavier ~= "" and not (live and live.turn == t) then
+        local cx = x + (under ~= "" and gfx.measure(under, "ui") + 14 or 0)
+
+        g:line_icon(cx, after + 8 + (UI_LH - 15) // 2, "copy", theme.text_dim)
+        copies[#copies + 1] = { x = cx - 5, y = after + 2, w = 25, h = 25, text = t.xavier, name = "Copy Answer" }
+      end
     end
 
     y = y + h
@@ -354,7 +425,30 @@ function chat:draw(g)
   loading_line(g, self)
 end
 
-function chat:mouse(action, x, y) return sel:pointer(action, x, y) end
+local function copy(c)
+  if wmproto.copy(c.text) then win:notice("Copied") end
+end
+
+function chat:mouse(action, x, y)
+  for _, c in ipairs(action == "press" and copies or {}) do
+    if x >= c.x and x < c.x + c.w and y >= c.y and y < c.y + c.h then
+      copy(c)
+      return true
+    end
+  end
+
+  return sel:pointer(action, x, y)
+end
+
+win:publish_controls(function()
+  local out = {}
+
+  for i, c in ipairs(copies) do
+    out[i] = { kind = "button", label = c.name, press = function() copy(c) end }
+  end
+
+  return out
+end)
 function chat:edit(kind) return sel:edit(kind) end
 function chat:can_edit(kind) return sel:can_edit(kind) end
 
@@ -379,9 +473,17 @@ local function regroup()
   local today = (now + offset * 60) // 86400
   local shown = {}
 
+  local words, rest = finding.text:lower(), {}
+
+  local function put(c)
+    if words ~= "" and not conversations.holds(c, words) then return end
+    if c.pinned then shown[#shown + 1] = c else rest[#rest + 1] = c end
+  end
+
   -- The open one first while it has no file yet, so asking is seen at once.
-  if not open.path and #open.turns > 0 then shown[#shown + 1] = open end
-  for _, c in ipairs(all) do shown[#shown + 1] = c end
+  if not open.path and #open.turns > 0 then put(open) end
+  for _, c in ipairs(all) do put(c) end
+  table.move(rest, 1, #rest, #shown + 1, shown)
 
   rows = {}
 
@@ -389,7 +491,7 @@ local function regroup()
 
   for _, c in ipairs(shown) do
     local day = ((c.updated ~= 0 and c.updated or now) + offset * 60) // 86400
-    local g = day == today and "Today" or today - day < 7 and "This week" or "Older"
+    local g = c.pinned and "Pinned" or day == today and "Today" or today - day < 7 and "This week" or "Older"
 
     if g ~= group then
       rows[#rows + 1] = { group = g }
@@ -400,16 +502,17 @@ local function regroup()
   end
 end
 
--- How a conversation is described: in the list down the side, its turns
--- and its model; in the header, its turns and the memory it holds.
-local function describe(c, side)
-  local n = #c.turns
+-- What the header says of a conversation: its turns, and what it cost or the
+-- memory it holds.
+local function describe(c)
+  local n, usd = #c.turns, nil
   local words = ("%d %s"):format(n, n == 1 and "turn" or "turns")
 
-  if side then
-    if (c.model or "") ~= "" then words = words .. " \u{00b7} " .. short(c.model) end
-    return words
+  for _, t in ipairs(c.turns) do
+    if t.usd and away(t.model) then usd = (usd or 0) + t.usd end
   end
+
+  if usd then words = words .. " \u{00b7} " .. dollars(usd) end
 
   if (c.room or 0) > 0 and (c.held or 0) > 0 then
     words = words .. (" \u{00b7} %d of %d tokens"):format(c.held, c.room)
@@ -437,25 +540,21 @@ function list:draw(g)
     if y > self.h then break end
 
     if r.group then
-      g:text(16, y + 10, r.group, theme.text_dim, nil, "ui")
+      g:text(16, y + 9, r.group, theme.text_dim, nil, "ui")
       y = y + 30
     else
       local on = r.c == open
       local ink = on and theme.text_on or theme.text
-      local dim = on and theme.text_on or theme.text_dim
 
-      if on then g:fill_round(8, y + 2, self.w - 16, ROWH - 4, theme.accent, 6) end
-
-      g:text(18, y + 7, ui.fitted(conversations.title_of(r.c), self.w - 36, "text"), ink, nil,
+      if on then g:fill_round(8, y, self.w - 16, ROWH, theme.accent, theme.radius.control) end
+      g:text(16, y + (ROWH - TEXT_LH) // 2, ui.fitted(conversations.title_of(r.c), self.w - 32, "text"), ink, nil,
              "text")
-      g:text(18, y + 7 + TEXT_LH, ui.fitted(describe(r.c, true), self.w - 36, "ui"), dim, nil,
-             "ui")
       y = y + ROWH
     end
   end
 
   if #rows == 0 then
-    g:text(16, 10, "No conversations yet.", theme.text_dim, nil, "ui")
+    g:text(16, 10, finding.text ~= "" and "Nothing found." or "No conversations yet.", theme.text_dim, nil, "ui")
   end
 end
 
@@ -475,7 +574,7 @@ local function row_at(y)
 end
 
 --------------------------------------------------------------------------
--- The header's chip and the foot.
+-- The box's model, and the month's total.
 --------------------------------------------------------------------------
 
 -- The vector loops' names, as Settings says them.
@@ -485,7 +584,7 @@ local function loaded_pct()
   return model.size > 0 and math.floor(model.loaded * 100 / model.size) or 0
 end
 
--- The chip names the model; with none, it is where one is chosen. Whether
+-- The button names the model; with none, it is where one is chosen. Whether
 -- there is one is said once, in the conversation (`docs/uireview.md`).
 local function model_words()
   if model.state == "ready" then return short(model.name) end
@@ -523,42 +622,63 @@ function loading_line(g, view)
 
   local y = view.h - UI_LH - 10
 
-  g:fill(0, y - 4, view.w, UI_LH + 10, theme.window)
+  g:fill(0, y - 4, view.w, UI_LH + 10, theme.sunken)
   g:text(24, y, ui.fitted(loading_words(), view.w - 48, "ui"), theme.text_dim, nil, "ui")
 end
 
-local function field_hint()
-  return "Ask Xavier\u{2026}"
+-- The box's second row, from the model's button to the last one.
+local function pick_width()
+  return math.min(260, gfx.measure(model_words(), "label") + 52)
 end
 
-function chip:draw(g)
-  local words = model_words()
-  local w = math.min(self.w, gfx.measure(words, "ui") + 20)
+function box:draw(g)
+  g:fill_round(0, 0, self.w, self.h, theme.sunken, theme.radius.card)
+  g:frame_round(0, 0, self.w, self.h, field.focused and theme.ring or theme.line, theme.radius.card)
 
-  g:fill_round(self.w - w, 0, w, self.h, theme.mix(theme.window, theme.accent, 160), self.h // 2)
-  g:text(self.w - w + 10, (self.h - UI_LH) // 2, ui.fitted(words, w - 20, "ui"), theme.text,
-         nil, "ui")
+  local x = pick.x + pick_width() + 10
+  local id = services.split(wanted())
+  local words = said ~= "" and said
+                or id ~= "here" and "Goes to " .. (id == "other" and "the address you added" or services.name(id))
+                or "Stays on this computer"
+
+  if not wanted() and said == "" then words = "" end
+  g:text(x, pick.y + (pick.h - UI_LH) // 2, ui.fitted(words, ask_button.x - x - 10, "ui"),
+         said ~= "" and theme.bad or theme.text_dim, nil, "ui")
 end
 
-function foot:draw(g)
-  g:fill(0, 0, self.w, self.h, "panel")
-  g:fill(0, 0, self.w, 1, theme.line_soft)
+function pick:draw(g)
+  local w = pick_width()
+  local name = wanted()
 
-  -- What went wrong, when something did; the rates stay off the window
-  -- (`docs/uireview.md`, rule 8) and in the log.
-  local words = said
+  g:fill_round(0, 0, w, self.h, theme.sunken, theme.radius.control)
+  g:frame_round(0, 0, w, self.h, theme.line, theme.radius.control)
+  if name then g:fill_round(12, (self.h - 9) // 2, 9, 9, picker.colour(name), 4) end
+  g:text(28, (self.h - gfx.height("label")) // 2, ui.fitted(model_words(), w - 52, "label"), theme.text, nil, "label")
+  g:triangle(w - 18, self.h // 2 - 2, w - 10, self.h // 2 - 2, w - 14, self.h // 2 + 3, theme.text_dim)
+end
 
-  local memory = ""
+-- **The month's total**, a press on it opening Services.
+function spent:draw(g)
+  local s = spent_words
+  local words = s.limited and ("$%.2f of $%.2f this month"):format(s.spent, s.limit)
+                or ("$%.2f this month"):format(s.spent)
 
-  if (open.room or 0) > 0 and (open.held or 0) > 0 then
-    memory = ("%d of %d tokens of memory used"):format(open.held, open.room)
+  g:text(16, 8, words, theme.text_dim, nil, "ui")
+
+  if s.limited then
+    local room = self.w - 32
+
+    g:fill_round(16, 12 + UI_LH, room, 4, theme.line, 2)
+    if s.spent > 0 and s.limit > 0 then
+      g:fill_round(16, 12 + UI_LH, math.max(4, math.floor(room * math.min(1, s.spent / s.limit))), 4, theme.accent, 2)
+    end
   end
+end
 
-  local mw = memory ~= "" and gfx.measure(memory, "ui") or 0
-  local ty = (self.h - UI_LH) // 2
-
-  g:text(16, ty, ui.fitted(words, self.w - 48 - mw, "ui"), theme.text_dim, nil, "ui")
-  if memory ~= "" then g:text(self.w - 16 - mw, ty, memory, theme.text_dim, nil, "ui") end
+local function read_spent()
+  win:ask_with("/Kosmos/Libraries/modelservices.lua", "month", nil, function(s)
+    if s then spent_words, win.dirty = s, true end
+  end)
 end
 
 --------------------------------------------------------------------------
@@ -569,6 +689,7 @@ local function refresh()
   header.title = conversations.title_of(open)
   header.sub = #open.turns > 0 and describe(open) or nil
   stop.hidden = live == nil
+  ask_button.hidden = live ~= nil
   regroup()
   win.dirty = true
 end
@@ -588,10 +709,140 @@ local function hex(s)
   return (s:gsub(".", function(ch) return ("%02x"):format(ch:byte()) end))
 end
 
+-- An answer has ended: kept, and first in the list.
+local function keep_turn()
+  live = nil
+  open.updated = now_epoch()
+  save(open)
+  all = conversations.list()
+
+  -- The open conversation is the one in the list now, so it is drawn chosen.
+  for i, c in ipairs(all) do
+    if c.path == open.path then all[i] = open end
+  end
+
+  refresh()
+end
+
+-- A sheet that asks yes or no; `go` says what yes does.
+local function confirm(title, words, go, yes)
+  local s = ui.sheet{ title = title, w = 440 }
+
+  s:text(words)
+  s:foot{ { go, function() s:close() asking = nil yes() end, true },
+          { "Cancel", function() s:close() asking = nil win:focus_on(field) end } }
+  s.submit = function() s:close() asking = nil yes() end
+  asking = s
+  win:add(s)
+  win.dirty = true
+end
+
+--
+-- **A question to a service.** The answer comes from a worker, event by event
+-- (`askmodel.ask_in`). One that failed before its first word is taken back
+-- out, and its question put back in the box.
+--
+function ask_away(question, agreed)
+  local id, there = services.split(wanted())
+  local held_here, been_away = false, false
+
+  for _, t in ipairs(open.turns) do
+    if away(t.model) then been_away = true else held_here = true end
+  end
+
+  if held_here and not been_away and not agreed then
+    field.text, field.caret = question, #question + 1
+    print("xavier: asks before the conversation leaves")
+    return confirm("Send this conversation to " .. services.name(id) .. "?",
+                   "It has stayed on this computer until now. The whole conversation goes with each question.",
+                   "Send", function()
+                     field.text, field.caret = "", 1
+                     ask_away(question, true)
+                   end)
+  end
+
+  local turns = {}
+
+  for _, t in ipairs(open.turns) do
+    turns[#turns + 1] = { who = "you", text = t.you }
+    turns[#turns + 1] = { who = "model", text = t.xavier ~= "" and t.xavier or "(no answer)" }
+  end
+
+  turns[#turns + 1] = { who = "you", text = question }
+
+  local t = { you = question, xavier = "", tokens = 0, model = wanted() }
+  local now = { turn = t, began = sys.ticks(), wait = true }
+
+  local function failed(why, limit)
+    if t.xavier ~= "" then
+      said = "It stopped: " .. why
+      t.stopped = true
+      return keep_turn()
+    end
+
+    live = nil
+    table.remove(open.turns)
+    field.text, field.caret = question, #question + 1
+    refresh()
+    print("xavier: not answered, " .. why)
+
+    if not limit then
+      said = (why:gsub("^%l", string.upper))
+      return
+    end
+
+    confirm("Go past this month\u{2019}s limit?",
+            ("You asked Xavier to stop at $%.2f a month. Going on lifts the limit until the month ends.")
+              :format(spent_words.limit),
+            "Go On", function()
+              win:ask_with("/Kosmos/Libraries/modelservices.lua", "go_past", nil, function(ok, no)
+                if not ok then said = tostring(no) return end
+                field.text, field.caret = "", 1
+                ask_away(question, true)
+              end)
+            end)
+  end
+
+  local a, why = services.ask_in(win, { service = id, model = there, turns = turns,
+                                        before = conversations.preamble(true) }, function(e)
+    if live ~= now then return end
+
+    if e.kind == "text" then
+      now.wait, t.xavier = false, t.xavier .. e.text
+    elseif e.kind == "cost" then
+      t.tokens, t.usd, t.about = e.written or 0, e.usd, e.about
+    elseif e.kind == "done" then
+      t.write_us = (sys.ticks() - now.began) * 1000000 // hz
+      t.short = e.why == "length"
+      print(("xavier: %s answered, %d bytes, cost %s"):format(t.model, #t.xavier, tostring(t.usd)))
+      keep_turn()
+      read_spent()
+    elseif e.kind == "failed" then
+      failed(tostring(e.why), e.limit)
+    end
+  end)
+
+  if not a then
+    said = "Couldn't ask: " .. tostring(why)
+    win.dirty = true
+    return
+  end
+
+  if open.created == 0 then open.created = now_epoch() end
+
+  -- A conversation asked of a service holds no memory of a model here.
+  open.held, open.room = 0, 0
+  open.turns[#open.turns + 1] = t
+  now.away, live, said, follow_end = a, now, "", true
+  print(("xavier: asked %s, %d turns before it"):format(t.model, #open.turns - 1))
+  refresh()
+end
+
 -- Ask: the whole conversation, the oldest turns left out while it does not
 -- fit, and the answer then read as it comes.
 local function ask(question)
   if live or compare then return end
+  if away(wanted()) then return ask_away(question) end
 
   if model.state ~= "ready" then
     said = model.state == "loading" and "The model is still loading."
@@ -627,7 +878,7 @@ local function ask(question)
 
   if open.created == 0 then open.created = now_epoch() end
 
-  local t = { you = question, xavier = "", tokens = 0 }
+  local t = { you = question, xavier = "", tokens = 0, model = model.name }
 
   open.turns[#open.turns + 1] = t
   live = { turn = t, answer = a, began = sys.ticks() }
@@ -642,8 +893,6 @@ local function finished()
   local t = live.turn
   local s = llm.stats()
 
-  live = nil
-
   if s then
     t.tokens, t.read_us, t.write_us, t.first_us = s.answer_tokens, s.prompt_us, s.answer_us,
                                                   s.first_us
@@ -653,16 +902,7 @@ local function finished()
           :format(s.answer_tokens, s.kept_tokens, s.prompt_tokens, s.held_tokens, hex(t.xavier)))
   end
 
-  open.updated = now_epoch()
-  save(open)
-  all = conversations.list()
-
-  -- The open conversation is the one in the list now, so it is drawn chosen.
-  for i, c in ipairs(all) do
-    if c.path == open.path then all[i] = open end
-  end
-
-  refresh()
+  keep_turn()
 end
 
 -- What was opened: its turns, its model, and which models wrote its
@@ -689,9 +929,10 @@ local function open_conversation(c)
   say_opened(c)
 
   -- Its model, when it is not the one in: looked at on the next pass.
-  if model.state ~= "none" and wanted() ~= model.name then
+  if wanted() ~= model.name then
     model.state, looked = "looking", 0
   end
+  said = ""
   refresh()
   win:focus_on(field)
 end
@@ -709,9 +950,17 @@ stop.on_click = function()
   if not live then return end
 
   live.turn.stopped = true
-  live.answer:stop()
   print("xavier: stopped")
+
+  if not live.away then return live.answer:stop() end
+
+  -- What a stopped answer cost is not told; the service bills for what it wrote.
+  live.away:stop()
+  live.turn.write_us = (sys.ticks() - live.began) * 1000000 // hz
+  keep_turn()
 end
+
+ask_button.on_click = function() field:on_enter(field.text) end
 
 new_button.on_click = function()
   open_conversation(fresh())
@@ -734,28 +983,65 @@ function list:wheel(n)
   return true
 end
 
--- Delete, on the list: the open conversation to the Trash, where it can
--- be taken back from, so it is not asked about first.
+-- The open conversation to the Trash, where it can be taken back from, so it
+-- is not asked about first.
+local function delete_open()
+  if live or not open.path then return end
+
+  local path = open.path
+  local ok, why = conversations.trash(open)
+
+  if ok then
+    print("xavier: to the Trash, " .. path)
+    all = conversations.list()
+    open_conversation(all[1] or fresh())
+  else
+    said = "Couldn't move it to the Trash: " .. tostring(why)
+    win.dirty = true
+  end
+end
+
 function list:key(c)
   local k = ui.keyparts(c)
 
-  if (k == ui.DELETE or c == 127 or c == 8) and not live and open.path then
-    local path = open.path
-    local ok, why = conversations.trash(open)
+  if k ~= ui.DELETE and c ~= 127 and c ~= 8 then return false end
+  delete_open()
+  return true
+end
 
-    if ok then
-      print("xavier: to the Trash, " .. path)
-      all = conversations.list()
-      open_conversation(all[1] or fresh())
-    else
-      said = "Couldn't move it to the Trash: " .. tostring(why)
-      win.dirty = true
-    end
+finding.on_change = function()
+  top = 1
+  regroup()
+  win.dirty = true
+end
 
-    return true
+local function pin_open()
+  open.pinned = not open.pinned
+  save(open)
+  refresh()
+end
+
+local function rename_open()
+  local s = ui.sheet{ title = "Rename Conversation", w = 440 }
+  local name = s:line(ui.field{ w = 200, name = "Name", text = conversations.title_of(open) })
+
+  local function away_with_it()
+    s:close()
+    asking = nil
+    win:focus_on(field)
   end
 
-  return false
+  local function keep()
+    open.title = name.text:gsub("^%s+", ""):gsub("%s+$", "")
+    away_with_it()
+    save(open)
+    refresh()
+  end
+
+  s:foot{ { "Rename", keep, true }, { "Cancel", away_with_it } }
+  s.submit, asking = keep, s
+  win:add(s)
+  win:focus_on(name)
 end
 
 --------------------------------------------------------------------------
@@ -1012,16 +1298,12 @@ local function open_settings()
 end
 
 --------------------------------------------------------------------------
--- **The model chip is a menu**: every model in the models folder, its size,
--- and a mark on this conversation's. Choosing one makes it this
--- conversation's and the one a new conversation begins with, and loads it.
+-- **The model's button opens the list of models** (`modelpicker.lua`).
+-- Choosing one makes it this conversation's and the one a new conversation
+-- begins with, and loads it when it is on this computer.
 --------------------------------------------------------------------------
 
 local show_page                         -- the Models page, shown or not (below)
-
-local function chip_width()
-  return math.min(chip.w, gfx.measure(model_words(), "ui") + 20)
-end
 
 local function choose_model(name)
   if live or compare then return end
@@ -1041,46 +1323,43 @@ local function choose_model(name)
   refresh()
 end
 
-local function open_models()
-  if live or compare then return end
+local choosing = nil                    -- the list of models, while it is open
 
-  local this, items, names = wanted(), {}, {}
+local function open_models()
+  if live or compare or choosing then return end
+
+  local rows, names = {}, {}
 
   for _, n in ipairs(llm.models()) do
-    local a = fs.getattr(llm.MODELS .. "/" .. n)
-    local hint = files.size(a and a.size or 0)
-
-    if n == model.name and model.state == "ready" then hint = hint .. " \u{00b7} loaded" end
-
-    items[#items + 1] = { text = short(n), hint = hint, mark = n == this,
-                          on_choose = function() choose_model(n) end }
+    rows[#rows + 1] = { ref = n, name = short(n) }
     names[#names + 1] = n
   end
 
-  if #items == 0 then
-    items[1] = { text = "No models", disabled = true }
-  end
+  local w = math.min(640, W - SIDE - 48)
+  local h = math.min(364, box.y - L.head - 12)
 
-  -- The page, where more come from.
-  items[#items + 1] = { separator = true }
-  items[#items + 1] = { text = "Get Models\u{2026}", on_choose = function() show_page(true) end }
+  choosing = picker.open(win, { x = SIDE + (W - SIDE - w) // 2, y = box.y - 6 - h, w = w, h = h, on = wanted(),
+                                here = rows,
+                                choose = function(r)
+                                  if away(r.ref) then named[r.ref] = r.name end
+                                  choose_model(r.ref)
+                                end,
+                                closed = function() choosing = nil win:focus_on(field) end })
 
-  local m = win:open_menu(win.origin_x + header.x + chip.x + chip.w - chip_width(),
-                          win.origin_y + L.head, items)
+  local x, y, row = choosing:first_row()
 
-  if m then
-    print(("xavier: models menu at %d,%d, rows of %d: %s"):format(m.x - win.origin_x,
-          m.y - win.origin_y, m.row, table.concat(names, ", ")))
-  end
+  print(("xavier: models at %d,%d, rows of %d: %s"):format(x, y, row, table.concat(names, ", ")))
 end
 
 get_model.on_click = function() show_page(true) end
 
-function chip:mouse(action, x)
-  if action ~= "press" or x < self.w - chip_width() then return false end
-
-  open_models()
+function pick:mouse(action, x)
+  if action == "press" and x < pick_width() then pick:press() end
   return true
+end
+
+function pick:press()
+  if choosing then choosing:close() else open_models() end
 end
 
 local serving = nil                     -- the Services sheet, while it is open
@@ -1088,11 +1367,35 @@ local serving = nil                     -- the Services sheet, while it is open
 local function open_services()
   if sheet or (serving and serving.sheet) then return end
 
-  serving = use("/Kosmos/Libraries/modelsheet.lua").open(win, { get_model = function() show_page(true) end })
+  serving = use("/Kosmos/Libraries/modelsheet.lua").open(win, {
+    get_model = function() show_page(true) end,
+    on_close = function() read_names() read_spent() end,
+  })
 end
 
--- Escape puts the Services sheet away, as its button does.
+function spent:press() open_services() end
+function spent:mouse(action) if action == "press" then open_services() end return true end
+
+-- Escape puts away what is over the window, as its button does.
 function win:on_key(c)
+  if c == 27 and asking then
+    asking:close()
+    asking = nil
+    win:focus_on(field)
+    return true
+  end
+
+  if c == 27 and choosing then
+    choosing:close()
+    return true
+  end
+
+  if c == 27 and finding.text ~= "" then
+    finding.text, finding.caret = "", 1
+    finding.on_change()
+    return true
+  end
+
   if c == 27 and serving and serving.sheet then
     serving:cancel()
     return true
@@ -1101,8 +1404,38 @@ function win:on_key(c)
   return false
 end
 
+local function export()
+  local c = open
+  local name = conversations.title_of(c):gsub("[/%c]", " "):sub(1, 48)
+
+  local chooser = use("/Kosmos/Libraries/panel.lua").save{
+    start = "/Home/Documents", name = name .. ".md",
+    on_choose = function(path)
+      if not path:lower():match("%.md$") then path = path .. ".md" end
+
+      local ok, why = fs.write(path, conversations.markdown(c, short))
+
+      if ok then
+        print("xavier: exported " .. path)
+        win:notice("Exported")
+      else
+        said = "Couldn't export it: " .. tostring(why)
+        win.dirty = true
+      end
+    end }
+
+  if chooser then chooser:run() end
+end
+
 function menu_items()
-  return { { text = "Services\u{2026}", on_choose = open_services },
+  local kept = open.path ~= nil
+
+  return { { text = open.pinned and "Unpin" or "Pin", disabled = not kept, on_choose = pin_open },
+           { text = "Rename\u{2026}", disabled = not kept, on_choose = rename_open },
+           { text = "Export\u{2026}", disabled = #open.turns == 0, on_choose = export },
+           { text = "Delete", disabled = not kept, on_choose = delete_open },
+           { separator = true },
+           { text = "Services\u{2026}", on_choose = open_services },
            { text = "Settings\u{2026}", on_choose = open_settings } }
 end
 
@@ -1147,7 +1480,7 @@ local page = ui.view{ x = 0, y = L.head, w = W, h = H - L.head - FOOT, hidden = 
 local page_foot = ui.view{ x = 0, y = H - FOOT, w = W, h = FOOT, hidden = true,
                            follow = { "left", "right", "bottom" } }
 local PAGE_VIEWS = { page_head, page, page_foot }
-local CHAT_VIEWS = { side_ground, new_button, list, header, chat, field, stop, foot }
+local CHAT_VIEWS = { side_ground, new_button, finding, list, spent, header, chat, box_ground, box }
 
 local function report_name(what)
   return ("/Temporary/xavier-%s-%d.txt"):format(what, sys.ticks() % 1000000007)
@@ -1337,9 +1670,6 @@ end
 function show_page(on)
   for _, v in ipairs(PAGE_VIEWS) do v.hidden = not on end
   for _, v in ipairs(CHAT_VIEWS) do v.hidden = on end
-
-  -- Stop is shown with the conversation only while an answer is written.
-  if not on then stop.hidden = live == nil end
 
   if on then
     look_here()
@@ -1682,6 +2012,12 @@ local function begin_load(name)
 end
 
 local function watch_model()
+  -- A service's model needs nothing loaded here.
+  if away(wanted()) then
+    model.state, model.name, model.n_ctx = "ready", wanted(), 0
+    return
+  end
+
   local s, why = llm.stats()
 
   if not s then
@@ -1733,10 +2069,11 @@ local function frame(self)
   if not placed then
     placed = true
     print(("xavier: places field %d,%d stop %d,%d new %d,%d list %d,%d rows %d more %d,%d chip %d,%d"):format(
-      field.x + 20, field.y + field.h // 2, stop.x + stop.w // 2, stop.y + stop.h // 2,
+      box.x + field.x + 20, box.y + field.y + field.h // 2,
+      box.x + stop.x + stop.w // 2, box.y + stop.y + stop.h // 2,
       new_button.x + new_button.w // 2, new_button.y + new_button.h // 2, list.x, list.y, ROWH,
       header.x + more.x + more.w // 2, header.y + more.y + more.h // 2,
-      header.x + chip.x + chip.w - 40, header.y + chip.y + chip.h // 2))
+      box.x + pick.x + 40, box.y + pick.y + pick.h // 2))
   end
 
   if compare then
@@ -1746,6 +2083,12 @@ local function frame(self)
   end
 
   if live then
+    -- A service's answer comes by its worker's news, not by asking.
+    if live.away then
+      self.poll_wait_ticks = nil
+      return false
+    end
+
     self.poll_wait_ticks = 8
     local grew = false
 
@@ -1782,13 +2125,7 @@ local function frame(self)
       watch_model()
     end
 
-    field.hint = field_hint()
     return model_words() .. loading_words() ~= before
-  end
-
-  if field.hint ~= field_hint() then
-    field.hint = field_hint()
-    return true
   end
 
   self.poll_wait_ticks = nil
@@ -1812,7 +2149,7 @@ function win:on_resize(w, h)
   W, H = w, h
 end
 
-for _, v in ipairs({ side_ground, new_button, list, header, chat, field, stop, foot,
+for _, v in ipairs({ side_ground, new_button, finding, list, spent, header, chat, box_ground, box,
                      page_head, page, page_foot }) do
   win:add(v)
 end
@@ -1829,6 +2166,7 @@ for _, c in ipairs(all) do
 end
 
 watch_model()
+read_spent()
 refresh()
 win:focus_on(field)
 print(("xavier: %d conversations in %s"):format(#all, conversations.DIR))

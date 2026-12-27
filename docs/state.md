@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-27, at 0.12.482.
+Last updated: 2026-12-27, at 0.12.483.
 
 ---
 
@@ -16,9 +16,9 @@ Last updated: 2026-12-27, at 0.12.482.
 **27 December, next**: the T14's radios with a stick of today's build; then the rest of `release1.md`'s table. Done today: the editor's columns
 (0.12.472, 18.1373), Paint asking before losing changes (0.12.473), Welcome setting a new machine up
 (0.12.474), Preview's viewers and window (0.12.475 to 0.12.479, 18.1376 to 18.1380; Reader is gone),
-and Tracker's preview panel (0.12.480, 18.1381). **Xavier's L1 to L3 are built**
-(0.12.481 and 0.12.482, 18.1382 and 18.1383): any model asked, keys in the keyring, Services and
-the monthly limit. **Next**: L4, the window (`xavierclient.md`). Asked today for after Release 1,
+and Tracker's preview panel (0.12.480, 18.1381). **Xavier's redesign is built, L1 to L4**
+(0.12.481 to 0.12.483, 18.1382 to 18.1384): any model asked, keys in the keyring, the
+monthly limit, and the new window. **Next**: R1-1 and the rest of `release1.md`. Asked today for after Release 1,
 on the roadmap: Cafesa3D as a full 3D package, Kosmos Cloud, and an encrypted `/Home`.
 
 **27 December: the clipboard is done** (0.12.467 to 0.12.471, `testing.md` 18.1368 to

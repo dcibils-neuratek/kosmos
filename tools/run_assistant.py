@@ -268,7 +268,7 @@ def main():
         models_menu = chose = loaded_other = new_with = None
         mark = len(guest.seen)
         click(p[11], p[12])
-        models_menu = said("xavier: models menu at ", mark, 10)
+        models_menu = said("xavier: models at ", mark, 10)
         mm = models_menu and re.match(r"(-?\d+),(-?\d+), rows of (\d+): (.*)$", models_menu)
 
         if mm:
@@ -276,7 +276,7 @@ def main():
             names = mm.group(4).split(", ")
 
             if OTHER in names:
-                click(mx + 30, my + 2 + names.index(OTHER) * rh + rh // 2)
+                click(mx + 30, my + names.index(OTHER) * rh + rh // 2)
                 chose = said("xavier: " + OTHER + " chosen for this conversation", mark, 10)
                 loaded_other = said("xavier: ready, " + OTHER, mark, 60)
 

@@ -59,6 +59,7 @@ for step in assert(fs.read("/Temporary/steps")):gmatch("[^;]+") do
   elseif verb == "type" then must(app:type(label, value))
   elseif verb == "menu" then must(app:menu(label, value))
   elseif verb == "key" then must(app:key(label))
+  elseif verb == "choose" then must(app:choose(label, value))
   elseif verb == "wait" then sys.sleep(tonumber(label)) end
 end
 for _, c in ipairs(app:controls()) do print("CONTROL", c.address, c.kind == "switch" and app:read(c.address) or "") end

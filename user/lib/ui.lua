@@ -2961,15 +2961,19 @@ function ui.field(spec)
   function v:draw(g)
     -- A well: content lives in here, and the bevel says so. The focus
     -- ring goes inside it rather than over it, so a focused field is
-    -- still visibly a field.
-    g:sunken(0, 0, self.w, self.h, "sunken")
+    -- still visibly a field. A `bare` one stands in a box that draws both.
+    if self.bare then
+      g:fill(0, 0, self.w, self.h, "sunken")
+    else
+      g:sunken(0, 0, self.w, self.h, "sunken")
+    end
 
     --
     -- The ring on the field's own edge, rounded as it is. It was a square
     -- frame a pixel inside, which in a flat look drew four corners across a
     -- rounded box.
     --
-    if self.focused then
+    if self.focused and not self.bare then
       if theme.flat then
         g:frame_round(0, 0, self.w, self.h, "ring", CONTROL_R)
       else

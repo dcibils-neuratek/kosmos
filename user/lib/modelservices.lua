@@ -9,6 +9,11 @@
 --   services.may_ask(q.service)      -- false once this month's limit is reached
 --   services.count(q, event)         -- an answer's cost added; dollars, and whether about
 --   services.state()                 -- everything the Services sheet shows
+--   services.refresh_models()        -- every service's list asked for and kept
+--   services.models()                -- the list as last kept; read from the disk alone
+--
+-- A model is named by one text, `ref`: a file's name on this computer, or
+-- `service:its name there`. `services.split(ref)` takes it apart.
 --
 -- Every function reads the disk, the keyring or the network, so a window
 -- calls them with `win:ask_with`. Keys need `kosmos: needs keyring-models`.
@@ -97,6 +102,13 @@ function services.spent()
   return total
 end
 
+-- What the window's meter shows.
+function services.month()
+  local set = settings()
+
+  return { spent = services.spent(), limit = set.limit, limited = set.limited }
+end
+
 -- Models are named with dots at one service and dashes at another, and some
 -- end in a date.
 local function plain(model)
@@ -114,11 +126,14 @@ function services.refresh_prices()
 
   for _, m in ipairs(rows) do
     if m.reading and m.writing and (m.id:find("^anthropic/") or m.id:find("^openai/")) then
-      out[plain(m.id)] = { m.reading, m.writing }
+      out[plain(m.id)] = { m.reading, m.writing, m.holds or 0, m.pictures and 1 or 0 }
     end
   end
 
-  return prefs.write("modelprices", out)
+  local ok, wrong = prefs.write("modelprices", out)
+
+  if not ok then return nil, wrong end
+  return rows
 end
 
 function services.price(model)
@@ -180,6 +195,85 @@ end
 
 -- This month's limit put aside, by a person asked about it.
 function services.go_past() return settings():set("past", month()) end
+
+--------------------------------------------------------------------------
+-- Every model there is.
+--------------------------------------------------------------------------
+
+function services.split(ref)
+  local id, model = tostring(ref or ""):match("^(%l+):(.+)$")
+
+  if id and id ~= "here" and services.name(id) then return id, model end
+  return "here", ref
+end
+
+function services.models() return prefs.read("modellist") end
+
+-- Whether a service can be asked: it has a key, or needs none.
+local function added(id, set)
+  if id == "other" then return set.other ~= nil end
+  return fs.model_key(id) ~= nil
+end
+
+-- Asks every added service for its list. One that does not answer keeps the
+-- rows it had. Returns how many there are, or nil and why one failed.
+function services.refresh_models()
+  local set = settings()
+  local had, out, wrong = services.models(), {}, nil
+  local public, no_prices = services.refresh_prices()
+  local facts = prefs.read("modelprices")
+
+  for _, s in ipairs(services.ALL) do
+    if s.id ~= "here" and added(s.id, set) then
+      local q = services.fill{ service = s.id }
+      local rows, why
+
+      if s.id == "openrouter" then rows, why = public, no_prices
+      elseif q then rows, why = askmodel.list(q) end
+
+      if rows then
+        for _, m in ipairs(rows) do
+          local fact = (s.id == "anthropic" or s.id == "openai") and facts[plain(m.id)] or nil
+
+          -- OpenAI lists names alone, for sound and pictures too. The ones in
+          -- the public list are those that write.
+          if s.id ~= "openai" or fact or not public then
+            fact = fact or { m.reading, m.writing, m.holds, m.pictures and 1 or 0 }
+            out[#out + 1] = { ref = s.id .. ":" .. m.id, name = m.name, reading = fact[1], writing = fact[2],
+                              holds = fact[3], pictures = fact[4] == 1 }
+          end
+        end
+      else
+        wrong = s.name .. ": " .. tostring(why)
+
+        for _, m in ipairs(had) do
+          if services.split(m.ref) == s.id then out[#out + 1] = m end
+        end
+      end
+    end
+  end
+
+  local ok, why = prefs.write("modellist", out)
+
+  if not ok then return nil, why end
+  if wrong then return nil, wrong end
+  return #out
+end
+
+-- The models starred, as `{ [ref] = true }`.
+function services.starred()
+  local s = settings().starred
+
+  return type(s) == "table" and s or {}
+end
+
+-- `{ ref, true }` stars a model, `{ ref }` takes the star off.
+function services.star(what)
+  local s = services.starred()
+
+  s[what[1]] = what[2] or nil
+  return settings():set("starred", s)
+end
 
 --------------------------------------------------------------------------
 -- What the Services sheet shows and changes.

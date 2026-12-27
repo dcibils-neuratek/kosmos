@@ -2,17 +2,16 @@
 <!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
 <!--
   Kosmos from Nebula to the applications, as one picture: every module in
-  the tree at 0.10.257, by layer. Rendered to docs/stack.png by headless
+  the tree at 0.12.483, by layer. Rendered to docs/stack.png by headless
   Chrome at twice its size:
 
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
-      --screenshot=docs/stack.png --window-size=1800,H --hide-scrollbars \
+      --screenshot=docs/stack.png --window-size=1800,3310 --hide-scrollbars \
       --force-device-scale-factor=2 docs/stack.html
 
-  Drawn for Diego on 4 October 2026: "I want the diagram as a detailed one
-  in png". The names are the tree's - `ls` of kernel/, hal/, user/servers,
-  user/drivers, user/kits, user/lib and user/bin - and each application by
-  its own `kosmos: name`.
+  The names are the tree's: kernel/, hal/, user/servers, user/drivers,
+  user/kits, user/lib and user/bin, and each application by its own
+  `kosmos: name`.
 -->
 <html lang="en">
 <head>
@@ -89,7 +88,7 @@
 
 <header>
   <h1>Kosmos <span>on Nebula - every module, from the microkernel to the applications</span></h1>
-  <p>Kosmos 0.10.257 · 4 October 2026<br>64-bit only: AArch64 today, x86-64 beside it</p>
+  <p>Kosmos 0.12.483 · 27 December 2026<br>64-bit only: x86-64 and AArch64</p>
 </header>
 
 <!-- ============================ Applications ============================ -->
@@ -101,14 +100,14 @@
     <p class="mono">/Kosmos/Apps · /Home/Apps</p>
   </div>
   <div class="cards" style="grid-template-columns: repeat(4, 1fr)">
-    <div class="card"><h3>Desktop</h3><p>Deskbar · Desktop · Tracker · Launcher · Launcher Editor · Startup Apps · Keyboard Shortcuts · Notifications · Get Info</p></div>
-    <div class="card"><h3>Making things</h3><p>Kosmos Write · Cafesa3D · Kosmos IDE · Text Editor · Paint · Groove</p></div>
-    <div class="card"><h3>Media and reading</h3><p>Music · Video Player · Camera · Photo Viewer · PDF Viewer · Preview · Sound Mixer</p></div>
-    <div class="card"><h3>Network</h3><p>Browser (NetSurf's engine) · Network · Servers - web, Telnet, VNC</p></div>
-    <div class="card"><h3>The machine</h3><p>Preferences · System Monitor · Process Viewer · Processor Cores · About This Machine · About Kosmos · Log Viewer · Drives · Terminal · Calculator · Clock · Date &amp; Time · Scheduler · System Benchmark</p></div>
-    <div class="card"><h3>3D and demos</h3><p>Solar System · 3D Cube · GL Gears · GL Cube · GL Teapot · GL Mech · GL Morph 3D · GL Spin · GL Bounce · GL Textures · Plasma · Falling Blocks · Widget Gallery</p></div>
-    <div class="card"><h3>Installed in /Home/Apps</h3><p>Doom · Quake · Super Nintendo - each an image of its own, carrying its own copy of the runtime</p></div>
-    <div class="card"><h3>For the tests</h3><p>Hello Window · Adopt Test · Stuck Window · Window Latency</p></div>
+    <div class="card"><h3>Desktop</h3><p>Deskbar · Desktop · Tracker · Launcher · Launcher Editor · Quick Settings · Shortcuts · Notifications · Get Info · Connect to Server · Welcome · The Kosmos Book</p></div>
+    <div class="card"><h3>Work</h3><p>Kosmos Write · Text Editor · PDF Viewer · Preview · Calculator · Automations · Xavier</p></div>
+    <div class="card"><h3>Media and pictures</h3><p>Music · Video Player · Kosmos Paint · Sketch · Photo Viewer · Camera · Groove · Sound Mixer · Cafesa3D</p></div>
+    <div class="card"><h3>Internet</h3><p>JetSki, on WebKit · Mail · Chat · Maps · Weather · Transfer · Remote Terminal · Remote Screen</p></div>
+    <div class="card"><h3>The system</h3><p>Preferences · Network · Bluetooth · Firewall · Passwords · Packages · Servers · Drives · Sandboxes · Linux · System Monitor · This Machine · Log Viewer · Scheduler · System Benchmark · LLM Monitor · Screenshot · About Kosmos</p></div>
+    <div class="card"><h3>Development</h3><p>Kosmos IDE · Kosmos Backlog · Terminal · Widget Gallery · Clock</p></div>
+    <div class="card"><h3>Games and demos</h3><p>Falling Blocks · Solar System · GPU Fractal · 3D Cube · Plasma</p></div>
+    <div class="card"><h3>Installed on the disk</h3><p>JetSki · Music · Video Player · Kosmos Paint · Doom · Quake · Quake III Arena · Super Nintendo · Flight · Android · Windows: each has an image of its own, with its own copy of the runtime</p></div>
   </div>
 </section>
 
@@ -120,12 +119,12 @@
     <span class="tag t-lua">LUA</span><span class="tag t-el0">EL0</span>
     <p class="mono">/Kosmos/Programs</p>
   </div>
-  <div class="cards" style="grid-template-columns: 1.4fr 1.4fr 0.9fr 0.9fr 1.2fr">
-    <div class="card"><h3>Files</h3><p class="mono">ls cat cp mv rm mkdir mkfs find grep head tail tree wc du df touch stat attr setprop which zip unzip open save edit</p></div>
-    <div class="card"><h3>The system</h3><p class="mono">wm apps kits launcher tile restart kill htop log watch notify say screenshot pointer sticks diskinfo diagnose neofetch acpi uselib hello</p></div>
-    <div class="card"><h3>Network</h3><p class="mono">ping fetch host telnet telnetd httpd vncd netframe</p></div>
-    <div class="card"><h3>Sound, PDF</h3><p class="mono">play beep midi mp3info audiolag pdfinfo</p></div>
-    <div class="card"><h3>Measuring</h3><p class="mono">benchmark gfxbench pdfbench qbench diskbench latency jitter stress score frames profile monitor spin gltest</p></div>
+  <div class="cards" style="grid-template-columns: 1.1fr 1.5fr 1.3fr 0.9fr 1.3fr">
+    <div class="card"><h3>Files</h3><p class="mono">ls cat cp mv rm mkdir mkfs find grep head tail sort uniq wc tree touch stat attr setprop share du df disks zip unzip open edit save checkhome</p></div>
+    <div class="card"><h3>The system</h3><p class="mono">wm apps kits launcher tile service restart kill htop log watch notify say screenshot record-screen keyboard keyring ssh-keys pkg install sandbox automate autoscript xavier llm models diagnose neofetch lsdev lsusb diskinfo tcc</p></div>
+    <div class="card"><h3>Network</h3><p class="mono">ping host fetch listen telnet telnetd httpd vncd ssh sshd scp wifi bt vpn fw mdns sharing netstat netspeed maild chatd newsd radio</p></div>
+    <div class="card"><h3>Sound, PDF</h3><p class="mono">play beep midi mp3info audiolag audioclock mediagraph synthstart pdfinfo</p></div>
+    <div class="card"><h3>Measuring</h3><p class="mono">benchmark gfxbench pdfbench qbench diskbench latency jitter stress score frames profile monitor report gpustat diskstat spin gltest</p></div>
   </div>
 </section>
 
@@ -133,18 +132,18 @@
 <section class="band user">
   <div class="label">
     <h2>Libraries</h2>
-    <p>Code you run, in your own process: <code>use("/Kosmos/Libraries/ui.lua")</code>. 76 files and four folders.</p>
+    <p>Code you run, in your own process: <code>use("/Kosmos/Libraries/ui.lua")</code>. 229 files and 8 folders; the ones here are examples.</p>
     <span class="tag t-lua">LUA</span><span class="tag t-el0">EL0</span>
   </div>
   <div class="cards" style="grid-template-columns: repeat(4, 1fr)">
-    <div class="card"><h3>Interface</h3><p class="mono">ui pixelkit theme themes keys wmproto panel sidebar filemenu longmenu launchgrid iconlayout iconsize deskbarmenu dock favorites places textsize faces paint</p></div>
-    <div class="card"><h3>Documents</h3><p class="mono">richtext writedoc docfile pageset pagedraw pdf pdfpage pdfwrite docxwrite docview hyphen markdown mdstyle text textbuf</p></div>
-    <div class="card"><h3>Media and 3D</h3><p class="mono">audio video camera midi mp4 wav media pulse g3d scenefile gldemo</p><p class="files">groove/ · solar/ · translators/ (fbx obj stl)</p></div>
-    <div class="card"><h3>Files and settings</h3><p class="mono">files filetypes prefs settings tags history startup drivelist zip regions json licences</p></div>
-    <div class="card"><h3>The window manager's own</h3><p class="mono">wm/compose wm/drawwindow wm/keys wm/osd wm/pointer wm/profile wm/strips</p></div>
-    <div class="card"><h3>Network</h3><p class="mono">http httpcache browserprefs</p></div>
-    <div class="card"><h3>Code</h3><p class="mono">lualex lint libdoc</p></div>
-    <div class="card"><h3>The machine</h3><p class="mono">hardware prockind procshare notify backlight bench tally diskbench clock clock-replicant blocks hello</p></div>
+    <div class="card"><h3>Interface</h3><p class="mono">ui theme themes keys panel sidebar toolbar findbar inspector fileview filemenu launchgrid dock favorites places indicators recent faces textsize undo automate</p></div>
+    <div class="card"><h3>Documents</h3><p class="mono">richtext richview writedoc docfile pageset pagedesk pagedraw pdf pdfpage pdfwrite docxread docxwrite markdown docview answertext textdoc hyphen spelling ooxml</p></div>
+    <div class="card"><h3>Media and pictures</h3><p class="mono">media audio video pictures photoedit paintdoc preview viewers formats equaliser playqueue covers radio midi g3d scenefile translators/ groove/ solar/</p></div>
+    <div class="card"><h3>Files and settings</h3><p class="mono">files filetypes prefs settings tags history stations zip regions json recentdocs models packages</p></div>
+    <div class="card"><h3>Mail and the web</h3><p class="mono">mailfolder mailindex mailrules mailthreads imap pop3 smtp oauth feeds weblink filterlists siteicons http sse</p></div>
+    <div class="card"><h3>Network</h3><p class="mono">wifi bluetooth vpn firewall netstream netshares remoteshell remotehosts rfb mdns sntp ipv4 knownhosts</p></div>
+    <div class="card"><h3>Asking a model</h3><p class="mono">askmodel askmodel/ modelservices modelpicker modelsheet conversations llm</p></div>
+    <div class="card"><h3>Code and the machine</h3><p class="mono">lualex clex lint libdoc cdoc tccbuild develop sysmon hardware usb scheduling tally bench</p></div>
   </div>
 </section>
 
@@ -156,22 +155,43 @@
     <span class="tag t-c">C</span><span class="tag t-el0">EL0</span>
     <p class="mono">/Kosmos/Kits</p>
   </div>
-  <div class="cards" style="grid-template-columns: repeat(5, 1fr)">
-    <div class="card"><h3>gfx</h3><p>Surfaces, blits, outline fonts, PNG and JPEG, a document's glyphs</p></div>
-    <div class="card"><h3>gl</h3><p>OpenGL-style 3D for the GL demos</p></div>
-    <div class="card"><h3>3d</h3><p>Cafesa3D's engine; FBX through ufbx</p></div>
-    <div class="card"><h3>pdf</h3><p>The PDF scanner and its glyph rasteriser</p></div>
-    <div class="card"><h3>compress</h3><p>Deflate, inflate, zip</p></div>
-    <div class="card"><h3>crypto</h3><p>Every cipher and hash, held to its specification's vectors</p></div>
-    <div class="card"><h3>tls</h3><p>TLS, for HTTPS</p></div>
-    <div class="card"><h3>network</h3><p>The client side of <code>/Network</code>'s declared shape</p></div>
-    <div class="card"><h3>ffmpeg</h3><p>FFmpeg's H.264 and AAC decoders</p></div>
-    <div class="card"><h3>mp3</h3><p>MP3 decoding</p></div>
-    <div class="card"><h3>synth</h3><p>The Synth Kit: Groove's sound, its DSP in C</p></div>
-    <div class="card"><h3>record</h3><p>A camera's frames into an MP4 of H.264</p></div>
-    <div class="card"><h3>game</h3><p>The Game Kit's drawing layer</p></div>
-    <div class="card"><h3>console</h3><p>The console's wire format - what a terminal speaks</p></div>
-    <div class="card"><h3>apptest</h3><p>The ELF loader's test kit, in no image but its own</p></div>
+  <div class="cards" style="grid-template-columns: repeat(6, 1fr)">
+    <div class="card"><h3>gfx</h3><p>Surfaces, blits, outline fonts, PNG and JPEG</p></div>
+    <div class="card"><h3>window</h3><p>A window drawn from C every frame</p></div>
+    <div class="card"><h3>canvas · brush</h3><p>A picture in layers and tiles, and the strokes on it</p></div>
+    <div class="card"><h3>picture</h3><p>Every picture format read, through one door</p></div>
+    <div class="card"><h3>dsp · compute</h3><p>Samples and numbers worked on in bulk</p></div>
+    <div class="card"><h3>display</h3><p>What a monitor says about itself</p></div>
+    <div class="card"><h3>vulkan · gpu</h3><p>3D, on the graphics card or without one</p></div>
+    <div class="card"><h3>gl · egl</h3><p>TinyGL for the demos, EGL for WebKit</p></div>
+    <div class="card"><h3>3d</h3><p>Cafesa3D's engine</p></div>
+    <div class="card"><h3>game</h3><p>What a game draws with</p></div>
+    <div class="card"><h3>map</h3><p>A map's tiles and heights drawn</p></div>
+    <div class="card"><h3>series</h3><p>Numbers over time, kept and drawn</p></div>
+    <div class="card"><h3>media</h3><p>Films and sound opened and decoded, on FFmpeg</p></div>
+    <div class="card"><h3>playback</h3><p>A song on a thread of its own</p></div>
+    <div class="card"><h3>audio · mp3</h3><p>A sound stream from C, and MP3</p></div>
+    <div class="card"><h3>synth</h3><p>Groove's sound</p></div>
+    <div class="card"><h3>record</h3><p>Frames into an H.264 film</p></div>
+    <div class="card"><h3>pdf</h3><p>PDF scanned, and its glyphs</p></div>
+    <div class="card"><h3>webkit</h3><p>Pages as views, for JetSki and Mail</p></div>
+    <div class="card"><h3>mail · xml</h3><p>Messages, characters and XML read</p></div>
+    <div class="card"><h3>spell</h3><p>Words looked up and suggested</p></div>
+    <div class="card"><h3>compress</h3><p>Deflate, zip and the rest</p></div>
+    <div class="card"><h3>crypto</h3><p>Every cipher and hash, held to its specification</p></div>
+    <div class="card"><h3>tls · ssh</h3><p>Private connections</p></div>
+    <div class="card"><h3>network</h3><p><code>/Network</code> and HTTP from C</p></div>
+    <div class="card"><h3>smb · ftp</h3><p>Sharing and file transfer</p></div>
+    <div class="card"><h3>irc</h3><p>Chat's protocol</p></div>
+    <div class="card"><h3>wireguard</h3><p>The VPN's protocol</p></div>
+    <div class="card"><h3>partition</h3><p>A disk's partitions</p></div>
+    <div class="card"><h3>folder · fold</h3><p>Folders listed, names compared</p></div>
+    <div class="card"><h3>storage</h3><p>Files, for ported code</p></div>
+    <div class="card"><h3>thread</h3><p>A Lua state on a thread of its own</p></div>
+    <div class="card"><h3>llm</h3><p>A language model run here</p></div>
+    <div class="card"><h3>tcc</h3><p>C compiled on Kosmos</p></div>
+    <div class="card"><h3>debug</h3><p>A function's name from its address</p></div>
+    <div class="card"><h3>console · vt</h3><p>What a terminal speaks and shows</p></div>
   </div>
 </section>
 
@@ -182,9 +202,10 @@
     <p>Started at boot; every process is born with what init gives it.</p>
     <span class="tag t-lua">LUA</span><span class="tag t-c">C</span><span class="tag t-el0">EL0</span>
   </div>
-  <div class="cards" style="grid-template-columns: 1fr 1fr">
-    <div class="card"><h3>init <code>user/init</code></h3><p>The first process and the roles it becomes. The Lua runtime and its <code>sys</code> bindings, the namespace kit every process builds its own names with, <code>tabletext</code>, <code>panic</code> and <code>say</code>.</p></div>
-    <div class="card"><h3>wm <code>the window manager</code></h3><p>Windows, focus, the Deskbar's strip, input routed to whoever should have it, and the screen composed from each window's shared surface - the pixels in <code>gfx</code>'s C, the policy in Lua.</p></div>
+  <div class="cards" style="grid-template-columns: 1fr 1fr 1fr">
+    <div class="card"><h3>init <code>user/init</code></h3><p>The first process and the roles it becomes. The Lua runtime and its <code>sys</code> bindings, and the namespace every process builds its own names with.</p></div>
+    <div class="card"><h3>window server <code>user/servers/windowserver.c</code></h3><p>Holds the screen and puts the desktop together from every window's picture. In C.</p></div>
+    <div class="card"><h3>wm <code>the window manager</code></h3><p>Windows, focus, the keys and the pointer, and who should have them. In Lua.</p></div>
   </div>
 </section>
 
@@ -195,17 +216,27 @@
     <p>Someone you ask. Each owns something and rents it out under a name, and speaks a declared shape - <code>user/include/*proto.h</code>.</p>
     <span class="tag t-c">C</span><span class="tag t-el0">EL0</span>
   </div>
-  <div class="cards" style="grid-template-columns: repeat(4, 1fr)">
-    <div class="card"><h3>diskfs <code>/Home</code></h3><p>The person's files on disk: kfs, journalled, the disk's small reads kept (diskcache)</p></div>
-    <div class="card"><h3>ramfs <code>/Temporary</code></h3><p>Files in memory - and /Home on a machine with no disk</p></div>
-    <div class="card"><h3>binfs <code>/Kosmos</code></h3><p>The image's own applications, programs, libraries and assets</p></div>
-    <div class="card"><h3>drives <code>/Drives</code></h3><p>FAT32 and exFAT sticks, read only</p></div>
+  <div class="cards" style="grid-template-columns: repeat(5, 1fr)">
+    <div class="card"><h3>diskfs <code>/Home</code></h3><p>Your files on the disk: kfs, with a journal</p></div>
+    <div class="card"><h3>ramfs <code>/Temporary</code></h3><p>Files in memory</p></div>
+    <div class="card"><h3>binfs <code>/Kosmos</code></h3><p>The image's applications, programs and libraries</p></div>
+    <div class="card"><h3>drives <code>/Drives</code></h3><p>Sticks and disks: FAT and exFAT written, HFS+ read</p></div>
+    <div class="card"><h3>ntfs</h3><p>Windows' disks read, for <code>drives</code></p></div>
     <div class="card"><h3>devices <code>/Devices</code></h3><p>What hardware this turned out to be</p></div>
-    <div class="card"><h3>appfs <code>/Running</code></h3><p>The names programs give themselves while they run</p></div>
-    <div class="card"><h3>console <code>/Devices/console</code></h3><p>Text screens and the prompt</p></div>
-    <div class="card"><h3>audio <code>/Devices/audio</code></h3><p>Every program's sound mixed, through shared rings, in the AUDIO band</p></div>
+    <div class="card"><h3>appfs <code>/Running</code></h3><p>The names programs give themselves</p></div>
+    <div class="card"><h3>console <code>/Devices/console</code></h3><p>Text screens, the prompt, and the keyboard's layout</p></div>
+    <div class="card"><h3>audio <code>/Devices/audio</code></h3><p>Every program's sound, mixed</p></div>
+    <div class="card"><h3>notify <code>/Notifications</code></h3><p>Banners and their history</p></div>
     <div class="card"><h3>net <code>/Network</code></h3><p>TCP/IP, DHCP and names</p></div>
-    <div class="card"><h3>notify <code>/Notifications</code></h3><p>Banners and their history; who sent each, said by the kernel</p></div>
+    <div class="card"><h3>wifid</h3><p>Joining Wi-Fi networks</p></div>
+    <div class="card"><h3>wgd <code>/Network/VPN</code></h3><p>The VPN, WireGuard</p></div>
+    <div class="card"><h3>firewalld</h3><p>Who may reach this machine</p></div>
+    <div class="card"><h3>mdnsd</h3><p>What is on the network, by name</p></div>
+    <div class="card"><h3>smbd · smbfs</h3><p>Folders shared with other computers, and theirs opened here</p></div>
+    <div class="card"><h3>sftpfs · ftpfs</h3><p>Other computers' files as folders</p></div>
+    <div class="card"><h3>keyring</h3><p>Passwords and keys, sealed on the disk</p></div>
+    <div class="card"><h3>llm <code>/Running/llm</code></h3><p>The one process that holds a language model</p></div>
+    <div class="card"><h3>tiles · vmm</h3><p>Maps' tiles, and a sandbox's virtual machine</p></div>
   </div>
 </section>
 
@@ -216,11 +247,13 @@
     <p>Hardware driven from user space: an interrupt claimed, registers mapped, nothing waited on inside a request.</p>
     <span class="tag t-c">C</span><span class="tag t-el0">EL0</span>
   </div>
-  <div class="cards" style="grid-template-columns: 1.6fr 1fr 1fr 1fr">
-    <div class="card"><h3>xhci <code>usb/</code></h3><p>USB: sticks as disks, MIDI keyboards, game pads, UVC cameras, the ThinkPad's mouse</p></div>
-    <div class="card"><h3>e1000 <code>net/</code></h3><p>Intel Ethernet, the M700's I219 brought up as e1000e does</p></div>
-    <div class="card"><h3>backlight <code>display/</code></h3><p>The screen's brightness</p></div>
-    <div class="card"><h3>powerbutton <code>power/</code></h3><p>The power key, outside the kernel</p></div>
+  <div class="cards" style="grid-template-columns: repeat(6, 1fr)">
+    <div class="card"><h3>xhci <code>usb/</code></h3><p>Sticks, keyboards, mice, game pads, cameras, speakers, MIDI and Ethernet adapters</p></div>
+    <div class="card"><h3>e1000 · tg3 <code>net/</code></h3><p>Intel and Broadcom Ethernet</p></div>
+    <div class="card"><h3>iwx · rtl8xxxu <code>net/</code></h3><p>Wi-Fi: Intel's AX201 and Realtek USB adapters</p></div>
+    <div class="card"><h3>bluetooth <code>bluetooth/</code></h3><p>Keyboards and mice, Classic and Low Energy</p></div>
+    <div class="card"><h3>intelgpu · amdgpu <code>display/</code></h3><p>Graphics cards; <code>backlight</code>, the screen's brightness</p></div>
+    <div class="card"><h3>ahci · powerbutton</h3><p>SATA disks, and the power key</p></div>
   </div>
 </section>
 
@@ -244,14 +277,14 @@
     <p class="mono">kernel/</p>
   </div>
   <div class="cards" style="grid-template-columns: repeat(4, 1fr)">
-    <div class="card"><h3>Threads and scheduling</h3><p>Six strict priority bands with immediate preemption, AUDIO among them; a runqueue per processor, a thread homed on one</p><p class="files">thread.c sched_prio.c sched_rr.c smp.c spinlock.c</p></div>
-    <div class="card"><h3>Memory</h3><p>Physical pages; pools of kernel objects that grow by slabs and never shrink; regions two processes share</p><p class="files">pmm.c pmm_place.c pool.c memobj.c sharemap.c</p></div>
+    <div class="card"><h3>Threads and scheduling</h3><p>Seven strict priority bands: a more urgent thread starts at once. A queue per processor</p><p class="files">thread.c sched_prio.c sched_rr.c smp.c futex.c spinlock.c</p></div>
+    <div class="card"><h3>Memory</h3><p>Physical pages; pools of kernel objects that grow and never shrink; regions two processes share</p><p class="files">pmm.c pmm_place.c pool.c memobj.c sharemap.c reserve.c</p></div>
     <div class="card"><h3>Processes and capabilities</h3><p>An address space and a table of capabilities each: what you were not handed, you cannot reach</p><p class="files">process.c</p></div>
-    <div class="card"><h3>IPC</h3><p>Endpoints, calls, replies: a message says what to do, a region holds what to do it to</p><p class="files">ipc.c</p></div>
-    <div class="card"><h3>System calls</h3><p>The one door in from EL0</p><p class="files">syscall.c</p></div>
+    <div class="card"><h3>IPC</h3><p>Calls, replies and one-way pulses: a message says what to do, a region holds what to do it to</p><p class="files">ipc.c</p></div>
+    <div class="card"><h3>System calls</h3><p>The one door in from a process</p><p class="files">syscall.c</p></div>
     <div class="card"><h3>Interrupts</h3><p>Lines a driver claims, and wakes on</p><p class="files">irq.c</p></div>
-    <div class="card"><h3>Entropy and profile</h3><p>Randomness held to a repetition test; where every processor is, a tick at a time</p><p class="files">entropy.c profile.c</p></div>
-    <div class="card"><h3>Boot</h3><p>The stages narrated on the boot screen and the serial line</p><p class="files">main.c boot.c console.c screen.c panic.c</p></div>
+    <div class="card"><h3>Virtual machines</h3><p>A sandbox's processors, run under a monitor outside the kernel</p><p class="files">vm.c</p></div>
+    <div class="card"><h3>Entropy, clock, profile, boot</h3><p>Randomness held to a test, the wall clock, where each processor is, and the boot screen</p><p class="files">entropy.c wallclock.c profile.c main.c boot.c console.c screen.c panic.c</p></div>
   </div>
 </section>
 
@@ -263,8 +296,8 @@
     <span class="tag t-c">C</span><span class="tag t-el1">EL1</span>
   </div>
   <div class="cards" style="grid-template-columns: 1fr 1fr 1fr">
-    <div class="card"><h3>aarch64</h3><p>39-bit addresses in three levels of tables, the exception vector, the context switch, lazy floating point - the kernel itself may touch no FP register</p><p class="files">mmu.c vectors.S trap.c switch.S fp.c el0.S cpu.c</p></div>
-    <div class="card"><h3>x86_64</h3><p>Page tables, the GDT, interrupts, <code>swapgs</code>, lazy floating point, and processors started through a real-mode trampoline</p><p class="files">mmu.c gdt.c vectors.S trap.c switch.S fp.c user.S entry.c</p></div>
+    <div class="card"><h3>aarch64</h3><p>39-bit addresses in three levels of tables, the exception vector, the context switch, lazy floating point - the kernel itself may touch no FP register</p><p class="files">mmu.c vectors.S trap.c switch.S fp.c el0.S cpu.c vcpu.c</p></div>
+    <div class="card"><h3>x86_64</h3><p>Page tables, the GDT, interrupts, <code>swapgs</code>, lazy floating point, and processors started through a real-mode trampoline</p><p class="files">mmu.c gdt.c vectors.S trap.c switch.S fp.c user.S entry.c vcpu.c</p></div>
     <div class="card"><h3>boot/efi</h3><p>Kosmos's own UEFI loader for PCs: from a stick or the network, its read held to the build's sums</p><p class="files">loader.c sums.c mbi.c trampoline.S</p></div>
   </div>
 </section>
@@ -289,12 +322,13 @@
     <h2>Hardware</h2>
     <p>Where it runs.</p>
   </div>
-  <div class="cards" style="grid-template-columns: repeat(5, 1fr)">
-    <div class="card"><h3>QEMU virt</h3><p>AArch64, four Cortex-A72 - the active target</p></div>
-    <div class="card"><h3>QEMU PC</h3><p>x86-64 under OVMF</p></div>
-    <div class="card"><h3>ThinkPad T14</h3><p>x86-64, eight processors - the first real machine</p></div>
-    <div class="card"><h3>ThinkCentre M700</h3><p>x86-64, booted over the network from the Mac</p></div>
-    <div class="card"><h3>Raspberry Pi 5</h3><p>The target chosen to be hard - when the board is here</p></div>
+  <div class="cards" style="grid-template-columns: repeat(6, 1fr)">
+    <div class="card"><h3>QEMU PC</h3><p>x86-64: where every suite runs</p></div>
+    <div class="card"><h3>QEMU virt</h3><p>AArch64</p></div>
+    <div class="card"><h3>ThinkPad T14</h3><p>x86-64, eight processors, from a stick</p></div>
+    <div class="card"><h3>ThinkCentre M700</h3><p>x86-64, over the network or its own disk partition</p></div>
+    <div class="card"><h3>Mac Pro · Surface Go</h3><p>x86-64, from a stick</p></div>
+    <div class="card"><h3>Raspberry Pi 5</h3><p>The target chosen to be hard, when the board is here</p></div>
   </div>
 </section>
 

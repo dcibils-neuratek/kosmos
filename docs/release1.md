@@ -42,7 +42,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-1 | Built: the keyboard, zone and password on Welcome's first page (0.12.474). Left: the known-limits page, the three downloads from a clean tree, the version | M |
 | R1-7 | Built: the clipboard's C1 to C10, the last of them copy and paste with Linux in 0.12.471 (its x86-64 half waits for the M700). The Mac's clipboard in QEMU's window is after Release 1 | - |
 | R1-14 | Preview (`preview.html`): any file in a window, over Quick Look's library; Reader goes | M |
-| R1-15 | Xavier redesigned, models from Anthropic, OpenAI, OpenRouter or any address (`xavierclient.md`, L1 to L4) | L |
+| R1-15 | Xavier redesigned, models from Anthropic, OpenAI, OpenRouter or any address (`xavierclient.md`, L1 to L4) - **built, 0.12.483**, to be tried with a real key | L |
 | R1-8 | Built: Kosmos Paint asks too (0.12.473); Mail's composer keeps a draft, which is enough | - |
 | R1-10 | Built in QEMU (0.12.450, 0.12.451); a real stick in a real PC is left | S |
 | R1-9 | A signed package index on GitHub for strangers (question 10) | M |
@@ -55,8 +55,8 @@ asking before closing in Text Editor, the IDE and Backlog.
 **Preview is built**, the panel inside Tracker with it (0.12.480). A film in the panel
 and in Quick Look shows its facts; it plays in Preview's window and in Video.
 
-**Left, documents**: `stack.html` and its picture, which describe 4 October's
-system, drawn again from the tree.
+**Documents**: `stack.html` and its picture are drawn again from the tree at 0.12.483.
+The known-limits page is written (`website/limits.html`), for Diego to read before it goes online.
 
 **Left, clean-up** (section 3): Clock and Adopt as
 an IDE example, 3D Cube into the IDE's examples, Linux into Sandboxes, LLM
@@ -564,6 +564,9 @@ be corrected when R5 lands.
 ---
 
 ## 5. Parked until after Release 1
+
+**First after the release**: the installer, and the disk encrypted with it (AES-256-XTS, agreed 27 December).
+Then ML-KEM on the network's connections (`roadmap.md`).
 
 **Kosmos Cloud**: a drive, settings and passwords on every computer of one account (27 December,
 `roadmap.md`), to be designed.

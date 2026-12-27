@@ -8,7 +8,7 @@ this Mac, the store sending slowly enough to press Pause, and cutting the
 first download off a third of the way in. Xavier opens with the tiny
 phi-2's Q4_0 on the disk, and:
 
-- **the chip's menu** has "Get Models...", and it opens the page:
+- **Services** has "Get a Model...", and it opens the page:
   the model on the disk listed, loaded, with Remove and no Load - it is in
   already;
 - **a search**, typed and sent with Return, lists three repositories: one
@@ -172,15 +172,14 @@ def main():
             guest.mouse_button(False)
             time.sleep(0.4)
 
-        # The chip's menu: the models, a separator a third of a row, then
-        # "Get Models...".
+        # Services..., in the dots menu, and its Get a Model... button.
         mark = len(guest.seen)
-        click(p[11], p[12])
-        menu = said("xavier: models menu at ", mark, 10)
-        mm = re.match(r"(-?\d+),(-?\d+), rows of (\d+): (.*)$", menu)
-        mx, my, rh = int(mm.group(1)), int(mm.group(2)), int(mm.group(3))
-        n = len(mm.group(4).split(", "))
-        click(mx + 30, my + 2 + n * rh + rh // 3 + rh // 2)
+        click(p[9], p[10])
+        at = said("ui: Xavier's menu item Services\u2026 at ", mark, 10)
+        ix, iy = (int(v) for v in re.search(r"(\d+),(\d+)", at).groups())
+        click(ix - wx, iy - wy)
+        at = said("xavier: Get a Model at ", mark, 20)
+        click(*(int(v) for v in re.match(r"(\d+),(\d+)", at).groups()))
         r["page"] = said("xavier: models page, ", mark, 10)
         r["first"], _ = buttons_after(mark, "Remove", 10)
 
@@ -256,7 +255,7 @@ def main():
 
     check(error is None, "the steps stopped: %s" % error)
     check(r.get("ready") is not None, "Xavier did not load the model on the disk")
-    check(g("page").startswith("1 in /Home/Models"), "the chip's menu did not open the page: %r" % g("page"))
+    check(g("page").startswith("1 in /Home/Models"), "Services did not open the page: %r" % g("page"))
     check("tiny-phi2 Q4_0 Remove" in g("first") and "Load" not in g("first"),
           "the loaded model was not listed with Remove and without Load: %r" % g("first"))
     check(("3 on Hugging Face for tiny: %s=%s, %s=none: its files are Q4_K_M, Q5_K_S; the LLM Kit "
@@ -292,7 +291,7 @@ def main():
                                               if l.startswith(("xavier", "wm:", "models", "lua")))[-3000:])
         return 1
 
-    print("PASS: %d checks on Xavier's Models page - opened from the chip, a search of a stand-in "
+    print("PASS: %d checks on Xavier's Models page - opened from Services, a search of a stand-in "
           "Hugging Face naming the file the kit takes and why not the other, a Get cut off, gone "
           "on with from %d, paused at %d and finished, checked, loaded, and a model removed after "
           "asking" % (checks, ranges[0], ranges[1]))

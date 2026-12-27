@@ -1,0 +1,24 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Kosmos Cloud's architecture</title>
+<!-- Rendered to cloud-architecture.png at 1200 by 803, twice the size. -->
+<style>
+*{box-sizing:border-box}body{margin:0;width:1200px;background:#f7f8fa;color:#1b2330;font:15px/1.4 "IBM Plex Sans",system-ui,sans-serif;padding:28px 32px}
+h1{font-size:23px;margin:0 0 3px}.s{color:#5b6677;margin:0 0 16px}
+.r{display:grid;grid-template-columns:128px 1fr;gap:14px;align-items:stretch;margin-bottom:9px}.r>b{color:#5b6677;font-weight:600;align-self:center}
+.g{display:grid;gap:10px;grid-auto-flow:column;grid-auto-columns:1fr}
+.b{background:#fff;border:1px solid #cfd6e1;border-radius:8px;padding:10px 13px}.b strong{display:block}.b span{color:#5b6677;font-size:13.5px}
+.n{border:2px solid #2a55c9;background:#eef3ff}
+.f{margin:0 0 9px 142px;color:#5b6677;font-size:13.5px}
+.k{display:flex;gap:18px;margin-top:14px;color:#5b6677;font-size:13.5px}.k i{display:inline-block;width:20px;height:13px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+</style></head><body>
+<h1>Kosmos Cloud</h1><p class="s">What it is put together from. docs/cloud.md has the reasons.</p>
+<div class="r"><b>Applications</b><div class="g"><div class="b n"><strong>Kosmos Cloud</strong><span>Account, devices, what is synced, recently deleted</span></div><div class="b"><strong>Tracker</strong><span>A row in the sidebar, and where each file is</span></div><div class="b"><strong>Open and Save panel</strong><span>The same row</span></div><div class="b"><strong>Write, Photo Viewer, any other</strong><span>Open and save by path</span></div><div class="b" style="border-style:dashed"><strong>Kosmos on a phone</strong><span>The same pieces</span></div></div></div>
+<p class="f">&#8595; a path under /Cloud, or a question to cloud.lua &nbsp;&nbsp; &#8593; names at once; contents in the caller&rsquo;s region</p>
+<div class="r"><b>Libraries, Lua</b><div class="g"><div class="b n"><strong>cloud.lua</strong><span>One door: a file&rsquo;s state, sharing, signing in</span></div><div class="b"><strong>sidebar, fileview</strong><span>Tracker&rsquo;s and the panel&rsquo;s</span></div><div class="b"><strong>prefs.lua</strong><span>Every application&rsquo;s settings</span></div><div class="b"><strong>mdns.lua</strong><span>Devices on the same network</span></div></div></div>
+<div class="r"><b>Cloud, on this computer</b><div class="g"><div class="b n"><strong>cloudfs, C</strong><span>The place /Cloud. What is where, what waits, pieces encrypted and decrypted</span></div><div class="b n"><strong>cloudd, Lua</strong><span>Settings, Mail&rsquo;s accounts, favorites. Carries sealed passwords without opening them</span></div></div></div>
+<div class="r"><b>Servers, C</b><div class="g"><div class="b n"><strong>Keyring</strong><span>Account and device keys. Seals the passwords itself, through a new door</span></div><div class="b"><strong>Disk server</strong><span>Copies on this computer, through a door of their own</span></div><div class="b"><strong>Notifications</strong><span>&ldquo;A new device wants to sign in&rdquo;</span></div><div class="b"><strong>Network stack, firewall</strong><span>Rings shared with who asked</span></div></div></div>
+<div class="r"><b>Kits, C</b><div class="g"><div class="b"><strong>Crypto</strong><span>AES-256, Argon2id, Ed25519, X25519</span></div><div class="b n"><strong>ML-KEM-768</strong><span>In the Crypto Kit, beside X25519</span></div><div class="b"><strong>TLS</strong><span>HTTPS, from C</span></div><div class="b n"><strong>Network, httpc</strong><span>GET today; sending is new</span></div></div></div>
+<p class="f">&#8595;&#8593; encrypted pieces and records, over HTTPS &nbsp;&nbsp; &#8596; the same pieces straight between two devices in one room</p>
+<div class="r"><b>The server, on Linux</b><div class="g"><div class="b n"><strong>Kosmos Cloud server</strong><span>One program, anyone can run it. Accounts, numbered records, space</span></div><div class="b"><strong>Records</strong><span>SQLite</span></div><div class="b"><strong>Pieces</strong><span>A folder, or an S3 store</span></div></div></div>
+<div class="k"><span><i style="border:2px solid #2a55c9;background:#eef3ff"></i>New, or with a new part</span><span><i style="border:1px solid #cfd6e1;background:#fff"></i>Exists today</span><span><i style="border:1px dashed #cfd6e1;background:#fff"></i>Later</span><span>The server sees sizes, times and addresses. Names and contents reach it encrypted.</span></div>
+</body></html>

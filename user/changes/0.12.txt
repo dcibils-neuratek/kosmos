@@ -1,3 +1,11 @@
+0.12.483  27 December 2026
+Xavier: a new window, and any model you choose
+    One list has the models on this computer and the ones from Anthropic,
+    OpenAI, OpenRouter or your own address, with what each costs. Answers
+    show headings, lists and code you can copy, and what you paid. Search
+    your conversations, pin them, rename them, or export them. Xavier asks
+    before a conversation leaves this computer.
+
 0.12.482  27 December 2026
 Xavier: keys for Anthropic, OpenAI and OpenRouter
     In Xavier, choose Services from the three dots and paste a key. It is

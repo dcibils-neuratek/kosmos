@@ -54284,3 +54284,36 @@ so a program in `/Home` cannot have a key sent elsewhere.
 
 **Not covered**: a real service and key; signing in to OpenRouter in JetSki, not built; a
 question asked with a key from the window, which is L4.
+
+## 18.1384 Xavier's new window (27 December 2026)
+
+Xavier's L4 (`xavierclient.md`), drawn as `xavierclient.html` has it. One list holds every
+model (`modelpicker.lua`): the ones here, and each added service's, with what they see,
+how much they hold and their price. An answer from a service carries what it cost, in the
+window and in the conversation's file, whose second version has a pin and each turn's cost;
+the first version is still read. A conversation answered here asks before it goes to a
+service. At the month's limit Xavier asks before going on, and a question that was not
+answered goes back in the box.
+
+`answertext.lua` lays an answer out from its Markdown through `markdown.lua`, headings,
+lists, bold and code, and lays out again only what follows the last finished paragraph as
+the answer grows. Conversations are searched, pinned, renamed and exported as Markdown.
+Super+X asks the model chosen last, a service's too.
+
+`x86-xavierasks` (`run_xavierasks.py`, 31 checks) does all of this from the window's
+controls against a server here. On the Mac, `test_answertext.lua` (21) holds an answer laid
+out a letter at a time to the same answer laid out at once, and `test_conversations.lua`
+(13) the file. `run_assistant.py` (37), `run_modelservices.py` (28) and `run_modelspage.py`
+(13) pass on the new window.
+
+**Different from the drawing**: a new conversation has the question without the four
+suggestions, and the attachment, ask-again and two-models buttons are missing, since they
+belong to L5. The list has a tab for another address.
+
+**Not covered**: a real service and key; signing in to OpenRouter in JetSki, not built; a
+long answer's speed on a slow computer; the dark looks; Export's panel driven by a script
+over one connection, because the panel holds the reply until it closes.
+
+The suites it reaches: 249 of 250 in 1335 s, `x86-equaliser` and `x86-evenvolume` by
+themselves after being starved. `host` refused three headings at sizes of their own; they
+are steps of the type scale now, and `host`, `x86-xavier` and `x86-xavierasks` passed again.

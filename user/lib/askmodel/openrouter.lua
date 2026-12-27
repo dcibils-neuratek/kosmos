@@ -20,6 +20,16 @@ local function price(text)
   return n and n >= 0 and n * 1e6 or nil
 end
 
+local function sees_pictures(architecture)
+  local takes = type(architecture) == "table" and architecture.input_modalities
+
+  for _, kind in ipairs(type(takes) == "table" and takes or {}) do
+    if kind == "image" then return true end
+  end
+
+  return false
+end
+
 function openrouter.list(q)
   local data, why = askmodel.get((q.address or HOME) .. "/models")
 
@@ -31,7 +41,8 @@ function openrouter.list(q)
     local p = type(m.pricing) == "table" and m.pricing or {}
 
     out[#out + 1] = { id = m.id, name = m.name or m.id, holds = tonumber(m.context_length),
-                      reading = price(p.prompt), writing = price(p.completion) }
+                      reading = price(p.prompt), writing = price(p.completion),
+                      pictures = sees_pictures(m.architecture) }
   end
 
   return out

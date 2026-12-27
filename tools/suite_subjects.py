@@ -798,6 +798,9 @@ suite("x86-previewpane", "app", ["app:tracker", "lib:previewpane.lua", "lib:prev
 suite("x86-askmodel", "app", ["lib:askmodel.lua", "lib:askmodel", "lib:sse.lua", "lib:http.lua", "lib:json.lua",
                               "lib:llm.lua", "lib:netstream.lua", "kit:thread", "files:user/servers/llm*"],
       "run_askmodel.py: an answer as it arrives - cut, quiet, refused, stopped; the LLM server and four services")
+suite("x86-xavierasks", "app", ["app:assistant", "lib:modelservices.lua", "lib:modelpicker.lua", "lib:askmodel.lua",
+                                "lib:askmodel", "lib:conversations.lua", "lib:http.lua"],
+      "run_xavierasks.py: a service's model chosen and asked from Xavier's window, its cost, and the limit")
 suite("x86-modelservices", "app", ["app:assistant", "lib:modelservices.lua", "lib:modelsheet.lua", "lib:askmodel.lua",
                                    "lib:askmodel", "lib:http.lua", "lib:prefs.lua", "files:user/servers/keyring*",
                                    "files:user/servers/keyfile*"],

@@ -19,12 +19,18 @@ local ui = use("/Kosmos/Libraries/ui.lua")
 local llm = use("/Kosmos/Libraries/llm.lua")
 local conversations = use("/Kosmos/Libraries/conversations.lua")
 local clock = use("/Kosmos/Libraries/clock.lua")
+local services = use("/Kosmos/Libraries/modelservices.lua")
 
 local box = {}
 
 local W, H = 760, 340
 
+local names = {}                        -- a service's models, as they are called
+
 local function short(name)
+  local id, there = services.split(name)
+
+  if id ~= "here" then return names[name] or there end
   local n = (name or ""):gsub("%.gguf$", "")
   n = n:gsub("%.([^.]*)$", " %1")
   return n
@@ -54,6 +60,12 @@ function box.run(tokens)
 
   local conv = conversations.new()
   conv.model = conversations.chosen() or llm.choose() or ""
+
+  local service, there = services.split(conv.model)
+
+  if service ~= "here" then
+    for _, m in ipairs(services.models()) do names[m.ref] = m.name end
+  end
 
   local typed = ""
   local model = { state = "looking", name = "", arch = "", loaded = 0, size = 0 }
@@ -132,8 +144,9 @@ function box.run(tokens)
     if pending then
       lines = { { s = pending, dim = true }, { gap = true }, { s = waiting or "Asking\u{2026}", dim = true } }
     elseif #lines == 0 then
-      lines = { { s = said ~= "" and said or (waiting or ("Answered here, on this machine, by " ..
-                  short(conv.model) .. ".")), dim = true } }
+      lines = { { s = said ~= "" and said or (waiting or (service ~= "here" and
+                  ("%s answers. Your question goes to %s."):format(short(conv.model), services.name(service)) or
+                  "Answered here, on this machine, by " .. short(conv.model) .. ".")), dim = true } }
     end
 
     local h = 0
@@ -173,7 +186,58 @@ function box.run(tokens)
     end
   end
 
+  -- A question to a model at a service. One it refuses goes back in the box.
+  local function ask_service(question)
+    local turns = {}
+
+    for _, t in ipairs(conv.turns) do
+      turns[#turns + 1] = { who = "you", text = t.you }
+      turns[#turns + 1] = { who = "model", text = t.xavier ~= "" and t.xavier or "(no answer)" }
+    end
+
+    turns[#turns + 1] = { who = "you", text = question }
+
+    local t = { you = question, xavier = "", tokens = 0, model = conv.model }
+    local began = sys.ticks()
+
+    local a, why = services.ask_in(win, { service = service, model = there, turns = turns,
+                                          before = conversations.preamble(true) }, function(e)
+      if not live or live.turn ~= t then return end
+
+      if e.kind == "text" then
+        t.xavier = t.xavier .. e.text
+      elseif e.kind == "cost" then
+        t.tokens, t.usd, t.about = e.written or 0, e.usd, e.about
+      elseif e.kind == "failed" and t.xavier == "" then
+        table.remove(conv.turns)
+        live, typed, said = nil, question, (tostring(e.why):gsub("^%l", string.upper))
+        if e.limit then said = said .. ". Xavier's window can go past it." end
+        print("xavier box: not answered, " .. tostring(e.why))
+      elseif e.kind == "done" or e.kind == "failed" then
+        live = nil
+        t.write_us, t.stopped = (sys.ticks() - began) * 1000000 // hz, e.kind == "failed"
+        conv.updated = (clock.now() or {}).epoch or 0
+        print(("xavier box: %s answered, %d bytes"):format(t.model, #t.xavier))
+        save()
+      end
+
+      win.dirty = true
+    end)
+
+    if not a then
+      said = "Xavier could not ask: " .. tostring(why)
+      return
+    end
+
+    if conv.created == 0 then conv.created = (clock.now() or {}).epoch or 0 end
+    conv.turns[#conv.turns + 1] = t
+    live, said = { turn = t, away = a }, ""
+    print("xavier box: asked " .. t.model)
+  end
+
   local function ask(question)
+    if service ~= "here" then return ask_service(question) end
+
     local turns = {}
 
     for i = (conv.forgotten or 0) + 1, #conv.turns do turns[#turns + 1] = conv.turns[i] end
@@ -228,6 +292,11 @@ function box.run(tokens)
 
   -- The model: the conversation's, loaded when it is not the one in.
   local function watch_model()
+    if service ~= "here" then
+      model.state = "ready"
+      return
+    end
+
     local s, why = llm.stats()
 
     if not s then
@@ -273,7 +342,7 @@ function box.run(tokens)
   end
 
   local function close()
-    if live then live.answer:stop() end
+    if live then (live.away or live.answer):stop() end
     print("xavier box: closed")
     win:close()
   end
@@ -315,7 +384,7 @@ function box.run(tokens)
   end
 
   function win:on_frame()
-    if live then
+    if live and live.answer then
       self.poll_wait_ticks = 8
       local grew = false
 

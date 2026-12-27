@@ -878,6 +878,8 @@ SUITES = [
     # stood in for here (`docs/xavierclient.md`, L1 and L2).
     Suite("x86-askmodel", ["python3", "tools/run_askmodel.py", X86], x86=True),
     # Xavier's Services sheet: keys kept, refused and removed, and the limit.
+    # A model at a service asked from the window, against a server here.
+    Suite("x86-xavierasks", ["python3", "tools/run_xavierasks.py", X86], x86=True),
     Suite("x86-modelservices", ["python3", "tools/run_modelservices.py", X86], x86=True),
     Suite("x86-smbd", ["python3", "tools/run_smbd.py", X86], x86=True),
 

@@ -1,0 +1,139 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Known limits - Kosmos</title>
+<meta name="description" content="What Kosmos does not do yet: security, laptops, the web, updates and devices, so you know before you download it.">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1122" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Known limits - Kosmos">
+<meta property="og:description" content="What Kosmos does not do yet: security, laptops, the web, updates and devices, so you know before you download it.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css?v=0.12.187n">
+<script>document.documentElement.className = "js";</script>
+<script src="site.js?v=0.12.187n" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><picture><source srcset="brand/kosmos-lockup-night.svg" media="(prefers-color-scheme: dark)"><img src="brand/kosmos-lockup.svg" alt="Kosmos, home" width="110" height="30"></picture></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Site">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="applications.html">Applications</a></li>
+        <li><a href="hardware.html">Hardware</a></li>
+        <li><a href="philosophy.html">Philosophy</a></li>
+        <li><a href="book.html">The book</a></li>
+        <li><a href="author.html">The author</a></li>
+        <li><a class="get" href="install.html">Download</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="page-head">
+  <div class="wrap">
+    <div class="text">
+      <h1>Known limits</h1>
+      <p class="lede">Kosmos is young, and there are things it doesn't do. These are the ones I'd want to know before downloading it.</p>
+    </div>
+  </div>
+</div>
+
+<section class="section" aria-labelledby="files-h">
+  <div class="wrap">
+    <h2 id="files-h">Your files and your privacy</h2>
+    <div class="prose">
+      <ul>
+        <li><b>The disk isn't encrypted.</b> Someone who has your stick or your disk can read the files on it, even if you set a password. Don't keep anything on it that would hurt you if you lost it.</li>
+        <li><b>A forgotten password loses your saved passwords.</b> You can set a new one by editing a file on the stick, and your files stay. The mail, Wi-Fi and other passwords Kosmos kept for you are gone.</li>
+        <li><b>One person per computer.</b> There are no separate accounts yet.</li>
+        <li><b>Keep a copy of your work somewhere else.</b> Kosmos is new, and few people have used it for long.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="laptops-h">
+  <div class="wrap">
+    <h2 id="laptops-h">Laptops</h2>
+    <div class="prose">
+      <ul>
+        <li><b>Closing the lid doesn't put it to sleep.</b> Turn the laptop off when you finish.</li>
+        <li><b>Many touchpads don't work.</b> Use a USB or Bluetooth mouse, or the red pointing stick on a ThinkPad.</li>
+        <li><b>Touch screens don't work.</b></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="pc-h">
+  <div class="wrap">
+    <h2 id="pc-h">Your PC</h2>
+    <div class="prose">
+      <ul>
+        <li><b>Secure Boot has to be off.</b> The loader isn't signed.</li>
+        <li><b>Old PCs that start without UEFI can't run it.</b></li>
+        <li><b>The screen keeps the size the PC starts with.</b> You can't change the resolution from Kosmos.</li>
+        <li><b>Kosmos only drives the devices it has a driver for.</b> The <a href="hardware.html">hardware page</a> has the list. Wi-Fi and Ethernet are the ones most likely to be missing.</li>
+        <li><b>You can't install it on a PC's disk.</b> It runs from the stick, and your files stay on the stick.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="web-h">
+  <div class="wrap">
+    <h2 id="web-h">The web and your apps</h2>
+    <div class="prose">
+      <ul>
+        <li><b>Netflix, Disney+ and other protected films don't play.</b> They need software that is only licensed to a few browsers.</li>
+        <li><b>Windows, Mac and Linux programs don't run on it directly.</b> Alpine Linux runs in a window of its own.</li>
+        <li><b>Arabic, Hebrew and Hindi text doesn't show correctly.</b></li>
+        <li><b>You can't print.</b> Save a PDF and print it from another computer.</li>
+        <li><b>Bluetooth headphones don't work.</b> Bluetooth is for keyboards and mice.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="updates-h">
+  <div class="wrap">
+    <h2 id="updates-h">Updates and speed</h2>
+    <div class="prose">
+      <ul>
+        <li><b>Kosmos doesn't update itself.</b> Applications update from Packages, but a new version of the system is a new download.</li>
+        <li><b>In QEMU on an Apple silicon Mac it's slow.</b> The Mac has to imitate a PC's processor. A real PC is much faster.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="site-foot">
+  <div class="bands" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="inner">
+    <div class="wrap">
+      <div>
+        <img src="brand/kosmos-lockup-night.svg" alt="Kosmos" width="96" height="26">
+        <p>Written for Kosmos 0.12.187. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+        <p class="small">Kosmos is an experiment and a work in progress. Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
+      </div>
+      <ul aria-label="Elsewhere">
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/releases">Releases</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/LICENSE">Licence</a></li>
+        <li><a href="book/index.html">The Kosmos Book</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

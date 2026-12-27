@@ -1990,7 +1990,7 @@ actions, with the files it names):
 
 **Every application in the DISPLAY band starves the servers below it - FOUND 7 December 2026** (the clipboard lane): with Solar System running flat out on one processor, the network stack and `mdnsd`, in NORMAL, never ran, and `/Discovery` never answered. `init.lua`'s "The screen to everything" grant already calls itself wrong; which band an application's compute belongs in is Diego's decision (`docs/scheduler.md`). **Decided 27 December 2026: applications run below the window manager** (Diego, asked: "yes"); how is `scheduler.md`, *Applications below the window manager*. After Release 1, first of the scheduler's work.
 
-**Kosmos Cloud - ASKED 27 December 2026, after Release 1** (Diego: "very similar to what Apple does with iCloud", "you have a cloud-based hard drive", "Your settings are migrated over accounts, over different computers with the same account", "You can store passwords, you can store encrypted information in the cloud", "while logging into a Cosmos application, you can log in with your Cosmos cloud account"). To be designed first: feature set, mockup, architecture and diagram, for Diego to agree. What he asked for:
+**Kosmos Cloud - ASKED 27 December 2026, after Release 1. Designed the same day, for Diego to agree: `cloud.md`, `cloud.html`** (Diego: "very similar to what Apple does with iCloud", "you have a cloud-based hard drive", "Your settings are migrated over accounts, over different computers with the same account", "You can store passwords, you can store encrypted information in the cloud", "while logging into a Cosmos application, you can log in with your Cosmos cloud account"). To be designed first: feature set, mockup, architecture and diagram, for Diego to agree. What he asked for:
 
 - **A drive in the cloud**, a place in Tracker and in every Open and Save panel, the same on every computer signed in.
 - **Settings that follow the account**: `prefs.lua` already keeps every application's in one folder, so no application changes for it.
@@ -13833,8 +13833,9 @@ spend a day here; a laptop cannot.
   Login and the lock screen are built (`login.md`). **The disk, ASKED 27
   December 2026** (Diego: "how hard is to add encryption to our file
   system? Because that's one of the things that is very needed for real
-  world sensitive information"). *Proposed, for him to agree*: with the
-  installer, after Release 1, since that is what makes a disk Kosmos's own.
+  world sensitive information"). **AGREED 27 December**: AES-256-XTS, the
+  password through Argon2id, a recovery key of 256 random bits, with the
+  installer, right after Release 1, since that is what makes a disk Kosmos's own.
   **The cipher is the small part**: every block goes through the two
   functions `kfs.h` is handed, `read` and `write`, so AES-XTS goes under them
   and `kfs.c` does not change; the journal and names are covered with the
@@ -13849,6 +13850,17 @@ spend a day here; a laptop cannot.
   started from afar, which waits for its password. **What it does not do**:
   protect a machine that is on and unlocked, or notice a boot partition
   somebody changed, which is Secure Boot's work.
+- **Connections a quantum computer cannot open later - AGREED 27 December
+  2026**, after Release 1 (Diego asked whether the disk's cipher is quantum
+  safe, and said "Sure" to checking the rest). A recording made today can be
+  opened years later if only the key exchange is broken. AES-256 is safe as
+  far as is known; X25519 and elliptic curves are not. So every connection is
+  checked - the TLS Kit, JetSki's own TLS, the SSH Kit, WireGuard - and ML-KEM
+  added beside X25519, so both have to be broken. ML-KEM goes in the Crypto
+  Kit, held to FIPS 203's vectors. A first look finds none in Kosmos's own
+  kits; JetSki's OpenSSL 4.1 has it built in and among the groups it
+  offers by default, to be seen in a real handshake. WireGuard's protocol has no place for it, only a pre-shared key.
+  Kosmos Cloud's sharing is designed with it from the start.
 - **Permissions a person grants**: the per-launcher consent step.
 - **Crash recovery**: a server or application that dies restarted, with
   a report, the desktop untouched.

@@ -193,6 +193,8 @@ function list(win, state, st)
     top = top + ROW
   end
 
+  local first                             -- the first row's button
+
   for i, service in ipairs(services.ALL) do
     local r = st and st.rows[i]
     local says, under, good, button = "", "", false, nil
@@ -209,6 +211,8 @@ function list(win, state, st)
           key_form(win, state, r)
         end
       end }
+
+      first = first or controls[1]
 
       if r.id == "openrouter" and r.has then
         controls[2] = ui.switch{ on = not st.anyone, name = "Only services that don\u{2019}t keep your words",
@@ -240,7 +244,15 @@ function list(win, state, st)
                   color = "text_dim", role = "ui" })
   s.submit = s.buttons.Done.on_click
   show(win, state, s)
-  if st then print("xavier: services shown") end
+  if st then
+    print("xavier: services shown")
+
+    -- Where the first row's button is in the window, for a test's pointer.
+    local x, y, v = first.w // 2, first.h // 2, first
+
+    while v do x, y, v = x + (v.x or 0), y + (v.y or 0), v.parent end
+    print(("xavier: Get a Model at %d,%d"):format(x, y))
+  end
 end
 
 -- Returns what is on the window: `it.sheet` is nil once it is put away, and

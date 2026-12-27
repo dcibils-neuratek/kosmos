@@ -7285,6 +7285,8 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	@# And Mail's conversations, OAuth 2 and signatures (`docs/mailrework.md`,
 	@# R4, R6 and D4c).
 	$(HOSTDIR)/lua tools/test_mailthreads.lua
+	$(HOSTDIR)/lua tools/test_conversations.lua
+	$(HOSTDIR)/lua tools/test_answertext.lua
 	$(HOSTDIR)/lua tools/test_oauth.lua
 	$(HOSTDIR)/lua tools/test_mailsigs.lua
 	$(HOSTDIR)/lua tools/test_mailrules.lua

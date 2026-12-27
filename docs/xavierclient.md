@@ -138,6 +138,8 @@ so an answer cut off by the network is shown as far as it came, with Ask Again.
    (`testing.md` 18.1383), but for signing in to OpenRouter in JetSki: its key is pasted
    like the others until then.
 4. **L4**: the window: conversations, search, pins, the model list, answers laid out.
+   **Built, 0.12.483** (`testing.md` 18.1384), and the box over everything asks a service
+   too. Signing in to OpenRouter in JetSki is not built.
 5. **L5**: attachments, editing a question, asking again, two models at once, projects.
 6. **L6**: tools, asking first.
 

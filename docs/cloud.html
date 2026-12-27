@@ -1,0 +1,352 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Kosmos Cloud, drawn before it is built: one account for files, settings,
+  passwords and photos on every computer and phone. Drawn on 27 December 2026
+  for Diego to agree; docs/cloud.md is its design. Every person, file, size
+  and device in it is made up. A view is opened by its name after the #, and
+  -dark after that shows it in the dark look (#share-dark).
+-->
+<title>Kosmos Cloud</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ground:#f3f4f7;--ink:#1b2330;--muted:#5b6677;--rule:#dde2ea;--chip:#e7eaf1;--accent:#2a55c9;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ground:#14171c;--ink:#e8eaee;--muted:#9aa2ae;--rule:#2a2f38;--chip:#232833;--accent:#7d9cf0}}
+:root[data-theme="dark"]{--ground:#14171c;--ink:#e8eaee;--muted:#9aa2ae;--rule:#2a2f38;--chip:#232833;--accent:#7d9cf0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.55 var(--body)}
+.wrap{max-width:1080px;margin:0 auto;padding:36px 16px 72px}
+h1{font-size:28px;margin:0 0 6px}h2{font-size:19px;margin:38px 0 8px}
+.wrap>p{max-width:74ch;margin:8px 0}.wrap>.sub{color:var(--muted);margin-bottom:20px}
+.wrap>.cap{color:var(--muted);font-size:14px;min-height:3.2em}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.bar button{font:500 13.5px var(--body);color:var(--ink);background:var(--chip);border:1px solid transparent;border-radius:99px;padding:5px 13px;cursor:pointer}
+.bar button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+button:focus-visible,input:focus-visible{outline:2px solid #3584e4;outline-offset:1px}
+.tw{overflow-x:auto}.tw table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 12px 7px 0;border-bottom:1px solid var(--rule);vertical-align:top}th{color:var(--muted);font-weight:500}
+
+/* The desktop: 1048 by 700, scaled to the page. On a narrow page (.slim) it is
+   laid out at its real size, one column wide. */
+.scale{position:relative;width:100%;overflow:hidden;border-radius:10px}
+.desk{--win:#fff;--soft:#f6f5f4;--side:#efeeec;--line:#dedad5;--wink:#1d1f24;--dim:#676b73;--sel:#3584e4;--link:#1c66c4;--quiet:#e4e1dd;--ok:#1f7a3f;--warn:#a35200;--bad:#c01620;--ask:#e6effb;--amber:#fdf3dc;
+  position:relative;width:1048px;height:700px;transform-origin:0 0;background:#2f5fb8;color:var(--wink);font:13.5px/1.45 var(--body);overflow:hidden}
+.desk.night{--win:#1f2126;--soft:#26282e;--side:#2b2d33;--line:#3a3d45;--wink:#eceef2;--dim:#a0a5af;--link:#8fbdf8;--quiet:#3a3d45;--ok:#8fd6a5;--warn:#f0b375;--bad:#ff8f88;--ask:#2b3b55;--amber:#3d3324;background:#1c2f5c}
+.desk button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.desk p{margin:0}
+.strip{height:26px;padding:0 14px;color:#fff;display:flex;justify-content:space-between;align-items:center;font-size:12.5px}
+.strip span{display:flex;gap:10px;align-items:center}
+svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.win{position:absolute;background:var(--win);border-radius:10px;overflow:hidden;box-shadow:0 16px 40px rgba(0,0,0,.35);display:flex}
+.big{left:24px;top:42px;width:1000px;height:634px}
+.side{width:196px;flex:none;background:var(--side);border-right:1px solid var(--line);padding:0 8px;overflow:hidden}
+.side .t{height:46px;display:flex;align-items:center;padding-left:10px;font-weight:600;font-size:14px}
+.side small{display:block;color:var(--dim);font-size:12.5px;padding:9px 10px 3px}
+.desk .pl{display:flex;align-items:center;gap:10px;width:100%;height:32px;padding:0 10px;border-radius:7px;white-space:nowrap}
+.pl svg{color:var(--dim)}.desk .pl:hover{background:var(--quiet)}.desk .pl.on{background:var(--quiet);font-weight:500}.pl.on svg{color:var(--link)}
+.pl i{margin-left:auto;font-style:normal;color:var(--dim);font-size:12.5px;font-weight:400}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.head{height:46px;flex:none;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:4px;padding:0 12px 0 18px;white-space:nowrap}
+.head.nav{padding-left:10px}
+.head .name{font-weight:600;font-size:14px}.head .facts{color:var(--dim);font-size:12.5px;margin-left:8px}
+.grow{flex:1;min-width:0}
+.ic{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;color:var(--dim);flex:none}
+.desk button.ic:hover,.desk .ic.on{background:var(--quiet);color:var(--wink)}
+.trail{border:1px solid var(--line);border-radius:8px;height:31px;display:flex;align-items:center;gap:8px;padding:0 12px;font-weight:500;margin-left:4px}
+.desk .srch{border:1px solid var(--line);border-radius:7px;height:31px;width:150px;padding:0 10px;color:var(--wink);background:var(--win);font:inherit;margin-right:4px}
+.srch::placeholder{color:var(--dim)}
+.lights{display:flex;gap:4px;margin-left:10px;flex:none}.lights i{width:18px;height:18px;border-radius:50%}
+.lights i:nth-child(1){background:#28c840}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#ff5f57}
+.back .lights i{background:var(--line)}
+.foot{height:26px;flex:none;border-top:1px solid var(--line);background:var(--soft);display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 14px;color:var(--dim);font-size:12.5px;white-space:nowrap}
+.desk .b{height:31px;padding:0 13px;border-radius:7px;border:1px solid var(--line);background:var(--win);font-weight:500;white-space:nowrap;display:inline-flex;align-items:center;gap:7px}
+.desk .b:hover{background:var(--quiet)}
+.desk .b.go{background:#2a72cf;border-color:#2a72cf;color:#fff}.desk .b.go:hover{background:#1c66c4}.desk .b.red{color:var(--bad)}
+.desk .b:disabled{opacity:.45;cursor:default}
+.btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.desk .ln{color:var(--link);font-weight:500}
+
+/* Tracker's list. */
+.split{flex:1;min-height:0;display:flex}.list{flex:1;min-width:0;overflow:auto}
+.desk .row{display:grid;grid-template-columns:20px minmax(0,1fr) 150px 58px 84px;gap:0 12px;align-items:center;min-height:32px;padding:0 14px;width:100%}
+.row.hd{color:var(--dim);border-bottom:1px solid var(--line)}
+.row .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .n em{font-style:normal;color:var(--dim)}
+.row>span:nth-child(n+4){color:var(--dim)}
+.row .st{display:flex;align-items:center;gap:7px;color:var(--dim);white-space:nowrap}
+.st.ok svg{color:var(--ok)}.st.send,.st.send svg{color:var(--link)}.row .st.two{color:var(--warn)}
+.desk button.row:hover{background:var(--soft)}
+.desk .row.on,.desk .row.on:hover{background:#2a72cf;color:#fff}.desk .row.on *{color:#fff}.row.on .d:not(.dir){box-shadow:0 0 0 1.5px #fff}
+.d{width:14px;height:16px;border-radius:3px;display:block}.d.dir{height:12px;width:16px;background:#e3a94a}
+.pane{width:250px;flex:none;border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:auto}
+.shot{height:160px;flex:none;background:var(--soft);border-bottom:1px solid var(--line);display:grid;place-items:center}
+.pic{position:relative;overflow:hidden;background:linear-gradient(180deg,#f6b37a 0%,#e9846a 30%,#8a5c8f 58%,#2c3e6b 59%,#1d2b52 100%)}
+.pic::before{content:"";position:absolute;left:60%;top:34%;width:14%;aspect-ratio:1;border-radius:50%;background:#ffe0a8}
+.pic.b{background:linear-gradient(180deg,#9fc9ee 0 45%,#e8d9b0 46% 60%,#4f9a8d 61%)}.pic.c{background:linear-gradient(170deg,#22405c,#3f7a86 48%,#e6b97c 49%,#a4683c)}
+.pic.d2{background:linear-gradient(180deg,#d7e3ea 0 40%,#7d96a5 41% 62%,#3d5563 63%)}.pic.e{background:linear-gradient(200deg,#f0d9c0,#c98b6d 50%,#5b3f4a)}
+.pic.c::before,.pic.e::before{display:none}
+.about{padding:13px 16px 16px;display:flex;flex-direction:column;gap:10px}
+.about b{font-size:14px;overflow-wrap:anywhere}.about p{color:var(--dim);font-size:12.5px}
+.about .b{width:100%}
+.prog{height:4px;border-radius:2px;background:var(--line);overflow:hidden}.prog i{display:block;height:4px;background:var(--sel)}
+
+/* Menus and sheets. */
+.menu{position:absolute;right:74px;top:42px;width:264px;background:var(--win);border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 34px rgba(0,0,0,.28);padding:8px;z-index:4}
+.menu small{display:block;color:var(--dim);font-weight:500;padding:7px 10px 3px;font-size:12.5px}
+.desk .menu button{display:flex;justify-content:space-between;align-items:center;width:100%;height:32px;padding:0 10px;border-radius:7px}
+.desk .menu button:hover{background:#2a72cf;color:#fff}.menu kbd{font:inherit;color:var(--dim)}.menu button:hover kbd{color:#fff}
+.menu hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
+.shade{position:absolute;inset:0;background:rgba(20,22,28,.42);display:grid;grid-template-columns:minmax(0,1fr);place-items:center;z-index:5;padding:14px}
+.sheet{width:480px;max-width:100%;max-height:100%;overflow:auto;background:var(--win);border-radius:12px;box-shadow:0 18px 44px rgba(0,0,0,.35);padding:20px 22px;display:flex;flex-direction:column;gap:13px}
+.sheet h3,.set h3{margin:0;font-size:18px;font-weight:600}.sheet p{color:var(--dim)}
+.sheet .end{display:flex;justify-content:flex-end;gap:8px;margin-top:3px;flex-wrap:wrap}
+
+/* Cards of rows. */
+.page{flex:1;overflow:auto;padding:20px 26px 26px;background:var(--soft)}
+.page h4{font-size:14px;font-weight:600;margin:20px 0 8px}.page h4:first-child{margin-top:0}
+.card{background:var(--win);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.cr{display:flex;align-items:center;gap:12px;min-height:50px;padding:7px 14px;width:100%}
+.cr+.cr{border-top:1px solid var(--line)}.cr small{display:block;color:var(--dim);font-size:12.5px}
+.cr>svg{color:var(--dim);width:18px;height:18px}.cr b{font-weight:500}.cr .r{color:var(--dim);white-space:nowrap}
+.desk .sw{width:40px;height:23px;border-radius:12px;background:#8d9198;position:relative;flex:none}.sw::after{content:"";position:absolute;left:2.5px;top:2.5px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .12s}
+.desk .sw[aria-checked=true]{background:var(--sel)}.sw[aria-checked=true]::after{transform:translateX(17px)}
+.use{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line);margin:10px 0 9px}.use i{display:block}
+.key{display:flex;flex-wrap:wrap;gap:5px 16px;color:var(--dim);font-size:12.5px}.key i{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:7px;background:var(--ok)}.dot.off{background:var(--dim)}
+
+/* Setting up. */
+.set{left:224px;top:78px;width:600px;height:560px;flex-direction:column}
+.in{flex:1;overflow:auto;padding:26px 48px 20px;display:flex;flex-direction:column;gap:13px}
+.in .q{color:var(--dim)}
+.f{display:flex;flex-direction:column;gap:4px}.f span{font-weight:500}.f small{color:var(--dim);font-size:12.5px}
+.desk .f input,.desk .fi{height:31px;border:1px solid var(--line);border-radius:7px;background:var(--win);color:var(--wink);font:inherit;padding:0 10px;width:100%}
+.end2{flex:none;display:flex;justify-content:space-between;gap:8px;padding:12px 20px;border-top:1px solid var(--line);background:var(--soft)}
+.codes{display:flex;flex-wrap:wrap;gap:6px 14px;font:500 15.5px/1.5 var(--mono);background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:13px 16px;user-select:all}
+.six{font:500 34px/1.2 var(--mono);letter-spacing:.06em;text-align:center;padding:12px;background:var(--soft);border:1px solid var(--line);border-radius:9px}
+.note{background:var(--amber);border-radius:9px;padding:10px 13px}.fine{background:var(--ask);border-radius:9px;padding:10px 13px}
+.pick2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.desk .pick2 button{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:var(--win)}
+.desk .pick2 button:hover{background:var(--soft)}.desk .pick2 .on{border-color:var(--sel);box-shadow:inset 0 0 0 1px var(--sel)}
+.pick2 b{display:block;font-weight:600}.pick2 small{color:var(--dim);font-size:12.5px;display:block}
+.vers{display:grid;grid-template-columns:1fr 1fr;gap:12px}.vers>div{border:1px solid var(--line);border-radius:10px;padding:13px 14px;display:flex;flex-direction:column;gap:9px}
+.vers .txt{background:var(--soft);border-radius:7px;padding:10px 12px;font-size:12.5px;min-height:104px}.vers mark{background:#ffe58a;color:#1d1f24;border-radius:2px}
+.vers .b{align-self:flex-start}
+.who{display:flex;align-items:center;gap:10px}.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:600;font-size:12.5px;flex:none}
+.ban{position:absolute;right:16px;top:38px;width:366px;max-width:calc(100% - 32px);background:var(--win);border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.35);padding:13px 15px;z-index:3;display:flex;flex-direction:column;gap:9px}
+.said{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#24262c;color:#fff;border-radius:9px;padding:8px 14px;z-index:9;max-width:92%;font-size:13px;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.board{width:260px;height:260px;border-radius:8px;background:conic-gradient(#d9c7a7 25%,#8d6f4e 0 50%,#d9c7a7 0 75%,#8d6f4e 0) 0 0/65px 65px}
+.app{flex:1;display:grid;place-items:center;background:var(--soft);padding:16px}.app>div{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+
+/* The phone, in Endeavour's colours, as mobile-phone.html draws them. */
+.ph{--bg:#f6f5f4;--raised:#fff;--pink:#241f31;--pdim:#5f5e64;--psoft:#e3e0dd;--m:#1c66c4;--psel:#e0eafa;
+  position:absolute;left:96px;top:36px;width:320px;height:652px;border-radius:30px;box-shadow:0 0 0 9px #0c0c0f,0 22px 50px rgba(0,0,0,.5);background:var(--bg);color:var(--pink);overflow:hidden;display:flex;flex-direction:column;font-size:14.5px}
+.night .ph{--bg:#1e1d24;--raised:#2b2a32;--pink:#f1eff4;--pdim:#aeabb8;--psoft:#383640;--m:#8fbdf8;--psel:#2c3950}
+.ps{height:32px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:4px 24px 0;font-size:12.5px;font-weight:500}
+.phd{min-height:50px;flex:none;display:flex;align-items:center;padding:0 8px 0 18px;border-bottom:1px solid var(--psoft);font-weight:600;font-size:17px}
+.phd.sub{padding-left:4px}.desk .ib{width:44px;height:44px;display:grid;place-items:center;color:var(--m);flex:none}.ib svg{width:20px;height:20px}
+.pb{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:12px}
+.pc{background:var(--raised);border:1px solid var(--psoft);border-radius:14px;overflow:hidden;flex:none}
+.desk .pr{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:6px 13px}.pr+.pr{border-top:1px solid var(--psoft)}
+.pr .grow b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pr small{display:block;color:var(--pdim);font-size:12.5px}
+.pr>svg{color:var(--pdim);width:18px;height:18px}
+.pf{height:64px;flex:none;margin:0 10px 10px;border-radius:18px;background:var(--raised);box-shadow:0 2px 10px rgba(20,20,30,.14);display:flex;padding:4px}
+.desk .pf button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11.5px;font-weight:500;color:var(--pdim);border-radius:14px}.pf svg{width:19px;height:19px}.desk .pf .on{background:var(--psel);color:var(--m)}
+.ph .pbtn{min-height:44px;border-radius:10px;padding:0 16px;font-weight:600;background:#2a72cf!important;color:#fff!important;display:inline-flex;align-items:center;justify-content:center}
+.pg{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.desk .pg .pic:not([class*=' ']),.desk .pg .pic[class='pic ']{background:linear-gradient(180deg,#f6b37a 0%,#e9846a 30%,#8a5c8f 58%,#2c3e6b 59%,#1d2b52 100%)}.desk .pg .pic{height:88px;border-radius:9px;display:block}
+.pg .pic span{position:absolute;right:5px;bottom:5px;width:19px;height:19px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;display:grid;place-items:center}.pg .pic span svg{width:11px;height:11px}
+.paper{line-height:1.6}.cur{display:inline-block;width:2px;height:1.05em;background:var(--sel);vertical-align:-2px}
+.pcw{left:470px;top:96px;width:540px;height:470px;flex-direction:column}
+
+.slim{width:100%;height:690px}
+.slim .big,.slim .set{left:8px;top:34px;width:calc(100% - 16px);height:646px}
+.slim .side{position:absolute;z-index:3;left:0;top:46px;bottom:0;width:210px;padding-top:8px;box-shadow:8px 0 20px rgba(0,0,0,.2);display:none}.slim .side.open{display:block}.slim .side .t{display:none}
+.slim .srch,.slim .pane,.slim .head .facts,.slim .wide{display:none}
+.slim .head,.slim .head.nav{padding:0 10px}.slim .head .name{overflow:hidden;text-overflow:ellipsis}
+.slim .row{grid-template-columns:20px minmax(0,1fr) auto;padding:0 10px;min-height:38px}.slim .row>span:nth-child(n+4){display:none}
+.slim .pane.open{display:flex;position:absolute;left:0;right:0;bottom:0;width:auto;max-height:330px;border:0;border-top:1px solid var(--line);background:var(--win);z-index:2;box-shadow:0 -10px 24px rgba(0,0,0,.18)}.slim .pane .shot{display:none}
+.slim .page{padding:16px 12px}.slim .in{padding:20px 18px}.slim .codes{font-size:14px;gap:4px 12px;padding:11px 12px}.slim .menu{right:8px}
+.slim .vers,.slim .pick2{grid-template-columns:1fr}.slim .vers .txt{min-height:0}
+.slim .cr{flex-wrap:wrap}.slim .cr .grow{flex-basis:60%}
+.slim .sheet{padding:18px 16px}.slim .ph{left:50%;margin-left:-160px;top:34px;height:644px}.slim .pcw{display:none}
+.slim .foot span+span{display:none}
+.tog{display:none!important}.slim .tog{display:grid!important}.slim .nowide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Kosmos Cloud</h1>
+<p class="sub">One account for your files, settings, passwords and photos, on every computer and phone you sign in on. Everything is encrypted before it leaves, and the server can't read it. The windows below work: pick a view and press the buttons.</p>
+<div class="bar" id="views"></div>
+<div class="scale" id="scale"><div class="desk" id="desk"></div></div>
+<p class="cap" id="cap" aria-live="polite"></p>
+
+<h2>What a file's state means</h2>
+<div class="tw"><table>
+<tr><th>In Tracker</th><th>What it means</th></tr>
+<tr><td>On this computer</td><td>The file is here and in the cloud. It opens without a network.</td></tr>
+<tr><td>Only in the cloud</td><td>The name is here and the contents are not. Opening it brings it.</td></tr>
+<tr><td>Being sent</td><td>It was saved here and is on its way to the cloud.</td></tr>
+<tr><td>Waiting to be sent</td><td>There is no network. It goes when there is one.</td></tr>
+<tr><td>Two versions</td><td>Two devices changed it before they heard from each other. Both are kept until you choose.</td></tr>
+</table></div>
+
+<h2>What the server can see</h2>
+<div class="tw"><table>
+<tr><th>It can see</th><th>It can't see</th></tr>
+<tr><td>Your email address</td><td>Your password and your recovery key</td></tr>
+<tr><td>How many things you keep, and about how large each is</td><td>What is in them, their names and their folders</td></tr>
+<tr><td>When something changes, and from which internet address</td><td>Which application changed it</td></tr>
+<tr><td>Which accounts you share with</td><td>What you share with them</td></tr>
+</table></div>
+<p class="sub">People, files, sizes and devices are made up. The design is in <a href="cloud.md" style="color:var(--accent)">cloud.md</a>.</p>
+</div>
+<script>
+const P={cloud:'M7 19a5 5 0 0 1-.6-9.960A6.500 6.500 0 0 1 19 10.500 4.300 4.300 0 0 1 18 19z',home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',desk:'M3 5h18v12H3zM9 21h6',doc:'M6 3h8l4 4v14H6z',down:'M12 4v11M7 11l5 5 5-5M5 20h14',pics:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4',film:'M4 5h16v14H4zM8 5v14M16 5v14',music:'M9 18V6l10-2v12M9 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0M19 16a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+prev:'M15 6l-6 6 6 6',next:'M9 6l6 6-6 6',dots:'M12 5h.01M12 12h.01M12 19h.01',side:'M4 5h16v14H4zM9 5v14',ok:'M5 13l4 4L19 7',up:'M12 20V8M7 12l5-5 5 5',two:'M8 8h12v12H8zM16 8V4H4v12h4',folder:'M3 7V5h6l2 3h10v11H3z',people:'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7M3 20c0-4 3-6 6-6s6 2 6 6M16 4.500a3.500 3.500 0 0 1 0 6M18 14.500c2 .8 3 2.500 3 5.500',
+gear:'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.500v-5M9 19.500v-5',key:'M8 19a4 4 0 1 0 0-8 4 4 0 0 0 0 8M11 12l8-8M16 7l3 3',mail:'M3 6h18v12H3zM3 7l9 7 9-7',star:'M12 4l2.400 5 5.600.700-4 3.900 1 5.600-5-2.700-5 2.700 1-5.600-4-3.900 5.600-.700z',pc:'M3 5h18v11H3zM8 20h8M12 16v4',lap:'M5 5h14v10H5zM2 19h20',phone:'M7 3h10v18H7zM11 18h2',back:'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',clock:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3 2',inbox:'M4 13l3-8h10l3 8v6H4zM4 13h5l1 3h4l1-3h5',day:'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M19 5l-1.500 1.500M6.500 17.500L5 19',all:'M5 5h4v4H5zM15 5h4v4h-4zM5 15h4v4H5zM15 15h4v4h-4z',pen:'M4 20h4L19 9l-4-4L4 16z'};
+const I=n=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const ib=(n,t,a,c='')=>`<button class="ic ${c}" title="${t}" aria-label="${t}" data-a="${a}">${I(n)}</button>`;
+const lights='<div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>';
+const sw=(k,t)=>`<button class="sw" role="switch" aria-checked="${!!S.on[k]}" aria-label="${t}" data-a="sw:${k}"></button>`;
+const KEY='7KQM 2XVD 9HTR B4WN 6PZC E8GJ 3SFY MD5A V0KR 1TNH C9XQ W2BE 84GP'.split(' ');
+const VIEWS=[['create','A new account'],['recovery','The recovery key'],['signin','Another computer'],['approve','Approving a device'],['tracker','The drive in Tracker'],['conflict','Two versions'],['cloud','What is synced'],['devices','Your devices'],['share','Sharing a folder'],['app','Signing in to an application'],['phone','On the phone']];
+const CAP={create:'Opened from Preferences, or offered by Welcome on a new computer. The account can be on Kosmos’s server or on one you run yourself.',
+recovery:'The key is made on this computer and shown once. Nobody can open your files without a device of yours or this key, so you are asked for one part of it before going on.',
+signin:'Your password alone does not open the account on a new computer. A device you already use says yes, or you type the recovery key. The approval here is pretend: press the button at the foot.',
+approve:'What the old computer shows when a new one signs in. The same six digits on both screens show that nobody is standing between them.',
+tracker:'Kosmos Cloud is a place in the sidebar, here and in every Open and Save panel. Choose a file to see what can be done with it. Choose “Film of the regatta.mp4” and press Open to bring it.',
+conflict:'Both versions are in the folder, each a file that opens. Nothing is thrown away until you choose, and Keep Both is always there.',
+cloud:'Each switch is one kind of thing, on this computer. Turning one off leaves what is here and stops the exchange.',
+devices:'A removed device is refused by the server at once. What it had already brought stays on it until it connects, and then its copy of the drive is erased.',
+share:'A folder is shared with a person’s account. Compare the words with them once, by phone or face to face, to be sure the account is theirs.',
+app:'The window that asks belongs to Kosmos, so the application never sees your password. It gets what you tick and nothing else.',
+phone:'The same account on Kosmos for phones, which comes later. Press Carry On to open the letter where the computer left it, then find Kosmos Cloud and Photos under Everything.'};
+const FILES=[
+{n:'Harbour project',dir:1,st:'ok',s:'',t:'Today',share:'Ana'},{n:'Photos',dir:1,st:'ok',s:'',t:'Today'},{n:'Recipes',dir:1,st:'cloud',s:'',t:'3 November'},
+{n:'Letter to the harbour.docx',c:'#2f6bdc',st:'ok',s:'36 KB',t:'Today'},{n:'Lighthouse survey.pdf',c:'#d9514a',st:'send',s:'48 MB',t:'Today',p:62},
+{n:'Tide table 2027.xlsx',c:'#2f9a63',st:'two',s:'22 KB',t:'Today'},{n:'harbour-at-dusk.jpg',c:'#3d86d8',st:'ok',s:'2.4 MB',t:'2 October',pic:1},
+{n:'Film of the regatta.mp4',c:'#8a5cc9',st:'cloud',s:'1.8 GB',t:'14 August'},{n:'House insurance.pdf',c:'#d9514a',st:'cloud',s:'410 KB',t:'9 May'},{n:'Packing list.md',c:'#7a8290',st:'wait',s:'1 KB',t:'Today'}];
+const ST={ok:['ok','On this computer'],cloud:['cloud','Only in the cloud'],send:['up','Being sent'],get:['down','Being brought'],wait:['clock','Waiting to be sent'],two:['two','Two versions']};
+let S;
+const reset=()=>{S={v:'tracker',night:S?S.night:false,at:3,open:false,menu:false,side:false,find:'',sheet:'',said:'',srv:0,name:'Lena Moreau',mail:'lena@example.com',grp:'',signed:0,use:0,ap:0,con:0,page:'sync',sh:0,edit:1,inv:'',app:0,ph:'home',appw:{mail:false,folder:true},gone:S?S.gone:false,on:S?S.on:{files:1,settings:1,pass:1,photos:1,mail:1,book:1,clip:0,near:1}}};
+reset();
+const win=(cls,inner)=>`<div class="win ${cls}">${inner}</div>`;
+const head=(name,facts,right='')=>`<div class="head"><span class="name">${name}</span>${facts?`<span class="facts">${facts}</span>`:''}<span class="grow"></span>${right}${lights}</div>`;
+const end=(l,r)=>`<div class="end2"><div class="btns">${l}</div><div class="btns">${r}</div></div>`;
+const b=(t,a,c='',x='')=>`<button class="b ${c}" data-a="${a}" ${x}>${t}</button>`;
+
+function create(){return win('set',head('Kosmos Cloud','New account')+`<div class="in"><h3>Create an account</h3><p class="q">You will use it on every computer and phone.</p>
+<label class="f"><span>Your name</span><input data-k="name" value="${S.name}"></label>
+<label class="f"><span>Email address</span><input data-k="mail" value="${S.mail}"></label>
+<label class="f"><span>Password</span><input type="password" value="four plain words here" aria-describedby="pw"><small id="pw">At least 12 characters. Four words you can remember are a good one.</small></label>
+<div class="f"><span>Where it is kept</span><div class="pick2"><button class="${S.srv?'':'on'}" data-a="srv:0"><b>Kosmos’s server</b><small>5 GB to begin with</small></button><button class="${S.srv?'on':''}" data-a="srv:1"><b>A server of my own</b><small>Any address running Kosmos Cloud</small></button></div></div>
+${S.srv?`<label class="f"><span>Its address</span><input value="https://cloud.example.com"></label>`:''}</div>`+end(b('I Have an Account','v:signin'),b('Cancel','say:Nothing was made.')+b('Create','v:recovery','go')))}
+function recovery(){const ok=S.grp.toUpperCase()===KEY[4];return win('set',head('Kosmos Cloud','Recovery key')+`<div class="in"><h3>Write down your recovery key</h3>
+<p>It opens your account if you forget your password or lose every device. Keep it on paper, away from this computer.</p>
+<div class="codes">${KEY.map(k=>`<span>${k}</span>`).join('')}</div>
+<div class="btns">${b('Print…','say:The page would go to the printer, with the key and nothing else that names you.')}${b('Save to a Stick…','say:Saved as a page to print. Keep the stick somewhere else.')}</div>
+<div class="note"><b>Nobody can recover your files for you.</b> The server holds only what your devices encrypted. If you lose every device and this key, they stay closed for good, even with your password.</div>
+<label class="f"><span>To be sure, type the fifth group</span><input id="grp" data-k="grp" value="${S.grp}" placeholder="Four characters" maxlength="4" autocomplete="off" spellcheck="false" style="width:150px;font-family:var(--mono)"><small>${ok?'That is right.':'In this mockup it is '+KEY[4]+'.'}</small></label></div>`+end(b('Back','v:create'),b('Done','made','go',ok?'':'disabled')))}
+function signin(){const mid=S.signed===0?`<h3>Sign in on this computer</h3><p class="q">Your files, settings and passwords come with you.</p>
+<label class="f"><span>Email address</span><input value="${S.mail}"></label><label class="f"><span>Password</span><input type="password" value="four plain words here"></label>
+<label class="f"><span>Call this computer</span><input value="Kitchen laptop"></label><button class="ln" data-a="say:Asks for the server’s address first.">On a server of my own…</button>`
+:S.signed===1?`<h3>Say yes on another device</h3><p>Your password is right. Look at <b>Study PC</b> or <b>Lena’s phone</b>. It should show the same digits:</p><div class="six">482 913</div>
+<p class="q">If they differ, press Cancel: somebody may be in the middle.</p><p><button class="ln" data-a="sign:3">I have none of my devices</button></p>`
+:S.signed===3?`<h3>Type your recovery key</h3><p class="q">The 13 groups you wrote down. Spaces and small letters don’t matter.</p><label class="f"><span>Recovery key</span><textarea class="fi" rows="2" spellcheck="false" style="height:58px;padding:6px 10px;resize:none;font-family:var(--mono)">${KEY.join(' ')}</textarea></label><p class="q">You choose a new password next, and get a new recovery key.</p>`
+:`<h3>Welcome, Lena</h3><p>This computer is signed in. The names of your files are here now, and their contents come as you open them.</p>
+<div class="card"><div class="cr">${I('folder')}<span class="grow"><b>Files</b><small>214 names, 3.1 GB in the cloud</small></span><span class="r">Ready</span></div><div class="cr">${I('gear')}<span class="grow"><b>Settings</b><small>The look, the dock, shortcuts and each application’s</small></span><span class="r">Ready</span></div><div class="cr">${I('key')}<span class="grow"><b>Passwords</b><small>17, in this computer’s keyring</small></span><span class="r">Ready</span></div></div>
+<p class="q">This computer’s own settings stay as they were: its screen, sound and network.</p>`;
+return win('set',head('Kosmos Cloud','Kitchen laptop')+`<div class="in">${mid}</div>`+end(S.signed===1?b('Pretend Study PC Says Yes','sign:2'):S.signed===0?b('Create an Account','v:create'):'',S.signed===2?b('Open the Drive','v:tracker','go'):b('Cancel','sign:0')+(S.signed===1?'':b(S.signed===3?'Open the Account':'Sign In',S.signed===3?'sign:2':'sign:1','go'))))}
+
+const side=(on)=>`<div class="side ${S.side?'open':''}"><div class="t">Tracker</div>${[['home','Home'],['desk','Desktop'],['doc','Documents'],['down','Downloads'],['pics','Photos'],['film','Movies'],['music','Music'],['trash','Trash']].map(([i,n])=>`<button class="pl" data-a="say:${n} is on this computer alone.">${I(i)}${n}</button>`).join('')}<small>Cloud</small><button class="pl on" data-a="side">${I('cloud')}Kosmos Cloud</button><button class="pl" data-a="v:share">${I('people')}Shared with me<i>2</i></button><small>Drives</small><button class="pl" data-a="say:The stick’s files are its own.">${I('folder')}Kingston</button></div>`;
+const stat=f=>`<span class="st ${f.st}">${I(ST[f.st][0])}<span>${ST[f.st][1]}${f.p!=null&&(f.st==='send'||f.st==='get')?`, ${f.p}%`:''}</span></span>`;
+function about(f){const a=[];if(f.st==='two')a.push(b('Look at Both…','v:conflict','go'));else a.push(b('Open','openf','go'));
+if(f.st==='cloud')a.push(b('Keep on This Computer','keep'));if(f.st==='ok')a.push(b('Remove From This Computer','drop'));a.push(b('Share…','v:share'),b('Earlier Versions…','sheet:vers'));
+return `<div class="pane ${S.open?'open':''}"><div class="shot">${f.pic?'<div class="pic" style="width:200px;height:134px;border-radius:3px"></div>':`<i class="d ${f.dir?'dir':''}" style="${f.dir?'width:84px;height:62px;border-radius:8px':`width:70px;height:88px;border-radius:7px;background:${f.c}`}"></i>`}</div>
+<div class="about"><b>${f.n}</b><div><p>${f.s||'Folder'} · ${f.t}</p><p>${ST[f.st][1]}${f.st==='cloud'?'. Opening it needs a network.':f.st==='wait'?'. No network when it was saved.':''}</p>${f.share?`<p>Shared with ${f.share}</p>`:''}</div>${f.p!=null&&(f.st==='send'||f.st==='get')?`<div class="prog"><i style="width:${f.p}%"></i></div>`:''}${a.join('')}</div></div>`}
+function menu(){const f=FILES[S.at];return `<div class="menu"><small>File</small>${f.st==='cloud'?'<button data-a="keep">Keep on This Computer</button>':'<button data-a="drop">Remove From This Computer</button>'}<button data-a="v:share">Share…</button><button data-a="sheet:vers">Earlier Versions…</button><button data-a="say:In Recently Deleted for 30 days, on every device.">Move to Trash <kbd>Del</kbd></button><small>Cloud</small><button data-a="pause">${S.paused?'Go On Sending':'Pause Sending'}</button><button data-a="v:cloud">Kosmos Cloud Settings…</button><hr><button data-a="say:Tracker’s shortcuts, in the Shortcuts window.">Shortcuts</button></div>`}
+function tracker(){const q=S.find.toLowerCase(),l=FILES.map((f,i)=>[f,i]).filter(([f])=>f.n.toLowerCase().includes(q));const send=FILES.find(f=>f.st==='send');
+return win('big',side()+`<div class="main"><div class="head nav">${ib('side','Sidebar','side','tog')}<span class="nowide" style="display:contents">${ib('prev','Back','say:Nothing before this.','wide')}${ib('next','Forward','say:Nothing after this.','wide')}</span><span class="trail">${I('cloud')}Kosmos Cloud</span><span class="grow"></span><input class="srch" id="find" data-k="find" placeholder="Search" aria-label="Search" value="${S.find}">${ib('dots','More','menu',S.menu?'on':'')}${lights}</div>
+<div class="split"><div class="list"><div class="row hd"><span></span><span>Name</span><span>Where</span><span>Size</span><span>Changed</span></div>${l.map(([f,i])=>`<button class="row ${i===S.at?'on':''}" data-a="pick:${i}"><i class="d ${f.dir?'dir':''}" style="${f.dir?'':'background:'+f.c}"></i><span class="n">${f.n}${f.share?` <em>with ${f.share}</em>`:''}</span>${stat(f)}<span>${f.s}</span><span>${f.t}</span></button>`).join('')||'<p style="padding:24px;color:var(--dim)">Nothing with that name.</p>'}</div>${about(FILES[S.at])}</div>
+<div class="foot"><span>${FILES.length} items</span><span>${S.paused?'Sending is paused':send?'Sending 1 file, about 40 s left':'Everything is sent'}</span><span>3.1 GB of 5 GB used</span></div>${S.menu?menu():''}</div>`+(S.sheet==='vers'?vers():''))}
+function vers(){const f=FILES[S.at];return `<div class="shade"><div class="sheet"><h3>Earlier versions</h3><p>${f.n}. Kept for 30 days.</p><div class="card">${[['Today, 15:12','Study PC','Now'],['Today, 11:40','Lena’s phone'],['Yesterday, 18:03','Study PC'],['19 December, 09:27','Study PC']].map(([t,w,n])=>`<div class="cr"><span class="grow"><b>${t}</b><small>${w}</small></span>${n?`<span class="r">${n}</span>`:b('Look','say:Opens beside the one you have.')+b('Bring Back','back')}</div>`).join('')}</div><div class="end">${b('Done','sheet:','go')}</div></div></div>`}
+function conflict(){const body=S.con?`<div class="fine"><b>${S.con===3?'Both are kept.':'Done.'}</b> ${['','“Tide table 2027.xlsx” is the one from Study PC. The other is in Earlier Versions for 30 days.','“Tide table 2027.xlsx” is the one from Lena’s phone. The other is in Earlier Versions for 30 days.','The second is now “Tide table 2027 (Lena’s phone).xlsx”.'][S.con]}</div><div class="end">${b('Again','con:0')}${b('Done','v:tracker','go')}</div>`:
+`<div class="vers"><div><div><b>Study PC</b><p>Today, 15:12 · 22 KB</p></div><div class="txt">High water, January<br>14 Thu &nbsp; 3.5 m<br><mark>15 Fri &nbsp; 3.4 m</mark><br>16 Sat &nbsp; 3.2 m</div>${b('Keep This One','con:1')}</div>
+<div><div><b>Lena’s phone</b><p>Today, 15:09, with no network · 22 KB</p></div><div class="txt">High water, January<br>14 Thu &nbsp; 3.5 m<br>15 Fri &nbsp; 3.3 m<br><mark>Ask Ana about Saturday</mark></div>${b('Keep This One','con:2')}</div></div><div class="end">${b('Decide Later','v:tracker')}${b('Keep Both','con:3','go')}</div>`;
+return tracker().replace(/<\/div>$/,`<div class="shade"><div class="sheet" style="width:600px"><h3>Tide table 2027.xlsx has two versions</h3><p>It was changed on two devices before they heard from each other.</p>${body}</div></div></div>`)}
+
+const PAGES=[['sync','cloud','What is synced'],['dev','pc','Devices'],['shared','people','Shared'],['del','trash','Recently deleted'],['acc','key','Account']];
+const crow=(i,t,s,r)=>`<div class="cr">${I(i)}<span class="grow"><b>${t}</b>${s?`<small>${s}</small>`:''}</span>${r}</div>`;
+function cloud(){const pg={sync:()=>`<h4>Storage</h4><div class="card"><div style="padding:13px 14px"><b>3.1 GB of 5 GB</b><div class="use"><i style="width:34%;background:#3584e4"></i><i style="width:21%;background:#e0912f"></i><i style="width:1%;background:#8a5cc9"></i><i style="width:6%;background:#8d9198"></i></div><div class="key"><span><i style="background:#3584e4"></i>Files 1.7 GB</span><span><i style="background:#e0912f"></i>Photos 1.1 GB</span><span><i style="background:#8a5cc9"></i>Everything else 4 MB</span><span><i style="background:#8d9198"></i>Earlier versions and deleted 0.3 GB</span></div></div></div>
+<h4>On this computer</h4><div class="card">${crow('folder','Files','Kosmos Cloud in Tracker and in every Open panel',sw('files','Files'))}${crow('gear','Settings','The look, the dock, shortcuts and each application’s own',sw('settings','Settings'))}${crow('key','Passwords','Shares, mail, chat, Wi-Fi and model services',sw('pass','Passwords'))}${crow('pics','Photos','New pictures from every device',sw('photos','Photos'))}${crow('mail','Mail’s accounts','Which accounts, rules and signatures. Mail itself stays with its provider',sw('mail','Mail’s accounts'))}${crow('star','Favorites','JetSki’s',sw('book','Favorites'))}</div>
+<h4>Between your devices</h4><div class="card">${crow('two','One clipboard','What you copy here can be pasted on your other devices for two minutes',sw('clip','One clipboard'))}${crow('lap','Straight across when in the same room','Without going through the server',sw('near','Straight across'))}</div>`,
+dev:()=>`<h4>Your devices</h4><div class="card">${crow('pc','Study PC','This computer · signed in 3 June','<span class="r"><i class="dot"></i>Here</span>')}${crow('phone','Lena’s phone','Kosmos on a phone · 4 minutes ago',b('Remove This Device…','sheet:rm'))}${S.gone?'':crow('lap','Old ThinkPad','Last seen 11 October',b('Remove This Device…','sheet:rm'))}</div><h4>Add one</h4><div class="card">${crow('lap','Another computer or phone','Sign in there with your email address. This computer asks you to say yes',b('See How','v:signin'))}</div>`,
+shared:()=>`<h4>You share</h4><div class="card">${crow('folder','Harbour project','Ana Ruiz can change it',b('Change…','v:share'))}</div><h4>Shared with you</h4><div class="card">${crow('folder','Choir','From Ben Okoro · you can look',b('Leave','say:Choir is gone from this account. Ben still has it.'))}${crow('folder','House','From Ana Ruiz · you can change it',b('Leave','say:House is gone from this account. Ana still has it.'))}</div>`,
+del:()=>`<h4>Kept for 30 days</h4><div class="card">${crow('doc','Old budget.xlsx','Deleted 20 December on Study PC · 23 days left',b('Put Back','say:Old budget.xlsx is back in Kosmos Cloud.'))}${crow('pics','blurry-pier.jpg','Deleted 26 December on Lena’s phone · 29 days left',b('Put Back','say:blurry-pier.jpg is back in Photos.'))}</div>`,
+acc:()=>`<h4>Account</h4><div class="card">${crow('people','Lena Moreau','lena@example.com',b('Change…','say:The name people you share with see.'))}${crow('cloud','Kosmos’s server','cloud.example.org',b('Move…','say:Copies everything to another server, still encrypted, then closes it here.'))}${crow('key','Password','Changed 3 June',b('Change…','say:Changing it moves no file. Only the lock on the account’s key changes.'))}${crow('doc','Recovery key','Made 3 June',b('Make a New One…','v:recovery'))}</div><h4>Applications signed in with it</h4><div class="card">${S.chess?crow('all','Harbour Chess','Ended',''):crow('all','Harbour Chess','Knows your name · has a folder of its own, 2 MB',b('End…','chess'))}</div><h4>Leaving</h4><div class="card">${crow('pc','Sign out on this computer','Files that are here can stay as ordinary files',b('Sign Out…','sheet:out'))}${crow('trash','Delete the account','Everything on the server is erased after 7 days',b('Delete…','say:Asks for the password and the name of the account first.','red'))}</div>`};
+return win('big',`<div class="side ${S.side?'open':''}"><div class="t">Kosmos Cloud</div>${PAGES.map(([k,i,t])=>`<button class="pl ${S.page===k?'on':''}" data-a="page:${k}">${I(i)}${t}</button>`).join('')}</div><div class="main"><div class="head">${ib('side','Sidebar','side','tog')}<span class="name">${PAGES.find(p=>p[0]===S.page)[2]}</span><span class="facts">lena@example.com</span><span class="grow"></span>${ib('dots','More','menu',S.menu?'on':'')}${lights}</div><div class="page">${pg[S.page]()}</div><div class="foot"><span><i class="dot"></i>Up to date, 15:20</span></div>${S.menu?`<div class="menu"><small>Cloud</small><button data-a="pause">${S.paused?'Go On Sending':'Pause Sending'}</button><button data-a="v:tracker">Show in Tracker</button><small>Account</small><button data-a="page:acc">Password and Recovery Key</button><button data-a="sheet:out">Sign Out…</button></div>`:''}</div>`
++(S.sheet==='rm'?`<div class="shade"><div class="sheet"><h3>Remove Old ThinkPad?</h3><p>It can no longer reach your account. If it connects again, its copy of the drive is erased.</p><p>Files it had already brought can be read by whoever has it until then. If it was lost, change the passwords it knew.</p><div class="end">${b('Cancel','sheet:')}${b('Remove','rm','go')}</div></div></div>`:S.sheet==='out'?`<div class="shade"><div class="sheet"><h3>Sign out on this computer?</h3><p>1.2 GB of your files are here. One file has not been sent yet.</p><div class="end">${b('Cancel','sheet:')}${b('Erase Them Here','say:Waits for the unsent file first.')}${b('Keep Them in Documents','say:They would be ordinary files in Documents.','go')}</div></div></div>`:''))}
+
+const av=(t,c)=>`<span class="av" style="background:${c}">${t}</span>`;
+function share(){const seg=(who)=>`<button class="b" data-a="edit">${S.edit?'Can change':'Can look'} ▾</button>`;
+const mid=S.sh===0?`<p>Ana sees what is in the folder now and what is added later.</p><div class="btns" style="flex-wrap:nowrap"><input class="fi" id="inv" data-k="inv" placeholder="Email address" aria-label="Email address" value="${S.inv}">${b('Add','add','',S.inv.includes('@')?'':'disabled')}</div>
+<div class="card"><div class="cr">${av('LM','#3f6fb5')}<span class="grow"><b>Lena Moreau</b><small>You</small></span><span class="r">Owner</span></div><div class="cr">${av('AR','#a8562f')}<span class="grow"><b>Ana Ruiz</b><small>ana@example.com · <button class="ln" data-a="sh:1">Compare words</button></small></span>${seg()}</div>${S.added?`<div class="cr">${av(S.added[0].toUpperCase(),'#5b7a3a')}<span class="grow"><b>${S.added}</b><small>Asked. Nothing is readable until they say yes</small></span><button class="ln" data-a="unadd">Take Back</button></div>`:''}</div>
+<div class="end">${b('Stop Sharing…','sh:2','red')}<span class="grow"></span>${b('Done','v:tracker','go')}</div>`
+:S.sh===1?`<p>Call Ana, or meet. Their Kosmos Cloud shows the same six words beside your name:</p><div class="codes" style="justify-content:center;font-size:17px">${'anchor violin maple river candle north'.split(' ').map(x=>`<span>${x}</span>`).join('')}</div><p>If they match, nobody is between you. If they don’t, stop sharing and tell each other.</p><div class="end">${b('Not Now','sh:0')}${b('They Match','match','go')}</div>`
+:`<p>Ana no longer gets anything new, and can’t open the folder from the server. Copies already made stay with Ana.</p><div class="end">${b('Cancel','sh:0')}${b('Stop Sharing','stop','go')}</div>`;
+return tracker().replace(/<\/div>$/,`<div class="shade"><div class="sheet" style="width:520px"><h3>${['Share “Harbour project”','Is this really Ana?','Stop sharing with Ana?'][S.sh]}</h3>${mid}</div></div></div>`)}
+
+function app(){return win('big',`<div class="main"><div class="head"><span class="name">Harbour Chess</span><span class="facts">${S.app===2?'Lena':'Not signed in'}</span><span class="grow"></span>${ib('dots','More','say:The application’s own menu.')}${lights}</div><div class="app"><div><div class="board"></div>${S.app===2?`<h3 style="margin:0">Hello, Lena</h3><p style="color:var(--dim)">Your games are kept in your own cloud.</p>${b('Sign Out','app:0')}`:`<h3 style="margin:0">Play against a friend</h3><p style="color:var(--dim);max-width:340px">Sign in to keep your games on every device.</p>${b(I('cloud')+'Sign In With Kosmos Cloud','app:1','go')}`}</div></div></div>`)
++(S.app===1?`<div class="shade"><div class="sheet"><div class="who">${av('HC','#8d6f4e')}<div><h3>Sign in to Harbour Chess?</h3><p>As Lena Moreau, lena@example.com</p></div></div>
+<div class="card"><div class="cr"><span class="grow"><b>Your name</b><small>“Lena”</small></span><span class="r">Needed</span></div><div class="cr"><span class="grow"><b>Your email address</b><small>${S.appw.mail?'lena@example.com':'It is told you kept it to yourself'}</small></span><button class="sw" role="switch" aria-checked="${S.appw.mail}" aria-label="Your email address" data-a="aw:mail"></button></div><div class="cr"><span class="grow"><b>A folder of its own in your cloud</b><small>Up to 100 MB, encrypted like the rest</small></span><button class="sw" role="switch" aria-checked="${S.appw.folder}" aria-label="A folder of its own" data-a="aw:folder"></button></div></div>
+<p>It can’t see your password, your other files or your other applications. You can end this in Kosmos Cloud, Account.</p><div class="end">${b('Cancel','app:0')}${b('Sign In','app:2','go')}</div></div></div>`:'')}
+
+function approve(){return win('big back',side()+`<div class="main"><div class="head nav"><span class="trail">${I('cloud')}Kosmos Cloud</span><span class="grow"></span>${lights}</div><div class="split"><div class="list"><div class="row hd"><span></span><span>Name</span><span>Where</span><span>Size</span><span>Changed</span></div>${FILES.map(f=>`<div class="row"><i class="d ${f.dir?'dir':''}" style="${f.dir?'':'background:'+f.c}"></i><span class="n">${f.n}</span>${stat(f)}<span>${f.s}</span><span>${f.t}</span></div>`).join('')}</div></div></div>`)
++`<div class="ban"><div class="who">${I('cloud')}<b style="font-weight:600">${['A new device wants to sign in','Say yes to Kitchen laptop?','Kitchen laptop is signed in','Refused'][S.ap]}</b></div>
+${S.ap===0?`<p>Kitchen laptop, 2 minutes ago, with your password.</p><div class="btns">${b('Look','ap:1','go')}${b('It Isn’t Me','ap:3')}</div>`
+:S.ap===1?`<p>Kitchen laptop shows six digits. Are they these?</p><div class="six">482 913</div><p style="color:var(--dim)">Saying yes gives it all your files, settings and passwords. It asks for this computer’s password first.</p><div class="btns">${b('They Are the Same','ap:2','go')}${b('They Differ','ap:3')}</div>`
+:S.ap===2?`<p>It is in your devices now, and brings names first.</p><div class="btns">${b('Show Devices','v:devices')}${b('Again','ap:0')}</div>`
+:`<p>The new device got nothing. Somebody may know your password, so change it.</p><div class="btns">${b('Change Password…','say:Opens Kosmos Cloud, Account.','go')}${b('Again','ap:0')}</div>`}</div>`}
+
+function phone(){const pr=(i,t,s,a,x='')=>`<button class="pr" data-a="${a}">${typeof i==='string'&&P[i]?I(i):i}<span class="grow"><b>${t}</b><small>${s}</small></span>${x}</button>`;const f=c=>`<i class="d" style="background:${c}"></i>`,dir='<i class="d dir"></i>';
+const scr={home:()=>`<div class="pb"><div style="padding:6px 4px 0"><p style="color:var(--pdim)">Sunday 27 December</p><p style="font-size:44px;line-height:1.15">15:20</p></div>
+<div class="pc" style="padding:13px 14px;display:flex;flex-direction:column;gap:10px"><p style="color:var(--pdim);font-size:12.5px">Open on Study PC, 2 minutes ago</p><b style="font-weight:600">Letter to the harbour</b><p style="font-size:13.5px">“Three boats came in after dark this week, and each of them…”</p><button class="pbtn" data-a="ph:write">Carry On</button></div>
+<div class="pc">${pr('pics','3 of 4 new photos sent','One is on its way','ph:photos')}${pr('people','Ana added a file','Harbour project','ph:files')}</div></div>`,
+files:()=>`<div class="phd">Kosmos Cloud<span class="grow"></span><button class="ib" aria-label="More" data-a="say:New Folder, Share and Sort, from the bottom.">${I('dots')}</button></div><div class="pb"><div class="pc">${pr(dir,'Harbour project','Shared with Ana','say:Opens the folder.')}${pr(dir,'Photos','On every device','ph:photos')}${pr(f('#2f6bdc'),'Letter to the harbour.docx','On this phone','ph:write')}${S.pget?pr(f('#8a5cc9'),'Film of the regatta.mp4','On this phone','say:Plays from the phone.'):pr(f('#8a5cc9'),'Film of the regatta.mp4','Only in the cloud · 1.8 GB','pget',I('cloud'))}${pr(f('#d9514a'),'House insurance.pdf','Only in the cloud','say:Brings it, then opens it.',I('cloud'))}</div><p style="color:var(--pdim);font-size:12.5px;padding:0 4px">Large files wait for Wi-Fi unless you say otherwise.</p></div>`,
+all:()=>`<div class="phd">Everything</div><div class="pb"><div class="pc">${pr('cloud','Kosmos Cloud','Files, on every device','ph:files')}${pr('pics','Photos','From the phone and the computers','ph:photos')}${pr('pen','Kosmos Write','Letter to the harbour','ph:write')}</div></div>`,
+photos:()=>`<div class="phd">Photos<span class="grow"></span><button class="ib" aria-label="More" data-a="say:Free Up Room, Share and Sort, from the bottom.">${I('dots')}</button></div><div class="pb"><p style="font-weight:600">Today</p><div class="pg">${['','b','c','d2'].map((c,i)=>`<button class="pic ${c}" aria-label="Photo ${i+1}" data-a="say:Taken on this phone, on Study PC a moment later.">${i===3?`<span>${I('up')}</span>`:''}</button>`).join('')}</div><p style="font-weight:600">October</p><div class="pg">${['e','','b','c','d2','e'].map((c,i)=>`<button class="pic ${c}" aria-label="October photo ${i+1}" data-a="say:Small picture here. The full one comes when you open it.">${i%2?`<span>${I('cloud')}</span>`:''}</button>`).join('')}</div><p style="color:var(--pdim);font-size:12.5px">A cloud: the full picture is only there.</p></div>`,
+write:()=>`<div class="phd sub"><button class="ib" aria-label="Back" data-a="ph:home">${I('prev')}</button><span class="grow" style="font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Letter to the harbour</span><button class="ib" aria-label="More" data-a="say:Kosmos Write’s menu.">${I('dots')}</button></div><div class="pb paper"><p>To the harbour master,</p><p>The lamp at the end of the east pier has been out since Sunday. Three boats came in after dark this week, and each of them had to be talked in by radio.</p><p>Could it be<span class="cur"></span></p><p style="color:var(--pdim);font-size:12.5px">Opened at the place where Study PC left it.</p></div>`};
+return `<div class="ph"><div class="ps"><span>15:20</span><span>82%</span></div>${scr[S.ph]()}<div class="pf">${[['inbox','Inbox','say:The Inbox, as on any Kosmos phone.'],['home','Home','ph:home'],['pen','Writing','say:The modes, as on any Kosmos phone.'],['day','The day','say:The day’s switches, as on any Kosmos phone.'],['all','Everything','ph:all']].map(([i,t,a])=>`<button class="${a==='ph:'+S.ph?'on':''}" data-a="${a}">${I(i)}${t}</button>`).join('')}</div></div>`
++win('pcw',head('Letter to the harbour','1 page, saved')+`<div class="page paper" style="padding:26px 44px;background:var(--win);display:flex;flex-direction:column;gap:10px"><p>To the harbour master,</p><p>The lamp at the end of the east pier has been out since Sunday. Three boats came in after dark this week, and each of them had to be talked in by radio.</p><p>Could it be<span class="cur"></span></p>${S.ph==='write'?'<div class="fine" style="margin-top:8px">Open on Lena’s phone now. What is typed there arrives here when it is saved.</div>':''}</div><div class="foot"><span>Study PC</span><span>In Kosmos Cloud</span></div>`)}
+const DRAW={create,recovery,signin,approve,tracker,conflict,cloud,devices:cloud,share,app,phone};
+const $=i=>document.getElementById(i);
+function draw(){const d=$('desk');d.className='desk'+(S.night?' night':'')+(slim()?' slim':'');
+d.innerHTML=`<div class="strip"><span>15:20&nbsp; Sun 27 Dec</span><span>${I('cloud')}Kosmos</span></div>${DRAW[S.v]()}${S.said?`<div class="said" role="status">${S.said}</div>`:''}`;
+$('views').innerHTML=VIEWS.map(([k,t])=>`<button data-a="v:${k}" aria-pressed="${S.v===k}">${t}</button>`).join('')+`<button data-a="night" aria-pressed="${S.night}">Dark look</button>`;
+$('cap').textContent=CAP[S.v]}
+let sayT,runT;
+const say=t=>{S.said=t;clearTimeout(sayT);sayT=setTimeout(()=>{S.said='';draw()},3800)};
+function show(v){const n=S.night;reset();S.night=n;S.v=v;if(v==='devices')S.page='dev';if(v==='conflict')S.at=5;if(v==='share')S.at=0;if(v==='app')S.app=1;if(v==='approve')S.ap=1;history.replaceState(null,'','#'+v+(S.night?'-dark':''))}
+function bring(f){f.st='get';f.p=0;clearInterval(runT);runT=setInterval(()=>{f.p=Math.min(100,f.p+7);if(f.p===100){clearInterval(runT);f.st='ok';delete f.p;say(f.n+' is on this computer.')}draw()},110)}
+const f=()=>FILES[S.at];
+const ACT={v:show,night(){S.night=!S.night;history.replaceState(null,'','#'+S.v+(S.night?'-dark':''))},say,srv(n){S.srv=+n},made(){show('tracker');say('The account is made. Kosmos Cloud is in Tracker’s sidebar.')},sign(n){S.signed=+n},side(){S.side=!S.side},menu(){S.menu=!S.menu},
+pick(i){S.open=!(S.open&&S.at===+i);S.at=+i;S.side=false},openf(){f().st==='cloud'?bring(f()):say(f().dir?'Opens the folder.':'Opens in its application.')},keep(){S.menu=false;bring(f())},
+drop(){S.menu=false;if(f().st!=='ok')return say('It is not all in the cloud yet, so it stays here.');f().st='cloud';say('Only in the cloud now. The name stays, and it comes back when you open it.')},
+sheet(s){S.sheet=s;S.menu=false},back(){S.sheet='';say('Brought back. The version it replaced is in the list too.')},pause(){S.menu=false;S.paused=!S.paused},con(n){S.con=+n;if(+n)FILES[5].st='ok';else FILES[5].st='two'},page(p){S.page=p;S.side=false;S.menu=false},
+sw(k){S.on[k]=!S.on[k]},chess(){S.chess=1;say('Harbour Chess is signed out. Its folder is in Recently Deleted.')},rm(){S.sheet='';S.gone=true;say('Old ThinkPad is removed.')},sh(n){S.sh=+n},edit(){S.edit=!S.edit},add(){S.added=S.inv.replace(/[<>&"]/g,'');S.inv=''},unadd(){S.added=''},match(){S.sh=0;say('Remembered. You are told if Ana’s key ever changes.')},
+stop(){FILES[0].share='';show('tracker');say('Harbour project is yours alone again.')},app(n){S.app=+n},aw(k){S.appw[k]=!S.appw[k]},ap(n){S.ap=+n},ph(p){S.ph=p},pget(){S.pget=1;say('Brought to this phone.')}};
+document.addEventListener('click',e=>{const x=e.target.closest('[data-a]');if(!x){if(S.menu){S.menu=false;draw()}return}const a=x.dataset.a,i=a.indexOf(':'),k=i<0?a:a.slice(0,i);S.said='';ACT[k](i<0?undefined:a.slice(i+1));if(k==='say')S.menu=false;draw()});
+document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(!k)return;S[k]=t.value.replace(/[<>&"]/g,'');if(t.id){const p=t.selectionStart;draw();const n=$(t.id);n.focus();n.setSelectionRange(p,p)}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){S.menu=false;S.sheet='';draw()}else if(S.v==='tracker'&&!S.sheet&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();S.at=Math.max(0,Math.min(FILES.length-1,S.at+(e.key==='ArrowDown'?1:-1)));draw()}});
+const slim=()=>$('scale').clientWidth<700;
+const fit=()=>{draw();const w=$('scale').clientWidth,k=slim()?1:w/1048;$('desk').style.transform=k===1?'':`scale(${k})`;$('scale').style.height=(slim()?690:700*k)+'px'};
+const from=()=>{let h=location.hash.slice(1);S.night=/-?dark$/.test(h);h=h.replace(/-?dark$/,'');show(DRAW[h]?h:'tracker');fit()};
+from();addEventListener('resize',fit);addEventListener('hashchange',from);
+</script>
+</body>
+</html>
