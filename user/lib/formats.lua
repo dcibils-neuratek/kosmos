@@ -3,6 +3,7 @@
 --
 --   local formats = use("/Kosmos/Libraries/formats.lua")
 --   formats.kind("/Home/Harbour.jpg")   -- "picture", or nil when none reads it
+--   formats.words("/Home/Harbour.jpg")  -- "JPEG picture", or nil
 --   formats.list()                      -- every format, sorted by name
 --   formats.reader_for("stl")           -- the translator that reads it, or nil
 --   formats.translators()               -- all of them
@@ -34,10 +35,12 @@ local BUILT_IN = {
 local KOSMOS = { dir = "/Kosmos/Libraries/translators", from = "Kosmos" }
 local YOURS = { dir = "/Home/Translators", from = "You" }
 
-local kind_of = {}
+local WORDS = { picture = "picture", pdf = "document", song = "song", film = "film", model = "model" }
+
+local by_ending = {}
 
 for _, f in ipairs(BUILT_IN) do
-  for _, ending in ipairs(f.reads) do kind_of[ending] = f.kind end
+  for _, ending in ipairs(f.reads) do by_ending[ending] = f end
 end
 
 local function ending(path) return tostring(path):lower():match("%.(%w+)$") or "" end
@@ -107,11 +110,19 @@ function formats.kind(path, attrs)
 
   local ext = ending(path)
 
-  if kind_of[ext] then return kind_of[ext] end
+  if by_ending[ext] then return by_ending[ext].kind end
 
   local t = reader_in(translators_in(KOSMOS), ext)
 
   return t and t.kind or nil
+end
+
+-- What a file is in words, by its name: "JPEG picture". Nil when no kit
+-- reads it.
+function formats.words(path)
+  local f = by_ending[ending(path)]
+
+  return f and f.name .. " " .. WORDS[f.kind] or nil
 end
 
 -- Every format Kosmos reads: `{ name, kind, reads, from }`, sorted by name.

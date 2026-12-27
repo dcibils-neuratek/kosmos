@@ -208,7 +208,7 @@ def main():
         shown = line(r"tracker: quick look (\S+) - (\w+), ([^;]*);", mark)
         said["picture"] = shown and shown.group(0)
         check(shown and shown.group(1) == "a-red.png" and shown.group(2) == "picture"
-              and "Picture" in shown.group(3) and "64 x 48" in shown.group(3),
+              and "PNG picture" in shown.group(3) and "64 \u00d7 48" in shown.group(3),
               "Space did not show a-red.png as a picture, 64 x 48: %r" % said["picture"])
         # Waited for, not a number of seconds: the picture's red, and how long
         # it took to come after the panel said it.
@@ -317,7 +317,7 @@ def main():
         # Tracker is not in it. Until its preview is drawn from there
         # (`roadmap.md`, Quick Look's films from media.elf), the panel names
         # the film and says why it does not play - which is what is held.
-        check(shown and shown.group(2).startswith("Film") and "media.elf" in shown.group(2),
+        check(shown and shown.group(2).startswith("MPEG-4 film") and "media.elf" in shown.group(2),
               "Down to the MP4 did not name it as a film and say why it does not "
               "play here: %r" % said["film"])
 

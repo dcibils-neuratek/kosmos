@@ -4,28 +4,34 @@
 --   local preview = use("/Kosmos/Libraries/preview.lua")
 --   local p = preview.new{ x = 0, y = 0, w = 600, h = 400 }
 --   p:show("/Home/Photos/harbour.jpg", attrs)      -- the entry's attributes
---   p.facts        "JPEG picture · 2.4 MB · 4032 x 3024"
+--   p.facts        "JPEG picture · 2.4 MB · 4032 × 3024"
+--   p.brief        the same without its size on the disk
 --   p.opener       "Photo", the application that opens it, or nil
+--   p:place()      -- the page or the second it is at, for `show`'s third
+--   p:zoom_by(1)   -- and zoom_to(1), zoom_to(nil) for the whole of it
 --   p:release()    -- what it shows given back
 --
 -- `formats.lua` says what kind a file is, and `viewers/` has a file for each
 -- kind it can show (`docs/preview.md`). Anything else is its icon, large,
 -- and what is known about it.
 --
--- A viewer has `open(view, path, named)`, which answers nil and why, or an
--- object: `facts`, `draw(g)` and `close()`, and where they apply `wheel(n)`,
--- `tick()`, `page_shown()`, `player()` and `controls()`. `named` begins the
--- names of the surfaces it lends.
+-- A viewer has `open(view, path, named, place)`, which answers nil and why,
+-- or an object: `facts`, `draw(g)` and `close()`, and where they apply
+-- `wheel(n)`, `scroll(by)`, `mouse(action, x, y)`, `resized()`, `tick()`,
+-- `place()`, `page_shown()`, `zoom()`, `zoom_to(scale, x, y)`, `player()`
+-- and `controls()`. `named` begins the names of the surfaces it lends.
 --
 -- A song or a film plays as soon as it is shown, and stops when another
--- file is or the view is released. Whoever holds the view calls `p:tick()`
--- often while `p:sounding()`.
+-- file is or the view is released. `p:feeder()` is a view for the window,
+-- added before the first `show`, that keeps it playing.
 
 local ui       = use("/Kosmos/Libraries/ui.lua")
 local files    = use("/Kosmos/Libraries/files.lua")
 local types    = use("/Kosmos/Libraries/filetypes.lua")
 local formats  = use("/Kosmos/Libraries/formats.lua")
+local photos   = use("/Kosmos/Libraries/photos.lua")
 local clock    = use("/Kosmos/Libraries/clock.lua")
+local keys     = use("/Kosmos/Libraries/keys.lua")
 local controls = use("/Kosmos/Libraries/playcontrols.lua")
 
 local theme = ui.theme
@@ -69,9 +75,11 @@ end
 function preview.new(spec)
   local v = ui.view(spec)
   local open = nil              -- what a viewer opened
+  local laid_w, laid_h          -- the size it was opened or laid out at
 
   views = views + 1
   v.path, v.attrs, v.facts, v.opener = nil, nil, "", nil
+  v.brief = ""
 
   local named = "preview" .. views .. ":page"
 
@@ -105,11 +113,86 @@ function preview.new(spec)
     if open and open.page_shown then return open:page_shown() end
   end
 
-  function v:wheel(n) return open ~= nil and open.wheel ~= nil and open:wheel(n) end
+  -- Where it is: a PDF's page, a song's or a film's second. Nil for the rest.
+  function v:place() return open and open.place and open:place() or nil end
+
+  -- With Control it zooms about the pointer, else it scrolls.
+  function v:wheel(n, x, y, mods)
+    if (mods or 0) & keys.CTRL ~= 0 and self:can_zoom() then
+      self:zoom_by(n > 0 and 1 or -1, x, y)
+      return true
+    end
+
+    return open ~= nil and open.wheel ~= nil and open:wheel(n)
+  end
+
+  -- Moved up or down by `by` pixels. False when it does not scroll.
+  function v:scroll(by) return open ~= nil and open.scroll ~= nil and open:scroll(by) end
+
+  function v:can_zoom() return open ~= nil and open.zoom_to ~= nil end
+
+  -- The scale, and whether that is the whole of it fitted. Nil without zoom.
+  function v:zoom()
+    if self:can_zoom() then return open:zoom() end
+  end
+
+  -- `scale`, or nil to fit; `x`, `y` is the point that stays where it is.
+  function v:zoom_to(scale, x, y)
+    if self:can_zoom() then open:zoom_to(scale, x, y) end
+  end
+
+  function v:zoom_by(way, x, y)
+    if self:can_zoom() then open:zoom_to(photos.zoom_step((open:zoom()), way), x, y) end
+  end
+
+  -- Plays, or pauses. False when it has no sound.
+  function v:play_or_pause()
+    local p = playing_now()
+
+    if not p then return false end
+
+    if p.on then p.pause() else p.play() end
+    print(("preview: %s %s"):format(p.on and "paused" or "playing", tostring(self.path)))
+    if self.on_sound then self.on_sound(not p.on) end
+    return true
+  end
+
+  --
+  -- A view of no size for the window, which feeds what plays and quickens
+  -- the window's clock while it does. `on_tick`, when set, is called at each
+  -- of the window's ticks, and `hurry` keeps the clock quick for it.
+  --
+  function v:feeder()
+    local f = ui.view{ x = 0, y = 0, w = 0, h = 0 }
+    local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+    local slow, quick = nil, false
+
+    function f:pace(on)
+      local _, _, win = self:in_window()
+
+      on = on or self.hurry or false
+      if not win or on == quick then return end
+
+      if on then slow = win.tick_every end
+      win.poll_wait_ticks = on and 1 or nil
+      win.tick_every = on and hz // 250 or slow
+      quick = on
+    end
+
+    function f:tick()
+      v:tick()
+      if self.on_tick then self.on_tick() end
+      self:pace(v:sounding())
+    end
+
+    v.on_sound = function(on) f:pace(on) end
+    return f
+  end
 
   function v:mouse(action, x, y)
     local p = playing_now()
 
+    if open and open.mouse then return open:mouse(action, x, y) end
     if action ~= "press" or not p then return false end
 
     local did = controls.press(open:controls(), p, x, y)
@@ -123,8 +206,8 @@ function preview.new(spec)
   end
 
   -- Shows a file. True when it was shown as itself, false when as its icon
-  -- and its facts.
-  function v:show(path, attrs)
+  -- and its facts. `place` is where to begin, as `place()` says it.
+  function v:show(path, attrs, place)
     attrs = attrs or (fs.getattr(path) or {})
     self:release()
     self.path, self.attrs = path, attrs
@@ -134,22 +217,26 @@ function preview.new(spec)
     self.opener = opener and types.app_name(opener) or nil
     self.kind = preview.kind(path, attrs)
 
-    local said = { types.describe(path, attrs) }
+    local said = { self.kind ~= "facts" and formats.words(path) or types.describe(path, attrs) }
 
-    if attrs.kind ~= "directory" and attrs.size then
-      said[#said + 1] = files.size(attrs.size)
-    end
+    laid_w, laid_h = self.w, self.h
 
     if self.kind ~= "facts" then
       local why
 
-      open, why = VIEWERS[self.kind]().open(self, path, named)
+      open, why = VIEWERS[self.kind]().open(self, path, named, place)
 
       if open then
         for _, fact in ipairs(open.facts) do said[#said + 1] = fact end
       else
         self.kind, said[#said + 1] = "facts", why
       end
+    end
+
+    self.brief = table.concat(said, " · ")
+
+    if attrs.kind ~= "directory" and attrs.size then
+      table.insert(said, 2, files.size(attrs.size))
     end
 
     self.facts = table.concat(said, " · ")
@@ -161,7 +248,9 @@ function preview.new(spec)
     g:fill(0, 0, self.w, self.h, theme.window)
 
     if open then
-      if open.draw then open:draw(g) end
+      if (self.w ~= laid_w or self.h ~= laid_h) and open.resized then open:resized() end
+      laid_w, laid_h = self.w, self.h
+      open:draw(g)
       return
     end
 

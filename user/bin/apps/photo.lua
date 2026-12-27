@@ -155,8 +155,6 @@ end
 local folder = nil            -- photos.folder, when what is shown is a file
 local current = name          -- what is shown: a path, or an asset's name
 local iw, ih = 0, 0           -- its size, upright
-local scale, fit = 1, true    -- the zoom, and whether it is Fit
-local cx, cy = 0, 0           -- the picture's pixel at the view's middle
 local strip_on = not full
 local info_on = false
 local facts, facts_of = nil, nil
@@ -233,45 +231,17 @@ end
 -- The zoom (`roadmap.md`, *Photo Viewer zooms*, agreed 7 October).
 --------------------------------------------------------------------------
 
-local function percent() return math.floor(scale * 100 + 0.5) end
+local z = use("/Kosmos/Libraries/picturezoom.lua").new(view_box)
 
-local function to_fit()
-  local vw, vh = view_box()
-
-  fit = true
-  scale = photos.fit_scale(iw, ih, vw, vh)
-  cx, cy = iw / 2, ih / 2
-end
+local function to_fit() z:to_fit() end
 
 -- To `to`, about the view's point (px, py), or its middle.
 local function zoom_to(to, px, py)
-  local vw, vh = view_box()
-
-  to = math.max(photos.ZOOMS[1], math.min(photos.ZOOMS[#photos.ZOOMS], to))
-
-  if px then
-    cx, cy = photos.zoom_about(cx, cy, scale, to, px, py, vw, vh)
-  end
-
-  scale, fit = to, false
-  cx, cy = photos.clamp(cx, cy, scale, iw, ih, vw, vh)
-  print(("photo: zoom %d%%"):format(percent()))
+  z:to(to, px, py)
+  print(("photo: zoom %d%%"):format(z:percent()))
 end
 
-local function zoom_by(way, px, py) zoom_to(photos.zoom_step(scale, way), px, py) end
-
--- Whether the picture is larger than the view, and so can be moved.
-local function pannable()
-  local vw, vh = view_box()
-
-  return iw * scale > vw or ih * scale > vh
-end
-
-local function pan(dx, dy)
-  local vw, vh = view_box()
-
-  cx, cy = photos.clamp(cx - dx / scale, cy - dy / scale, scale, iw, ih, vw, vh)
-end
+local function zoom_by(way, px, py) zoom_to(photos.zoom_step(z.scale, way), px, py) end
 
 --------------------------------------------------------------------------
 -- The header.
@@ -310,7 +280,7 @@ local function say_sub()
 
   parts[#parts + 1] = describe()
 
-  if iw > 0 and not fit then parts[#parts + 1] = percent() .. "%" end
+  if iw > 0 and not z.fit then parts[#parts + 1] = z:percent() .. "%" end
 
   if edit then
     local change = edit.change
@@ -419,6 +389,7 @@ local function show(p, how)
 
   current = p
   iw, ih = size_of(p)
+  z.iw, z.ih = iw, ih
 
   if full and how == "fade" and was ~= p and iw > 0 then
     fade_from, fade_began = was, sys.ticks()
@@ -511,31 +482,6 @@ end
 -- The picture.
 --------------------------------------------------------------------------
 
-local function picture_op(g, asset, pw, ph, s, ox, oy, fade)
-  local vw, vh = view.w, view.h
-  local v = photos.visible(ox, oy, s, pw, ph, vw, vh)
-
-  if not v then return nil end
-
-  local op = {
-    op = "image", asset = asset,
-    sx = v.sx, sy = v.sy, w = v.sw, h = v.sh,
-    x = g.ox + v.dx, y = g.oy + v.dy,
-  }
-
-  -- At 100% a crop lands pixel for pixel, a copy a row at a time; any
-  -- other scale is a stretch, averaged when it shrinks.
-  if s ~= 1 then
-    op.dw, op.dh = v.dw, v.dh
-    op.smooth = s < 1 or nil
-  end
-
-  if fade then op.alpha, op.fade = true, fade end
-
-  g.ops[#g.ops + 1] = op
-  return v
-end
-
 function view:draw(g)
   g:fill(0, 0, self.w, self.h, full and 0xff000000 or theme.console)
 
@@ -557,23 +503,23 @@ function view:draw(g)
 
     if s then
       local pw, ph = s:size()
-      local fs_ = photos.fit_scale(pw, ph, self.w, self.h)
 
-      picture_op(g, fade_from, pw, ph, fs_, pw / 2, ph / 2, 255 - k)
+      z:draw(g, fade_from, 255 - k, { iw = pw, ih = ph, cx = pw / 2, cy = ph / 2,
+                                      scale = photos.fit_scale(pw, ph, self.w, self.h) })
     end
 
-    picture_op(g, current, iw, ih, scale, cx, cy, math.max(1, k))
+    z:draw(g, current, math.max(1, k))
     return
   end
 
   fade_from = nil
 
-  local v = picture_op(g, current, iw, ih, scale, cx, cy)
+  local v = z:draw(g, current)
 
   if v then
     local x, y = (win.origin_x or 0) + self.x + v.dx, (win.origin_y or 0) + self.y + v.dy
     local said = ("%d,%d %dx%d from %d,%d, %d%%"):format(x, y, v.dw, v.dh, v.sx, v.sy,
-                                                         percent())
+                                                         z:percent())
 
     if said ~= said_at then
       said_at = said
@@ -586,7 +532,7 @@ end
 -- A press: the start of a drag when the picture is larger than the view,
 -- and a second press soon after toggles Fit and 100% about the pointer.
 --
-local pressed_at, from_x, from_y, was_cx, was_cy = 0, nil, nil, 0, 0
+local pressed_at = 0
 
 local bar_up                              -- full screen's, below
 
@@ -599,21 +545,18 @@ function view:mouse(action, x, y)
     if now - pressed_at <= ui.double_click_ticks() and iw > 0 then
       pressed_at = 0
 
-      if fit then zoom_to(1, x, y) else to_fit() end
+      if z.fit then zoom_to(1, x, y) else to_fit() end
 
       say_sub()
       return true
     end
 
     pressed_at = now
-    from_x, from_y, was_cx, was_cy = x, y, cx, cy
-  elseif action == "move" and from_x and pannable() then
-    local vw, vh = view_box()
-
-    cx, cy = photos.clamp(was_cx - (x - from_x) / scale, was_cy - (y - from_y) / scale,
-                          scale, iw, ih, vw, vh)
+    z:press(x, y)
+  elseif action == "move" then
+    z:drag(x, y)
   elseif action == "release" then
-    from_x = nil
+    z:release()
   end
 
   return true
@@ -630,8 +573,8 @@ function view:wheel(n, x, y, mods)
   if (mods or 0) & keys.CTRL ~= 0 then
     zoom_by(n > 0 and 1 or -1, x, y)
     say_sub()
-  elseif pannable() then
-    pan(0, n * 3 * 16)
+  elseif z:pannable() then
+    z:pan(0, n * 3 * 16)
   else
     step(n > 0 and -1 or 1)
   end
@@ -855,7 +798,7 @@ local function toggle_info()
   panel_top = 0
   place()
 
-  if fit then to_fit() else cx, cy = photos.clamp(cx, cy, scale, iw, ih, view_box()) end
+  z:settle()
 
   read_facts()
   say_sub()
@@ -866,7 +809,7 @@ local function toggle_strip()
   strip_on = not strip_on
   place()
 
-  if fit then to_fit() else cx, cy = photos.clamp(cx, cy, scale, iw, ih, view_box()) end
+  z:settle()
 
   want_thumbs()
   print("photo: filmstrip " .. (strip_on and "shown" or "hidden"))
@@ -1632,13 +1575,13 @@ local function zoom_items()
   local none = iw == 0 or nil
 
   return {
-    { text = "Zoom", line = "zoom", value = function() return percent() .. "%" end,
+    { text = "Zoom", line = "zoom", value = function() return z:percent() .. "%" end,
       less = function() zoom_by(-1); say_sub(); win.dirty = true end,
       more = function() zoom_by(1); say_sub(); win.dirty = true end },
     { text = "Actual Size", line = "actual", hint = "Ctrl 0", disabled = none,
-      mark = (not fit and scale == 1) or nil,
+      mark = (not z.fit and z.scale == 1) or nil,
       on_choose = function() zoom_to(1); say_sub() end },
-    { text = "Zoom to Fit", line = "fit", hint = "Ctrl 9", disabled = none, mark = fit,
+    { text = "Zoom to Fit", line = "fit", hint = "Ctrl 9", disabled = none, mark = z.fit,
       on_choose = function() to_fit(); say_sub() end },
   }
 end
@@ -1836,7 +1779,7 @@ function win:on_resize(w, h)
   place()
 
   if not edit then
-    if fit then to_fit() else cx, cy = photos.clamp(cx, cy, scale, iw, ih, view_box()) end
+    z:settle()
   end
 
   if full then lay_bar() end

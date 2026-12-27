@@ -867,6 +867,9 @@ SUITES = [
     # over Tracker - a picture at its own size, anything else as its facts,
     # the arrows through the folder, Escape and Return.
     Suite("x86-quicklook", ["python3", "tools/run_quicklook.py", X86], x86=True),
+    # Preview's window (`docs/preview.md`, V2), in media.elf so a film plays.
+    Suite("x86-preview", ["python3", "tools/run_preview.py", X86, "build/user-x86_64-test/apps"],
+          x86=True),
     Suite("x86-smbd", ["python3", "tools/run_smbd.py", X86], x86=True),
 
     # **The Deskbar as a dock, in Starlight** (Night until 1 December 2026) (`roadmap.md`, a dock at the

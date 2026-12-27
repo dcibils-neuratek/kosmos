@@ -370,9 +370,9 @@ check(types.opener("/Home/renders.zip") == "tracker",
 
 local film = types.openers("mp4")
 
-check(table.concat(film, ",") == "video,play",
-      "a film is not opened by Video, then Play - an application before a "
-      .. "program: " .. table.concat(film, ","))
+check(table.concat(film, ",") == "video,preview,play",
+      "a film is not opened by Video, then Preview, then Play - an application "
+      .. "before a program: " .. table.concat(film, ","))
 
 -- Where the settings kit keeps the choices (`prefs.lua`).
 local CHOICES_AT = "/Home/Preferences/" .. types.CHOICES
@@ -466,16 +466,19 @@ end
 
 check(plain == true, "a row is not a choice anybody can change: " .. tostring(plain))
 check(by[".jpg"] and by[".jpg"].note == "Also .jpeg" and not by[".jpeg"]
-      and by[".jpg"].value == "photo" and by[".jpg"].choices[1][2] == "Photo"
-      and by[".jpg"].offered == 1,
+      and by[".jpg"].value == "photo" and by[".jpg"].choices[1][2] == "Photo Viewer"
+      and by[".jpg"].choices[2][2] == "Preview" and by[".jpg"].offered == 2,
       "a .jpeg is not in the .jpg's row, whose default is Photo")
 check(by[".sfc"] and by[".sfc"].note == "Also .smc"
       and by[".sfc"].default == "snes",
       "a cartridge's two spellings are not one row, the Super Nintendo's")
-check(by[".mp4"] and by[".mp4"].offered == 2 and by[".mp4"].note == nil
-      and by[".mp4"].choices[1][1] == "video" and by[".mp4"].choices[2][2] == "Play"
-      and by[".mp4"].choices[3].section ~= nil,
-      "a film's row is not Video, then Play, then every other application")
+check(by[".mp4"] and by[".mp4"].offered == 3 and by[".mp4"].note == nil
+      and by[".mp4"].choices[1][1] == "video" and by[".mp4"].choices[3][2] == "Play"
+      and by[".mp4"].choices[4].section ~= nil,
+      "a film's row is not Video, Preview, Play, then every other application")
+check(types.opener("/Home/a.mp3") == "music" and types.opener("/Home/a.pdf") == "pdfview"
+      and types.opener("/Home/a.mov") == "video",
+      "Preview took a song, a PDF or a film from the application it opens in")
 check(by[".mp3"] and by[".flac"] and by[".mp3"] ~= by[".flac"],
       "a song's two formats share a row, so they cannot be chosen apart")
 check(by[".lua"] and by[".lua"].note == "Opening runs it; Edit uses this",
@@ -496,7 +499,7 @@ for _, g in ipairs(types.page()) do
 end
 
 check(again[".jpg"].changed and again[".jpg"].value == "paint"
-      and again[".jpg"].note == "Also .jpeg · Default: Photo",
+      and again[".jpg"].note == "Also .jpeg · Default: Photo Viewer",
       "a changed row does not say what it would otherwise be: "
       .. tostring(again[".jpg"].note))
 check(again[".jpg"].reset() and saved[CHOICES_AT].jpg == nil
@@ -546,7 +549,7 @@ check(types.describe("/Home/data.xyz") == "XYZ file"
       "an extension with no words is not named by itself, or no extension not a File")
 
 -- An opener by its window's name, not its file's.
-check(types.app_name("pdfview") == "PDF" and types.app_name("video") == "Video"
+check(types.app_name("pdfview") == "PDF Viewer" and types.app_name("video") == "Video"
       and types.app_name("newthing") == "Newthing",
       "an opener is not called what its window is called")
 

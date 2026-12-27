@@ -1,25 +1,40 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- viewers/picture: a picture, for `preview.lua`. The kit's `ui.image` reads
--- and draws it, fitted and never enlarged.
+-- viewers/picture: a picture, for `preview.lua`: fitted, zoomed and moved.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
+local picturezoom = use("/Kosmos/Libraries/picturezoom.lua")
 
 local viewer = {}
 
 function viewer.open(view, path)
-  local image = ui.image{ x = 0, y = 0, w = view.w, h = view.h, contain = true, centre = true,
-                          ground = ui.theme.window, follow = { "left", "right", "top", "bottom" } }
+  local surface = ui.picture(path)
 
-  if not image:set(path) then return nil end
+  if not surface then return nil, "it would not open" end
 
-  view:add(image)
+  local w, h = surface:size()
+  local z = picturezoom.new(function() return view.w, view.h end)
+  local o = { facts = { ("%d \u{d7} %d"):format(w, h) } }
 
-  local o = { facts = { ("%d x %d"):format(image.image_w, image.image_h) } }
+  z:set(w, h)
 
-  function o:close()
-    view:remove(image)
-    if image.release then image:release() end
+  function o:zoom() return z.scale, z.fit end
+  function o:zoom_to(scale, x, y) if scale then z:to(scale, x, y) else z:to_fit() end end
+  function o:resized() z:settle() end
+
+  function o:mouse(action, x, y)
+    if action == "press" then return z:press(x, y) end
+    if action == "move" then z:drag(x, y) else z:release() end
+    return true
   end
+
+  function o:wheel(turns)
+    if not z:pannable() then return false end
+    z:pan(0, turns * 60)
+    return true
+  end
+
+  function o:draw(g) z:draw(g, path) end
+  function o:close() end
 
   return o
 end

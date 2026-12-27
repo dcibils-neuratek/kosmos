@@ -54084,3 +54084,36 @@ translator does not run in Tracker.
 for the line that names a translator, which `formats.lua` prints now.
 
 **Not covered**: a model chosen in Quick Look, which shows its facts until V6.
+
+## 18.1377 Preview V2: the window (27 December 2026)
+
+`user/bin/apps/preview.lua` is a window round the view Quick Look shows: the
+folder's arrows, the zoom, Open in, and the menu. The zoom's state came out of
+Photo Viewer into `picturezoom.lua`, which both use. A PDF is drawn again at the
+scale it is zoomed to, up to three times, and a film's picture is made again when
+its window changes size. `v:feeder()` keeps a song or a film fed, in Tracker's
+panel and in the window. The panel has a button that opens the window at the same
+page or second.
+
+`x86-preview` (`run_preview.py`) is new, 21 checks in media.elf: a picture at its
+own size, zoomed and fitted; Right pressed twice, showing the third file; a PDF's
+second page by Page Down, and wider by Ctrl +; a song heard, and paused by Space;
+a film dark and then light; Return opening Photo Viewer; and the panel's button on
+the PDF's second page. Its first run found Return doing nothing: the key arrives
+as 10, and the window looked for 13. `run_photos.py` and `run_quicklook.py`
+pass on the shared code, and `test_filetypes.lua` holds that Preview takes no
+song, film or PDF from its own application.
+
+**Different from the drawing.** Copy, Find and File Types are not in the menu until
+V5. The application's name in "Open in" is the one in the Deskbar, so Tracker's
+Open with says Photo Viewer and PDF Viewer now. Tracker's selection does not follow
+the window's arrows, only the panel's.
+
+**Not covered**: a large photograph, which is still read on the window's own thread
+when the arrows rest; a drag of a zoomed picture or page; the wheel with Control;
+a file dropped on the window; a file deleted while it is shown; and a PC.
+
+**The whole gate**, owed since 0.12.475 changed the Makefile: 243 of 245 suites in
+1267 s. `x86-mail-10` lost a Shift-Down on a busy machine and chose two messages for
+three; `x86-llmmon` had one question answered two ways, which is not explained. Both
+passed alone straight after, with nothing changed.

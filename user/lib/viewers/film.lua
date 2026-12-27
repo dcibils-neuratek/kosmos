@@ -12,39 +12,56 @@ local BELOW = 50                -- the controls' height
 
 local viewer = {}
 
-function viewer.open(view, path, named)
+function viewer.open(view, path, named, place)
   local film, why = media.open(path)
 
   if not film then return nil, "it would not play: " .. tostring(why) end
 
-  local x, y, w, h = film:fit(view.w - 48, view.h - BELOW - 24)
+  local surface, x, y, w, h
 
-  if w <= 0 or h <= 0 then
-    film:close()
-    return nil, "it would not play: it has no picture"
-  end
-
-  local ok, surface = pcall(gfx.surface, { w = w, h = h })
-
-  if not ok or not surface then
-    film:close()
-    return nil, "it would not play: no memory for its picture"
-  end
-
-  x, y = 24 + x, 12 + y
   named = named .. "film"
-  surface:fill(0, 0, w, h, 0xff000000)
-  ui.lend_picture(named, surface)
-  film:play(0)
+
+  -- A surface of the size the film fits the view at. Nil and why without one.
+  local function lay()
+    local fx, fy, fw, fh = film:fit(view.w - 48, view.h - BELOW - 24)
+
+    if fw <= 0 or fh <= 0 then return nil, "it has no picture" end
+
+    local ok, made = pcall(gfx.surface, { w = fw, h = fh })
+
+    if not ok or not made then return nil, "no memory for its picture" end
+
+    made:fill(0, 0, fw, fh, 0xff000000)
+    ui.lend_picture(named, made)
+    if surface then surface:free() end
+
+    surface, x, y, w, h = made, 24 + fx, 12 + fy, fw, fh
+    return true
+  end
+
+  local laid, wrong = lay()
+
+  if not laid then
+    film:close()
+    return nil, "it would not play: " .. wrong
+  end
+
+  film:play(place or 0)
 
   local seconds = film.duration or 0
-  local o = { facts = { ("%d x %d"):format(film.width or 0, film.height or 0),
+  local o = { facts = { ("%d \u{d7} %d"):format(film.width or 0, film.height or 0),
                         controls.clock(seconds) } }
 
   function o:player()
     return { on = film:playing(), at = film:position(), total = seconds,
              play = function() film:play() end, pause = function() film:pause() end,
              seek = function(t) film:seek(t) end }
+  end
+
+  function o:place() return film:position() end
+
+  function o:resized()
+    if lay() then film:draw(surface, film:position(), 0, 0, w, h) end
   end
 
   -- True while it plays. At its end it goes back to the start, paused.

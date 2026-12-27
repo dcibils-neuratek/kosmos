@@ -1,3 +1,9 @@
+0.12.476  27 December 2026
+Preview: pictures, PDFs, songs and films in one window
+    The arrows go through the folder and Return opens the file in its own
+    application. In Tracker, press Space on a file, then the button at the
+    top right of the panel, to keep it in a window.
+
 0.12.475  27 December 2026
 Quick Look: ready to grow into Preview, a window for any file
     Nothing looks different yet. What Kosmos can read is now one list that

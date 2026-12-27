@@ -714,7 +714,7 @@ suite("x86-photoexport", "app", ["app:photo", "kit:picture", "lib:exportsheet.lu
                                  "files:user/kits/gfx/exif.*", "files:user/kits/gfx/resample.*",
                                  "files:tools/run_photoexport.py"],
       "run_photoexport.py: Photo Viewer - the Export sheet: a size, an edit, the camera's facts and the place")
-suite("x86-photos", "app", ["app:photo", "kit:picture", "lib:photos.lua", "lib:library.lua", "lib:pictures.lua",
+suite("x86-photos", "app", ["app:photo", "kit:picture", "lib:photos.lua", "lib:picturezoom.lua", "lib:library.lua", "lib:pictures.lua",
                             "files:user/kits/gfx/exif.*", "files:tools/run_photos.py"],
       "run_photos.py: Photo Viewer - a folder stepped through, zoom, full screen, the EXIF Info panel")
 suite("x86-sketch", "app", ["app:sketch", "files:tools/run_sketch.py"],
@@ -783,6 +783,11 @@ suite("x86-folders", "core", ["app:tracker", "kit:thread", DISK, "server:ramfs",
 suite("x86-quicklook", "app", ["app:tracker", "lib:preview.lua", "lib:formats.lua", "lib:viewers", "lib:playcontrols.lua", "lib:pictures.lua", "lib:pdf.lua",
                                "kit:pdf", "lib:media.lua", "lib:video.lua", "app:photo", AUDIO_X86],
       "run_quicklook.py: Space in Tracker - picture, text, PDF, WAV heard, MP4 playing; Photo opens")
+suite("x86-preview", "app", ["app:preview", "app:tracker", "lib:preview.lua", "lib:formats.lua", "lib:viewers",
+                             "lib:playcontrols.lua", "lib:picturezoom.lua", "lib:photos.lua",
+                             "lib:filetypes.lua", "lib:pictures.lua", "lib:pdf.lua", "kit:pdf",
+                             "lib:media.lua", "lib:video.lua", AUDIO_X86],
+      "run_preview.py: Preview's window - picture, PDF, song, film, zoom, arrows, from Tracker's panel")
 suite("x86-wallpapers", "app", ["app:preferences", "lib:prefs.lua", "lib:wm", "lib:panel.lua",
                                 "app:tracker", "lib:places.lua", "files:assets/wallpapers/*"],
       "run_wallpapers.py: Preferences' wallpaper carousel, wm's thumbnails, Choose a picture")

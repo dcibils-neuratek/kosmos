@@ -10,7 +10,7 @@ local theme = ui.theme
 
 local viewer = {}
 
-function viewer.open(view, path)
+function viewer.open(view, path, _, place)
   local song, why = media.open(path)
 
   if not song then return nil, "it would not play: " .. tostring(why) end
@@ -20,6 +20,7 @@ function viewer.open(view, path)
   local name = tostring(path):match("([^/]+)$") or tostring(path)
   local o = { facts = { controls.clock(seconds) } }
 
+  if place then song:seek(place) end
   song:play()
 
   function o:player()
@@ -27,6 +28,8 @@ function viewer.open(view, path)
              play = function() song:play() end, pause = function() song:pause() end,
              seek = function(t) song:seek(t) end }
   end
+
+  function o:place() return song:position() end
 
   -- True while it plays. At its end it goes back to the start, paused.
   function o:tick()

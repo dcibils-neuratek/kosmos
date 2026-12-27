@@ -134,12 +134,12 @@ Folder.__index = Folder
 
 local function by_name(a, b) return a.name < b.name end
 
--- The pictures among `entries`, in the folder's order.
-local function pictures_of(dir, entries)
+-- The files among `entries` that `wanted(name)` takes, in the folder's order.
+local function files_of(dir, entries, wanted)
   local out = {}
 
   for _, e in ipairs(entries or {}) do
-    if (e.kind == nil or e.kind == "file") and photos.is_picture(e.name) then
+    if (e.kind == nil or e.kind == "file") and wanted(e.name) then
       out[#out + 1] = { name = e.name, path = join(dir, e.name), attrs = e.attrs or {} }
     end
   end
@@ -148,9 +148,12 @@ local function pictures_of(dir, entries)
   return out
 end
 
-function photos.folder(dir, entries, name)
-  local f = setmetatable({ dir = dir, order = "name", list = pictures_of(dir, entries),
-                           index = 0 }, Folder)
+-- `wanted(name)` says which files are stepped through: pictures unless given.
+function photos.folder(dir, entries, name, wanted)
+  wanted = wanted or photos.is_picture
+
+  local f = setmetatable({ dir = dir, order = "name", list = files_of(dir, entries, wanted),
+                           wanted = wanted, index = 0 }, Folder)
 
   f.index = (#f.list > 0) and 1 or 0
   if name then f:find(name) end
@@ -231,7 +234,7 @@ function Folder:refresh(entries, taken_of)
   local was = self:current()
   local at = self.index
 
-  self.list = pictures_of(self.dir, entries)
+  self.list = files_of(self.dir, entries, self.wanted)
 
   if self.order == "taken" and self.taken_of then self:sort("taken", self.taken_of) end
 

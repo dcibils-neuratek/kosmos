@@ -2139,7 +2139,8 @@ Music and Video stay. Agreed the same day: it is
 called **Preview**, and a double click opens Markdown and Word documents in it,
 while photos, songs, films and PDFs keep their own applications, each type
 changeable in Preferences. Drawn in `docs/preview.html` ("Preview mockup is
-great", the same day); its feature set, architecture and diagram next.
+great", the same day), designed in `docs/preview.md`. **V1 and V2, the viewers and the window,
+are built** (0.12.475, 0.12.476); V3 to V5 are Release 1's too.
 **A format is one file.** Diego, the same day: "We should be able to tell which
 formats preview opens", "What if I want to add a new format like a 3ds 3d model or
 glb", "We can do a kit for it and have preview use it right?" Yes: what shows a

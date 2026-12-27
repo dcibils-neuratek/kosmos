@@ -3,7 +3,8 @@
 --
 -- A page is drawn into a surface when it comes into view, and the surface
 -- is lent to the painter by name. The four nearest are kept. Every page is
--- taken at the first one's size.
+-- taken at the first one's size. Fitted, a page is as wide as the view has
+-- room for; zoomed, it is drawn again at that scale.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local pdf = use("/Kosmos/Libraries/pdf.lua")
@@ -11,10 +12,11 @@ local theme = ui.theme
 
 local PAPER, INK = 0xfff4f1ea, 0xff101418     -- the PDF viewer's
 local GAP, KEEP = 14, 4
+local MOST = 3                  -- the largest scale: a page is a surface
 
 local viewer = {}
 
-function viewer.open(view, path, named)
+function viewer.open(view, path, named, place)
   local ok, opened = pcall(pdf.open, path)
 
   if not ok or not opened or #opened.pages == 0 then
@@ -24,16 +26,44 @@ function viewer.open(view, path, named)
   local box = opened:resolve(opened:page(1).MediaBox) or { 0, 0, 612, 792 }
   local pw = (box[3] or 612) - (box[1] or 0)
   local ph = (box[4] or 792) - (box[2] or 0)
-  local w = math.max(120, math.min(view.w - 48, 760))
-  local scale = w / pw
-  local h = math.floor(ph * scale + 0.5)
-  local n, made, top = #opened.pages, {}, 0
+  local n, made, top, left = #opened.pages, {}, 0, 0
+  local w, h, scale
+  local fit = true
+  local from = nil              -- a drag: where it began, and `top` and `left` then
   local o = { facts = { n == 1 and "1 page" or (n .. " pages") } }
 
   local function give_back(i)
     ui.lend_picture(named .. i, nil)
     made[i]:free()
     made[i] = nil
+  end
+
+  local function hold()
+    top = math.max(0, math.min(math.max(0, n * (h + GAP) + GAP - view.h), top))
+    left = math.max(0, math.min(math.max(0, w + 2 * GAP - view.w), left))
+  end
+
+  -- The pages at a scale, or fitted, with what is at the top kept there.
+  local function lay(to)
+    local was = h and top / (h + GAP) or 0
+
+    fit = to == nil
+    w = fit and math.max(120, math.min(view.w - 48, 760)) or math.floor(pw * to + 0.5)
+    scale = w / pw
+    h = math.floor(ph * scale + 0.5)
+
+    for i in pairs(made) do give_back(i) end
+
+    top = math.floor(was * (h + GAP) + 0.5)
+    left = math.max(0, (w - view.w) // 2)
+    hold()
+  end
+
+  lay()
+
+  if place then
+    top = (math.max(1, math.min(n, math.floor(place))) - 1) * (h + GAP)
+    hold()
   end
 
   -- Page `i` drawn if it is not, and the farthest of the rest given back.
@@ -69,16 +99,40 @@ function viewer.open(view, path, named)
   -- The page at the top of the view, and how many there are.
   function o:page_shown() return math.min(n, top // (h + GAP) + 1), n end
 
-  function o:wheel(turns)
-    local most = math.max(0, n * (h + GAP) + GAP - view.h)
+  function o:place() return (self:page_shown()) end
 
-    top = math.max(0, math.min(most, top - turns * 60))
+  function o:scroll(by)
+    top = top + by
+    hold()
     if view.on_page then view.on_page(self:page_shown()) end
     return true
   end
 
+  function o:wheel(turns) return self:scroll(-turns * 60) end
+  function o:zoom() return scale, fit end
+
+  function o:zoom_to(to)
+    lay(to and math.min(MOST, to))
+    if view.on_page then view.on_page(self:page_shown()) end
+  end
+
+  function o:resized() if fit then lay() else hold() end end
+
+  function o:mouse(action, x, y)
+    if action == "press" then
+      from = { x, y, top, left }
+    elseif action == "move" and from then
+      top, left = from[3] - (y - from[2]), from[4] - (x - from[1])
+      hold()
+    elseif action == "release" then
+      from = nil
+    end
+
+    return true
+  end
+
   function o:draw(g)
-    local x = (view.w - w) // 2
+    local x = w + 2 * GAP > view.w and GAP - left or (view.w - w) // 2
 
     for i = top // (h + GAP) + 1, n do
       local y = GAP + (i - 1) * (h + GAP) - top

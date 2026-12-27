@@ -1965,20 +1965,35 @@ local function look_at()
   local shown = looking.view:show(path_of(e), attrs)
 
   looking.sheet.title = e.name
-  looking.open.text = "Open"
+  looking.open.text = shown and looking.view.opener and "Open in " .. looking.view.opener or "Open"
   looking.foot.text = ("%s     %d of %d"):format(looking.view.facts, fv.selected, #rows.shown)
 
   -- For the display harness: what is shown, and where the button is.
-  print(("tracker: quick look %s - %s, %s; open at %d,%d; middle at %d,%d"):format(
+  print(("tracker: quick look %s - %s, %s; open at %d,%d; middle at %d,%d; window at %d,%d"):format(
         e.name, shown and looking.view.kind or "facts", looking.view.facts,
         looking.sheet.panel.x + looking.open.x + looking.open.w // 2,
         looking.sheet.panel.y + looking.open.y + looking.open.h // 2,
         looking.sheet.panel.x + looking.view.x + looking.view.w // 2,
-        looking.sheet.panel.y + looking.view.y + looking.view.h // 2))
+        looking.sheet.panel.y + looking.view.y + looking.view.h // 2,
+        looking.sheet.panel.x + looking.larger.x + 13, looking.sheet.panel.y + looking.larger.y + 13))
 end
 
 local function close_look()
   if looking then looking.sheet:close() end
+end
+
+-- The same file in a window of its own, from the same page or second.
+local function look_in_window()
+  local e = rows.shown and rows.shown[fv.selected]
+
+  if not (looking and e) then return end
+
+  local at = looking.view:place()
+  local words = (at and ("--at %.2f "):format(at) or "") .. files.quote(path_of(e))
+
+  close_look()
+  fs.send("/Running/wm", { type = "launch", program = "preview", args = words })
+  print("tracker: quick look to a window: " .. words)
 end
 
 local function quick_look()
@@ -2008,59 +2023,46 @@ local function quick_look()
   view.on_page = function(at, of)
     print(("tracker: quick look page %d of %d"):format(at, of))
   end
-  local open = ui.button{ x = W - 14 - 170, y = 10, w = 170, h = 26, text = "Open",
+  local open = ui.button{ x = W - 14 - 26 - 8 - 170, y = 10, w = 170, h = 26, text = "Open",
                           on_click = function()
                             close_look()
                             open_selected()
                           end }
+  local larger = ui.iconbutton{ x = W - 14 - 26, y = 10, icon = "fullscreen",
+                                name = "show in a window", on_click = look_in_window }
   local foot = ui.label{ x = 16, y = H - 30, w = W - 32, text = "",
                          color = "text_dim", role = "ui" }
 
-  --
-  -- **A song needs feeding** (Q3), and the view sits inside the sheet where
-  -- the window's ticks do not reach. So a ticker of the window's own while
-  -- the panel is open, the window's clock quickened only while a song
-  -- sounds - as Music paces itself - and given back after.
-  --
-  local ticker = ui.view{ x = 0, y = 0, w = 0, h = 0 }
-  local slow, said_at = win.tick_every, -1
+  -- Where a song has got to, once a second, for the display harness.
+  local feeder, said_at = view:feeder(), -1
 
-  function ticker:tick()
-    if not looking or looking.view ~= view then return end
+  function feeder:on_tick()
+    if view.kind ~= "song" or not view:sounding() then return end
 
-    view:tick()
+    local s = math.floor(view:song_position() or 0)
 
-    -- Where the song has got to, once a second, for the display harness.
-    if view.kind == "song" and view:sounding() then
-      local s = math.floor(view.song_position and view:song_position() or 0)
-
-      if s ~= said_at then
-        said_at = s
-        print(("tracker: quick look sounding %s at %d s"):format(
-              tostring(view.path):match("([^/]+)$") or "", s))
-      end
+    if s ~= said_at then
+      said_at = s
+      print(("tracker: quick look sounding %s at %d s"):format(
+            tostring(view.path):match("([^/]+)$") or "", s))
     end
-  end
-
-  view.on_sound = function(on)
-    win.poll_wait_ticks = on and 1 or nil
-    win.tick_every = on and (job_hz // 250) or slow
   end
 
   local closing = sheet.on_close
 
   sheet.on_close = function(...)
-    view.on_sound(false)
-    win:remove(ticker)
+    feeder:pace(false)
+    win:remove(feeder)
     return closing(...)
   end
 
   sheet:put(view)
   sheet:put(open)
+  sheet:put(larger)
   sheet:put(foot)
   win:add(sheet)
-  win:add(ticker)
-  looking = { sheet = sheet, view = view, open = open, foot = foot }
+  win:add(feeder)
+  looking = { sheet = sheet, view = view, open = open, larger = larger, foot = foot }
   look_at()
 end
 

@@ -66,9 +66,10 @@ end
 -- which put Reader before Text Editor for `.md`. A Markdown document opens
 -- where it is written, and Reader, which shows the guides, is in Open with
 -- (`roadmap.md` 6zs, agreed on 28 September). A person's own choice still
--- comes before this.
+-- comes before this. Songs and films open in their players before Preview.
 --
-filetypes.PREFERRED = { md = "texteditor", txt = "texteditor", conf = "texteditor" }
+filetypes.PREFERRED = { md = "texteditor", txt = "texteditor", conf = "texteditor",
+                        mp3 = "music", wav = "music", mp4 = "video", m4v = "video", mov = "video" }
 
 --
 -- Type -> the programs that open it, the default first: the ones in
@@ -601,7 +602,7 @@ end
 --
 local APP_NAMES = {
   texteditor = "Text Editor", ide = "Kosmos IDE",
-  reader = "Reader", photo = "Photo", pdfview = "PDF",
+  reader = "Reader", photo = "Photo Viewer", pdfview = "PDF Viewer",
   video = "Video", browser = "Browser", music = "Music", play = "Play",
   launcheredit = "Launcher editor", terminal = "Terminal",
   snes = "Super Nintendo", doom = "Doom",
