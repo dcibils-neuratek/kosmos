@@ -184,7 +184,10 @@ ring. Then each step is tried on the M700 before the next, as X1-X3 were.
      network checks already serve a page. The gate proves the path with a
      small Wayland client in `cage`; Epiphany itself, too heavy under TCG,
      has a longer suite of its own outside the gate, and the M700.
-5. **L5 - the window's size followed, and copy and paste.**
+5. **L5 - the window's size followed, and copy and paste.** Copy and paste
+   built in 0.12.471, text only, by Linux's own keys and menus: a
+   virtio-console in the monitor (`vmmclip.c`) and a script in the guest
+   (`clipboard.md`, *Off the machine*).
 6. **L6 - more processors**: the guest given several cores (an APIC and
    IOAPIC in the monitor, a vCPU a thread).
 

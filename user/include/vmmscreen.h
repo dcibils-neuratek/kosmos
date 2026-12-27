@@ -65,12 +65,19 @@ struct vmm_screen {
      * as relative and drifts (`docs/android.md`).
      */
     uint32_t pointer;
+
+    /*
+     * Where the clipboard's two rings are, from the region's start
+     * (`struct vmm_clip_ring`): the window's to the guest, then the
+     * guest's to the window. 0 when the region has none.
+     */
+    uint32_t clip;
 };
 
 #define VMM_POINTER_TABLET  0u
 #define VMM_POINTER_TOUCH   1u
 
-_Static_assert(sizeof(struct vmm_screen) == 60, "fifteen words");
+_Static_assert(sizeof(struct vmm_screen) == 64, "sixteen words");
 
 /*
  * **The keyboard and the pointer, the other way** (`docs/linux.md` L3): a
@@ -109,5 +116,31 @@ struct vmm_input_ring {
 
 _Static_assert(sizeof(struct vmm_input_event) == 16, "four words an event");
 _Static_assert(VMM_INPUT_AT + sizeof(struct vmm_input_ring) <= 4096u, "in the first page");
+
+/*
+ * The bytes of the guest's clipboard line (`vmmclip.c`), after the pixels:
+ * a ring each way of the same shape as the input's. What the bytes say is
+ * between `sandboxclip.lua` and the guest's script.
+ */
+#define VMM_CLIP_ITEMS      32u
+#define VMM_CLIP_BYTES      1020u
+
+struct vmm_clip_item {
+    uint32_t length;                /* bytes of `data` used */
+    uint8_t  data[VMM_CLIP_BYTES];
+};
+
+struct vmm_clip_ring {
+    volatile uint32_t head;         /* the writer's: items written */
+    volatile uint32_t tail;         /* the reader's: items taken */
+    uint32_t count;                 /* VMM_CLIP_ITEMS */
+    uint32_t bytes;                 /* sizeof(struct vmm_clip_item) */
+    struct vmm_clip_item item[VMM_CLIP_ITEMS];
+};
+
+/* What a region's maker leaves for both, in whole pages. */
+#define VMM_CLIP_ROOM       (17u * 4096u)
+
+_Static_assert(2 * sizeof(struct vmm_clip_ring) <= VMM_CLIP_ROOM, "both rings fit");
 
 #endif

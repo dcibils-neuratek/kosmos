@@ -17,6 +17,9 @@ The Linux window opened with a small application in place of the browser -
     from Kosmos's `/Home/Downloads`;
   * **on the screen**: the picture at its middle is foot's own background,
     not Linux's console;
+  * **copy and paste** (`docs/clipboard.md` C10), with real keys: a word
+    copied in a Kosmos window pasted into foot, a word copied in foot
+    pasted into that window, and a long text each way;
   * **its size following the window's** (L5): the window's corner dragged
     larger, and foot's background reaching past where the old picture
     ended.
@@ -50,8 +53,115 @@ BROWSER = "--browser" in sys.argv
 APP = ("dbus-run-session epiphany" if BROWSER
        else "sh -c 'echo made in Linux > /root/Downloads/from-linux.txt; exec foot'")
 PACKAGES = ("alpine-base eudev seatd cage wlr-randr mesa-dri-gallium font-dejavu dbus epiphany"
-            if BROWSER else "alpine-base eudev seatd cage wlr-randr font-dejavu foot")
+            if BROWSER else "alpine-base eudev seatd cage wlr-randr font-dejavu foot wl-clipboard")
+
+# A Kosmos window beside Linux's to copy from and paste into: it says where
+# its field is and what is in it, and Return copies LONG bytes of lines.
+LONG = 40000
+PAD = """-- kosmos: application
+-- kosmos: copies text
+local ui = use("/Kosmos/Libraries/ui.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+local win = ui.window{ title = "Pad", w = 300, h = 90, x = 1200, y = 60 }
+local f = ui.field{ x = 20, y = 50, w = 260 }
+local long = ("a line from Kosmos\\n"):rep(%d // 19)
+win:add(f)
+f.on_enter = function() wmproto.copy(long) print("pad: long " .. #long) end
+local draw, said, placed = f.draw, nil, nil
+function f:draw(g)
+  if not placed then placed = true print(("pad: field at %%d,%%d"):format(win.origin_x + 150, win.origin_y + 60)) end
+  if self.text ~= said then said = self.text print("pad: holds [" .. said .. "]") end
+  return draw(self, g)
+end
+win:run()
+""" % LONG
+
 DISK_MB, HOME_MB, SLOW = (2048, 3072, 4) if BROWSER else (512, 1024, 1)
+
+
+def clipboard(guest, until, check, since, picture):
+    """Copy and paste between foot and the pad, by the pointer and the keys."""
+    px, py = picture
+    width, height, _ = R.pixel_reader(guest.screendump())
+    pad = until(r"pad: field at (\d+),(\d+)", since, 30)
+    check(until(r"linux: clipboard: ready", since, 60) is not None,
+          "the guest's clipboard script never said it was ready")
+    check(pad is not None, "the Kosmos window beside Linux did not open")
+
+    if pad is None:
+        return
+
+    def click(x, y, times=1):
+        guest.mouse_to(*R._to_tablet(x, y, width, height))
+        time.sleep(0.3)
+
+        for _ in range(times):
+            guest.mouse_button(True)
+            time.sleep(0.05)
+            guest.mouse_button(False)
+            time.sleep(0.08)
+
+        time.sleep(0.8)
+
+    def keys(text):
+        named = {" ": "spc", ">": "shift-dot", "<": "shift-comma", "|": "shift-backslash", "/": "slash", ".": "dot", ";": "semicolon",
+                 "\n": "ret", "-": "minus"}
+
+        for c in text:
+            guest.sendkey(named.get(c) or (("shift-" + c.lower()) if c.isupper() else c))
+
+        time.sleep(1)
+
+    field = (int(pad.group(1)), int(pad.group(2)))
+    shell = (px + 200, py + 200)
+
+    # Kosmos to Linux.
+    click(*field)
+    keys("fromkosmos")
+    guest.sendkey("ctrl-a")
+    guest.sendkey("ctrl-c")
+    time.sleep(1)
+    click(*shell)
+    keys("echo ")
+    mark = len(guest.seen)
+    guest.sendkey("ctrl-shift-v")
+    # Typed at once: it has to land after the pasted word.
+    keys(" > /root/Downloads/pasted.txt\n")
+    check(until(r"linux: clipboard: gave 10 bytes", mark, 15) is not None,
+          "the word copied in Kosmos was not given to Linux: %r" % guest.seen[mark:][-400:])
+
+    # Linux to Kosmos: the word on foot's first row.
+    keys("clear; echo fromlinux\n")
+    time.sleep(2)
+    click(px + 30, py + 12, 2)
+    mark = len(guest.seen)
+    guest.sendkey("ctrl-shift-c")
+    check(until(r"linux: clipboard: took 9 bytes", mark, 15) is not None,
+          "the word copied in Linux did not come out: %r" % guest.seen[mark:][-400:])
+    click(*field)
+    guest.sendkey("ctrl-a")
+    guest.sendkey("ctrl-v")
+    check(until(r"pad: holds \[fromlinux\]", mark, 15) is not None,
+          "the word copied in Linux was not pasted into Kosmos: %r" % guest.seen[mark:][-400:])
+
+    # A long text in, then the same with a letter changed, copied by Linux's own `wl-copy`
+    # and taken out at the next copy pressed.
+    mark = len(guest.seen)
+    guest.sendkey("ret")
+    said = until(r"pad: long (\d+)", mark, 10)
+    long = int(said.group(1)) if said else 0
+    click(*shell)
+    keys("cat > /root/Downloads/long.txt\n")
+    guest.sendkey("ctrl-shift-v")
+    check(until(r"linux: clipboard: gave %d bytes" % long, mark, 20) is not None,
+          "the long text was not given to Linux: %r" % guest.seen[mark:][-400:])
+    time.sleep(8)
+    guest.sendkey("ctrl-d")
+    mark = len(guest.seen)
+    keys("tr K C < /root/Downloads/long.txt | wl-copy -t text/plain\n")
+    guest.sendkey("ctrl-shift-c")
+    check(long > 12288 and until(r"linux: clipboard: took %d bytes" % long, mark, 30) is not None,
+          "the long text did not come back whole, %d bytes: %r" % (long, guest.seen[mark:][-400:]))
 
 
 def main():
@@ -65,6 +175,11 @@ def main():
 
     with open(os.path.join(alpine, "package.txt"), "w") as f:
         f.write("name        alpine\ntitle       Alpine Linux\nkind        sandbox\n")
+
+    os.makedirs(os.path.join(folder, "Downloads"))
+
+    with open(os.path.join(folder, "Downloads", "pad.lua"), "w") as f:
+        f.write(PAD)
 
     for step in ([sys.executable, os.path.join(HERE, "alpine.py"), alpine],
                  [sys.executable, os.path.join(HERE, "alpine_repo.py"), "aarch64"]
@@ -119,8 +234,9 @@ def main():
 
         at = len(guest.seen)
         guest.type('wm linux:--tell 640x480 --memory %d --disk-mb %d --app "%s" '
-                   '--packages "%s" --repo http://10.0.2.2:%d/v3.24'
-                   % (768 if BROWSER else 512, DISK_MB, APP, PACKAGES, port))
+                   '--packages "%s" --repo http://10.0.2.2:%d/v3.24%s'
+                   % (768 if BROWSER else 512, DISK_MB, APP, PACKAGES, port,
+                      "" if BROWSER else ",/Home/Downloads/pad.lua"))
 
         check(until(r"linux: Creating disk, %d of %d MB" % (DISK_MB, DISK_MB), at, 120 * SLOW)
               is not None,
@@ -245,6 +361,8 @@ def main():
 
             time.sleep(5)
 
+            clipboard(guest, until, check, at, (px, py))
+
         os.makedirs(os.path.join("build", "gate"), exist_ok=True)
 
         with open(os.path.join("build", "gate", "arm-sandbox-linux%s.ppm" % ("browser" if BROWSER else "setup")), "wb") as f:
@@ -268,6 +386,20 @@ def main():
         found = open(got).read().strip() if os.path.exists(got) else None
         check(found == "made in Linux",
               "a file Linux wrote to its Downloads was not in Kosmos's: %r" % (found,))
+
+        # What was pasted into foot, and that the keys typed after it came after.
+        for name, want in (("pasted.txt", "fromkosmos\n"),
+                           ("long.txt", "a line from Kosmos\n" * (LONG // 19))):
+            out = disk + "." + name
+
+            if os.path.exists(out):
+                os.remove(out)
+
+            subprocess.run([os.path.join("build", "host", "lua"), os.path.join(HERE, "kfs.lua"),
+                            "get", disk, "/Home/Downloads/" + name, out], capture_output=True)
+            text = open(out).read() if os.path.exists(out) else None
+            check(text == want, "%s, pasted into Linux, holds %r, of %d characters, and not the %d copied"
+                  % (name, (text or "")[:60], len(text or ""), len(want)))
 
         typed = disk + ".typed.txt"
 

@@ -294,7 +294,7 @@ that application has nothing to give, and the kit's or the window manager's
 | Video Player (`video`) | the frame shown | **A** (0.12.465) | - |
 | Maps (`maps`) | a place, the view as a picture | **A** (0.12.467) | - |
 | Groove (`groove`) | a clip, in its own form | **N** - own loop | later; *notice* until then |
-| Linux (`linux`) | text both ways with Linux | **N** - own loop | the bridge (C10) |
+| Linux (`linux`) | text both ways with Linux | **A** (0.12.471) | - |
 
 ### Games and demos (17: N 17, all *notice*)
 
@@ -355,7 +355,7 @@ the notice.
  |  the clipboard: per kind, a region of its own, its size, who copied it, a serial         |
  |  the keys: Control-A/C/X/V -> an intent, or the notice for a window that gives nothing   |
  |  `clipboard` event to every window when it changes (kinds and sizes, never bytes)        |
- |  a pulse to a program that watches (vncd, Linux's window)                                |
+ |  a pulse to a program that watches (vncd)                                                |
  +------------------------------------------------------------------------------------------+
         |  sys.region_copy: copier's region -> wm's, wm's -> paster's   (C, never Lua bytes)
         v
@@ -503,7 +503,7 @@ handed, you cannot reach* (`CLAUDE.md`, *Secure*) suggests a tighter rule
   pointer pressing in it (the kit's Paste item). That is WebKit's
   user-activation rule, made system-wide.
 - **A program declares `kosmos: needs clipboard`** to read it otherwise -
-  `vncd` and the Linux bridge - and is told about changes by the pulse
+  `vncd` - and is told about changes by the pulse
   above. That is the same consent shape as `needs audio` and `needs
   desktop`.
 - **Writing needs no such gate**, but it is refused from a window that is
@@ -704,6 +704,15 @@ manager keeps (*Who may read it*).
   (Alpine's `wl-clipboard`). There is no virtio-console in `vmm` today, so
   a small one is the new piece: one port, one queue each way, its bytes
   through the Linux window's existing region.
+
+  *As built in 0.12.471*: `cage` has no data-control protocol, so
+  `wl-paste --watch` is refused there, and nothing in Linux can watch its
+  clipboard. `wl-copy` and `wl-paste` still work, by taking the keyboard
+  for a moment. So the window asks when a person acts: Kosmos's text goes
+  in when Ctrl V, Shift Insert or the right button is pressed in Linux, and
+  the press waits until it is there; Linux's comes out just after its copy
+  keys, or after a choice in its menu. The Linux window therefore needs no
+  `needs clipboard`, and the clipboard's ordinary rule holds for it.
 
   The guest's first-run script installs `wl-clipboard` and a ten-line
   script that copies each change out and each Kosmos clipboard in, framed
@@ -1043,7 +1052,8 @@ moved onto it.
 
 - **C10. Linux, and then QEMU's window.**
   - The virtio-console in `vmm`, the guest's `wl-clipboard` script, and
-    the Linux window's relay.
+    the Linux window's relay. **Built in 0.12.471** (`vmmclip.c`,
+    `sandboxclip.lua`, `testing.md` 18.1372): text to 1 MB.
   - Then, if decision 9 says yes, virtio-serial and the SPICE agent's
     clipboard for QEMU on the Mac.
 
@@ -1117,7 +1127,7 @@ moved onto it.
 8. **Who may read the clipboard.** *Recommended*: a window reads it only
    on a paste a person made (the focused window, within a second of the
    intent or of a press in it). A program reads it otherwise only with
-   `needs clipboard` (`vncd`, Linux). Writing is refused from a window
+   `needs clipboard` (`vncd`). Writing is refused from a window
    without the focus. Or: as now, any process with `/Running/wm`, at any
    time.
 9. **The Mac's clipboard under QEMU.** *Recommended*: last, after C10's

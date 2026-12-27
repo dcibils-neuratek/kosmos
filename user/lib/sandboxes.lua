@@ -17,6 +17,9 @@
 local files = use("/Kosmos/Libraries/files.lua")
 local regions = use("/Kosmos/Libraries/regions.lua")
 
+-- The room for the clipboard's two rings, VMM_CLIP_ROOM in `vmmscreen.h`.
+local CLIP_ROOM = 17 * 4096
+
 local sandboxes = {}
 
 sandboxes.ROOT = "/Home/Sandboxes"
@@ -498,7 +501,9 @@ function sandboxes.start(s)
       return nil, "a screen's largest is WIDTHxHEIGHT, the width a multiple of 16"
     end
 
-    local region, why = regions.make(4096 + mw * mh * 4)
+    -- The clipboard's rings after the pixels, on a page (`vmmscreen.h`).
+    local clip = (4096 + mw * mh * 4 + 4095) // 4096 * 4096
+    local region, why = regions.make(clip + CLIP_ROOM)
 
     if not region then return nil, why end
 
@@ -506,8 +511,9 @@ function sandboxes.start(s)
     sys.region_write(region.cap, 40, string.pack("<I4I4", mw, mh))
     -- A touchscreen in place of the tablet when `pointer` is "touch".
     sys.region_write(region.cap, 56, string.pack("<I4", s.pointer == "touch" and 1 or 0))
+    sys.region_write(region.cap, 60, string.pack("<I4", clip))
     screen = region
-    s.screen_region = { cap = region.cap, at = region.at, width = w, height = h }
+    s.screen_region = { cap = region.cap, at = region.at, width = w, height = h, clip = clip }
     line = line .. " kosmos.screen=1"
   end
 

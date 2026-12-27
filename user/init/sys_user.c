@@ -2162,6 +2162,50 @@ static int l_ring_push(lua_State *L)
     return 1;
 }
 
+/*
+ * `sys.ring_take(cap, at)`: the next item off a ring of the shape
+ * `ring_push` writes, as a string. Returns false when the ring is empty.
+ */
+static int l_ring_take(lua_State *L)
+{
+    long cap = (long)luaL_checkinteger(L, 1);
+    lua_Integer offset = luaL_checkinteger(L, 2);
+    uintptr_t at;
+    size_t bytes;
+    volatile uint32_t *r;
+    uint32_t head, tail, count, item;
+
+    if (!region_of(cap, &at, &bytes)) {
+        lua_pushnil(L);
+        lua_pushfstring(L, "that is not a region this process can map: %s", region_fail);
+        return 2;
+    }
+
+    if (offset < 0 || offset % 4 != 0 || (size_t)offset + 16 > bytes) {
+        return luaL_error(L, "ring_take: no ring at %d", (int)offset);
+    }
+
+    r = (volatile uint32_t *)(at + (uintptr_t)offset);
+    count = r[2];
+    item = r[3];
+    tail = r[1];
+    head = __atomic_load_n(&r[0], __ATOMIC_ACQUIRE);
+
+    if (head == tail) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+
+    if (count == 0 || item == 0 || (size_t)offset + 16 + (size_t)count * item > bytes) {
+        return luaL_error(L, "ring_take: not a ring");
+    }
+
+    lua_pushlstring(L, (const char *)(at + (uintptr_t)offset + 16 + (size_t)(tail % count) * item),
+                    item);
+    __atomic_store_n(&r[1], tail + 1, __ATOMIC_RELEASE);
+    return 1;
+}
+
 static int l_region_write(lua_State *L)
 {
     long cap = (long)luaL_checkinteger(L, 1);
@@ -3578,6 +3622,7 @@ static const luaL_Reg sys_functions[] = {
     { "memory_size", l_memory_size },
     { "region_write", l_region_write },
     { "ring_push",    l_ring_push },
+    { "ring_take",    l_ring_take },
     { "region_read",  l_region_read },
     { "region_load32", l_region_load32 },
     { "disk",        l_disk },

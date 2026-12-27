@@ -46,6 +46,7 @@
 #include "vmmblk.h"
 #include "vmmgpu.h"
 #include "vmminput.h"
+#include "vmmclip.h"
 #include "vmm.h"
 
 #define DTB_SPACE       0x200000ul          /* the top 2 MB of RAM */
@@ -299,6 +300,19 @@ static size_t write_tree(uint8_t *at, size_t cap)
         uint32_t irq[3] = { 0, VMM_INPUT_IRQ + i - 32, 1 };
 
         fdt_node(&f, i == 0 ? "virtio_mmio@a000e00" : "virtio_mmio@a001000");
+        fdt_prop_str(&f, "compatible", "virtio,mmio");
+        fdt_prop_cells(&f, "reg", reg, 4);
+        fdt_prop_cells(&f, "interrupts", irq, 3);
+        fdt_prop_empty(&f, "dma-coherent");
+        fdt_end_node(&f);
+    }
+
+    /* Its clipboard line: one more, after them. */
+    if (vmmclip_on()) {
+        uint32_t reg[4] = { 0, (uint32_t)VMM_CLIP_BASE, 0, 0x200 };
+        uint32_t irq[3] = { 0, VMM_CLIP_IRQ - 32, 1 };
+
+        fdt_node(&f, "virtio_mmio@a001200");
         fdt_prop_str(&f, "compatible", "virtio,mmio");
         fdt_prop_cells(&f, "reg", reg, 4);
         fdt_prop_cells(&f, "interrupts", irq, 3);
@@ -560,6 +574,14 @@ static bool emulate(unsigned c, struct vcpu_regs *r)
         }
 
         got = v;
+    } else if (at >= VMM_CLIP_BASE && at < VMM_CLIP_BASE + 0x200) {
+        uint64_t v = value;
+
+        if (!vmmclip_mmio(at - VMM_CLIP_BASE, size, write, &v)) {
+            return false;
+        }
+
+        got = v;
     } else if (at >= VMM_SHARE_BASE && at < VMM_SHARE_BASE + 0x200ul * VMM_SHARES) {
         uint64_t v = value;
         unsigned i = (unsigned)((at - VMM_SHARE_BASE) / 0x200);
@@ -656,7 +678,8 @@ static bool offer(unsigned c, struct vcpu_regs *r, unsigned irq)
 /* Whether any device has its interrupt raised. Under the lock. */
 static bool devices_raised(void)
 {
-    bool any = uart_raised() || vmmnet_raised() || vmmblk_raised() || vmmgpu_raised();
+    bool any = uart_raised() || vmmnet_raised() || vmmblk_raised() || vmmgpu_raised()
+               || vmmclip_raised();
 
     for (unsigned i = 0; i < 2; i++) {
         any = any || vmminput_raised(i);
@@ -716,6 +739,12 @@ static bool deliver(unsigned c, struct vcpu_regs *r)
 
     vmmgpu_pump();
     vmminput_pump();
+    vmmclip_pump();
+
+    if (vmmclip_raised()) {
+        offer(c, r, VMM_CLIP_IRQ);
+        any = true;
+    }
 
     for (unsigned i = 0; i < 2; i++) {
         if (vmminput_raised(i)) {

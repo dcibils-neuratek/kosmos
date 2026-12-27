@@ -1,3 +1,8 @@
+0.12.471  27 December 2026
+Linux: copy in Kosmos and paste in Linux, and the other way
+    With Linux's own keys and menus. Text up to 1 MB. A Linux already set up
+    fetches the small tool it needs the next time it starts.
+
 0.12.470  27 December 2026
 Mail: select and copy the words of a message
     Drag over them, double-click a word, or click the message and press

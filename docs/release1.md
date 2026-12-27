@@ -40,7 +40,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-6 | Built: T2-T6 in 0.12.383-0.12.386, the zone from the network included | - |
 | R1-13 | The everyday applications finished to their mockups, Chat first (`mockup-audit.md`) | L |
 | R1-1 | The first-start sheet's keyboard and zone rows, the known-limits page, the three downloads from a clean tree, the version | M |
-| R1-7 | C3b (LLM Monitor, System Monitor's numbers), ~~C5 files in Tracker and the desktop~~ (0.12.452), C6 pictures in the rest, C8 JetSki | L |
+| R1-7 | Built: the clipboard's C1 to C10, the last of them copy and paste with Linux in 0.12.471 (its x86-64 half waits for the M700). The Mac's clipboard in QEMU's window is after Release 1 | - |
 | R1-8 | Kosmos Paint asks before closing; Mail's composer keeps a draft, which is enough | S |
 | R1-10 | Writing to FAT and exFAT sticks, and Eject (`drivewrite.md`, decided A, A, A) | L |
 | R1-9 | A signed package index on GitHub for strangers (question 10) | M |
@@ -465,8 +465,10 @@ name.
   emulate, so a QEMU release cannot run one at all. On a real PC
   `vmm_x86.c` exists, but no suite runs it (unverified whether it boots
   Alpine on x86-64).
-- **Automations**, until A5 (consent) is built. Scripting every application
-  with no consent step is not something to hand a stranger.
+- ~~**Automations**, until A5 (consent) is built.~~ **It is in Release 1**
+  (Diego, 27 December 2026: "Automations should be in release 1"), now that
+  A5 is built (0.12.444). To do: out of `RELEASE_HIDDEN`, and the paragraph
+  above.
 - **Paint**, which `photoedit.md` retires at Kosmos Paint P3. It does one
   thing and has no suite. Hide it, or keep it in Graphics and say it is
   small.

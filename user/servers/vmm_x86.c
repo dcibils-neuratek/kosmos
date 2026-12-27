@@ -51,6 +51,7 @@
 #include "vmmblk.h"
 #include "vmmgpu.h"
 #include "vmminput.h"
+#include "vmmclip.h"
 #include "x86dev.h"
 #include "vmm.h"
 #include "init/say.h"
@@ -74,6 +75,8 @@ static const unsigned share_irq[VMM_SHARES] = { 5, 7, 9, 10, 16, 17, 18, 19 };
 #define X86_GPU_IRQ         14u
 #define X86_INPUT_BASE      (X86_GPU_BASE + 0x200ul)   /* keyboard, pointer (L3) */
 static const unsigned input_irq[2] = { 15, 6 };
+#define X86_CLIP_BASE       (X86_INPUT_BASE + 0x400ul) /* its clipboard line */
+#define X86_CLIP_IRQ        3u
 #define X86_UART_IRQ        4u
 #define X86_UART_PORT       0x3f8u
 
@@ -211,7 +214,7 @@ bool vmm_machine_prepare(void)
     append(vmm_cfg.cmdline);
     append(" acpi=off pci=off nokaslr tsc=reliable 8250.nr_uarts=1 panic=-1");
     level_lines = 1u << X86_NET_IRQ | 1u << X86_BLK_IRQ | 1u << X86_GPU_IRQ
-                  | 1u << input_irq[0] | 1u << input_irq[1];
+                  | 1u << input_irq[0] | 1u << input_irq[1] | 1u << X86_CLIP_IRQ;
 
     for (unsigned i = 0; i < VMM_SHARES; i++) {
         level_lines |= 1u << share_irq[i];
@@ -253,6 +256,10 @@ bool vmm_machine_prepare(void)
 
     for (unsigned i = 0; vmminput_on() && i < 2; i++) {
         append_device(X86_INPUT_BASE + 0x200ul * i, input_irq[i]);
+    }
+
+    if (vmmclip_on()) {
+        append_device(X86_CLIP_BASE, X86_CLIP_IRQ);
     }
 
     if (!x86_boot(vmm_ram, vmm_cfg.ram_bytes, vmm_cfg.kernel_offset, vmm_cfg.kernel_bytes,
@@ -527,6 +534,8 @@ static void mmio(unsigned cpu, struct vcpu_regs *r)
         done = vmmblk_mmio(gpa - X86_BLK_BASE, m.size, m.write, &v);
     } else if (gpa >= X86_GPU_BASE && gpa < X86_GPU_BASE + 0x200 && vmmgpu_on()) {
         done = vmmgpu_mmio(gpa - X86_GPU_BASE, m.size, m.write, &v);
+    } else if (gpa >= X86_CLIP_BASE && gpa < X86_CLIP_BASE + 0x200 && vmmclip_on()) {
+        done = vmmclip_mmio(gpa - X86_CLIP_BASE, m.size, m.write, &v);
     } else if (gpa >= X86_INPUT_BASE && gpa < X86_INPUT_BASE + 0x400 && vmminput_on()) {
         done = vmminput_mmio((unsigned)((gpa - X86_INPUT_BASE) / 0x200),
                              (gpa - X86_INPUT_BASE) % 0x200, m.size, m.write, &v);
@@ -679,6 +688,8 @@ static void deliver(unsigned cpu, struct vcpu_regs *r)
     set_line(X86_GPU_IRQ, vmmgpu_raised());
     vmmgpu_pump();
     vmminput_pump();
+    vmmclip_pump();
+    set_line(X86_CLIP_IRQ, vmmclip_raised());
 
     for (unsigned i = 0; i < 2; i++) {
         set_line(input_irq[i], vmminput_raised(i));

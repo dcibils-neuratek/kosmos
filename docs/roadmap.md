@@ -2118,6 +2118,27 @@ Open window and Mail's attachments will use next. Steps: **Q1** pictures,
 and anything else as its icon and its facts - **built 11 October**
 (`testing.md` 18.543); **Q2** PDF - **built 11 October** (18.545; text only, as the PDF Kit draws); **Q3** songs - **built 11 October** (18.546); **Q4** films - **built 11 October** (18.547). **Quick Look is done.**
 
+**Viewer: one window that shows any file** - Diego, 27 December 2026: "What if
+we do a universal file viewer app that is able to open every known file format
+for kosmos?", "This way we can reuse all the file format kits we have
+developed", and, asked whether to draw it, "Yes but it also should work with
+images videos and other files". A window over `preview.lua`, Quick Look's
+library, which shows pictures, PDFs, MP3 and WAV songs and MP4 and MOV films
+already. The library gains text, Markdown, source code and Word documents for
+Release 1; FLAC and the other songs Music plays, and a ZIP's list, after. What
+cannot be shown is its icon and its facts. The arrows go through the folder,
+**Open in...** goes to the full application, and it changes no file. Every
+format added is Quick Look's too. **One preview, two
+ways in** (Diego, the same day: "Perhaps we can reuse the preview app and extend
+it if opened instead of previewing with space bar?"): the space bar shows it as a
+panel over Tracker, opening the file shows it in a window with its toolbar, and
+the panel can be turned into the window. It takes Reader's place; PDF Viewer, Photos,
+Music and Video stay. Agreed the same day: it is
+called **Preview**, and a double click opens Markdown and Word documents in it,
+while photos, songs, films and PDFs keep their own applications, each type
+changeable in Preferences. **To be drawn first**, with its feature set, its
+architecture and its diagram.
+
 **The processor's speed: measured, then asked for** - Diego, 11 October
 2026, with Cafesa3D rendering the same scene on both machines: "Why is the
 m700 faster if it's an older i7 than the thinkpad which is a newer i5" -
@@ -14114,7 +14135,9 @@ hook-up lands:
   in part, 48 not; "Agreed on both, go with your proposals"). Steps
   C1-C10, after the login's L1-L4. **C1 done** (0.12.278, `testing.md`
   18.1183): the clipboard in a region, no cap, the `clipboard` event, a read
-  only on a paste a person made, and `needs clipboard`.
+  only on a paste a person made, and `needs clipboard`. **C2 to C10 done**,
+  the last in 0.12.471 (`testing.md` 18.1372); left of it, the clipboard of
+  QEMU's own window (decision 9), and Linux's half on a PC tried on the M700.
 - **Several people, each with their own `/Home`, after the login's L1-L8**
   (Diego, 29 November 2026: "how hard is to make kosmos multiuser so 2
   users can use it with their own home directories?", then "add multiuser

@@ -53983,3 +53983,29 @@ paragraphs. Before the change Ctrl A and Ctrl C there went to the message list, 
 subjects: the first run of the test showed it.
 
 **Not covered**: a drag that scrolls the message; a table in a text message; the menus' Copy.
+
+## 18.1372 Copy and paste with Linux (27 December 2026)
+
+`arm-sandbox-linuxsetup`, with real keys and a Kosmos window beside Linux's:
+
+- a word copied in Kosmos pasted into `foot`, and the keys typed at once after Ctrl Shift V
+  landing after it;
+- a word taken with a double click in `foot`, copied, and pasted into the Kosmos window;
+- 39,995 bytes each way, held to the byte going in and to their number coming out.
+
+The clipboard's rule is in force throughout: nothing opens it for the test. Four faults the
+test found first:
+
+- the guest's script read a byte at a time, and the wait for it ran out;
+- a paste whose wait ran out pasted what Linux had before. It is now dropped, and said;
+- the script set the line raw and then opened it. An `hvc` line forgets its settings when it
+  is closed, so it was back in its usual mode, whose 4,096 bytes a long line filled. The word
+  passed all the same;
+- the window looked for the end of a line it did not have yet with a Lua pattern, which starts
+  again from every byte. On a 16 KB line that held the machine for ten seconds a piece, and the
+  test passed or failed by how many pieces fitted in its wait. A plain `find` in what just
+  arrived answers at once: the 39,995 bytes come out in one go.
+
+**Not covered**: a PC. QEMU has no VT-x, so x86-64's half (the device on interrupt line 3) is
+built and has not run; the M700 is where it can. The right button's menu; the browser; text
+over 1 MB; a Linux set up before this, which fetches `wl-clipboard` when it starts.

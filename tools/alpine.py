@@ -324,6 +324,48 @@ while sleep 0.5; do
 done
 SIZE
 chmod 755 /kosmos/size
+# Copy and paste with Kosmos (docs/clipboard.md C10): what Kosmos asks on
+# /dev/hvc0, a line each, answered with wl-copy and wl-paste. cage lets a
+# program at the clipboard only while it has the keyboard, which both take
+# for a moment, so nothing here runs until Kosmos asks.
+#   +BASE64   more of the text to copy, whole threes of bytes but the last
+#   =         copy it: answered "ok"
+#   ?         what is copied here: answered "size BYTES"
+#   <N        its Nth piece of 12288 bytes: answered ":BASE64"
+cat > /kosmos/clip <<'CLIP'
+#!/bin/sh
+modprobe virtio_console 2>/dev/null
+port=/dev/hvc0
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -c \\$port ] && break; sleep 0.5; done
+[ -c \\$port ] || exit 0
+command -v wl-copy >/dev/null || apk add -q wl-clipboard || exit 0
+# Raw once it is open: an hvc line forgets its settings when it is closed.
+exec 3<>\\$port
+stty raw -echo <&3
+cd \\$XDG_RUNTIME_DIR
+cat > clip.copy <<'COPY'
+base64 -d clip.in | timeout 3 wl-copy -t text/plain 3>&-
+rm -f clip.in
+echo ok >&3
+COPY
+cat > clip.paste <<'PASTE'
+timeout 3 wl-paste -n -t text 2>/dev/null > clip.out
+echo "size \\$(wc -c < clip.out)" >&3
+PASTE
+cat > clip.piece <<'PIECE'
+echo ":\\$(dd if=clip.out bs=12288 skip=\\$1 count=1 2>/dev/null | base64 -w 0)" >&3
+PIECE
+rm -f clip.in clip.out
+echo ready >&3
+# awk reads whole lines at a time, where the shell's own read takes a byte.
+awk '
+/^[+]/ { print substr(\\$0, 2) >> "clip.in" }
+/^=/   { close("clip.in"); system("sh clip.copy") }
+/^[?]/ { system("sh clip.paste") }
+/^</   { system("sh clip.piece " int(substr(\\$0, 2))) }
+' <&3
+CLIP
+chmod 755 /kosmos/clip
 udevd --daemon && udevadm trigger && udevadm settle
 seatd -g video >/dev/null 2>&1 &
 export XDG_RUNTIME_DIR=/run/xdg HOME=/root WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
@@ -343,6 +385,7 @@ fi
 sleep 1
 echo "kosmos-session: cage $app" > /dev/@CONSOLE@
 /kosmos/size > /dev/@CONSOLE@ 2>&1 &
+[ -n "\\$ANDROID" ] || /kosmos/clip > /dev/@CONSOLE@ 2>&1 &
 # cage's own account, kept where Kosmos reads it - Linux's Downloads are
 # Kosmos's - since the console keeps only its last lines, and the last of
 # them is all there is when it falls over (the M700, 15 October 2026: a

@@ -34,6 +34,7 @@
 #include "vmmblk.h"
 #include "vmmgpu.h"
 #include "vmminput.h"
+#include "vmmclip.h"
 #include "vmmfs.h"
 #include "vmmnet.h"
 #include "init/say.h"
@@ -525,9 +526,10 @@ void vmm_server(long running_cap, long ram_cap, long setup_cap, long more1, long
                 kosmos_exit(VMM_BAD_SCREEN);
             }
 
-            /* And its keyboard and pointer, with its screen (L3). */
+            /* And its keyboard, pointer and clipboard line, with its screen. */
             if (vmmgpu_on()) {
                 vmminput_start(vmmgpu_page());
+                vmmclip_start(vmmgpu_page(), (uint64_t)kosmos_mem_size(more[next]) * 4096);
             }
         }
 

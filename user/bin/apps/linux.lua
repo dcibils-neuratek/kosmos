@@ -29,6 +29,9 @@
 -- every time after, booted from it into `cage` and the browser. Its kernel's
 -- modules come from the image's modloop, through a read-only share.
 --
+-- **Copy and paste** (`docs/clipboard.md` C10): text, between Linux and
+-- Kosmos, with Linux's own keys and menus (`sandboxclip.lua`).
+--
 --   linux                  Linux and the browser, 1024 by 768
 --   linux 1280x800         at that size (a width a multiple of 16)
 --   linux --memory 512     with that much memory, in MB (2048)
@@ -43,6 +46,7 @@ local ui = use("/Kosmos/Libraries/ui.lua")
 local pk = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local sandboxscreen = use("/Kosmos/Libraries/sandboxscreen.lua")
+local sandboxclip = use("/Kosmos/Libraries/sandboxclip.lua")
 local sandboxes = use("/Kosmos/Libraries/sandboxes.lua")
 local sandboxsetup = use("/Kosmos/Libraries/sandboxsetup.lua")
 local L = ui.layout
@@ -82,7 +86,7 @@ local TOUCH = option("pointer") == "touch"
 local RUNNING = APP == "dbus-run-session epiphany" and "Web browser"
                 or APP:match("(%S+)%s*$")
 local PACKAGES = option("packages")
-                 or "alpine-base eudev seatd cage wlr-randr dbus mesa-dri-gallium font-dejavu epiphany"
+                 or "alpine-base eudev seatd cage wlr-randr dbus mesa-dri-gallium font-dejavu epiphany wl-clipboard"
 local REPO = option("repo") or "http://dl-cdn.alpinelinux.org/alpine/v3.24"
 local DISK_MB = math.tointeger(tonumber(option("disk-mb") or "")) or 4096
 local IMAGE = "/Home/Sandboxes/Images/alpine"
@@ -131,6 +135,10 @@ win.takes_keys = true         -- Control-C and the rest are the guest's
 -- Linux's screen in the window, and keys and the pointer into it.
 local screen = sandboxscreen.new{ w = SW, h = SH, top = L.head, most_w = MOST_W, most_h = MOST_H,
                                   touch = TOUCH, name = "linux", tell = TELL, keys = KEYS }
+
+local clip = sandboxclip.new{ screen = screen,
+                              on_error = function(text) win:notice(text) end,
+                              on_say = function(text) tell("clipboard: " .. text) end }
 
 if not win or not win:surface() then
   print("linux: no window")
@@ -235,6 +243,7 @@ wmproto.track(win.handle, true)
 while win.running do
   life:tick()
   screen:tick()
+  clip:tick()
   screen:show(win, draw_all)
 
   -- Resting when there is nothing to watch: Linux stopped, or failed.
@@ -258,7 +267,7 @@ while win.running do
     elseif ev.type == "drop" then
       pcall(ui.dropped, win, false, 0)
     else
-      screen:event(ev)
+      clip:event(ev)
     end
   end
 end
