@@ -643,9 +643,24 @@ def main():
                 raise Failure(f"{what}.\n" + more[-1800:])
             checks += 1
 
-        if "forever" in more.split("kosmos> ps")[-1]:
+        # From the table's head: a line of the log can fall between the
+        # prompt and the `ps` typed at it.
+        table = re.split(r"^id +name +band", more, flags=re.M)
+
+        if len(table) != 2:
+            raise Failure("ps did not show its table once.\n" + more[-1500:])
+
+        if "forever" in table[1]:
             raise Failure("the producer of a pipe whose reader had ended was "
                           "still running.\n" + more[-1500:])
+
+        checks += 1
+
+        # This machine has no network and no source of randomness: `timed`
+        # waits for one and does not end.
+        if "(timed) ended" in more or "Timed stopped" in more:
+            raise Failure("timed ended on a machine with no source of "
+                          "randomness.\n" + more[-1500:])
 
         checks += 1
 

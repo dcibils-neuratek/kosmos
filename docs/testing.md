@@ -53655,3 +53655,20 @@ message's tools, while the answers stay. The search field is still the pixel kit
 
 Not covered: the reading pane at that width, which is a few words wide because
 the sidebar and the list keep theirs.
+
+## 18.1355 A test that read its own typing, and timed without randomness (26 December 2026)
+
+`x86-shell` failed about once in six runs, and had since 6 December: "the producer of
+a pipe whose reader had ended was still running". It cut the transcript at
+`kosmos> ps` and looked for `forever` after it. When a line of the log fell between
+the prompt and the `ps`, there was nothing to cut at, and the test found the
+`forever.lua` it had typed itself. In 24 runs, eight at a time, it failed eight
+times, and each of the eight had such a line. The pipe was right every time. The
+test looks in `ps`'s own table now.
+
+**The line was a fault of its own.** `timed` had ended, with an alert, because this
+guest has no source of randomness. It means to use the counter there for the
+request's stamp, but `crypto.random` raises where the code expected nil. The call is
+in a `pcall` now, and the suite fails if `timed` ends. The runs above are the control.
+`mailout.lua` named a message with the same call and has the same fix, which no
+suite covers: Mail's suites all run with a source of randomness.

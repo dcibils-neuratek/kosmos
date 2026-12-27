@@ -69,13 +69,13 @@ local function keep(t)
   prefs.write(timesync.FILE, t)
 end
 
--- Eight random bytes for the request's stamp, or the counter's where the
--- Crypto Kit has no generator.
+-- Eight random bytes for the request's stamp, or the counter's on a machine
+-- with no source of randomness, where `crypto.random` raises.
 local function stamp()
   local ok, crypto = pcall(use, "/Kosmos/Kits/crypto")
-  local bytes = ok and crypto and crypto.random(8)
+  local made, bytes = pcall(function() return ok and crypto.random(8) end)
 
-  return bytes or string.pack(">I8", sys.ticks())
+  return made and bytes or string.pack(">I8", sys.ticks())
 end
 
 -- One question to one address. The moment the answer stands for, in

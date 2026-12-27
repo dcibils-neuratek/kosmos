@@ -1,3 +1,7 @@
+0.12.455  26 December 2026
+The clock: set from the network on a machine with no source of randomness
+    The program that sets it stopped with an alert there.
+
 0.12.454  26 December 2026
 Mail: its header is drawn as every other window's
     In a narrow window the tools go into the menu a whole group at a time, and the search field takes the room that is left.

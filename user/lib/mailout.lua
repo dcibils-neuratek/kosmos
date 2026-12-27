@@ -35,12 +35,13 @@ mailout.HOME = "/Home/Mail"
 mailout.OUTBOX = mailout.HOME .. "/Outbox"
 
 -- A message's own name: twenty hex digits from the Crypto Kit's generator,
--- or the counter where there is none.
+-- or the counter's on a machine with no source of randomness, where
+-- `crypto.random` raises.
 function mailout.new_id()
   local ok, crypto = pcall(use, "/Kosmos/Kits/crypto")
-  local bytes = ok and crypto and crypto.random(10)
+  local made, bytes = pcall(function() return ok and crypto.random(10) end)
 
-  if not bytes then
+  if not (made and bytes) then
     bytes = tostring(sys.ticks()) .. tostring(math.random(1, 1 << 30))
   end
 
