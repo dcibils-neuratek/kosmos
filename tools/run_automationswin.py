@@ -324,7 +324,7 @@ def main():
         shot("automations-as-script")
         step('press Automations "Edit as Script"')
         mark = len(guest.seen)
-        out = step('press Automations "button/Edit as Script#2"')
+        out = step('press Automations "button/Edit as Script"')
         check(line("automations: Answer is a script now", mark) is not None, "it was not made a script: %r" % out)
         mark = len(guest.seen)
         step('press Automations "Run Now"')

@@ -411,15 +411,17 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
     return v
   end
 
-  -- The note, and in its place what signing in says: two lines, for a
-  -- server's own words.
-  local function note_line(note)
+  -- A sheet's note, `lines` tall, for what changes while it is up: `read`
+  -- returns its words and their colour's name. A script reads it as "Says".
+  function sheet_note(w, lines, read)
     local LH = gfx.height("ui") + 3
-    local v = ui.view{ w = INNER, h = 2 * LH }
+    local v = ui.view{ w = w, h = lines * LH, control = "display", name = "Says", read = read }
 
     function v:draw(g)
-      for i, line in ipairs(ui.wrapped(sheet and sheet.said or note, self.w, "ui", 2)) do
-        g:text(0, (i - 1) * LH, line, theme.text_dim, nil, "ui")
+      local words, colour = read()
+
+      for i, line in ipairs(ui.wrapped(words, self.w, "ui", lines)) do
+        g:text(0, (i - 1) * LH, line, theme[colour or "text_dim"], nil, "ui")
       end
     end
 
@@ -459,7 +461,7 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
     end
 
     s:group_end()
-    s:line(note_line(k.note))
+    s:line(sheet_note(INNER, 2, function() return sheet and sheet.said or k.note end))
     s:foot{ { "Sign In", sign_in, true }, { "Cancel", close_sheet } }
     return s
   end
@@ -524,12 +526,12 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
     end
   end
 
-  -- A key while it is up: the kit's, and Escape is Cancel.
+  -- A key while a sheet is up: the kit's, and Escape is Cancel.
   function sheet_key(c)
     if win:key_in(c) then return true end
     if c ~= keys.ESCAPE then return false end
 
-    close_sheet()
+    win:sheet().buttons.Cancel:on_click()
     return true
   end
 end

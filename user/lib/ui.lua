@@ -7629,6 +7629,11 @@ function ui.list(spec)
       end
     end
 
+    -- `none`, the words a list with nothing in it shows.
+    if self.none and #self.items == 0 then
+      g:text(10, 2 + (row_h() - gfx.height()) // 2, self.none, theme.text_dim)
+    end
+
     local rows = (self.h - 4) // row_h()
 
     --
@@ -12098,8 +12103,10 @@ function window:controls()
 
   -- `row` is the words of the row a view stands in (`row_words`), which
   -- name a control that has no words of its own.
+  local sheet = self:sheet()
+
   local function walk(v, row)
-    if v.hidden then return end
+    if v.hidden or v == sheet then return end
 
     row = v.row_words or row
 
@@ -12125,6 +12132,12 @@ function window:controls()
     end
 
     for _, child in ipairs(v.children or {}) do walk(child, row) end
+  end
+
+  -- An open sheet's come first, so `button/Rename` is the sheet's and the
+  -- window's own of that name is `button/Rename#2`.
+  if sheet then
+    for _, child in ipairs(sheet.children) do walk(child) end
   end
 
   local direct = {}
@@ -12531,6 +12544,18 @@ end
 -- reader cannot slow the interface down. A write this process made to its
 -- own name counts as a change on the next pass, as one from outside does.
 --
+-- The request being carried out, `{ who, answered }`. A press that opens a
+-- window with a loop of its own - a Save window - is answered as that loop
+-- starts (`window:run`), so a script is not left waiting for a person to
+-- close it.
+local under_way = nil
+
+local function answer_under_way()
+  if under_way and not under_way.answered then
+    under_way.answered = pcall(sys.reply, under_way.who, { ok = true })
+  end
+end
+
 local function serve_properties(self)
   if not self.control then return false end
 
@@ -12548,10 +12573,12 @@ local function serve_properties(self)
 
     local done, reply, wrote = true, not_allowed(req), false
 
+    local request, before = { who = who }, under_way
+
     if not reply then
-      self.answering = true
+      self.answering, under_way = true, request
       done, reply, wrote = pcall(self.property_reply, self, req)
-      self.answering = false
+      self.answering, under_way = false, before
     end
 
     if not done then reply = { ok = false, error = tostring(reply) } end
@@ -12561,7 +12588,7 @@ local function serve_properties(self)
     -- and swallowing that left the caller blocked on an answer that would
     -- never come - a script asking the Text Editor for its controls hung
     -- for good. So it is told why instead.
-    if not pcall(sys.reply, who, reply) then
+    if not request.answered and not pcall(sys.reply, who, reply) then
       pcall(sys.reply, who, { ok = false, error = "the answer does not fit in one message" })
     end
 
@@ -15212,6 +15239,8 @@ function ui.dropped(win, ok, count, err)
 end
 
 function window:run()
+  answer_under_way()
+
   local decode_key = ui.key_decoder()
 
   self.in_run = true     -- painted here, so its notice is painted here too

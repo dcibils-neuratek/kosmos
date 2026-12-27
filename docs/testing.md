@@ -53752,3 +53752,30 @@ passed, and a wrong answer still fails it.
 look at Tracker during a copy fell between two files, when none was being written. It
 looks up to six times now while the copy is under way, and no look may show a
 `.part` name.
+
+## 18.1359 Every control of Mail's pressed by a script (27 December 2026)
+
+`x86-mail-18` (`run_mail.py` part 18) lists what Mail publishes with a message shown,
+chooses a fresh message before each, and presses all of them by name: 58, with the
+attachment's chip and the four buttons for several chosen. Mail has to answer after
+every one.
+
+**Its first run found a fault in the kit.** Pressing Save as PDF... never came back:
+a Save window has a loop of its own, started inside the press, and the answer waited
+for somebody to close it. Any application that opens a panel had this. A window's
+`run` now answers the request under way before it starts, once. With that line taken
+out the suite stops at Save as PDF... again.
+
+**Two of Mail's sheets could not be put away by a script**: Choose by Name published
+nothing, and it and the folder sheet were drawn by hand. Both are the kit's `ui.sheet`
+now, and part 13 (folders) and part 10 (Choose by Name by keyboard) pass on them. An open sheet's
+controls are named before the window's own, so `button/Rename` is the sheet's. A list
+says something when it is empty (`none`), and the folder sheet's refusal goes when the
+name is typed again.
+
+Not covered: words behind an open sheet are still published to scripts (`words/Search`),
+and pressing one does nothing.
+
+The whole gate, 243 suites, failed on `x86-automations`: it pressed the sheet's Edit as
+Script as `button/Edit as Script#2`, which is `button/Edit as Script` now that a sheet
+is named first. An automation somebody wrote with such a `#2` has to drop it.

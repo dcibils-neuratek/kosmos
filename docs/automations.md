@@ -239,7 +239,8 @@ auto.windows("Text Editor")                         -- every one, with its title
 **3. When two controls would share an address**, the card or group around
 them names them apart - `Network/field/Address` and `Proxy/field/Address`,
 by their cards' headings - and only if that is still not enough, the order
-they are read in: `button/OK#2`. **An application may name a control
+they are read in: `button/OK#2`. An open sheet's are
+read before its window's, so `button/OK` is the sheet's. **An application may name a control
 itself** (`name = "Get Mail"` in its spec), and that name wins over its
 words: it stays the same when the words change, which an address an
 automation depends on should.

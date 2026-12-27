@@ -1,3 +1,7 @@
+0.12.459  27 December 2026
+Automations: a press that opens a Save window is answered at once
+    It waited until somebody closed that window. Mail's New Folder, Rename and Choose by Name are the kit's sheets, so a script finds their buttons.
+
 0.12.458  27 December 2026
 Mail: a small window keeps the message readable
     The list gives way first, then the mailboxes fold away until there is room. The buttons over a message are the kit's.

@@ -686,6 +686,8 @@ suite("x86-mail-16", "app", [MAIL, "lib:people.lua", "lib:addresses.lua"],
       "run_mail.py --part 16: contacts - the card, Add to Contacts, changed, a group written to, a .vcf in and out")
 suite("x86-mail-17", "app", [MAIL],
       "run_mail.py --part 17: rules made in Mail Settings and applied as mail arrives, their order, and Reading")
+suite("x86-mail-18", "app", [MAIL, "lib:ui.lua"],
+      "run_mail.py --part 18: every control Mail publishes pressed by its name")
 suite("arm-mail-7 x86-mail-7", "app", [MAIL],
       "run_mail.py --part 7: POP3 over TLS and STLS, and maild keeping a POP3 account")
 suite("x86-maps", "app", ["app:maps", "kit:map", "lib:mapstyle.lua", "lib:tiles.lua", "server:tiles",

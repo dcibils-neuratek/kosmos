@@ -137,13 +137,11 @@ end
 
 --
 -- **Copy, cut, paste and select-all** (`docs/clipboard.md`): the field with
--- the keyboard's - the chooser's or the search - and with
--- none, select-all chooses every message; the kit answers the rest with
--- its notice until the list copies (N-series). The kit hands each here
+-- the keyboard's, and with none the message list or the page. The kit hands each here
 -- (`window:dispatch_edit`), and draws the window again after.
 --
 win.on_edit = function(_, kind)
-  if sheet then return false end
+  if win:sheet() then return false end
 
   local f, after = focused_field()
 
@@ -630,7 +628,7 @@ end
 
 function draw_header(s)
   local row = chosen_row()
-  local shut = sheet ~= nil or folder_sheet ~= nil or person_sheet ~= nil
+  local shut = win:sheet() ~= nil or person_sheet ~= nil
   local flagged = row ~= nil and facts_of(row).flagged == true
 
   for _, b in pairs(controls) do b.disabled = shut end
@@ -790,14 +788,12 @@ function searched()
 end
 
 --
--- **The field with the keyboard** - the chooser's or the search - or nil, and what to do once its words changed. Copy, cut,
+-- **The field with the keyboard**, or nil, and what to do once its words changed. Copy, cut,
 -- paste and select-all go to it (`on_edit` below); every field is a
 -- `pk.textfield`, edited as the kit's own fields are.
 --
 function focused_field()
-  if chooser then return chooser.edit, function() chooser.lit = 1 end end
   if person_sheet then return person_field(), function() end end
-  if folder_sheet and folder_sheet.edit then return folder_sheet.edit, function() end end
   if search_focused then return search, searched end
 
   return nil
@@ -806,9 +802,9 @@ end
 function key(c)
   local k, mods = keys.parts(c)
 
-  if sheet then return sheet_key(c) end
-  if chooser then return chooser_key(k, mods, c) end
-  if folder_sheet then return folder_key(k, mods, c) end
+  -- The field above the mailboxes keeps the keys, and the arrows are the list's.
+  if chooser and (k == keys.DOWN or k == keys.UP) then return chooser.rows:key(c) end
+  if win:sheet() then return sheet_key(c) end
   if (person_card or person_sheet) and person_key(k, mods, c) then return true end
   if person_sheet then return false end
 
@@ -1160,18 +1156,13 @@ win:publish_controls(function()
   local row = chosen_row()
   local out = {}
 
-  if folder_sheet then
-    folder_controls(out)
-    return out
-  end
-
   person_controls(out)
   if person_sheet then return out end
 
   -- The right button's menu on what is chosen, and Move To's mailboxes, by
   -- name (`docs/mailrework.md` R3): `menu/message/Junk`,
   -- `menu/Move To/Archive`. Choose Every Message is Control-A's.
-  if not sheet then
+  if not win:sheet() then
     for _, e in ipairs(ui.menu_controls("message", message_items())) do out[#out + 1] = e end
     for _, e in ipairs(ui.menu_controls("Move To", move_items())) do out[#out + 1] = e end
 
@@ -1210,16 +1201,6 @@ function press(x, y, mods)
       print("mail: too late to undo " .. id)
     end
 
-    return
-  end
-
-  if chooser then
-    if y < L.head then win:take_hold(x, y) else press_chooser(x, y, mods) end
-    return
-  end
-
-  if folder_sheet then
-    if y < L.head then win:take_hold(x, y) else press_folder_sheet(x, y, mods) end
     return
   end
 
@@ -1289,7 +1270,7 @@ function press(x, y, mods)
 end
 
 function wheel(x, y, n)
-  if sheet or chooser or folder_sheet or person_card or person_sheet then return end
+  if person_card or person_sheet then return end
 
   if sidebar and x < SIDE_W then
     side:wheel(n)
@@ -1457,7 +1438,7 @@ while win.running do
       -- over the column.
       local x, y = ev.x or 0, ev.y or 0
 
-      if not (chooser or folder_sheet or person_card or person_sheet)
+      if not (person_card or person_sheet)
          and (pk.inside(list, x, y) and list:on_context(x - list.x, y - list.y) or context_on_side(x, y)) then
         dirty = true
       end

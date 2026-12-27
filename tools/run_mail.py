@@ -4939,8 +4939,106 @@ ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
                  "Still there?\r\n").encode()
 
 
+def part18(image):
+    """R1's last: every control Mail publishes, pressed by its name as a
+    script presses it, with a message of its own chosen before each - the
+    header, the dots' menu, the message's and the mailbox's menus, the
+    several-chosen pane, an attachment - and Mail still answering after
+    each."""
+    fails, error, w, pressed = [], None, None, []
+    notices = [("From: Tram Works <trams@example.net>\r\nTo: lena@example.com\r\nSubject: Notice %d\r\n"
+                "Date: Fri, 9 Oct 2026 %02d:%02d:00 +0000\r\nMessage-ID: <notice%d@example.net>\r\n\r\n"
+                "Number %d.\r\n" % (n, 7 + n // 60, n % 60, n, n)).encode() for n in range(64)]
+
+    try:
+        w = mail_window(image, [NOTES] + notices, 68, {}, megabytes=64)
+        guest, session = w.guest, w.session
+        session.put(PRESS.encode(), "/Temporary/press.lua")
+
+        def script(verb, *addresses):
+            return session.run("/Temporary/press.lua %s|%s" % (verb, "|".join(addresses))) \
+                .decode(errors="replace").replace("\r", "")
+
+        session.put(b'local r, why = fs.send("/Running/Mail/controls/list/Messages", { type = "write", value = args })\n'
+                    b'print("CHOSE", r and "ok" or tostring(why))\n', "/Temporary/choose.lua")
+
+        def choose(subject):
+            out = session.run("/Temporary/choose.lua " + subject).decode(errors="replace")
+            if "CHOSE\tok" not in out and "CHOSE ok" not in out:
+                fails.append("%s could not be chosen: %s" % (subject, out.strip()[-160:]))
+            time.sleep(0.5)
+
+        # The addresses with a press, as `automate controls` lists them.
+        def published():
+            out = session.run("automate controls Mail").decode(errors="replace").replace("\r", "")
+            rows = [re.match(r"(\S.*?)\s+(?:read )?(?:write )?press( \(disabled\))?$", line) for line in out.split("\n")]
+            return {m[1]: m[2] is not None for m in rows if m and not m[1].startswith(("words/", "icon/"))}
+
+        # The chosen message's menus and buttons first, then the attachment's
+        # and the several-chosen pane's.
+        choose("Notice 0")
+        first = published()
+        turn = 63
+        for address in sorted(first):
+            choose("Notice %d" % turn)
+            turn -= 1
+            mark = len(guest.seen)
+            out = script("press", address)
+            pressed.append(address)
+            if " ok " not in out:
+                fails.append("%s was refused: %s" % (address, out.strip()[-160:]))
+            # A sheet is put away by its own Cancel.
+            if re.search(r"mail: (folder sheet|choose a mailbox|add account)", guest.seen[mark:]):
+                if " ok " not in script("press", "button/Cancel"):
+                    fails.append("no Cancel after %s" % address)
+            # The Save window has a loop of its own, and Mail waits for it.
+            if "mail: save panel at " in guest.seen[mark:]:
+                session.run('automate press "Save as PDF" Cancel')
+            if " ok " not in script("read", "list/Messages"):
+                fails.append("Mail did not answer after %s" % address)
+                break
+            guest._read_available()
+            if " died: " in guest.seen[mark:] or "stopped on an error" in guest.seen[mark:]:
+                fails.append("something died after %s" % address)
+                break
+
+        # An attachment's chip, and the pane's four for several chosen.
+        for extra, address in (("The notes", "menu/notes.txt/Open"),
+                               ("The notes", "button/notes.txt"),
+                               ("Notice 1|Notice 2", "button/Mark as Read"),
+                               ("Notice 1|Notice 2", "button/Archive"),
+                               ("Notice 3|Notice 4", "button/Move to Trash"),
+                               ("Notice 5|Notice 6", "button/Move To\u2026")):
+            choose(extra)
+            out = script("press", address)
+            pressed.append(address)
+            if " ok " not in out:
+                fails.append("%s was refused with %r chosen: %s" % (address, extra, out.strip()[-160:]))
+        if " ok " not in script("read", "list/Messages"):
+            fails.append("Mail did not answer at the end")
+    except Exception as e:                  # noqa: BLE001 - said below
+        error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
+
+    seen = window_closed(w, "part18.log")
+
+    if error:
+        fails.append("the machine stopped: " + error + " ... " + seen[-600:])
+    if len(pressed) < 35:
+        fails.append("only %d controls were published: %r" % (len(pressed), pressed))
+
+    if fails:
+        print("FAIL: %d checks on Mail's controls pressed by a script:" % len(fails))
+        for f in fails:
+            print("  " + f)
+        return 1
+
+    print("PASS: %d of Mail's controls pressed by their names, a message chosen before each, and Mail answering "
+          "after every one." % len(pressed))
+    return 0
+
+
 if __name__ == "__main__":
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "1"
-    sys.exit(part17(image) if part == "17" else part16(image) if part == "16" else part15(image) if part == "15" else part14(image) if part == "14" else part13(image) if part == "13" else part12(image) if part == "12" else part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
+    sys.exit(part18(image) if part == "18" else part17(image) if part == "17" else part16(image) if part == "16" else part15(image) if part == "15" else part14(image) if part == "14" else part13(image) if part == "13" else part12(image) if part == "12" else part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
              else part2(image) if part == "2" else part1(image))
