@@ -102,6 +102,8 @@ CLOSE = ('local wm = use("/Kosmos/Libraries/wmproto.lua")\n'
          'end\n'
          'print("PAINTCLOSED")\n')
 
+CLOSED = "wm: closed Kosmos Paint"
+WINDOW = r"wm: window Kosmos Paint.*? at (\d+),(\d+)"
 CLIP_W, CLIP_H = 64, 48
 
 # A picture copied: all of one colour, then its right half of another.
@@ -208,13 +210,38 @@ def main():
         return session.run("/Temporary/%s.lua" % called)
 
     def close():
+        """Takes the window away at once, whatever is in it."""
         mark = len(guest.seen)
         session.put(CLOSE.encode(), "/Temporary/paintclose.lua")
         session.run("/Temporary/paintclose.lua")
-        deadline = time.monotonic() + 15
+        wait(CLOSED, mark, "Paint closed", 15)
 
-        while "wm: closed Kosmos Paint" not in guest.seen[mark:] and time.monotonic() < deadline:
-            time.sleep(0.1)
+    def press_close():
+        """Super Q, as a person closes it."""
+        time.sleep(0.8)
+        mark = len(guest.seen)
+
+        for down, names in ((True, ("meta_l", "q")), (False, ("q", "meta_l"))):
+            guest._qmp("input-send-event", {"events": [
+                {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": n}}}
+                for n in names]})
+            time.sleep(0.25)
+
+        return mark
+
+    def answer(mark, which):
+        """Presses a button of the sheet that asks about unsaved changes."""
+        m = wait(r"ui: asking to save .*; save (\d+),(\d+) cancel (\d+),(\d+) don't (\d+),(\d+)",
+                 mark, "the question about the changes", 15)
+        at = [int(v) for v in m.groups()]
+        x, y = {"save": at[0:2], "cancel": at[2:4], "drop": at[4:6]}[which]
+        wx, wy = [int(v) for v in re.findall(WINDOW, guest.seen)[-1]]
+        sw, sh, _ = R.pixel_reader(guest.screendump())
+        guest.mouse_to(*R._to_tablet(wx + x, wy + y, sw, sh))
+        time.sleep(0.3)
+        guest.mouse_button(True)
+        time.sleep(0.15)
+        guest.mouse_button(False)
 
     def probe(at, name):
         x, y, w, h, level, pct = at
@@ -304,7 +331,30 @@ def main():
         beside = tuple(px(x + PROBES[0][0], y + PROBES[0][1]))
         check(all(abs(a - b) <= TOLERANCE for a, b in zip(beside, multiply(*PROBES[0]))),
               "beside the pasted picture the canvas is %r" % (beside,))
-        close()
+
+        # ---- the changes asked about, before opening another and before closing
+        guest.sendkey("ctrl-o")
+        time.sleep(2)
+        mark = len(guest.seen)
+        guest.sendkey("ret")
+        answer(mark, "save")
+        m = wait(r"paint: saved %s, (\d+) layer files" % re.escape(SAVED), mark, "saved when asked")
+        check(m.group(1) == "1", "Save wrote %s layer files, not the pasted one" % m.group(1))
+        m = wait(r"paint: opened (\S+),", mark, "the other picture opened after Save")
+        check(m.group(1) == SAVED, "the Open window's first row opened %s, not %s"
+              % (m.group(1), SAVED))
+        script("paintput", PUT % (CLIP_W, CLIP_H, 0xff0ac83c, CLIP_W // 2, 0xff0ac83c))
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-v")
+        wait(r"paint: placed the clipboard", mark, "the picture pasted again")
+        mark = press_close()
+        answer(mark, "cancel")
+        time.sleep(1)
+        check(CLOSED not in guest.seen[mark:], "Cancel closed Paint")
+        mark = press_close()
+        answer(mark, "drop")
+        wait(CLOSED, mark, "Paint closed by Don't Save", 15)
+        check("paint: saved" not in guest.seen[mark:], "Don't Save saved")
 
         # ---- pasted with nothing open, and copied out as it went in ---------
         script("paintput", PUT % (CLIP_W, CLIP_H, 0x80402010, CLIP_W // 2, 0xff0ac83c))
@@ -321,7 +371,9 @@ def main():
         said["copied out"] = m and m.groups()
         check(m and m.groups() == (str(CLIP_W), str(CLIP_H), "80402010", "ff0ac83c"),
               "a picture pasted and copied out came back as %r" % (m and m.groups(),))
-        close()
+        mark = press_close()
+        answer(mark, "drop")
+        wait(CLOSED, mark, "a new picture closed by Don't Save", 15)
     except Exception as e:                  # noqa: BLE001 - said below
         fails.append("the boot stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))
     finally:
@@ -348,7 +400,8 @@ def main():
 
     print("PASS: paint - a picture and a Multiply layer composed as the host works it out, "
           "saved as a .paint and opened again to the same pixels; a picture pasted over it, and one "
-          "pasted with nothing open copied out again with its transparency")
+          "pasted with nothing open copied out again with its transparency; unsaved changes "
+          "asked about before another picture opens and before closing")
     return 0
 
 

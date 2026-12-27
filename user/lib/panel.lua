@@ -26,6 +26,7 @@
 --
 --   panel.open{ start = "/Home/roms/snes", title = "Open ROM",
 --               filter = function(name) return name:match("%.sfc$") end,
+--               opens_folder = function(name) ... end,  -- a document kept as a folder
 --               on_choose = function(path) ... end }
 --   panel.save{ start = "/Home", name = "untitled.lua",
 --               on_choose = function(path) ... end }
@@ -196,7 +197,8 @@ local function open(spec, mode)
   local function act(e)
     if not e then return end
 
-    if e.kind == "directory" then
+    if e.kind == "directory" and not (mode == "open" and spec.opens_folder
+                                      and spec.opens_folder(e.name)) then
       show(files.join(where, e.name))
     elseif mode == "save" then
       name.text = e.name

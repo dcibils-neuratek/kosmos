@@ -42,7 +42,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-1 | The first-start sheet's keyboard and zone rows, the known-limits page, the three downloads from a clean tree, the version | M |
 | R1-7 | Built: the clipboard's C1 to C10, the last of them copy and paste with Linux in 0.12.471 (its x86-64 half waits for the M700). The Mac's clipboard in QEMU's window is after Release 1 | - |
 | R1-14 | Preview (`preview.html`): any file in a window, over Quick Look's library; Reader goes | M |
-| R1-8 | Kosmos Paint asks before closing; Mail's composer keeps a draft, which is enough | S |
+| R1-8 | Built: Kosmos Paint asks too (0.12.473); Mail's composer keeps a draft, which is enough | - |
 | R1-10 | Built in QEMU (0.12.450, 0.12.451); a real stick in a real PC is left | S |
 | R1-9 | A signed package index on GitHub for strangers (question 10) | M |
 | R1-2 | The Realtek r8169 driver, an AMD boot, KVM and WHPX in the run scripts, the tested-machines list | L |

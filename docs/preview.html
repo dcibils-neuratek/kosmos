@@ -124,12 +124,16 @@ mark{background:#ffe58a;color:#1d1f24;border-radius:2px}
 <tr><td>Markdown and Word documents</td><td>Release 1</td><td><b>Preview</b></td></tr>
 <tr><td>Text and source code</td><td>Release 1</td><td>Text Editor, Kosmos IDE</td></tr>
 <tr><td>FLAC and the other songs Music plays</td><td>After Release 1</td><td>Music</td></tr>
-<tr><td>A ZIP, as a list of what it holds</td><td>After Release 1; its facts until then</td><td>As today</td></tr>
+<tr><td>A ZIP, as a list of what it holds</td><td>Release 1</td><td>Unpacks it, as today</td></tr>
+<tr><td>3D models: GLB, glTF, OBJ, STL, FBX, and 3DS once it has a reader</td><td>After Release 1</td><td>Cafesa3D</td></tr>
 <tr><td>Anything else</td><td>Its icon and its facts</td><td>As today</td></tr>
 </table></div>
 <p>Any type can be changed in Preferences, and "Open with" in Tracker always offers Preview.</p>
 
+<h2>Adding a format</h2>
+<p>Each kind of file is one small file of its own, which says what it reads and how to show it, with a kit underneath doing the work. Add one, and the format appears in the panel, the window, "Open with", Preferences and the list under <b>⋮, File Types</b>, which is made from those files.</p>
 <h2>What it does, and leaves to others</h2>
+<p>A 3D model is turned and moved with the mouse: drag to turn, right-drag to move, the wheel to go closer, a double click to put it back.</p>
 <p>It goes through the folder with the arrows, zooms, finds words, copies them, and plays. It never changes a file. Editing a photo, a PDF's thumbnails, a playlist and typing in a document belong to the full application, which <b>Open in</b> goes to at the same page or moment.</p>
 <p>Reader goes away. Preview takes over the manuals.</p>
 </div>
@@ -146,13 +150,17 @@ const files=[
  {t:'Code',n:'tides.lua',c:'#4a55c9',s:'2 KB',k:'Lua source',f:'10 lines',app:'Kosmos IDE',zoom:1,text:1,b:z=>`<div class="scroll"><pre class="code" style="zoom:${z}">${['<span class="c">-- The height of the tide at an hour.</span>','<span class="k">local</span> tides = {}','','<span class="k">function</span> tides.at(hour)','  <span class="k">local</span> turn = hour / <span class="n">12.42</span> * <span class="n">2</span> * math.pi','','  <span class="k">return</span> <span class="n">2.1</span> + <span class="n">1.6</span> * math.cos(turn)','<span class="k">end</span>','','<span class="k">return</span> tides  <span class="c">-- used by the <mark>ferries</mark> page</span>'].map((l,i)=>`<b>${i+1}</b>${l}`).join('\n')}</pre></div>`,cap:'Source in the colours of the IDE, with its line numbers. Plain text looks the same, without the colours.'},
  {t:'Song',n:'01 Low Tide.mp3',c:'#9b6bd9',s:'7.8 MB',k:'MP3 audio',f:'3:52',app:'Music',b:()=>`<div class="mid"><div class="song"><div class="cover"></div><div><h3>Low Tide</h3><p>The Breakwater Trio · Coastline</p>${tp('1:18','3:52',34)}</div></div></div>`,cap:'It plays at once, and stops when you go on to another file or close it.'},
  {t:'Video',n:'gulls-over-the-pier.mp4',c:'#3fae7c',s:'48 MB',k:'MPEG-4 film',f:'1:05 · 1920 × 1080',app:'Video',b:()=>`<div class="mid"><div class="film">${tp('0:12','1:05',18)}</div></div>`,cap:'Played with its sound. Turn the panel into a window and the film goes on from the same moment.'},
- {t:'Anything else',n:'coast-photos.zip',c:'#c9973a',s:'18 MB',k:'ZIP archive',f:'',app:'',b:()=>`<div class="mid"><div class="fx"><div class="big">ZIP</div><dl><dt>Kind</dt><dd>ZIP archive</dd><dt>Size</dt><dd>18 MB</dd><dt>Changed</dt><dd>9 October 2026, 18:42</dd><dt>Where</dt><dd>/Home/Documents</dd></dl></div></div>`,cap:'A file it cannot show is its icon and what is known about it. After Release 1 a ZIP lists what it holds.'}];
-let at=0,mode='window',night=false,menu=false,find=false,z=1;
+ {t:'3D model',n:'lighthouse.glb',c:'#e07b39',s:'1.1 MB',k:'glTF model',f:'',app:'Cafesa3D',zoom:1,model:1,b:()=>`<canvas id="model" width="1692" height="1004" style="position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none;background:radial-gradient(circle at 50% 40%,#e9ecf1,#b9c0cc)"></canvas><span style="position:absolute;left:14px;bottom:10px;color:#4b5260;font-size:12px;pointer-events:none">Drag to turn · Right-drag to move · Wheel to zoom</span>`,cap:'Try it: drag to turn the model, right-drag (or Shift and drag) to move it, the wheel to go closer, and a double click to put it back. After Release 1. GLB, OBJ, STL and FBX are already read by Cafesa3D; 3DS would be a new reader that both use.'},
+ {t:'ZIP',n:'coast-photos.zip',c:'#c9973a',s:'18 MB',k:'ZIP archive',f:'7 files · 21 MB unpacked',app:'',extract:1,b:()=>`<div class="scroll"><div style="background:var(--win);min-height:100%">${[['Name','Size','Changed',0,1],['Coast','','',0,'d'],['harbour-at-dusk.jpg','2.4 MB','2 October 2026',1],['pier-in-fog.jpg','3.1 MB','2 October 2026',1],['Lighthouse','','',1,'d'],['lamp-room.jpg','4.0 MB','5 October 2026',2],['stairs.jpg','3.6 MB','5 October 2026',2],['gulls.mp4','7.7 MB','9 October 2026',1],['captions.txt','2 KB','9 October 2026',0],['read-me.md','1 KB','9 October 2026',0]].map(x=>`<div style="display:grid;grid-template-columns:1fr 90px 130px;padding:6px 18px;${x[4]===1?'color:var(--dim);border-bottom:1px solid var(--line)':''}"><span style="padding-left:${x[3]*20}px;font-weight:${x[4]==='d'?600:400}">${x[4]==='d'?'▾ ':''}${x[0]}</span><span style="color:var(--dim)">${x[1]}</span><span style="color:var(--dim)">${x[2]}</span></div>`).join('')}</div></div>`,cap:'What a ZIP holds, without unpacking it: its folders, and each file with its size and date. Extract unpacks it beside the ZIP, as in Tracker.'},
+ {t:'Anything else',n:'tide-gauge.bin',c:'#9aa1ab',s:'640 KB',k:'File',f:'',app:'',b:()=>`<div class="mid"><div class="fx"><div class="big">BIN</div><dl><dt>Kind</dt><dd>File</dd><dt>Size</dt><dd>640 KB</dd><dt>Changed</dt><dd>9 October 2026, 18:42</dd><dt>Where</dt><dd>/Home/Documents</dd></dl></div></div>`,cap:'A file it cannot show is its icon and what is known about it.'}];
+let at=0,mode='window',night=false,menu=false,find=false,types=false,z=1;
+const known=[['Pictures','PNG, JPEG and the others Photos opens','Photos'],['PDF','PDF','PDF Viewer'],['Documents','DOCX, MD','Preview'],['Text and code','TXT, LUA, C and the others the editors open','Text Editor, IDE'],['Songs','MP3, WAV','Music'],['Video','MP4, M4V, MOV','Video'],['Archives','ZIP','Tracker, unpacked'],['3D models','GLB, GLTF, OBJ, STL, FBX','Cafesa3D']];
+const sheet=()=>`<div class="shade"></div><div class="win" style="left:283px;top:102px;width:520px;height:436px"><div style="padding:16px 20px 8px"><b style="font-size:15px">What Preview opens</b></div><div style="flex:1;padding:0 20px">${known.map(k=>`<div style="display:grid;grid-template-columns:110px 1fr 120px;gap:12px;padding:7px 0;border-top:1px solid var(--line)"><span>${k[0]}</span><span style="color:var(--dim)">${k[1]}</span><span>${k[2]}</span></div>`).join('')}</div><div style="padding:12px 16px;display:flex;justify-content:space-between"><button class="go">Change in Preferences…</button><button class="go" data-a="types">Done</button></div></div>`;
 const $=s=>document.querySelector(s);
 function head(f,win){
  const nav=`<button class="ic" data-a="prev" aria-label="Previous file">${ico.prev}</button><button class="ic" data-a="next" aria-label="Next file">${ico.next}</button>`;
  const facts=[f.k,f.f].filter(Boolean).join(' · ');
- const open=f.app?`<button class="go">Open in ${f.app}</button>`:'';
+ const open=f.app?`<button class="go">Open in ${f.app}</button>`:f.extract?'<button class="go">Extract</button>':'';
  if(!win)return `<div class="head">${nav}<span class="name">${f.n}</span><span class="grow"></span>${open}<button class="ic" data-a="window" aria-label="Show in a window" title="Show in a window">${ico.big}</button><button class="ic" data-a="tracker" aria-label="Close">${ico.x}</button></div>`;
  return `<div class="head">${nav}<span class="name">${f.n}</span><span class="facts">${facts}</span><span class="grow"></span>`
  +(f.text?`<button class="ic ${find?'on':''}" data-a="find" aria-label="Find">${ico.find}</button>`:'')
@@ -164,17 +172,52 @@ function draw(){
  const rows=files.map((x,i)=>`<button class="row ${i===at?'on':''}" data-i="${i}"><i class="d" style="background:${x.c}"></i><span>${x.n}</span><span>${x.s}</span><span>${x.k}</span></button>`).join('');
  let h=`<div class="strip"><span>10:24&nbsp;&nbsp;Sun 27 Dec</span><span>Kosmos</span></div><div class="win tr ${mode==='tracker'?'':'back'}"><div class="head"><span class="name">Documents</span><span class="facts">${files.length} items</span><span class="grow"></span><span class="lights"><i></i><i></i><i></i></span></div><div class="in"><div class="side"><div>Home</div><div>Desktop</div><div class="on">Documents</div><div>Downloads</div><div>Photos</div><div>Music</div></div><div><div class="row hd"><span></span><span>Name</span><span>Size</span><span>Kind</span></div>${rows}</div></div></div>`;
  if(mode==='panel')h+=`<div class="shade"></div><div class="win" style="left:180px;top:74px;width:680px;height:500px">${head(f,false)}<div class="body">${f.b(1)}</div><div class="foot"><span>${[f.k,f.s,f.f].filter(Boolean).join(' · ')}</span><span>${at+1} of ${files.length} · Space closes</span></div></div>`;
- if(mode==='window')h+=`<div class="win" style="left:120px;top:58px;width:846px;height:548px">${head(f,true)}${find&&f.text?`<div class="find"><span class="f">ferries</span><span class="n">1 of 1</span><button class="ic" aria-label="Previous match">${ico.prev}</button><button class="ic" aria-label="Next match">${ico.next}</button><span class="grow"></span><button class="ic" data-a="find" aria-label="Close find">${ico.x}</button></div>`:''}<div class="body">${f.b(z)}</div>${menu?`<div class="menu"><div>Open…<kbd>Ctrl O</kbd></div>${f.app?`<div>Open in ${f.app}<kbd>Return</kbd></div>`:''}<div>Show in Tracker</div><hr><div>Previous File<kbd>←</kbd></div><div>Next File<kbd>→</kbd></div><hr>${f.zoom?'<div>Zoom In<kbd>Ctrl +</kbd></div><div>Zoom Out<kbd>Ctrl -</kbd></div><div>Fit<kbd>Ctrl 0</kbd></div><hr>':''}${f.text?'<div>Copy<kbd>Ctrl C</kbd></div><div>Find…<kbd>Ctrl F</kbd></div><hr>':''}<div>Info</div><div>Shortcuts</div></div>`:''}</div>`;
+ if(mode==='window')h+=`<div class="win" style="left:120px;top:58px;width:846px;height:548px">${head(f,true)}${find&&f.text?`<div class="find"><span class="f">ferries</span><span class="n">1 of 1</span><button class="ic" aria-label="Previous match">${ico.prev}</button><button class="ic" aria-label="Next match">${ico.next}</button><span class="grow"></span><button class="ic" data-a="find" aria-label="Close find">${ico.x}</button></div>`:''}<div class="body">${f.b(z)}</div>${menu?`<div class="menu"><div>Open…<kbd>Ctrl O</kbd></div>${f.app?`<div>Open in ${f.app}<kbd>Return</kbd></div>`:''}<div>Show in Tracker</div><hr><div>Previous File<kbd>←</kbd></div><div>Next File<kbd>→</kbd></div><hr>${f.zoom?'<div>Zoom In<kbd>Ctrl +</kbd></div><div>Zoom Out<kbd>Ctrl -</kbd></div><div>Fit<kbd>Ctrl 0</kbd></div><hr>':''}${f.text?'<div>Copy<kbd>Ctrl C</kbd></div><div>Find…<kbd>Ctrl F</kbd></div><hr>':''}<div>Info</div><div data-a="types">File Types…</div><div>Shortcuts</div></div>`:''}</div>`;
+ if(types&&mode==='window')h+=sheet();
  const d=$('#desk');d.className='desk'+(night?' night':'');d.innerHTML=h;
  if(!find)d.querySelectorAll('mark').forEach(m=>m.replaceWith(m.textContent));
+ model();
  $('#cap').textContent=mode==='tracker'?'The file is chosen in Tracker. Space shows it in the panel; opening it shows the window.':mode==='panel'?'The panel, as the space bar shows it today, with one new button: the two arrows at its right turn it into the window. '+f.cap:f.cap;
  bar('#modes',[['Quick look (Space)','panel'],['Window (opened)','window'],['Closed','tracker']],mode,v=>{mode=v;menu=false});
  bar('#kinds',files.map((x,i)=>[x.t,i]),at,v=>go(v));
  bar('#look',[['Light',false],['Night',true]],night,v=>night=v);
 }
-function go(i){at=(i+files.length)%files.length;z=1;menu=false;if(mode==='tracker')mode='panel'}
+function go(i){at=(i+files.length)%files.length;z=1;home();menu=false;if(mode==='tracker')mode='panel'}
 function bar(id,list,on,fn){const b=$(id);b.querySelectorAll('button').forEach(x=>x.remove());list.forEach(([t,v])=>{const e=document.createElement('button');e.textContent=t;e.setAttribute('aria-pressed',v===on);e.onclick=()=>{fn(v);draw()};b.append(e)})}
-const act={prev:()=>go(at-1),next:()=>go(at+1),window:()=>mode='window',tracker:()=>mode='tracker',find:()=>find=!find,menu:()=>menu=!menu,in:()=>z=Math.min(3,z*1.25),out:()=>z=Math.max(.5,z/1.25)};
+// The model: rings of quads and a few boxes, drawn back to front.
+let yaw,pitch,mx,my;function home(){yaw=.6;pitch=.22;mx=my=0}home();
+const quads=[];
+(function(){
+ const N=28,ring=(r,y)=>[...Array(N)].map((_,i)=>{const a=i/N*2*Math.PI;return[r*Math.cos(a),y,r*Math.sin(a)]});
+ const band=(r0,y0,r1,y1,c)=>{const a=ring(r0,y0),b=ring(r1,y1);for(let i=0;i<N;i++){const k=(i+1)%N;quads.push([[a[i],b[i],b[k],a[k]],c])}};
+ const cap=(r,y,c)=>quads.push([ring(r,y).reverse(),c]);
+ const box=(x,y,z,w,h,d,c)=>{const X=x+w,Y=y+h,Z=z+d,P=[[x,y,z],[X,y,z],[X,Y,z],[x,Y,z],[x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z]];[[3,2,1,0],[4,5,6,7],[0,4,7,3],[2,6,5,1],[7,6,2,3],[0,1,5,4]].forEach(f=>quads.push([f.map(i=>P[i]),c]))};
+ const white=[238,236,232],red=[204,70,56],stone=[140,130,120];
+ quads.push([ring(1.45,-1.75),[96,90,84]]);band(1.45,-1.75,1.25,-1.5,stone);cap(1.25,-1.5,[158,148,136]);
+ const R=y=>.62-.13*(y+1.5)/1.0;
+ for(let i=0;i<8;i++){const a=-1.5+i*.28,b=a+.28;band(R(a),a,R(b),b,i>>1&1?red:white)}
+ band(.46,.74,.46,.82,[60,66,78]);cap(.46,.82,[70,76,90]);band(.24,.82,.24,1.2,[255,224,140]);band(.36,1.2,.001,1.56,red);
+ box(-.13,-1.5,.5,.26,.44,.16,[90,60,44]);box(-.07,-.55,.46,.14,.2,.07,[70,96,130]);
+ box(.55,-1.5,-.35,.55,.42,.62,white);box(.5,-1.08,-.4,.65,.09,.72,red);
+})();
+function model(){
+ const c=$('#model');if(!c)return;const g=c.getContext('2d'),W=c.width,H=c.height,S=H*.235*z,cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const T=([x,y,w])=>{const X=x*cy+w*sy,Z=w*cy-x*sy;return[X,y*cp-Z*sp,y*sp+Z*cp]};
+ g.clearRect(0,0,W,H);
+ quads.map(([p,k])=>{const q=p.map(T),a=q[0],b=q[1],d=q[2],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[d[0]-a[0],d[1]-a[1],d[2]-a[2]];
+  let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];const L=Math.hypot(...n)||1;n=n.map(t=>t/L);if(p[0][1]!==p[2][1]||p.length>4)if(n[2]<0&&p.length===4)n=n.map(t=>-t);
+  return{q,k,d:q.reduce((t,e)=>t+e[2],0)/q.length,l:.45+.55*Math.max(0,n[0]*-.45+n[1]*.5+n[2]*.74)}})
+ .sort((a,b)=>a.d-b.d).forEach(({q,k,l})=>{g.beginPath();q.forEach(([x,y,w])=>{const f=6/(6-w);g.lineTo(W/2+mx+x*S*f,H/2+my-y*S*f)});g.closePath();g.fillStyle=g.strokeStyle=`rgb(${k.map(t=>Math.round(t*l))})`;g.fill();g.stroke()});
+}
+{const d=$('#desk');let from=null;
+ d.addEventListener('pointerdown',e=>{if(e.target.id!=='model')return;from=[e.clientX,e.clientY,e.button||e.shiftKey];e.target.setPointerCapture(e.pointerId)});
+ d.addEventListener('pointermove',e=>{if(!from||e.target.id!=='model')return;const dx=e.clientX-from[0],dy=e.clientY-from[1];if(from[2]){const k=e.target.width/e.target.getBoundingClientRect().width;mx+=dx*k;my+=dy*k}else{yaw+=dx*.01;pitch=Math.max(-1.5,Math.min(1.5,pitch+dy*.01))}from[0]=e.clientX;from[1]=e.clientY;model()});
+ d.addEventListener('pointerup',()=>from=null);d.addEventListener('pointercancel',()=>from=null);
+ d.addEventListener('contextmenu',e=>{if(e.target.id==='model')e.preventDefault()});
+ d.addEventListener('wheel',e=>{if(e.target.id!=='model')return;e.preventDefault();z=Math.max(.3,Math.min(5,z*Math.exp(-e.deltaY*.0015)));const q=d.querySelector('.pct');if(q)q.textContent=Math.round(z*100)+'%';model()},{passive:false});
+ d.addEventListener('dblclick',e=>{if(e.target.id==='model'){home();z=1;draw()}});
+}
+const act={prev:()=>go(at-1),next:()=>go(at+1),window:()=>mode='window',tracker:()=>mode='tracker',find:()=>find=!find,menu:()=>menu=!menu,types:()=>{types=!types;menu=false},in:()=>z=Math.min(3,z*1.25),out:()=>z=Math.max(.5,z/1.25)};
 $('#desk').onclick=e=>{const a=e.target.closest('[data-a]'),r=e.target.closest('[data-i]');if(a)act[a.dataset.a]();else if(r){at=+r.dataset.i;mode='tracker';menu=false}else if(menu)menu=false;else return;draw()};
 $('#desk').ondblclick=e=>{const r=e.target.closest('[data-i]');if(r){at=+r.dataset.i;mode='window';draw()}};
 addEventListener('keydown',e=>{const k=e.key;if(k==='ArrowRight'||k==='ArrowDown')go(at+1);else if(k==='ArrowLeft'||k==='ArrowUp')go(at-1);else if(k===' '&&e.target.tagName!=='BUTTON')mode=mode==='panel'?'tracker':'panel';else if(k==='Escape')mode='tracker';else return;e.preventDefault();draw()});

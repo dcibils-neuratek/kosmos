@@ -54030,3 +54030,22 @@ has `\xb1` left of the `ñ` and the letter typed in place of the dashes.
 
 **Not covered**: characters some faces draw two cells wide (Chinese, Japanese), and accents
 written as a letter and a mark of their own; neither was tried.
+
+## 18.1374 Kosmos Paint asks before losing changes (27 December 2026)
+
+Closing Paint with changes unsaved lost them, and so did opening or dropping another
+picture on it. It now declares its document to `ask_before_closing`, and the kit gained
+`window:before_replacing(fn)`: the same sheet, with `fn` run in place of closing. A
+`.paint` is a folder, and Paint's Open window went inside it: `panel.open` takes
+`opens_folder`, which says that a folder of that name is a document.
+
+`run_paint.py`: with a picture pasted and unsaved, Control O and Return on `Harbour.paint`
+asks; Save writes the pasted layer and opens the document. Then Super Q asks, Cancel keeps
+the window, and Don't Save closes it with nothing written; the same for a picture pasted
+with nothing open.
+
+**A finding about the test**: its `close()` sends the window manager `close`, which takes
+a window away without asking the application, so it proves nothing about a person closing one.
+
+**Not covered**: a picture dropped on Paint; Save in the sheet for a picture never saved,
+which goes through Save As; Save As over a `.paint` that is there, which is refused.

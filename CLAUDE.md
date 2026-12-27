@@ -82,6 +82,15 @@ And before code is written, the question is asked the other way: **does
 something already supply this?** A second copy of anything - a format's
 reader, a region helper, a widget - is a defect to remove, not a convenience.
 
+**Formats are the system's, and no application ships a reader for one that
+others could open.** Diego, 27 December 2026: "every program does not need to
+ship translators for every format", "All is handled by kosmos translators and
+kits for every program and app to use", "If a program or app has a specific
+format it can be shipped with it". So a format is read by a translator over a
+kit, found through one library that every program asks, and adding one gives
+it to all of them. A format that belongs to one application is shipped in that
+application's own folder.
+
 This was written the day it was broken: Kosmos Write's PDF writer copied
 `zip.lua`'s region helpers rather than sharing them, and PDF reading and
 writing ended up in three libraries over three kits with no one door
@@ -114,6 +123,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - How drives, places and the Open/Save window should look - drawn first, and built in September (`roadmap.md` 6c-6e): `docs/drives.html`
 - How Disk Benchmark should look, before it is built: `docs/diskbench.html`
 - Music in the system's own look - its feature set and architecture, the window, the diagram - agreed, to be built (the page after VOX it replaces was built on 15 September): `docs/music.md`, `docs/music.html`, `docs/music-architecture.png`
+- Preview - any file shown, in Quick Look's panel and in a window; translators that read formats for every program, from Kosmos, a package or an application - the mockup agreed 27 December 2026, V1 to V5 for Release 1, not built: `docs/preview.md`, `docs/preview.html`
 - What Tracker's right click offers - Pin to sidebar, Compress, Info, Open with, File types - drawn first, and built on 27 and 28 September: `docs/rightclick.html`
 - The Servers app - Web, Command line by Telnet, Screen by VNC - as drawn and then built (the screen looked at; keys and the pointer next): `docs/servers.html`
 - The Screen Recorder - the whole screen into an MP4 in `/Home/Captures`, chosen 1 December 2026 to film Kosmos on the M700 for the website; its feature set and architecture, the window, the diagram - designed, for Diego to agree, not built: `docs/screenrecord.md`, `docs/screenrecord.html`, `docs/screenrecord-architecture.png`

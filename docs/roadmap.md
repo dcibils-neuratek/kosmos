@@ -2125,7 +2125,9 @@ developed", and, asked whether to draw it, "Yes but it also should work with
 images videos and other files". A window over `preview.lua`, Quick Look's
 library, which shows pictures, PDFs, MP3 and WAV songs and MP4 and MOV films
 already. The library gains text, Markdown, source code and Word documents for
-Release 1; FLAC and the other songs Music plays, and a ZIP's list, after. What
+Release 1, and a ZIP as the list of what it holds, with Extract (Diego, the same day:
+"a zip file should be able to have a preview as well showing a list of files"); FLAC and
+the other songs Music plays after. What
 cannot be shown is its icon and its facts. The arrows go through the folder,
 **Open in...** goes to the full application, and it changes no file. Every
 format added is Quick Look's too. **One preview, two
@@ -2136,8 +2138,44 @@ the panel can be turned into the window. It takes Reader's place; PDF Viewer, Ph
 Music and Video stay. Agreed the same day: it is
 called **Preview**, and a double click opens Markdown and Word documents in it,
 while photos, songs, films and PDFs keep their own applications, each type
-changeable in Preferences. **To be drawn first**, with its feature set, its
-architecture and its diagram.
+changeable in Preferences. Drawn in `docs/preview.html` ("Preview mockup is
+great", the same day); its feature set, architecture and diagram next.
+**A format is one file.** Diego, the same day: "We should be able to tell which
+formats preview opens", "What if I want to add a new format like a 3ds 3d model or
+glb", "We can do a kit for it and have preview use it right?" Yes: what shows a
+kind is a file in `/Kosmos/Libraries/viewers/` naming the extensions it reads, as
+Cafesa3D's translators are, and a kit under it reads the bytes. Preview gathers
+them, so its **File Types** list, Quick Look, Open with and Preferences follow from
+the files there, and none keeps a list of its own. **3D models** are the first to come
+after Release 1: GLB and glTF, and OBJ, STL and FBX by the translators there are, shown
+by the 3D Kit, turned and moved with the mouse as in Cafesa3D (Diego: "I should be able
+to rotate and move the 3d model with the mouse in preview"); **3DS** is a new translator, which Cafesa3D
+imports with as well. Two parts, then: a **translator** turns a
+file's bytes into a kind there is already (a model, a picture, a document), and a
+**viewer** shows a kind. A new format of a known kind is a translator alone, in
+`/Kosmos/Libraries/translators/` or a person's own `/Home/Translators/`, which Cafesa3D
+reads today; its finding of them moves out of Cafesa3D into a library every program uses, and so
+does its glTF reader, which is inside the application. **A premise** (Diego, the same
+day; `CLAUDE.md`): no application ships a reader for a format others could open, and a
+format that is one application's own ships in that application's folder. **Preview shows an
+application's own format too**, for as long as that application is installed (Diego:
+"Yes"): its translator and viewer run in a process handed the file's bytes and a
+surface to draw in, and nothing else, so code that came with an application never
+runs inside Preview. **The application says so** (Diego: "an app that ships a new
+format reader should be able to tell kosmos that is has that translator available") in its
+header, `-- kosmos: translates paint`, beside `opens`, with the files in its folder's
+`Translators/`. The shared library gathers these from the installed applications as
+`filetypes.lua` gathers `opens`, so nothing is registered, the application need not be
+running, and removing it takes the format away. Where two read the same format, Kosmos's
+own comes first and Preferences can choose the other. The build and the package tool
+refuse a header naming a format no file in `Translators/` reads. **And a translator is a package
+of its own** (Diego: "we should be able to add translators from the app packages", "Like PSD
+and other formats"): Packages gets a Formats section, a package there installs into
+`/Home/System/Translators/<Name>`, a kit's C in an image of its own where the format needs
+it, and every program reads the format from then on. A file nothing reads offers the
+package that does, where the server has one. **PSD** is the first: the layers and the
+flattened picture a PSD carries, by the reader `photoedit.md` plans for Kosmos Paint,
+which becomes this one.
 
 **The processor's speed: measured, then asked for** - Diego, 11 October
 2026, with Cafesa3D rendering the same scene on both machines: "Why is the

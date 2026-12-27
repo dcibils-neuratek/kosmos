@@ -1219,7 +1219,8 @@ actual_tool.on_click = function() zoom_to(1) end
 -- Saving and opening.
 --------------------------------------------------------------------------
 
-local function save_to(folder)
+-- `after` runs once the document is written.
+local function save_to(folder, after)
   local n, why = paintdoc.save(doc, folder, cv)
 
   if not n then
@@ -1233,9 +1234,10 @@ local function save_to(folder)
   say_sub()
   win:retitle("Kosmos Paint - " .. title)
   win.dirty = true
+  if after then after() end
 end
 
-local function save_as()
+local function save_as(after)
   if not doc then return end
 
   local chooser = panel.save{
@@ -1243,17 +1245,23 @@ local function save_as()
     name = title .. ".paint",
     on_choose = function(p)
       if not p:lower():match("%.paint$") then p = p .. ".paint" end
-      save_to(p)
+      save_to(p, after)
     end,
   }
 
   if chooser then chooser:run() end
 end
 
-local function save()
+local function save(after)
   if not doc then return end
-  if path then save_to(path) else save_as() end
+  if path then save_to(path, after) else save_as(after) end
 end
+
+win:ask_before_closing{
+  changed = function() return doc ~= nil and dirty end,
+  name = function() return title end,
+  save = save,
+}
 
 local function open_one()
   local chooser = panel.open{
@@ -1262,7 +1270,8 @@ local function open_one()
     filter = function(n)
       return n:lower():match("%.paint$") ~= nil or is_picture(n)
     end,
-    on_choose = function(p) open_path(p) end,
+    opens_folder = function(n) return n:lower():match("%.paint$") ~= nil end,
+    on_choose = function(p) win:before_replacing(function() open_path(p) end) end,
   }
 
   if chooser then chooser:run() end
@@ -1364,10 +1373,11 @@ local dots = ui.dots(function()
 
   return {
     { tile = true, text = "Open\u{2026}", line = "open", on_choose = open_one },
-    { tile = true, text = "Save", line = "save", disabled = none, on_choose = save },
+    { tile = true, text = "Save", line = "save", disabled = none, on_choose = function() save() end },
 
     { heading = true, text = "File" },
-    { text = "Save As\u{2026}", line = "saveall", hint = "Ctrl Shift S", disabled = none, on_choose = save_as },
+    { text = "Save As\u{2026}", line = "saveall", hint = "Ctrl Shift S", disabled = none,
+      on_choose = function() save_as() end },
     { text = "Place Picture\u{2026}", line = "insert", disabled = none, on_choose = place_one },
 
     { heading = true, text = "Layer" },
@@ -1429,8 +1439,10 @@ function win:on_drop(kind, payload)
 
   if not first then return false end
 
-  open_path(first)
-  sync_controls()
+  win:before_replacing(function()
+    open_path(first)
+    sync_controls()
+  end)
   return true
 end
 

@@ -12865,7 +12865,20 @@ function window:try_close()
   return true
 end
 
-function window:show_close_sheet()
+-- Runs `fn`, which puts another document in place of this one: at once, or
+-- when the same sheet has been answered Save or Don't Save.
+function window:before_replacing(fn)
+  local ask = self.close_ask
+
+  if not (ask and ask.changed(self)) then
+    fn()
+  elseif not self.close_sheet then
+    self:show_close_sheet(fn)
+  end
+end
+
+-- `instead` runs in place of closing the window.
+function window:show_close_sheet(instead)
   local ask = self.close_ask
   local name = ask.name and ask.name(self) or "this document"
   local SW, SH = 460, 150
@@ -12878,7 +12891,7 @@ function window:show_close_sheet()
   local had = list[self.focus or 0]
 
   s:put(ui.label{ x = 18, y = 50, role = "ui", color = "text_dim",
-                  text = "If you close without saving, the changes are lost." })
+                  text = "If you don't save, the changes are lost." })
 
   local function done()
     s:close()
@@ -12889,6 +12902,7 @@ function window:show_close_sheet()
 
   local function go()
     done()
+    if instead then return instead() end
     if self.on_close then self.on_close(self) end
     if self.running then self:close() end
   end
