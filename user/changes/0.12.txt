@@ -1,3 +1,9 @@
+0.12.477  27 December 2026
+Preview: Markdown, text and code, and it takes the place of Reader
+    A Markdown document opens as a page to read, with its links. Its text can
+    be selected and copied, and Return opens it in Text Editor. What opens a
+    type is chosen in Preferences, under File types.
+
 0.12.476  27 December 2026
 Preview: pictures, PDFs, songs and films in one window
     The arrows go through the folder and Return opens the file in its own

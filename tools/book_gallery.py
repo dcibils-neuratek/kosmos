@@ -28,7 +28,7 @@ PAGE = os.path.join(ROOT, "book", "using", "applications.html")
 SECTIONS = [
     ("Everyday work", [
         ("tracker", "Tracker"), ("terminal", "Terminal"), ("texteditor", "Text Editor"),
-        ("writer", "Kosmos Write"), ("pdfview", "PDF Viewer"), ("reader", "Reader"),
+        ("writer", "Kosmos Write"), ("pdfview", "PDF Viewer"), ("preview", "Preview"),
         ("mail", "Mail"), ("jetski", "JetSki"), ("maps", "Maps"), ("xavier", "Xavier"),
         ("automations", "Automations"), ("calc", "Calculator"), ("shortcuts", "Shortcuts")]),
     ("Pictures, sound and film", [

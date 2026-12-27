@@ -39,11 +39,14 @@ local theme = ui.theme
 local preview = {}
 
 -- Each viewer, read when the first file of its kind is shown.
+local function text() return use("/Kosmos/Libraries/viewers/text.lua") end
+
 local VIEWERS = {
   picture = function() return use("/Kosmos/Libraries/viewers/picture.lua") end,
   pdf     = function() return use("/Kosmos/Libraries/viewers/pdf.lua") end,
   song    = function() return use("/Kosmos/Libraries/viewers/song.lua") end,
   film    = function() return use("/Kosmos/Libraries/viewers/film.lua") end,
+  markdown = text, text = text, code = text,
 }
 
 local views = 0                 -- how many were made, for the lent names
@@ -128,6 +131,13 @@ function preview.new(spec)
 
   -- Moved up or down by `by` pixels. False when it does not scroll.
   function v:scroll(by) return open ~= nil and open.scroll ~= nil and open:scroll(by) end
+
+  -- The clipboard, for words: Copy and Select All.
+  function v:edit(kind) return open ~= nil and open.edit ~= nil and open:edit(kind) end
+
+  function v:can_edit(kind)
+    return open ~= nil and open.can_edit ~= nil and open:can_edit(kind)
+  end
 
   function v:can_zoom() return open ~= nil and open.zoom_to ~= nil end
 

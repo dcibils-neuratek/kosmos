@@ -51,7 +51,10 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-11 | Which of `uireview.md`'s rows are done, counted | M |
 | R1-12 | `make stress` on the release image, an hour per application, `x86-film-load`, `x86-player`, `x86-wifi-intel` and `x86-display-1` made steady on a busy Mac (`testing.md` 18.1277), a crash log on `/Home` | M |
 
-**Left, clean-up** (section 3): Reader into Text Editor, Clock and Adopt as
+**Left, documents**: `stack.html` and its picture, which describe 4 October's
+system, drawn again from the tree.
+
+**Left, clean-up** (section 3): Clock and Adopt as
 an IDE example, 3D Cube into the IDE's examples, Linux into Sandboxes, LLM
 Monitor into System Monitor, and Drives' nine disabled menu items hidden.
 JetSki's disabled items are done (0.12.187). Paint is now Kosmos Paint,
@@ -443,8 +446,8 @@ left that is not 3D:
 
 **R5, the merges, as agreed:**
 
-- **Reader into Text Editor**, as a read view for `.md`. This disagrees with
-  `uireview.md`, which keeps Reader with an empty state (question 13).
+- **Reader** is gone: Preview shows Markdown (0.12.477, `preview.md`), which
+  answers question 13.
 - **Clock and Adopt** into one replicant example in the IDE. As a menu item
   Clock reads as a clock app, which it is not.
 - **3D Cube** into the IDE's examples. This only moves a file, so it is not

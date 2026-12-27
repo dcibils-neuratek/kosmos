@@ -68,7 +68,7 @@ APPS = [
     ("tracker", "tracker"), ("terminal", "terminal"),
     ("texteditor:/Temporary/Grooves.md", "texteditor"),
     ("writer:/Temporary/Gallery.write", "writer"),
-    ("pdfview", "pdfview"), ("reader", "reader"), ("mail", "mail"),
+    ("pdfview", "pdfview"), ("preview", "preview"), ("mail", "mail"),
     ("JetSki:http://10.0.2.2:%d/book/index.html" % WEB, "jetski"), ("maps", "maps"), ("assistant", "xavier"),
     ("automations", "automations"), ("calc", "calc"), ("shortcuts", "shortcuts"),
     ("photo:/Home/Pictures/kosmos-nebula.jpg", "photo"), ("camera", "camera"),

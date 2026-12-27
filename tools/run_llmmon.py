@@ -223,6 +223,7 @@ def main():
         # model streams its tokens. Cut wherever they land, by their own
         # words, so an answer that happens to say "net:" is left alone.
         said = re.sub(r"(?:net: (?:port \d+ bound for|a (?:Home|Public) network;)|firewall: a new network)[^\r\n]*\r?\n", "", said)
+        said = re.sub(r"mdnsd: listening on [^\r\n]*\r?\n", "", said)
         said = re.sub(r"keyring: a key made for this machine[^\r\n]*\r?\n", "", said)
         lines = said.replace("\r", "").split("\n")
         echo = next((i for i, l in enumerate(lines) if l.rstrip().endswith(command)), 0)

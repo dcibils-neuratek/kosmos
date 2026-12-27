@@ -68,7 +68,7 @@ end
 -- (`roadmap.md` 6zs, agreed on 28 September). A person's own choice still
 -- comes before this. Songs and films open in their players before Preview.
 --
-filetypes.PREFERRED = { md = "texteditor", txt = "texteditor", conf = "texteditor",
+filetypes.PREFERRED = { md = "preview", txt = "texteditor", conf = "texteditor",
                         mp3 = "music", wav = "music", mp4 = "video", m4v = "video", mov = "video" }
 
 --
@@ -602,7 +602,7 @@ end
 --
 local APP_NAMES = {
   texteditor = "Text Editor", ide = "Kosmos IDE",
-  reader = "Reader", photo = "Photo Viewer", pdfview = "PDF Viewer",
+  photo = "Photo Viewer", pdfview = "PDF Viewer",
   video = "Video", browser = "Browser", music = "Music", play = "Play",
   launcheredit = "Launcher editor", terminal = "Terminal",
   snes = "Super Nintendo", doom = "Doom",

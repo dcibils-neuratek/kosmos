@@ -301,7 +301,8 @@ decisions folded it into Text Editor (point 7).
 6. **Windows open above the dock.**
 7. **Reader folds into Text Editor's Markdown view**, or stays as it is.
    **Folds in**: decided with Release 1 on 1 December 2026 (`release1.md`
-   question 13).
+   question 13). **Preview took its place** on 27 December, in 0.12.477
+   (`preview.md`).
 8. **A missing game file opens a window** where today it only prints.
 
 ## Order

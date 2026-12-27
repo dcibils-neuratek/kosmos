@@ -3,7 +3,7 @@
 Any file, shown. The space bar shows it in a panel over Tracker, which is
 Quick Look and is built; opening the file shows the same thing in a window.
 Drawn in `preview.html`, and agreed on 27 December 2026 with the answers
-recorded in `roadmap.md` (*Viewer*). V1 and V2 built.
+recorded in `roadmap.md` (*Viewer*). V1 to V3 built.
 The diagram is `preview-architecture.png`, drawn from
 `preview-architecture.html`.
 
@@ -99,7 +99,8 @@ decoded when the key rests, off the window's own thread (`window:ask`,
    `formats.lua` with Kosmos's own. **Built, 0.12.475** (`testing.md` 18.1376).
 2. **V2**: the window: header, arrows, zoom, Open in, the panel's button.
    **Built, 0.12.476** (`testing.md` 18.1377).
-3. **V3**: Markdown, text and code; Reader removed.
+3. **V3**: Markdown, text and code; Reader removed. **Built, 0.12.477**
+   (`testing.md` 18.1378), with selecting and copying their words, which was V5's.
 4. **V4**: Word documents; ZIP.
 5. **V5**: find and copy everywhere there are words; File Types.
 

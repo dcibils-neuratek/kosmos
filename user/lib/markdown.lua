@@ -13,43 +13,14 @@
 -- `docs/` correctly. When something needs a nested list, that is the moment
 -- to find out whether a tree is worth it.
 --
--- What comes out is data, not pixels: a list of
--- `{ kind, text, level }`, which the viewer lays out. Keeping the parser
--- free of any idea of a font or a width is what lets the same output be
--- re-wrapped when a window is resized.
---
--- **What a line is, is `mdstyle.lua`'s to say** - the one reader of
--- Markdown, which Text Editor styles a line with as it is written. This
--- had a reader of its own, patterns that agreed with that one on most
--- lines and not on all: it took emphasis out of a code span, and
--- `2 * 3 * 4` lost its asterisks. Now it asks, and keeps only what Reader
--- needs on top: lines joined into paragraphs, items and quotations, and
--- the marks left out.
+-- `markdown.blocks(source)` is the blocks, for whoever makes something else
+-- of them (`textdoc.lua`). `markdown.page(source)` is the document to read,
+-- for Preview. What a line is, is `mdstyle.lua`'s to say, as it is in Text
+-- Editor.
 
 local md = use("/Kosmos/Libraries/mdstyle.lua")
 
 local markdown = {}
-
---
--- The words of `s` from byte `from`, as Reader shows them: the marks that
--- make bold and italic taken out, since this font has one weight and
--- **bold** can only be a lie about what is on screen - the asterisks going
--- away is the honest version. A code span keeps its backticks and a link
--- its brackets, which say something the face cannot.
---
-local function words(s, from)
-  local out = {}
-
-  for _, span in ipairs(md.inline(s, from)) do
-    local text = s:sub(span[1], span[2])
-
-    if span[3] == "mark" then text = text:gsub("[*_]", "") end
-
-    out[#out + 1] = text
-  end
-
-  return table.concat(out)
-end
 
 -- The block each kind of line starts; a list's three kinds are one here.
 local ITEM = { item = true, number = true, check = true }
@@ -104,7 +75,7 @@ function markdown.blocks(source)
       open = nil
     elseif ITEM[kind] then
       -- A checklist's box stays in its words: `[ ] swing`, `[x] done`.
-      start{ kind = "item", number = kind == "number", indent = #line:match("^%s*"),
+      start{ kind = "item", number = kind == "number" and line:match("%d+[.)]"), indent = #line:match("^%s*"),
              lines = { line:sub(kind == "check" and info.box - 1 or info.hang + 1) } }
     elseif kind == "quote" and open and open.kind == "quote" then
       open.lines[#open.lines + 1] = line:sub(info.hang + 1)
@@ -124,106 +95,149 @@ function markdown.blocks(source)
   return blocks
 end
 
--- The same blocks for Reader: each one's words as one `text`, the marks out.
-function markdown.parse(source)
-  local blocks = markdown.blocks(source)
-
-  for _, b in ipairs(blocks) do
-    if b.lines then
-      local parts = {}
-      for i, line in ipairs(b.lines) do parts[i] = line:match("^(.-)%s*$") end
-
-      b.text = words(table.concat(parts, " "), 1)
-    end
-  end
-
-  return blocks
-end
-
--- Blocks to lines that fit a width, in characters.
 --
--- Separate from parsing because a window can be resized and the document
--- has not changed: re-wrapping is cheap and re-parsing is not, and mixing
--- them would mean doing both every time.
-function markdown.wrap(blocks, columns)
-  local out = {}
+-- **A document to read**: its words with the marks taken out, a paragraph a
+-- line, and what each line is. `text` is the lines, `infos` has one for each
+-- as `mdstyle.line` answers it, with the address of a link in its span:
+-- `{ from, to, "link", address }`. `markdown.style(infos)` hands them to
+-- `docview.lua`.
+--
+function markdown.page(source)
+  local lines, infos = {}, {}
 
-  -- `goes_on`: the line was broken to fit and its words go on in the next,
-  -- so a selection joins the two with a space (`ui.selection`).
-  local function push(kind, text, level, goes_on)
-    out[#out + 1] = { kind = kind, text = text, level = level, goes_on = goes_on }
+  local function add(line, kind, more)
+    local info = { kind = kind, hang = 0, level = 0, spans = {} }
+
+    for k, v in pairs(more or {}) do info[k] = v end
+
+    lines[#lines + 1] = line
+    infos[#lines] = info
   end
 
-  local function wrapped(text, width, indent)
-    local line = ""
+  -- The words of `s`, after `lead`, and their spans. Faces are `mdstyle`'s.
+  local function plain(s, lead)
+    local out, spans, at = { lead }, {}, #lead + 1
 
-    for word in tostring(text):gmatch("%S+") do
-      if line == "" then
-        line = word
-      elseif #line + 1 + #word <= width then
-        line = line .. " " .. word
-      else
-        return line, text:sub(#line + 2)
+    for _, sp in ipairs(md.inline(s, 1)) do
+      local what = sp[3]
+
+      if what ~= "mark" and what ~= "url" then
+        local text = s:sub(sp[1], sp[2])
+
+        out[#out + 1] = text
+        spans[#spans + 1] = { at, at + #text - 1, what, what == "link" and md.link_at(s, sp[1]) or nil }
+        at = at + #text
       end
     end
 
-    return line, nil
+    return table.concat(out), spans
   end
 
-  for _, b in ipairs(blocks) do
-    if b.kind == "code" then
-      if #out > 0 then push("blank") end
+  local function words(kind, parts, more, lead)
+    local trimmed = {}
 
-      for line in (b.text .. "\n"):gmatch("([^\n]*)\n") do
-        push("code", line)
-      end
+    for i, part in ipairs(parts) do trimmed[i] = part:match("^(.-)%s*$") end
 
-      push("blank")
-    elseif b.kind == "rule" then
-      push("rule")
-    elseif b.kind == "blank" then
-      push("blank")
-    else
-      -- A blank between blocks of different kinds, so a paragraph that
-      -- follows a list is not read as one more item. Between two items of
-      -- the same kind there is none, because a list with a gap between
-      -- every entry is a list that has stopped looking like one.
-      local last = out[#out]
+    local text, spans = plain(table.concat(trimmed, " "), lead or "")
 
-      if #out > 0 and last and last.kind ~= "blank"
-         and last.kind ~= b.kind then
-        push("blank")
-      end
+    more = more or {}
+    more.spans = spans
+    add(text, kind, more)
+  end
 
-      local indent = (b.kind == "item") and 2
-                     or (b.kind == "quote") and 2 or 0
-      local width  = columns - indent
-      local rest   = b.text
-      local first  = true
+  -- A table's rows, its columns lined up, in the code face.
+  local function rows_of(parts)
+    local rows, widths = {}, {}
 
-      while rest and rest ~= "" do
-        local line
-        line, rest = wrapped(rest, width)
+    for _, line in ipairs(parts) do
+      if not line:match("^%s*|[%s:|%-]+$") then
+        local row = {}
 
-        if line == "" then break end
+        for cell in line:gsub("^%s*|", ""):gsub("|%s*$", ""):gmatch("[^|]+") do
+          local text = plain(cell:match("^%s*(.-)%s*$"), "")
 
-        local prefix = ""
-
-        if b.kind == "item" then
-          prefix = first and "- " or "  "
-        elseif b.kind == "quote" then
-          prefix = first and "| " or "| "
+          row[#row + 1] = text
+          widths[#row] = math.max(widths[#row] or 0, utf8.len(text) or #text)
         end
 
-        push(b.kind, prefix .. line, b.level, (rest ~= nil and rest ~= "") or nil)
-        first = false
+        rows[#rows + 1] = row
+      end
+    end
+
+    for _, row in ipairs(rows) do
+      for i, cell in ipairs(row) do
+        if i < #row then row[i] = cell .. (" "):rep(widths[i] - (utf8.len(cell) or #cell)) end
       end
 
-      if b.kind == "heading" then push("blank") end
+      local line = table.concat(row, "  ")
+
+      add(line, "code", { spans = { { 1, #line, "code" } } })
     end
   end
 
-  return out
+  -- A paragraph, and any table written straight under it.
+  local function para(parts)
+    local i = 1
+
+    while i <= #parts do
+      local table_here = parts[i]:match("^%s*|") ~= nil
+      local run = {}
+
+      while i <= #parts and (parts[i]:match("^%s*|") ~= nil) == table_here do
+        run[#run + 1] = parts[i]
+        i = i + 1
+      end
+
+      if table_here then rows_of(run) else words("para", run) end
+    end
+  end
+
+  local last = nil
+
+  for _, b in ipairs(markdown.blocks(source)) do
+    -- Space between blocks, but for the items of one list.
+    if last and not (last == "item" and b.kind == "item") then add("", "blank") end
+
+    last = b.kind
+
+    if b.kind == "code" then
+      for line in (b.text .. "\n"):gmatch("([^\n]*)\n") do
+        add(line, "code", { spans = #line > 0 and { { 1, #line, "code" } } or {} })
+      end
+    elseif b.kind == "rule" then
+      add("", "rule")
+    elseif b.kind == "heading" then
+      words("h" .. b.level, b.lines)
+    elseif b.kind == "item" then
+      local level = b.indent // 2
+      local box, rest = b.lines[1]:match("^%[([ xX])%]%s+(.*)$")
+
+      if b.number then
+        local lead = b.number .. " "
+
+        words("number", b.lines, { level = level, hang = #lead }, lead)
+      elseif box then
+        b.lines[1] = rest
+        words("check", b.lines, { level = level, checked = box ~= " " })
+      else
+        words("item", b.lines, { level = level })
+      end
+    else
+      if b.kind == "quote" then words("quote", b.lines) else para(b.lines) end
+    end
+  end
+
+  return table.concat(lines, "\n"), infos
+end
+
+-- `docview`'s style for a page: each line is what `infos` says, the number
+-- of the next one carried from line to line.
+function markdown.style(infos)
+  return function(_, n)
+    n = n or 1
+
+    return infos[n] or { kind = "para", hang = 0, level = 0 }, n + 1
+  end
 end
 
 return markdown

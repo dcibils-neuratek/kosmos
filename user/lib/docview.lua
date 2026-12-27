@@ -59,6 +59,12 @@
 -- word in view has a wave under it, but for the one being typed.
 -- `spell_skip(n, lines)` says which lines are left alone.
 --
+-- **To read only**, with `read_only`: no key, click or paste changes it, and a
+-- click opens a link without Control. A span may carry its link's address,
+-- `{ from, to, "link", address }`, for a page whose words are not the source.
+--
+--   page:top_line()         the line at the top, for `page:to_line(n)`
+--
 --   page:misspelled(x, y)   { word =, language =, n =, at =, len = } or nil
 --   page:correct(found, w)  the word changed for `w`, one step to undo
 --   page.waves              { word =, x =, y = } for each wave last drawn
@@ -181,6 +187,28 @@ local ABOVE = { h1 = 40, h2 = 30, h3 = 20, h4 = 15, h5 = 10, h6 = 10 }   -- a bl
 local NESTS = { item = true, check = true, number = true, quote = true }
 local LISTS = { item = true, check = true, number = true }
 
+--
+-- **The faces a page is drawn in**, for `spec.faces`: `px()` is the text's
+-- size now, and `mono()`, when given, whether the whole page is in the mono
+-- face. Code is a little smaller, the first two headings larger.
+--
+function docview.faces(ui, size, is_mono)
+  return function(kind)
+    local px, mono = size(), is_mono and is_mono() or false
+
+    if kind == "h1" then return ui.sized("heading", (px * 160) // 100) end
+    if kind == "h2" then return ui.sized("heading", (px * 130) // 100) end
+    if kind == "h3" then return ui.sized("heading", px + 1) end
+    if kind == "h4" then return ui.sized(mono and "mono" or "ui", px, "bold") end
+    if kind == "h5" or kind == "h6" then
+      return ui.sized(mono and "mono" or "ui", px - 1, "bold")
+    end
+    if kind == "code" then return ui.sized("mono", mono and px or px - 1) end
+
+    return ui.sized(mono and "mono" or "ui", px, (kind ~= "body") and kind or nil)
+  end
+end
+
 function docview.new(ui, spec)
   local theme = ui.theme
   local v = ui.view(spec)
@@ -198,6 +226,7 @@ function docview.new(ui, spec)
   v.headings = spec.headings or 3   -- the heading levels `faces` has faces for
   v.takes_tab = (spec.takes_tab ~= false)   -- false leaves Tab to the window
   v.speller, v.spell_skip = spec.speller, spec.spell_skip
+  v.read_only = spec.read_only or false
   v.on_link, v.link_at = spec.on_link, spec.link_at
   v.ground = spec.ground      -- the page's colour; the sunken well when not said
 
@@ -331,7 +360,7 @@ function docview.new(ui, spec)
     local y, state = PAD_Y, false
 
     for n, line in ipairs(buf.lines) do
-      local slot = state and (line .. "\1") or line
+      local slot = state and (line .. "\1" .. tostring(state)) or line
       local entry = cache[slot]
 
       if not entry then
@@ -1067,6 +1096,14 @@ function docview.new(ui, spec)
     self.waves = {}
     colours()
     layout(self)
+
+    if self.go_to then
+      local r = rows[first[math.min(self.go_to, #buf.lines)] or 1]
+
+      if self.go_to > 1 and r then self.scroll = r.y - PAD_Y // 2 end
+      self.go_to, self.followed = nil, true
+    end
+
     follow(self)
     clamp_scroll(self)
 
@@ -1251,6 +1288,8 @@ function docview.new(ui, spec)
   end
 
   function v:key(c)
+    if self.read_only then return false end
+
     metrics()
     layout(self)
     self.followed = nil
@@ -1406,6 +1445,8 @@ function docview.new(ui, spec)
   --------------------------------------------------------------------------
 
   function v:edit(kind)
+    if self.read_only and kind ~= "selectall" and kind ~= "copy" then return false end
+
     if kind == "selectall" then
       buf:select_all()
       return true
@@ -1535,16 +1576,25 @@ function docview.new(ui, spec)
       if px < 0 or py < 0 or px >= self.w or py >= self.h then return nil end
 
       local n, at = place_at(self, px, py)
-      local kind = info_of(n).kind
-      local address = kind ~= "code" and kind ~= "fence" and self.link_at(buf.lines[n], at)
+      local info = info_of(n)
+      local address
+
+      for _, sp in ipairs(info.spans or {}) do
+        if sp[4] and at >= sp[1] and at <= sp[2] then address = sp[4] end
+      end
+
+      if not address and self.link_at and info.kind ~= "code" and info.kind ~= "fence" then
+        address = self.link_at(buf.lines[n], at)
+      end
 
       if not address then return nil end
       return n .. " " .. address, function() self.on_link(address) end
     end
 
     if action == "press" then
-      self.click_at = box_at(x, y) and box_at
-                      or (self.on_link and self.style and (mods or 0) & keys.CTRL ~= 0
+      self.click_at = not self.read_only and box_at(x, y) and box_at
+                      or (self.on_link and self.style
+                          and (self.read_only or (mods or 0) & keys.CTRL ~= 0)
                           and link_at(x, y) and link_at) or nil
     end
 
@@ -1617,6 +1667,18 @@ function docview.new(ui, spec)
     buf:select(found.n, found.at, found.n, found.at + found.len)
     return self:insert(with)
   end
+
+  -- The line at the top of the view, and a line put there at the next draw.
+  function v:top_line()
+    metrics()
+    layout(self)
+
+    local r = row_at(self, PAD_Y)
+
+    return r and r.n or 1
+  end
+
+  function v:to_line(n) self.go_to = n end
 
   function v:wheel(n)
     metrics()

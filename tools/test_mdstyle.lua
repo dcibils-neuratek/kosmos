@@ -156,59 +156,100 @@ for _, s in ipairs({ "a **b** *c* `d` [e](f) g", "## x", "- [ ] **y** z",
         ("the spans of %q are its bytes, each once"):format(s))
 end
 
--- And as Reader reads it (`markdown.lua`), which asks this reader what each
--- line is and keeps only the blocks: the marks of bold and italic left out,
--- code as it is, and a list item's lines and a quotation's taken together.
+-- And as Preview reads it (`markdown.page`): the marks left out, a paragraph
+-- a line, a table's columns lined up, and every byte in a span.
 use = use or function(path)
   if path == "/Kosmos/Libraries/mdstyle.lua" then return md end
   error("test_mdstyle: nothing here answers " .. path)
 end
 
 local markdown = assert(loadfile("user/lib/markdown.lua"))()
-local blocks = markdown.parse(table.concat({
+local text, infos = markdown.page(table.concat({
   "# A **big** title",
-  "",
   "Words with **bold**, *italic* and `x * y` in code,",
   "and **bold across",
-  "two lines**.",
+  "two lines**, by [the plan](plans/one.md).",
   "",
   "- an item that goes",
   "  on, with *emphasis*",
+  "  - a level in",
   "- [x] done",
-  "1) first",
+  "12) twelfth",
   "> a quotation",
   "> in two lines",
   "",
   "---",
+  "| Kind | **Shown** |",
+  "|---|---|",
+  "| A picture | yes |",
   "```",
   "local a = **b**",
+  "",
+  "return a",
   "```",
   "it gained **`index`** for",
 }, "\n"))
 
 local want = {
-  { "heading", "A big title" },
-  { "para", "Words with bold, italic and `x * y` in code, and bold across two lines." },
+  { "h1", "A big title" },
+  { "blank", "" },
+  { "para", "Words with bold, italic and x * y in code, and bold across two lines, by the plan." },
+  { "blank", "" },
   { "item", "an item that goes on, with emphasis" },
-  { "item", "[x] done" },
-  { "item", "first" },
+  { "item", "a level in" },
+  { "check", "done" },
+  { "number", "12) twelfth" },
+  { "blank", "" },
   { "quote", "a quotation in two lines" },
-  { "rule" },
+  { "blank", "" },
+  { "rule", "" },
+  { "blank", "" },
+  { "code", "Kind       Shown" },
+  { "code", "A picture  yes" },
+  { "blank", "" },
   { "code", "local a = **b**" },
-  { "para", "it gained `index` for" },
+  { "code", "" },
+  { "code", "return a" },
+  { "blank", "" },
+  { "para", "it gained index for" },
 }
 
-check(#blocks == #want, ("Reader read %d blocks, not %d"):format(#blocks, #want))
+local lines, style, state = {}, markdown.style(infos), false
+
+for line in (text .. "\n"):gmatch("([^\n]*)\n") do lines[#lines + 1] = line end
+
+check(#lines == #want and #infos == #want,
+      ("the page is %d lines and %d infos, not %d"):format(#lines, #infos, #want))
 
 for i, w in ipairs(want) do
-  local b = blocks[i] or {}
+  local info, after = style(lines[i], state)
+  local at = (info.hang or 0) + 1
 
-  check(b.kind == w[1] and (w[2] == nil or b.text == w[2]),
-        ("Reader's block %d is %s %q, not %s %q"):format(i, tostring(b.kind), tostring(b.text),
-                                                          w[1], tostring(w[2])))
+  state = after
+  check(info.kind == w[1] and lines[i] == w[2],
+        ("the page's line %d is %s %q, not %s %q"):format(i, info.kind, tostring(lines[i]), w[1], w[2]))
+
+  for _, sp in ipairs(info.spans) do
+    check(sp[1] == at, ("a gap in the spans of %q"):format(lines[i]))
+    at = sp[2] + 1
+  end
+
+  check(#info.spans == 0 or at == #lines[i] + 1, ("the spans of %q end short"):format(lines[i]))
 end
 
-check(blocks[1] and blocks[1].level == 1, "a heading keeps its level for Reader")
+check(infos[6] and infos[6].level == 1 and infos[7].checked == true and infos[8].hang == 4,
+      "an item's level, a ticked box or a number's mark was lost")
+
+do
+  local link
+
+  for _, sp in ipairs(infos[3].spans) do
+    if sp[3] == "link" then link = sp end
+  end
+
+  check(link and lines[3]:sub(link[1], link[2]) == "the plan" and link[4] == "plans/one.md",
+        "the page's link does not say where it goes")
+end
 
 -- The link a byte is in, for Control and a click.
 do
@@ -227,4 +268,4 @@ print(("PASS: %d checks on Markdown as it is written (headings, bullets, numbers
        .. "checklists, quotations, rules and fences; bold, italic, code and links "
        .. "inside a line, underscores and escapes; what Return starts, and "
        .. "not from a mark or in code; every byte in one span) and as "
-       .. "Reader reads it, through the same reader"):format(passed))
+       .. "Preview reads it, through the same reader"):format(passed))

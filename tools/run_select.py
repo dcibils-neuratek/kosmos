@@ -7,7 +7,7 @@ Two windows, each with the pointer moved through QEMU's tablet, so the
 drag takes the path a person's does: the board, the window manager's grab,
 the kit's `ui.selection`.
 
-  - **Reader**, on a file of one paragraph long enough to wrap into
+  - **Preview**, on a file of one paragraph long enough to wrap into
     several lines. A drag from before its first word to below its last,
     then Control-C, has to put the paragraph on the clipboard as it was
     written: its wrapped lines joined with a space again, and nothing else.
@@ -17,7 +17,7 @@ the kit's `ui.selection`.
 
 The guest checks what the clipboard holds, since it knows the words; this
 side moves the pointer and presses the keys. Where each window is comes
-from the window manager's own line, `wm: window Reader at x,y wxh`.
+from the window manager's own line, `wm: window Preview at x,y wxh`.
 
 Usage: run_select.py IMAGE
 """
@@ -33,7 +33,7 @@ sys.path.insert(0, HERE)
 import run_screenshot as R                                  # noqa: E402
 
 PARA = ("Kosmos selects every text a person can read. This paragraph is "
-        "long enough to be wrapped into several lines by Reader, and copied "
+        "long enough to be wrapped into several lines by Preview, and copied "
         "back it has to come out as one line again, every word in its "
         "place and a single space between each pair of them, which is how "
         "it was written in the file.")
@@ -58,11 +58,11 @@ local function show(s) return (tostring(s):sub(1, 300):gsub("\n", "|")) end
 fs.write("/Home/select.md", PARA .. "\n")
 print("SEL layout " .. ui.layout.head .. " " .. ui.layout.page_top .. " " .. gfx.font.h)
 wmproto.copy("before")
-auto.open("Reader", { file = "/Home/select.md", patience = 8 })
+auto.open("Preview", { file = "/Home/select.md", patience = 8 })
 sys.sleep(1500)
-print("SEL ready reader")
+print("SEL ready preview")
 local got = wait_copy()
-if got == PARA then print("SEL reader ok") else print("SEL reader got " .. show(got)) end
+if got == PARA then print("SEL preview ok") else print("SEL preview got " .. show(got)) end
 wmproto.copy("before")
 print(MARK)
 auto.open("logview", { patience = 8 })
@@ -146,17 +146,17 @@ def main():
                      f"the window manager's line for {title}")
             return tuple(int(g) for g in m.groups())
 
-        # Reader: from the margin left of the first line to below the last.
-        ready = said(r"^SEL ready reader", start, "Reader opened")
-        wx, wy, ww, wh = window("Reader", start)
+        # Preview: from the margin left of the first line to below the last.
+        ready = said(r"^SEL ready preview", start, "Preview opened")
+        wx, wy, ww, wh = window("Preview", start)
         first = (wx + 6, wy + head + page_top - 4 + gh // 2)
         drag(first, (wx + ww - 30, wy + wh - 20))
         guest.sendkey("ctrl-c")
-        m = said(r"^SEL reader (ok|got [^\r\n]*)", ready.end(), "Reader's copy")
+        m = said(r"^SEL preview (ok|got [^\r\n]*)", ready.end(), "Preview's copy")
         if m.group(1) == "ok":
             passed += 1
         else:
-            fails.append("Reader: the paragraph was not copied by a drag: " + m.group(1))
+            fails.append("Preview: the paragraph was not copied by a drag: " + m.group(1))
 
         # The Log Viewer: every row shown, from the first to below the last.
         ready = said(r"^SEL ready logview", m.end(), "the Log Viewer opened")
@@ -187,7 +187,7 @@ def main():
             print("  " + f)
         return 1
 
-    print("PASS: a Reader paragraph and a Log Viewer line selected by a drag and copied "
+    print("PASS: a paragraph in Preview and a Log Viewer line selected by a drag and copied "
           "whole (clipboard C3)")
     return 0
 

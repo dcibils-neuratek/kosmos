@@ -785,7 +785,7 @@ suite("x86-quicklook", "app", ["app:tracker", "lib:preview.lua", "lib:formats.lu
       "run_quicklook.py: Space in Tracker - picture, text, PDF, WAV heard, MP4 playing; Photo opens")
 suite("x86-preview", "app", ["app:preview", "app:tracker", "lib:preview.lua", "lib:formats.lua", "lib:viewers",
                              "lib:playcontrols.lua", "lib:picturezoom.lua", "lib:photos.lua",
-                             "lib:filetypes.lua", "lib:pictures.lua", "lib:pdf.lua", "kit:pdf",
+                             "lib:docview.lua", "lib:markdown.lua", "lib:mdstyle.lua", "lib:filetypes.lua", "lib:pictures.lua", "lib:pdf.lua", "kit:pdf",
                              "lib:media.lua", "lib:video.lua", AUDIO_X86],
       "run_preview.py: Preview's window - picture, PDF, song, film, zoom, arrows, from Tracker's panel")
 suite("x86-wallpapers", "app", ["app:preferences", "lib:prefs.lua", "lib:wm", "lib:panel.lua",
@@ -843,10 +843,10 @@ suite("x86-clipboard-4", "app", ["program:wm", "lib:ui.lua", "lib:wmproto.lua", 
                                    "lib:wm/osd.lua", "lib:automate.lua"],
       "run_clipboard.py 4: Control-A, C, X and V answered in a quarter of the applications (clipboard C2)")
 suite("x86-select", "app", ["program:wm", "lib:ui.lua", "lib:textbuf.lua", "lib:markdown.lua",
-                            "app:reader", "app:logview", "lib:wmproto.lua", "lib:automate.lua"],
+                            "app:preview", "lib:viewers", "lib:docview.lua", "app:logview", "lib:wmproto.lua", "lib:automate.lua"],
       "run_select.py: a Reader paragraph and a Log Viewer line selected by a drag and copied (clipboard C3)")
 suite("x86-dots", "app", ["app:passwords", "app:shortcuts", "app:bluetooth", "app:launcheredit",
-                          "app:reader", "app:machine", "app:mixer", "app:scheduler",
+                          "app:preview", "app:machine", "app:mixer", "app:scheduler",
                           "app:sandboxes", "app:preferences", "app:servers", "app:fractal",
                           "lib:automate.lua"],
       "run_dots.py: the three dots in twelve windows, each one's own row and Shortcuts, "

@@ -6,13 +6,15 @@ One boot, with the media image on its disk. `/Home/Looks` holds files made
 here: a red picture 64 by 48, a note, a PDF of three pages, a tone and a
 film. Then:
 
-  - the picture opened: at its own size, "1 of 5";
+  - the picture opened: at its own size, "1 of 7";
   - Ctrl +: half as large again, and Ctrl 0: fitted;
   - Right, held down: the files passed named, the one it stops at shown;
   - the PDF: its paper, Page Down to its second page, Ctrl + making it wider;
   - the song heard, and Space pausing it;
   - the film playing, dark and then light;
   - the window made as large as the screen, the film with it;
+  - a Markdown handbook, larger by Ctrl +, and code; a click on the
+    handbook's link opening the PDF it names;
   - Return: the picture opened in Photo;
   - in Tracker, the panel's button on the PDF's second page: the window
     opened on the second page.
@@ -39,7 +41,29 @@ from run_media import mjpeg_mp4                             # noqa: E402
 
 LUA = os.path.join(os.path.dirname(HERE), "build/host/lua")
 LOOKS = "/Home/Looks"
-FILES = ["a-red.png", "b-notes.txt", "c-pages.pdf", "d-tone.wav", "e-film.mp4"]
+LINK = (0x35, 0x84, 0xE4)       # the look's accent
+HANDBOOK = b"""# The harbour handbook
+
+See the [pages](c-pages.pdf) first.
+
+Everything a **new keeper** needs in the first week,
+written so that `tides.lua` can be read beside it.
+
+- the lamp
+- the *rota*
+
+| Tide | Hour |
+|---|---|
+| High | 6 |
+"""
+TIDES = b"""-- The height of the tide at an hour.
+local function height(hour)
+  return 2.1 * math.sin(hour / 12.4)
+end
+
+return height
+"""
+FILES = ["a-red.png", "b-notes.txt", "c-pages.pdf", "d-tone.wav", "e-film.mp4", "f-handbook.md", "g-tides.lua"]
 
 
 def main():
@@ -134,14 +158,15 @@ def main():
         with open(os.path.join(work, "film.mp4"), "rb") as f:
             film = f.read()
         for name, body in zip(FILES, [Q.png(Q.PIC_W, Q.PIC_H, Q.RED), b"A note, made up.\n",
-                                      Q.pdf_pages(work), Q.tone(os.path.join(work, "t.wav"), 8), film]):
+                                      Q.pdf_pages(work), Q.tone(os.path.join(work, "t.wav"), 8), film,
+                                      HANDBOOK, TIDES]):
             session.put(body, LOOKS + "/" + name)
 
         # The picture, at its own size, then zoomed, then fitted.
         size = Q.PIC_W * Q.PIC_H
         mark = launch("preview", LOOKS + "/a-red.png")
-        m = line(r"preview: showing a-red.png - picture, ([^;]*); 1 of 5", mark, 30)
-        check(m and "64 \u00d7 48" in m.group(1), "the picture was not shown as 1 of 5: %r" % (m and m.group(0)))
+        m = line(r"preview: showing a-red.png - picture, ([^;]*); 1 of 7", mark, 30)
+        check(m and "64 \u00d7 48" in m.group(1), "the picture was not shown as 1 of 7: %r" % (m and m.group(0)))
         n = until(Q.reds, lambda v: v >= size * 0.9)
         shot("picture")
         check(size * 0.9 <= n <= size * 1.1, "the picture is not at its own size: %d red pixels" % n)
@@ -152,9 +177,18 @@ def main():
         n = until(Q.reds, lambda v: v <= size * 1.1)
         check(n <= size * 1.1, "Ctrl 0 did not fit it again: %d" % n)
 
+        # Return on the first file shown, before any arrow; Photo closed again.
+        mark = key("ret")
+        check(line(r"preview: opened /Home/Looks/a-red.png with photo", mark)
+              and line(r"wm: window Photo", mark), "Return on the first file did nothing")
+        time.sleep(1.5)
+        mark = key("ctrl-w")
+        line(r"wm: closed Photo", mark)
+        time.sleep(1)
+
         # Right twice, close together: the note named and passed, the PDF shown.
         mark = key("right", "right")
-        m = line(r"preview: showing c-pages.pdf - pdf, ([^;]*); 3 of 5", mark)
+        m = line(r"preview: showing c-pages.pdf - pdf, ([^;]*); 3 of 7", mark)
         check(m and "3 pages" in m.group(1), "Right twice did not show the PDF: %r" % (m and m.group(0)))
         n = until(paper, lambda v: v > 60000)
         shot("pdf")
@@ -169,7 +203,7 @@ def main():
         # The song: heard, and paused by Space.
         at = os.path.getsize(heard)
         mark = key("right")
-        m = line(r"preview: showing d-tone.wav - song, ([^;]*); 4 of 5", mark)
+        m = line(r"preview: showing d-tone.wav - song, ([^;]*); 4 of 7", mark)
         check(m and "0:08" in m.group(1), "the song was not shown: %r" % (m and m.group(0)))
         end = time.time() + 12
         while time.time() < end and Q.loudest_since(heard, at) < 2000:
@@ -183,7 +217,7 @@ def main():
         light = lambda px, w, h: Q.count(px, w, h, (210, 210, 210), 14)     # noqa: E731
         before = until(light, lambda v: True)
         mark = key("right")
-        m = line(r"preview: showing e-film.mp4 - film, ([^;]*); 5 of 5", mark)
+        m = line(r"preview: showing e-film.mp4 - film, ([^;]*); 5 of 7", mark)
         check(m, "the film did not open in the window")
         n = until(light, lambda v: v - before > 1500, 12)
         shot("film")
@@ -193,9 +227,41 @@ def main():
         time.sleep(1.5)
         shot("film-large")
 
+        # The handbook, its words counted without their marks, larger by
+        # Ctrl +; the code after it; and back, a click on the handbook's link.
+        ink = lambda px, w, h: Q.count(px, w, h, (29, 31, 36), 40)          # noqa: E731
+        mark = key("right")
+        m = line(r"preview: showing f-handbook.md - markdown, ([^;]*); 6 of 7", mark)
+        check(m and "33 words" in m.group(1), "the handbook was not shown: %r" % (m and m.group(0)))
+        time.sleep(1)
+        n = until(ink, lambda v: True)
+        shot("markdown")
+        key("ctrl-shift-equal", "ctrl-shift-equal")
+        bigger = until(ink, lambda v: v > n * 1.3)
+        shot("markdown-zoomed")
+        check(bigger > n * 1.3, "Ctrl + did not make the words larger: %d then %d" % (n, bigger))
+        key("ctrl-0")
+        mark = key("right")
+        m = line(r"preview: showing g-tides.lua - code, ([^;]*); 7 of 7", mark)
+        check(m and "6 lines" in m.group(1), "the code was not shown: %r" % (m and m.group(0)))
+        time.sleep(1)
+        shot("code")
+        mark = key("left")
+        line(r"preview: showing f-handbook.md", mark)
+        time.sleep(1)
+        w, h, px = screen()
+        blue = [(x, y) for y in range(90, h - 40) for x in range(300, w - 300)
+                if all(abs(c - v) < 12 for c, v in zip(px[(y * w + x) * 3:(y * w + x) * 3 + 3], LINK))]
+        mark = len(guest.seen)
+        if blue:
+            click(sum(x for x, _ in blue) // len(blue), sum(y for _, y in blue) // len(blue))
+        check(blue and line(r"preview: link c-pages.pdf", mark)
+              and line(r"preview: showing c-pages.pdf", mark),
+              "a click on the handbook's link did not open the PDF: %d of its pixels" % len(blue))
+
         # Back to the picture, and Return: Photo.
-        mark = key("left", "left", "left", "left")
-        check(line(r"preview: showing a-red.png - picture, [^;]*; 1 of 5", mark),
+        mark = key("left", "left")
+        check(line(r"preview: showing a-red.png - picture, [^;]*; 1 of 7", mark),
               "Left did not go back to the first file")
         n = until(Q.reds, lambda v: size * 0.9 <= v <= size * 1.1)
         check(size * 0.9 <= n <= size * 1.1, "the picture is not in the larger window: %d" % n)
@@ -234,7 +300,7 @@ def main():
             m = line(r"tracker: quick look to a window: --at (\S+) ", mark)
             check(m and float(m.group(1)) == 2, "the panel's button did not say page 2: %r"
                   % (m and m.group(0)))
-            check(line(r"preview: showing c-pages.pdf - pdf, [^;]*; 3 of 5", mark, 30),
+            check(line(r"preview: showing c-pages.pdf - pdf, [^;]*; 3 of 7", mark, 30),
                   "the panel's button did not open the window")
             mark = key("down")
             check(line(r"preview: page 2 of 3", mark), "the window did not open on the second page")

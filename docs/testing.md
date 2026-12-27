@@ -54115,5 +54115,34 @@ a file dropped on the window; a file deleted while it is shown; and a PC.
 
 **The whole gate**, owed since 0.12.475 changed the Makefile: 243 of 245 suites in
 1267 s. `x86-mail-10` lost a Shift-Down on a busy machine and chose two messages for
-three; `x86-llmmon` had one question answered two ways, which is not explained. Both
-passed alone straight after, with nothing changed.
+three; `x86-llmmon` compared two answers that were the same but for `mdnsd`'s own line,
+printed in the middle of one, which the test cuts out since 0.12.477. Both passed
+alone straight after.
+
+## 18.1378 Preview V3: Markdown, text and code, and Reader gone (27 December 2026)
+
+`markdown.page` gives a document to read: the marks taken out, a paragraph on one
+line so it wraps to the window, tables lined up in the code face, and each link's
+address in its span. `docview.lua` draws it, as it draws Text Editor's page, with a
+new `read_only` in which a click opens a link. Code is `ui.editor`, read only.
+`viewers/text.lua` holds the three. Reader is removed, with the parser and wrapper
+only it used, and a Markdown file opens in Preview.
+
+`test_mdstyle.lua` holds the page line by line, and that every byte is in one span;
+it also ran over every document in `docs/`, by hand. `run_preview.py` has 26 checks:
+the handbook shown and larger by Ctrl +, code shown, and a click on the handbook's
+link opening the PDF it names. `run_select.py` drags over a paragraph and copies it,
+in Preview where it was Reader.
+
+**That suite found a fault of 0.12.476's.** The kit counts the widget with the
+keyboard by its place among those that can have it, and the empty window's Open
+button left the count after the first file was shown. Return and Copy then went to
+the header until an arrow was pressed. The view is first in the window now, and
+Return on the first file is a check.
+
+**Not covered**: a file over 512 KB, which is named and not shown; a link to a web page
+or to a folder; a table wider than the page; a drag past the foot of the page; code in a language
+with no colours; and the book's picture of Preview, which `make book-shots` takes.
+
+The whole gate: 246 of 247 suites in 1126 s. `x86-player-exact` failed under the
+load and passed alone straight after.

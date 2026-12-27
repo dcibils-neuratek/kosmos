@@ -41,7 +41,7 @@ KINDS = {"text", "picture", "files"}
 # that does so for it.
 ANSWERS = re.compile(
     r'ui\.(field|editor|text|list|columns|tree|cards|search|selection)\b'
-    r'|on_edit|"copy"|docview|textedit|mailcompose|ui\.field'
+    r'|on_edit|"copy"|docview|preview\.new|textedit|mailcompose|ui\.field'
 )
 WIDGETS = re.compile(r'ui\.(field|editor)\s*[{(]')
 

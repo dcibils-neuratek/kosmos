@@ -154,32 +154,6 @@ local function describe(page)
   return page.dirty and (said .. " \u{b7} Edited") or said
 end
 
---
--- **The faces a page is drawn in**, at the window's text size: the look's
--- text face and its bold, italic and bold italic; the mono face a little
--- smaller for code; the heading face larger for the first two levels and
--- the text's bold for the third. A monospaced document is in the mono face
--- throughout, its headings still headings.
---
-local function faces(kind)
-  local px = size:size()
-
-  if kind == "h1" then return ui.sized("heading", (px * 160) // 100) end
-  if kind == "h2" then return ui.sized("heading", (px * 130) // 100) end
-  if kind == "h3" then return ui.sized("heading", px + 1) end
-  if kind == "h4" then return ui.sized(mono and "mono" or "ui", px, "bold") end
-  if kind == "h5" or kind == "h6" then
-    return ui.sized(mono and "mono" or "ui", px - 1, "bold")
-  end
-  if kind == "code" then return ui.sized("mono", mono and px or px - 1) end
-
-  local variant = (kind ~= "body") and kind or nil
-
-  if mono then return ui.sized("mono", px, variant) end
-
-  return ui.sized("ui", px, variant)
-end
-
 local open_link
 
 local page = docview.new(ui, {
@@ -187,7 +161,7 @@ local page = docview.new(ui, {
   follow = { "left", "right", "top", "bottom" },
   text = body,
   wrap = (settings.wrap ~= false),
-  faces = faces,
+  faces = docview.faces(ui, function() return size:size() end, function() return mono end),
   headings = 6,
   style = markdown and md.line or nil,
   continue = markdown and md.continue or nil,

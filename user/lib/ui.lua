@@ -8821,7 +8821,7 @@ end
 --                            was (a window with a text size of its own)
 --
 -- The editor had the only selection in the kit, and every text that could
--- only be read had none: About, the Log Viewer, Reader, a notification. The
+-- only be read had none: About, the Log Viewer, Preview, a notification. The
 -- positions were always `textbuf`'s - an anchor where the press was, the
 -- caret where the pointer is, in lines and bytes - so this is that, lifted
 -- out with the press and the drag the editor did, and a text that is only

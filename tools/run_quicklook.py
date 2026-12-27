@@ -8,7 +8,7 @@ file, Tracker opened on it, the picture chosen, and the keys:
   - Space: the panel, saying a picture, PNG, 64 x 48;
   - on the screen, the picture's red - about 64 by 48 of it, so a picture
     smaller than the panel is shown at its own size, never enlarged;
-  - Down: the text file, shown as its facts, and Tracker's selection with it;
+  - Down: the text file, shown as its words, and Tracker's selection with it;
   - Up: the picture again;
   - Down twice: a PDF of three pages of words made here - shown as its
     pages, the first's paper and its words on the screen, and the wheel
@@ -227,12 +227,12 @@ def main():
               "the picture was not on the screen at its own size: %d red pixels, %d expected"
               % (n, PIC_W * PIC_H))
 
-        # Down: the text file, as its facts.
+        # Down: the text file, as its words.
         mark = len(guest.seen)
         guest.sendkey("down")
         shown = line(r"tracker: quick look (\S+) - (\w+), ([^;]*);", mark)
-        check(shown and shown.group(1) == "b-notes.txt" and shown.group(2) == "facts",
-              "Down did not show b-notes.txt as its facts: %r" % (shown and shown.group(0)))
+        check(shown and shown.group(1) == "b-notes.txt" and shown.group(2) == "text",
+              "Down did not show b-notes.txt as its words: %r" % (shown and shown.group(0)))
 
         # Up: the picture again.
         mark = len(guest.seen)
@@ -385,7 +385,7 @@ def main():
         return 1
 
     print("PASS: %d checks on Quick Look (Space showing a PNG 64 x 48 as a picture, %d red "
-          "pixels on the screen %.1f s after - its own size, not enlarged; Down a text file as its facts; "
+          "pixels on the screen %.1f s after - its own size, not enlarged; Down a text file as its words; "
           "Up the picture again; a PDF of three pages shown as its pages, %d paper pixels and "
           "%d of ink, the wheel to the second, %d of ink; Escape closing it; Return opening "
           "the picture in Photo; a WAV shown as a song, heard at %d; an MP4 as a film, seen %s, "

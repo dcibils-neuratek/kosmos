@@ -1,11 +1,11 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies text
 -- kosmos: icon image
 -- kosmos: name Preview
 -- kosmos: section Work
 -- kosmos: about Any file, shown
--- kosmos: opens png jpg jpeg gif webp pdf mp3 wav mp4 m4v mov
+-- kosmos: opens png jpg jpeg gif webp pdf mp3 wav mp4 m4v mov md txt
 -- kosmos: image media optional
 -- Preview: any file, shown in a window (`docs/preview.md`).
 --
@@ -22,6 +22,7 @@ local ui        = use("/Kosmos/Libraries/ui.lua")
 local files     = use("/Kosmos/Libraries/files.lua")
 local filetypes = use("/Kosmos/Libraries/filetypes.lua")
 local photos    = use("/Kosmos/Libraries/photos.lua")
+local formats   = use("/Kosmos/Libraries/formats.lua")
 local preview   = use("/Kosmos/Libraries/preview.lua")
 local panel     = use("/Kosmos/Libraries/panel.lua")
 local keys      = use("/Kosmos/Libraries/keys.lua")
@@ -77,7 +78,7 @@ end
 --------------------------------------------------------------------------
 
 local folder = nil              -- `photos.folder`, of every file
-local header, open_in           -- made below
+local header, open_in, empty    -- made below
 local view = preview.new{ x = 0, y = L.head, w = W, h = H - L.head,
                           follow = { "left", "right", "top", "bottom" } }
 local feeder = view:feeder()
@@ -86,7 +87,7 @@ local stepped_at = -RESTS
 
 view.focusable = true
 function view.on_page(at, of) print(("preview: page %d of %d"):format(at, of)) end
-view.hidden = path == nil
+view.hidden = true
 
 -- The program other than this one that opens a file, or nil.
 local function other_opener(e)
@@ -122,7 +123,7 @@ local function show()
   waiting, feeder.hurry = false, false
   if not e then return end
 
-  view.hidden = false
+  view.hidden, empty.hidden = false, true
   win:focus_on(view)
   view:show(e.path, e.attrs, place)
   place = nil
@@ -179,7 +180,7 @@ local function open_path(p)
 
     if not e then
       view:release()
-      view.hidden = true
+      view.hidden, empty.hidden = true, false
     end
 
     if (e and e.path) ~= (was and was.path) then
@@ -190,6 +191,32 @@ local function open_path(p)
 
   name_it()
   show()
+end
+
+-- A link in a document: a page of the web in the browser, a file beside it
+-- here when it can be shown, and in what opens it otherwise.
+function view.on_link(address)
+  print("preview: link " .. address)
+
+  if address:match("^https?://") then
+    win:ask_with("/Kosmos/Libraries/weblink.lua", "open", address, function(ok, why)
+      if not ok then win:notice("Couldn't open it: " .. tostring(why)) end
+    end)
+    return
+  end
+
+  local name = address:gsub("#.*$", "")
+  local to = files.abs(name, files.parent(current().path))
+  local attrs = name ~= "" and fs.getattr(to)
+
+  if name == "" then return end
+  if not attrs then return win:notice("There is no file " .. name) end
+  if attrs.kind == "directory" then return launch("tracker", files.quote(to)) end
+  if formats.kind(to, attrs) then return open_path(to) end
+
+  local program = filetypes.opener(to, attrs)
+
+  if program then launch(program, files.quote(to)) else win:notice("Nothing opens " .. name) end
 end
 
 local function open_one()
@@ -291,8 +318,8 @@ function header:measure()
 end
 
 -- Nothing opened yet.
-local empty = ui.view{ x = 0, y = L.head, w = W, h = H - L.head,
-                       follow = { "left", "right", "top", "bottom" } }
+empty = ui.view{ x = 0, y = L.head, w = W, h = H - L.head,
+                 follow = { "left", "right", "top", "bottom" } }
 local open_here = ui.button{ text = "Open\u{2026}", go = true, on_click = open_one }
 
 empty:add(open_here)
@@ -300,14 +327,8 @@ empty:add(open_here)
 function empty:draw(g)
   g:fill(0, 0, self.w, self.h, theme.window)
 
-  if not view.hidden then
-    open_here.hidden = true
-    return
-  end
-
   local words = folder and "This folder has no files" or "Open a file to see it here"
 
-  open_here.hidden = false
   g:text((self.w - gfx.measure(words, "label")) // 2, self.h // 2 - 30, words, theme.text, nil,
          "label")
   open_here.x, open_here.y = (self.w - open_here.w) // 2, self.h // 2
@@ -351,8 +372,9 @@ function win:on_drop(kind, payload)
   return true
 end
 
-win:add(empty)
+-- The view first, so the keyboard is its from the start.
 win:add(view)
+win:add(empty)
 win:add(header)
 win:add(feeder)
 

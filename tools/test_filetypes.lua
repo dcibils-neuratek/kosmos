@@ -311,14 +311,14 @@ end
 check(types.opener("/Home/diego.lua") == "ide",
       "the IDE is what handles a .lua, for Edit - not Text Editor (6zs)")
 
-check(types.opener("/Home/Documents/notes.md") == "texteditor",
-      "a Markdown document opens in Text Editor, where it is written")
+check(types.opener("/Home/Documents/notes.md") == "preview",
+      "a Markdown document does not open in Preview, where it is read")
 
 local md = types.openers("md")
 
--- Text Editor, which writes it as text, and then Write, which makes a
+-- Preview to read it, Text Editor, which writes it as text, and Write, which makes a
 -- document of it (`docs/write.md` R3).
-check(table.concat(md, " ") == "texteditor writer",
+check(table.concat(md, " ") == "preview texteditor writer",
       "a .md is offered to " .. table.concat(md, ","))
 
 check(types.opener("/Home/boot.log") == "texteditor",
@@ -358,11 +358,11 @@ check(types.opener("/Home/doom1.wad") == "doom"
       and types.opener("/Home/roms/mario.SMC") == "snes",
       "a Doom level and a cartridge are not opened by the applications that "
       .. "say they open them")
-check(types.opener("/Home/notes.md") == "texteditor"
+check(types.opener("/Home/notes.md") == "preview"
       and types.opener("/Home/page.html") == "jetski"
       and types.opener("/Home/Desktop/Drive", { kind = "launcher" })
           == "launcheredit",
-      "a note, a page and a launcher are not Text Editor's (6zs), "
+      "a note, a page and a launcher are not Preview's, "
       .. "JetSki's and the launcher editor's")
 
 check(types.opener("/Home/renders.zip") == "tracker",

@@ -30,12 +30,18 @@ local BUILT_IN = {
   { name = "MPEG-4", kind = "film", reads = { "mp4", "m4v" } },
   { name = "QuickTime", kind = "film", reads = { "mov" } },
   { name = "glTF", kind = "model", reads = { "gltf", "glb" } },
+  { name = "Markdown", kind = "markdown", reads = { "md", "markdown" } },
+  { name = "Text", kind = "text", reads = { "txt" } },
+  { name = "Code", kind = "code",
+    reads = { "lua", "c", "h", "cpp", "hpp", "py", "sh", "js", "css", "html", "json", "xml", "yaml",
+              "yml", "toml", "ini", "conf", "log", "csv", "tsv" } },
 }
 
 local KOSMOS = { dir = "/Kosmos/Libraries/translators", from = "Kosmos" }
 local YOURS = { dir = "/Home/Translators", from = "You" }
 
-local WORDS = { picture = "picture", pdf = "document", song = "song", film = "film", model = "model" }
+local WORDS = { picture = "picture", pdf = "document", song = "song", film = "film", model = "model",
+                markdown = "document" }
 
 local by_ending = {}
 
@@ -117,12 +123,12 @@ function formats.kind(path, attrs)
   return t and t.kind or nil
 end
 
--- What a file is in words, by its name: "JPEG picture". Nil when no kit
--- reads it.
+-- What a file is in words, by its name: "JPEG picture". Nil when
+-- `filetypes.describe` says it.
 function formats.words(path)
   local f = by_ending[ending(path)]
 
-  return f and f.name .. " " .. WORDS[f.kind] or nil
+  return f and WORDS[f.kind] and f.name .. " " .. WORDS[f.kind] or nil
 end
 
 -- Every format Kosmos reads: `{ name, kind, reads, from }`, sorted by name.
