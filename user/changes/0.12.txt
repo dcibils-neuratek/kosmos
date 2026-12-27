@@ -1,3 +1,8 @@
+0.12.470  27 December 2026
+Mail: select and copy the words of a message
+    Drag over them, double-click a word, or click the message and press
+    Ctrl A. A long selection in an HTML message is copied whole.
+
 0.12.469  27 December 2026
 VNC: copy on one computer and paste on the other
     Between Kosmos and a VNC viewer that may use this computer, and in Remote

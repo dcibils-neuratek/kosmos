@@ -70,6 +70,7 @@ markup = use("/Kosmos/Libraries/markup.lua")
 regions = use("/Kosmos/Libraries/regions.lua")
 clock = use("/Kosmos/Libraries/clock.lua")
 richtext = use("/Kosmos/Libraries/richtext.lua")
+textbuf = use("/Kosmos/Libraries/textbuf.lua")
 mailtext = use("/Kosmos/Libraries/mailtext.lua")
 writedoc = use("/Kosmos/Libraries/writedoc.lua")
 pageset = use("/Kosmos/Libraries/pageset.lua")
@@ -155,24 +156,16 @@ win.on_edit = function(_, kind)
     return done
   end
 
+  if read_edit(kind) then return true end
+
   if kind == "selectall" then
     choose_every()
     print("mail: edit selectall: every message chosen")
     return true
   end
 
-  -- Copy with no field: the words selected on WebKit's page, when there
-  -- are any (`docs/mailweb.md`), or the chosen messages' subjects.
-  if kind == "copy" then
-    local words = page_selected()
-
-    if words and wmproto.copy(words) then
-      print(("mail: copied %d characters from the page"):format(#words))
-      return true
-    end
-
-    return list:edit("copy")
-  end
+  -- The chosen messages' subjects.
+  if kind == "copy" then return list:edit("copy") end
 
   return false
 end
@@ -799,6 +792,16 @@ function focused_field()
   return nil
 end
 
+-- Copy and Select All in the message, when the last press was in it.
+function read_edit(kind)
+  return reading and ((kind == "copy" and copy_page()) or (kind == "selectall" and select_page())) or false
+end
+
+-- The list has the keyboard whenever no field does, so it is asked first.
+list_edit = list.edit
+
+function list:edit(kind) return read_edit(kind) or list_edit(self, kind) end
+
 function key(c)
   local k, mods = keys.parts(c)
 
@@ -1095,6 +1098,16 @@ function release(x, y)
   -- pressed is WebKit's to report (`tend_page`).
   if page_mouse("release", x, y) then return false end
 
+  -- The end of a selection in the message's text, which is no press on a link.
+  if text_held then
+    text_held = false
+
+    if page_selected() then
+      link_held = nil
+      return true
+    end
+  end
+
   if link_held then
     local url = link_held
 
@@ -1244,6 +1257,8 @@ function press(x, y, mods)
       return
     end
 
+    reading = false
+
     if press_sender(x, y) or press_conversation(x, y) then return end
 
     for _, v in ipairs({ load_older, list }) do
@@ -1262,10 +1277,14 @@ function press(x, y, mods)
 
     -- On WebKit's page: the press is the page's - a link, a word, the
     -- start of a selection.
-    if page_mouse("press", x, y, mods) then return end
+    if page_mouse("press", x, y, mods) then
+      reading = true
+      return
+    end
 
     -- A link in the message's text: held, and opened on the release over it.
     link_held = link_at(x, y)
+    reading = text_press(x, y)
   end
 end
 
@@ -1454,6 +1473,8 @@ while win.running do
     elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and view_held then
       move_view(ev.x or 0, ev.y or 0)
       dirty = true
+    elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and text_held then
+      if text_drag(ev.x or 0, ev.y or 0) then dirty = true end
     elseif ev.type == "mouse" and not ev.menu and ev.action == "move"
            and page_mouse("move", ev.x or 0, ev.y or 0, ev.mods) then
       -- On WebKit's page: a drag selecting, or the pointer over a link,

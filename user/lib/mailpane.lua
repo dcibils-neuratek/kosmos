@@ -459,6 +459,8 @@ return function(_ENV)
   page_state = {}            -- `v:state` fills it, every pass
   page_events = {}           -- `webkit.pump` fills it
   page_held = false          -- the pointer went down on the page, and is still down
+  text_held = false          -- the same, on a message's text
+  reading = false            -- the last press was on the message, for Select All
   page_size = nil            -- "w x h" the view was last made or sized to
 
   function page_ready(pw, ph)
@@ -559,6 +561,11 @@ return function(_ENV)
     webkit.pump(message and message.html and not message.finished and 8 or 2, page_events)
 
     local st = page_view:state(page_state)
+    local copied = webkit.copied()
+
+    if copied and copied ~= "" and wmproto.copy(copied) then
+      print(("mail: copied %d characters from the page"):format(#copied))
+    end
 
     if not st then return false end
 
@@ -659,13 +666,118 @@ return function(_ENV)
     return true
   end
 
-  -- The words selected on the page, for Copy; nil when none are.
+  -- The words selected in the message; nil when none are. A page's are only
+  -- the first of them: `copy_page` is what copies them all.
   function page_selected()
-    if not (page_view and shows_html()) then return nil end
+    if shows_html() then
+      local words = page_view and page_view:under().selected or ""
 
-    local words = page_view:under().selected
+      return words ~= "" and words or nil
+    end
 
-    return words ~= "" and words or nil
+    local sel = message and message.sel
+
+    if not sel or not (richtext.before(sel.a, sel.b) or richtext.before(sel.b, sel.a)) then return nil end
+
+    -- A paragraph is what a blank line ended.
+    return richtext.text(message.body, sel.a, sel.b, "\n\n")
+  end
+
+  -- Copies them; false when none are selected.
+  function copy_page()
+    local words = page_selected()
+
+    if not words then return false end
+
+    -- WebKit hands the words over in its own time (`tend_page`).
+    if shows_html() then
+      page_view:edit("copy")
+      return true
+    end
+
+    if not wmproto.copy(words) then return false end
+
+    print(("mail: copied %d characters of text"):format(#words))
+    return true
+  end
+
+  function select_page()
+    if shows_html() then
+      if not page_view then return false end
+
+      page_view:edit("selectall")
+      return true
+    end
+
+    if not (message and message.set) then return false end
+
+    local last = #message.body
+    local p = message.body[last]
+    local b = { para = last, at = #richtext.plain(p) + 1 }
+
+    if p.table then
+      b.row = #p.table.rows
+      b.col = #p.table.rows[b.row]
+      b.at = #richtext.plain(p.table.rows[b.row][b.col]) + 1
+    end
+
+    message.sel = { a = { para = 1, at = 1 }, b = b }
+    return true
+  end
+
+  -- The place in the message's text under a point of the window.
+  function text_place(x, y)
+    if shows_html() or not (message and message.set and paper_at) then return nil end
+
+    return pageset.hit(message.set, measure, 1, (x - paper_at.x) / SCALE,
+                       (y - paper_at.y + scroll) / SCALE)
+  end
+
+  -- A press starts a selection; a second one soon after takes the word.
+  function text_press(x, y)
+    if not (paper_at and pk.inside(paper_at, x, y)) then return false end
+
+    local place = text_place(x, y)
+
+    if not place then return false end
+
+    local now, last = sys.ticks(), message.pressed
+
+    message.sel = { a = place, b = place }
+    message.pressed = { at = now, para = place.para, byte = place.at }
+    text_held = true
+
+    if last and not place.row and now - last.at < ui.double_click_ticks()
+       and last.para == place.para and last.byte == place.at then
+      local buf = textbuf.new(richtext.plain(message.body[place.para]))
+
+      buf:word_at(1, place.at)
+
+      local _, from, _, to = buf:selection()
+
+      if from then
+        message.sel = { a = { para = place.para, at = from }, b = { para = place.para, at = to } }
+        text_held = false
+      end
+    end
+
+    return true
+  end
+
+  -- The selection follows the pointer, and the page scrolls past its edges.
+  function text_drag(x, y)
+    if not (message and message.sel and paper_at) then return false end
+
+    if y < paper_at.y then scroll = scroll - 24
+    elseif y > paper_at.y + paper_at.h then scroll = scroll + 24 end
+
+    clamp_scroll()
+
+    local place = text_place(x, math.max(paper_at.y, math.min(y, paper_at.y + paper_at.h - 1)))
+
+    if place then message.sel.b = place end
+
+    return true
   end
 
   --
@@ -1106,7 +1218,14 @@ return function(_ENV)
     set_message()
     clamp_scroll()
 
+    local sel = page_selected() and message.sel
     local key = ("%s:%d:%d:%d"):format(message.path, pw, ph, scroll)
+
+    if sel then
+      key = key .. (":%d.%d.%d.%d-%d.%d.%d.%d"):format(
+        sel.a.para, sel.a.row or 0, sel.a.col or 0, sel.a.at,
+        sel.b.para, sel.b.row or 0, sel.b.col or 0, sel.b.at)
+    end
 
     if band_for ~= key then
       if band then
@@ -1119,7 +1238,10 @@ return function(_ENV)
       band:fill(0, 0, pw, ph, PAPER)
 
       if message.set then
-        drawer:page(message.set, message.set.pages[1], band, SCALE, 0, -scroll, PAPER)
+        local marks = sel and pageset.selection(message.set, measure, sel.a, sel.b) or nil
+
+        for _, r in ipairs(marks or {}) do r.colour = theme.mix(PAPER, theme.accent, 280) end
+        drawer:page(message.set, message.set.pages[1], band, SCALE, 0, -scroll, PAPER, marks)
       end
 
       band_for = key
@@ -1127,6 +1249,14 @@ return function(_ENV)
 
     s:blit(band, 0, 0, pw, ph, px, py)
     s:frame_round(kx, ky, kw, kh, theme.line_soft, 6)
+
+    local where = ("%d,%d %dx%d"):format(px, py, pw, ph)
+
+    if where ~= said_at.text then
+      said_at.text = where
+      print("mail: text at " .. where)
+    end
+
     paper_at = { x = px, y = py, w = pw, h = ph }
 
     -- How far down, when there is more than shows.

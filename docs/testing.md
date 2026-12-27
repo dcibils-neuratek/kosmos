@@ -53974,3 +53974,12 @@ Control: `vncd` without its check for a password sent it, and `x86-servers` fail
 
 **Not covered**: a viewer other than the test's own, such as TigerVNC or the Mac's Screen
 Sharing; Super V; a long text; Remote Screen with Control off.
+
+## 18.1371 The words of a message, copied (27 December 2026)
+
+`x86-mail-12`: a page of 2,399 characters copied whole; in a text message a word by a
+double click, the first line by a drag, and all of it with the blank line between its
+paragraphs. Before the change Ctrl A and Ctrl C there went to the message list, which copied
+subjects: the first run of the test showed it.
+
+**Not covered**: a drag that scrolls the message; a table in a text message; the menus' Copy.

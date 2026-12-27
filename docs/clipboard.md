@@ -946,13 +946,12 @@ moved onto it.
   (`x86-select`) drags over a Reader paragraph and over the Log Viewer's
   rows through QEMU's tablet and has the guest check the clipboard (it
   boots with `cliptest`); with the joins taken out, both fail.
-  **C3b, still to do**: LLM Monitor and System Monitor's numbers, whose
-  pages draw with `g:text` in several files (`user/lib/sysmon/`), and
-  Mail's reading pane, which has a loop of its own and HTML from the web
-  parser - with W4 of `mailweb.md` that pane becomes WebKit, and its
-  selection is WebKit's (C8). `ui.wrapped` is a function and not a
-  widget: what it wraps is selected where it is drawn, through `put`.
-  The notification banners stay a click: a banner is pressed to act.
+  **C3b** (0.12.470, `testing.md` 18.1371): System Monitor and LLM Monitor
+  had come to select through `sel:through` already. Mail's reading pane:
+  a text message selects on the page engine's own places, and an HTML one
+  copies through WebKit (C8), whole. Whichever was pressed last, the
+  message or the list, answers Copy and Select All; the list used to answer
+  both. The notification banners stay a click: a banner is pressed to act.
 - **C4. The Terminal.**
   - Selection over the scrollback on `ui.selection`.
   - Paste into the typed line, bracketed.

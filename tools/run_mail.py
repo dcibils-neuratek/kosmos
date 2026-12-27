@@ -3352,6 +3352,25 @@ WEB_PLACES = [
 WEB_FAR = ("the picture on the network", 30, 185, (0xd0, 0x30, 0x90))
 
 
+# Words to copy: a page of 2,399 characters, and a text whose first line and
+# second word are known.
+LONG_WORDS = " ".join("word%03d" % i for i in range(300))
+LONG_PAGE = ("From: Long Letter <long@example.net>\r\n"
+             "To: lena@example.com\r\n"
+             "Subject: Many words\r\n"
+             "Date: Mon, 5 Oct 2026 05:00:00 +0000\r\n"
+             "Message-ID: <long@example.net>\r\n"
+             "Content-Type: text/html; charset=utf-8\r\n"
+             "\r\n<p>" + LONG_WORDS + "</p>\r\n").encode()
+CODE_TEXT = ("From: Sign In <code@example.net>\r\n"
+             "To: lena@example.com\r\n"
+             "Subject: Your code\r\n"
+             "Date: Mon, 5 Oct 2026 04:00:00 +0000\r\n"
+             "Message-ID: <code@example.net>\r\n"
+             "Content-Type: text/plain; charset=utf-8\r\n"
+             "\r\n481207 is your code.\r\n\r\nIt works for ten minutes.\r\n").encode()
+
+
 def web_message(far_port):
     """The page as a person is sent it: multipart/related, the HTML and the
     picture its `cid:` names."""
@@ -3452,7 +3471,7 @@ def part12(image):
     megabytes = 32 + (os.path.getsize(built) // (1 << 20) if broken != "nowebkit" else 0)
 
     try:
-        w = mail_window(image, [PICTURE_WIDE, WIDE, web_message(far.server_address[1])], 6, said,
+        w = mail_window(image, [CODE_TEXT, LONG_PAGE, PICTURE_WIDE, WIDE, web_message(far.server_address[1])], 8, said,
                         megabytes=megabytes, files=files, memory="1G")
         guest, R = w.guest, w.R
         said["kit"] = re.findall(r"mail: (HTML by WebKit|no WebKit here[^\r\n]*)", guest.seen)
@@ -3550,6 +3569,53 @@ def part12(image):
         w.click(w.lx + 100, w.ly + 2 * w.rh + w.rh // 2)
         said["picture_row"] = guest.wait_for_line("mail: showing ", "the third row shown", mark)
         said["picture"] = guest.wait_for_line("mail: html shown at ", "the big pictures shown", mark)
+
+        # The words of a message, copied: all of a long page, then a text's
+        # second press on a word, a drag along its first line, and all of it.
+        def shown(subject):
+            for row in range(3, 8):
+                mark = len(guest.seen)
+                w.click(w.lx + 100, w.ly + row * w.rh + w.rh // 2)
+                if subject in guest.wait_for_line("mail: showing ", "a row shown", mark):
+                    return mark
+            raise AssertionError("no row for " + subject)
+
+        def copied(what):
+            mark = len(guest.seen)
+            guest.sendkey("ctrl-c")
+            said[what] = guest.wait_for_line("mail: copied ", what, mark)
+
+        def point(x, y):
+            guest.mouse_to(*R._to_tablet(w.wx + x, w.wy + y, w.width, w.height))
+            time.sleep(0.3)
+
+        guest.wait_for_line("mail: html shown at ", "the long page", shown("Many words"))
+        px, py = paper()
+        w.click(px + 60, py + 60)
+        guest.sendkey("ctrl-a")
+        time.sleep(1.5)
+        copied("copied_page")
+
+        tx, ty = (int(v) for v in re.match(r"(\d+),(\d+)", guest.wait_for_line(
+            "mail: text at ", "the text shown", shown("Your code"))).groups())
+        time.sleep(1)
+        point(tx + 40, ty + 32)
+        for _ in range(2):
+            guest.mouse_button(True)
+            guest.mouse_button(False)
+        time.sleep(0.5)
+        copied("copied_word")
+        point(tx + 2, ty + 32)
+        guest.mouse_button(True)
+        for k in range(1, 6):
+            point(tx + 80 * k, ty + 32)
+        guest.mouse_button(False)
+        time.sleep(0.5)
+        keep_window(w, "mail-text-selected.png")
+        copied("copied_line")
+        guest.sendkey("ctrl-a")
+        time.sleep(0.5)
+        copied("copied_text")
     except Exception as e:                   # noqa: BLE001 - said below
         error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
 
@@ -3602,10 +3668,14 @@ def part12(image):
                      % (said.get("wide"), said.get("wide_fit")))
     if not re.search(r"fitted at 100%", said.get("picture", "")):
         fails.append("pictures wider than their column shrank the page: %r" % said.get("picture"))
+    for name, want in (("copied_page", "2399 characters from the page"), ("copied_word", "6 characters of text"),
+                       ("copied_line", "20 characters of text"), ("copied_text", "47 characters of text")):
+        if said.get(name) != want:
+            fails.append("%s: %r, for %r" % (name, said.get(name), want))
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
-    checks = 18 + len(WEB_PLACES) - 1
+    checks = 22 + len(WEB_PLACES) - 1
     if fails:
         print("FAIL: %d of %d checks on Mail's page in WebKit%s:" % (len(fails), checks,
               " (control %s)" % broken if broken else ""))

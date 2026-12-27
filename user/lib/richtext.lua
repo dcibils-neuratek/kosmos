@@ -968,10 +968,10 @@ function richtext.delete(body, a, b)
 end
 
 --
--- The text between two places, paragraphs ended by line breaks: what a
--- copy puts on the clipboard.
+-- The text between two places, paragraphs ended by line breaks, or by
+-- `between`: what a copy puts on the clipboard.
 --
-function richtext.text(body, a, b)
+function richtext.text(body, a, b, between)
   if richtext.before(b, a) then a, b = b, a end
 
   if a.row and b.row and same_cell(a, b) then
@@ -1008,7 +1008,7 @@ function richtext.text(body, a, b)
     ::next::
   end
 
-  return (table.concat(parts, "\n"):gsub(richtext.NOTE, ""))
+  return (table.concat(parts, between or "\n"):gsub(richtext.NOTE, ""))
 end
 
 --------------------------------------------------------------------------
