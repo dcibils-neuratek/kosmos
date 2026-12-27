@@ -1,3 +1,7 @@
+0.12.454  26 December 2026
+Mail: its header is drawn as every other window's
+    In a narrow window the tools go into the menu a whole group at a time, and the search field takes the room that is left.
+
 0.12.453  26 December 2026
 Mail: the mailboxes are drawn as every sidebar in the system
     The same rows, icons and colours as Tracker's. A red dot beside an account says why it could not sign in.

@@ -959,6 +959,25 @@ def part3(image):
         said["archive"] = guest.wait_for_line("mail: archive ", "Archive pressed", mark)
         guest.wait_for("maild: %s: archive " % who, "the archive done on the server")
         time.sleep(2)
+
+        # The window made narrower by its corner: Get Mail and then the
+        # message's tools go into the dots, and the answers stay.
+        ww, wh = (int(v) for v in re.search(r"(\d+)x(\d+)", placed).groups())
+        mark = len(guest.seen)
+        for was, now in ((0, 500), (500, 600)):
+            guest.mouse_to(*R._to_tablet(wx + ww - 4 - was, wy + wh - 4, width, height))
+            time.sleep(0.4)
+            guest.mouse_button(True)
+            for less in range(was + 50, now + 1, 50):
+                guest.mouse_to(*R._to_tablet(wx + ww - 4 - less, wy + wh - 4, width, height))
+                time.sleep(0.1)
+            guest.mouse_button(False)
+            time.sleep(2)
+        guest._read_available()
+        steps = re.findall(r"mail: places ([^\r\n]*)", guest.seen[mark:])
+        said["folds"] = [line.split()[-1] for line in steps]
+        said["narrow"] = (steps or [""])[-1]
+        keep_window("narrow.png")
     except Exception as e:                  # noqa: BLE001 - said below
         error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
     finally:
@@ -1077,7 +1096,14 @@ def part3(image):
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
-    checks = 25
+    narrow = dict((n, int(x)) for n, x in re.findall(r"(\w+) (-?\d+),", said.get("narrow", "")))
+    if not said.get("narrow", "").endswith("folded 2") or said.get("folds") != ["1", "2"] \
+            or [n for n in ("reply", "forward", "compose", "dots") if narrow.get(n, -1) < 0] \
+            or [n for n in ("archive", "flag", "fetch") if narrow.get(n, 0) >= 0]:
+        fails.append("a narrow window did not fold two groups into the dots, one after the other: %r, %r"
+                     % (said.get("folds"), said.get("narrow")))
+
+    checks = 26
 
     if fails:
         print("FAIL: %d of %d checks on Mail's window:" % (len(fails), checks))

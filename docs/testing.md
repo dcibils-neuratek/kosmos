@@ -53632,3 +53632,26 @@ in the default look, Studio, Starlight and Aurora's colours.
 
 Not covered: the window with transparency on (Liquid Glass), and the sidebar's
 own arrow keys, which Mail does not give it.
+
+## 18.1354 Mail's header on the kit's (26 December 2026)
+
+Mail placed, drew and pressed its header's twelve buttons itself. They are
+`ui.iconbutton`s in a `ui.header` now, painted into Mail's window, and the kit
+publishes them to scripts, so Mail's own list of them went. A press on a view of
+the kit's is kept until it is let go (`hold_view` in `mail.lua`), which the
+sidebar uses too.
+
+The kit's header changed in two ways. Controls with the same `fold` leave together,
+as `hig.md` 3.3 says; they left one at a time. A control with `least` and `most`
+widens into the room that is left, which is Mail's search field.
+
+What a person can notice: the dots open their menu when the button is let go, as
+every other window's do, where Mail's opened it on the press. The words beside
+"Mail" are shown whole or left out, and are no longer cut.
+
+**Checks.** Fourteen suites, `x86-automate` among them. `x86-mail-3` has one more:
+the window is dragged narrower by its corner, and Get Mail folds first, then the
+message's tools, while the answers stay. The search field is still the pixel kit's.
+
+Not covered: the reading pane at that width, which is a few words wide because
+the sidebar and the list keep theirs.

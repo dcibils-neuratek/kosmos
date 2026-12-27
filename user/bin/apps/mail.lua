@@ -470,97 +470,60 @@ read_people()
 -- Drawing.
 --------------------------------------------------------------------------
 
+local function tool(icon, name, fold)
+  return ui.iconbutton{ icon = icon, name = name, fold = fold }
+end
+
+-- The header's tools. A group with a `fold` goes into the dots when the window
+-- is narrow, the highest first; every one of them is in the dots' menu.
 controls = {
-  side = { icon = "sidebar" },
-  compose = { icon = "compose" },
-  reply = { icon = "reply" },
-  replyall = { icon = "replyall" },
-  forward = { icon = "forwardmail" },
-  archive = { icon = "archive" },
-  move = { icon = "moveto" },
-  junk = { icon = "junk" },
-  delete = { icon = "trash" },
-  flag = { icon = "flag" },
-  fetch = { icon = "reload" },
-  dots = { icon = "more" },
+  side = tool("sidebar", "Sidebar"),
+  compose = tool("compose", "New Message"),
+  reply = tool("reply", "Reply", 1),
+  replyall = tool("replyall", "Reply All", 1),
+  forward = tool("forwardmail", "Forward", 1),
+  archive = tool("archive", "Archive", 2),
+  move = tool("moveto", "Move To", 2),
+  junk = tool("junk", "Junk", 2),
+  delete = tool("trash", "Move to Trash", 2),
+  flag = tool("flag", "Flag", 2),
+  fetch = tool("reload", "Get Mail", 3),
+  dots = tool("more", "more"),
 }
 
--- The drawing's groups (`docs/mailrework.html`): writing, answering, what
--- happens to the message, and getting mail. Mark as Read is the right
--- button's and Control-Shift-U's, as the page has it.
-RIGHT = { "compose", "|", "reply", "replyall", "forward", "|", "archive", "move", "junk",
-                "delete", "flag", "|", "fetch", "dots" }
+ON_MESSAGE = { "reply", "replyall", "forward", "archive", "move", "junk", "delete", "flag" }
 
---
--- **When the window is too narrow, the right-most groups fold into ⋮**
--- (`hig.md` 3.3, `mailrework.html`): Get Mail first, then what happens to
--- a message, then answering. New Message stays. Every tool is in ⋮ already
--- (`dots_items`), so nothing folded is out of reach. The search beside them
--- is 240 wide where there is room and never under 160.
---
-GROUPS = { { "compose" }, { "reply", "replyall", "forward" },
-           { "archive", "move", "junk", "delete", "flag" }, { "fetch" } }
-SEARCH_W, SEARCH_MIN = 240, 160
+-- The search's place in the header: the field, and 8 between it and the tools.
+search_slot = ui.view{ h = 31, least = 168, most = 248 }
+
+header = ui.header{ x = 0, y = 0, w = W, title = "Mail", title_bar = true,
+                    left = { controls.side },
+                    right = { search_slot, controls.compose, ui.tool_gap(),
+                              controls.reply, controls.replyall, controls.forward, ui.tool_gap(),
+                              controls.archive, controls.move, controls.junk, controls.delete,
+                              controls.flag, ui.tool_gap(), controls.fetch, controls.dots } }
+win:add(header)
 
 said_places = nil
 
-function place_controls()
-  local three = (win.lights and win.lights.w) or 68
-  local x = W - L.lights_in - three - L.head_edge - 26
+-- Tells the log where the header's tools are, for the suites.
+local function tell_places()
+  local where, folded = {}, {}
 
-  controls.side.x, controls.side.y = L.head_edge, pk.centre(26)
-  controls.dots.x, controls.dots.y = x, pk.centre(26)
+  for _, name in ipairs({ "compose", "reply", "replyall", "forward", "side", "archive", "move", "junk",
+                          "delete", "flag", "fetch", "dots" }) do
+    local b = controls[name]
 
-  -- What the subject needs: the sidebar's button, "Mail" and a little of
-  -- its sub-line.
-  local least = controls.side.x + 26 + 10 + gfx.measure("Mail", "title") + 8 + 90
-  local kept = 1
-
-  for k = #GROUPS, 1, -1 do
-    local w = 0
-
-    for g = 1, k do w = w + #GROUPS[g] * 30 + 10 end
-    kept = k
-    if x - w - 12 - SEARCH_MIN >= least then break end
+    where[#where + 1] = ("%s %d,%d"):format(name, b.x, b.y)
+    if b.folded then folded[b.fold] = true end
   end
 
-  for g, group in ipairs(GROUPS) do
-    for _, name in ipairs(group) do controls[name].folded = g > kept or nil end
-  end
+  local n = 0
 
-  x = x - 10
+  for _ in pairs(folded) do n = n + 1 end
 
-  for g = kept, 1, -1 do
-    for i = #GROUPS[g], 1, -1 do
-      local name = GROUPS[g][i]
-
-      x = x - 30
-      controls[name].x, controls[name].y = x, pk.centre(26)
-    end
-
-    if g > 1 then x = x - 10 end
-  end
-
-  for g = kept + 1, #GROUPS do
-    for _, name in ipairs(GROUPS[g]) do controls[name].x, controls[name].y = -100, -100 end
-  end
-
-  local right = x - 12
-  local w = math.max(SEARCH_MIN, math.min(SEARCH_W, right - least))
-
-  search.x, search.y, search.w, search.h = right - w, pk.centre(31), w, 31
-  search_scope.x, search_scope.y = search.x + search.w - 44, search.y + 4
-  search_scope.w, search_scope.h = 40, search.h - 8
-
-  local where = ("compose %d,%d reply %d,%d replyall %d,%d forward %d,%d side %d,%d archive %d,%d move %d,%d junk %d,%d delete %d,%d flag %d,%d fetch %d,%d dots %d,%d list %d,%d rows %d")
-    :format(controls.compose.x, controls.compose.y, controls.reply.x, controls.reply.y,
-            controls.replyall.x, controls.replyall.y, controls.forward.x, controls.forward.y,
-            controls.side.x, controls.side.y, controls.archive.x, controls.archive.y,
-            controls.move.x, controls.move.y, controls.junk.x, controls.junk.y,
-            controls.delete.x, controls.delete.y, controls.flag.x, controls.flag.y,
-            controls.fetch.x, controls.fetch.y,
-            controls.dots.x, controls.dots.y, sidebar and SIDE_W or 0, L.head + LIST_HEAD, ROW_H)
-    .. (" folded %d"):format(#GROUPS - kept)
+  where = ("%s list %d,%d rows %d folded %d"):format(table.concat(where, " "), sidebar and SIDE_W or 0,
+                                                     L.head + LIST_HEAD, ROW_H, n)
 
   if where ~= said_places then
     said_places = where
@@ -653,41 +616,30 @@ function dont_send(id)
 end
 
 function draw_header(s)
-  local sub = current and ("%s \u{00b7} %d unread"):format(current.box.label or current.box.title,
-                                                       current.box.unseen or 0)
-              or ""
-
-  sub = outbox_said() or sub
-
-  pk.header(s, 0, 0, W, "Mail", sub, search.x - 12, controls.side.x + 26 + 10)
-  draw_search(s)
-
   local row = chosen_row()
-  local f = row and facts_of(row) or {}
+  local shut = sheet ~= nil or folder_sheet ~= nil or person_sheet ~= nil
+  local flagged = row ~= nil and facts_of(row).flagged == true
 
+  for _, b in pairs(controls) do b.disabled = shut end
+  for _, name in ipairs(ON_MESSAGE) do controls[name].disabled = shut or row == nil end
+
+  controls.compose.disabled = shut or #accounts == 0
   controls.side.pressed = sidebar
-  controls.flag.pressed = f.flagged == true
-  controls.flag.icon = f.flagged and "flagged" or "flag"
+  controls.flag.pressed, controls.flag.icon = flagged, flagged and "flagged" or "flag"
 
-  for _, name in ipairs({ "archive", "move", "junk", "delete", "flag", "reply", "replyall", "forward" }) do
-    controls[name].disabled = row == nil
-  end
+  if view_held then view_held.view.pressed = view_held.inside end
 
-  controls.compose.disabled = #accounts == 0
+  header.w = W
+  header.sub = outbox_said()
+               or current and ("%s \u{00b7} %d unread"):format(current.box.label or current.box.title,
+                                                               current.box.unseen or 0)
+               or ""
+  ui.paint_view(header, s, 0, 0)
 
-  for name, b in pairs(controls) do
-    if name ~= "|" and not b.folded then pk.iconbutton(s, b) end
-  end
-
-  -- The rules between the groups that are shown, as the drawing parts them.
-  for g = 2, #GROUPS do
-    local after = controls[GROUPS[g][1]]
-
-    if not after.folded then s:fill(after.x - 6, pk.centre(20), 1, 20, theme.line_soft) end
-  end
+  search.x, search.y, search.w, search.h = search_slot.x, search_slot.y, search_slot.w - 8, search_slot.h
+  draw_search(s)
+  tell_places()
 end
-
-
 
 
 
@@ -789,8 +741,6 @@ end
 
 function draw_all()
   local s = win:surface()
-
-  place_controls()
 
   if #accounts == 0 then
     draw_no_account(s)
@@ -927,9 +877,8 @@ function key(c)
   return true
 end
 
--- What the dots open - also published as `menu/more/<item>`. A field of
--- the dots' own entry: this file's chunk is at Lua's two hundred locals.
-function controls.dots.items()
+-- What the dots open, also published as `menu/more/<item>`.
+function dots_items()
   local row = chosen_row()
   local f = row and facts_of(row) or {}
   local one = row ~= nil and not several()
@@ -962,7 +911,7 @@ function controls.dots.items()
       on_choose = function() flag_chosen("seen") end },
 
     { heading = true, text = "Mailbox" },
-    { text = "Get Mail", line = "reload", on_choose = function() controls.fetch.run() end },
+    { text = "Get Mail", line = "reload", on_choose = function() controls.fetch:on_click() end },
     { text = "Choose by Name\u{2026}", hint = "Ctrl Shift M", on_choose = function() open_chooser() end },
   }
 
@@ -979,7 +928,7 @@ function controls.dots.items()
 
   items[#items + 1] = { heading = true, text = "View" }
   items[#items + 1] = { text = "Mailboxes", hint = "Ctrl B", mark = sidebar,
-                        on_choose = function() controls.side.run() end }
+                        on_choose = function() controls.side:on_click() end }
   -- By Message, ticked while each message is a row of its own; the list is
   -- by conversation otherwise, as the drawing has it.
   items[#items + 1] = {
@@ -1023,7 +972,7 @@ function open_settings(page)
 end
 
 function dots_menu()
-  local m = win:open_app_menu(controls.dots, controls.dots.items())
+  local m = win:open_app_menu(controls.dots, dots_items())
 
   -- Where it opened, for whoever drives Mail from outside.
   if m then print(("mail: dots menu at %d,%d, %d wide, rows of %d"):format(m.x, m.y, m.w, m.row)) end
@@ -1108,6 +1057,20 @@ end
 -- A link pressed: opened in the browser if the button comes up over it.
 link_held = nil
 
+-- A press given to a view of the kit's, which has the moves and the release
+-- after it: `x, y` in the window, `vx, vy` in the view.
+function hold_view(v, x, y, vx, vy)
+  view_held = { view = v, x = x - vx, y = y - vy, inside = true }
+  v:mouse("press", vx, vy)
+end
+
+function move_view(x, y)
+  local h = view_held
+
+  h.view:mouse("move", x - h.x, y - h.y)
+  h.inside = h.view.pressed
+end
+
 function release(x, y)
   if field_held then
     field_held:release()
@@ -1115,9 +1078,11 @@ function release(x, y)
     return true
   end
 
-  if side_held then
-    side_held = nil
-    side:mouse("release", x, y - side.y)
+  if view_held then
+    local h = view_held
+
+    view_held = nil
+    h.view:mouse("release", x - h.x, y - h.y)
     return true
   end
 
@@ -1145,54 +1110,45 @@ function release(x, y)
 end
 
 --
--- **What each header button does**, by the name a script presses it by
--- (`docs/automations.md` A1b): the click below runs these and so does a
--- press from outside, so there is one of each. `row` marks the ones that
--- need a message chosen; without one they are disabled, as they do nothing
--- when clicked. Fields of each button's own entry in `controls`, since this
--- file's chunk is at Lua's two hundred locals.
+-- **What each header button does**, for a click and for a script's press.
 --
-do
-  local function act(key, name, needs_row, run)
-    controls[key].name, controls[key].row, controls[key].run = name, needs_row, run
-  end
+function controls.side:on_click()
+  sidebar = not sidebar
+  print("mail: sidebar " .. (sidebar and "shown" or "hidden"))
+end
 
-  act("side", "Sidebar", false, function()
-    sidebar = not sidebar
-    print("mail: sidebar " .. (sidebar and "shown" or "hidden"))
-  end)
-  act("compose", "New Message", false, function() write_new() end)
-  act("reply", "Reply", true, function() write_answer("reply") end)
-  act("replyall", "Reply All", true, function() write_answer("replyall") end)
-  act("forward", "Forward", true, function() write_answer("forward") end)
-  act("fetch", "Get Mail", false, function()
-    ask{ type = "sync" }
-    said = "Getting mail\u{2026}"
-  end)
-  act("flag", "Flag", true, function() flag_chosen("flagged") end)
-  act("archive", "Archive", true, function() take_away("archive") end)
-  -- Move To's menu under its button, the mailboxes as the right button
-  -- offers them.
-  act("move", "Move To", true, function()
-    local b = controls.move.folded and controls.dots or controls.move
+function controls.compose:on_click() write_new() end
+function controls.reply:on_click() write_answer("reply") end
+function controls.replyall:on_click() write_answer("replyall") end
+function controls.forward:on_click() write_answer("forward") end
+function controls.archive:on_click() take_away("archive") end
+function controls.delete:on_click() take_away("delete") end
+function controls.flag:on_click() flag_chosen("flagged") end
+function controls.dots:on_click() dots_menu() end
+function controls.dots.menu() return dots_items() end
 
-    menu_at(b.x, b.y + 30, move_items(), "move")
-  end)
-  act("junk", "Junk", true, function()
-    local row = chosen_row()
-    local in_junk = row and row.box and row.box.use == "junk"
+function controls.fetch:on_click()
+  ask{ type = "sync" }
+  said = "Getting mail\u{2026}"
+end
 
-    take_away(in_junk and "notjunk" or "junk")
-  end)
-  act("delete", "Move to Trash", true, function() take_away("delete") end)
+function controls.junk:on_click()
+  local row = chosen_row()
+  local in_junk = row and row.box and row.box.use == "junk"
+
+  take_away(in_junk and "notjunk" or "junk")
+end
+
+-- Move To's menu, under its button or under the dots when it is folded.
+function controls.move:on_click()
+  local b = self.folded and controls.dots or self
+
+  menu_at(b.x, b.y + 30, move_items(), "move")
 end
 
 --
--- **Mail, published by name** (`window:publish_controls`, A1b): the header's
--- buttons by what they do - `button/Reply` - the dots and their menu as
--- `menu/more/...`, and the search field. Its buttons are pixels, so it says
--- what they are; a press runs what the click runs. While the account sheet
--- is up the header answers nothing, as it does to a click.
+-- **What Mail draws itself, published by name** (`window:publish_controls`):
+-- its menus, sheets and search field. The kit publishes the header's buttons.
 --
 win:publish_controls(function()
   local row = chosen_row()
@@ -1205,20 +1161,6 @@ win:publish_controls(function()
 
   person_controls(out)
   if person_sheet then return out end
-
-  for _, key in ipairs({ "side", table.unpack(RIGHT) }) do
-    local c = controls[key]
-
-    if c and key ~= "dots" then
-      out[#out + 1] = { kind = "button", label = c.name, press = c.run,
-                        disabled = sheet ~= nil or (c.row and not row) }
-    end
-  end
-
-  out[#out + 1] = { kind = "button", label = "more", press = function() dots_menu() end,
-                    disabled = sheet ~= nil }
-
-  for _, e in ipairs(ui.menu_controls("more", controls.dots.items())) do out[#out + 1] = e end
 
   -- The right button's menu on what is chosen, and Move To's mailboxes, by
   -- name (`docs/mailrework.md` R3): `menu/message/Junk`,
@@ -1286,18 +1228,11 @@ function press(x, y, mods)
 
   local row = chosen_row()
 
-  -- The header's buttons: held on the press, done on the release over them
-  -- (`pk.hold`). The dots open their menu on the press, as a menu does.
-  if pk.inside(controls.dots, x, y) then
-    dots_menu()
-    return
-  end
+  if y < L.head then
+    local b, bx, by = header:hit(x, y)
 
-  for _, key in ipairs({ "side", table.unpack(RIGHT) }) do
-    local c = controls[key]
-
-    if c and c.run and not c.folded and (row or not c.row) and pk.inside(c, x, y) then
-      pk.hold(c, c.run)
+    if b and b.on_click then
+      if not b.disabled then hold_view(b, x, y, bx, by) end
       return
     end
   end
@@ -1325,7 +1260,7 @@ function press(x, y, mods)
   else
 
     if sidebar and x < SIDE_W and y >= side.y and y < side.y + side.h then
-      side_held = side:mouse("press", x, y - side.y)
+      hold_view(side, x, y, x, y - side.y)
       return
     end
 
@@ -1576,8 +1511,8 @@ while win.running do
     elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and field_held then
       -- A drag that began in a field: its selection follows the pointer.
       if field_held:drag(ev.x or 0, ev.y or 0) then dirty = true end
-    elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and side_held then
-      side:mouse("move", ev.x or 0, (ev.y or 0) - side.y)
+    elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and view_held then
+      move_view(ev.x or 0, ev.y or 0)
       dirty = true
     elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and list_held then
       if drag_rows(ev.x or 0, ev.y or 0) then dirty = true end

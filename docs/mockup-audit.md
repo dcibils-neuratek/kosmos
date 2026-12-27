@@ -74,7 +74,8 @@ not in Release 1; *parked* is parked by a decision.
 
 ### Mail (`mailrework.html`, `mailrework.md`)
 
-- R1: the window onto the kit's views, the sidebar done (0.12.453); the
+- R1: the window onto the kit's views, the sidebar (0.12.453)
+  and the header (0.12.454) done; the
   rest of `mail.lua` still draws itself. It
   changes nothing a person sees, so it comes after what they do see.
 - ~~Mailboxes: New Folder..., Rename..., Move to Trash, Move To by a name;

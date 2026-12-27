@@ -5089,8 +5089,8 @@ function ui.header(spec)
 
     --
     -- **Tools that fold into the dots** (`hig.md` 3.3): when the subject
-    -- and the tools do not both fit, a control with `fold` is left out,
-    -- the highest `fold` first, until they do. Every one of them is in the
+    -- and the tools do not both fit, the controls with the highest `fold`
+    -- are left out together, then the next, until they do. Every one of them is in the
     -- dots' menu already, so nothing becomes unreachable; and they come back
     -- as the window widens, because this runs at every paint.
     --
@@ -5121,7 +5121,10 @@ function ui.header(spec)
       return n
     end
 
-    for _, c in ipairs(self.right) do c.folded = nil end
+    for _, c in ipairs(self.right) do
+      c.folded = nil
+      if c.least then c.w = c.least end
+    end
 
     local title = tostring(self.title or "")
     local need_left = self.title_x + (title ~= "" and gfx.measure(title, "title") + 8 or 0)
@@ -5136,7 +5139,18 @@ function ui.header(spec)
 
       if not worst then break end
 
-      worst.folded = true
+      local group = worst.fold
+
+      for _, c in ipairs(self.right) do
+        if c.fold == group then c.folded = true end
+      end
+    end
+
+    -- A control with `least` and `most` widens into the room that is left.
+    for _, c in ipairs(self.right) do
+      if c.least and shown(c) then
+        c.w = math.max(c.least, math.min(c.most, c.least + r - need_left - width(visible())))
+      end
     end
 
     for _, c in ipairs(self.right) do

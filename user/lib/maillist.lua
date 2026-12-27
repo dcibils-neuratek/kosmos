@@ -1206,7 +1206,7 @@ return out
 
   --
   -- **The search, in the header** (`hig.md` 3.5): at the left of the tools,
-  -- where `place_controls` put it, with All at its end searching every
+  -- where `draw_header` put it, with All at its end searching every
   -- mailbox. It was at the top of the list until 0.12.234.
   --
   function draw_search(s)
