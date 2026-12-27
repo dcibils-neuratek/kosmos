@@ -24,6 +24,7 @@ Usage: run_diskwire.py IMAGE
 
 import os
 import re
+import struct
 import subprocess
 import sys
 import time
@@ -183,12 +184,33 @@ print(("PAGED %d %d %d %d %d"):format(e1, m1, c1, total, gathered))
 '''
 
 
+def damaged_file(path):
+    """A file of three blocks, the second an attribute block as kfs writes one."""
+    packed = b"\x06\x05" + struct.pack("<I", 4) + b"kind" + b"\x05" + struct.pack("<I", 4) + b"page\x07"
+    block = (struct.pack("<I", len(packed)) + packed).ljust(4096, b"\0")
+
+    with open(path, "wb") as f:
+        f.write(b"b" * 4096 + block + b"b" * 100)
+
+
+def damage_folder(disk):
+    """Overwrites the names of the folder that holds `only-in-hurt`."""
+    with open(disk, "r+b") as f:
+        data = f.read()
+        at = data.index(b"only-in-hurt") // 4096 * 4096
+        f.seek(at)
+        f.write(b"\xff" * 4096)
+
+
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/kosmos.elf"
     work = scratch.directory("diskwire")
     probe = os.path.join(work, "wire.lua")
     disk = os.path.join(work, "disk.img")
     secret = os.path.join(work, "keyring")
+    hurt = os.path.join(work, "hurt")
+
+    damaged_file(hurt)
 
     with open(secret, "w") as f:
         f.write("not to be read through the programs' door\n")
@@ -204,8 +226,10 @@ def main():
     subprocess.run([os.path.join(ROOT, "build", "host", "lua"),
                     os.path.join(HERE, "kfs.lua"), "create", disk, "32",
                     probe + ":/Home/wire.lua", secret + ":/Keyring/keyring",
-                    secret + ":/Keyring/other"],
+                    secret + ":/Keyring/other", hurt + ":/Home/Files/hurt",
+                    secret + ":/Home/Files/whole", secret + ":/Home/Hurt/only-in-hurt"],
                    check=True, capture_output=True, cwd=ROOT)
+    damage_folder(disk)
 
     os.environ["KOSMOS_DISK"] = disk
     import run_screenshot as R                                  # noqa: E402
@@ -216,6 +240,8 @@ def main():
         guest.wait_for("kosmos>", "a prompt")
         guest.type("run /Home/wire.lua")
         guest.wait_for("PAGED ", "the paged query, which comes last")
+        guest.type("checkhome")
+        guest.wait_for("looked at", "checkhome's last line")
         time.sleep(0.5)
         guest._read_available()
     finally:
@@ -275,7 +301,13 @@ def main():
         fails.append("a folder of sixty listed in pages, one removed after the first, gave %s names"
                      % (listed.group(1) if listed else "no"))
 
-    checks = len(CASES) + 8
+    for want in ("/Home/Hurt: cannot be read: a directory entry is malformed",
+                 "/Home/Files/hurt: the 4 KB at byte 4096 are another file's attributes",
+                 "looked at, 2 damaged; nothing was changed"):
+        if want not in said:
+            fails.append("checkhome did not say `%s`" % want)
+
+    checks = len(CASES) + 11
 
     if "died" in said:
         fails.append("something died: " + said[said.find("died") - 60:][:400])
@@ -293,7 +325,8 @@ def main():
           "was: a file the same, the free space unmoved, nothing a refused "
           "write named, and a listing; and a query of sixty answers paged, "
           "its later pages seeing a change made after its first; and a "
-          "listing whose later pages miss nothing when a file goes)."
+          "listing whose later pages miss nothing when a file goes; "
+          "and checkhome names a damaged folder and a damaged file, and no other)."
           % (checks, len(CASES)))
     return 0
 

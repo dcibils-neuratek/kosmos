@@ -53851,3 +53851,20 @@ A file that was hit holds up to 4 KB of attributes where its own bytes were.
 
 **The gate**: 272 of 273 suites, and `x86-mail-13` alone afterwards: its QEMU had been
 refused a port another process held, and never started.
+
+## 18.1363 `checkhome` (27 December 2026)
+
+Reads every folder of `/Home`, or of the folder it is given, and every file 4 KB at a
+time, and names a folder that cannot be read and a block that holds packed attributes
+where a file's own bytes should be (18.1362). It writes nothing.
+
+On a disk that 0.12.460's server had damaged in both ways it named both; the same steps
+on 0.12.461's server left nothing to name. `x86-diskwire` makes the two kinds of damage
+on the Mac and wants both named and nothing else.
+
+**Not covered**: a file saved over with an attribute block and since cut short; a file
+that really is a Kosmos disk image, such as a sandbox's, may hold such blocks rightly and
+would be named; a large `/Home` on a real machine has not been timed.
+
+**The gate**: 273 of 274 suites, and `x86-screens` alone afterwards: its QEMU was refused
+port 47701, which the network speed test's helper listens on.

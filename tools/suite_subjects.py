@@ -352,7 +352,7 @@ suite("arm-queries x86-queries", "core",
        "lib:text.lua", "lib:video.lua", "program:play"],
       "run_queries.py: attributes and live queries on both kinds of mount, the namespace's paths, "
       "/Kosmos/Apps, Kits and Deskbar listed, launchers")
-suite("arm-diskwire x86-diskwire", "core", [DISK, "program:keyring"],
+suite("arm-diskwire x86-diskwire", "core", [DISK, "program:keyring", "program:checkhome"],
       "run_diskwire.py: diskfs refuses every malformed diskproto.h request by number and stays whole")
 suite("arm-slowdisk x86-slowdisk", "core", [DISK, "files:hal/virtio/wait.c", "files:hal/virtio/blk.c"],
       "run_slowdisk.py: a disk throttled to 16 KB/s is waited for, and the driver stays in step")

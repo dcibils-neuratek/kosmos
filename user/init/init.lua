@@ -5982,6 +5982,7 @@ THE MACHINE
   ps / mem / cpu       processes, memory, processors
   devices              every device, and whether a driver claimed it
   diskinfo             what is on the disk
+  checkhome            look over /Home for damaged files; changes nothing
 
 WHERE THINGS LIVE
   /bin                 the programs, in the image

@@ -15096,9 +15096,9 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   N1 failing again once the cause of windows shown before drawing is found.
 - DONE 0.12.461: **An attribute no longer lands on another file's block**
   (`testing.md` 18.1362), a fault in every build from 0.11.438 to 0.12.460.
-- **A look over `/Home` for that damage**: every folder read, and every file
-  searched for a block that holds attributes; it names what it finds and
-  changes nothing.
+- DONE 0.12.462: **`checkhome`**, a look over `/Home` for that damage
+  (`testing.md` 18.1363). **Left**: mending what it finds; a damaged folder's
+  files are still on the disk with nothing naming them.
 - DONE 0.12.461: **A folder listed while it changes misses no name**
   (`testing.md` 18.1361): a page begins after the last name given. **Left**:
   the Storage Kit's `storage_list`, under ported programs' `readdir`, whose

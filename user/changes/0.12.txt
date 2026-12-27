@@ -1,3 +1,7 @@
+0.12.462  27 December 2026
+checkhome: looks over /Home for files and folders damaged before 0.12.461
+    Type it at the prompt. It names what it finds and changes nothing.
+
 0.12.461  27 December 2026
 Home: a file or folder is no longer damaged when an attribute goes within a second of being set
     Setting an attribute and clearing it, or deleting the file, inside the same second could write over whatever was saved next. Since 0.11.438.
