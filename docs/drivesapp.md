@@ -48,7 +48,8 @@ the commands that change a drive.
 
 Formats offered, in the order they can be written (Q2): exFAT, FAT32 and
 kfs; then NTFS and ext4; HFS+ and APFS last. A format with no writer yet is
-listed greyed with what it waits for.
+listed greyed with what it waits for. Until formatting is built the menu leaves
+out every command that changes a drive (0.12.451).
 
 ## The architecture
 

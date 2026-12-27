@@ -38,7 +38,8 @@
 --   "drive"     a drive in the sidebar         `pinned`
 --
 -- `in_trash` on a file, folder or several: Delete Permanently there, and
--- Move to Trash elsewhere.
+-- Move to Trash elsewhere. `on_drive` is a file on a stick, where there is no
+-- Trash: Delete…, which asks. `eject` is a stick that can come out.
 
 local filemenu = {}
 
@@ -57,7 +58,8 @@ local function tail(t)
     item("cut", "Cut"),
     item("copy", "Copy"),
     SEP,
-    item("delete", t.in_trash and "Delete Permanently" or "Move to Trash"),
+    item("delete", t.in_trash and "Delete Permanently"
+                   or t.on_drive and "Delete\u{2026}" or "Move to Trash"),
     SEP,
     item("info", "Get Info"),
   }
@@ -170,6 +172,7 @@ function MENUS.several(t)
     item("copy", "Copy"),
     SEP,
     item("delete", t.in_trash and ("Delete " .. n .. " Items Permanently")
+                   or t.on_drive and ("Delete " .. n .. " Items\u{2026}")
                    or ("Move " .. n .. " Items to Trash")),
     SEP,
     item("info", "Get Info"),
@@ -223,7 +226,8 @@ function MENUS.builtin()
 end
 
 function MENUS.drive(t)
-  return { item("open", "Open"), SEP, pin_item(t), SEP, item("info", "Get Info") }
+  return joined({ item("open", "Open"), t.eject and item("eject", "Eject") or nil },
+                { SEP, pin_item(t), SEP, item("info", "Get Info") })
 end
 
 --

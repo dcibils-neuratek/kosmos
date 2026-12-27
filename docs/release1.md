@@ -390,8 +390,9 @@ in whichever order question 2 says.
   delete, and Eject.
 - **Why**: "copy this to my stick" is ordinary.
 - **State**: agreed 6 December (A, A, A). Writing works through `/Drives`
-  since 0.12.450; Eject, the delete question and the windows are left. The
-  installer's FAT writer is the same piece.
+  since 0.12.450, and Eject, the delete question and the copy's progress are in
+  Tracker and Drives since 0.12.451. DONE in QEMU; a real stick in a real PC is
+  still to be tried. The installer's FAT writer is the same piece.
 - **Size**: L. **Depends on**: question 17.
 
 ### R1-11. The UI in plain words, finished
@@ -536,7 +537,7 @@ be corrected when R5 lands.
 - **Xavier**: on lavapipe it is slow, and a model is a 1.6 GB download
   before the first answer. The window should say both before the
   download starts.
-- **Drives**: writing (R1-10), and Eject.
+- ~~**Drives**: writing (R1-10), and Eject.~~ (0.12.451)
 - **System Benchmark**: either measure every core and the disk, or leave
   the menu.
 - **Packages**: P4 (the powers a package asks for) before strangers install
@@ -646,7 +647,7 @@ each with fixed files and its own host test:
 
 - R1-2: `r8169`, an AMD machine, KVM and WHPX.
 - R1-9, packages for strangers.
-- R1-10, writing to sticks.
+- ~~R1-10, writing to sticks.~~ (0.12.451)
 - W8 Intel and W5 WPA3, as question 2 and question 3 decide.
 
 **Phase 5: the release candidate**:

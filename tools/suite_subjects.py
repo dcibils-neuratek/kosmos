@@ -543,6 +543,12 @@ suite("x86-drivewrite", "core",
        "files:tools/fatmac.py"],
       "run_drivewrite.py: FAT16, FAT32 and exFAT sticks changed by Kosmos and read by the Mac, "
       "ejected, and pulled out in a write")
+suite("x86-sticktracker", "app",
+      ["app:tracker", "app:drives", "program:cp", "lib:sticks.lua", "lib:sidebar.lua",
+       "lib:filemenu.lua", "lib:fileview.lua", "lib:drivelist.lua", "lib:files.lua",
+       "server:drives", "files:tools/fatmac.py"],
+      "run_sticktracker.py: copies onto a stick, Eject in the middle of one, moves, deletes, "
+      "drags and Stop in Tracker, and Eject in Drives, read by the Mac")
 suite("x86-film", "app", [FILM, "program:listen", AUDIO_X86],
       "run_film.py: listen plays MJPEG+AAC through video.lua, held sample for sample; Video opens it")
 suite("x86-film-load", "app", [FILM, "program:listen", "program:spin", AUDIO_X86],

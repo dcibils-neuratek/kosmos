@@ -4807,9 +4807,10 @@ local function finish_launch(l, ok, err, id)
       end
     end
 
-    -- A program of the desktop that opens no window is ready once it runs.
+    -- A program that opens no window is ready once it runs.
     stop_starting(function(s)
-      return s.launch == l and s.row and s.row.background
+      return s.launch == l and (s.row and s.row.background
+                                or s.path:find("^/Kosmos/Programs/") ~= nil)
     end, "ready")
 
     -- Remembered so that the *next* window to open can be tied to it, when
@@ -5872,8 +5873,11 @@ handlers.windows = function(req)
   -- And what is still starting, for the Deskbar's buttons.
   local names = {}
 
-  for i, s in ipairs(starting) do
-    names[i] = { program = s.path, failed = s.failed, installing = s.installing }
+  for _, s in ipairs(starting) do
+    -- A program that opens no window is left out, unless it did not start.
+    if s.failed or not s.path:find("^/Kosmos/Programs/") then
+      names[#names + 1] = { program = s.path, failed = s.failed, installing = s.installing }
+    end
   end
 
   -- And how each application stands in the update at login, for its

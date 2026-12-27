@@ -1,8 +1,9 @@
 # Writing to a stick
 
 *Daily driver 8, piece 2 (`roadmap.md`, *A daily driver*). Designed on 28
-November 2026, agreed on 6 December. The writers and the drive server are built
-(0.12.450, `testing.md` 18.1350); Eject and the windows are not. The window is
+November 2026, agreed on 6 December, and built: the writers and the drive server
+in 0.12.450 (`testing.md` 18.1350), Eject and the windows in 0.12.451 (18.1351).
+The window is
 `drivewrite.html`; the diagram `drivewrite-architecture.png`, from
 `drivewrite-architecture.html`.*
 
@@ -27,6 +28,15 @@ never the write one. Diego's (8), 28 November:
 
 NTFS stays read only (`roadmap.md`, *NTFS*). A Kosmos volume on a stick is
 `/Home`'s, written by the disk server, as now.
+
+**Where the windows differ from the drawing.** The progress at the foot says
+"9 of 14 files" and how much of the whole is copied, as every copy in Tracker
+does, with Stop beside it. A drag between a stick and anywhere else copies. A
+stick's file dropped on the Trash is asked about, as Delete does. Drives keeps
+an ejected stick in its list until it is pulled out, and says "Ejected: it can be
+taken out". Its commands that change a partition are left out of the menu until
+they are built (`drivesapp.md` D2 to D5). An Open or Save window lists sticks
+and has no Eject.
 
 ## The decisions - agreed
 

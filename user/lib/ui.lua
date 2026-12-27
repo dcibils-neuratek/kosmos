@@ -3495,6 +3495,10 @@ function ui.sidebar(spec)
     return nil
   end
 
+  -- A row's `button` is a line icon in a box at the right of the row, and
+  -- calls `on_action(self, id)`: Eject beside a stick.
+  local BUTTON_W, BUTTON_H = 24, 21
+
   -- Where a heading's `action` is, in the view: its left edge and width.
   local function action_span(self, it)
     local words = tostring(it.action)
@@ -3673,6 +3677,16 @@ function ui.sidebar(spec)
 
         local bright = on and self.filled
 
+        if it.button then
+          local by = r.y + (r.h - BUTTON_H) // 2
+
+          g:fill_round(right - BUTTON_W, by, BUTTON_W, BUTTON_H, theme.raised, 5)
+          g:frame_round(right - BUTTON_W, by, BUTTON_W, BUTTON_H, theme.line, 5)
+          g:line_icon(right - BUTTON_W + (BUTTON_W - 15) // 2, by + (BUTTON_H - 15) // 2,
+                      it.button, theme.text_dim)
+          right = right - BUTTON_W - 6
+        end
+
         -- What it says at its right: a lock, a badge, a spinner or a note,
         -- and a dot before any of them (Backlog's Waiting for Me).
         if it.lock then
@@ -3763,6 +3777,11 @@ function ui.sidebar(spec)
   -- A heading's link at `x, y`: its id, or nil.
   local function link_at(self, x, y)
     for _, r in ipairs(rows(self)) do
+      if y >= r.y and y < r.y + r.h and r.item.button
+         and x >= self.w - SIDE_INSET - 10 - BUTTON_W and x < self.w - SIDE_INSET - 6 then
+        return r.item.id
+      end
+
       if y >= r.y and y < r.y + r.h and r.item.heading and r.item.action then
         local ax, aw = action_span(self, r.item)
 
@@ -3819,8 +3838,10 @@ function ui.sidebar(spec)
     if action ~= "press" then return true end
 
     for _, r in ipairs(rows(self)) do
-      if y >= r.y and y < r.y + r.h and (r.item.heading or r.item.link) then
-        -- A heading is chosen by nobody; its link is pressed, and held.
+      if y >= r.y and y < r.y + r.h
+         and (r.item.heading or r.item.link or link_at(self, x, y)) then
+        -- A heading is chosen by nobody; its link is pressed, and held. So
+        -- is a row's button, which does not choose the row.
         self.linking = self.on_action and link_at(self, x, y) or nil
 
         break
@@ -13893,7 +13914,8 @@ local function asks_answered(self)
 
       if not ok then print("ui: an answer was not taken: " .. tostring(err)) end
 
-      self.dirty = true
+      -- `done` returns "same" for an answer that changes nothing drawn.
+      if err ~= "same" then self.dirty = true end
     end
 
     -- The next one, if any waited.

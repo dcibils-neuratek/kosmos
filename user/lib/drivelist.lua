@@ -645,6 +645,11 @@ function drivelist.title(volume)
   return volume.name
 end
 
+-- Whether a volume is on a stick, which a person can take out.
+function drivelist.on_stick(volume)
+  return (volume.unit or 0) < DISK_BIT
+end
+
 --
 -- **Whether a volume is a place a person goes**, for Tracker's sidebar: on a
 -- computer's own disk, only a person's - the firmware's partition,

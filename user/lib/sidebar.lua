@@ -162,7 +162,8 @@ function sidebar.new(o)
     if #drives > 0 then items[#items + 1] = { gap = true, rule = true } end
 
     for _, v in ipairs(drives) do
-      add(drivelist.label(v), drivelist.path(v), "drive")
+      add(drivelist.label(v), drivelist.path(v), "drive",
+          { volume = v, button = o.can_eject and o.can_eject(v, drives) and "eject" or nil })
     end
 
     local network = o.network and o.network() or {}
@@ -180,8 +181,18 @@ function sidebar.new(o)
   --
   -- **Read again**: after a place is made or removed, and on Refresh.
   --
-  function self.refresh()
+  -- `list` is what `/Drives` answered already, for a window that asked on its
+  -- worker.
+  function self.refresh(list)
     volumes_seen = nil
+
+    if list then
+      volumes_seen = {}
+
+      for _, v in ipairs(list) do
+        if drivelist.in_places(v) then volumes_seen[#volumes_seen + 1] = v end
+      end
+    end
   end
 
   --

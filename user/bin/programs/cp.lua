@@ -23,7 +23,8 @@
 --
 --   { copies = { { from = "/Network/m700/home/diego/Movies",
 --                  to = "/Home/Movies" }, ... },
---     answer = "ask" }        -- or "replace", "skip" or "both", for every name taken
+--     answer = "ask",         -- or "replace", "skip" or "both", for every name taken
+--     whole = true }          -- optional: Stop finishes the file it is on
 --
 -- Each copy is a file or a folder; a folder is made on the other side, then
 -- each file in it. Each file is written as `name.part` and renamed when
@@ -195,6 +196,16 @@ local function job(file)
         if was then fs.send(part, { type = "delete" }) end
         made, oops = fs.write_from_at(part, buf.cap, 0, 0, true)
 
+        -- A Home held in memory takes no file in pieces: copied in one.
+        if tostring(oops):find("no such operation", 1, true) then
+          local ok, bad = files.copy(from, to)
+
+          if not ok then return nil, tostring(bad) end
+
+          state.bytes_done = state.bytes_done + size
+          return true
+        end
+
         if not made then return nil, part .. ": " .. tostring(oops) end
       end
     end
@@ -202,7 +213,7 @@ local function job(file)
     state.bytes_done = state.bytes_done + at
 
     while at < size do
-      if stopped() then return "stopped" end
+      if not spec.whole and stopped() then return "stopped" end
 
       local want = math.min(PIECE, size - at)
       local got, oops = fs.read_into(from, buf.cap, at, want)
@@ -249,6 +260,8 @@ local function job(file)
   local function pass()
     for _, item in ipairs(items) do
       if item.state == "waiting" or item.state == "asking" then
+        if spec.whole and stopped() then return false end
+
         local go = true
 
         if fs.getattr(item.to) then

@@ -63,6 +63,15 @@ check(find(folder, "delete").text == "Move to Trash"
                "delete").text == "Delete Permanently",
       "Delete says where it goes: Move to Trash, or Delete Permanently inside it")
 
+check(find(filemenu.items{ what = "file", on_drive = true }, "delete").text == "Delete\u{2026}"
+      and find(filemenu.items{ what = "several", count = 3, on_drive = true },
+               "delete").text == "Delete 3 Items\u{2026}",
+      "On a stick, which has no Trash, it says Delete and asks")
+
+check(find(filemenu.items{ what = "drive", eject = true }, "eject")
+      and not find(filemenu.items{ what = "drive" }, "eject"),
+      "A stick that can come out offers Eject, and another drive does not")
+
 --------------------------------------------------------------------------
 -- Files.
 --------------------------------------------------------------------------

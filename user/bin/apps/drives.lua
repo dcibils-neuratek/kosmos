@@ -15,18 +15,16 @@
 -- rows, and every fact about the chosen one in three columns, the drive,
 -- the partition and the filesystem.
 --
--- **The commands that change a drive are drawn and greyed** behind the dots
--- - New Partition, Format, Resize, Rename, Delete, Erase Drive, New
--- Partition Table, Eject - because D2 to D5 build them, one sheet at a time,
--- each asking before it touches anything. A reason stands beside a command
--- when there is one beyond that: the machine's own disk, a partition a
--- Kosmos server holds, no free space.
+-- **Eject** is the one command here that changes a drive. New Partition,
+-- Format, Resize, Rename, Delete, Erase Drive and New Partition Table join
+-- the menu as D2 to D5 build them, each asking before it touches anything.
 --
 -- The model is `drivelist.lua`, so a prompt can ask it the same questions,
 -- and a suite can hold it to what a test put on a stick.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local drivelist = use("/Kosmos/Libraries/drivelist.lua")
+local sticks = use("/Kosmos/Libraries/sticks.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local theme = ui.theme
@@ -211,9 +209,11 @@ local side = ui.sidebar{ x = 0, y = L.head + 4, w = SIDE - 1, h = H - L.head - 4
 local open_in_tracker, copy_details, refresh        -- below
 local menu_items                                    -- below
 
--- Eject is drawn and greyed: nothing in Kosmos ejects a drive yet
--- (`drivewrite.md`), and the drawing's eject icon is not in the line set.
-local eject = ui.button{ text = "Eject", disabled = true }
+local eject_drive                                   -- below
+local ejected = {}              -- the sticks this window ejected, by drive id
+
+local eject = ui.button{ text = "Eject", icon = "eject", disabled = true,
+                         on_click = function() eject_drive() end }
 local open = ui.button{ text = "Open in Tracker", icon = "folder",
                         on_click = function() open_in_tracker() end }
 local dots = ui.dots(function() return menu_items() end)
@@ -243,7 +243,8 @@ local map_rects = {}            -- where each piece was drawn, for a press
 
 local function piece_words(p)
   if p.free then
-    return p.unread and "Not read" or "Free", files.size((p.sectors or 0) * 512)
+    return ejected[current().id] and "Ejected" or p.unread and "Not read" or "Free",
+           files.size((p.sectors or 0) * 512)
   end
 
   local v = p.volume
@@ -463,7 +464,8 @@ function rows:draw(g)
 
   if #d.volumes == 0 then
     ui.empty(g, 0, THEAD, self.w, self.h - THEAD,
-             d.internal and "No partitions listed" or "No partitions found")
+             d.internal and "No partitions listed"
+             or ejected[d.id] and "Ejected: it can be taken out" or "No partitions found")
     return
   end
 
@@ -612,7 +614,9 @@ local function facts_heading()
   local d, v, p = chosen_piece()
 
   if v then return "Partition " .. ((v.partition or 0) + 1) end
-  if p and p.free then return p.unread and "Not read" or "Free space" end
+  if p and p.free then
+    return ejected[d.id] and "Ejected" or p.unread and "Not read" or "Free space"
+  end
   return d and "Drive" or ""
 end
 
@@ -740,7 +744,14 @@ local function load()
   drives = ordered(drivelist.drives({ usb = true, held = true }))
   pieces = {}
 
-  for _, d in ipairs(drives) do pieces[d.id] = drivelist.pieces(d) end
+  local out = {}
+
+  for _, d in ipairs(drives) do
+    pieces[d.id] = drivelist.pieces(d)
+    out[d.id] = #d.volumes == 0 and ejected[d.id] or nil
+  end
+
+  ejected = out
 
   if not current() then
     -- What is plugged in first, as the drawing chooses it: the drive a
@@ -764,6 +775,11 @@ local function load()
   side.selected = chosen
 end
 
+-- Whether a drive is a stick that can come out.
+local function can_eject(d)
+  return d.volumes[1] ~= nil and sticks.can_eject(d.volumes[1], d.volumes)
+end
+
 -- Said each time the page changes, for whoever reads the log - and for the
 -- suite holding D1, which checks every fact the page shows.
 function say_chosen()
@@ -775,6 +791,7 @@ function say_chosen()
   local opens = v and drivelist.opens(v)
 
   open.disabled = not opens or nil
+  eject.disabled = not (d and can_eject(d)) or nil
 
   place()
 
@@ -863,46 +880,32 @@ function win:edit_can(kind)
   return kind == "copy" and current() ~= nil
 end
 
---
--- **Why a command is greyed**, beyond its not being built yet: the drive
--- is the machine's own (Q3: read only in this window), a partition on it
--- is one Kosmos stands on, or - for New Partition - it has no free space.
---
-local function drive_refusal(d)
-  if not d then return "no drive" end
-  if d.internal then return "the machine's own disk" end
+-- Ejects the chosen drive on the window's worker. A notice says when it can
+-- come out.
+function eject_drive()
+  local d, v = chosen_piece()
 
-  for _, v in ipairs(d.volumes) do
-    local held = drivelist.held_path(v)
+  if not d or not can_eject(d) then return end
 
-    if held then return "it holds " .. held end
-  end
+  v = v or d.volumes[1]
+  eject.disabled = true
 
-  return nil
+  win:ask_with(sticks.PATH, "eject", { path = drivelist.path(v), name = drivelist.label(v) },
+               function(ok, why)
+    if not ok then win:notice("Not ejected: " .. tostring(why)) end
+    ejected[d.id] = ok or nil
+    print(("drives: eject %s: %s"):format(d.name, ok and "done" or tostring(why)))
+    refresh()
+  end)
 end
 
 function menu_items()
   local d, v = chosen_piece()
-  local refusal = drive_refusal(d)
-  local part = refusal or (not v and "no partition chosen") or nil
-  local free = false
-
-  for _, p in ipairs(d and pieces[d.id] or {}) do
-    if p.usable then free = true end
-  end
 
   return {
-    { heading = true, text = "Partition" },
-    { text = "New Partition\u{2026}", disabled = true,
-      hint = refusal or (not free and "no free space") or nil },
-    { text = "Resize\u{2026}", disabled = true, hint = part },
-    { text = "Format\u{2026}", disabled = true, hint = part or "Ctrl F" },
-    { text = "Rename\u{2026}", disabled = true, hint = part },
-    { text = "Delete Partition\u{2026}", disabled = true, hint = part or "Delete" },
     { heading = true, text = "Drive" },
-    { text = "Erase Drive\u{2026}", disabled = true, hint = refusal },
-    { text = "New Partition Table\u{2026}", disabled = true, hint = refusal },
-    { text = "Eject", disabled = true, hint = refusal or "Ctrl E" },
+    { text = "Eject", line = "eject", hint = "Ctrl E",
+      disabled = not (d and can_eject(d)) or nil, on_choose = function() eject_drive() end },
     { heading = true, text = "Show" },
     { text = "Open in Tracker", line = nil, hint = "Ctrl O",
       disabled = not (v and drivelist.opens(v)) or nil,
@@ -918,6 +921,7 @@ end
 function win:on_key(c)
   if c == 15 then open_in_tracker() return true end         -- Ctrl O
   if c == 18 then refresh() return true end                 -- Ctrl R
+  if c == 5 then eject_drive() return true end              -- Ctrl E
   return false
 end
 

@@ -53541,3 +53541,39 @@ write endpoint, so the driver remembers which disk server guarded a partition an
 refuses writes there from anybody else. Checked by hand with a drive server made
 to write inside `/Home`'s partition on a stick: refused every time, and `/Home`
 went on working. No suite repeats that check.
+
+## 18.1351 Sticks in Tracker and in Drives (26 December 2026)
+
+`drivewrite.md` W3. Tracker's sidebar has an Eject button beside each stick, and
+so do a stick's right click and the Drives window. `sticks.lua` is what both
+windows share.
+
+**A copy between a stick and anywhere else is a job** (`cp`), with its progress
+and Stop at the foot of the window. Stop finishes the file it is on. The file
+being written is shown greyed by the name it will have. Eject during a copy
+waits for it, and says how much is left and then that the stick can be removed.
+A delete on a stick asks first. The free space is beside the count of items.
+
+**Tracker looks at what is plugged in every two seconds**, on the window's
+worker. A stick that arrives is listed, and a window on a stick that left goes to
+Home.
+
+**The Deskbar showed a "Cp" button for ten seconds** at every copy that `cp` does,
+as if an application were opening. A program opens no window, so the window
+manager no longer says it is starting, unless it failed to start.
+
+**`x86-sticktracker`** drives Tracker by its controls' names and by the pointer,
+on a FAT32 stick that takes 0.6 MB a second and an exFAT one: a copy with Eject in
+the middle of it, the stick out and in again, a cut and paste, a delete refused
+and then agreed to, a drag that copies, a drag to the Trash, Stop, and Eject in
+Drives. The Mac then checks both volumes and reads every file.
+
+**The first run of the drag found `cp` failing into a Home held in memory**, on a
+machine with no disk: that server takes no file in pieces. `cp` now copies the
+file whole there, up to the megabyte that server allows.
+
+Control: with Eject no longer waiting for a copy, the copy fails and so does the
+suite.
+
+Not covered: a right click's Eject and Delete, seen in the menus and never pressed
+there, and a real stick in a real PC.

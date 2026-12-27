@@ -614,6 +614,8 @@ local function job_ends(state)
     status.text = j.label .. " - " .. tostring(state.why or "failed")
   end
 
+  if j.after then j.after(state) end
+
   -- What the display harness waits for.
   print(("tracker: %s %s"):format(j.verb, tostring(state.state)))
   win.dirty = true
@@ -652,6 +654,8 @@ local function watch_job()
 
   local bytes, files_n = state.bytes or 0, state.files or 0
 
+  job.left, job.rate = bytes - (state.bytes_done or 0), state.rate
+
   job_bar.done = (bytes > 0) and ((state.bytes_done or 0) * 1000 // bytes)
                  or (files_n > 0) and ((state.files_done or 0) * 1000 // files_n)
                  or 0
@@ -683,6 +687,7 @@ local function start_job(program, spec, t)
 
   job = { file = file, label = t.label, verb = t.verb, target = t.target,
           open = t.open, done_words = t.done_words, started = sys.ticks(),
+          after = t.after, drives = t.drives,
           asked = 0 }
 
   status.text = t.label
@@ -862,11 +867,14 @@ end
 
 -- The Network group is Tracker's, from what its clock last heard; the
 -- rest are the sidebar's.
-local side = sidebar.new{ network = network_items }
+local side = sidebar.new{ network = network_items,
+                          can_eject = use("/Kosmos/Libraries/sticks.lua").can_eject }
 
 local function place_items() return side.items() end
 
-local places = ui.sidebar{
+local places
+
+places = ui.sidebar{
   x = 0, y = L.head + 2, w = SIDE_W - 1, h = H - L.head - 2, pitch = 33,
   follow = { "left", "top", "bottom" },
   on_select = function(_, id)
@@ -884,7 +892,9 @@ local places = ui.sidebar{
 
   -- The Network group's Connect...: the window that signs into a server.
   on_action = function(_, id)
-    if id == "#network" then open_connect() end
+    if id == "#network" then open_connect() return end
+
+    places:eject(place_by_id[id])
   end,
 }
 
@@ -943,6 +953,171 @@ local function refresh_places()
   side.refresh()
   places.items, place_by_id = place_items()
   mark_place(where)
+end
+
+--------------------------------------------------------------------------
+-- Sticks: Eject, copying onto one, and deleting there (`sticks.lua`).
+--------------------------------------------------------------------------
+
+places.sticks = use("/Kosmos/Libraries/sticks.lua")
+
+-- Ejects the stick of the sidebar row `it`. A copy onto it finishes first.
+function places:eject(it)
+  if not it or not it.volume then return end
+
+  local sticks, name = self.sticks, it.name
+
+  if job and job.drives and job.drives[it.volume.name] then
+    local copying = job
+    local before = copying.after
+
+    if copying.ejecting then return end
+
+    copying.ejecting = true
+    copying.after = function(state)
+      if before then before(state) end
+      self:eject(it)
+    end
+
+    copying.says = sticks.finishing(name, copying.left or 0, copying.rate)
+    status.text = copying.says
+    place_job()
+    win:ask_with(sticks.PATH, "say_finishing",
+                 { name = name, left = copying.left or 0, rate = copying.rate },
+                 function() end)
+    return
+  end
+
+  status.text = "ejecting " .. name
+
+  win:ask_with(sticks.PATH, "eject", { path = it.path, name = name }, function(ok, why)
+    status.text = ok and (name .. " can be removed") or tostring(why)
+    print(("tracker: eject %s: %s"):format(name, ok and "done" or tostring(why)))
+    self:look_at_drives(true)
+  end)
+end
+
+-- Copies the paths in `list` into the folder `into` as a job, with its
+-- progress at the foot of the window. `moving` deletes each original once
+-- every one is copied.
+function places:copy_across(list, into, moving)
+  local sticks = self.sticks
+  local copies, drives = {}, {}
+  local onto = sticks.volume_of(into)
+
+  for i, from in ipairs(list) do
+    local name = last_part(from)
+
+    copies[i] = { from = from, to = files.join(into, files.free_name(into, name) or name) }
+    drives[sticks.volume_of(from) or ""] = true
+  end
+
+  drives[onto or ""] = true
+
+  local what = #copies == 1 and last_part(list[1]) or (#copies .. " items")
+  local target = onto or last_part(into)
+
+  start_job("cp", { copies = copies, answer = "both", whole = true }, {
+    label = ("%s %s to %s"):format(moving and "Moving" or "Copying", what, target),
+    verb = "copy", target = into, drives = drives,
+    done_words = ("%s %s to %s"):format(moving and "moved" or "copied", what, target),
+    after = function(state)
+      if state.state == "failed" then
+        for _, item in ipairs(state.items or {}) do
+          if item.state == "failed" and item.why then
+            status.text = last_part(item.from) .. ": " .. item.why:match("([^:]*)$"):gsub("^ ", "")
+            break
+          end
+        end
+      end
+
+      if state.state == "done" and moving then
+        win:ask_with(sticks.PATH, "remove", list, function(answer, why)
+          if not answer or answer.failed then
+            status.text = "copied, but the original is still there: "
+                          .. tostring(answer and answer.why or why)
+          end
+          show(where)
+        end)
+      elseif state.state ~= "done" then
+        show(where)
+      end
+
+      self:look_at_drives(true)
+    end })
+end
+
+-- Asks before deleting `list` from a stick, and deletes on Delete.
+function places:ask_delete(list)
+  if self.sheet then return end
+
+  local names = {}
+
+  for i, path in ipairs(list) do names[i] = last_part(path) end
+
+  local title, words = self.sticks.question(names, self.sticks.volume_of(list[1]))
+  local sheet = ui.sheet{ title = title, w = 440, on_close = function() self.sheet = nil end }
+
+  sheet:text(words)
+  sheet:foot{
+    { "Delete", function()
+        sheet:close()
+        status.text = "deleting"
+        win:ask_with(self.sticks.PATH, "remove", list, function(answer, why)
+          local bad = not answer and why or answer.failed and answer.why
+
+          show(where)
+          status.text = bad and ("%d done, then: %s"):format(answer and answer.done or 0, bad)
+                        or #list == 1 and ("deleted " .. names[1])
+                        or ("deleted " .. #list .. " items")
+          print(("tracker: deleted %d of %d from a stick"):format(answer and answer.done or 0,
+                                                                  #list))
+          self:look_at_drives(true)
+        end)
+      end, stop = true },
+    { "Cancel", function() sheet:close() end },
+  }
+
+  self.sheet = sheet
+  win:add(sheet)
+end
+
+-- What is plugged in, asked every two seconds or `now`: the sidebar and the
+-- free space follow it, a stick's folder is listed again when the stick
+-- changed, and a window on a stick that has gone shows Home.
+function places:look_at_drives(now)
+  if backdrop or self.asking_drives then return end
+  if not now and sys.ticks() - (self.drives_at or 0) < 2 * job_hz then return end
+
+  self.asking_drives = true
+
+  win:ask_with(self.sticks.PATH, "volumes", nil, function(list)
+    self.asking_drives, self.drives_at = nil, sys.ticks()
+
+    local key = list and self.sticks.key(list)
+
+    if not list or key == self.drives_key then return "same" end
+
+    local first = self.drives_key == nil
+
+    self.drives_key = key
+    side.refresh(list)
+    places.items, place_by_id = place_items()
+    mark_place(where)
+
+    local on, here = self.sticks.volume_of(where), false
+
+    for _, v in ipairs(list) do here = here or v.name == on end
+
+    if on and not here then
+      visit("/Home")
+    elseif on and not first then
+      self.folder_changed(where)
+    end
+
+    self.recount()
+    print("tracker: drives " .. (key == "" and "none" or key))
+  end)
 end
 
 --
@@ -1674,6 +1849,22 @@ function rows:drop(kind, payload, x, y)
   if e and e.kind == "directory" then into = path_of(e) end
 
   local moved, skipped, failed, why = 0, 0, 0, nil
+  local list = {}
+
+  for path in payload:gmatch("[^\n]+") do list[#list + 1] = path end
+
+  -- Between a stick and anywhere else, a drop copies. A stick's file dropped
+  -- on the Trash is asked about by the window it came from.
+  if list[1] and places.sticks.crosses(list[1], into) then
+    if into == files.TRASH then
+      ui.dropped(win, false, 0, places.sticks.NO_TRASH)
+      return true
+    end
+
+    places:copy_across(list, into, false)
+    ui.dropped(win, true, #list, nil)
+    return true
+  end
 
   for path in payload:gmatch("[^\n]+") do
     local name = path:match("([^/]+)$")
@@ -1940,7 +2131,16 @@ local function recount()
   else
     count.text = ("%d item%s"):format(shown, shown == 1 and "" or "s")
   end
+
+  local free = places.sticks.free_words(where, side.volumes())
+
+  if free then count.text = count.text .. " \u{b7} " .. free end
+
+  count.w = math.max(168, gfx.measure(count.text) + 4)
+  count.x = win.w - 12 - count.w
 end
+
+places.recount = recount
 
 --
 -- **The folder shown tells when it changes** (`docs/pulses.md` P4; Diego,
@@ -1970,6 +2170,8 @@ local function folder_changed(path)
     print(("tracker: %s changed, listed again"):format(path))
   end)
 end
+
+places.folder_changed = folder_changed
 
 local SYSTEM_IN_HOME = { Cache = true, Deskbar = true, Preferences = true }
 
@@ -2073,8 +2275,8 @@ function show(path, after)
 
   -- What was said about the folder before is not about this one. A caller
   -- that says something of its own after `show` - "moved 3 items" - says
-  -- it over this, as it always did.
-  status.text = ""
+  -- it over this, as it always did. A copy under way keeps its words.
+  status.text = job and (job.says or job.label) or ""
 
   local t0 = sys.ticks()
 
@@ -2167,6 +2369,11 @@ function listing.dress(e, now, offset)
   -- What it is, in Info's words - "Photograph", "PDF document" - not its
   -- extension read aloud (`filetypes.describe`).
   e.kind_words = types.describe(e.name, a)
+
+  -- A file `cp` is still writing here is shown by the name it will have.
+  local whole = job and job.target == where and e.name:match("^(.+)%.part$")
+
+  if whole then e.copying, e.kind_words = whole, types.describe(whole, a) end
 
   e.when = math.type(m) == "integer" and clock.relative(m, now, offset) or nil
 
@@ -2689,6 +2896,13 @@ function delete_selected()
     return
   end
 
+  -- On a stick there is no Trash, so this one asks.
+  if places.sticks.volume_of(path_of(list[1])) then
+    for i, e in ipairs(list) do list[i] = path_of(e) end
+    places:ask_delete(list)
+    return
+  end
+
   --
   -- Every marked file, and the first failure stops it.
   --
@@ -2817,6 +3031,12 @@ end
 local function do_paste()
   if not clipboard or #clipboard == 0 then
     status.text = "nothing has been copied"
+    return
+  end
+
+  if places.sticks.crosses(clipboard[1], where) then
+    places:copy_across(clipboard, where, cut_from)
+    if cut_from then clipboard, cut_from = nil, false end
     return
   end
 
@@ -3339,6 +3559,8 @@ function win:on_frame()
   local asked_moved = query_frame()
   local net_moved = net_frame()
 
+  places:look_at_drives()
+
   if job then
     win.poll_wait_ticks = math.min(win.poll_wait_ticks or JOB_WAIT, JOB_WAIT)
   end
@@ -3516,7 +3738,13 @@ end
 function more_menu()
   local out = {}
 
-  for _, it in ipairs(more_items) do out[#out + 1] = it end
+  for _, it in ipairs(more_items) do
+    if it.text == "Move to Trash" and places.sticks.volume_of(where) then
+      it = { text = "Delete\u{2026}", on_choose = it.on_choose }
+    end
+
+    out[#out + 1] = it
+  end
 
   return out
 end
@@ -3688,12 +3916,14 @@ function context_menu(e, sx, sy)
           icons = (fv.mode == "icons") }
   elseif #chosen_now > 1 then
     t = { what = "several", count = #chosen_now,
-          in_trash = files.in_trash(path_of(e)) }
+          in_trash = files.in_trash(path_of(e)),
+          on_drive = places.sticks.volume_of(path_of(e)) ~= nil }
   else
     local path = path_of(e)
 
     t = { what = filemenu.what_of(e, path, files.TRASH), name = e.name,
-          in_trash = files.in_trash(path) and path ~= files.TRASH }
+          in_trash = files.in_trash(path) and path ~= files.TRASH,
+          on_drive = places.sticks.volume_of(path) ~= nil }
 
     if t.what == "folder" then
       t.pinned = placelib.find(placelib.read(fs), path, side.volumes()) ~= nil
@@ -3792,7 +4022,8 @@ function place_menu(it, sx, sy)
     t = { what = "trash" }
   elseif it.icon == "drive" then
     t = { what = "drive", pinned = it.path ~= nil and placelib.find(
-            placelib.read(fs), it.path, side.volumes()) ~= nil }
+            placelib.read(fs), it.path, side.volumes()) ~= nil,
+          eject = it.button == "eject" }
   else
     t = { what = "builtin" }
   end
@@ -3801,6 +4032,7 @@ function place_menu(it, sx, sy)
     open = it.path and function() visit(it.path) end,
     info = it.path and function() open_info({ it.path }) end,
     empty_trash = function() empty_trash() end,
+    eject = function() places:eject(it) end,
     unpin = function()
       if it.place then unpin_place(it.place) else unpin(it.path) end
     end,
@@ -3960,6 +4192,8 @@ function win:on_dropped(ok, count, err)
     status.text = ("dropped %d item%s"):format(count, count == 1 and "" or "s")
   elseif ok then
     status.text = "nothing dropped"
+  elseif err == places.sticks.NO_TRASH then
+    delete_selected()
   else
     -- Refreshed even so. A drop that moved four of six and then failed has
     -- still changed this directory.

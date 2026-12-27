@@ -89,6 +89,7 @@ ICONS = {
     "music":      ("music", None),
     "pictures":   ("image", None),
     "drive":      ("hard-drive", None),
+    "eject":      ("eject", None),        # beside a stick (drivewrite.html)
     # The places a person keeps (`roadmap.md` 6w): Movies and Captures,
     # beside Documents, Photos (`pictures`) and Music above.
     "movies":     ("film", None),

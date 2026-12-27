@@ -119,8 +119,8 @@ not in Release 1; *parked* is parked by a decision.
 
 ### Drives and sticks (`drivesapp.html`, `drivewrite.html`)
 
-- Eject and the windows for writing sticks (R1-10; the writing itself is in 0.12.450); until then the nine greyed
-  items hidden.
+- ~~Eject and the windows for writing sticks (R1-10).~~ (0.12.451). The greyed commands
+  that change a partition are hidden until they are built.
 
 ## After Release 1, agreed
 

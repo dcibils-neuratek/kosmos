@@ -1,3 +1,15 @@
+0.12.451  26 December 2026
+Tracker: Eject beside a USB stick
+    It finishes what is being copied and says when the stick can be removed. A right click on the stick has it too.
+Tracker: copying onto a stick shows how far it is
+    Stop ends it after the file it is on. The window shows the space left on the stick.
+Tracker: deleting on a stick asks first
+    A stick has no Trash, so what is deleted there is gone.
+Drives: Eject
+    The button and Ctrl E take out the stick that is shown.
+Deskbar: no button for a copy
+    A button named Cp appeared for some seconds while files were copied.
+
 0.12.450  26 December 2026
 USB sticks: files can be written on them
     A FAT or exFAT stick takes new files and folders, renaming and deleting. Kosmos says so when a stick was pulled out in the middle of a write.

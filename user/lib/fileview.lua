@@ -450,7 +450,7 @@ function fileview.new(o)
         local text
 
         if col.key == "name" then
-          text = files.label(e)
+          text = e.copying or files.label(e)
         elseif col.key == "size" then
           text = (e.kind == "directory") and "" or files.size(e.size)
         elseif col.key == "kind" then
@@ -682,7 +682,7 @@ function fileview.new(o)
 
       -- Two lines of the cell's width, measured in the face's own pixels
       -- rather than counted in its widest glyph (`iconlayout.lua`).
-      local first, second = layout.label(files.label(e), CELL_W - 8,
+      local first, second = layout.label(e.copying or files.label(e), CELL_W - 8,
                                          gfx.measure)
 
       local function label(text, ly)
@@ -837,7 +837,7 @@ function fileview.new(o)
       local fg = (on and not flat) and theme.text_on or theme.text
 
       -- A folder as last heard, its server away: greyed under the band.
-      if fv.dim and not on then fg = theme.text_dim end
+      if (fv.dim or e.copying) and not on then fg = theme.text_dim end
 
       local wide = self.w - 2 - (self.bar and ui.SCROLL_W + 2 or 0)
 
@@ -860,11 +860,12 @@ function fileview.new(o)
       --
       NAME_CELL.right, CELL.right = wide, wide
 
-      local name_x = cols:cell(g, "name", y, files.label(e), fg, bg, NAME_CELL)
+      local name_x = cols:cell(g, "name", y, e.copying or files.label(e), fg, bg, NAME_CELL)
 
       if name_x then files.icon(g, name_x, ry + (LROW - 16) // 2, e, path_of(e), 16) end
 
-      cols:cell(g, "size", y, (e.kind == "directory") and "" or files.size(e.size), fg, bg, CELL)
+      cols:cell(g, "size", y, e.copying and "copying" or (e.kind == "directory") and ""
+                              or files.size(e.size), fg, bg, CELL)
       --
       -- The attributes go with the name, or the Kind column can only ever
       -- read an extension: a launcher read as `file`, thirty-eight of them

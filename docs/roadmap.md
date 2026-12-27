@@ -14027,7 +14027,7 @@ written by pure writers beside the readers, the drive server handed the
 USB write endpoint, Eject in Tracker, the Drives window and the right
 click, and three decisions - who may write (A: every program with
 `/Drives`), what delete does (A: asks, no Trash), a stick pulled out (A:
-said once, opened as it is). **AGREED 6 December 2026, all three as recommended** (Diego: "all as recommended"), being built - W1 the pure writers on the Mac and W2 the drive server's ops and the write endpoint DONE in 0.12.450 (`testing.md` 18.1350); W3 Eject and the windows next. **NTFS read built on 28 November**
+said once, opened as it is). **AGREED 6 December 2026, all three as recommended** (Diego: "all as recommended"), being built - W1 the pure writers on the Mac and W2 the drive server's ops and the write endpoint DONE in 0.12.450 (`testing.md` 18.1350); W3 Eject and the windows DONE in 0.12.451 (18.1351). **NTFS read built on 28 November**
 (`docs/drives.md`, `testing.md` 18.1047): `libntfs-3g` in `ntfs.elf`,
 USB sticks read only, BitLocker listed and not opened; **and internal
 disks on 29 November** (`docs/drives.md`, *Internal disks*, `testing.md`
