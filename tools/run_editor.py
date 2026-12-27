@@ -57,6 +57,36 @@ WANT = "hello world!\ntwo\n"
 # with an open box, Return on that empty item ending the list, and Control-B
 # with nothing selected putting the caret between two pairs of stars - and
 # Control-I between one, which a window took for Tab.
+# Characters of two and three bytes over the same line in plain letters, a
+# comment after each, and ten bars to measure a column by. The caret is on
+# the empty first line.
+WIDE = '\ns = "\u00f1\u00d7\u20ac" -- end\ns = "aaa" -- end\n-- ||||||||||\n'
+WANT_WIDE = '\ns = "\u00d7\u20ac" -- z\ns = "aaa" -- end\n-- ||||||||||\n'
+
+
+def ten_bars(data, sw, box):
+    """The left edge of the first of ten bars at one pitch, the pitch, and the
+    bars' middle; three None without them."""
+    left, top, right, bottom = box
+
+    for y in range(top, bottom):
+        row = [data[(y * sw + x) * 3:(y * sw + x) * 3 + 3] for x in range(left, right)]
+        ground = max(set(row), key=row.count)
+        edges = [left + i for i in range(1, len(row))
+                 if row[i] != ground and row[i - 1] == ground]
+        last = edges[-10:]
+
+        if len(last) == 10 and len({b - a for a, b in zip(last, last[1:])}) == 1:
+            x, down = last[0], y
+
+            while down < bottom and data[(down * sw + x) * 3:(down * sw + x) * 3 + 3] != ground:
+                down += 1
+
+            return x, last[1] - x, (y + down) / 2
+
+    return None, None, None
+
+
 WANT_MD = "- [x] one\n- [ ] two\nend**b** *i*\n"
 
 
@@ -333,9 +363,65 @@ def main():
               % (saved, guest.seen[mark:][-800:]))
         to_the_prompt()
 
+        # The IDE again, over characters of several bytes: what follows them
+        # is drawn where it is after plain letters, a double click takes the
+        # word under it, and Delete takes one whole.
+        lua = "".join("\\%03d" % b for b in WIDE.encode())
+        guest.type('fs.write("/Temporary/ide/wide.lua", "%s")' % lua)
+        time.sleep(1)
+        mark = len(guest.seen)
+        guest.type("wm ide:/Temporary/ide/wide.lua")
+        place = re.match(r"(\d+),(\d+) (\d+)x(\d+)", said("ide: editor at ", mark, 90) or "")
+        frame = re.search(r"wm: window [^\n]* at (\d+),(\d+)", guest.seen[mark:])
+        check(place is not None and frame is not None, "the IDE did not open wide.lua")
+
+        if place and frame:
+            time.sleep(2.5)
+            picture = guest.screendump()
+            sw, sh, data = R.parse_ppm(picture)
+            if os.environ.get("EDITOR_SHOT"):
+                R.write_png(os.environ["EDITOR_SHOT"] + "-wide.png", picture)
+            ex, ey, ew, eh = map(int, place.groups())
+            ex, ey = ex + int(frame.group(1)), ey + int(frame.group(2))
+            bar, pitch, middle = ten_bars(data, sw, (ex, ey, min(sw, ex + ew - 30),
+                                                     min(sh, ey + eh)))
+            check(bar is not None, "the ten bars are not in the picture")
+
+        if place and frame and bar:
+            # The bars begin in column 4 of line 4; the text 2 pixels down.
+            line = round((middle - ey - 2) / 3.5)
+            left = bar - 3 * pitch - pitch // 2
+
+            def after_the_string(row):
+                top = ey + 2 + (row - 1) * line
+                x = left + 9 * pitch + pitch // 2
+                return [data[(y * sw + x) * 3:(y * sw + x + 8 * pitch) * 3]
+                        for y in range(top, top + line)]
+
+            check(len({px for r in after_the_string(3) for px in r}) > 3
+                  and after_the_string(2) == after_the_string(3),
+                  "the comment after characters of several bytes is not drawn where it is "
+                  "after plain letters")
+
+            guest.mouse_to(*R._to_tablet(left + 14 * pitch + pitch, ey + 2 + line + line // 2, sw, sh))
+            time.sleep(0.4)
+            for _ in range(2):
+                guest.mouse_button(True)
+                time.sleep(0.06)
+                guest.mouse_button(False)
+                time.sleep(0.06)
+            time.sleep(0.5)
+            press("z", "home", *["right"] * 5, "delete")
+            mark = len(guest.seen)
+            press("ctrl-s")
+            check(said("ide: saved ", mark, 20) == "wide.lua, 4 lines", "wide.lua was not saved")
+
+        to_the_prompt()
+
         for who, path, want in (("Text Editor", "/Temporary/keys.txt", WANT),
                                 ("Text Editor's Markdown", "/Temporary/list.md", WANT_MD),
-                                ("the IDE", "/Temporary/ide/keys.txt", WANT)):
+                                ("the IDE", "/Temporary/ide/keys.txt", WANT),
+                                ("the IDE's wide.lua", "/Temporary/ide/wide.lua", WANT_WIDE)):
             content = read_back(path)
 
             if content is None:
@@ -359,7 +445,8 @@ def main():
           "words, Control-S; each file exactly what the keys meant) - and "
           "Markdown in Text Editor: a box ticked with Control-Return, a list "
           "going on and ending, Control-B and Control-I, a misspelled word marked and "
-          "corrected from the right button, a link opened" % checks)
+          "corrected from the right button, a link opened - and in the IDE characters of "
+          "several bytes a column each, drawn, pressed and deleted" % checks)
     return 0
 
 

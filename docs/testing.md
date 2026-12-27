@@ -54009,3 +54009,24 @@ test found first:
 **Not covered**: a PC. QEMU has no VT-x, so x86-64's half (the device on interrupt line 3) is
 built and has not run; the M700 is where it can. The right button's menu; the browser; text
 over 1 MB; a Linux set up before this, which fetches `wl-clipboard` when it starts.
+
+## 18.1373 The editor's columns are characters (27 December 2026)
+
+`ui.editor` took a byte's number for its column, so what followed `ñ` or `×` in another
+colour was drawn a place to the right, and a press landed on the wrong character. And
+`textbuf`'s Backspace and Delete took one byte, which left half a letter, in Text Editor too.
+`textbuf.column_of` and `byte_at` go between the two, counting as `gfx` draws: a well-formed
+character is one, and so is each stray byte.
+
+- `tools/test_textbuf.lua`: characters of one to four bytes and stray bytes, moved over, taken
+  back, deleted, undone and tabbed after; 153 checks. It found `utf8.offset` skipping a stray
+  byte that follows a good character.
+- `run_editor.py`: in the IDE, `s = "ñ×€" -- end` over `s = "aaa" -- end`. The comments are
+  held to each other pixel for pixel, a double click on the first takes its word, and Delete
+  takes the `ñ` whole; the file is read back. 19 checks.
+
+**Control**: the old `ui.lua` and `textbuf.lua` fail two: the comments differ, and the file
+has `\xb1` left of the `ñ` and the letter typed in place of the dashes.
+
+**Not covered**: characters some faces draw two cells wide (Chinese, Japanese), and accents
+written as a letter and a mark of their own; neither was tried.

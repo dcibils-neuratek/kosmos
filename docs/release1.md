@@ -36,13 +36,14 @@ asking before closing in Text Editor, the IDE and Backlog.
 
 | | Left | Size |
 |---|---|---|
-| R1-5 | K6, and the first-start sheet's layout row (K4 and K5 built in 0.12.380-0.12.382) | S |
+| R1-5 | K4 to K6 built. Left: K7, and the first start's layout row (R1-1) | S |
 | R1-6 | Built: T2-T6 in 0.12.383-0.12.386, the zone from the network included | - |
 | R1-13 | The everyday applications finished to their mockups, Chat first (`mockup-audit.md`) | L |
 | R1-1 | The first-start sheet's keyboard and zone rows, the known-limits page, the three downloads from a clean tree, the version | M |
 | R1-7 | Built: the clipboard's C1 to C10, the last of them copy and paste with Linux in 0.12.471 (its x86-64 half waits for the M700). The Mac's clipboard in QEMU's window is after Release 1 | - |
+| R1-14 | Preview (`preview.html`): any file in a window, over Quick Look's library; Reader goes | M |
 | R1-8 | Kosmos Paint asks before closing; Mail's composer keeps a draft, which is enough | S |
-| R1-10 | Writing to FAT and exFAT sticks, and Eject (`drivewrite.md`, decided A, A, A) | L |
+| R1-10 | Built in QEMU (0.12.450, 0.12.451); a real stick in a real PC is left | S |
 | R1-9 | A signed package index on GitHub for strangers (question 10) | M |
 | R1-2 | The Realtek r8169 driver, an AMD boot, KVM and WHPX in the run scripts, the tested-machines list | L |
 | R1-4 | Bluetooth on a real adapter: the T14's AX201 never tried, no Realtek RTL8761B firmware | M, needs a machine |
@@ -455,8 +456,8 @@ left that is not 3D:
 
 *Built for the first two, 1 December 2026 (night):* a release boots with
 `opt/kosmos/release=1`. A stick built with `RELEASE=1` carries the word
-and `run-kosmos-x86.sh` / `.ps1` pass it. With the word, Sandboxes, Linux
-and Automations leave the menus and the launcher pad
+and `run-kosmos-x86.sh` / `.ps1` pass it. With the word, Sandboxes and
+Linux leave the menus and the launcher pad
 (`deskbarmenu.lua`, `RELEASE_HIDDEN`). They stay on the disk and start by
 name.
 
@@ -467,8 +468,7 @@ name.
   Alpine on x86-64).
 - ~~**Automations**, until A5 (consent) is built.~~ **It is in Release 1**
   (Diego, 27 December 2026: "Automations should be in release 1"), now that
-  A5 is built (0.12.444). To do: out of `RELEASE_HIDDEN`, and the paragraph
-  above.
+  A5 is built (0.12.444). Out of `RELEASE_HIDDEN` in 0.12.472.
 - **Paint**, which `photoedit.md` retires at Kosmos Paint P3. It does one
   thing and has no suite. Hide it, or keep it in Graphics and say it is
   small.

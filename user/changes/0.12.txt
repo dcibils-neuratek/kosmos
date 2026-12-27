@@ -1,3 +1,8 @@
+0.12.472  27 December 2026
+Text Editor and Kosmos IDE: Backspace takes a whole letter, accents included
+    In the IDE, letters such as ñ and × no longer push the rest of the line
+    out of place.
+
 0.12.471  27 December 2026
 Linux: copy in Kosmos and paste in Linux, and the other way
     With Linux's own keys and menus. Text up to 1 MB. A Linux already set up

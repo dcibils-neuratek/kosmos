@@ -96,6 +96,63 @@ function textbuf:saved()
 end
 
 --------------------------------------------------------------------------
+-- Characters. A place is a byte, and a character can be several. A byte
+-- that is not part of a well-formed one counts as a character by itself,
+-- which is how `gfx` draws it.
+--------------------------------------------------------------------------
+
+-- Where the character after the one at byte `x` starts.
+local function next_at(line, x)
+  if (line:byte(x) or 0) < 0x80 or not utf8.len(line, x, x) then return x + 1 end
+
+  return x + #utf8.char(utf8.codepoint(line, x))
+end
+
+-- Where the character that ends just before byte `x` starts.
+local function before_at(line, x)
+  for from = x - 2, math.max(1, x - 4), -1 do
+    if next_at(line, from) == x then return from end
+  end
+
+  return x - 1
+end
+
+-- Which column byte `x` of a line is in, from 1.
+function textbuf.column_of(line, x)
+  if not line:find("[\128-\255]") then return x end
+
+  local head = line:sub(1, x - 1)
+  local n, at = 1, 1
+
+  while true do
+    local count, bad = utf8.len(head, at)
+
+    if count then return n + count end
+
+    n = n + utf8.len(head, at, bad - 1) + 1
+    at = bad + 1
+  end
+end
+
+-- The byte a column of a line starts at, or one past the line's end.
+function textbuf.byte_at(line, column)
+  if not line:find("[\128-\255]") then
+    return math.max(1, math.min(column, #line + 1))
+  end
+
+  local x = 1
+
+  while column > 1 and x <= #line do x, column = next_at(line, x), column - 1 end
+
+  return x
+end
+
+-- The caret's column.
+function textbuf:column()
+  return textbuf.column_of(self.lines[self.cy], self.cx)
+end
+
+--------------------------------------------------------------------------
 -- Places.
 --------------------------------------------------------------------------
 
@@ -223,7 +280,7 @@ function textbuf:replace(y1, x1, y2, x2, text, kind)
   local open = self.open
 
   if open and kind and open.kind == kind and #open.records < GROUP_MOST
-     and #removed <= 1 and #text <= 1 then
+     and next_at(removed, 1) > #removed and next_at(text, 1) > #text then
     local last = open.records[#open.records]
     local joins = (kind == "type" and last.after[1] == y1 and last.after[2] == x1)
                   or (kind == "erase" and ((y1 == last.y and x2 == last.x)
@@ -344,13 +401,13 @@ function textbuf:delete_selected()
   return true
 end
 
--- Backspace: the selection, or the byte before the caret - joining onto the
+-- Backspace: the selection, or the character before the caret - joining onto the
 -- line above at the start of one.
 function textbuf:backspace()
   if self:delete_selected() then return true end
 
   if self.cx > 1 then
-    self:replace(self.cy, self.cx - 1, self.cy, self.cx, "", "erase")
+    self:replace(self.cy, before_at(self.lines[self.cy], self.cx), self.cy, self.cx, "", "erase")
   elseif self.cy > 1 then
     local above = #self.lines[self.cy - 1] + 1
 
@@ -362,12 +419,12 @@ function textbuf:backspace()
   return true
 end
 
--- Delete: the selection, or the byte after the caret.
+-- Delete: the selection, or the character after the caret.
 function textbuf:delete_forward()
   if self:delete_selected() then return true end
 
   if self.cx <= #self.lines[self.cy] then
-    self:replace(self.cy, self.cx, self.cy, self.cx + 1, "", "erase")
+    self:replace(self.cy, self.cx, self.cy, next_at(self.lines[self.cy], self.cx), "", "erase")
   elseif self.cy < #self.lines then
     self:replace(self.cy, self.cx, self.cy + 1, 1, "", "erase")
   else
@@ -433,25 +490,13 @@ local function collapse(self, to_start)
   return true
 end
 
--- **A character at a time, not a byte** (18.738): `é` is two bytes, and a
--- caret between them splits it - the next character typed lands inside
--- it, and a field drew what was left as rubbish. A byte from 0x80 to 0xBF
--- continues a character, so a step goes over those as well.
-local function continues(line, x)
-  local b = line:byte(x)
-  return b ~= nil and b >= 0x80 and b <= 0xbf
-end
-
 function textbuf:left(extend)
   if not extend and collapse(self, true) then self.want = nil return end
 
   moving(self, extend)
 
   if self.cx > 1 then
-    local line = self.lines[self.cy]
-
-    self.cx = self.cx - 1
-    while self.cx > 1 and continues(line, self.cx) do self.cx = self.cx - 1 end
+    self.cx = before_at(self.lines[self.cy], self.cx)
   elseif self.cy > 1 then
     self.cy = self.cy - 1
     self.cx = #self.lines[self.cy] + 1
@@ -466,10 +511,7 @@ function textbuf:right(extend)
   moving(self, extend)
 
   if self.cx <= #self.lines[self.cy] then
-    local line = self.lines[self.cy]
-
-    self.cx = self.cx + 1
-    while self.cx <= #line and continues(line, self.cx) do self.cx = self.cx + 1 end
+    self.cx = next_at(self.lines[self.cy], self.cx)
   elseif self.cy < #self.lines then
     self.cy, self.cx = self.cy + 1, 1
   end
@@ -483,9 +525,9 @@ end
 function textbuf:vertical(n, extend)
   moving(self, extend)
 
-  self.want = self.want or self.cx
+  self.want = self.want or self:column()
   self.cy = math.max(1, math.min(#self.lines, self.cy + n))
-  self.cx = math.min(self.want, #self.lines[self.cy] + 1)
+  self.cx = textbuf.byte_at(self.lines[self.cy], self.want)
 end
 
 function textbuf:up(extend) self:vertical(-1, extend) end
@@ -694,7 +736,7 @@ function textbuf:tab()
   if y1 and y2 > y1 then return self:indent() end
 
   local w = #textbuf.INDENT
-  local spaces = w - (self.cx - 1) % w
+  local spaces = w - (self:column() - 1) % w
 
   self:insert((" "):rep(spaces))
 end

@@ -2690,10 +2690,9 @@ given one (`smp.md`).
 **Every application scriptable, DONE in 0.12.442** (`automations.md`, `testing.md`
 18.1342): the kit publishes what a window draws. **A5, consent, DONE in 0.12.444**
 (`testing.md` 18.1344), and **A6, scripts, DONE in 0.12.445** (18.1345), which
-finishes A1 to A6. LEFT: **the editor counts bytes as columns** (`ui.editor`,
-found here): `×` or `ñ` pushes the rest of its line one place right, in the
-IDE, the Text Editor and here; draw, caret, selection, marks and a click all
-need the place of a character rather than of a byte. As asked: (Diego, 26 December 2026, asking whether they still are: "Like I
+finishes A1 to A6. The editor counting bytes as columns, found
+here, is **DONE in 0.12.472** (18.1373): a character is a column, and Backspace and
+Delete take a whole one. As asked: (Diego, 26 December 2026, asking whether they still are: "Like I
 can add a Bluetooth device using scripts"). The kit's own controls are
 published; what an application draws itself mostly is not. Bluetooth's Add,
 drawn in a row, has no name for `automate press`, though `bt pair` adds a

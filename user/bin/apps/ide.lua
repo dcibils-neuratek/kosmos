@@ -636,7 +636,7 @@ function foot:draw(g)
                                                 counts[2], counts[2] == 1 and "" or "s")
     end
 
-    words = ("Ln %d, Col %d    %s    2 spaces    %s%s"):format(b.cy, b.cx,
+    words = ("Ln %d, Col %d    %s    2 spaces    %s%s"):format(b.cy, b:column(),
             (current.editor.code == "lua" and "Lua 5.4")
               or (current.editor.code == "c" and "C") or "Text",
             current.editor.code == "lua" and said or "",

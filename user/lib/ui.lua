@@ -9565,7 +9565,7 @@ function ui.editor(spec)
   function v:caret_at()
     local GW, GH = cell()
 
-    return IN_X + (gutter_cells(self) + buf.cx - 1) * GW,
+    return IN_X + (gutter_cells(self) + buf:column() - 1) * GW,
            IN_Y + (buf.cy - self.top) * GH, GH
   end
 
@@ -9613,17 +9613,16 @@ function ui.editor(spec)
     return spans[n]
   end
 
-  -- A run of a line in its colours, clipped to `columns`.
-  local function draw_code_line(g, line, n, x0, y, columns, colours)
+  -- A line in its colours, up to byte `cut`. `col` answers a byte's column.
+  local function draw_code_line(g, line, n, x0, y, cut, col, colours)
     local GW = cell()
     local at = 1
 
     local function run(from, to, colour)
-      if from > columns then return end
-      if to > columns then to = columns end
+      if to > cut then to = cut end
       if to < from then return end
 
-      g:text(x0 + (from - 1) * GW, y, line:sub(from, to), colour, nil, F)
+      g:text(x0 + (col(from) - 1) * GW, y, line:sub(from, to), colour, nil, F)
     end
 
     for _, s in ipairs(spans_of(n)) do
@@ -9636,7 +9635,7 @@ function ui.editor(spec)
     if at <= #line then run(at, #line, theme.text) end
   end
 
-  -- A wave under bytes `from` to `to` of a row: two pixels up, two down.
+  -- A wave under columns `from` to `to` of a row: two pixels up, two down.
   local function squiggle(g, x0, y, from, to, colour)
     local GW, GH = cell()
     local x1 = x0 + (from - 1) * GW
@@ -9687,6 +9686,17 @@ function ui.editor(spec)
       if not line then break end
 
       local y = IN_Y + row * GH
+      -- The last byte in view, and which column a byte of the line is in.
+      local cut = textbuf.byte_at(line, columns + 1) - 1
+
+      local function col(x) return textbuf.column_of(line, x) end
+
+      -- A mark's columns, one at least.
+      local function mark_columns(mark)
+        local from = col(mark.from)
+
+        return from, math.min(math.max(from, col((mark.to or #line) + 1) - 1), columns)
+      end
 
       if code then
         --
@@ -9726,18 +9736,18 @@ function ui.editor(spec)
           while true do
             local a = hay:find(needle, s, true)
 
-            if not a or a > columns then break end
+            if not a or a > cut then break end
 
-            local to = math.min(a + #needle - 1, columns)
+            local to = math.min(a + #needle - 1, cut)
 
-            g:fill(x0 + (a - 1) * GW, y, (to - a + 1) * GW, GH, colours.found)
+            g:fill(x0 + (col(a) - 1) * GW, y, (col(to + 1) - col(a)) * GW, GH, colours.found)
             s = a + #needle
           end
         end
 
         if sy1 and n >= sy1 and n <= sy2 then
-          local from = (n == sy1) and sx1 or 1
-          local to = (n == sy2) and (sx2 - 1) or (#line + 1)
+          local from = (n == sy1) and col(sx1) or 1
+          local to = (n == sy2) and (col(sx2) - 1) or col(#line + 1)
 
           if from <= columns then
             to = math.min(to, columns)
@@ -9746,10 +9756,12 @@ function ui.editor(spec)
           end
         end
 
-        draw_code_line(g, line, n, x0, y, columns, colours)
+        draw_code_line(g, line, n, x0, y, cut, col, colours)
 
         if mark and mark.from then
-          squiggle(g, x0, y, mark.from, math.min(mark.to or #line, columns),
+          local from, to = mark_columns(mark)
+
+          squiggle(g, x0, y, from, to,
                    (mark.kind == "error") and colours.error or colours.warning)
         end
       else
@@ -9757,7 +9769,7 @@ function ui.editor(spec)
           g:text(IN_X, y, ("%4d "):format(n), theme.line, theme.sunken, F)
         end
 
-        local vis = line:sub(1, columns)
+        local vis = line:sub(1, cut)
         local from, to, eol
         local mark = self.marks[n]
 
@@ -9783,29 +9795,33 @@ function ui.editor(spec)
           -- two readable against each other, because a caret sits on a
           -- character in all of them.
           --
-          if from > columns then from = columns + 1 end
-          if to > columns then to = columns end
+          if from > cut then from = cut + 1 end
+          if to > cut then to = cut end
+
+          local after = x0 + (col(to + 1) - 1) * GW
 
           g:text(x0, y, vis:sub(1, from - 1), theme.text, theme.sunken,
                  F)
 
           if to >= from then
-            g:text(x0 + (from - 1) * GW, y, vis:sub(from, to), theme.sunken,
+            g:text(x0 + (col(from) - 1) * GW, y, vis:sub(from, to), theme.sunken,
                    theme.ring, F)
           end
 
-          g:text(x0 + to * GW, y, vis:sub(to + 1), theme.text, theme.sunken,
+          g:text(after, y, vis:sub(to + 1), theme.text, theme.sunken,
                  F)
 
           -- The line break, so a run through several lines reads as one
           -- shape rather than as a ragged stack.
-          if eol and to < columns then
-            g:fill(x0 + to * GW, y, GW, GH, theme.ring)
+          if eol and col(to + 1) <= columns then
+            g:fill(after, y, GW, GH, theme.ring)
           end
         end
 
         if mark and mark.from then
-          squiggle(g, x0, y, mark.from, math.min(mark.to or #line, columns), theme.bad)
+          local from, to = mark_columns(mark)
+
+          squiggle(g, x0, y, from, to, theme.bad)
         end
       end
     end
@@ -9815,13 +9831,14 @@ function ui.editor(spec)
     -- makes the column obvious in indented text.
     if self.focused and (code or not sy1) and buf.cy >= self.top
        and buf.cy <= self.top + rows(self) - 1 then
-      local px = x0 + (math.min(buf.cx, columns + 1) - 1) * GW
+      local px = x0 + (math.min(buf:column(), columns + 1) - 1) * GW
       local py = IN_Y + (buf.cy - self.top) * GH
 
       if code then
         g:fill(px - 1, py, 2, GH, theme.accent)
       else
-        local under = buf.lines[buf.cy]:sub(buf.cx, buf.cx)
+        local line = buf.lines[buf.cy]
+        local under = line:sub(buf.cx, textbuf.byte_at(line, buf:column() + 1) - 1)
 
         g:fill(px, py, GW, GH, theme.ring)
 
@@ -9960,9 +9977,8 @@ function ui.editor(spec)
 
     if action == "press" or action == "move" then
       local row = (y - IN_Y) // GH
-      local col = (x - IN_X) // GW - gutter_cells(self)
-
-      if col < 0 then col = 0 end
+      local col = math.max(0, (x - IN_X) // GW - gutter_cells(self))
+      local at = textbuf.byte_at(buf.lines[self.top + row] or "", col + 1)
 
       --
       -- The press is the anchor; the drag is the cursor.
@@ -9978,9 +9994,9 @@ function ui.editor(spec)
       -- drag after it leaves the word as it is.
       -- (`ui.selection`, which every text that can be read now shares.)
       if action == "press" then
-        sel:press(self.top + row, col + 1)
+        sel:press(self.top + row, at)
       else
-        sel:drag(self.top + row, col + 1)
+        sel:drag(self.top + row, at)
       end
 
       self.followed = buf.cy

@@ -7,11 +7,15 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-27, at 0.12.471.
+Last updated: 2026-12-27, at 0.12.472.
 
 ---
 
 ## Where it is
+
+**27 December, next**: the T14's radios with a stick of today's build; then Preview
+(`preview.html`, drawn for Diego to agree), Kosmos Paint asking before it closes, and the
+rest of `release1.md`'s table. 0.12.472 is the editor's columns (18.1373).
 
 **27 December: the clipboard is done** (0.12.467 to 0.12.471, `testing.md` 18.1368 to
 18.1372): applications' own copies, JetSki, VNC both ways, Mail's reading pane, and Linux.

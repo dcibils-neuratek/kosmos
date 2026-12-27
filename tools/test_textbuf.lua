@@ -426,6 +426,75 @@ do
   is(b, "x\nya\nb\n", "and text pasted with them breaks its lines the same way")
 end
 
+--
+-- Characters of more than a byte: a column each, taken back and deleted
+-- whole, and a byte that is part of none a column by itself.
+--
+do
+  local line = "a×ñ€😀b"            -- 1, 2, 2, 3, 4 and 1 bytes
+  local starts = { 1, 2, 4, 6, 9, 13, 14 }
+
+  for column, x in ipairs(starts) do
+    check(textbuf.byte_at(line, column) == x,
+          ("column %d starts at byte %d"):format(column, x))
+    check(textbuf.column_of(line, x) == column,
+          ("byte %d is in column %d"):format(x, column))
+  end
+
+  check(textbuf.byte_at(line, 99) == 14, "a column past the end is the end")
+  check(textbuf.byte_at("abc", 99) == 4, "and in plain letters")
+
+  local bad = "a\xffñ\x80\xc3b"
+
+  for column, x in ipairs({ 1, 2, 3, 5, 6, 7, 8 }) do
+    check(textbuf.byte_at(bad, column) == x and textbuf.column_of(bad, x) == column,
+          ("a stray byte is a column: %d at byte %d"):format(column, x))
+  end
+
+  local b = textbuf.new(line)
+
+  b:line_end()
+
+  for i = #starts - 1, 1, -1 do
+    b:left()
+    at(b, 1, starts[i], "Left by a character")
+  end
+
+  for i = 2, #starts do
+    b:right()
+    at(b, 1, starts[i], "Right by a character")
+  end
+
+  b:backspace()
+  b:backspace()
+  is(b, "a×ñ€\n", "Backspace takes a whole character")
+  b:undo()
+  is(b, line .. "\n", "and the two are one step to undo")
+  b:place(1, 2)
+  b:delete_forward()
+  is(b, "añ€😀b\n", "Delete takes a whole character")
+
+  b = textbuf.new("ñññabc\nabcdef\nñ")
+  b:place(1, 8)
+  b:down()
+  at(b, 2, 5, "Down keeps the column")
+  b:up()
+  at(b, 1, 8, "and Up")
+  b:place(2, 3)
+  b:down()
+  at(b, 3, 3, "a short line's end is after its last character")
+
+  b = textbuf.new("ñ")
+  b:line_end()
+  b:tab()
+  is(b, "ñ \n", "Tab goes to the next stop by columns")
+
+  b = textbuf.new("")
+  for _, ch in ipairs({ "n", "i", "ñ", "o" }) do b:insert(ch, "type") end
+  b:undo()
+  is(b, "\n", "a word with one in it is one step to undo")
+end
+
 if failed > 0 then
   print(("FAIL: %d of %d checks on the text an editor edits"):format(failed,
         passed + failed))
@@ -436,4 +505,5 @@ print(("PASS: %d checks on the text an editor edits (typing and undo a word "
        .. "at a time, redo, Enter keeping the indent, Backspace and Delete "
        .. "gathered, selections by Shift and by words, Home, indent, outdent "
        .. "and comments as one step each, saved and changed, found and replaced, "
-       .. "Windows' line endings read and written back)"):format(passed))
+       .. "Windows' line endings read and written back, characters of several "
+       .. "bytes a column each and taken whole)"):format(passed))
