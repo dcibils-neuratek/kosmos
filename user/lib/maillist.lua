@@ -1281,6 +1281,7 @@ return out
 
     list.x, list.y, list.w = x0, y0 + LIST_HEAD, LIST_W - 1
     list.h = H - STAT - list.y - foot
+    list.keyed = false              -- every key here is the list's: no ring to say so
     ui.paint_view(list, s, list.x, list.y)
 
     if list.top ~= said_top then

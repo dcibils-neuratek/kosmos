@@ -143,8 +143,14 @@ def main():
         d.press("menu/more/Paste")
         d.heard(r"tracker: copy into /Drives/TRAVEL")
         d.heard(r"tracker: listed /Drives/TRAVEL")
-        shown = d.do("controls", T)
-        check("button/Stop" in shown and "words/copying" in shown and ".part" not in shown,
+        # A listing can fall between two files, with none being written.
+        looks = []
+        for _ in range(6):
+            looks.append(d.do("controls", T))
+            if "words/copying" in looks[-1] or "button/Stop" not in looks[-1]:
+                break
+        shown = looks[-1]
+        check("button/Stop" in shown and "words/copying" in shown and not any(".part" in l for l in looks),
               "the file being written is not shown by its name: " + shown)
         d.press("icon/TRAVEL/eject")
         d.heard(r"tracker: copy done")

@@ -1,3 +1,7 @@
+0.12.458  27 December 2026
+Mail: a small window keeps the message readable
+    The list gives way first, then the mailboxes fold away until there is room. The buttons over a message are the kit's.
+
 0.12.457  27 December 2026
 Mail: the messages are the kit's own list, with a scroll bar
     Load Older stays in view under the list. A script reads and chooses messages by their subjects.

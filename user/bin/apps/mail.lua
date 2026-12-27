@@ -208,6 +208,25 @@ if webkit then
 end
 
 SIDE_W, LIST_W = 230, 360
+
+-- The least width the list and the message are given. The list gives way to
+-- the message first; then a window made narrower puts the mailboxes away, and
+-- made wider brings them back.
+LIST_LEAST, LIST_MOST, PANE_LEAST = 260, 360, 380
+
+function fit_columns()
+  LIST_W = math.max(LIST_LEAST, math.min(LIST_MOST, W - (sidebar and SIDE_W or 0) - PANE_LEAST))
+end
+
+function fit_sidebar()
+  local fits = W >= SIDE_W + LIST_LEAST + PANE_LEAST
+
+  if sidebar and not fits then
+    sidebar, side_put_away = false, true
+  elseif side_put_away and fits then
+    sidebar, side_put_away = true, false
+  end
+end
 ROW_H = 76
 sidebar = true
 
@@ -736,6 +755,9 @@ end
 function draw_all()
   local s = win:surface()
 
+  fit_columns()
+  hide_pane_buttons()
+
   if #accounts == 0 then
     draw_no_account(s)
   else
@@ -815,7 +837,7 @@ function key(c)
   local function ctrl_shift(letter) return mods == cs and k == letter:byte() end
 
   if c == 2 or (k == 98 and mods & keys.CTRL ~= 0) then
-    sidebar = not sidebar
+    sidebar, side_put_away = not sidebar, false
   elseif c == 14 then
     write_new()
   elseif c == 18 then
@@ -1097,7 +1119,7 @@ end
 -- **What each header button does**, for a click and for a script's press.
 --
 function controls.side:on_click()
-  sidebar = not sidebar
+  sidebar, side_put_away = not sidebar, false
   print("mail: sidebar " .. (sidebar and "shown" or "hidden"))
 end
 
@@ -1250,46 +1272,11 @@ function press(x, y, mods)
       end
     end
 
-    if unsub_button and not unsub_button.disabled and pk.inside(unsub_button, x, y) then
-      pk.hold(unsub_button, unsubscribe)
+    local b = pane_button_at(x, y)
+
+    if b then
+      if not b.disabled then hold_view(b, x, y, x - b.x, y - b.y) end
       return
-    end
-
-    for _, b in ipairs(several_buttons or {}) do
-      if pk.inside(b, x, y) then
-        pk.hold(b, b.run)
-        return
-      end
-    end
-
-    if add_button and pk.inside(add_button, x, y) then
-      pk.hold(add_button, open_sheet)
-      return
-    end
-
-    if load_button and pk.inside(load_button, x, y) then
-      pk.hold(load_button, load_pictures)
-      return
-    end
-
-    if install_button and pk.inside(install_button, x, y) then
-      pk.hold(install_button, install_webkit)
-      return
-    end
-
-    if always_button and pk.inside(always_button, x, y) then
-      pk.hold(always_button, function()
-        senders.trust(message and message.address)
-        load_pictures()
-      end)
-      return
-    end
-
-    for _, chip in ipairs(attachment_chips) do
-      if pk.inside(chip, x, y) then
-        attachment_menu(chip)
-        return
-      end
     end
 
     -- On WebKit's page: the press is the page's - a link, a word, the
@@ -1443,6 +1430,7 @@ while win.running do
       dirty = true
     elseif ev.type == "resize" then
       W, H = ev.w, ev.h
+      fit_sidebar()
       band_for = nil
       if message then message.set, message.laid_w = nil, nil end
       dirty = true

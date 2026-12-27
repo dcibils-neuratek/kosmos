@@ -140,6 +140,10 @@ INSTRUCTION = re.compile(r'^\t(\d+)\t\[\d+\]\tSETFIELD\s+(\d+) .*; "([A-Za-z_][A
 LOCAL_ENV = re.compile(r'^\t(\d+)\t_ENV\t(\d+)\t(\d+)$')
 
 
+LOADED = re.compile(r'\s+\d+\s+\[-?\d+\]\s+LOADK\s+(\d+) \d+\s*; "(\w+)"')
+SETTABLE = re.compile(r"\s+(\d+)\s+\[-?\d+\]\s+SETTABLE\s+(\d+) (\d+) ")
+
+
 def set_in(luac, path):
     try:
         listing = subprocess.run([luac, "-l", "-l", "-p", path],
@@ -163,7 +167,23 @@ def set_in(luac, path):
                 if m:
                     envs.append((int(m.group(1)), int(m.group(2)), int(m.group(3))))
 
+        # A chunk's 256th constant and later do not fit in SETFIELD: the name
+        # is loaded into a register and SETTABLE uses that.
+        loaded = {}
+
         for line in block.split("\n"):
+            m = LOADED.match(line)
+            if m:
+                loaded[int(m.group(1))] = m.group(2)
+                continue
+
+            m = SETTABLE.match(line)
+            if m:
+                pc, register, key = (int(g) for g in m.groups())
+                if key in loaded and any(register == r and start <= pc <= end for r, start, end in envs):
+                    names.add(loaded[key])
+                continue
+
             m = INSTRUCTION.match(line)
             if not m:
                 continue

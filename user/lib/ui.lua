@@ -11993,13 +11993,13 @@ end
 -- that is more than words: Mail's, by its subject.
 --
 CONTROLS.list = function(v)
-  local function word_of(it) return v.row_name and v.row_name(it) or word_of(it) end
+  local function name_of(it) return v.row_name and v.row_name(it) or word_of(it) end
 
   return { { kind = "list", label = v.name,
              read = function()
                local out = {}
 
-               for _, it in ipairs(v:chosen_items()) do out[#out + 1] = word_of(it) end
+               for _, it in ipairs(v:chosen_items()) do out[#out + 1] = name_of(it) end
                return table.concat(out, "|")
              end,
              write = function(text)
@@ -12008,7 +12008,7 @@ CONTROLS.list = function(v)
                for word in tostring(text or ""):gsub("%s+$", ""):gmatch("[^|]+") do want[word] = true end
 
                for _, it in ipairs(v.items or {}) do
-                 if want[word_of(it)] then found[#found + 1] = it end
+                 if want[name_of(it)] then found[#found + 1] = it end
                end
 
                if #found == 0 and next(want) then error("no row called " .. tostring(text)) end

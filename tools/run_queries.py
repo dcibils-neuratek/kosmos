@@ -429,9 +429,10 @@ def main():
                           % (sorted(want_there), sorted(gone), sorted(root)))
         checks += 1
 
-        # `cd /home` answers with where it went: the line after the command.
-        after = flat.split("kosmos> cd /home", 1)
-        went = after[1].split("\n")[1].strip() if len(after) == 2 else None
+        # `cd /home` answers with where it went, on a line of its own.
+        # A line of the log can fall before the command or its answer.
+        lines = [line.strip() for line in flat.split("cd /home", 1)[-1].splitlines()[:6]]
+        went = "/Home" if "/Home" in lines else lines
 
         if went != "/Home":
             missed.append("cd /home did not answer in the mount's own spelling, "

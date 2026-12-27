@@ -1797,6 +1797,7 @@ def part5(image):
         key("ret")                               # its own name, in Downloads
         said["saved"] = guest.wait_for_line("mail: saved photos.bin to ", "the file saved", mark)
         said["downloads"] = session.run("ls /Home/Downloads").decode(errors="replace")
+        said["chip_menu"] = session.run("automate controls Mail").decode(errors="replace")
 
         # 2. The notes, first: its text file opened in the Text Editor.
         mark = len(guest.seen)
@@ -1889,6 +1890,8 @@ use("/Kosmos/Libraries/wmproto.lua").copy_kinds{ files = "/Home/Documents/pasted
         fails.append("the photos' file not saved whole into Downloads: %r" % said.get("saved"))
     if "photos.bin" not in said.get("downloads", ""):
         fails.append("Downloads did not hold the file: %r" % said.get("downloads"))
+    if "menu/photos.bin/Open" not in said.get("chip_menu", ""):
+        fails.append("the attachment's menu is not published: %r" % said.get("chip_menu", "")[:400])
     if not re.search(r"/Home/Documents/[^:]*\.pdf: [1-9]\d* pages, \d+ bytes", said.get("pdf", "")) \
             or ".pdf" not in said.get("documents", ""):
         fails.append("Save as PDF did not write the message into Documents: %r, pressed %r, holds %r"
@@ -3672,6 +3675,24 @@ def part10(image):
         w.click(*(int(n) for n in re.findall(r"mail: load older at (\d+),(\d+) \d+[\r\n]", guest.seen)[-1]))
         guest.wait_for_line("INBOX: 101 older kept", "Load Older's 101", mark)
 
+        # A narrow window puts the mailboxes away, and a wide one brings
+        # them back.
+        def corner(fw, fh, tw, th):
+            over(fw - 3, fh - 3)
+            guest.mouse_button(True)
+            for i in range(1, 5):
+                over(fw - 3 + (tw - fw) * i // 4, fh - 3 + (th - fh) * i // 4)
+            guest.mouse_button(False)
+
+        said["columns"] = []
+        for size in ((1220, 740, 760, 600), (760, 600, 1220, 740)):
+            mark = len(guest.seen)
+            corner(*size)
+            guest.wait_for_line("mail: places ", "the header laid out again", mark)
+            time.sleep(1)
+            guest._read_available()
+            said["columns"] += re.findall(r"mail: places [^\r\n]* list (\d+),", guest.seen[mark:])[-1:]
+
         # The newest, shown at the start, to Junk by the message menu's item.
         mark = len(guest.seen)
         said["junk_press"] = press("press", "menu/message/Junk")
@@ -3691,6 +3712,7 @@ def part10(image):
                 time.sleep(0.4)
         said["shift"] = chosen()
         said["named"] = press("read", "list/Messages")
+        said["pane_button"] = press("read", "button/Mark as Read")
         said["several_pane"] = re.findall(r"mail: several chosen, ([^\r\n]*)", guest.seen[mark:])
 
         # The three to Café by Choose by Name (Control-Shift-M): "caf"
@@ -3837,6 +3859,11 @@ def part10(image):
 
     if said.get("shift") != 3:
         fails.append("Shift-Down twice did not choose three: %r" % said.get("shift"))
+    if said.get("columns") != ["0", "230"]:
+        fails.append("a narrow window did not put the mailboxes away, or a wide one did not "
+                     "bring them back: %r" % said.get("columns"))
+    if " ok " not in said.get("pane_button", ""):
+        fails.append("the pane's Mark as Read is not a control a script finds: %r" % said.get("pane_button"))
     if " ok " not in said.get("named", "") or said["named"].count("|") != 2:
         fails.append("a script did not read the three chosen by their subjects: %r" % said.get("named"))
     if not said.get("bar") or int(said["bar"][-1][0]) < 90 or said["bar"][-1][1] != "100":

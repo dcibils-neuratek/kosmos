@@ -53717,3 +53717,38 @@ chosen rows are in `line_soft`.
 `run_mail.py` part 10 drags the scroll bar to the end of 100 messages, presses the
 Load Older button, and reads the three chosen by their subjects. The menu's Load
 Older Messages stays pressed in the other part that uses it.
+
+## 18.1358 Mail's pane on the kit's buttons, and a list that called itself (27 December 2026)
+
+**0.12.457 was committed with a fault.** `CONTROLS.list` was given a local `word_of`
+around the kit's own, and a local function's name is already its own inside it: a
+script reading any list without `row_name` overflowed the stack. `x86-controls`,
+`x86-irc-window` and `x86-transfer-window` failed on it in the whole gate. The commit
+was made by a command that did not look at the gate's result. It is right here.
+
+**The pane's buttons** - Add Account, Unsubscribe, Install WebKit, Load Pictures,
+Always for This Sender, the four for several chosen - are `ui.button`s in Mail's
+window, and so are the attachments' chips, each with its menu. A script presses all
+of them by their words.
+
+**A narrow window.** The columns were 230 and 360 whatever the width, and a message
+could be left a few words wide. The list gives way down to 260 to keep the message
+380; under that the mailboxes are put away, and come back when there is room. The
+four buttons for several chosen stand in two rows where one does not fit.
+
+`run_mail.py` part 10 makes the window 760 wide and 1220 again and reads where the
+list starts, and reads one of the pane's buttons as a script.
+
+**The names check** (`luaglobals.py`) said `hold_view` would not be there. A chunk's
+256th constant and later are set through a register, which it did not follow, and
+Mail had just passed 255. It follows them now, and a name misspelt there on purpose
+is still reported.
+
+`x86-queries` failed in the same gate and has a sturdier check: it cut the transcript
+at `kosmos> cd /home`, which a line of the log can split. Twelve runs, six at a time,
+passed, and a wrong answer still fails it.
+
+`x86-sticktracker` failed once in 0.12.458's gate and passed three times alone. Its one
+look at Tracker during a copy fell between two files, when none was being written. It
+looks up to six times now while the copy is under way, and no look may show a
+`.part` name.

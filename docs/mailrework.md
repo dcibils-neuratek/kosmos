@@ -447,7 +447,9 @@ Each leaves a test that is never deleted.
   The sidebar is built (0.12.453, `testing.md` 18.1353): the kit's own, in
   Mail's window, and so are the header (0.12.454, 18.1354) and Add
   Account's sheet (0.12.456, 18.1356)
-  and the message list (0.12.457, 18.1357). The pane is left.
+  and the message list (0.12.457, 18.1357) and the
+  pane's buttons (0.12.458, 18.1358). Left: a screenshot in each look and in
+  Liquid Glass, and the script that presses every control.
 - **R2. Never waiting, and accounts.** The window's worker
   (`window:ask`) for requests to `maild`, opening a mailbox and gathering
   addresses; an account's state as a dot; Change Password... that keeps the

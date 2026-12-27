@@ -696,11 +696,74 @@ return function(_ENV)
 
   attachment_chips = {}
   paper_at = nil
-  load_button = nil
-  always_button = nil
-  add_button = nil
   sender_spots = {}
   said_at = {}                 -- where the bar's buttons and the chips were last said to be
+
+  -- **The pane's buttons**: the kit's, in Mail's window, so a script presses
+  -- them by their words. Each drawing of the pane hides them all and puts
+  -- the ones it needs in place.
+  pane_buttons = {}
+
+  function pane_button(spec)
+    local b = win:add(ui.button(spec))
+
+    b.hidden = true
+    pane_buttons[#pane_buttons + 1] = b
+    return b
+  end
+
+  function hide_pane_buttons()
+    for _, b in ipairs(pane_buttons) do b.hidden = true end
+  end
+
+  function put_button(s, b, x, y)
+    b.x, b.y, b.hidden = x, y, false
+    ui.paint_view(b, s, x, y)
+  end
+
+  -- The button under a point, or nil.
+  function pane_button_at(x, y)
+    for _, b in ipairs(pane_buttons) do
+      if not b.hidden and pk.inside(b, x, y) then return b end
+    end
+  end
+
+  add_button = pane_button{ text = "Add Account\u{2026}", on_click = function() open_sheet() end }
+  unsub_button = pane_button{ text = "Unsubscribe", on_click = function() unsubscribe() end }
+  install_button = pane_button{ text = "Install WebKit", on_click = function() install_webkit() end }
+  load_button = pane_button{ text = "Load Pictures", on_click = function() load_pictures() end }
+  always_button = pane_button{ text = "Always for This Sender", on_click = function()
+    senders.trust(message and message.address)
+    load_pictures()
+  end }
+  several_buttons = {
+    pane_button{ text = "Archive", on_click = function() take_away("archive") end },
+    pane_button{ text = "Move To\u{2026}", on_click = function() open_chooser() end },
+    pane_button{ text = "Mark as Read", on_click = function() flag_chosen("seen") end },
+    pane_button{ text = "Move to Trash", on_click = function() take_away("delete") end },
+  }
+
+  -- An attachment's chip: its icon, its name, and its size dimmed. A press
+  -- opens its menu. Made as messages need them and used again.
+  chips = {}
+
+  function chip_for(i, a, most)
+    local chip = chips[i]
+
+    if not chip then
+      chip = pane_button{ text = "", icon = "attachment",
+                          on_click = function(self) attachment_menu(self) end,
+                          menu = function() return attachment_items(chips[i].a) end }
+      chips[i] = chip
+    end
+
+    chip.a, chip.name = a, a.name
+    chip.icon = tostring(a.type):match("^image/") and "pictures" or "attachment"
+    chip.hint = files.size(a.bytes * 3 // 4)
+    chip.text = ui.fitted(a.name, most - 60 - gfx.measure(chip.hint), "ui")
+    chip:fit()
+    return chip
+  end
 
   -- **No account yet** (D3, as the page draws the window behind Add
   -- Account): the whole body, "No mail account" in its middle and Add
@@ -711,15 +774,12 @@ return function(_ENV)
     local th = gfx.height("title")
 
     s:fill(0, top, W, H - top, theme.window)
-    add_button = { text = "Add Account\u{2026}" }
-    add_button.w = pk.button_width(add_button.text)
 
-    local block = th + 12 + 31
+    local block = th + 12 + add_button.h
     local y = top + (H - top - block) // 2
 
     s:text((W - gfx.measure(title, "title")) // 2, y, title, theme.text, nil, "title")
-    add_button.x, add_button.y = (W - add_button.w) // 2, y + th + 12
-    pk.button(s, add_button)
+    put_button(s, add_button, (W - add_button.w) // 2, y + th + 12)
   end
 
   function draw_message(s)
@@ -730,18 +790,6 @@ return function(_ENV)
     paper_at = nil
     s:fill(x, y, w, h, theme.window)
 
-    add_button = nil
-    several_buttons = {}
-
-    if #accounts == 0 then
-      s:text(x + 24, y + 24, "No mail account", theme.text, nil, "title")
-      add_button = { text = "Add Account\u{2026}", h = 24 }
-      add_button.w = pk.button_width(add_button.text)
-      add_button.x, add_button.y = x + 24, y + 24 + gfx.height("title") + 12
-      pk.button(s, add_button)
-      return
-    end
-
     -- Several chosen (R3), as the drawing has it: a stack of pages, how
     -- many, and what can be done to all of them, in the middle of the pane.
 
@@ -749,22 +797,13 @@ return function(_ENV)
       local pw, ph = 120, 92
       local px = x + (w - pw) // 2
       local title = ("%d messages chosen"):format(picked:count())
-      local acts = {
-        { text = "Archive", run = function() take_away("archive") end },
-        { text = "Move To\u{2026}", run = function() open_chooser() end },
-        { text = "Mark as Read", run = function() flag_chosen("seen") end },
-        { text = "Move to Trash", run = function() take_away("delete") end },
-      }
-      local bw = 0
+      local bw = -8
 
-      for _, b in ipairs(acts) do
-        b.w, b.h = pk.button_width(b.text), 28
-        bw = bw + b.w + 8
-      end
+      for _, b in ipairs(several_buttons) do bw = bw + b.w + 8 end
 
-      bw = bw - 8
-
-      local total = ph + 8 + 16 + gfx.height("title") + 14 + 28
+      -- Two rows of two where one row does not fit.
+      local a_row = bw > w - 16 and 2 or 4
+      local total = ph + 8 + 16 + gfx.height("title") + 14 + (a_row == 2 and 70 or 31)
       local py = y + math.max(24, (h - total) // 2)
 
       for i = 3, 1, -1 do
@@ -778,13 +817,21 @@ return function(_ENV)
 
       s:text(x + (w - gfx.measure(title, "title")) // 2, ty, title, theme.text, nil, "title")
 
-      local bx, by = x + (w - bw) // 2, ty + gfx.height("title") + 14
+      local by = ty + gfx.height("title") + 14
 
-      for _, b in ipairs(acts) do
-        b.x, b.y = bx, by
-        pk.button(s, b)
-        several_buttons[#several_buttons + 1] = b
-        bx = bx + b.w + 8
+      for first = 1, 4, a_row do
+        local rw = -8
+
+        for i = first, first + a_row - 1 do rw = rw + several_buttons[i].w + 8 end
+
+        local bx = x + (w - rw) // 2
+
+        for i = first, first + a_row - 1 do
+          put_button(s, several_buttons[i], bx, by)
+          bx = bx + several_buttons[i].w + 8
+        end
+
+        by = by + 39
       end
 
       local where = {}
@@ -818,7 +865,6 @@ return function(_ENV)
     local now = (clock.now() or {}).epoch
     local when = message.date and clock.relative(message.date, now or message.date) or ""
 
-    unsub_button = nil
     s:fill(x, y, w, HEAD_H, theme.raised)
     s:fill(x, y + HEAD_H - 1, w, 1, theme.line_soft)
 
@@ -885,11 +931,10 @@ return function(_ENV)
       local right = x + w - 20
 
       if message.unsub then
-        unsub_button = { text = message.unsubscribed and "Unsubscribed" or "Unsubscribe", h = 28,
-                         disabled = message.unsubscribed or message.unsubscribing }
-        unsub_button.w = pk.button_width(unsub_button.text)
-        unsub_button.x, unsub_button.y = right - unsub_button.w, cy - 14
-        pk.button(s, unsub_button)
+        unsub_button.text = message.unsubscribed and "Unsubscribed" or "Unsubscribe"
+        unsub_button.disabled = message.unsubscribed or message.unsubscribing
+        unsub_button:fit()
+        put_button(s, unsub_button, right - unsub_button.w, cy - unsub_button.h // 2)
         right = unsub_button.x - 12
 
         local at = ("%d,%d"):format(unsub_button.x + unsub_button.w // 2, cy)
@@ -912,7 +957,6 @@ return function(_ENV)
 
     local ay = y + HEAD_H
 
-    load_button, always_button = nil, nil
     ay = draw_conversation(s, x, ay, w)
 
     -- Given to WebKit first: what it says about the pictures it held is
@@ -928,8 +972,6 @@ return function(_ENV)
     -- **The pictures bar**, across the pane on a warm ground as drawn:
     -- what is held, then Load Pictures and Always for This Sender - or,
     -- with no WebKit here, what is missing and WebKit offered.
-    install_button = nil
-
     if message.as_html or message.bar then
       local words = message.bar or (webkit_asked and "Installing WebKit\u{2026} Open Mail again once it is in."
                                     or NO_WEBKIT)
@@ -938,38 +980,30 @@ return function(_ENV)
       s:fill(x, ay, w, BAR_H, warm)
       s:fill(x, ay + BAR_H - 1, w, 1, theme.mix(theme.raised, 0xffe5a50a, 260))
 
-      local room = w - 40
+      local bx = x + w - 20
+
+      local function from_the_right(b)
+        bx = bx - b.w
+        put_button(s, b, bx, ay + (BAR_H - 1 - b.h) // 2)
+        bx = bx - 8
+      end
 
       if message.as_html and not message.bar and not webkit_asked then
-        install_button = { text = "Install WebKit", h = 28 }
-        install_button.w = pk.button_width(install_button.text)
-        install_button.x, install_button.y = x + w - 20 - install_button.w, ay + (BAR_H - 28) // 2
-        room = room - install_button.w - 12
+        from_the_right(install_button)
+      elseif message.bar and not message.loading then
+        if message.address and message.address ~= "" then from_the_right(always_button) end
+        from_the_right(load_button)
       end
 
-      if message.bar and not message.loading then
-        local bx = x + w - 20
+      local room = bx - x - 24
 
-        if message.address and message.address ~= "" then
-          always_button = { text = "Always for This Sender", h = 28 }
-          always_button.w = pk.button_width(always_button.text)
-          always_button.x, always_button.y = bx - always_button.w, ay + (BAR_H - 28) // 2
-          bx = always_button.x - 8
-          room = room - always_button.w - 8
-        end
-
-        load_button = { text = "Load Pictures", h = 28 }
-        load_button.w = pk.button_width(load_button.text)
-        load_button.x, load_button.y = bx - load_button.w, ay + (BAR_H - 28) // 2
-        room = room - load_button.w - 12
+      -- A line in a narrow pane is the buttons alone.
+      if room > 60 then
+        s:text(x + 20, ay + (BAR_H - gfx.height()) // 2, ui.fitted(words, room, "ui"),
+               theme.text, nil, "ui")
       end
 
-      s:text(x + 20, ay + (BAR_H - gfx.height()) // 2, ui.fitted(words, room, "ui"),
-             theme.text, nil, "ui")
-
-      if install_button then
-        pk.button(s, install_button)
-
+      if not install_button.hidden then
         local where = ("%d,%d"):format(install_button.x + install_button.w // 2,
                                        install_button.y + install_button.h // 2)
 
@@ -979,14 +1013,11 @@ return function(_ENV)
         end
       end
 
-      if load_button then
-        pk.button(s, load_button)
-        if always_button then pk.button(s, always_button) end
-
+      if not load_button.hidden then
         local where = ("%d,%d"):format(load_button.x + load_button.w // 2,
                                        load_button.y + load_button.h // 2)
 
-        if always_button then
+        if not always_button.hidden then
           where = where .. ("; always at %d,%d"):format(always_button.x + always_button.w // 2,
                                                          always_button.y + always_button.h // 2)
         end
@@ -1027,24 +1058,14 @@ return function(_ENV)
     if #message.attachments > 0 then
       local cxp, ay2 = x + 20, ky + kh + 10
 
-      for _, a in ipairs(message.attachments) do
-        local size = files.size(a.bytes * 3 // 4)
-        local cw = math.min(gfx.measure(a.name) + gfx.measure(size) + 10 + 40, w - 40)
+      for i, a in ipairs(message.attachments) do
+        local chip = chip_for(i, a, w - 40)
 
-        if cxp + cw > x + w - 20 then break end
+        if cxp + chip.w > x + w - 20 then break end
 
-        s:fill_round(cxp, ay2, cw, 30, theme.raised, 7)
-        s:frame_round(cxp, ay2, cw, 30, theme.line_soft, 7)
-        pk.icon(s, tostring(a.type):match("^image/") and "pictures" or "attachment", cxp + 10, ay2 + 7,
-                theme.text_dim)
-
-        local name = ui.fitted(a.name, cw - 48 - gfx.measure(size), "ui")
-
-        s:text(cxp + 32, ay2 + (30 - gfx.height()) // 2, name, theme.text, nil, "ui")
-        s:text(cxp + 32 + gfx.measure(name) + 8, ay2 + (30 - gfx.height()) // 2, size,
-               theme.text_dim, nil, "ui")
-        attachment_chips[#attachment_chips + 1] = { x = cxp, y = ay2, w = cw, h = 30, a = a }
-        cxp = cxp + cw + 8
+        put_button(s, chip, cxp, ay2)
+        attachment_chips[i] = chip
+        cxp = cxp + chip.w + 8
       end
     end
 
@@ -1336,11 +1357,14 @@ return { ok = code >= 200 and code < 300, why = "the server answered " .. code }
     fs.send("/Running/wm", { type = "launch", program = how.program, args = how.args, wait = false })
   end
 
+  function attachment_items(a)
+    return { { text = "Open", on_choose = function() open_attachment(a) end },
+             { text = "Save\u{2026}", on_choose = function() save_attachment(a) end } }
+  end
+
   function attachment_menu(chip)
-    local m = win:open_menu(win.origin_x + chip.x, win.origin_y + chip.y + chip.h, {
-      { text = "Open", on_choose = function() open_attachment(chip.a) end },
-      { text = "Save\u{2026}", on_choose = function() save_attachment(chip.a) end },
-    })
+    local m = win:open_menu(win.origin_x + chip.x, win.origin_y + chip.y + chip.h,
+                            attachment_items(chip.a))
 
     -- Where it opened, for whoever drives Mail from outside.
     if m then
