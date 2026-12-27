@@ -441,7 +441,7 @@ suite("x86-vpnwin", "core", [NET, KEYRING, WM, SHELL, "server:wgd", "kit:wiregua
                              "files:tools/run_vpn.py", "files:tools/wgpeer/*", "files:tools/run_udp.py"],
       "run_vpnwin.py: Network's VPN page - a provider's file added, switched on, the Deskbar's key")
 suite("x86-mdns", "core", [NET, "server:mdnsd", "program:mdns", "lib:mdns.lua", "program:sharing",
-                           "app:connect", "lib:netshares.lua", "files:user/servers/dnsmsg*"],
+                           "app:connect", "app:chat", "lib:netshares.lua", "files:user/servers/dnsmsg*"],
       "run_mdns.py: mdns browse/resolve against a peer, and sharing announced as Studio2 (mdnsd)")
 suite("arm-share x86-share", "core", [SMB, "files:tools/smbrelay.py"],
       "run_share.py --part 1: smbfs signs into Samba - dialects, signing, sealing, the relay's bites")
@@ -773,6 +773,9 @@ suite("x86-irc-login", "app", ["program:chatd", "kit:irc", WM, "files:tools/run_
       "run_chat.py --login: the Kosmos network written on a fresh /Home and joined at boot without the window, after the network is up; off by one switch")
 suite("x86-ircd", "core", ["program:ircd", "kit:irc", TLS, NET, "files:tools/run_ircd.py"],
       "run_ircd.py: Kosmos's chat server to clients on this Mac - its certificate, rooms, modes, what was missed, a flood, passwords, SASL, Disconnect")
+suite("x86-ircd-window", "app", ["app:servers", "app:chat", "program:ircd", "program:chatd", "lib:invitation.lua",
+                                "lib:mdns.lua", TLS, NET, "files:tools/run_ircd.py"],
+      "run_ircd.py --window: the Servers window's Chat page, an invitation pasted into Chat, a changed certificate")
 suite("x86-ircd-chat", "app", ["program:ircd", "program:chatd", "kit:irc", TLS, NET, "files:tools/run_ircd.py"],
       "run_ircd.py --chat: chatd on the same machine with it - the certificate remembered, a changed and an unknown one refused")
 suite("x86-ask", "core", [WM, "kit:thread", "lib:files.lua"],

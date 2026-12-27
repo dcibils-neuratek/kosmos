@@ -14,7 +14,8 @@
 --
 --   network    the network's name, this machine's unless set
 --   join       "network"   anyone the firewall lets reach it
---              "password"  anyone with the password
+--              "password"  anyone with the password. This is the default, so
+--                          a server with no password yet lets nobody in
 --              "people"    only the people listed
 --   password   { salt =, hash = }
 --   people     { { name =, salt =, hash =, operator = true }, ... }
@@ -84,7 +85,7 @@ local function settings()
   local s = type(all) == "table" and type(all.chat) == "table" and all.chat or {}
 
   return { network = tostring(s.network or machinename.get()):gsub("[^%w%-%.]", "-"),
-           join = s.join or "network", password = s.password,
+           join = s.join or "password", password = s.password,
            people = type(s.people) == "table" and s.people or {},
            channels = type(s.channels) == "table" and s.channels or {} }
 end
@@ -272,6 +273,22 @@ end
 
 fixed_rooms()
 
+-- This server's name on the network, for Chat's *On this network*.
+local announced = nil
+
+local function announce()
+  if announced == conf.network then return end
+
+  local mdns = use("/Kosmos/Libraries/mdns.lua")
+
+  if announced then mdns.unpublish("_irc._tcp", announced) end
+
+  local ok, why = mdns.publish("_irc._tcp", conf.network:sub(1, 63), port)
+
+  if not ok then net:note("not announced on the network: " .. tostring(why)) end
+  announced = conf.network
+end
+
 -- Somebody out of a room. An empty room keeps its lines for whoever comes
 -- back, unless it was closed to strangers: then it ends with its last member.
 local function out_of(p, r)
@@ -311,7 +328,7 @@ local function keep(r, source, command, text)
 end
 
 local function publish()
-  local list, open = {}, 0
+  local list, open, inside = {}, 0, {}
 
   for _, p in ipairs(people) do
     if p.registered then
@@ -322,9 +339,10 @@ local function publish()
 
   for _, r in pairs(rooms) do
     if r.count > 0 or r.fixed then open = open + 1 end
+    if r.fixed then inside[r.name] = r.count end
   end
 
-  net:publish{ people = list, rooms = open, fingerprint = fingerprint, network = conf.network }
+  net:publish{ people = list, rooms = open, inside = inside, port = port, fingerprint = fingerprint, network = conf.network }
 end
 
 --------------------------------------------------------------------------
@@ -1018,6 +1036,7 @@ local function arrived(conn, from)
 
   conf = settings()
   fixed_rooms()
+  announce()
 
   local now = sys.ticks()
 
@@ -1106,11 +1125,12 @@ local function close(i)
   publish()
 end
 
-local function disconnect(from)
+-- Ends the connections from an address: one person's, when one is named.
+local function disconnect(from, req)
   local n = 0
 
   for _, p in ipairs(people) do
-    if p.address == from then
+    if p.address == from and (not req.nick or p.nick == req.nick) then
       leaves(p, "Disconnected by this server's owner")
       n = n + 1
     end
@@ -1119,6 +1139,7 @@ local function disconnect(from)
   return n
 end
 
+announce()
 publish()
 
 local busy = false
@@ -1166,7 +1187,8 @@ while true do
     if people[i].leaving then close(i) end
   end
 
-  net:disconnects(disconnect)
+  if net:disconnects(disconnect) then break end
 end
 
+use("/Kosmos/Libraries/mdns.lua").unpublish("_irc._tcp", announced)
 for i = #people, 1, -1 do close(i) end

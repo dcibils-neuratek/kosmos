@@ -5,12 +5,13 @@
 -- kosmos: icon servers
 -- kosmos: name Servers
 -- kosmos: section System
--- kosmos: about Web, Telnet, VNC and file sharing, served from this machine
+-- kosmos: about Web, SSH, screen, files and chat, served from this machine
 -- kosmos: needs processes sharing firewall
 -- kosmos: place web | Web server | http site
 -- kosmos: place ssh | SSH | remote terminal
 -- kosmos: place telnet | Telnet | remote terminal
 -- kosmos: place vnc | Screen sharing | vnc remote
+-- kosmos: place chat | Chat server | irc people rooms
 -- kosmos: place sharing | File sharing | smb folders network
 -- Every network server this machine can run, in one window.
 --
@@ -119,6 +120,12 @@ local SERVERS = {
     defaults = { port = 445, at_start = false, account = "",
                  shares = {} },
     reach = function(a) return ("smb://%s"):format(a) end },
+  { id = "chat", name = "Chat", icon = "comment", program = "ircd",
+    what = "IRC", protocol = "IRC over TLS 1.2, encrypted",
+    status = "/Temporary/ircd/status", log = "/Temporary/ircd/log",
+    defaults = { port = 6697, at_start = false, join = "password", people = {}, channels = {} },
+    args = function(c) return tostring(c.port) end,
+    reach = function(a, c) return ("%s:%d"):format(a, c.port) end },
 }
 
 local BY_ID = {}
@@ -231,6 +238,16 @@ local function start(s)
 
   if running(s) then return end
 
+  if s.id == "chat" then
+    local missing = c.join == "password" and not c.password and "set a password first"
+                    or c.join == "people" and #c.people == 0 and "add a person first"
+
+    if missing then
+      said = missing
+      return
+    end
+  end
+
   if s.id == "web" then
     local attrs = fs.getattr(c.folder)
 
@@ -248,6 +265,8 @@ local function start(s)
   said = ok and "" or ("could not start " .. s.name .. ": " .. tostring(why))
 end
 
+local switches = {}                 -- a server's switch, by its id
+
 local function stop(s)
   if s.door then
     local ok, why = fs.sharing_stop()
@@ -257,13 +276,15 @@ local function stop(s)
     return
   end
 
-  local id = running(s)
+  if not running(s) then return end
 
-  if not id then return end
-
-  local ok, why = fs.send("/Running/wm", { type = "end_process", pid = id })
-
-  said = ok and "" or ("could not stop " .. s.name .. ": " .. tostring(why))
+  -- It closes its connections and ends, which the page then shows.
+  win:ask_with("/Kosmos/Libraries/netprogram.lua", "stop", s.program, function(ok, why)
+    said = ok and "" or ("could not stop " .. s.name .. ": " .. tostring(why))
+    if not ok and switches[s.id] then switches[s.id].on = running(s) ~= nil end
+    print(ok and "servers: stopped " .. s.name or "servers: " .. said)
+    win.dirty = true
+  end)
 end
 
 --------------------------------------------------------------------------
@@ -359,8 +380,6 @@ win:add(header)
 --------------------------------------------------------------------------
 
 -- The switch for a server, which starts and ends it.
-local switches = {}
-
 local function run_switch(s)
   local sw = ui.switch{ on = running(s) ~= nil,
                         on_change = function(_, on)
@@ -427,6 +446,13 @@ local function state_of(s)
     local n = #(status.sessions or {})
 
     return ("running · %d session%s"):format(n, n == 1 and "" or "s"), status
+  end
+
+  if s.id == "chat" then
+    local n, rooms = #(status.people or {}), status.rooms or 0
+
+    return ("running · %d %s in %d room%s"):format(n, n == 1 and "person" or "people", rooms,
+                                                   rooms == 1 and "" or "s"), status
   end
 
   if s.id == "vnc" then
@@ -1166,9 +1192,249 @@ local function page_sharing(s)
   }
 end
 
+--
+-- **Chat** (`docs/irc.md` S3, `docs/chatserver.html`): `ircd`, who may join
+-- it, the rooms that always exist and the invitation. A password is hashed
+-- on the window's worker, and only the hash is kept.
+--
+local HASH = [[local crypto = use("/Kosmos/Kits/crypto")
+local salt = crypto.random(16)
+local hash, why = crypto.stretch((...).password, salt)
+if not hash then return nil, why end
+return { hash = hash, salt = (salt:gsub(".", function(c) return ("%02x"):format(c:byte()) end)) }]]
+
+local invitation = use("/Kosmos/Libraries/invitation.lua")
+
+local function hashed(password, done)
+  win:ask(HASH, { password = password }, function(kept, why)
+    said = kept and "" or ("not kept: " .. tostring(why))
+    if kept then done(kept) end
+    keep()
+    rebuild()
+  end, "a password")
+end
+
+-- A sheet of rows with Cancel and `verb`, whose `done` says why not or nil.
+local function rows_sheet(title, sub, verb, remove, build, done)
+  local s = ui.sheet{ title = title, sub = sub, w = 420, h = 260,
+                      on_close = function() sheet = nil end }
+
+  sheet = s
+
+  local f = build(s)
+  local buttons = { { verb, function()
+    local why = done(f)
+
+    if why then return s:trouble(why) end
+
+    s:close()
+    keep()
+    rebuild()
+  end, true }, { "Cancel", function() s:close() end } }
+
+  if remove then
+    buttons[#buttons + 1] = { "Remove", function()
+      remove()
+      s:close()
+      keep()
+      rebuild()
+    end }
+  end
+
+  s:foot(buttons)
+  win:add(s)
+  win:focus_on(f.first)
+end
+
+local function trimmed(text) return tostring(text or ""):match("^%s*(.-)%s*$") end
+
+local function join_password_sheet(c)
+  rows_sheet("Password for Chat", "Everybody who joins types this one.", "Set", nil, function(s)
+    local f = {}
+    f.first = s:row("Password", ui.field{ w = 200, name = "Password", secret = true })
+    return f
+  end, function(f)
+    if #f.first.text < 8 then return "use at least 8 characters" end
+
+    hashed(f.first.text, function(kept) c.password = kept end)
+  end)
+end
+
+local function person_sheet(c, at)
+  local who = c.people[at] or {}
+
+  rows_sheet(at and who.name or "Add Person", "They sign in with this name and password.",
+             at and "Save" or "Add", at and function() table.remove(c.people, at) end, function(s)
+    local f = {}
+    f.first = s:row("Name", ui.field{ w = 200, name = "Name", text = who.name or "" })
+    f.password = s:row("Password", ui.field{ w = 200, name = "Password", secret = true,
+                                             hint = at and "Kept" or "" })
+    f.operator = s:row("Runs the server", ui.switch{ name = "Runs the server", on = who.operator == true },
+                       "May put people out of any room")
+    return f
+  end, function(f)
+    local name, password = trimmed(f.first.text), f.password.text
+
+    if #name > 30 or not name:match("^[%a%[%]\\`_^{|}][%w%[%]\\`_^{|}%-]*$") then
+      return "a name is letters and numbers, starting with a letter"
+    end
+
+    for i, other in ipairs(c.people) do
+      if i ~= at and other.name:lower() == name:lower() then return name .. " is listed already" end
+    end
+
+    if password == "" and not at then return "give them a password" end
+    if password ~= "" and #password < 8 then return "use at least 8 characters" end
+
+    local function put(kept)
+      who.name, who.operator = name, f.operator.on or nil
+      if kept then who.salt, who.hash = kept.salt, kept.hash end
+      if not at then c.people[#c.people + 1] = who end
+    end
+
+    if password ~= "" then hashed(password, put) else put() end
+  end)
+end
+
+local function room_sheet(c, at)
+  local room = c.channels[at] or {}
+
+  rows_sheet(at and room.name or "Add Room", "It is here whenever the server runs.",
+             at and "Save" or "Add", at and function() table.remove(c.channels, at) end, function(s)
+    local f = {}
+    f.first = s:row("Name", ui.field{ w = 200, name = "Room", hint = "#office", text = room.name or "" })
+    f.topic = s:row("Topic", ui.field{ w = 200, name = "Topic", text = room.topic or "" })
+    f.run_by = s:row("Run by", ui.field{ w = 200, name = "Run by",
+                                         text = table.concat(room.operators or {}, ", ") },
+                     "Names from People listed")
+    return f
+  end, function(f)
+    local name = "#" .. trimmed(f.first.text):gsub("^#", "")
+
+    if #name < 2 or #name > 50 or name:find("[%s,%c]") then return "a room's name is one word" end
+
+    for i, other in ipairs(c.channels) do
+      if i ~= at and other.name:lower() == name:lower() then return name .. " is listed already" end
+    end
+
+    room.name, room.topic, room.operators = name, trimmed(f.topic.text), {}
+    for who in f.run_by.text:gmatch("[^%s,]+") do room.operators[#room.operators + 1] = who end
+    if not at then c.channels[#c.channels + 1] = room end
+  end)
+end
+
+local function edit(what, open)
+  return ui.button{ text = "Edit…", name = "Edit " .. what, on_click = open }
+end
+
+local JOINS = { "network", "password", "people" }
+
+local function page_chat(s)
+  local c = config(s)
+  local state, status = state_of(s)
+  local a = address()
+  local name = c.network or machinename.get()
+  local printed = running(s) and status.fingerprint
+  local on = 2
+
+  for i, id in ipairs(JOINS) do if c.join == id then on = i end end
+
+  local function copy(text, words)
+    said = wmproto.copy(text) and words or "not copied"
+    rebuild()
+  end
+
+  local join = { { label = "Join with", control = ui.segments{ name = "Join with",
+    items = { "Anyone", "Password", "People listed" }, on = on,
+    on_change = function(_, i)
+      c.join = JOINS[i]
+      keep()
+      rebuild()
+    end } } }
+
+  if c.join == "password" then
+    join[2] = { label = "Password", note = c.password and "Set. Tell it to people yourself" or "Not set",
+                control = ui.button{ text = "Change…", name = "Password",
+                                     on_click = function() join_password_sheet(c) end } }
+  elseif c.join == "people" then
+    for i, who in ipairs(c.people) do
+      join[#join + 1] = { label = who.name, note = who.operator and "Runs the server" or nil,
+                          control = edit(who.name, function() person_sheet(c, i) end) }
+    end
+
+    join[#join + 1] = { label = "", note = "Each signs in with their own name and password",
+                        control = ui.button{ text = "Add Person…",
+                                             on_click = function() person_sheet(c) end } }
+  end
+
+  local here, now = {}, (fs.read("/Devices/clock") or {}).epoch
+
+  for _, who in ipairs(running(s) and status.people or {}) do
+    here[#here + 1] = {
+      label = who.nick,
+      note = ((who.from == "127.0.0.1" or who.from == a) and "This computer" or who.from)
+             .. ((who.since and now) and " · since " .. clock.relative(who.since, now) or ""),
+      control = ui.button{ text = "Disconnect", name = "Disconnect " .. who.nick, on_click = function()
+        fs.send("/Running/ircd", { type = "disconnect", from = who.from, nick = who.nick })
+      end } }
+  end
+
+  if #here == 0 then here[1] = { label = "Nobody" } end
+
+  local rooms, listed = {}, {}
+
+  for i, room in ipairs(c.channels) do
+    local n = printed and (status.inside or {})[room.name]
+    local count = n and (n == 0 and "nobody now" or n == 1 and "1 person" or n .. " people")
+    local topic = room.topic ~= "" and room.topic or nil
+
+    listed[i] = room.name
+    rooms[i] = { label = room.name, note = topic and count and topic .. " · " .. count or topic or count,
+                 control = edit(room.name, function() room_sheet(c, i) end) }
+  end
+
+  rooms[#rooms + 1] = { label = "Anyone may make a room", note = "Rooms listed here always exist",
+                        control = ui.button{ text = "Add Room…", on_click = function() room_sheet(c) end } }
+
+  return {
+    { name = "", rows = {
+        { label = "Running", note = state .. (a and " · " .. s.reach(a, c) or ""), control = run_switch(s) },
+        { label = "Invite someone", note = printed and "One line they paste into Chat"
+                                           or "Turn the server on first",
+          control = ui.button{ text = "Copy Invitation", go = true,
+                               disabled = not (printed and a) or nil,
+                               on_click = function()
+                                 local line = invitation.make{ host = a, port = c.port, name = name,
+                                                               certificate = printed, rooms = listed,
+                                                               people = c.join == "people" }
+
+                                 copy(line, "invitation copied")
+                                 print("servers: invitation " .. line)
+                               end } } } },
+    { name = "Who may join", rows = join },
+    { name = "Here now", rows = here },
+    { name = "Rooms", rows = rooms },
+    { name = "Set up", rows = {
+        protocol_row(s),
+        { label = "Name", note = "What people see in Chat",
+          control = ui.field{ w = 160, name = "Name", text = name, on_change = function(_, text)
+            text = trimmed(text):sub(1, 40):gsub("[/%c]", "")
+            c.network = text ~= "" and text or nil
+            keep()
+          end } },
+        { label = "Port", control = field(s, "port", 80, true) },
+        { label = "Start with the machine", control = start_switch(s) },
+        { label = "Certificate",
+          note = printed and (printed:gsub("....", "%0 ")) or "Shown while it runs",
+          control = printed and ui.button{ text = "Copy", name = "Copy Certificate", on_click = function()
+            copy(printed, "certificate copied")
+          end } or nil } } },
+  }
+end
+
 local PAGES = { all = page_all, web = page_web, telnet = page_telnet, ssh = page_ssh,
                 vnc = page_vnc,
-                sharing = page_sharing }
+                sharing = page_sharing, chat = page_chat }
 
 local shown_cards, shown_log = nil, nil
 
@@ -1317,6 +1583,20 @@ function win:on_frame()
     end
 
     visitors = visitors .. "|" .. table.concat(seen, ",")
+  end
+
+  if showing == "chat" and running(BY_ID.chat) then
+    local _, status = state_of(BY_ID.chat)
+
+    for _, who in ipairs(status.people or {}) do
+      visitors = visitors .. "|" .. tostring(who.nick) .. tostring(who.since)
+    end
+
+    for _, room in ipairs(config(BY_ID.chat).channels) do
+      visitors = visitors .. "|" .. tostring((status.inside or {})[room.name])
+    end
+
+    visitors = visitors .. "|" .. tostring(status.fingerprint)
   end
 
   local state = states() .. said .. visitors .. "|" .. tostring(reach[showing])

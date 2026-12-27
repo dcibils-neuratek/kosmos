@@ -608,7 +608,7 @@ while true do
     if c.why or c.conn:closed() then close(at) end
   end
 
-  net:disconnects(disconnect)
+  if net:disconnects(disconnect) then break end
 
   local id, code = sys.wait(true)
 

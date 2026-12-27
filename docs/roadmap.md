@@ -15321,7 +15321,7 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   **S1 to S3 moved into Release 1 the same day** (Diego: "In fact we can add
   a chat server to kosmos so the chat app works with our own server", "Just
   like we have web server in kosmos"). **S1 and S2 built in 0.12.486**
-  (`testing.md` 18.1387); S3, the Servers page, next, drawn first.
+  (`testing.md` 18.1387), **and S3, the Servers page, in 0.12.487** (18.1388).
   **For a company's own use** (Diego, 27 December 2026: "we can setup a private
   enterprise communication platform between kosmos computers without relying on
   3rd party services"). S1 to S3 give the rooms, private messages and the list
@@ -15336,6 +15336,14 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   Kit) and read. Missing: a microphone (`mediagraph.md`, inputs not built), a
   speech codec chosen, echo cancelled, sound and picture sent as they happen
   with lost packets allowed for, and the size lowered on a slow network.
+  **Private, and on nobody else's service** (Diego, the same day: "All
+  private nothing that depends on 3rd party services"). So: sound and picture
+  encrypted from one person's computer to the other's; sent straight between
+  them where the network lets it; and otherwise passed on by the person's own
+  Kosmos chat server, which cannot open them. That server also answers the
+  question a call across the internet begins with, what address each side has,
+  which other programs ask a public server. Our own code or a vendored library,
+  and never an account or a key from a company.
 - DONE 0.12.207: **`make shot` arranges no windows** (found 2 December
   2026): nothing hung. Probed over Telnet at the "hang", every window was
   open and `tile` had finished; its "tile: 22" was in the log and never on

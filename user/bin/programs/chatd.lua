@@ -557,7 +557,10 @@ local function known_server(n, s)
     note(n, "remembered the server's certificate, SHA256:" .. print_now)
   end
 
-  return print_now ~= nil and print_now == n.config.fingerprint
+  local good = print_now ~= nil and print_now == n.config.fingerprint
+
+  n.changed = not good and print_now or nil
+  return good
 end
 
 local function open_session(n)
@@ -614,8 +617,7 @@ function S:step(only_send)
     local good = self.vet(self)
 
     if good == false then
-      self:fail("this is not the server Chat remembers: its certificate changed. If you know why, "
-                .. "remove this network and add it again")
+      self:fail("this is not the server Chat remembers: its certificate changed")
     elseif good == nil then
       local over, why = self.stream:done()
 
@@ -1493,7 +1495,7 @@ local function dispatch(n, m)
   elseif m.command:match("^%d%d%d$") and not QUIET_NUMERICS[m.command] then
     local text = table.concat(m.params, " ", 2)
 
-    event(n, server_conv(n), m.command:sub(1, 1) == "4" and "error" or "info", nil, text)
+    event(n, server_conv(n), m.command:sub(1, 1) == "4" and m.command ~= "422" and "error" or "info", nil, text)
   end
 end
 
@@ -1585,7 +1587,11 @@ local function run_network(n)
 
     note(n, "connection lost: " .. tostring(why))
     set_state(n, "reconnecting", tostring(why))
-    event(n, server_conv(n), "error", nil, "Disconnected: " .. tostring(why))
+
+    -- Its own reconnecting, to sign in, is not trouble to tell a person of.
+    if why ~= "signing in again" then
+      event(n, server_conv(n), "error", nil, "Disconnected: " .. tostring(why))
+    end
 
     -- A server that bans this client is not asked again until a person
     -- presses Connect.
@@ -1595,6 +1601,15 @@ local function run_network(n)
       event(n, server_conv(n), "error", nil, "Banned by the server: " .. n.banned)
       repeat pause(n, 3600) until n.stopped or n.asked_again
       n.banned, n.asked_again = nil, nil
+      if n.stopped then break end
+      n.retry_s = 0
+    end
+
+    -- Nor is one whose certificate changed, until a person says to trust it.
+    if n.changed then
+      set_state(n, "changed", tostring(why))
+      repeat pause(n, 3600) until n.stopped or n.asked_again
+      n.changed, n.asked_again = nil, nil
       if n.stopped then break end
       n.retry_s = 0
     end
@@ -1836,6 +1851,7 @@ local function status()
                     account = n.config.account,
                     plain = (n.config.tls == false) or nil,
                     at_login = n.config.at_login or nil,
+                    fingerprint = n.changed and n.config.fingerprint, changed = n.changed,
                     list = n.list and { state = n.list.state, count = n.list.count,
                                         at = n.list.at, why = n.list.why,
                                         filter = n.list.filter, min = n.list.min } or nil }
@@ -2283,6 +2299,16 @@ local function answer_one(req, who, cap)
     end
 
     n.wake = true
+    return { ok = true }
+  elseif t == "trust" then
+    -- Only the certificate the person was shown.
+    if not n.changed or req.fingerprint ~= n.changed then
+      return { ok = false, why = "the certificate changed again" }
+    end
+
+    n.config.fingerprint = n.changed
+    fs.write(n.dir .. "/network", n.config)
+    n.asked_again, n.wake = true, true
     return { ok = true }
   elseif t == "disconnect" then
     n.stopped, n.wake = true, true

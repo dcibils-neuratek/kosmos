@@ -7,6 +7,7 @@
 -- kosmos: section Internet
 -- kosmos: about IRC: channels, people and what was said
 -- kosmos: opens chat
+-- kosmos: place private | Join a private server | invitation irc
 --
 -- Chat: IRC, in a window (`docs/irc.md`, C3 and C4; the drawing is
 -- `docs/irc.html`).
@@ -369,7 +370,7 @@ end
 --------------------------------------------------------------------------
 
 local show                    -- below: a conversation chosen by its name or its file
-local add_network_sheet, join_sheet   -- below: the sheets
+local add_network_sheet, private_sheet, join_sheet   -- below: the sheets
 local remove_sheet, browse_sheet, leave
 local lay_out                 -- below: the columns, for what is shown
 
@@ -1267,6 +1268,7 @@ end
 -- A conversation by `Net/#name`, or by its history file's path.
 show = function(v)
   v = tostring(v or "")
+  if v == "private" then return private_sheet() end
 
   local net, name
   local rest = v:match("^" .. HOME:gsub("%p", "%%%0") .. "/(.+)$")
@@ -1295,6 +1297,7 @@ end
 --------------------------------------------------------------------------
 
 local on_status               -- below: the Browse Channels sheet, told of news
+local look_for_changes        -- below: a server whose certificate changed
 
 local function take_status(s)
   local seen = {}
@@ -1328,6 +1331,7 @@ local function take_status(s)
 
   if lay_out then lay_out() end
   if on_status then on_status() end
+  look_for_changes()
 end
 
 -- A line typed shows at once, dim; the server's copy makes it solid.
@@ -1640,7 +1644,8 @@ end
 -- (None, the server's password, an account), the account and the password
 -- when they are wanted, the channels to join, and whether it connects when
 -- Kosmos starts. The same sheet, filled in, is the network's Settings.
--- A server found on this network by mDNS is later (`docs/irc.md` S3).
+-- *Private server* lists those found on this network, and takes an
+-- invitation from the Servers window (`docs/irc.md` S3).
 --
 local PICKS = {
   { text = "Libera.Chat", note = "irc.libera.chat", host = "irc.libera.chat" },
@@ -1649,6 +1654,31 @@ local PICKS = {
   { text = "Other", note = "An address" },
 }
 local SIGN_INS = { "none", "server", "account" }
+
+local invitation = use("/Kosmos/Libraries/invitation.lua")
+local nearby = {}                   -- the chat servers on this network, as last heard
+
+local NEARBY = [[local mdns = use("/Kosmos/Libraries/mdns.lua")
+mdns.browse("_irc._tcp")
+if (...).wait then sys.sleep(((sys.info() or {}).tick_hz or 250) * 3 // 2) end
+local list = {}
+
+-- This computer's own first, which it does not hear itself announce.
+if use("/Kosmos/Libraries/netprogram.lua").running("ircd") then
+  local own = fs.read("/Temporary/ircd/status")
+
+  if type(own) == "table" and own.port then
+    list[1] = { name = own.network, port = own.port, host = "127.0.0.1", fingerprint = own.fingerprint }
+  end
+end
+
+for _, s in ipairs(mdns.instances("_irc._tcp")) do
+  if s.address and s.port then
+    list[#list + 1] = { name = s.name, port = s.port,
+                        host = ("%d.%d.%d.%d"):format(s.address:byte(1, 4)) }
+  end
+end
+return list]]
 
 -- A network's settings as its file holds them (Settings...).
 local READ_NETWORK = [[
@@ -1659,47 +1689,6 @@ return type(t) == "table" and t or nil
 ]]
 
 local network_sheet
-
---
--- **A sheet's trouble said in the sheet** (`hig.md` 11, rule 6: never cut
--- a word): at the left of its foot, beside the buttons, wrapped in the
--- small face, in the colour that says something went wrong. It was said
--- in the input row behind the sheet, in red over the nickname and cut at
--- 90 pixels.
---
-local FOOT_BUTTONS = 220
-
-local function sheet_error(s, text)
-  if not s then return end
-
-  s.error_text = text
-
-  if not s.error_drawn then
-    s.error_drawn = true
-
-    local panel = s.panel
-    local panel_draw = panel.draw
-
-    function panel:draw(g)
-      panel_draw(self, g)
-
-      if s.error_text and s.error_text ~= "" then
-        local room = self.w - FOOT_BUTTONS - 36
-        local lines = ui.wrapped(s.error_text, room, SMALL)
-        local lh = gfx.height(SMALL) + 1
-        local y = self.h - 28 - (#lines * lh) // 2
-
-        for _, line in ipairs(lines) do
-          g:text(18, y, line, theme.bad, nil, SMALL)
-          y = y + lh
-        end
-      end
-    end
-  end
-
-  print("chat: the sheet says: " .. tostring(text))
-  win.dirty = true
-end
 
 --
 -- **An address on this network**, where TLS may be off (`docs/irc.html`:
@@ -1745,7 +1734,7 @@ network_sheet = function(v, was)
 
   v = v or {}
 
-  local SW = 470
+  local SW = was and 470 or 590     -- the four picks in one row
   local f = {}
   local sign = v.sign_in or (v.account and "account") or "none"
   local on_pick = v.pick or #PICKS
@@ -1761,9 +1750,13 @@ network_sheet = function(v, was)
     if not v.pick and k.host and k.host == v.host then on_pick = i end
   end
 
+  -- A private server's sheet leaves out what an invitation or the address says.
+  local private = not was and PICKS[on_pick].own
+
   -- Settings is the network's own: no picks, and no line about choosing.
   sheet = ui.sheet{ title = was and (was .. " Settings") or "Add Network",
-                    sub = (not was) and "Choose one, or type a server's address." or nil,
+                    sub = (not was) and (private and "Choose one, or paste an invitation."
+                                         or "Choose one, or type a server's address.") or nil,
                     w = SW, h = 600 }
 
   -- What the sheet holds, to build it again with when Sign in changes.
@@ -1773,7 +1766,8 @@ network_sheet = function(v, was)
              account = f.account and f.account.text or v.account,
              secret = f.password and f.password.text or nil,
              channels_text = f.channels.text, at_login = f.at_login.on, pick = f.picks and f.picks.on,
-             own_certificate = v.own_certificate, fingerprint = v.fingerprint, met_at = v.met_at }
+             own_certificate = v.own_certificate, fingerprint = v.fingerprint, met_at = v.met_at,
+             invite = f.invite and f.invite.text }
   end
 
   if not was then
@@ -1785,18 +1779,72 @@ network_sheet = function(v, was)
     sheet:top(52)
   end
 
-  f.name = sheet:row("Name", ui.field{ w = 200, name = "Name", hint = "Libera.Chat",
-                                       text = v.name or "" })
-  f.host = ui.field{ w = 200, name = "Server", hint = "irc.libera.chat", text = v.host or "" }
+  -- The sheet again, filled from a server found or an invitation.
+  local function fill(t)
+    local now = held()
+
+    for k, x in pairs(t) do now[k] = x end
+    network_sheet(now)
+  end
+
+  if private then
+    local function choose_server(s)
+      fill{ name = s.name, host = s.host, port = s.port, fingerprint = s.fingerprint,
+            met_at = s.host .. ":" .. s.port }
+    end
+
+    local function where(s) return s.host == "127.0.0.1" and "This computer" or s.host end
+
+    -- Two have a row each, more a menu, so the sheet stays inside its window;
+    -- and none once a server is filled in.
+    if (v.host or "") == "" and #nearby > 2 then
+      local names = { "Choose" }
+
+      for i, s in ipairs(nearby) do names[i + 1] = s.name .. " · " .. where(s) end
+
+      sheet:row("On this network", ui.dropdown{ w = 280, name = "On this network", choices = names, value = names[1],
+        on_change = function(_, words)
+          for i, s in ipairs(nearby) do if names[i + 1] == words then choose_server(s) end end
+        end })
+    elseif (v.host or "") == "" and #nearby > 0 then
+      sheet:group("On this network")
+
+      for _, s in ipairs(nearby) do
+        sheet:row(s.name, ui.button{ text = "Choose", name = "Choose " .. s.name,
+                                     on_click = function() choose_server(s) end }, where(s))
+      end
+
+      sheet:group_end()
+    end
+
+    f.invite = sheet:row("Invitation", ui.field{ w = 280, name = "Invitation", hint = "Paste it here",
+                                                 text = v.invite or "" })
+    f.invite.on_change = function(_, text)
+      local t, why = invitation.read(text)
+
+      if not t then return sheet:trouble(#text > 20 and why or "") end
+
+      fill{ name = t.name, host = t.host, port = t.port, fingerprint = t.certificate,
+            met_at = t.host .. ":" .. t.port, channels_text = table.concat(t.rooms, " "),
+            sign_in = t.people and "account" or "server" }
+    end
+  end
+
+  f.name = private and { text = v.name or "" }
+           or sheet:row("Name", ui.field{ w = 200, name = "Name", hint = "Libera.Chat",
+                                          text = v.name or "" })
+  f.host = ui.field{ w = 200, name = "Server", hint = private and "192.168.1.20" or "irc.libera.chat",
+                     text = v.host or "" }
   f.port = ui.field{ w = 72, name = "Port", text = tostring(v.port or 6697) }
   sheet:row("Server", { f.host, f.port })
   -- Encrypted is on, and held on for an address outside this network.
   local outside = not local_address(v.host or "")
 
-  f.tls = sheet:row("Encrypted (TLS)", ui.switch{ name = "Encrypted (TLS)",
-                                                  on = v.tls ~= false or outside,
-                                                  disabled = outside and (v.host or "") ~= "" or nil },
-                    "Always, for an address outside this network")
+  f.tls = private and { on = true }
+          or sheet:row("Encrypted (TLS)", ui.switch{ name = "Encrypted (TLS)",
+                                                     on = v.tls ~= false or outside,
+                                                     disabled = outside and (v.host or "") ~= "" or nil },
+                       "Always, for an address outside this network")
 
   f.host.on_change = function(_, text)
     local out = not local_address(text)
@@ -1837,9 +1885,11 @@ network_sheet = function(v, was)
                            "Kept in Passwords")
   end
 
-  f.channels = sheet:row("Channels to join", ui.field{ w = 200, name = "Channels", hint = "#kosmos",
-                                                       text = v.channels_text
-                                                              or table.concat(v.channels or {}, " ") })
+  local channels = v.channels_text or table.concat(v.channels or {}, " ")
+
+  f.channels = private and { text = channels }
+               or sheet:row("Channels to join", ui.field{ w = 200, name = "Channels", hint = "#kosmos",
+                                                          text = channels })
   f.at_login = sheet:row("Connect when Kosmos starts", ui.switch{ name = "Connect when Kosmos starts",
                                                                  on = v.at_login == true })
 
@@ -1858,7 +1908,7 @@ network_sheet = function(v, was)
 
   local function connect()
     local now = held()
-    local name, nick = now.name, now.nick
+    local name, nick = now.name ~= "" and now.name or private and now.host or now.name, now.nick
     local chans = {}
 
     for ch in now.channels_text:gmatch("[^%s,]+") do chans[#chans + 1] = ch end
@@ -1879,7 +1929,7 @@ network_sheet = function(v, was)
 
     ask({ type = "add", network = net }, function(r, why)
       if not (r and r.ok) then
-        sheet_error(here, "Not added: " .. tostring(r and r.why or why))
+        here:trouble("Not added: " .. tostring(r and r.why or why))
         return
       end
 
@@ -1910,13 +1960,89 @@ network_sheet = function(v, was)
 
   sheet:foot{ { was and "Save" or "Connect", connect, true }, { "Cancel", function() close_sheet() end } }
   win:add(sheet)
-  win:focus_on(f.name)
+
+  -- The keyboard stays in the field it was in when the sheet is made again.
+  local first = f[v.focus or ""] or private and (v.host and v.host ~= "" and f.password or f.invite)
+                or f.name
+
+  if not win:focus_on(first) then win:focus_on(f.host) end
+
+  -- Servers found while the sheet is up are added to it.
+  if not private then return end
+
+  local here = sheet
+
+  win:ask(NEARBY, { wait = #nearby == 0 }, function(list)
+    local function words(t)
+      local out = {}
+      for i, s in ipairs(t) do out[i] = s.name .. " " .. s.host .. ":" .. s.port end
+      return table.concat(out, "|")
+    end
+
+    if type(list) ~= "table" or words(list) == words(nearby) then return end
+
+    nearby = list
+    print("chat: on this network: " .. words(list))
+    if sheet ~= here then return end
+
+    local now = held()
+
+    for k, field in pairs(f) do if field.focused then now.focus = k end end
+    network_sheet(now)
+  end, "chat servers on this network")
 end
 
 function add_network_sheet()
   if sheet then return end
 
   network_sheet({})
+end
+
+-- `chat private`, from the launcher pad: the same sheet, on Private server.
+function private_sheet()
+  if sheet then return end
+
+  for i, k in ipairs(PICKS) do
+    if k.own then network_sheet{ pick = i, sign_in = k.sign_in, own_certificate = true } end
+  end
+end
+
+--
+-- **A server whose certificate changed** (`docs/chatserver.html`): `chatd`
+-- sent it nothing and waits. Shown once each time.
+--
+local shown_change = {}
+
+local function change_sheet(net, n)
+  sheet = ui.sheet{ title = "This is not the same server", w = 470, h = 300, warn = true, icon = "warning" }
+  sheet:top(44)
+  sheet:text(("%s's certificate changed since you last connected, so nothing was sent to it. If the "
+              .. "server was set up again, ask its owner for the new certificate and compare."):format(net))
+  sheet:box("Was", n.fingerprint)
+  sheet:box("Now", n.changed)
+  sheet:foot{ { "Don\u{2019}t Connect", close_sheet, true }, { "Trust the New One", function()
+    local here = sheet
+
+    ask({ type = "trust", network = net, fingerprint = n.changed }, function(r, why)
+      if not (r and r.ok) then return here:trouble("Not trusted: " .. tostring(r and r.why or why)) end
+
+      close_sheet()
+      due = true
+    end)
+  end } }
+  win:add(sheet)
+  print("chat: " .. net .. " is not the server remembered")
+end
+
+look_for_changes = function()
+  for net, n in pairs(net_info) do
+    if n.state ~= "changed" then
+      shown_change[net] = nil
+    elseif not shown_change[net] and not sheet then
+      shown_change[net] = true
+      change_sheet(net, n)
+    end
+  end
 end
 
 -- The chosen network's Settings: its file read on the worker first.
@@ -1969,7 +2095,7 @@ function join_sheet()
         choose(know_conv(net, name, "channel"))
         due = true
       else
-        sheet_error(sheet, "Not joined: " .. tostring(r and r.why or why))
+        sheet:trouble("Not joined: " .. tostring(r and r.why or why))
       end
     end)
   end
@@ -2277,11 +2403,11 @@ browse_sheet = function()
     ask({ type = "list", network = current(), filter = f.filter.text or "",
           min = f.least.value or 1, again = again or nil }, function(r, why)
       if not (r and r.ok) then
-        sheet_error(sheet, "Not listed: " .. tostring(r and r.why or why))
+        sheet:trouble("Not listed: " .. tostring(r and r.why or why))
         return
       end
 
-      sheet_error(sheet, "")
+      sheet:trouble("")
       due = true
       read_rows()
     end)
@@ -2307,7 +2433,7 @@ browse_sheet = function()
     local name = it and it.name or chosen()
 
     if not name then
-      sheet_error(sheet, "Choose a channel first")
+      sheet:trouble("Choose a channel first")
       return
     end
 
@@ -2319,7 +2445,7 @@ browse_sheet = function()
         choose(know_conv(where, name, "channel"))
         due = true
       else
-        sheet_error(sheet, "Not joined: " .. tostring(r and r.why or why))
+        sheet:trouble("Not joined: " .. tostring(r and r.why or why))
       end
     end)
   end
@@ -2578,7 +2704,9 @@ end
 -- the first thing the worker does - and then chatd asked.
 local prefer = nil
 
-if opened then
+if opened == "private" then
+  private_sheet()
+elseif opened then
   local net, stem = tostring(opened):match("^" .. HOME:gsub("%p", "%%%0") .. "/([^/]+)/(.+)%.chat$")
 
   if net then

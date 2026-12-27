@@ -840,7 +840,7 @@ static void announce(void)
         p->next_announce = now() + hz;
 
         if (p->announced == 1) {
-            say_line("mdnsd: announcing this machine's file sharing");
+            say_line("mdnsd: announcing what this machine offers");
         }
     }
 }

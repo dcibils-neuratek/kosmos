@@ -714,7 +714,7 @@ Each leaves a permanent test.
   the boot word. TLS 1.2 only. Its settings are the `chat` part of the
   Servers window's file, and its key and certificate are kept beside it.
   Chat's *Private server* remembers the certificate the first time, sends
-  nothing before it is checked, and refuses another. **Left**: S3, and a room
+  nothing before it is checked, and refuses another. **Left**: a room
   of 200 people filled and timed.
 - **S1. The TLS Kit's server side and the certificate writer**: a host
   test where the TLS Kit's client and server talk to each other, and
@@ -725,12 +725,14 @@ Each leaves a permanent test.
   talks to it through QEMU's forwarding - a client that is not ours, which
   is what keeps `ircd` honest. A flood is sent and refused, a 200-person
   channel filled and timed.
-- **S3, drawn on 27 December 2026** in `docs/chatserver.html` and agreed the
-  same day (Diego: "Chat server mockup is good"). A new server starts with
-  a password and the local network only. It has the page, the people and rooms sheets, the invitation, and Chat's
-  *On this network* and its refusal of a changed certificate.
-- **S3. The Servers window's Chat page**, mDNS, the boot word. In
-  `x86-servers`; Chat lists the server under *On this network*.
+- **S3. The Servers window's Chat page**, drawn in `docs/chatserver.html`,
+  agreed on 27 December 2026 (Diego: "Chat server mockup is good") and **built
+  in 0.12.487** (`testing.md` 18.1388). A new server starts with a password and
+  the local network only. The page has the people and rooms, the invitation
+  (`invitation.lua`) and the certificate; `ircd` announces `_irc._tcp` by mDNS.
+  Chat lists the servers it hears under *On this network*, takes an invitation,
+  and asks about a changed certificate (`chatd`'s `trust`). In
+  `x86-ircd-window` and `x86-mdns`.
 - **W1. A WebSocket transport** - only if Decision 3 goes to Cloudflare:
   RFC 6455's client in the Network Kit, held to a WebSocket server on the
   Mac, and Chat speaking `text.ircv3.net` through it.

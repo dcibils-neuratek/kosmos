@@ -61,7 +61,7 @@ local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
 -- refuses to listen with no address - "could not listen on port 80: 3" on
 -- the M700, as `telnetd` said before it waited (`testing.md` 18.352).
 local net = use("/Kosmos/Libraries/netprogram.lua").open{ name = "httpd", port = port,
-                                                         wait = true }
+                                                         wait = true, named = true }
 
 if not net then return end
 
@@ -413,6 +413,9 @@ while true do
       end
     end
   end
+
+  -- Asked by the Servers window to stop. Nobody's connection is ended apart.
+  if net:disconnects(function() return 0 end) then break end
 
   if fs.interrupted and fs.interrupted("/Devices/console") then
     net:note("stopping")

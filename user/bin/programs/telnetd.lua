@@ -671,7 +671,7 @@ while true do
   end
 
   -- A request from the Servers window: end an address's sessions.
-  net:disconnects(disconnect)
+  if net:disconnects(disconnect) then break end
 
   -- Whichever child ended, the session it was running in has a prompt.
   local id, code = sys.wait(true)

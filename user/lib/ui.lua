@@ -4951,6 +4951,30 @@ function ui.sheet(spec)
     end
   end
 
+  -- What went wrong, said beside the foot's buttons and wrapped; "" clears it.
+  function v:trouble(text)
+    v.error_text = text ~= "" and text or nil
+    if text ~= "" then print("ui: the sheet says: " .. text) end
+    if v.window then v.window.dirty = true end
+  end
+
+  local function draw_trouble(g)
+    local small, left, right = ui.type("small"), SIDE, panel.w - SIDE
+
+    for _, b in pairs(v.buttons or {}) do
+      if b.x == SIDE then left = b.x + b.w + 8 else right = math.min(right, b.x) end
+    end
+
+    local lines = ui.wrapped(v.error_text, right - left - 8, small)
+    local lh = gfx.height(small) + 1
+    local y = panel.h - FOOT // 2 - #lines * lh // 2
+
+    for _, line in ipairs(lines) do
+      g:text(left, y, line, theme.bad, nil, small)
+      y = y + lh
+    end
+  end
+
   -- Fills the window it is in, and centres the panel, every time it draws.
   local function place(self)
     local win = self.window
@@ -5018,6 +5042,8 @@ function ui.sheet(spec)
       g:fill(1, foot_y, self.w - 2, 12, theme.window)
       g:fill(1, foot_y, self.w - 2, 1, theme.line_soft)
     end
+
+    if v.error_text then draw_trouble(g) end
   end
 
   function panel:mouse() return true end

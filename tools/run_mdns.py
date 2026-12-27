@@ -93,6 +93,15 @@ def screens_answer():
     return struct.pack("!HHHHHH", 0, 0x8400, 0, len(recs), 0, 0) + b"".join(recs)
 
 
+def chat_answer():
+    """A chat server (`_irc._tcp`): Office, on port 7000 at studio.local."""
+    full = "Office._irc._tcp.local"
+    recs = [record(name("_irc._tcp.local"), 12, name(full), ttl=4500, flush=False),
+            record(name(full), 33, struct.pack("!HHH", 0, 0, 7000) + name("studio.local")),
+            record(name("studio.local"), 1, U.PEER_IP)]
+    return struct.pack("!HHHHHH", 0, 0x8400, 0, len(recs), 0, 0) + b"".join(recs)
+
+
 def device_answer(inst, model):
     """What kind of machine `inst` is: its `_device-info._tcp` TXT."""
     text = ("model=" + model).encode()
@@ -225,6 +234,8 @@ def boot(image, command, setup=None, done=None, shot=None):
                         seg.udp(U.group_mac(MDNS), MDNS, 5353, 5353, studio_answer())
                     elif q.lower() == "_rfb._tcp.local" and kind == 12:
                         seg.udp(U.group_mac(MDNS), MDNS, 5353, 5353, screens_answer())
+                    elif q.lower() == "_irc._tcp.local" and kind == 12:
+                        seg.udp(U.group_mac(MDNS), MDNS, 5353, 5353, chat_answer())
                     elif q.lower() == "studio._device-info._tcp.local" and kind == 16:
                         seg.udp(U.group_mac(MDNS), MDNS, 5353, 5353,
                                 device_answer("Studio", "Macmini9,1"))
@@ -318,16 +329,23 @@ def main():
         fails.append("All of the network did not show Studio (a Mac, files and screen) and "
                      "Pixel (its screen) as two cards: %r" % (views[-3:],))
 
+    # **A chat server, in Chat's Add Network** (`docs/irc.md` S3).
+    found = "chat: on this network: Office 10.9.0.1:7000"
+    seen, _ = boot(image, "wm notifications,desktop,chat:private", done=lambda s: found in s)
+    if found not in seen:
+        fails.append("Chat did not list Office under On this network: %r"
+                     % [l for l in seen.splitlines() if l.startswith("chat")][-4:])
+
     # **This machine, seen as a Mac sees it** (N13).
     fails += announced(image)
 
     if fails:
-        print("FAIL: %d of 15 checks on finding what is on the network by name:" % len(fails))
+        print("FAIL: %d of 16 checks on finding what is on the network by name:" % len(fails))
         for f in fails:
             print("  " + f)
         return 1
 
-    print("PASS: 15 checks on finding what is on the network by name (mdnsd on a wire with a "
+    print("PASS: 16 checks on finding what is on the network by name (mdnsd on a wire with a "
           "file server called Studio: _smb._tcp.local asked of the group at a time to live of "
           "255; Studio listed with studio.local:445 and 10.9.0.1 from its PTR, SRV and A, "
           "compressed; studio.local resolved; an A nobody asked for not kept; Studio in "

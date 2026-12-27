@@ -1497,6 +1497,14 @@ static bool loopback(const struct net_addr *a)
     return a->byte[0] == 127u;
 }
 
+/* Whether `a` is this machine: 127/8, or its address on the card. A packet
+ * to either goes through the loop. Its address in a tunnel is left out: a
+ * packet to that goes into the tunnel, as any other in its routes does. */
+static bool own(const struct net_addr *a)
+{
+    return loopback(a) || (net.configured && same_addr(a, &net.address));
+}
+
 static bool in_prefix(const struct net_addr *a, const struct net_addr *base,
                       unsigned prefix)
 {
@@ -1534,8 +1542,9 @@ static unsigned route_for(const struct net_addr *to)
     int best = -1;
     unsigned i;
 
-    /* First, and whatever a tunnel or a hold says: nothing to 127/8 leaves. */
-    if (loopback(to)) {
+    /* First, and whatever a tunnel or a hold says: nothing to this machine
+     * leaves it. */
+    if (own(to)) {
         return VIA_LOOP;
     }
 
@@ -2085,10 +2094,10 @@ static void ip_receive(const uint8_t *packet, unsigned length, unsigned via)
     memcpy(from.byte, packet + IP_SRC, 4);
     memcpy(to.byte, packet + IP_DST, 4);
 
-    /* 127/8 is this machine's alone: from a wire, an impostor; and from the
-     * loop, nothing else is possible. */
-    if (via == VIA_LOOP ? !(loopback(&from) && loopback(&to))
-                        : (loopback(&from) || loopback(&to))) {
+    /* This machine's addresses come from it alone: from a wire, an
+     * impostor; and from the loop, nothing else is possible. */
+    if (via == VIA_LOOP ? !(own(&from) && own(&to))
+                        : (own(&from) || loopback(&to))) {
         return;
     }
 
@@ -5734,7 +5743,7 @@ static void serve(const struct message *msg, uint64_t sender)
          * ends are in this table, and a connection from port P to port P
          * would be its own far end. A few tries, and the counter moves on.
          */
-        if (loopback(&req.to)) {
+        if (own(&req.to)) {
             unsigned tries = 0, k;
             bool taken = true;
 

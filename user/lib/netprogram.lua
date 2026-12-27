@@ -11,7 +11,7 @@
 --   p:publish{ sessions = list }        its state, for the Servers window
 --   local ready, arrived, lost = p:poll(reading, writing, ticks)
 --   local conn, from = p:accept(1)      a connection the firewall let in
---   p:disconnects(function(from) ... return how_many end)
+--   if p:disconnects(function(from) ... return how_many end) then break end
 --
 -- `httpd`, `telnetd` and `vncd` each began the same way: is there a card,
 -- listen, a folder in `/Temporary` holding a status and the last forty
@@ -55,6 +55,21 @@ function netprogram.running(program)
   end
 
   return nil
+end
+
+-- Asks a running program to stop, and waits until it has, for five seconds
+-- at most. Nil and why when it did not. For a window's worker (`ask_with`).
+function netprogram.stop(program)
+  local r, why = fs.send("/Running/" .. program, { type = "stop" })
+
+  if not (r and r.ok) then return nil, tostring(r and r.error or why or "no answer") end
+
+  for _ = 1, 50 do
+    if not netprogram.running(program) then return true end
+    sys.sleep(((sys.info() or {}).tick_hz or 250) // 10)
+  end
+
+  return nil, "it is still running"
 end
 
 function netprogram.status(program)
@@ -257,19 +272,27 @@ end
 
 --
 -- **Every Disconnect waiting**, each answered: `ended(from)` ends that
--- address's connections and says how many, and the Servers window is told
--- `{ ok, ended }`. Anything else asked of the name ends none.
+-- address's connections, `req` saying more where a server has more to ask,
+-- and says how many, and the Servers window is told
+-- `{ ok, ended }`. Anything else asked of the name ends none. True when the
+-- program is asked to stop, which its loop then does.
 --
 function methods:disconnects(ended)
   while self.control do
     local req, who = sys.receive(self.control, true)
 
-    if not req then return end
+    if not req then return false end
+
+    if type(req) == "table" and req.type == "stop" then
+      self:note("stopping")
+      pcall(sys.reply, who, { ok = true })
+      return true
+    end
 
     local n = 0
 
     if type(req) == "table" and req.type == "disconnect" then
-      n = ended(tostring(req.from)) or 0
+      n = ended(tostring(req.from), req) or 0
     end
 
     pcall(sys.reply, who, { ok = n > 0, ended = n })

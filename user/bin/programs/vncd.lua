@@ -722,7 +722,7 @@ while true do
   end
 
   -- A request from the Servers window: end an address's viewers.
-  net:disconnects(disconnect)
+  if net:disconnects(disconnect) then break end
 end
 
 for at = #viewers, 1, -1 do close(at) end

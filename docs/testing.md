@@ -54376,3 +54376,39 @@ decides once they have signed in.
 
 **Not covered**: a room of 200 people; two real PCs; an IRC application other
 than Chat, such as irssi.
+
+## 18.1388 The chat server's page, invitations and a changed certificate (27 December 2026)
+
+0.12.487, `irc.md` S3. `x86-ircd-window` presses the real windows by their
+controls' names. The server refuses to start with no password; the
+password is set and a room added; *Copy Invitation*'s line, put in Chat's
+sheet, joins with the certificate it carries; Chat lists this computer's own
+server. Then the server is stopped, given another certificate and started:
+Chat sends it nothing, shows both certificates, and joins once *Trust the New
+One* is pressed. `x86-mdns` has a sixteenth check, a server called Office
+heard on the wire and listed in Chat. `test_invitation` (12 checks) is the
+invitation's line, written and read.
+
+**Found while testing, and older than this work**: the switches in Servers
+never stopped anything. The window asked the window manager to end the process,
+which it does only for a program with a window, and the refusal was not read.
+Web, SSH, Telnet and Screen sharing went on running with their switch off.
+Each is now asked by its own name in `/Running` to stop, closes its connections
+and ends (`netprogram.stop`), and the suite stops `httpd`, `sshd` and `vncd`.
+Telnet's goes through the same lines and is not pressed by any suite, which
+runs over Telnet itself.
+
+**And a machine could not reach itself by its own address**: a packet to it
+went out on the wire and was lost. It goes through the loop now, as one to
+127.0.0.1 does, and one from the wire claiming this machine's address is
+dropped, which `x86-firewall` still checks.
+Its address in a tunnel still goes into the tunnel: `x86-tun` measures segments
+that way, and failed when that was looped too.
+
+**Differences from the drawing** (`chatserver.html`): the sidebar keeps the
+Servers window's own one-line rows; a person who has never signed in is not
+marked; the list in Chat does not say which servers ask for a password, since
+nothing announces it; three servers or more are a menu.
+
+**Not covered**: two real PCs; more than two servers in the list; the dark
+looks.

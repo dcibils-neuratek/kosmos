@@ -47,7 +47,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-10 | Built in QEMU (0.12.450, 0.12.451); a real stick in a real PC is left | S |
 | R1-9 | Built against a server on the Mac (0.12.484, `packages.md` P7). Left: Diego's signing key, the packages chosen, and GitHub | S |
 | C5 | The chat server, which Diego rents and hosts (27 December, `ergo-setup.md`); then its name in `chatd.lua` | S |
-| S1-S3 | A chat server on a Kosmos machine, a page in Servers as the web server has (27 December, `irc.md`). S1 and S2, the server itself, in 0.12.486; the page is left | L |
+| S1-S3 | A chat server on a Kosmos machine, a page in Servers as the web server has (27 December, `irc.md`). S1 and S2, the server itself, in 0.12.486; S3, its page, in 0.12.487 | done |
 | R1-2 | The Realtek r8169 driver, an AMD boot, KVM and WHPX in the run scripts, the tested-machines list | L |
 | R1-4 | Bluetooth on a real adapter: the T14's AX201 never tried, no Realtek RTL8761B firmware | M, needs a machine |
 | R1-3 | The Mac Pro over the dongle; the AX201 joining on the T14; a café sign-in page in JetSki. WPA3 (W5) last, if ready | M-L |

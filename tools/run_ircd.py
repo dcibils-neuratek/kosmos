@@ -34,7 +34,7 @@ certificate, and hears and is heard by a person on this Mac. Told to expect
 another certificate, it refuses before a byte is sent; and without *Private
 server*'s say-so it refuses a certificate nobody signed.
 
-Usage: run_ircd.py IMAGE [--open | --chat]
+Usage: run_ircd.py IMAGE [--open | --chat | --window [PICTURES]]
 """
 
 import base64
@@ -132,7 +132,7 @@ if what == "join" then
   local kept = fs.read("/Home/Chat/Studio/network") or {}
   print("CHAT kept " .. tostring(kept.fingerprint))
 else
-  print("CHAT state " .. tostring(wait(function() return state() == "reconnecting" end)) .. " "
+  print("CHAT state " .. tostring(wait(function() local s = state() return s == "reconnecting" or s == "changed" end)) .. " "
         .. table.concat({ state() }, " "))
 end
 '''.replace("PASSWORD", PASSWORD)
@@ -264,6 +264,114 @@ def chat(guest, session, port, printed, check):
     check(PASSWORD not in guest.seen, "the password is in the log")
 
 
+STEPS = {
+    "open": r"""
+fs.send("/Running/wm", { type = "launch", program = "servers", args = "chat" })
+sys.sleep(300)
+local s = A.app("Servers")
+say("early", s:press("switch/Running"))
+sys.sleep(200)
+say("early running", tostring(use("/Kosmos/Libraries/netprogram.lua").running("ircd")))
+say("sheet", s:press("button/Password"))
+say("typed", s:set("field/Password", "PASSWORD"))""",
+    "start": r"""
+local s = A.app("Servers")
+say("set", s:press("button/Set"))
+sys.sleep(400)
+say("room sheet", s:press("button/Add Room\u{2026}"))
+sys.sleep(100)
+say("add", s:press("button/Add"))
+sys.sleep(50)""",
+    "room": r"""
+local s = A.app("Servers")
+say("name", s:set("field/Room", "#office"))
+say("topic", s:set("field/Topic", "The office"))
+say("add", s:press("button/Add"))
+sys.sleep(100)
+say("run", s:press("switch/Running"))
+sys.sleep(700)
+say("copy", s:press("button/Copy Invitation"))""",
+    "sheet": r"""
+fs.send("/Running/wm", { type = "launch", program = "chat", args = "private" })
+sys.sleep(900)
+local s = A.app("Chat")
+say("invite", s:set("field/Invitation", "INVITE"))
+sys.sleep(150)
+say("nick", s:set("field/Nickname", "dan"))
+say("password", s:set("field/Password", "PASSWORD"))""",
+    "join": r"""
+say("connect", A.app("Chat"):press("button/Connect"))
+sys.sleep(1000)""",
+    "again": r"""
+local s = A.app("Servers")
+say("stop", s:press("switch/Running"))
+sys.sleep(500)
+local net = use("/Kosmos/Libraries/netprogram.lua")
+say("stopped", net.running("ircd") == nil or nil)
+for _, p in ipairs{ "httpd", "sshd", "vncd" } do
+  fs.send("/Running/wm", { type = "launch", program = p })
+end
+sys.sleep(500)
+for _, p in ipairs{ "httpd", "sshd", "vncd" } do
+  say("ran " .. p, net.running(p))
+  say("stopped " .. p, net.stop(p))
+end
+use("/Kosmos/Libraries/prefs.lua").write("ircd/identity", {})
+say("run", s:press("switch/Running"))
+sys.sleep(300)""",
+    "trust": r"""
+say("trust", A.app("Chat"):press("button/Trust the New One"))
+sys.sleep(1000)""",
+}
+
+
+def window(guest, session, check, shots):
+    """The Servers window's Chat page and Chat's sheets, pressed by name."""
+    def step(name, invite=""):
+        code = STEPS[name].replace("PASSWORD", PASSWORD).replace("INVITE", invite)
+        session.put(('local A = use("/Kosmos/Libraries/automate.lua")\n'
+                     'local function say(what, ok, why) print("STEP " .. what .. " " .. tostring(ok), why or "") end\n'
+                     + code + "\n").encode(), "/Temporary/step.lua")
+        said = session.run("/Temporary/step.lua").decode("utf-8", "replace")
+        ok = not re.search(r"STEP (?!early)[^\n]* nil", said)
+        check(ok, "a step of " + name, said)
+        if not ok:
+            print(said)
+        if shots:
+            with open(os.path.join(shots, "ircd-%s.ppm" % name), "wb") as f:
+                f.write(guest.screendump())
+        return said
+
+    said = step("open")
+    check("STEP early running nil" in said or "STEP early running false" in said,
+          "it started with no password set", said)
+    step("start")
+    guest.wait_for("the sheet says: ", "a room with no name refused in the sheet")
+    step("room")
+    first = re.search(r"certificate SHA256:([0-9a-f]{64})", guest.seen)
+    line = re.search(r"servers: invitation (\S+)", guest.seen)
+    check(first and line, "no invitation was copied")
+    check(line and first.group(1) in line.group(1), "the invitation has another certificate", line and line.group(1))
+    step("sheet", line.group(1))
+    check("chat: on this network: KOSMOS 127.0.0.1:6697" in guest.seen, "this computer's server is not listed in Chat")
+    step("join")
+    guest.wait_for("ircd: 10.0.2.15  dan joined", "Chat joining by an invitation")
+
+    # The server set up again: another certificate, and a person to say so.
+    joined = guest.seen.count("dan joined")
+    step("again")
+    guest.wait_for("chat: KOSMOS is not the server remembered", "the sheet for a changed certificate")
+    check(guest.seen.count("dan joined") == joined, "Chat joined a server whose certificate changed")
+    step("trust")
+    for _ in range(60):
+        guest._read_available()
+        if guest.seen.count("dan joined") > joined:
+            break
+        time.sleep(0.25)
+    check(guest.seen.count("dan joined") > joined, "Chat did not join once trusted")
+    check(PASSWORD not in guest.seen, "the password is in the log")
+
+
 def main():
     image = sys.argv[1]
     telnet, web, port = scratch.port(), scratch.port(), scratch.port()
@@ -274,17 +382,25 @@ def main():
         if not good:
             fails.append(what + "".join("\n      " + str(m)[-900:] for m in more))
 
-    if "--chat" in sys.argv:           # Chat keeps what was said on /Home
+    windowed = "--window" in sys.argv
+
+    if "--chat" in sys.argv or windowed:           # Chat keeps what was said on /Home
         disk = scratch.path("disk.img")
         subprocess.run([os.path.join(HERE, "..", "build", "host", "lua"), os.path.join(HERE, "kfs.lua"),
                         "create", disk, "32"], check=True, stdout=subprocess.DEVNULL)
         os.environ["KOSMOS_DISK"] = disk
 
     guest = S.boot(image, telnet, web, more="hostfwd=tcp::%d-:6697" % port,
-                   extra=["-fw_cfg", "name=opt/kosmos/ircd,string=6697"])
+                   extra=[] if windowed else ["-fw_cfg", "name=opt/kosmos/ircd,string=6697"])
 
     try:
         guest.wait_for("telnetd: on port ", "telnetd listening")
+        if windowed:
+            guest.wait_for("wm: window Deskbar at ", "the desktop")
+            shots = sys.argv[sys.argv.index("--window") + 1:]
+            window(guest, S.connect(telnet), check, shots[0] if shots else None)
+            raise EOFError
+
         guest.wait_for("ircd: on port 6697", "ircd listening")
         printed = re.search(r"certificate SHA256:([0-9a-f]{64})", guest.seen).group(1)
         session = S.connect(telnet)
@@ -492,6 +608,11 @@ def main():
     if fails:
         print("FAIL: ircd\n  " + "\n  ".join(fails))
         return 1
+
+    if windowed:
+        print("PASS: %d checks on the Servers window's Chat page and Chat's sheets - a password first, a room, "
+              "an invitation pasted, this computer's server listed, a changed certificate asked about" % done[0])
+        return 0
 
     if "--chat" in sys.argv:
         print("PASS: %d checks on Chat with Kosmos's own chat server - its certificate remembered, lines "

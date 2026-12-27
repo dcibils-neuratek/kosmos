@@ -708,6 +708,7 @@ SUITES = [
     # Kosmos's own chat server (`docs/irc.md`, S1 and S2), and Chat with it.
     Suite("x86-ircd", ["python3", "tools/run_ircd.py", X86], x86=True),
     Suite("x86-ircd-chat", ["python3", "tools/run_ircd.py", X86, "--chat"], x86=True),
+    Suite("x86-ircd-window", ["python3", "tools/run_ircd.py", X86, "--window"], x86=True),
     # News's background half (`docs/news.md` N2): `newsd` against feeds
     # served from this Mac by `newspeer.py` - eight at a time, a 301, the
     # second look all 304, a new item, a failure moving the next look out.

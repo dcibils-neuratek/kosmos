@@ -1,3 +1,17 @@
+0.12.487  27 December 2026
+Servers: a Chat page, to run a chat server for people you know
+    Turn it on, choose who may join, add rooms and see who is there. Copy
+    Invitation makes one line that others paste into Chat, under Private
+    server, and it fills in the address and the certificate.
+Chat: servers on your network are listed
+    Private server shows the chat servers near you. If a server's certificate
+    changes, Chat sends it nothing and asks you first, showing both.
+Servers: turning a server off works
+    The switch for Web, SSH, Telnet and Screen sharing moved, and the server
+    went on running. Each one now closes its connections and stops, and the
+    page says so if it does not.
+Network: a computer can reach itself by its own address
+
 0.12.486  27 December 2026
 Chat: this computer can run a chat server of its own
     A new chat server, written for Kosmos: rooms, private messages, and the
