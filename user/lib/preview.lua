@@ -46,6 +46,8 @@ local VIEWERS = {
   pdf     = function() return use("/Kosmos/Libraries/viewers/pdf.lua") end,
   song    = function() return use("/Kosmos/Libraries/viewers/song.lua") end,
   film    = function() return use("/Kosmos/Libraries/viewers/film.lua") end,
+  word    = function() return use("/Kosmos/Libraries/viewers/word.lua") end,
+  archive = function() return use("/Kosmos/Libraries/viewers/archive.lua") end,
   markdown = text, text = text, code = text,
 }
 

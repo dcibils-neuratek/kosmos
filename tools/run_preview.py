@@ -6,7 +6,7 @@ One boot, with the media image on its disk. `/Home/Looks` holds files made
 here: a red picture 64 by 48, a note, a PDF of three pages, a tone and a
 film. Then:
 
-  - the picture opened: at its own size, "1 of 7";
+  - the picture opened: at its own size, "1 of 9";
   - Ctrl +: half as large again, and Ctrl 0: fitted;
   - Right, held down: the files passed named, the one it stops at shown;
   - the PDF: its paper, Page Down to its second page, Ctrl + making it wider;
@@ -15,6 +15,7 @@ film. Then:
   - the window made as large as the screen, the film with it;
   - a Markdown handbook, larger by Ctrl +, and code; a click on the
     handbook's link opening the PDF it names;
+  - the letter, a page of it; the archive, its rows, and Return to unpack it;
   - Return: the picture opened in Photo;
   - in Tracker, the panel's button on the PDF's second page: the window
     opened on the second page.
@@ -23,11 +24,13 @@ Usage: run_preview.py IMAGE APPS      (KEEP_SHOTS=dir keeps the pictures)
 """
 
 import importlib
+import io
 import os
 import re
 import subprocess
 import sys
 import time
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -63,7 +66,30 @@ end
 
 return height
 """
-FILES = ["a-red.png", "b-notes.txt", "c-pages.pdf", "d-tone.wav", "e-film.mp4", "f-handbook.md", "g-tides.lua"]
+FILES = ["a-red.png", "b-notes.txt", "c-pages.pdf", "d-tone.wav", "e-film.mp4", "f-handbook.md", "g-tides.lua",
+         "h-letter.docx", "i-shore.zip"]
+
+
+# What the archive's rows say, asked of the viewer itself.
+ROWS = """
+local out = {}
+local archive = use("/Kosmos/Libraries/viewers/archive.lua")
+local entries = use("/Kosmos/Libraries/zip.lua").entries("/Home/Looks/i-shore.zip")
+for _, r in ipairs(archive.rows(archive.tree(entries))) do
+  out[#out + 1] = r.depth .. ":" .. r.name .. (r.dir and "/" or ":" .. r.size .. ":" .. tostring(r.changed))
+end
+print("rows " .. table.concat(out, "|") .. " end")
+"""
+
+
+def shore():
+    """An archive with a file at the top and two folders, one with no entry of its own."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, body in (("read-me.md", b"# Shore\n"), ("Coast/pier.txt", b"p" * 5000),
+                           ("Coast/Lighthouse/stairs.txt", b"s" * 900)):
+            z.writestr(zipfile.ZipInfo(name, (2026, 10, 2, 9, 30, 0)), body)
+    return out.getvalue()
 
 
 def main():
@@ -157,16 +183,21 @@ def main():
         mjpeg_mp4(os.path.join(work, "film.mp4"), [40] * 10 + [210] * 10 + [40] * 40, 64, 48, 10)
         with open(os.path.join(work, "film.mp4"), "rb") as f:
             film = f.read()
+        fixtures = os.path.join(work, "docx")
+        subprocess.run([sys.executable, "-I", os.path.join(HERE, "fixtures/docx/make.py"), fixtures],
+                       check=True, capture_output=True)
+        with open(os.path.join(fixtures, "word.docx"), "rb") as f:
+            letter = f.read()
         for name, body in zip(FILES, [Q.png(Q.PIC_W, Q.PIC_H, Q.RED), b"A note, made up.\n",
                                       Q.pdf_pages(work), Q.tone(os.path.join(work, "t.wav"), 8), film,
-                                      HANDBOOK, TIDES]):
+                                      HANDBOOK, TIDES, letter, shore()]):
             session.put(body, LOOKS + "/" + name)
 
         # The picture, at its own size, then zoomed, then fitted.
         size = Q.PIC_W * Q.PIC_H
         mark = launch("preview", LOOKS + "/a-red.png")
-        m = line(r"preview: showing a-red.png - picture, ([^;]*); 1 of 7", mark, 30)
-        check(m and "64 \u00d7 48" in m.group(1), "the picture was not shown as 1 of 7: %r" % (m and m.group(0)))
+        m = line(r"preview: showing a-red.png - picture, ([^;]*); 1 of 9", mark, 30)
+        check(m and "64 \u00d7 48" in m.group(1), "the picture was not shown as 1 of 9: %r" % (m and m.group(0)))
         n = until(Q.reds, lambda v: v >= size * 0.9)
         shot("picture")
         check(size * 0.9 <= n <= size * 1.1, "the picture is not at its own size: %d red pixels" % n)
@@ -188,7 +219,7 @@ def main():
 
         # Right twice, close together: the note named and passed, the PDF shown.
         mark = key("right", "right")
-        m = line(r"preview: showing c-pages.pdf - pdf, ([^;]*); 3 of 7", mark)
+        m = line(r"preview: showing c-pages.pdf - pdf, ([^;]*); 3 of 9", mark)
         check(m and "3 pages" in m.group(1), "Right twice did not show the PDF: %r" % (m and m.group(0)))
         n = until(paper, lambda v: v > 60000)
         shot("pdf")
@@ -203,7 +234,7 @@ def main():
         # The song: heard, and paused by Space.
         at = os.path.getsize(heard)
         mark = key("right")
-        m = line(r"preview: showing d-tone.wav - song, ([^;]*); 4 of 7", mark)
+        m = line(r"preview: showing d-tone.wav - song, ([^;]*); 4 of 9", mark)
         check(m and "0:08" in m.group(1), "the song was not shown: %r" % (m and m.group(0)))
         end = time.time() + 12
         while time.time() < end and Q.loudest_since(heard, at) < 2000:
@@ -217,7 +248,7 @@ def main():
         light = lambda px, w, h: Q.count(px, w, h, (210, 210, 210), 14)     # noqa: E731
         before = until(light, lambda v: True)
         mark = key("right")
-        m = line(r"preview: showing e-film.mp4 - film, ([^;]*); 5 of 7", mark)
+        m = line(r"preview: showing e-film.mp4 - film, ([^;]*); 5 of 9", mark)
         check(m, "the film did not open in the window")
         n = until(light, lambda v: v - before > 1500, 12)
         shot("film")
@@ -231,7 +262,7 @@ def main():
         # Ctrl +; the code after it; and back, a click on the handbook's link.
         ink = lambda px, w, h: Q.count(px, w, h, (29, 31, 36), 40)          # noqa: E731
         mark = key("right")
-        m = line(r"preview: showing f-handbook.md - markdown, ([^;]*); 6 of 7", mark)
+        m = line(r"preview: showing f-handbook.md - markdown, ([^;]*); 6 of 9", mark)
         check(m and "33 words" in m.group(1), "the handbook was not shown: %r" % (m and m.group(0)))
         time.sleep(1)
         n = until(ink, lambda v: True)
@@ -242,12 +273,56 @@ def main():
         check(bigger > n * 1.3, "Ctrl + did not make the words larger: %d then %d" % (n, bigger))
         key("ctrl-0")
         mark = key("right")
-        m = line(r"preview: showing g-tides.lua - code, ([^;]*); 7 of 7", mark)
+        m = line(r"preview: showing g-tides.lua - code, ([^;]*); 7 of 9", mark)
         check(m and "6 lines" in m.group(1), "the code was not shown: %r" % (m and m.group(0)))
         time.sleep(1)
         shot("code")
-        mark = key("left")
-        line(r"preview: showing f-handbook.md", mark)
+
+        # A Word document's pages, larger by Ctrl +; and an archive, listed.
+        mark = key("right")
+        m = line(r"preview: showing h-letter.docx - word, Word document \S+ 2 pages; 8 of 9", mark, 40)
+        check(m, "the Word document was not shown")
+        time.sleep(1.5)
+        shot("word")
+        white = lambda px, w, h: Q.count(px, w, h, (255, 255, 255), 2)      # noqa: E731
+        n = until(white, lambda v: v > 100000)
+        check(n > 100000, "no page of the Word document on the screen: %d white pixels" % n)
+        mark = key("ctrl-shift-equal")
+        time.sleep(2)
+        shot("word-zoomed")
+        key("ctrl-0")
+        mark = key("right")
+        m = line(r"preview: showing i-shore.zip - archive, ([^;]*); 9 of 9", mark)
+        check(m and "3 files" in m.group(1) and "unpacked" in m.group(1),
+              "the archive was not listed: %r" % (m and m.group(0)))
+        time.sleep(1)
+        shot("archive")
+        session.put(ROWS.encode(), "/Temporary/rows.lua")
+        said = session.run("/Temporary/rows.lua").decode("utf-8", "replace")
+        want = ("0:Coast/|1:Lighthouse/|2:stairs.txt:900:2 October 2026|"
+                "1:pier.txt:5000:2 October 2026|0:read-me.md:8:2 October 2026")
+        check(want in said, "the archive's rows are wrong: %r" % said[:300])
+        mark = len(guest.seen)
+        click(40, 120)
+        check(line(r"preview: shut Coast", mark), "a click did not shut the folder")
+        shot("archive-shut")
+        mark = key("ret")
+        check(line(r"preview: opened /Home/Looks/i-shore.zip with tracker", mark)
+              and line(r"wm: window Tracker", mark), "Extract did not start Tracker")
+        got = ""
+        for _ in range(20):
+            got = session.run("cat /Home/Looks/i-shore/read-me.md").decode("utf-8", "replace")
+            if "# Shore" in got:
+                break
+            time.sleep(1)
+        check("# Shore" in got, "the archive was not unpacked: %r" % got[:200])
+        shot("extracted")
+        time.sleep(1)
+        key("ctrl-w")
+        time.sleep(1)
+        for name in ("h-letter.docx", "g-tides.lua", "f-handbook.md"):
+            mark = key("left")
+            line(r"preview: showing " + name, mark)
         time.sleep(1)
         w, h, px = screen()
         blue = [(x, y) for y in range(90, h - 40) for x in range(300, w - 300)
@@ -261,7 +336,7 @@ def main():
 
         # Back to the picture, and Return: Photo.
         mark = key("left", "left")
-        check(line(r"preview: showing a-red.png - picture, [^;]*; 1 of 7", mark),
+        check(line(r"preview: showing a-red.png - picture, [^;]*; 1 of 9", mark),
               "Left did not go back to the first file")
         n = until(Q.reds, lambda v: size * 0.9 <= v <= size * 1.1)
         check(size * 0.9 <= n <= size * 1.1, "the picture is not in the larger window: %d" % n)
@@ -277,7 +352,7 @@ def main():
             raise R.Failure("Tracker never showed " + LOOKS)
         time.sleep(1)
         x, y, apart = (int(v) for v in rows.groups())
-        click(x, y + 2 * apart)
+        click(x, y + 3 * apart)        # under the unpacked folder
         mark = key("spc")
         m = line(r"tracker: quick look c-pages.pdf - pdf,.*middle at (\d+),(\d+); window at (\d+),(\d+)", mark)
         check(m, "Space did not show the PDF in the panel")
@@ -300,7 +375,7 @@ def main():
             m = line(r"tracker: quick look to a window: --at (\S+) ", mark)
             check(m and float(m.group(1)) == 2, "the panel's button did not say page 2: %r"
                   % (m and m.group(0)))
-            check(line(r"preview: showing c-pages.pdf - pdf, [^;]*; 3 of 7", mark, 30),
+            check(line(r"preview: showing c-pages.pdf - pdf, [^;]*; 3 of 9", mark, 30),
                   "the panel's button did not open the window")
             mark = key("down")
             check(line(r"preview: page 2 of 3", mark), "the window did not open on the second page")
@@ -320,7 +395,8 @@ def main():
                 print("  | " + l.strip()[:200])
         return 1
 
-    print("PASS: %d checks on Preview's window (a picture, a PDF, a song and a film shown, "
+    print("PASS: %d checks on Preview's window (a picture, a PDF, a song, a film, Markdown, code, a Word "
+          "document and an archive shown, "
           "zoomed, stepped through, and opened from Tracker's panel at its page)" % passed)
     return 0
 

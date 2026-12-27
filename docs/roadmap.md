@@ -1981,7 +1981,9 @@ actions, with the files it names):
 
 **Tracker waits on `/Discovery` in its loop - FOUND 7 December 2026** (the clipboard lane): `mdns.browse` runs inside Tracker's `net_frame`, so when `mdnsd` does not answer, the whole window stops - against *nothing on the desktop waits on a server*. The fix is the window's worker or a pulse (`docs/nowait.md`).
 
-**Every application in the DISPLAY band starves the servers below it - FOUND 7 December 2026** (the clipboard lane): with Solar System running flat out on one processor, the network stack and `mdnsd`, in NORMAL, never ran, and `/Discovery` never answered. `init.lua`'s "The screen to everything" grant already calls itself wrong; which band an application's compute belongs in is Diego's decision (`docs/scheduler.md`).
+**Every application in the DISPLAY band starves the servers below it - FOUND 7 December 2026** (the clipboard lane): with Solar System running flat out on one processor, the network stack and `mdnsd`, in NORMAL, never ran, and `/Discovery` never answered. `init.lua`'s "The screen to everything" grant already calls itself wrong; which band an application's compute belongs in is Diego's decision (`docs/scheduler.md`). **Decided 27 December 2026: applications run below the window manager** (Diego, asked: "yes"); how is `scheduler.md`, *Applications below the window manager*. After Release 1, first of the scheduler's work.
+
+**Cores that differ: performance, efficiency, and two threads on one core - ASKED and agreed 27 December 2026** (Diego: "what are the intel efficient and performance core for and how would kosmos treat them differently in the scheduler?", then "yes" to two parts). After Release 1: **H1**, each core's kind, its capacity, the processors that share it and its cache, read at boot and shown in System Monitor; **H2**, a new thread on a whole idle core before the second half of a busy one, and game mode keeping a whole core - for the M700 and the T14 as they are. When there is a machine with both kinds of core: **H3** to **H6**, which core each work prefers. `scheduler.md`, *Cores that differ*.
 
 **The website made simple, with a film - ASKED 7 December 2026** (Diego: "We will rework the website today with a much simpler web and instead of several screenshots we will do a video récord of kosmos of how it works"): one page, the film first, the facts, How to run it and a short Who makes it; Applications, Hardware, Philosophy, the author's page and the screenshots go, their words left to the book. The film is about two minutes recorded on the M700 by `record-screen` (`screenrecord.md` R6), driven from the Mac so it can be taken again each release. Mockup and questions: `docs/website.md`, `docs/website.html`. **Agreed the same day**: one page and the book's, a music track under the film, the MP4 in the site, the shot list as drawn. The music is Kevin MacLeod's "Digital Lemonade" (CC BY 4.0, credited) for now; **then a track of Kosmos's own, made in Groove**, replaces it (Diego: "For now use the digital Lemonade track but we will create our own in Groove"). **Two Groove demos made for it, 0.12.299** (Diego: "Let's make a nice chillout track in groove and a more techno track in Groove and save them as demo tracks"): Chillout and Warehouse in `user/lib/groove/demos.lua`, in the Demos menu and as `groove --chillout` / `--warehouse`, rendered on the Mac by `tools/groove_render.lua`; Diego listens and picks the film's track. **Two more, 0.12.300** (Diego: "i would like to make 2 more / a progressive techno track / and rock track"): Progressive (124 bpm, its arpeggio's filter on automation lanes) and Rock (120 bpm, guitars built from a driven saw and square), in the menu and as `--progressive` / `--rock`. The film is made by `tour record` on the machine (`user/bin/programs/tour.lua`), so it can be taken again and tweaked.
 
@@ -2139,8 +2141,9 @@ Music and Video stay. Agreed the same day: it is
 called **Preview**, and a double click opens Markdown and Word documents in it,
 while photos, songs, films and PDFs keep their own applications, each type
 changeable in Preferences. Drawn in `docs/preview.html` ("Preview mockup is
-great", the same day), designed in `docs/preview.md`. **V1 to V3, the viewers, the
-window, and Markdown, text and code, are built** (0.12.475 to 0.12.477); V4 and V5 are Release 1's too.
+great", the same day), designed in `docs/preview.md`. **V1 to V4, the viewers, the
+window, Markdown, text and code, and Word documents and ZIPs, are built** (0.12.475 to 0.12.478);
+V5 is Release 1's too.
 **A format is one file.** Diego, the same day: "We should be able to tell which
 formats preview opens", "What if I want to add a new format like a 3ds 3d model or
 glb", "We can do a kit for it and have preview use it right?" Yes: what shows a
@@ -2177,6 +2180,8 @@ it, and every program reads the format from then on. A file nothing reads offers
 package that does, where the server has one. **PSD** is the first: the layers and the
 flattened picture a PSD carries, by the reader `photoedit.md` plans for Kosmos Paint,
 which becomes this one.
+
+**A preview panel in Tracker - ASKED 27 December 2026** (Diego: "We should add preview panel to tracker as well as now we have all the features developed for it", "So we can preview files in tracker directly"): the file chosen, shown beside the list by Preview's own view, in a panel that is shown, hidden and made wider. Drawn and agreed the same day ("Preview panel is great"): songs and films wait for play, the panel starts hidden, and it is Release 1's, after V5. Not built: `trackerpreview.html`.
 
 **The processor's speed: measured, then asked for** - Diego, 11 October
 2026, with Cafesa3D rendering the same scene on both machines: "Why is the

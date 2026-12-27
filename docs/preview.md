@@ -3,7 +3,7 @@
 Any file, shown. The space bar shows it in a panel over Tracker, which is
 Quick Look and is built; opening the file shows the same thing in a window.
 Drawn in `preview.html`, and agreed on 27 December 2026 with the answers
-recorded in `roadmap.md` (*Viewer*). V1 to V3 built.
+recorded in `roadmap.md` (*Viewer*). V1 to V4 built.
 The diagram is `preview-architecture.png`, drawn from
 `preview-architecture.html`.
 
@@ -101,8 +101,12 @@ decoded when the key rests, off the window's own thread (`window:ask`,
    **Built, 0.12.476** (`testing.md` 18.1377).
 3. **V3**: Markdown, text and code; Reader removed. **Built, 0.12.477**
    (`testing.md` 18.1378), with selecting and copying their words, which was V5's.
-4. **V4**: Word documents; ZIP.
+4. **V4**: Word documents; ZIP. **Built, 0.12.478** (`testing.md` 18.1379).
 5. **V5**: find and copy everywhere there are words; File Types.
+
+And a panel inside Tracker's window, the same view beside the list, asked for on 27
+December and agreed as drawn: `trackerpreview.html`. Songs and films wait there for
+play, the panel starts hidden, and it is Release 1's. Not built.
 
 Release 1 ends there. Then:
 

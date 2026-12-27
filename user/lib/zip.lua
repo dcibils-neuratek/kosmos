@@ -312,13 +312,36 @@ function safe(name)
   return name
 end
 
+-- `n` bytes of a file from `at`, as a string, or nil when they cannot be read.
+local function part_of(path, at, n)
+  local window = region(math.max(1, math.min(n, regions.WINDOW)))
+  local out, done = {}, 0
+
+  if not window then return nil end
+
+  while done < n do
+    local want = math.min(n - done, regions.WINDOW)
+
+    if fs.read_into(path, window.cap, at + done, want) ~= want then break end
+
+    out[#out + 1], done = sys.region_read(window.cap, 0, want), done + want
+  end
+
+  free(window)
+  return done == n and table.concat(out) or nil
+end
+
 --
 -- The archive's entries, read from its directory: `{ name, dir, method,
 -- crc, csize, usize, offset }`, and the region holding the whole archive,
 -- which the caller gives back. Nil and why for an archive this does not
 -- read - damaged, encrypted, split, or compressed some other way.
 --
-local function read_directory(path)
+-- With `listing`, only the end of the file and its directory are read, and
+-- the entries have no `data`. A store that cannot read part of a file is
+-- read whole, and then the region comes back as it does without `listing`.
+--
+local function read_directory(path, listing)
   local attrs = fs.getattr(path)
 
   if not attrs or attrs.kind == "directory" then
@@ -329,18 +352,23 @@ local function read_directory(path)
 
   if size < 22 then return nil, path .. " is not a zip" end
 
-  local whole, why = region(size)
+  -- The end record is the last one: it is followed only by a comment.
+  local n = math.min(size, 65535 + 22)
+  local whole, tail, why = nil, listing and part_of(path, size - n, n) or nil, nil
 
-  if not whole then return nil, why end
+  if not tail then
+    whole, why = region(size)
 
-  if read_in(path, whole, size) ~= size then
-    free(whole)
-    return nil, path .. ": could not be read"
+    if not whole then return nil, why end
+
+    if read_in(path, whole, size) ~= size then
+      free(whole)
+      return nil, path .. ": could not be read"
+    end
+
+    tail = sys.region_read(whole.cap, size - n, n)
   end
 
-  -- The end record, the last one: it is followed only by a comment.
-  local n = math.min(size, 65535 + 22)
-  local tail = sys.region_read(whole.cap, size - n, n)
   local at, from = nil, 1
 
   repeat
@@ -365,7 +393,10 @@ local function read_directory(path)
 
   if cd_at + cd_size > size then return damaged() end
 
-  local cd = sys.region_read(whole.cap, cd_at, cd_size)
+  local cd = whole and sys.region_read(whole.cap, cd_at, cd_size) or part_of(path, cd_at, cd_size)
+
+  if not cd then return damaged() end
+
   local out, pos = {}, 1
 
   for _ = 1, entries do
@@ -373,7 +404,7 @@ local function read_directory(path)
       return damaged()
     end
 
-    local _, _, _, flags, method, _, _, crc, csize, usize, nlen, elen, clen,
+    local _, _, _, flags, method, _, date, crc, csize, usize, nlen, elen, clen,
           _, _, _, offset = string.unpack("<I4I2I2I2I2I2I2I4I4I4I2I2I2I2I2I4I4",
                                           cd, pos)
     local raw = cd:sub(pos + 46, pos + 45 + nlen)
@@ -398,31 +429,43 @@ local function read_directory(path)
 
     if offset + 30 > size then return damaged() end
 
-    local sig, _, _, _, _, _, _, _, _, lnlen, lelen =
-      string.unpack("<I4I2I2I2I2I2I4I4I4I2I2",
-                    sys.region_read(whole.cap, offset, 30))
+    local data
 
-    if sig ~= LOCAL then return damaged() end
+    if whole then
+      local sig, _, _, _, _, _, _, _, _, lnlen, lelen =
+        string.unpack("<I4I2I2I2I2I2I4I4I4I2I2",
+                      sys.region_read(whole.cap, offset, 30))
 
-    local data = offset + 30 + lnlen + lelen
+      if sig ~= LOCAL then return damaged() end
 
-    if data + csize > size then return damaged() end
+      data = offset + 30 + lnlen + lelen
+
+      if data + csize > size then return damaged() end
+    end
 
     out[#out + 1] = { name = name, dir = name:sub(-1) == "/",
                       method = method, crc = crc, csize = csize,
-                      usize = usize, data = data }
+                      usize = usize, data = data, date = date }
   end
 
   return out, whole
 end
 
--- What is in an archive, without opening it: the names and their sizes.
+-- What is in an archive, without opening it: each entry's `name`, `dir`,
+-- `usize`, and the `year`, `month` and `day` it was changed, or nothing for
+-- one with no date, which is kept as 1 January 1980.
 function zip.entries(path)
-  local list, whole = read_directory(path)
+  local list, whole = read_directory(path, true)
 
   if not list then return nil, whole end
 
   free(whole)
+
+  for _, e in ipairs(list) do
+    if e.date > (1 << 5 | 1) then
+      e.year, e.month, e.day = 1980 + (e.date >> 9), (e.date >> 5) & 15, e.date & 31
+    end
+  end
 
   return list
 end

@@ -91,9 +91,10 @@ fs = {
   read_into = function(path, cap, off, size)
     local f = io.open(path, "rb")
     if not f then return nil, "no such file" end
-    local data = f:read(size)
+    f:seek("set", off)
+    local data = f:read(size) or ""
     f:close()
-    sys.region_write(cap, off, data)
+    sys.region_write(cap, 0, data)
     return #data
   end,
 }

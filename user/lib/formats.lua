@@ -8,7 +8,8 @@
 --   formats.reader_for("stl")           -- the translator that reads it, or nil
 --   formats.translators()               -- all of them
 --
--- A kind is what a file shows as: picture, pdf, song, film or model. A
+-- A kind is what a file shows as: picture, pdf, word, markdown, text, code,
+-- song, film, archive or model. A
 -- translator turns a file's bytes into a kind (`docs/preview.md`). It is a
 -- Lua file in `/Kosmos/Libraries/translators`, or in `/Home/Translators`
 -- for one a person adds.
@@ -31,6 +32,8 @@ local BUILT_IN = {
   { name = "QuickTime", kind = "film", reads = { "mov" } },
   { name = "glTF", kind = "model", reads = { "gltf", "glb" } },
   { name = "Markdown", kind = "markdown", reads = { "md", "markdown" } },
+  { name = "Word", kind = "word", reads = { "docx" } },
+  { name = "ZIP", kind = "archive", reads = { "zip" } },
   { name = "Text", kind = "text", reads = { "txt" } },
   { name = "Code", kind = "code",
     reads = { "lua", "c", "h", "cpp", "hpp", "py", "sh", "js", "css", "html", "json", "xml", "yaml",
@@ -41,7 +44,8 @@ local KOSMOS = { dir = "/Kosmos/Libraries/translators", from = "Kosmos" }
 local YOURS = { dir = "/Home/Translators", from = "You" }
 
 local WORDS = { picture = "picture", pdf = "document", song = "song", film = "film", model = "model",
-                markdown = "document" }
+                markdown = "document",
+                word = "document", archive = "archive" }
 
 local by_ending = {}
 

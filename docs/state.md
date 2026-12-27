@@ -7,16 +7,16 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-27, at 0.12.477.
+Last updated: 2026-12-27, at 0.12.478.
 
 ---
 
 ## Where it is
 
 **27 December, next**: the T14's radios with a stick of today's build; then Preview's
-V4 and V5 (`preview.md`), and the rest of `release1.md`'s table. Done today: the editor's columns
+V5 (`preview.md`), and the rest of `release1.md`'s table. Done today: the editor's columns
 (0.12.472, 18.1373), Paint asking before losing changes (0.12.473), Welcome setting a new machine up
-(0.12.474), and Preview's viewers and window (0.12.475 to 0.12.477, 18.1376 to 18.1378; Reader is gone).
+(0.12.474), and Preview's viewers and window (0.12.475 to 0.12.478, 18.1376 to 18.1379; Reader is gone).
 
 **27 December: the clipboard is done** (0.12.467 to 0.12.471, `testing.md` 18.1368 to
 18.1372): applications' own copies, JetSki, VNC both ways, Mail's reading pane, and Linux.

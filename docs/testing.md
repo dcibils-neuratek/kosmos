@@ -54146,3 +54146,31 @@ with no colours; and the book's picture of Preview, which `make book-shots` take
 
 The whole gate: 246 of 247 suites in 1126 s. `x86-player-exact` failed under the
 load and passed alone straight after.
+
+## 18.1379 Preview V4: Word documents and ZIPs (27 December 2026)
+
+`viewers/word.lua` reads a document with `docxread`, sets it with `pageset` and
+draws it with `pagedraw`, as Kosmos Write does, so a page is the same in both. The
+pages one under another came out of the PDF viewer into `viewers/pages.lua`, which
+both use. `viewers/archive.lua` lists a ZIP in the kit's columns with Tracker's
+icons, a folder saying how many are in it and shut or opened by a click, and the header's button says Extract, which is Tracker's own unpacking.
+A `.docx` opens in Preview by a double click; a `.zip` still opens in Tracker.
+
+`zip.entries` read the whole archive to list it. It reads the end of the file and
+its directory now, and each entry carries its date. Kosmos Write and the Word
+reader list their files through it too.
+
+`run_preview.py` has 33 checks, among them a page of a Word document on the screen, the
+archive's rows with their sizes and dates, a folder shut by a click, and the
+archive unpacked with a file read back. `test_docxread.lua`'s stand-in for
+`fs.read_into` took the place in the file for a place in the region, which nothing
+had seen while every read began at 0.
+
+**Not covered**: a long Word document, which is read and set on the window's thread;
+a page of another size than the first; a large archive timed; a ZIP on a store
+that cannot read part of a file; an archive too damaged to list; and a PC.
+
+The whole gate, before the list was redrawn with icons: 243 of 244 suites in 1243 s.
+`x86-motion` lost a key pressed during an animation, and passed alone. The suites the
+redrawn list reaches ran again after it: 34 of 35, and `x86-display-3`, which read a
+Deskbar button's colour too soon under the load, passed alone (106 checks).

@@ -202,3 +202,51 @@ So **game mode belongs to an application**, never to the machine: the
 policy stays Balanced, and one application at a time has the band and the
 core.
 
+## Applications below the window manager
+
+Decided 27 December 2026, for after Release 1. Every program is handed the
+screen (`init.lua`, *The screen to everything*), and `process_grant_screen` puts
+its main thread in DISPLAY beside the window manager.
+
+- The screen goes to the programs that say `kosmos: needs screen`, and the rest
+  start in NORMAL. A program then no longer has the framebuffer in its address
+  space, which is authority nobody meant to give it.
+- **First, a yield in NORMAL has to be fair.** When this was tried, a program
+  that spins on `sys.yield()` never ran while the desktop did.
+- To settle by measuring: whether applications share NORMAL with the servers or
+  have a place of their own, and that a key and a drag are answered as fast as now
+  with every core busy.
+
+## Cores that differ
+
+Agreed 27 December 2026. A performance core is large and fast. An efficiency core
+is smaller and slower, for less power and area. No PC Kosmos has run on has both;
+the Alienware x14 in `targets.md` does. Nebula counts every processor as equal,
+and two hardware threads of one core as two cores.
+
+| Step | What | When |
+|---|---|---|
+| **H1** | Each core's kind (CPUID 7 and 1AH, read on that core), capacity (`IA32_HWP_CAPABILITIES`), siblings and cache group (leaf 1FH or 0BH); in `sysinfo`, System Monitor and This Machine. The boot log says which kind core zero is | After Release 1 |
+| **H2** | A new thread on a whole idle core before the sibling of a busy one, and game mode keeping both halves of its core. Measured on the M700 | After Release 1 |
+| **H3** | A preference for each thread, from its band and from the window manager saying which application is in front | With a machine that has both |
+| **H4** | A thread moved when its turn ends, as well as when it blocks, with a limit on how often | With it |
+| **H5** | The language model's work cut in small pieces taken in turn: equal parts wait for the slowest core | With it |
+| **H6** | The processor's own table of how fast each core is now (Hardware Feedback Interface), if H1's fixed numbers are not enough | If needed |
+
+**Where work goes**, as a preference and never a prohibition: the window manager,
+keys and the application in front on performance cores; a game on a whole one;
+sound on a performance core until its longest wait has been measured on the other
+kind; LOW work on efficiency cores first, and on any idle core, since Cafesa3D's
+render runs there. With the performance cores full, an idle efficiency core comes
+before the second half of a busy performance core. On each core the highest band
+still runs first.
+
+**H4's move** cannot be made while the thread is still on its own stack. It
+belongs in `arrived()`, which the next thread runs after the switch.
+
+**Testing**: the CPUID answers on the Mac from recorded ones, placement as a pure
+function with invented machines, and a boot word that names QEMU's cores as one
+kind or the other. QEMU cannot show whether any of it is faster.
+
+**Still Diego's, with H3**: whether the application in front keeps performance
+cores on battery.

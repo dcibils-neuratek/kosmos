@@ -1,3 +1,9 @@
+0.12.478  27 December 2026
+Preview: Word documents, and what a ZIP holds
+    A Word document shows its pages as Kosmos Write lays them out, and a
+    double click opens it here. A ZIP is a list of its folders and files,
+    and Extract unpacks it.
+
 0.12.477  27 December 2026
 Preview: Markdown, text and code, and it takes the place of Reader
     A Markdown document opens as a page to read, with its links. Its text can

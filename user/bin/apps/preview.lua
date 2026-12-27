@@ -5,7 +5,7 @@
 -- kosmos: name Preview
 -- kosmos: section Work
 -- kosmos: about Any file, shown
--- kosmos: opens png jpg jpeg gif webp pdf mp3 wav mp4 m4v mov md txt
+-- kosmos: opens png jpg jpeg gif webp pdf mp3 wav mp4 m4v mov md txt docx zip
 -- kosmos: image media optional
 -- Preview: any file, shown in a window (`docs/preview.md`).
 --
@@ -101,6 +101,12 @@ local function other_opener(e)
   end
 end
 
+-- What opening a file there is called: Tracker unpacks an archive.
+local function open_words(e, program)
+  return formats.kind(e.path, e.attrs) == "archive" and program == "tracker" and "Extract"
+         or "Open in " .. filetypes.app_name(program)
+end
+
 local function current() return folder and folder:current() end
 
 -- The header, from what is known of the file by its name.
@@ -111,7 +117,7 @@ local function name_it()
   header.title = e and name_of(e.path) or "Preview"
   header.sub = ""
   open_in.hidden = program == nil
-  open_in.text = program and ("Open in " .. filetypes.app_name(program)) or ""
+  open_in.text = program and open_words(e, program) or ""
   open_in:fit()
   win:retitle(e and "Preview - " .. name_of(e.path) or "Preview")
   win.dirty = true
@@ -273,7 +279,7 @@ local dots = ui.dots(function()
   local zooms = view:can_zoom()
   local items = {
     { text = "Open\u{2026}", line = "open", hint = "Ctrl O", on_choose = open_one },
-    { text = program and "Open in " .. filetypes.app_name(program) or "Open in\u{2026}",
+    { text = program and open_words(e, program) or "Open in\u{2026}",
       line = "openwith", hint = "Return", disabled = not program or nil, on_choose = open_there },
     { text = "Show in Tracker", line = "folder", disabled = not e or nil,
       on_choose = function() launch("tracker", files.quote(files.parent(e.path))) end },
