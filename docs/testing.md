@@ -54049,3 +54049,22 @@ a window away without asking the application, so it proves nothing about a perso
 
 **Not covered**: a picture dropped on Paint; Save in the sheet for a picture never saved,
 which goes through Save As; Save As over a `.paint` that is there, which is refused.
+
+## 18.1375 Welcome sets a new machine up (27 December 2026)
+
+On the first page of a machine where Welcome was never met, *Set up this machine* shows the
+keyboard's layout, the time zone and the password, each changed there. It goes when the page
+is left or the window closed. The city list is `zonelist.lua`, which Preferences uses too:
+choosing a city by hand turns *Set time zone automatically* off, so the network's answer no
+longer replaces it, not even one already on its way (`timed`).
+
+`run_welcome.py`, 25 checks in five boots side by side: Spanish chosen and `ñ` typed, a city
+searched and chosen, the password's sheet asked for and cancelled, the group gone after the
+page was left, a zone said to come from the network, and a city chosen in Preferences.
+
+**A fault the test found before it landed**: the list now selects an only match by itself, and
+a press on a row already selected was not heard, so a city searched in Preferences could not
+be chosen. The list hears every press now.
+
+**Not covered**: a password set all the way from Welcome, whose sheet `x86-lockpage` holds; the
+network's answer arriving while the page is open, or while a person is choosing.

@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies text
 -- kosmos: icon rocket
 -- kosmos: name Welcome
 -- kosmos: section System
@@ -38,6 +38,11 @@
 --   seen (`prefs.open("welcome").seen`) when the page opens, so a window
 --   that is killed does not show it again.
 --
+-- **Set up this machine**, on the first page of a machine where Welcome was
+-- never met: the keyboard's layout, the time zone and the password, as they
+-- are, each changed there and then. It goes when that page is left or the
+-- window closed; Preferences has the same three.
+--
 -- It holds nothing a person typed. Show at Startup is `startup` in the
 -- same settings, which Preferences' Startup page shows too.
 --
@@ -47,6 +52,8 @@ local prefs = use("/Kosmos/Libraries/prefs.lua")
 local changes = use("/Kosmos/Libraries/changes.lua")
 local menu = use("/Kosmos/Libraries/deskbarmenu.lua")
 local clock = use("/Kosmos/Libraries/clock.lua")
+local keyboard = use("/Kosmos/Libraries/keyboard.lua")
+local zonelist = use("/Kosmos/Libraries/zonelist.lua")
 local theme = ui.theme
 local L = ui.layout
 
@@ -205,6 +212,102 @@ local function read_whatsnew()
   return g
 end
 
+--------------------------------------------------------------------------
+-- Set up this machine: three rows whose controls are the kit's.
+--------------------------------------------------------------------------
+
+local setup = { on = settings.seen == "", hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000,
+                read_at = 0, said = "" }
+
+-- A sheet of the window manager's, over everything: the password's.
+local function password_sheet()
+  local r = fs.send("/Running/wm", { type = "lock_sheet",
+                                     what = setup.state == "none" and "set" or "change" })
+
+  print("welcome: the password sheet " .. ((type(r) == "table" and r.ok) and "asked for" or "refused"))
+end
+
+setup.try = ui.field{ w = 76, h = 22, name = "Try the keyboard" }
+
+setup.layout = ui.dropdown{ choices = keyboard.OFFERED, value = keyboard.chosen(), name = "Keyboard",
+                            on_change = function(self, name)
+                              local r = fs.send("/Running/wm", { type = "keyboard", layout = name })
+                              local ok = type(r) == "table" and r.ok
+
+                              if not ok then self.value = keyboard.chosen() end
+                              print(("welcome: keyboard %s %s"):format(name, ok and "chosen" or "refused"))
+                            end }
+
+setup.zone = ui.dropdown{ choices = { { "", "Choose City" } }, value = "", name = "Time zone" }
+
+function setup.zone:open()
+  local sheet = ui.sheet{ title = "Time Zone", w = 420,
+                          on_close = function() setup.sheet = nil end }
+
+  local function choose(name)
+    if not name then return end
+
+    local ok, why = zonelist.keep(name)
+
+    print("welcome: time zone " .. name .. (ok and "" or (" not kept: " .. tostring(why))))
+    if not ok then win:notice("The time zone was not kept: " .. tostring(why)) end
+    sheet:close()
+    setup.read()
+  end
+
+  local cities = zonelist.view{ w = 384, rows = 8, on_open = choose }
+
+  sheet:line(cities)
+  sheet:foot{ { "Choose", function() choose(cities:chosen()) end, true },
+              { "Cancel", function() sheet:close() end } }
+  setup.sheet = sheet
+  win:add(sheet)
+  win:focus_on(cities.field)
+  print("welcome: the cities")
+  return true
+end
+
+-- The three as they are now. The page is drawn again when one changed.
+function setup.read()
+  local now, zone = clock.now(), clock.zone()
+  local lock = fs.send("/Running/wm", { type = "lock_state" })
+  local time = now and ("It is %02d:%02d there."):format(now.hour, now.min) or ""
+  local z, p = setup.zone_row, setup.password_row
+
+  setup.read_at = sys.ticks()
+  setup.state = type(lock) == "table" and lock.ok and lock.state or nil
+
+  if zone then
+    z.words = (zonelist.from_network() and "Found from your network. " or "") .. time
+  else
+    z.words = "Not found from your network."
+  end
+
+  setup.zone.choices = { { zone or "", zone and zonelist.words(zone) or "Choose City" } }
+  setup.zone.value = zone or ""
+  setup.zone:fit()
+
+  p.words = setup.state == "none" and "None, so anyone at this computer can use it."
+            or setup.state and "A password is set." or "The keyring did not answer."
+  p.right = setup.state and { kind = "password",
+                              what = setup.state == "none" and "Set Password\u{2026}"
+                                     or "Change Password\u{2026}" } or nil
+
+  local said = ("%s, %s, password %s"):format(zone or "no zone",
+               zonelist.from_network() and "from the network" or "chosen", tostring(setup.state))
+
+  if said ~= setup.said then print("welcome: set up: " .. said) end
+  if said .. z.words ~= setup.drawn then win.dirty = true end
+  setup.said, setup.drawn = said, said .. z.words
+end
+
+setup.zone_row = { icon = "datetime", title = "Time zone", words = "", control = setup.zone }
+setup.password_row = { icon = "check", title = "Password", words = "" }
+setup.group = { name = "Set up this machine", rows = {
+  { icon = "keyboard", title = "Keyboard", words = "Type here to try it:", control = setup.layout,
+    after = setup.try },
+  setup.zone_row, setup.password_row } }
+
 local new_count = changes.grouped(since).new.count
 
 local function unseen_count()
@@ -228,6 +331,8 @@ local function act(right)
   elseif right.kind == "book" then
     launch("book", right.what)
     print("welcome: the book at " .. tostring(right.what))
+  elseif right.kind == "password" then
+    password_sheet()
   end
 end
 
@@ -891,6 +996,7 @@ local function right_words(right)
   if right.kind == "key" then return right.what, true end
   if right.kind == "open" then return "Open", false end
   if right.kind == "book" then return "Read", false end
+  if right.kind == "password" then return right.what, false end
   return nil
 end
 
@@ -940,7 +1046,7 @@ function view:draw(g)
       end
 
       local words, key = right_words(r.right)
-      local right_w = words and gfx.measure(words, key and "mono" or "ui") or 0
+      local right_w = r.control and r.control.w or words and gfx.measure(words, key and "mono" or "ui") or 0
       local tx = x + ICON_BOX + 12
       local room = left + rw - 14 - (right_w > 0 and right_w + 16 or 0) - tx
       local th, uh = gfx.height("label"), gfx.height("ui")
@@ -951,11 +1057,34 @@ function view:draw(g)
         g:text(tx, ty + th + 1, ui.fitted(r.words, room, "ui"), theme.text_dim, nil, "ui")
       end
 
+      -- The row's own controls stand where the page has scrolled them to.
+      if r.control then
+        r.control.x, r.control.y = left + rw - 14 - r.control.w, y + (ROW_H - r.control.h) // 2
+      end
+
+      if r.after then
+        r.after.x = tx + gfx.measure(r.words, "ui") + 8
+        r.after.y = ty + th + 1 + (uh - r.after.h) // 2
+      end
+
       if words then
         local rx = left + rw - 14 - right_w
 
         g:text(rx, y + (ROW_H - uh) // 2, words, key and theme.text_dim or theme.accent, nil,
                key and "mono" or "ui")
+      end
+
+      -- Where the setup rows' controls are, in the window's points, for a harness.
+      if r == setup.password_row then
+        local function at(c) return SIDE + c.x + c.w // 2, L.head + c.y + c.h // 2 end
+        local kx, ky = at(setup.layout)
+        local tx2, ty2 = at(setup.try)
+        local zx, zy = at(setup.zone)
+        local said = ("keyboard %d,%d; try %d,%d; zone %d,%d; password %d,%d"):format(kx, ky, tx2, ty2,
+                     zx, zy, SIDE + left + rw - 40, L.head + y + ROW_H // 2)
+
+        if said ~= setup.places then print("welcome: set up at " .. said) end
+        setup.places = said
       end
 
       if r.right and r.right.kind ~= "key" then
@@ -1087,6 +1216,8 @@ function foot:mouse(action, x)
 end
 
 choose_page = function(id)
+  if id ~= "welcome" then setup.on = false end
+
   -- Leaving What's new: what it showed as new is seen now, and the next
   -- look starts from there.
   if page == "whatsnew" and id ~= "whatsnew" then
@@ -1118,11 +1249,16 @@ choose_page = function(id)
   else
     shape = read_page(id)
     header.sub = nil
+    if id == "welcome" and setup.on then
+      table.insert(shape.groups, 1, setup.group)
+      setup.read()
+    end
   end
 
   header.title = p.title
   if id == "welcome" then header.sub = "Kosmos " .. version end
 
+  for _, c in ipairs{ setup.layout, setup.try, setup.zone } do c.hidden = not setup.on end
   view:show(shape)
 
   -- What's new seen: counted from now, and the sidebar's count gone.
@@ -1223,6 +1359,11 @@ end
 function win:on_key(c)
   local k, mods = ui.keyparts(c)
 
+  if k == 27 and setup.sheet then
+    setup.sheet:close()
+    return true
+  end
+
   -- Ctrl 1 to Ctrl 5, the pages in order.
   if mods and (mods & ui.CTRL) ~= 0 then
     if type(k) == "number" and k >= 49 and k <= 53 then
@@ -1238,16 +1379,29 @@ win:add(side_ground)
 win:add(side)
 win:add(header)
 win:add(view)
+view:add(setup.layout)
+view:add(setup.try)
+view:add(setup.zone)
+
+-- Once a second while the group shows: the zone arrives from the network
+-- seconds after the desktop, and a password sheet closes by itself.
+local ticker = ui.view{ x = 0, y = 0, w = 0, h = 0 }
+
+function ticker:tick()
+  if setup.on and sys.ticks() - setup.read_at >= setup.hz then setup.read() end
+end
+
+win:add(ticker)
 win:add(foot)
 
 choose_page(page)
 win:focus_on(view)
 print(("welcome: open on %s, Kosmos %s%s"):format(page, version, by_itself and ", by itself" or ""))
 
--- **Met once** (W4): opened by itself on a new /Home, on its first page,
+-- **Met once** (W4): opened on a new /Home, on its first page,
 -- it counts this version seen - so it opens by itself again only after an
 -- update, on What's new, at what came since. What's new counts its own.
-if by_itself and page == "welcome" then
+if page == "welcome" and (by_itself or settings.seen == "") then
   local newest = changes.newest()
 
   if newest and newest ~= settings.seen then

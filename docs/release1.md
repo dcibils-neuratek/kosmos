@@ -36,10 +36,10 @@ asking before closing in Text Editor, the IDE and Backlog.
 
 | | Left | Size |
 |---|---|---|
-| R1-5 | K4 to K6 built. Left: K7, and the first start's layout row (R1-1) | S |
+| R1-5 | K4 to K6 built, and the layout on Welcome's first page (0.12.474). Left: K7 | S |
 | R1-6 | Built: T2-T6 in 0.12.383-0.12.386, the zone from the network included | - |
 | R1-13 | The everyday applications finished to their mockups, Chat first (`mockup-audit.md`) | L |
-| R1-1 | The first-start sheet's keyboard and zone rows, the known-limits page, the three downloads from a clean tree, the version | M |
+| R1-1 | Built: the keyboard, zone and password on Welcome's first page (0.12.474). Left: the known-limits page, the three downloads from a clean tree, the version | M |
 | R1-7 | Built: the clipboard's C1 to C10, the last of them copy and paste with Linux in 0.12.471 (its x86-64 half waits for the M700). The Mac's clipboard in QEMU's window is after Release 1 | - |
 | R1-14 | Preview (`preview.html`): any file in a window, over Quick Look's library; Reader goes | M |
 | R1-8 | Built: Kosmos Paint asks too (0.12.473); Mail's composer keeps a draft, which is enough | - |

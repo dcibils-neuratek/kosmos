@@ -1,3 +1,9 @@
+0.12.474  27 December 2026
+Welcome: set up the keyboard, the time zone and a password on a new machine
+    Its first page shows the three as they are, and each can be changed
+    there. Afterwards they are in Preferences.
+Time zone: a city you choose stays, whatever network you join
+
 0.12.473  27 December 2026
 Kosmos Paint: asks before unsaved changes are lost
     When you close it, and when you open another picture. Its own documents

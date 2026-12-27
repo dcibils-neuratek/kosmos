@@ -203,8 +203,9 @@ local function network_key()
 end
 
 -- Asks the zone service where this network is and keeps the zone it
--- names, when this image carries it. The zone, or nil and why.
-local function ask_zone()
+-- names, when this image carries it. The zone, or nil and why. Asked `by_itself`,
+-- a zone a person chose while the service was answering stays.
+local function ask_zone(by_itself)
   local booted = sys.boot("opt/kosmos/zoneservice")
   local service = booted and booted ~= "" and booted or ZONE_SERVICE
   local reply, why = http.get(service)
@@ -221,6 +222,7 @@ local function ask_zone()
 
   local t = prefs.read("clock")
 
+  if by_itself and t.auto_zone == false then return nil, "a city was chosen meanwhile" end
   t.zone = name
   prefs.write("clock", t)
 
@@ -330,7 +332,7 @@ while true do
     local key = network_key()
 
     if key and key ~= status().network then
-      local name, why = ask_zone()
+      local name, why = ask_zone(true)
 
       print("timed: " .. (name and ("the zone is " .. name) or ("no zone: " .. why)))
     end

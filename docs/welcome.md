@@ -197,6 +197,10 @@ files, taken with them.
   their desktops open what they were written against.
 - **W5 (0.12.250).** `x86-welcome` holds W1 to W4 in 11 checks over four
   boots, and Welcome is in `make shot`'s gallery.
+- **Set up this machine (0.12.474).** The first page's group on a new
+  machine, as `welcome.html` draws it: keyboard, time zone and password.
+  "New" is `seen` still empty in Welcome's settings. The city list is
+  `zonelist.lua`, shared with Preferences.
 
 ### What building it would take
 
