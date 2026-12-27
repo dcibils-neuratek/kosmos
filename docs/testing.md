@@ -54348,3 +54348,31 @@ the WebP keeps its bytes.
 `x86-irc-window` chooses *Private server* and finds a password asked for, and
 *Other* and finds none. It also chooses a conversation in the sidebar by its
 network and name, which the kit's sidebar can now be asked for.
+
+## 18.1387 Kosmos's own chat server (27 December 2026)
+
+0.12.486, `irc.md` S1 and S2. `test_tlsserve` on the Mac (30 checks): the TLS
+Kit's client and server talk to each other, and the certificates it writes
+have the names and dates asked for, a leap day and a date past 2049 among them.
+
+`x86-ircd` (46 checks) speaks to `ircd` in QEMU with clients in Python over
+OpenSSL's TLS: the certificate is the one printed and TLS 1.1 is refused; a
+line, an echo, a private message and a long line cut at a whole character;
+names in use; a room's topic, key, invitation, limit and KICK; what was missed,
+with each line's time; thirty lines at once slowed while another person is
+answered at once; a password; only the people listed, by SASL, with the same
+answer for a wrong name and a wrong password; Disconnect; and a log with
+nothing said in it. Its control, `--open`, never asks for the password, and the
+check that somebody is refused fails as it must.
+
+`x86-ircd-chat` (9 checks) has Chat's `chatd` join on the same machine. The
+certificate is remembered, lines go both ways, and a changed certificate is
+refused before a byte is sent. Without *Private server* it is refused as any
+unsigned one is.
+
+**Found while testing**: an IRC application asks for its nickname before it
+signs in, so a listed person was refused their own name. The server now
+decides once they have signed in.
+
+**Not covered**: a room of 200 people; two real PCs; an IRC application other
+than Chat, such as irssi.

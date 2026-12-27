@@ -15320,7 +15320,8 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   with an invitation to paste; *Private server* in Add Network, 0.12.485.
   **S1 to S3 moved into Release 1 the same day** (Diego: "In fact we can add
   a chat server to kosmos so the chat app works with our own server", "Just
-  like we have web server in kosmos").
+  like we have web server in kosmos"). **S1 and S2 built in 0.12.486**
+  (`testing.md` 18.1387); S3, the Servers page, next, drawn first.
   **For a company's own use** (Diego, 27 December 2026: "we can setup a private
   enterprise communication platform between kosmos computers without relying on
   3rd party services"). S1 to S3 give the rooms, private messages and the list

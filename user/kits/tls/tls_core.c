@@ -130,6 +130,7 @@ static void aw_start_chain(const br_x509_class **ctx, const char *server_name)
 
     a->check->vtable->start_chain(&a->check->vtable, server_name);
     br_x509_decoder_init(&a->leaf, NULL, NULL);
+    br_sha256_init(&a->sha);
     a->certs = 0;
     a->verdict = -1;
 }
@@ -152,6 +153,7 @@ static void aw_append(const br_x509_class **ctx, const unsigned char *buf, size_
 
     if (a->certs == 1) {
         br_x509_decoder_push(&a->leaf, buf, len);
+        br_sha256_update(&a->sha, buf, len);
     }
 }
 
@@ -342,7 +344,7 @@ static void session_keep(struct tls_conn *t)
     br_ssl_session_parameters p;
     int i, oldest = 0;
 
-    if (t->kept || t->insecure || t->name[0] == '\0'
+    if (t->kept || t->insecure || t->serving || t->name[0] == '\0'
         || (br_ssl_engine_current_state(&t->sc.eng) & (BR_SSL_SENDAPP | BR_SSL_RECVAPP)) == 0) {
         return;
     }
@@ -382,12 +384,88 @@ static int certificate_error(int err)
  * The door.
  *----------------------------------------------------------------------*/
 
+/* What a server here agrees to: forward secrecy and authenticated ciphers. */
+static const uint16_t serving_suites[] = {
+    BR_TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+    BR_TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+    BR_TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
+};
+
+/* Fresh randomness for a connection. Returns -1 with `*why` when there is none. */
+static int seed_engine(struct tls_conn *t, const char **why)
+{
+    unsigned char seed[32];
+
+    if (kosmos_entropy(seed, sizeof(seed)) != (long)sizeof(seed)) {
+        *why = "this machine has no source of randomness, and TLS without it would not be secure";
+        return -1;
+    }
+
+    br_ssl_engine_inject_entropy(&t->sc.eng, seed, sizeof(seed));
+    memset(seed, 0, sizeof(seed));
+    return 0;
+}
+
+int tls_core_identity(struct tls_server *who, const unsigned char *cert, size_t cert_len,
+                      const unsigned char *key, size_t key_len)
+{
+    if (cert_len == 0 || cert_len > sizeof(who->cert) || key_len != sizeof(who->key)) {
+        return -1;
+    }
+
+    memcpy(who->cert, cert, cert_len);
+    memcpy(who->key, key, key_len);
+    who->chain.data = who->cert;
+    who->chain.data_len = cert_len;
+    who->sk.curve = BR_EC_secp256r1;
+    who->sk.x = who->key;
+    who->sk.xlen = key_len;
+    return 0;
+}
+
+int tls_core_accept(struct tls_conn *t, const struct tls_server *who, struct tls_io io,
+                    const char **why)
+{
+    memset(t, 0, sizeof(*t));
+    t->io = io;
+    t->serving = 1;
+
+    /* The profile BearSSL names "full EC", held to TLS 1.2, where every
+     * suite left makes a new key for each connection. */
+    br_ssl_server_init_full_ec(&t->ss, &who->chain, 1, BR_KEYTYPE_EC, &who->sk);
+    br_ssl_engine_set_versions(&t->ss.eng, BR_TLS12, BR_TLS12);
+    br_ssl_engine_set_suites(&t->ss.eng, serving_suites,
+                             sizeof(serving_suites) / sizeof(serving_suites[0]));
+    br_ssl_engine_set_buffer(&t->ss.eng, t->iobuf, sizeof(t->iobuf), 1);
+
+    if (seed_engine(t, why) != 0) {
+        return -1;
+    }
+
+    if (!br_ssl_server_reset(&t->ss)) {
+        *why = error_name(br_ssl_engine_last_error(&t->ss.eng));
+        return -1;
+    }
+
+    pump(t);
+    return 0;
+}
+
+int tls_core_fingerprint(struct tls_conn *t, unsigned char out[32])
+{
+    if (t->serving || !t->insecure || t->anyway.certs == 0 || t->anyway.verdict < 0) {
+        return -1;
+    }
+
+    br_sha256_out(&t->anyway.sha, out);
+    return 0;
+}
+
 int tls_core_open(struct tls_conn *t, const char *name,
                   const unsigned char *const *ders, const size_t *der_lens, int count,
                   int insecure, struct tls_io io, const char **why)
 {
     size_t n = TAs_NUM;
-    unsigned char seed[32];
     struct sysinfo info;
 
     memset(t, 0, sizeof(*t));
@@ -436,14 +514,10 @@ int tls_core_open(struct tls_conn *t, const char *name,
                                  (uint32_t)(info.epoch % 86400u));
     }
 
-    if (kosmos_entropy(seed, sizeof(seed)) != (long)sizeof(seed)) {
-        *why = "this machine has no source of randomness, and TLS without it would not be secure";
+    if (seed_engine(t, why) != 0) {
         tls_core_free(t);
         return -1;
     }
-
-    br_ssl_engine_inject_entropy(&t->sc.eng, seed, sizeof(seed));
-    memset(seed, 0, sizeof(seed));
 
     /* A session this process kept for the name, offered back - never for a
      * connection going on whatever its certificate says. */

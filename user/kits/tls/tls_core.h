@@ -17,6 +17,8 @@
 
 #include "bearssl.h"
 
+#include "tls_cert.h"
+
 /* How bytes reach the connection and come from it, the caller's: `write`
  * answers how many it took, `read` how many it put at `buf` (0 for none
  * yet). Neither waits. */
@@ -41,10 +43,24 @@ struct tls_anyway {
     br_x509_decoder_context  leaf;
     int                      certs;
     int                      verdict;   /* what `check` said; -1 before */
+    br_sha256_context        sha;       /* of the server's own certificate */
+};
+
+/* What a server answers with: its certificate and its key. */
+struct tls_server {
+    unsigned char     cert[TLS_CERT_MAX];
+    unsigned char     key[TLS_KEY_BYTES];
+    br_x509_certificate chain;
+    br_ec_private_key sk;
 };
 
 struct tls_conn {
-    br_ssl_client_context   sc;
+    /* Both begin with the engine, so `sc.eng` is either's. */
+    union {
+        br_ssl_client_context sc;
+        br_ssl_server_context ss;
+    };
+    int                     serving;
     br_x509_minimal_context xc;
     struct tls_anyway       anyway;
     int                     insecure;
@@ -77,6 +93,24 @@ enum { TLS_HANDSHAKE = 0, TLS_OPEN = 1, TLS_CLOSED = 2 };
 int tls_core_open(struct tls_conn *t, const char *name,
                   const unsigned char *const *ders, const size_t *der_lens, int count,
                   int insecure, struct tls_io io, const char **why);
+
+/*
+ * The other side: a connection somebody opened to this machine, answered with
+ * `who`'s certificate. `who` stays the caller's and outlives `t`. TLS 1.2
+ * with forward secrecy, and nothing older. Returns 0, or -1 with `*why`.
+ */
+int tls_core_accept(struct tls_conn *t, const struct tls_server *who, struct tls_io io,
+                    const char **why);
+
+/* Reads a certificate and its key into `who`. Returns -1 if either will not do. */
+int tls_core_identity(struct tls_server *who, const unsigned char *cert, size_t cert_len,
+                      const unsigned char *key, size_t key_len);
+
+/*
+ * The SHA-256 of the certificate the server sent, for an `insecure` client
+ * that is open. Returns 0, or -1 when there is none.
+ */
+int tls_core_fingerprint(struct tls_conn *t, unsigned char out[32]);
 
 /* Plaintext in: how many bytes the engine took, 0 until it is open. */
 size_t tls_core_write(struct tls_conn *t, const void *p, size_t n);

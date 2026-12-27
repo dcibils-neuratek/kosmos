@@ -7039,6 +7039,19 @@ query. `find` and `watch` are built on exactly these two calls.
     end
   end
 
+  -- And the chat server: `opt/kosmos/ircd=6697` (`docs/irc.md`, S2).
+  local chat_port = sys.boot("opt/kosmos/ircd")
+
+  if chat_port and chat_port ~= "" then
+    out("starting ircd on port " .. chat_port .. "\n")
+
+    local ok, why = run_program("ircd", chat_port, true)
+
+    if not ok then
+      out("boot: ircd: " .. tostring(why) .. "\n")
+    end
+  end
+
   --
   -- **And word that the machine is up**, to whoever the command line names:
   -- `opt/kosmos/ready=192.168.1.38:47700`, which a network boot carries
@@ -7134,16 +7147,18 @@ query. `find` and `watch` are built on exactly these two calls.
       ssh = function(c)
         return "sshd", tostring(tonumber(c.port) or 22) .. (c.keys_only == true and " keys" or "")
       end,
+      chat = function(c) return "ircd", tostring(tonumber(c.port) or 6697) end,
     }
 
     -- Not the screen's: the window manager starts `vncd` when it starts,
     -- since it is what lends it the desktop (`wm.lua`, `remote`).
-    for _, id in ipairs({ "web", "telnet", "ssh" }) do
+    for _, id in ipairs({ "web", "telnet", "ssh", "chat" }) do
       local c = servers[id]
 
       if type(c) == "table" and c.at_start == true
          and not (id == "telnet" and telnet_port and telnet_port ~= "")
-         and not (id == "ssh" and ssh_port and ssh_port ~= "") then
+         and not (id == "ssh" and ssh_port and ssh_port ~= "")
+         and not (id == "chat" and chat_port and chat_port ~= "") then
         local program, argument = STARTS[id](c)
 
         out("starting " .. program .. " " .. argument .. "\n")

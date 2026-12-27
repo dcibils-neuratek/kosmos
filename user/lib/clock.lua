@@ -50,6 +50,15 @@ clock.FULL_MONTHS = { "January", "February", "March", "April", "May", "June",
                       "July", "August", "September", "October", "November",
                       "December" }
 
+-- A time as IRCv3 and ISO 8601 write it, in UTC: 2026-12-27T18:05:09.250Z.
+function clock.iso(epoch, ms)
+  local y, m, d = civil(epoch // 86400)
+  local s = epoch % 86400
+
+  return ("%04d-%02d-%02dT%02d:%02d:%02d.%03dZ"):format(y, m, d, s // 3600, s % 3600 // 60,
+                                                        s % 60, ms or 0)
+end
+
 --
 -- Minutes east of UTC at `epoch`, or now: Montevideo is -180, Berlin 60 in
 -- winter and 120 in summer. The settings are read each time, so a change

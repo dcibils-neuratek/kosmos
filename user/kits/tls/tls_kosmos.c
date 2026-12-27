@@ -17,6 +17,13 @@
  *                                                  -- or "closed", and why
  *   t:trusted()                                    -- true, or false and why
  *   t:resumed()                                    -- the session taken back
+ *   t:fingerprint()                                -- SHA-256 of the server's
+ *                                                  -- certificate, `insecure`
+ *
+ * And a server's side (`docs/irc.md`, S1):
+ *
+ *   local key, cert = tls.make("kosmos-m700")      -- a key and a certificate
+ *   local t = tls.server(conn, key, cert)          -- for a connection accepted
  *
  * Nothing here blocks. Each call moves what can move - records to the
  * connection, records from it - and returns; a caller waits on the
@@ -31,12 +38,14 @@
 #include "lua.h"
 #include "lauxlib.h"
 
+#include "kosmos.h"
 #include "tls_core.h"
 
 #define TLS_MT "kosmos.tls"
 
 struct tls {
     struct tls_conn core;
+    struct tls_server who;      /* a server's certificate and key */
     lua_State      *L;          /* the state of the call under way */
     int             conn;       /* the connection, in the registry */
     int             open;
@@ -184,6 +193,108 @@ static int l_client(lua_State *L)
     return 1;
 }
 
+/*
+ * `tls.make(name)` - a new private key and a certificate for `name`, signed
+ * by itself and good from yesterday for ten years: two strings, or nil and
+ * why.
+ */
+static int l_make(lua_State *L)
+{
+    const char *name = luaL_checkstring(L, 1);
+    unsigned char random[48], key[TLS_KEY_BYTES], cert[TLS_CERT_MAX];
+    const uint64_t day = 86400;
+    struct sysinfo info;
+    size_t n;
+
+    if (kosmos_sysinfo(&info) != 0 || info.epoch < day) {
+        lua_pushnil(L);
+        lua_pushliteral(L, "this machine does not know the date, which a certificate says");
+        return 2;
+    }
+
+    if (kosmos_entropy(random, sizeof(random)) != (long)sizeof(random)
+        || tls_cert_key(key, random) != 0) {
+        lua_pushnil(L);
+        lua_pushliteral(L, "this machine has no source of randomness to make a key from");
+        return 2;
+    }
+
+    n = tls_cert_make(cert, key, name, info.epoch - day, info.epoch + 3650 * day, random + 32);
+
+    if (n == 0) {
+        lua_pushnil(L);
+        lua_pushfstring(L, "a certificate's name is 1 to %d bytes", TLS_NAME_MAX);
+        return 2;
+    }
+
+    lua_pushlstring(L, (const char *)key, sizeof(key));
+    lua_pushlstring(L, (const char *)cert, n);
+    memset(key, 0, sizeof(key));
+    memset(random, 0, sizeof(random));
+    return 2;
+}
+
+/* `tls.server(conn, key, cert)` - the handshake answered on a connection
+ * somebody opened to this machine, with what `tls.make` made. */
+static int l_server(lua_State *L)
+{
+    size_t key_len, cert_len;
+    const char *key = luaL_checklstring(L, 2, &key_len);
+    const char *cert = luaL_checklstring(L, 3, &cert_len);
+    const char *why = NULL;
+    struct tls_io io;
+    struct tls *t;
+
+    luaL_checkany(L, 1);
+
+    t = lua_newuserdatauv(L, sizeof(*t), 1);
+    memset(t, 0, sizeof(*t));
+    luaL_setmetatable(L, TLS_MT);
+
+    if (tls_core_identity(&t->who, (const unsigned char *)cert, cert_len,
+                          (const unsigned char *)key, key_len) != 0) {
+        return luaL_error(L, "tls.server: not a key and a certificate tls.make made");
+    }
+
+    lua_pushvalue(L, 1);
+    t->conn = luaL_ref(L, LUA_REGISTRYINDEX);
+    t->L = L;
+
+    io.user = t;
+    io.write = lua_write;
+    io.read = lua_read;
+
+    if (tls_core_accept(&t->core, &t->who, io, &why) != 0) {
+        return luaL_error(L, "tls.server: %s", why);
+    }
+
+    t->open = 1;
+    return 1;
+}
+
+/* `t:fingerprint()` - the SHA-256 of the certificate the server sent, as 64
+ * hexadecimal digits; nil before it came or for a connection not `insecure`. */
+static int l_fingerprint(lua_State *L)
+{
+    static const char digits[] = "0123456789abcdef";
+    struct tls *t = check_tls(L);
+    unsigned char hash[32];
+    char hex[64];
+
+    if (tls_core_fingerprint(&t->core, hash) != 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+
+    for (int i = 0; i < 32; i++) {
+        hex[2 * i] = digits[hash[i] >> 4];
+        hex[2 * i + 1] = digits[hash[i] & 15];
+    }
+
+    lua_pushlstring(L, hex, sizeof(hex));
+    return 1;
+}
+
 /* `t:write(bytes)` - how many the engine took; 0 until the handshake is done. */
 static int l_write(lua_State *L)
 {
@@ -305,6 +416,8 @@ static int l_gc(lua_State *L)
         t->open = 0;
     }
 
+    memset(&t->who, 0, sizeof(t->who));
+
     if (t->conn != 0) {
         luaL_unref(L, LUA_REGISTRYINDEX, t->conn);
         t->conn = 0;
@@ -322,12 +435,15 @@ void kosmos_tls_kit(lua_State *L)
         { "state", l_state },
         { "trusted", l_trusted },
         { "resumed", l_resumed },
+        { "fingerprint", l_fingerprint },
         { "close", l_close },
         { "__gc",  l_gc },
         { NULL, NULL }
     };
     static const luaL_Reg api[] = {
         { "client", l_client },
+        { "server", l_server },
+        { "make",   l_make },
         { NULL, NULL }
     };
 

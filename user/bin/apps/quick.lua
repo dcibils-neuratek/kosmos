@@ -163,7 +163,7 @@ end
 -- **The servers**: how many of Web, SSH, Telnet and Screen sharing are
 -- running, as the Servers window reads each (`netprogram`).
 --
-local SERVER_PROGRAMS = { "httpd", "sshd", "telnetd", "vncd" }
+local SERVER_PROGRAMS = { "httpd", "sshd", "telnetd", "vncd", "ircd" }
 
 local function servers_now()
   local n = 0

@@ -1,3 +1,12 @@
+0.12.486  27 December 2026
+Chat: this computer can run a chat server of its own
+    A new chat server, written for Kosmos: rooms, private messages, and the
+    last lines of a room for whoever was away. Everything travels encrypted
+    and nothing said is written to the disk. Private server in Chat remembers
+    a server's certificate and refuses a different one. The Servers window
+    doesn't have its page yet, so for now it is started with ircd at the
+    prompt.
+
 0.12.485  27 December 2026
 Photos: zoom while you adjust a picture
     The zoom keys, the wheel and a double click work in Adjust, so you can

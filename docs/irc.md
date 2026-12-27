@@ -520,7 +520,7 @@ KICK, private messages, AWAY, WHO and WHOIS, the IRCv3 capabilities Chat
 asks for, SASL PLAIN against the people listed on its page, chathistory
 from the 200 lines a channel it holds.
 
-`kosmos: needs network` and its own folder, `/Home/Settings/IRC`, for its
+`kosmos: needs network` and the settings kit (`prefs.lua`, "servers"), for its
 settings and its key. Nothing else: it cannot read `/Home`, start a
 program or reach the keyring. A person on it is a line of text in its
 memory and nothing more.
@@ -709,6 +709,13 @@ Each leaves a permanent test.
   two mentions while the automation is still queued run it once, as two
   mails do; and an event that said it was played back would be cleaner
   than its time.
+- **S1 and S2 built in 0.12.486** (`testing.md` 18.1387): `tls.make`,
+  `tls.server` and a client's `fingerprint`, and `ircd` at the prompt or by
+  the boot word. TLS 1.2 only. Its settings are the `chat` part of the
+  Servers window's file, and its key and certificate are kept beside it.
+  Chat's *Private server* remembers the certificate the first time, sends
+  nothing before it is checked, and refuses another. **Left**: S3, and a room
+  of 200 people filled and timed.
 - **S1. The TLS Kit's server side and the certificate writer**: a host
   test where the TLS Kit's client and server talk to each other, and
   OpenSSL's `s_client` on the Mac reads the certificate.
@@ -718,6 +725,10 @@ Each leaves a permanent test.
   talks to it through QEMU's forwarding - a client that is not ours, which
   is what keeps `ircd` honest. A flood is sent and refused, a 200-person
   channel filled and timed.
+- **S3, drawn on 27 December 2026** in `docs/chatserver.html` and agreed the
+  same day (Diego: "Chat server mockup is good"). A new server starts with
+  a password and the local network only. It has the page, the people and rooms sheets, the invitation, and Chat's
+  *On this network* and its refusal of a changed certificate.
 - **S3. The Servers window's Chat page**, mDNS, the boot word. In
   `x86-servers`; Chat lists the server under *On this network*.
 - **W1. A WebSocket transport** - only if Decision 3 goes to Cloudflare:
@@ -734,7 +745,7 @@ code our own chat server in kosmos instead of using ergo?"). The public
 network starts on Ergo, and can move to ours once ours has proved itself:
 Chat speaks to both alike. Chat's side came first, in 0.12.485: *Add
 Network* has **Private server**, which asks for the address and the server's
-password. Until S2 the server is any IRC server with a password, such as Ergo
+password. Since 0.12.486 that server can be `ircd`; it can also be any IRC server with a password, such as Ergo
 by `ergo-setup.md`. With S3, the Servers page also gives an invitation: one
 line to paste into Add Network, holding the address, the certificate's
 fingerprint and the rooms. The password is told separately.

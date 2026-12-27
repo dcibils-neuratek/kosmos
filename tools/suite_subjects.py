@@ -771,6 +771,10 @@ suite("x86-irc-window", "app", ["app:chat", "program:chatd", "kit:irc", KEYRING,
       "run_chat.py --window: Chat's window - opens on its file, two networks, a pending line, banners, a second launch shows a path, a paste asked about, the irc door, Browse Channels filtered and joined")
 suite("x86-irc-login", "app", ["program:chatd", "kit:irc", WM, "files:tools/run_chat.py", "files:tools/ircpeer.py"],
       "run_chat.py --login: the Kosmos network written on a fresh /Home and joined at boot without the window, after the network is up; off by one switch")
+suite("x86-ircd", "core", ["program:ircd", "kit:irc", TLS, NET, "files:tools/run_ircd.py"],
+      "run_ircd.py: Kosmos's chat server to clients on this Mac - its certificate, rooms, modes, what was missed, a flood, passwords, SASL, Disconnect")
+suite("x86-ircd-chat", "app", ["program:ircd", "program:chatd", "kit:irc", TLS, NET, "files:tools/run_ircd.py"],
+      "run_ircd.py --chat: chatd on the same machine with it - the certificate remembered, a changed and an unknown one refused")
 suite("x86-ask", "core", [WM, "kit:thread", "lib:files.lua"],
       "run_ask.py: window:ask - a worker asleep while its window ticks and takes clicks, answers in done, a busy worker's window closed leaving no thread")
 suite("x86-tracker", "app", ["app:tracker", "lib:files.lua", "kit:thread"],

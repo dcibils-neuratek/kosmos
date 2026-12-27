@@ -1645,7 +1645,7 @@ end
 local PICKS = {
   { text = "Libera.Chat", note = "irc.libera.chat", host = "irc.libera.chat" },
   { text = "OFTC", note = "irc.oftc.net", host = "irc.oftc.net" },
-  { text = "Private server", note = "With a password", sign_in = "server" },
+  { text = "Private server", note = "With a password", sign_in = "server", own = true },
   { text = "Other", note = "An address" },
 }
 local SIGN_INS = { "none", "server", "account" }
@@ -1772,7 +1772,8 @@ network_sheet = function(v, was)
              tls = f.tls.on, nick = f.nick.text, sign_in = SIGN_INS[f.sign.on],
              account = f.account and f.account.text or v.account,
              secret = f.password and f.password.text or nil,
-             channels_text = f.channels.text, at_login = f.at_login.on, pick = f.picks and f.picks.on }
+             channels_text = f.channels.text, at_login = f.at_login.on, pick = f.picks and f.picks.on,
+             own_certificate = v.own_certificate, fingerprint = v.fingerprint, met_at = v.met_at }
   end
 
   if not was then
@@ -1849,7 +1850,7 @@ network_sheet = function(v, was)
       -- What the pick before this one filled in is not this one's.
       if before.host and now.host == before.host then now.name, now.host = "", "" end
 
-      now.pick, now.sign_in = i, k.sign_in or "none"
+      now.pick, now.sign_in, now.own_certificate = i, k.sign_in or "none", k.own
       if k.host then now.name, now.host, now.port, now.tls = k.text, k.host, 6697, true end
       network_sheet(now)
     end
@@ -1866,7 +1867,11 @@ network_sheet = function(v, was)
                   nick = nick, user = nick, realname = nick, nicks = { nick .. "_", nick .. "__" },
                   channels = chans, sign_in = now.sign_in,
                   account = (now.sign_in == "account" and now.account ~= "") and now.account or nil,
-                  at_login = now.at_login and true or false }
+                  at_login = now.at_login and true or false,
+                  own_certificate = now.own_certificate }
+
+    -- The certificate remembered is this address's, and no other's.
+    if now.met_at == now.host .. ":" .. now.port then net.fingerprint = now.fingerprint end
 
     if not net.tls and not local_address(net.host) then net.tls = true end
 
@@ -1921,7 +1926,10 @@ local function settings_sheet()
   if sheet or not net then return end
 
   win:ask(READ_NETWORK, { home = HOME, net = net }, function(t)
-    if not sheet and type(t) == "table" then network_sheet(t, net) end
+    if sheet or type(t) ~= "table" then return end
+
+    t.met_at = tostring(t.host) .. ":" .. tostring(t.port)
+    network_sheet(t, net)
   end)
 end
 

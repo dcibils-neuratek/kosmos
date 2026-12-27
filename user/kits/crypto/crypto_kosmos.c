@@ -29,6 +29,7 @@
 #include "lua.h"
 #include "lauxlib.h"
 
+#include "argon2.h"
 #include "crypto.h"
 #include "kosmos.h"
 #include "lockproto.h"
@@ -623,6 +624,61 @@ static int l_secret_gc(lua_State *L)
     return 0;
 }
 
+/*
+ * `crypto.stretch(password, salt)` - what a server keeps in place of a
+ * person's password: Argon2id (RFC 9106) over 19 MiB in two passes, as 64
+ * hexadecimal digits. `salt` is 8 to 64 random bytes, new for each password.
+ * Slow on purpose, so a kept file is slow to guess from. Nil and why when
+ * there is no memory for it.
+ */
+static int l_stretch(lua_State *L)
+{
+    static const char digits[] = "0123456789abcdef";
+    size_t password_bytes, salt_bytes, memory = argon2_memory(19 * 1024, 1);
+    const char *password = luaL_checklstring(L, 1, &password_bytes);
+    const char *salt = luaL_checklstring(L, 2, &salt_bytes);
+    unsigned long pages = (unsigned long)((memory + 4095u) / 4096u);
+    struct argon2 a;
+    uint8_t tag[32];
+    char hex[64];
+    long at;
+    int made;
+
+    luaL_argcheck(L, salt_bytes >= 8 && salt_bytes <= 64, 2, "8 to 64 bytes");
+
+    at = kosmos_map(pages);
+    if (at < 0) {
+        lua_pushnil(L);
+        lua_pushliteral(L, "no memory to check a password with");
+        return 2;
+    }
+
+    memset(&a, 0, sizeof a);
+    a.type = ARGON2_ID;
+    a.passes = 2;
+    a.memory_kib = 19 * 1024;
+    a.lanes = 1;
+    a.password = password;
+    a.password_bytes = password_bytes;
+    a.salt = salt;
+    a.salt_bytes = salt_bytes;
+
+    made = argon2_hash(&a, tag, sizeof tag, (void *)(uintptr_t)at, pages * 4096u);
+    (void)kosmos_unmap((unsigned long)at, pages);
+
+    if (made != 0) {
+        return luaL_error(L, "crypto.stretch: a password that long is not taken");
+    }
+
+    for (int i = 0; i < 32; i++) {
+        hex[2 * i] = digits[tag[i] >> 4];
+        hex[2 * i + 1] = digits[tag[i] & 15];
+    }
+
+    lua_pushlstring(L, hex, sizeof hex);
+    return 1;
+}
+
 void kosmos_crypto_kit(lua_State *L)
 {
     static const luaL_Reg api[] = {
@@ -631,6 +687,7 @@ void kosmos_crypto_kit(lua_State *L)
         { "sha256", l_sha256 },
         { "sha256_begin", l_sha256_begin },
         { "signed", l_signed },
+        { "stretch", l_stretch },
         { "secret", l_secret },
         { NULL, NULL }
     };

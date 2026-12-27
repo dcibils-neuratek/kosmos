@@ -47,7 +47,11 @@
 --                                      Sign in (`docs/irc.html`)
 --     at_login = true,                 connected when Kosmos starts
 --     certificate = "/Home/ca.der",    an authority of its own, a test's
---     tls_name = "irc.example.org" }   the name its certificate is for
+--     tls_name = "irc.example.org",    the name its certificate is for
+--     own_certificate = true,          a server that signed its own, as
+--                                      Kosmos's `ircd` does: remembered the
+--                                      first time, and any other refused
+--     fingerprint = "..." }            the one remembered, its SHA-256
 --
 -- **The account's password is the keyring's**, through Chat's `irc` door
 -- (`fs.irc_password(service, account)`, service `irc://<host>:<port>`,
@@ -134,6 +138,7 @@ local files = use("/Kosmos/Libraries/files.lua")
 local regions = use("/Kosmos/Libraries/regions.lua")
 local notify = use("/Kosmos/Libraries/notify.lua")
 local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
+local clock = use("/Kosmos/Libraries/clock.lua")
 
 local HOME = "/Home/Chat"
 
@@ -434,23 +439,6 @@ local function last_kept(n, conv)
   return conv.last_seen
 end
 
--- Seconds since 1970 as IRCv3 writes a time.
-local function iso_time(t)
-  local days, secs = t // 86400, t % 86400
-  local z = days + 719468
-  local era = (z >= 0 and z or z - 146096) // 146097
-  local doe = z - era * 146097
-  local yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
-  local doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
-  local mp = (5 * doy + 2) // 153
-  local d = doy - (153 * mp + 2) // 5 + 1
-  local m = mp < 10 and mp + 3 or mp - 9
-  local y = yoe + era * 400 + (m <= 2 and 1 or 0)
-
-  return ("%04d-%02d-%02dT%02d:%02d:%02d.000Z"):format(y, m, d, secs // 3600,
-                                                      secs % 3600 // 60, secs % 60)
-end
-
 -- An event: kept in memory, appended to its conversation's file, and the
 -- watchers told. `mine` is a line this machine sent.
 local function event(n, conv, kind, who, text, opts)
@@ -551,14 +539,36 @@ local function anchors_of(n)
   return type(der) == "string" and { der } or nil
 end
 
+-- Whether a server that signed its own certificate is the one remembered:
+-- true, false, or nil while its certificate has not arrived. The first one
+-- met is remembered. Nothing is sent, a password least of all, before this
+-- says true.
+local function known_server(n, s)
+  s.stream:done()
+
+  if s.stream.tls:state() ~= "open" then return nil end
+
+  local print_now = s.stream.tls:fingerprint()
+
+  if print_now and not n.config.fingerprint then
+    n.config.fingerprint = print_now
+    fs.write(n.dir .. "/network", n.config)
+    n.met = print_now
+    note(n, "remembered the server's certificate, SHA256:" .. print_now)
+  end
+
+  return print_now ~= nil and print_now == n.config.fingerprint
+end
+
 local function open_session(n)
   local c = n.config
+  local own = c.own_certificate and c.tls ~= false
   local stream, why = netstream.open{ host = c.host, port = c.port or 6697, tls = c.tls ~= false,
-                                      name = c.tls_name, anchors = anchors_of(n) }
+                                      name = c.tls_name, anchors = anchors_of(n), insecure = own }
 
   if not stream then return nil, why end
 
-  return setmetatable({ stream = stream, reader = irc.reader(), out = {}, pending = "",
+  return setmetatable({ stream = stream, vet = own and function(s) return known_server(n, s) end or nil, reader = irc.reader(), out = {}, pending = "",
                         heard = sys.ticks(), started = sys.ticks(), asked = nil,
                         flood = irc.flood(ticks_in(SEND_COST_S), ticks_in(SEND_AHEAD_S)) }, S)
 end
@@ -599,6 +609,23 @@ end
 -- 2026).
 function S:step(only_send)
   if self.broken then return {} end
+
+  if self.vet then
+    local good = self.vet(self)
+
+    if good == false then
+      self:fail("this is not the server Chat remembers: its certificate changed. If you know why, "
+                .. "remove this network and add it again")
+    elseif good == nil then
+      local over, why = self.stream:done()
+
+      if over then self:fail(why or "the server closed the connection") end
+    else
+      self.vet = nil
+    end
+
+    if self.vet or self.broken then return {} end
+  end
 
   local now = sys.ticks()
 
@@ -820,6 +847,12 @@ local function welcome(n)
   note(n, "registered as " .. tostring(n.me))
   event(n, server_conv(n), "info", nil, "Connected as " .. tostring(n.me))
 
+  if n.met then
+    event(n, server_conv(n), "info", nil,
+          "This server's certificate is remembered, and another will be refused. SHA256:" .. n.met)
+    n.met = nil
+  end
+
   for _, name in ipairs(n.config.channels or {}) do
     local c = conv_of(n, name, "channel")
 
@@ -987,7 +1020,7 @@ handlers["JOIN"] = function(n, m)
     -- What was said while this machine was away (C6).
     local since = n.caps["draft/chathistory"] and last_kept(n, c)
 
-    if since then send(n, "CHATHISTORY", "AFTER", c.name, "timestamp=" .. iso_time(since), "100") end
+    if since then send(n, "CHATHISTORY", "AFTER", c.name, "timestamp=" .. clock.iso(since), "100") end
   end
 
   add_person(n, c, m.nick)
@@ -1629,6 +1662,8 @@ local function clean(t)
               sign_in = (t.sign_in == "none" or t.sign_in == "server") and t.sign_in
                         or (t.account and "account" or "none"),
               at_login = t.at_login == true,
+              own_certificate = t.own_certificate == true or nil,
+              fingerprint = str(t.fingerprint, 64),
               nicks = {}, channels = {} }
 
   if not c.name or c.name:find("/", 1, true) or c.name:sub(1, 1) == "." then

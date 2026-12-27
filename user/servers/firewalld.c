@@ -181,7 +181,8 @@ static void save_settings(void)
  * network it is reached on is Home after an update. */
 static bool was_reached(void)
 {
-    static const char *const WORDS[] = { "opt/kosmos/telnetd", "opt/kosmos/sshd", "opt/kosmos/vnc" };
+    static const char *const WORDS[] = { "opt/kosmos/telnetd", "opt/kosmos/sshd", "opt/kosmos/vnc",
+                                         "opt/kosmos/ircd" };
     char word[16];
     size_t length, i;
     char *text = file_read("/Home/Preferences/servers", &length);

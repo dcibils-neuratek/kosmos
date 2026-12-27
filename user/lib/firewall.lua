@@ -226,6 +226,8 @@ M.SERVICES = {
     port = 23, who = "Who may type commands here, over Telnet." },
   { id = "web", file = "/Kosmos/Programs/httpd.lua", name = "Web", icon = "html", port = 80,
     who = "Who may open the pages here." },
+  { id = "chat", file = "/Kosmos/Programs/ircd.lua", name = "Chat server", icon = "chat",
+    port = 6697, who = "Who may join this computer's chat." },
 }
 
 -- What the servers without a Lua file are called.
