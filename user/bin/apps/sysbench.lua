@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies text
 -- kosmos: icon sysbench
 -- kosmos: name System Benchmark
 -- kosmos: section System
@@ -196,6 +196,16 @@ end
 -- One slice of measurement, one frame, repeat.
 --------------------------------------------------------------------------
 
+-- Copy takes the report, once every test has run.
+win.pastes = ""
+
+function win:edit_can(kind) return kind == "copy" and score ~= nil end
+
+function win:on_edit(kind)
+  return self:edit_can(kind)
+         and wmproto.copy(table.concat(bench.report(results), "\n") .. "\n") ~= nil
+end
+
 while win.running do
   if current then
     local ok, value, why = coroutine.resume(current)
@@ -253,9 +263,9 @@ while win.running do
   if not reply then break end
 
   for _, ev in ipairs(reply.events or {}) do
-    if ev.type == "close" then
-      win:close()
-    elseif ev.type == "key" and ev.code == 3 then
+    if win:direct_event(ev) then
+      -- Copy and a move: the kit's.
+    elseif ev.type == "close" then
       win:close()
     end
   end

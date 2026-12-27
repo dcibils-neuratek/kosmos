@@ -291,7 +291,8 @@ function wmproto.copy_kinds(what)
   -- there; this process's own is given back either way.
   -- `fs.send` answers a refusal with nil and the window manager's why.
   local ok, reply, refused = pcall(fs.send, clip_door(),
-                               { type = "clip_put", kinds = kinds, windows = mine }, r.cap)
+                               { type = "clip_put", kinds = kinds, windows = mine,
+                                 secret = what.secret or nil }, r.cap)
 
   R.free(r)
 

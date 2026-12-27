@@ -32,6 +32,7 @@
 -- selection moves or Hide is pressed, and never printed.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local clock = use("/Kosmos/Libraries/clock.lua")
 local theme = ui.theme
 local L = ui.layout
@@ -525,6 +526,36 @@ again.on_click = function()
                            args = e.service })
 end
 
+-- The account's name copied, or its password, which the window manager
+-- takes off the clipboard after 30 seconds.
+local function copy(what)
+  local e = chosen_entry()
+
+  if not e or (what == "password" and NEVER_SHOWN[e.kind]) then return false end
+
+  local text, why = e.account, nil
+
+  if what == "password" then text, why = fs.keyring_reveal(e.id) end
+
+  local got = text and text ~= ""
+
+  if got then got, why = wmproto.copy_kinds{ text = text, secret = what == "password" } end
+
+  said = got and (what == "password" and "Password copied. It leaves the clipboard in 30 seconds."
+                  or "Account copied")
+         or "Couldn't copy it: " .. tostring(why or "there is none")
+  print(("passwords: copied the %s of %d, %s"):format(what, e.id, got and "done" or tostring(why)))
+  win.dirty = true
+  return got and true or false
+end
+
+-- Copy with no field in hand takes the account's name.
+function win:edit_can(kind) return kind == "copy" and chosen_entry() ~= nil end
+
+function win:on_edit(kind)
+  return self:edit_can(kind) and copy("account")
+end
+
 title_field.on_enter = save_edit
 notes.on_enter = save_edit
 at_start.on_change = function() save_edit() end
@@ -566,6 +597,11 @@ function dots_items()
     { text = shown_now and "Hide Password" or "Show Password", line = "key",
       disabled = (none or (e and NEVER_SHOWN[e.kind])) or nil,
       on_choose = function() show.on_click(show) end },
+    { text = "Copy Account", line = "copy", disabled = none,
+      on_choose = function() copy("account") end },
+    { text = "Copy Password", line = "copy",
+      disabled = (none or (e and NEVER_SHOWN[e.kind])) or nil,
+      on_choose = function() copy("password") end },
     { text = "Sign In Again\u{2026}", disabled = none,
       on_choose = function() again.on_click(again) end },
     { text = "Delete\u{2026}", line = "trash", hint = "Delete", disabled = none,
@@ -698,13 +734,14 @@ win:focus_on(list)
 -- header places the search and the sort as it draws.
 function said_places()
 print(("passwords: places list %d,%d rows %d search %d,%d sort %d,%d %d show %d,%d "
-       .. "notes %d,%d delete %d,%d"):format(
+       .. "notes %d,%d delete %d,%d dots %d,%d"):format(
   -- The search and the sort are the header's, placed inside it.
   list.x, list.y, ROWH, header.x + search.x + search.w // 2,
   header.y + search.y + search.h // 2,
   header.x + sort.x + sort.w // 2, header.y + sort.y + sort.h // 2, sort.h,
   show.x + show.w // 2, show.y + show.h // 2, notes.x + 20, notes.y + notes.h // 2,
-  delete.x + delete.w // 2, delete.y + delete.h // 2))
+  delete.x + delete.w // 2, delete.y + delete.h // 2,
+  header.x + dots.x + dots.w // 2, header.y + dots.y + dots.h // 2))
 end
 
 win:run()

@@ -235,7 +235,7 @@ that application has nothing to give, and the kit's or the window manager's
 | Mail (`mail`) | a message's text, an address; text, a picture and files into the composer | **P** - the composer answers (`mailcompose.lua`) | the list and the reading pane answer nothing; files as attachments (C5), pictures inline (C6) |
 | Xavier (`assistant`) | an answer; a question pasted in | **P** - its fields | the conversation has no selection (C3) |
 | Terminal (`terminal`) | scrollback; text into the typed line | **N** | everything (C4) |
-| Calculator (`calc`) | the display; a number pasted in | **N** - `on_key` only | Copy the display, Paste as keys (C7) |
+| Calculator (`calc`) | the display; a number or a sum pasted in | **A** (0.12.467) | - |
 
 ### Forms - windows made of fields (11: A 3, P 8)
 
@@ -245,7 +245,7 @@ that application has nothing to give, and the kit's or the window manager's
 | Launcher Editor (`launcheredit`) | a program, its arguments | **A** - fields | the Edit items |
 | Launcher (`launchpad`) | what was typed | **A** - its field | the Edit items |
 | Automations (`automations`) | a step | **P** - eight fields | a step from the list (C7) |
-| Passwords (`passwords`) | a user name, a password | **P** - fields; a `secret` field refuses copy, by design | Copy password and Copy user name, cleared after a while (decision 7) |
+| Passwords (`passwords`) | a user name, a password | **A** (0.12.467) - and a `secret` field still refuses copy | - |
 | Network (`network`) | this machine's address, a VPN's key | **P** - fields | the addresses are labels with no selection (C3) |
 | Servers (`servers`) | an address, a port | **P** - fields | the list's rows (C2) |
 | Sandboxes (`sandboxes`) | a sandbox's address | **P** - fields | the cards' words |
@@ -266,7 +266,7 @@ that application has nothing to give, and the kit's or the window manager's
 | Get Info (`info`) | a path, a size | **N** | C3 |
 | Did Not Start (`launchfail`) | the error | **N** | C3 - the one text a person wants to paste somewhere |
 | LLM Monitor (`llmmon`) | a model's name, numbers | **N** | C3 |
-| System Benchmark (`sysbench`) | the score | **N** - own loop | the score as text (C7) |
+| System Benchmark (`sysbench`) | the report | **A** (0.12.467) | - |
 | Window Latency (`wmlatency`) | its numbers | **N** - own loop | the numbers (C7) |
 
 ### Lists (9: P 3, N 6)
@@ -287,12 +287,12 @@ that application has nothing to give, and the kit's or the window manager's
 
 | Application | Copy from it, paste into it | Today | Missing |
 |---|---|---|---|
-| Cafesa3D (`cafesa3d`) | an object; the rendered picture | **P** - its `ui.editor` | objects and the render (C6, C7) |
+| Cafesa3D (`cafesa3d`) | an object; the rendered picture; its script | **A** (0.12.467) | an object into another window |
 | Paint (`paint`) | the canvas or a part of it; a picture pasted in | **A** - whole, and pasted as a layer (0.12.464) | a part of it, with selections (`photoedit.md`) |
 | Photo Viewer (`photo`) | the picture | **A** | - |
 | Camera (`camera`) | the frame shown | **A** (0.12.465) | - |
 | Video Player (`video`) | the frame shown | **A** (0.12.465) | - |
-| Maps (`maps`) | a place, the view as a picture | **P** - the view, and its search field | a place (C7) |
+| Maps (`maps`) | a place, the view as a picture | **A** (0.12.467) | - |
 | Groove (`groove`) | a clip, in its own form | **N** - own loop | later; *notice* until then |
 | Linux (`linux`) | text both ways with Linux | **N** - own loop | the bridge (C10) |
 
@@ -1005,6 +1005,15 @@ moved onto it.
   - System Benchmark's and Window Latency's numbers.
 
   **Test**: each in the suite's seeded cases.
+
+  **Built** (0.12.467, `testing.md` 18.1368). A copy may say it is `secret`:
+  the window manager holds it for 30 seconds and tells every window when it
+  goes. Cafesa3D keeps the object itself and puts its name on the clipboard,
+  so it is pasted within one window. System Benchmark copies its report, and
+  Ctrl C no longer closes it. An automation is copied whole, by Copy as
+  Script, which was there already; a step of one is not chosen on its own, so
+  it has no Copy. Window Latency closes itself as soon as it has measured,
+  and says its numbers at the prompt.
 - **C8. JetSki.** The pasteboard on WebKit2's strategy to the UI process,
   `EditorKosmos.cpp` filled, `on_edit` to the page, and pasting into a
   form. **Test**: in `x86-jetski`, text copied from a page and pasted into

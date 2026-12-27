@@ -1,6 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies text
+-- kosmos: pastes text
 -- kosmos: icon calculator
 -- kosmos: name Calculator
 -- kosmos: section Work
@@ -10,7 +11,8 @@
 --   wm calc
 --
 --   click the keys, or type: 0-9 . + - * / = Enter, c to clear,
---   Backspace to rub out a digit
+--   Backspace to rub out a digit; Ctrl C copies the number, Ctrl V types
+--   a number or a sum
 --
 -- Every operating system has one, and it is a better test of a widget kit
 -- than it looks: sixteen buttons in a grid that has to line up, a display
@@ -24,6 +26,7 @@
 
 local ui    = use("/Kosmos/Libraries/ui.lua")
 local theme = ui.theme
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 
 --
 -- **As `docs/apps.html` draws it** (`roadmap.md` 5zp): no header at all -
@@ -285,6 +288,32 @@ function win:on_key(c)
   else return false end
 
   return true
+end
+
+-- A number pasted takes the display; a sum is typed, a key at a time.
+-- Spaces and the commas between thousands are left out.
+local function paste(text)
+  text = tostring(text or ""):gsub("[%s,]", ""):gsub("×", "*"):gsub("÷", "/"):gsub("−", "-")
+
+  if text:match("^[-+]?%d+%.?%d*$") or text:match("^[-+]?%.%d+$") then
+    shown = #text > 14 and present(tonumber(text)) or text:gsub("^%+", ""):gsub("^(-?)%.", "%10.")
+    typing = true
+  elseif #text <= 200 and text:match("^[%d.][%d.+*/=-]*$") then
+    for ch in text:gmatch(".") do press(ch) end
+  else
+    return false
+  end
+
+  print("calc: pasted, showing " .. shown)
+  refresh()
+  return true
+end
+
+function win:edit_can(kind) return kind == "copy" or kind == "paste" end
+
+function win:on_edit(kind)
+  if kind == "copy" then return wmproto.copy(shown) ~= nil end
+  return kind == "paste" and paste(wmproto.paste())
 end
 
 refresh()

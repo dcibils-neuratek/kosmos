@@ -1,3 +1,13 @@
+0.12.467  27 December 2026
+Passwords: Copy Password and Copy Account, in the three dots
+    A copied password leaves the clipboard after 30 seconds.
+Calculator: Ctrl C copies the number, and Ctrl V types a number or a sum
+    Spaces and the commas between thousands are left out.
+Cafesa3D: objects are copied, cut and pasted with the usual keys
+    Within one Cafesa3D window.
+Maps: Copy with a place's card open takes the place too
+    Its name and where it is, as text beside the picture of the map.
+
 0.12.466  27 December 2026
 Paste: a copied picture goes into Mail and Kosmos Write with Ctrl V
     Mail attaches it to the message. Write puts it after the paragraph the caret is in, with a caption under it.

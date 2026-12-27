@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 """Copy in the windows that show a picture (`docs/clipboard.md` C6): Camera's
-frame, Video's frame and Cafesa3D's finished render. Then a picture pasted into Kosmos Write.
+frame, Video's frame and Cafesa3D's finished render. Then a picture pasted into Kosmos Write, and a
+sum into the Calculator, whose answer is copied.
 
 Each window opens on the desktop, Ctrl C is pressed, and a script says what
 the clipboard holds: the picture's size and a grid of its pixels. Camera's
@@ -217,6 +218,25 @@ use("/Kosmos/Libraries/wmproto.lua").copy_kinds{ picture = s }""", "/Temporary/p
                         for y in range(0, sh, 8) for x in range(0, sw, 8))
             said["write"] = "%s, %d samples green" % (line.strip(), green)
             check(green >= 40, "the picture pasted into Write is not on the page: %d samples" % green)
+
+        # ---- the Calculator -------------------------------------------------
+        if press:
+            session.put(b'use("/Kosmos/Libraries/wmproto.lua").copy("1,200 + 34.5 =")', "/Temporary/put.lua")
+            session.run("/Temporary/put.lua")
+            mark = launch("/Kosmos/Apps/calc.lua")
+            guest.wait_for("wm: window Calculator at ", "the Calculator", mark)
+            time.sleep(1)
+            guest.sendkey("ctrl-v")
+            line = guest.wait_for_line("calc: pasted, showing ", "the sum pasted", mark)
+            mark = len(guest.seen)
+            guest.sendkey("ctrl-c")
+            guest.wait_for("ui: edit copy in Calculator: done", "the number copied", mark)
+            session.put(b'print("CLIPTEXT [" .. use("/Kosmos/Libraries/wmproto.lua").paste() .. "]")',
+                        "/Temporary/text.lua")
+            out = session.run("/Temporary/text.lua").decode(errors="replace")
+            said["calculator"] = line.strip()
+            check(line.strip() == "1234.5" and "CLIPTEXT [1234.5]" in out,
+                  "the Calculator shows %r after the paste, and copied %r" % (line, out[-80:]))
     except Exception as problem:                                # noqa: BLE001
         fails.append("the boot stopped: %s" % problem)
         out = os.path.join(work, "stopped.ppm")
@@ -241,7 +261,8 @@ use("/Kosmos/Libraries/wmproto.lua").copy_kinds{ picture = s }""", "/Temporary/p
         return 1
 
     print("PASS: copypicture - Camera's frame, Video's frame and Cafesa3D's render, each copied with "
-          "Ctrl C and read back from the clipboard, and a picture pasted into Kosmos Write")
+          "Ctrl C and read back from the clipboard, and a picture pasted into Kosmos Write "
+          "and a sum into the Calculator")
     return 0
 
 

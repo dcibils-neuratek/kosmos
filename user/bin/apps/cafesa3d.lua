@@ -3655,19 +3655,59 @@ local function delete_selected()
   return true
 end
 
-local function duplicate_selected()
-  local t = selected
-
-  if not t then return false end
-
+-- Another of `t` in the scene, selected; `verb` is what the undo list and
+-- the log say was done.
+function win.add_another(t, verb)
   local c = copy(t)
 
   c.id = nil
   c.name = unique(t.name)
-  will("duplicated " .. t.name)
+  will(verb .. " " .. t.name)
   add(c)
   selected = c
-  print(("cafesa3d: duplicated %s as %s"):format(t.name, c.name))
+  print(("cafesa3d: %s %s as %s"):format(verb, t.name, c.name))
+  return true
+end
+
+local function duplicate_selected()
+  return selected ~= nil and win.add_another(selected, "duplicated")
+end
+
+-- Copy, cut and paste of the selected object. The object is kept here and
+-- the clipboard holds its name, so a paste adds it only while that copy is
+-- still the newest one. The script answers while it has the keyboard.
+win.kept = nil
+
+function win:edit_can(kind)
+  if SCRIPT.open and SCRIPT.focused then return SCRIPT.editor:can_edit(kind) end
+  if kind == "copy" or kind == "cut" then return selected ~= nil end
+  return kind == "paste" and self.kept ~= nil
+end
+
+function win:on_edit(kind)
+  if SCRIPT.open and SCRIPT.focused then
+    local before = SCRIPT.editor.version
+    local done = SCRIPT.editor:edit(kind)
+
+    if SCRIPT.editor.version ~= before then FILE.changed, FILE.said = true, nil end
+    return done
+  end
+
+  if not self:edit_can(kind) then return false end
+
+  if kind == "paste" then
+    local held = wmproto.clip_kinds()
+
+    if not held or held.serial ~= self.kept.serial then return false end
+    return win.add_another(self.kept.thing, "pasted")
+  end
+
+  local bytes, serial = wmproto.copy_kinds{ text = selected.name }
+
+  if not bytes then return false end
+
+  self.kept = { thing = copy(selected), serial = serial }
+  if kind == "cut" then delete_selected() end
   return true
 end
 
@@ -4892,7 +4932,7 @@ KEYS.list = {
   { group = 2, code = 32, shift = true, keys = "Shift D", says = "duplicate, and move it",
     -- As Blender's: the copy follows the pointer at once.
     run = function() if duplicate_selected() then begin("grab") end return true end },
-  { group = 2, code = 45, keys = "X", says = "delete, asking",
+  { group = 2, code = 45, ctrl = false, keys = "X", says = "delete, asking",
     run = function() delete_menu(pointer[1], pointer[2]) return true end },
   { group = 2, code = 111, keys = "Delete", says = "delete",
     run = function() return delete_selected() end },

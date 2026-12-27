@@ -12,6 +12,8 @@ application in `/Home`. Then, as a person would:
   - **sort**: Title chosen from the sort's menu puts them in title order;
   - **a row pressed** shows that entry on the right;
   - **Show** shows its password - on the screen, and never in the log;
+  - **Copy Password** puts it on the clipboard, which lets it go after 30
+    seconds;
   - **a note**, typed into Notes and kept with Return, is the keyring's;
   - **search**, typed, leaves the one that matches;
   - **Delete...** asks first; Cancel keeps it; Delete forgets it, and two
@@ -161,6 +163,18 @@ def main():
             with open(os.environ["KEEP_SHOT"], "wb") as f:
                 f.write(WA.png(sw, sh, shot))
 
+        # Copy Password, from the three dots: the window manager holds it, and
+        # takes it off half a minute later, which is looked for at the end.
+        copied_at = mark = len(guest.seen)
+        click(p[14], p[15])
+        row = said("'s menu item Copy Password at ", mark)
+        check(row is not None, "the three dots have no Copy Password")
+
+        if row:
+            click(*[int(v) for v in re.findall(r"\d+", row)[:2]], screen=True)
+            check(said("wm: the clipboard holds text, ", mark) is not None,
+                  "Copy Password put nothing on the clipboard")
+
         # A note, kept with Return.
         mark = len(guest.seen)
         click(*notes_at)
@@ -199,6 +213,9 @@ def main():
         click(*drop_at)
         check(said("passwords: deleted ", mark) is not None,
               "Delete in the confirmation did not delete it")
+
+        check(said("wm: the copied password was taken off", copied_at, 45) is not None,
+              "the copied password was still on the clipboard")
 
         check("also-invented" not in guest.seen and "made-up-too" not in guest.seen
               and "not-a-real-password" not in guest.seen,

@@ -53923,3 +53923,16 @@ Write, which says its name and size, and counts the green on the page.
 **Not covered**: a picture file copied in Tracker and pasted into Write; a draft with a
 pasted picture opened again after a restart; a picture near Mail's 25 MB limit; a pasted
 picture's transparency, which Mail, Write and Backlog drop.
+
+## 18.1368 Applications' own copies (27 December 2026)
+
+- `x86-passwords` chooses Copy Password from the three dots, sees the clipboard take it, and
+  at the end sees the window manager's line that it was taken off after 30 seconds. The
+  passwords are still in no log line.
+- `x86-copypicture` pastes "1,200 + 34.5 =" into the Calculator, reads 1234.5 on it, copies
+  that with Ctrl C and reads it back.
+- `x86-cafesa3d-1` copies a cube, pastes it as another, and cuts that one.
+
+**Not covered**: System Benchmark's report, which takes a minute's run to have; the place
+Maps puts beside its picture; a password copied and then something else copied within the 30
+seconds, which must stay; an object cut and pasted back.

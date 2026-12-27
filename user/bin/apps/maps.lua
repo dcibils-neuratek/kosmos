@@ -1486,7 +1486,8 @@ local function searched(typed)
 end
 
 -- **Copy, cut, paste and select-all** go to the search while it has the
--- keyboard (`docs/clipboard.md`); otherwise Copy takes the map as a picture.
+-- keyboard (`docs/clipboard.md`); otherwise Copy takes the map as a picture, with
+-- the open card's place beside it as text.
 function win:edit_can(kind)
   return search_focused or (kind == "copy" and kept_at.drawn ~= nil)
 end
@@ -1495,7 +1496,15 @@ win.on_edit = function(_, kind)
   if not search_focused then
     if not win:edit_can(kind) then return false end
 
-    local got, why = wmproto.copy_kinds{ picture = map_picture() }
+    local place = nil
+
+    if card then
+      local lon, lat = map.unproject(card.x, card.y)
+
+      place = ("%s, %.5f, %.5f"):format(card.name, lat, lon)
+    end
+
+    local got, why = wmproto.copy_kinds{ picture = map_picture(), text = place }
 
     print("maps: copied the map, " .. (got and "done" or tostring(why)))
     return got ~= nil

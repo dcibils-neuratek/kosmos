@@ -550,6 +550,24 @@ def main():
                 guest.sendkey("delete")
                 check(said("cafesa3d: deleted ", mark) == "Cube.002", "Delete did not delete it")
 
+                # Copied and pasted, then the copy deleted. The window
+                # manager's own line says the clipboard has the name.
+                mark = len(guest.seen)
+
+                if origin:
+                    click(*origin)
+
+                guest.sendkey("ctrl-c")
+                named = said("ui: edit copy in Cafesa3D: ", mark)
+                guest.sendkey("ctrl-v")
+                pasted = said("cafesa3d: pasted ", mark) or ""
+                check(named == "done" and " as " in pasted, "Ctrl C and V did not paste an object: %r, %r"
+                      % (named, pasted))
+                mark = len(guest.seen)
+                guest.sendkey("ctrl-x")
+                check(said("cafesa3d: deleted ", mark) == pasted.split(" as ")[-1],
+                      "Ctrl X did not cut the pasted object")
+
                 mark = len(guest.seen)
 
                 if origin:

@@ -6953,6 +6953,7 @@ end
 CLIP.KINDS = { text = true, picture = true, files = true }
 CLIP.LAPSE = COUNTER_HZ                 -- a second, in the counter's units
 CLIP.MOST = 16384                        -- a picture's side, at most
+CLIP.SECRET_FOR = 30 * COUNTER_HZ       -- how long a copied password is held
 
 if CLIP.test then
   print("wm: the clipboard may be read by every process (opt/kosmos/cliptest)")
@@ -7005,14 +7006,45 @@ function CLIP.news()
   end
 
   return { type = "clipboard", kinds = table.concat(words, " "), sizes = sizes,
-           serial = CLIP.serial }
+           secret = CLIP.leaves_at ~= nil or nil, serial = CLIP.serial }
+end
+
+-- Every window told, so Paste can be greyed or not without asking, and
+-- every watcher pulsed, never waiting; one that has gone is let go.
+function CLIP.tell()
+  local news = CLIP.news()
+
+  for _, win in ipairs(windows) do post(win, news) end
+
+  for watcher, code in pairs(CLIP.watchers) do
+    local ok, failed = sys.pulse(watcher, code, CLIP.serial)
+
+    if not ok and tostring(failed):find("no such capability", 1, true) then
+      CLIP.watchers[watcher] = nil
+      pcall(sys.release, watcher)
+    end
+  end
+
+  return news
+end
+
+-- A copied password taken off the clipboard once its time is up. Another
+-- copy made since has cleared `leaves_at`.
+function CLIP.expire()
+  if not CLIP.leaves_at or sys.ticks() < CLIP.leaves_at then return end
+
+  sys.release(CLIP.cap)
+  CLIP.cap, CLIP.kinds, CLIP.leaves_at, CLIP.serial = nil, {}, nil, CLIP.serial + 1
+  CLIP.tell()
+  print("wm: the copied password was taken off the clipboard")
 end
 
 --
--- A copy: `{ kinds = { { kind, at, bytes [, w, h] [, cut] }, ... } }` with
+-- A copy: `{ secret, kinds = { { kind, at, bytes [, w, h] [, cut] }, ... } }` with
 -- the region they are in. Each kind once, each inside the region, a picture
 -- exactly its width by its height in pixels. The answer says how many
--- bytes were taken, or why none were.
+-- bytes were taken, or why none were. A `secret` one is a password, held
+-- for `SECRET_FOR`.
 --
 function CLIP.put(req, cap, trusted)
   local function done(answer)
@@ -7092,20 +7124,9 @@ function CLIP.put(req, cap, trusted)
 
   CLIP.cap, CLIP.kinds, CLIP.serial = own, kinds, CLIP.serial + 1
 
-  -- Every window told, so Paste can be greyed or not without asking, and
-  -- every watcher pulsed, never waiting; one that has gone is let go.
-  local news = CLIP.news()
+  CLIP.leaves_at = req.secret == true and sys.ticks() + CLIP.SECRET_FOR or nil
 
-  for _, win in ipairs(windows) do post(win, news) end
-
-  for watcher, code in pairs(CLIP.watchers) do
-    local ok, failed = sys.pulse(watcher, code, CLIP.serial)
-
-    if not ok and tostring(failed):find("no such capability", 1, true) then
-      CLIP.watchers[watcher] = nil
-      pcall(sys.release, watcher)
-    end
-  end
+  local news = CLIP.tell()
 
   print(("wm: the clipboard holds %s, %d bytes, copy %d")
         :format(news.kinds, finish, CLIP.serial))
@@ -9759,6 +9780,8 @@ while OUT.running do
             tostring(win.title)))
     end
   end
+
+  CLIP.expire()
 
   step("keys")
   for _, ev in ipairs(input.events or scale.EMPTY) do
