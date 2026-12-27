@@ -23,7 +23,6 @@ Usage: run_mouse.py IMAGE
 """
 
 import os
-import random
 import re
 import subprocess
 import sys
@@ -87,7 +86,7 @@ ASK = ('local r = fs.send("/Running/wm", { type = "mouse", speed = 48 })\n'
 
 def first(image, fails, said):
     """The tablet: the page, the folder, the double click made fast."""
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
 
     size = {}
@@ -275,7 +274,7 @@ def keyboard_page(guest, session, click, found, size, said):
 
 def second(image, fails, said):
     """A PS/2 mouse alone: both settings applied at the desktop's start."""
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     saved = list(R.X86_ARGS)
     i = R.X86_ARGS.index("virtio-tablet-pci")
     del R.X86_ARGS[i - 1:i + 1]

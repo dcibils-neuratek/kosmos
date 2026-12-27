@@ -16,7 +16,6 @@ Usage: run_paintbrush.py IMAGE [APPS] [--no-tool]
 """
 
 import os
-import random
 import re
 import sys
 import time
@@ -58,7 +57,7 @@ def main():
         print("FAIL: run_paintbrush.py runs on x86-64 only for now")
         return 1
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
 
     def wait(text, since, what, seconds=30):

@@ -38,7 +38,6 @@ Usage: run_pdfview.py IMAGE
 """
 
 import os
-import random
 import re
 import subprocess
 import sys
@@ -124,7 +123,7 @@ def main():
     pdf = fixture(scratch.directory("pdfview"))
     bare = fixture(scratch.directory("pdfview"), "bare.pdf", ())
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     # The clipboard read from a script beside the viewer, which only a
     # person's paste may do otherwise (`wm.lua`, *The clipboard.*).
     guest = S.boot(image, telnet, web,

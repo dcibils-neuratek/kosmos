@@ -25,7 +25,6 @@ Usage: run_trackerlist.py IMAGE
 """
 
 import os
-import random
 import re
 import sys
 import time
@@ -60,7 +59,7 @@ AGAIN = ('local r = fs.send("/Running/wm", { type = "launch", program = "tracker
 
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
 
     # `/Home` on a disk, so its files are dated - in memory they are not,
     # and Modified is a dash there, rightly.

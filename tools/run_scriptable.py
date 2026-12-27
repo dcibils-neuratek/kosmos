@@ -19,13 +19,13 @@ Usage: run_scriptable.py IMAGE [1 | 2]    half the applications, and with 2
 """
 
 import os
-import random
 import re
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import scratch  # noqa: E402
 import run_servers as S                                     # noqa: E402
 
 APPS = ["About Kosmos", "Firewall", "Kosmos Backlog", "Log Viewer", "This Machine",
@@ -46,7 +46,7 @@ def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     half = sys.argv[2] if len(sys.argv) > 2 else None
     apps = APPS[::2] if half == "1" else APPS[1::2] if half == "2" else APPS
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
     fails, published = [], {}
 

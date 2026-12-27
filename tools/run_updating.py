@@ -192,7 +192,7 @@ def main():
     server = Server()
     server.offer(build("1.0"))
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web,
                    extra=("-fw_cfg", "name=opt/kosmos/packages,string=10.0.2.2:%d" % server.port))
     checks, fails = 0, []

@@ -669,7 +669,7 @@ def main():
     # `/Tiles` and hands it to a program that says it needs it - which a
     # window manager started at the prompt does not; Flight opened over
     # Telnet, as a person opens it from the Deskbar.
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     # A machine's memory, not a suite's 512 MB: Flight holds chunks for the
     # memory it finds, and every machine it is for has gigabytes.
     i = R.X86_ARGS.index("-m")

@@ -26,7 +26,6 @@ Usage: run_vt.py IMAGE [--lines]
 """
 
 import os
-import random
 import re
 import sys
 import time
@@ -34,6 +33,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402
 PROBE = r'''
 local C = "/Devices/console"
 local ASK = %s
@@ -103,7 +103,7 @@ def main():
     import run_servers as S
     import run_lock as K
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
     rows = {}
 

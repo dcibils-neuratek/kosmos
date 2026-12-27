@@ -723,7 +723,7 @@ def window_main(image):
     addr = "ftp://10.0.2.2:%d" % port
     tls_peer, tls_port = start_ftp(ftp_root, password, "explicit", ["--require-tls"])
     tls_addr = "ftps://10.0.2.2:%d" % tls_port
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
     session = None
     checks, fails = 0, []

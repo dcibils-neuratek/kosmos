@@ -25,7 +25,6 @@ Usage: run_notify.py IMAGE
 """
 
 import os
-import random
 import re
 import sys
 import time
@@ -95,7 +94,7 @@ OWNERS = ('local names = {}\n'
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web,
                    extra=("-fw_cfg", "name=opt/kosmos/fb,string=1720x1440"))
     checks, fails = 0, []

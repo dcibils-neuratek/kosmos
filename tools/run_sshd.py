@@ -30,7 +30,6 @@ Usage: run_sshd.py IMAGE
 """
 
 import os
-import random
 import re
 import select
 import subprocess
@@ -292,7 +291,7 @@ def main():
     import run_network                                      # noqa: E402
     import run_screenshot                                   # noqa: E402
 
-    port = random.randint(20000, 60000)
+    port = scratch.port()
     fails = []
 
     def then():

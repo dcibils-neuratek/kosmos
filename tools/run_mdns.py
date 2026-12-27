@@ -32,7 +32,6 @@ Usage: run_mdns.py IMAGE
 """
 
 import os
-import random
 import re
 import struct
 import sys
@@ -40,6 +39,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402
 import run_screenshot as R                                  # noqa: E402
 import run_udp as U                                         # noqa: E402
 
@@ -183,7 +183,7 @@ def boot(image, command, setup=None, done=None, shot=None):
     by default, until the `mdns` program has said something."""
     done = done or (lambda seen: "mdns: " in seen.split("mdnsd: listening")[-1])
 
-    ours, theirs = random.randint(20000, 40000), random.randint(40001, 60000)
+    ours, theirs = scratch.port(), scratch.port()
     seg = U.Segment(ours, theirs)
     board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
     saved = getattr(R, board)
@@ -342,12 +342,11 @@ def main():
 def announced(image):
     """Sharing started as Studio2, and the network told (N13)."""
     fails = []
-    ours, theirs = random.randint(20000, 40000), random.randint(40001, 60000)
+    ours, theirs = scratch.port(), scratch.port()
     seg = U.Segment(ours, theirs)
 
     # A disk for /Home: a shared folder is a folder on one, and the keyring
     # keeps the account's password on it (as `run_smbd.py` gives its own).
-    import scratch
     import subprocess
     disk = os.path.join(scratch.directory("mdns"), "home.img")
     note = os.path.join(scratch.directory("mdns"), "note.txt")

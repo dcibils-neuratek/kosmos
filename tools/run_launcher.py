@@ -21,7 +21,6 @@ Usage: run_launcher.py IMAGE
 """
 
 import os
-import random
 import re
 import subprocess
 import sys
@@ -49,8 +48,8 @@ FOUND_TOP, HEAD, ROW = 78, 32, 52       # launchgrid.lua
 
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
-    telnet = random.randint(20000, 40000)
-    guest = S.boot(image, telnet, random.randint(40001, 60000))
+    telnet = scratch.port()
+    guest = S.boot(image, telnet, scratch.port())
     keep = os.environ.get("KEEP_SHOTS")
     checks, fails = 0, []
 

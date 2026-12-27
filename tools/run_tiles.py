@@ -36,7 +36,6 @@ Usage: run_tiles.py IMAGE
 import http.server
 import importlib
 import os
-import random
 import re
 import struct
 import subprocess
@@ -190,7 +189,7 @@ def main():
     base = "http://10.0.2.2:%d" % httpd.server_address[1]
     elev, img = base + "/elev/{z}/{x}/{y}.png", base + "/img/{z}/{y}/{x}"
     named = lambda ts: " ".join("%d/%d/%d" % t for t in ts)
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
     fails, seen, read = [], "", ""
 

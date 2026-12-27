@@ -24,8 +24,10 @@ behind - and `gate.py` looks, after every run, and fails the run if it does.
 
 import atexit
 import os
+import random
 import shutil
 import signal
+import socket
 import sys
 import tempfile
 import threading
@@ -80,6 +82,29 @@ def path(name):
     """Where a file called `name` goes in this process's scratch. Not made:
     the caller writes it, and the same name twice is the same file."""
     return os.path.join(root(), name)
+
+
+_ports = {47701, 47702}         # netspeed_peer.py's, which may start later
+
+
+def port():
+    """A port of this computer that nothing has, for TCP or UDP, and a new
+    one each time. Below 49152, where outgoing connections are not put."""
+    while True:
+        n = random.randint(20000, 49151)
+
+        if n in _ports:
+            continue
+
+        try:
+            for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
+                with socket.socket(socket.AF_INET, kind) as s:
+                    s.bind(("0.0.0.0", n))
+        except OSError:
+            continue
+
+        _ports.add(n)
+        return n
 
 
 def disk(name, size):

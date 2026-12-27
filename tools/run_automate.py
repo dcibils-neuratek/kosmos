@@ -22,7 +22,6 @@ Usage: run_automate.py IMAGE
 
 import http.server
 import os
-import random
 import re
 import socketserver
 import subprocess
@@ -104,7 +103,7 @@ def main():
     port = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
     checks, fails, said = 0, [], {}
 

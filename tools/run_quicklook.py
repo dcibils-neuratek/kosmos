@@ -26,7 +26,6 @@ Usage: run_quicklook.py IMAGE
 """
 
 import os
-import random
 import re
 import math
 import struct
@@ -139,7 +138,7 @@ def reds(px, width, height):
 
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     work = scratch.directory("quicklook")
     heard = os.path.join(work, "heard.wav")
     # What the machine plays, written to a file (as `run_film.py` hears it).

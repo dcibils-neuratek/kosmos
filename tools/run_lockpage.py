@@ -34,7 +34,6 @@ Usage: run_lockpage.py IMAGE [--cancel]
 """
 
 import os
-import random
 import re
 import subprocess
 import sys
@@ -101,8 +100,8 @@ def main():
     extra = ["-fw_cfg", "name=opt/kosmos/locktest,string=1",
              # sshd, for step 5: its host key, and OpenSSH signing in.
              "-fw_cfg", "name=opt/kosmos/sshd,string=22"]
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 50000)
-    sshp = random.randint(50001, 60000)
+    telnet, web = scratch.port(), scratch.port()
+    sshp = scratch.port()
     guest = S.boot(image, telnet, web, extra=extra, more="hostfwd=tcp::%d-:22" % sshp)
     size = {}
     win = {}

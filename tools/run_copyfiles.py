@@ -22,6 +22,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402
 import run_screenshot as R                                  # noqa: E402
 import run_servers as S                                     # noqa: E402
 from run_sticktracker import Desk                           # noqa: E402
@@ -36,7 +37,7 @@ OPEN = 'fs.send("/Running/wm", { type = "launch", program = "%s", args = "%s" })
 
 def main():
     image = sys.argv[1]
-    telnet = 25900 + os.getpid() % 500
+    telnet = scratch.port()
     fails = []
 
     def check(ok, what):

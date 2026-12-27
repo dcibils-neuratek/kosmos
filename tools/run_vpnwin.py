@@ -31,7 +31,6 @@ Usage: run_vpnwin.py IMAGE [WGPEER]
 
 import base64
 import os
-import random
 import subprocess
 import sys
 import threading
@@ -108,7 +107,7 @@ def main():
     kfs("put", disk, PANEL, "/Home/vpnwin_panel.lua")
     kfs("put", disk, startup, "/Home/Preferences/startup")
 
-    peer_port = random.randint(30000, 39999)
+    peer_port = scratch.port()
     peer = subprocess.Popen([wgpeer, "-port", str(peer_port), "-private", server_private,
                              "-peer", guest_public, "-address", "10.7.0.1",
                              "-allowed", "10.7.0.2/32", "-serve"],
@@ -123,7 +122,7 @@ def main():
     def machine():
         """The machine on a wire of its own, and the router on it; each boot
         a new wire, so the server sees this machine come from a new port."""
-        ours, theirs = random.randint(20000, 29999), random.randint(40001, 60000)
+        ours, theirs = scratch.port(), scratch.port()
         seg = V.Router(ours, theirs, peer_port)
         saved = getattr(R, board)
         setattr(R, board, saved + [

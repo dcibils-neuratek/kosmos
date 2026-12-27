@@ -49,7 +49,6 @@ Usage: run_remoteterm.py IMAGE [--wrong]
 import base64
 import hashlib
 import os
-import random
 import re
 import struct
 import subprocess
@@ -59,6 +58,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402
 HOST = "MacSSH"
 HOSTS = "/Home/Settings/Hosts"
 KNOWN = "/Home/Settings/SSH/known_hosts"
@@ -106,8 +106,6 @@ def main():
         if not ok:
             fails.append(what + (("\n" + said[-1500:]) if said else ""))
 
-    import scratch
-
     # A fresh /Home and the keyring on, which is where sshd's host key is:
     # the suites' usual boot says `lock=none`. The disk is named before
     # run_screenshot is imported, which reads it then.
@@ -125,8 +123,8 @@ def main():
     R.QEMU_ARGS = R.without_word(R.QEMU_ARGS, "lock")
     password = K.PASSWORD
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 50000)
-    sshp = random.randint(50001, 60000)
+    telnet, web = scratch.port(), scratch.port()
+    sshp = scratch.port()
     guest = S.boot(image, telnet, web, more="hostfwd=tcp::%d-:22" % sshp, extra=[
         "-fw_cfg", "name=opt/kosmos/sshd,string=22",
         "-fw_cfg", "name=opt/kosmos/locktest,string=1",

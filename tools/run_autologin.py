@@ -22,7 +22,6 @@ Usage: run_autologin.py IMAGE [--no-tick]
 """
 
 import os
-import random
 import re
 import subprocess
 import sys
@@ -70,7 +69,7 @@ def main():
     extra = ["-fw_cfg", "name=opt/kosmos/locktest,string=1"]
 
     def boot():
-        telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+        telnet, web = scratch.port(), scratch.port()
         return S.boot(image, telnet, web, extra=extra), telnet
 
     # Each boot's whole log, kept beside the disk for whoever reads a failure.

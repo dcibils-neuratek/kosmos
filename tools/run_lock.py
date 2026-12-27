@@ -42,7 +42,6 @@ Usage: run_lock.py IMAGE [--no-lock]
 """
 
 import os
-import random
 import re
 import subprocess
 import sys
@@ -137,7 +136,7 @@ def main():
         else "build/x86_64/kosmos.elf"
     control = "--no-lock" in sys.argv
     fails, checks = [], 0
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
 
     def check(ok, what, said=""):
         nonlocal checks

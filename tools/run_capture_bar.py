@@ -17,7 +17,6 @@ Usage: run_capture_bar.py IMAGE
 """
 
 import os
-import random
 import re
 import sys
 import time
@@ -25,6 +24,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402
 import run_paint as P                                       # noqa: E402
 import run_screenshot as R                                  # noqa: E402
 import run_servers as S                                     # noqa: E402
@@ -49,7 +49,7 @@ def main():
         print("FAIL: run_capture_bar.py runs on x86-64 only for now")
         return 1
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
 
     def wait(pattern, since, what, seconds=40):

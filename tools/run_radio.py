@@ -176,7 +176,7 @@ def main():
         os.remove(wav)
     R.X86_ARGS = R.X86_ARGS + ["-smp", "2", "-audiodev", "wav,id=snd0,path=%s" % wav,
                                "-device", "ich9-intel-hda", "-device", "hda-output,audiodev=snd0"]
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = SV.boot(IMAGE, telnet, web)
     fails = []
     try:

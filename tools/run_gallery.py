@@ -29,6 +29,7 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import scratch  # noqa: E402
 from run_screenshot import Guest, Failure, PROMPT, parse_ppm   # noqa: E402
 import run_screenshot                                         # noqa: E402
 
@@ -77,7 +78,7 @@ if "-smp" not in run_screenshot.X86_ARGS:
 def with_telnet():
     import random
 
-    port = random.randint(20000, 40000)
+    port = scratch.port()
     run_screenshot.X86_ARGS += [
         "-netdev", "user,id=gnet0,hostfwd=tcp::%d-:23" % port,
         "-device", "virtio-net-pci,netdev=gnet0",
@@ -209,7 +210,6 @@ GALLERY = OPEN[:-1] + ON_DISK + ["tile:%d" % (len(OPEN) - 1 + len(ON_DISK))]
 
 def flight_disk(apps):
     """A `/Home` with Flight installed on it, for `KOSMOS_DISK`."""
-    import scratch
     import subprocess
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -24,7 +24,6 @@ Usage: run_prefsystem.py IMAGE
 """
 
 import os
-import random
 import re
 import shutil
 import subprocess
@@ -76,7 +75,7 @@ print(("NAME %s refused %s"):format(machinename.get(), why))
 
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     version = open(os.path.join(ROOT, "VERSION")).read().strip()
 
     folder, disk = scratch.path("prefsystem-home"), scratch.path("prefsystem-home.img")

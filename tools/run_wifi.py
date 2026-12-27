@@ -81,6 +81,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402
 IMAGE = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
 
 SCANNED = [
@@ -433,8 +434,6 @@ def window_main():
     and the Deskbar's arcs, against wifisim."""
     import random
     import subprocess
-    import scratch
-
     # The keyring keeps what Network remembers on /Home, so the machine has
     # a disk: without one every remembered network is "not remembered".
     disk = scratch.path("wifi-disk.img")
@@ -447,7 +446,7 @@ def window_main():
     import run_screenshot as R
     import run_servers as S
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(IMAGE, telnet, web,
                    extra=["-fw_cfg", "name=opt/kosmos/wifi,string=simulated"])
     session = None

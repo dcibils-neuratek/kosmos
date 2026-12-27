@@ -25,7 +25,6 @@ Usage: run_shortcuts.py IMAGE
 """
 
 import os
-import random
 import re
 import sys
 import time
@@ -33,6 +32,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402
 import run_screenshot as R                                  # noqa: E402
 import run_servers as S                                     # noqa: E402
 
@@ -101,7 +101,7 @@ LAUNCH = ('local r = fs.send("/Running/wm", { type = "launch", program = args })
 
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
     fails, said = [], {}
 

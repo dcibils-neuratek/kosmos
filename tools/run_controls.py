@@ -25,13 +25,13 @@ Usage: run_controls.py IMAGE
 """
 
 import os
-import random
 import re
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import scratch  # noqa: E402
 import run_servers as S                                     # noqa: E402
 
 LAUNCH = ('local program, rest = args:match("^(%S+)%s*(.*)$")\n'
@@ -110,7 +110,7 @@ NOTE = "# Notes\n\nA line to find.\n"
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
     checks, fails, said = 0, [], {}
 

@@ -32,7 +32,6 @@ Usage: run_servers.py IMAGE
 
 import http.client
 import os
-import random
 import re
 import subprocess
 import sys
@@ -641,8 +640,8 @@ def main():
     # With the screen's keys and pointer lent by the command line, as the
     # M700's network boot lends them (`opt/kosmos/vnc=control`): nothing kept
     # says so on this disk, so a click that arrives is the word's alone.
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
-    lent = random.randint(60001, 64000)
+    telnet, web = scratch.port(), scratch.port()
+    lent = scratch.port()
     guest = boot(image, telnet, web, lent,
                  extra=("-fw_cfg", "name=opt/kosmos/vnc,string=control"))
 
@@ -877,7 +876,7 @@ def main():
         fails.append("a Disconnect did not end the session: %r" % said.get("kick", "")[-300:])
 
     # ---- 2: the same disk again, the web server and the screen by themselves ----
-    telnet, vnc = random.randint(20000, 40000), random.randint(60001, 64000)
+    telnet, vnc = scratch.port(), scratch.port()
     guest = boot(image, telnet, web, vnc)
     fetched = {}
     seen = {}

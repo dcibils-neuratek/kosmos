@@ -53868,3 +53868,18 @@ would be named; a large `/Home` on a real machine has not been timed.
 
 **The gate**: 273 of 274 suites, and `x86-screens` alone afterwards: its QEMU was refused
 port 47701, which the network speed test's helper listens on.
+
+## 18.1364 A port that is free (27 December 2026)
+
+`x86-mail-13` and then `x86-screens` failed in two gates running because QEMU was refused
+a port. Each suite drew a number at random and did not look whether it was taken.
+`scratch.port()` binds the number first, for TCP and UDP, gives each one once, leaves out
+the two the network speed test's helper uses, and stays below 49152, where the Mac puts
+outgoing connections. Every suite that drew a number asks it now, 188 places.
+
+**Not covered**: two suites given the same port in the moment before either opens it.
+
+**Two tests that read the wrong line**, met in this gate. `x86-timed` took a line the
+boot's `timed` printed for the answer to its own `timed zone`; it waits for the refusal
+now. `x86-display-1` drew its bars before the network's last two lines had come, and they
+scrolled them; it waits for those. Kosmos had answered rightly both times.

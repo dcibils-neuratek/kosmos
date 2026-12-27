@@ -35,7 +35,6 @@ Usage: run_tun.py IMAGE
 """
 
 import os
-import random
 import re
 import sys
 import threading
@@ -43,6 +42,7 @@ import threading
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402
 import run_screenshot as R                                  # noqa: E402
 import run_udp as U                                         # noqa: E402
 
@@ -68,7 +68,7 @@ LINES = [
 
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
-    ours, theirs = random.randint(20000, 40000), random.randint(40001, 60000)
+    ours, theirs = scratch.port(), scratch.port()
     seg = U.Segment(ours, theirs)
     board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
     saved = getattr(R, board)

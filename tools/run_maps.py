@@ -47,7 +47,6 @@ import importlib
 import io
 import json
 import os
-import random
 import re
 import subprocess
 import sys
@@ -229,7 +228,7 @@ def main():
     importlib.reload(R)
     source = "http://10.0.2.2:%d/tiles.json" % httpd.server_address[1]
     finder = "http://10.0.2.2:%d/search" % httpd.server_address[1]
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
     fails, said = [], {}
 

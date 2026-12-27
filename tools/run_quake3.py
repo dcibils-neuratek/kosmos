@@ -124,7 +124,7 @@ def main():
     import run_screenshot as R                               # noqa: E402
     import run_servers as SV                                 # noqa: E402
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     i = R.X86_ARGS.index("-m")
     R.X86_ARGS = R.X86_ARGS[:i + 1] + ["1536M"] + R.X86_ARGS[i + 2:]
     if "-smp" not in R.X86_ARGS:

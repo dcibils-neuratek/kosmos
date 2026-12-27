@@ -27,7 +27,6 @@ Usage: run_btapp.py IMAGE
 """
 
 import os
-import random
 import re
 import subprocess
 import sys
@@ -50,7 +49,7 @@ def elsewhere(image):
     import run_servers as S
 
     R.X86_ARGS = R.without_word(R.X86_ARGS, "bluetooth")
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web,
                    extra=["-fw_cfg", "name=opt/kosmos/bluetooth,string=simulated-slow"])
     fails, checks = [], 0

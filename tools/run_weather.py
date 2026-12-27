@@ -43,7 +43,6 @@ Usage: run_weather.py IMAGE
 
 import importlib
 import os
-import random
 import re
 import subprocess
 import sys
@@ -102,7 +101,7 @@ def main():
     importlib.reload(R)
     os.makedirs(OUT, exist_ok=True)
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
     fails, said = [], {}
 

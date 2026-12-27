@@ -1,3 +1,7 @@
+0.12.463  27 December 2026
+Tests: each asks for a port nothing else has
+    Two gates in a row had failed one suite because its port was taken. Nothing in Kosmos changed.
+
 0.12.462  27 December 2026
 checkhome: looks over /Home for files and folders damaged before 0.12.461
     Type it at the prompt. It names what it finds and changes nothing.

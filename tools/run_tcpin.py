@@ -44,6 +44,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402
 import farpeer as F                                         # noqa: E402
 import run_screenshot as R                                  # noqa: E402
 import run_servers as S                                     # noqa: E402
@@ -75,8 +76,8 @@ def serve(port, data, said):
 
 def far_mode(image):
     """The far mode: the guest against `farpeer.py`, at the prompt."""
-    port, peer_port, qemu_port = (random.randint(20000, 30000), random.randint(30001, 40000),
-                                  random.randint(40001, 50000))
+    port, peer_port, qemu_port = (scratch.port(), scratch.port(),
+                                  scratch.port())
     data = random.Random(9112026).randbytes(MB << 20)
     want = hashlib.sha256(data).hexdigest()
     hold = HOLD_US / 1e6
@@ -173,8 +174,8 @@ def main():
 
     if far:
         return far_mode(image)
-    telnet, web, port = (random.randint(20000, 30000), random.randint(30001, 40000),
-                         random.randint(40001, 50000))
+    telnet, web, port = (scratch.port(), scratch.port(),
+                         scratch.port())
     data = random.Random(9112026).randbytes(MB << 20)
     want = hashlib.sha256(data).hexdigest()
     said = []

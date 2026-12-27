@@ -33,7 +33,6 @@ Usage: run_paint.py IMAGE [APPS] [--normal]
 """
 
 import os
-import random
 import re
 import struct
 import subprocess
@@ -150,7 +149,7 @@ def main():
         print("FAIL: run_paint.py runs on x86-64 only for now")
         return 1
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
 
     def wait(pattern, since, what, seconds=60):

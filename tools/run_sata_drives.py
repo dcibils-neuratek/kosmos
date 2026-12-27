@@ -45,7 +45,6 @@ Usage: run_sata_drives.py IMAGE
 
 import hashlib
 import os
-import random
 import re
 import shutil
 import struct
@@ -268,7 +267,7 @@ def main():
              "-device", "ide-hd,drive=sata,bus=ide.0",
              "-fw_cfg", "name=opt/kosmos/home,string=" + HOME_GUID.lower(),
              "-fw_cfg", "name=opt/kosmos/sandboxes,string=" + SANDBOXES_GUID]
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web, extra=extra)
     seen = ""
 

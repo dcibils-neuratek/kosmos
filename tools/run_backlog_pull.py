@@ -17,7 +17,6 @@ Usage: run_backlog_pull.py IMAGE [--forgetful]
 """
 
 import os
-import random
 import subprocess
 import sys
 
@@ -48,7 +47,7 @@ def main():
         print("FAIL: run_backlog_pull.py runs on x86-64 only for now")
         return 1
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     for d in (home, other):
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "machines"), "w") as f:

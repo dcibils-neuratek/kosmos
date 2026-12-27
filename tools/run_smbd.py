@@ -385,7 +385,7 @@ def main():
         if not ok:
             fails.append(what)
 
-    port = random.randint(20000, 40000)
+    port = scratch.port()
     guest = boot(R, image, port)
     seen = ""
     try:
@@ -622,7 +622,7 @@ def main():
     # the first one's preferences now say what the window set - and every
     # server starts with the machine unless told not to.
     make_disk(work)
-    port = random.randint(40001, 60000)
+    port = scratch.port()
     guest = boot(R, image, port)
     try:
         guest.wait_for("kosmos> ", "a prompt")

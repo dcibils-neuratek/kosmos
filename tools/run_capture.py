@@ -31,10 +31,11 @@ arrives at all, and the check of step 2 fails.
 Usage: run_capture.py IMAGE [--no-capture]
 """
 
-import random
 import re
 import sys
 import time
+
+import scratch
 
 import run_screenshot as R
 import run_servers as S
@@ -117,7 +118,7 @@ def main():
         else "build/x86_64/kosmos.elf"
     ask = "--no-capture" not in sys.argv
     fails, said = [], {}
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
 
     # A PS/2 mouse alone: the tablet every other suite has is taken out.
     saved = list(R.X86_ARGS)

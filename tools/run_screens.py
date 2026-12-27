@@ -31,7 +31,6 @@ Usage: run_screens.py IMAGE [--wrong] [--shot PNG]
 """
 
 import os
-import random
 import re
 import select
 import socket
@@ -45,6 +44,7 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402
 PASSWORD = "Kosmos"
 NAME = "Pattern"
 
@@ -377,8 +377,6 @@ def main():
             fails.append(what + (("\n" + said[-1500:]) if said else ""))
         return ok
 
-    import scratch
-
     root = os.path.dirname(HERE)
     disk = os.path.join(scratch.directory("screens"), "disk.img")
     subprocess.run([os.path.join(root, "build", "host", "lua"), os.path.join(HERE, "kfs.lua"),
@@ -388,10 +386,10 @@ def main():
     import run_screenshot as R
     import run_servers as S
 
-    locked = Server(random.randint(30000, 39999), PASSWORD)
-    open_ = Server(random.randint(40000, 44999), None)
-    telnet, web = random.randint(20000, 29999), random.randint(45000, 49999)
-    vnc = random.randint(50000, 59999)
+    locked = Server(scratch.port(), PASSWORD)
+    open_ = Server(scratch.port(), None)
+    telnet, web = scratch.port(), scratch.port()
+    vnc = scratch.port()
     guest = S.boot(image, telnet, web, more="hostfwd=tcp::%d-:5900" % vnc)
     session = None
 

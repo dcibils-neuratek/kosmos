@@ -18,7 +18,6 @@ Usage: run_writesection.py IMAGE [control]
 
 import importlib
 import os
-import random
 import re
 import shutil
 import subprocess
@@ -68,7 +67,7 @@ def main():
                    capture_output=True, cwd=os.path.dirname(HERE))
     os.environ["KOSMOS_DISK"] = disk
     importlib.reload(R)
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
 
     def wait(pattern, what, seconds=20):

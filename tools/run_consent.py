@@ -17,7 +17,6 @@ Usage: run_consent.py IMAGE [SHOTS]
 """
 
 import os
-import random
 import re
 import subprocess
 import sys
@@ -77,7 +76,7 @@ end
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     shots = sys.argv[2] if len(sys.argv) > 2 else None
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
 
     R.X86_ARGS = R.without_word(R.X86_ARGS, "consent")
     R.QEMU_ARGS = R.without_word(R.QEMU_ARGS, "consent")

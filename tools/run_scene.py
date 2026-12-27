@@ -23,7 +23,6 @@ Usage: run_scene.py IMAGE
 """
 
 import os
-import random
 import re
 import sys
 import time
@@ -31,6 +30,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402
 import collections                                          # noqa: E402
 
 import run_screenshot as R                                  # noqa: E402
@@ -110,7 +110,7 @@ def boot(image, telnet, web):
 
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = boot(image, telnet, web)
     fails, said = [], {}
 

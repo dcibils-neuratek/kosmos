@@ -29,7 +29,6 @@ Usage: run_netsettings.py IMAGE
 """
 
 import os
-import random
 import re
 import subprocess
 import sys
@@ -151,7 +150,7 @@ try("kept as chosen", kept.ipv4 == "dhcp" and kept.dns_from == "dhcp",
 
 
 def main():
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     board = "X86_ARGS" if R.machine(IMAGE) == "x86_64" else "QEMU_ARGS"
     saved = getattr(R, board)
     setattr(R, board, saved + [

@@ -160,7 +160,7 @@ def look(fails, work, path, name, kind, want, when):
 def main():
     image = sys.argv[1]
     work = scratch.directory("drivewrite")
-    telnet = 23200 + os.getpid() % 500
+    telnet = scratch.port()
     fails, extra, paths = [], ["-device", "qemu-xhci,id=usb0"], {}
     big = random.Random(5).randbytes(3 * 1024 * 1024 + 777)
     put = {"old.bin": OLD, "Old": None, "Old/Empty": None, "Old/Moved": None,

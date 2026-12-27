@@ -20,7 +20,6 @@ Usage: run_tcploss.py IMAGE [--mtu]
 """
 
 import os
-import random
 import re
 import sys
 import time
@@ -28,6 +27,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402
 import kosmos_vnc as V                                      # noqa: E402
 import run_screenshot as R                                  # noqa: E402
 import run_servers as S                                     # noqa: E402
@@ -44,8 +44,8 @@ def main():
     narrow = "--mtu" in sys.argv[1:]
     named = [a for a in sys.argv[1:] if not a.startswith("--")]
     image = named[0] if named else "build/x86_64/kosmos.elf"
-    telnet, web, vnc = (random.randint(20000, 30000), random.randint(30001, 40000),
-                        random.randint(40001, 50000))
+    telnet, web, vnc = (scratch.port(), scratch.port(),
+                        scratch.port())
     guest = S.boot(image, telnet, web, vnc=vnc,
                    extra=["-fw_cfg", ("name=opt/kosmos/net_mtu,string=%d" % MTU) if narrow
                           else ("name=opt/kosmos/net_drop,string=%d" % DROP)])

@@ -21,7 +21,6 @@ Usage: run_firewall.py IMAGE
 """
 
 import os
-import random
 import struct
 import sys
 import time
@@ -29,6 +28,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402
 import run_screenshot as R                                  # noqa: E402
 import run_udp as U                                         # noqa: E402
 
@@ -82,7 +82,7 @@ class Wire(U.Segment):
 
 def start(image, extra):
     """A guest on a wire of its own, with `extra` for QEMU: the wire, the guest."""
-    ours, theirs = random.randint(20000, 40000), random.randint(40001, 60000)
+    ours, theirs = scratch.port(), scratch.port()
     wire = Wire(ours, theirs)
     board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
     saved = getattr(R, board)

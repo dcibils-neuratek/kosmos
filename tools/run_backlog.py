@@ -37,7 +37,6 @@ Usage: run_backlog.py IMAGE [--elsewhere | --with-log]
 """
 
 import os
-import random
 import re
 import struct
 import sys
@@ -48,6 +47,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402
 FOLDER = "/Home/Backlog"
 ITEMS = 300
 KINDS = ["bug", "fix", "feature", "app", "idea", "design"]
@@ -190,7 +190,7 @@ def main():
         print("FAIL: run_backlog.py runs on x86-64 only for now")
         return 1
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
 
     def wait(text, since, seconds=30):

@@ -24,7 +24,6 @@ Usage: run_pdfkit.py IMAGE
 """
 
 import os
-import random
 import re
 import subprocess
 import sys
@@ -201,7 +200,7 @@ def main():
                                    "--jpeg", "assets/images/test-quads.jpg"])
     bare = make(work, "bare.pdf", [])
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
     checks, fails, said = 0, [], {}
 

@@ -93,7 +93,6 @@ Usage: run_chat.py IMAGE [--wrong | --window | --login]
 """
 
 import os
-import random
 import re
 import subprocess
 import sys
@@ -596,7 +595,7 @@ def window_main(image):
     import run_servers as S
     import run_screenshot as R
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     # No Kosmos network: the two peers are the only networks (`chat_word`).
     board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
     saved = getattr(R, board)
@@ -1015,7 +1014,7 @@ def login_main(image):
     def start():
         """The desktop at boot, as a person's machine starts it, with Telnet
         for the checks and the boot word pointing the Kosmos network here."""
-        telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+        telnet, web = scratch.port(), scratch.port()
         saved = getattr(R, board)
         setattr(R, board, chat_word(R, saved, word))
         try:

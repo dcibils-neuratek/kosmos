@@ -1027,7 +1027,7 @@ def main():
         #
         import random
 
-        forward = random.randint(20000, 60000)
+        forward = scratch.port()
         big = bytes(range(256)) * 700          # 179,200 bytes, ring is 16 KB
 
         out = boot(image, [
@@ -1069,7 +1069,7 @@ def main():
         # holds sixteen. A body that fits in the ring never waits for room,
         # and waiting for room is the whole of what this checks.
         #
-        forward = random.randint(20000, 60000)
+        forward = scratch.port()
 
         out = boot(image, [
             "-netdev", f"user,id=net0,hostfwd=tcp::{forward}-:80",

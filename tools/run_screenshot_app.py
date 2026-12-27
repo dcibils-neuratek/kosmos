@@ -15,7 +15,6 @@ Usage: run_screenshot_app.py IMAGE [--arrow-in]
 """
 
 import os
-import random
 import re
 import struct
 import sys
@@ -25,6 +24,7 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import scratch  # noqa: E402
 import run_paint as P                                       # noqa: E402
 
 PROGRAM = "screenshot"
@@ -92,7 +92,7 @@ def main():
         print("FAIL: run_screenshot_app.py runs on x86-64 only for now")
         return 1
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
 
     def wait(pattern, since, what, seconds=40):

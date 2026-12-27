@@ -43,7 +43,6 @@ Usage: run_photos.py IMAGE [APPS] [control]
 
 import importlib
 import os
-import random
 import re
 import struct
 import subprocess
@@ -133,7 +132,7 @@ def main():
         else "build/x86_64/kosmos.elf"
     control = next((a for a in sys.argv[1:] if a.startswith("--")), None)
     fails, said = [], {}
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
 
     def check(ok, what):
         if not ok:

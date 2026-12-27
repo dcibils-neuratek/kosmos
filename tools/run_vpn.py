@@ -41,7 +41,6 @@ Usage: run_vpn.py IMAGE [WGPEER]
 
 import base64
 import os
-import random
 import re
 import select
 import socket
@@ -182,7 +181,7 @@ def main():
 
     server_private, server_public = genkey(wgpeer)
     guest_private, guest_public = genkey(wgpeer)
-    peer_port = random.randint(30000, 39999)
+    peer_port = scratch.port()
     peer = subprocess.Popen([wgpeer, "-port", str(peer_port), "-private", server_private,
                              "-peer", guest_public, "-address", "10.7.0.1",
                              "-allowed", "10.7.0.2/32", "-serve"],
@@ -205,7 +204,7 @@ def main():
                     "put", os.environ["KOSMOS_DISK"], conf, "/Home/prov.conf"],
                    check=True, capture_output=True, cwd=ROOT)
 
-    ours, theirs = random.randint(20000, 29999), random.randint(40001, 60000)
+    ours, theirs = scratch.port(), scratch.port()
     seg = Router(ours, theirs, peer_port)
     board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
     saved = getattr(R, board)

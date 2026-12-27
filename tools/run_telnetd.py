@@ -29,7 +29,6 @@ Usage: run_telnetd.py IMAGE
 """
 
 import os
-import random
 import socket
 import subprocess
 import sys
@@ -303,7 +302,7 @@ def main():
     import run_network                                      # noqa: E402
     import run_screenshot                                   # noqa: E402
 
-    port = random.randint(20000, 60000)
+    port = scratch.port()
     fails = []
 
     def then():

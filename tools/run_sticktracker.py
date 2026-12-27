@@ -109,7 +109,7 @@ class Desk:
 def main():
     image = sys.argv[1]
     work = scratch.directory("sticktracker")
-    telnet = 24600 + os.getpid() % 500
+    telnet = scratch.port()
     fails, extra, paths = [], ["-device", "qemu-xhci,id=usb0"], {}
 
     def check(ok, what):

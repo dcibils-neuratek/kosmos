@@ -76,7 +76,6 @@ November 2026, when this was the gate's longest suite at 359 seconds of a
 """
 
 import os
-import random
 import re
 import struct
 import sys
@@ -245,7 +244,7 @@ def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/kosmos.elf"
     part = int(sys.argv[sys.argv.index("--part") + 1]) if "--part" in sys.argv else 0
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     # A USB keyboard, which QEMU's keys then go to: the M700's path, where
     # a key repeats, Super alone is a tap and Print Screen exists.
     guest = S.boot(image, telnet, web,

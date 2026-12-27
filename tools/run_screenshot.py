@@ -11829,8 +11829,10 @@ def main():
         reported = f"{found.group(1)}x{found.group(2)}"
         splash_checks = check_boot_screen(reported, guest.screendump(), stages)
 
-        # The network's last line, which would scroll the bars.
+        # The network's last lines, in any order, which would scroll the bars.
         guest.wait_for("net: a Home network", "the network's settings")
+        guest.wait_for("mdnsd: listening", "the name service")
+        guest.wait_for("in its first five seconds", "the network card's count")
         guest.type(DRAW)
 
         bar_checks = check_bars(settle(

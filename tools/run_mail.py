@@ -724,7 +724,7 @@ def part3(image):
     import run_servers as S
     importlib.reload(R)
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
     said, error = {}, None
     who = mailpeer.USER
@@ -1241,7 +1241,7 @@ def mail_window(image, deliver, kept, said, prepare=None, megabytes=32, times=No
         board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
         setattr(R, board, [memory if a == "512M" else a for a in getattr(R, board)])
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web, extra=list(extra))
     if seconds:
         guest.timeout = seconds

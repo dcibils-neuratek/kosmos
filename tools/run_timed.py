@@ -217,7 +217,7 @@ def main():
 
         # A name that is not a zone is not kept.
         zones.answer = "Mars/Olympus"
-        line = answer(guest, "timed zone")
+        line = answer(guest, "timed zone", "timed: no zone")
         said["not a zone"] = line
         kept = zone_of(answer(guest, "timed status"))
 

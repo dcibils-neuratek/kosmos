@@ -30,7 +30,6 @@ Usage: run_picturekit.py IMAGE [APPS] [--ignore-orientation]
 """
 
 import os
-import random
 import re
 import subprocess
 import sys
@@ -127,7 +126,7 @@ def main():
         print("FAIL: run_picturekit.py runs on x86-64 only for now")
         return 1
 
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web)
 
     try:
