@@ -724,7 +724,7 @@ suite("x86-paint", "app", ["files:user/installed/Paint/*", "lib:paintdoc.lua", "
                            "files:tools/installed.py"],
       "run_paint.py: Kosmos Paint in media.elf - a picture and a Multiply layer on the screen as the "
       "host composes them, saved as a .paint and opened again")
-suite("x86-copypicture", "app", FILM + ["app:camera", "lib:camera.lua", "app:cafesa3d", "lib:wmproto.lua",
+suite("x86-copypicture", "app", FILM + ["app:camera", "lib:camera.lua", "app:cafesa3d", "app:writer", "lib:wmproto.lua",
                                         "files:tools/run_copypicture.py", "files:tools/installed.py"],
       "run_copypicture.py: Camera's frame, Video's frame and Cafesa3D's render copied with Ctrl C")
 suite("x86-screenshot-app", "app", ["files:user/bin/programs/screenshot.lua", "lib:wmproto.lua",

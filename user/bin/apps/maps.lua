@@ -1487,7 +1487,7 @@ end
 
 -- **Copy, cut, paste and select-all** go to the search while it has the
 -- keyboard (`docs/clipboard.md`); otherwise Copy takes the map as a picture.
-win.edit_can = function(_, kind)
+function win:edit_can(kind)
   return search_focused or (kind == "copy" and kept_at.drawn ~= nil)
 end
 

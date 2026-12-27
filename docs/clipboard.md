@@ -289,10 +289,10 @@ that application has nothing to give, and the kit's or the window manager's
 |---|---|---|---|
 | Cafesa3D (`cafesa3d`) | an object; the rendered picture | **P** - its `ui.editor` | objects and the render (C6, C7) |
 | Paint (`paint`) | the canvas or a part of it; a picture pasted in | **A** - whole, and pasted as a layer (0.12.464) | a part of it, with selections (`photoedit.md`) |
-| Photo Viewer (`photo`) | the picture | **N** | C6 |
-| Camera (`camera`) | the frame shown | **N** - own loop | C6 |
-| Video Player (`video`) | the frame shown | **N** | C6 |
-| Maps (`maps`) | a place, the view as a picture | **N** - own loop | C6, C7 |
+| Photo Viewer (`photo`) | the picture | **A** | - |
+| Camera (`camera`) | the frame shown | **A** (0.12.465) | - |
+| Video Player (`video`) | the frame shown | **A** (0.12.465) | - |
+| Maps (`maps`) | a place, the view as a picture | **P** - the view, and its search field | a place (C7) |
 | Groove (`groove`) | a clip, in its own form | **N** - own loop | later; *notice* until then |
 | Linux (`linux`) | text both ways with Linux | **N** - own loop | the bridge (C10) |
 
@@ -988,12 +988,15 @@ moved onto it.
 
   **Test**: a photo pasted into Paint, its pixels compared.
 
-  **Built so far**: the kind, the Photo Viewer's copy, Backlog's paste, and
+  **Built** (0.12.464 to 0.12.466, `testing.md` 18.1365 to 18.1367): the kind, the Photo Viewer's copy, Backlog's paste, and
   Paint both ways (0.12.464): a paste is a layer above the chosen one, or a
   new document its size with nothing open; a copy is the whole picture with
   its transparency. Camera's frame, Video's, Maps' view and Cafesa3D's
   render are copied since 0.12.465, and the PDF Viewer's log line says only
-  how much was copied. **Left**: pasting into Mail's composer and Write.
+  how much was copied. Mail's composer attaches a copied picture as a PNG,
+  kept beside the draft; Write puts it in after the caret's paragraph, and
+  puts copied picture files in as they are. Both take the text instead
+  when a copy has text beside its picture.
 - **C7. Applications' own answers.**
   - Calculator (copy the display, paste as keys).
   - Cafesa3D's objects, Automations' steps and Maps' place, each with its

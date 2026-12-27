@@ -1,3 +1,7 @@
+0.12.466  27 December 2026
+Paste: a copied picture goes into Mail and Kosmos Write with Ctrl V
+    Mail attaches it to the message. Write puts it after the paragraph the caret is in, with a caption under it.
+
 0.12.465  27 December 2026
 Copy: Ctrl C takes the picture in Camera, Video, Maps and a render
     Camera and Video give the frame on the screen, Maps the map without its buttons, and Cafesa3D the finished render.

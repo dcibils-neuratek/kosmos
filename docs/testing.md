@@ -53912,3 +53912,14 @@ look reach it.
 
 **Not covered**: Copy chosen from the menu in these windows; a real camera; a film the GPU
 decodes.
+
+## 18.1367 A picture pasted into Mail and Kosmos Write (27 December 2026)
+
+`x86-mail-5` copies a 40 by 30 picture and presses Ctrl V in a message that already has two
+files: "Pasted Picture.png" is attached, the message is sent, and the server's copy holds a
+PNG of that size as its third file. `x86-copypicture` pastes a green picture into Kosmos
+Write, which says its name and size, and counts the green on the page.
+
+**Not covered**: a picture file copied in Tracker and pasted into Write; a draft with a
+pasted picture opened again after a restart; a picture near Mail's 25 MB limit; a pasted
+picture's transparency, which Mail, Write and Backlog drop.

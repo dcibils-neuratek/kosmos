@@ -726,6 +726,45 @@ function C:paste_files()
   return true
 end
 
+local KEEP_PNG = [[
+local a = ...
+local ok, why = use("/Kosmos/Libraries/regions.lua").write_string(a.path, a.bytes)
+if not ok then return nil, why end
+return a.path
+]]
+
+-- A copied picture, attached as a PNG that Mail's worker keeps in
+-- the draft's own folder. Returns false when the clipboard holds none, or has text too.
+function C:paste_picture()
+  local w = compose.asker
+  local got = w and w.ask and wmproto.only_picture() and wmproto.paste_into("picture")
+
+  if not got then return false end
+
+  local png, why = wmproto.picture_png(got)
+
+  if not png then
+    self.said = "The picture could not be attached: " .. why
+    return true
+  end
+
+  self.pasted = (self.pasted or 0) + 1
+
+  local name = "Pasted Picture" .. (self.pasted > 1 and " " .. self.pasted or "") .. ".png"
+
+  local folder = DRAFTS .. "/" .. self.id .. "-files"
+
+  files.make_folder(folder)
+  w:ask(KEEP_PNG, { path = folder .. "/" .. name, bytes = png }, function(path, unkept)
+    if self.closed then return end
+    if path then self:add_file(path)
+    else self.said = "The picture could not be attached: " .. tostring(unkept) end
+    self.dirty = true
+  end, "paste")
+
+  return true
+end
+
 -- A file added: a whole path, a file and not a folder, within what a
 -- message may carry. `quiet` when it comes with a draft or a Forward.
 function C:add_file(path, quiet)
@@ -2023,7 +2062,7 @@ function C:tend()
       self.link_sheet.field:edit(ev.type)
       self.dirty = true
     elseif ev.type == "paste" then
-      if self:paste_files() then
+      if self:paste_files() or self:paste_picture() then
         -- Attached, wherever the caret is.
       elseif self.focus == "body" then
         self.page:edit("paste")

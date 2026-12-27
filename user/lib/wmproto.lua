@@ -384,6 +384,25 @@ function wmproto.paste_into(kind)
   return nil, "the clipboard kept changing"
 end
 
+-- A picture from `paste_into`, as a PNG's bytes, its region freed; or nil
+-- and why. It takes a moment: from `win:soon`, never in the key's handler.
+function wmproto.picture_png(got)
+  local ok, png = pcall(gfx.encode_png, got.surface)
+
+  regions().free(got.region)
+
+  if not ok then return nil, tostring(png) end
+  return png
+end
+
+-- Whether the clipboard holds a picture and no text beside it.
+function wmproto.only_picture()
+  local held = wmproto.clip_kinds()
+  local kinds = " " .. tostring(held and held.kinds or "") .. " "
+
+  return kinds:find(" picture ", 1, true) ~= nil and not kinds:find(" text ", 1, true)
+end
+
 function wmproto.paste()
   return wmproto.paste_into("text")
 end

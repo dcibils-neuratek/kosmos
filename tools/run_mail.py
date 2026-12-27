@@ -1835,6 +1835,15 @@ use("/Kosmos/Libraries/wmproto.lua").copy_kinds{ files = "/Home/Documents/pasted
         mark = len(guest.seen)
         key("ctrl-v")
         said["pasted"] = guest.wait_for_line("mail: composer %s attached " % cid, "the copied file attached", mark)
+
+        # And a picture, copied with no file.
+        session.put(b'''local s = gfx.surface{ w = 40, h = 30 }
+s:fill(0, 0, 40, 30, 0xff0ac83c)
+use("/Kosmos/Libraries/wmproto.lua").copy_kinds{ picture = s }''', "/Temporary/copy.lua")
+        session.run("/Temporary/copy.lua")
+        mark = len(guest.seen)
+        key("ctrl-v")
+        guest.wait_for_line("mail: composer %s attached Pasted Picture.png" % cid, "the copied picture attached", mark)
         time.sleep(1.5)
         import kosmos_vnc as V
         w_, h_, rgb_ = w.R.parse_ppm(guest.screendump())
@@ -1917,7 +1926,9 @@ use("/Kosmos/Libraries/wmproto.lua").copy_kinds{ files = "/Home/Documents/pasted
     msg, files = carried("With the photos")
     if not msg:
         fails.append("the message with the photos did not reach the server")
-    elif files != [("photos.bin", mailpeer.BIG), ("pasted.txt", "pasted\n")]:
+    elif [n for n, _ in files] != ["photos.bin", "pasted.txt", "Pasted Picture.png"] \
+            or files[0][1] != mailpeer.BIG or files[1][1] != "pasted\n" \
+            or files[2][1][:8] != b"\x89PNG\r\n\x1a\n" or files[2][1][16:24] != bytes([0, 0, 0, 40, 0, 0, 0, 30]):
         fails.append("the photos did not arrive byte for byte: %r" % [(n, len(b)) for n, b in (files or [])])
     elif "Here." not in msg.get_body(("plain",)).get_content():
         fails.append("the text beside the file was lost")

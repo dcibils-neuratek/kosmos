@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 """Copy in the windows that show a picture (`docs/clipboard.md` C6): Camera's
-frame, Video's frame and Cafesa3D's finished render.
+frame, Video's frame and Cafesa3D's finished render. Then a picture pasted into Kosmos Write.
 
 Each window opens on the desktop, Ctrl C is pressed, and a script says what
 the clipboard holds: the picture's size and a grid of its pixels. Camera's
@@ -198,6 +198,25 @@ def main():
 
         if got:
             against_screen("cafesa3d", got, ox, oy + inset[1])
+
+        # ---- pasted into Write ----------------------------------------------
+        if press:
+            session.put(b"""local s = gfx.surface{ w = 96, h = 48 }
+s:fill(0, 0, 96, 48, 0xff0ac83c)
+use("/Kosmos/Libraries/wmproto.lua").copy_kinds{ picture = s }""", "/Temporary/put.lua")
+            session.run("/Temporary/put.lua")
+            mark = launch("/Kosmos/Apps/writer.lua")
+            guest.wait_for("wm: window ", "Write's window", mark)
+            time.sleep(4)
+            guest.sendkey("ctrl-v")
+            line = guest.wait_for_line("writer: picture ", "the picture put in", mark)
+            check("96x48 px" in line, "Write took %r" % line)
+            time.sleep(1)
+            sw, sh, px = R.pixel_reader(guest.screendump())
+            green = sum(tuple(px(x, y)) == (0x0a, 0xc8, 0x3c)
+                        for y in range(0, sh, 8) for x in range(0, sw, 8))
+            said["write"] = "%s, %d samples green" % (line.strip(), green)
+            check(green >= 40, "the picture pasted into Write is not on the page: %d samples" % green)
     except Exception as problem:                                # noqa: BLE001
         fails.append("the boot stopped: %s" % problem)
         out = os.path.join(work, "stopped.ppm")
@@ -222,7 +241,7 @@ def main():
         return 1
 
     print("PASS: copypicture - Camera's frame, Video's frame and Cafesa3D's render, each copied with "
-          "Ctrl C and read back from the clipboard")
+          "Ctrl C and read back from the clipboard, and a picture pasted into Kosmos Write")
     return 0
 
 

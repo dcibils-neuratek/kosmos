@@ -1450,7 +1450,8 @@ end
 local function paste_picture()
   if not form then return false end
 
-  local got = use("/Kosmos/Libraries/wmproto.lua").paste_into("picture")
+  local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+  local got = wmproto.paste_into("picture")
 
   if not got then return false end
 
@@ -1460,13 +1461,11 @@ local function paste_picture()
   win.dirty = true
 
   win:soon(function()
-    local ok, png = pcall(gfx.encode_png, got.surface)
+    local png, unkept = wmproto.picture_png(got)
 
-    use("/Kosmos/Libraries/regions.lua").free(got.region)
-
-    if not ok then
+    if not png then
       f.pending = f.pending - 1
-      print("backlog: the pasted picture could not be kept: " .. tostring(png))
+      print("backlog: the pasted picture could not be kept: " .. unkept)
       return
     end
 

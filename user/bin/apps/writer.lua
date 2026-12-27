@@ -1,6 +1,6 @@
 -- kosmos: application
 -- kosmos: copies text
--- kosmos: pastes text
+-- kosmos: pastes text picture files
 -- kosmos: icon writer
 -- kosmos: name Kosmos Write
 -- kosmos: section Work
@@ -2408,9 +2408,10 @@ end
 -- inside the document, and set after the caret's paragraph at its size at
 -- 96 to the inch - no wider than the column - with a caption under it in
 -- Caption, the caret in the caption, as Pages does.
+-- `bytes` are the file's, when they are in hand already.
 --
-local function insert_picture(file)
-  local bytes = fs.read(file)
+local function insert_picture(file, bytes)
+  bytes = bytes or fs.read(file)
 
   if type(bytes) ~= "string" then
     said = "Could not read " .. tostring(file)
@@ -3571,6 +3572,7 @@ TOOL_ACTS = {
 
 local sink = ui.view{ x = 0, y = 0, w = W, h = H }
 sink.focusable = true
+win.pastes = "text picture files"
 
 -- **Tab is the page's**: a tab in the text, the next cell in a table. A
 -- window keeps Tab for moving between its controls unless a view says it
@@ -3688,6 +3690,44 @@ function sink:key(c)
   return ed:key(c)
 end
 
+-- A copied picture put in: the picture files copied, as they are, or the
+-- picture itself as a PNG. False when the clipboard has neither, or text.
+function sink:paste_picture()
+  local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+
+  if not wmproto.only_picture() and not (wmproto.clip_kinds() or { kinds = "" }).kinds:find("files") then
+    return false
+  end
+
+  local put = false
+
+  for path in tostring(wmproto.paste_into("files") or ""):gmatch("[^\n]+") do
+    if path:lower():match("%.png$") or path:lower():match("%.jpe?g$") then
+      insert_picture(path)
+      put = true
+    end
+  end
+
+  if put then return true end
+
+  local got = wmproto.only_picture() and wmproto.paste_into("picture")
+
+  if not got then return false end
+
+  win:soon(function()
+    local png, why = wmproto.picture_png(got)
+
+    if png then
+      insert_picture("Pasted Picture.png", png)
+    else
+      said = "The picture could not be pasted: " .. why
+      frame()
+    end
+  end)
+
+  return true
+end
+
 -- A field with the keyboard is what is cut, copied and pasted in. A
 -- comment's and the find bar's are typed into, a paste's first line.
 function sink:edit(kind)
@@ -3709,6 +3749,8 @@ function sink:edit(kind)
 
     return true
   end
+
+  if kind == "paste" and self:paste_picture() then return true end
 
   return ed:edit(kind)
 end
