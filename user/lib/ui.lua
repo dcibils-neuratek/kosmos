@@ -3347,7 +3347,8 @@ function ui.sidebar(spec)
   -- Network group: "NETWORK  Connect..."): `heading = true` is a row 24
   -- tall in the dim face, which names the rows under it and is not one -
   -- never chosen, by a press or an arrow - and its `action`, words at its
-  -- right in the accent, calls `on_action(self, id)` when pressed.
+  -- right in the accent, calls `on_action(self, id)` when pressed. So does
+  -- its `dot`, a state's, when it has one instead.
   --
   -- **`picture`**, an icon of the shipped set (its file, `book.png`)
   -- drawn in its own colours
@@ -3356,10 +3357,10 @@ function ui.sidebar(spec)
   -- - both as `docs/shortcuts.html` draws its groups.
   --
   -- And what a row may carry at its right, each as the drawing has it: a
-  -- `dot` - "live", "warn" or "none" - for a server's state, a `lock` for
+  -- `dot` - "live", "warn", "bad" or "none" - for a server's state, a `lock` for
   -- one not signed into, and a `note` in the dim face ("no shares"). A
   -- row may be `indent`ed under the one above it (a share under its
-  -- server) and drawn in the `accent` (the drawing's "All of the network").
+  -- server; by 24 pixels, or by the number given) and drawn in the `accent` (the drawing's "All of the network").
   --
   -- **For Chat's sidebar** (`docs/irc.html`, 3 December 2026): `light`, a
   -- state's dot - "live", "warn" or "none" - before the words, where an
@@ -3501,6 +3502,8 @@ function ui.sidebar(spec)
 
   -- Where a heading's `action` is, in the view: its left edge and width.
   local function action_span(self, it)
+    if not it.action then return self.w - SIDE_INSET - 18, 8 end
+
     local words = tostring(it.action)
     local w = gfx.measure(words, small())
 
@@ -3510,7 +3513,7 @@ function ui.sidebar(spec)
   -- And for the harness, as `row_of` is: the action's middle, by id.
   function v:action_at(id)
     for _, r in ipairs(rows(self)) do
-      if r.item.id == id and r.item.action then
+      if r.item.id == id and (r.item.action or r.item.dot) then
         local x, w = action_span(self, r.item)
 
         return x + w // 2, r.y - offset(self) + r.h // 2
@@ -3576,6 +3579,13 @@ function ui.sidebar(spec)
     ui.scrollbar(g, self.w, self.h, total, shown, top)
   end
 
+  local function dot_colour(state)
+    if state == "live" then return theme.good end
+    if state == "bad" then return theme.bad end
+    if state == "warn" then return (ui.warning_colours()) end
+    return theme.line
+  end
+
   function draw_rows(self, g, s)
     local w = self.w - 2 * SIDE_INSET
     local y = 0
@@ -3615,6 +3625,8 @@ function ui.sidebar(spec)
 
           g:text(ax, r.y + (r.h - gfx.height(small())) // 2,
                  tostring(it.action), theme.accent, nil, small())
+        elseif it.dot then
+          g:fill_round(action_span(self, it), r.y + (r.h - 8) // 2, 8, 8, dot_colour(it.dot), 4)
         end
 
         goto next
@@ -3638,7 +3650,7 @@ function ui.sidebar(spec)
       end
 
       do
-        local indent = it.indent and 24 or 0
+        local indent = tonumber(it.indent) or it.indent and 24 or 0
         local right = self.w - SIDE_INSET - 10
 
         local py = r.y + (r.h - 20) // 2
@@ -3718,11 +3730,7 @@ function ui.sidebar(spec)
         end
 
         if it.dot then
-          local warn = ui.warning_colours()
-          local colour = (it.dot == "live") and theme.good
-                         or (it.dot == "warn") and warn or theme.line
-
-          g:fill_round(right - 8, r.y + (r.h - 8) // 2, 8, 8, colour, 4)
+          g:fill_round(right - 8, r.y + (r.h - 8) // 2, 8, 8, dot_colour(it.dot), 4)
           right = right - 8 - 6
         end
 
@@ -3782,7 +3790,7 @@ function ui.sidebar(spec)
         return r.item.id
       end
 
-      if y >= r.y and y < r.y + r.h and r.item.heading and r.item.action then
+      if y >= r.y and y < r.y + r.h and r.item.heading and (r.item.action or r.item.dot) then
         local ax, aw = action_span(self, r.item)
 
         if x >= ax - 4 and x < ax + aw + 4 then return r.item.id end

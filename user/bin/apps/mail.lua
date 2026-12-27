@@ -1115,6 +1115,12 @@ function release(x, y)
     return true
   end
 
+  if side_held then
+    side_held = nil
+    side:mouse("release", x, y - side.y)
+    return true
+  end
+
   if pk.release(x, y) then return true end
   if release_rows() then return true end
 
@@ -1318,10 +1324,9 @@ function press(x, y, mods)
     win:take_hold(x, y)
   else
 
-    if sidebar and press_side_dot(x, y) then return end
-
-    for _, r in ipairs(side_rows) do
-      if pk.inside(r, x, y) then open_box(r.account, r.box) return end
+    if sidebar and x < SIDE_W and y >= side.y and y < side.y + side.h then
+      side_held = side:mouse("press", x, y - side.y)
+      return
     end
 
     if press_sender(x, y) or press_conversation(x, y) then return end
@@ -1393,11 +1398,8 @@ function wheel(x, y, n)
   if sheet or chooser or folder_sheet or person_card or person_sheet then return end
 
   if sidebar and x < SIDE_W then
-    -- Three rows a notch, as everything the kit scrolls, to where the last
-    -- mailbox is in view.
-    side_scroll = math.max(0, math.min(side_scroll - n * ui.WHEEL_ROWS * 34,
-                                       math.max(0, side_total - (H - STAT - L.head))))
-    print(("mail: sidebar from %d"):format(side_scroll))
+    side:wheel(n)
+    print(("mail: sidebar from %d"):format((side:scrolled())))
     return
   end
 
@@ -1574,6 +1576,9 @@ while win.running do
     elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and field_held then
       -- A drag that began in a field: its selection follows the pointer.
       if field_held:drag(ev.x or 0, ev.y or 0) then dirty = true end
+    elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and side_held then
+      side:mouse("move", ev.x or 0, (ev.y or 0) - side.y)
+      dirty = true
     elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and list_held then
       if drag_rows(ev.x or 0, ev.y or 0) then dirty = true end
     elseif ev.type == "mouse" and not ev.menu and ev.action == "move"
@@ -1595,9 +1600,9 @@ while win.running do
       local took = false
 
       if ev.kind == "mail" then
-        for _, r in ipairs(side_rows) do
-          if pk.inside(r, ev.x or 0, ev.y or 0) then took = dropped_on_box(ev.payload, r.account, r.box) end
-        end
+        local it = side_item(ev.x or 0, ev.y or 0)
+
+        if it and it.box then took = dropped_on_box(ev.payload, it.account, it.box) end
       end
 
       pcall(ui.dropped, win, took)

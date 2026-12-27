@@ -444,6 +444,9 @@ Each leaves a test that is never deleted.
   window and a file for each pane. Everything Mail does today still works.
   *Test*: `x86-mail-3`'s checks unchanged, a screenshot in each look,
   and a script that presses every published control.
+  The sidebar is built (0.12.453, `testing.md` 18.1353): the kit's own, in
+  Mail's window. The list, the pane, the header and Add Account's sheet
+  are left.
 - **R2. Never waiting, and accounts.** The window's worker
   (`window:ask`) for requests to `maild`, opening a mailbox and gathering
   addresses; an account's state as a dot; Change Password... that keeps the

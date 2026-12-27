@@ -1,3 +1,7 @@
+0.12.453  26 December 2026
+Mail: the mailboxes are drawn as every sidebar in the system
+    The same rows, icons and colours as Tracker's. A red dot beside an account says why it could not sign in.
+
 0.12.452  26 December 2026
 Files: Ctrl C, Ctrl X and Ctrl V copy and move them
     From one Tracker window to another, onto the desktop and off it. In a text, the paste is the file's path.

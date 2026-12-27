@@ -1025,7 +1025,7 @@ def part3(image):
     if not (said.get("secret_copy") or "").startswith("refused"):
         fails.append("the password's field refused to copy: %r" % said.get("secret_copy"))
 
-    if said.get("side") != "102":
+    if said.get("side") != "93":
         fails.append("a notch of the wheel over the sidebar: %r" % said.get("side"))
 
     if not (len(said.get("turns", [])) == 2 and said["turns"][0].startswith("mail: list from 4 ")
@@ -2095,6 +2095,26 @@ def part6(image):
                                         guest.seen[mark:]) or [""])[-1]
         time.sleep(1)
         said["lena_kept"] = session.run("ls /Home/Mail/%s" % mailpeer.USER).decode(errors="replace")
+
+        # Sam's password changed at the server: a red dot beside Sam's name,
+        # which says why when pressed. It is in the row above Sam's Inbox.
+        sam.password = "another"
+        sam.drop()
+        guest._read_available()
+        side = re.findall(r"mail: side ([^\n]*)", guest.seen)[-1]
+        y = int(re.findall(r"\binbox \d+,(\d+)", side)[-1]) - 27
+        mark = len(guest.seen)
+        deadline = time.time() + 90
+        while time.time() < deadline and "said_dot" not in said:
+            click(207, y)
+            time.sleep(1.5)
+            guest._read_available()
+            m = re.search(r"mail: %s is not well: ([^\r\n]*)" % re.escape(SAM), guest.seen[mark:])
+            if m:
+                said["said_dot"] = m.group(1)
+        import kosmos_vnc as V
+        w_, h_, rgb_ = w.R.parse_ppm(guest.screendump())
+        V.png(os.path.join(ROOT, "build", "mail", "accounts.png"), w_, h_, rgb_)
     except Exception as e:                  # noqa: BLE001 - said below
         error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
     finally:
@@ -2144,6 +2164,8 @@ def part6(image):
             or "INBOX" not in said.get("lena_kept", ""):
         fails.append("an account kept, added again and Cancelled, was not kept: %r, %r"
                      % (said.get("again"), said.get("lena_kept", "")[-300:]))
+    if not said.get("said_dot"):
+        fails.append("the dot of an account refused by its server did not say why")
     if not (said.get("esc") and said.get("esc_composer")):
         fails.append("an Escape alone waited for the next key: search %r, composer %r"
                      % (said.get("esc"), said.get("esc_composer")))
@@ -2155,7 +2177,7 @@ def part6(image):
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
-    checks = 17
+    checks = 18
 
     if fails:
         print("FAIL: %d of %d checks on Mail's accounts:" % (len(fails), checks))

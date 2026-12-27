@@ -53611,3 +53611,24 @@ folder and the suite failed.
 
 Not covered: files pasted into the Open and Save window, whose field takes the path as
 text, and songs of Music pasted in Tracker.
+
+## 18.1353 Mail's mailboxes on the kit's sidebar (26 December 2026)
+
+Mail drew its own column of mailboxes, with its own rows, hit testing and
+scrolling. It is `ui.sidebar` now, painted into Mail's window by
+`ui.paint_view` (`mailside.lua`). The kit's sidebar gained two things for it: an
+indent given in pixels, for a folder inside a folder, and a state's `dot` on a
+heading, which answers a press as a heading's action does.
+
+A script reaches it with nothing written in Mail: `automate read Mail Mailboxes`
+says which mailbox is open and `automate choose Mail Mailboxes Sent` opens one.
+Both were run by hand, and no suite repeats them.
+
+**Checks.** All seventeen of Mail's suites. `x86-mail-6` has one more: Sam's
+password changes at the server, and the dot beside Sam's name says why when it
+is pressed. `x86-mail-3` expects 93 pixels for a notch of the wheel where it
+expected 102, since three rows are 31 each and were 34. The window was looked at
+in the default look, Studio, Starlight and Aurora's colours.
+
+Not covered: the window with transparency on (Liquid Glass), and the sidebar's
+own arrow keys, which Mail does not give it.

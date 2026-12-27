@@ -7,111 +7,88 @@
 
 return function(_ENV)
 
-  side_rows, side_heads = {}, {}
-
-  -- How far the sidebar is turned down, in pixels, and how tall all of it
-  -- is: Gmail's labels are more than a window holds.
-  side_scroll, side_total = 0, 0
   said_side = nil
 
-  side_dots = {}
+  side = ui.sidebar{ name = "Mailboxes", x = 0, y = L.head + 8, w = SIDE_W - 1, h = 100, pitch = 31 }
+  win:add(side)
 
-  function draw_sidebar(s)
-    side_rows, side_heads, side_dots = {}, {}, {}
+  -- The row a mailbox is: `a` its account, nil for All Inboxes and Flagged.
+  local function box_id(a, b)
+    return (a and a.address or "") .. "\n" .. tostring(b.name or b.use)
+  end
 
-    if not sidebar then return end
+  local function box_item(a, b)
+    return { id = box_id(a, b), name = b.label or b.title or b.name, icon = USE_ICON[b.use] or "folder",
+             indent = 16 * math.min(3, b.depth or 0), note = (b.unseen or 0) > 0 and b.unseen or nil,
+             again = true, account = a, box = b }
+  end
 
-    s:fill(0, L.head, SIDE_W, H - STAT - L.head, theme.window)
-    s:fill(SIDE_W - 1, L.head, 1, H - STAT - L.head, theme.line_soft)
-
-    local y = L.head + 10 - side_scroll
-
-    -- One mailbox's row: its picture, its name, its unread count.
-    local function box_row(a, b)
-      local on = current and current.box == b
-                 or current and a and current.account and not current.box.virtual
-                    and current.account.address == a.address and current.box.name == b.name
-      local h = 32
-
-      -- Only a row wholly in the column is drawn, or pressed.
-      if y < L.head or y + h > H then
-        y = y + h + 2
-        return
-      end
-
-      if on then s:fill_round(8, y, SIDE_W - 16, h, theme.line_soft, 7) end
-
-      local inset = 16 * math.min(3, b.depth or 0)
-
-      pk.icon(s, USE_ICON[b.use] or "folder", 18 + inset, y + (h - 15) // 2,
-              on and theme.accent or theme.text_dim)
-      s:text(18 + inset + 15 + 10, y + (h - gfx.height()) // 2,
-             ui.fitted(b.label or b.title or b.name, SIDE_W - 110 - inset, "ui"),
-             theme.text, nil, "ui")
-
-      if (b.unseen or 0) > 0 then
-        local n = tostring(b.unseen)
-
-        s:text(SIDE_W - 18 - gfx.measure(n), y + (h - gfx.height()) // 2, n,
-               on and theme.text or theme.text_dim, nil, "ui")
-      end
-
-      side_rows[#side_rows + 1] = { x = 8, y = y, w = SIDE_W - 16, h = h, account = a, box = b }
-      y = y + h + 2
-    end
-
-    -- **All Inboxes and Flagged first** (M8), over every account, as drawn:
-    -- All Inboxes counting what is unread in each Inbox.
-    if #accounts > 0 then
-      local unseen = 0
-
-      for _, a in ipairs(accounts) do
-        local inbox = box_for(a, "inbox")
-
-        unseen = unseen + (inbox and inbox.unseen or 0)
-      end
-
-      VIRTUAL.inboxes.unseen = unseen
-      box_row(nil, VIRTUAL.inboxes)
-      box_row(nil, VIRTUAL.flagged)
-      y = y + 10
-    end
+  -- All Inboxes, with what is unread in every Inbox, and Flagged; then each
+  -- account's name, with a red dot when it is not well, and its mailboxes.
+  local function side_items()
+    local items, unseen = {}, 0
 
     for _, a in ipairs(accounts) do
-      -- An account's heading: its name, "Lena", and when it is not well a
-      -- dot at the right, red for an error, which says why when pressed.
-      local words = a.name or a.address
-      local ill = a.state == "error"
+      local inbox = box_for(a, "inbox")
 
-      if y + 8 >= L.head then
-        side_heads[#side_heads + 1] = { x = 8, y = y + 4, w = SIDE_W - 16, h = gfx.height("label") + 8, account = a }
-        s:text(16, y + 8, ui.fitted(words, SIDE_W - 32 - (ill and 20 or 0), "label"), theme.text_dim,
-               nil, "label")
-
-        if ill then
-          local dy = y + 8 + gfx.height("label") // 2
-
-          s:disc(SIDE_W - 22, dy, 4, theme.bad)
-          side_dots[#side_dots + 1] = { x = SIDE_W - 32, y = dy - 10, w = 20, h = 20, account = a }
-        end
-      end
-
-      y = y + 8 + gfx.height("label") + 6
-
-      for _, b in ipairs(a.boxes) do box_row(a, b) end
-
-      y = y + 10
+      unseen = unseen + (inbox and inbox.unseen or 0)
     end
 
-    side_total = y + side_scroll - L.head
+    VIRTUAL.inboxes.unseen = unseen
+    items[1], items[2] = box_item(nil, VIRTUAL.inboxes), box_item(nil, VIRTUAL.flagged)
 
-    -- Where the first mailboxes are, for whoever drives Mail from outside.
+    for _, a in ipairs(accounts) do
+      items[#items + 1] = { gap = true }
+      items[#items + 1] = { heading = true, id = a.address, name = a.name or a.address, account = a,
+                            dot = a.state == "error" and "bad" or nil }
+
+      for _, b in ipairs(a.boxes) do items[#items + 1] = box_item(a, b) end
+    end
+
+    return items
+  end
+
+  local function item_of(id)
+    for _, it in ipairs(side.items) do
+      if it.id == id then return it end
+    end
+  end
+
+  function side:on_select(id)
+    local it = item_of(id)
+
+    if it then open_box(it.account, it.box) end
+  end
+
+  -- An account's dot pressed: why it is not well, and Get Mail to try again.
+  function side:on_action(id)
+    local a = item_of(id).account
+    local x, y = self:action_at(id)
+
+    menu_at(self.x + x, self.y + y + 10, {
+      { text = tostring(a.why or "Not signed in"), heading = true },
+      { text = "Get Mail", on_choose = function() ask{ type = "sync" } end },
+    }, "account")
+    print(("mail: %s is not well: %s"):format(tostring(a.address), tostring(a.why)))
+  end
+
+  -- The row of the sidebar at a point of the window, or nil.
+  function side_item(x, y)
+    if not sidebar or x >= SIDE_W or y < side.y or y >= side.y + side.h then return nil end
+
+    return (side:item_at(y - side.y))
+  end
+
+  -- Tells the log where the first mailboxes in view are, for the suites.
+  local function tell_side()
     local where = {}
 
-    for i = 1, math.min(16, #side_rows) do
-      local r = side_rows[i]
+    for _, it in ipairs(side.items) do
+      local y, h = side:row_of(it.id)
 
-      where[#where + 1] = ("%s %d,%d"):format(r.box.use or "box", r.x + 40, r.y + r.h // 2)
+      if it.box and y >= 0 and y + h <= side.h and #where < 16 then
+        where[#where + 1] = ("%s 48,%d"):format(it.box.use or "box", side.y + y + h // 2)
+      end
     end
 
     where = table.concat(where, " ")
@@ -120,6 +97,20 @@ return function(_ENV)
       said_side = where
       print("mail: side " .. where)
     end
+  end
+
+  function draw_sidebar(s)
+    side.hidden = not sidebar
+    if not sidebar then return end
+
+    side.h = H - STAT - side.y
+    side.items = side_items()
+    side.selected = current and box_id(not current.box.virtual and current.account or nil, current.box)
+
+    s:fill(0, L.head, SIDE_W, H - STAT - L.head, theme.window)
+    s:fill(SIDE_W - 1, L.head, 1, H - STAT - L.head, theme.line_soft)
+    ui.paint_view(side, s, side.x, side.y)
+    tell_side()
   end
 
   --
@@ -156,25 +147,6 @@ return function(_ENV)
     end, "mark read")
   end
 
-  -- An account's dot pressed: why it is not well, and Get Mail to try
-  -- again.
-  function press_side_dot(x, y)
-    for _, d in ipairs(side_dots) do
-      if pk.inside(d, x, y) then
-        local a = d.account
-
-        menu_at(d.x, d.y + d.h, {
-          { text = tostring(a.why or "Not signed in"), heading = true },
-          { text = "Get Mail", on_choose = function() ask{ type = "sync" } end },
-        }, "account")
-        print(("mail: %s is not well: %s"):format(tostring(a.address), tostring(a.why)))
-        return true
-      end
-    end
-
-    return false
-  end
-
   function mailbox_items(a, b)
     local items = { { text = "Get Mail", on_choose = function() ask{ type = "sync" } end } }
 
@@ -197,17 +169,11 @@ return function(_ENV)
   end
 
   function context_on_side(x, y)
-    if not sidebar then return false end
+    local it = side_item(x, y)
 
-    for _, rows in ipairs({ side_rows, side_heads }) do
-      for _, r in ipairs(rows) do
-        if pk.inside(r, x, y) then
-          menu_at(x, y, mailbox_items(r.account, r.box), "mailbox")
-          return true
-        end
-      end
-    end
+    if not it then return false end
 
-    return false
+    menu_at(x, y, mailbox_items(it.account, it.box), "mailbox")
+    return true
   end
 end
