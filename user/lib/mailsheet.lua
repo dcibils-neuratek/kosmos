@@ -52,41 +52,11 @@ return function(_ENV)
   end
 
   function open_sheet()
-    sheet = { kind = "google", focus = 1, said = nil, waiting = nil,
+    sheet = { kind = "google", said = nil, waiting = nil, fields = {},
               name = "", address = "", password = "",
-              in_host = "", in_port = "993", smtp_host = "", smtp_port = "587",
-              edits = {} }
+              in_host = "", in_port = "993", smtp_host = "", smtp_port = "587" }
     print("mail: add account")
-  end
-
-  --
-  -- **A field of the sheet, to type in** (`pk.textfield`): the caret where
-  -- a click puts it, the words chosen by a drag, a double or a triple
-  -- click or Control-A, and copied, cut and pasted - none of which the
-  -- sheet could do while it typed with a function of Mail's own (Diego, 6
-  -- December 2026). The words stay in `sheet[key]`, which signing in
-  -- reads; one guessed there - a server from the address - is handed to
-  -- the field before it is drawn or typed in.
-  --
-  function sheet_edit(field)
-    local e = sheet.edits[field.key]
-    local now = sheet[field.key] or ""
-
-    if not e then
-      e = pk.textfield{ text = now }
-      sheet.edits[field.key] = e
-    elseif e.text ~= now then
-      e:set_text(now)
-    end
-
-    e.secret = field.secret or false
-    return e
-  end
-
-  -- The field with the keyboard, or nil.
-  function sheet_focused()
-    local field = sheet and sheet_fields()[sheet.focus]
-    return field and sheet_edit(field), field
+    show_sheet()
   end
 
   -- The fields the chosen kind asks for, in the order Tab goes through them.
@@ -103,41 +73,46 @@ return function(_ENV)
 
     if INCOMING[sheet.kind] then
       list[#list + 1] = { key = "in_host", label = "Incoming" }
-      list[#list + 1] = { key = "in_port", label = "Port" }
+      list[#list + 1] = { key = "in_port", label = "Port", name = "Incoming port" }
       list[#list + 1] = { key = "smtp_host", label = "Outgoing" }
-      list[#list + 1] = { key = "smtp_port", label = "Port" }
+      list[#list + 1] = { key = "smtp_port", label = "Port", name = "Outgoing port" }
     end
 
     return list
   end
 
+  -- The servers guessed from the address as it is typed, over an earlier
+  -- guess and never over what was typed by hand.
   function guess_servers()
     local domain = sheet.address:match("@([%w%.%-]+)$")
     local kind = INCOMING[sheet.kind]
 
     if not (domain and kind) then return end
 
-    if sheet.in_host == "" then sheet.in_host = kind.prefix .. domain end
-    if sheet.smtp_host == "" then sheet.smtp_host = "smtp." .. domain end
+    local guess = { in_host = kind.prefix .. domain, smtp_host = "smtp." .. domain }
+
+    for key, host in pairs(guess) do
+      if sheet[key] == "" or sheet[key] == (sheet.guessed or {})[key] then
+        sheet[key] = host
+        if sheet.fields[key] then sheet.fields[key]:set_text(host) end
+      end
+    end
+
+    sheet.guessed = guess
   end
 
-  -- Another kind chosen: what was guessed for the one before, guessed again
-  -- for this one - `imap.` becomes `pop.`, 993 becomes 995 - and what was
-  -- typed by hand kept.
+  -- Another kind chosen: its own fields under the same tiles, what was typed
+  -- kept, and the port and the guesses made again for it.
   function choose_kind(kind)
     local before, after = INCOMING[sheet.kind], INCOMING[kind]
 
-    if before and after then
-      local domain = sheet.address:match("@([%w%.%-]+)$")
-
-      if domain and sheet.in_host == before.prefix .. domain then sheet.in_host = "" end
-      if sheet.in_port == before.port then sheet.in_port = after.port end
-    elseif after then
+    if after and not (before and sheet.in_port ~= before.port) then
       sheet.in_port = after.port
     end
 
-    sheet.kind, sheet.focus = kind, 1
+    sheet.kind = kind
     guess_servers()
+    show_sheet()
   end
 
   function servers_of()
@@ -149,6 +124,8 @@ return function(_ENV)
   end
 
   function sign_in()
+    if sheet.waiting and not tostring(sheet.said):find("server said") then return end
+
     -- Outlook signs in only on Microsoft's page: Sign In is that button.
     if kind_of(sheet.kind).only_provider then return sign_in_with("microsoft") end
 
@@ -211,6 +188,7 @@ return function(_ENV)
     -- Let go: the keyring or `maild` has it now, and this window never needs
     -- it again.
     sheet.password = ""
+    sheet.fields.password:set_text("")
 
     if not ok then
       sheet.said = "Could not keep the account: " .. tostring(why)
@@ -381,7 +359,7 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
       print("mail: kept as it was " .. sheet.waiting)
     end
 
-    sheet = nil
+    drop_sheet()
   end
 
   -- What `maild` says of the account being added.
@@ -394,7 +372,7 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
           local address = sheet.waiting
 
           print("mail: signed in " .. address)
-          sheet = nil
+          drop_sheet()
           read_accounts()
 
           local acc = account_of(address)
@@ -413,144 +391,130 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
     return false
   end
 
-  sheet_boxes = {}
+  -- **The sheet is the kit's** (`docs/mailrework.md` R1): the tiles, the
+  -- provider's button, a card of fields, the note and the two buttons.
+  local WIDE, INNER = 560, 560 - 36
 
-  -- The sheet's height for the chosen kind: what `draw_sheet` lays out.
-  local function sheet_height(k, nfields)
-    local h = 52 + 62 + 16
+  -- "or with an app password", with a rule either side.
+  local function or_rule(words)
+    local v = ui.view{ w = INNER, h = gfx.height("ui") }
 
-    if k.provider then
-      h = h + 36 + (k.only_provider and 16 or (14 + gfx.height() + 14))
+    function v:draw(g)
+      local ww = gfx.measure(words, "ui")
+      local side_w, y = (self.w - ww) // 2 - 10, self.h // 2
+
+      g:fill(0, y, side_w, 1, theme.line_soft)
+      g:fill(self.w - side_w, y, side_w, 1, theme.line_soft)
+      g:text(side_w + 10, 0, words, theme.text_dim, nil, "ui")
     end
 
-    return h + nfields * 38 + 2 + gfx.height() + 16 + 31 + 20
+    return v
+  end
+
+  -- The note, and in its place what signing in says: two lines, for a
+  -- server's own words.
+  local function note_line(note)
+    local LH = gfx.height("ui") + 3
+    local v = ui.view{ w = INNER, h = 2 * LH }
+
+    function v:draw(g)
+      for i, line in ipairs(ui.wrapped(sheet and sheet.said or note, self.w, "ui", 2)) do
+        g:text(0, (i - 1) * LH, line, theme.text_dim, nil, "ui")
+      end
+    end
+
+    return v
+  end
+
+  local function build_sheet(tall)
+    local k = kind_of(sheet.kind)
+    local s = ui.sheet{ title = "Add Account", w = WIDE, tall = tall }
+    local items, on = {}, 1
+
+    for i, kind in ipairs(KINDS) do
+      items[i] = { text = kind.t, icon = kind.icon }
+      if kind == k then on = i end
+    end
+
+    s.kinds = s:line(ui.picks{ w = INNER, items = items, on = on, name = "Kind",
+                               on_change = function(_, i) choose_kind(KINDS[i].id) end })
+
+    if k.provider then
+      s.provider = s:line(ui.button{ w = INNER, h = 36, text = k.button, icon = "globe", centre = true,
+                                     on_click = function() sign_in_with(k.provider) end })
+      if not k.only_provider then s:line(or_rule("or with an app password")) end
+    end
+
+    s:group()
+    sheet.fields = {}
+
+    for _, field in ipairs(sheet_fields()) do
+      sheet.fields[field.key] = s:row(field.label, ui.field{
+        w = 350, text = sheet[field.key], secret = field.secret, name = field.name or field.label,
+        on_enter = function() sign_in() end,
+        on_change = function(_, text)
+          sheet[field.key] = text
+          if field.key == "address" then guess_servers() end
+        end })
+    end
+
+    s:group_end()
+    s:line(note_line(k.note))
+    s:foot{ { "Sign In", sign_in, true }, { "Cancel", close_sheet } }
+    return s
+  end
+
+  -- The sheet for the kind chosen, in place of the one up. It is placed by
+  -- the tallest kind's height, so the tiles never move.
+  function show_sheet()
+    local by_key = sheet.view and win.keyed
+
+    if not sheet.tall then
+      local kind = sheet.kind
+
+      sheet.kind = "imap"
+      sheet.tall = build_sheet().panel.h
+      sheet.kind = kind
+    end
+
+    if sheet.view then sheet.view:close() end
+
+    sheet.view = win:add(build_sheet(sheet.tall))
+    win:focus_on(by_key and sheet.view.kinds or sheet.fields.name)
+  end
+
+  -- The sheet taken down.
+  function drop_sheet()
+    if sheet and sheet.view then sheet.view:close() end
+    sheet = nil
   end
 
   function draw_sheet(s)
-    sheet_boxes = {}
-
     if not sheet then return end
 
-    -- Over everything, the window seen through it as the page has it: its
-    -- text's colour at about a quarter (`fill_round` honours the alpha).
-    s:fill_round(0, L.head, W, H - L.head, (0x48 << 24) | (theme.text & 0xffffff), 1)
+    local v = sheet.view
 
-    local k = kind_of(sheet.kind)
-    local fields = sheet_fields()
-    local cw, ch = 560, sheet_height(k, #fields)
-
-    -- The top stays where the tallest kind's would be, so choosing another
-    -- kind changes the sheet's height under the tiles and never moves them.
-    local tallest = 0
-
-    for _, kind in ipairs(KINDS) do
-      local was = sheet.kind
-
-      sheet.kind = kind.id
-      tallest = math.max(tallest, sheet_height(kind, #sheet_fields()))
-      sheet.kind = was
+    v.buttons["Sign In"].disabled = sheet.waiting ~= nil and not tostring(sheet.said):find("server said")
+    if v.provider then
+      v.provider.disabled = sheet.waiting ~= nil or sheet.flow ~= nil or sheet.exchanging ~= nil
     end
 
-    local cx, cy = (W - cw) // 2, L.head + math.max(10, (H - L.head - tallest) // 2)
-    local inner = cw - 44
-
-    s:fill_round(cx, cy, cw, ch, theme.window, theme.radius.window)
-    s:frame_round(cx, cy, cw, ch, theme.line_soft, theme.radius.window)
-    s:text(cx + 22, cy + 16, "Add Account", theme.text, nil, "title")
-
-    -- The five kinds, each a tile with its icon over its name; the chosen
-    -- one framed in the accent with a soft ring outside it.
-    local gap = 8
-    local kw = (inner - 4 * gap) // 5
-
-    for i, kind in ipairs(KINDS) do
-      local kx, ky = cx + 22 + (i - 1) * (kw + gap), cy + 52
-      local on = sheet.kind == kind.id
-
-      if on then
-        s:fill_round(kx - 3, ky - 3, kw + 6, 62 + 6, theme.mix(theme.window, theme.accent, 220), theme.radius.card + 3)
-      end
-
-      s:fill_round(kx, ky, kw, 62, theme.raised, theme.radius.card)
-      s:frame_round(kx, ky, kw, 62, on and theme.accent or theme.line_soft, theme.radius.card)
-      pk.icon(s, kind.icon, kx + (kw - 19) // 2, ky + 11, on and theme.accent or theme.text_dim, 19)
-      s:text(kx + (kw - gfx.measure(kind.t)) // 2, ky + 36, kind.t, theme.text, nil, "ui")
-
-      sheet_boxes[#sheet_boxes + 1] = { x = kx, y = ky, w = kw, h = 62, kind = kind.id }
-    end
-
-    local y = cy + 52 + 62 + 16
-
-    -- The provider's own sign-in, across the sheet, and the way without it.
-    if k.provider then
-      local busy = sheet.waiting ~= nil or sheet.flow ~= nil or sheet.exchanging ~= nil
-      local b = { x = cx + 22, y = y, w = inner, h = 36,
-                  action = k.provider == "google" and "withgoogle" or "withmicrosoft" }
-      local tw = 16 + 8 + gfx.measure(k.button, "label")
-      local tx = b.x + (b.w - tw) // 2
-
-      s:fill_round(b.x, b.y, b.w, b.h, b.pressed and theme.line_soft or theme.raised, theme.radius.control)
-      s:frame_round(b.x, b.y, b.w, b.h, theme.line_soft, theme.radius.control)
-      -- The provider's mark: a ring in the accent, as the page draws it.
-      s:disc(tx + 8, b.y + 18, 8, busy and theme.text_dim or theme.accent)
-      s:disc(tx + 8, b.y + 18, 6, theme.raised)
-      s:text(tx + 24, b.y + (36 - gfx.height("label")) // 2, k.button,
-             busy and theme.text_dim or theme.text, nil, "label")
-      sheet_boxes[#sheet_boxes + 1] = b
-      y = y + 36
-
-      if k.only_provider then
-        y = y + 16
-      else
-        local words = "or with an app password"
-        local ww = gfx.measure(words)
-        local my = y + 14 + gfx.height() // 2
-
-        s:fill(cx + 22, my, (inner - ww) // 2 - 10, 1, theme.line_soft)
-        s:fill(cx + 22 + (inner + ww) // 2 + 10, my, (inner - ww) // 2 - 10, 1, theme.line_soft)
-        s:text(cx + 22 + (inner - ww) // 2, y + 14, words, theme.text_dim, nil, "ui")
-        y = y + 14 + gfx.height() + 14
-      end
-    end
-
-    for i, field in ipairs(fields) do
-      local box = { x = cx + 22 + 120, y = y, w = inner - 120, h = 30 }
-      local e = sheet_edit(field)
-
-      s:text(cx + 22, y + (30 - gfx.height()) // 2, field.label, theme.text, nil, "ui")
-      e.x, e.y, e.w, e.h = box.x, box.y, box.w, box.h
-      e:draw(s, sheet.focus == i)
-
-      box.field = i
-      sheet_boxes[#sheet_boxes + 1] = box
-      y = y + 38
-    end
-
-    -- The note, and in its place what signing in says: "Signing in...",
-    -- and the server's own words if it refuses.
-    s:text(cx + 22, y + 2, ui.fitted(sheet.said or k.note, inner, "ui"), theme.text_dim, nil, "ui")
-
-    local go = { text = "Sign In", go = true }
-    local cancel = { text = "Cancel" }
-
-    go.w, cancel.w = pk.button_width(go.text), pk.button_width(cancel.text)
-    go.x, go.y = cx + cw - 22 - go.w, cy + ch - 20 - 31
-    cancel.x, cancel.y = go.x - 8 - cancel.w, go.y
-    go.disabled = sheet.waiting ~= nil and not tostring(sheet.said):find("server said")
-    pk.button(s, cancel)
-    pk.button(s, go)
-    sheet_boxes[#sheet_boxes + 1] = { x = go.x, y = go.y, w = go.w, h = 31, action = "go" }
-    sheet_boxes[#sheet_boxes + 1] = { x = cancel.x, y = cancel.y, w = cancel.w, h = 31,
-                                      action = "cancel" }
+    win:paint_sheet(s)
 
     -- Where each is, once a change, for a harness to aim at.
     local where = {}
 
-    for _, b in ipairs(sheet_boxes) do
-      local name = b.kind or b.action or ("field" .. b.field)
+    local function at(name, view, mx, my)
+      local x, y = view:in_window()
 
-      where[#where + 1] = ("%s %d,%d"):format(name, b.x + b.w // 2, b.y + b.h // 2)
+      where[#where + 1] = ("%s %d,%d"):format(name, x + (mx or view.w // 2), y + (my or view.h // 2))
     end
+
+    for i, kind in ipairs(KINDS) do at(kind.id, v.kinds, v.kinds:middle(i)) end
+    if v.provider then at("with" .. kind_of(sheet.kind).provider, v.provider) end
+    for i, field in ipairs(sheet_fields()) do at("field" .. i, sheet.fields[field.key]) end
+    at("go", v.buttons["Sign In"])
+    at("cancel", v.buttons["Cancel"])
 
     where = table.concat(where, " ")
 
@@ -560,56 +524,12 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
     end
   end
 
-  function sheet_key(k, mods, c)
-    local fields = sheet_fields()
+  -- A key while it is up: the kit's, and Escape is Cancel.
+  function sheet_key(c)
+    if win:key_in(c) then return true end
+    if c ~= keys.ESCAPE then return false end
 
-    if k == keys.ESCAPE then
-      close_sheet()
-    elseif k == keys.ENTER or k == 10 then
-      if sheet.focus == 2 then guess_servers() end
-      sign_in()
-    elseif k == 9 then
-      if sheet.focus == 2 then guess_servers() end
-      sheet.focus = sheet.focus % #fields + 1
-    else
-      local field = fields[sheet.focus]
-      local e = field and sheet_edit(field)
-
-      if not (e and e:key(c)) then return false end
-
-      sheet[field.key] = e.text
-    end
-
+    close_sheet()
     return true
-  end
-
-  function press_sheet(x, y, mods)
-    for _, b in ipairs(sheet_boxes) do
-      if pk.inside(b, x, y) then
-        if b.kind then
-          choose_kind(b.kind)
-        elseif b.field then
-          if sheet.focus == 2 and b.field ~= 2 then guess_servers() end
-          sheet.focus = b.field
-
-          local e = sheet_focused()
-
-          if e and e:press(x, y, mods) then
-            field_held = e
-            print(("mail: account field%d caret %d"):format(b.field, e.caret))
-          end
-        elseif b.action == "go" then
-          pk.hold(b, sign_in)
-        elseif b.action == "cancel" then
-          pk.hold(b, close_sheet)
-        elseif b.action == "withgoogle" and not (sheet.waiting or sheet.flow) then
-          pk.hold(b, function() sign_in_with("google") end)
-        elseif b.action == "withmicrosoft" and not (sheet.waiting or sheet.flow) then
-          pk.hold(b, function() sign_in_with("microsoft") end)
-        end
-
-        return
-      end
-    end
   end
 end

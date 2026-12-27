@@ -1872,13 +1872,23 @@ function view:hit(x, y)
   return self, x, y
 end
 
--- Depth first, in tree order, which is the order Tab moves in.
+-- Depth first, in tree order, which is the order Tab moves in. With a sheet
+-- open they are the sheet's alone.
 function view:focusables(out)
   out = out or {}
 
   if self.hidden then return out end
 
   if self.focusable then out[#out + 1] = self end
+
+  for i = #self.children, 1, -1 do
+    local c = self.children[i]
+
+    if c.modal and not c.hidden then
+      for n = #out, 1, -1 do out[n] = nil end
+      return c:focusables(out)
+    end
+  end
 
   for _, c in ipairs(self.children) do
     c:focusables(out)
@@ -4076,6 +4086,10 @@ end
 --
 -- `on` is a field, as a segment's is; nought is none chosen.
 --
+-- Items with an `icon` are tiles instead: one row, all of one width, each
+-- its icon over its name - Mail's Add Account. `v:middle(i)` is the middle
+-- of one.
+--
 function ui.picks(spec)
   local v = ui.view(spec)
   v.control = v.control or "picks"        -- published by name (`window:controls`)
@@ -4083,11 +4097,23 @@ function ui.picks(spec)
   local GAP, TALL, LEAST, PAD = 8, 50, 128, 12
 
   v.items = v.items or {}
+
+  local tiles = v.items[1] ~= nil and v.items[1].icon ~= nil
+
+  if tiles then TALL = 60 end
   v.on = v.on or 0
   v.focusable = true
 
   local function spans(self)
     local out, x, y = {}, 0, 0
+
+    if tiles then
+      local w = (self.w - (#self.items - 1) * GAP) // #self.items
+
+      for i = 1, #self.items do out[i] = { x = (i - 1) * (w + GAP), y = 0, w = w } end
+
+      return out, TALL
+    end
 
     for i, it in ipairs(self.items) do
       local w = math.max(LEAST, math.max(gfx.measure(tostring(it.text or ""), "label"),
@@ -4109,6 +4135,12 @@ function ui.picks(spec)
   end
 
   v:fit()
+
+  function v:middle(i)
+    local sp = spans(self)[i]
+
+    return sp.x + sp.w // 2, sp.y + TALL // 2
+  end
 
   local function choose(self, i)
     if i < 1 or i > #self.items or i == self.on then return end
@@ -4135,13 +4167,20 @@ function ui.picks(spec)
                     or ((self.focused and self.keyed and i == math.max(1, self.on)) and theme.ring
                         or theme.line_soft), theme.radius.card - 1)
 
-      local lh = gfx.height("label")
-      local top = y + (TALL - lh - 2 - gfx.height("ui")) // 2
+      if tiles then
+        local words = ui.fitted(tostring(it.text or ""), sp.w - 8, "ui")
 
-      g:text(x + PAD, top, ui.fitted(tostring(it.text or ""), sp.w - 2 * PAD, "label"),
-             theme.text, nil, "label")
-      g:text(x + PAD, top + lh + 2, ui.fitted(tostring(it.note or ""), sp.w - 2 * PAD, "ui"),
-             theme.text_dim, nil, "ui")
+        g:line_icon(x + (sp.w - 2 - 19) // 2, y + 11, it.icon, on and theme.accent or theme.text_dim, 19)
+        g:text(x + (sp.w - 2 - gfx.measure(words, "ui")) // 2, y + 36, words, theme.text, nil, "ui")
+      else
+        local lh = gfx.height("label")
+        local top = y + (TALL - lh - 2 - gfx.height("ui")) // 2
+
+        g:text(x + PAD, top, ui.fitted(tostring(it.text or ""), sp.w - 2 * PAD, "label"),
+               theme.text, nil, "label")
+        g:text(x + PAD, top + lh + 2, ui.fitted(tostring(it.note or ""), sp.w - 2 * PAD, "ui"),
+               theme.text_dim, nil, "ui")
+      end
     end
   end
 
@@ -4640,6 +4679,9 @@ function ui.sheet(spec)
   local panel = ui.view{ x = 0, y = 0, w = spec.w or 400, h = spec.h or 260 }
 
   v.title, v.sub, v.on_close, v.panel = spec.title, spec.sub, spec.on_close, panel
+  -- The only view with the keyboard (`view:focusables`), unless it leaves it
+  -- with the window under it: Quick Look, whose arrows move through the folder.
+  v.modal = not spec.leaves_keys
   v:add(panel)
 
   -- Escape is Cancel on a sheet, so its fields leave the key to the window.
@@ -4704,6 +4746,12 @@ function ui.sheet(spec)
     end
 
     group = { y = next_y, first = true }
+  end
+
+  -- The card closed, for what follows it to stand under it.
+  function v:group_end()
+    end_group()
+    next_y = next_y + 12
   end
 
   function v:row(label, control, note)
@@ -4870,6 +4918,7 @@ function ui.sheet(spec)
     if #cards > 0 then most = most + 14 end
 
     page = nil
+    v.buttons = {}                -- by its words, for one to be greyed
     foot_y = most
     panel.h = foot_y + FOOT
 
@@ -4894,6 +4943,7 @@ function ui.sheet(spec)
       button.y = foot_y + (FOOT - button.h) // 2
       button.on_click = b[2]
       panel:add(button)
+      v.buttons[b[1]] = button
     end
   end
 
@@ -4906,7 +4956,9 @@ function ui.sheet(spec)
     end
 
     panel.x = (self.w - panel.w) // 2
-    panel.y = math.max(L.head, (self.h - panel.h) * 2 // 5)
+    -- `tall` is the height it is placed by, for a sheet whose height changes
+    -- as a choice in it does and whose top stays where it is.
+    panel.y = math.max(L.head, (self.h - (spec.tall or panel.h)) * 2 // 5)
   end
 
   function v:draw(g)
@@ -4966,6 +5018,9 @@ function ui.sheet(spec)
 
   function panel:mouse() return true end
   function v:mouse() return true end
+
+  -- The window is still moved by its title bar, which the sheet lies over.
+  function v:moves_window(_, y) return y < L.head end
 
   function v:close()
     local win = self.window
@@ -11903,7 +11958,8 @@ end
 
 CONTROLS.field = function(v)
   return { { kind = "field", label = v.name or v.label or v.hint,
-             read = function() return tostring(v.text or "") end,
+             -- A password reads as the bullets on the screen.
+             read = function() return v:masked(tostring(v.text or "")) end,
              write = function(text)
                v.text = tostring(text or "")
                v.caret, v.anchor = #v.text + 1, nil
@@ -12551,13 +12607,23 @@ function window:remove(child)
     if t == child then table.remove(self.ticking, i) break end
   end
 
+  -- A sheet gives the keyboard back to whatever had it.
+  if child.modal then had = child.focus_before end
+
   if not (had and had ~= child and self:focus_on(had)) then self.focus = 1 end
 
   return gone
 end
 
 function window:add(child)
+  local had = self.frame:focusables()[self.focus]
   local added = self.root:add(child)
+
+  -- A sheet takes the keyboard, and nothing in it has it until its
+  -- application says, so Return presses no button by accident.
+  if type(child) == "table" and child.modal then
+    child.focus_before, self.focus = had, 0
+  end
 
   -- Which window this widget is in. Absent until now, and a menu bar
   -- cannot open a menu without it: a menu is a window placed on the
@@ -13674,6 +13740,12 @@ function window:direct_event(ev)
     return true
   end
 
+  -- A sheet up over a window with a loop of its own has the pointer.
+  if (ev.type == "mouse" or ev.type == "wheel") and self:sheet() then
+    self:sheet_event(ev)
+    return true
+  end
+
   -- A new look: applied here, and the event left for the application,
   -- which draws itself again in it.
   if ev.type == "theme" then
@@ -14499,7 +14571,7 @@ local function dispatch(self, c)
                        and mods & keys.CTRL == 0) then
     if #list > 0 then
       if mods & keys.SHIFT ~= 0 then
-        self.focus = (self.focus - 2) % #list + 1
+        self.focus = (math.max(1, self.focus) - 2) % #list + 1
       else
         self.focus = self.focus % #list + 1
       end
@@ -15010,6 +15082,32 @@ local function dispatch_wheel(self, ev)
   if self.on_wheel then return self:on_wheel(ev.n or 0, ev.x, ev.y, ev.mods or 0) end
 
   return false
+end
+
+-- **A sheet in a window that draws itself and runs its own loop** (Mail):
+-- `sheet` is the one up, or nil; `paint_sheet` draws it over the picture;
+-- `direct_event` sends it the pointer, and the application its keys, by
+-- `window:key_in`.
+function window:sheet()
+  for i = #self.root.children, 1, -1 do
+    local c = self.root.children[i]
+
+    if c.modal and not c.hidden then return c end
+  end
+end
+
+function window:sheet_event(ev)
+  if ev.type == "wheel" then return dispatch_wheel(self, ev) end
+  return dispatch_mouse(self, ev)
+end
+
+function window:paint_sheet(surface)
+  local s = self:sheet()
+
+  if s then
+    apply_focus(self)
+    ui.paint_view(s, surface, 0, 0)
+  end
 end
 
 local function dispatch_drop(self, ev)

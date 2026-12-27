@@ -1,3 +1,7 @@
+0.12.456  26 December 2026
+Add Account: the kit's own sheet, like every other in Kosmos
+    Tab stays inside an open sheet, and a script can press and fill everything on it but never read a password.
+
 0.12.455  26 December 2026
 The clock: set from the network on a machine with no source of randomness
     The program that sets it stopped with an alert there.

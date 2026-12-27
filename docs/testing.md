@@ -53672,3 +53672,32 @@ request's stamp, but `crypto.random` raises where the code expected nil. The cal
 in a `pcall` now, and the suite fails if `timed` ends. The runs above are the control.
 `mailout.lua` named a message with the same call and has the same fix, which no
 suite covers: Mail's suites all run with a source of randomness.
+
+## 18.1356 Add Account on the kit's sheet (26 December 2026)
+
+Mail's Add Account was drawn and typed in by Mail's own code, with its own fields,
+buttons, focus and presses. It is a `ui.sheet` now (`mailsheet.lua`). The kit gained
+what it needed, and every application has it:
+
+- **Icon tiles in `ui.picks`**: items with an `icon` are one row of equal tiles.
+- **A sheet in a window with a loop of its own**: `window:paint_sheet` draws it over
+  the picture, `direct_event` gives it the pointer, and `window:key_in` its keys.
+- **Tab stays in a sheet.** `view:focusables` went through the window under it as
+  well. A sheet opens with nothing focused until its application says, and closing it
+  gives the keyboard back to whatever had it.
+  Quick Look leaves the keyboard with the list under it (`leaves_keys`), which
+  `x86-quicklook` caught in the whole gate.
+- **The window can be moved by its title bar** with a sheet over it.
+- **A script reads a password's field as bullets.** It read the password.
+
+What differs from `docs/mailrework.html`, on purpose: the fields stand in the kit's
+card with a rule between them, as in every other sheet, and the provider's button has
+the globe in place of a ring. The note has two lines, for a server's own words, which
+were cut at one. The incoming and outgoing servers follow the address as it is typed.
+
+`run_mail.py` part 3 reads each field by its name, as a script does, where Mail used
+to print what its fields held. New there: Tab round the sheet to the name, the
+password read as bullets, and the guessed server.
+
+`x86-screenshot-after` failed once in the same gate and passed alone: it took the
+sheet's line from the log before its end had arrived. It waits for the end now.

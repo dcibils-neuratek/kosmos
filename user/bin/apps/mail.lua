@@ -137,12 +137,14 @@ end
 
 --
 -- **Copy, cut, paste and select-all** (`docs/clipboard.md`): the field with
--- the keyboard's - the sheet's, the chooser's or the search - and with
+-- the keyboard's - the chooser's or the search - and with
 -- none, select-all chooses every message; the kit answers the rest with
 -- its notice until the list copies (N-series). The kit hands each here
 -- (`window:dispatch_edit`), and draws the window again after.
 --
 win.on_edit = function(_, kind)
+  if sheet then return false end
+
   local f, after = focused_field()
 
   if f then
@@ -152,20 +154,10 @@ win.on_edit = function(_, kind)
     if done and f.text ~= was then after() end
 
     print(("mail: edit %s in a field: %s"):format(kind, done and "done" or "refused"))
-
-    -- What a sheet's field holds after it, for the harness - a password's
-    -- never.
-    if sheet then
-      local _, field = sheet_focused()
-
-      print(("mail: account field %s holds %s"):format(field.key,
-            field.secret and "(secret)" or ("%q"):format(f.text)))
-    end
-
     return done
   end
 
-  if kind == "selectall" and not sheet then
+  if kind == "selectall" then
     choose_every()
     print("mail: edit selectall: every message chosen")
     return true
@@ -173,7 +165,7 @@ win.on_edit = function(_, kind)
 
   -- Copy with no field: the words selected on WebKit's page, when there
   -- are any (`docs/mailweb.md`).
-  if kind == "copy" and not sheet then
+  if kind == "copy" then
     local words = page_selected()
 
     if words and wmproto.copy(words) then
@@ -774,18 +766,11 @@ function searched()
 end
 
 --
--- **The field with the keyboard** - the sheet's, the chooser's or the
--- search - or nil, and what to do once its words changed. Copy, cut,
+-- **The field with the keyboard** - the chooser's or the search - or nil, and what to do once its words changed. Copy, cut,
 -- paste and select-all go to it (`on_edit` below); every field is a
 -- `pk.textfield`, edited as the kit's own fields are.
 --
 function focused_field()
-  if sheet then
-    local e, field = sheet_focused()
-
-    return e, function() sheet[field.key] = e.text end
-  end
-
   if chooser then return chooser.edit, function() chooser.lit = 1 end end
   if person_sheet then return person_field(), function() end end
   if folder_sheet and folder_sheet.edit then return folder_sheet.edit, function() end end
@@ -797,7 +782,7 @@ end
 function key(c)
   local k, mods = keys.parts(c)
 
-  if sheet then return sheet_key(k, mods, c) end
+  if sheet then return sheet_key(c) end
   if chooser then return chooser_key(k, mods, c) end
   if folder_sheet then return folder_key(k, mods, c) end
   if (person_card or person_sheet) and person_key(k, mods, c) then return true end
@@ -1192,7 +1177,7 @@ function press(x, y, mods)
   list_held = nil                   -- a press on a row sets it again
 
   -- Undo Send: the message back from `maild`, and its composer open again.
-  if undo and undo.at and not sheet and x >= undo.at.x and x < undo.at.x + undo.at.w
+  if undo and undo.at and x >= undo.at.x and x < undo.at.x + undo.at.w
      and y >= undo.at.y then
     local ok, reply = pcall(fs.send, "/Running/maild", { type = "unsend", name = undo.id })
     local id = undo.id
@@ -1206,11 +1191,6 @@ function press(x, y, mods)
       print("mail: too late to undo " .. id)
     end
 
-    return
-  end
-
-  if sheet then
-    if y < L.head then win:take_hold(x, y) else press_sheet(x, y, mods) end
     return
   end
 
@@ -1499,7 +1479,7 @@ while win.running do
            and ev.button == "right" then
       -- The right button (R3): a message's menu over the list, a mailbox's
       -- over the column.
-      if not (sheet or chooser or folder_sheet or person_card or person_sheet) and (context_on_list(ev.x or 0, ev.y or 0) or context_on_side(ev.x or 0, ev.y or 0)) then
+      if not (chooser or folder_sheet or person_card or person_sheet) and (context_on_list(ev.x or 0, ev.y or 0) or context_on_side(ev.x or 0, ev.y or 0)) then
         dirty = true
       end
     elseif ev.type == "mouse" and not ev.menu and ev.action == "press"

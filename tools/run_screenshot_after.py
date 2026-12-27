@@ -35,7 +35,7 @@ THUMB = re.compile(r"screenshot: thumbnail at (?P<x>\d+),(?P<y>\d+) (?P<w>\d+)x(
                    r"Copy at (?P<copy>\d+,\d+), Mark Up at (?P<markup>\d+,\d+), "
                    r"Add to Backlog at (?P<backlog>\d+,\d+), Show in Tracker at (?P<tracker>\d+,\d+), "
                    r"Move to Trash at (?P<trash>\d+,\d+)")
-OPENED = re.compile(r"annotate: sheet open, the picture at (\d+),(\d+) (\d+)x(\d+) of (\d+)x(\d+); ([^\n]*)")
+OPENED = re.compile(r"annotate: sheet open, the picture at (\d+),(\d+) (\d+)x(\d+) of (\d+)x(\d+); ([^\n]*)\n")
 
 
 def spot(t, name):

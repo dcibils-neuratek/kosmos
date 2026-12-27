@@ -1997,7 +1997,7 @@ local function quick_look()
   local W = math.max(360, win.w - 80)
   local H = math.max(280, win.h - 90)
   local view = preview.new{ x = 14, y = 50, w = W - 28, h = H - 50 - 38 }
-  local sheet = ui.sheet{ title = e.name, w = W, h = H,
+  local sheet = ui.sheet{ title = e.name, w = W, h = H, leaves_keys = true,
                           on_close = function()
                             view:release()
                             looking = nil

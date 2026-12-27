@@ -798,51 +798,69 @@ def part3(image):
         click(*at("field1", sheet))
         typed("Lena Moreau")
 
-        # **A field's words can be chosen, copied and pasted** (Diego, 6
-        # December 2026: "i cant select text in mail in the add acount
-        # panel"): a click puts the caret where it lands, Control-A chooses
-        # the address, Control-C copies it, Control-V pastes it into
-        # another field; and a password's field refuses to copy. The box is
-        # 396 wide about the centre `field1` names, its words 10 in.
+        # **A field's words can be chosen, copied and pasted**: a click puts
+        # the caret where it lands, Control-A chooses the address, Control-C
+        # copies it, Control-V pastes it into another field; and a
+        # password's field refuses to copy. The box is 350 wide about the
+        # centre `field1` names, its words 10 in. What each field holds is
+        # read by its name, as a script reads it.
+        def holds(field):
+            time.sleep(0.6)
+            return session.run("automate read Mail %s" % field).decode(errors="replace").strip()
+
         f1x, f1y = at("field1", sheet)
-        mark = len(guest.seen)
-        click(f1x - 198 + 10 + 20, f1y)
-        said["caret_in"] = guest.wait_for_line("mail: account field1 caret ", "a click in the name", mark)
-        mark = len(guest.seen)
-        click(f1x + 190, f1y)
-        said["caret_end"] = guest.wait_for_line("mail: account field1 caret ", "a click past its end", mark)
+        click(f1x - 175 + 10 + 20, f1y)
+        typed("x")
+        said["caret_in"] = holds("Name")
+        guest.sendkey("backspace")
+        click(f1x + 165, f1y)
+        typed("x")
+        said["caret_end"] = holds("Name")
+        guest.sendkey("backspace")
         tab()
 
         typed(who)
         mark = len(guest.seen)
         guest.sendkey("ctrl-a")
-        said["sel_address"] = guest.wait_for_line("mail: edit selectall in a field: ", "Control-A", mark)
+        said["sel_address"] = guest.wait_for_line("ui: edit selectall in Mail: ", "Control-A", mark)
         mark = len(guest.seen)
         guest.sendkey("ctrl-c")
-        said["copied"] = guest.wait_for_line("mail: account field address holds ", "the address copied", mark)
+        guest.wait_for_line("ui: edit copy in Mail: ", "the address copied", mark)
+        said["copied"] = holds("Address")
         guest.sendkey("end")
         tab()
 
         typed(mailpeer.PASSWORD)
+        said["secret_read"] = holds("Password")
         mark = len(guest.seen)
         guest.sendkey("ctrl-a")
-        guest.wait_for_line("mail: edit selectall in a field: ", "Control-A in the password", mark)
+        guest.wait_for_line("ui: edit selectall in Mail: ", "Control-A in the password", mark)
         mark = len(guest.seen)
         guest.sendkey("ctrl-c")
-        said["secret_copy"] = guest.wait_for_line("mail: edit copy in a field: ", "copy in the password", mark)
+        said["secret_copy"] = guest.wait_for_line("ui: edit copy in Mail: ", "copy in the password", mark)
         guest.sendkey("end")
         tab()
 
         # The incoming server, guessed from the address: emptied, the
         # address pasted in, and then the server typed over it.
+        said["guessed"] = holds("Incoming")
         cleared(40)
         mark = len(guest.seen)
         guest.sendkey("ctrl-v")
-        said["pasted"] = guest.wait_for_line("mail: account field in_host holds ", "the address pasted", mark)
+        guest.wait_for_line("ui: edit paste in Mail: ", "the address pasted", mark)
+        said["pasted"] = holds("Incoming")
         cleared(40); typed("10.0.2.2"); tab()
         cleared(6); typed(str(imap_port)); tab()
         cleared(); typed("10.0.2.2"); tab()
         cleared(6); typed(str(smtp_port))
+
+        # Tab stays in the sheet: past the last field, the two buttons and
+        # the tiles, it is back at the name.
+        for _ in range(4):
+            tab()
+        typed("z")
+        said["around"] = holds("Name")
+        guest.sendkey("backspace")
 
         mark = len(guest.seen)
         guest.sendkey("ret")
@@ -1030,19 +1048,26 @@ def part3(image):
         fails.append("the password was printed")
 
     # Add Account's fields edit as every field does (6 December 2026).
-    caret_in = re.match(r"(\d+)", said.get("caret_in") or "")
-    if not caret_in or not 1 < int(caret_in.group(1)) < len("Lena Moreau") + 1:
+    MASK = "\u2022"               # `fieldedit.lua`'s
+
+    if not re.fullmatch(r"L\w*x\w* ?\w*", said.get("caret_in", "")) or said["caret_in"].endswith("x"):
         fails.append("a click inside the name put the caret there: %r" % said.get("caret_in"))
-    if said.get("caret_end") != str(len("Lena Moreau") + 1):
+    if said.get("caret_end") != "Lena Moreaux":
         fails.append("a click past the name's end put the caret after it: %r" % said.get("caret_end"))
     if not (said.get("sel_address") or "").startswith("done"):
         fails.append("Control-A chose the address: %r" % said.get("sel_address"))
-    if said.get("copied") != '"%s"' % who:
+    if said.get("copied") != who:
         fails.append("the address, copied, still in its field: %r" % said.get("copied"))
-    if said.get("pasted") != '"%s"' % who:
+    if said.get("around") != "Lena Moreauz":
+        fails.append("Tab went round the sheet to the name: %r" % said.get("around"))
+    if said.get("guessed") != "imap." + who.split("@")[1]:
+        fails.append("the incoming server guessed from the address: %r" % said.get("guessed"))
+    if said.get("pasted") != who:
         fails.append("the address pasted into the incoming server's field: %r" % said.get("pasted"))
-    if not (said.get("secret_copy") or "").startswith("refused"):
+    if not (said.get("secret_copy") or "").startswith("notice"):
         fails.append("the password's field refused to copy: %r" % said.get("secret_copy"))
+    if said.get("secret_read") != MASK * len(mailpeer.PASSWORD):
+        fails.append("a script read the password: %r" % said.get("secret_read"))
 
     if said.get("side") != "93":
         fails.append("a notch of the wheel over the sidebar: %r" % said.get("side"))
