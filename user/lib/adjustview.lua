@@ -10,11 +10,15 @@
 --   a:key(k, mods)            -- true when the key was for it
 --   a:close()
 --
--- The picture is developed from a copy the size it is shown, so a slider
--- costs what the window is large and not what the photograph is.
+-- `a.z` is its zoom (`picturezoom.lua`). The picture is developed from a copy
+-- the size it is shown, and zoomed in, only the part in sight is, so a slider
+-- costs what the window is large and not what the photograph is. The
+-- histogram and the Looks are the whole picture's at any zoom.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local develop = use("/Kosmos/Libraries/develop.lua")
+local keys = use("/Kosmos/Libraries/keys.lua")
+local picturezoom = use("/Kosmos/Libraries/picturezoom.lua")
 local kit = use("/Kosmos/Kits/picture")
 local theme = ui.theme
 local VALUES = develop.VALUES
@@ -23,7 +27,7 @@ local adjustview = {}
 local Adjust = {}
 Adjust.__index = Adjust
 
-local LENT, LENT_HIST = "adjustview", "adjusthist"
+local LENT, LENT_NEAR, LENT_HIST = "adjustview", "adjustnear", "adjusthist"
 local PANEL_W, SIDE = 300, 16
 local INNER = PANEL_W - 2 * SIDE
 local MARGIN = 28                       -- around the picture
@@ -47,7 +51,17 @@ local RAILS = {
 -- The picture.
 --------------------------------------------------------------------------
 
+local function free_near(self)
+  ui.lend_picture(LENT_NEAR, nil)
+  for _, k in ipairs{ "near", "near_base", "small" } do
+    if self[k] then self[k]:free() end
+    self[k] = nil
+  end
+  self.near_placed, self.near_drawn, self.small_at = nil, nil, nil
+end
+
 local function free_picture(self)
+  free_near(self)
   ui.lend_picture(LENT, nil)
   if self.base then self.base:free() end
   if self.shown then self.shown:free() end
@@ -104,8 +118,72 @@ local function make_base(self)
   end
 end
 
+-- The zoom told of the frame's size and the view's.
+local function settle(self)
+  local cut, v, z = self.edit.frame:cut(), self.view, self.z
+
+  if cut.w ~= z.iw or cut.h ~= z.ih then z:set(cut.w, cut.h)
+  elseif v.w ~= self.settled_w or v.h ~= self.settled_h then z:settle() end
+
+  self.settled_w, self.settled_h = v.w, v.h
+end
+
+-- The part of the zoomed picture in sight, developed; `said` is how.
+local function make_near(self, recipe, said)
+  local cut, v, z = self.edit.frame:cut(), self.view, self.z
+  local k = z.scale
+  local whole_w, whole_h = math.floor(cut.w * k + 0.5), math.floor(cut.h * k + 0.5)
+  local left, top = math.floor(v.w / 2 - z.cx * k + 0.5), math.floor(v.h / 2 - z.cy * k + 0.5)
+  local x, y = math.max(0, left), math.max(0, top)
+  local w, h = math.max(1, math.min(v.w, left + whole_w) - x), math.max(1, math.min(v.h, top + whole_h) - y)
+  local placed = ("%s %.4f %d %d %d %d"):format(self.placed, k, left, top, w, h)
+
+  if placed ~= self.near_placed then
+    if not self.near or self.near_w ~= w or self.near_h ~= h then
+      for _, s in ipairs{ "near", "near_base" } do
+        if self[s] then self[s]:free() end
+        self[s] = gfx.surface{ w = w, h = h }
+      end
+      self.near_w, self.near_h = w, h
+    end
+
+    -- Under half size the picture is averaged first, which `look` does not do.
+    local source, by = self.picture(), 1
+
+    if k < 0.5 then
+      if self.small_at ~= k then
+        local sw, sh = source:size()
+
+        if self.small then self.small:free() end
+        self.small = gfx.surface{ w = math.max(1, math.floor(sw * k)), h = math.max(1, math.floor(sh * k)) }
+        self.small:stretch(source, 0, 0, sw, sh, 0, 0, self.small:size(), select(2, self.small:size()), nil, true)
+        self.small_at = k
+      end
+
+      source, by = self.small, k
+    end
+
+    kit.look(self.near_base, source, { orientation = cut.orientation, angle = cut.angle,
+                                       x = (cut.x + (x - left + w / 2) / k - cut.w / 2) * by,
+                                       y = (cut.y + (y - top + h / 2) / k - cut.h / 2) * by },
+             k / by, theme.console)
+    self.near_x, self.near_y = x, y
+    self.near_placed, self.near_drawn = placed, nil
+  end
+
+  if said == self.near_drawn then return end
+
+  self.near_drawn = said
+  kit.develop(self.near, self.near_base, develop.struct(recipe), k,
+              { x = x - left, y = y - top, w = whole_w, h = whole_h })
+  if self.end_held then kit.mark(self.near, self.end_held, self.end_held == "low" and LOW or HIGH) end
+  ui.lend_picture(LENT_NEAR, self.near)
+end
+
 -- Developed again when anything it is made of has changed.
 local function make_shown(self)
+  settle(self)
+
   local cut, v = self.edit.frame:cut(), self.view
   local placed = ("%d %.1f %.2f %.2f %d %d %d %d"):format(cut.orientation, cut.angle, cut.x, cut.y, cut.w,
                                                           cut.h, v.w, v.h)
@@ -116,12 +194,19 @@ local function make_shown(self)
   end
 
   local before = self.before_on or self.before.pressed
-  local said = before and "before" or develop.line(self.edit.recipe)
+  local said = (before and "before" or develop.line(self.edit.recipe)) .. tostring(self.end_held)
+  local recipe = before and develop.new() or self.edit.recipe
 
-  if said .. tostring(self.end_held) == self.drawn then return end
+  if self.z.fit then
+    if self.near then free_near(self) end
+  else
+    make_near(self, recipe, said)
+  end
 
-  self.drawn = said .. tostring(self.end_held)
-  kit.develop(self.shown, self.base, develop.struct(before and develop.new() or self.edit.recipe), self.scale)
+  if said == self.drawn then return end
+
+  self.drawn = said
+  kit.develop(self.shown, self.base, develop.struct(recipe), self.scale)
   self.hist:fill(0, 0, HIST_W, HIST_H, GROUND)
   self.low, self.high = kit.histogram(self.shown, self.hist)
   print(("adjustview: %.1f%% low, %.1f%% high"):format(self.low * 100, self.high * 100))
@@ -138,19 +223,58 @@ local function make_view(self)
   function v.draw(_, g)
     make_shown(self)
 
-    local x, y = (v.w - self.w) // 2, (v.h - self.h) // 2
+    local lent, x, y, w, h = LENT, (v.w - self.w) // 2, (v.h - self.h) // 2, self.w, self.h
+
+    if not self.z.fit then lent, x, y, w, h = LENT_NEAR, self.near_x, self.near_y, self.near_w, self.near_h end
 
     g:fill(0, 0, v.w, v.h, theme.console)
-    g:lent(x, y, self.w, self.h, LENT, self.w, self.h)
+    g:lent(x, y, w, h, lent, w, h)
 
     local ox, oy = self.win.origin_x or 0, self.win.origin_y or 0
-    local said = ("picture %d,%d %dx%d, panel %d,%d"):format(ox + v.x + x, oy + v.y + y, self.w, self.h,
+    local said = ("picture %d,%d %dx%d, panel %d,%d"):format(ox + v.x + x, oy + v.y + y, w, h,
                                                              ox + self.panel.x, oy + self.panel.y)
 
     if said ~= self.said then
       self.said = said
       print("adjustview: " .. said)
     end
+  end
+
+  -- A second press soon after the first goes between Fit and 100%, and a drag
+  -- moves a picture larger than the view; the wheel moves it too, and zooms
+  -- with Control.
+  local pressed_at = 0
+
+  function v.mouse(_, action, x, y)
+    local z = self.z
+
+    if action == "press" and sys.ticks() - pressed_at <= ui.double_click_ticks() then
+      pressed_at = 0
+      if z.fit then z:to(1, x, y) else z:to_fit() end
+      if self.on_zoom then self.on_zoom() end
+    elseif action == "press" then
+      pressed_at = sys.ticks()
+      z:press(x, y)
+    elseif action == "move" then
+      z:drag(x, y)
+    elseif action == "release" then
+      z:release()
+    end
+
+    self.win.dirty = true
+    return true
+  end
+
+  function v.wheel(_, n, x, y, mods)
+    if (mods or 0) & keys.CTRL ~= 0 then
+      if n ~= 0 then self.z:step(n > 0 and 1 or -1, x, y) end
+      if self.on_zoom then self.on_zoom() end
+    elseif not self.z.fit and self.z:pannable() then
+      self.z:pan(0, n * ui.WHEEL_ROWS * 16)
+    end
+
+    self.win.dirty = true
+    return true
   end
 
   return v
@@ -450,8 +574,10 @@ end
 
 function adjustview.new(spec)
   local self = setmetatable({ win = spec.win, picture = spec.picture, edit = spec.edit,
+                              on_zoom = spec.on_zoom,
                               hist = gfx.surface{ w = HIST_W, h = HIST_H } }, Adjust)
 
+  self.z = picturezoom.new(function() return self.view.w, self.view.h end, MARGIN)
   self.view = make_view(self)
   self.panel = make_panel(self)
   return self
@@ -462,6 +588,7 @@ function Adjust:place(x, y, w, h)
 
   v.x, v.y, v.w, v.h = x, y, math.max(2 * MARGIN + 1, w - PANEL_W), math.max(2 * MARGIN + 1, h)
   p.x, p.y, p.w, p.h = x + w - PANEL_W, y, PANEL_W, h
+  settle(self)
 end
 
 function Adjust:key(k, mods)

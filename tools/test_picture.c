@@ -1201,7 +1201,7 @@ static void develop_checks(void)
         uint8_t *was = malloc(bytes);
 
         memcpy(was, a.p, bytes);
-        gfx_develop(&d, a.p, a.depth, a.pitch, a.p, a.pitch, a.w, a.h, 1);
+        gfx_develop(&d, a.p, a.depth, a.pitch, a.p, a.pitch, a.w, a.h, 1, NULL);
 
         for (size_t k = 0; k < bytes; k += a.depth / 8) {
             if (k % a.pitch >= row) continue;

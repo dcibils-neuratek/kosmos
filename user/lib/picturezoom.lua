@@ -18,9 +18,10 @@ local picturezoom = {}
 local Zoom = {}
 Zoom.__index = Zoom
 
--- `box` answers the view's width and height now.
-function picturezoom.new(box)
-  return setmetatable({ box = box, iw = 0, ih = 0, scale = 1, fit = true, cx = 0, cy = 0 }, Zoom)
+-- `box` answers the view's width and height now. `margin` is kept clear around
+-- a picture shown to fit.
+function picturezoom.new(box, margin)
+  return setmetatable({ box = box, margin = margin or 0, iw = 0, ih = 0, scale = 1, fit = true, cx = 0, cy = 0 }, Zoom)
 end
 
 function Zoom:set(iw, ih)
@@ -29,7 +30,10 @@ function Zoom:set(iw, ih)
 end
 
 function Zoom:to_fit()
-  self.fit, self.scale = true, photos.fit_scale(self.iw, self.ih, self.box())
+  local vw, vh = self.box()
+
+  self.fit = true
+  self.scale = photos.fit_scale(self.iw, self.ih, vw - 2 * self.margin, vh - 2 * self.margin)
   self.cx, self.cy = self.iw / 2, self.ih / 2
 end
 

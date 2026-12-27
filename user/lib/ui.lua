@@ -12053,12 +12053,14 @@ end
 -- A sidebar (`ui.sidebar`), by its name, as a list is: `read` the chosen
 -- row's words, `write` chooses the row so named - never a heading or a
 -- link - as a press on it would. A sidebar with no name is not published.
+-- A row with a `path` can be chosen by that too, which tells apart two rows
+-- of one name. A sidebar with a `read` of its own says that instead.
 --
 CONTROLS.sidebar = function(v)
   if not v.name then return {} end
 
   return { { kind = "list", label = v.name,
-             read = function()
+             read = v.read and function() return tostring(v:read()) end or function()
                for _, it in ipairs(v.items or {}) do
                  if it.id ~= nil and it.id == v.selected then return tostring(it.name or "") end
                end
@@ -12068,7 +12070,8 @@ CONTROLS.sidebar = function(v)
                local want = tostring(text or ""):gsub("%s+$", "")
 
                for _, it in ipairs(v.items or {}) do
-                 if not (it.gap or it.heading or it.link) and tostring(it.name or "") == want then
+                 if not (it.gap or it.heading or it.link)
+                    and (it.path == want or tostring(it.name or "") == want) then
                    v.selected = it.id
                    if v.on_select then v.on_select(v, it.id) end
                    return

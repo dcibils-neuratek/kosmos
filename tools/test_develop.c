@@ -161,11 +161,11 @@ static double apart(const struct gfx_develop *d, unsigned depth, double scale, i
     reference(d, in, W, H, scale, want);
     if (depth == 16) {
         void *to = in_place ? (void *)wide : (void *)wide_out;
-        gfx_develop(d, wide, 16, sizeof wide[0], to, sizeof wide[0], W, H, scale);
+        gfx_develop(d, wide, 16, sizeof wide[0], to, sizeof wide[0], W, H, scale, NULL);
         if (in_place) memcpy(wide_out, wide, sizeof wide);
     } else {
         void *to = in_place ? (void *)words : (void *)words_out;
-        gfx_develop(d, words, 8, sizeof words[0], to, sizeof words[0], W, H, scale);
+        gfx_develop(d, words, 8, sizeof words[0], to, sizeof words[0], W, H, scale, NULL);
         if (in_place) memcpy(words_out, words, sizeof words);
     }
 
@@ -181,8 +181,33 @@ static double apart(const struct gfx_develop *d, unsigned depth, double scale, i
 
 static uint32_t one(struct gfx_develop d, uint32_t p)
 {
-    gfx_develop(&d, &p, 8, 4, &p, 4, 1, 1, 1);
+    gfx_develop(&d, &p, 8, 4, &p, 4, 1, 1, 1, NULL);
     return p;
+}
+
+/* How far a piece developed by itself is from the same pixels of the whole
+ * picture; `placed` says where the piece is. */
+static int piece_apart(int placed)
+{
+    enum { PX = 11, PY = 6, PW = 12, PH = 9 };
+    static uint32_t px[H][W], all[H][W], piece[PH][PW];
+    struct gfx_develop d;
+    int worst = 0;
+
+    gfx_develop_identity(&d);
+    d.vignette = 0.8f;
+    d.exposure = 0.3f;
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) px[y][x] = next() | 0xff000000u;
+    gfx_develop(&d, px, 8, sizeof px[0], all, sizeof all[0], W, H, 1, NULL);
+    gfx_develop(&d, &px[PY][PX], 8, sizeof px[0], piece, sizeof piece[0], PW, PH, 1,
+                placed ? &(struct gfx_develop_part){ PX, PY, W, H } : NULL);
+
+    for (int y = 0; y < PH; y++) for (int x = 0; x < PW; x++) for (int c = 0; c < 24; c += 8) {
+        int off = abs((int)(piece[y][x] >> c & 255) - (int)(all[PY + y][PX + x] >> c & 255));
+
+        if (off > worst) worst = off;
+    }
+    return worst;
 }
 
 int main(int argc, char **argv)
@@ -224,6 +249,9 @@ int main(int argc, char **argv)
     d.vibrance = 1;
     check(one(d, 0xffff0000u) == 0xffff0000u && one(d, 0xff808080u) == 0xff808080u, "vibrance moves a full colour, or grey");
 
+    check(piece_apart(1) == 0, "a piece's vignette is not its picture's");
+    check(piece_apart(0) > 10, "a piece placed nowhere is its picture's: the check does not bite");
+
     uint32_t marks[4] = { 0xff000000u, 0xff804020u, 0xffff8040u, 0xffffffffu }, low[4], high[4];
     memcpy(low, marks, sizeof low);
     memcpy(high, marks, sizeof high);
@@ -242,7 +270,7 @@ int main(int argc, char **argv)
             clock_t t = clock();
 
             d = any(detail);
-            for (int i = 0; i < 20; i++) gfx_develop(&d, px, 8, TW * 4, to, TW * 4, TW, TH, 0.25);
+            for (int i = 0; i < 20; i++) gfx_develop(&d, px, 8, TW * 4, to, TW * 4, TW, TH, 0.25, NULL);
             printf("  %d x %d%s: %.1f ms\n", TW, TH, detail ? " with detail" : "",
                    (double)(clock() - t) / CLOCKS_PER_SEC * 1000 / 20);
         }

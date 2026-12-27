@@ -30,7 +30,7 @@ The window is drawn in `docs/irc.html`; the diagram is
 3. **A server on a Kosmos machine**, for a home or an office: started from
    the Servers window as its own page, found on the local network by mDNS,
    and reached over the VPN from outside. It is the smaller and later
-   piece, after Release 1.
+   piece, in Release 1 since 27 December 2026.
 
 Under all three sits **one IRC Kit, in C**: a line read into its parts and
 written back, the IRCv3 tags, the case rules for names, and the text's
@@ -204,7 +204,9 @@ What a person on any Kosmos machine gets by default:
 
 ### A server on a Kosmos machine
 
-**Later than Release 1** (*Decisions*, 2):
+**In Release 1 since 27 December 2026** (Diego: "In fact we can add a chat
+server to kosmos so the chat app works with our own server", "Just like we
+have web server in kosmos"). It was later than Release 1 (*Decisions*, 2):
 
 1. **Turn it on in the Servers window**, on a page of its own, *Chat*,
    marked IRC, as Web, SSH and Screen sharing have theirs; started at boot
@@ -721,6 +723,21 @@ Each leaves a permanent test.
 - **W1. A WebSocket transport** - only if Decision 3 goes to Cloudflare:
   RFC 6455's client in the Network Kit, held to a WebSocket server on the
   Mac, and Chat speaking `text.ircv3.net` through it.
+
+---
+
+**A private server, for people who know each other** (Diego, 27 December
+2026: "Kosmos chat should have another Kosmos network server option which is
+a self hosted one so several Kosmos users can connect to. Private chat
+sever"). S1 to S3 are that server, Kosmos's own code (Diego, the same day: "Can we
+code our own chat server in kosmos instead of using ergo?"). The public
+network starts on Ergo, and can move to ours once ours has proved itself:
+Chat speaks to both alike. Chat's side came first, in 0.12.485: *Add
+Network* has **Private server**, which asks for the address and the server's
+password. Until S2 the server is any IRC server with a password, such as Ergo
+by `ergo-setup.md`. With S3, the Servers page also gives an invitation: one
+line to paste into Add Network, holding the address, the certificate's
+fingerprint and the rooms. The password is told separately.
 
 ---
 

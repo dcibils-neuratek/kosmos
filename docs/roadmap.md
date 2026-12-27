@@ -15316,6 +15316,25 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   on a small rented Linux machine at port 6697, which Diego sets up (C5);
   Cloudflare would need our own ircd and WebSocket-only clients (W1, only
   if chosen). C1-C5 in Release 1; the home server, `ircd` (S1-S3), after.
+  **A private server of one's own, asked again 27 December 2026**: S1 to S3,
+  with an invitation to paste; *Private server* in Add Network, 0.12.485.
+  **S1 to S3 moved into Release 1 the same day** (Diego: "In fact we can add
+  a chat server to kosmos so the chat app works with our own server", "Just
+  like we have web server in kosmos").
+  **For a company's own use** (Diego, 27 December 2026: "we can setup a private
+  enterprise communication platform between kosmos computers without relying on
+  3rd party services"). S1 to S3 give the rooms, private messages and the list
+  of people. Proposed for after Release 1, not designed: history kept
+  encrypted on the server's disk and searched, messages held for somebody
+  away, files sent in a room, groups and administrators, a record of who
+  signed in, a backup and a second server, and calls.
+  **Voice and video calls** (Diego, 27 December 2026: "Can we also add video
+  chat ?"). Proposed for after Release 1, to be drawn and designed first: a
+  call between two people, begun from Chat, voice before video, then groups.
+  There now: the USB camera live, H.264 written as it arrives (the Record
+  Kit) and read. Missing: a microphone (`mediagraph.md`, inputs not built), a
+  speech codec chosen, echo cancelled, sound and picture sent as they happen
+  with lost packets allowed for, and the size lowered on a slow network.
 - DONE 0.12.207: **`make shot` arranges no windows** (found 2 December
   2026): nothing hung. Probed over Telnet at the "hang", every window was
   open and `tile` had finished; its "tile: 22" was in the log and never on

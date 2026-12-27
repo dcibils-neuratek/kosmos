@@ -1,3 +1,11 @@
+0.12.485  27 December 2026
+Photos: zoom while you adjust a picture
+    The zoom keys, the wheel and a double click work in Adjust, so you can
+    see what a slider does up close. Rotating a WebP now starts an edit, and
+    Save Copy keeps the turned picture. In Chat, Add Network has Private
+    server for one with a password, and the numbers in the sidebar count
+    unread messages.
+
 0.12.484  27 December 2026
 Packages: a signed list, ready for a public server
     Packages can come from GitHub, and the list has to be signed by Kosmos.

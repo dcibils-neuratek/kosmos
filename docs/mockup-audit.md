@@ -30,14 +30,16 @@ not in Release 1; *parked* is parked by a decision.
 - The window beside `irc.html`, 15 December: it matches, the header, the
   sidebar, the topic, the folded joins, the people by rank and the
   menus. What is not built is the home server's part, "On this network",
-  the Certificate group and Add Channel..., after Release 1.
+  the Certificate group and Add Channel..., with the home server.
 - C5: `KOSMOS_HOST` in `chatd.lua` is still `irc.kosmos.example`, so the
   Kosmos network written at first start points nowhere. The rented
   machine and Ergo on it are Diego's part.
+- The home server (S1-S3) is in Release 1 since 27 December.
 - "On this network", the Studio row, the Certificate group and Add
   Channel... wait for the home server (S1-S3).
-- The window as the M700 shows it, put beside `irc.html`, has not been
-  compared detail by detail.
+- ~~The window compared detail by detail~~: done in QEMU, 0.12.485. The
+  conversation has the drawing's white ground, and a sidebar number counts
+  unread lines where it counted mentions.
 
 ### Music (`player.html`, `player.md`)
 
@@ -56,10 +58,11 @@ not in Release 1; *parked* is parked by a decision.
 ### Photos (`photos.html`)
 
 - ~~Rotate and Flip for a JPEG~~ (0.12.409) ~~and for a PNG~~ (0.12.413);
-  left: a WebP, offered as a copy with Save Copy.
+  ~~a WebP, offered as a copy with Save Copy~~
+  (0.12.485: Rotate and Flip open the edit with the turn made).
 - ~~Crop and straighten, Save Copy~~ (0.12.414). ~~Adjust with the live
-  histogram~~ (0.12.416). Left of V4 to V8: zoom while adjusting, and Edit in
-  Paint. ~~Export..., and the camera's facts in a WebP copy~~ (0.12.417). ~~An edited copy opened again, Revert to Original, Save As
+  histogram~~ (0.12.416). ~~Zoom while adjusting~~ (0.12.485). Left of V4 to V8: Edit in
+  Paint, which waits for Paint's Develop layer (P4). ~~Export..., and the camera's facts in a WebP copy~~ (0.12.417). ~~An edited copy opened again, Revert to Original, Save As
   Copy, Replace Original~~ (0.12.415).
 
 ### Write (`write.html`, `write.md`)

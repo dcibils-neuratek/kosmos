@@ -810,11 +810,17 @@ show("name", chat:read("Name"))
 show("server", chat:read("Server"))
 try("account", chat:press("segment/Account"))
 show("password", chat:read("Password") ~= nil and "there" or "none")
+try("other", chat:press("pick/Other"))
+show("other", chat:read("Password") ~= nil and "there" or "none")
+try("private", chat:press("pick/Private server"))
+show("private", chat:read("Password") ~= nil and "there" or "none")
 try("cancel", chat:press("button/Cancel"))
 ''')
         check(o.get("name") == ["OFTC"] and o.get("server") == ["irc.oftc.net"],
               "the OFTC pick did not fill the sheet", repr(o))
         check(o.get("password") == ["there"], "no Password row for an account's sign in", repr(o))
+        check(o.get("other") == ["none"] and o.get("private") == ["there"],
+              "a private server did not ask for its password, or another did", repr(o))
 
         # W12. Show People off and on, from the dots and from the header's
         # button, which is the same switch.
@@ -912,10 +918,22 @@ show("side", has("Conversations", "Peer2/#linux-help"))
         check(peer2.wait(lambda: peer2.member("dan", "#linux-help"), 15),
               "#linux-help not joined from Browse Channels")
 
-        # A picture of the window, to put beside docs/irc.html.
+        # Pictures to put beside docs/irc.html: the conversation as people
+        # talk in it, and the Add Network sheet.
         if os.environ.get("KOSMOS_CHAT_SHOT"):
-            time.sleep(2)
-            R.write_png(os.environ["KOSMOS_CHAT_SHOT"], guest.screendump())
+            def picture(name):
+                time.sleep(2)
+                shot = os.environ["KOSMOS_CHAT_SHOT"]
+                R.write_png(shot.replace(".png", name + ".png"), guest.screendump())
+
+            step("shot", 'try("row", chat:choose("Conversations", "Peer/#kosmos"))')
+            peer.say("#kosmos", "booted the new stick on my desktop, Wi-Fi and all")
+            peer.say("#kosmos", "which card? https://pictures.example/k8f2", "bob")
+            peer.say("#kosmos", "\x01ACTION waves from QEMU on a Mac\x01")
+            peer.say("#kosmos", "dan, did the Mail rework land in the last build?")
+            picture("")
+            step("shot2", r'try("add", chat:press("menu/more/Add Network\u{2026}")) try("pick", chat:press("pick/Private server"))')
+            picture("-add")
     except Exception as e:                  # noqa: BLE001 - said below
         check(False, "the steps stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0][:300]))
     finally:

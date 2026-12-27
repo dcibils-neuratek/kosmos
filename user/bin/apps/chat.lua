@@ -473,13 +473,16 @@ local SMALL_B = ui.type("small", "semibold")
 local NAME_FACE = ui.type("body", "medium")
 local ITALIC = ui.type("body", "italic")
 
-local function faint() return theme.mix(theme.text_dim, theme.window, 340) end
+-- The conversation's ground, its topic's and the input line's: the cards'.
+local function page() return theme.raised end
+
+local function faint() return theme.mix(theme.text_dim, page(), 340) end
 
 -- A mention's ground and bar: the drawing's yellow (`#fff6d6`, `#e8c552`)
 -- on a light look, and the looks' own warning amber on a dark one, where
 -- that yellow would glare.
 local function mention_colours()
-  local w = theme.window or 0xffffffff
+  local w = page()
   local light = ((w >> 16) & 0xff) + ((w >> 8) & 0xff) + (w & 0xff) > 600
 
   if light then return 0xffe8c552, 0xfffff6d6 end
@@ -684,7 +687,7 @@ empty_button.hidden = true
 empty_button.on_click = function() add_network_sheet() end
 
 function log:draw(g)
-  g:fill(0, 0, self.w, self.h, theme.window)
+  g:fill(0, 0, self.w, self.h, page())
   self.rows, self.links = {}, {}
 
   local c = chosen
@@ -752,7 +755,7 @@ function log:draw(g)
         self.rows[#self.rows + 1] = { y = y, h = lh, line = l }
 
         if lo and i >= lo and i <= hi then
-          g:fill(0, y - 1, self.w, lh, theme.mix(theme.window, theme.ring or theme.accent, 60))
+          g:fill(0, y - 1, self.w, lh, theme.mix(page(), theme.ring or theme.accent, 60))
         elseif l.mention then
           -- The drawing's yellow, a bar of it at the left.
           g:fill(0, y - 1, self.w, lh, mention_ground)
@@ -974,7 +977,7 @@ end
 -- header's.
 --
 function topic:draw(g)
-  g:fill(0, 0, self.w, self.h, theme.window)
+  g:fill(0, 0, self.w, self.h, page())
   g:fill(0, self.h - 1, self.w, 1, theme.line_soft)
 
   local c = chosen
@@ -1102,7 +1105,7 @@ function crowd:wheel(n)
 end
 
 function bar:draw(g)
-  g:fill(0, 0, self.w, self.h, theme.window)
+  g:fill(0, 0, self.w, self.h, page())
   g:fill(0, 0, self.w, 1, theme.line_soft)
 
   local n = chosen and net_info[chosen.net]
@@ -1144,9 +1147,9 @@ local function sidebar_items()
         local unread, mentions = c.unread or 0, c.mentions or 0
         local wants = mentions > 0 or (c.kind == "private" and unread > 0)
 
-        items[#items + 1] = { id = "c" .. c.n, name = c.name, indent = true,
+        items[#items + 1] = { id = "c" .. c.n, name = c.name, path = net .. "/" .. c.name, indent = true,
                               dim = (not live) or nil, strong = unread > 0 or nil,
-                              badge = wants and tostring(mentions > 0 and mentions or unread) or nil,
+                              badge = wants and tostring(math.max(unread, mentions)) or nil,
                               note = (not wants and unread > 0) and tostring(unread) or nil }
       end
     end
@@ -1642,6 +1645,7 @@ end
 local PICKS = {
   { text = "Libera.Chat", note = "irc.libera.chat", host = "irc.libera.chat" },
   { text = "OFTC", note = "irc.oftc.net", host = "irc.oftc.net" },
+  { text = "Private server", note = "With a password", sign_in = "server" },
   { text = "Other", note = "An address" },
 }
 local SIGN_INS = { "none", "server", "account" }
@@ -1744,7 +1748,7 @@ network_sheet = function(v, was)
   local SW = 470
   local f = {}
   local sign = v.sign_in or (v.account and "account") or "none"
-  local on_pick = #PICKS
+  local on_pick = v.pick or #PICKS
 
   -- A new network starts with the person's nickname and connected at
   -- start, as drawn; Settings shows what the file says.
@@ -1754,7 +1758,7 @@ network_sheet = function(v, was)
   end
 
   for i, k in ipairs(PICKS) do
-    if k.host and k.host == v.host then on_pick = i end
+    if not v.pick and k.host and k.host == v.host then on_pick = i end
   end
 
   -- Settings is the network's own: no picks, and no line about choosing.
@@ -1768,11 +1772,11 @@ network_sheet = function(v, was)
              tls = f.tls.on, nick = f.nick.text, sign_in = SIGN_INS[f.sign.on],
              account = f.account and f.account.text or v.account,
              secret = f.password and f.password.text or nil,
-             channels_text = f.channels.text, at_login = f.at_login.on }
+             channels_text = f.channels.text, at_login = f.at_login.on, pick = f.picks and f.picks.on }
   end
 
   if not was then
-    f.picks = ui.picks{ x = 18, y = 60, w = SW - 36, items = PICKS, on = on_pick, name = "Network" }
+    f.picks = ui.picks{ x = 18, y = 66, w = SW - 36, items = PICKS, on = on_pick, name = "Network" }
     f.picks:fit()
     sheet:put(f.picks)
     sheet:top(f.picks.y + f.picks.h + 14)
@@ -1840,16 +1844,14 @@ network_sheet = function(v, was)
 
   if f.picks then
     f.picks.on_change = function(_, i)
-      local k = PICKS[i]
+      local k, before, now = PICKS[i], PICKS[on_pick], held()
 
-      if k and k.host then
-        f.name:set_text(k.text)
-        f.host:set_text(k.host)
-        f.port:set_text("6697")
-        f.tls.on, f.tls.disabled = true, true
-      end
+      -- What the pick before this one filled in is not this one's.
+      if before.host and now.host == before.host then now.name, now.host = "", "" end
 
-      win.dirty = true
+      now.pick, now.sign_in = i, k.sign_in or "none"
+      if k.host then now.name, now.host, now.port, now.tls = k.text, k.host, 6697, true end
+      network_sheet(now)
     end
   end
 
@@ -2521,7 +2523,7 @@ end
 
 -- What a script reads by the sidebar's name: a row a conversation, its
 -- unread count after it and `!` for a mention.
-side.control, side.name = "conversations", "Conversations"
+side.name = "Conversations"
 
 function side:read()
   local out = {}

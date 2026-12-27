@@ -103,16 +103,16 @@ static void read_row(const struct ready *k, const uint8_t *src, unsigned depth, 
     }
 }
 
-/* A row with its vignette, `down` its squared distance from the middle and
- * `scale` what makes a corner's 1. */
-static void write_row(const f4 *in, float vignette, float down, float scale, unsigned depth,
+/* A row with its vignette: `left` is its first pixel's distance across from the
+ * middle, `down` its squared distance down, `scale` what makes a corner's 1. */
+static void write_row(const f4 *in, float vignette, float left, float down, float scale, unsigned depth,
                       unsigned w, uint8_t *dst)
 {
     for (unsigned x = 0; x < w; x++) {
         f4 v = in[x];
 
         if (vignette != 0) {
-            float across = (float)x + 0.5f - (float)w / 2, alpha = v[3];
+            float across = (float)x + left, alpha = v[3];
 
             v = held(v * (1 - 0.75f * vignette * (across * across + down) * scale));
             v[3] = alpha;
@@ -166,11 +166,15 @@ static inline f4 detail(const struct ready *k, f4 v, f4 sum)
 }
 
 _Bool gfx_develop(const struct gfx_develop *d, const void *src, unsigned depth, size_t spitch,
-                  void *dst, size_t dpitch, unsigned w, unsigned h, double scale)
+                  void *dst, size_t dpitch, unsigned w, unsigned h, double scale,
+                  const struct gfx_develop_part *of)
 {
     struct ready k = prepare(d);
     uint32_t parts[2 * GFX_GAUSS_MOST + 1];
-    float weight[64], corner = 4 / ((float)w * (float)w + (float)h * (float)h);
+    struct gfx_develop_part whole = { 0, 0, (float)w, (float)h };
+    const struct gfx_develop_part *part = of ? of : &whole;
+    float weight[64], corner = 4 / (part->w * part->w + part->h * part->h);
+    float left = 0.5f + part->x - part->w / 2;
     long r = 0, n = 1, read = 0;
     f4 *rows;
 
@@ -190,7 +194,7 @@ _Bool gfx_develop(const struct gfx_develop *d, const void *src, unsigned depth, 
     f4 *blurred = rows + (size_t)n * w, *out = blurred + (size_t)n * w;
 
     for (long y = 0; y < (long)h; y++) {
-        float down = (float)y + 0.5f - (float)h / 2;
+        float down = (float)y + 0.5f + part->y - part->h / 2;
         const f4 *done;
 
         for (; read < (long)h && read <= y + r; read++) {
@@ -217,7 +221,7 @@ _Bool gfx_develop(const struct gfx_develop *d, const void *src, unsigned depth, 
             done = out;
         }
 
-        write_row(done, d->vignette, down * down, corner, depth, w, (uint8_t *)dst + (size_t)y * dpitch);
+        write_row(done, d->vignette, left, down * down, corner, depth, w, (uint8_t *)dst + (size_t)y * dpitch);
     }
 
     free(rows);

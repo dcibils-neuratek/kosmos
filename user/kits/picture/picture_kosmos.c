@@ -646,7 +646,11 @@ static int l_look(lua_State *L)
     return 0;
 }
 
-/* `picture.develop(to, from, how, scale)`: two surfaces of one size. */
+/*
+ * `picture.develop(to, from, how, scale, of)`: two surfaces of one size. `of`
+ * is `{ x, y, w, h }` when they are a piece of a picture: the piece's corner
+ * in it, and its size.
+ */
 static int l_develop(lua_State *L)
 {
     unsigned w, h, pitch, sw, sh, spitch;
@@ -658,7 +662,15 @@ static int l_develop(lua_State *L)
     luaL_argcheck(L, w == sw && h == sh, 2, "the two surfaces are of one size");
     luaL_argcheck(L, scale > 0, 4, "a scale is more than 0");
 
-    if (!gfx_develop(&d, from, 8, spitch, to, pitch, w, h, scale)) {
+    struct gfx_develop_part of = { 0 };
+    bool piece = !lua_isnoneornil(L, 5);
+
+    if (piece) {
+        of = (struct gfx_develop_part){ (float)integer_field(L, 5, "x", 0), (float)integer_field(L, 5, "y", 0),
+                                        (float)integer_field(L, 5, "w", w), (float)integer_field(L, 5, "h", h) };
+    }
+
+    if (!gfx_develop(&d, from, 8, spitch, to, pitch, w, h, scale, piece ? &of : NULL)) {
         return luaL_error(L, "no memory to develop the picture");
     }
 

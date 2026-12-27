@@ -233,15 +233,27 @@ end
 
 local z = use("/Kosmos/Libraries/picturezoom.lua").new(view_box)
 
-local function to_fit() z:to_fit() end
+-- The zoom of what is shown: Adjust has its own, and Crop none.
+local function zoom_now()
+  if edit then return edit.part and edit.part.z end
+  return z
+end
+
+local function to_fit() if zoom_now() then zoom_now():to_fit() end end
 
 -- To `to`, about the view's point (px, py), or its middle.
 local function zoom_to(to, px, py)
-  z:to(to, px, py)
-  print(("photo: zoom %d%%"):format(z:percent()))
+  local now = zoom_now()
+
+  if not now then return end
+
+  now:to(to, px, py)
+  print(("photo: zoom %d%%"):format(now:percent()))
 end
 
-local function zoom_by(way, px, py) zoom_to(photos.zoom_step(z.scale, way), px, py) end
+local function zoom_by(way, px, py)
+  if zoom_now() then zoom_to(photos.zoom_step(zoom_now().scale, way), px, py) end
+end
 
 --------------------------------------------------------------------------
 -- The header.
@@ -288,6 +300,7 @@ local function say_sub()
 
     parts = { "Editing", edit.tool == "crop" and ("%d × %d"):format(cut.w, cut.h)
                          or n == 1 and "1 change" or n .. " changes" }
+    if zoom_now() and not zoom_now().fit then parts[#parts + 1] = zoom_now():percent() .. "%" end
     if saving then parts = { "Saving\u{2026}" } end
     undo_tool.disabled = saving or n == 0
     redo_tool.disabled = saving or #change.redos == 0
@@ -298,14 +311,16 @@ local function say_sub()
   header.sub = table.concat(parts, " · ")
   header.title = base(current)
 
-  for _, t in ipairs{ mark_tool, zoom_tool, info_tool, full_tool } do t.hidden = edit ~= nil end
+  for _, t in ipairs{ mark_tool, info_tool, full_tool } do t.hidden = edit ~= nil end
+  zoom_tool.hidden = zoom_now() == nil
   for _, t in ipairs{ undo_tool, redo_tool } do t.hidden = edit == nil end
   copy_tool.hidden = edit == nil or edit.copy ~= nil
   save_tool.hidden = edit == nil or edit.copy == nil
 
   back.disabled = edit ~= nil or not (folder and folder.index > 1)
   forward.disabled = edit ~= nil or not (folder and folder.index < folder:count())
-  turn_tool.disabled = saving or not edit and not (is_file(current) and iw > 0 and pictures.can_turn(current))
+  turn_tool.disabled = saving or not edit and not (is_file(current) and iw > 0
+                                                   and (pictures.can_turn(current) or pictures.can_crop(current)))
 
   for tool, t in pairs{ crop = crop_tool, adjust = adjust_tool } do
     t.hidden = not pictures.can_crop(current)
@@ -1236,11 +1251,17 @@ local TURNS = {
   { how = "over", text = "Flip Vertical", line = "flipv" },
 }
 
+local start_edit                 -- below
+
+-- A picture that cannot be turned where it is, without loss, is turned as an
+-- edit, and Save Copy keeps it.
 local function turnable()
-  return is_file(current) and iw > 0 and pictures.can_turn(current)
+  return is_file(current) and iw > 0 and (pictures.can_turn(current) or pictures.can_crop(current))
 end
 
 local function turn(how)
+  if not edit and turnable() and not pictures.can_turn(current) then start_edit("crop") end
+
   if edit then
     if not saving then edit.change:turn(how) end
     return
@@ -1331,7 +1352,7 @@ local function use_tool(tool)
 
   edit.tool = tool
   edit.change:seal()
-  edit.part = use(TOOLS[tool]).new{ win = win, edit = edit.change,
+  edit.part = use(TOOLS[tool]).new{ win = win, edit = edit.change, on_zoom = function() say_sub() end,
                                     picture = function() return ui.picture(edit.from) end }
   win:add(edit.part.view)
   win:add(edit.part.panel)
@@ -1341,7 +1362,7 @@ local function use_tool(tool)
   win.dirty = true
 end
 
-local function start_edit(tool)
+start_edit = function(tool)
   if edit or marking or turning[current] or not editable() then return end
 
   local original, recipe = edited_from(current)
@@ -1573,21 +1594,33 @@ end
 
 local function zoom_items()
   local none = iw == 0 or nil
+  local now = zoom_now()
+
+  if not now then return {} end
 
   return {
-    { text = "Zoom", line = "zoom", value = function() return z:percent() .. "%" end,
+    { text = "Zoom", line = "zoom", value = function() return now:percent() .. "%" end,
       less = function() zoom_by(-1); say_sub(); win.dirty = true end,
       more = function() zoom_by(1); say_sub(); win.dirty = true end },
     { text = "Actual Size", line = "actual", hint = "Ctrl 0", disabled = none,
-      mark = (not z.fit and z.scale == 1) or nil,
+      mark = (not now.fit and now.scale == 1) or nil,
       on_choose = function() zoom_to(1); say_sub() end },
-    { text = "Zoom to Fit", line = "fit", hint = "Ctrl 9", disabled = none, mark = z.fit,
+    { text = "Zoom to Fit", line = "fit", hint = "Ctrl 9", disabled = none, mark = now.fit,
       on_choose = function() to_fit(); say_sub() end },
   }
 end
 
 local dots = ui.dots(function()
-  if edit then return edit_items() end
+  if edit then
+    local items = edit_items()
+
+    if zoom_now() then
+      table.insert(items, #items, { heading = true, text = "View" })
+      for _, it in ipairs(zoom_items()) do table.insert(items, #items, it) end
+    end
+
+    return items
+  end
 
   local file = is_file(current) and iw > 0
   local with = file and open_with_items() or {}
@@ -1721,6 +1754,11 @@ function win:on_key(c)
 
     if mods == keys.CTRL and (k == 91 or k == 93) then
       turn(k == 91 and "left" or "right")
+      return true
+    end
+
+    if zoom_now() and zoom_key(k, mods) then
+      win.dirty = true
       return true
     end
 

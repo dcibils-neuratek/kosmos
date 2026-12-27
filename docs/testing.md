@@ -54331,3 +54331,20 @@ The Packages window says the list is not signed.
 signature for its first test vector.
 
 Not tried: GitHub itself, which needs the key and a release first.
+
+## 18.1386 Adjust zoomed, a WebP turned, and Chat beside its page (27 December 2026)
+
+0.12.485. `x86-photoadjust` zooms the picture to 200% with a vignette on, and
+moves it: every pixel looked at is within four levels of the whole picture's
+vignette worked out on the Mac. Its control, `--corner`, places every pixel in
+the vignette's corner and is 114 levels out. The first form of the check read
+the screen while it still showed 150%; it now waits for the frame it asks for.
+`test_develop` holds a piece of a picture to the same pixels of the whole one,
+to the byte.
+
+`x86-photoexport` turns a WebP: 600 by 400 becomes a copy of 400 by 600, and
+the WebP keeps its bytes.
+
+`x86-irc-window` chooses *Private server* and finds a password asked for, and
+*Other* and finds none. It also chooses a conversation in the sidebar by its
+network and name, which the kit's sidebar can now be asked for.

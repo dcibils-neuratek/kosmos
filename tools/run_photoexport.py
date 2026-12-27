@@ -213,6 +213,25 @@ def main():
                   (file, "in it" if PLACE in got else "missing"))
         close()
 
+        # ---- A WebP turned ------------------------------------------------------------
+        # It is not turned where it is, since writing it again loses a little.
+        def sides(webp):
+            """Its width and height, from the VP8X chunk a WebP with facts begins with."""
+            check(webp[12:16] == b"VP8X", "the WebP has no VP8X chunk")
+            return tuple(1 + int.from_bytes(webp[at:at + 3], "little") for at in (24, 27))
+
+        name = launch("/Home/placed.webp")
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-bracket_right")
+        wait(r"photo: cropping /Home/placed\.webp", mark, "the turn as an edit")
+        guest.sendkey("ctrl-s")
+        wait(r"photo: saved /Home/placed \(edited\)\.webp", mark, "the turned copy saved")
+        turned = session.get('"/Home/placed (edited).webp"')
+        said["turned"] = (sides(got), sides(turned))
+        check(sides(turned) == sides(got)[::-1], "turned, %r became %r" % said["turned"])
+        check(session.get("/Home/placed.webp") == got, "the WebP itself was written over")
+        close()
+
         # ---- Sixteen bits ------------------------------------------------------------
         name = launch(WIDE)
         for kind, bits in (("PNG", 16), ("JPEG", 8)):
@@ -243,7 +262,7 @@ def main():
         return 1
 
     print("PASS: photoexport - half a picture's size, an edit exported while it stays open, a name that is taken, "
-          "Escape, and a WebP that names its camera and says where only when asked")
+          "Escape, a WebP that names its camera and says where only when asked, and one turned as a copy")
     return 0
 
 

@@ -638,8 +638,13 @@ now*) and name their subjects in `tools/suite_subjects.py`.
     - Shadows and Highlights follow each pixel's own light rather than a
       blurred mask of it.
     - The picture is developed on the window's thread at the size it is
-      shown, so Adjust has no zoom. V4's ring and levels are not needed for
-      it.
+      shown. V4's ring and levels are not needed for it.
+    - **Zoom, 27 December (0.12.485)**: with Photo Viewer's own keys, wheel,
+      double click and menu. Zoomed in, only the part in sight is developed,
+      from the full picture's pixels; `gfx_develop` is told where the part
+      is, so its vignette is the whole picture's. The histogram and the
+      Looks stay the whole picture's. Sharpness at the view's own edge has
+      no neighbour to look at, so its last pixels can differ slightly.
     - Noise reduction softens differences under 6% from a small blur; it is
       no edge-preserving filter.
     - The histogram evens each channel over five values, since a slider
@@ -708,7 +713,8 @@ now*) and name their subjects in `tools/suite_subjects.py`.
     Replace Original leaves the original's bytes in the Trash.
   - Control: a rotation written by re-encoding must fail the
     "nowhere else" check.
-- **V8. Edit in Paint.** Once Paint has reached P4.
+- **V8. Edit in Paint.** Once Paint has reached P4. On 27 December Paint had
+  no Develop layer, so this waits for it.
   - Suite: *Edit in Paint* opens a document of two layers, the
     photograph and a Develop layer whose parameters equal the recipe.
   - Control: a recipe changed after opening must not be the one in the

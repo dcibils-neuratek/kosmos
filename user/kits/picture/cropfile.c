@@ -163,7 +163,7 @@ int picture_crop(const uint8_t *bytes, size_t n, const struct picture_frame *f,
         free(src.rows);
         src.rows = NULL;
 
-        if (d && !gfx_develop(d, cut.rows, cut.depth, cut.pitch, cut.rows, cut.pitch, w, h, 1)) {
+        if (d && !gfx_develop(d, cut.rows, cut.depth, cut.pitch, cut.rows, cut.pitch, w, h, 1, NULL)) {
             *why = "no memory for the picture";
             r = PICTURE_NO_MEMORY;
         }

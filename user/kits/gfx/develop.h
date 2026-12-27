@@ -37,15 +37,24 @@ struct gfx_develop {
 
 void gfx_develop_identity(struct gfx_develop *d);
 
+/* Where a piece is in the picture it was taken from: its corner, and the
+ * picture's size, in the piece's own pixels. */
+struct gfx_develop_part {
+    float x, y;
+    float w, h;
+};
+
 /*
  * `src`, `w` by `h`, developed into `dst`, which may be `src`. Rows are a
  * word a pixel at a `depth` of 8 and four `uint16_t` at 16, alpha last, not
  * premultiplied, and kept. `scale` is how many of these pixels one of the
- * photograph's is, for the radius of the detail. Returns false when there is
- * no memory for its rows.
+ * photograph's is, for the radius of the detail. `of` places a piece of a
+ * picture, for its vignette, and is NULL for a whole one. Returns false when
+ * there is no memory for its rows.
  */
 _Bool gfx_develop(const struct gfx_develop *d, const void *src, unsigned depth, size_t spitch,
-                  void *dst, size_t dpitch, unsigned w, unsigned h, double scale);
+                  void *dst, size_t dpitch, unsigned w, unsigned h, double scale,
+                  const struct gfx_develop_part *of);
 
 /* `colour` put over every pixel of an 8-bit picture that has a channel at 0,
  * or at 255 when `high`. */

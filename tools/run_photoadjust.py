@@ -17,8 +17,12 @@ One boot, with the media image on its disk and two PNGs made here:
     other, both are said to be clipped, and their triangles, held, mark them;
   - Auto lightens a dark picture, and Before, held, shows it as it was.
 
-Controls: `--unlit` works the pixels out without the Exposure, and
-`--uneven` makes three quarters of the second picture black; each must fail.
+  - zoomed to 200% and moved, the part in sight has the picture's own
+    vignette.
+
+Controls: `--unlit` works the pixels out without the Exposure, `--uneven`
+makes three quarters of the second picture black, and `--corner` places every
+pixel in a corner of the vignette; each must fail.
 
 Usage: run_photoadjust.py IMAGE APPS [control]
 """
@@ -60,6 +64,12 @@ def developed(p, exposure=0.0, contrast=0.0, saturation=1.0):
     v = [min(1, max(0, (c / 255 * 2 ** exposure - 0.5) * (1 + contrast) + 0.5)) for c in p]
     luma = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
     return [min(1, max(0, luma + (c - luma) * saturation)) * 255 for c in v]
+
+
+def vignetted(p, x, y, amount):
+    """A developed pixel darkened as `develop.c` does, by its distance from the picture's middle."""
+    across, down = x + 0.5 - W / 2, y + 0.5 - H / 2
+    return [c * (1 - 0.75 * amount * (across ** 2 + down ** 2) * 4 / (W ** 2 + H ** 2)) for c in p]
 
 
 def apart(got, want):
@@ -192,6 +202,59 @@ def main():
         shows(at, lambda p: developed(p, 1), "Contrast taken back")
         guest.sendkey("ctrl-shift-z")
         shows(at, both, "Contrast again")
+
+        # ---- Zoomed ----------------------------------------------------------
+        # At 200% two of the screen's pixels are one of the picture's, and the
+        # vignette is the whole picture's, whichever part is in sight.
+        set_to(name, "slider/Vignette", 60)
+        mark = len(guest.seen)
+        for key in ("ctrl-0", "ctrl-equal", "ctrl-equal"):
+            guest.sendkey(key)
+        wait(r"photo: zoom 200%", mark, "a zoom of 200%")
+        # Taller than 150% makes it, so it is the last frame's.
+        near = [int(v) for v in wait(r"adjustview: picture (-?\d+),(-?\d+) (\d+)x(6[1-9]\d|[78]\d\d), panel",
+                                     mark, "the picture drawn at 200%").groups()]
+        said["near"] = near
+
+        def zoomed(what, dx, dy):
+            """The part in sight, moved `dx`, `dy` of the screen's pixels from the middle."""
+            deadline, worst = time.monotonic() + 10, (9, 0, 0)
+
+            while worst[0] > 3.5 and time.monotonic() < deadline:
+                worst = furthest(dx, dy)
+
+            said[what] = round(worst[0], 1)
+            check(worst[0] <= 3.5, "%s: %.1f levels out at %d,%d" % ((what,) + worst))
+
+        def furthest(dx, dy):
+            _, _, px = R.pixel_reader(guest.screendump())
+            worst = (0, 0, 0)
+
+            for sx in range(9, near[2] - 9, 83):
+                for sy in range(9, near[3] - 9, 61):
+                    x = W / 2 + (sx + 0.5 - near[2] / 2 + dx) / 2 - 0.5
+                    y = H / 2 + (sy + 0.5 - near[3] / 2 + dy) / 2 - 0.5
+                    of = (0, 0) if control == "--corner" else (x, y)
+                    want = (40 + x / 6 - 0.5, 30 + y / 4 - 0.5, 60 + (x + y) / 10 - 0.5)
+                    want = vignetted(both(want), *of, 0.6)
+                    worst = max(worst, (apart(px(near[0] + sx, near[1] + sy), want), sx, sy))
+
+            return worst
+
+        zoomed("zoomed", 0, 0)
+        shot("zoomed")
+        guest.mouse_to(*R._to_tablet(near[0] + 300, near[1] + 200, width, height))
+        time.sleep(0.12)
+        guest.mouse_button(True)
+        time.sleep(0.2)
+        guest.mouse_to(*R._to_tablet(near[0] + 220, near[1] + 200, width, height))
+        time.sleep(0.4)
+        guest.mouse_button(False)
+        time.sleep(0.5)
+        zoomed("zoomed and moved", 80, 0)
+        guest.sendkey("ctrl-9")
+        guest.sendkey("ctrl-z")
+        shows(at, both, "Zoom to Fit, and the vignette taken back")
 
         mark = len(guest.seen)
         guest.sendkey("c")
