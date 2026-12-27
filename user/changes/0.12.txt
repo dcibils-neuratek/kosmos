@@ -1,3 +1,9 @@
+0.12.465  27 December 2026
+Copy: Ctrl C takes the picture in Camera, Video, Maps and a render
+    Camera and Video give the frame on the screen, Maps the map without its buttons, and Cafesa3D the finished render.
+PDF Viewer: the text copied is no longer written in the log
+    The log says how many characters were copied.
+
 0.12.464  27 December 2026
 Paint: a picture is copied with Ctrl C and pasted with Ctrl V
     A pasted picture is a new layer, or a new picture when nothing is open. Copy takes the whole picture, transparency included.

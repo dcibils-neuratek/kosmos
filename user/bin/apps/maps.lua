@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies text
+-- kosmos: copies text picture
 -- kosmos: pastes text
 -- kosmos: icon maps
 -- kosmos: name Maps
@@ -1241,6 +1241,19 @@ local function draw_map(s)
   draw_labels(s, drawn, mx, my, mw, mh)
 
   drawn_ms = (sys.ticks() - t0) * 1000 / counter_hz
+  kept_at.drawn = drawn
+end
+
+-- The map alone, with its names and none of its controls, as a surface.
+local function map_picture()
+  local mx, my, mw, mh = map_box()
+  local whole, out = gfx.surface{ w = W, h = H }, gfx.surface{ w = mw, h = mh }
+
+  whole:blit(layer, 0, 0, mw, mh, mx, my)
+  draw_labels(whole, kept_at.drawn, mx, my, mw, mh)
+  out:blit(whole, mx, my, mw, mh, 0, 0)
+  whole:free()
+  return out
 end
 
 local function draw_all()
@@ -1473,10 +1486,20 @@ local function searched(typed)
 end
 
 -- **Copy, cut, paste and select-all** go to the search while it has the
--- keyboard (`docs/clipboard.md`); otherwise the kit's notice says there is
--- nothing to copy.
+-- keyboard (`docs/clipboard.md`); otherwise Copy takes the map as a picture.
+win.edit_can = function(_, kind)
+  return search_focused or (kind == "copy" and kept_at.drawn ~= nil)
+end
+
 win.on_edit = function(_, kind)
-  if not search_focused then return false end
+  if not search_focused then
+    if not win:edit_can(kind) then return false end
+
+    local got, why = wmproto.copy_kinds{ picture = map_picture() }
+
+    print("maps: copied the map, " .. (got and "done" or tostring(why)))
+    return got ~= nil
+  end
 
   local typed = search.text
   local done = search:edit(kind)

@@ -991,8 +991,9 @@ moved onto it.
   **Built so far**: the kind, the Photo Viewer's copy, Backlog's paste, and
   Paint both ways (0.12.464): a paste is a layer above the chosen one, or a
   new document its size with nothing open; a copy is the whole picture with
-  its transparency. **Left**: Camera, Video, Cafesa3D's render, Maps' view,
-  Mail's composer, Write, and the PDF Viewer's log line.
+  its transparency. Camera's frame, Video's, Maps' view and Cafesa3D's
+  render are copied since 0.12.465, and the PDF Viewer's log line says only
+  how much was copied. **Left**: pasting into Mail's composer and Write.
 - **C7. Applications' own answers.**
   - Calculator (copy the display, paste as keys).
   - Cafesa3D's objects, Automations' steps and Maps' place, each with its

@@ -53897,3 +53897,18 @@ is what a copy of the screen may be.
 
 **Not covered**: a real photo carried from the Photo Viewer to Paint by two presses; a
 picture larger than the canvas, which is cut to it.
+
+## 18.1366 Copy where a picture is shown (27 December 2026)
+
+`x86-copypicture` opens Camera on its test pattern, Video on a film of eight still bars and
+Cafesa3D's Render window, presses Ctrl C in each, and reads the clipboard back: the size and
+a grid of 96 pixels. Camera's and the render's are held to the screen, Video's to the bars.
+All matched; the moving quarter of Camera's pattern is left out. Its control, `--no-copy`,
+finds no picture. `x86-maps` copies the map and holds the same grid to the screen, four
+pixels allowed for the buttons drawn over it.
+
+Cafesa3D's Render window now hands its events to the kit first, so Copy, a move and a new
+look reach it.
+
+**Not covered**: Copy chosen from the menu in these windows; a real camera; a film the GPU
+decodes.

@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies text
+-- kosmos: copies text picture
 -- kosmos: pastes text
 -- kosmos: icon cafesa3d
 -- kosmos: name Cafesa3D
@@ -2825,6 +2825,16 @@ function final.close()
   end
 end
 
+-- The Render window's Copy: the picture as it stands, at its own size.
+function final.copy(w, kind)
+  if not w:edit_can(kind) then return false end
+
+  local got, why = wmproto.copy_kinds{ picture = final.pic }
+
+  print("cafesa3d: copied the render, " .. (got and "done" or tostring(why)))
+  return got ~= nil
+end
+
 function final.open()
   if not final.camera() then
     print("cafesa3d: there is no camera to render through")
@@ -2852,6 +2862,9 @@ function final.open()
     end
 
     final.win = w
+    w.pastes = ""
+    w.edit_can = function(_, kind) return kind == "copy" and final.pic ~= nil end
+    w.on_edit = final.copy
     print(("cafesa3d: render window at %d,%d"):format(w.origin_x or 0, w.origin_y or 0))
   else
     -- Open already, perhaps behind Cafesa3D's own window: F12 brings it to
@@ -2886,7 +2899,9 @@ function final.tend()
   end
 
   for _, ev in ipairs(reply.events or {}) do
-    if ev.type == "close" then
+    if final.win:direct_event(ev) then
+      -- Copy, a move or a new look: the kit's.
+    elseif ev.type == "close" then
       final.close()
       print("cafesa3d: render window closed")
       return

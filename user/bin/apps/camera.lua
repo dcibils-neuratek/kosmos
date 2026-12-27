@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies picture
 -- kosmos: icon camera
 -- kosmos: name Camera
 -- kosmos: section Media & Graphics
@@ -450,6 +450,20 @@ local function more_menu()
   }
   items[#items + 1] = ui.shortcuts_foot()
   win:open_app_menu(more, items)
+end
+
+-- Copy takes the frame on the screen, mirrored as it is shown.
+win.pastes = ""
+
+function win:edit_can(kind) return kind == "copy" and stream ~= nil and picture ~= nil end
+
+function win:on_edit(kind)
+  if not self:edit_can(kind) then return false end
+
+  local got, why = wmproto.copy_kinds{ picture = picture }
+
+  print("camera: copied the frame, " .. (got and "done" or tostring(why)))
+  return got ~= nil
 end
 
 --------------------------------------------------------------------------

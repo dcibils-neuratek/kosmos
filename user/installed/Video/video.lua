@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies nothing
+-- kosmos: copies picture
 -- kosmos: icon video
 -- kosmos: name Video Player
 -- kosmos: section Media & Graphics
@@ -641,6 +641,20 @@ local function report_sound()
                 h.periods or 0, h.dry or 0))
   print(("video: the machine was held off %.1f ms in the %d s, by its own ticks")
         :format(held_off(), report))
+end
+
+-- Copy takes the frame on the screen, at the film's own size.
+win.pastes = ""
+
+function win:edit_can(kind) return kind == "copy" and film ~= nil and film.vi ~= nil end
+
+function win:on_edit(kind)
+  if not self:edit_can(kind) then return false end
+
+  local got, why = wmproto.copy_kinds{ picture = film:picture_at(now_at()) }
+
+  print("video: copied the frame, " .. (got and "done" or tostring(why)))
+  return got ~= nil
 end
 
 while win.running do

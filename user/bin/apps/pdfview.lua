@@ -1527,7 +1527,7 @@ function act.copy()
   local taken = wmproto.copy(text)
 
   said = taken and "copied" or "the clipboard did not take it"
-  print(("pdfview: copied %d characters of %d: %q"):format(taken or 0, #text, text:sub(1, 80)))
+  print(("pdfview: copied %d characters of %d"):format(taken or 0, #text))
 end
 
 function act.select_page()

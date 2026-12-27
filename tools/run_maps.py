@@ -57,6 +57,7 @@ sys.path.insert(0, HERE)
 
 import run_screenshot as R                                  # noqa: E402
 import run_servers as S                                     # noqa: E402
+import run_copypicture as C                                 # noqa: E402
 import kosmos_vnc as V                                      # noqa: E402
 import mapcity                                              # noqa: E402
 import scratch                                              # noqa: E402
@@ -229,7 +230,7 @@ def main():
     source = "http://10.0.2.2:%d/tiles.json" % httpd.server_address[1]
     finder = "http://10.0.2.2:%d/search" % httpd.server_address[1]
     telnet, web = scratch.port(), scratch.port()
-    guest = S.boot(image, telnet, web)
+    guest = S.boot(image, telnet, web, extra=["-fw_cfg", "name=opt/kosmos/cliptest,string=1"])
     fails, said = [], {}
 
     try:
@@ -289,6 +290,20 @@ def main():
         mapbox = re.search(r"map (\d+),(\d+) (\d+)x(\d+)", controls)
         mx, my, mw, mh = (int(v) for v in mapbox.groups())
         said["drawn"] = colours_in(mx + 10, my + 10, mx + mw - 10, my + mh - 10)
+
+        # Copy with the search not in hand: the map as a picture, held to the
+        # screen's, but where the zoom buttons are drawn over it.
+        guest.sendkey("esc")
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-c")
+        guest.wait_for_line("maps: copied the map, done", "the map copied", mark)
+        got = C.on_the_clipboard(session)
+        _, _, pick = R.pixel_reader(guest.screendump())
+        said["copied"] = got and (got[0], got[1]) + C.held_to_screen(got, pick, wx + mx, wy + my)
+
+        if not got or got[:2] != (mw, mh) or said["copied"][2] > 4 or said["copied"][3] < 2:
+            fails.append("the map copied is not the map shown: %r, the map %dx%d"
+                         % (said["copied"], mw, mh))
 
         # The sidebar's button: hidden, and the map where it was.
         side = at("sidebar", controls)
