@@ -62,6 +62,7 @@
 
 local crypto = use("/Kosmos/Kits/crypto")
 local rfb = use("/Kosmos/Libraries/rfb.lua")
+local keyboard = use("/Kosmos/Libraries/keyboard.lua")
 local compress = use("/Kosmos/Kits/compress")
 local regions = use("/Kosmos/Libraries/regions.lua")
 
@@ -187,6 +188,19 @@ end
 
 local translate = rfb.key_of_keysym
 
+-- The chosen layout, read afresh for each viewer: which key types a
+-- character. Without one a viewer types US.
+local function layout()
+  local keys, why = keyboard.keys(keyboard.chosen())
+
+  if not keys then
+    print("vncd: the layout could not be read, " .. tostring(why))
+    return nil
+  end
+
+  return rfb.layout(keys)
+end
+
 -- Sixteen bytes a viewer must answer, from the Crypto Kit's generator -
 -- which the hardware seeds - so a challenge cannot be guessed and an
 -- answer seen once cannot be played again. Nil on a machine with no source,
@@ -224,7 +238,8 @@ end
 local function open(conn, from)
   local v = { conn = conn, from = from, stage = "version",
               inb = "", out = {}, queued = 0, format = NATIVE, pending = {},
-              input = {}, held = {}, mask = 0, control = false }
+              input = {}, held = {}, mask = 0, control = false,
+              layout = layout() }
 
   viewers[#viewers + 1] = v
   send(v, "RFB 003.003\n")
@@ -562,11 +577,13 @@ local function take(v)
         v.inb = inb:sub(9)
 
         if v.control then
-          local code, chars = translate(v.held, keysym, down ~= 0)
+          local code, chars, ev = translate(v.held, keysym, down ~= 0, v.layout)
 
           if code or (chars and chars ~= "") then
             v.input[#v.input + 1] = { type = "key", code = code or 0,
-                                      down = down ~= 0, chars = chars or "" }
+                                      down = down ~= 0, chars = chars or "",
+                                      text = ev and ev.text, base = ev and ev.base,
+                                      mods = ev and ev.mods }
           end
         end
       elseif kind == 5 then

@@ -538,6 +538,20 @@ try("Connect", rs:press("Connect"))
             check((1, 0x6b) in got and (0, 0x6b) in got, "k was not sent as k: %r" % got)
             check((1, 0xffe1) in got and (1, 0x4b) in got, "shift-k was not Shift and K: %r" % got)
 
+            # ---- the layout: \u00f1 on its own key, \u00fa from an accent and u, @ with AltGr ----
+            session.run("keyboard latam")
+            time.sleep(1)
+            keys = len(locked.seen("key"))
+            for k in ("semicolon", "bracket_left", "u", "alt_r-q"):
+                guest.sendkey(k)
+            check(until(lambda: (0, 0x40) in [(k[1], k[2]) for k in locked.seen("key")[keys:]], 10),
+                  "AltGr Q was not sent as @: %r" % locked.seen("key")[keys:])
+            got = [k[2] for k in locked.seen("key")[keys:] if k[1] == 1]
+            check(got == [0xf1, 0xfa, 0xfe03, 0x40], "typed on a Latin American keyboard: %r"
+                  % [hex(k) for k in got])
+            session.run("keyboard us")
+            time.sleep(1)
+
             # ---- the clipboard, both ways ----
             mark = len(guest.seen)
             locked.ask("copy")

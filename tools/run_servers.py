@@ -91,6 +91,19 @@ PROBES = {
 }
 
 
+# A field that says what it holds, and the place and text of each key.
+TYPED = """-- kosmos: application
+-- kosmos: copies nothing
+local ui = use("/Kosmos/Libraries/ui.lua")
+local win = ui.window{ title = "Typed", w = 300, h = 90 }
+local f = ui.field{ x = 20, y = 40, w = 260 }
+win:add(f)
+f.on_change = function() print("typed: holds [" .. f.text .. "]") end
+function win:on_keydown(ev) print(("typed: key %d [%s] base %d"):format(ev.code, ev.text, ev.base)) end
+win:soon(function() print("typed: ready") end)
+win:run()
+"""
+
 STRIPES = """-- kosmos: application
 local ui = use("/Kosmos/Libraries/ui.lua")
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
@@ -820,6 +833,27 @@ def main():
         V.step(viewer, "drag %d %d %d %d" % (gx, gy, gx + 120, gy + 80))
         said["groove"] = guest.wait_for_line("groove: resized to ", "Groove laid out again")
         viewer.close()
+
+        # **Letters no US keyboard has** (`docs/keys.md` K7): the layout
+        # changed to Latin American, and a viewer that connects after it
+        # types "ñandú €" into a field by keysym - ú, which no key types
+        # alone, and the euro by X's Unicode number. A key's event carries
+        # its place on this layout, what it typed and what it types alone.
+        session.put(TYPED.encode(), "/Temporary/typed.lua")
+        session.run("keyboard latam")
+        session.run("open /Temporary/typed.lua")
+        guest.wait_for("typed: ready", "a window with a field")
+        viewer = V.Viewer("127.0.0.1:%d" % lent)
+        time.sleep(1)
+
+        for k in [ord(c) for c in "\u00f1and\u00fa "] + [0x010020ac]:
+            viewer.key(k, True)
+            viewer.key(k, False)
+
+        guest.wait_for("typed: holds [\u00f1and\u00fa \u20ac]", "the viewer's letters in the field")
+        guest.wait_for("typed: key 39 [\u00f1] base 241", "the key ñ is on")
+        viewer.close()
+        session.run("keyboard us")
 
         # The Disconnect ends this very session, so it is read to its close.
         session.sock.sendall(b"/Home/kick.lua\r\n")

@@ -16,6 +16,7 @@
 
 local sandboxes = use("/Kosmos/Libraries/sandboxes.lua")
 local ui = use("/Kosmos/Libraries/ui.lua")
+local keyboard = use("/Kosmos/Libraries/keyboard.lua")
 
 local sandboxsetup = {}
 local Life = {}
@@ -130,6 +131,7 @@ function Life:start(how)
     else
       s.words[#s.words + 1] = "kosmos.root=1"
       s.words[#s.words + 1] = "kosmos.app=" .. sandboxes.hex(self.app)
+      s.words[#s.words + 1] = "kosmos.keys=" .. sandboxes.hex(keyboard.xkb())
     end
   end
 

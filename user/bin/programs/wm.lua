@@ -9525,6 +9525,13 @@ remote.handlers.key = function(req)
     return { ok = false, error = "a key is a code to 1023 and a few characters" }
   end
 
+  local ev = scale.EMPTY
+
+  if type(req.text) == "string" and #req.text <= 8 and utf8.len(req.text)
+     and math.type(req.base) == "integer" and math.type(req.mods) == "integer" then
+    ev = { text = req.text, base = req.base, mods = req.mods & 0xFF }
+  end
+
   if code > 0 then
     local down = req.down == true
 
@@ -9538,7 +9545,7 @@ remote.handlers.key = function(req)
     if not volume_key(code, down) and not D.media_key(code, down)
        and not machine_keys.take(code, down)
        and not capture_key(code, down) then
-      raw_to_focused(code, down)
+      raw_to_focused(code, down, ev)
     end
   end
 

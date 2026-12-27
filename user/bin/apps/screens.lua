@@ -1366,7 +1366,11 @@ local function screen_window(session)
         if mod == "caps" and ev.down then held.caps = not held.caps end
 
         if control and session.stage == "normal" then
-          local keysym = ev.down and rfb.keysym_of_key(ev.code, held) or sent[ev.code]
+          local keysyms = ev.down and rfb.keysyms_of_event(ev, held) or { sent[ev.code] }
+          local keysym = table.remove(keysyms)
+
+          -- An accent typed before a letter that does not take it.
+          for _, k in ipairs(keysyms) do session:key(true, k) session:key(false, k) end
 
           if ev.down and (held.ctrl or held.super) and (keysym == 0x76 or keysym == 0x56) then
             give_copied()

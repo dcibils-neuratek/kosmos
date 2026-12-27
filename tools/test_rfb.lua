@@ -134,6 +134,52 @@ do
   check(rfb.keysym_of_key(28, {}) == 0xff0d and rfb.keysym_of_key(42, {}) == 0xffe1
         and rfb.keysym_of_key(125, {}) == 0xffeb and rfb.keysym_of_key(1, {}) == 0xff1b,
         "Return, Shift, Super and Escape are X's keysyms")
+
+  -- A layout that is not US: ñ where US has a semicolon, é on no key.
+  local latam = rfb.layout{ keys = {
+    AC10 = { "ñ", "Ñ", "~", "", code = 39, dead = { [4] = true } },
+    AD11 = { "´", "¨", "", "", code = 26, dead = { true, true } },
+    AB08 = { ",", ";", "", "", code = 51 },
+    AD01 = { "q", "Q", "@", "", code = 16 },
+    AD03 = { "e", "E", "€", "", code = 18 } } }
+
+  local function types(keysym, code, text, held)
+    local c, chars, ev = rfb.key_of_keysym(held or {}, keysym, true, latam)
+
+    check(c == code and chars == text and ev.text == text,
+          ("keysym %x typed %q on key %s"):format(keysym, tostring(chars), tostring(c)))
+    return ev
+  end
+
+  check(types(0xf1, 39, "ñ").base == 0xf1, "ñ's key types ñ alone")
+  types(0xd1, 39, "Ñ", { shift = true })
+  types(0x3b, 51, ";")
+  types(0x40, 16, "@", { altgr = true })
+  types(0x20ac, 18, "€")
+  types(0x010020ac, 18, "€")
+  types(0xe9, 0, "é")
+  check(select(2, rfb.key_of_keysym({ ctrl = true }, 0x71, true, latam)) == "\17", "Control Q")
+  check(rfb.key_of_keysym({}, 0x0100d800, true, latam) == nil
+        and rfb.key_of_keysym({}, 0xfe51, true, latam) == nil, "what is no character types nothing")
+
+  local function sent(ev, held)
+    local out = {}
+
+    for i, k in ipairs(rfb.keysyms_of_event(ev, held or {})) do out[i] = ("%x"):format(k) end
+    return table.concat(out, " ")
+  end
+
+  check(sent{ code = 39, text = "ñ", base = 0xf1, mods = 0 } == "f1", "ñ sent")
+  check(sent{ code = 18, text = "€", base = 0x65, mods = 16 } == "10020ac", "the euro sent")
+  check(sent{ code = 26, text = "", dead = true, mods = 0 } == "", "an accent waiting sends nothing")
+  check(sent{ code = 22, text = "ú", base = 0x75, mods = 0 } == "fa", "an accent with its letter")
+  check(sent{ code = 45, text = "´x", base = 0x78, mods = 0 } == "b4 78", "an accent and a letter apart")
+  check(sent({ code = 47, text = "", base = 0x76, mods = 2 }, { ctrl = true }) == "76", "Control V")
+  check(sent{ code = 100, mods = 16 } == "fe03" and sent{ code = 100, mods = 4 } == "ffea",
+        "AltGr is AltGr only on a layout that has it")
+  check(sent{ code = 103, text = "", mods = 0 } == "ff52" and sent{ code = 30 } == "61",
+        "an arrow, and an event with no text")
+
   check(rfb.modifier_of_key(29) == "ctrl" and rfb.modifier_of_key(30) == nil, "which keys are modifiers")
 end
 

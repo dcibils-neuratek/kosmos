@@ -34,7 +34,16 @@ if want == "apply" then
   return
 end
 
-local full, why = keyboard.choose(want)
+-- The desktop has the console, where a Terminal and a Telnet session do not:
+-- it is asked first, and the console is reached from here without one.
+local ok, r = pcall(fs.send, "/Running/wm", { type = "keyboard", layout = want })
+local full, why
+
+if ok and type(r) == "table" then
+  full, why = r.name, r.error
+else
+  full, why = keyboard.choose(want)
+end
 
 if not full then error("keyboard: " .. tostring(why), 0) end
 

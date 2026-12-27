@@ -733,7 +733,8 @@ static void push_cp(lua_State *L, uint32_t cp)
  *   { name = "Spanish (Latin American)",
  *     keys = { AD01 = { "q", "Q", "@", "", dead = { [3] = true } }, ... },
  *     dead = { { name = "acute", alone = "´", makes = { { "e", "é" }, ... } } } }
- * A dead level holds what the dead key types alone.
+ * A dead level holds what the dead key types alone. Each key also holds
+ * `code`, its evdev number.
  */
 static int l_layout_keys(lua_State *L)
 {
@@ -779,6 +780,8 @@ static int l_layout_keys(lua_State *L)
             lua_rawseti(L, -3, (lua_Integer)l + 1);
         }
         lua_setfield(L, -2, "dead");
+        lua_pushinteger(L, (lua_Integer)code);
+        lua_setfield(L, -2, "code");
         lua_setfield(L, -2, name);
     }
     lua_setfield(L, -2, "keys");

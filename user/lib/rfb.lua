@@ -8,7 +8,9 @@
 --   rfb.read_format(bytes, at)            -> the table, from sixteen bytes
 --   rfb.answer(password, challenge)       VNC Authentication's sixteen bytes
 --   rfb.key_of_keysym(held, keysym, down) -> a keyboard's code and characters
+--   rfb.layout(keys)                      -> a keyboard layout, for the last argument above
 --   rfb.keysym_of_key(code, held)         -> an X keysym, for a key's code
+--   rfb.keysyms_of_event(ev, held)        -> the keysyms a `rawkey` event is sent as
 --   rfb.client_init(shared)  rfb.set_pixel_format(f)  rfb.set_encodings(list)
 --   rfb.update_request(incremental, x, y, w, h)
 --   rfb.key_event(down, keysym)   rfb.pointer_event(mask, x, y)
@@ -188,7 +190,63 @@ local MODIFIER = {
   [0xffeb] = { 125, "super" }, [0xffec] = { 126, "super" },
   [0xffe7] = { 125, "super" }, [0xffe8] = { 126, "super" },   -- Meta: a Mac's Command
   [0xffe5] = { 58, "caps" },
+  [0xfe03] = { 100, "altgr" },
 }
+
+-- A character's keysym and back: itself up to 0xFF, X's Unicode range past
+-- it, and the euro's own older number.
+local EURO = 0x20ac
+
+local function keysym_of(cp)
+  if cp >= 0x20 and cp <= 0x7e or cp >= 0xa0 and cp <= 0xff then return cp end
+  if cp >= 0x100 and cp <= 0x10ffff then return 0x01000000 | cp end
+end
+
+local function codepoint_of(keysym)
+  if keysym_of(keysym) == keysym or keysym == EURO then return keysym end
+
+  local cp = keysym & 0xffffff
+
+  if keysym >> 24 == 1 and cp >= 0xa0 and cp <= 0x10ffff
+     and not (cp >= 0xd800 and cp <= 0xdfff) then
+    return cp
+  end
+end
+
+--
+-- A layout as `key_of_keysym` takes it, from what each key types
+-- (`keyboard.keys(name)`): each character's key, the level needing the
+-- fewest modifiers first, and what each key types alone.
+--
+function rfb.layout(keys)
+  local layout = { code = {}, base = {} }
+
+  for level = 1, 4 do
+    for _, key in pairs(keys.keys) do
+      local text = key[level]
+
+      if text and text ~= "" and not (key.dead and key.dead[level]) then
+        local cp = utf8.codepoint(text)
+        local was = layout.code[cp]
+
+        -- Two keys may type one character at the same level: the lower code.
+        if not was or was.level == level and key.code < was.code then
+          layout.code[cp] = { code = key.code, level = level }
+        end
+
+        if level == 1 then layout.base[key.code] = cp end
+      end
+    end
+  end
+
+  return layout
+end
+
+-- The modifiers held, as a key event numbers them (`keymap.h`).
+local function mods_of(held)
+  return (held.shift and 1 or 0) | (held.ctrl and 2 or 0) | (held.alt and 4 or 0)
+         | (held.super and 8 or 0) | (held.altgr and 16 or 0) | (held.caps and 32 or 0)
+end
 
 -- The other way: a code to the keysym a viewer sends for it. A special
 -- key's first keysym wins (Return over the keypad's Enter), and Super is
@@ -229,7 +287,11 @@ end
 -- its control character. `held` is the viewer's own modifiers, kept by the
 -- caller between keys, since a viewer sends them as keys.
 --
-function rfb.key_of_keysym(held, keysym, down)
+-- `layout` is this machine's (`rfb.layout`), US without one. A character no
+-- key of it types is still typed, with a code of 0. The third result is what
+-- the key event carries for a printable key: `text`, `base` and `mods`.
+--
+function rfb.key_of_keysym(held, keysym, down, layout)
   local mod = MODIFIER[keysym]
 
   if mod then
@@ -273,31 +335,43 @@ function rfb.key_of_keysym(held, keysym, down)
     return special.code, string.char(special.char)
   end
 
-  if keysym < 0x20 or keysym > 0x7e then return nil end
+  local c = codepoint_of(keysym)
 
-  local code = CODE_OF[keysym]
+  if not c then return nil end
 
-  if not down then return code, "" end
+  local code, base
 
-  local c = keysym
+  if layout then
+    code = layout.code[c] and layout.code[c].code or 0
+    base = layout.base[code]
+  else
+    code = CODE_OF[c] or 0
+    base = PLAIN[code]
+  end
+
+  local ev = { text = "", base = base or c, mods = mods_of(held) }
+
+  if not down then return code, "", ev end
 
   if held.caps and c >= 0x61 and c <= 0x7a and not held.shift then c = c - 32 end
 
   -- A character with Super, as the kernel makes it (`hal_key_super`): xterm's
   -- `ESC [ 27 ; m ; c ~`, Alt in `m` and Shift already in `c`.
   if held.super then
-    return code, ("\27[27;%d;%d~"):format(held.alt and 11 or 9, c)
+    return code, ("\27[27;%d;%d~"):format(held.alt and 11 or 9, c), ev
   end
 
   if held.ctrl then
     local lower = (c >= 0x41 and c <= 0x5a) and c + 32 or c
 
-    if lower >= 0x61 and lower <= 0x7a then return code, string.char(lower - 0x60) end
+    if lower >= 0x61 and lower <= 0x7a then return code, string.char(lower - 0x60), ev end
 
-    return code, sequence(c, m, "u")
+    return code, sequence(c, m, "u"), ev
   end
 
-  return code, string.char(c)
+  ev.text = utf8.char(c)
+
+  return code, ev.text, ev
 end
 
 --
@@ -320,6 +394,42 @@ function rfb.keysym_of_key(code, held)
   end
 
   return KEYSYM_OF[code]
+end
+
+--
+-- **A `rawkey` event as the keysyms to send for it**, in order; the last is
+-- the one held until the key comes up. The layout has already made the
+-- characters, so a letter is sent as what it typed: an accent waiting for
+-- its letter sends nothing, and an accent the letter does not take sends
+-- both. With Control or Super held nothing was typed, and the key is sent as
+-- what it types alone.
+--
+function rfb.keysyms_of_event(ev, held)
+  if ev.dead then return {} end
+
+  local mods = ev.mods or 0
+
+  if ev.code == 100 and mods & 16 ~= 0 then return { 0xfe03 } end
+
+  if not KEYSYM_OF[ev.code] then
+    local out = {}
+
+    if ev.text and utf8.len(ev.text) then
+      for _, cp in utf8.codes(ev.text) do out[#out + 1] = keysym_of(cp) end
+    end
+
+    if #out > 0 then return out end
+
+    local base = ev.base or 0
+
+    if base >= 0x61 and base <= 0x7a and (held.shift or false) ~= (held.caps or false) then
+      base = base - 32
+    end
+
+    if keysym_of(base) then return { keysym_of(base) } end
+  end
+
+  return { rfb.keysym_of_key(ev.code, held) }
 end
 
 -- Whether a key's code is a modifier, and which: "shift", "ctrl", ...

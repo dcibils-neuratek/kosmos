@@ -8,6 +8,7 @@
 --   keyboard.choose("latam")     -- kept in /Home/Preferences/keyboard, and applied
 --   keyboard.layouts()           -- { "es", "latam", "us", "us-intl" }
 --   keyboard.keys("latam")       -- what each key types, for a picture of it
+--   keyboard.xkb()               -- "latam:", "us:intl": the chosen one in Linux's words
 --   keyboard.repeat_chosen()     -- 500, 33: the delay and interval, in ms
 --   keyboard.set_repeat(400, 25) -- kept, and given to the console
 --
@@ -102,6 +103,14 @@ function keyboard.keys(name)
 
   if type(text) ~= "string" then return nil, why or "no such layout" end
   return fs.keyboard_keys(text)
+end
+
+-- The chosen layout as xkb's layout and variant, for Linux in a sandbox.
+function keyboard.xkb()
+  local name = keyboard.chosen()
+
+  if name == "us-intl" then return "us:intl" end
+  return name .. ":"
 end
 
 -- The repeat chosen, delay and interval in milliseconds, or the defaults.

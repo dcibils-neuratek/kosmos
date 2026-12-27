@@ -280,6 +280,8 @@ if [ "$(arg kosmos.root)" = 1 ]; then
     done
     cp /kosmos/android.sh /newroot/kosmos/android.sh
     app=$(unhex "$(arg kosmos.app)")
+    # The keyboard Kosmos types with, as xkb's layout and variant.
+    keys=$(unhex "$(arg kosmos.keys)")
     cat > /newroot/kosmos/session <<SESSION
 #!/bin/sh
 mount -t proc proc /proc; mount -t sysfs sysfs /sys; mount -t devtmpfs devtmpfs /dev 2>/dev/null
@@ -368,6 +370,7 @@ CLIP
 chmod 755 /kosmos/clip
 udevd --daemon && udevadm trigger && udevadm settle
 seatd -g video >/dev/null 2>&1 &
+export XKB_DEFAULT_LAYOUT=${keys%%:*} XKB_DEFAULT_VARIANT=${keys#*:} LANG=C.UTF-8
 export XDG_RUNTIME_DIR=/run/xdg HOME=/root WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 mkdir -p \\$XDG_RUNTIME_DIR && chmod 700 \\$XDG_RUNTIME_DIR
 # Waydroid's session bind-mounts PulseAudio's socket into its container,

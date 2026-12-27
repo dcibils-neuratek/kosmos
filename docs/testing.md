@@ -54412,3 +54412,31 @@ nothing announces it; three servers or more are a menu.
 
 **Not covered**: two real PCs; more than two servers in the list; the dark
 looks.
+
+## 18.1389 Letters beyond US to other computers and to Linux (27 December 2026)
+
+0.12.488, `docs/keys.md` K7. Characters past ASCII were dropped in both
+directions of VNC, and Linux in a sandbox always typed US.
+
+**In** (`vncd`): `rfb.layout` reads which key types each character from the
+chosen layout (`keyboard.keys`), once a viewer. A keysym is a character by
+Latin-1, X's Unicode range or the euro's own number; one no single key types,
+such as é, is typed with no key. The key's event now carries its text, what the
+key types alone and the modifiers, so a web page in JetSki sees them too.
+**Out** (Remote Screen): what the key typed is sent, an accent with its letter
+as one character, and AltGr as AltGr. **Linux**: the chosen layout goes on the
+kernel's command line as `kosmos.keys` and into `XKB_DEFAULT_LAYOUT`.
+
+**Held by**: `test_rfb`, 18 more checks; `x86-servers`, a viewer typing "ñandú €"
+into a field on the Latin American layout, the key ñ is on in its event;
+`x86-screens`, ñ, ´ and u, and AltGr Q sent as ñ, ú and @; and
+`arm-sandbox-linuxsetup`, which now types everything on the Latin American
+layout, "ñandú" into `foot` among it, and reads it from the file it made.
+
+**Found while testing**: `keyboard latam` was refused in a Terminal and over
+Telnet, which have no console of their own. It asks the desktop first.
+
+**Not covered**: a layout changed while a viewer is connected or Linux is
+running, which each take at their next start; Linux on x86-64, whose image has
+to be made again for the M700; a viewer on Windows, which may send AltGr as
+Control and Alt.

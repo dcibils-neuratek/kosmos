@@ -639,7 +639,8 @@ Each leaves a permanent test, and each suite names its subjects in
   through the kit; Remote Screen sends keysyms from the event's text; the
   Linux sandbox is told the layout. *Test*: `x86-servers` types "ñandú" by
   keysym over VNC into a text field; `arm-sandbox-linuxwin` types it into
-  `foot`.
+  `foot`. **Built 27 December** (0.12.488, `testing.md` 18.1389); Linux's half
+  is in `arm-sandbox-linuxsetup`, which is the suite that runs `foot`.
 
 `docs/state.md`, `docs/decisions.md`, `design.md`, `hal.md`,
 `CLAUDE.md`'s HAL section and `hal/hal.h`'s comment on `hal_key_event` are

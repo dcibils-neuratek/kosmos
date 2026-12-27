@@ -36,7 +36,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 
 | | Left | Size |
 |---|---|---|
-| R1-5 | K4 to K6 built, and the layout on Welcome's first page (0.12.474). Left: K7 | S |
+| R1-5 | Built: K1 to K7, the last of them other computers and Linux in 0.12.488 | - |
 | R1-6 | Built: T2-T6 in 0.12.383-0.12.386, the zone from the network included | - |
 | R1-13 | The everyday applications finished to their mockups, Chat first (`mockup-audit.md`) | L |
 | R1-1 | Built: the keyboard, zone and password on Welcome's first page (0.12.474). Left: the known-limits page, the three downloads from a clean tree, the version | M |

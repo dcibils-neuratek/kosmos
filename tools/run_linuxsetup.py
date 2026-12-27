@@ -79,6 +79,13 @@ win:run()
 DISK_MB, HOME_MB, SLOW = (2048, 3072, 4) if BROWSER else (512, 1024, 1)
 
 
+# The keys a Latin American keyboard has these on, by their US names. An
+# accent is a key of its own, pressed before its letter.
+LATAM = {" ": ["spc"], ">": ["shift-less"], "<": ["less"], "|": ["grave_accent"], "/": ["shift-7"],
+         ".": ["dot"], ";": ["shift-comma"], "\n": ["ret"], "-": ["slash"], "\u00f1": ["semicolon"],
+         "\u00fa": ["bracket_left", "u"]}
+
+
 def clipboard(guest, until, check, since, picture):
     """Copy and paste between foot and the pad, by the pointer and the keys."""
     px, py = picture
@@ -104,11 +111,9 @@ def clipboard(guest, until, check, since, picture):
         time.sleep(0.8)
 
     def keys(text):
-        named = {" ": "spc", ">": "shift-dot", "<": "shift-comma", "|": "shift-backslash", "/": "slash", ".": "dot", ";": "semicolon",
-                 "\n": "ret", "-": "minus"}
-
         for c in text:
-            guest.sendkey(named.get(c) or (("shift-" + c.lower()) if c.isupper() else c))
+            for k in LATAM.get(c) or [("shift-" + c.lower()) if c.isupper() else c]:
+                guest.sendkey(k)
 
         time.sleep(1)
 
@@ -225,6 +230,9 @@ def main():
 
     try:
         guest.wait_for("kosmos> ", "reached a prompt")
+
+        guest.type("keyboard latam")
+        guest.wait_for("keyboard: Spanish (Latin American)", "the layout chosen")
 
         # The network first: the setup reaches this Mac through it.
         at = len(guest.seen)
@@ -352,12 +360,10 @@ def main():
             guest.mouse_button(False)
             time.sleep(1)
 
-            keys = ([c for c in "echo"] + ["spc"] + [c for c in "typed"] + ["spc", "shift-dot"]
-                    + ["slash"] + [c for c in "root"] + ["slash"] + ["shift-d"] + [c for c in "ownloads"]
-                    + ["slash"] + [c for c in "typed"] + ["dot"] + [c for c in "txt"] + ["ret"])
-
-            for k in keys:
-                guest.sendkey(k)
+            # On the Latin American layout Kosmos was given (`docs/keys.md` K7).
+            for c in "echo \u00f1and\u00fa >/root/Downloads/typed.txt\n":
+                for k in LATAM.get(c) or [("shift-" + c.lower()) if c.isupper() else c]:
+                    guest.sendkey(k)
 
             time.sleep(5)
 
@@ -409,7 +415,7 @@ def main():
         subprocess.run([os.path.join("build", "host", "lua"), os.path.join(HERE, "kfs.lua"),
                         "get", disk, "/Home/Downloads/typed.txt", typed], capture_output=True)
         line = open(typed).read().strip() if os.path.exists(typed) else None
-        check(line == "typed",
+        check(line == "\u00f1and\u00fa",
               "a line typed into foot did not run - cage given keys, foot a command: %r, "
               "the session %s" % (line, "ended" if "kosmos-session: ended" in transcript else "running"))
 
