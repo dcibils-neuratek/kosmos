@@ -73,7 +73,7 @@ for those that don't keep or train on what they are sent (`data_collection: "den
 | Piece | Supplied by | New? |
 |---|---|---|
 | A model on this computer | the LLM server, by `llm.lua` | exists |
-| **One door to every model** | `/Kosmos/Libraries/models/`, one file a service | **new**. Write, Mail and the IDE want it too |
+| **One door to every model** | `askmodel.lua`, with one file a service in `/Kosmos/Libraries/askmodel/` | **new**. Write, Mail and the IDE want it too |
 | HTTPS | `http.lua` over the Network and TLS Kits | exists |
 | **A reply read as it arrives** | `http.lua`, an `on_part` for a body | **new**; it returns a reply only when whole |
 | Events in a stream (SSE) | `sse.lua` | **new**, small; the service files share it |
@@ -97,7 +97,9 @@ few words: `text`, `thinking`, `tool`, `cost`, `done`, `failed`. Three protocols
 | OpenRouter, other addresses | `/chat/completions` | `data:` lines to `[DONE]`; lines that begin with a colon are ignored |
 
 Read from each service's own documents on 27 December. Two things were not settled there and
-are checked first in L2: where OpenAI's stream reports tokens, and OpenAI's list of models. OpenRouter reports
+were left to L2. OpenAI's list has names alone, with nothing to tell a model that writes from
+one that draws. Where its stream reports tokens could not be read there: the code takes
+`usage` from the last event's response and shows nothing where it is missing. OpenRouter reports
 the cost itself; for the others it is the tokens by the price list, and the window says
 "about".
 
@@ -123,8 +125,9 @@ so an answer cut off by the network is shown as far as it came, with Ask Again.
 
 1. **L1**: a reply read as it arrives, `sse.lua`, and the door with this computer's
    models behind it. Held by a server in the gate that sends a stream in awkward pieces.
+   **Built, 0.12.481** (`testing.md` 18.1382).
 2. **L2**: Anthropic, OpenAI, OpenRouter and another address. Each is held to a stream recorded
-   in the shape its documents give; the gate never calls a service.
+   in the shape its documents give; the gate never calls a service. **Built, 0.12.481.**
 3. **L3**: keys in the keyring, Services, and the monthly limit.
 4. **L4**: the window: conversations, search, pins, the model list, answers laid out.
 5. **L5**: attachments, editing a question, asking again, two models at once, projects.

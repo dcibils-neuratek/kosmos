@@ -1,0 +1,47 @@
+-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- askmodel/openrouter: many companies' models through one service, for
+-- `askmodel.lua`. It speaks `askmodel/other.lua`'s protocol and says what an
+-- answer cost.
+--
+-- Each question asks for companies that neither keep nor train on what they
+-- are sent, unless `q.anyone` is set.
+
+local askmodel = use("/Kosmos/Libraries/askmodel.lua")
+local other = use("/Kosmos/Libraries/askmodel/other.lua")
+
+local openrouter = { name = "OpenRouter", stays = false }
+
+local HOME = "https://openrouter.ai/api/v1"
+
+-- Prices come as dollars a token, in text; here dollars a million.
+local function price(text)
+  local n = tonumber(text)
+
+  return n and n >= 0 and n * 1e6 or nil
+end
+
+function openrouter.list(q)
+  local data, why = askmodel.get((q.address or HOME) .. "/models")
+
+  if not data then return nil, why end
+
+  local out = {}
+
+  for _, m in ipairs(data) do
+    local p = type(m.pricing) == "table" and m.pricing or {}
+
+    out[#out + 1] = { id = m.id, name = m.name or m.id, holds = tonumber(m.context_length),
+                      reading = price(p.prompt), writing = price(p.completion) }
+  end
+
+  return out
+end
+
+function openrouter.ask(q, say, stopped)
+  local extra = { usage = { include = true } }
+
+  if not q.anyone then extra.provider = { data_collection = "deny", zdr = true } end
+  return other.ask(setmetatable({ address = q.address or HOME, extra = extra }, { __index = q }), say, stopped)
+end
+
+return openrouter

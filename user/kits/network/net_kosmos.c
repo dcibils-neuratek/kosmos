@@ -899,6 +899,16 @@ static int l_close(lua_State *L)
     return 1;
 }
 
+/* `conn:abort()`: done both ways, now. The far end is told to stop. */
+static int l_abort(lua_State *L)
+{
+    struct ring_handle *h = checkring(L, 1);
+
+    h->closed = 1;
+    tell(h, NET_OP_ABORT);
+    return 0;
+}
+
 /*
  * The connection gone from Lua: closed, if its program never said so, and
  * its ring let go - unmapped first and the capability dropped after, since
@@ -1742,6 +1752,7 @@ void kosmos_net_kit(lua_State *L)
         { "wait",   l_wait },
         { "closed", l_closed },
         { "close",  l_close },
+        { "abort",  l_abort },
         { "wrong_password", l_wrong_password },
         { "send",   l_send },
         { "receive", l_receive },

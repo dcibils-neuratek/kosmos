@@ -301,6 +301,13 @@
  */
 #define NET_OP_WRONG_PASSWORD 25u
 
+/*
+ * This end is done with the connection both ways: a reset is sent, what was
+ * not sent or read is dropped, and the connection is given back. For a reply
+ * nobody wants the rest of; `CLOSE` goes on taking it in.
+ */
+#define NET_OP_ABORT      26u
+
 #define NET_IFACE_NONE    0u
 #define NET_IFACE_WIRED   1u
 #define NET_IFACE_RADIO   2u

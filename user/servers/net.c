@@ -5994,6 +5994,34 @@ static void serve(const struct message *msg, uint64_t sender)
         return;
     }
 
+    case NET_OP_ABORT: {
+        struct conn *c = conn_at(req.handle);
+
+        if (c == NULL) {
+            fail(sender, NET_ERR_NO_HANDLE);
+            return;
+        }
+
+        if (c->state == ST_LISTEN || c->state == ST_UDP || c->state == ST_TUN) {
+            fail(sender, NET_ERR_REFUSED);
+            return;
+        }
+
+        if (c->state != ST_DEAD) {
+            if (c->state != ST_SYN_SENT) {
+                (void)tcp_send(c, TCP_ACK_FLAG | TCP_RST, c->snd_nxt, NULL, 0);
+            }
+
+            conn_die(c, NET_ERR_CLOSED);
+        }
+
+        c->want_close = true;
+        reply.status = NET_OK;
+        reply.handle = req.handle;
+        answer(sender, &reply);
+        return;
+    }
+
     case NET_OP_UDP_BIND: {
         struct conn *c;
         uint32_t port = req.port;

@@ -1,3 +1,9 @@
+0.12.481  27 December 2026
+Xavier: ready to ask models from anywhere
+    Nothing looks different yet. Kosmos can now ask Anthropic, OpenAI,
+    OpenRouter or a computer of your own, and show the answer as it is
+    written. The new Xavier window comes next.
+
 0.12.480  27 December 2026
 Tracker: a preview panel beside the files
     Press Ctrl Shift P, or the button before the three dots, and the file you

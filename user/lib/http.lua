@@ -148,8 +148,8 @@ local counter = netstream.counter
 --
 local QUIET_SECONDS = 15
 
-local function quiet_for(since_ticks)
-  return sys.ticks() - since_ticks >= QUIET_SECONDS * counter()
+local function quiet_for(since_ticks, seconds)
+  return sys.ticks() - since_ticks >= (seconds or QUIET_SECONDS) * counter()
 end
 
 local plain = netstream.plain
@@ -288,6 +288,14 @@ local function dechunk()
 
   function d.body() return table.concat(out) end
 
+  -- What has come since the last call, and let go of.
+  function d.part()
+    local text = table.concat(out)
+
+    out = {}
+    return text
+  end
+
   return d
 end
 
@@ -331,6 +339,13 @@ end
 --                    A name that is not a token, or a value with a line break
 --                    in it, is left out, so nothing handed here can add a
 --                    line of its own (`http.headers`)
+--   opts.on_part     called with each part of a 200's body as it comes, for a
+--                    reply that is written while it is read (`askmodel.lua`);
+--                    the reply returned is then the head alone. Any other
+--                    status comes back whole, as ever
+--   opts.quiet       seconds with nothing new before giving up, 15 unless said
+--   opts.stopped     asked ten times a second: true ends the request there,
+--                    and `how.stopped` says so
 --   opts.pause       called with the connection where this would wait for it;
 --                    `http.get_many` passes one that yields to its scheduler,
 --                    and takes one itself, called where it would wait for
@@ -372,9 +387,9 @@ local function exchange(parts, opts, conn, stream, key, was_kept, how)
                       opts.type or "application/x-www-form-urlencoded", #sending)
                 or ""
   local request = ("%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\n"
-                   .. "Accept: text/html, */*\r\nAccept-Encoding: gzip\r\n%s%s\r\n")
+                   .. "Accept: text/html, */*\r\nAccept-Encoding: %s\r\n%s%s\r\n")
                   :format(opts.method or "GET", parts.path, opts.name or parts.hostport,
-                          http.agent(), extra, http.headers(opts.headers))
+                          http.agent(), opts.on_part and "identity" or "gzip", extra, http.headers(opts.headers))
                   .. (opts.method == "POST" and sending or "")
   local sent, moved = 0, sys.ticks()
 
@@ -435,6 +450,7 @@ local function exchange(parts, opts, conn, stream, key, was_kept, how)
   local rule, want, again
   local chunks, body, got = nil, {}, 0
   local heard, reason, ended = sys.ticks(), nil, false
+  local on_part = nil                    -- opts.on_part, once the head allows it
 
   local function take(text)
     if head == nil then
@@ -456,16 +472,23 @@ local function exchange(parts, opts, conn, stream, key, was_kept, how)
         text, pre = pre:sub(e + 4), nil
 
         if rule == "chunked" then chunks = dechunk() end
+
+        if head:match("^HTTP/%d%.%d%s+200") and not head:lower():find("\r\ncontent%-encoding:") then
+          on_part = opts.on_part
+        end
       end
     end
 
     if chunks then
       chunks.feed(text)
       got = chunks.got
+      if on_part then text = chunks.part() end
     elseif text ~= "" then
-      body[#body + 1] = text
       got = got + #text
+      if not on_part then body[#body + 1] = text end
     end
+
+    if on_part and text ~= "" then on_part(text) end
   end
 
   local function whole()
@@ -476,7 +499,15 @@ local function exchange(parts, opts, conn, stream, key, was_kept, how)
     return got >= want
   end
 
-  while not quiet_for(heard) do
+  while not quiet_for(heard, opts.quiet) do
+    if opts.stopped and opts.stopped() then
+      -- Reset, so the far end stops writing.
+      stream:close()
+      conn:abort()
+      how.stopped = true
+      return head or "", nil, how
+    end
+
     local text = stream:read()
 
     if text then
@@ -528,7 +559,7 @@ local function exchange(parts, opts, conn, stream, key, was_kept, how)
   end
 
   local text = chunks and chunks.body() or table.concat(body)
-  local over = chunks and chunks.extra or (want and #text > want)
+  local over = chunks and chunks.extra or (want and got > want)
 
   if want and #text > want then text = text:sub(1, want) end
 

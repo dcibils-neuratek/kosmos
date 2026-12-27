@@ -54235,3 +54235,28 @@ The suites it reaches: all passed, none run again.
 
 `make prepush` for the push of 0.12.480: 283 of 284 suites. `x86-mail-10` lost a
 Shift-Down under the load, as in earlier runs, and passed by itself (20 checks).
+
+## 18.1382 Any model asked, and its answer as it is written (27 December 2026)
+
+Xavier's L1 and L2 (`xavierclient.md`). `http.lua` hands over a reply's body as it comes
+(`on_part`), `sse.lua` reads the events in it, and `askmodel.lua` is the one door to a
+model: on this computer by the LLM server, or Anthropic, OpenAI, OpenRouter and any other
+address, one file each. An answer runs in a worker and tells its window.
+
+`x86-askmodel` (`run_askmodel.py`, 59 checks) stands in for the services with a server
+here. It cuts the events anywhere, stops half way, goes quiet, refuses, and never ends.
+For each service it checks what was sent - the key's header, the turns, the wish that
+nothing be kept - and what came back: words, thinking, tokens, cost, the end, a refused
+key, and a failure half way. `sse.lua` is also read on the Mac, cut at every byte.
+
+**It found a fault in the network's close.** Closing a connection means this end has
+finished sending, so the stack went on taking in a stream nobody was reading, and the
+far end went on writing it. A service would have gone on answering, and charging, after
+Stop. `conn:abort()` (`NET_OP_ABORT`) sends a reset and gives the connection back.
+
+**Not covered**: a real service, which needs a key only its owner may type; TLS under a
+stream, which `http.lua` shares with every other request; `askmodel.ask_in`, a window's
+own way in, until L4 uses it.
+
+The suites it reaches: 278 of 279 in 1503 s. `x86-ssh` did not copy a file down under the
+load, as in earlier runs, and passed by itself (16 checks).

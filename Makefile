@@ -241,7 +241,7 @@ BIN_LUA := $(wildcard user/bin/apps/*.lua) $(wildcard user/bin/apps/*/*.lua) \
 
 LUA_FILES := user/init/init.lua $(BIN_LUA) $(wildcard user/installed/*/*.lua) \
              $(wildcard user/lib/*.lua) $(wildcard user/lib/translators/*.lua) $(wildcard user/lib/viewers/*.lua) \
-             $(wildcard user/lib/wm/*.lua) $(wildcard user/lib/groove/*.lua) \
+             $(wildcard user/lib/askmodel/*.lua) $(wildcard user/lib/wm/*.lua) $(wildcard user/lib/groove/*.lua) \
              $(wildcard user/lib/sysmon/*.lua) $(wildcard user/lib/shell/*.lua) \
              $(wildcard user/tests/*.lua)
 
@@ -4228,6 +4228,10 @@ TRANSLATORS_ROOTED := --rooted user/lib/translators translators/
 VIEWERS := $(wildcard user/lib/viewers/*.lua)
 VIEWERS_ROOTED := --rooted user/lib/viewers viewers/
 
+# The services `askmodel.lua` asks, one Lua file each.
+MODEL_SERVICES := $(wildcard user/lib/askmodel/*.lua)
+MODEL_SERVICES_ROOTED := --rooted user/lib/askmodel askmodel/
+
 #
 # **The window manager's parts** (`roadmap.md` 6zn): `wm.lua` in files by
 # job, under `wm/`, used by whole path as any library is.
@@ -4263,13 +4267,14 @@ SHELL_ROOTED := --rooted user/lib/shell shell/
 LUACHECK := $(shell find runtime/upstream/luacheck/src/luacheck -name '*.lua' 2>/dev/null)
 LUACHECK_ROOTED := --rooted runtime/upstream/luacheck/src/luacheck luacheck/
 
-$(GEN)/libraries.c: $(wildcard user/lib/*.lua) $(SOLAR_DATA) $(TRANSLATORS) $(VIEWERS) \
+$(GEN)/libraries.c: $(wildcard user/lib/*.lua) $(SOLAR_DATA) $(TRANSLATORS) $(VIEWERS) $(MODEL_SERVICES) \
                     $(WM_PARTS) $(GROOVE_PARTS) $(SYSMON_PARTS) $(SHELL_PARTS) $(LUACHECK) tools/progs2c.py $(HOSTDIR)/lua.ok
 	@mkdir -p $(dir $@)
 	python3 tools/progs2c.py libraries_lua $@ $(wildcard user/lib/*.lua) \
 	    $(SOLAR_ROOTED) $(SOLAR_DATA) \
 	    $(TRANSLATORS_ROOTED) $(TRANSLATORS) \
 	    $(VIEWERS_ROOTED) $(VIEWERS) \
+	    $(MODEL_SERVICES_ROOTED) $(MODEL_SERVICES) \
 	    $(WM_ROOTED) $(WM_PARTS) \
 	    $(GROOVE_ROOTED) $(GROOVE_PARTS) \
 	    $(SYSMON_ROOTED) $(SYSMON_PARTS) \
@@ -7452,6 +7457,8 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	@# JSON, and Cafesa3D's scenes read out of glTF: the samples written
 	@# here and read back, their two descriptions held to each other.
 	$(HOSTDIR)/lua tools/test_json.lua
+	@# A stream of events, cut at every byte.
+	$(HOSTDIR)/lua tools/test_sse.lua user/lib/sse.lua
 	python3 tools/cafesa3d_samples.py $(HOSTDIR)/scenes
 	$(HOSTDIR)/lua tools/test_scenefile.lua $(HOSTDIR)/scenes
 	@# And Cafesa3D's tutorial held to Cafesa3D: every page and picture

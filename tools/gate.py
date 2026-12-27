@@ -874,6 +874,9 @@ SUITES = [
     Suite("x86-previewwords", ["python3", "tools/run_previewwords.py", X86], x86=True),
     # The preview panel beside Tracker's list (`docs/trackerpreview.html`).
     Suite("x86-previewpane", ["python3", "tools/run_previewpane.py", X86], x86=True),
+    # An answer read as it arrives, from this computer and from services
+    # stood in for here (`docs/xavierclient.md`, L1 and L2).
+    Suite("x86-askmodel", ["python3", "tools/run_askmodel.py", X86], x86=True),
     Suite("x86-smbd", ["python3", "tools/run_smbd.py", X86], x86=True),
 
     # **The Deskbar as a dock, in Starlight** (Night until 1 December 2026) (`roadmap.md`, a dock at the
