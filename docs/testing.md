@@ -54260,3 +54260,27 @@ own way in, until L4 uses it.
 
 The suites it reaches: 278 of 279 in 1503 s. `x86-ssh` did not copy a file down under the
 load, as in earlier runs, and passed by itself (16 checks).
+
+## 18.1383 Keys for model services, and a monthly limit (27 December 2026)
+
+Xavier's L3 (`xavierclient.md`). The keyring has a door for model services' keys,
+`keyring-models`, handed to Xavier. `modelservices.lua` says which services can be asked,
+fills in a question's key, counts what answers cost and keeps the month's limit;
+`modelsheet.lua` is the Services sheet, drawn as the page has it. Xavier's three dots are
+the kit's own now, so a script reaches its menu by name.
+
+`x86-modelservices` (`run_modelservices.py`, 28 checks) drives the window by its controls'
+names against a server here. A wrong key is refused and not kept; the right one is kept,
+shown by its last four letters, listed in Passwords, there after the sheet is opened again,
+and removed. Another address is added with a key of its own. The limit is changed, reached
+and put aside. A program outside the image is handed no keys, and no key is in the log, in
+the settings, or on the disk in the clear. `run_assistant.py` passes, 37 checks.
+
+The machine's start is the only thing that can point a service's name at another address,
+so a program in `/Home` cannot have a key sent elsewhere.
+
+**Different from the drawing**: OpenRouter has a Change button beside its switch, and says
+"Key works", since it is a pasted key.
+
+**Not covered**: a real service and key; signing in to OpenRouter in JetSki, not built; a
+question asked with a key from the window, which is L4.

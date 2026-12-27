@@ -37,6 +37,11 @@ function openrouter.list(q)
   return out
 end
 
+-- The list of models is public, so a key is tried on its own account.
+function openrouter.check(q)
+  return askmodel.get((q.address or HOME) .. "/key", { Authorization = "Bearer " .. tostring(q.key) })
+end
+
 function openrouter.ask(q, say, stopped)
   local extra = { usage = { include = true } }
 

@@ -6,7 +6,7 @@
 -- kosmos: name Xavier
 -- kosmos: section Work
 -- kosmos: about Xavier answers your questions, in a window and aloud
--- kosmos: needs network
+-- kosmos: needs network keyring-models
 --
 -- **Xavier, in a window** (`docs/xavier.md` X4; drawn in `docs/xavier.html`,
 -- *As it opens*). Ask a question and the answer is written as the model
@@ -125,7 +125,8 @@ local list = ui.view{ x = 0, y = L.head + 56, w = SIDE - 1, h = H - L.head - 56,
 list.focusable = true
 
 local chip = ui.view{ w = 220, h = 24 }
-local more = ui.iconbutton{ icon = "more" }
+local menu_items                        -- the three dots' rows (below)
+local more = ui.dots(function() return menu_items() end)
 local header = ui.header{ x = SIDE, y = 0, w = W - SIDE, title = "New conversation",
                           title_bar = true, right = { chip, more } }
 
@@ -1082,13 +1083,27 @@ function chip:mouse(action, x)
   return true
 end
 
-more.on_click = function()
-  local m = win:open_menu(win.origin_x + header.x + more.x, win.origin_y + L.head,
-                          { { text = "Settings\u{2026}", on_choose = open_settings } })
+local serving = nil                     -- the Services sheet, while it is open
 
-  if m then
-    print(("xavier: menu at %d,%d, rows of %d"):format(m.x - win.origin_x, m.y - win.origin_y, m.row))
+local function open_services()
+  if sheet or (serving and serving.sheet) then return end
+
+  serving = use("/Kosmos/Libraries/modelsheet.lua").open(win, { get_model = function() show_page(true) end })
+end
+
+-- Escape puts the Services sheet away, as its button does.
+function win:on_key(c)
+  if c == 27 and serving and serving.sheet then
+    serving:cancel()
+    return true
   end
+
+  return false
+end
+
+function menu_items()
+  return { { text = "Services\u{2026}", on_choose = open_services },
+           { text = "Settings\u{2026}", on_choose = open_settings } }
 end
 
 --------------------------------------------------------------------------

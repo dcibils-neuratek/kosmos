@@ -1,3 +1,10 @@
+0.12.482  27 December 2026
+Xavier: keys for Anthropic, OpenAI and OpenRouter
+    In Xavier, choose Services from the three dots and paste a key. It is
+    tried, then kept in Passwords, where only Xavier and Passwords can read
+    it. A monthly limit stops the spending at $10 until you change it.
+    Asking these models comes with the new Xavier window.
+
 0.12.481  27 December 2026
 Xavier: ready to ask models from anywhere
     Nothing looks different yet. Kosmos can now ask Anthropic, OpenAI,

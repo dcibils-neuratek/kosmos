@@ -62,10 +62,12 @@ end
 
 local KINDS = { smb = "Shared folders", wifi = "Wi-Fi", web = "Websites", mail = "Mail",
                 sharing = "File sharing", vpn = "VPN", bluetooth = "Bluetooth",
-                ssh = "Remote Terminal", sshid = "This computer's key", irc = "Chat" }
+                ssh = "Remote Terminal", sshid = "This computer's key", irc = "Chat",
+                model = "Model services" }
 local KIND_ICON = { smb = "folder", wifi = "wifi", web = "globe", mail = "comment",
                     sharing = "network", vpn = "lock", bluetooth = "keyboard",
-                    ssh = "terminal", sshid = "key", irc = "comment" }
+                    ssh = "terminal", sshid = "key", irc = "comment",
+                    model = "xavier" }
 -- This computer's own SSH key is listed, so a person sees it is there and
 -- can forget it, and never shown: the keyring refuses to reveal it and
 -- signs with it instead (`docs/sshclient.md` T3, `sshkeyproto.h`).
@@ -187,7 +189,7 @@ local function sides()
   -- A kind with nothing in it is not listed; Shared folders always is,
   -- being the one kind there is.
   for _, k in ipairs({ "smb", "wifi", "web", "mail", "sharing", "vpn", "bluetooth",
-                         "ssh", "sshid", "irc" }) do
+                         "ssh", "sshid", "irc", "model" }) do
     if k == "smb" or (counts[k] or 0) > 0 then
       items[#items + 1] = { id = k, name = ("%s  %d"):format(KINDS[k], counts[k] or 0),
                             icon = KIND_ICON[k] }

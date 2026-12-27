@@ -660,6 +660,14 @@ its user.
 
 ---
 
+### The door for model services' keys
+
+`kosmos: needs keyring-models` (0.12.482) hands a program the door of `KEY_KIND_MODEL`: it reads,
+keeps and forgets the keys of Anthropic, OpenAI, OpenRouter and another address, and nothing else
+in the keyring. Xavier has it. A key is kept under `model://<service>`, account "API key", in the
+long shape, since some are longer than 128 bytes. It is given only to a program in the image,
+as every keyring door is (`xavierclient.md`).
+
 ## Diego's decisions, 6 October 2026
 
 Answered the day it was drawn - "passwords mockup is perfect", then point

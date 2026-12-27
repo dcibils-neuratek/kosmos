@@ -798,6 +798,10 @@ suite("x86-previewpane", "app", ["app:tracker", "lib:previewpane.lua", "lib:prev
 suite("x86-askmodel", "app", ["lib:askmodel.lua", "lib:askmodel", "lib:sse.lua", "lib:http.lua", "lib:json.lua",
                               "lib:llm.lua", "lib:netstream.lua", "kit:thread", "files:user/servers/llm*"],
       "run_askmodel.py: an answer as it arrives - cut, quiet, refused, stopped; the LLM server and four services")
+suite("x86-modelservices", "app", ["app:assistant", "lib:modelservices.lua", "lib:modelsheet.lua", "lib:askmodel.lua",
+                                   "lib:askmodel", "lib:http.lua", "lib:prefs.lua", "files:user/servers/keyring*",
+                                   "files:user/servers/keyfile*"],
+      "run_modelservices.py: Xavier's services - keys refused, kept, removed; another address; prices and the limit")
 suite("x86-wallpapers", "app", ["app:preferences", "lib:prefs.lua", "lib:wm", "lib:panel.lua",
                                 "app:tracker", "lib:places.lua", "files:assets/wallpapers/*"],
       "run_wallpapers.py: Preferences' wallpaper carousel, wm's thumbnails, Choose a picture")

@@ -1990,6 +1990,34 @@ actions, with the files it names):
 
 **Every application in the DISPLAY band starves the servers below it - FOUND 7 December 2026** (the clipboard lane): with Solar System running flat out on one processor, the network stack and `mdnsd`, in NORMAL, never ran, and `/Discovery` never answered. `init.lua`'s "The screen to everything" grant already calls itself wrong; which band an application's compute belongs in is Diego's decision (`docs/scheduler.md`). **Decided 27 December 2026: applications run below the window manager** (Diego, asked: "yes"); how is `scheduler.md`, *Applications below the window manager*. After Release 1, first of the scheduler's work.
 
+**Kosmos Cloud - ASKED 27 December 2026, after Release 1** (Diego: "very similar to what Apple does with iCloud", "you have a cloud-based hard drive", "Your settings are migrated over accounts, over different computers with the same account", "You can store passwords, you can store encrypted information in the cloud", "while logging into a Cosmos application, you can log in with your Cosmos cloud account"). To be designed first: feature set, mockup, architecture and diagram, for Diego to agree. What he asked for:
+
+- **A drive in the cloud**, a place in Tracker and in every Open and Save panel, the same on every computer signed in.
+- **Settings that follow the account**: `prefs.lua` already keeps every application's in one folder, so no application changes for it.
+- **Passwords** on every computer, from the keyring.
+- **Encrypted things** kept there.
+- **Sign in with Kosmos Cloud** in an application, instead of an account for each.
+
+*Proposed, for him to agree*: files, names and passwords are encrypted on the computer before they leave, so the server holds nothing it can read; the server is a program anyone can run, so a person may use their own; and the drive keeps copies on the computer, so it works without a network. The keyring's rule that nothing in it leaves the machine would have to be changed deliberately. **It stands on** the Crypto Kit, `http.lua`, the file watches, and `multiuser.md`, whose people a cloud account belongs to. **To decide**: who runs and pays for the server; what happens when a password is forgotten, since nobody else can open what is encrypted (a recovery key, printed, is the usual answer); and which file wins when two computers changed it.
+
+**One account for the computer and the phone** (Diego, the same day: "having Cosmos OS for PCs and having Cosmos Mobile for mobile devices, makes sense to have one Cosmos Cloud account where you can share files, data, images, pictures, anything between your devices. So create a Cosmos ecosystem"). So the design covers both from the start: photos taken on the phone in Photos on the computer, one clipboard, a file sent from one to the other, the phone's inbox and contacts on both, and a page or a document carried on where it was left. *Proposed*: two devices in the same room pass things directly, found by mDNS as `/Discovery` finds them, and the cloud carries the rest. Kosmos on a phone is itself after Release 1 (`mobile.md`), so what the computers share comes first and in a form the phone can speak.
+
+*Order*: the account and the server; settings; passwords; the drive; signing in to applications; then what the phone adds.
+
+**Cafesa3D as a full 3D modelling and animation package - ASKED and agreed 27 December 2026, after Release 1** (Diego: "Yes I want a full 3d modeling and animation package done after r1", having asked how hard it is to port Blender). Blender's own port was looked at and left: it needs Python built in, which Kosmos has none of, some 143 libraries, and Vulkan, which only the M700 has. So Cafesa3D grows, and what it needs are kits other applications can use. It is designed first, as every application is: feature set, mockup, architecture and diagram, for Diego to agree. The order proposed, each step of use by itself:
+
+1. **Pictures on surfaces**: image textures and where they go (UVs), read from glTF, GLB and OBJ. Preview shows them too.
+2. **Modelling**: a **Mesh Kit**, new, that keeps vertices, edges and faces; the 3D Kit has triangles alone. Select, extrude, inset, bevel, loop cut, knife, merge, and undo of each. The largest step, and what makes it a modeller.
+3. **Modifiers**: mirror, array, subdivision, solidify, boolean, kept as a list that can be changed later.
+4. **The view on Vulkan** (R7 below, already agreed), so a scene of many polygons turns smoothly.
+5. **Animation**: keyframes on anything that can be changed, a timeline and curves, and a film written by the Media Kit. The timeline is a kit's.
+6. **Characters**: bones, weights, poses, and shape keys.
+7. **Curves, text as shapes, and UV unwrapping.**
+8. **Rendering**: a denoiser (Photo Viewer wants it as well), more materials, and a graph of nodes for them; the render farm is designed (`renderfarm.md`).
+9. **Sculpting, particles, cloth and fluids**: last, each a design of its own.
+
+**Beside it, Blender in the Linux sandbox**: Alpine packages it (5.1.2). Tried on the M700, without a window and then with one, once Release 1 is out; it draws in software there. Files cross as glTF.
+
 **Cores that differ: performance, efficiency, and two threads on one core - ASKED and agreed 27 December 2026** (Diego: "what are the intel efficient and performance core for and how would kosmos treat them differently in the scheduler?", then "yes" to two parts). After Release 1: **H1**, each core's kind, its capacity, the processors that share it and its cache, read at boot and shown in System Monitor; **H2**, a new thread on a whole idle core before the second half of a busy one, and game mode keeping a whole core - for the M700 and the T14 as they are. When there is a machine with both kinds of core: **H3** to **H6**, which core each work prefers. `scheduler.md`, *Cores that differ*.
 
 **The website made simple, with a film - ASKED 7 December 2026** (Diego: "We will rework the website today with a much simpler web and instead of several screenshots we will do a video récord of kosmos of how it works"): one page, the film first, the facts, How to run it and a short Who makes it; Applications, Hardware, Philosophy, the author's page and the screenshots go, their words left to the book. The film is about two minutes recorded on the M700 by `record-screen` (`screenrecord.md` R6), driven from the Mac so it can be taken again each release. Mockup and questions: `docs/website.md`, `docs/website.html`. **Agreed the same day**: one page and the book's, a music track under the film, the MP4 in the site, the shot list as drawn. The music is Kevin MacLeod's "Digital Lemonade" (CC BY 4.0, credited) for now; **then a track of Kosmos's own, made in Groove**, replaces it (Diego: "For now use the digital Lemonade track but we will create our own in Groove"). **Two Groove demos made for it, 0.12.299** (Diego: "Let's make a nice chillout track in groove and a more techno track in Groove and save them as demo tracks"): Chillout and Warehouse in `user/lib/groove/demos.lua`, in the Demos menu and as `groove --chillout` / `--warehouse`, rendered on the Mac by `tools/groove_render.lua`; Diego listens and picks the film's track. **Two more, 0.12.300** (Diego: "i would like to make 2 more / a progressive techno track / and rock track"): Progressive (124 bpm, its arpeggio's filter on automation lanes) and Rock (120 bpm, guitars built from a driven saw and square), in the menu and as `--progressive` / `--rock`. The film is made by `tour record` on the machine (`user/bin/programs/tour.lua`), so it can be taken again and tweaked.
@@ -13802,6 +13830,25 @@ spend a day here; a laptop cannot.
   one does not.
 - **Login, lock screen and encryption at rest**: `/Home` sealed with the
   Crypto Kit, so a lost laptop gives nothing away.
+  Login and the lock screen are built (`login.md`). **The disk, ASKED 27
+  December 2026** (Diego: "how hard is to add encryption to our file
+  system? Because that's one of the things that is very needed for real
+  world sensitive information"). *Proposed, for him to agree*: with the
+  installer, after Release 1, since that is what makes a disk Kosmos's own.
+  **The cipher is the small part**: every block goes through the two
+  functions `kfs.h` is handed, `read` and `write`, so AES-XTS goes under them
+  and `kfs.c` does not change; the journal and names are covered with the
+  rest. AES in the processor's own instructions, measured by Disk Benchmark.
+  **The boot is the large part**: the disk is needed before the desktop
+  is, and the keyring's own file is on it, so the password is asked before
+  any disk is mounted; the disk's key is random, kept on the partition
+  sealed by the password and by a printed recovery key, so changing the
+  password rewrites nothing. **Also**: an encrypted disk made by the
+  installer first, and one in use changed over later, which must survive the
+  power going; `tools/kfs.lua` reading one on the Mac; sticks; and a machine
+  started from afar, which waits for its password. **What it does not do**:
+  protect a machine that is on and unlocked, or notice a boot partition
+  somebody changed, which is Secure Boot's work.
 - **Permissions a person grants**: the per-launcher consent step.
 - **Crash recovery**: a server or application that dies restarted, with
   a report, the desktop untouched.

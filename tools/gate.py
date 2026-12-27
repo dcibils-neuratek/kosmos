@@ -877,6 +877,8 @@ SUITES = [
     # An answer read as it arrives, from this computer and from services
     # stood in for here (`docs/xavierclient.md`, L1 and L2).
     Suite("x86-askmodel", ["python3", "tools/run_askmodel.py", X86], x86=True),
+    # Xavier's Services sheet: keys kept, refused and removed, and the limit.
+    Suite("x86-modelservices", ["python3", "tools/run_modelservices.py", X86], x86=True),
     Suite("x86-smbd", ["python3", "tools/run_smbd.py", X86], x86=True),
 
     # **The Deskbar as a dock, in Starlight** (Night until 1 December 2026) (`roadmap.md`, a dock at the

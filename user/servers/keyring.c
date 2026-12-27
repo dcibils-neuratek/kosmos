@@ -87,7 +87,7 @@ void keyring_server(long smb_door, long manage_door, long disk, long devices,
                     long console, long mail_door, long sharing_door, long vpn_door,
                     long lock_door, long login_door, long ssh_door,
                     long bluetooth_door, long sshclient_door, long irc_door,
-                    long wifi_door, long firewall_door);
+                    long wifi_door, long firewall_door, long models_door);
 
 static long firewall = -1;          /* `/Network/Firewall`, told of wrong passwords */
 
@@ -291,7 +291,9 @@ static size_t held_count, held_room;
  * SASL, `KEY_KIND_IRC`, `mail`'s twin for that kind; and `wifi`
  * (`docs/wifi.md` W9a), the Network window's and the Deskbar's: the
  * networks remembered, `KEY_KIND_WIFI`, service the network's name and
- * account its security - an open network's entry kept with no secret. The
+ * account its security - an open network's entry kept with no secret; and
+ * `models` (`docs/xavierclient.md` L3), Xavier's: API keys of model
+ * services, `KEY_KIND_MODEL`. The
  * first endpoint is `smb`'s, untagged.
  */
 enum { DOOR_KEYS, DOOR_LOCK, DOOR_LOGIN, DOOR_SSH, DOOR_SSHCLIENT };
@@ -317,6 +319,7 @@ static struct door doors[] = {
     { "sshclient", -1, 0, false, KEY_KIND_SSH, DOOR_SSHCLIENT },
     { "irc",     -1, 0, false, KEY_KIND_IRC, DOOR_KEYS },
     { "wifi",    -1, 0, false, KEY_KIND_WIFI, DOOR_KEYS },
+    { "models",  -1, 0, false, KEY_KIND_MODEL, DOOR_KEYS },
 };
 
 #define DOORS (sizeof doors / sizeof doors[0])
@@ -3045,7 +3048,7 @@ void keyring_server(long smb_door, long manage_door, long disk_door, long device
                     long console_ep, long mail_door, long sharing_door, long vpn_door,
                     long lock_door, long login_door, long ssh_door,
                     long bluetooth_door, long sshclient_door, long irc_door,
-                    long wifi_door, long firewall_door)
+                    long wifi_door, long firewall_door, long models_door)
 {
     struct sysinfo info;
 
@@ -3063,6 +3066,7 @@ void keyring_server(long smb_door, long manage_door, long disk_door, long device
     doors[8].ep = sshclient_door;
     doors[9].ep = irc_door;
     doors[10].ep = wifi_door;
+    doors[11].ep = models_door;
     disk.ep = disk_door;
     devices = devices_ep;
     console = console_ep;

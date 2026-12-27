@@ -237,12 +237,11 @@ def main():
         compare_lines = []
         mark = len(guest.seen)
         click(p[9], p[10])
-        menu = said("xavier: menu at ", mark, 10)
-        mm = menu and re.match(r"(-?\d+),(-?\d+), rows of (\d+)", menu)
+        menu = said("ui: Xavier's menu item Settings\u2026 at ", mark, 10)
+        mm = menu and re.match(r"(-?\d+),(-?\d+)", menu)
 
         if mm:
-            mx, my, rh = (int(v) for v in mm.groups())
-            click(mx + 30, my + 2 + rh // 2)
+            click(int(mm.group(1)) - wx, int(mm.group(2)) - wy)
             settings_seen = said("xavier: settings, ", mark, 10)
 
         sp = settings_seen and [int(v) for v in re.findall(r"(\d+),(\d+)", settings_seen)[0] +

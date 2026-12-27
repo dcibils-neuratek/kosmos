@@ -143,8 +143,8 @@ end
 local WORKER = [[
 local channel, q = ...
 
-use("/Kosmos/Libraries/askmodel.lua").ask(q, function(event) channel:send(event) end,
-                                        function() return channel:closed() end)
+use(q.by or "/Kosmos/Libraries/askmodel.lua").ask(q, function(event) channel:send(event) end,
+                                                 function() return channel:closed() end)
 ]]
 
 local answer = {}

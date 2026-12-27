@@ -565,6 +565,11 @@ be corrected when R5 lands.
 
 ## 5. Parked until after Release 1
 
+**Kosmos Cloud**: a drive, settings and passwords on every computer of one account (27 December,
+`roadmap.md`), to be designed.
+
+**First among the 3D work then**: Cafesa3D as a full modelling and animation package (27 December, `roadmap.md`).
+
 **All 3D and GPU work**, as Diego said:
 
 - `apps-review.md` **R6** (GPU Fractal on Vulkan compute), **R7**

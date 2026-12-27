@@ -78,7 +78,7 @@ for those that don't keep or train on what they are sent (`data_collection: "den
 | **A reply read as it arrives** | `http.lua`, an `on_part` for a body | **new**; it returns a reply only when whole |
 | Events in a stream (SSE) | `sse.lua` | **new**, small; the service files share it |
 | JSON | `json.lua` | exists |
-| **Keys** | the keyring, by a door for model services as Wi-Fi has its own | the door is **new** |
+| **Keys** | the keyring, by a door for model services as Wi-Fi has its own | the door is **new**; `modelservices.lua` keeps the services, prices and limit |
 | Signing in to OpenRouter | `oauth.lua`'s way through JetSki, PKCE | exists for Mail; a provider is **new** |
 | Answers laid out | `docview.lua` and the Markdown reader Preview uses | exists; must take text that is still growing |
 | Reading a PDF, a Word document, a picture | the PDF Kit, `docxread.lua`, the picture translators | exist |
@@ -107,8 +107,14 @@ the cost itself; for the others it is the tokens by the price list, and the wind
 ChatGPT subscription, so this design uses API keys, which are billed by use.
 
 **Keys.** The keyring hands a key to a program that was granted that door, `kosmos: needs
-models`. At first that is Xavier alone. A key goes in the request's head and nowhere else:
+keyring-models`. At first that is Xavier alone. A key goes in the request's head and nowhere else:
 never in a conversation, a log, or an error shown on screen.
+
+A key at another address is kept under that address, so a changed address has no key.
+
+**Prices.** Anthropic and OpenAI list models without prices. OpenRouter's public list has
+theirs, and reading it needs no account, so a cost there is worked out from it and marked
+"about". A model with no price anywhere is not counted, and the window has to say so (L4).
 
 **What a model reads is not an order.** A page or a mail may hold words written to steer
 the model. So a model never grants itself anything: the list of tools is fixed by the program,
@@ -128,7 +134,9 @@ so an answer cut off by the network is shown as far as it came, with Ask Again.
    **Built, 0.12.481** (`testing.md` 18.1382).
 2. **L2**: Anthropic, OpenAI, OpenRouter and another address. Each is held to a stream recorded
    in the shape its documents give; the gate never calls a service. **Built, 0.12.481.**
-3. **L3**: keys in the keyring, Services, and the monthly limit.
+3. **L3**: keys in the keyring, Services, and the monthly limit. **Built, 0.12.482**
+   (`testing.md` 18.1383), but for signing in to OpenRouter in JetSki: its key is pasted
+   like the others until then.
 4. **L4**: the window: conversations, search, pins, the model list, answers laid out.
 5. **L5**: attachments, editing a question, asking again, two models at once, projects.
 6. **L6**: tools, asking first.
