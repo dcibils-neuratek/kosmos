@@ -1,7 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
 -- kosmos: copies text
--- kosmos: pastes text
+-- kosmos: pastes text files
 -- kosmos: icon mail
 -- kosmos: name Mail
 -- kosmos: section Internet

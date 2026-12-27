@@ -1,3 +1,13 @@
+0.12.452  26 December 2026
+Files: Ctrl C, Ctrl X and Ctrl V copy and move them
+    From one Tracker window to another, onto the desktop and off it. In a text, the paste is the file's path.
+Mail: copied files are attached by Ctrl V
+    Copy them in Tracker and paste them in the message you are writing.
+Music: songs can be copied and pasted
+    Into a playlist, or into Tracker as files.
+Desktop: a click on it gives it the keyboard
+    The keys went to the last window used.
+
 0.12.451  26 December 2026
 Tracker: Eject beside a USB stick
     It finishes what is being copied and says when the stick can be removed. A right click on the stick has it too.

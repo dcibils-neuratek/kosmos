@@ -714,6 +714,18 @@ function C:empty()
          and body:match("^%s*$") ~= nil and #self.files == 0
 end
 
+-- Files copied in Tracker, attached. Returns false when the clipboard holds
+-- none.
+function C:paste_files()
+  local text = wmproto.paste_into("files")
+
+  if not text or text == "" then return false end
+
+  for path in text:gmatch("[^\n]+") do self:add_file(path) end
+
+  return true
+end
+
 -- A file added: a whole path, a file and not a folder, within what a
 -- message may carry. `quiet` when it comes with a draft or a Forward.
 function C:add_file(path, quiet)
@@ -2011,7 +2023,9 @@ function C:tend()
       self.link_sheet.field:edit(ev.type)
       self.dirty = true
     elseif ev.type == "paste" then
-      if self.focus == "body" then
+      if self:paste_files() then
+        -- Attached, wherever the caret is.
+      elseif self.focus == "body" then
         self.page:edit("paste")
       else
         self:paste_text(wmproto.paste())

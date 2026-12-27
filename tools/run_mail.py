@@ -1144,7 +1144,7 @@ PICTURE_WIDE = ("From: Picture Post <pictures@example.net>\r\n"
 
 
 def mail_window(image, deliver, kept, said, prepare=None, megabytes=32, times=None, seconds=None,
-                files=(), memory=None):
+                files=(), memory=None, extra=()):
     """Mail on the desktop against the peer on this Mac, an account added
     through Add Account as a person adds one - a telnet session is not
     handed Mail's passwords, rightly - and `deliver` in its Inbox first,
@@ -1154,7 +1154,7 @@ def mail_window(image, deliver, kept, said, prepare=None, megabytes=32, times=No
     Inbox was kept, by this Mac's clock, and `seconds` how long any one
     wait may take (part 11). `files`, more (host path, /Home path) pairs for
     the disk, and `memory`, the machine's in place of 512M (part 12, WebKit
-    beside the desktop)."""
+    beside the desktop). `extra` goes to QEMU as it is."""
     import importlib
     import random
     import re
@@ -1191,7 +1191,7 @@ def mail_window(image, deliver, kept, said, prepare=None, megabytes=32, times=No
         setattr(R, board, [memory if a == "512M" else a for a in getattr(R, board)])
 
     telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
-    guest = S.boot(image, telnet, web)
+    guest = S.boot(image, telnet, web, extra=list(extra))
     if seconds:
         guest.timeout = seconds
     who = mailpeer.USER
@@ -1720,7 +1720,8 @@ def part5(image):
     said, error, w = {}, None, None
 
     try:
-        w = mail_window(image, [NOTES], 4, said)
+        w = mail_window(image, [NOTES], 4, said,
+                        extra=["-fw_cfg", "name=opt/kosmos/cliptest,string=1"])
         guest, session = w.guest, w.session
         at, click, typed, key, composer = w.at, w.click, w.typed, w.key, w.composer
         places, lx, ly, rh = w.places, w.lx, w.ly, w.rh
@@ -1774,6 +1775,14 @@ def part5(image):
         time.sleep(1.5)
         key("ret")                               # the one file there
         said["attached"] = guest.wait_for_line("mail: composer %s attached " % cid, "the file attached", mark)
+
+        # Another, copied as Tracker copies it and pasted by the key.
+        session.put(b'''fs.write("/Home/Documents/pasted.txt", "pasted\\n")
+use("/Kosmos/Libraries/wmproto.lua").copy_kinds{ files = "/Home/Documents/pasted.txt" }''', "/Temporary/copy.lua")
+        session.run("/Temporary/copy.lua")
+        mark = len(guest.seen)
+        key("ctrl-v")
+        said["pasted"] = guest.wait_for_line("mail: composer %s attached " % cid, "the copied file attached", mark)
         time.sleep(1.5)
         import kosmos_vnc as V
         w_, h_, rgb_ = w.R.parse_ppm(guest.screendump())
@@ -1837,6 +1846,8 @@ def part5(image):
         fails.append("the notes did not open in the Text Editor: %r" % said.get("opened"))
     if not said.get("attached", "").startswith("photos.bin, %d bytes" % len(mailpeer.BIG)):
         fails.append("the paperclip did not attach the file: %r" % said.get("attached"))
+    if not said.get("pasted", "").startswith("pasted.txt, 7 bytes"):
+        fails.append("Control-V did not attach the copied file: %r" % said.get("pasted"))
     if not said.get("carried", "").startswith("photos.bin, %d bytes" % len(mailpeer.BIG)):
         fails.append("Forward did not carry the message's file: %r" % said.get("carried"))
 
@@ -1852,7 +1863,7 @@ def part5(image):
     msg, files = carried("With the photos")
     if not msg:
         fails.append("the message with the photos did not reach the server")
-    elif files != [("photos.bin", mailpeer.BIG)]:
+    elif files != [("photos.bin", mailpeer.BIG), ("pasted.txt", "pasted\n")]:
         fails.append("the photos did not arrive byte for byte: %r" % [(n, len(b)) for n, b in (files or [])])
     elif "Here." not in msg.get_body(("plain",)).get_content():
         fails.append("the text beside the file was lost")

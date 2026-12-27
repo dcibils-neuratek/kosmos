@@ -337,6 +337,10 @@ def main():
         # Every song, by Control A, dropped on New playlist.
         step("music: 3 songs chosen", lambda: guest.sendkey("ctrl-a"), "Control A")
         shot("7-all")
+
+        # Copied and pasted: the playlist has them already.
+        step("wm: the clipboard holds text files", lambda: guest.sendkey("ctrl-c"), "Control C")
+        step("music: 0 songs added to Monday", lambda: guest.sendkey("ctrl-v"), "Control V")
         drag(400, row(2), 60, LISTS + 17 + 30, "7-drag")
         step("music: playlist made, Every, 3 songs", lambda: keys("Every\r"),
              "three songs dropped on New playlist")

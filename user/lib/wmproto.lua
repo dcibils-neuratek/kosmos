@@ -298,7 +298,7 @@ function wmproto.copy_kinds(what)
   if not ok then return nil, tostring(reply) end
   if not reply then return nil, refused or "the window manager did not answer" end
 
-  return reply.bytes
+  return reply.bytes, reply.serial
 end
 
 function wmproto.copy(text)

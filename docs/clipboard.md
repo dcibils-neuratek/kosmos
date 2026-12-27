@@ -917,7 +917,7 @@ moved onto it.
     words select, and it answers for them. `ui.columns` answers through
     its list.
   - **Hand-written rows stay in five files**, each until the step that
-    gives the kit what they copy: Tracker (C5, files), the Terminal, Remote
+    gives the kit what they copy: Tracker (C5, files, until 0.12.452), the Terminal, Remote
     Terminal and Chat (C4, a grid's selection), and PDF Viewer (C6). They
     are `clipcheck.py`'s `BY_HAND`. Pewter's Edit menu went with Pewter.
   - **A right click no application answers opens the Edit rows** at the
@@ -973,6 +973,12 @@ moved onto it.
   - Music's tracks.
 
   **Test**: a file copied in Tracker pasted on the desktop.
+
+  **Built** (0.12.452, `testing.md` 18.1352). A press on the desktop now gives
+  it the keys, which it never had. A script may copy and paste within one
+  Tracker window, which keeps the list it last copied. The read rule (decision 8)
+  is as it was, so a script's paste from another window is refused. The Open and Save window takes the
+  files as their paths.
 - **C6. Pictures.**
   - The `picture` kind.
   - Copy in the Photo Viewer, Paint, Camera, Video, Cafesa3D's render and

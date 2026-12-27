@@ -21,7 +21,7 @@ return function(ctx)
 
   local function move_focused(dx, dy)
     local win = focused_window()
-    if not win then return end
+    if not win or win.backdrop then return end
     move_window(win, win.x + dx, win.y + dy)
 
     -- Said, because a keyboard's move is otherwise visible only as pixels,

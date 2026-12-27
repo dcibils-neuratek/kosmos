@@ -1,7 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies text
--- kosmos: pastes text
+-- kosmos: copies text files
+-- kosmos: pastes text files
 -- kosmos: icon tracker
 -- kosmos: name Tracker
 -- kosmos: section Work
@@ -52,6 +52,7 @@
 -- rather than a line here.
 
 local ui    = use("/Kosmos/Libraries/ui.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local types = use("/Kosmos/Libraries/filetypes.lua")
 local iconsize = use("/Kosmos/Libraries/iconsize.lua")
@@ -2793,7 +2794,7 @@ local more_button = ui.iconbutton{ icon = "more", name = "more" }
 
 -- What each opens, by name for an automation and the launcher pad.
 view_button.menu = function() return view_menu() end
-more_button.menu = function() return more_menu() end
+more_button.menu = function() return win:with_edit_items(more_menu()) end
 
 view_button.on_click = function()
   -- `view_menu` is the function the menu bar used to hand `ui.menu_items`,
@@ -2999,50 +3000,88 @@ end
 -- Copying, which is the thing a file manager is for and this one could not
 -- do.
 --
--- One path, held until it is pasted. Not a copy of the *bytes*: a file that
--- was copied and then changed before pasting should paste what it is now,
--- and holding the contents would paste what it was. That is also why there
--- is no size limit on copying and only on pasting - copying here costs a
--- string.
+-- What is copied is the files' paths, on the desktop's clipboard, so another
+-- window, the desktop and Mail can paste them (`docs/clipboard.md` C5). A
+-- file changed after the copy is pasted as it is then.
 --------------------------------------------------------------------------
-
-local clipboard = nil       -- a list of paths, held until it is pasted
-local cut_from  = false     -- whether pasting them should remove the originals
 
 local function chosen()
   return rows.shown and rows.shown[fv.selected]
 end
 
-local function do_copy()
+-- Puts `list`, paths, on the clipboard, as files and as text. `cut` makes a
+-- paste move them.
+local own_copy               -- { serial, text, cut }: this window's last copy
+
+local function to_clipboard(list, cut)
+  local text = table.concat(list, "\n")
+  local ok, serial = wmproto.copy_kinds{ files = text, text = text, cut = cut }
+
+  if ok then own_copy = { serial = serial, text = text, cut = cut } end
+  return ok, serial
+end
+
+-- The files copied and whether they were cut. The clipboard is read only on a
+-- person's paste, so a paste by a script gets this window's own copy, while
+-- that is still what the clipboard holds.
+local function from_clipboard()
+  local text, cut = wmproto.paste_into("files")
+
+  if text or not own_copy then return text, cut end
+
+  local now = wmproto.clip_kinds()
+
+  if now and now.serial == own_copy.serial then return own_copy.text, own_copy.cut end
+  return nil, cut
+end
+
+local function do_copy(cut)
   local list = marked_entries(rows.shown)
 
-  if #list == 0 then status.text = "nothing is selected" return end
+  if #list == 0 then status.text = "nothing is selected" return false end
 
-  -- A list of paths now, not one. `do_paste` walks it, so copying three
-  -- files and pasting them elsewhere is one gesture rather than three.
-  clipboard = {}
+  local paths = {}
 
-  for i, e in ipairs(list) do clipboard[i] = path_of(e) end
+  for i, e in ipairs(list) do paths[i] = path_of(e) end
 
-  status.text = (#list == 1) and ("copied " .. list[1].name)
-                or ("copied " .. #list .. " items")
+  local ok, why = to_clipboard(paths, cut == true)
+
+  if not ok then status.text = "not copied: " .. tostring(why) return false end
+
+  status.text = (cut == true and "cut " or "copied ")
+                .. (#list == 1 and list[1].name or (#list .. " items"))
+  return true
+end
+
+-- True when the clipboard holds files.
+local function files_copied()
+  if not win.clipboard then win.clipboard = wmproto.clip_kinds() or { kinds = "" } end
+
+  return tostring(win.clipboard.kinds or ""):find("files", 1, true) ~= nil
 end
 
 local function do_paste()
-  if not clipboard or #clipboard == 0 then
-    status.text = "nothing has been copied"
-    return
+  local text, moving = from_clipboard()
+
+  if not text or text == "" then
+    status.text = text and "nothing has been copied" or tostring(moving)
+    return false
   end
 
-  if places.sticks.crosses(clipboard[1], where) then
-    places:copy_across(clipboard, where, cut_from)
-    if cut_from then clipboard, cut_from = nil, false end
-    return
+  local list, landed = {}, {}
+
+  for path in text:gmatch("[^\n]+") do list[#list + 1] = path end
+
+  if places.sticks.crosses(list[1], where) then
+    -- A cut is spent by one paste.
+    if moving then to_clipboard(list, false) end
+    places:copy_across(list, where, moving)
+    return true
   end
 
-  local done, bytes, moving = 0, 0, cut_from
+  local done, bytes = 0, 0
 
-  for _, from in ipairs(clipboard) do
+  for _, from in ipairs(list) do
     local name = from:match("([^/]+)$") or "copy"
 
     if moving and files.parent(from) == where then
@@ -3061,9 +3100,7 @@ local function do_paste()
       if moving then
         -- **A cut is a move** (`files.move`): a rename where both ends are
         -- one filesystem, and a copy and then a delete only across two -
-        -- the delete only once the copy has landed. It was always a copy
-        -- and a delete here, which failed for a file over a megabyte that
-        -- a drag moved.
+        -- the delete only once the copy has landed.
         put, why = files.move(from, to)
         if put then put = (fs.getattr(to) or {}).size or 0 end
       else
@@ -3073,45 +3110,49 @@ local function do_paste()
       if not put then
         show(where)
         status.text = ("pasted %d, then %s: %s"):format(done, name, tostring(why))
-        return
+        return true
       end
 
       done = done + 1
       bytes = bytes + put
+      landed[#landed + 1] = to
     end
 
     ::next::
   end
 
-  local only = (done == 1)
-               and (clipboard[1]:match("([^/]+)$") or "it") or nil
+  local only = done == 1 and (list[1]:match("([^/]+)$") or "it") or nil
 
-  -- A cut is spent once it is pasted. A copy is not: pasting the same
-  -- things into three directories is a thing people do.
-  if moving then clipboard, cut_from = nil, false end
+  -- What was moved is on the clipboard where it is now, as a copy.
+  if moving and #landed > 0 then to_clipboard(landed, false) end
 
   show(where)
   status.text = only and ("%s %s, %d bytes"):format(
                            moving and "moved" or "pasted", only, bytes)
                 or ("%s %d items, %d bytes"):format(moving and "moved" or "pasted",
                                                     done, bytes)
+  print(("tracker: %s %d into %s"):format(moving and "moved" or "pasted", done, where))
+  return true
 end
 
---
--- Cut is copy with a flag. The originals go when the paste lands, and not
--- before: a move that removes the source first and then fails to write the
--- destination has destroyed the file, which is the one thing a file manager
--- must never do.
---
-local function do_cut()
-  do_copy()
+local function do_cut() return do_copy(true) end
 
-  if clipboard and #clipboard > 0 then
-    cut_from = true
-    status.text = (#clipboard == 1)
-                  and ("cut " .. (clipboard[1]:match("([^/]+)$") or "it"))
-                  or ("cut " .. #clipboard .. " items")
-  end
+-- Control-C, X, V and A, and the Edit rows, when no field has taken them.
+win.pastes = "text files"
+
+function win:on_edit(kind)
+  if kind == "copy" then return do_copy() end
+  if kind == "cut" then return do_cut() end
+  if kind == "paste" then return files_copied() and do_paste() end
+
+  select_all()
+  return true
+end
+
+function win:edit_can(kind)
+  if kind == "paste" then return files_copied() end
+
+  return kind == "selectall" or marked_count() > 0
 end
 
 function select_all()
@@ -3710,10 +3751,7 @@ local more_items = {
   { text = "Open",        on_choose = do_open },
   { text = "Rename",      on_choose = function() do_rename() end },
   { separator = true },
-  { text = "Cut",         on_choose = do_cut },
-  { text = "Copy",        on_choose = do_copy },
-  { text = "Paste",       on_choose = do_paste },
-  { text = "Select All",  on_choose = select_all },
+  { heading = true, text = "Edit" },          -- the kit's rows go here
   { separator = true },
   { text = "Move to Trash", on_choose = function() delete_selected() end },
   { text = "Empty Trash", on_choose = function() empty_trash() end },
@@ -3912,7 +3950,7 @@ function context_menu(e, sx, sy)
   if not e then
     t = { what = "space", here = where:match("([^/]+)$"),
           root = (where == "/"),
-          paste = (clipboard ~= nil and #clipboard > 0),
+          paste = files_copied(),
           icons = (fv.mode == "icons") }
   elseif #chosen_now > 1 then
     t = { what = "several", count = #chosen_now,

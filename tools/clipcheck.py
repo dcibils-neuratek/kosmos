@@ -53,7 +53,6 @@ BY_HAND_ROW = re.compile(r'text\s*=\s*"(Cut|Copy|Paste)"')
 # Files that still write them, each until the step that gives the kit what
 # they copy (`docs/clipboard.md`, *Steps*).
 BY_HAND = {
-    "tracker.lua": "C5 - files: Tracker's Cut, Copy and Paste move files",
     "remoteterm.lua": "C4 - the same grid, a session's",
     "chat.lua": "C4 - the conversation's log, a grid of its own",
     "pdfview.lua": "C6 - its own selection, with Find under Edit",

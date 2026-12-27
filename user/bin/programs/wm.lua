@@ -2713,7 +2713,11 @@ local compose = use("/Kosmos/Libraries/wm/compose.lua"){
 -- The protocol.
 --------------------------------------------------------------------------
 
+-- `OUT.desk` is the backdrop while the desktop has the keys: from a press on
+-- it until a window comes to the front.
 local function focused_window()
+  if OUT.desk and by_handle[OUT.desk.handle] == OUT.desk then return OUT.desk end
+
   -- Never a tip (`req.tip`), which is shown and nothing else: the window
   -- under it in the stack keeps the keys.
   for i = #windows, 1, -1 do
@@ -3624,7 +3628,19 @@ local function raise(win)
   -- everything you were working on - which is what clicking the desktop is
   -- for the opposite of.
   --
-  if win.backdrop then return end
+  -- A press on it gives it the keys, and the window in front is repainted
+  -- as one without them.
+  --
+  if win.backdrop then
+    if OUT.desk ~= win and windows[#windows] ~= win then OUT.damage_focus(windows[#windows]) end
+    OUT.desk = win
+    return
+  end
+
+  if OUT.desk then
+    OUT.desk = nil
+    OUT.damage_focus(windows[#windows])
+  end
 
   -- Raising a minimised window is how it comes back, and the Deskbar is
   -- what does the raising. See `minimise`.
@@ -4694,14 +4710,15 @@ handlers.open = function(req, who, cap)
     OUT.motion.fade_in(win, OUT.motion.MENU_S, 0,
                        { x = win.x, y = win.y, w = win.w, h = win.h }, "menu")
   elseif win.backdrop then
-    -- At the bottom, and it does not take the focus: `focused_window` is
-    -- `windows[#windows]`, and the backdrop is never last.
+    -- At the bottom, and it does not take the focus as it opens.
     table.insert(windows, 1, win)
     damage_window(win)
   else
     -- The window that had the focus loses it to this one, and has to be
     -- repainted to say so. Same reason as `raise`: only damage is redrawn.
     local losing = windows[#windows]
+
+    if not win.tip then OUT.desk = nil end
 
     windows[#windows + 1] = win
     damage_window(win)
@@ -5982,10 +5999,11 @@ local function tell_watchers()
   -- `draw` note that follows it, this is how long the Deskbar took to show
   -- where the focus went - which the display harness holds to a bound.
   --
-  local top = windows[n]
+  local top = focused_window()
 
   if top ~= told_focus then
     told_focus = top
+    changed = true
 
     if TRACE then
       note(("focus %s at %dus"):format(tostring(top and top.title), trace_us()))

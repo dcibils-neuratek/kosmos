@@ -1,7 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies text
--- kosmos: pastes text
+-- kosmos: copies text files
+-- kosmos: pastes text files
 -- kosmos: icon music
 -- kosmos: name Music
 -- kosmos: section Media & Graphics
@@ -2094,6 +2094,9 @@ local function dropped_songs(kind, payload)
   return out
 end
 
+main.wmproto = use("/Kosmos/Libraries/wmproto.lua")
+win.pastes = "text files"
+
 local held                       -- a song pressed: { row, x, y, alone, moving }
 
 -- Files from Tracker dropped on the playlist shown join it.
@@ -2132,7 +2135,35 @@ function main.press_song(i, x, y, mods)
   win.dirty = true
 end
 
+-- Copies the chosen songs: "Artist - Title" as text, and their files.
+function main.copy_songs()
+  local songs = main.targets(selected)
+  local lines = {}
+
+  for i, s in ipairs(songs) do
+    lines[i] = (s.artist and s.artist ~= "" and s.artist .. " - " or "") .. song_title(s)
+  end
+
+  if #songs == 0 or not main.wmproto.copy_kinds{ text = table.concat(lines, "\n"),
+                                                 files = main.paths_of(songs) } then
+    return false
+  end
+
+  print(("music: copied %s"):format(main.words_of(songs)))
+  return true
+end
+
+-- Adds the copied files that are in the library to the playlist shown.
+function main.paste_songs()
+  local name = playlist_shown()
+  local songs = name and dropped_songs("files", (main.wmproto.paste_into("files")))
+
+  return songs and #songs > 0 and add_to(name, songs) or false
+end
+
 function main:edit(kind)
+  if #current_list() > 0 and kind == "copy" then return main.copy_songs() end
+  if kind == "paste" then return main.paste_songs() end
   if kind ~= "selectall" or #current_list() == 0 then return false end
 
   self.picked:all(current_list())
@@ -2142,7 +2173,9 @@ function main:edit(kind)
 end
 
 function main:can_edit(kind)
-  return kind == "selectall" and (view == "songs" or view == "album" or view == "search")
+  if kind == "paste" then return playlist_shown() ~= nil end
+
+  return (kind == "selectall" or kind == "copy") and (view == "songs" or view == "album" or view == "search")
          and #current_list() > 0
 end
 

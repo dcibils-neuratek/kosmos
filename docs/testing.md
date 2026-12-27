@@ -53577,3 +53577,37 @@ suite.
 
 Not covered: a right click's Eject and Delete, seen in the menus and never pressed
 there, and a real stick in a real PC.
+
+## 18.1352 Files on the clipboard (26 December 2026)
+
+**Tracker held what it copied in a variable of its own**, so a file copied in one
+window could not be pasted in another or on the desktop, and Control-C on a file
+said there was nothing to copy. What it copies is now on the desktop's clipboard, as
+`files` with a cut mark and as text. The kit's Edit rows took the place of the rows
+Tracker wrote by hand. After a cut and paste the clipboard holds the files where they
+now are, as a copy. Mail's composer attaches copied files. Music copies its chosen
+songs and adds copied ones to the playlist shown.
+
+**The desktop never had the keyboard.** A click on it left the keys with the last
+window, so Control-V after the click pasted into that window's folder. A press on the
+desktop now gives it the keys, until a window comes to the front. The window in front
+is drawn as one without the keys, and the Deskbar marks none.
+
+**An automation could no longer paste what it had copied**, since the clipboard is read
+only on a person's paste. Tracker keeps the list it last copied, and a script's paste in
+the same window uses it while the clipboard still holds that copy. A script that copies in
+one window and pastes in another is refused. The first try let a program read back its own
+copy, in the window manager; `x86-display-4` failed on it, since that is a change to the
+agreed rule, and it was taken out.
+
+**`x86-copyfiles`** presses the keys through QEMU's keyboard, without the word that opens
+the clipboard to every program: a copy between two windows, a cut onto the desktop, a
+second paste there, the path in the Text Editor, and a text that Tracker refuses.
+`x86-mail-5` pastes a file into a message and finds it at the server, and
+`x86-playlists` copies three songs and pastes them.
+
+The first run is the control for the desktop's keys: the file went into the window's
+folder and the suite failed.
+
+Not covered: files pasted into the Open and Save window, whose field takes the path as
+text, and songs of Music pasted in Tracker.

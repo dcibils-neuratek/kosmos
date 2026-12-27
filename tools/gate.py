@@ -1527,6 +1527,8 @@ SUITES = [
     Suite("x86-drivewrite", ["python3", "tools/run_drivewrite.py", X86], x86=True),
     # Copying, deleting and Eject in Tracker and Drives, on slow sticks.
     Suite("x86-sticktracker", ["python3", "tools/run_sticktracker.py", X86], x86=True),
+    # Files copied, cut and pasted by the keys (`docs/clipboard.md` C5).
+    Suite("x86-copyfiles", ["python3", "tools/run_copyfiles.py", X86], x86=True),
     # The new Music (`docs/player.md` P5), in media.elf from its disk: an
     # album of FLACs played and heard, its badges, the library's words, the
     # master muted - and its control, the queue never fed.

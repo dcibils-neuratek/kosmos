@@ -40,7 +40,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-6 | Built: T2-T6 in 0.12.383-0.12.386, the zone from the network included | - |
 | R1-13 | The everyday applications finished to their mockups, Chat first (`mockup-audit.md`) | L |
 | R1-1 | The first-start sheet's keyboard and zone rows, the known-limits page, the three downloads from a clean tree, the version | M |
-| R1-7 | C3b (LLM Monitor, System Monitor's numbers), C5 files in Tracker and the desktop, C6 pictures in the rest, C8 JetSki | L |
+| R1-7 | C3b (LLM Monitor, System Monitor's numbers), ~~C5 files in Tracker and the desktop~~ (0.12.452), C6 pictures in the rest, C8 JetSki | L |
 | R1-8 | Kosmos Paint asks before closing; Mail's composer keeps a draft, which is enough | S |
 | R1-10 | Writing to FAT and exFAT sticks, and Eject (`drivewrite.md`, decided A, A, A) | L |
 | R1-9 | A signed package index on GitHub for strangers (question 10) | M |
@@ -641,7 +641,7 @@ each with fixed files and its own host test:
 - W9, the Wi-Fi page and indicator - **built** (`x86-wifi-window`).
 - B3's firmware on a Realtek dongle, then the T14's Intel.
 - B6 and B7 with the Bluetooth app.
-- The rest of the clipboard, C5 to C8.
+- The rest of the clipboard, C6 to C8. ~~C5, files.~~ (0.12.452)
 
 **Phase 4: breadth**:
 

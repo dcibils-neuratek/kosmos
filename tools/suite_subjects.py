@@ -549,6 +549,10 @@ suite("x86-sticktracker", "app",
        "server:drives", "files:tools/fatmac.py"],
       "run_sticktracker.py: copies onto a stick, Eject in the middle of one, moves, deletes, "
       "drags and Stop in Tracker, and Eject in Drives, read by the Mac")
+suite("x86-copyfiles", "app",
+      ["app:tracker", "app:desktop", "app:texteditor", "program:wm", "lib:wmproto.lua",
+       "lib:files.lua", "files:tools/run_sticktracker.py"],
+      "run_copyfiles.py: files copied, cut and pasted by the keys between windows and the desktop")
 suite("x86-film", "app", [FILM, "program:listen", AUDIO_X86],
       "run_film.py: listen plays MJPEG+AAC through video.lua, held sample for sample; Video opens it")
 suite("x86-film-load", "app", [FILM, "program:listen", "program:spin", AUDIO_X86],
