@@ -93,6 +93,14 @@ do
   check(rfb.answer("passwordLONGER", chal) == got, "past eight characters a password is not read")
 end
 
+-- The clipboard's text both ways.
+do
+  check(rfb.from_latin1("caf\233\r\nx") == "caf\195\169\nx", "Latin-1 to UTF-8")
+  check(rfb.client_cut("ab") == "\6\0\0\0\0\0\0\2ab" and rfb.server_cut("ab") == "\3\0\0\0\0\0\0\2ab",
+        "the cut text of each side")
+  check(rfb.to_latin1("caf\195\169 \226\130\172") == "caf\233 ?", "UTF-8 to Latin-1")
+end
+
 -- Keys both ways.
 do
   local both = 0

@@ -560,6 +560,8 @@ function wmproto.watched(screen)
     return {}
   end
 
+  screen.copy = r.copy                  -- the clipboard's number, for `vncd`
+
   local list = {}
 
   for at = 1, #r.rects - 7, 8 do

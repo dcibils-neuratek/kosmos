@@ -59,6 +59,23 @@ rfb.CLIENT_SIZE = { [0] = 20, [2] = 4, [3] = 10, [4] = 8, [5] = 6, [6] = 8 }
 rfb.NATIVE = { bpp = 32, depth = 24, big = false, rmax = 255, gmax = 255,
                bmax = 255, rshift = 16, gshift = 8, bshift = 0 }
 
+-- Text as the protocol's cut text has it, Latin-1 with "?" for what that
+-- has no letter for, and as Kosmos has it, UTF-8. Lines end in "\n".
+function rfb.to_latin1(text)
+  return (text:gsub(utf8.charpattern, function(c)
+    if #c == 1 then return nil end
+
+    local ok, code = pcall(utf8.codepoint, c)
+
+    return ok and code < 256 and string.char(code) or "?"
+  end):gsub("\r\n", "\n"))
+end
+
+function rfb.from_latin1(text)
+  return (text:gsub("[\128-\255]", function(c) return utf8.char(c:byte()) end)
+              :gsub("\r\n", "\n"))
+end
+
 -- "RFB 003.008\n" -> 3, 8; nil for anything that is not a version.
 function rfb.version(text)
   local major, minor = tostring(text):match("^RFB (%d%d%d)%.(%d%d%d)\n")
@@ -342,7 +359,15 @@ function rfb.pointer_event(mask, x, y)
   return string.pack(">BBI2I2", 5, mask & 0xff, math.max(0, x), math.max(0, y))
 end
 
+function rfb.client_cut(text)
+  return string.pack(">Bxxx s4", 6, rfb.to_latin1(text))
+end
+
 -- Server to client.
+function rfb.server_cut(text)
+  return string.pack(">Bxxx s4", 3, rfb.to_latin1(text))
+end
+
 function rfb.server_init(w, h, f, name)
   return string.pack(">I2I2", w, h) .. rfb.format_bytes(f) .. string.pack(">s4", name)
 end

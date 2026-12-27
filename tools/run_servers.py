@@ -459,8 +459,12 @@ def look(guest, telnet, vnc, seen, fails):
     # With no control kept, a viewer only looks: its click goes nowhere.
     viewer.pointer(211, 311, 1)
     viewer.pointer(211, 311, 0)
+    viewer.cut("not taken")
     time.sleep(1)
     guest._read_available()
+
+    if "wm: the clipboard holds" in guest.seen:
+        fails.append("a viewer with no control kept put its text on the clipboard")
 
     if "wm: button down at 211,311" in guest.seen:
         fails.append("a viewer with no control kept clicked the desktop")
@@ -643,7 +647,8 @@ def main():
     telnet, web = scratch.port(), scratch.port()
     lent = scratch.port()
     guest = boot(image, telnet, web, lent,
-                 extra=("-fw_cfg", "name=opt/kosmos/vnc,string=control"))
+                 extra=("-fw_cfg", "name=opt/kosmos/vnc,string=control",
+                        "-fw_cfg", "name=opt/kosmos/cliptest,string=1"))
 
     try:
         guest.wait_for("net: an address from DHCP", "a lease")
@@ -754,6 +759,32 @@ def main():
         viewer.pointer(233, 333, 0)
         guest.wait_for("wm: button down at 233,333", "a click lent by the boot")
 
+        # **The clipboard both ways**: a sum the viewer copied, pasted into
+        # the Calculator by the viewer's keys, and its answer copied back. A
+        # letter Latin-1 has crosses as itself; a copied password does not.
+        def pressed(letter):
+            for keysym, down in ((0xffe3, True), (ord(letter), True), (ord(letter), False), (0xffe3, False)):
+                viewer.key(keysym, down)
+
+        mark = len(guest.seen)
+        viewer.cut("caf\u00e9")
+        guest.wait_for("wm: the clipboard holds text, 5 bytes", "the viewer's text on the clipboard", mark)
+        viewer.cut("12 + 30 =")
+        session.run("open calc")
+        guest.wait_for("wm: window Calculator at ", "the Calculator", mark)
+        time.sleep(2)
+        pressed("v")
+        guest.wait_for("calc: pasted, showing 42", "the viewer's sum pasted", mark)
+        pressed("c")
+        session.put(b'local w = use("/Kosmos/Libraries/wmproto.lua")\n'
+                    b'w.copy_kinds{ text = "a made-up password", secret = true }\n'
+                    b'sys.sleep(100)\n'
+                    b'w.copy("caf\xc3\xa9 \xe2\x82\xac")\n', "/Temporary/copies.lua")
+        viewer.sock.settimeout(20)
+        said["cut"] = [viewer.cut_text()]
+        session.run("/Temporary/copies.lua")
+        said["cut"].append(viewer.cut_text())
+
         # **A window that draws its own pixels, granted less than it asked**
         # (`testing.md` 18.355): 4000 wide on any screen, so the window
         # manager gives it the screen less a border. Its buffers must be
@@ -863,6 +894,9 @@ def main():
     if not resized or int(resized.group(1)) <= 700 or int(resized.group(2)) <= 500:
         fails.append("Groove dragged larger by its grip did not lay itself out "
                      "larger: %r" % said.get("groove"))
+
+    if said.get("cut") != ["42", "café ?"]:
+        fails.append("the viewer was sent %r of what was copied, for 42 and café ?" % said.get("cut"))
 
     if "wm: button down at 233,333" not in first:
         fails.append("with opt/kosmos/vnc=control and no control kept, a "

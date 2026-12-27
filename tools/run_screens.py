@@ -189,7 +189,7 @@ class Server:
                     self.note("pointer", mask, x, y)
                 elif kind == 6:
                     n = struct.unpack(">3xI", self.exact(c, 7))[0]
-                    self.exact(c, n)
+                    self.note("cut", self.exact(c, n))
                 else:
                     raise ValueError("a message of kind %d" % kind)
                 continue
@@ -204,6 +204,8 @@ class Server:
                     return
                 if t == "change":
                     self.gen = 2
+                if t == "copy":
+                    c.sendall(struct.pack(">BxxxI", 3, 4) + b"caf\xe9")
                 if t == "resize":
                     self.w, self.h = 640, 400
                     resized = True
@@ -535,6 +537,33 @@ try("Connect", rs:press("Connect"))
             got = [(k[1], k[2]) for k in locked.seen("key")[keys:]]
             check((1, 0x6b) in got and (0, 0x6b) in got, "k was not sent as k: %r" % got)
             check((1, 0xffe1) in got and (1, 0x4b) in got, "shift-k was not Shift and K: %r" % got)
+
+            # ---- the clipboard, both ways ----
+            mark = len(guest.seen)
+            locked.ask("copy")
+            check(line(r"wm: the clipboard holds text, 5 bytes", mark, 10) is not None,
+                  "what the server copied is not on the clipboard", guest.seen[mark:])
+            time.sleep(1)
+            # A window of its own copies, since a program in the background may not.
+            session.put(b'-- kosmos: application\n-- kosmos: copies text\n'
+                        b'local w = use("/Kosmos/Libraries/ui.lua").window{ title = "Copier", w = 200, h = 80 }\n'
+                        b'w:soon(function() use("/Kosmos/Libraries/wmproto.lua").copy("na\xc3\xafve") w:close() end)\n'
+                        b'w:run()\n', "/Temporary/copier.lua")
+            session.run("open /Temporary/copier.lua")
+            check(line(r"wm: the clipboard holds text, 6 bytes", mark, 10) is not None,
+                  "the other window did not copy", guest.seen[mark:])
+            time.sleep(1.5)
+            keys = len(locked.seen("key"))
+            guest.sendkey("ctrl-v")
+            guest.sendkey("ctrl-v")
+            check(until(lambda: len(locked.seen("key")) >= keys + 8, 10),
+                  "Ctrl V twice did not arrive: %r" % locked.seen("key")[keys:])
+            check([e[1] for e in locked.seen("cut")] == [b"na\xefve"],
+                  "the clipboard was not sent once: %r" % locked.seen("cut"))
+            with locked.lock:
+                order = [e[0] + ("v" if e[0] == "key" and e[2] == 0x76 else "") for e in locked.events]
+            check("cut" in order and order.index("cut") < order.index("keyv"),
+                  "the text came after the key that pastes it")
 
         # ---- the server's screen made smaller ----
         mark = len(guest.seen)

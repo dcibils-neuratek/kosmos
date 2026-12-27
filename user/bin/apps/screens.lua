@@ -88,6 +88,7 @@ end
 --------------------------------------------------------------------------
 
 local INBOX = 1024 * 1024      -- what has arrived and not yet been read
+local MOST_CUT = 16 << 20               -- the longest text taken from there
 local MOST_ZRLE = 64 << 20     -- a rectangle's compressed bytes, at most
 
 local Session = {}
@@ -342,7 +343,20 @@ function Session:pump()
   self:fill()
 
   while self.stage == "normal" do
-    if self.passing and self.passing > 0 then
+    if self.cut then
+      local n = math.min(self.cut.left, self:avail())
+
+      if n == 0 and self.cut.left > 0 then break end
+
+      if n > 0 then self.cut[#self.cut + 1] = self:peek(n) end
+      self:skip(n)
+      self.cut.left = self.cut.left - n
+
+      if self.cut.left == 0 then
+        self.copied = rfb.from_latin1(table.concat(self.cut))
+        self.cut = nil
+      end
+    elseif self.passing and self.passing > 0 then
       local n = math.min(self.passing, self:avail())
 
       if n == 0 then break end
@@ -400,10 +414,13 @@ function Session:pump()
       elseif kind == 2 then
         self:skip(1)                                 -- Bell
       elseif kind == 3 then
-        -- ServerCutText: the clipboard is not here yet; passed over.
+        -- ServerCutText: what was copied on the other computer.
         if self:avail() < 8 then break end
 
-        self.passing = 8 + string.unpack(">I4", self:peek(8), 5)
+        local n = string.unpack(">I4", self:peek(8), 5)
+
+        self:skip(8)
+        if n > MOST_CUT then self.passing = n else self.cut = { left = n } end
       else
         self:fail("protocol", ("a message this does not know (%d)"):format(kind))
       end
@@ -1130,6 +1147,36 @@ local function screen_window(session)
     win:soon(function() session:connect() end)
   end
 
+  -- What the other computer copied, on this one's clipboard. The window
+  -- manager takes it only while this window has the keyboard.
+  local function take_copied()
+    local text = session.copied
+
+    session.copied = nil
+
+    if text and text ~= "" and control then
+      local _, serial = wmproto.copy_kinds{ text = text }
+
+      session.shared = serial
+      tell("copied there: %d bytes", #text)
+    end
+  end
+
+  -- This computer's text, sent ahead of the keys that paste it there.
+  local function give_copied()
+    local holds = wmproto.clip_kinds()
+
+    if not holds or not (holds.sizes or {}).text or holds.serial == session.shared then return end
+
+    local text = wmproto.paste()
+
+    if text and text ~= "" then
+      session.shared = holds.serial
+      session:send(rfb.client_cut(text))
+      tell("sent the clipboard: %d bytes", #text)
+    end
+  end
+
   -- The window's point as the remote screen's, or nil off the picture.
   local function remote_at(px, py)
     local x, y, dw, dh, scale = placement()
@@ -1189,6 +1236,7 @@ local function screen_window(session)
 
   while win.running and not (leave == "close") do
     session:pump()
+    if session.copied then take_copied() end
 
     if leave == "full" then
       leave = false
@@ -1314,10 +1362,15 @@ local function screen_window(session)
         local mod = rfb.modifier_of_key(ev.code)
 
         if mod == "shift" then held.shift = ev.down end
+        if mod == "ctrl" or mod == "super" then held[mod] = ev.down end
         if mod == "caps" and ev.down then held.caps = not held.caps end
 
         if control and session.stage == "normal" then
           local keysym = ev.down and rfb.keysym_of_key(ev.code, held) or sent[ev.code]
+
+          if ev.down and (held.ctrl or held.super) and (keysym == 0x76 or keysym == 0x56) then
+            give_copied()
+          end
 
           if keysym then
             session:key(ev.down, keysym)

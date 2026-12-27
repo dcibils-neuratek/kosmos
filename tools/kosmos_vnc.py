@@ -147,6 +147,19 @@ class Viewer:
     def pointer(self, x, y, mask=0):
         self.sock.sendall(struct.pack(">BBHH", 5, mask, x, y))
 
+    def cut(self, text):
+        """The viewer's clipboard, sent."""
+        data = text.encode("latin-1")
+        self.sock.sendall(struct.pack(">BxxxI", 6, len(data)) + data)
+
+    def cut_text(self):
+        """The server's clipboard, when nothing else has been asked for."""
+        if self.exact(1) != b"\x03":
+            raise RFBError("not the server's clipboard")
+        self.exact(3)
+        (n,) = struct.unpack(">I", self.exact(4))
+        return self.exact(n).decode("latin-1")
+
     def type_text(self, text):
         """Keys as a viewer sends them: Shift held round a capital or a
         shifted mark, Return for a newline."""

@@ -1032,6 +1032,16 @@ moved onto it.
   out, through `needs clipboard` and the pulse. **Test**: the VNC suite's
   client sends cut text and reads it back pasted, and is sent the text of
   a copy.
+
+  **Built** (0.12.469, `testing.md` 18.1370). No pulse was needed: `vncd`
+  asks what changed on the screen on every pass, and the clipboard's number
+  comes with that answer. Only a viewer that may use the machine shares the
+  clipboard, and a copied password is never sent. Remote Screen does the
+  other side: what the other computer copied is taken while the window has
+  the keyboard and Control is on, and this one's text is sent just ahead of
+  the Ctrl V or Super V that pastes it. Latin-1 is all the protocol has, so
+  other letters arrive as "?".
+
 - **C10. Linux, and then QEMU's window.**
   - The virtio-console in `vmm`, the guest's `wl-clipboard` script, and
     the Linux window's relay.

@@ -38,7 +38,7 @@ agreed all four.** The name is a working one.
 Not in the first version, and on the roadmap behind it: **Apple's sign-in**
 with the Mac's own account (RFB security type 30 - Diffie-Hellman, then
 AES-128 - which the Crypto Kit's primitives cover); **the clipboard** both
-ways; **more than one screen** at once; **the pointer drawn here** (the
+ways (built in 0.12.469, `clipboard.md` C9); **more than one screen** at once; **the pointer drawn here** (the
 Cursor pseudo-encoding), which only matters on a slow link.
 
 ## What it is made of

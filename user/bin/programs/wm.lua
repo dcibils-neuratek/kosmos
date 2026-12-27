@@ -3803,7 +3803,8 @@ remote.handlers.watched = function(req)
   watcher.rects = {}
   watcher.asked = sys.ticks()
 
-  return { ok = true, rects = table.concat(parts), clean = watcher.clean }
+  return { ok = true, rects = table.concat(parts), clean = watcher.clean,
+           copy = CLIP.serial }
 end
 
 -- `unwatch`: a copy let go now, by the watcher that is done with it -

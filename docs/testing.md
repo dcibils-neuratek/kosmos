@@ -53960,3 +53960,17 @@ copy". The file had been copied, onto the desktop: the test dropped it at a fixe
 under load the window on Home and Log open in the other order and change places. It now reads
 the window's place from the log. `x86-desktops` failed too, its loading screen having opened
 without the pieces that were slow, and passed alone; that one is only load.
+
+## 18.1370 The clipboard over VNC (27 December 2026)
+
+- `x86-servers`: a viewer's text put on the clipboard and pasted into the Calculator by the
+  viewer's keys, the answer copied back to it, a copied password not sent, and a viewer that
+  may only look not listened to.
+- `x86-screens`: Remote Screen takes what the server copied, and sends this computer's text
+  once, ahead of the Ctrl V that pastes it. The clipboard's own rule is in force here.
+- `test_rfb`: Latin-1 and UTF-8 both ways, and the two messages.
+
+Control: `vncd` without its check for a password sent it, and `x86-servers` failed.
+
+**Not covered**: a viewer other than the test's own, such as TigerVNC or the Mac's Screen
+Sharing; Super V; a long text; Remote Screen with Control off.

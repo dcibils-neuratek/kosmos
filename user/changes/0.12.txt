@@ -1,3 +1,8 @@
+0.12.469  27 December 2026
+VNC: copy on one computer and paste on the other
+    Between Kosmos and a VNC viewer that may use this computer, and in Remote
+    Screen. A copied password is never sent to a viewer.
+
 0.12.468  27 December 2026
 JetSki: copy, cut and paste inside web pages
     With the usual keys and from the menus. A page can read the clipboard

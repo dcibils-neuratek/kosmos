@@ -1,5 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- kosmos: needs network desktop
+-- kosmos: needs network desktop clipboard
 -- vncd: this machine's screen, to a VNC viewer on another.
 --
 --   vncd            on port 5900
@@ -31,6 +31,10 @@
 -- **A viewer's keys become what a keyboard's would**: the key's code for
 -- the event, and the characters the kernel's own table and xterm's
 -- sequences make of it, so the desktop cannot tell them apart.
+--
+-- **The clipboard is shared with a viewer that may use the machine**: what
+-- it copies is put on Kosmos's, and what is copied here is sent to it. A
+-- copied password is never sent.
 --
 -- **RFB 3.3**, the version every viewer speaks, and in which the server
 -- chooses the security: none, or VNC Authentication when the Servers
@@ -380,12 +384,61 @@ local function maybe_update(v)
   if #rects > 0 then begin_update(v, rects) end
 end
 
+-- What was copied here, to the viewers that may use the machine. `copied`
+-- is the clipboard's number as last seen; a viewer's own text is not sent
+-- back to it. It waits for the update being sent, which nothing may split.
+local copied = nil
+
+local function share_copy()
+  if screen.copy == copied then return end
+
+  local first = copied == nil
+
+  copied = screen.copy
+  if first then return end
+
+  local held = wmproto.clip_kinds()
+
+  if not held or held.secret or not (held.sizes or {}).text then return end
+
+  local text = wmproto.paste()
+
+  if not text or text == "" then return end
+
+  for _, v in ipairs(viewers) do
+    if v.stage == "normal" and v.control and v.gave ~= held.serial then v.cut = text end
+  end
+end
+
+local function send_cut(v)
+  if not v.cut or v.job then return end
+
+  send(v, rfb.server_cut(v.cut))
+  v.cut = nil
+end
+
 -- What the viewer said, taken as far as it is whole. False to close.
 local function take(v)
   while true do
     local inb = v.inb
 
-    if v.stage == "version" then
+    if v.taking then
+      -- The rest of a ClientCutText, in the pieces it came in.
+      local t = v.taking
+      local piece = inb:sub(1, t.left)
+
+      if v.control then t[#t + 1] = piece end
+      t.left, v.inb = t.left - #piece, inb:sub(#piece + 1)
+      if t.left > 0 then return true end
+
+      v.taking = nil
+
+      if #t > 0 then
+        local bytes, serial = wmproto.copy_kinds{ text = rfb.from_latin1(table.concat(t)) }
+
+        if bytes then v.gave = serial end
+      end
+    elseif v.stage == "version" then
       if #inb < 12 then return true end
 
       if not rfb.version(inb:sub(1, 12)) then
@@ -543,13 +596,9 @@ local function take(v)
 
         v.mask = mask
       elseif kind == 6 then
-        -- ClientCutText: the length, then the text, which is not used yet.
-        local n = string.unpack(">I4", inb, 5)
-
-        if n > 1048576 then return false, "a clipboard larger than a megabyte" end
-        if #inb < 8 + n then return true end
-
-        v.inb = inb:sub(9 + n)
+        -- ClientCutText: the length, then the text.
+        v.taking = { left = string.unpack(">I4", inb, 5) }
+        v.inb = inb:sub(9)
       end
     end
   end
@@ -620,6 +669,8 @@ while true do
         if v.stage == "normal" then add_pending(v, r[1], r[2], r[3], r[4]) end
       end
     end
+
+    share_copy()
   end
 
   for at = #viewers, 1, -1 do
@@ -640,6 +691,7 @@ while true do
     end
 
     if ok then
+      send_cut(v)
       maybe_update(v)
       pump(v)
     end
