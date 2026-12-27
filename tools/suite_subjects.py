@@ -879,6 +879,9 @@ suite("x86-install", "app", ["program:install", "program:pkg", "lib:packages.lua
 suite("x86-packages", "app", ["app:packages", "program:pkg", "lib:packages.lua", "lib:zip.lua",
                               "lib:http.lua"],
       "run_packages.py: the Packages window - update, install with a dependency, remove")
+suite("x86-packages-signed", "app", ["app:packages", "program:pkg", "lib:packages.lua", "lib:download.lua", "lib:http.lua",
+      "kit:crypto", "files:tools/run_install.py", "files:tools/packages.py", "files:tools/signfile.c"],
+      "run_packagessigned.py: a signed index accepted, and a changed list, a missing signature and a swapped zip refused")
 suite("x86-onrequest", "app", ["program:pkg", "program:wm", "program:systemapps", "lib:packages.lua",
                                "lib:deskbarmenu.lua", "lib:kosmosmenu.lua", "lib:http.lua",
                                "app:launchfail", "lib:launchwhy.lua"],

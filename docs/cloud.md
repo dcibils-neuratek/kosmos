@@ -1,7 +1,7 @@
 <!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
 # Kosmos Cloud
 
-Designed 27 December 2026, for Diego to agree. Nothing here is built, and
+Designed and agreed 27 December 2026, every decision as recommended. Nothing here is built, and
 nothing is built before Release 1.
 
 The windows are in `cloud.html`, where the buttons work. The diagram is
@@ -496,6 +496,9 @@ them holds back C1 to C12.
 ---
 
 ## Diego's decisions
+
+**Agreed 27 December 2026** ("Yes to all"): the design, and each of these as
+recommended. The four asked by name were 1, 4, 6 and the design itself.
 
 1. **Who runs and pays for the server.** *Recommended*: a server on a small
    rented machine for Diego and people they invite, at about €10 a month, and

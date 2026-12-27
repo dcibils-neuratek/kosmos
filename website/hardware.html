@@ -5,11 +5,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Supported hardware - Kosmos</title>
-<meta name="description" content="The hardware Kosmos runs on today: processors, graphics, disks, network, USB, sound and input, and the three PCs it has run on.">
+<meta name="description" content="The hardware Kosmos runs on today: processors, graphics, disks, network, USB, sound and input, and the four PCs it has run on.">
 <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b1122" media="(prefers-color-scheme: dark)">
 <meta property="og:title" content="Supported hardware - Kosmos">
-<meta property="og:description" content="The hardware Kosmos runs on today: processors, graphics, disks, network, USB, sound and input, and the three PCs it has run on.">
+<meta property="og:description" content="The hardware Kosmos runs on today: processors, graphics, disks, network, USB, sound and input, and the four PCs it has run on.">
 <meta property="og:image" content="images/scenes/desktop.jpg">
 <link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -53,7 +53,7 @@
     <h2 id="need-h">What a PC needs</h2>
     <div class="prose">
       <p>A 64-bit x86 PC with UEFI firmware, Secure Boot turned off, and a USB stick of 4 GB or more. The PCs it has run on have 8 GB of memory or more.</p>
-      <p>Kosmos has run on three PCs: a <b>ThinkCentre M700</b> (Intel Core i7-6700), a <b>ThinkPad T14 Gen 2</b> (Intel Core i5-1145G7) and a <b>Mac Pro 2013</b> (Intel Xeon E5-1620 v2). The M700 is the one I use every day, so it gets the newest builds.</p>
+      <p>Kosmos has run on four PCs: a <b>ThinkCentre M700</b> (Intel Core i7-6700), a <b>ThinkPad T14 Gen 2</b> (Intel Core i5-1145G7), a <b>Mac Pro 2013</b> (Intel Xeon E5-1620 v2) and a <b>Surface Go</b> (Intel Pentium 4415Y). The M700 is the one I use every day, so it gets the newest builds.</p>
       <p>Other PCs may boot to the desktop with some devices missing. Once it's running, <b>This Machine</b> lists every device and tells you which ones Kosmos has a driver for.</p>
     </div>
   </div>
@@ -65,9 +65,10 @@
     <div class="table-wrap"><table class="hw">
       <thead><tr><th scope="col">Hardware</th><th scope="col">Status</th><th scope="col">Where it has run</th></tr></thead>
       <tbody>
-        <tr><td>64-bit Intel processors (Skylake, Ivy Bridge, Tiger Lake)</td><td><span class="st works">Works</span></td><td>M700, Mac Pro, ThinkPad</td></tr>
-        <tr><td>Several cores at once</td><td><span class="st works">Works</span></td><td>All three PCs</td></tr>
-        <tr><td>UEFI boot from a USB stick</td><td><span class="st works">Works</span></td><td>All three PCs</td></tr>
+        <tr><td>64-bit Intel processors (Skylake, Kaby Lake, Ivy Bridge, Tiger Lake)</td><td><span class="st works">Works</span></td><td>All four PCs</td></tr>
+        <tr><td>AMD processors</td><td><span class="st new">Written, untested</span></td><td>No AMD PC has run it yet</td></tr>
+        <tr><td>Several cores at once</td><td><span class="st works">Works</span></td><td>M700, Mac Pro, ThinkPad</td></tr>
+        <tr><td>UEFI boot from a USB stick</td><td><span class="st works">Works</span></td><td>All four PCs</td></tr>
         <tr><td>Network boot (PXE)</td><td><span class="st works">Works</span></td><td>M700</td></tr>
         <tr><td>Secure Boot</td><td><span class="st no">Not yet</span></td><td>The loader is unsigned, so turn it off</td></tr>
         <tr><td>Old BIOS boot (no UEFI)</td><td><span class="st no">Not yet</span></td><td></td></tr>
@@ -82,7 +83,7 @@
     <div class="table-wrap"><table class="hw">
       <thead><tr><th scope="col">Hardware</th><th scope="col">Status</th><th scope="col">Where it has run</th></tr></thead>
       <tbody>
-        <tr><td>The screen the firmware sets up</td><td><span class="st works">Works</span></td><td>All three PCs</td></tr>
+        <tr><td>The screen the firmware sets up</td><td><span class="st works">Works</span></td><td>All four PCs</td></tr>
         <tr><td>Intel HD 530: cursor, smooth page flips, fast copies</td><td><span class="st works">Works</span></td><td>M700</td></tr>
         <tr><td>Intel HD 530: 3D with Vulkan</td><td><span class="st works">Works</span></td><td>M700, where Quake III runs</td></tr>
         <tr><td>3D without a graphics card (software Vulkan)</td><td><span class="st works">Works</span></td><td>M700, QEMU</td></tr>
@@ -102,7 +103,7 @@
     <div class="table-wrap"><table class="hw">
       <thead><tr><th scope="col">Hardware</th><th scope="col">Status</th><th scope="col">Where it has run</th></tr></thead>
       <tbody>
-        <tr><td>USB sticks and drives</td><td><span class="st works">Works</span></td><td>All three PCs</td></tr>
+        <tr><td>USB sticks and drives</td><td><span class="st works">Works</span></td><td>M700, Mac Pro, ThinkPad</td></tr>
         <tr><td>SATA disks</td><td><span class="st works">Works</span></td><td>M700</td></tr>
         <tr><td>NVMe disks</td><td><span class="st qemu">Works in QEMU</span></td><td>Not tried on a real drive yet</td></tr>
         <tr><td>Reading FAT, exFAT and NTFS drives</td><td><span class="st works">Works</span></td><td>M700</td></tr>
@@ -120,7 +121,9 @@
         <tr><td>Intel I219 Ethernet</td><td><span class="st works">Works</span></td><td>M700</td></tr>
         <tr><td>Broadcom BCM57762 Ethernet (Mac Pro)</td><td><span class="st new">Written, untested</span></td><td></td></tr>
         <tr><td>USB Ethernet adapters</td><td><span class="st qemu">Works in QEMU</span></td><td></td></tr>
-        <tr><td>Wi-Fi</td><td><span class="st no">Not yet</span></td><td></td></tr>
+        <tr><td>Wi-Fi: some Realtek USB adapters</td><td><span class="st works">Works</span></td><td>M700, with an RTL8192FU</td></tr>
+        <tr><td>Wi-Fi: Intel AX201</td><td><span class="st new">Written, untested</span></td><td>Tested with a simulated card</td></tr>
+        <tr><td>Other Wi-Fi cards</td><td><span class="st no">Not yet</span></td><td></td></tr>
       </tbody>
     </table></div>
   </div>
@@ -132,8 +135,8 @@
     <div class="table-wrap"><table class="hw">
       <thead><tr><th scope="col">Hardware</th><th scope="col">Status</th><th scope="col">Where it has run</th></tr></thead>
       <tbody>
-        <tr><td>USB 3 controllers (Intel, Fresco Logic)</td><td><span class="st works">Works</span></td><td>All three PCs</td></tr>
-        <tr><td>USB keyboards and mice</td><td><span class="st works">Works</span></td><td>All three PCs</td></tr>
+        <tr><td>USB 3 controllers (Intel, Fresco Logic)</td><td><span class="st works">Works</span></td><td>M700, Mac Pro, ThinkPad</td></tr>
+        <tr><td>USB keyboards and mice</td><td><span class="st works">Works</span></td><td>M700, Mac Pro, ThinkPad</td></tr>
         <tr><td>Xbox 360 and 8BitDo game pads</td><td><span class="st works">Works</span></td><td>ThinkPad</td></tr>
         <tr><td>Xbox One and Series game pads</td><td><span class="st new">Written, untested</span></td><td></td></tr>
         <tr><td>USB speakers</td><td><span class="st works">Works</span></td><td>M700, with an Edifier M60</td></tr>
@@ -166,8 +169,9 @@
       <tbody>
         <tr><td>Laptop keyboard and TrackPoint</td><td><span class="st works">Works</span></td><td>ThinkPad</td></tr>
         <tr><td>Laptop volume and brightness keys</td><td><span class="st works">Works</span></td><td>ThinkPad</td></tr>
-        <tr><td>Touchpads</td><td><span class="st no">Not yet</span></td><td></td></tr>
-        <tr><td>Bluetooth keyboards and mice</td><td><span class="st no">Not yet</span></td><td>The Bluetooth stack only runs against a simulator for now</td></tr>
+        <tr><td>Touchpads</td><td><span class="st no">Not yet</span></td><td>The Surface Go's partly works</td></tr>
+        <tr><td>Touch screens</td><td><span class="st no">Not yet</span></td><td></td></tr>
+        <tr><td>Bluetooth keyboards and mice</td><td><span class="st new">Written, untested</span></td><td>Tested with a simulated adapter</td></tr>
       </tbody>
     </table></div>
   </div>
@@ -179,7 +183,7 @@
     <div class="table-wrap"><table class="hw">
       <thead><tr><th scope="col">Hardware</th><th scope="col">Status</th><th scope="col">Where it has run</th></tr></thead>
       <tbody>
-        <tr><td>Power off and restart</td><td><span class="st works">Works</span></td><td>All three PCs</td></tr>
+        <tr><td>Power off and restart</td><td><span class="st works">Works</span></td><td>M700, Mac Pro, ThinkPad</td></tr>
         <tr><td>Battery level</td><td><span class="st works">Works</span></td><td>ThinkPad</td></tr>
         <tr><td>Screen brightness</td><td><span class="st works">Works</span></td><td>ThinkPad</td></tr>
         <tr><td>Sleep and closing the lid</td><td><span class="st no">Not yet</span></td><td></td></tr>
@@ -195,7 +199,7 @@
       <p>In QEMU, on a Mac or Windows, everything QEMU offers works: its disks, network, graphics, sound, USB and input. Kosmos has no support for QEMU's 3D acceleration (virgl), so 3D runs on the processor there.</p>
       <p>The ARM version runs on QEMU's virt board for now. The Raspberry Pi 5 comes next.</p>
     </div>
-    <p class="note">Last checked on 1 December 2026, for Kosmos 0.12.187.</p>
+    <p class="note">Last checked on 27 December 2026, for Kosmos 0.12.484.</p>
   </div>
 </section>
 

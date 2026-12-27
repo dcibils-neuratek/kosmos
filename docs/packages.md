@@ -230,6 +230,25 @@ a second adds a fraction of that.
 
 Only x86-64 runs the tests for now (`CLAUDE.md`).
 
+7. **P7 - packages for everyone** (`release1.md` R1-9). BUILT in 0.12.484, and
+   not open: no key is made and nothing is on GitHub.
+   - **The address**: a GitHub release named after the processor and the
+     protocols, `packages-x86_64-<stamp>`, so a machine sees only what it can
+     run. The boot's own server comes first when it names one.
+   - **Signed**: `index.sig` is an Ed25519 signature of `index.txt`, checked
+     with the public key in `packages.lua`. The index gives each zip's
+     SHA-256, so the signature covers every package. A full address always
+     needs it. `address:port` on the local network does not, as before.
+   - **Asked only by a person**: the released address is used by the Packages
+     window and `pkg`. `systemapps` at login still asks only the boot's
+     server, so a machine contacts nobody by itself.
+   - **Made** by `tools/packages_release.py`, which takes no file from
+     `~/Kosmos/home` and prints the `gh` command for Diego to run.
+   - **What it does not notice**: an older index, signed at the time, offered
+     again. It could only bring back an older package of the same protocols.
+   - **Left**: Diego makes the key (`--new-key`), chooses the packages, and
+     puts them up. Then it is tried against GitHub itself.
+
 ## The stamp - held, to discuss
 
 **Held on 22 November 2026** (Diego: "not sure, lets discuss this later and

@@ -1046,6 +1046,7 @@ SUITES = [
     Suite("x86-machine", ["python3", "tools/run_machine.py", X86], x86=True),
     Suite("x86-fractal", ["python3", "tools/run_fractal.py", X86], x86=True),
     Suite("x86-packages", ["python3", "tools/run_packages.py", X86], x86=True),
+    Suite("x86-packages-signed", ["python3", "tools/run_packagessigned.py", X86], x86=True),
     # Install on request: an offered application opened by name, brought
     # with its dependency first (`docs/packages.md` P6).
     Suite("x86-onrequest", ["python3", "tools/run_onrequest.py", X86], x86=True),

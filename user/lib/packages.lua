@@ -5,6 +5,8 @@
 --
 --   local packages = use("/Kosmos/Libraries/packages.lua")
 --   packages.server()                   the boot's server, or nil
+--   packages.source()                   that, or the released packages' address
+--   packages.fetch_index(server, opts)  the index's text, its signature checked
 --   packages.index(server)              the packages offered, or nil, why
 --   packages.installed(name)            what is installed, its manifest, or nil
 --   packages.install(p, server)         fetched, checked, put in place
@@ -41,6 +43,7 @@ local network = {}
 
 function network.http() return use("/Kosmos/Libraries/http.lua") end
 function network.download() return use("/Kosmos/Libraries/download.lua") end
+function network.crypto() return use("/Kosmos/Kits/crypto") end
 function network.zip() return use("/Kosmos/Libraries/zip.lua") end
 
 local loaded = {}
@@ -69,6 +72,50 @@ function packages.server()
   local s = sys.boot and sys.boot("opt/kosmos/packages") or nil
 
   return (type(s) == "string" and s ~= "") and s or nil
+end
+
+--
+-- The packages released for everyone (`docs/packages.md` P7). They are on
+-- GitHub, in a release named after the processor and the protocols, so a
+-- machine only sees packages it can run. `KEY` is the public half of the
+-- key their index is signed with. While it is empty there is no address.
+--
+packages.RELEASED = "https://github.com/dcibils-neuratek/kosmos/releases/download/packages-%s-%s"
+packages.KEY = ""
+packages.REDIRECTS = 5
+
+function packages.source()
+  local server = packages.server()
+
+  if server then return server end
+
+  local arch = (fs.read("/Devices/cpu") or {}).arch
+
+  if packages.KEY == "" or arch ~= "x86-64" or not sys.protostamp then return nil end
+
+  return packages.RELEASED:format("x86_64", sys.protostamp)
+end
+
+-- What to call a server in a sentence a person reads.
+function packages.name_of(server)
+  return server:match("^%a+://([^/]+)") or server
+end
+
+local function base(server)
+  return server:find("://", 1, true) and (server:gsub("/+$", "")) or "http://" .. server
+end
+
+--
+-- The key a server's index has to be signed with, or nil when it needs no
+-- signature. A boot can name one (`opt/kosmos/packages-key`). A full address
+-- always needs one, and a plain `address:port`, on the local network, does not.
+--
+local function key_for(server)
+  local named = sys.boot and sys.boot("opt/kosmos/packages-key")
+
+  if type(named) == "string" and named ~= "" then return named end
+
+  return server:find("://", 1, true) and packages.KEY or nil
 end
 
 --
@@ -113,20 +160,58 @@ function packages.parse(text)
   return out
 end
 
-local function get(server, name)
-  local reply, why = lib("http").get("http://" .. server .. "/" .. name)
+-- A small file from the server. Redirects are followed, because GitHub keeps
+-- a release's files at another address, but never from https to http.
+local function get(server, name, opts)
+  local address = base(server) .. "/" .. name
 
-  if not reply then return nil, tostring(why) end
+  for _ = 0, packages.REDIRECTS do
+    local reply, why = lib("http").get(address, opts)
 
-  local status, _, body = lib("http").parse(reply)
+    if not reply then return nil, tostring(why) end
 
-  if status ~= 200 then return nil, ("the server said %d for %s"):format(status, name) end
+    local status, head, body = lib("http").parse(reply)
 
-  return body
+    if status == 200 then return body end
+
+    local to = status >= 300 and status < 400 and head:match("\n[Ll]ocation:%s*(%S+)")
+
+    if not to or not to:find("^https?://")
+       or (address:find("^https:") and not to:find("^https:")) then
+      return nil, ("the server said %d for %s"):format(status, name)
+    end
+
+    address = to
+  end
+
+  return nil, "the server sent " .. name .. " round in circles"
+end
+
+--
+-- The index's text, or nil, why, and "unsigned" when it came without the
+-- signature it needs. The signature is `index.sig`, in hexadecimal, over
+-- the index's bytes. `opts` are `http.get`'s, `pause` among them.
+--
+function packages.fetch_index(server, opts)
+  local text, why = get(server, "index.txt", opts)
+
+  if not text then return nil, why end
+
+  local key = key_for(server)
+
+  if key then
+    local signature = get(server, "index.sig", opts)
+
+    if not signature or not lib("crypto").signed(text, (signature:gsub("%s+$", "")), key) then
+      return nil, "its list of packages is not signed by Kosmos", "unsigned"
+    end
+  end
+
+  return text
 end
 
 function packages.index(server)
-  local text, why = get(server, "index.txt")
+  local text, why = packages.fetch_index(server)
 
   if not text then return nil, why end
 
@@ -346,9 +431,14 @@ function packages.install_held(p, server, progress)
   files.make_folder(files.parent(p.into))
   if fs.getattr(archive) then files.remove(archive) end
 
-  local ok, oops = lib("download").file("http://" .. server .. "/" .. p.name .. ".zip", archive,
+  -- With a signed index, the sum it gives is what makes the zip trusted.
+  if key_for(server) and not (p.sha256 and p.sha256:match("^%x+$") and #p.sha256 == 64) then
+    return nil, "the signed list gives no sum for it", "damaged"
+  end
+
+  local ok, oops, wrong = lib("download").file(base(server) .. "/" .. p.name .. ".zip", archive,
                                  { size = (p.zip or 0) > 0 and p.zip or nil,
-                                   progress = progress })
+                                   sha256 = p.sha256, progress = progress })
 
   if not ok then
     if fs.getattr(archive) then files.remove(archive) end
@@ -357,7 +447,8 @@ function packages.install_held(p, server, progress)
     -- HTML, and was said whole on a button and in a window.
     oops = tostring(oops)
     return nil, oops:match("^(.-answered %d+)") or oops,
-           oops:find("could not be written", 1, true) and written(oops) or "unreachable"
+           wrong == "wrong" and "damaged"
+           or oops:find("could not be written", 1, true) and written(oops) or "unreachable"
   end
 
   -- Leftovers of an install that stopped halfway, first.
@@ -889,7 +980,7 @@ function packages.announce(brought, extra)
 end
 
 function packages.command(words, say, note)
-  local server, rest = packages.server(), {}
+  local server, rest = packages.source(), {}
   local i = 1
 
   while i <= #words do

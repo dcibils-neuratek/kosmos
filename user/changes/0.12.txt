@@ -1,3 +1,9 @@
+0.12.484  27 December 2026
+Packages: a signed list, ready for a public server
+    Packages can come from GitHub, and the list has to be signed by Kosmos.
+    A list or a download somebody changed is refused, and what you have
+    installed stays as it was. The public server isn't open yet.
+
 0.12.483  27 December 2026
 Xavier: a new window, and any model you choose
     One list has the models on this computer and the ones from Anthropic,

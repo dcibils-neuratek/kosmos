@@ -37,7 +37,6 @@
 -- sentence for each word, with `pkg`'s own line under Show Details.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
-local http = use("/Kosmos/Libraries/http.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local packages = use("/Kosmos/Libraries/packages.lua")
 local theme = ui.theme
@@ -55,8 +54,9 @@ local PAD = 14                       -- the list, in from its edges
 local HEADING = 40                   -- a section's heading, above its card
 local BAR_W = 120
 
-local server = FROM or packages.server()
+local server = FROM or packages.source()
 local index, by_name, problem = nil, {}, nil
+local unsigned = false               -- the list came without its signature
 local on_disk = {}                   -- what /Home/Packages has, while there is no index
 local kind, query, chosen, top = "all", "", nil, 0
 
@@ -143,30 +143,21 @@ local function fetch_index()
 
   problem = nil
   fetching = coroutine.create(function()
-    local reply, why = http.get("http://" .. server .. "/index.txt",
-                                { pause = function(conn) coroutine.yield(conn) end })
-
-    if not reply then return nil, tostring(why) end
-
-    local status, _, body = http.parse(reply)
-
-    if status ~= 200 then return nil, ("the server said %d"):format(status) end
-
-    return body
+    return packages.fetch_index(server, { pause = function(conn) coroutine.yield(conn) end })
   end)
 end
 
 local function step_fetch()
   if not fetching then return false end
 
-  local ok, a, b = coroutine.resume(fetching)
+  local ok, a, b, word = coroutine.resume(fetching)
 
   if coroutine.status(fetching) ~= "dead" then return false end
 
   fetching = nil
 
   if not ok or not a then
-    problem = tostring(ok and b or a)
+    problem, unsigned = tostring(ok and b or a), word == "unsigned"
     print("packages: the server did not answer: " .. problem)
     recount()
     return true
@@ -647,6 +638,7 @@ function list:draw(g)
   --
   if not index then
     local words = (not server) and "No package server"
+                  or problem and unsigned and "This list isn't signed by Kosmos."
                   or problem and "Couldn't reach the package server."
                   or "Connecting\u{2026}"
     local bh = 44

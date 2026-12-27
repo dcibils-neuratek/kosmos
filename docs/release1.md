@@ -41,11 +41,12 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-13 | The everyday applications finished to their mockups, Chat first (`mockup-audit.md`) | L |
 | R1-1 | Built: the keyboard, zone and password on Welcome's first page (0.12.474). Left: the known-limits page, the three downloads from a clean tree, the version | M |
 | R1-7 | Built: the clipboard's C1 to C10, the last of them copy and paste with Linux in 0.12.471 (its x86-64 half waits for the M700). The Mac's clipboard in QEMU's window is after Release 1 | - |
-| R1-14 | Preview (`preview.html`): any file in a window, over Quick Look's library; Reader goes | M |
+| R1-14 | Preview: **built**, 0.12.475-0.12.480 | - |
 | R1-15 | Xavier redesigned, models from Anthropic, OpenAI, OpenRouter or any address (`xavierclient.md`, L1 to L4) - **built, 0.12.483**, to be tried with a real key | L |
 | R1-8 | Built: Kosmos Paint asks too (0.12.473); Mail's composer keeps a draft, which is enough | - |
 | R1-10 | Built in QEMU (0.12.450, 0.12.451); a real stick in a real PC is left | S |
-| R1-9 | A signed package index on GitHub for strangers (question 10) | M |
+| R1-9 | Built against a server on the Mac (0.12.484, `packages.md` P7). Left: Diego's signing key, the packages chosen, and GitHub | S |
+| C5 | The chat server, which Diego rents and hosts (27 December, `ergo-setup.md`); then its name in `chatd.lua` | S |
 | R1-2 | The Realtek r8169 driver, an AMD boot, KVM and WHPX in the run scripts, the tested-machines list | L |
 | R1-4 | Bluetooth on a real adapter: the T14's AX201 never tried, no Realtek RTL8761B firmware | M, needs a machine |
 | R1-3 | The Mac Pro over the dongle; the AX201 joining on the T14; a café sign-in page in JetSki. WPA3 (W5) last, if ready | M-L |
@@ -390,6 +391,8 @@ in whichever order question 2 says.
 - **Recommended**: static files over HTTPS from GitHub (Releases or Pages),
   signed. The Crypto Kit has Ed25519. Anything a release needs should be
   on its disk anyway (question 10).
+- **State**: built in 0.12.484 (`packages.md` P7) against a server on the Mac.
+  Left: the signing key, which Diego makes, which packages, and GitHub.
 - **Size**: M. **Depends on**: question 10.
 
 ### R1-10. Writing to a USB stick
@@ -567,6 +570,7 @@ be corrected when R5 lands.
 
 **First after the release**: the installer, and the disk encrypted with it (AES-256-XTS, agreed 27 December).
 Then ML-KEM on the network's connections (`roadmap.md`).
+Then the analysis of hardening Nebula and Kosmos against attack (`roadmap.md`).
 
 **Kosmos Cloud**: a drive, settings and passwords on every computer of one account (27 December,
 `roadmap.md`), to be designed.

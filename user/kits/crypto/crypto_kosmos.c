@@ -21,6 +21,7 @@
  * `login` door without ever being a Lua string.
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -130,6 +131,45 @@ static int l_random(lua_State *L)
  * read into a region is checked where it lies, and a file of megabytes
  * never passes through the heap to be hashed.
  */
+/* Reads `n` bytes of hexadecimal at argument `arg`. Returns false when it is anything else. */
+static bool hex_arg(lua_State *L, int arg, uint8_t *out, size_t n)
+{
+    size_t length;
+    const char *text = luaL_checklstring(L, arg, &length);
+
+    if (length != 2 * n) {
+        return false;
+    }
+    for (size_t i = 0; i < length; i++) {
+        char c = text[i];
+        int digit = c >= '0' && c <= '9' ? c - '0'
+                  : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                  : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+
+        if (digit < 0) {
+            return false;
+        }
+        out[i / 2] = (uint8_t)((i & 1) ? (out[i / 2] | digit) : (digit << 4));
+    }
+    return true;
+}
+
+/*
+ * `crypto.signed(text, signature, key)`: whether `signature` is `key`'s
+ * Ed25519 signature of `text`. The signature and the public key are
+ * hexadecimal, and a malformed one is false.
+ */
+static int l_signed(lua_State *L)
+{
+    size_t bytes;
+    const char *text = luaL_checklstring(L, 1, &bytes);
+    uint8_t sig[64], pub[32];
+    bool good = hex_arg(L, 2, sig, sizeof(sig)) && hex_arg(L, 3, pub, sizeof(pub));
+
+    lua_pushboolean(L, good && ed25519_verify(sig, text, bytes, pub) == 0);
+    return 1;
+}
+
 static int l_sha256(lua_State *L)
 {
     static const char hex[] = "0123456789abcdef";
@@ -590,6 +630,7 @@ void kosmos_crypto_kit(lua_State *L)
         { "random", l_random },
         { "sha256", l_sha256 },
         { "sha256_begin", l_sha256_begin },
+        { "signed", l_signed },
         { "secret", l_secret },
         { NULL, NULL }
     };

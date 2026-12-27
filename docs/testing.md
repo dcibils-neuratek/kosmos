@@ -54317,3 +54317,17 @@ over one connection, because the panel holds the reply until it closes.
 The suites it reaches: 249 of 250 in 1335 s, `x86-equaliser` and `x86-evenvolume` by
 themselves after being starved. `host` refused three headings at sizes of their own; they
 are steps of the type scale now, and `host`, `x86-xavier` and `x86-xavierasks` passed again.
+
+## 18.1385 Packages from a signed list (27 December 2026)
+
+0.12.484, `packages.md` P7. `x86-packages-signed` is new: a server on the Mac
+sends the index through a redirect, as GitHub does, signed with a test key the
+boot names. The package installs. Then an index changed after signing, one with
+no signature, one signed by another key, and a whole zip that is not the one
+the index names are each refused, with the installed package left as it was.
+The Packages window says the list is not signed.
+
+`tools/signfile.c` signs with the Crypto Kit's own code, and gives RFC 8032's
+signature for its first test vector.
+
+Not tried: GitHub itself, which needs the key and a release first.

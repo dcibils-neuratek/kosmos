@@ -1990,7 +1990,7 @@ actions, with the files it names):
 
 **Every application in the DISPLAY band starves the servers below it - FOUND 7 December 2026** (the clipboard lane): with Solar System running flat out on one processor, the network stack and `mdnsd`, in NORMAL, never ran, and `/Discovery` never answered. `init.lua`'s "The screen to everything" grant already calls itself wrong; which band an application's compute belongs in is Diego's decision (`docs/scheduler.md`). **Decided 27 December 2026: applications run below the window manager** (Diego, asked: "yes"); how is `scheduler.md`, *Applications below the window manager*. After Release 1, first of the scheduler's work.
 
-**Kosmos Cloud - ASKED 27 December 2026, after Release 1. Designed the same day, for Diego to agree: `cloud.md`, `cloud.html`** (Diego: "very similar to what Apple does with iCloud", "you have a cloud-based hard drive", "Your settings are migrated over accounts, over different computers with the same account", "You can store passwords, you can store encrypted information in the cloud", "while logging into a Cosmos application, you can log in with your Cosmos cloud account"). To be designed first: feature set, mockup, architecture and diagram, for Diego to agree. What he asked for:
+**Kosmos Cloud - ASKED 27 December 2026, after Release 1. Designed and AGREED the same day: `cloud.md`, `cloud.html`** (Diego: "very similar to what Apple does with iCloud", "you have a cloud-based hard drive", "Your settings are migrated over accounts, over different computers with the same account", "You can store passwords, you can store encrypted information in the cloud", "while logging into a Cosmos application, you can log in with your Cosmos cloud account"). To be designed first: feature set, mockup, architecture and diagram, for Diego to agree. What he asked for:
 
 - **A drive in the cloud**, a place in Tracker and in every Open and Save panel, the same on every computer signed in.
 - **Settings that follow the account**: `prefs.lua` already keeps every application's in one folder, so no application changes for it.
@@ -13861,6 +13861,20 @@ spend a day here; a laptop cannot.
   kits; JetSki's OpenSSL 4.1 has it built in and among the groups it
   offers by default, to be seen in a real handshake. WireGuard's protocol has no place for it, only a pre-shared key.
   Kosmos Cloud's sharing is designed with it from the start.
+- **Nebula and Kosmos hardened against attack - ASKED 27 December 2026,
+  after Release 1** (Diego: "After r1 I want to analyze how to harden our
+  kernel and os for cyberattacks and intrusion"). An analysis first, a
+  document with the threats, what stops each, and an order, before any code.
+  **Here already**: capabilities, drivers and servers as processes, SMEP and NX on x86-64, PXN and
+  UXN on AArch64, the firewall for what comes in, the sealed keyring.
+  **Known gaps, read from the tree**: every program reaches all of `/Home`
+  (`confine.md`, parked); no SMAP, on purpose (`arch/x86_64/mmu.h`); no
+  address randomisation; no stack protector; no IOMMU, so a driver's device
+  can write any memory; nothing for Spectre and its kind; Secure Boot off;
+  one process holds the network stack. **To look at**: fuzzing every system
+  call, server protocol and file format; JetSki's processes and its JIT;
+  updates signed and quick; vendored code's own fixes followed; what a
+  program may connect to (`firewall.md` F4, F5); somebody outside reading it.
 - **Permissions a person grants**: the per-launcher consent step.
 - **Crash recovery**: a server or application that dies restarted, with
   a report, the desktop untouched.

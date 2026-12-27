@@ -94,7 +94,7 @@ end
 -- Whatever came in is said (`packages.announce`); asked with
 -- `--announce`, the application is opening too.
 packages.announce(brought or {}, announce
-                  and (", from the package server " .. tostring(packages.server()) .. ", and opening.")
+                  and (", from the package server " .. packages.name_of(packages.source() or "?") .. ", and opening.")
                   or nil)
 
 if not ok then sys.exit(1) end

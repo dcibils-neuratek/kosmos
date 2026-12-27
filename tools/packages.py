@@ -220,12 +220,14 @@ def make(facts, folder, pairs):
             z.write(here, folder + "/" + inside)
 
     facts["zip"] = os.path.getsize(path)
+    facts["sha256"] = sha256(path)
     return facts
 
 
-def main():
-    home = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/Kosmos/home")
-    home = home if os.path.isdir(home) else None
+def build(home, only=None):
+    """Makes the packages and their index in `OUT`: all of them, or those
+    named in `only`. `home` is a folder of a person's own files to add to
+    them, or None."""
     os.makedirs(OUT, exist_ok=True)
 
     # **The images from this tree, always**: `installed.py` takes what `make
@@ -288,6 +290,11 @@ def main():
                     apps.setdefault((folder, into + "/" + folder), []).append((here, inside))
 
     made = []
+
+    def add(facts, folder, pairs):
+        if only is None or facts["name"] in only:
+            made.append(make(facts, folder, pairs))
+
     tools = os.path.join(ROOT, "tools")
 
     # Android's images, in its application's folder (`docs/android.md`):
@@ -299,23 +306,23 @@ def main():
                                               for f in ("system.img", "vendor.img", "fdroid.apk")]
 
     for folder, into in sorted(apps):
-        made.append(make(app_facts(folder, into), folder, apps[(folder, into)]))
+        add(app_facts(folder, into), folder, apps[(folder, into)])
 
     if webkit:
-        made.append(make(webkit_facts(), "WebKit", webkit))
+        add(webkit_facts(), "WebKit", webkit)
 
     if media:
-        made.append(make(media_facts(), "Media", media))
+        add(media_facts(), "Media", media)
 
     if ntfs:
-        made.append(make(ntfs_facts(), "NTFS", ntfs))
+        add(ntfs_facts(), "NTFS", ntfs)
 
     if llm:
-        made.append(make(llm_facts(), "LLM", llm))
+        add(llm_facts(), "LLM", llm)
 
     dev = [(p.split(":", 1)[0], p.split(":", 1)[1][len("/Home/Developer/"):])
            for p in I.developer("x86_64")]
-    made.append(make(dict(common, into="/Home/Developer", **DEVELOPER), "Developer", dev))
+    add(dict(common, into="/Home/Developer", **DEVELOPER), "Developer", dev)
 
     # For a PC, as every package here is: the M700 runs it (`docs/sandboxes.md`
     # X3), on the kernel built here, which Android needs (`docs/android.md` A4).
@@ -326,21 +333,32 @@ def main():
     alpine = os.path.join(ROOT, "build", "sandboxes", "alpine-x86_64")
     subprocess.run([sys.executable, os.path.join(tools, "alpine.py"), "--arch", "x86_64",
                     "--kernel", "kosmos", alpine], check=True, stdout=subprocess.DEVNULL)
-    made.append(make(dict(common, into="/Home/Sandboxes/Images/alpine", **ALPINE), "alpine",
-                     [(os.path.join(alpine, f), f) for f in ("Image", "initramfs", "modloop")]))
+    add(dict(common, into="/Home/Sandboxes/Images/alpine", **ALPINE), "alpine",
+                     [(os.path.join(alpine, f), f) for f in ("Image", "initramfs", "modloop")])
 
 
     with open(os.path.join(OUT, "index.txt"), "w") as f:
         f.write("# The packages, a paragraph each; tools/packages.py.\n")
 
         for facts in made:
-            f.write("\n" + facts_text(facts) + "%-11s %s\n" % ("zip", facts["zip"]))
+            f.write("\n" + facts_text(facts) + "%-11s %s\n" % ("zip", facts["zip"])
+                    + "%-11s %s\n" % ("sha256", facts["sha256"]))
 
     for facts in made:
         print("packages: %-10s %8d KB  %s" % (facts["name"], facts["zip"] // 1024, facts["into"]))
 
     print("packages: %d in %s, %s %s, protocols %s"
           % (len(made), OUT, common["version"], common["build"], common["protocols"]))
+
+    missing = sorted(set(only or ()) - {facts["name"] for facts in made})
+
+    if missing:
+        raise SystemExit("packages: nothing is called " + ", ".join(missing))
+
+
+def main():
+    home = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/Kosmos/home")
+    build(home if os.path.isdir(home) else None)
     return 0
 
 

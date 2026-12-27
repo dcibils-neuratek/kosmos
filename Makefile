@@ -1983,6 +1983,14 @@ $(HOSTDIR)/test_crypto: $(TEST_CRYPTO_SRCS) $(TEST_CRYPTO_BEARSSL) user/include/
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -Iuser/include -I$(HOSTDIR) $(BEARSSL_IFLAGS) -o $@ \
 	        $(TEST_CRYPTO_SRCS) $@.o/*.o
 
+# Signs the released packages' index (`tools/packages_release.py`).
+SIGNFILE_SRCS := tools/signfile.c user/kits/crypto/ed25519.c runtime/upstream/bearssl/src/hash/sha2big.c \
+                 runtime/upstream/bearssl/src/codec/dec64be.c runtime/upstream/bearssl/src/codec/enc64be.c
+
+$(HOSTDIR)/signfile: $(SIGNFILE_SRCS) user/include/crypto.h
+	@mkdir -p $(dir $@)
+	$(HOST_CC) -std=c11 -O1 -w -Iuser/include -Iruntime/upstream/bearssl/src $(BEARSSL_IFLAGS) -o $@ $(SIGNFILE_SRCS)
+
 $(HOSTDIR)/test_crypto_x86: $(TEST_CRYPTO_SRCS) $(TEST_CRYPTO_BEARSSL) user/include/crypto.h $(CRYPTO_VECTORS)
 	@mkdir -p $(dir $@)
 	@rm -rf $@.o && mkdir -p $@.o
