@@ -15094,6 +15094,11 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   WebKit pane, R2, R3 (`ui.list` choosing several), and for a real OAuth
   sign-in a loopback route in `net.c` and a keyring door for long tokens;
   N1 failing again once the cause of windows shown before drawing is found.
+- **A folder listed while it changes can miss a name** (27 December 2026,
+  found by reading, `testing.md` 18.1360): `DISK_OP_LIST` answers 1024 bytes
+  of names a page and the next page begins at a position, so a file removed
+  in between hides one that is still there until the next listing. A page
+  should begin after the last name given instead.
 - DONE 0.12.211: **Transfer's window and FTP, Chat's C4, Mail's R2 and R3**
   (`testing.md` 18.1117). Transfer T6, the window - two sides, Upload,
   Download, New Folder, copies as `cp --job` paused, resumed and stopped,
@@ -15105,8 +15110,7 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   its icon. Mail R2 (every request on the window's worker) and R3
   (`ui.list` choosing several, Move To, Junk and Not Junk, drag onto a
   mailbox, the right button's menus), the window manager giving a press its
-  modifiers. **Left**: Mail R1's views with the WebKit pane (a mailbox's
-  New Folder, Rename and Move to Trash are built, 0.12.427); Transfer's
+  modifiers. Mail R1's views are done too (0.12.453 to 0.12.460). **Left**: Transfer's
   per-row buttons, `ftp://` in Connect to Server, a Lua door to the FTP
   Kit, `remotehosts` with a protocol field; Chat C6 and C7, and the
   reconnect race still to find.

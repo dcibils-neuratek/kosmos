@@ -1,3 +1,9 @@
+0.12.460  27 December 2026
+Mail: a message chosen after several is shown again
+    Going back from several to the one shown before left the page saying "Choose a message to read it."
+Mail: a new message always has its sender and subject
+    One read in the moment it arrived could stay blank in the list until Mail was opened again.
+
 0.12.459  27 December 2026
 Automations: a press that opens a Save window is answered at once
     It waited until somebody closed that window. Mail's New Folder, Rename and Choose by Name are the kit's sheets, so a script finds their buttons.

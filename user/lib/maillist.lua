@@ -418,6 +418,15 @@ return out
           end
         end
 
+        -- A message is in its folder a moment before `maild` puts its facts
+        -- on it (`facts`, their version). One read in between is read again.
+        for _, name in ipairs(got.names) do
+          local path = got.folder .. "/" .. name
+          local f = facts[path]
+
+          if f and not f.indexed and not f.facts then facts[path] = fs.getattr(path) or {} end
+        end
+
         -- No index yet: not seeded, so the next read asks for it again, and
         -- the messages are read one by one until it comes. A folder marked
         -- seeded without one - empty, or caught while `maild` was keeping
@@ -641,7 +650,7 @@ return out
     if n == 1 then
       local row = picked:list(shown)[1]
 
-      if row and row.path ~= chosen then choose(row.path) end
+      if row and (row.path ~= chosen or not message) then choose(row.path) end
     elseif n > 1 then
       local at = shown[picked.cursor or 0]
 

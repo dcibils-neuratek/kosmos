@@ -4977,6 +4977,18 @@ def part18(image):
         # The chosen message's menus and buttons first, then the attachment's
         # and the several-chosen pane's.
         choose("Notice 0")
+        # The one shown chosen again after all of them is shown again.
+        script("press", "button/Choose Every Message")
+        out = script("read", "list/Messages")
+        names = out.strip().splitlines()[-1].split(" ok ", 1)[-1].split("|") if " ok " in out else []
+        if len(names) != 68 or "" in [n.strip() for n in names]:
+            fails.append("%d messages have names, %d have none" % (len(names), sum(not n.strip() for n in names)))
+        mark = len(guest.seen)
+        choose("Notice 0")
+        time.sleep(1)
+        guest._read_available()
+        if "Notice 0, from" not in guest.seen[mark:]:
+            fails.append("Notice 0 was not shown again after every message was chosen")
         first = published()
         turn = 63
         for address in sorted(first):

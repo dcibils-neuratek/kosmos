@@ -53779,3 +53779,30 @@ and pressing one does nothing.
 The whole gate, 243 suites, failed on `x86-automations`: it pressed the sheet's Edit as
 Script as `button/Edit as Script#2`, which is `button/Edit as Script` now that a sheet
 is named first. An automation somebody wrote with such a `#2` has to drop it.
+
+## 18.1360 Mail in every look, and a message left unshown (27 December 2026)
+
+Mail was pictured in Endeavour, Studio, Starlight, Meadow and Aurora, and in Liquid
+Glass, each with a message, six chosen, the dots menu and Add Account: 32 pictures,
+looked at beside `mailrework.html`. Every colour follows the look, and nothing is
+unreadable. That was the last of R1.
+
+**The pictures showed a fault.** After every message was chosen, choosing the one that
+had been shown before left the pane at "Choose a message to read it.": the pane was
+emptied for the several, and `picked_changed` opened a message only when its path was
+another. It opens it when nothing is shown too. Part 18 chooses all and then that one,
+and fails on 0.12.459's image.
+
+**The same suite then failed once on a row that was not there**: "no row called Notice
+37", and the message shown had no Copy Address. The row was there without its facts.
+A message's file is in its folder a moment before `maild` puts its sender and subject
+on it, and the window kept whatever its one `getattr` answered, so a message read in
+between stayed blank until Mail was opened again. Twenty more runs did not show it. With
+`maild` made to wait 40 ms there, 2 of 33 messages were nameless in both runs, and none
+with the fix: facts without their version are read again at the next listing. Part 18
+now reads all 68 names. That check meets the fault only by chance; the slowed `maild` is
+not in the tree.
+
+**Seen while looking**: `DISK_OP_LIST` pages a folder by position, 1024 bytes of names a
+page. A file removed between two pages moves the rest up one, and a name is skipped
+(`roadmap.md`).

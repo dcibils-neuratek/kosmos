@@ -450,7 +450,7 @@ Each leaves a test that is never deleted.
   and the message list (0.12.457, 18.1357) and the
   pane's buttons (0.12.458, 18.1358). The folder sheet and Choose by Name on
   the kit's sheet, and a suite that presses every control (0.12.459, 18.1359).
-  Left: a screenshot in each look and in Liquid Glass.
+  Pictured in each look and in Liquid Glass (0.12.460, 18.1360): R1 is done.
 - **R2. Never waiting, and accounts.** The window's worker
   (`window:ask`) for requests to `maild`, opening a mailbox and gathering
   addresses; an account's state as a dot; Change Password... that keeps the
