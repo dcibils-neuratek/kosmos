@@ -54201,6 +54201,34 @@ Select All in a PDF is the page in view, as in the PDF Viewer.
 footer's words, which are not looked in; a PDF of hundreds of pages timed; two
 columns selected by a drag; a table's cells; a PC.
 
-The suites it reaches: 214 of 216 in 1209 s. `x86-usb-2` and `x86-bluetooth`, whose
-simulated mouse sent no movement in time under the load, passed when run by themselves
-(154 and 65 checks).
+The suites it reaches: 214 of 216 in 1209 s. Under the load
+`x86-bluetooth`'s simulated mouse sent no movement in time, and `x86-usb-2` measured
+68.2 ms between two of a mouse's requests, where 50 is allowed. Both passed when run
+by themselves (65 and 154 checks).
+
+## 18.1381 Tracker's preview panel (27 December 2026)
+
+Tracker shows the chosen file at the right of the list (`trackerpreview.html`), hidden
+until the header's button, the three dots or Control Shift P shows it. The panel is
+`previewpane.lua` over Preview's own view, so a format Preview learns appears there too.
+A view made with `waits` does not play a song until play is pressed. The choice is shown
+once it has rested an eighth of a second: four quick arrows showed one file, and the
+list did not wait for the three passed over.
+
+`x86-previewpane` (`run_previewpane.py`, 23 checks) goes down a folder with the arrows,
+finds the picture's red on the screen, holds the recorded sound to silence until play is
+pressed and to sound after, drags the edge, and opens a second window that remembers the
+panel. The first runs found four faults: a function the kit calls without its object,
+a folder's count that never came, a song's controls past the panel's edge, and an edge
+that ran ahead of the pointer, because a drag's place is told from where it was pressed.
+
+Beside the drawing, three differences. The line with "7 items" keeps its place under
+the panel. The list scrolls sideways to Kind and the dates, where the drawing's columns
+are narrower. And **a film shows its facts, with "Open it to play"**: its decoders are in
+`media.elf`, which Tracker is not in, as in Quick Look (`media.md`, M6c).
+
+**Not covered**: a large photograph or a long Word document, which are read on the
+window's thread, so a slow one would hold the list; a window made narrower than 640
+pixels, where the panel hides; a network share; the dark looks; a PC.
+
+The suites it reaches: all passed, none run again.

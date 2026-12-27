@@ -165,6 +165,8 @@ ICONS = {
     "play":       ("play", None),
     # And Video's (`docs/video.html`): the film filling the screen.
     "fullscreen": ("maximize", None),
+    # Tracker's preview panel, shown and hidden.
+    "panelright": ("panel-right", None),
 
     # A page that is a favorite (6zz d3): the same star, filled.
     "starred":    ("star", None),

@@ -6,6 +6,8 @@
 --   p:show("/Home/Photos/harbour.jpg", attrs)      -- the entry's attributes
 --   p.facts        "JPEG picture · 2.4 MB · 4032 × 3024"
 --   p.brief        the same without its size on the disk
+--   p.details      { "JPEG picture", "4032 × 3024" }, the same in pieces
+--   p.wrong        why it would not open, when only its facts are shown
 --   p.opener       "Photo", the application that opens it, or nil
 --   p:place()      -- the page or the second it is at, for `show`'s third
 --   p:zoom_by(1)   -- and zoom_to(1), zoom_to(nil) for the whole of it
@@ -21,8 +23,9 @@
 -- `place()`, `page_shown()`, `zoom()`, `zoom_to(scale, x, y)`, `player()`
 -- and `controls()`. `named` begins the names of the surfaces it lends.
 --
--- A song or a film plays as soon as it is shown, and stops when another
--- file is or the view is released. `p:feeder()` is a view for the window,
+-- A song or a film plays as soon as it is shown - or waits for its play
+-- button in a view made with `waits` - and stops when another file is shown
+-- or the view is released. `p:feeder()` is a view for the window,
 -- added before the first `show`, that keeps it playing.
 
 local ui       = use("/Kosmos/Libraries/ui.lua")
@@ -79,6 +82,8 @@ local function modified(attrs)
   if math.type(m) ~= "integer" or m <= 0 then return nil end
   return clock.long_string(clock.at(m, clock.offset()))
 end
+
+preview.modified = modified
 
 function preview.new(spec)
   local v = ui.view(spec)
@@ -253,15 +258,18 @@ function preview.new(spec)
     if self.kind ~= "facts" then
       local why
 
+      self.wrong = nil
+
       open, why = VIEWERS[self.kind]().open(self, path, named, place)
 
       if open then
         for _, fact in ipairs(open.facts) do said[#said + 1] = fact end
       else
-        self.kind, said[#said + 1] = "facts", why
+        self.kind, self.wrong, said[#said + 1] = "facts", why, why
       end
     end
 
+    self.details = table.move(said, 1, #said, 1, {})
     self.brief = table.concat(said, " · ")
 
     if attrs.kind ~= "directory" and attrs.size then

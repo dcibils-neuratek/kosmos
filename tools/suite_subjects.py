@@ -792,6 +792,9 @@ suite("x86-previewwords", "app", ["app:preview", "lib:preview.lua", "lib:formats
                                   "lib:pdf.lua", "lib:pdfpage.lua", "kit:pdf", "lib:pageset.lua", "lib:textedit.lua",
                                   "lib:docxread.lua", "lib:wmproto.lua"],
       "run_previewwords.py: Preview's find bar, words selected and copied, File Types")
+suite("x86-previewpane", "app", ["app:tracker", "lib:previewpane.lua", "lib:preview.lua", "lib:formats.lua", "lib:viewers",
+                                 "lib:playcontrols.lua", "lib:fileview.lua", "lib:media.lua", AUDIO_X86],
+      "run_previewpane.py: the panel beside Tracker's list - each kind of file, its edge, keys and memory")
 suite("x86-wallpapers", "app", ["app:preferences", "lib:prefs.lua", "lib:wm", "lib:panel.lua",
                                 "app:tracker", "lib:places.lua", "files:assets/wallpapers/*"],
       "run_wallpapers.py: Preferences' wallpaper carousel, wm's thumbnails, Choose a picture")

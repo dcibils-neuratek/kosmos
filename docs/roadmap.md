@@ -1547,8 +1547,8 @@ plate is gone.
 **Xavier redesigned, a client for models from anywhere - ASKED 27 December 2026**
 (Diego: "have a full redesign of the Xavier application. I think it's too basic", "use
 external LLM models hosted in things like Open Router, OpenAI, Anthropic, not only local
-models", "an LLM client that uses models from anywhere"). Designed the same day, for him
-to agree: `xavierclient.md`, the window `xavierclient.html`, steps L1 to L6. **L1 to L4 are
+models", "an LLM client that uses models from anywhere"). Designed the same day, the
+mockup agreed ("Xavier mockup is perfect"): `xavierclient.md`, the window `xavierclient.html`, steps L1 to L6. **L1 to L4 are
 Release 1's** ("Yes Xavier should be in release 1"); L5 and L6 after it. Not built.
 
 **Xavier, an assistant on this machine - AGREED on 8 November 2026: E1,
@@ -2188,7 +2188,7 @@ package that does, where the server has one. **PSD** is the first: the layers an
 flattened picture a PSD carries, by the reader `photoedit.md` plans for Kosmos Paint,
 which becomes this one.
 
-**A preview panel in Tracker - ASKED 27 December 2026** (Diego: "We should add preview panel to tracker as well as now we have all the features developed for it", "So we can preview files in tracker directly"): the file chosen, shown beside the list by Preview's own view, in a panel that is shown, hidden and made wider. Drawn and agreed the same day ("Preview panel is great"): songs and films wait for play, the panel starts hidden, and it is Release 1's, after V5. Not built: `trackerpreview.html`.
+**A preview panel in Tracker - ASKED 27 December 2026** (Diego: "We should add preview panel to tracker as well as now we have all the features developed for it", "So we can preview files in tracker directly"): the file chosen, shown beside the list by Preview's own view, in a panel that is shown, hidden and made wider. Drawn and agreed the same day ("Preview panel is great"): songs and films wait for play, the panel starts hidden, and it is Release 1's, after V5. **Built, 0.12.480** (`testing.md` 18.1381), but for a film's picture, which waits for films drawn from `media.elf`: `trackerpreview.html`.
 
 **The processor's speed: measured, then asked for** - Diego, 11 October
 2026, with Cafesa3D rendering the same scene on both machines: "Why is the

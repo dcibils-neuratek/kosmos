@@ -107,7 +107,9 @@ decoded when the key rests, off the window's own thread (`window:ask`,
 
 And a panel inside Tracker's window, the same view beside the list, asked for on 27
 December and agreed as drawn: `trackerpreview.html`. Songs and films wait there for
-play, the panel starts hidden, and it is Release 1's. Not built.
+play, the panel starts hidden, and it is Release 1's. **Built, 0.12.480**
+(`previewpane.lua`, `testing.md` 18.1381). A film shows its facts there, as in Quick
+Look: Tracker is not in `media.elf`, where the film decoders are.
 
 Release 1 ends there. Then:
 

@@ -46,7 +46,12 @@ function viewer.open(view, path, named, place)
     return nil, "it would not play: " .. wrong
   end
 
-  film:play(place or 0)
+  if view.waits then
+    film:seek(place or 0)
+    film:draw(surface, film:position(), 0, 0, w, h)
+  else
+    film:play(place or 0)
+  end
 
   local seconds = film.duration or 0
   local o = { facts = { ("%d \u{d7} %d"):format(film.width or 0, film.height or 0),

@@ -1201,7 +1201,10 @@ fv = fileview.new{
   on_context = function(e, sx, sy) context_menu(e, sx, sy) end,
   on_heading_context = function(sx, sy) columns_menu(sx, sy) end,
   on_columns = function(c) columns_save(c) end,
-  on_paint = function() net.paints = net.paints + 1 end,
+  on_paint = function()
+    net.paints = net.paints + 1
+    if P.pane then P.pane:note() end
+  end,
   say = function(text) status.text = text end,
 }
 
@@ -1962,7 +1965,8 @@ local function look_at()
   for k, v in pairs(e.attrs or {}) do attrs[k] = v end
   attrs.kind, attrs.size = e.kind, e.size
 
-  local shown = looking.view:show(path_of(e), attrs)
+  local at = P.pane and P.pane:quiet(path_of(e))
+  local shown = looking.view:show(path_of(e), attrs, at)
 
   looking.sheet.title = e.name
   looking.open.text = shown and looking.view.opener and "Open in " .. looking.view.opener or "Open"
@@ -2083,6 +2087,11 @@ function rows:key(c)
       open_selected()
     end
 
+    return true
+  end
+
+  if c == ui.keywith(112, ui.CTRL | ui.SHIFT) and P.pane then
+    P.pane:toggle()
     return true
   end
 
@@ -2794,6 +2803,9 @@ local new_button = ui.iconbutton{ icon = "newfolder",
 local view_button = ui.iconbutton{ icon = "menu", name = "view" }
 local more_button = ui.iconbutton{ icon = "more", name = "more" }
 
+P.pane_button = ui.iconbutton{ icon = "panelright", name = "Preview Panel",
+                               on_click = function() P.pane:toggle() end }
+
 -- What each opens, by name for an automation and the launcher pad.
 view_button.menu = function() return view_menu() end
 more_button.menu = function() return win:with_edit_items(more_menu()) end
@@ -2814,7 +2826,7 @@ end
 header = ui.header{
   x = SIDE_W, y = 0, w = W - SIDE_W, title = "", edge = { 6, 8 },
   left = { back_button, forward_button, place_button },
-  right = { over, search, new_button, view_button, more_button },
+  right = { over, search, new_button, view_button, P.pane_button, more_button },
 
   -- The title bar, when the look has none; its window from the start, so
   -- the place it says for View below already leaves room for the three.
@@ -3758,6 +3770,7 @@ local more_items = {
   { text = "Move to Trash", on_choose = function() delete_selected() end },
   { text = "Empty Trash", on_choose = function() empty_trash() end },
   { separator = true },
+  { text = "Preview Panel", hint = "Ctrl Shift P", on_choose = function() P.pane:toggle() end },
   { text = "Refresh",     on_choose = function() refresh_places() show(where) end },
 }
 
@@ -3781,6 +3794,8 @@ function more_menu()
   for _, it in ipairs(more_items) do
     if it.text == "Move to Trash" and places.sticks.volume_of(where) then
       it = { text = "Delete\u{2026}", on_choose = it.on_choose }
+    elseif it.text == "Preview Panel" then
+      it.mark = P.pane:on()
     end
 
     out[#out + 1] = it
@@ -4263,6 +4278,31 @@ chrome(count)
 chrome(job_bar)
 chrome(job_words)
 chrome(stop_button)
+
+-- The preview panel, over the files' right (`previewpane.lua`).
+if not backdrop then
+  P.pane = use("/Kosmos/Libraries/previewpane.lua").new{
+    win = win, files = fv, top = CONTENT_Y, bottom = FOOT_H,
+    path_of = path_of, where = function() return where end,
+    on_open = function() open_selected() end,
+    on_info = function() open_info{ path_of(marked_entries(rows.shown)[1]) } end,
+    on_extract = function(path) extract_zip(path) end,
+    on_window = function(words)
+      fs.send("/Running/wm", { type = "launch", program = "preview", args = words })
+    end,
+    lay = function(taken)
+      P.pane_button.ground = taken > 0 and theme.line_soft or nil
+
+      for _, v in ipairs{ rows, banner, seen_card, machines } do
+        v._insets.right = taken
+        v:resize(math.max(0, win.w - SIDE_W - taken), v.h)
+      end
+    end,
+  }
+
+  function win:on_resize() P.pane:fit() end
+  P.pane:fit()
+end
 
 refresh_places()
 

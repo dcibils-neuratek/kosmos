@@ -21,7 +21,7 @@ function viewer.open(view, path, _, place)
   local o = { facts = { controls.clock(seconds) } }
 
   if place then song:seek(place) end
-  song:play()
+  if not view.waits then song:play() end
 
   function o:player()
     return { on = song.playing, at = song:position(), total = seconds,
@@ -46,15 +46,27 @@ function viewer.open(view, path, _, place)
     return song.playing
   end
 
+  -- The cover beside the names; over them where the view is narrow.
   local function layout()
     local w, h = view.w, view.h
+
+    if w < 420 then
+      local tw = math.min(w - 32, 300)
+      local side = math.max(64, math.min(tw, h - 130))
+      local x, y = (w - tw) // 2, math.max(8, (h - side - 104) // 2)
+      local names = y + side + 14
+
+      return { side = side, x = (w - side) // 2, y = y, tx = x, tw = tw, names = names,
+               controls = controls.at(x, names + 2 * gfx.font.h + 14, tw) }
+    end
+
     local side = math.max(96, math.min(220, h - 80, (w - 80) // 2))
     local x = math.max(24, (w - side - 26 - math.min(360, w - side - 90)) // 2)
     local tx = x + side + 26
     local tw = math.max(120, math.min(360, w - tx - 24))
     local y = (h - side) // 2
 
-    return { side = side, x = x, y = y, tx = tx, tw = tw,
+    return { side = side, x = x, y = y, tx = tx, tw = tw, names = y + side // 2 - 2 * gfx.font.h - 8,
              controls = controls.at(tx, y + side // 2 + 6, tw) }
   end
 
@@ -67,17 +79,19 @@ function viewer.open(view, path, _, place)
       g:picture(at.x, at.y, at.side, at.side, cover)
     else
       g:fill_round(at.x, at.y, at.side, at.side, theme.raised, theme.radius.card)
-      files.icon(g, at.x + (at.side - 96) // 2, at.y + (at.side - 96) // 2,
-                 { name = name, kind = "file", attrs = view.attrs or {} }, path, 96)
+      local icon = math.min(96, at.side)
+
+      files.icon(g, at.x + (at.side - icon) // 2, at.y + (at.side - icon) // 2,
+                 { name = name, kind = "file", attrs = view.attrs or {} }, path, icon)
     end
 
     local who = tags.artist or "Unknown artist"
 
     if tags.album then who = who .. " \u{b7} " .. tags.album end
 
-    g:text(at.tx, at.y + at.side // 2 - 2 * gfx.font.h - 8, ui.fitted(tags.title or name, at.tw),
+    g:text(at.tx, at.names, ui.fitted(tags.title or name, at.tw),
            theme.text, nil, "heading")
-    g:text(at.tx, at.y + at.side // 2 - gfx.font.h - 6, ui.fitted(who, at.tw), theme.text_dim)
+    g:text(at.tx, at.names + gfx.font.h + 2, ui.fitted(who, at.tw), theme.text_dim)
     controls.draw(g, at.controls, self:player())
   end
 

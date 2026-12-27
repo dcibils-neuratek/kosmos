@@ -7,7 +7,8 @@ we should be able to also use external LLM models hosted in things like Open
 Router, OpenAI, Anthropic, not only local models, but we should be able to have
 Xavier as an LLM client that uses models from anywhere."
 
-**For Diego to agree; nothing here is built.** The window is `xavierclient.html`,
+**The mockup is agreed** ("Xavier mockup is perfect", 27 December), the $10 limit it
+shows with it. Nothing here is built. The window is `xavierclient.html`,
 which works, and the diagram is `xavierclient-architecture.png`. The engine that
 runs models on this computer stays as `xavier.md` has it, and becomes one of the
 places a model can be. This page replaces that one's window (X4) and carries its
