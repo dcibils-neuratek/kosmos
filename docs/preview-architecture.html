@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!-- Preview and what it stands on; docs/preview.md is the argument.
+  Rendered to docs/preview-architecture.png by headless Chrome at twice its size. -->
+<html lang="en"><head><meta charset="utf-8"><title>Kosmos Preview architecture</title><style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --kit: #fdeee6; --kit-line: #eab89c; --kit-ink: #7a3412;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --grown: #0f8a6a; --agreed: #8a5cc7; --path: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 390px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code, td code, li code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .grown { border-color: var(--grown) !important; border-style: dashed !important; }
+  .agreed { border-color: var(--agreed) !important; border-style: dotted !important; border-width: 2px !important; }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.g { background: var(--grown); }
+  .tag.a { background: var(--agreed); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .kit { background: var(--kit); border-color: var(--kit-line); } .kit h2 { color: var(--kit-ink); } .kit .box { border-color: var(--kit-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .p { color: var(--path); font: 600 13px "Plex Mono", monospace; }
+  .apps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .apps span { font-size: 12.5px; background: #fff; border: 1px solid var(--app-line); border-radius: 6px; padding: 1px 7px; color: var(--app-ink); }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 24px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 40%; }
+  .side .note { font-size: 13px; color: var(--dim); margin-top: 6px; }
+  .proc { position: absolute; top: 14px; right: 18px; font-size: 12px; color: var(--lua-ink); }
+</style></head><body>
+<h1>Preview - what it stands on</h1>
+<p class="sub">One view shows a file. Tracker puts it in a panel when Space is pressed, and Preview puts it in a window. Everything that reads a format is Kosmos's, so any program can use it.</p>
+<div class="legend"><span><i style="border-color:var(--new);background:#fff"></i>new in Release 1</span><span><i style="border-color:var(--grown);background:#fff;border-style:dashed"></i>existing, grown</span><span><i style="border-color:var(--agreed);background:#fff;border-style:dotted"></i>after Release 1</span><span class="p">P</span><span>an arrow through a folder of photographs</span></div>
+<div class="grid"><div><div class="layer app"><h2>Applications</h2><div class="row" style="grid-template-columns:repeat(3,1fr)"><div class="box new"><span class="tag">NEW</span><b>Preview</b><p>the window: arrows, zoom, find, copy, Open in, File Types <span class="p">P1</span></p></div><div class="box grown"><span class="tag g">GROWN</span><b>Tracker</b><p>Space shows the panel, as today; a button turns it into the window</p></div><div class="box agreed"><span class="tag a">LATER</span><b>Open panel, Mail</b><p>may show the same view for a file or an attachment</p></div></div></div>
+<div class="layer lua"><h2>Lua libraries, inside the program that asks</h2><div class="row" style="grid-template-columns:repeat(3,1fr)"><div class="box grown"><span class="tag g">GROWN</span><b>preview.lua</b><p>the view; chooses a viewer by the file's kind <span class="p">P2</span></p></div><div class="box new"><span class="tag">NEW</span><b>viewers/</b><p>a file for each kind: picture, PDF, song, film, text, code, document, ZIP</p></div><div class="box new"><span class="tag">NEW</span><b>formats.lua</b><p>which kind a file is, and which translator reads it; every program asks here</p></div><div class="box "><b>pictures.lua, media.lua, video.lua</b><p>a picture, a song, a film <span class="p">P3</span></p></div><div class="box "><b>docview.lua, docxread.lua, pagedraw.lua</b><p>Markdown and text; Word documents drawn as Write draws them</p></div><div class="box "><b>zip.lua, pdf.lua, ui.editor</b><p>a ZIP's list and Extract; pages; code in its colours</p></div></div></div>
+<div class="layer kit"><h2>Kits, in C</h2><div class="row" style="grid-template-columns:repeat(4,1fr)"><div class="box "><b>Picture Kit</b><p>JPEG, PNG and the rest into a surface <span class="p">P4</span></p></div><div class="box "><b>PDF Kit</b><p>a page into a surface; its words, for Find</p></div><div class="box "><b>Compress Kit</b><p>what a ZIP holds</p></div><div class="box agreed"><span class="tag a">LATER</span><b>3D Kit</b><p>models: GLB, OBJ, STL, FBX, 3DS</p></div></div></div>
+<div class="layer srv"><h2>Processes it asks</h2><div class="row" style="grid-template-columns:repeat(3,1fr)"><div class="box "><b>diskfs, drives, smbfs</b><p>the file's bytes, into a region <span class="p">P3</span></p></div><div class="box "><b>Window manager, audio server</b><p>shows the surface; plays the sound</p></div><div class="box agreed"><span class="tag a">LATER</span><b>A translator's own process</b><p>an application's or a package's: the bytes in, one answer out, and nothing else</p></div></div></div>
+<div class="layer kern"><h2>Nebula</h2><div class="row" style="grid-template-columns:repeat(2,1fr)"><div class="box "><b>Regions</b><p>a file, a page, a film's frame: shared memory, never a message</p></div><div class="box agreed"><span class="tag a">LATER</span><b>Capabilities</b><p>a stranger's translator is handed two regions: no files, no network, no window</p></div></div></div>
+</div><div class="side"><div class="card"><h3>An arrow held down</h3><ol><li><span class="p">P1</span> The next file's name and facts are drawn at once.</li><li><span class="p">P2</span> Its kind picks the viewer. The picture is asked for when the key rests.</li><li><span class="p">P3</span> The file is read into a region, away from the window's own thread.</li><li><span class="p">P4</span> The decoder fills a surface, and the window shows it. One overtaken by the next key is dropped.</li></ol><p class="note">A film takes the path Video uses today, unchanged.</p></div>
+<div class="card"><h3>Where a format comes from</h3><table><tr><td>Kosmos</td><td><code>translators/</code>, run in the program</td></tr><tr><td>A package</td><td>PSD first; after Release 1</td></tr><tr><td>An application</td><td>its own format, while it is installed; after Release 1</td></tr><tr><td>You</td><td><code>/Home/Translators</code>; after Release 1</td></tr></table></div>
+<div class="card"><h3>When something is wrong</h3><table><tr><td>Unknown format</td><td>its icon and its facts</td></tr><tr><td>Damaged file</td><td>the same, and why</td></tr><tr><td>Translator stops or hangs</td><td>a file that cannot be shown; Preview goes on</td></tr></table></div></div></div></body></html>

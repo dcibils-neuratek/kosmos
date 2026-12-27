@@ -1316,7 +1316,7 @@ def main():
                     click(px_ + 208 + 60, py_ + 34 + 26 + (row - 1) * 32 + 16)
                     click(px_ + 580, py_ + 370)                          # Open
 
-            found = said("cafesa3d: translator STL from ", mark, 1) or ""
+            found = said("formats: translator STL from ", mark, 1) or ""
 
             for row, name, want in ((1, "a-cube", "1 objects"), (2, "b-parts", "2 objects"),
                                     (4, "Parts", "3 objects")):
@@ -1327,7 +1327,7 @@ def main():
                 check(got.startswith("%s, %s, " % (name, want)) and got.endswith(", 0 skipped"),
                       "importing %s did not bring in %s with nothing skipped: %r" % (name, want, got))
 
-            found = found or said("cafesa3d: translator STL from ", 0, 1) or ""
+            found = found or said("formats: translator STL from ", 0, 1) or ""
             check(found.startswith("/Kosmos/Libraries/translators/stl.lua, reads stl, writes stl"),
                   "the STL translator was not found in /Kosmos/Libraries/translators: %r" % found)
 
@@ -1366,7 +1366,7 @@ def main():
                                            guest.seen.find("cafesa3d: imported zz-monkey", mark),
                                            10) or ""),
                   "the FBX's parts are not named for the object and its material")
-            found = said("cafesa3d: translator Autodesk FBX from ", 0, 1) or ""
+            found = said("formats: translator Autodesk FBX from ", 0, 1) or ""
             check(found.startswith("/Kosmos/Libraries/translators/fbx.lua, reads fbx"),
                   "the FBX translator was not found in /Kosmos/Libraries/translators: %r" % found)
 

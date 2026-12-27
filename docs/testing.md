@@ -54068,3 +54068,19 @@ be chosen. The list hears every press now.
 
 **Not covered**: a password set all the way from Welcome, whose sheet `x86-lockpage` holds; the
 network's answer arriving while the page is open, or while a person is choosing.
+
+## 18.1376 Preview V1: viewers in files of their own, and one list of formats (27 December 2026)
+
+`preview.lua` was one file of 585 lines. Each kind it shows is now a file in
+`user/lib/viewers/` - picture, PDF, song, film - and the play button and its bar are
+`playcontrols.lua`. `formats.lua` answers what kind a file is and which translator reads
+it; Cafesa3D's own finder is gone and it asks there. Nothing on the screen changed.
+
+A translator in `/Home/Translators` is run only by a program that imports files, which is
+Cafesa3D. Quick Look asks what a file is through Kosmos's own alone, so a stranger's
+translator does not run in Tracker.
+
+`run_quicklook.py`'s 14 checks and `run_cafesa3d.py`'s 74 and 60 pass as they were, but
+for the line that names a translator, which `formats.lua` prints now.
+
+**Not covered**: a model chosen in Quick Look, which shows its facts until V6.

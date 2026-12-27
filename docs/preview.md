@@ -3,7 +3,9 @@
 Any file, shown. The space bar shows it in a panel over Tracker, which is
 Quick Look and is built; opening the file shows the same thing in a window.
 Drawn in `preview.html`, and agreed on 27 December 2026 with the answers
-recorded in `roadmap.md` (*Viewer*). Not built.
+recorded in `roadmap.md` (*Viewer*). V1 built.
+The diagram is `preview-architecture.png`, drawn from
+`preview-architecture.html`.
 
 ## What a person can do
 
@@ -94,7 +96,7 @@ decoded when the key rests, off the window's own thread (`window:ask`,
 ## The steps
 
 1. **V1**: `preview.lua` split into viewers with nothing seen to change, and
-   `formats.lua` with Kosmos's own.
+   `formats.lua` with Kosmos's own. **Built, 0.12.475** (`testing.md` 18.1376).
 2. **V2**: the window: header, arrows, zoom, Open in, the panel's button.
 3. **V3**: Markdown, text and code; Reader removed.
 4. **V4**: Word documents; ZIP.

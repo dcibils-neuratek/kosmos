@@ -4046,65 +4046,12 @@ end
 
 function FILE.ext(name) return (name:match("%.(%w+)$") or ""):lower() end
 
---------------------------------------------------------------------------
--- Other programs' formats: translators (`roadmap.md` 4l, 5c), as BeOS's
--- Translation Kit had them - one Lua file a format, in /Kosmos/Libraries/translators/
--- and in /Home/Translators for those a person adds, each saying what it
--- reads and writes. Found once, the first time one is wanted. Each is
+-- Other programs' formats, by the translators `formats.lua` finds. Each is
 -- handed the 3D Kit's readers and writers, a way to make a material, and
--- glTF's arithmetic for a world matrix and a linear colour - and nothing of
--- the file system: Cafesa3D reads the bytes it translates and writes what
--- comes back.
---------------------------------------------------------------------------
-
+-- glTF's arithmetic, and nothing of the file system.
+FILE.formats = use("/Kosmos/Libraries/formats.lua")
 FILE.KIT = { read_stl = k3.read_stl, read_obj = k3.read_obj, read_fbx = k3.read_fbx,
              write_stl = k3.write_stl, write_obj = k3.write_obj }
-
-function FILE.translators()
-  if FILE.found then return FILE.found end
-
-  FILE.found = {}
-
-  local where = {}
-
-  -- A folder of the libraries since 27 September (`roadmap.md` 6s c3b):
-  -- the store was listed flat, and a translator was a name that began
-  -- `translators/`.
-  for _, name in ipairs(fs.list("/Kosmos/Libraries/translators") or {}) do
-    if name:match("^[%w_%-]+%.lua$") then
-      where[#where + 1] = "/Kosmos/Libraries/translators/" .. name
-    end
-  end
-
-  for _, name in ipairs(fs.list("/Home/Translators") or {}) do
-    if name:match("^[%w_%-]+%.lua$") then where[#where + 1] = "/Home/Translators/" .. name end
-  end
-
-  for _, path in ipairs(where) do
-    local ok, t = pcall(use, path)
-
-    if ok and type(t) == "table" and type(t.name) == "string"
-       and (type(t.read) == "function" or type(t.write) == "function") then
-      t.reads = type(t.reads) == "table" and t.reads or {}
-      t.writes = type(t.writes) == "table" and t.writes or {}
-      FILE.found[#FILE.found + 1] = t
-      print(("cafesa3d: translator %s from %s, reads %s, writes %s"):format(t.name, path,
-            table.concat(t.reads, " "), table.concat(t.writes, " ")))
-    else
-      print(("cafesa3d: %s is not a translator: %s"):format(path, tostring(t)))
-    end
-  end
-
-  return FILE.found
-end
-
-function FILE.reader_for(ext)
-  for _, t in ipairs(FILE.translators()) do
-    for _, e in ipairs(t.reads) do
-      if e == ext and type(t.read) == "function" then return t end
-    end
-  end
-end
 
 -- Objects out of a file, beside what is there: glTF by Cafesa3D's own
 -- reader, anything else by the translator that reads it.
@@ -4116,7 +4063,7 @@ function FILE.import()
     filter = function(name)
       local ext = FILE.ext(name)
 
-      return ext == "gltf" or ext == "glb" or FILE.reader_for(ext) ~= nil
+      return ext == "gltf" or ext == "glb" or FILE.formats.reader_for(ext) ~= nil
     end,
     on_choose = function(path)
       local bytes, why = fs.read(path)
@@ -4127,7 +4074,7 @@ function FILE.import()
         if ext == "gltf" or ext == "glb" then
           loaded, why = SAMPLES.read(bytes, FILE.dir(path))
         else
-          local t = FILE.reader_for(ext)
+          local t = FILE.formats.reader_for(ext)
           local context = {
             name = stem,
             material = function(base) return material(base, "Plastic") end,
@@ -4234,7 +4181,7 @@ local function more_menu()
 
   local exports = {}
 
-  for _, t in ipairs(FILE.translators()) do
+  for _, t in ipairs(FILE.formats.translators()) do
     if #t.writes > 0 and type(t.write) == "function" then
       exports[#exports + 1] = { text = t.name .. "...", on_choose = function() FILE.export(t) end }
     end

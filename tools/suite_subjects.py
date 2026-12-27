@@ -649,7 +649,7 @@ suite("arm-ide x86-ide", "app", ["app:ide", "lib:lint.lua", "lib:lualex.lua", "l
                                  "kit:console", "app:clock", "lib:bench.lua"],
       "run_ide.py: the IDE's editor keys, saving, project memory, Run/Stop, checking, Find a file")
 suite("arm-cafesa3d-1 arm-cafesa3d-2 x86-cafesa3d-1 x86-cafesa3d-2", "app",
-      ["app:cafesa3d", "kit:3d", "kit:game", "lib:k3dgpu.lua", "lib:scenefile.lua", "lib:translators",
+      ["app:cafesa3d", "kit:3d", "kit:game", "lib:k3dgpu.lua", "lib:scenefile.lua", "lib:translators", "lib:formats.lua",
        "lib:panel.lua", "lib:weblink.lua"],
       "run_cafesa3d.py --part 1|2: select, outline, hide, orbit, wireframe; scenes edited and saved")
 suite("arm-script x86-script", "app", ["app:cafesa3d", "kit:3d", "lib:scenefile.lua"],
@@ -780,7 +780,7 @@ suite("x86-trackerlist", "app", ["app:tracker", "kit:thread", "kit:folder", "lib
 suite("x86-folders", "core", ["app:tracker", "kit:thread", DISK, "server:ramfs", "files:user/servers/folderwatch*",
                               "lib:pulse.lua", "files:kernel/ipc.c"],
       "run_livefolders.py: Tracker relists a folder on the disk's and /Temporary's pulses (P4)")
-suite("x86-quicklook", "app", ["app:tracker", "lib:preview.lua", "lib:pictures.lua", "lib:pdf.lua",
+suite("x86-quicklook", "app", ["app:tracker", "lib:preview.lua", "lib:formats.lua", "lib:viewers", "lib:playcontrols.lua", "lib:pictures.lua", "lib:pdf.lua",
                                "kit:pdf", "lib:media.lua", "lib:video.lua", "app:photo", AUDIO_X86],
       "run_quicklook.py: Space in Tracker - picture, text, PDF, WAV heard, MP4 playing; Photo opens")
 suite("x86-wallpapers", "app", ["app:preferences", "lib:prefs.lua", "lib:wm", "lib:panel.lua",

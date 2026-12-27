@@ -240,7 +240,7 @@ BIN_LUA := $(wildcard user/bin/apps/*.lua) $(wildcard user/bin/apps/*/*.lua) \
            $(wildcard user/bin/programs/*.lua)
 
 LUA_FILES := user/init/init.lua $(BIN_LUA) $(wildcard user/installed/*/*.lua) \
-             $(wildcard user/lib/*.lua) $(wildcard user/lib/translators/*.lua) \
+             $(wildcard user/lib/*.lua) $(wildcard user/lib/translators/*.lua) $(wildcard user/lib/viewers/*.lua) \
              $(wildcard user/lib/wm/*.lua) $(wildcard user/lib/groove/*.lua) \
              $(wildcard user/lib/sysmon/*.lua) $(wildcard user/lib/shell/*.lua) \
              $(wildcard user/tests/*.lua)
@@ -4218,12 +4218,15 @@ SOLAR_DATA := $(shell find user/lib/solar -name '*.lua' 2>/dev/null)
 SOLAR_ROOTED := --rooted user/lib/solar solar/
 
 #
-# Cafesa3D's translators - one Lua file a format, found by Cafesa3D when it
-# starts (`roadmap.md` 4l, 5c) - under `translators/`, so a new format is a
+# The translators - one Lua file a format, found by `formats.lua` - under `translators/`, so a new format is a
 # new file here and nothing else.
 #
 TRANSLATORS := $(wildcard user/lib/translators/*.lua)
 TRANSLATORS_ROOTED := --rooted user/lib/translators translators/
+
+# Preview's viewers, one Lua file for each kind of file it shows.
+VIEWERS := $(wildcard user/lib/viewers/*.lua)
+VIEWERS_ROOTED := --rooted user/lib/viewers viewers/
 
 #
 # **The window manager's parts** (`roadmap.md` 6zn): `wm.lua` in files by
@@ -4260,12 +4263,13 @@ SHELL_ROOTED := --rooted user/lib/shell shell/
 LUACHECK := $(shell find runtime/upstream/luacheck/src/luacheck -name '*.lua' 2>/dev/null)
 LUACHECK_ROOTED := --rooted runtime/upstream/luacheck/src/luacheck luacheck/
 
-$(GEN)/libraries.c: $(wildcard user/lib/*.lua) $(SOLAR_DATA) $(TRANSLATORS) \
+$(GEN)/libraries.c: $(wildcard user/lib/*.lua) $(SOLAR_DATA) $(TRANSLATORS) $(VIEWERS) \
                     $(WM_PARTS) $(GROOVE_PARTS) $(SYSMON_PARTS) $(SHELL_PARTS) $(LUACHECK) tools/progs2c.py $(HOSTDIR)/lua.ok
 	@mkdir -p $(dir $@)
 	python3 tools/progs2c.py libraries_lua $@ $(wildcard user/lib/*.lua) \
 	    $(SOLAR_ROOTED) $(SOLAR_DATA) \
 	    $(TRANSLATORS_ROOTED) $(TRANSLATORS) \
+	    $(VIEWERS_ROOTED) $(VIEWERS) \
 	    $(WM_ROOTED) $(WM_PARTS) \
 	    $(GROOVE_ROOTED) $(GROOVE_PARTS) \
 	    $(SYSMON_ROOTED) $(SYSMON_PARTS) \

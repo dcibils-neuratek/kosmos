@@ -1,3 +1,8 @@
+0.12.475  27 December 2026
+Quick Look: ready to grow into Preview, a window for any file
+    Nothing looks different yet. What Kosmos can read is now one list that
+    every program asks.
+
 0.12.474  27 December 2026
 Welcome: set up the keyboard, the time zone and a password on a new machine
     Its first page shows the three as they are, and each can be changed
