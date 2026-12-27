@@ -288,7 +288,7 @@ that application has nothing to give, and the kit's or the window manager's
 | Application | Copy from it, paste into it | Today | Missing |
 |---|---|---|---|
 | Cafesa3D (`cafesa3d`) | an object; the rendered picture | **P** - its `ui.editor` | objects and the render (C6, C7) |
-| Paint (`paint`) | the canvas or a part of it; a picture pasted in | **N** - own loop | C6 |
+| Paint (`paint`) | the canvas or a part of it; a picture pasted in | **A** - whole, and pasted as a layer (0.12.464) | a part of it, with selections (`photoedit.md`) |
 | Photo Viewer (`photo`) | the picture | **N** | C6 |
 | Camera (`camera`) | the frame shown | **N** - own loop | C6 |
 | Video Player (`video`) | the frame shown | **N** | C6 |
@@ -987,6 +987,12 @@ moved onto it.
   - The PDF Viewer's log line no longer carrying what was copied.
 
   **Test**: a photo pasted into Paint, its pixels compared.
+
+  **Built so far**: the kind, the Photo Viewer's copy, Backlog's paste, and
+  Paint both ways (0.12.464): a paste is a layer above the chosen one, or a
+  new document its size with nothing open; a copy is the whole picture with
+  its transparency. **Left**: Camera, Video, Cafesa3D's render, Maps' view,
+  Mail's composer, Write, and the PDF Viewer's log line.
 - **C7. Applications' own answers.**
   - Calculator (copy the display, paste as keys).
   - Cafesa3D's objects, Automations' steps and Maps' place, each with its

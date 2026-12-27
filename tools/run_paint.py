@@ -102,6 +102,23 @@ CLOSE = ('local wm = use("/Kosmos/Libraries/wmproto.lua")\n'
          'end\n'
          'print("PAINTCLOSED")\n')
 
+CLIP_W, CLIP_H = 64, 48
+
+# A picture copied: all of one colour, then its right half of another.
+PUT = """local s = gfx.surface{ w = %d, h = %d }
+local w, h = s:size()
+s:fill(0, 0, w, h, 0x%08x)
+s:fill(%d, 0, w, h, 0x%08x)
+print("PAINTPUT", use("/Kosmos/Libraries/wmproto.lua").copy_kinds{ picture = s })
+"""
+
+# What the clipboard holds: its size, and a pixel of each half.
+GET = """local got = use("/Kosmos/Libraries/wmproto.lua").paste_into("picture")
+if not got then print("PAINTGET none none none none") return end
+local function at(x) return ("%08x"):format(string.unpack("<I4", sys.region_read(got.region.cap, (20 * got.w + x) * 4, 4))) end
+print("PAINTGET " .. got.w .. " " .. got.h .. " " .. at(5) .. " " .. at(60))
+"""
+
 AT = re.compile(r"paint: canvas at (-?\d+),(-?\d+) (\d+)x(\d+), level (\d+), (\d+)%")
 
 
@@ -150,7 +167,7 @@ def main():
         return 1
 
     telnet, web = scratch.port(), scratch.port()
-    guest = S.boot(image, telnet, web)
+    guest = S.boot(image, telnet, web, extra=["-fw_cfg", "name=opt/kosmos/cliptest,string=1"])
 
     def wait(pattern, since, what, seconds=60):
         deadline = time.monotonic() + seconds
@@ -185,6 +202,10 @@ def main():
         session.put(LAUNCH.format(program=PROGRAM, args=args).encode(), "/Temporary/paintlaunch.lua")
         session.run("/Temporary/paintlaunch.lua")
         return mark
+
+    def script(called, text):
+        session.put(text.encode(), "/Temporary/%s.lua" % called)
+        return session.run("/Temporary/%s.lua" % called)
 
     def close():
         mark = len(guest.seen)
@@ -261,6 +282,45 @@ def main():
 
         at = settled_at(mark, "where the reopened canvas landed")
         said["reopened pixels"] = probe(at, "the document reopened")
+
+        # ---- a picture pasted over it ---------------------------------------
+        script("paintput", PUT % (CLIP_W, CLIP_H, 0xff0ac83c, CLIP_W // 2, 0xff0ac83c))
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-v")
+        wait(r"paint: placed the clipboard as layer (\d+)", mark, "the picture pasted")
+        x, y, w, h, _, _ = at
+        deadline = time.monotonic() + 10
+
+        while True:
+            _, _, px = R.pixel_reader(guest.screendump())
+            got = tuple(px(x + w // 2, y + h // 2))
+
+            if got == (0x0a, 0xc8, 0x3c) or time.monotonic() > deadline:
+                break
+
+            time.sleep(0.2)
+
+        check(got == (0x0a, 0xc8, 0x3c), "the pasted picture shows %r in the middle" % (got,))
+        beside = tuple(px(x + PROBES[0][0], y + PROBES[0][1]))
+        check(all(abs(a - b) <= TOLERANCE for a, b in zip(beside, multiply(*PROBES[0]))),
+              "beside the pasted picture the canvas is %r" % (beside,))
+        close()
+
+        # ---- pasted with nothing open, and copied out as it went in ---------
+        script("paintput", PUT % (CLIP_W, CLIP_H, 0x80402010, CLIP_W // 2, 0xff0ac83c))
+        mark = launch("")
+        wait(r"wm: window Kosmos Paint", mark, "Paint's window")
+        time.sleep(1)
+        guest.sendkey("ctrl-v")
+        wait(r"paint: placed the clipboard as layer 1", mark, "the picture pasted into a new one")
+        script("paintput", 'use("/Kosmos/Libraries/wmproto.lua").copy("nothing")\nprint("PAINTPUT")')
+        guest.sendkey("ctrl-c")
+        wait(r"paint: copied the picture, done", mark, "the picture copied")
+        out = script("paintget", GET).decode(errors="replace")
+        m = re.search(r"PAINTGET (\S+) (\S+) (\S+) (\S+)", out)
+        said["copied out"] = m and m.groups()
+        check(m and m.groups() == (str(CLIP_W), str(CLIP_H), "80402010", "ff0ac83c"),
+              "a picture pasted and copied out came back as %r" % (m and m.groups(),))
         close()
     except Exception as e:                  # noqa: BLE001 - said below
         fails.append("the boot stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))
@@ -287,7 +347,8 @@ def main():
         return 1
 
     print("PASS: paint - a picture and a Multiply layer composed as the host works it out, "
-          "saved as a .paint and opened again to the same pixels")
+          "saved as a .paint and opened again to the same pixels; a picture pasted over it, and one "
+          "pasted with nothing open copied out again with its transparency")
     return 0
 
 

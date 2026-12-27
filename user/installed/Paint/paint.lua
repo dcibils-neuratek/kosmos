@@ -1,6 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: copies picture files
+-- kosmos: copies picture
+-- kosmos: pastes picture
 -- kosmos: icon paint
 -- kosmos: name Kosmos Paint
 -- kosmos: section Media & Graphics
@@ -46,6 +47,7 @@ local files    = use("/Kosmos/Libraries/files.lua")
 local keys     = use("/Kosmos/Libraries/keys.lua")
 local paintdoc = use("/Kosmos/Libraries/paintdoc.lua")
 local undo     = use("/Kosmos/Libraries/undo.lua")
+local wmproto  = use("/Kosmos/Libraries/wmproto.lua")
 local inspector = use("/Kosmos/Libraries/inspector.lua")
 local picture  = use("/Kosmos/Kits/picture")
 local canvas   = use("/Kosmos/Kits/canvas")
@@ -259,13 +261,10 @@ local function begin(d, c)
   if rows[1] then selected = rows[1].layer.id end
 end
 
--- A picture as a layer of `doc`, above `above` or at the top.
-local function place_picture(p, above)
-  local pic, facts = picture.read(p, { depth = doc.depth })
-
-  if not pic then return nil, facts end
-
-  local l = assert(doc:add_layer{ kind = "pixels", name = base(p), source = p, above = above })
+-- A decoded picture or a surface as a layer called `called`, in the middle
+-- of `doc`, above `above` or at the top.
+local function lay(pic, called, source, above)
+  local l = assert(doc:add_layer{ kind = "pixels", name = called, source = source, above = above })
   local ok, why = cv:plane(l.id, 4)
 
   if ok then
@@ -274,8 +273,6 @@ local function place_picture(p, above)
     ok, why = cv:place(l.id, pic, (doc.w - pw) // 2, (doc.h - ph) // 2)
   end
 
-  pic:free()
-
   if not ok then
     doc:remove(l.id)
     return nil, why
@@ -283,6 +280,18 @@ local function place_picture(p, above)
 
   doc:touched(l.id)
   return l
+end
+
+-- A picture file as a layer of `doc`.
+local function place_picture(p, above)
+  local pic, facts = picture.read(p, { depth = doc.depth })
+
+  if not pic then return nil, facts end
+
+  local l, why = lay(pic, base(p), p, above)
+
+  pic:free()
+  return l, why
 end
 
 local function open_picture(p)
@@ -1259,6 +1268,15 @@ local function open_one()
   if chooser then chooser:run() end
 end
 
+-- What a new layer needs once it is laid.
+local function layer_added(l, from)
+  selected = l.id
+  print(("paint: placed %s as layer %d"):format(from, l.id))
+  sync_controls()
+  changed()
+  say_sub()
+end
+
 local function place_one()
   if not doc then return end
 
@@ -1273,15 +1291,72 @@ local function place_one()
         return
       end
 
-      selected = l.id
-      print(("paint: placed %s as layer %d"):format(p, l.id))
-      sync_controls()
-      changed()
-      say_sub()
+      layer_added(l, p)
     end,
   }
 
   if chooser then chooser:run() end
+end
+
+--------------------------------------------------------------------------
+-- The clipboard: the whole picture out, and a picture in as a new layer.
+--------------------------------------------------------------------------
+
+local function copy_picture()
+  local s = gfx.surface{ w = doc.w, h = doc.h }
+  local ok, why = cv:render(s, 0, 0, 0, doc.w, doc.h, 0, 0, true)
+
+  if ok then ok, why = wmproto.copy_kinds{ picture = s } end
+  if not ok then win:notice("Couldn't copy it: " .. tostring(why)) end
+
+  print("paint: copied the picture, " .. (ok and "done" or tostring(why)))
+end
+
+-- A picture pasted with nothing open begins a new one its size.
+local function paste_picture()
+  local got, why = wmproto.paste_into("picture")
+
+  if not got then
+    if why then win:notice("Couldn't paste it: " .. tostring(why)) end
+    return
+  end
+
+  local l
+
+  if not doc then
+    local d = assert(paintdoc.new{ w = got.w, h = got.h, depth = 8, profile = "sRGB" })
+    local c, cwhy = canvas.open(d.w, d.h, d.depth)
+
+    why = cwhy
+
+    if c then
+      begin(d, c)
+      title, path = "Pasted Picture", nil
+    end
+  end
+
+  if doc then l, why = lay(got.surface, "Pasted Picture", nil, selected) end
+
+  use("/Kosmos/Libraries/regions.lua").free(got.region)
+
+  if not l then
+    win:notice("Couldn't paste it: " .. tostring(why))
+    return
+  end
+
+  layer_added(l, "the clipboard")
+  if fit then to_fit() end
+end
+
+win.pastes = "picture"
+
+function win:edit_can(kind) return kind == "paste" or (kind == "copy" and doc ~= nil) end
+
+function win:on_edit(kind)
+  if not self:edit_can(kind) then return false end
+
+  if kind == "copy" then copy_picture() else paste_picture() end
+  return true
 end
 
 local dots = ui.dots(function()

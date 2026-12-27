@@ -23,7 +23,7 @@
  *                                       plane, mask }, bottom to top
  *   c:focus(id)
  *   c:levels()                          how many pyramid levels have pixels
- *   c:render(surface, level, x, y, w, h [, dx, dy])
+ *   c:render(surface, level, x, y, w, h [, dx, dy [, bare]])
  *                                       the composite of that rectangle of
  *                                       the level onto the surface at dx,
  *                                       dy, over a checkerboard
@@ -56,6 +56,7 @@
  */
 
 #include <math.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -262,10 +263,10 @@ static inline uint32_t premul(uint32_t c, uint32_t a, uint32_t max)
 /*
  * One row of a picture into a plane's pixels at the document's depth:
  * straight to premultiplied, 8 to 16 bits by `* 257`, 16 to 8 by the
- * rounding `gfx_narrow16` uses.
+ * rounding `gfx_narrow16` uses. `opaque` takes an 8-bit picture's alpha as full.
  */
 static void place_row(uint8_t *out, const uint8_t *in, unsigned w, unsigned from_depth,
-                      unsigned to_depth)
+                      unsigned to_depth, bool opaque)
 {
     for (unsigned x = 0; x < w; x++) {
         uint32_t r, g, b, a;
@@ -274,7 +275,7 @@ static void place_row(uint8_t *out, const uint8_t *in, unsigned w, unsigned from
             uint32_t v;
 
             memcpy(&v, in + (size_t)x * 4, 4);
-            a = v >> 24;
+            a = opaque ? 255u : v >> 24;
             r = (v >> 16) & 0xff;
             g = (v >> 8) & 0xff;
             b = v & 0xff;
@@ -314,11 +315,30 @@ static void place_row(uint8_t *out, const uint8_t *in, unsigned w, unsigned from
     }
 }
 
+/* Whether every pixel's alpha is 0: a copy of the screen, whose top byte
+ * means nothing. */
+static bool no_alpha(const struct picture_held *pic)
+{
+    for (unsigned y = 0; y < pic->h; y++) {
+        const uint32_t *row = (const uint32_t *)(const void *)
+                              ((const uint8_t *)pic->rows + (size_t)y * pic->pitch);
+
+        for (unsigned x = 0; x < pic->w; x++) {
+            if (row[x] >> 24 != 0) return false;
+        }
+    }
+
+    return true;
+}
+
+/* `cv:place(id, picture or surface, x, y)`: laid on a layer, from `x`, `y`. */
 static int l_place(lua_State *L)
 {
     struct doc *d = check_doc(L, 1);
     uint32_t id = check_u32(L, 2);
-    struct picture_held *pic = luaL_checkudata(L, 3, PICTURE_MT);
+    struct picture_held *pic = luaL_testudata(L, 3, PICTURE_MT);
+    struct picture_held lent = { .depth = 8 };
+    bool opaque = false;
     lua_Integer x = luaL_optinteger(L, 4, 0);
     lua_Integer y = luaL_optinteger(L, 5, 0);
     struct plane_rec *p = plane_find(d, id);
@@ -328,6 +348,16 @@ static int l_place(lua_State *L)
     int r = CANVAS_OK;
 
     if (p == NULL || p->channels != 4) return fail(L, "not a layer's plane");
+
+    if (pic == NULL) {
+        unsigned sp;
+
+        lent.rows = (void *)kosmos_surface_pixels(L, 3, &lent.w, &lent.h, &sp);
+        lent.pitch = sp;
+        pic = &lent;
+        opaque = no_alpha(pic);
+    }
+
     if (pic->rows == NULL) return fail(L, "the picture was freed");
     if (x <= -(lua_Integer)pic->w || y <= -(lua_Integer)pic->h
         || x >= (lua_Integer)d->w || y >= (lua_Integer)d->h) {
@@ -347,7 +377,7 @@ static int l_place(lua_State *L)
         for (unsigned k = 0; k < n; k++) {
             place_row(band + (size_t)k * pitch,
                       (const uint8_t *)pic->rows + (size_t)(y0 + k) * pic->pitch,
-                      pic->w, pic->depth, d->depth);
+                      pic->w, pic->depth, d->depth, opaque);
         }
 
         r = canvas_put(d->c, id, (long)x, (long)y + (long)y0, pic->w, n, band, pitch);
@@ -490,6 +520,25 @@ static inline uint32_t over_checker(const uint16_t *p, uint32_t bg)
     return 0xff000000u | c[0] << 16 | c[1] << 8 | c[2];
 }
 
+/* A premultiplied 16-bit pixel as straight `0xAARRGGBB`. */
+static inline uint32_t straight(const uint16_t *p)
+{
+    uint32_t a = p[3], out = (a * 255u + 32767u) / 65535u << 24;
+
+    for (int k = 0; k < 3 && a > 0; k++) {
+        uint32_t c = (p[k] * 255u + a / 2) / a;
+
+        out |= (c > 255u ? 255u : c) << (16 - 8 * k);
+    }
+
+    return out;
+}
+
+/*
+ * `cv:render(surface, level, x, y, w, h, dx, dy, bare)`: a part of a level
+ * composed into the surface at `dx`, `dy`, over the checkerboard, or with
+ * its own transparency when `bare`.
+ */
 static int l_render(lua_State *L)
 {
     struct doc *d = check_doc(L, 1);
@@ -502,6 +551,7 @@ static int l_render(lua_State *L)
     lua_Integer h = luaL_checkinteger(L, 7);
     lua_Integer dx = luaL_optinteger(L, 8, 0);
     lua_Integer dy = luaL_optinteger(L, 9, 0);
+    bool bare = lua_toboolean(L, 10);
     uint16_t *band;
     int r = CANVAS_OK;
 
@@ -534,7 +584,8 @@ static int l_render(lua_State *L)
             long cy = (long)(dy + y0 + k);
 
             for (lua_Integer i = 0; i < w; i++) {
-                o[i] = over_checker(s + i * 4, checker((long)(dx + i), cy));
+                o[i] = bare ? straight(s + i * 4)
+                            : over_checker(s + i * 4, checker((long)(dx + i), cy));
             }
         }
     }

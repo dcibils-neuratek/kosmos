@@ -1,3 +1,7 @@
+0.12.464  27 December 2026
+Paint: a picture is copied with Ctrl C and pasted with Ctrl V
+    A pasted picture is a new layer, or a new picture when nothing is open. Copy takes the whole picture, transparency included.
+
 0.12.463  27 December 2026
 Tests: each asks for a port nothing else has
     Two gates in a row had failed one suite because its port was taken. Nothing in Kosmos changed.

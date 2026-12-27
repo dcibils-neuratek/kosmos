@@ -53883,3 +53883,17 @@ outgoing connections. Every suite that drew a number asks it now, 188 places.
 boot's `timed` printed for the answer to its own `timed zone`; it waits for the refusal
 now. `x86-display-1` drew its bars before the network's last two lines had come, and they
 scrolled them; it waits for those. Kosmos had answered rightly both times.
+
+## 18.1365 A picture into Paint and out of it (27 December 2026)
+
+`x86-paint` copies a picture from a script and presses Ctrl V over an open document: a new
+layer, its colour in the middle of the canvas and the document's own beside it. Then with
+nothing open: the paste begins a picture of its size, and Ctrl C, read back by a script,
+gives the same size and the same two pixels, one of them half transparent.
+
+The Canvas Kit's `place` takes a surface as well as a decoded picture, and `render` can
+leave the checkerboard out. A surface whose alpha is 0 everywhere is taken as opaque: that
+is what a copy of the screen may be.
+
+**Not covered**: a real photo carried from the Photo Viewer to Paint by two presses; a
+picture larger than the canvas, which is cut to it.
