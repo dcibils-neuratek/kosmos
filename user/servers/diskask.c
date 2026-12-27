@@ -52,6 +52,20 @@ uint32_t diskask(struct diskask *d, uint32_t op, const char *path, uint32_t flag
     return rp->error;
 }
 
+uint32_t diskask_list(struct diskask *d, const char *path, uint64_t offset,
+                      const char *names, size_t bytes)
+{
+    size_t at = bytes > 0 ? bytes - 1 : 0;      /* the last name's zero */
+
+    while (at > 0 && names[at - 1] != '\0') {
+        at--;
+    }
+
+    return diskask(d, DISK_OP_LIST, path, 0, offset, 0, -1,
+                   bytes > 0 ? names + at : NULL,
+                   bytes > 0 ? (uint32_t)(bytes - 1 - at) : 0);
+}
+
 const struct disk_reply *diskask_said(const struct diskask *d)
 {
     return (const struct disk_reply *)(const void *)d->rep.data;

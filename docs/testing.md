@@ -53806,3 +53806,48 @@ not in the tree.
 **Seen while looking**: `DISK_OP_LIST` pages a folder by position, 1024 bytes of names a
 page. A file removed between two pages moves the rest up one, and a name is skipped
 (`roadmap.md`).
+
+## 18.1361 A folder listed while it changes (27 December 2026)
+
+`DISK_OP_LIST` gave a folder's names 1024 bytes at a time and began each page at a
+position. A file removed between two pages moved the rest up one, and a file still
+there was missed. A request can carry the last name it was given now, and the page
+begins after that name; one that carries only a position is answered as before. The
+namespace (`fs.list`), `smbd` and a sandbox's folders send the name, the two in C
+through `diskask_list`.
+
+`x86-diskwire` lists sixty files in pages and removes one after the first page: sixty
+names, and 59 from 0.12.460's image.
+
+**Not covered**: the Storage Kit's `storage_list`, which ported programs' `readdir`
+stands on, keeps only a position, and so does the keyring's look for a kept-aside
+file. A share's server (`smbfs`) and the FTP and SFTP ones ignore the name.
+
+## 18.1362 A write held for a block that had moved on (27 December 2026)
+
+Found by 18.1361's test, which could not list a folder after deleting one file from it:
+"a directory entry is malformed", and the Mac's reader said the same of the image.
+
+**The fault.** `/Home` groups its writes for up to a second (0.11.438). An attribute's
+block is held in the group; a file's data and a folder's names go straight to the disk.
+When a file's last attribute was cleared, or the file deleted, in the group that had
+written the attribute, `release_own` gave the block back to the allocator and left the
+write held. The next file or folder to be written could be given the block. Reads were
+then answered with the old attributes, and the commit wrote them over the new data.
+Nothing reported it when the data was a file's.
+
+**The fix**: `drop_held` removes the held writes for blocks given back.
+
+**Checks** (`tools/test_kfs.lua`, 164, with and without the cache): a three-block file
+written after a cleared attribute; a folder of sixty; and 2000 steps drawn at random in
+groups of forty - files stored, deleted, given attributes and cleared - with every file
+and its attributes read after each commit and mount, and every block free at the end.
+0.12.460's `kfs.c` fails the first two and stops in the third. In QEMU a folder of sixty
+lists 59 after the same steps, and was unreadable before.
+
+**Not covered**: a disk damaged before this is not repaired, and nothing looks for the
+damage yet (`roadmap.md`). A folder that was hit says "a directory entry is malformed".
+A file that was hit holds up to 4 KB of attributes where its own bytes were.
+
+**The gate**: 272 of 273 suites, and `x86-mail-13` alone afterwards: its QEMU had been
+refused a port another process held, and never started.

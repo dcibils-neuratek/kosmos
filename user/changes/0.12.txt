@@ -1,3 +1,9 @@
+0.12.461  27 December 2026
+Home: a file or folder is no longer damaged when an attribute goes within a second of being set
+    Setting an attribute and clearing it, or deleting the file, inside the same second could write over whatever was saved next. Since 0.11.438.
+Files: a folder read while its files change misses none
+    A file removed at the wrong moment could hide another from Tracker, Mail or anything else until the next look.
+
 0.12.460  27 December 2026
 Mail: a message chosen after several is shown again
     Going back from several to the one shown before left the page saying "Choose a message to read it."

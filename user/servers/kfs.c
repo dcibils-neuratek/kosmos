@@ -470,6 +470,29 @@ static int committed_free(struct kfs *k, const struct kfs_super *sb, uint64_t bl
 }
 
 /*
+ * Drops the writes held for `count` blocks from `first`. The blocks may be
+ * used again at once for a file's data, which goes straight to the disk,
+ * and a write still held would cover it at the commit. Called between
+ * steps, when nothing refers to a slot by its number.
+ */
+static void drop_held(struct kfs *k, uint64_t first, uint64_t count)
+{
+    for (uint32_t i = 0; i < k->held; ) {
+        if (k->held_at[i] < first || k->held_at[i] - first >= count) {
+            i++;
+            continue;
+        }
+
+        k->held--;
+
+        if (i != k->held) {
+            k->held_at[i] = k->held_at[k->held];
+            memcpy(k->journal[i + 1], k->journal[k->held + 1], KFS_BLOCK);
+        }
+    }
+}
+
+/*
  * The blocks the group made that earlier steps freed, given back for good:
  * their bits cleared in the bitmap the group holds, and the rest of each
  * run kept noted until the commit. In two passes - the runs kept found
@@ -517,8 +540,12 @@ static int release_own(struct kfs *k, const struct kfs_super *sb)
                         k->spare[k->spare_n].count = (uint32_t)(e - b);
                         k->spare_n++;
                     }
-                } else if (own && (r = bitmap_range(k, sb, b, e - b, false)) != KFS_OK) {
-                    return r;
+                } else if (own) {
+                    if ((r = bitmap_range(k, sb, b, e - b, false)) != KFS_OK) {
+                        return r;
+                    }
+
+                    drop_held(k, b, e - b);
                 }
 
                 b = e;

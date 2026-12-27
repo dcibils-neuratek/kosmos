@@ -161,8 +161,24 @@ while more == 1 do
   total, offset, more = total + c, o, m
 end
 
-print(("PAGED %d %d %d %d %d"):format(e1, m1, c1, total,
-                                     #(fs.query("/Home/P", { kind = "page" }) or {})))
+local gathered = #(fs.query("/Home/P", { kind = "page" }) or {})
+
+-- A listing in pages, a file of the first removed before the second: the
+-- second begins after the last name given, so nothing is missed.
+local listed, last, from = 0, "", 0
+
+repeat
+  local raw = fs.raw("/Home", req(1, 0, from, 0, nil, "/Home/P", last), nil, "disk")
+  local _, m, c, len, o = string.unpack("<I4I4I4I4I8", raw)
+
+  for name in raw:sub(81, 80 + len):gmatch("[^%z]+") do last = name end
+  if from == 0 then fs.send("/Home/P/a-file-with-a-rather-long-name-01.txt", { type = "delete" }) end
+  listed, from = listed + c, m == 1 and o or nil
+until not from
+
+print(("LISTED %d"):format(listed))
+
+print(("PAGED %d %d %d %d %d"):format(e1, m1, c1, total, gathered))
 
 '''
 
@@ -253,7 +269,13 @@ def main():
         if gathered != 59:
             fails.append("fs.query gathered %d answers, not 59" % gathered)
 
-    checks = len(CASES) + 7
+    listed = re.search(r"^LISTED (\d+)", said, re.M)
+
+    if not listed or listed.group(1) != "60":
+        fails.append("a folder of sixty listed in pages, one removed after the first, gave %s names"
+                     % (listed.group(1) if listed else "no"))
+
+    checks = len(CASES) + 8
 
     if "died" in said:
         fails.append("something died: " + said[said.find("died") - 60:][:400])
@@ -270,7 +292,8 @@ def main():
           "each refused with its own number, and afterwards the disk as it "
           "was: a file the same, the free space unmoved, nothing a refused "
           "write named, and a listing; and a query of sixty answers paged, "
-          "its later pages seeing a change made after its first)."
+          "its later pages seeing a change made after its first; and a "
+          "listing whose later pages miss nothing when a file goes)."
           % (checks, len(CASES)))
     return 0
 

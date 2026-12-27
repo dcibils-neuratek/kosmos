@@ -1092,9 +1092,27 @@ static int order_by_name(const void *a, const void *b)
     return c != 0 ? c : (int)xn - (int)yn;
 }
 
+/* The first of the `count` names in order that comes after `last`. */
+static uint64_t first_after(uint32_t count, const char *last, uint32_t len)
+{
+    uint64_t i = 0;
+
+    for (; i < count; i++) {
+        const uint8_t *e = A->kfs.dir + A->order[i];
+        int c = memcmp(e + 5, last, e[4] < len ? e[4] : len);
+
+        if (c > 0 || (c == 0 && e[4] > len)) {
+            break;
+        }
+    }
+
+    return i;
+}
+
 static void op_list(const struct disk_request *rq, struct disk_reply *rp)
 {
     uint32_t pos = 0, here, inode, n, count = 0, used = 0;
+    uint64_t from = rq->offset;
     const char *name;
     int r = kfs_list(&A->kfs, &SB, rq->path, strlen(rq->path));
 
@@ -1114,7 +1132,11 @@ static void op_list(const struct disk_request *rq, struct disk_reply *rp)
 
     qsort(A->order, count, sizeof A->order[0], order_by_name);
 
-    for (uint64_t i = rq->offset; i < count; i++) {
+    if (rq->length > 0 && rq->length <= DISK_DATA_MAX) {
+        from = first_after(count, rq->u.data, rq->length);
+    }
+
+    for (uint64_t i = from; i < count; i++) {
         const uint8_t *e = A->kfs.dir + A->order[i];
 
         if (used + e[4] + 1u > DISK_DATA_MAX) {

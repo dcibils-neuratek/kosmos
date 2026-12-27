@@ -32,7 +32,10 @@
  * and returns bytes and never knows.
  */
 
-#define DISK_OP_LIST      1u    /* a directory's names, a page from `offset` */
+#define DISK_OP_LIST      1u    /* a directory's names, in order, a page from
+                                 * `offset`, or after the name in `u.data`:
+                                 * a file removed between two pages then
+                                 * hides no other */
 #define DISK_OP_READ      2u    /* bytes from `offset`: into the region, or a page */
 #define DISK_OP_WRITE     3u    /* a file replaced: from the region, or `u.data` */
 #define DISK_OP_DELETE    4u

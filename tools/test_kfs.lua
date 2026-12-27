@@ -1627,6 +1627,92 @@ do
         "an overwrite reaching past the file's end, or of no file, is refused and writes nothing")
 end
 
+--
+-- A block a group held a write for, given back and used again in the same
+-- group: the held write must not cover what is there now.
+--
+do
+  local function attrs(path, bytes)
+    local number, node = kfs.find(sb, path)
+    assert(kfs.write_attrs(sb, number, node, bytes))
+  end
+  local function step(work)
+    assert(kfs.step(sb))
+    work()
+  end
+
+  sb = fresh()
+  step(function() assert(kfs.store(sb, "/a", "a", 1)) end)
+  step(function() attrs("/a", { old = ("old"):rep(100) }) end)
+  step(function() attrs("/a", {}) end)
+  step(function() assert(kfs.store(sb, "/b", ("b"):rep(3 * kfs.BLOCK), 1)) end)
+  local before = contents("/b") == ("b"):rep(3 * kfs.BLOCK)
+  assert(kfs.commit(sb))
+  sb = assert(kfs.mount())
+  check(before and contents("/b") == ("b"):rep(3 * kfs.BLOCK),
+        "a file written where a cleared attribute was reads back, before the commit and after")
+
+  sb = fresh()
+  assert(kfs.mkdir(sb, "/d", 1))
+  for n = 1, 60 do
+    step(function() assert(kfs.store(sb, ("/d/a file with a rather long name %02d"):format(n), "x", 1)) end)
+    step(function() attrs(("/d/a file with a rather long name %02d"):format(n), { kind = "page" }) end)
+  end
+  step(function() attrs("/d/a file with a rather long name 60", {}) end)
+  step(function() assert(kfs.unlink(sb, "/d/a file with a rather long name 01")) end)
+  assert(kfs.commit(sb))
+  sb = assert(kfs.mount())
+  check(#(kfs.list(sb, "/d") or {}) == 59, "a folder a file was deleted from lists the other 59")
+
+  -- Two thousand steps drawn at random, in groups of up to forty, against
+  -- what each file should hold.
+  local seed = 7
+  local function draw(n)
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed // 65536 % n
+  end
+
+  sb = fresh()
+  local model, wrong, free = {}, 0, kfs.free_blocks(sb)
+
+  for n = 1, 2000 do
+    local path = "/r" .. draw(30)
+    local what = model[path] and draw(4) or 0
+
+    step(function()
+      if what == 0 then
+        local bytes = string.char(97 + draw(26)):rep(1 + draw(3 * kfs.BLOCK))
+        assert(kfs.store(sb, path, bytes, n))
+        model[path] = { bytes = bytes, attrs = model[path] and model[path].attrs or "" }
+      elseif what == 3 then
+        assert(kfs.unlink(sb, path))
+        model[path] = nil
+      else
+        model[path].attrs = what == 1 and ("k"):rep(1 + draw(200)) or ""
+        attrs(path, model[path].attrs ~= "" and { k = model[path].attrs } or {})
+      end
+    end)
+
+    if n % 40 == 0 then
+      assert(kfs.commit(sb))
+      sb = assert(kfs.mount())
+      for at, one in pairs(model) do
+        local number, node = kfs.find(sb, at)
+        if not number or contents(at) ~= one.bytes
+           or ((kfs.read_attrs(sb, node) or {}).k or "") ~= one.attrs then
+          wrong = wrong + 1
+        end
+      end
+    end
+  end
+
+  check(wrong == 0, ("2000 steps at random, in groups, leave every file and its attributes "
+                     .. "as written: %d were wrong"):format(wrong))
+  for path in pairs(model) do step(function() assert(kfs.unlink(sb, path)) end) end
+  assert(kfs.commit(sb))
+  check(kfs.free_blocks(sb) == free, "and with all of them removed every block is free again")
+end
+
 --------------------------------------------------------------------------
 
 if failed > 0 then

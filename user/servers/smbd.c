@@ -1156,7 +1156,7 @@ static bool list_folder(struct handle *h)
         const struct disk_reply *rp;
         char *bigger;
 
-        if (diskask(&disk, DISK_OP_LIST, h->path, 0, offset, 0, -1, NULL, 0) != DISK_OK) {
+        if (diskask_list(&disk, h->path, offset, h->names, h->names_bytes) != DISK_OK) {
             return false;
         }
 

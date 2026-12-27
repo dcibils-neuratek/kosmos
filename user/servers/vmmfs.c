@@ -447,7 +447,7 @@ static long fuse(struct share *s, uint32_t op, uint64_t nodeid, const uint8_t *i
             const struct disk_reply *rp;
             char *bigger;
 
-            if (diskask(&disk, DISK_OP_LIST, p, 0, offset, 0, -1, NULL, 0) != DISK_OK) {
+            if (diskask_list(&disk, p, offset, h->names, h->names_bytes) != DISK_OK) {
                 handle_free(s, fh);
                 return -E_NOTDIR;
             }

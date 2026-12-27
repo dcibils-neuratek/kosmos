@@ -36,6 +36,13 @@ uint32_t diskask(struct diskask *d, uint32_t op, const char *path, uint32_t flag
                  uint64_t offset, uint64_t bytes, long region, const void *u,
                  uint32_t length);
 
+/*
+ * The next page of folder `path`, after the `bytes` of names gathered so
+ * far, each ended by a zero; `offset` is the last answer's.
+ */
+uint32_t diskask_list(struct diskask *d, const char *path, uint64_t offset,
+                      const char *names, size_t bytes);
+
 /* The last answer's reply. */
 const struct disk_reply *diskask_said(const struct diskask *d);
 

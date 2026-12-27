@@ -3677,7 +3677,7 @@ local function new_namespace()
       local entries, at, heard_ms = {}, tonumber(extra.offset) or 0, nil
 
       repeat
-        local r, e = disk_call(capability, code, rest, at)
+        local r, e = disk_call(capability, code, rest, at, 0, 0, entries[#entries])
 
         if not r then return nil, e end
 

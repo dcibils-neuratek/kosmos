@@ -15094,11 +15094,15 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   WebKit pane, R2, R3 (`ui.list` choosing several), and for a real OAuth
   sign-in a loopback route in `net.c` and a keyring door for long tokens;
   N1 failing again once the cause of windows shown before drawing is found.
-- **A folder listed while it changes can miss a name** (27 December 2026,
-  found by reading, `testing.md` 18.1360): `DISK_OP_LIST` answers 1024 bytes
-  of names a page and the next page begins at a position, so a file removed
-  in between hides one that is still there until the next listing. A page
-  should begin after the last name given instead.
+- DONE 0.12.461: **An attribute no longer lands on another file's block**
+  (`testing.md` 18.1362), a fault in every build from 0.11.438 to 0.12.460.
+- **A look over `/Home` for that damage**: every folder read, and every file
+  searched for a block that holds attributes; it names what it finds and
+  changes nothing.
+- DONE 0.12.461: **A folder listed while it changes misses no name**
+  (`testing.md` 18.1361): a page begins after the last name given. **Left**:
+  the Storage Kit's `storage_list`, under ported programs' `readdir`, whose
+  cursor is a position.
 - DONE 0.12.211: **Transfer's window and FTP, Chat's C4, Mail's R2 and R3**
   (`testing.md` 18.1117). Transfer T6, the window - two sides, Upload,
   Download, New Folder, copies as `cp --job` paused, resumed and stopped,
