@@ -54232,3 +54232,6 @@ window's thread, so a slow one would hold the list; a window made narrower than 
 pixels, where the panel hides; a network share; the dark looks; a PC.
 
 The suites it reaches: all passed, none run again.
+
+`make prepush` for the push of 0.12.480: 283 of 284 suites. `x86-mail-10` lost a
+Shift-Down under the load, as in earlier runs, and passed by itself (20 checks).
