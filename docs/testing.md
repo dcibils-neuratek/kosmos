@@ -53701,3 +53701,19 @@ password read as bullets, and the guessed server.
 
 `x86-screenshot-after` failed once in the same gate and passed alone: it took the
 sheet's line from the log before its end had arrived. It waits for the end now.
+
+## 18.1357 Mail's messages on the kit's list (27 December 2026)
+
+The message list is a `ui.list` in Mail's window (`maillist.lua`). Mail's own hit
+testing, drag, arrow keys and wheel for it are gone, and Mail draws the row alone.
+New with it: a scroll bar, which the list never had; the messages published to
+scripts by their subjects (`list/Messages`, through the kit's new `row_name`); and
+Load Older as a kit button in a strip under the list, always in view, where it was a
+last row after every message.
+
+A chosen row is on the accent, as `docs/mailrework.html` draws it. The kit's own
+chosen rows are in `line_soft`.
+
+`run_mail.py` part 10 drags the scroll bar to the end of 100 messages, presses the
+Load Older button, and reads the three chosen by their subjects. The menu's Load
+Older Messages stays pressed in the other part that uses it.

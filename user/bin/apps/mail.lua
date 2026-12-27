@@ -164,7 +164,7 @@ win.on_edit = function(_, kind)
   end
 
   -- Copy with no field: the words selected on WebKit's page, when there
-  -- are any (`docs/mailweb.md`).
+  -- are any (`docs/mailweb.md`), or the chosen messages' subjects.
   if kind == "copy" then
     local words = page_selected()
 
@@ -172,6 +172,8 @@ win.on_edit = function(_, kind)
       print(("mail: copied %d characters from the page"):format(#words))
       return true
     end
+
+    return list:edit("copy")
   end
 
   return false
@@ -841,10 +843,8 @@ function key(c)
     print("mail: search focused")
   elseif c == 1 then
     choose_every()                  -- Control-A, when it comes as a key
-  elseif k == keys.DOWN and (mods & ~keys.SHIFT) == 0 then
-    move_choice(1, mods)
-  elseif k == keys.UP and (mods & ~keys.SHIFT) == 0 then
-    move_choice(-1, mods)
+  elseif (k == keys.DOWN or k == keys.UP) and (mods & ~keys.SHIFT) == 0 then
+    list:key(c)
   elseif k == keys.DELETE or k == 8 or k == 127 then
     take_away("delete")
   elseif (k == keys.PAGEDOWN or k == 32) and paper_at and shows_html() then
@@ -1044,9 +1044,9 @@ link_held = nil
 
 -- A press given to a view of the kit's, which has the moves and the release
 -- after it: `x, y` in the window, `vx, vy` in the view.
-function hold_view(v, x, y, vx, vy)
+function hold_view(v, x, y, vx, vy, mods)
   view_held = { view = v, x = x - vx, y = y - vy, inside = true }
-  v:mouse("press", vx, vy)
+  v:mouse("press", vx, vy, mods)
 end
 
 function move_view(x, y)
@@ -1072,7 +1072,6 @@ function release(x, y)
   end
 
   if pk.release(x, y) then return true end
-  if release_rows() then return true end
 
   -- On WebKit's page: the end of a press or a selection, and a link
   -- pressed is WebKit's to report (`tend_page`).
@@ -1174,8 +1173,6 @@ win:publish_controls(function()
 end)
 
 function press(x, y, mods)
-  list_held = nil                   -- a press on a row sets it again
-
   -- Undo Send: the message back from `maild`, and its composer open again.
   if undo and undo.at and x >= undo.at.x and x < undo.at.x + undo.at.w
      and y >= undo.at.y then
@@ -1246,14 +1243,9 @@ function press(x, y, mods)
 
     if press_sender(x, y) or press_conversation(x, y) then return end
 
-    if load_older and pk.inside(load_older, x, y) then
-      ask_older()
-      return
-    end
-
-    for _, r in ipairs(list_rows) do
-      if pk.inside(r, x, y) then
-        press_row(r, x, y, mods)
+    for _, v in ipairs({ load_older, list }) do
+      if not v.hidden and pk.inside(v, x, y) then
+        hold_view(v, x, y, x - v.x, y - v.y, mods)
         return
       end
     end
@@ -1328,11 +1320,7 @@ function wheel(x, y, n)
     scroll = scroll - n * 48
     clamp_scroll()
   elseif x >= (sidebar and SIDE_W or 0) then
-    -- To where the last message is in view, and no further.
-    local fits = (H - STAT - L.head - LIST_HEAD) // ROW_H
-
-    top = math.max(1, math.min(top - n * ui.WHEEL_ROWS, math.max(1, #shown - fits + 1)))
-    print(("mail: list from %d (a turn of %s at %d,%d)"):format(top, tostring(n), x, y))
+    list:wheel(n)
   end
 end
 
@@ -1479,7 +1467,10 @@ while win.running do
            and ev.button == "right" then
       -- The right button (R3): a message's menu over the list, a mailbox's
       -- over the column.
-      if not (chooser or folder_sheet or person_card or person_sheet) and (context_on_list(ev.x or 0, ev.y or 0) or context_on_side(ev.x or 0, ev.y or 0)) then
+      local x, y = ev.x or 0, ev.y or 0
+
+      if not (chooser or folder_sheet or person_card or person_sheet)
+         and (pk.inside(list, x, y) and list:on_context(x - list.x, y - list.y) or context_on_side(x, y)) then
         dirty = true
       end
     elseif ev.type == "mouse" and not ev.menu and ev.action == "press"
@@ -1494,8 +1485,6 @@ while win.running do
     elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and view_held then
       move_view(ev.x or 0, ev.y or 0)
       dirty = true
-    elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and list_held then
-      if drag_rows(ev.x or 0, ev.y or 0) then dirty = true end
     elseif ev.type == "mouse" and not ev.menu and ev.action == "move"
            and page_mouse("move", ev.x or 0, ev.y or 0, ev.mods) then
       -- On WebKit's page: a drag selecting, or the pointer over a link,
@@ -1521,7 +1510,6 @@ while win.running do
       end
 
       pcall(ui.dropped, win, took)
-      list_held = nil
       dirty = true
     elseif ev.type == "mouse" and not ev.menu and ev.action == "release"
            and ev.button ~= "right" then

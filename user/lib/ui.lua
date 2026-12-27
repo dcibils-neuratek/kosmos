@@ -11989,9 +11989,12 @@ end
 -- A list (`ui.list`), by its name: `read` its chosen rows' text, `|`
 -- between them; `write` chooses the rows so named - several for a list
 -- that takes `many`; `press` opens the row the keyboard is on, as Enter
--- does. A list with no name is not published.
+-- does. A list with no name is not published. `row_name(item)` names a row
+-- that is more than words: Mail's, by its subject.
 --
 CONTROLS.list = function(v)
+  local function word_of(it) return v.row_name and v.row_name(it) or word_of(it) end
+
   return { { kind = "list", label = v.name,
              read = function()
                local out = {}

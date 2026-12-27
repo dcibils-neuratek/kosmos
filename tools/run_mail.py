@@ -3650,13 +3650,26 @@ def part10(image):
         guest = w.guest
         w.session.put(PRESS.encode(), "/Temporary/press.lua")
 
-        # The older 101, by Load Older: pressed until the server's count is
-        # known to the window and the item is there.
+        # The scroll bar dragged to its end, and the older 101 by the button
+        # under the list (part 7 presses the menu's item): the list stays
+        # where it was.
+        guest.wait_for_line("mail: load older at ", "the Load Older button", 0)
+        bar = w.lx + 360 - 9
+
+        def over(x, y):
+            guest.mouse_to(*w.R._to_tablet(w.wx + x, w.wy + y, w.width, w.height))
+            time.sleep(0.3)
+
+        over(bar, w.ly + 12)
+        guest.mouse_button(True)
+        for y in range(60, 640, 80):
+            over(bar, w.ly + y)
+        guest.mouse_button(False)
+        time.sleep(1)
+        guest._read_available()
+        said["bar"] = re.findall(r"mail: list from (\d+) of (\d+)[\r\n]", guest.seen)
         mark = len(guest.seen)
-        for _ in range(20):
-            if " ok " in press("press", "menu/more/Load Older Messages"):
-                break
-            time.sleep(1)
+        w.click(*(int(n) for n in re.findall(r"mail: load older at (\d+),(\d+) \d+[\r\n]", guest.seen)[-1]))
         guest.wait_for_line("INBOX: 101 older kept", "Load Older's 101", mark)
 
         # The newest, shown at the start, to Junk by the message menu's item.
@@ -3677,6 +3690,7 @@ def part10(image):
             while time.time() < deadline and chosen() < want:
                 time.sleep(0.4)
         said["shift"] = chosen()
+        said["named"] = press("read", "list/Messages")
         said["several_pane"] = re.findall(r"mail: several chosen, ([^\r\n]*)", guest.seen[mark:])
 
         # The three to Café by Choose by Name (Control-Shift-M): "caf"
@@ -3823,6 +3837,10 @@ def part10(image):
 
     if said.get("shift") != 3:
         fails.append("Shift-Down twice did not choose three: %r" % said.get("shift"))
+    if " ok " not in said.get("named", "") or said["named"].count("|") != 2:
+        fails.append("a script did not read the three chosen by their subjects: %r" % said.get("named"))
+    if not said.get("bar") or int(said["bar"][-1][0]) < 90 or said["bar"][-1][1] != "100":
+        fails.append("the scroll bar did not reach the end of the 100: %r" % said.get("bar"))
     if said.get("all") != 197:
         fails.append("Control-A did not choose the 197: %r" % said.get("all"))
     if "mail: move 197 messages to " not in seen:

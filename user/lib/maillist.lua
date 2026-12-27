@@ -19,7 +19,6 @@ return function(_ENV)
   rows = {}                 -- { uid, path }, newest first
   shown = {}                -- `rows` as the search leaves them
   facts = {}                -- path -> attributes, read once
-  top = 1                   -- the first row drawn
   chosen = nil              -- the path of the one on the right: a uid
                                   -- is a mailbox's, and a list may hold several
   query = ""
@@ -186,7 +185,7 @@ return function(_ENV)
       table.sort(shown, function(x, y) return (facts_of(x).date or 0) > (facts_of(y).date or 0) end)
     end
 
-    top = math.max(1, math.min(top, #shown))
+    show_rows()
   end
 
   --
@@ -523,6 +522,7 @@ return out
       said_picked = nil
     end
 
+    list.selected = i
     message = read_message(row)
     set_message()
 
@@ -568,16 +568,58 @@ return out
 
   --------------------------------------------------------------------------
   -- **Several chosen** (`docs/mailrework.md` R3): Shift and Control with a
-  -- press, Shift with the arrows, Control-A - the rules `ui.list` has,
-  -- from the one copy of them (`ui.list_choice`), until this list is a
-  -- `ui.list` itself (R1). `chosen` stays the row the keyboard is on and
+  -- press, Shift with the arrows, Control-A: the list's own (`ui.list`'s
+  -- `many`). `chosen` stays the row the keyboard is on and
   -- the one the reading pane shows; `picked` is every row chosen, and with
   -- more than one the pane says how many and every tool acts on all of
   -- them.
   --------------------------------------------------------------------------
 
-  picked = ui.list_choice(function(r) return r.path end)
+  list = ui.list{ x = 0, y = 0, w = 1, h = 1, name = "Messages", items = shown, many = true,
+                  bare = true, row_h = ROW_H,
+                  key_of = function(r) return r.path end,
+                  row_name = function(r) return tostring(facts_of(r).subject or "") end,
+                  on_chosen = function() picked_changed() end,
+                  draw_row = function(_, g, row, _, y, _, _, on) draw_message_row(g, row, y, on) end,
+                  drag = function() return drag_rows() end,
+                  on_context = function(self, x, y, row)
+                    if row then menu_at(self.x + x, self.y + y, message_items(), "message") end
+                    return row ~= nil
+                  end }
+  win:add(list)
+
+  picked = list.choice
   said_picked = nil
+
+  -- A press on the message shown shows it again from its top, and a press
+  -- alone on a draft opens it to be written on.
+  do
+    local mouse = list.mouse
+
+    function list:mouse(action, x, y, mods)
+      local was = chosen
+      local took = mouse(self, action, x, y, mods)
+
+      if action == "press" and (mods or 0) == 0 and not self.bar_drag and not several() then
+        local row = self.items[self:row_at(y) or 0]
+
+        if row and row.path == was then choose(was) end
+        if row and row.path == chosen and row.box.use == "drafts" then write_draft(row) end
+      end
+
+      return took
+    end
+  end
+
+  -- The rows as `filter` left them, the list staying where it was.
+  function show_rows()
+    list.items = shown
+
+    local _, i = chosen_row()
+
+    list.selected = i or 1
+    list.followed = list.selected
+  end
 
   -- What a tool acts on: every chosen message when several are, and the one
   -- shown otherwise.
@@ -991,102 +1033,20 @@ return out
     if m then print(("mail: %s menu at %d,%d, %d wide, rows of %d"):format(what, m.x, m.y, m.w, m.row)) end
   end
 
-  -- The right button on the list: the row under it chosen first when it
-  -- was not among those chosen, then the message's menu.
-  function context_on_list(x, y)
-    for _, r in ipairs(list_rows) do
-      if pk.inside(r, x, y) then
-        local n
-
-        for i, s_ in ipairs(shown) do
-          if s_.path == r.path then n = i break end
-        end
-
-        if n and not picked:has(shown[n]) then
-          choose(shown[n].path)
-        end
-
-        menu_at(x, y, message_items(), "message")
-        return true
-      end
-    end
-
-    return false
-  end
-
-  -- A press on a row, with the modifiers held: alone, Control to add or
-  -- take away, Shift to reach. A plain press on one of several chosen
-  -- waits for the release, as it may be a drag of all of them.
-  list_held = nil
-
-  function press_row(r, x, y, mods)
-    local n
-
-    for i, s_ in ipairs(shown) do
-      if s_.path == r.path then n = i break end
-    end
-
-    if not n then return end
-
-    mods = mods or 0
-    list_held = { x = x, y = y, n = n, path = r.path }
-
-    if mods ~= 0 then
-      picked:press(shown, n, mods)
-      picked_changed()
-      return
-    end
-
-    if several() and picked:has(shown[n]) then
-      list_held.alone = true
-      return
-    end
-
-    choose(r.path)
-
-    -- A draft is written on, not read.
-    local row = chosen_row()
-
-    if row and row.box.use == "drafts" then write_draft(row) end
-  end
-
-  -- The pointer moving with the button down: a drag of the chosen messages,
-  -- once it has gone four pixels.
-  function drag_rows(x, y)
-    local h = list_held
-
-    if not h or h.dragging then return false end
-    if math.abs(x - h.x) < 4 and math.abs(y - h.y) < 4 then return false end
-
-    h.dragging = true
-
-    local list = targets()
+  -- The chosen messages as a drag carries them, to a mailbox in the column.
+  function drag_rows()
+    local chosen_ones = targets()
     local paths = {}
 
-    for i, r in ipairs(list) do paths[i] = r.path end
+    for i, r in ipairs(chosen_ones) do paths[i] = r.path end
 
-    local label = #list == 1 and tostring(facts_of(list[1]).subject or "1 message")
-                  or ("%d messages"):format(#list)
+    local label = #chosen_ones == 1 and tostring(facts_of(chosen_ones[1]).subject or "1 message")
+                  or ("%d messages"):format(#chosen_ones)
 
-    if #label > 24 then label = label:sub(1, 23) .. "~" end
-
-    ui.drag(win, "mail", table.concat(paths, "\n"), label)
-    print(("mail: dragging %d"):format(#list))
-    return true
-  end
-
-  function release_rows()
-    local h = list_held
-
-    list_held = nil
-
-    if h and h.alone and not h.dragging then
-      picked:only(shown, h.n)
-      picked_changed()
-      return true
-    end
-
-    return h ~= nil
+    -- The desktop has the pointer from here to the drop.
+    view_held = nil
+    print(("mail: dragging %d"):format(#chosen_ones))
+    return "mail", table.concat(paths, "\n"), ui.fitted(label, 180, "ui")
   end
 
   -- Messages dropped on a mailbox in the column: moved there, those of its
@@ -1118,7 +1078,7 @@ return out
 
   function open_box(a, b)
     current = { account = a, box = b }
-    chosen, message, query, top = nil, nil, "", 1
+    chosen, message, query, list.top = nil, nil, "", 1
     picked:clear()
     rows, shown = {}, {}
 
@@ -1146,7 +1106,6 @@ return out
   search_scope = {}         -- the All at the field's end
   LIST_HEAD = 46            -- the list's own head: the mailbox and its counts
   said_search = nil
-  list_rows = {}
 
   function when_of(epoch)
     if not epoch then return "" end
@@ -1235,9 +1194,61 @@ return out
     end
   end
 
-  function draw_list(s)
-    list_rows = {}
+  --
+  -- **A message's row**: who and when, the subject with how many a
+  -- conversation holds, and how it starts. A chosen row is on the accent,
+  -- its words in the colour that reads on it.
+  --
+  function draw_message_row(g, row, y, on)
+    local w = list.w - (list.bar and ui.SCROLL_W or 0)
+    local f = facts_of(row)
+    local c = conversation_of[row.path]
+    local ink = on and theme.text_on or theme.text
+    local dim = on and theme.mix(theme.text_on, theme.accent, 250) or theme.text_dim
 
+    if on then
+      g:fill(0, y, w, ROW_H, theme.accent)
+    else
+      g:fill(0, y + ROW_H - 1, w, 1, theme.line_soft)
+    end
+
+    if not f.seen then g:fill_round(8, y + 13, 8, 8, on and theme.text_on or theme.accent, 4) end
+
+    local when = when_of(f.date)
+    local ww = gfx.measure(when)
+    local marks = (f.flagged and 18 or 0) + ((f.attachments or 0) > 0 and 18 or 0)
+    local mx = w - 16 - ww - marks
+
+    g:text(24, y + 9, ui.fitted(people_of(row, c), w - 50 - ww - marks, "ui"),
+           ink, nil, f.seen and "ui" or "title")
+    g:text(w - 12 - ww, y + 10, when, dim, nil, "ui")
+
+    if f.flagged then
+      g:line_icon(mx, y + 10, "flagged", on and theme.text_on or 0xffe5a50a)
+      mx = mx + 18
+    end
+    if (f.attachments or 0) > 0 then g:line_icon(mx, y + 10, "attachment", dim) end
+
+    -- How many a conversation holds, in a pill just after its subject.
+    local count = c and c.count > 1 and tostring(c.count) or nil
+    local cw = count and gfx.measure(count) + 12 or 0
+    local sy = y + 9 + gfx.height("title")
+    local subject = ui.fitted(tostring(f.subject or ""), w - 36 - (count and cw + 6 or 0), "ui")
+
+    g:text(24, sy, subject, ink, nil, "ui")
+
+    if count then
+      local px = 24 + gfx.measure(subject) + 6
+
+      g:fill_round(px, sy, cw, gfx.height("ui"), on and theme.mix(theme.text_on, theme.accent, 700)
+                   or theme.line_soft, 6)
+      g:text(px + 6, sy, count, dim, nil, "ui")
+    end
+
+    g:text(24, sy + gfx.height("ui"), ui.fitted(tostring(f.preview or ""), w - 36, "ui"), dim, nil, "ui")
+  end
+
+  function draw_list(s)
     local x0 = sidebar and SIDE_W or 0
     local y0 = L.head
 
@@ -1262,80 +1273,35 @@ return out
     s:text(x0 + 12, y0 + 8 + gfx.height("title"), ui.fitted(line, LIST_W - 24, "ui"),
            theme.text_dim, nil, "ui")
 
-    local y = y0 + LIST_HEAD
-    local fits = (H - STAT - y) // ROW_H
+    -- **Load Older** (`docs/mailrework.md` R4), under the list: a mailbox
+    -- keeps its newest messages, and the server says how many it holds. The
+    -- next 500 come as heads, their bodies as each is opened.
+    local more = query == "" and older_count() or 0
+    local foot = more > 0 and 47 or 0
 
-    for i = top, math.min(#shown, top + fits) do
-      local row = shown[i]
-      local f = facts_of(row)
-      local on = row.path == chosen or picked:has(row)
-      local unread = not f.seen
+    list.x, list.y, list.w = x0, y0 + LIST_HEAD, LIST_W - 1
+    list.h = H - STAT - list.y - foot
+    ui.paint_view(list, s, list.x, list.y)
 
-      -- A chosen row on the accent, its words in the colour that reads on
-      -- it, as the drawing chooses one and several alike.
-      local ink = on and theme.text_on or theme.text
-      local dim = on and theme.mix(theme.text_on, theme.accent, 250) or theme.text_dim
-
-      if on then s:fill(x0, y, LIST_W - 1, ROW_H, theme.accent) end
-      s:fill(x0, y + ROW_H - 1, LIST_W - 1, 1, theme.line_soft)
-
-      if unread then s:disc(x0 + 12, y + 17, 4, on and theme.text_on or theme.accent) end
-
-      local when = when_of(f.date)
-      local ww = gfx.measure(when)
-      local marks = (f.flagged and 18 or 0) + ((f.attachments or 0) > 0 and 18 or 0)
-
-      local c = conversation_of[row.path]
-
-      s:text(x0 + 24, y + 9, ui.fitted(people_of(row, c), LIST_W - 50 - ww - marks, "ui"),
-             ink, nil, unread and "title" or "ui")
-      s:text(x0 + LIST_W - 12 - ww, y + 10, when, dim, nil, "ui")
-
-      local mx = x0 + LIST_W - 16 - ww - marks
-
-      if f.flagged then pk.icon(s, "flagged", mx, y + 10, on and theme.text_on or 0xe5a50a) mx = mx + 18 end
-      if (f.attachments or 0) > 0 then pk.icon(s, "attachment", mx, y + 10, dim) end
-
-      -- A conversation of several says how many, in a pill just after its
-      -- subject.
-      local count = c and c.count > 1 and tostring(c.count) or nil
-      local cw = count and gfx.measure(count) + 12 or 0
-      local sy = y + 9 + gfx.height("title")
-      local subject = ui.fitted(tostring(f.subject or ""), LIST_W - 36 - (count and cw + 6 or 0), "ui")
-
-      s:text(x0 + 24, sy, subject, ink, nil, "ui")
-
-      if count then
-        local px = x0 + 24 + gfx.measure(subject) + 6
-
-        s:fill_round(px, sy, cw, gfx.height("ui"), on and theme.mix(theme.text_on, theme.accent, 700)
-                     or theme.line_soft, 6)
-        s:text(px + 6, sy, count, dim, nil, "ui")
-      end
-
-      s:text(x0 + 24, sy + gfx.height("ui"),
-             ui.fitted(tostring(f.preview or ""), LIST_W - 36, "ui"), dim, nil, "ui")
-
-      list_rows[#list_rows + 1] = { x = x0, y = y, w = LIST_W - 1, h = ROW_H, path = row.path }
-      y = y + ROW_H
+    if list.top ~= said_top then
+      said_top = list.top
+      print(("mail: list from %d of %d"):format(list.top, #shown))
     end
 
-    -- **Load Older** (`docs/mailrework.md` R4): a mailbox keeps its newest
-    -- messages, and the server says how many it holds. When it holds more,
-    -- the list ends in a row that asks `maild` for the next 500 - their
-    -- heads, the bodies coming as each is opened.
-    load_older = nil
+    load_older.hidden = more == 0
 
-    local more = older_count()
+    if more > 0 then
+      local fy = list.y + list.h
 
-    if more > 0 and query == "" and top + fits > #shown and y + ROW_H <= H - STAT then
-      local text = ("Load Older Messages \u{00b7} %d more on the server"):format(more)
+      load_older.x, load_older.y = x0 + LIST_W - 13 - load_older.w, fy + (foot - load_older.h) // 2
 
-      load_older = { x = x0, y = y, w = LIST_W - 1, h = ROW_H }
-      s:text(x0 + 24, y + (ROW_H - gfx.height()) // 2, ui.fitted(text, LIST_W - 36, "ui"),
-             theme.accent, nil, "ui")
+      local at = ("%d,%d %d"):format(load_older.x + load_older.w // 2, fy + foot // 2, more)
 
-      local at = ("%d,%d %d"):format(x0 + LIST_W // 2, y + ROW_H // 2, more)
+      s:fill(x0, fy, LIST_W - 1, 1, theme.line_soft)
+      s:text(x0 + 12, fy + (foot - gfx.height()) // 2,
+             ui.fitted(("%d older on the server"):format(more), load_older.x - x0 - 24, "ui"),
+             theme.text_dim, nil, "ui")
+      ui.paint_view(load_older, s, load_older.x, load_older.y)
 
       if at ~= said_older then
         said_older = at
@@ -1344,13 +1310,15 @@ return out
     end
 
     if current and #shown == 0 then
-      s:text(x0 + 16, y + 16, query ~= "" and "Nothing matches." or "No messages.",
+      s:text(x0 + 16, list.y + 16, query ~= "" and "Nothing matches." or "No messages.",
              theme.text_dim, nil, "ui")
     end
   end
 
-  load_older = nil
+  load_older = win:add(ui.button{ text = "Load Older", on_click = function() ask_older() end })
+  load_older.hidden = true
   said_older = nil
+  said_top = 1
 
   -- How many of the shown mailbox's messages the server holds that are not
   -- kept: 0 for a mailbox over several, a POP account's, or one whose
@@ -1376,34 +1344,9 @@ return out
     print("mail: asked for older messages")
   end
 
-  -- The arrows: the next row alone, or with Shift the set stretched to it.
-  function move_choice(by, mods)
-    local _, i = chosen_row()
-
-    if (mods or 0) & keys.SHIFT ~= 0 and shown[1] then
-      if not picked.cursor then picked.cursor = i end
-
-      picked:move(shown, by, keys.SHIFT)
-      picked_changed()
-      i = picked.cursor
-    else
-      i = (i or 0) + by
-
-      if not shown[i] then return end
-
-      choose(shown[i].path)
-    end
-
-    local fits = (H - STAT - L.head - LIST_HEAD) // ROW_H
-
-    if i < top then top = i end
-    if i >= top + fits then top = i - fits + 1 end
-  end
-
   function choose_every()
     if #shown == 0 then return end
 
-    picked:all(shown)
-    picked_changed()
+    list:choose_all()
   end
 end

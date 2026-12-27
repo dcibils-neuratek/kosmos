@@ -1,3 +1,7 @@
+0.12.457  27 December 2026
+Mail: the messages are the kit's own list, with a scroll bar
+    Load Older stays in view under the list. A script reads and chooses messages by their subjects.
+
 0.12.456  26 December 2026
 Add Account: the kit's own sheet, like every other in Kosmos
     Tab stays inside an open sheet, and a script can press and fill everything on it but never read a password.

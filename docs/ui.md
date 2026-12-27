@@ -1723,6 +1723,7 @@ local l = ui.list{
   row_h = 76,                     -- a row of the owner's height
   draw_row = function(v, g, item, x, y, w, h, on, n) end,
   on_chosen = function(v, items) end,             -- the set changed
+  row_name = function(item) return words end,     -- a row's name to a script, when it is more than words
   drag = function(v, items) return kind, payload, label end,
   on_drop_row = function(v, kind, payload, item, n) return true end,
   on_context = function(v, x, y, item, n) return true end,
