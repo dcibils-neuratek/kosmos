@@ -85,7 +85,7 @@ they need.
   address* and *Copy* of the page's selection, all through
   `wmproto.copy`. Control-C and Control-V do not reach the page, because
   JetSki has no `on_edit`.
-- **JetSki's WebKit pasteboard is an empty stub.**
+- **JetSki's WebKit pasteboard is an empty stub (Until 0.12.468.)**
   `runtime/ports/webkit/Source/WebCore/platform/kosmos/PasteboardKosmos.cpp`
   holds nothing and says so: `hasData` is false and every `write` is
   dropped. `EditorKosmos.cpp`'s `writeSelectionToPasteboard` and
@@ -259,7 +259,7 @@ that application has nothing to give, and the kit's or the window manager's
 |---|---|---|---|
 | About This Machine (`machine`) | the report | **A** - a read-only `ui.editor` | the cap |
 | PDF Viewer (`pdfview`) | the selection | **A** - its own selection and loop | the cap; the copied text no longer printed to the log (C6) |
-| JetSki (`jetski`) | the page's selection, a link; text into forms | **P** - the address field; right-click *Copy* through `wmproto.copy` | Control-C and V in the page, paste into forms, the pasteboard (C8) |
+| JetSki (`jetski`) | the page's selection, a link; text into forms | **A** (0.12.468) | a picture out of a page and into one |
 | About Kosmos (`about`) | the version, a licence | **N** - `ui.text` has no selection | C3 |
 | Reader (`reader`) | a manual's text | **N** | C3 |
 | Log Viewer (`logview`) | lines of the log | **N** - draws its own `ui.view` | C3; the second most wanted after the Terminal |
@@ -1018,6 +1018,16 @@ moved onto it.
   `EditorKosmos.cpp` filled, `on_edit` to the page, and pasting into a
   form. **Test**: in `x86-jetski`, text copied from a page and pasted into
   a page's `<textarea>` and into the Text Editor, and the reverse.
+
+  **Built** (0.12.468, `testing.md` 18.1369), but for pictures: a picture
+  copied by a page is its address. WebKit already had the messages, so patch
+  0052 only puts Kosmos on the branches that use them. The UI process keeps
+  what a page copied, its HTML and own types included, and hands JetSki the
+  text for the window manager's clipboard. On a person's Paste, JetSki reads
+  the clipboard and gives the page the text; the page may read until that
+  paste is done, and at no other time. HTML is pasted while the clipboard
+  still holds the text that came with it, so it stays within one JetSki.
+
 - **C9. VNC.** `vncd`'s ClientCutText into the clipboard and ServerCutText
   out, through `needs clipboard` and the pulse. **Test**: the VNC suite's
   client sends cut text and reads it back pasted, and is sent the text of

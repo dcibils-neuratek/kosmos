@@ -36,6 +36,11 @@ link and the other still pass and that one fails. `KOSMOS_JETSKI_BREAK=beside`
 puts `webkit.elf` beside `jetski.lua`, where an image was looked for before
 it had a name, and not in /Home/System/WebKit - so JetSki must not start.
 
+**And a page copies and pastes** (`docs/clipboard.md` C8): the field's word
+copied, cut and pasted by the keys, bold words pasted bold, and a page that
+asks to paste by itself given nothing. `KOSMOS_JETSKI_BREAK=noclip` must
+fail it.
+
 **And it keeps cookies**: the first page's answer sets one, with a
 lifetime, and its script sets another; the second page must be asked for
 with both, and the one with a lifetime must be in the cookie file on
@@ -345,6 +350,25 @@ window.addEventListener("scroll", function () {
 field.addEventListener("input", function () { document.title = "typed " + field.value; });
 field.addEventListener("keydown", function (e) {
   if (e.key == "Enter") document.title = "entered " + field.value;
+  if (e.key == "F2") {
+    var had = field.value, may = document.execCommand("paste");
+    document.title = "alone " + may + " " + (had == field.value);
+  }
+  if (e.key == "F3") {
+    var rich = document.createElement("div");
+    rich.contentEditable = true;
+    rich.style = "position: fixed; left: 0; top: 0; background: white";
+    rich.innerHTML = "plain <b>bold</b>";
+    document.body.append(rich);
+    rich.focus();
+    rich.addEventListener("copy", function () { setTimeout(function () { rich.innerHTML = ""; }, 0); });
+    rich.addEventListener("input", function () {
+      var b = rich.querySelector("b, span");
+      document.title = "rich " + rich.textContent.replace(/\\s/g, " ") + " " + (b ? getComputedStyle(b).fontWeight : "none");
+      rich.remove();
+      field.focus();
+    });
+  }
 });
 window.addEventListener("resize", function () {
   document.title = "resized " + window.innerWidth + "x" + window.innerHeight;
@@ -611,6 +635,7 @@ def use(guest, R, dump, window, mark):
     if not said(guest, mark, "jetski: title typed " + TYPED, 30):
         failed.append("\"%s\" was typed into the page's field and it did not arrive: %s"
                       % (TYPED, re.findall(r"jetski: title [^\r\n]*", guest.seen[mark:])[-2:]))
+    failed += copied_and_pasted(guest)
     # And Return reaches the page: from 0.11.462 Control-J's downloads took
     # it, since the board sends both as one byte (18.866).
     since = len(guest.seen)
@@ -655,6 +680,36 @@ def use(guest, R, dump, window, mark):
     failed.extend(stuck(guest, R, window, sw, sh))
     failed.extend(never_waited(guest))
     return failed
+
+
+def copied_and_pasted(guest):
+    """The field's word copied and pasted after itself, cut and pasted back;
+    and a page that asks to paste by itself, which gets nothing."""
+    def pressed(keys, line):
+        mark = len(guest.seen)
+
+        for key in keys:
+            guest.sendkey(key)
+            time.sleep(0.4)
+        return said(guest, mark, line, 20)
+
+    copied = "jetski: a page copied %d bytes" % len(TYPED)
+    for keys, line, wrong in (
+            (["ctrl-a", "ctrl-c"], copied, "Ctrl C did not copy the field's word"),
+            (["end", "ctrl-v"], "jetski: title typed " + TYPED * 2, "Ctrl V did not paste it"),
+            (["ctrl-a", "ctrl-x"], "jetski: a page copied %d bytes" % (2 * len(TYPED)),
+             "Ctrl X did not cut it"),
+            (["ctrl-v"], "jetski: title typed " + TYPED * 2, "what was cut did not paste back"),
+            (["f2"], "jetski: title alone false true", "a page read the clipboard by itself"),
+            (["f3", "ctrl-a", "ctrl-c"], "jetski: a page copied 10 bytes", "Ctrl C did not copy the bold words"),
+            (["ctrl-v"], "jetski: title rich plain bold 700", "the bold words did not paste as bold"),
+            (["ctrl-a", "ctrl-x"], "jetski: title typed", "the field was not emptied")):
+        if not pressed(keys, line):
+            return [wrong + ": " + guest.seen[-400:]]
+    mark = len(guest.seen)
+    for key in TYPED:
+        guest.sendkey(key)
+    return [] if said(guest, mark, "jetski: title typed " + TYPED, 20) else ["the field did not take the word again"]
 
 
 def menu_choose(guest, R, sw, sh, at, item):
@@ -1862,6 +1917,8 @@ CONTROLS = {
                     "  if c == 10 or inspector_key(c) or downloads_key(c) or zoom_key(c) or PRIVATE.key(c) then return true end\n")],
     # The bar asks WebKit nothing.
     "unfound": [("function web.find(...) if shown then shown:find(...) end end", "function web.find(...) end")],
+    # Copy, cut and paste never reach the page.
+    "noclip": [("function web.edit(...) if shown then shown:edit(...) end end", "function web.edit(...) end")],
     # The menu never asks what is under the pointer.
     "underless": [("  local u = web.under()\n  page.under = u\n",
                    "  local u = { link = \"\", label = \"\", image = \"\", selected = \"\" }\n")],

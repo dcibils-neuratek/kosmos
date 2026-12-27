@@ -252,6 +252,14 @@ struct webkit_under {
 int webkit_under(int id, struct webkit_under *out);
 
 /*
+ * An editing command on the page: "copy", "cut" and "selectall" act on what
+ * is selected, and "paste" puts `text` in. `webkit_copied` gives the text a
+ * page has copied since it was last asked, or NULL; the caller frees it.
+ */
+void webkit_edit(int id, const char *kind, const char *text, size_t bytes);
+char *webkit_copied(size_t *bytes);
+
+/*
  * **Find on the page** (`docs/webkit.html`): every match marked, the next
  * one - or, `backwards`, the one before - selected and scrolled to.
  * `fresh` for words that changed: looked for again from where the last

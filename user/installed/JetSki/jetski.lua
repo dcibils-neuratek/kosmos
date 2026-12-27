@@ -230,6 +230,7 @@ function web.cookies() return shown:cookies() end
 function web.anyway() return shown:anyway() end
 function web.kept(n) return shown:kept(n) end
 function web.under() return shown:under() end
+function web.edit(...) if shown then shown:edit(...) end end
 function web.find(...) if shown then shown:find(...) end end
 function web.found() if shown then return shown:found() end return 0, 0 end
 function web.save(...) if shown then shown:save(...) end end
@@ -822,6 +823,23 @@ local function typed_by(ev)
       return i
     end
   end
+end
+
+-- Copy, cut, paste and select all, in the page. Which of them can act is the
+-- page's to say, so none is greyed. What a page copies comes back to
+-- `win.on_frame`.
+function view:can_edit() return true end
+
+function view:edit(kind)
+  local text = nil
+
+  if kind == "paste" then
+    text = use("/Kosmos/Libraries/wmproto.lua").paste()
+    if not text then return false end
+  end
+
+  web.edit(kind, text)
+  return true
 end
 
 function view:keyup(ev)
@@ -1939,6 +1957,13 @@ inspect.on_click = toggle_inspector
 -- and the downloads panel like any other.
 local copy_text = use("/Kosmos/Libraries/wmproto.lua").copy
 
+-- What a page copied, put on the clipboard.
+function J.copied(text)
+  if text and copy_text(text) then
+    print(("jetski: a page copied %d bytes"):format(#text))
+  end
+end
+
 -- A tab of its own for an address, shown, as Safari's Command-click is not.
 local function in_new_tab(address)
   local id = web.tab_new()
@@ -1980,13 +2005,14 @@ function view:on_context(x, y)
     add("Copy Image Address", function() copy_text(u.image) say("copied " .. u.image) end)
   end
   if u.selected:match("%S") then
-    add("Copy", function() copy_text(u.selected) say("copied the selection") end)
+    add("Copy", function() view:edit("copy") end)
     add(('Search for "%s"'):format(quoted(u.selected)), function()
       local words = u.selected:gsub("%s+", " "):match("^%s*(.-)%s*$")
       in_new_tab((prefs.SEARCH[setting.search] or prefs.SEARCH.duckduckgo)
                  :format(prefs.form_encode(words)))
     end)
   end
+  if u.editable then add("Paste", function() view:edit("paste") end) end
   if #items > 0 then items[#items + 1] = { separator = true } end
 
   items[#items + 1] = { text = "Back", disabled = not page.can_back, on_choose = function() web.back() end }
@@ -2309,6 +2335,7 @@ win.on_frame = function()
   flush_typed()
   web.pump(page.loading and 12 or 4, st)
   if tracing then commits_said() end
+  J.copied(webkit.copied())
   local downloads_changed = DL.frame()
   if F.frame() then downloads_changed = true end
   if MENU.save_frame() then downloads_changed = true end

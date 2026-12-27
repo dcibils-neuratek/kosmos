@@ -216,6 +216,15 @@ struct WKKosmosPrint {
 typedef void (*WKPagePrintedKosmos)(const unsigned char* pdf, size_t length, unsigned pages, void* context);
 WK_EXPORT void WKPagePrintKosmos(WKPageRef, const struct WKKosmosPrint*, WKPagePrintedKosmos, void* context);
 
+/*
+ * The clipboard. `copied` hears the text a page put on it, in UTF-8.
+ * WKPagePasteKosmos pastes `text` into the page, which may read the
+ * clipboard only until that paste is done.
+ */
+typedef void (*WKClipboardCopiedKosmos)(const char* text, size_t length, void* context);
+WK_EXPORT void WKKosmosOnCopied(WKClipboardCopiedKosmos, void* context);
+WK_EXPORT void WKPagePasteKosmos(WKPageRef, const char* text, size_t length);
+
 #ifdef __cplusplus
 }
 #endif

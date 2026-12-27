@@ -23,8 +23,10 @@
 #include <atomic>
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <utility>
 
 #include <WebKit/WKContext.h>
 #include <WebKit/WKContextConfigurationRef.h>
@@ -1848,6 +1850,19 @@ void askSelection(View* view)
         reinterpret_cast<void*>(static_cast<intptr_t>(view->id)), selectionArrived);
 }
 
+// The text a page copied last, until webkit_copied takes it.
+char* copiedText = nullptr;
+size_t copiedBytes = 0;
+
+void copiedInPage(const char* text, size_t length, void*)
+{
+    free(copiedText);
+    copiedText = static_cast<char*>(malloc(length + 1));
+    copiedBytes = copiedText ? length : 0;
+    if (copiedText)
+        memcpy(copiedText, text, length);
+}
+
 // **Find on the page**: WebKit's answer - how many, and which is shown.
 void foundOnPage(WKPageRef, unsigned count, int index, bool, void* context)
 {
@@ -1932,6 +1947,7 @@ View* makeView(WKPageConfigurationRef configuration, unsigned width, unsigned he
     ui.mouseDidMoveOverElement = movedOver;
     ui.printFrame = printAsked;
     WKPageSetFindHandlerKosmos(view->page, foundOnPage, view.get());
+    WKKosmosOnCopied(copiedInPage, nullptr);
     WKPageSetIconHandlerKosmos(view->page, iconOffered, iconLoaded, view.get());
     WKPageSetPageUIClient(view->page, &ui.base);
 
@@ -2417,6 +2433,29 @@ extern "C" void webkit_download_forget(int id)
 
 // The most matches counted and marked: past it the count is "more than".
 static constexpr unsigned FIND_MOST = 1000;
+
+extern "C" void webkit_edit(int id, const char* kind, const char* text, size_t bytes)
+{
+    auto* view = views.find(id);
+    if (!view || !view->page)
+        return;
+    if (!strcmp(kind, "paste")) {
+        WKPagePasteKosmos(view->page, text, bytes);
+        return;
+    }
+    const char* name = !strcmp(kind, "copy") ? "Copy" : !strcmp(kind, "cut") ? "Cut"
+        : !strcmp(kind, "selectall") ? "SelectAll" : nullptr;
+    if (name)
+        WKPageExecuteCommand(view->page, adoptWK(WKStringCreateWithUTF8CString(name)).get());
+    askSelection(view);
+}
+
+extern "C" char* webkit_copied(size_t* bytes)
+{
+    *bytes = copiedBytes;
+    copiedBytes = 0;
+    return std::exchange(copiedText, nullptr);
+}
 
 extern "C" void webkit_find(int id, const char* words, int matchCase, int backwards, int fresh)
 {

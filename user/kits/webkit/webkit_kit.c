@@ -54,6 +54,7 @@
 #include <kosmos.h>
 #include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "kits/gfx/gfx_draw.h"      /* kosmos_surface_pixels */
 #include "kits/kitenv.h"            /* kit_capability, kit_push_spill */
 
@@ -1063,6 +1064,32 @@ static int v_under(lua_State *L)
     return 1;
 }
 
+/* `v:edit(kind, text)`: "copy", "cut" and "selectall" on what is selected in
+ * the page, or "paste", which puts `text` in. */
+static int v_edit(lua_State *L)
+{
+    size_t bytes = 0;
+    const char *text = luaL_optlstring(L, 3, "", &bytes);
+
+    webkit_edit(id_of(L), luaL_checkstring(L, 2), text, bytes);
+    return 0;
+}
+
+/* `kit.copied()`: the text a page has copied since the last call, or nil. */
+static int l_copied(lua_State *L)
+{
+    size_t bytes = 0;
+    char *text = webkit_copied(&bytes);
+
+    if (!text) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushlstring(L, text, bytes);
+    free(text);
+    return 1;
+}
+
 /* `v:find(words, match_case, backwards, fresh)`: every match marked, the
  * next selected; "" takes the marks off. `v:found()`: how many (-1 past a
  * thousand) and which is shown, from 1 - as WebKit last answered. */
@@ -1247,7 +1274,7 @@ void kosmos_webkit_kit(lua_State *L)
         { "shown", v_shown },
         { "security", v_security }, { "certificate", v_certificate },
         { "ask_cookies", v_ask_cookies }, { "cookies", v_cookies }, { "anyway", v_anyway }, { "kept", v_kept },
-        { "under", v_under }, { "find", v_find }, { "found", v_found },
+        { "under", v_under }, { "edit", v_edit }, { "find", v_find }, { "found", v_found },
         { "save", v_save }, { "saved", v_saved }, { "source", v_source },
         { "print", v_print }, { "printed", v_printed },
         { "icon", v_icon }, { "icon_page", v_icon_page }, { "download", v_download },
@@ -1262,6 +1289,7 @@ void kosmos_webkit_kit(lua_State *L)
         { "store_forgets", l_store_forgets },
         { "private", l_private },
         { "settings", l_settings }, { "zoom", l_zoom },
+        { "copied", l_copied },
         { "said", l_said },       { "allow", l_allow },
         { "allow_cookies", l_allow_cookies },
         { "rule_lists", l_rule_lists },

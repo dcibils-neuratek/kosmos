@@ -61,7 +61,8 @@ list(APPEND WebCore_SOURCES
 
     platform/kosmos/AXObjectCacheKosmos.cpp
     platform/kosmos/CurlSSLHandleKosmos.cpp
-    platform/kosmos/EditorKosmos.cpp
+    editing/glib/EditorGLib.cpp
+    editing/glib/WebContentReaderGLib.cpp
     platform/kosmos/FontFolderKosmos.cpp
     platform/kosmos/PasteboardKosmos.cpp
     platform/kosmos/PlatformKeyboardEventKosmos.cpp

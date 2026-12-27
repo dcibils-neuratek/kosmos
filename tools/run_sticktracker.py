@@ -199,7 +199,11 @@ def main():
         x, y, pitch = [int(n) for n in re.findall(
             r"tracker: rows of /Drives/PHOTOS at (\d+),(\d+), (\d+) apart", guest.seen)[-1]]
         listed = sorted(d.names("/Drives/PHOTOS"))
-        d.drag((x, y + pitch * listed.index("b.txt")), (500, 1035))
+        # The desktop's own window on Home, whose place depends on which
+        # window opened first.
+        hx, hy = [int(n) for n in re.findall(
+            r"wm: window Tracker at (\d+),(\d+) 1060x520", guest.seen)[0]]
+        d.drag((x, y + pitch * listed.index("b.txt")), (hx + 496, hy + 481))
         d.heard(r"tracker: copy done")
         check("b.txt" in d.names("/Home") and "b.txt" in d.names("/Drives/PHOTOS"),
               "a drag off the stick did not copy")

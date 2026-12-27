@@ -1,0 +1,186 @@
+Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+
+A page copies and pastes (Kosmos docs/clipboard.md C8). Kosmos takes the
+branches GTK, WPE and Haiku take for a pasteboard of text and HTML, and the
+custom pasteboard data every current port has on. The UI process's half is
+the port's own (WebPasteboardProxyKosmos.cpp), through messages WebKit has.
+
+diff -ruN a/Source/WTF/Scripts/Preferences/UnifiedWebPreferences.yaml b/Source/WTF/Scripts/Preferences/UnifiedWebPreferences.yaml
+--- a/Source/WTF/Scripts/Preferences/UnifiedWebPreferences.yaml	2026-12-27 05:46:08.821470331 -0300
++++ b/Source/WTF/Scripts/Preferences/UnifiedWebPreferences.yaml	2026-12-27 05:46:08.821908621 -0300
+@@ -2361,7 +2361,7 @@
+     WebKitLegacy:
+       default: false
+     WebKit:
+-      "PLATFORM(COCOA) || PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(WIN)": true
++      "PLATFORM(COCOA) || PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(WIN) || PLATFORM(KOSMOS)": true
+       default: false
+ 
+ DOMAudioSessionEnabled:
+diff -ruN a/Source/WebCore/editing/WebContentReader.cpp b/Source/WebCore/editing/WebContentReader.cpp
+--- a/Source/WebCore/editing/WebContentReader.cpp	2026-12-27 05:46:08.818277761 -0300
++++ b/Source/WebCore/editing/WebContentReader.cpp	2026-12-27 05:46:08.818346844 -0300
+@@ -52,7 +52,7 @@
+     return contentOrigin().isNull() ? MSOListQuirks::CheckIfNeeded : MSOListQuirks::Disabled;
+ }
+ 
+-#if PLATFORM(COCOA) || PLATFORM(GTK) || PLATFORM(WPE)
++#if PLATFORM(COCOA) || PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(KOSMOS)
+ bool WebContentReader::readFilePaths(const Vector<String>& paths)
+ {
+     if (paths.isEmpty() || !frame().document())
+diff -ruN a/Source/WebCore/editing/WebContentReader.h b/Source/WebCore/editing/WebContentReader.h
+--- a/Source/WebCore/editing/WebContentReader.h	2026-12-27 05:46:08.817933429 -0300
++++ b/Source/WebCore/editing/WebContentReader.h	2026-12-27 05:46:08.818079387 -0300
+@@ -63,7 +63,7 @@
+     WebContentReader(LocalFrame& frame, const SimpleRange& context, bool allowPlainText)
+         : FrameWebContentReader(frame)
+         , m_context(context)
+-#if PLATFORM(COCOA) || PLATFORM(GTK) || PLATFORM(WPE)
++#if PLATFORM(COCOA) || PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(KOSMOS)
+         , m_allowPlainText(allowPlainText)
+ #endif
+     {
+@@ -77,7 +77,7 @@
+     bool madeFragmentFromPlainText() const { return m_madeFragmentFromPlainText; }
+ 
+ private:
+-#if PLATFORM(COCOA) || PLATFORM(GTK) || PLATFORM(WPE)
++#if PLATFORM(COCOA) || PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(KOSMOS)
+     bool readFilePath(const String&, PresentationSize preferredPresentationSize = { }, const String& contentType = { }) override;
+     bool readFilePaths(const Vector<String>&) override;
+     bool readHTML(const String&) override;
+@@ -94,7 +94,7 @@
+ #endif
+ 
+     const SimpleRange m_context;
+-#if PLATFORM(COCOA) || PLATFORM(GTK) || PLATFORM(WPE)
++#if PLATFORM(COCOA) || PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(KOSMOS)
+     const bool m_allowPlainText;
+ #endif
+ 
+@@ -112,7 +112,7 @@
+     String takeMarkup() { return std::exchange(m_markup, { }); }
+ 
+ private:
+-#if PLATFORM(COCOA) || PLATFORM(GTK) || PLATFORM(WPE)
++#if PLATFORM(COCOA) || PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(KOSMOS)
+     bool readFilePath(const String&, PresentationSize = { }, const String& = { }) override { return false; }
+     bool readFilePaths(const Vector<String>&) override { return false; }
+     bool readHTML(const String&) override;
+diff -ruN a/Source/WebCore/editing/glib/EditorGLib.cpp b/Source/WebCore/editing/glib/EditorGLib.cpp
+--- a/Source/WebCore/editing/glib/EditorGLib.cpp	2026-12-27 05:46:08.819200966 -0300
++++ b/Source/WebCore/editing/glib/EditorGLib.cpp	2026-12-27 05:46:08.819317049 -0300
+@@ -27,7 +27,7 @@
+ #include "config.h"
+ #include "Editor.h"
+ 
+-#if PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(HAIKU)
++#if PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(HAIKU) || PLATFORM(KOSMOS)
+ #include "CachedImage.h"
+ #include "ContainerNodeInlines.h"
+ #include "DocumentFragment.h"
+@@ -43,7 +43,6 @@
+ #include "RenderImage.h"
+ #include "SVGElementTypeHelpers.h"
+ #include "SVGImageElement.h"
+-#include "SelectionData.h"
+ #include "Settings.h"
+ #include "WebContentReader.h"
+ #include "XLinkNames.h"
+diff -ruN a/Source/WebCore/editing/glib/WebContentReaderGLib.cpp b/Source/WebCore/editing/glib/WebContentReaderGLib.cpp
+--- a/Source/WebCore/editing/glib/WebContentReaderGLib.cpp	2026-12-27 05:46:08.818824509 -0300
++++ b/Source/WebCore/editing/glib/WebContentReaderGLib.cpp	2026-12-27 05:46:08.818937175 -0300
+@@ -26,7 +26,7 @@
+ #include "config.h"
+ #include "WebContentReader.h"
+ 
+-#if PLATFORM(GTK) || PLATFORM(WPE)
++#if PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(KOSMOS)
+ #include "Blob.h"
+ #include "BlobURL.h"
+ #include "DOMURL.h"
+diff -ruN a/Source/WebCore/platform/Pasteboard.h b/Source/WebCore/platform/Pasteboard.h
+--- a/Source/WebCore/platform/Pasteboard.h	2026-12-27 05:46:08.816722726 -0300
++++ b/Source/WebCore/platform/Pasteboard.h	2026-12-27 05:46:08.817022684 -0300
+@@ -102,7 +102,7 @@
+     HashMap<WebCore::FrameIdentifier, Ref<WebCore::LegacyWebArchive>> localFrameArchives;
+     Vector<WebCore::FrameIdentifier> remoteFrameIdentifiers;
+ #endif
+-#if PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(HAIKU)
++#if PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(HAIKU) || PLATFORM(KOSMOS)
+     String contentOrigin;
+     bool canSmartCopyOrDelete;
+     String text;
+@@ -119,7 +119,7 @@
+ #if PLATFORM(MAC)
+     String userVisibleForm;
+ #endif
+-#if PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(HAIKU)
++#if PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(HAIKU) || PLATFORM(KOSMOS)
+     String markup;
+ #endif
+ };
+@@ -156,7 +156,7 @@
+ public:
+     virtual ~PasteboardWebContentReader() = default;
+ 
+-#if PLATFORM(COCOA) || PLATFORM(GTK) || PLATFORM(WPE)
++#if PLATFORM(COCOA) || PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(KOSMOS)
+     virtual bool readFilePath(const String&, PresentationSize preferredPresentationSize = { }, const String& contentType = { }) = 0;
+     virtual bool readFilePaths(const Vector<String>&) = 0;
+     virtual bool readHTML(const String&) = 0;
+diff -ruN a/Source/WebCore/platform/PasteboardCustomData.h b/Source/WebCore/platform/PasteboardCustomData.h
+--- a/Source/WebCore/platform/PasteboardCustomData.h	2026-12-27 05:46:08.817333557 -0300
++++ b/Source/WebCore/platform/PasteboardCustomData.h	2026-12-27 05:46:08.817464723 -0300
+@@ -83,6 +83,8 @@
+     static ASCIILiteral gtkType() { return "org.webkitgtk.WebKit.custom-pasteboard-data"_s; }
+ #elif PLATFORM(WPE)
+     static ASCIILiteral wpeType() { return "org.wpewebkit.WebKit.custom-pasteboard-data"_s; }
++#elif PLATFORM(KOSMOS)
++    static ASCIILiteral kosmosType() { return "org.kosmos.webkit.custom-pasteboard-data"_s; }
+ #endif
+ 
+     void forEachType(NOESCAPE const Function<void(const String&)>&) const;
+diff -ruN a/Source/WebKit/Shared/Pasteboard.serialization.in b/Source/WebKit/Shared/Pasteboard.serialization.in
+--- a/Source/WebKit/Shared/Pasteboard.serialization.in	2026-12-27 05:46:08.819654714 -0300
++++ b/Source/WebKit/Shared/Pasteboard.serialization.in	2026-12-27 05:46:08.819799005 -0300
+@@ -59,7 +59,7 @@
+     HashMap<WebCore::FrameIdentifier, Ref<WebCore::LegacyWebArchive>> localFrameArchives;
+     Vector<WebCore::FrameIdentifier> remoteFrameIdentifiers;
+ #endif
+-#if PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(HAIKU)
++#if PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(HAIKU) || PLATFORM(KOSMOS)
+     String contentOrigin;
+     bool canSmartCopyOrDelete;
+     String text;
+@@ -78,7 +78,7 @@
+ #if PLATFORM(MAC)
+     String userVisibleForm
+ #endif
+-#if PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(HAIKU)
++#if PLATFORM(GTK) || PLATFORM(WPE) || PLATFORM(HAIKU) || PLATFORM(KOSMOS)
+     String markup
+ #endif
+ };
+diff -ruN a/Source/WebKit/UIProcess/WebPasteboardProxy.cpp b/Source/WebKit/UIProcess/WebPasteboardProxy.cpp
+--- a/Source/WebKit/UIProcess/WebPasteboardProxy.cpp	2026-12-27 05:46:08.820091920 -0300
++++ b/Source/WebKit/UIProcess/WebPasteboardProxy.cpp	2026-12-27 05:46:08.820229586 -0300
+@@ -75,7 +75,7 @@
+ 
+ #if !PLATFORM(COCOA)
+ 
+-#if !PLATFORM(GTK) && !PLATFORM(WPE)
++#if !PLATFORM(GTK) && !PLATFORM(WPE) && !PLATFORM(KOSMOS)
+ void WebPasteboardProxy::typesSafeForDOMToReadAndWrite(IPC::Connection&, const String&, const String&, std::optional<WebPageProxyIdentifier>, CompletionHandler<void(Vector<String>&&)>&& completionHandler)
+ {
+     completionHandler({ });
+@@ -112,7 +112,7 @@
+ }
+ #endif
+ 
+-#if !USE(LIBWPE) || PLATFORM(WPE)
++#if (!USE(LIBWPE) || PLATFORM(WPE)) && !PLATFORM(KOSMOS)
+ 
+ void WebPasteboardProxy::readStringFromPasteboard(IPC::Connection&, uint64_t, const String&, const String&, std::optional<WebPageProxyIdentifier>, CompletionHandler<void(String&&)>&& completionHandler)
+ {

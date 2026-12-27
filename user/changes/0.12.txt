@@ -1,3 +1,8 @@
+0.12.468  27 December 2026
+JetSki: copy, cut and paste inside web pages
+    With the usual keys and from the menus. A page can read the clipboard
+    only while you paste into it.
+
 0.12.467  27 December 2026
 Passwords: Copy Password and Copy Account, in the three dots
     A copied password leaves the clipboard after 30 seconds.

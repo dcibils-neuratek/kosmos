@@ -53936,3 +53936,27 @@ picture's transparency, which Mail, Write and Backlog drop.
 **Not covered**: System Benchmark's report, which takes a minute's run to have; the place
 Maps puts beside its picture; a password copied and then something else copied within the 30
 seconds, which must stay; an object cut and pasted back.
+
+## 18.1369 Copy and paste in a web page (27 December 2026)
+
+`x86-jetski`, on its second page:
+
+- the field's word copied with Ctrl A and Ctrl C, pasted after itself, cut, and pasted back;
+- a page calling `document.execCommand("paste")` by itself, which gets false and nothing;
+- bold words copied and pasted into an editable part of the page, still bold.
+
+Control: `KOSMOS_JETSKI_BREAK=noclip` cuts the clipboard off from the page and fails at the
+first copy.
+
+The right button's Copy used to take the first 1,023 bytes of a selection; it now goes the
+same way as Ctrl C.
+
+**Not covered**: text copied in JetSki pasted into another application, and the other way,
+by a test; the menus' Copy and Paste; `navigator.clipboard`; a page's own clipboard types
+between two sites; pictures; Ctrl C, X, V and A as keys, which a page does not hear.
+
+`x86-sticktracker` failed in this gate and in two before it at "a drag off the stick did not
+copy". The file had been copied, onto the desktop: the test dropped it at a fixed point, and
+under load the window on Home and Log open in the other order and change places. It now reads
+the window's place from the log. `x86-desktops` failed too, its loading screen having opened
+without the pieces that were slow, and passed alone; that one is only load.
