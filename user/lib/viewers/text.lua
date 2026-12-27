@@ -106,6 +106,44 @@ function viewer.open(view, path, _, place)
     return kind == "selectall" or kind == "copy" and page:selected() ~= nil
   end
 
+  local hits, now = {}, 0       -- code's matches, and which is current
+
+  local function choose(i)
+    now = i
+    if hits[i] then page:select_range(hits[i][1], hits[i][2], hits[i][3]) end
+  end
+
+  -- Finds `needle` from the line at the top, or stops finding for nil.
+  function o:find(needle)
+    if not code then
+      page:find(needle)
+      return
+    end
+
+    local first = page.top
+
+    page:show_found(needle)
+    hits, now = page.buf:matches(needle), 0
+    if #hits == 0 then return end
+
+    local i = 1
+
+    while i < #hits and hits[i][1] < first do i = i + 1 end
+    choose(hits[i][1] >= first and i or 1)
+  end
+
+  function o:step_match(by)
+    if not code then page:step_match(by) return end
+    if #hits > 0 then choose((now - 1 + by) % #hits + 1) end
+  end
+
+  -- Which match is current, how many there are, whether all are found, and
+  -- whether there are words at all.
+  function o:matches()
+    if code then return now, #hits, true, true end
+    return page.current or 0, page:match_count(), true, true
+  end
+
   function o:draw() end
   function o:close() view:remove(page) end
 

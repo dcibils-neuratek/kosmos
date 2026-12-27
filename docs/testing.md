@@ -54174,3 +54174,33 @@ The whole gate, before the list was redrawn with icons: 243 of 244 suites in 124
 `x86-motion` lost a key pressed during an animation, and passed alone. The suites the
 redrawn list reaches ran again after it: 34 of 35, and `x86-display-3`, which read a
 Deskbar button's colour too soon under the load, passed alone (106 checks).
+
+## 18.1380 Preview V5: words found and copied (27 December 2026)
+
+A bar under Preview's header finds words in a PDF, a Word document, Markdown, text
+and code, with one set of calls on the viewers: `find`, `step_match` and `matches`.
+`viewers/pages.lua` keeps the matches and the selection for documents with pages,
+and asks its viewer where the words are. A PDF's come from `pdf.text` and
+`pdf.boxes`; a Word document's from `textedit` and `pageset`, Kosmos Write's own. A
+long document is looked through a few pages at a time, 8 ms a turn, so the window
+answers meanwhile. File Types, in the three dots, lists what Preview opens.
+
+`x86-previewwords` (`run_previewwords.py`, 24 checks) finds a word in each kind of
+file, double-clicks where the screen shows it marked, and reads the clipboard back,
+so a mark in the wrong place fails. It found two faults that were there already:
+
+- Control O never worked in Preview. Control with a letter arrives as the letter's
+  place in the alphabet, and the window compared it with the letter.
+- Escape in a find bar's field emptied it, and closed the bar only the second time,
+  in the Text Editor too. A field in a find bar leaves Escape to the window now
+  (`leaves_escape`).
+
+Select All in a PDF is the page in view, as in the PDF Viewer.
+
+**Not covered**: a word of a PDF broken over two lines by a hyphen; a header's or a
+footer's words, which are not looked in; a PDF of hundreds of pages timed; two
+columns selected by a drag; a table's cells; a PC.
+
+The suites it reaches: 214 of 216 in 1209 s. `x86-usb-2` and `x86-bluetooth`, whose
+simulated mouse sent no movement in time under the load, passed when run by themselves
+(154 and 65 checks).

@@ -82,10 +82,11 @@ local header, open_in, empty    -- made below
 local view = preview.new{ x = 0, y = L.head, w = W, h = H - L.head,
                           follow = { "left", "right", "top", "bottom" } }
 local feeder = view:feeder()
+local find_bar                  -- made below, with what keeps it
 local waiting = false           -- a file named in the header and not shown yet
 local stepped_at = -RESTS
 
-view.focusable = true
+view.focusable, view.selects = true, true
 function view.on_page(at, of) print(("preview: page %d of %d"):format(at, of)) end
 view.hidden = true
 
@@ -133,6 +134,7 @@ local function show()
   win:focus_on(view)
   view:show(e.path, e.attrs, place)
   place = nil
+  if find_bar.on then find_bar:show(view:can_find()) end
   header.sub = view.brief
   feeder:pace(view:sounding())
   win.dirty = true
@@ -164,6 +166,7 @@ end
 function feeder:on_tick()
   if waiting and sys.ticks() - stepped_at >= RESTS then show() end
   if view:sounding() then win.dirty = true end
+  if find_bar.looking then find_bar:told() end
 end
 
 local function open_path(p)
@@ -273,6 +276,148 @@ function percent:draw(g)
          theme.text_dim, nil, role)
 end
 
+--------------------------------------------------------------------------
+-- Finding: a bar under the header.
+--------------------------------------------------------------------------
+
+local FIND_H = ui.metrics.button + 14
+
+find_bar = ui.view{ x = 0, y = L.head, w = W, h = FIND_H, hidden = true,
+                    follow = { "left", "right", "top" } }
+
+do
+  local y = 7
+  local field = ui.field{ x = 14, y = y, w = 220, text = "", hint = "Find", icon = "search",
+                          name = "Find", leaves_escape = true }
+  local count = ui.label{ x = 246, y = y, w = 120, text = "" }
+  local before = ui.iconbutton{ x = 370, y = y, icon = "back", name = "previous match" }
+  local after = ui.iconbutton{ x = 402, y = y, icon = "forward", name = "next match" }
+  local close = ui.iconbutton{ x = W - 40, y = y, icon = "close", name = "close find",
+                               follow = { "right", "top" } }
+
+  count.y = y + (field.h - count.h) // 2
+  for _, b in ipairs({ before, after, close }) do b.y = y + (field.h - b.h) // 2 end
+  for _, v in ipairs({ field, count, before, after, close }) do find_bar:add(v) end
+
+  function find_bar:draw(g)
+    g:fill(0, 0, self.w, self.h, theme.window)
+    g:fill(0, self.h - 1, self.w, 1, theme.line_soft)
+  end
+
+  -- What the view has found so far, in words.
+  function find_bar:told()
+    local at, of, done, any = view:matches()
+
+    self.looking = not done
+    count.text = field.text == "" and "" or of > 0 and ("%d of %d"):format(at, of)
+                 or not done and "Looking\u{2026}" or any and "No results" or "No searchable text"
+    win.dirty = true
+
+    if done and field.text ~= "" then
+      print(("preview: found %q %d of %d%s"):format(field.text, at, of, any and "" or ", no text"))
+    end
+  end
+
+  local function look()
+    view:find(field.text ~= "" and field.text or nil)
+    find_bar:told()
+    feeder:pace(view:sounding() or view:busy())
+  end
+
+  local function step_match(by)
+    view:step_match(by)
+    find_bar:told()
+  end
+
+  -- Shown or put away, with the view under it or in its place.
+  function find_bar:show(on)
+    if on == self.hidden then
+      local by = on and FIND_H or -FIND_H
+
+      self.hidden = not on
+      view.y, view.h = view.y + by, view.h - by
+      view._insets.top = view.y
+    end
+
+    if on then look() else view:find(nil) end
+    win.dirty = true
+  end
+
+  function find_bar:open()
+    if not view:can_find() then return end
+
+    self.on = true
+    self:show(true)
+    win:focus_on(field)
+    field:set_text(nil, true)
+  end
+
+  function find_bar:close()
+    self.on, self.looking = false, false
+    self:show(false)
+    win:focus_on(view)
+  end
+
+  field.on_change = look
+  field.on_enter = function() step_match(1) end
+  before.on_click = function() step_match(-1) end
+  after.on_click = function() step_match(1) end
+  close.on_click = function() find_bar:close() end
+end
+
+local find_button = ui.iconbutton{ icon = "search", name = "find", hidden = true,
+                                   on_click = function()
+                                     if find_bar.hidden then find_bar:open() else find_bar:close() end
+                                   end }
+
+--------------------------------------------------------------------------
+-- What Preview opens.
+--------------------------------------------------------------------------
+
+local sheet = nil
+
+local function show_types()
+  if sheet then return end
+
+  local rows = {}
+
+  for _, f in ipairs(formats.list()) do
+    if preview.shows(f.kind) then
+      rows[#rows + 1] = { f.name, table.concat(f.reads, ", "), f.from }
+    end
+  end
+
+  local w = math.min(520, win.w - 40)
+  local h = math.min(#rows, math.max(3, (win.h - 180) // ui.metrics.row)) * ui.metrics.row + 8
+  local list = ui.list{ x = 1, y = 52, w = w - 2, h = h, items = rows, name = "formats" }
+
+  list.selected = 0
+
+  function list:draw_row(g, r, x, y, room, h, chosen)
+    local ty = y + (h - gfx.height()) // 2
+    local lit = chosen and not theme.flat
+    local plain = lit and theme.text_on or theme.text
+    local dim = lit and theme.text_on or theme.text_dim
+
+    g:text(17, ty, r[1], plain)
+    g:text(130, ty, ui.fitted(r[2], self.w - 230), dim)
+    g:text(self.w - 90, ty, r[3], dim)
+  end
+
+  sheet = ui.sheet{ title = "What Preview opens", w = w, on_close = function() sheet = nil end }
+  sheet:put(list)
+  sheet:top(52 + h)
+  sheet:foot{
+    { "Done", function() sheet:close() end, true },
+    { "Change in Preferences\u{2026}", left = true, function()
+        sheet:close()
+        launch("preferences", "filetypes")
+      end },
+  }
+  win:add(sheet)
+  print(("preview: opens %d formats"):format(#rows))
+end
+
 local dots = ui.dots(function()
   local e = current()
   local program = e and other_opener(e)
@@ -302,15 +447,22 @@ local dots = ui.dots(function()
     items[#items + 1] = it
   end
 
+  if view:can_find() then
+    items[#items + 1] = { text = "Find\u{2026}", line = "search", hint = "Ctrl F",
+                          on_choose = function() find_bar:open() end }
+    items[#items + 1] = { separator = true }
+  end
+
   items[#items + 1] = { text = "Info", line = "info", disabled = not e or nil,
                         on_choose = function() launch("info", files.quote(e.path)) end }
+  items[#items + 1] = { text = "File Types\u{2026}", line = "openwith", on_choose = show_types }
   items[#items + 1] = ui.shortcuts_foot()
   return items
 end)
 
 header = ui.header{ x = 0, y = 0, w = W, title = "Preview", sub = "", title_bar = true,
                     left = { back, forward },
-                    right = { out, percent, into, gap, open_in, dots } }
+                    right = { find_button, out, percent, into, gap, open_in, dots } }
 
 local measure = header.measure
 
@@ -319,6 +471,7 @@ function header:measure()
 
   back.disabled = not (folder and folder.index > 1)
   forward.disabled = not (folder and folder.index < folder:count())
+  find_button.hidden = not view:can_find()
   for _, t in ipairs({ out, percent, into, gap }) do t.hidden = not zooms end
   return measure(self)
 end
@@ -343,8 +496,11 @@ end
 function win:on_key(c)
   local k, mods = keys.parts(c)
 
+  -- Control with a letter arrives as the letter's place in the alphabet.
+  if c == 15 then open_one() return true end                             -- Ctrl O
+  if c == 6 then find_bar:open() return true end                         -- Ctrl F
+
   if mods & keys.CTRL ~= 0 then
-    if k == 111 then open_one() return true end                          -- O
     if k == 48 then view:zoom_to(nil) win.dirty = true return true end   -- 0
     if k == 61 or k == 43 then view:zoom_by(1) win.dirty = true return true end
     if k == 45 then view:zoom_by(-1) win.dirty = true return true end
@@ -356,7 +512,12 @@ function win:on_key(c)
   if k == keys.RIGHT then step(1) return true end
   if k == keys.LEFT then step(-1) return true end
   if k == keys.SPACE then return view:play_or_pause() end
-  if k == keys.ESCAPE then win:close() return true end
+  if k == keys.ESCAPE then
+    if sheet then sheet:close() elseif find_bar.on then find_bar:close() else win:close() end
+    return true
+  end
+
+  if sheet then return true end
   if k == 10 or k == keys.ENTER then open_there() return true end
 
   -- Up and Down move through a document that scrolls, else through the folder.
@@ -381,6 +542,7 @@ end
 -- The view first, so the keyboard is its from the start.
 win:add(view)
 win:add(empty)
+win:add(find_bar)
 win:add(header)
 win:add(feeder)
 

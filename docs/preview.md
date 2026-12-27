@@ -102,7 +102,8 @@ decoded when the key rests, off the window's own thread (`window:ask`,
 3. **V3**: Markdown, text and code; Reader removed. **Built, 0.12.477**
    (`testing.md` 18.1378), with selecting and copying their words, which was V5's.
 4. **V4**: Word documents; ZIP. **Built, 0.12.478** (`testing.md` 18.1379).
-5. **V5**: find and copy everywhere there are words; File Types.
+5. **V5**: find and copy everywhere there are words; File Types. **Built, 0.12.479**
+   (`testing.md` 18.1380).
 
 And a panel inside Tracker's window, the same view beside the list, asked for on 27
 December and agreed as drawn: `trackerpreview.html`. Songs and films wait there for

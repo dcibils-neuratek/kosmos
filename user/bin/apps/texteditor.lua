@@ -379,12 +379,12 @@ end
 local finding = false
 
 local find_field = ui.field{ x = 12, y = L.head + 8, w = 190, text = "",
-                             hint = "Find", icon = "search" }
+                             hint = "Find", icon = "search", leaves_escape = true }
 local count = ui.label{ x = 212, y = L.head + 8, w = 66, text = "" }
 local prev = ui.iconbutton{ x = 282, y = L.head + 8, icon = "back" }
 local nextb = ui.iconbutton{ x = 310, y = L.head + 8, icon = "forward" }
 local with_field = ui.field{ x = 348, y = L.head + 8, w = 170, text = "",
-                             hint = "Replace with" }
+                             hint = "Replace with", leaves_escape = true }
 local replace_one = ui.button{ x = 526, y = L.head + 8, text = "Replace" }
 local replace_every = ui.button{ x = 526, y = L.head + 8, text = "Replace All" }
 local close_find = ui.iconbutton{ x = W - 38, y = L.head + 8, icon = "close",

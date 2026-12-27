@@ -1544,6 +1544,13 @@ keep their Astra halves, and `x86-deskdrive` holds Astra's desktop folder.
 Left over: the look token `tab_idle` has no reader now that Starlight's
 plate is gone.
 
+**Xavier redesigned, a client for models from anywhere - ASKED 27 December 2026**
+(Diego: "have a full redesign of the Xavier application. I think it's too basic", "use
+external LLM models hosted in things like Open Router, OpenAI, Anthropic, not only local
+models", "an LLM client that uses models from anywhere"). Designed the same day, for him
+to agree: `xavierclient.md`, the window `xavierclient.html`, steps L1 to L6. **L1 to L4 are
+Release 1's** ("Yes Xavier should be in release 1"); L5 and L6 after it. Not built.
+
 **Xavier, an assistant on this machine - AGREED on 8 November 2026: E1,
 our own LLM Kit, a server, phi-2 converted ("E1, server yes, convert
 phi-2, go ahead"); X1 built - the LLM Kit's core in C, held to llama.cpp
@@ -2142,8 +2149,8 @@ called **Preview**, and a double click opens Markdown and Word documents in it,
 while photos, songs, films and PDFs keep their own applications, each type
 changeable in Preferences. Drawn in `docs/preview.html` ("Preview mockup is
 great", the same day), designed in `docs/preview.md`. **V1 to V4, the viewers, the
-window, Markdown, text and code, and Word documents and ZIPs, are built** (0.12.475 to 0.12.478);
-V5 is Release 1's too.
+window, Markdown, text and code, and Word documents and ZIPs, and finding and copying
+their words, are built** (0.12.475 to 0.12.479, V1 to V5).
 **A format is one file.** Diego, the same day: "We should be able to tell which
 formats preview opens", "What if I want to add a new format like a 3ds 3d model or
 glb", "We can do a kit for it and have preview use it right?" Yes: what shows a

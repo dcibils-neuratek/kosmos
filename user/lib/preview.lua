@@ -51,6 +51,9 @@ local VIEWERS = {
   markdown = text, text = text, code = text,
 }
 
+-- Whether a kind of file is shown here, by its viewer.
+function preview.shows(kind) return VIEWERS[kind] ~= nil end
+
 local views = 0                 -- how many were made, for the lent names
 
 -- What a file shows as here: a kind with a viewer, or "facts".
@@ -141,6 +144,20 @@ function preview.new(spec)
     return open ~= nil and open.can_edit ~= nil and open:can_edit(kind)
   end
 
+  -- Finding words. `matches` answers which is current, how many there are,
+  -- whether the whole file has been looked through, and whether it has words.
+  function v:can_find() return open ~= nil and open.find ~= nil end
+  function v:find(needle) if self:can_find() then open:find(needle) end end
+  function v:step_match(by) if self:can_find() then open:step_match(by) end end
+
+  function v:matches()
+    if self:can_find() then return open:matches() end
+    return 0, 0, true
+  end
+
+  -- Whether it is still looking, and wants ticks.
+  function v:busy() return open ~= nil and open.busy ~= nil and open:busy() end
+
   function v:can_zoom() return open ~= nil and open.zoom_to ~= nil end
 
   -- The scale, and whether that is the whole of it fitted. Nil without zoom.
@@ -194,7 +211,7 @@ function preview.new(spec)
     function f:tick()
       v:tick()
       if self.on_tick then self.on_tick() end
-      self:pace(v:sounding())
+      self:pace(v:sounding() or v:busy())
     end
 
     v.on_sound = function(on) f:pace(on) end

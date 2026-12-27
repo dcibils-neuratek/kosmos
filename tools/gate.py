@@ -870,6 +870,8 @@ SUITES = [
     # Preview's window (`docs/preview.md`, V2), in media.elf so a film plays.
     Suite("x86-preview", ["python3", "tools/run_preview.py", X86, "build/user-x86_64-test/apps"],
           x86=True),
+    # Words found and copied in it (V5).
+    Suite("x86-previewwords", ["python3", "tools/run_previewwords.py", X86], x86=True),
     Suite("x86-smbd", ["python3", "tools/run_smbd.py", X86], x86=True),
 
     # **The Deskbar as a dock, in Starlight** (Night until 1 December 2026) (`roadmap.md`, a dock at the

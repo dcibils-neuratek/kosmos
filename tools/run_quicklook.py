@@ -65,7 +65,7 @@ def png(w, h, rgb):
             + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
-def pdf_pages(work):
+def pdf_pages(work, *flags):
     """A PDF of three pages of words, through `tools/mkpdf.py`, which embeds
     a font: the PDF Kit draws text from an embedded face and nothing it
     only names, and draws no shapes yet - so a page of coloured squares, the
@@ -76,7 +76,7 @@ def pdf_pages(work):
     line = "Quick Look shows a document as its pages, one under another."    # one line: 46 a page
     with open(text, "w") as f:
         f.write("\n".join(line for _ in range(46 * 3)))
-    subprocess.run([sys.executable, os.path.join(HERE, "mkpdf.py"), text, out],
+    subprocess.run([sys.executable, os.path.join(HERE, "mkpdf.py"), text, out, *flags],
                    check=True, capture_output=True, cwd=os.path.dirname(HERE))
     with open(out, "rb") as f:
         return f.read()

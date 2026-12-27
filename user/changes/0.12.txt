@@ -1,3 +1,9 @@
+0.12.479  27 December 2026
+Preview: find and copy words
+    Ctrl F finds words in a PDF, a Word document, Markdown, text and code.
+    Drag over words, or double-click one, and Ctrl C copies them. File
+    Types in the three dots lists every format Preview opens.
+
 0.12.478  27 December 2026
 Preview: Word documents, and what a ZIP holds
     A Word document shows its pages as Kosmos Write lays them out, and a

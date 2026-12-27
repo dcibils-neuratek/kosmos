@@ -42,6 +42,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-1 | Built: the keyboard, zone and password on Welcome's first page (0.12.474). Left: the known-limits page, the three downloads from a clean tree, the version | M |
 | R1-7 | Built: the clipboard's C1 to C10, the last of them copy and paste with Linux in 0.12.471 (its x86-64 half waits for the M700). The Mac's clipboard in QEMU's window is after Release 1 | - |
 | R1-14 | Preview (`preview.html`): any file in a window, over Quick Look's library; Reader goes | M |
+| R1-15 | Xavier redesigned, models from Anthropic, OpenAI, OpenRouter or any address (`xavierclient.md`, L1 to L4) | L |
 | R1-8 | Built: Kosmos Paint asks too (0.12.473); Mail's composer keeps a draft, which is enough | - |
 | R1-10 | Built in QEMU (0.12.450, 0.12.451); a real stick in a real PC is left | S |
 | R1-9 | A signed package index on GitHub for strangers (question 10) | M |
@@ -51,7 +52,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-11 | Which of `uireview.md`'s rows are done, counted | M |
 | R1-12 | `make stress` on the release image, an hour per application, `x86-film-load`, `x86-player`, `x86-wifi-intel` and `x86-display-1` made steady on a busy Mac (`testing.md` 18.1277), a crash log on `/Home` | M |
 
-**Left, Preview**: V5, and the panel inside Tracker (`trackerpreview.html`).
+**Left, Preview**: the panel inside Tracker (`trackerpreview.html`).
 
 **Left, documents**: `stack.html` and its picture, which describe 4 October's
 system, drawn again from the tree.
