@@ -6981,7 +6981,7 @@ def ethernet(image, check):
                           if l.strip().startswith("e1000:"))
 
     found = re.search(r"e1000: 8086:([0-9a-f]{4}) at (\S+), MAC "
-                      r"([0-9a-f:]{17}), (\d+) descriptors each way, "
+                      r"([0-9a-f:]{17}), (\d+) receive descriptors, \d+ to send, "
                       r"interrupt (\d+)", out)
 
     check(found is not None,
@@ -6991,6 +6991,9 @@ def ethernet(image, check):
         check(found.group(1) == "10d3",
               "the card came back as 8086:%s, not the 10d3 of QEMU's 82574L"
               % found.group(1))
+
+        check(int(found.group(4)) == 256,
+              "the card has %s descriptors to receive into, not 256" % found.group(4))
 
         # An MSI, not a line. A card with the capability that ends up on a
         # line is a card whose driver polls, and on real silicon it is the

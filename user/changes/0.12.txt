@@ -1,3 +1,10 @@
+0.12.496  28 December 2026
+Intel Ethernet: fewer frames lost in a big download
+    The driver could hold 32 frames while it was busy, and holds 256.
+
+Desktop: opened once
+    Opening Loading by name started a second Deskbar and Tracker.
+
 0.12.495  28 December 2026
 Deskbar: open windows shown during a big update
     With many packages being updated, the bar could not hear which windows

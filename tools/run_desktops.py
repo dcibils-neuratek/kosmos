@@ -16,7 +16,8 @@ that ticks Tracker and a program that does not exist; then `wm`, and:
     than ready, with the desktop opened anyway;
   - Astra wears its own style: flat, no title bars, a shadow of 40;
   - the loading screen goes once everything has settled, and the Deskbar
-    is up.
+    is up;
+  - the desktop asked for again, once it is up, is refused.
 
 The control is the failure: a row that could not start is told as one,
 which a loading screen that took every arrival for success would not.
@@ -34,12 +35,22 @@ sys.path.insert(0, HERE)
 
 import run_screenshot as R                                  # noqa: E402
 
-CHECKS = 14
+CHECKS = 15
 
 # The Startup page's setting, as `startup.lua` reads it, written at the
 # prompt - where there is no `use`, so straight to its file.
 STARTUP = ('print("STARTUP", fs.write("/Home/Preferences/startup", '
-           '{ items = { "tracker", "nosuchprogram" } }))')
+           '{ items = { "tracker", "nosuchprogram", "/Home/again.lua" } }))')
+
+# A program with a window that asks for the desktop once more, ten seconds
+# after it opened. A program with none would hold the loading open.
+AGAIN = ('print("AGAIN", fs.write("/Home/again.lua", [['
+         'local ui = use("/Kosmos/Libraries/ui.lua") local win = ui.window{ title = "Again", w = 200, h = 100 } '
+         'local n, words = 0, ui.label{ x = 8, y = 40, text = "Again" } function words:tick() '
+         'n = n + 1 if n ~= 10 then return end '
+         'local r, e = fs.send("/Running/wm", { type = "desktop", name = "Astra" }) '
+         'print("again: " .. tostring(r and r.ok) .. " " .. tostring(r and r.error or e)) '
+         'end win:add(words) win:run()]]))')
 
 
 def main():
@@ -69,6 +80,10 @@ def main():
         if not (written and written.group(1) == "true"):
             fails.append("the Startup setting was not written: %r"
                          % (written and written.group(0)))
+
+        mark = len(guest.seen)
+        guest.type(AGAIN)
+        line(r"AGAIN\s+(\S+)", mark, 20)
 
         # ---- a boot: Astra, as the setting says, and its loader ----
         mark = len(guest.seen)
@@ -113,6 +128,12 @@ def main():
             fails.append("the loading screen did not go once everything had settled")
         if not re.search(r"wm: window Deskbar at 0,0 ", seen):
             fails.append("Astra's Deskbar never came up")
+
+        again = line(r"again: (.*)", mark, 60)
+
+        if not (again and "the desktop is already started" in again.group(1)):
+            fails.append("the desktop asked for again was not refused: %r"
+                         % (again and again.group(0)))
     finally:
         seen = guest.seen
         guest.close()

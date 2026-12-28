@@ -34,6 +34,9 @@ on the roadmap: Cafesa3D as a full 3D package, Kosmos Cloud, and an encrypted `/
 18.1372): applications' own copies, JetSki, VNC both ways, Mail's reading pane, and Linux.
 Copy and paste with Linux works on a PC too, seen on the M700 on 28 December (18.1399). **Next**: the editor's byte columns, then Release 1's R1-1.
 
+**0.12.496** (18.1400): the M700's suite run again; the I219 holds 256 frames, and the
+desktop starts once a session.
+
 **16 December 2026: Kosmos on a Surface Go** (`boot.md`, `usb.md` §13, 9f
 and 9g, `testing.md` 18.1287-18.1290). A Surface Go 1824 booted a stick to
 the desktop on the first try. 0.12.389 one command line for every machine

@@ -196,25 +196,24 @@
 #define RESET_MS        20u
 
 /*
- * **Thirty-two descriptors each way.** The card wants a multiple of eight
- * and the ring's bytes a multiple of 128; 32 of 16 bytes is 512, which is
- * both. At a gigabit and full-size frames that is about four tenths of a
- * millisecond of buffering, which is the same figure `ethring.h` arrived at
- * for the same reason and is not a coincidence: both are "enough to cover
- * one pass of something being busy".
+ * The descriptors each way. The card wants a multiple of eight, and each
+ * ring's bytes a multiple of 128. The receive ring holds about three
+ * milliseconds of full-size frames at a gigabit, as `ethring.h` does, so a
+ * large download survives a pause of this driver.
  */
-#define RING_SLOTS      32u
+#define RX_SLOTS        256u
+#define TX_SLOTS        32u
 #define FRAME_SLOT      2048u       /* what RCTL's BSIZE says a buffer is */
 
 /*
- * The one region, laid out: the two descriptor rings in the first page, so
- * they share no cache line with a frame, and the frames after them.
+ * The one region: the two descriptor rings, then the frames from the next
+ * page, so no ring shares a cache line with a frame.
  */
 #define RX_DESC_AT      0u
-#define TX_DESC_AT      (RING_SLOTS * E1000_DESC_BYTES)
-#define RX_FRAMES_AT    4096u
-#define TX_FRAMES_AT    (RX_FRAMES_AT + RING_SLOTS * FRAME_SLOT)
-#define REGION_BYTES    (TX_FRAMES_AT + RING_SLOTS * FRAME_SLOT)
+#define TX_DESC_AT      (RX_SLOTS * E1000_DESC_BYTES)
+#define RX_FRAMES_AT    ((TX_DESC_AT + TX_SLOTS * E1000_DESC_BYTES + 4095u) & ~4095u)
+#define TX_FRAMES_AT    (RX_FRAMES_AT + RX_SLOTS * FRAME_SLOT)
+#define REGION_BYTES    (TX_FRAMES_AT + TX_SLOTS * FRAME_SLOT)
 #define REGION_PAGES    ((REGION_BYTES + 4095u) / 4096u)
 
 static long console = -1;
@@ -238,7 +237,7 @@ static struct {
 
     uint32_t      rx_next;          /* the descriptor this end looks at next */
     struct e1000_tx_ring tx;        /* which transmit descriptors are whose */
-    uint64_t      tx_posted[RING_SLOTS];    /* when each was handed over */
+    uint64_t      tx_posted[TX_SLOTS];    /* when each was handed over */
     unsigned long sent, received, dropped;
     unsigned long refused;          /* frames for a ring with no room */
     bool          tx_held;          /* the card has kept a frame a second */
@@ -417,7 +416,7 @@ static void rings_start(void)
 
     memset((void *)card.mem, 0, REGION_BYTES);
 
-    for (i = 0; i < RING_SLOTS; i++) {
+    for (i = 0; i < RX_SLOTS; i++) {
         put_le64(rx_desc(i), card.bus + RX_FRAMES_AT + i * FRAME_SLOT);
     }
 
@@ -425,18 +424,18 @@ static void rings_start(void)
 
     reg_write(REG_RDBAL, (uint32_t)(card.bus + RX_DESC_AT));
     reg_write(REG_RDBAH, (uint32_t)((card.bus + RX_DESC_AT) >> 32));
-    reg_write(REG_RDLEN, RING_SLOTS * E1000_DESC_BYTES);
+    reg_write(REG_RDLEN, RX_SLOTS * E1000_DESC_BYTES);
     reg_write(REG_RDH, 0);
     reg_write(REG_RDT, 0);              /* none yet: given once it is on */
 
     reg_write(REG_TDBAL, (uint32_t)(card.bus + TX_DESC_AT));
     reg_write(REG_TDBAH, (uint32_t)((card.bus + TX_DESC_AT) >> 32));
-    reg_write(REG_TDLEN, RING_SLOTS * E1000_DESC_BYTES);
+    reg_write(REG_TDLEN, TX_SLOTS * E1000_DESC_BYTES);
     reg_write(REG_TDH, 0);
     reg_write(REG_TDT, 0);
 
     card.rx_next = 0;
-    card.tx.slots = RING_SLOTS;
+    card.tx.slots = TX_SLOTS;
     card.tx.next = 0;
     card.tx.clean = 0;
 
@@ -519,7 +518,7 @@ static void rings_start(void)
      * build of the M700's frames that never arrived, and cleared by the
      * next (`testing.md` 18.353) - kept because it is the reference's order.
      */
-    reg_write(REG_RDT, RING_SLOTS - 1u);
+    reg_write(REG_RDT, RX_SLOTS - 1u);
 }
 
 /*--------------------------------------------------------------- the I219 */
@@ -1212,7 +1211,7 @@ static bool send_frame(const uint8_t *frame, unsigned length)
 
     RING_BARRIER();
     card.tx_posted[slot] = kosmos_ticks();
-    card.tx.next = (slot + 1u) % RING_SLOTS;
+    card.tx.next = (slot + 1u) % TX_SLOTS;
     reg_write(REG_TDT, card.tx.next);
 
     return true;
@@ -1354,7 +1353,7 @@ static void take_frames(void)
         put_le64(desc, card.bus + RX_FRAMES_AT + card.rx_next * FRAME_SLOT);
         RING_BARRIER();
         reg_write(REG_RDT, card.rx_next);
-        card.rx_next = (card.rx_next + 1u) % RING_SLOTS;
+        card.rx_next = (card.rx_next + 1u) % RX_SLOTS;
     }
 
     if (taken > 0) {
@@ -1780,8 +1779,10 @@ void e1000_server(long console_cap, long frames_cap)
         }
 
         say_text(&line, ", ");
-        say_dec(&line, RING_SLOTS);
-        say_text(&line, " descriptors each way, interrupt ");
+        say_dec(&line, RX_SLOTS);
+        say_text(&line, " receive descriptors, ");
+        say_dec(&line, TX_SLOTS);
+        say_text(&line, " to send, interrupt ");
         say_dec(&line, card.intid);
 
         if (card.irq < 0) {

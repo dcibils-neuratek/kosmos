@@ -54660,3 +54660,24 @@ This is x86-64's half of 18.1372, which QEMU cannot run.
 **Not covered**: a long text on a PC; the right button's menu there.
 **Seen and left**: after the paste, a few dots of the address field's grey
 hint stay above the new text.
+
+## 18.1400 The M700's suite after three weeks, and what it found
+
+`tools/run_m700.py` had last run on 0.12.14. On 0.12.495 it passed 164 of 170.
+
+**Kosmos's, fixed in 0.12.496**:
+
+- the I219 lost 541 frames in its first 30 s and 2,922 in all, of about
+  620,000, while the packages came in at login. Its receive ring held 32
+  frames; it holds 256, as the ring to the stack does. `x86-core` holds the
+  number.
+- opening `loading` by name started a second Deskbar and Tracker. The window
+  manager starts the desktop once a session. `x86-desktops` asks for it
+  again: the old image answered yes, the new one refuses.
+
+**The suite's own, fixed**: Telnet's line is read by `files.words`, which
+knows double quotes only, so a sandbox's command in single quotes reached
+Linux with them on; `log` looks for one word; `loading` is not opened.
+
+Before it, `checkhome` read that machine's `/Home`: 455 folders and 31,898
+files, nothing damaged.

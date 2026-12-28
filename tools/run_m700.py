@@ -51,7 +51,7 @@ OUT = os.path.join(ROOT, "build", "m700")
 # Every application in the image, but the ones that are the desktop itself,
 # that are open already, that hang on purpose (`stuck`), or that need
 # something left for them (`adopt`); and the three installed in /Home/Apps.
-SKIP = {"deskbar", "desktop", "stuck", "logview"}
+SKIP = {"deskbar", "desktop", "stuck", "logview", "loading"}
 ARGS = {"jetski": "https://en.wikipedia.org/wiki/BeOS"}
 INSTALLED = ["/Home/Apps/Doom/doom.lua", "/Home/Apps/Quake/quake.lua",
              "/Home/Apps/SNES/snes.lua"]
@@ -60,16 +60,16 @@ BATCH = 12
 
 
 def guest_line(command):
-    """A sandbox's command as Kosmos's shell must be given it: what follows
-    ` -- ` is the guest's own shell line, so it is one word, single-quoted
-    the POSIX way (a `'` inside is `'\\''`). Since 0.12.144 the prompt is a
-    real shell, and `;`, `|`, `$` and `>` unquoted were its own."""
+    """A sandbox's command as Telnet must be given it: what follows ` -- `
+    is the guest's own shell line, so it is one word in double quotes, as
+    `files.words` reads it."""
     head, sep, rest = command.partition(" -- ")
 
     if not sep:
         return command
 
-    return head + " -- '" + rest.replace("'", "'\\''") + "'"
+    return head + ' -- "' + rest.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
 
 class Machine:
     """The M700, reached three ways: Telnet for commands and the log, VNC
@@ -251,7 +251,7 @@ class Suite:
             self.check(taken >= good - 2, "the I219 counted %d good frames and %d "
                        "reached the stack" % (good, taken))
 
-        dhcp = self.m.run("log an address from DHCP")
+        dhcp = self.m.run("log DHCP:")
         address = re.search(r"an address from DHCP: (\d+\.\d+\.\d+\.\d+)", dhcp)
         router = re.search(r"router (\d+\.\d+\.\d+\.\d+)", dhcp)
         self.check(address is not None, "no address from DHCP in the log")

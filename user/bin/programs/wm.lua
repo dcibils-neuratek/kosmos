@@ -5637,9 +5637,8 @@ handlers.desktop = function(req)
     return { ok = false, error = "a desktop is named" }
   end
 
-  if D.loading and not D.loading.over then
-    return { ok = false, error = "a desktop is already being started" }
-  end
+  -- Once a session: a second start would open a second Deskbar and Tracker.
+  if D.loading then return { ok = false, error = "the desktop is already started" } end
 
   local d, why = D.start(req.name, by_handle[tonumber(req.watch) or -1])
 
