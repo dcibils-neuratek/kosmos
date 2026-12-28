@@ -54594,3 +54594,27 @@ prompt with each one asked for, falling back to emulation.
 **Not covered**: Kosmos under KVM, WHPX or an Intel Mac's hypervisor, which
 this Mac cannot run; the PowerShell script, which has not been run since the
 change; and the script on a real Linux.
+
+## 18.1397 The network stack slept past a program's deadline
+
+The M700 had been up for 13 days and 12 hours on 0.12.386, with no fault in
+the part of its log that was left (the last four days). `log all` over
+Telnet had printed nothing after six minutes, and signing in took 13
+seconds.
+
+**The cause was not the uptime**: 0.12.493, freshly started in QEMU, was as
+slow. `net.c`'s loop always slept up to 25 ticks, 100 ms, before it looked at
+the programs parked in a poll. `telnetd` and `sshd` poll with a deadline of
+one tick while a program runs, and got 25. A program's `print` waits for its
+session to take the line, so each line took about 90 ms, whatever its length.
+The greeting, `neofetch`, was most of the 13 seconds.
+
+The loop now sleeps until the first deadline a poll, a wait or an accept
+gave, and 25 ticks at most (`ticks_until_due`).
+
+| Under QEMU | before | after |
+|---|---|---|
+| signing in, with the greeting | 12.1 s | 1.3 s |
+| 100 lines | 8.95 s | 0.94 s |
+
+`x86-telnetd` prints 60 lines and allows 3 seconds.

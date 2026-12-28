@@ -44,6 +44,8 @@ BLOB = bytes(range(256)) * 300          # every byte, 255 among them
 PASSWORD = "telnet-lock"
 
 PROBES = {
+    # Sixty lines, one print each: how fast a program's lines come back.
+    "lines.lua": 'for i = 1, 60 do print("LINE " .. i) end\n',
     "ask.lua": 'print("ASK?")\nprint("GOT " .. tostring(fs.read("/Devices/console")))\n',
     "fail.lua": 'print("FAILING")\nerror("on purpose")\n',
     "spin.lua": ('print("SPINNING")\n'
@@ -92,6 +94,10 @@ def talk(port):
     results["ask"] = session.until_prompt().decode(errors="replace")
 
     results["fail"] = session.run("/Home/fail.lua").decode(errors="replace")
+
+    began = time.monotonic()
+    results["lines"] = session.run("/Home/lines.lua").decode(errors="replace").count("LINE ")
+    results["lines_took"] = time.monotonic() - began
 
     # Control-C as Telnet sends it: IAC IP.
     session.sock.sendall(b"/Home/spin.lua\r\n")
@@ -356,6 +362,12 @@ def main():
 
     if "FAILING" not in results.get("fail", "") or "(exit code" not in results.get("fail", ""):
         fails.append("a failing program's exit code was not said: %r" % results.get("fail"))
+
+    # The network stack sleeps no longer than a poll's own deadline. When it
+    # slept 100 ms every time, these took 5 seconds.
+    if results.get("lines") != 60 or results.get("lines_took", 99) > 3:
+        fails.append("60 printed lines: %s arrived in %.1f s, and 3 s is the most"
+                     % (results.get("lines"), results.get("lines_took", 99)))
 
     if "STOPPED" not in results.get("spin", ""):
         fails.append("Control-C did not reach the program: %r" % results.get("spin"))

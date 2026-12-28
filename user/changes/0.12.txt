@@ -1,3 +1,8 @@
+0.12.494  28 December 2026
+Remote shells: lines arrive ten times faster
+    Over Telnet and SSH a program printed about ten lines a second.
+    Signing in took 13 seconds, and takes about one.
+
 0.12.493  28 December 2026
 System Benchmark: out of the menu
     Its scores say little on a machine with several cores. It still starts

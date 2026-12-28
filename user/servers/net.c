@@ -4526,6 +4526,51 @@ static void poll_service(void)
     }
 }
 
+/* The earlier of two deadlines, where 0 is none. */
+static uint64_t sooner(uint64_t a, uint64_t b)
+{
+    return b != 0 && (a == 0 || b < a) ? b : a;
+}
+
+/*
+ * How long the main loop may sleep, in scheduler ticks: until the first
+ * deadline a waiting program gave, and LOOP_TICKS at most. Rounded up, so
+ * the deadline has passed when the loop wakes, and never 0.
+ */
+#define LOOP_TICKS 25UL
+
+static unsigned long ticks_until_due(void)
+{
+    uint64_t now = kosmos_ticks();
+    uint64_t due = 0, ticks;
+    unsigned i;
+
+    for (i = 0; i < table_count(&net.pollers); i++) {
+        const struct poller *p = poller_at(i);
+
+        due = p->used ? sooner(due, p->until) : due;
+    }
+
+    for (i = 0; i < conn_count(); i++) {
+        const struct conn *c = conn_slot(i);
+
+        due = c->waiter != 0 ? sooner(due, c->wait_until) : due;
+        due = c->state == ST_LISTEN && c->accepter != 0
+            ? sooner(due, c->accept_until) : due;
+    }
+
+    if (due == 0) {
+        return LOOP_TICKS;
+    }
+
+    if (due <= now) {
+        return 1UL;
+    }
+
+    ticks = ((due - now) * net.tick_hz + net.hz - 1) / net.hz;
+    return ticks < LOOP_TICKS ? (unsigned long)ticks : LOOP_TICKS;
+}
+
 /* Everything the card has, decoded. Drained rather than one at a time: a
  * burst arrives together and leaving frames in the ring is leaving the
  * device with fewer buffers than it needs for the next one. */
@@ -7257,7 +7302,7 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
          */
         poll_service();
 
-        status = kosmos_receive(endpoint, &msg, &sender, 0, 25UL);
+        status = kosmos_receive(endpoint, &msg, &sender, 0, ticks_until_due());
 
         /*
          * **An adapter, if there is one and this machine has no card.**
