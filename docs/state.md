@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-28, at 0.12.503.
+Last updated: 2026-12-28, at 0.12.504.
 
 ---
 
@@ -22,7 +22,7 @@ and the dark looks - found seven faults, corrected in 0.12.497 (18.1401). An app
 while something it needs is being updated waits for it (0.12.498, 18.1402). The Realtek RTL8111/8168
 driver is written (0.12.499, 18.1403) and needs a PC with that card. A drive's own write cache
 is flushed round each commit, on NVMe and sticks (0.12.501, 18.1404). A stopped server's port
-is closed (0.12.502, 18.1405). A model stops writing when its asker ends (0.12.503, 18.1406). **Next**: the T14's radios, started
+is closed (0.12.502, 18.1405). A model stops writing when its asker ends (0.12.503, 18.1406). A café's sign-in page is found and offered (0.12.504, 18.1407). **Next**: the T14's radios, started
 over the network.
 
 **27 December, next**: the T14's radios with a stick of today's build; then the rest of `release1.md`'s table. Done today: the editor's columns

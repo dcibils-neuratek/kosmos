@@ -1,3 +1,8 @@
+0.12.504  28 December 2026
+Wi-Fi: a café's sign-in page is found and offered
+    Joining an open network that has one says so, and Sign in opens it in
+    JetSki.
+
 0.12.503  28 December 2026
 Xavier: closing it in the middle of an answer frees the model
     The model went on writing for nobody, and the next question was told it

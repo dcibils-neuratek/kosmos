@@ -145,6 +145,7 @@ struct wifisim_tcp {
     char     request[512];
     unsigned request_length;
     int      answer;               /* 200, 404 or 400, once chosen */
+    const char *page;       /* the body, when `answer` is 200 */
     uint64_t deadline;
     unsigned tries;
     unsigned served;               /* connections closed both ways */

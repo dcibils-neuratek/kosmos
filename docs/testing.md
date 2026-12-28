@@ -54885,3 +54885,12 @@ asked over Telnet while they stood still:
 **`x86-tiles`** waited for "all came" and found the one from the fetch before. **`x86-usb-2`** allowed 50 ms
 between two of the mouse's requests while a keyboard is plugged in; a busy Mac made it 55 and 62,
 and the fault it is there for cannot be under 100, USB's own debounce. It allows 90.
+
+#### 18.1407 A café's sign-in page (28 December 2026, 0.12.504)
+
+`x86-wifi-signin` boots the desktop with the simulated radio as its only wire and
+joins `Kosmos Open`. `opt/kosmos/signin` names the page asked for. With wifisim's front page,
+which is another than the one expected, the notification comes and a press on Sign in asks for
+JetSki. The control is a second machine whose network gives the expected line: it says the
+internet is reached and no notification comes. `test_signin.lua` holds eight replies.
+Not covered: JetSki drawing such a page, and a real network that has one.

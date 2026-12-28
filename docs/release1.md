@@ -50,7 +50,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 | S1-S3 | A chat server on a Kosmos machine, a page in Servers as the web server has (27 December, `irc.md`). S1 and S2, the server itself, in 0.12.486; S3, its page, in 0.12.487 | done |
 | R1-2 | The Realtek driver on a real PC (written, 0.12.499), an AMD boot, KVM and WHPX tried, the tested-machines list | M |
 | R1-4 | Bluetooth on a real adapter: the T14's AX201 never tried, no Realtek RTL8761B firmware | M, needs a machine |
-| R1-3 | The Mac Pro over the dongle; the AX201 joining on the T14; a café sign-in page in JetSki. WPA3 (W5) last, if ready | M-L |
+| R1-3 | The Mac Pro over the dongle; the AX201 joining on the T14; the café sign-in page tried in a real café (built, 0.12.504). WPA3 (W5) last, if ready | M-L |
 | R1-11 | Counted and finished in 0.12.500 (`uireview.md`, *Counted*) | done |
 | R1-12 | `make stress` on the release image, an hour per application, `x86-film-load`, `x86-player`, `x86-wifi-intel` and `x86-display-1` made steady on a busy Mac (`testing.md` 18.1277). The crash log on `/Home` is built (0.12.490); the website has still to say how to send it | M |
 
@@ -148,7 +148,9 @@ question 12).
   - QEMU with **acceleration** where it exists: KVM on Linux, WHPX on
     Windows;
   - a written **list of tested machines**;
-  - the loader saying clearly when Secure Boot is on, if it can tell.
+  - ~~the loader saying clearly when Secure Boot is on, if it can tell~~: it
+    cannot. With Secure Boot on the firmware refuses an unsigned loader, so
+    none of it runs. The install page tells a person to turn it off.
 - **Why**: a stick that boots to a desktop with no network, or does not
   boot at all, ends the trial.
 - **State**:
@@ -277,7 +279,7 @@ drawn in `docs/wifi.html`):
     6zl, item 3);
   - passwords kept in the keyring (`keyring.c`), and known networks joined
     at boot;
-  - a sign-in page on a café network opened in JetSki;
+  - a sign-in page on a café network opened in JetSki (0.12.504);
   - hidden networks.
   Mockup and architecture first.
 

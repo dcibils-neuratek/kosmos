@@ -892,6 +892,8 @@ static void dns(struct wifisim *s, const uint8_t *mac, uint32_t src_ip,
 static const char PAGE[] =
     "<html><head><title>Kosmos Wi-Fi</title></head>"
     "<body><p>Hello from Kosmos Wi-Fi</p></body></html>\n";
+/* What the internet answers `signin.lua`: a network with no sign-in page. */
+static const char ONLINE[] = "NetworkManager is online\n";
 static const char NOT_FOUND[] = "<html><body><p>Not found</p></body></html>\n";
 static const char BAD_REQUEST[] = "<html><body><p>Bad request</p></body></html>\n";
 
@@ -911,8 +913,8 @@ static void append_str(uint8_t *out, unsigned *n, unsigned room,
     append(out, n, room, text, (unsigned)strlen(text));
 }
 
-/* The answer for `code`, an HTTP/1.0 response whole. */
-static unsigned http_answer(int code, uint8_t *out, unsigned room)
+/* The answer for `code`, an HTTP/1.0 response whole; a 200's body is `page`. */
+static unsigned http_answer(int code, const char *page, uint8_t *out, unsigned room)
 {
     const char *status, *body;
     char digits[12];
@@ -921,7 +923,7 @@ static unsigned http_answer(int code, uint8_t *out, unsigned room)
     switch (code) {
     case 200:
         status = "HTTP/1.0 200 OK\r\n";
-        body = PAGE;
+        body = page;
         break;
     case 404:
         status = "HTTP/1.0 404 Not Found\r\n";
@@ -1033,7 +1035,7 @@ static void tcp_send_answer(struct wifisim *s)
 {
     struct wifisim_tcp *t = &s->tcp;
     uint8_t answer[512];
-    unsigned n = http_answer(t->answer, answer, sizeof answer);
+    unsigned n = http_answer(t->answer, t->page, answer, sizeof answer);
     unsigned from = t->snd_una - (t->iss + 1u);
 
     if (from > n) {
@@ -1065,12 +1067,14 @@ static bool starts(const struct wifisim_tcp *t, const char *text)
     return t->request_length >= n && memcmp(t->request, text, n) == 0;
 }
 
+#define ONLINE_GET "GET /check_network_status.txt "
+
 static int choose_answer(const struct wifisim_tcp *t)
 {
     if (!request_whole(t) || !starts(t, "GET ")) {
         return 400;
     }
-    if (starts(t, "GET / ") || starts(t, "GET /index.html ")) {
+    if (starts(t, "GET / ") || starts(t, "GET /index.html ") || starts(t, ONLINE_GET)) {
         return 200;
     }
     return 404;
@@ -1221,9 +1225,10 @@ static void tcp(struct wifisim *s, const uint8_t *mac, uint32_t src_ip,
         uint8_t answer[512];
 
         t->answer = choose_answer(t);
+        t->page = starts(t, ONLINE_GET) ? ONLINE : PAGE;
         t->state = WIFISIM_TCP_ANSWERED;
         t->snd_nxt = t->iss + 1u
-                   + http_answer(t->answer, answer, sizeof answer) + 1u;
+                   + http_answer(t->answer, t->page, answer, sizeof answer) + 1u;
         t->tries = 1;
         t->deadline = s->now + WIFISIM_TCP_MS;
         tcp_send_answer(s);

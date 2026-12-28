@@ -505,6 +505,11 @@ suite("x86-wifi", "core", ["server:wifid", "files:user/servers/wifi/*", "driver:
       "run_wifi.py: wifid over wifisim - a scan, an open join, a wrong password, WPA2, "
       "a lease, a ping and a page over the radio")
 
+suite("x86-wifi-signin", "app", ["program:signin", "lib:signin.lua", "lib:wifi.lua", "app:deskbar",
+                                 "app:notifications", "server:wifid", "driver:net/wifisim"],
+      "run_wifi.py --signin: an open network's sign-in page said and opened, and nothing "
+      "said on a network without one")
+
 suite("x86-wifi-intel", "core", ["driver:net/iwx", "server:wifid", "files:user/include/wifiring.h",
                                  "program:wifi"],
       "run_wifi.py --intel: wifid over the Intel driver's door, iwxsim behind it; wifi scan")

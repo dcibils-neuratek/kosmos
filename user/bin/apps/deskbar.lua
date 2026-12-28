@@ -251,6 +251,19 @@ local have_wifi, wifi = pcall(use, "/Kosmos/Libraries/wifi.lua")
 local wifiarcs = use("/Kosmos/Libraries/wifiarcs.lua")
 local listen_rest = listen
 
+-- An open network may have a sign-in page, as a cafe's does. `signin` looks
+-- for one, once each time such a network is joined.
+local function look_for_signin(s)
+  local ssid = s.state == "connected" and s.joined and s.joined.security == "open"
+               and s.joined.ssid or nil
+
+  if ssid and ssid ~= heard.open_wifi then
+    fs.send("/Running/wm", { type = "launch", program = "signin", wait = false })
+  end
+
+  heard.open_wifi = ssid
+end
+
 listen = function()
   listen_rest()
 
@@ -261,6 +274,8 @@ listen = function()
   heard.wifi = nil
 
   if not ok or type(s) ~= "table" or s.radio == "none" then return end
+
+  look_for_signin(s)
 
   local word = "wifi-off"
 

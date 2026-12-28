@@ -70,7 +70,9 @@ with no word, so `wifid` holds the USB driver's door and the Intel
 driver's. QEMU has no dongle, so the USB radio never says it is ready,
 and the station has to take the Intel one by itself.
 
-Usage: run_wifi.py IMAGE [--intel | --both | --window]
+**`--signin` is a cafe's sign-in page** (W9): see `signin_main`.
+
+Usage: run_wifi.py IMAGE [--intel | --both | --window | --signin]
 """
 
 import os
@@ -675,6 +677,67 @@ def window_main():
     return 0
 
 
+def signin_main():
+    """An open network's sign-in page, and one that has none.
+
+    The desktop with the simulated radio as its only wire. `signin` asks for
+    wifisim's front page, which is not the line it expects, so it says the
+    network has a sign-in page and Sign in opens it. Then, the control, a
+    network that answers with the line, where nothing is said."""
+    import run_screenshot as R
+    board, failed = R.X86_ARGS, []
+
+    for page, says in (("http://kosmos.test/", "has a sign-in page"),
+                       ("http://kosmos.test/check_network_status.txt", "reaches the internet")):
+        R.X86_ARGS = board + ["-nic", "none",
+                              "-fw_cfg", "name=opt/kosmos/wifi,string=simulated",
+                              "-fw_cfg", "name=opt/kosmos/signin,string=" + page]
+        guest = R.Guest(IMAGE, 120)
+
+        def line(pattern, mark, seconds=60):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                guest._read_available()
+                m = re.search(pattern + r"[^\n]*\n", guest.seen[mark:])
+                if m:
+                    return m
+                time.sleep(0.2)
+            failed.append("%s: never said %r:\n%s" % (page, pattern, guest.seen[mark:][-1500:]))
+
+        try:
+            guest.wait_for("kosmos> ", "reached a prompt")
+            guest.type('wifi join "Kosmos Open"')
+            line("wifi: joined Kosmos Open", 0)
+            mark = len(guest.seen)
+            guest.type("wm Astra.desktop")
+            line("signin: Kosmos Open " + says, mark, 120)
+
+            if says.startswith("has"):
+                card = line(r"notifications: banner \d+ button Sign in at (\d+),(\d+) (\d+)x(\d+)", mark, 30)
+                width, height, _ = R.parse_ppm(shot := guest.screendump())
+                if os.environ.get("KOSMOS_SIGNIN_SHOT"):
+                    R.write_png(os.environ["KOSMOS_SIGNIN_SHOT"], shot)
+                if card:
+                    x, y, w, h = (int(v) for v in card.groups())
+                    guest.mouse_to(*R._to_tablet(x + w // 2, y + h // 2, width, height))
+                    time.sleep(0.3)
+                    guest.mouse_button(True)
+                    time.sleep(0.2)
+                    guest.mouse_button(False)
+                    line("signin: the page asked for in JetSki", mark, 30)
+            elif re.search(r"notify: [^\n]*sign in", guest.seen[mark:]):
+                failed.append("a network with no sign-in page was said to have one")
+        finally:
+            guest.close()
+
+    for f in failed:
+        print("wifi: FAIL: sign-in: " + f)
+    if failed:
+        return 1
+    print("PASS: an open network's sign-in page said and opened, and nothing said without one")
+    return 0
+
+
 def intel_main(word="intel"):
     """W8e: wifid over the Intel driver's door, the chip simulated."""
     import run_screenshot as R
@@ -800,6 +863,8 @@ def lua_string(text):
 
 
 if __name__ == "__main__":
+    if "--signin" in sys.argv[2:]:
+        sys.exit(signin_main())
     if "--window" in sys.argv[2:]:
         sys.exit(window_main())
     if "--intel" in sys.argv[2:]:

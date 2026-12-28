@@ -607,3 +607,26 @@ checks fail.
 - `x86-wifi`: wifisim, a join, a lease, a page; and the wrong password
   failing with its reason.
 - `x86-net` and the stack's other suites unchanged by the second link.
+
+---
+
+## W9: a café's sign-in page (0.12.504)
+
+A café's or a hotel's network answers every web page with its own until a
+person has signed in. When the Deskbar sees an **open** network joined, it
+starts `signin`, a program, so the bar never waits:
+
+1. it waits for the network's address, and does nothing where a cable is in use;
+2. it asks for `http://nmcheck.gnome.org/check_network_status.txt`, a page GNOME keeps
+   for this, which says one known line (`user/lib/signin.lua`);
+3. the known line is the internet, and nothing is said. Another page, a redirect or
+   status 511 is the network's own answer, and a notification says the network needs
+   a sign-in, with **Sign in**, which opens the page in JetSki. An error says neither,
+   and it asks again, ten times at most.
+
+**What this tells somebody else**: GNOME's server sees an address and "Kosmos" with
+its version, each time an open network is joined. A network with a password is not
+checked, so a hotel's that has both a password and a sign-in page is not found.
+Neither is DHCP's own option for the page's address (RFC 8910) read.
+
+*Checked*: `x86-wifi-signin`, on wifisim, and `test_signin.lua`. No real café yet.
