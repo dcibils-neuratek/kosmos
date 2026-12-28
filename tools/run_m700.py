@@ -51,7 +51,7 @@ OUT = os.path.join(ROOT, "build", "m700")
 # Every application in the image, but the ones that are the desktop itself,
 # that are open already, that hang on purpose (`stuck`), or that need
 # something left for them (`adopt`); and the three installed in /Home/Apps.
-SKIP = {"deskbar", "desktop", "stuck", "adopt", "logview"}
+SKIP = {"deskbar", "desktop", "stuck", "logview"}
 ARGS = {"jetski": "https://en.wikipedia.org/wiki/BeOS"}
 INSTALLED = ["/Home/Apps/Doom/doom.lua", "/Home/Apps/Quake/quake.lua",
              "/Home/Apps/SNES/snes.lua"]

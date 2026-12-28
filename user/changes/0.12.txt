@@ -1,3 +1,8 @@
+0.12.491  27 December 2026
+IDE: Replicants and Cube among its examples
+    New Project, Examples. Clock, Adopt and 3D Cube are gone from the
+    applications: they were there to be read, and now they open as projects.
+
 0.12.490  27 December 2026
 Crashes: an application that stops leaves a report to send
     It is in Crash Reports in Home, and the notification opens it. It says

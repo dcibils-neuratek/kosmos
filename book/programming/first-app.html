@@ -95,7 +95,7 @@ win:run()</pre>
 <tr><th>Line</th><th>What it does</th></tr>
 <tr><td><code>kosmos: application</code></td><td>This file opens a window. It is listed in <code>/Kosmos/Apps</code> instead of <code>/Kosmos/Programs</code>, it gets a place in the Deskbar's menu and the launcher, and <code>fs.getattr</code> reports its <code>kind</code> as <code>application</code>.</td></tr>
 <tr><td><code>kosmos: name <i>words</i></code></td><td>Its name for a person, such as <code>Hello Window</code> for <code>hello-win</code>. The menu and the Deskbar show it; <code>fs.getattr</code> reports it as <code>title</code>.</td></tr>
-<tr><td><code>kosmos: icon <i>picture</i></code></td><td>The picture beside it in the menu and on its Deskbar button: one of the icons in <code>assets/icons/</code>, named without <code>.png</code>: <code>App_Clock</code>, <code>App_Calculator</code>, <code>App_Generic</code>. Blank means a generic one.</td></tr>
+<tr><td><code>kosmos: icon <i>picture</i></code></td><td>The picture beside it in the menu and on its Deskbar button: one of the icons in <code>assets/icons/</code>, named without <code>.png</code>: <code>clock</code>, <code>calculator</code>, <code>app</code>. Blank means a generic one.</td></tr>
 <tr><td><code>kosmos: section <i>name</i></code></td><td>Where in the menu it goes: <code>applications</code> (the default), <code>system</code>, <code>development</code>, <code>preferences</code>, <code>demos</code>, or a group under one after a slash, so <code>demos/GL Demos</code> is a submenu. <code>section none</code> keeps it out of the menu, for a window that only something else opens with a file in it.</td></tr>
 <tr><td><code>kosmos: opens <i>extensions</i></code></td><td>The kinds of file it opens, as in <code>opens txt md conf log</code>. Tracker then offers it for those files and starts it with the file's path as its argument (below, <i>Arguments</i>).</td></tr>
 <tr><td><code>kosmos: needs <i>words</i></code></td><td>Authorities it asks to be handed when it starts, such as <code>needs audio</code> or <code>needs camera</code>. A request, never a grant. <a href="namespace.html">Names and files</a> lists every word and who honours it.</td></tr>
@@ -104,14 +104,14 @@ win:run()</pre>
 <tr><td><code>kosmos: about</code>, <code>kosmos: depends</code></td><td>For a packaged application: a line saying what it is, and the packages it stands on, which the package server reads.</td></tr>
 </table>
 
-<p>You can ask the system what a header said. These are Kosmos's own Clock and Hello Window:</p>
+<p>You can ask the system what a header said. These are Kosmos's own Calculator and Hello Window:</p>
 
-<pre class="try" data-expect="application|Clock|App_Clock|Hello Window|development"><kbd>kosmos&gt; fs.getattr("/Kosmos/Apps/clock.lua").kind</kbd>
+<pre class="try" data-expect="application|Calculator|calculator|Hello Window|development"><kbd>kosmos&gt; fs.getattr("/Kosmos/Apps/calc.lua").kind</kbd>
 application
-<kbd>kosmos&gt; fs.getattr("/Kosmos/Apps/clock.lua").title</kbd>
-Clock
-<kbd>kosmos&gt; fs.getattr("/Kosmos/Apps/clock.lua").icon</kbd>
-App_Clock
+<kbd>kosmos&gt; fs.getattr("/Kosmos/Apps/calc.lua").title</kbd>
+Calculator
+<kbd>kosmos&gt; fs.getattr("/Kosmos/Apps/calc.lua").icon</kbd>
+calculator
 <kbd>kosmos&gt; fs.getattr("/Kosmos/Apps/hello-win.lua").title</kbd>
 Hello Window
 <kbd>kosmos&gt; fs.getattr("/Kosmos/Apps/hello-win.lua").section</kbd>

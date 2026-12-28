@@ -60,8 +60,8 @@ and in Quick Look shows its facts; it plays in Preview's window and in Video.
 **Documents**: `stack.html` and its picture are drawn again from the tree at 0.12.483.
 The known-limits page is written (`website/limits.html`), for Diego to read before it goes online.
 
-**Left, clean-up** (section 3): Clock and Adopt as
-an IDE example, 3D Cube into the IDE's examples, Linux into Sandboxes, LLM
+**Left, clean-up** (section 3; Clock, Adopt and 3D Cube are the IDE's
+examples since 0.12.491): Linux into Sandboxes, LLM
 Monitor into System Monitor, and Drives' nine disabled menu items hidden.
 JetSki's disabled items are done (0.12.187). Paint is now Kosmos Paint,
 installed from Packages; the old Paint is Sketch.
@@ -457,9 +457,9 @@ left that is not 3D:
 
 - **Reader** is gone: Preview shows Markdown (0.12.477, `preview.md`), which
   answers question 13.
-- **Clock and Adopt** into one replicant example in the IDE. As a menu item
+- **Done, 0.12.491**: **Clock and Adopt** into one replicant example in the IDE. As a menu item
   Clock reads as a clock app, which it is not.
-- **3D Cube** into the IDE's examples. This only moves a file, so it is not
+- **Done, 0.12.491**: **3D Cube** into the IDE's examples. This only moves a file, so it is not
   3D work.
 - **Linux into Sandboxes**.
 - **LLM Monitor** as a page of System Monitor.

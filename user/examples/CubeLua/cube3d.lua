@@ -3,11 +3,11 @@
 -- kosmos: copies nothing
 -- kosmos: icon cafesa3d
 -- kosmos: name 3D Cube
--- kosmos: section Demos
+-- kosmos: section none
 -- kosmos: about A solid cube turning, drawn in software
 -- A rotating solid cube, rendered in software.
 --
---   wm cube3d
+--   wm /Kosmos/Examples/CubeLua/cube3d.lua
 --
 -- I shows how long a frame takes, and how many faces are drawn.
 --

@@ -343,25 +343,21 @@ def main():
 
         # **Find a file** (Diego, 27 September: "an ide wide search field to
         # find files easily by name or part of name"): Ctrl P, and `Cloc` -
-        # whatever its case - lists the Clock before the library of the same
-        # name and the longer name after both, each with what it is; Down and
-        # Enter open the library. Then `u.l`: the project's own file, which
+        # whatever its case - lists the library of that name, then the longer
+        # names, each with what it is; Enter opens the library. Then `u.l`: the project's own file, which
         # begins with it, above every name that only has it inside.
         mark = len(guest.seen)
         press("ctrl-p", "shift-c", "l", "o", "c")
         listed = said("ide: find Cloc: ", mark, 30)
-        # Four since `clocks` (11 October), the shorter of the two longer
-        # names and so the third shown; five since `audioclock` (G1, 29
-        # November), which has it inside and comes after.
-        check(listed == "5 files: /Kosmos/Apps/clock.lua application, /Kosmos/Libraries/clock.lua library, "
-                        "/Kosmos/Programs/clocks.lua program",
-              "Cloc did not find the Clock, then the library, then the longer name, "
+        check(listed == "3 files: /Kosmos/Libraries/clock.lua library, "
+                        "/Kosmos/Programs/clocks.lua program, /Kosmos/Programs/audioclock.lua program",
+              "Cloc did not find the library, then the longer names, "
               "whatever the case: %r" % listed)
 
         mark = len(guest.seen)
-        press("down", "ret")
+        press("ret")
         check(said("ide: opened ", mark, 20) == "/Kosmos/Libraries/clock.lua, read only",
-              "Down and Enter did not open the second file found, /Kosmos/Libraries/clock.lua")
+              "Enter did not open the first file found, /Kosmos/Libraries/clock.lua")
 
         mark = len(guest.seen)
         press("ctrl-p", "u", "dot", "l")

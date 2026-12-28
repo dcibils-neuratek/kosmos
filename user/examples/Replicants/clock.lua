@@ -3,25 +3,22 @@
 -- kosmos: copies nothing
 -- kosmos: icon clock
 -- kosmos: name Clock
--- kosmos: section Development
+-- kosmos: section none
 -- kosmos: about The time, in a window or as a replicant on the desktop
 -- A window with a clock in it, and an offer to give the clock away.
 --
---   wm clock
---   wm clock,adopt        and something that adopts it
+-- Run this, then `adopt.lua` beside it.
 --
--- The clock is a replicant: source, state, and a list of what it needs. It
--- is published into /Temporary so that another process can pick it up - in BeOS
--- you dragged it, and dragging is what a pointer is for, which this machine
--- does not have yet. The mechanism is the same either way and the pointer
--- is the part that is missing.
+-- The clock is a replicant: source, state, and a list of what it needs.
+-- This publishes it in /Temporary, and another process picks it up there.
+-- `clock-replicant.lua` is its source.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 
-local source = fs.read("/Kosmos/Libraries/clock-replicant.lua")
+local source = fs.read(sys.program:match("^.*/") .. "clock-replicant.lua")
 
 if not source then
-  print("clock: /Kosmos/Libraries/clock-replicant.lua is not there")
+  print("clock: clock-replicant.lua is not beside it")
   return
 end
 
@@ -31,9 +28,7 @@ local description = {
   needs  = { "/Devices/cpu" },
 }
 
--- Offered rather than sent: whoever wants it comes and gets it. This is
--- where a drag would deliver it, and until there is a pointer this is the
--- desktop that holds it.
+-- Whoever wants it reads it from there.
 local ok, err = fs.write("/Temporary/replicants/clock", description)
 
 if not ok then

@@ -823,7 +823,7 @@ def main():
             mark = len(guest.seen)
             session.run("/Temporary/follow.lua on")
             said["follows on"] = maybe("wm: focus follows the pointer on", "focus following turned on", mark)
-            session.run("open clock")
+            session.run("open /Kosmos/Examples/Replicants/clock.lua")
             clock = maybe("wm: window Clock at ", "the Clock", mark)
             time.sleep(2)
             calc = re.findall(r"wm: window Calculator at (\d+),(\d+) (\d+)x(\d+)", guest.seen)

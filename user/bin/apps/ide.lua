@@ -1911,9 +1911,9 @@ end
 -- files easily by name or part of name". Every file the tree reaches - the
 -- project, `/bin`, `/Kosmos/Libraries` - whose name has what is typed in it, whatever
 -- its case; the names that begin with it first, and the shorter before the
--- longer, so `cloc` puts `clock.lua` above `clock-replicant.lua`. Beside
--- each, where it lives and what it is, because two files can share a name
--- and be unrelated: `/Kosmos/Libraries/clock.lua` is the local time, not the Clock.
+-- longer, so `cloc` puts `clock.lua` above `audioclock.lua`. Beside each,
+-- where it lives and what it is, because two files can share a name and be
+-- unrelated.
 --
 -- **Read when a search starts, and not kept**: the places are walked at the
 -- first letter and held until the field is emptied, so a file made since is
@@ -2808,11 +2808,12 @@ local KINDS = {
   -- cube3d to show how it can be done in Lua vS C code"), from
   -- `/Kosmos/Examples` (`tools/examples.py`).
   { id = "examples", name = "Examples", root = "/Kosmos/Examples",
-    what = "To learn from: a whole application, TinyGL's own demos in C, and one cube in Lua and in C to compare.",
+    what = "To learn from: a whole application, small ones in Lua, and demos in C.",
     templates = {
       { "Weather",   "Weather",     "The Weather application and its library: HTTP, the place finder, a window of cards." },
       { "CubeLua",   "Cube in Lua", "The maths in Lua, the triangle fill in C: look at its time a frame." },
       { "CubeC",     "Cube in C",   "The same cube with all of it in C - the same time, measured beside it." },
+      { "Replicants", "Replicants", "A clock one program gives away and another runs, with no reach but what it asked for." },
       { "GLGears",   "GL Gears",    "Brian Paul's gears, the oldest OpenGL demo there is: TinyGL, in C." },
       { "GLTeapot",  "GL Teapot",   "The Utah teapot, lit: TinyGL, in C." },
       { "GLSpin",    "GL Spin",     "Two spinning shapes: TinyGL, in C." },

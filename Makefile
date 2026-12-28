@@ -4205,11 +4205,11 @@ PAGES := $(wildcard user/pages/*.page)
 TEMPLATES := $(wildcard user/templates/*/*)
 
 # **The IDE's examples** (`tools/examples.py`): put together at the build
-# from TinyGL's own demos, the system's cube3d, Weather and its library, and
+# from TinyGL's own demos, Weather and its library, and
 # `user/examples/`, so none
 # is a second copy kept in the tree - and served as `/Kosmos/Examples`.
 EXAMPLE_INPUTS := tools/examples.py $(wildcard user/examples/*/*) \
-                  $(wildcard runtime/upstream/tinygl/examples/*) user/bin/apps/cube3d.lua \
+                  $(wildcard runtime/upstream/tinygl/examples/*) \
                   user/bin/apps/weather.lua user/lib/weather.lua
 
 $(GEN)/programs.c: $(BIN_LUA) $(THEMES) $(DESKTOPS) $(PAGES) $(TEMPLATES) $(LESSONS) $(EXAMPLE_INPUTS) $(KEYMAP_KEYS) tools/progs2c.py $(HOSTDIR)/lua.ok

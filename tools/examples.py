@@ -8,8 +8,7 @@ file from `runtime/upstream/tinygl/examples/`, as released, with a window
 written for it - `window.c`, the GL Kit's door (`kosmos_gl.h`) - and the line
 of Lua that starts it, which says the defines the demo needs: its `main`,
 which the runtime has already, and `mech.c`'s `display`, GLUT's name for
-`draw`. Cube in Lua is the system's own cube3d; Cube in C is
-`user/examples/CubeC/`.
+`draw`. A cube in Lua and in C, and Replicants, are `user/examples/`.
 
 Weather is a whole application, the one in `/Kosmos/Apps`, put in a folder
 with the library it stands on: `app.lua` is `user/bin/apps/weather.lua` and
@@ -28,6 +27,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+OWN = os.path.join(ROOT, "user", "examples")
 UPSTREAM = os.path.join(ROOT, "runtime", "upstream", "tinygl", "examples")
 
 # Folder, demo, title, what it shows - as `user/kits/gl/gl_demos.c` lists them.
@@ -182,20 +182,14 @@ def main():
         write(os.path.join(d, demo + ".lua"),
               STARTER.format(title=title, demo=demo, what=what, defines=defines), made)
 
-    # Cube twice: the system's own in Lua, and the same in C.
-    d = os.path.join(out_dir, "CubeLua")
-    os.makedirs(d)
-    shutil.copyfile(os.path.join(ROOT, "user", "bin", "apps", "cube3d.lua"),
-                    os.path.join(d, "cube3d.lua"))
-    made.append(os.path.join(d, "cube3d.lua"))
+    # The ones written for this: a folder each in `user/examples/`.
+    for folder in sorted(os.listdir(OWN)):
+        d = os.path.join(out_dir, folder)
+        os.makedirs(d)
 
-    src = os.path.join(ROOT, "user", "examples", "CubeC")
-    d = os.path.join(out_dir, "CubeC")
-    os.makedirs(d)
-
-    for name in sorted(os.listdir(src)):
-        shutil.copyfile(os.path.join(src, name), os.path.join(d, name))
-        made.append(os.path.join(d, name))
+        for name in sorted(os.listdir(os.path.join(OWN, folder))):
+            shutil.copyfile(os.path.join(OWN, folder, name), os.path.join(d, name))
+            made.append(os.path.join(d, name))
 
     # Weather: the application and its library, as the system has them.
     d = os.path.join(out_dir, "Weather")

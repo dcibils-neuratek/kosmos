@@ -234,7 +234,7 @@ DISPLAY = ["core", WM, SHELL]
 suite("arm-display-1 x86-display-1", "core",
       [DISPLAY, "program:kits", "program:latency", "app:wmlatency", "program:monitor", "program:edit",
        "app:gallery", "app:preferences", "lib:settings.lua", "app:sysmon", "lib:pulse.lua", "app:plasma",
-       "app:cube3d", "lib:g3d.lua", "app:terminal", "program:hello", "lib:filetypes.lua", "app:info",
+       "files:user/examples/*/*", "lib:g3d.lua", "app:terminal", "program:hello", "lib:filetypes.lua", "app:info",
        "app:tracker", "program:play", "program:mkdir", "lib:zip.lua", "kit:compress"],
       "run_screenshot.py phases keyboard .. compress: keys, programs by name, latency, interrupt, "
       "editor, registry, widgets, scripting, idle, direct, 3d, terminal, preferences, file types, compress")
@@ -256,7 +256,7 @@ suite("arm-display-3 x86-display-3", "core",
       "bar, tabs, appearance, deskbar(+focus, layers), starting, desktop, places, Open/Save panel")
 suite("arm-display-4 x86-display-4", "core",
       [DISPLAY, "app:machine", "app:sysmon", "app:camera", "lib:camera.lua", "driver:usb/uvc_decode",
-       "driver:usb/xhci", "lib:prockind.lua", "app:gallery", "app:clock", "lib:clock-replicant.lua",
+       "driver:usb/xhci", "lib:prockind.lua", "app:gallery", "files:user/examples/*/*",
        "app:hello-win", "app:drives", "lib:drivelist.lua", "app:tracker", "lib:iconsize.lua",
        "program:pointer"],
       "run_screenshot.py phases clipboard .. icon sizes: clipboard, cpu split, monitor, camera, "
@@ -305,7 +305,7 @@ suite("x86-deskdrive", "core", [WM, SHELL, "app:tracker", "lib:iconlayout.lua"],
 suite("x86-magnet", "core", [WM, "app:tracker", "app:preferences", "lib:prefs.lua", "files:hal/pc/i8042*"],
       "run_magnet.py: Tracker dragged to edges and Super+arrow keys snap halves, quarters, thirds")
 suite("x86-dock-1 x86-dock-2", "core",
-      [WM, SHELL, "app:launchpad", "lib:launchgrid.lua", "app:calc", "app:clock", "app:preferences",
+      [WM, SHELL, "app:launchpad", "lib:launchgrid.lua", "app:calc", "app:preferences",
        "lib:prefs.lua", "files:assets/wallpapers/*", "program:setprop"],
       "run_dock.py --part 1|2: the Deskbar as a dock in Starlight, launcher pad, Kosmos menu, bar moved, "
       "wallpaper fill and centre at 1720x1440")
@@ -316,7 +316,7 @@ suite("x86-capture", "core", [WM, "files:hal/pc/pointer.c", "files:hal/pc/i8042*
       "run_capture.py: pointer capture (wmproto.capture) with a PS/2 mouse: motion past the edge")
 suite("x86-drawself", "core", [WM, "app:calc"],
       "run_drawself.py: every window draws its own frame; rescaled vs opened-at-150% pixel equal")
-suite("x86-scene", "core", ["core", WM, SHELL, "app:calc", "app:preferences", "app:cube3d"],
+suite("x86-scene", "core", ["core", WM, SHELL, "app:calc", "app:preferences", "files:user/examples/*/*"],
       "run_scene.py: the window server composes the wm's scene - deskbar, icons, shadows, menus, scale")
 suite("x86-notify", "core",
       [WM, "app:notifications", "server:notify", "program:notify", "lib:notify.lua", "app:preferences",
@@ -646,7 +646,7 @@ suite("arm-editor x86-editor", "app", ["app:texteditor", "app:ide", "lib:docview
       "run_editor.py: keys typed into Text Editor and the IDE, saved with Control-S, read back")
 suite("arm-ide x86-ide", "app", ["app:ide", "lib:lint.lua", "lib:lualex.lua", "lib:clex.lua",
                                  "lib:cdoc.lua", "lib:libdoc.lua", "lib:textsize.lua", "lib:textbuf.lua",
-                                 "kit:console", "app:clock", "lib:bench.lua"],
+                                 "kit:console", "files:user/examples/*/*", "lib:bench.lua"],
       "run_ide.py: the IDE's editor keys, saving, project memory, Run/Stop, checking, Find a file")
 suite("arm-cafesa3d-1 arm-cafesa3d-2 x86-cafesa3d-1 x86-cafesa3d-2", "app",
       ["app:cafesa3d", "kit:3d", "kit:game", "lib:k3dgpu.lua", "lib:scenefile.lua", "lib:translators", "lib:formats.lua",

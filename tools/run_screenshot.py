@@ -3330,7 +3330,7 @@ def check_replicants(guest):
     `adopt` picks it up. The mechanism is the whole of it either way; the
     pointer is the part that is missing.
 
-    `wm clock,adopt` starts two applications in two address spaces. The
+    `wm clock.lua,adopt.lua` starts two applications in two address spaces. The
     first publishes a description - source, state, and a `needs` list - and
     shows the clock. The second has never heard of clocks: it reads the
     description and instantiates it. Both must then be ticking, with
@@ -3347,7 +3347,7 @@ def check_replicants(guest):
         which was not - so the sandbox line on screen is a measurement and
         not a claim. That line is green only when the refusal happened.
     """
-    guest.type("wm clock,adopt")
+    guest.type("wm /Kosmos/Examples/Replicants/clock.lua,/Kosmos/Examples/Replicants/adopt.lua")
     started(guest)
 
     # The windows fade in, and the green is its own only once they have.
@@ -3733,7 +3733,7 @@ def check_3d(guest):
         (0x6a, 0x8f, 0xcf), (0x4a, 0x6f, 0x9f), (0x7a, 0x9f, 0xdf),
     }
 
-    guest.type("wm cube3d")
+    guest.type("wm /Kosmos/Examples/CubeLua/cube3d.lua")
     started(guest)
 
     # The window is opened at 180,100 and is 400x320.
@@ -8863,8 +8863,8 @@ def check_deskbar_layers(guest):
         raise Failure("Work in the menu is not the one that ships: %r"
                       % sections.get("Work"))
 
-    if "cube3d" not in demo_rows or any(r.startswith("plasma") for r in demo_rows):
-        raise Failure("Demos in the menu kept Plasma or lost the shipped Cube: "
+    if "fractal" not in demo_rows or any(r.startswith("plasma") for r in demo_rows):
+        raise Failure("Demos in the menu kept Plasma or lost GPU Fractal: "
                       "%r" % sections.get("Demos"))
 
     if "mine*" not in games or "blocks" not in games or "procs*" not in system:
@@ -9270,7 +9270,7 @@ def check_focus_shown(guest):
     BOUND_MS = 400
 
     mark = len(guest.seen)
-    guest.type("wm trace,deskbar,clock,calc")
+    guest.type("wm trace,deskbar,/Kosmos/Examples/Replicants/clock.lua,calc")
 
     #
     # Where each window landed, and the order they opened in: the bar sorts
@@ -9293,7 +9293,7 @@ def check_focus_shown(guest):
         time.sleep(0.3)
     else:
         raise Failure(
-            "`wm trace,deskbar,clock,calc` did not open the bar and both "
+            "`wm trace,deskbar,...clock.lua,calc` did not open the bar and both "
             f"windows; the window manager reported {order}.")
 
     apps = [t for t in order if t != "Deskbar"]
@@ -9321,7 +9321,7 @@ def check_focus_shown(guest):
         guest._read_available()
 
         for name in wanted:
-            m = re.search(r"deskbar: /Kosmos/Apps/%s\.lua draws as (\S+)" % name,
+            m = re.search(r"deskbar: /Kosmos/\S+/%s\.lua draws as (\S+)" % name,
                           guest.seen[mark:])
             drawn[name] = m and m.group(1)
 

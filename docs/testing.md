@@ -54518,3 +54518,21 @@ passed six times of six by itself. The serial log had the mouse paired and
 pointing: the test asks for the log and waits for a prompt, and took the one
 the command before had ended with. It counts from its own line now. 0.12.479's
 failure of the same suite was this too, and had been put down to load.
+
+## 18.1392 Clock, Adopt and 3D Cube are the IDE's examples
+
+The three were applications to be read rather than used. They are in
+`user/examples/` now, `Replicants` and `CubeLua`, served in `/Kosmos/Examples`,
+and New Project opens a copy. `clock-replicant.lua`, a library with one user,
+went with the clock, which reads it from its own folder. The other suites that
+opened a clock or a cube open the example by its path.
+
+**Seen**: New Project's Examples page, whose description ran off the dialog
+until it was shortened.
+
+**Held by**: `x86-display-1` and `-4` (the cube turning, the replicant adopted
+and refused `/Temporary`), `x86-tcc-2` (the twelve examples), `x86-ide`,
+`x86-dock-1` and `-2`, `x86-scene`, `x86-queries` and `host`, each passing.
+
+**Not covered**: Replicants run from a project the IDE made, rather than from
+`/Kosmos/Examples`. The website's picture of the cube is still there.

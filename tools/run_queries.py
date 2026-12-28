@@ -160,7 +160,7 @@ def main():
             'print("C-QUERY", table.concat(fs.query("/home", { kind = "cased" }) or {}, ","))',
 
             # The programs, the devices, the registry and a library.
-            'print("C-BIN", (fs.getattr("/KOSMOS/apps/CLOCK.lua") or {}).kind, type(fs.read("/devices/CPU")))',
+            'print("C-BIN", (fs.getattr("/KOSMOS/apps/CALC.lua") or {}).kind, type(fs.read("/devices/CPU")))',
 
             'E1, E2 = sys.endpoint(), sys.endpoint() '
             'R1 = fs.send("/RUNNING", { type = "register", name = "Cased" }, E1) '
@@ -196,9 +196,9 @@ def main():
             # and a program found by its name, or by the path a launcher
             # made before the split still says.
             'local function has(p) return fs.getattr(p) ~= nil end '
-            'print("K-APPS", has("/Kosmos/Apps/clock.lua"), has("/Kosmos/Programs/clock.lua"), '
+            'print("K-APPS", has("/Kosmos/Apps/calc.lua"), has("/Kosmos/Programs/calc.lua"), '
             'has("/Kosmos/Programs/ls.lua"), has("/Kosmos/Apps/ls.lua"), '
-            'fs.program("clock"), fs.program("ls"), fs.program("/bin/tracker.lua"))',
+            'fs.program("calc"), fs.program("ls"), fs.program("/bin/tracker.lua"))',
 
             # **The looks, and folders in a store** (6s c3b): the five
             # looks in `/Kosmos/Themes`, a look a file and a library a
@@ -346,7 +346,7 @@ def main():
              "an attribute set through another case was not indexed under the "
              "file's own spelling, once"),
             ("C-BIN", "application table",
-             "/KOSMOS/apps/CLOCK.lua or /devices/CPU was not found whatever its case"),
+             "/KOSMOS/apps/CALC.lua or /devices/CPU was not found whatever its case"),
             ("C-APP", "Cased CASED2",
              "/Running did not take CASED for the name Cased already has"),
             ("C-USE", "true",
@@ -359,9 +359,9 @@ def main():
                          'than read: use("/Kosmos/Kits/pdf")',
              "/Kosmos was not a folder of Kits and Libraries, a kit in it a kit, "
              "and reading one an answer saying to use it"),
-            ("K-APPS", "true false true false /Kosmos/Apps/clock.lua "
+            ("K-APPS", "true false true false /Kosmos/Apps/calc.lua "
                        "/Kosmos/Programs/ls.lua /Kosmos/Apps/tracker.lua",
-             "the Clock was not in /Kosmos/Apps and ls in /Kosmos/Programs, each "
+             "the Calculator was not in /Kosmos/Apps and ls in /Kosmos/Programs, each "
              "only there, and found by name and by a launcher's old /bin path"),
             # The looks the image carries are `user/themes/`, read here rather
             # than written out: the list said eleven while three more arrived,

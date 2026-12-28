@@ -129,7 +129,7 @@ def main():
         session.run("/Temporary/shadow.lua")
 
         for program in ("/Kosmos/Apps/calc.lua", "/Kosmos/Apps/preferences.lua",
-                        "/Kosmos/Apps/cube3d.lua", "/Temporary/menu.lua"):
+                        "/Kosmos/Examples/CubeLua/cube3d.lua", "/Temporary/menu.lua"):
             session.run("/Temporary/launch.lua " + program)
             time.sleep(2)
 

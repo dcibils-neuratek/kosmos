@@ -83,7 +83,7 @@ APPS = [
     ("ide:/Kosmos/Libraries/files.lua", "ide"), ("gallery", "gallery"),
     ("hello-win", "hello-win"), ("sysbench", "sysbench"),
     ("notifications", "notifications"), ("launchpad", "launchpad"),
-    ("cube3d", "cube3d"), ("fractal", "fractal"),
+    ("fractal", "fractal"),
     ("solar", "solar"), ("plasma", "plasma"), ("blocks", "blocks"),
 ]
 

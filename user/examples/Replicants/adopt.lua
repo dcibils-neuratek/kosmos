@@ -2,16 +2,9 @@
 -- kosmos: application
 -- kosmos: copies nothing
 -- kosmos: icon clock
--- kosmos: name Adopt Test
+-- kosmos: name Adopt
 -- kosmos: section none
--- Adopts whatever replicant was left in /Temporary, and runs it.
---
--- Called `tracker` until it was pointed out that Tracker is BeOS's *file
--- manager* and this is nothing of the kind. Adopting a replicant is what
--- Tracker did on the desktop, which is where the name came from and why it
--- was wrong: it named the borrowed behaviour rather than the program.
---
---   wm clock,adopt
+-- Adopts the replicant `clock.lua` left in /Temporary, and runs it.
 --
 -- This program knows nothing about clocks. It reads a description - source,
 -- state, and a list of what that source may reach - and instantiates it. In
