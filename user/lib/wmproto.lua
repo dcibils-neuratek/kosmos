@@ -41,6 +41,26 @@ local wmproto = {}
 -- not repeat a string the server could rename.
 wmproto.WM = "/Running/wm"
 
+-- How each application stands in the update at login (`docs/updating.md`),
+-- gathered from the window manager's pages: { running, progress, updating }
+-- with a row an application, or nil and why.
+function wmproto.updating()
+  local all, from, running, progress = {}, 1, nil, nil
+
+  while from do
+    local reply, why = fs.send(wmproto.WM, { type = "updating", from = from })
+
+    if not reply then return nil, why end
+    if not reply.ok then return nil, reply.error end
+
+    table.move(reply.updating or {}, 1, #(reply.updating or {}), #all + 1, all)
+    running, progress = reply.running, reply.progress
+    from = tonumber(reply.more)
+  end
+
+  return { running = running, progress = progress, updating = all }
+end
+
 --
 -- **Every window, as one list**, from the pages the window manager answers
 -- `windows` in: a list of seventeen did not fit in one message, and its
@@ -66,13 +86,16 @@ function wmproto.windows(watch)
 
     -- What is starting (`docs/launching.html`), the same on every page.
     starting = starting or reply.starting
-    -- And the update at login (`docs/updating.md`), the same on every page.
+    -- And whether there is an update at login, the same on every page.
     updating = updating or reply.updating
     progress = progress or reply.update_progress
     from = tonumber(reply.more)
   end
 
-  return { ok = true, windows = all, starting = starting or {}, updating = updating,
+  local update = updating and wmproto.updating()
+
+  return { ok = true, windows = all, starting = starting or {},
+           updating = update and update.updating or nil,
            update_progress = progress }
 end
 

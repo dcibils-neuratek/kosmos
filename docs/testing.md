@@ -54624,3 +54624,23 @@ once the first one's copy of the screen had gone, five seconds after it left;
 it now waits for that. `x86-wifi-intel` failed once of four on a wait that
 took the command before's late prompt for its own; `run_wifi.py` now counts
 from the line's own echo. The 27 suites on the network pass.
+
+**On the M700**, restarted into 0.12.494 the same day: up again in 37 s,
+signing in 1.6 s instead of 13.3, and 100 lines in 0.50 s instead of 8.7.
+
+## 18.1398 The Deskbar deaf during a big update
+
+The M700's first start on 0.12.494 had eighteen packages to update, and its
+log said "wm: reply for windows failed: value does not fit in a message",
+four times a second until the window manager's limit of twenty complaints.
+
+Every page of the window list carried a row for each application waiting on
+the update. Eighteen did not fit in one message, so the reply was dropped,
+and the Deskbar never heard which windows were open. The launcher pad's
+question, `updating`, had the same rows and the same limit.
+
+`updating` now answers in pages of eight, `windows` says only that there is
+an update, and `wmproto.updating` gathers the rows for both.
+
+`x86-updating` has a stage with twenty applications waiting. On 0.12.494 it
+failed both its checks; on 0.12.495 its 24 checks pass.

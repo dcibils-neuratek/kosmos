@@ -5171,7 +5171,9 @@ function D.follow_update()
   end
 end
 
--- What `windows` and `updating` hand on: a row an application.
+-- What `updating` hands on: a row an application.
+D.UPDATE_PAGE = 8
+
 function D.update_rows()
   local rows = {}
 
@@ -5187,8 +5189,14 @@ handlers.updating = function(req)
   -- `systemapps` saying it has started, or ended: read the report again.
   if req and req.changed then D.update.watch, D.update.asked = true, 0 end
 
+  -- In pages, as `windows` is: eighteen rows do not fit in one message.
+  local rows = D.update_rows()
+  local from = math.max(1, math.floor(tonumber(req and req.from) or 1))
+  local last = math.min(#rows, from + D.UPDATE_PAGE - 1)
+
   return { ok = true, running = D.update.running, progress = D.update.progress,
-           updating = D.update_rows() }
+           updating = table.move(rows, from, last, 1, {}),
+           more = last < #rows and last + 1 or nil }
 end
 
 handlers.launch = function(req, who)
@@ -5926,10 +5934,10 @@ handlers.windows = function(req)
     end
   end
 
-  -- And how each application stands in the update at login, for its
-  -- icon (`docs/updating.md`).
+  -- And whether applications wait on the update at login; `updating` says
+  -- which, and how each stands (`docs/updating.md`).
   return { ok = true, windows = out, starting = names,
-           updating = next(D.update.marks) and D.update_rows() or nil,
+           updating = next(D.update.marks) and true or nil,
            update_progress = D.update.progress,
            more = (last < #windows) and (last + 1) or nil }
 end

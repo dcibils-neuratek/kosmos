@@ -33,6 +33,11 @@ Then Do Not Disturb, and a third build:
   7. **Try Again**, pressed on the alert with the server back, brings them
      and says so.
 
+And last:
+
+  8. **twenty applications waiting**, more than one message holds: the
+     Deskbar still hears of its windows, and the pad marks all twenty.
+
 A screendump of each moment is kept beside the drawing's, in
 `build/x86_64/updating-*.png`.
 
@@ -132,6 +137,22 @@ def build(version):
         ("late",) + package("late", "Late", version, app("late", "Late", 500000),
                             section="applications"),
     ]
+
+
+MANY = 20
+
+
+def many(version):
+    """Twenty small applications, the first with enough in it to take a while."""
+    out = []
+
+    for i in range(1, MANY + 1):
+        name, title = "many%02d" % i, "Application Number %02d" % i
+        files = {name + ".lua": APP.format(name=name, title=title, version=version),
+                 "pad.txt": pad(600000 if i == 1 else 200, name + version)}
+        out.append((name,) + package(name, title, version, files, section="applications"))
+
+    return out
 
 
 class Server:
@@ -390,6 +411,27 @@ def main():
         copy = session.run('/Temporary/launch.lua /Home/Apps/Late/late.lua').decode(errors="replace")
         late3 = maybe("late: ran, copy ", "late, third", again, 60)
         check(late3 == "3.0", "late did not open on the third copy after Try Again: %r %r" % (late3, copy))
+
+        # ---- 8: twenty applications waiting, more than one message holds ----
+        server.slow = 0.0
+        server.offer(many("1.0"))
+        session.run("pkg install " + " ".join(name for name, _, _ in many("1.0")))
+        server.offer(many("2.0"))
+        server.slow = 0.2
+        mark = len(guest.seen)
+        session.run("/Temporary/launch.lua systemapps")
+        maybe("systemapps: many01 here is ", "the first of twenty coming", mark, 30)
+        barred = maybe("deskbar: the update at login under way", "the Deskbar told", mark, 10)
+        session.run("/Temporary/launch.lua launchpad")
+        maybe(" marked by the update at login", "the pad's marks", mark, 20)
+        time.sleep(1.0)
+        guest._read_available()
+        waiting = re.findall(r"(\d+)[^\n]* marked by the update at login", guest.seen[mark:])
+        check(barred is not None and "wm: reply for " not in guest.seen,
+              "with %d applications waiting, the window manager's answers did not reach the "
+              "Deskbar: %r" % (MANY, re.findall(r"wm: reply for [^\n]*", guest.seen)[:2]))
+        check(str(MANY) in waiting, "the launcher pad marked %r of %d applications waiting"
+              % (waiting, MANY))
     finally:
         transcript = guest.seen
         guest.close()
@@ -408,7 +450,7 @@ def main():
           "brought it at once and opened its new copy; \"4 packages updated\" at the end; under "
           "Do Not Disturb no banner, the strip's ring and Quick settings' row; the server "
           "killed mid-way gave an alert shown anyway, with Try Again, which finished the "
-          "update)" % checks)
+          "update; twenty applications waiting, each marked)" % checks)
     return 0
 
 

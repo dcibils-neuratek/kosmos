@@ -102,7 +102,7 @@ local shown = {}
 local update_running, update_asked = false, 0
 
 local function follow_update()
-  local got = fs.send("/Running/wm", { type = "updating" })
+  local got = use("/Kosmos/Libraries/wmproto.lua").updating()
   local marks = {}
 
   update_asked = sys.ticks()

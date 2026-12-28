@@ -1,3 +1,8 @@
+0.12.495  28 December 2026
+Deskbar: open windows shown during a big update
+    With many packages being updated, the bar could not hear which windows
+    were open, and the launcher pad marked none of them.
+
 0.12.494  28 December 2026
 Remote shells: lines arrive ten times faster
     Over Telnet and SSH a program printed about ten lines a second.
