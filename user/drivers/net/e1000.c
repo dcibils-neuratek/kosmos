@@ -39,14 +39,12 @@
 #include "kosmos.h"
 #include "mmio.h"
 #include "init/say.h"
-#include "ethproto.h"
-#include "ethring.h"
+#include "ethserve.h"
 #include "e1000_decode.h"
 
 /* A descriptor's fields and the address registers are little-endian: the
  * one copy of how those are written (`user/include/bytes.h`). */
 #include "bytes.h"
-#include "ended.h"
 
 /*------------------------------------------------------------------ registers
  *
@@ -217,7 +215,7 @@
 #define REGION_PAGES    ((REGION_BYTES + 4095u) / 4096u)
 
 static long console = -1;
-static long frames_endpoint = -1;
+static struct ethserve stack;            /* the network stack's side */
 
 static struct {
     bool          present;
@@ -232,13 +230,12 @@ static struct {
 
     uint8_t       mac[6];
     bool          have_mac;
-    struct e1000_link link;
-    bool          link_said;
 
     uint32_t      rx_next;          /* the descriptor this end looks at next */
     struct e1000_tx_ring tx;        /* which transmit descriptors are whose */
     uint64_t      tx_posted[TX_SLOTS];    /* when each was handed over */
-    unsigned long sent, received, dropped;
+    unsigned long sent;
+    unsigned long damaged;          /* frames the card said were wrong */
     unsigned long refused;          /* frames for a ring with no room */
     bool          tx_held;          /* the card has kept a frame a second */
     unsigned      tx_said;          /* how often that has been said */
@@ -258,10 +255,6 @@ static struct {
         unsigned long management, management_dropped;
     } counted;                      /* the card's counts, accumulated */
     bool          firmware_first;   /* `opt/kosmos/e1000path=pch` */
-
-    struct eth_ring *ring;          /* the stack's, when it has attached */
-    long          ring_cap;
-    uint32_t      attacher;     /* the stack's process, as the kernel said */
 } card;
 
 static bool send_frame(const uint8_t *frame, unsigned length);
@@ -1295,7 +1288,7 @@ static void tx_watch(struct say_line *line)
     say_text(line, " RDH ");
     say_dec(line, reg_read(REG_RDH));
     say_text(line, " got ");
-    say_dec(line, card.received);
+    say_dec(line, stack.received);
     say_send(console, line);
 }
 
@@ -1309,7 +1302,7 @@ static void tx_watch(struct say_line *line)
  */
 static void take_frames(void)
 {
-    unsigned taken = 0;
+    unsigned long before = stack.received;
 
     for (;;) {
         uint8_t *desc = rx_desc(card.rx_next);
@@ -1327,25 +1320,13 @@ static void take_frames(void)
             break;
         }
 
-        if (got.end && !got.error && got.length >= 14u
-                   && got.length <= ETH_RING_SLOT && card.ring != NULL) {
-            uint32_t write = card.ring->in_write;
-            uint32_t read = eth_ring_acquire(&card.ring->in_read);
-
-            if (eth_ring_space(write, read) > 0) {
-                memcpy(eth_ring_in(card.ring, write),
-                       (const uint8_t *)(card.mem + RX_FRAMES_AT
-                                         + card.rx_next * FRAME_SLOT),
-                       got.length);
-                card.ring->in_length[write % ETH_RING_SLOTS] = got.length;
-                eth_ring_publish(&card.ring->in_write, write + 1u);
-                card.received++;
-                taken++;
-            } else {
-                card.dropped++;
-            }
+        if (got.end && !got.error && got.length >= 14u) {
+            ethserve_arrived(&stack,
+                             (const uint8_t *)(card.mem + RX_FRAMES_AT
+                                               + card.rx_next * FRAME_SLOT),
+                             got.length);
         } else if (got.end) {
-            card.dropped++;
+            card.damaged++;
         }
 
         /* Given back to the card, empty, and the tail follows. */
@@ -1356,7 +1337,7 @@ static void take_frames(void)
         card.rx_next = (card.rx_next + 1u) % RX_SLOTS;
     }
 
-    if (taken > 0) {
+    if (stack.received != before) {
         (void)kosmos_net_wake();
     }
 }
@@ -1378,9 +1359,9 @@ static void rx_watch(struct say_line *line)
     card.rx_said = true;
     say_begin(line);
     say_text(line, "e1000: in its first five seconds, ");
-    say_dec(line, card.received);
+    say_dec(line, stack.received);
     say_text(line, " frames received and ");
-    say_dec(line, card.dropped);
+    say_dec(line, stack.dropped + card.damaged);
     say_text(line, " dropped, ");
     say_dec(line, card.sent);
     say_text(line, card.rx_ext ? " sent; RDH " : " sent (legacy layout); RDH ");
@@ -1465,7 +1446,7 @@ static void counts_watch(struct say_line *line)
     say_text(line, ", CRC ");
     say_dec(line, card.counted.crc);
     say_text(line, "; taken ");
-    say_dec(line, card.received);
+    say_dec(line, stack.received);
     say_text(line, "; RDH ");
     say_dec(line, reg_read(REG_RDH));
     say_text(line, " RDT ");
@@ -1496,7 +1477,8 @@ static void counts_watch(struct say_line *line)
     }
 
     card.counts_said++;
-    card.lost_said = card.counted.missed + card.counted.no_buffer + card.dropped;
+    card.lost_said = card.counted.missed + card.counted.no_buffer
+                     + stack.dropped + card.damaged;
     card.lost_looked_at = kosmos_ticks();
 }
 
@@ -1519,7 +1501,8 @@ static void lost_watch(struct say_line *line)
 
     card.lost_looked_at = kosmos_ticks();
     count_up();
-    lost = card.counted.missed + card.counted.no_buffer + card.dropped;
+    lost = card.counted.missed + card.counted.no_buffer
+                     + stack.dropped + card.damaged;
 
     if (lost == card.lost_said) {
         return;
@@ -1533,210 +1516,18 @@ static void lost_watch(struct say_line *line)
     say_text(line, ", no buffer ");
     say_dec(line, card.counted.no_buffer);
     say_text(line, ", no room in the stack's ring ");
-    say_dec(line, card.dropped);
+    say_dec(line, stack.dropped + card.damaged);
     say_text(line, "; taken ");
-    say_dec(line, card.received);
+    say_dec(line, stack.received);
     say_send(console, line);
 }
 
-/* Whatever the stack has put in the ring, onto the wire. */
-static void drain_out(void)
-{
-    uint32_t read, write;
-
-    if (card.ring == NULL) {
-        return;
-    }
-
-    read = card.ring->out_read;
-    write = eth_ring_acquire(&card.ring->out_write);
-
-    while (eth_ring_ready(write, read) > 0) {
-        uint32_t length = card.ring->out_length[read % ETH_RING_SLOTS];
-
-        if (length >= 14u && length <= ETH_RING_SLOT) {
-            (void)send_frame(eth_ring_out(card.ring, read), length);
-        }
-
-        read++;
-        eth_ring_publish(&card.ring->out_read, read);
-    }
-}
-
-/* The link, said when it changes and not on every look. */
 static void say_link(struct say_line *line)
 {
     struct e1000_link now;
 
     e1000_decode_link(reg_read(REG_STATUS), &now);
-
-    /* For the stack, whenever it looks (`ethring.h`, `link`): a cable
-     * pulled out hands the machine to the next wire. */
-    if (card.ring != NULL) {
-        card.ring->link = now.up ? ETH_LINK_UP : ETH_LINK_DOWN;
-        card.ring->link_mbps = now.up ? now.mbps : 0u;
-        card.ring->link_duplex = !now.up ? ETH_DUPLEX_UNSAID
-                               : now.full_duplex ? ETH_DUPLEX_FULL : ETH_DUPLEX_HALF;
-    }
-
-    if (card.link_said && now.up == card.link.up
-        && now.mbps == card.link.mbps) {
-        return;
-    }
-
-    card.link = now;
-    card.link_said = true;
-
-    say_begin(line);
-    say_text(line, "e1000: its link is ");
-
-    if (!now.up) {
-        say_text(line, "down");
-    } else {
-        say_text(line, "up at ");
-
-        if (now.mbps == 0) {
-            say_text(line, "a speed this does not know");
-        } else {
-            say_dec(line, now.mbps);
-            say_text(line, " Mb/s");
-        }
-
-        say_text(line, now.full_duplex ? ", full duplex" : ", half duplex");
-    }
-
-    say_send(console, line);
-}
-
-/*--------------------------------------------------------------- the stack */
-
-static void about(struct eth_reply *rep)
-{
-    rep->present = 1;
-    rep->mtu = 1514;
-    memcpy(rep->mac, card.mac, sizeof(rep->mac));
-}
-
-static void answer(const struct message *msg, uint64_t sender, long cap,
-                   struct say_line *line)
-{
-    struct eth_request req;
-    struct eth_reply rep;
-    struct message out;
-
-    memset(&req, 0, sizeof(req));
-    memset(&rep, 0, sizeof(rep));
-
-    if (msg->length >= sizeof(req)) {
-        memcpy(&req, msg->data, sizeof(req));
-    } else {
-        rep.error = ETH_ERR_BAD_OP;
-    }
-
-    if (rep.error == ETH_OK && (!card.present || !card.have_mac)) {
-        rep.error = ETH_ERR_NO_ADAPTER;
-    }
-
-    if (rep.error == ETH_OK) {
-        switch (req.op) {
-        case ETH_OP_ATTACH: {
-            long at;
-
-            /*
-             * An adapter answers one stack - but a stack that has ended
-             * attaches no more, and the one init started in its place
-             * (`docs/restart.md`, step 4) is given the card: the old ring
-             * let go, and the new one taken below.
-             */
-            if (card.ring != NULL) {
-                if (!kosmos_process_ended(card.attacher)) {
-                    rep.error = ETH_ERR_TAKEN;
-                    break;
-                }
-
-                if (kosmos_share_unmap((unsigned long)(uintptr_t)card.ring,
-                                       (ETH_RING_REGION + 4095u) / 4096u) == 0) {
-                    (void)kosmos_cap_drop(card.ring_cap);
-                }
-
-                card.ring = NULL;
-                card.ring_cap = -1;
-                say_begin(line);
-                say_text(line, "e1000: the stack that had it has ended; the new one takes it");
-                say_send(console, line);
-            }
-
-            at = cap < 0 ? -1 : kosmos_mem_map(cap);
-
-            if (at < 0 || !eth_ring_valid((struct eth_ring *)(uintptr_t)at)) {
-                rep.error = ETH_ERR_NO_RING;
-                break;
-            }
-
-            card.ring = (struct eth_ring *)(uintptr_t)at;
-            card.ring_cap = cap;
-            card.ring->link = !card.link_said ? ETH_LINK_UNSAID
-                            : card.link.up ? ETH_LINK_UP : ETH_LINK_DOWN;
-            card.ring->link_mbps = card.link_said && card.link.up ? card.link.mbps : 0u;
-            card.ring->link_duplex = !(card.link_said && card.link.up) ? ETH_DUPLEX_UNSAID
-                                   : card.link.full_duplex ? ETH_DUPLEX_FULL
-                                   : ETH_DUPLEX_HALF;
-
-            {
-                struct sender_info who;
-
-                card.attacher = kosmos_sender(&who) == 0 ? who.id : 0;
-            }
-            about(&rep);
-
-            say_begin(line);
-            say_text(line, "e1000: the network stack has it; frames go "
-                           "through a ring of ");
-            say_dec(line, ETH_RING_SLOTS);
-            say_text(line, " each way");
-            say_send(console, line);
-            break;
-        }
-
-        case ETH_OP_SEND:
-            if (card.ring == NULL) {
-                rep.error = ETH_ERR_NO_RING;
-                break;
-            }
-
-            drain_out();
-            about(&rep);
-            break;
-
-        default:
-            rep.error = ETH_ERR_BAD_OP;
-            break;
-        }
-    }
-
-    /* A ring not taken is not kept: the stack asks every second for a
-     * wire it does not hold, and each ask brings the capability. */
-    if (cap >= 0 && cap != card.ring_cap) {
-        (void)kosmos_cap_drop(cap);
-    }
-
-    memset(&out, 0, sizeof(out));
-    out.tag = msg->tag;
-    out.length = sizeof(rep);
-    memcpy(out.data, &rep, sizeof(rep));
-    (void)kosmos_reply(sender, &out);
-}
-
-static void serve(struct say_line *line)
-{
-    struct message msg;
-    uint64_t sender = 0;
-
-    while (frames_endpoint >= 0
-           && kosmos_receive(frames_endpoint, &msg, &sender, 1, 0) == 0) {
-        answer(&msg, sender,
-               msg.cap_plus_one > 0 ? (long)msg.cap_plus_one - 1 : -1, line);
-    }
+    ethserve_link(&stack, line, now.up, now.mbps, now.full_duplex);
 }
 
 /*
@@ -1751,10 +1542,10 @@ void e1000_server(long console_cap, long frames_cap)
     const long ends[1] = { frames_cap };
 
     console = console_cap;
-    frames_endpoint = frames_cap;
     memset(&card, 0, sizeof(card));
     card.irq = -1;
-    card.ring_cap = -1;
+    ethserve_init(&stack, "e1000", console_cap, frames_cap);
+    stack.send = send_frame;
 
     if (bring_up(&line) && card.have_mac) {
         unsigned i;
@@ -1799,6 +1590,9 @@ void e1000_server(long console_cap, long frames_cap)
         card.present = false;
     }
 
+    stack.present = card.present && card.have_mac;
+    memcpy(stack.mac, card.mac, sizeof(stack.mac));
+
     for (;;) {
         long woke = SYS_NO_INTERRUPT;
         long lines[1];
@@ -1834,6 +1628,6 @@ void e1000_server(long console_cap, long frames_cap)
             }
         }
 
-        serve(&line);
+        ethserve_answer(&stack, &line);
     }
 }

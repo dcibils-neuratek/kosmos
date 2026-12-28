@@ -1544,6 +1544,11 @@ keep their Astra halves, and `x86-deskdrive` holds Astra's desktop folder.
 Left over: the look token `tab_idle` has no reader now that Starlight's
 plate is gone.
 
+**A question asked right after a stop - NOTED 28 December 2026.** The LLM server answers
+"busy with another answer" until the stopped one has reached its next word, which on a slow
+machine can be long enough for a person to see. The next question should wait for it
+(`testing.md` 18.1403).
+
 **Xavier redesigned, a client for models from anywhere - ASKED 27 December 2026**
 (Diego: "have a full redesign of the Xavier application. I think it's too basic", "use
 external LLM models hosted in things like Open Router, OpenAI, Anthropic, not only local

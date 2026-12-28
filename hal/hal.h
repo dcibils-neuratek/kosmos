@@ -318,6 +318,7 @@ void hal_irq_set_masked(unsigned intid, bool masked);
 #define HAL_DEV_AMD_GPU          8u     /* an AMD GPU's registers (BAR 2 on Southern Islands), on PCI */
 #define HAL_DEV_AMD_VRAM         9u     /* the same card's VRAM aperture, BAR 0 */
 #define HAL_DEV_INTEL_WIFI      10u     /* an Intel Wi-Fi radio, AX200 and after, on PCI */
+#define HAL_DEV_REALTEK_ETHERNET 11u    /* a Realtek Ethernet controller, on PCI */
 
 struct hal_device {
     unsigned long base;

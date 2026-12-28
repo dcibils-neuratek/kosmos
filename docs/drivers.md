@@ -531,6 +531,53 @@ it`, `tg3: the first status block from the chip, tag ...`, `tg3: the first
 frame in, N bytes` and `tg3: the first frame out was sent by the chip`. A
 photograph that stops between two of these says where to look.
 
+### Realtek Ethernet - written, run against a simulated chip, never on a real one
+
+The RTL8111 and RTL8168 are on most desktop boards and many laptops, so a
+machine somebody tries Kosmos on is likely to have one (`release1.md` R1-2).
+Built in 0.12.499 from Linux's `r8169_main.c` and `r8169_phy_config.c`
+(master, read on 28 December 2026), in three files under `user/drivers/net/`:
+
+- **`r8169_chip.c`** starts the chip and moves frames through its two rings
+  (256 to receive, 64 to send, 2 KB a frame). It reaches registers and the
+  clock through a table of functions, so it runs on the host too.
+- **`r8169.c`** is the process: it finds the card, waits for its interrupt and
+  passes frames on. It runs where there is no Broadcom card and no Intel one.
+- **`ethserve.c`** answers the network stack and moves frames through its ring
+  (`ethring.h`), for any Ethernet driver. `e1000.c` uses it too since the same
+  version. `tg3.c` still has its own copy, to change when a Mac with that card
+  can be tried.
+
+**Which chips**: the board offers cards 10ec:8168 and 10ec:8161, and of those the
+driver takes, by the identifier in TxConfig (XID), 8168evl (2C8), 8168f (480,
+481), 8168g (4C0), 8168gu (509), 8168h and 8111h (541), 8168M (6C0) and 8168ep
+(502). Any other is named in the log, `r8169: a chip this does not drive, XID
+...`, and left alone. Older 8168s, the RTL8101 family and the 2.5-gigabit RTL8125
+are not covered.
+
+**What differs from Linux**: the PHY's firmware files are not loaded (Linux
+runs without them too); PCI Express power saving is turned off in the card's
+own Config2 and Config5; no offloads, no wake on LAN; a speed is negotiated up
+to a gigabit, full duplex at that. A send never waits: a full ring refuses the
+frame and counts it.
+
+**The registers are the third BAR.** The first is I/O ports, so the board takes
+a card's first memory BAR (`keep_registers`, `hal/pc/devices.c`).
+
+**What is tested.** `tools/test_r8169.c` simulates the chip - its registers, its
+three indirect register spaces, its PHY and both rings - and starts all seven
+kinds on it: frames both ways past the rings' ends, a full ring, broadcast and
+multicast, damaged frames, a chip that sends nothing, one that never leaves its
+reset. The simulated chip counts every rule broken, such as a configuration
+register written while locked. The process around it, `r8169.c`, has no test that
+runs it past finding a card.
+
+**What it cannot show** is that the values suit real hardware: the simulator was
+written from the same reading of Linux as the driver. The first PC with one
+decides, and its log starts with `r8169: RTL8168h, XID 541, at 01:00, MAC ...`,
+then `its link is up at ...`, and ten seconds later the frames received and
+sent.
+
 ### SATA (AHCI) - the M700's drive, found and read
 
 `user/drivers/storage/ahci.c`, a process with device authority as the

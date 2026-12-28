@@ -176,7 +176,8 @@ suite("x86-profile arm-profile", "core", ["core", "files:kernel/profile.c", "pro
 suite("x86-core", "core",
       ["core", "files:hal/pc/ec.c", "files:hal/pc/acpi.c", "files:hal/pc/power.c",
        "files:hal/pc/s5_decode.c", "driver:power/powerbutton", "files:hal/pc/battery_decode.c",
-       "server:devices", "app:deskbar", "lib:indicators.lua", "driver:net/e1000", NET,
+       "server:devices", "app:deskbar", "lib:indicators.lua", "driver:net/e1000", "files:user/drivers/net/ethserve.c", "files:user/drivers/net/r8169.c",
+       "files:user/drivers/net/r8169_chip.c", NET,
        "program:restart", "server:notify", "program:notify", "lib:notify.lua"],
       "run_x86.py parts core (boot, SMP, memory, IRQ), power_button, battery, ethernet (e1000e "
       "MSI, unsent, PCH), restart, notifications (server + SYS_SENDER)")

@@ -4529,7 +4529,7 @@ def identity(image, check):
 
     network = row(out, "Network") or ""
 
-    check(re.match(r"not driven: vendor 0x10ec 10ec:8139 "
+    check(re.match(r"not driven: Realtek 10ec:8139 "
                    r"at 00:[0-9a-f]{2}\.\d$", network) is not None,
           "neofetch's Network is %r on a machine whose only card nothing "
           "here drives" % network)

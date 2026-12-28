@@ -131,6 +131,8 @@ _Static_assert(DEV_AMD_VRAM == HAL_DEV_AMD_VRAM,
                "the AMD GPU's aperture's kind differs across the boundary");
 _Static_assert(DEV_INTEL_WIFI == HAL_DEV_INTEL_WIFI,
                "the Intel Wi-Fi radio's kind differs across the boundary");
+_Static_assert(DEV_REALTEK_ETHERNET == HAL_DEV_REALTEK_ETHERNET,
+               "the Realtek Ethernet controller's kind differs across the boundary");
 
 bool dev_range_ok(uintptr_t phys, size_t pages)
 {

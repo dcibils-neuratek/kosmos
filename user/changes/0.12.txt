@@ -1,3 +1,8 @@
+0.12.499  28 December 2026
+Ethernet: a driver for Realtek's RTL8111 and RTL8168
+    The cards on most desktop boards. It has run only against a simulated
+    card so far, never on a real PC.
+
 0.12.498  28 December 2026
 Updates: an application waits for everything it needs
     JetSki clicked while WebKit was still coming in did not start. It opens

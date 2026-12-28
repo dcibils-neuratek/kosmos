@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-28, at 0.12.498.
+Last updated: 2026-12-28, at 0.12.499.
 
 ---
 
@@ -19,8 +19,9 @@ second, fixed in 0.12.494 (`testing.md` 18.1397), and the Deskbar was deaf while
 packages were updated, fixed in 0.12.495 (18.1398). The Intel card's driver lost frames in a big download and now
 holds 256 (0.12.496, 18.1400). Five more checks there - a crash report, the firewall, big files, Linux
 and the dark looks - found seven faults, corrected in 0.12.497 (18.1401). An application clicked
-while something it needs is being updated waits for it (0.12.498, 18.1402). **Next**: the T14's radios, started over the
-network; then the Realtek RTL8111/8168 driver (`release1.md` R1-2).
+while something it needs is being updated waits for it (0.12.498, 18.1402). The Realtek RTL8111/8168
+driver is written (0.12.499, 18.1403) and needs a PC with that card. **Next**: the T14's radios, started
+over the network.
 
 **27 December, next**: the T14's radios with a stick of today's build; then the rest of `release1.md`'s table. Done today: the editor's columns
 (0.12.472, 18.1373), Paint asking before losing changes (0.12.473), Welcome setting a new machine up

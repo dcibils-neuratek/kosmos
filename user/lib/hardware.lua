@@ -155,6 +155,8 @@ end
 hardware.VENDORS = {
   [0x1af4] = "Red Hat / virtio",
   [0x8086] = "Intel",
+  [0x10ec] = "Realtek",
+  [0x14e4] = "Broadcom",
   [0x1b36] = "Red Hat / QEMU",
   [0x1234] = "QEMU / Bochs",           -- QEMU's standard VGA, `-vga std`
 }
@@ -226,7 +228,7 @@ end
 --
 --
 -- **The network cards this system drives, by name** - the chips the e1000
--- and tg3 drivers take (`user/drivers/net/e1000.c`, `tg3.c`), named as
+-- tg3 and r8169 drivers take (`user/drivers/net/`), named as
 -- Linux's `e1000e` and `e1000` name them in `hw.h`, and `tg3.h` its own. Only these: a card not here keeps its vendor
 -- and two numbers, which is true, rather than a guessed model, which is not.
 -- The M700 read "Intel 8086:15b8" in Network Monitor's card on 12 October.
@@ -244,6 +246,10 @@ hardware.NETWORK_NAMES = {
   [0x14e4] = {
     [0x1682] = "BCM57762 Gigabit Ethernet",     -- the Mac Pro 2013's two ports
     [0x1686] = "BCM57766 Gigabit Ethernet",     -- the iMac 2019's, believed
+  },
+  [0x10ec] = {
+    [0x8168] = "RTL8111/8168 Gigabit Ethernet",
+    [0x8161] = "RTL8111/8168 Gigabit Ethernet",
   },
 }
 

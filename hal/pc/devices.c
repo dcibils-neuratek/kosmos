@@ -213,12 +213,27 @@ static bool nth_amd_gpu(unsigned index, struct pci_device *out)
 static struct hal_device broadcom_kept[BROADCOM_KEPT];
 static bool broadcom_known[BROADCOM_KEPT];
 
-static bool nth_broadcom_ethernet(unsigned index, struct pci_device *out)
+/*
+ * Realtek's RTL8111 and RTL8168, the two identifiers they answer with.
+ * Finding a card marks it driven, so the ones `r8169.c` does not drive are
+ * left out here.
+ */
+#define REALTEK             0x10ECu
+#define REALTEK_8168        0x8168u
+#define REALTEK_8161        0x8161u
+#define REALTEK_KEPT        1u
+
+static struct hal_device realtek_kept[REALTEK_KEPT];
+static bool realtek_known[REALTEK_KEPT];
+
+/* The Ethernet controller at `index` among those `wanted` says yes to. */
+static bool nth_ethernet(bool (*wanted)(const struct pci_device *), unsigned index,
+                         struct pci_device *out)
 {
     unsigned from = 0, at, seen = 0;
 
     while (pci_find_class(CLASS_NETWORK, SUBCLASS_ETHERNET, from, out, &at)) {
-        if (out->vendor == BROADCOM) {
+        if (wanted(out)) {
             if (seen == index) {
                 return true;
             }
@@ -232,23 +247,35 @@ static bool nth_broadcom_ethernet(unsigned index, struct pci_device *out)
     return false;
 }
 
+static bool is_broadcom(const struct pci_device *d)
+{
+    return d->vendor == BROADCOM;
+}
+
+static bool is_intel(const struct pci_device *d)
+{
+    return d->vendor == INTEL;
+}
+
+static bool is_realtek_8168(const struct pci_device *d)
+{
+    return d->vendor == REALTEK
+           && (d->device == REALTEK_8168 || d->device == REALTEK_8161);
+}
+
+static bool nth_broadcom_ethernet(unsigned index, struct pci_device *out)
+{
+    return nth_ethernet(is_broadcom, index, out);
+}
+
+static bool nth_realtek_ethernet(unsigned index, struct pci_device *out)
+{
+    return nth_ethernet(is_realtek_8168, index, out);
+}
+
 static bool nth_intel_ethernet(unsigned index, struct pci_device *out)
 {
-    unsigned from = 0, at, seen = 0;
-
-    while (pci_find_class(CLASS_NETWORK, SUBCLASS_ETHERNET, from, out, &at)) {
-        if (out->vendor == INTEL) {
-            if (seen == index) {
-                return true;
-            }
-
-            seen++;
-        }
-
-        from = at + 1;
-    }
-
-    return false;
+    return nth_ethernet(is_intel, index, out);
 }
 
 /*
@@ -283,14 +310,14 @@ static bool nth_intel_wifi(unsigned index, struct pci_device *out)
 }
 
 /*
- * **A device found by its first BAR, enabled and sized once, and kept** -
+ * **A device found by its first memory BAR, enabled and sized once, and kept** -
  * what the Ethernet controllers and the Wi-Fi radio share: `pci_enable`
  * switches the device to MSI and `pci_bar_size` writes all ones into a BAR
  * with decoding off, and neither is a thing to do twice to a device a
  * driver is already using. One copy of it, since there were two and a
  * third was coming.
  */
-static bool keep_bar0(bool (*nth)(unsigned, struct pci_device *),
+static bool keep_registers(bool (*nth)(unsigned, struct pci_device *),
                       struct hal_device *kept, bool *known, unsigned index,
                       struct hal_device *out)
 {
@@ -302,12 +329,18 @@ static bool keep_bar0(bool (*nth)(unsigned, struct pci_device *),
     if (!known[index]) {
         struct pci_device pci;
         uint64_t size;
+        unsigned bar = 0;
+        bool there = nth(index, &pci);
 
-        if (nth(index, &pci) && pci.bar[0] != 0
-            && (size = pci_bar_size(&pci, 0)) != 0) {
+        /* A Realtek card's first BAR is I/O ports, which read as nought. */
+        while (there && bar < 5u && pci.bar[bar] == 0) {
+            bar++;
+        }
+
+        if (there && pci.bar[bar] != 0 && (size = pci_bar_size(&pci, bar)) != 0) {
             pci_enable(&pci);
 
-            kept[index].base  = (unsigned long)pci.bar[0];
+            kept[index].base  = (unsigned long)pci.bar[bar];
             kept[index].size  = (unsigned long)size;
             kept[index].intid = pci.irq;
             kept[index].line  = pci.device;
@@ -478,18 +511,23 @@ bool hal_device_find(unsigned kind, unsigned index, struct hal_device *out)
         return got;
     }
 
-    /* Enabled and sized once, and kept: `keep_bar0`. */
+    /* Enabled and sized once, and kept: `keep_registers`. */
     if (out != NULL && kind == HAL_DEV_INTEL_ETHERNET && index < ETHERNET_KEPT) {
-        return keep_bar0(nth_intel_ethernet, ether_kept, ether_known, index, out);
+        return keep_registers(nth_intel_ethernet, ether_kept, ether_known, index, out);
     }
 
     if (out != NULL && kind == HAL_DEV_BROADCOM_ETHERNET && index < BROADCOM_KEPT) {
-        return keep_bar0(nth_broadcom_ethernet, broadcom_kept, broadcom_known,
+        return keep_registers(nth_broadcom_ethernet, broadcom_kept, broadcom_known,
                          index, out);
     }
 
+    if (out != NULL && kind == HAL_DEV_REALTEK_ETHERNET && index < REALTEK_KEPT) {
+        return keep_registers(nth_realtek_ethernet, realtek_kept, realtek_known,
+                              index, out);
+    }
+
     if (out != NULL && kind == HAL_DEV_INTEL_WIFI && index < WIFI_KEPT) {
-        return keep_bar0(nth_intel_wifi, wifi_kept, wifi_known, index, out);
+        return keep_registers(nth_intel_wifi, wifi_kept, wifi_known, index, out);
     }
 
     /* The same for a SATA controller, from its ABAR rather than BAR0. */
@@ -582,6 +620,10 @@ static bool kept_where(unsigned kind, unsigned index, unsigned *where)
     } else if (kind == HAL_DEV_BROADCOM_ETHERNET && index < BROADCOM_KEPT
                && broadcom_known[index]) {
         *where = broadcom_kept[index].where;
+        return true;
+    } else if (kind == HAL_DEV_REALTEK_ETHERNET && index < REALTEK_KEPT
+               && realtek_known[index]) {
+        *where = realtek_kept[index].where;
         return true;
     } else if (kind == HAL_DEV_INTEL_WIFI && index < WIFI_KEPT && wifi_known[index]) {
         *where = wifi_kept[index].where;

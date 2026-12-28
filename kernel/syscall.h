@@ -2050,6 +2050,13 @@ void syscall_dispatch(struct syscall_frame *sc);
  */
 #define DEV_INTEL_WIFI      10u
 
+/*
+ * **A Realtek Ethernet controller** (`docs/drivers.md`, *Realtek Ethernet*):
+ * `base` and `size` are its first memory BAR, the third of the six, since
+ * the first is I/O ports. The rest is as for a Broadcom one.
+ */
+#define DEV_REALTEK_ETHERNET 11u
+
 struct dev_info {
     uint32_t kind;
     uint32_t intid;         /* for SYS_IRQ_CLAIM */

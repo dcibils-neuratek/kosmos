@@ -120,6 +120,9 @@ function devices.driver_of(d)
   if (class >> 8) == 0x0403 then return "hda" end
   if (class >> 16) == 0x02 and d.vendor == 0x8086 then return "e1000" end
   if (class >> 16) == 0x02 and d.vendor == 0x14e4 and ((class >> 8) & 0xff) == 0x00 then return "tg3" end
+  if (class >> 8) == 0x0200 and d.vendor == 0x10ec and (d.device == 0x8168 or d.device == 0x8161) then
+    return "r8169"
+  end
   if (class >> 16) == 0x03 and d.vendor == 0x8086 then return "intelgpu" end
   if (class >> 16) == 0x03 and d.vendor == 0x1002 then return "amdgpu" end
 

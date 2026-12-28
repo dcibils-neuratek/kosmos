@@ -48,7 +48,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-9 | Built against a server on the Mac (0.12.484, `packages.md` P7). Left: Diego's signing key, the packages chosen, and GitHub | S |
 | C5 | The chat server, which Diego rents and hosts (27 December, `ergo-setup.md`); then its name in `chatd.lua` | S |
 | S1-S3 | A chat server on a Kosmos machine, a page in Servers as the web server has (27 December, `irc.md`). S1 and S2, the server itself, in 0.12.486; S3, its page, in 0.12.487 | done |
-| R1-2 | The Realtek r8169 driver, an AMD boot, KVM and WHPX in the run scripts, the tested-machines list | L |
+| R1-2 | The Realtek driver on a real PC (written, 0.12.499), an AMD boot, KVM and WHPX tried, the tested-machines list | M |
 | R1-4 | Bluetooth on a real adapter: the T14's AX201 never tried, no Realtek RTL8761B firmware | M, needs a machine |
 | R1-3 | The Mac Pro over the dongle; the AX201 joining on the T14; a café sign-in page in JetSki. WPA3 (W5) last, if ready | M-L |
 | R1-11 | Which of `uireview.md`'s rows are done, counted | M |
@@ -154,7 +154,9 @@ question 12).
 - **State**:
   - Wired drivers are `e1000.c` (the I219 and QEMU's 82540EM),
     `tg3.c` (Broadcom, written, never run) and virtio-net in
-    `hal/virtio/net.c`. There is no Realtek driver.
+    `hal/virtio/net.c`. `r8169.c` (Realtek's RTL8111/8168) was
+    built in 0.12.499 and has run only against a simulated chip
+    (`drivers.md`, *Realtek Ethernet*).
   - No document records a boot on an AMD processor (unverified, and
     likely never tried).
   - The run scripts use KVM, WHPX or an Intel Mac's hypervisor since 28

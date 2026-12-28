@@ -74,4 +74,20 @@ static inline uint8_t mmio_read8(uintptr_t addr)
     return value;
 }
 
+/* The same, sixteen bits at a time: a Realtek card's interrupt registers. */
+
+static inline void mmio_write16(uintptr_t addr, uint16_t value)
+{
+    __asm__ volatile("movw %0, (%1)" :: "r"(value), "r"(addr) : "memory");
+}
+
+static inline uint16_t mmio_read16(uintptr_t addr)
+{
+    uint16_t value;
+
+    __asm__ volatile("movw (%1), %0" : "=r"(value) : "r"(addr) : "memory");
+
+    return value;
+}
+
 #endif /* ARCH_X86_64_MMIO_H */

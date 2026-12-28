@@ -54767,3 +54767,36 @@ window manager now marks the applications that depend on a package coming in
 
 `run_updating.py` offers a new `base` alone and clicks `front`, which needs it:
 25 checks. Without the change it fails that one, with `front` opened first.
+
+#### 18.1403 A Realtek RTL8168 driver, on a simulated chip (28 December 2026, 0.12.499)
+
+`test_r8169` runs the driver's chip code against a simulated RTL8168: 242
+checks over seven generations. Five faults put into the driver were each
+caught: the receive ring's end not marked, the top half of an address dropped,
+the receive path left shut, the configuration written while locked, and a
+frame handed on with its checksum.
+
+Tried once under QEMU with its RTL8139, an older Realtek card laid out the same
+on PCI: the board found the registers past the I/O BAR and the driver read the
+identifier and refused it. That build marked the card as driven, since finding
+one does, and `x86-storage`'s neofetch check failed on it: "not driven" had gone.
+The board now offers the RTL8168's two identifiers only.
+
+The Intel driver moved onto the code both share
+(`ethserve.c`) and passes its own parts as before: `ethernet` 18 checks,
+`ethernet_unsent` 5.
+
+**On the M700**, whose Intel card now goes through `ethserve.c`: up at 1000 Mb/s,
+18,779 frames in the first five seconds and none dropped, and 905,687 taken of
+906,793 counted by the card at 120 s, through a login update of every package;
+33 missed, as before the change (18.1401).
+
+**No real RTL8168 has run this.** The simulated chip and the driver come from the
+same reading of Linux, so a misread register would agree with itself
+(`drivers.md`, *Realtek Ethernet*).
+
+**The whole gate**: 285 of 291 passed. `x86-storage` was the fault above. The gallery
+(`x86-display-1`), Alt+Tab (`x86-display-3`), `x86-usb-3`, `x86-flight` and
+`x86-askmodel` failed among the others and passed two at a time. `x86-askmodel`'s was "the LLM server is busy with another
+answer" for a question asked right after a stop, which a slow machine could
+show a person too (`roadmap.md`).

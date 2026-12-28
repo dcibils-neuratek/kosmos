@@ -98,6 +98,7 @@ void wifid_server(long console, long control, long frames, long radio, long keyr
                   long second);
 bool iwx_server(long console, long door, long station, long frames);
 bool tg3_server(long console, long frames);        /* false: no Broadcom 57765 class */
+bool r8169_server(long console, long frames);      /* false: no Realtek card, or an Intel one too */
 void ahci_server(long console, long disks, long writes);
 /* The POSIX layer's, where an image has it (`runtime/posix/fd.c`). */
 extern void posix_changes_kept(void) __attribute__((weak));
@@ -2012,8 +2013,8 @@ int main(unsigned long arg)
     if (arg == ROLE_E1000) {
         /* The Mac Pro's and the iMac's Broadcom first; it names itself
          * "tg3" when it has one, and returns at once, touching nothing,
-         * when it has not. */
-        if (!tg3_server(0, 1)) {
+         * when it has not. Realtek's the same, then Intel's. */
+        if (!tg3_server(0, 1) && !r8169_server(0, 1)) {
             named("e1000");
             e1000_server(0, 1);
         }
