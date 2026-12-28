@@ -2602,6 +2602,12 @@ void syscall_dispatch(struct syscall_frame *sc)
                           (size_t)sc->arg[2]);
         break;
 
+    /* The disk's own write cache, written out. The disk owner's alone. */
+    case SYS_DISK_FLUSH:
+        result = !p->owns_disk ? SYS_ERR_DENIED
+               : hal_blk_flush() ? 0 : SYS_ERR_FAULT;
+        break;
+
     case SYS_BOOT_OPT: {
         /*
          * What the machine was started with.

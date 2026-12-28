@@ -24,6 +24,7 @@
 bool nvme_init(struct blkdev *out);
 bool nvme_read(uint64_t sector, void *buf, uint32_t bytes);
 bool nvme_write(uint64_t sector, const void *buf, uint32_t bytes);
+bool nvme_flush(void);
 bool nvme_present(void);
 
 /* What this machine turned out to have, for the boot log's storage line.

@@ -724,16 +724,22 @@ static int stick_io(uint32_t op, uint32_t block, uint32_t count)
                sectors, -1, &r, &error) ? 0 : -1;
 }
 
-/* What a stick holds in its cache, written out - asked every time, and why
- * not remembered when it cannot (the Lua server has why). The kernel's
- * disk writes through. */
-static void device_flush(void)
+/*
+ * Has the disk write out its cache. Returns false when the kernel's disk
+ * fails. A stick is asked every time; one that cannot is remembered with the
+ * reason, and is still used.
+ */
+static bool device_flush(void)
 {
     struct block_reply f;
     uint32_t error;
 
-    if (!stick.use || !stick.found) {
-        return;
+    if (!stick.use) {
+        return kernel_disk.sectors == 0 || kosmos_disk_flush() == 0;
+    }
+
+    if (!stick.found) {
+        return true;
     }
 
     if (!ask(servers[stick.server].wr, BLOCK_OP_FLUSH, stick.unit, 0, 0, -1, &f, &error)
@@ -743,6 +749,8 @@ static void device_flush(void)
                  ? "the stick does not do SYNCHRONIZE CACHE"
                  : "the stick failed it, or did not answer");
     }
+
+    return true;
 }
 
 static int device_read(void *ctx, uint32_t block, uint32_t count, void *to)
@@ -776,31 +784,35 @@ static int device_write(void *ctx, uint32_t block, uint32_t count, const void *f
 /* The device as the filesystem's cache sees it. */
 static struct kfs_disk dev = { NULL, device_read, device_write, 1, NULL };
 
+/*
+ * Writes blocks. The journal's header is written in order with the rest: the
+ * drive's cache is flushed after a commit, so the blocks go in place only
+ * once the commit would survive a power cut, and before the commit is marked
+ * done, so the mark never gets ahead of the blocks it covers.
+ */
 static int device_write(void *ctx, uint32_t block, uint32_t count, const void *from)
 {
     uint64_t began = kosmos_ticks();
     size_t bytes = (size_t)count * KFS_BLOCK;
+    bool header = get_le32(from) == KFS_J_MAGIC;
+    bool commit = header && get_le32((const uint8_t *)from + 4) == KFS_J_COMMITTED;
     int r;
 
     (void)ctx;
 
-    if (stick.use) {
+    if (header && !commit && !device_flush()) {
+        r = -1;
+    } else if (stick.use) {
         memcpy(stick.at, from, bytes);
         r = stick_io(BLOCK_OP_WRITE, block, count);
-
-        /*
-         * The journal's header is the commit, and a stick holds writes in a
-         * cache of its own: asked to write it out every time, and the
-         * driver remembers a stick that has said it cannot (the Lua server
-         * has why).
-         */
-        if (r == 0 && get_le32(from) == KFS_J_MAGIC) {
-            device_flush();
-        }
     } else {
         long wrote = kosmos_disk_write((unsigned long)block * KFS_PER_BLOCK, from, bytes);
 
         r = (wrote == (long)bytes) ? 0 : -1;
+    }
+
+    if (r == 0 && commit && !device_flush()) {
+        r = -1;
     }
 
     cost.write_counter_ticks += kosmos_ticks() - began;
@@ -2239,12 +2251,18 @@ static void answer(const struct message *msg, uint64_t sender)
         case DISK_OP_SETATTR: op_setattr(rq, rp); break;
         case DISK_OP_QUERY:   op_query(rq, rp); break;
         case DISK_OP_FLUSH:
-            /* What `fsync` is: the group committed, then the stick's own
+            /* What `fsync` is: the group committed, then the disk's own
              * cache written out. */
-            if ((r_flush = group_commit()) != KFS_OK) {
+            r_flush = group_commit();
+
+            if (!device_flush() && r_flush == KFS_OK) {
+                r_flush = KFS_E_DISK;
+            }
+
+            if (r_flush != KFS_OK) {
                 rp->error = kfs_error(r_flush);
             }
-            device_flush();
+
             break;
         case DISK_OP_WATCH:
             if (cap < 0 || !folderwatch_add(&watches, rq->path, cap, (uint32_t)rq->offset,

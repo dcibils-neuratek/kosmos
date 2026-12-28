@@ -54807,3 +54807,24 @@ desktop opens by itself, came after the suite's click on Flight and took its
 keys, and each press waited out its limit. The suite waits for the desktop's own
 windows first. `arm-sandboxwin` stopped at its limit of 180 s, takes 32 alone, and
 left nothing saying where it was.
+
+#### 18.1404 NVMe's late answers, and the drive's write cache (28 December 2026, 0.12.501)
+
+Found by reading `hal/pc/nvme.c` beside Windows' native NVMe driver, and
+neither seen to happen on a machine:
+
+- a command that timed out left its answer in the queue, and the next command took it for
+  its own. Nothing is sent now until the late answer has come;
+- the driver never asked whether the drive has a write cache, and `diskfs` said the kernel's
+  disk "writes through". It is flushed now, `SYS_DISK_FLUSH`, round each commit;
+- on a stick too, the flush came after the header that marks a commit done, where it has to
+  come before.
+
+`tools/test_nvme.c`, 12 checks on a simulated controller: two hundred transfers round the
+rings, a late answer, a drive that never answers, a cache and none. Three versions made
+wrong on purpose each fail it. `x86-storage` reads QEMU's record of what the drive was sent:
+commit, flush, blocks, flush, done, for every commit. The image before this fails it, with
+ten headers and no flush.
+
+**Not covered**: a real drive; a real power cut; the time a flush takes, waited for with that
+processor's interrupts masked. virtio-blk is not offered the flush feature and writes through.

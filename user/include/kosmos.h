@@ -887,6 +887,12 @@ static inline long kosmos_disk_write(unsigned long sector, const void *buf,
     return sys3(SYS_DISK_WRITE, sector, (unsigned long)(uintptr_t)buf, bytes);
 }
 
+/* Returns 0 once everything written so far would survive a power cut. */
+static inline long kosmos_disk_flush(void)
+{
+    return sys0(SYS_DISK_FLUSH);
+}
+
 /* What the machine was started with, from the firmware. Zero when there is
  * no such option, which is the ordinary case. */
 static inline long kosmos_boot_option(const char *name, char *out,

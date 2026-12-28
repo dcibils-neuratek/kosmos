@@ -764,7 +764,8 @@ bool dev_range_ok(uintptr_t phys, size_t pages);
  * nanoseconds past a second.
  */
 #define SYS_CLOCK_SET   86  /* (seconds, ns)          -> 0 or error         */
-#define SYS_MAX         87
+#define SYS_DISK_FLUSH  87  /* ()                     -> 0 or error         */
+#define SYS_MAX         88
 
 #define RESERVE_NONE    0
 #define RESERVE_READ    1

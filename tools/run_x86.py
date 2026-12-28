@@ -248,6 +248,8 @@ def storage(image, check):
     first = boot(image, None, 90.0,
                  extra=extra + ("-trace", "pci_nvme_mmio_start_success",
                                 "-trace", "pci_nvme_mmio_stopped",
+                                "-trace", "pci_nvme_write",
+                                "-trace", "pci_nvme_flush_ns",
                                 "-D", started),
                  typed=(
                      "diskinfo",
@@ -305,6 +307,28 @@ def storage(image, check):
           % (starts, "" if stopped >= 0 else
              ", and never saw it stopped, so no start of the kernel's could "
              "be told from the firmware's"))
+
+    # The journal's order at the drive. Its header is written twice for each
+    # commit: a flush comes between the commit and the blocks it covers, and
+    # another between those blocks and the header that marks it done.
+    with open(disk, "rb") as handle:
+        journal = struct.unpack("<I", handle.read(36)[32:])[0] * 8
+
+    seen = ""
+
+    for line in traced.splitlines():
+        at = re.search(r"pci_nvme_write .* lba 0x([0-9a-f]+)", line)
+
+        if "pci_nvme_flush_ns" in line:
+            seen += "F"
+        elif at:
+            seen += "H" if int(at.group(1), 16) == journal else "w"
+
+    commits = re.findall(r"HF+w+F+H", seen)
+
+    check(len(commits) >= 2 and seen.count("H") <= 2 * len(commits) + 2,
+          "the drive was not flushed around the journal's commits: %d whole of %d headers, "
+          "in %s" % (len(commits), seen.count("H"), seen[-200:]))
 
     second = boot(image, None, 90.0, extra=extra,
                   typed=("cat /Home/notes.txt",))

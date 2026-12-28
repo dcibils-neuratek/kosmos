@@ -1,3 +1,7 @@
+0.12.501  28 December 2026
+Files: a power cut no longer catches a save half done in the drive's own memory
+    This is for NVMe drives and USB sticks, and for Kosmos in its Launcher.
+
 0.12.500  28 December 2026
 Menus and buttons: the same three dots everywhere
     Cafesa3D, Network, JetSki, Android and Linux had some written apart.

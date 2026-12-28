@@ -1019,6 +1019,14 @@ including the window manager, and the Tracker the window manager starts.
 When there is an NVMe driver, `/Home` becomes persistent and nothing else in
 the system changes.
 
+**The drive's own cache is part of the journal's order**, since 0.12.501. A drive
+may keep writes in memory and put them on the disk in any order. So `diskfs` flushes
+that cache twice for each commit: after the commit's header, before any block goes to
+its place, and after those blocks, before the header that marks the commit done. The
+second used to come after that header, which let it reach the disk first. A file's own
+bytes, written outside the journal, are flushed with the first: a power cut before that
+flush has finished can leave a new file whose bytes never arrived.
+
 ### 8.3b The journal holds the structure, and a file's bytes are written once
 
 Decided on 24 September 2026, for the camera's recordings (`roadmap.md` 6d),

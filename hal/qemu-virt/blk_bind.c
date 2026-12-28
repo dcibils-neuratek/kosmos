@@ -39,6 +39,13 @@ bool hal_blk_write(uint64_t sector, const void *buf, uint32_t bytes)
     return virtio_blk_write(sector, buf, bytes);
 }
 
+/* virtio-blk is not offered the flush feature (`virtio/blk.c`), and a device
+ * without it writes through. */
+bool hal_blk_flush(void)
+{
+    return virtio_blk_present();
+}
+
 bool hal_blk_present(void)
 {
     return virtio_blk_present();

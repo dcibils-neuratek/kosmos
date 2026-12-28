@@ -77,6 +77,13 @@ bool hal_blk_write(uint64_t sector, const void *buf, uint32_t bytes)
                          : virtio_blk_write(sector, buf, bytes);
 }
 
+/* virtio-blk is not offered the flush feature (`virtio/blk.c`), and a device
+ * without it writes through. A disk in memory has nothing to flush. */
+bool hal_blk_flush(void)
+{
+    return on == ON_NVME ? nvme_flush() : hal_blk_present();
+}
+
 bool hal_blk_present(void)
 {
     if (on == ON_MEMORY) {

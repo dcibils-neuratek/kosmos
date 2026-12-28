@@ -819,6 +819,9 @@ bool hal_blk_init(struct blkdev *out);      /* M8; false when there is none */
 bool hal_blk_read(uint64_t sector, void *buf, uint32_t bytes);
 bool hal_blk_write(uint64_t sector, const void *buf, uint32_t bytes);
 
+/* Returns true once everything written so far would survive a power cut. */
+bool hal_blk_flush(void);
+
 /*
  * The network, at the only level this layer has any business at: frames in
  * and frames out.

@@ -257,16 +257,24 @@ true of some of it and not the rest.
 
 | | where the code comes from | why |
 |---|---|---|
-| **NVMe** | **ours, already written** | `hal/pc/nvme.c`, 644 lines |
+| **NVMe** | **ours, already written** | `hal/pc/nvme.c` |
 | **Audio** | **read Haiku's own HDA driver** | native Haiku code, not FreeBSD's |
 | **USB** | **write it** | public Intel xHCI spec |
 | **WiFi** | **OpenBSD's `iwx`** | names this exact card |
 
-### NVMe - written, never tried on the machine
+### NVMe - written, never tried on the T14
 
 `blk_bind.c` tries the loader's memdisk, then NVMe, then virtio-blk. On the
 ThinkPad the memdisk always wins, so **the NVMe path has never run on that
-laptop**. It may simply work. A no-disk image answers it in one boot.
+laptop**. It may simply work. A no-disk image answers it in one boot. A log
+of 16 December, by its specifications the Surface Go's, shows a drive found and
+started; nothing has been read from or written to a real one.
+
+**Two rules since 0.12.501.** A command that times out may still write to the
+bounce buffer, so nothing more is sent until its answer has come. And a drive
+that says it has a write cache is told to flush it: `SYS_DISK_FLUSH`, which
+`diskfs` calls after each journal commit and before the commit is marked done.
+`tools/test_nvme.c` holds both to a simulated controller.
 
 *Safe to try*: a disk that will not mount is only formatted when its first
 block is **all zeros**. A Windows drive has a GPT protective MBR at LBA 0,

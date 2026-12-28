@@ -114,6 +114,7 @@ void pc_timer_wait_ms(unsigned ms);
 #define ADMIN_IDENTIFY  0x06u
 
 /* NVM command set opcodes. NVMe 1.4 figure 346. */
+#define NVM_FLUSH       0x00u
 #define NVM_WRITE       0x01u
 #define NVM_READ        0x02u
 
@@ -182,6 +183,9 @@ static struct {
     unsigned  io_tail, io_head;
     bool      admin_phase, io_phase;
     uint16_t  next_id;
+    bool      owed;                 /* a command timed out and may still answer */
+    uint16_t  owed_id;
+    bool      write_cache;          /* the drive holds writes until a flush */
     uint64_t  sectors;              /* in HAL_BLK_SECTOR units */
     uint32_t  lba_bytes;
     bool      present;
@@ -281,15 +285,61 @@ static bool wait_ready(bool want, unsigned timeout_ms)
  * from the other direction.
  *------------------------------------------------------------------------*/
 
+/*
+ * Takes the next completion off a queue into `out` and tells the controller.
+ * Returns false when there is none.
+ */
+static bool take_completion(unsigned queue, struct cqe *completions,
+                            unsigned *head, bool *phase, struct cqe *out)
+{
+    volatile struct cqe *entry = (volatile struct cqe *)&completions[*head];
+    uint32_t status = entry->dw[3];
+
+    if (((status >> 16) & 1u) != (*phase ? 1u : 0u)) {
+        return false;
+    }
+
+    out->dw[0] = entry->dw[0];
+    out->dw[3] = status;
+
+    *head = (*head + 1) % QUEUE_SLOTS;
+
+    if (*head == 0) {
+        *phase = !*phase;           /* wrapped: "new" is the other bit */
+    }
+
+    mmio_write32(doorbell(queue, true), *head);
+
+    if (nvme.owed && (uint16_t)status == nvme.owed_id) {
+        nvme.owed = false;
+    }
+
+    return true;
+}
+
+/*
+ * Sends one command and waits for its own completion, by its number. Returns
+ * false when the command fails or does not answer.
+ *
+ * A command that timed out can still write to the bounce buffer, so nothing
+ * more is sent until its answer has come.
+ */
 static bool submit(unsigned queue, struct sqe *ring, struct cqe *completions,
                    unsigned *tail, unsigned *head, bool *phase,
                    const struct sqe *command, uint32_t *result)
 {
-    volatile struct cqe *entry;
-    unsigned waited;
-    uint16_t id = nvme.next_id++;
     struct sqe out = *command;
+    struct cqe got;
+    unsigned waited;
+    uint16_t id;
 
+    while (nvme.owed) {
+        if (!take_completion(queue, completions, head, phase, &got)) {
+            return false;
+        }
+    }
+
+    id = nvme.next_id++;
     out.dw[0] = (out.dw[0] & 0x0000ffffu) | ((uint32_t)id << 16);
 
     ring[*tail] = out;
@@ -297,51 +347,32 @@ static bool submit(unsigned queue, struct sqe *ring, struct cqe *completions,
 
     mmio_write32(doorbell(queue, false), *tail);
 
-    entry = (volatile struct cqe *)&completions[*head];
-
     /*
-     * **Spun on tightly, and only then slept on.**
-     *
-     * A millisecond between looks would put a floor of a millisecond under
-     * every single disk read, which for a filesystem doing a few hundred of
-     * them is most of a second of pure waiting. A finished command is
-     * usually there within microseconds, so the inner loop simply looks -
-     * `entry` is volatile, so the read is real every time - and the
-     * millisecond only happens when it was not.
-     *
-     * Five seconds in total, which is far longer than any command here
-     * should need and far shorter than for ever. A command that never
-     * answers is a controller this driver has misconfigured, and the useful
-     * outcome is "no disk" rather than a boot that stops with nothing on
-     * the screen.
+     * An answer usually comes within microseconds, so this looks without
+     * pause first and sleeps a millisecond only between long looks. It gives
+     * up after five seconds.
      */
-    for (waited = 0; waited < 5000u; waited += 1) {
+    for (waited = 0; waited < 5000u; waited++) {
         unsigned spin;
 
         for (spin = 0; spin < 20000u; spin++) {
-            uint32_t status = entry->dw[3];
-
-            if (((status >> 16) & 1u) == (*phase ? 1u : 0u)) {
-                unsigned code = (status >> 17) & 0x7ffu;
-
-                if (result != NULL) {
-                    *result = entry->dw[0];
-                }
-
-                *head = (*head + 1) % QUEUE_SLOTS;
-
-                if (*head == 0) {
-                    *phase = !*phase;   /* wrapped: "new" is the other bit */
-                }
-
-                mmio_write32(doorbell(queue, true), *head);
-
-                return code == 0;
+            if (!take_completion(queue, completions, head, phase, &got)
+                || (uint16_t)got.dw[3] != id) {
+                continue;
             }
+
+            if (result != NULL) {
+                *result = got.dw[0];
+            }
+
+            return ((got.dw[3] >> 17) & 0x7ffu) == 0;
         }
 
         pc_timer_wait_ms(1);
     }
+
+    nvme.owed = true;
+    nvme.owed_id = id;
 
     return false;
 }
@@ -460,6 +491,7 @@ bool nvme_init(struct blkdev *out)
     nvme.io_tail = nvme.io_head = 0;
     nvme.admin_phase = nvme.io_phase = true;
     nvme.next_id = 1;
+    nvme.owed = false;
 
     mmio_write32(nvme.base + REG_AQA,
                  (QUEUE_SLOTS - 1u) | ((QUEUE_SLOTS - 1u) << 16));
@@ -486,6 +518,10 @@ bool nvme_init(struct blkdev *out)
      * such field and is masked through the register instead.
      */
     mmio_write32(nvme.base + REG_INTMS, 0xffffffffu);
+
+    /* The controller's own description. Bit 0 of byte 525 says the drive has
+     * a write cache; one that will not say is taken to have it. */
+    nvme.write_cache = !identify(0, 1) || (identity[525] & 1u) != 0;
 
     /*
      * Namespace 1, which is the one every consumer drive has and the only
@@ -631,6 +667,30 @@ bool nvme_write(uint64_t sector, const void *buf, uint32_t bytes)
 {
     /* The cast is safe: `transfer` only reads through it when writing. */
     return transfer(sector, (void *)(uintptr_t)buf, bytes, true);
+}
+
+/* Has the drive write out what its cache holds. A drive without a cache has
+ * nothing to write out, and is not asked. */
+bool nvme_flush(void)
+{
+    struct sqe command;
+    unsigned long flags;
+    bool done;
+
+    if (!nvme.present || !nvme.write_cache) {
+        return nvme.present;
+    }
+
+    memset(&command, 0, sizeof(command));
+    command.dw[0] = NVM_FLUSH;
+    command.dw[1] = 1;                              /* namespace 1 */
+
+    flags = spin_lock(&nvme_lock);
+    done = submit(IO_QID, io_sq, io_cq, &nvme.io_tail, &nvme.io_head,
+                  &nvme.io_phase, &command, NULL);
+    spin_unlock(&nvme_lock, flags);
+
+    return done;
 }
 
 bool nvme_present(void)
