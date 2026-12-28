@@ -310,6 +310,20 @@ def main():
         left = sorted(set(re.findall(r"p\d\.png", listing)))
         said["left"] = left
         check(len(left) == 4, "the folder holds %r after Delete, not four pictures" % left)
+
+        # ---- A picture still being written has its thumbnail once it is whole --
+        late, whole = DIR + "/p9.png", gradient_png(90)
+        mark = len(guest.seen)
+        session.put(whole[:len(whole) // 2], late)
+        wait(r"photo: folder changed, 5 pictures", mark, "half a picture noticed")
+        time.sleep(1)
+        check("thumbnail 88x60 of " + late not in guest.seen[mark:], "half a picture had a thumbnail")
+        mark = len(guest.seen)
+        session.put(whole, late)
+        wait(r"ui: thumbnail 88x60 of %s, " % re.escape(late), mark, "the whole picture's thumbnail")
+        mark = len(guest.seen)
+        session.run("rm " + late)
+        wait(r"photo: folder changed, 4 pictures", mark, "the late picture gone")
         trash = session.run("ls /Home/Desktop/Trash").decode(errors="replace")
         check(os.path.basename(trashed_as) in trash,
               "%s is not in the Trash: %r" % (trashed_as, trash[-300:]))

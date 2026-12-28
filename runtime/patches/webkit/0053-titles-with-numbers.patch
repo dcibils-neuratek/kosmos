@@ -1,0 +1,29 @@
+Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+
+WebKit's own sentences that hold a number have it: a picture opened by
+itself is titled with its size. Without GLib the release returned the
+format as it was, "%d" and all.
+
+--- a/Source/WebCore/platform/LocalizedStrings.cpp	2026-12-28 13:00:28.629353589 -0300
++++ b/Source/WebCore/platform/LocalizedStrings.cpp	2026-12-28 13:00:28.644250581 -0300
+@@ -83,8 +83,18 @@
+     va_end(arguments);
+     return String::fromUTF8(result.get());
+ #else
+-    notImplemented();
+-    return String::fromUTF8(format);
++    va_list arguments;
++    va_start(arguments, format);
++    va_list measured;
++    va_copy(measured, arguments);
++ALLOW_NONLITERAL_FORMAT_BEGIN
++    int length = vsnprintf(nullptr, 0, format, measured);
++    va_end(measured);
++    Vector<char> buffer(std::max(length, 0) + 1);
++    vsnprintf(buffer.mutableSpan().data(), buffer.size(), format, arguments);
++ALLOW_NONLITERAL_FORMAT_END
++    va_end(arguments);
++    return String::fromUTF8(buffer.span().data());
+ #endif
+ }
+ #endif

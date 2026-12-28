@@ -248,6 +248,8 @@ local function mods_of(held)
          | (held.super and 8 or 0) | (held.altgr and 16 or 0) | (held.caps and 32 or 0)
 end
 
+rfb.mods_of = mods_of
+
 -- The other way: a code to the keysym a viewer sends for it. A special
 -- key's first keysym wins (Return over the keypad's Enter), and Super is
 -- sent as Super, which a Mac's server takes as Command.
@@ -372,6 +374,29 @@ function rfb.key_of_keysym(held, keysym, down, layout)
   ev.text = utf8.char(c)
 
   return code, ev.text, ev
+end
+
+--
+-- **The modifiers a character's key needs** on this machine's `layout` and
+-- the viewer does not hold, or holds and must not: a list of { code, down }
+-- to send before the key and undo after it. Empty for a key held with
+-- Control, Alt or Super, and for a letter under Caps Lock. What reads keys
+-- rather than characters, Linux in its window, needs them.
+--
+function rfb.modifiers_for(held, keysym, layout)
+  local c = codepoint_of(keysym)
+  local key = layout and c and layout.code[c]
+
+  if not key or held.ctrl or held.alt or held.super then return {} end
+  if held.caps and utf8.char(c):match("%a") then return {} end
+
+  local out = {}
+  local shift, altgr = key.level % 2 == 0, key.level > 2
+
+  if shift ~= (held.shift or false) then out[#out + 1] = { 42, shift } end
+  if altgr ~= (held.altgr or false) then out[#out + 1] = { 100, altgr } end
+
+  return out
 end
 
 --

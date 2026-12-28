@@ -113,7 +113,7 @@ theme.palettes.dark = {
   bad       = 0xffda3633,
   ring      = 0xff58a6ff,
 
-  stamp     = 0xff3d4a58,
+  stamp     = 0xffa9b6c4,
 
   -- **A rate's two ways** (`docs/netmonitor.md` N2): blue for what comes
   -- in or is read, orange for what goes out or is written - every monitor

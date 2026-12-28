@@ -118,7 +118,7 @@ local function short(name)
   if id ~= "here" then return named[name] or there end
 
   local n = (name or ""):gsub("%.gguf$", "")
-  n = n:gsub("%.([^.]*)$", " %1")
+  n = n:gsub("%.([%a][^.]*)$", " %1")
   return n
 end
 local live = nil                        -- { turn, answer, began } while one is written

@@ -29,19 +29,14 @@ end
 
 if not fs.getattr("/Running/wm") then
   print("open: the desktop is not running, so there is nowhere to open " .. program)
-  error("no desktop", 0)
+  sys.exit(1)
 end
 
 local reply, why = fs.send("/Running/wm", { type = "launch", program = program, args = rest })
 
-if not reply then
-  print("open: the desktop did not answer: " .. tostring(why))
-  error("no answer", 0)
-end
-
-if reply.ok == false then
-  print("open: " .. tostring(reply.error))
-  error("refused", 0)
+if not reply or reply.ok == false then
+  print(("open: %s: %s"):format(program, tostring(reply and reply.error or why)))
+  sys.exit(1)
 end
 
 print("open: started " .. program)

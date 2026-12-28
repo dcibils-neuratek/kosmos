@@ -852,6 +852,13 @@ def main():
 
         guest.wait_for("typed: holds [\u00f1and\u00fa \u20ac]", "the viewer's letters in the field")
         guest.wait_for("typed: key 39 [\u00f1] base 241", "the key ñ is on")
+
+        # The euro is AltGr and E here, which the viewer did not hold: a
+        # window that reads keys has AltGr around it. An arrow types nothing.
+        guest.wait_for("typed: key 100 [] base 0", "AltGr sent for the euro")
+        viewer.key(0xff51, True)
+        viewer.key(0xff51, False)
+        guest.wait_for("typed: key 105 [] base 0", "an arrow's event whole")
         viewer.close()
         session.run("keyboard us")
 

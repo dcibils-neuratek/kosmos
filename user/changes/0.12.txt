@@ -1,3 +1,23 @@
+0.12.497  28 December 2026
+Dark looks: the version on the desktop and Chat's names easier to read
+    Aurora, Starlight and Studio drew both nearly as dark as what is behind.
+
+JetSki: a picture's title says its size
+    A picture opened by itself was titled "%d×%d pixels".
+
+Xavier: a model's name written as it is
+    "qwen2.5-1.5b" was shown as "qwen2.5-1 5b".
+
+Photo Viewer: the picture just saved is in the strip
+    It asked for the picture while it was being written, and never again.
+
+Screen sharing: "/" and the like reach Linux
+    A key that needs Shift or AltGr here and not on the viewer's keyboard
+    arrived in Linux without it, so "/" was 7 on a Latin American layout.
+
+open: a name that is not a program leaves no crash report
+    It says what is wrong and nothing else.
+
 0.12.496  28 December 2026
 Intel Ethernet: fewer frames lost in a big download
     The driver could hold 32 frames while it was busy, and holds 256.

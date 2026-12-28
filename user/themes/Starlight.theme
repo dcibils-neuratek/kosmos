@@ -57,7 +57,7 @@ accent     = #8a93ff
 good       = #6dd58c
 bad        = #ff9f97
 ring       = #8a93ff
-stamp      = #34386a
+stamp      = #b3b8ea
 
 # Plex's faces at the sizes the fixed layout holds (`theme.lua`), as every
 # look has them.

@@ -481,7 +481,7 @@ local function open_folder(p)
 
         -- An edit stays on its picture whatever happens in the folder.
         if e and e.path ~= current and not edit then show(e.path) else say_sub() end
-        if want_thumbs then want_thumbs() end
+        if want_thumbs then want_thumbs(true) end
         win.dirty = true
       end)
     end
@@ -619,7 +619,18 @@ local function strip_range()
   return first, last
 end
 
-function want_thumbs()
+-- With `again`, a picture that could not be read is tried once more: it may
+-- have been read while it was being written.
+function want_thumbs(again)
+  if again then
+    for key, ok in pairs(made) do
+      if not ok then
+        ui.forget_picture(key:match("^thumb:%d+x%d+:(.+)$"))
+        made[key] = nil
+      end
+    end
+  end
+
   if making or not strip_on or not folder then return end
 
   local first, last = strip_range()

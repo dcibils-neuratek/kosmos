@@ -477,16 +477,19 @@ local ITALIC = ui.type("body", "italic")
 -- The conversation's ground, its topic's and the input line's: the cards'.
 local function page() return theme.raised end
 
-local function faint() return theme.mix(theme.text_dim, page(), 340) end
+local function on_light()
+  local w = page()
+
+  return ((w >> 16) & 0xff) + ((w >> 8) & 0xff) + (w & 0xff) > 600
+end
+
+local function faint() return theme.mix(theme.text_dim, page(), on_light() and 340 or 120) end
 
 -- A mention's ground and bar: the drawing's yellow (`#fff6d6`, `#e8c552`)
 -- on a light look, and the looks' own warning amber on a dark one, where
 -- that yellow would glare.
 local function mention_colours()
-  local w = page()
-  local light = ((w >> 16) & 0xff) + ((w >> 8) & 0xff) + (w & 0xff) > 600
-
-  if light then return 0xffe8c552, 0xfffff6d6 end
+  if on_light() then return 0xffe8c552, 0xfffff6d6 end
 
   return ui.warning_colours()
 end
@@ -496,7 +499,10 @@ local function ink_of(name)
 
   for i = 1, #(name or "") do h = (h * 31 + name:byte(i)) % 65536 end
 
-  return NAME_INKS[h % #NAME_INKS + 1]
+  local ink = NAME_INKS[h % #NAME_INKS + 1]
+
+  -- The inks are drawn for a light page; a dark one gets them lighter.
+  return on_light() and ink or theme.mix(ink, 0xffffffff, 420)
 end
 
 -- `offset` read once a paint: `clock.offset` reads Preferences' file.

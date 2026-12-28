@@ -150,6 +150,7 @@ def talk(port):
 
     # And `open` with no desktop says so, and fails.
     results["open"] = session.run("open tracker").decode(errors="replace")
+    results["reports"] = session.run('ls "/Home/Crash Reports"').decode(errors="replace")
 
     # **The network stack killed from here, and here again after**
     # (`docs/restart.md`, step 4): init starts the stack again, which knows
@@ -393,6 +394,9 @@ def main():
             or "(exit code" not in results.get("open", "")):
         fails.append("open with no desktop did not say so and fail: %r"
                      % results.get("open"))
+
+    if "Open" in results.get("reports", ""):
+        fails.append("open's refusal left a crash report: %r" % results.get("reports"))
 
     service = results.get("service", "")
 

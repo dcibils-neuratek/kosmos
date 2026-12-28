@@ -159,6 +159,24 @@ do
   types(0x010020ac, 18, "€")
   types(0xe9, 0, "é")
   check(select(2, rfb.key_of_keysym({ ctrl = true }, 0x71, true, latam)) == "\17", "Control Q")
+
+  -- What a key needs held around it, for what reads keys (Linux's window).
+  local function needs(keysym, held)
+    local out = {}
+
+    for i, m in ipairs(rfb.modifiers_for(held or {}, keysym, latam)) do
+      out[i] = m[1] .. (m[2] and "+" or "-")
+    end
+
+    return table.concat(out, " ")
+  end
+
+  check(needs(0x3b) == "42+", "a ; without Shift needs it on this layout")
+  check(needs(0x3b, { shift = true }) == "" and needs(0x2c) == "", "nothing needed when it is right")
+  check(needs(0x2c, { shift = true }) == "42-", "a comma sent with Shift lets it go")
+  check(needs(0x40, { shift = true }) == "42- 100+", "US Shift 2 is AltGr Q here")
+  check(needs(0x3b, { ctrl = true }) == "" and needs(0x51, { caps = true }) == "" and needs(0xe9) == "",
+        "Control, Caps Lock and a character on no key left alone")
   check(rfb.key_of_keysym({}, 0x0100d800, true, latam) == nil
         and rfb.key_of_keysym({}, 0xfe51, true, latam) == nil, "what is no character types nothing")
 

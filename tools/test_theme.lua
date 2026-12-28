@@ -168,6 +168,8 @@ for _, name in ipairs(themes.order) do
 
   check(math.abs(luminance(p.window) - luminance(p.text)) >= 100,
         name .. "'s words are too close to its windows to read")
+  check(luminance(p.stamp) >= 160,
+        name .. "'s version text is too dark to read over the wallpaper and its black shadow")
   -- A title's words are drawn in one colour on a focused tab and an idle
   -- one, so both have to hold them: the dark looks' first idle tabs were
   -- the slate of their windows, and every unfocused title vanished. The

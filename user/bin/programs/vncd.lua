@@ -580,10 +580,19 @@ local function take(v)
           local code, chars, ev = translate(v.held, keysym, down ~= 0, v.layout)
 
           if code or (chars and chars ~= "") then
-            v.input[#v.input + 1] = { type = "key", code = code or 0,
-                                      down = down ~= 0, chars = chars or "",
-                                      text = ev and ev.text, base = ev and ev.base,
-                                      mods = ev and ev.mods }
+            local around = ev and down ~= 0 and rfb.modifiers_for(v.held, keysym, v.layout) or {}
+
+            -- Every key says what a keyboard's does: its text, what it types
+            -- alone and the modifiers, empty for a key that types nothing.
+            local function press(at, is_down, typed, of)
+              v.input[#v.input + 1] = { type = "key", code = at, down = is_down, chars = typed,
+                                        text = of and of.text or "", base = of and of.base or 0,
+                                        mods = of and of.mods or rfb.mods_of(v.held) }
+            end
+
+            for _, m in ipairs(around) do press(m[1], m[2], "") end
+            press(code or 0, down ~= 0, chars or "", ev)
+            for _, m in ipairs(around) do press(m[1], not m[2], "") end
           end
         end
       elseif kind == 5 then

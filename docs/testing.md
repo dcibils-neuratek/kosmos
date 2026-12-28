@@ -54700,3 +54700,52 @@ The suite passed 166 of 168 on 0.12.496, those two lines being the ones that
 failed. The round trip that read 133 us on 0.12.495 reads 27, and 21 to 22 on
 an idle machine: that run had a second desktop open, or something else that
 was not found.
+
+## 18.1401 Five checks on the M700, and the seven faults they found
+
+28 December 2026, on 0.12.496, from the Mac by Telnet and screen sharing.
+
+**What works there.** An application stopped by a real page fault leaves its
+report and an alert (`/Home/Crash Reports`). `checkhome` found nothing damaged
+in 31,898 files. The Firewall window counts and names what it refused: 16
+connections from the Mac, which were the tools knocking while the machine
+started. Sandboxes' card shows Linux running, and its Open brings Linux
+forward. 2,000 numbered lines, 109,999 characters, copied in Text Editor and
+pasted into a page in Linux arrived whole and in order.
+
+| Big files | time |
+|---|---|
+| Preview, a 6000 x 4000 PNG of 6.4 MB, from launch to shown | 1.2 s |
+| Preview, a Word document of 195 pages | 0.8 s |
+| Tracker's panel, the same photo, from the click | 0.67 s |
+| Photo Viewer, the photo from launch | 1.5 s the first time, 0.5 s after |
+| Adjust, each change while a slider moves | 104 ms |
+| Save Copy, all 24 million pixels | about 3 s |
+
+**What was wrong**, corrected in 0.12.497:
+
+- `open` with a name that is not a program ended with an error, so a typing
+  mistake left a crash report and an alert. It says what is wrong and ends
+  with code 1. `run_telnetd.py` looks for the report.
+- The version on the desktop was drawn nearly black in Aurora, Starlight and
+  Studio, colours chosen when the desktop was one flat colour. `test_theme.lua`
+  holds every look's to a brightness of 160.
+- Chat's names were the light page's inks on a dark one, and its quiet lines
+  a third of the way to the ground. Both are lighter on a dark look.
+- Xavier wrote "qwen2.5-1.5b" as "qwen2.5-1 5b".
+- JetSki titled a picture opened by itself "name.png %d×%d pixels": without
+  GLib, WebKit returned the sentence with its places unfilled (patch 0053).
+- Photo Viewer's strip never drew the picture just saved: it asked while the
+  file was being written, and kept the failure. It asks again when the folder
+  changes.
+- A viewer's "/" reached Linux as "7". On a Latin American layout "/" is Shift
+  and 7, and a viewer with a US keyboard sends "/" with no Shift; Kosmos's own
+  windows take the character, and Linux takes the key. `vncd` now sends the
+  Shift or AltGr the layout needs around the key. The first build of that
+  stopped `run_servers.py`'s window: a viewer's Shift, arrow and Enter came with
+  no text, base or modifiers, which a keyboard's always have. They have them now.
+
+**Known and left**: an accented letter that no key of the layout types alone
+still does not reach Linux from a viewer. A tool that types a hundred
+characters at once into Linux loses most of them, in Linux's own queue of 64
+events; at 12 keys a second none is lost.
