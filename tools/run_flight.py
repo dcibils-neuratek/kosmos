@@ -840,8 +840,16 @@ def main():
             seen = guest.seen[mark:]
             return island_checks(seen, island, asked, guest)
 
-        # Flying straight while the tiles come.
+        # Flying straight while the tiles come. The desktop opens Tracker, the
+        # Log and System Monitor by itself, late on a busy Mac: one that comes
+        # after the click below is in front of Flight and takes its keys.
         before = wait_frames(6, "flying straight")
+        until = time.monotonic() + 120
+        while time.monotonic() < until and not all(
+                "wm: window %s at " % name in guest.seen
+                for name in ("Tracker", "Log", "System Monitor")):
+            guest._read_available()
+            time.sleep(0.2)
         # Flight in front and with the keys: the session's own windows open
         # beside it and, on a slow machine, one can open after it and over
         # it - which took the panels' pictures and the keys both. A click

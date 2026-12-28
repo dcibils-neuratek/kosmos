@@ -1544,6 +1544,27 @@ keep their Astra halves, and `x86-deskdrive` holds Astra's desktop folder.
 Left over: the look token `tab_idle` has no reader now that Starlight's
 plate is gone.
 
+**The Cafesa3D tutorial's car pictures - NOTED 28 December 2026.** `make tutorial-shots`
+follows chapters 1 to 5 and loses its way at chapter 6: the cube it adds from the menu is not
+added, so it copies the camera, and it ends with an error. The four car pictures are still
+those of 0.12.187, with the window as it looked then. The tool's steps need bringing up to
+date, then the pictures taken again.
+
+**NVMe, two faults and what follows - NOTED 28 December 2026**, from comparing
+`hal/pc/nvme.c` with Windows' native NVMe driver. The driver speaks NVMe itself, one
+queue of 32 slots and one command of 4 KB at a time. Read in the code, not reproduced:
+
+- `submit` takes the next completion for its own without looking at the command's number, so
+  after a command times out its late answer passes for the next command's.
+- `device_flush` (`user/servers/diskfs.c`) does nothing for the kernel's disk, on the word
+  that it writes through. The driver never asks the drive whether it has a write cache, and
+  never sends a flush, so a journal's commit can be lost when the power goes.
+
+Both are for Release 1, since the Kosmos Launcher's disk is NVMe. After it, in order:
+measure a real drive, read only (the Surface Go or the T14; the M700 has none); the driver
+as a process, with interrupts and partitions (the installer's I12); then transfers over
+4 KB and several commands at once, each only if the measurement asks for it.
+
 **A question asked right after a stop - NOTED 28 December 2026.** The LLM server answers
 "busy with another answer" until the stopped one has reached its next word, which on a slow
 machine can be long enough for a person to see. The next question should wait for it

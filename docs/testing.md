@@ -54800,3 +54800,10 @@ same reading of Linux, so a misread register would agree with itself
 `x86-askmodel` failed among the others and passed two at a time. `x86-askmodel`'s was "the LLM server is busy with another
 answer" for a question asked right after a stop, which a slow machine could
 show a person too (`roadmap.md`).
+
+**0.12.500's whole gate**: 288 of 291. `host` found the Cafesa3D tutorial naming the
+labels as they were. `x86-flight` hung as it had at 0.12.499: Tracker, which the
+desktop opens by itself, came after the suite's click on Flight and took its
+keys, and each press waited out its limit. The suite waits for the desktop's own
+windows first. `arm-sandboxwin` stopped at its limit of 180 s, takes 32 alone, and
+left nothing saying where it was.

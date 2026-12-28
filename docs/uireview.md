@@ -311,9 +311,8 @@ Every row's old wording was searched for in the applications, the libraries and
 the installed applications, and each match read. Of 170 rows, 100 had no trace
 of it. In the other 70 it was an ordinary word used elsewhere, a layout row read
 in the code, or a name kept for the log and for scripts, which no window shows.
-Three things were left, done in 0.12.500: Cafesa3D's "Collection" heading, its
-"Monkey" that did nothing, and labels ending in three full stops where the
-others have "…". `tools/test_labels.lua` holds the
+One thing was left, done in 0.12.500:
+labels ending in three full stops where the others have "…". `tools/test_labels.lua` holds the
 last. The windows were not all looked at again.
 
 ## Order

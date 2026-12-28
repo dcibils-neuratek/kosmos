@@ -2,9 +2,6 @@
 Menus and buttons: the same three dots everywhere
     Cafesa3D, Network, JetSki, Android and Linux had some written apart.
 
-Cafesa3D: the list of objects is headed "Scene", and Add has no "Monkey"
-    That item did nothing.
-
 0.12.499  28 December 2026
 Ethernet: a driver for Realtek's RTL8111 and RTL8168
     The cards on most desktop boards. It has run only against a simulated

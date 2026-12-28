@@ -1543,7 +1543,7 @@ local function draw_outliner(s)
   OUTLINER.count, OUTLINER.room, OUTLINER.rows = #list, room, {}
 
   GLYPH.collection(s, SX + 30, y + (ROW - 14) // 2, theme.text_dim)
-  s:text(SX + 52, y + ty, "Scene", theme.text_dim, nil, "ui")
+  s:text(SX + 52, y + ty, "Collection", theme.text_dim, nil, "ui")
   y = first
 
   for i = OUTLINER.top + 1, #list do
@@ -3290,7 +3290,6 @@ end
 local ADDABLE = {
   { kind = "plane", text = "Plane", name = "Plane", fields = { size = 2 } },
   { kind = "box", text = "Cube", name = "Cube", fields = { size = { 2, 2, 2 } } },
-  { text = "Circle" },
   { kind = "sphere", text = "UV Sphere", name = "Sphere",
     fields = { radius = 1, segments = 32, rings = 16 } },
   { kind = "ico", text = "Ico Sphere", name = "Icosphere",

@@ -108,7 +108,10 @@ local TAGS = { html = true, head = true, meta = true, title = true, style = true
 -- the source and Material on the screen.
 local said = {}
 
-for s in app:gmatch('"([^"\n]+)"') do said[s:lower()] = true end
+for s in app:gmatch('"([^"\n]+)"') do
+  s = s:gsub("\\u{(%x+)}", function(code) return utf8.char(tonumber(code, 16)) end)
+  said[s:lower()] = true
+end
 
 -- A PNG's size, and whether `gfx.png` takes it (`user/kits/gfx/png.c`).
 local function png(bytes)
