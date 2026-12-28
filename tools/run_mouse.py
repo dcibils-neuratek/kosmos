@@ -112,7 +112,8 @@ def first(image, fails, said):
 
         while time.time() < deadline:
             guest._read_available()
-            m = re.findall(pattern, guest.seen[since:])
+            # Whole lines only: the last may still be arriving.
+            m = re.findall(pattern, guest.seen[since:guest.seen.rfind("\n") + 1])
 
             if m:
                 return m[-1]

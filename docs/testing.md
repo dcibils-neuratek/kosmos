@@ -54552,3 +54552,18 @@ window opened and closed), `arm-sandbox-linuxwin`, `arm-sandbox-linuxsetup`,
 `host`.
 
 **Not covered**: the card while Linux runs; bringing an open Linux window forward; any of it on x86-64.
+
+## 18.1394 A suite reads whole lines
+
+The gate over 0.12.490 to 0.12.492 passed 277 of 278: `x86-mouse` failed,
+twice. Kosmos had printed `layouts latam at 627,124, es at 719,124, ...` and
+the test had read as far as `latam`, because the line was still arriving.
+131 patterns in 44 suites read to a line's end the same way.
+
+`Guest._read_available`, which they all call before they look, now waits out a
+line that has not ended: until its end, or 50 ms with nothing new, as at a
+prompt. `run_mouse.py` looks at whole lines only. A line sent in two halves
+20 ms apart was read whole 0 times in 50 before, and 50 in 50 after.
+
+**Not covered**: a guest held up for more than 50 ms in the middle of a line,
+in a suite other than `x86-mouse`.

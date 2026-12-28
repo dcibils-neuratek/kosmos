@@ -521,6 +521,7 @@ class Guest:
         self.sockpath = os.path.join(self.dir, "monitor")
         self.qmppath = os.path.join(self.dir, "qmp")
         self.seen = ""
+        self.heard = 0.0                # when the serial line last said something
         self._lock = threading.Lock()
 
         arch = machine(image)
@@ -615,17 +616,27 @@ class Guest:
 
                 with self._lock:
                     self.seen += decoder.decode(chunk)
+                    self.heard = time.monotonic()
             except (BlockingIOError, OSError, ValueError):
                 return
 
     def _read_available(self):
-        """Nothing to do: `_drain` has been reading all along.
+        """Waits out a line that is still arriving.
 
-        Kept so the call sites read the same as they did, and because
-        "drain now" is still the right thing to say at a point where the
-        answer matters.
+        `_drain` reads all along, so `seen` can end halfway through a line,
+        and a check that reads to the line's end would take that half. This
+        returns at a line's end, or once nothing has come for 50 ms, as at a
+        prompt; after half a second it returns whatever there is.
         """
-        return
+        until = time.monotonic() + 0.5
+
+        while not self.seen.endswith("\n"):
+            now = time.monotonic()
+
+            if now - self.heard > 0.05 or now > until:
+                return
+
+            time.sleep(0.005)
 
     def said_on_exit(self):
         """QEMU's last lines on stderr, for a failure that says why it quit."""
