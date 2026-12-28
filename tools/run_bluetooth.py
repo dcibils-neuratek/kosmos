@@ -92,7 +92,14 @@ def boot(with_controller, failed):
             guest.type(line)
             end = time.monotonic() + seconds
 
-            while time.monotonic() < end and until not in guest.seen[at:]:
+            # `until` counts after the line itself is on the screen: the prompt
+            # the command before ended with may come after `at`.
+            def answered():
+                typed = guest.seen.find(line, at)
+
+                return typed >= 0 and until in guest.seen[typed + len(line):]
+
+            while time.monotonic() < end and not answered():
                 time.sleep(0.2)
                 guest._read_available()
 

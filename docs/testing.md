@@ -54481,3 +54481,40 @@ of `gfx.jpeg` upright, `docs/photos.md` V2.)
 plugged in, 120.5 ms against 50. `usb_mouse` alone then passed eight times of
 eight on the same image. The check measures QEMU's own pace, and it has only
 been over its limit in a full gate.
+
+## 18.1391 A report of an application that stopped
+
+An application that stopped left its error in the system's log and a
+notification with the first line. Now it leaves a file in `/Home/Crash Reports`
+too, the newest twenty kept, and the notification opens it
+(`user/lib/crashreport.lua`).
+
+- **A Lua error**: the application writes its own report before it ends, with
+  the functions it was in (`sys.traceback`, which every program now has).
+- **A fault**: the process is gone, so the window manager, which collects it
+  and is told how it died, starts the program `crashreport`. The report has the
+  fault, the address it was at and the one it reached for. For an application
+  with an image of its own on the disk, the Debug Kit names the function.
+
+The report is made to be posted in public. It holds nothing of the log, where a
+message's subject or a file's name may be, hides mail addresses, and tells the
+person to read it first.
+
+**Found on the way**: the window that says why an application did not start
+quotes the last line of the log naming its file, which had become the last line
+of the functions. It passes those over.
+
+**Held by**: `test_crashreport` (10 checks) and `x86-notify`, where one
+application stops on an error and another reads address 16 after its window
+opened: two reports, each read back whole.
+
+**Not covered**: the function's name for a fault in an installed application;
+servers, which init starts again and says in the log; a window ended for not
+responding; an application started by another program or at the prompt, when a
+fault ends it; a real PC.
+
+**The gate**: 284 of 285 suites. `x86-bluetooth` failed two checks of 65, and
+passed six times of six by itself. The serial log had the mouse paired and
+pointing: the test asks for the log and waits for a prompt, and took the one
+the command before had ended with. It counts from its own line now. 0.12.479's
+failure of the same suite was this too, and had been put down to load.

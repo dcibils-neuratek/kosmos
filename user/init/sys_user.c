@@ -731,6 +731,14 @@ static int l_wait(lua_State *L)
     return 3;
 }
 
+/* `sys.traceback()` - the functions this program is in, innermost first, as
+ * text. Asked by an error's handler, it says where the error was. */
+static int l_traceback(lua_State *L)
+{
+    luaL_traceback(L, L, NULL, 2);
+    return 1;
+}
+
 static int l_exit(lua_State *L)
 {
     kosmos_exit((int)luaL_optinteger(L, 1, 0));
@@ -3636,6 +3644,7 @@ static const luaL_Reg sys_functions[] = {
     { "build",    l_build },
     { "wait_input", l_wait_input },
     { "kill",     l_kill },
+    { "traceback", l_traceback },
     { "screen",      l_screen_info },
     { "screen_take", l_screen_take },
     { "programs", l_programs },

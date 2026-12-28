@@ -7549,6 +7549,7 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	@# Why an application did not start, in a person's words, for the
 	@# window that says it (docs/launchfail.html).
 	$(HOSTDIR)/lua tools/test_launchwhy.lua
+	$(HOSTDIR)/lua tools/test_crashreport.lua
 	@# Kosmos Backlog's items (docs/backlog.md B1), and its control, which
 	@# takes any state in an answer and must fail.
 	$(HOSTDIR)/lua tools/test_backlog.lua

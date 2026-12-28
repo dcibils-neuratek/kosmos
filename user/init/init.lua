@@ -9682,7 +9682,11 @@ if role == ROLE_RUNNER then
   if req.detach then
     sys.reply(who, { ok = true })
 
-    local ok, e = pcall(chunk)
+    local trace
+    local ok, e = xpcall(chunk, function(why)
+      trace = sys.traceback()
+      return why
+    end)
 
     if not ok then
       --
@@ -9695,7 +9699,7 @@ if role == ROLE_RUNNER then
       -- it was fixing - and it took a probe that printed successfully from
       -- inside the program, three lines away, to see the difference.
       --
-      out(path .. ": " .. tostring(e) .. "\n")
+      out(path .. ": " .. tostring(e) .. "\n" .. (trace and trace .. "\n" or ""))
 
       --
       -- **And said where it is seen** (`roadmap.md`, *Notifications*): an
@@ -9704,15 +9708,15 @@ if role == ROLE_RUNNER then
       -- error's first line. The log has the whole of it.
       --
       pcall(function()
-        local attrs = ns.getattr(path)
-        local stem = path:match("([^/]+)%.lua$") or path
-        local name = (attrs and attrs.title and attrs.title ~= "") and attrs.title
-                     or (stem:sub(1, 1):upper() .. stem:sub(2))
+        local crashreport = env.use("/Kosmos/Libraries/crashreport.lua")
+        local name = crashreport.name_of(path)
+        local wrote, report = pcall(crashreport.write, { program = path, name = name,
+                                                         error = tostring(e), trace = trace })
 
         env.use("/Kosmos/Libraries/notify.lua").post{
           title = name .. " stopped",
           body = (tostring(e):match("^[^\n]*") or ""):sub(1, 200),
-          alert = true }
+          alert = true, open = wrote and report or nil }
       end)
 
       -- **And ended as a failure.** It ended with code 0 whatever

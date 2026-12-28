@@ -320,7 +320,7 @@ suite("x86-scene", "core", ["core", WM, SHELL, "app:calc", "app:preferences", "a
       "run_scene.py: the window server composes the wm's scene - deskbar, icons, shadows, menus, scale")
 suite("x86-notify", "core",
       [WM, "app:notifications", "server:notify", "program:notify", "lib:notify.lua", "app:preferences",
-       "app:terminal", "app:deskbar"],
+       "app:terminal", "app:deskbar", "program:crashreport", "lib:crashreport.lua"],
       "run_notify.py: banners, alerts, history, Do Not Disturb, Preferences' Notifications, crashes said")
 suite("x86-controls", "core", [WM, "app:calc", "app:texteditor", "lib:findbar.lua"],
       "run_controls.py: every control published by name under /Running/<app>/controls (ui.lua)")

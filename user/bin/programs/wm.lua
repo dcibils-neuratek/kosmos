@@ -4796,6 +4796,7 @@ local function finish_launch(l, ok, err, id)
 
   -- A process started for something else's sake - `pkg`, bringing an
   -- application before it opens (`D.install`) - is told, and is no button.
+  if ok then D.running[id] = l.path end
   if l.after then return l.after(ok, err, id) end
 
   if ok and l.driver then OUT.consent.started_for(id, l.driver) end
@@ -4951,6 +4952,31 @@ end
 D.why = use("/Kosmos/Libraries/launchwhy.lua")
 D.told = {}          -- program -> when its window was last opened
 D.told_n = 0
+D.running = {}       -- a process this started -> its program
+
+-- A process a fault ended: `crashreport` writes what is known of it, started
+-- from the loop as a failure's window is.
+function D.crashed(pid, code, death)
+  local program = D.running[pid]
+
+  D.running[pid] = nil
+
+  if not program or type(death) ~= "table" or program:find("/crashreport.lua", 1, true) then return end
+
+  D.to_report = D.to_report or {}
+  D.to_report[#D.to_report + 1] = ("%d %d %d %d %s|%s"):format(code or 0, death.pc or 0,
+    death.addr or 0, death.thread or 0, program, tostring(death.fault))
+end
+
+function D.report_now()
+  local reports = D.to_report
+
+  D.to_report = nil
+
+  for _, words in ipairs(reports or {}) do
+    handlers.launch({ program = "/Kosmos/Programs/crashreport.lua", args = words, wait = false, quiet = true })
+  end
+end
 
 function D.person_asked(req, path)
   return not req.quiet
@@ -5031,11 +5057,13 @@ function D.last_words(program)
 
   -- A Lua error names the file and a line - `broken.lua:3: ...` - and
   -- that is preferred over any other line naming the file (a notification
-  -- of the same stop names it too).
+  -- of the same stop names it too). The functions it was in, printed after
+  -- it, name the file as well and are passed over.
   local last, any
 
   for line in text:gmatch("[^\n]+") do
-    if line:find(file, 1, true) and not line:find("wm: ", 1, true) then
+    if line:find(file, 1, true) and not line:find("wm: ", 1, true)
+       and not line:find(":%d+: in ") then
       any = line
       if line:find(file .. ":%d+:") then last = line end
     end
@@ -9893,6 +9921,7 @@ while OUT.running do
   if #starting > 0 then D.follow_installs() end
   D.follow_update()
   if D.to_tell then D.tell_now() end
+  if D.to_report then D.report_now() end
 
   if P.measuring then t, heap = P.charge("messages", t, heap) end
 
@@ -10063,6 +10092,7 @@ while OUT.running do
     -- window was finally reaped (`tools/run_clipboard.py`).
     --
     OUT.reap(gone)
+    D.crashed(gone, code, death)
 
     if s and s.person and ((code and code ~= 0) or type(death) == "table") then
       local said = ("process %d (%s) ended, code %s"):format(gone,

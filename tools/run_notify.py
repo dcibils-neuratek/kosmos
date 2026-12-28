@@ -67,7 +67,18 @@ DND = ('local ok = fs.write("/Home/Preferences/notifications", { dnd = (args == 
 # error, and one that opens a window and never answers it again.
 LAUNCH = ('local r = fs.send("/Running/wm", { type = "launch", program = args })\n'
           'print("LAUNCH " .. tostring(r and r.ok))\n')
-BAD = 'error("stopped on purpose, for the notifications test")\n'
+BAD = ('local function fails() error("stopped on purpose, for the notifications test") end\n'
+       'fails()\n')
+# One a fault ends after its window opened: a picture read at address 16.
+FAULT = ('local w = use("/Kosmos/Libraries/ui.lua").window{ title = "Faulty", w = 200, h = 100 }\n'
+         'w:paint()\n'
+         'gfx.exif(16, 4096)\n')
+# Every crash report, whole.
+REPORTS = ('for _, e in ipairs(fs.list("/Home/Crash Reports") or {}) do\n'
+           '  local n = type(e) == "table" and e.name or e\n'
+           '  print("REPORT " .. n)\n'
+           '  print(fs.read("/Home/Crash Reports/" .. n))\n'
+           'end\n')
 STUBBORN = ('local ui = use("/Kosmos/Libraries/ui.lua")\n'
             'local w = ui.window{ title = "Stubborn", w = 320, h = 140, x = 260, y = 420 }\n'
             'w:paint()\n'
@@ -294,6 +305,21 @@ def main():
             click(fx + fw - 24 - 22, fy + fh - 64 + 14 + 14, width, height)
             maybe("launchfail: /Temporary/bad.lua - closed", "the failure window closed", mark)
 
+        # A report of each on the disk: the error's by itself, the fault's by
+        # the window manager.
+        mark = len(guest.seen)
+        session.put(FAULT.encode(), "/Temporary/faulty.lua")
+        session.put(REPORTS.encode(), "/Temporary/reports.lua")
+        session.run("/Temporary/launch.lua /Temporary/faulty.lua")
+        said["fault report"] = maybe("crashreport: Faulty: ", "the fault's report", mark)
+        said["fault"] = maybe('"Faulty stopped", an alert, from /Kosmos/Programs/crashreport.lua',
+                              "a fault said", mark)
+        said["reports"] = session.run("/Temporary/reports.lua").decode(errors="replace").replace("\r", "")
+        said["why"] = maybe("/Temporary/bad.lua did not start (stopped), said in a window: ", "why it stopped", 0)
+
+        if os.environ.get("NOTIFY_DEBUG"):
+            print(said["reports"])
+
         mark = len(guest.seen)
         session.run("/Temporary/launch.lua /Temporary/stubborn.lua")
         stubborn = maybe("wm: window Stubborn at ", "a window that will not listen", mark)
@@ -399,6 +425,16 @@ def main():
     check(said.get("window") == "bad stopped while starting",
           "an application that stopped while starting was not said in a window: %r"
           % (said.get("window"),))
+    check("stopped on purpose" in (said.get("why") or ""),
+          "the window did not quote the error: %r" % said.get("why"))
+    reports = said.get("reports") or ""
+    check(reports.count("REPORT ") == 2, "there were not two crash reports: %r" % reports)
+    check("stopped on purpose, for the notifications test" in reports and "fails" in reports
+          and "stack traceback" in reports,
+          "the error's report did not say the error and where: %r" % reports)
+    check(said.get("fault") is not None and re.search(r"Fault +page fault", reports, re.I)
+          and re.search(r"Address +0x1[0-9a-f]\b", reports) and re.search(r"At +0x[0-9a-f]{6,}", reports),
+          "the fault's report did not say what it was: %r" % ((said.get("fault"), reports),))
     check(said.get("ended") is not None,
           "an application the window manager ended was not said as an alert")
     check(said.get("turned off") is not None and said.get("off held") is not None,

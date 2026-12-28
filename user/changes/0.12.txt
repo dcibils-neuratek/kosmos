@@ -1,3 +1,8 @@
+0.12.490  27 December 2026
+Crashes: an application that stops leaves a report to send
+    It is in Crash Reports in Home, and the notification opens it. It says
+    what went wrong and where, with no mail address and nothing of the log.
+
 0.12.489  27 December 2026
 Mail: pictures inside a styled message
     Paste or drop a picture where you are writing, or press the picture button

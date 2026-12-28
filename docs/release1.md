@@ -52,7 +52,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-4 | Bluetooth on a real adapter: the T14's AX201 never tried, no Realtek RTL8761B firmware | M, needs a machine |
 | R1-3 | The Mac Pro over the dongle; the AX201 joining on the T14; a café sign-in page in JetSki. WPA3 (W5) last, if ready | M-L |
 | R1-11 | Which of `uireview.md`'s rows are done, counted | M |
-| R1-12 | `make stress` on the release image, an hour per application, `x86-film-load`, `x86-player`, `x86-wifi-intel` and `x86-display-1` made steady on a busy Mac (`testing.md` 18.1277), a crash log on `/Home` | M |
+| R1-12 | `make stress` on the release image, an hour per application, `x86-film-load`, `x86-player`, `x86-wifi-intel` and `x86-display-1` made steady on a busy Mac (`testing.md` 18.1277). The crash log on `/Home` is built (0.12.490); the website has still to say how to send it | M |
 
 **Preview is built**, the panel inside Tracker with it (0.12.480). A film in the panel
 and in Quick Look shows its facts; it plays in Preview's window and in Video.
@@ -423,7 +423,8 @@ in whichever order question 2 says.
   - the two known flaky suites made steady: `x86-film-load` runs dry, and
     `x86-player` hears 983 or 991 Hz for 997 (roadmap);
   - a crash leaves a log on `/Home` that a person can attach to a GitHub
-    issue, with the website saying how.
+    issue (**built, 0.12.490**, `/Home/Crash Reports`), with the website
+    saying how.
 - **Why**: a stranger never sees a bug twice. They leave after the first
   one.
 - **Size**: M.
