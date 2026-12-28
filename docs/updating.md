@@ -144,7 +144,9 @@ for something a person mostly wants to ignore.
   `packages.announce` or the alert. Each package is asked again just
   before it is fetched, so one a click brought is skipped.
 - `wm.lua` follows the report from when `systemapps` says it started
-  (`updating` with `changed`), keeps the marks (`packages.update_marks`),
+  (`updating` with `changed`), keeps the marks (`packages.update_marks`) -
+  on the applications the update brings, and on those that are current but
+  depend on something it brings (`packages.standing_on`) -
   hands them on in `windows` and `updating`, and routes a click on any
   application on the list - waiting, coming, or left by a failed update -
   through `D.install`.

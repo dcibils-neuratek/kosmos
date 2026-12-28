@@ -5153,7 +5153,9 @@ function D.follow_update()
 
   up.running = (u ~= nil and u.state == "running")
   up.watch = up.running
-  up.marks, up.words = D.pkgs().update_marks(u)
+  if up.running and not was then up.others = D.pkgs().standing_on(u) end
+
+  up.marks, up.words = D.pkgs().update_marks(u, up.others)
 
   local key = {}
 
@@ -5254,8 +5256,11 @@ handlers.launch = function(req, who)
     do
       local p, program = D.pkgs().for_program(path)
 
-      -- Not one a click has brought already.
-      if p and D.pkgs().server() and not D.pkgs().current(p) then
+      -- Not one a click has brought already. While the update runs, what
+      -- the application depends on has to be in as well.
+      local ready = p and (D.update.running and D.pkgs().whole or D.pkgs().current)(p)
+
+      if p and D.pkgs().server() and not ready then
         local asked = D.update.running and fs.read(D.pkgs().UPDATE_ASKED)
 
         if D.update.running then

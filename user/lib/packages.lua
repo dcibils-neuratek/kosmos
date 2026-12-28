@@ -686,6 +686,20 @@ function packages.plan(names, by_name)
   return out
 end
 
+-- Whether `p` and everything it depends on are here as the server offers
+-- them. Dependencies the kept index cannot answer for are not counted.
+function packages.whole(p)
+  if not packages.current(p) then return false end
+
+  local by_name = {}
+
+  for _, q in ipairs(packages.kept_index()) do by_name[q.name] = q end
+
+  local plan = packages.plan({ p.name }, by_name)
+
+  return plan == nil or #plan == 1
+end
+
 --------------------------------------------------------------------------
 -- **The update at login, reported** (`docs/updating.md`). `systemapps`
 -- writes where it is to `UPDATING` - the whole file each time, a line a
@@ -771,6 +785,9 @@ end
 -- while none of that has started, `stale` once the update failed and left
 -- it as it was (P6's amber arrow), and nothing once it is in.
 --
+-- `others` is what `packages.standing_on` answers: applications the update
+-- does not bring, marked while something they depend on comes in.
+--
 local function in_mb(bytes)
   local m = (bytes or 0) / (1024 * 1024)
 
@@ -779,12 +796,18 @@ end
 
 packages.in_mb = in_mb
 
-function packages.update_marks(u)
+function packages.update_marks(u, others)
   local marks, words = {}, {}
 
   if not u then return marks, words end
 
-  for _, it in ipairs(u.list) do
+  local list = table.move(u.list, 1, #u.list, 1, {})
+
+  if u.state == "running" then
+    for _, it in ipairs(others or {}) do list[#list + 1] = it end
+  end
+
+  for _, it in ipairs(list) do
     if it.program then
       local seen, bytes, got = {}, 0, 0
       local started, failed, all_done = false, false, true
@@ -795,7 +818,7 @@ function packages.update_marks(u)
         seen[one.name] = true
         bytes = bytes + one.bytes
 
-        if one.state == "done" then got, started = got + one.bytes, true
+        if one.state == "done" then got, started = got + one.bytes, started or one.bytes > 0
         elseif one.state == "coming" then got, started = got + math.min(one.got, one.bytes), true
         elseif one.state == "failed" or one.state == "left" then failed = true end
 
@@ -819,6 +842,42 @@ function packages.update_marks(u)
   end
 
   return marks, words
+end
+
+-- The applications here that update `u` does not bring and that depend on
+-- something it does, as rows for `update_marks`: nothing of their own to
+-- fetch, and `depends` naming every package of the update they need.
+function packages.standing_on(u)
+  local by_name, out = {}, {}
+
+  for _, p in ipairs(packages.kept_index()) do by_name[p.name] = p end
+
+  for name, p in pairs(by_name) do
+    local program = not u.by_name[name] and packages.program_of(p)
+
+    if program and fs.getattr(program) then
+      local seen, needs = {}, {}
+
+      local function visit(q)
+        for _, dep in ipairs(words_of(q and q.depends)) do
+          if not seen[dep] then
+            seen[dep] = true
+            if u.by_name[dep] then needs[#needs + 1] = dep end
+            visit(by_name[dep])
+          end
+        end
+      end
+
+      visit(p)
+
+      if #needs > 0 then
+        out[#out + 1] = { name = name, program = program, bytes = 0, got = 0,
+                          state = "done", depends = needs }
+      end
+    end
+  end
+
+  return out
 end
 
 -- Every package installed here, by its kept manifest.

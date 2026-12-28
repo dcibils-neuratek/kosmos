@@ -1,3 +1,8 @@
+0.12.498  28 December 2026
+Updates: an application waits for everything it needs
+    JetSki clicked while WebKit was still coming in did not start. It opens
+    when WebKit is in, as one being replaced itself already did.
+
 0.12.497  28 December 2026
 Dark looks: the version on the desktop and Chat's names easier to read
     Aurora, Starlight and Studio drew both nearly as dark as what is behind.

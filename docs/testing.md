@@ -54749,3 +54749,21 @@ pasted into a page in Linux arrived whole and in order.
 still does not reach Linux from a viewer. A tool that types a hundred
 characters at once into Linux loses most of them, in Linux's own queue of 64
 events; at 12 keys a second none is lost.
+
+#### 18.1402 0.12.497 on the M700, and an application clicked mid-update (28 December 2026, 0.12.498)
+
+**Seen on the M700, on 0.12.497**: "http://192.168.1.100:48123/pic.png?a=1/2"
+typed through a viewer into Linux's browser, and the page opened; JetSki's
+title "pic.png 400×90 pixels"; the version, Chat and Xavier's model name in
+Starlight; `open notaprogram` saying one line and leaving no report. The strip's
+picture of a photo just saved was seen in QEMU only (`run_photos.py`).
+
+**Found doing it**: JetSki, opened while the update at login copied WebKit,
+ended with "webkit.elf: stopped after 59248640 bytes". JetSki's own package was
+current, so it was not on the update's list, had no mark, and was started. The
+window manager now marks the applications that depend on a package coming in
+(`packages.standing_on`) and holds a click on one until all it needs is here
+(`packages.whole`).
+
+`run_updating.py` offers a new `base` alone and clicks `front`, which needs it:
+25 checks. Without the change it fails that one, with `front` opened first.

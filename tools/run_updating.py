@@ -35,7 +35,9 @@ Then Do Not Disturb, and a third build:
 
 And last:
 
-  8. **twenty applications waiting**, more than one message holds: the
+  8. **an application that is current, clicked while what it needs is still
+     coming**, opens when that is in;
+  9. **twenty applications waiting**, more than one message holds: the
      Deskbar still hears of its windows, and the pad marks all twenty.
 
 A screendump of each moment is kept beside the drawing's, in
@@ -412,7 +414,26 @@ def main():
         late3 = maybe("late: ran, copy ", "late, third", again, 60)
         check(late3 == "3.0", "late did not open on the third copy after Try Again: %r %r" % (late3, copy))
 
-        # ---- 8: twenty applications waiting, more than one message holds ----
+        # ---- 8: only what an application stands on has another copy ----
+        # Front is the server's already, and base, which it needs, is coming.
+        fresh = {name: (name, z, f) for name, z, f in build("4.0")}
+        server.offer([fresh["base"] if name == "base" else (name, z, f)
+                      for name, z, f in build("3.0")])
+        server.slow = 0.04
+        mark = len(guest.seen)
+        session.run("/Temporary/launch.lua systemapps")
+        maybe("systemapps: base here is ", "base coming alone", mark, 30)
+        maybe("wm: the update at login is running", "the window manager following", mark, 30)
+        session.run("/Temporary/launch.lua /Home/Apps/Front/front.lua")
+        routed = maybe("wm: /Home/Apps/Front/front.lua is ", "the click on front", mark, 10)
+        front = maybe("front: ran, copy ", "front opened", mark, 90)
+        maybe("systemapps: base is in ", "base in", mark, 60)
+        seen = guest.seen[mark:]
+        check(routed is not None and front == "3.0"
+              and 0 < seen.find("systemapps: base is in ") < seen.find("front: ran, copy "),
+              "front was opened before the base it needs was in: %r %r" % (routed, front))
+
+        # ---- 9: twenty applications waiting, more than one message holds ----
         server.slow = 0.0
         server.offer(many("1.0"))
         session.run("pkg install " + " ".join(name for name, _, _ in many("1.0")))
@@ -450,7 +471,8 @@ def main():
           "brought it at once and opened its new copy; \"4 packages updated\" at the end; under "
           "Do Not Disturb no banner, the strip's ring and Quick settings' row; the server "
           "killed mid-way gave an alert shown anyway, with Try Again, which finished the "
-          "update; twenty applications waiting, each marked)" % checks)
+          "update; an application opened after what it needs came in; "
+          "twenty applications waiting, each marked)" % checks)
     return 0
 
 
