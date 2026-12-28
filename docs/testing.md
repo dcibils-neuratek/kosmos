@@ -54472,9 +54472,9 @@ Mail Settings and once in the message's HTML, a draft from another computer with
 two files of one name, and a message of forty files to seventy people.
 
 **Not covered**: a picture dropped from Tracker, one chosen with the Picture
-button and one copied with no file, into styled text; a photograph its camera
-turned, which is shown here as it lies in the file; other mail programs reading
-the result; the dark looks.
+button and one copied with no file, into styled text; other mail programs
+reading the result; the dark looks. (A photograph its camera turned comes out
+of `gfx.jpeg` upright, `docs/photos.md` V2.)
 
 **The gate**: 253 of 254 suites in 22 minutes, since `ui.lua` reaches them all.
 `x86-usb-2` failed one check of 154, the mouse's longest gap while a keyboard is
