@@ -152,7 +152,7 @@ return function(J)
       fill()
       J.frame()
     end)
-    local clear = ui.button{ text = "Clear..." }
+    local clear = ui.button{ text = "Clear\u{2026}" }
     clear.on_click = function() ask_clear(clear) end
 
     -- S3 and S4: the shield's lists, a row a site, each taken off here.
@@ -243,7 +243,7 @@ return function(J)
     end
 
     -- By language, or by its address, which a row under it asks for.
-    local choices = { { "", "Choose..." }, { "address", "By its address" } }
+    local choices = { { "", "Choose\u{2026}" }, { "address", "By its address" } }
     for _, l in ipairs(FL.LANGUAGES) do choices[#choices + 1] = { l[1], l[2] } end
     local more = ui.dropdown{ choices = choices, value = view.adding and "address" or "",
                               disabled = private }
@@ -266,7 +266,7 @@ return function(J)
       lists[#lists + 1] = { label = "Address", control = address }
     end
 
-    local update = ui.button{ text = P.fetching() and "Updating..." or "Update Now",
+    local update = ui.button{ text = P.fetching() and "Updating\u{2026}" or "Update Now",
                               disabled = private or P.fetching() }
     update.on_click = function()
       P.fetch()

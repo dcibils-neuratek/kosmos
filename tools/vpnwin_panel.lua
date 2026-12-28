@@ -1,7 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- The person at Network's Open panel, for `tools/run_vpnwin.py`: started
 -- with the desktop beside `vpnwin_probe.lua`, it waits for the panel that
--- Add from file... opens and presses its Cancel. A panel answers by its
+-- Add from file… opens and presses its Cancel. A panel answers by its
 -- own loop, so the press answers only if somebody runs that loop - which
 -- Network did not, on the M700 on 2 December 2026: the panel never drew,
 -- took no events, and was closed as not responding, Network with it.

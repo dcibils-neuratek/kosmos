@@ -1068,7 +1068,7 @@ function app.draw()
   end
   if exportState then
     U.rect(0, 0, L.W, L.H, C.dark, 0, 0.75)
-    U.text("Rendering song to WAV...", 0, L.H / 2 - 12, C.accent, U.fL, L.W)
+    U.text("Rendering song to WAV\u{2026}", 0, L.H / 2 - 12, C.accent, U.fL, L.W)
     if exportState == "pending" then exportState = "go" end
   end
   drawMenu()

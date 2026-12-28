@@ -853,7 +853,7 @@ local vpn_more = ui.iconbutton{ icon = "more" }
 
 vpn_more.on_click = function()
   win:open_menu(win.origin_x + SIDE + vpn_more.x, win.origin_y + L.head, {
-    { text = "New...", on_choose = new_vpn },
+    { text = "New\u{2026}", on_choose = new_vpn },
     { text = "Remove " .. tostring(showing or ""), disabled = not find(showing),
       on_choose = remove_shown },
   })
@@ -904,7 +904,7 @@ vpn_switch.on_change = function(_, on)
   end, "vpn")
 end
 
-head_for("vpn", { ui.button{ text = "Add from file...", on_click = choose_file }, vpn_switch, vpn_more })
+head_for("vpn", { ui.button{ text = "Add from file\u{2026}", on_click = choose_file }, vpn_switch, vpn_more })
 
 local function page_vpn()
   header.title = "VPN"
@@ -943,7 +943,7 @@ local function page_vpn()
 
   if #rows == 0 then
     rows[1] = { label = "No VPN yet",
-                note = "Add from file... takes the .conf a provider gives you; New... is for a server of your own" }
+                note = "Add from file\u{2026} takes the .conf a provider gives you; New\u{2026} is for a server of your own" }
   end
 
   local groups = { { name = "VPNs", rows = rows } }

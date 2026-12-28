@@ -1282,7 +1282,7 @@ def main():
             # plane): opened from the panel's second row, its box kept, its
             # triangle skipped and named, and Cafesa3D still there to say so.
             mark = len(guest.seen)
-            dots_row("Open...")
+            dots_row("Open…")
             at = said("cafesa3d: open panel at ", mark, 30)
             m = re.match(r"(\d+),(\d+)", at or "")
             check(m is not None, "the dots' Open... did not open the panel for the broken scene")
@@ -1321,7 +1321,7 @@ def main():
             for row, name, want in ((1, "a-cube", "1 objects"), (2, "b-parts", "2 objects"),
                                     (4, "Parts", "3 objects")):
                 mark = len(guest.seen)
-                dots_row("Import...")
+                dots_row("Import…")
                 import_row(row, mark)
                 got = said("cafesa3d: imported ", mark, 60) or ""
                 check(got.startswith("%s, %s, " % (name, want)) and got.endswith(", 0 skipped"),
@@ -1347,7 +1347,7 @@ def main():
                   "Export, STL did not write the scene's seven objects as a binary STL: %r" % got)
 
             mark = len(guest.seen)
-            dots_row("Import...")
+            dots_row("Import…")
             import_row(6, mark)
             got = said("cafesa3d: imported ", mark, 60) or ""
             check(got.startswith("zz-broken, 1 objects, ") and got.endswith(", 0 skipped"),
@@ -1357,7 +1357,7 @@ def main():
             # FBX translator and ufbx - a part for each material, named for it,
             # nothing skipped.
             mark = len(guest.seen)
-            dots_row("Import...")
+            dots_row("Import…")
             import_row(7, mark)
             got = said("cafesa3d: imported ", mark, 60) or ""
             check(got.startswith("zz-monkey, 7 objects, ") and got.endswith(", 0 skipped"),

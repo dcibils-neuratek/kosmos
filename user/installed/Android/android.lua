@@ -338,7 +338,7 @@ function draw_sheet(s)
     rows[#rows + 1] = { picture = picture_of(app), name = app.name, sub = app.package,
                         version = app.version, size = app.size > 0 and files.size(app.size) or "",
                         app = app,
-                        button = { text = busy and "Removing..." or (app.removable and "Remove" or "Open"),
+                        button = { text = busy and "Removing\u{2026}" or (app.removable and "Remove" or "Open"),
                                    disabled = busy ~= nil } }
   end
 
@@ -724,8 +724,8 @@ local function dots_menu()
   local running = life.id ~= nil
   local items = {
     { heading = true, text = "Android on Kosmos" },
-    { text = "Applications...", line = "all", on_choose = open_apps },
-    { text = "Install APK...", line = "download", hint = "Ctrl O", on_choose = choose_apk },
+    { text = "Applications\u{2026}", line = "all", on_choose = open_apps },
+    { text = "Install APK\u{2026}", line = "download", hint = "Ctrl O", on_choose = choose_apk },
     { text = "Screenshot", line = "camera", hint = "Ctrl Shift S", disabled = not running,
       on_choose = screenshot },
     { text = running and "Stop Android" or "Start Android", line = running and "stop" or "play",
@@ -751,7 +751,7 @@ local function dots_menu()
       fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/tracker.lua",
                                args = "/Home/Downloads", wait = false })
     end },
-    { foot = "right", text = "Android Settings...", line = "settings", on_choose = open_settings },
+    { foot = "right", text = "Android Settings\u{2026}", line = "settings", on_choose = open_settings },
   }
 
   win:open_app_menu(dots, items)

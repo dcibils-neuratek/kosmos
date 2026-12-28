@@ -51,7 +51,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-2 | The Realtek driver on a real PC (written, 0.12.499), an AMD boot, KVM and WHPX tried, the tested-machines list | M |
 | R1-4 | Bluetooth on a real adapter: the T14's AX201 never tried, no Realtek RTL8761B firmware | M, needs a machine |
 | R1-3 | The Mac Pro over the dongle; the AX201 joining on the T14; a café sign-in page in JetSki. WPA3 (W5) last, if ready | M-L |
-| R1-11 | Which of `uireview.md`'s rows are done, counted | M |
+| R1-11 | Counted and finished in 0.12.500 (`uireview.md`, *Counted*) | done |
 | R1-12 | `make stress` on the release image, an hour per application, `x86-film-load`, `x86-player`, `x86-wifi-intel` and `x86-display-1` made steady on a busy Mac (`testing.md` 18.1277). The crash log on `/Home` is built (0.12.490); the website has still to say how to send it | M |
 
 **Preview is built**, the panel inside Tracker with it (0.12.480). A film in the panel
@@ -416,7 +416,7 @@ in whichever order question 2 says.
 - **What**: every row of `docs/uireview.md`, including the eight layout
   changes, and the kit's rules (`ui.status`, no `:upper()`, `ui.fitted`).
 - **State**: agreed and being built. 0.12.187 carries a large part of it.
-  How many of the roughly 250 rows are done is unverified.
+  Counted on 28 December: done (0.12.500).
 - **Size**: M.
 
 ### R1-12. Steady for an hour

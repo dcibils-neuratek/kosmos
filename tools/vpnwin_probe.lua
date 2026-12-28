@@ -42,11 +42,11 @@ end
 
 say("asked on")
 
--- **Add from file...** opens the Open panel. The press answers once the
+-- **Add from file…** opens the Open panel. The press answers once the
 -- panel is closed, which `vpnwin_panel.lua` does with Cancel - so this
 -- line is said only if the panel's loop ran (the M700, 2 December 2026).
 sys.sleep(200)
-try("press Add from file... and the panel closed", net:press("Add from file..."))
+try("press Add from file… and the panel closed", net:press("Add from file…"))
 
 -- **The header's switch**: off turns off the VPN that is on, and on turns
 -- on the one used last - provider, the only one. Given a moment to be up

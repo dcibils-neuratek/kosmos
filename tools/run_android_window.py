@@ -383,8 +383,8 @@ def main():
                         time.sleep(10)
                         mark = len(guest.seen)
                         click(dx, dy)
-                        item = A.until(guest, r"menu item Applications\.\.\. at (\d+),(\d+)", mark, 30)
-                        check(item is not None, "the dots did not offer Applications...")
+                        item = A.until(guest, r"menu item Applications… at (\d+),(\d+)", mark, 30)
+                        check(item is not None, "the dots did not offer Applications…")
 
                         if item:
                             mark = len(guest.seen)
@@ -450,8 +450,8 @@ def main():
                         time.sleep(3)
                         mark = len(guest.seen)
                         click(dx, dy)
-                        item = A.until(guest, r"menu item Android Settings\.\.\. at (\d+),(\d+)", mark, 30)
-                        check(item is not None, "the dots did not offer Android Settings...")
+                        item = A.until(guest, r"menu item Android Settings… at (\d+),(\d+)", mark, 30)
+                        check(item is not None, "the dots did not offer Android Settings…")
 
                         if item:
                             mark = len(guest.seen)

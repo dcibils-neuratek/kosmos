@@ -1543,7 +1543,7 @@ local function draw_outliner(s)
   OUTLINER.count, OUTLINER.room, OUTLINER.rows = #list, room, {}
 
   GLYPH.collection(s, SX + 30, y + (ROW - 14) // 2, theme.text_dim)
-  s:text(SX + 52, y + ty, "Collection", theme.text_dim, nil, "ui")
+  s:text(SX + 52, y + ty, "Scene", theme.text_dim, nil, "ui")
   y = first
 
   for i = OUTLINER.top + 1, #list do
@@ -2647,7 +2647,7 @@ end
 function final.draw()
   local s = final.win:surface()
   local job, kept = final.job, final.stopped
-  local save_w = pk.button_width("Save as PNG...")
+  local save_w = pk.button_width("Save as PNG\u{2026}")
   local again_w = math.max(pk.button_width("Render again"), pk.button_width("Stop"))
   local save_x = final.W - L.lights_in - ((final.win.lights and final.win.lights.w) or 68)
                  - L.head_edge - save_w
@@ -2669,7 +2669,7 @@ function final.draw()
   final.controls.again, final.controls.save = again, save
   pk.button(s, { x = again_x, y = pk.centre(31), w = again_w, pressed = again.pressed,
                  text = final.running() and "Stop" or "Render again" })
-  pk.button(s, { x = save_x, y = pk.centre(31), text = "Save as PNG...",
+  pk.button(s, { x = save_x, y = pk.centre(31), text = "Save as PNG\u{2026}",
                  pressed = save.pressed, disabled = passes == 0 or nil })
 
   -- The picture: at its own size, or shrunk to the window's, smoothly.
@@ -3303,7 +3303,6 @@ local ADDABLE = {
     fields = { radius = 1, radius2 = 0.25, segments = 48, rings = 12 } },
   { kind = "grid", text = "Grid", name = "Grid",
     fields = { size = 2, segments = 10, rings = 10 } },
-  { text = "Monkey" },
 }
 
 --------------------------------------------------------------------------
@@ -4199,11 +4198,11 @@ local function more_menu()
 
   local items = {
     { heading = true, text = "File" },
-    { text = "Open...", hint = "Ctrl O", on_choose = FILE.open },
+    { text = "Open\u{2026}", hint = "Ctrl O", on_choose = FILE.open },
     { text = "Open a Sample", submenu = samples },
-    { text = "Import...", on_choose = FILE.import },
+    { text = "Import\u{2026}", on_choose = FILE.import },
     { text = "Save", hint = "Ctrl S", on_choose = FILE.save },
-    { text = "Save As...", on_choose = FILE.save_as },
+    { text = "Save As\u{2026}", on_choose = FILE.save_as },
     { text = "Export", submenu = exports },
     { heading = true, text = "Object" },
     { text = "Add", hint = "Shift A", submenu = adds },

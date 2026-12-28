@@ -138,7 +138,7 @@ end
 -- which the sandbox refuses to start without.
 files.make_folder(wine.CONTROL)
 
-local state = "Starting..."
+local state = "Starting\u{2026}"
 local say
 
 local life = sandboxsetup.new{
@@ -677,7 +677,7 @@ local function dots_menu()
           life:stop()
           say("Stopped")
         elseif life:run() then
-          say("Starting...")
+          say("Starting\u{2026}")
         end
       end },
     { text = "Run Program…", line = "run", on_choose = choose_program },
@@ -698,7 +698,7 @@ if not draw_all() then return end
 do
   local began = life:begin()
 
-  if began then say(began == "run" and "Starting..." or "Setting up Windows") end
+  if began then say(began == "run" and "Starting\u{2026}" or "Setting up Windows") end
   if PROGRAM then offer(PROGRAM) end
   if OPEN then open_program(OPEN) end
 end

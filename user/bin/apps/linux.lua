@@ -151,7 +151,7 @@ end
 -- What is running, and what it says.
 --------------------------------------------------------------------------
 
-local state = "Starting..."
+local state = "Starting\u{2026}"
 local say
 
 -- Linux's life: its disk, its setup and Linux run from it (`sandboxsetup`).

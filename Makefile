@@ -7520,6 +7520,9 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	@# files it lists, each with why.
 	$(HOSTDIR)/lua tools/test_typescale.lua $(sort $(shell find user/bin user/lib \
 	    user/installed user/desktops -name '*.lua' -type f))
+	@# Labels that open something end in one character, never three full stops.
+	$(HOSTDIR)/lua tools/test_labels.lua $(sort $(shell find user/bin user/lib \
+	        user/installed user/desktops -name '*.lua'))
 	@# The dock's arithmetic (roadmap, a dock at the bottom): its cells for
 	@# what is pinned and what runs, where each goes, what a press does.
 	$(HOSTDIR)/lua tools/test_dock.lua

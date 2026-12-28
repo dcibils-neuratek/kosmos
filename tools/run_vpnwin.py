@@ -19,7 +19,7 @@ each control by its name through the automations' library:
   - its **switch** on: `wgd` up, a handshake with the server, and the
     Network page saying Connected;
   - **the Deskbar's key filled**, beside the network's;
-  - **Add from file...** opening the Open panel and the panel answering -
+  - **Add from file…** opening the Open panel and the panel answering -
     a second probe (`vpnwin_panel.lua`) presses its Cancel - which it did
     not on the M700 on 2 December 2026, Network never running its loop;
   - and, once the machine is off, the disk read here: the copy kept in
@@ -158,13 +158,13 @@ def main():
         guest.wait_for("wgd: up, a session with the server", "wgd up")
         guest.wait_for("network: vpn provider up", "the page saying it is up")
         guest.wait_for("deskbar: vpn vpn", "the Deskbar's key, filled")
-        # Add from file...: the Open panel run, so the hand at it can press
+        # Add from file…: the Open panel run, so the hand at it can press
         # Cancel - and the press that opened it answered after.
         guest.wait_for("vpnwin: done press Cancel in the panel", "the Open panel answering")
-        guest.wait_for("vpnwin: done press Add from file...", "Add from file... answered")
+        guest.wait_for("vpnwin: done press Add from file…", "Add from file… answered")
         # The page's own switch (`docs/netsettings.html`): off, `wgd` down;
         # on, the one used last up again.
-        mark = guest.seen.find("vpnwin: done press Add from file...")
+        mark = guest.seen.find("vpnwin: done press Add from file…")
         guest.wait_for("network: vpn header off", "the header's switch turned it off", since=mark)
         guest.wait_for("wgd: down", "wgd down from the header", since=mark)
         guest.wait_for("network: vpn header on provider", "the header's switch turned on the last",
