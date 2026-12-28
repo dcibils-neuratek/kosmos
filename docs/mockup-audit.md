@@ -86,7 +86,7 @@ not in Release 1; *parked* is parked by a decision.
 - ~~Mail Settings' Reading, Rules and Notifications pages (R7).~~ (0.12.435)
 - ~~Contacts~~ (0.12.431), but for a sender's picture and a .vcf with several
   cards; ~~the Plain Text and Styled choice~~ (0.12.430), ~~spelling~~ (0.12.428) (R8).
-- Pictures dropped into a styled message (N2), and styled signatures.
+- ~~Pictures dropped into a styled message (N2), and styled signatures.~~ (0.12.489)
 
 ### Text Editor (`texteditor.html`)
 

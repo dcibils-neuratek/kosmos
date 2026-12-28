@@ -8,6 +8,8 @@
 --   local body = mailtext.paragraphs(text, by_name, true)
 --   text = mailtext.text(body, by_name)
 --   body = mailtext.swap(body, old, new, by_name)   -- a signature
+--   styles, by_name = mailtext.look(theme)
+--   body = mailtext.body(kept, by_name)             -- one from a file
 --   mailtext.others(body)    -- the paragraph somebody else's words begin at
 
 local mailtext = {}
@@ -28,6 +30,24 @@ function mailtext.styles(ink, quote_ink)
       colour = quote_ink, italic = false, spacing_lines = 1.2, after_pt = 8, indent_left_mm = 4,
       next = "Body" },
   }, writedoc.STYLES)
+end
+
+-- The same in a look's own colours, `theme` the kit's.
+function mailtext.look(theme)
+  local function hex(c) return ("#%06x"):format(c & 0xffffff) end
+
+  return mailtext.styles(hex(theme.text), hex(theme.text_dim))
+end
+
+-- A body from a file, each paragraph made whole; nil when there is none.
+function mailtext.body(kept, by_name)
+  local out = {}
+
+  for i, p in ipairs(type(kept) == "table" and kept or {}) do
+    out[i] = richtext.paragraph(type(p) == "table" and p or {}, by_name, "Body")
+  end
+
+  return #out > 0 and out or nil
 end
 
 -- A paragraph's words as runs, each web address in them a link.
@@ -117,12 +137,14 @@ function mailtext.others(body)
 end
 
 --
--- `body` with signature `old` changed for `new`, either of them nil. A new
+-- `body` with signature `old` changed for `new`, each of them text, a styled
+-- body, or nil. A new
 -- one goes at the foot, above somebody else's words. Returns the body and the
 -- paragraph the change begins at, or nil when `old` was written over.
 --
 function mailtext.swap(body, old, new, by_name)
   local function of(text)
+    if type(text) == "table" then return mailtext.body(text, by_name) or {} end
     return text and text ~= "" and mailtext.paragraphs(text, by_name, true) or {}
   end
 

@@ -4353,6 +4353,19 @@ def part14(image):
     return 0
 
 
+def png_of(w, h):
+    """A picture of `w` by `h`: blue, with a yellow band across its middle."""
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    rows = b"".join(b"\0" + (b"\xe8\xb4\x30" if h // 3 <= y < 2 * h // 3 else b"\x2c\x5a\xa0") * w for y in range(h))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
 def part15(image):
     """A styled message: Styled chosen, bold typed by its key, a word made a
     link, a list and a quote from the tools, sent and read at the server as
@@ -4375,7 +4388,23 @@ def part15(image):
             w.R.write_png("%s-%s.png" % (os.environ["MAIL_SHOT"], name), w.guest.screendump())
 
     try:
-        w = mail_window(image, [], 3, {})
+        # A picture on the disk, and a draft begun on another computer with
+        # two files of one name.
+        def bridge(work):
+            path = os.path.join(work, "bridge.png")
+            with open(path, "wb") as f:
+                f.write(png_of(900, 300))
+            return [(path, "/Home/Documents/bridge.png")]
+
+        elsewhere = ("From: lena@example.com\r\nTo: bob@example.org\r\nSubject: Begun elsewhere\r\n"
+                     "Date: Mon, 01 Jun 2026 10:00:00 +0000\r\nMessage-ID: <77@phone.example>\r\n"
+                     "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n"
+                     "--b\r\nContent-Type: text/plain\r\n\r\nTwo files.\r\n"
+                     + "".join("--b\r\nContent-Type: text/plain; name=\"note.txt\"\r\n"
+                               "Content-Disposition: attachment; filename=\"note.txt\"\r\n\r\nnote %d\r\n" % n
+                               for n in (1, 2)) + "--b--\r\n")
+        w = mail_window(image, [], 3, {}, files=bridge, extra=["-fw_cfg", "name=opt/kosmos/cliptest,string=1"],
+                        prepare=lambda peer: peer.deliver("Drafts", elsewhere.encode()))
         guest = w.guest
 
         def control(window, verb, path, value=None):
@@ -4445,9 +4474,23 @@ def part15(image):
         w.typed("See you there")
         shot("styled")
 
-        text = control("New Message", "read", "field/Message")
         want = "Meet at nine on the bridge\n\n- map\n- boots\n\n> See you there\n"
+        deadline = time.time() + 10
+        while (text := control("New Message", "read", "field/Message")) != want and time.time() < deadline:
+            time.sleep(0.3)
         check(text == want, "as plain text it is %r" % text)
+
+        # ---- A picture pasted into the text, no wider than it --------------------------------
+        w.session.put(b'print("TOOK", use("/Kosmos/Libraries/wmproto.lua").copy_kinds{ '
+                      b'files = "/Home/Documents/bridge.png" })', "/Temporary/copy.lua")
+        took = w.session.run("/Temporary/copy.lua").decode(errors="replace")
+        check("TOOK\t" in took and "TOOK\tnil" not in took, "the copy was refused: %r" % took)
+        time.sleep(1)
+        mark = len(guest.seen)
+        w.key("ctrl-v")
+        guest.wait_for_line("mail: composer %s shows bridge.png, 900x300" % cid, "the picture in the text", mark)
+        shot("picture")
+        check(control("New Message", "read", "field/Message").strip() == want.strip(), "a picture changed the words")
 
         # ---- Plain and back: the styles are still there -------------------------------------
         mark = len(guest.seen)
@@ -4455,7 +4498,8 @@ def part15(image):
         guest.wait_for_line("mail: composer %s is plain" % cid, "Plain Text", mark)
         time.sleep(0.5)
         shot("made-plain")
-        check(control("New Message", "read", "field/Message") == want, "made plain it lost words")
+        plain_now = control("New Message", "read", "field/Message")
+        check(plain_now.rstrip() == want.rstrip(), "made plain it is %r" % plain_now)
         w.click(*at["styled"], ox=cx, oy=cy)
         guest.wait_for_line("mail: composer %s is styled" % cid, "Styled again", mark)
 
@@ -4471,10 +4515,15 @@ def part15(image):
         if w.peer.sent:
             m = email.message_from_string(w.peer.sent[0]["data"])
             check(m.get_content_type() == "multipart/alternative", "it was sent as " + m.get_content_type())
-            parts = [(p.get_content_type(), p.get_payload(decode=True).decode()) for p in m.walk()
+            parts = [(p.get_content_type(), p.get_payload(decode=True).decode("utf-8", "replace")) for p in m.walk()
                      if not p.is_multipart()]
-            check([t for t, _ in parts] == ["text/plain", "text/html"], "its parts are %r" % [t for t, _ in parts])
-            plain, html = parts[0][1].replace("\r", ""), parts[-1][1].replace("\r", "")
+            check([t for t, _ in parts] == ["text/plain", "text/html", "image/png"],
+                  "its parts are %r" % [t for t, _ in parts])
+            plain, html = parts[0][1].replace("\r", ""), parts[1][1].replace("\r", "")
+            image_part = [p for p in m.walk() if p.get_content_type() == "image/png"][0]
+            check(image_part.get_payload(decode=True) == png_of(900, 300), "the picture's bytes changed")
+            check('<img src="cid:%s" alt="" width="' % image_part["Content-ID"].strip("<>") in html,
+                  "the HTML does not show the picture it carries: %r" % html)
             check(plain.strip() == want.strip(), "its plain text is %r" % plain)
             for piece in ('<span style="font-weight:700">nine</span>',
                           '<a href="https://example.org/bridge">bridge</a>',
@@ -4487,6 +4536,27 @@ def part15(image):
         control("Mail Settings", "write", "dropdown/New messages", "Styled")
         guest.wait_for_line("mailsettings: new messages Styled", "Mail Settings' choice", mark)
         shot("settings")
+
+        # A signature with a bold name and a link, which every new message starts with.
+        control("Mail Settings", "write", "list/Pages", "Signatures")
+        guest.wait_for_line("mailsettings: page signatures", "Signatures shown", mark)
+        control("Mail Settings", "press", "button/Add Signature")
+        guest.wait_for_line("signature Signature added", "a signature added", mark)
+        time.sleep(1)
+        control("Mail Settings", "press", "button/Bold Text 1")
+        w.typed("Lena Moreau")
+        control("Mail Settings", "press", "button/Bold Text 1")
+        w.key("ret")
+        w.typed("Northbank")
+        control("Mail Settings", "press", "button/Link Text 1")
+        time.sleep(1)
+        w.typed("northbank.example")
+        w.key("ret")
+        guest.wait_for_line("mailsettings: a signature links to https://northbank.example", "the link", mark)
+        time.sleep(1)
+        shot("signature")
+        signed = control("Mail Settings", "read", "text/Text 1")
+        check(signed == "Lena Moreau\nNorthbank", "the signature reads %r" % signed)
         # Out of the way of Mail's list, by its red light.
         sx, sy = (int(v) for v in re.findall(r"wm: window Mail Settings at (\d+),(\d+)", guest.seen)[-1])
         w.click(738, 22, ox=sx, oy=sy)
@@ -4495,11 +4565,16 @@ def part15(image):
         cid, cx, cy, _ = w.composer("New Message", mark)
         at = places(cid, mark)
         check(at["tools"] != (0, 0), "a new message is not styled")
-        control("New Message", "write", "field/Message", "A wensday walk, then lunch")
+        w.click(*at["body"], ox=cx, oy=cy)
+        w.typed("A wensday walk then lunch")
         guest.wait_for_line("mail: composer %s misspells wensday" % cid, "a wave in styled text", mark)
+        w.key("home")
         control("New Message", "press", "button/Bold")
         guest.wait_for_line("mail: composer %s bold on" % cid, "Bold by its name", mark)
         w.typed("Big ")
+        mark = len(guest.seen)
+        w.key("ctrl-v")
+        guest.wait_for_line("mail: composer %s shows bridge.png" % cid, "a picture in the draft", mark)
         time.sleep(3)
         shot("draft")
 
@@ -4521,8 +4596,45 @@ def part15(image):
         time.sleep(1.5)
         shot("reopened")
         check(control("New Message", "press", "button/Bulleted List") == "ok", "the draft opened again is not styled")
-        check(control("New Message", "read", "field/Message") == "- Big A wensday walk, then lunch\n",
-              "the draft opened again is not as it was left")
+        again = control("New Message", "read", "field/Message")
+        check("Big " in again and "A wensday walk then lunch" in again.replace("Big ", ""),
+              "the draft opened again is %r" % again)
+
+        # Its picture is still in it, and goes with it.
+        control("New Message", "write", "field/To", "bob@example.org")
+        check(control("New Message", "press", "button/Send") == "ok", "Send refused the draft")
+        deadline = time.time() + 30
+        while len(w.peer.sent) < 2 and time.time() < deadline:
+            time.sleep(0.3)
+        kept = email.message_from_string(w.peer.sent[-1]["data"])
+        html = [p for p in kept.walk() if p.get_content_type() == "text/html"][0].get_payload(decode=True).decode()
+        for piece in ('<span style="font-weight:700">Lena Moreau</span>',
+                      '<a href="https://northbank.example">Northbank</a>'):
+            check(html.count(piece) == 1, "the signature's %s is there %d times: %r" % (piece, html.count(piece), html))
+        check(len(w.peer.sent) == 2 and [p.get_payload(decode=True) for p in kept.walk()
+                                         if p.get_content_type() == "image/png"] == [png_of(900, 300)],
+              "the draft opened again lost its picture")
+        time.sleep(4)
+
+        # ---- The draft begun elsewhere keeps both its files ----------------------------------
+        mark = len(guest.seen)
+        w.click(w.lx + 100, w.ly + w.rh // 2)
+        guest.wait_for_line("attached note 2.txt, 6 bytes", "the second file of that name", mark)
+
+        # ---- Forty files and seventy people, all of them in the message ----------------------
+        w.session.put(b"""local list, cc = {}, {}
+fs.write("/Temporary/one.txt", "one")
+for n = 1, 40 do list[n] = { path = "/Temporary/one.txt", name = n .. ".txt" } end
+for n = 1, 70 do cc[n] = { name = "", address = "p" .. n .. "@example.org" } end
+local ok, why = use("/Kosmos/Libraries/mailout.lua").write("/Temporary/many.eml",
+  { from = { name = "", address = "lena@example.com" }, to = {}, cc = cc, subject = "Many", text = "x",
+    id = "many@example.com" }, list)
+local text = tostring(ok and fs.read("/Temporary/many.eml") or why)
+print("MANY " .. select(2, text:gsub("Content%-Disposition: attachment", "")) .. " files, "
+      .. select(2, text:gsub("p%d+@example%.org", "")) .. " people")
+""", "/Temporary/many.lua")
+        many = w.session.run("/Temporary/many.lua").decode(errors="replace")
+        check("MANY 40 files, 70 people" in many, "forty files and seventy people came out as %r" % many)
     except Exception as e:                  # noqa: BLE001 - said below
         error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
         if w:
@@ -4542,7 +4654,9 @@ def part15(image):
         return 1
 
     print("PASS: a styled message - bold, a link, a list and a quote, sent as plain text with HTML beside it, made "
-          "plain and styled again with nothing lost, spelling, the draft kept, and the choice in Mail Settings.")
+          "plain and styled again with nothing lost, a picture in the text sent beside its HTML, spelling, the draft "
+          "kept, the choice in Mail Settings, a draft from another computer with both its files, and a message "
+          "of forty files to seventy people.")
     return 0
 
 

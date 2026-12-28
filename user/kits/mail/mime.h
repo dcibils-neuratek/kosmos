@@ -91,6 +91,7 @@ struct mail_attachment {
     const char    *type;                        /* "image/png"; "" is octet-stream */
     const uint8_t *bytes;
     size_t         len;
+    const char    *cid;                         /* the HTML shows it as "cid:<this>"; "" for a file */
 };
 
 struct mail_draft {

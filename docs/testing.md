@@ -54440,3 +54440,44 @@ Telnet, which have no console of their own. It asks the desktop first.
 running, which each take at their next start; Linux on x86-64, whose image has
 to be made again for the M700; a viewer on Windows, which may send AltGr as
 Control and Alt.
+
+## 18.1390 Pictures in a styled message, and styled signatures (27 December 2026)
+
+0.12.489, `docs/mailrework.md` R8, N2.
+
+**The message**: `mail_build` takes a `cid` with an attachment. One the HTML
+shows goes beside it in `multipart/related`, inside the alternative, with a
+Content-ID; the files stay in `multipart/mixed` around both. The reading pane
+leaves a picture out of its files when WebKit shows it in the text.
+
+**Four faults found on the way.** `l_build` had room for 32 attachments and 64
+names, and dropped the rest without a word; its room now comes from the lists.
+A draft begun on another computer lost its files when it was opened here. Two
+forwarded files of one name were written over each other. A second pasted
+picture in a draft opened again could be written over the first.
+
+**A key press that did nothing**, in `x86-mail-10` for some weeks and put down
+to load: Shift-Down after a message went to Junk chose one message, not two. A
+listing asked for before the message left came back after it and put it in the
+list again for a moment, one row above, and the list kept its place by number.
+Mail now leaves a message out until its folder no longer has it, for at most
+thirty seconds, and a list with several chosen finds its place by the item
+(`test_listchoice`).
+
+**Held by**: `test_mail`, the parts and their order, the picture's bytes and its
+Content-ID; `test_mailtext`, a styled signature put in, found and taken out; and
+`x86-mail-15`: a picture pasted into the text and sent byte for byte, a draft
+with one closed, opened again and sent, a signature written bold and linked in
+Mail Settings and once in the message's HTML, a draft from another computer with
+two files of one name, and a message of forty files to seventy people.
+
+**Not covered**: a picture dropped from Tracker, one chosen with the Picture
+button and one copied with no file, into styled text; a photograph its camera
+turned, which is shown here as it lies in the file; other mail programs reading
+the result; the dark looks.
+
+**The gate**: 253 of 254 suites in 22 minutes, since `ui.lua` reaches them all.
+`x86-usb-2` failed one check of 154, the mouse's longest gap while a keyboard is
+plugged in, 120.5 ms against 50. `usb_mouse` alone then passed eight times of
+eight on the same image. The check measures QEMU's own pace, and it has only
+been over its limit in a full gate.

@@ -69,7 +69,7 @@ end
 -- The message at `path`, as `mailkit.build` writes it: `spec` its head and
 -- text - `from`, `to`, `cc` (each `{ address =, name = }`), `subject`,
 -- `text`, `html` (the text styled, sent beside it), `id`, `in_reply_to`, `references` - and `list` the files it
--- carries, each `{ path =, name = }`, read into regions and never into a
+-- carries, each `{ path =, name = }`, and `cid` for a picture `html` shows, read into regions and never into a
 -- Lua string. The date and zone are now's.
 --
 function mailout.write(path, spec, list)
@@ -90,7 +90,7 @@ function mailout.write(path, spec, list)
     end
 
     held[#held + 1] = fr
-    spec.attachments[#spec.attachments + 1] = { name = f.name, type = filetypes.mime_type(f.name),
+    spec.attachments[#spec.attachments + 1] = { name = f.name, type = filetypes.mime_type(f.name), cid = f.cid,
                                                 at = fr.at, bytes = size }
     carried = carried + size
   end

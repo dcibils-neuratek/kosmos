@@ -58,6 +58,7 @@ local sigs = use("/Kosmos/Libraries/mailsigs.lua")
 local prefs = use("/Kosmos/Libraries/prefs.lua")
 local pk = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
 local spelling = use("/Kosmos/Libraries/spelling.lua")
+local pictures = use("/Kosmos/Libraries/pictures.lua")
 
 local theme = ui.theme
 local L = ui.layout
@@ -85,7 +86,8 @@ local ATTACH_FROM = "/Home/Documents"
 -- name for a script.
 local TOOLS = { { "bold", "bold", "Bold" }, { "italic", "italic", "Italic" },
                 { "underline", "underline", "Underline" }, { "list", "bullets", "Bulleted List" },
-                { "link", "link", "Link" }, { "quote", "quote", "Quote" } }
+                { "link", "link", "Link" }, { "quote", "quote", "Quote" },
+                { "picture", "pictures", "Picture" } }
 local MODES_W, TOOLS_H = 176, 36
 
 local ARROW_W = 24               -- Send's arrow, the right end of the button
@@ -166,12 +168,6 @@ local function dotted_label(address, label)
 end
 
 -- The styles a message is written in, in the look's own colours.
-local function look_styles()
-  local function hex(c) return ("#%06x"):format(c & 0xffffff) end
-
-  return mailtext.styles(hex(theme.text), hex(theme.text_dim))
-end
-
 --
 -- `spec` = { account = { address, name }, to, cc, bcc (lists of addresses
 -- or text), subject, body, in_reply_to, references, title, id, replaces =
@@ -197,6 +193,9 @@ function compose.open(spec)
     focus = #plain_list(spec.to) == 0 and "to" or "body",
     W = W, H = H, decode = keys.decoder(), dirty = true, changed = false,
     choice = 1, suggestions = {}, said = nil, files = {},
+    -- The pictures in a styled body, by the name the body has for each:
+    -- { path, name, size }, and `surface` once it has been drawn.
+    pictures = type(spec.pictures) == "table" and spec.pictures or {},
   }, C)
 
   for _, path in ipairs(spec.attachments or {}) do c:add_file(path, true) end
@@ -213,12 +212,12 @@ function compose.open(spec)
   c.signatures = sigs.read(c.account and c.account.address)
 
   if spec.reopened or spec.replaces then
-    c.sig_name, c.sig_text = spec.signature, spec.signature_text
+    c.sig_name, c.sig_text, c.sig_rich = spec.signature, spec.signature_text, spec.signature_rich
   else
     local chosen = c.signatures.chosen and sigs.named(c.signatures, c.signatures.chosen)
 
     if chosen then
-      c.sig_name, c.sig_text = chosen.name, chosen.text
+      c.sig_name, c.sig_text, c.sig_rich = chosen.name, chosen.text, chosen.rich
       body = sigs.swap(body, nil, chosen.text) or body
     end
   end
@@ -262,18 +261,18 @@ function C:make_page(text, rich)
   if self.page and self.page.close then self.page:close() end
 
   if self.styled then
-    local styles, by_name = look_styles()
-    local body = {}
+    local styles, by_name = mailtext.look(theme)
+    local body = mailtext.body(rich, by_name)
 
-    for i, p in ipairs(type(rich) == "table" and rich or {}) do
-      body[i] = richtext.paragraph(p, by_name, "Body")
+    if not body then
+      body = mailtext.paragraphs(text, by_name, true)
+      if self.sig_rich then body = mailtext.swap(body, self.sig_text, self.sig_rich, by_name) or body end
     end
-
-    if #body == 0 then body = mailtext.paragraphs(text, by_name, true) end
 
     self.page = richview.new(ui, { body = body, styles = styles, by_name = by_name, speller = self.speller,
                                    spell_skip = function(n, all) return self:not_mine_styled(n, all) end,
                                    ground = theme.window, inset_x = EDGE,
+                                   pictures = function(name) return self:picture_surface(name) end,
                                    on_change = function() self:edited() end })
   else
     self.page = docview.new(ui, { speller = self.speller,
@@ -310,10 +309,24 @@ function C:set_styled(on)
 
   local text = self:text()
 
-  if not on then self.styles_kept = { text = text, body = self.page:body() } end
+  -- Plain text has nowhere for a picture, so each goes as a file until the
+  -- styles come back.
+  if not on then
+    self.styles_kept = { text = text, body = self.page:body(), files = {} }
+
+    for _, p in ipairs(self:shown_pictures()) do
+      if self:add_file(p.path, true) then self.styles_kept.files[p.path] = true end
+    end
+  end
 
   local kept = on and self.styles_kept
   local same = kept and kept.text == text
+
+  if same then
+    for i = #self.files, 1, -1 do
+      if kept.files[self.files[i].path] then table.remove(self.files, i) end
+    end
+  end
 
   self.styled = on
   self:make_page(text, same and kept.body or nil)
@@ -328,6 +341,9 @@ function C:tool(what)
 
   if what == "link" then
     self:open_link()
+    return
+  elseif what == "picture" then
+    self:choose_file("Add a Picture", function(path) self:add_picture(path) end)
     return
   end
 
@@ -506,6 +522,31 @@ local function bracketed(id)
   return id
 end
 
+-- The files message `m` carries, each written into the folder of the draft
+-- `id`, which goes when the draft does. The paths they were written to.
+local function files_of(m, id)
+  local folder, out = DRAFTS .. "/" .. id .. "-files", {}
+
+  for _, p in ipairs(m:parts()) do
+    if not p.multipart and (p.disposition == "attachment" or p.name ~= "") then
+      local r = regions.make(math.max(p.bound, 1))
+
+      if r then
+        files.make_folder(folder)
+
+        local name = files.free_name(folder, ((p.name ~= "" and p.name or "attachment"):gsub("[/\\]", "-")))
+        local n = m:part_into(p.id, r.at, r.size) or 0
+
+        if name and regions.write_file(folder .. "/" .. name, r, n) then out[#out + 1] = folder .. "/" .. name end
+
+        regions.free(r)
+      end
+    end
+  end
+
+  return out
+end
+
 --
 -- **A reply's beginning**: whom it goes to - the sender, or Reply-To when
 -- the message has one; with Reply All, everyone else it went to but this
@@ -549,30 +590,8 @@ function compose.answer(path, kind, own)
   if kind == "forward" then
     local to = {}
 
-    -- Its files, carried: each written out of the message into a folder
-    -- of this draft's own, which goes when the draft does.
     spec.id = random_id()
-    spec.attachments = {}
-
-    for _, p in ipairs(m:parts()) do
-      if not p.multipart and (p.disposition == "attachment" or p.name ~= "") then
-        local folder = DRAFTS .. "/" .. spec.id .. "-files"
-        local name = (p.name ~= "" and p.name or "attachment"):gsub("[/\\]", "-")
-        local out = regions.make(math.max(p.bound, 1))
-
-        if out then
-          files.make_folder(folder)
-
-          local n = m:part_into(p.id, out.at, out.size) or 0
-
-          if regions.write_file(folder .. "/" .. name, out, n) then
-            spec.attachments[#spec.attachments + 1] = folder .. "/" .. name
-          end
-
-          regions.free(out)
-        end
-      end
-    end
+    spec.attachments = files_of(m, spec.id)
 
     for _, a in ipairs(m:addresses("to")) do to[#to + 1] = written(a) end
 
@@ -644,7 +663,8 @@ function compose.continue(path, mailbox, uid, account, place)
     spec = { account = account, to = m:addresses("to"), cc = m:addresses("cc"),
              subject = m:header("subject") or "", body = plain_text_of(m),
              in_reply_to = bracketed(m:header("in-reply-to")), references = m:header("references"),
-             replaces = { mailbox = mailbox, uid = uid }, title = "Draft" }
+             replaces = { mailbox = mailbox, uid = uid }, title = "Draft", id = random_id() }
+    spec.attachments = files_of(m, spec.id)
     if place then spec.x, spec.y = place.x, place.y end
   end
 
@@ -688,10 +708,14 @@ function C:state()
   local out = { account = self.account, title = self.title, subject = self.rows.subject.text,
                 body = self:text(), styled = self.styled, rich = self.styled and self.page:body() or nil,
                 in_reply_to = self.in_reply_to,
-                references = self.references, replaces = self.replaces, attachments = {},
-                signature = self.sig_name, signature_text = self.sig_text }
+                references = self.references, replaces = self.replaces, attachments = {}, pictures = {},
+                signature = self.sig_name, signature_text = self.sig_text,
+                signature_rich = self.sig_rich }
 
   for i, f in ipairs(self.files) do out.attachments[i] = f.path end
+  for _, p in ipairs(self:shown_pictures()) do
+    out.pictures[p.shown] = { path = p.path, name = p.name, size = p.size }
+  end
 
   for _, name in ipairs({ "to", "cc", "bcc" }) do
     local list = {}
@@ -711,7 +735,7 @@ function C:empty()
   local body = self.sig_text and sigs.swap(s.body, self.sig_text, nil) or s.body
 
   return #s.to == 0 and #s.cc == 0 and #s.bcc == 0 and s.subject == ""
-         and body:match("^%s*$") ~= nil and #self.files == 0
+         and body:match("^%s*$") ~= nil and #self.files == 0 and #self:shown_pictures() == 0
 end
 
 -- Files copied in Tracker, attached. Returns false when the clipboard holds
@@ -721,7 +745,7 @@ function C:paste_files()
 
   if not text or text == "" then return false end
 
-  for path in text:gmatch("[^\n]+") do self:add_file(path) end
+  for path in text:gmatch("[^\n]+") do self:take_file(path) end
 
   return true
 end
@@ -733,8 +757,8 @@ if not ok then return nil, why end
 return a.path
 ]]
 
--- A copied picture, attached as a PNG that Mail's worker keeps in
--- the draft's own folder. Returns false when the clipboard holds none, or has text too.
+-- A copied picture, put in the text when it is styled and attached when it
+-- is not, as a PNG that Mail's worker keeps in the draft's own folder. Returns false when the clipboard holds none, or has text too.
 function C:paste_picture()
   local w = compose.asker
   local got = w and w.ask and wmproto.only_picture() and wmproto.paste_into("picture")
@@ -750,19 +774,135 @@ function C:paste_picture()
 
   self.pasted = (self.pasted or 0) + 1
 
-  local name = "Pasted Picture" .. (self.pasted > 1 and " " .. self.pasted or "") .. ".png"
-
   local folder = DRAFTS .. "/" .. self.id .. "-files"
 
   files.make_folder(folder)
+
+  local name = files.free_name(folder, "Pasted Picture" .. (self.pasted > 1 and " " .. self.pasted or "") .. ".png")
+
   w:ask(KEEP_PNG, { path = folder .. "/" .. name, bytes = png }, function(path, unkept)
     if self.closed then return end
-    if path then self:add_file(path)
+    if path then self:take_file(path)
     else self.said = "The picture could not be attached: " .. tostring(unkept) end
     self.dirty = true
   end, "paste")
 
   return true
+end
+
+--------------------------------------------------------------------------
+-- Pictures in the text (`docs/mail.md` N2).
+--------------------------------------------------------------------------
+
+-- What a mail program anywhere can show. Any other picture is attached.
+local SHOWN = { png = true, jpg = true, jpeg = true, gif = true }
+
+-- A picture's surface, no larger than the window shows it. False when it
+-- would not load, and its place is drawn grey.
+function C:picture_surface(name)
+  local p = self.pictures[name]
+
+  if not p then return nil end
+
+  if p.surface == nil then
+    local whole, why = pictures.from(p.path)
+
+    if whole then
+      local w, h = whole:size()
+      local scale = math.min(1, 1200 / math.max(w, h))
+
+      p.w, p.h, p.surface = w, h, whole
+
+      if scale < 1 then
+        local sw, sh = math.max(1, w * scale // 1 | 0), math.max(1, h * scale // 1 | 0)
+        local small = gfx.surface{ w = sw, h = sh }
+
+        if small then
+          small:stretch(whole, 0, 0, w, h, 0, 0, sw, sh, 255, true)
+          whole:free()
+          p.surface = small
+        end
+      end
+    else
+      p.surface = false
+      print(("mail: composer %s cannot show %s: %s"):format(self.id, p.name, tostring(why)))
+    end
+  end
+
+  return p.surface or nil
+end
+
+-- The pictures in the body, each once, `shown` its name there.
+function C:shown_pictures()
+  local out, seen = {}, {}
+
+  for _, name in ipairs(self.styled and self.page:shown() or {}) do
+    local p = self.pictures[name]
+
+    if p and not seen[name] then
+      seen[name], p.shown = true, name
+      out[#out + 1] = p
+    end
+  end
+
+  return out
+end
+
+-- What the message carries already, in bytes.
+function C:carried()
+  local total = 0
+
+  for _, f in ipairs(self.files) do total = total + f.size end
+  for _, p in ipairs(self:shown_pictures()) do total = total + p.size end
+
+  return total
+end
+
+-- The picture at `path` put in the text at the caret. False, and `said`
+-- why, when it cannot be.
+function C:add_picture(path)
+  local kind = tostring(path):lower():match("%.(%a+)$")
+  local at = fs.getattr(path)
+  local file = path:match("[^/]+$") or path
+
+  if not (at and kind and SHOWN[kind]) then
+    self.said = file .. " is not a PNG, a JPEG or a GIF"
+    return false
+  end
+
+  if self:carried() + (at.size or 0) > FILES_MOST then
+    self.said = ("%s would make it more than 25 MB"):format(file)
+    return false
+  end
+
+  local n = 1
+
+  while self.pictures[("pictures/%d.%s"):format(n, kind)] do n = n + 1 end
+
+  local name = ("pictures/%d.%s"):format(n, kind)
+
+  self.pictures[name] = { path = path, name = file, size = at.size or 0 }
+
+  if not self:picture_surface(name) then
+    self.pictures[name] = nil
+    self.said = file .. " could not be read as a picture"
+    return false
+  end
+
+  self.focus = "body"
+  self.page:picture(name, self.pictures[name].w, self.pictures[name].h)
+  print(("mail: composer %s shows %s, %dx%d, %d bytes"):format(self.id, file, self.pictures[name].w,
+        self.pictures[name].h, at.size or 0))
+  return true
+end
+
+-- A file dropped or pasted: a picture into styled text, anything else a
+-- file beside it.
+function C:take_file(path)
+  local kind = tostring(path):lower():match("%.(%a+)$")
+
+  if self.styled and kind and SHOWN[kind] then return self:add_picture(path) end
+  return self:add_file(path)
 end
 
 -- A file added: a whole path, a file and not a folder, within what a
@@ -780,14 +920,11 @@ function C:add_file(path, quiet)
     return false
   end
 
-  local total = 0
-
   for _, f in ipairs(self.files) do
     if f.path == path then return true end
-    total = total + f.size
   end
 
-  if total + (at.size or 0) > FILES_MOST then
+  if self:carried() + (at.size or 0) > FILES_MOST then
     self.said = ("%s would make it more than 25 MB"):format(path:match("[^/]+$"))
     return false
   end
@@ -800,14 +937,18 @@ function C:add_file(path, quiet)
   return true
 end
 
--- The paperclip: the Open window, in Documents first.
+-- The paperclip, and Styled's picture: the Open window, in Documents first.
 function C:attach()
+  self:choose_file("Attach a File", function(path) self:add_file(path) end)
+end
+
+function C:choose_file(title, take)
   files.make_folder(ATTACH_FROM)
 
-  local chooser = panel.open{ title = "Attach a File", start = self.attach_from or ATTACH_FROM,
+  local chooser = panel.open{ title = title, start = self.attach_from or ATTACH_FROM,
     on_choose = function(path)
       self.attach_from = path:match("^(.*)/[^/]+$")
-      self:add_file(path)
+      take(path)
     end }
 
   if chooser then
@@ -836,14 +977,19 @@ function C:choose_signature(one)
   local body, para
 
   if self.styled then
-    body, para = mailtext.swap(self.page:body(), self.sig_text, new, self.page.by_name)
+    local put = one and one.rich or new
+
+    if self.sig_rich then
+      body, para = mailtext.swap(self.page:body(), self.sig_rich, put, self.page.by_name)
+    end
+    if not body then body, para = mailtext.swap(self.page:body(), self.sig_text, put, self.page.by_name) end
     if body then self.page:put(body, para) end
   else
     body = sigs.swap(self.page:content(), self.sig_text, new)
     if body then self.page:set(body) end
   end
 
-  self.sig_name, self.sig_text = one and one.name or nil, new
+  self.sig_name, self.sig_text, self.sig_rich = one and one.name or nil, new, one and one.rich or nil
   self.dirty = true
   self:edited()
   print(("mail: composer %s signature %s%s"):format(self.id, self.sig_name or "none",
@@ -887,6 +1033,14 @@ end
 function C:build(path)
   local s = self:state()
   local domain = tostring(self.account and self.account.address or ""):match("@(.+)$") or "kosmos"
+  local list, cids = {}, {}
+
+  for i, p in ipairs(self:shown_pictures()) do
+    cids[p.shown] = ("%d.%s@%s"):format(i, self.id, domain)
+    list[i] = { path = p.path, name = p.name, cid = cids[p.shown] }
+  end
+
+  for _, f in ipairs(self.files) do list[#list + 1] = f end
 
   -- Written by `mailout.lua`, the one door to the Outbox an automation's
   -- mail goes through too: the head and text are this window's, the files
@@ -894,10 +1048,11 @@ function C:build(path)
   return mailout.write(path, { from = { name = self.account.name or "", address = self.account.address },
                                to = self:recipients({ "to" }), cc = self:recipients({ "cc" }, { "to" }), subject = s.subject,
                                text = s.body,
-                               html = self.styled and richhtml.message(s.rich, { by_name = self.page.by_name }) or nil,
+                               html = self.styled and richhtml.message(s.rich, { by_name = self.page.by_name,
+                                 pictures = function(name) return cids[name] and "cid:" .. cids[name] end }) or nil,
                                id = self.id .. "@" .. domain,
                                in_reply_to = self.in_reply_to, references = self.references },
-                       self.files)
+                       list)
 end
 
 local function ask(req)
@@ -1300,6 +1455,9 @@ function C:close()
   -- below needs only what is typed, which the window does not hold.
   if self.win and self.win.running then self.win:close() end
   if self.styled then self.page:close() end
+  for _, p in pairs(self.pictures) do
+    if p.surface then p.surface:free() p.surface = nil end
+  end
 
   if not self.sent then
     if self:empty() then
@@ -1966,7 +2124,13 @@ function C:not_mine_styled(n, body)
   if self.others_of ~= body then self.others_of, self.others_at = body, mailtext.others(body) end
   if self.others_at and n >= self.others_at then return true end
 
-  return ("\n" .. (self.sig_text or "") .. "\n"):find("\n" .. richtext.plain(body[n]) .. "\n", 1, true) ~= nil
+  local words = richtext.plain(body[n])
+
+  for _, p in ipairs(self.sig_rich or {}) do
+    if richtext.plain(p) == words then return true end
+  end
+
+  return ("\n" .. (self.sig_text or "") .. "\n"):find("\n" .. words .. "\n", 1, true) ~= nil
 end
 
 --
@@ -2039,7 +2203,7 @@ function C:tend()
       return false
     elseif ev.type == "theme" then
       self.page.ground = theme.window
-      if self.styled then self.page:restyle(look_styles()) end
+      if self.styled then self.page:restyle(mailtext.look(theme)) end
       self.dirty = true
     elseif ev.type == "key" then
       local a, b = self.decode(ev.code)
@@ -2053,7 +2217,7 @@ function C:tend()
       local n = 0
 
       for path in tostring(ev.payload or ""):gmatch("[^\n]+") do
-        if self:add_file(path) then n = n + 1 end
+        if self:take_file(path) then n = n + 1 end
       end
 
       pcall(ui.dropped, self.win, n > 0, n)

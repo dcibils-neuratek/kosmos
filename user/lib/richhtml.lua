@@ -280,6 +280,10 @@ function richhtml.message(body, opts)
     '<!doctype html>\n<html>\n<head>\n<meta charset="utf-8">\n<style>',
     "p,li,blockquote{white-space:pre-wrap}</style>\n</head>\n<body>\n",
     (richhtml.html(body, opts):gsub(' class="[^"]*"', "")
+       -- A picture's width as mail programs read it, and never past the page.
+       :gsub(' style="width:([%d%.]+)mm"', function(mm)
+         return (' width="%d" style="max-width:100%%;height:auto"'):format(math.floor(tonumber(mm) * 96 / 25.4 + 0.5))
+       end)
        :gsub("<blockquote>", '<blockquote style="margin:0 0 1em 0;padding-left:1em;border-left:2px solid #c5ccd6">')),
     "</body>\n</html>\n",
   }

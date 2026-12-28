@@ -1322,6 +1322,7 @@ function look()
 
   looked = sys.ticks()
   read_when_due()
+  leaving_due()
 
   -- Mail Settings' Group by conversation, changed there.
   local grouped = (prefs.read("mail") or {}).conversations ~= false

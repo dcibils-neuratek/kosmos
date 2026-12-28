@@ -318,9 +318,23 @@ static const char *opt_field(lua_State *L, int t, const char *key, size_t *len)
     return s;
 }
 
+/*
+ * Room for the list `key` of the table at 1, left on the stack so that it
+ * lives as long as the call. A text in the list may hold several addresses,
+ * hence 64 more than its length.
+ */
+static void *room_for(lua_State *L, const char *key, size_t each, size_t *most)
+{
+    lua_getfield(L, 1, key);
+    *most = 64 + (lua_istable(L, -1) ? (size_t)lua_rawlen(L, -1) : 0);
+    lua_pop(L, 1);
+    return lua_newuserdatauv(L, *most * each, 0);
+}
+
 static int l_build(lua_State *L)
 {
-    static struct mime_address to[64], cc[64], from[1];
+    struct mime_address from[1], *to, *cc;
+    size_t to_most, cc_most;
     struct mail_draft d;
     uint8_t *at = (uint8_t *)(uintptr_t)luaL_checkinteger(L, 2);
     size_t cap = (size_t)luaL_checkinteger(L, 3);
@@ -334,8 +348,10 @@ static int l_build(lua_State *L)
 
     d.from_name = from[0].name;
     d.from_address = from[0].address;
-    d.nto = take_addresses(L, 1, "to", to, 64);
-    d.ncc = take_addresses(L, 1, "cc", cc, 64);
+    to = room_for(L, "to", sizeof *to, &to_most);
+    cc = room_for(L, "cc", sizeof *cc, &cc_most);
+    d.nto = take_addresses(L, 1, "to", to, to_most);
+    d.ncc = take_addresses(L, 1, "cc", cc, cc_most);
     d.to = to;
     d.cc = cc;
     d.subject = opt_field(L, 1, "subject", NULL);
@@ -346,13 +362,14 @@ static int l_build(lua_State *L)
     d.references = opt_field(L, 1, "references", NULL);
     luaL_argcheck(L, d.message_id[0], 1, "a message needs its id");
 
-    /* Files: up to 32, each in a region whose address and size are given. */
+    /* Files, each in a region whose address and size are given. */
     {
-        static struct mail_attachment att[32];
+        size_t most;
+        struct mail_attachment *att = room_for(L, "attachments", sizeof *att, &most);
         size_t n = 0;
 
         if (lua_getfield(L, 1, "attachments") == LUA_TTABLE) {
-            for (lua_Integer i = 1; n < 32; i++) {
+            for (lua_Integer i = 1; n < most; i++) {
                 if (lua_rawgeti(L, -1, i) != LUA_TTABLE) {
                     lua_pop(L, 1);
                     break;
@@ -366,7 +383,9 @@ static int l_build(lua_State *L)
                 att[n].bytes = (const uint8_t *)(uintptr_t)luaL_checkinteger(L, -1);
                 lua_getfield(L, -4, "bytes");
                 att[n].len = (size_t)luaL_checkinteger(L, -1);
-                lua_pop(L, 4);
+                lua_getfield(L, -5, "cid");
+                att[n].cid = luaL_optstring(L, -1, "");
+                lua_pop(L, 5);
 
                 /* The strings stay alive: `t` holds the tables that hold them. */
                 if (att[n].bytes == NULL && att[n].len > 0) return luaL_error(L, "build: a file needs a mapped region");

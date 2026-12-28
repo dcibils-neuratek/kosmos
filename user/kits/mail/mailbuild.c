@@ -10,6 +10,8 @@
  * **With attachments** (M7) it is `multipart/mixed`: the text first, then
  * each file in base64 in lines of 76, a name that is not ASCII written as
  * RFC 2231 has it.
+ * **Styled** it is `multipart/alternative`, the text and then the HTML, and
+ * the pictures the HTML shows are beside it in `multipart/related`.
  * The boundary begins `=_`, which quoted-printable never writes, so the
  * text is sent quoted-printable whenever there are files and no line of it
  * can be mistaken for the boundary.
@@ -465,6 +467,36 @@ static void text_part(struct out *o, const char *type, const uint8_t *b, size_t 
     body_lines(o, b, len, qp ? qp_line : plain_line);
 }
 
+/* A picture the HTML shows, rather than a file. */
+static int shown(const struct mail_draft *d, const struct mail_attachment *a)
+{
+    return d->html_len > 0 && a->cid && a->cid[0];
+}
+
+/* One part of a file, in base64. */
+static void file_part(struct out *o, const struct mail_attachment *a, int picture)
+{
+    const char *name = a->name && a->name[0] ? a->name : "attachment";
+
+    puts_(o, "Content-Type: ");
+    puts_(o, a->type && a->type[0] ? a->type : "application/octet-stream");
+    name_param(o, "name", name);
+    crlf(o);
+    puts_(o, picture ? "Content-Disposition: inline" : "Content-Disposition: attachment");
+    name_param(o, "filename", name);
+    crlf(o);
+    if (picture) {
+        puts_(o, "Content-ID: <");
+        puts_(o, a->cid);
+        puts_(o, ">");
+        crlf(o);
+    }
+    puts_(o, "Content-Transfer-Encoding: base64");
+    crlf(o);
+    crlf(o);
+    base64_lines(o, a->bytes, a->len);
+}
+
 size_t mail_build(const struct mail_draft *d, uint8_t *out, size_t room)
 {
     struct out o = { out, room, 0, 0 };
@@ -472,10 +504,14 @@ size_t mail_build(const struct mail_draft *d, uint8_t *out, size_t room)
     /* Quoted-printable writes every "=" as "=3D", so no line can be a boundary. */
     int qp = d->natt > 0 || styled || !seven_bit(d->text, d->text_len);
     const char *id = d->message_id ? d->message_id : "";
-    char bound[40], either[40];
+    char bound[40], either[40], beside[40];
+    size_t pictures = 0;
 
     boundary(bound, sizeof bound, "=_kosmos_", id);
     boundary(either, sizeof either, "=_kosmos_text_", id);
+    boundary(beside, sizeof beside, "=_kosmos_html_", id);
+
+    for (size_t i = 0; i < d->natt; i++) pictures += shown(d, &d->att[i]) ? 1 : 0;
 
     date_field(&o, d->date, d->zone);
 
@@ -521,7 +557,7 @@ size_t mail_build(const struct mail_draft *d, uint8_t *out, size_t room)
     puts_(&o, "MIME-Version: 1.0");
     crlf(&o);
 
-    if (d->natt > 0) multipart(&o, "mixed", bound);
+    if (d->natt > pictures) multipart(&o, "mixed", bound);
 
     /* The same words twice, the plainest first (RFC 2046, 5.1.4). */
     if (styled) multipart(&o, "alternative", either);
@@ -529,29 +565,26 @@ size_t mail_build(const struct mail_draft *d, uint8_t *out, size_t room)
 
     if (styled) {
         delimiter(&o, either, 0);
+        if (pictures) multipart(&o, "related;\r\n type=\"text/html\"", beside);
         text_part(&o, "text/html", d->html, d->html_len, qp);
+
+        for (size_t i = 0; i < d->natt; i++) {
+            if (!shown(d, &d->att[i])) continue;
+            delimiter(&o, beside, 0);
+            file_part(&o, &d->att[i], 1);
+        }
+
+        if (pictures) delimiter(&o, beside, 1);
         delimiter(&o, either, 1);
     }
 
     for (size_t i = 0; i < d->natt; i++) {
-        const struct mail_attachment *a = &d->att[i];
-        const char *name = a->name && a->name[0] ? a->name : "attachment";
-
+        if (shown(d, &d->att[i])) continue;
         delimiter(&o, bound, 0);
-        puts_(&o, "Content-Type: ");
-        puts_(&o, a->type && a->type[0] ? a->type : "application/octet-stream");
-        name_param(&o, "name", name);
-        crlf(&o);
-        puts_(&o, "Content-Disposition: attachment");
-        name_param(&o, "filename", name);
-        crlf(&o);
-        puts_(&o, "Content-Transfer-Encoding: base64");
-        crlf(&o);
-        crlf(&o);
-        base64_lines(&o, a->bytes, a->len);
+        file_part(&o, &d->att[i], 0);
     }
 
-    if (d->natt > 0) delimiter(&o, bound, 1);
+    if (d->natt > pictures) delimiter(&o, bound, 1);
 
     return o.n;
 }

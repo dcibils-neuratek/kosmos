@@ -374,6 +374,41 @@ return out
   --
   local reading, again = false, false
 
+  -- Messages taken away here and still in their folder, `path` to when they
+  -- are shown again if `maild` could not move them. A listing made before it
+  -- did would put them back in the list for a moment.
+  local LEAVING_FOR = 30 * counter_hz
+
+  leaving = {}
+
+  local function without_leaving(got)
+    local there, kept = {}, {}
+
+    for _, name in ipairs(got.names) do
+      local path = got.folder .. "/" .. name
+
+      there[path] = true
+      if not leaving[path] then kept[#kept + 1] = name end
+    end
+
+    for path in pairs(leaving) do
+      if path:match("^(.*)/[^/]+$") == got.folder and not there[path] then leaving[path] = nil end
+    end
+
+    return kept
+  end
+
+  -- The ones that never left, shown again.
+  function leaving_due()
+    local now, back = sys.ticks(), false
+
+    for path, due in pairs(leaving) do
+      if now > due then leaving[path], back = nil, true end
+    end
+
+    if back then read_rows(true) end
+  end
+
   local function ask_rows()
     local folders, seed = {}, {}
 
@@ -403,6 +438,7 @@ return out
       end
 
       for _, got in ipairs(answer) do
+        got.names = without_leaving(got)
         listings[got.folder] = got.names
 
         if got.index and not seeded[got.folder] then
@@ -777,6 +813,7 @@ return out
           if leaves then
             if not facts_of(r).seen then counts_change(-1, r) end
             gone[r.path] = true
+            leaving[r.path] = sys.ticks() + LEAVING_FOR
           end
 
           if kind == "junk" or kind == "notjunk" then

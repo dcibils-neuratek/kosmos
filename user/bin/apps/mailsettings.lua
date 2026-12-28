@@ -43,7 +43,9 @@ local ui = use("/Kosmos/Libraries/ui.lua")
 local prefs = use("/Kosmos/Libraries/prefs.lua")
 local sigs = use("/Kosmos/Libraries/mailsigs.lua")
 local mailrules = use("/Kosmos/Libraries/mailrules.lua")
-local docview = use("/Kosmos/Libraries/docview.lua")
+local richtext = use("/Kosmos/Libraries/richtext.lua")
+local mailtext = use("/Kosmos/Libraries/mailtext.lua")
+local richfield = use("/Kosmos/Libraries/richfield.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local theme = ui.theme
 local L = ui.layout
@@ -437,8 +439,52 @@ end
 --------------------------------------------------------------------------
 
 local chosen_account = nil
+local sig_boxes = {}      -- the page's text boxes, closed when it is made again
+
+-- The address of a link, for the words chosen in the box `f`.
+local function ask_link(f)
+  close_sheet()
+
+  local a, b, was = f:words()
+  local s = ui.sheet{ title = "Link", w = 460 }
+  local LABEL = "Address"
+
+  sheet = s
+  s:top(64)
+
+  local field = s:row(LABEL, ui.field{ w = 260, name = "Link address", text = was or "", hint = "www.example.org" },
+                      "A web or mail address")
+
+  local function done()
+    local address = richtext.link_address(tostring(field.text or ""))
+
+    if not address then return sheet_says(LABEL, "Not a web or mail address") end
+    if a then f:link(a, b, address) else f:link_new(field.text, address) end
+    close_sheet()
+    win:focus_on(f.box)
+    print("mailsettings: a signature links to " .. address)
+  end
+
+  field.on_enter = done
+
+  local foot = { { "Done", done, true }, { "Cancel", close_sheet } }
+
+  if was then
+    foot[3] = { "Remove Link", function()
+      f:link(a, b, false)
+      close_sheet()
+    end }
+  end
+
+  s:foot(foot)
+  win:add(s)
+  win:focus_on(field)
+end
 
 local function page_signatures()
+  for _, f in ipairs(sig_boxes) do f:close() end
+  sig_boxes = {}
+
   local list = accounts()
   local groups = {}
 
@@ -492,17 +538,16 @@ local function page_signatures()
 
   for i, s in ipairs(t.list) do
     local name = ui.field{ w = 220, text = s.name, name = "Name " .. i }
-    local text = docview.new(ui, { x = 0, y = 0, w = 220, h = 64, text = s.text, wrap = true,
-                                   takes_tab = false, ground = theme.sunken })
+    local styles, by_name = mailtext.look(theme)
+    local text = richfield.new(ui, {
+      w = 300, h = 84, name = "Text " .. i, styles = styles, by_name = by_name, on_link = ask_link,
+      body = mailtext.body(s.rich, by_name) or mailtext.paragraphs(s.text, by_name, true),
+      on_change = function(f)
+        s.text, s.rich = f:text(), f:body()
+        keep()
+      end })
 
-    -- Published by name as a field is (`window:controls`), so an
-    -- automation reads and writes a signature's text as it does its name.
-    text.control, text.name = "text", "Text " .. i
-    function text:read() return self:content() end
-    function text:write(value)
-      self:set(tostring(value or ""))
-      self.on_change(self)
-    end
+    sig_boxes[#sig_boxes + 1] = text
 
     name.on_change = function(_, value)
       value = tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -511,11 +556,6 @@ local function page_signatures()
       if value == "" or (value ~= s.name and sigs.named(t, value)) then return end
       if t.chosen == s.name then t.chosen = value end
       s.name = value
-      keep()
-    end
-
-    text.on_change = function(view)
-      s.text = view:content()
       keep()
     end
 

@@ -7346,7 +7346,15 @@ function ui.list_choice(key_of)
     return self:only(items, n)
   end
 
+  -- From the item the cursor is on, which other items arriving or leaving
+  -- may have moved.
   function c:move(items, by, mods)
+    local at = items[self.cursor or 0]
+
+    if self.cursor_key and not (at and key_of(at) == self.cursor_key) then
+      self.cursor = index_of(items, self.cursor_key) or self.cursor
+    end
+
     local n = math.max(1, math.min(#items, (self.cursor or 0) + by))
 
     if not items[n] then return false end
@@ -7529,6 +7537,7 @@ function ui.list(spec)
     if first then
       self.selected = first
       self.choice.cursor, self.choice.anchor = first, key(self.items[first])
+      self.choice.cursor_key = self.choice.anchor
     end
 
     chosen_changed(self)

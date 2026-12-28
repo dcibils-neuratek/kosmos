@@ -5,12 +5,12 @@
 -- folder as `signatures`, a tabletext file -
 --
 --   { chosen = "Home", list = { { name = "Home", text = "Lena" },
---                               { name = "Work", text = "Lena Moreau\nNorthbank Studio" } } }
+--                               { name = "Work", text = "Lena Moreau\nNorthbank Studio", rich = ... } } }
 --
 -- `chosen` is the one a new message starts with; none when it is nil. The
 -- composer reads it and puts a signature at the foot of what is written;
--- Settings' Signatures page (D5) writes it. Plain text for now: a styled
--- one waits for `richhtml.lua`, as the composer's styled text does.
+-- Settings' Signatures page (D5) writes it. `rich` is the same signature as
+-- a `richtext` body, for a styled message; one without it is plain.
 --
 
 local sigs = {}
@@ -22,7 +22,7 @@ local function path(address) return HOME .. "/" .. tostring(address) .. "/signat
 
 --
 -- An account's signatures, always in this shape whatever the file held: a
--- list of `{ name, text }`, names unique and none empty, and `chosen` one of
+-- list of `{ name, text, rich }`, names unique and none empty, and `chosen` one of
 -- them or nil.
 --
 function sigs.read(address)
@@ -36,7 +36,11 @@ function sigs.read(address)
 
     if name ~= "" and not seen[name] and #out.list < MOST then
       seen[name] = true
-      out.list[#out.list + 1] = { name = name, text = tostring(s.text or ""):sub(1, TEXT_MOST) }
+      local text = tostring(s.text or "")
+
+      -- One cut short is plain, or its two halves would differ.
+      out.list[#out.list + 1] = { name = name, text = text:sub(1, TEXT_MOST),
+                                  rich = #text <= TEXT_MOST and type(s.rich) == "table" and s.rich or nil }
     end
   end
 

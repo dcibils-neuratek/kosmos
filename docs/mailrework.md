@@ -499,8 +499,17 @@ link and a quote.
   returns them.
 - New messages are plain until Mail Settings, Composing, New messages says
   Styled. A draft opened on another computer has its text alone.
-- Left of N2: pictures dropped into the text (`cid:`), styled signatures, the
-  size and the colour, and a choice for each account.
+- **Pictures in the text and styled signatures** are built (0.12.489,
+  `testing.md` 18.1390). A PNG, JPEG or GIF pasted or dropped on a styled
+  message goes in at the caret, and so does one chosen with a seventh tool,
+  Picture, which the page does not draw. The message carries it beside its HTML
+  in `multipart/related`, by a Content-ID. Made plain, a message has its
+  pictures as attachments until it is styled again.
+- `richfield.lua` is styled text as a control of the kit, with its four tools
+  over it. Mail Settings writes signatures in it, and the file keeps each as
+  `rich` beside `text`.
+- Left of N2: the size and the colour, a choice for each account, and a picture
+  in a signature.
 
 ### What is built, 2 December 2026
 

@@ -392,7 +392,7 @@ int main(void)
          * looks like the boundary does not end a part. */
         {
             static uint8_t pic[5000];
-            struct mail_attachment att[2];
+            struct mail_attachment att[2] = { { 0 }, { 0 } };
             const char *t2 = "Here they are.\n--=_kosmos_ is not a boundary here\n";
             size_t k2;
             const char *body2;
@@ -448,6 +448,33 @@ int main(void)
                 check(hp > 0 && strstr(body2, "<b>they</b>") && strstr(body2, "S\xc3\xa1" "bado = Saturday"),
                       "the HTML did not read back as written");
                 check(find("image/jpeg") > hp, "the files did not come after the text");
+
+                /* The second file a picture the HTML shows: beside the HTML,
+                 * inside the alternative, and the first still a file. */
+                {
+                    struct mail_attachment two[2];
+                    long ip;
+
+                    two[0] = d.att[0];
+                    two[1] = d.att[1];
+                    two[1].cid = "1.x@example.com";
+                    d.att = two;
+                    n = mail_build(&d, out, sizeof out);
+                    check(n < sizeof out && mime_parse(&msg, out, n) == 0 && msg.nparts == 7
+                          && strcmp(msg.part[0].type, "multipart/mixed") == 0
+                          && strcmp(msg.part[1].type, "multipart/alternative") == 0
+                          && strcmp(msg.part[2].type, "text/plain") == 0
+                          && strcmp(msg.part[3].type, "multipart/related") == 0
+                          && strcmp(msg.part[4].type, "text/html") == 0,
+                          "a picture in the text is not beside the HTML it belongs to");
+                    ip = 5;
+                    body2 = content((size_t)ip, &k2);
+                    check(strcmp(msg.part[ip].cid, "1.x@example.com") == 0
+                          && strcmp(msg.part[ip].disposition, "inline") == 0
+                          && k2 == two[1].len && memcmp(body2, two[1].bytes, k2) == 0,
+                          "the picture in the text did not come back whole under its Content-ID");
+                    check(strcmp(msg.part[6].disposition, "attachment") == 0, "the file beside it is not attached");
+                }
 
                 d.att = NULL;
                 d.natt = 0;

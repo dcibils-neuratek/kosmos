@@ -95,7 +95,8 @@ return function(_ENV)
 
         if attached then
           attachments[#attachments + 1] = { name = p.name ~= "" and p.name or p.type,
-                                            bytes = p.bytes, id = p.id, type = p.type }
+                                            bytes = p.bytes, id = p.id, type = p.type,
+                                            cid = p.disposition ~= "attachment" and p.cid or nil }
         elseif p.type == "text/plain" and not plain then
           plain = p
         elseif p.type == "text/html" and not html then
@@ -125,6 +126,13 @@ return function(_ENV)
           cids[p.cid] = { type = p.type, bytes = bytes }
           cid_bytes = cid_bytes + #bytes
         end
+      end
+
+      -- One the HTML shows is not a file beside it as well.
+      for i = #attachments, 1, -1 do
+        local cid = attachments[i].cid
+
+        if cid and cids[cid] and html_source:find("cid:" .. cid, 1, true) then table.remove(attachments, i) end
       end
     end
 

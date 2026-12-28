@@ -8,7 +8,7 @@
 --   local v = richview.new(ui, { body = body, styles = styles, by_name = by_name,
 --                                ground = theme.window, on_change = fn })
 --   v.w, v.h = 640, 400
---   v:draw(surface, x, y)
+--   v:draw(surface, x, y)                  or v:render(), its own surface
 --
 --   v:key(c)  v:edit(kind)  v:wheel(n)     true when they did something
 --   v:mouse(action, x, y)                  in the view's own pixels
@@ -20,6 +20,10 @@
 --   v:words()                              the link or words at the caret: two
 --                                          places and the address, or nil
 --   v:link(a, b, address)                  a link from `a` to `b`; false takes it off
+--   v:picture(name, w, h)                  a picture after the caret's paragraph,
+--                                          `w` by `h` pixels; `o.pictures(name)`
+--                                          gives its surface
+--   v:shown()                              the names of the pictures in it, in order
 --   v:restyle(styles, by_name)             other styles, for a new look
 --
 -- Spelling is as `docview` has it: `speller`, `spell_skip(n, body)`,
@@ -40,7 +44,7 @@ local SCALE = 4 / 3
 local PT_TO_MM = 25.4 / 72
 
 -- One measure and one set of rasters for every view in the program.
-local measure, drawer
+local measure
 
 local V = {}
 V.__index = V
@@ -48,13 +52,13 @@ V.__index = V
 function richview.new(ui, o)
   if not measure then
     measure = faces.measure(faces.catalogue(gfx.typefaces()), gfx.typeface)
-    drawer = pagedraw.new(measure)
   end
 
   local v = setmetatable({
     ui = ui, x = 0, y = 0, w = o.w or 400, h = o.h or 300, ground = o.ground,
     speller = o.speller, spell_skip = o.spell_skip, on_change = o.on_change,
     inset_x = o.inset_x or 18, inset_y = o.inset_y or 10,
+    drawer = pagedraw.new(measure, o.pictures),
     scroll = 0, focused = false, version = 0, waves = {}, cache = nil,
     spelt = setmetatable({}, { __mode = "k" }),
   }, V)
@@ -191,6 +195,52 @@ end
 function V:link(a, b, address)
   self.ed.anchor = nil
   self.ed:edited(richtext.format(self.doc.body, a, b, { link = address }, self.by_name), b, "link")
+end
+
+--------------------------------------------------------------------------
+-- Pictures.
+--------------------------------------------------------------------------
+
+-- In place of the caret's paragraph when that is empty, no wider than the
+-- column, and with a paragraph after it to go on typing in.
+function V:picture(name, w, h)
+  local ed, body = self.ed, {}
+  local column = math.max(40, self.w - 2 * self.inset_x)
+  local mm = 25.4 / 96
+  local scale = math.min(1, column / w)
+
+  for i, p in ipairs(self.doc.body) do body[i] = p end
+
+  local n = ed.caret.para
+  local here = body[n]
+  local empty = not richtext.solid(here) and richtext.plain(here) == ""
+  local put = richtext.paragraph({ style = writedoc.BODY,
+                                   picture = { name = name, width_mm = math.max(1, w * scale * mm),
+                                               height_mm = math.max(1, h * scale * mm) } },
+                                 self.by_name, writedoc.BODY)
+
+  if empty then body[n] = put
+  else
+    n = n + 1
+    table.insert(body, n, put)
+  end
+
+  if not body[n + 1] or richtext.solid(body[n + 1]) or body[n + 1].style ~= writedoc.BODY then
+    table.insert(body, n + 1, richtext.paragraph({ style = writedoc.BODY, runs = {} }, self.by_name, writedoc.BODY))
+  end
+
+  ed.anchor = nil
+  ed:edited(body, { para = n + 1, at = 1 }, "picture")
+end
+
+function V:shown()
+  local out = {}
+
+  for _, p in ipairs(self.doc.body) do
+    if p.picture then out[#out + 1] = p.picture.name end
+  end
+
+  return out
 end
 
 --------------------------------------------------------------------------
@@ -358,7 +408,7 @@ end
 
 -- The view into `s` at `x`, `y`: drawn on a surface of its own when it has
 -- changed, so text scrolled past the edge stays out of the window's rows.
-function V:draw(s, x, y)
+function V:render()
   local theme = self.ui.theme
   local set, tall = self:page_set(), self:tall()
 
@@ -396,7 +446,7 @@ function V:draw(s, x, y)
     end
 
     band:fill(0, 0, self.w, self.h, self.ground)
-    drawer:page(set, set.pages[1], band, SCALE, 0, -self.scroll, self.ground, marks)
+    self.drawer:page(set, set.pages[1], band, SCALE, 0, -self.scroll, self.ground, marks)
 
     local cx, cy, ch = self:caret_box()
 
@@ -411,8 +461,10 @@ function V:draw(s, x, y)
     self.drawn_for = key
   end
 
-  s:blit(self.band, 0, 0, self.w, self.h, x, y)
+  return self.band
 end
+
+function V:draw(s, x, y) s:blit(self:render(), 0, 0, self.w, self.h, x, y) end
 
 -- Its surface given back, once the window has closed.
 function V:close()

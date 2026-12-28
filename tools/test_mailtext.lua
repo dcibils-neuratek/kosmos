@@ -62,6 +62,17 @@ same("one written over is left", mailtext.swap(reply, "Lena", "L", by_name), nil
 same("alone and taken away leaves a paragraph",
      #mailtext.swap(mailtext.paragraphs("Lena", by_name), "Lena", nil, by_name), 1)
 
+-- A styled one, in for its words and out again.
+local rich = richtext.format(mailtext.paragraphs("Lena\nNorthbank", by_name), { para = 1, at = 1 },
+                             { para = 1, at = 5 }, { weight = "Bold" }, by_name)
+local bold = mailtext.swap(signed, "Lena\nNorthbank", rich, by_name)
+
+same("a styled signature is bold where it was", bold[2].runs[1].weight, "Bold")
+same("its text is the same", mailtext.text(bold, by_name), mailtext.text(signed, by_name))
+same("found by its body", mailtext.text(mailtext.swap(bold, rich, nil, by_name), by_name),
+     mailtext.text(reply, by_name))
+same("no body kept is none", mailtext.body({}, by_name), nil)
+
 -- As HTML.
 local body = mailtext.paragraphs('Meet at nine <class="x">\n\n> before', by_name)
 

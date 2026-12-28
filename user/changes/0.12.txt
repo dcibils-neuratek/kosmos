@@ -1,3 +1,18 @@
+0.12.489  27 December 2026
+Mail: pictures inside a styled message
+    Paste or drop a picture where you are writing, or press the picture button
+    in Styled's tools. It is sent with the message and shown in its place.
+Mail: signatures in bold, italic, underline and with links
+    Write them in Mail Settings, Signatures. A plain message has the same words
+    without the styles.
+Mail: every attachment and every address is sent
+    A message lost any file past 32, and left out names past 64 in To and Cc.
+Mail: a message moved or sent to Junk does not come back for a moment
+    It could show again until the next check, and Shift with an arrow key then
+    did nothing.
+Mail: files in a draft begun on another computer are kept
+    Going on with one here lost the files it carried.
+
 0.12.488  27 December 2026
 Keyboard: your letters reach other computers and Linux
     Type ñ, ú, € or @ through Screen sharing, in Remote Screen or in the Linux

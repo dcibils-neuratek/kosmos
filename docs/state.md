@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-27, at 0.12.488.
+Last updated: 2026-12-27, at 0.12.489.
 
 ---
 
@@ -20,7 +20,8 @@ and Tracker's preview panel (0.12.480, 18.1381). **Xavier's redesign is built, L
 (0.12.481 to 0.12.483, 18.1382 to 18.1384): any model asked, keys in the keyring, the
 monthly limit, and the new window. **Kosmos's own chat server** runs since 0.12.486
 (`ircd`, 18.1387), with its page in Servers and invitations since 0.12.487 (18.1388). Keyboard layouts are
-done: K7, other computers and Linux, in 0.12.488 (18.1389). **Next**: R1-1 and the rest of `release1.md`. Asked today for after Release 1,
+done: K7, other computers and Linux, in 0.12.488 (18.1389). Mail has pictures
+in its text and styled signatures since 0.12.489 (18.1390). **Next**: R1-1 and the rest of `release1.md`. Asked today for after Release 1,
 on the roadmap: Cafesa3D as a full 3D package, Kosmos Cloud, and an encrypted `/Home`.
 
 **27 December: the clipboard is done** (0.12.467 to 0.12.471, `testing.md` 18.1368 to
