@@ -132,7 +132,16 @@ class Machine:
         path = "/Temporary/m700/%02d-%s.txt" % (self.shown, re.sub(r"\W+", "-", title))
         self.put(text, path)
         x, y = self.terminal
+        shown = self.run("log cat").count("(cat) ended")
         self.steps("click %d %d; type cat %s\\n" % (x, y, path))
+
+        # Keys still on their way go to whatever window opens next, and
+        # Return is Record in Screenshot's.
+        for _ in range(10):
+            if self.run("log cat").count("(cat) ended") != shown:
+                break
+
+            time.sleep(0.3)
 
 
 def number(pattern, text, cast=float):
@@ -503,6 +512,13 @@ class Suite:
         self.note("frame mean us", number(r"busy\s+[\d.]+ ms total\s+([\d.]+) us mean", out))
         self.note("frame worst ms", number(r"us mean\s+([\d.]+) ms WORST", out))
         self.note("compose ns a pixel", number(r"([\d.]+) ns a pixel", out))
+
+        # A frame is 16 ms. What was running, and the log, when one took 50.
+        if (self.numbers.get("frame worst ms") or 0) > 50:
+            self.test("a slow frame, and what runs", "profile 3")
+
+            with open(os.path.join(self.folder, "a-slow-frame-log.txt"), "w") as f:
+                f.write(self.m.run("log all"))
 
     # ---- every application ----
 
