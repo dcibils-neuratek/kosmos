@@ -54681,3 +54681,22 @@ Linux with them on; `log` looks for one word; `loading` is not opened.
 
 Before it, `checkhome` read that machine's `/Home`: 455 folders and 31,898
 files, nothing damaged.
+
+**Measured on the M700 after it**, over the same 1.5 GB of packages at login:
+
+| build | missed by the card | no room in the stack's ring |
+|---|---|---|
+| 0.12.495, 32 slots | 2,922 | 111 |
+| 0.12.496, 256 slots | 76 | 1,090 at 120 s, 2,246 by the end of the suite |
+| 256 slots, a frame left on the card until the next tick | 14,081 | 0 |
+
+So the loss is a third of what it was in the download, and what is left is the
+stack falling more than 3 ms behind. Leaving frames on the card was tried and
+taken out: a tick is 4 ms, and the card's ring fills in 3. The suite now
+allows one frame in a thousand, since the packages come in while it counts;
+0.12.496 fails that too, at 1,053 of 206,603.
+
+The suite passed 166 of 168 on 0.12.496, those two lines being the ones that
+failed. The round trip that read 133 us on 0.12.495 reads 27, and 21 to 22 on
+an idle machine: that run had a second desktop open, or something else that
+was not found.
