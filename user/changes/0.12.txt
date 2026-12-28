@@ -1,3 +1,8 @@
+0.12.492  27 December 2026
+Sandboxes: Linux opens from its card there
+    Linux is no longer an entry of its own in the menu. A task that is
+    running says so, where it said Stopped.
+
 0.12.491  27 December 2026
 IDE: Replicants and Cube among its examples
     New Project, Examples. Clock, Adopt and 3D Cube are gone from the

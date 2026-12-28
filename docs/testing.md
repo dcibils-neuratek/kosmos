@@ -54536,3 +54536,19 @@ and refused `/Temporary`), `x86-tcc-2` (the twelve examples), `x86-ide`,
 
 **Not covered**: Replicants run from a project the IDE made, rather than from
 `/Kosmos/Examples`. The website's picture of the cube is still there.
+
+## 18.1393 Linux opens from Sandboxes, and a running task says so
+
+Linux leaves the menu. Where Alpine's image is on the disk, Sandboxes shows a
+Linux card whose Open starts its window or brings it forward. The card has no
+Start, Restart, Delete or Settings: those are the Linux window's own.
+
+Two faults found on the way. `state_of` answered `true` for a saved task that
+was running, for want of brackets, so its card said Stopped and offered Start
+and Delete. And the sidebar's processors counted a running task twice.
+
+**Held by**: `arm-sandboxwin` (a saved task shown running, the card last and stopped, Open heard, Linux's
+window opened and closed), `arm-sandbox-linuxwin`, `arm-sandbox-linuxsetup`,
+`host`.
+
+**Not covered**: the card while Linux runs; bringing an open Linux window forward; any of it on x86-64.

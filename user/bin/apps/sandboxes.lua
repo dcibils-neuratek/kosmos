@@ -138,6 +138,38 @@ local function read_console()
   return arrived
 end
 
+--
+-- **Linux** (`docs/linux.md`): its screen, its disk and its setup are the
+-- Linux window's, so it has a card and a button here that opens that window.
+--
+local LINUX = "linux"
+
+-- Marks the Linux sandbox, or adds a stopped one where its image is here.
+local function add_linux()
+  for _, s in ipairs(all) do
+    if s.name == LINUX then
+      s.window, s.task, s.network = LINUX, nil, "outgoing"
+      return
+    end
+  end
+
+  for _, i in ipairs(images) do
+    if i.name == "alpine" then
+      local s = sandboxes.parse("", LINUX)
+
+      s.window, s.memory, s.network = LINUX, 2048, "outgoing"
+      all[#all + 1] = s
+      return
+    end
+  end
+end
+
+-- Opens the sandbox's own window, or brings it to the front.
+local function show_window(s)
+  fs.send("/Running/wm", { type = "launch", program = s.window, front = true, wait = false })
+  print("sandboxes: opening " .. s.window)
+end
+
 local function refresh(full)
   local now = sys.ticks()
 
@@ -156,6 +188,7 @@ local function refresh(full)
   end
 
   all = sandboxes.all()
+  add_linux()
 
   for _, s in ipairs(all) do
     if s.now then
@@ -221,7 +254,7 @@ local function state_of(s)
   if not s.now then return "stopped" end
   if not s.now.running then return "ended" end
 
-  return s.kind == "task" or s.task and "task" or "running"
+  return (s.kind == "task" or s.task) and "task" or "running"
 end
 
 local function shown()
@@ -488,7 +521,7 @@ function side:draw(g)
   g:text(18, y + (24 - gfx.height(small)) // 2, "Machine", theme.text_dim, nil, small)
   y = y + 24 + 2
   local lines = {
-    ("%d of %d processors"):format(c.running + c.tasks, machine.cpus or 1),
+    ("%d of %d processors"):format(c.running, machine.cpus or 1),
     ("%s given"):format(amount_of(given_mb(), (machine.ram or 0) // MB)),
   }
 
@@ -614,7 +647,7 @@ end
 
 local function subtitle(s)
   local image = image_title(s.image)
-  local what = s.command ~= "" and s.command or (s.task and "" or "a shell")
+  local what = s.command ~= "" and s.command or (s.window and "a web browser" or s.task and "" or "a shell")
   local up = up_for(s)
   local parts = { image }
 
@@ -685,13 +718,17 @@ local function draw_card(g, s, x, y, w)
 
   local bx, by = ix, y + CARD_H - 46
 
+  if s.window then
+    bx = button(g, bx, by, "Open", function() show_window(s) end, true)
+  end
+
   if st == "running" or st == "task" then
     bx = button(g, bx, by, "Console", function() open(s.name, 2) end)
     bx = button(g, bx, by, "Stop", function() stop(s.name) end)
 
-    if not s.task then button(g, bx, by, "Restart", function() restart(s.name) end) end
+    if not s.task and not s.window then button(g, bx, by, "Restart", function() restart(s.name) end) end
   elseif st == "stopped" or st == "ended" then
-    if not s.task then
+    if not s.task and not s.window then
       bx = button(g, bx, by, "Start", function() start(s.name) end, true)
       button(g, bx, by, "Delete", function() delete(s.name) end)
     end
@@ -754,7 +791,11 @@ function grid:mouse(action, x, y)
           chosen, grid.clicked = s.name, sys.ticks()
           print("sandboxes: chose " .. s.name)
 
-          if again then open(s.name, 1) end
+          if again and s.window then
+            show_window(s)
+          elseif again then
+            open(s.name, 1)
+          end
         end
       end
     end
@@ -865,7 +906,7 @@ function detail:draw(g)
   right("...", function()
     local items = { { text = "Every sandbox", on_choose = function() watched = nil print("sandboxes: back") end } }
 
-    if st ~= "running" and st ~= "task" and not s.task then
+    if st ~= "running" and st ~= "task" and not s.task and not s.window then
       items[#items + 1] = { separator = true }
       items[#items + 1] = { text = "Delete " .. s.name, on_choose = function() delete(s.name) watched = nil end }
     end
@@ -874,11 +915,13 @@ function detail:draw(g)
   end)
   rx_more = rx + 8
 
+  if s.window then right("Open", function() show_window(s) end, true) end
+
   if st == "running" or st == "task" then
-    if not s.task then right("Restart", function() restart(s.name) end) end
+    if not s.task and not s.window then right("Restart", function() restart(s.name) end) end
     right("Stop", function() stop(s.name) end)
     right("Console", function() tab = 2 print("sandboxes: tab Console") end)
-  elseif not s.task then
+  elseif not s.task and not s.window then
     right("Start", function() start(s.name) end, true)
   end
 
@@ -886,7 +929,9 @@ function detail:draw(g)
   local ty = y + 46
   local tx = x
 
-  for i, name in ipairs(TABS) do
+  -- Linux's settings are its own window's: no Settings tab for it.
+  for i = 1, s.window and #TABS - 1 or #TABS do
+    local name = TABS[i]
     local w = gfx.measure(name) + 24
     local on = i == tab
 

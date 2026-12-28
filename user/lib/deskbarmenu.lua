@@ -420,13 +420,13 @@ menu.HOME = "/Home/Deskbar"
 -- own from a menu.
 --
 --
--- **Hidden in a release** (`docs/release1.md`, question 14): Sandboxes and
--- Linux, which no x86-64 suite runs and QEMU cannot run at all. A release is
+-- **Hidden in a release** (`docs/release1.md`, question 14): Sandboxes,
+-- which no x86-64 suite runs and QEMU cannot run at all. A release is
 -- started with `opt/kosmos/release=1` - the stick's words when built with
--- `RELEASE=1`, and the QEMU release's scripts - and they leave every menu
--- and the launcher pad. They stay on the disk and start by name.
+-- `RELEASE=1`, and the QEMU release's scripts - and it leaves every menu
+-- and the launcher pad. It stays on the disk and starts by name.
 --
-menu.RELEASE_HIDDEN = { sandboxes = true, linux = true }
+menu.RELEASE_HIDDEN = { sandboxes = true }
 
 function menu.release()
   local said = sys and sys.boot and sys.boot("opt/kosmos/release") or nil

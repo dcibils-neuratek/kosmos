@@ -60,9 +60,10 @@ and in Quick Look shows its facts; it plays in Preview's window and in Video.
 **Documents**: `stack.html` and its picture are drawn again from the tree at 0.12.483.
 The known-limits page is written (`website/limits.html`), for Diego to read before it goes online.
 
-**Left, clean-up** (section 3; Clock, Adopt and 3D Cube are the IDE's
-examples since 0.12.491): Linux into Sandboxes, LLM
-Monitor into System Monitor, and Drives' nine disabled menu items hidden.
+**Clean-up** (section 3): Clock, Adopt and 3D Cube are the IDE's examples
+(0.12.491), Linux opens from Sandboxes (0.12.492), and Drives has no menu
+items that do nothing. **Left**: whether LLM Monitor becomes a page of System
+Monitor, which Diego answers.
 JetSki's disabled items are done (0.12.187). Paint is now Kosmos Paint,
 installed from Packages; the old Paint is Sketch.
 
@@ -461,16 +462,19 @@ left that is not 3D:
   Clock reads as a clock app, which it is not.
 - **Done, 0.12.491**: **3D Cube** into the IDE's examples. This only moves a file, so it is not
   3D work.
-- **Linux into Sandboxes**.
-- **LLM Monitor** as a page of System Monitor.
+- **Done, 0.12.492**: **Linux into Sandboxes**. Its card there opens its window.
+- **LLM Monitor** as a page of System Monitor: **waiting for Diego.** The review
+  proposed it and he agreed to the whole review on 1 December. On 24 November
+  he had taken the LLM out of System Monitor ("system monitor is for hardware
+  components", `sysmonitor.md` decision 4), and the review did not say so.
 
 **Hidden in a release** (`section none`, or left off the release disk):
 
 *Built for the first two, 1 December 2026 (night):* a release boots with
 `opt/kosmos/release=1`. A stick built with `RELEASE=1` carries the word
-and `run-kosmos-x86.sh` / `.ps1` pass it. With the word, Sandboxes and
-Linux leave the menus and the launcher pad
-(`deskbarmenu.lua`, `RELEASE_HIDDEN`). They stay on the disk and start by
+and `run-kosmos-x86.sh` / `.ps1` pass it. With the word, Sandboxes
+leaves the menus (Linux, until 0.12.492 an entry too, opens from it) and the launcher pad
+(`deskbarmenu.lua`, `RELEASE_HIDDEN`). Both stay on the disk and start by
 name.
 
 - **Sandboxes and Linux.** Every suite for them is `arm-sandbox-*`, and a
@@ -512,8 +516,8 @@ asks for.
 
 **Menu items that do nothing**:
 
-- Drives' **Format…** and **New partition…** are drawn disabled
-  (`drives.lua:300-301`). `uireview.md`'s rule is to hide what is not built.
+- ~~Drives' **Format…** and **New partition…**~~: gone from its menu. What is
+  left there is greyed only while it does not apply, as Eject with no stick.
 - JetSki's **Print…**, **Page source** and **History** are disabled in its
   menu (`uireview.md`, `menu.lua:136-144`).
 

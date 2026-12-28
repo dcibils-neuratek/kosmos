@@ -21,7 +21,8 @@ not - and the window opened beside them. Held to:
     making it and starting it;
   * **Stop on a card**: web stopped, and the card saying so.
 
-The window's screen is kept in `build/gate/arm-sandboxwin.ppm`.
+The window's screen is kept in `build/gate/arm-sandboxwin.ppm`, and its cards
+in `arm-sandboxwin-cards.ppm`.
 
 Usage: run_sandboxwin.py <image>
 """
@@ -95,7 +96,8 @@ def main():
         for command in ("sandbox new web --image alpine --memory 128 --service -- "
                         "while true; do echo tick; sleep 1; done",
                         "sandbox new shell1 --image alpine --memory 128",
-                        "sandbox start web"):
+                        "sandbox new zjob --image alpine --memory 64 -- sleep 600",
+                        "sandbox start zjob", "sandbox start web"):
             at = len(guest.seen)
             guest.type(guest_line(command))
             until(r"\nkosmos> ", at, 240)
@@ -114,7 +116,17 @@ def main():
         check(states is not None and "shell1=stopped" in states.group(1) and "web=running" in states.group(1),
               "the cards did not show web running and shell1 stopped: %r" % (states and states.group(1)))
 
-        width, height, _ = R.pixel_reader(guest.screendump())
+        check(states is not None and "zjob=task" in states.group(1),
+              "a saved task did not show as running: %r" % (states and states.group(1)))
+        check(states is not None and states.group(1).strip().endswith("linux=stopped"),
+              "Linux had no card of its own, last and stopped: %r" % (states and states.group(1)))
+
+        cards = guest.screendump()
+
+        with open(os.path.join("build", "gate", "arm-sandboxwin-cards.ppm"), "wb") as f:
+            f.write(cards)
+
+        width, height, _ = R.pixel_reader(cards)
         card_w = (W - SIDE - 3 * GAP) // 2
 
         def click(x, y, twice=False):
@@ -125,6 +137,20 @@ def main():
                 time.sleep(0.12)
                 guest.mouse_button(False)
                 time.sleep(0.12)
+
+        # **Linux's card, the fourth** (`apps-review.md` R5): its Open is
+        # Linux's own window. The window is closed again before the rest.
+        at = len(guest.seen)
+        click(ox + cx + card_w + GAP + 18 + 22, oy + cy + CARD_H + GAP + CARD_H - 46 + 14)
+        check(until(r"sandboxes: opening linux", at, 10) is not None, "Open on Linux's card was not heard")
+        opened = until(r"wm: window Linux at ", at, 60)
+        check(opened is not None, "Open on Linux's card did not open its window")
+
+        if opened:
+            time.sleep(2)
+            guest.sendkey("meta_l-q")
+            check(until(r"wm: closed Linux", at, 30) is not None, "Linux's window did not close")
+            time.sleep(1)
 
         # shell1 is the first card, web the second; a card's first button is
         # 18 in and 46 up from its foot.
@@ -305,7 +331,7 @@ def main():
         return 1
 
     print("PASS: %d checks on the Sandboxes window (its cards, web running and shell1 "
-          "stopped; Start on a card, the sandbox arriving running; one opened by a double "
+          "stopped; Linux's own window opened from its card; Start on a card, the sandbox arriving running; one opened by a double "
           "click and its Console tab typed into and answered; New sandbox made and started, its network and a port chosen and written)"
           % checks)
     return 0
