@@ -54857,3 +54857,31 @@ manager's `windows` event still fails it.
 
 **`x86-film`** did say the machine had been held off for 2.3 s by the Mac, and `gate.py` did not
 hear it. It prints `STARVED:` now, as `x86-player` does, and is run again alone.
+
+#### 18.1406 A model writing for nobody, and four suites that failed for the Mac (28 December 2026, 0.12.503)
+
+0.12.502's whole gate passed 286 of 291.
+
+**`x86-askmodel`** was a fault in Kosmos, noted in 18.1403 as slowness and wrongly: a program that
+ends in the middle of its answer takes the worker that would have said stop with it, and the LLM
+server went on to the end of an answer nobody was reading, telling every other question it was busy. Closing Xavier
+does the same. The server keeps the asker's process and ends the answer once that has ended.
+The suite has a program quit after three words and asks again at once: the image before this
+fails it, and this one passes its 61.
+
+**`x86-flight` and `x86-flight-747`** hung and left nothing to read. Run again with the Mac kept busy, and
+asked over Telnet while they stood still:
+
+- the 747 was on its runway at no throttle. Flight had been opened over Telnet before the desktop had put up
+  its own Tracker, Log and System Monitor, which then took the keys. 0.12.500 corrected that
+  in the main flight only; every variant waits for the three windows now, before Flight is opened;
+- the main flight was flying, at four to five seconds a frame, and needed 160 of them. It is two
+  suites now, `x86-flight` and `x86-flight-sheet`, 131 and 138 s with all four variants side by side,
+  where one alone took 270.
+
+**A suite stopped for hanging says where it was**: `gate.py` asks it to end first, and
+`run_screenshot.py` prints its place and closes its machines, which keeps their serial lines.
+
+**`x86-tiles`** waited for "all came" and found the one from the fetch before. **`x86-usb-2`** allowed 50 ms
+between two of the mouse's requests while a keyboard is plugged in; a busy Mac made it 55 and 62,
+and the fault it is there for cannot be under 100, USB's own debounce. It allows 90.

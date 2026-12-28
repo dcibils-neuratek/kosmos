@@ -203,7 +203,7 @@ def main():
         def tiles(words, end):
             mark = len(guest.seen)
             session.run("open tiles " + words)
-            guest.wait_for(end, "tiles " + words.split()[0])
+            guest.wait_for_line(end, "tiles " + words.split()[0], mark)
             return guest.seen[mark:]
 
         seen = tiles("fetch png %s %s and jpg %s %s %s"

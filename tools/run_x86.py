@@ -3930,12 +3930,12 @@ MOVEMENT_GAP_MOST_MS = 30.0
 # movements around it and the one it comes before, how long after it the
 # mouse's requests are read, and the longest gap between two of them that
 # still counts as a mouse being read. A plug that held the mouse made it 104
-# and 107 ms in QEMU's trace - USB 2.0's debounce - where movements are 12
-# apart.
+# and 107 ms in QEMU's trace - USB 2.0's debounce, never under 100 - where
+# movements are 12 apart, and up to 62 on a Mac busy with other suites.
 PLUG_MOVEMENTS = 240
 PLUG_AT = 80
 PLUG_WINDOW = 1.5
-PLUG_GAP_MOST_MS = 50.0
+PLUG_GAP_MOST_MS = 90.0
 
 
 def usb_mouse(image, check):

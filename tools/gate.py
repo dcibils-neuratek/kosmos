@@ -1176,7 +1176,14 @@ SUITES = [
     # **Flight, flown** (`docs/flight.md` F5): the application installed in
     # /Home, opened on the desktop, its tiles fetched by `tiles` from this
     # Mac, the keys held through QEMU's keyboard, and the Cessna drawn.
-    Suite("x86-flight", ["python3", "tools/run_flight.py", X86,
+    Suite("x86-flight", ["python3", "tools/run_flight.py", "--fly", X86,
+                         "build/user-x86_64-test/apps"], x86=True,
+          watch=library("tools/run_flight.py", "user/installed/Flight", "assets/models",
+                        "user/kits/3d", "user/kits/vulkan", "user/kits/map", "user/kits/window",
+                        "user/kits/gfx/picture_decode.c", "user/kits/gfx/exif.c", "user/servers/tiles.c", "user/lib/tiles.lua",
+                        "user/bin/programs/wm.lua", "user/include/wmproto.h", "user/lib/airports.lua",
+                        "tools/airports.py", "tools/installed.py", *MESA)),
+    Suite("x86-flight-sheet", ["python3", "tools/run_flight.py", "--sheet", X86,
                          "build/user-x86_64-test/apps"], x86=True,
           watch=library("tools/run_flight.py", "user/installed/Flight", "assets/models",
                         "user/kits/3d", "user/kits/vulkan", "user/kits/map", "user/kits/window",
@@ -1987,6 +1994,14 @@ def run(suite, lock, started):
             limit = suite_limit(suite.name)
             suite.code, suite.cpu = reap(proc, limit)
         except subprocess.TimeoutExpired:
+            # Asked first, so the suite says where it was and closes its
+            # machines, which keeps their serial lines (`run_screenshot`).
+            try:
+                os.kill(proc.pid, signal.SIGTERM)
+                reap(proc, 15)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except OSError:

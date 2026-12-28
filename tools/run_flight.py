@@ -51,6 +51,12 @@ ISLAND = "--island" in sys.argv
 # `--land` (F8): on a short final to Rio's 02R, hands off, until the wheels
 # touch - a landing under 600 feet a minute, on the runway.
 LAND = "--land" in sys.argv
+# The flight over Montevideo in two halves, each a suite of its own, and both
+# when neither is asked for. `--fly`: the arrows, a pad, the climb, the views
+# and the panels. `--sheet`: the time faster, the autopilot, the pause sheet,
+# Rio's runway, the keys and dusk.
+FLY = "--sheet" not in sys.argv
+SHEET = "--fly" not in sys.argv
 # `--wrong-layer` (F6, B3) is the buildings' control: the served vector
 # tiles name their layer `buildings`, which OpenMapTiles' is not, so none
 # is stood up and the suite must fail.
@@ -83,7 +89,7 @@ B747 = "--b747" in sys.argv or "--instant-spool" in sys.argv
 INSTANT = "--instant-spool" in sys.argv
 sys.argv = [a for a in sys.argv if a not in ("--island", "--land", "--wrong-layer", "--no-roofs",
                                              "--no-shadows", "--clear", "--calm", "--no-pad",
-                                             "--b747", "--instant-spool")]
+                                             "--b747", "--instant-spool", "--fly", "--sheet")]
 IMAGE = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
 X86 = "x86_64" in IMAGE
 APPS = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
@@ -93,7 +99,7 @@ APPS = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
 KEPT = os.path.join(ROOT, "build", "flight-failed")
 os.makedirs(KEPT, exist_ok=True)
 WORK = scratch.directory("flight-island" if ISLAND else "flight-land" if LAND
-                         else "flight-747" if B747 else "flight")
+                         else "flight-747" if B747 else "flight" if FLY else "flight-sheet")
 HOME_DISK = os.path.join(WORK, "home.img")
 LUA = os.path.join(ROOT, "build", "host", "lua")
 FOLDER = "/Home/Apps/Flight"
@@ -106,6 +112,11 @@ EQUATOR = 40075016.68557849
 
 with open(os.path.join(ROOT, "assets", "images", "test-quads.jpg"), "rb") as f:
     JPEG = f.read()
+
+
+def mercator(lon, lat):
+    r = math.radians(lat)
+    return (lon + 180) / 360, (1 - math.log(math.tan(r) + 1 / math.cos(r)) / math.pi) / 2
 
 
 def hills(mx, my):
@@ -726,6 +737,15 @@ def main():
         said = session.run(FOLDER + "/setup.lua").decode(errors="replace")
         if "flight setup done" not in said:
             raise R.Failure("the settings were not written: %r" % said[-300:])
+        # The desktop opens Tracker, the Log and System Monitor by itself,
+        # late on a busy Mac: one that comes after Flight is in front of it
+        # and takes its keys.
+        until = time.monotonic() + 120
+        while time.monotonic() < until and not all(
+                "wm: window %s at " % name in guest.seen
+                for name in ("Tracker", "Log", "System Monitor")):
+            guest._read_available()
+            time.sleep(0.2)
         session.run("open " + FOLDER + "/flight.lua")
         guest.wait_for("flight device=", "the window opened")
 
@@ -840,16 +860,8 @@ def main():
             seen = guest.seen[mark:]
             return island_checks(seen, island, asked, guest)
 
-        # Flying straight while the tiles come. The desktop opens Tracker, the
-        # Log and System Monitor by itself, late on a busy Mac: one that comes
-        # after the click below is in front of Flight and takes its keys.
+        # Flying straight while the tiles come.
         before = wait_frames(6, "flying straight")
-        until = time.monotonic() + 120
-        while time.monotonic() < until and not all(
-                "wm: window %s at " % name in guest.seen
-                for name in ("Tracker", "Log", "System Monitor")):
-            guest._read_available()
-            time.sleep(0.2)
         # Flight in front and with the keys: the session's own windows open
         # beside it and, on a slow machine, one can open after it and over
         # it - which took the panels' pictures and the keys both. A click
@@ -880,85 +892,88 @@ def main():
                     break
                 before = wait_frames(1, "the ground built")
 
-        # The right arrow held: it rolls right and turns east.
-        keys(True, "right")
-        rolled = wait_frames(4, "the right arrow held")
-        keys(False, "right")
-        level = wait_frames(6, "let go")
+        if FLY:
+            # The right arrow held: it rolls right and turns east.
+            keys(True, "right")
+            rolled = wait_frames(4, "the right arrow held")
+            keys(False, "right")
+            level = wait_frames(6, "let go")
 
-        # A game controller's left stick full left (F7): it rolls left -
-        # through the pads' page, the window manager and the 3D Kit, with
-        # no key down. Then the pad unplugged, and the yoke let go.
-        pad_said = session.run("padtest 0 %s 0 0 0 0 0" % ("0" if NO_PAD else "-1")).decode(
-            errors="replace")
-        padded = wait_frames(6, "the pad's stick left")
-        session.run("padtest 0 off")
-        unpadded = wait_frames(4, "the pad unplugged")
+            # A game controller's left stick full left (F7): it rolls left -
+            # through the pads' page, the window manager and the 3D Kit, with
+            # no key down. Then the pad unplugged, and the yoke let go.
+            pad_said = session.run("padtest 0 %s 0 0 0 0 0" % ("0" if NO_PAD else "-1")).decode(
+                errors="replace")
+            padded = wait_frames(6, "the pad's stick left")
+            session.run("padtest 0 off")
+            unpadded = wait_frames(4, "the pad unplugged")
 
-        chase = guest.screendump()                          # the strip is looked for in it
-        if os.environ.get("KOSMOS_FLIGHT_SHOT"):            # the chase view, for a person
-            R.write_png(os.environ["KOSMOS_FLIGHT_SHOT"].replace(".png", "-chase.png"), chase)
+            chase = guest.screendump()                          # the strip is looked for in it
+            if os.environ.get("KOSMOS_FLIGHT_SHOT"):            # the chase view, for a person
+                R.write_png(os.environ["KOSMOS_FLIGHT_SHOT"].replace(".png", "-chase.png"), chase)
 
-        # The time faster (F11): X once is 2x, the model stepped twice a
-        # frame, so a frame carries it twice as far for its speed. The
-        # control is the same measure at 1x just before; then X three more
-        # times is 3x, 4x and back to 1x.
-        def carried(what):
-            a = wait_frames(1, what)
-            b = wait_frames(3, what + " on")
-            frames = max(1, b["frame"] - a["frame"])
-            speed = max(1.0, (a["v"] + b["v"]) / 2)
-            return math.hypot(b["x"] - a["x"], b["z"] - a["z"]) / (frames * speed), b
-        def press_x(rate):
-            have = guest.seen.count("flight time %dx" % rate)
-            keys(True, "x")
-            time.sleep(0.1)
-            keys(False, "x")
-            until = time.monotonic() + 60
-            while guest.seen.count("flight time %dx" % rate) == have and time.monotonic() < until:
-                guest._read_available()
+        if SHEET:
+            # The time faster (F11): X once is 2x, the model stepped twice a
+            # frame, so a frame carries it twice as far for its speed. The
+            # control is the same measure at 1x just before; then X three more
+            # times is 3x, 4x and back to 1x.
+            def carried(what):
+                a = wait_frames(1, what)
+                b = wait_frames(3, what + " on")
+                frames = max(1, b["frame"] - a["frame"])
+                speed = max(1.0, (a["v"] + b["v"]) / 2)
+                return math.hypot(b["x"] - a["x"], b["z"] - a["z"]) / (frames * speed), b
+            def press_x(rate):
+                have = guest.seen.count("flight time %dx" % rate)
+                keys(True, "x")
                 time.sleep(0.1)
-        faster = {}
-        faster["1x"], _ = carried("at 1x")
-        press_x(2)
-        wait_frames(1, "2x taken")
-        faster["2x"], _ = carried("at 2x")
-        for rate in (3, 4, 1):
-            press_x(rate)
-        faster["back"] = wait_frames(1, "back at 1x")
+                keys(False, "x")
+                until = time.monotonic() + 60
+                while guest.seen.count("flight time %dx" % rate) == have and time.monotonic() < until:
+                    guest._read_available()
+                    time.sleep(0.1)
+            faster = {}
+            faster["1x"], _ = carried("at 1x")
+            press_x(2)
+            wait_frames(1, "2x taken")
+            faster["2x"], _ = carried("at 2x")
+            for rate in (3, 4, 1):
+                press_x(rate)
+            faster["back"] = wait_frames(1, "back at 1x")
 
-        # The autopilot (F10b): Q holds what the aircraft is doing, the right
-        # arrow held turns the heading it holds rather than the aircraft,
-        # and Q again lets go and says what it was holding by then. Its
-        # arithmetic is held on the host (`tools/test_flightmodel.lua`); this
-        # is the key, the strip and the arrows' meaning.
-        def press_q(word):
-            have = guest.seen.count("flight autopilot " + word)
-            keys(True, "q")
-            time.sleep(0.1)
-            keys(False, "q")
-            until = time.monotonic() + 60
-            while guest.seen.count("flight autopilot " + word) == have and time.monotonic() < until:
-                guest._read_available()
+            # The autopilot (F10b): Q holds what the aircraft is doing, the right
+            # arrow held turns the heading it holds rather than the aircraft,
+            # and Q again lets go and says what it was holding by then. Its
+            # arithmetic is held on the host (`tools/test_flightmodel.lua`); this
+            # is the key, the strip and the arrows' meaning.
+            def press_q(word):
+                have = guest.seen.count("flight autopilot " + word)
+                keys(True, "q")
                 time.sleep(0.1)
-        press_q("on")
-        wait_frames(1, "the autopilot on")
-        if os.environ.get("KOSMOS_FLIGHT_SHOT"):            # the strip under the autopilot
-            wait_frames(2, "the strip redrawn")
-            R.write_png(os.environ["KOSMOS_FLIGHT_SHOT"].replace(".png", "-autopilot.png"),
-                        guest.screendump())
-        keys(True, "right")
-        wait_frames(6, "the right arrow held under the autopilot")
-        keys(False, "right")
-        press_q("off")
-        wait_frames(1, "the autopilot off")
+                keys(False, "q")
+                until = time.monotonic() + 60
+                while guest.seen.count("flight autopilot " + word) == have and time.monotonic() < until:
+                    guest._read_available()
+                    time.sleep(0.1)
+            press_q("on")
+            wait_frames(1, "the autopilot on")
+            if os.environ.get("KOSMOS_FLIGHT_SHOT"):            # the strip under the autopilot
+                wait_frames(2, "the strip redrawn")
+                R.write_png(os.environ["KOSMOS_FLIGHT_SHOT"].replace(".png", "-autopilot.png"),
+                            guest.screendump())
+            keys(True, "right")
+            wait_frames(6, "the right arrow held under the autopilot")
+            keys(False, "right")
+            press_q("off")
+            wait_frames(1, "the autopilot off")
 
-        # The yoke back: it climbs.
-        start = faster["back"]
-        keys(True, "down")
-        climbed = wait_frames(5, "the down arrow held")
-        keys(False, "down")
-        later = guest.screendump()                          # the strip again, the numbers moved
+        if FLY:
+            # The yoke back: it climbs.
+            start = wait_frames(1, "before the yoke back")
+            keys(True, "down")
+            climbed = wait_frames(5, "the down arrow held")
+            keys(False, "down")
+            later = guest.screendump()                          # the strip again, the numbers moved
 
         # V: the next view.
         keys(True, "v")
@@ -977,100 +992,101 @@ def main():
         keys(False, "v")
         towered = wait_frames(2, "V pressed for the tower")
 
-        # The pause sheet (F5i), by the keyboard as a person would: P, a
-        # search for "paris", Rio chosen from Recent, the runway, Restart.
-        # Each key waits for the sheet to say it changed - two presses in
-        # one frame are one.
-        def sheet_key(name, what):
-            have = guest.seen.count("flight sheet")
-            keys(True, name)
-            time.sleep(0.1)
-            keys(False, name)
-            until = time.monotonic() + 30
-            while time.monotonic() < until:
-                guest._read_available()
-                if guest.seen.count("flight sheet") > have:
-                    return
+        if SHEET:
+            # The pause sheet (F5i), by the keyboard as a person would: P, a
+            # search for "paris", Rio chosen from Recent, the runway, Restart.
+            # Each key waits for the sheet to say it changed - two presses in
+            # one frame are one.
+            def sheet_key(name, what):
+                have = guest.seen.count("flight sheet")
+                keys(True, name)
                 time.sleep(0.1)
-            raise R.Failure("the sheet did not answer " + what)
+                keys(False, name)
+                until = time.monotonic() + 30
+                while time.monotonic() < until:
+                    guest._read_available()
+                    if guest.seen.count("flight sheet") > have:
+                        return
+                    time.sleep(0.1)
+                raise R.Failure("the sheet did not answer " + what)
 
-        sheet_key("p", "P")
-        for c in "paris":
-            sheet_key(c, "typing " + c)
-        keys(True, "ret")
-        time.sleep(0.1)
-        keys(False, "ret")
-        until = time.monotonic() + 60
-        while time.monotonic() < until and "flight sheet found" not in guest.seen[mark:]:
+            sheet_key("p", "P")
+            for c in "paris":
+                sheet_key(c, "typing " + c)
+            keys(True, "ret")
+            time.sleep(0.1)
+            keys(False, "ret")
+            until = time.monotonic() + 60
+            while time.monotonic() < until and "flight sheet found" not in guest.seen[mark:]:
+                guest._read_available()
+                time.sleep(0.2)
+            time.sleep(1.0)                                     # the found row, drawn
             guest._read_available()
-            time.sleep(0.2)
-        time.sleep(1.0)                                     # the found row, drawn
-        guest._read_available()
-        sheet_key("down", "down to Found")
-        sheet_key("down", "down to Recent")
-        for _ in range(4):
-            sheet_key("left", "left along Recent")
-        sheet_key("ret", "choosing Rio")
-        sheet_key("down", "down to Start")
-        sheet_key("right", "right to the runway")
-        sheet_key("ret", "choosing the runway")
-        # The aircraft (F12): the second file, by its name after the Cessna.
-        sheet_key("down", "down to Aircraft")
-        sheet_key("right", "right to the Test Cessna")
-        sheet_key("ret", "choosing the Test Cessna")
-        # Fly to (F10d-2): None, EZE from the setup, then the airports the
-        # search for "paris" found; right once from EZE, the first of them.
-        sheet_key("down", "down to Fly to")
-        sheet_key("right", "right to the first airport found")
-        sheet_key("ret", "choosing it to fly to")
-        if os.environ.get("KOSMOS_FLIGHT_SHOT"):            # the sheet with Fly to, for a person
-            wait_frames(1, "the sheet redrawn")             # the choice is drawn a frame on
-            R.write_png(os.environ["KOSMOS_FLIGHT_SHOT"].replace(".png", "-sheet.png"),
-                        guest.screendump())
-        guest.wait_for("flight aircraft Test Cessna from", "the Test Cessna flown")
-        sheet_key("down", "down to Time")
-        sheet_key("down", "down to Weather")
-        sheet_key("down", "down to Wind")
-        sheet_key("down", "down to From")
-        sheet_key("down", "down to the buttons")
-        sheet_key("left", "left to Restart")
-        sheet_key("ret", "Restart")
-        guest.wait_for("flight started runway", "the restart")
-        rio = wait_frames(3, "on Rio's runway")
+            sheet_key("down", "down to Found")
+            sheet_key("down", "down to Recent")
+            for _ in range(4):
+                sheet_key("left", "left along Recent")
+            sheet_key("ret", "choosing Rio")
+            sheet_key("down", "down to Start")
+            sheet_key("right", "right to the runway")
+            sheet_key("ret", "choosing the runway")
+            # The aircraft (F12): the second file, by its name after the Cessna.
+            sheet_key("down", "down to Aircraft")
+            sheet_key("right", "right to the Test Cessna")
+            sheet_key("ret", "choosing the Test Cessna")
+            # Fly to (F10d-2): None, EZE from the setup, then the airports the
+            # search for "paris" found; right once from EZE, the first of them.
+            sheet_key("down", "down to Fly to")
+            sheet_key("right", "right to the first airport found")
+            sheet_key("ret", "choosing it to fly to")
+            if os.environ.get("KOSMOS_FLIGHT_SHOT"):            # the sheet with Fly to, for a person
+                wait_frames(1, "the sheet redrawn")             # the choice is drawn a frame on
+                R.write_png(os.environ["KOSMOS_FLIGHT_SHOT"].replace(".png", "-sheet.png"),
+                            guest.screendump())
+            guest.wait_for("flight aircraft Test Cessna from", "the Test Cessna flown")
+            sheet_key("down", "down to Time")
+            sheet_key("down", "down to Weather")
+            sheet_key("down", "down to Wind")
+            sheet_key("down", "down to From")
+            sheet_key("down", "down to the buttons")
+            sheet_key("left", "left to Restart")
+            sheet_key("ret", "Restart")
+            guest.wait_for("flight started runway", "the restart")
+            rio = wait_frames(3, "on Rio's runway")
 
-        # The keys (F6h): F1 lays every key where the sheet sits, and F1
-        # again closes it. Its control is the count before: no page laid
-        # until F1 is pressed.
-        keys_before = guest.seen.count("flight keys shown")
-        keys(True, "f1")
-        time.sleep(0.1)
-        keys(False, "f1")
-        guest.wait_for("flight keys shown", "the keys page")
-        keys(True, "f1")
-        time.sleep(0.1)
-        keys(False, "f1")
-        guest.wait_for("flight keys closed", "the keys page closed")
-
-        # The time of day (F6a): T twice from noon is dusk, and the
-        # horizon turns orange. Counted against the frame at noon, since
-        # the desktop around the window has colours of its own.
-        noon_screen = guest.screendump()
-        for step in ("afternoon", "dusk"):
-            have = guest.seen.count("flight time ")
-            keys(True, "t")
+            # The keys (F6h): F1 lays every key where the sheet sits, and F1
+            # again closes it. Its control is the count before: no page laid
+            # until F1 is pressed.
+            keys_before = guest.seen.count("flight keys shown")
+            keys(True, "f1")
             time.sleep(0.1)
-            keys(False, "t")
-            until = time.monotonic() + 30
-            while time.monotonic() < until and guest.seen.count("flight time ") == have:
-                guest._read_available()
+            keys(False, "f1")
+            guest.wait_for("flight keys shown", "the keys page")
+            keys(True, "f1")
+            time.sleep(0.1)
+            keys(False, "f1")
+            guest.wait_for("flight keys closed", "the keys page closed")
+
+            # The time of day (F6a): T twice from noon is dusk, and the
+            # horizon turns orange. Counted against the frame at noon, since
+            # the desktop around the window has colours of its own.
+            noon_screen = guest.screendump()
+            for step in ("afternoon", "dusk"):
+                have = guest.seen.count("flight time ")
+                keys(True, "t")
                 time.sleep(0.1)
-        wait_frames(3, "at dusk")
-        time.sleep(0.5)
-        dusk_screen = guest.screendump()
-        if os.environ.get("KOSMOS_FLIGHT_SHOT"):
-            time.sleep(1.0)
-            R.write_png(os.environ["KOSMOS_FLIGHT_SHOT"].replace(".png", "-tower.png"),
-                        guest.screendump())
+                keys(False, "t")
+                until = time.monotonic() + 30
+                while time.monotonic() < until and guest.seen.count("flight time ") == have:
+                    guest._read_available()
+                    time.sleep(0.1)
+            wait_frames(3, "at dusk")
+            time.sleep(0.5)
+            dusk_screen = guest.screendump()
+            if os.environ.get("KOSMOS_FLIGHT_SHOT"):
+                time.sleep(1.0)
+                R.write_png(os.environ["KOSMOS_FLIGHT_SHOT"].replace(".png", "-tower.png"),
+                            guest.screendump())
     except R.Failure as e:
         fails.append("the flight stopped: %s" % e)
     finally:
@@ -1088,442 +1104,450 @@ def main():
         print("--- the guest's last words ---\n" + seen[-2000:])
         return 1
 
-    print("flight: straight %r" % before)
-    print("flight: rolled   %r" % rolled)
-    print("flight: padded   %r" % padded)
-    print("flight: padtest  %r" % pad_said.strip()[-120:])
-    print("flight: level    %r" % level)
-    print("flight: climbed  %r" % climbed)
-    print("flight: viewed   %r" % viewed)
-    print("flight: the Mac served %d elevation and %d imagery tiles" % (asked["elev"], asked["img"]))
+    if FLY:
+        print("flight: straight %r" % before)
+        print("flight: rolled   %r" % rolled)
+        print("flight: padded   %r" % padded)
+        print("flight: padtest  %r" % pad_said.strip()[-120:])
+        print("flight: level    %r" % level)
+        print("flight: climbed  %r" % climbed)
+        print("flight: viewed   %r" % viewed)
+        print("flight: the Mac served %d elevation and %d imagery tiles" % (asked["elev"], asked["img"]))
 
-    a = re.search(r"flight aircraft parts=(\d+) triangles=(\d+) textures=(\d+) of (\d+) used, "
-                  r"\d+ in the file size=([\d.]+)x([\d.]+)x([\d.]+)", seen)
-    print("flight: %s" % (a.group(0) if a else "no aircraft line"))
-    if not a or a.group(2) != "77317" or a.group(3) != a.group(4) or a.group(4) != "10":
-        fails.append("the Cessna was not put on the device whole - 77317 triangles and the 10 "
-                     "textures its parts are drawn with: %r" % (a.group(0) if a else re.findall(r"flight no aircraft.*", seen)))
-    elif abs(float(a.group(5)) - 8.15) > 0.05 or abs(float(a.group(7)) - 10.92) > 0.05:
-        fails.append("the Cessna is not 8.15 m long and 10.92 m across: %r" % a.group(0))
-    # The buildings (B3): every served tile's 37 stood up, none refused, and
-    # of the triangles they make - so the reader, the extruder and the
-    # upload each had the whole of it.
-    b = re.findall(r"flight buildings tiles=(\d+) ready=(\d+) buildings=(\d+) refused=(\d+) "
-                   r"triangles=(\d+) roofed=(\d+) pieces=(\d+)", seen)
-    print("flight: the Mac served %d vector tiles; buildings %r" % (asked["vec"], b[-1] if b else None))
-    if not b:
-        fails.append("Flight said nothing of its buildings")
-    else:
-        # The report with the most tiles ready: a restart at another place
-        # gives the buildings back and stands them up again.
-        best = max(b, key=lambda r: int(r[1]))
-        tiles_, ready, made, refused, triangles, roofed, pieces = map(int, best)
-        if asked["vec"] == 0 or ready == 0:
-            fails.append("no tile of buildings was stood up: %d asked, %r" % (asked["vec"], b[-1]))
-        elif made != ready * BUILDINGS_A_TILE or refused != 0 or \
-                triangles != ready * TRIANGLES_A_TILE:
-            fails.append("the buildings are not the tiles': %d tiles ready, %d buildings of %d, "
-                         "%d refused, %d triangles of %d" % (ready, made, ready * BUILDINGS_A_TILE,
-                                                             refused, triangles,
-                                                             ready * TRIANGLES_A_TILE))
-        # The roofs (B4): their photograph asked for, piece by piece at zoom
-        # 16, and a tile's roofs wearing it once its sixteen had come - in
-        # any report, since a restart at another place makes them again.
-        roofed = max(int(r[5]) for r in b)
-        pieces = max(int(r[6]) for r in b)
-        print("flight: the Mac was asked for %d roof pieces; %d held, %d tiles roofed"
-              % (asked["roof"], pieces, roofed))
-        if asked["roof"] < 16 or pieces < 16 or roofed < 1:
-            fails.append("no tile's roofs wear the photograph: %d pieces asked, %d tiles roofed"
-                         % (asked["roof"], roofed))
-    # The shadows (S2): the sun's map drawn - the aircraft and the
-    # buildings cast into it - over a box between 400 m and 2 km.
-    sh = re.search(r"flight shadows radius=(\d+) texel=([\d.]+) triangles=(\d+)", seen)
-    print("flight: %s" % (sh.group(0) if sh else "no shadows line"))
-    if not sh:
-        fails.append("nothing was drawn into the sun's map: %r" % re.findall(r"flight shadows.*", seen))
-    elif not 400 <= int(sh.group(1)) <= 2000 or int(sh.group(3)) < 1000:
-        fails.append("the sun's map is not the aircraft's and the buildings': %r" % sh.group(0))
-    if asked["elev"] == 0 or asked["img"] == 0 or viewed["tiles"] == 0:
-        fails.append("tiles were not fetched and handed: %d elevation, %d imagery asked, %d handed"
-                     % (asked["elev"], asked["img"], viewed["tiles"]))
-    if rolled["roll"] < 5:
-        fails.append("the right arrow held did not roll it right: %d degrees" % rolled["roll"])
-    turned = (level["heading"] - before["heading"] + 540) % 360 - 180
-    if turned < 2:
-        fails.append("rolled right, it did not turn east: %d degrees" % turned)
-    if "flight pad in front" not in seen:
-        fails.append("Flight never saw the pad: %r" % pad_said.strip()[-200:])
-    if padded["roll"] > level["roll"] - 8:
-        fails.append("the pad's stick full left did not roll it left: %d degrees, from %d"
-                     % (padded["roll"], level["roll"]))
-    if abs(level["roll"]) >= abs(rolled["roll"]):
-        fails.append("let go, it did not roll back towards level: %d then %d"
-                     % (rolled["roll"], level["roll"]))
-    if climbed["y"] <= start["y"]:
-        fails.append("the yoke back, it did not climb: %d m then %d m" % (start["y"], climbed["y"]))
-    # The strip (F5e): said once, in the flight model's numbers, and on the
-    # screen as a band with words in it.
-    s = re.search(r"flight strip SPEED (\d+) kt  ALTITUDE (-?\d+) ft  HEADING (\d+)", seen)
-    print("flight: %s" % (s.group(0) if s else "no strip line"))
-    if not s:
-        fails.append("the strip was never drawn: %r" % re.findall(r"flight strip.*", seen))
-    elif abs(int(s.group(1)) - before["v"] * 1.94384) > 15:
-        fails.append("the strip's speed, %s kt, is not the flight's %.0f" % (s.group(1),
-                                                                             before["v"] * 1.94384))
-    band = strip_band(R, chase, WIDTH, left_near=flight_left, box=flight_box)
-    print("flight: the strip on the screen %r (left, top row, rows, white pixels)" % (band,))
-    # At the gate's size the window stands clear of the desktop's dark
-    # panels; a larger one for a picture (KOSMOS_FLIGHT_SIZE) may touch the
-    # Log's, which no band test can tell from the strip - said, not held.
-    if os.environ.get("KOSMOS_FLIGHT_SIZE"):
-        print("flight: the strip's place on the screen is not held at %dx%d" % (WIDTH, HEIGHT))
-    elif band is None or not 34 <= band[2] <= 46 or band[3] < 20:
-        fails.append("no strip on the chase view's screen - a dark band 30 to 48 rows tall with "
-                     "words in it: %r" % (band,))
-    else:
-        # And it follows the flight: after the roll and the climb its
-        # numbers are others, with the graphics panel in its own place over
-        # the same frame. On the M700 it kept its first numbers for as long
-        # as the graphics panel was shown (20 November).
-        first, again = strip_words_at(R, chase, band), strip_words_at(R, later, band)
-        print("flight: the strip's words %d then %d light pixels, %d of them moved"
-              % (len(first), len(again), len(first ^ again)))
-    # And it follows the flight: laid again as its numbers change, and the
-    # last it was laid saying the speed the flight model has at that report.
-    # On the M700 it kept 105 kt while the flight went on at 140 (20 November).
-    # Each "strip redrawn" line follows its frame's report, so it is
-    # paired with the report just before it; in the cockpit there is no
-    # strip, and it says nothing.
-    pairs, last = [], None
-    for line in seen.splitlines():
-        st = states(line)
-        if st:
-            last = st[0]
-        m = re.search(r"flight strip redrawn=(\d+) shows SPEED (\d+) kt", line)
-        if m and last:
-            pairs.append((last["frame"], int(m.group(1)), int(m.group(2)),
-                          round(last["v"] * 1.94384)))
-    print("flight: the strip (frame, times laid, its kt, the flight's kt) %r" % (pairs,))
-    if len(pairs) < 2 or pairs[-1][1] <= pairs[0][1]:
-        fails.append("the strip was not laid again as the flight went on: %r" % (pairs,))
-    elif any(abs(p[2] - p[3]) > 15 for p in pairs):
-        fails.append("the strip showed another speed than the flight's: %r" % (pairs,))
-    # The panel (F5f): the cockpit's six dials, said once with what they
-    # read, and on the screen as a dark block the panel's size with the
-    # dials' ticks and needles light in it.
-    p = re.search(r"flight panel (\d+)x(\d+) AIRSPEED (\d+) kt", seen)
-    whole = re.search(r"flight panel [^\r\n]*", seen)
-    print("flight: %s" % (whole.group(0) if whole else "no panel line"))
-    if not p:
-        fails.append("the cockpit's panel was never drawn: %r" % re.findall(r"flight panel.*", seen))
-    else:
-        pw, ph = int(p.group(1)), int(p.group(2))
-        if abs(int(p.group(3)) - viewed["v"] * 1.94384) > 15:
-            fails.append("the panel's airspeed, %s kt, is not the flight's %.0f"
-                         % (p.group(3), viewed["v"] * 1.94384))
-        # Where it must be: the strip found the window's picture - its left
-        # edge, and its foot STRIP_H rows below the band's top - and the
-        # panel is centred on that foot. Looked at there: a good part of it
-        # the panel's near-black - at the gate's size a dial is fourteen
-        # pixels across and half of it ticks and needle - with the dials'
-        # light in it, and the row above it the sky's. "Not the sky" was
-        # tried first, and the ground under the panel passed for it (its
-        # control, 20 November).
-        block = panel_seen(R, screen, band, pw, ph) if band else None
-        print("flight: the panel on the screen %r (near-black fraction, light pixels, "
-              "sky above)" % (block,))
+        a = re.search(r"flight aircraft parts=(\d+) triangles=(\d+) textures=(\d+) of (\d+) used, "
+                      r"\d+ in the file size=([\d.]+)x([\d.]+)x([\d.]+)", seen)
+        print("flight: %s" % (a.group(0) if a else "no aircraft line"))
+        if not a or a.group(2) != "77317" or a.group(3) != a.group(4) or a.group(4) != "10":
+            fails.append("the Cessna was not put on the device whole - 77317 triangles and the 10 "
+                         "textures its parts are drawn with: %r" % (a.group(0) if a else re.findall(r"flight no aircraft.*", seen)))
+        elif abs(float(a.group(5)) - 8.15) > 0.05 or abs(float(a.group(7)) - 10.92) > 0.05:
+            fails.append("the Cessna is not 8.15 m long and 10.92 m across: %r" % a.group(0))
+        # The buildings (B3): every served tile's 37 stood up, none refused, and
+        # of the triangles they make - so the reader, the extruder and the
+        # upload each had the whole of it.
+        b = re.findall(r"flight buildings tiles=(\d+) ready=(\d+) buildings=(\d+) refused=(\d+) "
+                       r"triangles=(\d+) roofed=(\d+) pieces=(\d+)", seen)
+        print("flight: the Mac served %d vector tiles; buildings %r" % (asked["vec"], b[-1] if b else None))
+        if not b:
+            fails.append("Flight said nothing of its buildings")
+        else:
+            # The report with the most tiles ready: a restart at another place
+            # gives the buildings back and stands them up again.
+            best = max(b, key=lambda r: int(r[1]))
+            tiles_, ready, made, refused, triangles, roofed, pieces = map(int, best)
+            if asked["vec"] == 0 or ready == 0:
+                fails.append("no tile of buildings was stood up: %d asked, %r" % (asked["vec"], b[-1]))
+            elif made != ready * BUILDINGS_A_TILE or refused != 0 or \
+                    triangles != ready * TRIANGLES_A_TILE:
+                fails.append("the buildings are not the tiles': %d tiles ready, %d buildings of %d, "
+                             "%d refused, %d triangles of %d" % (ready, made, ready * BUILDINGS_A_TILE,
+                                                                 refused, triangles,
+                                                                 ready * TRIANGLES_A_TILE))
+            # The roofs (B4): their photograph asked for, piece by piece at zoom
+            # 16, and a tile's roofs wearing it once its sixteen had come - in
+            # any report, since a restart at another place makes them again.
+            roofed = max(int(r[5]) for r in b)
+            pieces = max(int(r[6]) for r in b)
+            print("flight: the Mac was asked for %d roof pieces; %d held, %d tiles roofed"
+                  % (asked["roof"], pieces, roofed))
+            if asked["roof"] < 16 or pieces < 16 or roofed < 1:
+                fails.append("no tile's roofs wear the photograph: %d pieces asked, %d tiles roofed"
+                             % (asked["roof"], roofed))
+        # The shadows (S2): the sun's map drawn - the aircraft and the
+        # buildings cast into it - over a box between 400 m and 2 km.
+        sh = re.search(r"flight shadows radius=(\d+) texel=([\d.]+) triangles=(\d+)", seen)
+        print("flight: %s" % (sh.group(0) if sh else "no shadows line"))
+        if not sh:
+            fails.append("nothing was drawn into the sun's map: %r" % re.findall(r"flight shadows.*", seen))
+        elif not 400 <= int(sh.group(1)) <= 2000 or int(sh.group(3)) < 1000:
+            fails.append("the sun's map is not the aircraft's and the buildings': %r" % sh.group(0))
+        if asked["elev"] == 0 or asked["img"] == 0 or viewed["tiles"] == 0:
+            fails.append("tiles were not fetched and handed: %d elevation, %d imagery asked, %d handed"
+                         % (asked["elev"], asked["img"], viewed["tiles"]))
+        if rolled["roll"] < 5:
+            fails.append("the right arrow held did not roll it right: %d degrees" % rolled["roll"])
+        turned = (level["heading"] - before["heading"] + 540) % 360 - 180
+        if turned < 2:
+            fails.append("rolled right, it did not turn east: %d degrees" % turned)
+        if "flight pad in front" not in seen:
+            fails.append("Flight never saw the pad: %r" % pad_said.strip()[-200:])
+        if padded["roll"] > level["roll"] - 8:
+            fails.append("the pad's stick full left did not roll it left: %d degrees, from %d"
+                         % (padded["roll"], level["roll"]))
+        if abs(level["roll"]) >= abs(rolled["roll"]):
+            fails.append("let go, it did not roll back towards level: %d then %d"
+                         % (rolled["roll"], level["roll"]))
+        if climbed["y"] <= start["y"]:
+            fails.append("the yoke back, it did not climb: %d m then %d m" % (start["y"], climbed["y"]))
+        # The strip (F5e): said once, in the flight model's numbers, and on the
+        # screen as a band with words in it.
+        s = re.search(r"flight strip SPEED (\d+) kt  ALTITUDE (-?\d+) ft  HEADING (\d+)", seen)
+        print("flight: %s" % (s.group(0) if s else "no strip line"))
+        if not s:
+            fails.append("the strip was never drawn: %r" % re.findall(r"flight strip.*", seen))
+        elif abs(int(s.group(1)) - before["v"] * 1.94384) > 15:
+            fails.append("the strip's speed, %s kt, is not the flight's %.0f" % (s.group(1),
+                                                                                 before["v"] * 1.94384))
+        band = strip_band(R, chase, WIDTH, left_near=flight_left, box=flight_box)
+        print("flight: the strip on the screen %r (left, top row, rows, white pixels)" % (band,))
+        # At the gate's size the window stands clear of the desktop's dark
+        # panels; a larger one for a picture (KOSMOS_FLIGHT_SIZE) may touch the
+        # Log's, which no band test can tell from the strip - said, not held.
         if os.environ.get("KOSMOS_FLIGHT_SIZE"):
-            pass
-        elif block is None or block[0] < 0.3 or block[1] < 12 or block[2] < 0.5:
-            kept = os.path.join(KEPT, "panel-failed.png")
-            R.write_png(kept, screen)
-            fails.append("no panel on the cockpit's screen - a near-black block %dx%d with "
-                         "dials in it: %r (the screen: %s)" % (pw, ph, block, kept))
-    # The graphics panel (F5g): said once with the 3D Kit's figures for a
-    # frame - its draw calls, at least the sky's and the ground's, the
-    # triangles, and the device's own time for it - and on the chase view's
-    # screen where it says, near-black with its words light in it. At the
-    # gate's size it is the frames a second alone, in a small box.
-    gr = re.search(r"flight graphics (\d+)x(\d+) at (\d+),(\d+) device=(\S+) draws=(\d+) "
-                   r"triangles=(\d+) gpu_ms=(\S+) frame_ms=([\d.]+) processor_ms=([\d.]+) "
-                   r"presented=([^\r\n]*)", seen)
-    print("flight: %s" % (gr.group(0) if gr else "no graphics line"))
-    if not gr:
-        fails.append("the graphics panel never said what it showed: %r"
-                     % re.findall(r"flight graphics.*", seen))
-    else:
-        if int(gr.group(6)) < 2 or int(gr.group(7)) < 100:
-            fails.append("the graphics panel's figures are not a frame's: %d draws, %d triangles"
-                         % (int(gr.group(6)), int(gr.group(7))))
-        # The frame waits for the device, so the device's time for it is
-        # inside the frame's.
-        if gr.group(8) == "none" or not 0 < float(gr.group(8)) <= float(gr.group(9)):
-            fails.append("the device's time for a frame, %s ms, is not inside the frame's %s ms"
-                         % (gr.group(8), gr.group(9)))
-        # And the processor's part is what is left of the frames, so more
-        # than nothing: Lua flew and the 3D Kit recorded.
-        if not 0 < float(gr.group(10)) < float(gr.group(9)) * 10:
-            fails.append("the processor's time a frame, %s ms, is not a part of the frames'"
-                         % gr.group(10))
-        gw, gh, gx, gy = (int(gr.group(i)) for i in range(1, 5))
-        box = panel_seen(R, chase, band, gw, gh, (gx, gy)) if band else None
-        print("flight: the graphics panel on the screen %r (near-black fraction, light pixels, "
-              "sky above)" % (box,))
-        if os.environ.get("KOSMOS_FLIGHT_SIZE"):
-            pass
-        elif box is None or box[0] < 0.3 or box[1] < 8:
-            kept = os.path.join(KEPT, "graphics-failed.png")
-            R.write_png(kept, chase)
-            fails.append("no graphics panel on the chase view's screen - a near-black box "
-                         "%dx%d at %d,%d with words in it: %r (the screen: %s)"
-                         % (gw, gh, gx, gy, box, kept))
-    # The tower (F5h): on the city's airfield - Carrasco, MVD, about 14 km
-    # east-north-east of the bay - in the terrain's own projection, and its
-    # lens a sixtieth of the distance to the aircraft, between 1.4 and 400.
-    # It stood where the flight began until F5h, and that is its control.
-    def mercator(lon, lat):
-        r = math.radians(lat)
-        return (lon + 180) / 360, (1 - math.log(math.tan(r) + 1 / math.cos(r)) / math.pi) / 2
-    ox, oy = mercator(LON, LAT)
-    fx, fy = mercator(-56.0308, -34.8384)
-    scale = EQUATOR * math.cos(math.radians(LAT))
-    want_x, want_z = (fx - ox) * scale, (fy - oy) * scale
-    tw = re.search(r"flight tower at x=(-?\d+) z=(-?\d+) ground=(\S+) distance=(\d+) "
-                   r"focal=([\d.]+)", seen)
-    print("flight: %s (Carrasco at x=%.0f z=%.0f)" % (tw.group(0) if tw else "no tower line",
-                                                      want_x, want_z))
-    if towered["view"] != 3:
-        fails.append("V twice did not reach the tower: view %d" % towered["view"])
-    if not tw:
-        fails.append("the tower never said where it stood: %r" % re.findall(r"flight tower.*", seen))
-    else:
-        tx, tz, d, f = int(tw.group(1)), int(tw.group(2)), int(tw.group(4)), float(tw.group(5))
-        if abs(tx - want_x) > 5 or abs(tz - want_z) > 5:
-            fails.append("the tower is not on Carrasco's field: x=%d z=%d, the field %.0f %.0f"
-                         % (tx, tz, want_x, want_z))
-        if abs(f - max(1.4, min(400.0, d / 60.0))) > 0.06:
-            fails.append("the tower's lens, %.1f, does not follow its distance, %d m" % (f, d))
-    # The place box and the credit (F5h): what they say, from the city and
-    # from the sources - the gate's tiles are the Mac's, so the credit names
-    # its address; at the gate's size neither fits the window, and says so.
-    pl = re.search(r"flight place (.*?) - (.*?) (laid at|not laid)", seen)
-    cr = re.search(r"flight credit (Imagery .*?) (laid at|not laid)", seen)
-    print("flight: %s" % (pl.group(0) if pl else "no place line"))
-    print("flight: %s" % (cr.group(0) if cr else "no credit line"))
-    # The dot between is one character, however the console's bytes are read.
-    if not pl or not re.fullmatch(r"MVD .{1,3} Carrasco", pl.group(1)):
-        fails.append("the place box did not say Montevideo's airfield: %r"
-                     % re.findall(r"flight place.*", seen))
-    if not cr or not re.fullmatch(r"Imagery 10\.0\.2\.2 .{1,3} Elevation 10\.0\.2\.2", cr.group(1)):
-        fails.append("the credit did not name the sources the tiles came from: %r"
-                     % re.findall(r"flight credit.*", seen))
-    # The sheet (F5i): the search asked the finder and found Paris; Rio
-    # and its runway chosen and restarted on: a new terrain centred on Rio,
-    # the aircraft on 02R's threshold, stopped and along its heading, the
-    # place box and the tower Santos Dumont's. Each from the positions
-    # worked out here, in the terrain's projection about Rio's centre.
-    print("flight: the finder was asked %r" % (asked["search"],))
-    found = re.search(r"flight sheet found (\d+) first ([^\r\n]*)", seen)
-    print("flight: %s" % (found.group(0) if found else "no sheet found line"))
-    if not asked["search"] or "q=paris" not in asked["search"]:
-        fails.append("the sheet's search did not ask the finder for paris: %r" % (asked["search"],))
-    if not found or found.group(1) != "1" or not found.group(2).startswith("Paris at 48.857 2.352"):
-        fails.append("the sheet did not find Paris where the finder said: %r"
-                     % (found.group(0) if found else re.findall(r"flight sheet.*", seen)[-5:]))
-    ro, rr = mercator(-43.205, -22.955), mercator(-43.1625, -22.916389)
-    rscale = EQUATOR * math.cos(math.radians(-22.955))
-    rx, rz = (rr[0] - ro[0]) * rscale, (rr[1] - ro[1]) * rscale
-    st = re.search(r"flight started runway at x=(-?\d+) y=(-?\d+) z=(-?\d+) heading=(\d+) "
-                   r"in ([^\r\n]*)", seen)
-    print("flight: %s (02R's threshold at x=%.0f z=%.0f)" % (st.group(0) if st else "no start line",
-                                                           rx, rz))
-    print("flight: on the runway %r" % ({k: rio[k] for k in ("x", "y", "z", "v", "heading",
-                                                               "ground")},))
-    if not st or st.group(5).strip() != "Rio de Janeiro":
-        fails.append("Restart did not start on a runway in Rio: %r"
-                     % re.findall(r"flight (?:started|restarted|sheet).*", seen)[-6:])
-    else:
-        if abs(int(st.group(1)) - rx) > 5 or abs(int(st.group(3)) - rz) > 5 or st.group(4) != "357":
-            fails.append("the start is not 02R's threshold along 357: %r" % st.group(0))
-        if rio["ground"] != "true" or rio["v"] > 5 or abs(rio["x"] - rx) > 10 \
-                or abs(rio["z"] - rz) > 10:
-            fails.append("after Restart it is not stopped on Rio's runway: %r" % (rio,))
-    # Real airports (F8): "paris" found Paris's three large fields from the
-    # airports file before the finder answered; Rio's terrain levelled the
-    # five runways of its three fields within 30 km; and on 02R's
-    # threshold the ground under the wheels is the runway's own 9 feet,
-    # 2.74 m, whatever the elevation tiles said - on SDU's 02R/20L.
-    fields = re.search(r"flight sheet airports (\d+) first (\w+) runway (\w+)", seen)
-    print("flight: %s" % (fields.group(0) if fields else "no airports line"))
-    if not fields or fields.group(1) != "3" or fields.group(2) != "LFPB":
-        fails.append("the sheet did not find Paris's three airports, Le Bourget first: %r"
-                     % re.findall(r"flight sheet airports.*", seen))
-    # Fly to (F10d-2): Le Bourget, the first airport found, chosen on the
-    # Fly to row - offered there because the City field found it.
-    flown_to = re.findall(r"flight fly to (\w+)", seen)
-    print("flight: fly to %r" % (flown_to,))
-    if flown_to != ["LFPB"]:
-        fails.append("the Fly to row did not choose Le Bourget, the first airport found: %r"
-                     % (flown_to,))
-    flats = re.findall(r"flight flats (\d+) runways of (\d+) airports within 30 km", seen)
-    print("flight: flats %r" % (flats,))
-    if not flats or flats[-1] != ("5", "3"):
-        fails.append("Rio's terrain did not level the 5 runways of its 3 airports: %r" % (flats,))
-    under = re.search(r"flight runway ground (-?[\d.]+) m under the wheels, the runway "
-                      r"(-?[\d.]+) m, ([^\r\n]*)", seen)
-    print("flight: %s" % (under.group(0) if under else "no runway ground line"))
-    if not under or abs(float(under.group(1)) - 2.74) > 0.05 or \
-            abs(float(under.group(2)) - 2.74) > 0.01 or under.group(3).strip() != "SDU 02R/20L":
-        fails.append("the ground on 02R's threshold is not the runway's 2.74 m on SDU 02R/20L: %r"
-                     % (under.group(0) if under else re.findall(r"flight runway.*", seen)))
-    # The window here is 160 by 100, too small for the page (as for the
-    # sheet), so what is held is that F1 opens it with every key and closes
-    # it; the page's drawing is seen on the M700.
-    # The aircraft as files (F12): the folder's three read, the one with
-    # no mass refused for it, and the Test Cessna flown once chosen.
-    listed = re.search(r"flight aircraft files: ([^\r\n]*)", seen)
-    print("flight: aircraft files %s" % (listed.group(1) if listed else "- no line"))
-    if not listed or listed.group(1).strip() != \
-            "Boeing 747 (b747), Cessna 172 (cessna172), Test Cessna (testplane); nomass refused: no mass":
-        fails.append("the aircraft files were not the Cessna and the test's, with nomass refused: %r"
-                     % (listed.group(1) if listed else None))
-    flown = re.findall(r"flight aircraft (.+?) from Aircraft/(\w+)\.lua, (\w+) engine", seen)
-    print("flight: aircraft flown %r" % (flown,))
-    if flown != [("Cessna 172", "cessna172", "propeller"), ("Test Cessna", "testplane", "propeller")]:
-        fails.append("the Cessna, then the Test Cessna chosen in the sheet, were not flown: %r" % (flown,))
-    # The time faster (F11): a frame at 2x carries it twice the 1x one.
-    rates = re.findall(r"flight time (\d)x", seen)
-    ratio = faster["2x"] / faster["1x"] if faster.get("1x") else 0
-    print("flight: a frame carries %.4f s of speed at 1x, %.4f at 2x - %.2f times; "
-          "the time stepped %r" % (faster.get("1x", 0), faster.get("2x", 0), ratio, rates))
-    if not 1.6 <= ratio <= 2.4:
-        fails.append("X did not make the time 2x: a frame carried it %.2f times as far" % ratio)
-    if rates != ["2", "3", "4", "1"]:
-        fails.append("X did not step 2x, 3x, 4x and back to 1x: %r" % (rates,))
-    held = re.findall(r"flight autopilot (on|off): heading (\d+), (\d+) ft, (\d+) kt", seen)
-    print("flight: the autopilot said %r" % (held,))
-    # The route (F10c): with `fly_to` set, Q made a plan to Ezeiza and the
-    # autopilot took the route's bearing and cruise as what it holds; the
-    # right arrow then left the route.
-    route = re.search(r"flight route (\w+) to EZE (\w+), (\d+) nm, cruise (\d+) ft, bearing (\d+)", seen)
-    print("flight: the route %r" % (route.groups() if route else None,))
-    if not route:
-        fails.append("Q with fly_to = EZE made no route")
-    elif held and (held[0][1] != route.group(5) or held[0][2] != route.group(4)):
-        fails.append("the autopilot did not hold the route's bearing and cruise: %r %r"
-                     % (route.groups(), held[0]))
-    if "flight route left" not in seen:
-        fails.append("the arrows under the route did not leave it")
-    if [h[0] for h in held] != ["on", "off"]:
-        fails.append("Q did not switch the autopilot on and off: %r" % (held,))
-    else:
-        turned = (int(held[1][1]) - int(held[0][1])) % 360
-        if not 1 <= turned <= 60 or held[1][2:] != held[0][2:]:
-            fails.append("the right arrow under the autopilot did not turn only its heading: %r"
-                         % (held,))
-    shown = re.findall(r"flight keys shown: (\d+) keys in (\d+) groups", seen)
-    print("flight: keys shown %r, none before F1: %s" % (shown, keys_before == 0))
-    if keys_before != 0 or shown != [("19", "4")]:
-        fails.append("F1 did not show the 19 keys in 4 groups once, after none: %r (before %d)"
-                     % (shown, keys_before))
-    if "flight keys closed" not in seen:
-        fails.append("F1 again did not close the keys")
-    pls = re.findall(r"flight place (.*?) - ", seen)
-    if len(pls) < 2 or not re.fullmatch(r"SDU .{1,3} Santos Dumont", pls[-1]):
-        fails.append("the place box did not follow to Santos Dumont: %r" % (pls,))
-    sx, sz = mercator(-43.1631, -22.9105)
-    sx, sz = (sx - ro[0]) * rscale, (sz - ro[1]) * rscale
-    tws = re.findall(r"flight tower at x=(-?\d+) z=(-?\d+)", seen)
-    if len(tws) < 2 or abs(int(tws[-1][0]) - sx) > 5 or abs(int(tws[-1][1]) - sz) > 5:
-        fails.append("the tower did not move to Santos Dumont's field (%.0f, %.0f): %r"
-                     % (sx, sz, tws))
-    if viewed["view"] == before["view"]:
-        fails.append("V did not change the view: still %d" % viewed["view"])
+            print("flight: the strip's place on the screen is not held at %dx%d" % (WIDTH, HEIGHT))
+        elif band is None or not 34 <= band[2] <= 46 or band[3] < 20:
+            fails.append("no strip on the chase view's screen - a dark band 30 to 48 rows tall with "
+                         "words in it: %r" % (band,))
+        else:
+            # And it follows the flight: after the roll and the climb its
+            # numbers are others, with the graphics panel in its own place over
+            # the same frame. On the M700 it kept its first numbers for as long
+            # as the graphics panel was shown (20 November).
+            first, again = strip_words_at(R, chase, band), strip_words_at(R, later, band)
+            print("flight: the strip's words %d then %d light pixels, %d of them moved"
+                  % (len(first), len(again), len(first ^ again)))
+        # And it follows the flight: laid again as its numbers change, and the
+        # last it was laid saying the speed the flight model has at that report.
+        # On the M700 it kept 105 kt while the flight went on at 140 (20 November).
+        # Each "strip redrawn" line follows its frame's report, so it is
+        # paired with the report just before it; in the cockpit there is no
+        # strip, and it says nothing.
+        pairs, last = [], None
+        for line in seen.splitlines():
+            st = states(line)
+            if st:
+                last = st[0]
+            m = re.search(r"flight strip redrawn=(\d+) shows SPEED (\d+) kt", line)
+            if m and last:
+                pairs.append((last["frame"], int(m.group(1)), int(m.group(2)),
+                              round(last["v"] * 1.94384)))
+        print("flight: the strip (frame, times laid, its kt, the flight's kt) %r" % (pairs,))
+        if len(pairs) < 2 or pairs[-1][1] <= pairs[0][1]:
+            fails.append("the strip was not laid again as the flight went on: %r" % (pairs,))
+        elif any(abs(p[2] - p[3]) > 15 for p in pairs):
+            fails.append("the strip showed another speed than the flight's: %r" % (pairs,))
+        # The panel (F5f): the cockpit's six dials, said once with what they
+        # read, and on the screen as a dark block the panel's size with the
+        # dials' ticks and needles light in it.
+        p = re.search(r"flight panel (\d+)x(\d+) AIRSPEED (\d+) kt", seen)
+        whole = re.search(r"flight panel [^\r\n]*", seen)
+        print("flight: %s" % (whole.group(0) if whole else "no panel line"))
+        if not p:
+            fails.append("the cockpit's panel was never drawn: %r" % re.findall(r"flight panel.*", seen))
+        else:
+            pw, ph = int(p.group(1)), int(p.group(2))
+            if abs(int(p.group(3)) - viewed["v"] * 1.94384) > 15:
+                fails.append("the panel's airspeed, %s kt, is not the flight's %.0f"
+                             % (p.group(3), viewed["v"] * 1.94384))
+            # Where it must be: the strip found the window's picture - its left
+            # edge, and its foot STRIP_H rows below the band's top - and the
+            # panel is centred on that foot. Looked at there: a good part of it
+            # the panel's near-black - at the gate's size a dial is fourteen
+            # pixels across and half of it ticks and needle - with the dials'
+            # light in it, and the row above it the sky's. "Not the sky" was
+            # tried first, and the ground under the panel passed for it (its
+            # control, 20 November).
+            block = panel_seen(R, screen, band, pw, ph) if band else None
+            print("flight: the panel on the screen %r (near-black fraction, light pixels, "
+                  "sky above)" % (block,))
+            if os.environ.get("KOSMOS_FLIGHT_SIZE"):
+                pass
+            elif block is None or block[0] < 0.3 or block[1] < 12 or block[2] < 0.5:
+                kept = os.path.join(KEPT, "panel-failed.png")
+                R.write_png(kept, screen)
+                fails.append("no panel on the cockpit's screen - a near-black block %dx%d with "
+                             "dials in it: %r (the screen: %s)" % (pw, ph, block, kept))
+        # The graphics panel (F5g): said once with the 3D Kit's figures for a
+        # frame - its draw calls, at least the sky's and the ground's, the
+        # triangles, and the device's own time for it - and on the chase view's
+        # screen where it says, near-black with its words light in it. At the
+        # gate's size it is the frames a second alone, in a small box.
+        gr = re.search(r"flight graphics (\d+)x(\d+) at (\d+),(\d+) device=(\S+) draws=(\d+) "
+                       r"triangles=(\d+) gpu_ms=(\S+) frame_ms=([\d.]+) processor_ms=([\d.]+) "
+                       r"presented=([^\r\n]*)", seen)
+        print("flight: %s" % (gr.group(0) if gr else "no graphics line"))
+        if not gr:
+            fails.append("the graphics panel never said what it showed: %r"
+                         % re.findall(r"flight graphics.*", seen))
+        else:
+            if int(gr.group(6)) < 2 or int(gr.group(7)) < 100:
+                fails.append("the graphics panel's figures are not a frame's: %d draws, %d triangles"
+                             % (int(gr.group(6)), int(gr.group(7))))
+            # The frame waits for the device, so the device's time for it is
+            # inside the frame's.
+            if gr.group(8) == "none" or not 0 < float(gr.group(8)) <= float(gr.group(9)):
+                fails.append("the device's time for a frame, %s ms, is not inside the frame's %s ms"
+                             % (gr.group(8), gr.group(9)))
+            # And the processor's part is what is left of the frames, so more
+            # than nothing: Lua flew and the 3D Kit recorded.
+            if not 0 < float(gr.group(10)) < float(gr.group(9)) * 10:
+                fails.append("the processor's time a frame, %s ms, is not a part of the frames'"
+                             % gr.group(10))
+            gw, gh, gx, gy = (int(gr.group(i)) for i in range(1, 5))
+            box = panel_seen(R, chase, band, gw, gh, (gx, gy)) if band else None
+            print("flight: the graphics panel on the screen %r (near-black fraction, light pixels, "
+                  "sky above)" % (box,))
+            if os.environ.get("KOSMOS_FLIGHT_SIZE"):
+                pass
+            elif box is None or box[0] < 0.3 or box[1] < 8:
+                kept = os.path.join(KEPT, "graphics-failed.png")
+                R.write_png(kept, chase)
+                fails.append("no graphics panel on the chase view's screen - a near-black box "
+                             "%dx%d at %d,%d with words in it: %r (the screen: %s)"
+                             % (gw, gh, gx, gy, box, kept))
+        # The tower (F5h): on the city's airfield - Carrasco, MVD, about 14 km
+        # east-north-east of the bay - in the terrain's own projection, and its
+        # lens a sixtieth of the distance to the aircraft, between 1.4 and 400.
+        # It stood where the flight began until F5h, and that is its control.
+        ox, oy = mercator(LON, LAT)
+        fx, fy = mercator(-56.0308, -34.8384)
+        scale = EQUATOR * math.cos(math.radians(LAT))
+        want_x, want_z = (fx - ox) * scale, (fy - oy) * scale
+        tw = re.search(r"flight tower at x=(-?\d+) z=(-?\d+) ground=(\S+) distance=(\d+) "
+                       r"focal=([\d.]+)", seen)
+        print("flight: %s (Carrasco at x=%.0f z=%.0f)" % (tw.group(0) if tw else "no tower line",
+                                                          want_x, want_z))
+        if towered["view"] != 3:
+            fails.append("V twice did not reach the tower: view %d" % towered["view"])
+        if not tw:
+            fails.append("the tower never said where it stood: %r" % re.findall(r"flight tower.*", seen))
+        else:
+            tx, tz, d, f = int(tw.group(1)), int(tw.group(2)), int(tw.group(4)), float(tw.group(5))
+            if abs(tx - want_x) > 5 or abs(tz - want_z) > 5:
+                fails.append("the tower is not on Carrasco's field: x=%d z=%d, the field %.0f %.0f"
+                             % (tx, tz, want_x, want_z))
+            if abs(f - max(1.4, min(400.0, d / 60.0))) > 0.06:
+                fails.append("the tower's lens, %.1f, does not follow its distance, %d m" % (f, d))
+        # The place box and the credit (F5h): what they say, from the city and
+        # from the sources - the gate's tiles are the Mac's, so the credit names
+        # its address; at the gate's size neither fits the window, and says so.
+        pl = re.search(r"flight place (.*?) - (.*?) (laid at|not laid)", seen)
+        cr = re.search(r"flight credit (Imagery .*?) (laid at|not laid)", seen)
+        print("flight: %s" % (pl.group(0) if pl else "no place line"))
+        print("flight: %s" % (cr.group(0) if cr else "no credit line"))
+        # The dot between is one character, however the console's bytes are read.
+        if not pl or not re.fullmatch(r"MVD .{1,3} Carrasco", pl.group(1)):
+            fails.append("the place box did not say Montevideo's airfield: %r"
+                         % re.findall(r"flight place.*", seen))
+        if not cr or not re.fullmatch(r"Imagery 10\.0\.2\.2 .{1,3} Elevation 10\.0\.2\.2", cr.group(1)):
+            fails.append("the credit did not name the sources the tiles came from: %r"
+                         % re.findall(r"flight credit.*", seen))
+    if SHEET:
+        # The sheet (F5i): the search asked the finder and found Paris; Rio
+        # and its runway chosen and restarted on: a new terrain centred on Rio,
+        # the aircraft on 02R's threshold, stopped and along its heading, the
+        # place box and the tower Santos Dumont's. Each from the positions
+        # worked out here, in the terrain's projection about Rio's centre.
+        print("flight: the finder was asked %r" % (asked["search"],))
+        found = re.search(r"flight sheet found (\d+) first ([^\r\n]*)", seen)
+        print("flight: %s" % (found.group(0) if found else "no sheet found line"))
+        if not asked["search"] or "q=paris" not in asked["search"]:
+            fails.append("the sheet's search did not ask the finder for paris: %r" % (asked["search"],))
+        if not found or found.group(1) != "1" or not found.group(2).startswith("Paris at 48.857 2.352"):
+            fails.append("the sheet did not find Paris where the finder said: %r"
+                         % (found.group(0) if found else re.findall(r"flight sheet.*", seen)[-5:]))
+        ro, rr = mercator(-43.205, -22.955), mercator(-43.1625, -22.916389)
+        rscale = EQUATOR * math.cos(math.radians(-22.955))
+        rx, rz = (rr[0] - ro[0]) * rscale, (rr[1] - ro[1]) * rscale
+        st = re.search(r"flight started runway at x=(-?\d+) y=(-?\d+) z=(-?\d+) heading=(\d+) "
+                       r"in ([^\r\n]*)", seen)
+        print("flight: %s (02R's threshold at x=%.0f z=%.0f)" % (st.group(0) if st else "no start line",
+                                                               rx, rz))
+        print("flight: on the runway %r" % ({k: rio[k] for k in ("x", "y", "z", "v", "heading",
+                                                                   "ground")},))
+        if not st or st.group(5).strip() != "Rio de Janeiro":
+            fails.append("Restart did not start on a runway in Rio: %r"
+                         % re.findall(r"flight (?:started|restarted|sheet).*", seen)[-6:])
+        else:
+            if abs(int(st.group(1)) - rx) > 5 or abs(int(st.group(3)) - rz) > 5 or st.group(4) != "357":
+                fails.append("the start is not 02R's threshold along 357: %r" % st.group(0))
+            if rio["ground"] != "true" or rio["v"] > 5 or abs(rio["x"] - rx) > 10 \
+                    or abs(rio["z"] - rz) > 10:
+                fails.append("after Restart it is not stopped on Rio's runway: %r" % (rio,))
+        # Real airports (F8): "paris" found Paris's three large fields from the
+        # airports file before the finder answered; Rio's terrain levelled the
+        # five runways of its three fields within 30 km; and on 02R's
+        # threshold the ground under the wheels is the runway's own 9 feet,
+        # 2.74 m, whatever the elevation tiles said - on SDU's 02R/20L.
+        fields = re.search(r"flight sheet airports (\d+) first (\w+) runway (\w+)", seen)
+        print("flight: %s" % (fields.group(0) if fields else "no airports line"))
+        if not fields or fields.group(1) != "3" or fields.group(2) != "LFPB":
+            fails.append("the sheet did not find Paris's three airports, Le Bourget first: %r"
+                         % re.findall(r"flight sheet airports.*", seen))
+        # Fly to (F10d-2): Le Bourget, the first airport found, chosen on the
+        # Fly to row - offered there because the City field found it.
+        flown_to = re.findall(r"flight fly to (\w+)", seen)
+        print("flight: fly to %r" % (flown_to,))
+        if flown_to != ["LFPB"]:
+            fails.append("the Fly to row did not choose Le Bourget, the first airport found: %r"
+                         % (flown_to,))
+        flats = re.findall(r"flight flats (\d+) runways of (\d+) airports within 30 km", seen)
+        print("flight: flats %r" % (flats,))
+        if not flats or flats[-1] != ("5", "3"):
+            fails.append("Rio's terrain did not level the 5 runways of its 3 airports: %r" % (flats,))
+        under = re.search(r"flight runway ground (-?[\d.]+) m under the wheels, the runway "
+                          r"(-?[\d.]+) m, ([^\r\n]*)", seen)
+        print("flight: %s" % (under.group(0) if under else "no runway ground line"))
+        if not under or abs(float(under.group(1)) - 2.74) > 0.05 or \
+                abs(float(under.group(2)) - 2.74) > 0.01 or under.group(3).strip() != "SDU 02R/20L":
+            fails.append("the ground on 02R's threshold is not the runway's 2.74 m on SDU 02R/20L: %r"
+                         % (under.group(0) if under else re.findall(r"flight runway.*", seen)))
+        # The window here is 160 by 100, too small for the page (as for the
+        # sheet), so what is held is that F1 opens it with every key and closes
+        # it; the page's drawing is seen on the M700.
+        # The aircraft as files (F12): the folder's three read, the one with
+        # no mass refused for it, and the Test Cessna flown once chosen.
+        listed = re.search(r"flight aircraft files: ([^\r\n]*)", seen)
+        print("flight: aircraft files %s" % (listed.group(1) if listed else "- no line"))
+        if not listed or listed.group(1).strip() != \
+                "Boeing 747 (b747), Cessna 172 (cessna172), Test Cessna (testplane); nomass refused: no mass":
+            fails.append("the aircraft files were not the Cessna and the test's, with nomass refused: %r"
+                         % (listed.group(1) if listed else None))
+        flown = re.findall(r"flight aircraft (.+?) from Aircraft/(\w+)\.lua, (\w+) engine", seen)
+        print("flight: aircraft flown %r" % (flown,))
+        if flown != [("Cessna 172", "cessna172", "propeller"), ("Test Cessna", "testplane", "propeller")]:
+            fails.append("the Cessna, then the Test Cessna chosen in the sheet, were not flown: %r" % (flown,))
+        # The time faster (F11): a frame at 2x carries it twice the 1x one.
+        rates = re.findall(r"flight time (\d)x", seen)
+        ratio = faster["2x"] / faster["1x"] if faster.get("1x") else 0
+        print("flight: a frame carries %.4f s of speed at 1x, %.4f at 2x - %.2f times; "
+              "the time stepped %r" % (faster.get("1x", 0), faster.get("2x", 0), ratio, rates))
+        if not 1.6 <= ratio <= 2.4:
+            fails.append("X did not make the time 2x: a frame carried it %.2f times as far" % ratio)
+        if rates != ["2", "3", "4", "1"]:
+            fails.append("X did not step 2x, 3x, 4x and back to 1x: %r" % (rates,))
+        held = re.findall(r"flight autopilot (on|off): heading (\d+), (\d+) ft, (\d+) kt", seen)
+        print("flight: the autopilot said %r" % (held,))
+        # The route (F10c): with `fly_to` set, Q made a plan to Ezeiza and the
+        # autopilot took the route's bearing and cruise as what it holds; the
+        # right arrow then left the route.
+        route = re.search(r"flight route (\w+) to EZE (\w+), (\d+) nm, cruise (\d+) ft, bearing (\d+)", seen)
+        print("flight: the route %r" % (route.groups() if route else None,))
+        if not route:
+            fails.append("Q with fly_to = EZE made no route")
+        elif held and (held[0][1] != route.group(5) or held[0][2] != route.group(4)):
+            fails.append("the autopilot did not hold the route's bearing and cruise: %r %r"
+                         % (route.groups(), held[0]))
+        if "flight route left" not in seen:
+            fails.append("the arrows under the route did not leave it")
+        if [h[0] for h in held] != ["on", "off"]:
+            fails.append("Q did not switch the autopilot on and off: %r" % (held,))
+        else:
+            bearing = (int(held[1][1]) - int(held[0][1])) % 360
+            if not 1 <= bearing <= 60 or held[1][2:] != held[0][2:]:
+                fails.append("the right arrow under the autopilot did not turn only its heading: %r"
+                             % (held,))
+        shown = re.findall(r"flight keys shown: (\d+) keys in (\d+) groups", seen)
+        print("flight: keys shown %r, none before F1: %s" % (shown, keys_before == 0))
+        if keys_before != 0 or shown != [("19", "4")]:
+            fails.append("F1 did not show the 19 keys in 4 groups once, after none: %r (before %d)"
+                         % (shown, keys_before))
+        if "flight keys closed" not in seen:
+            fails.append("F1 again did not close the keys")
+        pls = re.findall(r"flight place (.*?) - ", seen)
+        if len(pls) < 2 or not re.fullmatch(r"SDU .{1,3} Santos Dumont", pls[-1]):
+            fails.append("the place box did not follow to Santos Dumont: %r" % (pls,))
+        sx, sz = mercator(-43.1631, -22.9105)
+        sx, sz = (sx - ro[0]) * rscale, (sz - ro[1]) * rscale
+        tws = re.findall(r"flight tower at x=(-?\d+) z=(-?\d+)", seen)
+        if len(tws) < 2 or abs(int(tws[-1][0]) - sx) > 5 or abs(int(tws[-1][1]) - sz) > 5:
+            fails.append("the tower did not move to Santos Dumont's field (%.0f, %.0f): %r"
+                         % (sx, sz, tws))
+    if FLY:
+        if viewed["view"] == before["view"]:
+            fails.append("V did not change the view: still %d" % viewed["view"])
 
-    # The views, said (F6b): the chip named each view as V stepped them.
-    chips = [c for i, c in enumerate(re.findall(r"flight view (\w+) laid at", seen))
-             if i == 0 or c != re.findall(r"flight view (\w+) laid at", seen)[i - 1]]
-    print("flight: the view chip said %r" % (chips,))
-    if chips[:3] != ["chase", "cockpit", "tower"]:
-        fails.append("the view chip did not name chase, cockpit and tower in turn: %r" % (chips,))
+        # The views, said (F6b): the chip named each view as V stepped them.
+        chips = [c for i, c in enumerate(re.findall(r"flight view (\w+) laid at", seen))
+                 if i == 0 or c != re.findall(r"flight view (\w+) laid at", seen)[i - 1]]
+        print("flight: the view chip said %r" % (chips,))
+        if chips[:3] != ["chase", "cockpit", "tower"]:
+            fails.append("the view chip did not name chase, cockpit and tower in turn: %r" % (chips,))
 
-    # The time of day (F6a): noon first, then T to the afternoon and dusk -
-    # the sun three degrees up in Rio's west, 22.9 degrees south: at the
-    # equinox at 17:45 it stands cos(22.9) cos(86.25) up, so 3.4 degrees,
-    # towards 272 - and the horizon orange where it was blue.
-    times = re.findall(r"flight time (\w+) at [\d.]+ h: the sun (-?[\d.]+) degrees up, "
-                       r"towards (\d+)", seen)
-    print("flight: times %r" % (times,))
-    want = math.degrees(math.asin(math.cos(math.radians(22.9)) * math.cos(math.radians(86.25))))
-    if not times or times[0][0] != "noon" or [t[0] for t in times[-2:]] != ["afternoon", "dusk"]:
-        fails.append("the time did not go from noon to the afternoon and dusk: %r" % (times,))
-    elif abs(float(times[-1][1]) - want) > 0.3 or abs(int(times[-1][2]) - 272) > 2:
-        fails.append("dusk's sun is not %.1f degrees up towards 272: %r" % (want, times[-1]))
-    where = re.search(r"wm: window Flight at (\d+),(\d+) (\d+)x(\d+)", seen)
-    if noon_screen and dusk_screen and where:
-        box = tuple(int(v) for v in where.groups())
-        before_o, after_o = orange(noon_screen, box), orange(dusk_screen, box)
-        print("flight: orange pixels at noon %d, at dusk %d" % (before_o, after_o))
-        if after_o < before_o + 1000 or after_o < 3 * before_o:
-            fails.append("dusk did not turn the horizon orange: %d orange pixels at noon, %d at "
-                         "dusk" % (before_o, after_o))
-    else:
-        fails.append("no pictures at noon and dusk")
-    # The minimap (F5k): its tiles chosen at the zoom the height says -
-    # 13 at 457 m over Montevideo, below 600 - asked in the buildings' list
-    # and decoded from the cache. The window here is too small to lay it
-    # ("minimap not laid"), so its drawing is seen in a picture run.
-    mini = re.findall(r"flight minimap tile (\d+)/(\d+)/(\d+) decoded", seen)
-    print("flight: minimap tiles decoded %d, zooms %r" % (len(mini), sorted({m[0] for m in mini})))
-    if not mini or {m[0] for m in mini} - {"12", "13"} or "13" not in {m[0] for m in mini}:
-        fails.append("the minimap's tiles were not decoded at zoom 13 under 600 m: %r" % (mini[:6],))
-    # The runway's lights (F8c): made for the runways near, off at noon -
-    # the control - and on once T has stepped to dusk.
-    made = re.findall(r"flight runway lights made (\d+) lights in (\d+) colours", seen)
-    switched = re.findall(r"flight runway lights (on|off)\r?\n", seen)
-    print("flight: lights made %r, switched %r" % (made, switched))
-    if not made or int(made[0][0]) < 200 or made[0][1] != "4":
-        fails.append("the runway lights were not made, four colours: %r" % (made,))
-    if not switched or switched[0] != "off" or "on" not in switched:
-        fails.append("the runway lights were not off at noon and on at dusk: %r" % (switched,))
-    # The propeller and the engine (F6c): the propeller turns forwards, by
-    # at most a sixth of a turn a frame - a third of the way from one blade
-    # to the next - and never stands still; and the engine is heard, the
-    # Synth Kit rendering into Flight's own stream with something in it.
-    props = [(float(a), float(b), c) for a, b, c in
-             re.findall(r"flight propeller ([\d.]+) turns a frame at throttle ([\d.]+), "
-                        r"engine (\w+)", seen)]
-    print("flight: the propeller %r" % (props[:6],))
-    if not props or any(not 0 < p[0] <= 1 / 6 + 1e-3 for p in props):
-        fails.append("the propeller did not turn forwards by under a sixth of a turn a frame: "
-                     "%r" % (props,))
-    elif any(p[2] == "silent" for p in props):
-        fails.append("the engine was silent on a propeller line: %r" % (props,))
-    sound = re.search(r"flight sound engine rpm=(\d+) hz=([\d.]+) cut=(\d+) wind=([\d.]+) "
-                      r"rendered=(\d+) peak=([\d.]+)", seen)
-    print("flight: %s" % (sound.group(0) if sound else
-                          "no sound line: %r" % re.findall(r"flight sound.*", seen)))
-    if not sound or int(sound.group(5)) == 0 or float(sound.group(6)) < 0.01:
-        fails.append("the engine was not heard: %r" % re.findall(r"flight sound.*", seen))
-    if "--island" not in sys.argv:
-        loudest = 0
-        if os.path.exists(heard):
-            with open(heard, "rb") as f:
-                pcm = f.read()[44:]
-            n = len(pcm) // 2
-            loudest = max((abs(v) for v in struct.unpack("<%dh" % n, pcm[:n * 2])), default=0)
-        print("flight: the sound card's loudest sample %d" % loudest)
-        if loudest < 1000:
-            fails.append("the sound card heard no engine: its loudest sample was %d" % loudest)
-    if not re.match(r"drawn=\d+ of \d+ ready=\d+", viewed["drawn"]) or \
-            int(re.match(r"drawn=(\d+)", viewed["drawn"]).group(1)) == 0:
-        fails.append("no ground was drawn: %r" % viewed["drawn"])
+    if SHEET:
+        # The time of day (F6a): noon first, then T to the afternoon and dusk -
+        # the sun three degrees up in Rio's west, 22.9 degrees south: at the
+        # equinox at 17:45 it stands cos(22.9) cos(86.25) up, so 3.4 degrees,
+        # towards 272 - and the horizon orange where it was blue.
+        times = re.findall(r"flight time (\w+) at [\d.]+ h: the sun (-?[\d.]+) degrees up, "
+                           r"towards (\d+)", seen)
+        print("flight: times %r" % (times,))
+        want = math.degrees(math.asin(math.cos(math.radians(22.9)) * math.cos(math.radians(86.25))))
+        if not times or times[0][0] != "noon" or [t[0] for t in times[-2:]] != ["afternoon", "dusk"]:
+            fails.append("the time did not go from noon to the afternoon and dusk: %r" % (times,))
+        elif abs(float(times[-1][1]) - want) > 0.3 or abs(int(times[-1][2]) - 272) > 2:
+            fails.append("dusk's sun is not %.1f degrees up towards 272: %r" % (want, times[-1]))
+        where = re.search(r"wm: window Flight at (\d+),(\d+) (\d+)x(\d+)", seen)
+        if noon_screen and dusk_screen and where:
+            box = tuple(int(v) for v in where.groups())
+            before_o, after_o = orange(noon_screen, box), orange(dusk_screen, box)
+            print("flight: orange pixels at noon %d, at dusk %d" % (before_o, after_o))
+            if after_o < before_o + 1000 or after_o < 3 * before_o:
+                fails.append("dusk did not turn the horizon orange: %d orange pixels at noon, %d at "
+                             "dusk" % (before_o, after_o))
+        else:
+            fails.append("no pictures at noon and dusk")
+    if FLY:
+        # The minimap (F5k): its tiles chosen at the zoom the height says -
+        # 13 at 457 m over Montevideo, below 600 - asked in the buildings' list
+        # and decoded from the cache. The window here is too small to lay it
+        # ("minimap not laid"), so its drawing is seen in a picture run.
+        mini = re.findall(r"flight minimap tile (\d+)/(\d+)/(\d+) decoded", seen)
+        print("flight: minimap tiles decoded %d, zooms %r" % (len(mini), sorted({m[0] for m in mini})))
+        if not mini or {m[0] for m in mini} - {"12", "13"} or "13" not in {m[0] for m in mini}:
+            fails.append("the minimap's tiles were not decoded at zoom 13 under 600 m: %r" % (mini[:6],))
+    if SHEET:
+        # The runway's lights (F8c): made for the runways near, off at noon -
+        # the control - and on once T has stepped to dusk.
+        made = re.findall(r"flight runway lights made (\d+) lights in (\d+) colours", seen)
+        switched = re.findall(r"flight runway lights (on|off)\r?\n", seen)
+        print("flight: lights made %r, switched %r" % (made, switched))
+        if not made or int(made[0][0]) < 200 or made[0][1] != "4":
+            fails.append("the runway lights were not made, four colours: %r" % (made,))
+        if not switched or switched[0] != "off" or "on" not in switched:
+            fails.append("the runway lights were not off at noon and on at dusk: %r" % (switched,))
+    if FLY:
+        # The propeller and the engine (F6c): the propeller turns forwards, by
+        # at most a sixth of a turn a frame - a third of the way from one blade
+        # to the next - and never stands still; and the engine is heard, the
+        # Synth Kit rendering into Flight's own stream with something in it.
+        props = [(float(a), float(b), c) for a, b, c in
+                 re.findall(r"flight propeller ([\d.]+) turns a frame at throttle ([\d.]+), "
+                            r"engine (\w+)", seen)]
+        print("flight: the propeller %r" % (props[:6],))
+        if not props or any(not 0 < p[0] <= 1 / 6 + 1e-3 for p in props):
+            fails.append("the propeller did not turn forwards by under a sixth of a turn a frame: "
+                         "%r" % (props,))
+        elif any(p[2] == "silent" for p in props):
+            fails.append("the engine was silent on a propeller line: %r" % (props,))
+        sound = re.search(r"flight sound engine rpm=(\d+) hz=([\d.]+) cut=(\d+) wind=([\d.]+) "
+                          r"rendered=(\d+) peak=([\d.]+)", seen)
+        print("flight: %s" % (sound.group(0) if sound else
+                              "no sound line: %r" % re.findall(r"flight sound.*", seen)))
+        if not sound or int(sound.group(5)) == 0 or float(sound.group(6)) < 0.01:
+            fails.append("the engine was not heard: %r" % re.findall(r"flight sound.*", seen))
+        if "--island" not in sys.argv:
+            loudest = 0
+            if os.path.exists(heard):
+                with open(heard, "rb") as f:
+                    pcm = f.read()[44:]
+                n = len(pcm) // 2
+                loudest = max((abs(v) for v in struct.unpack("<%dh" % n, pcm[:n * 2])), default=0)
+            print("flight: the sound card's loudest sample %d" % loudest)
+            if loudest < 1000:
+                fails.append("the sound card heard no engine: its loudest sample was %d" % loudest)
+        if not re.match(r"drawn=\d+ of \d+ ready=\d+", viewed["drawn"]) or \
+                int(re.match(r"drawn=(\d+)", viewed["drawn"]).group(1)) == 0:
+            fails.append("no ground was drawn: %r" % viewed["drawn"])
 
     if fails:
         for f in fails:
             print("FAIL: " + f)
         return 1
+    if not FLY:
+        print("PASS: Flight's clock, autopilot, sheet, keys and dusk - %.0f ms a frame"
+              % viewed["mean"])
+        return 0
     print("PASS: Flight flew - %d tiles handed, rolled %d degrees, turned %d, climbed %d m, "
           "%.0f ms a frame" % (viewed["tiles"], rolled["roll"], turned,
                                climbed["y"] - start["y"], viewed["mean"]))

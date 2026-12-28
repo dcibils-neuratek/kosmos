@@ -31,6 +31,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "ended.h"
 #include "kosmos.h"
 #include "appproto.h"
 #include "diskproto.h"
@@ -188,6 +189,7 @@ static struct block piece = { .cap = -1 };
 
 static struct {
     bool     on;                        /* an answer is being made */
+    uint32_t process;                   /* the one that asked; 0: not known */
     struct block region;
     struct llm_answer *head;
     char    *data;
@@ -1407,6 +1409,7 @@ static uint32_t ask_begin(const struct llm_request *rq, long given, long *cap)
     }
 
     ans.on = true;
+    ans.process = last_sender_known ? last_sender.id : 0;
     ans.prompt_n = (uint32_t)n;
     ans.prompt_at = 0;
     ans.kept = kept;
@@ -1940,6 +1943,9 @@ void llm_server(long running_cap, long models_disk_ep, long console_ep, long mod
         uint64_t sender = 0;
         bool busy = model.state == LLM_STATE_LOADING || ans.on;
         long r = kosmos_receive(endpoint, &in, &sender, busy ? 1 : 0, 0);
+
+        /* Nobody is left to read this answer, and the next question waits. */
+        if (ans.on && ans.process != 0 && kosmos_process_ended(ans.process)) answer_end();
 
         if (r == 0 && sender != 0) answer(&in, sender);
 

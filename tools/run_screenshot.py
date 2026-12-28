@@ -113,6 +113,7 @@ import re
 import os
 import select
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -120,7 +121,21 @@ import sys
 import threading
 import scratch
 import time
+import traceback
 import zlib
+
+
+def asked_to_stop(_, frame):
+    """The gate has waited long enough: says where the suite is, and ends it
+    through its `finally`s, which close its machines."""
+    print("STOPPED by the gate, here:")
+    traceback.print_stack(frame, file=sys.stdout)
+    sys.stdout.flush()
+    sys.exit(1)
+
+
+if threading.current_thread() is threading.main_thread():
+    signal.signal(signal.SIGTERM, asked_to_stop)
 
 QEMU = "qemu-system-aarch64"
 

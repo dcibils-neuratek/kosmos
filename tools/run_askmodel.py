@@ -225,7 +225,7 @@ local askmodel = use("/Kosmos/Libraries/askmodel.lua")
 local how = args
 for _, m in ipairs(askmodel.list{ service = "here" }) do print("MODEL", m.id, m.name) end
 local q = { service = how == "nowhere" and "nowhere" or "here", model = how == "missing" and "none.gguf" or "%s",
-            tokens = how == "stop" and 200 or 24, seed = 7, turns = {} }
+            tokens = (how == "stop" or how == "quit") and 200 or 24, seed = 7, turns = {} }
 if how == "long" then
   for i = 1, 6 do
     q.turns[#q.turns + 1] = { who = "you", text = ("go "):rep(40) }
@@ -241,11 +241,12 @@ local function say(e)
     print("SAID", e.kind, tostring(e.why or e.written or e.turns))
   end
 end
-if how == "worker" or how == "stop" then
+if how == "worker" or how == "stop" or how == "quit" then
   local a = assert(askmodel.start(q))
   while not a.over do
     local e = a:take()
     if e then say(e) else sys.sleep(2) end
+    if how == "quit" and texts >= 3 then print("SAID", "gone") sys.exit(0) end
     if how == "stop" and texts >= 3 then a:stop() print("SAID", "let go") end
   end
 else
@@ -387,6 +388,11 @@ def main():
         check("let go" in out and "SAID\tdone" not in out, "an answer was not stopped: %s" % out[-300:])
         out = ask("here")
         check("SAID\tdone" in out, "after a stop the next question was not answered: %s" % out[-300:])
+        # A program that ends in the middle of its answer leaves the server free.
+        out = ask("quit")
+        check("SAID\tgone" in out, "a program did not end in its answer: %s" % out[-300:])
+        out = ask("here")
+        check("SAID\tdone" in out, "after its asker ended, the server would not take a question: %s" % out[-300:])
     finally:
         if fails:
             print("\n".join(l for l in guest.seen.splitlines() if re.search(r"llm|error|\.lua:", l))[-2500:])

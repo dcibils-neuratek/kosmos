@@ -1559,10 +1559,10 @@ I12); then transfers over 4 KB and several commands at once, each only if the me
 asks for it. A flush is waited for with that processor's interrupts masked, which the
 process would end.
 
-**A question asked right after a stop - NOTED 28 December 2026.** The LLM server answers
-"busy with another answer" until the stopped one has reached its next word, which on a slow
-machine can be long enough for a person to see. The next question should wait for it
-(`testing.md` 18.1403).
+**A question asked while a model writes for nobody - BUILT 28 December 2026, 0.12.503.** The
+LLM server said "busy with another answer" because a program that ended in the middle of its
+answer never told it to stop. It ends the answer itself now (`testing.md` 18.1406). Left: Stop
+pressed and a new question sent within one word's time, which on a slow machine can still be told it is busy.
 
 **Xavier redesigned, a client for models from anywhere - ASKED 27 December 2026**
 (Diego: "have a full redesign of the Xavier application. I think it's too basic", "use
