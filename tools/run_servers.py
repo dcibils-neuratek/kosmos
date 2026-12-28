@@ -970,6 +970,16 @@ def main():
 
         look(guest, telnet, vnc, seen, fails)
 
+        # `look`'s viewers have gone, and their copy goes five seconds later:
+        # waited for, so that the next viewer's is a new one.
+        end = time.monotonic() + 15
+
+        while (time.monotonic() < end
+               and guest.seen.count("wm: the screen is watched by")
+               > guest.seen.count("wm: the screen is no longer watched")):
+            time.sleep(0.2)
+            guest._read_available()
+
         # **A window past the screen's edge while a viewer watches.** Its
         # rectangle reached `watched` with a negative corner, the reply
         # failed, and `vncd` watched again - the whole screen copied each

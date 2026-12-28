@@ -108,11 +108,14 @@ def main():
             failed.append(complaint)
 
     def run(line, until, seconds=30):
+        # `until` counts from the line's own echo: the command before may
+        # still owe its prompt.
         at = len(guest.seen)
         guest.type(line)
         end = time.monotonic() + seconds
 
-        while time.monotonic() < end and until not in guest.seen[at:]:
+        while (time.monotonic() < end
+               and until not in guest.seen[at:].partition(line)[2]):
             time.sleep(0.2)
             guest._read_available()
 
@@ -690,11 +693,14 @@ def intel_main(word="intel"):
             failed.append(complaint)
 
     def run(line, until, seconds=30):
+        # `until` counts from the line's own echo: the command before may
+        # still owe its prompt.
         at = len(guest.seen)
         guest.type(line)
         end = time.monotonic() + seconds
 
-        while time.monotonic() < end and until not in guest.seen[at:]:
+        while (time.monotonic() < end
+               and until not in guest.seen[at:].partition(line)[2]):
             time.sleep(0.2)
             guest._read_available()
 

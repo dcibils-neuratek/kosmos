@@ -54618,3 +54618,9 @@ gave, and 25 ticks at most (`ticks_until_due`).
 | 100 lines | 8.95 s | 0.94 s |
 
 `x86-telnetd` prints 60 lines and allows 3 seconds.
+
+Two suites stood on the slow session. `x86-servers` connected a second viewer
+once the first one's copy of the screen had gone, five seconds after it left;
+it now waits for that. `x86-wifi-intel` failed once of four on a wait that
+took the command before's late prompt for its own; `run_wifi.py` now counts
+from the line's own echo. The 27 suites on the network pass.
