@@ -54644,3 +54644,19 @@ an update, and `wmproto.updating` gathers the rows for both.
 
 `x86-updating` has a stage with twenty applications waiting. On 0.12.494 it
 failed both its checks; on 0.12.495 its 24 checks pass.
+
+## 18.1399 Copy and paste with Linux on a PC
+
+On the M700, 0.12.494 and its Alpine package, 28 December. Linux was set up
+from nothing in about a minute: its `linux.img` of 19 November had never been
+marked ready, so opening Linux formatted it again. Then, by the keys and the
+pointer over VNC:
+
+- a line copied in Text Editor, pasted into the browser's address field;
+- words added to it there, copied, and pasted back into Text Editor.
+
+This is x86-64's half of 18.1372, which QEMU cannot run.
+
+**Not covered**: a long text on a PC; the right button's menu there.
+**Seen and left**: after the paste, a few dots of the address field's grey
+hint stay above the new text.
