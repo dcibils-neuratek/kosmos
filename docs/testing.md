@@ -54567,3 +54567,11 @@ prompt. `run_mouse.py` looks at whole lines only. A line sent in two halves
 
 **Not covered**: a guest held up for more than 50 ms in the middle of a line,
 in a suite other than `x86-mouse`.
+
+## 18.1395 System Benchmark out of the menu
+
+`sysbench.lua` says `section none`, which keeps it out of the Deskbar's menu
+and the launcher pad in every build. `test_deskbarmenu.lua` holds that rule.
+In QEMU, `/Kosmos/Apps` offers no `sysbench`, and `wm sysbench` still opens it.
+
+**Not covered**: a launcher somebody made to it still works and still shows.

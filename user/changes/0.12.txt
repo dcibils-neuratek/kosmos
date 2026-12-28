@@ -1,3 +1,8 @@
+0.12.493  28 December 2026
+System Benchmark: out of the menu
+    Its scores say little on a machine with several cores. It still starts
+    by name, wm sysbench, and is redesigned after Release 1.
+
 0.12.492  27 December 2026
 Sandboxes: Linux opens from its card there
     Linux is no longer an entry of its own in the menu. A task that is

@@ -3,7 +3,7 @@
 -- kosmos: copies text
 -- kosmos: icon sysbench
 -- kosmos: name System Benchmark
--- kosmos: section System
+-- kosmos: section none
 -- kosmos: about What this machine can do, as one number and its parts
 -- System Benchmark. What this machine can do, as one number and its parts.
 --
@@ -34,7 +34,7 @@ local ROW   = 20
 --
 -- This is not a frame rate, it is a correction. Repainting six hundred by
 -- seven hundred pixels ten times a second and having the compositor blit
--- them is real work on the same single core the benchmark is trying to
+-- them is real work on the same machine the benchmark is trying to
 -- measure, and it showed: the same machine scored around 100 from `score`
 -- on the serial line and around 55 here. Twice a second is enough to
 -- watch, and puts the two within a few percent of each other.

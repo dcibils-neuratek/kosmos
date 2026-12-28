@@ -1971,7 +1971,10 @@ actions, with the files it names):
   hung window dragged), which the review missed.
 - **R5. The merges**: Reader into Text Editor; Clock and Adopt into one
   Replicants example; 3D Cube into the IDE's examples; Linux into
-  Sandboxes; LLM Monitor a page of System Monitor.
+  Sandboxes. LLM Monitor stays a window of its own (Diego, 28 December).
+- **System Benchmark redesigned, after Release 1 - AGREED 28 December 2026.**
+  One core and all of them, scores against a real PC, a window by the
+  guidelines, and a suite. Drawn first. Out of the menu since 0.12.493.
 - **R6. GPU Fractal on Vulkan compute**, the processor's half kept to
   compare - a GPU demo on every machine.
 - **R7. Cafesa3D's viewport on the 3D Kit's Vulkan renderer**, then its

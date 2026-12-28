@@ -62,8 +62,8 @@ The known-limits page is written (`website/limits.html`), for Diego to read befo
 
 **Clean-up** (section 3): Clock, Adopt and 3D Cube are the IDE's examples
 (0.12.491), Linux opens from Sandboxes (0.12.492), and Drives has no menu
-items that do nothing. **Left**: whether LLM Monitor becomes a page of System
-Monitor, which Diego answers.
+items that do nothing. LLM Monitor stays a window of its own (Diego, 28
+December), so the clean-up is done.
 JetSki's disabled items are done (0.12.187). Paint is now Kosmos Paint,
 installed from Packages; the old Paint is Sketch.
 
@@ -463,10 +463,9 @@ left that is not 3D:
 - **Done, 0.12.491**: **3D Cube** into the IDE's examples. This only moves a file, so it is not
   3D work.
 - **Done, 0.12.492**: **Linux into Sandboxes**. Its card there opens its window.
-- **LLM Monitor** as a page of System Monitor: **waiting for Diego.** The review
-  proposed it and he agreed to the whole review on 1 December. On 24 November
-  he had taken the LLM out of System Monitor ("system monitor is for hardware
-  components", `sysmonitor.md` decision 4), and the review did not say so.
+- **LLM Monitor stays a window of its own** (Diego, 28 December). The review
+  proposed a page of System Monitor, which shows hardware (`sysmonitor.md`
+  decision 4).
 
 **Hidden in a release** (`section none`, or left off the release disk):
 
@@ -488,9 +487,10 @@ name.
 - **Paint**, which `photoedit.md` retires at Kosmos Paint P3. It does one
   thing and has no suite. Hide it, or keep it in Graphics and say it is
   small.
-- **System Benchmark**, unless fixed (section 4). Its scores claim "the same
-  single core" (`sysbench.lua:35`) on a machine that has spread work over
-  every core since 0.10.22.
+- **System Benchmark**: **out of the menu since 0.12.493** (Diego, 28
+  December). Its processor test uses one core, its scores compare with an
+  emulated machine of 0.6.11, its window has the old layout, and no suite
+  covers it. It starts by name, `wm sysbench`. The redesign is after Release 1.
 - **GPU Fractal** on QEMU, where it says its GPU half is missing and draws
   on the processor (`fractal.lua:22`). It can stay on a stick, where an
   Intel GPU may answer. It is the only Demos entry that needs no work.
@@ -556,8 +556,8 @@ be corrected when R5 lands.
   before the first answer. The window should say both before the
   download starts.
 - ~~**Drives**: writing (R1-10), and Eject.~~ (0.12.451)
-- **System Benchmark**: either measure every core and the disk, or leave
-  the menu.
+- ~~**System Benchmark**: either measure every core and the disk, or leave
+  the menu.~~ It left the menu (0.12.493).
 - **Packages**: P4 (the powers a package asks for) before strangers install
   from a server.
 - **Search**: the launcher pad finds applications only. `search.md` is
