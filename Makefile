@@ -7947,6 +7947,7 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	@# And `run_uefi.py` where it cannot boot anything: no OVMF is a skip
 	@# that says so, and a boot that gives no picture fails. Nothing boots.
 	python3 tools/test_run_uefi.py
+	python3 tools/test_runx86.py
 
 # Every image the suites boot, built before any of them starts, each with
 # `-j`: the plain one, the test image, and on x86 the same two plus the

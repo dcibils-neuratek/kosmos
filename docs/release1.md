@@ -157,7 +157,8 @@ question 12).
     `hal/virtio/net.c`. There is no Realtek driver.
   - No document records a boot on an AMD processor (unverified, and
     likely never tried).
-  - No document mentions KVM or WHPX for the x86-64 image.
+  - The run scripts use KVM, WHPX or an Intel Mac's hypervisor since 28
+    December (`testing.md` 18.1396). None of the three has run Kosmos yet.
   - `boot.md` says Secure Boot is not supported.
 - **Size**: L. The `r8169` driver is M, shaped like `e1000.c`. AMD and
   acceleration are S each to try, unknown to fix.

@@ -89,8 +89,8 @@ none of that is code:
   QEMU 11.1.1. From 0.12.208 one does (`testing.md` 18.1114), and the
   launcher's ARM machines use it (H11). On an Intel Mac, HVF should
   accelerate the x86-64 build; on a Windows PC, WHPX should. **Neither has
-  been tried with Kosmos** (not checked). The x86-64 build is known to run
-  under KVM (`make KVM=1 x86`).
+  been tried with Kosmos** (not checked), and no document records a run
+  under KVM either (`make KVM=1 x86`).
 - **Keeping the person's `/Home` across updates.** The kernel file can be
   replaced freely. `/Home` holds the person's files and also JetSki, Music,
   Video and Flight, each of which carries its own copy of the runtime and
@@ -258,7 +258,7 @@ decided about signing (decisions 3 and 4).
 | Mac, Intel | AArch64 | TCG, `-cpu cortex-a72` | `make qemu` |
 | Mac, Intel | x86-64 | HVF, `-accel hvf -cpu host` | not checked |
 | Windows, x86-64 | x86-64 | WHPX, `-accel whpx` | not checked |
-| Linux, x86-64 | x86-64 | KVM | `make KVM=1 x86` |
+| Linux, x86-64 | x86-64 | KVM, `-accel kvm` | not checked |
 
 The launcher picks the accelerator, tries it, and if QEMU refuses it,
 starts again under TCG and says so in the log. WHPX also needs Windows's

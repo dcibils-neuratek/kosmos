@@ -54575,3 +54575,22 @@ and the launcher pad in every build. `test_deskbarmenu.lua` holds that rule.
 In QEMU, `/Kosmos/Apps` offers no `sysbench`, and `wm sysbench` still opens it.
 
 **Not covered**: a launcher somebody made to it still works and still shows.
+
+## 18.1396 The run scripts, on Linux and with a hypervisor
+
+`run-kosmos-x86.sh` could not start on Linux: it asked QEMU for macOS's window
+and sound. It now opens a GTK window there, plays through PipeWire or
+PulseAudio, whichever is running, and runs on the processor through KVM. An
+Intel Mac uses Apple's hypervisor, and `run-kosmos-x86.ps1` uses Windows
+Hypervisor Platform. Emulation is behind each of them, `-emulate` or
+`-Emulate` asks for it, and a Linux user who may not open `/dev/kvm` is told
+how to be allowed.
+
+`tools/test_runx86.py`, in the host suite, runs the script as Linux and as both
+Macs, with stand-ins for `uname` and QEMU: 25 checks. With this Mac's QEMU,
+which has none of the three accelerators, the script booted Kosmos to the
+prompt with each one asked for, falling back to emulation.
+
+**Not covered**: Kosmos under KVM, WHPX or an Intel Mac's hypervisor, which
+this Mac cannot run; the PowerShell script, which has not been run since the
+change; and the script on a real Linux.

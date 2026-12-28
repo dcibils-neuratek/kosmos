@@ -7,6 +7,7 @@
 #   ... -Memory 8G           with more memory (4G by default)
 #   ... -NoSound             without a sound card
 #   ... -Shell               the prompt, without starting the desktop
+#   ... -Emulate             QEMU's emulator, whatever the machine has
 #
 # Beside it: `kosmos-<version>-x86_64.bin`, the kernel and the system,
 # `kosmos-<version>-home.img.gz`, the disk that is `/Home`, and
@@ -16,13 +17,16 @@
 #
 # It needs QEMU for Windows (`winget install --id
 # SoftwareFreedomConservancy.QEMU --exact`), found on PATH or where its
-# installer puts it. No Telnet: a release never opens port 23.
+# installer puts it. Where Windows Hypervisor Platform is turned on it runs on
+# the processor, and under QEMU's emulator otherwise.
+# No Telnet: a release never opens port 23.
 
 param(
     [string]$Size = "",
     [string]$Memory = "4G",
     [switch]$NoSound,
-    [switch]$Shell
+    [switch]$Shell,
+    [switch]$Emulate
 )
 
 $ErrorActionPreference = "Stop"
@@ -106,4 +110,19 @@ if ($Size -ne "") { $a += @("-fw_cfg", "name=opt/kosmos/fb,string=$Size") }
 $a += @("-fw_cfg", "name=opt/kosmos/release,string=1")   # a release's menus
 
 $a += @("-kernel", $kernel.FullName)
-& $qemu @a
+
+if ($Emulate) {
+    & $qemu @a
+    exit $LASTEXITCODE
+}
+
+# QEMU tries the two in order. One that takes WHPX and then stops at once is
+# started again under the emulator.
+$began = Get-Date
+& $qemu -accel whpx -accel tcg @a
+
+if ($LASTEXITCODE -ne 0 -and ((Get-Date) - $began).TotalSeconds -lt 10) {
+    Write-Host "QEMU stopped at once; starting again under its emulator"
+    & $qemu @a
+}
+exit $LASTEXITCODE
