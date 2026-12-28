@@ -330,6 +330,18 @@ uint32_t net_client_listen(uint16_t port, uint64_t *listener)
     return rep.status;
 }
 
+void net_client_unlisten(uint64_t listener)
+{
+    struct net_request req;
+    struct net_reply rep;
+    struct message out;
+
+    memset(&req, 0, sizeof(req));
+    req.op     = NET_OP_CLOSE;
+    req.handle = listener;
+    (void)ask(&req, &rep, &out);
+}
+
 uint32_t net_client_accept(uint64_t listener, uint32_t wait_ticks, struct net_conn *c)
 {
     struct net_request req;

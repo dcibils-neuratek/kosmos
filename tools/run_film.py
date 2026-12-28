@@ -503,6 +503,7 @@ def main():
               % (len(fails), len(fails) + checks))
         for complaint in fails:
             print("  " + complaint)
+        say_starved(guest.seen)
         return 1
 
     offset, shared, far, worst, _ = fit
@@ -517,6 +518,19 @@ def main():
 
 SPINNERS = 4
 REPORT_S = 4
+
+
+def say_starved(seen):
+    """After a failure: says so when Kosmos measured its whole machine held
+    off for longer than its sound device holds, and `gate.py` runs the suite
+    again alone."""
+    off = [(float(ms), float(holds)) for holds, ms in
+           re.findall(r"the device holds ([\d.]+) ms; the machine was held off ([\d.]+) ms", seen)]
+    long = [ms for ms, holds in off if ms >= holds > 0]
+
+    if long:
+        print("STARVED: the machine was held off %.0f ms - longer than its sound device holds"
+              % max(long))
 
 
 def main_loaded():

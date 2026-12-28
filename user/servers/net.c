@@ -3713,6 +3713,44 @@ static void conn_die(struct conn *c, uint32_t status)
     wake_waiter(c);
 }
 
+/*
+ * Ends the connections to a listener that nobody was handed yet. The next
+ * listener in this place must not be given them.
+ */
+static void waiting_drop(const struct conn *listener)
+{
+    unsigned i;
+
+    for (i = 0; i < conn_count(); i++) {
+        struct conn *k = conn_slot(i);
+
+        if ((k->state != ST_SYN_RCVD && k->state != ST_OPEN && k->state != ST_CLOSE_WAIT)
+            || k->handed_over || k->from_listener != (int)listener->slot) {
+            continue;
+        }
+
+        (void)tcp_send(k, TCP_ACK_FLAG | TCP_RST, k->snd_nxt, NULL, 0);
+
+        if (k->state == ST_SYN_RCVD) {
+            conn_free(k);
+        } else {
+            conn_die(k, NET_ERR_CLOSED);
+        }
+    }
+}
+
+/* Stops listening: the port is free and nobody more is answered on it. */
+static void listener_free(struct conn *listener)
+{
+    waiting_drop(listener);
+
+    if (listener->accepter != 0) {
+        fail(listener->accepter, NET_ERR_CLOSED);
+    }
+
+    conn_free(listener);
+}
+
 /* Whether a full tunnel is up: then names are asked of the tunnel's DNS,
  * and the card's resolver - the café's, the hotel's - hears none of them. */
 static bool tunnel_dns(void)
@@ -3950,6 +3988,11 @@ static void tcp_receive(const uint8_t *packet, unsigned total,
                 listener = conn_slot(i);
                 break;
             }
+        }
+
+        if (listener != NULL && kosmos_process_ended(listener->process)) {
+            listener_free(listener);
+            listener = NULL;
         }
 
         if (listener == NULL) {
@@ -6039,6 +6082,14 @@ static void serve(const struct message *msg, uint64_t sender)
             return;
         }
 
+        if (c->state == ST_LISTEN) {
+            listener_free(c);
+            reply.status = NET_OK;
+            reply.handle = req.handle;
+            answer(sender, &reply);
+            return;
+        }
+
         c->want_close = true;
         tcp_pump(c);
 
@@ -6448,6 +6499,10 @@ static void serve(const struct message *msg, uint64_t sender)
         }
 
         if (c != NULL) {
+            if (c->process != who.id) {
+                waiting_drop(c);
+            }
+
             conn_clear(c);          /* the same port again: a new name */
             conn_named(c);
         } else {

@@ -54828,3 +54828,32 @@ ten headers and no flush.
 
 **Not covered**: a real drive; a real power cut; the time a flush takes, waited for with that
 processor's interrupts masked. virtio-blk is not offered the flush feature and writes through.
+
+#### 18.1405 A stopped server's port, and two checks that were wrong (28 December 2026, 0.12.502)
+
+0.12.501's whole gate passed 288 of 291. `x86-smbd` said a visitor from outside this
+network was answered, as it had once at 0.12.471, and it was a fault in Kosmos:
+
+- **closing a listening port did nothing.** `NET_OP_CLOSE` on a listener only marked it, so
+  the stack went on finishing handshakes for a server that had stopped. The next `listen` on that
+  port took the same place in the table, and was handed whoever had waited there;
+- `smbd` never closed its port at all: `smb_kosmos_close` forgot the listener without telling the
+  stack.
+
+So after `sharing stop`, a computer that connected was let in when sharing started again. In
+the suite the network's mask had changed in between, and the connection came from before it; the firewall's
+once-a-second sweep usually ended it first. Whoever it was still had to sign in.
+
+Closing a listener now frees the port and resets whoever was waiting (`waiting_drop`,
+`listener_free` in `net.c`), and a listener whose process has ended is freed at the next
+connection to it. `net_client_unlisten` is the C programs' way to say it. The suite checks that a visitor who
+came while `smbd` was stopped is not let in: the image before this fails that every time, and
+this one passes its 41. `x86-firewall` 21, `x86-ircd` 46 and `x86-telnetd` 25 pass.
+
+**`x86-display-3`** failed at Alt+Tab in four gates. The log has the bar's own once-a-second frame
+17 ms after the focus moved, still showing the old window, and the right one at 62 ms. The check read
+the first frame; it now times the first right one, held to the same 400 ms. A bar made deaf to the window
+manager's `windows` event still fails it.
+
+**`x86-film`** did say the machine had been held off for 2.3 s by the Mac, and `gate.py` did not
+hear it. It prints `STARVED:` now, as `x86-player` does, and is run again alone.

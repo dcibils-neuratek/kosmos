@@ -40,7 +40,8 @@ Then Samba's own `smbclient` - a client that is not Kosmos - asking:
   - a share not offered: "bad network name";
   - the right account and a wrong password: a logon failure;
   - another account: refused before any answer is checked;
-  - `sharing stop`: nothing answers; `sharing start kosmos` again: it does;
+  - `sharing stop`: nothing answers; `sharing start kosmos` again: it does,
+    and a visitor who came while it was stopped is not let in;
   - who is connected (N12c-3): an smbclient that stays, listed by `sharing
     who` as kosmos in Projects, and gone at `sharing disconnect`; This
     network only, with a netmask of one address the Mac refused, and with
@@ -583,6 +584,9 @@ def main():
         guest.type("sharing start kosmos")
         guest.wait_for_line("smbd: sharing on port 445", "smbd serving again", since=mark)
         time.sleep(1)
+        guest._read_available()
+        check("10.0.2.2 connected" not in guest.seen[mark:],
+              "a visitor who came while smbd was stopped was let in when it started again")
         restarted = ask(port, "Projects", "kosmos", PASSWORD, "ls")
         check("hello.txt" in restarted, "smbd did not serve when started again: %r"
               % restarted[-200:])

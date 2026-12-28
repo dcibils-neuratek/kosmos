@@ -195,6 +195,10 @@ int smb_kosmos_close(int fd)
         net_client_close(&s->conn);
     }
 
+    if (s->listening) {
+        net_client_unlisten(s->listener);
+    }
+
     free(s->heard);
     memset(s, 0, sizeof(*s));
     return 0;

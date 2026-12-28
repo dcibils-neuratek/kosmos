@@ -97,6 +97,9 @@ uint32_t net_client_resolve(const char *name, uint8_t address[4], uint32_t wait_
 /* Answer on `port`: `NET_OK` and the listener's handle, or the refusal. */
 uint32_t net_client_listen(uint16_t port, uint64_t *listener);
 
+/* Stop answering: the port is free, and whoever was waiting is refused. */
+void net_client_unlisten(uint64_t listener);
+
 /* Who arrived on `listener`, waiting at most `wait_ticks` scheduler ticks
  * (0 for ever): `NET_OK` and an open connection with its rings, or the
  * stack's answer - `NET_ERR_TIMEOUT` when nobody came. */

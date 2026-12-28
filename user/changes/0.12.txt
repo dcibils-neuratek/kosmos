@@ -1,3 +1,8 @@
+0.12.502  28 December 2026
+Servers: one that is stopped no longer answers
+    Its port stayed open, and whoever connected while it was off was let in
+    when it started again.
+
 0.12.501  28 December 2026
 Files: a power cut no longer catches a save half done in the drive's own memory
     This is for NVMe drives and USB sticks, and for Kosmos in its Launcher.
