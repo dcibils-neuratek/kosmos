@@ -446,6 +446,10 @@ s". **The served command line ends with `opt/kosmos/vnc=control`**
 that is how the I219's reset was first tried - and `make netboot` writes
 it again.
 
+**A load that gets stuck restarts the machine** (0.12.505): three minutes after
+the loader starts without the kernel running, or thirty seconds after
+a refusal. A machine left alone tries again by itself (`testing.md` 18.1409).
+
 ### One command line for every machine (16 December 2026)
 
 Diego, 16 December, when the Surface Go was to boot through the T14's USB

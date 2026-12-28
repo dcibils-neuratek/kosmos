@@ -25,7 +25,8 @@ boots. Checked, in the order it happens:
   word - the loader read 200 bytes of it, and over the network a longer
   file failed to read at all, so on 11 October the M700 came up with no
   `/Home`, no desktop and no Telnet from a line of 278;
-- and a line longer than the loader's 384 is refused in words, not cut.
+- a line longer than the loader's 384 is refused in words, not cut;
+- and a machine so refused restarts by itself to try again.
 
 **OVMF's network stack starts only with a source of randomness** - EDK II
 has required one since its TCP and DHCP were made unpredictable - and
@@ -210,11 +211,18 @@ def main():
         while time.time() - begun < 90.0 and b"longer than the 384" not in out:
             out += p.stdout.read() or b""
             time.sleep(0.1)
-        time.sleep(0.5)
+        # Nobody presses a key: the machine restarts, which ends this QEMU.
+        begun, restarted = time.time(), False
+        while time.time() - begun < 60.0 and not restarted:
+            out += p.stdout.read() or b""
+            restarted = p.poll() is not None
+            time.sleep(0.1)
         out += p.stdout.read() or b""
     finally:
         p.kill()
         p.wait()
+    check(restarted, "a machine refused over the network did not restart by "
+          "itself within a minute")
     over = re.sub(r"\x1b\[[0-9;=?]*[A-Za-z]", "",
                   out.decode("utf-8", "replace")).replace("\r", "")
     check("longer than the 384 characters the loader reads" in over

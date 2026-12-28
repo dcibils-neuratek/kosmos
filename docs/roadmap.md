@@ -1564,6 +1564,14 @@ LLM server said "busy with another answer" because a program that ended in the m
 answer never told it to stop. It ends the answer itself now (`testing.md` 18.1406). Left: Stop
 pressed and a new question sent within one word's time, which on a slow machine can still be told it is busy.
 
+**The M700 slow for a while after an update - OPEN 28 December 2026.** In a run of its suite after a
+restart that brought every package, everything is slow for minutes: an IPC round trip takes 84 to 204 us where 22 to 30
+is usual, starting Calculator takes 227 ms, and `frames` reads 143 to 342 ms at worst. The same suite again on
+the same boot reads 30 us and 5.5 ms. It has come with 0.12.495, 0.12.503 and 0.12.505. An idle M700 after
+a restart with nothing to update is 99.7% idle by `profile`. The window manager names what it
+waited for (`log took`, `testing.md` 18.1408): starting programs, which is slow because the machine
+is. To find: what the update leaves behind.
+
 **Xavier redesigned, a client for models from anywhere - ASKED 27 December 2026**
 (Diego: "have a full redesign of the Xavier application. I think it's too basic", "use
 external LLM models hosted in things like Open Router, OpenAI, Anthropic, not only local

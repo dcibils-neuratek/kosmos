@@ -517,6 +517,20 @@ static void say(const char *text)
  * show before the firmware takes it back, and a laptop has nothing else to
  * read it on.
  */
+static bool over_network;
+
+#define FETCH_SECONDS   180u    /* the whole load, over the network */
+#define REFUSED_SECONDS 30u     /* a refusal's time on the screen, there */
+
+/*
+ * Has the firmware restart the machine unless this is called again within
+ * `seconds`. 0 stops the count.
+ */
+static void restart_after(uint64_t seconds)
+{
+    boot->set_watchdog_timer(seconds, 0x10000, 0, NULL);
+}
+
 static efi_status refuse(const char *why, efi_status status)
 {
     struct efi_input_key key;
@@ -532,8 +546,15 @@ static efi_status refuse(const char *why, efi_status status)
     }
 
     send(&l);
-    say("Kosmos cannot start from this stick. Press a key to return to the "
-        "firmware.");
+
+    if (over_network) {
+        restart_after(REFUSED_SECONDS);
+        say("Kosmos cannot start from the network. This machine restarts in "
+            "30 seconds to try again. Press a key to return to the firmware.");
+    } else {
+        say("Kosmos cannot start from this stick. Press a key to return to "
+            "the firmware.");
+    }
 
     if (sys->con_in != NULL) {
         sys->con_in->reset(sys->con_in, 0);
@@ -542,6 +563,8 @@ static efi_status refuse(const char *why, efi_status status)
             boot->stall(50000);
         }
     }
+
+    restart_after(0);
 
     return EFI_LOAD_ERROR;
 }
@@ -1675,7 +1698,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
     boot = table->boot;
 
     /* The five-minute watchdog would reset a machine waiting at a refusal. */
-    boot->set_watchdog_timer(0, 0, 0, NULL);
+    restart_after(0);
 
     /* Before the first line, so that the first line can be seen. */
     console_said = console_ready();
@@ -1732,6 +1755,10 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
                                      (void **)&src.pxe) == EFI_SUCCESS
                && src.pxe != NULL && src.pxe->mode != NULL
                && src.pxe->mode->started) {
+        /* The firmware's fetch can stop without returning. */
+        over_network = true;
+        restart_after(FETCH_SECONDS);
+
         if (!boot_server(src.pxe->mode, &src.server)) {
             return refuse("booted from the network, and nothing the firmware "
                           "received names a server to fetch the kernel from",
@@ -2124,6 +2151,8 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
      * GetMemoryMap and ExitBootServices may be called again, which is all
      * this loop does.
      */
+    restart_after(0);
+
     for (attempt = 0; attempt < 8 && !exited; attempt++) {
         map_bytes = map_cap;
         status = boot->get_memory_map(&map_bytes, map, &map_key, &descriptor,

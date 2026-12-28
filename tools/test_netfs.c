@@ -480,7 +480,7 @@ int main(int argc, char **argv)
     snprintf(path, sizeof path, "%s/big.bin", dir);
     memset(&g, 0, sizeof g);
     sftpfs_open_read(c.fs, path, &g);
-    wait_for(&c, &g.done, 0, 10);
+    check(wait_for(&c, &g.done, 0, 20) && g.r.err == 0, "cut peer: the file opened");
     {
         int h = g.r.handle;
 
@@ -490,6 +490,12 @@ int main(int argc, char **argv)
         check(g.done && g.r.err == SFTPC_ENDED, "cut peer: the read answered, ended");
         check(sftpfs_phase(c.fs) == SFTPFS_ENDED && sftpfs_ending(c.fs) == SFTPFS_GONE,
               "cut peer: the connection gone");
+
+        if (!g.done || g.r.err != SFTPC_ENDED) {
+            printf("  the read: done %d, error %d; phase %d, ending %d, %s\n", g.done,
+                   (int)g.r.err, (int)sftpfs_phase(c.fs), (int)sftpfs_ending(c.fs),
+                   sftpfs_why(c.fs) != NULL ? sftpfs_why(c.fs) : "no reason");
+        }
     }
     close_conn(&c);
     stop_peer(peer);

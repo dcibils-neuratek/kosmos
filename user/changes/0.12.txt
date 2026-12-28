@@ -1,3 +1,11 @@
+0.12.505  28 December 2026
+The desktop: a request that holds every window up is named in the log
+    The log says which one it was and how long it took, from a twentieth of a
+    second.
+Network boot: a load that gets stuck starts again by itself
+    After three minutes the computer restarts and tries again, and a refusal is
+    shown for thirty seconds before it does.
+
 0.12.504  28 December 2026
 Wi-Fi: a café's sign-in page is found and offered
     Joining an open network that has one says so, and Sign in opens it in

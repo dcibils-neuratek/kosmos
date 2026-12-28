@@ -4845,6 +4845,15 @@ local function finish_launch(l, ok, err, id)
   end
 end
 
+-- Says what held every window up for a twentieth of a second or more.
+function D.say_slow(what, began)
+  local took = sys.ticks() - began
+
+  if took >= COUNTER_HZ // 20 then
+    print(("wm: %s took %d ms"):format(tostring(what), took * 1000 // COUNTER_HZ))
+  end
+end
+
 local function step_launches()
   if #launching == 0 then return end
 
@@ -9898,8 +9907,11 @@ while OUT.running do
     if not handler then
       reply = { ok = false, error = "no such operation: " .. tostring(req.type) }
     else
+      local began = sys.ticks()
       local ok, result = pcall(handler, req, who, cap)
+
       reply = ok and result or { ok = false, error = tostring(result) }
+      D.say_slow(req.type, began)
     end
 
     -- A handler that took responsibility for its own answer, which `poll`
@@ -9926,7 +9938,9 @@ while OUT.running do
   end
 
   -- A window of each application being read off the disk (`launching`).
+  D.step_began = sys.ticks()
   step_launches()
+  D.say_slow("starting a program", D.step_began)
 
   -- And any being brought from the package server first (P6), and the
   -- update at login (`docs/updating.md`).

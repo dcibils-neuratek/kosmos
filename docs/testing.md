@@ -54894,3 +54894,37 @@ which is another than the one expected, the notification comes and a press on Si
 JetSki. The control is a second machine whose network gives the expected line: it says the
 internet is reached and no notification comes. `test_signin.lua` holds eight replies.
 Not covered: JetSki drawing such a page, and a real network that has one.
+
+#### 18.1408 A request that holds the desktop up is named (28 December 2026, 0.12.505)
+
+On the M700 with 0.12.503, `frames 5` read 342.7 ms at worst, and 2.6 of the 5 seconds were in the window
+manager's application requests. The whole suite again on the same boot read 5.5 ms, and the
+same twelve windows opened by hand 3 to 8 ms. Nothing said which request it had been. The
+window manager now prints any request, and any starting of programs, that takes 50 ms or more,
+as `wm: launch took 279 ms`; `log took` finds them. Under QEMU with six busy processes beside
+it, `x86-wifi-signin` printed five, three `launch` and two `open`. No suite holds the line itself.
+
+#### 18.1409 A network boot that gets stuck starts again (28 December 2026, 0.12.505)
+
+The M700 did not come back from a `restart` at 17:50. Diego, at its screen: "the screen looked frozen
+when loading the kernel in the first 4 messages". Over the network the loader prints four
+lines before it fetches the kernel: its firmware, its own place, the addresses, and the kernel's place. The
+fetch is one call into the firmware, 54 MB, and nothing bounded it, because the loader had turned
+the firmware's watchdog off for the sake of a refusal on the screen.
+
+Over the network the watchdog is now set to 180 s when the loader finds it came that way, and stopped
+before `ExitBootServices`. A refusal there stays for 30 s and the machine restarts; a key still
+returns to the firmware. A stick is as it was.
+
+- `x86-netboot`: a refused machine restarts by itself within a minute, 10 checks.
+- By hand under OVMF: a loader with an endless loop in the fetch's place and a limit of 25 s showed
+  the same four lines, and the machine restarted after 31 s in all.
+
+The next restart, into 0.12.505 with the old loader, worked, so what stopped the M700's firmware is not
+known, and its own watchdog has not been seen to fire.
+
+**`host` failed once in this version's gate**, in `test_netfs`: the read on the connection cut half way was neither
+answered as ended nor the connection gone. It passed 24 times after, 18 of them beside sixteen busy
+processes. The test never checked that the file had opened, and an open slower than its ten
+seconds gives that pair of failures. It checks now, waits twenty, and prints what the read came
+back with. The cause is not proved.
