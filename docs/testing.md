@@ -55166,3 +55166,21 @@ photos are three writes each now. `x86-usb-2`'s mouse waited 194 ms while a keyb
 0.12.511's kernel and this one were run side by side: 11 to 24 ms each on a quiet Mac, and past 90 in 14 runs of 15 each on one with twenty-four busy
 programs. The check now looks at the 0.6 s before the plug as well. A mouse already waiting 45 ms there says `STARVED`, and the gate runs the suite again
 alone. Quiet, that wait is 11 to 12 ms; overloaded, 67 to 170.
+
+## 18.1419 A path's mount found at once (0.12.513)
+
+Every request a Lua program makes starts by finding which mount its path is under. That went through the mounts one by one and
+folded the path's case at each, twice a request: about 13 of the 21 us a round trip took on the M700, with 38 mounts. The mounts
+are now also kept by name. The path is folded once and looked up, then each folder above it. A request on the M700, median, each
+measured twice within 0.1 us but for `/Devices/cpu`:
+
+| | 0.12.512 | 0.12.513 |
+|---|---|---|
+| `/Temporary` | 20.9 us | 7.5 us |
+| `/Home` | 24.7 us | 9.1 us |
+| `/Kosmos/Apps` | 21.6 us | 8.9 us |
+| `/Devices/cpu` | 191.4 us | 173.8 us |
+
+`tools/test_mountmatch.lua` takes the lookup out of `init.lua` and holds it: the deepest mount wins, a name is matched whole and
+in any case, a second mount at a name replaces the first. It fails with the walk upwards taken out, and with the replacing taken
+out. Beside it, 400,000 random paths gave the old way's answer. `/Devices/cpu` is slow for another reason, not looked into yet.

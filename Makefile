@@ -7578,6 +7578,8 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	@# reads through is a table here, which is the whole reason the reading
 	@# lives in `/lib` and not inside the Deskbar.
 	$(HOSTDIR)/lua tools/test_deskbarmenu.lua
+	@# Which mount a path belongs to, from init.lua itself.
+	$(HOSTDIR)/lua tools/test_mountmatch.lua
 	@# Why an application did not start, in a person's words, for the
 	@# window that says it (docs/launchfail.html).
 	$(HOSTDIR)/lua tools/test_launchwhy.lua

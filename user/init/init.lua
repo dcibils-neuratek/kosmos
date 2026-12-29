@@ -672,6 +672,7 @@ local RETIRED_WINDOWS = {
 
 local function new_namespace()
   local mounts = {}
+  local mount_at = {}       -- the same mounts, by `key`
 
   local ns = {}
 
@@ -680,7 +681,8 @@ local function new_namespace()
   -- (`roadmap.md` 6s): `/HOME/notes.txt` reaches the mount at `/Home`, and
   -- what is left of the path goes to the server as it was typed, for the
   -- server to fold in its own way. `key` is a mount's prefix folded once,
-  -- when it is mounted, so a lookup folds only the path it is asked about.
+  -- when it is mounted, so a lookup folds only the path it is asked about,
+  -- and once.
   --
   local function fold(path) return path:lower() end
 
@@ -727,8 +729,11 @@ local function new_namespace()
       end
     end
 
-    mounts[#mounts + 1] = { prefix = prefix, key = fold(prefix), cap = capability,
-                            root = root, proto = proto, also = also, readonly = readonly }
+    local m = { prefix = prefix, key = fold(prefix), cap = capability,
+                root = root, proto = proto, also = also, readonly = readonly }
+
+    mounts[#mounts + 1] = m
+    mount_at[m.key] = m
 
     -- Longest prefix first, so /a/b wins over /a regardless of mount order.
     table.sort(mounts, function(x, y) return #x.prefix > #y.prefix end)
@@ -813,9 +818,15 @@ local function new_namespace()
   end
 
 
+  -- The deepest mount holding `path`: its whole path looked up, then each
+  -- folder above it.
   local function match(path)
-    for _, m in ipairs(mounts) do
-      if within(path, m.key) then
+    local key = fold(path)
+
+    while key do
+      local m = mount_at[key]
+
+      if m then
         local rest = path:sub(#m.prefix + 1)
 
         if rest == "" then rest = "/" end
@@ -836,7 +847,10 @@ local function new_namespace()
 
         return m.cap, rest, m.prefix, m.proto, m.root, m.also, m.readonly
       end
+
+      key = key:match("^(.*)/")
     end
+
     return nil
   end
 
@@ -872,6 +886,7 @@ local function new_namespace()
     for i, m in ipairs(mounts) do
       if m.key == key then
         table.remove(mounts, i)
+        mount_at[key] = nil
         pcall(sys.release, m.cap)
         break
       end
@@ -4112,6 +4127,7 @@ local function new_namespace()
   -- `dev` and not `dev/console`, which is what a directory means.
   local function mounted_under(path)
     local prefix = (path == "/") and "/" or (path .. "/")
+    local key, inside = fold(path), fold(prefix)
     local seen, names = {}, {}
 
     for _, m in ipairs(mounts) do
@@ -4120,7 +4136,7 @@ local function new_namespace()
       -- since gone stayed in `/Running`'s listing until a request through it
       -- failed - after Cancel closed the Open panel, for as long as nobody
       -- asked it anything (`testing.md` 18.1123).
-      if m.key ~= fold(path) and m.key:sub(1, #prefix) == fold(prefix)
+      if m.key ~= key and m.key:sub(1, #inside) == inside
          and not looked_up[m.key] then
         local child = m.prefix:sub(#prefix + 1):match("^([^/]+)")
 
@@ -4578,18 +4594,18 @@ local function new_namespace()
     -- `bin`, `dev`, `lib` or `home`. Same reasoning as `ns.list` combining
     -- what the server said with what is mounted below: the shape of the
     -- tree is the namespace's answer to give.
-    for _, m in ipairs(mounts) do
-      if m.key == fold(path) then
-        if m.proto and not LISTED[m.proto] and #mounted_under(path) == 0 then
-          return { kind = "service" }
-        end
+    local m = mount_at[fold(path)]
 
-        local r = request("getattr", path)
-        local attrs = r and r.attrs or {}
-
-        attrs.kind = "directory"
-        return attrs
+    if m then
+      if m.proto and not LISTED[m.proto] and #mounted_under(path) == 0 then
+        return { kind = "service" }
       end
+
+      local r = request("getattr", path)
+      local attrs = r and r.attrs or {}
+
+      attrs.kind = "directory"
+      return attrs
     end
 
     local r, e = request("getattr", path)
