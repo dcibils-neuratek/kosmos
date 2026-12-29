@@ -3,11 +3,8 @@
 #define POSIX_SYS_FILE_H
 
 /*
- * **`flock`, named and refused** (`docs/w4.md` W4c). A file is its
- * server's, reached by every process that names it, and the servers keep
- * no locks; a lock this layer kept would bind only this process, which
- * is no lock at all. So `flock` finds the descriptor and says ENOTSUP,
- * and a port learns that it holds nothing (`fd.c`).
+ * `flock`, named and refused (`docs/w4.md` W4c): it finds the descriptor
+ * and says ENOTSUP. `fcntl`'s record locks are the ones Kosmos keeps.
  */
 
 #include <sys/cdefs.h>

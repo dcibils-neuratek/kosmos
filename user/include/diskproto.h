@@ -89,6 +89,16 @@
  * another page follows from `offset`. */
 #define DISK_OP_ROWS     19u
 
+/*
+ * A lock on `bytes` of a file from `offset`, 0 being all that follow, for
+ * the process that asks (`docs/diskfs.md`, *Locks*): DISK_SHARED,
+ * DISK_EXCLUSIVE, or neither to release it. DISK_ERR_LOCKED when another
+ * process holds one in the way, and `offset`, `bytes`, `count` (the
+ * process) and `more` (1: exclusive) then describe it. With DISK_ASK
+ * nothing is taken. A lock ends with its process, or with the file.
+ */
+#define DISK_OP_LOCK     20u
+
 /* The request's region is the bytes: read into it, or written from it. */
 #define DISK_REGION       1u
 /* WRITE_AT: the file made when it is not there. */
@@ -117,6 +127,10 @@
  * there for; that journal is kept by `fsync`, which commits the group.
  */
 #define DISK_OVER        16u
+/* LOCK's three. */
+#define DISK_SHARED      32u
+#define DISK_EXCLUSIVE   64u
+#define DISK_ASK        128u
 
 #define DISK_OK                 0u
 #define DISK_ERR_BAD_OP         1u  /* no such operation, the wrong size, a path with no end */
@@ -142,6 +156,8 @@
 #define DISK_ERR_AWAY          14u  /* "diego-mac is not answering" */
 #define DISK_ERR_DENIED        15u  /* the server refused this file to this account */
 #define DISK_ERR_ALTERED       16u  /* an answer changed on the way: its signature or seal did not hold */
+
+#define DISK_ERR_LOCKED        17u  /* another process holds a lock in the way */
 
 /*
  * And the filesystem's own refusals, as `DISK_ERR_KFS` plus `-KFS_E_*`

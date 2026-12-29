@@ -534,3 +534,30 @@ and SATA drivers for their partitions. The display suites, which boot
 without a disk, stopped drawing within 20 seconds, and `x86-display-2`
 passed again once the search was kept. A stick put in after boot is not
 taken as `/Home` without a word; with `opt/kosmos/home=usb` it still is.
+
+## Locks (29 December 2026, 0.12.509)
+
+`DISK_OP_LOCK` locks a range of a file's bytes for the process that asks:
+shared, exclusive, or released, with the meaning POSIX gives `fcntl`'s
+record locks. A process that asks for a range it already holds changes it,
+and one lock may be split in two. Another process in the way is answered
+`DISK_ERR_LOCKED`, with the lock and its holder. Nothing waits in the
+server: `F_SETLKW` asks again every hundredth of a second from the
+process's own side.
+
+`user/servers/filelock.c` holds the list and knows nothing of the disk, so
+`tools/test_filelock.c` runs it on the Mac. A lock is kept by the file's
+inode and the process's number, in memory. It ends in one of four ways:
+
+- the process releases it, or closes any descriptor of the file, which is
+  POSIX's rule;
+- the process ends. Nothing watches for that: when a lock is in somebody's
+  way, `diskfs` asks Nebula whether its holder is still running
+  (`ended.h`), and drops all its locks when it is not. A process's number
+  is never used twice in one boot;
+- the file is deleted;
+- the machine restarts.
+
+Locks bind only programs that ask for them. A program that reads or writes
+without asking is not stopped. `/Temporary`, sticks and network places keep
+none, and `fcntl` says ENOTSUP there.

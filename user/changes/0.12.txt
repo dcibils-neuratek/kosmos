@@ -1,3 +1,8 @@
+0.12.509  29 December 2026
+JetSki: cookies kept even after it was ended suddenly
+    The lock on its cookie file now ends with the program that held it. One
+    left behind before made JetSki forget every cookie from then on.
+
 0.12.508  28 December 2026
 Screenshot: the window chosen with Tab is the one taken
     Return took the window under the pointer instead, even with the pointer

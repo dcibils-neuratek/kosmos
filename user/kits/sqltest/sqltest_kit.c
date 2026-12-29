@@ -81,6 +81,14 @@ static int l_locks(lua_State *L)
     return 1;
 }
 
+static int l_hold(lua_State *L)
+{
+    lua_pushnil(L);
+    sqltest_fresh(1);
+    sqltest_hold(luaL_checkstring(L, 1), keep_line, L);
+    return 1;
+}
+
 static int l_keep(lua_State *L)
 {
     const char *path = luaL_checkstring(L, 1);
@@ -113,6 +121,8 @@ void kosmos_sqltest_kit(lua_State *L)
     lua_setfield(L, -2, "speedtest1");
     lua_pushcfunction(L, l_locks);
     lua_setfield(L, -2, "locks");
+    lua_pushcfunction(L, l_hold);
+    lua_setfield(L, -2, "hold");
     lua_pushcfunction(L, l_keep);
     lua_setfield(L, -2, "keep");
     lua_pushcfunction(L, l_exec);

@@ -272,6 +272,7 @@ static int disk_error(uint32_t e)
     case DISK_ERR_KFS + KFS_DOTS:       return STORAGE_ERR_BAD;
     case DISK_ERR_READ_ONLY:            return STORAGE_ERR_READ_ONLY;
     case DISK_ERR_DENIED:               return STORAGE_ERR_DENIED;
+    case DISK_ERR_LOCKED:               return STORAGE_ERR_LOCKED;
     default:                            return STORAGE_ERR_IO;
     }
 }
@@ -1132,6 +1133,43 @@ int storage_room(const char *path, uint64_t *size, uint64_t *free_bytes)
     if (e == DISK_OK) {
         *size = diskask_said(d)->size;
         *free_bytes = diskask_said(d)->bytes;
+    }
+
+    free(d);
+    return e == DISK_ERR_BAD_OP ? STORAGE_ERR_BAD : disk_error(e);
+}
+
+int storage_lock(const char *path, uint64_t offset, uint64_t bytes,
+                 enum storage_lock_kind kind, bool ask, struct storage_held *held)
+{
+    struct where w;
+    struct diskask *d;
+    uint32_t e;
+    uint32_t flags = (kind == STORAGE_SHARED ? DISK_SHARED : 0)
+                   | (kind == STORAGE_EXCLUSIVE ? DISK_EXCLUSIVE : 0) | (ask ? DISK_ASK : 0);
+    int r = resolve(path, &w);
+
+    if (r != STORAGE_OK) {
+        return r;
+    }
+
+    if (w.m->proto != STORAGE_DISK) {
+        return STORAGE_ERR_BAD;
+    }
+
+    if ((d = disk_door(&w)) == NULL) {
+        return STORAGE_ERR_FULL;
+    }
+
+    e = diskask(d, DISK_OP_LOCK, w.path, flags, offset, bytes, -1, NULL, 0);
+
+    if (e == DISK_ERR_LOCKED) {
+        const struct disk_reply *said = diskask_said(d);
+
+        held->offset = said->offset;
+        held->bytes = said->bytes;
+        held->process = said->count;
+        held->kind = said->more ? STORAGE_EXCLUSIVE : STORAGE_SHARED;
     }
 
     free(d);

@@ -1,5 +1,5 @@
 /* Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. */
-/* W5c's SQLite test (`sqltest.c`): the dotfile lock held between two
+/* W5c's SQLite test (`sqltest.c`): the lock held between two
  * connections, and a database kept across a reboot. Each says one line. */
 #ifndef SQLTEST_H
 #define SQLTEST_H
@@ -9,6 +9,10 @@ typedef void (*sqltest_say_fn)(const char *line, void *ctx);
 /* Two connections to `path`: the second is refused while the first holds
  * it, and let in once it lets go. */
 void sqltest_locks(const char *path, sqltest_say_fn say, void *ctx);
+
+/* A database of one row at `path`, left locked and open with 2000 more half
+ * written, for the process to be ended. */
+void sqltest_hold(const char *path, sqltest_say_fn say, void *ctx);
 
 /* `write`: a database at `path`, made afresh with rows whose fingerprint
  * is said; `read`: the same fingerprint, from what is there. */

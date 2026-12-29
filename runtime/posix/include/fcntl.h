@@ -41,12 +41,9 @@ __BEGIN_DECLS
 #define F_DUPFD_CLOEXEC  1030
 
 /*
- * **Record locks, named and refused** (`docs/w5.md` W5c), as `flock` is
- * (`sys/file.h`): the servers keep no locks, and one this layer kept would
- * bind only this process. SQLite compiles its POSIX locking against these
- * names whichever way it locks, and on Kosmos it locks with a directory
- * made beside the database instead (`unix-dotfile`), which the server
- * makes or refuses atomically. F_GETLK, F_SETLK and F_SETLKW say ENOTSUP.
+ * Record locks, which `diskfs` keeps for files in `/Home`: they end with
+ * the process, or when it closes any descriptor of the file. ENOTSUP on a
+ * file of any other server. F_SETLKW asks again until it is let in.
  */
 #define F_GETLK          5
 #define F_SETLK          6

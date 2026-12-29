@@ -253,6 +253,7 @@ struct open_file {
     int      pipe_end;                  /* 0 reads, 1 writes */
     uint64_t offset;
     int      unlinked;                  /* removed at the last close (`unlink`) */
+    int      locks;                     /* this process may hold record locks on it */
     char     path[STORAGE_PATH_MAX];
 };
 
@@ -291,6 +292,7 @@ static int storage_errno(long r)
     case STORAGE_ERR_CROSSES:   return EXDEV;
     case STORAGE_ERR_TOO_LONG:  return ENAMETOOLONG;
     case STORAGE_ERR_BAD:       return EINVAL;
+    case STORAGE_ERR_LOCKED:    return EAGAIN;
     default:                    return EIO;
     }
 }
@@ -697,9 +699,118 @@ static int unlink_when_closed(const char *whole)
     return marked;
 }
 
+/*
+ * Whether this process holds record locks on `f`'s path, which POSIX ends
+ * when any descriptor of the file is closed. Marks them released: the
+ * caller tells the server. With the lock held.
+ */
+static int locks_end(const struct open_file *f)
+{
+    int held = 0;
+
+    for (int fd = CONSOLE; fd < room; fd++) {
+        struct open_file *g = slots[fd].file;
+
+        if (g != NULL && g->locks && strcmp(g->path, f->path) == 0) {
+            g->locks = 0;
+            held = 1;
+        }
+    }
+
+    return held;
+}
+
+static void unlock_all(const char *path)
+{
+    struct storage_held held;
+
+    (void)storage_lock(path, 0, 0, STORAGE_UNLOCK, false, &held);
+}
+
+/* F_GETLK, F_SETLK and F_SETLKW: `diskfs` keeps the locks (`storage_lock`). */
+static int record_lock(int fd, int command, struct flock *l)
+{
+    struct taken t;
+    struct storage_held held;
+    struct stat st;
+    enum storage_lock_kind kind = l->l_type == F_RDLCK ? STORAGE_SHARED
+                                : l->l_type == F_WRLCK ? STORAGE_EXCLUSIVE : STORAGE_UNLOCK;
+    off_t start = l->l_start, bytes = l->l_len;
+    int r;
+
+    if (take(fd, &t) != 0) {
+        return -1;
+    }
+
+    if (command != F_GETLK && ((kind == STORAGE_SHARED && !readable(t.flags))
+                               || (kind == STORAGE_EXCLUSIVE && !writable(t.flags)))) {
+        return fails(EBADF);
+    }
+
+    if (l->l_whence == SEEK_CUR) {
+        start += (off_t)t.offset;
+    } else if (l->l_whence == SEEK_END) {
+        if (fstat(fd, &st) != 0) {
+            return -1;
+        }
+
+        start += st.st_size;
+    }
+
+    if (bytes < 0) {                    /* the bytes before `start` */
+        start += bytes;
+        bytes = -bytes;
+    }
+
+    if (start < 0) {
+        return fails(EINVAL);
+    }
+
+    while ((r = storage_lock(t.path, (uint64_t)start, (uint64_t)bytes, kind,
+                             command == F_GETLK, &held)) == STORAGE_ERR_LOCKED
+           && command == F_SETLKW) {
+        usleep(10000);
+    }
+
+    if (r == STORAGE_ERR_BAD) {
+        return fails(ENOTSUP);          /* a server that keeps no locks */
+    }
+
+    if (command == F_GETLK && r == STORAGE_ERR_LOCKED) {
+        l->l_type = held.kind == STORAGE_EXCLUSIVE ? F_WRLCK : F_RDLCK;
+        l->l_whence = SEEK_SET;
+        l->l_start = (off_t)held.offset;
+        l->l_len = (off_t)held.bytes;
+        l->l_pid = (pid_t)held.process;
+        return 0;
+    }
+
+    if (r != STORAGE_OK) {
+        return kit_fails(r);
+    }
+
+    if (command == F_GETLK) {
+        l->l_type = F_UNLCK;
+    } else if (kind != STORAGE_UNLOCK) {
+        struct open_file *f;
+
+        pthread_mutex_lock(&lock);
+
+        if ((f = file_of(fd)) != NULL) {
+            f->locks = 1;
+        }
+
+        pthread_mutex_unlock(&lock);
+    }
+
+    return 0;
+}
+
 int close(int fd)
 {
     struct open_file *f;
+    char path[STORAGE_PATH_MAX];
+    int unlock = 0;
 
     if (fd >= 0 && fd < CONSOLE) {
         return 0;                       /* the console stays */
@@ -711,6 +822,10 @@ int close(int fd)
     int remove_now = 0;
 
     if (f != NULL) {
+        if ((unlock = locks_end(f)) != 0) {
+            memcpy(path, f->path, sizeof(path));
+        }
+
         slots[fd].file = NULL;
 
         if (--f->refs > 0) {
@@ -727,6 +842,10 @@ int close(int fd)
 
     if (fd < 0) {
         return fails(EBADF);
+    }
+
+    if (unlock) {
+        unlock_all(path);
     }
 
     if (remove_now) {
@@ -800,15 +919,15 @@ int fcntl(int fd, int command, ...)
     va_list ap;
     int arg, r = 0;
 
-    /* Record locks: the third argument is a `struct flock *`, and there
-     * are none to take (`fcntl.h`). */
-    if (command == F_GETLK || command == F_SETLK || command == F_SETLKW) {
-        struct taken t;
+    va_start(ap, command);
 
-        return take(fd, &t) != 0 ? -1 : fails(ENOTSUP);
+    if (command == F_GETLK || command == F_SETLK || command == F_SETLKW) {
+        struct flock *l = va_arg(ap, struct flock *);
+
+        va_end(ap);
+        return record_lock(fd, command, l);
     }
 
-    va_start(ap, command);
     arg = va_arg(ap, int);
     va_end(ap);
 
@@ -1559,7 +1678,7 @@ ssize_t sendfile(int out, int in, off_t *offset, size_t count)
     return (ssize_t)done;
 }
 
-/* No locks: a file is its server's, and they keep none (`sys/file.h`). */
+/* Refused: `fcntl` has the locks (`sys/file.h`). */
 int flock(int fd, int operation)
 {
     struct taken t;

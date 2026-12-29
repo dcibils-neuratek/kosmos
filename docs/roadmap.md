@@ -1564,9 +1564,11 @@ LLM server said "busy with another answer" because a program that ended in the m
 answer never told it to stop. It ends the answer itself now (`testing.md` 18.1406). Left: Stop
 pressed and a new question sent within one word's time, which on a slow machine can still be told it is busy.
 
-**The M700's desktop slow while applications open - FIXED IN 0.12.506 AND 0.12.507, the second to be
-measured on the M700.** Each small file saved, and each new one, held the disk for a tenth of a second
-(`testing.md` 18.1410, 18.1411).
+**The M700's desktop slow while applications open - FIXED IN 0.12.506 AND 0.12.507, measured there on
+29 December 2026.** Each small file saved, and each new one, held the disk for a tenth of a second
+(`testing.md` 18.1410, 18.1411). JetSki opened four times on 0.12.508: no disk request over 50 ms, some
+5,600 reads where there had been 180,000. Left: the window manager is held about 0.1 s at each start of JetSki
+while its 237 MB image is copied (*One copy of the code in memory*).
 
 **A large file in many small pieces - OPEN 28 December 2026.** `kfs` gives a file the first free blocks it finds, however
 few, so on a disk in use for months a large file fills the holes that small ones left. A megabyte of JetSki's compiled
@@ -12270,16 +12272,11 @@ the applications make the system useful, and is not pulled forward.
     boot scrolled them out - every `x86-display-*` suite and
     `x86-virtio-gpu` failed on it. The driver says one line now; the
     check should find the stage lines wherever the log has put them.
-  - **A lock that outlives its holder** (16 November, 18.848): SQLite is
-    built with `unix-dotfile` locking, whose lock is a folder; a process
-    killed holding it leaves it for ever, and WebKit's cookie store then
-    deletes `cookies.db` as corrupt and keeps no cookie. What a lock
-    needs here is to end with its process - a lock `diskfs` holds for a
-    caller, released when the caller's endpoint ends, as an endpoint
-    ends with its process (0.10.30) - and then SQLite's own `unix` VFS
-    over it. For Diego to choose, since it is a new thing `diskfs` does.
-    **Seen again on the M700 on 28 December 2026** (18.1411): no cookie kept,
-    and the database made again several times a second.
+  - **A lock that outlives its holder - BUILT 29 December 2026, 0.12.509**
+    ("Yes to all"): `diskfs` keeps the locks, each ends with its process,
+    and SQLite's own `unix` VFS stands on them (`diskfs.md`, *Locks*,
+    `testing.md` 18.1413). Found on 16 November (18.848), seen again on the
+    M700 on 28 December (18.1411).
   - **WebKit's own allocator.** bmalloc/libpas is off and the libc's
     `malloc` stands under every allocation; libpas wants wide address
     reservations, which `vmm` can be taught to give.
@@ -13419,9 +13416,8 @@ the applications make the system useful, and is not pulled forward.
     from C waits in the spill ring until its call returns, and a ring of
     64 KB drops the oldest. The console reached from C, as Lua's `print`
     reaches it, would make it live.
-  - *The dotfile lock left by a dead writer*: a process that ends while
-    it writes leaves `<database>.lock`, and the next writer is busy until
-    it is removed. Locks kept by `diskfs` would end with their process.
+  - *The dotfile lock left by a dead writer* - **done, 0.12.509**: the
+    locks are `diskfs`'s and end with their process (18.1413).
   - *`kosmos_spill_drain` declared three times*, in Doom's, Quake's and
     the Super Nintendo's C, from before `kosmos.h` declared it.
   - *`x86-llmmon`'s answer and a system line*: under the gate's load the

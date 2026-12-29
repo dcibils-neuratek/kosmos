@@ -882,6 +882,7 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/servers/diskfs.c \
              user/servers/diskdoor.c \
              user/servers/folderwatch.c \
+             user/servers/filelock.c \
              user/servers/clock_epoch.c \
              user/servers/keyring.c \
              user/servers/keyfile.c \
@@ -3161,6 +3162,12 @@ $(HOSTDIR)/test_folderwatch: tools/test_folderwatch.c user/servers/folderwatch.c
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -Iuser/servers -o $@ \
 	        tools/test_folderwatch.c user/servers/folderwatch.c
 
+# **Locks on a file's bytes** (`user/servers/filelock.c`).
+$(HOSTDIR)/test_filelock: tools/test_filelock.c user/servers/filelock.c user/servers/filelock.h
+	@mkdir -p $(dir $@)
+	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -Iuser/servers -o $@ \
+	        tools/test_filelock.c user/servers/filelock.c
+
 # The names inside a radio station's sound.
 $(HOSTDIR)/test_icy: tools/test_icy.c user/kits/network/icy.c user/kits/network/icy.h
 	@mkdir -p $(dir $@)
@@ -4905,12 +4912,10 @@ $(UBUILD)/apps/skiatest.elf: $(USER_OBJS) $(SKIATEST_OBJS) $(POSIX_OBJS) $(SKIA_
 # source tree - both fetched and held to sqlite.org's SHA3-256
 # (`tools/upstream.py`), compiled here unmodified, since SQLite has no
 # CMake: one file is its build. Its options are `fuzzcheck`'s own, from
-# `main.mk`, and Kosmos's three: the dotfile lock as the default, since
-# the servers keep no locks (`fcntl.h`); threads; and `usleep` to wait
-# with. The two programs' `main`s are renamed as they are compiled, and
-# `exit` in everything beside the library is `posix_program_exit`, which
-# returns to the kit: Kosmos's `exit` ends the process, and with it
-# what the program printed before it gave up.
+# `main.mk`, and Kosmos's (`SQLITE_KOSMOS`). The two programs' `main`s are
+# renamed as they are compiled, and `exit` in everything beside the library
+# is `posix_program_exit`, which returns to the kit: Kosmos's `exit` ends
+# the process, and with it what the program printed before it gave up.
 # `main.mk`'s `SQLITE_PRINTF_PRECISION_LIMIT=1000` is left out: it cuts
 # `speedtest1`'s longest `CREATE TABLE` short, on this Mac as here.
 #
@@ -4922,6 +4927,13 @@ build/upstream/sqlite/.unpacked: tools/upstream.py
 	@python3 tools/upstream.py unpack sqlite-src > /dev/null
 	@touch $@
 
+# Both builds of SQLite, the test's and WebKit's, have these. SQLite's own
+# `unix` lock is `fcntl`'s, which `diskfs` keeps. There is no write-ahead
+# log: its index is memory that processes share through a file, and the
+# POSIX layer's `mmap` is private (`docs/w3.md`).
+SQLITE_KOSMOS := -DSQLITE_THREADSAFE=1 -DHAVE_USLEEP=1 -DSQLITE_MAX_MMAP_SIZE=0 \
+    -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_OMIT_WAL
+
 SQLITE_OPTS := -DSQLITE_OSS_FUZZ -DSQLITE_DECIMAL_MAX_DIGIT=1000 \
     -DSQLITE_ENABLE_BYTECODE_VTAB -DSQLITE_ENABLE_CARRAY -DSQLITE_ENABLE_DBPAGE_VTAB \
     -DSQLITE_ENABLE_DBSTAT_VTAB -DSQLITE_ENABLE_DESERIALIZE -DSQLITE_ENABLE_EXPLAIN_COMMENTS \
@@ -4931,9 +4943,8 @@ SQLITE_OPTS := -DSQLITE_OSS_FUZZ -DSQLITE_DECIMAL_MAX_DIGIT=1000 \
     -DSQLITE_ENABLE_PREUPDATE_HOOK -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_SESSION \
     -DSQLITE_ENABLE_STMTVTAB -DSQLITE_ENABLE_UNKNOWN_SQL_FUNCTION -DSQLITE_ENABLE_STAT4 \
     -DSQLITE_ENABLE_STMT_SCANSTATUS -DSQLITE_JSON_MAX_DEPTH=500 -DSQLITE_MAX_MEMORY=50000000 \
-    -DSQLITE_MAX_MMAP_SIZE=0 -DSQLITE_OMIT_LOAD_EXTENSION \
     -DSQLITE_PRIVATE= -DSQLITE_STRICT_SUBTYPE=1 -DSQLITE_STATIC_RANDOMJSON \
-    '-DSQLITE_DEFAULT_UNIX_VFS="unix-dotfile"' -DSQLITE_THREADSAFE=1 -DHAVE_USLEEP=1
+    $(SQLITE_KOSMOS)
 
 # The options are a file, rewritten when they change, which every object
 # depends on - as `$(UFLAGS_FILE)` is for the rest - so changing one
@@ -5203,19 +5214,13 @@ $(UBUILD)/user/kits/egl/gles_unreached.c.o: $(UBUILD)/user/kits/egl/gles_unreach
 #
 # **SQLite as WebKit uses it** (W6b): the same amalgamation as W5c's test,
 # compiled as an application's library rather than as its fuzzer's - no
-# memory ceiling, no fuzzing hooks, no test-only virtual tables - with
-# Kosmos's three, which the test's build has too: the dotfile lock, threads,
-# and `usleep`. Memory-mapped I/O is left out, as the test leaves it: the
-# POSIX layer's `mmap` is private (`docs/w3.md`).
+# memory ceiling, no fuzzing hooks, no test-only virtual tables.
 #
-WEBKIT_SQLITE_OPTS := -DSQLITE_THREADSAFE=1 -DHAVE_USLEEP=1 \
-    '-DSQLITE_DEFAULT_UNIX_VFS="unix-dotfile"' -DSQLITE_MAX_MMAP_SIZE=0 \
-    -DSQLITE_OMIT_LOAD_EXTENSION
 WEBKIT_SQLITE_OBJ := $(UBUILD)/w6/sqlite3.c.o
 
-$(WEBKIT_SQLITE_OBJ): build/upstream/sqlite/.unpacked $(UFLAGS_FILE)
+$(WEBKIT_SQLITE_OBJ): build/upstream/sqlite/.unpacked $(UFLAGS_FILE) $(SQLITE_OPTS_FILE)
 	@mkdir -p $(dir $@)
-	$(CC) $(POSIX_CFLAGS) -I runtime/posix/refused $(UCFLAGS) -w $(WEBKIT_SQLITE_OPTS) \
+	$(CC) $(POSIX_CFLAGS) -I runtime/posix/refused $(UCFLAGS) -w $(SQLITE_KOSMOS) \
 	    -c $(SQLITE_AMAL)/sqlite3.c -o $@
 
 #
@@ -7296,7 +7301,7 @@ build/airports/airports.tsv: tools/airports.py
 # semihosting and a timeout.
 # The host half of the tests: every check that boots nothing. Seconds, and
 # run by `tools/gate.py` beside the machines rather than before them.
-host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_iwxctl $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_tlsserve $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_threadchan $(HOSTDIR)/test_irc $(HOSTDIR)/test_keymap $(KEYMAP_KEYS) $(KEYMAP_REFS) $(HOSTDIR)/test_spell $(SPELL_DICTS) $(HOSTDIR)/test_folderkit $(HOSTDIR)/test_xml $(HOSTDIR)/test_netfs_peer $(HOSTDIR)/test_netfs $(HOSTDIR)/test_ftp $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_r8169 $(HOSTDIR)/test_nvme $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_fwrules $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_freemap $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_btsmp $(HOSTDIR)/test_btle $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_hfsplusdecode $(HOSTDIR)/hfsls $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/fatput $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_exif $(HOSTDIR)/test_exif_x86 $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_crop $(HOSTDIR)/test_crop_x86 $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_blendmode $(HOSTDIR)/test_blendmode_x86 $(HOSTDIR)/test_resample $(HOSTDIR)/test_resample_x86 $(HOSTDIR)/test_scopes $(HOSTDIR)/test_scopes_x86 $(HOSTDIR)/test_effects $(HOSTDIR)/test_effects_x86 $(HOSTDIR)/test_grade $(HOSTDIR)/test_grade_x86 $(HOSTDIR)/test_develop $(HOSTDIR)/test_develop_x86 $(HOSTDIR)/test_canvas $(HOSTDIR)/test_canvas_x86 $(HOSTDIR)/test_canvas_nocopy $(HOSTDIR)/test_brush $(HOSTDIR)/test_brush_x86 $(HOSTDIR)/test_brush_shift $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_icy $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86 $(HOSTDIR)/test_picture
+host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_iwxctl $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_tlsserve $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_threadchan $(HOSTDIR)/test_irc $(HOSTDIR)/test_keymap $(KEYMAP_KEYS) $(KEYMAP_REFS) $(HOSTDIR)/test_spell $(SPELL_DICTS) $(HOSTDIR)/test_folderkit $(HOSTDIR)/test_xml $(HOSTDIR)/test_netfs_peer $(HOSTDIR)/test_netfs $(HOSTDIR)/test_ftp $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_r8169 $(HOSTDIR)/test_nvme $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_fwrules $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_freemap $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_btsmp $(HOSTDIR)/test_btle $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_hfsplusdecode $(HOSTDIR)/hfsls $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/fatput $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_exif $(HOSTDIR)/test_exif_x86 $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_crop $(HOSTDIR)/test_crop_x86 $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_blendmode $(HOSTDIR)/test_blendmode_x86 $(HOSTDIR)/test_resample $(HOSTDIR)/test_resample_x86 $(HOSTDIR)/test_scopes $(HOSTDIR)/test_scopes_x86 $(HOSTDIR)/test_effects $(HOSTDIR)/test_effects_x86 $(HOSTDIR)/test_grade $(HOSTDIR)/test_grade_x86 $(HOSTDIR)/test_develop $(HOSTDIR)/test_develop_x86 $(HOSTDIR)/test_canvas $(HOSTDIR)/test_canvas_x86 $(HOSTDIR)/test_canvas_nocopy $(HOSTDIR)/test_brush $(HOSTDIR)/test_brush_x86 $(HOSTDIR)/test_brush_shift $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_icy $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_filelock $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86 $(HOSTDIR)/test_picture
 	@# No C outside `kosmos_lua_open` puts a name into every Lua state.
 	@# Doom's, Quake's and the Super Nintendo's kits did, and a global with
 	@# a program's name hides the program from the prompt: `snes --scale 3`
@@ -7780,6 +7785,7 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	$(HOSTDIR)/lua tools/test_stations.lua
 	$(HOSTDIR)/test_diskdoor
 	$(HOSTDIR)/test_folderwatch
+	$(HOSTDIR)/test_filelock
 	$(HOSTDIR)/test_smbpath
 	$(HOSTDIR)/test_smbrpc
 	$(HOSTDIR)/test_mail

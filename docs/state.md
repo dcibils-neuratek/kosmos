@@ -7,11 +7,16 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-28, at 0.12.508.
+Last updated: 2026-12-29, at 0.12.509.
 
 ---
 
 ## Where it is
+
+**29 December**: the M700's slowness is measured as gone (0.12.505 to 0.12.507, `testing.md` 18.1410 to
+18.1413), and JetSki's cookies outlive a JetSki that is ended: the disk server keeps the locks, and each ends
+with its process (0.12.509, 18.1413). **Next**: the T14's radios when it is on, and R1-12, each main
+application used for an hour.
 
 **28 December**: the M700 answered from 0.12.386 after 13 days and 12 hours up, its log saved in
 `build/m700/uptime-2026-12-28`. Lines printed over Telnet and SSH arrived one a tenth of a

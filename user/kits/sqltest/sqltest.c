@@ -4,11 +4,10 @@
  * programs do not ask, beside `fuzzcheck` and `speedtest1`, which do the
  * rest (`sqltest_kit.c`).
  *
- * - **The lock.** Kosmos keeps no locks on files (`sys/file.h`, `fcntl.h`),
- *   so SQLite's default here is `unix-dotfile`: a connection that writes
- *   makes `<database>.lock`, a directory, and the server makes it or
- *   refuses it atomically. Two connections, the second refused while the
- *   first holds the database and let in after.
+ * - **The lock.** SQLite locks ranges of the file with `fcntl`, which
+ *   `diskfs` keeps. Two connections, the second refused while the first
+ *   holds the database and let in after. And a process ended while it is
+ *   writing, for the next one to be let in after it.
  * - **A reboot.** Rows written in one boot and read in the next, with their
  *   fingerprint said both times.
  *
@@ -40,10 +39,8 @@ void sqltest_locks(const char *path, sqltest_say_fn say, void *ctx)
 {
     sqlite3 *a = NULL, *b = NULL;
     int made, held, refused, after;
-    char lock[512];
 
     remove(path);
-    snprintf(lock, sizeof(lock), "%s.lock", path);
 
     made = sqlite3_open(path, &a) == SQLITE_OK
         && exec(a, "CREATE TABLE t(x); INSERT INTO t VALUES(1)") == SQLITE_OK;
@@ -56,10 +53,6 @@ void sqltest_locks(const char *path, sqltest_say_fn say, void *ctx)
 
     /* A holds the database; B, asked not to wait, is refused. */
     held = exec(a, "BEGIN EXCLUSIVE; INSERT INTO t VALUES(2)") == SQLITE_OK;
-    FILE *f = fopen(lock, "r");
-    int lock_there = f != NULL;                 /* a directory opens to read */
-    if (f)
-        fclose(f);
     refused = exec(b, "INSERT INTO t VALUES(3)");
 
     /* A lets go; B is let in, and sees what A committed. */
@@ -75,14 +68,28 @@ void sqltest_locks(const char *path, sqltest_say_fn say, void *ctx)
 
     char line[512];
     snprintf(line, sizeof(line),
-             "sql-locks: vfs %s; held %s, lock %s, second %s, then %s, rows %d",
+             "sql-locks: vfs %s; held %s, second %s, then %s, rows %d",
              sqlite3_vfs_find(NULL)->zName, held ? "yes" : "no",
-             lock_there ? "made" : "absent",
              refused == SQLITE_BUSY ? "busy" : sqlite3_errstr(refused),
              after == SQLITE_OK ? "in" : sqlite3_errstr(after), rows);
     say(line, ctx);
     sqlite3_close(a);
     sqlite3_close(b);
+}
+
+void sqltest_hold(const char *path, sqltest_say_fn say, void *ctx)
+{
+    sqlite3 *db = NULL;
+
+    remove(path);
+
+    int ok = sqlite3_open(path, &db) == SQLITE_OK
+        && exec(db, "CREATE TABLE t(x); INSERT INTO t VALUES('kept');"
+                    "PRAGMA cache_size=2; BEGIN EXCLUSIVE;"
+                    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n"
+                    " WHERE i < 2000) INSERT INTO t SELECT hex(zeroblob(40)) FROM n") == SQLITE_OK;
+
+    say(ok ? "sql-hold: holding" : sqlite3_errmsg(db), ctx);
 }
 
 /* FNV-1a over every row, in order. */

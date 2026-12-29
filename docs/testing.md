@@ -55008,3 +55008,29 @@ time under load gave it 2 times in 240, and one caught waiting showed its server
 still open. The test's server cut the connection with a reset, which is sent once; the Mac had lost it. The server now
 closes, which TCP sends again until it is acknowledged. After it, 8,080 runs under the same load and none stuck, against
 2 in 391. A server that goes silent is the file server's `AWAY_SECONDS`.
+
+#### 18.1413 A lock that ends with its process (29 December 2026, 0.12.509)
+
+First, 0.12.507's fix measured on the M700, running 0.12.508. JetSki was opened four times, after the empty lock left beside
+`cookies.db` was removed. No disk request took 50 ms while it opened, where each new file had taken 110 to 125. The disk made some
+5,600 reads and 1,200 writes, against 180,000 reads in under a minute. `cookies.db` had cookies in it again. The desktop's mean
+frame was 0.25 ms and its worst 90 ms, once for each start: the window manager waits while JetSki's 237 MB image is copied.
+
+**Then the lock.** SQLite's was a folder, `cookies.db.lock`, and a JetSki ended while it held one left it for good (18.848, 18.1411).
+`diskfs` keeps the locks now, each ends with its process, and SQLite uses the `fcntl` locks it uses on any Unix (`diskfs.md`,
+*Locks*). A `.lock` folder left by an earlier version is no longer looked at.
+
+- `test_filelock`, on the Mac: 17 checks, among them 200,000 random requests from four processes compared with a
+  table that has an entry for every byte.
+- `x86-sql`: a program is ended with the database locked and half of 2,000 rows written into it. While it runs, a second program is told
+  the database is locked. After it, the second is let in, the half-written rows are gone and the first one's row is there.
+  Control: with `diskfs` never told that a process ended, the second program stays locked out.
+- `x86-loader`, the POSIX layer's own test: a lock taken and asked about in `/Home`, refused in `/Temporary`.
+
+**The gate failed three of 293, all in one busy half minute**, and the three passed run alone.
+
+- `x86-display-2` found no progress bar. Its picture was read 0.3 s after QEMU began writing it, before the last rows were
+  there. A picture is now read when it has every pixel its header promises.
+- `x86-display-1` measured a round trip of 0.61 timer periods, and `x86-display-4` a loop that was 89% the program's own against a
+  limit of 90%. Both measure time on a machine sharing ten busy cores. Each is measured up to three times now, with the limits as
+  they were: what Kosmos does wrong is there every time.

@@ -1322,13 +1322,15 @@ SUITES = [
 
     # **W5c's SQLite** (`docs/w5.md`): `sqltest.elf`, SQLite's own
     # `fuzzcheck` over its eight fuzz databases, `speedtest1 --verify` in
-    # /Home with its hash held to this Mac's, the dotfile lock between two
-    # connections, and rows written in one boot read in the next.
+    # /Home with its hash held to this Mac's, the lock between two
+    # connections and after a program that was ended, and rows written in one boot read in the next.
     Suite("arm-sql", ["python3", "tools/run_sql.py", ARM, "build/user-test/apps"],
-          watch=library("tools/run_sql.py", "user/kits/sqltest", *W5)),
+          watch=library("tools/run_sql.py", "user/kits/sqltest", "user/servers/diskfs.c",
+                        "user/servers/filelock.c", *W5)),
     Suite("x86-sql", ["python3", "tools/run_sql.py", X86,
                       "build/user-x86_64-test/apps"], x86=True,
-          watch=library("tools/run_sql.py", "user/kits/sqltest", *W5)),
+          watch=library("tools/run_sql.py", "user/kits/sqltest", "user/servers/diskfs.c",
+                        "user/servers/filelock.c", *W5)),
 
     # **W5c's libxml2 and libpsl** (`docs/w5.md`): libxml2's `runtest`
     # over its own test and result trees, every section's count held to

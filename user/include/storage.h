@@ -22,6 +22,7 @@
  * terms; `runtime/posix/` turns them into `errno`.
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -60,6 +61,7 @@ struct storage_mount {
 #define STORAGE_ERR_IO        -12   /* the server did not answer, or said so */
 #define STORAGE_ERR_BAD       -13   /* what was asked makes no sense */
 #define STORAGE_ERR_NOT_READY -14   /* no table handed over yet */
+#define STORAGE_ERR_LOCKED    -15   /* another process holds a lock in the way */
 
 /* The mount table and the working directory, once; a second call is
  * STORAGE_ERR_DENIED, so a program cannot hand itself another. */
@@ -118,6 +120,24 @@ int  storage_mkdir(const char *path);
 int  storage_delete(const char *path);              /* a file, or an empty directory */
 int  storage_rename(const char *from, const char *to);
 int  storage_flush(const char *path);               /* to the device, where there is one */
+
+/*
+ * A lock on `bytes` of a file from `offset`, 0 being all that follow, held
+ * by this process until it is released, the process ends or the file is
+ * deleted. STORAGE_ERR_LOCKED when another process holds one in the way,
+ * which `held` then says. With `ask` nothing is taken. STORAGE_ERR_BAD on a
+ * mount whose server keeps no locks: any but `/Home`.
+ */
+enum storage_lock_kind { STORAGE_UNLOCK, STORAGE_SHARED, STORAGE_EXCLUSIVE };
+
+struct storage_held {
+    uint64_t offset, bytes;
+    uint32_t process;
+    enum storage_lock_kind kind;
+};
+
+int  storage_lock(const char *path, uint64_t offset, uint64_t bytes,
+                  enum storage_lock_kind kind, bool ask, struct storage_held *held);
 
 /* The room on the filesystem `path` is on: its bytes and its free bytes
  * (`DISK_OP_ROOM`). STORAGE_ERR_BAD where a mount cannot say - `/Temporary`

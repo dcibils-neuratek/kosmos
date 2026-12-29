@@ -806,17 +806,21 @@ static int files_in(const char *dir, char *out, unsigned long size)
             || fsync(fdu) != 0) {
             FSAY("files: %s: read, cut or flushed after unlink (%d)", dir, errno);
         }
-        /* Record locks are refused, as `flock` is - nothing keeps one
-         * between processes (`fcntl.h`) - and `fchown`, like `fchmod`,
+        /* Record locks are kept in `/Home` and refused elsewhere. A
+         * process's own lock is never in its way. `fchown`, like `fchmod`,
          * changes nothing and says yes. */
         {
+            int kept = strncmp(dir, "/Home", 5) == 0;
             struct flock fl = { .l_type = F_WRLCK, .l_whence = SEEK_SET };
+            int took = fcntl(fdu, F_SETLK, &fl), why = errno;
+            int asked = fcntl(fdu, F_GETLK, &fl);
 
-            if (fcntl(fdu, F_SETLK, &fl) != -1 || errno != ENOTSUP
-                || fcntl(fdu, F_GETLK, &fl) != -1 || errno != ENOTSUP
-                || fcntl(-1, F_SETLK, &fl) != -1 || errno != EBADF
-                || fchown(fdu, 0, 0) != 0) {
-                FSAY("files: %s: record locks or fchown (%d)", dir, errno);
+            if (kept ? took != 0 || asked != 0 || fl.l_type != F_UNLCK
+                     : took != -1 || why != ENOTSUP || asked != -1 || errno != ENOTSUP) {
+                FSAY("files: %s: record locks: %d %d (%d)", dir, took, asked, errno);
+            }
+            if (fcntl(-1, F_SETLK, &fl) != -1 || errno != EBADF || fchown(fdu, 0, 0) != 0) {
+                FSAY("files: %s: a lock on no file, or fchown (%d)", dir, errno);
             }
         }
         if (close(fdu) != 0 || stat(path, &st) == 0 || errno != ENOENT) {

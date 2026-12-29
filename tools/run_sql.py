@@ -8,8 +8,10 @@ and `user/kits/sqltest/sqltest.c` - booted twice on one `/Home`:
 1. `fuzzcheck` over SQLite's eight fuzz databases, each run's count of
    tests held to what the same program says on this Mac, and no errors;
    `speedtest1 --verify` on a database in `/Home`, its hash held to this
-   Mac's; the dotfile lock, two connections, the second refused while the
-   first writes and let in after; and five thousand rows written.
+   Mac's; the lock, two connections, the second refused while the first
+   writes and let in after; a program ended in the middle of a write that
+   holds the lock, and the next one let in with the write undone; and five
+   thousand rows written.
 2. The same rows read back, after the machine was turned off and on, with
    the fingerprint the first boot said - and this Mac's.
 
@@ -52,6 +54,7 @@ KEPT = "/Home/apps/sql/kept.db"
 FIRST = """-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- W5c's SQLite test, the first boot (`tools/run_sql.py`).
 -- kosmos: image sqltest.elf
+-- kosmos: needs processes
 local kit = use("sqltest.elf")
 local fuzz = {}
 for i = 1, 8 do fuzz[i] = "/Home/apps/sql/fuzzdata" .. i .. ".db" end
@@ -62,9 +65,30 @@ code, said = kit.speedtest1({"--verify", "--size", "10", "/Home/apps/sql/speed.d
 write(said)
 print("sql-speedtest1: exit " .. code)
 print(kit.locks("/Home/apps/sql/locks.db"))
+local held = "/Home/apps/sql/held.db"
+local ok, why, id = run("/Home/apps/sql/holder.lua", held, true)
+if not ok then print("sql-held: not started: " .. tostring(why)) end
+for _ = 1, 100 do
+  if fs.getattr("/Temporary/holding") then break end
+  sys.sleep(25)
+end
+print("sql-held: while it runs: " .. kit.exec(held, "INSERT INTO t VALUES('early')"))
+print("sql-held: ended: " .. tostring(sys.kill(id)))
+sys.sleep(25)
+print("sql-held: after it: " .. kit.exec(held, "INSERT INTO t VALUES('late')"))
+print("sql-held: " .. kit.exec(held, "CREATE TABLE two(n CHECK(n = 2)); "
+      .. "INSERT INTO two SELECT count(*) FROM t"))
 print(kit.keep("%s", "write"))
 print("sql-done: first")
 """ % KEPT
+
+HOLDER = """-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- Holds a database's lock until it is ended (`tools/run_sql.py`).
+-- kosmos: image sqltest.elf
+print(use("sqltest.elf").hold(args))
+fs.write("/Temporary/holding", "yes")
+while true do sys.sleep(250) end
+"""
 
 SECOND = """-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- W5c's SQLite test, the second boot (`tools/run_sql.py`).
@@ -80,8 +104,9 @@ def options():
     the guest's."""
     import shlex
     text = open(os.path.join(ROOT, "Makefile")).read().replace("\\\n", " ")
-    line = next(ln for ln in text.splitlines() if ln.startswith("SQLITE_OPTS :="))
-    return shlex.split(line.split(":=", 1)[1])
+    lines = {n: next(ln for ln in text.splitlines() if ln.startswith(n + " :=")).split(":=", 1)[1]
+             for n in ("SQLITE_OPTS", "SQLITE_KOSMOS")}
+    return shlex.split(lines["SQLITE_OPTS"].replace("$(SQLITE_KOSMOS)", lines["SQLITE_KOSMOS"]))
 
 
 def build_mac():
@@ -151,7 +176,7 @@ def boot(R, program, last, seconds):
         started = time.monotonic()
         guest.type("run " + program)
         name = os.path.basename(program).rsplit(".", 1)[0]
-        ended = re.compile(r"process \d+ \(%s\) ended" % re.escape(name))
+        ended = re.compile(r"process \d+ \((?:run|%s)\) ended" % re.escape(name))
         while time.monotonic() < started + seconds and last not in guest.seen[mark:] \
                 and not ended.search(guest.seen, mark):
             time.sleep(0.2)
@@ -197,11 +222,12 @@ def main():
     image = os.path.join(WORK, "sqltest.elf")
     subprocess.run([("x86_64-elf-" if X86 else "aarch64-elf-") + "objcopy",
                     "--strip-debug", built, image], check=True)
-    for name, text in (("first.lua", FIRST), ("second.lua", SECOND)):
+    for name, text in (("first.lua", FIRST), ("holder.lua", HOLDER),
+                       ("second.lua", SECOND)):
         with open(os.path.join(WORK, name), "w") as f:
             f.write(text)
     files = [(os.path.join(WORK, n), "/Home/apps/sql/" + n)
-             for n in ("first.lua", "second.lua", "sqltest.elf")]
+             for n in ("first.lua", "holder.lua", "second.lua", "sqltest.elf")]
     files += [(os.path.join(src, "test", n), "/Home/apps/sql/" + n) for n in FUZZ]
     megabytes = sum(os.path.getsize(s) for s, _ in files) // (1 << 20)
     subprocess.run([LUA, KFS, "create", HOME_DISK, str(megabytes + 64)]
@@ -230,6 +256,10 @@ def main():
     if guest_locks != want_locks or "second busy, then in, rows 3" not in (guest_locks or ""):
         fails.append("the lock is not as on this Mac:\n  Mac:    %s\n  Kosmos: %s"
                      % (want_locks, guest_locks))
+    held = [ln.strip() for ln in said.splitlines() if ln.startswith("sql-held:")]
+    if (len(held) != 4 or "database is locked" not in held[0] or held[1] != "sql-held: ended: true"
+            or held[2] != "sql-held: after it: sql-exec: ok" or held[3] != "sql-held: sql-exec: ok"):
+        fails.append("the lock of a program that was ended:\n  " + "\n  ".join(held))
     guest_keep = line(said, "sql-keep:")
     if guest_keep != mac_keep:
         fails.append("the rows written differ:\n  Mac:    %s\n  Kosmos: %s"
@@ -273,8 +303,8 @@ def main():
     if not os.environ.get("KOSMOS_SQL_KEEP"):
         os.remove(kept_disk)
     print("PASS: SQLite %s on Kosmos - fuzzcheck's %s tests over %d databases without an "
-          "error, speedtest1's hash as on this Mac, the dotfile lock refusing a second "
-          "writer and letting it in after, and %s across a reboot (%.0f s + %.0f s)"
+          "error, speedtest1's hash as on this Mac, the lock refusing a second "
+          "writer and letting it in after, a writer ended and its lock with it, and %s across a reboot (%.0f s + %.0f s)"
           % (re.search(r"SQLite (\S+)", said).group(1) if "SQLite " in said else "?",
              total.group(2), len(FUZZ), mac_keep.split(", integrity")[0][len("sql-keep: "):],
              took1, took2))

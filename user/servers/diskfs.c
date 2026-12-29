@@ -50,6 +50,7 @@
 #include <string.h>
 
 #include "bytes.h"
+#include "ended.h"
 #include "kosmos.h"
 #include "blockproto.h"
 #include "diskproto.h"
@@ -58,6 +59,7 @@
 #include "clock_epoch.h"
 #include "diskcache.h"
 #include "diskdoor.h"
+#include "filelock.h"
 #include "folderwatch.h"
 #include "progcount.h"
 #include "drives_decode.h"
@@ -1553,10 +1555,56 @@ static void op_write_at(const struct disk_request *rq, struct disk_reply *rp, lo
     }
 }
 
+static struct filelocks locks = { .ended = kosmos_process_ended, .grow = realloc };
+
+static void op_lock(const struct disk_request *rq, struct disk_reply *rp, uint32_t owner)
+{
+    struct filelock want, held;
+    struct kfs_inode node;
+    enum filelock_answer answer;
+    int r = kfs_find(&A->kfs, &SB, rq->path, strlen(rq->path), &want.file, &node);
+
+    if (r != KFS_OK) {
+        rp->error = kfs_error(r);
+        return;
+    }
+
+    if (owner == 0) {
+        rp->error = DISK_ERR_BAD_OP;
+        return;
+    }
+
+    want.owner = owner;
+    want.start = rq->offset;
+    want.end = rq->bytes == 0 || rq->bytes > UINT64_MAX - rq->offset ? UINT64_MAX
+             : rq->offset + rq->bytes;
+    want.kind = (rq->flags & DISK_EXCLUSIVE) ? FILELOCK_EXCLUSIVE
+              : (rq->flags & DISK_SHARED) ? FILELOCK_SHARED : FILELOCK_NONE;
+
+    if (rq->flags & DISK_ASK) {
+        answer = filelock_blocked(&locks, &want, &held) ? FILELOCK_HELD : FILELOCK_OK;
+    } else {
+        answer = filelock_set(&locks, &want, &held);
+    }
+
+    if (answer == FILELOCK_HELD) {
+        rp->error = DISK_ERR_LOCKED;
+        rp->offset = held.start;
+        rp->bytes = held.end == UINT64_MAX ? 0 : held.end - held.start;
+        rp->count = held.owner;
+        rp->more = held.kind == FILELOCK_EXCLUSIVE;
+    } else if (answer == FILELOCK_NO_MEMORY) {
+        rp->error = kfs_error(KFS_E_FULL);
+    }
+}
+
 static void op_delete(const struct disk_request *rq, struct disk_reply *rp)
 {
     size_t len;
     const char *name = last_name(rq->path, &len);
+    struct kfs_inode node;
+    uint32_t number;
+    bool locked;
     int r;
 
     if (reserved(name, len)) {
@@ -1564,10 +1612,15 @@ static void op_delete(const struct disk_request *rq, struct disk_reply *rp)
         return;
     }
 
+    locked = locks.used > 0
+          && kfs_find(&A->kfs, &SB, rq->path, strlen(rq->path), &number, &node) == KFS_OK;
+
     ATOMIC(r, kfs_unlink(&A->kfs, &SB, rq->path, strlen(rq->path)));
 
     if (r != KFS_OK) {
         rp->error = kfs_error(r);
+    } else if (locked) {
+        filelock_forget(&locks, number);
     }
 }
 
@@ -2183,6 +2236,7 @@ static void op_format(const struct disk_request *rq, struct disk_reply *rp)
     }
 
     mounted_ok = true;
+    locks.used = 0;
     op_super(rp);
 }
 
@@ -2299,6 +2353,9 @@ static void answer(const struct message *msg, uint64_t sender)
             } else {
                 cap = -1;                   /* kept by the watch, not let go below */
             }
+            break;
+        case DISK_OP_LOCK:
+            op_lock(rq, rp, asker(through));
             break;
         case DISK_OP_UNWATCH:
             folderwatch_remove(&watches, (uint32_t)rq->offset, asker(through));
