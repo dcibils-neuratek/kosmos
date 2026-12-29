@@ -1506,7 +1506,7 @@ int ipc_call(cap_t index, const struct message *msg, struct message *reply)
          * lives in `thread.c` and nothing inlines across files, so asking it
          * to decide "no" was a call on every message.
          */
-        if (self->sched.effective > receiver->sched.inherited) {
+        if (thread_lifts(self, receiver)) {
             thread_inherit(receiver, self);
         }
 
@@ -1715,7 +1715,7 @@ int ipc_receive(cap_t index, struct message *msg, struct thread **sender,
 
         /* The other way round: this thread collected a message that was
          * already waiting, so it takes on that sender's band. */
-        if (s->sched.effective > self->sched.inherited) {
+        if (thread_lifts(s, self)) {
             thread_inherit(self, s);
         }
 

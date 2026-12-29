@@ -72,6 +72,7 @@ LOGS = os.path.join(ROOT, "build", "gate")
 
 ARM = "build/kosmos.elf"
 ARM_TEST = "build/test/kosmos.elf"
+BENCH = "build/bench/kosmos.elf"
 X86 = "build/x86_64/kosmos.elf"
 X86_TEST = "build/x86_64-test/kosmos.elf"
 
@@ -497,6 +498,11 @@ SUITES = [
           watch=["user/kits/llm", "user/kits/vulkan/kvk.c", "user/kits/vulkan/kvk.h",
                  "user/include/utf8.h", "user/include/gpuproto.h",
                  "tools/test_llmvk.c", "tools/vkshaders.py", "tools/upstream.py"]),
+
+    # What a message, a switch and an allocation cost, in instructions
+    # counted by QEMU: a benchmark more than 2% over its baseline fails.
+    Suite("bench", ["python3", "tools/run_bench.py", BENCH, "--timeout", "600"],
+          watch=library("kernel", "arch/aarch64", "lua", "bench", "tools/run_bench.py")),
 
     # The kernel from inside: the largest test asset here, and the only thing
     # that exercises the kernel from inside it.
@@ -2427,8 +2433,10 @@ def main():
         # ARM's applications, only if a suite chosen reads them (the
         # Makefile's `GATE_ARM_APPS`).
         arm_apps = any("build/user-test/apps" in " ".join(s.cmd) for s in chosen)
+        bench = any(BENCH in s.cmd for s in chosen)
         built = subprocess.run(["make", "--no-print-directory",
                                 "J=%d" % args.jobs, "GATE_ARM_APPS=%d" % arm_apps,
+                                "GATE_BENCH=%d" % bench,
                                 "gate-images"],
                                cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
 

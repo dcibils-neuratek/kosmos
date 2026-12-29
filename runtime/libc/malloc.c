@@ -638,14 +638,22 @@ static void *heap_realloc(void *p, size_t n)
 #ifdef KOSMOS_USER
 static kosmos_lock_t heap_word = KOSMOS_LOCK_INIT;
 
-static void heap_lock(void)
+/* Set before a second thread starts, and never cleared. A process with one
+ * thread has nobody to keep out. */
+bool kosmos_threaded;
+
+static inline void heap_lock(void)
 {
-    kosmos_lock(&heap_word);
+    if (kosmos_threaded) {
+        kosmos_lock(&heap_word);
+    }
 }
 
-static void heap_unlock(void)
+static inline void heap_unlock(void)
 {
-    kosmos_unlock(&heap_word);
+    if (kosmos_threaded) {
+        kosmos_unlock(&heap_word);
+    }
 }
 #else
 static void heap_lock(void) {}

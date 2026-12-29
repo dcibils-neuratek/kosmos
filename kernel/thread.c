@@ -206,12 +206,11 @@ static const struct scheduler *policy;
  * Static, at 64 KB, rather than made for the cores there are: behind a
  * pointer the compiler loads it again after every call into the policy,
  * and a switch cost 1.7% more for it where this costs 0.4%.
- * `ticks`, `switches`, `second` and `wait` are the lane's (below), and
+ * `ticks`, `switches` and `wait` are the lane's (below), and
  * `lane_waited` runs on every switch too.
  */
 static struct core_sched {
     uint64_t                 wait[2][SCHED_PRIORITIES];
-    uint64_t                 second[2];
     uint64_t                 ticks;
     uint64_t                 switches;
     const struct scheduler  *policy;
@@ -241,35 +240,34 @@ static void lanes_make(void)
     lane_band = percpu_alloc(sizeof(*lane_band));
 }
 
-/* A wait from wake to run, kept in this second's bucket for its band. */
-static void lane_waited(unsigned cpu, unsigned band, uint64_t counter_ticks)
+/* A wait from wake to run, kept for its band in the current second. */
+static inline void lane_waited(unsigned cpu, unsigned band, uint64_t counter_ticks)
 {
-    uint64_t second = cores[cpu].ticks / TICK_HZ;
-    unsigned b = (unsigned)(second & 1);
+    uint64_t *longest = &cores[cpu].wait[0][band];
 
-    if (band >= SCHED_PRIORITIES) {
+    if (counter_ticks > *longest) {
+        *longest = counter_ticks;
+    }
+}
+
+/* Counts a tick. As a second ends, its waits become the last second's. */
+static void lane_ticked(unsigned cpu)
+{
+    unsigned i;
+
+    if (++cores[cpu].ticks % TICK_HZ != 0) {
         return;
     }
 
-    if (cores[cpu].second[b] != second) {
-        unsigned i;
-
-        for (i = 0; i < SCHED_PRIORITIES; i++) {
-            cores[cpu].wait[b][i] = 0;
-        }
-
-        cores[cpu].second[b] = second;
-    }
-
-    if (counter_ticks > cores[cpu].wait[b][band]) {
-        cores[cpu].wait[b][band] = counter_ticks;
+    for (i = 0; i < SCHED_PRIORITIES; i++) {
+        cores[cpu].wait[1][i] = cores[cpu].wait[0][i];
+        cores[cpu].wait[0][i] = 0;
     }
 }
 
 bool sched_lane(unsigned cpu, struct sched_lane *out)
 {
-    uint64_t second;
-    unsigned i, b;
+    unsigned i;
 
     if (cpu >= nr_cpus || cpu >= smp_online()) {
         return false;
@@ -277,19 +275,12 @@ bool sched_lane(unsigned cpu, struct sched_lane *out)
 
     out->ticks = cores[cpu].ticks;
     out->switches = cores[cpu].switches;
-    second = out->ticks / TICK_HZ;
 
+    /* This second's and the one before's, and nothing older. */
     for (i = 0; i < SCHED_PRIORITIES; i++) {
-        uint64_t most = 0;
+        uint64_t now = cores[cpu].wait[0][i], before = cores[cpu].wait[1][i];
 
-        /* This second's and the one before's, and nothing older. */
-        for (b = 0; b < 2; b++) {
-            if (second - cores[cpu].second[b] <= 1 && cores[cpu].wait[b][i] > most) {
-                most = cores[cpu].wait[b][i];
-            }
-        }
-
-        out->wait_counter_max[i] = most;
+        out->wait_counter_max[i] = now > before ? now : before;
     }
 
     for (i = 0; i < SCHED_LANE_TICKS; i++) {
@@ -1632,6 +1623,14 @@ static void refresh_effective(struct thread *t)
     t->sched.effective = band;
 }
 
+/* Whether `t` is in game mode, or was when its band was last worked out.
+ * Game mode changes from another core, so the band is worked out again as
+ * the thread is queued. */
+static inline bool in_game(const struct thread *t)
+{
+    return t->sched.game || t->sched.effective == SCHED_PRIO_GAME;
+}
+
 static const char *const band_names[SCHED_PRIORITIES] = {
     [SCHED_PRIO_IDLE] = "idle", [SCHED_PRIO_LOW] = "low", [SCHED_PRIO_NORMAL] = "normal",
     [SCHED_PRIO_GAME] = "game", [SCHED_PRIO_DISPLAY] = "display", [SCHED_PRIO_AUDIO] = "audio",
@@ -1650,13 +1649,9 @@ unsigned thread_effective_priority(const struct thread *t)
 
 void thread_inherit(struct thread *to, const struct thread *from)
 {
-    unsigned band;
-
     if (to == NULL || from == NULL || to == from) {
         return;
     }
-
-    band = thread_effective_priority(from);
 
     /*
      * Only ever upward, and only while it is higher than what the thread
@@ -1665,10 +1660,10 @@ void thread_inherit(struct thread *to, const struct thread *from)
      * clears it rather than trying to work out which one just left. That is
      * imprecise for exactly one request and self-correcting on the next.
      */
-    if (band > to->sched.inherited) {
+    if (thread_lifts(from, to)) {
         unsigned long flags = lock_home(to);
 
-        to->sched.inherited = band;
+        to->sched.inherited = from->sched.effective;
         refresh_effective(to);
         spin_unlock(&cores[to->sched.cpu].lock, flags);
     }
@@ -1689,7 +1684,7 @@ static void dropped(struct thread *t)
 
 void thread_disinherit(struct thread *t)
 {
-    if (t != NULL) {
+    if (t != NULL && t->sched.inherited != 0) {
         unsigned long flags = lock_home(t);
 
         t->sched.inherited = 0;
@@ -2144,7 +2139,7 @@ void thread_tick(void)
     /* What ran this tick, for the Scheduler's lanes. */
     lane_band[here()][cores[here()].ticks % SCHED_LANE_TICKS] =
         current == this_cpu()->idle_thread ? SCHED_LANE_IDLE : (uint8_t)current->sched.effective;
-    cores[here()].ticks++;
+    lane_ticked(here());
 
     /*
      * **The audio band's budget** (`sched.h`): a thread there that has run
@@ -2260,7 +2255,10 @@ void thread_preempt_if_needed(void)
         unsigned long flags = spin_lock(&cores[cpu].lock);
 
         choosing();
-        refresh_effective(current);     /* game mode, from its next turn */
+        if (in_game(current)) {
+            refresh_effective(current);     /* from its next turn */
+        }
+
         cores[cpu].policy->enqueue(cpu, current);
         next = cores[cpu].policy->pick_next(cpu);
 
@@ -2367,7 +2365,10 @@ void thread_yield(void)
         next = cores[cpu].policy->pick_next(cpu);
 
         if (next != NULL) {
-            refresh_effective(current);
+            if (in_game(current)) {
+                refresh_effective(current);
+            }
+
             cores[cpu].policy->enqueue(cpu, current);
         }
 
@@ -2760,11 +2761,12 @@ void thread_wake(struct thread *t)
         t->state = THREAD_READY;
         t->woken_at = cpu_cycles();
 
-        /* It slept: a game thread's budget is whole again, and whether its
-         * process is in game mode now is read as it is queued. */
-        t->sched.game_spent = false;
-        t->sched.game_run_ticks = 0;
-        refresh_effective(t);
+        /* It slept: a game thread's budget is whole again. */
+        if (in_game(t)) {
+            t->sched.game_spent = false;
+            t->sched.game_run_ticks = 0;
+            refresh_effective(t);
+        }
 
         /* A sound thread that slept is doing a sound thread's work again:
          * back in the audio band, with its budget whole. */

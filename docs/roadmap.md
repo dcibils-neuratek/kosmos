@@ -1580,11 +1580,10 @@ so the pieces are not what made a megabyte take 50 to 130 ms while JetSki opened
 (`testing.md` 18.1416). A program still waits about one turn for each answer from a server while every processor is busy. What is left:
 a thread that slept goes ahead of one that used its whole turn.
 
-**What a kernel change costs, measured every time - AGREED 29 December 2026.** `busytest` is in the M700's run. Next: the drift below found and
-a new baseline recorded; `make bench` run whenever the kernel changes and before a push; and the same for x86-64.
-
-**The benchmarks have drifted from their baseline - OPEN 29 December 2026.** At 0.12.509 `ipc_roundtrip` is 21.6% over it,
-`context_switch` 16.2%, `alloc_table` 15.2% and `serialize` 5.1%. Find the commits that did it before recording a new one.
+**What a kernel change costs, measured every time - IN PART** (agreed 29 December 2026). `busytest` is in the M700's run, and since 0.12.512 the
+gate has a `bench` suite: `make bench`'s numbers against their baseline whenever the kernel, the libc, Lua or `kosmos.h` changes, and before a push. The
+drift is found, a part of it taken back, and a new baseline recorded (`testing.md` 18.1418). Left: the same for x86-64; and why a round trip takes
+22 us on the M700, where its instructions are a small part of that.
 
 **Xavier redesigned, a client for models from anywhere - ASKED 27 December 2026**
 (Diego: "have a full redesign of the Xavier application. I think it's too basic", "use

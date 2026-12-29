@@ -8035,6 +8035,7 @@ gate-images: $(TARGET) $(HOSTDIR)/lua $(HOSTDIR)/llm_answer $(HOSTDIR)/test_llm 
 	    echo "SKIP: the x86-64 images, because x86_64-elf-gcc is not installed."; \
 	fi
 	@( $(MAKE) --no-print-directory -j$(J) TEST=1 build/test/kosmos.elf && \
+	   $(if $(filter 1,$(GATE_BENCH)),$(MAKE) --no-print-directory -j$(J) BENCH=1 build/bench/kosmos.elf >/dev/null &&,) \
 	   $(if $(filter 1,$(GATE_ARM_APPS)),$(MAKE) --no-print-directory -j$(J) TEST=1 apps,echo "gate-images: ARM's applications left out - no suite chosen reads them") ) & arm=$$!; \
 	sticks=0; \
 	if command -v x86_64-elf-gcc >/dev/null 2>&1; then \

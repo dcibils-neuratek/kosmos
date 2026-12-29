@@ -34,14 +34,16 @@ import run_servers as S                                     # noqa: E402
 from fatmac import fresh, fsck, tree                        # noqa: E402
 
 STICKS = [("TRAVEL", 32, 64, 1), ("PHOTOS", 64, 64, 8)]
-PHOTO = random.Random(4).randbytes(1000 * 1000)
-PHOTOS = 14
+# `cp` writes a megabyte at a time and a listing waits for each write, so a
+# photo is three of them: a listing then falls inside a file.
+PHOTO = random.Random(4).randbytes(2500 * 1000)
+PHOTOS = 6
 T = "Tracker3"                  # the window this opens, after the desktop's own two
 
 FILES = r'''
-local files = use("/Kosmos/Libraries/files.lua")
 fs.send("/Home/Trip", { type = "mkdir" })
-for i = 1, %d do files.copy("/Temporary/p.jpg", ("/Home/Trip/IMG_%%d.JPG"):format(i)) end
+local photo = fs.read("/Temporary/p.jpg")
+for i = 1, %d do assert(fs.write(("/Home/Trip/IMG_%%d.JPG"):format(i), photo)) end
 fs.write("/Home/Documents/note.txt", "to move\n")
 fs.send("/Running/wm", { type = "launch", program = "tracker", args = "/Home/Trip" })
 ''' % PHOTOS

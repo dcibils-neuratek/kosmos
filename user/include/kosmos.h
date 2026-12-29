@@ -415,9 +415,13 @@ static inline void *kosmos_tls(void)
  * A thread that returns from `entry` does not fall off the end: the kit that
  * wraps this calls `kosmos_thread_exit` for it.
  */
+/* Whether this process has ever started a second thread (`malloc.c`). */
+extern bool kosmos_threaded;
+
 static inline long kosmos_thread_start(void (*entry)(unsigned long),
                                        unsigned long arg)
 {
+    kosmos_threaded = true;
     return sys3(SYS_THREAD_CREATE, (long)(uintptr_t)entry, (long)arg, 0);
 }
 
@@ -426,6 +430,7 @@ static inline long kosmos_thread_start(void (*entry)(unsigned long),
 static inline long kosmos_thread_start_audio(void (*entry)(unsigned long),
                                              unsigned long arg)
 {
+    kosmos_threaded = true;
     return sys3(SYS_THREAD_CREATE, (long)(uintptr_t)entry, (long)arg,
                 (long)THREAD_START_AUDIO);
 }
@@ -436,6 +441,7 @@ static inline long kosmos_thread_start_audio(void (*entry)(unsigned long),
 static inline long kosmos_thread_start_on(void (*entry)(unsigned long),
                                           unsigned long arg, unsigned core)
 {
+    kosmos_threaded = true;
     return sys3(SYS_THREAD_CREATE, (long)(uintptr_t)entry, (long)arg,
                 (long)(THREAD_START_ON | THREAD_START_CORE(core)));
 }

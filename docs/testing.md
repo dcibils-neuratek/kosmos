@@ -55127,3 +55127,39 @@ a "finished" before that page's load has begun is left out (`webkit.cpp`).
 - `x86-servers` failed twice this day with "a 4 MB get did not come back as it was sent". The file was whole. The test read up to the first line that
   begins with `END`, and 4 MB of random bytes in base64 has such a line one time in four; it reads to a line that is `END` alone now, as
   `kosmos_telnet.py` always has.
+
+#### 18.1418 What slowed Nebula since October, and a part of it taken back (29 December 2026, 0.12.512)
+
+The baseline was recorded on 2 October. Building the benchmark at eighteen commits since says where each part came in:
+
+| | 2 Oct | after | what it was |
+|---|---|---|---|
+| `context_switch` | 12.754 | 13.066 | a policy changed on every core (89f69395, 13 October) |
+| | | 13.692 | the longest wait a band, for the Scheduler window (e6db2029) |
+| | | 14.192 | game mode (de758a18, 14 October) |
+| | | 14.880 | a core of a game's own, and threads that can move (f998dc43) |
+| `ipc_roundtrip` | 59.397 | 72.340 | the same four; 74.778 with a band lent to a waited-for server (38c5b9be, today) |
+| `alloc_table` | 288.870 | 332.158 | 296 by the end of October, and the heap's lock (a987cc4d, 10 November) |
+| `serialize` | 771.350 | 831.828 | the heap's lock |
+
+Changed, with nothing given up:
+
+- **The heap's lock is taken once a process has started a second thread** (`kosmos_threaded`, set by `kosmos_thread_start`). With that line taken out,
+  "one heap under two threads at once" fails with a double free in two runs of three.
+- **The tick turns the waits over each second** (`lane_ticked`), where every switch divided the tick count to find its second.
+- **A wake works out game mode only for a thread in it** (`in_game`), and so do a yield and a preemption.
+- **A band is lent only where it raises the server's own** (`thread_lifts`), so two programs of one band take no lock for it.
+
+| | 0.12.511 | 0.12.512 |
+|---|---|---|
+| `alloc_table` | 332.666 | 306.713 |
+| `serialize` | 811 | 768.179 |
+| `ipc_roundtrip` | 74.778 | 71.278 |
+| `context_switch` | 15.005 | 14.630 |
+
+What stays pays for something in use, chiefly a thread that can move core. These are the new baselines, each with its note. **The `bench` suite holds them**: a
+benchmark more than 2% over fails the gate. It runs on AArch64, since QEMU's instruction count is what makes the numbers exact.
+
+Two suites failed in that revision's gate for reasons of their own. `x86-sticktracker` copied photos of 1,000,000 bytes, and `cp` writes 1,048,576 at a
+time: every photo was one write, and a listing, which waits for a write, fell between two files. 0.12.511's kernel failed it in 2 runs of 9 as well. Its
+photos are three writes each now. `x86-usb-2`'s mouse waited 194 ms while a keyboard was plugged in, and passed alone and in the next run.

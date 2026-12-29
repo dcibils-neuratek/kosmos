@@ -679,6 +679,13 @@ unsigned thread_effective_priority(const struct thread *t);
  */
 void thread_inherit(struct thread *to, const struct thread *from);
 
+/* Whether `from`'s band would raise `to`'s own, or one it already carries. */
+static inline bool thread_lifts(const struct thread *from, const struct thread *to)
+{
+    return from->sched.effective > to->sched.inherited
+        && from->sched.effective > to->sched.priority;
+}
+
 /* Finished on somebody's behalf; back to its own band. */
 void thread_disinherit(struct thread *t);
 
