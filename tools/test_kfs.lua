@@ -151,7 +151,7 @@ if os.getenv("KFS_CACHE") then
 end
 
 local function disk_changed()
-  if cache then cache.clear() end
+  require("kfsc").cache_clear()
 end
 
 -- Attributes are serialised with the C serialiser, which is not here. A
@@ -1675,6 +1675,8 @@ do
   sb = fresh()
   local model, wrong, free = {}, 0, kfs.free_blocks(sb)
 
+  local miscounted = 0
+
   for n = 1, 2000 do
     local path = "/r" .. draw(30)
     local what = model[path] and draw(4) or 0
@@ -1704,13 +1706,60 @@ do
         end
       end
     end
+
+    -- The free blocks as counted along the way, and out of the bitmap again.
+    if n % 7 == 0 then
+      local counted = kfs.free_blocks(sb)
+
+      disk_changed()
+      if kfs.free_blocks(sb) ~= counted then miscounted = miscounted + 1 end
+    end
   end
+
+  check(miscounted == 0, ("the free blocks counted as they change are the bitmap's: %d times "
+                          .. "they were not"):format(miscounted))
 
   check(wrong == 0, ("2000 steps at random, in groups, leave every file and its attributes "
                      .. "as written: %d were wrong"):format(wrong))
   for path in pairs(model) do step(function() assert(kfs.unlink(sb, path)) end) end
   assert(kfs.commit(sb))
   check(kfs.free_blocks(sb) == free, "and with all of them removed every block is free again")
+end
+
+--
+-- **The full parts of a large disk are not read for each small file.** A
+-- bitmap block describes 128 MB, and a new file's place is looked for from
+-- the first: on a disk half used that was a read for each full one.
+--
+do
+  disk = {}
+  disk_changed()
+  SECTORS = 2 * 1024 * 1024 * 2          -- 2 GB, 16 bitmap blocks
+
+  local sb = assert(kfs.mkfs(SECTORS, 1))
+  local full = 14 * 32768
+
+  while full > 0 do
+    local _, got = assert(kfs.alloc_run(sb, full))
+    full = full - got
+  end
+
+  disk_changed()
+
+  local function cost(name)
+    local before = reads
+    assert(kfs.store(sb, name, "small", 1))
+    return reads - before
+  end
+
+  local first, second = cost("/one"), cost("/two")
+
+  check(first - second >= 13, ("the full parts are read once: %d reads, then %d"):format(first, second))
+  local before = reads
+  local free = kfs.free_blocks(sb)
+  check(reads - before <= 2, ("the room left is known without the bitmap: %d reads"):format(reads - before))
+  disk_changed()
+  check(kfs.free_blocks(sb) == free, "and is what the bitmap says")
 end
 
 --------------------------------------------------------------------------

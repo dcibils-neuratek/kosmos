@@ -54928,3 +54928,37 @@ answered as ended nor the connection gone. It passed 24 times after, 18 of them 
 processes. The test never checked that the file had opened, and an open slower than its ten
 seconds gives that pair of failures. It checks now, waits twenty, and prints what the read came
 back with. The cause is not proved.
+
+#### 18.1410 A tenth of a second for every small file (28 December 2026, 0.12.506)
+
+The M700's desktop stopped for a second and more while applications opened, now and then, for a day of
+looking. Three faults, in the order they were found.
+
+**A free page was searched for from the lowest one given back.** `pmm_alloc_page` walked the bitmap a word at
+a time, under the allocator's lock, so a page cost more the more memory was in use. `kernel/freemap.c` keeps an
+index over the map, a bit for every word that is not zero: 6 ns with six gigabytes of eight in use, against
+6,783. This was taken for the cause, and was not: JetSki's start still held the desktop for 0.5 to
+1.5 s afterwards, with the processors 92% idle.
+
+**Every small file saved read the whole of the disk's bitmap up to the first free block.** A bitmap block describes
+128 MB, so on the M700's 64 GB disk, a little over half used, that was hundreds of reads of 4 KB at
+0.14 ms each, and the disk server answers one request at a time. The disk server now names in the log any request over
+50 ms (`log took`), and that is what showed it: JetSki's cache writes at 94 to 143 ms each, dozens for a page,
+and the free space counted in 75 ms. `kfs.c` keeps how many blocks are free in what each bitmap block
+describes, and passes over a full one without reading it. Where a file goes is unchanged, and so is the format.
+
+- `test_kfs`: on a 2 GB disk with fourteen of sixteen parts full, the second small file takes at least 13
+  reads fewer than the first; the room left is told without the bitmap; and over 2000 random steps the
+  counts are the bitmap's. Controls: without the skip, 25 reads and 25. With an undo that kept its counts, a check
+  that was there already fails.
+
+**`get` over Telnet built the whole file as one string, 76 characters at a time.** A 33 MB file copied what it had for
+every line, on the loop that serves every session, and a client that went away did not stop it: two
+of the M700's processors were busy for as long as it was left, and nobody else could sign in. It is sent
+a window at a time as the connection takes it.
+
+- `x86-servers`: 4 MB fetched whole with another session answered meanwhile, and a session answered after a
+  fetch cut off.
+
+`x86-bluetooth` failed in this version's gate because the adapter's line now lands behind the first prompt, and
+`log` took any line with a prompt in it for one typed. It keeps a server's line there now.

@@ -947,8 +947,34 @@ static uint64_t tick_hz = 250u;             /* the scheduler's, a second */
 
 /* The group committed, if one is open; what the commit said. A refusal is
  * said in the log too: steps already answered are what it lost. */
+/*
+ * Names anything that kept everyone waiting for 50 ms or more: one request
+ * is answered at a time. `bytes` is what it moved, 0 for none.
+ */
+static void say_slow(uint64_t began, const char *what, uint64_t bytes, const char *path)
+{
+    unsigned long ms = (unsigned long)((kosmos_ticks() - began) * 1000u / counter_hz);
+    struct say_line line;
+
+    if (ms < 50 || console < 0) {
+        return;
+    }
+
+    say_begin(&line);
+    say_text(&line, drive.tag);
+    say_text(&line, what);
+    say_text(&line, " took ");
+    say_dec(&line, ms);
+    say_text(&line, " ms, ");
+    say_dec(&line, (unsigned long)bytes);
+    say_text(&line, " bytes ");
+    say_text(&line, path);
+    say_send(console, &line);
+}
+
 static int group_commit(void)
 {
+    uint64_t began = kosmos_ticks();
     int r;
 
     if (!A->kfs.open) {
@@ -956,6 +982,7 @@ static int group_commit(void)
     }
 
     r = kfs_commit(&A->kfs, &SB, false);
+    say_slow(began, "a commit", 0, "");
 
     if (r != KFS_OK) {
         struct say_line line;
@@ -2202,6 +2229,7 @@ static void answer(const struct message *msg, uint64_t sender)
     struct disk_reply *rp = (struct disk_reply *)out.data;
     long cap = msg->cap_plus_one ? (long)msg->cap_plus_one - 1 : -1;
     const struct door *through = NULL;
+    uint64_t began = kosmos_ticks();
     int r_flush;
 
     for (size_t d = 0; d < DOORS && msg->tag != 0; d++) {
@@ -2326,6 +2354,15 @@ static void answer(const struct message *msg, uint64_t sender)
     }
 
     (void)kosmos_reply(sender, &out);
+
+    if (rp->error != DISK_ERR_BAD_OP) {
+        say_slow(began, rq->op == DISK_OP_READ ? "a read"
+                 : rq->op == DISK_OP_WRITE || rq->op == DISK_OP_WRITE_AT ? "a write"
+                 : rq->op == DISK_OP_FLUSH ? "a flush"
+                 : rq->op == DISK_OP_GETATTR ? "an attributes request"
+                 : rq->op == DISK_OP_LIST || rq->op == DISK_OP_ROWS ? "a listing"
+                 : rq->op == DISK_OP_QUERY ? "a query" : "a request", rp->bytes, rq->path);
+    }
 }
 
 /*

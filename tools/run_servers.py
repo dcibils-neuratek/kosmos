@@ -714,6 +714,33 @@ def main():
         except (IOError, OSError) as e:
             fails.append("no session was answered after a 4 MB put: %s" % e)
 
+        # The same file fetched: whole, with another session answered while it
+        # comes, and the server still there after a fetch cut off half way.
+        try:
+            started = time.monotonic()
+            session.sock.sendall(b"get /Temporary/big.bin\r\n")
+            other = connect(telnet, 20)
+            answered = other.run("pwd").decode(errors="replace")
+            back = session.until_prompt()
+            took = time.monotonic() - started
+            found = re.search(rb"BEGIN \d+ [^\n]*\n(.*?)^END", back, re.M | re.S)
+
+            if "/Home" not in answered:
+                fails.append("a session beside a get said %r to pwd" % answered.strip())
+            if not found or base64.b64decode(b"".join(found.group(1).split())) != big:
+                fails.append("a 4 MB get did not come back as it was sent")
+            if took > 60:
+                fails.append("a 4 MB get took %.0f s" % took)
+
+            other.sock.sendall(b"get /Temporary/big.bin\r\n")
+            other.sock.recv(65536)
+            other.sock.close()
+
+            if "/Home" not in connect(telnet, 20).run("pwd").decode(errors="replace"):
+                fails.append("no session was answered after a get cut off")
+        except (IOError, OSError) as e:
+            fails.append("a 4 MB get did not finish: %s" % e)
+
         # **The screen is the desktop's** (`testing.md` 18.648): `monitor`,
         # which draws a bar into the screen's last rows, run at this prompt
         # while the desktop composes - refused, and saying why, where on the

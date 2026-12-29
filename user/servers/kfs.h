@@ -183,6 +183,9 @@ struct kfs_super {
     uint64_t created;
 };
 
+#define KFS_COUNTED      32768u         /* 4 TB of disk, 128 MB each */
+#define KFS_NOT_COUNTED  0xffffu
+
 struct kfs_extent {
     uint32_t start;
     uint32_t count;
@@ -260,6 +263,14 @@ struct kfs {
 
     /* Blocks of its own to work in: each has one use, so none is shared. */
     uint8_t map[KFS_BLOCK];             /* a bitmap block */
+
+    /*
+     * How many blocks are free in what each bitmap block describes, or
+     * KFS_NOT_COUNTED. A full one is passed over without being read. A disk
+     * with more bitmap blocks than this has the rest read each time.
+     */
+    uint32_t counted_at;                /* the `bitmap_at` these are for */
+    uint16_t counted[KFS_COUNTED];
     uint8_t ino[KFS_BLOCK];             /* an inode table block */
     uint8_t part[KFS_BLOCK];            /* a block read or written in part */
     uint8_t ext[KFS_BLOCK];             /* a block of a file's extents */
@@ -286,6 +297,9 @@ struct kfs {
 };
 
 void kfs_init(struct kfs *k, const struct kfs_disk *disk);
+
+/* Forgets the counts of free blocks: for a disk changed by somebody else. */
+void kfs_recount(struct kfs *k);
 
 /* The superblock, read and held to what one must be. */
 int kfs_mount(struct kfs *k, struct kfs_super *sb);

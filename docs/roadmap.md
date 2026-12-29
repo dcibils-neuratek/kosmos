@@ -1564,16 +1564,13 @@ LLM server said "busy with another answer" because a program that ended in the m
 answer never told it to stop. It ends the answer itself now (`testing.md` 18.1406). Left: Stop
 pressed and a new question sent within one word's time, which on a slow machine can still be told it is busy.
 
-**The M700's desktop slow while its suite opens applications - OPEN 28 December 2026.** In two runs
-of eight that day, both the first after a restart, `frames` read 143 and 342 ms at worst where 4 to 9 is
-usual, and the window manager's log named ten seconds of `starting a program`, 80 to 390 ms at a time, with
-Calculator's start taking 227. Ruled out by measuring each alone: an update (seven minutes after one at 22 us a
-round trip and 99.7% idle), the screen recorder, WebKit's image read on a quiet machine (0.8 s in
-all, one step of 92 ms). Not ruled out: the model server reading a model of gigabytes from the same
-disk, which it did in the suite and not when Xavier was opened alone. A `latency` of 84 to 204 us came in slow
-and fast runs alike and says nothing about it. `run_m700.py` now keeps a profile and the
-whole log when a frame takes over 50 ms, and waits for what it types to have run: its Return had
-started a recording in Screenshot's window.
+**The M700's desktop slow while applications open - FIXED IN 0.12.506, to be measured on the M700.** Each small
+file saved held the disk for a tenth of a second (`testing.md` 18.1410).
+
+**A large file in many small pieces - OPEN 28 December 2026.** `kfs` gives a file the first free blocks it finds, however
+few, so on a disk in use for months a large file fills the holes that small ones left. A megabyte of JetSki's compiled
+filter list took 80 ms to read on the M700. To measure first: how many pieces its large files are in. Then
+a run long enough looked for before a short one is taken, in `kfs.c` and `kfs.lua` alike.
 
 **Xavier redesigned, a client for models from anywhere - ASKED 27 December 2026**
 (Diego: "have a full redesign of the Xavier application. I think it's too basic", "use

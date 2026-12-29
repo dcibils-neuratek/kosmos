@@ -1382,6 +1382,8 @@ static int l_cache_clear(lua_State *L)
         diskcache_clear(C);
     }
 
+    kfs_recount(K);
+
     return 0;
 }
 

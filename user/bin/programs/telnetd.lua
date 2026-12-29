@@ -270,27 +270,34 @@ local function get(s, path)
 
   send(s, ("BEGIN %d %s\n"):format(attrs.size, path))
 
-  local done = 0
+  s.sending = { path = path, size = attrs.size, done = 0 }
+end
 
-  while done < attrs.size do
-    local want = math.min(WINDOW, attrs.size - done)
-    local got = fs.read_into(path, region, done, want)
+-- The next window of the file a `get` is sending, once the last has gone.
+local function send_more(s)
+  local file = s.sending
 
-    if got ~= want then
-      send(s, "get: stopped after " .. done .. " bytes\n")
-      return
-    end
-
-    local text = compress.base64(sys.region_read(region, 0, want))
-
-    for at = 1, #text, 76 do
-      s.out = s.out .. text:sub(at, at + 75) .. "\r\n"
-    end
-
-    done = done + want
+  if file.done >= file.size then
+    s.sending = nil
+    send(s, "END\n")
+    prompt(s)
+    return
   end
 
-  send(s, "END\n")
+  local want = math.min(WINDOW, file.size - file.done)
+
+  if fs.read_into(file.path, window, file.done, want) ~= want then
+    s.sending = nil
+    send(s, "get: stopped after " .. file.done .. " bytes\n")
+    prompt(s)
+    return
+  end
+
+  local text = compress.base64(sys.region_read(window, 0, want))
+
+  s.out = s.out .. text:gsub(("."):rep(76), "%0\r\n")
+  if #text % 76 ~= 0 then s.out = s.out .. "\r\n" end
+  file.done = file.done + want
 end
 
 --------------------------------------------------------------------------
@@ -345,7 +352,7 @@ local WORDS = {}
 
 function WORDS.get(sh, rest)
   get(sh.owner, files.abs(files.words(rest)[1], sh.cwd))
-  sh:prompt()
+  if not sh.owner.sending then sh:prompt() end
 end
 
 function WORDS.put(sh, rest)
@@ -640,8 +647,8 @@ while true do
     -- A line for a program that asked, or for this session to run.
     if s.asking or s.call then
       -- still asking
-    elseif s.receiving then
-      -- still arriving
+    elseif s.receiving or s.sending then
+      -- a file still on its way
     else
       -- The rest are the shell's: for its program, or to run - one line,
       -- and only when it takes it now. A line handed while a program runs
@@ -657,6 +664,8 @@ while true do
       if s.sh.leaving then s.leaving = true end
     end
 
+    if s.sending and #s.out == 0 then send_more(s) end
+
     while #s.out > 0 do
       local wrote = s.conn:write(s.out)
 
@@ -665,7 +674,7 @@ while true do
       s.out = s.out:sub(wrote + 1)
     end
 
-    if s.conn:closed() or (s.leaving and #s.out == 0) then
+    if s.conn:closed() or (s.leaving and #s.out == 0 and not s.sending) then
       close(at)
     end
   end

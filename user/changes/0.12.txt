@@ -1,3 +1,12 @@
+0.12.506  28 December 2026
+Saving small files: quick on a disk with a lot on it
+    Each small file saved held the disk for a tenth of a second and more on a
+    disk half full, and every program waited: JetSki saves dozens a page.
+The desktop: quick to open programs with little memory left
+    Finding a free page took longer the more memory was in use.
+Telnet: a large file fetched no longer stops it
+    A file is sent as the connection takes it.
+
 0.12.505  28 December 2026
 The desktop: a request that holds every window up is named in the log
     The log says which one it was and how long it took, from a twentieth of a

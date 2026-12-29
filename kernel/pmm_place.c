@@ -5,6 +5,8 @@
 
 #include "pmm_place.h"
 
+#include "freemap.h"
+
 static uintptr_t align_up(uintptr_t at, size_t to)
 {
     return (at + (uintptr_t)to - 1) & ~((uintptr_t)to - 1);
@@ -45,7 +47,7 @@ bool pmm_place(uintptr_t image_end, uintptr_t ram_base, uint64_t ram_size,
     }
 
     pages = (size_t)((end - base) / page_size);
-    words = (pages + 63) / 64;
+    words = freemap_words(pages);
 
     /*
      * **Immediately after the image, or at the bottom of the range - which

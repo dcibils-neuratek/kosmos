@@ -65,8 +65,15 @@ static uint64_t min64(uint64_t a, uint64_t b)
     return a < b ? a : b;
 }
 
+void kfs_recount(struct kfs *k)
+{
+    memset(k->counted, 0xff, sizeof k->counted);
+}
+
 void kfs_init(struct kfs *k, const struct kfs_disk *disk)
 {
+    kfs_recount(k);
+    k->counted_at = 0;
     k->disk = *disk;
     k->open = false;
     k->too_big = false;
@@ -415,8 +422,22 @@ static void forget_saved(struct kfs *k)
     k->saved_n = 0;
 }
 
+/* The counts of the bitmap blocks a transaction holds: not known, since what
+ * it holds is about to be written or dropped. */
+static void uncount_held(struct kfs *k)
+{
+    for (uint32_t i = 0; i < k->held; i++) {
+        uint32_t at = k->held_at[i] - k->counted_at;
+
+        if (at < KFS_COUNTED) {
+            k->counted[at] = KFS_NOT_COUNTED;
+        }
+    }
+}
+
 static void txn_reset(struct kfs *k)
 {
+    uncount_held(k);
     k->open = false;
     k->too_big = false;
     k->held = 0;
@@ -602,6 +623,7 @@ void kfs_step_undo(struct kfs *k)
     }
 
     forget_saved(k);
+    uncount_held(k);
     k->held = k->mark_held;
     k->freed_runs = k->mark_freed;
     k->too_big = false;
@@ -814,6 +836,8 @@ int kfs_recover(struct kfs *k, const struct kfs_super *sb, uint32_t *replayed)
         return disk_write(k, sb->journal_at, 1, k->head);
     }
 
+    kfs_recount(k);
+
     for (uint32_t i = 1; i <= count; i++) {
         r = disk_write(k, get_le32(k->journal[0] + (i - 1) * 4), 1, k->journal[i]);
 
@@ -839,6 +863,37 @@ int kfs_recover(struct kfs *k, const struct kfs_super *sb, uint32_t *replayed)
  * ------------------------------------------------------------------------
  */
 
+/* How many blocks bitmap block `at` describes. */
+static uint64_t bitmap_bits(const struct kfs_super *sb, uint32_t at)
+{
+    const uint64_t per = (uint64_t)KFS_BLOCK * 8;
+
+    return (uint64_t)at * per < sb->blocks ? min64(per, sb->blocks - (uint64_t)at * per) : 0;
+}
+
+/* The free blocks counted in bitmap block `at`, or KFS_NOT_COUNTED. */
+static uint32_t counted(struct kfs *k, const struct kfs_super *sb, uint32_t at)
+{
+    if (k->counted_at != sb->bitmap_at) {
+        kfs_recount(k);
+        k->counted_at = sb->bitmap_at;
+    }
+
+    return at < KFS_COUNTED ? k->counted[at] : KFS_NOT_COUNTED;
+}
+
+/* Reads bitmap block `at` into `map`, and counts it. */
+static int read_bitmap(struct kfs *k, const struct kfs_super *sb, uint32_t at)
+{
+    int r = kfs_read_block(k, sb->bitmap_at + at, k->map);
+
+    if (r == KFS_OK && counted(k, sb, at) == KFS_NOT_COUNTED && at < KFS_COUNTED) {
+        k->counted[at] = (uint16_t)kfs_bitmap_free(k->map, bitmap_bits(sb, at));
+    }
+
+    return r;
+}
+
 static int bitmap_range(struct kfs *k, const struct kfs_super *sb,
                         uint64_t first, uint64_t count, bool used)
 {
@@ -847,13 +902,20 @@ static int bitmap_range(struct kfs *k, const struct kfs_super *sb,
 
     while (done < count) {
         uint64_t block = first + done;
-        uint32_t at = sb->bitmap_at + (uint32_t)(block / per);
+        uint32_t which = (uint32_t)(block / per);
+        uint32_t at = sb->bitmap_at + which;
         uint64_t lo = block % per;
         uint64_t n = min64(count - done, per - lo);
         int r = kfs_read_block(k, at, k->map);
 
         if (r != KFS_OK) {
             return r;
+        }
+
+        (void)counted(k, sb, which);
+
+        if (which < KFS_COUNTED) {
+            k->counted[which] = KFS_NOT_COUNTED;
         }
 
         for (uint64_t b = lo; b < lo + n; ) {
@@ -873,6 +935,10 @@ static int bitmap_range(struct kfs *k, const struct kfs_super *sb,
 
         if (r != KFS_OK) {
             return r;
+        }
+
+        if (which < KFS_COUNTED) {
+            k->counted[which] = (uint16_t)kfs_bitmap_free(k->map, bitmap_bits(sb, which));
         }
 
         done += n;
@@ -915,7 +981,8 @@ static int note_freed(struct kfs *k, uint32_t first, uint32_t count)
  * Up to `want` free blocks one after another, marked used: the first free
  * block, and as many after it as are free too. First fit, from the start of
  * the bitmap, skipping a whole used byte in one test - `kfs.lua`'s scan,
- * which is what decides where a file goes and so has to be the same.
+ * which is what decides where a file goes and so has to be the same. A
+ * bitmap block counted full is not read.
  */
 int kfs_alloc_run(struct kfs *k, const struct kfs_super *sb, uint32_t want,
                   uint32_t *start, uint32_t *got)
@@ -925,7 +992,17 @@ int kfs_alloc_run(struct kfs *k, const struct kfs_super *sb, uint32_t want,
     uint64_t first = 0, count = 0;
 
     for (uint32_t at = 0; at < sb->bitmap_blocks; at++) {
-        int r = kfs_read_block(k, sb->bitmap_at + at, k->map);
+        int r;
+
+        if (counted(k, sb, at) == 0) {
+            if (found) {
+                goto done;
+            }
+
+            continue;
+        }
+
+        r = read_bitmap(k, sb, at);
 
         if (r != KFS_OK) {
             return r;
@@ -1033,6 +1110,15 @@ uint64_t kfs_bitmap_free(const uint8_t *map, uint64_t bits)
     for (uint64_t byte = 0; byte < whole; byte++) {
         uint8_t v = map[byte];
 
+        if (v == 0xff) {
+            continue;
+        }
+
+        if (v == 0) {
+            n += 8;
+            continue;
+        }
+
         for (uint32_t bit = 0; bit < 8; bit++) {
             n += (v >> bit & 1u) == 0;
         }
@@ -1047,25 +1133,22 @@ uint64_t kfs_bitmap_free(const uint8_t *map, uint64_t bits)
 
 int kfs_free_blocks(struct kfs *k, const struct kfs_super *sb, uint64_t *count)
 {
-    const uint64_t per = (uint64_t)KFS_BLOCK * 8;
     uint64_t n = 0;
 
     for (uint32_t at = 0; at < sb->bitmap_blocks; at++) {
-        uint64_t bits;
-        int r;
+        uint32_t known = counted(k, sb, at);
 
-        if ((uint64_t)at * per >= sb->blocks) {
-            break;
+        if (known == KFS_NOT_COUNTED) {
+            int r = read_bitmap(k, sb, at);
+
+            if (r != KFS_OK) {
+                return r;
+            }
+
+            known = (uint32_t)kfs_bitmap_free(k->map, bitmap_bits(sb, at));
         }
 
-        bits = min64(per, sb->blocks - (uint64_t)at * per);
-        r = kfs_read_block(k, sb->bitmap_at + at, k->map);
-
-        if (r != KFS_OK) {
-            return r;
-        }
-
-        n += kfs_bitmap_free(k->map, bits);
+        n += known;
     }
 
     *count = n;
@@ -2874,6 +2957,8 @@ int kfs_mkfs(struct kfs *k, uint64_t sectors, uint64_t now,
     sb->data_at = sb->journal_at + KFS_JOURNAL_BLOCKS;
     sb->created = now == KFS_NO_TIME ? 0 : now;
 
+    kfs_recount(k);
+
     /* Before the first data block, and past the end of the disk, is used. */
     for (uint32_t i = 0; i < sb->bitmap_blocks; i++) {
         uint64_t first = (uint64_t)i * KFS_BLOCK * 8;
@@ -2947,6 +3032,8 @@ int kfs_super_decode(const uint8_t *block, size_t size, struct kfs_super *sb)
 int kfs_mount(struct kfs *k, struct kfs_super *sb)
 {
     int r = kfs_read_block(k, 0, k->head);
+
+    kfs_recount(k);
 
     if (r != KFS_OK) {
         return r;

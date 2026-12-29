@@ -136,6 +136,9 @@ if want ~= "" and want ~= "all" and count == nil then
   local hits = {}
 
   for _, line in ipairs(lines) do
+    -- A server's line - `net: ...` - can land behind a waiting prompt.
+    line = line:gsub("kosmos> ([%w_-]+: )", "%1", 1)
+
     if not line:find("kosmos> ", 1, true)
        and line:lower():find(want:lower(), 1, true) then
       hits[#hits + 1] = line
