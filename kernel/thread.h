@@ -188,7 +188,16 @@ struct thread {
         unsigned       inherited;
 
         /*
-         * The band this thread is actually queued at: the larger of the two
+         * The highest band among callers that queued because this thread was
+         * not waiting for them (`thread_lend`), 0 for none, and the endpoint
+         * they queued at, NULL for more than one. Given back once nobody is
+         * queued there (`thread_repay`).
+         */
+        unsigned       lent;
+        const void    *lent_at;
+
+        /*
+         * The band this thread is actually queued at: the largest of the three
          * above, kept rather than computed.
          *
          * It is a field because the scheduler asks for it on every enqueue
@@ -672,6 +681,18 @@ void thread_inherit(struct thread *to, const struct thread *from);
 
 /* Finished on somebody's behalf; back to its own band. */
 void thread_disinherit(struct thread *t);
+
+/*
+ * Lends `band` to `t`, a server with a caller queued, wherever it is: a
+ * ready thread moves up its queue, and a blocked one wakes at the new band.
+ * `id` is the thread the caller meant; a slot since reused is left alone.
+ * `at` is the endpoint. Returns whether it raised the band `t` runs at.
+ */
+bool thread_lend(struct thread *t, unsigned id, unsigned band, const void *at);
+
+/* The calling thread gives back what was lent at the endpoint `at`, where
+ * nobody is queued now; NULL for whatever was lent, wherever. */
+void thread_repay(const void *at);
 
 /*
  * Ticks spent idle and ticks spent working, since boot. Both only rise: a

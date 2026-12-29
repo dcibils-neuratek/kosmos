@@ -376,6 +376,7 @@ def main():
             out = ask(how)
             check("MODEL\t%s\t%s" % (MODEL, MODEL[:-5]) in out, "the model is not listed: %s" % out[-300:])
             m = re.search(r"TEXTS\t(\d+)\t(\d+)", out)
+            print("%s: the answer came in %s parts" % (how, m and m.group(1)))
             check(m and int(m.group(1)) >= 5, "%s: the answer did not come in parts: %s" % (how, out[-300:]))
             check(re.search(r"SAID\tcost\t\d+", out) and len(re.findall(r"SAID\t(?:done|failed)", out)) == 1,
                   "%s: no cost, or not one end: %s" % (how, out[-300:]))

@@ -55039,3 +55039,56 @@ small pieces*).
 - `x86-display-1` measured a round trip of 0.61 timer periods, and `x86-display-4` a loop that was 89% the program's own against a
   limit of 90%. Both measure time on a machine sharing ten busy cores. Each is measured up to three times now, with the limits as
   they were: what Kosmos does wrong is there every time.
+
+#### 18.1414 A caller that queues lends its band to the server (29 December 2026, 0.12.510)
+
+It began as the slow reads of JetSki's filter lists, put down in the roadmap to files in many pieces. Timed alone, those
+files read as fast as any. Timed on the M700 with a program calculating on each of its four processors, one megabyte took
+**11.4 seconds**: until those programs ended.
+
+A server runs at its caller's band while it answers, and drops back as it replies. Every program is in the display band and a server is in
+the normal one. So a program that took the processor between a server's reply and its next receive kept it, and the next caller, finding nobody
+receiving, queued and lent nothing. A server that sleeps on several endpoints (`irq_wait_any`), as the disk's driver does, was never
+receiving when a call came, and always woke in its own band.
+
+A caller that queues now lends its band to the thread that last received there, and on to the servers that one is waiting for, four at
+most (`thread_lend`, `lend_to_server`). A ready thread moves up its queue at once. The server gives the loan back once nobody is queued at
+the endpoint it was made at. A wait on interrupt lines alone keeps it, being the middle of a request.
+
+**The first version kept the loan until the server slept, and the gate failed nine suites.** Four failed again alone. A server that never sleeps
+while it works, as the model's does while it writes, stayed in the display band. Two passed once the loan ended
+sooner. The other two:
+
+- `x86-askmodel`: an answer of 24 words came in 4 to 6 parts. A server that gave its band back went on running, though the caller it had just
+  answered outranked it by then. Giving a band back now asks for the switch at once (`dropped`, the policy's `outranked`), and the answer
+  comes in 24 parts, four runs in four; without the loan it was 21 to 24.
+- `x86-btapp`: on one processor the prompt now comes before the Bluetooth driver is up, since nobody waits for that driver. The suite
+  waits for it before it opens the window.
+
+The gate on the corrected change failed three suites, all of which passed alone. Two read the screen or the log too early: `x86-photos` took its
+picture before the screen showed the next photo, and `x86-display-1` counted a window of the desktop before the one it had just asked for (`started`).
+`arm-sandbox-linux` waited for a prompt that another program had printed inside the kernel's `ended, code` line. The kernel now prints that
+line in one write (`say_ended`).
+
+- **Three kernel tests**, in `x86-kernel`: a caller in the input band, a server in the low one, and a thread in the normal band that never
+  sleeps; then the same through a second server. Without the change both fail, the hog having run its whole second.
+  And a caller has the processor within five ticks of being answered, which fails without the switch.
+- **The M700, four programs calculating**: a megabyte read, 5.8 s on average and 11.4 at worst before; 217 ms and 352 after. With eight,
+  5.5 s and 10.9 before; 207 and 356 ms after. Alone, 3 ms both times.
+- **What it costs**, against 0.12.509 built beside it, under `-icount`: `ipc_roundtrip` 72.2 to 74.8 (+3.5%), `context_switch` 14.8 to 15.0
+  (+1.3%). Both were already over the recorded baseline (`roadmap.md`).
+
+Not covered: a server with several threads receiving on one endpoint, where only the last to receive is lent to.
+
+#### 18.1415 A key typed between two reads is the program's (29 December 2026, 0.12.510)
+
+`x86-ssh` failed in three gates in two days, at 0.12.507 too, with `sshd: a wrong password` for one typed correctly. `ssh` and `scp` read a password
+a key at a time. A key that came after one read was answered and before the next was asked for went to the Terminal's own command line: it was
+missing from the password, and shown on the screen.
+
+The Terminal now holds such keys for the program's next read (`key_reader`), until the program has been given Return, asks for a whole
+line, or ends. If it asks for a line, the held keys begin it. If it ends they are dropped, as an unread paste is. Control-C still interrupts.
+
+- **`x86-ssh`** types a line at a program that sleeps after each key, then a key and a line. With the old Terminal the program was given `bee` of
+  `between-reads`, twice in two runs.
+- `x86-mail-7` asked whether the server had hung up as soon as it had answered QUIT, and now waits for it.

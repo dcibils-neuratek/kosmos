@@ -118,6 +118,11 @@ struct endpoint {
      */
     struct thread *watcher;
 
+    /* The thread that last received here, and its id: whom a caller that has
+     * to queue lends its band to (`lend_to_server`). */
+    struct thread *server;
+    unsigned       server_id;
+
     /* Pulses waiting to be received, oldest at `pulse_head` (`ipc.h`). */
     struct pulse pulses[PULSE_RING];
     unsigned     pulse_head;
@@ -1166,6 +1171,7 @@ again:
         ep->senders = NULL;
         ep->receivers = NULL;
         ep->watcher = NULL;
+        ep->server = NULL;
         ep->awaiting_reply = NULL;
         spin_unlock(&ep->lock, flags);
 
@@ -1417,6 +1423,28 @@ int ipc_cap_check(struct thread *t, cap_t index)
     return IPC_ERR_BAD_CAP;
 }
 
+/* How many servers, each waiting on the next, one caller's band reaches. */
+#define LEND_HOPS 4u
+
+/*
+ * Lends `band` to the thread that serves `ep`, whose caller has queued, and
+ * to the servers it is itself waiting on. The caller holds `ep`'s lock. The
+ * further endpoints are read without theirs: the pool never frees one, and
+ * `thread_lend` refuses a thread that is no longer the one named.
+ */
+static void lend_to_server(struct endpoint *ep, unsigned band)
+{
+    for (unsigned hop = 0; hop < LEND_HOPS && ep != NULL; hop++) {
+        struct thread *t = __atomic_load_n(&ep->server, __ATOMIC_ACQUIRE);
+
+        if (t == NULL || !thread_lend(t, ep->server_id, band, ep)) {
+            return;
+        }
+
+        ep = __atomic_load_n(&t->ipc.waiting_on, __ATOMIC_ACQUIRE);
+    }
+}
+
 int ipc_call(cap_t index, const struct message *msg, struct message *reply)
 {
     struct thread *self = thread_current();
@@ -1513,6 +1541,9 @@ int ipc_call(cap_t index, const struct message *msg, struct message *reply)
          */
         queue_push(&ep->senders, self);
         self->ipc.waiting_on = ep;
+
+        /* Before the watcher is woken, so that it is queued at this band. */
+        lend_to_server(ep, self->sched.effective);
 
         /*
          * **And a watcher is told there is somebody to collect.** Under the
@@ -1665,6 +1696,8 @@ int ipc_receive(cap_t index, struct message *msg, struct thread **sender,
      * collects a waiting sender or joins the receiver queue, and both are
      * moves another core must not see half of. */
     epflags = spin_lock(&ep->lock);
+    ep->server_id = self->id;
+    __atomic_store_n(&ep->server, self, __ATOMIC_RELEASE);
 
     s = queue_pop(&ep->senders);
 
@@ -1686,10 +1719,17 @@ int ipc_receive(cap_t index, struct message *msg, struct thread **sender,
             thread_inherit(self, s);
         }
 
+        /* The last of them: its band is held as inherited, until the reply. */
+        if (ep->senders == NULL) {
+            thread_repay(ep);
+        }
+
         queue_push(&ep->awaiting_reply, s);
         spin_unlock(&ep->lock, epflags);
         return IPC_OK;
     }
+
+    thread_repay(ep);
 
     /*
      * **A pulse waiting**, after any caller - a caller is a thread blocked
@@ -1752,6 +1792,7 @@ int ipc_receive(cap_t index, struct message *msg, struct thread **sender,
         self->wake_at = thread_deadline_in(timeout);
     }
 
+    thread_repay(NULL);
     queue_push(&ep->receivers, self);
     self->ipc.waiting_on = ep;
 
@@ -1857,6 +1898,7 @@ int ipc_wait_for_caller(cap_t index, unsigned long ticks, bool or_input)
         return IPC_OK;
     }
 
+    thread_repay(NULL);
     thread_block_and_release(&ep->lock, epflags);
 
     /* Woken by a caller, the timer, input, or the endpoint going: whichever

@@ -582,6 +582,12 @@ long irq_wait_any(struct irq_line *const *set, unsigned count,
 
         self->wake_at = deadline;
 
+        /* Every endpoint is held here and has no caller. A wait on lines
+         * alone is a driver in the middle of a request, and keeps the loan. */
+        if (ends > 0) {
+            thread_repay(NULL);
+        }
+
         /* Masked, every one: the lines' lock is still held. */
         for (k = ends; k-- > 0;) {
             e = order[k];

@@ -3508,6 +3508,216 @@ static bool test_a_server_inherits_its_callers_priority(void)
 }
 
 /*
+ * A caller that finds no server waiting queues, and lends its band to the
+ * server. The server here is ready but outranked by a thread that never
+ * sleeps, so without the loan it does not run until that thread ends. It is
+ * asked directly, then through a second server that is waiting on it.
+ */
+static cap_t lend_far_cap, lend_near_cap, lend_near_to_far, lend_low_cap;
+static volatile bool lend_far_ready, lend_hog_stop;
+static volatile unsigned lend_far_after;
+
+static void lend_far(void *arg)
+{
+    struct message msg, reply = { 0 };
+    struct thread *sender;
+
+    /* One look first, so that the endpoint knows who serves it. */
+    (void)ipc_receive(lend_far_cap, &msg, &sender, true, 0);
+    lend_far_ready = true;
+    thread_yield();
+
+    for (unsigned i = 0; i < (unsigned)(uintptr_t)arg; i++) {
+        if (ipc_receive(lend_far_cap, &msg, &sender, false, 0) == IPC_OK) {
+            ipc_reply(sender, &reply);
+        }
+    }
+
+    (void)ipc_receive(lend_far_cap, &msg, &sender, false, 1);
+    lend_far_after = thread_effective_priority(thread_current());
+    thread_exit();
+}
+
+static void lend_near(void *arg)
+{
+    struct message msg, reply = { 0 }, asked = { 0 };
+    struct thread *sender;
+
+    (void)arg;
+
+    for (unsigned i = 0; i < 2; i++) {
+        if (ipc_receive(lend_near_cap, &msg, &sender, false, 0) == IPC_OK) {
+            (void)ipc_call(lend_near_to_far, &asked, &asked);
+            ipc_reply(sender, &reply);
+        }
+    }
+
+    thread_exit();
+}
+
+static void lend_low_caller(void *arg)
+{
+    struct message msg = { 0 };
+
+    (void)arg;
+    (void)ipc_call(lend_low_cap, &msg, &msg);
+    thread_exit();
+}
+
+/* Ends by itself, so that a loan that is not made fails and does not hang. */
+static void lend_hog(void *arg)
+{
+    unsigned long until = hal_ticks() + TICK_HZ;
+
+    (void)arg;
+
+    while (!lend_hog_stop && hal_ticks() < until) {
+        cpu_relax();
+    }
+
+    lend_hog_stop = true;
+    thread_exit();
+}
+
+static bool lend_round(bool through)
+{
+    struct message msg = { 0 };
+    struct thread *far, *near = NULL, *low = NULL, *hog;
+    cap_t far_cap = ipc_endpoint_create(), near_cap = ipc_endpoint_create();
+    unsigned i;
+    bool in_time;
+
+    lend_far_ready = lend_hog_stop = false;
+    lend_far_after = 99;
+
+    far = thread_create_suspended("lend far", lend_far, (void *)(uintptr_t)(through ? 2 : 1));
+    hog = thread_create_suspended("lend hog", lend_hog, NULL);
+
+    if (far_cap < 0 || near_cap < 0 || far == NULL || hog == NULL) {
+        return false;
+    }
+
+    lend_far_cap = ipc_cap_grant(far, far_cap);
+    thread_set_priority(far, SCHED_PRIO_LOW);
+    thread_wake(far);
+
+    if (through) {
+        near = thread_create_suspended("lend near", lend_near, NULL);
+        low = thread_create_suspended("lend low", lend_low_caller, NULL);
+
+        if (near == NULL || low == NULL) {
+            return false;
+        }
+
+        lend_near_cap = ipc_cap_grant(near, near_cap);
+        lend_near_to_far = ipc_cap_grant(near, far_cap);
+        lend_low_cap = ipc_cap_grant(low, near_cap);
+        thread_set_priority(near, SCHED_PRIO_LOW);
+        thread_set_priority(low, SCHED_PRIO_LOW);
+    }
+
+    thread_set_priority(thread_current(), SCHED_PRIO_LOW);
+
+    for (i = 0; i < 100000u && !lend_far_ready; i++) {
+        thread_yield();
+    }
+
+    if (through) {
+        thread_wake(near);
+        thread_yield();
+        thread_wake(low);
+
+        /* Until the near server is waiting on the far one. */
+        for (i = 0; i < 100000u && near->ipc.waiting_on != ipc_endpoint_peek(near, lend_near_to_far); i++) {
+            thread_yield();
+        }
+    }
+
+    thread_set_priority(thread_current(), SCHED_PRIO_INPUT);
+    thread_wake(hog);
+    in_time = ipc_call(through ? near_cap : far_cap, &msg, &msg) == IPC_OK && !lend_hog_stop;
+    lend_hog_stop = true;
+    thread_set_priority(thread_current(), SCHED_PRIO_LOW);
+
+    for (i = 0; i < 1000000u && lend_far_after == 99; i++) {
+        thread_yield();
+    }
+
+    thread_set_priority(thread_current(), SCHED_PRIO_NORMAL);
+    ipc_endpoint_destroy(far_cap);
+    ipc_endpoint_destroy(near_cap);
+    return in_time && lend_far_after == SCHED_PRIO_LOW;
+}
+
+static bool test_a_queued_caller_lends_its_band(void)
+{
+    return lend_round(false);
+}
+
+static bool test_a_loan_reaches_the_server_waited_on(void)
+{
+    return lend_round(true);
+}
+
+/*
+ * A server that answers gives its caller's band back, and the caller, which
+ * outranks it now, has the processor at the next interrupt rather than at
+ * the end of the server's turn.
+ */
+static volatile bool give_caller_ran, give_in_time;
+
+static void give_server(void *arg)
+{
+    struct message msg, reply = { 0 };
+    struct thread *sender;
+    unsigned long until;
+
+    (void)arg;
+
+    if (ipc_receive(inherit_cap, &msg, &sender, false, 0) == IPC_OK) {
+        ipc_reply(sender, &reply);
+        until = hal_ticks() + 5;
+
+        while (!give_caller_ran && hal_ticks() < until) {
+            cpu_relax();
+        }
+
+        give_in_time = give_caller_ran;
+    }
+
+    thread_exit();
+}
+
+static bool test_a_band_given_back_gives_up_the_core(void)
+{
+    struct message msg = { 0 };
+    cap_t cap = ipc_endpoint_create();
+    struct thread *server = thread_create_suspended("give", give_server, NULL);
+
+    if (cap < 0 || server == NULL) {
+        return false;
+    }
+
+    give_caller_ran = give_in_time = false;
+    inherit_cap = ipc_cap_grant(server, cap);
+    thread_set_priority(server, SCHED_PRIO_LOW);
+    thread_wake(server);
+
+    thread_set_priority(thread_current(), SCHED_PRIO_INPUT);
+    (void)ipc_call(cap, &msg, &msg);
+    give_caller_ran = true;
+    thread_set_priority(thread_current(), SCHED_PRIO_LOW);
+
+    for (unsigned i = 0; i < 1000000u && server->state != THREAD_DEAD; i++) {
+        thread_yield();
+    }
+
+    thread_set_priority(thread_current(), SCHED_PRIO_NORMAL);
+    ipc_endpoint_destroy(cap);
+    return give_in_time;
+}
+
+/*
  * **A reply token names a call, and nothing made up names one** (0.11).
  *
  * `SYS_RECEIVE` handed a process the waiting thread's kernel address and
@@ -11915,6 +12125,9 @@ static const struct test tests[] = {
     { "sched: a processor held off is counted", test_held_off_is_counted },
     { "sched: born in the audio band, it runs", test_born_in_the_audio_band },
     { "sched: a server inherits its caller",   test_a_server_inherits_its_callers_priority },
+    { "sched: a queued caller lends its band", test_a_queued_caller_lends_its_band },
+    { "sched: a loan reaches the next server", test_a_loan_reaches_the_server_waited_on },
+    { "sched: a band given back gives up the core", test_a_band_given_back_gives_up_the_core },
     { "ipc: a reply token names a call, and nothing forged does", test_a_reply_token_names_a_call_and_nothing_forged_does },
     { "fp: a preemption preserves d0",         test_fp_survives_a_preemption },
 #if !defined(__aarch64__)

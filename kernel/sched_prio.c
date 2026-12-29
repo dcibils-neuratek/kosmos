@@ -219,6 +219,41 @@ static void prio_enqueue(unsigned cpu, struct thread *t)
     queue[cpu].tail[level] = t;
 }
 
+/* Takes `t` out of whichever level holds it, and enqueues it at its own. */
+static void prio_requeue(unsigned cpu, struct thread *t)
+{
+    for (unsigned level = 0; level < SCHED_PRIORITIES; level++) {
+        struct thread *before = NULL;
+        struct thread *at = queue[cpu].head[level];
+
+        while (at != NULL && at != t) {
+            before = at;
+            at = at->sched.next;
+        }
+
+        if (at == NULL) {
+            continue;
+        }
+
+        if (before != NULL) {
+            before->sched.next = t->sched.next;
+        } else {
+            queue[cpu].head[level] = t->sched.next;
+        }
+
+        if (queue[cpu].tail[level] == t) {
+            queue[cpu].tail[level] = before;
+        }
+
+        if (queue[cpu].head[level] == NULL) {
+            occupied[cpu] &= ~(1u << level);
+        }
+
+        prio_enqueue(cpu, t);
+        return;
+    }
+}
+
 static struct thread *prio_pick_next(unsigned cpu)
 {
     unsigned level = highest(cpu);
@@ -275,6 +310,11 @@ static bool prio_preempts(const struct thread *running,
     return level_of(woken) > level_of(running);
 }
 
+static bool prio_outranked(unsigned cpu, const struct thread *running)
+{
+    return occupied[cpu] != 0 && highest(cpu) > level_of(running);
+}
+
 void sched_set_quantum(unsigned ticks)
 {
     if (ticks == 0) {
@@ -300,4 +340,6 @@ const struct scheduler sched_priority = {
     .ready     = prio_ready,
     .tick      = prio_tick,
     .preempts  = prio_preempts,
+    .requeue   = prio_requeue,
+    .outranked = prio_outranked,
 };

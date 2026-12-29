@@ -108,6 +108,17 @@ struct scheduler {
      * sets, and the vector's epilogue acts on it.
      */
     bool (*preempts)(const struct thread *running, const struct thread *woken);
+
+    /*
+     * Moves `t`, which waits in `cpu`'s queue, to the place its band gives it
+     * now. The caller holds the queue's lock. Optional: a policy without
+     * bands leaves it NULL.
+     */
+    void (*requeue)(unsigned cpu, struct thread *t);
+
+    /* Whether a thread waiting in `cpu`'s queue outranks `running`. The
+     * caller holds the queue's lock. Optional, as `requeue` is. */
+    bool (*outranked)(unsigned cpu, const struct thread *running);
 };
 
 /* How many levels there are. Five would do; eight leaves room and costs

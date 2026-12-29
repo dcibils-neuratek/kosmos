@@ -311,6 +311,38 @@ def main():
             check(down == payload, "scp did not copy a file down whole: %r bytes"
                   % (None if down is None else len(down)), guest.seen[mark:][-2000:])
 
+        # Keys typed while a program is between two reads are its own. This
+        # one reads a key and sleeps, so most of the line arrives in between.
+        session.put(b"""local got = ""
+print("reading keys")
+while true do
+  local b = fs.raw_keys("/Devices/console")
+  if not b then break end
+  got = got .. b
+  if b:find("[\\r\\n]") then break end
+  sys.sleep(60)
+end
+local first = fs.raw_keys("/Devices/console")
+sys.sleep(250)
+local line = fs.read("/Devices/console")
+fs.write("/Temporary/slow-keys", (got:gsub("[\\r\\n]", "")) .. " " .. first .. tostring(line))
+""", "/Home/slowkeys.lua")
+        mark = len(guest.seen)
+        terminal("/Home/slowkeys.lua", mark)
+        time.sleep(4)
+        type_keys("between-reads\n")
+        time.sleep(5)
+        type_keys("then-a-line\n")
+        got = None
+        until = time.monotonic() + 15
+        while got is None and time.monotonic() < until:
+            time.sleep(0.5)
+            try:
+                got = session.get("/Temporary/slow-keys")
+            except IOError:
+                pass
+        check(got is not None and got.strip() == b"between-reads then-a-line", "keys typed between two reads were not the program's: %r" % got)
+
         if " died: " in guest.seen:
             at = guest.seen.find(" died: ")
             check(False, "something died: " + guest.seen[at - 80:at + 400])
@@ -329,7 +361,7 @@ def main():
     print("PASS: %d checks on ssh, the client (a grid in the Terminal; the server's key "
           "asked about and kept; the password; hello at the far prompt; exit; a known "
           "server not asked about; a changed key refused; this computer's key "
-          "printed by ssh --key and signed in with; scp up and down)" % checks)
+          "printed by ssh --key and signed in with; scp up and down; keys typed between two reads kept)" % checks)
     return 0
 
 

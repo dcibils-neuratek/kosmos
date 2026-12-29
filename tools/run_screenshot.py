@@ -536,6 +536,7 @@ class Guest:
         self.sockpath = os.path.join(self.dir, "monitor")
         self.qmppath = os.path.join(self.dir, "qmp")
         self.seen = ""
+        self.wm_asked = 0
         self.heard = 0.0                # when the serial line last said something
         self._lock = threading.Lock()
 
@@ -714,6 +715,10 @@ class Guest:
         )
 
     def type(self, text):
+        # Where the log stood when a desktop was last asked for (`started`).
+        if text == "wm" or text.startswith("wm "):
+            self.wm_asked = len(self.seen)
+
         self.proc.stdin.write((text + "\n").encode())
         self.proc.stdin.flush()
 
@@ -1109,12 +1114,19 @@ def started(guest, windows=1, seconds=25):
     # manager's latest start; the picture is taken once there are enough
     # and the screen has been drawn since.
     #
+    #
+    # Only a desktop started since `wm` was typed counts. Without that, the
+    # windows of the one before answered while the new one was starting.
+    #
+    def since_start():
+        start = guest.seen.rfind("wm: faces ", guest.wm_asked)
+
+        return guest.seen[start:] if start >= 0 else ""
+
     def opened():
         guest._read_available()
-        start = guest.seen.rfind("wm: faces ")
-        tail = guest.seen[start:] if start >= 0 else guest.seen
 
-        return len(OPENED.findall(tail))
+        return len(OPENED.findall(since_start()))
 
     # **And shown, not only opened** (0.11.136): a window is on the screen
     # from its first frame - `wm: hung drawn, shown after 1 ms`, or `shown
@@ -1122,10 +1134,7 @@ def started(guest, windows=1, seconds=25):
     # the two caught the hung application's window not there yet, under the
     # whole gate's load, with it spinning beside the window manager.
     def shown():
-        start = guest.seen.rfind("wm: faces ")
-        tail = guest.seen[start:] if start >= 0 else guest.seen
-
-        return len(SHOWN.findall(tail))
+        return len(SHOWN.findall(since_start()))
 
     deadline = time.monotonic() + seconds
 

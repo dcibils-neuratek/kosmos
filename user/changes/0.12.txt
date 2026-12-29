@@ -1,3 +1,10 @@
+0.12.510  29 December 2026
+Busy programs: they no longer hold up a program that is waiting for the disk
+    With every processor busy, a program could wait for as long as the busy
+    ones ran. It now gets its turn.
+Terminal: a password typed quickly for ssh or scp arrives whole
+    A letter could be left out of it, and shown on the screen instead.
+
 0.12.509  29 December 2026
 JetSki: cookies kept even after it was ended suddenly
     The lock on its cookie file now ends with the program that held it. One

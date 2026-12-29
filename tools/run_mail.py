@@ -2332,6 +2332,12 @@ local function run()
 
   local d, dwhy = s:wait(s:delete(2))
   local q, qwhy = s:wait(s:quit())
+  -- The server hangs up after it has answered.
+  for _ = 1, 100 do
+    if s.broken then break end
+    s:step()
+    sys.sleep(5)
+  end
   say("quit", tostring(dwhy == nil), tostring(qwhy == nil), tostring(s.broken))
 end
 

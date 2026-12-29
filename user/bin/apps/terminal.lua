@@ -572,6 +572,10 @@ local groups = {}               -- the groups still running
 local ended_ids = {}            -- a process's exit code, once it has ended
 local console_reader = nil      -- { token = } - a program waiting for a line
 local console_raw = nil         -- { token = } - a program waiting for keys
+-- A program part of the way through a line it reads key by key: its group,
+-- and the keys typed since its last read. They wait for its next one.
+local key_reader = nil          -- { group =, keys = }
+local feed                      -- bytes to the line editor, below
 local interrupt = false         -- Control-C, for the next `poll`
 
 --
@@ -682,6 +686,16 @@ leave_grid = function(group)
   tv.t = nil
 end
 
+-- Answers the program waiting for keys. Until it has been given Return,
+-- what is typed before its next read is still its own.
+local function give_keys(b)
+  local reader = console_raw
+
+  console_raw = nil
+  key_reader = not b:find("[\r\n]$") and { group = reader.group, keys = "" } or nil
+  reply_to(reader.token, { keys = { b:byte(1, -1) } })
+end
+
 local function carry(group, acts)
   for _, act in ipairs(acts) do
     if act[1] == "reply" then
@@ -693,6 +707,10 @@ local function carry(group, acts)
     elseif act[1] == "console" then
       if act[3] == "raw" then
         console_raw = { token = act[2], group = group, deadline = group.raw_deadline }
+
+        if key_reader and key_reader.group == group and key_reader.keys ~= "" then
+          give_keys(key_reader.keys)
+        end
       else
         console_reader = { token = act[2], group = group }
 
@@ -706,6 +724,14 @@ local function carry(group, acts)
             reply_to(act[2], { line = line })
             console_reader = nil
           end
+        end
+
+        -- It reads lines from here on, so what waited is the line's start.
+        if key_reader and key_reader.group == group then
+          local typed = key_reader.keys
+
+          key_reader = nil
+          if typed ~= "" then feed(typed) end
         end
       end
     end
@@ -852,6 +878,7 @@ local function finish_group(group)
 
   if console_reader and console_reader.group == group then console_reader = nil end
   if console_raw and console_raw.group == group then console_raw = nil end
+  if key_reader and key_reader.group == group then key_reader = nil end
   if pasted_input and pasted_input.group == group then pasted_input = nil end
   leave_grid(group)
 
@@ -1287,8 +1314,6 @@ local function line_typed(text)
   start_job(function() sh:line(text, true) end)
 end
 
-local feed
-
 --
 -- Bytes to whoever reads keys rather than lines - a grid's program, or a
 -- program waiting in RAW - as a terminal sends them. False when nobody
@@ -1302,11 +1327,12 @@ local function send_keys(b)
   end
 
   if console_raw then
-    local list = {}
+    give_keys(b)
+    return true
+  end
 
-    for i = 1, #b do list[i] = b:byte(i) end
-    reply_to(console_raw.token, { keys = list })
-    console_raw = nil
+  if key_reader then
+    key_reader.keys = key_reader.keys .. b
     return true
   end
 
@@ -1461,7 +1487,7 @@ end
 local function paste()
   local text = wmproto.paste()
 
-  if not text or text == "" or console_raw then return false end
+  if not text or text == "" or console_raw or key_reader then return false end
 
   awake_until = sys.ticks() + AWAKE_SPAN
 
@@ -1546,7 +1572,7 @@ local function key(c)
   sel:clear()
 
   -- A program reading keys has them, as they are.
-  if console_raw then
+  if console_raw or (key_reader and c ~= 3) then
     local b = bytes_of(c)
 
     if b then send_keys(b) end
@@ -1693,7 +1719,7 @@ win.edit_can = function(_, kind)
     return sel:range() ~= nil
   end
 
-  if kind == "paste" then return not console_raw end
+  if kind == "paste" then return not (console_raw or key_reader) end
   return kind == "selectall"
 end
 

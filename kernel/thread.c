@@ -1579,6 +1579,39 @@ void thread_set_idle(struct thread *t)
 }
 
 /*
+ * Takes the lock of the queue `t` belongs to. A thread that moved as it
+ * blocked (`take_up_move`) changed its home under its old core's lock, so
+ * the home is read again under the lock taken.
+ */
+static unsigned long lock_home(struct thread *t)
+{
+    unsigned      cpu   = __atomic_load_n(&t->sched.cpu, __ATOMIC_ACQUIRE);
+    unsigned long flags = spin_lock(&cores[cpu].lock);
+
+    while (t->sched.cpu != cpu) {
+        spin_unlock(&cores[cpu].lock, flags);
+        cpu = __atomic_load_n(&t->sched.cpu, __ATOMIC_ACQUIRE);
+        flags = spin_lock(&cores[cpu].lock);
+    }
+
+    return flags;
+}
+
+/* Asks `cpu` for a switch if `t`, ready there, outranks what it runs. The
+ * caller holds the queue's lock, and wakes the core after letting it go. */
+static void preempt_for(unsigned cpu, struct thread *t)
+{
+    struct percpu *target  = percpu_at(cpu);
+    struct thread *running = percpu_running(target);
+
+    if (running != NULL && t != running
+        && t->sched.effective > running->sched.effective
+        && cores[cpu].policy->preempts != NULL && cores[cpu].policy->preempts(running, t)) {
+        target->preempt_pending = true;
+    }
+}
+
+/*
  * The one place the effective band is worked out. Everything that changes
  * either input calls this; nothing else writes the field.
  */
@@ -1586,6 +1619,10 @@ static void refresh_effective(struct thread *t)
 {
     unsigned band = t->sched.inherited > t->sched.priority
                   ? t->sched.inherited : t->sched.priority;
+
+    if (t->sched.lent > band) {
+        band = t->sched.lent;
+    }
 
     /* A game's normal thread, while game mode is on and its budget lasts. */
     if (band == SCHED_PRIO_NORMAL && t->sched.game && !t->sched.game_spent) {
@@ -1629,16 +1666,83 @@ void thread_inherit(struct thread *to, const struct thread *from)
      * imprecise for exactly one request and self-correcting on the next.
      */
     if (band > to->sched.inherited) {
+        unsigned long flags = lock_home(to);
+
         to->sched.inherited = band;
         refresh_effective(to);
+        spin_unlock(&cores[to->sched.cpu].lock, flags);
+    }
+}
+
+/* `t`, the thread running here, has given a band back: whoever waits for
+ * this core and outranks it now has it at once. Under the queue's lock. */
+static void dropped(struct thread *t)
+{
+    const struct scheduler *p = cores[t->sched.cpu].policy;
+
+    refresh_effective(t);
+
+    if (t == current && p->outranked != NULL && p->outranked(t->sched.cpu, t)) {
+        this_cpu()->preempt_pending = true;
     }
 }
 
 void thread_disinherit(struct thread *t)
 {
     if (t != NULL) {
+        unsigned long flags = lock_home(t);
+
         t->sched.inherited = 0;
-        refresh_effective(t);
+        dropped(t);
+        spin_unlock(&cores[t->sched.cpu].lock, flags);
+    }
+}
+
+bool thread_lend(struct thread *t, unsigned id, unsigned band, const void *at)
+{
+    unsigned long flags = lock_home(t);
+    unsigned cpu = t->sched.cpu;
+    unsigned was = t->sched.effective;
+    bool raised;
+
+    if (t->id != id || t->state == THREAD_UNUSED || t->state == THREAD_DEAD) {
+        spin_unlock(&cores[cpu].lock, flags);
+        return false;
+    }
+
+    t->sched.lent_at = t->sched.lent == 0 || t->sched.lent_at == at ? at : NULL;
+
+    if (band > t->sched.lent) {
+        t->sched.lent = band;
+    }
+
+    refresh_effective(t);
+    raised = t->sched.effective > was;
+
+    if (raised && t->state == THREAD_READY && cores[cpu].policy->requeue != NULL) {
+        cores[cpu].policy->requeue(cpu, t);
+        preempt_for(cpu, t);
+    }
+
+    spin_unlock(&cores[cpu].lock, flags);
+
+    if (raised && cpu != here()) {
+        hal_cpu_wake(cpu);
+    }
+
+    return raised;
+}
+
+void thread_repay(const void *at)
+{
+    struct thread *self = current;
+
+    if (self->sched.lent != 0 && (at == NULL || self->sched.lent_at == at)) {
+        unsigned long flags = lock_home(self);
+
+        self->sched.lent = 0;
+        dropped(self);
+        spin_unlock(&cores[self->sched.cpu].lock, flags);
     }
 }
 
@@ -2622,20 +2726,8 @@ void thread_wake(struct thread *t)
          * stops being true, which is one of the reasons work stealing is
          * not here.
          */
-        unsigned      cpu   = __atomic_load_n(&t->sched.cpu, __ATOMIC_ACQUIRE);
-        unsigned long flags = spin_lock(&cores[cpu].lock);
-
-        /*
-         * **Its home, asked again under the lock that guards it**: a thread
-         * that took up a move as it blocked (`take_up_move`) changed its home
-         * under its old core's lock, so a home read before that lock was
-         * taken may be the one it left. The new one, then.
-         */
-        while (t->sched.cpu != cpu) {
-            spin_unlock(&cores[cpu].lock, flags);
-            cpu = __atomic_load_n(&t->sched.cpu, __ATOMIC_ACQUIRE);
-            flags = spin_lock(&cores[cpu].lock);
-        }
+        unsigned long flags = lock_home(t);
+        unsigned      cpu   = t->sched.cpu;
 
         /*
          * And now, holding the lock that guards the transition, ask again.
@@ -2737,16 +2829,7 @@ void thread_wake(struct thread *t)
          * chosen and stand over whatever it chose, preempting a thread for
          * a reason already answered.
          */
-        {
-            struct percpu *target  = percpu_at(cpu);
-            struct thread *running = percpu_running(target);
-
-            if (running != NULL && t != running
-                && t->sched.effective > running->sched.effective
-                && cores[cpu].policy->preempts != NULL && cores[cpu].policy->preempts(running, t)) {
-                target->preempt_pending = true;
-            }
-        }
+        preempt_for(cpu, t);
 
         spin_unlock(&cores[cpu].lock, flags);
 

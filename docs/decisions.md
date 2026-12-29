@@ -131,7 +131,7 @@ Design decisions, one row each, oldest first. A decision is recorded here and th
 | Sep 2026 | A thread holds 32 capabilities, not 16: a graphical application needs more than a shell did | ipc.h |
 | Sep 2026 | A full capability table is its own error, not "out of memory" | syscall.h |
 | Sep 2026 | A document's own fonts are rasterised by glyph index, cached per face and size, drawn a page per call | docfont.c |
-| Sep 2026 | Priority inheritance across IPC: a server runs at the band of whoever is waiting on it | ipc.c, thread.c |
+| Sep 2026 | Priority inheritance across IPC: a server runs at the band of whoever is waiting on it. Since 29 December also when the caller had to queue, and through the servers it waits on (`testing.md` 18.1414) | ipc.c, thread.c |
 | Sep 2026 | The aim is a fast, responsive graphical OS - BeOS's bet with QNX's answers, targeting a Pi 5 | CLAUDE.md |
 | Sep 2026 | A released binary must survive `make stress`; a committed revision need not | CLAUDE.md, Makefile |
 | Sep 2026 | Leaks are asserted on `sysinfo` counters, and memory is judged by whether it *stopped* falling | stress.lua |

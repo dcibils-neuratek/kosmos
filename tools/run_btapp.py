@@ -163,6 +163,8 @@ def main():
 
     try:
         guest.wait_for("kosmos> ", "a prompt")
+        # On one processor the prompt can come before the driver is up.
+        guest.wait_for("bluetooth: simulated", "the simulated adapter")
 
         mark = len(guest.seen)
         guest.type("wm bluetooth")

@@ -2437,6 +2437,49 @@ void process_abandon(struct process *p)
     (void)give_back(p);
 }
 
+/* Appends `s` to the line `at` ends, and returns the line's new end. */
+static char *line_text(char *at, const char *end, const char *s)
+{
+    while (*s != '\0' && at < end) {
+        *at++ = *s++;
+    }
+
+    return at;
+}
+
+static char *line_number(char *at, const char *end, unsigned long v)
+{
+    char digits[24];
+    unsigned n = sizeof(digits) - 1;
+
+    digits[n] = '\0';
+
+    do {
+        digits[--n] = (char)('0' + v % 10);
+        v /= 10;
+    } while (v > 0);
+
+    return line_text(at, end, digits + n);
+}
+
+/* Prints that `p` has ended, as one write, so that what another program
+ * prints at the same moment cannot land inside the line. */
+static void say_ended(const struct process *p, int code)
+{
+    char line[sizeof(p->name) + 80];
+    const char *end = line + sizeof(line) - 1;
+    char *at = line_text(line, end, "process ");
+
+    at = line_number(at, end, (unsigned long)p->id);
+    at = line_text(at, end, " (");
+    at = line_text(at, end, p->name[0] != '\0' ? p->name : "?");
+    at = line_text(at, end, code < 0 ? ") ended, code -" : ") ended, code ");
+    at = line_number(at, end, code < 0 ? (unsigned long)-(long)code : (unsigned long)code);
+    at = line_text(at, end, "\n");
+    *at = '\0';
+    kputs(line);
+}
+
 void process_exit(struct process *p, int code)
 {
 
@@ -2497,20 +2540,7 @@ void process_exit(struct process *p, int code)
      * a person can match against `ps` and against the window that was left
      * behind.
      */
-    kputs("process ");
-    kputu((unsigned long)p->id);
-    kputs(" (");
-    kputs(p->name[0] != '\0' ? p->name : "?");
-    kputs(") ended, code ");
-
-    if (code < 0) {
-        kputc('-');
-        kputu((unsigned long)(-(long)code));
-    } else {
-        kputu((unsigned long)code);
-    }
-
-    kputc('\n');
+    say_ended(p, code);
 
     /*
      * Back to the kernel's own address space before the process's is taken

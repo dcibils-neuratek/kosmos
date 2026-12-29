@@ -1570,10 +1570,18 @@ pressed and a new question sent within one word's time, which on a slow machine 
 5,600 reads where there had been 180,000. Left: the window manager is held about 0.1 s at each start of JetSki
 while its 237 MB image is copied (*One copy of the code in memory*).
 
-**A large file in many small pieces - OPEN 28 December 2026.** `kfs` gives a file the first free blocks it finds, however
-few, so on a disk in use for months a large file fills the holes that small ones left. A megabyte of JetSki's compiled
-filter list took 80 ms to read on the M700. To measure first: how many pieces its large files are in. Then
-a run long enough looked for before a short one is taken, in `kfs.c` and `kfs.lua` alike.
+**A large file in many small pieces - MEASURED 29 December 2026, left as it is.** On the M700 the compiled filter lists
+are in 155 to 179 pieces and WebKit's 226 MB file in 52. Read with nothing else running they take 2.5 to 4.1 ms a megabyte and it takes 2.4,
+so the pieces are not what made a megabyte take 50 to 130 ms while JetSki opened. That was the wait for a processor (`testing.md`
+18.1414).
+
+**A thread that wakes waits a whole turn behind a busy program of its own band - OPEN 29 December 2026.** With four programs
+calculating on the M700's four processors, a megabyte read took 300 ms on average at a turn of 100 ms, 129 at 40, 84 at 20, 41 at 8
+and 28 at 4; it takes 3 with nothing else running. The M700 is set to 40. Either the turn is shorter by default, or a thread that slept goes
+ahead of one that used its whole turn. For Diego to decide, with what each costs a long calculation measured first.
+
+**The benchmarks have drifted from their baseline - OPEN 29 December 2026.** At 0.12.509 `ipc_roundtrip` is 21.6% over it,
+`context_switch` 16.2%, `alloc_table` 15.2% and `serialize` 5.1%. Find the commits that did it before recording a new one.
 
 **Xavier redesigned, a client for models from anywhere - ASKED 27 December 2026**
 (Diego: "have a full redesign of the Xavier application. I think it's too basic", "use

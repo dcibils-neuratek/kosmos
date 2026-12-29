@@ -246,9 +246,20 @@ def main():
         order = []
 
         for i in range(len(BLUES)):
-            _, _, px = screen()
             x, y, w, h = at[0], at[1], at[2], at[3]
-            order.append(px(x + w // 2, y + h // 2)[2])
+            until = time.monotonic() + 5
+
+            # The app says where a picture goes before the screen shows it.
+            while True:
+                _, _, px = screen()
+                blue = px(x + w // 2, y + h // 2)[2]
+
+                if abs(blue - BLUES[i]) <= 3 or time.monotonic() > until:
+                    break
+
+                time.sleep(0.2)
+
+            order.append(blue)
 
             if i + 1 < len(BLUES):
                 mark = len(guest.seen)
