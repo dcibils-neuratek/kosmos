@@ -55,7 +55,8 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-12 | `make stress` on the release image, an hour per application, `x86-film-load`, `x86-player`, `x86-wifi-intel` and `x86-display-1` made steady on a busy Mac (`testing.md` 18.1277). The crash log on `/Home` is built (0.12.490); the website has still to say how to send it | M |
 | R1-16 | **Attacked by our own tests, and updates signed** (`security.md` X1 to X5, agreed 29 December) | L |
 | R1-17 | **Each program in its own folders** (`confine.md` C1 to C8, agreed 29 December) | L |
-| R1-18 | **Each program a container of its own**: where it may connect (`firewall.md` F4, F5), the screen, other programs' buttons, and its share of memory and processor (`security.md` D3 to D6, agreed 29 December) | L |
+| R1-18 | **Each program a container of its own**: where it may connect (`firewall.md` F4, F5), the screen, other programs' buttons, and its share of memory and processor (`security.md` D3 to D7), with App Access to see and change it (`appaccess.html`), agreed 29 December | L |
+| R1-19 | **JetSki's page process narrowed** to what a page needs (`security.md` X12, agreed 29 December) | M |
 
 **Preview is built**, the panel inside Tracker with it (0.12.480). A film in the panel
 and in Quick Look shows its facts; it plays in Preview's window and in Video.
@@ -584,7 +585,8 @@ be corrected when R5 lands.
 
 **First after the release**: the installer, and the disk encrypted with it (AES-256-XTS, agreed 27 December).
 Then ML-KEM on the network's connections (`roadmap.md`).
-Then the rest of `security.md`, X7 to X18.
+**Run Virtualized** beside it (29 December, `security.md`).
+Then the rest of `security.md`, X7, X9 to X11 and X13 to X18.
 
 **Kosmos Cloud**: a drive, settings and passwords on every computer of one account (27 December,
 `roadmap.md`), to be designed.

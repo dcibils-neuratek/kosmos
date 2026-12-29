@@ -233,6 +233,8 @@ and scrolling, which Servers uses now in place of its own. `ui.radio` is new.
 3. **A new network starts as Public.**
 4. **Programs may connect without asking**, with Ask me as a choice.
    A question for every program teaches people to press Allow.
+   (Changed on 29 December, `security.md`: a signed application connects to
+   what it declared, and one from anywhere else asks once.)
 5. **F1 to F3 in Release 1, F4 and F5 after it.** (F4 and F5 moved into
    Release 1 on 29 December: `security.md`, X8.) Protection
    from outside matters most to somebody who installs Kosmos, and it is the

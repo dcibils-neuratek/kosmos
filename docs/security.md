@@ -74,7 +74,7 @@ that day.
 | X9 | **A person asked** what an installed application may use | Stands on X6 |
 | X10 | **A stack check** in the kernel, servers and kits, and **addresses chosen at random** at each start | A fault becomes a crash instead of a break-in |
 | X11 | **SMAP**: the kernel reads a program's memory only where it means to | Every such access goes through one pair of functions first |
-| X12 | **JetSki's page process narrowed** to what a page needs, and the JIT off as a choice | The door most attacks come through |
+| X12 | **JetSki's page process narrowed** to what a page needs, and the JIT off as a choice. **In Release 1**, agreed 29 December | The door most attacks come through |
 | X13 | **The IOMMU**: a device writes only its driver's memory | Closes DMA, for a bad device and a bad driver |
 | X14 | **ML-KEM** beside X25519 on connections | Agreed 27 December |
 | X15 | **A verified start**: the loader signed, the image checked by it | Needs a key Microsoft's firmware trusts, or the person's own |
@@ -109,14 +109,33 @@ are the doors left in them, each to be shut in Release 1 beside X6:
 | D3 | The screen's memory, given to every application: it could read the other windows, or draw a false password box | Handed to the desktop alone. It was tried, and a program that spins on `sys.yield` starved; the scheduler answers for that first |
 | D4 | Any program may press another's buttons and read its text (`automations.md`). A confined application could ask Tracker or the Terminal to do what it may not | Only a program a person started for it may, by declaration; and never the lock, a password field or a question asked by the system |
 | D5 | Any address on the internet, for a program with the network | X8, `firewall.md` F4 and F5 |
+| D7 | An application's own file. It is Lua anybody can edit, and `/Home/Apps` and `/Home/System` take a write from any program: one hacked application could add a line to another's `needs`, or change JetSki | The five rules below |
 | D6 | All the memory and the processors | Shares each application is held to, so the desktop always answers |
+
+**A line in a file is a request, never a permission** (D7; Diego, 29
+December: "the problem is apps being lua files anyone can edit the lua and
+add things to it and access anything"). Agreed the same day:
+
+1. What a person allowed is kept by `init`, outside `/Home`, as the keyring
+   is, where no application can write.
+2. It is kept for that application's exact files, by their hash. `init`
+   checks them as it starts it. Changed files are a different application:
+   what it had is taken back, and it asks again.
+3. A package's signature covers its files and what it declares, so an
+   application is what its author signed, or it is an unknown one.
+4. An application's folder takes a write from Packages and the IDE only.
+   `/Kosmos` takes none, as now.
+5. The strongest keys go to what is in Kosmos's image alone, as now.
+
+A person still edits any application they like. It is then theirs, unsigned,
+and has what they allow it.
 
 What stays true after it: a fault in Nebula itself gets past every wall. That
 is why X1 comes first.
 
 **Which wall, and who chooses** (Diego, 29 December: "how will we choose
 whether an app runs in a sandbox or container or in a virtualized
-environment?") - proposed, for him to agree:
+environment?") - agreed the same day:
 
 | What it is | Where it runs | Who chooses |
 |---|---|---|
@@ -124,7 +143,21 @@ environment?") - proposed, for him to agree:
 | A signed one from Packages | The same; what it declares is shown before it is installed | The person, once |
 | One from anywhere else | The same, with nothing declared granted until it is asked for | The person, each thing once |
 | Linux and Android programs | A virtual machine, always: they need a kernel of their own | Nobody |
-| A Kosmos application a person doubts | "Open in a Sandbox" on a right click: a virtual machine with Kosmos in it | The person |
+| A Kosmos application a person doubts | **Run Virtualized**, on a right click: a virtual machine with Kosmos in it | The person |
+
+**Run Virtualized** is Diego's name for it (29 December): every application
+is sandboxed, so "sandbox" would say nothing. The application gets a small
+Kosmos of its own, with no files, no internet and nothing kept unless the
+person says so, and its window says Virtualized. What it leaves behind goes
+when it closes. A picture or a file crosses only when a person drags it.
+Each has a Nebula of its own, under VT-x, with the few servers it needs; only
+its window reaches the desktop. Agreed, and built right after Release 1: until
+then App Access has no such item, button or switch.
+JetSki and Mail have **Open Link Virtualized** on a link's right click: a
+JetSki that has no sign-ins and keeps nothing (agreed 29 December). Every
+day's browsing stays in the sandboxed JetSki.
+Its icon carries a small box in the dock, the Deskbar and Super+Tab, so a
+person sees which are virtualized.
 
 The last row is not built: a sandbox runs Linux today, and Kosmos inside one
 needs `vmm` to start it. It also needs a processor with virtualization. On
@@ -136,7 +169,12 @@ one without, the choice is not offered.
 decisions as recommended there, and X1 to X3b begin now. X8 is in Release 1
 as well ("yes to your recommendation"), with D1 to D6. A page in Preferences
 that lists each application and what it reaches, with a switch for each, is
-drawn for him to agree before it is built.
+drawn in `appaccess.html`, App Access, agreed the same day ("perfect").
+
+Then "yes agreed": the table of which wall is whose, the five rules, and
+**an application from anywhere but Packages asks once before it connects to
+the internet**. A signed one connects to what it declared. This replaces
+`firewall.md`'s fourth answer.
 
 Measured that day on the M700, with a program that declares nothing: it
 listed `/Home/Preferences`, `/Home/Mail`, `/Home/Chat` and `/Home/System`,

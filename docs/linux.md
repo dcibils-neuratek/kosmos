@@ -189,7 +189,10 @@ ring. Then each step is tried on the M700 before the next, as X1-X3 were.
    virtio-console in the monitor (`vmmclip.c`) and a script in the guest
    (`clipboard.md`, *Off the machine*).
 6. **L6 - more processors**: the guest given several cores (an APIC and
-   IOAPIC in the monitor, a vCPU a thread).
+   IOAPIC in the monitor, a vCPU a thread). **The monitor's half is built**:
+   one to eight, ARM in 0.12.357 and x86-64 in 0.12.372 (`android.md` A5).
+   Linux's window still asks for one unless started with `--processors N`,
+   and the Sandboxes window offers only one.
 
 ## Decided by Diego, 14 October 2026
 

@@ -13905,6 +13905,23 @@ spend a day here; a laptop cannot.
   kosmos as a secure-first OS with all the possible additions"): the analysis is written, `docs/security.md`, with
   its order X1 to X18. **X1 to X5 are in Release 1** - random input against every system call, server and format, signed
   updates, and how to report a fault ("yes"). X6, each program in its own folders (`confine.md` C1 to C8), is in Release 1 too ("yes"). So is X8, where each program may connect, and the other doors a hacked program would use (D3 to D6).
+  Agreed the same day: permissions kept outside the application, for its exact files (D7), and
+  **App Access**, the window that shows what each application reaches (`appaccess.html`), both in Release 1. So is X12, JetSki's page process narrowed ("yes").
+- **Run Virtualized - DECIDED 29 December 2026, right after Release 1**: a doubted application in a small Kosmos of its
+  own, its own Nebula under VT-x, only its window on the desktop, a box on its icon (`security.md`, `appaccess.html`).
+  To build: Kosmos started as a guest of `vmm`, a cut-down image for it, and one window passed out rather than a screen.
+  To measure first: how long it takes to open, and its memory. With it, **Open Link Virtualized** in JetSki and Mail.
+- **More processors for virtual machines - AGREED 29 December 2026** ("yes": Sandboxes chooses, Android four on a PC, Linux by its timing on the M700; the monitor's one lock split later). `vmm` gives a guest one to eight since
+  0.12.372, but Linux and Android ask for one, and Sandboxes' window offers only "1", "one a sandbox, for now". To do:
+  set the default, and let Sandboxes choose. Measured already: Android on the M700, 113 s to start on one, 78 on two, 50 to
+  66 on four, no better on eight (`testing.md` 18.1270); Linux under this Mac's hypervisor, where two and four were slower
+  for small jobs and read the disk at 65 and 45 MB/s against 135 (18.1255). **Linux on the M700**,
+  29 December, on one, two and four, each twice: four calculations side by side 8.2, 4.1 and 2.1 s; one alone 2.0 on all;
+  a thousand programs started 0.30, 0.38 and 0.39 s; 256 MB read from its disk 0.9 s on all. So Linux gets four on a PC too.
+  To see first: the desktop's latency with all four busy, and Epiphany's start.
+- **A Linux window that is killed leaves its machine running** - found on the M700 the same day: the suite ended the window
+  at 233 s, and its machine still held 1 GB fifty minutes later. `linux.lua` stops it only when its own loop ends
+  (`life:stop()`). A machine a window owns has to end with that window's process; Android's the same; a service stays.
 - **Nebula and Kosmos hardened against attack - ASKED 27 December 2026,
   after Release 1** (Diego: "After r1 I want to analyze how to harden our
   kernel and os for cyberattacks and intrusion"). An analysis first, a

@@ -40,7 +40,7 @@ the monitor rather than in Android.
 | Folders of `/Home` | `vmmfs.c` (virtio-fs) | built, S3 |
 | The Linux window, `cage` running a setting | `user/bin/apps/linux.lua` (`--app`, `--memory`) | built, L4 |
 | **Sound into the guest** | none: `vmm` offers no virtio-sound | missing |
-| **More than one vCPU** | none: one vCPU; on x86 Linux is told `noapic nolapic acpi=off pci=off` (`vmm_x86.c`) | missing, L6 |
+| **More than one vCPU** | one to eight, asked for with `--processors`; one by default | built, A5 |
 | **3D for the guest** | none in `vmm`; the host has `anv` on the M700 only (`state.md`, G7) and `lavapipe` everywhere | missing |
 | Copy and paste | not yet | L5, missing |
 
