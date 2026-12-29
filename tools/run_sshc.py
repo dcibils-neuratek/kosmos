@@ -284,6 +284,9 @@ def main():
             def scp(words, result):
                 mark = len(guest.seen)
                 terminal("scp -P %d %s" % (sshp, words), mark)
+                # The password is asked for once the server has answered. Keys
+                # typed before that are not part of it.
+                K.wait_line(guest, r"smbfs: sftp://10\.0\.2\.2:\d+ answered", mark, 40)
                 time.sleep(5)
                 type_keys(PASSWORD + "\n")
                 got = None

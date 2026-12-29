@@ -75,6 +75,24 @@ def read_png(data):
     return width, height, pixel
 
 
+def clear_of_others(seen, w, h, pointer):
+    """A place inside Tracker's window where `w` by `h` is under no other
+    window that opens at login, nor under the pointer, from the places the
+    window manager printed."""
+    at = {}
+    for m in re.finditer(r"wm: window (Tracker|Log|System Monitor) at (\d+),(\d+) (\d+)x(\d+), its header", seen):
+        at[m.group(1)] = tuple(int(m.group(i)) for i in range(2, 6))
+    if "Tracker" not in at:
+        raise R.Failure("the guest never said where Tracker's window is")
+    tx, ty, tw, th = at.pop("Tracker")
+    at["the pointer"] = (pointer[0] - 4, pointer[1] - 4, 40, 40)
+    for y in range(ty + 50, ty + th - h - 10, 4):
+        for x in range(tx + 10, tx + tw - w - 10, 4):
+            if all(x + w <= ox or ox + ow <= x or y + h <= oy or oy + oh <= y for ox, oy, ow, oh in at.values()):
+                return x, y
+    raise R.Failure("no %dx%d of Tracker is clear of %r" % (w, h, at))
+
+
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") \
         else "build/x86_64/kosmos.elf"
@@ -153,14 +171,18 @@ def main():
 
         # Inside Tracker, which stays still: Log scrolls as the capture is
         # launched and System Monitor redraws, so a region over either can
-        # differ from the screen a moment before.
+        # differ from the screen a moment before. The three open in any order,
+        # so the region is found from where each of them is.
+        gx0, gy0 = clear_of_others(guest.seen, 640, 400, (40, height - 200))
         _, _, before = R.pixel_reader(guest.screendump())
-        rw, rh, given = shoot(s, "region 200 620 640 400")
-        check((rw, rh) == (640, 400), "region 200 620 640 400 saved %dx%d" % (rw, rh))
+        rw, rh, given = shoot(s, "region %d %d 640 400" % (gx0, gy0))
+        check((rw, rh) == (640, 400), "region %d %d 640 400 saved %dx%d" % (gx0, gy0, rw, rh))
         if (rw, rh) == (640, 400):
-            n = crop_equal(given, before, 200, 620, rw, rh)
+            n = crop_equal(given, before, gx0, gy0, rw, rh)
             said["given_differ"] = n
-            check(n == 0, "the given region differs from the screen there at %d points" % n)
+            where = [(gx0 + x, gy0 + y) for y in range(0, rh, 3) for x in range(0, rw, 3)
+                     if given(x, y) != before(gx0 + x, gy0 + y)][:8]
+            check(n == 0, "the given region differs from the screen there at %d points, the first %r" % (n, where))
 
         def start(args):
             mark = len(guest.seen)
@@ -224,8 +246,10 @@ def main():
               b'end\n', "/Temporary/frames.lua")
         frames = s.run("/Temporary/frames.lua").decode(errors="replace")
         # S3: a covered window, stepped to by Tab, taken whole: raised first,
-        # its corners clear and the rest opaque.
-        to(40, height - 200)
+        # its corners clear and the rest opaque. The pointer rests on System
+        # Monitor, so the window taken is the one Tab chose and not the one
+        # under the pointer.
+        to(1500, 700)
         _, _, under = R.pixel_reader(guest.screendump())
         mark = start("window")
         lit = wait(re.compile(r"wm: chooser lit ([^\n]*), (covered|clear)"), mark, "a window lit")

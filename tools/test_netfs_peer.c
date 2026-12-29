@@ -114,10 +114,11 @@ static void counted(struct peer *p, size_t n)
     p->moved += (long long)n;
 
     if (cut_after >= 0 && p->moved >= cut_after) {
-        /* Gone, without a word: no DISCONNECT, no FIN first. */
-        struct linger l = { 1, 0 };
-
-        setsockopt(p->fd, SOL_SOCKET, SO_LINGER, &l, sizeof l);
+        /*
+         * Closed with no DISCONNECT. A plain close is sent again until it
+         * is acknowledged; a reset is sent once and can be lost.
+         */
+        shutdown(p->fd, SHUT_RDWR);
         close(p->fd);
         p->fd = -1;
         p->over = 1;

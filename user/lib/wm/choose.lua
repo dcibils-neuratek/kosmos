@@ -363,10 +363,14 @@ return function(env)
       add_damage(x - CROSS_HOT, y - CROSS_HOT, 24, 24)
     end
 
+    local moved = x ~= S.px or y ~= S.py
+    local pressed = down and not was_down
+
     S.px, S.py = x, y
 
     if S.mode == "window" then
-      local lit = window_at(x, y)
+      -- A pointer at rest leaves the window Tab chose.
+      local lit = (moved or pressed) and window_at(x, y) or S.lit
 
       if lit ~= S.lit then
         local before = bounds()
@@ -375,7 +379,7 @@ return function(env)
         changed(before)
       end
 
-      if down and not was_down and S.lit then take() end
+      if pressed and S.lit then take() end
       return true
     end
 

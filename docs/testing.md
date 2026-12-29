@@ -54982,3 +54982,29 @@ the log has more than twenty-five writes to it in five seconds: what 18.848 foun
 that ended while holding it. WebKit takes the locked database for a damaged one, deletes it and makes it again, and keeps no
 cookie. When it was left, by the M700's power button or by a JetSki that was ended, is not known. The
 lock itself is still to be fixed (`roadmap.md`, *A lock that outlives its holder*).
+
+#### 18.1412 The window Tab chose (28 December 2026, 0.12.508)
+
+The check before a push failed three of 293 suites, all three passing when run alone. One had found a fault.
+
+**The screenshot chooser forgot the window chosen with Tab.** `choose.lua`'s `pointer` runs on every pass of the
+pointer's code and lit the window under the pointer each time, whether or not the pointer had moved, so Return took
+that one. It now looks under the pointer when the pointer has moved or is pressed. The suite had seen the
+covered window only where it lay under the pointer already. With login's three windows opened in another order it had to use
+Tab, and the picture was of Log. The pointer now rests on System Monitor there, so Tab is always needed. Control: the check
+against the system as it was takes System Monitor's window, every time.
+
+The other two, and the same suite's region, were the tests' own:
+
+- `x86-screenshot-app` took a region it held to be Tracker's, and Log had opened there. It now looks for one clear of the
+  other windows and of the pointer.
+- `x86-ssh` typed `scp`'s password five seconds after opening the Terminal, asked for or not. It waits for the server's answer
+  first. Control: typed at once, both copies fail with *a wrong password*, as they had.
+- `x86-llmmon` compares two answers, and the disk's *a write took 110 ms* landed inside one. The line is taken out, as
+  the other servers' are.
+
+**The second check failed one suite**, `host`'s SFTP *cut peer*, which had come and gone since December. Forty copies at a
+time under load gave it 2 times in 240, and one caught waiting showed its server gone and its own end of the connection
+still open. The test's server cut the connection with a reset, which is sent once; the Mac had lost it. The server now
+closes, which TCP sends again until it is acknowledged. After it, 8,080 runs under the same load and none stuck, against
+2 in 391. A server that goes silent is the file server's `AWAY_SECONDS`.

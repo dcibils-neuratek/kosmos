@@ -1,3 +1,8 @@
+0.12.508  28 December 2026
+Screenshot: the window chosen with Tab is the one taken
+    Return took the window under the pointer instead, even with the pointer
+    at rest.
+
 0.12.507  28 December 2026
 New files: made quickly on a disk with many files on it
     Each new file looked through the list of every file on the disk first,
