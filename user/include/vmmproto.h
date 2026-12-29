@@ -119,7 +119,7 @@ struct vmm_setup {
     uint32_t screen_reserved;
 
     /* **Its processors**, 1 to `VMM_PROCESSORS_MAX`: a vCPU and a thread
-     * each. A PC's machine has one until A4. */
+     * each. */
     uint32_t processors;
     uint32_t processors_reserved;
 };
@@ -167,7 +167,8 @@ _Static_assert(sizeof(struct vmm_setup) <= VMM_SETUP_WHY_AT, "the reason after t
  *   and where they began - later than asked, when the ring has moved past
  *   it, so a reader that fell behind learns it and carries on;
  * - `VMM_OP_KEYS` - bytes typed, to its serial port's receiver;
- * - `VMM_OP_STOP` - end it now, or, once it has ended, let its monitor go.
+ * - `VMM_OP_STOP` - end it now, or, once it has ended, let its monitor go;
+ * - `VMM_OP_OWN` - it is the asker's: it stops when that process ends.
  *
  * The console is text a person reads, asked for by offset - a message,
  * because it recurs when a program prints rather than when a clock comes
@@ -177,6 +178,7 @@ _Static_assert(sizeof(struct vmm_setup) <= VMM_SETUP_WHY_AT, "the reason after t
 #define VMM_OP_READ         2u
 #define VMM_OP_KEYS         3u
 #define VMM_OP_STOP         4u
+#define VMM_OP_OWN          5u
 
 #define VMM_OK              0u
 #define VMM_ERR_BAD_OP      1u

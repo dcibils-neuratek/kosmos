@@ -77,7 +77,8 @@ do
 end
 
 local MEMORY = math.tointeger(tonumber(option("memory") or "")) or 2048
--- `--processors N`: the guest's, one to eight (`docs/android.md` A5).
+-- `--processors N`: the guest's, one to eight. One by default: the browser
+-- opened in 5.5 s with one on the M700 and 8 s with four (`testing.md` 18.1420).
 local PROCESSORS = math.tointeger(tonumber(option("processors") or "")) or 1
 -- Inside a D-Bus session of its own: Epiphany ends at once without one
 -- ("Cannot autolaunch D-Bus without X11 $DISPLAY", the M700).

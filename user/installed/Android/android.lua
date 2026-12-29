@@ -120,7 +120,8 @@ local life = sandboxsetup.new{
   name = "android", title = "Android", disk = android.DISK, disk_mb = 16384,
   image = "/Home/Sandboxes/Images/alpine",
   memory = math.tointeger(tonumber(option("memory") or "")) or math.tointeger(opts.memory) or 3072,
-  processors = math.tointeger(tonumber(option("processors") or "")) or 1,
+  processors = math.tointeger(tonumber(option("processors") or ""))
+               or use("/Kosmos/Libraries/sandboxes.lua").processors(),
   touch = true, repo = option("repo") or "http://dl-cdn.alpinelinux.org/alpine/v3.24",
   packages = PACKAGES, app = option("app") or "dbus-run-session waydroid show-full-ui",
   running = "Starting", installs = "Install Linux and Waydroid",

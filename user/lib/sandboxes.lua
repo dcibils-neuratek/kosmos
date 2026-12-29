@@ -53,7 +53,7 @@ local function clock_epoch()
 end
 
 -- vmmproto.h
-local OP_STATE, OP_READ, OP_KEYS, OP_STOP = 1, 2, 3, 4
+local OP_STATE, OP_READ, OP_KEYS, OP_STOP, OP_OWN = 1, 2, 3, 4, 5
 local RUNNING = 1
 local TEXT_MAX = 1536
 local REQUEST = "<I4I4I8c" .. TEXT_MAX
@@ -212,6 +212,14 @@ end
 
 function sandboxes.type(name, text)
   return ask(name, OP_KEYS, 0, text)
+end
+
+-- How many processors Android is given: four on a PC that has them
+-- (`cpu_arch` 2). On ARM one, where more were slower (`testing.md` 18.1255).
+function sandboxes.processors()
+  local info = sys.info() or {}
+
+  return info.cpu_arch == 2 and math.min(4, info.cpus or 1) or 1
 end
 
 -- Stops it if it runs; lets its monitor go if it has ended.
@@ -568,6 +576,7 @@ function sandboxes.start(s)
   for _ = 1, 200 do
     if sandboxes.state(s.name) then
       sys.release(setup)
+      if s.owned then ask(s.name, OP_OWN) end
       return id
     end
 
@@ -663,6 +672,7 @@ function sandboxes.run(image, command, memory, say, folders, network, ports, dis
 
   s.image, s.command, s.kind, s.memory = image, command or "", "task", memory or 256
   s.processors = processors or 1
+  s.owned = true
   s.folders = folders or {}
   s.network = network and "outgoing" or "none"
   s.ports = ports or {}

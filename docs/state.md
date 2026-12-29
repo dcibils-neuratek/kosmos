@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-29, at 0.12.513.
+Last updated: 2026-12-29, at 0.12.514.
 
 ---
 
@@ -18,7 +18,9 @@ Last updated: 2026-12-29, at 0.12.513.
 with its process (0.12.509, 18.1413), and a caller that queues lends its
 band to the server (0.12.510, 18.1414). A path's mount is found at once, and a request takes 7.5 us on the M700 where it
 took 21 (0.12.513, 18.1419). Agreed the same day: security first, every application sandboxed (`security.md`).
-**Next**: Linux and Android on four processors and a band down, then random input at every system call (X1); the T14's radios when it is on, and R1-12, each main
+Sandboxes chooses a machine's
+processors, Android has four, and a machine ends with its window (0.12.514, 18.1420).
+**Next**: random input at every system call (X1); the T14's radios when it is on, and R1-12, each main
 application used for an hour.
 
 **28 December**: the M700 answered from 0.12.386 after 13 days and 12 hours up, its log saved in

@@ -30,6 +30,7 @@
 #include "kosmos.h"
 #include "vmmproto.h"
 #include "appproto.h"
+#include "ended.h"
 #include "vdev.h"
 #include "vmmblk.h"
 #include "vmmgpu.h"
@@ -348,6 +349,23 @@ void vmm_finish(void)
     }
 }
 
+/* The process this sandbox stops with, or 0: it outlives whoever started it. */
+static uint32_t owner;
+
+/* Whether the owner has ended, looked up four times a second. */
+static bool owner_ended(void)
+{
+    static uint64_t next;
+    uint64_t now = kosmos_ticks();
+
+    if (owner == 0 || now < next) {
+        return false;
+    }
+
+    next = now + vmm_counter_hz / 4;
+    return kosmos_process_ended(owner);
+}
+
 /* What a request is answered with. */
 static void answer(const struct vmm_request *req, struct vmm_reply *rep)
 {
@@ -383,6 +401,14 @@ static void answer(const struct vmm_request *req, struct vmm_reply *rep)
     case VMM_OP_STOP:
         vmm_stop_asked = true;
         break;
+    case VMM_OP_OWN: {
+        struct sender_info who;
+
+        if (kosmos_sender(&who) == 0) {
+            owner = who.id;
+        }
+        break;
+    }
     default:
         rep->error = VMM_ERR_BAD_OP;
         break;
@@ -657,6 +683,10 @@ void vmm_server(long running_cap, long ram_cap, long setup_cap, long more1, long
             if (going) {
                 break;
             }
+        }
+
+        if (owner_ended()) {
+            vmm_stop_asked = true;
         }
 
         /* Asked to stop by somebody not reading it: no need to stay. */

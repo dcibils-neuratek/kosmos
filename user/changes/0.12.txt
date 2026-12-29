@@ -1,3 +1,11 @@
+0.12.514  29 December 2026
+Android: four processors on a PC
+    It starts in about half the time.
+Sandboxes: a sandbox's processors chosen, one to eight
+    The number offered goes as far as this computer's processors.
+Linux: stops when its window is ended by force
+    Its virtual machine went on running and kept its memory.
+
 0.12.513  29 December 2026
 Speed: files and services are found faster
     Each time a program opens a file or asks a service for something, finding

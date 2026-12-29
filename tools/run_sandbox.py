@@ -100,6 +100,14 @@ def main():
     with open(os.path.join(folder, "Projects", "site", "pages", "one.txt"), "w") as f:
         f.write("page one\n")
 
+    # A program that starts a sandbox and ends: `own.lua mine` for one that
+    # is its own, `own.lua kept` for one that is not.
+    with open(os.path.join(folder, "Projects", "own.lua"), "w") as f:
+        f.write('local S = use("/Kosmos/Libraries/sandboxes.lua")\n'
+                'local name = args:match("%a+")\nlocal s = S.parse("", name)\n'
+                's.image, s.kind, s.command, s.memory = "alpine", "service", "sleep 600", 128\n'
+                's.owned = name == "mine"\nprint("own: " .. tostring(S.start(s) ~= nil))\n')
+
     # A server of one answer, for a port carried in (S4): busybox's `nc`
     # runs it for the connection, and it reads the request before answering
     # so the guest closes it with a FIN rather than a reset.
@@ -283,6 +291,18 @@ def main():
         said = do("sandbox list", "\nkosmos> ", 30)
         check(re.search(r"\nweb\s+alpine\s+stopped", said) is not None,
               "web was not stopped: %r" % said[-300:])
+
+        # A sandbox that is a program's own stops when the program ends, and
+        # one that is not goes on.
+        for name in ("mine", "kept"):
+            said = do("/Home/Projects/own.lua " + name, "\nkosmos> ", 120)
+            check("own: true" in said, "%s would not start: %r" % (name, said[-300:]))
+
+        time.sleep(3)
+        said = do("sandbox list", "\nkosmos> ", 30)
+        check(re.search(r"\nkept\s+\S+\s+running", said) is not None and "\nmine " not in said,
+              "of a sandbox that is a program's own and one kept, not only the second ran on: %r" % said[-400:])
+        do("sandbox stop kept", "\nkosmos> ", 30)
 
         # **A folder of /Home** (S3), by virtio-fs: read only - listed, read,
         # a write refused - then read and write, a file the guest made read

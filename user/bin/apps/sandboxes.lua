@@ -1406,9 +1406,19 @@ local function make_form(put, ox, oy, fw, s, editing)
   f.command = add(ui.field{ x = cx, y = oy + y, w = cw, h = 28, text = s.command or "", mono = true })
   label(y, "Command") y = y + 40
 
-  f.processors = add(ui.segments{ x = cx, y = oy + y, items = { "1" }, on = 1 })
+  local counts, count_words, count_on = {}, {}, 1
+
+  for n = 1, 8 do
+    if n == s.processors or (n & (n - 1) == 0 and n <= (machine.cpus or 1)) then
+      counts[#counts + 1], count_words[#count_words + 1] = n, tostring(n)
+      if n == s.processors then count_on = #counts end
+    end
+  end
+
+  f.processors = add(ui.segments{ x = cx, y = oy + y, items = count_words, on = count_on })
+  f.processor_counts = counts
   add(ui.label{ x = cx + f.processors.w + 10, y = oy + y + 5, w = 260, role = "label", color = "text_dim",
-                text = ("of %d - one a sandbox, for now"):format(machine.cpus or 1) })
+                text = ("of %d"):format(machine.cpus or 1) })
   label(y, "Processors") y = y + 40
 
   local mem = {}
@@ -1534,6 +1544,7 @@ local function make_form(put, ox, oy, fw, s, editing)
     d.kind = KINDS[f.kind.on]
     d.command = f.command.text or ""
     d.memory = f.memory_values[f.memory.on] or 512
+    d.processors = f.processor_counts[f.processors.on] or 1
     d.starts = f.at_start.checked and "with Kosmos" or "by hand"
     d.network = f.network.on == 2 and "outgoing" or (f.network.on == 3 and #f.ports == 0 and "none") or
                 (f.network.on == 1 and "none") or d.network or "none"
@@ -1615,8 +1626,9 @@ function new_sandbox()
                          if TELL then
                            local back = sandboxes.definition(s.name)
 
-                           print(("sandboxes: %s written, network %s, ports %s"):format(s.name,
-                                 back and back.network or "?", back and table.concat(back.ports, " ") or "?"))
+                           print(("sandboxes: %s written, network %s, ports %s, processors %s"):format(s.name,
+                                 back and back.network or "?", back and table.concat(back.ports, " ") or "?",
+                                 back and back.processors or "?"))
                          end
                        end })
   sheet:put(ui.button{ x = SW - 20 - 150 - 100, y = SH - 48, w = 90, h = 30, text = "Cancel",
@@ -1625,12 +1637,14 @@ function new_sandbox()
 
   if TELL then
     print(("sandboxes: new sandbox sheet, name at %d,%d, create at %d,%d, memory at %d,%d, "
-           .. "ports at %d,%d, port field at %d,%d"):format(
+           .. "ports at %d,%d, port field at %d,%d, processors at %d,%d"):format(
           sheet.panel.x + form.name.x + 20, sheet.panel.y + form.name.y + 14,
           sheet.panel.x + SW - 20 - 75, sheet.panel.y + SH - 33,
           sheet.panel.x + form.memory.x + 20, sheet.panel.y + form.memory.y + form.memory.h // 2,
           sheet.panel.x + form.network.x + form.network.w - 20, sheet.panel.y + form.network.y + form.network.h // 2,
-          sheet.panel.x + form.port_field.x + 20, sheet.panel.y + form.port_field.y + 14))
+          sheet.panel.x + form.port_field.x + 20, sheet.panel.y + form.port_field.y + 14,
+          sheet.panel.x + form.processors.x + form.processors.w // 2,
+          sheet.panel.y + form.processors.y + form.processors.h // 2))
   end
 end
 

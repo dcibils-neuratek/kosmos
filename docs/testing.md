@@ -55184,3 +55184,33 @@ measured twice within 0.1 us but for `/Devices/cpu`:
 `tools/test_mountmatch.lua` takes the lookup out of `init.lua` and holds it: the deepest mount wins, a name is matched whole and
 in any case, a second mount at a name replaces the first. It fails with the walk upwards taken out, and with the replacing taken
 out. Beside it, 400,000 random paths gave the old way's answer. `/Devices/cpu` is slow for another reason, not looked into yet.
+
+## 18.1420 Processors for virtual machines, and one that ends with its window (0.12.514)
+
+A virtual machine could have one to eight processors, but Linux and Android asked for one and Sandboxes offered only one. On the
+M700, a PC with eight:
+
+**Linux's window.** From `open` until Epiphany had drawn its page, watched over VNC, the runs in mixed order:
+
+| processors | seconds |
+|---|---|
+| 1 | 5.4, 5.5, 5.5, 5.5 |
+| 2 | 7.4, 8.4, 10.1 |
+| 4 | 9.0, 8.2, 8.0, 8.1, 7.8 |
+
+One more run on one processor showed an empty page at 28 s and is not counted. Four calculations side by side take 8.2 s on one
+processor and 2.1 s on four, but a person opens the window more often than that, so Linux stays at one and `--processors` asks for
+more. Why more are slower here is not known. The monitor's one lock, which every processor takes at every exit, is the first place
+to look. Android gets four on a PC: 50 to 66 s to start, against 113 to 115 on one (18.1270).
+
+**The desktop beside it.** With four processors of a guest busy, a round trip from a program in the DISPLAY band, where every
+application runs, took 0.011 ms at the median and 0.013 at the 99th percentile. The guest's threads were tried a band lower and the
+figures were the same, so they stay where they were. The program `latency` runs in NORMAL and took about 1 ms beside three or four
+busy processors, with the guest's threads in either band; why was not looked into.
+
+**The machine left running.** `linux.lua` stopped its machine only when its own loop ended, so a window ended by force left it
+holding 1 GB. A window or a program that runs a sandbox now tells the monitor it is its own (`VMM_OP_OWN`), and the monitor stops
+when that process has ended, looked up four times a second. A service belongs to nobody and goes on. `run_sandbox.py` starts one of
+each from a program that ends, and only the service is left. On the M700 `kill linux` freed its machine within four seconds, twice.
+
+`run_sandboxwin.py` chooses 2 of 1, 2 and 4 in the New sandbox sheet and reads it back from the disk.

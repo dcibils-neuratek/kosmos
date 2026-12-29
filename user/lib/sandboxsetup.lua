@@ -46,6 +46,7 @@ function sandboxsetup.new(o)
   for k, v in pairs(o) do self[k] = v end
   self.title = o.title or "Linux"
   self.folders = o.folders or {}
+  self.processors = o.processors or 1
   self.ready = o.disk .. ".ready"
   self.report = "/Temporary/" .. o.name .. "-disk.txt"
   self.stage = o.console and "console" or (fs.getattr(self.ready) and "run" or "disk")
@@ -93,6 +94,7 @@ function Life:start(how)
   local s = sandboxes.parse("", self.name)
 
   s.image, s.memory, s.processors = "alpine", self.memory, self.processors
+  s.owned = true                          -- it stops when its window's process does
   s.screen = ("%dx%d"):format(screen.sw, screen.sh)
   s.screen_most = self.most
   s.pointer = self.touch and "touch" or nil

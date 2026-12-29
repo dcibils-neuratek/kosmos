@@ -288,12 +288,14 @@ def main():
         at = len(guest.seen)
         click(ox + nx, oy + ny)
         sheet = until(r"sandboxes: new sandbox sheet, name at (\d+),(\d+), create at (\d+),(\d+), "
-                      r"memory at (\d+),(\d+), ports at (\d+),(\d+), port field at (\d+),(\d+)", at, 15)
+                      r"memory at (\d+),(\d+), ports at (\d+),(\d+), port field at (\d+),(\d+), processors at (\d+),(\d+)", at, 15)
         check(sheet is not None, "+ New sandbox did not open the sheet")
 
         if sheet:
-            fx, fy, bx, by, mx, my, wx, wy, px, py = (int(v) for v in sheet.groups())
+            fx, fy, bx, by, mx, my, wx, wy, px, py, cx, cy = (int(v) for v in sheet.groups())
             click(ox + mx, oy + my)                     # 128 MB, the first
+            time.sleep(0.3)
+            click(ox + cx, oy + cy)                     # of 1, 2 and 4 processors, 2
             time.sleep(0.3)
             click(ox + wx, oy + wy)                     # the network: Ports
             time.sleep(0.3)
@@ -312,7 +314,9 @@ def main():
                   "made1 never arrived running")
 
             # What the sheet chose is what was written: its network included.
-            written = until(r"sandboxes: made1 written, network (\S+), ports ([^\n]*)", 0, 15)
+            written = until(r"sandboxes: made1 written, network (\S+), ports ([^\n]*), processors (\d+)", 0, 15)
+            check(written is not None and written.group(3) == "2",
+                  "made1 was not written with the 2 processors chosen: %r" % (written and written.group(0)))
             check(written is not None and written.group(1) == "outgoing" and written.group(2).strip() == "8082:80",
                   "made1 was not written with its network outgoing and its port 8082:80: %r"
                   % (written.group(0) if written else guest.seen[-300:]))
