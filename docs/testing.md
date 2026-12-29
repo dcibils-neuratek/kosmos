@@ -55027,6 +55027,11 @@ frame was 0.25 ms and its worst 90 ms, once for each start: the window manager w
   Control: with `diskfs` never told that a process ended, the second program stays locked out.
 - `x86-loader`, the POSIX layer's own test: a lock taken and asked about in `/Home`, refused in `/Temporary`.
 
+**On the M700**, 0.12.509: JetSki ended 2, 3, 4, 6 and 9 seconds after it was opened, then its network process, which writes the cookies,
+ended by itself. `cookies.db` held seven cookies before and seven after, passed SQLite's integrity check, and had no lock beside it.
+The slowest disk requests were reads of the compiled filter lists, 56 to 86 ms a megabyte (`roadmap.md`, *A large file in many
+small pieces*).
+
 **The gate failed three of 293, all in one busy half minute**, and the three passed run alone.
 
 - `x86-display-2` found no progress bar. Its picture was read 0.3 s after QEMU began writing it, before the last rows were
