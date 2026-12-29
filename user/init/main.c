@@ -718,6 +718,217 @@ static int leave_together_role(void)
 }
 
 /*
+ * Two threads each wait for a child, and each is told of one (1 if not). Then
+ * two more wait for a third child that does not end in time, and this process
+ * ends with both of them still waiting (2 to 4 are calls that failed).
+ */
+#define CTEST_TWO_WAIT          921UL
+#define CTEST_SLEEPS            922UL
+
+/* One starts a child and ends before it; the other, which may well be given
+ * the same slot, must have no child to wait for or to end. */
+#define CTEST_ORPHAN            925UL
+#define CTEST_NO_CHILDREN       926UL
+
+static int no_children_role(void)
+{
+    struct wait_result got;
+    unsigned long id;
+
+    if (kosmos_wait(&got, 1) != SYS_ERR_NO_CHILD) {
+        return 1;
+    }
+
+    for (id = 1; id < 2000; id++) {
+        if (kosmos_kill(id) == 0) {
+            return 2;
+        }
+    }
+
+    return 0;
+}
+
+/*
+ * One thread takes a page away while the kernel writes into it for another.
+ * The call may fail or succeed, and this process may be ended; the kernel
+ * must go on.
+ */
+#define CTEST_PULL_AWAY         928UL
+#define PULL_ROUNDS             4000u
+
+static volatile long pulled;
+static volatile unsigned pull_over;
+
+static void asks_into_the_page(unsigned long unused)
+{
+    (void)unused;
+
+    while (!pull_over) {
+        long at = pulled;
+
+        if (at > 0) {
+            (void)kosmos_proctable((struct proc_info *)at, 4096 / sizeof(struct proc_info));
+        }
+    }
+
+    kosmos_thread_exit(0);
+}
+
+static int pull_away_role(void)
+{
+    long other = kosmos_thread_start_on(asks_into_the_page, 0, 1);
+    unsigned round, i;
+
+    if (other < 0) {
+        return 0;                       /* one processor: nothing overlaps */
+    }
+
+    for (round = 0; round < PULL_ROUNDS; round++) {
+        long at = kosmos_map(1);
+
+        if (at < 0) {
+            return 1;
+        }
+
+        pulled = at;
+
+        for (i = 0; i < 50 + round % 400; i++) {
+            __asm__ volatile("" ::: "memory");
+        }
+
+        (void)kosmos_unmap((unsigned long)at, 1);
+    }
+
+    pull_over = 1;
+    (void)kosmos_thread_wait((unsigned long)other);
+    return 0;
+}
+
+/*
+ * Two threads map at the same moment, over and over: each must have pages of
+ * its own (1 if not). Then both give back both mappings, so each page is
+ * unmapped twice at once and must be freed once. Nothing may be left mapped
+ * (2). 3 is a thread that would not start.
+ */
+#define CTEST_MAP_TOGETHER      927UL
+#define MAP_ROUNDS              400u
+#define MAP_PAGES               4u
+
+static volatile unsigned map_gate[3], map_wrong;
+static volatile long map_at[2];
+
+static void both_here(unsigned gate, unsigned round)
+{
+    __atomic_add_fetch(&map_gate[gate], 1, __ATOMIC_SEQ_CST);
+
+    while (__atomic_load_n(&map_gate[gate], __ATOMIC_SEQ_CST) < 2 * (round + 1)) {
+        kosmos_yield();
+    }
+}
+
+static void maps_together(unsigned long me)
+{
+    unsigned round, i;
+
+    for (round = 0; round < MAP_ROUNDS; round++) {
+        both_here(0, round);
+        map_at[me] = kosmos_map(MAP_PAGES);
+
+        if (map_at[me] < 0) {
+            map_wrong = 1;
+        } else {
+            *(volatile unsigned long *)map_at[me] = me + 1;
+        }
+
+        both_here(1, round);
+
+        if (map_at[me] >= 0 && *(volatile unsigned long *)map_at[me] != me + 1) {
+            map_wrong = 1;
+        }
+
+        both_here(2, round);
+
+        for (i = 0; i < 2; i++) {
+            (void)kosmos_unmap((unsigned long)map_at[i], MAP_PAGES);
+        }
+    }
+
+    if (me == 1) {
+        kosmos_thread_exit(0);
+    }
+}
+
+static const struct proc_info *own_row(const char *name);
+
+static int map_together_role(void)
+{
+    uint32_t before = own_row("t-map")->pages;
+    long other = kosmos_thread_start_on(maps_together, 1, 1);
+
+    if (other < 0) {
+        other = kosmos_thread_start(maps_together, 1);
+    }
+
+    if (other < 0) {
+        return 3;
+    }
+
+    maps_together(0);
+    (void)kosmos_thread_wait((unsigned long)other);
+
+    if (map_wrong) {
+        return 1;
+    }
+
+    return own_row("t-map")->pages == before ? 0 : 2;
+}
+
+static volatile unsigned long children_told;
+
+static void waits_for_a_child(unsigned long unused)
+{
+    struct wait_result got;
+
+    (void)unused;
+
+    if (kosmos_wait(&got, 0) == 0) {
+        __atomic_add_fetch(&children_told, 1, __ATOMIC_SEQ_CST);
+    }
+
+    kosmos_thread_exit(0);
+}
+
+static int two_wait_role(void)
+{
+    unsigned i;
+
+    for (i = 0; i < 2; i++) {
+        if (kosmos_spawn(CTEST_SLEEPS + i, NULL, 0, 0) < 0) {
+            return 2;
+        }
+
+        if (kosmos_thread_start(waits_for_a_child, 0) < 0) {
+            return 3;
+        }
+    }
+
+    kosmos_sleep(100);
+
+    if (children_told != 2) {
+        return 1;
+    }
+
+    if (kosmos_spawn(CTEST_SLEEPS + 2, NULL, 0, 0) < 0
+        || kosmos_thread_start(waits_for_a_child, 0) < 0
+        || kosmos_thread_start(waits_for_a_child, 0) < 0) {
+        return 4;
+    }
+
+    kosmos_sleep(4);
+    return 0;
+}
+
+/*
  * **Addresses reserved, then protected and released** (`docs/w2.md` part
  * 2). Each failure its own code: 16 GB reserved and made read and write,
  * one page in a thousand touched, and only those charged (1-4); a page
@@ -1825,6 +2036,31 @@ int main(unsigned long arg)
 
     if (arg == CTEST_LEAVE_TOGETHER) {
         return leave_together_role();
+    }
+
+    if (arg == CTEST_TWO_WAIT) {
+        return two_wait_role();
+    }
+
+    if (arg == CTEST_ORPHAN) {
+        return kosmos_spawn(CTEST_SLEEPS + 1, NULL, 0, 0) < 0;
+    }
+
+    if (arg == CTEST_PULL_AWAY) {
+        return pull_away_role();
+    }
+
+    if (arg == CTEST_MAP_TOGETHER) {
+        return map_together_role();
+    }
+
+    if (arg == CTEST_NO_CHILDREN) {
+        return no_children_role();
+    }
+
+    if (arg >= CTEST_SLEEPS && arg <= CTEST_SLEEPS + 2) {
+        kosmos_sleep(arg == CTEST_SLEEPS + 2 ? 200 : 20 * (arg - CTEST_SLEEPS + 1));
+        return 0;
     }
 
     if (arg == CTEST_RESERVE) {

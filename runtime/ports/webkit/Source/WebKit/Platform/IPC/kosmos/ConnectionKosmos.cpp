@@ -186,7 +186,7 @@ void Connection::receiveOnNebula()
         struct message hello { };
         struct message answer { };
         hello.tag = tagInbox;
-        hello.cap_plus_one = made >= 0 ? static_cast<uint32_t>(made + 1) : 0;
+        hello.cap_plus_one = made >= 0 ? static_cast<uint32_t>(made + 1) | CAP_SERVE : 0;
         bool sent = made >= 0 && kosmos_call(m_nebula.outbox().capability(), &hello, &answer) >= 0;
         {
             Locker locker { m_nebulaLock };
@@ -348,7 +348,9 @@ bool Connection::sendCapability(long outbox, uint64_t tag, long capability)
     struct message call { };
     struct message answer { };
     call.tag = tag;
-    call.cap_plus_one = capability >= 0 ? static_cast<uint32_t>(capability + 1) : 0;
+    // With the right to serve, where this process has it: the other end of a
+    // connection or a semaphore is received on by whoever it is sent to.
+    call.cap_plus_one = capability >= 0 ? static_cast<uint32_t>(capability + 1) | CAP_SERVE : 0;
     return kosmos_call(outbox, &call, &answer) >= 0;
 }
 

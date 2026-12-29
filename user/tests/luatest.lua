@@ -81,6 +81,9 @@ local R_MAIL         = 52
 local R_TAKEN_MAIN   = 53
 local R_TAKEN_TAKER  = 54
 local R_TAKEN_CLIENT = 55
+local R_LOW_MAIN     = 56
+local R_LOW_VICTIM   = 57
+local R_LOW_SPINNER  = 58
 
 -- The /Running registry's role in `user/init/main.c`. Not offset by BASE: a
 -- server role is dispatched before any chunk is chosen, so this is the
@@ -358,7 +361,7 @@ end
 if role == R_IPC_CLIENT then
   local ep = sys.endpoint()
   check(ep, "no endpoint")
-  spawn(R_IPC_DOUBLE, { ep })
+  spawn(R_IPC_DOUBLE, { sys.serve(ep) })
 
   for i = 1, 5 do
     local r = sys.call(ep, { i, tag = i })
@@ -393,7 +396,7 @@ if role == R_TABLE_CLIENT then
   -- writes no marshalling, and what arrives is what was sent - including the
   -- integer/float distinction Lua 5.4 makes and a naive encoder loses.
   local ep = sys.endpoint()
-  spawn(R_TABLE_ECHO, { ep })
+  spawn(R_TABLE_ECHO, { sys.serve(ep) })
 
   local got = sys.call(ep, {
     tag = 3, s = "text", i = 7, f = 0.5, b = true,
@@ -534,6 +537,15 @@ if role == R_CAP_CLIENT then
   local answer = sys.call(got, { ask = "question" })
   check(answer and answer.answer == "question answered",
         "the granted capability did not reach the service")
+
+  -- Reaching a service is not serving it, through a message or at birth.
+  for _, held in ipairs({ got, 0 }) do
+    local m, why = sys.receive(held, true)
+    check(m == nil and why == "no such capability",
+          "a client received on a service's endpoint: " .. tostring(why))
+    check(not sys.destroy(held), "a client destroyed a service's endpoint")
+  end
+
   sys.exit(0)
 end
 
@@ -549,8 +561,8 @@ if role == R_CAP_MAIN then
   local public = sys.endpoint()
   local private = sys.endpoint()
 
-  spawn(R_CAP_BROKER, { public, private })
-  spawn(R_CAP_SECRET, { private })
+  spawn(R_CAP_BROKER, { sys.serve(public), private })
+  spawn(R_CAP_SECRET, { sys.serve(private) })
   spawn(R_CAP_CLIENT, { public })
 
   wait_all(3)
@@ -574,7 +586,7 @@ if role == R_NOCAP_CLIENT then
   -- would let a sender learn which numbers are valid by watching which sends
   -- succeed.
   local ep = sys.endpoint()
-  spawn(R_NOCAP_SERVER, { ep })
+  spawn(R_NOCAP_SERVER, { sys.serve(ep) })
 
   local reply, got = sys.call(ep, { n = 1 }, 12)   -- 12 names nothing here
   check(reply, "the message did not arrive")
@@ -937,7 +949,7 @@ if role == R_SHARE_MAIN then
   mine:fill(0, 0, W, H, 0xff112233)
 
   local ep = sys.endpoint()
-  local peer = spawn(R_SHARE_PEER, { ep })
+  local peer = spawn(R_SHARE_PEER, { sys.serve(ep) })
 
   -- The peer needs the region as well as the endpoint, and a capability
   -- travels in a message rather than in the spawn.
@@ -1257,6 +1269,44 @@ if role == R_KILL_SIB then
 
   sys.call(0, { killed = killed })
   sys.exit(0)
+end
+
+if role == R_LOW_MAIN then
+  -- A process that lowered its own band is ended while another keeps the
+  -- processor busy above it. It ends in the band of whoever ends it, or it
+  -- would keep its memory until the other one stopped.
+  local HZ = sys.info().tick_hz
+  local ep = sys.endpoint()
+  local victim = spawn(R_LOW_VICTIM, { ep })
+  local _, who = sys.receive(ep)
+  sys.reply(who, {})
+  sys.sleep(2)
+
+  local spinner = spawn(R_LOW_SPINNER, {})
+  sys.sleep(2)
+  check(sys.kill(victim), "the lowered process could not be killed")
+
+  local ended
+  for _ = 1, HZ do
+    ended = sys.wait(true)
+    if ended then break end
+    sys.sleep(1)
+  end
+
+  check(ended == victim, "a killed process in the low band was still there a second later")
+  check(sys.kill(spinner), "the busy process could not be killed")
+  check(sys.wait() == spinner, "the busy process did not end")
+  sys.exit(0)
+end
+
+if role == R_LOW_VICTIM then
+  sys.call(0, {})
+  sys.step_down(1)
+  while true do end
+end
+
+if role == R_LOW_SPINNER then
+  while true do end
 end
 
 if role == R_CAP_RELEASE then
@@ -1770,7 +1820,7 @@ if role == R_TAKEN_MAIN then
   local door = sys.endpoint()
   local report = sys.endpoint()
 
-  local taker = spawn(R_TAKEN_TAKER, { door, report })
+  local taker = spawn(R_TAKEN_TAKER, { sys.serve(door), report })
   local client = spawn(R_TAKEN_CLIENT, { door, report })
 
   -- The taker says when it holds the call; then it ends.
@@ -1826,7 +1876,7 @@ if role == R_NAMES_MAIN then
   local door = sys.endpoint()          -- the registry's
   local talk = sys.endpoint()          -- where the holders and the asker report
 
-  local registry = sys.spawn(ROLE_APPFS, { door })
+  local registry = sys.spawn(ROLE_APPFS, { sys.serve(door) })
   check(registry, "the registry did not start")
 
   -- A holder registers, reports the name it was given, and is told how to

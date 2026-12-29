@@ -1,0 +1,89 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!-- The walls between an attacker and the system; docs/security.md is the argument.
+  Rendered to docs/security-architecture.png by headless Chrome at twice its size. -->
+<html lang="en"><head><meta charset="utf-8"><title>Kosmos security architecture</title><style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --kit: #fdeee6; --kit-line: #eab89c; --kit-ink: #7a3412;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --grown: #0f8a6a; --agreed: #8a5cc7; --path: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 390px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code, td code, li code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .grown { border-color: var(--grown) !important; border-style: dashed !important; }
+  .agreed { border-color: var(--agreed) !important; border-style: dotted !important; border-width: 2px !important; }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.g { background: var(--grown); }
+  .tag.a { background: var(--agreed); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .kit { background: var(--kit); border-color: var(--kit-line); } .kit h2 { color: var(--kit-ink); } .kit .box { border-color: var(--kit-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .p { color: var(--path); font: 600 13px "Plex Mono", monospace; }
+  .apps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .apps span { font-size: 12.5px; background: #fff; border: 1px solid var(--app-line); border-radius: 6px; padding: 1px 7px; color: var(--app-ink); }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 24px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 40%; }
+  .side .note { font-size: 13px; color: var(--dim); margin-top: 6px; }
+  .proc { position: absolute; top: 14px; right: 18px; font-size: 12px; color: var(--lua-ink); }
+  .built { border-color: var(--grown) !important; }
+  .r1 { border-color: var(--new) !important; border-style: dashed !important; }
+  .after { border-color: var(--agreed) !important; border-style: dotted !important; border-width: 2px !important; }
+  .tag.b { background: var(--grown); } .tag.r { background: var(--new); } .tag.l { background: var(--agreed); }
+  .out { background: #f1f0ec; border-color: #cfcabd; } .out h2 { color: #5d5747; } .out .box { border-color: #cfcabd; }
+  .say { font-size: 13.5px; color: var(--dim); margin: -4px 0 12px; }
+  .cols { grid-template-columns: repeat(3,1fr); row-gap: 16px; }
+  .two { grid-template-columns: repeat(2,1fr); row-gap: 16px; }
+</style></head><body>
+<h1>Kosmos security - the walls, and what is behind each</h1>
+<p class="sub">Every program gets only what it is handed. An attacker who gets into one has to pass the next wall, down to Nebula.</p>
+<div class="legend"><span><i style="border-color:var(--grown);background:#fff"></i>built</span><span><i style="border-color:var(--new);background:#fff;border-style:dashed"></i>agreed for Release 1, not built or not finished</span><span><i style="border-color:var(--agreed);background:#fff;border-style:dotted"></i>after Release 1</span></div>
+<div class="grid"><div><div class="layer out"><h2>Outside</h2><p class="say">The internet, the network at home, a file, a stick, a package.</p><div class="row cols"><div class="box built"><span class="tag b">BUILT</span><b>Firewall, coming in</b><p>nothing enters that the person did not open</p></div><div class="box built"><span class="tag b">BUILT</span><b>WireGuard, TLS and SSH</b><p>what travels is encrypted</p></div><div class="box r1"><span class="tag r">RELEASE 1</span><b>Signed updates</b><p>the check is built; it waits for the signing key</p></div></div></div><div class="layer app"><h2>Applications, each in a container</h2><p class="say">Memory of its own, and only what it was handed. Nobody turns this off.</p><div class="row cols"><div class="box built"><span class="tag b">BUILT</span><b>Its own memory</b><p>no program reads or writes another's</p></div><div class="box r1"><span class="tag r">RELEASE 1</span><b>Its own folders</b><p>its own, the ones it declares, and what a person hands it. Today every program has all of <code>/Home</code></p></div><div class="box r1"><span class="tag r">RELEASE 1</span><b>Where it may connect</b><p>a signed one, where it declared. An unknown one asks once</p></div><div class="box r1"><span class="tag r">RELEASE 1</span><b>No screen, no other's buttons</b><p>only the desktop has the screen; pressing another application's buttons is declared</p></div><div class="box r1"><span class="tag r">RELEASE 1</span><b>JetSki's page process</b><p>only what a page needs, since most attacks arrive in one</p></div><div class="box after"><span class="tag l">AFTER IT</span><b>Run Virtualized</b><p>a doubted one gets a small Kosmos and a Nebula of its own, forgotten on close</p></div></div></div><div class="layer lua"><h2>Who decides</h2><p class="say">A line in an application's file is a request. It is never the permission.</p><div class="row cols"><div class="box built"><span class="tag b">BUILT</span><b>init</b><p>starts every program, and hands it what it gets</p></div><div class="box r1"><span class="tag r">RELEASE 1</span><b>What a person allowed</b><p>kept outside <code>/Home</code>, for those exact files by their hash. Changed files ask again</p></div><div class="box r1"><span class="tag r">RELEASE 1</span><b>App Access</b><p>the window that shows what each application reaches, with a switch for each</p></div></div></div><div class="layer srv"><h2>Servers and drivers, each a process</h2><p class="say">A server owns one thing and answers for it. If one is broken into, the attacker holds what that one was handed.</p><div class="row cols"><div class="box built"><span class="tag b">BUILT</span><b>Declared messages</b><p>fixed fields and sizes; most wrong requests cannot be written</p></div><div class="box built"><span class="tag b">BUILT</span><b>Only the server serves</b><p>a client can call it, and cannot take its requests or end it</p></div><div class="box built"><span class="tag b">BUILT</span><b>Keyring and login</b><p>passwords sealed, the login by Argon2id</p></div><div class="box r1"><span class="tag r">RELEASE 1</span><b>Attacked by our own tests</b><p>random requests, broken files and packets, attacks from another computer</p></div><div class="box r1"><span class="tag r">RELEASE 1</span><b>Fewer strong keys</b><p>raw disks, USB, the GPU and sandboxes only for who declares them</p></div><div class="box after"><span class="tag l">AFTER IT</span><b>Disk encryption</b><p><code>/Home</code> unreadable without the password</p></div></div></div><div class="layer kern"><h2>Nebula, the kernel</h2><p class="say">Small on purpose: no files, no network, no windows. A fault here passes every wall above, so it is attacked first.</p><div class="row cols"><div class="box built"><span class="tag b">BUILT</span><b>Capabilities</b><p>what a program was not handed, it cannot name</p></div><div class="box built"><span class="tag b">BUILT</span><b>Data never runs</b><p>on both processors. JavaScript's compiled code is the exception</p></div><div class="box built"><span class="tag b">BUILT</span><b>Random system calls</b><p>a test in the gate. It found five faults, all fixed</p></div><div class="box r1"><span class="tag r">RELEASE 1</span><b>Copies that cannot fault</b><p>memory taken away while Nebula copies into it stops the computer today. The next fix</p></div><div class="box after"><span class="tag l">AFTER IT</span><b>Harder to use a fault</b><p>random addresses, a stack check, and SMAP against stray reads</p></div><div class="box after"><span class="tag l">AFTER IT</span><b>Devices held to their memory</b><p>the IOMMU, so a bad device cannot write anywhere</p></div></div></div></div><div class="side"><div class="card"><h3>If an application is hacked</h3><p class="note" style="margin:0 0 10px">What the attacker meets, once Release 1's walls are up.</p><ol>
+<li><b>Read other files.</b> It sees its own folders. The rest of <code>/Home</code> has no name there.</li>
+<li><b>Send something away.</b> It connects only where it was allowed.</li>
+<li><b>Use another program.</b> It cannot press Tracker's or the Terminal's buttons, or read the screen.</li>
+<li><b>Change another application.</b> Only Packages and the IDE write there, and changed files lose what they were allowed.</li>
+<li><b>Attack a server.</b> It can only call it. One taken over holds only what it was handed.</li>
+<li><b>Attack Nebula.</b> The last wall, and why it is tested first.</li></ol></div>
+<div class="card"><h3>Which wall, and who chooses</h3><table>
+<tr><td>Any Kosmos application</td><td>a container, always. Nobody chooses</td></tr>
+<tr><td>Signed</td><td>from Packages: shows what it declares before it is installed</td></tr>
+<tr><td>From anywhere else</td><td>gets nothing until the person allows it, each thing once</td></tr>
+<tr><td>Linux and Android</td><td>a virtual machine, always. Built</td></tr>
+<tr><td>One a person doubts</td><td>Run Virtualized, on a right click</td></tr></table></div>
+<div class="card"><h3>Still open today</h3><table>
+<tr><td>Files</td><td>every program reaches all of <code>/Home</code></td></tr>
+<tr><td>Raw disks</td><td>every program reaches the SATA ones</td></tr>
+<tr><td>Going out</td><td>a program with the network connects anywhere</td></tr>
+<tr><td>A stolen disk</td><td>can be read in another computer</td></tr>
+<tr><td>The start</td><td>nothing checks who made the system being started</td></tr>
+<tr><td>Outside eyes</td><td>nobody else has read or attacked it</td></tr></table>
+<p class="note">So Kosmos is "designed for security". It is not called secure yet.</p></div></div></div></body></html>

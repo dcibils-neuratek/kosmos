@@ -13906,7 +13906,12 @@ spend a day here; a laptop cannot.
   its order X1 to X18. **X1 to X5 are in Release 1** - random input against every system call, server and format, signed
   updates, and how to report a fault ("yes"). X6, each program in its own folders (`confine.md` C1 to C8), is in Release 1 too ("yes"). So is X8, where each program may connect, and the other doors a hacked program would use (D3 to D6).
   Agreed the same day: permissions kept outside the application, for its exact files (D7), and
+  X1 is built (0.12.515).
   **App Access**, the window that shows what each application reaches (`appaccess.html`), both in Release 1. So is X12, JetSki's page process narrowed ("yes").
+- **A watchdog over servers and drivers - AGREED 29 December 2026** (Diego: "a bad driver hangs the system so Kosmos
+  can supervise it and act upon", "yes"): `restart.md` step 6. In Release 1, `init` notices one that hangs (H1), a dead
+  driver's device is switched off (H2), and one that keeps failing is set aside and said (H3). After it, USB, the disk
+  server and the console come back (H4), Nebula watches `init` (H5), and the hardware's watchdog watches Nebula (H6).
 - **Run Virtualized - DECIDED 29 December 2026, right after Release 1**: a doubted application in a small Kosmos of its
   own, its own Nebula under VT-x, only its window on the desktop, a box on its icon (`security.md`, `appaccess.html`).
   To build: Kosmos started as a guest of `vmm`, a cut-down image for it, and one window passed out rather than a screen.

@@ -1049,6 +1049,52 @@ static void release_ended_threads(struct process *p)
     spin_unlock(&processes_lock, flags);
 }
 
+/* Wakes every thread waiting for a child of `parent`: each looks again, and
+ * one of them collects it. Under `processes_lock`. */
+static void wake_child_waiters(struct process *parent)
+{
+    struct thread *t;
+
+    for (t = parent->waiters; t != NULL; t = t->child_next) {
+        thread_wake(t);
+    }
+}
+
+/* `parent` has ended: its children are nobody's, and those that had ended
+ * already are collected. The same lock. */
+static void orphan_children(struct process *parent)
+{
+    unsigned i;
+
+    for (i = 0; i < procs_made(); i++) {
+        struct process *c = proc(i);
+
+        if (c->in_use && c->parent == parent) {
+            c->parent = NULL;
+            c->orphan = true;
+
+            if (c->exited) {
+                c->in_use = false;
+            }
+        }
+    }
+}
+
+/* Takes `t` off `parent`'s waiting threads, if it is there. The same lock. */
+static void stop_awaiting(struct process *parent, struct thread *t)
+{
+    struct thread **link = &parent->waiters;
+
+    while (*link != NULL && *link != t) {
+        link = &(*link)->child_next;
+    }
+
+    if (*link != NULL) {
+        *link = t->child_next;
+        t->child_next = NULL;
+    }
+}
+
 /*
  * **One thread of a process that is ending, out of whatever it waits in**
  * (`threads.md` step 6). Each kind of wait is reached under the lock it
@@ -1066,14 +1112,20 @@ static void nudge(struct process *p, struct thread *t)
     unsigned long flags;
     struct thread *q;
 
+    /* It ends in the band of whoever ends it. In a lower one of its own it
+     * might never run again, and its process would keep what it holds. */
+    (void)thread_lend(t, t->id, thread_effective_priority(thread_current()), p);
+
     /* A line, or an endpoint it watches. */
     irq_nudge(t);
 
     /* Its process's children, or a sibling it waits for. */
     flags = spin_lock(&processes_lock);
 
-    if (p->waiter == t) {
-        thread_wake(t);
+    for (q = p->waiters; q != NULL; q = q->child_next) {
+        if (q == t) {
+            thread_wake(t);
+        }
     }
 
     for (q = p->threads; q != NULL; q = q->sibling) {
@@ -1138,7 +1190,7 @@ static void nudge_all(struct process *p, struct thread *except)
             }
         }
 
-        past = (n > 0 && t == NULL);
+        past = (n > 0 && t == NULL) || !p->killed;
         skip = (t == NULL || t == except || t->ended);
         spin_unlock(&processes_lock, flags);
 
@@ -1156,17 +1208,22 @@ static void nudge_all(struct process *p, struct thread *except)
  * `p` is ending, with `code` unless something ended it first. Returns the
  * code it ends with, which is the first one given.
  */
-static int mark_ending(struct process *p, int code)
+static int mark_ending_locked(struct process *p, int code)
 {
-    unsigned long flags = spin_lock(&processes_lock);
-
     if (!p->ending) {
         p->ending = true;
         p->end_code = code;
     }
 
     p->killed = true;
-    code = p->end_code;
+    return p->end_code;
+}
+
+static int mark_ending(struct process *p, int code)
+{
+    unsigned long flags = spin_lock(&processes_lock);
+
+    code = mark_ending_locked(p, code);
     spin_unlock(&processes_lock, flags);
     return code;
 }
@@ -1562,7 +1619,7 @@ int process_wait(struct process *parent, unsigned *id, int *code,
         bool any = false;
         unsigned long flags = spin_lock(&processes_lock);
 
-        parent->waiter = NULL;
+        stop_awaiting(parent, thread_current());
 
         /* The waiting thread's own process is ending (`threads.md` step 6):
          * it leaves on its way back to user level, and the children are
@@ -1611,8 +1668,8 @@ int process_wait(struct process *parent, unsigned *id, int *code,
         }
 
         /*
-         * Park until a child ends. Recorded on the parent so process_exit
-         * knows who to wake; without it this would have to poll, and a
+         * Park until a child ends. The thread joins the parent's list, so
+         * process_exit knows whom to wake; without it this would have to poll, and a
          * supervisor that polls is a supervisor that burns a core doing
          * nothing.
          */
@@ -1645,7 +1702,8 @@ int process_wait(struct process *parent, unsigned *id, int *code,
          * instant that is true, and why that instant may come before the
          * switch rather than after it is written above it in `thread.c`.
          */
-        parent->waiter = thread_current();
+        thread_current()->child_next = parent->waiters;
+        parent->waiters = thread_current();
         thread_block_and_release(&processes_lock, flags);
     }
 }
@@ -2174,6 +2232,34 @@ bool process_grant_screen(struct process *p)
  * says so with a panic rather than behaving like cleanup and acting like
  * suicide.
  */
+/* Ends process `id` in slot `c`, for whoever may. Looked at under the lock,
+ * since an orphan's slot may be another process's the moment it ends. */
+static void end_child(struct process *c, unsigned id)
+{
+    unsigned long flags = spin_lock(&processes_lock);
+    bool there = c->in_use && c->id == id && !c->exited;
+
+    if (there) {
+        (void)mark_ending_locked(c, -1);
+    }
+
+    spin_unlock(&processes_lock, flags);
+
+    if (!there) {
+        return;                     /* already gone; nothing to do */
+    }
+
+    /*
+     * A thread that is waiting is not running, so it cannot notice the
+     * mark. Nudging it here is what makes the kill take effect on a
+     * process that is not spinning - it resumes, its wait fails, and the
+     * check on the way back to user level ends it. **Every thread**,
+     * since `threads.md` step 6: the first one alone left a worker
+     * asleep in a process that was ending.
+     */
+    nudge_all(c, NULL);
+}
+
 /*
  * The same, for a process that holds SPAWN_PROCCTL.
  *
@@ -2197,15 +2283,12 @@ int process_kill_any(unsigned id)
             continue;
         }
 
-        if (c->parent == NULL) {
+        if (c->parent == NULL && !c->orphan) {
             return -1;              /* init, or something init did not start */
         }
 
-        if (c->exited) {
-            return 0;
-        }
-
-        return process_kill(c->parent, id);
+        end_child(c, id);
+        return 0;
     }
 
     return -1;
@@ -2272,21 +2355,7 @@ int process_kill(struct process *parent, unsigned id)
             continue;
         }
 
-        if (c->exited) {
-            return 0;               /* already gone; nothing to do */
-        }
-
-        (void)mark_ending(c, -1);
-
-        /*
-         * A thread that is waiting is not running, so it cannot notice the
-         * mark. Nudging it here is what makes the kill take effect on a
-         * process that is not spinning - it resumes, its wait fails, and the
-         * check on the way back to user level ends it. **Every thread**,
-         * since `threads.md` step 6: the first one alone left a worker
-         * asleep in a process that was ending.
-         */
-        nudge_all(c, NULL);
+        end_child(c, id);
         return 0;
     }
 
@@ -2662,14 +2731,14 @@ void process_exit(struct process *p, int code)
         p->exit_code = code;
         p->exited = true;
 
-        if (p->parent != NULL && p->parent->waiter != NULL) {
-            thread_wake(p->parent->waiter);
+        orphan_children(p);
+
+        if (p->orphan) {
+            p->in_use = false;
         }
 
-        /* The parent's own, if it is still the parent: its slot may be
-         * another process's once it has ended, and the id says so. */
-        if (p->parent != NULL && p->parent->in_use && !p->parent->exited
-            && p->parent->id == p->parent_id) {
+        if (p->parent != NULL) {
+            wake_child_waiters(p->parent);
             told = p->parent->child_pulse;
             told_generation = p->parent->child_generation;
             told_code = p->parent->child_code;

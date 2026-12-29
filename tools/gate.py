@@ -1103,6 +1103,10 @@ SUITES = [
     # broken images refused with the reader's sentences.
     Suite("arm-loader", ["python3", "tools/run_loader.py", ARM,
                          "build/user-test/apps"]),
+    Suite("arm-syscalls", ["python3", "tools/run_syscalls.py", ARM,
+                           "build/user-test/apps"]),
+    Suite("x86-syscalls", ["python3", "tools/run_syscalls.py", X86,
+                           "build/user-x86_64-test/apps"], x86=True),
     Suite("x86-loader", ["python3", "tools/run_loader.py", X86,
                          "build/user-x86_64-test/apps"], x86=True),
 

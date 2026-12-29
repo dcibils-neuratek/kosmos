@@ -4425,6 +4425,14 @@ $(UBUILD)/apps/apptest.elf: $(USER_OBJS) $(APPTEST_OBJS) $(UBUILD)/init.elf user
 	@! $(NM) $(UBUILD)/init.elf | grep -q ' T kosmos_apptest_kit$$' \
 	    || { echo "apps: the system's image has the loader's test kit in it"; rm -f $@; exit 1; }
 
+# **Random input for every system call** (`docs/security.md` X1), in an image
+# of its own as the loader's test is.
+SYSCALLTEST_OBJS := $(UBUILD)/user/kits/syscalltest/syscalltest.c.o
+
+$(UBUILD)/apps/syscalltest.elf: $(USER_OBJS) $(SYSCALLTEST_OBJS) $(UBUILD)/init.elf user/user.ld
+	@mkdir -p $(dir $@)
+	$(CC) $(UCFLAGS) $(ULDFLAGS) $(USER_OBJS) $(SYSCALLTEST_OBJS) -o $@ $(LIBS)
+
 #
 # **C++'s image** (`docs/webkit.md` W1d): the system's objects, the test kit
 # in C++ and its door in C, and the runtimes `cxx-runtimes` builds - linked
@@ -6116,7 +6124,7 @@ VKCTS_IMAGE := $(if $(filter x86_64,$(ARCH)),$(UBUILD)/apps/vkcts.elf $(UBUILD)/
 apps:
 	@$(MAKE) --no-print-directory FULL=0 MEGA= app-images
 
-app-images: $(UBUILD)/apps/apptest.elf $(UBUILD)/apps/cxxtest.elf $(UBUILD)/apps/posixtest.elf \
+app-images: $(UBUILD)/apps/apptest.elf $(UBUILD)/apps/syscalltest.elf $(UBUILD)/apps/cxxtest.elf $(UBUILD)/apps/posixtest.elf \
             $(UBUILD)/apps/icutest.elf $(UBUILD)/apps/wtftest.elf $(UBUILD)/apps/jsc.elf \
             $(UBUILD)/apps/picturetest.elf $(UBUILD)/apps/texttest.elf $(UBUILD)/apps/sqltest.elf \
             $(UBUILD)/apps/xmltest.elf $(UBUILD)/apps/ssltest.elf $(UBUILD)/apps/curltest.elf \

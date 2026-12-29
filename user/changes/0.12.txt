@@ -1,3 +1,11 @@
+0.12.515  29 December 2026
+Security: a program can no longer stop a system server
+    Nor take the requests other programs send it.
+Security: a program can no longer stop the computer
+    Two of its threads giving back the same memory at once did.
+Programs: one that is ended always ends
+    Some stayed for good and kept their memory.
+
 0.12.514  29 December 2026
 Android: four processors on a PC
     It starts in about half the time.

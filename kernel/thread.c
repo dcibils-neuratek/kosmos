@@ -1213,6 +1213,7 @@ struct thread *thread_create_suspended(const char *name,
     t->suspend.count = 0;
     t->suspend.parked = false;
     t->user_frame = NULL;
+    t->child_next = NULL;
     t->sched.move_to = 0;
     t->sched.pinned = false;
     t->sched.game = false;

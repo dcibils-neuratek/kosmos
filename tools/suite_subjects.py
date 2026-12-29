@@ -378,6 +378,8 @@ suite("arm-loader x86-loader", "core",
       ["core", "files:user/init/elfimage.c", "kit:apptest", "kit:posixtest", "files:runtime/posix/*",
        "app:Doom", "app:Quake", "app:SNES", "files:tools/protostamp.py"],
       "run_loader.py: programs from their own ELF image - apptest, posixtest, broken/stale refused, Doom")
+suite("arm-syscalls x86-syscalls", "core", ["core", "kit:syscalltest", "server:appfs", "server:devices"],
+      "run_syscalls.py: random input for every system call; no server ended, Nebula's pools back where they were")
 suite("arm-tcc x86-tcc", "core",
       ["files:user/init/elfimage.c", "kit:apptest", "kit:tcc", "files:tools/protostamp.py"],
       "run_loader.py with apps-tcc: the loader's checks on images TinyCC linked")

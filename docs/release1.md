@@ -57,6 +57,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-17 | **Each program in its own folders** (`confine.md` C1 to C8, agreed 29 December) | L |
 | R1-18 | **Each program a container of its own**: where it may connect (`firewall.md` F4, F5), the screen, other programs' buttons, and its share of memory and processor (`security.md` D3 to D7), with App Access to see and change it (`appaccess.html`), agreed 29 December | L |
 | R1-19 | **JetSki's page process narrowed** to what a page needs (`security.md` X12, agreed 29 December) | M |
+| R1-20 | **A hung driver noticed, ended and started again**, its device switched off, and set aside if it keeps failing (`restart.md` step 6, H1 to H3, agreed 29 December) | M |
 
 **Preview is built**, the panel inside Tracker with it (0.12.480). A film in the panel
 and in Quick Look shows its facts; it plays in Preview's window and in Video.

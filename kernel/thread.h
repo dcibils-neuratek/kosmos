@@ -380,6 +380,10 @@ struct thread {
         bool     parked;
     } suspend;
 
+    /* The next thread waiting for a child of the same process
+     * (`process.waiters`). */
+    struct thread *child_next;
+
     /*
      * Where its last entry from user level left the process's registers,
      * and in which of the architecture's shapes (`USER_FRAME_*`, `trap.h`):

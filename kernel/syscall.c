@@ -1049,6 +1049,30 @@ static long sys_sysinfo(struct process *p, uintptr_t out_ptr)
     return 0;
 }
 
+/* The pages mapped in [va, va + pages) unmapped and freed. Two threads may
+ * give back the same page at once: only the one that removes it frees it. */
+static void give_back_pages(struct process *p, uintptr_t va, size_t pages)
+{
+    size_t i;
+
+    for (i = 0; i < pages; i++) {
+        uintptr_t at = va + i * PAGE_SIZE;
+        unsigned long flags = spin_lock(&p->map_lock);
+        uintptr_t phys = as_page_phys(p->space, at);
+
+        if (phys != 0) {
+            (void)as_unmap(p->space, at, 1);
+            p->mapped_pages--;
+        }
+
+        spin_unlock(&p->map_lock, flags);
+
+        if (phys != 0) {
+            pmm_free_page(phys_to_virt(phys));
+        }
+    }
+}
+
 /*
  * Pages, for the things that do not fit on a heap.
  *
@@ -1070,31 +1094,34 @@ static long sys_sysinfo(struct process *p, uintptr_t out_ptr)
  */
 static long sys_map(struct process *p, size_t pages)
 {
+    size_t budget = map_budget(p);
+    unsigned long flags;
     uintptr_t base;
     size_t i;
-    size_t budget = map_budget(p);
-
-    if (pages == 0) {
-        return SYS_ERR_NO_ROOM;
-    }
-
-    if (pages > budget || p->mapped_pages + pages > budget) {
-        return SYS_ERR_NO_ROOM;
-    }
-
-    /* The addresses are never reused, so this is what stops a process that
-     * maps and unmaps for long enough from walking into the next window. */
-    if (p->next_map + pages * PAGE_SIZE > USER_MAP_END) {
-        return SYS_ERR_NO_ROOM;
-    }
 
     /* Against the kernel's reserve, once for the whole request rather than
      * page by page: a refusal is one answer, not a half-served map. */
-    if (!pmm_room_for_user(pages)) {
+    if (pages == 0 || pages > budget || !pmm_room_for_user(pages)) {
         return SYS_ERR_NO_ROOM;
     }
 
+    /*
+     * The addresses and the budget, claimed before a page is allocated, so
+     * another thread mapping meanwhile is given others. Addresses are never
+     * reused, and the window's end is what stops a process that maps and
+     * unmaps for long enough from walking into the next one.
+     */
+    flags = spin_lock(&p->map_lock);
     base = p->next_map;
+
+    if (p->mapped_pages + pages > budget || base + pages * PAGE_SIZE > USER_MAP_END) {
+        spin_unlock(&p->map_lock, flags);
+        return SYS_ERR_NO_ROOM;
+    }
+
+    p->next_map = base + pages * PAGE_SIZE;
+    p->mapped_pages += pages;
+    spin_unlock(&p->map_lock, flags);
 
     for (i = 0; i < pages; i++) {
         void *page = pmm_alloc_page();
@@ -1115,79 +1142,39 @@ static long sys_map(struct process *p, size_t pages)
         }
     }
 
+    /* Unwound rather than left half done. A partial mapping the caller was
+     * told nothing about is worse than no mapping. */
     if (i < pages) {
-        /* Unwound rather than left half done. A partial mapping the caller
-         * was told nothing about is worse than no mapping. */
-        size_t j;
-
-        for (j = 0; j < i; j++) {
-            uintptr_t va = base + j * PAGE_SIZE;
-            uintptr_t phys = as_page_phys(p->space, va);
-
-            if (phys != 0) {
-                (void)as_unmap(p->space, va, 1);
-                pmm_free_page(phys_to_virt(phys));
-            }
-        }
-
+        give_back_pages(p, base, i);
+        flags = spin_lock(&p->map_lock);
+        p->mapped_pages -= pages - i;
+        spin_unlock(&p->map_lock, flags);
         return SYS_ERR_NO_ROOM;
     }
-
-    p->next_map      = base + pages * PAGE_SIZE;
-    p->mapped_pages += pages;
 
     return (long)base;
 }
 
 static long sys_unmap(struct process *p, uintptr_t va, size_t pages)
 {
-    size_t i;
-    size_t freed = 0;
-
     /*
      * Only inside the region SYS_MAP hands out, and only what is actually
      * mapped. A process cannot use this to unmap its own code, its stack or
      * the screen: those are outside the range, and the check is the range
      * rather than a list of what is special.
-     */
-    if ((va & (PAGE_SIZE - 1)) != 0) {
-        return SYS_ERR_FAULT;
-    }
-
-    /*
-     * `pages` is bounded before it is multiplied. The loop below runs
-     * `pages` times whatever the arithmetic says, and 2^52 + 1 pages
-     * multiplies to 4096 - a request that looks like one page and iterates
-     * four and a half quadrillion times. `sys_map` has always checked this
-     * and this had not.
      *
-     * The bound is `map_budget`, the one `sys_map` takes. The process holding
-     * the screen may map more than the flat allowance in a single call, and a
-     * bound tighter here than there would leave such a mapping impossible to
-     * give back.
+     * `pages` is bounded before it is multiplied: 2^52 + 1 pages multiplies
+     * to 4096, a request that looks like one page. The bound is the one
+     * `sys_map` takes, or a mapping could be impossible to give back.
      */
-    if (va < USER_MAP_VA || pages == 0 || pages > map_budget(p)
-        || va + pages * PAGE_SIZE > p->next_map) {
+    if ((va & (PAGE_SIZE - 1)) != 0 || va < USER_MAP_VA || pages == 0
+        || pages > map_budget(p) || va + pages * PAGE_SIZE > p->next_map) {
         return SYS_ERR_FAULT;
     }
 
-    for (i = 0; i < pages; i++) {
-        uintptr_t at = va + i * PAGE_SIZE;
-        uintptr_t phys = as_page_phys(p->space, at);
-
-        if (phys == 0) {
-            continue;           /* already gone; unmapping twice is not an error */
-        }
-
-        (void)as_unmap(p->space, at, 1);
-        pmm_free_page(phys_to_virt(phys));
-        freed++;
-    }
-
-    p->mapped_pages -= (freed < p->mapped_pages) ? freed : p->mapped_pages;
-
-    /* The address is not reused. See USER_MAP_VA: reclaiming it would need
-     * an allocator, and the window is four gigabytes. */
+    /* Unmapping twice is not an error, and the address is not reused:
+     * reclaiming it would need an allocator (`USER_MAP_VA`). */
+    give_back_pages(p, va, pages);
     return 0;
 }
 
@@ -2696,11 +2683,9 @@ void syscall_dispatch(struct syscall_frame *sc)
          * one for ever, because the kernel could destroy them and nothing
          * could ask it to. Ninety runs and the system was out.
          *
-         * No permission check beyond the capability itself: the index is
-         * resolved against this thread's own table, so a process can only
-         * destroy an endpoint it was given, and everything blocked on it is
-         * woken with an error rather than left waiting - which is the
-         * behaviour M3 built and tested.
+         * Only for one who may serve it: whoever made it, or a child it was
+         * handed to with `CAP_SERVE`. Everything blocked on it is woken with
+         * an error.
          */
         result = ipc_endpoint_destroy((cap_t)sc->arg[0]);
         break;

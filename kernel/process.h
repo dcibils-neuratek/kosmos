@@ -483,10 +483,15 @@ struct process {
      */
     struct memobj    *image_obj;
 
-    /* Who spawned it, and the thread of theirs waiting for it to end. A
-     * process with no parent was started by whoever is playing init. */
+    /* Who spawned it. A process with no parent was started by whoever is
+     * playing init, or is an orphan: its parent ended first, nobody will
+     * collect it, and its slot is free as soon as it ends. */
     struct process   *parent;
-    struct thread    *waiter;
+    bool              orphan;
+
+    /* The threads blocked in `process_wait` for its children, linked by
+     * `thread.child_next`, under `processes_lock`. */
+    struct thread    *waiters;
 
     /*
      * **Where a child's end is told** (`SYS_CHILD_PULSE`, `docs/restart.md`
@@ -613,6 +618,7 @@ struct process {
      */
     uintptr_t         next_map;
     size_t            mapped_pages;
+    struct spinlock   map_lock;     /* these two, and removing a page */
 
     /*
      * **Its reservations** (`reserve.c`, `docs/w2.md` part 2): the spans

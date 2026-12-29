@@ -627,7 +627,7 @@ static int l_watch(lua_State *L)
 
     memset(&msg, 0, sizeof(msg));
     msg.length = sizeof(*req);
-    msg.cap_plus_one = (uint32_t)(endpoint + 1);
+    msg.cap_plus_one = (uint32_t)(endpoint + 1) | CAP_SERVE;     /* to wait on it */
     req->op = CON_OP_WATCH;
 
     status = kosmos_call(cap, &msg, &rep);

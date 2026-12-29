@@ -1476,10 +1476,10 @@ void kmain(void)
          * a capability that lands one slot over is a server talking to the
          * wrong endpoint, which fails in a way that looks like a protocol
          * bug rather than a wiring one. */
-        if (ipc_cap_grant(init->thread, console_ep) != 0
-            || ipc_cap_grant(init->thread, ramfs_ep) != 1
-            || ipc_cap_grant(init->thread, devices_ep) != 2
-            || ipc_cap_grant(init->thread, binfs_ep) != 3) {
+        if (ipc_cap_grant(init->thread, console_ep | CAP_SERVE) != 0
+            || ipc_cap_grant(init->thread, ramfs_ep | CAP_SERVE) != 1
+            || ipc_cap_grant(init->thread, devices_ep | CAP_SERVE) != 2
+            || ipc_cap_grant(init->thread, binfs_ep | CAP_SERVE) != 3) {
             panic("init's capabilities did not land where expected");
         }
 

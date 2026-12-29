@@ -258,6 +258,8 @@ A detail that is easy to forget and ruins server restart: **when an endpoint is 
 
 The *maker* rather than whoever receives on it, and that is what keeps §10's level 2 possible: every server's endpoint is made by somebody else and handed over - the console's, `/Temporary`'s, `/Devices`'s and `/bin`'s by the kernel before init exists, the rest by init - so a server that dies leaves its endpoint behind for a restarted one to take up, with every client's capability still good.
 
+**Holding a capability to an endpoint is the right to call it, and serving it is another** (29 December 2026). Receiving on an endpoint, waiting for its callers and destroying it need `cap.served`: the maker has it, and whoever has it may pass it on, to a child at the spawn or in a message, by adding `CAP_SERVE` to the index. Without that, what arrives can only call. Until then any client could take a server's requests or end it (`testing.md` 18.1421).
+
 A holder finds out with `SYS_CAP_CHECK`, which resolves an index and uses nothing. Nothing else could answer: calling a live endpoint to ask blocks, and receiving on one can take a message meant for its server. The `/Running` registry asks it about every capability it holds before it answers a request, so **a name lasts as long as the endpoint registered under it**, and nothing has to unregister - which matters, because the window manager stopped with Control-C does not, and a process that is killed cannot. That was a bug before it was a rule: a second `wm` was filed as `wm2`, and a lookup of `wm` handed out an endpoint that had ended.
 
 **A sleep can watch an endpoint without receiving on it.** The window manager

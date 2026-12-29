@@ -55214,3 +55214,43 @@ when that process has ended, looked up four times a second. A service belongs to
 each from a program that ends, and only the service is left. On the M700 `kill linux` freed its machine within four seconds, twice.
 
 `run_sandboxwin.py` chooses 2 of 1, 2 and 4 in the New sandbox sheet and reads it back from the disk.
+
+## 18.1421 Random system calls, and five faults they found (0.12.515)
+
+`security.md` X1. `tools/run_syscalls.py` starts sixty programs that were given nothing and that
+call Nebula with random numbers and arguments (`user/kits/syscalltest`), from one thread or four,
+each from a seed. A program may end in any way. No server may end, no process may stay after it is
+ended, Nebula's pools must come back to where they were, and the prompt must answer. It takes about
+a minute, in the gate for x86-64 and ARM.
+
+It failed on its first run, and each fault has a test of its own in Nebula's suite, seen failing
+before the fix:
+
+| What any program could do | Why | Now |
+|---|---|---|
+| End a system server: `devices`, `libfs` and `appfs` went in the first run | `SYS_ENDPOINT_DESTROY` asked only for a capability to the endpoint, and every client has one | Serving an endpoint is a right of its own |
+| Take the requests other programs sent a server, passwords to the keyring among them | `SYS_RECEIVE` asked the same | The same right |
+| Stop the computer, with two threads that unmapped one page at the same moment | `SYS_MAP` and `SYS_UNMAP` held no lock against the process's other threads, so the page was freed twice. If it had been given to another program meanwhile, that program's memory was freed | The page is removed under a lock, and freed by the thread that removed it |
+| Be impossible to end, with its memory held | Two causes: a thread that had lowered its own band never ran again on a busy processor, and of two threads waiting for a child only the last was remembered | A thread being ended runs in the band of whoever ends it, and every waiting thread is remembered |
+| End or collect a process it never started | A child kept its dead parent's slot as its parent, and the next process in that slot inherited it | A child whose parent ended belongs to nobody, and its slot is free when it ends |
+
+**The right to serve** is `cap.served`. Whoever makes an endpoint has it. It is passed on by adding
+`CAP_SERVE` to the index, in the list for `SYS_SPAWN` or in a message, and only one who has it can:
+`sys.serve(cap)` in Lua. Passed without that, a capability only calls. `init` marks each server's own
+endpoints and nothing else. Receiving, waiting for a caller and destroying are refused without it.
+
+The first whole gate failed 16 suites on this. A message could not carry the right at all, and two
+things need it to: the window manager gives the console its endpoint so a caller wakes it (its answers took
+11 ms), and WebKit's processes hand each other the ends of their connections (no page loaded). The check also took
+the table's lock, 5.3% of a round trip; it is one pointer now, read without the lock, and costs 0.8%.
+`steal.lua`, a program that tried to receive on everything it held, took 1 and 2 requests of other
+programs before, and none in 1.6 million tries after.
+
+The second whole gate passed 293 of 295. `x86-jetski` heard a film's tone at 418 Hz instead of 440, and
+`x86-film-load` found a gap in a film's sound. Alone, JetSki's passed once and the film's three times of
+three. Both had failed the same way before this change (0.12.509 at 417 Hz, 0.12.404), so they are taken
+as the two suites' own sensitivity to a busy Mac; the cause is not proved.
+
+**Known and next (0.12.516)**: a page that one thread unmaps while Nebula copies into it for another is
+a fault inside Nebula, which stops the computer. Read in the code; the test for it here does not yet
+hit the moment.

@@ -111,8 +111,8 @@ void ProcessLauncher::launchProcess()
 
     Vector<int> caps {
         static_cast<int>(pair->client.region().capability()),
-        static_cast<int>(pair->client.inbox().capability()),
-        static_cast<int>(pair->client.outbox().capability()),
+        static_cast<int>(pair->client.inbox().capability() | CAP_SERVE),
+        static_cast<int>(pair->client.outbox().capability() | CAP_SERVE),
         static_cast<int>(page.capability()),
     };
 

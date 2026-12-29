@@ -6141,6 +6141,7 @@ sys - the syscalls, all twelve of them.
   sys.spawn(role, caps)    another process from this same image
   sys.wait()               -> id, exit code
   sys.endpoint()           a new IPC endpoint
+  sys.serve(cap)           in sys.spawn's list: the child answers on it
   sys.call(cap, table)     send and wait for the reply
   sys.receive/reply        the other side of it
   sys.yield(), sys.exit(n)
@@ -6619,7 +6620,7 @@ query. `find` and `watch` are built on exactly these two calls.
     -- (`spawn_grants`). The camera, MIDI and the rest go on the end, so
     -- everything before them keeps its number; their places are said in
     -- the request.
-    local caps = { ep, cons or console_cap, ramfs_cap, bin_cap, devices_cap,
+    local caps = { sys.serve(ep), cons or console_cap, ramfs_cap, bin_cap, devices_cap,
                    lib_cap, app_cap, disk_cap, audio_cap, net_cap,
                    blocks_cap, drives_cap, backlight_cap, notify_cap,
                    share_cap }
@@ -7808,14 +7809,14 @@ if role == ROLE_INIT then
   end
 
   local console = start("the console server", ROLE_CONSOLE,
-                        { CONSOLE_EP }, SPAWN_CONSOLE)
-  local ramfs   = start("the ramfs", ROLE_RAMFS, { RAMFS_EP })
-  local devices = start("the device server", ROLE_DEVICES, { DEVICES_EP })
+                        { sys.serve(CONSOLE_EP) }, SPAWN_CONSOLE)
+  local ramfs   = start("the ramfs", ROLE_RAMFS, { sys.serve(RAMFS_EP) })
+  local devices = start("the device server", ROLE_DEVICES, { sys.serve(DEVICES_EP) })
   -- The two stores come back: they serve the image's own files and hold
   -- nothing a client could lose (`docs/restart.md`, step 4).
-  local binfs   = start("the program store", ROLE_BINFS, { BINFS_EP }, 0, true)
-  local libfs   = start("the library store", ROLE_LIBFS, { LIBFS_EP }, 0, true)
-  local appfs   = start("the app registry", ROLE_APPFS, { APPFS_EP })
+  local binfs   = start("the program store", ROLE_BINFS, { sys.serve(BINFS_EP) }, 0, true)
+  local libfs   = start("the library store", ROLE_LIBFS, { sys.serve(LIBFS_EP) }, 0, true)
+  local appfs   = start("the app registry", ROLE_APPFS, { sys.serve(APPFS_EP) })
 
   -- The disk, to one process and no other.
   --
@@ -7850,9 +7851,9 @@ if role == ROLE_INIT then
   local diskfs  = start("the disk server", ROLE_DISKFS,
                         -- The SATA disks' two endpoints beside the sticks'
                         -- (A3), so `/Home` can be a partition on either.
-                        { DISKFS_EP, BLOCKS_EP, BLOCKS_WRITE_EP, DISKS_EP,
+                        { sys.serve(DISKFS_EP), BLOCKS_EP, BLOCKS_WRITE_EP, DISKS_EP,
                           DISKS_WRITE_EP, DEVICES_EP, CONSOLE_EP,
-                          KEYRING_DISK_EP, MAPS_CACHE_DISK_EP, MODELS_DISK_EP },
+                          sys.serve(KEYRING_DISK_EP), sys.serve(MAPS_CACHE_DISK_EP), sys.serve(MODELS_DISK_EP) },
                         sys.disk() and SPAWN_DISK or 0)
 
   --
@@ -7866,7 +7867,7 @@ if role == ROLE_INIT then
   --
   if SANDBOXES_WORD then
     start("the sandboxes drive", ROLE_SANDBOXFS,
-          { SANDBOXES_EP, BLOCKS_EP, BLOCKS_WRITE_EP, DISKS_EP, DISKS_WRITE_EP,
+          { sys.serve(SANDBOXES_EP), BLOCKS_EP, BLOCKS_WRITE_EP, DISKS_EP, DISKS_WRITE_EP,
             DEVICES_EP, CONSOLE_EP }, 0)
   end
 
@@ -7878,7 +7879,7 @@ if role == ROLE_INIT then
   --
   if MODELS_WORD then
     start("the models drive", ROLE_MODELSFS,
-          { MODELS_EP, BLOCKS_EP, BLOCKS_WRITE_EP, DISKS_EP, DISKS_WRITE_EP,
+          { sys.serve(MODELS_EP), BLOCKS_EP, BLOCKS_WRITE_EP, DISKS_EP, DISKS_WRITE_EP,
             DEVICES_EP, CONSOLE_EP }, 0)
   end
 
@@ -7924,7 +7925,7 @@ if role == ROLE_INIT then
   --
   local AUDIO_CLOCK = AUDIO_KEPT and sys.memory(1) or nil
   local audio = start("the audio server", ROLE_AUDIO,
-                      { AUDIO_EP, USB_AUDIO_REGION, AUDIO_KEPT, AUDIO_CLOCK },
+                      { sys.serve(AUDIO_EP), USB_AUDIO_REGION, AUDIO_KEPT, AUDIO_CLOCK },
                       SPAWN_AUDIO_BAND | (may_pass_audio() and SPAWN_AUDIO or 0),
                       true)
 
@@ -7972,7 +7973,7 @@ if role == ROLE_INIT then
   -- one it answers that there are no disks.
   --
   do
-    local _, err = spawned("the SATA driver", ROLE_AHCI, { CONSOLE_EP, DISKS_EP, DISKS_WRITE_EP }, SPAWN_DEVICES)
+    local _, err = spawned("the SATA driver", ROLE_AHCI, { CONSOLE_EP, sys.serve(DISKS_EP), sys.serve(DISKS_WRITE_EP) }, SPAWN_DEVICES)
 
     if err then line("init: no SATA driver: " .. tostring(err)) end
   end
@@ -7997,7 +7998,7 @@ if role == ROLE_INIT then
   -- second - attaches to it again. The address and the connections are the
   -- stack's, so they outlive the driver.
   do
-    local _, err = spawned("the Intel Ethernet driver", ROLE_E1000, { CONSOLE_EP, PCI_FRAMES_EP },
+    local _, err = spawned("the Intel Ethernet driver", ROLE_E1000, { CONSOLE_EP, sys.serve(PCI_FRAMES_EP) },
                              SPAWN_DEVICES, true)
 
     if err then
@@ -8024,7 +8025,8 @@ if role == ROLE_INIT then
   do
     local _, err = spawned("the Intel Wi-Fi driver", 41, -- ROLE_IWX in main.c
                            RADIO.iwx_radio
-                             and { CONSOLE_EP, RADIO.iwx_radio, RADIO.wifi_door, RADIO.iwx_frames }
+                             and { CONSOLE_EP, sys.serve(RADIO.iwx_radio), RADIO.wifi_door,
+                                   sys.serve(RADIO.iwx_frames) }
                              or { CONSOLE_EP }, SPAWN_DEVICES)
 
     if err then line("init: no Intel Wi-Fi driver: " .. tostring(err)) end
@@ -8048,11 +8050,11 @@ if role == ROLE_INIT then
 
   do
     local _, err = spawned("the USB driver", ROLE_XHCI,
-                             { CONSOLE_EP, BLOCKS_EP, BLOCKS_WRITE_EP,
-                               FRAMES_EP, CAMERA_EP, MIDI_EP, NOTIFY_EP, USB_EP,
-                               HCI_EP, BLUETOOTH_EP, PAD_REGION,
+                             { CONSOLE_EP, sys.serve(BLOCKS_EP), sys.serve(BLOCKS_WRITE_EP),
+                               sys.serve(FRAMES_EP), sys.serve(CAMERA_EP), sys.serve(MIDI_EP), NOTIFY_EP, sys.serve(USB_EP),
+                               sys.serve(HCI_EP), BLUETOOTH_EP, PAD_REGION,
                                AUDIO_EP, USB_AUDIO_REGION,
-                               RADIO.usb_radio, RADIO.usb_door },
+                               sys.serve(RADIO.usb_radio), RADIO.usb_door },
                              SPAWN_DEVICES)
 
     if err then
@@ -8073,7 +8075,7 @@ if role == ROLE_INIT then
   -- keyring, and its clients ask the door again (B7).
   --
   if usb_driver then
-    local _, err = spawned("the Bluetooth stack", ROLE_BLUETOOTH, { CONSOLE_EP, BLUETOOTH_EP, HCI_EP,
+    local _, err = spawned("the Bluetooth stack", ROLE_BLUETOOTH, { CONSOLE_EP, sys.serve(BLUETOOTH_EP), HCI_EP,
                                                                 RADIO.bt_keys },
                            512, true)
 
@@ -8089,7 +8091,7 @@ if role == ROLE_INIT then
   --
   if RADIO.wifi then
     local _, err = spawned("the Wi-Fi station", 40, -- ROLE_WIFI in main.c
-                           { CONSOLE_EP, RADIO.wifi_door, RADIO.wifi_frames,
+                           { CONSOLE_EP, sys.serve(RADIO.wifi_door), sys.serve(RADIO.wifi_frames),
                              RADIO.usb and RADIO.wifi_radio or RADIO.iwx_radio or RADIO.wifi_radio,
                              KEYRING_SSH.wifi, RADIO.usb and RADIO.iwx_radio or nil }, 1024)
 
@@ -8136,7 +8138,7 @@ if role == ROLE_INIT then
   -- earlier one did (`docs/restart.md`, step 4).
   -- (In the list rather than a local of its own: this chunk is at Lua's
   -- limit of 200 locals.)
-  local wires = { NET_EP, CONSOLE_EP, NET_TUN_EP, sys.memory(1), KEYRING_SSH.fw_stack }
+  local wires = { sys.serve(NET_EP), CONSOLE_EP, sys.serve(NET_TUN_EP), sys.memory(1), sys.serve(KEYRING_SSH.fw_stack) }
 
   if ether_driver then wires[#wires + 1] = PCI_FRAMES_EP end
   if usb_driver then wires[#wires + 1] = FRAMES_EP end
@@ -8163,20 +8165,20 @@ if role == ROLE_INIT then
   -- reaches `/Keyring` alone, the devices server for the date, and the
   -- console.
   --
-  start("the keyring", ROLE_KEYRING, { KEYRING_SMB_EP, KEYRING_MANAGE_EP,
+  start("the keyring", ROLE_KEYRING, { sys.serve(KEYRING_SMB_EP), sys.serve(KEYRING_MANAGE_EP),
                                        KEYRING_DISK_EP, DEVICES_EP, CONSOLE_EP,
-                                       KEYRING_MAIL_EP, KEYRING_SHARING_EP,
-                                       KEYRING_VPN_EP, KEYRING_LOCK_EP,
-                                       KEYRING_LOGIN_EP, KEYRING_SSH.host,
-                                       RADIO.bt_keys, KEYRING_SSH.client,
-                                       KEYRING_SSH.irc, KEYRING_SSH.wifi,
-                                       KEYRING_SSH.firewall, KEYRING_SSH.models })
+                                       sys.serve(KEYRING_MAIL_EP), sys.serve(KEYRING_SHARING_EP),
+                                       sys.serve(KEYRING_VPN_EP), sys.serve(KEYRING_LOCK_EP),
+                                       sys.serve(KEYRING_LOGIN_EP), sys.serve(KEYRING_SSH.host),
+                                       sys.serve(RADIO.bt_keys), sys.serve(KEYRING_SSH.client),
+                                       sys.serve(KEYRING_SSH.irc), sys.serve(KEYRING_SSH.wifi),
+                                       KEYRING_SSH.firewall, sys.serve(KEYRING_SSH.models) })
 
   --
   -- And the keyring's `smb` door, the one that answers passwords (K5): a
   -- share signed into with Remember is kept there, and one remembered signs
   -- in from it - at start too, for the shares that ask to.
-  start("the SMB client", ROLE_SMBFS, { SMBFS_EP, NET_EP, CONSOLE_EP,
+  start("the SMB client", ROLE_SMBFS, { sys.serve(SMBFS_EP), NET_EP, CONSOLE_EP,
                                         KEYRING_SMB_EP })
 
   --
@@ -8184,7 +8186,7 @@ if role == ROLE_INIT then
   -- fetches through and the disk server whose third door reaches its cache,
   -- `/Home/Cache/Maps`, and nothing else. Idle until a map asks.
   --
-  start("the map's tiles", ROLE_TILES, { TILES_EP, NET_EP, MAPS_CACHE_DISK_EP,
+  start("the map's tiles", ROLE_TILES, { sys.serve(TILES_EP), NET_EP, MAPS_CACHE_DISK_EP,
                                          CONSOLE_EP })
 
   --
@@ -8225,7 +8227,7 @@ if role == ROLE_INIT then
   -- being told; and the stack lets the port go to it, its last self being
   -- gone. What windows browse they ask for again on their own clock.
   local MDNS_KEPT = sys.memory(1)
-  start("the discovery server", ROLE_MDNSD, { MDNS_EP, NET_EP, CONSOLE_EP, MDNS_KEPT },
+  start("the discovery server", ROLE_MDNSD, { sys.serve(MDNS_EP), NET_EP, CONSOLE_EP, MDNS_KEPT },
         0, true)
   -- **/Network/VPN** (`docs/vpn.md` V4): `wgd`, WireGuard. It holds the
   -- stack's tunnel door, which nothing else in the system does but `tun`
@@ -8236,13 +8238,13 @@ if role == ROLE_INIT then
   -- (`struct vpn_kept`), which init holds while `wgd` and the stack come
   -- and go (`docs/restart.md`, step 4).
   local VPN_KEPT = sys.memory(1)
-  start("the VPN", ROLE_WGD, { VPN_EP, NET_EP, NET_TUN_EP, CONSOLE_EP,
+  start("the VPN", ROLE_WGD, { sys.serve(VPN_EP), NET_EP, NET_TUN_EP, CONSOLE_EP,
                                KEYRING_VPN_EP, DEVICES_EP, VPN_KEPT }, 0, true)
 
   -- **/Network/Firewall** (`docs/firewall.md` F2): who may reach this
   -- machine. Nothing comes in until it has sent the stack its rules.
   start("the firewall", 42, { -- ROLE_FIREWALL in main.c
-    KEYRING_SSH.firewall, KEYRING_SSH.fw_stack, DISKFS_EP, DEVICES_EP, CONSOLE_EP, NOTIFY_EP,
+    sys.serve(KEYRING_SSH.firewall), KEYRING_SSH.fw_stack, DISKFS_EP, DEVICES_EP, CONSOLE_EP, NOTIFY_EP,
   }, 0, true)
 
   -- **smbd** (`docs/sharing.md` N12c), at every boot and idle: it opens no
@@ -8251,12 +8253,12 @@ if role == ROLE_INIT then
   -- hash it keeps through the keyring's `sharing` door - and `mdnsd`'s,
   -- to say on the network that this machine shares (N13).
   start("the file sharing server", ROLE_SMBD, { NET_EP, CONSOLE_EP, DISKFS_EP,
-                                                SMBD_EP, KEYRING_SHARING_EP, MDNS_EP,
+                                                sys.serve(SMBD_EP), KEYRING_SHARING_EP, MDNS_EP,
                                                 KEYRING_SSH.firewall })
 
   if may_pass_screen() then
     local id, err = spawned("the window server", ROLE_WINDOWSERVER,
-                            { WINDOW_EP, CONSOLE_EP, GPU_EP }, SPAWN_SCREEN)
+                            { sys.serve(WINDOW_EP), CONSOLE_EP, GPU_EP }, SPAWN_SCREEN)
 
     if not id then
       line("init: no window server: " .. tostring(err))
@@ -8293,7 +8295,7 @@ if role == ROLE_INIT then
   -- other end and every caller waiting.
   --
   do
-    local _, err = spawned("the backlight driver", ROLE_BACKLIGHT, { CONSOLE_EP, BACKLIGHT_EP },
+    local _, err = spawned("the backlight driver", ROLE_BACKLIGHT, { CONSOLE_EP, sys.serve(BACKLIGHT_EP) },
                              SPAWN_DEVICES)
 
     if err then
@@ -8309,7 +8311,7 @@ if role == ROLE_INIT then
   -- hears that it has none, and the driver answers that.
   --
   do
-    local _, err = spawned("the GPU driver", ROLE_INTELGPU, { CONSOLE_EP, GPU_EP }, SPAWN_DEVICES)
+    local _, err = spawned("the GPU driver", ROLE_INTELGPU, { CONSOLE_EP, sys.serve(GPU_EP) }, SPAWN_DEVICES)
 
     if err then
       line("init: no GPU look: " .. tostring(err))
@@ -8336,7 +8338,7 @@ if role == ROLE_INIT then
   -- of `/Home`'s and `/Sandboxes`' partitions to every holder of it.
   --
   start("the drive server", ROLE_DRIVES,
-        { DRIVES_EP, BLOCKS_EP, CONSOLE_EP, DISKS_EP, BLOCKS_WRITE_EP, NOTIFY_EP,
+        { sys.serve(DRIVES_EP), BLOCKS_EP, CONSOLE_EP, DISKS_EP, BLOCKS_WRITE_EP, NOTIFY_EP,
           DEVICES_EP })
 
   -- And the notification server, which needs nothing but the console to say
@@ -8347,7 +8349,7 @@ if role == ROLE_INIT then
   -- the Deskbar, asking for what came after the last it saw, shows the
   -- next banner. What was said before is lost, and the server says so.
   local NOTIFY_KEPT = sys.memory(1)
-  start("the notification server", ROLE_NOTIFY, { NOTIFY_EP, CONSOLE_EP, NOTIFY_KEPT },
+  start("the notification server", ROLE_NOTIFY, { sys.serve(NOTIFY_EP), CONSOLE_EP, NOTIFY_KEPT },
         0, true)
 
   --
@@ -8585,13 +8587,13 @@ if role == ROLE_INIT then
 
       if region then
         id, why = sys.spawn_image(region, length, ROLE_NTFS,
-                                  { NTFS_EP, BLOCKS_EP, CONSOLE_EP, DISKS_EP }, 0)
+                                  { sys.serve(NTFS_EP), BLOCKS_EP, CONSOLE_EP, DISKS_EP }, 0)
       end
 
       if id then
         keep(id, "the NTFS server", function()
           return sys.spawn_image(region, length, ROLE_NTFS,
-                                 { NTFS_EP, BLOCKS_EP, CONSOLE_EP }, 0)
+                                 { sys.serve(NTFS_EP), BLOCKS_EP, CONSOLE_EP }, 0)
         end)
 
         -- `DRIVES_OP_ATTACH` (7): a request whose path is empty, and the
@@ -9441,7 +9443,7 @@ if role == ROLE_RUNNER then
     -- and the order init hands them to the shell. Every entry here is named by
     -- number on the other side, so a new one goes on the end or every index
     -- after it means something different.
-    local caps = { ep, req.console, req.data, req.bin, req.devices,
+    local caps = { sys.serve(ep), req.console, req.data, req.bin, req.devices,
                    req.lib, req.app, req.disk, req.audio, req.net,
                    req.blocks, req.drives, req.backlight, req.notify,
                    req.share }

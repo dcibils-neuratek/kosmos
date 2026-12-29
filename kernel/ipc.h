@@ -262,6 +262,11 @@ struct cap {
      * without write access, never executable, and still so in whoever it
      * is passed to (`SYS_MEM_READONLY`, `docs/w7.md` W7a). */
     bool             readonly;
+    /* The endpoint again, if this holder may receive on it and destroy it
+     * (`CAP_SERVE`); NULL otherwise. One pointer says both, so a reader
+     * without the lock cannot join one capability's right to another's
+     * endpoint (`resolve_serving`). */
+    struct endpoint *served;
 };
 
 struct captable {
@@ -347,6 +352,8 @@ cap_t ipc_endpoint_create(void);
  * Hands a capability for the same endpoint to another thread, and returns
  * the index it will use. The two indices are unrelated: an index is
  * meaningful only inside the table it came from, which is the whole point.
+ * `from_index + CAP_SERVE` hands on the right to serve it as well, and is
+ * refused to a holder without that right.
  */
 cap_t ipc_cap_grant(struct thread *to, cap_t from_index);
 

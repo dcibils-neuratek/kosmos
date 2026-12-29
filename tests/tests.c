@@ -712,7 +712,7 @@ static bool test_blocking_switches_are_masked(void)
         return false;
     }
 
-    masked_cap = ipc_cap_grant(t, ep);
+    masked_cap = ipc_cap_grant(t, ep | CAP_SERVE);
     if (masked_cap < 0) {
         (void)ipc_endpoint_destroy(ep);
         return false;
@@ -1705,7 +1705,7 @@ static bool test_two_processes_exchange_a_lua_table(void)
 
     /* Granted before either can run. Capability zero by convention, because
      * a fresh process's table is empty and this is the first thing in it. */
-    if (ipc_cap_grant(server->thread, ep) != 0
+    if (ipc_cap_grant(server->thread, ep | CAP_SERVE) != 0
         || ipc_cap_grant(client->thread, ep) != 0) {
         (void)ipc_endpoint_destroy(ep);
         return false;
@@ -1944,7 +1944,7 @@ static bool test_the_same_server_under_two_names(void)
         return false;
     }
 
-    if (ipc_cap_grant(ramfs->thread, ep) != 0
+    if (ipc_cap_grant(ramfs->thread, ep | CAP_SERVE) != 0
         || ipc_cap_grant(a->thread, ep) != 0
         || ipc_cap_grant(b->thread, ep) != 0) {
         (void)ipc_endpoint_destroy(ep);
@@ -3476,7 +3476,7 @@ static bool test_a_server_inherits_its_callers_priority(void)
         return false;
     }
 
-    inherit_cap = ipc_cap_grant(server, client_cap);
+    inherit_cap = ipc_cap_grant(server, client_cap | CAP_SERVE);
     if (inherit_cap < 0) {
         return false;
     }
@@ -3597,7 +3597,7 @@ static bool lend_round(bool through)
         return false;
     }
 
-    lend_far_cap = ipc_cap_grant(far, far_cap);
+    lend_far_cap = ipc_cap_grant(far, far_cap | CAP_SERVE);
     thread_set_priority(far, SCHED_PRIO_LOW);
     thread_wake(far);
 
@@ -3609,7 +3609,7 @@ static bool lend_round(bool through)
             return false;
         }
 
-        lend_near_cap = ipc_cap_grant(near, near_cap);
+        lend_near_cap = ipc_cap_grant(near, near_cap | CAP_SERVE);
         lend_near_to_far = ipc_cap_grant(near, far_cap);
         lend_low_cap = ipc_cap_grant(low, near_cap);
         thread_set_priority(near, SCHED_PRIO_LOW);
@@ -3699,7 +3699,7 @@ static bool test_a_band_given_back_gives_up_the_core(void)
     }
 
     give_caller_ran = give_in_time = false;
-    inherit_cap = ipc_cap_grant(server, cap);
+    inherit_cap = ipc_cap_grant(server, cap | CAP_SERVE);
     thread_set_priority(server, SCHED_PRIO_LOW);
     thread_wake(server);
 
@@ -3796,7 +3796,7 @@ static bool test_a_reply_token_names_a_call_and_nothing_forged_does(void)
         return false;
     }
 
-    token_cap = ipc_cap_grant(server, client_cap);
+    token_cap = ipc_cap_grant(server, client_cap | CAP_SERVE);
     if (token_cap < 0) {
         return false;
     }
@@ -3946,7 +3946,7 @@ static bool test_a_caller_ends_a_watched_sleep(void)
     }
 
     watched_caller_cap = ipc_cap_grant(caller, ep);
-    watched_sleeper_cap = ipc_cap_grant(sleeper, ep);
+    watched_sleeper_cap = ipc_cap_grant(sleeper, ep | CAP_SERVE);
 
     if (watched_caller_cap < 0 || watched_sleeper_cap < 0) {
         return false;
@@ -4080,7 +4080,7 @@ static bool test_a_pulse_is_sent_without_waiting(void)
         return false;
     }
 
-    pulse_waiter_cap = ipc_cap_grant(waiter, ep);
+    pulse_waiter_cap = ipc_cap_grant(waiter, ep | CAP_SERVE);
     thread_wake(waiter);
 
     /* Until it is on the receiver queue: a pulse sent before would be kept
@@ -4149,7 +4149,7 @@ static bool test_ipc_call_and_reply(void)
 
     /* The server gets its own index for the same endpoint. The two are
      * unrelated on purpose: an index means nothing outside its own table. */
-    server_cap = ipc_cap_grant(server, client_cap);
+    server_cap = ipc_cap_grant(server, client_cap | CAP_SERVE);
     if (server_cap < 0) {
         return false;
     }
@@ -4218,7 +4218,7 @@ static bool test_ipc_works_in_both_arrival_orders(void)
     if (server == NULL) {
         return false;
     }
-    server_cap = ipc_cap_grant(server, cap);
+    server_cap = ipc_cap_grant(server, cap | CAP_SERVE);
     thread_wake(server);
 
     /* Sender first: the server has not run at all yet. */
@@ -4319,6 +4319,101 @@ static bool test_destroying_an_endpoint_wakes_the_blocked(void)
     }
 
     return blocked_returned && blocked_result == IPC_ERR_GONE;
+}
+
+/*
+ * A capability handed on without `CAP_SERVE` calls and nothing else: it
+ * neither receives, nor destroys, nor hands on the right it was not given.
+ */
+static bool test_ipc_serve_right(void)
+{
+    struct thread *self = thread_current();
+    struct message msg;
+    struct thread *sender;
+    cap_t ep = ipc_endpoint_create(), call, serve, message;
+    bool ok;
+
+    if (ep < 0) {
+        return false;
+    }
+
+    call = ipc_cap_grant(self, ep);
+    serve = ipc_cap_grant(self, ep | CAP_SERVE);
+    message = ipc_cap_grant(self, call);
+
+    ok = call >= 0 && serve >= 0 && message >= 0
+         && ipc_receive(call, &msg, &sender, true, 0) == IPC_ERR_BAD_CAP
+         && ipc_receive(message, &msg, &sender, true, 0) == IPC_ERR_BAD_CAP
+         && ipc_endpoint_destroy(call) == IPC_ERR_BAD_CAP
+         && ipc_wait_for_caller(call, 1, false) == IPC_ERR_BAD_CAP
+         && ipc_cap_grant(self, call | CAP_SERVE) == IPC_ERR_BAD_CAP
+         && ipc_receive(ep, &msg, &sender, true, 0) == IPC_NO_MESSAGE
+         && ipc_receive(serve, &msg, &sender, true, 0) == IPC_NO_MESSAGE
+         && ipc_endpoint_destroy(serve) == IPC_OK
+         && ipc_receive(ep, &msg, &sender, true, 0) == IPC_ERR_BAD_CAP;
+
+    (void)ipc_cap_drop(self, ep);
+    (void)ipc_cap_drop(self, call);
+    (void)ipc_cap_drop(self, message);
+    return ok;
+}
+
+/* Three messages carrying an endpoint: the right to serve it asked for and
+ * held, held and not asked for, and asked for by one who does not have it. */
+static cap_t passer_door, passer_serve, passer_call;
+
+static void passes_endpoints(void *arg)
+{
+    const cap_t sent[3] = { passer_serve | CAP_SERVE, passer_serve, passer_call | CAP_SERVE };
+    struct message msg = { 0 }, reply = { 0 };
+    unsigned i;
+
+    (void)arg;
+
+    for (i = 0; i < 3; i++) {
+        message_set_cap(&msg, sent[i]);
+        (void)ipc_call(passer_door, &msg, &reply);
+    }
+}
+
+static bool test_ipc_serve_right_in_a_message(void)
+{
+    static const int want[3] = { IPC_NO_MESSAGE, IPC_ERR_BAD_CAP, IPC_ERR_BAD_CAP };
+    struct thread *self = thread_current(), *sender;
+    struct thread *passer = thread_create_suspended("passer", passes_endpoints, NULL);
+    cap_t door = ipc_endpoint_create(), ep = ipc_endpoint_create();
+    struct message msg, reply = { 0 };
+    bool ok = passer != NULL && door >= 0 && ep >= 0;
+    unsigned i;
+
+    if (!ok) {
+        return false;
+    }
+
+    passer_door = ipc_cap_grant(passer, door);
+    passer_serve = ipc_cap_grant(passer, ep | CAP_SERVE);
+    passer_call = ipc_cap_grant(passer, ep);
+    thread_wake(passer);
+
+    for (i = 0; i < 3; i++) {
+        struct message none;
+        struct thread *nobody;
+        cap_t got;
+
+        if (ipc_receive(door, &msg, &sender, false, TICK_HZ) != IPC_OK) {
+            ok = false;
+            break;
+        }
+
+        got = message_get_cap(&msg);
+        ok = ok && got >= 0 && ipc_receive(got, &none, &nobody, true, 0) == want[i];
+        (void)ipc_cap_drop(self, got);
+        (void)ipc_reply(sender, &reply);
+    }
+
+    (void)ipc_endpoint_destroy(ep);
+    (void)ipc_endpoint_destroy(door);
+    return ok;
 }
 
 static bool test_a_stale_capability_fails(void)
@@ -4516,7 +4611,7 @@ static bool test_a_receive_with_a_deadline_gives_up(void)
      * tick fell between the two, with no capability yet. Every other test
      * here that grants to a thread it made does it this way already.
      */
-    deadline_cap = ipc_cap_grant(t, cap);
+    deadline_cap = ipc_cap_grant(t, cap | CAP_SERVE);
 
     if (deadline_cap < 0) {
         ipc_endpoint_destroy(cap);
@@ -5852,6 +5947,77 @@ static bool test_a_thread_suspended_and_read(void)
     return true;
 }
 
+/* Whether orphans still sleeping end within two seconds, so that none of
+ * them does in the middle of the next test. */
+static bool processes_back_to(unsigned before)
+{
+    unsigned long start = hal_ticks();
+
+    while (process_slots_used() > before && hal_ticks() - start < 2UL * TICK_HZ) {
+        thread_yield();
+    }
+
+    return process_slots_used() == before;
+}
+
+/* Several threads of one process waiting for children (`user/init/main.c`). */
+#define CTEST_TWO_WAIT 921UL
+
+static bool test_two_threads_wait_for_children(void)
+{
+    unsigned before = process_slots_used();
+
+    return run_reserve_role(CTEST_TWO_WAIT, "t-two-wait") == 0 && processes_back_to(before);
+}
+
+/* Two threads mapping, and giving back the same pages, at once. */
+#define CTEST_MAP_TOGETHER 927UL
+
+static bool test_two_threads_map_at_once(void)
+{
+    size_t before;
+    int code;
+
+    thread_place_across(smp_online());
+    (void)run_reserve_role(CTEST_MAP_TOGETHER, "t-map");      /* the pools grow once */
+    before = pmm_free_pages();
+    code = run_reserve_role(CTEST_MAP_TOGETHER, "t-map");
+    thread_place_across(1);
+
+    return code == 0 && pmm_free_pages() == before;
+}
+
+/* A page unmapped by one thread while a system call of another writes it. */
+#define CTEST_PULL_AWAY 928UL
+
+static bool test_a_page_pulled_from_a_system_call(void)
+{
+    int code;
+
+    thread_place_across(smp_online());
+    code = run_reserve_role(CTEST_PULL_AWAY, "t-pull");
+    thread_place_across(1);
+
+    return code == 0 || code == -1;
+}
+
+/* A process whose parent has ended is nobody's child, and its slot is free
+ * once it ends too. */
+#define CTEST_ORPHAN      925UL
+#define CTEST_NO_CHILDREN 926UL
+
+static bool test_an_orphan_belongs_to_nobody(void)
+{
+    unsigned before = process_slots_used();
+
+    if (run_reserve_role(CTEST_ORPHAN, "t-orphan") != 0
+        || run_reserve_role(CTEST_NO_CHILDREN, "t-childless") != 0) {
+        return false;
+    }
+
+    return processes_back_to(before);
+}
+
 /*
  * **A thread on the core its process asked for** (`THREAD_START_ON`).
  *
@@ -6592,6 +6758,7 @@ static bool test_block_refuses_past_the_end(void)
 static bool test_gfx_triangles(void)                   { return luatest_role(30); }
 static bool test_g3d_orientation(void)                 { return luatest_role(31); }
 static bool test_kill_is_parent_only(void)             { return luatest_role(32); }
+static bool test_kill_reaches_a_low_band(void)         { return luatest_role(56); }
 static bool test_cap_release_frees_slots(void)         { return luatest_role(35); }
 static bool test_inflate_round_trip(void)              { return luatest_role(36); }
 static bool test_pdf_scanner(void)                     { return luatest_role(37); }
@@ -7472,8 +7639,8 @@ static bool test_an_interrupt_wait_takes_a_caller_too(void)
         return false;
     }
 
-    either_waiter_cap = ipc_cap_grant(waiter, ep);
-    either_caller_cap = ipc_cap_grant(caller, ep);
+    either_waiter_cap = ipc_cap_grant(waiter, ep | CAP_SERVE);
+    either_caller_cap = ipc_cap_grant(caller, ep | CAP_SERVE);
 
     if (either_waiter_cap < 0 || either_caller_cap < 0) {
         irq_release(either_lines[0]);
@@ -7723,10 +7890,10 @@ static bool test_an_interrupt_wait_takes_a_caller_on_either_endpoint(void)
         return false;
     }
 
-    both_waiter_caps[0] = ipc_cap_grant(waiter, eps[0]);
-    both_waiter_caps[1] = ipc_cap_grant(waiter, eps[1]);
-    both_caller_caps[0] = ipc_cap_grant(caller, eps[0]);
-    both_caller_caps[1] = ipc_cap_grant(caller, eps[1]);
+    both_waiter_caps[0] = ipc_cap_grant(waiter, eps[0] | CAP_SERVE);
+    both_waiter_caps[1] = ipc_cap_grant(waiter, eps[1] | CAP_SERVE);
+    both_caller_caps[0] = ipc_cap_grant(caller, eps[0] | CAP_SERVE);
+    both_caller_caps[1] = ipc_cap_grant(caller, eps[1] | CAP_SERVE);
 
     if (both_waiter_caps[0] < 0 || both_waiter_caps[1] < 0
         || both_caller_caps[0] < 0 || both_caller_caps[1] < 0) {
@@ -8454,7 +8621,7 @@ static bool test_destroying_an_endpoint_reaches_a_process(void)
     /* Before it can run, which is the ordering that has bitten this codebase
      * four separate times: a process that starts before its capabilities are
      * in place finds an empty table. */
-    if (ipc_cap_grant(p->thread, ep) != 0) {
+    if (ipc_cap_grant(p->thread, ep | CAP_SERVE) != 0) {
         process_abandon(p);
         (void)ipc_endpoint_destroy(ep);
         return false;
@@ -11139,7 +11306,7 @@ static bool test_a_reply_reaches_a_caller_on_another_processor(void)
         return false;
     }
 
-    reply_server_cap = ipc_cap_grant(server, ep);
+    reply_server_cap = ipc_cap_grant(server, ep | CAP_SERVE);
     reply_caller_cap = ipc_cap_grant(caller, ep);
 
     if (reply_server_cap < 0 || reply_caller_cap < 0) {
@@ -12077,6 +12244,10 @@ static const struct test tests[] = {
     { "process: workers leave as their process ends, on every core", test_workers_leave_as_their_process_ends },
     { "reserve: addresses reserved, protected and released", test_addresses_reserved_and_protected },
     { "thread: suspended, its registers read, and resumed", test_a_thread_suspended_and_read },
+    { "threads: two wait for children at once", test_two_threads_wait_for_children },
+    { "process: an orphan belongs to nobody", test_an_orphan_belongs_to_nobody },
+    { "mem: two threads map and unmap at once", test_two_threads_map_at_once },
+    { "mem: a page pulled from under a system call", test_a_page_pulled_from_a_system_call },
     { "process: an image has its gigabyte, and no more", test_an_image_has_its_gigabyte },
 #if defined(__aarch64__)
     { "vcpu: a guest runs ten instructions and stops", test_a_guest_runs_and_stops },
@@ -12096,6 +12267,8 @@ static const struct test tests[] = {
     { "ipc: both arrival orders work",         test_ipc_works_in_both_arrival_orders },
     { "ipc: destroy wakes the blocked",        test_destroying_an_endpoint_wakes_the_blocked },
     { "ipc: a stale capability fails",         test_a_stale_capability_fails },
+    { "ipc: only who may serve receives or destroys", test_ipc_serve_right },
+    { "ipc: a message passes that right when asked", test_ipc_serve_right_in_a_message },
     { "ipc: an out-of-range index fails",      test_a_capability_index_out_of_range_fails },
     { "ipc: endpoints are reclaimed",          test_endpoints_are_reclaimed },
     { "ipc: a non-blocking receive returns",   test_a_nonblocking_receive_returns_empty },
@@ -12180,6 +12353,7 @@ static const struct test tests[] = {
     { "gfx: triangles fill and meet",          test_gfx_triangles },
     { "3d: the near faces are the drawn ones", test_g3d_orientation },
     { "kill: a sibling may not be ended",      test_kill_is_parent_only },
+    { "kill: a process in a low band still ends", test_kill_reaches_a_low_band },
     { "cap: forty regions, made and released", test_cap_release_frees_slots },
     { "inflate: a stream from elsewhere",      test_inflate_round_trip },
     { "pdf: the scanner reads what it should", test_pdf_scanner },

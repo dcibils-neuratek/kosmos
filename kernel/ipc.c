@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "syscall.h"
 #include "ipc.h"
 #include "pool.h"
 #include "pmm.h"
@@ -167,7 +168,9 @@ unsigned ipc_endpoints_total(void)
 static struct endpoint *resolve(struct thread *t, cap_t index);
 static struct endpoint *resolve_as(struct thread *t, cap_t index,
                                    unsigned *generation);
-static cap_t install(struct thread *t, struct endpoint *ep, unsigned generation);
+static struct endpoint *resolve_serving(struct thread *t, cap_t index,
+                                        unsigned *generation);
+static cap_t install(struct thread *t, struct endpoint *ep, unsigned generation, bool serve);
 static struct memobj *resolve_memory_as(struct thread *t, cap_t index,
                                         unsigned *generation, bool *readonly);
 static cap_t install_memory(struct thread *t, struct memobj *m,
@@ -220,12 +223,23 @@ static void message_deliver(struct thread *to, struct thread *from,
 
     if (sending >= 0) {
         unsigned generation = 0;
-        struct endpoint *ep = resolve_as(from, sending, &generation);
+        bool serve = (sending & CAP_SERVE) != 0;
+        struct endpoint *ep;
+
+        /* The right to serve goes along only when asked for, and only from
+         * a sender that has it. */
+        sending &= ~CAP_SERVE;
+        ep = serve ? resolve_serving(from, sending, &generation) : NULL;
+        serve = ep != NULL;
+
+        if (ep == NULL) {
+            ep = resolve_as(from, sending, &generation);
+        }
 
         /* With the generation the sender's slot held, not the object's now:
          * see `install`. */
         if (ep != NULL) {
-            message_set_cap(dst, install(to, ep, generation));
+            message_set_cap(dst, install(to, ep, generation, serve));
         } else {
             /*
              * Or a region of memory, which travels exactly the same way and
@@ -681,6 +695,32 @@ static struct endpoint *resolve(struct thread *t, cap_t index)
     return resolve_as(t, index, NULL);
 }
 
+/*
+ * The endpoint `index` names, if the thread may serve it. Read without the
+ * table's lock, the generation before `served` and written after it: a
+ * generation written for a later capability is then seen with that one's
+ * `served`, or matches nothing.
+ */
+static struct endpoint *resolve_serving(struct thread *t, cap_t index, unsigned *generation)
+{
+    struct cap *slot = cap_slot(t->caps, index);
+
+    if (slot != NULL && slot_kind(slot) == CAP_ENDPOINT) {
+        unsigned held = __atomic_load_n(&slot->generation, __ATOMIC_ACQUIRE);
+        struct endpoint *e = __atomic_load_n(&slot->served, __ATOMIC_RELAXED);
+
+        if (e != NULL && e->in_use && held == e->generation) {
+            if (generation != NULL) {
+                *generation = held;
+            }
+
+            return e;
+        }
+    }
+
+    return NULL;
+}
+
 /* The generation `index` holds in `t`'s table. Read as `resolve_as` reads. */
 static unsigned slot_generation(struct thread *t, cap_t index)
 {
@@ -701,7 +741,7 @@ static unsigned slot_generation(struct thread *t, cap_t index)
  * matches the stranger. Carrying the sender's gives it one that is stale on
  * arrival, which is the right answer for something that no longer exists.
  */
-static cap_t install(struct thread *t, struct endpoint *ep, unsigned generation)
+static cap_t install(struct thread *t, struct endpoint *ep, unsigned generation, bool serve)
 {
     struct captable *c = t->caps;
     unsigned long flags;
@@ -717,7 +757,8 @@ again:
             slot->endpoint = ep;
             slot->memory = NULL;
             slot->irq = NULL;
-            slot->generation = generation;
+            __atomic_store_n(&slot->served, serve ? ep : NULL, __ATOMIC_RELAXED);
+            __atomic_store_n(&slot->generation, generation, __ATOMIC_RELEASE);
             slot_set_kind(slot, CAP_ENDPOINT);  /* last: see `slot_kind` */
             spin_unlock(&c->lock, flags);
             return i;
@@ -1029,6 +1070,7 @@ static struct memobj *empty_slot(struct cap *slot)
      * than one being taken apart (`slot_kind`). */
     slot_set_kind(slot, CAP_NONE);
     slot->endpoint = NULL;
+    slot->served = NULL;
     slot->memory = NULL;
     slot->irq = NULL;
     slot->object = NULL;
@@ -1175,7 +1217,7 @@ again:
         ep->awaiting_reply = NULL;
         spin_unlock(&ep->lock, flags);
 
-        index = install(self, ep, ep->generation);
+        index = install(self, ep, ep->generation, true);
 
         if (index < 0) {
             flags = spin_lock(&ep->lock);
@@ -1198,8 +1240,15 @@ again:
 cap_t ipc_cap_grant(struct thread *to, cap_t from_index)
 {
     unsigned generation = 0;
-    struct endpoint *ep = resolve_as(thread_current(), from_index, &generation);
+    struct endpoint *ep;
     struct memobj *m;
+
+    if (from_index > 0 && (from_index & CAP_SERVE) != 0) {
+        ep = resolve_serving(thread_current(), from_index & ~CAP_SERVE, &generation);
+        return ep != NULL ? install(to, ep, generation, true) : IPC_ERR_BAD_CAP;
+    }
+
+    ep = resolve_as(thread_current(), from_index, &generation);
 
     /*
      * **Or a region**, with a reference of its own: what a process starting
@@ -1220,7 +1269,7 @@ cap_t ipc_cap_grant(struct thread *to, cap_t from_index)
     /* The index the recipient gets is unrelated to the one the granter used.
      * An index is meaningful only inside the table it came from, which is
      * what stops one from being guessed or forged elsewhere. */
-    return install(to, ep, generation);
+    return install(to, ep, generation, false);
 }
 
 /* Wakes a thread out of an IPC wait with a result. */
@@ -1282,9 +1331,9 @@ static void teardown(struct endpoint *ep)
 int ipc_endpoint_destroy(cap_t index)
 {
     struct thread *self = thread_current();
-    struct endpoint *ep = resolve(self, index);
+    unsigned held = 0;
+    struct endpoint *ep = resolve_serving(self, index, &held);
     unsigned long epflags;
-    unsigned held;
 
     if (ep == NULL) {
         return IPC_ERR_BAD_CAP;
@@ -1298,8 +1347,6 @@ int ipc_endpoint_destroy(cap_t index)
      * another core and taken it down - and the slot may already be a new
      * endpoint belonging to somebody else, which destroying would end.
      */
-    held = slot_generation(self, index);
-
     if (!ep->in_use || held != ep->generation) {
         spin_unlock(&ep->lock, epflags);
         return IPC_ERR_BAD_CAP;
@@ -1684,7 +1731,7 @@ int ipc_receive(cap_t index, struct message *msg, struct thread **sender,
                 bool nonblocking, unsigned long timeout)
 {
     struct thread *self = thread_current();
-    struct endpoint *ep = resolve(self, index);
+    struct endpoint *ep = resolve_serving(self, index, NULL);
     struct thread *s;
     unsigned long  epflags;
 
@@ -1861,7 +1908,7 @@ int ipc_receive(cap_t index, struct message *msg, struct thread **sender,
 int ipc_wait_for_caller(cap_t index, unsigned long ticks, bool or_input)
 {
     struct thread *self = thread_current();
-    struct endpoint *ep = resolve(self, index);
+    struct endpoint *ep = resolve_serving(self, index, NULL);
     unsigned long epflags;
 
     if (ep == NULL) {
@@ -1921,7 +1968,7 @@ int ipc_wait_for_caller(cap_t index, unsigned long ticks, bool or_input)
 struct endpoint *ipc_endpoint_lock(struct thread *t, cap_t index,
                                    unsigned long *flags)
 {
-    struct endpoint *ep = resolve(t, index);
+    struct endpoint *ep = resolve_serving(t, index, NULL);
 
     if (ep == NULL) {
         return NULL;

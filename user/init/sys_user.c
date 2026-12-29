@@ -839,6 +839,16 @@ static int l_endpoint(lua_State *L)
     return 1;
 }
 
+/* sys.serve(cap): `cap` as a list for `sys.spawn` takes it, for a child that
+ * is to answer on it. */
+static int l_serve(lua_State *L)
+{
+    lua_Integer cap = luaL_checkinteger(L, 1);
+
+    lua_pushinteger(L, cap >= 0 ? (cap | CAP_SERVE) : cap);
+    return 1;
+}
+
 static int l_destroy(lua_State *L)
 {
     long cap = (long)luaL_checkinteger(L, 1);
@@ -3111,6 +3121,7 @@ void kosmos_quake_kit(lua_State *L) __attribute__((weak));
 void kosmos_quake3_kit(lua_State *L) __attribute__((weak));
 void kosmos_snes_kit(lua_State *L) __attribute__((weak));
 void kosmos_apptest_kit(lua_State *L) __attribute__((weak));
+void kosmos_syscalltest_kit(lua_State *L) __attribute__((weak));
 void kosmos_cxxtest_kit(lua_State *L) __attribute__((weak));
 void kosmos_posixtest_kit(lua_State *L) __attribute__((weak));
 void kosmos_icutest_kit(lua_State *L) __attribute__((weak));
@@ -3208,6 +3219,8 @@ static const struct {
     { "snes",     kosmos_snes_kit, 1 },
     /* In no image but its own: the loader's test (`docs/elf.md`). */
     { "apptest",  kosmos_apptest_kit, 1 },
+    /* Random input for every system call (`docs/security.md` X1). */
+    { "syscalltest", kosmos_syscalltest_kit, 1 },
     /* C++ on Kosmos, in no image but its own (`docs/webkit.md` W1d). */
     { "cxxtest",  kosmos_cxxtest_kit, 1 },
     /* The POSIX layer, in no image but its own (`docs/w3.md`). */
@@ -3651,6 +3664,7 @@ static const luaL_Reg sys_functions[] = {
     { "libraries", l_libraries },
     { "endpoint", l_endpoint },
     { "destroy",  l_destroy },
+    { "serve",    l_serve },
     { "release",  l_release },
     { "scheduler",   l_scheduler },
     { "sched_lane",  l_sched_lane },

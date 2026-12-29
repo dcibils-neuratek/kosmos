@@ -46,6 +46,14 @@
 #define SYS_RECEIVE     5   /* (cap, msg, &sender, flags) -> 0 or error */
 #define SYS_REPLY       6   /* (sender, msg)          -> 0 or error    */
 #define SYS_GETCHAR     7   /* ()                     -> byte, or -1    */
+/*
+ * Added to an endpoint's index in the list SYS_SPAWN and SYS_SPAWN_IMAGE
+ * take, or to a message's `cap_plus_one`: whoever gets it may serve the
+ * endpoint - receive on it and destroy it. Without it they may only call.
+ * Whoever made an endpoint may serve it, and only one who may can pass it on.
+ */
+#define CAP_SERVE       0x40000000
+
 #define SYS_SPAWN       8   /* (arg, caps, ncaps, flags) -> child id     */
 #define SYS_WAIT        9   /* (&wait_result, flags)  -> 0 or error      */
 #define SYS_TICKS      10   /* ()                     -> monotonic ticks  */

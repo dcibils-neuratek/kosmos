@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-29, at 0.12.514.
+Last updated: 2026-12-29, at 0.12.515.
 
 ---
 
@@ -20,7 +20,9 @@ band to the server (0.12.510, 18.1414). A path's mount is found at once, and a r
 took 21 (0.12.513, 18.1419). Agreed the same day: security first, every application sandboxed (`security.md`).
 Sandboxes chooses a machine's
 processors, Android has four, and a machine ends with its window (0.12.514, 18.1420).
-**Next**: random input at every system call (X1); the T14's radios when it is on, and R1-12, each main
+Random system calls (X1) found five faults in Nebula the same evening, among them that any program could end
+a server or stop the computer; they are fixed (0.12.515, 18.1421).
+**Next**: a page unmapped while Nebula copies into it (0.12.516), then the servers' protocols (X2); the T14's radios when it is on, and R1-12, each main
 application used for an hour.
 
 **28 December**: the M700 answered from 0.12.386 after 13 days and 12 hours up, its log saved in

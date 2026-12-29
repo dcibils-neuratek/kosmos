@@ -129,7 +129,7 @@ static bool bench_ipc_roundtrip(struct bench_result *out)
         return false;
     }
 
-    ipc_server_cap = ipc_cap_grant(server, client_cap);
+    ipc_server_cap = ipc_cap_grant(server, client_cap | CAP_SERVE);
     if (ipc_server_cap < 0) {
         return false;
     }

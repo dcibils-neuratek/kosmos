@@ -175,6 +175,33 @@ point 5 with a download and the VPN.
    reaches a new connection), and the VPN's note kept in the stack (it is
    not back).
 
+## Step 6: a watchdog - agreed 29 December 2026, not built
+
+Diego: "a bad driver hangs the system so Kosmos can supervise it and act upon",
+"so would this be a watchdog kind of service?", and "yes" to this split. `init`
+hears of a server or driver that crashes and never of one that hangs. MINIX 3's
+reincarnation server and QNX's availability manager do both.
+
+It is `init`'s work and no service of its own: `init` holds what each one is
+started with, and a second service would need that power and a watcher too.
+
+| | What | When |
+|---|---|---|
+| H1 | **`init` asks each one whether it is there**, and ends one that stays silent; step 2 then starts it again. The thread that does the work answers, or a stuck driver would say it is well. Each has a time limit of its own, and says "still working" while it waits for its device: a slow disk is not a hung one | Release 1 |
+| H2 | **A dead driver's device is switched off**: its access to memory (bus mastering) ends with the process, before its memory is given to anyone else. Nothing found in the tree does this today | Release 1 |
+| H3 | **A driver that keeps failing is set aside**: left off, the person told, and Try again offered. If a start never finishes, the next one leaves out the driver it stopped at. Never deleted, since a loose cable looks the same | Release 1 |
+| H4 | USB, the disk server and the console come back (the rest of step 4) | after |
+| H5 | Nebula restarts the computer if `init` stops answering | after |
+| H6 | The computer's own watchdog restarts it if Nebula stops | after |
+
+Not covered: the drivers inside Nebula (NVMe, PS/2, virtio, the serial line, the
+first sound driver), and a device that writes over memory while its driver lives,
+which needs the IOMMU (`security.md` X13).
+
+**The checks**: a driver made to hang on purpose is back within its limit while a
+download and the desktop go on; one that is slow and says so is left alone; one that
+hangs four times is set aside and said; a device whose driver was killed writes nothing.
+
 ## Step 5: a system application
 
 Every server and driver, running or not, since when, how often restarted,

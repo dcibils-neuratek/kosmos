@@ -10,6 +10,11 @@ This is the analysis: who attacks, what stops them today, what does not, and
 the order of the work. The state of each protection was read from the tree on
 that day.
 
+The walls, drawn, with what is built and what is not:
+`security-architecture.png`, from `security-architecture.html`.
+One application and the rings around it: `security-rings.png`, from
+`security-rings.html`.
+
 ## In short
 
 - The design is the strong part. The kernel is small, most drivers and all
@@ -52,7 +57,7 @@ that day.
 
 | | What | Proved by |
 |---|---|---|
-| X1 | **Random input against every system call.** A process that calls all of them with wrong numbers, wrong addresses, closed capabilities and lengths at the edges, from several threads, for a fixed seed | The kernel never panics, and the pools come back to where they were |
+| X1 | **Built, 0.12.515: five faults found and fixed (`testing.md` 18.1421); a sixth, a page unmapped while Nebula copies into it, is next.** **Random input against every system call.** A process that calls all of them with wrong numbers, wrong addresses, closed capabilities and lengths at the edges, from several threads, for a fixed seed | The kernel never panics, and the pools come back to where they were |
 | X2 | **Random input against every server's protocol.** The same, for each declared struct | The server answers with an error, and still answers a good request |
 | X3 | **Broken files and packets on the Mac.** Each C reader that compiles there, changed input by input under the undefined behaviour checks: pictures, archives, fonts, PDF, mail, FAT, exFAT, kfs, TCP/IP, DNS, DHCP, SMB, TLS's records. Vendored readers with the inputs their authors keep | A minute in the gate from a kept set, an hour before a release, every fault found kept as a test |
 | X3b | **Kosmos attacked from another computer** (Diego, 29 December: "we should run external self-inflicted attacks to the OS to see if it holds"). From the Mac against a guest and the M700, and no other machine: every open port found, broken and half-finished requests to each server, wrong passwords by the hundred, connections held open and floods, broken packets, a hostile web page, a hostile file, and a hostile program inside | The desktop, `/Home` and every server still answer; nothing is read without the password; the firewall says what it stopped |
