@@ -55092,3 +55092,38 @@ line, or ends. If it asks for a line, the held keys begin it. If it ends they ar
 - **`x86-ssh`** types a line at a program that sleeps after each key, then a key and a line. With the old Terminal the program was given `bee` of
   `between-reads`, twice in two runs.
 - `x86-mail-7` asked whether the server had hung up as soon as it had answered QUIT, and now waits for it.
+
+#### 18.1416 A turn of 8 ms, and the busy machine measured (29 December 2026, 0.12.511)
+
+`busytest` starts programs that only calculate and measures, beside them, a megabyte read from the disk, a round trip to a server, how late a
+sleeping thread is woken, and how much the calculating programs got done. On the M700, two runs of each:
+
+| | 40 ms turns | 8 ms turns |
+|---|---|---|
+| 1 MB from the disk, mean | 277-345 ms | 85-150 ms |
+| 1 MB from the disk, worst | 660-704 ms | 180-349 ms |
+| a round trip, mean | 38-42 ms | 12 ms, and 0.035 ms in one run of four |
+| work done by 8 programs | 318,600 | 298,600 and 300,000 (-6%) |
+
+The work done by four programs varied too much between runs to compare. With nothing calculating, a megabyte takes 2.6 ms and a round trip
+0.02. A turn is 8 ms by default from here (`quantum_ticks`); a setting saved on a machine still wins. The M700's run includes `busytest 8`
+and fails if a megabyte takes a second.
+
+Two suites failed in the check before 0.12.510 was pushed, and neither was its fault. `x86-info` reads its disk with `kfs.lua get`, which opens it read-only: when the
+machine had stopped in the middle of a write, the tool had to finish that write and refused itself. It now keeps the finished write in
+memory and leaves the image alone (two checks in `test_kfs.lua`). `x86-maps` copied the map before its last tile was in, and now waits for it.
+
+#### 18.1417 A message is fitted by its own width (29 December 2026, 0.12.511)
+
+The gate failed `x86-mail-12`: a page that fits was shown at 65%. The message opened just before it is 154% of the pane's width. WebKit's
+"finished" for that one arrived after the next had been given, so its width was measured and used for the next, and the next one's own was never asked.
+
+Each page given to a view is counted now (`View::given`, the wrapping page's `id`). A width counts only when it was measured in the page last given, and
+a "finished" before that page's load has begun is left out (`webkit.cpp`).
+
+- **`x86-mail-12`** goes from a long, wide message to one that fits, by the keys, six times at different moments. The old kit showed the second at 65% in
+  three runs of three.
+- `x86-dots` looked for a 12 ms turn in Scheduler's menu, which is 8 ms now. The M700's run waits for the network card's counts, said 30 s after the start.
+- `x86-servers` failed twice this day with "a 4 MB get did not come back as it was sent". The file was whole. The test read up to the first line that
+  begins with `END`, and 4 MB of random bytes in base64 has such a line one time in four; it reads to a line that is `END` alone now, as
+  `kosmos_telnet.py` always has.

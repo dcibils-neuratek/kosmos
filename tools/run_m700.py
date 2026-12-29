@@ -245,7 +245,13 @@ class Suite:
 
 
     def network(self):
-        e1000 = self.m.run("log e1000:")
+        # Said half a minute after the start.
+        for _ in range(20):
+            e1000 = self.m.run("log e1000:")
+            if "at 30 s the card counted" in e1000:
+                break
+            time.sleep(2)
+
         self.outputs["log e1000"] = e1000
         self.check("its MAC reset as e1000e does it" in e1000,
                    "the I219 was not reset before it was used")
@@ -507,6 +513,21 @@ class Suite:
                   or None)
         self.check("PASS:" in out, "latency did not pass: " + out.strip()[-200:])
 
+    def busy(self):
+        """How long a program waits while others keep every processor busy."""
+        out, _ = self.test("a busy machine", "busytest 8")
+
+        for name, key in (("disk 1 MB", "busy disk 1 MB"), ("round trip", "busy round trip"),
+                          ("woken late", "busy woken late")):
+            line = re.escape(name) + r"\s+mean\s+"
+            self.note(key + " mean ms", number(line + r"([\d.]+)", out))
+            self.note(key + " worst ms", number(line + r".*worst\s+([\d.]+)", out))
+
+        self.note("busy work done", number(r"work done\s+(\d+)", out, int))
+        worst = self.numbers.get("busy disk 1 MB worst ms")
+        self.check(worst is not None and worst < 1000,
+                   "a megabyte took %s ms from the disk with the machine busy" % worst)
+
     def frames(self):
         out, _ = self.test("the window manager, busy", "frames 5")
         self.note("frame mean us", number(r"busy\s+[\d.]+ ms total\s+([\d.]+) us mean", out))
@@ -571,6 +592,7 @@ class Suite:
 
             if k == 1:
                 self.frames()
+                self.busy()
 
             picture = os.path.join(self.folder, "apps-%d.png" % k)
             started = time.monotonic()

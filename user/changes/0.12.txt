@@ -1,3 +1,10 @@
+0.12.511  29 December 2026
+Responsiveness: programs wait less while others are busy
+    Each program's turn on the processor is now 8 thousandths of a second.
+    A length chosen in Scheduler is kept.
+Mail: a message is no longer shrunk because the one before it was wide
+    It happened when going quickly from one to the next.
+
 0.12.510  29 December 2026
 Busy programs: they no longer hold up a program that is waiting for the disk
     With every processor busy, a program could wait for as long as the busy

@@ -21,8 +21,8 @@ window drawn in `docs/scheduler.html`. Nothing here is built.
   always runs first; audio's is guarded by a budget (a thread there that
   runs a full ring's time without sleeping drops back).
 - **The quantum**: how long a thread may run before an equal gets a turn -
-  `TICK_HZ / 10`, 25 ticks or 100 ms at `TICK_HZ` 250 (`kernel/sched_prio.c`) -
-  changeable. This said ten ticks and 40 ms, which it has not been.
+  `TICK_HZ / 125`, 2 ticks or 8 ms at `TICK_HZ` 250 (`kernel/sched_prio.c`) -
+  changeable. It was 100 ms until 0.12.511 (`testing.md` 18.1416).
 - **Every thread has a home core**, the least busy one when it was made,
   and moves only when asked, as it blocks (`thread_move`, for game mode).
   Each core has its own queue.

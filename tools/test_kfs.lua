@@ -585,6 +585,38 @@ assert(kfs.begin())
 assert(kfs.store(sb, "/crashed", "survived", 2))
 assert(kfs.commit(sb, "after-commit"))
 
+-- The image tool reads that file from a copy of this disk, and leaves the
+-- copy as it was.
+do
+  local path = os.tmpname()
+  local out = assert(io.open(path, "wb"))
+
+  for block, data in pairs(disk) do
+    out:seek("set", block * kfs.BLOCK)
+    out:write(data)
+  end
+
+  out:close()
+
+  local function bytes(name)
+    local f = io.open(name, "rb")
+    local all = f and f:read("a")
+
+    if f then f:close() end
+    return all
+  end
+
+  local before = bytes(path)
+  local got = os.execute(("%s tools/kfs.lua get %s /crashed %s.out >/dev/null 2>&1")
+                         :format(arg[-1], path, path))
+
+  check(got and bytes(path .. ".out") == "survived",
+        "the image tool reads a disk whose last write was cut short")
+  check(bytes(path) == before, "and does not change it")
+  os.remove(path)
+  os.remove(path .. ".out")
+end
+
 -- Before recovery, the file is not there: only the journal knows about it.
 local remounted = assert(kfs.mount())
 check(kfs.find(remounted, "/crashed") == nil,

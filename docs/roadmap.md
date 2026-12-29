@@ -1575,10 +1575,13 @@ are in 155 to 179 pieces and WebKit's 226 MB file in 52. Read with nothing else 
 so the pieces are not what made a megabyte take 50 to 130 ms while JetSki opened. That was the wait for a processor (`testing.md`
 18.1414).
 
-**A thread that wakes waits a whole turn behind a busy program of its own band - OPEN 29 December 2026.** With four programs
-calculating on the M700's four processors, a megabyte read took 300 ms on average at a turn of 100 ms, 129 at 40, 84 at 20, 41 at 8
-and 28 at 4; it takes 3 with nothing else running. The M700 is set to 40. Either the turn is shorter by default, or a thread that slept goes
-ahead of one that used its whole turn. For Diego to decide, with what each costs a long calculation measured first.
+**A thread that wakes waits a whole turn behind a busy program of its own band - SHORTER in 0.12.511, still OPEN** (29 December
+2026). A turn is 8 ms by default where it was 100, and the M700 is set to 8 where it was 40 (Diego: "yes"). `busytest` measures it
+(`testing.md` 18.1416). A program still waits about one turn for each answer from a server while every processor is busy. What is left:
+a thread that slept goes ahead of one that used its whole turn.
+
+**What a kernel change costs, measured every time - AGREED 29 December 2026.** `busytest` is in the M700's run. Next: the drift below found and
+a new baseline recorded; `make bench` run whenever the kernel changes and before a push; and the same for x86-64.
 
 **The benchmarks have drifted from their baseline - OPEN 29 December 2026.** At 0.12.509 `ipc_roundtrip` is 21.6% over it,
 `context_switch` 16.2%, `alloc_table` 15.2% and `serialize` 5.1%. Find the commits that did it before recording a new one.

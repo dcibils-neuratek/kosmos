@@ -159,13 +159,16 @@ struct View {
     // **A page given, not fetched** (`webkit_html`): what it was and as
     // whose, kept so Load Pictures can give it again; whether it is in the
     // sandboxed frame (a view without scripts), the page zoom fitting it to
-    // the view, and whether that was asked of it yet.
+    // the view, whether it has been fitted, which page it is, counted, and
+    // whether its load has begun.
     String pageText;
     String pageBase;
     bool wrapped = false;
     bool heldPage = false;          // given while the rule lists compiled
     double zoom = 1;
-    bool fitAsked = false;
+    bool fitted = false;
+    uint32_t given = 0;
+    bool begun = false;
     // **Remote loads held** (`webkit_remote`): a view made with `remote` 0
     // has a user content controller of its own - every rule list the others
     // have, and the one that blocks the network while `holding`.
@@ -348,6 +351,7 @@ void urlInto(WKURLRef, char* into, size_t room);
 void didStart(WKPageRef, WKNavigationRef, WKTypeRef, const void* info)
 {
     auto* view = viewOf(info);
+    view->begun = true;
     view->crashed = false;
     view->loading = true;
     view->asked = false;
@@ -929,10 +933,15 @@ void traceSummary(View*, const char* how);
  */
 void widthArrived(WKTypeRef result, WKErrorRef, void* context)
 {
-    auto* view = views.find(static_cast<int>(reinterpret_cast<intptr_t>(context)));
+    auto asked = reinterpret_cast<uint64_t>(context);
+    auto* view = views.find(static_cast<int>(asked & 0xffffffff));
     if (!view || !result || WKGetTypeID(result) != WKDoubleGetTypeID())
         return;
     double wider = WKDoubleGetValue(static_cast<WKDoubleRef>(result));
+    // Another page has been given since, or the one before it answered.
+    if (asked >> 32 != view->given || !wider)
+        return;
+    view->fitted = true;
     if (!(wider > 1.01))
         return;
     double zoom = std::max(0.5, view->zoom / wider);
@@ -947,22 +956,24 @@ void widthArrived(WKTypeRef result, WKErrorRef, void* context)
 
 void askWidth(View* view)
 {
-    auto script = adoptWK(WKStringCreateWithUTF8CString(
-        "(function () { var f = document.querySelector('iframe'); var d = f && f.contentDocument;"
+    auto script = adoptWK(WKStringCreateWithUTF8CString(makeString(
+        "(function () { if (document.documentElement.id != 'given"_s, view->given, "') return 0;"
+        " var f = document.querySelector('iframe'); var d = f && f.contentDocument;"
         " var e = d && d.documentElement; if (!e || !e.clientWidth) return 0;"
-        " return Math.max(e.scrollWidth, d.body ? d.body.scrollWidth : 0) / e.clientWidth; })()"));
+        " return Math.max(e.scrollWidth, d.body ? d.body.scrollWidth : 0) / e.clientWidth; })()"_s).utf8().data()));
     WKPageEvaluateJavaScriptInMainFrame(view->page, script.get(),
-        reinterpret_cast<void*>(static_cast<intptr_t>(view->id)), widthArrived);
+        reinterpret_cast<void*>(static_cast<uint64_t>(view->given) << 32 | static_cast<uint32_t>(view->id)), widthArrived);
 }
 
 void didFinish(WKPageRef, WKNavigationRef, WKTypeRef, const void* info)
 {
     auto* view = viewOf(info);
+    // The page before the one just given, whose own load has not begun.
+    if (view->wrapped && !view->begun)
+        return;
     traceSummary(view, "finished");
-    if (view->wrapped && !view->fitAsked) {
-        view->fitAsked = true;
+    if (view->wrapped && !view->fitted)
         askWidth(view);
-    }
     if (view->blocked || view->cookiesBlocked)
         fprintf(stderr, "webkit: view %d kept out %u requests, cookies of %u\n", view->id, view->blocked, view->cookiesBlocked);
     view->loading = false;
@@ -2183,10 +2194,10 @@ namespace {
  * `allow-scripts`, no `allow-forms`: nothing in the page runs, and nothing
  * is sent. The frame is the view's size and scrolls itself.
  */
-String wrapped(const String& page)
+String wrapped(const String& page, uint32_t given)
 {
     StringBuilder out;
-    out.append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>"
+    out.append("<!DOCTYPE html><html id=given"_s, given, "><head><meta charset=\"utf-8\"><style>"
         "html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #fff }"
         " iframe { display: block; border: 0; width: 100%; height: 100% }"
         "</style></head><body><iframe sandbox=\"allow-same-origin allow-popups "
@@ -2212,9 +2223,11 @@ void givePage(View* view)
     }
     view->refused = false;
     view->zoom = 1;
-    view->fitAsked = false;
+    view->fitted = false;
+    view->given++;
+    view->begun = false;
     WKPageSetPageZoomFactor(view->page, 1);
-    String text = view->wrapped ? wrapped(view->pageText) : view->pageText;
+    String text = view->wrapped ? wrapped(view->pageText, view->given) : view->pageText;
     auto html = adoptWK(WKStringCreateWithUTF8CString(text.utf8().data()));
     auto base = view->pageBase.isEmpty() ? nullptr
         : adoptWK(WKURLCreateWithUTF8CString(view->pageBase.utf8().data()));

@@ -1171,6 +1171,9 @@ WIDE = ("From: Weekly Wide <wide@example.net>\r\n"
         "<td style=\"text-align:right;background:#d0e0e8\"><p>The right edge, which must be seen.</p>"
         "</td></tr></table>\r\n").encode()
 
+# The same with enough below it to be some time in laying out.
+WIDE_LONG = WIDE + b"".join(b"<p>Line %d of a long newsletter.</p>\r\n" % n for n in range(1, 1501))
+
 
 # A picture far wider than its column, not loaded: the column is what the
 # page is, so it is not shrunk.
@@ -3477,7 +3480,7 @@ def part12(image):
     megabytes = 32 + (os.path.getsize(built) // (1 << 20) if broken != "nowebkit" else 0)
 
     try:
-        w = mail_window(image, [CODE_TEXT, LONG_PAGE, PICTURE_WIDE, WIDE, web_message(far.server_address[1])], 8, said,
+        w = mail_window(image, [CODE_TEXT, LONG_PAGE, PICTURE_WIDE, WIDE_LONG, web_message(far.server_address[1])], 8, said,
                         megabytes=megabytes, files=files, memory="1G")
         guest, R = w.guest, w.R
         said["kit"] = re.findall(r"mail: (HTML by WebKit|no WebKit here[^\r\n]*)", guest.seen)
@@ -3576,6 +3579,25 @@ def part12(image):
         said["picture_row"] = guest.wait_for_line("mail: showing ", "the third row shown", mark)
         said["picture"] = guest.wait_for_line("mail: html shown at ", "the big pictures shown", mark)
 
+        # From the wide one to the first, while the wide one is still being
+        # laid out: its width is not the first's.
+        said["hurried"] = []
+        w.click(w.lx + 100, w.ly + w.rh // 2)
+        time.sleep(1)
+        for wait in (0, 0.05, 0.1, 0.2, 0.3, 0.45):
+            mark = len(guest.seen)
+            guest.sendkey("down")
+            guest.wait_for_line("mail: showing 7, The wide one", "the wide one", mark)
+            time.sleep(wait)
+            mark = len(guest.seen)
+            guest.sendkey("up")
+            guest.wait_for_line("mail: html given to WebKit, 1266 bytes", "the first given", mark)
+            mark = guest.seen.rfind("mail: html given to WebKit, 1266 bytes")
+            guest.wait_for_line("mail: html shown at ", "the first shown", mark)
+            time.sleep(1.5)
+            guest._read_available()
+        said["hurried"] += re.findall(r"fitted at (\d+)%", guest.seen[mark:])
+
         # The words of a message, copied: all of a long page, then a text's
         # second press on a word, a drag along its first line, and all of it.
         def shown(subject):
@@ -3665,6 +3687,8 @@ def part12(image):
         fails.append("the link pressed was not handed to JetSki: %r" % said.get("link"))
     if not said.get("launch", "").startswith("jetski"):
         fails.append("the window manager was not asked for JetSki: %r" % said.get("launch"))
+    if set(said.get("hurried", [])) != {"100"}:
+        fails.append("a page opened straight after a wide one was fitted at %s" % said.get("hurried"))
     if "The wide one" not in said.get("wide_row", "") or "One big picture" not in said.get("picture_row", ""):
         fails.append("the rows below the page, in order: %r, %r" % (said.get("wide_row"), said.get("picture_row")))
     fit = re.search(r"^(\d+)x\d+ in \d+,\d+, fitted at (\d+)%", said.get("wide", ""))

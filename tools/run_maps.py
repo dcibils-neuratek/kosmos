@@ -293,6 +293,10 @@ def main():
 
         # Copy with the search not in hand: the map as a picture, held to the
         # screen's, but where the zoom buttons are drawn over it.
+        # And with every tile in, and drawn.
+        guest.wait_for(" in all, 0 to come", "the last tile")
+        guest.wait_for_line("maps: at ", "the map drawn with it",
+                            guest.seen.rfind(" in all, 0 to come"))
         guest.sendkey("esc")
         mark = len(guest.seen)
         guest.sendkey("ctrl-c")

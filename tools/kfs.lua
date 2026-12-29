@@ -47,10 +47,11 @@ local command = args[1]
 
 local image                              -- the open file
 local writable = false
+local replayed = {}                      -- sectors written to a read-only image
 
 sys = {}
 
-function sys.disk_read(sector, bytes)
+local function image_read(sector, bytes)
   image:seek("set", sector * 512)
 
   local data = image:read(bytes) or ""
@@ -64,9 +65,29 @@ function sys.disk_read(sector, bytes)
   return data
 end
 
+function sys.disk_read(sector, bytes)
+  local data = image_read(sector, bytes)
+
+  if next(replayed) == nil then return data end
+
+  local parts = {}
+
+  for at = 0, bytes - 1, 512 do
+    parts[#parts + 1] = replayed[sector + at // 512] or data:sub(at + 1, at + 512)
+  end
+
+  return table.concat(parts):sub(1, bytes)
+end
+
+-- An image opened for reading is never changed. Finishing its last write,
+-- where a machine stopped in the middle of it, is kept here instead.
 function sys.disk_write(sector, data)
   if not writable then
-    error("this image was opened for reading", 0)
+    for at = 0, #data - 1, 512 do
+      replayed[sector + at // 512] = data:sub(at + 1, at + 512)
+    end
+
+    return true
   end
 
   image:seek("set", sector * 512)

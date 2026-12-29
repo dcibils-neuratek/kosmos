@@ -96,7 +96,7 @@ local RUNGS = {
   { band = LOW, name = "Low", text = "Indexing, thumbnails" },
 }
 
-local TURNS_MS = { 4, 12, 20, 40, 100 }
+local TURNS_MS = { 4, 8, 20, 40, 100 }
 
 local function policy_name() return info.policies[info.policy] or "?" end
 

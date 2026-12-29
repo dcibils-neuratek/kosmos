@@ -723,7 +723,7 @@ def main():
             answered = other.run("pwd").decode(errors="replace")
             back = session.until_prompt()
             took = time.monotonic() - started
-            found = re.search(rb"BEGIN \d+ [^\n]*\n(.*?)^END", back, re.M | re.S)
+            found = re.search(rb"BEGIN \d+ [^\n]*\n(.*?)^END$", back, re.M | re.S)
 
             if "/Home" not in answered:
                 fails.append("a session beside a get said %r to pwd" % answered.strip())

@@ -39,7 +39,7 @@ APPS = [
     ("Launcher Editor", "/Kosmos/Deskbar/Games/blocks", "Revert"),
     ("This Machine", "", "Full Report"),
     ("Sound Mixer", "", "Test Tone"),
-    ("Scheduler", "", "12 ms"),
+    ("Scheduler", "", "8 ms"),
     ("Sandboxes", "", "New Sandbox"),
     ("Preferences", "", "Appearance"),
     ("Servers", "", "Start with the Machine"),
