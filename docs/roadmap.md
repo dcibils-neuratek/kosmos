@@ -1564,8 +1564,9 @@ LLM server said "busy with another answer" because a program that ended in the m
 answer never told it to stop. It ends the answer itself now (`testing.md` 18.1406). Left: Stop
 pressed and a new question sent within one word's time, which on a slow machine can still be told it is busy.
 
-**The M700's desktop slow while applications open - FIXED IN 0.12.506, to be measured on the M700.** Each small
-file saved held the disk for a tenth of a second (`testing.md` 18.1410).
+**The M700's desktop slow while applications open - FIXED IN 0.12.506 AND 0.12.507, the second to be
+measured on the M700.** Each small file saved, and each new one, held the disk for a tenth of a second
+(`testing.md` 18.1410, 18.1411).
 
 **A large file in many small pieces - OPEN 28 December 2026.** `kfs` gives a file the first free blocks it finds, however
 few, so on a disk in use for months a large file fills the holes that small ones left. A megabyte of JetSki's compiled
@@ -12277,6 +12278,8 @@ the applications make the system useful, and is not pulled forward.
     caller, released when the caller's endpoint ends, as an endpoint
     ends with its process (0.10.30) - and then SQLite's own `unix` VFS
     over it. For Diego to choose, since it is a new thing `diskfs` does.
+    **Seen again on the M700 on 28 December 2026** (18.1411): no cookie kept,
+    and the database made again several times a second.
   - **WebKit's own allocator.** bmalloc/libpas is off and the libc's
     `malloc` stands under every allocation; libpas wants wide address
     reservations, which `vmm` can be taught to give.

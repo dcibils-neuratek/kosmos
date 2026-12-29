@@ -271,6 +271,14 @@ struct kfs {
      */
     uint32_t counted_at;                /* the `bitmap_at` these are for */
     uint16_t counted[KFS_COUNTED];
+
+    /*
+     * Every inode below `inode_from` is in use, so a new one is looked for
+     * from there. `inode_low` is the lowest taken since the transaction
+     * began: where `inode_from` returns when those are undone.
+     */
+    uint32_t inode_from;
+    uint32_t inode_low;
     uint8_t ino[KFS_BLOCK];             /* an inode table block */
     uint8_t part[KFS_BLOCK];            /* a block read or written in part */
     uint8_t ext[KFS_BLOCK];             /* a block of a file's extents */

@@ -68,6 +68,8 @@ static uint64_t min64(uint64_t a, uint64_t b)
 void kfs_recount(struct kfs *k)
 {
     memset(k->counted, 0xff, sizeof k->counted);
+    k->inode_from = 2;
+    k->inode_low = UINT32_MAX;
 }
 
 void kfs_init(struct kfs *k, const struct kfs_disk *disk)
@@ -435,9 +437,19 @@ static void uncount_held(struct kfs *k)
     }
 }
 
+/* The inodes a transaction took may be free again: looked at once more. */
+static void unhold_inodes(struct kfs *k)
+{
+    if (k->inode_low < k->inode_from) {
+        k->inode_from = k->inode_low;
+    }
+}
+
 static void txn_reset(struct kfs *k)
 {
     uncount_held(k);
+    unhold_inodes(k);
+    k->inode_low = UINT32_MAX;
     k->open = false;
     k->too_big = false;
     k->held = 0;
@@ -624,6 +636,7 @@ void kfs_step_undo(struct kfs *k)
 
     forget_saved(k);
     uncount_held(k);
+    unhold_inodes(k);
     k->held = k->mark_held;
     k->freed_runs = k->mark_freed;
     k->too_big = false;
@@ -1198,6 +1211,10 @@ int kfs_write_inode(struct kfs *k, const struct kfs_super *sb, uint32_t number,
         return r;
     }
 
+    if (node->kind == KFS_KIND_FREE && number >= 2 && number < k->inode_from) {
+        k->inode_from = number;
+    }
+
     pack_inode(k->ino + (number % INODES_A_BLOCK) * KFS_INODE_SIZE, node);
     return put_block(k, at, k->ino);
 }
@@ -1209,10 +1226,12 @@ int kfs_write_inode(struct kfs *k, const struct kfs_super *sb, uint32_t number,
  */
 int kfs_alloc_inode(struct kfs *k, const struct kfs_super *sb, uint32_t *number)
 {
-    for (uint32_t n = 2; n < sb->inode_count; n++) {
+    uint32_t from = k->inode_from;
+
+    for (uint32_t n = from; n < sb->inode_count; n++) {
         struct kfs_inode node;
 
-        if (n == 2 || n % INODES_A_BLOCK == 0) {
+        if (n == from || n % INODES_A_BLOCK == 0) {
             int r = kfs_read_block(k, sb->inodes_at + n / INODES_A_BLOCK, k->ino);
 
             if (r != KFS_OK) {
@@ -1223,6 +1242,11 @@ int kfs_alloc_inode(struct kfs *k, const struct kfs_super *sb, uint32_t *number)
         if (unpack_inode(k->ino + (n % INODES_A_BLOCK) * KFS_INODE_SIZE, &node)
                 == KFS_OK
             && node.kind == KFS_KIND_FREE) {
+            k->inode_from = n;
+            if (n < k->inode_low) {
+                k->inode_low = n;
+            }
+
             *number = n;
             return KFS_OK;
         }

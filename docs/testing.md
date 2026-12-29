@@ -54962,3 +54962,23 @@ a window at a time as the connection takes it.
 
 `x86-bluetooth` failed in this version's gate because the adapter's line now lands behind the first prompt, and
 `log` took any line with a prompt in it for one typed. It keeps a server's line there now.
+
+#### 18.1411 An eighth of a second for every new file (28 December 2026, 0.12.507)
+
+0.12.506 on the M700, JetSki opened four times: the desktop's worst frame was 11.2 ms over five seconds, where a
+start had held it for up to 1.5 s. The disk was still busy. `log took` named every new file and folder at 110
+to 125 ms, and 180,000 reads were made in under a minute.
+
+**`kfs_alloc_inode` looked for a free inode from the second one, every time**: 32 to a block, so some 800 reads
+on that disk. `kfs.c` keeps the lowest number that may be free. One given back below it lowers it, and so does a step or a
+transaction undone. The inode taken is the one it was.
+
+- `test_kfs`: with two thousand files on the disk, the second new file takes at least 60 reads fewer than the
+  first; a freed inode, and those of an undone step, are the next taken; and among 2000 random steps the place kept
+  agrees with a search from the start. Controls: each of the three taken out fails its check.
+
+**What made so many new files was a lock nobody held.** `cookies.db` was empty with `cookies.db.lock` beside it, and
+the log has more than twenty-five writes to it in five seconds: what 18.848 found in November, a folder left by a process
+that ended while holding it. WebKit takes the locked database for a damaged one, deletes it and makes it again, and keeps no
+cookie. When it was left, by the M700's power button or by a JetSki that was ended, is not known. The
+lock itself is still to be fixed (`roadmap.md`, *A lock that outlives its holder*).

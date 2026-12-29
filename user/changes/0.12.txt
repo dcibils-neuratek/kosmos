@@ -1,3 +1,8 @@
+0.12.507  28 December 2026
+New files: made quickly on a disk with many files on it
+    Each new file looked through the list of every file on the disk first,
+    an eighth of a second with everything else waiting.
+
 0.12.506  28 December 2026
 Saving small files: quick on a disk with a lot on it
     Each small file saved held the disk for a tenth of a second and more on a

@@ -1675,7 +1675,7 @@ do
   sb = fresh()
   local model, wrong, free = {}, 0, kfs.free_blocks(sb)
 
-  local miscounted = 0
+  local miscounted, misplaced = 0, 0
 
   for n = 1, 2000 do
     local path = "/r" .. draw(30)
@@ -1713,11 +1713,21 @@ do
 
       disk_changed()
       if kfs.free_blocks(sb) ~= counted then miscounted = miscounted + 1 end
+
+      -- Asked in a step undone, so neither look takes anything.
+      kfs.step(sb)
+      local kept = kfs.alloc_inode(sb)
+      kfs.step_undo()
+      disk_changed()
+      kfs.step(sb)
+      if kfs.alloc_inode(sb) ~= kept then misplaced = misplaced + 1 end
+      kfs.step_undo()
     end
   end
 
   check(miscounted == 0, ("the free blocks counted as they change are the bitmap's: %d times "
                           .. "they were not"):format(miscounted))
+  check(misplaced == 0, ("the first free inode kept is the table's: %d times it was not"):format(misplaced))
 
   check(wrong == 0, ("2000 steps at random, in groups, leave every file and its attributes "
                      .. "as written: %d were wrong"):format(wrong))
@@ -1760,6 +1770,31 @@ do
   check(reads - before <= 2, ("the room left is known without the bitmap: %d reads"):format(reads - before))
   disk_changed()
   check(kfs.free_blocks(sb) == free, "and is what the bitmap says")
+
+  -- The same for the inode table, which was read from its start for each
+  -- new file: here two thousand files are in it.
+  for n = 1, 2000 do
+    if n % 100 == 1 then assert(kfs.mkdir(sb, ("/d%d"):format(n // 100), 1)) end
+    assert(kfs.store(sb, ("/d%d/%d"):format((n - 1) // 100, n), "x", 1))
+  end
+
+  disk_changed()
+  first, second = cost("/three"), cost("/four")
+  check(first - second >= 60, ("the inodes in use are read once: %d reads, then %d"):format(first, second))
+
+  -- The lowest free one is still what a new file takes.
+  local taken = kfs.find(sb, "/d3/305")
+  assert(kfs.unlink(sb, "/d3/305"))
+  assert(kfs.store(sb, "/five", "x", 1))
+  check(kfs.find(sb, "/five") == taken, "an inode given back below the others is the next one taken")
+
+  -- Three taken in one step and the step undone: the first is free again.
+  assert(kfs.step(sb))
+  for n = 1, 3 do assert(kfs.store(sb, "/undone" .. n, "x", 1)) end
+  taken = kfs.find(sb, "/undone1")
+  kfs.step_undo()
+  assert(kfs.store(sb, "/six", "x", 1))
+  check(kfs.find(sb, "/six") == taken, "inodes taken in a step undone are the next ones taken")
 end
 
 --------------------------------------------------------------------------
