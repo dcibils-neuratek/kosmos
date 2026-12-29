@@ -13901,6 +13901,10 @@ spend a day here; a laptop cannot.
   kits; JetSki's OpenSSL 4.1 has it built in and among the groups it
   offers by default, to be seen in a real handshake. WireGuard's protocol has no place for it, only a pre-shared key.
   Kosmos Cloud's sharing is designed with it from the start.
+- **Security first - DECIDED 29 December 2026** (Diego: "we should position
+  kosmos as a secure-first OS with all the possible additions"): the analysis is written, `docs/security.md`, with
+  its order X1 to X18. **X1 to X5 are in Release 1** - random input against every system call, server and format, signed
+  updates, and how to report a fault ("yes"). X6, each program in its own folders (`confine.md` C1 to C8), is in Release 1 too ("yes"). So is X8, where each program may connect, and the other doors a hacked program would use (D3 to D6).
 - **Nebula and Kosmos hardened against attack - ASKED 27 December 2026,
   after Release 1** (Diego: "After r1 I want to analyze how to harden our
   kernel and os for cyberattacks and intrusion"). An analysis first, a

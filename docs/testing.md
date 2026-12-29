@@ -55162,4 +55162,7 @@ benchmark more than 2% over fails the gate. It runs on AArch64, since QEMU's ins
 
 Two suites failed in that revision's gate for reasons of their own. `x86-sticktracker` copied photos of 1,000,000 bytes, and `cp` writes 1,048,576 at a
 time: every photo was one write, and a listing, which waits for a write, fell between two files. 0.12.511's kernel failed it in 2 runs of 9 as well. Its
-photos are three writes each now. `x86-usb-2`'s mouse waited 194 ms while a keyboard was plugged in, and passed alone and in the next run.
+photos are three writes each now. `x86-usb-2`'s mouse waited 194 ms while a keyboard was plugged in, past its 90.
+0.12.511's kernel and this one were run side by side: 11 to 24 ms each on a quiet Mac, and past 90 in 14 runs of 15 each on one with twenty-four busy
+programs. The check now looks at the 0.6 s before the plug as well. A mouse already waiting 45 ms there says `STARVED`, and the gate runs the suite again
+alone. Quiet, that wait is 11 to 12 ms; overloaded, 67 to 170.

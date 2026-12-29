@@ -9,6 +9,9 @@ safe for running sandboxed apps", "Today cybersecurity is a big problem so
 sandboxing apps means whatever happens inside the sandbox it won't affect
 the host". Then: "yes, write up the design".
 
+**Taken up again on 29 December 2026**, for Release 1 (Diego: "yes"), when
+Kosmos was decided to be security first (`security.md`, X6).
+
 ## In short
 
 Kosmos says a program reaches only what it was handed. For files that is
