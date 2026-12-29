@@ -129,8 +129,8 @@ def main():
         guest.wait_for(PROMPT, "reached a shell")
         width, height = 1920, 1080
 
-        guest.type("run " + G.FLIGHT + "/setup.lua")
-        guest.wait_for("flight-ready", "written Flight's settings")
+        guest.type("run " + B.SETTINGS_AT)
+        guest.wait_for("shots-ready", "made the preferences folder")
         guest.type('fs.write("/Home/Preferences/startup", { items = {} }) print("site" .. "-ready")')
         guest.wait_for("site-ready", "emptied the login set")
         guest.type('fs.write("/Temporary/mkwrite.lua", [[' + G.WRITE + ']]) '

@@ -41,13 +41,14 @@ exists now, with QNX's answers where BeOS did not have them.
 
 Four things, and they are the order of preference when two of them disagree:
 
+- **Secure.** Capabilities, no global names, no ambient authority. What you
+  were not handed, you cannot reach. First since 29 December 2026 (Diego:
+  "position kosmos as a secure-first OS"); it was third.
 - **Fast.** A microkernel with fast servers, and a UI with no slow paths in
   it. Where something is slow, measure it and move the byte loops to C; where
   it is fast enough, leave it in Lua.
 - **Responsive.** Bounded, not merely quick on average. Input reaches the
   thing that draws without waiting behind whatever else is running.
-- **Secure.** Capabilities, no global names, no ambient authority. What you
-  were not handed, you cannot reach.
 - **Scalable.** It has to still be true when the machine is busy, which is
   what `make stress` is for.
 
@@ -195,6 +196,8 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - The review before 0.12.0 - eight batches, 205 findings, and Diego's seven decisions - done, 0.11.508 to 0.12.0: `docs/cleanup.md`, `docs/cleanup-findings.md`
 - Network settings - Ethernet and the VPN turned off and on, DHCP or a typed address, the router and DNS per adapter, the link's speed - drawn and built 6 December 2026, Wi-Fi per network to be: `docs/netsettings.html`
 - The Open and Save panel reworked - a sheet over the window, Tracker's file view shared, a preview, search, Recents and tags - the mockup agreed 6 December 2026, O1 to O10 to be built: `docs/openpanel.md`, `docs/openpanel.html`, `docs/openpanel-architecture.png`
+- System Monitor redesigned - one sentence and one row a part, every page the same four parts, histograms of the last minute, details that open - agreed 29 December 2026, for Release 1: `docs/sysmonitor-redesign.md`, `docs/sysmonitor-redesign.html`
+- Security - what holds, what is missing, and the attacks and hardening agreed for Release 1; what each program may reach, seen and changed in App Access: `docs/security.md`, `docs/security-architecture.png`, `docs/appaccess.html`
 - Network Monitor - feature set, architecture, window, diagram - built (N1-N3), its window retired into System Monitor's Network page on 27 November (S9): `docs/netmonitor.md`, `docs/netmonitor.html`, `docs/netmonitor-architecture.png`
 - Disk Monitor - built (D1-D3), its window retired into System Monitor's Disks page on 27 November (S9): `docs/diskmonitor.md`, `docs/diskmonitor.html`, `docs/diskmonitor-architecture.png`
 - GPU Monitor - built (G2 the window, `testing.md` 18.665), its window retired into System Monitor's GPU page on 27 November (S9): `docs/gpumonitor.md`, `docs/gpumonitor.html`, `docs/gpumonitor-architecture.png`
@@ -205,7 +208,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - Kosmos Sheets - designed and agreed, after Write; not built: `docs/sheets.md`, `docs/sheets.html`, `docs/sheets-architecture.png`
 - Kosmos Present - designed and agreed, after Write; not built: `docs/present.md`, `docs/present.html`, `docs/present-architecture.png`
 - Recording, a media clock and a media graph - BeOS's Media Kit answered: inputs, one timeline, effects and routing in the audio server - agreed 29 November, G1 to G8 to be built: `docs/mediagraph.md`, `docs/mediagraph.html`, `docs/mediagraph-architecture.png`
-- Flight - a flight simulator over a real city, its terrain and satellite imagery from tiles, drawn by Vulkan - agreed 20 November, F1 under way: `docs/flight.md`, `docs/flight.html`, `docs/flight-architecture.png`
+- Flight - a flight simulator over a real city, its terrain and satellite imagery from tiles, drawn by Vulkan - built, and parked on 29 December 2026, in no build until after Release 1: `docs/flight.md`, `docs/flight.html`, `docs/flight-architecture.png`
 - The Graph Kit - a program as a graph of tasks - designed 1 November, for Diego to decide, not built: `docs/graph.md`, `docs/graph-architecture.png`
 - Everything `state.md` said before 19 November 2026, moved whole: `docs/state-history.md`
 - Glossary: `docs/glossary.md`

@@ -954,7 +954,7 @@ struct proc_info;
 
 /* Fills `out` with up to `max` entries, one per occupied slot, and returns
  * how many. */
-unsigned process_table(struct proc_info *out, unsigned max);
+long process_table(const struct process *to, uintptr_t out, unsigned max);
 
 /* One process by its id, for SYS_SENDER: 0, or -1 when there is none. */
 struct sender_info;

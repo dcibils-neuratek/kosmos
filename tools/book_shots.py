@@ -11,7 +11,7 @@ the last days".
 
 One boot of the x86-64 system with a /Home made from the install
 (`installed.pairs`, from an empty home: nothing of anybody's own), so the
-applications kept on the disk - Music, Video, JetSki, Flight - are there.
+applications kept on the disk - Music, Video, JetSki - are there.
 The desktop is started whole, as a machine starts it; then each application is launched,
 the window the window manager says it opened is cropped out of a
 screendump, and its process is ended before the next. The desktop picture
@@ -41,7 +41,7 @@ import run_screenshot                                         # noqa: E402
 from run_screenshot import Guest, Failure, PROMPT, parse_ppm   # noqa: E402
 import run_gallery as G                                       # noqa: E402
 
-# Four gigabytes: JetSki's WebKit and Flight's terrain beside the rest.
+# Four gigabytes: JetSki's WebKit beside the rest.
 if "-m" in run_screenshot.X86_ARGS:
     run_screenshot.X86_ARGS[run_screenshot.X86_ARGS.index("-m") + 1] = "4G"
 
@@ -74,7 +74,6 @@ APPS = [
     ("photo:/Home/Pictures/kosmos-nebula.jpg", "photo"), ("camera", "camera"),
     ("Music", "music"), ("Video", "video"), ("groove:--play", "groove"),
     ("cafesa3d:--rendered", "cafesa3d"), ("sketch", "sketch"), ("mixer", "mixer"),
-    ("flight", "flight"),
     ("sysmon", "sysmon"), ("machine", "machine"), ("about", "about"),
     ("logview", "logview"), ("drives", "drives"), ("packages", "packages"),
     ("passwords", "passwords"), ("servers", "servers"), ("sandboxes", "sandboxes"),
@@ -90,7 +89,7 @@ APPS = [
 # Seconds to let an application finish its first picture, where the
 # default is not enough under QEMU: WebKit loading a page, a ray tracer,
 # terrain.
-SETTLE = {"jetski": 120, "cafesa3d": 45, "flight": 60, "maps": 30, "ide": 20,
+SETTLE = {"jetski": 120, "cafesa3d": 45, "maps": 30, "ide": 20,
           "writer": 20, "music": 20, "video": 20, "mail": 20}
 
 # The desktop picture's windows.
@@ -131,6 +130,14 @@ WALLPAPER = os.path.join(ROOT, "docs/wallpapers/kosmos-bands.jpg")
 WALLPAPER_AT = "/Home/Pictures/kosmos-bands.jpg"
 
 
+SETTINGS = """-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- Makes `/Home/Preferences` on a new disk (`tools/book_shots.py`).
+use("/Kosmos/Libraries/prefs.lua").open("shots", {}):set{ made = true }
+print("shots" .. "-ready")
+"""
+SETTINGS_AT = "/Home/setup.lua"
+
+
 def home_disk(apps, extra=()):
     import scratch
     import installed
@@ -142,9 +149,9 @@ def home_disk(apps, extra=()):
 
     setup = os.path.join(work, "setup.lua")
     with open(setup, "w") as f:
-        f.write(G.FLIGHT_SETUP)
+        f.write(SETTINGS)
 
-    pairs += ["%s:%s" % (setup, G.FLIGHT + "/setup.lua"),
+    pairs += ["%s:%s" % (setup, SETTINGS_AT),
               "%s:/Home/Pictures/kosmos-nebula.jpg" % os.path.join(ROOT, "assets/wallpapers/kosmos-nebula.jpg"),
               "%s:/Home/Pictures/kosmos-orbit.jpg" % os.path.join(ROOT, "assets/wallpapers/kosmos-orbit.jpg")]
     if os.path.exists(WALLPAPER):
@@ -260,8 +267,8 @@ def main():
         guest.wait_for(PROMPT, "reached a shell")
         width, height = 1920, 1080
 
-        guest.type("run " + G.FLIGHT + "/setup.lua")
-        guest.wait_for("flight-ready", "written Flight's settings")
+        guest.type("run " + SETTINGS_AT)
+        guest.wait_for("shots-ready", "made the preferences folder")
         guest.type('fs.write("/Home/Preferences/startup", { items = {} }) '
                    'fs.write("/Temporary/Grooves.md", "' + G.NOTE + '") '
                    'print("book" .. "-ready")')

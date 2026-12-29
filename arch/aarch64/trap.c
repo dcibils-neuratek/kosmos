@@ -13,6 +13,8 @@
 
 #include <setjmp.h>
 
+#include "usercopy.h"
+
 #include "trap.h"
 #include "console.h"
 #include "hal.h"
@@ -334,6 +336,14 @@ void trap_handler(unsigned index, struct trapframe *tf)
          * keeps `hal_irq_handle` - it rearms its own comparator, which is
          * what stops the interrupt reasserting. */
         irq_after(hal_irq_handle(), tf->elr, false);
+        return;
+    }
+
+    /* A program's page that went while the kernel copied it: the copy
+     * answers false (`kernel/usercopy.h`). A system call runs on SP_EL1,
+     * so its fault is vector 4. */
+    if ((index == 0 || index == 4) && ESR_EC(tf->esr) == EC_DABT_SAME && user_copy_faulted(tf->elr)) {
+        tf->elr = (uint64_t)(uintptr_t)user_copy_failed;
         return;
     }
 

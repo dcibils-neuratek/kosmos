@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "process.h"
+#include "usercopy.h"
 #include "irq.h"
 #include "vm.h"
 #include "spinlock.h"
@@ -138,21 +139,23 @@ static unsigned long process_ticks(struct process *p)
  * whatever the process called itself, and what that name *means* is decided
  * where the tables live, in Lua.
  */
-unsigned process_table(struct proc_info *out, unsigned max)
+long process_table(const struct process *to, uintptr_t out, unsigned max)
 {
     unsigned i, n = 0;
 
     for (i = 0; i < procs_made() && n < max; i++) {
         struct process *p = proc(i);
+        struct proc_info row;
 
         if (!p->in_use) {
             continue;
         }
 
-        out[n].id        = p->id;
-        out[n].state     = (p->thread != NULL) ? (uint32_t)p->thread->state : 0;
-        out[n].exited    = p->exited ? 1u : 0u;
-        out[n].exit_code = (int32_t)p->exit_code;
+        memset(&row, 0, sizeof(row));
+        row.id        = p->id;
+        row.state     = (p->thread != NULL) ? (uint32_t)p->thread->state : 0;
+        row.exited    = p->exited ? 1u : 0u;
+        row.exit_code = (int32_t)p->exit_code;
         /* From the threads while they exist, from the process afterwards -
          * looked at under the lock an exit clears `p->thread` under, or a
          * sum taken just after that would leave the first thread out. */
@@ -166,7 +169,7 @@ unsigned process_table(struct proc_info *out, unsigned max)
             spin_unlock(&processes_lock, flags);
         }
 
-        out[n].ticks = p->ticks;
+        row.ticks = p->ticks;
         /*
          * Everything the process holds, not only what it asked for.
          *
@@ -188,38 +191,42 @@ unsigned process_table(struct proc_info *out, unsigned max)
          * is charged to nobody, because nobody asked for it. `mem` reports
          * what the machine actually holds and is where the two reconcile.
          */
-        out[n].pages     = (uint32_t)p->mapped_pages;
-        out[n].held      = (uint32_t)(p->mapped_pages + p->touched_pages
+        row.pages     = (uint32_t)p->mapped_pages;
+        row.held      = (uint32_t)(p->mapped_pages + p->touched_pages
                                       + p->committed_pages);
-        out[n].caps      = captable_count(&p->caps);
-        out[n].priority  = (p->thread != NULL)
+        row.caps      = captable_count(&p->caps);
+        row.priority  = (p->thread != NULL)
                            ? thread_effective_priority(p->thread)
                            : 0u;
 
         /* Its home, which does not move. See `struct proc_info`. */
-        out[n].cpu       = (p->thread != NULL)
+        row.cpu       = (p->thread != NULL)
                            ? (uint32_t)p->thread->sched.cpu
                            : PROC_CPU_NONE;
 
-        out[n].owns      = (p->owns_console ? 1u : 0u)
+        row.owns      = (p->owns_console ? 1u : 0u)
                          | (p->owns_screen ? 2u : 0u)
                          | (p->owns_disk ? 4u : 0u)
                          | (p->owns_procctl ? 8u : 0u)
                          | (p->owns_devices ? 16u : 0u);
-        out[n].parent    = p->parent_id;
+        row.parent    = p->parent_id;
 
-        memcpy(out[n].name, p->name, sizeof(out[n].name) - 1);
-        out[n].name[sizeof(out[n].name) - 1] = '\0';
-        memcpy(out[n].from, p->from, sizeof(out[n].from) - 1);
-        out[n].from[sizeof(out[n].from) - 1] = '\0';
+        memcpy(row.name, p->name, sizeof(row.name) - 1);
+        row.name[sizeof(row.name) - 1] = '\0';
+        memcpy(row.from, p->from, sizeof(row.from) - 1);
+        row.from[sizeof(row.from) - 1] = '\0';
 
         /*
          * Its threads: the first, while it has not ended, and the rest,
          * which `live_threads` counts and the first is not among. See
          * `struct proc_info`.
          */
-        out[n].threads   = ((p->thread != NULL && !p->exited) ? 1u : 0u)
+        row.threads   = ((p->thread != NULL && !p->exited) ? 1u : 0u)
                          + p->live_threads;
+
+        if (!user_write(to, out + n * sizeof(row), &row, sizeof(row))) {
+            return SYS_ERR_FAULT;
+        }
 
         n++;
     }
@@ -912,8 +919,7 @@ long process_thread_regs(struct process *p, unsigned index, uintptr_t out)
         return SYS_ERR_DENIED;          /* registers that are still moving */
     }
 
-    memcpy((void *)out, &regs, sizeof(regs));
-    return 0;
+    return user_write(p, out, &regs, sizeof(regs)) ? 0 : SYS_ERR_FAULT;
 }
 
 long process_thread_resume(struct process *p, unsigned index)
@@ -2958,4 +2964,14 @@ bool process_may_read(const struct process *p, uintptr_t va, size_t len)
 bool process_may_write(const struct process *p, uintptr_t va, size_t len)
 {
     return range_ok(p, va, len, true);
+}
+
+bool user_read(const struct process *p, void *to, uintptr_t from, size_t n)
+{
+    return process_may_read(p, from, n) && user_copy(to, (const void *)from, n);
+}
+
+bool user_write(const struct process *p, uintptr_t to, const void *from, size_t n)
+{
+    return process_may_write(p, to, n) && user_copy((void *)to, from, n);
 }

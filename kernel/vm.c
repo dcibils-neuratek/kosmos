@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "vm.h"
+#include "usercopy.h"
 #include "console.h"
 #include "hal.h"
 #include "percpu.h"
@@ -404,7 +405,8 @@ long vm_vcpu_run(struct thread *t, long vcpu, uintptr_t regs)
         return SYS_ERR_DENIED;
     }
 
-    if (!process_may_write(t->process, regs, sizeof(io))) {
+    if (!process_may_write(t->process, regs, sizeof(io))
+        || !user_copy(&io, (const void *)regs, sizeof(io))) {
         return SYS_ERR_FAULT;
     }
 
@@ -422,8 +424,6 @@ long vm_vcpu_run(struct thread *t, long vcpu, uintptr_t regs)
     v->running = true;
     v->cpu = this_cpu()->index;
     spin_unlock(&vm_lock, flags);
-
-    io = *(const struct vcpu_regs *)regs;
 
     /*
      * **And in again at once after a first touch**, which is not the
@@ -446,7 +446,9 @@ long vm_vcpu_run(struct thread *t, long vcpu, uintptr_t regs)
         }
     }
 
-    *(struct vcpu_regs *)regs = io;
+    if (!user_write(t->process, regs, &io, sizeof(io))) {
+        why = SYS_ERR_FAULT;
+    }
 
     flags = spin_lock(&vm_lock);
     v->running = false;

@@ -22,6 +22,7 @@
  */
 
 #include "profile.h"
+#include "usercopy.h"
 
 #include <string.h>
 
@@ -190,11 +191,10 @@ static long start(struct process *p)
 /* Up to `max` samples, oldest first on each processor, into the caller's. */
 static long drain(struct process *p, uintptr_t buf, size_t max)
 {
-    struct profile_sample *out = (struct profile_sample *)buf;
     size_t n = 0;
 
-    if (max > 0 && !process_may_write(p, buf, max * sizeof(struct profile_sample))) {
-        return SYS_ERR_FAULT;
+    if (max > RING_SAMPLES * (size_t)nr_cpus) {
+        max = RING_SAMPLES * (size_t)nr_cpus;       /* all there can be */
     }
 
     for (unsigned i = 0; i < nr_cpus && n < max; i++) {
@@ -215,7 +215,11 @@ static long drain(struct process *p, uintptr_t buf, size_t max)
             r->tail = (r->tail + 1) % RING_SAMPLES;
             spin_unlock(&r->lock, flags);
 
-            out[n++] = s;
+            if (!user_write(p, buf + n * sizeof(s), &s, sizeof(s))) {
+                return SYS_ERR_FAULT;
+            }
+
+            n++;
         }
     }
 
@@ -253,23 +257,24 @@ long profile_call(struct process *p, unsigned long op, uintptr_t buf, size_t max
     /* Summed over every processor, into the caller's `SYS_MAX`. Read
      * while the profile runs, so a count may be a call behind. */
     if (op == PROFILE_SYSCALLS) {
-        struct profile_syscall *out = (struct profile_syscall *)buf;
         size_t n = max < SYS_MAX ? max : SYS_MAX;
-
-        if (!process_may_write(p, buf, n * sizeof(*out))) {
-            return SYS_ERR_FAULT;
-        }
 
         for (size_t k = 0; k < n; k++) {
             uint64_t calls = 0, ticks = 0;
+            struct profile_syscall row;
 
             for (unsigned i = 0; i < nr_cpus; i++) {
                 calls += spent[i][k].calls;
                 ticks += spent[i][k].counter_ticks;
             }
 
-            out[k].calls = calls;
-            out[k].counter_ticks = ticks;
+            memset(&row, 0, sizeof(row));
+            row.calls = calls;
+            row.counter_ticks = ticks;
+
+            if (!user_write(p, buf + k * sizeof(row), &row, sizeof(row))) {
+                return SYS_ERR_FAULT;
+            }
         }
 
         return (long)n;

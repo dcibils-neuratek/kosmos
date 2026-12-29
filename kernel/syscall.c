@@ -6,11 +6,11 @@
  * kernel's side of a boundary the hardware enforces. Two rules follow, and
  * they are the whole of the file's discipline:
  *
- * **Every pointer is checked before it is touched.** A process handing over
- * a kernel address is not caught by the MMU, because the kernel dereferences
- * it privileged, where that mapping is valid. `process_may_read`
- * and `process_may_write` are the only thing between a syscall and an
- * arbitrary read of kernel memory.
+ * **A process's memory is reached only through `user_read` and `user_write`**
+ * (`usercopy.h`). They check the address, since the MMU does not stop the
+ * kernel at one of its own, and they answer false for a page another thread
+ * unmaps during the copy. `process_may_read` and `process_may_write` alone
+ * are for refusing a bad address before doing the work.
  *
  * **Every failure is a return value.** A syscall never panics on anything a
  * process can cause. A process that passes nonsense gets an error; a kernel
@@ -38,6 +38,7 @@
 #include "vm.h"
 #include "wallclock.h"
 #include "sharemap.h"
+#include "usercopy.h"
 #include "console.h"
 #include "screen.h"
 #include "cpu.h"
@@ -54,28 +55,28 @@
  * needed to be. Both clamp the length first: on the way in it came from a
  * process, and on the way out it is about to be written into one.
  */
-static void copy_message_in(struct message *dst, const struct message *src)
-{
-    uint32_t n = src->length;
+#define MSG_HEAD    offsetof(struct message, data)
 
-    if (n > MSG_BYTES) {
-        n = MSG_BYTES;
+static bool copy_message_in(struct process *p, struct message *dst, uintptr_t src)
+{
+    if (!process_may_read(p, src, sizeof(*dst)) || !user_copy(dst, (const void *)src, MSG_HEAD)) {
+        return false;
     }
 
-    dst->tag = src->tag;
-    dst->cap_plus_one = src->cap_plus_one;
-    dst->length = n;
-    memcpy(dst->data, src->data, n);
+    if (dst->length > MSG_BYTES) {
+        dst->length = MSG_BYTES;
+    }
+
+    return user_copy(dst->data, (const void *)(src + MSG_HEAD), dst->length);
 }
 
-static void copy_message_out(struct message *dst, const struct message *src)
+static bool copy_message_out(struct process *p, uintptr_t dst, struct message *src)
 {
-    uint32_t n = (src->length > MSG_BYTES) ? MSG_BYTES : src->length;
+    if (src->length > MSG_BYTES) {
+        src->length = MSG_BYTES;
+    }
 
-    dst->tag = src->tag;
-    dst->cap_plus_one = src->cap_plus_one;
-    dst->length = n;
-    memcpy(dst->data, src->data, n);
+    return user_write(p, dst, src, MSG_HEAD + src->length);
 }
 
 /* Longest a single write may be. Bounded because the process chooses the
@@ -216,7 +217,8 @@ static size_t map_budget(const struct process *p)
 static long sys_write(struct process *p, uintptr_t ptr, size_t len,
                       unsigned long colour)
 {
-    const char *s = (const char *)ptr;
+    char line[512];
+    size_t at, n;
 
     /*
      * Only the process that owns the console. Everything else reaches it the
@@ -234,19 +236,16 @@ static long sys_write(struct process *p, uintptr_t ptr, size_t len,
         len = WRITE_MAX;
     }
 
-    if (!process_may_read(p, ptr, len)) {
-        return SYS_ERR_FAULT;
-    }
+    /* A line's worth at a time, copied before it is printed. */
+    for (at = 0; at < len; at += n) {
+        n = len - at < sizeof(line) ? len - at : sizeof(line);
 
-    /*
-     * Checked once and then read a byte at a time, which is safe only
-     * because nothing can unmap those pages in between: this process is the
-     * one running, and it is here rather than out at user level. When
-     * another thread
-     * can change this address space, the check and the copy have to become
-     * one operation.
-     */
-    kwrite_colour(s, (unsigned long)len, colour);
+        if (!user_read(p, line, ptr + at, n)) {
+            return SYS_ERR_FAULT;
+        }
+
+        kwrite_colour(line, (unsigned long)n, colour);
+    }
 
     return (long)len;
 }
@@ -266,8 +265,7 @@ static long sys_call(struct process *p, cap_t cap, uintptr_t msg_ptr,
     struct message m;
     int status;
 
-    if (!process_may_read(p, msg_ptr, sizeof(m))
-        || !process_may_write(p, reply_ptr, sizeof(m))) {
+    if (!process_may_write(p, reply_ptr, sizeof(m))) {
         return SYS_ERR_FAULT;
     }
 
@@ -282,7 +280,9 @@ static long sys_call(struct process *p, cap_t cap, uintptr_t msg_ptr,
      * the process, so it is the one field to distrust before anything is
      * copied on the strength of it.
      */
-    copy_message_in(&m, (const struct message *)msg_ptr);
+    if (!copy_message_in(p, &m, msg_ptr)) {
+        return SYS_ERR_FAULT;
+    }
 
     status = ipc_call(cap, &m, &m);
 
@@ -290,8 +290,7 @@ static long sys_call(struct process *p, cap_t cap, uintptr_t msg_ptr,
         return status;
     }
 
-    copy_message_out((struct message *)reply_ptr, &m);
-    return IPC_OK;
+    return copy_message_out(p, reply_ptr, &m) ? IPC_OK : SYS_ERR_FAULT;
 }
 
 static long sys_receive(struct process *p, cap_t cap, uintptr_t msg_ptr,
@@ -300,6 +299,7 @@ static long sys_receive(struct process *p, cap_t cap, uintptr_t msg_ptr,
 {
     struct message msg;
     struct thread *sender = NULL;
+    uint64_t token;
     int status;
 
     if (!process_may_write(p, msg_ptr, sizeof(msg))
@@ -313,8 +313,6 @@ static long sys_receive(struct process *p, cap_t cap, uintptr_t msg_ptr,
         return status;
     }
 
-    copy_message_out((struct message *)msg_ptr, &msg);
-
     /*
      * The sender goes back to the process as a reply token - the slot it
      * waits in and which of its calls this is (`thread_reply_token`) - and
@@ -322,7 +320,12 @@ static long sys_receive(struct process *p, cap_t cap, uintptr_t msg_ptr,
      * `SYS_REPLY` then took back and used: a process that made one up could
      * have the kernel take locks and link lists in pages of its own.
      */
-    *(uint64_t *)sender_ptr = sender != NULL ? thread_reply_token(sender) : 0;
+    token = sender != NULL ? thread_reply_token(sender) : 0;
+
+    if (!copy_message_out(p, msg_ptr, &msg)
+        || !user_write(p, sender_ptr, &token, sizeof(token))) {
+        return SYS_ERR_FAULT;
+    }
 
     /* Where it came from, for SYS_SENDER: noted here, where the sender is
      * known for certain, rather than worked out later from the token. */
@@ -363,19 +366,16 @@ static long sys_sender(struct process *p, uintptr_t out_ptr)
         return SYS_ERR_GONE;
     }
 
-    memcpy((void *)out_ptr, &info, sizeof(info));
-    return 0;
+    return user_write(p, out_ptr, &info, sizeof(info)) ? 0 : SYS_ERR_FAULT;
 }
 
 static long sys_reply(struct process *p, uintptr_t sender, uintptr_t msg_ptr)
 {
     struct message msg;
 
-    if (!process_may_read(p, msg_ptr, sizeof(msg))) {
+    if (!copy_message_in(p, &msg, msg_ptr)) {
         return SYS_ERR_FAULT;
     }
-
-    copy_message_in(&msg, (const struct message *)msg_ptr);
 
     /*
      * `sender` is whatever the process passed, and it is read as a token:
@@ -487,7 +487,12 @@ static long spawn_finish(struct process *child, uintptr_t caps_ptr, size_t ncaps
     size_t i;
 
     for (i = 0; i < ncaps; i++) {
-        cap_t from = (cap_t)((const int32_t *)caps_ptr)[i];
+        int32_t from;
+
+        if (!user_copy(&from, (const void *)(caps_ptr + i * sizeof(from)), sizeof(from))) {
+            process_abandon(child);
+            return SYS_ERR_FAULT;
+        }
 
         if (ipc_cap_grant(child->thread, from) < 0) {
             /* It would run without something it was meant to have, which is
@@ -622,13 +627,11 @@ static long sys_spawn_image(struct process *p, uintptr_t req_ptr)
     bool not_image;
     long allowed;
 
-    if (!process_may_read(p, req_ptr, sizeof(req))) {
-        return SYS_ERR_FAULT;
-    }
-
     /* Copied once, so a caller changing it from another thread cannot make
      * the kernel check one request and act on another. */
-    memcpy(&req, (const void *)req_ptr, sizeof(req));
+    if (!user_read(p, &req, req_ptr, sizeof(req))) {
+        return SYS_ERR_FAULT;
+    }
 
     allowed = spawn_allowed(p, (uintptr_t)req.caps, (size_t)req.ncaps,
                             (unsigned long)req.flags);
@@ -693,8 +696,7 @@ static long sys_screen(struct process *p, uintptr_t out_ptr)
     info.pitch    = fb.pitch;
     info.reserved = 0;
 
-    *(struct screen_info *)out_ptr = info;
-    return 0;
+    return user_write(p, out_ptr, &info, sizeof(info)) ? 0 : SYS_ERR_FAULT;
 }
 
 /*
@@ -724,6 +726,10 @@ static _Alignas(16) uint8_t disk_bounce[DISK_CHUNK];
 /* And the network's, for the same reason. One frame; nothing here queues. */
 static _Alignas(16) uint8_t net_bounce[HAL_NET_FRAME];
 
+/* And a pointer's picture. The screen's holder is one process, so a second
+ * thread of it setting another picture spoils only its own. */
+static uint32_t cursor_bounce[CURSOR_SIDE * CURSOR_SIDE];
+
 static long sys_disk(struct process *p, bool writing, uint64_t sector,
                      uintptr_t buf, size_t bytes)
 {
@@ -737,11 +743,9 @@ static long sys_disk(struct process *p, bool writing, uint64_t sector,
     }
 
     if (writing) {
-        if (!process_may_read(p, buf, bytes)) {
+        if (!user_read(p, disk_bounce, buf, bytes)) {
             return SYS_ERR_FAULT;
         }
-
-        memcpy(disk_bounce, (const void *)buf, bytes);
 
         if (!hal_blk_write(sector, disk_bounce, (uint32_t)bytes)) {
             return SYS_ERR_FAULT;
@@ -755,7 +759,9 @@ static long sys_disk(struct process *p, bool writing, uint64_t sector,
             return SYS_ERR_FAULT;
         }
 
-        memcpy((void *)buf, disk_bounce, bytes);
+        if (!user_write(p, buf, disk_bounce, bytes)) {
+            return SYS_ERR_FAULT;
+        }
     }
 
     return (long)bytes;
@@ -777,6 +783,7 @@ static long sys_disk(struct process *p, bool writing, uint64_t sector,
 static long sys_entropy(struct process *p, uintptr_t ptr, size_t len)
 {
     uint8_t bytes[ENTROPY_MAX];
+    bool written;
 
     if (len == 0 || len > ENTROPY_MAX) {
         return SYS_ERR_FAULT;
@@ -790,9 +797,9 @@ static long sys_entropy(struct process *p, uintptr_t ptr, size_t len)
         return SYS_ERR_NO_DEVICE;
     }
 
-    memcpy((void *)ptr, bytes, len);
+    written = user_write(p, ptr, bytes, len);
     memset(bytes, 0, sizeof(bytes));
-    return (long)len;
+    return written ? (long)len : SYS_ERR_FAULT;
 }
 
 static long sys_sysinfo(struct process *p, uintptr_t out_ptr)
@@ -1045,8 +1052,7 @@ static long sys_sysinfo(struct process *p, uintptr_t out_ptr)
 
     info.current_el = (uint32_t)cpu_current_el();
 
-    *(struct sysinfo *)out_ptr = info;
-    return 0;
+    return user_write(p, out_ptr, &info, sizeof(info)) ? 0 : SYS_ERR_FAULT;
 }
 
 /* The pages mapped in [va, va + pages) unmapped and freed. Two threads may
@@ -1187,6 +1193,8 @@ static long sys_unmap(struct process *p, uintptr_t va, size_t pages)
 static long sys_setname(struct process *p, uintptr_t ptr, size_t len,
                         uintptr_t from_ptr, size_t from_len)
 {
+    char name[64], from[PROCESS_FROM_MAX];
+
     if (len > 64) {
         len = 64;
     }
@@ -1195,11 +1203,11 @@ static long sys_setname(struct process *p, uintptr_t ptr, size_t len,
         from_len = PROCESS_FROM_MAX;
     }
 
-    if (len > 0 && !process_may_read(p, ptr, len)) {
+    if (!user_read(p, name, ptr, len)) {
         return SYS_ERR_FAULT;
     }
 
-    if (from_len > 0 && !process_may_read(p, from_ptr, from_len)) {
+    if (!user_read(p, from, from_ptr, from_len)) {
         return SYS_ERR_FAULT;
     }
 
@@ -1215,10 +1223,10 @@ static long sys_setname(struct process *p, uintptr_t ptr, size_t len,
         return SYS_ERR_DENIED;
     }
 
-    process_set_name(p, (const char *)ptr, len);
+    process_set_name(p, name, len);
 
     if (from_len > 0) {
-        process_set_from(p, (const char *)from_ptr, from_len);
+        process_set_from(p, from, from_len);
     }
 
     return 0;
@@ -1239,7 +1247,7 @@ static long sys_proctable(struct process *p, uintptr_t out_ptr, size_t max)
         return SYS_ERR_FAULT;
     }
 
-    return (long)process_table((struct proc_info *)out_ptr, (unsigned)max);
+    return process_table(p, out_ptr, (unsigned)max);
 }
 
 void syscall_dispatch(struct syscall_frame *sc)
@@ -1270,21 +1278,24 @@ void syscall_dispatch(struct syscall_frame *sc)
         result = sys_write(p, sc->arg[0], (size_t)sc->arg[1], sc->arg[2]);
         break;
 
-    case SYS_SND_WRITE:
+    case SYS_SND_WRITE: {
+        uint8_t period[HAL_SND_PERIOD_BYTES];
+
         if (!p->owns_audio) {
             result = SYS_ERR_DENIED;
         } else if (sc->arg[1] == 0 || sc->arg[1] > HAL_SND_PERIOD_BYTES) {
             result = SYS_ERR_FAULT;
-        } else if (!process_may_read(p, sc->arg[0], (size_t)sc->arg[1])) {
+        } else if (!user_read(p, period, sc->arg[0], (size_t)sc->arg[1])) {
             result = SYS_ERR_FAULT;
         } else {
             /* Full is not a failure. See SYS_SND_WRITE in syscall.h: a
              * caller ahead of the device is told so rather than blocked. */
-            result = hal_snd_write((const void *)sc->arg[0],
+            result = hal_snd_write(period,
                                    (unsigned)sc->arg[1]) ? 0 : SYS_NO_INPUT;
         }
 
         break;
+    }
 
     case SYS_SND_QUEUED:
         result = p->owns_audio ? (long)hal_snd_queued() : SYS_ERR_DENIED;
@@ -1326,8 +1337,7 @@ void syscall_dispatch(struct syscall_frame *sc)
             info.present = 1;
         }
 
-        memcpy((void *)sc->arg[0], &info, sizeof(info));
-        result = 0;
+        result = user_write(p, sc->arg[0], &info, sizeof(info)) ? 0 : SYS_ERR_FAULT;
         break;
     }
 
@@ -1336,11 +1346,9 @@ void syscall_dispatch(struct syscall_frame *sc)
             result = SYS_ERR_DENIED;
         } else if (sc->arg[1] == 0 || sc->arg[1] > HAL_NET_FRAME) {
             result = SYS_ERR_FAULT;
-        } else if (!process_may_read(p, sc->arg[0], (size_t)sc->arg[1])) {
+        } else if (!user_read(p, net_bounce, sc->arg[0], (size_t)sc->arg[1])) {
             result = SYS_ERR_FAULT;
         } else {
-            memcpy(net_bounce, (const void *)sc->arg[0], (size_t)sc->arg[1]);
-
             result = hal_net_send(net_bounce, (unsigned)sc->arg[1])
                      ? 0 : SYS_NO_INPUT;
         }
@@ -1368,8 +1376,7 @@ void syscall_dispatch(struct syscall_frame *sc)
         got = hal_net_recv(net_bounce, (unsigned)sc->arg[1]);
 
         if (got > 0) {
-            memcpy((void *)sc->arg[0], net_bounce, (size_t)got);
-            result = got;
+            result = user_write(p, sc->arg[0], net_bounce, (size_t)got) ? got : SYS_ERR_FAULT;
         } else if (got < 0) {
             result = SYS_ERR_FAULT;     /* the buffer is smaller than a frame */
         } else {
@@ -1420,9 +1427,10 @@ void syscall_dispatch(struct syscall_frame *sc)
         } else if (!hal_key_event(&code, &down)) {
             result = SYS_NO_INPUT;
         } else {
-            *(unsigned *)sc->arg[0] = code;
-            *(unsigned *)sc->arg[1] = down ? 1u : 0u;
-            result = 0;
+            unsigned pressed = down ? 1u : 0u;
+
+            result = user_write(p, sc->arg[0], &code, sizeof(code))
+                     && user_write(p, sc->arg[1], &pressed, sizeof(pressed)) ? 0 : SYS_ERR_FAULT;
         }
 
         break;
@@ -1472,19 +1480,20 @@ void syscall_dispatch(struct syscall_frame *sc)
         } else if (!hal_pointer_poll(&state)) {
             result = SYS_ERR_DENIED;    /* there is no pointer on this board */
         } else {
-            struct pointer_info *out = (struct pointer_info *)sc->arg[0];
+            struct pointer_info out;
 
-            out->x       = state.x;
-            out->y       = state.y;
-            out->min_x   = state.min_x;
-            out->max_x   = state.max_x;
-            out->min_y   = state.min_y;
-            out->max_y   = state.max_y;
-            out->buttons = state.buttons;
-            out->moved   = state.moved;
-            out->wheel   = state.wheel;
-            out->dx      = state.dx;
-            out->dy      = state.dy;
+            memset(&out, 0, sizeof(out));
+            out.x       = state.x;
+            out.y       = state.y;
+            out.min_x   = state.min_x;
+            out.max_x   = state.max_x;
+            out.min_y   = state.min_y;
+            out.max_y   = state.max_y;
+            out.buttons = state.buttons;
+            out.moved   = state.moved;
+            out.wheel   = state.wheel;
+            out.dx      = state.dx;
+            out.dy      = state.dy;
 
             /*
              * And what the buttons *did*, which the state above cannot
@@ -1500,16 +1509,16 @@ void syscall_dispatch(struct syscall_frame *sc)
                 unsigned i;
 
                 for (i = 0; i < n; i++) {
-                    out->edges[i].x = edges[i].x;
-                    out->edges[i].y = edges[i].y;
-                    out->edges[i].buttons = edges[i].buttons;
+                    out.edges[i].x = edges[i].x;
+                    out.edges[i].y = edges[i].y;
+                    out.edges[i].buttons = edges[i].buttons;
                 }
 
-                out->nedges = n;
-                out->dropped = hal_pointer_edges_dropped();
+                out.nedges = n;
+                out.dropped = hal_pointer_edges_dropped();
             }
 
-            result = 0;
+            result = user_write(p, sc->arg[0], &out, sizeof(out)) ? 0 : SYS_ERR_FAULT;
         }
         break;
     }
@@ -1734,11 +1743,9 @@ void syscall_dispatch(struct syscall_frame *sc)
 
     case SYS_SCREEN_CURSOR:
         /*
-         * The holder of the screen, as for a flush. The picture is read
-         * where it lies, once checked, as `SYS_WRITE` reads a line: this
-         * process is the one running, so nothing unmaps it in between. A
-         * hot spot or a place out of range is the driver's to refuse or
-         * clip, and every word is only ever read as a size.
+         * The holder of the screen, as for a flush. A hot spot or a place
+         * out of range is the driver's to refuse or clip, and every word is
+         * only ever read as a size.
          */
         if (!p->owns_screen) {
             result = SYS_ERR_DENIED;
@@ -1746,9 +1753,9 @@ void syscall_dispatch(struct syscall_frame *sc)
             uintptr_t at = sc->arg[1];
             size_t bytes = CURSOR_SIDE * CURSOR_SIDE * sizeof(uint32_t);
 
-            if (!process_may_read(p, at, bytes)) {
+            if (!user_read(p, cursor_bounce, at, bytes)) {
                 result = SYS_ERR_FAULT;
-            } else if (!hal_cursor_set((const uint32_t *)at,
+            } else if (!hal_cursor_set(cursor_bounce,
                                        (unsigned)(sc->arg[2] & 0xffffu),
                                        (unsigned)(sc->arg[2] >> 16 & 0xffffu),
                                        (unsigned)sc->arg[3], (unsigned)sc->arg[4])) {
@@ -1931,7 +1938,9 @@ void syscall_dispatch(struct syscall_frame *sc)
         /* The whole ring, at most. Capped rather than trusted because the
          * caller names the length and the buffer, and a caller that asked
          * for more than exists would be handed whatever follows it. */
-        size_t max = (size_t)sc->arg[1];
+        size_t max = (size_t)sc->arg[1], at, n;
+        unsigned long start;
+        char part[512];
 
         if (max > CONSOLE_LOG_BYTES) {
             max = CONSOLE_LOG_BYTES;
@@ -1942,7 +1951,19 @@ void syscall_dispatch(struct syscall_frame *sc)
             break;
         }
 
-        result = (long)console_log((char *)sc->arg[0], max);
+        start = console_log_start(&max);
+        result = (long)max;
+
+        for (at = 0; at < max; at += n) {
+            n = max - at < sizeof(part) ? max - at : sizeof(part);
+            console_log_read(start + at, part, n);
+
+            if (!user_write(p, sc->arg[0] + at, part, n)) {
+                result = SYS_ERR_FAULT;
+                break;
+            }
+        }
+
         break;
     }
 
@@ -1984,8 +2005,7 @@ void syscall_dispatch(struct syscall_frame *sc)
             break;
         }
 
-        memcpy((void *)sc->arg[2], t.bytes + offset, max);
-        result = (long)max;
+        result = user_write(p, sc->arg[2], t.bytes + offset, max) ? (long)max : SYS_ERR_FAULT;
         break;
     }
 
@@ -2293,8 +2313,7 @@ void syscall_dispatch(struct syscall_frame *sc)
         info.where = (uint32_t)found.where;
         info.id    = (uint32_t)found.id;
 
-        *(struct dev_info *)out_ptr = info;
-        result = 0;
+        result = user_write(p, out_ptr, &info, sizeof(info)) ? 0 : SYS_ERR_FAULT;
         break;
     }
 
@@ -2461,7 +2480,11 @@ void syscall_dispatch(struct syscall_frame *sc)
         }
 
         for (i = 0; i < count; i++) {
-            long cap = ((const long *)at)[i];
+            long cap;
+
+            if (!user_read(p, &cap, at + i * sizeof(cap), sizeof(cap))) {
+                cap = -1;
+            }
 
             set[i] = (cap < 0 || cap > INT_MAX)
                    ? NULL
@@ -2473,7 +2496,11 @@ void syscall_dispatch(struct syscall_frame *sc)
         }
 
         for (i = 0; i < ends; i++) {
-            long cap = ((const long *)eps_at)[i];
+            long cap;
+
+            if (!user_read(p, &cap, eps_at + i * sizeof(cap), sizeof(cap))) {
+                cap = -1;
+            }
 
             endpoints[i] = cap < 0 ? -1 : cap > INT_MAX ? INT_MAX : (int)cap;
         }
@@ -2574,8 +2601,7 @@ void syscall_dispatch(struct syscall_frame *sc)
         }
 
         info.most = DISK_CHUNK;
-        *(struct diskinfo *)(uintptr_t)sc->arg[0] = info;
-        result = 0;
+        result = user_write(p, (uintptr_t)sc->arg[0], &info, sizeof(info)) ? 0 : SYS_ERR_FAULT;
         break;
     }
 
@@ -2605,23 +2631,29 @@ void syscall_dispatch(struct syscall_frame *sc)
          */
         char name[64];
         char value[128];
-        size_t len = (size_t)sc->arg[2];
+        size_t len = (size_t)sc->arg[2], n;
 
-        if (!process_may_read(p, (uintptr_t)sc->arg[0], 1)
-            || !process_may_write(p, (uintptr_t)sc->arg[1], len)) {
+        if (len == 0) {
             result = SYS_ERR_FAULT;
             break;
         }
 
-        {
-            const char *from = (const char *)(uintptr_t)sc->arg[0];
-            size_t i;
-
-            for (i = 0; i + 1 < sizeof(name) && from[i] != '\0'; i++) {
-                name[i] = from[i];
+        /* A byte at a time: the name may end just before a page that is
+         * not there. */
+        for (n = 0; n < sizeof(name); n++) {
+            if (!user_read(p, &name[n], (uintptr_t)sc->arg[0] + n, 1)) {
+                n = sizeof(name);
+                break;
             }
 
-            name[i] = '\0';
+            if (name[n] == '\0') {
+                break;
+            }
+        }
+
+        if (n == sizeof(name)) {
+            result = SYS_ERR_FAULT;     /* unreadable, or longer than any */
+            break;
         }
 
         if (!hal_boot_option(name, value, sizeof(value))) {
@@ -2630,15 +2662,14 @@ void syscall_dispatch(struct syscall_frame *sc)
         }
 
         {
-            char *to = (char *)(uintptr_t)sc->arg[1];
-            size_t i;
+            size_t i = strlen(value);
 
-            for (i = 0; i + 1 < len && value[i] != '\0'; i++) {
-                to[i] = value[i];
+            if (i > len - 1) {
+                i = len - 1;
+                value[i] = '\0';
             }
 
-            to[i] = '\0';
-            result = (long)i;
+            result = user_write(p, (uintptr_t)sc->arg[1], value, i + 1) ? (long)i : SYS_ERR_FAULT;
         }
 
         break;
@@ -2816,8 +2847,7 @@ void syscall_dispatch(struct syscall_frame *sc)
             }
         }
 
-        memcpy((void *)(uintptr_t)sc->arg[0], &info, sizeof(info));
-        result = 0;
+        result = user_write(p, (uintptr_t)sc->arg[0], &info, sizeof(info)) ? 0 : SYS_ERR_FAULT;
         break;
     }
 
@@ -2839,8 +2869,7 @@ void syscall_dispatch(struct syscall_frame *sc)
             break;
         }
 
-        memcpy((void *)(uintptr_t)sc->arg[1], &lane, sizeof(lane));
-        result = 0;
+        result = user_write(p, (uintptr_t)sc->arg[1], &lane, sizeof(lane)) ? 0 : SYS_ERR_FAULT;
         break;
     }
 
@@ -3102,9 +3131,16 @@ void syscall_dispatch(struct syscall_frame *sc)
         } else if (result < 0) {
             result = SYS_ERR_NO_CHILD;
         } else if (out != 0) {
-            ((struct wait_result *)out)->id = (uint64_t)id;
-            ((struct wait_result *)out)->code = (int64_t)code;
-            ((struct wait_result *)out)->death = death;
+            struct wait_result ended;
+
+            memset(&ended, 0, sizeof(ended));
+            ended.id = (uint64_t)id;
+            ended.code = (int64_t)code;
+            ended.death = death;
+
+            if (!user_write(p, out, &ended, sizeof(ended))) {
+                result = SYS_ERR_FAULT;
+            }
         }
         break;
     }

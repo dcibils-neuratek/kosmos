@@ -1,0 +1,496 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- System Monitor redesigned, drawn before it is built. The feature set, the
+  rules and the architecture are in docs/sysmonitor-redesign.md; the window it
+  replaces is docs/sysmonitor.html. Every number in it is made up.
+
+  A length here is a length on the machine. A type size is the kit's divided
+  by 1.30 (theme.lua says why), so 18 there is 13.85 here.
+
+  The address can say what to show, for a picture:
+  #page=cpu&look=dark&cores=24&now=memory&open=cores,cpu-about&bare=1 -->
+<title>System Monitor, redesigned</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+@font-face { font-family: Plex; font-weight: 400; src: local("IBM Plex Sans"), url(../assets/fonts/IBMPlexSans-Regular.ttf); }
+@font-face { font-family: Plex; font-weight: 600; src: local("IBM Plex Sans SemiBold"), url(../assets/fonts/IBMPlexSans-SemiBold.ttf); }
+:root {
+  --small: calc(15px / 1.3); --body: calc(18px / 1.3); --page: calc(22px / 1.3); --display: calc(28px / 1.3);
+  --ground: #f3f4f7; --ink0: #1b2330; --muted: #5b6677; --rule: #dde2ea; --link: #2a55c9;
+}
+:root[data-look="light"] {
+  --desk: #2e5cb8; --win: #f6f5f4; --card: #ffffff; --side: #ebe9e7; --head: #ffffff; --line: #e3e0dd;
+  --sel: #dedbd8; --ink: #241f31; --dim: #6f6e74; --accent: #3584e4; --on: #ffffff; --track: #e3e0dd;
+  --good: #2ec27e; --warn: #c77a14; --in: #1f7fd0; --key: #9b5fd0; --out: #d9771a; --shade: rgba(0,0,0,.28);
+}
+:root[data-look="dark"] {
+  --ground: #14151d; --ink0: #e8e8f0; --muted: #a0a3b5; --rule: #2a2c3c; --link: #a3aaff;
+  --desk: #0b0c1f; --win: #191b31; --card: #22253f; --side: #1d1f38; --head: #1d1f38; --line: #2f3254;
+  --sel: #32365a; --ink: #ebe8f7; --dim: #a5a2c3; --accent: #8a93ff; --on: #0d0f2a; --track: #363a60;
+  --good: #6dd58c; --warn: #f2a93b; --in: #4fb3ff; --key: #d08bff; --out: #ffa64d; --shade: rgba(0,0,0,.6);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink0); font: 16px/1.55 Plex, "IBM Plex Sans", system-ui, sans-serif; }
+main { max-width: 1414px; margin: 0 auto; padding: 36px 24px 60px; }
+h1 { font-size: 30px; line-height: 1.15; margin: 0 0 8px; }
+.lede { margin: 0 0 22px; max-width: 72ch; color: var(--muted); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: inherit; cursor: default; }
+button:focus-visible, .q:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* what to look at, outside the window */
+.try { display: flex; flex-wrap: wrap; gap: 10px 26px; margin: 0 0 16px; font-size: 14px; }
+.try div { display: flex; align-items: center; gap: 4px; }
+.try b { font-weight: 600; margin-right: 4px; }
+.try button { padding: 3px 9px; border-radius: 6px; color: var(--muted); }
+.try button.on { background: var(--rule); color: var(--ink0); }
+
+/* a laptop's screen */
+.stage { overflow-x: auto; border-radius: 10px; }
+.screen { position: relative; width: 1366px; height: 768px; background: var(--desk); overflow: hidden; }
+.screen.large { width: 1720px; height: 1000px; }
+.strip { height: 32px; color: #fff; font-size: var(--body); display: flex; align-items: center; padding: 0 18px; gap: 14px; }
+.dock { position: absolute; left: 50%; bottom: 5px; transform: translateX(-50%); width: 560px; height: 60px; border-radius: 18px; background: rgba(255,255,255,.22); }
+.bare main { padding: 0; max-width: none; } .bare h1, .bare .lede, .bare .try, .bare .note { display: none; }
+
+/* the window */
+.w { position: absolute; left: 183px; top: 38px; width: 1000px; height: 656px; border-radius: 12px; overflow: hidden;
+  background: var(--win); color: var(--ink); font-size: var(--body); line-height: 18px; display: grid; grid-template-columns: 200px 1fr;
+  box-shadow: 0 18px 44px var(--shade); user-select: none; }
+.large .w { left: 230px; top: 70px; width: 1260px; height: 800px; }
+.sb { background: var(--side); border-right: 1px solid var(--line); }
+.sb h2 { font-size: var(--body); font-weight: 600; margin: 0; height: 46px; line-height: 45px; padding-left: 18px; }
+.sb button { display: flex; align-items: center; gap: 11px; width: 183px; height: 32px; margin: 0 8px 3px; padding: 0 10px; border-radius: 7px; }
+.sb button.on { background: var(--sel); } .sb button.on svg { color: var(--accent); }
+.sb svg, .ov svg.ic { width: 15px; height: 15px; color: var(--dim); flex: none; }
+svg.ic, .chev { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); flex: none; }
+.dot.warn { background: var(--warn); } .sb .dot { margin-left: auto; }
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.hd { height: 46px; flex: none; background: var(--head); border-bottom: 1px solid var(--line); display: flex; align-items: center; padding: 0 12px 0 18px; }
+.hd b { font-weight: 600; } .hd .sub { color: var(--dim); margin-left: 9px; white-space: nowrap; } .hd .sp { flex: 1; }
+.q { width: 200px; height: 31px; border: 1px solid var(--line); border-radius: 7px; background: var(--win); color: var(--ink); font: inherit; padding: 0 10px; margin-right: 8px; }
+.q::placeholder { color: var(--dim); }
+.dots { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; }
+.dots:hover, .dots.on { background: var(--sel); } .dots svg { width: 15px; height: 15px; fill: currentColor; }
+.lights { display: flex; gap: 6px; margin-left: 10px; } .lights i { width: 18px; height: 18px; border-radius: 50%; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--track) transparent; }
+.pg { padding: 22px 26px 22px; max-width: 1112px; margin: 0 auto; }
+
+/* one grid of four, in every card */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.g { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 20px; }
+.gh { height: 26px; margin: 16px 0 0; padding: 0 15px; }
+.gh b { font-weight: 600; grid-column: span 2; margin-left: -12px; } .gh span { font-size: var(--small); color: var(--dim); text-align: right; line-height: 20px; }
+.gh span.c { padding-right: 26px; }
+.more { position: relative; width: 100%; } .more .chev { right: 14px; top: 10px; }
+.top { padding: 12px 14px 8px; }
+.fig .n { font-size: var(--display); font-weight: 600; line-height: 30px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lab { font-size: var(--small); color: var(--dim); line-height: 19px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.key { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.graph { position: relative; border-bottom: 1px solid var(--line); }
+.graph svg { display: block; width: 100%; height: 100%; }
+.graph .most { position: absolute; left: 0; top: 0; font-size: var(--small); color: var(--dim); line-height: 14px; }
+.big { height: 86px; margin-top: 12px; } .graph:has(.most) svg { padding-top: 15px; }
+.when { display: flex; justify-content: space-between; font-size: var(--small); color: var(--dim); line-height: 18px; padding-top: 2px; }
+
+/* a level: a name, a value and a bar */
+.cells { padding: 11px 14px 12px; row-gap: 13px; }
+.cells.half { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.lv .t { display: flex; justify-content: space-between; line-height: 18px; margin-bottom: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lv .t span:last-child { color: var(--dim); }
+.lv.half .t { font-size: var(--small); }
+.bar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); min-width: 6px; } .bar i.warn { background: var(--warn); }
+.lv .graph { height: 54px; } .lv .lab { margin-top: 3px; }
+.lv .graph.hist { height: 38px; background: color-mix(in srgb, var(--track) 45%, transparent); border-radius: 3px 3px 0 0; } .lv .graph.hist.tall { height: 64px; }
+
+.graph.hist.row { height: 26px; background: color-mix(in srgb, var(--track) 45%, transparent); border-radius: 3px 3px 0 0; }
+.cells + .when { padding: 0 14px 11px; margin-top: -6px; }
+
+/* a row, and what opens under it */
+.r { position: relative; width: 100%; height: 32px; padding: 0 14px; align-items: center; }
+.r + .r, .fold + .fold, .fold + .r, .r + .fold { border-top: 1px solid var(--line); }
+.r .n { grid-column: span 2; } .r .v { text-align: right; padding-right: 26px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.r .n, .r .k { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k { color: var(--dim); }
+button.r:hover { background: color-mix(in srgb, var(--sel) 45%, transparent); }
+.card > .r:first-child, .card > .fold:first-child > .r { border-radius: 9px 9px 0 0; } .card > .r:last-child { border-radius: 0 0 9px 9px; }
+.chev { position: absolute; right: 13px; top: 50%; width: 15px; height: 15px; margin-top: -7px; color: var(--dim); }
+.up { transform: rotate(180deg); }
+.tall .r, .ov .r { height: 48px; } .folds .fold > .r { height: 40px; }
+.folds .s { grid-column: span 2; color: var(--dim); text-align: right; padding-right: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.in { padding: 4px 14px 14px; } .in .g { row-gap: 12px; } .in .g + .g, .in .gr + .g, .in .g + .gr { margin-top: 14px; }
+.fact b { display: block; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.two { grid-column: span 2; } .all { grid-column: span 4; }
+.gr .graph { height: 60px; }
+.ov .n { grid-column: auto; display: flex; align-items: center; gap: 12px; } .ov .graph { height: 30px; border: 0; margin-right: 26px; }
+.ov .val { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.state { display: flex; align-items: center; margin: 0 3px 14px; min-height: 45px; } .state .sp { flex: 1; }
+.state h3 { font-size: var(--page); font-weight: 600; margin: 0; line-height: 26px; display: flex; align-items: center; gap: 10px; }
+.state p { margin: 0; color: var(--dim); font-size: var(--small); line-height: 19px; padding-left: 18px; }
+.btn { height: 31px; padding: 0 13px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); white-space: nowrap; }
+.btn:active { background: var(--sel); }
+.end { display: flex; justify-content: flex-end; align-items: end; }
+.open > .r { font-weight: 600; } .open > .r .k, .open > .r .v, .open > .r .s, .open > .r .pb { font-weight: 400; }
+
+/* the list of programs */
+.th { height: 32px; padding: 0 14px; align-items: center; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--card); border-radius: 9px 9px 0 0; z-index: 1; }
+.th button { font-size: var(--small); color: var(--dim); white-space: nowrap; } .th button:last-child, .th .num { text-align: right; } .th button:last-child { padding-right: 26px; }
+.th button.on { color: var(--ink); }
+.pb { display: grid; grid-template-columns: 1fr 48px; align-items: center; gap: 10px; } .pb span { text-align: right; font-variant-numeric: tabular-nums; }
+.lane { height: 10px; display: flex; border-radius: 2px; overflow: hidden; background: var(--track); }
+.lanes { display: grid; grid-template-columns: 26px 1fr; gap: 4px 8px; align-items: center; font-size: var(--small); color: var(--dim); line-height: 11px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 9px; }
+.lk { color: var(--accent); }
+.stages { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; } .stages i { height: 8px; border-radius: 3px; }
+
+.menu { position: absolute; right: 12px; top: 44px; width: 252px; padding: 8px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 14px 34px var(--shade); z-index: 5; }
+.menu.sub { right: 266px; top: 210px; width: 180px; }
+.menu h4 { font-size: var(--body); font-weight: 600; margin: 0; padding: 7px 8px 4px; }
+.menu button { display: flex; justify-content: space-between; align-items: center; width: 100%; height: 32px; padding: 0 10px; border-radius: 7px; }
+.menu button:hover:not(:disabled) { background: var(--accent); color: var(--on); } .menu button:disabled { color: var(--dim); opacity: .6; }
+.tip { position: absolute; z-index: 6; padding: 3px 10px; border-radius: 6px; background: var(--card); border: 1px solid var(--line); pointer-events: none; white-space: nowrap; }
+.none { padding: 7px 14px; color: var(--dim); }
+[hidden] { display: none !important; }
+.note { color: var(--muted); font-size: 14px; margin: 14px 0 0; max-width: 80ch; }
+</style>
+</head>
+<body>
+<main>
+<h1>System Monitor, redesigned</h1>
+<p class="lede">Is my computer fine, and if it isn't, what is using it? The first page answers that. Every other page has the same four parts in the same order, and a row with a down arrow opens where it is. Click anything.</p>
+<div class="try" id="try"></div>
+<div class="stage"><div class="screen" id="screen">
+  <div class="strip"><span>19:13</span><span>Tue 29 Dec</span></div>
+  <div class="dock"></div>
+  <div class="w" id="w">
+    <nav class="sb" id="side"></nav>
+    <div class="main" id="mainw">
+      <div class="hd" id="hd"></div>
+      <div class="scroll" id="scroll"><div class="pg" id="pg"></div></div>
+      <div id="float"></div><div class="tip" id="tip" hidden></div>
+    </div>
+  </div>
+</div></div>
+<p class="note">The screen above is 1366 by 768, the smallest laptop Kosmos runs on, with the bar at the top and the dock. Its numbers are invented for a Core i7-6700 with 32 GB.</p>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const S = { page: "overview", look: "light", cores: 8, now: "quiet", size: "1366", open: new Set(), sel: null, sort: "cpu", down: true, q: "", bits: false, pace: 1, menu: false, sub: false, cols: new Set(), gone: new Set() };
+for (const p of new URLSearchParams(location.hash.slice(1))) {
+  if (p[0] === "open") S.open = new Set(p[1].split(","));
+  else if (p[0] === "cores") S.cores = +p[1];
+  else if (p[0] === "sel") S.sel = +p[1];
+  else if (p[0] === "menu") S.menu = true;
+  else if (p[0] === "bare") document.body.classList.add("bare");
+  else S[p[0]] = p[1];
+}
+
+/* ---- made-up readings ---- */
+const N = 60, rnd = (a, b) => a + Math.random() * (b - a), near = (v, to, by) => Math.max(0, v + (to - v) * .3 + rnd(-by, by));
+// name, kind, processor %, memory MB, threads, priority, disk KB/s read and written, net KB/s in and out, connections, graphics MB, file
+const P = [
+  ["JetSki", "App", 5.2, 1840, 46, "Normal", 40, 210, 310, 22, 2, 62, "/Kosmos/Apps/JetSki/main.lua"],
+  ["Cafesa3D", "App", .4, 690, 12, "Normal", 0, 0, 0, 0, 0, 8.3, "/Kosmos/Apps/cafesa3d.lua"],
+  ["Xavier", "App", .2, 74, 4, "Normal", 0, 0, 0, 0, 0, 0, "/Kosmos/Apps/xavier.lua"],
+  ["llm", "Server", .1, 212, 9, "Low", 0, 0, 0, 0, 0, 0, "init"],
+  ["wm", "Server", 3.1, 148, 5, "Display", 0, 0, 0, 0, 0, 24, "/Kosmos/Servers/wm.lua"],
+  ["Music", "App", 1.1, 96, 6, "Audio", 260, 0, 0, 0, 0, 0, "/Kosmos/Apps/music.lua"],
+  ["audio", "Server", .8, 12, 3, "Audio", 0, 0, 0, 0, 0, 0, "init"],
+  ["Mail", "App", .5, 164, 7, "Normal", 12, 36, 4, 1, 1, 0, "/Kosmos/Apps/mail.lua"],
+  ["System Monitor", "App", .6, 21, 2, "Normal", 0, 0, 0, 0, 0, 0, "/Kosmos/Apps/sysmon.lua"],
+  ["net", "Server", .5, 9, 3, "Normal", 0, 0, 0, 0, 0, 0, "init"],
+  ["Nebula", "Kernel", .4, 212, 31, "All", 0, 0, 0, 0, 0, 0, "The kernel"],
+  ["Tracker", "App", .2, 38, 3, "Normal", 0, 0, 0, 0, 0, 0, "/Kosmos/Apps/tracker.lua"],
+  ["diskfs", "Server", .3, 71, 2, "Normal", 0, 0, 0, 0, 0, 0, "init"],
+  ["Deskbar", "App", .2, 17, 2, "Normal", 0, 0, 0, 0, 0, 0, "/Kosmos/Apps/deskbar.lua"],
+  ["Terminal", "App", .1, 19, 2, "Normal", 0, 0, 0, 0, 0, 0, "/Kosmos/Apps/terminal.lua"],
+  ["intelgpu", "Driver", .1, 7, 2, "Display", 0, 0, 0, 0, 0, 0, "init"],
+  ["e1000", "Driver", .2, 3, 2, "Normal", 0, 0, 0, 0, 0, 0, "init"],
+  ["xhci", "Driver", .1, 4, 3, "Input", 0, 0, 0, 0, 0, 0, "init"],
+  ["maild", "Server", .1, 44, 3, "Low", 0, 8, 1, 0, 1, 0, "/Kosmos/Servers/maild.lua"],
+  ["ahci", "Driver", .1, 5, 2, "Normal", 0, 0, 0, 0, 0, 0, "init"],
+  ["notify", "Server", 0, 3, 1, "Normal", 0, 0, 0, 0, 0, 0, "init"],
+  ["init", "Server", 0, 1.2, 1, "Normal", 0, 0, 0, 0, 0, 0, "The first process"],
+].map((a, i) => ({ id: i === 10 ? 0 : 7 + i * 3, name: a[0], kind: a[1], base: a[2], mbase: a[3], threads: a[4], prio: a[5], rd: a[6], wr: a[7], ni: a[8], no: a[9], conns: a[10], gfx: a[11], file: a[12],
+  core: 1 + (i * 5) % 8, cpu: a[2], mem: a[3], ch: [], mh: [] }));
+const FEW = { quiet: {}, hard: { Cafesa3D: { cpu: 74 } }, memory: { llm: { mem: 26400, cpu: 21 } } };
+const M = { h: {}, core: [], kern: .18, up: 8040 };
+function step() {
+  const f = FEW[S.now]; M.up++; if (Math.random() < .12) M.load = rnd(2, 5.5); M.load = Math.max(1, (M.load || 1) * .72);
+  for (const p of P) {
+    const w = f[p.name] || {};
+    const aim = (w.cpu ?? p.base) * (p.name === "JetSki" || p.name === "wm" ? M.load : 1);
+    p.cpu = S.gone.has(p.id) ? 0 : near(p.cpu, aim, aim * .1);
+    p.mem = near(p.mem, w.mem ?? p.mbase, p.mbase * .004);
+    p.gpu = near(p.gpu || 0, (S.now === "hard" ? { Cafesa3D: 33, wm: 3.6, JetSki: 1.2 } : { wm: 3.4, JetSki: 1.3 })[p.name] || 0, p.gfx ? .5 : 0); push(p.ch, p.cpu); push(p.mh, p.mem); push(p.gh ||= [], p.gpu);
+  }
+  const sum = k => alive().reduce((a, p) => a + p[k], 0);
+  M.busy = Math.min(99, sum("cpu")); M.used = sum("mem") / 1024 + .6;
+  const spread = M.busy > 60 ? 6 : 9;
+  for (let c = 0; c < S.cores; c++) { const k = M.core[c] ||= { h: [], v: M.busy, run: 0 }; if (k.run > 0) k.run--; else if (Math.random() < .035) k.run = 3 + Math.round(rnd(0, 9)); const v = Math.min(100, near(k.v, k.run && c % 8 !== 5 ? Math.max(M.busy, 82) : M.busy * (.7 + .3 * Math.sin(c * 2.1)), spread * M.busy / 60 + 1)); M.core[c].v = v; M.core[c].t = Math.round(38 + v * .36 + c % 3); push(M.core[c].h, v); push(M.core[c].th ||= [], M.core[c].t); }
+  M.temp = 40 + M.busy * .4 + rnd(-.6, .6); M.watts = 7 + M.busy * .55 + rnd(-.5, .5); M.ghz = 3.3 + rnd(.02, .16);
+  M.gpu = near(M.gpu ?? 5, S.now === "hard" ? 38 : 5, 1.4); M.mhz = M.gpu > 20 ? 1050 : 350; M.gw = .3 + M.gpu * .09;
+  const burst = Math.random() < .18 ? rnd(2, 7) : 1;
+  M.rd = near(M.rd ?? 300, 312 * burst, 90); M.wr = near(M.wr ?? 240, 254 * burst, 70); M.ni = near(M.ni ?? 300, 315 * burst, 80); M.no = near(M.no ?? 22, 23 * burst, 8);
+  for (const k of ["busy", "used", "temp", "watts", "gpu", "gw", "rd", "wr", "ni", "no", "mhz"]) push(M.h[k] ||= [], M[k]);
+}
+const push = (l, v) => { l.push(v); if (l.length > N) l.shift(); };
+const alive = () => P.filter(p => !S.gone.has(p.id));
+const real = () => S.cores >= 8;                       // the smaller two are virtual machines, with no sensors and no graphics
+function begin() { M.h = {}; M.core = []; for (const p of P) { p.ch = []; p.mh = []; } for (let i = 0; i < N + 8; i++) step(); M.up -= N + 8; }
+
+/* ---- words ---- */
+const pct = v => Math.round(v) + "%", one = v => v < 10 ? v.toFixed(1) + "%" : Math.round(v) + "%";
+const mb = v => v >= 1024 ? (v / 1024).toFixed(1) + " GB" : v < 10 ? v.toFixed(1) + " MB" : Math.round(v) + " MB";
+const rate = k => S.bits ? (k * 8 >= 1000 ? (k * 8 / 1000).toFixed(1) + " Mb/s" : Math.round(k * 8) + " kb/s") : k >= 1000 ? (k / 1024).toFixed(1) + " MB/s" : Math.round(k) + " KB/s";
+const up = () => `Up ${Math.floor(M.up / 3600)} h ${Math.floor(M.up / 60) % 60} min`;
+const NAMES = { 1: "QEMU virtual processor", 4: "QEMU virtual processor", 8: "Intel Core i7-6700", 24: "AMD Ryzen 9 5900X" };
+
+/* ---- pieces, each bound to a reading and updated in place ---- */
+let B = [];
+const bind = b => B.push(b) - 1;
+const T = fn => `<span data-b="${bind({ t: fn })}">${fn()}</span>`;
+const bar = (fn, warn) => `<div class="bar"><i class="${warn && warn() ? "warn" : ""}" data-b="${bind({ w: fn })}" style="width:${fn()}%"></i></div>`;
+const chev = d => `<svg class="chev ${d === "up" ? "up" : ""}" viewBox="0 0 24 24"><path d="${d === "go" ? "m9 6 6 6-6 6" : "m6 9 6 6 6-6"}"/></svg>`;
+// A graph: one filled area, or two about a middle line. o: { max, most, say, limit }
+function shape(o) {
+  if (o.cols) {                                          // one column for each second, or for each two or three
+    const a = o.of()[0], per = N / o.cols, w = 1000 / o.cols; const low = o.min || 0; let out = "";
+    for (let i = 0; i < o.cols; i++) { const h0 = Math.max(...Array.from({ length: per }, (_, j) => a[a.length - N + i * per + j] ?? low)), h = Math.max(0, h0 - low) / (o.max - low) * 100; out += `<rect x="${(i * w + w * .12).toFixed(1)}" y="${(100 - h).toFixed(1)}" width="${(w * .76).toFixed(1)}" height="${h.toFixed(1)}" fill="var(--accent)" opacity="${i === o.cols - 1 ? 1 : .62}"/>`; }
+    return out;
+  }
+  const l = o.of(), H = 100, x = i => (i + N - l[0].length) * 1000 / (N - 1);
+  const top = o.max || Math.max(o.least || 1, ...l.flat()) * 1.15;
+  if (l.length === 1) {
+    const y = v => H - Math.min(1, v / top) * (H - 2), pts = l[0].map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+    const hot = o.warn && o.warn(), c = hot ? "var(--warn)" : "var(--accent)";
+    return `<polygon points="${x(0)},100 ${pts} 1000,100" fill="${c}" opacity=".2"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` +
+      (o.limit ? `<line x1="0" x2="1000" y1="${y(o.limit)}" y2="${y(o.limit)}" stroke="var(--dim)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>` : "");
+  }
+  return [[l[0], -1, "--in"], [l[1], 1, "--out"]].map(([a, s, c]) => {
+    const pts = a.map((v, i) => `${x(i).toFixed(1)},${(50 + s * Math.min(1, v / top) * 48).toFixed(1)}`).join(" ");
+    return `<polygon points="${x(0)},50 ${pts} 1000,50" fill="var(${c})" opacity=".22"/><polyline points="${pts}" fill="none" stroke="var(${c})" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+  }).join("") + `<line x1="0" x2="1000" y1="50" y2="50" stroke="var(--line)" vector-effect="non-scaling-stroke"/>`;
+}
+const graph = (o, cls = "") => { const i = bind({ g: o }); return `<div class="graph ${cls}" data-g="${i}">${o.most ? `<span class="most">${o.most}</span>` : ""}<svg viewBox="0 0 1000 100" preserveAspectRatio="none" data-b="${i}">${shape(o)}</svg></div>`; };
+const fig = (fn, lab, key) => `<div class="fig"><div class="n">${T(fn)}</div><div class="lab">${key ? `<i class="key" style="background:var(${key})"></i>` : ""}${lab}</div></div>`;
+const fact = (lab, v, cls = "") => `<div class="fact ${cls}"><div class="lab">${lab}</div><b>${typeof v === "function" ? T(v) : v}</b></div>`;
+const level = (name, v, w, warn) => `<div class="lv"><div class="t"><span>${name}</span><span>${typeof v === "function" ? T(v) : v}</span></div>${bar(w, warn)}</div>`;
+const head = (t, a = "", b = "", c = true) => `<div class="g gh"><b>${t}</b><span class="${c && !b ? "" : c ? "c" : ""}">${a}</span><span class="c">${b}</span></div>`;
+const when = () => `<div class="when"><span>${["30 seconds", "1 minute", "2 minutes"][[.5, 1, 2].indexOf(S.pace)]} ago</span><span>Now</span></div>`;
+const top_ = (figs, g) => `<div class="card top"><div class="g">${figs.join("")}</div>${graph(g, "big")}${when()}</div>`;
+const fold = (id, name, sum, inside) => { const o = S.open.has(id); return `<div class="fold ${o ? "open" : ""}"><button class="g r" data-open="${id}" aria-expanded="${o}"><span class="n">${name}</span><span class="s">${o ? "" : sum}</span>${chev(o ? "up" : "down")}</button>${o ? `<div class="in">${inside()}</div>` : ""}</div>`; };
+const folds = (...f) => `<div class="card folds" style="margin-top:16px">${f.join("")}</div>`;
+const prow = (p, a, b) => `<button class="g r" data-prog="${p.id}"><span class="n">${p.name}</span>${a}<span class="v">${b}</span>${chev("go")}</button>`;
+const list = (rows, none = "Nothing now") => `<div class="card">${rows.length ? rows.join("") : `<div class="none">${none}</div>`}</div>`;
+const by = (k, n, f = () => true) => alive().filter(f).sort((a, b) => (b[k] - a[k])).slice(0, n);
+
+/* ---- pages ---- */
+const IC = {
+  overview: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  cpu: '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
+  memory: '<path d="M3 7h18v10H3zM7 11v2M12 11v2M17 11v2M6 17v3M10 17v3M14 17v3M18 17v3"/>',
+  gpu: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  disks: '<path d="M22 12H2M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1zM6 16h.01M10 16h.01"/>',
+  network: '<rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M5 16v-4h14v4M12 12V8"/>',
+  heat: '<path d="M14 4v10.5a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0z"/>',
+  programs: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+};
+const icon = k => `<svg class="ic" viewBox="0 0 24 24">${IC[k]}</svg>`;
+const parts = () => [["cpu", "Processor"], ["memory", "Memory"], ["gpu", "Graphics"], ["disks", "Disks"], ["network", "Network"], ["heat", "Heat and power"]].filter(p => real() || (p[0] !== "gpu" && p[0] !== "heat"));
+const full = () => M.used / 31.8 > .9;
+const trouble = k => k === "memory" && full();
+
+const G = {
+  cpu: () => ({ of: () => [M.h.busy], max: 100, say: v => pct(v) + " busy" }),
+  memory: () => ({ of: () => [M.h.used], max: 31.8, say: v => v.toFixed(1) + " GB used", warn: full }),
+  gpu: () => ({ of: () => [M.h.gpu], max: 100, say: v => pct(v) + " busy" }),
+  disks: () => ({ of: () => [M.h.rd, M.h.wr], least: 500, say: (a, b) => `${rate(a)} read, ${rate(b)} written` }),
+  network: () => ({ of: () => [M.h.ni, M.h.no], least: 500, say: (a, b) => `${rate(a)} received, ${rate(b)} sent` }),
+  heat: () => ({ of: () => [M.h.temp], max: 105, say: v => Math.round(v) + " °C" }),
+};
+const VAL = {
+  cpu: () => pct(M.busy) + " busy", memory: () => M.used.toFixed(1) + " of 31.8 GB", gpu: () => pct(M.gpu) + " busy",
+  disks: () => rate(M.rd + M.wr), network: () => rate(M.ni + M.no), heat: () => Math.round(M.temp) + " °C",
+};
+const memRow = (p, most) => prow(p, bar(() => p.mem / most * 100, () => p.mem > 20000), T(() => mb(p.mem)));
+const cpuRow = p => prow(p, bar(() => p.cpu), T(() => one(p.cpu)));
+
+const PAGES = {
+  overview: {
+    title: "Overview", sub: () => "", draw() {
+      const busiest = by("cpu", 1)[0], big = by("mem", 1)[0];
+      const st = full() ? ["warn", "Memory is nearly full", `${big.name} is using ${mb(big.mem)} of 31.8 GB`, big]
+        : M.busy > 70 ? ["", "Working hard, and fine", `${busiest.name} is using most of the processor`, busiest] : ["", "Everything is fine", up(), null];
+      return `<div class="state"><div><h3><i class="dot ${st[0]}"></i>${st[1]}</h3><p>${st[2]}</p></div><span class="sp"></span>${st[3] ? `<button class="btn" data-prog="${st[3].id}">Show ${st[3].name}</button>` : ""}</div>
+      <div class="card ov">${parts().map(([k, n]) => `<button class="g r" data-page="${k}"><span class="n">${icon(k)}${n}</span><span class="val">${T(VAL[k])}${trouble(k) ? '<i class="dot warn"></i>' : ""}</span><span class="two">${graph(G[k]())}</span>${chev("go")}</button>`).join("")}</div>
+      ${full() ? head("Using memory most") + list(by("mem", 5).map(p => memRow(p, big.mem))) : head("Using the processor most") + list(by("cpu", 5).map(cpuRow))}`;
+    },
+  },
+  cpu: {
+    title: "Processor", sub: () => NAMES[S.cores], draw() {
+      const o = S.open.has("cores"), n = S.cores, half = n > 8 && !o;
+      const cell = c => { const k = M.core[c], nm = half ? c + 1 : "Core " + (c + 1);
+        const past = graph({ of: () => [k.h], max: 100, cols: n > 8 && !o ? 20 : 30, say: v => `${Math.round(v)}% busy, ${Math.round(v * M.kern)}% of it Kosmos itself` }, "hist" + (o ? " tall" : ""));
+        return `<div class="lv ${half ? "half" : ""}"><div class="t"><span>${nm}</span><span>${T(() => pct(k.v))}</span></div>${past}${o && real() ? `<div class="lab">${T(() => (M.ghz - c % 4 * .01).toFixed(2) + " GHz · " + k.t + " °C")}</div>` : ""}</div>`; };
+      const figs = [fig(() => pct(M.busy), "Busy")];
+      if (real()) figs.push(fig(() => M.ghz.toFixed(2) + " GHz", "Speed"), fig(() => Math.round(M.temp) + " °C", "Temperature"), fig(() => Math.round(M.watts) + " W", "Power"));
+      return top_(figs, { ...G.cpu(), most: "100%" }) +
+        (n > 1 ? `<button class="g gh more" data-open="cores" aria-expanded="${o}"><b>Cores</b><span></span><span class="c">${o ? "Hide speed and heat" : "Show speed and heat"}</span>${chev(o ? "up" : "down")}</button><div class="card"><div class="g cells ${half ? "half" : ""}">${Array.from({ length: n }, (_, c) => cell(c)).join("")}</div>${when()}</div>` : "") +
+        head("Using it most") + list(by("cpu", 3).map(cpuRow)) +
+        folds(fold("cpu-who", "What ran on each core", "", who),
+          fold("cpu-about", "About this processor", "", () => `<div class="g">${fact("Model", NAMES[n], "two")}${fact("Cores shown", String(n))}${fact("Rated speed", real() ? "3.40 GHz" : "Not known")}${fact("Can do", "Virtual machines, SSE4.2, AVX, AES, random numbers", "two")}${real() ? fact("Slows down at", "100 °C") + fact("Slowed down", "Not in the last minute") : ""}</div>`));
+    },
+  },
+  memory: {
+    title: "Memory", sub: () => "", draw() {
+      const most = by("mem", 5);
+      return top_([fig(() => M.used.toFixed(1) + " GB", "Used"), fig(() => (31.8 - M.used).toFixed(1) + " GB", "Free")], { ...G.memory(), most: "31.8 GB" }) +
+        head("Using it most") + list(most.map(p => memRow(p, most[0].mem))) +
+        folds(fold("mem-other", "Disk cache and graphics", "", () => `<div class="g">${fact("Disk reads answered from memory", () => "94%", "two")}${real() ? fact("Held by graphics", "94 MB in 11 buffers") : ""}${fact("Held by the kernel", "212 MB")}</div>`),
+          fold("mem-kernel", "Kernel limits", "", () => `<div class="g">${level("Programs", alive().length + " of 4,096", () => 1.5)}${level("Threads", alive().reduce((a, p) => a + p.threads, 0) + " of 16,384", () => 1.3)}${level("Endpoints", "388 of 16,384", () => 2.4)}${level("Spaces", (alive().length - 1) + " of 4,096", () => 1.5)}</div>`));
+    },
+  },
+  gpu: {
+    title: "Graphics", sub: () => "Intel HD Graphics 530", draw() {
+      const has = by("gfx", 3, p => p.gfx > 0), busy = by("gpu", 5, p => p.gpu >= .1);
+      return top_([fig(() => pct(M.gpu), "Busy"), fig(() => M.mhz + " MHz", "Speed"), fig(() => M.gw.toFixed(1) + " W", "Power"), fig(() => "94 MB", "Memory")], { ...G.gpu(), most: "100%" }) +
+        head("What it is doing") + `<div class="card"><div class="g cells">${[["Drawing", .8], ["Copying", .2]].map(([n, k]) => `<div class="lv"><div class="t"><span>${n}</span><span>${T(() => pct(M.gpu * k))}</span></div>${graph({ of: () => [M.h.gpu.map(v => v * k)], max: 100, cols: 30, say: v => pct(v) }, "hist")}</div>`).join("")}</div></div>` +
+        head("Using it most", "The last minute", "Busy") + list(busy.map(p => prow(p, graph({ of: () => [p.gh], max: 100, cols: 30, say: v => one(v) + " of the graphics chip" }, "hist row"), T(() => one(p.gpu))))) +
+        folds(fold("gpu-mem", "Using its memory", "94 MB", () => `<div class="g">${has.map(p => fact(p.name, mb(p.gfx))).join("")}</div>`), fold("gpu-graphs", "Speed, power and memory", "", () => `<div class="g gr">${[["Speed", "mhz", 1150, "1,150 MHz"], ["Power", "gw", 6, "6 W"]].map(a => `<div class="two"><div class="lab">${a[0]}, up to ${a[3]}</div>${graph({ of: () => [M.h[a[1]]], max: a[2], say: v => a[1] === "gw" ? v.toFixed(1) + " W" : Math.round(v) + " MHz" })}</div>`).join("")}</div><div class="g gr"><div class="all"><div class="lab">Memory, up to 256 MB</div>${graph({ of: () => [M.h.gpu.map(() => 94)], max: 256, say: v => v + " MB" })}</div></div>`),
+          fold("gpu-screen", "The screen", "1920 × 1080, 60 Hz", () => `<div class="g">${fact("Size", "1920 × 1080")}${fact("Refreshes", () => (59.9 + Math.random() * .2).toFixed(1) + " a second")}${fact("New pictures shown", () => Math.round(rnd(21, 27)) + " a second")}${fact("Missed", "None")}${fact("Drawn by", "Page flips", "two")}${fact("Needs", "The GPU's display engine", "two")}</div><div class="g"><div class="all"><div class="lab">Draw, describe, compose, copy, show, pointer</div><div class="stages">${[1, 1, 1, 1, 2, 2].map(k => `<i style="background:var(${k === 1 ? "--accent" : "--good"})"></i>`).join("")}</div><div class="lab" style="margin-top:4px"><i class="key" style="background:var(--accent)"></i>Processor<i class="key" style="background:var(--good);margin-left:10px"></i>Display</div></div></div>`),
+          fold("gpu-about", "About this graphics chip", "", () => `<div class="g">${fact("Speed range", "350 to 1,150 MHz")}${fact("Vulkan", "1.4, Mesa anv")}${fact("Device", "8086:1912")}${fact("Asleep", () => pct(92 - M.gpu) + " of the time")}</div>`));
+    },
+  },
+  disks: {
+    title: "Disks", sub: () => "", draw() {
+      const D = [["home", "Internal drive", .97, "Samsung SSD 860, /Home"], ["temp", "Temporary files", .03, "In memory, /Temporary"], ["usb", "Kingston 128 GB", 0, "USB stick, /Drives/Kingston"]];
+      const rows = [...by("rd", 9, p => p.rd + p.wr > 0)].sort((a, b) => b.rd + b.wr - a.rd - a.wr).slice(0, 4);
+      return top_([fig(() => rate(M.rd), "Reading", "--in"), fig(() => rate(M.wr), "Writing", "--out")], G.disks()) +
+        head("Drives", "Reading", "Writing") + `<div class="card">${D.map(([id, n, k, w]) => { const o = S.open.has("d-" + id); return `<div class="fold ${o ? "open" : ""}"><button class="g r" data-open="d-${id}" aria-expanded="${o}"><span class="n">${n}</span><span class="v">${T(() => rate(M.rd * k))}</span><span class="v">${T(() => rate(M.wr * k))}</span>${chev(o ? "up" : "down")}</button>${o ? `<div class="in"><div class="g gr"><div class="all">${graph({ of: () => [M.h.rd.map(v => v * k), M.h.wr.map(v => v * k)], least: 500, say: G.disks().say })}</div></div><div class="g">${fact("Where", w, "two")}${fact("Read since start", k > .5 ? "4.1 GB" : "12 MB")}${fact("Written since start", k > .5 ? "1.2 GB" : "38 MB")}${fact("A read takes", k ? "0.21 ms" : "Not yet read")}${fact("A write takes", k ? "0.34 ms" : "Not yet written")}${fact("Answered from memory", k ? "94%" : "Nothing yet")}${fact("Most in the last minute", () => rate(Math.max(...M.h.rd) * k))}</div></div>` : ""}</div>`; }).join("")}</div>` +
+        head("Using them most", "Reading", "Writing") + list(rows.map(p => prow(p, `<span class="v">${T(() => rate(p.rd * rnd(.9, 1.1)))}</span>`, T(() => rate(p.wr * rnd(.9, 1.1)))))) +
+        folds(fold("disk-files", "Last file each program used", "", () => `<div class="g">${rows.map(p => fact(p.name, { JetSki: "/Home/Cache/JetSki/index", Music: "/Home/Music/Blue Train.flac", Mail: "/Home/Mail/Inbox/index", maild: "/Home/Mail/Inbox/4183.eml" }[p.name] || "", "two")).join("")}</div>`));
+    },
+  },
+  network: {
+    title: "Network", sub: () => "Connected", draw() {
+      const rows = by("ni", 4, p => p.conns > 0), A = [["wired", real() ? "Ethernet" : "Ethernet", 1], ...(real() ? [["wifi", "Wi-Fi", 0]] : [])];
+      const conn = [["JetSki", "151.101.1.91:443", "Open", 280, 18], ["JetSki", "142.250.79.78:443", "Open", 30, 4], ["Mail", "52.97.183.2:993", "Open", 4, 1], ["maild", "142.250.102.108:993", "Open", 1, 0], ["mdnsd", "Port 5353", "Listening", 0, 0], ["smbd", "Port 445", "Listening", 0, 0]];
+      return top_([fig(() => rate(M.ni), "Receiving", "--in"), fig(() => rate(M.no), "Sending", "--out")], G.network()) +
+        head("Connected by", "Receiving", "Sending") + `<div class="card">${A.map(([id, n, k]) => { const o = S.open.has("n-" + id); return `<div class="fold ${o ? "open" : ""}"><button class="g r" data-open="n-${id}" aria-expanded="${o}"><span class="n">${n}</span>${k ? `<span class="v">${T(() => rate(M.ni))}</span><span class="v">${T(() => rate(M.no))}</span>` : `<span></span><span class="v k">Not connected</span>`}${chev(o ? "up" : "down")}</button>${o ? `<div class="in"><div class="g">${fact("Card", k ? "Intel Ethernet I219-V" : "Intel Wireless-AC 8260", "two")}${fact("Address", k ? "192.168.1.40" : "None")}${fact("Link", k ? "1000 Mbps, full duplex" : "None")}${k ? fact("Received since start", "812 MB") + fact("Sent since start", "46 MB") + fact("Packets", "694,120 in, 201,877 out") + fact("Dropped", "None") + fact("Largest packet", "1,500 bytes") + fact("Most in the last minute", () => rate(Math.max(...M.h.ni))) : ""}</div></div>` : ""}</div>`; }).join("")}</div>` +
+        head("Using it most", "Receiving", "Sending") + list(rows.map(p => prow(p, `<span class="v">${T(() => rate(p.ni * rnd(.9, 1.1)))}</span>`, T(() => rate(p.no * rnd(.9, 1.1)))))) +
+        folds(fold("net-conns", "Every connection", "6 open", () => conn.map(c => `<div class="g" style="line-height:28px;margin:0"><span>${c[0]}</span><span>${c[1]}</span><span class="k">${c[2]}</span><span style="text-align:right">${c[3] ? rate(c[3]) + " in, " + rate(c[4]) + " out" : "Quiet"}</span></div>`).join("")));
+    },
+  },
+  heat: {
+    title: "Heat and power", sub: () => "", draw() {
+      return top_([fig(() => Math.round(M.temp) + " °C", "Processor"), fig(() => Math.round(M.watts) + " W", "Processor power"), fig(() => M.gw.toFixed(1) + " W", "Graphics power")], { ...G.heat(), most: "Slows down at 100 °C", limit: 100 }) +
+        head("Cores", "", "30 to 100 °C") + `<div class="card"><div class="g cells ${S.cores > 8 ? "half" : ""}">${M.core.slice(0, S.cores).map((k, c) => `<div class="lv ${S.cores > 8 ? "half" : ""}"><div class="t"><span>${S.cores > 8 ? c + 1 : "Core " + (c + 1)}</span><span>${T(() => k.t + " °C")}</span></div>${graph({ of: () => [k.th], min: 30, max: 100, cols: S.cores > 8 ? 20 : 30, say: v => Math.round(v) + " °C" }, "hist")}</div>`).join("")}</div>${when()}</div>` +
+        folds(fold("heat-power", "Power over the last minute", "", () => `<div class="g gr"><div class="two"><div class="lab">Processor, up to 81 W</div>${graph({ of: () => [M.h.watts], max: 81, limit: 65, say: v => v.toFixed(1) + " W" })}</div><div class="two"><div class="lab">Graphics, up to 6 W</div>${graph({ of: () => [M.h.gw], max: 6, say: v => v.toFixed(1) + " W" })}</div></div>`),
+          fold("heat-limits", "Limits", "Not slowed down", () => `<div class="g">${fact("Slows down at", "100 °C")}${fact("Most power, for long", "65 W")}${fact("Most power, briefly", "81 W")}${fact("Briefly means", "28 seconds")}${fact("Slowed down", "Not in the last minute", "two")}</div>`));
+    },
+  },
+  programs: {
+    title: "Programs", sub: () => alive().length + " running", draw() {
+      const X = { id: "ID", threads: "Threads", core: "Core", prio: "Priority", file: "File" }, extra = Object.keys(X).filter(k => S.cols.has(k));
+      const style = extra.length ? `style="grid-template-columns:minmax(120px,1fr) 60px ${extra.map(k => k === "file" ? "150px" : "56px").join(" ")} 150px 96px;column-gap:12px"` : "";
+      const v = p => typeof p[S.sort] === "string" ? p[S.sort].toLowerCase() : p[S.sort];
+      const rows = alive().filter(p => p.name.toLowerCase().includes(S.q.toLowerCase())).sort((a, b) => (v(a) < v(b) ? -1 : v(a) > v(b) ? 1 : 0) * (S.down ? -1 : 1));
+      const th = (k, n) => `<button data-sort="${k}" class="${S.sort === k ? "on" : ""}">${n}${S.sort === k ? (S.down ? " ↓" : " ↑") : ""}</button>`;
+      return `<div class="card"><div class="g th" ${style}>${th("name", "Name")}${th("kind", "Kind")}${extra.map(k => th(k, X[k])).join("")}${th("cpu", "Processor")}${th("mem", "Memory")}</div>` + (rows.map(p => {
+        const o = S.sel === p.id;
+        return `<div class="fold ${o ? "open" : ""}" id="p${p.id}"><button class="g r" ${style} data-sel="${p.id}" aria-expanded="${o}"><span class="n" style="grid-column:auto">${p.name}</span><span class="k">${p.kind}</span>${extra.map(k => `<span class="k">${p[k]}</span>`).join("")}<span class="pb">${bar(() => p.cpu)}${T(() => one(p.cpu))}</span><span class="v">${T(() => mb(p.mem))}</span>${chev(o ? "up" : "down")}</button>${o ? detail(p) : ""}</div>`;
+      }).join("") || '<div class="none">No program by that name</div>') + `</div>`;
+    },
+  },
+};
+function detail(p) {
+  return `<div class="in"><div class="g gr"><div class="two"><div class="lab">Processor, last minute</div>${graph({ of: () => [p.ch], least: 5, say: v => one(v) })}</div><div class="two"><div class="lab">Memory, last minute</div>${graph({ of: () => [p.mh], max: p.mem * 1.3, say: mb })}</div></div>
+  <div class="g">${fact("Disks", p.rd + p.wr ? `${rate(p.rd)} read, ${rate(p.wr)} written` : "Not in use", "two")}${fact("Network", p.conns ? `${p.conns} open, ${rate(p.ni)} in, ${rate(p.no)} out` : "Not in use", "two")}
+  ${fact("File", p.file, "two")}${fact("Graphics memory", p.gfx ? mb(p.gfx) : "None", "two")}
+  ${fact("ID", String(p.id))}${fact("Threads", String(p.threads))}${fact("Core", String(p.core))}${fact("Priority", p.prio)}
+  ${fact("Draws with", p.name === "JetSki" ? "Its own pixels" : p.kind === "App" ? "The kit" : "Has no window")}${fact("Runs as", p.kind === "Kernel" ? "Kernel, ring 0" : "Program, ring 3")}
+  ${p.kind === "Kernel" ? "" : `<div class="two end"><button class="btn" data-end="${p.id}">End ${p.name}</button></div>`}</div></div>`;
+}
+function who() {
+  const C = [["Idle", "--track"], ["Normal", "--accent"], ["Display", "--good"], ["Audio", "--out"], ["Input", "--key"]];
+  return `<div class="lanes">${Array.from({ length: S.cores }, (_, c) => { let s = "", x = 0; const r = i => Math.abs(Math.sin(c * 12.9 + i * 78.2)); for (let i = 0; x < 100; i++) { const idle = i % 2 === 0, w = idle ? 3 + r(i) * 14 : 1 + r(i) * 5; s += `<i style="width:${w}%;flex:none;background:var(${idle ? "--track" : C[1 + Math.floor(r(i + 5) * 3.99)][1]})"></i>`; x += w; } return `<span>${c + 1}</span><div class="lane">${s}</div>`; }).join("")}</div>
+  <div class="legend lab">${C.map(k => `<span class="lab"><i class="key" style="background:var(${k[1]})"></i>${k[0]}</span>`).join("")}</div>
+  <div class="g" style="margin-top:12px">${fact("Changes of program", () => Math.round(rnd(1900, 2300)).toLocaleString("en") + " a second")}${fact("Longest wait for a key", "0.31 ms")}${fact("Game mode", "Off")}<div class="fact"><div class="lab">Priorities</div><b class="lk">Open Scheduler…</b></div></div>`;
+}
+
+/* ---- drawing it ---- */
+function render(keep) {
+  document.documentElement.dataset.look = S.look;
+  if (!real() && (S.page === "gpu" || S.page === "heat")) S.page = "overview";
+  $("screen").classList.toggle("large", S.size === "1720");
+  $("side").innerHTML = "<h2>System Monitor</h2>" + [["overview", "Overview"], ...parts(), ["programs", "Programs"]].map(([k, n]) => `<button data-page="${k}" class="${S.page === k ? "on" : ""}">${icon(k)}${n}${trouble(k) ? '<i class="dot warn"></i>' : ""}</button>`).join("");
+  const pg = PAGES[S.page], had = document.activeElement && document.activeElement.id === "q";
+  $("hd").innerHTML = `<b>${pg.title}</b><span class="sub">${pg.sub()}</span><span class="sp"></span>${S.page === "programs" ? `<input class="q" id="q" placeholder="Search" aria-label="Search programs" value="${S.q}">` : ""}<button class="dots ${S.menu ? "on" : ""}" data-menu aria-label="Menu" aria-expanded="${S.menu}"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></button><span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>`;
+  if (had) { $("q").focus(); $("q").setSelectionRange(9, 9); }
+  const y = $("scroll").scrollTop;
+  B = []; $("pg").innerHTML = pg.draw(); $("scroll").scrollTop = keep ? y : 0;
+  menu(); outside();
+}
+function menu() {
+  if (!S.menu) { $("float").innerHTML = ""; return; }
+  const it = (a, n, on, r = "", off) => `<button data-do="${a}" ${off ? "disabled" : ""}><span>${n}</span><span>${on ? "✓" : r}</span></button>`;
+  $("float").innerHTML = `<div class="menu"><h4>Update</h4>${it("p.5", "Every 0.5 Seconds", S.pace === .5)}${it("p1", "Every Second", S.pace === 1)}${it("p2", "Every 2 Seconds", S.pace === 2)}
+    <h4>View</h4>${it("cores", "Speed and Heat of Each Core", S.open.has("cores"))}${it("bits", "Bits a Second", S.bits)}${it("cols", "Columns", false, "›")}
+    <h4>Program</h4>${it("end", "End Program", false, "", S.sel == null)}${it("now", "Refresh")}${it("foot", "Shortcuts")}</div>` +
+    (S.sub ? `<div class="menu sub">${[["id", "ID"], ["file", "File"], ["threads", "Threads"], ["core", "Core"], ["prio", "Priority"]].map(c => it("c" + c[0], c[1], S.cols.has(c[0]))).join("")}</div>` : "");
+}
+function outside() {
+  const row = (name, key, list) => `<div><b>${name}</b>${list.map(([v, n]) => `<button data-try="${key}" data-v="${v}" class="${String(S[key]) === String(v) ? "on" : ""}">${n}</button>`).join("")}</div>`;
+  $("try").innerHTML = row("Look", "look", [["light", "Light"], ["dark", "Dark"]]) + row("Right now", "now", [["quiet", "Quiet"], ["hard", "Working hard"], ["memory", "Memory nearly full"]]) +
+    row("Cores", "cores", [[1, 1], [4, 4], [8, 8], [24, 24]]) + row("Screen", "size", [["1366", "1366 × 768"], ["1720", "1720 × 1000"]]);
+}
+function update() {
+  document.querySelectorAll("[data-b]").forEach(e => { const b = B[e.dataset.b]; if (!b) return; if (b.t) e.textContent = b.t(); else if (b.w) e.style.width = Math.min(100, b.w()) + "%"; else e.innerHTML = shape(b.g); });
+}
+const end = id => { S.gone.add(id); S.sel = null; render(true); };
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"), d = b ? b.dataset : {};
+  if (d.do) {
+    const a = d.do;
+    if (a[0] === "p" && a !== "now") S.pace = +a.slice(1), clock();
+    else if (a === "bits") S.bits = !S.bits;
+    else if (a === "cores") { S.open.has("cores") ? S.open.delete("cores") : S.open.add("cores"); S.page = "cpu"; }
+    else if (a === "cols") { S.sub = !S.sub; S.page = "programs"; return render(true); }
+    else if (a === "end") { S.menu = false; return end(S.sel); }
+    else if (a[0] === "c") { const c = a.slice(1); S.cols.has(c) ? S.cols.delete(c) : S.cols.add(c); return render(true); }
+    S.menu = S.sub = false; return render(true);
+  }
+  if ("menu" in d) { S.menu = !S.menu; S.sub = false; return render(true); }
+  if (S.menu && !e.target.closest(".menu")) { S.menu = S.sub = false; if (!b) return render(true); }
+  if (!b) return;
+  if (d.page) { S.page = d.page; render(); }
+  else if (d.open) { S.open.has(d.open) ? S.open.delete(d.open) : S.open.add(d.open); render(true); }
+  else if (d.prog) { S.page = "programs"; S.sel = +d.prog; S.q = ""; render(); const r = $("p" + S.sel); if (r) $("scroll").scrollTop = r.offsetTop - 86; }
+  else if (d.sel) { S.sel = S.sel === +d.sel ? null : +d.sel; render(true); }
+  else if (d.end) end(+d.end);
+  else if (d.sort) { S.down = S.sort === d.sort ? !S.down : d.sort !== "name" && d.sort !== "kind"; S.sort = d.sort; render(true); }
+  else if (d.try) { S[d.try] = d.try === "cores" ? +d.v : d.v; if (d.try === "now") S.gone.clear(); begin(); render(true); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && S.menu) { S.menu = S.sub = false; render(true); } });
+document.addEventListener("input", e => { if (e.target.id === "q") { S.q = e.target.value; render(true); } });
+document.addEventListener("mousemove", e => {
+  const g = e.target.closest && e.target.closest(".graph"), t = $("tip"); if (!g) { t.hidden = true; return; }
+  const o = B[g.dataset.g].g, r = g.getBoundingClientRect(), i = Math.max(0, Math.min(N - 1, Math.round((e.clientX - r.left) / r.width * (N - 1)))), m = $("mainw").getBoundingClientRect();
+  t.textContent = `${Math.round((N - 1 - i) * S.pace)} s ago · ${o.say(...o.of().map(l => l[i] ?? 0))}`; t.hidden = false;
+  t.style.left = Math.min(e.clientX - m.left + 12, m.width - t.offsetWidth - 8) + "px"; t.style.top = e.clientY - m.top + 16 + "px";
+});
+let timer; function clock() { clearInterval(timer); timer = setInterval(() => { step(); update(); }, S.pace * 1000); }
+begin(); render(); clock();
+if (S.page === "programs" && S.sel != null && $("p" + S.sel)) $("scroll").scrollTop = $("p" + S.sel).offsetTop - 86;
+</script>
+</body>
+</html>

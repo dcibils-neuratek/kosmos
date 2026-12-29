@@ -844,10 +844,54 @@ scrolling down through every card (`testing.md` 18.1284).
 getting the geolocation", "automatically"). That is `timesync.md` T6, on
 T5's real zones. Built in 0.12.386 (`testing.md` 18.1285).
 
-**`x86-flight` should wait for the runway's ground - noticed 24 December
-2026.** In a whole gate it ended before Flight said the height under the
-wheels, and read the missing line as a wrong height (`testing.md` 18.1308).
-It should wait for that line, and say it never came when it does not.
+**System Monitor redesigned - AGREED 29 December 2026, for Release 1** (Diego: "i like the new simple design",
+then "yes, build it for release 1"). `docs/sysmonitor-redesign.html` and `.md`, steps R1 to R9: one sentence and one
+row a part on the Overview, the same four parts on every page, each core with a histogram of its last minute, and
+details that open in place.
+
+**SVG files opened everywhere, live icons, any scale - AGREED 29 December 2026, for Release 1** (Diego: "yes, add svg files to release
+1"). Only WebKit draws SVG today, inside JetSki and Mail. One reader for every program, found through `formats.lua`:
+
+- **SV1, the reader**, an SVG Kit in C over the XML Kit and gfx's rasteriser: shapes, paths with curves and arcs,
+  groups and transforms, fills and strokes with their joins and caps, `evenodd`, opacity, linear and radial
+  gradients, `viewBox`, simple text in the system's fonts, and colours by name, attribute and `style`. Drawn into a
+  surface at the size asked for. It runs no script and opens no other file or address, and it holds every count and
+  size in the file to a limit. Tested on the Mac against pictures drawn by another program, and with damaged files.
+- **SV2, its users**: Preview and Quick Look, drawn again at each zoom; Tracker's thumbnails; a picture placed in
+  Write and opened in Paint, at the size it is placed.
+
+- **SV3, live icons** (Diego, the same day: "yes, live icons in release 1 too"): an application's icon and a toolbar's
+  drawn from its SVG at the exact pixels asked for, once, and kept by name, size and colour; drawn away from the
+  window that asks, which shows the nearest size it has until then. The simple drawing up to 20 pixels, the detailed
+  one above. The pictures at 16, 32 and 64 leave the image. An application of a person's own may still bring a PNG.
+  Measured on the M700 first: a folder of a hundred icons opened with none kept.
+- **SV4, any scale** ("scaling the desktop to things like 113% would look sharp still"): the window manager takes
+  whole percents from 100 to 200 rather than eight steps, and Preferences offers the steps and a field. Text, windows
+  and spacing are already drawn at the scale's own pixels, so what is left is lines and edges: a one-pixel line stays
+  whole, and rows of equal things are laid out so that rounding never leaves a gap. Every application looked at, at
+  113% and 137%.
+
+Filters, animation and masks wait.
+
+**What Linux does better on the M700 - 29 December 2026** (`testing.md` 18.1423), in this order: a thread that has
+been waiting goes ahead of one of the same priority that has been computing, bounded so it cannot starve it (a
+request and its reply take 16 ms beside a busy program, Linux 5 µs); a 4 ms sleep that ends after 4 ms rather than 8
+(the one-shot timer, `architecture.md` 5); starting a program and a thread; a yield with nobody else ready; and the
+copy of a 2 KB message.
+
+How the first is to work: a thread that blocks keeps what is left of its turn, and gets a new one only after it has
+used it up and waited behind its peers. A thread woken with some of its turn left runs at once, ahead of a peer
+whose last turn ran out, and that peer goes back to the front of its queue with the rest of its own. So two programs
+passing messages are never slowed by a busy one beside them for longer than a turn, and can never take more than
+their share from it. Held by a test of each half: the request beside a busy program, and the busy program's share.
+
+**Flight, parked - 29 December 2026** (Diego: "lets park the flight app for now as it wont be included in
+release 1"). Its source, aircraft, airports and design stay in the tree. No disk, stick, package or picture
+carries it, and its five suites no longer run. What it shared stays in use: the 3D Kit on Vulkan, the map
+tiles server and the Radio library. To bring it back, take it out of `PARKED` in `tools/installed.py` and
+put its suites back in `tools/gate.py` (they went in 0.12.516). Two of them have to be made steady then:
+`x86-flight` and `x86-flight-sheet` read the height under the wheels before the ground's tiles are in
+(`testing.md` 18.1308).
 
 **Two sound suites made steady - noticed 1 December 2026.** `x86-player`
 hears the album's tone at 983 to 994 Hz rather than 997, and

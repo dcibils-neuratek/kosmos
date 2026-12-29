@@ -55251,6 +55251,63 @@ The second whole gate passed 293 of 295. `x86-jetski` heard a film's tone at 418
 three. Both had failed the same way before this change (0.12.509 at 417 Hz, 0.12.404), so they are taken
 as the two suites' own sensitivity to a busy Mac; the cause is not proved.
 
-**Known and next (0.12.516)**: a page that one thread unmaps while Nebula copies into it for another is
-a fault inside Nebula, which stops the computer. Read in the code; the test for it here does not yet
-hit the moment.
+### 18.1422 A page unmapped during a system call (0.12.516)
+
+Nebula checked a program's address and then read or wrote it. Another thread of the same program could
+give the page back in between, and the read or write then faulted inside Nebula, which stopped the
+computer. No right was needed: any program with two threads could do it.
+
+The test (`mem: a page pulled from under a system call`) starts two threads together 3000 times. One asks
+for the log, the longest copy there is, and the other unmaps the middle page a little later each round. On
+the kernel before the fix it stopped both machines: "page fault, not present, write, kernel" on x86-64 and
+"data abort, translation fault" on ARM. It took three attempts to write. Unmapping from the first page up
+waits for the other processor and always arrived after the copy had passed. The log held 15 KB, so most of
+the pages chosen were never copied. And both threads lived on processor 1, where they only take turns.
+
+Nebula now reaches a program's memory through one routine, `user_copy` (`arch/*/usercopy.S`), and two
+functions over it, `user_read` and `user_write` (`kernel/usercopy.h`). A fault inside that routine makes it
+answer false, and the system call answers `SYS_ERR_FAULT`. About forty places were changed. The futex calls
+read through Nebula's own map of memory with their lock held, and stay as they were.
+
+The first version looked for the copy's fault ahead of everything else in the exception handler, so every
+exception paid for it and the gate's `bench` failed: `exception` 7.562 to 7.750, 2.5% where 2% is allowed. The
+check now comes after the interrupts, and the number is 7.562 again.
+
+**The whole gate then found that ARM was not fixed.** `arm-sandbox` panicked in the test that pulls a page from
+under a system call: a fault in `user_copy`, by vector 4. A system call runs on SP_EL1 there, so its faults arrive by
+the vector kept for a fault inside the handler, and when the check was moved for the benchmark's sake it had been
+written for vector 0 alone. It takes both now. The broken build fails that test six times in six, with and without
+`--virt`, and the fixed one passes 233 of 233 six times in six. The gate: 289 of 290, with `x86-equaliser`,
+`x86-crossfade` and `x86-player-exact` starved and passing alone; the change is in `arch/aarch64/trap.c` only, so the
+x86-64 results stand and the AArch64 suites, the benchmarks and `host` ran again. They pass, 8 in 348 s.
+
+### 18.1423 Kosmos and Linux on the M700, the same C program (29 December 2026)
+
+Diego: "compare it with linux on the m700". One C file with raw system calls, built for both, timed with the
+processor's counter. Linux is Alpine 3.24's kernel, 6.18.52, started over the network and run from memory. It ran
+twice: as it ships, and with `mitigations=off`, since Kosmos has no defence against Spectre or Meltdown and the
+second is the like for like. Kosmos is 0.12.516. Medians, in microseconds; Kosmos's are the range of two runs.
+
+| | Kosmos | Linux, protections off | Linux as shipped |
+|---|---|---|---|
+| cheapest system call | 0.07-0.09 | 0.06 | 0.18 |
+| yield with nobody else ready | 0.81-0.93 | 0.12 | 0.25 |
+| request and reply, 16 bytes, one processor | 1.25-1.27 | 1.46 (pipe) | 2.19 |
+| the same, two processors | 3.09-3.11 | 3.62 (socket) | 3.74 (socket) |
+| request and reply, 2 KB, one processor | 2.31-2.45 | 1.57 | 2.29 |
+| the same, two processors | 4.10-4.38 | 4.04 | 4.53 |
+| a page mapped, touched and given back | 0.90 | 2.15 | 2.65 |
+| a thread started and joined | 29-35 | 6.8 | 7.7 |
+| a process started and ended | 904-999 | 64 | 67 |
+| a 4 ms sleep, how late (idle) | 4,000 | 193 | 193 |
+| request and reply, a busy program on every processor | **16,000** | 2.5 (mean 4.8) | 3.5 (mean 6.8) |
+
+What is not equal: Linux's process is a 20 KB program and Kosmos's carries the whole runtime, 43 MB. Linux's thread
+reuses one stack and Kosmos's is given a new one. Linux ran its processors at full speed; Kosmos's speed was not
+read.
+
+**The busy row was wrong twice before it was right.** With eight busy programs started the ordinary way Kosmos put
+them on the seven other processors and none beside the test, so nothing slowed. Pinned, one on each processor, a
+request and its reply take 16 ms, at the programs' own priorities and at equal ones: each side waits a whole 8 ms
+turn of the busy program when it is woken. Linux lets a thread that has just been waiting go ahead of one that has
+been computing.

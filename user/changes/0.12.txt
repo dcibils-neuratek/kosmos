@@ -1,3 +1,9 @@
+0.12.516  29 December 2026
+Security: a program can no longer stop the computer during a system call
+    Giving memory back at the wrong moment did.
+Flight: no longer offered in Packages
+    It is set aside until after the first release.
+
 0.12.515  29 December 2026
 Security: a program can no longer stop a system server
     Nor take the requests other programs send it.

@@ -22,7 +22,9 @@ Sandboxes chooses a machine's
 processors, Android has four, and a machine ends with its window (0.12.514, 18.1420).
 Random system calls (X1) found five faults in Nebula the same evening, among them that any program could end
 a server or stop the computer; they are fixed (0.12.515, 18.1421).
-**Next**: a page unmapped while Nebula copies into it (0.12.516), then the servers' protocols (X2); the T14's radios when it is on, and R1-12, each main
+**0.12.516**: a page unmapped during a system call no longer stops Nebula (`testing.md` 18.1422).
+
+**Next**: the servers' protocols (X2); the T14's radios when it is on, and R1-12, each main
 application used for an hour.
 
 **28 December**: the M700 answered from 0.12.386 after 13 days and 12 hours up, its log saved in

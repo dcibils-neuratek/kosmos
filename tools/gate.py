@@ -1179,48 +1179,6 @@ SUITES = [
                         "user/kits/vulkantest", "user/kits/vulkan", "user/kits/map/mercator.c",
                         *K3D_VK, *MESA)),
 
-    # **A path over a city** (`docs/flight.md` F4c): `k3dvk.elf`, the 3D
-    # Kit's door for Lua that Flight names - a window drawn by Vulkan and a
-    # terrain fed the tiles it asks for, frame after frame along a fixed
-    # path - the last frame found on the screen and held to a ray.
-    # **Flight, flown** (`docs/flight.md` F5): the application installed in
-    # /Home, opened on the desktop, its tiles fetched by `tiles` from this
-    # Mac, the keys held through QEMU's keyboard, and the Cessna drawn.
-    Suite("x86-flight", ["python3", "tools/run_flight.py", "--fly", X86,
-                         "build/user-x86_64-test/apps"], x86=True,
-          watch=library("tools/run_flight.py", "user/installed/Flight", "assets/models",
-                        "user/kits/3d", "user/kits/vulkan", "user/kits/map", "user/kits/window",
-                        "user/kits/gfx/picture_decode.c", "user/kits/gfx/exif.c", "user/servers/tiles.c", "user/lib/tiles.lua",
-                        "user/bin/programs/wm.lua", "user/include/wmproto.h", "user/lib/airports.lua",
-                        "tools/airports.py", "tools/installed.py", *MESA)),
-    Suite("x86-flight-sheet", ["python3", "tools/run_flight.py", "--sheet", X86,
-                         "build/user-x86_64-test/apps"], x86=True,
-          watch=library("tools/run_flight.py", "user/installed/Flight", "assets/models",
-                        "user/kits/3d", "user/kits/vulkan", "user/kits/map", "user/kits/window",
-                        "user/kits/gfx/picture_decode.c", "user/kits/gfx/exif.c", "user/servers/tiles.c", "user/lib/tiles.lua",
-                        "user/bin/programs/wm.lua", "user/include/wmproto.h", "user/lib/airports.lua",
-                        "tools/airports.py", "tools/installed.py", *MESA)),
-
-    # **Flight offline** (F5j): the same window with its sources at a port
-    # nobody serves - it says it went offline and flies over its invented
-    # island, and the Mac is asked for nothing.
-    Suite("x86-flight-island", ["python3", "tools/run_flight.py", "--island", X86,
-                                "build/user-x86_64-test/apps"], x86=True,
-          watch=library("tools/run_flight.py", "user/installed/Flight", "user/kits/3d",
-                        "user/kits/vulkan", "user/kits/window", "user/servers/tiles.c",
-                        "user/lib/tiles.lua", "user/lib/airports.lua", "tools/airports.py",
-                        "tools/installed.py", "user/bin/programs/wm.lua", *MESA)),
-
-    # **The 747** (F12b): a second aircraft, from its own file, on jets -
-    # taken off Rio's runway at 4x, its spool lagging the throttle.
-    Suite("x86-flight-747", ["python3", "tools/run_flight.py", "--b747", X86,
-                             "build/user-x86_64-test/apps"], x86=True,
-          watch=library("tools/run_flight.py", "user/installed/Flight", "assets/models",
-                        "user/kits/3d", "user/kits/vulkan", "user/kits/window",
-                        "user/servers/tiles.c", "user/lib/tiles.lua", "user/lib/airports.lua",
-                        "tools/airports.py", "tools/installed.py", "user/bin/programs/wm.lua",
-                        *MESA)),
-
     # **Quake III Arena** (`docs/quake3e.md` Q2-Q3): Quake3e installed in
     # /Home, opened on the desktop, its renderer on Vulkan in a Kosmos
     # window and its user interface the native one compiled into the image,
@@ -1230,13 +1188,6 @@ SUITES = [
           watch=library("tools/run_quake3.py", "user/installed/Quake3", "user/kits/vulkan",
                         "user/kits/window", "user/bin/programs/wm.lua", "tools/upstream.py",
                         *MESA)),
-
-    Suite("x86-flight-land", ["python3", "tools/run_flight.py", "--land", X86,
-                              "build/user-x86_64-test/apps"], x86=True,
-          watch=library("tools/run_flight.py", "user/installed/Flight", "user/kits/3d",
-                        "user/kits/vulkan", "user/kits/window", "user/servers/tiles.c",
-                        "user/lib/tiles.lua", "user/lib/airports.lua", "tools/airports.py",
-                        "tools/installed.py", "user/bin/programs/wm.lua", *MESA)),
 
     # **The Radio library, heard** (F9): a station on this Mac - a tone as
     # MP3, sent with no end - tuned through a redirect by `radio` over
@@ -1249,6 +1200,10 @@ SUITES = [
                         "user/kits/tls", "user/servers/audio.c", "user/drivers",
                         "user/bin/programs/telnetd.lua")),
 
+    # **A path over a city** (`docs/flight.md` F4c): `k3dvk.elf`, the 3D
+    # Kit's door for Lua - a window drawn by Vulkan and a
+    # terrain fed the tiles it asks for, frame after frame along a fixed
+    # path - the last frame found on the screen and held to a ray.
     Suite("x86-flightpath", ["python3", "tools/run_flightpath.py", X86,
                              "build/user-x86_64-test/apps"], x86=True,
           watch=library("tools/run_flightpath.py", "tools/run_k3dground.py",

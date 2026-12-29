@@ -43,10 +43,8 @@ for _args in (run_screenshot.QEMU_ARGS, run_screenshot.X86_ARGS):
     if "-m" in _args:
         _args[_args.index("-m") + 1] = "1G"
 
-# **Two on x86, since Flight joined** (20 November): its terrain holds
-# chunks for the memory it finds, and in one gigabyte the Liquid Glass
-# picture's glass asked for pages after it and the window manager ended
-# for want of them. The ARM board reads 512 MB whatever this says.
+# Two on x86: every window in the Liquid Glass picture needs memory for its
+# glass. The ARM board reads 512 MB whatever this says.
 if "-m" in run_screenshot.X86_ARGS:
     run_screenshot.X86_ARGS[run_screenshot.X86_ARGS.index("-m") + 1] = "2G"
 
@@ -185,76 +183,7 @@ OPEN = ["tracker", "gallery", "preferences", "terminal", "calc",
 # maximised, opened after the rest were arranged and lay over all of them.
 OPEN.append("tile:%d" % len(OPEN))
 
-#
-# **And Flight** (`docs/flight.md`), which is installed in `/Home/Apps`
-# rather than carried in the image, so it comes on a `/Home` of its own,
-# made here, and is not in `OPEN`. Its sources point at a port nobody serves, so the
-# picture is the same every time: Flight offline, over its invented island
-# (F5j), with "Offline: an invented island" in its corner. 640 by 420 is
-# big enough that `tile` gives it two cells by two.
-#
-FLIGHT = "/Home/Apps/Flight"
-FLIGHT_SETUP = """-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- Flight's settings for the dated screenshot (`tools/run_gallery.py`).
-local prefs = use("/Kosmos/Libraries/prefs.lua")
-prefs.open("flight", {}):set{
-  imagery = "http://10.0.2.2:9/img/{z}/{y}/{x}",
-  elevation = "http://10.0.2.2:9/elev/{z}/{x}/{y}.png",
-  width = 640, height = 420, graphics = false,
-}
-print("flight" .. "-ready")
-"""
-ON_DISK = ["flight"]
-GALLERY = OPEN[:-1] + ON_DISK + ["tile:%d" % (len(OPEN) - 1 + len(ON_DISK))]
-
-
-def flight_disk(apps):
-    """A `/Home` with Flight installed on it, for `KOSMOS_DISK`."""
-    import subprocess
-
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    built = os.path.join(apps, "k3dvk.elf")
-
-    if not os.path.exists(built):
-        raise Failure("no %s - `make ARCH=x86_64 apps` builds it" % built)
-
-    work = scratch.directory("gallery-home")
-    image = os.path.join(work, "k3dvk.elf")
-    subprocess.run(["x86_64-elf-objcopy", "--strip-debug", built, image], check=True)
-
-    setup = os.path.join(work, "setup.lua")
-    with open(setup, "w") as f:
-        f.write(FLIGHT_SETUP)
-
-    files = [(setup, FLIGHT + "/setup.lua"), (image, FLIGHT + "/k3dvk.elf")]
-    import installed                                         # noqa: E402
-    files += [(here, FLIGHT + "/" + inside) for here, inside in installed.programs("Flight")]
-    files += [(os.path.join(root, there), FLIGHT + "/" + here)
-              for there, here in installed.ASSETS["Flight"]]
-    files += [(here, FLIGHT + "/" + inside) for here, inside in installed.flight_made()]
-    disk = os.path.join(work, "home.img")
-    subprocess.run([os.path.join(root, "build/host/lua"), os.path.join(root, "tools/kfs.lua"),
-                    "create", disk, str(os.path.getsize(image) // (1 << 20) + 80)]
-                   + ["%s:%s" % f for f in files], check=True, capture_output=True, cwd=root)
-    run_screenshot.X86_ARGS += ["-drive", "file=%s,format=raw,if=none,id=disk" % disk,
-                                "-device", "virtio-blk-pci,drive=disk"]
-
-# The program that makes Write's page, on one line: what is typed is
-# entered at its end.
-WRITE = ('local wd = use("/Kosmos/Libraries/writedoc.lua") '
-         'local rt = use("/Kosmos/Libraries/richtext.lua") '
-         'local d = wd.new() '
-         'local function c(t) return { style = "Body", runs = { { text = t } } } end '
-         'd.body = { { style = "Title", runs = { { text = "Kosmos Write" } } }, '
-         'c("Pages as they print: text set by styles, tables, shapes and charts."), '
-         '{ style = "Body", table = { columns = 3, header = true, rows = { '
-         '{ c("Planet"), c("Moons"), c("Day") }, { c("Mars"), c("2"), c("24.6 h") }, '
-         '{ c("Venus"), c("0"), c("2802 h") } } } }, rt.new_chart("column", "Body") } '
-         'print("write" .. "-made", wd.save("/Temporary/Gallery.write", d))')
-
-NOTE = ("# Grooves\\nA drum machine for Kosmos, with **swing** per track "
-        "and a pattern saved as `pattern-01.grv`.\\n\\n## Next\\n"
-        "- [x] Draw the grid\\n- [ ] Swing\\n- [ ] Export the loop\\n")
+GALLERY = OPEN
 
 
 def png(width, height, rgb):
@@ -282,11 +211,8 @@ def main():
     ap.add_argument("--timeout", type=int, default=240)
     ap.add_argument("--settle", type=int, default=40,
                     help="seconds to let every application draw its first frame")
-    ap.add_argument("--apps", default="build/user-x86_64/apps",
-                    help="where `make ARCH=x86_64 apps` put k3dvk.elf, Flight's image")
     args = ap.parse_args()
 
-    flight_disk(args.apps)
     telnet = with_telnet()
     guest = Guest(args.image, args.timeout)
 
@@ -306,11 +232,6 @@ def main():
             raise Failure("the boot never announced a display geometry.")
 
         names = ",".join(GALLERY)
-
-        # Flight's settings first: they make `/Home/Preferences` on the
-        # new disk, which the login set below is written into.
-        guest.type("run " + FLIGHT + "/setup.lua")
-        guest.wait_for("flight-ready", "written Flight's settings")
 
         # The Deskbar opens its login set as well, and that is what put
         # Tracker, Monitor and Processes in the picture twice: emptied here,

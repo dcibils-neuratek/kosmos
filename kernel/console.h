@@ -133,7 +133,8 @@ void console_screen_resume(void);
  * process prints by asking the console server and the console server calls
  * `sys.write` - so this is one place with all of it, in order.
  */
-size_t console_log(char *out, size_t max);
+unsigned long console_log_start(size_t *max);
+void console_log_read(unsigned long start, char *out, size_t n);
 
 /* The counter's reading at the log's zero; 0 before the first stamp. */
 uint64_t console_log_origin(void);

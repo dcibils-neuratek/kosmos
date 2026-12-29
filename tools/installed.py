@@ -42,6 +42,10 @@ ONLY = {"JetSki": "x86_64", "Quake3": "x86_64", "Windows": "x86_64"}
 # asks for them with `optional=True`.
 OPTIONAL = {"Android", "Windows"}
 
+# In the tree and in no build: not installed, packaged or tested as an
+# application (`docs/roadmap.md`, *Flight, parked*).
+PARKED = {"Flight"}
+
 APPS = "/Home/Apps"
 
 # **Kosmos's own applications, on the disk** (Diego, 15 November 2026:
@@ -335,7 +339,7 @@ def pairs(arch, home, apps=None, optional=False):
         if ONLY.get(name, arch) != arch:
             continue
 
-        if name in OPTIONAL and not optional:
+        if name in PARKED or (name in OPTIONAL and not optional):
             continue
 
         guest = (SYSTEM_APPS if name in SYSTEM else APPS) + "/" + name

@@ -863,23 +863,24 @@ void console_progress(unsigned done, unsigned total)
  * handing it the beginning would mean it had to read the whole thing to
  * find out what just happened.
  */
-size_t console_log(char *out, size_t max)
+unsigned long console_log_start(size_t *max)
 {
     unsigned long available = (logged < LOG_BYTES) ? logged : LOG_BYTES;
-    unsigned long start;
-    size_t n;
 
-    if (max > available) {
-        max = (size_t)available;
+    if (*max > available) {
+        *max = (size_t)available;
     }
 
-    start = logged - max;
+    return logged - *max;
+}
 
-    for (n = 0; n < max; n++) {
-        out[n] = logbuf[(start + n) % LOG_BYTES];
+void console_log_read(unsigned long start, char *out, size_t n)
+{
+    size_t i;
+
+    for (i = 0; i < n; i++) {
+        out[i] = logbuf[(start + i) % LOG_BYTES];
     }
-
-    return n;
 }
 
 /*

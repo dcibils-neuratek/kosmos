@@ -19,6 +19,8 @@
 
 #include <setjmp.h>
 
+#include "usercopy.h"
+
 #include "console.h"
 #include "cpu.h"
 #include "process.h"
@@ -439,6 +441,13 @@ void trap_handle(struct trapframe *f)
         return;
     }
 
+    /* A program's page that went while the kernel copied it: the copy
+     * answers false (`kernel/usercopy.h`). */
+    if (f->vector == VECTOR_PAGE_FAULT && (f->cs & 3) == 0 && user_copy_faulted(f->rip)) {
+        f->rip = (uint64_t)(uintptr_t)user_copy_failed;
+        return;
+    }
+
     /*
      * An expected fault: record it and unwind, rather than report and stop.
      *
@@ -522,17 +531,16 @@ void trap_handle(struct trapframe *f)
      * more often than it sounds, because the first instruction is where a
      * bad `this` pointer is dereferenced.
      *
-     * Only for a fault from ring 3, and only after the stack pointer has
-     * been checked: reading it is reading memory a process chose, and a
-     * fault handler that faults is a double fault. `process_may_read` is
-     * the same check every syscall pointer goes through.
+     * Only for a fault from ring 3, and through `user_read`, since the
+     * stack pointer is an address a process chose.
      */
     if ((f->cs & 3) != 0) {
         struct process *p = process_current();
 
-        if (p != NULL && process_may_read(p, (uintptr_t)f->rsp,
-                                          sizeof(uint64_t))) {
-            line("caller ", *(const uint64_t *)(uintptr_t)f->rsp);
+        uint64_t caller;
+
+        if (p != NULL && user_read(p, &caller, (uintptr_t)f->rsp, sizeof(caller))) {
+            line("caller ", caller);
         }
     }
 

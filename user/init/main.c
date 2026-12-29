@@ -749,62 +749,6 @@ static int no_children_role(void)
 }
 
 /*
- * One thread takes a page away while the kernel writes into it for another.
- * The call may fail or succeed, and this process may be ended; the kernel
- * must go on.
- */
-#define CTEST_PULL_AWAY         928UL
-#define PULL_ROUNDS             4000u
-
-static volatile long pulled;
-static volatile unsigned pull_over;
-
-static void asks_into_the_page(unsigned long unused)
-{
-    (void)unused;
-
-    while (!pull_over) {
-        long at = pulled;
-
-        if (at > 0) {
-            (void)kosmos_proctable((struct proc_info *)at, 4096 / sizeof(struct proc_info));
-        }
-    }
-
-    kosmos_thread_exit(0);
-}
-
-static int pull_away_role(void)
-{
-    long other = kosmos_thread_start_on(asks_into_the_page, 0, 1);
-    unsigned round, i;
-
-    if (other < 0) {
-        return 0;                       /* one processor: nothing overlaps */
-    }
-
-    for (round = 0; round < PULL_ROUNDS; round++) {
-        long at = kosmos_map(1);
-
-        if (at < 0) {
-            return 1;
-        }
-
-        pulled = at;
-
-        for (i = 0; i < 50 + round % 400; i++) {
-            __asm__ volatile("" ::: "memory");
-        }
-
-        (void)kosmos_unmap((unsigned long)at, 1);
-    }
-
-    pull_over = 1;
-    (void)kosmos_thread_wait((unsigned long)other);
-    return 0;
-}
-
-/*
  * Two threads map at the same moment, over and over: each must have pages of
  * its own (1 if not). Then both give back both mappings, so each page is
  * unmapped twice at once and must be freed once. Nothing may be left mapped
@@ -881,6 +825,82 @@ static int map_together_role(void)
     }
 
     return own_row("t-map")->pages == before ? 0 : 2;
+}
+
+/*
+ * One thread takes a page away while the kernel copies into it, or out of
+ * it, for another. Each round starts them together and waits a little longer
+ * before the page goes, so some rounds land inside the copy. A call may fail
+ * or succeed; the kernel must go on.
+ */
+#define CTEST_PULL_AWAY         928UL
+#define PULL_ROUNDS             3000u
+#define PULL_PAGES              3u
+
+static volatile long pulled;
+static volatile unsigned pull_asked;
+
+static void asks_into_the_page(unsigned long unused)
+{
+    unsigned round;
+
+    (void)unused;
+
+    for (round = 1; round <= PULL_ROUNDS; round++) {
+        char *at;
+
+        while (pulled == 0) {
+        }
+
+        at = (char *)pulled;
+        pulled = 0;
+        pull_asked = round;
+
+        /* The log is the longest copy there is, a message the most common. */
+        if (round % 4 != 0) {
+            (void)kosmos_log(at, PULL_PAGES * 4096);
+        } else {
+            (void)kosmos_call(9999, (const struct message *)(at + 4096),
+                              (struct message *)(at + 4096));
+        }
+    }
+
+    kosmos_thread_exit(0);
+}
+
+static int pull_away_role(void)
+{
+    /* On another processor than this thread's, or they only take turns. */
+    unsigned here = own_row("t-pull")->cpu;
+    long other = kosmos_thread_start_on(asks_into_the_page, 0, here == 0 ? 1 : 0);
+    unsigned round, i;
+
+    if (other < 0) {
+        return 0;                       /* one processor: nothing overlaps */
+    }
+
+    for (round = 1; round <= PULL_ROUNDS; round++) {
+        long at = kosmos_map(PULL_PAGES);
+
+        if (at < 0) {
+            return 1;
+        }
+
+        pulled = at;
+
+        while (pull_asked != round) {
+        }
+
+        for (i = 0; i < round * 7 % 6000; i++) {
+            __asm__ volatile("" ::: "memory");
+        }
+
+        (void)kosmos_unmap((unsigned long)at + 4096, 1);
+        (void)kosmos_unmap((unsigned long)at, PULL_PAGES);
+    }
+
+    (void)kosmos_thread_wait((unsigned long)other);
+    return 0;
 }
 
 static volatile unsigned long children_told;

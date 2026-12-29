@@ -5998,7 +5998,7 @@ static bool test_a_page_pulled_from_a_system_call(void)
     code = run_reserve_role(CTEST_PULL_AWAY, "t-pull");
     thread_place_across(1);
 
-    return code == 0 || code == -1;
+    return code == 0;
 }
 
 /* A process whose parent has ended is nobody's child, and its slot is free

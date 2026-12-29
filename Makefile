@@ -251,6 +251,7 @@ SRCS := boot/start.S \
         arch/aarch64/mmu.c \
         arch/aarch64/cpu.c \
         arch/aarch64/switch.S \
+        arch/aarch64/usercopy.S \
         arch/aarch64/fp.S \
         arch/aarch64/fp.c \
         arch/aarch64/el0.S \
@@ -6660,6 +6661,7 @@ X86_SRCS  := boot/x86_64/start.S \
              arch/x86_64/vcpu.c \
              arch/x86_64/vmx.S \
              arch/x86_64/switch.S \
+             arch/x86_64/usercopy.S \
              arch/x86_64/fp.c \
              arch/x86_64/gdt.c \
              arch/x86_64/user.c \
@@ -7209,7 +7211,8 @@ x86-usb-image: x86-build $(HOSTDIR)/lua $(EFI_LOADER)
 	@# **Its symbols, beside it** (`tools/profile_report.py`): a profile taken
 	@# on the machine names its addresses from exactly these, and a rebuild
 	@# after the stick was made would name them wrongly. The system's image,
-	@# the kernel and the installed applications, unstripped. **Cloned, on
+	@# the kernel and the installed applications, unstripped, and no test
+	@# program, which a stick never carries. **Cloned, on
 	@# a Mac** (`cp -c`, APFS's clonefile): a copy cost 3.1 GB a stick, and
 	@# a clone costs nothing until the build rewrites the file it came
 	@# from; elsewhere `cp -c` fails and it is a plain copy.
@@ -7217,7 +7220,7 @@ x86-usb-image: x86-build $(HOSTDIR)/lua $(EFI_LOADER)
 	cp -c $(X86_BUILD)/kosmos.elf $$S/kernel.elf 2>/dev/null || cp $(X86_BUILD)/kosmos.elf $$S/kernel.elf; \
 	i=$$($(MAKE) --no-print-directory -s ARCH=x86_64 FULL=$(FULL) ubuild-path)/init.elf; \
 	cp -c $$i $$S/init.elf 2>/dev/null || cp $$i $$S/init.elf; \
-	for a in build/user-x86_64/apps/*.elf; do [ -f "$$a" ] && { cp -c "$$a" $$S/ 2>/dev/null || cp "$$a" $$S/; }; done; \
+	for a in build/user-x86_64/apps/*.elf; do case "$$a" in *test.elf|*/vkcts*.elf) continue;; esac; [ -f "$$a" ] && { cp -c "$$a" $$S/ 2>/dev/null || cp "$$a" $$S/; }; done; \
 	echo "its symbols, for a profile taken on it: $$S"
 	@python3 tools/tidy.py
 
@@ -8222,11 +8225,8 @@ prepush:
 # whatever `-m` says (`hal/qemu-virt/memory.c`), and twenty applications
 # did not fit in it - Cafesa3D's view refused, Groove's window, Maps gone
 # (12 October). The gallery gives its machine a gigabyte.
-# And `apps`, since Flight joins the picture from a /Home made for it, on
-# the k3dvk.elf it links (`tools/run_gallery.py`, FLIGHT).
 shot:
 	@$(MAKE) --no-print-directory x86-build
-	@$(MAKE) --no-print-directory ARCH=x86_64 apps
 	@mkdir -p $(SHOTDIR)
 	python3 tools/run_gallery.py build/x86_64/kosmos.elf \
 	  --out $(SHOTDIR)/$$(date +%Y-%m-%d-%H%M)-$$(git rev-parse --short HEAD).png
