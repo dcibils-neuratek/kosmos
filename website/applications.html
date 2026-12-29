@@ -15,9 +15,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=0.12.187n">
+<link rel="stylesheet" href="style.css?v=0.12.209a">
 <script>document.documentElement.className = "js";</script>
-<script src="site.js?v=0.12.187n" defer></script>
+<script src="site.js?v=0.12.209a" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
@@ -29,6 +29,7 @@
       <ul>
         <li><a href="index.html">Home</a></li>
         <li><a href="applications.html" aria-current="page">Applications</a></li>
+        <li><a href="security.html">Security</a></li>
         <li><a href="hardware.html">Hardware</a></li>
         <li><a href="philosophy.html">Philosophy</a></li>
         <li><a href="book.html">The book</a></li>
@@ -58,6 +59,7 @@
         <li><a href="#media" data-g="media">Sound and film <span class="n">7</span></a></li>
         <li><a href="#3d" data-g="3d">3D <span class="n">2</span></a></li>
         <li><a href="#system" data-g="system">The system <span class="n">10</span></a></li>
+        <li><a href="#apart" data-g="apart">Security <span class="n">2</span></a></li>
         <li><a href="#prefs" data-g="prefs">Preferences <span class="n">3</span></a></li>
         <li><a href="#dev" data-g="dev">Development <span class="n">4</span></a></li>
         <li><a href="#demos" data-g="demos">Demos <span class="n">5</span></a></li>
@@ -69,7 +71,7 @@
     <section class="group" id="web" aria-labelledby="web-h">
       <h2 id="web-h">The web</h2>
       <p class="count">1 application</p>
-      <p>JetSki is the web browser. It uses WebKit, the engine inside Safari, and runs each page in its own process. It has tabs, favourites, history, downloads, an ad and tracker blocker, and private windows that keep nothing. For now it runs on x86-64 only.</p>
+      <p>JetSki is the web browser. It uses WebKit, the engine inside Safari, and runs each tab in its own process. It has tabs, favourites, history, downloads, an ad and tracker blocker, and private windows that keep nothing. For now it runs on x86-64 only.</p>
       <div class="shots">
         <figure class="scene">
           <img src="images/scenes/browser-wiki.jpg" alt="JetSki showing a Wikipedia article." loading="lazy">
@@ -235,7 +237,7 @@
         </figure>
         <figure class="app">
           <div class="frame"><img src="images/apps/sandboxes.jpg" alt="Sandboxes listing small operating systems." width="1236" height="824" loading="lazy"></div>
-          <figcaption><b>Sandboxes</b>Runs Linux in a small virtual machine, shown in a Kosmos window.</figcaption>
+          <figcaption><b>Sandboxes</b>Runs Linux in a small virtual machine that gets only what you give it. Android has an app of its own and runs the same way. Both need a PC with Intel VT-x.</figcaption>
         </figure>
         <figure class="app">
           <div class="frame"><img src="images/apps/servers.jpg" alt="Servers, with the web server, Telnet, VNC and sharing." width="816" height="664" loading="lazy"></div>
@@ -260,6 +262,22 @@
         <figure class="app">
           <div class="frame"><img src="images/apps/about.jpg" alt="About Kosmos." width="676" height="530" loading="lazy"></div>
           <figcaption><b>About Kosmos</b>The version, your machine, and the credits and licences for everything inside.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="group" id="apart" aria-labelledby="apart-h">
+      <h2 id="apart-h">Security</h2>
+      <p class="count">2 features on the way</p>
+      <p>These two will keep one application from harming the rest. They're designed, and neither is built yet, so the pictures are my drawings. <a href="security.html">The security page</a> says what already works.</p>
+      <div class="apps">
+        <figure class="app">
+          <div class="frame"><img src="images/app-access-design.jpg" alt="Drawing of the App Access window for Music." width="1230" height="1042" loading="lazy"></div>
+          <figcaption><b>Application sandbox and App Access</b><span class="st r1">Coming in Release 1.</span> Each application will see its own folder, the files you hand it and the connections it declared. App Access will show what each one reaches and let you change it.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/run-virtualized-design.jpg" alt="Drawing of Run Virtualized: the menu, the question and the window." width="1110" height="1126" loading="lazy"></div>
+          <figcaption><b>Run Virtualized</b><span class="st no">After Release 1.</span> Right-click an application you don't trust and it will run in a small Kosmos of its own, forgotten when you close it. JetSki and Mail will have Open Link Virtualized.</figcaption>
         </figure>
       </div>
     </section>
@@ -332,7 +350,7 @@
         </figure>
       </div>
     </section>
-    <p class="note" style="margin-top:40px">Kosmos took these screenshots of itself, in version 0.12.187 with the Night look. JetSki, Music and the Video Player live on the disk, so Kosmos started without its disk doesn't have them. <a href="book/using/applications.html">The applications</a> in the book says more about each.</p>
+    <p class="note" style="margin-top:40px">Kosmos took these screenshots of itself, in version 0.12.187 with the Night look. The two drawings under Security are the exception. JetSki, Music and the Video Player live on the disk, so Kosmos started without its disk doesn't have them. <a href="book/using/applications.html">The applications</a> in the book says more about each.</p>
     </div>
   </div>
 </div>
@@ -344,7 +362,7 @@
     <div class="wrap">
       <div>
         <img src="brand/kosmos-lockup-night.svg" alt="Kosmos" width="96" height="26">
-        <p>Written for Kosmos 0.12.187. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+        <p>Written for Kosmos 0.12.209. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
         <p class="small">Kosmos is an experiment and a work in progress. Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
       </div>
       <ul aria-label="Elsewhere">

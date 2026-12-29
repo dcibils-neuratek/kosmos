@@ -10,7 +10,7 @@ about features, speed, design, philosophy", "Show screenshot for real apps",
 download and install section".
 
 Plain HTML, one stylesheet (`style.css`) and one small script (`site.js`: the
-menu button on a phone, and the tabs of the three ways in). No framework and
+menu button on a phone, and the tabs of the ways to run it). No framework and
 no build step. The fonts come from Google Fonts: Unbounded for titles,
 Literata for reading, Schibsted Grotesk for small print and commands. There
 is no fixed-width face anywhere, commands included (Diego, 1 December 2026:
@@ -21,9 +21,11 @@ it is.
 
 | Page | What it is |
 | --- | --- |
-| `index.html` | Home: one sentence and the desktop, four measured numbers, the browser, sound, film and 3D, speed, design, applications, philosophy, and the three ways in - a Mac, Windows, a USB stick - as tabs |
+| `index.html` | Home: one sentence and the desktop, four measured numbers, the browser, sound, film and 3D, speed, design, applications, philosophy, and the ways in - a Mac, Windows, a PC of its own - as tabs |
 | `applications.html` | Every application, grouped, with the scene pictures and a picture of each |
-| `install.html` | x86-64 only for now: a release in QEMU on a Mac (`run-kosmos-x86.sh`) and on Windows (`run-kosmos-x86.ps1`), a USB stick for a PC, building from the source, network boot, and the first keys. AArch64 comes back to the site later |
+| `security.html` | How one hacked program is kept from taking over: the application sandbox, Run Virtualized, virtual machines, what works today, the tests and what is missing. The facts are `docs/security.md` |
+| `limits.html` | What Kosmos does not do yet |
+| `install.html` | Kosmos Launcher on a Mac and on Windows, the release by hand in Terminal (ARM and x86-64), a PC of its own from a stick built from the source (no stick image is released yet), network boot, and the first keys |
 | `philosophy.html` | The four goals in order, the principles and their costs, the principles that were wrong and changed, the lineage |
 | `book.html` | The Kosmos Book: the cover, what is inside, a few chapters; it says the book is still being written |
 | `author.html` | Diego Cibils, from `book/appendix/author.html` and the back cover, and nothing beyond them |
@@ -57,6 +59,9 @@ starts there.
   others take whatever size they come in and scale to their column.
 
 - `images/apps/` - one picture per application, from `book/images/apps/`.
+- `images/app-access-design.jpg`, `images/run-virtualized-design.jpg` - drawings, cut from
+  `docs/appaccess.html` (the first without its "Always run virtualized" row, which comes later).
+  Replace each with a screenshot when it is built.
 - `images/diego-cibils.jpg` - from `book/images/`.
 - `images/cover-front.jpg` - `build/cover-front.png` (the front of
   `docs/bookcover.html`), its left edge cropped, at 900 pixels wide.
@@ -96,7 +101,7 @@ as above.
 
 ## Version
 
-Each page's footer says "Written for Kosmos 0.12.187"; a refresh means
+Each page's footer says "Written for Kosmos 0.12.209", the newest release; a refresh means
 changing it there, in the note at the foot
 of `applications.html`, in the release links of `index.html` and
 `install.html`, and in the `?v=` every page puts on `style.css` and
@@ -112,6 +117,7 @@ Pages serves that branch. `main` is not touched, so the site can go up
 between pushes of the system. Before 1 December Pages served `docs/` from
 `main`, whose `index.html` was an older page.
 
-The first copy pointed at v0.12.185, which has no stick and no
-`run-kosmos-x86.ps1`: the Windows steps fetched the script from the site
-itself, and the stick's step said it comes with the next release.
+The site points at v0.12.209, which has the ARM and x86-64 files and no stick
+image, and at the two launchers, `launcher-v0.2.0` for the Mac and
+`launcher-windows-v0.1.0`. Windows goes through the launcher only, so
+`run-kosmos-x86.ps1` is no longer needed on the site.

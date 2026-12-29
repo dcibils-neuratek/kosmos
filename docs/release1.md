@@ -59,7 +59,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-19 | **JetSki's page process narrowed** to what a page needs (`security.md` X12, agreed 29 December) | M |
 | R1-20 | **A hung driver noticed, ended and started again**, its device switched off, and set aside if it keeps failing (`restart.md` step 6, H1 to H3, agreed 29 December) | M |
 | R1-21 | **System Monitor redesigned** (`sysmonitor-redesign.md`, R1 to R9, agreed 29 December). R1 to R4 being written | L |
-| R1-22 | **SVG files opened** in Preview, Quick Look, Tracker, Write and Paint, by one reader; then icons drawn live from SVG, and any scale from 100 to 200% (`roadmap.md`, SV1 to SV4, agreed 29 December) | L |
+| R1-22 | **SVG files opened** in Preview, Quick Look, Tracker, Write and Paint, by one reader; then icons drawn live from SVG, and any scale from 100 to 200% and no bitmap in the desktop's own drawing (`roadmap.md`, SV1 to SV5, agreed 29 December) | L |
 
 **Preview is built**, the panel inside Tracker with it (0.12.480). A film in the panel
 and in Quick Look shows its facts; it plays in Preview's window and in Video.

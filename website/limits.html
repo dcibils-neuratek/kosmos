@@ -15,9 +15,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=0.12.187n">
+<link rel="stylesheet" href="style.css?v=0.12.209a">
 <script>document.documentElement.className = "js";</script>
-<script src="site.js?v=0.12.187n" defer></script>
+<script src="site.js?v=0.12.209a" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
@@ -29,6 +29,7 @@
       <ul>
         <li><a href="index.html">Home</a></li>
         <li><a href="applications.html">Applications</a></li>
+        <li><a href="security.html">Security</a></li>
         <li><a href="hardware.html">Hardware</a></li>
         <li><a href="philosophy.html">Philosophy</a></li>
         <li><a href="book.html">The book</a></li>
@@ -53,9 +54,11 @@
     <h2 id="files-h">Your files and your privacy</h2>
     <div class="prose">
       <ul>
+        <li><b>Every program can reach all your files.</b> A bad one could read, change or delete them, and a program that has the network can connect to any address. Limits for each application are coming in Release 1.</li>
         <li><b>The disk isn't encrypted.</b> Someone who has your stick or your disk can read the files on it, even if you set a password. Don't keep anything on it that would hurt you if you lost it.</li>
         <li><b>A forgotten password loses your saved passwords.</b> You can set a new one by editing a file on the stick, and your files stay. The mail, Wi-Fi and other passwords Kosmos kept for you are gone.</li>
         <li><b>One person per computer.</b> There are no separate accounts yet.</li>
+        <li><b>Nobody outside has checked its security.</b> I attack Kosmos with my own tests, and no one else has reviewed it yet. The <a href="security.html">security page</a> says what protects you today and what is still missing.</li>
         <li><b>Keep a copy of your work somewhere else.</b> Kosmos is new, and few people have used it for long.</li>
       </ul>
     </div>
@@ -80,7 +83,7 @@
     <h2 id="pc-h">Your PC</h2>
     <div class="prose">
       <ul>
-        <li><b>Secure Boot has to be off.</b> The loader isn't signed.</li>
+        <li><b>Secure Boot has to be off.</b> The loader isn't signed, so nothing checks that Kosmos is unchanged before it starts.</li>
         <li><b>Old PCs that start without UEFI can't run it.</b></li>
         <li><b>The screen keeps the size the PC starts with.</b> You can't change the resolution from Kosmos.</li>
         <li><b>Kosmos only drives the devices it has a driver for.</b> The <a href="hardware.html">hardware page</a> has the list. Wi-Fi and Ethernet are the ones most likely to be missing.</li>
@@ -111,7 +114,8 @@
     <div class="prose">
       <ul>
         <li><b>Kosmos doesn't update itself.</b> Applications update from Packages, but a new version of the system is a new download.</li>
-        <li><b>In QEMU on an Apple silicon Mac it's slow.</b> The Mac has to imitate a PC's processor. A real PC is much faster.</li>
+        <li><b>Updates aren't signed.</b> Kosmos can check a signature, and I haven't made the key yet. It's coming in Release 1.</li>
+        <li><b>On an Apple silicon Mac you choose between speed and the web browser.</b> The ARM version runs at full speed and doesn't have JetSki yet. The x86-64 version has it, and it's slow there because the Mac has to imitate a PC's processor.</li>
       </ul>
     </div>
   </div>
@@ -123,7 +127,7 @@
     <div class="wrap">
       <div>
         <img src="brand/kosmos-lockup-night.svg" alt="Kosmos" width="96" height="26">
-        <p>Written for Kosmos 0.12.187. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+        <p>Written for Kosmos 0.12.209. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
         <p class="small">Kosmos is an experiment and a work in progress. Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
       </div>
       <ul aria-label="Elsewhere">

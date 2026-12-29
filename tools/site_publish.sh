@@ -21,7 +21,6 @@ rm -rf "$out"
 mkdir -p "$out"
 rsync -a --exclude README.md website/ "$out/"
 rsync -a --delete --exclude '*.md' book/ "$out/book/"
-cp run-kosmos-x86.ps1 "$out/"
 # The phone mockup, as one file at /phone/.
 python3 tools/mobilebundle.py
 mkdir -p "$out/phone"
@@ -69,7 +68,7 @@ git -c user.name="$(git -C ../.. log -1 --format=%an)" \
     -c user.email="$(git -C ../.. log -1 --format=%ae)" \
     commit -q -m "The website, written for Kosmos $version
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 git push -q --force "$url" gh-pages
 # Pages built nothing on its own after its source was switched to this
 # branch (1 December 2026), so a build is asked for every time.

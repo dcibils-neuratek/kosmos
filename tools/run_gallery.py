@@ -185,6 +185,23 @@ OPEN.append("tile:%d" % len(OPEN))
 
 GALLERY = OPEN
 
+# The program that makes Write's page, on one line: what is typed is
+# entered at its end.
+WRITE = ('local wd = use("/Kosmos/Libraries/writedoc.lua") '
+         'local rt = use("/Kosmos/Libraries/richtext.lua") '
+         'local d = wd.new() '
+         'local function c(t) return { style = "Body", runs = { { text = t } } } end '
+         'd.body = { { style = "Title", runs = { { text = "Kosmos Write" } } }, '
+         'c("Pages as they print: text set by styles, tables, shapes and charts."), '
+         '{ style = "Body", table = { columns = 3, header = true, rows = { '
+         '{ c("Planet"), c("Moons"), c("Day") }, { c("Mars"), c("2"), c("24.6 h") }, '
+         '{ c("Venus"), c("0"), c("2802 h") } } } }, rt.new_chart("column", "Body") } '
+         'print("write" .. "-made", wd.save("/Temporary/Gallery.write", d))')
+
+NOTE = ("# Grooves\\nA drum machine for Kosmos, with **swing** per track "
+        "and a pattern saved as `pattern-01.grv`.\\n\\n## Next\\n"
+        "- [x] Draw the grid\\n- [ ] Swing\\n- [ ] Export the loop\\n")
+
 
 def png(width, height, rgb):
     """A PPM's pixels as a PNG, without a library."""

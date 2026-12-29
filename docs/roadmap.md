@@ -857,6 +857,13 @@ details that open in place.
   gradients, `viewBox`, simple text in the system's fonts, and colours by name, attribute and `style`. Drawn into a
   surface at the size asked for. It runs no script and opens no other file or address, and it holds every count and
   size in the file to a limit. Tested on the Mac against pictures drawn by another program, and with damaged files.
+- **One shape drawer under everything** (Diego, the same day: "yes, use one shape drawer under everything"). A window
+  is commands (`paint.lua`) turned into pixels by the Graphics Kit, and stays so; SVG is how a drawing is stored. The
+  SVG Kit turns a file into the same paths, fills, strokes and gradients `path.c` and `raster.c` give a window, and
+  has no pixel loop of its own. What the drawer lacks - curves, gradients, `evenodd`, joins, caps - goes into the
+  Graphics Kit, with commands in `paint.lua` any program can use, and the kit's rounded boxes, circles and shadows
+  are looked at one by one for a second rasteriser doing the same work. A faster path that draws the same pixels may
+  stay, held to the shape drawer by a test.
 - **SV2, its users**: Preview and Quick Look, drawn again at each zoom; Tracker's thumbnails; a picture placed in
   Write and opened in Paint, at the size it is placed.
 
@@ -870,6 +877,15 @@ details that open in place.
   and spacing are already drawn at the scale's own pixels, so what is left is lines and edges: a one-pixel line stays
   whole, and rows of equal things are laid out so that rounding never leaves a gap. Every application looked at, at
   113% and 137%.
+
+- **SV5, no bitmap left in the desktop's own drawing** (Diego, the same day: "every part of the desktop ui should be
+  vector and not bitmap"). Already drawn at the screen's own pixels: windows, corners, buttons, shadows and the text.
+  Left as pictures, and to be vectors: the application icons (SV3), the toolbars' line icons (SV3), the pointer in
+  all its shapes, the loading and empty-page drawings, and Kosmos's own six wallpapers, whose
+  SVGs are in `assets/wallpapers/` already. The one bitmap font, `spleen`, leaves the choices of the desktop and stays where the kernel's boot
+  messages and a crash are written, before any outline font exists. **A gate check holds it**: the image carries no
+  picture that belongs to the desktop's own interface. Photographs, a person's own wallpaper, films and an
+  application's own PNG icon are content and stay as they are.
 
 Filters, animation and masks wait.
 

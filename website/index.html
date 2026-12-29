@@ -14,9 +14,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=0.12.187n">
+<link rel="stylesheet" href="style.css?v=0.12.209a">
 <script>document.documentElement.className = "js";</script>
-<script src="site.js?v=0.12.187n" defer></script>
+<script src="site.js?v=0.12.209a" defer></script>
 </head>
 <body class="home">
 <a class="skip" href="#main">Skip to the content</a>
@@ -27,6 +27,7 @@
     <nav class="nav" id="nav" aria-label="Site">
       <ul>
         <li><a href="applications.html">Applications</a></li>
+        <li><a href="security.html">Security</a></li>
         <li><a href="hardware.html">Hardware</a></li>
         <li><a href="philosophy.html">Philosophy</a></li>
         <li><a href="book.html">The book</a></li>
@@ -47,7 +48,7 @@
       <p class="lede">I'm building a new operating system from scratch, inspired by many others: BeOS, QNX, macOS and more. It has its own kernel, its own desktop and its own applications, and I want it to feel instant.</p>
       <p class="lede2">It's an experiment and a work in progress, and it keeps changing as I try new ideas. It runs on 64-bit PCs, and in QEMU on a Mac or Windows. The ARM version runs in QEMU for now, and the Raspberry Pi 5 is next.</p>
       <div class="actions">
-        <a class="btn bright" href="#run">Three ways to run it</a>
+        <a class="btn bright" href="#run">How to run it</a>
         <a class="btn ghost-night" href="#built">How it was built</a>
       </div>
     </div>
@@ -79,9 +80,9 @@
     </div>
     <ul class="pillars">
       <li>
-        <b>Secure by design</b>
-        <p>Each program can only use what it was given. Drivers and services are separate programs, so a bad one can't take the others down.</p>
-        <span class="proof">All the encryption is in one place, tested against the official test values.</span>
+        <b>Designed for security</b>
+        <p>One hacked program shouldn't be able to take over the computer. Each one has its own memory and a list of what it may use. Today that list still includes all your files, and Release 1 changes that.</p>
+        <span class="proof">Kosmos attacks its own kernel with random calls. That has already found faults, and I fixed them.</span>
       </li>
       <li>
         <b>Instant</b>
@@ -100,15 +101,31 @@
       </li>
       <li>
         <b>Checked before it runs</b>
-        <p>Tools check the code before I trust it. Any warning stops the build. I test the code that reads files and network data with broken and random input. I review all the code before each new version.</p>
+        <p>Tools check the code before I trust it. Any warning stops the build. I test many of the parts that read files with files that were cut short or changed. I review all the code before each new version.</p>
         <span class="proof">Kosmos checks its own files every time it starts, and won't boot from a USB stick that was copied wrong.</span>
       </li>
     </ul>
   </div>
 </section>
 
+<!-- 1c. Security ----------------------------------------------------- -->
+<section class="section tint" aria-labelledby="sec-h">
+  <div class="wrap">
+    <div class="section-head">
+      <h2 id="sec-h">If a program is hacked</h2>
+      <p>I'm designing Kosmos so that breaking into one program doesn't give anyone the whole computer. Part of that works today and part is still to be built.</p>
+    </div>
+    <ul class="three">
+      <li><b>Linux and Android, kept apart</b><p class="state"><span class="st works">Works today</span></p><span>Each runs in a virtual machine, in a window. You need a PC with Intel VT-x.</span></li>
+      <li><b>Application sandbox</b><p class="state"><span class="st r1">Coming in Release 1</span></p><span>Each application will see only its own folder and the files you hand it.</span></li>
+      <li><b>Run Virtualized</b><p class="state"><span class="st no">After Release 1</span></p><span>An application you don't trust will run in a small Kosmos of its own.</span></li>
+    </ul>
+    <p class="more" style="margin-top:32px"><a href="security.html">What works today and what's missing</a></p>
+  </div>
+</section>
+
 <!-- 2. Why it exists -------------------------------------------------- -->
-<section class="section tint" aria-labelledby="why-h">
+<section class="section" aria-labelledby="why-h">
   <div class="wrap why">
     <figure class="portrait">
       <img src="images/diego-cibils.jpg" alt="Diego Cibils" width="320" height="320" loading="lazy">
@@ -174,7 +191,7 @@
         <p>What you install stays on the sandbox's own disk. The Sandboxes app is where you set up, start and stop each one.</p>
       </div>
       <p class="note">Sandboxes need a processor with virtualization: a PC with Intel VT-x, or ARM under QEMU. The Mac and Windows versions run inside QEMU, which doesn't offer that, so they can't run sandboxes.</p>
-      <p class="more"><a href="book/system/sandboxes.html">How sandboxes work, in the book</a></p>
+      <p class="more"><a href="book/system/sandboxes.html">How sandboxes work, in the book</a> · <a href="security.html#machines">Linux and Android in virtual machines</a></p>
     </div>
     <figure class="shot">
       <img src="images/apps/sandboxes.jpg" alt="The Sandboxes application, listing the sandboxes on this machine." loading="lazy">
@@ -193,7 +210,7 @@
       <div class="prose">
         <p>In most operating systems the kernel is one huge program. The disk, network and graphics drivers all run inside it, with full control of the machine. One bug in any of them can crash everything.</p>
         <p>Kosmos uses a <b>microkernel</b> instead. Its kernel, Nebula, only does four things: it starts programs, keeps their memory separate, decides who runs next, and passes messages between them. The disk, the network, sound and the screen are each handled by a normal program, and other programs ask it for what they need.</p>
-        <p>If a driver crashes, everything else keeps running and Kosmos restarts the driver. QNX has worked this way for decades in cars and factories. BeOS showed that a desktop could feel instant. I wanted both in one system.</p>
+        <p>If a driver crashes, the rest keeps running. Kosmos restarts some of them by itself, like the network and the sound. QNX has worked this way for decades in cars and factories. BeOS showed that a desktop could feel instant. I wanted both in one system.</p>
       </div>
       <figure class="layers" aria-label="The layers of Kosmos, from the applications at the top to Nebula at the bottom">
         <div class="layer apps"><b>Applications</b><span>JetSki, Music, Tracker, Cafesa3D, Write, Maps...</span></div>
@@ -211,7 +228,7 @@
       </li>
       <li>
         <b>Each program sees only what it was given</b>
-        <p>When a program starts, it gets a list of the files and devices it may use. It can't see anything else.</p>
+        <p>When a program starts, it gets a list of what it may use, and nothing else has a name there. Today the list still includes all your files. In Release 1 each application gets only its own.</p>
       </li>
       <li>
         <b>Kits and applications</b>
@@ -231,60 +248,55 @@
   <div class="wrap">
     <div class="section-head">
       <h2 id="run-h">How to run it</h2>
-      <p>You can run it in a window on a Mac or a Windows PC with QEMU, a free program that emulates a PC. Or you can run it on a real PC from a USB stick. Each one is the full system: desktop, browser, music and video.</p>
+      <p>The easiest way is Kosmos Launcher, for the Mac and for Windows. It downloads Kosmos 0.12.209, keeps it up to date and starts it in a window, using a free program called QEMU.</p>
     </div>
 
     <div class="runways" data-tabs>
       <div class="way-tabs" role="tablist" aria-label="Where to run Kosmos">
         <button type="button" role="tab" id="t-mac" aria-controls="p-mac" aria-selected="true">On a Mac</button>
         <button type="button" role="tab" id="t-win" aria-controls="p-win" aria-selected="false" tabindex="-1">On Windows</button>
-        <button type="button" role="tab" id="t-usb" aria-controls="p-usb" aria-selected="false" tabindex="-1">On a PC, from a USB stick</button>
+        <button type="button" role="tab" id="t-usb" aria-controls="p-usb" aria-selected="false" tabindex="-1">On a PC of its own</button>
       </div>
 
       <div class="way-panel" role="tabpanel" id="p-mac" aria-labelledby="t-mac">
-        <p class="way-note">In Terminal. Get QEMU from <a href="https://brew.sh">Homebrew</a>. On an Apple silicon Mac it emulates a PC, so it's slower than real hardware, but quick enough to use.</p>
+        <p class="way-note">On an Apple silicon Mac, Kosmos runs on the Mac's own processor and starts in about 40 seconds. That's the ARM version, which doesn't have the JetSki web browser yet. The x86-64 version has it, and is slower there.</p>
         <ol class="steps">
-          <li><span>Install QEMU</span>
+          <li><span>Install QEMU, with <a href="https://brew.sh">Homebrew</a></span>
 <pre><code>brew install qemu</code></pre></li>
-          <li><span>Download Kosmos 0.12.187</span>
-<pre><code>mkdir -p ~/Kosmos-0.12.187 &amp;&amp; cd ~/Kosmos-0.12.187 &amp;&amp; for f in kosmos-0.12.187-x86_64.bin kosmos-0.12.187-home.img.gz run-kosmos-x86.sh SHA256SUMS; do curl -LO https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.187/$f; done</code></pre></li>
-          <li><span>Check it and unpack the disk</span>
-<pre><code>shasum -a 256 -c SHA256SUMS --ignore-missing &amp;&amp; gunzip kosmos-0.12.187-home.img.gz</code></pre></li>
-          <li><span>Start it</span>
-<pre><code>sh run-kosmos-x86.sh</code></pre></li>
+          <li><span>Download Kosmos Launcher and move it to Applications</span>
+<p class="step-text"><a class="btn" href="https://github.com/dcibils-neuratek/kosmos/releases/download/launcher-v0.2.0/Kosmos-Launcher-0.2.0.zip">Kosmos Launcher 0.2.0 for the Mac</a></p></li>
+          <li><span>Open it</span>
+<p class="step-text">Apple hasn't checked the app, so macOS stops it the first time. Go to System Settings, Privacy &amp; Security, and choose Open Anyway.</p></li>
+          <li><span>Choose New Machine, then start it</span>
+<p class="step-text">The launcher downloads Kosmos and makes its disk. It offers the ARM and the x86-64 version.</p></li>
         </ol>
       </div>
 
       <div class="way-panel" role="tabpanel" id="p-win" aria-labelledby="t-win" hidden>
-        <p class="way-note">In PowerShell, on 64-bit Windows 10 or 11. Installing QEMU asks for admin permission once. The first time you start it, it checks the downloads and unpacks the disk.</p>
+        <p class="way-note">For 64-bit Windows 10 or 11. This is the launcher's first version, and nobody had run it on Windows when I released it, so you may find problems.</p>
         <ol class="steps">
-          <li><span>Install QEMU</span>
+          <li><span>Install QEMU, in PowerShell</span>
 <pre><code>winget install --id SoftwareFreedomConservancy.QEMU --exact</code></pre></li>
-          <li><span>Download Kosmos 0.12.187</span>
-<pre><code>mkdir $HOME\Kosmos-0.12.187; cd $HOME\Kosmos-0.12.187; foreach ($f in "kosmos-0.12.187-x86_64.bin", "kosmos-0.12.187-home.img.gz", "run-kosmos-x86.ps1", "SHA256SUMS") { curl.exe -LO "https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.187/$f" }</code></pre></li>
-          <li><span>Start it</span>
-<pre><code>powershell -ExecutionPolicy Bypass -File .\run-kosmos-x86.ps1</code></pre></li>
+          <li><span>Download Kosmos Launcher and unzip it</span>
+<p class="step-text"><a class="btn" href="https://github.com/dcibils-neuratek/kosmos/releases/download/launcher-windows-v0.1.0/Kosmos-Launcher-Windows-0.1.0.zip">Kosmos Launcher 0.1.0 for Windows</a></p></li>
+          <li><span>Open Kosmos Launcher.exe</span>
+<p class="step-text">The app isn't signed, so Windows warns you the first time. Choose More info, then Run anyway.</p></li>
+          <li><span>Choose New machine, then start it</span>
+<p class="step-text">The launcher downloads Kosmos and makes its disk. It's the x86-64 version, with JetSki.</p></li>
         </ol>
       </div>
 
       <div class="way-panel" role="tabpanel" id="p-usb" aria-labelledby="t-usb" hidden>
-        <p class="way-note">For a 64-bit PC with UEFI and a USB stick of 4 GB or more. Writing the image erases the stick. Kosmos has booted this way on a ThinkPad T14, a ThinkCentre M700 and a Mac Pro 2013. Other PCs may be missing a driver.</p>
-        <ol class="steps">
-          <li><span>Download the stick's image</span>
-<p class="step-text"><a class="btn" href="https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.187/kosmos-usb-0.12.187.img.gz">kosmos-usb-0.12.187.img.gz</a></p></li>
-          <li><span>Write it to the stick</span>
-<p class="step-text">Use <a href="https://etcher.balena.io">balenaEtcher</a> on a Mac, Windows or Linux. Choose <b>Flash from file</b>, pick the image as it downloaded, then pick the stick. Etcher checks the stick when it's done.</p></li>
-          <li><span>Boot the PC from it</span>
-<p class="step-text">Turn off Secure Boot in the firmware settings. Then open the boot menu (F12 on a Lenovo, hold Option at a Mac's startup sound) and pick the stick. The desktop starts on its own.</p></li>
-        </ol>
+        <p class="way-note">There's no stick image to download yet. One comes with a later release. Until then you can <a href="install.html#stick">make a stick yourself</a> on a Mac, by building Kosmos from the source.</p>
+        <p class="way-note" style="margin-bottom:0">Kosmos has booted from a stick on a ThinkPad T14, a ThinkCentre M700 and a Mac Pro 2013. Other PCs may be missing a driver.</p>
       </div>
     </div>
 
     <div class="needs" aria-labelledby="needs-h">
       <h3 id="needs-h">What your computer needs</h3>
       <dl>
-        <div><dt>On a Mac or Windows</dt><dd>A Mac (Apple silicon or Intel) or 64-bit Windows 10 or 11, with 8 GB of memory. Kosmos uses 4 GB of it, four cores and about 2 GB of disk space.</dd></div>
-        <div><dt>On a PC of its own</dt><dd>Any 64-bit PC with UEFI, with Secure Boot turned off, and a USB stick of 4 GB or more. The PCs it has run on had 8 GB of memory or more.</dd></div>
+        <div><dt>On a Mac or Windows</dt><dd>A Mac (Apple silicon or Intel) with macOS 14 or newer, or 64-bit Windows 10 or 11, with 8 GB of memory. Kosmos uses 4 GB of it, four cores and about 2 GB of disk space.</dd></div>
+        <div><dt>On a PC of its own</dt><dd>Any 64-bit PC with UEFI, with Secure Boot turned off, and a USB stick of 4 GB or more you make from the source. The PCs it has run on had 8 GB of memory or more.</dd></div>
         <div><dt>For Linux sandboxes</dt><dd>A PC with Intel VT-x, and 2 GB of memory free for Linux.</dd></div>
       </dl>
     </div>
@@ -311,7 +323,7 @@
     <ul class="tally" aria-label="So far">
       <li><span class="n">2,084</span>commits</li>
       <li><span class="n">244</span>test suites</li>
-      <li><span class="n">3</span>real PCs</li>
+      <li><span class="n">4</span>real PCs</li>
       <li><span class="n">43.8B</span>tokens with Claude Code</li>
       <li><span class="n">1</span>person</li>
     </ul>
@@ -352,7 +364,7 @@
     <div class="wrap">
       <div>
         <img src="brand/kosmos-lockup-night.svg" alt="Kosmos" width="96" height="26">
-        <p>Written for Kosmos 0.12.187. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+        <p>Written for Kosmos 0.12.209. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
         <p class="small">Kosmos is an experiment and a work in progress. Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
       </div>
       <ul aria-label="Elsewhere">

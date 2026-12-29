@@ -15,9 +15,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=0.12.187n">
+<link rel="stylesheet" href="style.css?v=0.12.209a">
 <script>document.documentElement.className = "js";</script>
-<script src="site.js?v=0.12.187n" defer></script>
+<script src="site.js?v=0.12.209a" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
@@ -29,6 +29,7 @@
       <ul>
         <li><a href="index.html">Home</a></li>
         <li><a href="applications.html">Applications</a></li>
+        <li><a href="security.html">Security</a></li>
         <li><a href="hardware.html">Hardware</a></li>
         <li><a href="philosophy.html" aria-current="page">Philosophy</a></li>
         <li><a href="book.html">The book</a></li>
@@ -52,12 +53,12 @@
   <div class="wrap wide">
     <div class="section-head">
       <h2 id="goals-h">Four goals, in order</h2>
-      <p>When two of them clash, the one that comes first wins.</p>
+      <p>When two of them clash, the one that comes first wins. Security used to be third. I moved it to the top in December 2026, and there's work left before Kosmos lives up to it.</p>
     </div>
     <ol class="goals">
+      <li><b>Secure</b><span>One hacked program shouldn't be able to take over the computer. Some of this works today and <a href="security.html">some is still to be built</a>.</span></li>
       <li><b>Fast</b><span>A small kernel and nothing slow on the desktop. When something is slow, I measure it and fix it.</span></li>
       <li><b>Responsive</b><span>A key press shows up on screen right away, however busy the machine is.</span></li>
-      <li><b>Secure</b><span>A program can only use what it was given.</span></li>
       <li><b>Scalable</b><span>All of this still holds when the machine is under heavy load.</span></li>
     </ol>
     <p class="goals-note">And it's for media, like BeOS was: sound with no delay, video and 3D that never stutter, and kits that make an audio editor a weekend project.</p>
@@ -72,8 +73,8 @@
     </div>
     <ul class="ideas principles">
       <li><b>Apps are built from shared kits</b><p>Reading a PDF or playing a video is a kit every app can use. Two copies of the same code is a bug.</p></li>
-      <li><b>A small kernel</b><p>Nebula only handles programs, memory, messages and permissions. A bug in a driver stays in that driver.</p></li>
-      <li><b>Only what you were given</b><p>Each program gets its own list of what it may use. It can't even name anything else.</p></li>
+      <li><b>A small kernel</b><p>Nebula only handles programs, memory, messages and permissions. Most drivers run outside it, so when one of those crashes, the kernel keeps running.</p></li>
+      <li><b>Only what you were given</b><p>Each program gets its own list of what it may use, and can't even name anything else. Today the list still includes all your files. Release 1 shortens it.</p></li>
       <li><b>Messages and shared memory</b><p>Messages say what to do. Sound, video and network data go through shared memory, so nothing big gets copied.</p></li>
       <li><b>C for the system, Lua for apps</b><p>Code other programs depend on is in C, with no garbage collector to pause it. Apps are in Lua.</p></li>
       <li><b>Nothing waits for slow hardware</b><p>A service never sits waiting on a device. It keeps answering everyone else.</p></li>
@@ -184,7 +185,7 @@
     <div class="wrap">
       <div>
         <img src="brand/kosmos-lockup-night.svg" alt="Kosmos" width="96" height="26">
-        <p>Written for Kosmos 0.12.187. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+        <p>Written for Kosmos 0.12.209. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
         <p class="small">Kosmos is an experiment and a work in progress. Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
       </div>
       <ul aria-label="Elsewhere">
