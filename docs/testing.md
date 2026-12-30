@@ -55907,3 +55907,49 @@ asked to be run again alone only when the mouse had been late before the plug
 too, in 0.6 s, which a short stall misses. It asks every time now: the fault
 this check was written for, the 100 ms debounce, holds the mouse alone as well,
 so it still fails.
+
+## 18.1450 Every server sent wrong requests (0.12.539, 30 December 2026)
+
+`x86-protocols-1` and `-2` (`docs/security.md` X2). The compiler lists every
+field of every request in `user/include/*proto.h`, and four programs at a time
+send each server requests of its own shape with wrong values in them: numbers at
+the edges, text with no end, messages cut short or padded, and capabilities
+nobody asked for. Twenty-nine doors, a second and a half each. The protected
+ones, such as the keyring and the firewall, are handed to the attackers by a
+word on the boot line, `opt/kosmos/doortest`. Then the server has to be the same process,
+answer a good request, and hold no more than before.
+
+No server ended or stopped answering. Twelve kept what they were sent:
+
+| | kept |
+|---|---|
+| `/Devices`, `/Notifications`, `/Discovery`, `/Tiles`, `/Devices/wifi`, `/Services` | every capability sent with a request, for good; about 4,300 on `/Devices` in one volley |
+| `/Devices/audio` | the same, and the watches of programs that had ended |
+| `/Temporary`, `/Home` | the watches of programs that had ended, and a region given as a watch |
+| `/Running` | names registered with an endpoint of somebody else's |
+| `/Network` | the connections and ports of programs that had ended |
+| `/Devices/midi` | the listeners of programs that had ended, and there are sixteen |
+
+A second program lies in memory it shares: it opens a sound and a port, then
+rewrites the head of the ring while the server uses it. **The sound server read
+the ring's shape from there every period.** A program that put nought in it ended
+the sound server, and so could one that said a ring was larger than its region.
+It keeps the shape it checked when the sound was opened now. The network stack
+could be kept busy sending empty datagrams by an index out of range; that ring
+is emptied, and one pass takes no more than a ring.
+
+Reading the tunnel's door found one more: a connection opened through it was
+put down to the network stack itself, so the firewall's rule for that program
+did not see it. It is the program's now.
+
+The control is the old sound server in the new system: it ends, and the suite
+fails on it. Seeds from 1, 100 and 200 pass.
+
+The whole gate passed 297 of 299. The two that failed were the suites' own:
+an attacker may write over the file the check read back, which is no fault of
+`/Home`'s, so the check has a file they are not told of; and `x86-disk` looked
+for a typed command that a log line had fallen inside.
+
+Not tried: an application's own window and the desktop, which take requests from
+other programs too; the console, whose one watcher any program can replace;
+and a program that stays running and asks for watches without end.

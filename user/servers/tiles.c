@@ -1018,6 +1018,7 @@ void tiles_server(long endpoint, long net_ep, long disk_ep, long console_ep)
         long r = kosmos_receive(endpoint, &in, &sender, 0, any_work() ? 1ul : 0ul);
 
         if (r == 0) {
+            kosmos_cap_refuse(&in);
             answer(&in, &out);
             (void)kosmos_reply(sender, &out);
         }

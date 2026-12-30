@@ -1816,6 +1816,7 @@ void wifid_server(long console_cap, long control_cap, long frames_cap,
         }
 
         while (kosmos_receive(control, &msg, &sender, 1, 0) == 0) {
+            kosmos_cap_refuse(&msg);
             answer_control(&msg, sender);
         }
 

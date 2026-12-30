@@ -310,6 +310,7 @@ void backlight_server(long console, long endpoint)
         uint64_t sender = 0;
 
         if (kosmos_receive(endpoint, &msg, &sender, 0, 0) == 0) {
+            kosmos_cap_refuse(&msg);
             answer(&msg, sender);
         }
     }

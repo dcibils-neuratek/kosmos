@@ -745,6 +745,18 @@ static inline long kosmos_cap_check(long cap)
 }
 
 /*
+ * Lets go of a capability that came with a message whose receiver has no
+ * use for one. A server that skips this keeps whatever its callers send.
+ */
+static inline void kosmos_cap_refuse(struct message *msg)
+{
+    if (msg->cap_plus_one != 0) {
+        (void)kosmos_cap_drop((long)msg->cap_plus_one - 1);
+        msg->cap_plus_one = 0;
+    }
+}
+
+/*
  * A shared region out of the share window. The pages are the region's and
  * are not freed here; this is losing sight of them, not disposing of them.
  */

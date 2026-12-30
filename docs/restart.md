@@ -257,7 +257,7 @@ power was cut, and the stick is not reachable until the USB driver runs, so the 
 as it starts. What can be: the loader notes in `\boot\choice` that a start began, and `updated` clears it once the
 desktop is up. A start that finds the note leaves out every driver the desktop does not need (Wi-Fi, sound, Bluetooth,
 the graphics chip's, the backlight's) and says which, with Try Again for each. That is wider than the one driver agreed
-on 29 December, so it is for Diego to confirm. A computer started from the network has nowhere to keep the note.
+on 29 December; Diego agreed to it on 30 December. A computer started from the network has nowhere to keep the note.
 
 ## Step 5: a system application
 

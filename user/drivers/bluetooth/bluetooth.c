@@ -2462,6 +2462,10 @@ void bluetooth_server(long console_cap, long endpoint, long transport_cap,
         uint64_t sender = 0;
         long got = kosmos_receive(endpoint, &msg, &sender, 0, next_wait());
 
+        if (got == 0) {
+            kosmos_cap_refuse(&msg);
+        }
+
         if (got == 0 && msg.tag == KOSMOS_PULSE_TAG) {
             struct kosmos_pulse p;
 

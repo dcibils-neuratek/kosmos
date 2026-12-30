@@ -60,7 +60,7 @@
 #include "diskcache.h"
 #include "diskdoor.h"
 #include "filelock.h"
-#include "folderwatch.h"
+#include "watchers.h"
 #include "progcount.h"
 #include "drives_decode.h"
 #include "kits/partition/partition.h"
@@ -2252,17 +2252,7 @@ static void op_format(const struct disk_request *rq, struct disk_reply *rp)
  * name in that folder pulses it - so Tracker shows a file the moment
  * another program writes it, and nothing lists a folder on a clock.
  */
-static long watch_pulse(long cap, uint32_t code, uint64_t value)
-{
-    return kosmos_pulse(cap, code, value);
-}
-
-static void watch_drop(long cap)
-{
-    (void)kosmos_cap_drop(cap);
-}
-
-static struct folderwatch watches = { .pulse = watch_pulse, .drop = watch_drop, .grow = realloc };
+static struct folderwatch watches = WATCHERS;
 
 /* Who is asking: a door forwards for its caller, which it left in `caller`. */
 static uint32_t asker(const struct door *through)
@@ -2347,8 +2337,8 @@ static void answer(const struct message *msg, uint64_t sender)
 
             break;
         case DISK_OP_WATCH:
-            if (cap < 0 || !folderwatch_add(&watches, rq->path, cap, (uint32_t)rq->offset,
-                                            asker(through))) {
+            if (!watchers_add(&watches, rq->path, cap, (uint32_t)rq->offset,
+                              asker(through))) {
                 rp->error = DISK_ERR_BAD_OP;
             } else {
                 cap = -1;                   /* kept by the watch, not let go below */

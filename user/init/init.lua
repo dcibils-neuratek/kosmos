@@ -5428,6 +5428,14 @@ local function padtest_grant(path)
   return path == "/Kosmos/Programs/padtest.lua" and sys.boot("opt/kosmos/pad") == "test"
 end
 
+-- Whether the boot line asks for the doors' suite (`tools/run_protocols.py`),
+-- whose programs are in `/Home`: they are given every door they declare, and
+-- see the ones that have no path under `/Doors`.
+function IMAGES.doors_tested() return sys.boot("opt/kosmos/doortest") == "1" end
+
+IMAGES.TESTED_DOORS = { "keyring", "mailkeys", "irckeys", "wifikeys", "modelkeys", "sharing",
+                        "tunnel", "lock", "logintest", "sshkeys", "sshclient" }
+
 -- The keyring's `lock` and `login` doors (`docs/login.md`, L2), to
 -- `locktest` alone, and only when the boot line asks for the suite's mode:
 -- on a machine in use nobody at the prompt is handed either. The lock
@@ -5624,6 +5632,7 @@ local function spawn_grants(ns, path, caps, held)
 
       for want in (words or ""):gmatch("%S+") do
         if SPAWN_DECLARED[want] then give(SPAWN_DECLARED[want]) end
+        if SPAWN_GRANTED[want] and IMAGES.doors_tested() then give(SPAWN_GRANTED[want][1]) end
         if want == "audio" and own then flags = flags | SPAWN_AUDIO_BAND end
       end
     end
@@ -9138,7 +9147,10 @@ if role == ROLE_INIT then
       if not id then sys.exit(0) end
       ended(id, code, death)
     else
-      local bytes, sender = sys.receive_raw(SERVICES_EP, false, watchdog.ticks)
+      local bytes, sender, sent = sys.receive_raw(SERVICES_EP, false, watchdog.ticks)
+
+      -- Nothing here takes a capability, and one kept is one more every time.
+      if bytes and sent >= 0 then sys.release(sent) end
 
       if sys.ticks() >= watchdog.at then
         watchdog.look()
@@ -9561,6 +9573,12 @@ if role == ROLE_RUNNER then
   if req.services then ns.mount("/Services", req.services, nil, "services") end
   if req.windowserver then
     ns.mount("/Windowserver", req.windowserver, nil, "windowserver")
+  end
+
+  if IMAGES.doors_tested() then
+    for _, door in ipairs(IMAGES.TESTED_DOORS) do
+      if req[door] then ns.mount("/Doors/" .. door, req[door], nil, door) end
+    end
   end
 
   -- Whatever the parent shared, at the indices it said, and *after* the

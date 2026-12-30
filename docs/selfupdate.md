@@ -26,7 +26,7 @@ R1-28 in `release1.md`. U1 built in 0.12.527 (`testing.md` 18.1436), U2 in 0.12.
 | The signature | the Crypto Kit's Ed25519, `packages.KEY` | the key, which Diego makes |
 | Writing it | the block servers' write endpoint | `updated`, a small server in C |
 | Two places and the choice | the start-up partition | two more files, and the loader reading them |
-| Where the builds are | a GitHub release for development builds | Diego's word on it being public |
+| Where the builds are | a GitHub release for development builds | agreed 30 December 2026: they may be public, with none of his files in them |
 
 ## On the stick
 
@@ -92,7 +92,7 @@ goes on from where it stopped.
   an older one, the power going at each write.
 - **U3** The system in the packages' index, `pkg update` and Packages, and the
   applications of a build installed with it.
-- **U3b** From GitHub, once Diego has said the builds may be public: at login the
+- **U3b** From GitHub, agreed 30 December: at login the
   packages are asked only of a server the start names, so a stick away from home
   is offered a new Kosmos when Packages or `pkg update` is opened, and never at
   login. After an update whose protocols differ, its applications come from that

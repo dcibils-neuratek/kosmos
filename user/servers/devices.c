@@ -565,6 +565,8 @@ void devices_server(long endpoint)
             return;                 /* the endpoint went away */
         }
 
+        kosmos_cap_refuse(&msg);
+
         answer(&msg, sender);
     }
 }

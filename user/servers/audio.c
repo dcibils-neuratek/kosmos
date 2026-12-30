@@ -35,6 +35,7 @@
 #include "pcmconvert.h"
 #include "syscall.h"
 #include "usbaudioring.h"
+#include "watchers.h"
 
 #define STREAM_MAX  8u          /* AUDIO_LIST_MAX, so `streams` shows them all */
 
@@ -48,6 +49,12 @@ struct stream {
     uint32_t           id;
     long               cap;             /* the client's ring, as we name it */
     struct audio_ring *ring;
+
+    /* The ring's shape as it was when opened. The client can still write its
+     * header, so nothing here reads the shape from there again. */
+    uint32_t           slots, period;
+    unsigned long      pages;
+
     int32_t            gain;            /* 0..256, 256 unity */
     int32_t            balance;         /* -100 .. +100 */
     bool               muted;
@@ -247,13 +254,7 @@ static char          chosen[AUDIO_DEVICE_NAME_MAX];
  * code to pulse it with, as a folder's watch is. Grown as asked; a door
  * whose pulse fails is let go.
  */
-struct watcher {
-    long     cap;
-    uint32_t code;
-};
-
-static struct watcher *watchers;
-static unsigned      watchers_count, watchers_room;
+static struct folderwatch watchers = WATCHERS;
 static bool          tell_pending;
 static uint32_t      told_generation;
 static int           told_present = -1, told_active = -1;
@@ -293,6 +294,13 @@ static struct stream *find(uint32_t id)
  * takes 24 bits gets 24 of them. At unity a 16-bit sample is itself with
  * sixteen noughts under it, so narrowing back to 16 gives it back exactly.
  */
+/* The next period a stream's ring holds. */
+static const uint8_t *period_next(const struct stream *s)
+{
+    return (const uint8_t *)s->ring + AUDIO_RING_DATA
+           + (size_t)(s->ring->read % s->slots) * s->period;
+}
+
 /*
  * A converting stream's next period of the mix, in `s->conv->out`: the
  * ring's periods taken into the carry and converted until `frames` of the
@@ -303,7 +311,7 @@ static struct stream *find(uint32_t id)
 static bool converted(struct stream *s, unsigned frames)
 {
     struct conv *c = s->conv;
-    unsigned period = s->ring->period_bytes;
+    unsigned period = s->period;
 
     for (;;) {
         size_t used = 0;
@@ -361,7 +369,7 @@ static bool converted(struct stream *s, unsigned frames)
             c->have = 0;                /* cannot happen: the filter keeps 33 */
         }
 
-        memcpy(c->carry + c->have, audio_ring_slot(s->ring, s->ring->read), period);
+        memcpy(c->carry + c->have, period_next(s), period);
         c->have += period;
         audio_ring_consumed(s->ring, s->ring->read + 1);
     }
@@ -465,7 +473,7 @@ static bool mix(int32_t *out)
                 memcpy(routed, s->conv->out, samples * sizeof(routed[0]));
                 s->conv->got = 0;
             } else {
-                in = (const int16_t *)(const void *)audio_ring_slot(s->ring, s->ring->read);
+                in = (const int16_t *)(const void *)period_next(s);
 
                 for (k = 0; k < samples; k++) {
                     routed[k] = (int32_t)((uint32_t)(int32_t)in[k] << 16);
@@ -536,8 +544,7 @@ static bool mix(int32_t *out)
             continue;
         }
 
-        in = (const int16_t *)(const void *)audio_ring_slot(s->ring,
-                                                            s->ring->read);
+        in = (const int16_t *)(const void *)period_next(s);
 
         for (k = 0; k < samples; k++) {
             int32_t v = in[k];
@@ -1131,8 +1138,10 @@ static void publish_positions(void)
 static void do_open(const struct audio_request *req, long cap,
                     struct audio_reply *rep)
 {
+    const struct audio_ring *ring;
+    uint32_t slots, period;
     unsigned i;
-    long at;
+    long at, pages;
 
     if (period_bytes == 0) {
         rep->error = AUDIO_ERR_NO_DEVICE;
@@ -1166,35 +1175,39 @@ static void do_open(const struct audio_request *req, long cap,
         }
 
         if (!audio_format_valid(rate, bits, channels)) {
-            kosmos_cap_drop(cap);       /* the ring is the client's; our name for it goes */
             rep->error = AUDIO_ERR_FORMAT;
             return;
         }
 
-        at = kosmos_mem_map(cap);
+        pages = kosmos_mem_size(cap);
+        at = pages > 0 ? kosmos_mem_map(cap) : -1;
 
-        if (at < 0 || !audio_ring_valid((struct audio_ring *)(uintptr_t)at)) {
+        if (at < 0) {
             rep->error = AUDIO_ERR_NO_RING;
             return;
         }
 
         /*
-         * The ring is held to the format: a period as long as the
-         * machine's, in the stream's frames - the machine's whatever the mix
-         * is running at, since the mix follows a speaker and a ring is made
-         * once. One that is not would be converted at
-         * the wrong length, and the sound would drift from its pictures by
-         * the difference, quietly, for as long as it played.
+         * The ring is held to its region, and to the format: a period as
+         * long as the machine's, in the stream's frames. The machine's
+         * whatever the mix is running at, since the mix follows a speaker
+         * and a ring is made once. One of another length would drift from
+         * its pictures for as long as it played.
          */
-        if (((struct audio_ring *)(uintptr_t)at)->period_bytes
-            != audio_period_frames(period_frames, device_rate, rate) * channels * (bits / 8u)) {
-            (void)kosmos_share_unmap((unsigned long)at,
-                                     (AUDIO_RING_DATA
-                                      + ((struct audio_ring *)(uintptr_t)at)->periods
-                                        * ((struct audio_ring *)(uintptr_t)at)->period_bytes
-                                      + 4095u) / 4096u);
-            kosmos_cap_drop(cap);
+        ring = (const struct audio_ring *)(uintptr_t)at;
+        slots = ring->periods;
+        period = ring->period_bytes;
+
+        if (!audio_ring_valid(ring) || slots == 0 || period == 0
+            || (uint64_t)slots * period > (uint64_t)pages * 4096u - AUDIO_RING_DATA) {
+            rep->error = AUDIO_ERR_NO_RING;
+        } else if (period != audio_period_frames(period_frames, device_rate, rate) * channels
+                             * (bits / 8u)) {
             rep->error = AUDIO_ERR_FORMAT;
+        }
+
+        if (rep->error != AUDIO_OK) {
+            (void)kosmos_share_unmap((unsigned long)at, (unsigned long)pages);
             return;
         }
 
@@ -1208,6 +1221,9 @@ static void do_open(const struct audio_request *req, long cap,
     streams[i].id = next_id++;
     streams[i].cap = cap;
     streams[i].ring = (struct audio_ring *)(uintptr_t)at;
+    streams[i].slots = slots;
+    streams[i].period = period;
+    streams[i].pages = (unsigned long)pages;
     streams[i].gain = 256;
     streams[i].balance = 0;
     streams[i].muted = false;
@@ -1265,7 +1281,7 @@ static void do_open(const struct audio_request *req, long cap,
     keep();
     rep->error = AUDIO_OK;
     rep->stream = streams[i].id;
-    rep->period = streams[i].ring->period_bytes;
+    rep->period = period;
     rep->periods = device_depth;
 }
 
@@ -1286,12 +1302,7 @@ static void do_close(const struct audio_request *req, struct audio_reply *rep)
      * mapping still held here.
      */
     if (s->ring != NULL) {
-        unsigned long bytes = AUDIO_RING_DATA
-                              + (unsigned long)s->ring->periods
-                                * s->ring->period_bytes;
-
-        kosmos_share_unmap((unsigned long)(uintptr_t)s->ring,
-                           (bytes + 4095UL) / 4096UL);
+        kosmos_share_unmap((unsigned long)(uintptr_t)s->ring, s->pages);
     }
 
     kosmos_cap_drop(s->cap);
@@ -1521,52 +1532,19 @@ static void do_choose(const struct audio_request *req, struct audio_reply *rep)
     do_devices(rep);
 }
 
+static uint32_t asker(void)
+{
+    struct sender_info who;
+
+    return kosmos_sender(&who) == 0 ? who.id : 0;
+}
+
 static void do_watch(const struct audio_request *req, long cap,
                      struct audio_reply *rep)
 {
-    if (cap < 0) {
+    if (!watchers_add(&watchers, "", cap, req->stream, asker())) {
         rep->error = AUDIO_ERR_BAD_OP;
-        return;
     }
-
-    if (watchers_count == watchers_room) {
-        unsigned room = watchers_room ? watchers_room * 2u : 8u;
-        struct watcher *more = realloc(watchers, room * sizeof(*more));
-
-        if (more == NULL) {
-            (void)kosmos_cap_drop(cap);
-            rep->error = AUDIO_ERR_FULL;
-            return;
-        }
-
-        watchers = more;
-        watchers_room = room;
-    }
-
-    watchers[watchers_count].cap = cap;
-    watchers[watchers_count].code = req->stream;
-    watchers_count++;
-    rep->error = AUDIO_OK;
-}
-
-static void unwatch_at(unsigned i)
-{
-    (void)kosmos_cap_drop(watchers[i].cap);
-    watchers[i] = watchers[--watchers_count];
-}
-
-static void do_unwatch(const struct audio_request *req, struct audio_reply *rep)
-{
-    unsigned i;
-
-    for (i = 0; i < watchers_count; i++) {
-        if (watchers[i].code == req->stream) {
-            unwatch_at(i);
-            break;
-        }
-    }
-
-    rep->error = AUDIO_OK;
 }
 
 /* Every watcher pulsed when a speaker came or went, or the one playing
@@ -1576,7 +1554,6 @@ static void tell(void)
     int present = usb_present() ? 1 : 0;
     int active = usb_active ? 1 : 0;
     uint32_t generation = present ? usb->generation : told_generation;
-    unsigned i = 0;
 
     if (!tell_pending && present == told_present && active == told_active
         && generation == told_generation) {
@@ -1588,13 +1565,7 @@ static void tell(void)
     told_active = active;
     told_generation = generation;
 
-    while (i < watchers_count) {
-        if (kosmos_pulse(watchers[i].cap, watchers[i].code, 0) < 0) {
-            unwatch_at(i);
-        } else {
-            i++;
-        }
-    }
+    (void)folderwatch_changed(&watchers, "");
 }
 
 /* ---------------------------------------------------------- the graph */
@@ -1666,6 +1637,7 @@ static void answer(const struct message *in, uint64_t sender, long cap)
         return;
     }
 
+    bool kept = false;
     struct message out;
     struct audio_reply *rep = (struct audio_reply *)(void *)out.data;
     const struct audio_request *req =
@@ -1683,20 +1655,30 @@ static void answer(const struct message *in, uint64_t sender, long cap)
      */
     if (in->length < AUDIO_REQUEST_BEFORE_GRAPH
         || (req->op >= AUDIO_OP_NODES && in->length < sizeof(*req))) {
+        if (cap >= 0) {
+            (void)kosmos_cap_drop(cap);
+        }
+
         rep->error = AUDIO_ERR_BAD_OP;
         (void)kosmos_reply(sender, &out);
         return;
     }
 
     switch (req->op) {
-    case AUDIO_OP_OPEN:    do_open(req, cap, rep); break;
+    case AUDIO_OP_OPEN:
+        do_open(req, cap, rep);
+        kept = rep->error == AUDIO_OK;
+        break;
     case AUDIO_OP_CLOSE:   do_close(req, rep);     break;
     case AUDIO_OP_SET:     do_set(req, rep);       break;
     case AUDIO_OP_STREAMS: do_streams(rep);        break;
     case AUDIO_OP_DEVICES: do_devices(rep);        break;
     case AUDIO_OP_CHOOSE:  do_choose(req, rep);    break;
-    case AUDIO_OP_WATCH:   do_watch(req, cap, rep); break;
-    case AUDIO_OP_UNWATCH: do_unwatch(req, rep);   break;
+    case AUDIO_OP_WATCH:
+        do_watch(req, cap, rep);
+        kept = rep->error == AUDIO_OK;
+        break;
+    case AUDIO_OP_UNWATCH: folderwatch_remove(&watchers, req->stream, asker()); break;
     case AUDIO_OP_NODES:
     case AUDIO_OP_NODE_ADD:
     case AUDIO_OP_NODE_SET:
@@ -1712,6 +1694,11 @@ static void answer(const struct message *in, uint64_t sender, long cap)
         }
         break;
     default:               rep->error = AUDIO_ERR_BAD_OP; break;
+    }
+
+    /* An opened stream keeps its ring and a watch its endpoint. */
+    if (cap >= 0 && !kept) {
+        (void)kosmos_cap_drop(cap);
     }
 
     (void)kosmos_reply(sender, &out);

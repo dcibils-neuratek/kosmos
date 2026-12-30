@@ -45,6 +45,11 @@ static long fake_pulse(long cap, uint32_t code, uint64_t value)
     return 0;
 }
 
+static bool fake_gone(long cap, uint32_t owner)
+{
+    return cap == 13 || owner == 77;
+}
+
 static void fake_drop(long cap)
 {
     dropped[drops++] = cap;
@@ -99,6 +104,14 @@ int main(void)
     check(folderwatch_changed(&fw, "Home/Gone/x") == 0 && fw.used == 2 && drops == 1,
           "a subscriber that is gone was kept");
 
+    /* The dead ones, by their endpoint or their owner, let go together. */
+    fw.gone = fake_gone;
+    folderwatch_add(&fw, "Home/One", 13, 201, 7);
+    folderwatch_add(&fw, "Home/Two", 14, 202, 77);
+    drops = 0;
+    folderwatch_tidy(&fw);
+    check(fw.used == 2 && drops == 2, "the dead watches were not let go, or a live one was");
+
     /* It grows: a hundred watches. */
     for (unsigned i = 0; i < 100; i++) {
         char dir[32];
@@ -114,7 +127,7 @@ int main(void)
     if (fails == 0) {
         printf("PASS: %d checks on folderwatch (the folder a change is in told and no other, "
                "whatever its slashes; a watch moved by its owner and code, its old door let go; "
-               "taken back by its owner only; a gone subscriber let go; a hundred kept)\n", checks);
+               "taken back by its owner only; a gone subscriber let go, at a change and when looked for; a hundred kept)\n", checks);
         return 0;
     }
 

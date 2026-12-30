@@ -397,6 +397,10 @@ suite("arm-loader x86-loader", "core",
       "run_loader.py: programs from their own ELF image - apptest, posixtest, broken/stale refused, Doom")
 suite("arm-syscalls x86-syscalls", "core", ["core", "kit:syscalltest", "server:appfs", "server:devices"],
       "run_syscalls.py: random input for every system call; no server ended, Nebula's pools back where they were")
+suite("x86-protocols-1 x86-protocols-2", "core",
+      ["core", "files:user/include/*proto.h", "files:user/servers/*", "files:user/drivers/usb/*",
+       "files:user/drivers/bluetooth/*"],
+      "run_protocols.py: random requests to every server and rings a program lies in; none ends, none keeps anything")
 suite("arm-tcc x86-tcc", "core",
       ["files:user/init/elfimage.c", "kit:apptest", "kit:tcc", "files:tools/protostamp.py"],
       "run_loader.py with apps-tcc: the loader's checks on images TinyCC linked")

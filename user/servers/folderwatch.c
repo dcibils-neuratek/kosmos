@@ -119,6 +119,19 @@ void folderwatch_remove(struct folderwatch *fw, uint32_t code, uint32_t owner)
     }
 }
 
+void folderwatch_tidy(struct folderwatch *fw)
+{
+    size_t i = 0;
+
+    while (fw->gone && i < fw->used) {
+        if (fw->gone(fw->list[i].cap, fw->list[i].owner)) {
+            forget(fw, i);
+        } else {
+            i++;
+        }
+    }
+}
+
 size_t folderwatch_changed(struct folderwatch *fw, const char *path)
 {
     char folder[FOLDERWATCH_PATH_MAX];

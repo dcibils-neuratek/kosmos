@@ -1510,6 +1510,7 @@ void mdnsd_server(long endpoint, long net_cap, long console_cap, long kept_cap)
         long got = kosmos_receive(endpoint, &msg, &sender, 0, wait);
 
         if (got == 0) {
+            kosmos_cap_refuse(&msg);
             drain();
             serve(&msg, sender);
         } else if (got != -7) {

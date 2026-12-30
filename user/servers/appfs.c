@@ -42,6 +42,7 @@
 
 #include "kosmos.h"
 #include "appproto.h"
+#include "ended.h"
 
 struct entry {
     bool     in_use;
@@ -165,15 +166,35 @@ static void unique(char *name)
  * back before it says it is full. A holder that ends between the sweep and
  * the reply is handed out once more, and fails the way any stale capability
  * does.
+ *
+ * A program can register an endpoint that is not its own and outlives it,
+ * so once a second the owners are asked after as well.
  */
 static void forget_the_dead(void)
 {
+    static uint64_t looked, second;
+    uint64_t now = kosmos_ticks();
+    bool owners;
     unsigned i;
 
+    if (second == 0) {
+        struct sysinfo info;
+
+        memset(&info, 0, sizeof(info));
+        second = kosmos_sysinfo(&info) == 0 && info.counter_hz ? info.counter_hz : 1u;
+    }
+
+    owners = now - looked >= second;
+
+    if (owners) {
+        looked = now;
+    }
+
     for (i = 0; i < apps_made; i++) {
-        if (apps[i].in_use && kosmos_cap_check(apps[i].cap) != 0) {
-            /* Dropped, not destroyed: the endpoint has already gone, and
-             * what comes back is the slot in this server's own table. */
+        if (apps[i].in_use && (kosmos_cap_check(apps[i].cap) != 0
+                               || (owners && kosmos_process_ended(apps[i].owner)))) {
+            /* Dropped, not destroyed: what comes back is the slot in this
+             * server's own table. */
             (void)kosmos_cap_drop(apps[i].cap);
             memset(&apps[i], 0, sizeof(apps[i]));
         }
@@ -225,7 +246,7 @@ static void answer(const struct message *in, uint64_t sender, long cap)
 
     switch (req->op) {
     case APP_OP_REGISTER:
-        if (cap < 0) {
+        if (cap < 0 || kosmos_mem_size(cap) > 0) {
             rep->error = APP_ERR_NO_CAP;
             break;
         }

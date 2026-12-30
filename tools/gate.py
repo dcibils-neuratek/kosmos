@@ -1120,6 +1120,10 @@ SUITES = [
                            "build/user-test/apps"]),
     Suite("x86-syscalls", ["python3", "tools/run_syscalls.py", X86,
                            "build/user-x86_64-test/apps"], x86=True),
+    # Random requests to every server, and rings a program lies in
+    # (`docs/security.md` X2).
+    Suite("x86-protocols-1", ["python3", "tools/run_protocols.py", X86, "--part", "1"], x86=True),
+    Suite("x86-protocols-2", ["python3", "tools/run_protocols.py", X86, "--part", "2"], x86=True),
     Suite("x86-loader", ["python3", "tools/run_loader.py", X86,
                          "build/user-x86_64-test/apps"], x86=True),
 

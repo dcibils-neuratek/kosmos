@@ -412,6 +412,7 @@ void notify_server(long endpoint, long console_cap, long kept_cap)
             return;
         }
 
+        kosmos_cap_refuse(&msg);
         answer(&msg, sender);
     }
 }

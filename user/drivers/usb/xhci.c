@@ -13730,6 +13730,7 @@ struct midi_listener {
     bool          used;
     uint32_t      generation;
     uint32_t      device;               /* an id, or MIDI_EVERY */
+    uint32_t      owner;                /* the process listening */
     long          cap;
     uintptr_t     at;
     unsigned long pages;
@@ -13918,11 +13919,31 @@ static void midi_list(uint32_t index, struct midi_reply *rep)
     }
 }
 
+static void midi_let_go(struct midi_listener *l)
+{
+    (void)kosmos_share_unmap((unsigned long)l->at, l->pages);
+    (void)kosmos_cap_drop(l->cap);
+    l->used = false;
+}
+
+/* Lets go of the listeners whose program has ended. */
+static void midi_tidy(void)
+{
+    unsigned i;
+
+    for (i = 0; i < MIDI_LISTENERS; i++) {
+        if (listeners[i].used && kosmos_process_ended(listeners[i].owner)) {
+            midi_let_go(&listeners[i]);
+        }
+    }
+}
+
 static void midi_open(const struct midi_request *req, long cap,
                       struct midi_reply *rep, struct say_line *line)
 {
     struct midi_place place;
     struct midi_listener *l = NULL;
+    struct sender_info who;
     long pages, at;
     unsigned i;
 
@@ -13938,6 +13959,10 @@ static void midi_open(const struct midi_request *req, long cap,
         return;
     }
 
+    if (kosmos_sender(&who) != 0) {
+        who.id = 0;
+    }
+
     for (i = 0; i < MIDI_LISTENERS && l == NULL; i++) {
         if (!listeners[i].used) {
             l = &listeners[i];
@@ -13950,9 +13975,7 @@ static void midi_open(const struct midi_request *req, long cap,
         uint32_t read = __atomic_load_n(&o->ring->read, __ATOMIC_ACQUIRE);
 
         if (o->ring->write - read >= MIDI_RING_SLOTS) {
-            (void)kosmos_share_unmap((unsigned long)o->at, o->pages);
-            (void)kosmos_cap_drop(o->cap);
-            o->used = false;
+            midi_let_go(o);
             l = o;
         }
     }
@@ -13972,6 +13995,7 @@ static void midi_open(const struct midi_request *req, long cap,
     l->generation = (l->generation + 1u) & 0x00FFFFFFu;
     l->used = true;
     l->device = req->device;
+    l->owner = who.id;
     l->cap = cap;
     l->at = (uintptr_t)at;
     l->pages = (unsigned long)pages;
@@ -14010,9 +14034,7 @@ static void midi_close(uint32_t handle)
         return;
     }
 
-    (void)kosmos_share_unmap((unsigned long)l->at, l->pages);
-    (void)kosmos_cap_drop(l->cap);
-    l->used = false;
+    midi_let_go(l);
 }
 
 /*
@@ -14112,9 +14134,11 @@ static void midi_answer(const struct message *in, uint64_t sender, long cap,
     } else {
         switch (req->op) {
         case MIDI_OP_LIST:
+            midi_tidy();
             midi_list(req->index, rep);
             break;
         case MIDI_OP_OPEN:
+            midi_tidy();
             midi_open(req, cap, rep, line);
             if (rep->error == MIDI_OK) {
                 cap = -1;               /* kept, in its listener */

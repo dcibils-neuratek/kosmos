@@ -675,6 +675,7 @@ void vmm_server(long running_cap, long ram_cap, long setup_cap, long more1, long
             const struct vmm_request *req = (const struct vmm_request *)msg.data;
             bool going = ended && req->op == VMM_OP_STOP;
 
+            kosmos_cap_refuse(&msg);
             memset(&rep, 0, sizeof(rep));
             rep.length = sizeof(struct vmm_reply);
             answer(req, (struct vmm_reply *)rep.data);

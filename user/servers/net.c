@@ -566,6 +566,7 @@ static struct {
         long     door;
         uint64_t token;
         long     life;
+        struct sender_info caller;      /* who asked through the door */
 
     } tun;
 
@@ -1456,12 +1457,29 @@ static void wire_let_go(void)
  */
 static struct net_stats counted;
 
-/* Who sent the request being served, for a connection to remember. */
+/* Whether the request being served came through the tunnel's door. */
+static bool through_tun;
+
+/* Who sent the request being served. The tunnel's door forwards for its
+ * caller, whom its thread left in `net.tun.caller`. Zeroes for nobody. */
+static bool asked_by(struct sender_info *who)
+{
+    memset(who, 0, sizeof(*who));
+
+    if (through_tun) {
+        *who = net.tun.caller;
+        return who->id != 0;
+    }
+
+    return kosmos_sender(who) == 0;
+}
+
+/* The same, as a process for a connection to remember. */
 static uint32_t asker(void)
 {
     struct sender_info who;
 
-    return kosmos_sender(&who) == 0 ? who.id : 0;
+    return asked_by(&who) ? who.id : 0;
 }
 
 /* What a rule calls a process: the file it runs, or a server's name. */
@@ -3819,7 +3837,9 @@ static void udp_drain(struct conn *c)
 {
     uint8_t body[NET_DATAGRAM_MAX];
 
-    while (c->ring != NULL) {
+    uint32_t drained = 0;
+
+    while (c->ring != NULL && drained < c->ring_bytes) {
         uint32_t read = c->ring->out_read;
         uint32_t write = tcp_ring_acquire(&c->ring->out_write);
         uint32_t have = tcp_ring_ready(write, read);
@@ -3833,7 +3853,7 @@ static void udp_drain(struct conn *c)
 
         /* A program that wrote something that is not a datagram has its
          * ring emptied rather than read as one. */
-        if (d.length > NET_DATAGRAM_MAX || sizeof(d) + d.length > have) {
+        if (d.length > NET_DATAGRAM_MAX || sizeof(d) + d.length > have || have > c->ring_bytes) {
             tcp_ring_publish(&c->ring->out_read, write);
             return;
         }
@@ -3858,6 +3878,7 @@ static void udp_drain(struct conn *c)
 
         c->out_waiting = 0;
         tcp_ring_publish(&c->ring->out_read, read + (uint32_t)sizeof(d) + d.length);
+        drained += (uint32_t)sizeof(d) + d.length;
     }
 }
 
@@ -3904,7 +3925,9 @@ static void tun_drain(struct conn *c)
 {
     uint8_t packet[NET_TUN_PACKET_MAX];
 
-    while (c->ring != NULL && c == net.tun.c) {
+    uint32_t drained = 0;
+
+    while (c->ring != NULL && c == net.tun.c && drained < c->ring_bytes) {
         uint32_t read = c->ring->out_read;
         uint32_t write = tcp_ring_acquire(&c->ring->out_write);
         uint32_t have = tcp_ring_ready(write, read);
@@ -3916,13 +3939,15 @@ static void tun_drain(struct conn *c)
 
         ring_get(c->ring_bytes, tcp_ring_out(c->ring), read, &d, sizeof(d));
 
-        if (d.length > NET_TUN_PACKET_MAX || sizeof(d) + d.length > have) {
+        if (d.length > NET_TUN_PACKET_MAX || sizeof(d) + d.length > have
+            || have > c->ring_bytes) {
             tcp_ring_publish(&c->ring->out_read, write);
             return;
         }
 
         ring_get(c->ring_bytes, tcp_ring_out(c->ring), read + sizeof(d), packet, d.length);
         tcp_ring_publish(&c->ring->out_read, read + (uint32_t)sizeof(d) + d.length);
+        drained += (uint32_t)sizeof(d) + d.length;
         c->bytes_in += d.length;
         ip_receive(packet, d.length, VIA_TUN);
     }
@@ -4031,6 +4056,33 @@ static void listener_free(struct conn *listener)
     }
 
     conn_free(listener);
+}
+
+/*
+ * This end is done with a connection or a port. A listener and a port bound
+ * for datagrams are free at once, the port's group left when nobody else
+ * here is in it. A connection sends what its ring still holds first.
+ */
+static void conn_close(struct conn *c)
+{
+    static const struct net_addr ROUTERS = { { 224, 0, 0, 2 } };
+
+    if (c->state == ST_LISTEN) {
+        listener_free(c);
+    } else if (c->state == ST_UDP) {
+        bool was = c->grouped;
+        struct net_addr group = c->group;
+
+        c->grouped = false;
+        conn_free(c);
+
+        if (was && !joined(group.byte)) {
+            igmp_send(IGMP_LEAVE, &group, &ROUTERS);
+        }
+    } else {
+        c->want_close = true;
+        tcp_pump(c);
+    }
 }
 
 /* Whether a full tunnel is up: then names are asked of the tunnel's DNS,
@@ -5982,7 +6034,7 @@ static void serve(const struct message *msg, uint64_t sender)
     /* The tunnel's operations through its door alone; everything else
      * through either. */
     {
-        bool door = net.tun.token != 0 && msg->tag == net.tun.token;
+        bool door = through_tun = net.tun.token != 0 && msg->tag == net.tun.token;
         struct conn *named = (req.op == NET_OP_CLOSE) ? conn_at(req.handle) : NULL;
 
         if (!door && (req.op == NET_OP_TUN || req.op == NET_OP_TUN_STATE
@@ -6462,36 +6514,7 @@ static void serve(const struct message *msg, uint64_t sender)
             return;
         }
 
-        /* A port bound for datagrams has nothing to finish: let go now,
-         * and its group left when nobody else here is in it. */
-        if (c->state == ST_UDP) {
-            bool was = c->grouped;
-            struct net_addr group = c->group;
-            static const struct net_addr ROUTERS = { { 224, 0, 0, 2 } };
-
-            c->grouped = false;
-            conn_free(c);
-
-            if (was && !joined(group.byte)) {
-                igmp_send(IGMP_LEAVE, &group, &ROUTERS);
-            }
-
-            reply.status = NET_OK;
-            reply.handle = req.handle;
-            answer(sender, &reply);
-            return;
-        }
-
-        if (c->state == ST_LISTEN) {
-            listener_free(c);
-            reply.status = NET_OK;
-            reply.handle = req.handle;
-            answer(sender, &reply);
-            return;
-        }
-
-        c->want_close = true;
-        tcp_pump(c);
+        conn_close(c);
 
         reply.status = NET_OK;
         reply.handle = req.handle;
@@ -6632,7 +6655,7 @@ static void serve(const struct message *msg, uint64_t sender)
         {
             struct sender_info who;
 
-            if (kosmos_sender(&who) == 0) {
+            if (asked_by(&who)) {
                 c->process = who.id;
                 strncpy(c->owner, program_of(&who), sizeof(c->owner) - 1);
             }
@@ -6879,7 +6902,7 @@ static void serve(const struct message *msg, uint64_t sender)
             return;
         }
 
-        if (kosmos_sender(&who) != 0) {
+        if (!asked_by(&who)) {
             memset(&who, 0, sizeof(who));
         }
 
@@ -7125,10 +7148,56 @@ static void serve(const struct message *msg, uint64_t sender)
  * 62.5 MHz under TCG and 24 MHz under `hvf` and a constant here would be a
  * timeout four times too long on one of them.
  */
+/*
+ * Closes what a program that ended left open, looked at every two seconds:
+ * its ports are free, and its connections finish as if it had closed them.
+ * The tunnel has its own rule (`net.tun.life`).
+ */
+static void owners_gone(uint64_t now, uint64_t hz)
+{
+    static uint64_t looked;
+    uint32_t last = 0;
+    bool ended = false;
+    unsigned i;
+
+    if (now - looked < 2u * hz) {
+        return;
+    }
+
+    looked = now;
+
+    for (i = 0; i < conn_count(); i++) {
+        struct conn *c = conn_slot(i);
+
+        if (c->state == ST_FREE || c->state == ST_TUN || c->process == 0
+            || (c->want_close && c->state != ST_FIN_WAIT) || c->state == ST_DEAD) {
+            continue;
+        }
+
+        if (c->process != last) {
+            last = c->process;
+            ended = kosmos_process_ended(last);
+        }
+
+        if (ended && c->state == ST_SYN_SENT) {
+            c->want_close = true;       /* still opening: nobody is waiting for it */
+            conn_die(c, NET_ERR_CLOSED);
+        } else if (ended && !c->want_close) {
+            conn_close(c);
+        } else if (ended && now - c->sent_at > 60u * hz) {
+            /* The far end never closes its half, and nobody here reads it. */
+            (void)tcp_send(c, TCP_ACK_FLAG | TCP_RST, c->snd_nxt, NULL, 0);
+            conn_die(c, NET_ERR_CLOSED);
+        }
+    }
+}
+
 static void expire(uint64_t hz)
 {
     unsigned i;
     uint64_t now = kosmos_ticks();
+
+    owners_gone(now, hz);
 
     for (i = 0; i < table_count(&net.pending); i++) {
         struct pending *p = pending_at(i);
@@ -7332,6 +7401,11 @@ static void door_main(unsigned long which)
         }
 
         in->tag = token;
+
+        /* Who is really asking: the main thread sees this one. */
+        if (which == DOOR_TUN && kosmos_sender(&net.tun.caller) != 0) {
+            memset(&net.tun.caller, 0, sizeof(net.tun.caller));
+        }
 
         /* Without a token the door is shut, and says so to whoever asks. */
         if (token == 0 || kosmos_call(net_endpoint, in, back) != 0) {

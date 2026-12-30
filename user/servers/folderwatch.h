@@ -39,6 +39,7 @@ struct folderwatch {
      * nothing, and that watch is let go. */
     long (*pulse)(long cap, uint32_t code, uint64_t value);
     void (*drop)(long cap);
+    bool (*gone)(long cap, uint32_t owner);     /* for `folderwatch_tidy` */
     void *(*grow)(void *old, size_t bytes);     /* realloc */
 };
 
@@ -50,6 +51,9 @@ bool folderwatch_add(struct folderwatch *fw, const char *dir, long cap,
 
 /* `owner`'s watch with `code` taken back, its capability let go. */
 void folderwatch_remove(struct folderwatch *fw, uint32_t code, uint32_t owner);
+
+/* Lets go of every watch `gone` says is dead. */
+void folderwatch_tidy(struct folderwatch *fw);
 
 /* Something at `path` changed: every watcher of the folder it is in is
  * pulsed. Returns how many were. */

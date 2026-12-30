@@ -542,7 +542,9 @@ def main():
         # A file's contents surviving and the things said about it not
         # surviving would be a filesystem that is ext2 and nothing more.
         # This is the part that makes it worth having written.
-        after = second.split("attr /Home/notes.txt")[-1]
+        # The listing is what `attr` printed last. A log line can fall inside
+        # the command as it is typed, so what it prints is looked for.
+        after = second[second.rfind("kosmos>", 0, max(second.rfind("  author "), 0)) + len("kosmos>"):]
 
         for name, value in (("kind", "note"), ("author", "diego")):
             if name not in after or value not in after:

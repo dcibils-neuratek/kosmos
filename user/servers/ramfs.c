@@ -28,23 +28,13 @@
 #include "ramproto.h"
 #include "ramstore.h"
 #include "progcount.h"
-#include "folderwatch.h"
+#include "watchers.h"
 
 /* Which programs read and wrote /Temporary (`.programs`, Disk Monitor D2). */
 static struct progcount programs;
 
 /* Folders that tell (`folderwatch.c`, `docs/pulses.md` P4), as `diskfs`'s. */
-static long watch_pulse(long cap, uint32_t code, uint64_t value)
-{
-    return kosmos_pulse(cap, code, value);
-}
-
-static void watch_drop(long cap)
-{
-    (void)kosmos_cap_drop(cap);
-}
-
-static struct folderwatch watches = { .pulse = watch_pulse, .drop = watch_drop, .grow = realloc };
+static struct folderwatch watches = WATCHERS;
 
 static uint32_t asker(void)
 {
@@ -131,6 +121,7 @@ void ramfs_server(long endpoint)
                                            DEVICE_PROGRAMS_PAGE, &rep.more);
                 rep.length = rep.count * (uint32_t)sizeof(struct disk_program);
                 ram_reply(sender, &rep);
+                kosmos_cap_refuse(&msg);
                 continue;
             }
 
@@ -142,12 +133,14 @@ void ramfs_server(long endpoint)
 
                 if (req.op == RAM_OP_FOLDER_UNWATCH) {
                     folderwatch_remove(&watches, req.offset, asker());
-                } else if (cap < 0 || !folderwatch_add(&watches, req.path, cap, req.offset, asker())) {
+                } else if (!watchers_add(&watches, req.path, cap, req.offset, asker())) {
                     rep.error = RAM_ERR_BAD_OP;
+                } else {
+                    cap = -1;                   /* kept by the watch */
+                }
 
-                    if (cap >= 0) {
-                        (void)kosmos_cap_drop(cap);
-                    }
+                if (cap >= 0) {
+                    (void)kosmos_cap_drop(cap);
                 }
 
                 ram_reply(sender, &rep);
