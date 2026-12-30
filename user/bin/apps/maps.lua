@@ -1235,6 +1235,18 @@ local function draw_map(s)
       if t then
         onto(function(x, y, w, h)
           if lx < x + w and lx + size > x and ly < y + h and ly + size > y then
+            -- The made-up city stands where the world has open sea, so its
+            -- tiles cover what is under them.
+            if made_up then
+              local x0, y0 = math.max(x, math.floor(lx + 0.5)), math.max(y, math.floor(ly + 0.5))
+              local x1 = math.min(x + w, math.floor(lx + size + 0.5))
+              local y1 = math.min(y + h, math.floor(ly + size + 0.5))
+
+              if x1 > x0 and y1 > y0 then
+                layer:fill(x0, y0, x1 - x0, y1 - y0, 0xff000000 | colours.land)
+              end
+            end
+
             put_tile(layer, z .. "/" .. tx .. "/" .. ty, t, lx, ly, size, true, x, y, w, h)
           end
         end)

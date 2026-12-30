@@ -1,3 +1,7 @@
+0.12.538  30 December 2026
+Maps: Port Alder is dry land again
+    With the internet connected, the made-up city was drawn over open sea.
+
 0.12.537  30 December 2026
 Maps, Groove and Remote Screen: sharp at every display size
     Their words, lines and maps are drawn at the screen's own pixels at 125%

@@ -3938,7 +3938,6 @@ MOVEMENT_GAP_MOST_MS = 30.0
 PLUG_MOVEMENTS = 240
 PLUG_AT = 80
 PLUG_WINDOW = 1.5
-PLUG_BEFORE = 0.6                  # the mouse is moving by then
 PLUG_GAP_MOST_MS = 90.0
 
 
@@ -4317,13 +4316,12 @@ def usb_mouse(image, check):
         after = [t for t in kicks if at <= t < at + PLUG_WINDOW]
         gaps = [b - a for a, b in zip(after, after[1:])]
         longest = 1000.0 * max(gaps) if gaps else float("inf")
-        before = [t for t in kicks if at - PLUG_BEFORE <= t < at]
-        waited = 1000.0 * max([b - a for a, b in zip(before, before[1:])] or [0.0])
 
-        # A mouse as late before the plug is held by the Mac, and the gate
-        # runs the suite again alone.
-        if longest > PLUG_GAP_MOST_MS and waited > PLUG_GAP_MOST_MS / 2:
-            print("STARVED: the mouse waited %.1f ms before the plug as well" % waited)
+        # Late under the other suites' load, the Mac may have held the guest.
+        # A driver that holds the mouse does it alone too, so the gate runs
+        # this again alone to tell.
+        if longest > PLUG_GAP_MOST_MS:
+            print("STARVED: the mouse waited %.1f ms at a plug" % longest)
 
         check(len(after) >= 20 and longest <= PLUG_GAP_MOST_MS,
               "with a keyboard plugged into %s, the USB mouse's requests in "

@@ -55878,3 +55878,32 @@ now, and `x86-scriptable-1` finds its controls again. The other two were checks
 that looked too soon, `x86-netsettings` at a setting kept after the stack is
 told and `x86-scaled` at a line printed after the window's; both wait now. Nine
 suites near the fix pass. The whole run was not made again after it.
+
+## 18.1448 Port Alder over the sea (0.12.538, 30 December 2026)
+
+Seen on the M700, looking at 0.12.537 at 125%: with the internet connected,
+Port Alder's land was blue. The made-up city stands at 0 degrees north and
+east, open sea in OpenStreetMap, and a region's tiles went over the world's
+with nothing under their streets. A tile of the made-up city covers what is
+under it now; a region of a real place is still drawn over the world. The
+suite had not seen it because its stand-in for the world served Port Alder
+there too. It serves the sea now, and 0.12.537 fails three of its checks.
+
+## 18.1449 A keyboard plugged in and the mouse (0.12.538, 30 December 2026)
+
+R1-29 said that setting up a new USB device keeps the driver from the mice it
+already has. It does not: every wait of a set-up goes through `wait_serving`,
+which reads them. The longest gap between two of the mouse's requests, from
+QEMU's trace of `usb_mouse`, two plugs a run:
+
+| | at a plug | allowed |
+|---|---|---|
+| alone, 2 runs | 19, 24 ms | 90 ms |
+| fourteen busy programs on the Mac, 4 runs | 39, 19, 16, 19 ms | 90 ms |
+| whole gates, earlier | 101 to 278 ms | 90 ms |
+
+The last row comes only with the other suites' machines beside it. The suite
+asked to be run again alone only when the mouse had been late before the plug
+too, in 0.6 s, which a short stall misses. It asks every time now: the fault
+this check was written for, the 100 ms debounce, holds the mouse alone as well,
+so it still fails.

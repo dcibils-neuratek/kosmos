@@ -134,8 +134,14 @@ def gz(data):
 DENSE = max((mapcity.tile_bytes(13, x, y) for x, y in mapcity.tiles_covering(13)), key=len)
 
 
+# What the world has where Port Alder stands: open sea.
+SEA = mapcity.lendelim(3, mapcity.layer_bytes("water", [
+    ("polygon", mapcity.geometry("polygon", [[(0, 0), (mapcity.EXTENT, 0), (mapcity.EXTENT, mapcity.EXTENT),
+                                              (0, mapcity.EXTENT)]]), {"class": "ocean"})]))
+
+
 def tile_server():
-    """Port Alder by `/t/{z}/{x}/{y}.pbf`, gzipped as a planet's are, behind
+    """Port Alder below 11 and the sea from there on, by `/t/{z}/{x}/{y}.pbf`, gzipped as a planet's are, behind
     `/tiles.json`; what was asked for, kept."""
     asked, agents = [], []
 
@@ -196,7 +202,7 @@ def tile_server():
             n = 1 << z
 
             if z >= mapcity.MINZOOM:
-                data = mapcity.tile_bytes(z, x, y)
+                data = SEA
             elif x in (n // 2 - 1, n // 2) and y == n // 2:
                 # The row south of the equator, where Port Alder is; the
                 # row north of it has nothing - the sea, a 404.
@@ -297,6 +303,7 @@ def main():
         guest.wait_for(" in all, 0 to come", "the last tile")
         guest.wait_for_line("maps: at ", "the map drawn with it",
                             guest.seen.rfind(" in all, 0 to come"))
+        said["over the sea"] = colours_in(mx + 10, my + 10, mx + mw - 10, my + mh - 10)
         guest.sendkey("esc")
         mark = len(guest.seen)
         guest.sendkey("ctrl-c")
@@ -527,6 +534,10 @@ def main():
         fails.append("Maps did not open with Port Alder drawn - its land and main roads in "
                      "their colours: %r, %d land, %d main road" % (said.get("first"), land, major))
 
+    if said.get("over the sea", (0, 0))[0] < 1000:
+        fails.append("Port Alder's land was not drawn over the world's sea: %d of land"
+                     % said.get("over the sea", (0, 0))[0])
+
     under_land, _ = said.get("under", (0, 0))
 
     if (said.get("hidden") or "").strip() != "hidden" or under_land < 200:
@@ -633,7 +644,7 @@ def main():
     if said.get("esc") is None:
         fails.append("an Escape alone in the search waited for the next key")
 
-    checks = 27
+    checks = 28
 
     if fails:
         print("FAIL: %d of %d checks on Maps:" % (len(fails), checks))
