@@ -1042,8 +1042,8 @@ static int l_pulse(lua_State *L)
     return 1;
 }
 
-/* `sys.child_pulse(ep, code)`: every child's end pulsed to `ep` with `code`
- * and its id (`docs/restart.md`, step 3); `sys.child_pulse(-1)` stops it. */
+/* `sys.server_asked(ep)`: 0 while its server waits for a message, else how
+ * many times this was asked since it last collected one. */
 static int l_server_asked(lua_State *L)
 {
     long asked = kosmos_server_asked((long)luaL_checkinteger(L, 1));
@@ -1056,6 +1056,22 @@ static int l_server_asked(lua_State *L)
     return 1;
 }
 
+/* `sys.server_left(ep, left)`: whether calls there are refused, its server
+ * having ended for good. */
+static int l_server_left(lua_State *L)
+{
+    long status = kosmos_server_left((long)luaL_checkinteger(L, 1), lua_toboolean(L, 2));
+
+    if (status < 0) {
+        return fail(L, status);
+    }
+
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* `sys.child_pulse(ep, code)`: every child's end pulsed to `ep` with `code`
+ * and its id (`docs/restart.md`, step 3); `sys.child_pulse(-1)` stops it. */
 static int l_child_pulse(lua_State *L)
 {
     long cap = (long)luaL_checkinteger(L, 1);
@@ -3699,6 +3715,7 @@ static const luaL_Reg sys_functions[] = {
     { "pulse",    l_pulse },
     { "child_pulse", l_child_pulse },
     { "server_asked", l_server_asked },
+    { "server_left", l_server_left },
     { "reply",    l_reply },
     { "reply_raw", l_reply_raw },
     { "pack",     l_pack },

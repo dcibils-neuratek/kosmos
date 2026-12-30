@@ -1810,6 +1810,7 @@ SUITES = [
     # Its firmware stops while a network is joined: the network stack goes
     # on answering, and the radio comes back.
     Suite("x86-wifi-stops", ["python3", "tools/run_wifi.py", X86, "--stops"]),
+    Suite("x86-wifi-restarts", ["python3", "tools/run_wifi.py", X86, "--restarts"]),
     # Two radios (`docs/wifi.md`, *Every radio*): the USB driver's door and
     # the Intel driver's both handed to wifid, and the ready one used.
     Suite("x86-wifi-both", ["python3", "tools/run_wifi.py", X86, "--both"]),

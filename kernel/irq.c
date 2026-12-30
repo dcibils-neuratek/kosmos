@@ -422,6 +422,20 @@ long irq_wait_any(struct irq_line *const *set, unsigned count,
         return SYS_ERR_DENIED;
     }
 
+    /* Endpoints that all name nothing are a wait on nothing too. Without a
+     * deadline nothing could end it, not even its process ending. */
+    if (count == 0 && ticks == 0) {
+        bool any = false;
+
+        for (e = 0; e < ends; e++) {
+            any = any || endpoints[e] >= 0;
+        }
+
+        if (!any) {
+            return SYS_ERR_DENIED;
+        }
+    }
+
     for (i = 0; i < count; i++) {
         if (set[i] == NULL) {
             return SYS_ERR_DENIED;

@@ -8112,7 +8112,7 @@ if role == ROLE_INIT then
                            RADIO.iwx_radio
                              and { CONSOLE_EP, sys.serve(RADIO.iwx_radio), RADIO.wifi_door,
                                    sys.serve(RADIO.iwx_frames) }
-                             or { CONSOLE_EP }, SPAWN_DEVICES)
+                             or { CONSOLE_EP }, SPAWN_DEVICES, true)
 
     if err then line("init: no Intel Wi-Fi driver: " .. tostring(err)) end
   end
@@ -8178,7 +8178,7 @@ if role == ROLE_INIT then
     local _, err = spawned("the Wi-Fi station", 40, -- ROLE_WIFI in main.c
                            { CONSOLE_EP, sys.serve(RADIO.wifi_door), sys.serve(RADIO.wifi_frames),
                              RADIO.usb and RADIO.wifi_radio or RADIO.iwx_radio or RADIO.wifi_radio,
-                             KEYRING_SSH.wifi, RADIO.usb and RADIO.iwx_radio or nil }, 1024)
+                             KEYRING_SSH.wifi, sys.memory(1), RADIO.usb and RADIO.iwx_radio or nil }, 1024, true)
 
     if err then line("init: no Wi-Fi station: " .. tostring(err)); RADIO.wifi = nil end
   end
@@ -8841,11 +8841,30 @@ if role == ROLE_INIT then
     return recent
   end
 
+  -- Whether calls to a server's doors are refused, now that it will not come
+  -- back. A door another one serves too is left as it is.
+  function watchdog.refuse(k, left)
+    for _, door in ipairs(k.doors) do
+      local shared = false
+
+      for _, other in ipairs(services) do
+        for _, theirs in ipairs(other ~= k and other.id and other.doors or {}) do
+          shared = shared or theirs == door
+        end
+      end
+
+      if not shared then sys.server_left(door, left) end
+    end
+  end
+
   -- Started once more, its new process kept as its own.
   local function launch(k)
+    watchdog.refuse(k, false)
+
     local new, err = k.again()
 
     if not new then
+      watchdog.refuse(k, true)
       line("init: " .. k.what .. " could not be started again: " .. tostring(err))
       return false
     end
@@ -8867,6 +8886,7 @@ if role == ROLE_INIT then
     if #recent > watchdog.MOST then
       k.gave_up = true
       watchdog.left_off = watchdog.left_off + 1
+      watchdog.refuse(k, true)
       line(("init: %s died %d times in %s; not started again")
            :format(k.what, #recent, k.silent and "five minutes" or "a minute"))
       return
@@ -8978,6 +8998,10 @@ if role == ROLE_INIT then
       if code ~= 0 and not k.stopped then k.total = k.total + 1 end
     end
 
+    if k and k.stopped ~= "to start again" and (code == 0 or k.stopped or not k.back) then
+      watchdog.refuse(k, true)
+    end
+
     if code == 0 then
       line("init: " .. what .. " exited cleanly")
       return
@@ -9057,7 +9081,7 @@ if role == ROLE_INIT then
       else
         -- Marked first, so its end is not a death to answer; the end
         -- itself arrives as a pulse and is collected there.
-        k.stopped = true
+        k.stopped = op == OP_STOP and "for good" or "to start again"
         line("init: " .. k.what .. " stopped" .. (op == OP_RESTART and ", to start again" or ""))
         sys.kill(k.id)
 

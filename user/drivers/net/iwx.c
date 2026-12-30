@@ -284,6 +284,8 @@ static struct {
     uint32_t  pid;
     bool      announced;            /* READY published to this ring */
     bool      called;               /* the station told to attach */
+    bool      orphan;               /* the station that gave the ring has ended */
+    uint64_t  looked_at;            /* the counter when that was last asked */
     bool      more;                 /* frames up since the last pulse */
     uint8_t   pending;              /* a channel asked for, not yet scanned */
     bool      join_pending;         /* an authentication frame named a network */
@@ -1537,10 +1539,10 @@ static void station_announce(void)
     if (station.announced || radio.ctl.scans == 0) {
         return;
     }
-    if (r == NULL) {
+    if (r == NULL || station.orphan) {
         if (!station.called && station.pulse >= 0) {
             station.called = true;
-            (void)kosmos_pulse(station.pulse, WIFI_PULSE_RADIO, 1);
+            (void)kosmos_pulse(station.pulse, WIFI_PULSE_DRIVER, 1);
         }
         return;
     }
@@ -1628,6 +1630,19 @@ static bool station_key(uint8_t *at, uint32_t length)
     return taken;
 }
 
+/* The station's network left: its keys forgotten and the link down, and the
+ * firmware told once what was queued has gone out (`station_work`). */
+static void station_leave(void)
+{
+    station.join_pending = false;
+    station.aid = 0;
+    station.leave_pending = true;
+    station.ring->rate = 0;
+    memset(&station.keys, 0, sizeof(station.keys));
+    bundles_forget();
+    wire_link(false);
+}
+
 /*
  * `wifid`'s requests, in its order. A tune is scanned when the chip is
  * free, a later tune replacing one not yet begun. Once the firmware knows
@@ -1696,13 +1711,7 @@ static void station_take(void)
             station_finish(r, slot->kind, 0);
             break;
         case WIFI_DOWN_LEAVE:
-            station.join_pending = false;
-            station.aid = 0;
-            station.leave_pending = true;
-            r->rate = 0;
-            memset(&station.keys, 0, sizeof(station.keys));
-            bundles_forget();
-            wire_link(false);
+            station_leave();
             station_finish(r, slot->kind, 0);
             break;
         default:
@@ -1712,6 +1721,24 @@ static void station_take(void)
         wifi_ring_publish(&r->down_read, read + 1u);
     }
     station_work();
+}
+
+/* A station that ended: its network left, and the next one asked for its
+ * ring. The old ring stays mapped until then, and nothing in it is taken. */
+static void station_look(void)
+{
+    uint64_t now = kosmos_ticks();
+
+    if (station.ring == NULL || station.orphan || now - station.looked_at < radio.hz) {
+        return;
+    }
+    station.looked_at = now;
+    if (kosmos_process_ended(station.pid)) {
+        say(console, "iwx: the Wi-Fi station ended; its network is left");
+        station_leave();
+        station.orphan = true;
+        station.announced = station.called = false;
+    }
 }
 
 /* WIFI_RADIO_OP_ATTACH: the station's ring mapped, checked and kept. A
@@ -1743,14 +1770,16 @@ static void station_attach(const struct message *msg, uint64_t sender, long cap)
             rep.error = WIFI_RADIO_ERR_NO_RING;
         } else {
             if (station.ring != NULL) {
+                if (!station.orphan) station_leave();
                 (void)kosmos_share_unmap((unsigned long)(uintptr_t)station.ring, WIFI_RING_PAGES);
                 (void)kosmos_cap_drop(station.ring_cap);
             }
             station.ring = (struct wifi_ring *)(uintptr_t)at;
             station.ring_cap = cap;
             station.pid = kosmos_sender(&who) == 0 ? who.id : 0;
-            station.announced = false;
+            station.announced = station.orphan = false;
             station.pending = 0;
+            station.ring->driver = (uint32_t)kosmos_self();
             station_announce();
             rep.radio = station.ring->radio;
             rep.generation = 1;
@@ -1886,6 +1915,7 @@ static void station_serve(void)
         station_take();
     }
     bundles_work();
+    station_look();
 
     while (station.door >= 0 && kosmos_receive(station.door, &msg, &sender, 1, 0) == 0) {
         if (msg.tag != KOSMOS_PULSE_TAG) {
@@ -1894,6 +1924,9 @@ static void station_serve(void)
     }
     station_announce();
     station_take();
+    if (station.orphan) {
+        station_work();
+    }
     if (station.more && station.pulse >= 0) {
         station.more = false;
         (void)kosmos_pulse(station.pulse, WIFI_PULSE_MORE, 1);

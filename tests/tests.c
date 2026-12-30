@@ -4054,6 +4054,99 @@ static bool test_a_server_is_asked_for(void)
     return counted && waiting && asked_server_done && ipc_endpoint_asked(ep) < 0;
 }
 
+/* A wait on endpoints that all name nothing, with no deadline, is refused:
+ * nothing could end it. With a deadline it is a sleep. */
+static bool test_a_wait_on_nothing_is_refused(void)
+{
+    static const int none[2] = { -1, -1 };
+
+    return irq_wait_any(NULL, 0, 0, none, 1) == SYS_ERR_DENIED
+           && irq_wait_any(NULL, 0, 0, none, 2) == SYS_ERR_DENIED;
+}
+
+/*
+ * `ipc_endpoint_left`: the call already queued is refused, so is the next one,
+ * and once it is taken back a call reaches a server again.
+ */
+static volatile cap_t left_cap;
+static volatile int   left_result[3];
+static volatile unsigned left_calls;
+static volatile bool  left_back;        /* taken back: the third call goes */
+
+static void left_caller(void *arg)
+{
+    struct message msg = { 0 };
+    struct message reply;
+    unsigned i;
+
+    (void)arg;
+
+    for (i = 0; i < 3; i++) {
+        left_result[i] = ipc_call(left_cap, &msg, &reply);
+        left_calls = i + 1;
+
+        while (i == 1 && !left_back) {
+            thread_yield();
+        }
+    }
+
+    thread_exit();
+}
+
+static bool test_a_server_that_left_refuses(void)
+{
+    struct thread *caller, *sender = NULL;
+    struct message msg;
+    struct message answer = { 0 };
+    uint64_t give_up;
+    bool refused, collected = false;
+    cap_t ep;
+
+    left_calls = 0;
+    left_back = false;
+    ep = ipc_endpoint_create();
+    caller = thread_create_suspended("left-caller", left_caller, NULL);
+
+    if (ep < 0 || caller == NULL) {
+        return false;
+    }
+
+    left_cap = ipc_cap_grant(caller, ep);
+    thread_wake(caller);
+    give_up = thread_deadline_in(TICK_HZ);
+
+    /* The first call queued, then refused; the second refused as it comes. */
+    while (!ipc_endpoint_has_caller(ipc_endpoint_peek(thread_current(), ep)) && cpu_cycles() < give_up) {
+        thread_yield();
+    }
+
+    refused = left_calls == 0 && ipc_endpoint_left(ep, true) == IPC_OK;
+
+    while (left_calls < 2 && cpu_cycles() < give_up) {
+        thread_yield();
+    }
+
+    refused = refused && left_result[0] == IPC_ERR_GONE && left_result[1] == IPC_ERR_GONE;
+    (void)ipc_endpoint_left(ep, false);
+    left_back = true;
+
+    while (left_calls < 3 && !collected && cpu_cycles() < give_up) {
+        thread_yield();
+        collected = ipc_receive(ep, &msg, &sender, true, 0) == IPC_OK;
+    }
+
+    if (collected) {
+        (void)ipc_reply(sender, &answer);
+    }
+
+    while (left_calls < 3 && cpu_cycles() < give_up) {
+        thread_yield();
+    }
+
+    (void)ipc_endpoint_destroy(ep);
+    return refused && collected && left_calls == 3 && left_result[2] == IPC_OK;
+}
+
 static bool test_a_caller_ends_a_watched_sleep(void)
 {
     struct thread *caller, *sleeper;
@@ -12406,6 +12499,8 @@ static const struct test tests[] = {
     { "ipc: a pulse is sent without waiting",  test_a_pulse_is_sent_without_waiting },
     { "ipc: a caller ends a watched sleep",    test_a_caller_ends_a_watched_sleep },
     { "ipc: a server is asked for",            test_a_server_is_asked_for },
+    { "ipc: a server that left refuses",       test_a_server_that_left_refuses },
+    { "ipc: a wait on nothing is refused",     test_a_wait_on_nothing_is_refused },
     { "ipc: both arrival orders work",         test_ipc_works_in_both_arrival_orders },
     { "ipc: destroy wakes the blocked",        test_destroying_an_endpoint_wakes_the_blocked },
     { "ipc: a stale capability fails",         test_a_stale_capability_fails },

@@ -10238,12 +10238,33 @@ static void wifi_offer(struct say_line *line)
  */
 static void serve_wifi_chip(struct say_line *line);
 
+/* The station after one that ended is asked for its ring, once: it attaches,
+ * and is given the radio, when it hears this. */
+static void station_look(void)
+{
+    static uint64_t looked_at;
+    static uint32_t asked_for;          /* the ended one's process */
+    uint64_t now = kosmos_ticks();
+
+    if (station == NULL || station_pid == asked_for || now - looked_at < counter_for(1000)) {
+        return;
+    }
+
+    looked_at = now;
+
+    if (kosmos_process_ended(station_pid)) {
+        asked_for = station_pid;
+        station_pulse(WIFI_PULSE_DRIVER);
+    }
+}
+
 static void serve_wifi(struct say_line *line)
 {
     serve_station(line);
     serve_wifi_chip(line);
     serve_station(line);                /* what a task's end let through */
     wifi_keepalive();
+    station_look();
     station_flush();
 }
 

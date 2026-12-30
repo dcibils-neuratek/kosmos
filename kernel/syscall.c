@@ -3037,6 +3037,10 @@ void syscall_dispatch(struct syscall_frame *sc)
         result = ipc_endpoint_asked((cap_t)sc->arg[0]);
         break;
 
+    case SYS_SERVER_LEFT:
+        result = ipc_endpoint_left((cap_t)sc->arg[0], sc->arg[1] != 0);
+        break;
+
     case SYS_PULSE:
         /* News, never a wait: `ipc_pulse` returns at once, whatever the
          * receiver is doing. */

@@ -287,6 +287,13 @@ static inline long kosmos_server_asked(long cap)
     return sys1(SYS_SERVER_ASKED, cap);
 }
 
+/* Calls to `cap` refused while its server is not to come back, or queued
+ * again (`SYS_SERVER_LEFT`). */
+static inline long kosmos_server_left(long cap, int left)
+{
+    return sys2(SYS_SERVER_LEFT, cap, left);
+}
+
 /* The registers, mapped uncached. RAM is refused. */
 static inline long kosmos_dev_map(unsigned long phys, unsigned long pages)
 {

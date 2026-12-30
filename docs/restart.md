@@ -116,6 +116,8 @@ each one lands.
 | network stack | every connection and bound port, said lost; the address, asked of DHCP again or given again from a page init holds (`struct net_kept`), and the hold `wgd` asked for; handles numbered above the last stack's; the card taken from the driver; `telnetd`, `vncd` and `httpd` listen again, `mdnsd` binds again and `wgd` connects again | 0.12.141 |
 | audio | every stream's ring, opened again by the program's own audio client - a thread that tends every ring it opened, and asks after one whose periods wait half a second untaken - under the number it had, with its fader, from a page init holds (`struct audio_kept`), as are the master, its mute and the output chosen; whatever feeds the ring, Lua or a kit's thread, is told nothing. A watch on the devices is lost | 0.12.142 |
 | notifications | its numbering, kept in a page init holds (`struct notify_kept`), so the Deskbar shows the next banner; the history before, lost and said | 0.12.139 |
+| Intel Wi-Fi driver (`iwx`) | the network joined, which the station joins again; the station finds the driver gone and gives the fresh one its ring when that one pulses (`WIFI_PULSE_DRIVER`) | 0.12.536 |
+| Wi-Fi station (`wifid`) | the network joined, joined again from the keyring if it is a remembered one; a radio turned off, or a network left, stays so, in a page init holds (`struct wifi_kept`) | 0.12.536 |
 | `devices`, `appfs`, `drives` | `appfs`: every name in `/Running` | |
 | `diskfs` | its journal is replayed; open files said lost | |
 | xHCI | keyboard, mouse and the stick under `/Home` found again | |
@@ -193,6 +195,15 @@ started with, and a second service would need that power and a watcher too.
 | H4 | USB, the graphics chip, the disk server and the console come back (the rest of step 4) | after |
 | H5 | Nebula restarts the computer if `init` stops answering | after |
 | H6 | The computer's own watchdog restarts it if Nebula stops | after |
+
+**One left off refuses its callers (0.12.536).** A call to an endpoint nobody
+serves waits, which is right while a server is being started again and wrong
+once it will not be: the network stack asked a Wi-Fi driver that had been
+stopped, waited for ever, and the watchdog then ended whoever waited on the
+stack. So `init` marks the doors of a server that was stopped, given up on or
+that exited (`SYS_SERVER_LEFT`): calls queued there and later ones are answered
+"gone" until it is started. A door another running server also serves is left
+alone.
 
 **H1 as built.** `SYS_SERVER_ASKED` answers nought while a server waits for a
 message, else how many times it was asked since the server last collected one.

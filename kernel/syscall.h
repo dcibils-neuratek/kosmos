@@ -780,7 +780,13 @@ bool dev_range_ok(uintptr_t phys, size_t pages);
  * `cap` must carry the right to serve, which a client's does not.
  */
 #define SYS_SERVER_ASKED 88 /* (cap)                  -> count or error     */
-#define SYS_MAX         89
+/*
+ * **A server that ended and is not to come back** (`docs/restart.md`, step 6):
+ * with `left` 1 the calls queued at `cap` are refused, and every later one
+ * that finds nobody there; with 0 they queue again. The same right.
+ */
+#define SYS_SERVER_LEFT 89  /* (cap, left)            -> 0 or error         */
+#define SYS_MAX         90
 
 #define RESERVE_NONE    0
 #define RESERVE_READ    1

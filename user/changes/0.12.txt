@@ -1,3 +1,13 @@
+0.12.536  30 December 2026
+Wi-Fi: it comes back by itself when its driver or its service ends
+    Kosmos starts the part that ended again and joins the network again. A
+    Wi-Fi turned off stays off.
+Drivers and servers: nothing waits for one that is left off
+    A program asking a part of Kosmos that was stopped is told at once that it
+    is gone. Before, the network could stop with a driver that was left off.
+Security: every program can be ended
+    A program could wait in a way that nothing could stop, itself included.
+
 0.12.535  30 December 2026
 Drivers and servers: a message when one keeps failing, with Try Again
     When a driver fails several times and is left off, a message says which

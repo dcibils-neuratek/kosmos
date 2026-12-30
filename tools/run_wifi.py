@@ -72,6 +72,9 @@ and the station has to take the Intel one by itself.
 
 **`--signin` is a cafe's sign-in page** (W9): see `signin_main`.
 
+**`--restarts` is the Intel driver and the station ended** and started
+again by init (`docs/restart.md`, step 4): see `restarts_main`.
+
 **`--stops` is the Intel radio whose firmware stops** while a network is
 joined.
 
@@ -956,6 +959,118 @@ def stops_main():
     return 0
 
 
+def restarts_main():
+    """The Intel driver ended, then the station, then the driver stopped for
+    good: each comes back with the radio, and nobody waits for one that is
+    not there."""
+    import run_screenshot as R
+
+    R.extra_args(IMAGE, ["-nic", "none",
+                         "-fw_cfg", "name=opt/kosmos/wifi,string=intel",
+                         "-fw_cfg", "name=opt/kosmos/iwx,string=simulated"])
+    guest = R.Guest(IMAGE, 120)
+    failed = []
+    checks = 0
+
+    def check(ok, complaint):
+        nonlocal checks
+        checks += 1
+        if not ok:
+            failed.append(complaint)
+
+    def heard(text, start, seconds):
+        end = time.monotonic() + seconds
+        while text not in guest.seen[start:] and time.monotonic() < end:
+            time.sleep(0.2)
+            guest._read_available()
+        return text in guest.seen[start:]
+
+    def run(line, seconds=30):
+        at = len(guest.seen)
+        guest.type(line)
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and "kosmos> " not in guest.seen[at:].partition(line)[2]:
+            time.sleep(0.2)
+            guest._read_available()
+        return guest.seen[at:].partition(line)[2]
+
+    def online(what):
+        end = time.monotonic() + 60
+        said = ""
+        while "wifi: joined Kosmos WPA2" not in said and time.monotonic() < end:
+            said = run('wifi join "Kosmos WPA2" kosmos-wifi', 40)
+            time.sleep(1)
+        check("wifi: joined Kosmos WPA2" in said, what + ": not joined:\n" + said[-600:])
+        for _ in range(4):
+            said = run("ping 10.77.0.1 2", 40)
+            if "bytes from 10.77.0.1:" in said:
+                break
+            time.sleep(2)
+        check("bytes from 10.77.0.1:" in said, what + ": no ping:\n" + said[-600:])
+
+    try:
+        guest.wait_for("kosmos> ", "reached a prompt")
+        check(heard("iwx: the network stack has the radio", 0, 40), "the stack never took the radio")
+        online("at first")
+
+        at = len(guest.seen)
+        run("kill iwx")
+        check(heard("init: the Intel Wi-Fi driver started again", at, 10), "the driver was not started again")
+        check(heard("wifid: the radio is gone", at, 10), "the station was not told:\n" + guest.seen[at:][-600:])
+        check(heard("wifid: a radio, 8086:02f0", at, 40),
+              "the radio did not come back:\n" + guest.seen[at:][-800:])
+        online("after the driver ended")
+
+        at = len(guest.seen)
+        run("kill wifid")
+        check(heard("init: the Wi-Fi station started again", at, 10), "the station was not started again")
+        check(heard("wifid: a radio, 8086:02f0", at, 20),
+              "the new station has no radio:\n" + guest.seen[at:][-800:])
+        online("after the station ended")
+
+        at = len(guest.seen)
+        run("service stop wifid")
+        check(heard("iwx: the Wi-Fi station ended; its network is left", at, 10),
+              "the driver kept a stopped station's network")
+        said = run("wifi", 15)
+        check("kosmos> " in said, "asking a station that was stopped never came back:\n" + said[-400:])
+        at = len(guest.seen)
+        run("service start wifid")
+        check(heard("wifid: a radio, 8086:02f0", at, 20), "started by hand, the station has no radio")
+
+        run("wifi off")
+        at = len(guest.seen)
+        run("kill wifid")
+        check(heard("wifid: a radio, 8086:02f0", at, 30), "no radio for the third station")
+        said = run("wifi")
+        check("the radio is off" in said, "turned off, the radio came back on: " + said[-300:])
+        run("wifi on")
+
+        at = len(guest.seen)
+        run("service stop iwx")
+        check(heard("wifid: the radio is gone", at, 10), "the station was not told of the stop")
+        said = run("wifi scan", 15)
+        check("kosmos> " in said, "a scan with no driver never came back:\n" + said[-400:])
+        said = run("netstat", 15)
+        check("kosmos> " in said, "the network stack stopped with the driver:\n" + said[-400:])
+        at = len(guest.seen)
+        run("service start iwx")
+        check(heard("wifid: a radio, 8086:02f0", at, 40), "started by hand, the radio did not come back")
+        online("after the driver was stopped and started")
+        check("has not answered for" not in guest.seen, "somebody was ended for silence")
+    finally:
+        guest.close()
+
+    if failed:
+        for f in failed:
+            print("wifi: FAIL: restarts: " + f)
+        print("FAIL: %d of %d checks on Wi-Fi started again" % (len(failed), checks))
+        return 1
+    print("PASS: %d checks on Wi-Fi started again (its driver ended, its station ended, a radio turned off "
+          "left off, and nobody waiting for a driver that was stopped)" % checks)
+    return 0
+
+
 def lua_string(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -967,6 +1082,8 @@ if __name__ == "__main__":
         sys.exit(window_main())
     if "--stops" in sys.argv[2:]:
         sys.exit(stops_main())
+    if "--restarts" in sys.argv[2:]:
+        sys.exit(restarts_main())
     if "--intel" in sys.argv[2:]:
         sys.exit(intel_main())
     if "--both" in sys.argv[2:]:

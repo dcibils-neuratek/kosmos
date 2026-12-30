@@ -45,6 +45,7 @@
 #include <string.h>
 
 #include "kosmos.h"
+#include "ended.h"
 #include "ethproto.h"
 #include "ethring.h"
 #include "wifiproto.h"
@@ -73,12 +74,15 @@ struct radio_slot {
     long ring_cap;
     struct wifi_ring *ring;
     bool attached;
+    bool waiting;                   /* its driver ended: nothing is asked of
+                                     * the door until a new one pulses */
 };
 
 static struct radio_slot slots[2];
 static unsigned slot_count;
 static struct radio_slot *active;
 static long keyring = -1;           /* the keyring's `wifi` door */
+static struct wifi_kept *kept;      /* init's page, or NULL */
 
 /* Which radio, on the boot word. */
 enum wifid_mode { MODE_NONE, MODE_SIMULATED, MODE_DRIVER };
@@ -124,6 +128,8 @@ static struct {
     unsigned full;                  /* requests the ring had no room for */
     uint8_t  address[6];
 } w;
+
+#define DRIVER_LOOK_S    3u         /* whether the radio's driver is there */
 
 /* Joining a remembered network by itself (W9b, below). */
 #define AUTO_LOOK_MS     30000u     /* a look while not joined */
@@ -506,6 +512,36 @@ static void radio_look(void)
 }
 
 /*
+ * A driver that ended took its radio with it: the station is told, and the
+ * ring emptied for the driver after it. The door is left alone until that
+ * one pulses, since a call on it would wait for as long as nobody is there.
+ */
+static void drivers_look(void)
+{
+    unsigned i;
+
+    for (i = 0; i < slot_count; i++) {
+        struct radio_slot *s = &slots[i];
+
+        if (!s->attached || s->ring->driver == 0 || !kosmos_process_ended(s->ring->driver)) {
+            continue;
+        }
+
+        say(console, "wifid: the radio's driver ended");
+        wifi_ring_publish(&s->ring->radio, WIFI_RADIO_NONE);
+        radio_look();
+        s->ring->driver = 0;
+        s->ring->down_read = s->ring->down_write;
+        s->attached = false;
+        s->waiting = true;
+
+        if (s == active) {
+            w.attached = false;
+        }
+    }
+}
+
+/*
  * **The attach**, the one call this process makes to the driver: the
  * region handed over, and the answer read from the ring after it. Made
  * when the driver first pulses, and again if a scan or a join finds it
@@ -526,7 +562,7 @@ static void radio_attach(void)
     for (i = 0; i < slot_count; i++) {
         struct radio_slot *s = &slots[i];
 
-        if (s->attached || s->door < 0) {
+        if (s->attached || s->waiting || s->door < 0) {
             continue;
         }
 
@@ -539,7 +575,12 @@ static void radio_attach(void)
         memset(&ans, 0, sizeof(ans));
         memset(&rep, 0, sizeof(rep));
 
-        if (kosmos_call(s->door, &msg, &ans) != 0 || ans.length < sizeof(rep)) {
+        if (kosmos_call(s->door, &msg, &ans) != 0) {
+            s->waiting = true;      /* its driver ended meanwhile */
+            continue;
+        }
+
+        if (ans.length < sizeof(rep)) {
             rep.error = 0xFFFFFFFFu;
         } else {
             memcpy(&rep, ans.data, sizeof(rep));
@@ -548,7 +589,7 @@ static void radio_attach(void)
         if (rep.error == WIFI_RADIO_OK) {
             s->attached = true;
         } else {
-            s->door = -1;           /* refused, or its driver is gone */
+            s->door = -1;           /* refused */
             say_begin(&line);
             say_text(&line, "wifid: a radio's driver would not take its ring (");
             say_dec(&line, rep.error);
@@ -1012,8 +1053,18 @@ static void pulsed(const struct message *msg)
 
     memcpy(&p, msg->data, sizeof(p));
 
+    if (p.code == WIFI_PULSE_DRIVER) {
+        unsigned i;
+
+        drivers_look();
+
+        for (i = 0; i < slot_count; i++) {
+            slots[i].waiting = false;
+        }
+    }
+
     /* A radio came or went: any radio not attached yet is handed its ring. */
-    if (!w.attached || p.code == WIFI_PULSE_RADIO) {
+    if (!w.attached || p.code == WIFI_PULSE_RADIO || p.code == WIFI_PULSE_DRIVER) {
         radio_attach();
     } else if (p.code == WIFI_PULSE_MORE) {
         radio_look();
@@ -1656,13 +1707,14 @@ static bool radio_ring(long door)
 }
 
 void wifid_server(long console_cap, long control_cap, long frames_cap,
-                  long radio_cap, long keyring_cap, long second_cap)
+                  long radio_cap, long keyring_cap, long kept_cap, long second_cap)
 {
     struct sysinfo info;
     struct say_line line;
     uint8_t seed[32];
     uint8_t addr[6];
     char word[16];
+    uint64_t looked_at = 0;
     long n;
 
     console = console_cap;
@@ -1679,6 +1731,17 @@ void wifid_server(long console_cap, long control_cap, long frames_cap,
 
     if (w.hz == 0) {
         w.hz = 62500000u;
+    }
+
+    if (kept_cap >= 0) {
+        long at = kosmos_mem_map(kept_cap);
+
+        kept = at >= 0 ? (struct wifi_kept *)(uintptr_t)at : NULL;
+    }
+
+    if (kept != NULL) {
+        w.off = kept->off != 0;
+        autojoin.left = kept->left != 0;
     }
 
     if (w.tick_hz == 0) {
@@ -1742,6 +1805,8 @@ void wifid_server(long console_cap, long control_cap, long frames_cap,
             }
         } else if (auto_waiting() && !w.joined) {
             wait = (unsigned long)w.tick_hz;    /* a second, to look again */
+        } else if (w.attached) {
+            wait = (unsigned long)w.tick_hz * DRIVER_LOOK_S;
         }
 
         woke = kosmos_irq_wait_any(NULL, 0, wait, ends, 2u);
@@ -1759,7 +1824,17 @@ void wifid_server(long console_cap, long control_cap, long frames_cap,
                           msg.cap_plus_one > 0 ? (long)msg.cap_plus_one - 1 : -1);
         }
 
+        if (now_ms() - looked_at >= DRIVER_LOOK_S * 1000u) {
+            looked_at = now_ms();
+            drivers_look();
+        }
+
         tick();
         auto_tick();
+
+        if (kept != NULL) {
+            kept->off = w.off;
+            kept->left = autojoin.left;
+        }
     }
 }

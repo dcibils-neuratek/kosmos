@@ -55823,3 +55823,33 @@ alone; `x86-equaliser`, `x86-crossfade` and `x86-player-exact` were starved and 
 the pointer, starts it; it hangs once more and is said again. `kill backlight`, a driver that is not started again, is
 said without the button and refused to `setaside backlight`. `service stop wgd` says nothing, and cannot be undone that
 way either. The first run found a refusal printed as "nil": a refusal's reason goes in `error`.
+
+## 18.1446 Wi-Fi started again, and a server left off that refuses (0.12.536, 30 December 2026)
+
+`iwx` and `wifid` joined the servers `init` starts again, on the simulated
+AX201 (`run_wifi.py --restarts`, suite `x86-wifi-restarts`, 24 checks): each is
+killed and the network joined again with a ping after it; `wifid` is stopped,
+and the driver leaves its network; a radio turned off stays off through a
+restart; the driver is stopped, and `wifi scan` and `netstat` still answer.
+
+The last one failed first. With `iwx` stopped the network stack waited on its
+door for ever, and the watchdog ended the discovery server, which waited on the
+stack. Any server left off did the same to its callers. `SYS_SERVER_LEFT` is the
+answer (`restart.md`, step 6), with a kernel test: a queued call refused, a new
+one refused, and a call served again after. **Control**: with the refusal of new
+calls taken out, that test fails.
+
+Not covered: the USB dongle's half, which asks a new station for its ring,
+since QEMU has no dongle.
+
+**A program that could not be ended**, found by the whole gate. `x86-syscalls`
+draws its call numbers from how many there are, so a new call gave every seed
+other calls, and one left a process that stayed after it was ended. Its thread
+was in `SYS_IRQ_WAIT_ANY` with no lines, one endpoint given as "none" and no
+deadline: a wait on nothing, which was refused only when no endpoint was named
+at all, and which no kill looks for. It is refused now, with a kernel test; the
+seeds that failed pass, and so do 200 more. Any program could have done it
+since the call took endpoints.
+
+The gate: 296 of 297, that one apart; `x86-player`, `x86-player-exact` and
+`x86-evenvolume` starved and passed alone.

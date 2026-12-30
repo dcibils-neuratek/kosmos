@@ -89,6 +89,16 @@ struct wifi_reply {
     struct wifi_network list[WIFI_LIST_PAGE];
 };
 
+/*
+ * What the station keeps in a page init holds while it is started again
+ * (`docs/restart.md`, step 4): a radio a person turned off, and a network
+ * they left, stay so. The networks and their passwords are the keyring's.
+ */
+struct wifi_kept {
+    uint32_t off;                       /* the radio turned off */
+    uint32_t left;                      /* no network joined by itself */
+};
+
 _Static_assert(sizeof(struct wifi_network) == 44, "wifi_network is 44 bytes");
 _Static_assert(sizeof(struct wifi_request) == 112, "wifi_request is 112 bytes");
 _Static_assert(sizeof(struct wifi_reply) <= 1024, "a wifi_reply fits a message");

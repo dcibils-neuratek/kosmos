@@ -129,6 +129,10 @@ struct endpoint {
      * received here or was waiting to. */
     unsigned       asked;
 
+    /* Its server ended and is not to come back: a call finding nobody here
+     * is refused (`ipc_endpoint_left`). */
+    bool           left;
+
     /* Pulses waiting to be received, oldest at `pulse_head` (`ipc.h`). */
     struct pulse pulses[PULSE_RING];
     unsigned     pulse_head;
@@ -1220,6 +1224,7 @@ again:
         ep->watcher = NULL;
         ep->server = NULL;
         ep->asked = 0;
+        ep->left = false;
         ep->awaiting_reply = NULL;
         spin_unlock(&ep->lock, flags);
 
@@ -1592,6 +1597,10 @@ int ipc_call(cap_t index, const struct message *msg, struct message *reply)
         queue_push(&ep->awaiting_reply, self);
 
         deliver(receiver, IPC_OK);
+    } else if (ep->left) {
+        self->ipc.waiting_on = NULL;
+        spin_unlock(&ep->lock, epflags);
+        return IPC_ERR_GONE;
     } else {
         /*
          * Nobody home. Wait to be collected, on the sender queue and only
@@ -2057,6 +2066,26 @@ long ipc_endpoint_asked(cap_t index)
     asked = (long)ep->asked;
     ipc_endpoint_unlock(ep, flags);
     return asked;
+}
+
+int ipc_endpoint_left(cap_t index, bool left)
+{
+    unsigned long flags;
+    struct endpoint *ep = ipc_endpoint_lock(thread_current(), index, &flags);
+    struct thread *t;
+
+    if (ep == NULL) {
+        return IPC_ERR_BAD_CAP;
+    }
+
+    ep->left = left;
+
+    while (left && (t = queue_pop(&ep->senders)) != NULL) {
+        deliver(t, IPC_ERR_GONE);
+    }
+
+    ipc_endpoint_unlock(ep, flags);
+    return IPC_OK;
 }
 
 struct endpoint *ipc_endpoint_peek(struct thread *t, cap_t index)

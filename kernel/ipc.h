@@ -434,6 +434,13 @@ struct endpoint *ipc_endpoint_peek(struct thread *t, cap_t index);
  */
 long ipc_endpoint_asked(cap_t index);
 
+/*
+ * Says whether the server at an endpoint has ended for good. While it has, a
+ * call that finds nobody waiting is refused with IPC_ERR_GONE, and so are the
+ * calls already queued. The caller must hold the right to serve.
+ */
+int ipc_endpoint_left(cap_t index, bool left);
+
 /* Answer a sender obtained from ipc_receive, unblocking it. */
 int ipc_reply(struct thread *sender, const struct message *msg);
 

@@ -93,9 +93,10 @@ void e1000_server(long console, long frames);
 /* The Wi-Fi station (`docs/wifi.md`): the console's endpoint, its own -
  * `/Devices/wifi`, which a real radio's driver pulses too - the simulated
  * radio's frames, a real radio's door (`wifiring.h`) or -1, the keyring's
- * `wifi` door or -1, and a second radio's door or -1. */
+ * `wifi` door or -1, the page kept for it (`struct wifi_kept`) or -1, and a
+ * second radio's door or -1. */
 void wifid_server(long console, long control, long frames, long radio, long keyring,
-                  long second);
+                  long kept, long second);
 bool iwx_server(long console, long door, long station, long frames);
 bool tg3_server(long console, long frames);        /* false: no Broadcom 57765 class */
 bool r8169_server(long console, long frames);      /* false: no Realtek card, or an Intel one too */
@@ -2274,7 +2275,8 @@ int main(unsigned long arg)
         named("wifid");
         wifid_server(0, 1, 2, kosmos_cap_check(3) == 0 ? 3 : -1,
                      kosmos_cap_check(4) == 0 ? 4 : -1,
-                     kosmos_cap_check(5) == 0 ? 5 : -1);
+                     kosmos_cap_check(5) == 0 ? 5 : -1,
+                     kosmos_cap_check(6) == 0 ? 6 : -1);
         kosmos_exit(0);             /* never into init's chunk below */
     }
 

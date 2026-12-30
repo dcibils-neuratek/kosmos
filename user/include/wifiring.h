@@ -94,7 +94,9 @@ struct wifi_ring {
     uint32_t magic;
     uint32_t slots;             /* WIFI_RING_SLOTS, as `wifid` built it */
     uint32_t slot_bytes;        /* WIFI_RING_SLOT */
-    uint32_t reserved;
+    volatile uint32_t driver;   /* the process of the driver that took the
+                                 * ring, or 0: `wifid` looks whether it is
+                                 * still there */
 
     /* Written by `wifid`, read by the driver. */
     volatile uint32_t down_write;
@@ -249,5 +251,8 @@ _Static_assert(sizeof(struct wifi_radio_reply) == 12, "12 bytes");
 #define WIFI_PULSE_RADIO  2u    /* to the station: the radio came or went */
 #define WIFI_PULSE_MORE   3u    /* to the station: frames in `up`, or a
                                  * request finished */
+#define WIFI_PULSE_DRIVER 4u    /* to the station: a driver that holds no
+                                 * ring, started again or left by a station
+                                 * that ended, asks for one */
 
 #endif /* KOSMOS_WIFIRING_H */
