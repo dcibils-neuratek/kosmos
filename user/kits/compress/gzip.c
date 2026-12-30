@@ -89,6 +89,16 @@ static size_t header(const uint8_t *p, size_t n)
 }
 
 /*
+ * True when the inflater made most of a window from nothing: with a table of
+ * codes that is empty it does so for ever. The bits it can still hold are
+ * worth 8 KB at most.
+ */
+static int endless(size_t in, size_t room)
+{
+    return in == 0 && room > TINFL_LZ_DICT_SIZE / 2;
+}
+
+/*
  * One raw DEFLATE stream from `src + *at`, through the window: each stretch
  * of output put as it comes when there is a `put`, added to `*crc` when
  * there is one, and counted in `*out`. `*at` is left after the stream's last
@@ -132,6 +142,10 @@ static int through_window(struct gunzip_work *work, const uint8_t *src,
 
         if (status == TINFL_STATUS_DONE) {
             return GUNZIP_WHOLE;
+        }
+
+        if (endless(in, room)) {
+            return GUNZIP_BAD_DATA;
         }
 
         if (status == TINFL_STATUS_HAS_MORE_OUTPUT) {
@@ -457,7 +471,7 @@ int kosmos_gunzip_feed(struct gunzip_stream *s, const uint8_t *src, size_t len,
                     break;
                 }
 
-                if (status == TINFL_STATUS_HAS_MORE_OUTPUT) {
+                if (status == TINFL_STATUS_HAS_MORE_OUTPUT && !endless(in, room)) {
                     continue;
                 }
 
@@ -585,7 +599,7 @@ int kosmos_zlib_feed(struct zlib_stream *s, const uint8_t *src, size_t len,
 
         s->window_at = (s->window_at + room) & (TINFL_LZ_DICT_SIZE - 1);
 
-        if (status == TINFL_STATUS_HAS_MORE_OUTPUT) {
+        if (status == TINFL_STATUS_HAS_MORE_OUTPUT && !endless(in, room)) {
             continue;
         }
 

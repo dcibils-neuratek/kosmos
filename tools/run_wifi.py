@@ -928,9 +928,10 @@ def stops_main():
         ok, said = joined(60)
         check(ok, "WPA2 was not joined:\n" + said[-600:])
 
-        at = len(guest.seen)
-        check(heard("iwx: the simulated firmware stopped with an error", at, 60),
-              "the firmware never stopped:\n" + guest.seen[-600:])
+        # It stops by the clock, which may be before the join is answered.
+        stopped = "iwx: the simulated firmware stopped with an error"
+        check(heard(stopped, 0, 60), "the firmware never stopped:\n" + guest.seen[-600:])
+        at = max(0, guest.seen.find(stopped))
         # Longer than the second between two of the stack's questions.
         time.sleep(3)
         said = run("netstat", "kosmos> ", 15)

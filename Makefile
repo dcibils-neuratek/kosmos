@@ -1026,6 +1026,7 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/gfx/picture_decode.c \
              user/kits/gfx/exif.c \
              user/kits/gfx/docfont.c \
+             user/kits/gfx/docglyph.c \
              user/kits/gfx/face.c \
              user/kits/compress/inflate.c \
              user/kits/compress/deflate.c \
@@ -3208,6 +3209,81 @@ $(HOSTDIR)/test_smbrpc: tools/test_smbrpc.c user/servers/smbrpc.c user/servers/s
 	@mkdir -p $(dir $@)
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -Iuser/servers -o $@ \
 	        tools/test_smbrpc.c user/servers/smbrpc.c
+
+# **Broken files and packets** (`docs/security.md` X3): what reads something
+# from outside, given it damaged, with undefined operations checked and its
+# memory ending at pages nobody may touch (`tools/broken/memory.h`).
+BROKEN_TESTS := $(addprefix $(HOSTDIR)/broken/tests/test_, usbdecode uvcdecode uacdecode mididecode \
+                btdecode bthid l2cap btle storagedecode ieee80211 station iwx dnsmsg netprobe smbrpc \
+                icy irc ssh vt zrle gunzip mail svg glb map elfimage keyfile edid smbiosdecode exif)
+BROKEN_SRCS := tools/broken/readers.c tools/broken/worlds.c tools/broken/networld.c user/servers/kfs.c user/kits/tls/tls_core.c \
+               user/kits/tls/tls_cert.c user/kits/pdf/pdftok.c user/kits/gfx/docfont.c user/kits/gfx/docglyph.c \
+               user/kits/gfx/rows.c hal/pc/smbios_decode.c user/init/elfimage.c \
+               $(addprefix user/drivers/, net/iwx_decode.c usb/btusb_decode.c usb/midi_decode.c \
+                 usb/storage_decode.c usb/uac_decode.c usb/usb_decode.c usb/uvc_decode.c) \
+               $(addprefix $(BT_DIR)/, classic.c l2cap.c bthid.c sdp.c le.c smp.c hogp.c smp_crypto.c \
+                 hci_decode.c gap_decode.c) \
+               $(addprefix user/servers/, dnsmsg.c exfat_decode.c fat_decode.c hfsplus_decode.c \
+                 keyfile.c netprobe.c fwrules.c smbrpc.c wifi/ieee80211.c wifi/station.c wifi/eapol.c) \
+               $(addprefix user/kits/, 3d/k3d_glb.c compress/gzip.c display/edid.c ftp/ftp.c gfx/exif.c \
+                 gfx/pack.c gfx/picture_decode.c gfx/webp_decode.c gfx/zrle.c irc/irc.c \
+                 network/httpc.c network/icy.c partition/partition.c ssh/ssh.c ssh/ssh_conn.c vt/vt.c wireguard/wireguard.c \
+                 crypto/crypto.c crypto/ed25519.c crypto/blake2s.c crypto/md4.c crypto/cmac.c \
+                 crypto/ccm.c) \
+               $(MAIL_PURE) $(MAP_PURE) $(SVG_TEST_SRCS) \
+               runtime/upstream/stb/stb_impl.c runtime/upstream/miniz/miniz.c
+BROKEN_VENDORED := $(BEARSSL_SRCS) $(LUA_HOST_SRCS) $(EXPAT_SRCS) $(WEBP_DEC_SRCS)
+BROKEN_FLAGS := -std=c11 -O1 -g -fno-omit-frame-pointer -D_DARWIN_C_SOURCE -D_DEFAULT_SOURCE $(MINIZ_FLAGS) \
+                -include tools/broken/memory.h -Ihal -Iuser -Iuser/include \
+                $(addprefix -Iuser/kits/, gfx compress map 3d mail network irc) -Iuser/servers -Iuser/drivers \
+                -Iuser/drivers/net -Iruntime/upstream/miniz -Iruntime/upstream/stb -Iruntime/upstream/bearssl/src \
+                -I$(PARSERUTILS_TABLES) $(BEARSSL_IFLAGS) -I$(WEBP_DIR)/src
+BROKEN_UB := -fsanitize=undefined -fno-sanitize-recover=all
+BROKEN_OBJS := $(patsubst %.c,$(HOSTDIR)/broken/obj/%.o,$(sort $(BROKEN_SRCS)))
+BROKEN_VENDORED_OBJS := $(patsubst %.c,$(HOSTDIR)/broken/obj/%.o,$(sort $(BROKEN_VENDORED)))
+
+# These four reach the system, through `tools/broken/host/kosmos.h`.
+$(addprefix $(HOSTDIR)/broken/obj/,tools/broken/worlds.o user/kits/tls/tls_core.o user/kits/pdf/pdftok.o \
+    user/kits/gfx/docfont.o): BROKEN_WORLD := -Itools/broken/host -I$(HOSTDIR) -Ilua/upstream
+$(HOSTDIR)/broken/obj/user/kits/tls/tls_core.o: $(HOSTDIR)/tls_anchors.c
+# Lua's own memory is the Mac's: what it holds goes back when it collects.
+# `stb_truetype.h`, inside it, moves a byte's top bit into a sign.
+$(HOSTDIR)/broken/obj/user/kits/gfx/docglyph.o: BROKEN_UB += -fno-sanitize=shift,signed-integer-overflow,pointer-overflow,float-cast-overflow
+$(patsubst %.c,$(HOSTDIR)/broken/obj/%.o,$(LUA_HOST_SRCS)): BROKEN_WORLD := -DKOSMOS_BROKEN_MEMORY_H -Ilua/upstream
+
+$(BROKEN_OBJS): $(HOSTDIR)/broken/obj/%.o: %.c tools/broken/memory.h tools/broken/broken.h
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(BROKEN_WORLD) $(BROKEN_FLAGS) $(BROKEN_UB) -w -MMD -MP -c -o $@ $<
+
+$(BROKEN_VENDORED_OBJS): $(HOSTDIR)/broken/obj/%.o: %.c tools/broken/memory.h
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(BROKEN_WORLD) $(BROKEN_FLAGS) $(BEARSSL_CFLAGS) $(EXPAT_CFLAGS) $(WEBP_CFLAGS) -w -c -o $@ $<
+
+-include $(BROKEN_OBJS:.o=.d)
+
+$(HOSTDIR)/test_broken: tools/test_broken.c tools/broken/broken.h $(BROKEN_OBJS) $(BROKEN_VENDORED_OBJS)
+	$(HOST_CC) -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror -O2 -g $(BROKEN_UB) -o $@ \
+	        tools/test_broken.c $(BROKEN_OBJS) $(BROKEN_VENDORED_OBJS) -lm
+
+# Its good inputs, from the readers' own tests built to keep what they read.
+$(HOSTDIR)/broken/inputs.stamp: tools/broken/inputs.py tools/broken/keep.c tools/broken/keepcc \
+                                $(patsubst $(HOSTDIR)/broken/tests/%,tools/%.c,$(BROKEN_TESTS)) \
+                                $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/pictures/manifest.txt $(HOSTDIR)/test_exif \
+                                $(HOSTDIR)/test_broken
+	@mkdir -p $(HOSTDIR)/broken/tests
+	rm -f $(BROKEN_TESTS)
+	$(MAKE) --no-print-directory HOSTDIR=$(HOSTDIR)/broken/tests HOST_CC=$(CURDIR)/tools/broken/keepcc $(BROKEN_TESTS)
+	python3 tools/broken/inputs.py $(HOSTDIR)/broken/inputs $(HOSTDIR)/broken/tests $(HOSTDIR) \
+	        $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_broken
+	@touch $@
+
+# Every reader for BROKEN_SECONDS each, ten at a time. `make broken
+# BROKEN_SECONDS=600 BROKEN_SEED=7` is the long one, before a release.
+BROKEN_SECONDS ?= 8
+BROKEN_SEED ?= 1
+.PHONY: broken
+broken: $(HOSTDIR)/test_broken $(HOSTDIR)/broken/inputs.stamp
+	$(HOSTDIR)/test_broken $(HOSTDIR)/broken/inputs tools/broken/kept $(BROKEN_SECONDS) $(BROKEN_SEED)
 
 # **A name inside an SMB share** (`user/servers/smbpath.c`, `docs/sharing.md`
 # N12b): smbd's refusal of a climb, which Samba's client never sends.
@@ -8120,7 +8196,8 @@ GATE_ARM_APPS ?= 1
 # made fresh every gate because the suites boot them and write to them -
 # and the four sticks are made side by side, each one's own temporary
 # files named after it.
-gate-images: $(TARGET) $(HOSTDIR)/lua $(HOSTDIR)/signfile $(HOSTDIR)/test_bootplace $(HOSTDIR)/llm_answer $(HOSTDIR)/test_llm $(HOSTDIR)/wgpeer $(HOSTDIR)/test_picture
+gate-images: $(TARGET) $(HOSTDIR)/lua $(HOSTDIR)/signfile $(HOSTDIR)/test_bootplace $(HOSTDIR)/llm_answer $(HOSTDIR)/test_llm $(HOSTDIR)/wgpeer $(HOSTDIR)/test_picture \
+             $(HOSTDIR)/test_broken $(HOSTDIR)/broken/inputs.stamp
 	@if command -v x86_64-elf-gcc >/dev/null 2>&1; then \
 	    $(MAKE) --no-print-directory -j$(J) FILTERS= x86-build >/dev/null && \
 	    $(MAKE) --no-print-directory -j$(J) TEST=1 x86-build >/dev/null && \

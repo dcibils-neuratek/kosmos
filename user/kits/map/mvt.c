@@ -211,8 +211,9 @@ static int geometry(struct mvt_tile *t, struct mvt_feature *f, struct pb g)
 
             if (!pb_varint(&g, &dx) || !pb_varint(&g, &dy)) return MVT_DAMAGED;
 
-            x += (int32_t)((dx >> 1) ^ (~(dx & 1) + 1));
-            y += (int32_t)((dy >> 1) ^ (~(dy & 1) + 1));
+            /* A damaged tile may go past what fits, and then goes round. */
+            x = (int32_t)((uint32_t)x + (uint32_t)((dx >> 1) ^ (~(dx & 1) + 1)));
+            y = (int32_t)((uint32_t)y + (uint32_t)((dy >> 1) ^ (~(dy & 1) + 1)));
 
             /* A move starts a part: a line, a ring, or - for points - each
              * point its own. */

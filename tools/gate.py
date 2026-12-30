@@ -485,6 +485,15 @@ SUITES = [
             watch=LLM_HOST_WATCH)
       for n, model in enumerate(("phi-2.Q8_0", "phi-2.Q4_0", "qwen2.5-0.5b-instruct-q4_0",
                                  "qwen2.5-1.5b-instruct-q4_0", "qwen2.5-3b-instruct-q4_0"))],
+    # **Broken files and packets** (`docs/security.md` X3): every C reader
+    # given changed inputs under the undefined behaviour checks, two seconds
+    # each and four at a time, and every input that was ever a fault. The seed
+    # is the revision, so each version tries inputs no other has.
+    Suite("host-broken", ["sh", "-c", "BROKEN_AT_ONCE=4 make --no-print-directory broken BROKEN_SECONDS=2 "
+                     "BROKEN_SEED=$(sed 's/.*[.]//' VERSION)"],
+          watch=["tools/broken", "tools/test_broken.c", "user/kits", "user/servers", "user/drivers",
+                 "user/include", "user/init/elfimage.c", "hal/pc/smbios_decode.c",
+                 "runtime/upstream/stb", "runtime/upstream/miniz", "runtime/upstream/bearssl"]),
     # The LLM Kit's steps on Vulkan, each held on this Mac's lavapipe
     # (`docs/xavier.md` X12, V3), named as `host-llm` is.
     # **What each suite stands on, held** (T1): the derivation's own checks,

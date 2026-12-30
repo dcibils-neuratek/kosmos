@@ -709,7 +709,8 @@ static const char *number(const char *p, long *v, int *digits)
     *v = 0, *digits = 0;
 
     while (*p >= '0' && *p <= '9') {
-        *v = *v * 10 + (*p - '0');
+        /* No part of a date needs more: a longer one is refused by its digits. */
+        if (*digits < 9) *v = *v * 10 + (*p - '0');
         (*digits)++;
         p++;
     }

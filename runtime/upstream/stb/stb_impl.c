@@ -15,12 +15,9 @@
  *
  * **Its own warning, which is worth repeating where somebody will read it:**
  * "NO SECURITY GUARANTEE -- DO NOT USE THIS ON UNTRUSTED FONT FILES ... an
- * attacker can use it to read arbitrary memory." The fonts this system
- * loads are vendored in its own image, so that is not a live risk today.
- * The mitigation for the day it is: this runs at EL0 in whichever process
- * asked to draw text, so a malicious font kills that process and nothing
- * else. That is the microkernel earning its keep rather than an excuse to
- * be careless - a font from a disk should still be treated as hostile.
+ * attacker can use it to read arbitrary memory." So this copy draws only the
+ * fonts in Kosmos's own image. A font out of a document has a copy to itself,
+ * behind checks of every offset (`user/kits/gfx/docglyph.c`).
  */
 
 #define STB_TRUETYPE_IMPLEMENTATION

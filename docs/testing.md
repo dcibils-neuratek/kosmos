@@ -55975,3 +55975,56 @@ Looking at the picture found three faults that were there before:
   minute old is shown.
 - **It then lay over the bar**, placed before the bar was there. The banners
   move when their place does.
+
+## 18.1452 Broken files and packets, and whose connection it is (0.12.541, 30 December 2026)
+
+`make broken` gives 48 of the C readers damaged input on the Mac
+(`security.md` X3, `tools/test_broken.c`, `tools/broken/`). Each starts from good
+inputs, most of them saved from the readers' own tests, and changes them a
+little at a time. The input ends at a page nobody may read, and so does every
+piece of memory the reader takes. A fault is a read or a write outside, an
+undefined operation, memory never given back, or a round over four seconds. The
+suite `host-broken` gives each reader two seconds in every gate, with the revision
+as its seed; `make broken BROKEN_SECONDS=600` is the long one before a release.
+
+What it found in Kosmos, each fixed:
+
+| Where | What a damaged input did |
+| --- | --- |
+| Compressed files (`gzip.c`) | Six bytes kept the unpacker going for ever |
+| PDF fonts (`docfont.c`) | A missing glyph or a damaged font ended the program. `docglyph.c` checks the font and each glyph first, and a refusal inside `stb_truetype` comes back as an error |
+| Wi-Fi (`station.c`) | One key message on an open network ended the Wi-Fi service |
+| FAT drives (`fat_decode.c`) | A long name's piece numbered nought wrote outside its array |
+| USB sound (`uac_decode.c`) | A cut description was read past its end |
+| SMB's names (`smbrpc.c`) | An answer came from memory never filled in |
+| Map tiles, mail dates | A number overflowed |
+| The network stack (`net.c`) | A program that waited on its own listening port ended the stack |
+
+One input of each is in `tools/broken/kept/`, given first in every run. The old
+code fails on each reader. Overflowing arithmetic inside `stb_truetype` itself
+is left unchecked: it reads nothing outside.
+
+**The network stack runs whole on the Mac** (`networld.c`): an address asked
+for, a ping, a name, a connection each way, a datagram, a tunnel and firewall
+rules, recorded with a far end and then replayed with parts damaged. Checksums
+are made right again, so that what was changed is read. A program also writes
+where it likes in the ring it shares. Reading the code after that crash found
+something worse:
+
+**A connection was anybody's.** Its number is a slot and a count, `NET_OP_STATS`
+lists every one, and the stack never asked whose it was. Any program could
+accept a connection meant for the SSH or Telnet server, or end one of JetSki's.
+A number names a connection only for its own process now, in polls as well.
+The recorded conversation has a stranger who tries both; with the check taken
+out, the test fails on it.
+
+After the fixes, 3,258,174,176 damaged inputs in a minute a reader, no fault.
+
+Not covered yet: SMB's client and server, FBX, NTFS, the SFTP client, TIFF and
+the other rarer picture formats, and the inputs the vendored readers' authors
+keep. The network stack was tried on the kernel's own card and not on a driver's
+ring.
+
+The gate passed 300 of 301. `x86-wifi-stops` hung on its own account: under load
+the simulated radio stopped before the suite began listening for it, and it
+waited a minute at a time for what had been said. It looks from the start now.

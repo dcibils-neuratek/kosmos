@@ -1,3 +1,13 @@
+0.12.541  30 December 2026
+Security: no program can touch another program's connections
+    A program could take a connection meant for the SSH or Telnet server, or
+    cut off somebody else's. A connection works only for its own program now.
+Security: damaged files and packets no longer stop what reads them
+    A damaged compressed file could keep a program busy for ever. A damaged
+    PDF font closed the PDF Viewer, and one packet from an open Wi-Fi network
+    could stop Wi-Fi. A program could stop the whole network by asking it one
+    wrong question. Damaged USB sticks and USB sound devices are refused too.
+
 0.12.540  30 December 2026
 Starting: a start that never finished is followed by a careful one
     If the computer stops before the desktop is up, the next start from the

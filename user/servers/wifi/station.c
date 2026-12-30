@@ -674,7 +674,8 @@ static void on_eapol(struct station *s, const struct station_event *e,
     unsigned reply_length;
     int what, r;
 
-    if ((s->state != STATION_HANDSHAKE && s->state != STATION_CONNECTED)
+    /* An open network has no keys, and no supplicant to give a frame to. */
+    if (!s->secured || (s->state != STATION_HANDSHAKE && s->state != STATION_CONNECTED)
         || !from_bss(s, e->from)) {
         return;
     }

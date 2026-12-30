@@ -704,7 +704,7 @@ static void lsa_lookup_names(const struct smb_rpc_server *server, struct reader 
 {
     const char *host = server->hostname != NULL ? server->hostname : "KOSMOS";
     uint32_t count, i, mapped = 0;
-    bool known[32];
+    bool known[32] = { false };
 
     r->at += 20;                        /* PolicyHandle */
     count = get(r, 4);

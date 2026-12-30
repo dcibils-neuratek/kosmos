@@ -462,7 +462,7 @@ enum fat_step fat_dirent_step(const struct fat_volume *v, const uint8_t *e,
             names->count = ordinal;
             names->expect = ordinal;
             names->checksum = e[13];
-        } else if (!names->active || ordinal != names->expect
+        } else if (!names->active || ordinal == 0u || ordinal != names->expect
                    || e[13] != names->checksum) {
             /* Out of order, or another name's checksum: "treated as orphans". */
             fat_names_clear(names);

@@ -49,7 +49,7 @@
 #include "gfx_draw.h"
 #include "rows.h"
 
-#include "stb_truetype.h"
+#include "docglyph.h"
 
 /*
  * A note that `stb_impl.c` anticipated and this file makes live.
@@ -94,9 +94,7 @@ struct cached {
 };
 
 struct docfont {
-    stbtt_fontinfo info;
-    const unsigned char *bytes;
-    float          scale;
+    struct docglyph *font;
     int            px;
     int            ascent, descent;
     struct cached  cache[CACHE_SLOTS];
@@ -134,8 +132,7 @@ static struct cached *glyph_of(struct docfont *f, int glyph)
     unsigned slot = ((unsigned)glyph * 2654435761u) % CACHE_SLOTS;
     unsigned probe;
     struct cached *c;
-    unsigned char *bitmap;
-    int w = 0, h = 0, xoff = 0, yoff = 0;
+    struct docglyph_bitmap drawn;
 
     for (probe = 0; probe < 8; probe++) {
         c = &f->cache[(slot + probe) % CACHE_SLOTS];
@@ -158,39 +155,28 @@ static struct cached *glyph_of(struct docfont *f, int glyph)
         c->pages = 0;
     }
 
-    bitmap = stbtt_GetGlyphBitmap(&f->info, f->scale, f->scale, glyph,
-                                  &w, &h, &xoff, &yoff);
+    (void)docglyph_draw(f->font, glyph, &drawn);
 
     c->glyph = glyph;
-    c->w = w;
-    c->h = h;
-    c->xoff = xoff;
-    c->yoff = yoff;
-    c->coverage = NULL;
-    c->pages = 0;
+    c->w = drawn.w;
+    c->h = drawn.h;
+    c->xoff = drawn.xoff;
+    c->yoff = drawn.yoff;
 
-    if (bitmap == NULL || w <= 0 || h <= 0) {
-        /* A space, or a glyph with no outline. Cached as blank so it is not
-         * asked of stb_truetype again on every page. */
-        if (bitmap != NULL) {
-            stbtt_FreeBitmap(bitmap, NULL);
-        }
-        return c;
-    }
-
-    {
-        size_t need = (size_t)w * (size_t)h;
+    /* A space, or a glyph with no outline or a damaged one, is kept as
+     * blank, so it is not drawn again on every page. */
+    if (drawn.coverage != NULL) {
+        size_t need = (size_t)drawn.w * (size_t)drawn.h;
         size_t pages = 0;
         unsigned char *own = kosmos_map_bytes(need, &pages);
 
         if (own != NULL) {
-            memcpy(own, bitmap, need);
+            memcpy(own, drawn.coverage, need);
             c->coverage = own;
             c->pages = pages;
         }
     }
 
-    stbtt_FreeBitmap(bitmap, NULL);
     return c;
 }
 
@@ -220,6 +206,10 @@ static int l_draw(lua_State *L)
     unsigned drawn = 0;
 
     luaL_checktype(L, 4, LUA_TTABLE);
+
+    if (f->font == NULL) {
+        return luaL_error(L, "font:draw: the font has been freed");
+    }
 
     n = (lua_Integer)lua_rawlen(L, 4);
 
@@ -295,7 +285,8 @@ static int l_free(lua_State *L)
     struct docfont *f = check_font(L, 1);
 
     cache_clear(f);
-    f->bytes = NULL;
+    docglyph_close(f->font);
+    f->font = NULL;
     return 0;
 }
 
@@ -305,6 +296,8 @@ static int l_gc(lua_State *L)
 
     if (f != NULL) {
         cache_clear(f);
+        docglyph_close(f->font);
+        f->font = NULL;
     }
 
     return 0;
@@ -424,7 +417,6 @@ static int l_docfont(lua_State *L)
     size_t    cap = (size_t)luaL_checkinteger(L, 3);
     int       px  = (int)luaL_checkinteger(L, 4);
     struct docfont *f;
-    int offset;
 
     if (at == 0 || len == 0) {
         return luaL_error(L, "gfx.docfont: no font program");
@@ -453,16 +445,6 @@ static int l_docfont(lua_State *L)
         }
     }
 
-    f->bytes = (const unsigned char *)at;
-
-    offset = stbtt_GetFontOffsetForIndex(f->bytes, 0);
-
-    if (offset < 0 || !stbtt_InitFont(&f->info, f->bytes, offset)) {
-        return luaL_error(L, "gfx.docfont: those bytes are not a font");
-    }
-
-    f->px = px;
-
     /*
      * **`px` is the em**, as a PDF's font size is: a glyph one em across
      * the design is `px` pixels across. This was `ScaleForPixelHeight`,
@@ -472,16 +454,14 @@ static int l_docfont(lua_State *L)
      * at 77%, where 1025 and 275 units stand on an em of 1000. Found on 4
      * October drawing Kosmos Write's PDFs (`testing.md` 18.381).
      */
-    f->scale = stbtt_ScaleForMappingEmToPixels(&f->info, (float)px);
+    f->px = px;
+    f->font = docglyph_open((const uint8_t *)at, len, px);
 
-    {
-        int a, d;
-
-        stbtt_GetFontVMetrics(&f->info, &a, &d, NULL);
-
-        f->ascent   = (int)((float)a * f->scale);
-        f->descent  = (int)((float)d * f->scale);
+    if (f->font == NULL) {
+        return luaL_error(L, "gfx.docfont: those bytes are not a font this can draw");
     }
+
+    docglyph_metrics(f->font, &f->ascent, &f->descent);
 
     luaL_getmetatable(L, DOCFONT_MT);
     lua_setmetatable(L, -2);

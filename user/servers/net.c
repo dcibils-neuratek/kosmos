@@ -291,6 +291,7 @@ struct table {
 struct poller {
     bool     used;
     uint64_t who;
+    uint32_t process;               /* whose connections it may ask about */
     long     region;
     struct net_poll_entry *set;
     unsigned long pages;
@@ -3090,6 +3091,15 @@ static struct conn *conn_at(uint64_t handle)
     return c;
 }
 
+/* The same, for the process it belongs to. Another's is no handle at all: a
+ * handle is a number anyone can guess. */
+static struct conn *conn_of(uint64_t handle, uint32_t process)
+{
+    struct conn *c = conn_at(handle);
+
+    return c != NULL && process != 0 && c->process == process ? c : NULL;
+}
+
 /*
  * A slot given back: its region let go - unmapped here and this process's
  * capability dropped, in that order, since a region's pages live as long as
@@ -4801,7 +4811,7 @@ static bool someone_arrived(const struct conn *listener)
     return false;
 }
 
-static uint32_t poll_ready(struct net_poll_entry *set, uint32_t count)
+static uint32_t poll_ready(struct net_poll_entry *set, uint32_t count, uint32_t process)
 {
     uint32_t i, ready = 0;
 
@@ -4827,7 +4837,7 @@ static uint32_t poll_ready(struct net_poll_entry *set, uint32_t count)
             continue;
         }
 
-        c = conn_at(handle);
+        c = conn_of(handle, process);
 
         if (c == NULL) {
             got = NET_GOT_OVER;
@@ -4902,7 +4912,7 @@ static void poll_service(void)
             continue;
         }
 
-        ready = poll_ready(p->set, p->count);
+        ready = poll_ready(p->set, p->count, p->process);
 
         if (ready > 0 || now >= p->until) {
             poller_answer(p, ready);
@@ -6398,7 +6408,7 @@ static void serve(const struct message *msg, uint64_t sender)
         return;
 
     case NET_OP_PUSH: {
-        struct conn *c = conn_at(req.handle);
+        struct conn *c = conn_of(req.handle, asker());
 
         if (c == NULL) {
             fail(sender, NET_ERR_NO_HANDLE);
@@ -6423,10 +6433,11 @@ static void serve(const struct message *msg, uint64_t sender)
     }
 
     case NET_OP_WAIT: {
-        struct conn *c = conn_at(req.handle);
+        struct conn *c = conn_of(req.handle, asker());
         uint32_t ready;
 
-        if (c == NULL) {
+        /* A port listened on has no bytes to wait for. */
+        if (c == NULL || c->ring == NULL) {
             fail(sender, NET_ERR_NO_HANDLE);
             return;
         }
@@ -6463,7 +6474,7 @@ static void serve(const struct message *msg, uint64_t sender)
     }
 
     case NET_OP_WRONG_PASSWORD: {
-        struct conn *c = conn_at(req.handle);
+        struct conn *c = conn_of(req.handle, asker());
 
         if (c == NULL || c->from_listener < 0) {
             fail(sender, NET_ERR_NO_HANDLE);
@@ -6477,7 +6488,7 @@ static void serve(const struct message *msg, uint64_t sender)
     }
 
     case NET_OP_CLOSE: {
-        struct conn *c = conn_at(req.handle);
+        struct conn *c = conn_of(req.handle, asker());
 
         if (c == NULL) {
             fail(sender, NET_ERR_NO_HANDLE);
@@ -6523,7 +6534,7 @@ static void serve(const struct message *msg, uint64_t sender)
     }
 
     case NET_OP_ABORT: {
-        struct conn *c = conn_at(req.handle);
+        struct conn *c = conn_of(req.handle, asker());
 
         if (c == NULL) {
             fail(sender, NET_ERR_NO_HANDLE);
@@ -6866,7 +6877,7 @@ static void serve(const struct message *msg, uint64_t sender)
     }
 
     case NET_OP_TUN_STATE: {
-        struct conn *c = conn_at(req.handle);
+        struct conn *c = conn_of(req.handle, asker());
         bool was = net.tun.up;
 
         if (c == NULL || c->state != ST_TUN || c != net.tun.c) {
@@ -6951,7 +6962,7 @@ static void serve(const struct message *msg, uint64_t sender)
     }
 
     case NET_OP_ACCEPT: {
-        struct conn *listener = conn_at(req.handle);
+        struct conn *listener = conn_of(req.handle, asker());
         unsigned i;
 
         if (listener == NULL || listener->state != ST_LISTEN) {
@@ -7118,13 +7129,14 @@ static void serve(const struct message *msg, uint64_t sender)
 
         p->used   = true;
         p->who    = sender;
+        p->process = asker();
         p->region = cap;
         p->set    = (struct net_poll_entry *)(uintptr_t)at;
         p->pages  = (unsigned long)pages;
         p->count  = req.length;
         p->until  = kosmos_ticks() + in_counter(req.wait_ticks ? req.wait_ticks : 25u);
 
-        ready = poll_ready(p->set, p->count);
+        ready = poll_ready(p->set, p->count, p->process);
 
         if (ready > 0) {
             poller_answer(p, ready);

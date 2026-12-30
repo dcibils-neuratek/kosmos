@@ -378,15 +378,20 @@ static void streaming(const uint8_t *d, unsigned len, struct pending *p,
 static void endpoint(const uint8_t *d, unsigned len, struct pending *p)
 {
     struct uac_alt *a = &p->alt;
-    uint8_t address = d[2], attributes = d[3];
-    uint16_t size = get_le16(d + 4);
-    bool in = (address & 0x80u) != 0;
+    uint8_t address, attributes;
+    uint16_t size;
+    bool in;
 
     p->after_data = false;
 
-    if (len < 7 || (attributes & 0x3u) != 0x1u) {
+    if (len < 7 || (d[3] & 0x3u) != 0x1u) {
         return;
     }
+
+    address = d[2];
+    attributes = d[3];
+    size = get_le16(d + 4);
+    in = (address & 0x80u) != 0;
 
     if (((attributes >> 4) & 0x3u) == 0x1u
         || (p->endpoint && in && !a->in)) {
