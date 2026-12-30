@@ -323,6 +323,9 @@ suite("x86-notify", "core",
       [WM, "app:notifications", "server:notify", "program:notify", "lib:notify.lua", "app:preferences",
        "app:terminal", "app:deskbar", "program:crashreport", "lib:crashreport.lua"],
       "run_notify.py: banners, alerts, history, Do Not Disturb, Preferences' Notifications, crashes said")
+suite("x86-scaled", "core",
+      [WM, "app:notifications", "app:quick", "app:capture", "app:preferences"],
+      "run_notify.py --scaled: windows placed by the screen's edge open whole at 125 and 200%")
 suite("x86-controls", "core", [WM, "app:calc", "app:texteditor", "lib:findbar.lua"],
       "run_controls.py: every control published by name under /Running/<app>/controls (ui.lua)")
 suite("x86-scriptable-1 x86-scriptable-2", "core", [WM, "program:automate", "lib:automate.lua", "lib:keys.lua",

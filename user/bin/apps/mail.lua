@@ -115,10 +115,7 @@ counter_hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
 -- The window.
 --------------------------------------------------------------------------
 
-screen = gfx.screen()
-sw, sh = 1280, 800
-
-if screen then sw, sh = screen:size() end
+sw, sh = ui.screen()
 
 W = math.min(1220, sw - 60)
 H = math.min(740, sh - 100)

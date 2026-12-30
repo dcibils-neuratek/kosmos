@@ -126,9 +126,9 @@ end
 --
 local SIDE       = 216
 local BODY_SIDE  = 26
-local SCREEN_W, SCREEN_H = gfx.screen():size()
-local W          = math.max(740, math.min(1000, (SCREEN_W or 1480) // 2))
-local H          = math.max(680, math.min(860, (SCREEN_H or 800) - 200))
+local SCREEN_W, SCREEN_H = ui.screen()
+local W          = math.max(740, math.min(1000, SCREEN_W // 2))
+local H          = math.max(680, math.min(860, SCREEN_H - 200))
 local HEAD       = 46
 local BODY_TOP   = 22
 local BODY_W     = math.min(760, W - SIDE - 2 * BODY_SIDE)

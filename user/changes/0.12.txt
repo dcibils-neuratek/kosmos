@@ -1,3 +1,13 @@
+0.12.526  30 December 2026
+Notifications: whole on the screen at every scale
+    At 125% and over they were partly off its right edge, and so were Quick
+    Settings, the history and other windows placed by the screen's size.
+Wi-Fi: back sooner after the card stops
+    The network is looked for as soon as the card is ready again. It waited
+    half a minute.
+Packages: Kosmos knows the key its released packages are signed with
+    A package from the internet is installed only if that signature is right.
+
 0.12.525  30 December 2026
 Wi-Fi: a card that stops comes back by itself
     The card's own software can stop, as when the network changes channel.

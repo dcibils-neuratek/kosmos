@@ -55622,3 +55622,23 @@ where it is, and whether the pointer is over it, after every change.
 It also stayed after the pointer had gone. The window manager says that with a move at -1, -1, which was turned into
 points like any place, and at 200% it rounded to 0, 0: a place in the dock. It is now left as it is. `x86-dock-1` changes
 the scale to 200% and back with the pointer over the dock.
+
+## 18.1435 Windows by the screen's edge at a scale, and a real card stopped on purpose (0.12.526, 30 December 2026)
+
+**On the T14 at 125% a notification showed only its left edge** (Diego's photograph). `gfx.screen()` answers in pixels
+and a window is placed in points, and the two are the same only at 100%. Fourteen programs and libraries worked out a
+place or a size from it. `ui.screen()` answers in points, and they use it. The window manager's `workarea` answered in
+pixels as well, to callers who all place windows with it; it answers in points now. A window that fills the screen is
+not scaled, so Loading, the film player and Photo full screen still ask for pixels.
+
+A window as tall as the room was also put 60 pixels off the bottom at 200%, when every place was taken and it went back
+to the top corner a step down. It is now moved up to fit. `x86-scaled` opens a banner, the history, Quick Settings, the
+screenshot bar and Preferences at 125% and 200% and holds each whole on the screen, and the place a banner asks for as
+well (12 checks). The first version passed on 0.12.525 for the banner: the window manager puts a new window back on the
+screen, and only a second banner, which moves the window, went off it. On 0.12.525 four of the twelve fail.
+
+**The T14's own card was stopped on purpose**, with the start word `opt/kosmos/iwx=halts`: 30 seconds after joining,
+the driver writes the register that makes the firmware stop. The driver had it running again after 1.1 seconds, Telnet
+over the cable answered throughout, and the network was joined again by itself. That took 37 seconds, 25 of them `wifid`
+waiting for its ordinary half-minute look. A radio that comes back is now looked through at once: 17 seconds.
+

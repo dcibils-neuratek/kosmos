@@ -3,7 +3,7 @@
 -- (`docs/screenshot.md` S5, drawn in `docs/screenshot.html`).
 --
 --   use("/Kosmos/Libraries/screenthumb.lua").show{ picture = surface,
---     path = "/Home/Captures/...", place = "Captures", screen_w = w, screen_h = h }
+--     path = "/Home/Captures/...", place = "Captures" }
 --
 -- A banner in the bottom right corner: it takes a press and never the
 -- keys. It stays six seconds, and while the pointer is on it, when its
@@ -37,9 +37,10 @@ function M.show(spec)
   local name_h = gfx.height(small)
   local W, H = PIC_W + 2 * PAD, PAD + PIC_H + GAP + name_h + GAP + BTN + PAD
 
+  local screen_w, screen_h = ui.screen()
   local wa = fs.send("/Running/wm", { type = "workarea" }) or {}
-  local bottom = (tonumber(wa.y) or 0) + (tonumber(wa.h) or spec.screen_h)
-  local X = spec.screen_w - (tonumber(wa.right) or 0) - 22 - W
+  local bottom = (tonumber(wa.y) or 0) + (tonumber(wa.h) or screen_h)
+  local X = screen_w - (tonumber(wa.right) or 0) - 22 - W
   local Y = bottom - 12 - H
 
   -- The picture shrunk into the box with its shape kept.

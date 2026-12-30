@@ -89,6 +89,10 @@ PREFS = ('local r = fs.send("/Running/wm", { type = "launch", '
          'program = "/Kosmos/Apps/preferences.lua", args = "notifications" })\n'
          'print("PREFS " .. tostring(r and r.ok))\n')
 
+SCALE = 'fs.send("/Running/wm", { type = "scale", pct = math.tointeger(tonumber(args)) })\n'
+OPEN = ('local name, words = args:match("^(%S+) ?(.*)$")\n'
+        'fs.send("/Running/wm", { type = "launch", wait = false, args = words,\n'
+        '  program = "/Kosmos/Apps/" .. name .. ".lua" })\n')
 RULES = ('local r = fs.read("/Home/Preferences/notifications")\n'
          'print("RULES dnd=" .. tostring(type(r) == "table" and r.dnd))\n')
 
@@ -102,7 +106,86 @@ OWNERS = ('local names = {}\n'
           'end\n')
 
 
+def scaled_main(image):
+    """Every window placed by the screen's edge is on it at 125 and 200%."""
+    telnet, web = scratch.port(), scratch.port()
+    guest = S.boot(image, telnet, web)
+    fails, checks = [], 0
+
+    try:
+        guest.wait_for("notifications: banners from ", "the notifications program")
+        guest.wait_for("wm: window Deskbar at ", "the bar")
+        guest.wait_for("telnetd: on port ", "telnetd listening")
+        session = S.connect(telnet)
+        session.put(SCALE.encode(), "/Temporary/scale.lua")
+        session.put(OPEN.encode(), "/Temporary/open.lua")
+        width, height, _ = R.parse_ppm(guest.screendump())
+
+        # This session is said in a banner of its own: let go first, since a
+        # banner that is showing takes the next one into the same window.
+        guest.wait_for('notify: 1 "Command line opened from', "the session said")
+        session.run("notify --clear")
+        guest.wait_for("wm: closed Notifications", "its banner going")
+
+        for pct in (125, 200):
+            session.run("/Temporary/scale.lua %d" % pct)
+
+            for title, line in (
+                    ("Notifications", "notify --alert Scaled | An alert at %d%%" % pct),
+                    ("Notification history", "/Temporary/open.lua notifications panel"),
+                    ("Quick Settings", "/Temporary/open.lua quick"),
+                    ("Screenshot", "/Temporary/open.lua capture"),
+                    ("Preferences", "/Temporary/open.lua preferences")):
+                mark = len(guest.seen)
+                session.run(line)
+                checks += 1
+
+                try:
+                    said = guest.wait_for_line("wm: window %s at " % title, title, mark)
+                except Exception:                  # noqa: BLE001 - its check says
+                    said = ""
+
+                m = re.match(r"(-?\d+),(-?\d+) (\d+)x(\d+)", said or "")
+                x, y, w, h = (int(v) for v in m.groups()) if m else (-1, -1, 0, 0)
+
+                if x < 0 or y < 0 or x + w > width or y + h > height:
+                    fails.append("at %d%% %s was not on the %dx%d screen: %r"
+                                 % (pct, title, width, height, said))
+
+                # The place it asked for, in points. The window manager puts a new
+                # window back on the screen, and not one that a second banner
+                # moves, so where the first one landed does not show a wrong place.
+                if title == "Notifications":
+                    checks += 1
+                    m = re.search(r"notifications: banners at (\d+),(\d+) (\d+)x(\d+)",
+                                  guest.seen[mark:])
+                    x, y, w, h = (int(v) for v in m.groups()) if m else (-1, -1, 0, 0)
+
+                    if x < 0 or (x + w) * pct > width * 100 or (y + h) * pct > height * 100:
+                        fails.append("at %d%% a banner asked for a place off the screen: %d,%d %dx%d"
+                                     % (pct, x, y, w, h))
+
+                guest.sendkey("esc")
+                time.sleep(0.4)
+    finally:
+        guest.close()
+
+    if fails:
+        print("FAIL: %d of %d checks on windows by the screen's edge at a scale:"
+              % (len(fails), checks))
+        print("\n".join("  " + f for f in fails))
+        return 1
+
+    print("PASS: %d checks: at 125%% and 200%% a banner, the history, Quick Settings, the "
+          "screenshot bar and Preferences each open whole on the %dx%d screen."
+          % (checks, width, height))
+    return 0
+
+
 def main():
+    if "--scaled" in sys.argv:
+        return scaled_main(sys.argv[1])
+
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
 
     telnet, web = scratch.port(), scratch.port()

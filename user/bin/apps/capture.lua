@@ -83,10 +83,7 @@ end
 local W = x - GAP + PAD
 
 local wa = fs.send("/Running/wm", { type = "workarea" }) or {}
-local screen = gfx.screen()
-local sw = 1920
-
-if screen then sw = screen:size() end
+local sw = ui.screen()
 
 local X, Y = (sw - W) // 2, (tonumber(wa.y) or 34) + 12
 

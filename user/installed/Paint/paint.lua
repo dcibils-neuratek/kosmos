@@ -101,13 +101,7 @@ local function stem(p) return (base(p):gsub("%.[^.]*$", "")) end
 -- The window.
 --------------------------------------------------------------------------
 
-local screen_w, screen_h = 1280, 800
-
-do
-  local s = gfx.screen()
-
-  if s then screen_w, screen_h = s:size() end
-end
+local screen_w, screen_h = ui.screen()
 
 local W = math.max(900, math.min(1240, screen_w - 60))
 local H = math.max(560, math.min(780, screen_h - 100))

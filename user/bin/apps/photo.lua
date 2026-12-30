@@ -117,18 +117,12 @@ local function is_file(p) return tostring(p):find("/", 1, true) ~= nil end
 -- The window.
 --------------------------------------------------------------------------
 
-local screen_w, screen_h = 1280, 800
-
-do
-  local s = gfx.screen()
-
-  if s then screen_w, screen_h = s:size() end
-end
+local screen_w, screen_h = ui.screen()
 
 local W, H
 
 if full then
-  W, H = screen_w, screen_h
+  W, H = gfx.screen():size()             -- a full screen is not scaled
 else
   W = math.max(560, math.min(1180, screen_w - 80))
   H = math.max(420, math.min(740, screen_h - 120))

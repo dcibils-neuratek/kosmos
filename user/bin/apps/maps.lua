@@ -111,10 +111,7 @@ print(("maps: %s, zooms %d to %d"):format(region_path, info.min_zoom, info.max_z
 -- The window.
 --------------------------------------------------------------------------
 
-local screen = gfx.screen()
-local sw, sh = 1280, 800
-
-if screen then sw, sh = screen:size() end
+local sw, sh = ui.screen()
 
 local W = math.min(1100, sw - 80)
 local H = math.min(700, sh - 120)

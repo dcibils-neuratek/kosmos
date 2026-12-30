@@ -158,10 +158,7 @@ local function grid_mode(ax, ay, edge)
   local grid = use("/Kosmos/Libraries/launchgrid.lua")
   local dock = use("/Kosmos/Libraries/dock.lua")
   local theme = ui.theme
-  local screen = gfx.screen()
-  local sw, sh = 1920, 1080
-
-  if screen then sw, sh = screen:size() end
+  local sw, sh = ui.screen()
   local apps = grid.everything(all)
   local typed, list, sel, top = "", apps, (#apps > 0) and 1 or nil, 0
 

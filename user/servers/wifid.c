@@ -448,6 +448,10 @@ static void radio_look(void)
 
         station_setup(w.address, false, w.wring->bands);
 
+        /* A remembered network is looked for at once. */
+        autojoin.looking = autojoin.tried = autojoin.failed = false;
+        autojoin.next = 0;
+
         say_begin(&line);
         say_text(&line, "wifid: a radio, ");
         say_hex(&line, w.wring->vendor, 4);

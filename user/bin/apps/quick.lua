@@ -197,10 +197,7 @@ local function wifi_list()
   local LH = TOP + MOST * RH + FOOT
 
   local wa = fs.send("/Running/wm", { type = "workarea" }) or {}
-  local screen = gfx.screen()
-  local sw, sh = 1920, 1080
-
-  if screen then sw, sh = screen:size() end
+  local sw, sh = ui.screen()
 
   local X, Y = sw - (tonumber(wa.right) or 0) - 8 - LW, (tonumber(wa.y) or 34) + 6
 
@@ -572,10 +569,7 @@ local H = TOP + rows_h + GAP + tile_rows * TILE_H + (tile_rows - 1) * TILE_GAP +
 -- windows may not cover - and beside a dock on the right edge rather than
 -- under it (`wa.right`, the room that dock takes; `docs/dockposition.html`).
 local wa = fs.send("/Running/wm", { type = "workarea" }) or {}
-local screen = gfx.screen()
-local sw, sh = 1920, 1080
-
-if screen then sw, sh = screen:size() end
+local sw, sh = ui.screen()
 
 local X, Y = sw - (tonumber(wa.right) or 0) - 8 - W, (tonumber(wa.y) or 34) + 6
 

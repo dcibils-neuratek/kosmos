@@ -174,10 +174,7 @@ end
 -- { mailbox, uid } - a draft from the server this one takes the place of }.
 --
 function compose.open(spec)
-  local screen = gfx.screen()
-  local sw, sh = 1280, 800
-
-  if screen then sw, sh = screen:size() end
+  local sw, sh = ui.screen()
 
   local W, H = math.min(680, sw - 40), math.min(560, sh - 80)
   local c = setmetatable({

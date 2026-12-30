@@ -338,8 +338,7 @@ local function banners()
   -- the strip or the bar.
   local function corner(w)
     local wa = fs.send("/Running/wm", { type = "workarea" }) or {}
-    local screen = gfx.screen()
-    local sw = screen and (screen:size()) or 1920
+    local sw = ui.screen()
     local top = tonumber(wa.y) or 32
 
     -- Beside a dock on the right edge, not under it (`wa.right`).
@@ -647,10 +646,7 @@ end
 local function history()
   local PW = 420
   local wa = fs.send("/Running/wm", { type = "workarea" }) or {}
-  local screen = gfx.screen()
-  local sw, sh = 1920, 1080
-
-  if screen then sw, sh = screen:size() end
+  local sw, sh = ui.screen()
 
   local top = (tonumber(wa.y) or 32) + 8
   local ph = math.max(240, (tonumber(wa.h) or (sh - 40)) - 16)

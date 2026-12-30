@@ -87,6 +87,11 @@ CAPTURES = ('for _, e in ipairs(fs.list("/Home/Captures") or {}) do\n'
             'end\n')
 
 
+def sound_of(text):
+    m = re.search(r"SOUND (\d+) (\w+)", text or "")
+    return (int(m.group(1)), m.group(2)) if m else None
+
+
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     telnet, web = scratch.port(), scratch.port()
@@ -203,8 +208,17 @@ def main():
             slider_x = x + PAD + BUTTON + 8
             slider_w = W - 2 * PAD - BUTTON - 8 - 50
             click(slider_x + KNOB // 2 + (slider_w - KNOB) // 4, vy + ROW // 2)
-            time.sleep(1.0)
-            said["sound quarter"] = session.run("/Temporary/sound.lua").decode(errors="replace")
+            # Read until it is no longer the full volume it was.
+            until = time.monotonic() + 10
+            said["sound quarter"] = None
+
+            while time.monotonic() < until:
+                time.sleep(0.5)
+                said["sound quarter"] = session.run("/Temporary/sound.lua").decode(errors="replace")
+                at = sound_of(said["sound quarter"])
+
+                if at is not None and at[0] < 256:
+                    break
 
             mark = len(guest.seen)
             click(x + PAD + BUTTON // 2, vy + ROW // 2)
@@ -319,10 +333,6 @@ def main():
 
     finally:
         guest.close()
-
-    def sound_of(text):
-        m = re.search(r"SOUND (\d+) (\w+)", text or "")
-        return (int(m.group(1)), m.group(2)) if m else None
 
     first = said.get("first")
     check(first is not None, "Super A did not open quick settings")

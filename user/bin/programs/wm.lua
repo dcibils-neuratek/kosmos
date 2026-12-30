@@ -4398,7 +4398,8 @@ handlers.open = function(req, who, cap)
 
           -- Back to the top left rather than off the bottom right.
           if win.x + win.w > W - OUT.EDGE or win.y + win.h > foot - OUT.EDGE then
-            win.x, win.y = OUT.EDGE + OUT.cascade, top + OUT.cascade
+            win.x = OUT.EDGE + OUT.cascade
+            win.y = math.max(top, math.min(top + OUT.cascade, foot - OUT.EDGE - win.h))
             break
           end
         end
@@ -7564,18 +7565,20 @@ handlers.workarea = function(req)
   --
   -- `left` and `right` are the room a dock on a side takes there, so what
   -- places itself against an edge of the screen - quick settings and the
-  -- notifications at the right - can stop beside it.
+  -- notifications at the right - can stop beside it. All in points, as a
+  -- window's own place is.
   --
   if req and req.header == true and theme.title_bars == false then
-    return { ok = true, x = docks.left_limit(), y = reserved_top, w = docks.room_width(),
-             h = H - reserved_top - reserved_bottom, headed = true,
-             left = docks.left, right = docks.right }
+    return { ok = true, x = scale.pt(docks.left_limit()), y = scale.pt(reserved_top),
+             w = scale.pt(docks.room_width()), h = scale.pt(H - reserved_top - reserved_bottom),
+             headed = true, left = scale.pt(docks.left), right = scale.pt(docks.right) }
   end
 
   local w, h = OUT.maximised()
 
-  return { ok = true, x = docks.left_limit() + OUT.EDGE, y = top_limit(), w = w, h = h,
-           left = docks.left, right = docks.right }
+  return { ok = true, x = scale.pt(docks.left_limit() + OUT.EDGE), y = scale.pt(top_limit()),
+           w = scale.pt(w), h = scale.pt(h),
+           left = scale.pt(docks.left), right = scale.pt(docks.right) }
 end
 
 --

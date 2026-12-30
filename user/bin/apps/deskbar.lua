@@ -534,7 +534,7 @@ if ONEBAR then
   -- the window manager hangs it from the top of the screen once no strip
   -- is there (`docks.place_side`).
   --
-  win, err = ui.window{ title = "Deskbar", w = UPRIGHT and H or W, h = UPRIGHT and sh or H,
+  win, err = ui.window{ title = "Deskbar", w = UPRIGHT and H or W, h = UPRIGHT and select(2, ui.screen()) or H,
                         strip = EDGE, blend = true }
 
   print(("deskbar: one bar, %s%s"):format(
@@ -548,7 +548,7 @@ elseif DOCKED and UPRIGHT then
   --
   topstrip = ui.window{ title = "Deskbar strip", w = W, h = dock.STRIP_H,
                         strip = "top", blend = true }
-  win, err = ui.window{ title = "Deskbar", w = H, h = FLOATING and 400 or (sh - dock.STRIP_H),
+  win, err = ui.window{ title = "Deskbar", w = H, h = FLOATING and 400 or (select(2, ui.screen()) - dock.STRIP_H),
                         strip = EDGE, floating = FLOATING or nil, blend = true }
 
   if not win and topstrip then topstrip:close() end

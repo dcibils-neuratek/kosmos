@@ -42,9 +42,7 @@ end
 
 function box.run(tokens)
   local theme = ui.theme
-  local screen = gfx.screen()
-  local sw, sh = 1920, 1080
-  if screen then sw, sh = screen:size() end
+  local sw, sh = ui.screen()
 
   local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
   local x, y = (sw - W) // 2, sh // 5

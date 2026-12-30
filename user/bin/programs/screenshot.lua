@@ -244,5 +244,4 @@ if opts.thumbnail == false then
   return
 end
 
-use("/Kosmos/Libraries/screenthumb.lua").show{ picture = picture, path = path, place = place,
-                                                screen_w = screen.w, screen_h = screen.h }
+use("/Kosmos/Libraries/screenthumb.lua").show{ picture = picture, path = path, place = place }

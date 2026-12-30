@@ -217,7 +217,10 @@
 #define REST_MAX_MS         60000u          /* ...doubled up to this while it keeps stopping */
 #define STEADY_S            60u             /* a life this long starts the doubling over */
 #define SIM_STOP_STEPS      600u
-#define IWX_MAC_CONF_GROUP       0x03u
+#define HALT_AFTER_MS       30000u          /* joined this long before a halt asked for */
+#define UREG_NIC_SET_NMI_DRIVER  0x00a05c10u    /* 9000 family and later */
+#define NMI_FROM_DRIVER          (1u << 24)
+#define IWX_MAC_CONF_GROUP       0x03u          /* `iwx_join.h`'s */
 #define IWX_CHANNEL_SWITCH_START 0xffu
 #define ANSWER_WAIT_MS      1000u           /* `iwx_send_cmd`'s second */
 #define SCAN_WAIT_MS        15000u          /* IWX_SCHED_SCAN_WATCHDOG */
@@ -303,6 +306,7 @@ static struct iwx_context_addrs addrs;
 static struct iwx_ctl_facts facts;
 static bool simulated;
 static bool stops;                  /* the simulated firmware stops, once */
+static bool halts;                  /* a real chip's firmware is stopped, once */
 static bool knew_network;           /* the firmware has been told of one since it started */
 static struct iwxsim sim;
 static uint8_t sim_cmd[IWX_CMD_HEADER + IWX_CMD_PAYLOAD_MAX];
@@ -2084,6 +2088,33 @@ static bool wait_turn(void)
     return ok;
 }
 
+/*
+ * With the boot word `halts`, the firmware is stopped once, after the
+ * network has been joined for a while. True when it did not stop by itself
+ * within a second of being told to.
+ */
+static bool halted(void)
+{
+    static uint64_t joined_at, told_at;
+    uint64_t now = kosmos_ticks();
+
+    if (!halts || !wire.up) {
+        joined_at = now;
+        return false;
+    }
+    if (told_at != 0) {
+        halts = (now - told_at) * 1000u / radio.hz < ANSWER_WAIT_MS;
+        return !halts;
+    }
+    if ((now - joined_at) * 1000u / radio.hz > HALT_AFTER_MS && nic_lock()) {
+        say(console, "iwx: stopping the firmware, as the start words ask");
+        prph_write(UREG_NIC_SET_NMI_DRIVER, NMI_FROM_DRIVER);
+        nic_unlock();
+        told_at = now;
+    }
+    return false;
+}
+
 /* From the kick until there is nothing left to do but answer the chip. */
 static void run(void)
 {
@@ -2110,6 +2141,10 @@ static void run(void)
         }
         if (radio.moved) {
             say(console, "iwx: the network is changing channel");
+            break;
+        }
+        if (halted()) {
+            say(console, "iwx: the firmware went on");
             break;
         }
 
@@ -2147,7 +2182,7 @@ static void forget(void)
     memset(&radio.ctl, 0, sizeof(radio.ctl));
     radio.rx_cur = radio.cmd_cur = 0;
     radio.alive = radio.moved = false;
-    knew_network = false;
+    knew_network = halts = false;
     tx_reset();
     bundles_forget();
 
@@ -2242,6 +2277,7 @@ static bool simulation_asked(void)
     memset(word, 0, sizeof(word));
     n = kosmos_boot_option("opt/kosmos/iwx", word, sizeof(word) - 1);
     stops = strcmp(word, "stops") == 0;
+    halts = strcmp(word, "halts") == 0;
     return n > 0 && (stops || strcmp(word, "simulated") == 0);
 }
 
@@ -2313,6 +2349,7 @@ static void clocks(void)
  */
 bool iwx_server(long console_cap, long door, long station_door, long frames)
 {
+    bool simulate_it;
     struct dev_info dev;
     const uint8_t *file;
     size_t length = 0;
@@ -2328,8 +2365,9 @@ bool iwx_server(long console_cap, long door, long station_door, long frames)
     radio.irq = -1;
     clocks();
 
+    simulate_it = simulation_asked();
     if (!find(&dev)) {
-        if (!simulation_asked()) {
+        if (!simulate_it) {
             return false;
         }
         /* The T14's: an AX201 on Comet Lake's CNVi, a QuZ. */

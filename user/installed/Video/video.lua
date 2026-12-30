@@ -233,7 +233,8 @@ local scale_w, scale_h = film.width, film.height
 if want_size == "2" then
   scale_w, scale_h = film.width * 2, film.height * 2
 elseif want_size == "fit" then
-  local _, _, fw, fh = film:fit(screen_w - 40, screen_h - 160)
+  local room_w, room_h = ui.screen()
+  local _, _, fw, fh = film:fit(room_w - 40, room_h - 160)
 
   scale_w, scale_h = fw, fh
 elseif full then

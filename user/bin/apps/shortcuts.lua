@@ -68,10 +68,7 @@ local MODAL = tostring(args or ""):match("%-%-modal") ~= nil
 local spec = { title = "Shortcuts", w = W, h = H, centre = true, header = true }
 
 if MODAL then
-  local screen = gfx.screen()
-  local sw, sh = 1920, 1080
-
-  if screen then sw, sh = screen:size() end
+  local sw, sh = ui.screen()
 
   spec = { title = "Shortcuts", w = W, h = H, popup = true, header = true,
            x = (sw - W) // 2, y = (sh - H) // 2 }

@@ -56,10 +56,7 @@ local recentdocs = use("/Kosmos/Libraries/recentdocs.lua")
 
 local theme = ui.theme
 
-local screen = gfx.screen()
-local sw, sh = 1280, 800
-
-if screen then sw, sh = screen:size() end
+local sw, sh = ui.screen()
 
 local path = files.words(args)[1]
 

@@ -81,7 +81,7 @@ end
 -- key their index is signed with. While it is empty there is no address.
 --
 packages.RELEASED = "https://github.com/dcibils-neuratek/kosmos/releases/download/packages-%s-%s"
-packages.KEY = ""
+packages.KEY = "93540b62c514ee4e3a54a185ea4cc01cbb43f85df670ea6f4ddf1e7ca3d9c7f5"
 packages.REDIRECTS = 5
 
 function packages.source()

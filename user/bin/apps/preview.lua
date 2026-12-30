@@ -46,13 +46,7 @@ do
   end
 end
 
-local screen_w, screen_h = 1280, 800
-
-do
-  local s = gfx.screen()
-
-  if s then screen_w, screen_h = s:size() end
-end
+local screen_w, screen_h = ui.screen()
 
 local W = math.max(480, math.min(900, screen_w - 80))
 local H = math.max(360, math.min(640, screen_h - 120))

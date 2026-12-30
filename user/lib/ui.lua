@@ -11154,6 +11154,22 @@ end
 
 local function at_scale(v, pct) return math.floor(v * pct / 100 + 0.5) end
 
+--
+-- The screen's width and height in points, the units a window is placed and
+-- sized in. `gfx.screen()` answers in pixels, which are more at any scale
+-- over 100%. 1920 by 1080 where the process was not given the screen.
+--
+function ui.screen()
+  local screen = gfx.screen()
+
+  if not screen then return 1920, 1080 end
+
+  local pct = scale_now()
+  local w, h = screen:size()
+
+  return w * 100 // pct, h * 100 // pct
+end
+
 
 function ui.window(spec)
   spec = spec or {}
